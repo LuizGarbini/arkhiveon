@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+	findSconceMount,
 	geometryFromDrag,
 	geometryFromPolygonDraft,
 	geometryToJson,
@@ -9,6 +10,7 @@ import {
 	MAX_POLYGON_POINTS,
 	mapLightZoneRow,
 	readGeometry,
+	sourceFromDrag,
 	zoneAt,
 	zoneContains,
 } from "./light-zones";
@@ -41,6 +43,87 @@ const tri: LightZoneGeometry = {
 	],
 };
 const zone = (g: LightZoneGeometry, level: LightLevel) => ({ ...g, level });
+
+describe("fontes de luz", () => {
+	const center = { x: 100, y: 100 };
+	const torch = sourceFromDrag("torch", center, { x: 200, y: 100 }, 70);
+	const wall = { x1: 130, y1: 0, x2: 130, y2: 250 };
+
+	it("grava e lê a tocha como círculo no formato existente", () => {
+		const json = geometryToJson(torch);
+		expect(json).toEqual({ ...center, radius: 100, source: "torch" });
+		expect(
+			mapLightZoneRow({
+				id: "t",
+				scene_id: "s",
+				shape: "circle",
+				level: "bright",
+				geometry: json,
+			}),
+		).toEqual({ ...torch, id: "t", sceneId: "s", level: "bright" });
+		expect(sourceFromDrag("steady", center, center, 70).radius).toBe(280);
+	});
+
+	it("ilumina em dois alcances e a sombra não atravessa a parede", () => {
+		const torches = [zone(torch, "bright")];
+		expect(lightAt({ x: 125, y: 100 }, torches, "dark", [wall])).toBe("bright");
+		expect(lightAt({ x: 150, y: 100 }, torches, "dark", [wall])).toBe("dark");
+		expect(lightAt({ x: 175, y: 100 }, torches, "dark")).toBe("dim");
+		expect(lightAt({ x: 201, y: 100 }, torches, "dark")).toBe("dark");
+	});
+
+	it("encaixa a arandela no lado escolhido e mantém o encaixe ao salvar", () => {
+		const segment = { ...wall, id: "w", sceneId: "s" };
+		const nearLeft = { x: 125, y: 100 };
+		const leftMount = findSconceMount([segment], nearLeft, 1);
+		expect(leftMount).toEqual({ x: 116, y: 100, angle: Math.PI });
+		expect(findSconceMount([segment], { x: 135, y: 100 }, 1)).toMatchObject({
+			x: 144,
+			y: 100,
+		});
+		if (!leftMount) throw new Error("Encaixe esperado à esquerda");
+		const sconce = sourceFromDrag("sconce", nearLeft, nearLeft, 70, leftMount);
+		expect(readGeometry("circle", geometryToJson(sconce))).toEqual(sconce);
+		expect(sconce.radius).toBe(280);
+		expect(lightAt(nearLeft, [zone(sconce, "bright")], "dark", [wall])).toBe(
+			"bright",
+		);
+		expect(
+			lightAt({ x: 135, y: 100 }, [zone(sconce, "bright")], "dark", [wall]),
+		).toBe("dark");
+	});
+
+	it("usa a parede mais próxima dentro da tolerância de tela e ignora portas e janelas", () => {
+		const segment = { ...wall, id: "w", sceneId: "s" };
+		const point = { x: 148, y: 100 };
+		const farther = { ...segment, x1: 170, x2: 170 };
+		const door = { ...segment, x1: 146, x2: 146, kind: "door" as const };
+		const window = { ...door, x1: 147, x2: 147, kind: "window" as const };
+		expect(
+			findSconceMount([farther, door, segment, window], point, 1),
+		).toMatchObject({
+			x: 144,
+			y: 100,
+		});
+		expect(findSconceMount([door, segment, window], point, 2)).toBeNull();
+	});
+
+	it("uma fonte apagada não escurece uma área e uma acesa clareia a escuridão", () => {
+		const ambientArea = zone(circle(100, 100, 100), "bright");
+		expect(lightAt(center, [ambientArea, zone(torch, "dark")], "dark")).toBe(
+			"bright",
+		);
+		expect(
+			lightAt(
+				center,
+				[zone(torch, "bright"), zone(circle(100, 100, 100), "dark")],
+				"dark",
+			),
+		).toBe("bright");
+		expect(zoneAt(center, [torch, ambientArea])).toBe(torch);
+		expect(zoneAt({ x: 180, y: 100 }, [ambientArea, torch])).toBe(ambientArea);
+	});
+});
 
 describe("zoneContains", () => {
 	it("círculo: dentro, na borda e fora", () => {

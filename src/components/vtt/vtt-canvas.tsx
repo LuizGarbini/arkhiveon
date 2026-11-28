@@ -59,8 +59,18 @@ import {
 	squareGridLines,
 	ZERO_ORIGIN,
 } from "@/lib/vtt/grid-math";
+import { attachLightSources } from "@/lib/vtt/light-source-layer";
 import { createLightZone, finishLightDraft } from "@/lib/vtt/light-zone-sync";
-import { geometryFromDrag, lightAt, zoneAt } from "@/lib/vtt/light-zones";
+import {
+	findSconceMount,
+	geometryFromDrag,
+	isLightSourceMode,
+	type LightToolMode,
+	lightAt,
+	type SconceMount,
+	sourceFromDrag,
+	zoneAt,
+} from "@/lib/vtt/light-zones";
 import { useMoveStore } from "@/lib/vtt/move-store";
 import { recordMove } from "@/lib/vtt/move-sync";
 import {
@@ -526,8 +536,16 @@ export function VTTCanvas({
 	const doorIconsTopRef = useRef<Graphics | null>(null);
 	const wallPreviewLayerRef = useRef<Graphics | null>(null);
 	const lightZonesLayerRef = useRef<Graphics | null>(null);
+	const lightSourcesRef = useRef<ReturnType<typeof attachLightSources> | null>(
+		null,
+	);
 	const lightPreviewLayerRef = useRef<Graphics | null>(null);
-	const lightDragRef = useRef<{ x: number; y: number } | null>(null);
+	const lightDragRef = useRef<{
+		x: number;
+		y: number;
+		mode: LightToolMode;
+		mount?: SconceMount;
+	} | null>(null);
 	const lightCursorRef = useRef<{ x: number; y: number } | null>(null);
 	const lastLightClickRef = useRef<{ x: number; y: number; t: number } | null>(
 		null,
@@ -823,7 +841,7 @@ export function VTTCanvas({
 				return resolveTokenVisionCells(
 					token,
 					sheetVision,
-					lightAt({ x: at.x, y: at.y }, lightZones, sceneLight),
+					lightAt({ x: at.x, y: at.y }, lightZones, sceneLight, blockers),
 				);
 			},
 			(token) => standing.get(token.id) ?? token,
@@ -834,6 +852,7 @@ export function VTTCanvas({
 		sheetVision,
 		sceneLight,
 		lightZones,
+		blockers,
 		draggedForVision,
 	]);
 	const visionListRef = useRef(visionList);
@@ -897,6 +916,15 @@ export function VTTCanvas({
 			const mapLayer = new Container();
 			mapLayerRef.current = mapLayer;
 			world.addChild(mapLayer);
+
+			const lightSourcesLayer = new Container();
+			lightSourcesLayer.eventMode = "none";
+			world.addChild(lightSourcesLayer);
+			lightSourcesRef.current = attachLightSources(
+				app,
+				lightSourcesLayer,
+				world,
+			);
 
 			const aurasLayer = new Graphics();
 			aurasLayerRef.current = aurasLayer;
@@ -1193,6 +1221,8 @@ export function VTTCanvas({
 			stopPingLoop = null;
 			stopRemoteCursors?.();
 			stopRemoteCursors = null;
+			lightSourcesRef.current?.destroy();
+			lightSourcesRef.current = null;
 			if (appRef.current) {
 				if (tickerCallback) {
 					appRef.current.ticker.remove(tickerCallback);
@@ -2410,9 +2440,12 @@ export function VTTCanvas({
 		exploredVersion,
 	]);
 
-	// Paredes só aparecem para o mestre, na camada do mestre (a ferramenta Parede
-	// já leva para ela). Portas são do mapa: todo mundo vê, abaixo da névoa.
-	const showWalls = isGM && activeLayer === "gm";
+	// A arandela também mostra as paredes para o mestre durante a colocação.
+	const lightDrawShape = useVTTStore((s) => s.lightDrawShape);
+	const showWalls =
+		isGM &&
+		(activeLayer === "gm" ||
+			(activeTool === "light" && lightDrawShape === "sconce"));
 	useEffect(() => {
 		if (!rendererReady || !wallsLayerRef.current) return;
 		drawWalls(wallsLayerRef.current, showWalls ? walls : [], selectedWallIds);
@@ -2420,6 +2453,10 @@ export function VTTCanvas({
 
 	// Áreas de luz: o mestre as vê com a ferramenta Luz ou na camada do mestre.
 	const lightSelectedId = useVTTStore((s) => s.selectedLightZoneId);
+	useEffect(() => {
+		if (!rendererReady) return;
+		lightSourcesRef.current?.update(lightZones, blockers);
+	}, [rendererReady, lightZones, blockers]);
 	const lightDraftPoints = useVTTStore((s) => s.lightDraft);
 	const lightDrawLevel = useVTTStore((s) => s.lightDrawLevel);
 	const showLightZones =
@@ -2440,7 +2477,11 @@ export function VTTCanvas({
 	useEffect(() => {
 		const layer = lightPreviewLayerRef.current;
 		if (!rendererReady || !layer) return;
-		if (lightDraftPoints.length === 0) {
+		if (
+			activeTool !== "light" ||
+			lightDrawShape !== "polygon" ||
+			lightDraftPoints.length === 0
+		) {
 			lightCursorRef.current = null;
 			layer.clear();
 			return;
@@ -2450,7 +2491,13 @@ export function VTTCanvas({
 			points: lightDraftPoints,
 			cursor: lightCursorRef.current,
 		});
-	}, [lightDraftPoints, lightDrawLevel, rendererReady]);
+	}, [
+		activeTool,
+		lightDraftPoints,
+		lightDrawLevel,
+		lightDrawShape,
+		rendererReady,
+	]);
 
 	// 7d. Prévia da polilinha (os pontos fixos; o trecho até o cursor é
 	// atualizado direto no pointermove, sem passar pelo React).
@@ -3200,7 +3247,11 @@ export function VTTCanvas({
 				const store = useVTTStore.getState();
 				const mode = store.lightDrawShape;
 				if (mode === "select") {
-					const hit = zoneAt(worldPoint, store.lightZones);
+					const hit = zoneAt(
+						worldPoint,
+						store.lightZones,
+						Math.max(18, 18 / store.viewport.scale),
+					);
 					store.setSelectedLightZoneId(hit ? hit.id : null);
 					return;
 				}
@@ -3225,7 +3276,22 @@ export function VTTCanvas({
 					store.setSelectedLightZoneId(null);
 					return;
 				}
-				lightDragRef.current = { x: worldPoint.x, y: worldPoint.y };
+				const mount =
+					mode === "sconce"
+						? findSconceMount(store.walls, worldPoint, store.viewport.scale)
+						: null;
+				if (mode === "sconce" && !mount) {
+					showToast("info", {
+						title: "Coloque a arandela perto de uma parede da cena",
+					});
+					return;
+				}
+				lightDragRef.current = {
+					x: worldPoint.x,
+					y: worldPoint.y,
+					mode,
+					mount: mount ?? undefined,
+				};
 				store.setSelectedLightZoneId(null);
 				return;
 			}
@@ -3537,16 +3603,35 @@ export function VTTCanvas({
 			if (activeTool === "light" && isGM && lightPreviewLayerRef.current) {
 				const store = useVTTStore.getState();
 				const mode = store.lightDrawShape;
-				if ((mode === "circle" || mode === "rect") && lightDragRef.current) {
-					const geometry = geometryFromDrag(
-						mode,
-						lightDragRef.current,
-						worldPoint,
-					);
+				const sourceMode = isLightSourceMode(mode);
+				const start = lightDragRef.current;
+				if (
+					(mode === "circle" || mode === "rect" || sourceMode) &&
+					start?.mode === mode
+				) {
+					const geometry = sourceMode
+						? sourceFromDrag(
+								mode,
+								start,
+								worldPoint,
+								scene?.gridSize || 70,
+								start.mount,
+							)
+						: geometryFromDrag(mode, start, worldPoint);
 					drawLightPreview(
 						lightPreviewLayerRef.current,
-						store.lightDrawLevel,
+						sourceMode ? "bright" : store.lightDrawLevel,
 						geometry ? { kind: "geometry", geometry } : null,
+					);
+				} else if (mode === "sconce") {
+					const mount =
+						e.target instanceof Node && container.contains(e.target)
+							? findSconceMount(store.walls, worldPoint, store.viewport.scale)
+							: null;
+					drawLightPreview(
+						lightPreviewLayerRef.current,
+						"bright",
+						mount ? { kind: "sconce", mount } : null,
 					);
 				} else if (mode === "polygon" && store.lightDraft.length > 0) {
 					lightCursorRef.current = { x: worldPoint.x, y: worldPoint.y };
@@ -3875,20 +3960,32 @@ export function VTTCanvas({
 				lightPreviewLayerRef.current?.clear();
 				const store = useVTTStore.getState();
 				const mode = store.lightDrawShape;
+				const sourceMode = isLightSourceMode(mode);
 				if (
 					e.type !== "pointercancel" &&
 					store.activeTool === "light" &&
 					store.isGM &&
-					(mode === "circle" || mode === "rect")
+					start.mode === mode &&
+					(mode === "circle" || mode === "rect" || sourceMode)
 				) {
-					const geometry = geometryFromDrag(
-						mode,
-						start,
-						screenToWorld(e.clientX, e.clientY),
-					);
+					const end = screenToWorld(e.clientX, e.clientY);
+					const geometry = sourceMode
+						? sourceFromDrag(
+								mode,
+								start,
+								end,
+								scene?.gridSize || 70,
+								start.mount,
+							)
+						: geometryFromDrag(mode, start, end);
 					if (geometry) {
-						void createLightZone(geometry, store.lightDrawLevel).then((id) => {
-							if (id) useVTTStore.getState().setSelectedLightZoneId(id);
+						void createLightZone(
+							geometry,
+							sourceMode ? "bright" : store.lightDrawLevel,
+						).then((id) => {
+							const live = useVTTStore.getState();
+							if (id && live.activeSceneId === store.activeSceneId)
+								live.setSelectedLightZoneId(id);
 						});
 					}
 				}
