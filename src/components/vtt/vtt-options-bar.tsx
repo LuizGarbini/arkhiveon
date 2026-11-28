@@ -33,7 +33,10 @@ export function VTTOptionsBar({
 	return (
 		<section
 			aria-label={label}
-			className="pointer-events-none absolute top-32 right-3 left-[4.75rem] z-40 flex flex-col items-stretch gap-1.5 select-none sm:right-auto sm:left-1/2 sm:max-w-[calc(100%-10rem)] sm:-translate-x-1/2 sm:items-center"
+			className={cn(
+				"pointer-events-none absolute top-32 right-3 left-[4.75rem] z-40 flex flex-col items-stretch gap-1.5 select-none sm:right-auto sm:left-1/2 sm:max-w-[calc(100%-10rem)] sm:-translate-x-1/2 sm:items-center",
+				pinClose && "sm:w-max",
+			)}
 		>
 			<div
 				className={cn(
