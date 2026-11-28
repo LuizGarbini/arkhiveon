@@ -16,6 +16,7 @@ export function VTTOptionsBar({
 	footer,
 	wrapOnPhone = false,
 	compactLabel = false,
+	pinClose = false,
 }: {
 	label: string;
 	icon: ComponentType<{ className?: string }>;
@@ -27,6 +28,7 @@ export function VTTOptionsBar({
 	wrapOnPhone?: boolean;
 	/** Barra larga: o título só aparece em telas largas (2xl), para dar espaço. */
 	compactLabel?: boolean;
+	pinClose?: boolean;
 }) {
 	return (
 		<section
@@ -37,6 +39,7 @@ export function VTTOptionsBar({
 				className={cn(
 					"pointer-events-auto flex min-w-0 items-center gap-1 overflow-x-auto overscroll-x-contain rounded-2xl border border-border/70 bg-card/95 p-1 shadow-xl backdrop-blur-md [scrollbar-width:none] [&::-webkit-scrollbar]:hidden animate-in fade-in slide-in-from-top-1 duration-150",
 					wrapOnPhone && "max-sm:flex-wrap max-sm:overflow-visible",
+					pinClose && "sm:max-w-full sm:overflow-hidden",
 				)}
 			>
 				<span
@@ -48,7 +51,15 @@ export function VTTOptionsBar({
 					<Icon className="size-4 text-primary" />
 					{label}
 				</span>
-				{children}
+				<div
+					className={cn(
+						"contents",
+						pinClose &&
+							"sm:flex sm:min-w-0 sm:items-center sm:gap-1 sm:overflow-x-auto sm:overscroll-x-contain sm:[scrollbar-width:none] sm:[&::-webkit-scrollbar]:hidden",
+					)}
+				>
+					{children}
+				</div>
 				<button
 					type="button"
 					onClick={onClose}
