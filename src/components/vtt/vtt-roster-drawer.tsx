@@ -15,6 +15,13 @@ import { ImageViewer } from "@/components/images/image-viewer";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
+	SelectContent,
+	SelectItem,
+	SelectRoot,
+	SelectTrigger,
+	SelectValue,
+} from "@/components/ui/select";
+import {
 	useMapUpload,
 	VTTMapDropzone,
 	type VTTMapImage,
@@ -24,12 +31,14 @@ import {
 	tokenRemovalKind,
 	VTTRemoveTokenDialog,
 } from "@/components/vtt/vtt-remove-token-dialog";
+import { VTTTokenSizeSettings } from "@/components/vtt/vtt-token-size-settings";
 import { useAuth } from "@/lib/auth";
 import { resolveCharacterImageUrl } from "@/lib/character-images";
 import { canViewCharacter } from "@/lib/content-audience";
 import { resolveEntityImageUrl } from "@/lib/entity-images";
 import { useImageAssetLookup, useRPGStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import type { CampaignTokenSizes } from "@/lib/vtt/campaign-token-sizes";
 import {
 	characterSheetOwnsHp,
 	resolveTokenHp,
@@ -40,12 +49,24 @@ import {
 import { findFreeCell } from "@/lib/vtt/grid-math";
 import { dragHasFiles } from "@/lib/vtt/map-upload";
 import { canPlaceTokenAsPlayer } from "@/lib/vtt/permissions";
+import {
+	DEFAULT_TOKEN_SIZES,
+	formatTokenSize,
+	isValidTokenSize,
+	MAX_TOKEN_SIZE,
+	MIN_TOKEN_SIZE,
+	TOKEN_SIZE_KEYS,
+	TOKEN_SIZE_LABELS,
+	TOKEN_SIZE_STEP,
+	type TokenSizeKey,
+} from "@/lib/vtt/token-sizes";
 import type { VTTScene, VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { canViewScopedContent } from "@/lib/worldbuilding/visibility";
 
 interface Props {
 	scene: VTTScene | null;
+	sizeSettings?: CampaignTokenSizes;
 	onSpawnToken: (data: Partial<VTTToken>) => Promise<void>;
 	onFocusPoint: (x: number, y: number) => void;
 	onSetSceneMap: (sceneId: string, map: VTTMapImage) => Promise<void>;
@@ -53,6 +74,7 @@ interface Props {
 	onRemoveToken: (tokenId: string) => Promise<boolean | undefined>;
 }
 export function VTTRosterDrawer({
+	sizeSettings,
 	scene,
 	onSpawnToken,
 	onFocusPoint,
@@ -90,7 +112,11 @@ export function VTTRosterDrawer({
 	const formId = useId();
 	const [name, setName] = useState("");
 	const [hp, setHp] = useState(25);
-	const [size, setSize] = useState(1);
+	const [sizeKey, setSizeKey] = useState<TokenSizeKey | "custom">("medium");
+	const [customSize, setCustomSize] = useState("");
+	const [sizeSettingsOpen, setSizeSettingsOpen] = useState(false);
+	const sizes = sizeSettings?.presets ?? DEFAULT_TOKEN_SIZES;
+	const size = sizeKey === "custom" ? Number(customSize) : sizes[sizeKey];
 	const [customImage, setCustomImage] = useState<VTTMapImage | null>(null);
 	const tokenImageUpload = useMapUpload(
 		scene?.campaignId ?? "",
@@ -661,7 +687,11 @@ export function VTTRosterDrawer({
 						className="space-y-4 pt-4"
 						onSubmit={(e) => {
 							e.preventDefault();
-							if (name.trim() && !tokenImageUpload.isUploading)
+							if (
+								name.trim() &&
+								isValidTokenSize(size) &&
+								!tokenImageUpload.isUploading
+							)
 								void spawn("custom", {
 									name: name.trim(),
 									avatarUrl: customImage?.url ?? null,
@@ -704,19 +734,52 @@ export function VTTRosterDrawer({
 							</div>
 							<div className="space-y-2">
 								<label htmlFor={`${formId}-size`} className="text-sm">
-									Tamanho (células)
+									Tamanho do token
 								</label>
-								<Input
-									id={`${formId}-size`}
-									type="number"
-									min={0.5}
-									max={10}
-									step={0.5}
-									required
-									value={size}
-									onChange={(e) => setSize(Number(e.target.value))}
-									className="h-11 text-base"
-								/>
+								<SelectRoot<TokenSizeKey | "custom">
+									value={sizeKey}
+									onValueChange={(key) => {
+										if (!key) return;
+										if (key === "custom") setCustomSize(String(size));
+										setSizeKey(key);
+									}}
+								>
+									<SelectTrigger id={`${formId}-size`} className="h-11 w-full">
+										<SelectValue>
+											{() =>
+												sizeKey === "custom"
+													? "Personalizado"
+													: TOKEN_SIZE_LABELS[sizeKey]
+											}
+										</SelectValue>
+									</SelectTrigger>
+									<SelectContent className="min-w-48">
+										{TOKEN_SIZE_KEYS.map((key) => (
+											<SelectItem
+												key={key}
+												value={key}
+												label={TOKEN_SIZE_LABELS[key]}
+											>
+												{TOKEN_SIZE_LABELS[key]} · {formatTokenSize(sizes[key])}
+											</SelectItem>
+										))}
+										<SelectItem value="custom">Personalizado</SelectItem>
+									</SelectContent>
+								</SelectRoot>
+								{sizeKey === "custom" && (
+									<Input
+										aria-label="Células por lado"
+										type="number"
+										inputMode="decimal"
+										min={MIN_TOKEN_SIZE}
+										max={MAX_TOKEN_SIZE}
+										step={TOKEN_SIZE_STEP}
+										required
+										value={customSize}
+										onChange={(e) => setCustomSize(e.target.value)}
+										className="h-11 text-base [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+									/>
+								)}
 							</div>
 						</div>
 						<div className="space-y-2">
@@ -732,6 +795,16 @@ export function VTTRosterDrawer({
 								label="Enviar imagem do token"
 							/>
 						</div>
+						{sizeSettings?.save && (
+							<Button
+								type="button"
+								variant="ghost"
+								className="h-11"
+								onClick={() => setSizeSettingsOpen(true)}
+							>
+								Tamanhos da mesa
+							</Button>
+						)}
 						<Button type="submit" disabled={busy} className="h-11 w-full">
 							<Plus className="size-4" />
 							{pending ? "Colocando…" : "Colocar na cena"}
@@ -742,6 +815,12 @@ export function VTTRosterDrawer({
 			<p className="border-t border-border/70 px-4 py-3 text-[11px] text-muted-foreground">
 				{scene.name} · {isGM ? "Visão do mestre" : "Visão do jogador"}
 			</p>
+			{sizeSettingsOpen && sizeSettings && (
+				<VTTTokenSizeSettings
+					settings={sizeSettings}
+					onClose={() => setSizeSettingsOpen(false)}
+				/>
+			)}
 			<VTTRemoveTokenDialog
 				request={removal}
 				pending={removing}

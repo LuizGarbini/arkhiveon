@@ -16,6 +16,7 @@ import { useIsMobile } from "@/components/character-sheet/view/number-detail";
 import { AddBonusDieForm } from "@/components/character-sheet/view/table-resources-strip";
 import { ImageViewer } from "@/components/images/image-viewer";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
 	SelectContent,
 	SelectItem,
@@ -40,6 +41,7 @@ import {
 	tokenRemovalKind,
 	VTTRemoveTokenDialog,
 } from "@/components/vtt/vtt-remove-token-dialog";
+import { VTTTokenSizeSettings } from "@/components/vtt/vtt-token-size-settings";
 import { useAuth } from "@/lib/auth";
 import { useRPGStore } from "@/lib/store";
 import type { Character } from "@/lib/store/types";
@@ -53,6 +55,7 @@ import {
 	type TableResources,
 } from "@/lib/table-resources";
 import { cn } from "@/lib/utils";
+import type { CampaignTokenSizes } from "@/lib/vtt/campaign-token-sizes";
 import {
 	resolveTokenHp,
 	selectSheetHealth,
@@ -65,11 +68,22 @@ import {
 } from "@/lib/vtt/conditions";
 import { tokenImageForViewer } from "@/lib/vtt/permissions";
 import { StatusIcon } from "@/lib/vtt/status-icons";
+import {
+	DEFAULT_TOKEN_SIZES,
+	formatTokenSize,
+	isValidTokenSize,
+	MAX_TOKEN_SIZE,
+	MIN_TOKEN_SIZE,
+	TOKEN_SIZE_KEYS,
+	TOKEN_SIZE_LABELS,
+	TOKEN_SIZE_STEP,
+} from "@/lib/vtt/token-sizes";
 import type { VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 
 interface VTTTokenMenuProps {
 	token: VTTToken | null;
+	sizeSettings?: CampaignTokenSizes;
 	/** Resolve `false` quando o servidor recusou a gravação. */
 	onUpdateToken: (
 		tokenId: string,
@@ -83,6 +97,7 @@ export function VTTTokenMenu({
 	token,
 	onUpdateToken: saveToken,
 	onDeleteToken: deleteToken,
+	sizeSettings,
 }: VTTTokenMenuProps) {
 	const activeTokenIdForMenu = useVTTStore((s) => s.activeTokenIdForMenu);
 	const setActiveTokenIdForMenu = useVTTStore((s) => s.setActiveTokenIdForMenu);
@@ -104,6 +119,9 @@ export function VTTTokenMenu({
 	const sheetHealthMax = useRPGStore((s) =>
 		selectSheetHealthMax(s, characterId),
 	);
+	const [sizeSettingsOpen, setSizeSettingsOpen] = useState(false);
+	const [customSize, setCustomSize] = useState<string | null>(null);
+	const [chosenSizeKey, setChosenSizeKey] = useState<string | null>(null);
 	const [viewerOpen, setViewerOpen] = useState(false);
 	const [removeOpen, setRemoveOpen] = useState(false);
 	const [removeError, setRemoveError] = useState<string | null>(null);
@@ -274,6 +292,15 @@ export function VTTTokenMenu({
 		useVTTStore.getState().scenes.find((sc) => sc.id === token.sceneId)
 			?.gridSize ?? 70;
 	const tokenRadius = (token.sizeCells * gridSize) / 2;
+	const sizes = sizeSettings?.presets ?? DEFAULT_TOKEN_SIZES;
+	const matchingKeys = TOKEN_SIZE_KEYS.filter(
+		(key) => sizes[key] === token.sizeCells,
+	);
+	const activeSizeKey =
+		matchingKeys.find((key) => key === chosenSizeKey) ?? matchingKeys[0];
+	const sizeLabel = activeSizeKey
+		? matchingKeys.map((key) => TOKEN_SIZE_LABELS[key]).join(" / ")
+		: formatTokenSize(token.sizeCells);
 	const disc = scaledStatusDiscMetrics(tokenRadius);
 	const screenX = token.x * viewport.scale + viewport.x;
 	const screenY = token.y * viewport.scale + viewport.y;
@@ -353,15 +380,7 @@ export function VTTTokenMenu({
 						<h4 className="font-display font-semibold text-[13px] tracking-tight text-foreground truncate">
 							{token.name}
 						</h4>
-						<p className="text-[11px] text-muted-foreground">
-							{token.sizeCells === 1
-								? "Médio (1×1)"
-								: token.sizeCells === 2
-									? "Grande (2×2)"
-									: token.sizeCells === 3
-										? "Enorme (3×3)"
-										: "Imenso (4×4)"}
-						</p>
+						<p className="text-[11px] text-muted-foreground">{sizeLabel}</p>
 					</div>
 				</div>
 
@@ -432,6 +451,12 @@ export function VTTTokenMenu({
 				/>
 			)}
 
+			{sizeSettingsOpen && sizeSettings && (
+				<VTTTokenSizeSettings
+					settings={sizeSettings}
+					onClose={() => setSizeSettingsOpen(false)}
+				/>
+			)}
 			{saving && (
 				<output className="text-xs text-muted-foreground">
 					Salvando token…
@@ -542,25 +567,91 @@ export function VTTTokenMenu({
 							<span className="text-[11px] font-medium text-muted-foreground">
 								Tamanho
 							</span>
-							<div className="flex divide-x divide-white/[0.07] overflow-hidden rounded-lg border border-white/[0.08] bg-black/30 shadow-[inset_0_1px_0_oklch(1_0_0/0.04)]">
-								{[1, 2, 3, 4].map((sz) => (
-									<button
-										type="button"
-										key={sz}
-										aria-label={`Tamanho ${sz} por ${sz} células`}
-										aria-pressed={token.sizeCells === sz}
-										onClick={() => handleSetSize(sz)}
-										className={cn(
-											"flex-1 h-9 [@media(pointer:coarse)]:min-h-11 text-[11px] font-mono transition-all cursor-pointer focus-visible:z-10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary",
-											token.sizeCells === sz
-												? "bg-primary/18 text-primary font-semibold shadow-[inset_0_1px_0_var(--primary)]"
-												: "bg-linear-to-b from-white/[0.03] to-transparent text-muted-foreground hover:bg-white/[0.05] hover:text-foreground",
-										)}
+							<SelectRoot<string>
+								value={
+									customSize !== null ? "custom" : (activeSizeKey ?? "custom")
+								}
+								onValueChange={(key) => {
+									if (key === "custom") {
+										setCustomSize(String(token.sizeCells));
+										return;
+									}
+									const preset = TOKEN_SIZE_KEYS.find(
+										(sizeKey) => sizeKey === key,
+									);
+									if (preset) {
+										setCustomSize(null);
+										setChosenSizeKey(preset);
+										handleSetSize(sizes[preset]);
+									}
+								}}
+							>
+								<SelectTrigger
+									aria-label="Tamanho do token"
+									className="h-11 w-full text-xs"
+								>
+									<SelectValue>
+										{() => (customSize !== null ? "Personalizado" : sizeLabel)}
+									</SelectValue>
+								</SelectTrigger>
+								<SelectContent className="min-w-48">
+									{TOKEN_SIZE_KEYS.map((key) => (
+										<SelectItem
+											key={key}
+											value={key}
+											label={TOKEN_SIZE_LABELS[key]}
+										>
+											{TOKEN_SIZE_LABELS[key]} · {formatTokenSize(sizes[key])}
+										</SelectItem>
+									))}
+									<SelectItem value="custom" label="Personalizado">
+										Personalizado
+									</SelectItem>
+								</SelectContent>
+							</SelectRoot>
+							{(customSize !== null || !activeSizeKey) && (
+								<form
+									className="flex flex-wrap gap-1"
+									onSubmit={(event) => {
+										event.preventDefault();
+										const size = Number(customSize ?? token.sizeCells);
+										if (!isValidTokenSize(size)) return;
+										handleSetSize(size);
+										setCustomSize(null);
+									}}
+								>
+									<Input
+										aria-label="Células por lado"
+										type="number"
+										inputMode="decimal"
+										min={MIN_TOKEN_SIZE}
+										max={MAX_TOKEN_SIZE}
+										step={TOKEN_SIZE_STEP}
+										value={customSize ?? token.sizeCells}
+										onChange={(event) => setCustomSize(event.target.value)}
+										required
+										className="h-11 min-w-16 flex-1 text-base [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+									/>
+									<Button
+										type="submit"
+										size="sm"
+										className="h-11"
+										aria-label="Aplicar tamanho"
 									>
-										{sz}x
-									</button>
-								))}
-							</div>
+										Aplicar
+									</Button>
+								</form>
+							)}
+							{canManage && sizeSettings?.save && (
+								<Button
+									type="button"
+									variant="ghost"
+									className="min-h-11 px-2 text-xs"
+									onClick={() => setSizeSettingsOpen(true)}
+								>
+									Tamanhos da mesa
+								</Button>
+							)}
 						</div>
 
 						{/* Elevation / Flight */}
