@@ -10,6 +10,8 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useRPGStore } from "@/lib/store";
 import type { Character } from "@/lib/store/types";
+import type { CampaignTokenSizes } from "@/lib/vtt/campaign-token-sizes";
+import { DEFAULT_TOKEN_SIZES } from "@/lib/vtt/token-sizes";
 import type { VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { VTTTokenMenu } from "./vtt-token-menu";
@@ -35,13 +37,18 @@ const baseToken: VTTToken = {
 	controlledBy: [],
 };
 
-function setup(token: Partial<VTTToken> = {}, isGM = true) {
+function setup(
+	token: Partial<VTTToken> = {},
+	isGM = true,
+	sizeSettings?: CampaignTokenSizes,
+) {
 	useVTTStore.setState({ isGM, activeTokenIdForMenu: "tok-1" });
 	const onUpdateToken = vi.fn(async () => {});
 	const onDeleteToken = vi.fn(async () => undefined);
 	render(
 		<VTTTokenMenu
 			token={{ ...baseToken, ...token }}
+			sizeSettings={sizeSettings}
 			onUpdateToken={onUpdateToken}
 			onDeleteToken={onDeleteToken}
 		/>,
@@ -58,6 +65,61 @@ beforeEach(() => {
 	});
 });
 afterEach(cleanup);
+
+async function chooseTokenSize(label: string) {
+	const trigger = screen.getByRole("combobox", { name: "Tamanho do token" });
+	await act(async () => {
+		fireEvent.click(trigger);
+	});
+	const option = await screen.findByRole("option", {
+		name: new RegExp(`^${label}`),
+	});
+	await act(async () => {
+		fireEvent.mouseMove(option);
+	});
+	await act(async () => {
+		fireEvent.click(option);
+	});
+}
+
+it.each([
+	["Grande", 2],
+	["Colossal", 5],
+])("salva a ocupação do tamanho %s", async (label, sizeCells) => {
+	const { onUpdateToken } = setup();
+	expect(
+		screen.getByRole("combobox", { name: "Tamanho do token" }).textContent,
+	).toContain("Pequeno / Médio");
+	await chooseTokenSize(label);
+	expect(onUpdateToken).toHaveBeenCalledWith("tok-1", { sizeCells });
+});
+
+it("aplica uma medida personalizada somente ao token", async () => {
+	const { onUpdateToken } = setup();
+	await chooseTokenSize("Personalizado");
+	const field = screen.getByRole("spinbutton", { name: "Células por lado" });
+	fireEvent.change(field, { target: { value: "7.5" } });
+	fireEvent.click(screen.getByRole("button", { name: "Aplicar tamanho" }));
+	expect(onUpdateToken).toHaveBeenCalledWith("tok-1", { sizeCells: 7.5 });
+});
+
+it("grava novos padrões da mesa sem redimensionar o token aberto", async () => {
+	const save = vi.fn(async () => {});
+	const { onUpdateToken } = setup({}, true, {
+		presets: DEFAULT_TOKEN_SIZES,
+		status: "ready",
+		retry: vi.fn(),
+		save,
+	});
+	fireEvent.click(screen.getByRole("button", { name: "Tamanhos da mesa" }));
+	const field = await screen.findByRole("spinbutton", { name: "Médio" });
+	fireEvent.change(field, { target: { value: "1.5" } });
+	fireEvent.click(screen.getByRole("button", { name: "Salvar tamanhos" }));
+	await waitFor(() =>
+		expect(save).toHaveBeenCalledWith({ ...DEFAULT_TOKEN_SIZES, medium: 1.5 }),
+	);
+	expect(onUpdateToken).not.toHaveBeenCalled();
+});
 
 describe("VTTTokenMenu — imagem em tela cheia", () => {
 	it("o retrato abre o visualizador sem fechar o menu nem salvar o token", async () => {

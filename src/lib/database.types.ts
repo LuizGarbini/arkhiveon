@@ -1418,6 +1418,47 @@ export type Database = {
 					},
 				];
 			};
+			vtt_token_size_presets: {
+				Row: {
+					campaign_id: string;
+					colossal: number;
+					gargantuan: number;
+					huge: number;
+					large: number;
+					medium: number;
+					small: number;
+					tiny: number;
+				};
+				Insert: {
+					campaign_id: string;
+					colossal: number;
+					gargantuan: number;
+					huge: number;
+					large: number;
+					medium: number;
+					small: number;
+					tiny: number;
+				};
+				Update: {
+					campaign_id?: string;
+					colossal?: number;
+					gargantuan?: number;
+					huge?: number;
+					large?: number;
+					medium?: number;
+					small?: number;
+					tiny?: number;
+				};
+				Relationships: [
+					{
+						foreignKeyName: "vtt_token_size_presets_campaign_id_fkey";
+						columns: ["campaign_id"];
+						isOneToOne: true;
+						referencedRelation: "campaigns";
+						referencedColumns: ["id"];
+					},
+				];
+			};
 			vtt_tokens: {
 				Row: {
 					auras: Json;

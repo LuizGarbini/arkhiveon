@@ -1,3 +1,4 @@
+import { useCampaignTokenSizes } from "@/lib/vtt/campaign-token-sizes";
 import "@/components/vtt/vtt.css";
 import { createFileRoute, useParams } from "@tanstack/react-router";
 import { Compass, Sparkles } from "lucide-react";
@@ -172,6 +173,7 @@ function VTTPage() {
 function VTTSession() {
 	const { campaignId } = useParams({ from: "/campaigns/$campaignId/vtt" });
 	const { user } = useAuth();
+	const tokenSizes = useCampaignTokenSizes(campaignId, Boolean(user));
 	const campaigns = useRPGStore((state) => state.campaigns);
 	const activeCampaign = campaigns.find((c) => c.id === campaignId);
 
@@ -2097,6 +2099,7 @@ function VTTSession() {
 
 			{/* Right Campaign Roster Drawer (Characters & Bestiary) */}
 			<VTTRosterDrawer
+				sizeSettings={tokenSizes}
 				scene={currentActiveScene}
 				onSpawnToken={handleSpawnToken}
 				onFocusPoint={handleFocusPoint}
@@ -2115,6 +2118,7 @@ function VTTSession() {
 			<VTTTokenMenu
 				key={activeTokenForMenu?.id || "no-token"}
 				token={activeTokenForMenu}
+				sizeSettings={tokenSizes}
 				onUpdateToken={handleUpdateToken}
 				onDeleteToken={handleDeleteToken}
 			/>

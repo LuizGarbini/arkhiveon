@@ -221,6 +221,7 @@ function OptionsBody({
 			onClose={onClose}
 			wrapOnPhone
 			compactLabel
+			pinClose
 			footer={
 				<div className="pointer-events-none flex flex-col items-center gap-1.5">
 					{status === "missing" ? (
