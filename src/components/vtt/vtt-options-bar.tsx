@@ -39,7 +39,7 @@ export function VTTOptionsBar({
 				className={cn(
 					"pointer-events-auto flex min-w-0 items-center gap-1 overflow-x-auto overscroll-x-contain rounded-2xl border border-border/70 bg-card/95 p-1 shadow-xl backdrop-blur-md [scrollbar-width:none] [&::-webkit-scrollbar]:hidden animate-in fade-in slide-in-from-top-1 duration-150",
 					wrapOnPhone && "max-sm:flex-wrap max-sm:overflow-visible",
-					pinClose && "sm:max-w-full sm:overflow-hidden",
+					pinClose && "sm:max-w-full sm:overflow-visible",
 				)}
 			>
 				<span
@@ -55,7 +55,7 @@ export function VTTOptionsBar({
 					className={cn(
 						"contents",
 						pinClose &&
-							"sm:flex sm:min-w-0 sm:items-center sm:gap-1 sm:overflow-x-auto sm:overscroll-x-contain sm:[scrollbar-width:none] sm:[&::-webkit-scrollbar]:hidden",
+							"sm:flex sm:min-w-0 sm:flex-wrap sm:items-center sm:gap-1",
 					)}
 				>
 					{children}
@@ -64,7 +64,10 @@ export function VTTOptionsBar({
 					type="button"
 					onClick={onClose}
 					aria-label={closeLabel}
-					className="flex size-11 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98] sm:ml-auto [@media(hover:hover)]:hover:bg-accent [@media(hover:hover)]:hover:text-foreground"
+					className={cn(
+						"flex size-11 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98] sm:ml-auto [@media(hover:hover)]:hover:bg-accent [@media(hover:hover)]:hover:text-foreground",
+						pinClose && "sm:self-start",
+					)}
 				>
 					<X className="size-4" />
 				</button>
