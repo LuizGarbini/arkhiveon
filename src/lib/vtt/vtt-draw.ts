@@ -1,6 +1,10 @@
 import { Container, Graphics, Text } from "pixi.js";
 import { type Point, rulerTickPoints, ZERO_ORIGIN } from "./grid-math";
-import type { LightZoneGeometry } from "./light-zones";
+import {
+	type LightZoneGeometry,
+	SCONCE_WALL_OFFSET,
+	type SconceMount,
+} from "./light-zones";
 import {
 	formatCells,
 	formatDistance,
@@ -744,6 +748,20 @@ export function drawLightZones(
 ) {
 	layer.clear();
 	for (const zone of zones) {
+		if (zone.shape === "circle" && zone.source) {
+			const color = LIGHT_ZONE_COLORS.bright;
+			const selected = zone.id === selectedId;
+			if (selected)
+				layer
+					.circle(zone.x, zone.y, zone.radius)
+					.stroke({ color, width: 2, alpha: 0.65 });
+			layer
+				.circle(zone.x, zone.y, 12)
+				.stroke({ color, width: 2, alpha: selected ? 1 : 0.55 });
+			if (zone.level === "dark")
+				layer.circle(zone.x, zone.y, 3).fill({ color, alpha: 0.65 });
+			continue;
+		}
 		const color = LIGHT_ZONE_COLORS[zone.level];
 		pathLightGeometry(layer, zone);
 		layer.fill({ color, alpha: LIGHT_ZONE_FILL_ALPHA[zone.level] });
@@ -765,6 +783,7 @@ export function drawLightPreview(
 	level: LightLevel,
 	preview:
 		| { kind: "geometry"; geometry: LightZoneGeometry }
+		| { kind: "sconce"; mount: SconceMount }
 		| { kind: "polygon"; points: readonly Point[]; cursor: Point | null }
 		| null,
 ) {
@@ -772,10 +791,21 @@ export function drawLightPreview(
 	if (!preview) return;
 	const color = LIGHT_ZONE_COLORS[level];
 	if (preview.kind === "geometry") {
-		pathLightGeometry(layer, preview.geometry);
+		const { geometry } = preview;
+		pathLightGeometry(layer, geometry);
 		layer.fill({ color, alpha: LIGHT_ZONE_FILL_ALPHA[level] });
-		pathLightGeometry(layer, preview.geometry);
+		pathLightGeometry(layer, geometry);
 		layer.stroke({ width: 3, color, alpha: 0.9 });
+		if (geometry.shape === "circle" && geometry.mountAngle !== undefined)
+			drawSconceMountPreview(
+				layer,
+				{ x: geometry.x, y: geometry.y, angle: geometry.mountAngle },
+				color,
+			);
+		return;
+	}
+	if (preview.kind === "sconce") {
+		drawSconceMountPreview(layer, preview.mount, color);
 		return;
 	}
 	const { points, cursor } = preview;
@@ -787,4 +817,23 @@ export function drawLightPreview(
 	layer.stroke({ width: 3, color, alpha: 0.9, cap: "round", join: "round" });
 	for (const p of points) layer.circle(p.x, p.y, 5);
 	layer.fill({ color });
+}
+
+function drawSconceMountPreview(
+	layer: Graphics,
+	mount: SconceMount,
+	color: number,
+) {
+	const nx = Math.cos(mount.angle);
+	const ny = Math.sin(mount.angle);
+	const wallX = mount.x - nx * SCONCE_WALL_OFFSET;
+	const wallY = mount.y - ny * SCONCE_WALL_OFFSET;
+	layer
+		.moveTo(wallX - ny * 8, wallY + nx * 8)
+		.lineTo(wallX + ny * 8, wallY - nx * 8)
+		.moveTo(wallX, wallY)
+		.lineTo(mount.x, mount.y)
+		.stroke({ color, width: 2, cap: "round" })
+		.circle(mount.x, mount.y, 5)
+		.fill({ color });
 }

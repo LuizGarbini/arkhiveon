@@ -1,4 +1,11 @@
-import { type LightLevel, pointInPolygon, toLightLevel } from "./vision";
+import { hasLineOfSight } from "./line-of-sight";
+import {
+	type LightLevel,
+	pointInPolygon,
+	toLightLevel,
+	type VisionSegment,
+} from "./vision";
+import { isOpenable, pointOnWall, type VTTWall } from "./walls";
 
 /**
  * Áreas de luz da cena (pura, sem React nem banco). O mestre marca áreas com
@@ -8,6 +15,7 @@ import { type LightLevel, pointInPolygon, toLightLevel } from "./vision";
  */
 
 export type LightZoneShape = "circle" | "rect" | "polygon";
+export type LightSourceKind = "torch" | "sconce" | "steady";
 
 export interface LightPoint {
 	x: number;
@@ -15,9 +23,28 @@ export interface LightPoint {
 }
 
 export type LightZoneGeometry =
-	| { shape: "circle"; x: number; y: number; radius: number }
+	| CircleLightZone
 	| { shape: "rect"; x: number; y: number; width: number; height: number }
 	| { shape: "polygon"; points: LightPoint[] };
+
+type CircleLightZone = {
+	shape: "circle";
+	x: number;
+	y: number;
+	radius: number;
+	source?: LightSourceKind;
+	mountAngle?: number;
+};
+export type VTTLightSource = VTTLightZone &
+	CircleLightZone & { source: LightSourceKind };
+
+export function isLightSource(zone: VTTLightZone): zone is VTTLightSource {
+	return zone.shape === "circle" && zone.source !== undefined;
+}
+
+export function isLightSourceMode(mode: unknown): mode is LightSourceKind {
+	return mode === "torch" || mode === "sconce" || mode === "steady";
+}
 
 export type VTTLightZone = LightZoneGeometry & {
 	id: string;
@@ -32,14 +59,74 @@ export const LIGHT_LEVEL_LABEL: Record<LightLevel, string> = {
 };
 
 /** O que a ferramenta Luz faz ao clicar: escolher uma área ou desenhar uma forma. */
-export type LightToolMode = "select" | LightZoneShape;
+export type LightToolMode = "select" | LightZoneShape | LightSourceKind;
 
 export const LIGHT_SHAPE_LABEL: Record<LightToolMode, string> = {
 	select: "Selecionar",
 	circle: "Círculo",
 	rect: "Retângulo",
 	polygon: "Polígono",
+	torch: "Tocha",
+	sconce: "Arandela",
+	steady: "Luz fixa",
 };
+
+export const SOURCE_BRIGHT_RATIO = 0.5;
+export const SCONCE_WALL_OFFSET = 14;
+const SCONCE_SNAP_SCREEN_PX = 28;
+
+export type SconceMount = LightPoint & { angle: number };
+
+export function findSconceMount(
+	walls: readonly VTTWall[],
+	point: LightPoint,
+	scale: number,
+): SconceMount | null {
+	let nearest = SCONCE_SNAP_SCREEN_PX / scale;
+	let mount: SconceMount | null = null;
+	for (const wall of walls) {
+		if (isOpenable(wall)) continue;
+		const dx = wall.x2 - wall.x1;
+		const dy = wall.y2 - wall.y1;
+		const length = Math.hypot(dx, dy);
+		if (length === 0) continue;
+		const anchor = pointOnWall(point, wall);
+		const distance = Math.hypot(point.x - anchor.x, point.y - anchor.y);
+		if (distance > nearest || (mount && distance === nearest)) continue;
+
+		// Orient the bracket toward the clicked side of the wall.
+		const nx = -dy / length;
+		const ny = dx / length;
+		const side =
+			(point.x - anchor.x) * nx + (point.y - anchor.y) * ny < 0 ? -1 : 1;
+		mount = {
+			x: anchor.x + nx * side * SCONCE_WALL_OFFSET,
+			y: anchor.y + ny * side * SCONCE_WALL_OFFSET,
+			angle: Math.atan2(ny * side, nx * side),
+		};
+		nearest = distance;
+	}
+	return mount;
+}
+
+/** Um toque usa o alcance padrão. Um arrasto ajusta o alcance externo. */
+export function sourceFromDrag(
+	source: LightSourceKind,
+	start: LightPoint,
+	end: LightPoint,
+	cell: number,
+	mount?: SconceMount,
+): CircleLightZone {
+	const distance = Math.hypot(end.x - start.x, end.y - start.y);
+	return {
+		shape: "circle",
+		x: mount?.x ?? start.x,
+		y: mount?.y ?? start.y,
+		radius: distance >= MIN_ZONE_SIZE ? distance : 4 * cell,
+		source,
+		...(mount && { mountAngle: mount.angle }),
+	};
+}
 
 export const MAX_ZONES_PER_SCENE = 200;
 export const MIN_POLYGON_POINTS = 3;
@@ -69,24 +156,48 @@ export function lightAt(
 	p: LightPoint,
 	zones: readonly (LightZoneGeometry & { level: LightLevel })[],
 	base: LightLevel,
+	blockers: readonly VisionSegment[] = [],
 ): LightLevel {
+	let ambient = base;
+	let sourceLight: LightLevel = "dark";
+	let foundAmbient = false;
 	for (let i = zones.length - 1; i >= 0; i--) {
 		const zone = zones[i] as LightZoneGeometry & { level: LightLevel };
-		if (zoneContains(zone, p)) return zone.level;
+		if (zone.shape === "circle" && zone.source) {
+			if (zone.level === "dark") continue;
+			const distance = Math.hypot(p.x - zone.x, p.y - zone.y);
+			if (distance > zone.radius || !hasLineOfSight(zone, p, blockers))
+				continue;
+			if (
+				zone.level === "bright" &&
+				distance <= zone.radius * SOURCE_BRIGHT_RATIO
+			)
+				return "bright";
+			sourceLight = "dim";
+		} else if (!foundAmbient && zoneContains(zone, p)) {
+			ambient = zone.level;
+			foundAmbient = true;
+			if (ambient === "bright") return ambient;
+		}
 	}
-	return base;
+	return ambient === "dark" ? sourceLight : ambient;
 }
 
 /** A área mais nova que contém o ponto (para clicar e selecionar), ou null. */
 export function zoneAt<T extends LightZoneGeometry>(
 	p: LightPoint,
 	zones: readonly T[],
+	sourceHitRadius = 18,
 ): T | null {
+	let area: T | null = null;
 	for (let i = zones.length - 1; i >= 0; i--) {
 		const zone = zones[i] as T;
-		if (zoneContains(zone, p)) return zone;
+		if (zone.shape === "circle" && zone.source) {
+			if (Math.hypot(p.x - zone.x, p.y - zone.y) <= sourceHitRadius)
+				return zone;
+		} else if (!area && zoneContains(zone, p)) area = zone;
 	}
-	return null;
+	return area;
 }
 
 const finite = (n: unknown): n is number =>
@@ -102,7 +213,16 @@ export function readGeometry(
 	if (shape === "circle") {
 		if (!finite(g.x) || !finite(g.y) || !finite(g.radius) || g.radius <= 0)
 			return null;
-		return { shape: "circle", x: g.x, y: g.y, radius: g.radius };
+		return {
+			shape: "circle",
+			x: g.x,
+			y: g.y,
+			radius: g.radius,
+			...(isLightSourceMode(g.source) ? { source: g.source } : {}),
+			...(g.source === "sconce" && finite(g.mountAngle)
+				? { mountAngle: g.mountAngle }
+				: {}),
+		};
 	}
 	if (shape === "rect") {
 		if (
@@ -164,7 +284,15 @@ export function geometryToJson(
 	zone: LightZoneGeometry,
 ): Record<string, unknown> {
 	if (zone.shape === "circle")
-		return { x: zone.x, y: zone.y, radius: zone.radius };
+		return {
+			x: zone.x,
+			y: zone.y,
+			radius: zone.radius,
+			...(zone.source ? { source: zone.source } : {}),
+			...(zone.source === "sconce" && zone.mountAngle !== undefined
+				? { mountAngle: zone.mountAngle }
+				: {}),
+		};
 	if (zone.shape === "rect")
 		return { x: zone.x, y: zone.y, width: zone.width, height: zone.height };
 	return { points: zone.points.map((p) => ({ x: p.x, y: p.y })) };
