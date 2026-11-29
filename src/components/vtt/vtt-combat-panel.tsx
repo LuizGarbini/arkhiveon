@@ -1,5 +1,5 @@
 import { AlertDialog } from "@base-ui/react/alert-dialog";
-import { GripVertical } from "lucide-react";
+import { GripVertical, UserMinus } from "lucide-react";
 import {
 	type ReactNode,
 	useEffect,
@@ -94,7 +94,7 @@ function InitiativeField({
 					value={shown}
 					onChange={(event) => setDraft(event.target.value)}
 					onBlur={commit}
-					className="h-11 w-16 min-w-16 shrink-0 px-1 text-center tabular-nums"
+					className="h-11 w-16 min-w-16 shrink-0 px-1 text-center tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
 				/>
 			</label>
 		</form>
@@ -333,6 +333,30 @@ function CombatPanelContent() {
 												: combatant.initiative}
 										</span>
 									</div>
+								)}
+								{isGM && (
+									<Tooltip>
+										<TooltipTrigger
+											render={
+												<Button
+													type="button"
+													size="icon"
+													variant="ghost"
+													aria-label={`Remover ${name} da iniciativa`}
+													disabled={busy}
+													className="size-11 shrink-0 text-muted-foreground [@media(hover:hover)]:hover:text-destructive"
+													onClick={() =>
+														void useCombatStore
+															.getState()
+															.removeCombatant(combatant.id)
+													}
+												>
+													<UserMinus className="size-4" aria-hidden />
+												</Button>
+											}
+										/>
+										<TooltipContent>Remover da iniciativa</TooltipContent>
+									</Tooltip>
 								)}
 							</li>
 						);
