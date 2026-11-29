@@ -884,6 +884,27 @@ export const createSyncSlice: StateCreator<RPGState, [], [], SyncSlice> = (
 						}
 
 						if (eventType === "UPDATE") {
+							if (table === "characters") {
+								const data = newRow.data;
+								if (!data || typeof data !== "object" || Array.isArray(data))
+									return state;
+								return {
+									characters: state.characters.map((character) =>
+										character.id === newRow.id
+											? {
+													...characterDefaults,
+													...data,
+													id: character.id,
+													createdBy: newRow.created_by ?? character.createdBy,
+													createdAt:
+														toMillis(newRow.created_at) ?? character.createdAt,
+													updatedAt:
+														toMillis(newRow.updated_at) ?? character.updatedAt,
+												}
+											: character,
+									),
+								};
+							}
 							if (table === "image_assets") {
 								return {
 									[storeKey]: currentArray.map((item) => {

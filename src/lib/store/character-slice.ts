@@ -324,8 +324,13 @@ export const createCharacterSlice: StateCreator<
 			...(changes.sheetLayout ? { sheetLayout: updated.sheetLayout } : {}),
 			updatedAt: updated.updatedAt,
 		};
+		const asPlayer =
+			get().campaigns.find((campaign) => campaign.id === campaignId)?.myRole ===
+			"viewer";
 		const pending = trackPendingSave(
-			updateRemoteCharacterPatch(updated, patch, campaignId),
+			asPlayer
+				? updateRemoteCharacterPatch(updated, patch, campaignId, true)
+				: updateRemoteCharacterPatch(updated, patch, campaignId),
 		)
 			.then((saved) => {
 				// Adota a versão mesclada do banco (traz o que outra pessoa salvou

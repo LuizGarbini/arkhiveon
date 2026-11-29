@@ -6,6 +6,7 @@ import {
 	screen,
 	within,
 } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 function expectSpellChip(
@@ -560,13 +561,35 @@ describe("SheetHero · inspiração e condições", () => {
 			/>,
 		);
 
-	it("com inspiração, um toque gasta uma", () => {
+	it("abre o controle sem gastar e permite desfazer o gasto confirmado", async () => {
 		const change = vi.fn();
-		hero({ inspiration: 2, onInspirationChange: change });
+		function Sheet() {
+			const [count, setCount] = useState(2);
+			return (
+				<SheetHero
+					character={character()}
+					portraitUrl=""
+					conditions={[]}
+					inspiration={count}
+					canEditInspiration
+					canGrantInspiration={false}
+					onInspirationChange={async (next) => {
+						change(next);
+						setCount(next);
+						return true;
+					}}
+				/>
+			);
+		}
+		render(<Sheet />);
+		fireEvent.click(screen.getByRole("button", { name: "Inspiração: 2" }));
+		expect(change).not.toHaveBeenCalled();
+		fireEvent.click(screen.getByRole("button", { name: "Usar 1 inspiração" }));
+		expect(change).toHaveBeenLastCalledWith(1);
 		fireEvent.click(
-			screen.getByRole("button", { name: "Inspiração: 2. Usar uma" }),
+			await screen.findByRole("button", { name: "Desfazer uso de inspiração" }),
 		);
-		expect(change).toHaveBeenCalledWith(1);
+		expect(change).toHaveBeenLastCalledWith(2);
 	});
 
 	it("sem inspiração, só o mestre concede; jogador não", () => {
@@ -576,8 +599,10 @@ describe("SheetHero · inspiração e condições", () => {
 			canGrantInspiration: true,
 			onInspirationChange: change,
 		});
+		fireEvent.click(screen.getByRole("button", { name: "Inspiração: 0" }));
+		expect(change).not.toHaveBeenCalled();
 		fireEvent.click(
-			screen.getByRole("button", { name: "Sem inspiração. Conceder uma" }),
+			screen.getByRole("button", { name: "Conceder 1 inspiração" }),
 		);
 		expect(change).toHaveBeenCalledWith(1);
 		cleanup();
@@ -588,10 +613,12 @@ describe("SheetHero · inspiração e condições", () => {
 			onInspirationChange: change2,
 		});
 		const star = screen.getByRole("button", {
-			name: "Sem inspiração",
+			name: "Inspiração: 0",
 		}) as HTMLButtonElement;
-		expect(star.disabled).toBe(true);
 		fireEvent.click(star);
+		expect(
+			screen.queryByRole("button", { name: "Conceder 1 inspiração" }),
+		).toBeNull();
 		expect(change2).not.toHaveBeenCalled();
 	});
 
@@ -605,7 +632,11 @@ describe("SheetHero · inspiração e condições", () => {
 		const star = screen.getByRole("button", {
 			name: /Inspiração: 1/,
 		}) as HTMLButtonElement;
-		expect(star.disabled).toBe(true);
+		fireEvent.click(star);
+		expect(
+			screen.queryByRole("button", { name: "Usar 1 inspiração" }),
+		).toBeNull();
+		expect(change).not.toHaveBeenCalled();
 	});
 
 	it("mostra as condições do token com o nome certo", () => {

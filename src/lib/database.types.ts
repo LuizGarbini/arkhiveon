@@ -2039,6 +2039,19 @@ export type Database = {
 				Args: { p_character_id: string; p_changes: Json };
 				Returns: Json;
 			};
+			patch_character_saving_throw_bonuses: {
+				Args: { p_character_id: string; p_changes: Json };
+				Returns: Json;
+			};
+			patch_own_character_sheet: {
+				Args: {
+					p_character_id: string;
+					p_campaign_id: string;
+					p_changes: Json;
+					p_removed_keys: string[];
+				};
+				Returns: Json;
+			};
 			set_character_resources: {
 				Args: { p_character_id: string; p_changes: Json };
 				Returns: Json;

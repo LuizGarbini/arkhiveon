@@ -37,6 +37,7 @@ export interface SavingThrowCalculationInput {
 	proficiencyBonus: number;
 	isProficient: boolean;
 	miscBonus?: number;
+	customBonus?: number;
 }
 
 /**
@@ -47,10 +48,11 @@ export function calculateSavingThrowModifier({
 	proficiencyBonus,
 	isProficient,
 	miscBonus = 0,
+	customBonus = 0,
 }: SavingThrowCalculationInput): number {
 	const baseMod = calculateAbilityModifier(abilityScore);
 	const profBonus = isProficient ? proficiencyBonus : 0;
-	return baseMod + profBonus + (miscBonus || 0);
+	return baseMod + profBonus + (miscBonus || 0) + (customBonus || 0);
 }
 
 export interface EffectiveHealthMaxInput {

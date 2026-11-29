@@ -376,21 +376,22 @@ describe("VTTSheetDrawer · abas", () => {
 		expect(screen.getByText("Acrobacia: 12 + 2 = 14")).toBeTruthy();
 	});
 
-	it("salvaguarda rola como Salvaguarda de <atributo>", () => {
+	it("salvaguarda soma o bônus personalizado na rolagem", () => {
 		setCharacter({
 			wisdom: 12,
 			proficiencyBonus: 3,
 			savingThrowProficiencies: { wisdom: true },
+			savingThrowBonuses: { wisdom: 1 },
 		});
 		render(<VTTSheetDrawer onUpdateToken={async () => {}} />);
 		fireEvent.click(
 			screen.getByRole("button", {
-				name: "Rolar salvaguarda de Sabedoria (+4)",
+				name: "Rolar salvaguarda de Sabedoria (+5)",
 			}),
 		);
 		fireEvent.click(screen.getByText("terminar rolagem"));
 		expect(
-			screen.getByText("Salvaguarda de Sabedoria: 12 + 4 = 16"),
+			screen.getByText("Salvaguarda de Sabedoria: 12 + 5 = 17"),
 		).toBeTruthy();
 	});
 

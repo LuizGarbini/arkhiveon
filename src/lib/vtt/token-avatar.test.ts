@@ -5,11 +5,24 @@ import {
 	resolveLinkedTokenAvatarUrl,
 	retainTokenAvatarMap,
 	shownTokenAvatarUrl,
+	tokenAvatarCoverScale,
 } from "./token-avatar";
 
 const OLD = "https://cdn.test/antiga.webp";
 const NEW = "https://cdn.test/nova.webp";
 const PRIVATE = "https://cdn.test/privada.webp";
+
+it.each([
+	[400, 200, 200, 100],
+	[200, 400, 100, 200],
+	[200, 200, 100, 100],
+])(
+	"preenche um token de 100 px e preserva a proporção de %i × %i",
+	(width, height, drawnWidth, drawnHeight) => {
+		const scale = tokenAvatarCoverScale(100, width, height);
+		expect([width * scale, height * scale]).toEqual([drawnWidth, drawnHeight]);
+	},
+);
 
 function asset(
 	partial: Pick<ImageAsset, "id" | "url" | "isPrivate"> & Partial<ImageAsset>,

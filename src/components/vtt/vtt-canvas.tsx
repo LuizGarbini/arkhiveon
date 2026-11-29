@@ -148,7 +148,11 @@ import {
 	canRemoveSpellTemplate,
 	shouldDeleteSelectedTemplate,
 } from "@/lib/vtt/template-permissions";
-import { shownTokenAvatarUrl, tokenAvatarMapKey } from "@/lib/vtt/token-avatar";
+import {
+	shownTokenAvatarUrl,
+	tokenAvatarCoverScale,
+	tokenAvatarMapKey,
+} from "@/lib/vtt/token-avatar";
 import {
 	buildTokenClipboard,
 	type PastedToken,
@@ -1536,8 +1540,9 @@ export function VTTCanvas({
 					.then((tex) => {
 						const sprite = new Sprite(tex);
 						sprite.anchor.set(0.5);
-						sprite.width = tokenRadius * 2;
-						sprite.height = tokenRadius * 2;
+						sprite.scale.set(
+							tokenAvatarCoverScale(tokenRadius * 2, tex.width, tex.height),
+						);
 
 						const mask = new Graphics();
 						mask.circle(0, 0, Math.max(1, tokenRadius - 1 * tokenScale));

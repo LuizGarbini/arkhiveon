@@ -1,0 +1,55 @@
+import { Pencil } from "lucide-react";
+import { useState } from "react";
+import { buildModuleSaveUpdate } from "@/components/character-sheet/fields";
+import { useCanEditSheet } from "@/components/character-sheet/use-can-edit-sheet";
+import { ModuleEditorDialog } from "@/components/character-sheet/view/module-editor-dialog";
+import { Button } from "@/components/ui/button";
+import { normalizeSheetLayout } from "@/lib/sheet-modules";
+import { useRPGStore } from "@/lib/store";
+import type { Character } from "@/lib/store/types";
+
+export function SheetEditButton({ character }: { character: Character }) {
+	const canEdit = useCanEditSheet(character);
+	const [open, setOpen] = useState(false);
+	if (!canEdit) return null;
+
+	const layout = open ? normalizeSheetLayout(character) : null;
+	const module =
+		layout?.modules.find((item) => item.kind === "identity") ??
+		layout?.modules[0] ??
+		null;
+
+	return (
+		<>
+			<Button
+				type="button"
+				variant="outline"
+				aria-label="Editar ficha"
+				aria-haspopup="dialog"
+				title="Editar ficha"
+				className="size-11 shrink-0 rounded-lg border-border/70 bg-card px-0"
+				onClick={() => setOpen(true)}
+			>
+				<Pencil className="size-4" />
+			</Button>
+			{layout && (
+				<ModuleEditorDialog
+					character={character}
+					module={module}
+					layout={layout}
+					open={open}
+					onOpenChange={setOpen}
+					onSave={(_patch, changes) =>
+						useRPGStore
+							.getState()
+							.updateCharacter(
+								character.id,
+								buildModuleSaveUpdate(changes, character),
+								{ quiet: true },
+							)
+					}
+				/>
+			)}
+		</>
+	);
+}

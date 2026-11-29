@@ -1,6 +1,8 @@
 import type { Database } from "@/lib/database.types";
 import type {
 	VTTAura,
+	VTTFogPath,
+	VTTFogState,
 	VTTGridScaleUnit,
 	VTTGridType,
 	VTTLayer,
@@ -35,6 +37,19 @@ export function mapSceneRow(
 		orderIndex: row.order_index,
 		folderId: row.folder_id ?? null,
 		createdAt: row.created_at,
+		updatedAt: row.updated_at,
+	};
+}
+
+export function mapFogRow(
+	row: Database["public"]["Tables"]["vtt_fog_states"]["Row"],
+): VTTFogState {
+	return {
+		id: row.id,
+		sceneId: row.scene_id,
+		revealedPaths: Array.isArray(row.revealed_paths)
+			? (row.revealed_paths as unknown as VTTFogPath[])
+			: [],
 		updatedAt: row.updated_at,
 	};
 }
