@@ -124,7 +124,9 @@ export function SheetBody({
 	// Ataques, perícias e equipamento vêm dos itens vinculados: só o D&D 5e.
 	const tabbed = character?.system === "dnd5e" && stats !== null;
 	const active: TabId = tabbed ? tab : "resumo";
-	const openEquipment = () => setEquipmentOpen(true);
+	const openEquipment = resources.independent
+		? undefined
+		: () => setEquipmentOpen(true);
 
 	const setCollapsedNow = (next: boolean) => {
 		lastToggle.current = Date.now();
@@ -234,6 +236,7 @@ export function SheetBody({
 								resources.save({ inspiration: next })
 							}
 							onOpenEquipment={tabbed ? openEquipment : undefined}
+							onSaveIndependent={resources.saveIndependent}
 						/>
 					) : (
 						notice
@@ -335,7 +338,7 @@ export function SheetBody({
 				</div>
 			</div>
 
-			{character && tabbed ? (
+			{character && tabbed && !resources.independent ? (
 				<EquipmentDialog
 					character={character}
 					open={equipmentOpen}

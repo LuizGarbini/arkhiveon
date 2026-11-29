@@ -95,7 +95,7 @@ function nextTableResources(
 }
 
 /** O que cada mudança vira na ficha local. */
-function toPatch(
+export function characterResourcePatch(
 	character: Character,
 	changes: ResourceChanges,
 ): Partial<Character> {
@@ -222,7 +222,7 @@ export async function saveCharacterResources(input: {
 	const changes = changedResources(existing, input.changes);
 	if (KEYS.every((k) => changes[k] === undefined)) return { ok: true };
 
-	const patch = toPatch(existing, changes);
+	const patch = characterResourcePatch(existing, changes);
 	if (input.isStaff) {
 		// updateCharacter applies and rolls back its own optimistic patch. If
 		// applied here first, the store sees no changes and skips the write.

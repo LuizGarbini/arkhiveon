@@ -72,6 +72,7 @@ export interface VTTAura {
 }
 
 export interface VTTToken {
+	hasIndependentSheet?: boolean;
 	id: string;
 	sceneId: string;
 	characterId?: string | null;

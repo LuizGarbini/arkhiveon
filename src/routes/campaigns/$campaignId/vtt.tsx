@@ -27,6 +27,10 @@ import { VTTRulerControls } from "@/components/vtt/vtt-ruler-controls";
 import { VTTSceneBar } from "@/components/vtt/vtt-scene-bar";
 import { VTTSheetDrawer } from "@/components/vtt/vtt-sheet-drawer";
 import { VTTTemplateControls } from "@/components/vtt/vtt-template-controls";
+import {
+	VTTTokenDeleteDialog,
+	VTTTokenPasteDialog,
+} from "@/components/vtt/vtt-token-action-dialogs";
 import { VTTTokenMenu } from "@/components/vtt/vtt-token-menu";
 import { VTTTokenStatusTooltip } from "@/components/vtt/vtt-token-status-tooltip";
 import { VTTToolbar } from "@/components/vtt/vtt-toolbar";
@@ -106,6 +110,10 @@ import {
 import { createSceneSession } from "@/lib/vtt/scene-session";
 import type { VTTSpellTemplate } from "@/lib/vtt/template-math";
 import {
+	prepareTokenPaste,
+	type TokenPasteMode,
+} from "@/lib/vtt/token-actions";
+import {
 	buildTokenAvatarMap,
 	EMPTY_AVATAR_ASSETS,
 	EMPTY_AVATAR_SHEETS,
@@ -114,6 +122,7 @@ import {
 } from "@/lib/vtt/token-avatar";
 import type { PastedToken } from "@/lib/vtt/token-clipboard";
 import { remoteTokenPatch, tokenPatchIsNoop } from "@/lib/vtt/token-remote";
+import { acceptTokenSheet, subscribeTokenSheets } from "@/lib/vtt/token-sheet";
 import {
 	buildTokenInsertPayload,
 	insertVttToken,
@@ -128,9 +137,7 @@ import {
 	type TokenWriteQueue,
 } from "@/lib/vtt/token-write-queue";
 import type {
-	VTTAura,
 	VTTFogPath,
-	VTTLayer,
 	VTTPingEvent,
 	VTTRulerMeasurement,
 	VTTScene,
@@ -835,29 +842,7 @@ function VTTSession() {
 					if (payload.eventType === "INSERT") {
 						const row =
 							payload.new as Database["public"]["Tables"]["vtt_tokens"]["Row"];
-						addToken({
-							id: row.id,
-							sceneId: row.scene_id,
-							characterId: row.character_id,
-							npcId: row.npc_id,
-							name: row.name,
-							avatarUrl: row.avatar_url,
-							layer: row.layer as VTTLayer,
-							x: Number(row.x),
-							y: Number(row.y),
-							sizeCells: Number(row.size_cells),
-							rotation: Number(row.rotation || 0),
-							hpCurrent: row.hp_current,
-							hpMax: row.hp_max,
-							tempHp: row.temp_hp ?? 0,
-							elevation: Number(row.elevation || 0),
-							conditions: (row.conditions as unknown as string[]) || [],
-							auras: (row.auras as unknown as VTTAura[]) || [],
-							visionRange: Number(row.vision_range || 0),
-							isLocked: row.is_locked,
-							isHidden: row.is_hidden,
-							controlledBy: (row.controlled_by as unknown as string[]) || [],
-						});
+						addToken(mapTokenRow(row));
 					} else if (payload.eventType === "UPDATE") {
 						const row =
 							payload.new as Database["public"]["Tables"]["vtt_tokens"]["Row"];
@@ -1741,23 +1726,98 @@ function VTTSession() {
 		await placeToken(tokenData);
 	};
 
-	const handlePasteTokens = async (spawns: readonly PastedToken[]) => {
+	const [pasteChoice, setPasteChoice] = useState<{
+		sceneId: string;
+		count: number;
+	} | null>(null);
+	const resolvePasteChoice = useRef<
+		((choice: TokenPasteMode | null) => void) | null
+	>(null);
+	const closePasteChoice = (mode: TokenPasteMode | null) => {
+		const resolve = resolvePasteChoice.current;
+		resolvePasteChoice.current = null;
+		setPasteChoice(null);
+		resolve?.(mode);
+	};
+
+	useEffect(() => {
+		if (!activeSceneId || !canManageTokens) return;
+		const closeSheets = subscribeTokenSheets(activeSceneId);
+		return () => {
+			closeSheets();
+			const resolve = resolvePasteChoice.current;
+			resolvePasteChoice.current = null;
+			setPasteChoice(null);
+			setDeleteSelection(null);
+			resolve?.(null);
+		};
+	}, [activeSceneId, canManageTokens]);
+
+	const handlePasteTokens = async (
+		spawns: readonly PastedToken[],
+	): Promise<boolean> => {
+		if (!activeSceneId || !canManageTokens) return false;
+		const sceneId = activeSceneId;
+		const generation = sessionGenerationRef.current;
+		const current = () =>
+			sessionGenerationRef.current === generation &&
+			useVTTStore.getState().activeSceneId === sceneId;
+		const linked = spawns.filter((spawn) => spawn.characterId).length;
+		const mode = linked
+			? await new Promise<TokenPasteMode | null>((resolve) => {
+					resolvePasteChoice.current = resolve;
+					setPasteChoice({ sceneId, count: linked });
+				})
+			: "independent";
+		if (!mode || !current()) return false;
+
 		const ids: string[] = [];
+		setMutationError(null);
 		try {
-			for (const spawn of spawns) {
-				const id = await placeToken(spawn);
-				if (id) ids.push(id);
+			for (const spawn of prepareTokenPaste(spawns, mode)) {
+				if (!current()) return false;
+				if (!spawn.sheet) {
+					const id = await placeToken(spawn);
+					if (id) ids.push(id);
+					continue;
+				}
+				const client = getSupabase();
+				if (!client) throw new Error("Sem conexão para clonar o token.");
+				const payload = buildTokenInsertPayload(sceneId, spawn, {
+					hp_current: spawn.hpCurrent,
+					hp_max: spawn.hpMax,
+				});
+				const { data, error } = await client
+					.rpc("create_vtt_token_clone", {
+						p_token: payload as unknown as Json,
+						p_sheet: spawn.sheet as unknown as Json,
+					})
+					.single();
+				if (error || !data)
+					throw new Error("Não foi possível criar a ficha independente.");
+				if (current()) {
+					addToken(mapTokenRow(data));
+					acceptTokenSheet({
+						token_id: data.id,
+						scene_id: sceneId,
+						data: spawn.sheet as unknown as Json,
+						updated_at: data.updated_at ?? "",
+					});
+					ids.push(data.id);
+				}
 			}
 		} catch (error) {
-			setMutationError(
-				error instanceof Error
-					? error.message
-					: "Não foi possível colocar o token. Tente novamente.",
-			);
-			throw error;
+			if (current())
+				setMutationError(
+					error instanceof Error
+						? error.message
+						: "Não foi possível clonar os tokens.",
+				);
 		} finally {
-			if (ids.length > 0) useVTTStore.getState().setSelectedTokenIds(ids);
+			if (current() && ids.length > 0)
+				useVTTStore.getState().setSelectedTokenIds(ids);
 		}
+		return ids.length > 0 && current();
 	};
 
 	const writeTokenUpdates = async (
@@ -1990,6 +2050,72 @@ function VTTSession() {
 		}
 	};
 
+	const [deleteSelection, setDeleteSelection] = useState<{
+		sceneId: string;
+		tokens: { id: string; name: string }[];
+	} | null>(null);
+	const [deletingSelection, setDeletingSelection] = useState(false);
+	const requestDeleteTokens = () => {
+		const state = useVTTStore.getState();
+		if (!canManageTokens || !state.activeSceneId) return;
+		const ids = new Set(state.selectedTokenIds);
+		const selected = state.tokens.filter((token) => ids.has(token.id));
+		if (selected.length)
+			setDeleteSelection({
+				sceneId: state.activeSceneId,
+				tokens: selected.map(({ id, name }) => ({ id, name })),
+			});
+	};
+	const confirmDeleteTokens = async () => {
+		const client = getSupabase();
+		const state = useVTTStore.getState();
+		if (
+			!deleteSelection ||
+			!canManageTokens ||
+			deletingSelection ||
+			state.activeSceneId !== deleteSelection.sceneId
+		)
+			return;
+		if (!client) {
+			setMutationError("Sem conexão para excluir os tokens selecionados.");
+			setDeleteSelection(null);
+			return;
+		}
+		const { sceneId, tokens: targets } = deleteSelection;
+		const selected = new Set(targets.map((token) => token.id));
+		const ids = state.tokens
+			.filter((token) => selected.has(token.id))
+			.map((token) => token.id);
+		setDeletingSelection(true);
+		setMutationError(null);
+		try {
+			if (ids.length === 0) return;
+			const { data, error } = await client
+				.from("vtt_tokens")
+				.delete()
+				.eq("scene_id", sceneId)
+				.in("id", ids)
+				.select("id");
+			if (useVTTStore.getState().activeSceneId !== sceneId) return;
+			for (const row of data ?? []) removeToken(row.id);
+			if (
+				error ||
+				ids.some((id) =>
+					useVTTStore.getState().tokens.some((token) => token.id === id),
+				)
+			)
+				setMutationError(
+					"Não foi possível excluir todos os tokens selecionados.",
+				);
+		} catch {
+			if (useVTTStore.getState().activeSceneId === sceneId)
+				setMutationError("Não foi possível excluir os tokens selecionados.");
+		} finally {
+			setDeletingSelection(false);
+			setDeleteSelection(null);
+		}
+	};
+
 	// Aviso da mesa (gravação, cenas, permissões). No celular a ficha é um sheet
 	// modal: o aviso vai para dentro dela (alcançável e fechável) em vez de
 	// ficar por baixo/por cima do sheet. Derivado no render, sem efeito.
@@ -2149,6 +2275,7 @@ function VTTSession() {
 					scene={currentActiveScene}
 					onUpdateToken={handleUpdateToken}
 					onPasteTokens={handlePasteTokens}
+					onRequestDeleteTokens={requestDeleteTokens}
 					onBroadcastDrag={handleBroadcastDrag}
 					onBroadcastDragBatch={handleBroadcastDragBatch}
 					onBroadcastCursor={handleBroadcastCursor}
@@ -2218,6 +2345,21 @@ function VTTSession() {
 				onUpdateToken={handleUpdateToken}
 				onDeleteToken={handleDeleteToken}
 			/>
+
+			{pasteChoice && pasteChoice.sceneId === activeSceneId && (
+				<VTTTokenPasteDialog
+					count={pasteChoice.count}
+					onChoose={closePasteChoice}
+				/>
+			)}
+			{deleteSelection && deleteSelection.sceneId === activeSceneId && (
+				<VTTTokenDeleteDialog
+					tokens={deleteSelection.tokens}
+					busy={deletingSelection}
+					onClose={() => setDeleteSelection(null)}
+					onConfirm={() => void confirmDeleteTokens()}
+				/>
+			)}
 
 			{/* Bottom-Center Zoom & Distance HUD */}
 			<VTTZoomControls />

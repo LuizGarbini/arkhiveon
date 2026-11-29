@@ -155,6 +155,7 @@ export function SheetHero({
 	canGrantInspiration,
 	onInspirationChange,
 	onOpenEquipment,
+	onSaveIndependent,
 }: {
 	character: Character;
 	/** Vazio quando a imagem não existe ou não pode ser vista por quem olha. */
@@ -166,6 +167,7 @@ export function SheetHero({
 	onInspirationChange: (next: number) => Promise<boolean>;
 	/** Só D&D 5e: abre o equipamento e a build. */
 	onOpenEquipment?: () => void;
+	onSaveIndependent?: (patch: Partial<Character>) => Promise<void>;
 }) {
 	const summary = [
 		character.race,
@@ -216,7 +218,11 @@ export function SheetHero({
 						canGrant={canGrantInspiration}
 						onChange={onInspirationChange}
 					/>
-					<SheetEditButton key={character.id} character={character} />
+					<SheetEditButton
+						key={character.id}
+						character={character}
+						onSave={onSaveIndependent}
+					/>
 					{onOpenEquipment ? (
 						<Button
 							type="button"

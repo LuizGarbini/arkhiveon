@@ -9,6 +9,12 @@ import {
 } from "@testing-library/react";
 import type { ComponentType } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { characterDefaults } from "@/lib/store/character-slice";
+import {
+	buildTokenClipboard,
+	type PastedToken,
+	planTokenPaste,
+} from "./token-clipboard";
 import type { VTTScene, VTTToken } from "./types";
 import { useVTTStore } from "./vtt-store";
 
@@ -29,8 +35,12 @@ const mock = vi.hoisted(() => ({
 	writes: [] as Array<(value: unknown) => void>,
 	patches: [] as unknown[],
 	tokenChanges: [] as Array<(payload: unknown) => void>,
+	deleted: [] as string[][],
+	createdClone: vi.fn(),
 	canvas: null as null | {
 		onUpdateToken: (id: string, updates: Partial<VTTToken>) => Promise<void>;
+		onRequestDeleteTokens: () => void;
+		onPasteTokens: (spawns: readonly PastedToken[]) => Promise<boolean>;
 		characterOwners: unknown[];
 		controlError: string | null;
 	},
@@ -145,14 +155,27 @@ vi.mock("@/lib/supabase", () => ({
 			if (fn === "get_campaign_members") {
 				return Promise.resolve({ data: [], error: null });
 			}
+			if (fn === "create_vtt_token_clone")
+				return { single: () => mock.createdClone(args) };
 			return mock.rpc(fn, args);
 		},
 		from: (table: string) => {
 			let writing = false;
+			let removing = false;
+			let ids: string[] = [];
 			const query = {
 				select: () => query,
 				eq: () => query,
 				order: () => query,
+				delete: () => {
+					removing = true;
+					return query;
+				},
+				in: (_column: string, selected: string[]) => {
+					ids = selected;
+					if (removing) mock.deleted.push(ids);
+					return query;
+				},
 				update: (patch: unknown) => {
 					if (
 						table === "vtt_scenes" &&
@@ -174,25 +197,30 @@ vi.mock("@/lib/supabase", () => ({
 				// biome-ignore lint/suspicious/noThenProperty: Supabase queries are intentionally thenable.
 				then: (resolve: (value: unknown) => unknown) =>
 					Promise.resolve(
-						table === "characters"
+						removing
 							? {
-									data: mock.ownersFail
-										? null
-										: [{ id: "character", user_id: "player" }],
-									error: mock.ownersFail ? new Error("offline") : null,
-								}
-							: {
-									data:
-										table === "vtt_scenes"
-											? writing
-												? [{ id: "scene-a" }]
-												: [
-														sceneRow("scene-a", true),
-														sceneRow("scene-b", false),
-													]
-											: [],
+									data: ids.map((id) => ({ id })),
 									error: null,
-								},
+								}
+							: table === "characters"
+								? {
+										data: mock.ownersFail
+											? null
+											: [{ id: "character", user_id: "player" }],
+										error: mock.ownersFail ? new Error("offline") : null,
+									}
+								: {
+										data:
+											table === "vtt_scenes"
+												? writing
+													? [{ id: "scene-a" }]
+													: [
+															sceneRow("scene-a", true),
+															sceneRow("scene-b", false),
+														]
+												: [],
+										error: null,
+									},
 					).then(resolve),
 			};
 			return query;
@@ -640,4 +668,108 @@ it("refuses a direct isActive patch and never converts it into publication", asy
 	expect(mock.rpc).not.toHaveBeenCalled();
 	expect(useVTTStore.getState().scenes[1].isActive).toBe(false);
 	expect(mock.toasts).toHaveLength(1);
+});
+
+it("pede confirmação dos tokens selecionados e cancela sem gravar", async () => {
+	mock.role = "owner";
+	mock.deleted = [];
+	await open();
+	const state = useVTTStore.getState();
+	act(() => {
+		state.setTokens([
+			token,
+			{ ...token, id: "clone", name: "Eco" },
+			{ ...token, id: "other", name: "Guarda" },
+		]);
+		state.setSelectedTokenIds([token.id, "clone"]);
+		canvas().onRequestDeleteTokens();
+	});
+	expect(
+		screen.getByRole("dialog", { name: "Excluir 2 tokens?" }),
+	).toBeTruthy();
+	expect(screen.getByText("Eco")).toBeTruthy();
+	expect(screen.queryByText("Guarda")).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+	expect(mock.deleted).toEqual([]);
+	expect(useVTTStore.getState().tokens).toHaveLength(3);
+	act(() => canvas().onRequestDeleteTokens());
+	fireEvent.click(screen.getByRole("button", { name: "Excluir tokens" }));
+	await waitFor(() =>
+		expect(useVTTStore.getState().tokens.map((item) => item.id)).toEqual([
+			"other",
+		]),
+	);
+	expect(mock.deleted).toEqual([[token.id, "clone"]]);
+});
+
+it("só cria o clone depois da escolha e o dano é gravado no token", async () => {
+	mock.role = "owner";
+	await open();
+	const source = { ...token, name: "Dante", characterId: "character" };
+	const sheet = {
+		...characterDefaults,
+		id: "character",
+		createdAt: 1,
+		characterName: "Dante",
+		health: 6,
+		healthMax: 12,
+	};
+	const clip = buildTokenClipboard(
+		[source.id],
+		[source],
+		() => true,
+		() => sheet,
+	);
+	const { spawns } = planTokenPaste(clip, [source], {
+		gridType: "square",
+		gridSize: 70,
+		bounds: { width: 1000, height: 1000 },
+	});
+	mock.createdClone.mockReset();
+	mock.createdClone.mockImplementation(async ({ p_token }) => ({
+		data: {
+			...p_token,
+			id: "clone",
+			character_id: null,
+			has_independent_sheet: true,
+		},
+		error: null,
+	}));
+	let result: Promise<boolean> | undefined;
+	act(() => {
+		result = canvas().onPasteTokens(spawns);
+	});
+	expect(
+		screen.getByRole("dialog", { name: "Colar token com ficha" }),
+	).toBeTruthy();
+	expect(mock.createdClone).not.toHaveBeenCalled();
+	fireEvent.click(
+		screen.getByRole("button", { name: "Criar cópia independente" }),
+	);
+	await expect(result).resolves.toBe(true);
+	expect(mock.createdClone).toHaveBeenCalledWith(
+		expect.objectContaining({
+			p_token: expect.objectContaining({
+				character_id: null,
+				hp_current: 6,
+				hp_max: 12,
+				controlled_by: [],
+			}),
+			p_sheet: expect.objectContaining({ characterName: "Dante 2" }),
+		}),
+	);
+	expect(useVTTStore.getState().tokenSheets.clone).toBeTruthy();
+	let saved: Promise<void> | undefined;
+	act(() => {
+		saved = canvas().onUpdateToken("clone", { hpCurrent: 2 });
+	});
+	await act(async () => {
+		mock.writes.at(-1)?.({ data: { id: "clone" }, error: null });
+		await saved;
+	});
+	expect(mock.patches.at(-1)).toMatchObject({ hp_current: 2 });
+	expect(mock.rpc.mock.calls.some(([name]) => /character.*hp/.test(name))).toBe(
+		false,
+	);
+	expect(sheet.health).toBe(6);
 });

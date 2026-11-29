@@ -148,6 +148,7 @@ import {
 	canRemoveSpellTemplate,
 	shouldDeleteSelectedTemplate,
 } from "@/lib/vtt/template-permissions";
+import { shouldConfirmTokenDelete } from "@/lib/vtt/token-actions";
 import {
 	shownTokenAvatarUrl,
 	tokenAvatarCoverScale,
@@ -204,6 +205,7 @@ import {
 	trackRightPress,
 	translateMembers,
 } from "@/lib/vtt/token-selection";
+import { tokenSheetCharacter } from "@/lib/vtt/token-sheet";
 import {
 	keyboardMovers,
 	moveBlocked,
@@ -382,7 +384,10 @@ interface VTTCanvasProps {
 		updates: Partial<VTTToken>,
 	) => Promise<unknown>;
 	/** Cola os tokens já deslocados. A persistência é o insert do spawn. */
-	onPasteTokens?: (spawns: readonly PastedToken[]) => Promise<void>;
+	onPasteTokens?: (
+		spawns: readonly PastedToken[],
+	) => Promise<boolean | undefined>;
+	onRequestDeleteTokens?: () => void;
 	onBroadcastDrag?: (tokenId: string, x: number, y: number) => void;
 	onBroadcastCursor?: (x: number, y: number) => void;
 	onBroadcastRuler?: (measurement: VTTRulerMeasurement | null) => void;
@@ -506,6 +511,7 @@ export function VTTCanvas({
 	onBroadcastDragBatch,
 	onUpdateToken,
 	onPasteTokens,
+	onRequestDeleteTokens,
 	onBroadcastDrag,
 	onBroadcastCursor,
 	onBroadcastRuler,
@@ -744,6 +750,8 @@ export function VTTCanvas({
 	onUpdateTokenRef.current = onUpdateToken;
 	const onPasteTokensRef = useRef(onPasteTokens);
 	onPasteTokensRef.current = onPasteTokens;
+	const requestDeleteTokensRef = useRef(onRequestDeleteTokens);
+	requestDeleteTokensRef.current = onRequestDeleteTokens;
 	const pasteQueueRef = useRef(Promise.resolve());
 	// Régua: aperto em andamento (clique vs. arrasto) e o último clique (duplo).
 	const rulerPressRef = useRef<{
@@ -2839,6 +2847,13 @@ export function VTTCanvas({
 						characterSheetOwnsHp(
 							characters.find((character) => character.id === characterId),
 						),
+					(token) => {
+						const clone = liveKeys.tokenSheets?.[token.id];
+						if (clone) return tokenSheetCharacter(clone);
+						return characters.find(
+							(character) => character.id === token.characterId,
+						);
+					},
 				);
 				if (copied.length > 0) {
 					e.preventDefault();
@@ -2858,17 +2873,35 @@ export function VTTCanvas({
 					.then(async () => {
 						const live = useVTTStore.getState();
 						const clip = live.tokenClipboard;
-						if (!clip || clip.length === 0) return;
+						if (!clip || clip.length === 0 || live.activeSceneId !== scene.id)
+							return;
 						const plan = planTokenPaste(clip, live.tokens, grid);
 						if (plan.spawns.length === 0) return;
 						const paste = onPasteTokensRef.current;
 						if (!paste) return;
-						await paste(plan.spawns);
-						useVTTStore.getState().setTokenClipboard(plan.nextClipboard);
+						if ((await paste(plan.spawns)) !== false) {
+							const latest = useVTTStore.getState();
+							if (latest.tokenClipboard === clip)
+								latest.setTokenClipboard(plan.nextClipboard);
+						}
 					})
 					.catch(() => {
 						// Quem grava já mostrou o erro. A área interna fica onde estava.
 					});
+				return;
+			}
+			if (
+				(liveKeys.isGM || liveKeys.isCoGM) &&
+				requestDeleteTokensRef.current &&
+				shouldConfirmTokenDelete({
+					key: e.key,
+					tool: activeTool,
+					blocked: blocked || typing,
+					count: liveKeys.selectedTokenIds.length,
+				})
+			) {
+				e.preventDefault();
+				if (!e.repeat) requestDeleteTokensRef.current();
 				return;
 			}
 			// Tool shortcuts (V/H/R/G/T/F) live in VTTToolbar; only Escape here.
@@ -2984,7 +3017,10 @@ export function VTTCanvas({
 				if (onBroadcastTemplate) onBroadcastTemplate(null);
 			}
 			const live = useVTTStore.getState();
-			if (!(live.activeTool === "wall" && live.selectedWallIds.length > 0)) {
+			if (
+				!blocked &&
+				!(live.activeTool === "wall" && live.selectedWallIds.length > 0)
+			) {
 				const selected =
 					live.placedTemplates.find(
 						(template) => template.id === live.selectedTemplateId,

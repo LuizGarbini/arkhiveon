@@ -347,7 +347,20 @@ export function SummaryTab({
 							Escudos rolam os testes de resistência
 						</p>
 						{resources.canEdit && (
-							<SavingThrowBonusEditor character={character} />
+							<SavingThrowBonusEditor
+								character={character}
+								onSave={
+									resources.saveIndependent
+										? (changes) =>
+												resources.saveIndependent?.({
+													savingThrowBonuses: {
+														...character.savingThrowBonuses,
+														...changes,
+													},
+												}) ?? Promise.resolve()
+										: undefined
+								}
+							/>
 						)}
 					</div>
 				)}

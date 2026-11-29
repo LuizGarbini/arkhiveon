@@ -72,6 +72,7 @@ export function mapTokenRow(
 		id: row.id,
 		sceneId: row.scene_id,
 		characterId: row.character_id,
+		...(row.has_independent_sheet ? { hasIndependentSheet: true } : {}),
 		npcId: row.npc_id,
 		name: row.name,
 		avatarUrl: row.avatar_url,

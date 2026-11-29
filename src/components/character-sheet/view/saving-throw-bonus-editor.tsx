@@ -20,8 +20,10 @@ type Bonuses = NonNullable<Character["savingThrowBonuses"]>;
 
 export function SavingThrowBonusEditor({
 	character,
+	onSave,
 }: {
 	character: Character;
+	onSave?: (changes: Bonuses) => Promise<void>;
 }) {
 	const [open, setOpen] = useState(false);
 	const [saving, setSaving] = useState(false);
@@ -48,6 +50,7 @@ export function SavingThrowBonusEditor({
 			{open && (
 				<SavingThrowBonusForm
 					character={character}
+					onSave={onSave}
 					saving={saving}
 					setSaving={setSaving}
 					close={() => setOpen(false)}
@@ -59,11 +62,13 @@ export function SavingThrowBonusEditor({
 
 function SavingThrowBonusForm({
 	character,
+	onSave,
 	saving,
 	setSaving,
 	close,
 }: {
 	character: Character;
+	onSave?: (changes: Bonuses) => Promise<void>;
 	saving: boolean;
 	setSaving: (value: boolean) => void;
 	close: () => void;
@@ -89,6 +94,23 @@ function SavingThrowBonusForm({
 
 		if (Object.keys(changes).length === 0) {
 			close();
+			return;
+		}
+		if (onSave) {
+			setError(null);
+			setSaving(true);
+			try {
+				await onSave(changes);
+				close();
+			} catch (cause) {
+				setError(
+					cause instanceof Error
+						? cause.message
+						: "Não foi possível salvar os bônus.",
+				);
+			} finally {
+				setSaving(false);
+			}
 			return;
 		}
 		const client = getSupabase();

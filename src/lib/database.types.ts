@@ -1459,8 +1459,25 @@ export type Database = {
 					},
 				];
 			};
+			vtt_token_sheets: {
+				Row: {
+					token_id: string;
+					scene_id: string;
+					data: Json;
+					updated_at: string;
+				};
+				Insert: {
+					token_id: string;
+					scene_id: string;
+					data: Json;
+					updated_at?: string;
+				};
+				Update: { data?: Json; updated_at?: string };
+				Relationships: [];
+			};
 			vtt_tokens: {
 				Row: {
+					has_independent_sheet?: boolean;
 					auras: Json;
 					avatar_url: string | null;
 					character_id: string | null;
@@ -1487,6 +1504,7 @@ export type Database = {
 					y: number;
 				};
 				Insert: {
+					has_independent_sheet?: boolean;
 					auras?: Json;
 					avatar_url?: string | null;
 					character_id?: string | null;
@@ -1513,6 +1531,7 @@ export type Database = {
 					y?: number;
 				};
 				Update: {
+					has_independent_sheet?: boolean;
 					auras?: Json;
 					avatar_url?: string | null;
 					character_id?: string | null;
@@ -2059,6 +2078,14 @@ export type Database = {
 			toggle_wall_door: {
 				Args: { p_wall_id: string; p_open: boolean };
 				Returns: boolean;
+			};
+			create_vtt_token_clone: {
+				Args: { p_token: Json; p_sheet: Json };
+				Returns: Database["public"]["Tables"]["vtt_tokens"]["Row"][];
+			};
+			patch_vtt_token_sheet: {
+				Args: { p_token_id: string; p_patch: Json; p_removed_keys: string[] };
+				Returns: Database["public"]["Tables"]["vtt_token_sheets"]["Row"][];
 			};
 			set_character_vision: {
 				Args: {
