@@ -1,3 +1,4 @@
+import type { Character } from "@/lib/store/types";
 import { findFreeCell, type Point, ZERO_ORIGIN } from "./grid-math";
 import { isEditableElement, isVttShortcutBlocked } from "./shortcut-guard";
 import { stepDelta } from "./token-step";
@@ -9,6 +10,8 @@ import type { VTTAura, VTTGridType, VTTLayer, VTTToken } from "./types";
  */
 
 export interface CopiedToken {
+	sheet?: Character;
+	requiresSheet?: boolean;
 	/** Nome sem o sufixo " 2", " 3"… A colagem é que escolhe o próximo número. */
 	nameBase: string;
 	avatarUrl: string | null;
@@ -32,6 +35,8 @@ export interface CopiedToken {
 
 /** O que vai para o insert. A trava nasce sempre solta. */
 export interface PastedToken {
+	sheet?: Character;
+	requiresSheet?: boolean;
 	name: string;
 	avatarUrl: string | null;
 	sizeCells: number;
@@ -122,6 +127,7 @@ export function buildTokenClipboard(
 	selectedIds: readonly string[],
 	tokens: readonly VTTToken[],
 	sheetOwnsHp: (characterId: string) => boolean,
+	snapshot?: (token: VTTToken) => Character | undefined,
 ): CopiedToken[] {
 	const byId = new Map(tokens.map((token) => [token.id, token]));
 	const out: CopiedToken[] = [];
@@ -132,8 +138,11 @@ export function buildTokenClipboard(
 		const token = byId.get(id);
 		if (!token) continue;
 		const hp = copiedHp(token, sheetOwnsHp);
+		const sheet = snapshot?.(token);
 		out.push({
 			nameBase: tokenNameBase(token.name),
+			sheet: sheet && structuredClone(sheet),
+			requiresSheet: token.hasIndependentSheet,
 			avatarUrl: token.avatarUrl ?? null,
 			sizeCells: token.sizeCells,
 			rotation: token.rotation,
@@ -222,6 +231,8 @@ export function planTokenPaste(
 		occupied.push({ x: free.x, y: free.y, sizeCells: token.sizeCells });
 		spawns.push({
 			name,
+			sheet: token.sheet,
+			requiresSheet: token.requiresSheet,
 			avatarUrl: token.avatarUrl,
 			sizeCells: token.sizeCells,
 			rotation: token.rotation,

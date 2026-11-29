@@ -63,7 +63,7 @@ function levelHint(level: number, slots: SpellSlotsState): string {
 	return hasSpellSlots(slots) ? "sem espaços" : "";
 }
 
-function EmptyWeapons({ onOpenEquipment }: { onOpenEquipment: () => void }) {
+function EmptyWeapons({ onOpenEquipment }: { onOpenEquipment?: () => void }) {
 	return (
 		<div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-white/[0.1] bg-black/25 px-5 py-7 text-center shadow-[inset_0_1px_0_oklch(1_0_0/0.03)]">
 			<span className="flex size-10 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.03] text-primary/85 shadow-[inset_0_1px_0_oklch(1_0_0/0.06)]">
@@ -75,15 +75,17 @@ function EmptyWeapons({ onOpenEquipment }: { onOpenEquipment: () => void }) {
 					Equipe uma arma com dano cadastrado para ver acerto e dano aqui.
 				</p>
 			</div>
-			<Button
-				type="button"
-				variant="outline"
-				className="group min-h-10 gap-2 rounded-lg border-white/[0.09] bg-linear-to-b from-white/[0.04] to-black/30 text-xs font-medium shadow-[inset_0_1px_0_oklch(1_0_0/0.07)] hover:border-primary/40 hover:bg-primary/10 hover:text-primary [@media(pointer:coarse)]:min-h-11"
-				onClick={onOpenEquipment}
-			>
-				<ArcaneShieldGlyph className="t-icon-spring size-3.5" />
-				Abrir equipamento
-			</Button>
+			{onOpenEquipment && (
+				<Button
+					type="button"
+					variant="outline"
+					className="group min-h-10 gap-2 rounded-lg border-white/[0.09] bg-linear-to-b from-white/[0.04] to-black/30 text-xs font-medium shadow-[inset_0_1px_0_oklch(1_0_0/0.07)] hover:border-primary/40 hover:bg-primary/10 hover:text-primary [@media(pointer:coarse)]:min-h-11"
+					onClick={onOpenEquipment}
+				>
+					<ArcaneShieldGlyph className="t-icon-spring size-3.5" />
+					Abrir equipamento
+				</Button>
+			)}
 		</div>
 	);
 }
@@ -106,7 +108,7 @@ export function AttacksTab({
 	itemsById: ReadonlyMap<string, Item>;
 	rolls: SheetRolls;
 	resources: SheetResourceApi;
-	onOpenEquipment: () => void;
+	onOpenEquipment?: () => void;
 }) {
 	const proficiency =
 		character.proficiencyBonus ||

@@ -3,11 +3,14 @@ import { useToast } from "@/components/ui/toast";
 import { useAuth } from "@/lib/auth";
 import {
 	canEditCharacterResources,
+	changedResources,
+	characterResourcePatch,
 	type ResourceChanges,
 	saveCharacterResources,
 } from "@/lib/character-resources";
 import { saveCharacterVision, type VisionValues } from "@/lib/character-vision";
 import type { Character } from "@/lib/store/types";
+import { saveTokenSheet, tokenSheetCharacter } from "@/lib/vtt/token-sheet";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 
 export interface SheetResourceApi {
@@ -15,6 +18,8 @@ export interface SheetResourceApi {
 	canEdit: boolean;
 	/** Mestre ou co-mestre: também pode conceder Inspiração. */
 	isStaff: boolean;
+	independent?: boolean;
+	saveIndependent?: (patch: Partial<Character>) => Promise<void>;
 	/** Muda os recursos: a tela muda na hora; se falhar, volta e avisa. */
 	save: (changes: ResourceChanges) => Promise<boolean>;
 	/** Muda a visão (na luz e no escuro); mesma regra de quem pode editar. */
@@ -28,6 +33,8 @@ export interface SheetResourceApi {
  */
 export function useSheetResources(
 	character: Character | null,
+	cloneTokenId?: string,
+	saveIndependent?: (patch: Partial<Character>) => Promise<void>,
 ): SheetResourceApi {
 	const isStaff = useVTTStore((s) => s.isGM || s.isCoGM);
 	const linkable = useCanLinkOnSheet({ createdBy: character?.createdBy });
@@ -44,8 +51,27 @@ export function useSheetResources(
 	return {
 		canEdit,
 		isStaff,
+		independent: Boolean(cloneTokenId),
+		saveIndependent,
 		save: async (changes) => {
 			if (!character || !canEdit) return false;
+			if (cloneTokenId) {
+				try {
+					const row = useVTTStore.getState().tokenSheets[cloneTokenId];
+					if (!row) return false;
+					const sheet = tokenSheetCharacter(row);
+					await saveTokenSheet(
+						cloneTokenId,
+						characterResourcePatch(sheet, changedResources(sheet, changes)),
+					);
+					return true;
+				} catch {
+					toast.error({
+						title: "Não foi possível salvar os recursos do clone.",
+					});
+					return false;
+				}
+			}
 			return saveCharacterResources({
 				characterId: character.id,
 				changes,
@@ -57,6 +83,12 @@ export function useSheetResources(
 		},
 		saveVision: (values) => {
 			if (!character || !canEdit) return;
+			if (cloneTokenId) {
+				void saveTokenSheet(cloneTokenId, values).catch(() =>
+					toast.error({ title: "Não foi possível salvar a visão do clone." }),
+				);
+				return;
+			}
 			void saveCharacterVision({ characterId: character.id, values }).then(
 				(result) => {
 					if (!result.ok) toast.error({ title: result.message });

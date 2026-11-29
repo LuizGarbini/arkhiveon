@@ -20,7 +20,7 @@ export function EquipmentTab({
 	onOpenEquipment,
 }: {
 	stats: EffectiveStats;
-	onOpenEquipment: () => void;
+	onOpenEquipment?: () => void;
 }) {
 	const role = useActiveCampaignRole();
 	const imageAssets = useImageAssetLookup();
@@ -71,15 +71,17 @@ export function EquipmentTab({
 						Equipe itens para mudar atributos, CA e ataques da ficha.
 					</p>
 				</div>
-				<Button
-					type="button"
-					variant="outline"
-					className="group min-h-10 gap-2 rounded-lg border-white/[0.09] bg-linear-to-b from-white/[0.04] to-black/30 text-xs font-medium shadow-[inset_0_1px_0_oklch(1_0_0/0.07)] hover:border-primary/40 hover:bg-primary/10 hover:text-primary [@media(pointer:coarse)]:min-h-11"
-					onClick={onOpenEquipment}
-				>
-					<ArcaneShieldGlyph className="t-icon-spring size-3.5" />
-					Abrir equipamento
-				</Button>
+				{onOpenEquipment && (
+					<Button
+						type="button"
+						variant="outline"
+						className="group min-h-10 gap-2 rounded-lg border-white/[0.09] bg-linear-to-b from-white/[0.04] to-black/30 text-xs font-medium shadow-[inset_0_1px_0_oklch(1_0_0/0.07)] hover:border-primary/40 hover:bg-primary/10 hover:text-primary [@media(pointer:coarse)]:min-h-11"
+						onClick={onOpenEquipment}
+					>
+						<ArcaneShieldGlyph className="t-icon-spring size-3.5" />
+						Abrir equipamento
+					</Button>
+				)}
 			</div>
 		);
 	}
@@ -132,15 +134,17 @@ export function EquipmentTab({
 					);
 				})}
 			</ul>
-			<Button
-				type="button"
-				variant="outline"
-				className="group min-h-10 w-full gap-2 rounded-lg border-white/[0.09] bg-linear-to-b from-white/[0.04] to-black/30 text-xs font-medium shadow-[inset_0_1px_0_oklch(1_0_0/0.07)] hover:border-primary/40 hover:bg-primary/10 hover:text-primary [@media(pointer:coarse)]:min-h-11"
-				onClick={onOpenEquipment}
-			>
-				<ArcaneShieldGlyph className="t-icon-spring size-3.5" />
-				Trocar itens e ver a build
-			</Button>
+			{onOpenEquipment && (
+				<Button
+					type="button"
+					variant="outline"
+					className="group min-h-10 w-full gap-2 rounded-lg border-white/[0.09] bg-linear-to-b from-white/[0.04] to-black/30 text-xs font-medium shadow-[inset_0_1px_0_oklch(1_0_0/0.07)] hover:border-primary/40 hover:bg-primary/10 hover:text-primary [@media(pointer:coarse)]:min-h-11"
+					onClick={onOpenEquipment}
+				>
+					<ArcaneShieldGlyph className="t-icon-spring size-3.5" />
+					Trocar itens e ver a build
+				</Button>
+			)}
 		</div>
 	);
 }

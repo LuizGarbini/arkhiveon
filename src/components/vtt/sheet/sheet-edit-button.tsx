@@ -8,10 +8,16 @@ import { normalizeSheetLayout } from "@/lib/sheet-modules";
 import { useRPGStore } from "@/lib/store";
 import type { Character } from "@/lib/store/types";
 
-export function SheetEditButton({ character }: { character: Character }) {
+export function SheetEditButton({
+	character,
+	onSave,
+}: {
+	character: Character;
+	onSave?: (patch: Partial<Character>) => Promise<void>;
+}) {
 	const canEdit = useCanEditSheet(character);
 	const [open, setOpen] = useState(false);
-	if (!canEdit) return null;
+	if (!canEdit && !onSave) return null;
 
 	const layout = open ? normalizeSheetLayout(character) : null;
 	const module =
@@ -39,15 +45,14 @@ export function SheetEditButton({ character }: { character: Character }) {
 					layout={layout}
 					open={open}
 					onOpenChange={setOpen}
-					onSave={(_patch, changes) =>
-						useRPGStore
-							.getState()
-							.updateCharacter(
-								character.id,
-								buildModuleSaveUpdate(changes, character),
-								{ quiet: true },
-							)
-					}
+					onSave={(_patch, changes) => {
+						const patch = buildModuleSaveUpdate(changes, character);
+						return onSave
+							? onSave(patch)
+							: useRPGStore
+									.getState()
+									.updateCharacter(character.id, patch, { quiet: true });
+					}}
 				/>
 			)}
 		</>
