@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+	within,
+} from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SpellSearchDialog } from "./spell-search-dialog";
 
@@ -61,6 +67,35 @@ vi.mock("@/lib/supabase", () => ({
 describe("SpellSearchDialog State Resets", () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
+	});
+
+	it("consulta por nome em inglês e volta à busca sem ações de ficha", async () => {
+		render(<SpellSearchDialog system="dnd5e" open onOpenChange={vi.fn()} />);
+		const dialog = screen.getByRole("dialog", { name: "Magias da mesa" });
+		const search = within(dialog).getByRole("textbox", {
+			name: "Buscar magias",
+		});
+		fireEvent.change(search, { target: { value: "fireball" } });
+		fireEvent.click(
+			await within(dialog).findByRole("button", { name: "Bola de Fogo" }),
+		);
+		expect(
+			within(dialog).getByRole("heading", { name: "Bola de Fogo" }),
+		).toBeTruthy();
+		expect(
+			within(dialog).queryByRole("button", {
+				name: /Adicionar|Criar Homebrew/i,
+			}),
+		).toBeNull();
+		fireEvent.click(
+			within(dialog).getByRole("button", {
+				name: "Voltar para a Lista de Magias",
+			}),
+		);
+		expect(search).toHaveProperty("value", "fireball");
+		expect(
+			within(dialog).queryByRole("button", { name: "Mísseis Mágicos" }),
+		).toBeNull();
 	});
 
 	it("renders when open and resets states when closed", async () => {
