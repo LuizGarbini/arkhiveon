@@ -2002,6 +2002,10 @@ export type Database = {
 				Returns: string;
 			};
 			publish_scene: { Args: { p_scene_id: string }; Returns: string };
+			vtt_remove_combatant: {
+				Args: { p_combatant_id: string; p_scene_id: string };
+				Returns: { round: number | null; turn_id: string | null }[];
+			};
 			vtt_place_token: {
 				Args: {
 					p_scene_id: string;
