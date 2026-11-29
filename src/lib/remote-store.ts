@@ -790,8 +790,32 @@ export async function updateRemoteCharacterPatch<T extends { id: string }>(
 	local: T,
 	patch: Record<string, unknown>,
 	campaignId: string,
+	asPlayer = false,
 ): Promise<T> {
 	const supabase = requireSupabase();
+	const { createdBy: _createdBy, ...patchData } = patch;
+	if (asPlayer) {
+		const { data, error } = await supabase.rpc("patch_own_character_sheet", {
+			p_character_id: local.id,
+			p_campaign_id: campaignId,
+			p_changes: toJson(patchData),
+			p_removed_keys: Object.keys(patchData).filter(
+				(key) => patchData[key] === undefined,
+			),
+		});
+		if (error) throw error;
+		if (!isRecord(data)) throw new CharacterSaveBlockedError();
+		const { createdAt, createdBy } = local as {
+			createdAt?: number;
+			createdBy?: string;
+		};
+		return {
+			...data,
+			createdAt,
+			createdBy,
+			id: local.id,
+		} as unknown as T;
+	}
 	const { data: current, error: readError } = await supabase
 		.from(SUPABASE_TABLES.characters)
 		.select("data")
@@ -801,7 +825,6 @@ export async function updateRemoteCharacterPatch<T extends { id: string }>(
 	if (!current) throw new CharacterSaveBlockedError();
 
 	const serverData = isRecord(current.data) ? current.data : {};
-	const { createdBy: _createdBy, ...patchData } = patch;
 	const merged = {
 		...(local as Record<string, unknown>),
 		...serverData,

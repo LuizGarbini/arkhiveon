@@ -1,5 +1,5 @@
 import { Check, Folder, FolderInput } from "lucide-react";
-import { useState } from "react";
+import { type ComponentProps, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
 	DropdownMenu,
@@ -37,6 +37,17 @@ interface SceneFolderStripProps {
 const chipIdle =
 	"text-muted-foreground [@media(hover:hover)]:hover:bg-accent/60 [@media(hover:hover)]:hover:text-foreground";
 const chipActive = "bg-accent text-foreground ring-1 ring-inset ring-border";
+const sceneDragType = "application/x-arkhiveon-vtt-scene";
+
+type SceneDragProps = Pick<
+	ComponentProps<"button">,
+	"draggable" | "onDragStart" | "onDragEnd"
+>;
+
+type FolderDropProps = Pick<
+	ComponentProps<"button">,
+	"onDragOver" | "onDragLeave" | "onDrop"
+> & { "data-drop-target"?: true };
 
 function sceneStatus(scene: VTTScene, folderName?: string): string {
 	const state = scene.isActive ? "Em jogo" : "Preparação";
@@ -54,6 +65,54 @@ export function SceneFolderStrip({
 	onRenameFolder,
 	onDeleteFolder,
 }: SceneFolderStripProps) {
+	const draggedScene = useRef<VTTScene | null>(null);
+	const [dropTarget, setDropTarget] = useState<string | null>(null);
+
+	function endDrag() {
+		draggedScene.current = null;
+		setDropTarget(null);
+	}
+
+	function sceneDragProps(scene: VTTScene): SceneDragProps | undefined {
+		if (!canManage || folders.length === 0 || movingSceneId === scene.id)
+			return;
+		return {
+			draggable: true,
+			onDragStart(event) {
+				draggedScene.current = scene;
+				event.dataTransfer.effectAllowed = "move";
+				event.dataTransfer.setData(sceneDragType, scene.id);
+			},
+			onDragEnd: endDrag,
+		};
+	}
+
+	function folderDropProps(folderId: string): FolderDropProps | undefined {
+		if (!canManage) return;
+		return {
+			"data-drop-target": dropTarget === folderId ? true : undefined,
+			onDragOver(event) {
+				const scene = draggedScene.current;
+				if (!scene || scene.folderId === folderId || scene.id === movingSceneId)
+					return;
+				event.preventDefault();
+				event.dataTransfer.dropEffect = "move";
+				setDropTarget(folderId);
+			},
+			onDragLeave() {
+				setDropTarget((current) => (current === folderId ? null : current));
+			},
+			onDrop(event) {
+				const scene = draggedScene.current;
+				if (!scene || scene.folderId === folderId || scene.id === movingSceneId)
+					return;
+				event.preventDefault();
+				endDrag();
+				onMoveScene(scene.id, folderId);
+			},
+		};
+	}
+
 	return (
 		<>
 			{entries.map((entry) =>
@@ -66,6 +125,8 @@ export function SceneFolderStrip({
 						canManage={canManage}
 						folders={folders}
 						movingSceneId={movingSceneId}
+						sceneDragProps={sceneDragProps}
+						dropProps={folderDropProps(entry.folder.id)}
 						onSelectScene={onSelectScene}
 						onMoveScene={onMoveScene}
 						onRenameFolder={onRenameFolder}
@@ -79,6 +140,7 @@ export function SceneFolderStrip({
 						canManage={canManage}
 						folders={folders}
 						moving={movingSceneId === entry.scene.id}
+						dragProps={sceneDragProps(entry.scene)}
 						onSelectScene={onSelectScene}
 						onMoveScene={onMoveScene}
 					/>
@@ -95,6 +157,8 @@ function FolderChip({
 	canManage,
 	folders,
 	movingSceneId,
+	sceneDragProps,
+	dropProps,
 	onSelectScene,
 	onMoveScene,
 	onRenameFolder,
@@ -106,6 +170,8 @@ function FolderChip({
 	canManage: boolean;
 	folders: readonly VTTSceneFolder[];
 	movingSceneId: string | null;
+	sceneDragProps: (scene: VTTScene) => SceneDragProps | undefined;
+	dropProps?: FolderDropProps;
 	onSelectScene: (sceneId: string) => void;
 	onMoveScene: (sceneId: string, folderId: string | null) => void;
 	onRenameFolder: (folder: VTTSceneFolder) => void;
@@ -136,6 +202,7 @@ function FolderChip({
 			}}
 		>
 			<PopoverTrigger
+				{...dropProps}
 				type="button"
 				data-scene-id={live?.id}
 				aria-label={folderButtonLabel(
@@ -147,10 +214,13 @@ function FolderChip({
 				className={cn(
 					"flex h-11 min-w-[92px] flex-1 basis-0 items-center gap-2 overflow-hidden rounded-xl px-2.5 text-xs font-medium transition-colors duration-150 ease-out select-none focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98] sm:w-auto sm:min-w-0 sm:flex-none sm:shrink-0 sm:basis-auto sm:px-3",
 					selected ? chipActive : chipIdle,
+					"data-[drop-target]:bg-primary/15 data-[drop-target]:text-primary data-[drop-target]:ring-2 data-[drop-target]:ring-inset data-[drop-target]:ring-primary",
 				)}
 			>
 				<Folder className="pointer-events-none size-3.5 shrink-0" />
-				<span className="max-w-40 truncate">{folder.name}</span>
+				<span className="pointer-events-none max-w-40 truncate">
+					{folder.name}
+				</span>
 				<span className="pointer-events-none tabular-nums text-[10px] text-muted-foreground">
 					{scenes.length}
 				</span>
@@ -195,7 +265,7 @@ function FolderChip({
 				) : null}
 				{scenes.length === 0 ? (
 					<p className="px-1 py-2 text-sm text-muted-foreground">
-						Pasta vazia. No menu da cena, escolha “Mover para pasta”.
+						Pasta vazia. Arraste uma cena para cá ou use “Mover para pasta”.
 					</p>
 				) : (
 					<ul className="flex flex-col">
@@ -203,12 +273,13 @@ function FolderChip({
 							<li key={scene.id} className="flex flex-col">
 								<div className="flex items-stretch">
 									<button
+										{...sceneDragProps(scene)}
 										type="button"
 										data-scene-id={scene.id}
 										onClick={() => onSelectScene(scene.id)}
 										aria-pressed={scene.id === activeSceneId}
 										className={cn(
-											"flex h-11 min-w-0 flex-1 items-center gap-2 rounded-xl px-2.5 text-left text-xs font-medium transition-colors duration-150 ease-out select-none focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98]",
+											"flex h-11 min-w-0 flex-1 items-center gap-2 rounded-xl px-2.5 text-left text-xs font-medium transition-colors duration-150 ease-out select-none focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98] [&[draggable=true]]:cursor-grab",
 											scene.id === activeSceneId ? chipActive : chipIdle,
 										)}
 									>
@@ -279,6 +350,7 @@ function SceneChip({
 	canManage,
 	folders,
 	moving,
+	dragProps,
 	onSelectScene,
 	onMoveScene,
 }: {
@@ -288,6 +360,7 @@ function SceneChip({
 	canManage: boolean;
 	folders: readonly VTTSceneFolder[];
 	moving: boolean;
+	dragProps?: SceneDragProps;
 	onSelectScene: (sceneId: string) => void;
 	onMoveScene: (sceneId: string, folderId: string | null) => void;
 }) {
@@ -299,12 +372,13 @@ function SceneChip({
 			)}
 		>
 			<button
+				{...dragProps}
 				type="button"
 				data-scene-id={scene.id}
 				onClick={() => onSelectScene(scene.id)}
 				aria-pressed={active}
 				className={cn(
-					"flex h-11 min-w-0 flex-1 items-center gap-2 overflow-hidden px-2.5 text-xs font-medium transition-colors duration-150 ease-out select-none focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98] sm:flex-none sm:px-3",
+					"flex h-11 min-w-0 flex-1 items-center gap-2 overflow-hidden px-2.5 text-xs font-medium transition-colors duration-150 ease-out select-none focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98] sm:flex-none sm:px-3 [&[draggable=true]]:cursor-grab",
 					canManage ? "rounded-l-xl" : "rounded-xl",
 					active ? chipActive : chipIdle,
 				)}

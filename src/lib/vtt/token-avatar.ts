@@ -2,6 +2,15 @@ import { resolveCharacterImageUrl } from "../character-images";
 import type { ImageAssetLookup } from "../entity-images";
 import type { MembershipRole } from "../store/types";
 
+/** Escala uniforme para o retrato cobrir o círculo sem ficar achatado. */
+export function tokenAvatarCoverScale(
+	diameter: number,
+	textureWidth: number,
+	textureHeight: number,
+): number {
+	return diameter / Math.min(textureWidth, textureHeight);
+}
+
 /**
  * Foto desenhada no token.
  *

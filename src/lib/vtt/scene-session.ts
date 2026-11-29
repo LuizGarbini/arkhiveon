@@ -168,12 +168,13 @@ export function createSceneSession(options: SceneSessionOptions) {
 			};
 		},
 		acceptRemote(scene: VTTScene) {
-			if (!live || scene.campaignId !== options.campaignId) return scene;
+			const state = useVTTStore.getState();
+			// Players have no local scene edits to reconcile with the server.
+			if (!live || !state.isGM || scene.campaignId !== options.campaignId)
+				return scene;
 			persistence.setRemote(scene);
 			const snapshot = persistence.getSceneSnapshot(scene.id);
-			const current = useVTTStore
-				.getState()
-				.scenes.find((s) => s.id === scene.id);
+			const current = state.scenes.find((s) => s.id === scene.id);
 			return {
 				...scene,
 				...snapshot.confirmed,

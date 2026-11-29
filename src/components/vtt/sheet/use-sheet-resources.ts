@@ -16,7 +16,7 @@ export interface SheetResourceApi {
 	/** Mestre ou co-mestre: também pode conceder Inspiração. */
 	isStaff: boolean;
 	/** Muda os recursos: a tela muda na hora; se falhar, volta e avisa. */
-	save: (changes: ResourceChanges) => void;
+	save: (changes: ResourceChanges) => Promise<boolean>;
 	/** Muda a visão (na luz e no escuro); mesma regra de quem pode editar. */
 	saveVision: (values: VisionValues) => void;
 }
@@ -44,14 +44,15 @@ export function useSheetResources(
 	return {
 		canEdit,
 		isStaff,
-		save: (changes) => {
-			if (!character || !canEdit) return;
-			void saveCharacterResources({
+		save: async (changes) => {
+			if (!character || !canEdit) return false;
+			return saveCharacterResources({
 				characterId: character.id,
 				changes,
 				isStaff,
 			}).then((result) => {
 				if (!result.ok) toast.error({ title: result.message });
+				return result.ok;
 			});
 		},
 		saveVision: (values) => {

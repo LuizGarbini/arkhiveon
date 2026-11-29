@@ -254,6 +254,7 @@ export interface Character {
 	nickname?: string;
 	savingThrows: string;
 	savingThrowProficiencies?: Record<string, boolean>;
+	savingThrowBonuses?: Partial<Record<WeaponAbility, number>>;
 	skills: string;
 	skillProficiencies?: Record<string, "none" | "proficient" | "expertise">;
 	languages: string;

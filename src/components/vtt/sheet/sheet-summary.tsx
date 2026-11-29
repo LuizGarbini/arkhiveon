@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { MissingNumberNotice } from "@/components/character-sheet/equipment/equipment-slot-tile";
+import { SavingThrowBonusEditor } from "@/components/character-sheet/view/saving-throw-bonus-editor";
 import { OriginChipItem } from "@/components/character-sheet/view/ui-primitives";
 import {
 	calculateProficiencyBonus,
@@ -233,13 +234,10 @@ export function SummaryTab({
 			/>
 
 			<section aria-label="Atributos">
-				<div className="mb-2 flex items-baseline justify-between gap-2">
+				<div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-2">
 					<h3 className="text-xs font-medium text-muted-foreground">
 						Atributos
 					</h3>
-					<span className="text-[11px] text-muted-foreground/80">
-						número rola o teste · escudo, a salvaguarda
-					</span>
 				</div>
 				<div
 					className="grid divide-x divide-white/[0.07] overflow-hidden rounded-xl border border-white/[0.08] bg-black/30 shadow-[inset_0_1px_0_oklch(1_0_0/0.04)]"
@@ -255,7 +253,9 @@ export function SummaryTab({
 						const score = withItems?.total ?? baseScore;
 						const mod = abilityModifier(score);
 						const fullName = getAttributeFullName(attr.label);
-						const hasSave = isDnd && isWeaponAbilityKey(attr.key);
+						const saveAbility =
+							isDnd && isWeaponAbilityKey(attr.key) ? attr.key : undefined;
+						const hasSave = saveAbility !== undefined;
 						const proficient = Boolean(
 							hasSave && character.savingThrowProficiencies?.[attr.key],
 						);
@@ -265,6 +265,7 @@ export function SummaryTab({
 									proficiencyBonus: proficiency,
 									isProficient: proficient,
 									miscBonus: stats.saves.total,
+									customBonus: character.savingThrowBonuses?.[saveAbility],
 								})
 							: 0;
 						return (
@@ -340,6 +341,16 @@ export function SummaryTab({
 						);
 					})}
 				</div>
+				{isDnd && (
+					<div className="flex flex-wrap items-center justify-between gap-x-2">
+						<p className="text-xs text-muted-foreground">
+							Escudos rolam os testes de resistência
+						</p>
+						{resources.canEdit && (
+							<SavingThrowBonusEditor character={character} />
+						)}
+					</div>
+				)}
 			</section>
 
 			{isDnd ? (

@@ -199,6 +199,7 @@ export function SkillsFields({ control, setValue }: SkillsFieldsProps) {
 		useWatch({ control, name: "skillProficiencies" }) ?? {};
 	const savingThrowProficiencies =
 		useWatch({ control, name: "savingThrowProficiencies" }) ?? {};
+	const savingThrowBonuses = useWatch({ control, name: "savingThrowBonuses" });
 
 	const proficiencyBonus = calculateProficiencyBonus(Number(level) || 1);
 
@@ -230,6 +231,7 @@ export function SkillsFields({ control, setValue }: SkillsFieldsProps) {
 			charisma={Number(charisma) || 10}
 			skillProficiencies={skillProficiencies}
 			savingThrowProficiencies={savingThrowProficiencies}
+			savingThrowBonuses={savingThrowBonuses}
 			onToggleSavingThrow={handleToggleSavingThrow}
 			onCycleSkillProficiency={handleCycleSkillProficiency}
 		/>
@@ -246,6 +248,8 @@ export interface SkillsFieldsViewProps {
 	charisma: number;
 	skillProficiencies: Record<string, string>;
 	savingThrowProficiencies: Record<string, boolean>;
+	savingThrowBonuses?: Character["savingThrowBonuses"];
+	savingThrowActions?: React.ReactNode;
 	/** Bônus geral de salvaguardas vindo de itens equipados (só leitura). */
 	savesBonus?: number;
 	onToggleSavingThrow?: (key: string) => void;
@@ -262,6 +266,8 @@ export function SkillsFieldsView({
 	charisma,
 	skillProficiencies,
 	savingThrowProficiencies,
+	savingThrowBonuses,
+	savingThrowActions,
 	savesBonus = 0,
 	onToggleSavingThrow,
 	onCycleSkillProficiency,
@@ -323,12 +329,16 @@ export function SkillsFieldsView({
 					open={true}
 					attributeLabel={`${rollOverlay.name} (${formatModifier(rollOverlay.bonus)})`}
 					diceType="d20"
+					modifier={rollOverlay.bonus}
 					onComplete={() => {}}
 					onClose={() => setRollOverlay(null)}
 				/>
 			)}
 
 			<FormSection title="Testes de Resistência (Salvaguardas)">
+				{savingThrowActions && (
+					<div className="mb-2 flex justify-end">{savingThrowActions}</div>
+				)}
 				<div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-6">
 					{SAVING_THROWS_LIST.map((st) => {
 						const attrScore = getAttrScore(st.key);
@@ -338,6 +348,7 @@ export function SkillsFieldsView({
 							proficiencyBonus,
 							isProficient,
 							miscBonus: savesBonus,
+							customBonus: savingThrowBonuses?.[st.key],
 						});
 
 						return (
@@ -546,12 +557,14 @@ export function SkillsFieldsReadOnly({
 	proficiencyBonus = 2,
 	scores,
 	savesBonus = 0,
+	savingThrowActions,
 }: {
 	character: Character;
 	proficiencyBonus?: number;
 	/** Atributos com itens equipados; sem eles vale o que está salvo na ficha. */
 	scores?: Record<WeaponAbility, number>;
 	savesBonus?: number;
+	savingThrowActions?: React.ReactNode;
 }) {
 	const skillProficiencies = character.skillProficiencies || {};
 	const savingThrowProficiencies = character.savingThrowProficiencies || {};
@@ -567,6 +580,8 @@ export function SkillsFieldsReadOnly({
 			charisma={scores?.charisma ?? (character.charisma || 10)}
 			skillProficiencies={skillProficiencies}
 			savingThrowProficiencies={savingThrowProficiencies}
+			savingThrowBonuses={character.savingThrowBonuses}
+			savingThrowActions={savingThrowActions}
 			savesBonus={savesBonus}
 		/>
 	);

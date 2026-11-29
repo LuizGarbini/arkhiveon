@@ -97,7 +97,12 @@ import {
 	createSceneWriter,
 	type SceneSaveClient,
 } from "@/lib/vtt/scene-persistence-writer";
-import { mapFolderRow, mapSceneRow, mapTokenRow } from "@/lib/vtt/scene-row";
+import {
+	mapFogRow,
+	mapFolderRow,
+	mapSceneRow,
+	mapTokenRow,
+} from "@/lib/vtt/scene-row";
 import { createSceneSession } from "@/lib/vtt/scene-session";
 import type { VTTSpellTemplate } from "@/lib/vtt/template-math";
 import {
@@ -667,6 +672,102 @@ function VTTSession() {
 		};
 	}, [campaignId, addScene, isGM, sceneSession]);
 
+	// Reconcile committed edits if a Realtime message was missed. The player's
+	// camera and loaded scene contents stay in place for edits to the same map.
+	useEffect(() => {
+		const client = getSupabase();
+		if (!client || !campaignId || !user?.id || isGM || isLoading) return;
+		let cancelled = false;
+		let inFlight = false;
+
+		const refreshPublishedScene = async () => {
+			if (
+				inFlight ||
+				cancelled ||
+				document.hidden ||
+				navigator.onLine === false
+			)
+				return;
+			inFlight = true;
+			try {
+				const before = useVTTStore.getState();
+				const previous = before.scenes.find(
+					(scene) => scene.id === before.activeSceneId,
+				);
+				const result = await client
+					.from("vtt_scenes")
+					.select("*")
+					.eq("campaign_id", campaignId)
+					.eq("is_active", true)
+					.maybeSingle();
+				const current = useVTTStore.getState();
+				const currentScene = current.scenes.find(
+					(scene) => scene.id === current.activeSceneId,
+				);
+				if (
+					cancelled ||
+					result.error ||
+					current.isGM ||
+					currentScene !== previous
+				)
+					return;
+				const row = result.data;
+				if (!row) {
+					if (currentScene) current.removeScene(currentScene.id);
+					return;
+				}
+				const sameScene = row.id === current.activeSceneId;
+				if (!sameScene || row.updated_at !== currentScene?.updatedAt) {
+					addScene(sceneSession.acceptRemote(mapSceneRow(row)));
+				}
+				if (!sameScene || !row.fog_enabled) return;
+
+				const fogAtRead = useVTTStore.getState();
+				let fogQuery = client
+					.from("vtt_fog_states")
+					.select("*")
+					.eq("scene_id", row.id);
+				if (fogAtRead.fogState?.updatedAt)
+					fogQuery = fogQuery.gt("updated_at", fogAtRead.fogState.updatedAt);
+				const fog = await fogQuery.maybeSingle();
+				const latest = useVTTStore.getState();
+				if (
+					!cancelled &&
+					!fog.error &&
+					fog.data &&
+					latest.activeSceneId === row.id &&
+					latest.fogPaths === fogAtRead.fogPaths
+				)
+					setFogState(mapFogRow(fog.data));
+			} finally {
+				inFlight = false;
+			}
+		};
+
+		const refresh = () => {
+			void refreshPublishedScene().catch((error) =>
+				console.warn("Não foi possível sincronizar a cena da mesa.", error),
+			);
+		};
+		const timer = setInterval(refresh, 5000);
+		window.addEventListener("online", refresh);
+		document.addEventListener("visibilitychange", refresh);
+		return () => {
+			cancelled = true;
+			clearInterval(timer);
+			window.removeEventListener("online", refresh);
+			document.removeEventListener("visibilitychange", refresh);
+		};
+	}, [
+		campaignId,
+		user?.id,
+		isGM,
+		isLoading,
+		addScene,
+		sceneSession,
+		setFogState,
+	]);
+
 	// Pastas da barra. Canal separado: se a tabela ainda não existe, as cenas
 	// continuam ao vivo.
 	useEffect(() => {
@@ -805,6 +906,7 @@ function VTTSession() {
 		// Fetch Fog of War state for active scene
 		async function fetchFog() {
 			if (!client || !activeSceneId) return;
+			const pathsAtRead = useVTTStore.getState().fogPaths;
 
 			const { data, error } = await client
 				.from("vtt_fog_states")
@@ -820,15 +922,8 @@ function VTTSession() {
 				);
 				return;
 			}
-			if (data) {
-				setFogState({
-					id: data.id,
-					sceneId: data.scene_id,
-					revealedPaths: (data.revealed_paths as unknown as VTTFogPath[]) || [],
-				});
-			} else {
-				setFogState(null);
-			}
+			if (useVTTStore.getState().fogPaths === pathsAtRead)
+				setFogState(data ? mapFogRow(data) : null);
 		}
 		void fetchFog();
 
@@ -1957,6 +2052,7 @@ function VTTSession() {
 				onCreateScene={handleCreateScene}
 				onActivateScene={handleActivateScene}
 				onDeleteScene={handleDeleteScene}
+				onEditScene={handleUpdateScene}
 				onCreateFolder={handleCreateFolder}
 				onRenameFolder={handleRenameFolder}
 				onDeleteFolder={handleDeleteFolder}

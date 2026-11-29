@@ -5,6 +5,7 @@ import {
 	Compass,
 	Eye,
 	FolderPlus,
+	Pencil,
 	Plus,
 	Sparkles,
 	Trash2,
@@ -29,6 +30,7 @@ import {
 	type VTTMapImage,
 } from "@/components/vtt/vtt-map-dropzone";
 import { VTTPresenceBar } from "@/components/vtt/vtt-presence-bar";
+import { VTTSceneEditDialog } from "@/components/vtt/vtt-scene-edit-dialog";
 import { cn } from "@/lib/utils";
 import { nearestScrollLeft } from "@/lib/vtt/scene-bar-scroll";
 import { newSceneId } from "@/lib/vtt/scene-create";
@@ -48,6 +50,10 @@ interface VTTSceneBarProps {
 	onCreateScene: (sceneData: Partial<VTTScene>) => Promise<void>;
 	onActivateScene: (sceneId: string) => Promise<void>;
 	onDeleteScene: (sceneId: string) => Promise<void>;
+	onEditScene: (
+		sceneId: string,
+		updates: Partial<VTTScene>,
+	) => Promise<boolean>;
 	onCreateFolder: (input: { id: string; name: string }) => Promise<void>;
 	onRenameFolder: (folderId: string, name: string) => Promise<void>;
 	onDeleteFolder: (folderId: string) => Promise<void>;
@@ -62,6 +68,7 @@ export function VTTSceneBar({
 	onCreateScene,
 	onActivateScene,
 	onDeleteScene,
+	onEditScene,
 	onCreateFolder,
 	onRenameFolder,
 	onDeleteFolder,
@@ -89,6 +96,7 @@ export function VTTSceneBar({
 	const [isActivating, setIsActivating] = useState(false);
 	// Scene waiting for the GM to confirm its deletion.
 	const [sceneToDelete, setSceneToDelete] = useState<VTTScene | null>(null);
+	const [sceneToEdit, setSceneToEdit] = useState<VTTScene | null>(null);
 	const [isDeleting, setIsDeleting] = useState(false);
 	const [deleteError, setDeleteError] = useState<string | null>(null);
 	const [createFolderOpen, setCreateFolderOpen] = useState(false);
@@ -459,6 +467,19 @@ export function VTTSceneBar({
 							)}
 							{activeScene && (
 								<Button
+									type="button"
+									variant="outline"
+									aria-label="Editar cena"
+									aria-haspopup="dialog"
+									className="size-11 shrink-0 rounded-xl px-0 lg:w-auto lg:px-3"
+									onClick={() => setSceneToEdit(activeScene)}
+								>
+									<Pencil className="size-4" />
+									<span className="hidden lg:inline">Editar</span>
+								</Button>
+							)}
+							{activeScene && (
+								<Button
 									variant="outline"
 									aria-label="Excluir cena"
 									className="size-11 shrink-0 rounded-xl px-0 lg:w-auto lg:px-3"
@@ -510,6 +531,14 @@ export function VTTSceneBar({
 					</p>
 				)}
 			</header>
+
+			{isGM && sceneToEdit && (
+				<VTTSceneEditDialog
+					scene={sceneToEdit}
+					onSave={onEditScene}
+					onClose={() => setSceneToEdit(null)}
+				/>
+			)}
 
 			<Dialog
 				open={createFolderOpen}

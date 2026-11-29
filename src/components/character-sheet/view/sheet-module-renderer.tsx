@@ -26,8 +26,10 @@ import {
 	useRPGStore,
 } from "@/lib/store";
 import { getFeatsLabel, type SYSTEM_CONFIG } from "@/lib/systems";
+import { useCanEditSheet } from "../use-can-edit-sheet";
 import { useCombatStats } from "../use-linked-items";
 import { CombatMetricCard } from "./combat-metric-detail";
+import { SavingThrowBonusEditor } from "./saving-throw-bonus-editor";
 import { SheetConnectionsModule } from "./sheet-connections-module";
 import { FeatRow, InfoRow, SpellRow, TextBlock } from "./ui-primitives";
 import { WeaponAttacksSection } from "./weapon-attacks";
@@ -44,6 +46,7 @@ export function SheetModuleContent({
 	const updateCharacter = useRPGStore((state) => state.updateCharacter);
 	const activeCampaignRole = useActiveCampaignRole();
 	const combat = useCombatStats(character);
+	const canEditSheet = useCanEditSheet(character);
 	const customFields =
 		config.customFields?.filter((f) => f.section === module.kind) || [];
 
@@ -167,6 +170,11 @@ export function SheetModuleContent({
 				proficiencyBonus={character.proficiencyBonus || pb}
 				scores={combat.scores}
 				savesBonus={combat.saves.total}
+				savingThrowActions={
+					canEditSheet && character.system.startsWith("dnd") ? (
+						<SavingThrowBonusEditor character={character} />
+					) : undefined
+				}
 			/>
 		);
 	}

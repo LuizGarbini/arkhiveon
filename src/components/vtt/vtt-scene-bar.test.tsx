@@ -64,6 +64,7 @@ const masmorra: VTTSceneFolder = {
 
 function renderBar() {
 	const onMoveScene = vi.fn().mockResolvedValue(undefined);
+	const onEditScene = vi.fn().mockResolvedValue(true);
 	const onCreateFolder = vi.fn().mockResolvedValue(undefined);
 	const onRenameFolder = vi.fn().mockResolvedValue(undefined);
 	const onDeleteFolder = vi.fn().mockResolvedValue(undefined);
@@ -74,6 +75,7 @@ function renderBar() {
 			onCreateScene={vi.fn().mockResolvedValue(undefined)}
 			onActivateScene={vi.fn().mockResolvedValue(undefined)}
 			onDeleteScene={vi.fn().mockResolvedValue(undefined)}
+			onEditScene={onEditScene}
 			onCreateFolder={onCreateFolder}
 			onRenameFolder={onRenameFolder}
 			onDeleteFolder={onDeleteFolder}
@@ -81,7 +83,13 @@ function renderBar() {
 			onOpenJournal={vi.fn()}
 		/>,
 	);
-	return { onMoveScene, onCreateFolder, onRenameFolder, onDeleteFolder };
+	return {
+		onMoveScene,
+		onCreateFolder,
+		onRenameFolder,
+		onDeleteFolder,
+		onEditScene,
+	};
 }
 
 beforeEach(() => {
@@ -95,6 +103,37 @@ beforeEach(() => {
 });
 
 describe("barra de cenas em pastas", () => {
+	it("salva o novo nome na cena selecionada sem trocar o mapa existente", async () => {
+		useVTTStore.setState({
+			scenes: [
+				scene({ id: "cripta", name: "Cripta", mapImageUrl: "/cripta.webp" }),
+			],
+			activeSceneId: "cripta",
+		});
+		const { onEditScene } = renderBar();
+		fireEvent.click(screen.getByRole("button", { name: "Editar cena" }));
+		const dialog = screen.getByRole("dialog", { name: "Editar cena" });
+		expect(
+			within(dialog)
+				.getByRole("img", { name: "Mapa Cripta" })
+				.getAttribute("src"),
+		).toBe("/cripta.webp");
+		fireEvent.change(
+			within(dialog).getByRole("textbox", { name: "Nome da cena" }),
+			{
+				target: { value: "  Cripta Antiga  " },
+			},
+		);
+		fireEvent.click(
+			within(dialog).getByRole("button", { name: "Salvar alterações" }),
+		);
+		await waitFor(() =>
+			expect(onEditScene).toHaveBeenCalledExactlyOnceWith("cripta", {
+				name: "Cripta Antiga",
+			}),
+		);
+	});
+
 	it("o mestre vê a pasta e a cena solta, não cada mapa do grupo", () => {
 		const grouped = Array.from({ length: 12 }, (_, index) =>
 			scene({
@@ -175,6 +214,40 @@ describe("barra de cenas em pastas", () => {
 		expect(onMoveScene).toHaveBeenCalledWith("raiz", "masmorra");
 	});
 
+	it.each([false, true])(
+		"arrastar cena para outra pasta (dentro de uma pasta: %s)",
+		(insideFolder) => {
+			useVTTStore.setState({
+				scenes: [
+					scene({
+						id: "cripta",
+						name: "Cripta",
+						folderId: insideFolder ? masmorra.id : null,
+					}),
+				],
+				sceneFolders: [
+					masmorra,
+					{ ...masmorra, id: "costa", name: "Costa", orderIndex: 1 },
+				],
+			});
+			const { onMoveScene } = renderBar();
+			if (insideFolder)
+				fireEvent.click(screen.getByRole("button", { name: /Pasta Masmorra/ }));
+			const source = screen.getByRole("button", { name: /Cripta.*Preparação/ });
+			const target = screen.getByRole("button", { name: /Pasta Costa/ });
+			const dataTransfer = { setData: vi.fn() };
+
+			expect(source.getAttribute("draggable")).toBe("true");
+			fireEvent.dragStart(source, { dataTransfer });
+			expect(fireEvent.dragOver(target, { dataTransfer })).toBe(false);
+			expect(target.hasAttribute("data-drop-target")).toBe(true);
+			fireEvent.drop(target, { dataTransfer });
+
+			expect(onMoveScene).toHaveBeenCalledExactlyOnceWith("cripta", "costa");
+			expect(target.hasAttribute("data-drop-target")).toBe(false);
+		},
+	);
+
 	it("a pasta vazia e o botão de criar ficam óbvios", () => {
 		useVTTStore.setState({ isGM: true, scenes: [], sceneFolders: [] });
 		renderBar();
@@ -222,7 +295,8 @@ describe("barra de cenas em pastas", () => {
 			activeSceneId: "sala",
 		});
 		renderBar();
-		expect(screen.getByRole("button", { name: /Sala do trono/ })).toBeTruthy();
+		const playerScene = screen.getByRole("button", { name: /Sala do trono/ });
+		expect(playerScene.getAttribute("draggable")).toBeNull();
 		expect(
 			screen.queryByRole("button", { name: /Segredo do mestre/ }),
 		).toBeNull();

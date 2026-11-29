@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft, User } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 import { buildModuleSaveUpdate } from "@/components/character-sheet/fields";
+import { useCanEditSheet } from "@/components/character-sheet/use-can-edit-sheet";
 import {
 	CharacterNameDialog,
 	ModuleEditorDialog,
@@ -79,6 +80,7 @@ function CharacterSheetPage() {
 	const activeCampaignId = useActiveCampaignId();
 	const activeCampaignRole = useActiveCampaignRole();
 	const { session } = useAuth();
+	const canEditSheet = useCanEditSheet(character ?? null);
 	const canView =
 		!character ||
 		canViewCharacter(character, {
@@ -282,7 +284,7 @@ function CharacterSheetPage() {
 								<SheetModuleCard
 									key={module.id}
 									module={module}
-									canEdit={!isViewer}
+									canEdit={canEditSheet}
 									onEdit={() => setEditingModule(module)}
 								>
 									<SheetModuleContent
@@ -301,7 +303,7 @@ function CharacterSheetPage() {
 								<SheetModuleCard
 									key={module.id}
 									module={module}
-									canEdit={!isViewer}
+									canEdit={canEditSheet}
 									onEdit={() => setEditingModule(module)}
 								>
 									<SheetModuleContent
