@@ -10,7 +10,15 @@ import {
 	Users,
 	X,
 } from "lucide-react";
-import { useDeferredValue, useId, useMemo, useRef, useState } from "react";
+import {
+	lazy,
+	Suspense,
+	useDeferredValue,
+	useId,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { ImageViewer } from "@/components/images/image-viewer";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -64,6 +72,12 @@ import type { VTTScene, VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { canViewScopedContent } from "@/lib/worldbuilding/visibility";
 
+const SpellSearchDialog = lazy(() =>
+	import("@/components/spell-search-dialog").then((module) => ({
+		default: module.SpellSearchDialog,
+	})),
+);
+
 interface Props {
 	scene: VTTScene | null;
 	sizeSettings?: CampaignTokenSizes;
@@ -96,6 +110,7 @@ export function VTTRosterDrawer({
 		"scene" | "characters" | "npcs" | "custom" | "map"
 	>("scene");
 	const [query, setQuery] = useState("");
+	const [spellCompendiumOpen, setSpellCompendiumOpen] = useState(false);
 	const searchInputRef = useRef<HTMLInputElement>(null);
 	const term = query.trim();
 	const clearSearch = () => {
@@ -312,7 +327,7 @@ export function VTTRosterDrawer({
 			</div>
 			<nav
 				aria-label="Conteúdo da biblioteca"
-				className="flex gap-1 border-b border-border/70 p-2"
+				className="flex flex-wrap gap-1 border-b border-border/70 p-2"
 			>
 				{tabs.map((item) => (
 					<button
@@ -333,7 +348,33 @@ export function VTTRosterDrawer({
 						{item.label}
 					</button>
 				))}
+				{(campaign?.system === "dnd5e" || campaign?.system === "dnd2024") && (
+					<button
+						type="button"
+						aria-haspopup="dialog"
+						className="min-h-11 flex-1 select-none rounded-xl px-2 text-xs font-semibold text-muted-foreground focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98] [@media(hover:hover)]:hover:bg-accent"
+						onClick={() => setSpellCompendiumOpen(true)}
+					>
+						Magias
+					</button>
+				)}
 			</nav>
+			{spellCompendiumOpen && campaign?.system && (
+				<Suspense
+					fallback={
+						<output className="px-4 py-2 text-sm text-muted-foreground">
+							Abrindo compêndio…
+						</output>
+					}
+				>
+					<SpellSearchDialog
+						key={campaign.id}
+						system={campaign.system}
+						open
+						onOpenChange={setSpellCompendiumOpen}
+					/>
+				</Suspense>
+			)}
 			{error && (
 				<p role="alert" className="px-4 pt-3 text-sm text-destructive">
 					{error}

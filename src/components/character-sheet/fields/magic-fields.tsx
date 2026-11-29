@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Field, FormSection } from "@/components/ui/form-tabs";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { sameSpell } from "@/lib/spell-catalog";
 import type { Spell } from "@/lib/store";
 import type { SystemConfig } from "@/lib/systems";
 import type {
@@ -34,9 +35,7 @@ export function MagicFields({
 	const legacySpells = useWatch({ control, name: "spells" }) || "";
 
 	const handleSelectSpell = (spell: Spell) => {
-		if (
-			spellsList.some((s) => s.name.toLowerCase() === spell.name.toLowerCase())
-		) {
+		if (spellsList.some((s) => sameSpell(s, spell))) {
 			return;
 		}
 		setValue("spellsList", [...spellsList, spell]);
