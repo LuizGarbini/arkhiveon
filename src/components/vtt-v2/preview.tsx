@@ -38,6 +38,7 @@ import { createRoot } from "react-dom/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import "@/styles.css";
+import { GuideSpotlight } from "./guide-spotlight";
 import { exportStaticMap, MapCanvas } from "./map-canvas";
 import { createCatalogMap, MAP_CATALOG } from "./map-catalog";
 import {
@@ -435,18 +436,8 @@ function MapStudio() {
 		requestAnimationFrame(() => {
 			const target = editorRoot.current?.querySelector<HTMLElement>(selector);
 			if (!target) return;
-			if (target.hasAttribute("data-guide-heading")) {
-				const panel = target.closest(".studio-guide-panel");
-				const bounds = panel?.getBoundingClientRect();
-				if (
-					bounds &&
-					(bounds.top < 14 || bounds.bottom > window.innerHeight - 14)
-				) {
-					panel?.scrollIntoView({ block: "start" });
-				}
-			} else {
+			if (!target.hasAttribute("data-guide-heading"))
 				target.scrollIntoView({ block: "nearest" });
-			}
 			if (focus) target.focus({ preventScroll: true });
 		});
 	}
@@ -475,7 +466,6 @@ function MapStudio() {
 		});
 		openMap(root, false, false, true);
 		setAnimate(true);
-		focusGuideTarget("[data-guide-heading]", true);
 	}
 
 	function finishGuide(keep: boolean) {
@@ -496,7 +486,6 @@ function MapStudio() {
 
 	function changeGuideStep(index: number) {
 		setGuide((current) => current && { ...current, index });
-		focusGuideTarget("[data-guide-heading]", true);
 	}
 
 	function previewAsPlayer() {
@@ -909,6 +898,7 @@ function MapStudio() {
 	return (
 		<main
 			className="studio"
+			data-guide-active={Boolean(guide) || undefined}
 			ref={editorRoot}
 			onKeyDown={(event) => {
 				if (
@@ -1005,21 +995,26 @@ function MapStudio() {
 			</header>
 
 			{guide && practice ? (
-				<GuidePanel
-					index={guide.index}
-					complete={guideComplete}
-					actionLabel={
-						guideEntrance
-							? map.id === practice.id
-								? "Localizar a entrada"
-								: "Localizar a saída"
-							: undefined
-					}
-					onAction={guideAction}
-					onStep={changeGuideStep}
-					onExit={() => finishGuide(false)}
-					onKeep={() => finishGuide(true)}
-				/>
+				<GuideSpotlight root={editorRoot} complete={guideComplete}>
+					{(cue) => (
+						<GuidePanel
+							cue={cue}
+							index={guide.index}
+							complete={guideComplete}
+							actionLabel={
+								guideEntrance
+									? map.id === practice.id
+										? "Localizar a entrada"
+										: "Localizar a saída"
+									: undefined
+							}
+							onAction={guideAction}
+							onStep={changeGuideStep}
+							onExit={() => finishGuide(false)}
+							onKeep={() => finishGuide(true)}
+						/>
+					)}
+				</GuideSpotlight>
 			) : (
 				!guideSeen && (
 					<GuideInvitation
@@ -1182,7 +1177,6 @@ function MapStudio() {
 								<IconAction
 									label="Voltar ao tutorial"
 									Icon={BookOpen}
-									highlight={guideComplete && guidedStep !== "finish"}
 									onClick={() => focusGuideTarget("[data-guide-heading]", true)}
 								/>
 							)}
@@ -1233,6 +1227,21 @@ function MapStudio() {
 								aria-label="Mapa interativo"
 								className="studio-board"
 								data-guide-highlight={guideBoard ? "board" : undefined}
+								data-guide-cue={
+									guideStep === "room"
+										? "Arraste na grade para construir a sala. Um toque também funciona."
+										: guideStep === "terrain"
+											? "Clique ou arraste na grade para pintar perto da sala."
+											: guideStep === "objects"
+												? "Clique na grade onde quiser colocar o objeto."
+												: guideStep === "doors"
+													? "Marque na grade o ponto que vai funcionar como entrada."
+													: guideStep === "player"
+														? "Clique na grade ou use as setas para mover o token de teste."
+														: isRegion
+															? "Marque três ou mais pontos na grade para delimitar o efeito."
+															: "Escolha um ponto na grade para instalar a arandela."
+								}
 								data-tool={player ? "player" : tool.type}
 								onPointerDown={pointerDown}
 								onPointerMove={pointerMove}
@@ -1278,6 +1287,11 @@ function MapStudio() {
 											guideEntrance?.id === door.id ? "control" : undefined
 										}
 										aria-label={door.label}
+										data-guide-cue={
+											map.id === guide?.rootId
+												? "Clique na entrada para visitar o outro mapa."
+												: "Clique na saída para voltar ao mapa de treino."
+										}
 										onClick={() => followDoor(door)}
 									>
 										<DoorOpen size={17} />
@@ -1355,6 +1369,7 @@ function MapStudio() {
 									size="touch"
 									disabled={draft.length < 3}
 									data-guide-highlight={guideApplying ? "control" : undefined}
+									data-guide-cue="A área está marcada. Aplique o efeito para vê-lo no mapa."
 									onClick={() => addEffect(tool.id, draft)}
 								>
 									<Check /> Aplicar {EFFECTS[tool.id].action}{" "}
@@ -1478,20 +1493,17 @@ function IconAction({
 	onClick,
 	disabled,
 	pressed,
-	highlight,
 }: {
 	label: string;
 	Icon: typeof Minus;
 	onClick: () => void;
 	disabled?: boolean;
 	pressed?: boolean;
-	highlight?: boolean;
 }) {
 	return (
 		<button
 			type="button"
 			className="studio-icon"
-			data-guide-highlight={highlight ? "control" : undefined}
 			aria-label={label}
 			title={label}
 			aria-pressed={pressed}

@@ -178,6 +178,7 @@ export function GuideInvitation({
 export function GuidePanel({
 	index,
 	complete,
+	cue,
 	actionLabel,
 	onAction,
 	onStep,
@@ -186,6 +187,7 @@ export function GuidePanel({
 }: {
 	index: number;
 	complete: boolean;
+	cue?: string;
 	actionLabel?: string;
 	onAction: (step: GuideStep) => void;
 	onStep: (index: number) => void;
@@ -215,8 +217,17 @@ export function GuidePanel({
 					<h2 id={titleId} data-guide-heading tabIndex={-1}>
 						{step.title}
 					</h2>
-					<p>{step.instruction}</p>
-					<p className="studio-guide-tip">{step.tip}</p>
+					<p>
+						{complete && !last
+							? "Etapa concluída. Avance quando estiver pronto."
+							: (cue ?? step.instruction)}
+					</p>
+					{!complete || last ? (
+						<details className="studio-guide-extra-tip">
+							<summary>Ver dica</summary>
+							<p className="studio-guide-tip">{step.tip}</p>
+						</details>
+					) : null}
 				</div>
 				<Button
 					type="button"
@@ -269,6 +280,7 @@ export function GuidePanel({
 								type="button"
 								size="touch"
 								data-guide-highlight="control"
+								data-guide-advance
 								onClick={onKeep}
 							>
 								<Check /> Guardar mapa
@@ -280,6 +292,7 @@ export function GuidePanel({
 							size="touch"
 							variant={complete ? "default" : "ghost"}
 							data-guide-highlight={complete ? "control" : undefined}
+							data-guide-advance={complete || undefined}
 							onClick={() => onStep(index + 1)}
 						>
 							{complete ? "Próxima etapa" : "Pular etapa"} <ArrowRight />

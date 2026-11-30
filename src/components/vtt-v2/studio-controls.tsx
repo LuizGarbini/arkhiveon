@@ -385,6 +385,7 @@ export function AssetLibrary({
 							data-guide-highlight={
 								guided && index === 0 ? "control" : undefined
 							}
+							data-guide-cue="Escolha uma peça da biblioteca. Você também pode buscar ou trocar de coleção."
 							onClick={() => onPick(asset)}
 							className="studio-asset"
 						>
@@ -745,7 +746,9 @@ export function EffectsDialog({
 				<DialogHeader>
 					<DialogTitle>Adicionar efeito</DialogTitle>
 					<DialogDescription>
-						Escolha o efeito e indique onde ele aparece no mapa.
+						{guided
+							? "Tutorial · Experimente a Bruma em destaque ou escolha outro efeito. A próxima instrução aparece no mapa."
+							: "Escolha o efeito e indique onde ele aparece no mapa."}
 					</DialogDescription>
 				</DialogHeader>
 				<div className="studio-effect-choices">
@@ -815,7 +818,9 @@ export function DoorDialog({
 				<DialogHeader>
 					<DialogTitle>Vincular local</DialogTitle>
 					<DialogDescription>
-						A entrada marcada abrirá outro mapa, como o interior de uma casa.
+						{guided
+							? "Tutorial · Escolha o mapa que a porta vai abrir e confirme em Criar entrada."
+							: "A entrada marcada abrirá outro mapa, como o interior de uma casa."}
 					</DialogDescription>
 				</DialogHeader>
 				<form
