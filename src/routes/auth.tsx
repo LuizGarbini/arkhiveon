@@ -1,6 +1,12 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, CheckCircle2, Eye, EyeOff } from "lucide-react";
+import {
+	ArrowLeft,
+	CheckCircle2,
+	CircleAlert,
+	Eye,
+	EyeOff,
+} from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { type FieldErrors, useForm } from "react-hook-form";
 import { z } from "zod";
@@ -555,6 +561,10 @@ function RegisterForm({ onLogin }: { onLogin?: () => void }) {
 	const [showPw, setShowPw] = useState(false);
 	const [showConfirm, setShowConfirm] = useState(false);
 	const [success, setSuccess] = useState(false);
+	const [registrationError, setRegistrationError] = useState<{
+		existingAccount: boolean;
+		message: string;
+	} | null>(null);
 	const nameId = useId();
 	const emailId = useId();
 	const passwordId = useId();
@@ -569,11 +579,15 @@ function RegisterForm({ onLogin }: { onLogin?: () => void }) {
 	});
 
 	async function onSubmit(data: RegisterValues) {
+		setRegistrationError(null);
 		const error = await signUp(data.name, data.email, data.password);
 		if (error) {
-			toast.error({
-				title: "Não foi possível criar a conta",
-				description: error,
+			const existingAccount = /already registered|already exists/i.test(error);
+			setRegistrationError({
+				existingAccount,
+				message: existingAccount
+					? "Este e-mail já está cadastrado."
+					: "Não foi possível criar sua conta agora.",
 			});
 			return;
 		}
@@ -582,13 +596,6 @@ function RegisterForm({ onLogin }: { onLogin?: () => void }) {
 			description: "Agora entre com seu email e senha para acessar.",
 		});
 		setSuccess(true);
-	}
-
-	function onInvalid(errors: FieldErrors<RegisterValues>) {
-		toast.error({
-			title: "Complete o cadastro",
-			description: firstFormError(errors),
-		});
 	}
 
 	if (success) {
@@ -620,7 +627,7 @@ function RegisterForm({ onLogin }: { onLogin?: () => void }) {
 	}
 
 	return (
-		<form onSubmit={handleSubmit(onSubmit, onInvalid)} className="space-y-4">
+		<form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
 			<div className="text-center mb-5">
 				<h2 className="font-display text-lg font-bold text-foreground">
 					Crie seu arquivo
@@ -654,10 +661,55 @@ function RegisterForm({ onLogin }: { onLogin?: () => void }) {
 					autoComplete="email"
 					spellCheck={false}
 					{...register("email")}
-					aria-invalid={!!errors.email}
+					aria-invalid={!!errors.email || !!registrationError}
+					aria-describedby={
+						errors.email
+							? `${emailId}-validation-error`
+							: registrationError
+								? `${emailId}-registration-error`
+								: undefined
+					}
+					onInput={() => setRegistrationError(null)}
 				/>
 				{errors.email && (
-					<p className="text-[12px] text-destructive">{errors.email.message}</p>
+					<p
+						id={`${emailId}-validation-error`}
+						className="text-[12px] text-destructive"
+					>
+						{errors.email.message}
+					</p>
+				)}
+				{registrationError && (
+					<div
+						id={`${emailId}-registration-error`}
+						role="alert"
+						className="flex gap-2.5 rounded-lg border border-destructive/30 bg-destructive/10 p-3"
+					>
+						<CircleAlert
+							aria-hidden="true"
+							className="mt-0.5 size-4 shrink-0 text-destructive"
+						/>
+						<div className="min-w-0">
+							<p className="text-sm font-medium text-foreground">
+								{registrationError.message}
+							</p>
+							<p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+								{registrationError.existingAccount
+									? "Entre na sua conta ou use outro e-mail."
+									: "Confira os dados e tente novamente em instantes."}
+							</p>
+							{registrationError.existingAccount && onLogin && (
+								<Button
+									type="button"
+									variant="link"
+									className="mt-1 min-h-11 justify-start p-0"
+									onClick={onLogin}
+								>
+									Entrar na conta
+								</Button>
+							)}
+						</div>
+					</div>
 				)}
 			</div>
 

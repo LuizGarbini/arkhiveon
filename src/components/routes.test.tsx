@@ -8,6 +8,7 @@ import {
 } from "@tanstack/react-router";
 import {
 	cleanup,
+	fireEvent,
 	render,
 	screen,
 	waitFor,
@@ -114,6 +115,47 @@ describe("Routes smoke tests", () => {
 			);
 		},
 	);
+	it("shows an existing account error beside the registration email", async () => {
+		const defaults = auth.useAuth();
+		const signUp = vi.fn().mockResolvedValue("User already registered");
+		vi.spyOn(auth, "useAuth").mockReturnValue({
+			...defaults,
+			session: null,
+			user: null,
+			signUp,
+		});
+		const router = createRouter({
+			routeTree,
+			history: createMemoryHistory({
+				initialEntries: ["/auth?mode=register"],
+			}),
+		});
+		render(<RouterProvider router={router} />);
+		const form = await screen.findByRole("region", {
+			name: "Acesso à conta",
+		});
+		fireEvent.change(within(form).getByLabelText("Nome"), {
+			target: { value: "Gabriel" },
+		});
+		fireEvent.change(within(form).getByLabelText("Email"), {
+			target: { value: "gabriel@example.com" },
+		});
+		fireEvent.change(within(form).getByLabelText("Senha", { exact: true }), {
+			target: { value: "example-password" },
+		});
+		fireEvent.change(within(form).getByLabelText("Confirmar Senha"), {
+			target: { value: "example-password" },
+		});
+		fireEvent.click(within(form).getByRole("button", { name: "Criar Conta" }));
+
+		const alert = await within(form).findByRole("alert");
+		expect(alert.textContent).toContain("Este e-mail já está cadastrado.");
+		expect(alert.textContent).not.toContain("User already registered");
+		fireEvent.click(
+			within(alert).getByRole("button", { name: "Entrar na conta" }),
+		);
+		expect(await within(form).findByText("Entre na sua conta")).toBeTruthy();
+	});
 	it("renders auth page or redirects without crashing", async () => {
 		const router = createRouter({
 			routeTree,
