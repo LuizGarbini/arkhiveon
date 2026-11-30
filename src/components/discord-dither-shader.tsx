@@ -1,6 +1,6 @@
 import { Dithering } from "@paper-design/shaders-react";
 
-export function DiscordDitherShader() {
+export function DiscordDitherShader({ speed = 0.4 }: { speed?: number }) {
 	return (
 		<div
 			aria-hidden="true"
@@ -11,7 +11,7 @@ export function DiscordDitherShader() {
 				colorFront="#5865F2"
 				shape="swirl"
 				type="4x4"
-				speed={0.4}
+				speed={speed}
 				scale={0.85}
 				size={2}
 				className="h-full w-full opacity-65"

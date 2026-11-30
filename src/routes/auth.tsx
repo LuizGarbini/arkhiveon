@@ -4,6 +4,7 @@ import { ArrowLeft, CheckCircle2, Eye, EyeOff } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { type FieldErrors, useForm } from "react-hook-form";
 import { z } from "zod";
+import { AuthV2Layout, LoginV2, loginSchema } from "@/components/auth-login-v2";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -22,16 +23,12 @@ function isAuthMode(value: unknown): value is AuthMode {
 export const Route = createFileRoute("/auth")({
 	validateSearch: (search: Record<string, unknown>) => ({
 		mode: isAuthMode(search.mode) ? search.mode : "login",
+		...(search.layout === "v2" ? { layout: "v2" as const } : {}),
 	}),
 	component: AuthPage,
 });
 
 /* ─── Schemas ─── */
-
-const loginSchema = z.object({
-	email: z.string().min(1, "Email é obrigatório").email("Email inválido"),
-	password: z.string().min(8, "Mínimo de 8 caracteres"),
-});
 
 const registerSchema = z
 	.object({
@@ -79,7 +76,7 @@ function firstFormError<T extends Record<string, unknown>>(
 /* ─── Page ─── */
 
 function AuthPage() {
-	const { mode: initialMode } = Route.useSearch();
+	const { mode: initialMode, layout } = Route.useSearch();
 	const [mode, setMode] = useState<AuthMode>(initialMode);
 	const [prevIndex, setPrevIndex] = useState(-1);
 	const [slideDirection, setSlideDirection] = useState<"left" | "right">(
@@ -114,10 +111,41 @@ function AuthPage() {
 	}, [mode, prevIndex]);
 
 	useEffect(() => {
+		if (layout === "v2" && mode === "login") return;
 		if (!loading && session && mode !== "reset") {
 			void navigate({ to: "/dashboard", replace: true });
 		}
-	}, [loading, navigate, session, mode]);
+	}, [loading, navigate, session, mode, layout]);
+
+	if (layout === "v2") {
+		return (
+			<AuthV2Layout>
+				{mode === "login" ? (
+					<LoginV2
+						onForgot={() => setMode("forgot")}
+						onRegister={() => setMode("register")}
+					/>
+				) : (
+					<>
+						{mode === "register" && (
+							<RegisterForm onLogin={() => setMode("login")} />
+						)}
+						{mode === "forgot" && <ForgotPasswordForm />}
+						{mode === "reset" && <ResetPasswordForm />}
+						{mode !== "register" && (
+							<Button
+								variant="link"
+								className="mt-4 min-h-11 w-full"
+								onClick={() => setMode("login")}
+							>
+								Voltar para o login
+							</Button>
+						)}
+					</>
+				)}
+			</AuthV2Layout>
+		);
+	}
 
 	return (
 		<div className="relative flex min-h-screen items-center justify-center overflow-hidden px-4">
@@ -520,7 +548,7 @@ function LoginForm({ onForgot }: { onForgot: () => void }) {
 
 /* ─── Register Form ─── */
 
-function RegisterForm() {
+function RegisterForm({ onLogin }: { onLogin?: () => void }) {
 	const { signUp, signInWithOAuth } = useAuth();
 	const toast = useToast();
 	const [showPw, setShowPw] = useState(false);
@@ -580,7 +608,9 @@ function RegisterForm() {
 				<Button
 					type="button"
 					className="w-full"
-					onClick={() => window.location.assign("/auth?mode=login")}
+					onClick={
+						onLogin ?? (() => window.location.assign("/auth?mode=login"))
+					}
 				>
 					Ir para o login
 				</Button>
@@ -767,6 +797,16 @@ function RegisterForm() {
 					Privacidade
 				</button>
 			</p>
+			{onLogin && (
+				<Button
+					type="button"
+					variant="link"
+					className="min-h-11 w-full"
+					onClick={onLogin}
+				>
+					Já tenho conta
+				</Button>
+			)}
 		</form>
 	);
 }
