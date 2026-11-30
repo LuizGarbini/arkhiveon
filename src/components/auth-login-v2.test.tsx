@@ -82,7 +82,12 @@ describe("login V2", () => {
 		view.rerender(login());
 		expect(mocks.navigate).not.toHaveBeenCalled();
 		await act(async () => approve(null));
-		expect(screen.getByText("20")).toBeTruthy();
+		const successfulRoll = screen.getByText("20");
+		expect(
+			successfulRoll.previousElementSibling?.classList.contains(
+				"bg-emerald-400/80",
+			),
+		).toBe(true);
 		expect(mocks.navigate).not.toHaveBeenCalled();
 		act(() => vi.advanceTimersByTime(800));
 		expect(mocks.navigate).toHaveBeenCalledWith({

@@ -33,7 +33,7 @@ export const loginSchema = z.object({
 export function AuthV2Layout({ children }: { children: ReactNode }) {
 	return (
 		<main className="grid min-h-svh bg-background p-4 md:grid-cols-[30%_1fr] md:p-5">
-			<aside className="relative isolate flex min-h-40 flex-col justify-center overflow-hidden rounded-2xl border border-border/70 bg-card p-6 md:min-h-full md:p-8">
+			<aside className="relative isolate flex min-h-40 flex-col justify-between overflow-hidden rounded-2xl border border-border/70 bg-card p-6 md:min-h-full md:p-8">
 				<Suspense fallback={null}>
 					<CardArtwork />
 				</Suspense>
@@ -41,17 +41,17 @@ export function AuthV2Layout({ children }: { children: ReactNode }) {
 					aria-hidden="true"
 					className="pointer-events-none absolute inset-0 bg-gradient-to-b from-background/10 via-background/50 to-background/90"
 				/>
-				<p className="relative font-display text-2xl font-bold tracking-tight text-foreground [text-shadow:0_0_20px_currentColor] md:text-4xl">
+				<Link
+					to="/"
+					className="relative inline-flex min-h-11 w-fit items-start rounded font-display text-[1.2rem] font-bold leading-none text-foreground focus-visible:ring-2 md:absolute md:left-8 md:top-8"
+				>
+					Arkhiveon
+				</Link>
+				<p className="relative font-display text-2xl font-bold tracking-tight text-foreground [text-shadow:0_0_20px_currentColor] md:absolute md:bottom-8 md:left-8 md:text-4xl">
 					Sua campanha,
 					<br />
 					sessão por sessão.
 				</p>
-				<Link
-					to="/"
-					className="relative mt-3 inline-flex min-h-11 w-fit items-center rounded font-display text-[1.2rem] font-bold text-foreground focus-visible:ring-2 md:absolute md:bottom-6 md:left-8"
-				>
-					Arkhiveon
-				</Link>
 			</aside>
 			<section
 				aria-label="Acesso à conta"
@@ -82,16 +82,23 @@ function LoginDie({ roll }: { roll: Roll }) {
 			<span
 				aria-hidden="true"
 				className={cn(
-					"block size-full bg-primary",
+					"block size-full",
+					roll === "error"
+						? "bg-destructive"
+						: roll === "success"
+							? "bg-emerald-400/80"
+							: "bg-primary",
 					roll === "rolling" && "motion-safe:animate-spin",
-					roll === "error" && "bg-destructive",
 				)}
 				style={{ mask: `url(${dieUrl}) center / contain no-repeat` }}
 			/>
 			{(roll === "success" || roll === "error") && (
 				<span
 					aria-hidden="true"
-					className="absolute inset-x-0 top-[38%] text-center text-[11px] font-extrabold leading-none tabular-nums text-primary-foreground"
+					className={cn(
+						"absolute inset-x-0 top-[38%] text-center text-[11px] font-extrabold leading-none tabular-nums",
+						roll === "success" ? "text-emerald-950" : "text-primary-foreground",
+					)}
 				>
 					{roll === "success" ? "20" : "1"}
 				</span>
