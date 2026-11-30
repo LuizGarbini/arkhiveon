@@ -1,9 +1,10 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, CheckCircle2, Eye, EyeOff } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useState } from "react";
 import { type FieldErrors, useForm } from "react-hook-form";
 import { z } from "zod";
+import type { LoginScenario } from "@/components/auth-login-prototype";
 import { AuthV2Layout, LoginV2, loginSchema } from "@/components/auth-login-v2";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,22 +12,45 @@ import { Label } from "@/components/ui/label";
 import { useToast } from "@/components/ui/toast";
 import { useDocumentMetadata } from "@/hooks/use-document-metadata";
 import { useAuth } from "@/lib/auth";
+import { isLoginPrototype } from "@/lib/feature-flags";
 import { cn } from "@/lib/utils";
 
 const AUTH_MODES = ["login", "register", "forgot", "reset"] as const;
+const LoginPrototype = lazy(() => import("@/components/auth-login-prototype"));
 type AuthMode = (typeof AUTH_MODES)[number];
 
 function isAuthMode(value: unknown): value is AuthMode {
 	return typeof value === "string" && AUTH_MODES.includes(value as AuthMode);
 }
 
+function isLoginScenario(value: unknown): value is LoginScenario {
+	return value === "approved" || value === "rejected" || value === "offline";
+}
+
 export const Route = createFileRoute("/auth")({
 	validateSearch: (search: Record<string, unknown>) => ({
 		mode: isAuthMode(search.mode) ? search.mode : "login",
 		...(search.layout === "v2" ? { layout: "v2" as const } : {}),
+		...(isLoginPrototype && isLoginScenario(search.variant)
+			? { variant: search.variant }
+			: {}),
 	}),
-	component: AuthPage,
+	component: AuthEntry,
 });
+
+function AuthEntry() {
+	const { variant } = Route.useSearch();
+	if (isLoginPrototype) {
+		return (
+			<Suspense fallback={null}>
+				<LoginPrototype variant={variant ?? "approved"}>
+					<AuthPage />
+				</LoginPrototype>
+			</Suspense>
+		);
+	}
+	return <AuthPage />;
+}
 
 /* ─── Schemas ─── */
 
@@ -76,7 +100,8 @@ function firstFormError<T extends Record<string, unknown>>(
 /* ─── Page ─── */
 
 function AuthPage() {
-	const { mode: initialMode, layout } = Route.useSearch();
+	const { mode: initialMode, layout = isLoginPrototype ? "v2" : undefined } =
+		Route.useSearch();
 	const [mode, setMode] = useState<AuthMode>(initialMode);
 	const [prevIndex, setPrevIndex] = useState(-1);
 	const [slideDirection, setSlideDirection] = useState<"left" | "right">(

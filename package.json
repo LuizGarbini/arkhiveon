@@ -5,6 +5,7 @@
 	"type": "module",
 	"scripts": {
 		"dev": "vite --configLoader runner --port 3000 --host 127.0.0.1",
+		"prototype:login": "vite --configLoader runner --mode login-prototype --host 127.0.0.1 --port 5174 --strictPort --open /auth",
 		"build": "vite build --configLoader runner && tsc",
 		"serve": "vite preview",
 		"test": "vitest run --configLoader runner",

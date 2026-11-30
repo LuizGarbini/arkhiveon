@@ -1,5 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "./database.types";
+import { isLoginPrototype } from "./feature-flags";
 
 /**
  * Supabase — cliente compartilhado.
@@ -15,6 +16,7 @@ export interface SupabaseConfig {
 
 /** Lê e valida as variáveis de ambiente. Retorna null se incompletas. */
 export function getSupabaseConfig(): SupabaseConfig | null {
+	if (isLoginPrototype) return null;
 	const rawUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 	const rawKey = (import.meta.env.VITE_SUPABASE_KEY ||
 		import.meta.env.VITE_SUPABASE_ANON_KEY) as string | undefined;
