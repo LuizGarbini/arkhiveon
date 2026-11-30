@@ -102,6 +102,19 @@ beforeEach(() => {
 	});
 });
 
+describe("acesso ao VTT v2", () => {
+	it("abre a Beta da mesma campanha em outra aba também para jogadores", () => {
+		useVTTStore.setState({ isGM: false });
+		renderBar();
+		const link = screen.getByRole("link", {
+			name: "Testar VTT v2 Beta em nova aba",
+		});
+		expect(link.getAttribute("href")).toBe("/vtt-v2.html?campanha=camp");
+		expect(link.getAttribute("target")).toBe("_blank");
+		expect(screen.getByRole("heading", { name: "Campanha" })).toBeDefined();
+	});
+});
+
 describe("barra de cenas em pastas", () => {
 	it("salva o novo nome na cena selecionada sem trocar o mapa existente", async () => {
 		useVTTStore.setState({

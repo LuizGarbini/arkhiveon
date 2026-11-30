@@ -1,0 +1,240 @@
+import type { Layer, Point, SceneEffect } from "./scene-preview";
+import { ASSETS, type AssetId } from "./studio-assets";
+
+export const COLS = 30;
+export const TERRAIN = {
+	floor: "Piso de pedra",
+	wood: "Madeira",
+	dirt: "Terra",
+	grass: "Grama",
+	water: "Água",
+	wall: "Parede",
+	door: "Porta",
+} as const;
+export type Surface = keyof typeof TERRAIN;
+export type Cell = { col: number; row: number };
+export type Tiles = Record<string, Surface>;
+export type Brush = Surface | "erase" | "room";
+
+export type MapProp = {
+	id: string;
+	asset: AssetId;
+	name: string;
+	point: Point;
+	size: number;
+	angle: number;
+	layer: "objects" | "overhead";
+	audience: "everyone" | "gm";
+	visible: boolean;
+};
+export type MapDoor = {
+	id: string;
+	label: string;
+	point: Point;
+	target: { template: string } | { mapId: string };
+};
+
+export type StudioMap = {
+	id: string;
+	name: string;
+	width: number;
+	height: number;
+	aspectRatio?: number;
+	catalogId?: string;
+	locationGroup?: string;
+	doors?: MapDoor[];
+	background?: string;
+	tiles: Tiles;
+	effects: SceneEffect[];
+	props: MapProp[];
+	layers: Record<Layer, boolean>;
+	grid: boolean;
+	token: Point;
+};
+
+export const defaultLayers = { ground: true, objects: true, overhead: true };
+
+export function makeMap(name: string, width = 30, height = 20): StudioMap {
+	return {
+		id: crypto.randomUUID(),
+		name,
+		width,
+		height,
+		tiles: {},
+		effects: [],
+		props: [],
+		layers: defaultLayers,
+		grid: true,
+		token: { x: 0.5, y: 0.5 },
+	};
+}
+
+export function makeProp(
+	asset: (typeof ASSETS)[number],
+	point: Point,
+): MapProp {
+	return {
+		id: crypto.randomUUID(),
+		asset: asset.id,
+		name: asset.name,
+		size: asset.size,
+		point,
+		angle: 0,
+		layer: asset.id === "tree" ? "overhead" : "objects",
+		audience: "everyone",
+		visible: true,
+	};
+}
+
+export function tileAt(
+	p: Point,
+	size: Pick<StudioMap, "width" | "height">,
+): Cell {
+	return {
+		col: Math.max(0, Math.min(size.width - 1, Math.floor(p.x * size.width))),
+		row: Math.max(0, Math.min(size.height - 1, Math.floor(p.y * size.height))),
+	};
+}
+
+export function strokeCells(a: Cell, b: Cell): Cell[] {
+	const count = Math.max(Math.abs(a.col - b.col), Math.abs(a.row - b.row), 1);
+	return Array.from({ length: count + 1 }, (_, i) => ({
+		col: Math.round(a.col + ((b.col - a.col) * i) / count),
+		row: Math.round(a.row + ((b.row - a.row) * i) / count),
+	}));
+}
+
+export function paintTiles(
+	tiles: Tiles,
+	a: Cell,
+	b: Cell,
+	brush: Brush,
+	size: Pick<StudioMap, "width" | "height">,
+) {
+	const next = { ...tiles };
+	if (brush !== "room") {
+		for (const { col, row } of strokeCells(a, b)) {
+			const key = `${col},${row}`;
+			if (brush === "erase") delete next[key];
+			else next[key] = brush;
+		}
+		return next;
+	}
+	const clicked = a.col === b.col && a.row === b.row;
+	const left = Math.max(0, Math.min(a.col, b.col, clicked ? a.col - 2 : a.col));
+	const top = Math.max(0, Math.min(a.row, b.row, clicked ? a.row - 2 : a.row));
+	const right = Math.min(
+		size.width - 1,
+		Math.max(a.col, b.col, clicked ? a.col + 2 : a.col),
+	);
+	const bottom = Math.min(
+		size.height - 1,
+		Math.max(a.row, b.row, clicked ? a.row + 2 : a.row),
+	);
+	for (let row = top; row <= bottom; row++) {
+		for (let col = left; col <= right; col++) {
+			const border =
+				col === left || col === right || row === top || row === bottom;
+			const door =
+				row === bottom &&
+				col === Math.floor((left + right) / 2) &&
+				left !== right;
+			next[`${col},${row}`] = door ? "door" : border ? "wall" : "floor";
+		}
+	}
+	return next;
+}
+
+export function makeCrypt() {
+	const map = makeMap("Cripta dos Ancestrais");
+	map.tiles = paintTiles(
+		{},
+		{ col: 3, row: 3 },
+		{ col: 12, row: 15 },
+		"room",
+		map,
+	);
+	map.tiles = paintTiles(
+		map.tiles,
+		{ col: 17, row: 5 },
+		{ col: 26, row: 13 },
+		"room",
+		map,
+	);
+	for (let col = 12; col <= 17; col++) {
+		map.tiles[`${col},9`] = col === 12 || col === 17 ? "door" : "floor";
+		map.tiles[`${col},8`] = "wall";
+		map.tiles[`${col},10`] = "wall";
+	}
+	map.props = [
+		makeProp(ASSETS[4], { x: 0.22, y: 0.32 }),
+		makeProp(ASSETS[5], { x: 0.36, y: 0.63 }),
+		makeProp(ASSETS[6], { x: 0.75, y: 0.48 }),
+		makeProp(ASSETS[1], { x: 0.84, y: 0.56 }),
+	];
+	map.token = { x: 0.26, y: 0.64 };
+	return map;
+}
+
+export function makeTavern() {
+	const map = makeMap("Taverna da Estrada");
+	map.tiles = paintTiles(
+		{},
+		{ col: 5, row: 4 },
+		{ col: 24, row: 15 },
+		"room",
+		map,
+	);
+	for (const [cell, tile] of Object.entries(map.tiles)) {
+		if (tile === "floor") map.tiles[cell] = "wood";
+	}
+	for (let row = 16; row < 20; row++) {
+		for (let col = 13; col <= 15; col++) map.tiles[`${col},${row}`] = "dirt";
+	}
+	map.props = [
+		makeProp(ASSETS[0], { x: 0.29, y: 0.57 }),
+		makeProp(ASSETS[0], { x: 0.46, y: 0.44 }),
+		makeProp(ASSETS[0], { x: 0.64, y: 0.58 }),
+		makeProp(ASSETS[2], { x: 0.73, y: 0.35 }),
+		makeProp(ASSETS[3], { x: 0.29, y: 0.28 }),
+	];
+	map.token = { x: 0.48, y: 0.69 };
+	return map;
+}
+
+let database: Promise<IDBDatabase> | undefined;
+
+function openStore() {
+	database ??= new Promise((resolve, reject) => {
+		const request = indexedDB.open("arkhiveon-map-studio", 1);
+		request.onupgradeneeded = () =>
+			request.result.createObjectStore("maps", { keyPath: "id" });
+		request.onsuccess = () => resolve(request.result);
+		request.onerror = () => {
+			database = undefined;
+			reject(request.error);
+		};
+	});
+	return database;
+}
+
+export async function saveMaps(maps: StudioMap[]) {
+	const db = await openStore();
+	await new Promise<void>((resolve, reject) => {
+		const transaction = db.transaction("maps", "readwrite");
+		const store = transaction.objectStore("maps");
+		for (const map of maps) store.put(map);
+		transaction.oncomplete = () => resolve();
+		transaction.onerror = () => reject(transaction.error);
+		transaction.onabort = () => reject(transaction.error);
+	});
+}
+
+export async function readMaps(): Promise<StudioMap[]> {
+	const db = await openStore();
+	return new Promise((resolve, reject) => {
+		const request = db.transaction("maps").objectStore("maps").getAll();
+		request.onsuccess = () => resolve(request.result);
+		request.onerror = () => reject(request.error);
+	});
+}
