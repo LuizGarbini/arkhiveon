@@ -73,7 +73,12 @@ function LoginDie({ roll }: { roll: Roll }) {
 		error: "Falha no login. Resultado 1.",
 	};
 	return (
-		<div className="relative mx-auto mb-5 size-14">
+		<div
+			className={cn(
+				"t-input relative mx-auto mb-5 size-14",
+				roll === "error" && "is-shaking",
+			)}
+		>
 			<span
 				aria-hidden="true"
 				className={cn(

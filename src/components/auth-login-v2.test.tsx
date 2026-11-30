@@ -57,7 +57,10 @@ describe("login V2", () => {
 		expect(error.textContent).toBe("E-mail ou senha incorretos.");
 		expect(field.getAttribute("aria-describedby")).toBe(error.id);
 		expect(field.parentElement?.parentElement?.contains(error)).toBe(true);
-		expect(screen.getByText("1")).toBeTruthy();
+		const failedRoll = screen.getByText("1");
+		expect(failedRoll.parentElement?.classList.contains("is-shaking")).toBe(
+			true,
+		);
 		fireEvent.change(field, { target: { value: "corrected-password" } });
 		expect(screen.queryByRole("alert")).toBeNull();
 		expect(screen.queryByText("1")).toBeNull();
