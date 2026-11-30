@@ -1,12 +1,30 @@
 // @vitest-environment jsdom
 
 import type { Session, User } from "@supabase/supabase-js";
-import { createRouter, RouterProvider } from "@tanstack/react-router";
-import { cleanup, render, waitFor } from "@testing-library/react";
+import {
+	createMemoryHistory,
+	createRouter,
+	RouterProvider,
+} from "@tanstack/react-router";
+import {
+	cleanup,
+	render,
+	screen,
+	waitFor,
+	within,
+} from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as auth from "@/lib/auth";
 import { useRPGStore } from "@/lib/store";
 import { routeTree } from "../routeTree.gen";
+
+vi.mock("@paper-design/shaders-react", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@paper-design/shaders-react")>()),
+	Dithering: ({ speed }: { speed: number }) => (
+		<canvas data-testid="card-artwork" data-speed={speed} />
+	),
+}));
 
 // Mock matchMedia for jsdom environment
 window.matchMedia =
@@ -64,7 +82,43 @@ describe("Routes smoke tests", () => {
 
 	afterEach(() => {
 		cleanup();
+		vi.restoreAllMocks();
 	});
+	it.each([
+		["login", "Entre na sua conta"],
+		["register", "Confirmar Senha"],
+	])(
+		"opens the V2 %s form from the local app entry point",
+		async (mode, label) => {
+			const defaults = auth.useAuth();
+			vi.spyOn(auth, "useAuth").mockReturnValue({
+				...defaults,
+				session: null,
+				user: null,
+			});
+			const router = createRouter({
+				routeTree,
+				history: createMemoryHistory({
+					initialEntries: [`/auth?mode=${mode}`],
+				}),
+			});
+			render(<RouterProvider router={router} />);
+			const form = await screen.findByRole("region", {
+				name: "Acesso à conta",
+			});
+			expect(within(form).getByText(label)).toBeTruthy();
+			await waitFor(() =>
+				expect(
+					Number(screen.getByTestId("card-artwork").dataset.speed),
+				).toBeGreaterThan(0),
+			);
+			expect(
+				screen.queryByRole("navigation", {
+					name: "Cenários do protótipo de login",
+				}),
+			).toBeNull();
+		},
+	);
 	it("renders auth page or redirects without crashing", async () => {
 		const router = createRouter({
 			routeTree,

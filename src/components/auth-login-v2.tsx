@@ -35,7 +35,7 @@ export function AuthV2Layout({ children }: { children: ReactNode }) {
 		<main className="grid min-h-svh bg-background p-4 md:grid-cols-[30%_1fr] md:p-5">
 			<aside className="relative isolate flex min-h-40 flex-col justify-center overflow-hidden rounded-2xl border border-border/70 bg-card p-6 md:min-h-full md:p-8">
 				<Suspense fallback={null}>
-					<CardArtwork speed={0} />
+					<CardArtwork />
 				</Suspense>
 				<div
 					aria-hidden="true"

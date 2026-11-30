@@ -100,7 +100,7 @@ function firstFormError<T extends Record<string, unknown>>(
 /* ─── Page ─── */
 
 function AuthPage() {
-	const { mode: initialMode, layout = isLoginPrototype ? "v2" : undefined } =
+	const { mode: initialMode, layout = import.meta.env.DEV ? "v2" : undefined } =
 		Route.useSearch();
 	const [mode, setMode] = useState<AuthMode>(initialMode);
 	const [prevIndex, setPrevIndex] = useState(-1);
