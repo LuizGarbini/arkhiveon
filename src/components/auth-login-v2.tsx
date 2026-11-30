@@ -48,7 +48,7 @@ export function AuthV2Layout({ children }: { children: ReactNode }) {
 				</p>
 				<Link
 					to="/"
-					className="relative mt-3 inline-flex min-h-11 w-fit items-center rounded font-display font-bold text-foreground focus-visible:ring-2 md:absolute md:bottom-6 md:left-8"
+					className="relative mt-3 inline-flex min-h-11 w-fit items-center rounded font-display text-[1.2rem] font-bold text-foreground focus-visible:ring-2 md:absolute md:bottom-6 md:left-8"
 				>
 					Arkhiveon
 				</Link>
