@@ -248,6 +248,44 @@ function MapStudio() {
 	const isRegion = tool.type === "effect" && EFFECTS[tool.id].area;
 	const activeAsset =
 		tool.type === "asset" ? ASSETS.find(({ id }) => id === tool.id) : undefined;
+	const guideComplete = Boolean(
+		guidedStep &&
+			practice &&
+			guide &&
+			hasPracticed(guidedStep, practice, {
+				visited: guide.visited && map.id === guide.rootId,
+				previewed: guide.previewed,
+			}),
+	);
+	const guideStep = guideComplete ? null : guidedStep;
+	const guideBrush =
+		guideStep === "room" ? "room" : guideStep === "terrain" ? "grass" : null;
+	const guideDrawing = Boolean(
+		guideBrush &&
+			tool.type === "paint" &&
+			(guideStep === "room"
+				? tool.brush === "room"
+				: tool.brush !== "room" && tool.brush !== "erase"),
+	);
+	const guideApplying =
+		guideStep === "effects" && isRegion && draft.length >= 3;
+	const guideEntrance =
+		guideStep === "doors" && !doorPoint
+			? map.id === guide?.rootId
+				? map.doors?.[0]
+				: map.doors?.find(
+						({ target }) => "mapId" in target && target.mapId === guide?.rootId,
+					)
+			: undefined;
+	const guideBoard =
+		guideDrawing ||
+		(guideStep === "objects" && Boolean(activeAsset)) ||
+		(guideStep === "effects" &&
+			!showEffects &&
+			tool.type === "effect" &&
+			!guideApplying) ||
+		(guideStep === "doors" && tool.type === "door" && !doorPoint) ||
+		(guideStep === "player" && player);
 	const renderedMap = {
 		...map,
 		tiles: draftTiles ?? map.tiles,
@@ -396,8 +434,20 @@ function MapStudio() {
 	function focusGuideTarget(selector: string, focus = false) {
 		requestAnimationFrame(() => {
 			const target = editorRoot.current?.querySelector<HTMLElement>(selector);
-			target?.scrollIntoView({ block: "nearest" });
-			if (focus) target?.focus({ preventScroll: true });
+			if (!target) return;
+			if (target.hasAttribute("data-guide-heading")) {
+				const panel = target.closest(".studio-guide-panel");
+				const bounds = panel?.getBoundingClientRect();
+				if (
+					bounds &&
+					(bounds.top < 14 || bounds.bottom > window.innerHeight - 14)
+				) {
+					panel?.scrollIntoView({ block: "start" });
+				}
+			} else {
+				target.scrollIntoView({ block: "nearest" });
+			}
+			if (focus) target.focus({ preventScroll: true });
 		});
 	}
 
@@ -452,11 +502,27 @@ function MapStudio() {
 	function previewAsPlayer() {
 		setPlayer(true);
 		chooseTool(selectTool);
-		setGuide((current) => current && { ...current, previewed: true });
+	}
+
+	function movePlayerPreview(point: Point) {
+		setMap({ ...map, token: point });
+		if (
+			guidedStep === "player" &&
+			(map.token.x !== point.x || map.token.y !== point.y)
+		) {
+			setGuide((current) => current && { ...current, previewed: true });
+		}
 	}
 
 	function guideAction(step: GuideStep) {
 		if (!practice) return;
+		if (step === "doors" && guideEntrance) {
+			focusGuideTarget(
+				'.studio-door-pin[data-guide-highlight="control"]',
+				true,
+			);
+			return;
+		}
 		if (step !== "finish" && map.id !== practice.id) openMap(practice, false);
 		if (step !== "player" && step !== "finish") setPlayer(false);
 		switch (step) {
@@ -482,7 +548,7 @@ function MapStudio() {
 				setSelected(
 					practice.effects.at(-1)?.id ?? practice.props.at(-1)?.id ?? null,
 				);
-				focusGuideTarget(".studio-inspector");
+				focusGuideTarget(".studio-extra > summary", true);
 				break;
 			case "doors":
 				chooseTool({ type: "door" });
@@ -640,7 +706,7 @@ function MapStudio() {
 
 	function pick(point: Point) {
 		if (player) {
-			setMap({ ...map, token: point });
+			movePlayerPreview(point);
 			return;
 		}
 		if (tool.type === "paint") {
@@ -797,7 +863,7 @@ function MapStudio() {
 			x: clamp(from.x + value[0] / map.width),
 			y: clamp(from.y + value[1] / map.height),
 		};
-		if (player) setMap({ ...map, token: point });
+		if (player) movePlayerPreview(point);
 		else setCursor(point);
 	}
 
@@ -844,7 +910,6 @@ function MapStudio() {
 		<main
 			className="studio"
 			ref={editorRoot}
-			data-guide-step={guidedStep ?? undefined}
 			onKeyDown={(event) => {
 				if (
 					!(event.metaKey || event.ctrlKey) ||
@@ -893,10 +958,10 @@ function MapStudio() {
 					<button
 						type="button"
 						aria-pressed={player}
-						onClick={() => {
-							setPlayer(true);
-							chooseTool(selectTool);
-						}}
+						data-guide-highlight={
+							guideStep === "player" && !player ? "control" : undefined
+						}
+						onClick={previewAsPlayer}
 					>
 						<Eye size={16} /> Visão de jogador
 					</button>
@@ -942,7 +1007,14 @@ function MapStudio() {
 			{guide && practice ? (
 				<GuidePanel
 					index={guide.index}
-					complete={hasPracticed(GUIDE_STEPS[guide.index].id, practice, guide)}
+					complete={guideComplete}
+					actionLabel={
+						guideEntrance
+							? map.id === practice.id
+								? "Localizar a entrada"
+								: "Localizar a saída"
+							: undefined
+					}
 					onAction={guideAction}
 					onStep={changeGuideStep}
 					onExit={() => finishGuide(false)}
@@ -1032,6 +1104,11 @@ function MapStudio() {
 									key={brush}
 									className="studio-tool"
 									aria-pressed={tool.type === "paint" && tool.brush === brush}
+									data-guide-highlight={
+										guideBrush === brush && !guideDrawing
+											? "control"
+											: undefined
+									}
 									onClick={() => chooseTool({ type: "paint", brush })}
 								>
 									<span data-brush={brush}>
@@ -1046,9 +1123,16 @@ function MapStudio() {
 						<button
 							type="button"
 							className="studio-tool"
+							data-guide-highlight={
+								guideStep === "objects" && panel !== "assets" && !activeAsset
+									? "control"
+									: undefined
+							}
 							onClick={() => {
 								setPanel("assets");
 								chooseTool(selectTool);
+								if (guideStep === "objects")
+									focusGuideTarget('[aria-label="Buscar objetos"]', true);
 							}}
 						>
 							<Box size={17} /> Colocar objeto
@@ -1057,6 +1141,13 @@ function MapStudio() {
 							type="button"
 							size="touch"
 							className="studio-add-effect"
+							data-guide-highlight={
+								guideStep === "effects" &&
+								!showEffects &&
+								tool.type !== "effect"
+									? "control"
+									: undefined
+							}
 							onClick={() => setShowEffects(true)}
 						>
 							<Plus /> Adicionar efeito
@@ -1065,6 +1156,14 @@ function MapStudio() {
 							type="button"
 							className="studio-tool"
 							aria-pressed={tool.type === "door"}
+							data-guide-highlight={
+								guideStep === "doors" &&
+								tool.type !== "door" &&
+								!guideEntrance &&
+								!doorPoint
+									? "control"
+									: undefined
+							}
 							onClick={() => chooseTool({ type: "door" })}
 						>
 							<Link2 size={17} /> Vincular local
@@ -1083,6 +1182,7 @@ function MapStudio() {
 								<IconAction
 									label="Voltar ao tutorial"
 									Icon={BookOpen}
+									highlight={guideComplete && guidedStep !== "finish"}
 									onClick={() => focusGuideTarget("[data-guide-heading]", true)}
 								/>
 							)}
@@ -1132,6 +1232,7 @@ function MapStudio() {
 								type="button"
 								aria-label="Mapa interativo"
 								className="studio-board"
+								data-guide-highlight={guideBoard ? "board" : undefined}
 								data-tool={player ? "player" : tool.type}
 								onPointerDown={pointerDown}
 								onPointerMove={pointerMove}
@@ -1173,6 +1274,9 @@ function MapStudio() {
 											top: `${door.point.y * 100}%`,
 										}}
 										title={door.label}
+										data-guide-highlight={
+											guideEntrance?.id === door.id ? "control" : undefined
+										}
 										aria-label={door.label}
 										onClick={() => followDoor(door)}
 									>
@@ -1250,6 +1354,7 @@ function MapStudio() {
 									type="button"
 									size="touch"
 									disabled={draft.length < 3}
+									data-guide-highlight={guideApplying ? "control" : undefined}
 									onClick={() => addEffect(tool.id, draft)}
 								>
 									<Check /> Aplicar {EFFECTS[tool.id].action}{" "}
@@ -1284,6 +1389,13 @@ function MapStudio() {
 				{!player && (
 					<StudioInspector
 						panel={panel}
+						guide={
+							guideStep === "layers"
+								? "layers"
+								: guideStep === "objects" && !activeAsset
+									? "objects"
+									: undefined
+						}
 						setPanel={setPanel}
 						map={map}
 						selected={selected}
@@ -1307,7 +1419,11 @@ function MapStudio() {
 							});
 							setSelected(null);
 						}}
-						onAsset={(asset) => chooseTool({ type: "asset", id: asset.id })}
+						onAsset={(asset) => {
+							chooseTool({ type: "asset", id: asset.id });
+							if (guideStep === "objects")
+								focusGuideTarget(".studio-board", true);
+						}}
 						picked={activeAsset?.id ?? null}
 					/>
 				)}
@@ -1323,6 +1439,7 @@ function MapStudio() {
 				onImport={() => picker.current?.click()}
 			/>
 			<DoorDialog
+				guided={guideStep === "doors"}
 				open={doorPoint !== null}
 				setOpen={(open) => {
 					if (!open) setDoorPoint(null);
@@ -1343,6 +1460,7 @@ function MapStudio() {
 				}}
 			/>
 			<EffectsDialog
+				guided={guideStep === "effects"}
 				open={showEffects}
 				setOpen={setShowEffects}
 				onPick={(id) => {
@@ -1360,17 +1478,20 @@ function IconAction({
 	onClick,
 	disabled,
 	pressed,
+	highlight,
 }: {
 	label: string;
 	Icon: typeof Minus;
 	onClick: () => void;
 	disabled?: boolean;
 	pressed?: boolean;
+	highlight?: boolean;
 }) {
 	return (
 		<button
 			type="button"
 			className="studio-icon"
+			data-guide-highlight={highlight ? "control" : undefined}
 			aria-label={label}
 			title={label}
 			aria-pressed={pressed}

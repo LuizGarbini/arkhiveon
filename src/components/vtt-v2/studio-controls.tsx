@@ -19,7 +19,7 @@ import {
 	Waves,
 	Wind,
 } from "lucide-react";
-import { useDeferredValue, useId, useMemo, useState } from "react";
+import { useDeferredValue, useId, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -311,9 +311,11 @@ const ASSET_PAGE_SIZE = 24;
 export function AssetLibrary({
 	onPick,
 	picked,
+	guided,
 }: {
 	onPick: (asset: (typeof ASSETS)[number]) => void;
 	picked: string | null;
+	guided?: boolean;
 }) {
 	const [filter, setFilter] = useState<
 		AssetCollection | typeof ALL_COLLECTIONS
@@ -339,6 +341,9 @@ export function AssetLibrary({
 						className="min-h-11 ps-10"
 						type="search"
 						aria-label="Buscar objetos"
+						data-guide-highlight={
+							guided && !results.length ? "control" : undefined
+						}
 						placeholder="Busque um objeto…"
 						value={query}
 						onChange={(event) => {
@@ -372,11 +377,14 @@ export function AssetLibrary({
 			</output>
 			{results.length > 0 ? (
 				<div className="studio-asset-grid">
-					{results.slice(0, limit).map((asset) => (
+					{results.slice(0, limit).map((asset, index) => (
 						<button
 							type="button"
 							key={asset.id}
 							aria-pressed={picked === asset.id}
+							data-guide-highlight={
+								guided && index === 0 ? "control" : undefined
+							}
 							onClick={() => onPick(asset)}
 							className="studio-asset"
 						>
@@ -422,6 +430,7 @@ const ordering: Layer[] = ["overhead", "objects", "ground"];
 
 export function StudioInspector({
 	panel,
+	guide,
 	setPanel,
 	map,
 	selected,
@@ -434,6 +443,7 @@ export function StudioInspector({
 	picked,
 }: {
 	panel: "layers" | "assets";
+	guide?: "layers" | "objects";
 	setPanel: (value: "layers" | "assets") => void;
 	map: StudioMap;
 	selected: string | null;
@@ -447,12 +457,16 @@ export function StudioInspector({
 }) {
 	const elements: (MapProp | SceneEffect)[] = [...map.effects, ...map.props];
 	const element = elements.find((item) => item.id === selected);
+	const target = !element && guide === "layers" ? elements[0]?.id : undefined;
 	return (
 		<aside className="studio-inspector" aria-label="Controles da cena">
 			<div className="studio-pane-tabs">
 				<button
 					type="button"
 					aria-pressed={panel === "layers"}
+					data-guide-highlight={
+						guide === "layers" && panel !== "layers" ? "control" : undefined
+					}
 					onClick={() => setPanel("layers")}
 				>
 					<Layers3 size={16} /> Camadas
@@ -466,7 +480,11 @@ export function StudioInspector({
 				</button>
 			</div>
 			{panel === "assets" ? (
-				<AssetLibrary onPick={onAsset} picked={picked} />
+				<AssetLibrary
+					onPick={onAsset}
+					picked={picked}
+					guided={guide === "objects"}
+				/>
 			) : (
 				<>
 					<div className="studio-layers">
@@ -502,6 +520,9 @@ export function StudioInspector({
 												key={item.id}
 												className="studio-layer-item"
 												aria-pressed={selected === item.id}
+												data-guide-highlight={
+													target === item.id ? "control" : undefined
+												}
 												onClick={() => setSelected(item.id)}
 											>
 												<Icon size={16} />
@@ -524,6 +545,7 @@ export function StudioInspector({
 						<ElementControls
 							key={element.id}
 							element={element}
+							guided={guide === "layers"}
 							update={update}
 							onRemove={onRemove}
 						/>
@@ -550,10 +572,12 @@ export function StudioInspector({
 
 function ElementControls({
 	element,
+	guided,
 	update,
 	onRemove,
 }: {
 	element: SceneEffect | MapProp;
+	guided?: boolean;
 	update: (id: string, patch: ItemUpdate) => void;
 	onRemove: (id: string) => void;
 }) {
@@ -607,7 +631,10 @@ function ElementControls({
 					/>
 				</>
 			)}
-			<details className="studio-extra">
+			<details
+				className="studio-extra"
+				data-guide-options={guided || undefined}
+			>
 				<summary>
 					Mais opções <ChevronDown size={16} />
 				</summary>
@@ -699,16 +726,22 @@ function Range({
 
 export function EffectsDialog({
 	open,
+	guided,
 	setOpen,
 	onPick,
 }: {
 	open: boolean;
+	guided?: boolean;
 	setOpen: (open: boolean) => void;
 	onPick: (effect: EffectKind) => void;
 }) {
+	const suggestedEffect = useRef<HTMLButtonElement>(null);
 	return (
 		<Dialog open={open} onOpenChange={setOpen}>
-			<DialogContent className="studio-effect-dialog sm:max-w-xl">
+			<DialogContent
+				className="studio-effect-dialog sm:max-w-xl"
+				initialFocus={guided ? suggestedEffect : undefined}
+			>
 				<DialogHeader>
 					<DialogTitle>Adicionar efeito</DialogTitle>
 					<DialogDescription>
@@ -717,7 +750,15 @@ export function EffectsDialog({
 				</DialogHeader>
 				<div className="studio-effect-choices">
 					{EFFECT_CHOICES.map(({ id, Icon, why }) => (
-						<button type="button" key={id} onClick={() => onPick(id)}>
+						<button
+							type="button"
+							key={id}
+							ref={guided && id === "mist" ? suggestedEffect : undefined}
+							data-guide-highlight={
+								guided && id === "mist" ? "control" : undefined
+							}
+							onClick={() => onPick(id)}
+						>
 							<span data-effect={id}>
 								<Icon size={21} />
 							</span>
@@ -735,18 +776,21 @@ export function EffectsDialog({
 
 export function DoorDialog({
 	open,
+	guided,
 	setOpen,
 	maps,
 	catalogId,
 	onSubmit,
 }: {
 	open: boolean;
+	guided?: boolean;
 	setOpen: (open: boolean) => void;
 	maps: StudioMap[];
 	catalogId?: string;
 	onSubmit: (label: string, target: MapDoor["target"]) => void;
 }) {
 	const destinationLabelId = useId();
+	const destinationTrigger = useRef<HTMLButtonElement>(null);
 	const doorNameId = useId();
 	const groups = [
 		{
@@ -763,7 +807,11 @@ export function DoorDialog({
 	const destinations = groups.flatMap(({ items }) => items);
 	return (
 		<Dialog open={open} onOpenChange={setOpen}>
-			<DialogContent className="studio-door-dialog">
+			<DialogContent
+				className="studio-door-dialog"
+				data-guide-door={guided || undefined}
+				initialFocus={guided ? destinationTrigger : undefined}
+			>
 				<DialogHeader>
 					<DialogTitle>Vincular local</DialogTitle>
 					<DialogDescription>
@@ -804,6 +852,8 @@ export function DoorDialog({
 						<SelectRoot name="destino" required items={destinations}>
 							<SelectTrigger
 								aria-labelledby={destinationLabelId}
+								data-guide-destination
+								ref={destinationTrigger}
 								className="min-h-11"
 							>
 								<SelectValue>
@@ -833,7 +883,7 @@ export function DoorDialog({
 							</SelectContent>
 						</SelectRoot>
 					</div>
-					<Button type="submit" size="touch">
+					<Button type="submit" size="touch" data-guide-confirm>
 						Criar entrada
 					</Button>
 				</form>
