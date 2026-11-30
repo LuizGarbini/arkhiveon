@@ -112,11 +112,6 @@ describe("Routes smoke tests", () => {
 					Number(screen.getByTestId("card-artwork").dataset.speed),
 				).toBeGreaterThan(0),
 			);
-			expect(
-				screen.queryByRole("navigation", {
-					name: "Cenários do protótipo de login",
-				}),
-			).toBeNull();
 		},
 	);
 	it("renders auth page or redirects without crashing", async () => {

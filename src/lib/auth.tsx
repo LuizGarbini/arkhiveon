@@ -54,7 +54,7 @@ interface PlanState extends UserPlanData {
 	status: PlanStatus;
 }
 
-export const AuthContext = createContext<AuthContextValue | null>(null);
+const AuthContext = createContext<AuthContextValue | null>(null);
 
 const FALLBACK_AUTH_VALUE: AuthContextValue = {
 	user: null,

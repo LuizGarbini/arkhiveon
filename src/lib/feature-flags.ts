@@ -1,6 +1,3 @@
-export const isLoginPrototype =
-	import.meta.env.DEV && import.meta.env.MODE === "login-prototype";
-
 /** Design System — ativo em dev local ou quando explicitamente habilitado no build. */
 export function isDesignSystemEnabled(): boolean {
 	return (
