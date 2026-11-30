@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import {
 	ArrowLeft,
+	ArrowUpRight,
 	BookOpen,
 	Compass,
 	Eye,
@@ -12,7 +13,7 @@ import {
 	Users,
 } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
 	Dialog,
 	DialogContent,
@@ -368,6 +369,25 @@ export function VTTSceneBar({
 						<div className="hidden lg:block">
 							<VTTPresenceBar onFocusPoint={onFocusPoint} />
 						</div>
+						<a
+							href={`/vtt-v2.html?campanha=${encodeURIComponent(campaignId)}`}
+							target="_blank"
+							rel="noopener noreferrer"
+							aria-label="Testar VTT v2 Beta em nova aba"
+							className={buttonVariants({
+								variant: "outline",
+								size: "touch",
+								className:
+									"gap-1.5 rounded-xl border-primary/30 px-2 text-xs text-primary sm:px-3",
+							})}
+						>
+							<span className="hidden sm:inline">Testar VTT v2</span>
+							<span className="sm:hidden">VTT v2</span>
+							<span className="rounded bg-primary/10 px-1 py-0.5 text-[10px] text-primary">
+								Beta
+							</span>
+							<ArrowUpRight className="hidden size-3.5 sm:inline-block" />
+						</a>
 						{isGM && (
 							<Button
 								variant="outline"
