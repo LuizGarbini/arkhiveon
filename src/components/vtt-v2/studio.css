@@ -1252,3 +1252,107 @@
 		padding-bottom: 220px;
 	}
 }
+
+.studio-library-search {
+	margin-block: 8px 4px;
+}
+.studio-library-heading {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 6px;
+	min-height: 44px;
+	font-size: 12px;
+}
+.studio-library-heading h4 {
+	font-weight: 650;
+}
+.studio-library-heading output,
+.studio-pack small,
+.studio-asset small {
+	color: var(--muted-foreground);
+	font-size: 11px;
+}
+.studio-library-all {
+	min-height: 44px;
+	color: var(--primary);
+	font-size: 11px;
+}
+.studio-pack-back {
+	margin-inline-start: -6px;
+	color: var(--muted-foreground);
+}
+.studio-pack {
+	display: grid;
+	min-width: 0;
+	padding: 0 0 9px;
+	overflow: hidden;
+	text-align: left;
+	border: 1px solid var(--border);
+	border-radius: 10px;
+	background: var(--card);
+	cursor: pointer;
+	transition:
+		border-color 140ms ease,
+		background-color 140ms ease;
+}
+.studio-pack-cover {
+	display: grid;
+	place-items: center;
+	height: 72px;
+	overflow: hidden;
+	border-bottom: 1px solid var(--border);
+	background: radial-gradient(
+		ellipse at 62% 35%,
+		color-mix(in oklab, var(--primary) 19%, var(--card)),
+		var(--background)
+	);
+}
+.studio-pack-cover img {
+	grid-area: 1 / 1;
+	width: 62%;
+	max-height: 62px;
+	object-fit: contain;
+	filter: drop-shadow(0 4px 5px var(--background));
+}
+.studio-pack-cover img:nth-child(1) {
+	transform: translate(-29%, 7%) rotate(-12deg);
+}
+.studio-pack-cover img:nth-child(2) {
+	transform: translate(29%, 9%) rotate(12deg);
+}
+.studio-pack-cover img:nth-child(3) {
+	transform: translateY(7%) scale(1.08);
+}
+.studio-pack-label {
+	display: flex;
+	justify-content: space-between;
+	gap: 4px;
+	align-items: center;
+	padding: 7px 8px 0;
+	font-size: 12px;
+}
+.studio-pack-label strong {
+	overflow-wrap: anywhere;
+}
+.studio-pack-label svg {
+	flex-shrink: 0;
+	color: var(--primary);
+}
+.studio-pack small {
+	padding-inline: 8px;
+}
+@media (hover: hover) {
+	.studio-pack:hover {
+		border-color: var(--primary);
+		background: var(--muted);
+	}
+}
+
+.studio-quality-button {
+	min-width: 44px;
+	min-height: 44px;
+	padding-inline: 6px;
+	color: var(--primary);
+	font-size: 11px;
+}
