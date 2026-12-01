@@ -108,6 +108,7 @@ describe("Routes smoke tests", () => {
 				name: "Acesso à conta",
 			});
 			expect(within(form).getByText(label)).toBeTruthy();
+			expect(form.querySelector('[data-slot="auth-die"]')).toBeTruthy();
 			await waitFor(() =>
 				expect(
 					Number(screen.getByTestId("card-artwork").dataset.speed),

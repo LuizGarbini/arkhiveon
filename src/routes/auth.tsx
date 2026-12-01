@@ -10,7 +10,12 @@ import {
 import { useEffect, useId, useState } from "react";
 import { type FieldErrors, useForm } from "react-hook-form";
 import { z } from "zod";
-import { AuthV2Layout, LoginV2, loginSchema } from "@/components/auth-login-v2";
+import {
+	AuthDie,
+	AuthV2Layout,
+	LoginV2,
+	loginSchema,
+} from "@/components/auth-login-v2";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -629,6 +634,7 @@ function RegisterForm({ onLogin }: { onLogin?: () => void }) {
 	return (
 		<form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
 			<div className="text-center mb-5">
+				<AuthDie state="idle" />
 				<h2 className="font-display text-lg font-bold text-foreground">
 					Crie seu arquivo
 				</h2>

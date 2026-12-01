@@ -63,9 +63,9 @@ export function AuthV2Layout({ children }: { children: ReactNode }) {
 	);
 }
 
-type Roll = "idle" | "rolling" | "success" | "error";
+export type AuthDieState = "idle" | "rolling" | "success" | "error";
 
-function LoginDie({ roll }: { roll: Roll }) {
+export function AuthDie({ state }: { state: AuthDieState }) {
 	const messages = {
 		idle: "",
 		rolling: "Autenticando…",
@@ -74,36 +74,39 @@ function LoginDie({ roll }: { roll: Roll }) {
 	};
 	return (
 		<div
+			data-slot="auth-die"
 			className={cn(
 				"t-input relative mx-auto mb-5 size-14",
-				roll === "error" && "is-shaking",
+				state === "error" && "is-shaking",
 			)}
 		>
 			<span
 				aria-hidden="true"
 				className={cn(
 					"block size-full",
-					roll === "error"
+					state === "error"
 						? "bg-destructive"
-						: roll === "success"
+						: state === "success"
 							? "bg-emerald-400/80"
 							: "bg-primary",
-					roll === "rolling" && "motion-safe:animate-spin",
+					state === "rolling" && "motion-safe:animate-spin",
 				)}
 				style={{ mask: `url(${dieUrl}) center / contain no-repeat` }}
 			/>
-			{(roll === "success" || roll === "error") && (
+			{(state === "success" || state === "error") && (
 				<span
 					aria-hidden="true"
 					className={cn(
 						"absolute inset-x-0 top-[38%] text-center text-[11px] font-extrabold leading-none tabular-nums",
-						roll === "success" ? "text-emerald-950" : "text-primary-foreground",
+						state === "success"
+							? "text-emerald-950"
+							: "text-primary-foreground",
 					)}
 				>
-					{roll === "success" ? "20" : "1"}
+					{state === "success" ? "20" : "1"}
 				</span>
 			)}
-			<output className="sr-only">{messages[roll]}</output>
+			<output className="sr-only">{messages[state]}</output>
 		</div>
 	);
 }
@@ -220,7 +223,7 @@ export function LoginV2({
 	return (
 		<form noValidate onSubmit={submit} className="space-y-3">
 			<header className="mb-6 text-center">
-				<LoginDie roll={openingGoogle ? "rolling" : roll} />
+				<AuthDie state={openingGoogle ? "rolling" : roll} />
 				<h1 className="font-display text-2xl font-bold tracking-tight">
 					{passwordStep ? "Digite sua senha" : "Entre na sua conta"}
 				</h1>
