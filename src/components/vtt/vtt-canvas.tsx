@@ -4,14 +4,18 @@ import {
 	Circle,
 	Container,
 	Graphics,
+	Rectangle,
 	RenderTexture,
 	Sprite,
 	Text,
 	TextStyle,
 	Texture,
+	WebGLRenderer,
 } from "pixi.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { showToast } from "@/components/ui/toast";
+import { createLavaSurface } from "@/components/vtt-v2/lava-renderer";
+import type { SceneEffect } from "@/components/vtt-v2/scene-preview";
 import { useAuth } from "@/lib/auth";
 import { useRPGStore } from "@/lib/store";
 import { playPingAudio } from "@/lib/vtt/audio";
@@ -374,6 +378,7 @@ function auraPoseSignature(
 
 interface VTTCanvasProps {
 	scene: VTTScene | null;
+	lavaEffects?: readonly SceneEffect[];
 	characterOwners?: readonly VTTCharacterOwner[];
 	/** Foto atual da ficha, por token. Sem a entrada, vale o avatar gravado. */
 	tokenAvatars?: ReadonlyMap<string, string | null>;
@@ -506,6 +511,7 @@ function countFogRender() {
 
 export function VTTCanvas({
 	scene,
+	lavaEffects,
 	characterOwners = EMPTY_CHARACTER_OWNERS,
 	tokenAvatars = EMPTY_TOKEN_AVATARS,
 	onBroadcastDragBatch,
@@ -524,6 +530,7 @@ export function VTTCanvas({
 	const { user } = useAuth();
 	const containerRef = useRef<HTMLDivElement | null>(null);
 	const appRef = useRef<Application | null>(null);
+	const stopLavaRef = useRef<(() => void) | null>(null);
 	const [rendererReady, setRendererReady] = useState(false);
 	const worldContainerRef = useRef<Container | null>(null);
 	const mapLayerRef = useRef<Container | null>(null);
@@ -1233,6 +1240,8 @@ export function VTTCanvas({
 			stopPingLoop = null;
 			stopRemoteCursors?.();
 			stopRemoteCursors = null;
+			stopLavaRef.current?.();
+			stopLavaRef.current = null;
 			lightSourcesRef.current?.destroy();
 			lightSourcesRef.current = null;
 			if (appRef.current) {
@@ -1324,6 +1333,108 @@ export function VTTCanvas({
 			cancelled = true;
 		};
 	}, [sceneMapImageUrl, sceneWidth, sceneHeight, sceneMapScale, rendererReady]);
+
+	useEffect(() => {
+		const app = appRef.current;
+		const renderer = app?.renderer;
+		const mapLayer = mapLayerRef.current;
+		if (
+			!rendererReady ||
+			!lavaEffects?.length ||
+			!app ||
+			!mapLayer ||
+			!sceneMapImageUrl ||
+			sceneWidth === undefined ||
+			sceneHeight === undefined ||
+			!(renderer instanceof WebGLRenderer) ||
+			renderer.context.webGLVersion !== 2
+		)
+			return;
+
+		const effects = lavaEffects.filter(
+			(effect) =>
+				effect.kind === "lava" &&
+				effect.layer === "ground" &&
+				effect.points.length >= 3 &&
+				effect.visible &&
+				(isGM || effect.audience === "everyone"),
+		);
+		if (!effects.length) return;
+
+		let cancelled = false;
+		void Assets.load<Texture>(sceneMapImageUrl)
+			.then((texture) => {
+				if (cancelled || mapLayer.destroyed) return;
+				const surface = createLavaSurface(texture);
+				try {
+					if (!surface.setEffects(effects).size) {
+						surface.destroy();
+						return;
+					}
+					// Compile the optional effect before adding it to the live stage.
+					renderer
+						.generateTexture({
+							target: surface.view,
+							frame: new Rectangle(0, 0, 1, 1),
+							resolution: 1,
+						})
+						.destroy(true);
+				} catch {
+					surface.destroy();
+					return;
+				}
+				surface.view.scale.set(
+					sceneWidth * sceneMapScale,
+					sceneHeight * sceneMapScale,
+				);
+				mapLayer.addChild(surface.view);
+				const reducedMotion = window.matchMedia(
+					"(prefers-reduced-motion: reduce)",
+				);
+				function syncMotion() {
+					surface.view.visible = !reducedMotion.matches;
+				}
+				syncMotion();
+
+				const { ticker } = app;
+				let time = 0;
+				let elapsed = 0;
+				const interval = 1000 / 24;
+				function advance() {
+					if (!surface.view.visible || document.hidden) return;
+					const delta = Math.min(ticker.deltaMS, 60);
+					time += delta;
+					elapsed += delta;
+					if (elapsed >= interval) {
+						surface.update(time / 1000);
+						elapsed %= interval;
+					}
+				}
+				surface.update(0);
+				ticker.add(advance);
+				reducedMotion.addEventListener("change", syncMotion);
+				stopLavaRef.current = () => {
+					ticker.remove(advance);
+					reducedMotion.removeEventListener("change", syncMotion);
+					surface.destroy();
+				};
+			})
+			.catch(() => {});
+
+		return () => {
+			cancelled = true;
+			stopLavaRef.current?.();
+			stopLavaRef.current = null;
+		};
+	}, [
+		rendererReady,
+		lavaEffects,
+		isGM,
+		sceneMapImageUrl,
+		sceneWidth,
+		sceneHeight,
+		sceneMapScale,
+	]);
 
 	// 3b. Grid procedural: redesenha só quando célula, offset, tipo, cor,
 	// opacidade ou escala mudam. Arrastar a célula/offset não recarrega o mapa.

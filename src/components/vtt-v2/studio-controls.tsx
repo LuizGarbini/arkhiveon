@@ -49,12 +49,8 @@ import {
 	type Layer,
 	type SceneEffect,
 } from "./scene-preview";
-import {
-	ASSET_COLLECTIONS,
-	ASSETS,
-	type AssetCollection,
-	objectArt,
-} from "./studio-assets";
+import { AssetLibrary } from "./studio-asset-library";
+import type { ASSETS } from "./studio-assets";
 import type { MapDoor, MapProp, StudioMap } from "./studio-model";
 
 export const EFFECT_CHOICES = [
@@ -292,129 +288,6 @@ function CatalogCover({ entry }: { entry: (typeof MAP_CATALOG)[number] }) {
 				</span>
 			)}
 		</div>
-	);
-}
-
-const ALL_COLLECTIONS = "all";
-const collections: {
-	value: AssetCollection | typeof ALL_COLLECTIONS;
-	label: string;
-}[] = [
-	{ value: ALL_COLLECTIONS, label: "Todas as coleções" },
-	...ASSET_COLLECTIONS.map((collection) => ({
-		value: collection,
-		label: collection,
-	})),
-];
-const ASSET_PAGE_SIZE = 24;
-
-export function AssetLibrary({
-	onPick,
-	picked,
-	guided,
-}: {
-	onPick: (asset: (typeof ASSETS)[number]) => void;
-	picked: string | null;
-	guided?: boolean;
-}) {
-	const [filter, setFilter] = useState<
-		AssetCollection | typeof ALL_COLLECTIONS
-	>(ALL_COLLECTIONS);
-	const [query, setQuery] = useState("");
-	const [limit, setLimit] = useState(ASSET_PAGE_SIZE);
-	const search = searchText(useDeferredValue(query).trim());
-	const results = ASSETS.filter(
-		(asset) =>
-			(filter === ALL_COLLECTIONS || asset.collection === filter) &&
-			searchText(`${asset.name} ${asset.collection}`).includes(search),
-	);
-
-	return (
-		<section className="studio-shelf" aria-label="Biblioteca de objetos">
-			<div className="studio-inspector-title">
-				<Box size={18} /> <h3>Objetos prontos</h3>
-			</div>
-			<div className="studio-asset-filters">
-				<div className="studio-catalog-search">
-					<Search size={17} aria-hidden="true" />
-					<Input
-						className="min-h-11 ps-10"
-						type="search"
-						aria-label="Buscar objetos"
-						data-guide-highlight={
-							guided && !results.length ? "control" : undefined
-						}
-						placeholder="Busque um objeto…"
-						value={query}
-						onChange={(event) => {
-							setQuery(event.target.value);
-							setLimit(ASSET_PAGE_SIZE);
-						}}
-					/>
-				</div>
-				<SelectRoot<AssetCollection | typeof ALL_COLLECTIONS>
-					items={collections}
-					value={filter}
-					onValueChange={(next) => {
-						if (next) setFilter(next);
-						setLimit(ASSET_PAGE_SIZE);
-					}}
-				>
-					<SelectTrigger aria-label="Coleção de objetos" className="min-h-11">
-						<SelectValue />
-					</SelectTrigger>
-					<SelectContent>
-						{collections.map(({ value, label }) => (
-							<SelectItem key={value} value={value}>
-								{label}
-							</SelectItem>
-						))}
-					</SelectContent>
-				</SelectRoot>
-			</div>
-			<output className="studio-asset-result">
-				{results.length} {results.length === 1 ? "objeto" : "objetos"}
-			</output>
-			{results.length > 0 ? (
-				<div className="studio-asset-grid">
-					{results.slice(0, limit).map((asset, index) => (
-						<button
-							type="button"
-							key={asset.id}
-							aria-pressed={picked === asset.id}
-							data-guide-highlight={
-								guided && index === 0 ? "control" : undefined
-							}
-							data-guide-cue="Escolha uma peça da biblioteca. Você também pode buscar ou trocar de coleção."
-							onClick={() => onPick(asset)}
-							className="studio-asset"
-						>
-							<img
-								className="studio-asset-image"
-								src={objectArt(asset.id)}
-								alt=""
-								loading="lazy"
-								decoding="async"
-							/>
-							<span>{asset.name}</span>
-						</button>
-					))}
-				</div>
-			) : (
-				<p className="studio-catalog-empty">Nenhum objeto encontrado.</p>
-			)}
-			{results.length > limit && (
-				<Button
-					type="button"
-					size="touch"
-					variant="outline"
-					className="w-full"
-					onClick={() => setLimit(limit + ASSET_PAGE_SIZE)}
-				>
-					Mostrar mais objetos
-				</Button>
-			)}
-		</section>
 	);
 }
 

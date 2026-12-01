@@ -39,7 +39,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import "@/styles.css";
 import { GuideSpotlight } from "./guide-spotlight";
-import { exportStaticMap, MapCanvas } from "./map-canvas";
+import { type EffectsQuality, exportStaticMap, MapCanvas } from "./map-canvas";
 import { createCatalogMap, MAP_CATALOG } from "./map-catalog";
 import {
 	EFFECTS,
@@ -193,6 +193,11 @@ function MapStudio() {
 	const [ready, setReady] = useState(false);
 	const editorRoot = useRef<HTMLElement>(null);
 	const [player, setPlayer] = useState(false);
+	const [effectsQuality, setEffectsQuality] = useState<EffectsQuality>(() =>
+		localStorage.getItem("arkhiveon-map-studio-effects-quality") === "high"
+			? "high"
+			: "low",
+	);
 	const [animate, setAnimate] = useState(true);
 	const [zoom, setZoom] = useState(100);
 	const [notice, setNotice] = useState("");
@@ -1196,6 +1201,28 @@ function MapStudio() {
 									/>
 								</>
 							)}
+							{map.effects.some(({ kind }) => kind === "lava") && (
+								<button
+									type="button"
+									className="studio-quality-button"
+									aria-label={
+										effectsQuality === "high"
+											? "Usar efeitos leves"
+											: "Usar efeitos detalhados"
+									}
+									title="Qualidade visual dos efeitos"
+									onClick={() => {
+										const next = effectsQuality === "high" ? "low" : "high";
+										setEffectsQuality(next);
+										localStorage.setItem(
+											"arkhiveon-map-studio-effects-quality",
+											next,
+										);
+									}}
+								>
+									{effectsQuality === "high" ? "Detalhado" : "Leve"}
+								</button>
+							)}
 							<IconAction
 								label={animate ? "Pausar animações" : "Retomar animações"}
 								Icon={animate ? Pause : Play}
@@ -1256,6 +1283,7 @@ function MapStudio() {
 							>
 								<MapCanvas
 									map={renderedMap}
+									effectsQuality={effectsQuality}
 									animate={animate}
 									player={player}
 									selected={selected}

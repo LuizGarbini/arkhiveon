@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useIsMobile } from "@/components/character-sheet/view/number-detail";
 import { Button } from "@/components/ui/button";
 import { showToast } from "@/components/ui/toast";
+import { SceneInteractives } from "@/components/vtt/scene-interactives";
 import { VTTAiChat } from "@/components/vtt/vtt-ai-chat";
 import { VTTCanvas } from "@/components/vtt/vtt-canvas";
 import { VTTCombatPanel } from "@/components/vtt/vtt-combat-panel";
@@ -65,6 +66,11 @@ import { subscribeMoves } from "@/lib/vtt/move-sync";
 import { useNotesStore } from "@/lib/vtt/notes-store";
 import { flushAllNotes, loadNotes } from "@/lib/vtt/notes-sync";
 import {
+	createObsidianInteractives,
+	obsidianLava,
+	obsidianScene,
+} from "@/lib/vtt/obsidian-example";
+import {
 	canControlVTTToken,
 	canPlaceTokenAsPlayer,
 	tableRole,
@@ -96,6 +102,7 @@ import {
 	reconcileFolderName,
 	reconcileSceneFolder,
 } from "@/lib/vtt/scene-folders";
+import { interactionRPC } from "@/lib/vtt/scene-interactives";
 import { scenePatchFromDb, scenePatchToDb } from "@/lib/vtt/scene-persistence";
 import {
 	createSceneWriter,
@@ -2162,6 +2169,38 @@ function VTTSession() {
 	const currentActiveScene =
 		scenes.find((s) => s.id === activeSceneId && s.campaignId === campaignId) ||
 		null;
+	const isObsidian =
+		currentActiveScene?.mapImageUrl === obsidianScene.mapImageUrl;
+	const exampleId = useRef<{ campaign: string; id: string } | null>(null);
+
+	async function installObsidianExample() {
+		if (!isGM) return;
+		const existing = isObsidian ? currentActiveScene : null;
+		const pending =
+			exampleId.current?.campaign === campaignId ? exampleId.current.id : null;
+		const id = existing?.id ?? pending ?? newSceneId();
+		exampleId.current = { campaign: campaignId, id };
+		try {
+			if (!existing) await handleCreateScene({ ...obsidianScene, id });
+			await interactionRPC("save_vtt_scene_interactives", {
+				p_scene_id: id,
+				p_interactives: createObsidianInteractives(existing ?? obsidianScene),
+			});
+			exampleId.current = null;
+			showToast("success", {
+				title: "Ponte de Obsidiana preparada",
+				description:
+					"A cena inclui uma carta, um baú, um saque e uma armadilha.",
+			});
+		} catch (error) {
+			setMutationError(
+				error instanceof Error
+					? error.message
+					: "Não foi possível preparar o exemplo.",
+			);
+		}
+	}
+
 	const activeTokenForMenu =
 		tokens.find(
 			(t) =>
@@ -2269,23 +2308,37 @@ function VTTSession() {
 					<Button onClick={() => void fetchScenes()}>Tentar novamente</Button>
 				</div>
 			) : currentActiveScene ? (
-				<VTTCanvas
-					characterOwners={characterOwners}
-					tokenAvatars={tokenAvatars}
-					scene={currentActiveScene}
-					onUpdateToken={handleUpdateToken}
-					onPasteTokens={handlePasteTokens}
-					onRequestDeleteTokens={requestDeleteTokens}
-					onBroadcastDrag={handleBroadcastDrag}
-					onBroadcastDragBatch={handleBroadcastDragBatch}
-					onBroadcastCursor={handleBroadcastCursor}
-					onBroadcastRuler={handleBroadcastRuler}
-					onBroadcastPing={handleBroadcastPing}
-					onBroadcastFog={handleBroadcastFog}
-					onBroadcastTemplate={handleBroadcastTemplate}
-					onRemoveTemplates={broadcastTemplateRemoval}
-					onPersistFog={handlePersistFog}
-				/>
+				<>
+					<VTTCanvas
+						lavaEffects={isObsidian ? obsidianLava : undefined}
+						characterOwners={characterOwners}
+						tokenAvatars={tokenAvatars}
+						scene={currentActiveScene}
+						onUpdateToken={handleUpdateToken}
+						onPasteTokens={handlePasteTokens}
+						onRequestDeleteTokens={requestDeleteTokens}
+						onBroadcastDrag={handleBroadcastDrag}
+						onBroadcastDragBatch={handleBroadcastDragBatch}
+						onBroadcastCursor={handleBroadcastCursor}
+						onBroadcastRuler={handleBroadcastRuler}
+						onBroadcastPing={handleBroadcastPing}
+						onBroadcastFog={handleBroadcastFog}
+						onBroadcastTemplate={handleBroadcastTemplate}
+						onRemoveTemplates={broadcastTemplateRemoval}
+						onPersistFog={handlePersistFog}
+					/>
+					{user?.id && (
+						<SceneInteractives
+							key={currentActiveScene.id}
+							scene={currentActiveScene}
+							owner={isGM}
+							userId={user.id}
+							characterOwners={characterOwners}
+							isObsidian={isObsidian}
+							onExample={() => void installObsidianExample()}
+						/>
+					)}
+				</>
 			) : !isLoading ? (
 				<div className="absolute inset-0 flex flex-col items-center justify-center text-center p-6 text-muted-foreground">
 					<div className="mb-4 rounded-2xl border border-border/70 bg-card-elevated p-4">
@@ -2300,18 +2353,28 @@ function VTTSession() {
 							: "Aguardando o Mestre ativar uma cena para a sessão de hoje..."}
 					</p>
 					{isGM && (
-						<Button
-							type="button"
-							onClick={() => {
-								void handleCreateScene({ name: "Cena Inicial 1" }).catch(
-									(error) => setLoadError(error.message),
-								);
-							}}
-							className="h-11 gap-2 rounded-xl px-5 text-sm font-semibold"
-						>
-							<Sparkles className="h-4 w-4" />
-							Criar primeira cena
-						</Button>
+						<div className="flex flex-wrap justify-center gap-2">
+							<Button
+								type="button"
+								onClick={() => {
+									void handleCreateScene({ name: "Cena Inicial 1" }).catch(
+										(error) => setLoadError(error.message),
+									);
+								}}
+								className="h-11 gap-2 rounded-xl px-5 text-sm font-semibold"
+							>
+								<Sparkles className="h-4 w-4" />
+								Criar primeira cena
+							</Button>
+							<Button
+								type="button"
+								variant="outline"
+								size="touch"
+								onClick={() => void installObsidianExample()}
+							>
+								Exemplo Ponte de Obsidiana
+							</Button>
+						</div>
 					)}
 				</div>
 			) : (

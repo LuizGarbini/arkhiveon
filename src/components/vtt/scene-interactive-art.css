@@ -1,0 +1,32 @@
+.vtt-interactive-chest-art {
+	aspect-ratio: 3 / 2;
+	background-size: 200% 200%;
+}
+
+.vtt-interactive-chest-art[data-state="open"],
+.vtt-interactive-chest-art[data-state="opening"] {
+	background-position: 0 100%;
+}
+
+.vtt-interactive-chest-art[data-state="empty"] {
+	background-position: 100% 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.vtt-interactive-chest-art[data-state="opening"] {
+		animation: vtt-interactive-chest-open 180ms steps(1, end);
+	}
+}
+
+@keyframes vtt-interactive-chest-open {
+	0% {
+		background-position: 0 0;
+	}
+	40% {
+		background-position: 100% 0;
+	}
+	80%,
+	100% {
+		background-position: 0 100%;
+	}
+}

@@ -214,6 +214,7 @@ function paintEffect(
 
 export type OverlayFrame = {
 	effects: SceneEffect[];
+	texturedEffects?: ReadonlySet<string>;
 	layers: Record<Layer, boolean>;
 	player: boolean;
 	token: Point | null;
@@ -240,7 +241,9 @@ export function paintOverlay(
 	);
 	const drawLayer = (layer: Layer) => {
 		for (const effect of effects) {
-			if (effect.layer === layer) paintEffect(ctx, effect, w, h, time);
+			if (effect.layer === layer && !frame.texturedEffects?.has(effect.id)) {
+				paintEffect(ctx, effect, w, h, time);
+			}
 		}
 	};
 

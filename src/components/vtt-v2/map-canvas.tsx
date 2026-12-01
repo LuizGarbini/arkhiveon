@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { EffectsQuality, LavaRenderer } from "./lava-renderer";
 import { drawGround, drawProps } from "./map-painter";
 import { type Layer, type Point, paintOverlay } from "./scene-preview";
 import { objectArt } from "./studio-assets";
@@ -98,6 +99,8 @@ function sizeCanvas(canvas: HTMLCanvasElement, detail = false) {
 	return { width, height, scale };
 }
 
+export type { EffectsQuality } from "./lava-renderer";
+
 export function MapCanvas({
 	map,
 	animate,
@@ -105,6 +108,7 @@ export function MapCanvas({
 	selected,
 	draft,
 	showToken,
+	effectsQuality = "low",
 }: {
 	map: StudioMap;
 	animate: boolean;
@@ -112,7 +116,11 @@ export function MapCanvas({
 	selected: string | null;
 	draft: Point[];
 	showToken: boolean;
+	effectsQuality?: EffectsQuality;
 }) {
+	const artwork = useRef<HTMLImageElement>(null);
+	const lavaLayer = useRef<HTMLDivElement>(null);
+	const [lava, setLava] = useState<LavaRenderer | null>(null);
 	const ground = useRef<HTMLCanvasElement>(null);
 	const overlay = useRef<HTMLCanvasElement>(null);
 	const time = useRef(0);
@@ -121,6 +129,62 @@ export function MapCanvas({
 	const textures = useImage(textureUrl);
 	const showGround = map.layers.ground;
 	const { width: cols, height: rows, tiles, grid } = map;
+	const lavaEffects = useMemo(
+		() =>
+			map.effects.filter(
+				(effect) =>
+					effect.kind === "lava" &&
+					effect.layer === "ground" &&
+					effect.points.length >= 3 &&
+					effect.visible &&
+					showGround &&
+					(!player || effect.audience === "everyone"),
+			),
+		[map.effects, player, showGround],
+	);
+	const animateLavaTexture = Boolean(
+		animate && background && lavaEffects.length,
+	);
+
+	useEffect(() => {
+		const image = artwork.current;
+		const host = lavaLayer.current;
+		if (
+			!animateLavaTexture ||
+			!image ||
+			image.getAttribute("src") !== background ||
+			!host
+		)
+			return;
+		let disposed = false;
+		let active: LavaRenderer | undefined;
+		function fallBack() {
+			const failed = active;
+			if (!failed) return;
+			active = undefined;
+			failed.canvas.removeEventListener("webglcontextlost", fallBack);
+			failed.destroy();
+			setLava((current) => (current === failed ? null : current));
+		}
+		void Promise.all([import("./lava-renderer"), image.decode()])
+			.then(async ([{ createLavaRenderer }]) => {
+				if (disposed) return;
+				const renderer = await createLavaRenderer(image, effectsQuality);
+				if (disposed) {
+					renderer.destroy();
+					return;
+				}
+				active = renderer;
+				renderer.canvas.addEventListener("webglcontextlost", fallBack);
+				host.appendChild(renderer.canvas);
+				setLava(renderer);
+			})
+			.catch(() => {});
+		return () => {
+			disposed = true;
+			fallBack();
+		};
+	}, [background, effectsQuality, animateLavaTexture]);
 
 	useEffect(() => {
 		const canvas = ground.current;
@@ -160,17 +224,44 @@ export function MapCanvas({
 		let raf = 0;
 		let inView = true;
 		let last = 0;
+		let phase = 0;
+		const interval =
+			1000 / (animateLavaTexture && effectsQuality === "low" ? 24 : 30);
+		let texturedEffects: ReadonlySet<string> | undefined;
+		if (animateLavaTexture && lava?.canvas.isConnected) {
+			try {
+				texturedEffects = lava.setEffects(lavaEffects);
+			} catch {
+				lava.canvas.hidden = true;
+			}
+		}
 
 		function draw() {
 			if (!canvas || !ctx) return;
 			const size = sizeCanvas(canvas);
 			if (!size) return;
 			const { width, height, scale } = size;
+			let showTexture = Boolean(
+				lava?.canvas.isConnected &&
+					texturedEffects?.size &&
+					!reducedMotion.matches,
+			);
+			if (lava && showTexture) {
+				try {
+					lava.draw(width, height, time.current);
+				} catch {
+					showTexture = false;
+					texturedEffects = undefined;
+				}
+			}
+			if (lava) lava.canvas.hidden = !showTexture;
+			canvas.dataset.lavaRenderer = showTexture ? "pixi" : "canvas";
 			ctx.setTransform(scale, 0, 0, scale, 0, 0);
 			paintOverlay(
 				ctx,
 				{
 					effects: map.effects,
+					texturedEffects: showTexture ? texturedEffects : undefined,
 					layers: map.layers,
 					player,
 					token: player || showToken ? map.token : null,
@@ -185,9 +276,10 @@ export function MapCanvas({
 			);
 		}
 		function tick(now: number) {
-			if (now - last >= 1000 / 30) {
+			if (now - phase >= interval) {
 				time.current += Math.min(60, now - last) / 1000;
 				last = now;
+				phase = now - ((now - phase) % interval);
 				draw();
 			}
 			raf = requestAnimationFrame(tick);
@@ -195,6 +287,7 @@ export function MapCanvas({
 		function refresh() {
 			cancelAnimationFrame(raf);
 			last = performance.now();
+			phase = last;
 			draw();
 			if (
 				animate &&
@@ -228,18 +321,34 @@ export function MapCanvas({
 			document.removeEventListener("visibilitychange", refresh);
 			reducedMotion.removeEventListener("change", refresh);
 		};
-	}, [map, images, animate, player, selected, draft, showToken]);
+	}, [
+		map,
+		images,
+		animate,
+		player,
+		selected,
+		draft,
+		showToken,
+		lava,
+		lavaEffects,
+		animateLavaTexture,
+		effectsQuality,
+	]);
 
 	return (
 		<>
 			{background && (
 				<img
+					ref={artwork}
 					className="studio-canvas-layer studio-board-art"
 					alt=""
 					src={background}
 					decoding="async"
 					draggable={false}
 				/>
+			)}
+			{animateLavaTexture && (
+				<div ref={lavaLayer} className="studio-canvas-layer" />
 			)}
 			<canvas ref={ground} className="studio-canvas-layer" />
 			<canvas ref={overlay} className="studio-canvas-layer" />
