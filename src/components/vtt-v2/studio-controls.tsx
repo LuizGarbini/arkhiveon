@@ -122,7 +122,10 @@ export function NewMapDialog({
 	const currentPage = Math.min(page, lastPage);
 	return (
 		<Dialog open={open} onOpenChange={setOpen}>
-			<DialogContent className="studio-new-dialog sm:max-w-4xl">
+			<DialogContent
+				className="studio-new-dialog backdrop-blur-none sm:max-w-4xl"
+				overlayClassName="backdrop-blur-none"
+			>
 				<DialogHeader>
 					<DialogTitle>Novo mapa</DialogTitle>
 					<DialogDescription>

@@ -101,6 +101,7 @@ function sizeCanvas(canvas: HTMLCanvasElement, detail = false) {
 export function MapCanvas({
 	map,
 	animate,
+	suspended = false,
 	player,
 	selected,
 	draft,
@@ -108,6 +109,7 @@ export function MapCanvas({
 }: {
 	map: StudioMap;
 	animate: boolean;
+	suspended?: boolean;
 	player: boolean;
 	selected: string | null;
 	draft: Point[];
@@ -198,6 +200,7 @@ export function MapCanvas({
 			draw();
 			if (
 				animate &&
+				!suspended &&
 				map.effects.some(
 					(effect) =>
 						effect.visible &&
@@ -228,7 +231,7 @@ export function MapCanvas({
 			document.removeEventListener("visibilitychange", refresh);
 			reducedMotion.removeEventListener("change", refresh);
 		};
-	}, [map, images, animate, player, selected, draft, showToken]);
+	}, [map, images, animate, suspended, player, selected, draft, showToken]);
 
 	return (
 		<>

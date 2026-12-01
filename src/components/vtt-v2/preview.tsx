@@ -921,13 +921,12 @@ function MapStudio() {
 					<a
 						href={backHref}
 						className="studio-icon studio-back"
-						data-campaign={Boolean(campaign)}
 						aria-label={campaign ? "Voltar à mesa" : "Voltar ao Arkhiveon"}
 						title={campaign ? "Voltar à mesa" : "Voltar ao Arkhiveon"}
 					>
 						<ArrowLeft size={18} />
 					</a>
-					<div className="studio-brand-mark">
+					<div className="studio-brand-mark" aria-hidden="true">
 						<Layers3 size={22} />
 					</div>
 					<div>
@@ -961,7 +960,6 @@ function MapStudio() {
 						type="button"
 						variant="ghost"
 						size="touch"
-						className="studio-guide-trigger"
 						data-guide-trigger
 						title="Tutorial do Map Studio"
 						aria-label="Tutorial do Map Studio"
@@ -979,9 +977,13 @@ function MapStudio() {
 						type="button"
 						variant="outline"
 						size="touch"
+						aria-label="Exportar PNG"
 						onClick={() => void download()}
 					>
-						<Download /> Exportar PNG
+						<Download />
+						<span>
+							Exportar<span className="studio-export-format"> PNG</span>
+						</span>
 					</Button>
 					<Button
 						type="button"
@@ -1257,6 +1259,7 @@ function MapStudio() {
 								<MapCanvas
 									map={renderedMap}
 									animate={animate}
+									suspended={showNew}
 									player={player}
 									selected={selected}
 									draft={draft}
