@@ -78,6 +78,35 @@ describe("computeArmorClass", () => {
 		expect(ac.total).toBe(18);
 		expect(ac.parts.some((p) => p.kind === "dex")).toBe(false);
 	});
+	it("soma as três origens da Devoradora de Raios à CA base", () => {
+		const armor: Item = {
+			...studdedLeather,
+			name: "Devoradora de Raios",
+			armor: { baseAc: 19, dexMode: "none", armorCategory: "heavy" },
+			requiresAttunement: true,
+			bonuses: [
+				{ id: "magic", target: "ac", value: 3, origin: "magia" },
+				{ id: "artisan", target: "ac", value: 1, origin: "artesão" },
+				{ id: "stone", target: "ac", value: 2, origin: "pedra" },
+				{
+					id: "conditional",
+					target: "ac",
+					value: 5,
+					application: "situational",
+				},
+			],
+		};
+		expect(computeArmorClass(thalia, [linked(armor)]).total).toBe(13);
+		const ac = computeArmorClass(thalia, [
+			linked(armor, "equipped", { isAttuned: true }),
+		]);
+		expect(ac.total).toBe(25);
+		expect(ac.parts.filter((part) => part.kind === "bonus")).toEqual([
+			{ kind: "bonus", label: "Devoradora de Raios · magia", value: 3 },
+			{ kind: "bonus", label: "Devoradora de Raios · artesão", value: 1 },
+			{ kind: "bonus", label: "Devoradora de Raios · pedra", value: 2 },
+		]);
+	});
 	it("sem item que afete CA = valor manual", () => {
 		const ac = computeArmorClass(thalia, [linked(ringOfAlertness)]);
 		expect(ac).toMatchObject({ source: "manual", total: 13, parts: [] });

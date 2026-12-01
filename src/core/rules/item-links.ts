@@ -12,6 +12,7 @@ import type {
 } from "@/lib/store/types";
 import {
 	resolveLinkedEntries as coreResolveLinkedEntries,
+	isSituationalItemBonus,
 	linkKindOf,
 } from "../../../supabase/functions/_shared/combat-core";
 import {
@@ -356,7 +357,9 @@ export function previewLinkEffect(
 	const next: LinkedEntry[] = [...current, { entry, item }];
 	const parts: LinkEffectPart[] = [];
 	const touches = (target: "ac" | "initiative") =>
-		(item.bonuses ?? []).some((b) => b.target === target && !b.when?.trim());
+		(item.bonuses ?? []).some(
+			(b) => b.target === target && !isSituationalItemBonus(b),
+		);
 	const ac: ArmorClassStat = computeArmorClass(
 		character,
 		next,

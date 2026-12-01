@@ -24,7 +24,9 @@ import {
 	computeAbilityScores,
 	computeCombatCore,
 	computeSpeed,
+	isSituationalItemBonus,
 	isTwoHanded,
+	itemBonusLabel,
 	itemSlotOf,
 	resolveSlots,
 	type SumStat,
@@ -218,10 +220,14 @@ export function computeWeaponItemBonuses(
 	const out: WeaponItemBonuses = { attack: [], damage: [] };
 	for (const l of linked.filter(isLinkActive)) {
 		for (const b of l.item.bonuses ?? []) {
-			if ((b.target !== "attack" && b.target !== "damage") || b.when?.trim())
+			if (
+				(b.target !== "attack" && b.target !== "damage") ||
+				isSituationalItemBonus(b)
+			)
 				continue;
 			const value = Math.trunc(Number(b.value) || 0);
-			if (value !== 0) out[b.target].push({ label: l.item.name, value });
+			if (value !== 0)
+				out[b.target].push({ label: itemBonusLabel(l.item.name, b), value });
 		}
 	}
 	return out;

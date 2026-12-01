@@ -66,7 +66,21 @@ export type CoreBonusTarget =
 export interface CoreItemBonus {
 	target: CoreBonusTarget;
 	value: number;
+	application?: "equipped" | "situational";
+	origin?: string;
 	when?: string;
+}
+
+export function isSituationalItemBonus(bonus: CoreItemBonus): boolean {
+	// Itens antigos só registravam “Quando?” para distinguir uma condição.
+	return bonus.application
+		? bonus.application === "situational"
+		: Boolean(bonus.when?.trim());
+}
+
+export function itemBonusLabel(itemName: string, bonus: CoreItemBonus): string {
+	const origin = bonus.origin?.trim();
+	return origin ? `${itemName} · ${origin}` : itemName;
 }
 
 export interface CoreAbilityBonus {
@@ -535,14 +549,18 @@ export function computeArmorClass(
 		for (const b of l.item.bonuses ?? []) {
 			if (b.target !== "ac") continue;
 			const value = Math.trunc(Number(b.value) || 0);
-			if (b.when?.trim()) {
+			if (isSituationalItemBonus(b)) {
 				notes.push(
-					`${l.item.name}: ${formatModifier(value)} na CA ${b.when.trim()} (não soma).`,
+					`${l.item.name}: ${formatModifier(value)} na CA ${b.when?.trim() || "em situação específica"} (não soma).`,
 				);
 				continue;
 			}
 			if (value !== 0)
-				bonusParts.push({ kind: "bonus", label: l.item.name, value });
+				bonusParts.push({
+					kind: "bonus",
+					label: itemBonusLabel(l.item.name, b),
+					value,
+				});
 		}
 	}
 
@@ -630,14 +648,18 @@ export function computeInitiative(
 		for (const b of l.item.bonuses ?? []) {
 			if (b.target !== "initiative") continue;
 			const value = Math.trunc(Number(b.value) || 0);
-			if (b.when?.trim()) {
+			if (isSituationalItemBonus(b)) {
 				notes.push(
-					`${l.item.name}: ${formatModifier(value)} na iniciativa ${b.when.trim()} (não soma).`,
+					`${l.item.name}: ${formatModifier(value)} na iniciativa ${b.when?.trim() || "em situação específica"} (não soma).`,
 				);
 				continue;
 			}
 			if (value !== 0)
-				bonusParts.push({ kind: "bonus", label: l.item.name, value });
+				bonusParts.push({
+					kind: "bonus",
+					label: itemBonusLabel(l.item.name, b),
+					value,
+				});
 		}
 	}
 
@@ -672,7 +694,7 @@ export interface SumStat {
 	parts: BonusPart[];
 }
 
-/** Bônus sem “Quando?” de itens que contam, para um alvo de soma simples. */
+/** Bônus ao equipar de itens que contam, para um alvo de soma simples. */
 export function sumBonuses(
 	linked: readonly CoreLinked[],
 	target: "speed" | "saves" | "spellSaveDc" | "spellAttack",
@@ -680,9 +702,10 @@ export function sumBonuses(
 	const parts: BonusPart[] = [];
 	for (const l of linked.filter(isLinkActive)) {
 		for (const b of l.item.bonuses ?? []) {
-			if (b.target !== target || b.when?.trim()) continue;
+			if (b.target !== target || isSituationalItemBonus(b)) continue;
 			const value = Math.trunc(Number(b.value) || 0);
-			if (value !== 0) parts.push({ label: l.item.name, value });
+			if (value !== 0)
+				parts.push({ label: itemBonusLabel(l.item.name, b), value });
 		}
 	}
 	return parts;

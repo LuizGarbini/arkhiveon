@@ -480,6 +480,47 @@ describe("ItemForm (cadastro rico)", () => {
 		]);
 	});
 
+	it("preserva a condição legada e permite reaproveitar o texto como origem", async () => {
+		const armor: Item = {
+			...itemDefaults,
+			id: "armor-1",
+			createdAt: 1,
+			createdBy: "u1",
+			name: "Devoradora de Raios",
+			type: "Armadura",
+			campaignIds: ["camp-1"],
+			armor: { baseAc: 19, dexMode: "none", armorCategory: "heavy" },
+			bonuses: [{ id: "magic", target: "ac", value: 3, when: "magia" }],
+		};
+		render(<ItemEditButton item={armor} open onOpenChange={() => {}} />);
+		const nav = screen.getByRole("navigation", { name: "Seções do item" });
+		fireEvent.click(within(nav).getByRole("button", { name: /Bônus/ }));
+		const application = screen.getByRole("combobox", {
+			name: "Aplicação do bônus",
+		});
+		expect(application.textContent).toContain("Situacional");
+		expect(screen.getByLabelText<HTMLInputElement>("Condição").value).toBe(
+			"magia",
+		);
+
+		await pick(application, "Ao equipar");
+		expect(screen.getByLabelText<HTMLInputElement>("Origem").value).toBe(
+			"magia",
+		);
+		fireEvent.click(screen.getByRole("button", { name: /Salvar alterações/i }));
+		await vi.waitFor(() => expect(updateItem).toHaveBeenCalledTimes(1));
+		const [, patch] = updateItem.mock.calls[0] as [string, Item];
+		expect(patch.bonuses).toEqual([
+			{
+				id: "magic",
+				target: "ac",
+				value: 3,
+				application: "equipped",
+				origin: "magia",
+			},
+		]);
+	});
+
 	it("o seletor de onde se veste lista os slots novos no Select do DS", async () => {
 		render(<ItemForm />);
 		fireEvent.click(screen.getByRole("button", { name: /Novo Item/i }));

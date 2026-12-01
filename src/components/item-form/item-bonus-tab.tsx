@@ -9,6 +9,7 @@ import {
 } from "@/core/rules";
 import {
 	ITEM_BONUS_TARGET_LABELS,
+	isSituationalItemBonus,
 	makeItemBonus,
 } from "@/core/rules/item-mechanics";
 import type {
@@ -228,6 +229,8 @@ export function ItemBonusTab({ form }: { form: ItemFormApi }) {
 				) : (
 					<div className="space-y-2">
 						{bonuses.map((bonus) => {
+							const situational = isSituationalItemBonus(bonus);
+							const description = situational ? bonus.when : bonus.origin;
 							const patch = (p: Partial<ItemBonus>) =>
 								save(
 									bonuses.map((b) => (b.id === bonus.id ? { ...b, ...p } : b)),
@@ -235,10 +238,11 @@ export function ItemBonusTab({ form }: { form: ItemFormApi }) {
 							return (
 								<div
 									key={bonus.id}
-									className="grid grid-cols-[1fr_5rem_2.75rem] gap-2 sm:grid-cols-[12.5rem_5rem_1fr_2.75rem]"
+									className="grid grid-cols-[minmax(0,1fr)_5rem_2.75rem] gap-2 rounded-xl border border-border/70 px-2 py-2"
 								>
 									<Select
 										aria-label="Soma em"
+										className="min-h-11"
 										value={bonus.target}
 										onChange={(e) =>
 											patch({ target: e.target.value as ItemBonusTarget })
@@ -252,38 +256,67 @@ export function ItemBonusTab({ form }: { form: ItemFormApi }) {
 									</Select>
 									<SignedNumberInput
 										ariaLabel="Valor"
+										className="min-h-11"
 										value={bonus.value}
 										onChange={(value) => patch({ value: value ?? 0 })}
-									/>
-									<Input
-										aria-label="Quando"
-										placeholder="Quando? (opcional)"
-										className="order-last col-span-2 sm:order-none sm:col-span-1"
-										value={bonus.when ?? ""}
-										onChange={(e) => patch({ when: e.target.value })}
 									/>
 									<Button
 										type="button"
 										variant="ghost"
 										size="icon"
 										aria-label="Remover bônus"
-										className="h-10 w-11 text-muted-foreground hover:text-destructive"
+										className="h-11 w-11 text-muted-foreground hover:text-destructive"
 										onClick={() =>
 											save(bonuses.filter((b) => b.id !== bonus.id))
 										}
 									>
 										<Trash2 className="h-4 w-4" />
 									</Button>
+									<div className="col-span-full grid gap-2 sm:grid-cols-[minmax(8rem,auto)_minmax(0,1fr)]">
+										<Select
+											aria-label="Aplicação do bônus"
+											className="min-h-11"
+											value={situational ? "situational" : "equipped"}
+											onChange={(e) => {
+												const nextSituational =
+													e.target.value === "situational";
+												patch({
+													application: nextSituational
+														? "situational"
+														: "equipped",
+													when: nextSituational ? description : undefined,
+													origin: nextSituational ? undefined : description,
+												});
+											}}
+										>
+											<option value="equipped">Ao equipar</option>
+											<option value="situational">Situacional</option>
+										</Select>
+										<Input
+											aria-label={situational ? "Condição" : "Origem"}
+											placeholder={
+												situational ? "Quando se aplica?" : "Origem (opcional)"
+											}
+											className="min-h-11"
+											value={description ?? ""}
+											onChange={(e) =>
+												patch(
+													situational
+														? { when: e.target.value }
+														: { origin: e.target.value },
+												)
+											}
+										/>
+									</div>
 								</div>
 							);
 						})}
 					</div>
 				)}
 				<HelpText>
-					CA, iniciativa, salvaguardas, deslocamento, CD de magia e ataque de
-					magia já somam na ficha. Acerto e dano de arma ficam guardados por
-					enquanto. Com “Quando?” preenchido, o bônus vira só uma nota e não
-					soma.
+					Bônus marcados como “Ao equipar” entram na ficha com o item equipado
+					e, quando exigido, sintonizado. A origem é opcional. Bônus
+					situacionais são aplicados manualmente na mesa.
 				</HelpText>
 			</FormSection>
 		</div>

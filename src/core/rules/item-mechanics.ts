@@ -27,6 +27,7 @@ import {
 	WEAPON_ABILITIES,
 } from "./weapon-damage";
 
+export { isSituationalItemBonus } from "../../../supabase/functions/_shared/combat-core";
 export { normalizeWeaponAbility, WEAPON_ABILITIES };
 
 export type ItemCategoryKind = "weapon" | "armor" | "ammo" | "other";

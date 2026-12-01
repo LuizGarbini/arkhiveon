@@ -696,6 +696,10 @@ function combatItemFromRow(raw: unknown): [string, CoreItem] | null {
 				{
 					target,
 					value,
+					...(r.application === "equipped" || r.application === "situational"
+						? { application: r.application }
+						: {}),
+					...(typeof r.origin === "string" ? { origin: r.origin } : {}),
 					...(typeof r.when === "string" ? { when: r.when } : {}),
 				},
 			];

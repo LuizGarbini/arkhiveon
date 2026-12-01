@@ -1,3 +1,7 @@
+import type {
+	CoreBonusTarget,
+	CoreItemBonus,
+} from "../../../supabase/functions/_shared/combat-core";
 import type { ImageAudience } from "../image-visibility";
 import type { TableResources } from "../table-resources";
 import type { UserPlan } from "../user-plan";
@@ -667,21 +671,10 @@ export interface ItemArmorStats {
 	armorCategory: "light" | "medium" | "heavy" | "shield";
 }
 
-export type ItemBonusTarget =
-	| "attack"
-	| "damage"
-	| "ac"
-	| "initiative"
-	| "saves"
-	| "speed"
-	| "spellSaveDc"
-	| "spellAttack";
+export type ItemBonusTarget = CoreBonusTarget;
 
-export interface ItemBonus {
+export interface ItemBonus extends CoreItemBonus {
 	id: string;
-	target: ItemBonusTarget;
-	value: number;
-	when?: string;
 }
 
 /**
