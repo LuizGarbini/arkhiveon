@@ -256,7 +256,7 @@ function EquipmentBody({
 					))}
 				</div>
 				<div className="ml-auto">
-					{staff ? (
+					{canEdit ? (
 						<Popover
 							open={editingLimit}
 							onOpenChange={(open) => {

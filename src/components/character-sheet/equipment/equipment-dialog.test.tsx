@@ -326,20 +326,28 @@ describe("EquipmentDialog", () => {
 		expect(old.slot).toBeUndefined();
 	});
 
-	it("permite ao mestre salvar as vagas extras pelo contador", async () => {
-		const character = setup({ inventory: [] });
-		fireEvent.click(
-			screen.getByRole("button", { name: /alterar limite de sintonização/i }),
-		);
-		const input = await screen.findByRole("textbox", {
-			name: "Vagas de sintonização",
-		});
-		fireEvent.change(input, { target: { value: "6" } });
-		fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
-		await vi.waitFor(() =>
-			expect(equipOwner.saveLimit).toHaveBeenCalledWith(character.id, 6),
-		);
-	});
+	it.each(["owner", "viewer"] as const)(
+		"permite salvar vagas pelo contador com papel %s",
+		async (role) => {
+			auth.userId = "jogador";
+			const character = setup({
+				role,
+				createdBy: role === "viewer" ? "jogador" : "outra-pessoa",
+				inventory: [],
+			});
+			fireEvent.click(
+				screen.getByRole("button", { name: /alterar limite de sintonização/i }),
+			);
+			const input = await screen.findByRole("textbox", {
+				name: "Vagas de sintonização",
+			});
+			fireEvent.change(input, { target: { value: "6" } });
+			fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+			await vi.waitFor(() =>
+				expect(equipOwner.saveLimit).toHaveBeenCalledWith(character.id, 6),
+			);
+		},
+	);
 
 	it("mostra as vagas do personagem e equipa o quarto item sintonizado", () => {
 		auth.userId = "jogador";
@@ -355,9 +363,6 @@ describe("EquipmentDialog", () => {
 			],
 		});
 		expect(screen.getByText("3/4")).toBeTruthy();
-		expect(
-			screen.queryByRole("button", { name: /alterar limite de sintonização/i }),
-		).toBeNull();
 		fireEvent.click(screen.getByRole("button", { name: /Anel 2: vazio/ }));
 		fireEvent.click(screen.getByRole("button", { name: /Anel Novo/ }));
 		expect(screen.getByText(/4\/4 vagas usadas/)).toBeTruthy();
@@ -494,6 +499,11 @@ describe("EquipmentDialog", () => {
 			});
 			const emptyHead = screen.getByRole("button", { name: /Cabeça: vazio/ });
 			expect((emptyHead as HTMLButtonElement).disabled).toBe(true);
+			expect(
+				screen.queryByRole("button", {
+					name: /alterar limite de sintonização/i,
+				}),
+			).toBeNull();
 		});
 	});
 

@@ -1,35 +1,39 @@
 begin;
 
--- The campaign staff sets a per-character limit. Both equipment operations
--- lock the same character row before reading or updating its JSON data.
+-- The sheet's creator and campaign staff can set the limit. Both equipment
+-- operations lock the character row before reading or updating its JSON data.
 create or replace function public.set_character_attunement_limit(
 	p_character_id uuid,
 	p_limit int
 ) returns int
 language plpgsql
-security invoker
+security definer
 set search_path = ''
 as $$
 declare
+	v_uid uuid := auth.uid();
 	v_campaign_id uuid;
+	v_created_by uuid;
+	v_role text;
 	v_inventory jsonb;
 	v_attuned int;
 begin
-	if auth.uid() is null then
+	if v_uid is null then
 		raise exception 'Entre na sua conta para alterar a sintonização.' using errcode = '28000';
 	end if;
 	if p_limit is null or p_limit not between 1 and 16 then
 		raise exception 'Escolha um limite entre 1 e 16 vagas.' using errcode = '22023';
 	end if;
 
-	select c.campaign_id, c.data->'inventoryList'
-	into v_campaign_id, v_inventory
+	select c.campaign_id, c.created_by, c.data->'inventoryList'
+	into v_campaign_id, v_created_by, v_inventory
 	from public.characters c
 	where c.id = p_character_id
 	for update;
 
-	if not found or coalesce(public.user_campaign_role(v_campaign_id), '') not in ('owner', 'editor') then
-		raise exception 'Só o mestre ou um co-mestre pode alterar o limite.' using errcode = '42501';
+	v_role := public.user_campaign_role(v_campaign_id);
+	if v_role is null or (v_role not in ('owner', 'editor') and v_created_by is distinct from v_uid) then
+		raise exception 'Você não pode alterar o limite desta ficha.' using errcode = '42501';
 	end if;
 
 	select count(*) into v_attuned
@@ -57,7 +61,7 @@ $$;
 revoke all on function public.set_character_attunement_limit(uuid, int) from public, anon;
 grant execute on function public.set_character_attunement_limit(uuid, int) to authenticated;
 
--- The owner of the sheet equips within the limit configured by campaign staff.
+-- Players equip within the limit recorded on their sheet.
 create or replace function public.set_character_equipment(
 	p_character_id uuid,
 	p_changes jsonb
@@ -254,7 +258,7 @@ $$;
 revoke all on function public.set_character_equipment(uuid, jsonb) from public, anon;
 grant execute on function public.set_character_equipment(uuid, jsonb) to authenticated;
 
--- Keep the limit governed by the campaign staff when players edit their own sheet.
+-- Keep limit changes on the dedicated function so they are validated under lock.
 create or replace function public.patch_own_character_sheet(
 	p_character_id uuid,
 	p_campaign_id uuid,
