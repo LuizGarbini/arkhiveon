@@ -2054,6 +2054,10 @@ export type Database = {
 				Args: { p_campaign_id: string };
 				Returns: string;
 			};
+			set_character_attunement_limit: {
+				Args: { p_character_id: string; p_limit: number };
+				Returns: number;
+			};
 			set_character_equipment: {
 				Args: { p_character_id: string; p_changes: Json };
 				Returns: Json;

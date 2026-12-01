@@ -28,12 +28,15 @@ import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/toast";
 import {
 	ABILITY_LABELS,
+	attunedCount,
 	computeEffectiveStats,
 	DAMAGE_TYPE_LABELS,
 	DAMAGE_TYPES,
 	normalizeWeaponAbility,
 	parseDamageFormula,
+	resolveAttunementLimit,
 	resolveLinkedEntries,
+	supportsDndEquipment,
 	WEAPON_ABILITIES,
 } from "@/core/rules";
 import {
@@ -99,7 +102,7 @@ export function CharacterInventoryModule({
 	// Itens da campanha vinculados (vínculo vivo; o servidor confere quem pode).
 	const campaignItems = useCampaignItems();
 	const canLinkRule = useCanLinkOnSheet(character);
-	const canLink = isDnd5e && canLinkRule;
+	const canLink = supportsDndEquipment(character.system) && canLinkRule;
 	const toast = useToast();
 	const role = useActiveCampaignRole();
 	const campaignId = useActiveCampaignId();
@@ -120,9 +123,32 @@ export function CharacterInventoryModule({
 		[character, campaignItems.byId],
 	);
 	const patchEntry = (id: string, patch: Partial<InventoryItem>) => {
+		const previous = inventoryList.find((entry) => entry.id === id);
+		if (!previous) return;
+		const item = previous.campaignItemId
+			? campaignItems.byId.get(previous.campaignItemId)
+			: undefined;
+		const next = { ...previous, ...patch };
+		const wasAttuned =
+			previous.location === "equipped" && previous.isAttuned === true;
+		if (
+			item?.requiresAttunement &&
+			!wasAttuned &&
+			next.location === "equipped" &&
+			next.isAttuned === true &&
+			attunedCount(linkedEntries) >=
+				resolveAttunementLimit(character.attunementLimit)
+		) {
+			toast.error({
+				title: "Sem vaga de sintonização",
+				description: "Libere uma vaga primeiro para sintonizar este item.",
+			});
+			if (patch.location !== "equipped") return;
+			next.isAttuned = false;
+		}
 		onUpdateCharacter({
-			inventoryList: inventoryList.map((i) =>
-				i.id === id ? { ...i, ...patch } : i,
+			inventoryList: inventoryList.map((entry) =>
+				entry.id === id ? next : entry,
 			),
 		});
 	};

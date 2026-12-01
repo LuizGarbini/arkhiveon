@@ -2,6 +2,7 @@
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { type LinkedEntry, makeLinkedEntry } from "@/core/rules";
 import {
 	healingPotion,
 	longsword,
@@ -20,15 +21,15 @@ const items = [
 	healingPotion,
 ];
 
-function setup() {
+function setup(current: LinkedEntry[] = [], limit?: number) {
 	const onLink = vi.fn();
 	render(
 		<LinkCampaignItemDialog
 			open
 			onOpenChange={() => {}}
-			character={thalia}
+			character={{ ...thalia, attunementLimit: limit }}
 			items={items}
-			current={[]}
+			current={current}
 			onLink={onLink}
 		/>,
 	);
@@ -86,6 +87,32 @@ describe("LinkCampaignItemDialog", () => {
 		fireEvent.click(screen.getByRole("radio", { name: /Couro batido/ }));
 		expect(screen.queryByText(/proficiente com esta arma/)).toBeNull();
 		expect(screen.getByTestId("link-effect").textContent).toContain("CA 15");
+	});
+
+	it("vincula sem sintonizar quando a vaga configurada já está em uso", () => {
+		const { onLink } = setup(
+			[
+				{
+					item: ringOfAlertness,
+					entry: makeLinkedEntry(ringOfAlertness, {
+						location: "equipped",
+						proficient: true,
+					}),
+				},
+			],
+			1,
+		);
+		fireEvent.click(screen.getByRole("radio", { name: /Anel da prontidão/ }));
+		expect(screen.getByTestId("link-effect").textContent).toContain(
+			"Todas as vagas estão em uso",
+		);
+		fireEvent.click(screen.getByRole("button", { name: /Vincular à ficha/ }));
+		expect(onLink).toHaveBeenCalledWith(
+			expect.objectContaining({
+				location: "equipped",
+				isAttuned: false,
+			}),
+		);
 	});
 
 	it("confirmar grava a entrada com campaignItemId", () => {

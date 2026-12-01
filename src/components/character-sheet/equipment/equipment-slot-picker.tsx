@@ -23,7 +23,7 @@ import {
 	formatModifier,
 	formatSpeed,
 	type LinkedEntry,
-	MAX_ATTUNED_ITEMS,
+	resolveAttunementLimit,
 	slotsForItem,
 } from "@/core/rules";
 import type { Character, EquipSlot, Item } from "@/lib/store/types";
@@ -125,6 +125,7 @@ export function EquipmentSlotPicker({
 	onToggleAttune: (entryId: string, attuned: boolean) => void;
 }) {
 	const searchId = useId();
+	const limit = resolveAttunementLimit(character.attunementLimit);
 	const [query, setQuery] = useState("");
 	const deferredQuery = useDeferredValue(query);
 	const [selectedKey, setSelectedKey] = useState<string | null>(null);
@@ -170,8 +171,10 @@ export function EquipmentSlotPicker({
 	const preview = useMemo(() => {
 		if (!selected) return null;
 		const outcome = selected.entryId
-			? equipEntryInSlot(inventory, itemsById, selected.entryId, slot)
-			: equipNewItemInSlot(inventory, itemsById, selected.item, slot);
+			? equipEntryInSlot(inventory, itemsById, selected.entryId, slot, limit)
+			: equipNewItemInSlot(inventory, itemsById, selected.item, slot, {
+					attunementLimit: limit,
+				});
 		const next = computeEffectiveStats(
 			{ ...character, inventoryList: outcome.inventory },
 			itemsById,
@@ -187,6 +190,7 @@ export function EquipmentSlotPicker({
 		selected,
 		inventory,
 		itemsById,
+		limit,
 		slot,
 		character,
 		current,
@@ -428,8 +432,8 @@ export function EquipmentSlotPicker({
 						>
 							<TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
 							{preview.outcome.attunementFull
-								? `Já há ${MAX_ATTUNED_ITEMS} itens sintonizados: este ficará equipado, mas sem sintonia (não soma). Tire a sintonia de outro item para ele valer.`
-								: `Exige sintonização: ${preview.attuned}/${MAX_ATTUNED_ITEMS} vagas usadas.`}
+								? `Já há ${preview.attuned} itens sintonizados: este ficará equipado, mas sem sintonia (não soma). Tire a sintonia de outro item para ele valer.`
+								: `Exige sintonização: ${preview.attuned}/${limit} vagas usadas.`}
 						</p>
 					) : null}
 				</div>

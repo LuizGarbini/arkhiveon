@@ -341,6 +341,14 @@ describe("VTTSheetDrawer · abas", () => {
 		expect(screen.getByRole("region", { name: "Atributos" })).toBeTruthy();
 	});
 
+	it("D&D 2024 também apresenta o atalho de equipamento na ficha do VTT", () => {
+		setCharacter({ system: "dnd2024", attunementLimit: 6 });
+		render(<VTTSheetDrawer onUpdateToken={async () => {}} />);
+		expect(
+			screen.getByRole("button", { name: "Abrir equipamento e build" }),
+		).toBeTruthy();
+	});
+
 	it("outros sistemas mostram só o resumo, sem barra de abas", () => {
 		setCharacter({ system: "generic" });
 		render(<VTTSheetDrawer onUpdateToken={async () => {}} />);

@@ -1145,6 +1145,21 @@ describe("sintonização (limite de 3)", () => {
 		expect(fourth).toMatchObject({ location: "equipped", isAttuned: false });
 	});
 
+	it("usa a quarta vaga ao equipar quando o limite é 4", () => {
+		const inv = [
+			entry(a1, "equipped", { slot: "ring1" }),
+			entry(a2, "equipped", { slot: "neck" }),
+			entry(a3, "equipped", { slot: "hands" }),
+			entry(a4, "backpack"),
+		];
+		const out = equipEntryInSlot(inv, map, `inv-${a4.id}`, "head", 4);
+		expect(out.attunementFull).toBe(false);
+		expect(out.inventory.find((e) => e.id === `inv-${a4.id}`)).toMatchObject({
+			location: "equipped",
+			isAttuned: true,
+		});
+	});
+
 	it("trocar um sintonizado por outro mantém a vaga", () => {
 		const inv = [
 			entry(a1, "equipped", { slot: "ring1" }),
@@ -1182,6 +1197,18 @@ describe("liga e desliga a sintonia", () => {
 		const out = setAttunement(inv, map, `inv-${ringOfAlertness.id}`, true);
 		expect(out.ok).toBe(false);
 		expect(out.inventory).toEqual(inv);
+	});
+
+	it("liga a sintonia manual quando a ficha tem mais vagas", () => {
+		const out = setAttunement(
+			full(),
+			map,
+			`inv-${ringOfAlertness.id}`,
+			true,
+			4,
+		);
+		expect(out.ok).toBe(true);
+		expect(attunedCount(resolveLinkedEntries(out.inventory, map))).toBe(4);
 	});
 
 	it("tirar a sintonia de um libera a vaga para o outro", () => {

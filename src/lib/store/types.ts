@@ -298,6 +298,7 @@ export interface Character {
 	trainingList?: TrainingActivity[];
 	tempBonusesList?: TempBonus[];
 	inventoryList?: InventoryItem[];
+	attunementLimit?: number;
 	/** Recursos da mesa (Inspiração, Destino, Dados bônus). Vive em `data`. */
 	tableResources?: TableResources;
 	/**

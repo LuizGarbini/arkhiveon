@@ -1,4 +1,4 @@
-import { Backpack, Link2, Shield, Unlink } from "lucide-react";
+import { Backpack, Link2, Settings2, Shield, Unlink } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -7,22 +7,34 @@ import {
 	DialogDescription,
 	DialogTitle,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import {
+	Popover,
+	PopoverContent,
+	PopoverDescription,
+	PopoverTitle,
+	PopoverTrigger,
+} from "@/components/ui/popover";
 import { useToast } from "@/components/ui/toast";
 import {
+	ATTUNEMENT_LIMIT_CAP,
 	attunedCount,
 	computeEffectiveStats,
 	defaultSlotFor,
 	EQUIP_SLOT_LABELS,
 	type EquipOutcome,
 	equipEntryInSlot,
-	MAX_ATTUNED_ITEMS,
+	resolveAttunementLimit,
 	resolveSlots,
 	setAttunement,
 	unequipEntry,
 	withoutEquipment,
 } from "@/core/rules";
 import { useAuth } from "@/lib/auth";
-import { saveEquipmentAsOwner } from "@/lib/character-equipment";
+import {
+	saveCharacterAttunementLimit,
+	saveEquipmentAsOwner,
+} from "@/lib/character-equipment";
 import {
 	resolveCharacterImageUrl,
 	resolveItemImageUrl,
@@ -46,32 +58,33 @@ type Tab = "equipment" | "backpack";
 
 const NO_CAMPAIGN_ITEMS: readonly Item[] = [];
 
-function AttunementDots({ used }: { used: number }) {
+function AttunementDots({ used, limit }: { used: number; limit: number }) {
 	return (
-		<div
+		<span
 			className="flex shrink-0 items-center gap-1.5"
-			title="Sintonização: itens mágicos que exigem vínculo (máximo 3)"
+			title={`Sintonização · ${used} de ${limit} vagas usadas`}
 		>
-			<span className="hidden text-[10.5px] font-semibold tracking-[0.14em] text-muted-foreground uppercase sm:inline">
+			<span className="text-[10.5px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
 				Sintonização
 			</span>
-			{Array.from({ length: MAX_ATTUNED_ITEMS }, (_, i) => (
-				<span
-					// biome-ignore lint/suspicious/noArrayIndexKey: três pontos fixos
-					key={i}
-					aria-hidden
-					className={cn(
-						"size-2.5 rounded-full",
-						i < used
-							? "bg-primary shadow-[0_0_8px_var(--primary-glow)]"
-							: "bg-muted-foreground/25",
-					)}
-				/>
-			))}
+			{limit <= 6 &&
+				Array.from({ length: limit }, (_, i) => (
+					<span
+						// biome-ignore lint/suspicious/noArrayIndexKey: cada ponto representa a posição de uma vaga
+						key={i}
+						aria-hidden
+						className={cn(
+							"size-2.5 rounded-full",
+							i < used
+								? "bg-primary shadow-[0_0_8px_var(--primary-glow)]"
+								: "bg-muted-foreground/25",
+						)}
+					/>
+				))}
 			<span className="text-xs font-semibold tabular-nums">
-				{used}/{MAX_ATTUNED_ITEMS}
+				{used}/{limit}
 			</span>
-		</div>
+		</span>
 	);
 }
 
@@ -98,6 +111,10 @@ function EquipmentBody({
 	const canEdit = staff || isSheetOwner;
 	const [tab, setTab] = useState<Tab>("equipment");
 	const [pickerSlot, setPickerSlot] = useState<EquipSlot | null>(null);
+	const [editingLimit, setEditingLimit] = useState(false);
+	const [draftLimit, setDraftLimit] = useState("");
+	const [savingLimit, setSavingLimit] = useState(false);
+	const [limitError, setLimitError] = useState<string | null>(null);
 
 	const inventory = useMemo(
 		() => character.inventoryList ?? [],
@@ -117,6 +134,29 @@ function EquipmentBody({
 	);
 	const slotMap = useMemo(() => resolveSlots(stats.linked), [stats.linked]);
 	const attuned = attunedCount(stats.linked);
+	const limit = resolveAttunementLimit(character.attunementLimit);
+	const nextLimit = Number(draftLimit);
+	const canSaveLimit =
+		nextLimit !== limit &&
+		nextLimit >= attuned &&
+		resolveAttunementLimit(nextLimit) === nextLimit;
+
+	async function changeLimit(next: number) {
+		setLimitError(null);
+		setSavingLimit(true);
+		try {
+			await saveCharacterAttunementLimit(character.id, next);
+			setEditingLimit(false);
+		} catch (error) {
+			setLimitError(
+				error instanceof Error
+					? error.message
+					: "Não foi possível salvar o limite.",
+			);
+		} finally {
+			setSavingLimit(false);
+		}
+	}
 
 	const imageFor = (item: Item) => resolveItemImageUrl(item, imageAssets, role);
 	const portraitUrl = resolveCharacterImageUrl(
@@ -149,7 +189,7 @@ function EquipmentBody({
 		if (outcome.attunementFull) {
 			toast.error({
 				title: "Equipado sem sintonia",
-				description: `Já há ${MAX_ATTUNED_ITEMS} itens sintonizados. Troque um para este valer.`,
+				description: `Todas as ${limit} vagas estão em uso. Libere uma vaga para sintonizar este item.`,
 			});
 		} else if (outcome.displacedAll.length > 0) {
 			toast.success({
@@ -216,7 +256,70 @@ function EquipmentBody({
 					))}
 				</div>
 				<div className="ml-auto">
-					<AttunementDots used={attuned} />
+					{staff ? (
+						<Popover
+							open={editingLimit}
+							onOpenChange={(open) => {
+								setEditingLimit(open);
+								if (open) {
+									setDraftLimit(String(limit));
+									setLimitError(null);
+								}
+							}}
+						>
+							<PopoverTrigger
+								aria-label={`Alterar limite de sintonização · ${attuned} de ${limit} vagas usadas`}
+								className="flex min-h-11 cursor-pointer select-none items-center gap-2 rounded-lg px-2 transition-colors duration-150 active:scale-[0.98] focus-visible:ring-2 focus-visible:ring-primary [@media(hover:hover)]:hover:bg-muted/50"
+							>
+								<AttunementDots used={attuned} limit={limit} />
+								<Settings2
+									className="size-3.5 text-muted-foreground"
+									aria-hidden
+								/>
+							</PopoverTrigger>
+							<PopoverContent align="end" className="gap-2">
+								<PopoverTitle>Limite de sintonização</PopoverTitle>
+								<PopoverDescription className="text-xs">
+									Escolha entre 1 e {ATTUNEMENT_LIMIT_CAP} vagas. O limite
+									precisa cobrir os itens já sintonizados.
+								</PopoverDescription>
+								<form
+									className="flex items-center gap-2"
+									onSubmit={(event) => {
+										event.preventDefault();
+										if (!savingLimit && canSaveLimit)
+											void changeLimit(nextLimit);
+									}}
+								>
+									<Input
+										aria-label="Vagas de sintonização"
+										inputMode="numeric"
+										maxLength={2}
+										value={draftLimit}
+										disabled={savingLimit}
+										className="min-h-11 text-base tabular-nums"
+										onChange={(event) =>
+											setDraftLimit(event.target.value.replace(/[^0-9]/g, ""))
+										}
+									/>
+									<Button
+										type="submit"
+										disabled={savingLimit || !canSaveLimit}
+										className="min-h-11"
+									>
+										{savingLimit ? "Salvando…" : "Salvar"}
+									</Button>
+								</form>
+								{limitError && (
+									<p role="alert" className="text-xs text-destructive">
+										{limitError}
+									</p>
+								)}
+							</PopoverContent>
+						</Popover>
+					) : (
+						<AttunementDots used={attuned} limit={limit} />
+					)}
 				</div>
 			</header>
 
@@ -313,12 +416,13 @@ function EquipmentBody({
 											byId,
 											entryId,
 											attunedNext,
+											limit,
 										);
 										if (result.ok) save(result.inventory);
 										else
 											toast.error({
 												title: "Sem vaga de sintonia",
-												description: `Já há ${MAX_ATTUNED_ITEMS} itens sintonizados. Tire a sintonia de um para sintonizar este.`,
+												description: `Todas as ${limit} vagas estão em uso. Libere uma vaga para sintonizar este item.`,
 											});
 									}}
 								/>
@@ -342,7 +446,10 @@ function EquipmentBody({
 						imageFor={imageFor}
 						defaultSlot={(item) => defaultSlotFor(item, stats.linked)}
 						onEquip={(entryId, slot) =>
-							applyEquip(equipEntryInSlot(inventory, byId, entryId, slot), slot)
+							applyEquip(
+								equipEntryInSlot(inventory, byId, entryId, slot, limit),
+								slot,
+							)
 						}
 					/>
 				)}

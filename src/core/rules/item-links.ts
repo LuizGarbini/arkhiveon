@@ -147,11 +147,12 @@ export function parseWeightLbs(weight: string | undefined): number {
 export interface LinkOptions {
 	location: InventoryLocation;
 	proficient: boolean;
+	attuned?: boolean;
 }
 
 export function makeLinkedEntry(
 	item: Item,
-	{ location, proficient }: LinkOptions,
+	{ location, proficient, attuned = true }: LinkOptions,
 	newId: () => string = () => crypto.randomUUID(),
 ): InventoryItem {
 	const kind = linkKindOf(item);
@@ -164,7 +165,7 @@ export function makeLinkedEntry(
 		category: inventoryCategoryFor(item),
 		campaignItemId: item.id,
 		...(kind === "weapon" ? { proficient } : {}),
-		...(item.requiresAttunement ? { isAttuned: true } : {}),
+		...(item.requiresAttunement ? { isAttuned: attuned } : {}),
 	};
 }
 
@@ -299,7 +300,7 @@ export function previewLinkEffect(
 		| "armorClass"
 		| "initiative"
 	>,
-	{ location, proficient }: LinkOptions,
+	{ location, proficient, attuned = true }: LinkOptions,
 	current: LinkedEntry[] = [],
 	/**
 	 * Atributos e bônus de acerto/dano que os itens já equipados dão. Sem isso o
@@ -312,6 +313,13 @@ export function previewLinkEffect(
 ): LinkEffect {
 	if (location === "backpack") return effectOf("carry", "", [], "Só carrega");
 	if (location === "mount_stash") return effectOf("stash", "", [], "Não pesa");
+	if (item.requiresAttunement && !attuned)
+		return effectOf(
+			"none",
+			"",
+			[],
+			"Será equipado sem sintonização. Todas as vagas estão em uso.",
+		);
 
 	const weapon = weaponStatsFromItem(item, proficient);
 	if (weapon) {

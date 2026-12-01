@@ -174,3 +174,30 @@ export async function saveEquipmentAsOwner(input: {
 		return toFailure(error);
 	}
 }
+
+/** Salva só o limite da ficha, sem regravar o inventário. */
+export async function saveCharacterAttunementLimit(
+	characterId: string,
+	limit: number,
+): Promise<void> {
+	const client = getSupabase();
+	if (!client) throw new Error("Sem conexão. O limite não foi salvo.");
+	const { data, error } = await client.rpc("set_character_attunement_limit", {
+		p_character_id: characterId,
+		p_limit: limit,
+	});
+	if (error) {
+		throw new Error(
+			error.code === "22023" || error.code === "42501"
+				? error.message
+				: "Não foi possível salvar o limite de sintonização.",
+		);
+	}
+	useRPGStore.setState((state) => ({
+		characters: state.characters.map((character) =>
+			character.id === characterId
+				? { ...character, attunementLimit: data }
+				: character,
+		),
+	}));
+}

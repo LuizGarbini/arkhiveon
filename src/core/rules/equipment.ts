@@ -129,8 +129,21 @@ export { isTwoHanded, itemSlotOf, resolveSlots, slotsForItem };
 
 // ── Sintonização ─────────────────────────────────────────────────────
 
-/** Regra do D&D 5e: no máximo 3 itens sintonizados. */
 export const MAX_ATTUNED_ITEMS = 3;
+export const ATTUNEMENT_LIMIT_CAP = EQUIP_SLOTS.length;
+
+export function resolveAttunementLimit(limit: number | undefined): number {
+	return typeof limit === "number" &&
+		Number.isInteger(limit) &&
+		limit >= 1 &&
+		limit <= ATTUNEMENT_LIMIT_CAP
+		? limit
+		: MAX_ATTUNED_ITEMS;
+}
+
+export function supportsDndEquipment(system?: Character["system"]): boolean {
+	return system === "dnd5e" || system === "dnd2024";
+}
 
 /** Itens equipados e sintonizados (os que exigem sintonização). */
 export function attunedCount(linked: readonly LinkedEntry[]): number {
@@ -143,7 +156,7 @@ export function attunedCount(linked: readonly LinkedEntry[]): number {
 }
 
 /**
- * Liga ou desliga a sintonia de um item equipado. Ligar exige vaga (máximo 3);
+ * Liga ou desliga a sintonia de um item equipado. Ligar exige vaga;
  * item que não exige sintonização não muda. `ok: false` = nada foi alterado.
  */
 export function setAttunement(
@@ -151,6 +164,7 @@ export function setAttunement(
 	itemsById: ReadonlyMap<string, Item>,
 	entryId: string,
 	attuned: boolean,
+	limit = MAX_ATTUNED_ITEMS,
 ): { inventory: InventoryItem[]; ok: boolean } {
 	const unchanged = { inventory: [...inventory], ok: false };
 	const linked = resolveLinkedEntries([...inventory], itemsById);
@@ -159,7 +173,7 @@ export function setAttunement(
 	if (attuned && target.entry.location !== "equipped") return unchanged;
 	if (attuned) {
 		const used = attunedCount(linked.filter((l) => l.entry.id !== entryId));
-		if (used >= MAX_ATTUNED_ITEMS) return unchanged;
+		if (used >= limit) return unchanged;
 	}
 	return {
 		inventory: inventory.map((entry) =>
@@ -489,9 +503,10 @@ export function estimateHealthMax(input: {
 function freeAttunement(
 	linked: readonly LinkedEntry[],
 	ignoreIds: ReadonlySet<string>,
+	limit: number,
 ): boolean {
 	const used = attunedCount(linked.filter((l) => !ignoreIds.has(l.entry.id)));
-	return used < MAX_ATTUNED_ITEMS;
+	return used < limit;
 }
 
 export interface EquipOutcome {
@@ -500,7 +515,7 @@ export interface EquipOutcome {
 	displaced?: InventoryItem;
 	/** Todas as que saíram (uma arma de duas mãos pode tirar duas). */
 	displacedAll: InventoryItem[];
-	/** Exige sintonização e já havia 3: ficou equipado, mas sem sintonizar. */
+	/** Exige sintonização e todas as vagas estavam usadas: ficou equipado, mas sem sintonizar. */
 	attunementFull: boolean;
 }
 
@@ -518,6 +533,7 @@ export function equipEntryInSlot(
 	itemsById: ReadonlyMap<string, Item>,
 	entryId: string,
 	slot: EquipSlot,
+	limit = MAX_ATTUNED_ITEMS,
 ): EquipOutcome {
 	const linked = resolveLinkedEntries([...inventory], itemsById);
 	const target = linked.find((l) => l.entry.id === entryId);
@@ -544,7 +560,7 @@ export function equipEntryInSlot(
 
 	const ignore = new Set([entryId, ...leaving]);
 	const needsAttunement = target.item.requiresAttunement;
-	const canAttune = !needsAttunement || freeAttunement(linked, ignore);
+	const canAttune = !needsAttunement || freeAttunement(linked, ignore, limit);
 
 	const displacedAll: InventoryItem[] = [];
 	const next = inventory.map((entry) => {
@@ -580,7 +596,11 @@ export function equipNewItemInSlot(
 	itemsById: ReadonlyMap<string, Item>,
 	item: Item,
 	slot: EquipSlot,
-	options: { proficient?: boolean; newId?: () => string } = {},
+	options: {
+		proficient?: boolean;
+		newId?: () => string;
+		attunementLimit?: number;
+	} = {},
 ): EquipOutcome {
 	if (!slotsForItem(item).includes(slot)) {
 		return {
@@ -595,7 +615,13 @@ export function equipNewItemInSlot(
 		options.newId,
 	);
 	const withEntry = [...inventory, { ...entry, location: "backpack" as const }];
-	return equipEntryInSlot(withEntry, itemsById, entry.id, slot);
+	return equipEntryInSlot(
+		withEntry,
+		itemsById,
+		entry.id,
+		slot,
+		options.attunementLimit,
+	);
 }
 
 /**

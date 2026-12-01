@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
+	attunedCount,
 	computeAbilityScores,
 	computeWeaponItemBonuses,
 	describeLinkCandidate,
@@ -35,6 +36,7 @@ import {
 	makeLinkedEntry,
 	matchesLinkFilter,
 	previewLinkEffect,
+	resolveAttunementLimit,
 } from "@/core/rules";
 import { ITEM_RARITY_OPTIONS } from "@/core/rules/item-mechanics";
 import type { Character, InventoryItem, Item } from "@/lib/store/types";
@@ -158,6 +160,9 @@ function LinkCampaignItemBody({
 	}, [items, filter, deferredQuery]);
 
 	const selected = items.find((i) => i.id === selectedId) ?? null;
+	const attuned =
+		location !== "equipped" ||
+		attunedCount(current) < resolveAttunementLimit(character.attunementLimit);
 	const isWeapon = selected ? linkKindOf(selected) === "weapon" : false;
 	// Atributos e bônus de acerto/dano dos itens que a ficha já veste.
 	const effective = useMemo(
@@ -173,19 +178,19 @@ function LinkCampaignItemBody({
 				? previewLinkEffect(
 						selected,
 						character,
-						{ location, proficient },
+						{ location, proficient, attuned },
 						current,
 						effective,
 					)
 				: null,
-		[selected, character, location, proficient, current, effective],
+		[selected, character, location, proficient, attuned, current, effective],
 	);
 	const firstName =
 		character.characterName?.trim().split(/\s+/)[0] || "O personagem";
 
 	const confirm = () => {
 		if (!selected) return;
-		onLink(makeLinkedEntry(selected, { location, proficient }));
+		onLink(makeLinkedEntry(selected, { location, proficient, attuned }));
 	};
 
 	return (

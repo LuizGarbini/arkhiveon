@@ -27,10 +27,12 @@ vi.mock("@/lib/auth", async (orig) => ({
 	}),
 }));
 const equipOwner = vi.hoisted(() => ({
+	saveLimit: vi.fn(async () => {}),
 	save: vi.fn(async () => ({ ok: true }) as { ok: boolean; message?: string }),
 }));
 vi.mock("@/lib/character-equipment", () => ({
 	saveEquipmentAsOwner: equipOwner.save,
+	saveCharacterAttunementLimit: equipOwner.saveLimit,
 }));
 vi.mock("@tanstack/react-router", async (orig) => {
 	const actual = await orig<typeof import("@tanstack/react-router")>();
@@ -213,6 +215,7 @@ const dantePatch: Partial<Character> = {
 beforeEach(() => {
 	updateCharacter.mockReset();
 	equipOwner.save.mockClear();
+	equipOwner.saveLimit.mockClear();
 	auth.userId = "";
 });
 afterEach(cleanup);
@@ -321,6 +324,55 @@ describe("EquipmentDialog", () => {
 		);
 		expect(old).toMatchObject({ location: "backpack" });
 		expect(old.slot).toBeUndefined();
+	});
+
+	it("permite ao mestre salvar as vagas extras pelo contador", async () => {
+		const character = setup({ inventory: [] });
+		fireEvent.click(
+			screen.getByRole("button", { name: /alterar limite de sintonização/i }),
+		);
+		const input = await screen.findByRole("textbox", {
+			name: "Vagas de sintonização",
+		});
+		fireEvent.change(input, { target: { value: "6" } });
+		fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+		await vi.waitFor(() =>
+			expect(equipOwner.saveLimit).toHaveBeenCalledWith(character.id, 6),
+		);
+	});
+
+	it("mostra as vagas do personagem e equipa o quarto item sintonizado", () => {
+		auth.userId = "jogador";
+		setup({
+			role: "viewer",
+			createdBy: "jogador",
+			patch: { attunementLimit: 4 },
+			inventory: [
+				entry(gloves, "equipped", { slot: "hands" }),
+				entry(amulet, "equipped", { slot: "neck" }),
+				entry(protRing, "equipped", { slot: "ring1" }),
+				entry(newRing, "backpack", { isAttuned: false }),
+			],
+		});
+		expect(screen.getByText("3/4")).toBeTruthy();
+		expect(
+			screen.queryByRole("button", { name: /alterar limite de sintonização/i }),
+		).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: /Anel 2: vazio/ }));
+		fireEvent.click(screen.getByRole("button", { name: /Anel Novo/ }));
+		expect(screen.getByText(/4\/4 vagas usadas/)).toBeTruthy();
+		fireEvent.click(screen.getByRole("button", { name: "Equipar" }));
+		expect(equipOwner.save).toHaveBeenCalledWith(
+			expect.objectContaining({
+				next: expect.arrayContaining([
+					expect.objectContaining({
+						id: `e-${newRing.id}`,
+						slot: "ring2",
+						isAttuned: true,
+					}),
+				]),
+			}),
+		);
 	});
 
 	it("avisa quando já há 3 itens sintonizados", () => {

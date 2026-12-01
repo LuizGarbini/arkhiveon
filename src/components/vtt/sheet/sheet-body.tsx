@@ -8,7 +8,11 @@ import {
 } from "react";
 import { EquipmentDialog } from "@/components/character-sheet/equipment/equipment-dialog";
 import { Button } from "@/components/ui/button";
-import { type EffectiveStats, speedUnitOf } from "@/core/rules";
+import {
+	type EffectiveStats,
+	speedUnitOf,
+	supportsDndEquipment,
+} from "@/core/rules";
 import type { Character, Item } from "@/lib/store/types";
 import type { SystemConfig } from "@/lib/systems";
 import { normalizeTableResources } from "@/lib/table-resources";
@@ -121,10 +125,12 @@ export function SheetBody({
 	const [equipmentOpen, setEquipmentOpen] = useState(false);
 	const [collapsed, setCollapsed] = useState(false);
 	const lastToggle = useRef(0);
-	// Ataques, perícias e equipamento vêm dos itens vinculados: só o D&D 5e.
+	// As abas completas usam o layout do D&D 5e.
 	const tabbed = character?.system === "dnd5e" && stats !== null;
 	const active: TabId = tabbed ? tab : "resumo";
-	const openEquipment = resources.independent
+	const canOpenEquipment =
+		supportsDndEquipment(character?.system) && !resources.independent;
+	const openEquipment = !canOpenEquipment
 		? undefined
 		: () => setEquipmentOpen(true);
 
@@ -235,7 +241,7 @@ export function SheetBody({
 							onInspirationChange={(next) =>
 								resources.save({ inspiration: next })
 							}
-							onOpenEquipment={tabbed ? openEquipment : undefined}
+							onOpenEquipment={openEquipment}
 							onSaveIndependent={resources.saveIndependent}
 						/>
 					) : (
@@ -338,7 +344,7 @@ export function SheetBody({
 				</div>
 			</div>
 
-			{character && tabbed && !resources.independent ? (
+			{character && canOpenEquipment ? (
 				<EquipmentDialog
 					character={character}
 					open={equipmentOpen}

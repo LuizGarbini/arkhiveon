@@ -28,6 +28,7 @@ import {
 	formatModifier,
 	formatSpeed,
 	speedUnitOf,
+	supportsDndEquipment,
 } from "@/core/rules";
 import type { Character } from "@/lib/store";
 import { systemLabel } from "@/lib/store";
@@ -76,7 +77,7 @@ function SheetMoreMenu({
 				<MoreHorizontal className="h-4 w-4" />
 			</DropdownMenuTrigger>
 			<DropdownMenuContent align="end" className="w-56">
-				{character.system === "dnd5e" && (
+				{supportsDndEquipment(character.system) && (
 					<DropdownMenuItem
 						onClick={onOpenEquipment}
 						className="min-h-[44px] md:hidden"
@@ -207,7 +208,7 @@ export function SheetHeader({
 							</Link>
 						</>
 					)}
-					{character.system === "dnd5e" && (
+					{supportsDndEquipment(character.system) && (
 						<Button
 							type="button"
 							variant="outline"
@@ -252,7 +253,7 @@ export function SheetHeader({
 				</div>
 			</div>
 
-			{character.system === "dnd5e" && (
+			{supportsDndEquipment(character.system) && (
 				<EquipmentDialog
 					character={character}
 					open={equipmentOpen}
