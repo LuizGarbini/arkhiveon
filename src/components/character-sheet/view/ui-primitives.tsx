@@ -1,5 +1,6 @@
 import { ChevronDown, ChevronUp } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { MentionedText } from "@/components/entity-mentions";
 import type { Feat, Spell } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -145,7 +146,7 @@ export function TextBlock({
 			</p>
 			{value ? (
 				<p className="mt-1.5 whitespace-pre-wrap text-xs leading-relaxed text-foreground/90 font-medium">
-					{value}
+					<MentionedText value={value} />
 				</p>
 			) : (
 				children

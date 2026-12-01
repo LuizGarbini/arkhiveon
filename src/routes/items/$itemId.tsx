@@ -12,6 +12,7 @@ import {
 	Weight,
 } from "lucide-react";
 import { useState } from "react";
+import { EntityBacklinks } from "@/components/entity-backlinks";
 import {
 	DetailInfo,
 	DetailQuickStat,
@@ -314,6 +315,7 @@ function ItemDetailPage() {
 				</aside>
 			</div>
 
+			<EntityBacklinks kind="item" id={currentItem.id} />
 			{canManage && (
 				<>
 					<ItemEditButton

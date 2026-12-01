@@ -14,8 +14,10 @@ import {
 	Users,
 } from "lucide-react";
 import { type ComponentType, type ReactNode, useState } from "react";
+import { EntityBacklinks } from "@/components/entity-backlinks";
 import { EntityImageDialog } from "@/components/entity-image-dialog";
 import { EntityLinkChips } from "@/components/entity-links";
+import { MentionedText } from "@/components/entity-mentions";
 import { EntityImageViewer } from "@/components/images/entity-image-viewer";
 import { NpcEditButton } from "@/components/npc-form";
 import { Button } from "@/components/ui/button";
@@ -370,7 +372,7 @@ function NpcDetailPage() {
 							}
 						>
 							<pre className="whitespace-pre-wrap rounded-2xl border border-border/70 bg-background/45 p-4 font-mono text-[12px] leading-relaxed text-foreground/90">
-								{npc.stats}
+								<MentionedText value={npc.stats} />
 							</pre>
 						</SectionCard>
 					)}
@@ -442,6 +444,7 @@ function NpcDetailPage() {
 				</aside>
 			</div>
 
+			<EntityBacklinks kind="npc" id={npc.id} />
 			<NpcEditButton
 				npc={npc}
 				open={dialogOpen}
@@ -583,7 +586,9 @@ function InfoRow({
 					{label}
 				</p>
 			</div>
-			<p className="mt-1 text-[13px] font-semibold text-foreground">{value}</p>
+			<p className="mt-1 text-[13px] font-semibold text-foreground">
+				<MentionedText value={value} />
+			</p>
 		</div>
 	);
 }
@@ -602,7 +607,7 @@ function TextBlock({ title, value }: { title?: string; value?: string }) {
 					title && "mt-2",
 				)}
 			>
-				{value || "Nada registrado ainda."}
+				<MentionedText value={value || "Nada registrado ainda."} />
 			</p>
 		</div>
 	);

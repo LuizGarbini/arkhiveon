@@ -1,5 +1,6 @@
 import { Plus } from "lucide-react";
 import { useEffect, useId, useState } from "react";
+import { MentionTextarea } from "@/components/entity-mentions";
 import { PublicationScopeFields } from "@/components/publication-scope-fields";
 import { Button } from "@/components/ui/button";
 import {
@@ -11,7 +12,6 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FormSection } from "@/components/ui/form-tabs";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/toast";
 import { useIsWorldStaff, useRPGStore } from "@/lib/store";
 import type {
@@ -34,6 +34,7 @@ export function NewsForm() {
 	const [campaignIds, setCampaignIds] = useState<string[]>([]);
 	const [commentsLocked, setCommentsLocked] = useState(false);
 	const titleId = useId();
+	const bodyId = useId();
 
 	useEffect(() => {
 		if (
@@ -148,12 +149,13 @@ export function NewsForm() {
 										/>
 									</Field>
 								</div>
-								<Field label="Conteúdo">
-									<Textarea
+								<Field label="Conteúdo" htmlFor={bodyId}>
+									<MentionTextarea
+										id={bodyId}
 										rows={6}
 										placeholder="Escreva o rumor, edital ou relato do evento..."
 										value={body}
-										onChange={(e) => setBody(e.target.value)}
+										onValueChange={setBody}
 										required
 									/>
 								</Field>

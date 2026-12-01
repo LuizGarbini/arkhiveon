@@ -6,6 +6,7 @@ import { FactionCard } from "@/components/faction-card";
 import { FactionForm } from "@/components/faction-form";
 import { ListLayout } from "@/components/list-layout";
 import { PageHeader } from "@/components/page-header";
+import { plainMentionText } from "@/lib/inline-mentions";
 import { useRPGStore } from "@/lib/store";
 import type { FactionKind } from "@/lib/store/types";
 import { getFactionsTabConfig } from "@/lib/systems";
@@ -120,7 +121,7 @@ function RouteComponent() {
 											{activeGroupPatron.name}
 										</h2>
 										<p className="text-xs text-muted-foreground max-w-2xl">
-											{activeGroupPatron.description ||
+											{plainMentionText(activeGroupPatron.description || "") ||
 												"Patrono ativo patrocinando os aventureiros da mesa."}
 										</p>
 									</div>

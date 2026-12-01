@@ -1,8 +1,8 @@
 import { useWatch } from "react-hook-form";
+import { MentionFormTextarea } from "@/components/entity-mentions";
 import { EntityLinkManager } from "../entity-links";
 import { Field, FormSection } from "../ui/form-tabs";
 import { Input } from "../ui/input";
-import { Textarea } from "../ui/textarea";
 import { WorldEntityPublicationFields } from "../world-entity-publication-fields";
 import type { ItemFormApi } from "./item-form-controls";
 
@@ -28,10 +28,11 @@ export function ItemDescriptionTab({
 		<div className="space-y-7">
 			<FormSection title="Descrição">
 				<Field label="Descrição / Lore">
-					<Textarea
+					<MentionFormTextarea
 						rows={5}
 						placeholder="Forjada nas profundezas de..."
-						{...register("description")}
+						control={control}
+						name="description"
 					/>
 				</Field>
 			</FormSection>
@@ -97,7 +98,7 @@ export function ItemDescriptionTab({
 					description="Texto livre de antes do cadastro novo. Continua salvo como está."
 				>
 					<Field label="Atributos / Efeitos mecânicos">
-						<Textarea rows={3} {...register("stats")} />
+						<MentionFormTextarea rows={3} control={control} name="stats" />
 					</Field>
 					<Field label="Propriedades">
 						<Input {...register("properties")} />

@@ -2,6 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { Pencil, Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
+import { MentionFormTextarea } from "@/components/entity-mentions";
 import type { Npc } from "@/lib/store";
 import { npcDefaults, useIsWorldStaff, useRPGStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -19,7 +20,6 @@ import {
 import { Field, FormSection, FormTabs } from "./ui/form-tabs";
 import { Input } from "./ui/input";
 import { Select } from "./ui/select";
-import { Textarea } from "./ui/textarea";
 import { useToast } from "./ui/toast";
 import { useCampaignPeople, WhoCanSeeFields } from "./who-can-see-fields";
 import { WorldEntityPublicationFields } from "./world-entity-publication-fields";
@@ -399,14 +399,15 @@ function NpcFormContent({ npc, setOpen, defaultTab }: NpcFormContentProps) {
 									</Field>
 								</div>
 								<Field label="Descrição">
-									<Textarea
+									<MentionFormTextarea
 										rows={3}
 										placeholder={
 											isMonster
 												? "Que tipo de ameaça ele representa? Onde aparece?"
 												: "Quem é este NPC? Como o grupo o conheceu?"
 										}
-										{...register("description")}
+										control={control}
+										name="description"
 									/>
 								</Field>
 							</FormSection>
@@ -441,34 +442,38 @@ function NpcFormContent({ npc, setOpen, defaultTab }: NpcFormContentProps) {
 					{tab === "personality" && (
 						<FormSection title="Personalidade & Aparência">
 							<Field label="Aparência">
-								<Textarea
+								<MentionFormTextarea
 									rows={3}
 									placeholder="Como ele se parece?"
-									{...register("appearance")}
+									control={control}
+									name="appearance"
 								/>
 							</Field>
 							<Field
 								label="Tiques / Maneirismos"
 								hint="Voz, sotaque, gestos..."
 							>
-								<Textarea
+								<MentionFormTextarea
 									rows={2}
 									placeholder="Sempre coça o queixo antes de mentir."
-									{...register("mannerisms")}
+									control={control}
+									name="mannerisms"
 								/>
 							</Field>
 							<Field label="Motivações">
-								<Textarea
+								<MentionFormTextarea
 									rows={2}
 									placeholder="O que ele quer? Por quê?"
-									{...register("motivations")}
+									control={control}
+									name="motivations"
 								/>
 							</Field>
 							<Field label="Relacionamentos">
-								<Textarea
+								<MentionFormTextarea
 									rows={2}
 									placeholder="Quem ele conhece?"
-									{...register("relationships")}
+									control={control}
+									name="relationships"
 								/>
 							</Field>
 						</FormSection>
@@ -480,10 +485,11 @@ function NpcFormContent({ npc, setOpen, defaultTab }: NpcFormContentProps) {
 							description="Apenas o Mestre vê — informações reveladas conforme a campanha."
 						>
 							<Field label="Segredos">
-								<Textarea
+								<MentionFormTextarea
 									rows={6}
 									placeholder="Verdades ocultas, traições, planos..."
-									{...register("secrets")}
+									control={control}
+									name="secrets"
 								/>
 							</Field>
 						</FormSection>
@@ -499,12 +505,13 @@ function NpcFormContent({ npc, setOpen, defaultTab }: NpcFormContentProps) {
 							}
 						>
 							<Field label="Stats / Atributos">
-								<Textarea
+								<MentionFormTextarea
 									rows={8}
 									placeholder={
 										"FOR 14 (+2)  DES 12 (+1)  CON 14 (+2)\nINT 10 (+0)  SAB 11 (+0)  CAR 16 (+3)\nCA 15 — HP 27 — Ataques: ..."
 									}
-									{...register("stats")}
+									control={control}
+									name="stats"
 									className="font-mono text-[12px]"
 								/>
 							</Field>

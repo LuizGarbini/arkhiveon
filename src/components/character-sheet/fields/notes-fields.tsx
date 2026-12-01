@@ -1,14 +1,16 @@
+import { MentionFormTextarea } from "@/components/entity-mentions";
 import { Field, FormSection } from "@/components/ui/form-tabs";
-import { Textarea } from "@/components/ui/textarea";
 import type { SystemConfig } from "@/lib/systems";
-import type { CharacterRegister } from "../types";
+import type { CharacterControl, CharacterRegister } from "../types";
 import { CustomFieldsRenderer } from "./custom-fields-renderer";
 
 export function NotesFields({
 	register,
+	control,
 	config,
 }: {
 	register: CharacterRegister;
+	control: CharacterControl;
 	config: SystemConfig;
 }) {
 	return (
@@ -19,10 +21,11 @@ export function NotesFields({
 				section="notes"
 			/>
 			<Field label="Anotações do jogador">
-				<Textarea
+				<MentionFormTextarea
 					rows={8}
 					placeholder="Pistas, planos, segredos, lembretes..."
-					{...register("notes")}
+					control={control}
+					name="notes"
 				/>
 			</Field>
 		</FormSection>

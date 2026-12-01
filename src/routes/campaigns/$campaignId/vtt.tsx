@@ -1,3 +1,5 @@
+import { EntityBacklinks } from "@/components/entity-backlinks";
+import { ReferencedCardDialog } from "@/components/vtt/referenced-card-dialog";
 import { useCampaignTokenSizes } from "@/lib/vtt/campaign-token-sizes";
 import "@/components/vtt/vtt.css";
 import { createFileRoute, useParams } from "@tanstack/react-router";
@@ -181,15 +183,39 @@ function readCampaignCharacters() {
 }
 
 export const Route = createFileRoute("/campaigns/$campaignId/vtt")({
+	validateSearch: (
+		search: Record<string, unknown>,
+	): { scene?: string; card?: string } => ({
+		scene: typeof search.scene === "string" ? search.scene : undefined,
+		card:
+			typeof search.card === "string" && /^[a-f0-9-]{36}$/i.test(search.card)
+				? search.card
+				: undefined,
+	}),
 	component: VTTPage,
 });
 
 function VTTPage() {
 	const { campaignId } = useParams({ from: "/campaigns/$campaignId/vtt" });
 	const { user } = useAuth();
-	return <VTTSession key={`${campaignId}:${user?.id ?? "signed-out"}`} />;
+	const { scene, card } = Route.useSearch();
+	return (
+		<>
+			<VTTSession
+				key={`${campaignId}:${user?.id ?? "signed-out"}`}
+				requestedSceneId={scene}
+			/>
+			{user && card && (
+				<ReferencedCardDialog
+					key={`${user.id}:${campaignId}:${card}`}
+					campaignId={campaignId}
+					cardId={card}
+				/>
+			)}
+		</>
+	);
 }
-function VTTSession() {
+function VTTSession({ requestedSceneId }: { requestedSceneId?: string }) {
 	const { campaignId } = useParams({ from: "/campaigns/$campaignId/vtt" });
 	const { user } = useAuth();
 	const tokenSizes = useCampaignTokenSizes(campaignId, Boolean(user));
@@ -522,7 +548,12 @@ function VTTSession() {
 			const owner =
 				activeCampaign?.ownerId === user?.id ||
 				activeCampaign?.myRole === "owner";
-			setActiveSceneId(active?.id ?? (owner ? mapped[0]?.id : null) ?? null);
+			const requested = mapped.find(
+				(scene) => scene.id === requestedSceneId && (owner || scene.isActive),
+			);
+			setActiveSceneId(
+				requested?.id ?? active?.id ?? (owner ? mapped[0]?.id : null) ?? null,
+			);
 			const framed = initialSceneViewport(
 				window.innerWidth,
 				useVTTStore.getState().viewport,
@@ -539,6 +570,7 @@ function VTTSession() {
 		}
 	}, [
 		campaignId,
+		requestedSceneId,
 		activeCampaign?.ownerId,
 		activeCampaign?.myRole,
 		user?.id,
@@ -2327,6 +2359,15 @@ function VTTSession() {
 						onRemoveTemplates={broadcastTemplateRemoval}
 						onPersistFog={handlePersistFog}
 					/>
+					{user?.id && (
+						<div className="absolute right-3 top-48 z-20 max-h-[48vh] w-max max-w-[min(26rem,90vw)] overflow-y-auto shadow-md">
+							<EntityBacklinks
+								key={currentActiveScene.id}
+								kind="scene"
+								id={currentActiveScene.id}
+							/>
+						</div>
+					)}
 					{user?.id && (
 						<SceneInteractives
 							key={currentActiveScene.id}

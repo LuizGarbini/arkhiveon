@@ -11,6 +11,7 @@ import {
 	Tags,
 } from "lucide-react";
 import { useMemo, useState } from "react";
+import { EntityBacklinks } from "@/components/entity-backlinks";
 import {
 	DetailInfo,
 	DetailQuickStat,
@@ -303,6 +304,7 @@ function LoreDetailPage() {
 				</aside>
 			</div>
 
+			<EntityBacklinks kind="lore" id={currentLore.id} />
 			<LoreEditButton
 				lore={currentLore}
 				open={dialogOpen}

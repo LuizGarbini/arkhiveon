@@ -1,5 +1,6 @@
 import { Crosshair, Plus, Trash2 } from "lucide-react";
 import { useId, useState } from "react";
+import { MentionTextarea } from "@/components/entity-mentions";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -10,7 +11,6 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
 import {
 	type InteractiveSkill,
 	type InteractiveType,
@@ -204,12 +204,12 @@ export function InteractiveEditor({
 						className="grid gap-1 text-muted-foreground text-sm"
 					>
 						Texto que a carta revela
-						<Textarea
+						<MentionTextarea
 							id={`${fieldId}-reveal`}
 							required
 							maxLength={2500}
 							value={value.reveal ?? ""}
-							onChange={(event) => patch({ reveal: event.target.value })}
+							onValueChange={(reveal) => patch({ reveal })}
 							placeholder="O que o personagem encontra ao passar no teste?"
 						/>
 					</label>
@@ -289,11 +289,11 @@ export function InteractiveEditor({
 						className="grid gap-1 text-muted-foreground text-sm"
 					>
 						Mensagem ao disparar
-						<Textarea
+						<MentionTextarea
 							id={`${fieldId}-message`}
 							maxLength={2500}
 							value={value.reveal ?? ""}
-							onChange={(event) => patch({ reveal: event.target.value })}
+							onValueChange={(reveal) => patch({ reveal })}
 						/>
 					</label>
 				</>

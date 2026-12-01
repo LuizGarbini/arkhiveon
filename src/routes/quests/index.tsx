@@ -11,6 +11,8 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
+import { EntityBacklinks } from "@/components/entity-backlinks";
+import { MentionedText } from "@/components/entity-mentions";
 import { ListLayout } from "@/components/list-layout";
 import { PageHeader } from "@/components/page-header";
 import { QuestForm } from "@/components/quest-form";
@@ -181,6 +183,7 @@ function QuestsPage() {
 								return (
 									<div
 										key={quest.id}
+										id={`quest-${quest.id}`}
 										className={cn(
 											"rounded-2xl border bg-card/70 p-5 shadow-sm space-y-3.5 transition-all flex flex-col justify-between min-w-0 overflow-hidden",
 											isCompleted
@@ -242,7 +245,7 @@ function QuestsPage() {
 
 											{quest.description && (
 												<p className="text-xs text-muted-foreground leading-relaxed line-clamp-3 break-words">
-													{quest.description}
+													<MentionedText value={quest.description} />
 												</p>
 											)}
 
@@ -283,9 +286,12 @@ function QuestsPage() {
 												)}
 											</div>
 
+											<EntityBacklinks kind="quest" id={quest.id} />
 											{quest.notes && (
 												<div className="rounded-xl bg-background/50 p-2.5 border border-border/50 text-xs text-muted-foreground/90 italic break-words">
-													"{quest.notes}"
+													&quot;
+													<MentionedText value={quest.notes} />
+													&quot;
 												</div>
 											)}
 										</div>

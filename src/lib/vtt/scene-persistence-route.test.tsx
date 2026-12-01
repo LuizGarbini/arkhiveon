@@ -27,12 +27,16 @@ const mock = vi.hoisted(() => ({
 	holdTokenRead: false,
 	tokenAnswers: [] as ((v: unknown) => void)[],
 	viewer: false,
+	search: {} as { scene?: string; card?: string },
 	remoteGrid: 70,
 	remoteFog: null as Record<string, unknown> | null,
 	receiveScene: null as ((payload: unknown) => void) | null,
 }));
 vi.mock("@tanstack/react-router", () => ({
-	createFileRoute: () => (options: unknown) => options,
+	createFileRoute: () => (options: object) => ({
+		...options,
+		useSearch: () => mock.search,
+	}),
 	useParams: () => ({ campaignId: "campaign" }),
 }));
 vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: mock.user }) }));
@@ -186,6 +190,7 @@ import { Route } from "@/routes/campaigns/$campaignId/vtt";
 
 const Page = (Route as unknown as { component: ComponentType }).component;
 beforeEach(() => {
+	mock.search = {};
 	mock.writes = [];
 	mock.rpc = [];
 	mock.remoteScale = 1;
@@ -276,6 +281,27 @@ it("atualiza grid e névoa para o jogador quando os eventos ao vivo não chegam"
 		vi.useRealTimers();
 	}
 });
+
+it.each([
+	{ viewer: false, expectedScene: "b" },
+	{ viewer: true, expectedScene: "a" },
+])(
+	"abre uma cena pelo link de acordo com a permissão e sem publicar a cena",
+	async ({ viewer, expectedScene }) => {
+		mock.search = { scene: "b" };
+		mock.viewer = viewer;
+		render(
+			<ToastProvider>
+				<Page />
+			</ToastProvider>,
+		);
+		await waitFor(() =>
+			expect(useVTTStore.getState().activeSceneId).toBe(expectedScene),
+		);
+		expect(mock.writes).toHaveLength(0);
+		expect(mock.rpc).toHaveLength(0);
+	},
+);
 async function open() {
 	render(
 		<ToastProvider>

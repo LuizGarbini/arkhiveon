@@ -1,5 +1,6 @@
 import { Pencil } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
+import { MentionedText } from "@/components/entity-mentions";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -126,7 +127,7 @@ export function DetailText({
 					mono && "font-mono text-[12px]",
 				)}
 			>
-				{value || "Nada registrado ainda."}
+				<MentionedText value={value || "Nada registrado ainda."} />
 			</p>
 		</div>
 	);

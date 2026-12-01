@@ -2,6 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { Pencil, Plus } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
+import { MentionFormTextarea } from "@/components/entity-mentions";
 import type { GameLocation } from "@/lib/store";
 import { locationDefaults, useIsWorldStaff, useRPGStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -19,7 +20,6 @@ import {
 import { Field, FormSection, FormTabs } from "./ui/form-tabs";
 import { Input } from "./ui/input";
 import { Select } from "./ui/select";
-import { Textarea } from "./ui/textarea";
 import { useToast } from "./ui/toast";
 import { WorldEntityPublicationFields } from "./world-entity-publication-fields";
 
@@ -306,10 +306,11 @@ function LocationFormContent({
 									</Field>
 								</div>
 								<Field label="Descrição">
-									<Textarea
+									<MentionFormTextarea
 										rows={3}
 										placeholder="Como o local se parece à primeira vista?"
-										{...register("description")}
+										control={control}
+										name="description"
 									/>
 								</Field>
 							</FormSection>
@@ -346,17 +347,19 @@ function LocationFormContent({
 								</Field>
 							</div>
 							<Field label="Pontos de interesse">
-								<Textarea
+								<MentionFormTextarea
 									rows={4}
 									placeholder="Templos, mercados, masmorras..."
-									{...register("keyFeatures")}
+									control={control}
+									name="keyFeatures"
 								/>
 							</Field>
 							<Field label="Ganchos de aventura">
-								<Textarea
+								<MentionFormTextarea
 									rows={3}
 									placeholder="Quests que podem surgir aqui."
-									{...register("hooks")}
+									control={control}
+									name="hooks"
 								/>
 							</Field>
 						</FormSection>
@@ -365,10 +368,11 @@ function LocationFormContent({
 					{tab === "history" && (
 						<FormSection title="História & Mapa">
 							<Field label="História do local">
-								<Textarea
+								<MentionFormTextarea
 									rows={6}
 									placeholder="Origens, eventos marcantes..."
-									{...register("history")}
+									control={control}
+									name="history"
 								/>
 							</Field>
 							<Field label="URL do mapa (opcional)">

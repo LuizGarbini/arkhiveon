@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useRouterState } from "@tanstack/react-router";
 import { Newspaper } from "lucide-react";
 import { useDeferredValue, useMemo, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
@@ -6,6 +6,7 @@ import { ListLayout } from "@/components/list-layout";
 import { NewsCard } from "@/components/news-card";
 import { NewsForm } from "@/components/news-form";
 import { PageHeader } from "@/components/page-header";
+import { plainMentionText } from "@/lib/inline-mentions";
 import { useRPGStore } from "@/lib/store";
 import { useVisibleWorldEntities } from "@/lib/worldbuilding/hooks";
 
@@ -16,6 +17,8 @@ export const Route = createFileRoute("/news/")({
 const loadingCardKeys = ["news-1", "news-2", "news-3"];
 
 function RouteComponent() {
+	const hash = useRouterState({ select: (state) => state.location.hash });
+	const commentLink = /^comment-([\w-]+):([\w-]+)$/.exec(hash);
 	const worldNews = useRPGStore((s) => s.worldNews);
 	const isLoading = useRPGStore((s) => s.isLoadingRemote);
 	const [searchQuery, setSearchQuery] = useState("");
@@ -27,7 +30,10 @@ function RouteComponent() {
 		const query = deferredSearchQuery.trim().toLowerCase();
 		if (!query) return visibleNews;
 		return visibleNews.filter((n) =>
-			[n.title, n.body, n.category].join(" ").toLowerCase().includes(query),
+			[n.title, plainMentionText(n.body), n.category]
+				.join(" ")
+				.toLowerCase()
+				.includes(query),
 		);
 	}, [visibleNews, deferredSearchQuery]);
 
@@ -61,7 +67,14 @@ function RouteComponent() {
 										className="t-stagger-item"
 										style={{ "--stagger-index": i } as React.CSSProperties}
 									>
-										<NewsCard news={news} />
+										<NewsCard
+											news={news}
+											linkedCommentId={
+												commentLink?.[1] === news.id
+													? commentLink?.[2]
+													: undefined
+											}
+										/>
 									</div>
 								))}
 						{!isLoading && filtered.length === 0 && (

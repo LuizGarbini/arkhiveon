@@ -11,6 +11,7 @@ import {
 	SheetModuleContent,
 } from "@/components/character-sheet/view";
 import { CharacterTransferDialog } from "@/components/character-transfer-dialog";
+import { EntityBacklinks } from "@/components/entity-backlinks";
 import { EntityImageDialog } from "@/components/entity-image-dialog";
 import { SaveSheetLayoutPanel } from "@/components/save-sheet-layout-panel";
 import { SheetModuleEditor } from "@/components/sheet-module-editor";
@@ -317,6 +318,7 @@ function CharacterSheetPage() {
 				</div>
 			)}
 
+			<EntityBacklinks kind="character" id={currentCharacter.id} />
 			<ModuleEditorDialog
 				character={currentCharacter}
 				module={editingModule}

@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRight, Gift, MapPin, Plus, Scroll, User } from "lucide-react";
 import { useMemo } from "react";
+import { MentionedText } from "@/components/entity-mentions";
 import { Button } from "@/components/ui/button";
 import type { Quest } from "@/lib/store/types";
 import { DashboardSectionUnavailable } from "./dashboard-load-error";
@@ -124,7 +125,7 @@ export function DashboardActiveQuests({
 
 							{quest.description && (
 								<p className="mt-2 text-[12px] leading-relaxed text-muted-foreground line-clamp-2">
-									{quest.description}
+									<MentionedText value={quest.description} />
 								</p>
 							)}
 

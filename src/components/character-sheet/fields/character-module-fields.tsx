@@ -103,7 +103,11 @@ const MODULE_REGISTRY: Record<
 		<ConnectionsFields control={props.control} setValue={props.setValue} />
 	),
 	notes: (props) => (
-		<NotesFields register={props.register} config={props.config} />
+		<NotesFields
+			control={props.control}
+			register={props.register}
+			config={props.config}
+		/>
 	),
 	customText: null,
 	customStats: null,

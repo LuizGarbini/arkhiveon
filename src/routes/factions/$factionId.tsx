@@ -10,6 +10,7 @@ import {
 	Users,
 } from "lucide-react";
 import { useMemo, useState } from "react";
+import { EntityBacklinks } from "@/components/entity-backlinks";
 import {
 	DetailInfo,
 	DetailQuickStat,
@@ -391,6 +392,7 @@ function FactionDetailPage() {
 				</aside>
 			</div>
 
+			<EntityBacklinks kind="faction" id={faction.id} />
 			{isStaff && (
 				<>
 					<FactionEditButton

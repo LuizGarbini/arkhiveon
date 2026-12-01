@@ -1,12 +1,12 @@
 import { Check, Wand2 } from "lucide-react";
 import type { FieldErrors, Path } from "react-hook-form";
 import { useWatch } from "react-hook-form";
+import { MentionFormTextarea } from "@/components/entity-mentions";
 import { ImageUploader } from "@/components/image-uploader";
 import { Button } from "@/components/ui/button";
 import { Field, FormSection } from "@/components/ui/form-tabs";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/toast";
 import {
 	useCampaignPeople,
@@ -471,10 +471,11 @@ export function IdentityFields({
 					</Field>
 				</div>
 				<Field label="Descrição visual">
-					<Textarea
+					<MentionFormTextarea
 						rows={3}
 						placeholder="Cicatrizes, vestimentas, postura..."
-						{...register("appearance")}
+						control={control}
+						name="appearance"
 					/>
 				</Field>
 			</FormSection>

@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
+import { MentionFormTextarea } from "@/components/entity-mentions";
 import type { Faction } from "@/lib/store";
 import { factionDefaults, useIsWorldStaff, useRPGStore } from "@/lib/store";
 import { ImageUploader } from "./image-uploader";
@@ -48,7 +49,6 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "./ui/select";
-import { Textarea } from "./ui/textarea";
 import { useToast } from "./ui/toast";
 
 type FactionFormValues = Omit<
@@ -486,17 +486,19 @@ function FactionFormDialog({
 						{selectedKind === "patron" && (
 							<FormSection title="Benefícios & Deveres do Patrono (Mesa D&D)">
 								<Field label="Recursos & Favores Concedidos aos Jogadores">
-									<Textarea
+									<MentionFormTextarea
 										rows={3}
 										placeholder="Ex: Acesso a tomos mágicos, advogados da coroa, biblioteca restrita, financiamento de equipamentos..."
-										{...register("perks")}
+										control={control}
+										name="perks"
 									/>
 								</Field>
 								<Field label="Deveres & Exigências dos Jogadores">
-									<Textarea
+									<MentionFormTextarea
 										rows={3}
 										placeholder="Ex: Dízimo de 10% do tesouro, missões secretas mensais, proteção de relíquias..."
-										{...register("duties")}
+										control={control}
+										name="duties"
 									/>
 								</Field>
 							</FormSection>
@@ -505,17 +507,19 @@ function FactionFormDialog({
 						{selectedKind === "legendary_family" && (
 							<FormSection title="Heranças & Tradições da Família Lendária">
 								<Field label="Recursos, Bens & Heranças da Linhagem">
-									<Textarea
+									<MentionFormTextarea
 										rows={3}
 										placeholder="Ex: Armas de família, terras ancestrais, imunidade diplomática local..."
-										{...register("perks")}
+										control={control}
+										name="perks"
 									/>
 								</Field>
 								<Field label="Código & Tradições da Família">
-									<Textarea
+									<MentionFormTextarea
 										rows={3}
 										placeholder="Ex: Nunca recusar um desafio de honra, proteger a relíquia do fundador..."
-										{...register("duties")}
+										control={control}
+										name="duties"
 									/>
 								</Field>
 							</FormSection>
@@ -529,17 +533,19 @@ function FactionFormDialog({
 								/>
 							</Field>
 							<Field label="Objetivos">
-								<Textarea
+								<MentionFormTextarea
 									rows={3}
 									placeholder="O que a organização/patrono/família busca? Quais são seus planos?"
-									{...register("goals")}
+									control={control}
+									name="goals"
 								/>
 							</Field>
 							<Field label="Descrição">
-								<Textarea
+								<MentionFormTextarea
 									rows={4}
 									placeholder="História, estrutura, reputação pública e segredos..."
-									{...register("description")}
+									control={control}
+									name="description"
 								/>
 							</Field>
 						</FormSection>

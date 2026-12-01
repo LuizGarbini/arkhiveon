@@ -2,6 +2,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { Coins, Gem, Link2, Weight } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { resolveItemImageUrl } from "@/lib/character-images";
+import { plainMentionText } from "@/lib/inline-mentions";
 import type { Item } from "@/lib/store";
 import {
 	useActiveCampaignRole,
@@ -134,7 +135,7 @@ export function ItemCard({ item, isLoading }: ItemCardProps) {
 				<div className="space-y-3 p-4.5 pb-5">
 					{item.stats && (
 						<p className="font-mono rounded-xl bg-background/50 p-2 text-xs text-white/90 ring-1 ring-white/10 leading-relaxed line-clamp-3 break-words">
-							{item.stats}
+							{plainMentionText(item.stats)}
 						</p>
 					)}
 

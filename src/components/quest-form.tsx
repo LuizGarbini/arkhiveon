@@ -1,9 +1,9 @@
 import { useState } from "react";
+import { MentionTextarea } from "@/components/entity-mentions";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
 import { useRPGStore } from "@/lib/store";
 import type { Quest } from "@/lib/store/types";
 
@@ -136,21 +136,21 @@ export function QuestForm({ initialQuest, onClose }: QuestFormProps) {
 
 			<Field>
 				<FieldLabel>Descrição dos Objetivos</FieldLabel>
-				<Textarea
+				<MentionTextarea
 					rows={3}
 					placeholder="O que o grupo precisa realizar exatamente..."
 					value={description}
-					onChange={(e) => setDescription(e.target.value)}
+					onValueChange={setDescription}
 				/>
 			</Field>
 
 			<Field>
 				<FieldLabel>Pistas, Notas & Progresso</FieldLabel>
-				<Textarea
+				<MentionTextarea
 					rows={2}
 					placeholder="Anotações sobre investigações ou próximos passos..."
 					value={notes}
-					onChange={(e) => setNotes(e.target.value)}
+					onValueChange={setNotes}
 				/>
 			</Field>
 

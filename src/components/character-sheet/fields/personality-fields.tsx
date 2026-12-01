@@ -1,9 +1,9 @@
 import { Crown } from "lucide-react";
 import { useId, useState } from "react";
 import { useWatch } from "react-hook-form";
+import { MentionFormTextarea } from "@/components/entity-mentions";
 import { Button } from "@/components/ui/button";
 import { Field, FormSection } from "@/components/ui/form-tabs";
-import { Textarea } from "@/components/ui/textarea";
 import { addEntityLink } from "@/lib/entity-links";
 import type { Faction } from "@/lib/store";
 import type { SystemConfig } from "@/lib/systems";
@@ -97,7 +97,7 @@ export function PersonalityFields({
 	register: CharacterRegister;
 	config: SystemConfig;
 	setValue?: CharacterSetValue;
-	control?: CharacterControl;
+	control: CharacterControl;
 }) {
 	const bondsId = useId();
 
@@ -109,17 +109,19 @@ export function PersonalityFields({
 				section="personality"
 			/>
 			<Field label="Traços de personalidade">
-				<Textarea
+				<MentionFormTextarea
 					rows={2}
 					placeholder="Ex: Sempre tem uma piada na ponta da língua."
-					{...register("personalityTraits")}
+					control={control}
+					name="personalityTraits"
 				/>
 			</Field>
 			<Field label="Ideais">
-				<Textarea
+				<MentionFormTextarea
 					rows={2}
 					placeholder="O que motiva moralmente seu personagem?"
-					{...register("ideals")}
+					control={control}
+					name="ideals"
 				/>
 			</Field>
 
@@ -131,23 +133,25 @@ export function PersonalityFields({
 					>
 						Vínculos & Conexões
 					</label>
-					{setValue && control && (
+					{setValue && (
 						<PersonalityBondsPuller control={control} setValue={setValue} />
 					)}
 				</div>
-				<Textarea
+				<MentionFormTextarea
 					id={bondsId}
 					rows={3}
 					placeholder="Pessoas, patronos, facções, lugares ou coisas importantes."
-					{...register("bonds")}
+					control={control}
+					name="bonds"
 				/>
 			</div>
 
 			<Field label="Defeitos / Fraquezas">
-				<Textarea
+				<MentionFormTextarea
 					rows={2}
 					placeholder="O que pode causar problemas?"
-					{...register("flaws")}
+					control={control}
+					name="flaws"
 				/>
 			</Field>
 		</FormSection>

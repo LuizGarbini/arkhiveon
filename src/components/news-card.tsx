@@ -1,5 +1,6 @@
 import { ChevronDown, Lock, MessageSquare, Pencil, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
+import { MentionedText, MentionTextarea } from "@/components/entity-mentions";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -9,7 +10,6 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { countNewsComments } from "@/lib/remote-worldbuilding";
 import {
 	useActiveCampaignRole,
@@ -26,10 +26,11 @@ import {
 
 interface NewsCardProps {
 	news: WorldNews;
+	linkedCommentId?: string;
 }
 
-export function NewsCard({ news }: NewsCardProps) {
-	const [expanded, setExpanded] = useState(false);
+export function NewsCard({ news, linkedCommentId }: NewsCardProps) {
+	const [expanded, setExpanded] = useState(Boolean(linkedCommentId));
 	const [replyingToId, setReplyingToId] = useState<string | null>(null);
 	const [replyBody, setReplyBody] = useState("");
 	const [commentBody, setCommentBody] = useState("");
@@ -83,6 +84,26 @@ export function NewsCard({ news }: NewsCardProps) {
 			cancelled = true;
 		};
 	}, [news.id]);
+
+	useEffect(() => {
+		if (!linkedCommentId) return;
+		let active = true;
+		setExpanded(true);
+		void loadNewsComments(news.id)
+			.then(() => {
+				if (!active) return;
+				requestAnimationFrame(() => {
+					if (active)
+						document
+							.getElementById(`comment-${news.id}:${linkedCommentId}`)
+							?.scrollIntoView({ block: "center" });
+				});
+			})
+			.catch(() => {});
+		return () => {
+			active = false;
+		};
+	}, [linkedCommentId, loadNewsComments, news.id]);
 
 	if (!canViewScopedContent(news, activeCampaign, role, campaigns)) return null;
 
@@ -160,7 +181,10 @@ export function NewsCard({ news }: NewsCardProps) {
 	}
 
 	return (
-		<article className="rounded-2xl border border-border/70 bg-card-elevated/40 p-4">
+		<article
+			id={`news-${news.id}`}
+			className="rounded-2xl border border-border/70 bg-card-elevated/40 p-4"
+		>
 			<div className="flex items-start justify-between gap-3">
 				<div className="min-w-0 flex-1">
 					<div className="flex flex-wrap items-center gap-2">
@@ -181,7 +205,7 @@ export function NewsCard({ news }: NewsCardProps) {
 					</div>
 					<h3 className="font-display mt-2 text-lg font-bold">{news.title}</h3>
 					<p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">
-						{news.body}
+						<MentionedText value={news.body} />
 					</p>
 				</div>
 
@@ -245,15 +269,19 @@ export function NewsCard({ news }: NewsCardProps) {
 			{expanded && (
 				<div className="mt-3 space-y-3 border-t border-border/40 pt-3">
 					{rootComments.map((comment) => (
-						<div key={comment.id} className="space-y-2">
+						<div
+							key={comment.id}
+							id={`comment-${news.id}:${comment.id}`}
+							className="space-y-2"
+						>
 							<div className="rounded-lg bg-background/50 px-3 py-2 text-sm">
 								{editingCommentId === comment.id ? (
 									<div className="space-y-2">
-										<textarea
+										<MentionTextarea
 											className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
 											rows={2}
 											value={editingCommentBody}
-											onChange={(e) => setEditingCommentBody(e.target.value)}
+											onValueChange={setEditingCommentBody}
 										/>
 										<div className="flex gap-2">
 											<Button type="button" size="sm" onClick={saveCommentEdit}>
@@ -271,7 +299,9 @@ export function NewsCard({ news }: NewsCardProps) {
 									</div>
 								) : (
 									<div className="flex items-start justify-between gap-2">
-										<p className="flex-1">{comment.body}</p>
+										<p className="flex-1">
+											<MentionedText value={comment.body} />
+										</p>
 										{canModerateComment(comment) && (
 											<div className="flex shrink-0 gap-1">
 												<button
@@ -299,15 +329,16 @@ export function NewsCard({ news }: NewsCardProps) {
 							{(repliesByParent[comment.id] ?? []).map((reply) => (
 								<div
 									key={reply.id}
+									id={`comment-${news.id}:${reply.id}`}
 									className="ml-4 rounded-lg border border-border/50 bg-background/30 px-3 py-2 text-sm"
 								>
 									{editingCommentId === reply.id ? (
 										<div className="space-y-2">
-											<textarea
+											<MentionTextarea
 												className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
 												rows={2}
 												value={editingCommentBody}
-												onChange={(e) => setEditingCommentBody(e.target.value)}
+												onValueChange={setEditingCommentBody}
 											/>
 											<div className="flex gap-2">
 												<Button
@@ -329,7 +360,9 @@ export function NewsCard({ news }: NewsCardProps) {
 										</div>
 									) : (
 										<div className="flex items-start justify-between gap-2">
-											<p className="flex-1">{reply.body}</p>
+											<p className="flex-1">
+												<MentionedText value={reply.body} />
+											</p>
 											{canModerateComment(reply) && (
 												<div className="flex shrink-0 gap-1">
 													<button
@@ -359,11 +392,11 @@ export function NewsCard({ news }: NewsCardProps) {
 								<div className="ml-0 space-y-2">
 									{replyingToId === comment.id ? (
 										<div className="flex flex-col gap-2 sm:flex-row">
-											<input
+											<MentionTextarea
 												className="flex-1 rounded-lg border border-border bg-background px-3 py-2 text-sm"
 												placeholder="Sua resposta..."
 												value={replyBody}
-												onChange={(e) => setReplyBody(e.target.value)}
+												onValueChange={setReplyBody}
 											/>
 											<div className="flex gap-2">
 												<Button
@@ -407,11 +440,11 @@ export function NewsCard({ news }: NewsCardProps) {
 
 					{canComment && (
 						<div className="flex gap-2">
-							<input
+							<MentionTextarea
 								className="flex-1 rounded-lg border border-border bg-background px-3 py-2 text-sm"
 								placeholder="Comentar..."
 								value={commentBody}
-								onChange={(e) => setCommentBody(e.target.value)}
+								onValueChange={setCommentBody}
 							/>
 							<Button
 								type="button"
@@ -450,11 +483,11 @@ export function NewsCard({ news }: NewsCardProps) {
 						</div>
 						<div className="space-y-1.5">
 							<Label htmlFor={`edit-news-body-${news.id}`}>Conteúdo</Label>
-							<Textarea
+							<MentionTextarea
 								id={`edit-news-body-${news.id}`}
 								rows={5}
 								value={editBody}
-								onChange={(e) => setEditBody(e.target.value)}
+								onValueChange={setEditBody}
 							/>
 						</div>
 						<div className="flex justify-end gap-2">

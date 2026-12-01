@@ -13,6 +13,7 @@ import {
 	Users,
 } from "lucide-react";
 import { useState } from "react";
+import { EntityBacklinks } from "@/components/entity-backlinks";
 import {
 	DetailInfo,
 	DetailQuickStat,
@@ -354,6 +355,7 @@ function LocationDetailPage() {
 				</aside>
 			</div>
 
+			<EntityBacklinks kind="location" id={currentLocation.id} />
 			<LocationEditButton
 				location={currentLocation}
 				open={dialogOpen}

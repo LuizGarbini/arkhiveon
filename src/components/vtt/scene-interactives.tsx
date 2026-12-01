@@ -1,3 +1,4 @@
+import { MentionedText } from "@/components/entity-mentions";
 import chestArt from "@/components/vtt-v2/object-art/interactive-chest-sheet.webp";
 import "./scene-interactive-art.css";
 import {
@@ -411,7 +412,7 @@ export function SceneInteractives({
 					aria-live="polite"
 					className="absolute bottom-24 left-1/2 z-30 flex max-w-[90vw] -translate-x-1/2 items-center gap-2 rounded-xl border border-border bg-card px-3 text-sm shadow-xl"
 				>
-					{notice}
+					<MentionedText value={notice} />
 					<Button
 						type="button"
 						variant="ghost"
@@ -578,7 +579,9 @@ export function SceneInteractives({
 							)}
 							{result.status === "claimed" && <p>Saque recolhido.</p>}
 							{result.reveal && (
-								<p className="whitespace-pre-wrap">{result.reveal}</p>
+								<p className="whitespace-pre-wrap">
+									<MentionedText value={result.reveal} />
+								</p>
 							)}
 							{result.revealUrl && (
 								<a

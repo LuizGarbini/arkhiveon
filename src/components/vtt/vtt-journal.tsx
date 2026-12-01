@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRight, BookOpen, Flag } from "lucide-react";
 import { useMemo } from "react";
+import { MentionedText } from "@/components/entity-mentions";
 import {
 	Dialog,
 	DialogContent,
@@ -95,7 +96,7 @@ export function VTTJournal({
 						>
 							<h4 className="text-sm font-semibold">{quest.title}</h4>
 							<p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">
-								{quest.description}
+								<MentionedText value={quest.description} />
 							</p>
 							{quest.giverNpcName && (
 								<p className="mt-2 text-xs text-primary">

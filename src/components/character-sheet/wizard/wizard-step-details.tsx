@@ -133,8 +133,16 @@ export function WizardStepDetails({
 				{detailsTab === "extra" && (
 					<div className="space-y-6">
 						<InventoryFields register={register} config={config} />
-						<PersonalityFields register={register} config={config} />
-						<NotesFields register={register} config={config} />
+						<PersonalityFields
+							register={register}
+							control={control}
+							config={config}
+						/>
+						<NotesFields
+							control={control}
+							register={register}
+							config={config}
+						/>
 					</div>
 				)}
 			</div>

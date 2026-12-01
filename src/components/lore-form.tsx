@@ -2,6 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { Pencil, Plus } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
+import { MentionFormTextarea } from "@/components/entity-mentions";
 import type { Lore } from "@/lib/store";
 import { loreDefaults, useIsWorldStaff, useRPGStore } from "@/lib/store";
 import { EntityLinkManager } from "./entity-links";
@@ -18,7 +19,6 @@ import {
 import { Field, FormSection } from "./ui/form-tabs";
 import { Input } from "./ui/input";
 import { Select } from "./ui/select";
-import { Textarea } from "./ui/textarea";
 import { useToast } from "./ui/toast";
 import { WorldEntityPublicationFields } from "./world-entity-publication-fields";
 
@@ -257,10 +257,11 @@ function LoreFormContent({ lore, setOpen }: LoreFormContentProps) {
 
 				<FormSection title="Conteúdo">
 					<Field label="Conteúdo principal">
-						<Textarea
+						<MentionFormTextarea
 							rows={8}
 							placeholder="A história, lenda ou fato a ser registrado..."
-							{...register("content")}
+							control={control}
+							name="content"
 						/>
 					</Field>
 					<Field label="Conhecido por">
@@ -276,10 +277,11 @@ function LoreFormContent({ lore, setOpen }: LoreFormContentProps) {
 						/>
 					</Field>
 					<Field label="Notas privadas do Mestre">
-						<Textarea
+						<MentionFormTextarea
 							rows={3}
 							placeholder="O que está por trás..."
-							{...register("notes")}
+							control={control}
+							name="notes"
 						/>
 					</Field>
 				</FormSection>

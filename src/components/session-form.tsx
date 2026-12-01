@@ -2,6 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { Pencil, Plus } from "lucide-react";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
+import { MentionFormTextarea } from "@/components/entity-mentions";
 import type { Session } from "@/lib/store";
 import { sessionDefaults, useRPGStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -248,10 +249,11 @@ function SessionFormDialog({
 										</Field>
 									</div>
 									<Field label="Resumo geral">
-										<Textarea
+										<MentionFormTextarea
 											rows={4}
 											placeholder="O grupo encontrou um tesouro e quase morreu..."
-											{...register("summary")}
+											control={control}
+											name="summary"
 										/>
 									</Field>
 								</FormSection>
@@ -267,17 +269,19 @@ function SessionFormDialog({
 										/>
 									</Field>
 									<Field label="NPCs envolvidos">
-										<Textarea
+										<MentionFormTextarea
 											rows={3}
 											placeholder="NPCs com quem o grupo interagiu"
-											{...register("npcsPresent")}
+											control={control}
+											name="npcsPresent"
 										/>
 									</Field>
 									<Field label="Locais visitados">
-										<Textarea
+										<MentionFormTextarea
 											rows={3}
 											placeholder="Cidades, masmorras, regiões..."
-											{...register("locationsVisited")}
+											control={control}
+											name="locationsVisited"
 										/>
 									</Field>
 								</FormSection>
@@ -286,24 +290,27 @@ function SessionFormDialog({
 							{tab === "events" && (
 								<FormSection title="Acontecimentos">
 									<Field label="Eventos chave">
-										<Textarea
+										<MentionFormTextarea
 											rows={5}
 											placeholder="Decisões, descobertas, combates..."
-											{...register("keyEvents")}
+											control={control}
+											name="keyEvents"
 										/>
 									</Field>
 									<Field label="Combates / Eventos táticos">
-										<Textarea
+										<MentionFormTextarea
 											rows={4}
 											placeholder="Inimigos enfrentados..."
-											{...register("combatLog")}
+											control={control}
+											name="combatLog"
 										/>
 									</Field>
 									<Field label="Cliffhanger / Como terminou">
-										<Textarea
+										<MentionFormTextarea
 											rows={2}
 											placeholder="A sessão terminou com..."
-											{...register("cliffhanger")}
+											control={control}
+											name="cliffhanger"
 										/>
 									</Field>
 								</FormSection>
@@ -312,10 +319,11 @@ function SessionFormDialog({
 							{tab === "rewards" && (
 								<FormSection title="Recompensas">
 									<Field label="Loot / Itens conquistados">
-										<Textarea
+										<MentionFormTextarea
 											rows={4}
 											placeholder="Espada +1, 200 PO..."
-											{...register("loot")}
+											control={control}
+											name="loot"
 										/>
 									</Field>
 									<Field label="XP concedido">
@@ -333,10 +341,11 @@ function SessionFormDialog({
 									description="Visíveis apenas para você — planos futuros, segredos."
 								>
 									<Field label="Notas do Mestre">
-										<Textarea
+										<MentionFormTextarea
 											rows={10}
 											placeholder="Próximos passos do vilão..."
-											{...register("dmNotes")}
+											control={control}
+											name="dmNotes"
 										/>
 									</Field>
 								</FormSection>

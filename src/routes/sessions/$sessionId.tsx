@@ -10,6 +10,7 @@ import {
 	Sparkles,
 } from "lucide-react";
 import { useState } from "react";
+import { EntityBacklinks } from "@/components/entity-backlinks";
 import {
 	DetailInfo,
 	DetailQuickStat,
@@ -289,6 +290,7 @@ function SessionDetailPage() {
 				</aside>
 			</div>
 
+			<EntityBacklinks kind="session" id={currentSession.id} />
 			<SessionEditButton
 				session={currentSession}
 				open={dialogOpen}
