@@ -1,6 +1,8 @@
 import type { Layer, Point, SceneEffect } from "./scene-preview";
 import { ASSETS, type AssetId } from "./studio-assets";
 
+import type { MapFinish } from "./studio-finish";
+
 export const COLS = 30;
 export const TERRAIN = {
 	floor: "Piso de pedra",
@@ -44,6 +46,7 @@ export type StudioMap = {
 	locationGroup?: string;
 	doors?: MapDoor[];
 	background?: string;
+	finish?: MapFinish;
 	tiles: Tiles;
 	effects: SceneEffect[];
 	props: MapProp[];
@@ -66,6 +69,44 @@ export function makeMap(name: string, width = 30, height = 20): StudioMap {
 		layers: defaultLayers,
 		grid: true,
 		token: { x: 0.5, y: 0.5 },
+	};
+}
+
+export const MAX_STUDIO_GRID_SIZE = 120;
+
+export function resizeStudioMap(
+	map: StudioMap,
+	width: number,
+	height: number,
+): StudioMap | null {
+	if (
+		map.background ||
+		!Number.isInteger(width) ||
+		!Number.isInteger(height) ||
+		width < map.width ||
+		height < map.height ||
+		width > MAX_STUDIO_GRID_SIZE ||
+		height > MAX_STUDIO_GRID_SIZE
+	)
+		return null;
+	const project = ({ x, y }: Point) => ({
+		x: (x * map.width) / width,
+		y: (y * map.height) / height,
+	});
+	return {
+		...map,
+		width,
+		height,
+		aspectRatio:
+			((map.aspectRatio ?? map.width / map.height) * (width / map.width)) /
+			(height / map.height),
+		token: project(map.token),
+		props: map.props.map((prop) => ({ ...prop, point: project(prop.point) })),
+		effects: map.effects.map((effect) => ({
+			...effect,
+			points: effect.points.map(project),
+		})),
+		doors: map.doors?.map((door) => ({ ...door, point: project(door.point) })),
 	};
 }
 

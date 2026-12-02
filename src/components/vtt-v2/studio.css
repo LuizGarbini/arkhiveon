@@ -315,6 +315,7 @@
 	outline-offset: -3px;
 }
 .studio-board[data-tool="paint"],
+.studio-board[data-tool="finish-area"],
 .studio-board[data-tool="effect"],
 .studio-board[data-tool="asset"] {
 	cursor: crosshair;

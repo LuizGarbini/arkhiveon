@@ -1,5 +1,7 @@
 import type { Layer } from "./scene-preview";
+import type { TerrainFinish } from "./studio-finish";
 import type { StudioMap, Surface, Tiles } from "./studio-model";
+import { paintTerrainFinish } from "./terrain-finish-painter";
 
 const tileColors: Record<Surface, [number, number, number]> = {
 	floor: [89, 81, 83],
@@ -31,6 +33,7 @@ export function drawGround(
 	background?: HTMLImageElement | null,
 	textures?: HTMLImageElement | null,
 	transparent = false,
+	finish?: TerrainFinish,
 ) {
 	if (background) ctx.drawImage(background, 0, 0, width, height);
 	else if (!transparent) {
@@ -89,7 +92,7 @@ export function drawGround(
 				ctx.arc(x + w * 0.71, y + h * 0.49, w * 0.055, 0, Math.PI * 2);
 				ctx.fill();
 			}
-		} else if (tile === "floor" || tile === "wood") {
+		} else if (!finish && (tile === "floor" || tile === "wood")) {
 			ctx.strokeStyle = "rgba(20, 16, 22, .28)";
 			ctx.strokeRect(x, y, w, h);
 		} else if (!textures) {
@@ -108,6 +111,7 @@ export function drawGround(
 			ctx.stroke();
 		}
 	}
+	if (finish) paintTerrainFinish(ctx, finish, w, h);
 	if (!grid) return;
 	ctx.strokeStyle = "rgba(222, 206, 245, .16)";
 	ctx.lineWidth = 1;
@@ -150,7 +154,13 @@ export function drawProps(
 		ctx.save();
 		ctx.translate(item.point.x * width, item.point.y * height);
 		ctx.rotate((item.angle * Math.PI) / 180);
+		if (map.finish) {
+			ctx.shadowColor = "rgba(8, 11, 13, .74)";
+			ctx.shadowBlur = Math.min(15, size * 0.15);
+			ctx.shadowOffsetY = size * 0.08;
+		}
 		ctx.drawImage(image, -drawW / 2, -drawH / 2, drawW, drawH);
+		ctx.shadowColor = "transparent";
 		if (!player && item.id === selected) {
 			ctx.strokeStyle = "rgba(218, 197, 255, .94)";
 			ctx.lineWidth = 1.5;

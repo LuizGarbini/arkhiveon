@@ -12,6 +12,7 @@ import {
 	Grid2X2,
 	Layers3,
 	Link2,
+	Maximize2,
 	Minus,
 	MousePointer2,
 	Pause,
@@ -19,6 +20,7 @@ import {
 	Play,
 	Plus,
 	Redo2,
+	Sparkles,
 	Sprout,
 	Square,
 	Undo2,
@@ -52,10 +54,14 @@ import { ASSETS, type AssetId } from "./studio-assets";
 import {
 	DoorDialog,
 	EffectsDialog,
+	FinishDialog,
 	type ItemUpdate,
+	MapSizeDialog,
 	NewMapDialog,
 	StudioInspector,
 } from "./studio-controls";
+import { varyTerrainArea } from "./studio-finish";
+import { createFinishDraft } from "./studio-finish-drafts";
 import {
 	GUIDE_SEEN,
 	GUIDE_STEPS,
@@ -72,6 +78,7 @@ import {
 	makeProp,
 	paintTiles,
 	readMaps,
+	resizeStudioMap,
 	type StudioMap,
 	saveMaps,
 	TERRAIN,
@@ -82,6 +89,7 @@ import "./studio.css";
 
 type Tool =
 	| { type: "select" }
+	| { type: "finish-area" }
 	| { type: "door" }
 	| { type: "paint"; brush: Brush }
 	| { type: "effect"; id: EffectKind }
@@ -173,6 +181,8 @@ function MapStudio() {
 	const [maps, setMaps] = useState<StudioMap[]>([]);
 	const [tool, setTool] = useState<Tool>(selectTool);
 	const [panel, setPanel] = useState<"layers" | "assets">("layers");
+	const [showFinish, setShowFinish] = useState(false);
+	const [showSize, setShowSize] = useState(false);
 	const [selected, setSelected] = useState<string | null>(null);
 	const [history, setHistory] = useState<StudioMap[]>([]);
 	const [nextHistory, setNextHistory] = useState<StudioMap[]>([]);
@@ -311,19 +321,23 @@ function MapStudio() {
 						: "";
 	const instruction = player
 		? "Clique ou use as setas para mover o token de teste."
-		: tool.type === "paint"
-			? tool.brush === "room"
-				? "Arraste para desenhar a sala. Um toque cria uma sala pequena."
-				: "Clique ou arraste para pintar as casas."
-			: isRegion
-				? "Marque pelo menos três pontos para delimitar a área do efeito."
-				: tool.type === "effect"
-					? "Clique no ponto do mapa onde quer instalar a arandela."
-					: tool.type === "door"
-						? "Marque a entrada no mapa e escolha o destino."
-						: activeAsset
-							? "Clique no mapa para posicionar. Esc termina a colocação."
-							: "";
+		: tool.type === "finish-area"
+			? draft.length === 0
+				? "Marque o primeiro canto da área."
+				: "Marque o canto oposto para variar o acabamento."
+			: tool.type === "paint"
+				? tool.brush === "room"
+					? "Arraste para desenhar a sala. Um toque cria uma sala pequena."
+					: "Clique ou arraste para pintar as casas."
+				: isRegion
+					? "Marque pelo menos três pontos para delimitar a área do efeito."
+					: tool.type === "effect"
+						? "Clique no ponto do mapa onde quer instalar a arandela."
+						: tool.type === "door"
+							? "Marque a entrada no mapa e escolha o destino."
+							: activeAsset
+								? "Clique no mapa para posicionar. Esc termina a colocação."
+								: "";
 	const saveText = {
 		idle: "Rascunho de exemplo",
 		saving: "Salvando…",
@@ -416,6 +430,7 @@ function MapStudio() {
 		if (!keepView) setPlayer(false);
 		setPanel("layers");
 		setShowNew(false);
+		setShowFinish(false);
 		setNotice("");
 		chooseTool(selectTool);
 		if (store) persist(next);
@@ -581,6 +596,9 @@ function MapStudio() {
 		} else if (template === "blank") {
 			openMap(makeMap("Mapa sem título"));
 			chooseTool({ type: "paint", brush: "room" });
+		} else if (template === "harbor" || template === "cavern") {
+			openMap(createFinishDraft(template));
+			setShowFinish(true);
 		}
 	}
 
@@ -696,6 +714,27 @@ function MapStudio() {
 	function pick(point: Point) {
 		if (player) {
 			movePlayerPreview(point);
+			return;
+		}
+		if (tool.type === "finish-area" && map.finish) {
+			const start = draft[0];
+			if (!start) {
+				setDraft([point]);
+				return;
+			}
+			const finish = varyTerrainArea(
+				map.finish,
+				map.tiles,
+				tileAt(start, map),
+				tileAt(point, map),
+			);
+			if (finish !== map.finish) change({ ...map, finish });
+			setNotice(
+				finish === map.finish
+					? "A área selecionada está vazia."
+					: "Acabamento atualizado na área selecionada.",
+			);
+			chooseTool(selectTool);
 			return;
 		}
 		if (tool.type === "paint") {
@@ -1051,6 +1090,18 @@ function MapStudio() {
 						<span>
 							{map.width} × {map.height} casas
 						</span>
+						{!player && !map.background && !guide && (
+							<Button
+								type="button"
+								variant="ghost"
+								size="icon-touch"
+								aria-label="Ampliar mapa"
+								title="Ampliar mapa"
+								onClick={() => setShowSize(true)}
+							>
+								<Maximize2 />
+							</Button>
+						)}
 						<span className="studio-dot" />
 						<output>{guide ? "Rascunho de treino" : saveText}</output>
 					</p>
@@ -1115,6 +1166,16 @@ function MapStudio() {
 						})}
 						<div className="studio-tool-divider" />
 						<h2>Ambientar</h2>
+						<Button
+							type="button"
+							variant="outline"
+							size="touch"
+							className="studio-add-effect"
+							disabled={Object.keys(map.tiles).length === 0 || Boolean(guide)}
+							onClick={() => setShowFinish(true)}
+						>
+							<Sparkles /> Acabamento
+						</Button>
 						<button
 							type="button"
 							className="studio-tool"
@@ -1452,6 +1513,40 @@ function MapStudio() {
 				onTemplate={chooseTemplate}
 				onOpen={(item) => openMap(item, false)}
 				onImport={() => picker.current?.click()}
+			/>
+			<MapSizeDialog
+				open={showSize}
+				setOpen={setShowSize}
+				map={map}
+				onResize={(width, height) => {
+					const next = resizeStudioMap(map, width, height);
+					if (!next) return;
+					if (next.width !== map.width || next.height !== map.height) {
+						change(next);
+						chooseTool(selectTool);
+					}
+					setShowSize(false);
+				}}
+			/>
+			<FinishDialog
+				open={showFinish}
+				setOpen={setShowFinish}
+				finish={map.finish}
+				onVaryArea={() => {
+					setShowFinish(false);
+					chooseTool({ type: "finish-area" });
+					focusGuideTarget(".studio-board", true);
+				}}
+				onApply={(finish) => {
+					change({ ...map, finish });
+					chooseTool(selectTool);
+					setShowFinish(false);
+					setNotice(
+						finish
+							? "Acabamento aplicado. Continue editando o mapa na grade."
+							: "Acabamento removido.",
+					);
+				}}
 			/>
 			<DoorDialog
 				guided={guideStep === "doors"}

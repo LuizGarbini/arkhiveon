@@ -55,7 +55,165 @@ import {
 	type AssetCollection,
 	objectArt,
 } from "./studio-assets";
-import type { MapDoor, MapProp, StudioMap } from "./studio-model";
+import {
+	FINISH_STYLES,
+	type FinishStyle,
+	type MapFinish,
+} from "./studio-finish";
+import {
+	MAX_STUDIO_GRID_SIZE,
+	type MapDoor,
+	type MapProp,
+	type StudioMap,
+} from "./studio-model";
+
+export function FinishDialog({
+	open,
+	setOpen,
+	finish,
+	onApply,
+	onVaryArea,
+}: {
+	open: boolean;
+	setOpen: (open: boolean) => void;
+	finish?: MapFinish;
+	onApply: (finish?: MapFinish) => void;
+	onVaryArea: () => void;
+}) {
+	return (
+		<Dialog open={open} onOpenChange={setOpen}>
+			<DialogContent className="sm:max-w-md">
+				<DialogHeader>
+					<DialogTitle>Acabamento do terreno</DialogTitle>
+					<DialogDescription>
+						Escolha como o Studio combina margens, materiais, sombras e água em
+						movimento.
+					</DialogDescription>
+				</DialogHeader>
+				<div className="grid gap-2">
+					{(Object.keys(FINISH_STYLES) as FinishStyle[]).map((style) => (
+						<Button
+							key={style}
+							type="button"
+							variant={style === finish?.style ? "secondary" : "outline"}
+							className="h-auto min-h-11 justify-start gap-3 px-3 py-2.5 text-left"
+							onClick={() =>
+								onApply({ style, seed: ((finish?.seed ?? 0) + 1) >>> 0 })
+							}
+						>
+							{style === "harbor" ? <Waves /> : <MapIcon />}
+							<span className="grid gap-0.5 whitespace-normal">
+								<span>{FINISH_STYLES[style].label}</span>
+								<span className="text-xs font-normal text-muted-foreground">
+									{style === finish?.style
+										? "Gerar outra variação"
+										: FINISH_STYLES[style].description}
+								</span>
+							</span>
+						</Button>
+					))}
+				</div>
+				{finish && (
+					<div className="flex flex-wrap gap-2">
+						<Button
+							type="button"
+							variant="outline"
+							size="touch"
+							onClick={onVaryArea}
+						>
+							Variar só uma área
+						</Button>
+						<Button
+							type="button"
+							variant="ghost"
+							size="touch"
+							onClick={() => onApply()}
+						>
+							Remover acabamento
+						</Button>
+					</div>
+				)}
+			</DialogContent>
+		</Dialog>
+	);
+}
+
+export function MapSizeDialog({
+	open,
+	setOpen,
+	map,
+	onResize,
+}: {
+	open: boolean;
+	setOpen: (open: boolean) => void;
+	map: StudioMap;
+	onResize: (width: number, height: number) => void;
+}) {
+	const widthId = useId();
+	const heightId = useId();
+	return (
+		<Dialog open={open} onOpenChange={setOpen}>
+			<DialogContent className="sm:max-w-md">
+				<DialogHeader>
+					<DialogTitle>Ampliar mapa</DialogTitle>
+					<DialogDescription>
+						Acrescente quadrados à direita e abaixo. O que já está no mapa
+						mantém seu lugar na grade.
+					</DialogDescription>
+				</DialogHeader>
+				{open && (
+					<form
+						className="grid grid-cols-2 gap-3"
+						onSubmit={(event) => {
+							event.preventDefault();
+							const values = new FormData(event.currentTarget);
+							onResize(
+								Number(values.get("width")),
+								Number(values.get("height")),
+							);
+						}}
+					>
+						<label htmlFor={widthId} className="grid gap-1.5 text-sm">
+							Largura
+							<Input
+								id={widthId}
+								name="width"
+								type="number"
+								inputMode="numeric"
+								min={map.width}
+								max={MAX_STUDIO_GRID_SIZE}
+								defaultValue={map.width}
+								required
+								className="min-h-11 tabular-nums"
+							/>
+						</label>
+						<label htmlFor={heightId} className="grid gap-1.5 text-sm">
+							Altura
+							<Input
+								id={heightId}
+								name="height"
+								type="number"
+								inputMode="numeric"
+								min={map.height}
+								max={MAX_STUDIO_GRID_SIZE}
+								defaultValue={map.height}
+								required
+								className="min-h-11 tabular-nums"
+							/>
+						</label>
+						<Button
+							type="submit"
+							size="touch"
+							className="col-span-2 justify-self-end"
+						>
+							Ampliar
+						</Button>
+					</form>
+				)}
+			</DialogContent>
+		</Dialog>
+	);
+}
 
 export const EFFECT_CHOICES = [
 	{ id: "water", Icon: Waves, why: "Anime a água dentro de um contorno." },
@@ -159,6 +317,23 @@ export function NewMapDialog({
 				</div>
 				{tab === "catalog" ? (
 					<>
+						<fieldset className="grid gap-2 rounded-xl border border-border/70 p-3 sm:grid-cols-2">
+							<legend className="px-1 text-sm font-medium text-foreground">
+								Rascunhos para experimentar
+							</legend>
+							{(Object.keys(FINISH_STYLES) as FinishStyle[]).map((style) => (
+								<Button
+									key={style}
+									type="button"
+									variant="outline"
+									size="touch"
+									onClick={() => onTemplate(style)}
+								>
+									{style === "harbor" ? <Waves /> : <MapIcon />}{" "}
+									{FINISH_STYLES[style].label}
+								</Button>
+							))}
+						</fieldset>
 						<div className="studio-catalog-search">
 							<Search size={17} aria-hidden="true" />
 							<Input
