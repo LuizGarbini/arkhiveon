@@ -166,7 +166,10 @@ function OnboardingPage() {
 
 	return (
 		<div className="relative flex min-h-dvh flex-col overflow-x-hidden overflow-y-auto bg-dashboard-deep text-white">
-			<div className="absolute inset-0">
+			<div
+				aria-hidden
+				className="pointer-events-none absolute inset-0 [mask-image:radial-gradient(ellipse_clamp(260px,42vw,800px)_65%_at_center,rgb(0_0_0_/_0.50)_35%,black_100%)]"
+			>
 				<DashboardHeroBackground />
 			</div>
 			<div
@@ -176,9 +179,14 @@ function OnboardingPage() {
 
 			<div className="relative z-10 mx-auto flex w-full max-w-lg flex-1 flex-col justify-center gap-6 px-4 py-10 sm:gap-8 sm:px-8 sm:py-12">
 				<div className="space-y-3 text-center">
-					<p className="font-display text-[12px] font-bold tracking-[0.28em] text-white/70 sm:text-[13px]">
-						ARKHIVEON
-					</p>
+					<img
+						src="/favicon.svg"
+						alt="Arkhiveon"
+						width={48}
+						height={48}
+						className="mx-auto size-12 opacity-75"
+						draggable={false}
+					/>
 					<h1 className="font-display text-[clamp(1.85rem,7vw,3.25rem)] font-black leading-[0.95] tracking-tight">
 						{step === "world"
 							? "Comece pelo seu Mundo"
