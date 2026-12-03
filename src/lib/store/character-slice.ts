@@ -1,5 +1,9 @@
 import type { StateCreator } from "zustand";
 import { showToast } from "@/components/ui/toast";
+import {
+	inventoryCategoryFor,
+	weaponStatsFromItem,
+} from "@/core/rules/item-links";
 import { isDeepEqual } from "@/lib/deep-equal";
 import {
 	createRemoteActivity,
@@ -432,25 +436,77 @@ export const createCharacterSlice: StateCreator<
 		});
 	},
 	transferCharacterToCampaign: async (id, targetCampaignId) => {
-		const source = get().characters.find((character) => character.id === id);
-		if (!source) return null;
-
-		if (isCreationLimitReached(get())) {
-			set({
-				syncError: `Limite de registros atingido (${FREE_CREATION_LIMIT}). Faça upgrade para o plano Pro.`,
-			});
-			return null;
+		const state = get();
+		const source = state.characters.find((character) => character.id === id);
+		const target = state.campaigns.find(
+			(campaign) => campaign.id === targetCampaignId,
+		);
+		const origin = state.campaigns.find(
+			(campaign) => campaign.id === state.activeCampaignId,
+		);
+		if (!source || !origin)
+			throw new Error("A ficha de origem não está disponível.");
+		if (!target || (target.myRole !== "owner" && target.myRole !== "editor")) {
+			throw new Error(
+				"Você precisa ser mestre ou co-mestre na campanha de destino.",
+			);
+		}
+		if (isCreationLimitReached(state)) {
+			throw new Error(
+				`Limite de registros atingido (${FREE_CREATION_LIMIT}). Faça upgrade para o plano Pro.`,
+			);
 		}
 
+		const sameWorld = Boolean(
+			origin.worldId && origin.worldId === target.worldId,
+		);
+		const itemsById = new Map(state.items.map((item) => [item.id, item]));
 		const now = Date.now();
 		const transferred: Character = {
 			...source,
 			id: crypto.randomUUID(),
 			createdAt: now,
 			updatedAt: now,
+			createdBy: undefined,
 			sheetLayout: normalizeSheetLayout(source),
 			familyRelations: [],
 			entityLinks: [],
+			sharedWith: [],
+			imageAssetId: sameWorld ? source.imageAssetId : undefined,
+			inventoryList: source.inventoryList?.map((entry) => {
+				if (!entry.campaignItemId) return entry;
+				const item = itemsById.get(entry.campaignItemId);
+				if (
+					sameWorld &&
+					item?.worldId === target.worldId &&
+					(item.visibility !== "master_secret" || target.myRole === "owner") &&
+					(item.publicationScope === "global" ||
+						item.campaignIds?.includes(targetCampaignId))
+				)
+					return entry;
+
+				const {
+					campaignItemId: _itemId,
+					isAttuned: _attuned,
+					slot: _slot,
+					...local
+				} = entry;
+				if (!item || item.visibility === "master_secret") return local;
+				return {
+					...local,
+					name: item.name,
+					category: inventoryCategoryFor(item),
+					description:
+						local.description ||
+						[item.description, item.stats, item.properties]
+							.filter(Boolean)
+							.join("\n\n") ||
+						undefined,
+					weapon:
+						weaponStatsFromItem(item, entry.proficient !== false) ??
+						local.weapon,
+				};
+			}),
 		};
 		const log = {
 			action: "create" as const,
@@ -458,47 +514,35 @@ export const createCharacterSlice: StateCreator<
 			entityId: transferred.id,
 			entityName: entityNameOf(transferred),
 		};
-		const activeCampaignId = get().activeCampaignId;
-		const isActiveCampaign = activeCampaignId === targetCampaignId;
-		const originalCharacters = get().characters;
-		const originalCount = get().globalRecordsCount;
-
-		if (isActiveCampaign) {
-			set((state) => ({
-				characters: [...state.characters, transferred],
-				activityLog: pushLog(state.activityLog, log),
-				globalRecordsCount: state.globalRecordsCount + 1,
-				syncError: null,
-			}));
-		} else {
-			set({ syncError: null });
-		}
-
+		set({ syncError: null });
 		try {
-			await Promise.all([
-				createRemoteEntity("character", transferred, targetCampaignId),
-				createRemoteActivity(log, targetCampaignId),
-			]);
-			if (!isActiveCampaign) {
-				set((state) => ({
-					globalRecordsCount: state.globalRecordsCount + 1,
-				}));
-			}
-			return transferred;
+			await createRemoteEntity("character", transferred, targetCampaignId);
 		} catch (error) {
-			if (isActiveCampaign) {
-				set((state) => ({
-					characters: originalCharacters,
-					globalRecordsCount: originalCount,
-					activityLog: state.activityLog.filter(
-						(l) => l.entityId !== transferred.id,
-					),
-					syncError: remoteErrorMessage(error),
-				}));
-			} else {
-				set({ syncError: remoteErrorMessage(error) });
-			}
+			set({ syncError: remoteErrorMessage(error) });
 			throw error;
 		}
+		set((current) => {
+			const showCopy =
+				current.activeCampaignId === targetCampaignId &&
+				!current.characters.some(({ id }) => id === transferred.id);
+			return {
+				globalRecordsCount: current.globalRecordsCount + 1,
+				...(showCopy
+					? {
+							characters: [...current.characters, transferred],
+							activityLog: pushLog(current.activityLog, log),
+						}
+					: {}),
+			};
+		});
+		try {
+			await createRemoteActivity(log, targetCampaignId);
+		} catch (error) {
+			console.warn(
+				"A cópia da ficha foi salva, mas o histórico não foi atualizado.",
+				error,
+			);
+		}
+		return transferred;
 	},
 });
