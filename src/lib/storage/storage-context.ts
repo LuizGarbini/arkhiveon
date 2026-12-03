@@ -7,12 +7,7 @@ export type StorageLabel = "free" | "pro" | "guest_pro";
 export type StorageContextStatus = "loading" | "ready" | "error";
 export type StorageUsageLevel = "ok" | "80" | "95" | "100" | "over";
 
-/**
- * Contexto de cota que o card da sidebar consome.
- * Fonte provisória: user_plans (mesmo número que a sidebar já mostrava).
- * Depois da S1b/S2/S3, trocar só o hook para my_storage_context / storage_objects.
- * usedPdfs / usedImages ficam null enquanto essa fonte não tiver o recorte.
- */
+/** Uso total da cota e, quando uma mesa está ativa, o recorte daquela mesa. */
 export interface StorageContext {
 	status: StorageContextStatus;
 	label: StorageLabel;
@@ -22,6 +17,7 @@ export interface StorageContext {
 	usedImages: number | null;
 	overLimitSince: string | null;
 	payerName: string | null;
+	campaignUsage?: { usedBytes: number; isOwner: boolean };
 }
 
 const KB = 1_000;

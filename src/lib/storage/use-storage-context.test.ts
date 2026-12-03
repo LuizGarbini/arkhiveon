@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, renderHook } from "@testing-library/react";
+import { cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useStorageContext } from "./use-storage-context";
 
@@ -11,6 +11,18 @@ const auth = vi.hoisted(() => ({
 	planLoading: false,
 	planStatus: "ready" as "loading" | "ready" | "error",
 	overLimitSince: null as string | null,
+}));
+
+const campaign = vi.hoisted(() => ({
+	id: null as string | null,
+	rpc: vi.fn(),
+}));
+
+vi.mock("@/lib/store", () => ({
+	useActiveCampaignId: () => campaign.id,
+}));
+vi.mock("@/lib/supabase", () => ({
+	getSupabase: () => ({ rpc: campaign.rpc }),
 }));
 
 vi.mock("@/lib/auth", () => ({
@@ -34,6 +46,8 @@ describe("useStorageContext", () => {
 		auth.planStatus = "ready";
 		auth.overLimitSince = null;
 		window.localStorage.clear();
+		campaign.id = null;
+		campaign.rpc.mockReset();
 	});
 
 	it("lê o cache de user_plans e deixa o recorte PDF/imagens vazio", () => {
@@ -47,6 +61,39 @@ describe("useStorageContext", () => {
 			usedImages: null,
 			overLimitSince: null,
 			payerName: null,
+		});
+	});
+
+	it("usa a mesa ativa e a cota do dono mesmo se o convidado tiver Pro", async () => {
+		auth.plan = "pro";
+		campaign.id = "mesa-alheia";
+		campaign.rpc.mockResolvedValueOnce({
+			error: null,
+			data: {
+				campaign_used: 72_000_000,
+				campaign_images: 2_000_000,
+				campaign_pdfs: 70_000_000,
+				payer_used: 92_000_000,
+				payer_limit: 100_000_000,
+				payer_plan: "free",
+				is_owner: false,
+			},
+		});
+		const { result } = renderHook(() => useStorageContext());
+		expect(result.current.status).toBe("loading");
+		await waitFor(() =>
+			expect(result.current).toMatchObject({
+				status: "ready",
+				label: "free",
+				usedBytes: 92_000_000,
+				limitBytes: 100_000_000,
+				campaignUsage: { usedBytes: 72_000_000, isOwner: false },
+				usedPdfs: 70_000_000,
+				usedImages: 2_000_000,
+			}),
+		);
+		expect(campaign.rpc).toHaveBeenCalledWith("campaign_storage_summary", {
+			p_campaign_id: "mesa-alheia",
 		});
 	});
 

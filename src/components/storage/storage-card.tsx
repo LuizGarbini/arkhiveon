@@ -64,6 +64,11 @@ function consumptionAria(ctx: StorageContext): string {
 			? ` do limite do mestre ${ctx.payerName}`
 			: "";
 	const statusBit = st ? ` ${st}.` : "";
+	if (ctx.campaignUsage) {
+		const scope = ctx.campaignUsage.isOwner ? "suas mesas" : "mestre";
+		return `Esta mesa usa ${formatStorageBytes(ctx.campaignUsage.usedBytes)}. Cota compartilhada — ${scope}: ${usageOfLimit(ctx)}.${statusBit} Abrir consumo.`;
+	}
+
 	return `${planLabel(ctx.label)}: ${used} usados${guest}.${statusBit} Abrir consumo.`;
 }
 
@@ -246,7 +251,11 @@ export function StorageCard({
 					data-value
 					className="ml-auto whitespace-nowrap text-[11px] tabular-nums text-muted-foreground"
 				>
-					{crowded ? compactUsage(context) : shortUsage(context)}
+					{context.campaignUsage
+						? formatStorageBytes(context.campaignUsage.usedBytes)
+						: crowded
+							? compactUsage(context)
+							: shortUsage(context)}
 				</span>
 			</span>
 			<span
@@ -255,7 +264,11 @@ export function StorageCard({
 				aria-valuemax={100}
 				aria-valuenow={barNow}
 				aria-valuetext={usageOfLimit(context)}
-				aria-label="Uso do armazenamento"
+				aria-label={
+					context.campaignUsage
+						? "Uso da cota compartilhada"
+						: "Uso do armazenamento"
+				}
 				className="flex h-1.5 w-full overflow-hidden rounded-full bg-muted"
 			>
 				<span

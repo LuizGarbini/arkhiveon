@@ -1,9 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useState } from "react";
 import { selectDashboardDataStatus } from "@/components/dashboard/dashboard-count-status";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/lib/auth";
 import {
+	formatStorageBytes,
 	isUsageBad,
 	usageLevel,
 	usageOfLimit,
@@ -22,7 +24,8 @@ export const Route = createFileRoute("/consumo")({
 });
 
 export function ConsumoRoute() {
-	const storage = useStorageContext();
+	const [refresh, setRefresh] = useState(0);
+	const storage = useStorageContext(refresh);
 	const retryStorage = useRetryStorage();
 	const { isPro } = useAuth();
 	const usedCreations = useRPGStore((s) => s.globalRecordsCount);
@@ -67,13 +70,38 @@ export function ConsumoRoute() {
 							type="button"
 							variant="outline"
 							size="touch"
-							onClick={retryStorage}
+							onClick={() => {
+								retryStorage();
+								setRefresh((value) => value + 1);
+							}}
 						>
 							Tentar de novo
 						</Button>
 					</div>
 				) : (
 					<>
+						{storage.campaignUsage && (
+							<div className="mb-2 flex flex-col gap-1">
+								<h3 className="text-sm font-medium text-muted-foreground">
+									Uso desta mesa
+								</h3>
+								<p className="text-xl font-semibold tabular-nums text-foreground">
+									{formatStorageBytes(storage.campaignUsage.usedBytes)}
+								</p>
+								<p className="text-xs text-muted-foreground">
+									{formatStorageBytes(storage.usedPdfs ?? 0)} em PDFs e capas
+									{" · "}
+									{formatStorageBytes(storage.usedImages ?? 0)} em imagens
+								</p>
+							</div>
+						)}
+						{storage.campaignUsage && (
+							<h3 className="text-sm font-medium text-muted-foreground">
+								{storage.campaignUsage.isOwner
+									? "Cota compartilhada das suas mesas"
+									: "Cota compartilhada do mestre"}
+							</h3>
+						)}
 						<p className="text-sm tabular-nums text-foreground">
 							{usageOfLimit(storage)}
 						</p>
@@ -83,7 +111,11 @@ export function ConsumoRoute() {
 							aria-valuemax={100}
 							aria-valuenow={barNow}
 							aria-valuetext={usageOfLimit(storage)}
-							aria-label="Uso do armazenamento"
+							aria-label={
+								storage.campaignUsage
+									? "Uso da cota compartilhada"
+									: "Uso do armazenamento"
+							}
 							className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
 						>
 							<div

@@ -2141,6 +2141,10 @@ export type Database = {
 					previous_owner_id: string;
 				}[];
 			};
+			campaign_storage_summary: {
+				Args: { p_campaign_id: string };
+				Returns: Json;
+			};
 			my_storage_context: {
 				Args: { p_campaign_id?: string | null };
 				Returns: Json;

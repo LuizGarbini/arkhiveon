@@ -104,6 +104,25 @@ describe("/consumo", () => {
 		},
 	);
 
+	it("separa o consumo da mesa da cota do mestre", () => {
+		storage.context = {
+			...storage.context,
+			label: "guest_pro",
+			usedBytes: 7_800_000_000,
+			limitBytes: 10_000_000_000,
+			campaignUsage: { usedBytes: 7_300_000_000, isOwner: false },
+		};
+		render(<ConsumoRoute />);
+		expect(
+			screen.getByRole("heading", { name: "Uso desta mesa" }),
+		).toBeTruthy();
+		expect(screen.getByText("7,3 GB")).toBeTruthy();
+		expect(
+			screen.getByRole("heading", { name: "Cota compartilhada do mestre" }),
+		).toBeTruthy();
+		expect(screen.getByText("7,8 GB de 10 GB")).toBeTruthy();
+	});
+
 	it("carregando: esqueleto, nunca 0 / 20 nem 0 MB", () => {
 		storage.context = { ...storage.context, status: "loading" };
 		useRPGStore.setState({

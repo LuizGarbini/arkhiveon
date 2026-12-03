@@ -1,4 +1,7 @@
+import { useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth";
+import { useActiveCampaignId } from "@/lib/store";
+import { getSupabase } from "@/lib/supabase";
 import { type StorageContext, storageLimit } from "./storage-context";
 
 const PREVIEW_STORAGE_KEY = "arkhiveon_preview_storage";
@@ -61,16 +64,40 @@ const LOADING_CONTEXT: StorageContext = {
 	payerName: null,
 };
 
-/**
- * Fonte provisória da cota na UI: o mesmo user_plans.storage_used_bytes
- * que a sidebar já lia (via useAuth / loadCurrentUserPlan).
- *
- * Isolada aqui para, depois da S1b/S2/S3, trocar só este hook para somar
- * storage_objects / my_storage_context (aí usedPdfs e usedImages passam
- * a vir preenchidos). Não chame my_storage_context ainda: a tabela ainda
- * não foi preenchida e o RPC devolveria 0.
- */
-export function useStorageContext(): StorageContext {
+function readCampaignStorage(data: unknown): StorageContext {
+	if (!data || typeof data !== "object")
+		throw new Error("Consumo indisponível");
+	const row = data as Record<string, unknown>;
+	const readBytes = (key: string) => {
+		const value = row[key];
+		if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0)
+			throw new Error("Consumo indisponível");
+		return value;
+	};
+	if (
+		typeof row.is_owner !== "boolean" ||
+		(row.payer_plan !== "pro" && row.payer_plan !== "free")
+	)
+		throw new Error("Cota indisponível");
+	return {
+		status: "ready",
+		label:
+			row.payer_plan === "pro" ? (row.is_owner ? "pro" : "guest_pro") : "free",
+		usedBytes: readBytes("payer_used"),
+		limitBytes: readBytes("payer_limit"),
+		usedPdfs: readBytes("campaign_pdfs"),
+		usedImages: readBytes("campaign_images"),
+		overLimitSince:
+			typeof row.over_limit_since === "string" ? row.over_limit_since : null,
+		payerName: null,
+		campaignUsage: {
+			usedBytes: readBytes("campaign_used"),
+			isOwner: row.is_owner,
+		},
+	};
+}
+
+export function useStorageContext(refresh = 0): StorageContext {
 	const preview = readPreviewOverride();
 	const {
 		user,
@@ -81,7 +108,44 @@ export function useStorageContext(): StorageContext {
 		overLimitSince,
 	} = useAuth();
 
+	const campaignId = useActiveCampaignId();
+	const userId = user?.id;
+	const key =
+		campaignId && userId && !preview
+			? JSON.stringify([userId, campaignId, refresh, storageUsedBytes, plan])
+			: null;
+	const [summary, setSummary] = useState<{
+		key: string;
+		context: StorageContext;
+	}>();
+
+	useEffect(() => {
+		if (!campaignId || !key) return;
+		let cancelled = false;
+		async function load() {
+			let context: StorageContext;
+			try {
+				const client = getSupabase();
+				if (!client || !campaignId) throw new Error("Consumo indisponível");
+				const { data, error } = await client.rpc("campaign_storage_summary", {
+					p_campaign_id: campaignId,
+				});
+				if (error) throw error;
+				context = readCampaignStorage(data);
+			} catch {
+				context = { ...LOADING_CONTEXT, status: "error" };
+			}
+			if (!cancelled && key) setSummary({ key, context });
+		}
+		void load();
+		return () => {
+			cancelled = true;
+		};
+	}, [campaignId, key]);
+
 	if (preview) return preview;
+	if (campaignId)
+		return key && summary?.key === key ? summary.context : LOADING_CONTEXT;
 
 	if (!user || planLoading || planStatus === "loading") {
 		return LOADING_CONTEXT;
