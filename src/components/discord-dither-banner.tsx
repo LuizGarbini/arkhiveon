@@ -111,7 +111,7 @@ export function DiscordDitherBanner() {
 			{/* Soft vignette */}
 			<div
 				aria-hidden="true"
-				className="pointer-events-none absolute inset-0 z-[1] bg-gradient-to-r from-black/40 via-transparent to-black/30"
+				className="pointer-events-none absolute inset-0 z-[1] bg-linear-to-r from-black/68 via-black/38 via-60% to-black/30"
 			/>
 
 			{/* Content */}
@@ -143,10 +143,10 @@ export function DiscordDitherBanner() {
 					href="https://discord.gg/64jBCNfzvd"
 					target="_blank"
 					rel="noopener noreferrer"
-					className="group/btn t-hover-lift w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#5865F2] hover:bg-[#4752C4] px-4 py-2 text-xs font-bold text-white shadow-md shadow-[#5865F2]/30 select-none shrink-0"
+					className="inline-flex w-full shrink-0 select-none items-center justify-center gap-1.5 rounded-xl bg-[#5865F2] px-4 py-2 text-xs font-bold text-white shadow-md shadow-[#5865F2]/30 transition-colors duration-150 hover:bg-[#4752C4] focus-visible:ring-2 focus-visible:ring-ring sm:w-auto"
 				>
 					<span>Entrar no Discord</span>
-					<ArrowUpRight className="t-arrow-reveal h-3.5 w-3.5" />
+					<ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0" />
 				</a>
 			</div>
 		</aside>
