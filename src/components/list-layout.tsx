@@ -7,6 +7,12 @@ import {
 	DropdownMenuItem,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+	Popover,
+	PopoverContent,
+	PopoverTitle,
+	PopoverTrigger,
+} from "@/components/ui/popover";
 import { PAGE_SEARCH_SHORTCUT_ARIA } from "@/lib/keyboard-shortcuts";
 import { useShortcutViewport } from "@/lib/use-shortcut-viewport";
 import { cn } from "@/lib/utils";
@@ -52,7 +58,6 @@ export function ListLayout({
 	toolbarEnd,
 }: ListLayoutProps) {
 	const supportsShortcuts = useShortcutViewport();
-	const [isOpen, setIsOpen] = useState(false);
 
 	const activeCount = Object.values(activeFilters).filter(
 		(v) => Boolean(v) && v !== "all" && v !== "",
@@ -62,10 +67,13 @@ export function ListLayout({
 		Boolean(filterGroups && filterGroups.length > 0) || Boolean(children);
 
 	return (
-		<div className="flex flex-col gap-3 rounded-2xl border border-border/70 bg-card/80 p-3 shadow-sm shadow-black/5 backdrop-blur-sm transition-all">
-			<div className="flex items-center gap-3">
-				<div className="relative flex-1 group">
-					<Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground transition-colors group-focus-within:text-primary" />
+		<div className="@container rounded-2xl border border-border/70 bg-card/80 p-3 shadow-sm shadow-black/5 backdrop-blur-sm">
+			<div className="flex flex-col items-start gap-2 @min-[26rem]:flex-row @min-[26rem]:items-center">
+				<div className="group relative w-full min-w-0 flex-1">
+					<Search
+						aria-hidden
+						className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground group-focus-within:text-primary"
+					/>
 					<input
 						type="search"
 						aria-label="Filtrar lista atual"
@@ -77,8 +85,9 @@ export function ListLayout({
 						value={searchValue}
 						onChange={(e) => onSearch?.(e.target.value)}
 						className={cn(
-							"h-10 w-full rounded-2xl border border-border/70 bg-background/55 pl-9 pr-12 text-[13px] text-foreground shadow-sm shadow-black/5 transition-[border-color,box-shadow,background-color] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] placeholder:text-muted-foreground/70 hover:border-border-hover/70 focus:border-primary/45 focus:bg-background/75 focus:outline-none focus:ring-2 focus:ring-primary/15",
-							// Busca controlada tem o próprio X; esconde o do navegador.
+							"h-11 w-full rounded-xl border border-border/70 bg-background/55 ps-9 text-[16px] text-foreground transition-colors placeholder:text-muted-foreground/70 focus:border-primary/45 focus:outline-none focus:ring-2 focus:ring-primary/15",
+							searchValue ? "pe-12" : "pe-3",
+							!searchValue && supportsShortcuts && "@min-[26rem]:pe-12",
 							searchValue !== undefined &&
 								"[&::-webkit-search-cancel-button]:appearance-none",
 						)}
@@ -88,87 +97,70 @@ export function ListLayout({
 							type="button"
 							aria-label="Limpar busca"
 							onClick={() => onSearch?.("")}
-							className="absolute right-0 top-1/2 flex size-[44px] -translate-y-1/2 select-none items-center justify-center rounded-xl text-muted-foreground transition-colors duration-150 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 md:size-9"
+							className="absolute end-0 top-1/2 flex size-11 -translate-y-1/2 select-none items-center justify-center rounded-xl text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
 						>
-							<X className="h-3.5 w-3.5" />
+							<X aria-hidden className="size-4" />
 						</button>
-					) : (
-						<kbd className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 select-none items-center rounded border border-border/70 bg-muted/50 px-1.5 py-0.5 font-mono text-[9px] font-medium uppercase tracking-wider text-muted-foreground md:inline-flex">
+					) : supportsShortcuts ? (
+						<kbd className="pointer-events-none absolute end-3 top-1/2 hidden -translate-y-1/2 select-none rounded border border-border/70 bg-muted/50 px-1.5 py-0.5 font-mono text-[10px] font-medium text-muted-foreground @min-[26rem]:inline-flex">
 							Alt S
 						</kbd>
-					)}
+					) : null}
 				</div>
 
 				{toolbarEnd}
 
-				{hideFilters ? null : (
-					<button
-						type="button"
-						onClick={() => setIsOpen((prev) => !prev)}
-						className={cn(
-							"flex h-10 items-center gap-2 rounded-2xl border px-3.5 text-[12px] font-semibold transition-all cursor-pointer select-none",
-							isOpen || activeCount > 0
-								? "border-primary/50 bg-primary/15 text-primary shadow-xs ring-1 ring-primary/20"
-								: "border-border/70 bg-background/55 text-muted-foreground hover:border-primary/30 hover:bg-primary/8 hover:text-foreground active:scale-[0.98]",
-						)}
-					>
-						<Filter className="h-3.5 w-3.5" />
-						<span>Filtros</span>
-						{activeCount > 0 && (
-							<span className="flex h-4 w-4 items-center justify-center rounded-full bg-primary text-[10px] font-extrabold text-primary-foreground">
-								{activeCount}
-							</span>
-						)}
-						<ChevronDown
+				{!hideFilters && hasFiltersAvailable && (
+					<Popover>
+						<PopoverTrigger
 							className={cn(
-								"h-3.5 w-3.5 text-muted-foreground transition-transform duration-200",
-								isOpen && "rotate-180 text-primary",
+								"flex h-11 shrink-0 cursor-pointer select-none items-center gap-2 rounded-xl border px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
+								activeCount > 0
+									? "border-primary/40 bg-primary/10 text-primary"
+									: "border-border/70 bg-background/55 text-foreground hover:bg-muted/50 data-popup-open:bg-muted/50",
 							)}
-						/>
-					</button>
+						>
+							<Filter aria-hidden className="size-4" />
+							Filtros
+							{activeCount > 0 && (
+								<span className="rounded-full bg-primary/15 px-1.5 font-semibold tabular-nums">
+									{activeCount}
+								</span>
+							)}
+						</PopoverTrigger>
+						<PopoverContent
+							align="end"
+							sideOffset={8}
+							className="max-h-(--available-height) w-80 max-w-[min(calc(100vw-2rem),var(--available-width))] overflow-y-auto overscroll-contain"
+						>
+							<PopoverTitle>Filtros</PopoverTitle>
+							{filterGroups && filterGroups.length > 0 && (
+								<div className="grid min-w-0 gap-3">
+									{filterGroups.map((group) => (
+										<FilterGroupDropdown
+											key={group.id}
+											group={group}
+											activeValue={activeFilters[group.id] || "all"}
+											onChange={(val) => onFilterChange?.(group.id, val)}
+										/>
+									))}
+								</div>
+							)}
+							{children}
+							{activeCount > 0 && onClearFilters && (
+								<button
+									type="button"
+									onClick={onClearFilters}
+									className="flex min-h-11 cursor-pointer select-none items-center gap-2 self-start rounded-lg px-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+								>
+									<RotateCcw aria-hidden className="size-4" />
+									Limpar filtros
+								</button>
+							)}
+						</PopoverContent>
+					</Popover>
 				)}
 			</div>
-
-			{/* Painel Expansível de Filtros */}
-			{isOpen && !hideFilters && (
-				<div className="space-y-3 rounded-xl border border-border/50 bg-background/40 p-4 transition-all animate-in fade-in slide-in-from-top-2 duration-200">
-					{filterGroups && filterGroups.length > 0 && (
-						<div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-							{filterGroups.map((group) => (
-								<FilterGroupDropdown
-									key={group.id}
-									group={group}
-									activeValue={activeFilters[group.id] || "all"}
-									onChange={(val) => onFilterChange?.(group.id, val)}
-								/>
-							))}
-						</div>
-					)}
-
-					{children && <div className="pt-1">{children}</div>}
-
-					<div className="flex items-center justify-between border-t border-border/40 pt-3 text-xs">
-						<span className="text-[11px] text-muted-foreground">
-							{activeCount > 0
-								? `${activeCount} filtro(s) ativo(s)`
-								: hasFiltersAvailable
-									? "Selecione opções acima para filtrar a lista"
-									: "Nenhum filtro adicional disponível para esta lista."}
-						</span>
-
-						{activeCount > 0 && onClearFilters && (
-							<button
-								type="button"
-								onClick={onClearFilters}
-								className="flex items-center gap-1 text-[11px] font-bold text-rose-400 hover:text-rose-300 transition-colors cursor-pointer"
-							>
-								<RotateCcw className="h-3 w-3" />
-								Limpar filtros
-							</button>
-						)}
-					</div>
-				</div>
-			)}
 		</div>
 	);
 }
@@ -241,7 +233,7 @@ function FilterGroupDropdown({
 				<DropdownMenuContent
 					align="start"
 					sideOffset={6}
-					className="w-(--anchor-width) min-w-[220px]"
+					className="w-(--anchor-width) min-w-[220px] overscroll-contain"
 				>
 					<DropdownMenuGroup className="space-y-0.5">
 						<DropdownMenuItem

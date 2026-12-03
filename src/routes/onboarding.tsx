@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { ArrowRight, Globe2, LogOut, Swords } from "lucide-react";
+import { ArrowRight, LogOut } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
 import { DashboardHeroBackground } from "@/components/dashboard-hero-background";
 import { InviteBanner } from "@/components/invite-banner";
@@ -191,15 +191,18 @@ function OnboardingPage() {
 					</p>
 				</div>
 
-				<div className="flex items-center justify-center gap-2" aria-hidden>
+				<ol
+					className="flex list-none items-center justify-center gap-2"
+					aria-label="Progresso da configuração"
+				>
 					<StepDot
 						active={step === "world"}
 						label="1"
 						done={step === "campaign"}
 					/>
-					<div className="h-px w-8 bg-white/20" />
+					<li aria-hidden className="h-px w-8 bg-white/20" />
 					<StepDot active={step === "campaign"} label="2" />
-				</div>
+				</ol>
 
 				<div className="rounded-3xl border border-white/10 bg-black/35 p-5 shadow-2xl shadow-black/40 backdrop-blur-md sm:p-8">
 					<div className="space-y-5">
@@ -211,10 +214,6 @@ function OnboardingPage() {
 								className="flex flex-col gap-5"
 								noValidate
 							>
-								<div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 px-3 py-2.5 text-[12px] text-white/70">
-									<Globe2 className="h-4 w-4 shrink-0 text-violet-300" />
-									Passo 1 de 2 — Nomeie a ambientação
-								</div>
 								<div className="flex flex-col gap-1.5">
 									<label
 										htmlFor={worldNameId}
@@ -263,10 +262,6 @@ function OnboardingPage() {
 								className="flex flex-col gap-5"
 								noValidate
 							>
-								<div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 px-3 py-2.5 text-[12px] text-white/70">
-									<Swords className="h-4 w-4 shrink-0 text-amber-300" />
-									Passo 2 de 2 — Crie a campanha
-								</div>
 								<div className="flex flex-col gap-1.5">
 									<label
 										htmlFor={campaignNameId}
@@ -366,7 +361,7 @@ function StepDot({
 	label: string;
 }) {
 	return (
-		<span
+		<li
 			className={cn(
 				"flex h-8 w-8 items-center justify-center rounded-full border text-[12px] font-bold transition-colors",
 				active || done
@@ -375,7 +370,8 @@ function StepDot({
 			)}
 			aria-current={active ? "step" : undefined}
 		>
-			{label}
-		</span>
+			<span aria-hidden>{label}</span>
+			<span className="sr-only">Passo {label} de 2</span>
+		</li>
 	);
 }
