@@ -6,6 +6,7 @@ import {
 	shortUsage,
 	statusText,
 	usageLevel,
+	usageOfLimit,
 } from "./storage-context";
 
 const free = 100_000_000;
@@ -32,6 +33,21 @@ describe("storage-context", () => {
 				overLimitSince: null,
 			}),
 		).toBe("1,3 / 10 GB");
+	});
+
+	it("usa a unidade do consumo real sem arredondar valores positivos para zero", () => {
+		const context = {
+			limitBytes: pro,
+			usedBytes: 38_400_000,
+			overLimitSince: null,
+		};
+		expect(usageOfLimit(context)).toBe("38,4 MB de 10 GB");
+		expect(shortUsage(context)).toBe("38,4 MB / 10 GB");
+		expect(usageOfLimit({ ...context, usedBytes: 310 })).toBe("310 B de 10 GB");
+		expect(usageOfLimit({ ...context, usedBytes: 0 })).toBe("0 B de 10 GB");
+		expect(
+			shortUsage({ ...context, limitBytes: free, usedBytes: 500_000 }),
+		).toBe("500 KB / 100 MB");
 	});
 
 	it("80% é aviso, 95%/100%/acima são críticos", () => {

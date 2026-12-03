@@ -82,6 +82,7 @@ export function ConsumoRoute() {
 							aria-valuemin={0}
 							aria-valuemax={100}
 							aria-valuenow={barNow}
+							aria-valuetext={usageOfLimit(storage)}
 							aria-label="Uso do armazenamento"
 							className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
 						>
@@ -90,7 +91,10 @@ export function ConsumoRoute() {
 									"h-full rounded-full",
 									bad ? "bg-destructive" : "bg-primary",
 								)}
-								style={{ width: `${barWidth}%` }}
+								style={{
+									width: `${barWidth}%`,
+									minWidth: storage.usedBytes > 0 ? 2 : 0,
+								}}
 							/>
 						</div>
 					</>

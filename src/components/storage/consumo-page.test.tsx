@@ -69,30 +69,40 @@ describe("/consumo", () => {
 		expect(screen.queryByText(/sem limite/i)).toBeNull();
 	});
 
-	it("Pro mostra sem limite e o total em GB", () => {
-		storage.isPro = true;
-		storage.context = {
-			...storage.context,
-			label: "pro",
-			usedBytes: 1_310_000_000,
-			limitBytes: 10_000_000_000,
-		};
-		useRPGStore.setState({
-			globalRecordsCount: 42,
-			isLoadingRemote: false,
-			hasLoadedCampaigns: true,
-			campaignLoadStatus: "ready",
-			remoteLoadError: null,
-			baseLoadError: null,
-			isRetryingBase: false,
-			activeCampaignId: "camp-1",
-			remoteLoadedCampaignId: "camp-1",
-		});
-		render(<ConsumoRoute />);
-		expect(screen.getByText("sem limite")).toBeTruthy();
-		expect(screen.getByText("1,3 GB de 10 GB")).toBeTruthy();
-		expect(screen.queryByText(/\/ 20/)).toBeNull();
-	});
+	it.each([
+		{ usedBytes: 1_310_000_000, expected: "1,3 GB de 10 GB" },
+		{ usedBytes: 38_400_000, expected: "38,4 MB de 10 GB" },
+		{ usedBytes: 0, expected: "0 B de 10 GB" },
+	])(
+		"Pro mostra registros ilimitados e $expected",
+		({ usedBytes, expected }) => {
+			storage.isPro = true;
+			storage.context = {
+				...storage.context,
+				label: "pro",
+				usedBytes,
+				limitBytes: 10_000_000_000,
+			};
+			useRPGStore.setState({
+				globalRecordsCount: 42,
+				isLoadingRemote: false,
+				hasLoadedCampaigns: true,
+				campaignLoadStatus: "ready",
+				remoteLoadError: null,
+				baseLoadError: null,
+				isRetryingBase: false,
+				activeCampaignId: "camp-1",
+				remoteLoadedCampaignId: "camp-1",
+			});
+			render(<ConsumoRoute />);
+			expect(screen.getByText("sem limite")).toBeTruthy();
+			expect(screen.getByText(expected)).toBeTruthy();
+			expect(
+				screen.getByRole("progressbar").getAttribute("aria-valuetext"),
+			).toBe(expected);
+			expect(screen.queryByText(/\/ 20/)).toBeNull();
+		},
+	);
 
 	it("carregando: esqueleto, nunca 0 / 20 nem 0 MB", () => {
 		storage.context = { ...storage.context, status: "loading" };

@@ -32,6 +32,7 @@ export function formatStorageBytes(
 	bytes: number,
 	unit?: "GB" | "MB" | "KB",
 ): string {
+	if (!unit && bytes < KB) return `${bytes.toLocaleString("pt-BR")} B`;
 	const u = unit ?? (bytes >= GB ? "GB" : bytes >= MB ? "MB" : "KB");
 	const n = u === "GB" ? bytes / GB : u === "MB" ? bytes / MB : bytes / KB;
 	const s =
@@ -52,21 +53,21 @@ export function limitLabel(limitBytes: number): string {
 export function shortUsage(
 	ctx: Pick<StorageContext, "usedBytes" | "limitBytes" | "overLimitSince">,
 ): string {
-	if (ctx.usedBytes > ctx.limitBytes) {
-		return formatStorageBytes(ctx.usedBytes);
-	}
-	if (ctx.limitBytes >= GB) {
-		return `${formatStorageBytes(ctx.usedBytes, "GB").replace(" GB", "")} / 10 GB`;
-	}
-	return `${formatStorageBytes(ctx.usedBytes, "MB").replace(" MB", "")} / 100 MB`;
+	const used = formatStorageBytes(ctx.usedBytes);
+	if (ctx.usedBytes > ctx.limitBytes) return used;
+	const limit = limitLabel(ctx.limitBytes);
+	const unitSuffix = ctx.limitBytes >= GB ? " GB" : " MB";
+	const compact = used.endsWith(unitSuffix)
+		? used.slice(0, -unitSuffix.length)
+		: used;
+	return `${compact} / ${limit}`;
 }
 
 /** Texto longo do total, para /consumo: "38,4 MB de 100 MB". */
 export function usageOfLimit(
 	ctx: Pick<StorageContext, "usedBytes" | "limitBytes">,
 ): string {
-	const unit = ctx.limitBytes >= GB ? "GB" : "MB";
-	return `${formatStorageBytes(ctx.usedBytes, unit)} de ${limitLabel(ctx.limitBytes)}`;
+	return `${formatStorageBytes(ctx.usedBytes)} de ${limitLabel(ctx.limitBytes)}`;
 }
 
 export function usagePercent(usedBytes: number, limitBytes: number): number {

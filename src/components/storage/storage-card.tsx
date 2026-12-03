@@ -16,6 +16,7 @@ import {
 	shortUsage,
 	statusText,
 	usageLevel,
+	usageOfLimit,
 	usagePercent,
 } from "@/lib/storage/storage-context";
 import { cn } from "@/lib/utils";
@@ -35,8 +36,7 @@ function isGuestProCrowded(ctx: StorageContext): boolean {
 }
 
 function compactUsage(ctx: StorageContext): string {
-	const unit = ctx.limitBytes >= 1_000_000_000 ? "GB" : "MB";
-	return formatStorageBytes(ctx.usedBytes, unit);
+	return formatStorageBytes(ctx.usedBytes, "GB");
 }
 
 function PlanIcon({
@@ -254,6 +254,7 @@ export function StorageCard({
 				aria-valuemin={0}
 				aria-valuemax={100}
 				aria-valuenow={barNow}
+				aria-valuetext={usageOfLimit(context)}
 				aria-label="Uso do armazenamento"
 				className="flex h-1.5 w-full overflow-hidden rounded-full bg-muted"
 			>
@@ -262,7 +263,10 @@ export function StorageCard({
 						"h-full rounded-full",
 						bad ? "bg-destructive" : "bg-primary",
 					)}
-					style={{ width: `${barWidth}%` }}
+					style={{
+						width: `${barWidth}%`,
+						minWidth: context.usedBytes > 0 ? 2 : 0,
+					}}
 				/>
 			</span>
 		</Link>
