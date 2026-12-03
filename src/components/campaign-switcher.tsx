@@ -523,7 +523,8 @@ export function CampaignSwitcher({ isCollapsed }: CampaignSwitcherProps) {
 											)}
 										</button>
 
-										{campaign.myRole === "owner" && (
+										{(campaign.myRole === "owner" ||
+											campaign.myRole === "editor") && (
 											<div className="flex items-center pr-0.5">
 												<button
 													type="button"
@@ -538,34 +539,37 @@ export function CampaignSwitcher({ isCollapsed }: CampaignSwitcherProps) {
 												>
 													<UserPlus className="h-3.5 w-3.5" />
 												</button>
-												<button
-													type="button"
-													onClick={(event) => {
-														event.preventDefault();
-														event.stopPropagation();
-														setCampaignToEdit(campaign);
-														setCampaignEditTab("general");
-													}}
-													aria-label={`Editar campanha ${campaign.name}`}
-													className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-primary/10 hover:text-primary"
-												>
-													<Pencil className="h-3.5 w-3.5" />
-												</button>
-												{campaigns.length > 1 && (
+												{campaign.myRole === "owner" && (
 													<button
 														type="button"
 														onClick={(event) => {
 															event.preventDefault();
 															event.stopPropagation();
-															setIsOpen(false);
-															setCampaignToDelete(campaign.id);
+															setCampaignToEdit(campaign);
+															setCampaignEditTab("general");
 														}}
-														aria-label={`Excluir campanha ${campaign.name}`}
-														className="flex h-7 w-7 items-center justify-center rounded-md text-destructive/70 hover:bg-destructive/10 hover:text-destructive"
+														aria-label={`Editar campanha ${campaign.name}`}
+														className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-primary/10 hover:text-primary"
 													>
-														<Trash2 className="h-3.5 w-3.5" />
+														<Pencil className="h-3.5 w-3.5" />
 													</button>
 												)}
+												{campaign.myRole === "owner" &&
+													campaigns.length > 1 && (
+														<button
+															type="button"
+															onClick={(event) => {
+																event.preventDefault();
+																event.stopPropagation();
+																setIsOpen(false);
+																setCampaignToDelete(campaign.id);
+															}}
+															aria-label={`Excluir campanha ${campaign.name}`}
+															className="flex h-7 w-7 items-center justify-center rounded-md text-destructive/70 hover:bg-destructive/10 hover:text-destructive"
+														>
+															<Trash2 className="h-3.5 w-3.5" />
+														</button>
+													)}
 											</div>
 										)}
 									</div>

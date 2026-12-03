@@ -451,6 +451,27 @@ describe("Convite usa o Select do design system", () => {
 		useRPGStore.setState({ createInvite: createInvite as never } as never);
 	});
 
+	it("permite ao co-mestre convidar como jogador", async () => {
+		renderWithToast(
+			<CampaignForm open onOpenChange={() => {}} campaign={coGmCampaign} />,
+		);
+		const input = await screen.findByPlaceholderText(
+			"e-mail-do-jogador@gmail.com",
+		);
+		expect(screen.queryByLabelText("Papel do convidado")).toBeNull();
+		expect(screen.queryByRole("button", { name: "Dados Gerais" })).toBeNull();
+		expect(screen.queryByRole("button", { name: "Copiar link" })).toBeNull();
+		fireEvent.change(input, { target: { value: "amigo@example.com" } });
+		await act(async () => {
+			fireEvent.click(screen.getByRole("button", { name: "Convidar" }));
+		});
+		expect(createInvite).toHaveBeenCalledWith(
+			coGmCampaign.id,
+			"amigo@example.com",
+			"viewer",
+		);
+	});
+
 	it("sem <select> nativo; Co-Mestre envia role editor", async () => {
 		renderWithToast(
 			<CampaignForm
@@ -579,7 +600,7 @@ describe("Convite usa o Select do design system", () => {
 		).toBeNull();
 	});
 
-	it("botão Convidar tem a mesma altura (h-10) do input e do Select", async () => {
+	it("botão Convidar tem a mesma altura (44 px) do input e do Select", async () => {
 		renderWithToast(
 			<CampaignForm
 				open
@@ -594,10 +615,10 @@ describe("Convite usa o Select do design system", () => {
 		const input = screen.getByPlaceholderText("e-mail-do-jogador@gmail.com");
 		const button = screen.getByRole("button", { name: "Convidar" });
 		const height = (el: Element) =>
-			el.className.split(/\s+/).filter((c) => /^h-\d+$/.test(c));
-		expect(height(input)).toEqual(["h-10"]);
-		expect(height(trigger)).toEqual(["h-10"]);
-		expect(height(button)).toEqual(["h-10"]);
+			el.className.split(/\s+/).filter((c) => c.startsWith("h-"));
+		expect(height(input)).toEqual(["h-[44px]"]);
+		expect(height(trigger)).toEqual(["h-[44px]"]);
+		expect(height(button)).toEqual(["h-[44px]"]);
 		expect(button.parentElement?.className).toContain("items-center");
 	});
 });

@@ -201,7 +201,9 @@ export function DashboardQuickActions({
 				)}
 
 				{/* 4. Convidar Jogadores */}
-				{activeCampaign && activeCampaign.myRole === "owner" ? (
+				{activeCampaign &&
+				(activeCampaign.myRole === "owner" ||
+					activeCampaign.myRole === "editor") ? (
 					<button
 						type="button"
 						onClick={onInviteClick}
@@ -216,7 +218,9 @@ export function DashboardQuickActions({
 									Convidar Jogadores
 								</span>
 								<span className="text-[11px] text-muted-foreground block truncate">
-									Gerenciar membros e permissões
+									{activeCampaign.myRole === "owner"
+										? "Gerenciar membros e permissões"
+										: "Convidar por e-mail"}
 								</span>
 							</div>
 						</div>

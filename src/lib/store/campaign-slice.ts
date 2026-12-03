@@ -1143,7 +1143,7 @@ export const createCampaignSlice: StateCreator<
 
 	createInvite: async (campaignId, email, role) => {
 		const supabase = getSupabase();
-		if (!supabase) return;
+		if (!supabase) throw new Error("Conecte-se para enviar o convite.");
 
 		const targetEmail = email.trim().toLowerCase();
 
@@ -1155,10 +1155,9 @@ export const createCampaignSlice: StateCreator<
 			.neq("role", "owner");
 
 		if (memberError) {
-			set({
-				syncError: `Erro ao validar limite de membros: ${memberError.message}`,
-			});
-			return;
+			const message = `Erro ao validar limite de membros: ${memberError.message}`;
+			set({ syncError: message });
+			throw new Error(message);
 		}
 
 		// 2. Contar convites pendentes
@@ -1169,10 +1168,9 @@ export const createCampaignSlice: StateCreator<
 			.eq("status", "pending");
 
 		if (inviteError) {
-			set({
-				syncError: `Erro ao validar limite de convites: ${inviteError.message}`,
-			});
-			return;
+			const message = `Erro ao validar limite de convites: ${inviteError.message}`;
+			set({ syncError: message });
+			throw new Error(message);
 		}
 
 		const totalParticipants =
@@ -1188,7 +1186,7 @@ export const createCampaignSlice: StateCreator<
 		const {
 			data: { user },
 		} = await supabase.auth.getUser();
-		if (!user) return;
+		if (!user) throw new Error("Entre na sua conta para enviar o convite.");
 
 		const { error } = await supabase.from(SUPABASE_TABLES.invites).insert({
 			campaign_id: campaignId,
@@ -1200,7 +1198,7 @@ export const createCampaignSlice: StateCreator<
 
 		if (error) {
 			set({ syncError: `Erro ao enviar convite: ${error.message}` });
-			throw error;
+			throw new Error(error.message);
 		}
 	},
 

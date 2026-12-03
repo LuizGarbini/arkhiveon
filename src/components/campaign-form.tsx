@@ -364,12 +364,22 @@ export function CampaignForm({
 
 	async function handleSendInvite(e: React.FormEvent) {
 		e.preventDefault();
-		if (!campaign || !inviteEmail.trim() || isSendingInvite) return;
+		if (
+			!campaign ||
+			!canInvitePlayers ||
+			!inviteEmail.trim() ||
+			isSendingInvite
+		)
+			return;
 
 		setInviteError(null);
 		setIsSendingInvite(true);
 		try {
-			await createInvite(campaign.id, inviteEmail.trim(), inviteRole);
+			await createInvite(
+				campaign.id,
+				inviteEmail.trim(),
+				isCampaignOwner ? inviteRole : "viewer",
+			);
 			setInviteEmail("");
 			await fetchMembersAndInvites();
 		} catch (error: unknown) {
@@ -441,6 +451,7 @@ export function CampaignForm({
 		null;
 	const ownerIdNow = liveOwnerId ?? campaign?.ownerId ?? null;
 	const isCampaignOwner = selfRole === "owner" && ownerIdNow === user?.id;
+	const canInvitePlayers = isCampaignOwner || selfRole === "editor";
 	const transferEnabled = isTransferCampaignOwnershipEnabled();
 
 	function closeTransferDialog() {
@@ -508,31 +519,35 @@ export function CampaignForm({
 						</DialogTitle>
 						<DialogDescription>
 							{campaign
-								? "Altere os dados ou convide jogadores para sua mesa de jogo."
+								? isCampaignOwner
+									? "Altere os dados ou convide jogadores para sua mesa de jogo."
+									: "Convide jogadores para participar da campanha."
 								: "Crie uma nova campanha com ambiente independente. Todos os dados começarão do zero."}
 						</DialogDescription>
 					</DialogHeader>
 
 					{campaign && (
 						<div className="mb-0 flex shrink-0 border-b border-border/40">
-							<button
-								type="button"
-								onClick={() => handleTabChange("general")}
-								className={cn(
-									"px-4 py-2 text-[12px] font-semibold border-b-2 -mb-[2px] transition-colors cursor-pointer",
-									activeTab === "general"
-										? "border-primary text-primary"
-										: "border-transparent text-muted-foreground hover:text-foreground",
-								)}
-							>
-								Dados Gerais
-							</button>
+							{isCampaignOwner && (
+								<button
+									type="button"
+									onClick={() => handleTabChange("general")}
+									className={cn(
+										"px-4 py-2 text-[12px] font-semibold border-b-2 -mb-[2px] transition-colors cursor-pointer",
+										activeTab === "general"
+											? "border-primary text-primary"
+											: "border-transparent text-muted-foreground hover:text-foreground",
+									)}
+								>
+									Dados Gerais
+								</button>
+							)}
 							<button
 								type="button"
 								onClick={() => handleTabChange("members")}
 								className={cn(
 									"px-4 py-2 text-[12px] font-semibold border-b-2 -mb-[2px] transition-colors cursor-pointer",
-									activeTab === "members"
+									activeTab === "members" || !isCampaignOwner
 										? "border-primary text-primary"
 										: "border-transparent text-muted-foreground hover:text-foreground",
 								)}
@@ -552,7 +567,7 @@ export function CampaignForm({
 									: "t-tab-slide-right",
 							)}
 						>
-							{activeTab === "general" ? (
+							{activeTab === "general" && isCampaignOwner ? (
 								<form onSubmit={handleSubmit} className="space-y-4">
 									<div className="space-y-2">
 										<label
@@ -771,7 +786,7 @@ export function CampaignForm({
 										</div>
 									)}
 									{/* Link de Convite Direto */}
-									{campaign ? (
+									{isCampaignOwner ? (
 										<div className="p-3.5 rounded-xl border border-sky-500/30 bg-sky-500/5 space-y-2">
 											<div className="flex items-center justify-between">
 												<h4 className="text-[12px] font-bold text-sky-300 flex items-center gap-1.5">
@@ -832,7 +847,7 @@ export function CampaignForm({
 										</div>
 									) : null}
 									{/* Enviar Convite por E-mail */}
-									{invitedCount < effectiveMemberLimit ? (
+									{canInvitePlayers && invitedCount < effectiveMemberLimit ? (
 										<form
 											onSubmit={handleSendInvite}
 											className="space-y-3 p-3.5 rounded-xl border border-border/40 bg-muted/20"
@@ -847,43 +862,50 @@ export function CampaignForm({
 													value={inviteEmail}
 													onChange={(e) => setInviteEmail(e.target.value)}
 													placeholder="e-mail-do-jogador@gmail.com"
+													className="h-[44px]"
 													required
 												/>
 												<div className="flex items-center gap-2">
-													<SelectRoot
-														value={inviteRole}
-														onValueChange={(next) => {
-															if (next === "editor" || next === "viewer") {
-																setInviteRole(next);
-															}
-														}}
-														disabled={isSendingInvite}
-													>
-														<SelectTrigger
-															aria-label="Papel do convidado"
-															className="w-auto shrink-0 font-medium"
-														>
-															<SelectValue>
-																{(value: string | null) =>
-																	value === "editor"
-																		? "Co-Mestre (Editar)"
-																		: "Jogador (Ver)"
+													{isCampaignOwner ? (
+														<SelectRoot
+															value={inviteRole}
+															onValueChange={(next) => {
+																if (next === "editor" || next === "viewer") {
+																	setInviteRole(next);
 																}
-															</SelectValue>
-														</SelectTrigger>
-														<SelectContent className="w-auto min-w-(--anchor-width)">
-															<SelectItem value="viewer">
-																Jogador (Ver)
-															</SelectItem>
-															<SelectItem value="editor">
-																Co-Mestre (Editar)
-															</SelectItem>
-														</SelectContent>
-													</SelectRoot>
+															}}
+															disabled={isSendingInvite}
+														>
+															<SelectTrigger
+																aria-label="Papel do convidado"
+																className="w-auto shrink-0 font-medium"
+															>
+																<SelectValue>
+																	{(value: string | null) =>
+																		value === "editor"
+																			? "Co-Mestre (Editar)"
+																			: "Jogador (Ver)"
+																	}
+																</SelectValue>
+															</SelectTrigger>
+															<SelectContent className="w-auto min-w-(--anchor-width)">
+																<SelectItem value="viewer">
+																	Jogador (Ver)
+																</SelectItem>
+																<SelectItem value="editor">
+																	Co-Mestre (Editar)
+																</SelectItem>
+															</SelectContent>
+														</SelectRoot>
+													) : (
+														<span className="min-w-0 flex-1 text-sm text-muted-foreground">
+															Jogador
+														</span>
+													)}
 													<Button
 														type="submit"
 														size="lg"
-														className="shrink-0"
+														className="h-[44px] shrink-0"
 														loading={isSendingInvite}
 														loadingText="Enviando..."
 														disabled={!inviteEmail.trim()}
@@ -898,13 +920,13 @@ export function CampaignForm({
 												</p>
 											)}
 										</form>
-									) : (
+									) : canInvitePlayers ? (
 										<p className="text-[11px] text-amber-400 font-semibold p-3.5 rounded-xl border border-amber-500/20 bg-amber-500/5">
 											Limite de {effectiveMemberLimit} participantes atingido.
 											Remova um membro ou cancele um convite pendente antes de
 											enviar outro.
 										</p>
-									)}
+									) : null}
 
 									{/* Listagem de Participantes */}
 									<div className="space-y-3">
@@ -971,7 +993,7 @@ export function CampaignForm({
 																	Transferir mestre
 																</Button>
 															) : null}
-															{member.role !== "owner" && (
+															{isCampaignOwner && member.role !== "owner" && (
 																<Button
 																	type="button"
 																	variant="ghost"
@@ -1012,16 +1034,18 @@ export function CampaignForm({
 																</span>
 															</div>
 														</div>
-														<Button
-															type="button"
-															variant="ghost"
-															size="icon"
-															onClick={() => handleRevokeInvite(invite.id)}
-															className="h-7 w-7 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
-															title="Cancelar convite"
-														>
-															<Trash2 className="h-3.5 w-3.5" />
-														</Button>
+														{isCampaignOwner && (
+															<Button
+																type="button"
+																variant="ghost"
+																size="icon"
+																onClick={() => handleRevokeInvite(invite.id)}
+																className="h-7 w-7 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+																title="Cancelar convite"
+															>
+																<Trash2 className="h-3.5 w-3.5" />
+															</Button>
+														)}
 													</div>
 												))}
 
