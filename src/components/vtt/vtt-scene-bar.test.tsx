@@ -103,10 +103,14 @@ beforeEach(() => {
 });
 
 describe("acesso ao VTT v2", () => {
-	it("abre a Beta da mesma campanha em outra aba também para jogadores", () => {
+	it("oferece a Beta da mesma campanha no menu para jogadores", async () => {
 		useVTTStore.setState({ isGM: false });
 		renderBar();
-		const link = screen.getByRole("link", {
+		expect(screen.queryByText("Testar VTT v2")).toBeNull();
+		fireEvent.click(
+			screen.getByRole("button", { name: "Mais opções da mesa" }),
+		);
+		const link = await screen.findByRole("menuitem", {
 			name: "Testar VTT v2 Beta em nova aba",
 		});
 		expect(link.getAttribute("href")).toBe("/vtt-v2.html?campanha=camp");

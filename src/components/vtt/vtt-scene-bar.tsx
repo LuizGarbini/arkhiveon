@@ -4,6 +4,7 @@ import {
 	ArrowUpRight,
 	BookOpen,
 	Compass,
+	Ellipsis,
 	Eye,
 	FolderPlus,
 	Pencil,
@@ -13,7 +14,7 @@ import {
 	Users,
 } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import {
 	Dialog,
 	DialogContent,
@@ -21,6 +22,12 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Field } from "@/components/ui/form-tabs";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
@@ -369,25 +376,38 @@ export function VTTSceneBar({
 						<div className="hidden lg:block">
 							<VTTPresenceBar onFocusPoint={onFocusPoint} />
 						</div>
-						<a
-							href={`/vtt-v2.html?campanha=${encodeURIComponent(campaignId)}`}
-							target="_blank"
-							rel="noopener noreferrer"
-							aria-label="Testar VTT v2 Beta em nova aba"
-							className={buttonVariants({
-								variant: "outline",
-								size: "touch",
-								className:
-									"gap-1.5 rounded-xl border-primary/30 px-2 text-xs text-primary sm:px-3",
-							})}
-						>
-							<span className="hidden sm:inline">Testar VTT v2</span>
-							<span className="sm:hidden">VTT v2</span>
-							<span className="rounded bg-primary/10 px-1 py-0.5 text-[10px] text-primary">
-								Beta
-							</span>
-							<ArrowUpRight className="hidden size-3.5 sm:inline-block" />
-						</a>
+						<DropdownMenu>
+							<DropdownMenuTrigger
+								render={
+									<Button
+										variant="ghost"
+										size="icon-touch"
+										className="rounded-xl text-muted-foreground"
+										aria-label="Mais opções da mesa"
+									/>
+								}
+							>
+								<Ellipsis />
+							</DropdownMenuTrigger>
+							<DropdownMenuContent align="end" className="w-52">
+								<DropdownMenuItem
+									render={
+										<a
+											href={`/vtt-v2.html?campanha=${encodeURIComponent(campaignId)}`}
+											aria-label="Testar VTT v2 Beta em nova aba"
+											target="_blank"
+											rel="noopener noreferrer"
+										>
+											<span>Testar VTT v2</span>
+											<span className="rounded bg-primary/10 px-1 py-0.5 text-xs text-primary">
+												Beta
+											</span>
+											<ArrowUpRight className="ml-auto" aria-hidden />
+										</a>
+									}
+								/>
+							</DropdownMenuContent>
+						</DropdownMenu>
 						{isGM && (
 							<Button
 								variant="outline"
