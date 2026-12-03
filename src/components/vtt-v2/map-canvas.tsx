@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { drawGround, drawProps } from "./map-painter";
 import { type Layer, type Point, paintOverlay } from "./scene-preview";
 import { objectArt } from "./studio-assets";
+import { buildTerrainFinish } from "./studio-finish";
 import type { MapProp, StudioMap } from "./studio-model";
+import { paintTerrainWater } from "./terrain-finish-painter";
 import textureUrl from "./terrenos.jpg";
 
 function loadImage(url: string) {
@@ -120,7 +122,14 @@ export function MapCanvas({
 	const images = useObjectImages(map.props);
 	const textures = useImage(textureUrl);
 	const showGround = map.layers.ground;
-	const { width: cols, height: rows, tiles, grid } = map;
+	const { width: cols, height: rows, tiles, grid, finish } = map;
+	const terrain = useMemo(
+		() =>
+			finish && showGround
+				? buildTerrainFinish({ width: cols, height: rows, tiles }, finish)
+				: undefined,
+		[cols, rows, tiles, finish, showGround],
+	);
 
 	useEffect(() => {
 		const canvas = ground.current;
@@ -143,13 +152,14 @@ export function MapCanvas({
 				null,
 				textures,
 				Boolean(background),
+				terrain,
 			);
 		}
 		const observer = new ResizeObserver(draw);
 		observer.observe(canvas);
 		draw();
 		return () => observer.disconnect();
-	}, [cols, rows, tiles, grid, background, textures, showGround]);
+	}, [cols, rows, tiles, grid, background, textures, showGround, terrain]);
 
 	useEffect(() => {
 		const canvas = overlay.current;
@@ -176,6 +186,25 @@ export function MapCanvas({
 					token: player || showToken ? map.token : null,
 					selected,
 					draft,
+					paintGround:
+						terrain &&
+						!map.effects.some(
+							(effect) =>
+								effect.kind === "water" &&
+								effect.visible &&
+								(!player || effect.audience === "everyone"),
+						)
+							? () =>
+									paintTerrainWater(
+										ctx,
+										terrain,
+										cols,
+										rows,
+										width,
+										height,
+										reducedMotion.matches ? 0 : time.current,
+									)
+							: undefined,
 					props: (layer) =>
 						drawProps(ctx, map, images, layer, width, height, player, selected),
 				},
@@ -198,12 +227,13 @@ export function MapCanvas({
 			draw();
 			if (
 				animate &&
-				map.effects.some(
-					(effect) =>
-						effect.visible &&
-						map.layers[effect.layer] &&
-						(!player || effect.audience === "everyone"),
-				) &&
+				((terrain && terrain.water.length > 0) ||
+					map.effects.some(
+						(effect) =>
+							effect.visible &&
+							map.layers[effect.layer] &&
+							(!player || effect.audience === "everyone"),
+					)) &&
 				!reducedMotion.matches &&
 				!document.hidden &&
 				inView
@@ -228,7 +258,18 @@ export function MapCanvas({
 			document.removeEventListener("visibilitychange", refresh);
 			reducedMotion.removeEventListener("change", refresh);
 		};
-	}, [map, images, animate, player, selected, draft, showToken]);
+	}, [
+		map,
+		images,
+		animate,
+		player,
+		selected,
+		draft,
+		showToken,
+		terrain,
+		cols,
+		rows,
+	]);
 
 	return (
 		<>
@@ -257,7 +298,22 @@ export function MapThumbnail({ map }: { map: StudioMap }) {
 		const ctx = element?.getContext("2d");
 		if (!element || !ctx) return;
 		const { width, height } = element;
-		drawGround(ctx, map, map.tiles, width, height, false, null, textures);
+		const terrain =
+			map.finish && map.layers.ground
+				? buildTerrainFinish(map, map.finish)
+				: undefined;
+		drawGround(
+			ctx,
+			map,
+			map.layers.ground ? map.tiles : {},
+			width,
+			height,
+			false,
+			null,
+			textures,
+			false,
+			terrain,
+		);
 		drawProps(ctx, map, images, "objects", width, height, false, null);
 		drawProps(ctx, map, images, "overhead", width, height, false, null);
 	}, [map, textures, images]);
@@ -283,6 +339,10 @@ export async function exportStaticMap(map: StudioMap) {
 	const ctx = canvas.getContext("2d");
 	if (!ctx) throw new Error("Canvas indisponível");
 	const { width, height } = canvas;
+	const terrain =
+		map.finish && map.layers.ground
+			? buildTerrainFinish(map, map.finish)
+			: undefined;
 	drawGround(
 		ctx,
 		map,
@@ -292,6 +352,8 @@ export async function exportStaticMap(map: StudioMap) {
 		map.grid,
 		map.layers.ground ? background : null,
 		textures,
+		false,
+		terrain,
 	);
 	const effects = map.effects.filter(
 		(effect) => effect.audience === "everyone",
@@ -306,6 +368,20 @@ export async function exportStaticMap(map: StudioMap) {
 		ctx,
 		{
 			effects,
+			paintGround:
+				terrain &&
+				!effects.some((effect) => effect.kind === "water" && effect.visible)
+					? () =>
+							paintTerrainWater(
+								ctx,
+								terrain,
+								map.width,
+								map.height,
+								width,
+								height,
+								0,
+							)
+					: undefined,
 			layers: map.layers,
 			player: false,
 			token: null,

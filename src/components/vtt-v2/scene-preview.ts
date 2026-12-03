@@ -220,6 +220,7 @@ export type OverlayFrame = {
 	selected: string | null;
 	draft: Point[];
 	props?: (layer: Layer) => void;
+	paintGround?: () => void;
 };
 
 export function paintOverlay(
@@ -244,6 +245,7 @@ export function paintOverlay(
 		}
 	};
 
+	frame.paintGround?.();
 	drawLayer("ground");
 	drawLayer("objects");
 	frame.props?.("objects");
