@@ -256,7 +256,10 @@ export interface Character {
 	savingThrowProficiencies?: Record<string, boolean>;
 	savingThrowBonuses?: Partial<Record<WeaponAbility, number>>;
 	skills: string;
-	skillProficiencies?: Record<string, "none" | "proficient" | "expertise">;
+	skillProficiencies?: Record<
+		string,
+		"none" | "half" | "proficient" | "expertise"
+	>;
 	languages: string;
 	proficiencies: string;
 	spellcastingClass: string;

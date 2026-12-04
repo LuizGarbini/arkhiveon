@@ -16,6 +16,7 @@ import {
 	formatModifier,
 	initiativeCaption,
 	isWeaponAbilityKey,
+	nextSkillProficiencyLevel,
 	speedUnitOf,
 } from "@/core/rules";
 import type { Character, SheetModuleConfig, Spell } from "@/lib/store";
@@ -165,6 +166,7 @@ export function SheetModuleContent({
 
 	if (module.kind === "skills") {
 		const pb = calculateProficiencyBonus(character.level || 1);
+		const canEdit = activeCampaignRole !== "viewer";
 		return (
 			<SkillsFieldsReadOnly
 				character={character}
