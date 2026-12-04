@@ -33,6 +33,7 @@ const db = vi.hoisted(() => ({
 	inserts: 0,
 	updates: 0,
 	upserts: 0,
+	removals: [] as string[],
 	sceneUpdates: 0,
 	selects: 0,
 	lastScenePatch: null as null | {
@@ -48,6 +49,17 @@ const toast = vi.hoisted(() => vi.fn());
 vi.mock("@/components/ui/toast", () => ({ showToast: toast }));
 vi.mock("@/lib/supabase", () => ({
 	getSupabase: () => ({
+		rpc: async (
+			name: string,
+			args: { p_combatant_id: string; p_scene_id: string },
+		) => {
+			if (name !== "vtt_remove_combatant" || args.p_scene_id !== "scene-1")
+				throw new Error("RPC inesperada");
+			db.removals.push(args.p_combatant_id);
+			if (db.failWrites)
+				return { data: null, error: { message: "permission denied" } };
+			return { data: [{ round: db.round, turn_id: db.turnId }], error: null };
+		},
 		from: (table: string) => {
 			if (table === "vtt_combatants") {
 				return {
@@ -226,6 +238,7 @@ function resetDb() {
 	db.inserts = 0;
 	db.updates = 0;
 	db.upserts = 0;
+	db.removals = [];
 	db.sceneUpdates = 0;
 	db.selects = 0;
 	db.lastScenePatch = null;
@@ -386,6 +399,55 @@ describe("painel de combate", () => {
 			screen.getByRole("listitem", { name: "Nix", current: true }),
 		).toBeTruthy();
 		expect(toast).not.toHaveBeenCalled();
+	});
+
+	it("remove da ordem sem apagar o token e aplica a vez devolvida pelo banco", async () => {
+		db.combatants = [
+			row("c-lia", "tok-lia", 12, 14, 0),
+			row("c-orc", "tok-orc", 10, 10, 1),
+		];
+		db.round = 1;
+		db.turnId = "c-lia";
+		useVTTStore.setState({
+			tokens: [
+				token({ id: "tok-lia", name: "Lia" }),
+				token({ id: "tok-orc", name: "Orc" }),
+			],
+		});
+		render(<VTTCombatPanel />);
+		const remove = await screen.findByRole("button", {
+			name: "Remover Lia da iniciativa",
+		});
+		db.turnId = "c-orc";
+		fireEvent.click(remove);
+		await waitFor(() => expect(useCombatStore.getState().busy).toBe(false));
+		expect(db.removals).toEqual(["c-lia"]);
+		expect(
+			screen.queryByRole("spinbutton", { name: "Iniciativa de Lia" }),
+		).toBeNull();
+		expect(useCombatStore.getState().turnId).toBe("c-orc");
+		expect(useVTTStore.getState().tokens.map((t) => t.id)).toEqual([
+			"tok-lia",
+			"tok-orc",
+		]);
+	});
+
+	it("restaura a linha e a vez se a remoção falhar", async () => {
+		db.combatants = [row("c-lia", "tok-lia", 12, 14, 0)];
+		db.round = 1;
+		db.turnId = "c-lia";
+		useVTTStore.setState({ tokens: [token({ id: "tok-lia", name: "Lia" })] });
+		render(<VTTCombatPanel />);
+		const remove = await screen.findByRole("button", {
+			name: "Remover Lia da iniciativa",
+		});
+		db.failWrites = true;
+		fireEvent.click(remove);
+		await waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
+		expect(useCombatStore.getState().turnId).toBe("c-lia");
+		expect(
+			screen.getByRole("button", { name: "Remover Lia da iniciativa" }),
+		).toBeTruthy();
 	});
 
 	it("falha ao salvar desfaz a iniciativa e mostra um toast", async () => {

@@ -61,6 +61,10 @@ export default defineConfig(({ command, mode }) => {
     },
     build: {
       rollupOptions: {
+        input: {
+          index: fileURLToPath(new URL('./index.html', import.meta.url)),
+          mapStudio: fileURLToPath(new URL('./vtt-v2.html', import.meta.url)),
+        },
         output: {
           manualChunks(id) {
             if (!id.includes('node_modules')) return;

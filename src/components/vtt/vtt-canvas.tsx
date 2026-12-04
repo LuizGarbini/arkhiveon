@@ -16,6 +16,7 @@ import { useAuth } from "@/lib/auth";
 import { useRPGStore } from "@/lib/store";
 import { playPingAudio } from "@/lib/vtt/audio";
 import {
+	characterSheetOwnsHp,
 	readLinkedSheetHp,
 	resolveTokenHp,
 	selectLinkedSheetHpStamp,
@@ -58,8 +59,18 @@ import {
 	squareGridLines,
 	ZERO_ORIGIN,
 } from "@/lib/vtt/grid-math";
+import { attachLightSources } from "@/lib/vtt/light-source-layer";
 import { createLightZone, finishLightDraft } from "@/lib/vtt/light-zone-sync";
-import { geometryFromDrag, lightAt, zoneAt } from "@/lib/vtt/light-zones";
+import {
+	findSconceMount,
+	geometryFromDrag,
+	isLightSourceMode,
+	type LightToolMode,
+	lightAt,
+	type SconceMount,
+	sourceFromDrag,
+	zoneAt,
+} from "@/lib/vtt/light-zones";
 import { useMoveStore } from "@/lib/vtt/move-store";
 import { recordMove } from "@/lib/vtt/move-sync";
 import {
@@ -130,12 +141,25 @@ import {
 } from "@/lib/vtt/step-tween";
 import {
 	spellTemplateIdAtPoint,
+	templateToolPress,
 	type VTTSpellTemplate,
 } from "@/lib/vtt/template-math";
 import {
 	canRemoveSpellTemplate,
 	shouldDeleteSelectedTemplate,
 } from "@/lib/vtt/template-permissions";
+import { shouldConfirmTokenDelete } from "@/lib/vtt/token-actions";
+import {
+	shownTokenAvatarUrl,
+	tokenAvatarCoverScale,
+	tokenAvatarMapKey,
+} from "@/lib/vtt/token-avatar";
+import {
+	buildTokenClipboard,
+	type PastedToken,
+	planTokenPaste,
+	tokenClipboardAction,
+} from "@/lib/vtt/token-clipboard";
 import {
 	dragGhostShowsInitials,
 	tokenInitialsFontSize,
@@ -158,10 +182,14 @@ import {
 } from "@/lib/vtt/token-press";
 import {
 	planRotation,
-	pointerHitsRotateHandle,
-	pointerHitsRotateHandleWorld,
-	rotateHandleDistance,
-	rotateHandleHitRadius,
+	pointerHitsRotateHandleScreen,
+	ROTATE_HANDLE_GAP_PX,
+	ROTATE_HANDLE_KNOB_PX,
+	ROTATE_HANDLE_OUTLINE_PX,
+	ROTATE_HANDLE_STEM_PX,
+	rotateHandleAnchor,
+	rotateHandleOuterRadius,
+	rotateHandleScreen,
 	rotationDelta,
 	rotationFromLocalPointer,
 	steeredRotation,
@@ -177,6 +205,7 @@ import {
 	trackRightPress,
 	translateMembers,
 } from "@/lib/vtt/token-selection";
+import { tokenSheetCharacter } from "@/lib/vtt/token-sheet";
 import {
 	keyboardMovers,
 	moveBlocked,
@@ -346,12 +375,19 @@ function auraPoseSignature(
 interface VTTCanvasProps {
 	scene: VTTScene | null;
 	characterOwners?: readonly VTTCharacterOwner[];
+	/** Foto atual da ficha, por token. Sem a entrada, vale o avatar gravado. */
+	tokenAvatars?: ReadonlyMap<string, string | null>;
 	/** Um lote por tick do arrasto, com todos os tokens do grupo. */
 	onBroadcastDragBatch?: (moves: DragMove[]) => void;
 	onUpdateToken?: (
 		tokenId: string,
 		updates: Partial<VTTToken>,
 	) => Promise<unknown>;
+	/** Cola os tokens já deslocados. A persistência é o insert do spawn. */
+	onPasteTokens?: (
+		spawns: readonly PastedToken[],
+	) => Promise<boolean | undefined>;
+	onRequestDeleteTokens?: () => void;
 	onBroadcastDrag?: (tokenId: string, x: number, y: number) => void;
 	onBroadcastCursor?: (x: number, y: number) => void;
 	onBroadcastRuler?: (measurement: VTTRulerMeasurement | null) => void;
@@ -369,6 +405,7 @@ interface VTTCanvasProps {
 const VISION_SETTLE_MS = 120;
 
 const EMPTY_CHARACTER_OWNERS: readonly VTTCharacterOwner[] = [];
+const EMPTY_TOKEN_AVATARS: ReadonlyMap<string, string | null> = new Map();
 
 /**
  * Fantasma do token arrastado, acima da névoa. Com a visão congelada até soltar,
@@ -470,8 +507,11 @@ function countFogRender() {
 export function VTTCanvas({
 	scene,
 	characterOwners = EMPTY_CHARACTER_OWNERS,
+	tokenAvatars = EMPTY_TOKEN_AVATARS,
 	onBroadcastDragBatch,
 	onUpdateToken,
+	onPasteTokens,
+	onRequestDeleteTokens,
 	onBroadcastDrag,
 	onBroadcastCursor,
 	onBroadcastRuler,
@@ -506,8 +546,16 @@ export function VTTCanvas({
 	const doorIconsTopRef = useRef<Graphics | null>(null);
 	const wallPreviewLayerRef = useRef<Graphics | null>(null);
 	const lightZonesLayerRef = useRef<Graphics | null>(null);
+	const lightSourcesRef = useRef<ReturnType<typeof attachLightSources> | null>(
+		null,
+	);
 	const lightPreviewLayerRef = useRef<Graphics | null>(null);
-	const lightDragRef = useRef<{ x: number; y: number } | null>(null);
+	const lightDragRef = useRef<{
+		x: number;
+		y: number;
+		mode: LightToolMode;
+		mount?: SconceMount;
+	} | null>(null);
 	const lightCursorRef = useRef<{ x: number; y: number } | null>(null);
 	const lastLightClickRef = useRef<{ x: number; y: number; t: number } | null>(
 		null,
@@ -538,7 +586,14 @@ export function VTTCanvas({
 	const stepTweensRef = useRef<Map<string, StepTween>>(new Map());
 	const facingArrowsRef = useRef<Map<string, Graphics>>(new Map());
 	// Alça de giro do token selecionado. Gira no ticker, igual à seta de direção.
+	// Uma só: o primeiro token que o teclado já giraria. O desenho é em px de
+	// tela; o zoom só muda escala, posição e hit (`layoutRotateHandles`).
 	const rotateHandlesRef = useRef<Map<string, Container>>(new Map());
+	const rotateHandleMetaRef = useRef<
+		Map<string, { outer: number; edge: Container }>
+	>(new Map());
+	const rotateScaleSeenRef = useRef<number | null>(null);
+	const layoutRotateHandlesRef = useRef<(scale: number) => void>(() => {});
 	const rotateDragRef = useRef<{
 		pointerId: number;
 		grabbedId: string;
@@ -570,6 +625,16 @@ export function VTTCanvas({
 			tokenDisplayObjectsRef.current,
 			gridSize,
 		);
+	};
+	layoutRotateHandlesRef.current = (scale: number) => {
+		for (const [id, handle] of rotateHandlesRef.current) {
+			const meta = rotateHandleMetaRef.current.get(id);
+			if (!meta) continue;
+			const screen = rotateHandleScreen(meta.outer, scale);
+			handle.scale.set(screen.counterScale);
+			meta.edge.position.set(0, -screen.edgePx);
+			handle.hitArea = new Circle(0, -screen.centerPx, screen.hitTouchPx);
+		}
 	};
 	const paintTurnRingRef = useRef<() => void>(() => {});
 	paintTurnRingRef.current = () => {
@@ -677,10 +742,17 @@ export function VTTCanvas({
 	const rightPressRef = useRef<RightPress | null>(null);
 	const characterOwnersRef = useRef(characterOwners);
 	characterOwnersRef.current = characterOwners;
+	const tokenAvatarsRef = useRef(tokenAvatars);
+	tokenAvatarsRef.current = tokenAvatars;
 	const onBroadcastRulerRef = useRef(onBroadcastRuler);
 	onBroadcastRulerRef.current = onBroadcastRuler;
 	const onUpdateTokenRef = useRef(onUpdateToken);
 	onUpdateTokenRef.current = onUpdateToken;
+	const onPasteTokensRef = useRef(onPasteTokens);
+	onPasteTokensRef.current = onPasteTokens;
+	const requestDeleteTokensRef = useRef(onRequestDeleteTokens);
+	requestDeleteTokensRef.current = onRequestDeleteTokens;
+	const pasteQueueRef = useRef(Promise.resolve());
 	// Régua: aperto em andamento (clique vs. arrasto) e o último clique (duplo).
 	const rulerPressRef = useRef<{
 		x: number;
@@ -736,6 +808,12 @@ export function VTTCanvas({
 	// Position and the remote target stay out of this key so a drag does not
 	// destroy and recreate the sprite on every pointer move.
 	const tokenAppearance = useMemo(() => tokensAppearanceKey(tokens), [tokens]);
+	// Foto da ficha. A string só muda quando a url resolvida muda, então um
+	// arrasto (x/y) não reconstrói o sprite. O mapa em si fica no ref.
+	const tokenAvatarKey = useMemo(
+		() => tokenAvatarMapKey(tokenAvatars),
+		[tokenAvatars],
+	);
 	// Visão dos jogadores: o alcance vem da ficha (se definido) e as paredes
 	// bloqueiam. A lista só é lida pelos efeitos via ref; o que dispara refazer a
 	// névoa é a assinatura (visionSig), não qualquer token da mesa se mexer.
@@ -775,7 +853,7 @@ export function VTTCanvas({
 				return resolveTokenVisionCells(
 					token,
 					sheetVision,
-					lightAt({ x: at.x, y: at.y }, lightZones, sceneLight),
+					lightAt({ x: at.x, y: at.y }, lightZones, sceneLight, blockers),
 				);
 			},
 			(token) => standing.get(token.id) ?? token,
@@ -786,6 +864,7 @@ export function VTTCanvas({
 		sheetVision,
 		sceneLight,
 		lightZones,
+		blockers,
 		draggedForVision,
 	]);
 	const visionListRef = useRef(visionList);
@@ -849,6 +928,15 @@ export function VTTCanvas({
 			const mapLayer = new Container();
 			mapLayerRef.current = mapLayer;
 			world.addChild(mapLayer);
+
+			const lightSourcesLayer = new Container();
+			lightSourcesLayer.eventMode = "none";
+			world.addChild(lightSourcesLayer);
+			lightSourcesRef.current = attachLightSources(
+				app,
+				lightSourcesLayer,
+				world,
+			);
 
 			const aurasLayer = new Graphics();
 			aurasLayerRef.current = aurasLayer;
@@ -1145,6 +1233,8 @@ export function VTTCanvas({
 			stopPingLoop = null;
 			stopRemoteCursors?.();
 			stopRemoteCursors = null;
+			lightSourcesRef.current?.destroy();
+			lightSourcesRef.current = null;
 			if (appRef.current) {
 				if (tickerCallback) {
 					appRef.current.ticker.remove(tickerCallback);
@@ -1158,12 +1248,22 @@ export function VTTCanvas({
 		};
 	}, []);
 
-	// 2. Sync Viewport transformations to PixiJS world container
+	// 2. Sync Viewport transformations to PixiJS world container.
+	// A alça é desenhada uma vez em px de tela. O zoom do mundo mudaria o
+	// tamanho dela se a escala e o afastamento da borda não acompanhassem.
+	// Isso é estado do grafo Pixi, não estado derivado do React: este efeito
+	// já empurra o viewport para o mundo, e só aqui a alça é reposicionada —
+	// apenas quando o zoom muda. Pan não mexe nela, e os tokens não são
+	// reconstruídos.
 	useEffect(() => {
 		if (!rendererReady) return;
 		if (!worldContainerRef.current) return;
 		worldContainerRef.current.position.set(viewport.x, viewport.y);
 		worldContainerRef.current.scale.set(viewport.scale);
+		if (rotateScaleSeenRef.current !== viewport.scale) {
+			rotateScaleSeenRef.current = viewport.scale;
+			layoutRotateHandlesRef.current(viewport.scale);
+		}
 	}, [viewport.x, viewport.y, viewport.scale, rendererReady]);
 
 	// Só os campos que desenham mapa e grid: mexer em nome, névoa ou ordem da
@@ -1320,9 +1420,10 @@ export function VTTCanvas({
 	]);
 
 	// 4. Render Tokens and Auras on the Stage (with exploration visibility & layer isolation)
-	// tokenAppearance e tokenVisibility são a chave de redesenho. x/y e o alvo
-	// remoto ficam de fora: incluí-los destruía o sprite a cada movimento e o
-	// ticker puxava o token de volta para o outro lado.
+	// tokenAppearance, tokenAvatarKey e tokenVisibility são a chave de redesenho.
+	// x/y e o alvo remoto ficam de fora: incluí-los destruía o sprite a cada
+	// movimento e o ticker puxava o token de volta para o outro lado. A foto da
+	// ficha entra só em tokenAvatarKey.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: a chave acima é a dependência; o efeito lê os tokens na hora pelo store.
 	useEffect(() => {
 		if (!rendererReady) return;
@@ -1346,11 +1447,37 @@ export function VTTCanvas({
 		tokenDisplayObjectsRef.current.clear();
 		facingArrowsRef.current.clear();
 		rotateHandlesRef.current.clear();
+		rotateHandleMetaRef.current.clear();
 		stepTweensRef.current.clear();
 
 		const gridSize = scene.gridSize || 70;
 		const foreground = cssVarColor("--foreground", 0xfafafa);
+		const background = cssVarColor("--background", 0x18181b);
 		const hpFill = cssVarColor("--primary", foreground);
+		const liveForHandle = useVTTStore.getState();
+		const rotateAnchorId =
+			liveForHandle.activeTool === "select"
+				? (rotateHandleAnchor(
+						keyboardMovers(
+							selectedTokenIds,
+							liveTokens.map((item) => ({
+								id: item.id,
+								x: item.x,
+								y: item.y,
+								sizeCells: item.sizeCells,
+								isLocked: item.isLocked,
+								canMove:
+									canControlVTTToken(
+										item,
+										user?.id,
+										canManageTokens,
+										characterOwners,
+									) &&
+									canSelectTokenLayer(liveForHandle.activeLayer, item.layer),
+							})),
+						),
+					)?.id ?? null)
+				: null;
 		// Celular/toque: 1 ícone de status maior + "+N" (lido por render, não
 		// por frame).
 		const compactStatus =
@@ -1414,14 +1541,16 @@ export function VTTCanvas({
 			bg.fill({ color: isGMLayer ? 0x2e1065 : 0x18181b });
 			tokenContainer.addChild(bg);
 
-			// Load avatar image or initials placeholder
-			if (token.avatarUrl) {
-				Assets.load(token.avatarUrl)
+			// Foto atual da ficha, com o avatar gravado de reserva.
+			const avatarUrl = shownTokenAvatarUrl(token, tokenAvatarsRef.current);
+			if (avatarUrl) {
+				Assets.load(avatarUrl)
 					.then((tex) => {
 						const sprite = new Sprite(tex);
 						sprite.anchor.set(0.5);
-						sprite.width = tokenRadius * 2;
-						sprite.height = tokenRadius * 2;
+						sprite.scale.set(
+							tokenAvatarCoverScale(tokenRadius * 2, tex.width, tex.height),
+						);
 
 						const mask = new Graphics();
 						mask.circle(0, 0, Math.max(1, tokenRadius - 1 * tokenScale));
@@ -1620,47 +1749,61 @@ export function VTTCanvas({
 				tokenContainer.addChild(elevText);
 			}
 
-			// Alça para girar no toque (e no mouse): fica na borda, na direção que o
-			// token olha. Arrastar ela gira; não começa um movimento.
-			const liveForHandle = useVTTStore.getState();
-			if (
-				isSelected &&
-				canControl &&
-				!token.isLocked &&
-				liveForHandle.activeTool === "select" &&
-				canSelectTokenLayer(liveForHandle.activeLayer, token.layer)
-			) {
-				const scale = liveForHandle.viewport.scale;
-				const safeScale = Number.isFinite(scale) && scale > 0.05 ? scale : 1;
-				const dist = rotateHandleDistance(tokenRadius);
-				const knobR = Math.max(10, 12 / safeScale);
-				const hitR = rotateHandleHitRadius(scale);
-				const knobColor = cssVarColor("--primary", foreground);
+			// Uma alça, no primeiro token que o teclado já giraria. Desenhada em px
+			// de tela; `layoutRotateHandles` acerta escala, posição e hit no zoom.
+			if (token.id === rotateAnchorId) {
+				const outerRadius = rotateHandleOuterRadius(tokenRadius, hasStatusRow);
 				const handle = new Container();
 				handle.eventMode = "static";
 				handle.cursor = "grab";
 				handle.label = "rotate-handle";
 				handle.rotation = facingRadians(token);
-				handle.hitArea = new Circle(0, -dist, hitR);
+				const edge = new Container();
+				edge.eventMode = "none";
+				edge.label = "rotate-edge";
 				const graphic = new Graphics();
-				graphic.moveTo(0, -tokenRadius);
-				graphic.lineTo(0, -dist);
+				graphic.eventMode = "none";
+				graphic.moveTo(0, 0);
+				graphic.lineTo(0, -ROTATE_HANDLE_GAP_PX);
 				graphic.stroke({
-					width: Math.max(1.5, 2 / safeScale),
-					color: knobColor,
-					alpha: 0.9,
+					width: ROTATE_HANDLE_STEM_PX,
+					color: foreground,
+					alpha: 0.75,
 					cap: "round",
 				});
-				graphic.circle(0, -dist, knobR);
-				graphic.fill({ color: knobColor });
-				graphic.circle(0, -dist, Math.max(3, knobR * 0.35));
+				graphic.circle(
+					0,
+					-ROTATE_HANDLE_GAP_PX,
+					ROTATE_HANDLE_KNOB_PX / 2 + ROTATE_HANDLE_OUTLINE_PX,
+				);
+				graphic.fill({ color: background });
+				graphic.circle(0, -ROTATE_HANDLE_GAP_PX, ROTATE_HANDLE_KNOB_PX / 2);
 				graphic.fill({ color: foreground });
-				handle.addChild(graphic);
+				edge.addChild(graphic);
+				handle.addChild(edge);
 				handle.on("pointerdown", (ev) => {
-					ev.stopPropagation();
+					const live = useVTTStore.getState();
+					const current = live.tokens.find((item) => item.id === token.id);
+					const local = ev.getLocalPosition(tokenContainer);
+					if (
+						pointerHitsRotateHandleScreen(
+							local.x,
+							local.y,
+							current?.rotation ?? 0,
+							outerRadius,
+							live.viewport.scale,
+							ev.pointerType,
+						)
+					) {
+						ev.stopPropagation();
+					}
 				});
 				tokenContainer.addChild(handle);
 				rotateHandlesRef.current.set(token.id, handle);
+				rotateHandleMetaRef.current.set(token.id, {
+					outer: outerRadius,
+					edge,
+				});
 			}
 
 			// Tooltip do DS com os status (DOM, fora do canvas): só marca qual
@@ -1705,13 +1848,16 @@ export function VTTCanvas({
 					!token.isLocked
 				) {
 					const local = e.getLocalPosition(tokenContainer);
+					const spinning = live.tokens.find((item) => item.id === token.id);
 					if (
-						pointerHitsRotateHandle(
+						token.id === rotateAnchorId &&
+						pointerHitsRotateHandleScreen(
 							local.x,
 							local.y,
-							token.rotation ?? 0,
-							tokenRadius,
-							rotateHandleHitRadius(live.viewport.scale),
+							spinning?.rotation ?? token.rotation ?? 0,
+							rotateHandleOuterRadius(tokenRadius, hasStatusRow),
+							live.viewport.scale,
+							e.pointerType,
 						)
 					) {
 						e.stopPropagation();
@@ -1823,12 +1969,16 @@ export function VTTCanvas({
 			}
 		}
 		// Containers novos: o anel antigo ficou no container descartado.
+		// A alça acabou de ser desenhada em px de tela; o zoom atual ainda não
+		// passou por este rebuild, então a escala/posição/hit entram aqui.
+		layoutRotateHandlesRef.current(useVTTStore.getState().viewport.scale);
 		auraPoseRef.current = "";
 		paintAurasRef.current();
 		paintTurnRingRef.current();
 	}, [
 		rendererReady,
 		tokenAppearance,
+		tokenAvatarKey,
 		tokenVisibility,
 		characterOwners,
 		user?.id,
@@ -2303,9 +2453,12 @@ export function VTTCanvas({
 		exploredVersion,
 	]);
 
-	// Paredes só aparecem para o mestre, na camada do mestre (a ferramenta Parede
-	// já leva para ela). Portas são do mapa: todo mundo vê, abaixo da névoa.
-	const showWalls = isGM && activeLayer === "gm";
+	// A arandela também mostra as paredes para o mestre durante a colocação.
+	const lightDrawShape = useVTTStore((s) => s.lightDrawShape);
+	const showWalls =
+		isGM &&
+		(activeLayer === "gm" ||
+			(activeTool === "light" && lightDrawShape === "sconce"));
 	useEffect(() => {
 		if (!rendererReady || !wallsLayerRef.current) return;
 		drawWalls(wallsLayerRef.current, showWalls ? walls : [], selectedWallIds);
@@ -2313,6 +2466,10 @@ export function VTTCanvas({
 
 	// Áreas de luz: o mestre as vê com a ferramenta Luz ou na camada do mestre.
 	const lightSelectedId = useVTTStore((s) => s.selectedLightZoneId);
+	useEffect(() => {
+		if (!rendererReady) return;
+		lightSourcesRef.current?.update(lightZones, blockers);
+	}, [rendererReady, lightZones, blockers]);
 	const lightDraftPoints = useVTTStore((s) => s.lightDraft);
 	const lightDrawLevel = useVTTStore((s) => s.lightDrawLevel);
 	const showLightZones =
@@ -2333,7 +2490,11 @@ export function VTTCanvas({
 	useEffect(() => {
 		const layer = lightPreviewLayerRef.current;
 		if (!rendererReady || !layer) return;
-		if (lightDraftPoints.length === 0) {
+		if (
+			activeTool !== "light" ||
+			lightDrawShape !== "polygon" ||
+			lightDraftPoints.length === 0
+		) {
 			lightCursorRef.current = null;
 			layer.clear();
 			return;
@@ -2343,7 +2504,13 @@ export function VTTCanvas({
 			points: lightDraftPoints,
 			cursor: lightCursorRef.current,
 		});
-	}, [lightDraftPoints, lightDrawLevel, rendererReady]);
+	}, [
+		activeTool,
+		lightDraftPoints,
+		lightDrawLevel,
+		lightDrawShape,
+		rendererReady,
+	]);
 
 	// 7d. Prévia da polilinha (os pontos fixos; o trecho até o cursor é
 	// atualizado direto no pointermove, sem passar pelo React).
@@ -2665,6 +2832,78 @@ export function VTTCanvas({
 			if (e.code === "AltLeft" || e.code === "AltRight") {
 				isAltHeldRef.current = true;
 			}
+			const liveKeys = useVTTStore.getState();
+			const clipAction = tokenClipboardAction(e, {
+				canManage: liveKeys.isGM || liveKeys.isCoGM,
+				selectedCount: liveKeys.selectedTokenIds.length,
+				clipboardCount: liveKeys.tokenClipboard?.length ?? 0,
+			});
+			if (clipAction === "copy") {
+				const characters = useRPGStore.getState().characters;
+				const copied = buildTokenClipboard(
+					liveKeys.selectedTokenIds,
+					liveKeys.tokens,
+					(characterId) =>
+						characterSheetOwnsHp(
+							characters.find((character) => character.id === characterId),
+						),
+					(token) => {
+						const clone = liveKeys.tokenSheets?.[token.id];
+						if (clone) return tokenSheetCharacter(clone);
+						return characters.find(
+							(character) => character.id === token.characterId,
+						);
+					},
+				);
+				if (copied.length > 0) {
+					e.preventDefault();
+					liveKeys.setTokenClipboard(copied);
+				}
+				return;
+			}
+			if (clipAction === "paste" && scene && onPasteTokensRef.current) {
+				e.preventDefault();
+				const grid = {
+					gridType: scene.gridType,
+					gridSize: scene.gridSize,
+					origin: gridOrigin,
+					bounds: { width: scene.width, height: scene.height },
+				};
+				pasteQueueRef.current = pasteQueueRef.current
+					.then(async () => {
+						const live = useVTTStore.getState();
+						const clip = live.tokenClipboard;
+						if (!clip || clip.length === 0 || live.activeSceneId !== scene.id)
+							return;
+						const plan = planTokenPaste(clip, live.tokens, grid);
+						if (plan.spawns.length === 0) return;
+						const paste = onPasteTokensRef.current;
+						if (!paste) return;
+						if ((await paste(plan.spawns)) !== false) {
+							const latest = useVTTStore.getState();
+							if (latest.tokenClipboard === clip)
+								latest.setTokenClipboard(plan.nextClipboard);
+						}
+					})
+					.catch(() => {
+						// Quem grava já mostrou o erro. A área interna fica onde estava.
+					});
+				return;
+			}
+			if (
+				(liveKeys.isGM || liveKeys.isCoGM) &&
+				requestDeleteTokensRef.current &&
+				shouldConfirmTokenDelete({
+					key: e.key,
+					tool: activeTool,
+					blocked: blocked || typing,
+					count: liveKeys.selectedTokenIds.length,
+				})
+			) {
+				e.preventDefault();
+				if (!e.repeat) requestDeleteTokensRef.current();
+				return;
+			}
 			// Tool shortcuts (V/H/R/G/T/F) live in VTTToolbar; only Escape here.
 			if (typing) return;
 			// Setas: movem os tokens selecionados uma casa (juntos, se forem vários),
@@ -2778,7 +3017,10 @@ export function VTTCanvas({
 				if (onBroadcastTemplate) onBroadcastTemplate(null);
 			}
 			const live = useVTTStore.getState();
-			if (!(live.activeTool === "wall" && live.selectedWallIds.length > 0)) {
+			if (
+				!blocked &&
+				!(live.activeTool === "wall" && live.selectedWallIds.length > 0)
+			) {
 				const selected =
 					live.placedTemplates.find(
 						(template) => template.id === live.selectedTemplateId,
@@ -2924,33 +3166,42 @@ export function VTTCanvas({
 				return;
 			}
 
-			// Alça de giro: arrastar gira os selecionados no lugar. Não move.
+			// Alça de giro: uma só, no primeiro que o teclado já giraria. Arrastar
+			// gira os selecionados no lugar. Não move.
 			if (isLeftClick && activeTool === "select" && scene) {
 				const movers = keyboardTargets();
+				const anchor = movers[0];
 				const tokensNow = useVTTStore.getState().tokens;
-				const grabbed = movers.find((member) => {
-					const token = tokensNow.find((item) => item.id === member.id);
-					return (
-						token &&
-						pointerHitsRotateHandleWorld(
-							token,
-							worldPoint,
-							scene.gridSize || 70,
+				const token = anchor
+					? tokensNow.find((item) => item.id === anchor.id)
+					: undefined;
+				if (anchor && token) {
+					const grid = scene.gridSize || 70;
+					const radius = (token.sizeCells * grid) / 2;
+					const hasStatus =
+						summarizeConditions(token.conditions).visible.length > 0;
+					if (
+						pointerHitsRotateHandleScreen(
+							worldPoint.x - token.x,
+							worldPoint.y - token.y,
+							token.rotation ?? 0,
+							rotateHandleOuterRadius(radius, hasStatus),
 							viewport.scale,
+							e.pointerType,
 						)
-					);
-				});
-				if (grabbed) {
-					rotateDragRef.current = {
-						pointerId: e.pointerId,
-						grabbedId: grabbed.id,
-						starts: movers.map((member) => ({
-							id: member.id,
-							rotation:
-								tokensNow.find((item) => item.id === member.id)?.rotation ?? 0,
-						})),
-					};
-					return;
+					) {
+						rotateDragRef.current = {
+							pointerId: e.pointerId,
+							grabbedId: anchor.id,
+							starts: movers.map((member) => ({
+								id: member.id,
+								rotation:
+									tokensNow.find((item) => item.id === member.id)?.rotation ??
+									0,
+							})),
+						};
+						return;
+					}
 				}
 			}
 
@@ -3037,7 +3288,11 @@ export function VTTCanvas({
 				const store = useVTTStore.getState();
 				const mode = store.lightDrawShape;
 				if (mode === "select") {
-					const hit = zoneAt(worldPoint, store.lightZones);
+					const hit = zoneAt(
+						worldPoint,
+						store.lightZones,
+						Math.max(18, 18 / store.viewport.scale),
+					);
 					store.setSelectedLightZoneId(hit ? hit.id : null);
 					return;
 				}
@@ -3062,7 +3317,22 @@ export function VTTCanvas({
 					store.setSelectedLightZoneId(null);
 					return;
 				}
-				lightDragRef.current = { x: worldPoint.x, y: worldPoint.y };
+				const mount =
+					mode === "sconce"
+						? findSconceMount(store.walls, worldPoint, store.viewport.scale)
+						: null;
+				if (mode === "sconce" && !mount) {
+					showToast("info", {
+						title: "Coloque a arandela perto de uma parede da cena",
+					});
+					return;
+				}
+				lightDragRef.current = {
+					x: worldPoint.x,
+					y: worldPoint.y,
+					mode,
+					mount: mount ?? undefined,
+				};
 				store.setSelectedLightZoneId(null);
 				return;
 			}
@@ -3230,13 +3500,19 @@ export function VTTCanvas({
 			}
 
 			if (activeTool === "template" && isLeftClick && scene) {
-				const hit = spellTemplateIdAtPoint(
-					committedSpellTemplates(),
-					worldPoint,
-					scene.gridSize,
+				// Clique cria um molde novo mesmo em cima de outro; Shift+clique seleciona.
+				const press = templateToolPress(
+					e.shiftKey
+						? spellTemplateIdAtPoint(
+								committedSpellTemplates(),
+								worldPoint,
+								scene.gridSize,
+							)
+						: null,
+					e.shiftKey,
 				);
-				if (hit) {
-					useVTTStore.getState().setSelectedTemplateId(hit);
+				if (press.kind === "select") {
+					useVTTStore.getState().setSelectedTemplateId(press.templateId);
 					templateStartRef.current = null;
 					return;
 				}
@@ -3368,16 +3644,35 @@ export function VTTCanvas({
 			if (activeTool === "light" && isGM && lightPreviewLayerRef.current) {
 				const store = useVTTStore.getState();
 				const mode = store.lightDrawShape;
-				if ((mode === "circle" || mode === "rect") && lightDragRef.current) {
-					const geometry = geometryFromDrag(
-						mode,
-						lightDragRef.current,
-						worldPoint,
-					);
+				const sourceMode = isLightSourceMode(mode);
+				const start = lightDragRef.current;
+				if (
+					(mode === "circle" || mode === "rect" || sourceMode) &&
+					start?.mode === mode
+				) {
+					const geometry = sourceMode
+						? sourceFromDrag(
+								mode,
+								start,
+								worldPoint,
+								scene?.gridSize || 70,
+								start.mount,
+							)
+						: geometryFromDrag(mode, start, worldPoint);
 					drawLightPreview(
 						lightPreviewLayerRef.current,
-						store.lightDrawLevel,
+						sourceMode ? "bright" : store.lightDrawLevel,
 						geometry ? { kind: "geometry", geometry } : null,
+					);
+				} else if (mode === "sconce") {
+					const mount =
+						e.target instanceof Node && container.contains(e.target)
+							? findSconceMount(store.walls, worldPoint, store.viewport.scale)
+							: null;
+					drawLightPreview(
+						lightPreviewLayerRef.current,
+						"bright",
+						mount ? { kind: "sconce", mount } : null,
 					);
 				} else if (mode === "polygon" && store.lightDraft.length > 0) {
 					lightCursorRef.current = { x: worldPoint.x, y: worldPoint.y };
@@ -3593,7 +3888,15 @@ export function VTTCanvas({
 						if (dragged)
 							syncDragGhost(
 								ghostLayer,
-								dragged,
+								{
+									id: dragged.id,
+									name: dragged.name,
+									sizeCells: dragged.sizeCells,
+									avatarUrl: shownTokenAvatarUrl(
+										dragged,
+										tokenAvatarsRef.current,
+									),
+								},
 								member.x,
 								member.y,
 								scene.gridSize || 70,
@@ -3698,20 +4001,32 @@ export function VTTCanvas({
 				lightPreviewLayerRef.current?.clear();
 				const store = useVTTStore.getState();
 				const mode = store.lightDrawShape;
+				const sourceMode = isLightSourceMode(mode);
 				if (
 					e.type !== "pointercancel" &&
 					store.activeTool === "light" &&
 					store.isGM &&
-					(mode === "circle" || mode === "rect")
+					start.mode === mode &&
+					(mode === "circle" || mode === "rect" || sourceMode)
 				) {
-					const geometry = geometryFromDrag(
-						mode,
-						start,
-						screenToWorld(e.clientX, e.clientY),
-					);
+					const end = screenToWorld(e.clientX, e.clientY);
+					const geometry = sourceMode
+						? sourceFromDrag(
+								mode,
+								start,
+								end,
+								scene?.gridSize || 70,
+								start.mount,
+							)
+						: geometryFromDrag(mode, start, end);
 					if (geometry) {
-						void createLightZone(geometry, store.lightDrawLevel).then((id) => {
-							if (id) useVTTStore.getState().setSelectedLightZoneId(id);
+						void createLightZone(
+							geometry,
+							sourceMode ? "bright" : store.lightDrawLevel,
+						).then((id) => {
+							const live = useVTTStore.getState();
+							if (id && live.activeSceneId === store.activeSceneId)
+								live.setSelectedLightZoneId(id);
 						});
 					}
 				}
@@ -4048,6 +4363,7 @@ export function VTTCanvas({
 		<div className="absolute inset-0 h-full w-full">
 			<div
 				ref={containerRef}
+				data-vtt-canvas=""
 				className="absolute inset-0 h-full w-full touch-none select-none overflow-hidden bg-background"
 			/>
 			<div

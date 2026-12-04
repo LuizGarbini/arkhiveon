@@ -169,10 +169,10 @@ export function snapWallPoint(
 	};
 }
 
-export function distanceToSegment(
+export function pointOnWall(
 	p: WallPoint,
 	w: Pick<VTTWall, "x1" | "y1" | "x2" | "y2">,
-): number {
+): WallPoint {
 	const dx = w.x2 - w.x1;
 	const dy = w.y2 - w.y1;
 	const len2 = dx * dx + dy * dy;
@@ -183,7 +183,15 @@ export function distanceToSegment(
 					0,
 					Math.min(1, ((p.x - w.x1) * dx + (p.y - w.y1) * dy) / len2),
 				);
-	return Math.hypot(p.x - (w.x1 + t * dx), p.y - (w.y1 + t * dy));
+	return { x: w.x1 + t * dx, y: w.y1 + t * dy };
+}
+
+export function distanceToSegment(
+	p: WallPoint,
+	w: Pick<VTTWall, "x1" | "y1" | "x2" | "y2">,
+): number {
+	const closest = pointOnWall(p, w);
+	return Math.hypot(p.x - closest.x, p.y - closest.y);
 }
 
 /** Parede mais próxima do ponto dentro da tolerância (no mundo), ou null. */

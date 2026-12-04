@@ -10,6 +10,7 @@ import {
 	calculateHitPointPercentage,
 	calculateProficiencyBonus,
 	characterAttributeScore,
+	describeSpellOrigin,
 	explainArmorClass,
 	explainInitiative,
 	formatModifier,
@@ -25,8 +26,10 @@ import {
 	useRPGStore,
 } from "@/lib/store";
 import { getFeatsLabel, type SYSTEM_CONFIG } from "@/lib/systems";
+import { useCanEditSheet } from "../use-can-edit-sheet";
 import { useCombatStats } from "../use-linked-items";
 import { CombatMetricCard } from "./combat-metric-detail";
+import { SavingThrowBonusEditor } from "./saving-throw-bonus-editor";
 import { SheetConnectionsModule } from "./sheet-connections-module";
 import { FeatRow, InfoRow, SpellRow, TextBlock } from "./ui-primitives";
 import { WeaponAttacksSection } from "./weapon-attacks";
@@ -43,6 +46,7 @@ export function SheetModuleContent({
 	const updateCharacter = useRPGStore((state) => state.updateCharacter);
 	const activeCampaignRole = useActiveCampaignRole();
 	const combat = useCombatStats(character);
+	const canEditSheet = useCanEditSheet(character);
 	const customFields =
 		config.customFields?.filter((f) => f.section === module.kind) || [];
 
@@ -167,6 +171,11 @@ export function SheetModuleContent({
 				proficiencyBonus={character.proficiencyBonus || pb}
 				scores={combat.scores}
 				savesBonus={combat.saves.total}
+				savingThrowActions={
+					canEditSheet && character.system.startsWith("dnd") ? (
+						<SavingThrowBonusEditor character={character} />
+					) : undefined
+				}
 			/>
 		);
 	}
@@ -305,23 +314,33 @@ export function SheetModuleContent({
 
 		return (
 			<div className="space-y-4">
-				<div className="divide-y divide-border/40">
+				<div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
 					<InfoRow
 						label="Habilidade de Conjuração"
 						value={character.spellAbility || "Não informada"}
 					/>
 					<InfoRow
 						label="CD da Magia"
-						value={character.spellSaveDc ? String(character.spellSaveDc) : "-"}
+						value={
+							combat.spellDc.total > 0 || combat.spellDc.parts.length > 0
+								? String(combat.spellDc.total)
+								: "-"
+						}
+						notes={combat.spellDc.parts.map((part) =>
+							describeSpellOrigin("dc", part),
+						)}
 					/>
 					<InfoRow
 						label="Bônus de Ataque Mágico"
 						value={
 							character.spellAttackBonus !== undefined &&
 							character.spellAttackBonus !== null
-								? formatModifier(character.spellAttackBonus)
+								? formatModifier(combat.spellAttack.total)
 								: "-"
 						}
+						notes={combat.spellAttack.parts.map((part) =>
+							describeSpellOrigin("attack", part),
+						)}
 					/>
 					{customFields.map((field) => (
 						<InfoRow

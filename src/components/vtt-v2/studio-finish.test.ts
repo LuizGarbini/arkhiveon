@@ -1,0 +1,112 @@
+import { describe, expect, it } from "vitest";
+import { buildTerrainFinish, varyTerrainArea } from "./studio-finish";
+import { createFinishDraft } from "./studio-finish-drafts";
+import { makeMap, resizeStudioMap, type Tiles } from "./studio-model";
+
+describe("acabamento de terreno", () => {
+	it("encontra a margem e separa a borda da ponte da terra", () => {
+		const tiles: Tiles = {
+			"0,0": "dirt",
+			"1,0": "water",
+			"2,0": "wood",
+			"1,1": "water",
+		};
+		const finish = buildTerrainFinish(
+			{ width: 3, height: 2, tiles },
+			{ style: "harbor", seed: 13 },
+		);
+		expect(
+			finish.edges.map(({ kind, col, row, side }) => [kind, col, row, side]),
+		).toEqual([
+			["shore", 1, 0, "west"],
+			["bridge", 1, 0, "east"],
+		]);
+		expect(finish.water).toContainEqual({ col: 1, row: 1 });
+		expect(finish.water).not.toContainEqual({ col: 2, row: 0 });
+	});
+
+	it("repete a variação com a mesma semente e preserva os pincéis", () => {
+		const tiles: Tiles = {
+			"0,0": "grass",
+			"1,0": "dirt",
+			"2,0": "wall",
+			"3,0": "door",
+		};
+		const map = { width: 4, height: 1, tiles };
+		const first = buildTerrainFinish(map, { style: "cavern", seed: 7 });
+		expect(first).toEqual(
+			buildTerrainFinish(map, { style: "cavern", seed: 7 }),
+		);
+		expect(first.edges).toContainEqual(
+			expect.objectContaining({ kind: "path", col: 1, side: "west" }),
+		);
+		expect(first.cells).not.toEqual(
+			buildTerrainFinish(map, { style: "cavern", seed: 8 }).cells,
+		);
+		expect(tiles).toEqual({
+			"0,0": "grass",
+			"1,0": "dirt",
+			"2,0": "wall",
+			"3,0": "door",
+		});
+	});
+
+	it("faz outra variação só no trecho escolhido", () => {
+		const map = {
+			width: 3,
+			height: 1,
+			tiles: { "0,0": "grass", "1,0": "dirt", "2,0": "floor" } satisfies Tiles,
+		};
+		const finish = { style: "harbor", seed: 1 } as const;
+		const first = buildTerrainFinish(map, finish);
+		const varied = varyTerrainArea(
+			finish,
+			map.tiles,
+			{ col: 1, row: 0 },
+			{ col: 1, row: 0 },
+		);
+		const second = buildTerrainFinish(map, varied);
+		expect(second.cells[0]).toEqual(first.cells[0]);
+		expect(second.cells[1].variant).not.toEqual(first.cells[1].variant);
+		expect(second.cells[2]).toEqual(first.cells[2]);
+		expect(
+			varyTerrainArea(
+				finish,
+				map.tiles,
+				{ col: 0, row: 4 },
+				{ col: 4, row: 4 },
+			),
+		).toBe(finish);
+	});
+
+	it("amplia pela direita e por baixo sem mover objetos, portas, efeitos ou terreno na grade", () => {
+		const map = createFinishDraft("harbor");
+		const point = { x: 0.25, y: 0.5 };
+		map.doors = [
+			{ id: "door", label: "Saída", point, target: { mapId: "another" } },
+		];
+		map.token = point;
+		const larger = resizeStudioMap(map, 64, 44);
+		expect(larger?.tiles).toBe(map.tiles);
+		expect(larger?.token).toEqual({ x: 0.125, y: 0.25 });
+		expect(larger?.doors?.[0].point).toEqual(larger?.token);
+		expect(larger?.props[0].point.x).toBe(map.props[0].point.x / 2);
+		expect(larger?.effects[0].points[0].y).toBe(map.effects[0].points[0].y / 2);
+		expect(resizeStudioMap(map, 20, 20)).toBeNull();
+		expect(
+			resizeStudioMap({ ...makeMap("Arte"), background: "image.webp" }, 34, 24),
+		).toBeNull();
+	});
+
+	it("encontra margens em ambos os rascunhos e mantém travessias editáveis", () => {
+		for (const style of ["harbor", "cavern"] as const) {
+			const map = createFinishDraft(style);
+			const finish = buildTerrainFinish(map, { style, seed: 7 });
+			expect(finish.water.length).toBeGreaterThan(20);
+			expect(finish.edges.some(({ kind }) => kind === "shore")).toBe(true);
+			expect(finish.edges.some(({ kind }) => kind === "bridge")).toBe(true);
+			expect(map.finish).toBeUndefined();
+			expect(map.background).toBeUndefined();
+		}
+	});
+});

@@ -1,10 +1,13 @@
 import { Link } from "@tanstack/react-router";
 import {
 	ArrowLeft,
+	ArrowUpRight,
 	BookOpen,
 	Compass,
+	Ellipsis,
 	Eye,
 	FolderPlus,
+	Pencil,
 	Plus,
 	Sparkles,
 	Trash2,
@@ -19,6 +22,12 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Field } from "@/components/ui/form-tabs";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
@@ -29,6 +38,7 @@ import {
 	type VTTMapImage,
 } from "@/components/vtt/vtt-map-dropzone";
 import { VTTPresenceBar } from "@/components/vtt/vtt-presence-bar";
+import { VTTSceneEditDialog } from "@/components/vtt/vtt-scene-edit-dialog";
 import { cn } from "@/lib/utils";
 import { nearestScrollLeft } from "@/lib/vtt/scene-bar-scroll";
 import { newSceneId } from "@/lib/vtt/scene-create";
@@ -48,6 +58,10 @@ interface VTTSceneBarProps {
 	onCreateScene: (sceneData: Partial<VTTScene>) => Promise<void>;
 	onActivateScene: (sceneId: string) => Promise<void>;
 	onDeleteScene: (sceneId: string) => Promise<void>;
+	onEditScene: (
+		sceneId: string,
+		updates: Partial<VTTScene>,
+	) => Promise<boolean>;
 	onCreateFolder: (input: { id: string; name: string }) => Promise<void>;
 	onRenameFolder: (folderId: string, name: string) => Promise<void>;
 	onDeleteFolder: (folderId: string) => Promise<void>;
@@ -62,6 +76,7 @@ export function VTTSceneBar({
 	onCreateScene,
 	onActivateScene,
 	onDeleteScene,
+	onEditScene,
 	onCreateFolder,
 	onRenameFolder,
 	onDeleteFolder,
@@ -89,6 +104,7 @@ export function VTTSceneBar({
 	const [isActivating, setIsActivating] = useState(false);
 	// Scene waiting for the GM to confirm its deletion.
 	const [sceneToDelete, setSceneToDelete] = useState<VTTScene | null>(null);
+	const [sceneToEdit, setSceneToEdit] = useState<VTTScene | null>(null);
 	const [isDeleting, setIsDeleting] = useState(false);
 	const [deleteError, setDeleteError] = useState<string | null>(null);
 	const [createFolderOpen, setCreateFolderOpen] = useState(false);
@@ -360,6 +376,38 @@ export function VTTSceneBar({
 						<div className="hidden lg:block">
 							<VTTPresenceBar onFocusPoint={onFocusPoint} />
 						</div>
+						<DropdownMenu>
+							<DropdownMenuTrigger
+								render={
+									<Button
+										variant="ghost"
+										size="icon-touch"
+										className="rounded-xl text-muted-foreground"
+										aria-label="Mais opções da mesa"
+									/>
+								}
+							>
+								<Ellipsis />
+							</DropdownMenuTrigger>
+							<DropdownMenuContent align="end" className="w-52">
+								<DropdownMenuItem
+									render={
+										<a
+											href={`/vtt-v2.html?campanha=${encodeURIComponent(campaignId)}`}
+											aria-label="Testar VTT v2 Beta em nova aba"
+											target="_blank"
+											rel="noopener noreferrer"
+										>
+											<span>Testar VTT v2</span>
+											<span className="rounded bg-primary/10 px-1 py-0.5 text-xs text-primary">
+												Beta
+											</span>
+											<ArrowUpRight className="ml-auto" aria-hidden />
+										</a>
+									}
+								/>
+							</DropdownMenuContent>
+						</DropdownMenu>
 						{isGM && (
 							<Button
 								variant="outline"
@@ -459,6 +507,19 @@ export function VTTSceneBar({
 							)}
 							{activeScene && (
 								<Button
+									type="button"
+									variant="outline"
+									aria-label="Editar cena"
+									aria-haspopup="dialog"
+									className="size-11 shrink-0 rounded-xl px-0 lg:w-auto lg:px-3"
+									onClick={() => setSceneToEdit(activeScene)}
+								>
+									<Pencil className="size-4" />
+									<span className="hidden lg:inline">Editar</span>
+								</Button>
+							)}
+							{activeScene && (
+								<Button
 									variant="outline"
 									aria-label="Excluir cena"
 									className="size-11 shrink-0 rounded-xl px-0 lg:w-auto lg:px-3"
@@ -510,6 +571,14 @@ export function VTTSceneBar({
 					</p>
 				)}
 			</header>
+
+			{isGM && sceneToEdit && (
+				<VTTSceneEditDialog
+					scene={sceneToEdit}
+					onSave={onEditScene}
+					onClose={() => setSceneToEdit(null)}
+				/>
+			)}
 
 			<Dialog
 				open={createFolderOpen}
@@ -780,7 +849,7 @@ export function VTTSceneBar({
 									onChange={(e) =>
 										setNewGridType(e.target.value as VTTGridType)
 									}
-									className="h-11 text-base"
+									className="h-[44px] min-h-[44px] text-base"
 								>
 									<option value="square">Quadrado (Padrão)</option>
 									<option value="hex_pointy">Hexagonal (Pontudo)</option>
@@ -819,7 +888,7 @@ export function VTTSceneBar({
 									onChange={(e) =>
 										setNewScaleUnit(e.target.value as VTTGridScaleUnit)
 									}
-									className="h-11 text-base"
+									className="h-[44px] min-h-[44px] text-base"
 								>
 									<option value="m">Metros (m)</option>
 									<option value="ft">Pés (ft)</option>

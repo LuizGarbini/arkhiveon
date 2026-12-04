@@ -95,7 +95,7 @@ function nextTableResources(
 }
 
 /** O que cada mudança vira na ficha local. */
-function toPatch(
+export function characterResourcePatch(
 	character: Character,
 	changes: ResourceChanges,
 ): Partial<Character> {
@@ -222,7 +222,21 @@ export async function saveCharacterResources(input: {
 	const changes = changedResources(existing, input.changes);
 	if (KEYS.every((k) => changes[k] === undefined)) return { ok: true };
 
-	const patch = toPatch(existing, changes);
+	const patch = characterResourcePatch(existing, changes);
+	if (input.isStaff) {
+		// updateCharacter applies and rolls back its own optimistic patch. If
+		// applied here first, the store sees no changes and skips the write.
+		try {
+			await (input.update ?? useRPGStore.getState().updateCharacter)(
+				input.characterId,
+				patch,
+			);
+			return { ok: true };
+		} catch (error) {
+			return toFailure(error);
+		}
+	}
+
 	const previous: Partial<Character> = {};
 	for (const key of Object.keys(patch) as (keyof Character)[]) {
 		(previous as Record<string, unknown>)[key] = existing[key];
@@ -230,17 +244,10 @@ export async function saveCharacterResources(input: {
 	applyLocal(input.characterId, patch);
 
 	try {
-		if (input.isStaff) {
-			await (input.update ?? useRPGStore.getState().updateCharacter)(
-				input.characterId,
-				patch,
-			);
-		} else {
-			await (input.rpc ?? callRpc)({
-				p_character_id: input.characterId,
-				p_changes: changes as unknown as Json,
-			});
-		}
+		await (input.rpc ?? callRpc)({
+			p_character_id: input.characterId,
+			p_changes: changes as unknown as Json,
+		});
 		return { ok: true };
 	} catch (error) {
 		const now = useRPGStore

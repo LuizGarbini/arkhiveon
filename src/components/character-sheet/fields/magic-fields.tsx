@@ -1,11 +1,13 @@
 import { BookOpen, Sparkles, Trash } from "lucide-react";
 import { useState } from "react";
 import { useWatch } from "react-hook-form";
+import { HelpText } from "@/components/item-form/item-form-controls";
 import { SpellSearchDialog } from "@/components/spell-search-dialog";
 import { Button } from "@/components/ui/button";
 import { Field, FormSection } from "@/components/ui/form-tabs";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { sameSpell } from "@/lib/spell-catalog";
 import type { Spell } from "@/lib/store";
 import type { SystemConfig } from "@/lib/systems";
 import type {
@@ -33,9 +35,7 @@ export function MagicFields({
 	const legacySpells = useWatch({ control, name: "spells" }) || "";
 
 	const handleSelectSpell = (spell: Spell) => {
-		if (
-			spellsList.some((s) => s.name.toLowerCase() === spell.name.toLowerCase())
-		) {
+		if (spellsList.some((s) => sameSpell(s, spell))) {
 			return;
 		}
 		setValue("spellsList", [...spellsList, spell]);
@@ -95,6 +95,9 @@ export function MagicFields({
 				>
 					<Input placeholder="Nv1: 4 / Nv2: 3..." {...register("spellSlots")} />
 				</Field>
+				<div className="sm:col-span-3">
+					<HelpText>Bônus de itens equipados somam à parte.</HelpText>
+				</div>
 			</div>
 
 			<div className="space-y-4 border-t border-border/40 pt-4">

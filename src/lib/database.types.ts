@@ -117,7 +117,7 @@ export type Database = {
 					size_bytes: number;
 					status: string;
 					title: string;
-					uploaded_by: string;
+					uploaded_by: string | null;
 				};
 				Insert: {
 					campaign_id: string;
@@ -129,7 +129,7 @@ export type Database = {
 					size_bytes: number;
 					status?: string;
 					title: string;
-					uploaded_by: string;
+					uploaded_by?: string | null;
 				};
 				Update: {
 					campaign_id?: string;
@@ -141,7 +141,7 @@ export type Database = {
 					size_bytes?: number;
 					status?: string;
 					title?: string;
-					uploaded_by?: string;
+					uploaded_by?: string | null;
 				};
 				Relationships: [
 					{
@@ -1067,9 +1067,64 @@ export type Database = {
 				};
 				Relationships: [];
 			};
+			storage_objects: {
+				Row: {
+					bucket: string;
+					campaign_id: string | null;
+					created_at: string;
+					id: string;
+					kind: string;
+					owner_id: string;
+					r2_key: string;
+					ready_at: string | null;
+					size_bytes: number;
+					status: string;
+					uploaded_by: string | null;
+				};
+				Insert: {
+					bucket: string;
+					campaign_id?: string | null;
+					created_at?: string;
+					id?: string;
+					kind: string;
+					owner_id: string;
+					r2_key: string;
+					ready_at?: string | null;
+					size_bytes: number;
+					status?: string;
+					uploaded_by?: string | null;
+				};
+				Update: {
+					bucket?: string;
+					campaign_id?: string | null;
+					created_at?: string;
+					id?: string;
+					kind?: string;
+					owner_id?: string;
+					r2_key?: string;
+					ready_at?: string | null;
+					size_bytes?: number;
+					status?: string;
+					uploaded_by?: string | null;
+				};
+				Relationships: [
+					{
+						foreignKeyName: "storage_objects_campaign_id_fkey";
+						columns: ["campaign_id"];
+						isOneToOne: false;
+						referencedRelation: "campaigns";
+						referencedColumns: ["id"];
+					},
+				];
+			};
 			user_plans: {
 				Row: {
 					created_at: string;
+					current_period_end: string | null;
+					over_limit_since: string | null;
+					stripe_customer_id: string | null;
+					stripe_subscription_id: string | null;
+					subscription_status: string | null;
 					last_upload_time: string | null;
 					plan: string;
 					storage_used_bytes: number;
@@ -1078,6 +1133,11 @@ export type Database = {
 				};
 				Insert: {
 					created_at?: string;
+					current_period_end?: string | null;
+					over_limit_since?: string | null;
+					stripe_customer_id?: string | null;
+					stripe_subscription_id?: string | null;
+					subscription_status?: string | null;
 					last_upload_time?: string | null;
 					plan?: string;
 					storage_used_bytes?: number;
@@ -1086,6 +1146,11 @@ export type Database = {
 				};
 				Update: {
 					created_at?: string;
+					current_period_end?: string | null;
+					over_limit_since?: string | null;
+					stripe_customer_id?: string | null;
+					stripe_subscription_id?: string | null;
+					subscription_status?: string | null;
 					last_upload_time?: string | null;
 					plan?: string;
 					storage_used_bytes?: number;
@@ -1353,8 +1418,66 @@ export type Database = {
 					},
 				];
 			};
+			vtt_token_size_presets: {
+				Row: {
+					campaign_id: string;
+					colossal: number;
+					gargantuan: number;
+					huge: number;
+					large: number;
+					medium: number;
+					small: number;
+					tiny: number;
+				};
+				Insert: {
+					campaign_id: string;
+					colossal: number;
+					gargantuan: number;
+					huge: number;
+					large: number;
+					medium: number;
+					small: number;
+					tiny: number;
+				};
+				Update: {
+					campaign_id?: string;
+					colossal?: number;
+					gargantuan?: number;
+					huge?: number;
+					large?: number;
+					medium?: number;
+					small?: number;
+					tiny?: number;
+				};
+				Relationships: [
+					{
+						foreignKeyName: "vtt_token_size_presets_campaign_id_fkey";
+						columns: ["campaign_id"];
+						isOneToOne: true;
+						referencedRelation: "campaigns";
+						referencedColumns: ["id"];
+					},
+				];
+			};
+			vtt_token_sheets: {
+				Row: {
+					token_id: string;
+					scene_id: string;
+					data: Json;
+					updated_at: string;
+				};
+				Insert: {
+					token_id: string;
+					scene_id: string;
+					data: Json;
+					updated_at?: string;
+				};
+				Update: { data?: Json; updated_at?: string };
+				Relationships: [];
+			};
 			vtt_tokens: {
 				Row: {
+					has_independent_sheet?: boolean;
 					auras: Json;
 					avatar_url: string | null;
 					character_id: string | null;
@@ -1365,6 +1488,7 @@ export type Database = {
 					hp_current: number | null;
 					hp_max: number | null;
 					temp_hp: number | null;
+					placed_by: string | null;
 					id: string;
 					is_hidden: boolean;
 					is_locked: boolean;
@@ -1380,6 +1504,7 @@ export type Database = {
 					y: number;
 				};
 				Insert: {
+					has_independent_sheet?: boolean;
 					auras?: Json;
 					avatar_url?: string | null;
 					character_id?: string | null;
@@ -1390,6 +1515,7 @@ export type Database = {
 					hp_current?: number | null;
 					hp_max?: number | null;
 					temp_hp?: number | null;
+					placed_by?: string | null;
 					id?: string;
 					is_hidden?: boolean;
 					is_locked?: boolean;
@@ -1405,6 +1531,7 @@ export type Database = {
 					y?: number;
 				};
 				Update: {
+					has_independent_sheet?: boolean;
 					auras?: Json;
 					avatar_url?: string | null;
 					character_id?: string | null;
@@ -1415,6 +1542,7 @@ export type Database = {
 					hp_current?: number | null;
 					hp_max?: number | null;
 					temp_hp?: number | null;
+					placed_by?: string | null;
 					id?: string;
 					is_hidden?: boolean;
 					is_locked?: boolean;
@@ -1893,6 +2021,20 @@ export type Database = {
 				Returns: string;
 			};
 			publish_scene: { Args: { p_scene_id: string }; Returns: string };
+			vtt_remove_combatant: {
+				Args: { p_combatant_id: string; p_scene_id: string };
+				Returns: { round: number | null; turn_id: string | null }[];
+			};
+			vtt_place_token: {
+				Args: {
+					p_scene_id: string;
+					p_character_id?: string | null;
+					p_npc_id?: string | null;
+					p_x?: number;
+					p_y?: number;
+				};
+				Returns: Database["public"]["Tables"]["vtt_tokens"]["Row"];
+			};
 			scale_scene_geometry: {
 				Args: { p_factor: number; p_scene_id: string };
 				Returns: undefined;
@@ -1916,6 +2058,19 @@ export type Database = {
 				Args: { p_character_id: string; p_changes: Json };
 				Returns: Json;
 			};
+			patch_character_saving_throw_bonuses: {
+				Args: { p_character_id: string; p_changes: Json };
+				Returns: Json;
+			};
+			patch_own_character_sheet: {
+				Args: {
+					p_character_id: string;
+					p_campaign_id: string;
+					p_changes: Json;
+					p_removed_keys: string[];
+				};
+				Returns: Json;
+			};
 			set_character_resources: {
 				Args: { p_character_id: string; p_changes: Json };
 				Returns: Json;
@@ -1923,6 +2078,14 @@ export type Database = {
 			toggle_wall_door: {
 				Args: { p_wall_id: string; p_open: boolean };
 				Returns: boolean;
+			};
+			create_vtt_token_clone: {
+				Args: { p_token: Json; p_sheet: Json };
+				Returns: Database["public"]["Tables"]["vtt_tokens"]["Row"][];
+			};
+			patch_vtt_token_sheet: {
+				Args: { p_token_id: string; p_patch: Json; p_removed_keys: string[] };
+				Returns: Database["public"]["Tables"]["vtt_token_sheets"]["Row"][];
 			};
 			set_character_vision: {
 				Args: {
@@ -1977,6 +2140,19 @@ export type Database = {
 					new_owner_id: string;
 					previous_owner_id: string;
 				}[];
+			};
+			campaign_storage_summary: {
+				Args: { p_campaign_id: string };
+				Returns: Json;
+			};
+			my_storage_context: {
+				Args: { p_campaign_id?: string | null };
+				Returns: Json;
+			};
+			storage_limit: { Args: { p_plan: string }; Returns: number };
+			storage_payer: {
+				Args: { p_campaign_id: string };
+				Returns: string | null;
 			};
 			user_campaign_role: { Args: { p_campaign_id: string }; Returns: string };
 			user_scene_campaign_role: {

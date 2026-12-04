@@ -11,6 +11,288 @@ export interface UpdateEntry {
 
 export const CHANGELOG_DATA: UpdateEntry[] = [
 	{
+		id: "v1.6.194-excluir-campanha-owner",
+		version: "1.6.194",
+		date: "24/11/2026",
+		title: "O mestre volta a conseguir excluir a campanha",
+		description:
+			"Se você é o dono, excluir a campanha volta a funcionar. Se a exclusão não der certo, o aviso diz que não foi possível excluir e pede para tentar de novo, aparece na frente do diálogo, o botão Excluir fica ocupado para não disparar duas vezes, e o diálogo permanece na frente do menu. Os botões Excluir, Cancelar, o X do diálogo e o fechar do aviso têm 44 pixels.",
+		bullets: [],
+	},
+	{
+		id: "v1.6.193-ds-popover-tooltip-faction",
+		version: "1.6.193",
+		date: "23/11/2026",
+		title: "Pop-ups sólidos e seletores de organização com ícones",
+		description:
+			"Os cartões flutuantes e as dicas do app passam a ter fundo sólido, sem o vidro embaçado. No cadastro de organizações, as listas de categoria, patrono e linhagem usam o seletor padrão com ícones, e o botão de filtro Todos (Tipo) das listas fica com 44 pixels.",
+		bullets: [],
+	},
+	{
+		id: "v1.6.192-biblioteca-grade",
+		version: "1.6.192",
+		date: "23/11/2026",
+		title: "A Biblioteca ganha visão em grade",
+		description:
+			"Na Biblioteca você alterna entre Lista e Grade. Se a campanha já tem alguma capa pronta, a Grade abre por padrão; senão, abre em Lista. A sua escolha fica lembrada neste navegador. O título da capa corta em duas linhas, o anel de foco aparece por fora da capa, o botão de ações e o seletor Lista/Grade têm 44 pixels, e o esqueleto de carregamento já é o da vista que vai abrir — sem um flash da Lista antes da Grade. A prévia ao passar o mouse na Lista entra numa próxima fatia.",
+		bullets: [],
+	},
+	{
+		id: "v1.6.190-ds-select-popup-solido",
+		version: "1.6.190",
+		date: "23/11/2026",
+		title: "Menus e seletores com fundo sólido e alvos maiores",
+		description:
+			"Os menus e as listas de opção do app passam a ter fundo sólido, sem o vidro embaçado, e cada opção tem altura mínima de 44 pixels também no computador, para ficar mais fácil de acertar. O campo que abre a lista também passa a ter 44 pixels.",
+		bullets: [],
+	},
+	{
+		id: "v1.6.189-biblioteca-backfill-capas",
+		version: "1.6.189",
+		date: "23/11/2026",
+		title: "Script para gerar as capas antigas da Biblioteca",
+		description:
+			"Entra um script local que percorre os PDFs já enviados e tenta montar a capa da primeira página. Por padrão ele só mostra o que faria, sem gravar. No computador do Luiz o script aceita PDFs de até 160 MB (ajustável com --max-mb); o envio no navegador continua com o teto de 64 MB no computador e 32 MB no toque. Quem roda é o Luiz, com a sessão dele; o script não usa chave do armazenamento nem a service role.",
+		bullets: [],
+	},
+	{
+		id: "v1.6.188-biblioteca-capa-cliente",
+		version: "1.6.188",
+		date: "22/11/2026",
+		title: "A Biblioteca gera a capa do PDF no envio",
+		description:
+			"Quando você envia um PDF para a Biblioteca, o app tenta montar a capa da primeira página no próprio navegador. Se o arquivo for grande demais, estiver protegido ou a capa falhar, o PDF entra normalmente e a capa fica como indisponível. A tela da lista ainda não muda; a grade entra numa próxima fatia.",
+		bullets: [],
+	},
+	{
+		id: "v1.6.187-fix-ca-armadura-base-zero",
+		version: "1.6.187",
+		date: "22/11/2026",
+		title: "A CA da ficha não zera com roupa sem proteção",
+		description:
+			"Se uma armadura ou roupa equipada está com a CA base vazia ou em 0, o cabeçalho da ficha volta a mostrar a CA que você digitou. Escudo e bônus de CA continuam somando. Armadura de verdade, com CA base preenchida, segue no lugar da CA digitada.",
+		bullets: [],
+	},
+	{
+		id: "v1.6.186-plano-pro-u1-card-v2r2",
+		version: "1.6.186",
+		date: "22/11/2026",
+		title: "Card de cota no tamanho e na tipografia do mock",
+		description:
+			"O card de armazenamento da barra lateral passa a ter 44px, o selo em 10px e o estado e o uso numa linha só, como no mock aprovado. No Convidado Pro, quando o uso chega a 96%, enche ou passa do limite, o estado aparece só no ícone e o uso vai sem o total, para caber no card. Se o consumo não carregar, o card volta a ser a linha Consumo, indisponível e a seta, sem o botão grande. A barra continua mostrando o uso total.",
+		bullets: [],
+	},
+	{
+		id: "v1.6.184-plano-pro-u1-card",
+		version: "1.6.184",
+		date: "22/11/2026",
+		title: "Card de cota na barra lateral",
+		description:
+			"A barra lateral ganha um card compacto de armazenamento, no lugar do bloco de Registros e Arquivos: ele mostra o plano (Free ou Pro), o uso total e um aviso quando a cota chega perto ou estoura o limite. Enquanto o número não chega, aparece só um esqueleto — nunca Free ou 0 MB. O contador de Registros (Free n/20, Pro sem limite) e o total de uso aparecem em /consumo. Se o consumo não carregar, o card tem um botão Tentar de novo. Esta versão ainda usa o mesmo total que a barra já mostrava; o recorte entre PDF e imagens entra depois.",
+		bullets: [],
+	},
+	{
+		id: "v1.6.183-plano-pro-cota-base",
+		version: "1.6.183",
+		date: "22/11/2026",
+		title: "Base da cota do Plano Pro (ainda sem efeito no app)",
+		description:
+			"Preparação da cota de armazenamento por dono da campanha: o banco passa a ter o registro de cada arquivo enviado, a reserva de espaço que conta para quem paga a campanha (free 100 MB, Pro 10 GB, capa do PDF incluída) e o aviso de cota estourada. Nada muda para quem usa o app até as próximas etapas ligarem o envio a essa reserva.",
+		bullets: [],
+	},
+	{
+		id: "v1.6.182-vtt-dano-rapido",
+		version: "1.6.182",
+		date: "22/11/2026",
+		title: "Dano e cura rápidos na ficha da mesa",
+		description:
+			"Na ficha aberta no VTT, clique (ou toque) no número do PV para abrir o painel de PV: −5, −1, +1 e +5 na hora, e um campo para digitar o valor com − Dano e + Curar. Enter aplica o que o campo indica: −15 é dano, +8 é cura e 15 (ou =15) define o PV. Shift+Enter com um número sem sinal cura. O dano gasta primeiro a vida temporária, que só o mestre e o co-mestre mudam. Cada ajuste pode ser desfeito por 10 segundos.",
+		bullets: [
+			"Moldes de magia: no celular ou no toque, selecione um molde pela ferramenta Selecionar ou tocando nele na lista.",
+			"Editar valores do PV (mestre): a ficha grava primeiro; se ela não salvar, o token não muda e o painel avisa o erro.",
+		],
+	},
+	{
+		id: "v1.6.181-vtt-canal-privado",
+		version: "1.6.181",
+		date: "22/11/2026",
+		title: "Mesa virtual: canais privados em tempo real",
+		description:
+			"A mesa passa a conversar por canais privados: cada pessoa tem o seu, o mestre fala com todos num canal de mesa, e o que só o mestre e o co-mestre devem ver (névoa, token oculto) não chega no jogador. O nome de quem mandou sai do canal, não do que está escrito na mensagem. Esta versão só entra no ar no mesmo dia em que a regra no servidor (0066) for aplicada.",
+		bullets: [],
+	},
+	{
+		id: "v1.6.179-vtt-canal-sala-modulo",
+		version: "1.6.179",
+		date: "22/11/2026",
+		title: "Mesa virtual: canal da sala reorganizado por dentro",
+		description:
+			"O código que liga a mesa ao canal em tempo real (arraste, cursores, réguas, pings, névoa e moldes) saiu da tela da mesa para um módulo próprio, com testes. Nada muda no uso: os mesmos eventos chegam e saem do mesmo jeito.",
+		bullets: [],
+	},
+	{
+		id: "v1.6.178-ia-mesa-bonus-itens",
+		version: "1.6.178",
+		date: "22/11/2026",
+		title: "Assistente da mesa conhece a CA e a iniciativa com os itens",
+		description:
+			"Quando lê uma ficha, o assistente da mesa passa a saber a CA, a iniciativa e o deslocamento já com os itens equipados (um amuleto de +5 na iniciativa, um anel de +2 na CA), com a mesma conta da ficha. Item que você não pode ver não entra na conta.",
+		bullets: [],
+	},
+	{
+		id: "v1.6.177-vtt-jogador-coloca-token",
+		version: "1.6.177",
+		date: "22/11/2026",
+		title: "Jogadores colocam fichas e NPCs na mesa",
+		description:
+			"Na Biblioteca da mesa, o jogador agora tem o botão Colocar nas fichas e na aba NPCs, na cena publicada pelo mestre. Ele só coloca o que já consegue ver: ficha privada e NPC secreto ficam de fora. O nome e a imagem do token vêm da ficha ou do NPC, e o token entra sempre visível, destravado e na camada de tokens. O jogador move e remove o que colocou enquanto o mestre não travar.",
+		bullets: [],
+	},
+	{
+		id: "v1.6.175-card-bonus-itens",
+		version: "1.6.175",
+		date: "22/11/2026",
+		title: "Card do personagem com o bônus dos itens equipados",
+		description:
+			"A CA e a iniciativa do card de personagem, do grupo no painel da campanha e da matriz do grupo passam a somar os itens equipados (um anel de +5 na iniciativa, um broche de +2 na CA), com a mesma conta da ficha. Sem item que mexa no valor, aparece o que está salvo na ficha.",
+		bullets: [],
+	},
+	{
+		id: "v1.6.173-vtt-ping-relogio",
+		version: "1.6.173",
+		date: "22/11/2026",
+		title: "Pings chegam mesmo com o relógio do computador diferente",
+		description:
+			'O ping de outra pessoa podia sumir sem aparecer quando o relógio do seu computador estava alguns segundos à frente do dela, e o "Todos aqui" do mestre não levava a câmera. Agora o ping conta o tempo a partir de quando chega na sua tela.',
+		bullets: [],
+	},
+	{
+		id: "v1.6.172-vtt-molde-sobre-molde",
+		version: "1.6.172",
+		date: "22/11/2026",
+		title: "Molde de magia por cima de outro molde",
+		description:
+			"Com a ferramenta de moldes, o clique cria um molde novo mesmo em cima de outro, seja do mestre, de um jogador ou o seu. Para selecionar um molde que já está na mesa, use Shift+clique.",
+		bullets: [],
+	},
+	{
+		id: "v1.6.171-vtt-copiar-colar-token",
+		version: "1.6.171",
+		date: "22/11/2026",
+		title: "Copiar e colar tokens na mesa",
+		description:
+			"O mestre e o co-mestre copiam os tokens selecionados com Ctrl+C (ou Cmd+C) e colam com Ctrl+V. A cópia nasce uma casa à direita e abaixo, com o próximo número no nome (Goblin 2, Goblin 3), leva vida, condições e tamanho, e sai sem trava. Colar de novo desloca mais uma casa. O jogador não cola. Copiar um texto num campo, no assistente ou na ficha continua igual.",
+		bullets: [],
+	},
+	{
+		id: "v1.6.170-vtt-token-foto-ficha",
+		version: "1.6.170",
+		date: "22/11/2026",
+		title: "O token mostra a foto atual da ficha",
+		description:
+			"Quando a foto de uma ficha muda, o token ligado a ela passa a mostrar essa foto na hora, para quem enxerga a ficha. Quem não pode ver a foto continua vendo a imagem que o token já tinha.",
+		bullets: [],
+	},
+	{
+		id: "v1.6.169-vtt-ping-atencao-camera",
+		version: "1.6.169",
+		date: "22/11/2026",
+		title: "O ping de atenção do mestre leva a câmera",
+		description:
+			"Quando o mestre ou o co-mestre marca Atenção num ponto que você não está vendo, a sua câmera vai até lá. Se o ponto já está na sua tela, a câmera fica. O ping de um jogador não move a câmera de ninguém. Todos aqui continua levando a câmera sempre. Quem pediu menos movimento no sistema vê a câmera pular, sem animação.",
+		bullets: [],
+	},
+	{
+		id: "v1.6.168-vtt-parede-luz-ao-vivo",
+		version: "1.6.168",
+		date: "22/11/2026",
+		title: "Parede e área de luz somem na hora para todo mundo",
+		description:
+			"Quando o mestre apaga uma parede ou uma área de luz, a mesa dos outros atualiza na hora. Antes, elas continuavam na tela até recarregar.",
+		bullets: [],
+	},
+	{
+		id: "v1.6.167-ficha-cabecalho-celular",
+		version: "1.6.167",
+		date: "21/11/2026",
+		title: "O nome da ficha cabe no celular",
+		description:
+			"No celular, o nome do personagem quebra em até duas linhas e o menu de mais ações fica na mesma linha do nome. Vida, classe de armadura, iniciativa e deslocamento ficam numa linha só, na cor do texto. Equipamento e Editar layout ficam nesse menu. No computador, a ficha continua igual, só com essa cor nos números.",
+		bullets: [],
+	},
+	{
+		id: "v1.6.166-biblioteca-miniatura",
+		version: "1.6.166",
+		date: "21/11/2026",
+		title: "A biblioteca passa a aceitar a capa do PDF",
+		description:
+			"No servidor, a miniatura de um PDF da biblioteca pode ser enviada e lida por quem já abre esse arquivo. A capa ainda não aparece na tela.",
+		bullets: [],
+	},
+	{
+		id: "v1.6.165-biblioteca-capas",
+		version: "1.6.165",
+		date: "20/11/2026",
+		title: "Preparação da biblioteca para capas dos PDFs",
+		description:
+			"A biblioteca passa a poder guardar, no servidor, se a capa de cada PDF está pendente, pronta ou falhou. A capa ainda não aparece na tela.",
+		bullets: [],
+	},
+	{
+		id: "v1.6.164-tipos-vestiveis",
+		version: "1.6.164",
+		date: "20/11/2026",
+		title: "Braçadeira, brincos, bracelete e cinto no tipo do item",
+		description:
+			"No cadastro do item, a categoria agora inclui Braçadeira, Brincos, Bracelete e Cinto. Equipado, o item aparece nesse lugar da ficha e da mesa, sem precisar escolher onde se veste.",
+		bullets: [],
+	},
+	{
+		id: "v1.6.163-ia-botao-assistente",
+		version: "1.6.163",
+		date: "19/11/2026",
+		title: "O assistente da mesa vira uma pílula",
+		description:
+			"O botão flutuante do assistente deixa de ser só o ícone e passa a dizer Assistente. A bordinha branca some do botão, do Enviar e do Tentar de novo.",
+		bullets: [],
+	},
+	{
+		id: "v1.6.162-vtt-alca-giro",
+		version: "1.6.162",
+		date: "19/11/2026",
+		title: "Uma alça de giro, do mesmo tamanho em qualquer zoom",
+		description:
+			"Na mesa, a alça que gira o token fica do mesmo tamanho quando você aproxima ou afasta o mapa. Com vários tokens selecionados, aparece uma alça só, no primeiro que você pode girar, e arrastar ela gira o grupo. A alça sai da borda do token (e do disco de status, se houver) e não usa mais a cor da barra de vida.",
+		bullets: [],
+	},
+	{
+		id: "v1.6.161-chip-bonus-visivel",
+		version: "1.6.161",
+		date: "19/11/2026",
+		title: "O bônus do chip de magia não corta",
+		description:
+			"No chip de origem, só o nome do item trunca. “CD ·” ou “Ataque ·” e o valor, como “+3”, continuam visíveis. A frase completa segue no título e no leitor de tela.",
+		bullets: [],
+	},
+	{
+		id: "v1.6.160-chip-magia",
+		version: "1.6.160",
+		date: "19/11/2026",
+		title: "Chip de magia mais curto e tile alinhado",
+		description:
+			"O chip do item equipado mostra “CD · Frasco de Sangue +3” ou “Ataque · Varinha +1”. A frase completa continua no título e no leitor de tela. No resumo da mesa, o tile cabe numa linha como Iniciativa e Deslocamento. Na aba Ataques, o chip fica junto do bloco de ataque e CD.",
+		bullets: [],
+	},
+	{
+		id: "v1.6.159-bonus-magia",
+		version: "1.6.159",
+		date: "19/11/2026",
+		title: "CD e ataque de magia somam o item equipado",
+		description:
+			"Um item No Corpo com bônus de CD de magia ou ataque de magia entra na conta da ficha, e um chip diz de qual item veio. O número digitado na ficha não muda: o bônus soma à parte e não é gravado no campo manual. A rolagem de ataque de magia na mesa passa a usar o valor já com o bônus dos itens.",
+		bullets: [],
+	},
+	{
 		id: "v1.6.158-equipamento-slots",
 		version: "1.6.158",
 		date: "19/11/2026",

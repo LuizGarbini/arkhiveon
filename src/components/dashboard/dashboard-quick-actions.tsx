@@ -10,8 +10,12 @@ import {
 import { PartyLootDialog } from "@/components/party-loot-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Campaign, MembershipRole } from "@/lib/store/types";
+import { cn } from "@/lib/utils";
 import { DashboardSectionUnavailable } from "./dashboard-load-error";
 import { DashboardSkeletonGroup, SkeletonLine } from "./dashboard-skeleton";
+
+const ACTION_INTERACTION_CLASS =
+	"transition-[background-color,border-color,box-shadow] duration-150 hover:ring-1 hover:ring-inset hover:ring-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
 
 const QUICK_ACTION_SKELETON_ROWS = ["vtt", "loot", "sheet", "invite"] as const;
 
@@ -109,10 +113,13 @@ export function DashboardQuickActions({
 					<Link
 						to="/campaigns/$campaignId/vtt"
 						params={{ campaignId: activeCampaign.id }}
-						className="group t-hover-lift flex items-center justify-between rounded-xl border border-border/60 bg-background/40 p-2.5 sm:p-3 hover:border-purple-500/40 hover:bg-background/80 select-none"
+						className={cn(
+							"group flex items-center justify-between rounded-xl border border-border/60 bg-background/40 p-2.5 sm:p-3 hover:border-purple-500/40 hover:bg-background/80 select-none",
+							ACTION_INTERACTION_CLASS,
+						)}
 					>
 						<div className="flex items-center gap-3 min-w-0">
-							<div className="t-icon-spring flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-purple-500/20 bg-purple-500/10 text-purple-400 group-hover:border-purple-500/40 group-hover:bg-purple-500/20 group-hover:text-purple-300">
+							<div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-purple-500/20 bg-purple-500/10 text-purple-400 group-hover:border-purple-500/40 group-hover:bg-purple-500/20 group-hover:text-purple-300">
 								<Compass className="h-4 w-4" />
 							</div>
 							<div className="min-w-0">
@@ -136,10 +143,13 @@ export function DashboardQuickActions({
 					trigger={
 						<button
 							type="button"
-							className="group t-hover-lift flex w-full items-center justify-between rounded-xl border border-border/60 bg-background/40 p-2.5 sm:p-3 text-left hover:border-amber-500/40 hover:bg-background/80 cursor-pointer select-none"
+							className={cn(
+								"group flex w-full items-center justify-between rounded-xl border border-border/60 bg-background/40 p-2.5 sm:p-3 text-left hover:border-amber-500/40 hover:bg-background/80 cursor-pointer select-none",
+								ACTION_INTERACTION_CLASS,
+							)}
 						>
 							<div className="flex items-center gap-3 min-w-0">
-								<div className="t-icon-spring flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-amber-500/20 bg-amber-500/10 text-amber-400 group-hover:border-amber-500/40 group-hover:bg-amber-500/20 group-hover:text-amber-300">
+								<div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-amber-500/20 bg-amber-500/10 text-amber-400 group-hover:border-amber-500/40 group-hover:bg-amber-500/20 group-hover:text-amber-300">
 									<Package className="h-4 w-4" />
 								</div>
 								<div className="min-w-0">
@@ -163,10 +173,13 @@ export function DashboardQuickActions({
 				{!isViewer ? (
 					<Link
 						to="/sheets/new"
-						className="group t-hover-lift flex items-center justify-between rounded-xl border border-border/60 bg-background/40 p-2.5 sm:p-3 hover:border-violet-500/40 hover:bg-background/80 select-none"
+						className={cn(
+							"group flex items-center justify-between rounded-xl border border-border/60 bg-background/40 p-2.5 sm:p-3 hover:border-violet-500/40 hover:bg-background/80 select-none",
+							ACTION_INTERACTION_CLASS,
+						)}
 					>
 						<div className="flex items-center gap-3 min-w-0">
-							<div className="t-icon-spring flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-violet-500/20 bg-violet-500/10 text-violet-400 group-hover:border-violet-500/40 group-hover:bg-violet-500/20 group-hover:text-violet-300">
+							<div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-violet-500/20 bg-violet-500/10 text-violet-400 group-hover:border-violet-500/40 group-hover:bg-violet-500/20 group-hover:text-violet-300">
 								<UserPlus className="h-4 w-4" />
 							</div>
 							<div className="min-w-0">
@@ -205,10 +218,13 @@ export function DashboardQuickActions({
 					<button
 						type="button"
 						onClick={onInviteClick}
-						className="group t-hover-lift flex items-center justify-between rounded-xl border border-border/60 bg-background/40 p-2.5 sm:p-3 text-left hover:border-emerald-500/40 hover:bg-background/80 cursor-pointer select-none"
+						className={cn(
+							"group flex items-center justify-between rounded-xl border border-border/60 bg-background/40 p-2.5 sm:p-3 text-left hover:border-emerald-500/40 hover:bg-background/80 cursor-pointer select-none",
+							ACTION_INTERACTION_CLASS,
+						)}
 					>
 						<div className="flex items-center gap-3 min-w-0">
-							<div className="t-icon-spring flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-emerald-500/20 bg-emerald-500/10 text-emerald-400 group-hover:border-emerald-500/40 group-hover:bg-emerald-500/20 group-hover:text-emerald-300">
+							<div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-emerald-500/20 bg-emerald-500/10 text-emerald-400 group-hover:border-emerald-500/40 group-hover:bg-emerald-500/20 group-hover:text-emerald-300">
 								<Users className="h-4 w-4" />
 							</div>
 							<div className="min-w-0">
@@ -227,7 +243,10 @@ export function DashboardQuickActions({
 				) : (
 					<Link
 						to="/sessions"
-						className="group flex items-center justify-between rounded-xl border border-border/60 bg-background/40 p-2.5 sm:p-3 transition-all duration-150 ease-out hover:border-primary/40 hover:bg-background/80 active:scale-[0.985] select-none"
+						className={cn(
+							"group flex items-center justify-between rounded-xl border border-border/60 bg-background/40 p-2.5 sm:p-3 hover:border-primary/40 hover:bg-background/80 select-none",
+							ACTION_INTERACTION_CLASS,
+						)}
 					>
 						<div className="flex items-center gap-3 min-w-0">
 							<div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-primary/20 bg-primary/10 text-primary group-hover:border-primary/40 group-hover:bg-primary/20 transition-colors">

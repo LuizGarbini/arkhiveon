@@ -107,8 +107,6 @@ export function CampaignSwitcher({ isCollapsed }: CampaignSwitcherProps) {
 			(state.campaignLoadStatus === "idle" ||
 				state.campaignLoadStatus === "loading"),
 	);
-	const pendingInvites = useRPGStore((state) => state.pendingInvites);
-	const acceptInvite = useRPGStore((state) => state.acceptInvite);
 	const switchCampaign = useRPGStore((state) => state.switchCampaign);
 	const switchWorld = useRPGStore((state) => state.switchWorld);
 	const deleteCampaign = useRPGStore((state) => state.deleteCampaign);
@@ -140,6 +138,7 @@ export function CampaignSwitcher({ isCollapsed }: CampaignSwitcherProps) {
 	>(null);
 	const [worldToDelete, setWorldToDelete] = useState<string | null>(null);
 	const [isDeletingWorld, setIsDeletingWorld] = useState(false);
+	const [isDeletingCampaign, setIsDeletingCampaign] = useState(false);
 	const [campaignToDelete, setCampaignToDelete] = useState<string | null>(null);
 	const [campaignToEdit, setCampaignToEdit] = useState<Campaign | null>(null);
 	const [campaignEditTab, setCampaignEditTab] = useState<"general" | "members">(
@@ -174,9 +173,25 @@ export function CampaignSwitcher({ isCollapsed }: CampaignSwitcherProps) {
 	}
 
 	async function handleDelete() {
-		if (!campaignToDelete) return;
-		await deleteCampaign(campaignToDelete);
-		setCampaignToDelete(null);
+		if (!campaignToDelete || isDeletingCampaign) return;
+		setIsDeletingCampaign(true);
+		try {
+			await deleteCampaign(campaignToDelete);
+			setCampaignToDelete(null);
+		} catch (err) {
+			const technical =
+				err instanceof Error ? err.message : "erro desconhecido";
+			console.error("Falha ao excluir campanha:", technical);
+			toast.error({
+				title: "Erro ao excluir campanha",
+				description: "Não foi possível excluir a campanha. Tente de novo.",
+				noBlur: true,
+				closeTouch: true,
+				aboveOverlay: true,
+			});
+		} finally {
+			setIsDeletingCampaign(false);
+		}
 	}
 
 	async function handleDeleteWorld() {
@@ -298,49 +313,6 @@ export function CampaignSwitcher({ isCollapsed }: CampaignSwitcherProps) {
 						isMobile && "w-[calc(100vw-1.5rem)] max-w-sm",
 					)}
 				>
-					{/* Convites Pendentes */}
-					{pendingInvites && pendingInvites.length > 0 && (
-						<DropdownMenuGroup className="mb-2">
-							<div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-2.5 space-y-2">
-								<span className="text-[10px] font-bold uppercase tracking-wider text-amber-300 flex items-center gap-1">
-									✉️ Convites Pendentes ({pendingInvites.length})
-								</span>
-								{pendingInvites.map((inv) => (
-									<div
-										key={inv.id}
-										className="flex items-center justify-between gap-2"
-									>
-										<div className="min-w-0 flex-1">
-											<p className="text-[11px] font-bold text-foreground truncate">
-												{inv.campaignName}
-											</p>
-											<span className="text-[9px] text-muted-foreground">
-												Função:{" "}
-												{inv.role === "editor" ? "Co-Mestre" : "Jogador"}
-											</span>
-										</div>
-										<Button
-											type="button"
-											size="xs"
-											onClick={async () => {
-												await acceptInvite(inv.id);
-												setIsOpen(false);
-												toast.success({
-													title: "Convite Aceito!",
-													description: `Você entrou na campanha "${inv.campaignName}".`,
-												});
-											}}
-											className="bg-amber-500 text-black hover:bg-amber-400 text-[10px] font-bold h-6 px-2 shrink-0"
-										>
-											Aceitar
-										</Button>
-									</div>
-								))}
-							</div>
-							<DropdownMenuSeparator className="my-1.5" />
-						</DropdownMenuGroup>
-					)}
-
 					{/* Seção de Mundos */}
 					<DropdownMenuGroup>
 						<div className="flex items-center justify-between px-2 py-1.5">
@@ -540,6 +512,7 @@ export function CampaignSwitcher({ isCollapsed }: CampaignSwitcherProps) {
 														onClick={(event) => {
 															event.preventDefault();
 															event.stopPropagation();
+															setIsOpen(false);
 															setCampaignToDelete(campaign.id);
 														}}
 														aria-label={`Excluir campanha ${campaign.name}`}
@@ -599,7 +572,11 @@ export function CampaignSwitcher({ isCollapsed }: CampaignSwitcherProps) {
 				open={!!campaignToDelete}
 				onOpenChange={(open) => !open && setCampaignToDelete(null)}
 			>
-				<DialogContent>
+				<DialogContent
+					className="z-200"
+					overlayClassName="z-200"
+					closeButtonSize="icon-touch"
+				>
 					<DialogHeader>
 						<DialogTitle>Excluir Campanha?</DialogTitle>
 						<DialogDescription>
@@ -608,10 +585,20 @@ export function CampaignSwitcher({ isCollapsed }: CampaignSwitcherProps) {
 						</DialogDescription>
 					</DialogHeader>
 					<DialogFooter>
-						<Button variant="ghost" onClick={() => setCampaignToDelete(null)}>
+						<Button
+							variant="ghost"
+							size="touch"
+							onClick={() => setCampaignToDelete(null)}
+						>
 							Cancelar
 						</Button>
-						<Button onClick={handleDelete} variant="destructive">
+						<Button
+							onClick={handleDelete}
+							variant="destructive"
+							size="touch"
+							loading={isDeletingCampaign}
+							loadingText="Excluindo..."
+						>
 							Excluir
 						</Button>
 					</DialogFooter>

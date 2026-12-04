@@ -403,6 +403,7 @@ describe("ItemForm (cadastro rico)", () => {
 		render(<ItemForm />);
 		fireEvent.click(screen.getByRole("button", { name: /Novo Item/i }));
 		const category = screen.getByRole("combobox", { name: "Categoria" });
+		expect(category.tagName).not.toBe("SELECT");
 		await act(async () => {
 			fireEvent.click(category);
 		});
@@ -416,6 +417,19 @@ describe("ItemForm (cadastro rico)", () => {
 		expect(labels).toContain("Capa");
 	});
 
+	it("Brincos é selecionável e grava o tipo Brincos", async () => {
+		render(<ItemForm />);
+		fireEvent.click(screen.getByRole("button", { name: /Novo Item/i }));
+		fireEvent.change(screen.getByLabelText("Nome"), {
+			target: { value: "Argolas da Corte" },
+		});
+		await pick(screen.getByRole("combobox", { name: "Categoria" }), "Brincos");
+		fireEvent.click(screen.getByRole("button", { name: /Criar item/i }));
+		await vi.waitFor(() => expect(addItem).toHaveBeenCalledTimes(1));
+		const payload = addItem.mock.calls[0][0] as unknown as Item;
+		expect(payload.type).toBe("Brincos");
+	});
+
 	it("Capa é selecionável e grava o tipo Capa", async () => {
 		render(<ItemForm />);
 		fireEvent.click(screen.getByRole("button", { name: /Novo Item/i }));
@@ -427,6 +441,43 @@ describe("ItemForm (cadastro rico)", () => {
 		await vi.waitFor(() => expect(addItem).toHaveBeenCalledTimes(1));
 		const payload = addItem.mock.calls[0][0] as unknown as Item;
 		expect(payload.type).toBe("Capa");
+	});
+
+	it("o seletor Soma em lista CD de magia e ataque de magia e grava o alvo", async () => {
+		render(<ItemForm />);
+		fireEvent.click(screen.getByRole("button", { name: /Novo Item/i }));
+		fireEvent.change(screen.getByLabelText("Nome"), {
+			target: { value: "Frasco de Sangue" },
+		});
+		const nav = screen.getByRole("navigation", { name: "Seções do item" });
+		fireEvent.click(within(nav).getByRole("button", { name: /Bônus/ }));
+		fireEvent.click(screen.getByRole("button", { name: "Adicionar bônus" }));
+		const combo = screen.getByRole("combobox", { name: "Soma em" });
+		expect(combo.tagName).not.toBe("SELECT");
+		await act(async () => {
+			fireEvent.click(combo);
+		});
+		const labels = (await screen.findAllByRole("option")).map(
+			(option) => option.textContent,
+		);
+		expect(labels).toContain("CD de magia");
+		expect(labels).toContain("Ataque de magia");
+		const option = await screen.findByRole("option", { name: "CD de magia" });
+		await act(async () => {
+			fireEvent.mouseMove(option);
+		});
+		await act(async () => {
+			fireEvent.click(option);
+		});
+		fireEvent.change(screen.getByLabelText("Valor"), {
+			target: { value: "+3" },
+		});
+		fireEvent.click(screen.getByRole("button", { name: /Criar arma/i }));
+		await vi.waitFor(() => expect(addItem).toHaveBeenCalledTimes(1));
+		const payload = addItem.mock.calls[0][0] as unknown as Item;
+		expect(payload.bonuses).toEqual([
+			expect.objectContaining({ target: "spellSaveDc", value: 3 }),
+		]);
 	});
 
 	it("o seletor de onde se veste lista os slots novos no Select do DS", async () => {
@@ -483,6 +534,42 @@ describe("ItemForm (cadastro rico)", () => {
 		const [, patch] = updateItem.mock.calls[0] as [string, Item];
 		expect(patch.type).toBe("capa");
 	});
+
+	it("campo vazio ou 0 da CA base não grava baseAc 0 na armadura", async () => {
+		render(<ItemForm />);
+		fireEvent.click(screen.getByRole("button", { name: /Novo Item/i }));
+		fireEvent.change(screen.getByLabelText("Nome"), {
+			target: { value: "Traje Elegante" },
+		});
+		await pick(screen.getByRole("combobox", { name: "Categoria" }), "Armadura");
+		const nav = screen.getByRole("navigation", { name: "Seções do item" });
+		fireEvent.click(within(nav).getByRole("button", { name: /Defesa/ }));
+		const field = screen.getByLabelText("CA base");
+		fireEvent.change(field, { target: { value: "0" } });
+		fireEvent.click(screen.getByRole("button", { name: /Criar item/i }));
+		await vi.waitFor(() => expect(addItem).toHaveBeenCalledTimes(1));
+		const zero = addItem.mock.calls[0][0] as unknown as Item;
+		expect(zero.type).toBe("Armadura");
+		expect(zero.armor?.baseAc).toBeUndefined();
+
+		cleanup();
+		addItem.mockClear();
+		render(<ItemForm />);
+		fireEvent.click(screen.getByRole("button", { name: /Novo Item/i }));
+		fireEvent.change(screen.getByLabelText("Nome"), {
+			target: { value: "Traje Simples" },
+		});
+		await pick(screen.getByRole("combobox", { name: "Categoria" }), "Armadura");
+		const nav2 = screen.getByRole("navigation", { name: "Seções do item" });
+		fireEvent.click(within(nav2).getByRole("button", { name: /Defesa/ }));
+		fireEvent.change(screen.getByLabelText("CA base"), {
+			target: { value: "" },
+		});
+		fireEvent.click(screen.getByRole("button", { name: /Criar item/i }));
+		await vi.waitFor(() => expect(addItem).toHaveBeenCalledTimes(1));
+		const empty = addItem.mock.calls[0][0] as unknown as Item;
+		expect(empty.armor?.baseAc).toBeUndefined();
+	});
 });
 
 /** Tipos que o cadastro, os slots e os filtros já nomeiam. Um a menos e o seletor mente. */
@@ -494,6 +581,10 @@ const CANONICAL_ITEM_TYPES = [
 	"Capa",
 	"Luvas",
 	"Botas",
+	"Braçadeira",
+	"Brincos",
+	"Bracelete",
+	"Cinto",
 	"Poção",
 	"Consumível",
 	"Munição",

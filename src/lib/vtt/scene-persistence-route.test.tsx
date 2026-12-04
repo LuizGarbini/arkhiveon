@@ -26,6 +26,10 @@ const mock = vi.hoisted(() => ({
 	fogPersistence: vi.fn(),
 	holdTokenRead: false,
 	tokenAnswers: [] as ((v: unknown) => void)[],
+	viewer: false,
+	remoteGrid: 70,
+	remoteFog: null as Record<string, unknown> | null,
+	receiveScene: null as ((payload: unknown) => void) | null,
 }));
 vi.mock("@tanstack/react-router", () => ({
 	createFileRoute: () => (options: unknown) => options,
@@ -35,8 +39,13 @@ vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: mock.user }) }));
 vi.mock("@/lib/store", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/lib/store")>()),
 	useRPGStore: (selector: (s: unknown) => unknown) =>
-		selector({ campaigns: mock.campaigns }),
+		selector({
+			campaigns: mock.viewer ? viewerCampaigns : mock.campaigns,
+		}),
 }));
+const viewerCampaigns = [
+	{ id: "campaign", ownerId: "owner", myRole: "viewer" },
+];
 vi.mock("@/components/vtt/vtt-canvas", () => ({ VTTCanvas: () => null }));
 vi.mock("@/components/vtt/vtt-ai-chat", () => ({ VTTAiChat: () => null }));
 vi.mock("@/components/vtt/vtt-combat-panel", () => ({
@@ -70,7 +79,7 @@ function row(id: string) {
 		name: id,
 		map_image_url: null,
 		grid_type: "square",
-		grid_size: 70,
+		grid_size: mock.remoteGrid,
 		grid_color: "#ffffff",
 		grid_opacity: 0.2,
 		grid_scale_distance: 1.5,
@@ -80,20 +89,27 @@ function row(id: string) {
 		map_scale: id === "a" ? mock.remoteScale : 1,
 		width: 1000,
 		height: 1000,
-		fog_enabled: false,
+		fog_enabled: mock.remoteFog !== null,
 		fog_exploration: false,
 		is_active: id === "a",
 		order_index: id === "a" ? 0 : 1,
 		created_at: "now",
-		updated_at: "now",
+		updated_at:
+			mock.remoteGrid === 70 ? "2026-11-29T12:00:00Z" : "2026-11-29T12:01:00Z",
 	};
 }
 vi.mock("@/lib/supabase", () => ({
 	getSupabase: () => ({
-		rpc: (_name: string, args: unknown) => ({
-			abortSignal: () =>
-				new Promise((resolve) => mock.rpc.push({ args, resolve })),
-		}),
+		realtime: { setAuth: async () => {} },
+		rpc: (_name: string, args: unknown) => {
+			if (_name === "get_campaign_members") {
+				return Promise.resolve({ data: [], error: null });
+			}
+			return {
+				abortSignal: () =>
+					new Promise((resolve) => mock.rpc.push({ args, resolve })),
+			};
+		},
 		from: (table: string) => {
 			let patch: Record<string, unknown> | null = null;
 			const filters: Record<string, string> = {};
@@ -108,6 +124,7 @@ vi.mock("@/lib/supabase", () => ({
 					filters[k] = v;
 					return query;
 				},
+				gt: () => query,
 				update: (value: Record<string, unknown>) => {
 					patch = value;
 					return query;
@@ -118,7 +135,12 @@ vi.mock("@/lib/supabase", () => ({
 								mock.writes.push({ patch: patch ?? {}, filters, resolve }),
 							)
 						: Promise.resolve({
-								data: table === "vtt_scenes" ? row(filters.id) : null,
+								data:
+									table === "vtt_scenes"
+										? row(filters.id ?? "a")
+										: table === "vtt_fog_states"
+											? mock.remoteFog
+											: null,
 								error: null,
 							}),
 				single: () => Promise.resolve({ data: null, error: null }),
@@ -134,9 +156,18 @@ vi.mock("@/lib/supabase", () => ({
 			};
 			return query;
 		},
-		channel: () => {
+		channel: (name?: string) => {
 			const channel = {
-				on: () => channel,
+				topic: name,
+				on: (
+					event: string,
+					filter: { table?: string },
+					receive: (payload: unknown) => void,
+				) => {
+					if (event === "postgres_changes" && filter.table === "vtt_scenes")
+						mock.receiveScene = receive;
+					return channel;
+				},
 				subscribe: () => channel,
 				track: vi.fn(),
 				untrack: vi.fn(),
@@ -162,6 +193,10 @@ beforeEach(() => {
 	mock.fogPersistence.mockClear();
 	mock.holdTokenRead = false;
 	mock.tokenAnswers = [];
+	mock.viewer = false;
+	mock.remoteGrid = 70;
+	mock.remoteFog = null;
+	mock.receiveScene = null;
 	useVTTStore.setState({
 		isGM: false,
 		scenes: [],
@@ -174,6 +209,73 @@ beforeEach(() => {
 	});
 });
 afterEach(cleanup);
+it("aplica o ajuste do mestre assim que o evento chega ao jogador", async () => {
+	mock.viewer = true;
+	await act(async () => {
+		render(
+			<ToastProvider>
+				<Page />
+			</ToastProvider>,
+		);
+	});
+	expect(useVTTStore.getState().activeSceneId).toBe("a");
+	if (!mock.receiveScene) throw new Error("Canal de cenas não inscrito.");
+	const apply = mock.receiveScene;
+	await act(async () => {
+		apply({
+			eventType: "UPDATE",
+			new: { ...row("a"), grid_size: 82, fog_enabled: true },
+		});
+	});
+	expect(useVTTStore.getState().scenes[0]).toMatchObject({
+		gridSize: 82,
+		fogEnabled: true,
+	});
+});
+it("atualiza grid e névoa para o jogador quando os eventos ao vivo não chegam", async () => {
+	mock.viewer = true;
+	const visibility = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+	vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+	try {
+		await act(async () => {
+			render(
+				<ToastProvider>
+					<Page />
+				</ToastProvider>,
+			);
+		});
+		await waitFor(() => expect(useVTTStore.getState().activeSceneId).toBe("a"));
+		const viewport = useVTTStore.getState().viewport;
+		mock.remoteGrid = 90;
+		const path = {
+			id: "p",
+			type: "circle",
+			mode: "reveal",
+			x: 40,
+			y: 30,
+			radius: 10,
+		};
+		mock.remoteFog = {
+			id: "fog-a",
+			scene_id: "a",
+			updated_at: "2026-11-29T12:01:00Z",
+			revealed_paths: [path],
+		};
+
+		await act(() => vi.advanceTimersByTimeAsync(5000));
+
+		const state = useVTTStore.getState();
+		expect(state.scenes.find((item) => item.id === "a")).toMatchObject({
+			gridSize: 90,
+			fogEnabled: true,
+		});
+		expect(state.fogPaths).toEqual([path]);
+		expect(state.viewport).toBe(viewport);
+	} finally {
+		visibility.mockRestore();
+		vi.useRealTimers();
+	}
+});
 async function open() {
 	render(
 		<ToastProvider>

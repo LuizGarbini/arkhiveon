@@ -1,7 +1,9 @@
+import { useCampaignTokenSizes } from "@/lib/vtt/campaign-token-sizes";
 import "@/components/vtt/vtt.css";
 import { createFileRoute, useParams } from "@tanstack/react-router";
 import { Compass, Sparkles } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useIsMobile } from "@/components/character-sheet/view/number-detail";
 import { Button } from "@/components/ui/button";
 import { showToast } from "@/components/ui/toast";
 import { VTTAiChat } from "@/components/vtt/vtt-ai-chat";
@@ -25,6 +27,10 @@ import { VTTRulerControls } from "@/components/vtt/vtt-ruler-controls";
 import { VTTSceneBar } from "@/components/vtt/vtt-scene-bar";
 import { VTTSheetDrawer } from "@/components/vtt/vtt-sheet-drawer";
 import { VTTTemplateControls } from "@/components/vtt/vtt-template-controls";
+import {
+	VTTTokenDeleteDialog,
+	VTTTokenPasteDialog,
+} from "@/components/vtt/vtt-token-action-dialogs";
 import { VTTTokenMenu } from "@/components/vtt/vtt-token-menu";
 import { VTTTokenStatusTooltip } from "@/components/vtt/vtt-token-status-tooltip";
 import { VTTToolbar } from "@/components/vtt/vtt-toolbar";
@@ -38,11 +44,7 @@ import type { Database, Json } from "@/lib/database.types";
 import { useRPGStore } from "@/lib/store";
 import { getSupabase } from "@/lib/supabase";
 import { playPingAudio } from "@/lib/vtt/audio";
-import {
-	CAMERA_PULL_MS,
-	cameraAt,
-	cameraCenteredOn,
-} from "@/lib/vtt/camera-pull";
+import { CAMERA_PULL_MS, resolveCameraPull } from "@/lib/vtt/camera-pull";
 import {
 	characterSheetOwnsHp,
 	saveLinkedCharacterHp,
@@ -51,24 +53,20 @@ import {
 } from "@/lib/vtt/character-hp";
 import { useCombatStore } from "@/lib/vtt/combat-store";
 import { devExposeWritesBusy } from "@/lib/vtt/dev-probe";
-import {
-	controllableMoves,
-	type DragMove,
-	readDragBatch,
-} from "@/lib/vtt/drag-broadcast";
+import { controllableMoves, type DragMove } from "@/lib/vtt/drag-broadcast";
 import { useExploredStore } from "@/lib/vtt/explored-store";
+import { exploredSync } from "@/lib/vtt/explored-sync";
 import {
-	exploredSync,
-	readExploredCells,
-	readExploredReset,
-} from "@/lib/vtt/explored-sync";
-import { loadLightZones } from "@/lib/vtt/light-zone-sync";
+	loadLightZones,
+	subscribeLightZoneChanges,
+} from "@/lib/vtt/light-zone-sync";
 import { useMoveStore } from "@/lib/vtt/move-store";
 import { subscribeMoves } from "@/lib/vtt/move-sync";
 import { useNotesStore } from "@/lib/vtt/notes-store";
 import { flushAllNotes, loadNotes } from "@/lib/vtt/notes-sync";
 import {
 	canControlVTTToken,
+	canPlaceTokenAsPlayer,
 	tableRole,
 	type VTTCharacterOwner,
 } from "@/lib/vtt/permissions";
@@ -76,10 +74,15 @@ import {
 	type PublishSceneRpc,
 	publishScene,
 } from "@/lib/vtt/persist-publication";
-import { acceptIncomingPing } from "@/lib/vtt/ping-receive";
-import { readPresenceUsers, readRemoteCursor } from "@/lib/vtt/presence-input";
+import { prefersReducedMotion } from "@/lib/vtt/ping-motion";
 import { useRollStore } from "@/lib/vtt/roll-store";
-import { applyRemoteRuler } from "@/lib/vtt/ruler-gesture";
+import {
+	openPrivateRoom,
+	type RoomTransport,
+	roomDisplayName,
+	roomMessages,
+	roomPresencePayload,
+} from "@/lib/vtt/room-channel";
 import {
 	isRepeatedCreate,
 	newSceneId,
@@ -98,15 +101,35 @@ import {
 	createSceneWriter,
 	type SceneSaveClient,
 } from "@/lib/vtt/scene-persistence-writer";
-import { mapFolderRow, mapSceneRow, mapTokenRow } from "@/lib/vtt/scene-row";
+import {
+	mapFogRow,
+	mapFolderRow,
+	mapSceneRow,
+	mapTokenRow,
+} from "@/lib/vtt/scene-row";
 import { createSceneSession } from "@/lib/vtt/scene-session";
 import type { VTTSpellTemplate } from "@/lib/vtt/template-math";
-import { acceptTemplateRemoval } from "@/lib/vtt/template-permissions";
+import {
+	prepareTokenPaste,
+	type TokenPasteMode,
+} from "@/lib/vtt/token-actions";
+import {
+	buildTokenAvatarMap,
+	EMPTY_AVATAR_ASSETS,
+	EMPTY_AVATAR_SHEETS,
+	retainTokenAvatarMap,
+	tokenImageRole,
+} from "@/lib/vtt/token-avatar";
+import type { PastedToken } from "@/lib/vtt/token-clipboard";
 import { remoteTokenPatch, tokenPatchIsNoop } from "@/lib/vtt/token-remote";
+import { acceptTokenSheet, subscribeTokenSheets } from "@/lib/vtt/token-sheet";
 import {
 	buildTokenInsertPayload,
 	insertVttToken,
+	placeTokenViaRpc,
+	playerPlaceArgs,
 	requirePlaceContext,
+	TOKEN_PLACE_FAILED,
 } from "@/lib/vtt/token-spawn";
 import {
 	createTokenWriteQueue,
@@ -114,11 +137,8 @@ import {
 	type TokenWriteQueue,
 } from "@/lib/vtt/token-write-queue";
 import type {
-	VTTAura,
 	VTTFogPath,
-	VTTLayer,
 	VTTPingEvent,
-	VTTRemoteMeasurement,
 	VTTRulerMeasurement,
 	VTTScene,
 	VTTSceneSettingsPatch,
@@ -126,7 +146,27 @@ import type {
 } from "@/lib/vtt/types";
 import { initialSceneViewport } from "@/lib/vtt/viewport";
 import { isTokenDragged, useVTTStore } from "@/lib/vtt/vtt-store";
-import { loadWalls } from "@/lib/vtt/wall-sync";
+import { loadWalls, subscribeWallChanges } from "@/lib/vtt/wall-sync";
+
+/** Retângulo visível do mapa. Sem medida, "Atenção" não puxa a câmera. */
+/** `quiet`: quem grava mostra o próprio erro (painel de PV); sem banner da mesa. */
+type TokenWriteOptions = { quiet?: boolean };
+
+function readVttCanvasScreen(): { width: number; height: number } {
+	if (typeof document === "undefined") return { width: 0, height: 0 };
+	const el = document.querySelector("[data-vtt-canvas]");
+	if (!(el instanceof HTMLElement)) return { width: 0, height: 0 };
+	const rect = el.getBoundingClientRect();
+	return { width: rect.width, height: rect.height };
+}
+
+/** Onde centralizar o ponto: o canvas, se já tiver tamanho; senão a janela. */
+function readPullScreen(): { width: number; height: number } {
+	const canvas = readVttCanvasScreen();
+	if (canvas.width > 0 && canvas.height > 0) return canvas;
+	if (typeof window === "undefined") return { width: 0, height: 0 };
+	return { width: window.innerWidth, height: window.innerHeight };
+}
 
 function readCampaignCharacters() {
 	if (typeof useRPGStore.getState !== "function") return [];
@@ -145,16 +185,41 @@ function VTTPage() {
 function VTTSession() {
 	const { campaignId } = useParams({ from: "/campaigns/$campaignId/vtt" });
 	const { user } = useAuth();
+	const tokenSizes = useCampaignTokenSizes(campaignId, Boolean(user));
 	const campaigns = useRPGStore((state) => state.campaigns);
 	const activeCampaign = campaigns.find((c) => c.id === campaignId);
 
 	const scenes = useVTTStore((s) => s.scenes);
 	const setScenes = useVTTStore((s) => s.setScenes);
 	const activeSceneId = useVTTStore((s) => s.activeSceneId);
+	const sheetOpenId = useVTTStore((s) => s.showCharacterSheetId);
+	const isMobile = useIsMobile();
 	const setActiveSceneId = useVTTStore((s) => s.setActiveSceneId);
 	const addScene = useVTTStore((s) => s.addScene);
 	const updateScene = useVTTStore((s) => s.updateScene);
 	const tokens = useVTTStore((s) => s.tokens);
+	const characters = useRPGStore((s) =>
+		Array.isArray(s.characters) ? s.characters : EMPTY_AVATAR_SHEETS,
+	);
+	const imageAssets = useRPGStore((s) =>
+		Array.isArray(s.imageAssets) ? s.imageAssets : EMPTY_AVATAR_ASSETS,
+	);
+	const imageRole = tokenImageRole(activeCampaign, user?.id);
+	const tokenAvatarCache = useRef<Map<string, string | null>>(new Map());
+	// A foto sai da ficha na hora de desenhar. O mapa só troca de referência
+	// quando a url resolvida muda: arrastar o token não redesenha o Pixi.
+	const tokenAvatars = useMemo(() => {
+		const next = buildTokenAvatarMap(
+			tokens,
+			characters,
+			imageAssets,
+			imageRole,
+			user?.id ?? null,
+		);
+		const kept = retainTokenAvatarMap(tokenAvatarCache.current, next);
+		tokenAvatarCache.current = kept;
+		return kept;
+	}, [tokens, characters, imageAssets, imageRole, user?.id]);
 	const setTokens = useVTTStore((s) => s.setTokens);
 	const addToken = useVTTStore((s) => s.addToken);
 	const updateToken = useVTTStore((s) => s.updateToken);
@@ -295,9 +360,7 @@ function VTTSession() {
 			useNotesStore.getState().setPanelOpen(false);
 		};
 	}, [campaignId]);
-	const roomChannelRef = useRef<ReturnType<
-		NonNullable<ReturnType<typeof getSupabase>>["channel"]
-	> | null>(null);
+	const roomChannelRef = useRef<RoomTransport | null>(null);
 
 	// Expose stores for dev & preview test tooling on localhost only (stripped on production domains)
 	useEffect(() => {
@@ -616,6 +679,102 @@ function VTTSession() {
 		};
 	}, [campaignId, addScene, isGM, sceneSession]);
 
+	// Reconcile committed edits if a Realtime message was missed. The player's
+	// camera and loaded scene contents stay in place for edits to the same map.
+	useEffect(() => {
+		const client = getSupabase();
+		if (!client || !campaignId || !user?.id || isGM || isLoading) return;
+		let cancelled = false;
+		let inFlight = false;
+
+		const refreshPublishedScene = async () => {
+			if (
+				inFlight ||
+				cancelled ||
+				document.hidden ||
+				navigator.onLine === false
+			)
+				return;
+			inFlight = true;
+			try {
+				const before = useVTTStore.getState();
+				const previous = before.scenes.find(
+					(scene) => scene.id === before.activeSceneId,
+				);
+				const result = await client
+					.from("vtt_scenes")
+					.select("*")
+					.eq("campaign_id", campaignId)
+					.eq("is_active", true)
+					.maybeSingle();
+				const current = useVTTStore.getState();
+				const currentScene = current.scenes.find(
+					(scene) => scene.id === current.activeSceneId,
+				);
+				if (
+					cancelled ||
+					result.error ||
+					current.isGM ||
+					currentScene !== previous
+				)
+					return;
+				const row = result.data;
+				if (!row) {
+					if (currentScene) current.removeScene(currentScene.id);
+					return;
+				}
+				const sameScene = row.id === current.activeSceneId;
+				if (!sameScene || row.updated_at !== currentScene?.updatedAt) {
+					addScene(sceneSession.acceptRemote(mapSceneRow(row)));
+				}
+				if (!sameScene || !row.fog_enabled) return;
+
+				const fogAtRead = useVTTStore.getState();
+				let fogQuery = client
+					.from("vtt_fog_states")
+					.select("*")
+					.eq("scene_id", row.id);
+				if (fogAtRead.fogState?.updatedAt)
+					fogQuery = fogQuery.gt("updated_at", fogAtRead.fogState.updatedAt);
+				const fog = await fogQuery.maybeSingle();
+				const latest = useVTTStore.getState();
+				if (
+					!cancelled &&
+					!fog.error &&
+					fog.data &&
+					latest.activeSceneId === row.id &&
+					latest.fogPaths === fogAtRead.fogPaths
+				)
+					setFogState(mapFogRow(fog.data));
+			} finally {
+				inFlight = false;
+			}
+		};
+
+		const refresh = () => {
+			void refreshPublishedScene().catch((error) =>
+				console.warn("Não foi possível sincronizar a cena da mesa.", error),
+			);
+		};
+		const timer = setInterval(refresh, 5000);
+		window.addEventListener("online", refresh);
+		document.addEventListener("visibilitychange", refresh);
+		return () => {
+			cancelled = true;
+			clearInterval(timer);
+			window.removeEventListener("online", refresh);
+			document.removeEventListener("visibilitychange", refresh);
+		};
+	}, [
+		campaignId,
+		user?.id,
+		isGM,
+		isLoading,
+		addScene,
+		sceneSession,
+		setFogState,
+	]);
+
 	// Pastas da barra. Canal separado: se a tabela ainda não existe, as cenas
 	// continuam ao vivo.
 	useEffect(() => {
@@ -683,29 +842,7 @@ function VTTSession() {
 					if (payload.eventType === "INSERT") {
 						const row =
 							payload.new as Database["public"]["Tables"]["vtt_tokens"]["Row"];
-						addToken({
-							id: row.id,
-							sceneId: row.scene_id,
-							characterId: row.character_id,
-							npcId: row.npc_id,
-							name: row.name,
-							avatarUrl: row.avatar_url,
-							layer: row.layer as VTTLayer,
-							x: Number(row.x),
-							y: Number(row.y),
-							sizeCells: Number(row.size_cells),
-							rotation: Number(row.rotation || 0),
-							hpCurrent: row.hp_current,
-							hpMax: row.hp_max,
-							tempHp: row.temp_hp ?? 0,
-							elevation: Number(row.elevation || 0),
-							conditions: (row.conditions as unknown as string[]) || [],
-							auras: (row.auras as unknown as VTTAura[]) || [],
-							visionRange: Number(row.vision_range || 0),
-							isLocked: row.is_locked,
-							isHidden: row.is_hidden,
-							controlledBy: (row.controlled_by as unknown as string[]) || [],
-						});
+						addToken(mapTokenRow(row));
 					} else if (payload.eventType === "UPDATE") {
 						const row =
 							payload.new as Database["public"]["Tables"]["vtt_tokens"]["Row"];
@@ -754,6 +891,7 @@ function VTTSession() {
 		// Fetch Fog of War state for active scene
 		async function fetchFog() {
 			if (!client || !activeSceneId) return;
+			const pathsAtRead = useVTTStore.getState().fogPaths;
 
 			const { data, error } = await client
 				.from("vtt_fog_states")
@@ -769,15 +907,8 @@ function VTTSession() {
 				);
 				return;
 			}
-			if (data) {
-				setFogState({
-					id: data.id,
-					sceneId: data.scene_id,
-					revealedPaths: (data.revealed_paths as unknown as VTTFogPath[]) || [],
-				});
-			} else {
-				setFogState(null);
-			}
+			if (useVTTStore.getState().fogPaths === pathsAtRead)
+				setFogState(data ? mapFogRow(data) : null);
 		}
 		void fetchFog();
 
@@ -787,70 +918,20 @@ function VTTSession() {
 		};
 	}, [activeSceneId, addToken, updateToken, removeToken, setFogState]);
 
-	// 5b. Realtime subscription on vtt_walls for live wall changes
+	// 5b. Paredes ao vivo. Este efeito só abre e fecha o canal (fonte externa):
+	// não deriva estado. INSERT/UPDATE seguem filtrados pela cena. DELETE não
+	// leva filtro de coluna — com a identidade padrão o Realtime manda só o id
+	// e descarta o evento filtrado. O tratamento está em subscribeWallChanges.
 	useEffect(() => {
-		const client = getSupabase();
-		if (!client || !activeSceneId) return;
-		let cancelled = false;
-
-		const channel = client
-			.channel(`vtt-walls-live:${activeSceneId}`)
-			.on(
-				"postgres_changes",
-				{
-					event: "*",
-					schema: "public",
-					table: "vtt_walls",
-					filter: `scene_id=eq.${activeSceneId}`,
-				},
-				() => {
-					if (
-						cancelled ||
-						useVTTStore.getState().activeSceneId !== activeSceneId
-					)
-						return;
-					void loadWalls(activeSceneId);
-				},
-			)
-			.subscribe();
-
-		return () => {
-			cancelled = true;
-			void client.removeChannel(channel);
-		};
+		if (!activeSceneId) return;
+		return subscribeWallChanges(activeSceneId);
 	}, [activeSceneId]);
 
-	// 5c. Realtime em vtt_light_zones: áreas de luz criadas, trocadas ou apagadas
+	// 5c. Áreas de luz ao vivo. Mesmo efeito de inscrição: DELETE sem filtro, e
+	// só some o id que já está na cena atual (subscribeLightZoneChanges).
 	useEffect(() => {
-		const client = getSupabase();
-		if (!client || !activeSceneId) return;
-		let cancelled = false;
-
-		const channel = client
-			.channel(`vtt-light-zones-live:${activeSceneId}`)
-			.on(
-				"postgres_changes",
-				{
-					event: "*",
-					schema: "public",
-					table: "vtt_light_zones",
-					filter: `scene_id=eq.${activeSceneId}`,
-				},
-				() => {
-					if (
-						cancelled ||
-						useVTTStore.getState().activeSceneId !== activeSceneId
-					)
-						return;
-					void loadLightZones(activeSceneId);
-				},
-			)
-			.subscribe();
-
-		return () => {
-			cancelled = true;
-			void client.removeChannel(channel);
-		};
+		if (!activeSceneId) return;
+		return subscribeLightZoneChanges(activeSceneId);
 	}, [activeSceneId]);
 
 	const templateRoleRef = useRef({
@@ -868,337 +949,170 @@ function VTTSession() {
 		memberships: user?.id ? [{ userId: user.id, role: selfRole }] : [],
 	};
 
-	// "Todos aqui" do mestre: leva a câmera até o ponto com um movimento suave,
-	// mantendo o zoom de quem recebe, e avisa por que a tela andou.
+	// Ping do mestre que leva a câmera: "Todos aqui" sempre, "Atenção" só quando
+	// o ponto está fora da tela. O movimento nasce aqui, no ping recebido.
+	// Com menos movimento, a câmera pula. O zoom de quem recebe fica.
 	const cameraAnimationRef = useRef<number | null>(null);
 	const pullCameraRef = useRef<
-		((world: { x: number; y: number }) => void) | null
+		| ((world: { x: number; y: number }, notice: "focus" | "attention") => void)
+		| null
 	>(null);
-	pullCameraRef.current = (world) => {
+	pullCameraRef.current = (world, notice) => {
 		const from = useVTTStore.getState().viewport;
-		const to = cameraCenteredOn(world, from.scale, {
-			width: window.innerWidth,
-			height: window.innerHeight,
-		});
-		if (cameraAnimationRef.current !== null)
+		const screen = readPullScreen();
+		const reduced = prefersReducedMotion();
+		if (cameraAnimationRef.current !== null) {
 			cancelAnimationFrame(cameraAnimationRef.current);
-		const startedAt = performance.now();
-		const step = (now: number) => {
-			const t = (now - startedAt) / CAMERA_PULL_MS;
-			const camera = cameraAt(from, to, t);
-			useVTTStore.getState().setViewport(camera);
-			cameraAnimationRef.current = t < 1 ? requestAnimationFrame(step) : null;
+			cameraAnimationRef.current = null;
+		}
+		const apply = (elapsedMs: number) => {
+			useVTTStore.getState().setViewport(
+				resolveCameraPull({
+					from,
+					world,
+					screen,
+					elapsedMs,
+					reducedMotion: reduced,
+				}),
+			);
 		};
-		cameraAnimationRef.current = requestAnimationFrame(step);
-		showToast("info", {
-			title: "O mestre levou a câmera",
-			description: "Todos estão olhando para o mesmo ponto do mapa.",
-		});
+		if (reduced) {
+			apply(CAMERA_PULL_MS);
+		} else {
+			const startedAt = performance.now();
+			const step = (now: number) => {
+				const elapsed = now - startedAt;
+				apply(elapsed);
+				cameraAnimationRef.current =
+					elapsed < CAMERA_PULL_MS ? requestAnimationFrame(step) : null;
+			};
+			cameraAnimationRef.current = requestAnimationFrame(step);
+		}
+		showToast(
+			"info",
+			notice === "attention"
+				? {
+						title: "O mestre chamou atenção",
+						description: "A câmera foi até o ponto, que estava fora da tela.",
+					}
+				: {
+						title: "O mestre levou a câmera",
+						description: "Todos estão olhando para o mesmo ponto do mapa.",
+					},
+		);
 	};
 
-	// 6. Supabase Realtime Broadcast & Presence Channel (60fps drag, cursors, pings, rulers, fog)
+	// 6. Canais privados da sala (0066): setAuth, u:<id>, gm, gmonly.
+	// Efeito externo real: assina o Realtime e carrega os memberships da campanha
+	// (lista de tópicos e papel do remetente). Não é estado derivado.
 	useEffect(() => {
 		const client = getSupabase();
 		if (!client || !campaignId || !user || !activeSceneId) return;
 		let cancelled = false;
+		let close: (() => void) | null = null;
 
-		const currentUserName =
-			user.user_metadata?.full_name ||
-			user.email?.split("@")[0] ||
-			"Aventureiro";
+		const currentUserName = roomDisplayName(user);
 
-		const roomChannel = client.channel(
-			`vtt-room:${campaignId}:${activeSceneId}`,
-			{
-				config: {
-					presence: { key: user.id },
-					broadcast: { self: false },
-				},
+		const ctx = {
+			campaignId,
+			sceneId: activeSceneId,
+			selfUserId: user.id,
+			isCancelled: () => cancelled,
+			vtt: useVTTStore.getState,
+			explored: useExploredStore.getState,
+			roleSource: () => templateRoleRef.current,
+			readScreen: readVttCanvasScreen,
+			playPing: playPingAudio,
+			pullCamera: (
+				world: { x: number; y: number },
+				notice: "focus" | "attention",
+			) => pullCameraRef.current?.(world, notice),
+			actions: {
+				setOnlineUsers,
+				setTokenTargetPosition,
+				setRemoteCursor,
+				removeRemoteCursor,
+				setRemoteMeasurement,
+				addPing,
+				addFogPath,
+				setFogPaths,
+				setRemoteTemplate,
 			},
-		);
+		};
 
-		roomChannelRef.current = roomChannel;
-		// A memória de exploração avisa os outros por este canal.
-		exploredSync.bind((event, payload) => {
-			void roomChannel.send({ type: "broadcast", event, payload });
-		});
-
-		roomChannel
-			.on("presence", { event: "sync" }, () => {
-				if (cancelled) return;
-				const users = readPresenceUsers(roomChannel.presenceState());
-				// Cor automática igual à de quem chegou antes: cede para uma livre.
-				const self = users.find((item) => item.userId === user.id);
-				if (self) {
-					useVTTStore
-						.getState()
-						.reconcileUserColor(
-							{ userId: user.id, onlineAt: self.onlineAt },
-							users,
-						);
-				}
-				setOnlineUsers(users);
-			})
-			.on(
-				"presence",
-				{ event: "leave" },
-				({ leftPresences }: { leftPresences: Array<{ userId?: string }> }) => {
-					for (const p of leftPresences || []) {
-						if (p.userId) {
-							removeRemoteCursor(p.userId);
-							const remote = useVTTStore.getState().remoteMeasurements;
-							const next = applyRemoteRuler(remote, {
-								type: "leave",
-								userId: p.userId,
-							});
-							if (next !== remote) setRemoteMeasurement(p.userId, null);
-						}
-					}
-				},
-			)
-			.on(
-				"broadcast",
-				{ event: "token_drag" },
-				(payload: {
-					payload: { tokenId?: string; x?: number; y?: number };
-				}) => {
-					if (
-						cancelled ||
-						useVTTStore.getState().activeSceneId !== activeSceneId
-					)
-						return;
-					const data = payload.payload;
-					if (data?.tokenId && data.x !== undefined && data.y !== undefined) {
-						setTokenTargetPosition(data.tokenId, data.x, data.y);
-					}
-				},
-			)
-			.on(
-				"broadcast",
-				{ event: "token_drag_batch" },
-				(payload: { payload: unknown }) => {
-					if (
-						cancelled ||
-						useVTTStore.getState().activeSceneId !== activeSceneId
-					)
-						return;
-					const moves = readDragBatch(payload.payload);
-					if (moves.length > 0) {
-						useVTTStore.getState().setTokenTargetPositions(moves);
-					}
-				},
-			)
-			.on(
-				"broadcast",
-				{ event: "explored_cells" },
-				(payload: { payload: unknown }) => {
-					if (
-						cancelled ||
-						useVTTStore.getState().activeSceneId !== activeSceneId
-					)
-						return;
-					const data = readExploredCells(payload.payload);
-					if (data && data.sceneId === activeSceneId) {
-						useExploredStore.getState().applyRemote(data.sceneId, data.cells);
-					}
-				},
-			)
-			.on(
-				"broadcast",
-				{ event: "explored_cleared" },
-				(payload: { payload: unknown }) => {
-					if (
-						cancelled ||
-						useVTTStore.getState().activeSceneId !== activeSceneId
-					)
-						return;
-					const data = readExploredCells(payload.payload);
-					if (data && data.sceneId === activeSceneId) {
-						useExploredStore.getState().unmark(data.sceneId, data.cells);
-					}
-				},
-			)
-			.on(
-				"broadcast",
-				{ event: "explored_reset" },
-				(payload: { payload: unknown }) => {
-					if (cancelled) return;
-					const sceneId = readExploredReset(payload.payload);
-					if (sceneId && sceneId === activeSceneId) {
-						useExploredStore.getState().clear(sceneId);
-					}
-				},
-			)
-			.on(
-				"broadcast",
-				{ event: "cursor_move" },
-				(payload: { payload: unknown }) => {
-					if (
-						cancelled ||
-						useVTTStore.getState().activeSceneId !== activeSceneId ||
-						// Preferência local: sem o ponteiro com nome dos outros.
-						!useVTTStore.getState().showRemoteCursors
-					)
-						return;
-					const cursor = readRemoteCursor(
-						payload.payload,
-						useVTTStore.getState().onlineUsers,
-					);
-					if (cursor) setRemoteCursor(cursor);
-				},
-			)
-			.on(
-				"broadcast",
-				{ event: "ruler_move" },
-				(payload: {
-					payload: {
-						userId?: string;
-						measurement?: VTTRemoteMeasurement | null;
-					};
-				}) => {
-					if (
-						cancelled ||
-						useVTTStore.getState().activeSceneId !== activeSceneId
-					)
-						return;
-					const data = payload.payload;
-					if (data?.userId) {
-						const measurement = data.measurement;
-						const remote = useVTTStore.getState().remoteMeasurements;
-						const normalized = measurement
-							? {
-									...measurement,
-									userId: data.userId,
-									userName: measurement.userName || "Jogador",
-									color: measurement.color || "#38bdf8",
-								}
-							: null;
-						const next = applyRemoteRuler(remote, {
-							type: "broadcast",
-							userId: data.userId,
-							measurement: normalized,
-						});
-						if (next !== remote) {
-							setRemoteMeasurement(data.userId, next[data.userId] ?? null);
-						}
-					}
-				},
-			)
-			.on(
-				"broadcast",
-				{ event: "ping" },
-				(payload: { payload: VTTPingEvent }) => {
-					if (
-						cancelled ||
-						useVTTStore.getState().activeSceneId !== activeSceneId
-					)
-						return;
-					// Quem pode levar a câmera de todos é conferido aqui, no lado de quem
-					// recebe: jogador que manda "Todos aqui" à força vira ping comum.
-					const received = acceptIncomingPing(payload.payload, {
-						campaignOwnerId: templateRoleRef.current.ownerId,
-						memberships: templateRoleRef.current.memberships,
-						presence: useVTTStore.getState().onlineUsers,
-					});
-					if (!received) return;
-					const accepted = addPing(received.ping);
-					if (!accepted) return;
-					playPingAudio(Date.now(), accepted.kind);
-					if (received.pullTo) pullCameraRef.current?.(received.pullTo);
-				},
-			)
-			.on(
-				"broadcast",
-				{ event: "fog_update" },
-				(payload: { payload: { paths?: VTTFogPath[]; path?: VTTFogPath } }) => {
-					if (
-						cancelled ||
-						useVTTStore.getState().activeSceneId !== activeSceneId
-					)
-						return;
-					const data = payload.payload;
-					if (data?.paths) {
-						setFogPaths(data.paths);
-					} else if (data?.path) {
-						addFogPath(data.path);
-					}
-				},
-			)
-			.on(
-				"broadcast",
-				{ event: "template_move" },
-				(payload: {
-					payload: {
-						userId?: string;
-						template?: VTTSpellTemplate | null;
-						sceneId?: string;
-						placed?: boolean;
-						removedIds?: string[];
-					};
-				}) => {
-					const data = payload.payload;
-					if (
-						data?.userId &&
-						data.sceneId === useVTTStore.getState().activeSceneId
-					) {
-						const store = useVTTStore.getState();
-						if (data.removedIds) {
-							const requested = Array.isArray(data.removedIds)
-								? data.removedIds.filter(
-										(id): id is string => typeof id === "string",
-									)
-								: [];
-							const removed = acceptTemplateRemoval({
-								templates: [
-									...store.placedTemplates,
-									...Object.values(store.remoteTemplates),
-								],
-								requestedIds: requested,
-								senderUserId: data.userId,
-								source: {
-									campaignOwnerId: templateRoleRef.current.ownerId,
-									memberships: templateRoleRef.current.memberships,
-									presence: store.onlineUsers,
-								},
-							});
-							if (removed.length > 0) store.removeTemplatesByIds(removed);
-							store.setRemoteTemplatePreview(data.userId, null);
-						} else if (data.placed && data.template) {
-							setRemoteTemplate(data.userId, data.template);
-							store.setRemoteTemplatePreview(data.userId, null);
-						} else
-							store.setRemoteTemplatePreview(
-								data.userId,
-								data.template || null,
-							);
-					}
-				},
-			)
-			.subscribe(async (status: string) => {
-				if (cancelled) return;
-				if (status === "SUBSCRIBED") {
-					// A cor padrão sai do id (ou da escolha salva), não de um sorteio.
-					useVTTStore.getState().initUserColor(user.id);
-					await roomChannel.track({
-						userId: user.id,
-						userName: currentUserName,
-						avatarUrl: resolveTablePhoto(user.user_metadata).url,
-						color: useVTTStore.getState().userColor,
-						colorChosen: useVTTStore.getState().userColorChosen,
-						isGM,
-						isCoGM,
-						onlineAt: Date.now(),
-					});
-				}
+		void (async () => {
+			const { data, error } = await client.rpc("get_campaign_members", {
+				p_campaign_id: campaignId,
 			});
+			if (cancelled) return;
+			if (error) {
+				console.warn(
+					"Não foi possível carregar os membros da mesa para o canal privado.",
+				);
+			}
+			const rows = !error && Array.isArray(data) ? data : [];
+			const members = rows
+				.map((row) => {
+					const record = row as { user_id?: unknown; role?: unknown };
+					if (typeof record.user_id !== "string") return null;
+					return {
+						userId: record.user_id,
+						role: typeof record.role === "string" ? record.role : "viewer",
+					};
+				})
+				.filter((row): row is { userId: string; role: string } => row !== null);
+			if (!members.some((m) => m.userId === user.id)) {
+				members.push({
+					userId: user.id,
+					role: templateRoleRef.current.memberships[0]?.role ?? "viewer",
+				});
+			}
+			templateRoleRef.current = {
+				ownerId: templateRoleRef.current.ownerId,
+				memberships: members,
+			};
+			const opened = await openPrivateRoom({
+				client,
+				campaignId,
+				sceneId: activeSceneId,
+				selfUserId: user.id,
+				memberUserIds: members.map((m) => m.userId),
+				isGmOrCoGm: isGM || isCoGM,
+				ctx,
+				onOwnSubscribed: async (transport) => {
+					if (cancelled) return;
+					useVTTStore.getState().initUserColor(user.id);
+					await transport.track(
+						roomPresencePayload(user.id, {
+							userName: currentUserName,
+							avatarUrl: resolveTablePhoto(user.user_metadata).url,
+							color: useVTTStore.getState().userColor,
+							colorChosen: useVTTStore.getState().userColorChosen,
+							isGM,
+							isCoGM,
+						}),
+					);
+				},
+			});
+			if (cancelled) {
+				opened.close();
+				return;
+			}
+			roomChannelRef.current = opened.transport;
+			close = opened.close;
+			exploredSync.bind((event, payload) => {
+				roomChannelRef.current?.send(roomMessages.explored(event, payload), {
+					isGmOrCoGm: isGM || isCoGM,
+				});
+			});
+		})();
 
 		return () => {
 			cancelled = true;
 			setOnlineUsers([]);
-			// Grava o que falta da exploração antes de largar o canal.
 			void exploredSync.flush();
 			exploredSync.bind(null);
-			client.removeChannel(roomChannel);
+			close?.();
 			roomChannelRef.current = null;
 		};
 	}, [
@@ -1221,21 +1135,16 @@ function VTTSession() {
 	// Update user presence when color changes without tearing down the room channel
 	useEffect(() => {
 		if (!roomChannelRef.current || !user) return;
-		const currentUserName =
-			user.user_metadata?.full_name ||
-			user.email?.split("@")[0] ||
-			"Aventureiro";
-
-		void roomChannelRef.current.track({
-			userId: user.id,
-			userName: currentUserName,
-			avatarUrl: resolveTablePhoto(user.user_metadata).url,
-			color: userColor,
-			colorChosen: userColorChosen,
-			isGM,
-			isCoGM,
-			onlineAt: Date.now(),
-		});
+		void roomChannelRef.current.track(
+			roomPresencePayload(user.id, {
+				userName: roomDisplayName(user),
+				avatarUrl: resolveTablePhoto(user.user_metadata).url,
+				color: userColor,
+				colorChosen: userColorChosen,
+				isGM,
+				isCoGM,
+			}),
+		);
 	}, [userColor, userColorChosen, user, isGM, isCoGM]);
 
 	// Broadcast Helper Handlers
@@ -1248,11 +1157,12 @@ function VTTSession() {
 				!canControlVTTToken(token, user.id, canManageTokens, characterOwners)
 			)
 				return;
-			roomChannelRef.current.send({
-				type: "broadcast",
-				event: "token_drag",
-				payload: { tokenId, x, y, userId: user.id },
-			});
+			roomChannelRef.current.send(
+				roomMessages.tokenDrag(tokenId, x, y, user.id),
+				{
+					tokenHiddenOrGm: token.isHidden || token.layer === "gm",
+				},
+			);
 		},
 		[user, canManageTokens, characterOwners],
 	);
@@ -1270,11 +1180,25 @@ function VTTSession() {
 				);
 			});
 			if (mine.length === 0) return;
-			roomChannelRef.current.send({
-				type: "broadcast",
-				event: "token_drag_batch",
-				payload: { moves: mine, userId: user.id },
+			const visible = mine.filter((move) => {
+				const token = tokens.find((item) => item.id === move.tokenId);
+				return !token || !(token.isHidden || token.layer === "gm");
 			});
+			const hidden = mine.filter((move) => {
+				const token = tokens.find((item) => item.id === move.tokenId);
+				return !!token && (token.isHidden || token.layer === "gm");
+			});
+			if (visible.length > 0) {
+				roomChannelRef.current.send(
+					roomMessages.tokenDragBatch(visible, user.id),
+				);
+			}
+			if (hidden.length > 0) {
+				roomChannelRef.current.send(
+					roomMessages.tokenDragBatch(hidden, user.id),
+					{ tokenHiddenOrGm: true },
+				);
+			}
 		},
 		[user, canManageTokens, characterOwners],
 	);
@@ -1282,21 +1206,9 @@ function VTTSession() {
 	const handleBroadcastCursor = useCallback(
 		(x: number, y: number) => {
 			if (!roomChannelRef.current || !user) return;
-			const userName =
-				user.user_metadata?.full_name ||
-				user.email?.split("@")[0] ||
-				"Aventureiro";
-			roomChannelRef.current.send({
-				type: "broadcast",
-				event: "cursor_move",
-				payload: {
-					userId: user.id,
-					userName,
-					color: userColor,
-					x,
-					y,
-				},
-			});
+			roomChannelRef.current.send(
+				roomMessages.cursor(user.id, roomDisplayName(user), userColor, x, y),
+			);
 		},
 		[user, userColor],
 	);
@@ -1304,25 +1216,14 @@ function VTTSession() {
 	const handleBroadcastRuler = useCallback(
 		(measurement: VTTRulerMeasurement | null) => {
 			if (!roomChannelRef.current || !user) return;
-			const userName =
-				user.user_metadata?.full_name ||
-				user.email?.split("@")[0] ||
-				"Aventureiro";
-			roomChannelRef.current.send({
-				type: "broadcast",
-				event: "ruler_move",
-				payload: {
-					userId: user.id,
-					measurement: measurement
-						? {
-								...measurement,
-								userId: user.id,
-								userName,
-								color: userColor,
-							}
-						: null,
-				},
-			});
+			roomChannelRef.current.send(
+				roomMessages.ruler(
+					user.id,
+					roomDisplayName(user),
+					userColor,
+					measurement,
+				),
+			);
 		},
 		[user, userColor],
 	);
@@ -1330,36 +1231,29 @@ function VTTSession() {
 	const handleBroadcastPing = useCallback(
 		(ping: VTTPingEvent) => {
 			if (!roomChannelRef.current || !user) return;
-			roomChannelRef.current.send({
-				type: "broadcast",
-				event: "ping",
-				payload: ping,
+			roomChannelRef.current.send(roomMessages.ping(ping), {
+				pingKind: ping.kind,
+				isGmOrCoGm: canManageTokens,
 			});
 		},
-		[user],
+		[user, canManageTokens],
 	);
 
 	const handleBroadcastFog = useCallback((fogPath: VTTFogPath) => {
 		if (!roomChannelRef.current) return;
-		roomChannelRef.current.send({
-			type: "broadcast",
-			event: "fog_update",
-			payload: { path: fogPath },
-		});
+		roomChannelRef.current.send(roomMessages.fogPath(fogPath));
 	}, []);
 
 	const broadcastTemplateRemoval = useCallback(
 		(ids: string[]) => {
 			if (!roomChannelRef.current || !user || ids.length === 0) return;
-			roomChannelRef.current.send({
-				type: "broadcast",
-				event: "template_move",
-				payload: {
-					userId: user.id,
-					sceneId: useVTTStore.getState().activeSceneId,
-					removedIds: ids,
-				},
-			});
+			roomChannelRef.current.send(
+				roomMessages.templateRemoval(
+					user.id,
+					useVTTStore.getState().activeSceneId,
+					ids,
+				),
+			);
 		},
 		[user],
 	);
@@ -1367,16 +1261,14 @@ function VTTSession() {
 	const handleBroadcastTemplate = useCallback(
 		(template: VTTSpellTemplate | null, placed = false) => {
 			if (!roomChannelRef.current || !user) return;
-			roomChannelRef.current.send({
-				type: "broadcast",
-				event: "template_move",
-				payload: {
-					userId: user.id,
-					sceneId: useVTTStore.getState().activeSceneId,
+			roomChannelRef.current.send(
+				roomMessages.template(
+					user.id,
+					useVTTStore.getState().activeSceneId,
 					template,
 					placed,
-				},
-			});
+				),
+			);
 		},
 		[user],
 	);
@@ -1412,11 +1304,7 @@ function VTTSession() {
 			clearFog(mode);
 			const updatedPaths = useVTTStore.getState().fogPaths;
 			if (roomChannelRef.current) {
-				void roomChannelRef.current.send({
-					type: "broadcast",
-					event: "fog_update",
-					payload: { paths: updatedPaths },
-				});
+				void roomChannelRef.current.send(roomMessages.fogPaths(updatedPaths));
 			}
 			void handlePersistFog(updatedPaths);
 			// Cobrir o mapa todo também apaga o que o grupo já tinha explorado.
@@ -1780,12 +1668,31 @@ function VTTSession() {
 	};
 
 	// Token Management Handlers
-	const handleSpawnToken = async (tokenData: Partial<VTTToken>) => {
+	const placeToken = async (
+		tokenData: Partial<VTTToken>,
+	): Promise<string | null> => {
 		const sessionGeneration = sessionGenerationRef.current;
+		// Jogador: só pela RPC da 0081 (cena publicada, ficha/NPC que ele lê;
+		// nome e imagem saem do servidor).
+		const playerScene = scenes.find((s) => s.id === activeSceneId);
+		if (
+			!canManageTokens &&
+			canPlaceTokenAsPlayer(playerScene, activeCampaign?.myRole)
+		) {
+			const client = getSupabase();
+			if (!client || !activeSceneId) throw new Error(TOKEN_PLACE_FAILED);
+			const row = await placeTokenViaRpc(
+				(args) => client.rpc("vtt_place_token", args),
+				playerPlaceArgs(activeSceneId, tokenData),
+			);
+			if (sessionGenerationRef.current !== sessionGeneration) return null;
+			addToken(mapTokenRow(row));
+			return row.id;
+		}
 		const { client, sceneId } = requirePlaceContext({
 			client: getSupabase(),
 			sceneId: activeSceneId,
-			isGM,
+			canManage: canManageTokens,
 		});
 
 		const sheetCharacter = tokenData.characterId
@@ -1810,20 +1717,122 @@ function VTTSession() {
 			insertPayload,
 		);
 
-		if (sessionGenerationRef.current === sessionGeneration) {
-			addToken(mapTokenRow(data));
+		if (sessionGenerationRef.current !== sessionGeneration) return null;
+		addToken(mapTokenRow(data));
+		return data.id;
+	};
+
+	const handleSpawnToken = async (tokenData: Partial<VTTToken>) => {
+		await placeToken(tokenData);
+	};
+
+	const [pasteChoice, setPasteChoice] = useState<{
+		sceneId: string;
+		count: number;
+	} | null>(null);
+	const resolvePasteChoice = useRef<
+		((choice: TokenPasteMode | null) => void) | null
+	>(null);
+	const closePasteChoice = (mode: TokenPasteMode | null) => {
+		const resolve = resolvePasteChoice.current;
+		resolvePasteChoice.current = null;
+		setPasteChoice(null);
+		resolve?.(mode);
+	};
+
+	useEffect(() => {
+		if (!activeSceneId || !canManageTokens) return;
+		const closeSheets = subscribeTokenSheets(activeSceneId);
+		return () => {
+			closeSheets();
+			const resolve = resolvePasteChoice.current;
+			resolvePasteChoice.current = null;
+			setPasteChoice(null);
+			setDeleteSelection(null);
+			resolve?.(null);
+		};
+	}, [activeSceneId, canManageTokens]);
+
+	const handlePasteTokens = async (
+		spawns: readonly PastedToken[],
+	): Promise<boolean> => {
+		if (!activeSceneId || !canManageTokens) return false;
+		const sceneId = activeSceneId;
+		const generation = sessionGenerationRef.current;
+		const current = () =>
+			sessionGenerationRef.current === generation &&
+			useVTTStore.getState().activeSceneId === sceneId;
+		const linked = spawns.filter((spawn) => spawn.characterId).length;
+		const mode = linked
+			? await new Promise<TokenPasteMode | null>((resolve) => {
+					resolvePasteChoice.current = resolve;
+					setPasteChoice({ sceneId, count: linked });
+				})
+			: "independent";
+		if (!mode || !current()) return false;
+
+		const ids: string[] = [];
+		setMutationError(null);
+		try {
+			for (const spawn of prepareTokenPaste(spawns, mode)) {
+				if (!current()) return false;
+				if (!spawn.sheet) {
+					const id = await placeToken(spawn);
+					if (id) ids.push(id);
+					continue;
+				}
+				const client = getSupabase();
+				if (!client) throw new Error("Sem conexão para clonar o token.");
+				const payload = buildTokenInsertPayload(sceneId, spawn, {
+					hp_current: spawn.hpCurrent,
+					hp_max: spawn.hpMax,
+				});
+				const { data, error } = await client
+					.rpc("create_vtt_token_clone", {
+						p_token: payload as unknown as Json,
+						p_sheet: spawn.sheet as unknown as Json,
+					})
+					.single();
+				if (error || !data)
+					throw new Error("Não foi possível criar a ficha independente.");
+				if (current()) {
+					addToken(mapTokenRow(data));
+					acceptTokenSheet({
+						token_id: data.id,
+						scene_id: sceneId,
+						data: spawn.sheet as unknown as Json,
+						updated_at: data.updated_at ?? "",
+					});
+					ids.push(data.id);
+				}
+			}
+		} catch (error) {
+			if (current())
+				setMutationError(
+					error instanceof Error
+						? error.message
+						: "Não foi possível clonar os tokens.",
+				);
+		} finally {
+			if (current() && ids.length > 0)
+				useVTTStore.getState().setSelectedTokenIds(ids);
 		}
+		return ids.length > 0 && current();
 	};
 
 	const writeTokenUpdates = async (
 		tokenId: string,
 		updates: Partial<VTTToken>,
+		options?: TokenWriteOptions,
 	): Promise<boolean> => {
+		// `quiet`: quem chamou (o painel de PV) mostra o próprio erro com
+		// “Tentar de novo”; o banner da mesa não repete nem é limpo por ele.
+		const quiet = options?.quiet === true;
 		if (!canEditToken(tokenId)) {
-			setMutationError("Você não controla este token.");
+			if (!quiet) setMutationError("Você não controla este token.");
 			return false;
 		}
-		setMutationError(null);
+		if (!quiet) setMutationError(null);
 		const sessionGeneration = sessionGenerationRef.current;
 		const mutationId = (tokenMutationRef.current.get(tokenId) || 0) + 1;
 		tokenMutationRef.current.set(tokenId, mutationId);
@@ -1849,6 +1858,7 @@ function VTTSession() {
 					current,
 					max: typeof updates.hpMax === "number" ? updates.hpMax : undefined,
 					canEditMax: canManageTokens,
+					quiet,
 				});
 				const rest = { ...updates };
 				delete rest.hpCurrent;
@@ -1969,7 +1979,7 @@ function VTTSession() {
 			const onlyConditions = Object.keys(pendingUpdates).every(
 				(k) => k === "conditions",
 			);
-			if (!onlyConditions)
+			if (!onlyConditions && !quiet)
 				setMutationError(
 					"Não foi possível salvar o token. Restaurando os dados do servidor.",
 				);
@@ -1984,6 +1994,7 @@ function VTTSession() {
 	const handleUpdateToken = (
 		tokenId: string,
 		updates: Partial<VTTToken>,
+		options?: TokenWriteOptions,
 	): Promise<boolean> => {
 		const queue = tokenMoveQueueRef.current;
 		if (queue && isMoveOnlyUpdate(updates)) {
@@ -2001,7 +2012,7 @@ function VTTSession() {
 				: undefined;
 			return queue.enqueue(tokenId, updates, expected);
 		}
-		return writeTokenUpdates(tokenId, updates);
+		return writeTokenUpdates(tokenId, updates, options);
 	};
 
 	const handleDeleteToken = async (tokenId: string): Promise<boolean> => {
@@ -2039,6 +2050,115 @@ function VTTSession() {
 		}
 	};
 
+	const [deleteSelection, setDeleteSelection] = useState<{
+		sceneId: string;
+		tokens: { id: string; name: string }[];
+	} | null>(null);
+	const [deletingSelection, setDeletingSelection] = useState(false);
+	const requestDeleteTokens = () => {
+		const state = useVTTStore.getState();
+		if (!canManageTokens || !state.activeSceneId) return;
+		const ids = new Set(state.selectedTokenIds);
+		const selected = state.tokens.filter((token) => ids.has(token.id));
+		if (selected.length)
+			setDeleteSelection({
+				sceneId: state.activeSceneId,
+				tokens: selected.map(({ id, name }) => ({ id, name })),
+			});
+	};
+	const confirmDeleteTokens = async () => {
+		const client = getSupabase();
+		const state = useVTTStore.getState();
+		if (
+			!deleteSelection ||
+			!canManageTokens ||
+			deletingSelection ||
+			state.activeSceneId !== deleteSelection.sceneId
+		)
+			return;
+		if (!client) {
+			setMutationError("Sem conexão para excluir os tokens selecionados.");
+			setDeleteSelection(null);
+			return;
+		}
+		const { sceneId, tokens: targets } = deleteSelection;
+		const selected = new Set(targets.map((token) => token.id));
+		const ids = state.tokens
+			.filter((token) => selected.has(token.id))
+			.map((token) => token.id);
+		setDeletingSelection(true);
+		setMutationError(null);
+		try {
+			if (ids.length === 0) return;
+			const { data, error } = await client
+				.from("vtt_tokens")
+				.delete()
+				.eq("scene_id", sceneId)
+				.in("id", ids)
+				.select("id");
+			if (useVTTStore.getState().activeSceneId !== sceneId) return;
+			for (const row of data ?? []) removeToken(row.id);
+			if (
+				error ||
+				ids.some((id) =>
+					useVTTStore.getState().tokens.some((token) => token.id === id),
+				)
+			)
+				setMutationError(
+					"Não foi possível excluir todos os tokens selecionados.",
+				);
+		} catch {
+			if (useVTTStore.getState().activeSceneId === sceneId)
+				setMutationError("Não foi possível excluir os tokens selecionados.");
+		} finally {
+			setDeletingSelection(false);
+			setDeleteSelection(null);
+		}
+	};
+
+	// Aviso da mesa (gravação, cenas, permissões). No celular a ficha é um sheet
+	// modal: o aviso vai para dentro dela (alcançável e fechável) em vez de
+	// ficar por baixo/por cima do sheet. Derivado no render, sem efeito.
+	const tableAlertBody =
+		mutationError || sceneDataError || ownershipError ? (
+			<>
+				<p className="min-w-40 flex-1 text-sm">
+					{mutationError || sceneDataError || ownershipError}
+				</p>
+				{ownershipError && (
+					<Button
+						size="touch"
+						disabled={ownershipLoading}
+						onClick={() => void fetchCharacterOwners()}
+					>
+						Recarregar permissões
+					</Button>
+				)}
+				{sceneDataError && (
+					<Button
+						size="touch"
+						onClick={() => activeSceneId && void fetchTokens(activeSceneId)}
+					>
+						Tentar novamente
+					</Button>
+				)}
+				{(mutationError || sceneDataError) && (
+					<Button
+						aria-label="Fechar aviso da mesa"
+						variant="ghost"
+						size="touch"
+						onClick={() => {
+							setMutationError(null);
+							setSceneDataError(null);
+						}}
+					>
+						Fechar
+					</Button>
+				)}
+			</>
+		) : null;
+	const mobileSheetOpen = isMobile && Boolean(sheetOpenId);
+
 	const currentActiveScene =
 		scenes.find((s) => s.id === activeSceneId && s.campaignId === campaignId) ||
 		null;
@@ -2058,6 +2178,7 @@ function VTTSession() {
 				onCreateScene={handleCreateScene}
 				onActivateScene={handleActivateScene}
 				onDeleteScene={handleDeleteScene}
+				onEditScene={handleUpdateScene}
 				onCreateFolder={handleCreateFolder}
 				onRenameFolder={handleRenameFolder}
 				onDeleteFolder={handleDeleteFolder}
@@ -2076,41 +2197,12 @@ function VTTSession() {
 				/>
 			)}
 
-			{(mutationError || sceneDataError || ownershipError) && (
+			{tableAlertBody && !mobileSheetOpen && (
 				<div
 					role="alert"
 					className="absolute bottom-20 left-1/2 z-[60] flex flex-wrap w-[min(32rem,calc(100%-2rem))] -translate-x-1/2 items-center gap-3 rounded-xl border border-destructive/50 bg-card p-3 shadow-lg"
 				>
-					<p className="min-w-40 flex-1 text-sm">
-						{mutationError || sceneDataError || ownershipError}
-					</p>
-					{ownershipError && (
-						<Button
-							disabled={ownershipLoading}
-							onClick={() => void fetchCharacterOwners()}
-						>
-							Recarregar permissões
-						</Button>
-					)}
-					{sceneDataError && (
-						<Button
-							onClick={() => activeSceneId && void fetchTokens(activeSceneId)}
-						>
-							Tentar novamente
-						</Button>
-					)}
-					{(mutationError || sceneDataError) && (
-						<Button
-							aria-label="Fechar aviso da mesa"
-							variant="ghost"
-							onClick={() => {
-								setMutationError(null);
-								setSceneDataError(null);
-							}}
-						>
-							Fechar
-						</Button>
-					)}
+					{tableAlertBody}
 				</div>
 			)}
 			{/* Left Floating Toolbar */}
@@ -2179,8 +2271,11 @@ function VTTSession() {
 			) : currentActiveScene ? (
 				<VTTCanvas
 					characterOwners={characterOwners}
+					tokenAvatars={tokenAvatars}
 					scene={currentActiveScene}
 					onUpdateToken={handleUpdateToken}
+					onPasteTokens={handlePasteTokens}
+					onRequestDeleteTokens={requestDeleteTokens}
 					onBroadcastDrag={handleBroadcastDrag}
 					onBroadcastDragBatch={handleBroadcastDragBatch}
 					onBroadcastCursor={handleBroadcastCursor}
@@ -2227,6 +2322,7 @@ function VTTSession() {
 
 			{/* Right Campaign Roster Drawer (Characters & Bestiary) */}
 			<VTTRosterDrawer
+				sizeSettings={tokenSizes}
 				scene={currentActiveScene}
 				onSpawnToken={handleSpawnToken}
 				onFocusPoint={handleFocusPoint}
@@ -2234,7 +2330,10 @@ function VTTSession() {
 				onRemoveToken={handleDeleteToken}
 			/>
 
-			<VTTSheetDrawer onUpdateToken={handleUpdateToken} />
+			<VTTSheetDrawer
+				onUpdateToken={handleUpdateToken}
+				tableAlert={mobileSheetOpen ? tableAlertBody : null}
+			/>
 
 			<VTTTokenStatusTooltip />
 
@@ -2242,9 +2341,25 @@ function VTTSession() {
 			<VTTTokenMenu
 				key={activeTokenForMenu?.id || "no-token"}
 				token={activeTokenForMenu}
+				sizeSettings={tokenSizes}
 				onUpdateToken={handleUpdateToken}
 				onDeleteToken={handleDeleteToken}
 			/>
+
+			{pasteChoice && pasteChoice.sceneId === activeSceneId && (
+				<VTTTokenPasteDialog
+					count={pasteChoice.count}
+					onChoose={closePasteChoice}
+				/>
+			)}
+			{deleteSelection && deleteSelection.sceneId === activeSceneId && (
+				<VTTTokenDeleteDialog
+					tokens={deleteSelection.tokens}
+					busy={deletingSelection}
+					onClose={() => setDeleteSelection(null)}
+					onConfirm={() => void confirmDeleteTokens()}
+				/>
+			)}
 
 			{/* Bottom-Center Zoom & Distance HUD */}
 			<VTTZoomControls />
