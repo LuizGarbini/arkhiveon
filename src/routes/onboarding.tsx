@@ -1,8 +1,8 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ArrowRight, LogOut } from "lucide-react";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { DashboardHeroBackground } from "@/components/dashboard-hero-background";
-import { InviteBanner } from "@/components/invite-banner";
+import { NotificationsPopover } from "@/components/notifications-popover";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -37,7 +37,6 @@ function OnboardingPage() {
 	const createCampaign = useRPGStore((s) => s.createCampaign);
 	const switchCampaign = useRPGStore((s) => s.switchCampaign);
 	const loadRemoteData = useRPGStore((s) => s.loadRemoteData);
-	const loadInvites = useRPGStore((s) => s.loadInvites);
 	const clearLocalData = useRPGStore((s) => s.clearLocalData);
 
 	const ownedWorldCount = useMemo(
@@ -64,10 +63,6 @@ function OnboardingPage() {
 		() => worlds.find((w) => w.ownerUserId === user?.id) ?? null,
 		[worlds, user?.id],
 	);
-
-	useEffect(() => {
-		void loadInvites();
-	}, [loadInvites]);
 
 	const worldValid = !validateOnboardingName(worldName, "nome do Mundo");
 	const campaignValid = !validateOnboardingName(
@@ -177,6 +172,10 @@ function OnboardingPage() {
 				className="pointer-events-none absolute inset-0 bg-linear-to-b from-black/35 via-transparent to-black/55"
 			/>
 
+			<div className="absolute end-4 top-2 z-20 sm:end-8">
+				<NotificationsPopover />
+			</div>
+
 			<div className="relative z-10 mx-auto flex w-full max-w-lg flex-1 flex-col justify-center gap-6 px-4 py-10 sm:gap-8 sm:px-8 sm:py-12">
 				<div className="space-y-3 text-center">
 					<img
@@ -214,8 +213,6 @@ function OnboardingPage() {
 
 				<div className="rounded-3xl border border-white/10 bg-black/35 p-5 shadow-2xl shadow-black/40 backdrop-blur-md sm:p-8">
 					<div className="space-y-5">
-						<InviteBanner />
-
 						{step === "world" ? (
 							<form
 								onSubmit={handleCreateWorld}
