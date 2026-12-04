@@ -11,7 +11,9 @@ import { useEffect, useId, useState } from "react";
 import { type FieldErrors, useForm } from "react-hook-form";
 import { z } from "zod";
 import {
+	AUTH_DIE_IN_SWIRL,
 	AuthDie,
+	AuthMobileWordmark,
 	AuthV2Layout,
 	LoginV2,
 	loginSchema,
@@ -99,7 +101,7 @@ function AuthPage() {
 
 	const titleMap: Record<AuthMode, string> = {
 		login: "Entrar - Arkhiveon",
-		register: "Criar Conta - Arkhiveon",
+		register: "Criar conta - Arkhiveon",
 		forgot: "Recuperar Acesso - Arkhiveon",
 		reset: "Redefinir Senha - Arkhiveon",
 	};
@@ -140,7 +142,7 @@ function AuthPage() {
 				) : (
 					<>
 						{mode === "register" && (
-							<RegisterForm onLogin={() => setMode("login")} />
+							<RegisterForm layout="v2" onLogin={() => setMode("login")} />
 						)}
 						{mode === "forgot" && <ForgotPasswordForm />}
 						{mode === "reset" && <ResetPasswordForm />}
@@ -292,7 +294,7 @@ function AuthPage() {
 										: "text-muted-foreground hover:text-foreground"
 								}`}
 							>
-								Criar Conta
+								Criar conta
 							</button>
 						</div>
 					) : (
@@ -447,7 +449,7 @@ function LoginForm({ onForgot }: { onForgot: () => void }) {
 			</div>
 
 			<div className="space-y-1.5">
-				<Label htmlFor={emailId}>Email</Label>
+				<Label htmlFor={emailId}>E-mail</Label>
 				<Input
 					id={emailId}
 					type="email"
@@ -560,7 +562,13 @@ function LoginForm({ onForgot }: { onForgot: () => void }) {
 
 /* ─── Register Form ─── */
 
-function RegisterForm({ onLogin }: { onLogin?: () => void }) {
+function RegisterForm({
+	onLogin,
+	layout,
+}: {
+	onLogin?: () => void;
+	layout?: "v2";
+}) {
 	const { signUp, signInWithOAuth } = useAuth();
 	const toast = useToast();
 	const [showPw, setShowPw] = useState(false);
@@ -634,7 +642,11 @@ function RegisterForm({ onLogin }: { onLogin?: () => void }) {
 	return (
 		<form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
 			<div className="text-center mb-5">
-				<AuthDie state="idle" />
+				<AuthDie
+					state="idle"
+					className={layout === "v2" ? AUTH_DIE_IN_SWIRL : undefined}
+				/>
+				{layout === "v2" && <AuthMobileWordmark />}
 				<h2 className="font-display text-lg font-bold text-foreground">
 					Crie seu arquivo
 				</h2>
@@ -659,7 +671,7 @@ function RegisterForm({ onLogin }: { onLogin?: () => void }) {
 			</div>
 
 			<div className="space-y-1.5">
-				<Label htmlFor={emailId}>Email</Label>
+				<Label htmlFor={emailId}>E-mail</Label>
 				<Input
 					id={emailId}
 					type="email"
@@ -792,7 +804,7 @@ function RegisterForm({ onLogin }: { onLogin?: () => void }) {
 			</div>
 			<SubmitButtonWithSwap
 				isSubmitting={isSubmitting}
-				defaultText="Criar Conta"
+				defaultText="Criar conta"
 				submittingText="Criando conta..."
 				size="lg"
 			/>
@@ -940,7 +952,7 @@ function ForgotPasswordForm() {
 			</div>
 
 			<div className="space-y-1.5">
-				<Label htmlFor={emailId}>Email</Label>
+				<Label htmlFor={emailId}>E-mail</Label>
 				<Input
 					id={emailId}
 					type="email"
