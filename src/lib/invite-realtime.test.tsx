@@ -35,8 +35,8 @@ const adapter = vi.hoisted(() => {
 	};
 });
 
-vi.mock(import("@/lib/supabase"), async (importOriginal) => {
-	const actual = await importOriginal();
+vi.mock("@/lib/supabase", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("@/lib/supabase")>();
 	const channel = {
 		on: (_type: string, _filter: unknown, callback: () => void) => {
 			adapter.broadcast = callback;
