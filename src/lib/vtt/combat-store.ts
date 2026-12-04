@@ -79,6 +79,7 @@ export interface CombatState {
 		turnId: string | null,
 	) => void;
 	addSelected: (rng?: () => number) => Promise<boolean>;
+	removeCombatant: (id: string) => Promise<boolean>;
 	setInitiative: (id: string, value: number | null) => Promise<boolean>;
 	reorder: (fromId: string, toId: string) => Promise<boolean>;
 	start: () => Promise<boolean>;
@@ -398,6 +399,43 @@ export const useCombatStore = create<CombatState>((set, get) => ({
 					.insert(rolled.map((c) => toInsert(sceneId, c)))
 					.select("id");
 				return savedCount(error, data, rolled.length);
+			},
+		);
+	},
+	removeCombatant: async (id) => {
+		if (!canWrite()) return false;
+		const state = get();
+		const sceneId = state.sceneId;
+		if (!sceneId || !state.combatants.some((combatant) => combatant.id === id))
+			return false;
+
+		const prev = snapshot(state);
+		const combatants = state.combatants.filter(
+			(combatant) => combatant.id !== id,
+		);
+		const current = { round: state.round, turnId: state.turnId };
+		const turn =
+			combatants.length === 0
+				? NO_COMBAT
+				: state.turnId === id
+					? nextTurn(current, selectOrderedCombatants(state))
+					: current;
+
+		return commit(
+			prev,
+			() => set({ combatants, ...turn }),
+			async () => {
+				const client = getSupabase();
+				if (!client) return false;
+				const { data, error } = await client.rpc("vtt_remove_combatant", {
+					p_scene_id: sceneId,
+					p_combatant_id: id,
+				});
+				const saved = data?.[0];
+				if (error || !saved) return false;
+				if (get().sceneId === sceneId)
+					set({ round: saved.round, turnId: saved.turn_id });
+				return true;
 			},
 		);
 	},

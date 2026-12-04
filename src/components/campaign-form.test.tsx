@@ -510,7 +510,7 @@ describe("Convite usa o Select do design system", () => {
 		);
 	});
 
-	it("e-mail fica sozinho na linha; Select+Convidar abaixo com w-auto/h-10", async () => {
+	it("e-mail fica sozinho na linha; Select e botão Convidar alinhados abaixo", async () => {
 		renderWithToast(
 			<CampaignForm
 				open
@@ -579,7 +579,7 @@ describe("Convite usa o Select do design system", () => {
 		).toBeNull();
 	});
 
-	it("botão Convidar tem a mesma altura (h-10) do input e do Select", async () => {
+	it("os controles do convite têm a mesma altura de 44 px", async () => {
 		renderWithToast(
 			<CampaignForm
 				open
@@ -594,10 +594,10 @@ describe("Convite usa o Select do design system", () => {
 		const input = screen.getByPlaceholderText("e-mail-do-jogador@gmail.com");
 		const button = screen.getByRole("button", { name: "Convidar" });
 		const height = (el: Element) =>
-			el.className.split(/\s+/).filter((c) => /^h-\d+$/.test(c));
-		expect(height(input)).toEqual(["h-10"]);
-		expect(height(trigger)).toEqual(["h-10"]);
-		expect(height(button)).toEqual(["h-10"]);
+			el.className.split(/\s+/).filter((c) => c.startsWith("h-"));
+		expect(height(input)).toEqual(["h-[44px]"]);
+		expect(height(trigger)).toEqual(["h-[44px]"]);
+		expect(height(button)).toEqual(["h-[44px]"]);
 		expect(button.parentElement?.className).toContain("items-center");
 	});
 });

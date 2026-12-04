@@ -345,6 +345,8 @@ export interface CampaignSlice {
 	resetCampaigns: () => void;
 }
 
+let inviteLoadVersion = 0;
+
 export const createCampaignSlice: StateCreator<
 	RPGState,
 	[],
@@ -362,6 +364,7 @@ export const createCampaignSlice: StateCreator<
 	worlds: [],
 
 	resetCampaigns: () => {
+		inviteLoadVersion++;
 		invalidateCampaignOwnershipContext();
 		set({
 			campaigns: [],
@@ -944,7 +947,7 @@ export const createCampaignSlice: StateCreator<
 				set({
 					syncError: `Erro ao deletar campanha: ${error.message}`,
 				});
-				return;
+				throw new Error(error.message);
 			}
 		}
 
@@ -1053,6 +1056,7 @@ export const createCampaignSlice: StateCreator<
 	loadInvites: async () => {
 		const supabase = getSupabase();
 		if (!supabase) return;
+		const version = ++inviteLoadVersion;
 
 		const {
 			data: { user },
@@ -1077,6 +1081,7 @@ export const createCampaignSlice: StateCreator<
 			.eq("status", "pending")
 			.order("created_at", { ascending: false });
 
+		if (version !== inviteLoadVersion) return;
 		if (error) {
 			// Convites fazem parte da carga base: mesmo aviso único do painel.
 			get().reportBaseLoadError();
@@ -1117,28 +1122,7 @@ export const createCampaignSlice: StateCreator<
 				"Mesa de RPG",
 		}));
 
-		set({ pendingInvites, syncError: null });
-
-		// Adicionar convites pendentes às Notificações do sino no topo
-		if (pendingInvites.length > 0) {
-			const currentNotifications = get().notifications;
-			pendingInvites.forEach((invite) => {
-				const notifTitle = "Convite para Campanha ✉️";
-				const notifDesc = `Você foi convidado para a mesa "${invite.campaignName}" como ${invite.role === "editor" ? "Co-Mestre" : "Jogador"}.`;
-
-				const alreadyExists = currentNotifications.some(
-					(n) => n.description === notifDesc,
-				);
-
-				if (!alreadyExists) {
-					get().addNotification({
-						title: notifTitle,
-						description: notifDesc,
-						variant: "info",
-					});
-				}
-			});
-		}
+		if (version === inviteLoadVersion) set({ pendingInvites });
 	},
 
 	createInvite: async (campaignId, email, role) => {
@@ -1303,6 +1287,7 @@ export const createCampaignSlice: StateCreator<
 
 		// 3. O trigger on_invite_accepted cria o membership com o papel do convite.
 
+		inviteLoadVersion++;
 		set((state) => ({
 			pendingInvites: state.pendingInvites.filter((i) => i.id !== inviteId),
 		}));
@@ -1330,6 +1315,7 @@ export const createCampaignSlice: StateCreator<
 			throw error;
 		}
 
+		inviteLoadVersion++;
 		set((state) => ({
 			pendingInvites: state.pendingInvites.filter((i) => i.id !== inviteId),
 		}));

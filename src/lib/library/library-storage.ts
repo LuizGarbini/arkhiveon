@@ -10,10 +10,17 @@ import {
 	LIBRARY_MAX_BYTES,
 	LIBRARY_PDF_MIME,
 	LIBRARY_PILOT_TABLE,
+	LIBRARY_THUMB_READ_MAX_IDS,
 	LIBRARY_TITLE_MAX,
 	validateLibraryTitle,
 } from "../../../supabase/functions/_shared/library-guard";
 import { getSupabase } from "../supabase";
+import type { LibraryThumbStatus } from "./library-thumb";
+import { parseLibraryThumbStatus } from "./library-thumb";
+import {
+	defaultLibraryThumbDeps,
+	tryUploadLibraryThumb,
+} from "./library-thumb-upload";
 import { repairMojibake } from "./repair-mojibake";
 
 export interface LibraryFile {
@@ -21,6 +28,8 @@ export interface LibraryFile {
 	title: string;
 	sizeBytes: number;
 	createdAt: string;
+	/** Capa: pending/failed mostram o ícone; ready pede URL em lote. */
+	thumbStatus?: LibraryThumbStatus;
 }
 
 // As tabelas da 0040 ainda não estão em database.types.ts.
@@ -171,7 +180,7 @@ export async function listLibraryFiles(
 	if (!client) throw new LibraryError(libraryErrorMessage(undefined));
 	const { data, error } = await client
 		.from(LIBRARY_FILES_TABLE)
-		.select("id, title, size_bytes, created_at")
+		.select("id, title, size_bytes, created_at, thumb_status")
 		.eq("campaign_id", campaignId)
 		.eq("status", "ready")
 		.order("created_at", { ascending: false });
@@ -182,25 +191,104 @@ export async function listLibraryFiles(
 			title: string;
 			size_bytes: number;
 			created_at: string;
+			thumb_status?: unknown;
 		}[]
 	).map((row) => ({
 		id: row.id,
 		title: row.title,
 		sizeBytes: Number(row.size_bytes),
 		createdAt: row.created_at,
+		thumbStatus: parseLibraryThumbStatus(row.thumb_status),
 	}));
+}
+
+export interface LibraryThumbReadResult {
+	urls: Record<string, string>;
+	expiresIn: number;
+}
+
+/** Parte `fileIds` em lotes de no máximo 60 (teto da ação). */
+export function chunkLibraryThumbReadIds(
+	fileIds: readonly string[],
+	size = LIBRARY_THUMB_READ_MAX_IDS,
+): string[][] {
+	const chunks: string[][] = [];
+	for (let i = 0; i < fileIds.length; i += size) {
+		chunks.push(fileIds.slice(i, i + size));
+	}
+	return chunks;
+}
+
+function asThumbUrlMap(value: unknown): Record<string, string> {
+	if (!value || typeof value !== "object") return {};
+	const out: Record<string, string> = {};
+	for (const [id, url] of Object.entries(value as Record<string, unknown>)) {
+		if (typeof url === "string" && url.length > 0) out[id] = url;
+	}
+	return out;
+}
+
+/**
+ * URLs assinadas das capas prontas, em lote (`request-thumb-reads`).
+ * Ids repetidos saem uma vez; lotes rodam em paralelo. Se todos falharem,
+ * lança; lote parcial bem-sucedido é aproveitado.
+ */
+export async function requestLibraryThumbReads(
+	campaignId: string,
+	fileIds: readonly string[],
+): Promise<LibraryThumbReadResult> {
+	const unique: string[] = [];
+	const seen = new Set<string>();
+	for (const id of fileIds) {
+		if (seen.has(id)) continue;
+		seen.add(id);
+		unique.push(id);
+	}
+	if (unique.length === 0) return { urls: {}, expiresIn: 0 };
+
+	const batches = chunkLibraryThumbReadIds(unique);
+	const settled = await Promise.allSettled(
+		batches.map((batch) =>
+			callLibrary<{ urls?: unknown; expiresIn?: unknown }>({
+				action: "request-thumb-reads",
+				campaignId,
+				fileIds: batch,
+			}),
+		),
+	);
+
+	const urls: Record<string, string> = {};
+	let expiresIn = 0;
+	let firstError: unknown;
+	for (const item of settled) {
+		if (item.status === "rejected") {
+			if (firstError === undefined) firstError = item.reason;
+			continue;
+		}
+		Object.assign(urls, asThumbUrlMap(item.value.urls));
+		if (
+			typeof item.value.expiresIn === "number" &&
+			item.value.expiresIn > expiresIn
+		) {
+			expiresIn = item.value.expiresIn;
+		}
+	}
+	if (Object.keys(urls).length === 0 && firstError !== undefined) {
+		throw firstError;
+	}
+	return { urls, expiresIn };
 }
 
 function putWithProgress(
 	url: string,
-	file: File,
+	body: Blob,
 	headers: Record<string, string>,
 	onProgress: (fraction: number) => void,
 ): Promise<void> {
 	return new Promise((resolve, reject) => {
 		const xhr = new XMLHttpRequest();
 		xhr.open("PUT", url);
-		// Content-Length é definido pelo navegador (assinado = file.size).
+		// Content-Length é definido pelo navegador (assinado = body.size).
 		for (const [key, value] of Object.entries(headers)) {
 			if (key.toLowerCase() !== "content-length")
 				xhr.setRequestHeader(key, value);
@@ -214,7 +302,7 @@ function putWithProgress(
 				: reject(new LibraryError(libraryErrorMessage(xhr.status)));
 		xhr.onerror = () =>
 			reject(new LibraryError(libraryErrorMessage(undefined)));
-		xhr.send(file);
+		xhr.send(body);
 	});
 }
 
@@ -242,6 +330,14 @@ export async function uploadLibraryPdf(
 		onProgress,
 	);
 	await callLibrary({ action: "confirm-upload", fileId: ticket.fileId });
+	// A capa roda depois: se falhar, o PDF já está pronto e a capa vai a failed.
+	await tryUploadLibraryThumb(
+		ticket.fileId,
+		file,
+		defaultLibraryThumbDeps(callLibrary, (url, blob, headers) =>
+			putWithProgress(url, blob, headers, () => {}),
+		),
+	);
 	return ticket.fileId;
 }
 
@@ -270,7 +366,7 @@ export async function getLibraryFile(
 	if (!client || !isUuid(fileId)) return null;
 	const { data, error } = await client
 		.from(LIBRARY_FILES_TABLE)
-		.select("id, campaign_id, title, size_bytes, created_at")
+		.select("id, campaign_id, title, size_bytes, created_at, thumb_status")
 		.eq("id", fileId)
 		.eq("status", "ready")
 		.maybeSingle();
@@ -282,6 +378,7 @@ export async function getLibraryFile(
 		title: string;
 		size_bytes: number;
 		created_at: string;
+		thumb_status?: unknown;
 	};
 	return {
 		id: row.id,
@@ -289,6 +386,7 @@ export async function getLibraryFile(
 		title: row.title,
 		sizeBytes: Number(row.size_bytes),
 		createdAt: row.created_at,
+		thumbStatus: parseLibraryThumbStatus(row.thumb_status),
 	};
 }
 

@@ -1,15 +1,19 @@
 import {
 	Circle,
 	Compass,
+	Flame,
 	Hexagon,
+	LampWallUp,
+	Lightbulb,
 	Moon,
 	MousePointer2,
+	Power,
 	Square,
 	Sun,
 	Sunset,
 	Trash2,
 } from "lucide-react";
-import type { ComponentType } from "react";
+import { type ComponentType, useState } from "react";
 import {
 	Kbd,
 	segmentClass,
@@ -20,9 +24,12 @@ import {
 import { cn } from "@/lib/utils";
 import { deleteLightZone, setLightZoneLevel } from "@/lib/vtt/light-zone-sync";
 import {
+	isLightSource,
+	isLightSourceMode,
 	LIGHT_LEVEL_LABEL,
 	LIGHT_SHAPE_LABEL,
 	type LightToolMode,
+	type VTTLightZone,
 } from "@/lib/vtt/light-zones";
 import type { VTTScene } from "@/lib/vtt/types";
 import { LIGHT_LEVELS, type LightLevel, toLightLevel } from "@/lib/vtt/vision";
@@ -56,6 +63,21 @@ const SHAPES: {
 		id: "polygon",
 		icon: Hexagon,
 		hint: "Clique os pontos; duplo clique ou Enter fecha a área",
+	},
+	{
+		id: "torch",
+		icon: Flame,
+		hint: "Clique para colocar. Arraste para definir o alcance.",
+	},
+	{
+		id: "sconce",
+		icon: LampWallUp,
+		hint: "Clique perto de uma parede, no lado que quer iluminar.",
+	},
+	{
+		id: "steady",
+		icon: Lightbulb,
+		hint: "Clique para colocar. Arraste para definir o alcance.",
 	},
 ];
 
@@ -182,11 +204,15 @@ function OptionsBody({
 	setDrawLevel: (level: LightLevel) => void;
 	setDrawShape: (shape: LightToolMode) => void;
 	zoneCount: number;
-	selected: { id: string; level: LightLevel } | null;
+	selected: VTTLightZone | null;
 	status: string;
 	draftLength: number;
 	exploring: boolean;
 }) {
+	const [pendingSourceId, setPendingSourceId] = useState<string | null>(null);
+	const sourceMode = isLightSourceMode(drawShape);
+	const source = selected && isLightSource(selected) ? selected : null;
+
 	return (
 		<VTTOptionsBar
 			label="Luz da cena"
@@ -195,6 +221,7 @@ function OptionsBody({
 			onClose={onClose}
 			wrapOnPhone
 			compactLabel
+			pinClose
 			footer={
 				<div className="pointer-events-none flex flex-col items-center gap-1.5">
 					{status === "missing" ? (
@@ -204,7 +231,7 @@ function OptionsBody({
 					) : null}
 					{!exploring ? (
 						<output className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-full border border-border/70 bg-card/90 py-1 pr-1 pl-3 text-[11px] text-muted-foreground backdrop-blur-md">
-							A luz só vale com a Exploração ligada.
+							O efeito na visão só vale com a Exploração ligada.
 							<button
 								type="button"
 								onClick={() =>
@@ -232,6 +259,13 @@ function OptionsBody({
 								) : null}
 							</span>
 						) : null}
+						{drawShape === "sconce" ? (
+							<span>
+								Posicione a arandela no lado da parede que quer iluminar
+							</span>
+						) : sourceMode ? (
+							<span>Toque para colocar ou arraste para definir o alcance</span>
+						) : null}
 						<span className="flex items-center gap-1 [@media(hover:none)]:hidden">
 							<Kbd>Esc</Kbd> cancela
 						</span>
@@ -254,7 +288,10 @@ function OptionsBody({
 				/>
 			</VTTSegmented>
 			<VTTOptionsDivider className="max-sm:hidden" />
-			<VTTSegmented legend="Modo da ferramenta" className="max-sm:w-full">
+			<VTTSegmented
+				legend="Modo da ferramenta"
+				className="max-sm:grid max-sm:w-full max-sm:grid-cols-4"
+			>
 				<GroupCaption>Modo</GroupCaption>
 				{SHAPES.map(({ id, icon: Icon, hint }) => (
 					<button
@@ -274,37 +311,70 @@ function OptionsBody({
 					</button>
 				))}
 			</VTTSegmented>
-			<VTTSegmented legend="Luz da nova área" className="max-sm:w-full">
-				<GroupCaption>Nova</GroupCaption>
-				<LevelButtons
-					value={drawLevel}
-					className="max-sm:flex-1"
-					onPick={setDrawLevel}
-				/>
-			</VTTSegmented>
+			{!sourceMode && (
+				<VTTSegmented legend="Luz da nova área" className="max-sm:w-full">
+					<GroupCaption>Nova</GroupCaption>
+					<LevelButtons
+						value={drawLevel}
+						className="max-sm:flex-1"
+						onPick={setDrawLevel}
+					/>
+				</VTTSegmented>
+			)}
 			{selected ? (
 				<>
 					<VTTOptionsDivider className="max-sm:hidden" />
-					<VTTSegmented
-						legend="Luz da área selecionada"
-						className="max-sm:w-full"
-					>
-						<GroupCaption>Seleção</GroupCaption>
-						<LevelButtons
-							value={selected.level}
-							className="max-sm:flex-1"
-							onPick={(level) => void setLightZoneLevel(selected.id, level)}
-						/>
-					</VTTSegmented>
+					{source ? (
+						<button
+							type="button"
+							className={actionClass}
+							disabled={pendingSourceId === source.id}
+							onClick={async () => {
+								setPendingSourceId(source.id);
+								try {
+									await setLightZoneLevel(
+										source.id,
+										source.level === "dark" ? "bright" : "dark",
+									);
+								} finally {
+									setPendingSourceId((pending) =>
+										pending === source.id ? null : pending,
+									);
+								}
+							}}
+						>
+							<Power aria-hidden className="size-4" />
+							{source.level === "dark" ? "Acender" : "Apagar luz"}
+						</button>
+					) : (
+						<VTTSegmented
+							legend="Luz da área selecionada"
+							className="max-sm:w-full"
+						>
+							<GroupCaption>Seleção</GroupCaption>
+							<LevelButtons
+								value={selected.level}
+								className="max-sm:flex-1"
+								onPick={(level) => void setLightZoneLevel(selected.id, level)}
+							/>
+						</VTTSegmented>
+					)}
 					<button
 						type="button"
-						aria-label="Apagar área selecionada"
-						title="Apagar área selecionada"
+						aria-label={
+							source ? "Excluir fonte selecionada" : "Apagar área selecionada"
+						}
+						title={
+							source ? "Excluir fonte selecionada" : "Apagar área selecionada"
+						}
+						disabled={pendingSourceId === selected.id}
 						className={cn(actionClass, "min-w-11 justify-center")}
 						onClick={() => void deleteLightZone(selected.id)}
 					>
 						<Trash2 aria-hidden className="size-4" />
-						<span className="hidden 2xl:inline">Apagar</span>
+						<span className="hidden 2xl:inline">
+							{source ? "Excluir" : "Apagar"}
+						</span>
 					</button>
 				</>
 			) : null}

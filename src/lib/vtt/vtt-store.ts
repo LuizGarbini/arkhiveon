@@ -24,6 +24,8 @@ import { rulerMeasurementForTool } from "./ruler-gesture";
 import { createFolder, deleteFolder } from "./scene-folders";
 import { withSceneGridDefaults } from "./scene-settings";
 import type { VTTSpellTemplate, VTTTemplateKind } from "./template-math";
+import type { CopiedToken } from "./token-clipboard";
+import type { TokenSheetRow } from "./token-sheet";
 import type {
 	VTTDiagonalRule,
 	VTTFogMode,
@@ -152,6 +154,9 @@ interface VTTState {
 	// Tokens & Fog for current scene
 	tokens: VTTToken[];
 	selectedTokenIds: string[];
+	/** Cópia interna do Ctrl/Cmd+C. Não é a área de transferência do sistema. */
+	tokenClipboard: CopiedToken[] | null;
+	tokenSheets: Record<string, TokenSheetRow>;
 	activeTokenIdForMenu: string | null;
 	/** Token com status sob o ponteiro (Tooltip do DS sobre o canvas). */
 	hoveredStatusTokenId: string | null;
@@ -245,6 +250,7 @@ interface VTTState {
 	) => void;
 	removeToken: (tokenId: string) => void;
 	setSelectedTokenIds: (ids: string[]) => void;
+	setTokenClipboard: (clipboard: CopiedToken[] | null) => void;
 	toggleSelectTokenId: (id: string, multiSelect?: boolean) => void;
 	setActiveTokenIdForMenu: (id: string | null) => void;
 	setHoveredStatusTokenId: (id: string | null) => void;
@@ -402,6 +408,7 @@ const emptySceneContents = () => ({
 	activeTokenIdForMenu: null,
 	hoveredStatusTokenId: null,
 	tokens: [],
+	tokenSheets: {},
 	fogPaths: [],
 	fogState: null,
 	remoteCursors: {},
@@ -455,7 +462,9 @@ export const useVTTStore = create<VTTState>((set) => ({
 	showTemplateControls: false,
 
 	tokens: [],
+	tokenSheets: {},
 	selectedTokenIds: [],
+	tokenClipboard: null,
 	activeTokenIdForMenu: null,
 	hoveredStatusTokenId: null,
 	draggedTokenId: null,
@@ -779,15 +788,21 @@ export const useVTTStore = create<VTTState>((set) => ({
 			return changed ? { tokens } : state;
 		}),
 	removeToken: (tokenId) =>
-		set((state) => ({
-			tokens: state.tokens.filter((t) => t.id !== tokenId),
-			selectedTokenIds: state.selectedTokenIds.filter((id) => id !== tokenId),
-			activeTokenIdForMenu:
-				state.activeTokenIdForMenu === tokenId
-					? null
-					: state.activeTokenIdForMenu,
-		})),
+		set((state) => {
+			const tokenSheets = { ...state.tokenSheets };
+			delete tokenSheets[tokenId];
+			return {
+				tokenSheets,
+				tokens: state.tokens.filter((t) => t.id !== tokenId),
+				selectedTokenIds: state.selectedTokenIds.filter((id) => id !== tokenId),
+				activeTokenIdForMenu:
+					state.activeTokenIdForMenu === tokenId
+						? null
+						: state.activeTokenIdForMenu,
+			};
+		}),
 	setSelectedTokenIds: (ids) => set({ selectedTokenIds: ids }),
+	setTokenClipboard: (tokenClipboard) => set({ tokenClipboard }),
 	toggleSelectTokenId: (id, multiSelect) =>
 		set((state) => {
 			if (multiSelect) {

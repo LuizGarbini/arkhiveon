@@ -1,0 +1,1614 @@
+import {
+	ArrowLeft,
+	ArrowUpRight,
+	BookOpen,
+	Box,
+	BrickWall,
+	Check,
+	DoorOpen,
+	Download,
+	Eraser,
+	Eye,
+	Grid2X2,
+	Layers3,
+	Link2,
+	Maximize2,
+	Minus,
+	MousePointer2,
+	Pause,
+	PencilRuler,
+	Play,
+	Plus,
+	Redo2,
+	Sparkles,
+	Sprout,
+	Square,
+	Undo2,
+	Waves,
+	X,
+} from "lucide-react";
+import {
+	type ChangeEvent,
+	type KeyboardEvent,
+	type PointerEvent,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import "@/styles.css";
+import { GuideSpotlight } from "./guide-spotlight";
+import { exportStaticMap, MapCanvas } from "./map-canvas";
+import { createCatalogMap, MAP_CATALOG } from "./map-catalog";
+import {
+	EFFECTS,
+	type EffectKind,
+	type Layer,
+	makeEffect,
+	type Point,
+} from "./scene-preview";
+import { ASSETS, type AssetId } from "./studio-assets";
+import {
+	DoorDialog,
+	EffectsDialog,
+	FinishDialog,
+	type ItemUpdate,
+	MapSizeDialog,
+	NewMapDialog,
+	StudioInspector,
+} from "./studio-controls";
+import { varyTerrainArea } from "./studio-finish";
+import { createFinishDraft } from "./studio-finish-drafts";
+import {
+	GUIDE_SEEN,
+	GUIDE_STEPS,
+	GuideInvitation,
+	GuidePanel,
+	type GuideStep,
+	hasPracticed,
+} from "./studio-guide";
+import {
+	type Brush,
+	type Cell,
+	type MapDoor,
+	makeMap,
+	makeProp,
+	paintTiles,
+	readMaps,
+	resizeStudioMap,
+	type StudioMap,
+	saveMaps,
+	TERRAIN,
+	type Tiles,
+	tileAt,
+} from "./studio-model";
+import "./studio.css";
+
+type Tool =
+	| { type: "select" }
+	| { type: "finish-area" }
+	| { type: "door" }
+	| { type: "paint"; brush: Brush }
+	| { type: "effect"; id: EffectKind }
+	| { type: "asset"; id: AssetId };
+type Gesture =
+	| {
+			type: "paint";
+			pointer: number;
+			brush: Brush;
+			start: Cell;
+			last: Cell;
+			tiles: Tiles;
+	  }
+	| {
+			type: "move";
+			pointer: number;
+			id: string;
+			start: Point;
+			origin: Point;
+			point: Point;
+	  };
+
+type GuideSession = {
+	index: number;
+	rootId: string;
+	drafts: StudioMap[];
+	visited: boolean;
+	previewed: boolean;
+	restore: () => void;
+};
+
+const brushIcons = {
+	room: Layers3,
+	floor: Square,
+	wood: Square,
+	dirt: Sprout,
+	wall: BrickWall,
+	door: DoorOpen,
+	grass: Sprout,
+	water: Waves,
+	erase: Eraser,
+};
+const brushChoices: Brush[] = [
+	"room",
+	"floor",
+	"wall",
+	"door",
+	"grass",
+	"wood",
+	"dirt",
+	"water",
+	"erase",
+];
+const brushLabel = (brush: Brush) =>
+	brush === "room" ? "Sala" : brush === "erase" ? "Borracha" : TERRAIN[brush];
+const emptyPoints: Point[] = [];
+const selectTool: Tool = { type: "select" };
+const clamp = (value: number) => Math.max(0, Math.min(1, value));
+const getPoint = (event: PointerEvent<HTMLButtonElement>) => {
+	const bounds = event.currentTarget.getBoundingClientRect();
+	return {
+		x: clamp((event.clientX - bounds.left) / bounds.width),
+		y: clamp((event.clientY - bounds.top) / bounds.height),
+	};
+};
+
+function hitRegion(points: Point[], p: Point) {
+	if (points.length === 1)
+		return Math.hypot(p.x - points[0].x, p.y - points[0].y) < 0.035;
+	let hit = false;
+	for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+		const a = points[i],
+			b = points[j];
+		if (
+			a.y > p.y !== b.y > p.y &&
+			p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x
+		)
+			hit = !hit;
+	}
+	return hit;
+}
+
+function MapStudio() {
+	const [map, setMap] = useState<StudioMap>(() =>
+		createCatalogMap(
+			MAP_CATALOG.find(({ id }) => id === "gotica") ?? MAP_CATALOG[0],
+		),
+	);
+	const [maps, setMaps] = useState<StudioMap[]>([]);
+	const [tool, setTool] = useState<Tool>(selectTool);
+	const [panel, setPanel] = useState<"layers" | "assets">("layers");
+	const [showFinish, setShowFinish] = useState(false);
+	const [showSize, setShowSize] = useState(false);
+	const [selected, setSelected] = useState<string | null>(null);
+	const [history, setHistory] = useState<StudioMap[]>([]);
+	const [nextHistory, setNextHistory] = useState<StudioMap[]>([]);
+	const [draft, setDraft] = useState<Point[]>(emptyPoints);
+	const [draftTiles, setDraftTiles] = useState<Tiles | null>(null);
+	const [moving, setMoving] = useState<{ id: string; point: Point } | null>(
+		null,
+	);
+	const [cursor, setCursor] = useState<Point | null>(null);
+	const [showNew, setShowNew] = useState(false);
+	const [showEffects, setShowEffects] = useState(false);
+	const [doorPoint, setDoorPoint] = useState<Point | null>(null);
+	const [manageDoors, setManageDoors] = useState(false);
+	const [guide, setGuide] = useState<GuideSession | null>(null);
+	const [guideSeen, setGuideSeen] = useState(
+		() => localStorage.getItem(GUIDE_SEEN) === "true",
+	);
+	const [ready, setReady] = useState(false);
+	const editorRoot = useRef<HTMLElement>(null);
+	const [player, setPlayer] = useState(false);
+	const [animate, setAnimate] = useState(true);
+	const [zoom, setZoom] = useState(100);
+	const [notice, setNotice] = useState("");
+	const [saveState, setSaveState] = useState<
+		"idle" | "saving" | "saved" | "error"
+	>("idle");
+	const picker = useRef<HTMLInputElement>(null);
+	const viewport = useRef<HTMLDivElement>(null);
+	const board = useRef<HTMLDivElement>(null);
+	const gesture = useRef<Gesture | null>(null);
+	const edited = useRef(false);
+	const saveNumber = useRef(0);
+
+	useEffect(() => {
+		let live = true;
+		void readMaps()
+			.then((saved) => {
+				if (!live) return;
+				setMaps((existing) => [
+					...existing,
+					...saved.filter((item) => !existing.some(({ id }) => id === item.id)),
+				]);
+				const active = saved.find(
+					(item) =>
+						item.id === localStorage.getItem("arkhiveon-map-studio-active"),
+				);
+				setReady(true);
+				if (active && !edited.current) {
+					setMap(active);
+					setSaveState("saved");
+				}
+			})
+			.catch(() => {
+				if (!live) return;
+				setReady(true);
+				if (!edited.current) setSaveState("error");
+			});
+		return () => {
+			live = false;
+		};
+	}, []);
+
+	const activeMaps = guide?.drafts ?? maps;
+	const practice =
+		guide &&
+		(map.id === guide.rootId
+			? map
+			: guide.drafts.find(({ id }) => id === guide.rootId));
+	const campaign = new URLSearchParams(window.location.search).get("campanha");
+	const backHref = campaign
+		? `/campaigns/${encodeURIComponent(campaign)}/vtt`
+		: "/dashboard";
+	const guidedStep = guide ? GUIDE_STEPS[guide.index].id : null;
+	const isRegion = tool.type === "effect" && EFFECTS[tool.id].area;
+	const activeAsset =
+		tool.type === "asset" ? ASSETS.find(({ id }) => id === tool.id) : undefined;
+	const guideComplete = Boolean(
+		guidedStep &&
+			practice &&
+			guide &&
+			hasPracticed(guidedStep, practice, {
+				visited: guide.visited && map.id === guide.rootId,
+				previewed: guide.previewed,
+			}),
+	);
+	const guideStep = guideComplete ? null : guidedStep;
+	const guideBrush =
+		guideStep === "room" ? "room" : guideStep === "terrain" ? "grass" : null;
+	const guideDrawing = Boolean(
+		guideBrush &&
+			tool.type === "paint" &&
+			(guideStep === "room"
+				? tool.brush === "room"
+				: tool.brush !== "room" && tool.brush !== "erase"),
+	);
+	const guideApplying =
+		guideStep === "effects" && isRegion && draft.length >= 3;
+	const guideEntrance =
+		guideStep === "doors" && !doorPoint
+			? map.id === guide?.rootId
+				? map.doors?.[0]
+				: map.doors?.find(
+						({ target }) => "mapId" in target && target.mapId === guide?.rootId,
+					)
+			: undefined;
+	const guideBoard =
+		guideDrawing ||
+		(guideStep === "objects" && Boolean(activeAsset)) ||
+		(guideStep === "effects" &&
+			!showEffects &&
+			tool.type === "effect" &&
+			!guideApplying) ||
+		(guideStep === "doors" && tool.type === "door" && !doorPoint) ||
+		(guideStep === "player" && player);
+	const renderedMap = {
+		...map,
+		tiles: draftTiles ?? map.tiles,
+		props: moving
+			? map.props.map((item) =>
+					item.id === moving.id ? { ...item, point: moving.point } : item,
+				)
+			: map.props,
+	};
+	const showEntrances = player || tool.type === "select";
+	const boardRatio = map.aspectRatio ?? map.width / map.height;
+	const currentTitle = player
+		? "Visão de jogador"
+		: tool.type === "paint"
+			? brushLabel(tool.brush)
+			: tool.type === "effect"
+				? EFFECTS[tool.id].label
+				: tool.type === "door"
+					? "Vincular local"
+					: activeAsset
+						? activeAsset.name
+						: "";
+	const instruction = player
+		? "Clique ou use as setas para mover o token de teste."
+		: tool.type === "finish-area"
+			? draft.length === 0
+				? "Marque o primeiro canto da área."
+				: "Marque o canto oposto para variar o acabamento."
+			: tool.type === "paint"
+				? tool.brush === "room"
+					? "Arraste para desenhar a sala. Um toque cria uma sala pequena."
+					: "Clique ou arraste para pintar as casas."
+				: isRegion
+					? "Marque pelo menos três pontos para delimitar a área do efeito."
+					: tool.type === "effect"
+						? "Clique no ponto do mapa onde quer instalar a arandela."
+						: tool.type === "door"
+							? "Marque a entrada no mapa e escolha o destino."
+							: activeAsset
+								? "Clique no mapa para posicionar. Esc termina a colocação."
+								: "";
+	const saveText = {
+		idle: "Rascunho de exemplo",
+		saving: "Salvando…",
+		saved: "Salvo neste navegador",
+		error: "Falha ao salvar neste navegador",
+	}[saveState];
+
+	function persist(value: StudioMap) {
+		if (guide) {
+			setGuide(
+				(current) =>
+					current && {
+						...current,
+						drafts: [
+							value,
+							...current.drafts.filter(({ id }) => id !== value.id),
+						],
+					},
+			);
+			return;
+		}
+		persistToBrowser(value);
+	}
+
+	function persistToBrowser(value: StudioMap, related: StudioMap[] = []) {
+		const updates = [value, ...related];
+		edited.current = true;
+		const number = ++saveNumber.current;
+		setSaveState("saving");
+		setMaps((previous) => [
+			...updates,
+			...previous.filter(({ id }) => !updates.some((item) => item.id === id)),
+		]);
+		void saveMaps(updates)
+			.then(() => {
+				if (saveNumber.current === number) {
+					localStorage.setItem("arkhiveon-map-studio-active", value.id);
+					setSaveState("saved");
+				}
+			})
+			.catch(() => {
+				if (saveNumber.current === number) setSaveState("error");
+			});
+	}
+
+	function change(next: StudioMap) {
+		setHistory((last) => [...last.slice(-49), map]);
+		setNextHistory([]);
+		setMap(next);
+		persist(next);
+	}
+
+	function goHistory(redo = false) {
+		const from = redo ? nextHistory : history;
+		const next = from.at(-1);
+		if (!next) return;
+		if (redo) {
+			setNextHistory(from.slice(0, -1));
+			setHistory([...history, map]);
+		} else {
+			setHistory(from.slice(0, -1));
+			setNextHistory([...nextHistory, map]);
+		}
+		setMap(next);
+		setSelected(null);
+		persist(next);
+	}
+
+	function chooseTool(next: Tool) {
+		gesture.current = null;
+		setDraft(emptyPoints);
+		setDraftTiles(null);
+		setMoving(null);
+		setCursor(null);
+		setTool(next);
+	}
+
+	function openMap(
+		next: StudioMap,
+		store = true,
+		keepView = false,
+		training = Boolean(guide),
+	) {
+		setMap(next);
+		setHistory([]);
+		setNextHistory([]);
+		setSelected(null);
+		setManageDoors(false);
+		setZoom(100);
+		if (!keepView) setPlayer(false);
+		setPanel("layers");
+		setShowNew(false);
+		setShowFinish(false);
+		setNotice("");
+		chooseTool(selectTool);
+		if (store) persist(next);
+		else if (!training) {
+			edited.current = true;
+			saveNumber.current++;
+			localStorage.setItem("arkhiveon-map-studio-active", next.id);
+			setSaveState("saved");
+		}
+	}
+
+	function dismissGuide() {
+		setGuideSeen(true);
+		localStorage.setItem(GUIDE_SEEN, "true");
+	}
+
+	function focusGuideTarget(selector: string, focus = false) {
+		requestAnimationFrame(() => {
+			const target = editorRoot.current?.querySelector<HTMLElement>(selector);
+			if (!target) return;
+			if (!target.hasAttribute("data-guide-heading"))
+				target.scrollIntoView({ block: "nearest" });
+			if (focus) target.focus({ preventScroll: true });
+		});
+	}
+
+	function beginGuide() {
+		if (!ready) return;
+		dismissGuide();
+		const root = makeMap("Mapa de treino");
+		setGuide({
+			index: 0,
+			rootId: root.id,
+			drafts: [root],
+			visited: false,
+			previewed: false,
+			restore: () => {
+				setMap(map);
+				setHistory(history);
+				setNextHistory(nextHistory);
+				setPanel(panel);
+				setSelected(selected);
+				setPlayer(player);
+				setAnimate(animate);
+				setZoom(zoom);
+				chooseTool(tool);
+			},
+		});
+		openMap(root, false, false, true);
+		setAnimate(true);
+	}
+
+	function finishGuide(keep: boolean) {
+		if (!guide || !practice) return;
+		setGuide(null);
+		setNotice("");
+		if (keep) {
+			openMap(practice, false);
+			persistToBrowser(
+				practice,
+				guide.drafts.filter(({ id }) => id !== practice.id),
+			);
+		} else {
+			guide.restore();
+		}
+		focusGuideTarget("[data-guide-trigger]", true);
+	}
+
+	function changeGuideStep(index: number) {
+		setGuide((current) => current && { ...current, index });
+	}
+
+	function previewAsPlayer() {
+		setPlayer(true);
+		chooseTool(selectTool);
+	}
+
+	function movePlayerPreview(point: Point) {
+		setMap({ ...map, token: point });
+		if (
+			guidedStep === "player" &&
+			(map.token.x !== point.x || map.token.y !== point.y)
+		) {
+			setGuide((current) => current && { ...current, previewed: true });
+		}
+	}
+
+	function guideAction(step: GuideStep) {
+		if (!practice) return;
+		if (step === "doors" && guideEntrance) {
+			focusGuideTarget(
+				'.studio-door-pin[data-guide-highlight="control"]',
+				true,
+			);
+			return;
+		}
+		if (step !== "finish" && map.id !== practice.id) openMap(practice, false);
+		if (step !== "player" && step !== "finish") setPlayer(false);
+		switch (step) {
+			case "room":
+			case "terrain":
+				chooseTool({
+					type: "paint",
+					brush: step === "room" ? "room" : "grass",
+				});
+				focusGuideTarget(".studio-board", true);
+				break;
+			case "objects":
+				chooseTool(selectTool);
+				setPanel("assets");
+				focusGuideTarget('[aria-label="Buscar objetos"]', true);
+				break;
+			case "effects":
+				setShowEffects(true);
+				break;
+			case "layers":
+				chooseTool(selectTool);
+				setPanel("layers");
+				setSelected(
+					practice.effects.at(-1)?.id ?? practice.props.at(-1)?.id ?? null,
+				);
+				focusGuideTarget(".studio-extra > summary", true);
+				break;
+			case "doors":
+				chooseTool({ type: "door" });
+				focusGuideTarget(".studio-board", true);
+				break;
+			case "player":
+				previewAsPlayer();
+				focusGuideTarget(".studio-board", true);
+				break;
+			case "finish":
+				void download(practice);
+				break;
+		}
+	}
+
+	function zoomMap(next: number) {
+		const area = viewport.current;
+		const art = board.current;
+		if (!area || !art || next === zoom) return;
+		const bounds = area.getBoundingClientRect();
+		const before = art.getBoundingClientRect();
+		if (!before.width || !before.height) return;
+
+		const centerX = bounds.left + area.clientWidth / 2;
+		const centerY = bounds.top + area.clientHeight / 2;
+		const x = clamp((centerX - before.left) / before.width);
+		const y = clamp((centerY - before.top) / before.height);
+		flushSync(() => setZoom(next));
+		const after = art.getBoundingClientRect();
+		const resized = area.getBoundingClientRect();
+		area.scrollLeft +=
+			after.left + after.width * x - (resized.left + area.clientWidth / 2);
+		area.scrollTop +=
+			after.top + after.height * y - (resized.top + area.clientHeight / 2);
+	}
+
+	function chooseTemplate(template: string) {
+		const entry = MAP_CATALOG.find(({ id }) => id === template);
+		if (entry) {
+			openMap(createCatalogMap(entry));
+		} else if (template === "blank") {
+			openMap(makeMap("Mapa sem título"));
+			chooseTool({ type: "paint", brush: "room" });
+		} else if (template === "harbor" || template === "cavern") {
+			openMap(createFinishDraft(template));
+			setShowFinish(true);
+		}
+	}
+
+	function followDoor(door: MapDoor) {
+		const { target } = door;
+		const group = map.locationGroup ?? map.id;
+		const existing =
+			"mapId" in target
+				? activeMaps.find(({ id }) => id === target.mapId)
+				: activeMaps.find(
+						(item) =>
+							item.locationGroup === group &&
+							item.catalogId === target.template,
+					);
+		const entry =
+			"template" in target
+				? MAP_CATALOG.find(({ id }) => id === target.template)
+				: undefined;
+		const destination = existing ?? (entry && createCatalogMap(entry, group));
+		if (!destination) {
+			setNotice("O mapa de destino não está disponível neste navegador.");
+			return;
+		}
+
+		setGuide(
+			(current) =>
+				current && {
+					...current,
+					visited: current.visited || map.id === current.rootId,
+				},
+		);
+		if (!activeMaps.some(({ id }) => id === map.id))
+			persist({ ...map, locationGroup: group });
+		const doors = destination.doors ?? [];
+		const returnsToOrigin = doors.some(({ target: back }) =>
+			"mapId" in back
+				? back.mapId === map.id
+				: back.template === map.catalogId &&
+					destination.locationGroup === group,
+		);
+		if (returnsToOrigin) {
+			openMap(destination, !existing, true);
+			return;
+		}
+
+		const exit = !existing
+			? doors.find(({ label }) => label.startsWith("Sair para "))
+			: undefined;
+		const back: MapDoor = {
+			id: exit?.id ?? crypto.randomUUID(),
+			label: `${exit ? "Sair" : "Voltar"} para ${map.name}`,
+			point: exit?.point ?? destination.token,
+			target: { mapId: map.id },
+		};
+		const connected = exit
+			? doors.map((item) => (item.id === exit.id ? back : item))
+			: [...doors, back];
+		openMap({ ...destination, doors: connected }, true, true);
+	}
+
+	async function importMap(event: ChangeEvent<HTMLInputElement>) {
+		const file = event.target.files?.[0];
+		event.target.value = "";
+		if (!file) return;
+		setShowNew(false);
+		if (
+			!["image/png", "image/jpeg", "image/webp"].includes(file.type) ||
+			file.size > 20 * 1024 * 1024
+		) {
+			setNotice("Escolha uma imagem PNG, JPG ou WebP de até 20 MB.");
+			return;
+		}
+		try {
+			const url = await new Promise<string>((resolve, reject) => {
+				const reader = new FileReader();
+				reader.onload = () => resolve(String(reader.result));
+				reader.onerror = reject;
+				reader.readAsDataURL(file);
+			});
+			const img = new Image();
+			img.src = url;
+			await img.decode();
+			const ratio = img.naturalWidth / img.naturalHeight;
+			const width = Math.max(1, Math.round(30 * Math.min(1, ratio)));
+			const height = Math.max(1, Math.round(width / ratio));
+			if (Math.max(width, height) > 120)
+				throw new Error("Proporção maior do que a grade suporta");
+			openMap({
+				...makeMap(file.name.replace(/\.[^.]+$/, ""), width, height),
+				background: url,
+				aspectRatio: ratio,
+				grid: false,
+			});
+		} catch {
+			setNotice(
+				"Não foi possível abrir a imagem. Verifique o arquivo e tente novamente.",
+			);
+		}
+	}
+
+	function addEffect(id: EffectKind, points: Point[]) {
+		const effect = makeEffect(id, points);
+		change({
+			...map,
+			effects: [...map.effects, effect],
+			layers: { ...map.layers, [effect.layer]: true },
+		});
+		setSelected(effect.id);
+		setPanel("layers");
+		chooseTool(selectTool);
+	}
+
+	function pick(point: Point) {
+		if (player) {
+			movePlayerPreview(point);
+			return;
+		}
+		if (tool.type === "finish-area" && map.finish) {
+			const start = draft[0];
+			if (!start) {
+				setDraft([point]);
+				return;
+			}
+			const finish = varyTerrainArea(
+				map.finish,
+				map.tiles,
+				tileAt(start, map),
+				tileAt(point, map),
+			);
+			if (finish !== map.finish) change({ ...map, finish });
+			setNotice(
+				finish === map.finish
+					? "A área selecionada está vazia."
+					: "Acabamento atualizado na área selecionada.",
+			);
+			chooseTool(selectTool);
+			return;
+		}
+		if (tool.type === "paint") {
+			const cell = tileAt(point, map);
+			change({
+				...map,
+				tiles: paintTiles(map.tiles, cell, cell, tool.brush, map),
+			});
+		} else if (tool.type === "door") {
+			setDoorPoint(point);
+		} else if (tool.type === "effect") {
+			if (!EFFECTS[tool.id].area) addEffect(tool.id, [point]);
+			else setDraft((last) => [...last, point]);
+		} else if (activeAsset) {
+			const prop = makeProp(activeAsset, point);
+			change({
+				...map,
+				props: [...map.props, prop],
+				layers: { ...map.layers, [prop.layer]: true },
+			});
+			setSelected(prop.id);
+		} else {
+			const effect = map.effects
+				.slice()
+				.reverse()
+				.find(
+					(item) =>
+						item.visible &&
+						map.layers[item.layer] &&
+						hitRegion(item.points, point),
+				);
+			setSelected(effect?.id ?? null);
+		}
+	}
+
+	function pointerDown(event: PointerEvent<HTMLButtonElement>) {
+		if (!event.isPrimary || event.button !== 0) return;
+		const point = getPoint(event);
+		setCursor(null);
+		if (!player && tool.type === "paint") {
+			event.currentTarget.setPointerCapture(event.pointerId);
+			const cell = tileAt(point, map);
+			const tiles = paintTiles(map.tiles, cell, cell, tool.brush, map);
+			gesture.current = {
+				type: "paint",
+				pointer: event.pointerId,
+				brush: tool.brush,
+				start: cell,
+				last: cell,
+				tiles,
+			};
+			setDraftTiles(tiles);
+			return;
+		}
+		if (!player && tool.type === "select") {
+			const prop = map.props
+				.slice()
+				.reverse()
+				.find(
+					(item) =>
+						item.visible &&
+						map.layers[item.layer] &&
+						Math.hypot(
+							(point.x - item.point.x) * map.width,
+							(point.y - item.point.y) * map.height,
+						) <
+							item.size * 0.64,
+				);
+			if (prop) {
+				event.currentTarget.setPointerCapture(event.pointerId);
+				gesture.current = {
+					type: "move",
+					pointer: event.pointerId,
+					id: prop.id,
+					start: point,
+					origin: prop.point,
+					point: prop.point,
+				};
+				setSelected(prop.id);
+				setPanel("layers");
+			}
+		}
+	}
+
+	function pointerMove(event: PointerEvent<HTMLButtonElement>) {
+		const drag = gesture.current;
+		if (!drag || drag.pointer !== event.pointerId) return;
+		const point = getPoint(event);
+		if (drag.type === "move") {
+			drag.point = {
+				x: clamp(drag.origin.x + point.x - drag.start.x),
+				y: clamp(drag.origin.y + point.y - drag.start.y),
+			};
+			setMoving({ id: drag.id, point: drag.point });
+		} else {
+			const cell = tileAt(point, map);
+			if (cell.col === drag.last.col && cell.row === drag.last.row) return;
+			drag.tiles =
+				drag.brush === "room"
+					? paintTiles(map.tiles, drag.start, cell, "room", map)
+					: paintTiles(drag.tiles, drag.last, cell, drag.brush, map);
+			drag.last = cell;
+			setDraftTiles(drag.tiles);
+		}
+	}
+
+	function pointerUp(event: PointerEvent<HTMLButtonElement>) {
+		if (!event.isPrimary || event.button !== 0) return;
+		const drag = gesture.current;
+		if (!drag) {
+			if (player || tool.type !== "paint") pick(getPoint(event));
+			return;
+		}
+		pointerMove(event);
+		gesture.current = null;
+		if (drag.type === "paint") {
+			change({ ...map, tiles: drag.tiles });
+			setDraftTiles(null);
+		} else {
+			if (drag.point.x !== drag.origin.x || drag.point.y !== drag.origin.y) {
+				change({
+					...map,
+					props: map.props.map((item) =>
+						item.id === drag.id ? { ...item, point: drag.point } : item,
+					),
+				});
+			}
+			setMoving(null);
+		}
+	}
+
+	function mapKeys(event: KeyboardEvent<HTMLButtonElement>) {
+		if (event.key === "Escape") {
+			chooseTool(selectTool);
+			return;
+		}
+		if (event.key === " " || event.key === "Enter") {
+			event.preventDefault();
+			if (event.key === "Enter" && isRegion && draft.length >= 3)
+				addEffect(tool.id, draft);
+			else if (cursor) pick(cursor);
+			return;
+		}
+		const value = {
+			ArrowLeft: [-1, 0],
+			ArrowRight: [1, 0],
+			ArrowUp: [0, -1],
+			ArrowDown: [0, 1],
+		}[event.key];
+		if (!value) return;
+		event.preventDefault();
+		const from = player ? map.token : (cursor ?? { x: 0.5, y: 0.5 });
+		const point = {
+			x: clamp(from.x + value[0] / map.width),
+			y: clamp(from.y + value[1] / map.height),
+		};
+		if (player) movePlayerPreview(point);
+		else setCursor(point);
+	}
+
+	function updateItem(id: string, patch: ItemUpdate) {
+		const { layer, size, angle, intensity, speed, audience } = patch;
+		change({
+			...map,
+			layers: layer ? { ...map.layers, [layer]: true } : map.layers,
+			effects: map.effects.map((item) =>
+				item.id === id
+					? {
+							...item,
+							layer: layer ?? item.layer,
+							intensity: intensity ?? item.intensity,
+							speed: speed ?? item.speed,
+							audience: audience ?? item.audience,
+						}
+					: item,
+			),
+			props: map.props.map((item) =>
+				item.id === id
+					? {
+							...item,
+							layer: layer === "ground" ? item.layer : (layer ?? item.layer),
+							size: size ?? item.size,
+							angle: angle ?? item.angle,
+							audience: audience ?? item.audience,
+						}
+					: item,
+			),
+		});
+	}
+
+	async function download(source = map) {
+		try {
+			await exportStaticMap(source);
+			setNotice("Mapa exportado em PNG.");
+		} catch {
+			setNotice("Não foi possível exportar o mapa.");
+		}
+	}
+
+	return (
+		<main
+			className="studio"
+			data-guide-active={Boolean(guide) || undefined}
+			ref={editorRoot}
+			onKeyDown={(event) => {
+				if (
+					!(event.metaKey || event.ctrlKey) ||
+					!["z", "y"].includes(event.key.toLowerCase()) ||
+					player
+				)
+					return;
+				if (
+					event.target instanceof HTMLElement &&
+					event.target.closest("input, textarea, [contenteditable=true]")
+				)
+					return;
+				event.preventDefault();
+				goHistory(event.shiftKey || event.key.toLowerCase() === "y");
+			}}
+		>
+			<header className="studio-header">
+				<div className="studio-brand">
+					<a
+						href={backHref}
+						className="studio-icon studio-back"
+						data-campaign={Boolean(campaign)}
+						aria-label={campaign ? "Voltar à mesa" : "Voltar ao Arkhiveon"}
+						title={campaign ? "Voltar à mesa" : "Voltar ao Arkhiveon"}
+					>
+						<ArrowLeft size={18} />
+					</a>
+					<div className="studio-brand-mark">
+						<Layers3 size={22} />
+					</div>
+					<div>
+						<div className="studio-product">
+							Arkhiveon <span> / </span> VTT v2 <small>Beta</small>
+						</div>
+						<h1>Map Studio</h1>
+					</div>
+				</div>
+				<fieldset className="studio-perspective" aria-label="Perspectiva">
+					<button
+						type="button"
+						aria-pressed={!player}
+						onClick={() => setPlayer(false)}
+					>
+						<PencilRuler size={16} /> Editor
+					</button>
+					<button
+						type="button"
+						aria-pressed={player}
+						data-guide-highlight={
+							guideStep === "player" && !player ? "control" : undefined
+						}
+						onClick={previewAsPlayer}
+					>
+						<Eye size={16} /> Visão de jogador
+					</button>
+				</fieldset>
+				<div className="studio-header-actions">
+					<Button
+						type="button"
+						variant="ghost"
+						size="touch"
+						className="studio-guide-trigger"
+						data-guide-trigger
+						title="Tutorial do Map Studio"
+						aria-label="Tutorial do Map Studio"
+						disabled={!ready}
+						onClick={
+							guide
+								? () => focusGuideTarget("[data-guide-heading]", true)
+								: beginGuide
+						}
+					>
+						<BookOpen />
+						<span>Tutorial</span>
+					</Button>
+					<Button
+						type="button"
+						variant="outline"
+						size="touch"
+						onClick={() => void download()}
+					>
+						<Download /> Exportar PNG
+					</Button>
+					<Button
+						type="button"
+						size="touch"
+						disabled={Boolean(guide)}
+						onClick={() => setShowNew(true)}
+					>
+						<Plus /> Novo mapa
+					</Button>
+				</div>
+			</header>
+
+			{guide && practice ? (
+				<GuideSpotlight root={editorRoot} complete={guideComplete}>
+					{(cue) => (
+						<GuidePanel
+							cue={cue}
+							index={guide.index}
+							complete={guideComplete}
+							actionLabel={
+								guideEntrance
+									? map.id === practice.id
+										? "Localizar a entrada"
+										: "Localizar a saída"
+									: undefined
+							}
+							onAction={guideAction}
+							onStep={changeGuideStep}
+							onExit={() => finishGuide(false)}
+							onKeep={() => finishGuide(true)}
+						/>
+					)}
+				</GuideSpotlight>
+			) : (
+				!guideSeen && (
+					<GuideInvitation
+						ready={ready}
+						onStart={beginGuide}
+						onDismiss={dismissGuide}
+					/>
+				)
+			)}
+
+			<div className="studio-project">
+				<div>
+					<form
+						onSubmit={(event) => {
+							event.preventDefault();
+							const name = String(
+								new FormData(event.currentTarget).get("mapName") || "",
+							).trim();
+							if (name && name !== map.name) change({ ...map, name });
+						}}
+					>
+						<Input
+							className="shadow-none"
+							key={map.id + map.name}
+							defaultValue={map.name}
+							name="mapName"
+							aria-label="Nome do mapa"
+							maxLength={80}
+							onBlur={(event) => event.currentTarget.form?.requestSubmit()}
+							readOnly={player}
+						/>
+					</form>
+					<p>
+						<span>
+							{map.width} × {map.height} casas
+						</span>
+						{!player && !map.background && !guide && (
+							<Button
+								type="button"
+								variant="ghost"
+								size="icon-touch"
+								aria-label="Ampliar mapa"
+								title="Ampliar mapa"
+								onClick={() => setShowSize(true)}
+							>
+								<Maximize2 />
+							</Button>
+						)}
+						<span className="studio-dot" />
+						<output>{guide ? "Rascunho de treino" : saveText}</output>
+					</p>
+				</div>
+				<Input
+					className="hidden"
+					type="file"
+					aria-label="Selecionar arquivo do mapa"
+					accept="image/png,image/jpeg,image/webp"
+					ref={picker}
+					hidden
+					onChange={importMap}
+				/>
+				{notice && (
+					<output className="studio-notice">
+						{notice}{" "}
+						<button
+							type="button"
+							className="studio-icon"
+							aria-label="Dispensar aviso"
+							onClick={() => setNotice("")}
+						>
+							<X size={16} />
+						</button>
+					</output>
+				)}
+			</div>
+
+			<div className={`studio-workspace ${player ? "studio-player" : ""}`}>
+				{!player && (
+					<section className="studio-tools" aria-label="Ferramentas do mapa">
+						<h2>Construir</h2>
+						<button
+							type="button"
+							className="studio-tool"
+							aria-pressed={tool.type === "select"}
+							onClick={() => chooseTool(selectTool)}
+						>
+							<MousePointer2 size={17} /> Selecionar
+						</button>
+						{brushChoices.map((brush) => {
+							const Icon = brushIcons[brush];
+							return (
+								<button
+									type="button"
+									key={brush}
+									className="studio-tool"
+									aria-pressed={tool.type === "paint" && tool.brush === brush}
+									data-guide-highlight={
+										guideBrush === brush && !guideDrawing
+											? "control"
+											: undefined
+									}
+									onClick={() => chooseTool({ type: "paint", brush })}
+								>
+									<span data-brush={brush}>
+										<Icon size={16} />
+									</span>{" "}
+									{brushLabel(brush)}
+								</button>
+							);
+						})}
+						<div className="studio-tool-divider" />
+						<h2>Ambientar</h2>
+						<Button
+							type="button"
+							variant="outline"
+							size="touch"
+							className="studio-add-effect"
+							disabled={Object.keys(map.tiles).length === 0 || Boolean(guide)}
+							onClick={() => setShowFinish(true)}
+						>
+							<Sparkles /> Acabamento
+						</Button>
+						<button
+							type="button"
+							className="studio-tool"
+							data-guide-highlight={
+								guideStep === "objects" && panel !== "assets" && !activeAsset
+									? "control"
+									: undefined
+							}
+							onClick={() => {
+								setPanel("assets");
+								chooseTool(selectTool);
+								if (guideStep === "objects")
+									focusGuideTarget('[aria-label="Buscar objetos"]', true);
+							}}
+						>
+							<Box size={17} /> Colocar objeto
+						</button>
+						<Button
+							type="button"
+							size="touch"
+							className="studio-add-effect"
+							data-guide-highlight={
+								guideStep === "effects" &&
+								!showEffects &&
+								tool.type !== "effect"
+									? "control"
+									: undefined
+							}
+							onClick={() => setShowEffects(true)}
+						>
+							<Plus /> Adicionar efeito
+						</Button>
+						<button
+							type="button"
+							className="studio-tool"
+							aria-pressed={tool.type === "door"}
+							data-guide-highlight={
+								guideStep === "doors" &&
+								tool.type !== "door" &&
+								!guideEntrance &&
+								!doorPoint
+									? "control"
+									: undefined
+							}
+							onClick={() => chooseTool({ type: "door" })}
+						>
+							<Link2 size={17} /> Vincular local
+						</button>
+					</section>
+				)}
+
+				<section className="studio-stage" aria-label="Área de edição">
+					<div className="studio-stage-top">
+						<div className="studio-stage-context">
+							{player ? <Eye size={16} /> : <Layers3 size={16} />}
+							<span>{currentTitle || "Mesa de desenho"}</span>
+						</div>
+						<div className="studio-stage-actions">
+							{guide && (
+								<IconAction
+									label="Voltar ao tutorial"
+									Icon={BookOpen}
+									onClick={() => focusGuideTarget("[data-guide-heading]", true)}
+								/>
+							)}
+							{!player && (
+								<>
+									<IconAction
+										label="Desfazer"
+										Icon={Undo2}
+										disabled={!history.length}
+										onClick={() => goHistory()}
+									/>
+									<IconAction
+										label="Refazer"
+										Icon={Redo2}
+										disabled={!nextHistory.length}
+										onClick={() => goHistory(true)}
+									/>
+								</>
+							)}
+							<IconAction
+								label={animate ? "Pausar animações" : "Retomar animações"}
+								Icon={animate ? Pause : Play}
+								onClick={() => setAnimate(!animate)}
+							/>
+							<IconAction
+								label="Mostrar grade"
+								Icon={Grid2X2}
+								pressed={map.grid}
+								onClick={() => {
+									const next = { ...map, grid: !map.grid };
+									setMap(next);
+									if (!player) persist(next);
+								}}
+							/>
+						</div>
+					</div>
+					<div className="studio-viewport" ref={viewport}>
+						<div
+							className="studio-board-frame"
+							ref={board}
+							style={{
+								width: `calc(min(100%, var(--studio-viewport-height) * ${boardRatio}) * ${zoom / 100})`,
+								aspectRatio: boardRatio,
+							}}
+						>
+							<button
+								type="button"
+								aria-label="Mapa interativo"
+								className="studio-board"
+								data-guide-highlight={guideBoard ? "board" : undefined}
+								data-guide-cue={
+									guideStep === "room"
+										? "Arraste na grade para construir a sala. Um toque também funciona."
+										: guideStep === "terrain"
+											? "Clique ou arraste na grade para pintar perto da sala."
+											: guideStep === "objects"
+												? "Clique na grade onde quiser colocar o objeto."
+												: guideStep === "doors"
+													? "Marque na grade o ponto que vai funcionar como entrada."
+													: guideStep === "player"
+														? "Clique na grade ou use as setas para mover o token de teste."
+														: isRegion
+															? "Marque três ou mais pontos na grade para delimitar o efeito."
+															: "Escolha um ponto na grade para instalar a arandela."
+								}
+								data-tool={player ? "player" : tool.type}
+								onPointerDown={pointerDown}
+								onPointerMove={pointerMove}
+								onPointerUp={pointerUp}
+								onPointerCancel={() => {
+									gesture.current = null;
+									setDraftTiles(null);
+									setMoving(null);
+								}}
+								onKeyDown={mapKeys}
+								onBlur={() => setCursor(null)}
+							>
+								<MapCanvas
+									map={renderedMap}
+									animate={animate}
+									player={player}
+									selected={selected}
+									draft={draft}
+									showToken={Boolean(map.background && tool.type === "select")}
+								/>
+								{cursor && !player && (
+									<span
+										className="studio-cursor"
+										style={{
+											left: `${cursor.x * 100}%`,
+											top: `${cursor.y * 100}%`,
+										}}
+									/>
+								)}
+							</button>
+							{showEntrances &&
+								map.doors?.map((door) => (
+									<button
+										key={door.id}
+										type="button"
+										className="studio-door-pin"
+										style={{
+											left: `${door.point.x * 100}%`,
+											top: `${door.point.y * 100}%`,
+										}}
+										title={door.label}
+										data-guide-highlight={
+											guideEntrance?.id === door.id ? "control" : undefined
+										}
+										aria-label={door.label}
+										data-guide-cue={
+											map.id === guide?.rootId
+												? "Clique na entrada para visitar o outro mapa."
+												: "Clique na saída para voltar ao mapa de treino."
+										}
+										onClick={() => followDoor(door)}
+									>
+										<DoorOpen size={17} />
+									</button>
+								))}
+						</div>
+					</div>
+					{showEntrances && Boolean(map.doors?.length) && (
+						<section
+							className="studio-entrances"
+							aria-label="Locais conectados"
+						>
+							<header>
+								<h3>
+									<DoorOpen size={15} /> Locais conectados
+								</h3>
+								{!player && (
+									<Button
+										type="button"
+										variant="ghost"
+										size="touch"
+										aria-pressed={manageDoors}
+										onClick={() => setManageDoors(!manageDoors)}
+									>
+										{manageDoors ? "Concluir" : "Editar acessos"}
+									</Button>
+								)}
+							</header>
+							<div>
+								{map.doors?.map((door) => (
+									<span key={door.id} className="studio-entrance-item">
+										<button type="button" onClick={() => followDoor(door)}>
+											{door.label}
+											<ArrowUpRight size={13} aria-hidden="true" />
+										</button>
+										{manageDoors && !player && (
+											<button
+												type="button"
+												aria-label={`Remover acesso: ${door.label}`}
+												onClick={() => {
+													const doors = map.doors?.filter(
+														({ id }) => id !== door.id,
+													);
+													change({ ...map, doors });
+													if (doors?.length === 0) setManageDoors(false);
+												}}
+											>
+												<X size={15} aria-hidden="true" />
+											</button>
+										)}
+									</span>
+								))}
+							</div>
+						</section>
+					)}
+					<div className="studio-stage-footer">
+						<div className="studio-instructions">
+							{instruction && <p>{instruction}</p>}
+							{!instruction && (
+								<p>Selecione uma ferramenta ou clique em um item do mapa.</p>
+							)}
+							{!player && tool.type !== "select" && (
+								<Button
+									type="button"
+									variant="ghost"
+									size="touch"
+									onClick={() => chooseTool(selectTool)}
+								>
+									{activeAsset ? "Concluir" : "Cancelar"}
+								</Button>
+							)}
+							{isRegion && (
+								<Button
+									type="button"
+									size="touch"
+									disabled={draft.length < 3}
+									data-guide-highlight={guideApplying ? "control" : undefined}
+									data-guide-cue="A área está marcada. Aplique o efeito para vê-lo no mapa."
+									onClick={() => addEffect(tool.id, draft)}
+								>
+									<Check /> Aplicar {EFFECTS[tool.id].action}{" "}
+									{draft.length < 3 ? `(${draft.length}/3)` : ""}
+								</Button>
+							)}
+						</div>
+						<fieldset className="studio-zoom" aria-label="Zoom do mapa">
+							<IconAction
+								label="Diminuir zoom"
+								Icon={Minus}
+								disabled={zoom <= 75}
+								onClick={() => zoomMap(zoom - 25)}
+							/>
+							<button
+								type="button"
+								onClick={() => zoomMap(100)}
+								aria-label="Restaurar zoom"
+							>
+								{zoom}%
+							</button>
+							<IconAction
+								label="Aumentar zoom"
+								Icon={Plus}
+								disabled={zoom >= 400}
+								onClick={() => zoomMap(zoom + 25)}
+							/>
+						</fieldset>
+					</div>
+				</section>
+
+				{!player && (
+					<StudioInspector
+						panel={panel}
+						guide={
+							guideStep === "layers"
+								? "layers"
+								: guideStep === "objects" && !activeAsset
+									? "objects"
+									: undefined
+						}
+						setPanel={setPanel}
+						map={map}
+						selected={selected}
+						setSelected={(id) => {
+							setSelected(id);
+							chooseTool(selectTool);
+						}}
+						setLayer={(layer: Layer) =>
+							change({
+								...map,
+								layers: { ...map.layers, [layer]: !map.layers[layer] },
+							})
+						}
+						openEffects={() => setShowEffects(true)}
+						update={updateItem}
+						onRemove={(id) => {
+							change({
+								...map,
+								effects: map.effects.filter((item) => item.id !== id),
+								props: map.props.filter((item) => item.id !== id),
+							});
+							setSelected(null);
+						}}
+						onAsset={(asset) => {
+							chooseTool({ type: "asset", id: asset.id });
+							if (guideStep === "objects")
+								focusGuideTarget(".studio-board", true);
+						}}
+						picked={activeAsset?.id ?? null}
+					/>
+				)}
+			</div>
+
+			<NewMapDialog
+				open={showNew}
+				setOpen={setShowNew}
+				maps={maps}
+				current={map.id}
+				onTemplate={chooseTemplate}
+				onOpen={(item) => openMap(item, false)}
+				onImport={() => picker.current?.click()}
+			/>
+			<MapSizeDialog
+				open={showSize}
+				setOpen={setShowSize}
+				map={map}
+				onResize={(width, height) => {
+					const next = resizeStudioMap(map, width, height);
+					if (!next) return;
+					if (next.width !== map.width || next.height !== map.height) {
+						change(next);
+						chooseTool(selectTool);
+					}
+					setShowSize(false);
+				}}
+			/>
+			<FinishDialog
+				open={showFinish}
+				setOpen={setShowFinish}
+				finish={map.finish}
+				onVaryArea={() => {
+					setShowFinish(false);
+					chooseTool({ type: "finish-area" });
+					focusGuideTarget(".studio-board", true);
+				}}
+				onApply={(finish) => {
+					change({ ...map, finish });
+					chooseTool(selectTool);
+					setShowFinish(false);
+					setNotice(
+						finish
+							? "Acabamento aplicado. Continue editando o mapa na grade."
+							: "Acabamento removido.",
+					);
+				}}
+			/>
+			<DoorDialog
+				guided={guideStep === "doors"}
+				open={doorPoint !== null}
+				setOpen={(open) => {
+					if (!open) setDoorPoint(null);
+				}}
+				maps={activeMaps.filter(({ id }) => id !== map.id)}
+				catalogId={map.catalogId}
+				onSubmit={(label, target) => {
+					if (!doorPoint) return;
+					change({
+						...map,
+						doors: [
+							...(map.doors ?? []),
+							{ id: crypto.randomUUID(), label, point: doorPoint, target },
+						],
+					});
+					setDoorPoint(null);
+					chooseTool(selectTool);
+				}}
+			/>
+			<EffectsDialog
+				guided={guideStep === "effects"}
+				open={showEffects}
+				setOpen={setShowEffects}
+				onPick={(id) => {
+					setShowEffects(false);
+					chooseTool({ type: "effect", id });
+				}}
+			/>
+		</main>
+	);
+}
+
+function IconAction({
+	label,
+	Icon,
+	onClick,
+	disabled,
+	pressed,
+}: {
+	label: string;
+	Icon: typeof Minus;
+	onClick: () => void;
+	disabled?: boolean;
+	pressed?: boolean;
+}) {
+	return (
+		<button
+			type="button"
+			className="studio-icon"
+			aria-label={label}
+			title={label}
+			aria-pressed={pressed}
+			disabled={disabled}
+			onClick={onClick}
+		>
+			<Icon size={17} />
+		</button>
+	);
+}
+
+const root = document.getElementById("app");
+if (root) createRoot(root).render(<MapStudio />);

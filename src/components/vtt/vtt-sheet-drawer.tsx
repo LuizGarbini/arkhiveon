@@ -28,7 +28,7 @@ import {
 	TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { SheetBody } from "@/components/vtt/sheet/sheet-body";
-import type { SheetHp } from "@/components/vtt/sheet/sheet-hp";
+import type { HpSaveOptions, SheetHp } from "@/components/vtt/sheet/sheet-hp";
 import { D20Glyph, ExpandFrameGlyph } from "@/components/vtt/sheet/sheet-icons";
 import type { SheetRolls } from "@/components/vtt/sheet/sheet-types";
 import { useSheetResources } from "@/components/vtt/sheet/use-sheet-resources";
@@ -75,6 +75,7 @@ import {
 } from "@/lib/vtt/floating-sheet";
 import { useRollStore } from "@/lib/vtt/roll-store";
 import { hasOpenVttDialog } from "@/lib/vtt/shortcut-guard";
+import { saveTokenSheet, tokenSheetCharacter } from "@/lib/vtt/token-sheet";
 import type { VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 
@@ -91,7 +92,14 @@ interface VTTSheetDrawerProps {
 	onUpdateToken: (
 		tokenId: string,
 		updates: Partial<VTTToken>,
+		/** `quiet`: o painel de PV mostra o próprio erro; sem o banner da mesa. */
+		options?: HpSaveOptions,
 	) => Promise<unknown>;
+	/**
+	 * Aviso da mesa enquanto a ficha do celular (sheet modal) está aberta: entra
+	 * no topo da ficha para ficar visível, no foco e fechável.
+	 */
+	tableAlert?: ReactNode;
 }
 
 /** Como a rolagem aparece no chat da mesa (cartão com o nome do personagem). */
@@ -127,7 +135,10 @@ interface LastRoll {
  * cabeçalho, redimensionar no canto, posição/tamanho lembrados). Celular:
  * Sheet de baixo do DS, sem X. As rolagens que já existiam continuam iguais.
  */
-export function VTTSheetDrawer({ onUpdateToken }: VTTSheetDrawerProps) {
+export function VTTSheetDrawer({
+	onUpdateToken,
+	tableAlert,
+}: VTTSheetDrawerProps) {
 	const isMobile = useIsMobile();
 	const openSheetIds = useVTTStore((s) => s.openSheetIds);
 	const topId = useVTTStore((s) => s.showCharacterSheetId);
@@ -264,6 +275,7 @@ export function VTTSheetDrawer({ onUpdateToken }: VTTSheetDrawerProps) {
 			{isMobile ? (
 				<MobileSheet
 					id={topId}
+					tableAlert={tableAlert}
 					onUpdateToken={onUpdateToken}
 					onStartRoll={startRoll}
 					onRollFormula={startFormulaRoll}
@@ -304,11 +316,28 @@ function useSheetTarget(id: string | null) {
 		id ? (s.tokens.find((t) => t.id === id) ?? null) : null,
 	);
 	const characterId = token?.characterId ?? null;
-	const character = useRPGStore((s) =>
+	const clone = useVTTStore((s) =>
+		id && (s.isGM || s.isCoGM) ? s.tokenSheets?.[id] : undefined,
+	);
+	const independent = Boolean(token?.hasIndependentSheet);
+	const official = useRPGStore((s) =>
 		id
 			? (s.characters.find((c) => c.id === id || c.id === characterId) ?? null)
 			: null,
 	);
+	const hp = token?.hpCurrent;
+	const max = token?.hpMax;
+	const temp = token?.tempHp;
+	const character = useMemo(() => {
+		if (!clone) return independent ? null : official;
+		const sheet = tokenSheetCharacter(clone);
+		return {
+			...sheet,
+			health: hp ?? sheet.health,
+			healthMax: max ?? sheet.healthMax,
+			tempHealth: temp ?? sheet.tempHealth,
+		};
+	}, [clone, independent, official, hp, max, temp]);
 	return { token, character };
 }
 
@@ -332,12 +361,32 @@ function escapeCloses(close: () => void) {
 }
 
 /** PV que a ficha mostra: o da ficha vinculada, senão o do token. */
+/**
+ * Grava PV na ficha e espera. `false` quando a ficha rejeita: quem chama não
+ * grava o token, e o painel de PV mostra o erro (com `quiet`, o painel é quem
+ * avisa; sem `quiet`, o store também mostra o toast e o banner).
+ */
+async function saveSheetHp(
+	characterId: string,
+	patch: Partial<Character>,
+	options?: HpSaveOptions,
+): Promise<boolean> {
+	try {
+		await useRPGStore
+			.getState()
+			.updateCharacter(characterId, patch, { quiet: options?.quiet });
+		return true;
+	} catch {
+		return false;
+	}
+}
+
 function useSheetHp(token: VTTToken | null, character: Character | null) {
 	const canManage = useVTTStore((s) => s.isGM || s.isCoGM);
 	const linkedId = token?.characterId ?? null;
 	const sheetHealth = useRPGStore((s) => selectSheetHealth(s, linkedId));
 	const sheetHealthMax = useRPGStore((s) => selectSheetHealthMax(s, linkedId));
-	const sheetOwnsHp = characterSheetOwnsHp(character);
+	const sheetOwnsHp = Boolean(linkedId && characterSheetOwnsHp(character));
 	const hp = resolveTokenHp({
 		tokenHpCurrent: token?.hpCurrent,
 		tokenHpMax: token?.hpMax,
@@ -666,7 +715,9 @@ function MiniSheet({
 					onClick={() =>
 						onStartRoll(tokenId, "Teste livre", 0, dice, {
 							label: "Teste livre",
-							characterId: character?.id ?? null,
+							characterId: token?.hasIndependentSheet
+								? null
+								: (character?.id ?? null),
 						})
 					}
 					className="size-8 rounded-lg border border-white/[0.06] bg-white/[0.03] [@media(pointer:coarse)]:size-11"
@@ -697,7 +748,11 @@ function MobileSheet({
 	onRollFormula,
 	rolling,
 	lastRoll,
-}: Omit<SheetPanelProps, "id"> & { id: string | null }) {
+	tableAlert,
+}: Omit<SheetPanelProps, "id"> & {
+	id: string | null;
+	tableAlert?: ReactNode;
+}) {
 	const { token, character } = useSheetTarget(id);
 	const setShow = useVTTStore((s) => s.setShowCharacterSheetId);
 	const name = character?.characterName || token?.name || "Ficha";
@@ -713,6 +768,14 @@ function MobileSheet({
 			className="max-h-[78dvh] bg-card-elevated backdrop-blur-none"
 			overlayClassName="bg-black/60 backdrop-blur-none"
 		>
+			{tableAlert ? (
+				<div
+					role="alert"
+					className="mb-3 flex flex-wrap items-center gap-3 rounded-xl border border-destructive/50 bg-card p-3"
+				>
+					{tableAlert}
+				</div>
+			) : null}
 			<SheetContent
 				token={token}
 				character={character}
@@ -763,7 +826,28 @@ function SheetContent({
 	);
 	// Atributos com os itens equipados: as rolagens da mesa usam estes valores.
 	const { byId: campaignItems } = useCampaignItems();
-	const resources = useSheetResources(character);
+	const original = token?.hasIndependentSheet ? null : character;
+	const saveIndependent =
+		token?.hasIndependentSheet && canManage
+			? async (patch: Partial<Character>) => {
+					const { health, healthMax, tempHealth, ...rest } = patch;
+					const hpPatch: Partial<VTTToken> = {};
+					if (health !== undefined) hpPatch.hpCurrent = health;
+					if (healthMax !== undefined) hpPatch.hpMax = healthMax;
+					if (tempHealth !== undefined) hpPatch.tempHp = tempHealth;
+					if (
+						Object.keys(hpPatch).length &&
+						(await onUpdateToken(token.id, hpPatch, { quiet: true })) === false
+					)
+						throw new Error("Não foi possível salvar os PV do clone.");
+					await saveTokenSheet(token.id, rest);
+				}
+			: undefined;
+	const resources = useSheetResources(
+		character,
+		token?.hasIndependentSheet ? token.id : undefined,
+		saveIndependent,
+	);
 	const effective = useMemo(
 		() => (character ? computeEffectiveStats(character, campaignItems) : null),
 		[character, campaignItems],
@@ -814,7 +898,7 @@ function SheetContent({
 	const dice: DiceType = config.defaultDice || "d20";
 	const table = (label: string): RollForTable => ({
 		label,
-		characterId: character?.id ?? null,
+		characterId: token?.hasIndependentSheet ? null : (character?.id ?? null),
 	});
 	const rolls: SheetRolls = {
 		rolling,
@@ -829,46 +913,73 @@ function SheetContent({
 				current: hp.current,
 				max: hp.max,
 				showMax,
-				temp: character?.tempHealth ?? token.tempHp ?? 0,
-				onChange: (next) => onUpdateToken(token.id, { hpCurrent: next }),
-				onChangeTempHp: (nextTemp) => {
-					const sanitized = Math.max(0, nextTemp);
-					if (character) {
-						void useRPGStore.getState().updateCharacter(character.id, {
-							tempHealth: sanitized,
-						});
-					}
-					return onUpdateToken(token.id, { tempHp: sanitized });
-				},
+				temp: original?.tempHealth ?? token.tempHp ?? 0,
+				name: character?.characterName || token.name,
+				onChange: (next, options) =>
+					onUpdateToken(token.id, { hpCurrent: next }, options),
+				// Vida temporária só para mestre/co-mestre: o jogador não grava
+				// `characters` (RLS 0003), então o dano dele vai direto no PV.
+				onChangeTempHp: canManage
+					? async (nextTemp, options) => {
+							const sanitized = Math.max(0, nextTemp);
+							if (original) {
+								// Espera a ficha gravar antes do PV: a gravação da ficha mescla
+								// o `data` lido do banco e, em paralelo com a RPC do PV, podia
+								// regravar o PV antigo. Falha aqui vira erro do painel.
+								try {
+									await useRPGStore
+										.getState()
+										.updateCharacter(
+											original.id,
+											{ tempHealth: sanitized },
+											{ quiet: options?.quiet },
+										);
+								} catch {
+									return false;
+								}
+							}
+							return onUpdateToken(token.id, { tempHp: sanitized }, options);
+						}
+					: undefined,
 				onChangeMax:
 					canManage || (character && !hp.fromSheet)
-						? (nextMax) => {
-								if (character && isGM) {
-									void useRPGStore.getState().updateCharacter(character.id, {
-										healthMax: nextMax,
-									});
+						? async (nextMax, options) => {
+								// Ficha primeiro, token depois: se a ficha falhar, o token não
+								// muda e o painel mostra o erro (mesmo padrão da temporária).
+								if (original && isGM) {
+									const saved = await saveSheetHp(
+										original.id,
+										{ healthMax: nextMax },
+										options,
+									);
+									if (!saved) return false;
 								}
-								return onUpdateToken(token.id, { hpMax: nextMax });
+								return onUpdateToken(token.id, { hpMax: nextMax }, options);
 							}
 						: undefined,
 				onChangeHp:
 					canManage || (character && !hp.fromSheet)
-						? ({ current, max }) => {
-								if (character && isGM) {
+						? async ({ current, max }, options) => {
+								// “Editar valores”: grava a ficha e espera; se falhar, o token
+								// não muda e o formulário fica aberto com o aviso de erro.
+								if (original && isGM) {
 									const patch: Partial<Character> = {};
 									if (current !== undefined) patch.health = current;
 									if (max !== undefined) patch.healthMax = max;
 									if (Object.keys(patch).length > 0) {
-										void useRPGStore
-											.getState()
-											.updateCharacter(character.id, patch);
+										const saved = await saveSheetHp(
+											original.id,
+											patch,
+											options,
+										);
+										if (!saved) return false;
 									}
 								}
 								const tokenPatch: Partial<VTTToken> = {};
 								if (current !== undefined) tokenPatch.hpCurrent = current;
 								if (max !== undefined) tokenPatch.hpMax = max;
 								if (Object.keys(tokenPatch).length > 0) {
-									return onUpdateToken(token.id, tokenPatch);
+									return onUpdateToken(token.id, tokenPatch, options);
 								}
 							}
 						: undefined,
@@ -881,7 +992,13 @@ function SheetContent({
 			? resolveCharacterImageUrl(character, imageAssets, role, session?.user.id)
 			: "";
 
-	const notice = character ? undefined : token?.characterId ? (
+	const notice = character ? undefined : token?.hasIndependentSheet ? (
+		<p className="text-sm text-muted-foreground">
+			{canManage
+				? "Carregando ficha independente…"
+				: "Ficha independente disponível para a equipe da mesa."}
+		</p>
+	) : token?.characterId ? (
 		<p className="rounded-xl border border-dashed border-border/70 bg-background/40 p-3 text-xs text-muted-foreground">
 			Você não tem acesso a esta ficha nesta campanha.
 		</p>

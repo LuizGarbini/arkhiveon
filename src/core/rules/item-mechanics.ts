@@ -17,6 +17,7 @@ import type {
 	WeaponAbility,
 	WeaponPropertyKey,
 } from "@/lib/store/types";
+import { itemCategoryKind } from "../../../supabase/functions/_shared/combat-core";
 import { type DnDConditionKey, dndConditionDef } from "./conditions";
 import {
 	ABILITY_LABELS,
@@ -38,6 +39,10 @@ export const ITEM_CATEGORIES = [
 	"Capa",
 	"Luvas",
 	"Botas",
+	"Braçadeira",
+	"Brincos",
+	"Bracelete",
+	"Cinto",
 	"Poção",
 	"Consumível",
 	"Munição",
@@ -161,6 +166,8 @@ export const ITEM_BONUS_TARGET_LABELS: Record<ItemBonusTarget, string> = {
 	initiative: "Iniciativa",
 	saves: "Salvaguardas",
 	speed: "Deslocamento",
+	spellSaveDc: "CD de magia",
+	spellAttack: "Ataque de magia",
 };
 
 function normalizeText(value: string | undefined): string {
@@ -171,22 +178,8 @@ function normalizeText(value: string | undefined): string {
 		.trim();
 }
 
-/** Decide qual aba mecânica o item usa a partir da categoria (campo `type`). */
-export function itemCategoryKind(type: string | undefined): ItemCategoryKind {
-	const t = normalizeText(type);
-	if (t === "arma" || t === "weapon" || t.startsWith("arma ")) return "weapon";
-	if (
-		t === "armadura" ||
-		t === "escudo" ||
-		t === "armor" ||
-		t === "shield" ||
-		t.startsWith("armadura ")
-	)
-		return "armor";
-	if (t === "municao" || t === "ammo" || t.startsWith("municao "))
-		return "ammo";
-	return "other";
-}
+/** Decide qual aba mecânica o item usa (regra em `_shared/combat-core`). */
+export { itemCategoryKind };
 
 export function emptyWeaponStats(): ItemWeaponStats {
 	return {
@@ -204,6 +197,31 @@ export function emptyArmorStats(isShield = false): ItemArmorStats {
 	return isShield
 		? { baseAc: 2, dexMode: "none", armorCategory: "shield" }
 		: { baseAc: 11, dexMode: "full", armorCategory: "light" };
+}
+
+/** Campo vazio, inválido ou 0 não vira CA base: a armadura não grava baseAc 0. */
+export function parseArmorBaseAc(raw: string): number | undefined {
+	const t = raw.trim();
+	if (t === "") return undefined;
+	const n = Number.parseInt(t, 10);
+	if (!Number.isFinite(n) || n <= 0) return undefined;
+	return n;
+}
+
+/** Tira baseAc 0 ou ausente do objeto que o formulário grava. */
+export function sanitizeArmorStats(
+	armor: ItemArmorStats | undefined,
+): ItemArmorStats | undefined {
+	if (!armor) return undefined;
+	const baseAc =
+		typeof armor.baseAc === "number"
+			? parseArmorBaseAc(String(armor.baseAc))
+			: undefined;
+	if (baseAc === undefined) {
+		const { baseAc: _omit, ...rest } = armor;
+		return rest;
+	}
+	return { ...armor, baseAc };
 }
 
 /** Dado de arma válido: só dados ("1d8", "2d6", "1d4+1d6"), sem número solto. */

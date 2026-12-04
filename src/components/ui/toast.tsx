@@ -25,6 +25,11 @@ interface Toast {
 	description?: string;
 	variant: ToastVariant;
 	action?: ToastAction;
+	durationMs?: number;
+	noBlur?: boolean;
+	closeTouch?: boolean;
+	/** Empilha o viewport em z-[220], já usado no app, acima de overlays em z-200. */
+	aboveOverlay?: boolean;
 	/** Indica que o toast está saindo (animação de dismiss) */
 	dismissing?: boolean;
 }
@@ -34,6 +39,17 @@ interface ToastInput {
 	description?: string;
 	/** Botão opcional no toast (ex.: "Tentar de novo"); fecha o toast ao clicar. */
 	action?: ToastAction;
+	/**
+	 * Fecha sozinho depois disso, mesmo com ação (ex.: "Desfazer" por 10 s). Sem
+	 * isso: 4,5 s, e o toast com ação fica até o usuário agir.
+	 */
+	durationMs?: number;
+	/** Sem o desfoque de fundo (opt-in; o padrão continua como era). */
+	noBlur?: boolean;
+	/** Fecha com alvo de 44 px. O padrão continua 24 px nos outros toasts. */
+	closeTouch?: boolean;
+	/** Empilha este toast em z-[220] (já existe no app), acima de overlays em z-200. */
+	aboveOverlay?: boolean;
 }
 
 interface ToastContextValue {
@@ -105,9 +121,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 		(variant: ToastVariant, toast: ToastInput) => {
 			const id = crypto.randomUUID();
 			setToasts((current) => [...current.slice(-3), { id, variant, ...toast }]);
-			// Toast com ação (ex.: "Tentar de novo") fica até o usuário agir ou fechar.
-			if (toast.action) return;
-			const timer = window.setTimeout(() => dismiss(id), AUTO_DISMISS_MS);
+			// Toast com ação (ex.: "Tentar de novo") fica até o usuário agir ou fechar,
+			// a menos que traga a própria duração.
+			if (toast.action && toast.durationMs === undefined) return;
+			const timer = window.setTimeout(
+				() => dismiss(id),
+				toast.durationMs ?? AUTO_DISMISS_MS,
+			);
 			timersRef.current.set(id, timer);
 		},
 		[dismiss],
@@ -143,14 +163,24 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 	return (
 		<ToastContext.Provider value={value}>
 			{children}
-			<div className="fixed right-4 top-32 z-200 flex w-[min(360px,calc(100vw-2rem))] flex-col gap-2">
+			{/* aria-live: um sheet/dialog modal aberto (Base UI) deixa regiões live
+			    fora do aria-hidden, então o toast (e o “Desfazer”) segue acessível
+			    por cima da ficha no celular. */}
+			<div
+				aria-live="polite"
+				className={cn(
+					"fixed right-4 top-32 flex w-[min(360px,calc(100vw-2rem))] flex-col gap-2",
+					toasts.some((item) => item.aboveOverlay) ? "z-[220]" : "z-200",
+				)}
+			>
 				{toasts.map((toast) => {
 					const Icon = ICON_BY_VARIANT[toast.variant];
 					return (
 						<output
 							key={toast.id}
 							className={cn(
-								"rounded-lg border border-border bg-card-elevated p-3 text-foreground shadow-lg shadow-black/20 backdrop-blur-md",
+								"rounded-lg border border-border bg-card-elevated p-3 text-foreground shadow-lg shadow-black/20",
+								toast.noBlur ? "backdrop-blur-none" : "backdrop-blur-md",
 								"transition-all ease-[cubic-bezier(0.16,1,0.3,1)]",
 								toast.dismissing
 									? "translate-x-2 scale-95 opacity-0"
@@ -194,7 +224,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 								<button
 									type="button"
 									onClick={() => dismiss(toast.id)}
-									className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground"
+									className={cn(
+										"flex shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground",
+										toast.closeTouch ? "size-[44px]" : "h-6 w-6",
+									)}
 									aria-label="Fechar notificação"
 								>
 									<X className="h-3.5 w-3.5" />

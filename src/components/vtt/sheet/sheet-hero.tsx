@@ -1,7 +1,16 @@
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import {
+	Popover,
+	PopoverContent,
+	PopoverDescription,
+	PopoverTitle,
+	PopoverTrigger,
+} from "@/components/ui/popover";
 import type { Character } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { conditionDef } from "@/lib/vtt/conditions";
+import { SheetEditButton } from "./sheet-edit-button";
 import { ArcaneShieldGlyph, ArcaneSparkGlyph } from "./sheet-icons";
 
 /** "DD" para "Dante Diavolo": o retrato quando não há imagem. */
@@ -46,7 +55,6 @@ export function ConditionChips({
 	);
 }
 
-/** Estrela de Inspiração: cheia quando há; um toque gasta (ou concede, ao mestre). */
 function InspirationStar({
 	count,
 	canSpend,
@@ -56,37 +64,81 @@ function InspirationStar({
 	count: number;
 	canSpend: boolean;
 	canGrant: boolean;
-	onChange: (next: number) => void;
+	onChange: (next: number) => Promise<boolean>;
 }) {
 	const has = count > 0;
-	const interactive = has ? canSpend : canGrant;
+	const [pending, setPending] = useState(false);
+	const [undoAt, setUndoAt] = useState<number | null>(null);
+	const canUndo = canSpend && count === undoAt;
+
+	async function change(next: number, spent = false) {
+		if (pending) return;
+		setPending(true);
+		try {
+			if ((await onChange(next)) !== false) setUndoAt(spent ? next : null);
+		} finally {
+			setPending(false);
+		}
+	}
+
 	return (
-		<button
-			type="button"
-			disabled={!interactive}
-			aria-label={
-				has
-					? `Inspiração: ${count}. Usar uma`
-					: canGrant
-						? "Sem inspiração. Conceder uma"
-						: "Sem inspiração"
-			}
-			aria-pressed={has}
-			onClick={() => onChange(has ? count - 1 : 1)}
-			className={cn(
-				"group relative flex size-9 shrink-0 cursor-pointer select-none items-center justify-center rounded-lg border backdrop-blur-md transition-[background-color,border-color,transform] duration-150 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-default [@media(pointer:coarse)]:size-11",
-				has
-					? "border-primary/65 bg-background/85 text-primary shadow-[0_4px_12px_oklch(0_0_0/0.45),inset_0_1px_0_oklch(1_0_0/0.08)]"
-					: "border-white/[0.12] bg-background/80 text-muted-foreground shadow-[0_4px_12px_oklch(0_0_0/0.4)] hover:bg-background/95 hover:text-foreground",
-			)}
-		>
-			<ArcaneSparkGlyph active={has} className="t-icon-spring size-4" />
-			{count > 1 ? (
-				<span className="absolute -top-1.5 -right-1.5 min-w-5 rounded-full border border-primary/40 bg-background/95 px-1 text-center font-mono text-[10px] font-semibold text-primary shadow-xs tabular-nums">
-					{count}
-				</span>
-			) : null}
-		</button>
+		<Popover>
+			<PopoverTrigger
+				type="button"
+				aria-label={`Inspiração: ${count}`}
+				className={cn(
+					"flex h-11 min-w-11 shrink-0 cursor-pointer select-none items-center justify-center gap-1 rounded-lg border px-2 font-mono text-xs font-semibold tabular-nums transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98]",
+					has
+						? "border-primary/60 bg-primary/10 text-primary"
+						: "border-border/70 bg-card text-muted-foreground",
+				)}
+			>
+				<ArcaneSparkGlyph active={has} className="t-icon-spring size-4" />
+				<span aria-hidden>{count}</span>
+			</PopoverTrigger>
+			<PopoverContent align="end" className="w-60 gap-3">
+				<div className="space-y-1">
+					<PopoverTitle>Inspiração</PopoverTitle>
+					<PopoverDescription role="status" className="tabular-nums">
+						{count === 1
+							? "1 inspiração disponível"
+							: `${count} inspirações disponíveis`}
+					</PopoverDescription>
+				</div>
+				{has && canSpend && (
+					<Button
+						type="button"
+						className="h-11"
+						disabled={pending}
+						onClick={() => void change(count - 1, true)}
+					>
+						Usar 1 inspiração
+					</Button>
+				)}
+				{canUndo && (
+					<Button
+						type="button"
+						variant="outline"
+						className="h-11"
+						disabled={pending}
+						onClick={() => void change(count + 1)}
+					>
+						Desfazer uso de inspiração
+					</Button>
+				)}
+				{!has && canGrant && !canUndo && (
+					<Button
+						type="button"
+						variant="outline"
+						className="h-11"
+						disabled={pending}
+						onClick={() => void change(1)}
+					>
+						Conceder 1 inspiração
+					</Button>
+				)}
+			</PopoverContent>
+		</Popover>
 	);
 }
 
@@ -103,6 +155,7 @@ export function SheetHero({
 	canGrantInspiration,
 	onInspirationChange,
 	onOpenEquipment,
+	onSaveIndependent,
 }: {
 	character: Character;
 	/** Vazio quando a imagem não existe ou não pode ser vista por quem olha. */
@@ -111,9 +164,10 @@ export function SheetHero({
 	inspiration: number;
 	canEditInspiration: boolean;
 	canGrantInspiration: boolean;
-	onInspirationChange: (next: number) => void;
+	onInspirationChange: (next: number) => Promise<boolean>;
 	/** Só D&D 5e: abre o equipamento e a build. */
 	onOpenEquipment?: () => void;
+	onSaveIndependent?: (patch: Partial<Character>) => Promise<void>;
 }) {
 	const summary = [
 		character.race,
@@ -163,6 +217,11 @@ export function SheetHero({
 						canSpend={canEditInspiration}
 						canGrant={canGrantInspiration}
 						onChange={onInspirationChange}
+					/>
+					<SheetEditButton
+						key={character.id}
+						character={character}
+						onSave={onSaveIndependent}
 					/>
 					{onOpenEquipment ? (
 						<Button

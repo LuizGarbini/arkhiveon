@@ -16,6 +16,7 @@ export function VTTOptionsBar({
 	footer,
 	wrapOnPhone = false,
 	compactLabel = false,
+	pinClose = false,
 }: {
 	label: string;
 	icon: ComponentType<{ className?: string }>;
@@ -27,16 +28,21 @@ export function VTTOptionsBar({
 	wrapOnPhone?: boolean;
 	/** Barra larga: o título só aparece em telas largas (2xl), para dar espaço. */
 	compactLabel?: boolean;
+	pinClose?: boolean;
 }) {
 	return (
 		<section
 			aria-label={label}
-			className="pointer-events-none absolute top-32 right-3 left-[4.75rem] z-40 flex flex-col items-stretch gap-1.5 select-none sm:right-auto sm:left-1/2 sm:max-w-[calc(100%-10rem)] sm:-translate-x-1/2 sm:items-center"
+			className={cn(
+				"pointer-events-none absolute top-32 right-3 left-[4.75rem] z-40 flex flex-col items-stretch gap-1.5 select-none sm:right-auto sm:left-1/2 sm:max-w-[calc(100%-10rem)] sm:-translate-x-1/2 sm:items-center",
+				pinClose && "sm:w-max",
+			)}
 		>
 			<div
 				className={cn(
 					"pointer-events-auto flex min-w-0 items-center gap-1 overflow-x-auto overscroll-x-contain rounded-2xl border border-border/70 bg-card/95 p-1 shadow-xl backdrop-blur-md [scrollbar-width:none] [&::-webkit-scrollbar]:hidden animate-in fade-in slide-in-from-top-1 duration-150",
 					wrapOnPhone && "max-sm:flex-wrap max-sm:overflow-visible",
+					pinClose && "sm:max-w-full sm:overflow-visible",
 				)}
 			>
 				<span
@@ -48,12 +54,23 @@ export function VTTOptionsBar({
 					<Icon className="size-4 text-primary" />
 					{label}
 				</span>
-				{children}
+				<div
+					className={cn(
+						"contents",
+						pinClose &&
+							"sm:flex sm:min-w-0 sm:flex-wrap sm:items-center sm:gap-1",
+					)}
+				>
+					{children}
+				</div>
 				<button
 					type="button"
 					onClick={onClose}
 					aria-label={closeLabel}
-					className="flex size-11 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98] sm:ml-auto [@media(hover:hover)]:hover:bg-accent [@media(hover:hover)]:hover:text-foreground"
+					className={cn(
+						"flex size-11 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98] sm:ml-auto [@media(hover:hover)]:hover:bg-accent [@media(hover:hover)]:hover:text-foreground",
+						pinClose && "sm:self-start",
+					)}
 				>
 					<X className="size-4" />
 				</button>

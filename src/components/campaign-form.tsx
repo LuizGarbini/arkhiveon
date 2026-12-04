@@ -847,6 +847,7 @@ export function CampaignForm({
 													value={inviteEmail}
 													onChange={(e) => setInviteEmail(e.target.value)}
 													placeholder="e-mail-do-jogador@gmail.com"
+													className="h-[44px]"
 													required
 												/>
 												<div className="flex items-center gap-2">
@@ -883,7 +884,7 @@ export function CampaignForm({
 													<Button
 														type="submit"
 														size="lg"
-														className="shrink-0"
+														className="h-[44px] shrink-0"
 														loading={isSendingInvite}
 														loadingText="Enviando..."
 														disabled={!inviteEmail.trim()}
@@ -1113,7 +1114,7 @@ export function CampaignForm({
 												>
 													<SelectTrigger
 														id={worldSelectId}
-														className="min-h-11 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40"
+														className="min-h-[44px] aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40"
 														aria-invalid={worldError ? true : undefined}
 														aria-describedby={worldDescribedBy}
 													>

@@ -254,6 +254,7 @@ export interface Character {
 	nickname?: string;
 	savingThrows: string;
 	savingThrowProficiencies?: Record<string, boolean>;
+	savingThrowBonuses?: Partial<Record<WeaponAbility, number>>;
 	skills: string;
 	skillProficiencies?: Record<
 		string,
@@ -600,8 +601,8 @@ export interface Item extends WorldEntityFields {
 	abilityBonuses?: ItemAbilityBonus[];
 	/**
 	 * Onde o item é vestido. Em branco: deduzido da categoria (arma, armadura,
-	 * escudo, anel, amuleto, brinco, bracelete, cinto, braçadeiras). Itens
-	 * "maravilhosos" precisam dizer o slot.
+	 * escudo, anel, amuleto, brinco, brincos, bracelete, cinto, braçadeira).
+	 * Itens "maravilhosos" precisam dizer o slot.
 	 */
 	slot?: ItemSlot;
 	/** De onde o item nasceu no cadastro: em branco ou cópia independente de outro item. */
@@ -663,7 +664,8 @@ export interface ItemWeaponStats {
 }
 
 export interface ItemArmorStats {
-	baseAc: number;
+	/** Ausente ou <= 0: a armadura não substitui a CA da ficha. */
+	baseAc?: number;
 	dexMode: "full" | "max2" | "none";
 	armorCategory: "light" | "medium" | "heavy" | "shield";
 }
@@ -674,7 +676,9 @@ export type ItemBonusTarget =
 	| "ac"
 	| "initiative"
 	| "saves"
-	| "speed";
+	| "speed"
+	| "spellSaveDc"
+	| "spellAttack";
 
 export interface ItemBonus {
 	id: string;

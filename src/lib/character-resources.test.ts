@@ -232,7 +232,11 @@ describe("jogador: função do banco", () => {
 describe("mestre e co-mestre: grava pela ficha", () => {
 	it("usa o update normal, nunca a função do banco", async () => {
 		const rpc = vi.fn();
-		const update = vi.fn(async () => {});
+		const update = vi.fn(async (_id, patch) => {
+			// The real store compares the patch with the current character first.
+			expect(get().hitDiceUsed).toBeUndefined();
+			useRPGStore.setState({ characters: [{ ...get(), ...patch }] });
+		});
 		const r = await saveCharacterResources({
 			characterId: "c1",
 			isStaff: true,
