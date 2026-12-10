@@ -1,9 +1,31 @@
 import * as THREE from "three";
-import { HARBOR_DEPTH, type HarborLayout } from "./harbor-layout";
+import { HARBOR_WIDTH, type HarborLayout } from "./harbor-layout";
 import { glowTexture, masonryTexture, waterMaterial } from "./harbor-materials";
 
 const stoneColor = "hsl(216, 14%, 49%)";
 const windowColor = "hsl(35, 100%, 61%)";
+
+type ShoreVertex = readonly [number, number, number];
+
+function terrainStrip(rows: readonly (readonly [ShoreVertex, ShoreVertex])[]) {
+	const position = rows.flat(2);
+	const uv = rows.flatMap((row) =>
+		row.flatMap(([x, y, z]) => [x / 18 + y / 4, z / 37]),
+	);
+	const indices = rows.slice(1).flatMap((_, row) => {
+		const start = row * 2;
+		return [start, start + 2, start + 1, start + 1, start + 2, start + 3];
+	});
+	const geometry = new THREE.BufferGeometry();
+	geometry.setAttribute(
+		"position",
+		new THREE.Float32BufferAttribute(position, 3),
+	);
+	geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+	geometry.setIndex(indices);
+	geometry.computeVertexNormals();
+	return geometry;
+}
 
 export function createHarborScene(layout: HarborLayout) {
 	const scene = new THREE.Scene();
@@ -23,6 +45,7 @@ export function createHarborScene(layout: HarborLayout) {
 	const masonry = material("hsl(214, 22%, 68%)", wallMap);
 	const paving = material("hsl(215, 18%, 66%)", streetMap);
 	const grayStone = material(stoneColor);
+	const walkway = material("hsl(34, 21%, 73%)", streetMap);
 	const leaves = material("hsl(126, 24%, 31%)");
 	const leafGeometry = new THREE.IcosahedronGeometry(1, 1);
 	const lintel = material("hsl(34, 12%, 51%)");
@@ -144,39 +167,120 @@ export function createHarborScene(layout: HarborLayout) {
 		new THREE.HemisphereLight("hsl(214, 79%, 74%)", "hsl(28, 23%, 36%)", 1.75),
 	);
 
-	const surface = new THREE.PlaneGeometry(
-		layout.canalWidth + 0.5,
-		HARBOR_DEPTH,
+	const { channel } = layout;
+	const canal = new THREE.Mesh(
+		terrainStrip(
+			channel.map(({ left, right, z }) => [
+				[left - 0.04, -0.61, z],
+				[right + 0.04, -0.61, z],
+			]),
+		),
+		water,
 	);
-	const canal = new THREE.Mesh(surface, water);
-	canal.rotation.x = -Math.PI / 2;
-	canal.position.y = -0.61;
 	scene.add(canal);
 
-	for (const bank of layout.banks) {
-		const width = bank.right - bank.left;
-		const center = (bank.left + bank.right) / 2;
-		const edge = center < 0 ? bank.right : bank.left;
-		const side = Math.sign(center);
-		box(scene, masonry, center, -0.56, 0, width, 1.04, HARBOR_DEPTH);
-		const ground = new THREE.PlaneGeometry(width, HARBOR_DEPTH);
-		ground.rotateX(-Math.PI / 2);
-		const street = new THREE.Mesh(ground, paving);
-		street.position.set(center, -0.035, 0);
-		street.receiveShadow = true;
-		scene.add(street);
-		for (let z = -14.7; z < 14.8; z += 0.54) {
-			box(scene, lintel, edge + side * 0.04, 0, z, 0.54, 0.16, 0.51);
+	const { left, right, z, depth, center } = layout.bridge;
+	for (const side of [-1, 1]) {
+		const outer = (side * HARBOR_WIDTH) / 2;
+		const edgeOf = (row: (typeof channel)[number]) =>
+			side === -1 ? row.left : row.right;
+		const quays = channel.map((row) => ({ x: edgeOf(row), z: row.z }));
+		const ground = new THREE.Mesh(
+			terrainStrip(
+				quays.map(({ x, z }) =>
+					side === -1
+						? [
+								[outer, -0.035, z],
+								[x, -0.035, z],
+							]
+						: [
+								[x, -0.035, z],
+								[outer, -0.035, z],
+							],
+				),
+			),
+			paving,
+		);
+		ground.receiveShadow = true;
+		scene.add(ground);
+		const pavingRibbon = new THREE.Mesh(
+			terrainStrip(
+				quays.map(({ x, z }) =>
+					side === -1
+						? [
+								[x - 1.36, -0.026, z],
+								[x - 0.2, -0.026, z],
+							]
+						: [
+								[x + 0.2, -0.026, z],
+								[x + 1.36, -0.026, z],
+							],
+				),
+			),
+			walkway,
+		);
+		pavingRibbon.receiveShadow = true;
+		scene.add(pavingRibbon);
+
+		const quay = new THREE.Mesh(
+			terrainStrip(
+				quays.map(({ x, z }) =>
+					side === -1
+						? [
+								[x, -0.035, z],
+								[x, -0.83, z],
+							]
+						: [
+								[x, -0.83, z],
+								[x, -0.035, z],
+							],
+				),
+			),
+			masonry,
+		);
+		quay.receiveShadow = true;
+		scene.add(quay);
+
+		for (let index = 1; index < quays.length; index++) {
+			const a = quays[index - 1];
+			const b = quays[index];
+			const stone = box(
+				scene,
+				lintel,
+				(a.x + b.x) / 2 + side * 0.09,
+				0.015,
+				(a.z + b.z) / 2,
+				0.4,
+				0.13,
+				Math.hypot(b.x - a.x, b.z - a.z) - 0.02,
+			);
+			stone.rotation.y = Math.atan2(b.x - a.x, b.z - a.z);
 		}
-		for (const z of [-11.3, -5.1, 5.2, 11.5]) {
-			post(edge - side * 0.22, -0.18, z, 0.18, 1.22);
-			box(scene, planks, edge - side * 0.49, -0.3, z, 1.05, 0.13, 1.36);
+		for (const boat of layout.boats.filter(({ x, z }) => {
+			const row = channel[Math.round((z - channel[0].z) * 2)];
+			return Math.sign(x - (row.left + row.right) / 2) === side;
+		})) {
+			const dockZ = boat.z + 0.74;
+			const edge = edgeOf(channel[Math.round((dockZ - channel[0].z) * 2)]);
+			post(edge - side * 0.24, -0.19, dockZ, 0.17, 1.15);
+			for (let step = 0; step < 3; step++) {
+				box(
+					scene,
+					masonry,
+					edge + side * (0.06 - step * 0.22),
+					-0.13 - step * 0.14,
+					dockZ,
+					0.3,
+					0.14,
+					0.94,
+				);
+			}
 		}
 	}
 
-	const { left, right, z, depth } = layout.bridge;
 	const span = right - left;
-	box(scene, masonry, 0, -0.08, z, span, 0.56, depth);
+	const bridgeMidpoint = (left + right) / 2;
+	box(scene, masonry, bridgeMidpoint, -0.08, z, span, 0.56, depth);
 	for (let x = left + 0.25; x < right - 0.23; x += 0.45) {
 		for (let row = 0; row < 8; row++) {
 			const skin = (Math.round(x * 10) + row) % 4 === 0 ? lintel : grayStone;
@@ -185,9 +289,15 @@ export function createHarborScene(layout: HarborLayout) {
 	}
 	for (const side of [-1, 1]) {
 		const rail = z + side * (depth / 2 - 0.19);
-		box(scene, masonry, 0, 0.4, rail, span, 0.37, 0.33);
-		box(scene, lintel, 0, 0.63, rail, span, 0.13, 0.41);
-		for (const x of [left + 0.23, left / 2, 0, right / 2, right - 0.23]) {
+		box(scene, masonry, bridgeMidpoint, 0.4, rail, span, 0.37, 0.33);
+		box(scene, lintel, bridgeMidpoint, 0.63, rail, span, 0.13, 0.41);
+		for (const x of [
+			left + 0.23,
+			(left + center) / 2,
+			center,
+			(right + center) / 2,
+			right - 0.23,
+		]) {
 			box(scene, grayStone, x, 0.57, rail, 0.52, 0.77, 0.53);
 			box(scene, lintel, x, 0.99, rail, 0.64, 0.13, 0.64);
 		}
@@ -335,7 +445,7 @@ export function createHarborScene(layout: HarborLayout) {
 		lights.push(lantern(front - side * 1.13, z + depth * 0.38));
 	}
 	for (const side of [-1, 1]) {
-		lights.push(lantern(side * (layout.canalWidth / 2 + 1.7), z - 1.53));
+		lights.push(lantern((side === -1 ? left : right) + side * 0.54, z - 1.53));
 	}
 
 	const boats = layout.boats.map(({ x, z, rotation }) => {
@@ -404,6 +514,7 @@ export function createHarborScene(layout: HarborLayout) {
 		[
 			masonry,
 			paving,
+			walkway,
 			grayStone,
 			leaves,
 			lintel,

@@ -1051,8 +1051,7 @@ function MapStudio() {
 									Cais na Neblina
 								</DialogTitle>
 								<DialogDescription className="mt-1">
-									Experimento 3D do Map Studio. Ajuste o canal e a ponte para
-									explorar o mesmo cais em diferentes configurações.
+									Desenhe o percurso do canal e confira seu cais em 3D.
 								</DialogDescription>
 							</div>
 							<Suspense

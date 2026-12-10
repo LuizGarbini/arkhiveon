@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { Button } from "@/components/ui/button";
-import { HARBOR_DEPTH, HARBOR_WIDTH, type HarborLayout } from "./harbor-layout";
+import type { HarborLayout } from "./harbor-layout";
+import { HarborPlan } from "./harbor-plan";
 import { createHarborScene } from "./harbor-scene";
 
 export type HarborView = "angled" | "top";
@@ -132,64 +133,6 @@ function openViewport(host: HTMLDivElement, onContextLost: () => void) {
 			renderer.domElement.remove();
 		},
 	};
-}
-
-function HarborPlan({ layout }: { layout: HarborLayout }) {
-	const { bridge, banks, houses, boats } = layout;
-	return (
-		<svg
-			viewBox={`${-HARBOR_WIDTH / 2} ${-HARBOR_DEPTH / 2} ${HARBOR_WIDTH} ${HARBOR_DEPTH}`}
-			className="size-full"
-			role="img"
-			aria-label="Planta do cais, com ponte, margens, edifícios e barcos"
-		>
-			<rect
-				x={-HARBOR_WIDTH / 2}
-				y={-HARBOR_DEPTH / 2}
-				width={HARBOR_WIDTH}
-				height={HARBOR_DEPTH}
-				className="fill-primary/25"
-			/>
-			{banks.map(({ left, right }) => (
-				<rect
-					key={left}
-					x={left}
-					y={-HARBOR_DEPTH / 2}
-					width={right - left}
-					height={HARBOR_DEPTH}
-					className="fill-muted"
-				/>
-			))}
-			<rect
-				x={bridge.left}
-				y={bridge.z - bridge.depth / 2}
-				width={bridge.right - bridge.left}
-				height={bridge.depth}
-				className="fill-primary/80"
-			/>
-			{houses.map(({ x, z, width, depth }) => (
-				<rect
-					key={`${x},${z}`}
-					x={x - width / 2}
-					y={z - depth / 2}
-					width={width}
-					height={depth}
-					rx={0.22}
-					className="fill-foreground/50"
-				/>
-			))}
-			{boats.map(({ x, z }) => (
-				<ellipse
-					key={`${x},${z}`}
-					cx={x}
-					cy={z}
-					rx={0.61}
-					ry={1.52}
-					className="fill-foreground/75"
-				/>
-			))}
-		</svg>
-	);
 }
 
 export function HarborViewport({

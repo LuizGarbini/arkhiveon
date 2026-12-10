@@ -40,3 +40,47 @@ describe("rascunho do Cais na Neblina", () => {
 		expect(next.houses).not.toEqual(first.houses);
 	});
 });
+
+describe("traçado livre", () => {
+	it("gera margens diferentes para traços invertidos e leva a ponte ao centro do canal", () => {
+		const sketch = { width: 10, crossing: "center", variant: 0 } as const;
+		const trace = [
+			{ x: -4, z: -15 },
+			{ x: 4, z: 0 },
+			{ x: -4, z: 15 },
+		];
+		const west = buildHarbor({ ...sketch, trace });
+		const east = buildHarbor({
+			...sketch,
+			trace: trace.map(({ x, z }) => ({ x: -x, z })),
+		});
+		expect(west.channel).not.toEqual(east.channel);
+		expect(west.bridge.center).toBeGreaterThan(0);
+		expect(east.bridge.center).toBeLessThan(0);
+		for (const { z, left, right } of west.channel) {
+			if (Math.abs(z - west.bridge.z) <= west.bridge.depth / 2) {
+				expect(west.bridge.left).toBeLessThan(left);
+				expect(west.bridge.right).toBeGreaterThan(right);
+			}
+		}
+	});
+
+	it("move um edifício isolado e preserva a ponte e os vizinhos", () => {
+		const sketch = { width: 10, crossing: "center", variant: 0 } as const;
+		const before = buildHarbor(sketch);
+		const house = before.houses[0];
+		const moved = { x: house.x - 1, z: house.z };
+		const after = buildHarbor({
+			...sketch,
+			housePositions: { [house.id]: moved },
+		});
+		expect(after.houses[0]).toMatchObject(moved);
+		expect(after.houses.slice(1)).toEqual(before.houses.slice(1));
+		expect(after.bridge).toEqual(before.bridge);
+		const invalid = buildHarbor({
+			...sketch,
+			housePositions: { [house.id]: { x: 0, z: before.bridge.z } },
+		});
+		expect(invalid.houses).toEqual(before.houses);
+	});
+});
