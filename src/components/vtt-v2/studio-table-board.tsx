@@ -1,0 +1,261 @@
+import { DoorClosed, DoorOpen, Shield } from "lucide-react";
+import { type PointerEvent, useId, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { doorIconCenter, type WallPoint } from "@/lib/vtt/walls";
+import type { StudioTableScene, StudioToken } from "./studio-table-model";
+
+type Tool = "wall" | "door" | "erase";
+
+function labelPoint(point: WallPoint, scene: StudioTableScene) {
+	return {
+		left: `${(point.x / scene.width) * 100}%`,
+		top: `${((point.y - scene.top) / (scene.bottom - scene.top)) * 100}%`,
+	};
+}
+
+const arrows: Record<string, WallPoint> = {
+	ArrowLeft: { x: -1, y: 0 },
+	ArrowRight: { x: 1, y: 0 },
+	ArrowUp: { x: 0, y: -1 },
+	ArrowDown: { x: 0, y: 1 },
+};
+
+export function StudioTableBoard({
+	scene,
+	tool,
+	selected,
+	marker,
+	grid,
+	zoom,
+	onMapPoint,
+	onToken,
+	onMove,
+	onDoor,
+}: {
+	scene: StudioTableScene;
+	tool: Tool | null;
+	selected: string;
+	marker: WallPoint | null;
+	grid: boolean;
+	zoom: number;
+	onMapPoint: (point: WallPoint) => void;
+	onToken: (id: string) => void;
+	onMove: (id: string, point: WallPoint) => void;
+	onDoor: (id: string) => void;
+}) {
+	const board = useRef<HTMLDivElement>(null);
+	const gridId = useId();
+	const gesture = useRef<{ id: string; x: number; y: number; pointer: number }>(
+		null,
+	);
+	const [drag, setDrag] = useState<{ id: string; point: WallPoint } | null>(
+		null,
+	);
+	const height = scene.bottom - scene.top;
+
+	function readPoint(event: PointerEvent) {
+		const bounds = board.current?.getBoundingClientRect();
+		if (!bounds) return null;
+		return {
+			x: ((event.clientX - bounds.left) / bounds.width) * scene.width,
+			y: ((event.clientY - bounds.top) / bounds.height) * height + scene.top,
+		};
+	}
+
+	function startToken(
+		event: PointerEvent<HTMLButtonElement>,
+		token: StudioToken,
+	) {
+		if (!event.isPrimary || event.button !== 0 || tool) return;
+		event.currentTarget.setPointerCapture(event.pointerId);
+		gesture.current = {
+			id: token.id,
+			x: event.clientX,
+			y: event.clientY,
+			pointer: event.pointerId,
+		};
+		onToken(token.id);
+	}
+
+	function dragToken(event: PointerEvent<HTMLButtonElement>) {
+		const current = gesture.current;
+		if (
+			current?.pointer !== event.pointerId ||
+			Math.hypot(event.clientX - current.x, event.clientY - current.y) < 4
+		)
+			return;
+		const point = readPoint(event);
+		if (point) setDrag({ id: current.id, point });
+	}
+
+	function endToken(event: PointerEvent<HTMLButtonElement>) {
+		const current = gesture.current;
+		if (current?.pointer !== event.pointerId) return;
+		const point = readPoint(event);
+		if (
+			point &&
+			Math.hypot(event.clientX - current.x, event.clientY - current.y) >= 4
+		)
+			onMove(current.id, point);
+		gesture.current = null;
+		setDrag(null);
+	}
+
+	return (
+		<div className="max-h-[52dvh] overflow-auto rounded-xl border border-border/70 bg-background">
+			<div
+				ref={board}
+				className="relative isolate overflow-hidden"
+				style={{ aspectRatio: scene.width / height, width: `${zoom * 100}%` }}
+			>
+				<svg
+					className="block size-full"
+					viewBox={`0 ${scene.top} ${scene.width} ${height}`}
+					role="img"
+					aria-label={`Planta de ${scene.title}`}
+				>
+					<image
+						href={scene.image}
+						x={0}
+						y={0}
+						width={scene.width}
+						height={scene.height}
+					/>
+					{grid && (
+						<defs>
+							<pattern
+								id={gridId}
+								width={scene.cell}
+								height={scene.cell}
+								patternUnits="userSpaceOnUse"
+							>
+								<path
+									d={`M ${scene.cell} 0 H 0 V ${scene.cell}`}
+									fill="none"
+									className="stroke-foreground/55"
+									strokeWidth="0.75"
+								/>
+							</pattern>
+						</defs>
+					)}
+					{grid && (
+						<rect
+							x={0}
+							y={scene.top}
+							width={scene.width}
+							height={height}
+							fill={`url(#${gridId})`}
+						/>
+					)}
+					{scene.walls.map((wall) => {
+						if (!tool && wall.kind !== "door") return null;
+						return (
+							<line
+								key={wall.id}
+								x1={wall.x1}
+								y1={wall.y1}
+								x2={wall.x2}
+								y2={wall.y2}
+								strokeWidth={tool ? 4 : 3}
+								strokeLinecap="round"
+								className={
+									wall.kind === "door"
+										? wall.isOpen
+											? "stroke-foreground/65"
+											: "stroke-amber-300"
+										: "stroke-primary"
+								}
+								strokeDasharray={wall.kind === "door" ? "5 4" : undefined}
+							/>
+						);
+					})}
+					{marker && (
+						<circle
+							cx={marker.x}
+							cy={marker.y}
+							r={7}
+							className="fill-primary stroke-foreground"
+							strokeWidth={2}
+						/>
+					)}
+				</svg>
+				<button
+					type="button"
+					aria-label={
+						tool
+							? "Marcar posição na planta"
+							: "Mover token para um ponto no mapa"
+					}
+					tabIndex={-1}
+					className={`absolute inset-0 block touch-auto ${tool ? "cursor-crosshair" : "cursor-default"}`}
+					onPointerUp={(event) => {
+						if (!event.isPrimary || event.button !== 0) return;
+						const point = readPoint(event);
+						if (point) onMapPoint(point);
+					}}
+				/>
+				{!tool &&
+					scene.walls
+						.filter(({ kind }) => kind === "door")
+						.map((door, index) => {
+							const Icon = door.isOpen ? DoorOpen : DoorClosed;
+							return (
+								<Button
+									key={door.id}
+									type="button"
+									size="icon-touch"
+									variant="ghost"
+									className="absolute -translate-x-1/2 -translate-y-1/2"
+									style={labelPoint(doorIconCenter(door), scene)}
+									aria-label={`${door.isOpen ? "Fechar" : "Abrir"} porta ${index + 1}`}
+									onClick={() => onDoor(door.id)}
+								>
+									<span className="grid size-7 place-items-center rounded-lg border border-border bg-card text-amber-300 shadow-md">
+										<Icon />
+									</span>
+								</Button>
+							);
+						})}
+				{!tool &&
+					scene.tokens.map((token) => (
+						<Button
+							key={token.id}
+							type="button"
+							size="icon-touch"
+							variant="ghost"
+							className="absolute -translate-x-1/2 -translate-y-1/2 touch-none cursor-grab rounded-full active:cursor-grabbing"
+							style={labelPoint(
+								drag?.id === token.id ? drag.point : token.point,
+								scene,
+							)}
+							aria-label={`Token de ${token.name}`}
+							aria-pressed={selected === token.id}
+							onClick={() => onToken(token.id)}
+							onPointerDown={(event) => startToken(event, token)}
+							onPointerMove={dragToken}
+							onPointerUp={endToken}
+							onLostPointerCapture={() => {
+								gesture.current = null;
+								setDrag(null);
+							}}
+							onKeyDown={(event) => {
+								const direction = arrows[event.key];
+								if (!direction) return;
+								event.preventDefault();
+								onMove(token.id, {
+									x: token.point.x + direction.x * scene.cell,
+									y: token.point.y + direction.y * scene.cell,
+								});
+							}}
+						>
+							<span
+								className={`grid size-8 place-items-center rounded-full border-2 bg-card text-foreground shadow-lg ${selected === token.id ? "border-primary ring-2 ring-background" : "border-border"}`}
+							>
+								<Shield />
+							</span>
+						</Button>
+					))}
+			</div>
+		</div>
+	);
+}

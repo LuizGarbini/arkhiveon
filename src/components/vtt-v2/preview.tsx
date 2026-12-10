@@ -23,6 +23,7 @@ import {
 	Sparkles,
 	Sprout,
 	Square,
+	Swords,
 	Undo2,
 	Waves,
 	X,
@@ -50,7 +51,7 @@ import {
 import { Input } from "@/components/ui/input";
 import "@/styles.css";
 import { GuideSpotlight } from "./guide-spotlight";
-import { exportStaticMap, MapCanvas } from "./map-canvas";
+import { exportStaticMap, MapCanvas, renderStaticMap } from "./map-canvas";
 import { createCatalogMap, MAP_CATALOG } from "./map-catalog";
 import {
 	EFFECTS,
@@ -131,6 +132,7 @@ type GuideSession = {
 };
 
 const HarborPreview = lazy(() => import("./harbor-preview"));
+const StudioTable = lazy(() => import("./studio-table"));
 
 const brushIcons = {
 	room: Layers3,
@@ -1157,6 +1159,47 @@ function MapStudio() {
 						<output>{guide ? "Rascunho de treino" : saveText}</output>
 					</p>
 				</div>
+				{!player && !guide && (
+					<Dialog>
+						<DialogTrigger render={<Button type="button" size="touch" />}>
+							<Swords /> Experimentar mesa
+						</DialogTrigger>
+						<DialogContent
+							closeButtonSize="icon-touch"
+							className="flex max-h-[calc(100dvh-1.5rem)] w-[min(78rem,calc(100%-1.5rem))] max-w-none flex-col gap-4 overflow-y-auto p-4 sm:max-w-none sm:p-6"
+						>
+							<div className="pr-12">
+								<DialogTitle className="font-display text-2xl">
+									Mesa de teste
+								</DialogTitle>
+								<DialogDescription className="mt-1">
+									Prepare a cena e jogue neste navegador.
+								</DialogDescription>
+							</div>
+							<Suspense
+								fallback={
+									<output className="grid min-h-48 place-items-center text-muted-foreground">
+										Preparando a mesa…
+									</output>
+								}
+							>
+								<StudioTable
+									loadStudioMap={async () => {
+										const canvas = await renderStaticMap(map);
+										return {
+											image: canvas.toDataURL("image/png"),
+											title: map.name,
+											width: canvas.width,
+											height: canvas.height,
+											columns: map.width,
+										};
+									}}
+								/>
+							</Suspense>
+						</DialogContent>
+					</Dialog>
+				)}
+
 				<Input
 					className="hidden"
 					type="file"

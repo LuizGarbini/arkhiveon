@@ -321,7 +321,7 @@ export function MapThumbnail({ map }: { map: StudioMap }) {
 	return <canvas ref={canvas} width={420} height={280} />;
 }
 
-export async function exportStaticMap(map: StudioMap) {
+export async function renderStaticMap(map: StudioMap) {
 	const [background, images, textures] = await Promise.all([
 		map.background ? loadImage(map.background) : null,
 		loadObjectImages(objectIds(map.props)),
@@ -394,6 +394,11 @@ export async function exportStaticMap(map: StudioMap) {
 		0,
 		false,
 	);
+	return canvas;
+}
+
+export async function exportStaticMap(map: StudioMap) {
+	const canvas = await renderStaticMap(map);
 	const blob = await new Promise<Blob>((resolve, reject) =>
 		canvas.toBlob(
 			(value) =>

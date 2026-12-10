@@ -1,0 +1,238 @@
+import type { AnimatedDie } from "@/components/dice-roll-overlay";
+import { parseDiceFormula } from "@/lib/vtt/dice";
+import { wallBlocksRay } from "@/lib/vtt/line-of-sight";
+import {
+	distanceToSegment,
+	movementBlockingWalls,
+	type VTTWall,
+	type WallPoint,
+} from "@/lib/vtt/walls";
+import towerMap from "./night-blades-cc0.jpg";
+
+export type StudioToken = { id: string; name: string; point: WallPoint };
+export type StudioTableScene = {
+	title: string;
+	image: string;
+	width: number;
+	height: number;
+	top: number;
+	bottom: number;
+	cell: number;
+	walls: VTTWall[];
+	tokens: StudioToken[];
+};
+
+export function tableWall(
+	id: string,
+	kind: "wall" | "door",
+	from: WallPoint,
+	to: WallPoint,
+): VTTWall {
+	return {
+		id,
+		sceneId: "studio-table",
+		kind,
+		x1: from.x,
+		y1: from.y,
+		x2: to.x,
+		y2: to.y,
+	};
+}
+
+export function createTowerTable(): StudioTableScene {
+	// Traçado manual do pavimento jogável, baseado na planta de Chris Wilson (CC0).
+	const outlines = [
+		[
+			[165, 502],
+			[178, 469],
+			[205, 442],
+			[237, 426],
+			[275, 424],
+			[311, 438],
+			[335, 465],
+			[352, 501],
+			[353, 538],
+			[338, 570],
+			[308, 597],
+			[274, 612],
+			[234, 611],
+			[200, 598],
+			[177, 574],
+			[165, 540],
+		],
+		[
+			[378, 499],
+			[459, 499],
+			[459, 447],
+			[485, 447],
+			[468, 420],
+			[451, 427],
+			[421, 386],
+			[469, 337],
+			[518, 383],
+			[508, 402],
+			[533, 447],
+			[572, 447],
+			[572, 399],
+			[557, 399],
+			[557, 343],
+			[729, 343],
+			[729, 399],
+			[712, 399],
+			[712, 446],
+			[747, 446],
+			[747, 501],
+			[843, 501],
+			[843, 421],
+			[1031, 421],
+			[1031, 608],
+			[843, 608],
+			[843, 533],
+			[747, 533],
+			[747, 590],
+			[666, 590],
+		],
+		[
+			[623, 590],
+			[459, 590],
+			[459, 533],
+			[378, 533],
+		],
+		[
+			[652, 346],
+			[652, 394],
+			[678, 408],
+			[678, 448],
+			[631, 448],
+			[631, 406],
+			[650, 397],
+		],
+	];
+	const walls = outlines.flatMap((outline, row) =>
+		outline
+			.slice(1)
+			.map(([x, y], index) =>
+				tableWall(
+					`tower-${row}-${index}`,
+					"wall",
+					{ x: outline[index][0], y: outline[index][1] },
+					{ x, y },
+				),
+			),
+	);
+	const doors = [
+		tableWall("entrance", "door", { x: 165, y: 502 }, { x: 165, y: 540 }),
+		tableWall("barracks", "door", { x: 459, y: 499 }, { x: 459, y: 533 }),
+		tableWall("hall", "door", { x: 843, y: 501 }, { x: 843, y: 533 }),
+	];
+	return {
+		title: "Torre da Tocha Solitária",
+		image: towerMap,
+		width: 1150,
+		height: 958,
+		top: 290,
+		bottom: 880,
+		cell: 24,
+		walls: [...walls, ...doors],
+		tokens: [{ id: "scout", name: "Batedora", point: { x: 111, y: 521 } }],
+	};
+}
+
+export function createImportedTable(
+	image: string,
+	name: string,
+	imageWidth: number,
+	imageHeight: number,
+): StudioTableScene {
+	const width = 1000;
+	const height = (width * imageHeight) / imageWidth;
+	return {
+		title: name.replace(/\.[^.]+$/, "").trim() || "Mapa importado",
+		image,
+		width,
+		height,
+		top: 0,
+		bottom: height,
+		cell: width / 24,
+		walls: [],
+		tokens: [
+			{
+				id: "scout",
+				name: "Batedora",
+				point: { x: width * 0.5, y: height * 0.5 },
+			},
+		],
+	};
+}
+
+export function tableMoveIssue(
+	scene: StudioTableScene,
+	from: WallPoint,
+	to: WallPoint,
+) {
+	if (
+		!Number.isFinite(to.x) ||
+		!Number.isFinite(to.y) ||
+		to.x < 0 ||
+		to.x > scene.width ||
+		to.y < scene.top ||
+		to.y > scene.bottom
+	)
+		return "Posição fora do mapa.";
+	const walls = movementBlockingWalls(scene.walls);
+	const clearance = scene.cell * 0.13;
+	const blocked = walls.some(
+		(wall) =>
+			distanceToSegment(to, wall) < clearance ||
+			wallBlocksRay(from, to, wall) ||
+			wallBlocksRay(
+				{ x: from.x + clearance, y: from.y },
+				{ x: to.x + clearance, y: to.y },
+				wall,
+			) ||
+			wallBlocksRay(
+				{ x: from.x, y: from.y + clearance },
+				{ x: to.x, y: to.y + clearance },
+				wall,
+			),
+	);
+	return blocked ? "Parede ou porta fechada." : null;
+}
+
+function secureDie(faces: number) {
+	const upperBound = 2 ** 32;
+	const limit = upperBound - (upperBound % faces);
+	const sample = new Uint32Array(1);
+	do {
+		crypto.getRandomValues(sample);
+	} while (sample[0] >= limit);
+	return (sample[0] % faces) + 1;
+}
+
+export function rollStudioDice(input: string, die = secureDie) {
+	const { formula, pools, modifier } = parseDiceFormula(input);
+	const values = pools.flatMap(({ count, faces }) =>
+		Array.from({ length: count }, () => die(faces)),
+	);
+	return {
+		formula,
+		values,
+		modifier,
+		total: values.reduce((sum, value) => sum + value, modifier),
+	};
+}
+
+const animatedDice: Record<string, AnimatedDie> = {
+	d4: "d4",
+	d6: "d6",
+	d8: "d8",
+	d10: "d10",
+	d12: "d12",
+	d20: "d20",
+	d100: "d100",
+};
+
+export function studioDieForAnimation(roll: ReturnType<typeof rollStudioDice>) {
+	const die = /^1(d\d+)(?:[+-]\d+)?$/.exec(roll.formula)?.[1];
+	return roll.values.length === 1 && die ? (animatedDice[die] ?? null) : null;
+}
