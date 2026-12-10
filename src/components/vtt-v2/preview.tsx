@@ -30,7 +30,9 @@ import {
 import {
 	type ChangeEvent,
 	type KeyboardEvent,
+	lazy,
 	type PointerEvent,
+	Suspense,
 	useEffect,
 	useRef,
 	useState,
@@ -38,6 +40,13 @@ import {
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { Button } from "@/components/ui/button";
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogTitle,
+	DialogTrigger,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import "@/styles.css";
 import { GuideSpotlight } from "./guide-spotlight";
@@ -120,6 +129,8 @@ type GuideSession = {
 	previewed: boolean;
 	restore: () => void;
 };
+
+const HarborPreview = lazy(() => import("./harbor-preview"));
 
 const brushIcons = {
 	room: Layers3,
@@ -1014,6 +1025,47 @@ function MapStudio() {
 						<BookOpen />
 						<span>Tutorial</span>
 					</Button>
+					<Dialog>
+						<DialogTrigger
+							render={
+								<Button
+									type="button"
+									variant="outline"
+									size="touch"
+									className="studio-guide-trigger"
+									disabled={Boolean(guide)}
+									aria-label="Experimentar o Cais 3D"
+									title="Experimentar o Cais 3D"
+								/>
+							}
+						>
+							<Box />
+							<span>Cais 3D</span>
+						</DialogTrigger>
+						<DialogContent
+							closeButtonSize="icon-touch"
+							className="flex max-h-[calc(100dvh-1.5rem)] w-[min(72rem,calc(100%-1.5rem))] max-w-none flex-col gap-4 overflow-y-auto p-4 sm:max-w-none sm:p-6"
+						>
+							<div className="pr-12">
+								<DialogTitle className="font-display text-2xl">
+									Cais na Neblina
+								</DialogTitle>
+								<DialogDescription className="mt-1">
+									Experimento 3D do Map Studio. Ajuste o canal e a ponte para
+									explorar o mesmo cais em diferentes configurações.
+								</DialogDescription>
+							</div>
+							<Suspense
+								fallback={
+									<output className="grid min-h-[19rem] place-items-center text-muted-foreground">
+										Montando o cais…
+									</output>
+								}
+							>
+								<HarborPreview />
+							</Suspense>
+						</DialogContent>
+					</Dialog>
 					<Button
 						type="button"
 						variant="outline"
