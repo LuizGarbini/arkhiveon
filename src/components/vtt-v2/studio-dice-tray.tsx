@@ -294,12 +294,14 @@ export default function StudioDiceTray({
 	total,
 	seed,
 	onClose,
+	onSettle,
 }: {
 	dice: TrayDie[];
 	formula: string;
 	total: number;
 	seed: number;
 	onClose: () => void;
+	onSettle: () => void;
 }) {
 	const host = useRef<HTMLDivElement>(null);
 	const [phase, setPhase] = useState<"loading" | "rolling" | "result">(
@@ -315,6 +317,7 @@ export default function StudioDiceTray({
 		function finish() {
 			if (cancelled || finishTimer !== undefined) return;
 			setPhase("result");
+			onSettle();
 			finishTimer = setTimeout(onClose, 2200);
 		}
 		if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -338,22 +341,23 @@ export default function StudioDiceTray({
 			clearTimeout(finishTimer);
 			dispose?.();
 		};
-	}, [dice, seed, onClose]);
+	}, [dice, seed, onClose, onSettle]);
 
 	return (
 		<section
 			aria-label="Bandeja de dados"
-			className="absolute inset-0 z-10 isolate flex flex-col items-center justify-between overflow-hidden rounded-xl border border-primary/30 bg-background/75 px-2 py-2 backdrop-blur-[3px]"
+			className="pointer-events-none absolute inset-0 z-10 isolate flex flex-col items-center justify-between overflow-hidden rounded-2xl bg-background/18 px-3 py-3"
 		>
 			<div
 				ref={host}
 				aria-hidden="true"
 				className="pointer-events-none absolute inset-0"
 			/>
-			<div className="pointer-events-none relative flex items-center gap-2 rounded-lg border border-border/70 bg-background/85 px-3 py-1.5 text-xs font-semibold text-foreground">
-				<Dices size={15} className="text-primary" /> {formula}
+			<div className="pointer-events-none relative flex max-w-[80%] items-center gap-2 truncate rounded-lg border border-border/70 bg-background/92 px-3 py-1.5 text-xs font-semibold text-foreground">
+				<Dices size={15} className="shrink-0 text-primary" />{" "}
+				<span className="truncate">{formula}</span>
 			</div>
-			<div className="relative flex flex-wrap items-center justify-center gap-1.5">
+			<div className="pointer-events-auto relative flex max-w-full flex-wrap items-center justify-center gap-1.5">
 				<output
 					aria-live="polite"
 					className="rounded-lg bg-background/90 px-3 py-2 text-sm font-semibold tabular-nums text-foreground"

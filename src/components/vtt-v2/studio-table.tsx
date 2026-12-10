@@ -1,7 +1,6 @@
 import {
 	Box,
 	BrickWall,
-	Dice5,
 	DoorOpen,
 	Eraser,
 	FileUp,
@@ -15,18 +14,15 @@ import {
 } from "lucide-react";
 import {
 	type ChangeEvent,
-	type FormEvent,
 	lazy,
 	Suspense,
 	useCallback,
-	useId,
 	useRef,
 	useState,
 } from "react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { DICE_FORMULA_MAX_LENGTH } from "@/lib/vtt/dice";
 import { hitTestWall, type WallPoint } from "@/lib/vtt/walls";
+import { StudioRollPanel } from "./studio-roll-panel";
 import { StudioTableBoard } from "./studio-table-board";
 import {
 	createImportedTable,
@@ -81,7 +77,7 @@ export default function StudioTable({
 	const [zoom, setZoom] = useState(1);
 	const [selected, setSelected] = useState("scout");
 	const [notice, setNotice] = useState("");
-	const [formula, setFormula] = useState("1d20");
+	const [formula, setFormula] = useState("");
 	const [rollError, setRollError] = useState("");
 	const [rolls, setRolls] = useState<Roll[]>([]);
 	const [animation, setAnimation] = useState<{
@@ -92,10 +88,8 @@ export default function StudioTable({
 	const [card, setCard] = useState(false);
 	const [imported, setImported] = useState(false);
 	const upload = useRef<HTMLInputElement>(null);
-	const trayAnchor = useRef<HTMLDivElement>(null);
 	const importVersion = useRef(0);
 	const rollId = useRef(0);
-	const formulaId = useId();
 	const token = scene.tokens.find(({ id }) => id === selected);
 
 	function chooseMode(next: "play" | "build") {
@@ -177,7 +171,7 @@ export default function StudioTable({
 		chooseToken(id);
 	}
 
-	const finishAnimation = useCallback(() => {
+	const recordAnimation = useCallback(() => {
 		if (!animation) return;
 		const result = animation.result;
 		setRolls((current) =>
@@ -185,8 +179,12 @@ export default function StudioTable({
 				? current
 				: [result, ...current].slice(0, 8),
 		);
-		setAnimation(null);
 	}, [animation]);
+
+	const finishAnimation = useCallback(() => {
+		recordAnimation();
+		setAnimation(null);
+	}, [recordAnimation]);
 
 	function roll(value: string) {
 		if (animation) return;
@@ -197,10 +195,6 @@ export default function StudioTable({
 			if (dice && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
 				const seed = crypto.getRandomValues(new Uint32Array(1))[0];
 				setAnimation({ dice, seed, result });
-				trayAnchor.current?.scrollIntoView({
-					block: "nearest",
-					behavior: "auto",
-				});
 			} else {
 				setRolls((current) => [result, ...current].slice(0, 8));
 			}
@@ -211,11 +205,6 @@ export default function StudioTable({
 					: "Não foi possível rolar os dados.",
 			);
 		}
-	}
-
-	function submitRoll(event: FormEvent<HTMLFormElement>) {
-		event.preventDefault();
-		roll(formula);
 	}
 
 	function activatePlan(next: ReturnType<typeof createImportedTable>) {
@@ -296,431 +285,373 @@ export default function StudioTable({
 	}
 
 	return (
-		<div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_17.5rem]">
-			<section aria-label="Editor e tabuleiro" className="min-w-0 space-y-3">
-				<div className="flex flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card p-2">
-					<fieldset aria-label="Modo da mesa" className="flex flex-wrap gap-1">
-						<Button
-							type="button"
-							size="touch"
-							variant={mode === "play" ? "secondary" : "ghost"}
-							aria-pressed={mode === "play"}
-							onClick={() => chooseMode("play")}
+		<>
+			<div className="grid min-h-0 items-start gap-4 overflow-y-auto overscroll-contain px-0.5 pb-0.5 lg:grid-cols-[minmax(0,1fr)_17.5rem]">
+				<section aria-label="Editor e tabuleiro" className="min-w-0 space-y-3">
+					<div className="flex flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card p-2">
+						<fieldset
+							aria-label="Modo da mesa"
+							className="flex flex-wrap gap-1"
 						>
-							<Swords /> Jogar
-						</Button>
-						<Button
-							type="button"
-							size="touch"
-							variant={mode === "build" ? "secondary" : "ghost"}
-							aria-pressed={mode === "build"}
-							onClick={() => chooseMode("build")}
-						>
-							<Layers3 /> Preparar
-						</Button>
-					</fieldset>
-					<fieldset
-						aria-label="Vista do mapa"
-						className="ml-auto flex flex-wrap gap-1"
-					>
-						<Button
-							type="button"
-							size="touch"
-							variant={view === "plan" ? "secondary" : "ghost"}
-							aria-pressed={view === "plan"}
-							onClick={() => setView("plan")}
-						>
-							<Grid2X2 /> Planta
-						</Button>
-						<Button
-							type="button"
-							size="touch"
-							variant={view === "three" ? "secondary" : "ghost"}
-							aria-pressed={view === "three"}
-							onClick={() => {
-								setView("three");
-								setStart(null);
-								setNotice("");
-							}}
-						>
-							<Box /> Vista 3D
-						</Button>
-						{view === "plan" && (
-							<>
-								<Button
-									type="button"
-									size="icon-touch"
-									variant="ghost"
-									aria-label="Afastar a planta"
-									disabled={zoom <= 1}
-									onClick={() =>
-										setZoom((current) => Math.max(1, current - 0.5))
-									}
-								>
-									<Minus />
-								</Button>
-								<Button
-									type="button"
-									size="icon-touch"
-									variant="ghost"
-									aria-label="Aproximar a planta"
-									disabled={zoom >= 2}
-									onClick={() =>
-										setZoom((current) => Math.min(2, current + 0.5))
-									}
-								>
-									<Plus />
-								</Button>
-							</>
-						)}
-					</fieldset>
-				</div>
-
-				<header className="flex flex-wrap items-end justify-between gap-2 px-0.5">
-					<div className="min-w-0">
-						<h3 className="break-words font-display text-lg font-semibold text-foreground">
-							{scene.title}
-						</h3>
-						<p className="text-xs text-muted-foreground">
-							{imported
-								? "Planta importada neste navegador"
-								: "The Night Blade · Planta de Chris Wilson (CC0)"}
-						</p>
-					</div>
-					{mode === "build" && (
-						<div className="flex flex-wrap gap-1.5">
-							<input
-								type="file"
-								ref={upload}
-								accept="image/png,image/jpeg,image/webp"
-								className="hidden"
-								onChange={(event) => void importMap(event)}
-							/>
 							<Button
 								type="button"
 								size="touch"
-								variant="outline"
-								onClick={() => upload.current?.click()}
+								variant={mode === "play" ? "secondary" : "ghost"}
+								aria-pressed={mode === "play"}
+								onClick={() => chooseMode("play")}
 							>
-								<FileUp /> Importar planta
+								<Swords /> Jogar
 							</Button>
 							<Button
 								type="button"
 								size="touch"
-								variant="ghost"
-								onClick={() => void loadCurrent()}
+								variant={mode === "build" ? "secondary" : "ghost"}
+								aria-pressed={mode === "build"}
+								onClick={() => chooseMode("build")}
 							>
-								<Layers3 /> Usar mapa do Studio
+								<Layers3 /> Preparar
 							</Button>
-						</div>
-					)}
-				</header>
-
-				{mode === "build" && view === "plan" && (
-					<div className="flex flex-wrap items-center gap-1.5">
-						{tools.map(({ id, Icon, label }) => (
+						</fieldset>
+						<fieldset
+							aria-label="Vista do mapa"
+							className="ml-auto flex flex-wrap gap-1"
+						>
 							<Button
-								key={id}
 								type="button"
 								size="touch"
-								variant={id === tool ? "secondary" : "ghost"}
-								aria-pressed={id === tool}
+								variant={view === "plan" ? "secondary" : "ghost"}
+								aria-pressed={view === "plan"}
+								onClick={() => setView("plan")}
+							>
+								<Grid2X2 /> Planta
+							</Button>
+							<Button
+								type="button"
+								size="touch"
+								variant={view === "three" ? "secondary" : "ghost"}
+								aria-pressed={view === "three"}
 								onClick={() => {
-									setTool(id);
+									setView("three");
 									setStart(null);
 									setNotice("");
 								}}
 							>
-								<Icon /> {label}
+								<Box /> Vista 3D
 							</Button>
-						))}
+							{view === "plan" && (
+								<>
+									<Button
+										type="button"
+										size="icon-touch"
+										variant="ghost"
+										aria-label="Afastar a planta"
+										disabled={zoom <= 1}
+										onClick={() =>
+											setZoom((current) => Math.max(1, current - 0.5))
+										}
+									>
+										<Minus />
+									</Button>
+									<Button
+										type="button"
+										size="icon-touch"
+										variant="ghost"
+										aria-label="Aproximar a planta"
+										disabled={zoom >= 2}
+										onClick={() =>
+											setZoom((current) => Math.min(2, current + 0.5))
+										}
+									>
+										<Plus />
+									</Button>
+								</>
+							)}
+						</fieldset>
+					</div>
+
+					<header className="flex flex-wrap items-end justify-between gap-2 px-0.5">
+						<div className="min-w-0">
+							<h3 className="break-words font-display text-lg font-semibold text-foreground">
+								{scene.title}
+							</h3>
+							<p className="text-xs text-muted-foreground">
+								{imported
+									? "Planta importada neste navegador"
+									: "The Night Blade · Planta de Chris Wilson (CC0)"}
+							</p>
+						</div>
+						{mode === "build" && (
+							<div className="flex flex-wrap gap-1.5">
+								<input
+									type="file"
+									ref={upload}
+									accept="image/png,image/jpeg,image/webp"
+									className="hidden"
+									onChange={(event) => void importMap(event)}
+								/>
+								<Button
+									type="button"
+									size="touch"
+									variant="outline"
+									onClick={() => upload.current?.click()}
+								>
+									<FileUp /> Importar planta
+								</Button>
+								<Button
+									type="button"
+									size="touch"
+									variant="ghost"
+									onClick={() => void loadCurrent()}
+								>
+									<Layers3 /> Usar mapa do Studio
+								</Button>
+							</div>
+						)}
+					</header>
+
+					{mode === "build" && view === "plan" && (
+						<div className="flex flex-wrap items-center gap-1.5">
+							{tools.map(({ id, Icon, label }) => (
+								<Button
+									key={id}
+									type="button"
+									size="touch"
+									variant={id === tool ? "secondary" : "ghost"}
+									aria-pressed={id === tool}
+									onClick={() => {
+										setTool(id);
+										setStart(null);
+										setNotice("");
+									}}
+								>
+									<Icon /> {label}
+								</Button>
+							))}
+							<Button
+								type="button"
+								size="touch"
+								variant="ghost"
+								aria-pressed={grid}
+								onClick={() => setGrid(!grid)}
+							>
+								<Grid2X2 /> Grade
+							</Button>
+							{grid && (
+								<>
+									<Button
+										type="button"
+										size="touch"
+										variant="outline"
+										aria-label="Reduzir tamanho da grade"
+										onClick={() =>
+											setScene((current) => ({
+												...current,
+												cell: Math.max(8, current.cell - 2),
+											}))
+										}
+									>
+										−
+									</Button>
+									<Button
+										type="button"
+										size="touch"
+										variant="outline"
+										aria-label="Aumentar tamanho da grade"
+										onClick={() =>
+											setScene((current) => ({
+												...current,
+												cell: Math.min(current.width / 2, current.cell + 2),
+											}))
+										}
+									>
+										+
+									</Button>
+								</>
+							)}
+						</div>
+					)}
+
+					<div>
+						{view === "plan" ? (
+							<StudioTableBoard
+								scene={scene}
+								tool={mode === "build" ? tool : null}
+								selected={selected}
+								marker={start}
+								grid={grid}
+								zoom={zoom}
+								onMapPoint={mapPoint}
+								onDoor={flipDoor}
+								onToken={chooseToken}
+								onMove={moveToken}
+							/>
+						) : (
+							<Suspense
+								fallback={
+									<output className="grid min-h-48 place-items-center text-muted-foreground">
+										Preparando a vista 3D…
+									</output>
+								}
+							>
+								<StudioTable3D scene={scene} />
+							</Suspense>
+						)}
+					</div>
+
+					<div className="min-h-6 px-0.5 text-sm text-muted-foreground">
+						{notice ? (
+							<output>{notice}</output>
+						) : view === "three" ? (
+							<p>
+								Arraste para girar. Volte à planta para mover tokens ou editar
+								paredes.
+							</p>
+						) : mode === "build" ? (
+							<p>
+								{tool === "erase"
+									? "Toque em um segmento para removê-lo."
+									: "Marque duas extremidades na planta."}
+							</p>
+						) : (
+							<p>
+								Arraste o token ou toque no destino. Use as setas com o token em
+								foco.
+							</p>
+						)}
+					</div>
+				</section>
+
+				<aside
+					aria-label="Ações e histórico"
+					className="min-w-0 space-y-4 rounded-xl border border-border/70 bg-card p-3 sm:p-4"
+				>
+					<section className="space-y-2" aria-label="Tokens da cena">
+						<div className="flex flex-wrap items-center justify-between gap-1">
+							<h3 className="flex items-center gap-2 font-semibold">
+								<Shield size={16} /> Tokens
+							</h3>
+							<Button
+								type="button"
+								size="icon-touch"
+								variant="ghost"
+								aria-label="Adicionar token"
+								onClick={addToken}
+							>
+								<Plus />
+							</Button>
+						</div>
+						<div className="flex flex-wrap gap-1.5">
+							{scene.tokens.map(({ id, name }) => (
+								<Button
+									key={id}
+									type="button"
+									size="touch"
+									variant={selected === id ? "secondary" : "outline"}
+									aria-pressed={selected === id}
+									onClick={() => chooseToken(id)}
+								>
+									{name}
+								</Button>
+							))}
+						</div>
+						{mode === "play" &&
+							scene.walls.some(({ kind }) => kind === "door") && (
+								<div className="flex max-h-40 flex-wrap gap-1 overflow-y-auto">
+									{scene.walls
+										.filter(({ kind }) => kind === "door")
+										.map((door, index) => (
+											<Button
+												key={door.id}
+												type="button"
+												size="touch"
+												variant="ghost"
+												onClick={() => flipDoor(door.id)}
+											>
+												<DoorOpen /> {door.isOpen ? "Fechar" : "Abrir"} entrada{" "}
+												{index + 1}
+											</Button>
+										))}
+								</div>
+							)}
+					</section>
+
+					<section
+						className="space-y-2 border-t border-border/70 pt-4"
+						aria-label="Carta da sessão"
+					>
 						<Button
 							type="button"
 							size="touch"
-							variant="ghost"
-							aria-pressed={grid}
-							onClick={() => setGrid(!grid)}
+							variant={card ? "secondary" : "outline"}
+							className="w-full justify-start"
+							aria-expanded={card}
+							onClick={() => setCard(!card)}
 						>
-							<Grid2X2 /> Grade
+							<ScrollText /> {card ? "Fechar carta" : "Abrir carta da vigia"}
 						</Button>
-						{grid && (
-							<>
-								<Button
-									type="button"
-									size="touch"
-									variant="outline"
-									aria-label="Reduzir tamanho da grade"
-									onClick={() =>
-										setScene((current) => ({
-											...current,
-											cell: Math.max(8, current.cell - 2),
-										}))
-									}
-								>
-									−
-								</Button>
-								<Button
-									type="button"
-									size="touch"
-									variant="outline"
-									aria-label="Aumentar tamanho da grade"
-									onClick={() =>
-										setScene((current) => ({
-											...current,
-											cell: Math.min(current.width / 2, current.cell + 2),
-										}))
-									}
-								>
-									+
-								</Button>
-							</>
+						{card && (
+							<article className="rounded-lg border border-amber-400/25 bg-amber-400/8 p-3">
+								<p className="text-xs font-medium text-amber-300">
+									Carta encontrada
+								</p>
+								<h3 className="mt-1 font-display text-lg">À próxima vigia</h3>
+								<p className="mt-1.5 text-sm leading-relaxed text-foreground/85">
+									Se a lanterna da torre apagar antes do amanhecer, procure o
+									ferrolho solto na entrada. Passe em silêncio. Alguém ainda
+									responde do lado de dentro.
+								</p>
+							</article>
 						)}
-					</div>
+					</section>
+
+					<StudioRollPanel
+						formula={formula}
+						setFormula={(value) => {
+							setFormula(value);
+							setRollError("");
+						}}
+						busy={Boolean(animation)}
+						error={rollError}
+						rolls={rolls}
+						onRoll={() => roll(formula)}
+					/>
+				</aside>
+				{!imported && (
+					<p className="text-xs text-muted-foreground lg:col-span-2">
+						Aventura de Michael E. Shea (CC BY 4.0). Carta original do
+						Arkhiveon.{" "}
+						<a
+							className="underline underline-offset-2"
+							href="https://slyflourish.com/lazy_gm_resource_document.html#the-night-blade"
+							target="_blank"
+							rel="noreferrer"
+						>
+							Fonte e créditos
+						</a>
+					</p>
 				)}
-
-				<div ref={trayAnchor} className="relative">
-					{view === "plan" ? (
-						<StudioTableBoard
-							scene={scene}
-							tool={mode === "build" ? tool : null}
-							selected={selected}
-							marker={start}
-							grid={grid}
-							zoom={zoom}
-							onMapPoint={mapPoint}
-							onDoor={flipDoor}
-							onToken={chooseToken}
-							onMove={moveToken}
-						/>
-					) : (
-						<Suspense
-							fallback={
-								<output className="grid min-h-48 place-items-center text-muted-foreground">
-									Preparando a vista 3D…
-								</output>
-							}
-						>
-							<StudioTable3D scene={scene} />
-						</Suspense>
-					)}
-					{animation && (
-						<Suspense
-							fallback={
-								<div className="absolute inset-0 z-10 grid place-items-center rounded-xl bg-background/85">
-									<Button type="button" onClick={finishAnimation}>
-										Mostrar resultado
-									</Button>
-								</div>
-							}
-						>
-							<StudioDiceTray
-								key={animation.result.id}
-								dice={animation.dice}
-								seed={animation.seed}
-								formula={animation.result.formula}
-								total={animation.result.total}
-								onClose={finishAnimation}
-							/>
-						</Suspense>
-					)}
-				</div>
-
-				<div className="min-h-6 px-0.5 text-sm text-muted-foreground">
-					{notice ? (
-						<output>{notice}</output>
-					) : view === "three" ? (
-						<p>
-							Arraste para girar. Volte à planta para mover tokens ou editar
-							paredes.
-						</p>
-					) : mode === "build" ? (
-						<p>
-							{tool === "erase"
-								? "Toque em um segmento para removê-lo."
-								: "Marque duas extremidades na planta."}
-						</p>
-					) : (
-						<p>
-							Arraste o token ou toque no destino. Use as setas com o token em
-							foco.
-						</p>
-					)}
-				</div>
-			</section>
-
-			<aside
-				aria-label="Ações e histórico"
-				className="min-w-0 space-y-4 rounded-xl border border-border/70 bg-card p-3 sm:p-4"
-			>
-				<section className="space-y-2" aria-label="Tokens da cena">
-					<div className="flex flex-wrap items-center justify-between gap-1">
-						<h3 className="flex items-center gap-2 font-semibold">
-							<Shield size={16} /> Tokens
-						</h3>
-						<Button
-							type="button"
-							size="icon-touch"
-							variant="ghost"
-							aria-label="Adicionar token"
-							onClick={addToken}
-						>
-							<Plus />
-						</Button>
-					</div>
-					<div className="flex flex-wrap gap-1.5">
-						{scene.tokens.map(({ id, name }) => (
-							<Button
-								key={id}
-								type="button"
-								size="touch"
-								variant={selected === id ? "secondary" : "outline"}
-								aria-pressed={selected === id}
-								onClick={() => chooseToken(id)}
-							>
-								{name}
+			</div>
+			{animation && (
+				<Suspense
+					fallback={
+						<div className="absolute inset-0 z-10 grid place-items-center rounded-xl bg-background/85">
+							<Button type="button" onClick={finishAnimation}>
+								Mostrar resultado
 							</Button>
-						))}
-					</div>
-					{mode === "play" &&
-						scene.walls.some(({ kind }) => kind === "door") && (
-							<div className="flex max-h-40 flex-wrap gap-1 overflow-y-auto">
-								{scene.walls
-									.filter(({ kind }) => kind === "door")
-									.map((door, index) => (
-										<Button
-											key={door.id}
-											type="button"
-											size="touch"
-											variant="ghost"
-											onClick={() => flipDoor(door.id)}
-										>
-											<DoorOpen /> {door.isOpen ? "Fechar" : "Abrir"} entrada{" "}
-											{index + 1}
-										</Button>
-									))}
-							</div>
-						)}
-				</section>
-
-				<section
-					className="space-y-2 border-t border-border/70 pt-4"
-					aria-label="Carta da sessão"
+						</div>
+					}
 				>
-					<Button
-						type="button"
-						size="touch"
-						variant={card ? "secondary" : "outline"}
-						className="w-full justify-start"
-						aria-expanded={card}
-						onClick={() => setCard(!card)}
-					>
-						<ScrollText /> {card ? "Fechar carta" : "Abrir carta da vigia"}
-					</Button>
-					{card && (
-						<article className="rounded-lg border border-amber-400/25 bg-amber-400/8 p-3">
-							<p className="text-xs font-medium text-amber-300">
-								Carta encontrada
-							</p>
-							<h3 className="mt-1 font-display text-lg">À próxima vigia</h3>
-							<p className="mt-1.5 text-sm leading-relaxed text-foreground/85">
-								Se a lanterna da torre apagar antes do amanhecer, procure o
-								ferrolho solto na entrada. Passe em silêncio. Alguém ainda
-								responde do lado de dentro.
-							</p>
-						</article>
-					)}
-				</section>
-
-				<section
-					className="space-y-3 border-t border-border/70 pt-4"
-					aria-label="Dados e resultados"
-				>
-					<h3 className="flex items-center gap-2 font-semibold">
-						<Dice5 size={16} /> Dados
-					</h3>
-					<div className="flex flex-wrap gap-1.5">
-						{["d4", "d6", "d8", "d10", "d12", "d20", "d100"].map((value) => (
-							<Button
-								key={value}
-								type="button"
-								size="touch"
-								variant="outline"
-								className="tabular-nums"
-								onClick={() => roll(value)}
-								disabled={Boolean(animation)}
-								aria-label={`Rolar ${value}`}
-							>
-								{value}
-							</Button>
-						))}
-					</div>
-					<form className="flex min-w-0 gap-2" onSubmit={submitRoll}>
-						<label className="sr-only" htmlFor={formulaId}>
-							Fórmula dos dados
-						</label>
-						<Input
-							id={formulaId}
-							className="min-h-[44px]"
-							type="text"
-							value={formula}
-							maxLength={DICE_FORMULA_MAX_LENGTH}
-							aria-invalid={Boolean(rollError)}
-							onChange={(event) => {
-								setFormula(event.target.value);
-								setRollError("");
-							}}
-						/>
-						<Button type="submit" size="touch" disabled={Boolean(animation)}>
-							Rolar
-						</Button>
-					</form>
-					{rollError && (
-						<output className="text-sm text-destructive">{rollError}</output>
-					)}
-					{rolls.length > 0 && (
-						<ol
-							aria-label="Resultados recentes"
-							aria-live="polite"
-							className="max-h-52 space-y-1.5 overflow-y-auto"
-						>
-							{rolls.map(({ id, formula, total, values, modifier }) => (
-								<li
-									key={id}
-									className="flex items-center gap-2 rounded-lg border border-border/70 bg-background/60 p-2.5"
-								>
-									<div className="min-w-0 flex-1">
-										<p className="break-words text-sm font-semibold">
-											{formula}
-										</p>
-										<p className="break-words text-xs tabular-nums text-muted-foreground">
-											{values.join(" + ")}
-											{modifier !== 0
-												? ` ${modifier > 0 ? "+" : "−"} ${Math.abs(modifier)}`
-												: ""}
-										</p>
-									</div>
-									<strong className="text-lg tabular-nums text-primary">
-										{total}
-									</strong>
-								</li>
-							))}
-						</ol>
-					)}
-				</section>
-			</aside>
-			{!imported && (
-				<p className="text-xs text-muted-foreground lg:col-span-2">
-					Aventura de Michael E. Shea (CC BY 4.0). Carta original do Arkhiveon.{" "}
-					<a
-						className="underline underline-offset-2"
-						href="https://slyflourish.com/lazy_gm_resource_document.html#the-night-blade"
-						target="_blank"
-						rel="noreferrer"
-					>
-						Fonte e créditos
-					</a>
-				</p>
+					<StudioDiceTray
+						key={animation.result.id}
+						dice={animation.dice}
+						seed={animation.seed}
+						formula={animation.result.formula}
+						total={animation.result.total}
+						onSettle={recordAnimation}
+						onClose={finishAnimation}
+					/>
+				</Suspense>
 			)}
-		</div>
+		</>
 	);
 }

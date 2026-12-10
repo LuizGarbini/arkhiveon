@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+	changeStudioDiceCount,
 	createTowerTable,
 	rollStudioDice,
+	studioRollGroups,
 	tableMoveIssue,
 } from "./studio-table-model";
 
@@ -34,6 +36,23 @@ describe("mesa de teste do Map Studio", () => {
 		expect(tableMoveIssue(scene, from, { x: 165, y: 521 })).toBe(
 			"Parede ou porta fechada.",
 		);
+	});
+
+	it("compõe o lote sem perder o modificador e permite retirar só um dado", () => {
+		expect(changeStudioDiceCount("", 6, 1)).toBe("1d6");
+		expect(changeStudioDiceCount("2d6+1d20+3", 6, 1)).toBe("3d6+1d20+3");
+		expect(changeStudioDiceCount("2d6+1d20+3", 20, -1)).toBe("2d6+3");
+		expect(changeStudioDiceCount("1d6", 6, -1)).toBe("");
+		expect(changeStudioDiceCount("100d6", 20, 1)).toBe("100d6");
+	});
+
+	it("detalha cada grupo no histórico mantendo a ordem do cálculo", () => {
+		const roll = rollStudioDice("2d6+1d20+3", (sides) => sides - 1);
+		expect(studioRollGroups(roll)).toEqual([
+			{ label: "2d6", values: [5, 5] },
+			{ label: "1d20", values: [19] },
+		]);
+		expect(roll.total).toBe(32);
 	});
 
 	it("usa o parser da mesa para detalhar cada dado e o modificador", () => {

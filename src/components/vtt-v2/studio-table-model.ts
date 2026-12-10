@@ -1,4 +1,4 @@
-import { parseDiceFormula } from "@/lib/vtt/dice";
+import { DICE_COUNT_MAX, parseDiceFormula } from "@/lib/vtt/dice";
 import { wallBlocksRay } from "@/lib/vtt/line-of-sight";
 import {
 	distanceToSegment,
@@ -219,6 +219,60 @@ export function rollStudioDice(input: string, die = secureDie) {
 		modifier,
 		total: values.reduce((sum, value) => sum + value, modifier),
 	};
+}
+
+export type StudioDiceRoll = ReturnType<typeof rollStudioDice>;
+
+export function inspectStudioDiceDraft(formula: string) {
+	try {
+		return parseDiceFormula(formula);
+	} catch {
+		return null;
+	}
+}
+
+export function changeStudioDiceCount(
+	formula: string,
+	sides: number,
+	change: 1 | -1,
+) {
+	const draft = inspectStudioDiceDraft(formula);
+	if (
+		(!draft && formula.trim()) ||
+		(change === 1 && (draft?.count ?? 0) >= DICE_COUNT_MAX)
+	)
+		return formula;
+	const counts = new Map<number, number>();
+	for (const { faces, count } of draft?.pools ?? []) {
+		counts.set(faces, (counts.get(faces) ?? 0) + count);
+	}
+	const count = (counts.get(sides) ?? 0) + change;
+	if (count > 0) counts.set(sides, count);
+	else counts.delete(sides);
+	if (counts.size === 0) return "";
+	const terms = [...counts]
+		.map(([faces, quantity]) => `${quantity}d${faces}`)
+		.join("+");
+	const modifier = draft?.modifier ?? 0;
+	return modifier === 0
+		? terms
+		: `${terms}${modifier > 0 ? "+" : ""}${modifier}`;
+}
+
+export function studioRollGroups(roll: StudioDiceRoll) {
+	const { pools } = parseDiceFormula(roll.formula);
+	const groups = new Map<number, number[]>();
+	let offset = 0;
+	for (const { faces, count } of pools) {
+		const group = groups.get(faces) ?? [];
+		group.push(...roll.values.slice(offset, offset + count));
+		groups.set(faces, group);
+		offset += count;
+	}
+	return [...groups].map(([faces, values]) => ({
+		label: `${values.length}d${faces}`,
+		values,
+	}));
 }
 
 export type TrayDie = {

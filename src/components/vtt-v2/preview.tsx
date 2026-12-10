@@ -6,7 +6,6 @@ import {
 	BrickWall,
 	Check,
 	DoorOpen,
-	Download,
 	Eraser,
 	Eye,
 	Grid2X2,
@@ -16,14 +15,12 @@ import {
 	Minus,
 	MousePointer2,
 	Pause,
-	PencilRuler,
 	Play,
 	Plus,
 	Redo2,
 	Sparkles,
 	Sprout,
 	Square,
-	Swords,
 	Undo2,
 	Waves,
 	X,
@@ -973,18 +970,14 @@ function MapStudio() {
 					<a
 						href={backHref}
 						className="studio-icon studio-back"
-						data-campaign={Boolean(campaign)}
 						aria-label={campaign ? "Voltar à mesa" : "Voltar ao Arkhiveon"}
 						title={campaign ? "Voltar à mesa" : "Voltar ao Arkhiveon"}
 					>
 						<ArrowLeft size={18} />
 					</a>
-					<div className="studio-brand-mark">
-						<Layers3 size={22} />
-					</div>
 					<div>
 						<div className="studio-product">
-							Arkhiveon <span> / </span> VTT v2 <small>Beta</small>
+							VTT v2 <small>Beta</small>
 						</div>
 						<h1>Map Studio</h1>
 					</div>
@@ -995,7 +988,7 @@ function MapStudio() {
 						aria-pressed={!player}
 						onClick={() => setPlayer(false)}
 					>
-						<PencilRuler size={16} /> Editor
+						Editor
 					</button>
 					<button
 						type="button"
@@ -1005,7 +998,7 @@ function MapStudio() {
 						}
 						onClick={previewAsPlayer}
 					>
-						<Eye size={16} /> Visão de jogador
+						Visão de jogador
 					</button>
 				</fieldset>
 				<div className="studio-header-actions">
@@ -1013,7 +1006,6 @@ function MapStudio() {
 						type="button"
 						variant="ghost"
 						size="touch"
-						className="studio-guide-trigger"
 						data-guide-trigger
 						title="Tutorial do Map Studio"
 						aria-label="Tutorial do Map Studio"
@@ -1024,8 +1016,7 @@ function MapStudio() {
 								: beginGuide
 						}
 					>
-						<BookOpen />
-						<span>Tutorial</span>
+						Tutorial
 					</Button>
 					<Dialog>
 						<DialogTrigger
@@ -1034,15 +1025,13 @@ function MapStudio() {
 									type="button"
 									variant="outline"
 									size="touch"
-									className="studio-guide-trigger"
 									disabled={Boolean(guide)}
 									aria-label="Experimentar o Cais 3D"
 									title="Experimentar o Cais 3D"
 								/>
 							}
 						>
-							<Box />
-							<span>Cais 3D</span>
+							Cais 3D
 						</DialogTrigger>
 						<DialogContent
 							closeButtonSize="icon-touch"
@@ -1073,7 +1062,7 @@ function MapStudio() {
 						size="touch"
 						onClick={() => void download()}
 					>
-						<Download /> Exportar PNG
+						Exportar PNG
 					</Button>
 					<Button
 						type="button"
@@ -1081,7 +1070,7 @@ function MapStudio() {
 						disabled={Boolean(guide)}
 						onClick={() => setShowNew(true)}
 					>
-						<Plus /> Novo mapa
+						Novo mapa
 					</Button>
 				</div>
 			</header>
@@ -1162,11 +1151,11 @@ function MapStudio() {
 				{!player && !guide && (
 					<Dialog>
 						<DialogTrigger render={<Button type="button" size="touch" />}>
-							<Swords /> Experimentar mesa
+							Experimentar mesa
 						</DialogTrigger>
 						<DialogContent
 							closeButtonSize="icon-touch"
-							className="flex max-h-[calc(100dvh-1.5rem)] w-[min(78rem,calc(100%-1.5rem))] max-w-none flex-col gap-4 overflow-y-auto p-4 sm:max-w-none sm:p-6"
+							className="flex max-h-[calc(100dvh-1.5rem)] w-[min(78rem,calc(100%-1.5rem))] max-w-none flex-col gap-4 overflow-hidden p-4 sm:max-w-none sm:p-6"
 						>
 							<div className="pr-12">
 								<DialogTitle className="font-display text-2xl">

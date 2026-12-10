@@ -269,5 +269,9 @@ export async function simulateDiceTray(dice: readonly TrayDie[], seed: number) {
 		throw error;
 	});
 	await initialization;
-	return simulate(dice, seed) ?? simulate(dice, seed + 173);
+	for (let attempt = 0; attempt < 4; attempt++) {
+		const trajectory = simulate(dice, seed + attempt * 173);
+		if (trajectory) return trajectory;
+	}
+	return null;
 }
