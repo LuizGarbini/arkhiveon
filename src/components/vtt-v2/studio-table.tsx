@@ -23,7 +23,6 @@ import {
 	useRef,
 	useState,
 } from "react";
-import type { AnimatedDie } from "@/components/dice-roll-overlay";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DICE_FORMULA_MAX_LENGTH } from "@/lib/vtt/dice";
@@ -33,17 +32,15 @@ import {
 	createImportedTable,
 	createTowerTable,
 	rollStudioDice,
-	studioDieForAnimation,
+	studioDiceForTray,
+	type TrayDie,
 	tableMoveIssue,
 	tableWall,
 } from "./studio-table-model";
 
 const StudioTable3D = lazy(() => import("./studio-table-3d"));
-const StudioDice = lazy(async () => ({
-	default: (await import("@/components/dice-roll-overlay")).DiceRollOverlay,
-}));
+const StudioDiceTray = lazy(() => import("./studio-dice-tray"));
 
-function ignoreAnimatedFace() {}
 const tools = [
 	{ id: "wall", Icon: BrickWall, label: "Parede" },
 	{ id: "door", Icon: DoorOpen, label: "Porta" },
@@ -88,12 +85,14 @@ export default function StudioTable({
 	const [rollError, setRollError] = useState("");
 	const [rolls, setRolls] = useState<Roll[]>([]);
 	const [animation, setAnimation] = useState<{
-		die: AnimatedDie;
+		dice: TrayDie[];
+		seed: number;
 		result: Roll;
 	} | null>(null);
 	const [card, setCard] = useState(false);
 	const [imported, setImported] = useState(false);
 	const upload = useRef<HTMLInputElement>(null);
+	const trayAnchor = useRef<HTMLDivElement>(null);
 	const importVersion = useRef(0);
 	const rollId = useRef(0);
 	const formulaId = useId();
@@ -194,9 +193,14 @@ export default function StudioTable({
 		try {
 			const result = { ...rollStudioDice(value), id: ++rollId.current };
 			setRollError("");
-			const die = studioDieForAnimation(result);
-			if (die && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-				setAnimation({ die, result });
+			const dice = studioDiceForTray(result);
+			if (dice && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+				const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+				setAnimation({ dice, seed, result });
+				trayAnchor.current?.scrollIntoView({
+					block: "nearest",
+					behavior: "auto",
+				});
 			} else {
 				setRolls((current) => [result, ...current].slice(0, 8));
 			}
@@ -474,7 +478,7 @@ export default function StudioTable({
 					</div>
 				)}
 
-				<div className="relative">
+				<div ref={trayAnchor} className="relative">
 					{view === "plan" ? (
 						<StudioTableBoard
 							scene={scene}
@@ -509,15 +513,12 @@ export default function StudioTable({
 								</div>
 							}
 						>
-							<StudioDice
+							<StudioDiceTray
 								key={animation.result.id}
-								open
-								presentation="table"
-								attributeLabel={animation.result.formula}
-								diceType={animation.die}
-								result={animation.result.values[0]}
-								modifier={animation.result.modifier}
-								onComplete={ignoreAnimatedFace}
+								dice={animation.dice}
+								seed={animation.seed}
+								formula={animation.result.formula}
+								total={animation.result.total}
 								onClose={finishAnimation}
 							/>
 						</Suspense>

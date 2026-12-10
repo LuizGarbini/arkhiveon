@@ -1,7 +1,7 @@
 import { Dices } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
-import { Button } from "@/components/ui/button";
+import { createD10Geometry, getD10FaceData } from "./dice-geometry";
 
 export type AnimatedDie = "d4" | "d6" | "d8" | "d10" | "d12" | "d20" | "d100";
 
@@ -14,7 +14,6 @@ interface DiceRollOverlayProps {
 	result?: number;
 	onComplete: (value: number) => void;
 	onClose: () => void;
-	presentation?: "table";
 }
 
 // ============================================================
@@ -138,106 +137,6 @@ function computeFaceGeometry(
 	return { center, normal };
 }
 
-/** Retorna os dados geométricos base de um D10 perfeito (Trapezoedro Pentagonal) */
-function createD10GeometryData() {
-	const R = 1.35; // Raio
-	const H = 1.15; // Altura
-	const cos36 = Math.cos(Math.PI / 5);
-	const h = (H * (1 - cos36)) / (1 + cos36); // Altura exata para as faces (kites) serem perfeitamente planas
-
-	const equator: THREE.Vector3[] = [];
-	for (let i = 0; i < 10; i++) {
-		const angle = (i * Math.PI) / 5;
-		const y = i % 2 === 0 ? -h : h;
-		equator.push(
-			new THREE.Vector3(R * Math.cos(angle), y, R * Math.sin(angle)),
-		);
-	}
-	const top = new THREE.Vector3(0, H, 0);
-	const bot = new THREE.Vector3(0, -H, 0);
-
-	return { R, H, h, equator, top, bot };
-}
-
-/** Gera a geometria real de um D10 (Trapezoedro Pentagonal) como uma única malha sólida */
-function createD10Geometry() {
-	const { equator, top, bot } = createD10GeometryData();
-	const vertices = [];
-	const indices = [];
-
-	for (let i = 0; i < 10; i++) {
-		vertices.push(equator[i].x, equator[i].y, equator[i].z);
-	}
-	vertices.push(top.x, top.y, top.z); // idx 10
-	vertices.push(bot.x, bot.y, bot.z); // idx 11
-
-	const topIdx = 10;
-	const botIdx = 11;
-
-	// Faces Superiores (5 kites, 10 triângulos)
-	for (let i = 0; i < 5; i++) {
-		const eMid = i * 2;
-		const eLeft = (i * 2 + 9) % 10;
-		const eRight = (i * 2 + 1) % 10;
-		indices.push(topIdx, eMid, eLeft);
-		indices.push(topIdx, eRight, eMid);
-	}
-
-	// Faces Inferiores (5 kites, 10 triângulos)
-	for (let i = 0; i < 5; i++) {
-		const eMid = (i * 2 + 1) % 10;
-		const eLeft = (i * 2) % 10;
-		const eRight = (i * 2 + 2) % 10;
-		indices.push(botIdx, eLeft, eMid);
-		indices.push(botIdx, eMid, eRight);
-	}
-
-	const geom = new THREE.BufferGeometry();
-	geom.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
-	geom.setIndex(indices);
-	geom.computeVertexNormals();
-	return geom;
-}
-
-/** Calcula o centro e a normal corretos para as texturas na face (kite) correspondente do D10 */
-function getD10FaceData(f: number, isTop: boolean) {
-	const { equator, top, bot } = createD10GeometryData();
-	let eLeft: THREE.Vector3;
-	let eMid: THREE.Vector3;
-	let eRight: THREE.Vector3;
-	let tip: THREE.Vector3;
-
-	if (isTop) {
-		eMid = equator[f * 2];
-		eLeft = equator[(f * 2 + 9) % 10];
-		eRight = equator[(f * 2 + 1) % 10];
-		tip = top;
-	} else {
-		eMid = equator[(f * 2 + 1) % 10];
-		eLeft = equator[(f * 2) % 10];
-		eRight = equator[(f * 2 + 2) % 10];
-		tip = bot;
-	}
-
-	// Centro da face kite (média exata dos 4 vértices coplanares)
-	const center = new THREE.Vector3()
-		.add(tip)
-		.add(eLeft)
-		.add(eMid)
-		.add(eRight)
-		.multiplyScalar(0.25);
-
-	// Normal (produto vetorial das diagonais do kite aponta sempre para fora, com ajuste de sinal)
-	const diag1 = new THREE.Vector3().subVectors(eRight, eLeft);
-	const diag2 = new THREE.Vector3().subVectors(eMid, tip);
-	const normal = new THREE.Vector3().crossVectors(diag1, diag2).normalize();
-
-	if (isTop && normal.y < 0) normal.negate();
-	if (!isTop && normal.y > 0) normal.negate();
-
-	return { center, normal, tip };
-}
-
 // ============================================================
 // Componente Principal
 // ============================================================
@@ -249,7 +148,6 @@ export function DiceRollOverlay({
 	result,
 	onComplete,
 	onClose,
-	presentation,
 }: DiceRollOverlayProps) {
 	const [displayVal, setDisplayVal] = useState(0);
 	const [phase, setPhase] = useState<"rolling" | "result">("rolling");
@@ -271,8 +169,6 @@ export function DiceRollOverlay({
 
 		const faces = Number(diceType.slice(1));
 		const finalVal = result ?? Math.floor(Math.random() * faces) + 1;
-		const table = presentation === "table";
-		const duration = table ? 1950 : ROLL_DURATION;
 
 		// ========================================================
 		// THREE.JS — Cena, Câmera, Renderer
@@ -329,7 +225,7 @@ export function DiceRollOverlay({
 
 		// Material premium com clearcoat
 		const faceMat = new THREE.MeshPhysicalMaterial({
-			color: table ? "hsl(267, 49%, 32%)" : 0x1a1028,
+			color: 0x1a1028,
 			roughness: 0.15,
 			metalness: 0.3,
 			clearcoat: 0.8,
@@ -338,7 +234,7 @@ export function DiceRollOverlay({
 		});
 
 		const edgeMat = new THREE.LineBasicMaterial({
-			color: table ? "hsl(271, 88%, 75%)" : 0xa855f7,
+			color: 0xa855f7,
 			linewidth: 2,
 		});
 
@@ -632,8 +528,8 @@ export function DiceRollOverlay({
 			const dt = Math.min((now - lastTime) / 1000, 0.05); // cap a 20 FPS para estabilidade
 			lastTime = now;
 
-			if (elapsed < duration || !resultShown) {
-				const progress = Math.min(elapsed / duration, 1);
+			if (elapsed < ROLL_DURATION || !resultShown) {
+				const progress = Math.min(elapsed / ROLL_DURATION, 1);
 
 				// 1. Simulação física livre com fricção
 				for (let i = 0; i < diceMeshes.length; i++) {
@@ -670,19 +566,10 @@ export function DiceRollOverlay({
 					}
 				}
 
-				if (table) {
-					const remaining = 1 - progress;
-					diceGroup.position.set(
-						-1.25 * remaining ** 2,
-						Math.abs(Math.sin(progress * Math.PI * 3)) * remaining * 0.68,
-						0,
-					);
-				} else {
-					diceGroup.position.set(0, 0, 0);
-				}
+				diceGroup.position.set(0, 0, 0);
 
 				// Mostra resultado quando a rolagem atinge 88% (pousando e quase parado)
-				if (!resultShown && progress >= (table ? 1 : 0.88)) {
+				if (!resultShown && progress >= 0.88) {
 					resultShown = true;
 					setPhase("result");
 					setDisplayVal(finalVal);
@@ -759,11 +646,7 @@ export function DiceRollOverlay({
 					};
 					particleFrame = requestAnimationFrame(animateParticles);
 
-					const holdTime = table
-						? 1250
-						: isCrit20 || isCrit1
-							? RESULT_HOLD_CRIT
-							: RESULT_HOLD;
+					const holdTime = isCrit20 || isCrit1 ? RESULT_HOLD_CRIT : RESULT_HOLD;
 
 					closeTimeout = setTimeout(() => {
 						setOpacity(0);
@@ -798,29 +681,19 @@ export function DiceRollOverlay({
 			renderer.dispose();
 			disposeHierarchy(scene);
 		};
-	}, [open, diceType, result, onComplete, onClose, presentation]);
+	}, [open, diceType, result, onComplete, onClose]);
 
 	if (!open) return null;
 
 	return (
 		<div
 			style={{ opacity, transition: "opacity 200ms ease-out" }}
-			className={
-				presentation === "table"
-					? "absolute inset-0 z-10 flex flex-col items-center justify-center overflow-hidden rounded-xl bg-background/85 p-2 backdrop-blur-sm"
-					: "fixed inset-0 z-[100] flex flex-col items-center justify-center bg-black/92 backdrop-blur-md"
-			}
+			className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-black/92 backdrop-blur-md"
 		>
 			{/* Header */}
-			<div
-				className={
-					presentation === "table"
-						? "text-center"
-						: "text-center mb-6 animate-fade-in space-y-2"
-				}
-			>
+			<div className="text-center mb-6 animate-fade-in space-y-2">
 				<span className="text-[10px] font-bold uppercase tracking-[0.25em] text-primary/80">
-					{presentation === "table" ? "Rolagem da mesa" : "Rolando atributo"}
+					Rolando atributo
 				</span>
 				<h2 className="font-display text-2xl font-black uppercase text-foreground tracking-wider">
 					{attributeLabel}
@@ -828,13 +701,7 @@ export function DiceRollOverlay({
 			</div>
 
 			{/* Canvas 3D */}
-			<div
-				className={
-					presentation === "table"
-						? "relative aspect-square min-h-0 w-full max-w-56 flex-1"
-						: "relative flex items-center justify-center h-80 w-80"
-				}
-			>
+			<div className="relative flex items-center justify-center h-80 w-80">
 				<canvas
 					ref={canvasRef}
 					className="absolute inset-0 h-full w-full pointer-events-none"
@@ -842,13 +709,7 @@ export function DiceRollOverlay({
 			</div>
 
 			{/* Status / Resultado */}
-			<div
-				className={
-					presentation === "table"
-						? "mb-1 grid min-h-8 place-items-center text-center"
-						: "mt-6 text-center h-16 flex flex-col items-center justify-center gap-1"
-				}
-			>
+			<div className="mt-6 text-center h-16 flex flex-col items-center justify-center gap-1">
 				{phase !== "result" ? (
 					<div className="flex items-center gap-2 text-muted-foreground text-sm tracking-wide">
 						<Dices className="h-4 w-4 animate-spin text-primary" />
@@ -862,11 +723,6 @@ export function DiceRollOverlay({
 					/>
 				)}
 			</div>
-			{presentation === "table" && (
-				<Button type="button" size="touch" variant="ghost" onClick={onClose}>
-					{phase === "result" ? "Fechar rolagem" : "Mostrar resultado"}
-				</Button>
-			)}
 		</div>
 	);
 }

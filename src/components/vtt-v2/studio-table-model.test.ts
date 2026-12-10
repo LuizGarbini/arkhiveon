@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
 	createTowerTable,
 	rollStudioDice,
-	studioDieForAnimation,
 	tableMoveIssue,
 } from "./studio-table-model";
 
@@ -35,15 +34,6 @@ describe("mesa de teste do Map Studio", () => {
 		expect(tableMoveIssue(scene, from, { x: 165, y: 521 })).toBe(
 			"Parede ou porta fechada.",
 		);
-	});
-
-	it("anima dados individuais sem confundir fórmulas compostas com um dado", () => {
-		expect(studioDieForAnimation(rollStudioDice("1d20+3", () => 12))).toBe(
-			"d20",
-		);
-		expect(studioDieForAnimation(rollStudioDice("1d12", () => 7))).toBe("d12");
-		expect(studioDieForAnimation(rollStudioDice("2d20", () => 12))).toBeNull();
-		expect(studioDieForAnimation(rollStudioDice("1d24", () => 12))).toBeNull();
 	});
 
 	it("usa o parser da mesa para detalhar cada dado e o modificador", () => {

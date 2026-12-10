@@ -1,4 +1,3 @@
-import type { AnimatedDie } from "@/components/dice-roll-overlay";
 import { parseDiceFormula } from "@/lib/vtt/dice";
 import { wallBlocksRay } from "@/lib/vtt/line-of-sight";
 import {
@@ -222,17 +221,40 @@ export function rollStudioDice(input: string, die = secureDie) {
 	};
 }
 
-const animatedDice: Record<string, AnimatedDie> = {
-	d4: "d4",
-	d6: "d6",
-	d8: "d8",
-	d10: "d10",
-	d12: "d12",
-	d20: "d20",
-	d100: "d100",
+export type TrayDie = {
+	sides: 4 | 6 | 8 | 10 | 12 | 20;
+	landed: number;
+	tens?: boolean;
 };
 
-export function studioDieForAnimation(roll: ReturnType<typeof rollStudioDice>) {
-	const die = /^1(d\d+)(?:[+-]\d+)?$/.exec(roll.formula)?.[1];
-	return roll.values.length === 1 && die ? (animatedDice[die] ?? null) : null;
+export function studioDiceForTray(
+	roll: ReturnType<typeof rollStudioDice>,
+): TrayDie[] | null {
+	const { pools } = parseDiceFormula(roll.formula);
+	let index = 0;
+	const dice: TrayDie[] = [];
+	for (const { faces, count } of pools) {
+		for (let die = 0; die < count; die++) {
+			const landed = roll.values[index++];
+			if (faces === 100) {
+				dice.push(
+					{ sides: 10, landed: Math.floor((landed % 100) / 10), tens: true },
+					{ sides: 10, landed: landed % 10, tens: false },
+				);
+			} else if (
+				faces === 4 ||
+				faces === 6 ||
+				faces === 8 ||
+				faces === 10 ||
+				faces === 12 ||
+				faces === 20
+			) {
+				dice.push({ sides: faces, landed });
+			} else {
+				return null;
+			}
+			if (dice.length > 8) return null;
+		}
+	}
+	return dice;
 }
