@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { simulateDiceTray } from "./studio-dice-physics";
+import { diceViewportBounds, simulateDiceTray } from "./studio-dice-physics";
 import { rollStudioDice, studioDiceForTray } from "./studio-table-model";
 
 describe("bandeja física do Studio", () => {
@@ -78,4 +78,36 @@ describe("bandeja física do Studio", () => {
 		expect(second?.faces[0].label).toBe("12");
 		expect(first?.faces[0].label).toBe("1");
 	});
+
+	it.each([
+		{ width: 1210, height: 890, portrait: false },
+		{ width: 390, height: 844, portrait: true },
+	])(
+		"usa as bordas da janela de $width × $height",
+		async ({ width, height, portrait }) => {
+			const bounds = diceViewportBounds(width, height);
+			expect(bounds.portrait).toBe(portrait);
+			const horizontal = portrait ? bounds.halfWidth : bounds.halfLength;
+			const vertical = portrait ? bounds.halfLength : bounds.halfWidth;
+			expect(horizontal / vertical).toBeCloseTo(width / height);
+
+			const dice = studioDiceForTray(
+				rollStudioDice("d4+d6+d8+d10+d12+d20+d100", (faces) => faces),
+			);
+			const trajectory = await simulateDiceTray(dice ?? [], 3523, bounds);
+			expect(trajectory?.frames[0][0].position.x).toBeCloseTo(
+				-bounds.halfLength + 0.85,
+			);
+			expect(trajectory?.contacts.rail).toBe(true);
+			const last = trajectory?.frames.at(-1);
+			expect(last).toHaveLength(8);
+			expect(
+				last?.every(
+					({ position }) =>
+						Math.abs(position.x) < bounds.halfLength &&
+						Math.abs(position.z) < bounds.halfWidth,
+				),
+			).toBe(true);
+		},
+	);
 });

@@ -634,8 +634,12 @@ export default function StudioTable({
 			{animation && (
 				<Suspense
 					fallback={
-						<div className="absolute inset-0 z-10 grid place-items-center rounded-xl bg-background/85">
-							<Button type="button" onClick={finishAnimation}>
+						<div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex justify-center">
+							<Button
+								type="button"
+								className="pointer-events-auto"
+								onClick={finishAnimation}
+							>
 								Mostrar resultado
 							</Button>
 						</div>
@@ -645,7 +649,6 @@ export default function StudioTable({
 						key={animation.result.id}
 						dice={animation.dice}
 						seed={animation.seed}
-						formula={animation.result.formula}
 						total={animation.result.total}
 						onSettle={recordAnimation}
 						onClose={finishAnimation}

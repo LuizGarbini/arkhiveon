@@ -1,15 +1,14 @@
-import { Dices } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import * as THREE from "three";
 import { Button } from "@/components/ui/button";
 import {
 	diceGeometry,
 	diceLabels,
 	diceRadius,
+	diceViewportBounds,
 	physicalFaces,
 	simulateDiceTray,
-	TRAY_X,
-	TRAY_Z,
 	type TrayTrajectory,
 } from "./studio-dice-physics";
 import type { TrayDie } from "./studio-table-model";
@@ -45,6 +44,7 @@ function mountTray(
 	host: HTMLDivElement,
 	dice: readonly TrayDie[],
 	trajectory: TrayTrajectory,
+	{ halfLength, halfWidth, portrait }: ReturnType<typeof diceViewportBounds>,
 	onSettle: () => void,
 ) {
 	const renderer = new THREE.WebGLRenderer({
@@ -59,15 +59,19 @@ function mountTray(
 	renderer.domElement.className = "block size-full";
 	host.append(renderer.domElement);
 	const scene = new THREE.Scene();
-	const camera = new THREE.OrthographicCamera(-7, 7, 4, -4, 0.1, 70);
-	camera.position.set(0, 13, 4.9);
+	const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 70);
+	const screenUp = portrait
+		? new THREE.Vector3(1, 0, 0)
+		: new THREE.Vector3(0, 0, -1);
+	camera.up.copy(screenUp);
+	camera.position.set(0, 13, 0);
 	camera.lookAt(0, 0, 0);
 	const key = new THREE.DirectionalLight("hsl(35, 66%, 89%)", 3.35);
 	key.position.set(-4.5, 9, -3);
 	key.castShadow = true;
 	key.shadow.mapSize.set(1024, 1024);
-	key.shadow.camera.left = key.shadow.camera.bottom = -9;
-	key.shadow.camera.right = key.shadow.camera.top = 9;
+	key.shadow.camera.left = key.shadow.camera.bottom = -halfLength - 3;
+	key.shadow.camera.right = key.shadow.camera.top = halfLength + 3;
 	key.shadow.normalBias = 0.025;
 	key.shadow.bias = -0.0001;
 	const fill = new THREE.DirectionalLight("hsl(259, 72%, 73%)", 1.7);
@@ -78,24 +82,12 @@ function mountTray(
 		new THREE.HemisphereLight("hsl(240, 42%, 88%)", "hsl(258, 36%, 19%)", 1.6),
 	);
 
-	const groundGeometry = new THREE.PlaneGeometry(TRAY_X * 2.7, TRAY_Z * 2.7);
+	const groundGeometry = new THREE.PlaneGeometry(halfLength * 2, halfWidth * 2);
 	groundGeometry.rotateX(-Math.PI / 2);
 	const shadow = new THREE.ShadowMaterial({ opacity: 0.55, depthWrite: false });
 	const ground = new THREE.Mesh(groundGeometry, shadow);
 	ground.receiveShadow = true;
 	scene.add(ground);
-	const rimGeometry = new THREE.BufferGeometry().setFromPoints([
-		new THREE.Vector3(-TRAY_X, 0.012, -TRAY_Z),
-		new THREE.Vector3(TRAY_X, 0.012, -TRAY_Z),
-		new THREE.Vector3(TRAY_X, 0.012, TRAY_Z),
-		new THREE.Vector3(-TRAY_X, 0.012, TRAY_Z),
-	]);
-	const rim = new THREE.LineBasicMaterial({
-		color: "hsl(267, 37%, 67%)",
-		transparent: true,
-		opacity: 0.3,
-	});
-	scene.add(new THREE.LineLoop(rimGeometry, rim));
 
 	const labelGeometry = new THREE.PlaneGeometry(1, 1);
 	const labelMaterials = new Map<string, THREE.MeshBasicMaterial>();
@@ -162,7 +154,8 @@ function mountTray(
 			plane.quaternion.setFromRotationMatrix(
 				new THREE.Matrix4().makeBasis(right, up, normal),
 			);
-			plane.scale.setScalar(size);
+			// Visto de cima, a inclinação do d4 encurta a altura dos algarismos.
+			plane.scale.set(size, die.sides === 4 ? size * 1.2 : size, 1);
 			mesh.add(plane);
 		}
 		faces.forEach(({ center, normal }, face) => {
@@ -182,17 +175,17 @@ function mountTray(
 					);
 					placeNumber(
 						labels[opposite],
-						center.clone().lerp(vertex, 0.53),
+						center.clone().lerp(vertex, 0.52),
 						normal,
 						vertex.clone().sub(center),
-						radius * 0.41,
+						radius * 0.74,
 					);
 				}
 				return;
 			}
 			const up =
 				face === landed
-					? new THREE.Vector3(0, 0, -1).applyQuaternion(inverse)
+					? screenUp.clone().applyQuaternion(inverse)
 					: new THREE.Vector3(0, 1, 0);
 			placeNumber(
 				labels[face],
@@ -249,7 +242,9 @@ function mountTray(
 	function resize() {
 		if (!host.clientWidth || !host.clientHeight) return;
 		const aspect = host.clientWidth / host.clientHeight;
-		const halfHeight = Math.max(3.92, (TRAY_X + 0.65) / aspect);
+		const horizontal = portrait ? halfWidth : halfLength;
+		const vertical = portrait ? halfLength : halfWidth;
+		const halfHeight = Math.max(vertical, horizontal / aspect);
 		camera.left = -halfHeight * aspect;
 		camera.right = halfHeight * aspect;
 		camera.top = halfHeight;
@@ -268,14 +263,7 @@ function mountTray(
 		observer.disconnect();
 		cancelAnimationFrame(frame);
 		renderer.domElement.removeEventListener("webglcontextlost", onSettle);
-		for (const asset of [
-			groundGeometry,
-			shadow,
-			labelGeometry,
-			rimGeometry,
-			rim,
-			...assets,
-		])
+		for (const asset of [groundGeometry, shadow, labelGeometry, ...assets])
 			asset.dispose();
 		for (const ink of labelMaterials.values()) {
 			ink.map?.dispose();
@@ -290,14 +278,12 @@ function mountTray(
 
 export default function StudioDiceTray({
 	dice,
-	formula,
 	total,
 	seed,
 	onClose,
 	onSettle,
 }: {
 	dice: TrayDie[];
-	formula: string;
 	total: number;
 	seed: number;
 	onClose: () => void;
@@ -322,18 +308,24 @@ export default function StudioDiceTray({
 		}
 		if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
 			finish();
-		} else {
-			void simulateDiceTray(dice, seed)
+		} else if (target.clientWidth && target.clientHeight) {
+			const bounds = diceViewportBounds(
+				target.clientWidth,
+				target.clientHeight,
+			);
+			void simulateDiceTray(dice, seed, bounds)
 				.then((trajectory) => {
 					if (cancelled) return;
 					if (!trajectory) {
 						finish();
 						return;
 					}
-					dispose = mountTray(target, dice, trajectory, finish);
+					dispose = mountTray(target, dice, trajectory, bounds, finish);
 					setPhase("rolling");
 				})
 				.catch(finish);
+		} else {
+			finish();
 		}
 
 		return () => {
@@ -344,20 +336,16 @@ export default function StudioDiceTray({
 	}, [dice, seed, onClose, onSettle]);
 
 	return (
-		<section
-			aria-label="Bandeja de dados"
-			className="pointer-events-none absolute inset-0 z-10 isolate flex flex-col items-center justify-between overflow-hidden rounded-2xl bg-background/18 px-3 py-3"
-		>
-			<div
-				ref={host}
-				aria-hidden="true"
-				className="pointer-events-none absolute inset-0"
-			/>
-			<div className="pointer-events-none relative flex max-w-[80%] items-center gap-2 truncate rounded-lg border border-border/70 bg-background/92 px-3 py-1.5 text-xs font-semibold text-foreground">
-				<Dices size={15} className="shrink-0 text-primary" />{" "}
-				<span className="truncate">{formula}</span>
-			</div>
-			<div className="pointer-events-auto relative flex max-w-full flex-wrap items-center justify-center gap-1.5">
+		<>
+			{createPortal(
+				<div
+					ref={host}
+					aria-hidden="true"
+					className="pointer-events-none fixed inset-0 z-[60] overflow-hidden"
+				/>,
+				document.body,
+			)}
+			<div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex flex-wrap items-center justify-center gap-1.5">
 				<output
 					aria-live="polite"
 					className="rounded-lg bg-background/90 px-3 py-2 text-sm font-semibold tabular-nums text-foreground"
@@ -372,11 +360,12 @@ export default function StudioDiceTray({
 					type="button"
 					size="touch"
 					variant="secondary"
+					className="pointer-events-auto"
 					onClick={onClose}
 				>
 					{phase === "result" ? "Fechar rolagem" : "Ver resultado"}
 				</Button>
 			</div>
-		</section>
+		</>
 	);
 }

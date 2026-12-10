@@ -4,8 +4,18 @@ import { createD10Geometry } from "../dice-geometry";
 import { harborRandom } from "./harbor-layout";
 import type { TrayDie } from "./studio-table-model";
 
-export const TRAY_X = 5.8;
-export const TRAY_Z = 3.2;
+const defaultBounds = { halfLength: 5.8, halfWidth: 3.2 };
+
+export function diceViewportBounds(width: number, height: number) {
+	const portrait = height > width;
+	const shortestSide = Math.min(width, height);
+	const halfWidth = THREE.MathUtils.clamp(shortestSide / 120, 3.2, 6);
+	return {
+		portrait,
+		halfLength: (Math.max(width, height) / shortestSide) * halfWidth,
+		halfWidth,
+	};
+}
 const STEP = 1 / 120;
 const MAX_STEPS = 600;
 
@@ -140,6 +150,7 @@ function quiet(body: RAPIER.RigidBody) {
 function simulate(
 	dice: readonly TrayDie[],
 	seed: number,
+	{ halfLength, halfWidth }: typeof defaultBounds,
 ): TrayTrajectory | null {
 	const world = new RAPIER.World({ x: 0, y: -21, z: 0 });
 	const queue = new RAPIER.EventQueue(true);
@@ -161,16 +172,16 @@ function simulate(
 			);
 			surfaces.set(collider.handle, tag);
 		}
-		surface([TRAY_X, 0.18, TRAY_Z], [0, -0.18, 0], "floor");
+		surface([halfLength, 0.18, halfWidth], [0, -0.18, 0], "floor");
 		for (const side of [-1, 1]) {
 			surface(
-				[0.15, 1.9, TRAY_Z + 0.3],
-				[side * (TRAY_X + 0.15), 1.38, 0],
+				[0.15, 1.9, halfWidth + 0.3],
+				[side * (halfLength + 0.15), 1.38, 0],
 				"rail",
 			);
 			surface(
-				[TRAY_X + 0.3, 1.9, 0.15],
-				[0, 1.38, side * (TRAY_Z + 0.15)],
+				[halfLength + 0.3, 1.9, 0.15],
+				[0, 1.38, side * (halfWidth + 0.15)],
 				"rail",
 			);
 		}
@@ -194,13 +205,15 @@ function simulate(
 			const body = world.createRigidBody(
 				RAPIER.RigidBodyDesc.dynamic()
 					.setTranslation(
-						-TRAY_X + 0.85 + row * 1.62,
+						-halfLength + 0.85 + row * 1.62,
 						1.55 + random() * 0.55 + row * 0.3,
 						lane,
 					)
 					.setRotation(initial)
 					.setLinvel(
-						16 + random() * 4,
+						16 +
+							random() * 4 +
+							Math.max(0, halfLength - defaultBounds.halfLength) * 1.8,
 						-0.4 - random() * 0.6,
 						-lane * 2.3 + (random() - 0.5),
 					)
@@ -262,7 +275,11 @@ function simulate(
 	}
 }
 
-export async function simulateDiceTray(dice: readonly TrayDie[], seed: number) {
+export async function simulateDiceTray(
+	dice: readonly TrayDie[],
+	seed: number,
+	bounds = defaultBounds,
+) {
 	if (!dice.length) return null;
 	initialization ??= RAPIER.init().catch((error: unknown) => {
 		initialization = undefined;
@@ -270,7 +287,7 @@ export async function simulateDiceTray(dice: readonly TrayDie[], seed: number) {
 	});
 	await initialization;
 	for (let attempt = 0; attempt < 4; attempt++) {
-		const trajectory = simulate(dice, seed + attempt * 173);
+		const trajectory = simulate(dice, seed + attempt * 173, bounds);
 		if (trajectory) return trajectory;
 	}
 	return null;
