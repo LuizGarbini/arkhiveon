@@ -1,0 +1,73 @@
+import { expect, it } from "vitest";
+import { studioMapWalls } from "./studio-campaign-geometry";
+import { createDungeonDraft, DUNGEON_ROOM_COUNTS } from "./studio-dungeon";
+import { type Cell, tileAt } from "./studio-model";
+
+const directions = [
+	[1, 0],
+	[-1, 0],
+	[0, 1],
+	[0, -1],
+] as const;
+const keyOf = ({ col, row }: Cell) => `${col},${row}`;
+
+it("reproduz uma planta pela mesma semente e varia geometria e decoração", () => {
+	const draft = createDungeonDraft("crypt", 6, 159);
+	expect(createDungeonDraft("crypt", 6, 159)).toEqual(draft);
+	expect(createDungeonDraft("crypt", 6, 1179).tiles).not.toEqual(draft.tiles);
+	expect(createDungeonDraft("keep", 6, 159).tiles).toEqual(draft.tiles);
+	expect(createDungeonDraft("keep", 6, 159).props).not.toEqual(draft.props);
+});
+
+it("mantém todas as salas alcançáveis e posiciona portas nos vãos em diferentes tamanhos e sementes", () => {
+	for (const count of DUNGEON_ROOM_COUNTS) {
+		for (let seed = 0; seed < 40; seed++) {
+			const map = createDungeonDraft("crypt", count, seed);
+			const entry = tileAt(map.token, map);
+			const seen = new Set([keyOf(entry)]);
+			const cells = [entry];
+			expect(map.tiles[keyOf(entry)]).toBe("floor");
+			for (let i = 0; i < cells.length; i++) {
+				const { row, col } = cells[i];
+				for (const [dx, dy] of directions) {
+					const next = { row: row + dy, col: col + dx };
+					const key = keyOf(next);
+					const tile = map.tiles[key];
+					if (seen.has(key) || (tile !== "floor" && tile !== "door")) continue;
+					seen.add(key);
+					cells.push(next);
+				}
+			}
+			expect(seen.size).toBe(
+				Object.values(map.tiles).filter((tile) => tile !== "wall").length,
+			);
+			expect(map.effects).toHaveLength(count);
+			expect(
+				map.props.every(
+					({ point }) => map.tiles[keyOf(tileAt(point, map))] === "floor",
+				),
+			).toBe(true);
+
+			const doors = studioMapWalls(map, map.width, map.height).filter(
+				({ kind }) => kind === "door",
+			);
+			expect(doors.length).toBeGreaterThanOrEqual(2 * (count - 1));
+			for (const { x1, x2, y1, y2 } of doors) {
+				const col = Math.floor((x1 + x2) / 2);
+				const row = Math.floor((y1 + y2) / 2);
+				const horizontal = y1 === y2;
+				expect(map.tiles[`${col},${row}`]).toBe("door");
+				expect(
+					map.tiles[
+						`${col - (horizontal ? 1 : 0)},${row - (horizontal ? 0 : 1)}`
+					],
+				).toBe("wall");
+				expect(
+					map.tiles[
+						`${col + (horizontal ? 1 : 0)},${row + (horizontal ? 0 : 1)}`
+					],
+				).toBe("wall");
+			}
+		}
+	}
+});

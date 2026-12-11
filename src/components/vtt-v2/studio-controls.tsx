@@ -55,6 +55,7 @@ import {
 	type AssetCollection,
 	objectArt,
 } from "./studio-assets";
+import { DungeonCreator } from "./studio-dungeon-creator";
 import {
 	FINISH_STYLES,
 	type FinishStyle,
@@ -252,6 +253,7 @@ export function NewMapDialog({
 	maps,
 	current,
 	onTemplate,
+	onGenerate,
 	onOpen,
 	onImport,
 }: {
@@ -260,12 +262,13 @@ export function NewMapDialog({
 	maps: StudioMap[];
 	current: string;
 	onTemplate: (template: string) => void;
+	onGenerate: (map: StudioMap) => void;
 	onOpen: (map: StudioMap) => void;
 	onImport: () => void;
 }) {
 	const [query, setQuery] = useState("");
 	const [category, setCategory] = useState("Todos");
-	const [tab, setTab] = useState<"catalog" | "saved">("catalog");
+	const [tab, setTab] = useState<"catalog" | "saved" | "dungeon">("catalog");
 	const [page, setPage] = useState(0);
 	const deferred = useDeferredValue(query);
 	const filters = ["Todos", ...MAP_CATEGORIES];
@@ -306,6 +309,15 @@ export function NewMapDialog({
 					</Button>
 					<Button
 						type="button"
+						variant={tab === "dungeon" ? "default" : "outline"}
+						size="touch"
+						aria-pressed={tab === "dungeon"}
+						onClick={() => setTab(tab === "dungeon" ? "catalog" : "dungeon")}
+					>
+						Gerar dungeon
+					</Button>
+					<Button
+						type="button"
 						variant={tab === "saved" ? "default" : "outline"}
 						size="touch"
 						aria-pressed={tab === "saved"}
@@ -315,7 +327,9 @@ export function NewMapDialog({
 						{tab === "saved" ? "Voltar ao catálogo" : "Meus mapas"}
 					</Button>
 				</div>
-				{tab === "catalog" ? (
+				{tab === "dungeon" ? (
+					<DungeonCreator onOpen={onGenerate} />
+				) : tab === "catalog" ? (
 					<>
 						<fieldset className="grid gap-2 rounded-xl border border-border/70 p-3 sm:grid-cols-2">
 							<legend className="px-1 text-sm font-medium text-foreground">

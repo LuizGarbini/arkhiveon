@@ -1625,6 +1625,7 @@ function MapStudio() {
 				maps={maps}
 				current={map.id}
 				onTemplate={chooseTemplate}
+				onGenerate={(item) => openMap(item)}
 				onOpen={(item) => openMap(item, false)}
 				onImport={() => picker.current?.click()}
 			/>

@@ -288,7 +288,14 @@ export function MapCanvas({
 	);
 }
 
-export function MapThumbnail({ map }: { map: StudioMap }) {
+export function MapThumbnail({
+	map,
+	detailed = false,
+}: {
+	map: StudioMap;
+	detailed?: boolean;
+}) {
+	const scale = detailed ? Math.min(560 / map.width, 360 / map.height) : 1;
 	const canvas = useRef<HTMLCanvasElement>(null);
 	const textures = useImage(textureUrl);
 	const images = useObjectImages(map.props);
@@ -314,11 +321,42 @@ export function MapThumbnail({ map }: { map: StudioMap }) {
 			false,
 			terrain,
 		);
-		drawProps(ctx, map, images, "objects", width, height, false, null);
-		drawProps(ctx, map, images, "overhead", width, height, false, null);
-	}, [map, textures, images]);
+		if (detailed) {
+			paintOverlay(
+				ctx,
+				{
+					effects: map.effects,
+					layers: map.layers,
+					player: false,
+					token: null,
+					draft: [],
+					selected: null,
+					props: (layer) =>
+						drawProps(ctx, map, images, layer, width, height, false, null),
+				},
+				width,
+				height,
+				0,
+				false,
+			);
+		} else {
+			drawProps(ctx, map, images, "objects", width, height, false, null);
+			drawProps(ctx, map, images, "overhead", width, height, false, null);
+		}
+	}, [map, textures, images, detailed]);
 
-	return <canvas ref={canvas} width={420} height={280} />;
+	return (
+		<canvas
+			ref={canvas}
+			width={detailed ? Math.round(map.width * scale) : 420}
+			height={detailed ? Math.round(map.height * scale) : 280}
+			className={
+				detailed
+					? "block max-h-[min(43dvh,22rem)] max-w-full object-contain"
+					: undefined
+			}
+		/>
+	);
 }
 
 export async function renderStaticMap(map: StudioMap) {
