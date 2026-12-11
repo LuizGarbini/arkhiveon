@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+	cleanup,
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+} from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { VTTScene, VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
@@ -138,4 +144,49 @@ it("seleciona várias miniaturas por toque e envia uma movimentação conjunta a
 		[280, 120],
 		[360, 200],
 	]);
+});
+
+it("copia a formação no teclado e usa o fluxo da mesa para colar e excluir", async () => {
+	const store = useVTTStore.getState();
+	store.setActiveSceneId(scene.id);
+	store.setIsGM(true);
+	store.setTokens([hero, guard]);
+	store.setSelectedTokenIds([hero.id, guard.id]);
+	const paste = vi.fn().mockResolvedValue(true);
+	const confirmDelete = vi.fn();
+
+	render(
+		<>
+			<input aria-label="Anotações" />
+			<VTTScene3D
+				scene={scene}
+				userId="gm"
+				authorName={null}
+				characterOwners={[]}
+				avatars={new Map()}
+				onUpdateToken={vi.fn()}
+				onPasteTokens={paste}
+				onRequestDeleteTokens={confirmDelete}
+				onBroadcastMove={vi.fn()}
+				onBroadcastTemplate={vi.fn()}
+			/>
+		</>,
+	);
+	await screen.findByRole("button", { name: "Selecionar batedora" });
+	const input = screen.getByLabelText("Anotações");
+	input.focus();
+	fireEvent.keyDown(input, { key: "c", ctrlKey: true });
+	fireEvent.keyDown(input, { key: "Delete" });
+	expect(useVTTStore.getState().tokenClipboard).toBeNull();
+	expect(confirmDelete).not.toHaveBeenCalled();
+
+	input.blur();
+	fireEvent.keyDown(document.body, { key: "c", ctrlKey: true });
+	expect(useVTTStore.getState().tokenClipboard?.tokens).toHaveLength(2);
+	fireEvent.keyDown(document.body, { key: "v", ctrlKey: true });
+	await waitFor(() => expect(paste).toHaveBeenCalledTimes(1));
+	expect(paste.mock.calls[0][0]).toHaveLength(2);
+	fireEvent.keyDown(document.body, { key: "Delete" });
+	expect(confirmDelete).toHaveBeenCalledTimes(1);
+	expect(useVTTStore.getState().tokens).toEqual([hero, guard]);
 });

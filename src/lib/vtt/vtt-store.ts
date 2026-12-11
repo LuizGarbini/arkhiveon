@@ -157,7 +157,11 @@ interface VTTState {
 	tokens: VTTToken[];
 	selectedTokenIds: string[];
 	/** Cópia interna do Ctrl/Cmd+C. Não é a área de transferência do sistema. */
-	tokenClipboard: CopiedToken[] | null;
+	tokenClipboard: {
+		tokens: CopiedToken[];
+		campaignId: string;
+		userId: string;
+	} | null;
 	tokenSheets: Record<string, TokenSheetRow>;
 	activeTokenIdForMenu: string | null;
 	/** Token com status sob o ponteiro (Tooltip do DS sobre o canvas). */
@@ -256,7 +260,7 @@ interface VTTState {
 	setTokenTargetPositions: (moves: readonly DragMove[]) => void;
 	removeToken: (tokenId: string) => void;
 	setSelectedTokenIds: (ids: string[]) => void;
-	setTokenClipboard: (clipboard: CopiedToken[] | null) => void;
+	setTokenClipboard: (clipboard: VTTState["tokenClipboard"]) => void;
 	toggleSelectTokenId: (id: string, multiSelect?: boolean) => void;
 	setActiveTokenIdForMenu: (id: string | null) => void;
 	setHoveredStatusTokenId: (id: string | null) => void;

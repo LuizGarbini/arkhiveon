@@ -8,6 +8,12 @@ import {
 	useState,
 } from "react";
 import { Button } from "@/components/ui/button";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { showToast } from "@/components/ui/toast";
 import type { StudioArea } from "@/components/vtt-v2/studio-areas";
 import type { StudioCameraMode } from "@/components/vtt-v2/studio-camera-angle";
@@ -70,6 +76,10 @@ import { useVTTScene3DFog } from "./use-vtt-scene-3d-fog";
 import { useVTTScene3DRuler } from "./use-vtt-scene-3d-ruler";
 import { useVTTSceneDiscoveries } from "./use-vtt-scene-discoveries";
 import { useVTTScenePassages } from "./use-vtt-scene-passages";
+import {
+	type PasteTokens,
+	useVTTTokenClipboard,
+} from "./use-vtt-token-clipboard";
 import { VTTBoardAttacks } from "./vtt-board-attacks";
 import { VTTBoardHp, type WriteBoardToken } from "./vtt-board-hp";
 import { VTTInitiativeStrip } from "./vtt-initiative-strip";
@@ -105,6 +115,8 @@ export function VTTScene3D({
 	characterOwners,
 	avatars,
 	onUpdateToken,
+	onPasteTokens,
+	onRequestDeleteTokens,
 	onBroadcastMove,
 	onBroadcastTemplate,
 	onBroadcastPing,
@@ -123,6 +135,8 @@ export function VTTScene3D({
 	characterOwners: readonly VTTCharacterOwner[];
 	avatars: ReadonlyMap<string, string | null>;
 	onUpdateToken: WriteBoardToken;
+	onPasteTokens?: PasteTokens;
+	onRequestDeleteTokens?: () => void;
 	onBroadcastMove: (moves: DragMove[]) => void;
 	onBroadcastTemplate: (template: VTTSpellTemplate, placed: true) => void;
 	onBroadcastPing?: (ping: VTTPingEvent) => void;
@@ -330,6 +344,45 @@ export function VTTScene3D({
 			? attack
 			: null;
 	const pickingTarget = activeAttack?.phase === "map";
+	const clipboard = useVTTTokenClipboard({
+		scene,
+		userId,
+		onPaste: onPasteTokens,
+		onRequestDelete: onRequestDeleteTokens,
+		listen: true,
+		enabled:
+			!previewing &&
+			!pickingTarget &&
+			!addingToGroup &&
+			!discoveries.isPlacing &&
+			!passages.isPlacing,
+	});
+	const tokenActions = clipboard.canManage &&
+		(onPasteTokens || onRequestDeleteTokens) && (
+			<DropdownMenu>
+				<DropdownMenuTrigger
+					render={<Button size="touch" variant="ghost" className="shrink-0" />}
+				>
+					Mais
+				</DropdownMenuTrigger>
+				<DropdownMenuContent align="end" side="top" className="min-w-44">
+					<DropdownMenuItem onClick={clipboard.copy}>Copiar</DropdownMenuItem>
+					{clipboard.canPaste && (
+						<DropdownMenuItem onClick={clipboard.paste}>
+							Colar tokens
+						</DropdownMenuItem>
+					)}
+					{onRequestDeleteTokens && (
+						<DropdownMenuItem
+							variant="destructive"
+							onClick={onRequestDeleteTokens}
+						>
+							Excluir seleção…
+						</DropdownMenuItem>
+					)}
+				</DropdownMenuContent>
+			</DropdownMenu>
+		);
 	const mapObjectIds = new Set(
 		activeAttack
 			? tokens.filter(({ layer }) => layer === "map").map(({ id }) => id)
@@ -981,6 +1034,16 @@ export function VTTScene3D({
 
 	return (
 		<>
+			{tool === "select" && !active && clipboard.canPaste && (
+				<Button
+					size="touch"
+					variant="secondary"
+					className="absolute bottom-[4.25rem] left-3 z-20"
+					onClick={clipboard.paste}
+				>
+					Colar tokens
+				</Button>
+			)}
 			{discoveries.ui}
 			{!discoveries.isPlacing && passages.controls}
 			{passages.dialog}
@@ -1190,6 +1253,7 @@ export function VTTScene3D({
 							Editar grupo
 						</Button>
 					)}
+					{!touchMove && tokenActions}
 				</div>
 			) : tool === "select" && active ? (
 				<div className="absolute inset-x-3 bottom-[4.25rem] z-20 mx-auto flex w-fit max-w-full min-w-0 flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card/95 p-1.5 shadow-md backdrop-blur-md sm:gap-3">
@@ -1319,6 +1383,7 @@ export function VTTScene3D({
 										Selecionar grupo
 									</Button>
 								)}
+							{tokenActions}
 							<VTTBoardHp
 								campaignId={scene.campaignId}
 								key={activeToken.id}

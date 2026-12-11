@@ -17,7 +17,6 @@ import { useAuth } from "@/lib/auth";
 import { useRPGStore } from "@/lib/store";
 import { playPingAudio } from "@/lib/vtt/audio";
 import {
-	characterSheetOwnsHp,
 	readLinkedSheetHp,
 	resolveTokenHp,
 	selectLinkedSheetHpStamp,
@@ -150,18 +149,11 @@ import {
 	canRemoveSpellTemplate,
 	shouldDeleteSelectedTemplate,
 } from "@/lib/vtt/template-permissions";
-import { shouldConfirmTokenDelete } from "@/lib/vtt/token-actions";
 import {
 	shownTokenAvatarUrl,
 	tokenAvatarCoverScale,
 	tokenAvatarMapKey,
 } from "@/lib/vtt/token-avatar";
-import {
-	buildTokenClipboard,
-	type PastedToken,
-	planTokenPaste,
-	tokenClipboardAction,
-} from "@/lib/vtt/token-clipboard";
 import {
 	dragGhostShowsInitials,
 	tokenInitialsFontSize,
@@ -207,7 +199,6 @@ import {
 	trackRightPress,
 	translateMembers,
 } from "@/lib/vtt/token-selection";
-import { tokenSheetCharacter } from "@/lib/vtt/token-sheet";
 import {
 	keyboardMovers,
 	moveBlocked,
@@ -279,6 +270,10 @@ import {
 	type VTTWall,
 	type WallPoint,
 } from "@/lib/vtt/walls";
+import {
+	type PasteTokens,
+	useVTTTokenClipboard,
+} from "./use-vtt-token-clipboard";
 import { VTTPlanDiscoveries } from "./vtt-plan-discoveries";
 
 function readFullName(metadata: unknown): string {
@@ -388,9 +383,7 @@ interface VTTCanvasProps {
 		updates: Partial<VTTToken>,
 	) => Promise<unknown>;
 	/** Cola os tokens já deslocados. A persistência é o insert do spawn. */
-	onPasteTokens?: (
-		spawns: readonly PastedToken[],
-	) => Promise<boolean | undefined>;
+	onPasteTokens?: PasteTokens;
 	onRequestDeleteTokens?: () => void;
 	onBroadcastDrag?: (tokenId: string, x: number, y: number) => void;
 	onBroadcastCursor?: (x: number, y: number) => void;
@@ -756,11 +749,14 @@ export function VTTCanvas({
 	onBroadcastRulerRef.current = onBroadcastRuler;
 	const onUpdateTokenRef = useRef(onUpdateToken);
 	onUpdateTokenRef.current = onUpdateToken;
-	const onPasteTokensRef = useRef(onPasteTokens);
-	onPasteTokensRef.current = onPasteTokens;
-	const requestDeleteTokensRef = useRef(onRequestDeleteTokens);
-	requestDeleteTokensRef.current = onRequestDeleteTokens;
-	const pasteQueueRef = useRef(Promise.resolve());
+	const { handleShortcut } = useVTTTokenClipboard({
+		scene,
+		userId: user?.id,
+		onPaste: onPasteTokens,
+		onRequestDelete: onRequestDeleteTokens,
+	});
+	const tokenShortcutRef = useRef(handleShortcut);
+	tokenShortcutRef.current = handleShortcut;
 	// Régua: aperto em andamento (clique vs. arrasto) e o último clique (duplo).
 	const rulerPressRef = useRef<{
 		x: number;
@@ -2874,78 +2870,7 @@ export function VTTCanvas({
 			if (e.code === "AltLeft" || e.code === "AltRight") {
 				isAltHeldRef.current = true;
 			}
-			const liveKeys = useVTTStore.getState();
-			const clipAction = tokenClipboardAction(e, {
-				canManage: liveKeys.isGM || liveKeys.isCoGM,
-				selectedCount: liveKeys.selectedTokenIds.length,
-				clipboardCount: liveKeys.tokenClipboard?.length ?? 0,
-			});
-			if (clipAction === "copy") {
-				const characters = useRPGStore.getState().characters;
-				const copied = buildTokenClipboard(
-					liveKeys.selectedTokenIds,
-					liveKeys.tokens,
-					(characterId) =>
-						characterSheetOwnsHp(
-							characters.find((character) => character.id === characterId),
-						),
-					(token) => {
-						const clone = liveKeys.tokenSheets?.[token.id];
-						if (clone) return tokenSheetCharacter(clone);
-						return characters.find(
-							(character) => character.id === token.characterId,
-						);
-					},
-				);
-				if (copied.length > 0) {
-					e.preventDefault();
-					liveKeys.setTokenClipboard(copied);
-				}
-				return;
-			}
-			if (clipAction === "paste" && scene && onPasteTokensRef.current) {
-				e.preventDefault();
-				const grid = {
-					gridType: scene.gridType,
-					gridSize: scene.gridSize,
-					origin: gridOrigin,
-					bounds: { width: scene.width, height: scene.height },
-				};
-				pasteQueueRef.current = pasteQueueRef.current
-					.then(async () => {
-						const live = useVTTStore.getState();
-						const clip = live.tokenClipboard;
-						if (!clip || clip.length === 0 || live.activeSceneId !== scene.id)
-							return;
-						const plan = planTokenPaste(clip, live.tokens, grid);
-						if (plan.spawns.length === 0) return;
-						const paste = onPasteTokensRef.current;
-						if (!paste) return;
-						if ((await paste(plan.spawns)) !== false) {
-							const latest = useVTTStore.getState();
-							if (latest.tokenClipboard === clip)
-								latest.setTokenClipboard(plan.nextClipboard);
-						}
-					})
-					.catch(() => {
-						// Quem grava já mostrou o erro. A área interna fica onde estava.
-					});
-				return;
-			}
-			if (
-				(liveKeys.isGM || liveKeys.isCoGM) &&
-				requestDeleteTokensRef.current &&
-				shouldConfirmTokenDelete({
-					key: e.key,
-					tool: activeTool,
-					blocked: blocked || typing,
-					count: liveKeys.selectedTokenIds.length,
-				})
-			) {
-				e.preventDefault();
-				if (!e.repeat) requestDeleteTokensRef.current();
-				return;
-			}
+			if (tokenShortcutRef.current(e)) return;
 			// Tool shortcuts (V/H/R/G/T/F) live in VTTToolbar; only Escape here.
 			if (typing) return;
 			// Setas: movem os tokens selecionados uma casa (juntos, se forem vários),

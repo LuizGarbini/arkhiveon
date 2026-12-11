@@ -2476,6 +2476,8 @@ function VTTSession() {
 					characterOwners={characterOwners}
 					avatars={tokenAvatars}
 					onUpdateToken={handleUpdateToken}
+					onPasteTokens={handlePasteTokens}
+					onRequestDeleteTokens={requestDeleteTokens}
 					onBroadcastMove={handleBroadcastDragBatch}
 					onBroadcastTemplate={handleBroadcastTemplate}
 					onBroadcastPing={handleBroadcastPing}
