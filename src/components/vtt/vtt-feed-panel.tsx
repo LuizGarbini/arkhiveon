@@ -1060,10 +1060,11 @@ export function VTTFeedPanel() {
 				}}
 				title="Rolagens e chat"
 				aria-label="Rolagens e chat"
+				className="grid-cols-[minmax(0,1fr)]"
 			>
 				<div
 					data-testid="feed-panel"
-					className="flex min-h-0 flex-1 flex-col gap-3"
+					className="flex min-h-0 min-w-0 flex-1 flex-col gap-3"
 				>
 					{isGM && status === "ready" && campaignId && (
 						<div className="flex justify-end">
