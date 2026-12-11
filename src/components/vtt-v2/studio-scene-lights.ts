@@ -1,30 +1,9 @@
 import * as THREE from "three";
-import type { VTTLightSource } from "@/lib/vtt/light-zones";
-import { visibilityPolygon } from "@/lib/vtt/vision";
-import { blockingWalls, type VTTWall, type WallPoint } from "@/lib/vtt/walls";
+import { lightFootprint, type VTTLightSource } from "@/lib/vtt/light-zones";
+import type { VTTWall, WallPoint } from "@/lib/vtt/walls";
 import { glowTexture } from "./harbor-materials";
 
 type LightBounds = { width: number; top: number; bottom: number };
-
-export function studioLightFootprint(
-	source: VTTLightSource,
-	walls: readonly VTTWall[],
-	bounds: LightBounds,
-) {
-	const { width, top, bottom } = bounds;
-	return visibilityPolygon(
-		source,
-		source.radius,
-		[
-			...blockingWalls(walls),
-			{ x1: 0, y1: top, x2: width, y2: top },
-			{ x1: 0, y1: bottom, x2: width, y2: bottom },
-			{ x1: 0, y1: top, x2: 0, y2: bottom },
-			{ x1: width, y1: top, x2: width, y2: bottom },
-		],
-		48,
-	);
-}
 
 export function mountStudioSceneLights(
 	scene: THREE.Scene,
@@ -105,6 +84,7 @@ export function mountStudioSceneLights(
 		const wall = source.source === "sconce";
 		const point = project(source);
 		const support = new THREE.Group();
+		support.userData.lightSourceId = source.id;
 		support.position.copy(point);
 		support.scale.setScalar(cell);
 		root.add(support);
@@ -224,7 +204,7 @@ export function mountStudioSceneLights(
 		walls: readonly VTTWall[],
 	) {
 		if (!entry.base) return;
-		const edge = studioLightFootprint(entry.source, walls, bounds).map(project);
+		const edge = lightFootprint(entry.source, walls, bounds).map(project);
 		const positions: number[] = [];
 		for (let index = 0; index < edge.length; index++) {
 			const a = edge[index];
@@ -307,6 +287,21 @@ export function mountStudioSceneLights(
 						Math.min(18, 2 + entry.maxRadius * 1.65) *
 						(1 + heat * 0.1);
 			}
+		},
+		hit(ray: THREE.Raycaster) {
+			const fixtures = [...entries.values()].map(({ support }) => support);
+			const intersections = ray.intersectObjects(fixtures);
+			for (const intersection of intersections) {
+				for (
+					let node: THREE.Object3D | null = intersection.object;
+					node && node !== root;
+					node = node.parent
+				) {
+					if (typeof node.userData.lightSourceId === "string")
+						return node.userData.lightSourceId;
+				}
+			}
+			return null;
 		},
 		get animating() {
 			return animated;

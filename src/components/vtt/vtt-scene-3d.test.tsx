@@ -16,6 +16,11 @@ import type { LightLevel } from "@/lib/vtt/vision";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { VTTScene3D } from "./vtt-scene-3d";
 
+const lightSync = vi.hoisted(() => ({ create: vi.fn() }));
+vi.mock("@/lib/vtt/light-zone-sync", () => ({
+	createLightZone: lightSync.create,
+}));
+
 vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 	default: ({
 		scene,
@@ -450,4 +455,56 @@ it("reflete o acendimento e a remoção de luzes na mesma vista 3D", async () =>
 	expect(light.textContent).toBe("dark:torch=dark");
 	act(() => useVTTStore.setState({ lightZones: [] }));
 	expect(light.textContent).toBe("dark:");
+});
+
+it("marca a arandela na parede e só grava depois de confirmar", async () => {
+	lightSync.create.mockResolvedValue("saved-sconce");
+	useVTTStore.setState({
+		activeTool: "light",
+		activeSceneId: scene.id,
+		isGM: true,
+		lightDrawShape: "sconce",
+		lightZonesStatus: "ready",
+		wallsStatus: "ready",
+		walls: [
+			{ id: "wall", sceneId: scene.id, x1: 400, y1: 50, x2: 400, y2: 350 },
+		],
+	});
+	render(
+		<VTTScene3D
+			scene={scene}
+			userId="gm"
+			authorName="Mestre"
+			avatars={new Map()}
+			characterOwners={[]}
+			onUpdateToken={vi.fn()}
+			onBroadcastMove={vi.fn()}
+			onBroadcastTemplate={vi.fn()}
+		/>,
+	);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Célula de origem" }),
+	);
+	expect(
+		screen.getByText("Coloque a arandela perto de uma parede."),
+	).toBeTruthy();
+	fireEvent.click(screen.getByRole("button", { name: "Célula de destino" }));
+	expect(lightSync.create).not.toHaveBeenCalled();
+	expect(screen.getByTestId("areas").textContent).toContain("mira");
+	fireEvent.click(screen.getByRole("button", { name: "Aumentar alcance" }));
+	expect(screen.getByText("Arandela · 5 casas")).toBeTruthy();
+	fireEvent.click(screen.getByRole("button", { name: "Colocar luz" }));
+	await act(async () => {});
+	expect(lightSync.create).toHaveBeenCalledExactlyOnceWith(
+		{
+			shape: "circle",
+			source: "sconce",
+			x: 414,
+			y: 125,
+			radius: 500,
+			mountAngle: -0,
+		},
+		"bright",
+	);
+	expect(useVTTStore.getState().selectedLightZoneId).toBe("saved-sconce");
 });

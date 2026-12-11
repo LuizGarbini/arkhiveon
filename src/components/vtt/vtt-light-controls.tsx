@@ -139,8 +139,10 @@ function GroupCaption({ children }: { children: string }) {
 export function VTTLightControls({
 	scene,
 	onUpdateScene,
+	view3D = false,
 }: {
 	scene: VTTScene | null | undefined;
+	view3D?: boolean;
 	onUpdateScene?: (sceneId: string, updates: Partial<VTTScene>) => unknown;
 }) {
 	const isGM = useVTTStore((s) => s.isGM);
@@ -158,7 +160,13 @@ export function VTTLightControls({
 	if (!isGM || activeTool !== "light" || !scene) return null;
 
 	const sceneLight = toLightLevel(scene.lightLevel);
-	const selected = zones.find((z) => z.id === selectedId) ?? null;
+	const selected =
+		zones.find(
+			(z) =>
+				z.id === selectedId &&
+				z.sceneId === scene.id &&
+				(!view3D || isLightSource(z)),
+		) ?? null;
 	const exploring = Boolean(scene.fogEnabled && scene.fogExploration);
 
 	return (
@@ -176,6 +184,7 @@ export function VTTLightControls({
 			status={status}
 			draftLength={draftLength}
 			exploring={exploring}
+			view3D={view3D}
 		/>
 	);
 }
@@ -194,6 +203,7 @@ function OptionsBody({
 	status,
 	draftLength,
 	exploring,
+	view3D,
 }: {
 	scene: VTTScene;
 	sceneLight: LightLevel;
@@ -208,6 +218,7 @@ function OptionsBody({
 	status: string;
 	draftLength: number;
 	exploring: boolean;
+	view3D: boolean;
 }) {
 	const [pendingSourceId, setPendingSourceId] = useState<string | null>(null);
 	const sourceMode = isLightSourceMode(drawShape);
@@ -264,7 +275,11 @@ function OptionsBody({
 								Posicione a arandela no lado da parede que quer iluminar
 							</span>
 						) : sourceMode ? (
-							<span>Toque para colocar ou arraste para definir o alcance</span>
+							<span>
+								{view3D
+									? "Marque a posição e confirme o alcance"
+									: "Toque para colocar ou arraste para definir o alcance"}
+							</span>
 						) : null}
 						<span className="flex items-center gap-1 [@media(hover:none)]:hidden">
 							<Kbd>Esc</Kbd> cancela
@@ -297,7 +312,7 @@ function OptionsBody({
 					<button
 						type="button"
 						key={id}
-						title={`${LIGHT_SHAPE_LABEL[id]}: ${hint}`}
+						title={`${LIGHT_SHAPE_LABEL[id]}: ${view3D && isLightSourceMode(id) ? "Marque o ponto e ajuste o alcance" : hint}`}
 						aria-label={LIGHT_SHAPE_LABEL[id]}
 						aria-pressed={drawShape === id}
 						onClick={() => setDrawShape(id)}
@@ -311,7 +326,7 @@ function OptionsBody({
 					</button>
 				))}
 			</VTTSegmented>
-			{!sourceMode && (
+			{!sourceMode && !view3D && (
 				<VTTSegmented legend="Luz da nova área" className="max-sm:w-full">
 					<GroupCaption>Nova</GroupCaption>
 					<LevelButtons

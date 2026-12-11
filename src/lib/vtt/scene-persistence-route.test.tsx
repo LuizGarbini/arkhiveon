@@ -248,6 +248,28 @@ it("abre a estalagem publicada para o jogador e remove o ambiente quando o mestr
 	);
 });
 
+it("mantém a vista 3D ao editar fontes e abre a planta para formas de área", async () => {
+	mock.mapImage = "https://example.com/map.webp";
+	render(
+		<ToastProvider>
+			<Page />
+		</ToastProvider>,
+	);
+	fireEvent.click(await screen.findByRole("button", { name: "Vista 3D" }));
+	await screen.findByText("Tabuleiro 3D de campanha");
+
+	act(() => {
+		const table = useVTTStore.getState();
+		table.setLightDrawShape("sconce");
+		table.setActiveTool("light");
+	});
+	expect(screen.getByText("Tabuleiro 3D de campanha")).toBeTruthy();
+	act(() => useVTTStore.getState().setLightDrawShape("circle"));
+	expect(screen.queryByText("Tabuleiro 3D de campanha")).toBeNull();
+	act(() => useVTTStore.getState().setLightDrawShape("steady"));
+	await screen.findByText("Tabuleiro 3D de campanha");
+});
+
 it("volta à planta quando a névoa é ativada pelo mestre durante a vista 3D", async () => {
 	mock.viewer = true;
 	mock.mapImage = "https://example.com/map.webp";

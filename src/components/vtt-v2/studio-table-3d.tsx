@@ -33,6 +33,7 @@ type BoardState = {
 	onPoint: (point: WallPoint, pointerType?: string) => void;
 	onToken: (id: string) => void;
 	onHover?: (point: WallPoint | null) => void;
+	onLight?: (id: string) => void;
 	areas?: readonly StudioArea[];
 	movePreview?: StudioMovePreview | null;
 	lights?: readonly VTTLightSource[];
@@ -647,6 +648,13 @@ function mountBoard(
 		)
 			return;
 		readPointer(event);
+		if (current.onLight) {
+			const light = sceneLights.hit(ray);
+			if (light) {
+				current.onLight(light);
+				return;
+			}
+		}
 		const hit = ray.intersectObjects(
 			[...tokens.values()].filter((group) => group.visible),
 		)[0];

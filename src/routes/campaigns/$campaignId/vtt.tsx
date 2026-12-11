@@ -71,6 +71,7 @@ import {
 	loadLightZones,
 	subscribeLightZoneChanges,
 } from "@/lib/vtt/light-zone-sync";
+import { isLightSourceMode } from "@/lib/vtt/light-zones";
 import { useMoveStore } from "@/lib/vtt/move-store";
 import { subscribeMoves } from "@/lib/vtt/move-sync";
 import { useNotesStore } from "@/lib/vtt/notes-store";
@@ -207,6 +208,7 @@ function VTTSession() {
 	);
 	const [sceneIn3D, setSceneIn3D] = useState<string | null>(null);
 	const activeTableTool = useVTTStore((s) => s.activeTool);
+	const lightDrawShape = useVTTStore((s) => s.lightDrawShape);
 	function closeStudioImport() {
 		setStudioImportId(null);
 		forgetStudioDraft(campaignId);
@@ -2230,12 +2232,17 @@ function VTTSession() {
 		null;
 	const canUse3D =
 		currentActiveScene && canViewCampaign3D(currentActiveScene, isGM);
+	const canEditLightsIn3D =
+		isGM &&
+		activeTableTool === "light" &&
+		(lightDrawShape === "select" || isLightSourceMode(lightDrawShape));
 	const show3D =
 		canUse3D &&
 		sceneIn3D === currentActiveScene.id &&
 		(activeTableTool === "select" ||
 			activeTableTool === "pan" ||
-			activeTableTool === "template");
+			activeTableTool === "template" ||
+			canEditLightsIn3D);
 	const activeTokenForMenu =
 		tokens.find(
 			(t) =>
@@ -2297,7 +2304,7 @@ function VTTSession() {
 			{/* Left Floating Toolbar */}
 			{currentActiveScene && (
 				<>
-					<VTTToolbar />
+					<VTTToolbar in3D={Boolean(show3D)} />
 					<VTTCombatPanel />
 					<VTTFeedPanel />
 					<VTTLiveDice
@@ -2331,6 +2338,7 @@ function VTTSession() {
 			<VTTLightControls
 				scene={currentActiveScene}
 				onUpdateScene={handleUpdateScene}
+				view3D={Boolean(show3D)}
 			/>
 
 			<VTTGMTableBar
@@ -2481,7 +2489,8 @@ function VTTSession() {
 										const state = useVTTStore.getState();
 										state.setActiveTokenIdForMenu(null);
 										setSceneIn3D(show3D ? null : currentActiveScene.id);
-										if (!show3D) state.setActiveTool("select");
+										if (!show3D && !canEditLightsIn3D)
+											state.setActiveTool("select");
 									},
 								}
 							: undefined

@@ -4,8 +4,9 @@ import {
 	pointInPolygon,
 	toLightLevel,
 	type VisionSegment,
+	visibilityPolygon,
 } from "./vision";
-import { isOpenable, pointOnWall, type VTTWall } from "./walls";
+import { blockingWalls, isOpenable, pointOnWall, type VTTWall } from "./walls";
 
 /**
  * Áreas de luz da cena (pura, sem React nem banco). O mestre marca áreas com
@@ -126,6 +127,26 @@ export function sourceFromDrag(
 		source,
 		...(mount && { mountAngle: mount.angle }),
 	};
+}
+
+export function lightFootprint(
+	source: Pick<VTTLightSource, "x" | "y" | "radius">,
+	walls: readonly VTTWall[],
+	bounds: { width: number; top: number; bottom: number },
+) {
+	const { width, top, bottom } = bounds;
+	return visibilityPolygon(
+		source,
+		source.radius,
+		[
+			...blockingWalls(walls),
+			{ x1: 0, y1: top, x2: width, y2: top },
+			{ x1: 0, y1: bottom, x2: width, y2: bottom },
+			{ x1: 0, y1: top, x2: 0, y2: bottom },
+			{ x1: width, y1: top, x2: width, y2: bottom },
+		],
+		48,
+	);
 }
 
 export const MAX_ZONES_PER_SCENE = 200;

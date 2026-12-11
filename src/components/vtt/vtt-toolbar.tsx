@@ -36,6 +36,7 @@ import {
 } from "@/lib/vtt/combat-store";
 import { TOOLBAR_WITH_GRID_BAR_CLASS } from "@/lib/vtt/grid-bar-layout";
 import { handleLightKey } from "@/lib/vtt/light-zone-sync";
+import { isLightSourceMode } from "@/lib/vtt/light-zones";
 import { useMoveStore } from "@/lib/vtt/move-store";
 import { useNotesStore } from "@/lib/vtt/notes-store";
 import { flushAllNotes } from "@/lib/vtt/notes-sync";
@@ -94,7 +95,19 @@ function openRightPanel(panel: "combat" | "feed" | "moves" | "notes") {
 	if (panel !== "moves" || open) moves.focusMove(null);
 }
 
-export function VTTToolbar() {
+function openLightTool(in3D: boolean) {
+	const state = useVTTStore.getState();
+	if (
+		in3D &&
+		state.lightDrawShape !== "select" &&
+		!isLightSourceMode(state.lightDrawShape)
+	) {
+		state.setLightDrawShape("select");
+	}
+	state.setActiveTool("light");
+}
+
+export function VTTToolbar({ in3D = false }: { in3D?: boolean }) {
 	const activeTool = useVTTStore((s) => s.activeTool);
 	const setActiveTool = useVTTStore((s) => s.setActiveTool);
 	const activeLayer = useVTTStore((s) => s.activeLayer);
@@ -265,7 +278,7 @@ export function VTTToolbar() {
 			if (key === "g") setActiveTool("ping");
 			if (key === "t") setActiveTool("template");
 			if (key === "w" && isGM && !wallDisabledReason) setActiveTool("wall");
-			if (key === "l" && isGM) setActiveTool("light");
+			if (key === "l" && isGM) openLightTool(in3D);
 			if (key === "f" && isGM) {
 				setActiveTool("fog");
 				setShowFogControls(true);
@@ -274,7 +287,7 @@ export function VTTToolbar() {
 
 		window.addEventListener("keydown", handleKeyDown);
 		return () => window.removeEventListener("keydown", handleKeyDown);
-	}, [isGM, setActiveTool, setShowFogControls, wallDisabledReason]);
+	}, [in3D, isGM, setActiveTool, setShowFogControls, wallDisabledReason]);
 
 	const tools: {
 		id: VTTTool;
@@ -392,15 +405,13 @@ export function VTTToolbar() {
 								setShowFogControls(true);
 							}}
 						/>
-						{/* Luz: áreas de luz do dia, penumbra e escuridão (desenhar pede mouse
-						    ou toque preciso, então some no celular, como a Parede). */}
-						{!isMobile && (
+						{(!isMobile || in3D) && (
 							<ToolbarButton
 								label="Luz"
 								shortcut="L"
 								icon={Sun}
 								active={activeTool === "light"}
-								onClick={() => setActiveTool("light")}
+								onClick={() => openLightTool(in3D)}
 							/>
 						)}
 						{/* Celular: só visualização (o mestre vê as paredes no mapa; o

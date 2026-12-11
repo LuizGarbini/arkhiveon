@@ -1,7 +1,6 @@
 import { expect, it } from "vitest";
-import type { VTTLightSource } from "@/lib/vtt/light-zones";
+import { lightFootprint, type VTTLightSource } from "@/lib/vtt/light-zones";
 import type { VTTWall } from "@/lib/vtt/walls";
-import { studioLightFootprint } from "./studio-scene-lights";
 
 it("interrompe o brilho na porta fechada e o estende quando a mesma porta abre", () => {
 	const source: VTTLightSource = {
@@ -25,7 +24,7 @@ it("interrompe o brilho na porta fechada e o estende quando a mesma porta abre",
 	};
 	const bounds = { width: 300, top: 0, bottom: 200 };
 	const maxX = (walls: VTTWall[]) =>
-		Math.max(...studioLightFootprint(source, walls, bounds).map(({ x }) => x));
+		Math.max(...lightFootprint(source, walls, bounds).map(({ x }) => x));
 	expect(maxX([door])).toBeCloseTo(130);
 	expect(maxX([{ ...door, isOpen: true }])).toBeCloseTo(180);
 });

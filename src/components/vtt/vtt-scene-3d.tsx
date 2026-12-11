@@ -49,6 +49,7 @@ import {
 	type WallPoint,
 } from "@/lib/vtt/walls";
 import { VTTInitiativeStrip } from "./vtt-initiative-strip";
+import { useVTTScene3DLightTool } from "./vtt-scene-3d-light-tool";
 
 const Board = lazy(() => import("@/components/vtt-v2/studio-table-3d"));
 
@@ -146,6 +147,11 @@ export function VTTScene3D({
 	const lights = useMemo(
 		() => campaign3DLights(scene, lightZones),
 		[scene, lightZones],
+	);
+	const lightTool = useVTTScene3DLightTool(
+		scene,
+		layout?.walls ?? walls,
+		lights,
 	);
 	const displayTokens = useMemo(
 		() => campaign3DTokens(scene, tokens, isGM, avatars, linkedSheetHp),
@@ -362,6 +368,10 @@ export function VTTScene3D({
 	function choosePoint(point: WallPoint, pointerType?: string) {
 		const view = useVTTStore.getState();
 		if (view.activeSceneId !== scene.id) return;
+		if (view.activeTool === "light") {
+			lightTool.choosePoint(point);
+			return;
+		}
 		if (view.activeTool === "template") {
 			const snapped = templatePoint(point);
 			if (!snapped) return;
@@ -495,13 +505,16 @@ export function VTTScene3D({
 					areas={
 						draft
 							? [...placedAreas, toArea(draft, scene.gridSize, true)]
-							: placedAreas
+							: lightTool.preview
+								? [...placedAreas, lightTool.preview]
+								: placedAreas
 					}
 					cue={null}
 					movePreview={movePreview}
 					lights={lights}
 					ambientLight={toLightLevel(scene.lightLevel)}
 					onPoint={choosePoint}
+					onLight={lightTool.onLight}
 					onHover={
 						(tool === "template" && origin && !target) || movableToken
 							? previewPoint
@@ -509,7 +522,7 @@ export function VTTScene3D({
 					}
 					onToken={(id) => {
 						const live = useVTTStore.getState().activeTool;
-						if (live === "template") {
+						if (live === "template" || live === "light") {
 							const token = displayTokens.find((item) => item.id === id);
 							if (token) choosePoint(token.point);
 							return;
@@ -519,7 +532,9 @@ export function VTTScene3D({
 					className="absolute inset-0 h-full w-full rounded-none border-0"
 				/>
 			</Suspense>
-			{tool === "template" ? (
+			{tool === "light" ? (
+				lightTool.panel
+			) : tool === "template" ? (
 				<div className="absolute inset-x-12 bottom-[4.25rem] z-20 mx-auto flex w-fit max-w-[calc(100%-6rem)] flex-wrap items-center justify-center gap-2 rounded-xl border border-border/70 bg-card/95 p-2">
 					<output className="px-1 text-center text-xs text-muted-foreground">
 						{!origin
