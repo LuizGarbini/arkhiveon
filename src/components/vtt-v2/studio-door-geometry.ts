@@ -1,0 +1,100 @@
+import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+
+const archBase = 0.76;
+const archRise = 0.24;
+
+function extrude(outline: readonly THREE.Vector2[], depth: number) {
+	return new THREE.ExtrudeGeometry(new THREE.Shape([...outline]), {
+		depth,
+		bevelEnabled: false,
+	}).translate(0, 0, -depth / 2);
+}
+
+function block(
+	x: number,
+	y: number,
+	z: number,
+	w: number,
+	h: number,
+	d: number,
+) {
+	const box = new THREE.BoxGeometry();
+	const geometry = box.toNonIndexed().scale(w, h, d).translate(x, y, z);
+	box.dispose();
+	return geometry;
+}
+
+function merge(parts: THREE.BufferGeometry[]) {
+	const geometry = mergeGeometries(parts);
+	for (const part of parts) part.dispose();
+	return geometry;
+}
+
+export function createStudioDoorGeometry() {
+	function archTop(x: number) {
+		return archBase + archRise * Math.sqrt(Math.max(0, 1 - (x * 2) ** 2));
+	}
+
+	function panel(left: number, right: number, depth: number, inset: number) {
+		const outline = [
+			new THREE.Vector2(left, 0.025),
+			new THREE.Vector2(right, 0.025),
+		];
+		for (let index = 8; index >= 0; index--) {
+			const x = THREE.MathUtils.lerp(left, right, index / 8);
+			outline.push(new THREE.Vector2(x, archTop(x) - inset));
+		}
+		return extrude(outline, depth);
+	}
+
+	const core = panel(-0.489, 0.489, 0.38, 0.023);
+	const planks = merge(
+		Array.from({ length: 6 }, (_, index) => {
+			const left = index / 6 - 0.5;
+			return panel(left + 0.009, left + 1 / 6 - 0.009, 0.51, 0.017);
+		}),
+	);
+
+	function archPoint(angle: number, outside: boolean) {
+		return new THREE.Vector2(
+			Math.cos(angle) * (outside ? 0.615 : 0.5),
+			archBase + Math.sin(angle) * (outside ? 0.315 : archRise),
+		);
+	}
+
+	const wedges = Array.from({ length: 9 }, (_, index) => {
+		const from = (index * Math.PI) / 9 + 0.01;
+		const to = ((index + 1) * Math.PI) / 9 - 0.01;
+		const outline: THREE.Vector2[] = [];
+		for (let step = 0; step <= 4; step++)
+			outline.push(archPoint(THREE.MathUtils.lerp(from, to, step / 4), true));
+		for (let step = 4; step >= 0; step--)
+			outline.push(archPoint(THREE.MathUtils.lerp(from, to, step / 4), false));
+		return extrude(outline, 1.06);
+	});
+	const jambs = [-1, 1].flatMap((side) =>
+		Array.from({ length: 3 }, (_, row) =>
+			block(
+				side * 0.5575,
+				((row + 0.5) * archBase) / 3,
+				0,
+				0.115,
+				(archBase * 0.98) / 3,
+				row === 0 ? 1.11 : 1.03,
+			),
+		),
+	);
+	const frame = merge([...wedges, ...jambs]);
+	const bands = [0.27, 0.68].map((y) => block(-0.01, y, 0, 0.95, 0.036, 0.62));
+	const handles = [-1, 1].flatMap((side) => {
+		const torus = new THREE.TorusGeometry(1, 0.21, 6, 12);
+		const ring = torus
+			.toNonIndexed()
+			.scale(0.04, 0.032, 0.15)
+			.translate(0.32, 0.47, side * 0.36);
+		torus.dispose();
+		return [block(0.32, 0.49, side * 0.27, 0.09, 0.105, 0.091), ring];
+	});
+	return { core, planks, frame, hardware: merge([...bands, ...handles]) };
+}

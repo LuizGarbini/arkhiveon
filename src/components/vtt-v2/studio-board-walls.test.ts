@@ -71,7 +71,18 @@ it("gira apenas a folha da porta ao redor da extremidade do vão", () => {
 	const frame = gate.parent;
 	const pivot = gate.getWorldPosition(new THREE.Vector3());
 	const frameOrigin = frame.getWorldPosition(new THREE.Vector3());
-	const leaf = gate.children[0];
+	const leaf = gate.getObjectByName("studio-door-planks");
+	const arch = frame.getObjectByName("studio-door-arch");
+	if (!leaf || !arch) throw new Error("Porta sem tábuas ou arco");
+	expect(gate.children.map(({ name }) => name)).toEqual([
+		"studio-door-core",
+		"studio-door-planks",
+		"studio-door-hardware",
+	]);
+	const archBounds = new THREE.Box3().setFromObject(arch);
+	expect(archBounds.max.y).toBeGreaterThan(
+		new THREE.Box3().setFromObject(leaf).max.y,
+	);
 	const closed = leaf.getWorldPosition(new THREE.Vector3());
 	gate.rotation.y = Math.PI * 0.48;
 	expect(
@@ -80,6 +91,12 @@ it("gira apenas a folha da porta ao redor da extremidade do vão", () => {
 	expect(gate.getWorldPosition(new THREE.Vector3())).toEqual(pivot);
 	expect(frame.getWorldPosition(new THREE.Vector3())).toEqual(frameOrigin);
 	expect(frameOrigin.z).toBe(3.5);
+	expect(new THREE.Box3().setFromObject(arch)).toEqual(archBounds);
+	mounted.cutawayWalls[0].applyHeight(0.22);
+	scene.updateMatrixWorld(true);
+	expect(new THREE.Box3().setFromObject(arch).max.y).toBeCloseTo(
+		archBounds.max.y * 0.22,
+	);
 	mounted.dispose();
 });
 

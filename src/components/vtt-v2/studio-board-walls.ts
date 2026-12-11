@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import type { VTTWall, WallPoint } from "@/lib/vtt/walls";
 import { harborRandom } from "./harbor-layout";
+import { createStudioDoorGeometry } from "./studio-door-geometry";
 import {
 	studioContactShadow,
 	studioInteriorGrain,
@@ -64,8 +65,10 @@ export function mountStudioBoardWalls(
 		roughness: 0.87,
 	});
 	const frame = new THREE.MeshStandardMaterial({
-		color: "hsl(28, 27%, 27%)",
-		map: woodGrain,
+		color: "hsl(32, 11%, 47%)",
+		map: stoneGrain,
+		bumpMap: stoneGrain,
+		bumpScale: 0.022,
 		roughness: 0.91,
 	});
 	const iron = new THREE.MeshStandardMaterial({
@@ -91,6 +94,7 @@ export function mountStudioBoardWalls(
 	const scratch = new THREE.Color();
 	let masonry: THREE.InstancedMesh | undefined;
 	let bevel: RoundedBoxGeometry | undefined;
+	let doorGeometry: ReturnType<typeof createStudioDoorGeometry> | undefined;
 	let foundation:
 		| THREE.InstancedMesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>
 		| undefined;
@@ -184,79 +188,40 @@ export function mountStudioBoardWalls(
 		root.add(entrance);
 		const width = wall.length;
 		const height = wallHeight;
-		const jamb = Math.min(width * 0.12, unit * 0.18);
-		function piece(
-			parent: THREE.Group,
-			material: THREE.Material,
-			x: number,
-			y: number,
-			z: number,
-			sx: number,
-			sy: number,
-			sz: number,
-		) {
-			const mesh = new THREE.Mesh(box, material);
-			mesh.scale.set(sx, sy, sz);
-			mesh.position.set(x, y, z);
-			mesh.castShadow = mesh.receiveShadow = true;
-			parent.add(mesh);
-		}
+		doorGeometry ??= createStudioDoorGeometry();
+		const jamb = width * 0.0935;
 		const inset = width - 2 * jamb;
-		const leafHeight = height - jamb * 1.2;
+		const leafHeight = height * 0.93;
 		const gate = new THREE.Group();
 		gate.position.x = -inset / 2;
 		entrance.add(gate);
 		doors.set(id, gate);
-		for (const side of [-1, 1]) {
-			piece(
-				entrance,
-				frame,
-				(side * (width - jamb)) / 2,
-				height / 2,
-				0,
-				jamb,
-				height,
-				wallDepth,
-			);
+
+		function piece(
+			parent: THREE.Group,
+			material: THREE.Material,
+			geometry: THREE.BufferGeometry,
+			x: number,
+			name: string,
+		) {
+			const mesh = new THREE.Mesh(geometry, material);
+			mesh.name = name;
+			mesh.scale.set(inset, leafHeight, wallDepth);
+			mesh.position.x = x;
+			mesh.castShadow = mesh.receiveShadow = true;
+			parent.add(mesh);
 		}
-		piece(entrance, frame, 0, height - jamb / 2, 0, width, jamb, wallDepth);
-		piece(
-			gate,
-			oak,
-			inset / 2,
-			leafHeight / 2,
-			0,
-			inset,
-			leafHeight,
-			wallDepth * 0.48,
-		);
-		for (const row of [0.24, 0.76]) {
-			piece(
-				gate,
-				iron,
-				inset / 2,
-				leafHeight * row,
-				0,
-				inset * 0.96,
-				unit * 0.055,
-				wallDepth * 0.56,
-			);
-		}
-		piece(
-			gate,
-			iron,
-			inset * 0.83,
-			leafHeight * 0.52,
-			wallDepth * 0.16,
-			unit * 0.08,
-			unit * 0.085,
-			wallDepth * 0.52,
-		);
+
+		piece(entrance, frame, doorGeometry.frame, 0, "studio-door-arch");
+		piece(gate, mortar, doorGeometry.core, inset / 2, "studio-door-core");
+		piece(gate, oak, doorGeometry.planks, inset / 2, "studio-door-planks");
+		piece(gate, iron, doorGeometry.hardware, inset / 2, "studio-door-hardware");
+
 		cutawayWalls.push({
 			center: wall.center,
 			angle: wall.angle,
 			width,
-			height,
+			height: leafHeight * 1.075,
 			depth: wallDepth,
 			kind: "door",
 			applyHeight: (factor) => {
@@ -332,6 +297,8 @@ export function mountStudioBoardWalls(
 			masonry?.dispose();
 			box.dispose();
 			bevel?.dispose();
+			if (doorGeometry)
+				for (const geometry of Object.values(doorGeometry)) geometry.dispose();
 			stoneGrain.dispose();
 			woodGrain.dispose();
 			if (foundation) {
