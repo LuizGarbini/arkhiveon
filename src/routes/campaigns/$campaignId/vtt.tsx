@@ -6,6 +6,7 @@ import {
 	useCallback,
 	useEffect,
 	useId,
+	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
@@ -1675,7 +1676,10 @@ function VTTSession() {
 		}
 	};
 
-	const handleActivateScene = async (sceneId: string) => {
+	const handleActivateScene = async (
+		sceneId: string,
+		arrival?: { x: number; y: number },
+	) => {
 		const client = getSupabase();
 		if (!client || !campaignId || !isGM)
 			throw new Error("É necessário estar conectado como mestre.");
@@ -1684,6 +1688,7 @@ function VTTSession() {
 		await scenePublishFlightRef.current(async () => {
 			const confirmed = await publishScene({
 				sceneId,
+				arrival,
 				rpc: client.rpc.bind(client) as PublishSceneRpc,
 				scenes: useVTTStore.getState().scenes,
 				toast: showToast,
@@ -1699,25 +1704,12 @@ function VTTSession() {
 		const sourceId = useVTTStore.getState().activeSceneId;
 		if (!sourceId) return;
 
-		await handleActivateScene(sceneId);
+		await handleActivateScene(sceneId, arrival);
 
 		const state = useVTTStore.getState();
 		if (state.activeSceneId !== sourceId) return;
 		setPlayerPreviewSceneId(null);
 		state.followPublishedPassage(campaignId, sourceId, sceneId, arrival);
-		if (!show3D && arrival) {
-			const destination = state.scenes.find(({ id }) => id === sceneId);
-			if (!destination) return;
-			const { scale } = state.viewport;
-			state.setViewport({
-				x:
-					window.innerWidth / 2 -
-					arrival.x * destination.width * destination.mapScale * scale,
-				y:
-					window.innerHeight / 2 -
-					arrival.y * destination.height * destination.mapScale * scale,
-			});
-		}
 	};
 
 	// Bug 06: the GM deletes a scene after confirming in the scene bar. RLS
@@ -1812,6 +1804,7 @@ function VTTSession() {
 						studioFurniture: undefined,
 						studioWater: undefined,
 						studioSurfaceEffects: undefined,
+						publicationArrival: undefined,
 					}
 				: updates,
 		);
@@ -1846,6 +1839,7 @@ function VTTSession() {
 			studioFurniture: undefined,
 			studioWater: undefined,
 			studioSurfaceEffects: undefined,
+			publicationArrival: undefined,
 			width: map.width,
 			height: map.height,
 		});
@@ -2370,6 +2364,34 @@ function VTTSession() {
 			activeTableTool === "ping" ||
 			activeTableTool === "ruler" ||
 			canEditLightsIn3D);
+	const arrival = isGM
+		? passageArrival
+		: currentActiveScene?.publicationArrival;
+	const arrivalX =
+		arrival && currentActiveScene
+			? arrival.x * currentActiveScene.width * currentActiveScene.mapScale
+			: undefined;
+	const arrivalY =
+		arrival && currentActiveScene
+			? arrival.y * currentActiveScene.height * currentActiveScene.mapScale
+			: undefined;
+	const arrivalSceneId = currentActiveScene?.id;
+	useLayoutEffect(() => {
+		if (!arrivalSceneId || arrivalX === undefined || arrivalY === undefined)
+			return;
+		if (cameraAnimationRef.current !== null) {
+			cancelAnimationFrame(cameraAnimationRef.current);
+			cameraAnimationRef.current = null;
+		}
+		if (show3D) return;
+		const state = useVTTStore.getState();
+		const { scale } = state.viewport;
+		state.setViewport({
+			x: window.innerWidth / 2 - arrivalX * scale,
+			y: window.innerHeight / 2 - arrivalY * scale,
+		});
+	}, [arrivalSceneId, arrivalX, arrivalY, show3D]);
+
 	const previewPlayer = Boolean(
 		show3D && isGM && playerPreviewSceneId === currentActiveScene?.id,
 	);
@@ -2544,17 +2566,8 @@ function VTTSession() {
 					previewPlayer={previewPlayer}
 					onActivateScene={handleFollowPassage}
 					arrivalFocus={
-						passageArrival
-							? {
-									x:
-										passageArrival.x *
-										currentActiveScene.width *
-										currentActiveScene.mapScale,
-									y:
-										passageArrival.y *
-										currentActiveScene.height *
-										currentActiveScene.mapScale,
-								}
+						arrivalX !== undefined && arrivalY !== undefined
+							? { x: arrivalX, y: arrivalY }
 							: undefined
 					}
 					cameraMode={view3D?.mode}

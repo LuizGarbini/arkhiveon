@@ -85,6 +85,7 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 		focusTurn,
 		attackAim,
 		onToken,
+		initialFocus,
 	}: {
 		scene: StudioTableScene;
 		cameraRef: RefObject<StudioCameraControls | null>;
@@ -94,6 +95,7 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 		focusTurn?: { tokenId: string };
 		attackAim?: { targetId: string };
 		onToken?: (id: string) => void;
+		initialFocus?: { x: number; y: number };
 	}) => {
 		useLayoutEffect(() => {
 			cameraRef.current = mock.camera;
@@ -113,6 +115,9 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 					data-fog={fog ? fog.paths.length : undefined}
 					data-focused-turn={focusTurn?.tokenId}
 					data-attack-target={attackAim?.targetId}
+					data-arrival={
+						initialFocus ? `${initialFocus.x},${initialFocus.y}` : undefined
+					}
 				>
 					Tabuleiro 3D de campanha
 				</output>
@@ -415,6 +420,37 @@ it("abre a estalagem publicada para o jogador e remove o ambiente quando o mestr
 		expect(environment).toBeUndefined();
 		expect(surfaceEffects).toBeUndefined();
 	});
+});
+
+it("leva a câmera do jogador ao ponto de chegada publicado pelo mestre", async () => {
+	mock.viewer = true;
+	mock.mapImage = "https://example.com/map.webp";
+	render(
+		<ToastProvider>
+			<Page />
+		</ToastProvider>,
+	);
+	const toggle = await screen.findByRole("button", { name: "Vista 3D" });
+	await act(async () => {
+		mock.receiveScene?.({
+			eventType: "UPDATE",
+			new: {
+				...row("b"),
+				is_active: true,
+				map_scale: 1.25,
+				arrival_x_ratio: 0.2,
+				arrival_y_ratio: 0.4,
+				updated_at: "2026-12-11T22:00:00Z",
+			},
+		});
+	});
+	await waitFor(() => expect(useVTTStore.getState().activeSceneId).toBe("b"));
+	const view = useVTTStore.getState().viewport;
+	expect(view.x).toBe(window.innerWidth / 2 - 250 * view.scale);
+	expect(view.y).toBe(window.innerHeight / 2 - 500 * view.scale);
+	fireEvent.click(toggle);
+	const board = await screen.findByText("Tabuleiro 3D de campanha");
+	expect(board.dataset.arrival).toBe("250,500");
 });
 
 it("mantém a vista 3D ao editar fontes e abre a planta para formas de área", async () => {

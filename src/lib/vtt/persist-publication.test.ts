@@ -29,6 +29,31 @@ describe("P0 — publicação atômica", () => {
 		expect(toast).not.toHaveBeenCalled();
 	});
 
+	it("publica as coordenadas junto com a cena e limpa a chegada anterior", async () => {
+		const { rpc, scenes, toast } = fixture();
+		const arrival = { x: 0.2, y: 0.8 };
+		const confirmed = await publishScene({
+			sceneId: "scene-b",
+			arrival,
+			rpc,
+			scenes,
+			toast,
+		});
+		expect(rpc).toHaveBeenCalledExactlyOnceWith("publish_scene_at", {
+			p_scene_id: "scene-b",
+			p_arrival_x: 0.2,
+			p_arrival_y: 0.8,
+		});
+		expect(confirmed[1].publicationArrival).toEqual(arrival);
+		const overview = await publishScene({
+			sceneId: "scene-b",
+			rpc,
+			scenes: confirmed,
+			toast,
+		});
+		expect(overview[1].publicationArrival).toBeUndefined();
+	});
+
 	it("recusa permissão pelo toast e não produz uma troca otimista", async () => {
 		const { rpc, scenes, toast } = fixture();
 		rpc.mockResolvedValue({

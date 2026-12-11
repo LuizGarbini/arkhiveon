@@ -14,6 +14,7 @@ export interface VTTScene {
 	campaignId: string;
 	name: string;
 	mapImageUrl?: string | null;
+	publicationArrival?: { x: number; y: number };
 	studioEnvironment?: StudioEnvironment | null;
 	studioFurniture?: StudioFurniture[];
 	studioWater?: StudioWaterBand[];

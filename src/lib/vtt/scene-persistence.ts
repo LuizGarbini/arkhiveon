@@ -201,6 +201,7 @@ export function createScenePersistence(
 				const {
 					name,
 					mapImageUrl,
+					publicationArrival,
 					studioEnvironment,
 					studioFurniture,
 					studioWater,
@@ -217,6 +218,7 @@ export function createScenePersistence(
 					...record.base,
 					name,
 					mapImageUrl,
+					publicationArrival,
 					studioEnvironment,
 					studioFurniture,
 					studioWater,

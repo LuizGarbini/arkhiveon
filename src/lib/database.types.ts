@@ -1321,6 +1321,8 @@ export type Database = {
 			};
 			vtt_scenes: {
 				Row: {
+					arrival_x_ratio: number | null;
+					arrival_y_ratio: number | null;
 					campaign_id: string;
 					folder_id: string | null;
 					combat_round: number | null;
@@ -1352,6 +1354,8 @@ export type Database = {
 					width: number;
 				};
 				Insert: {
+					arrival_x_ratio?: number | null;
+					arrival_y_ratio?: number | null;
 					campaign_id: string;
 					folder_id?: string | null;
 					combat_round?: number | null;
@@ -1383,6 +1387,8 @@ export type Database = {
 					width?: number;
 				};
 				Update: {
+					arrival_x_ratio?: number | null;
+					arrival_y_ratio?: number | null;
 					campaign_id?: string;
 					folder_id?: string | null;
 					combat_round?: number | null;
@@ -2220,6 +2226,10 @@ export type Database = {
 				Returns: string;
 			};
 			publish_scene: { Args: { p_scene_id: string }; Returns: string };
+			publish_scene_at: {
+				Args: { p_scene_id: string; p_arrival_x: number; p_arrival_y: number };
+				Returns: string;
+			};
 			vtt_remove_combatant: {
 				Args: { p_combatant_id: string; p_scene_id: string };
 				Returns: { round: number | null; turn_id: string | null }[];

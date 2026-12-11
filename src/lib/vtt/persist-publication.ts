@@ -1,6 +1,12 @@
+type Arrival = { x: number; y: number };
+
 export type PublishSceneRpc = (
-	name: "publish_scene",
-	args: { p_scene_id: string },
+	...request:
+		| [name: "publish_scene", args: { p_scene_id: string }]
+		| [
+				name: "publish_scene_at",
+				args: { p_scene_id: string; p_arrival_x: number; p_arrival_y: number },
+		  ]
 ) => PromiseLike<{
 	data: string | null;
 	error: { code?: string; message: string } | null;
@@ -12,20 +18,28 @@ type Toast = (
 ) => void;
 
 export async function publishScene<
-	Scene extends { id: string; isActive: boolean },
+	Scene extends { id: string; isActive: boolean; publicationArrival?: Arrival },
 >({
 	sceneId,
+	arrival,
 	rpc,
 	scenes,
 	toast,
 }: {
 	sceneId: string;
+	arrival?: Arrival;
 	rpc: PublishSceneRpc;
 	scenes: Scene[];
 	toast: Toast;
 }): Promise<Scene[]> {
 	try {
-		const { error } = await rpc("publish_scene", { p_scene_id: sceneId });
+		const { error } = arrival
+			? await rpc("publish_scene_at", {
+					p_scene_id: sceneId,
+					p_arrival_x: arrival.x,
+					p_arrival_y: arrival.y,
+				})
+			: await rpc("publish_scene", { p_scene_id: sceneId });
 		if (error?.code === "PGRST202") {
 			throw new Error(
 				"A publicação atômica ainda não está habilitada nesta mesa. Avise o administrador.",
@@ -48,5 +62,6 @@ export async function publishScene<
 	return scenes.map((scene) => ({
 		...scene,
 		isActive: scene.id === sceneId,
+		publicationArrival: scene.id === sceneId ? arrival : undefined,
 	}));
 }

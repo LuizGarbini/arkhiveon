@@ -15,14 +15,23 @@ import type {
 	VTTToken,
 } from "./types";
 import { toLightLevel } from "./vision";
+
+function isSceneRatio(value: unknown): value is number {
+	return typeof value === "number" && value >= 0 && value <= 1;
+}
+
 export function mapSceneRow(
 	row: Database["public"]["Tables"]["vtt_scenes"]["Row"],
 ): VTTScene {
+	const { arrival_x_ratio: x, arrival_y_ratio: y } = row;
+	const publicationArrival =
+		isSceneRatio(x) && isSceneRatio(y) ? { x, y } : undefined;
 	return {
 		id: row.id,
 		campaignId: row.campaign_id,
 		name: row.name,
 		mapImageUrl: row.map_image_url,
+		publicationArrival,
 		studioEnvironment: isStudioEnvironment(row.studio_environment)
 			? row.studio_environment
 			: null,
