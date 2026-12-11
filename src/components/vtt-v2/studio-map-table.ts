@@ -69,6 +69,7 @@ export async function prepareStudioMapTable(
 	const planImage = plan.toDataURL("image/webp", 0.93);
 	return {
 		title: map.name,
+		studioMapId: map.id,
 		rockWalls: hasStudioRockWalls(map),
 		image: bare?.toDataURL("image/webp", 0.93) ?? planImage,
 		planImage,

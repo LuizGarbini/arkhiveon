@@ -19,6 +19,7 @@ import {
 	readStudioDraft,
 	removeStudioDraft,
 	type StudioDraft,
+	type StudioDraftPassage,
 	saveStudioDraft,
 } from "@/lib/vtt/studio-draft";
 import type { VTTScene } from "@/lib/vtt/types";
@@ -29,18 +30,27 @@ type LoadState =
 	| { status: "missing" }
 	| { status: "ready"; draft: StudioDraft; preview: string };
 
+type CreateStudioScene = (
+	scene: Partial<VTTScene>,
+	walls: VTTWall[],
+	lights: VTTLightSource[],
+) => Promise<void>;
+
 export function VTTStudioImport({
 	draftId,
 	campaignId,
 	onCreate,
+	onCreateLinked,
+	onLinkScenes,
 	onClose,
 }: {
 	draftId: string;
 	campaignId: string;
-	onCreate: (
-		scene: Partial<VTTScene>,
-		walls: VTTWall[],
-		lights: VTTLightSource[],
+	onCreate: CreateStudioScene;
+	onCreateLinked?: CreateStudioScene;
+	onLinkScenes?: (
+		rootId: string,
+		passages: StudioDraftPassage[],
 	) => Promise<void>;
 	onClose: () => void;
 }) {
@@ -50,7 +60,8 @@ export function VTTStudioImport({
 	const [name, setName] = useState("");
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
-	const uploaded = useRef<StudioDraft["uploaded"]>(undefined);
+	const prepared = useRef<StudioDraft>(undefined);
+	const uploadingId = useRef<string>(undefined);
 	const inFlight = useRef(false);
 
 	useEffect(() => {
@@ -65,7 +76,7 @@ export function VTTStudioImport({
 				}
 				url = URL.createObjectURL(draft.file);
 				setName(draft.name);
-				uploaded.current = draft.uploaded;
+				prepared.current = draft;
 				setState({ status: "ready", draft, preview: url });
 			})
 			.catch(() => {
@@ -77,15 +88,19 @@ export function VTTStudioImport({
 		};
 	}, [draftId, campaignId]);
 
-	async function create(map: StudioDraft["uploaded"]) {
-		if (state.status !== "ready" || !map) return;
-		const { draft } = state;
+	async function create(
+		draft: StudioDraft,
+		sceneName: string,
+		createScene: CreateStudioScene,
+	) {
+		const map = draft.uploaded;
+		if (!map) throw new Error("O mapa ainda não foi enviado.");
 		const sx = map.width / draft.width;
 		const sy = map.height / draft.height;
-		await onCreate(
+		await createScene(
 			{
 				id: draft.id,
-				name: name.trim() || draft.name,
+				name: sceneName.trim() || draft.name,
 				mapImageUrl: map.url,
 				...(draft.environment ? { studioEnvironment: draft.environment } : {}),
 				...(draft.water?.length ? { studioWater: draft.water } : {}),
@@ -121,27 +136,32 @@ export function VTTStudioImport({
 				}),
 			})),
 		);
-		void removeStudioDraft(draftId).catch(() => {});
-		toast.success({
-			title: "Cena pronta",
-			description: "Publique na mesa quando quiser exibi-la aos jogadores.",
-		});
-		onClose();
 	}
 
 	const upload = useMapUpload(
 		campaignId,
 		async ({ url, width, height }: VTTMapImage) => {
-			if (state.status !== "ready") return;
-			uploaded.current = { url, width, height };
-			// Guardar a URL evita reenviar a imagem se a criação precisar ser repetida.
-			await saveStudioDraft({
-				...state.draft,
-				uploaded: uploaded.current,
-			}).catch(() => {});
-			await create(uploaded.current);
+			const root = prepared.current;
+			const id = uploadingId.current;
+			if (!root || !id) return;
+			const uploaded = { url, width, height };
+			prepared.current =
+				id === root.id
+					? { ...root, uploaded }
+					: {
+							...root,
+							linked: root.linked?.map((draft) =>
+								draft.id === id ? { ...draft, uploaded } : draft,
+							),
+						};
+			await saveStudioDraft(prepared.current).catch(() => {});
 		},
-		{ defaultName: name },
+		{
+			defaultName:
+				state.status === "ready" && state.draft.linked?.length
+					? undefined
+					: name,
+		},
 	);
 
 	async function submit(event: React.FormEvent) {
@@ -152,8 +172,39 @@ export function VTTStudioImport({
 		setError(null);
 		upload.clearError();
 		try {
-			if (uploaded.current) await create(uploaded.current);
-			else await upload.upload(state.draft.file);
+			const root = prepared.current;
+			if (!root) return;
+			if (root.passages?.length && !onLinkScenes)
+				throw new Error("A campanha não está pronta para receber passagens.");
+			const createScene = root.linked?.length
+				? (onCreateLinked ?? onCreate)
+				: onCreate;
+			for (const original of [...(root.linked ?? []), root]) {
+				let draft = original;
+				if (!draft.uploaded) {
+					uploadingId.current = draft.id;
+					await upload.upload(draft.file);
+					const current = prepared.current;
+					const ready =
+						current?.id === draft.id
+							? current
+							: current?.linked?.find(({ id }) => id === draft.id);
+					if (!ready?.uploaded) return;
+					draft = ready;
+				}
+				await create(
+					draft,
+					root.id === draft.id ? name : draft.name,
+					createScene,
+				);
+			}
+			if (root.passages?.length) await onLinkScenes?.(root.id, root.passages);
+			void removeStudioDraft(draftId).catch(() => {});
+			toast.success({
+				title: root.linked?.length ? "Cenas conectadas prontas" : "Cena pronta",
+				description: "Publique na mesa quando quiser exibir aos jogadores.",
+			});
+			onClose();
 		} catch (failure) {
 			setError(
 				failure instanceof Error
@@ -161,11 +212,13 @@ export function VTTStudioImport({
 					: "Não foi possível criar a cena.",
 			);
 		} finally {
+			uploadingId.current = undefined;
 			inFlight.current = false;
 			setBusy(false);
 		}
 	}
 
+	const linked = state.status === "ready" ? state.draft.linked : undefined;
 	const lightCount =
 		state.status === "ready" ? (state.draft.lights?.length ?? 0) : 0;
 	const message =
@@ -183,11 +236,14 @@ export function VTTStudioImport({
 			>
 				<DialogHeader>
 					<DialogTitle className="font-display text-xl">
-						Criar cena do Map Studio
+						{linked?.length
+							? "Criar cenas conectadas"
+							: "Criar cena do Map Studio"}
 					</DialogTitle>
 					<DialogDescription>
-						A cena entra na campanha como rascunho. Você pode publicá-la quando
-						for começar a sessão.
+						{linked?.length
+							? "As cenas entram como rascunhos. As passagens serão criadas nos pontos marcados no Studio."
+							: "A cena entra na campanha como rascunho. Você pode publicá-la quando for começar a sessão."}
 					</DialogDescription>
 				</DialogHeader>
 				{state.status === "loading" && (
@@ -269,6 +325,18 @@ export function VTTStudioImport({
 								required
 							/>
 						</div>
+						{linked && linked.length > 0 && (
+							<div className="rounded-lg border border-border/70 bg-card px-3 py-2 text-sm">
+								<p className="font-medium">Destinos incluídos</p>
+								<ul className="mt-1 space-y-1 text-muted-foreground">
+									{linked.map(({ id, name }) => (
+										<li key={id} className="break-words">
+											{name}
+										</li>
+									))}
+								</ul>
+							</div>
+						)}
 						{message && (
 							<p role="alert" className="text-sm text-destructive">
 								{message}
@@ -289,7 +357,13 @@ export function VTTStudioImport({
 								size="touch"
 								disabled={busy || !name.trim()}
 							>
-								{busy ? "Criando cena…" : "Criar cena"}
+								{linked?.length
+									? busy
+										? "Criando cenas…"
+										: "Criar cenas"
+									: busy
+										? "Criando cena…"
+										: "Criar cena"}
 							</Button>
 						</div>
 					</form>

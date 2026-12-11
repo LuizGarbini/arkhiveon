@@ -35,6 +35,7 @@ export type StudioToken = {
 };
 export type StudioTableScene = {
 	title: string;
+	studioMapId?: string;
 	theme?: StudioAuthoredEnvironment;
 	rockWalls?: boolean;
 	description?: string;

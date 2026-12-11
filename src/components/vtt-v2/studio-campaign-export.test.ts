@@ -189,3 +189,120 @@ it("grava luzes e móveis públicos em separado e conserva a arte sem modelo na 
 		},
 	]);
 });
+
+it("envia os interiores conectados uma vez e preserva passagens de ida e volta", async () => {
+	vi.stubGlobal("window", { location: { assign: vi.fn() } });
+	vi.mocked(renderStaticMap).mockResolvedValue({
+		width: 640,
+		height: 480,
+		toBlob: (save: (image: Blob) => void) => save(new Blob(["map"])),
+	} as HTMLCanvasElement);
+	const town = makeMap("Vila");
+	const inn = makeMap("Estalagem");
+	const cell = makeMap("Adega");
+	town.doors = [
+		{
+			id: "inn",
+			label: "Entrar na estalagem",
+			point: { x: 0.25, y: 0.75 },
+			target: { mapId: inn.id },
+		},
+		{
+			id: "cell",
+			label: "Entrada de serviço",
+			point: { x: 0.5, y: 0.75 },
+			target: { mapId: cell.id },
+		},
+	];
+	inn.doors = [
+		{
+			id: "back",
+			label: "Voltar à vila",
+			point: { x: 0.13, y: 0.42 },
+			target: { mapId: town.id },
+		},
+		{
+			id: "cell",
+			label: "Descer à adega",
+			point: { x: 0.5, y: 0.5 },
+			target: { mapId: cell.id },
+		},
+	];
+	await sendStudioMap("campaign", town, [town, inn, cell]);
+	const root = storage.save.mock.calls[0][0];
+	expect(root.linked.map(({ name }: { name: string }) => name)).toEqual([
+		"Estalagem",
+		"Adega",
+	]);
+	expect(renderStaticMap).toHaveBeenCalledTimes(3);
+	expect(root.passages).toContainEqual({
+		id: expect.any(String),
+		scene_id: root.id,
+		destination_scene_id: root.linked[0].id,
+		label: "Entrar na estalagem",
+		x_ratio: 0.25,
+		y_ratio: 0.75,
+	});
+	expect(
+		root.passages.find(
+			({ label }: { label: string }) => label === "Voltar à vila",
+		),
+	).toMatchObject({
+		scene_id: root.linked[0].id,
+		destination_scene_id: root.id,
+	});
+	expect(
+		root.passages.filter(
+			({ destination_scene_id }: { destination_scene_id: string }) =>
+				destination_scene_id === root.linked[1].id,
+		),
+	).toHaveLength(2);
+});
+
+it("mantém as edições da mesa de teste e leva também as passagens do mapa de origem", async () => {
+	vi.stubGlobal("window", { location: { assign: vi.fn() } });
+	const bytes = new Blob(["plant"], { type: "image/webp" });
+	const canvas = {
+		width: 960,
+		height: 640,
+		toBlob: (save: (image: Blob) => void) => save(bytes),
+	};
+	vi.stubGlobal("document", {
+		createElement: () => ({
+			...canvas,
+			getContext: () => ({ drawImage: vi.fn() }),
+		}),
+	});
+	vi.stubGlobal(
+		"Image",
+		class {
+			naturalWidth = 960;
+			naturalHeight = 640;
+			async decode() {}
+		},
+	);
+	vi.mocked(renderStaticMap).mockResolvedValue(canvas as HTMLCanvasElement);
+	const root = makeMap("Mapa do Studio");
+	const interior = makeMap("Interior");
+	root.doors = [
+		{
+			id: "entrada",
+			label: "Entrar",
+			point: { x: 0.2, y: 0.8 },
+			target: { mapId: interior.id },
+		},
+	];
+	const scene = createTavernTable();
+	scene.studioMapId = root.id;
+	scene.title = "Planta ajustada no teste";
+	await sendStudioTable("campaign", scene, root, [interior]);
+	const saved = storage.save.mock.calls[0][0];
+	expect(saved.name).toBe("Planta ajustada no teste");
+	expect(saved.linked[0].name).toBe("Interior");
+	expect(saved.passages[0]).toMatchObject({
+		scene_id: saved.id,
+		destination_scene_id: saved.linked[0].id,
+		x_ratio: 0.2,
+		y_ratio: 0.8,
+	});
+});

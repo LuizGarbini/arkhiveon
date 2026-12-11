@@ -126,7 +126,11 @@ import {
 	mapTokenRow,
 } from "@/lib/vtt/scene-row";
 import { createSceneSession } from "@/lib/vtt/scene-session";
-import { forgetStudioDraft, pendingStudioDraft } from "@/lib/vtt/studio-draft";
+import {
+	forgetStudioDraft,
+	pendingStudioDraft,
+	type StudioDraftPassage,
+} from "@/lib/vtt/studio-draft";
 import type { VTTSpellTemplate } from "@/lib/vtt/template-math";
 import {
 	prepareTokenPaste,
@@ -1396,6 +1400,7 @@ function VTTSession() {
 		sceneData: Partial<VTTScene>,
 		studioWalls: VTTWall[] = [],
 		studioLights: VTTLightSource[] = [],
+		open = true,
 	) => {
 		const client = getSupabase();
 		if (!client || !isGM)
@@ -1428,7 +1433,7 @@ function VTTSession() {
 			width: sceneData.width || 4000,
 			height: sceneData.height || 4000,
 			is_active: sceneData.isActive ?? scenes.length === 0,
-			order_index: scenes.length,
+			order_index: nextOrderIndex(useVTTStore.getState().scenes),
 		};
 
 		let { data, error } = await client
@@ -1501,9 +1506,29 @@ function VTTSession() {
 
 			const newScene = mapSceneRow(data);
 			addScene(newScene);
-			setActiveSceneId(newScene.id);
+			if (open) setActiveSceneId(newScene.id);
 		}
 	};
+
+	async function linkStudioScenes(
+		rootId: string,
+		passages: StudioDraftPassage[],
+	) {
+		const client = getSupabase();
+		if (!client || !isGM)
+			throw new Error(
+				"É necessário estar conectado como mestre para ligar as cenas.",
+			);
+		const { error } = await client.from("vtt_scene_passages").upsert(passages, {
+			onConflict: "id",
+			ignoreDuplicates: true,
+		});
+		if (error)
+			throw new Error(
+				"As cenas foram criadas. Tente novamente para gravar as passagens.",
+			);
+		setActiveSceneId(rootId);
+	}
 
 	// Pastas: só o mestre, como criar e excluir cena. O co-mestre vê a mesa
 	// como jogador. A RLS ainda aceita editor, igual a vtt_scenes.
@@ -2371,6 +2396,10 @@ function VTTSession() {
 						draftId={studioImportId}
 						campaignId={campaignId}
 						onCreate={createScene}
+						onCreateLinked={(scene, walls, lights) =>
+							createScene(scene, walls, lights, false)
+						}
+						onLinkScenes={linkStudioScenes}
 						onClose={closeStudioImport}
 					/>
 				)}

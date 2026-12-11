@@ -979,10 +979,12 @@ function MapStudio() {
 		if (!campaign || sendingMap) return;
 		setSendingMap(true);
 		try {
-			await sendStudioMap(campaign, map);
-		} catch {
+			await sendStudioMap(campaign, map, activeMaps);
+		} catch (error) {
 			setNotice(
-				"Não foi possível preparar a cena. O mapa continua salvo no Studio.",
+				error instanceof Error
+					? error.message
+					: "Não foi possível preparar a cena. O mapa continua salvo no Studio.",
 			);
 			setSendingMap(false);
 		}
@@ -1230,7 +1232,8 @@ function MapStudio() {
 								<StudioTable
 									onSendScene={
 										campaign
-											? (scene) => sendStudioTable(campaign, scene)
+											? (scene) =>
+													sendStudioTable(campaign, scene, map, activeMaps)
 											: undefined
 									}
 									loadStudioMap={() => prepareStudioMapTable(map)}

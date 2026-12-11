@@ -1,9 +1,14 @@
+import type { Database } from "@/lib/database.types";
 import type { VTTLightSource } from "./light-zones";
 import type { StudioEnvironment } from "./studio-environment";
 import type { StudioFurniture } from "./studio-furniture";
 import type { StudioSurfaceEffect } from "./studio-surface-effects";
 import type { StudioWaterBand } from "./studio-water";
 import type { VTTWall } from "./walls";
+
+export type StudioDraftPassage = Required<
+	Database["public"]["Tables"]["vtt_scene_passages"]["Insert"]
+>;
 
 export type StudioDraft = {
 	id: string;
@@ -19,6 +24,8 @@ export type StudioDraft = {
 	furniture?: StudioFurniture[];
 	water?: StudioWaterBand[];
 	surfaceEffects?: StudioSurfaceEffect[];
+	linked?: StudioDraft[];
+	passages?: StudioDraftPassage[];
 	uploaded?: { url: string; width: number; height: number };
 };
 

@@ -212,6 +212,71 @@ describe("importação da cena do Studio", () => {
 		expect(create.mock.calls[1]).toEqual(create.mock.calls[0]);
 	});
 
+	it("grava passagens só após criar as cenas e retoma sem reenviar os mapas", async () => {
+		const root = draft();
+		const linked = {
+			...draft(),
+			id: "interior",
+			name: "Interior da estalagem",
+			walls: [],
+		};
+		const passages = [
+			{
+				id: "door",
+				scene_id: root.id,
+				destination_scene_id: linked.id,
+				label: "Entrar",
+				x_ratio: 0.25,
+				y_ratio: 0.5,
+			},
+		];
+		fixture.read.mockResolvedValue({ ...root, linked: [linked], passages });
+		const create = vi.fn().mockResolvedValue(undefined);
+		const links = vi
+			.fn()
+			.mockRejectedValueOnce(new Error("Falha ao gravar as passagens"))
+			.mockResolvedValue(undefined);
+		const close = vi.fn();
+		render(
+			<VTTStudioImport
+				draftId={root.id}
+				campaignId="campaign"
+				onCreate={create}
+				onCreateLinked={create}
+				onLinkScenes={links}
+				onClose={close}
+			/>,
+		);
+		expect(await screen.findByText("Interior da estalagem")).toBeTruthy();
+		fireEvent.click(screen.getByRole("button", { name: "Criar cenas" }));
+		expect((await screen.findByRole("alert")).textContent).toContain(
+			"Falha ao gravar as passagens",
+		);
+		expect(create).toHaveBeenNthCalledWith(
+			1,
+			expect.objectContaining({ id: linked.id, isActive: false }),
+			[],
+			[],
+		);
+		expect(create).toHaveBeenNthCalledWith(
+			2,
+			expect.objectContaining({ id: root.id, isActive: false }),
+			expect.any(Array),
+			[],
+		);
+		expect(create.mock.invocationCallOrder[1]).toBeLessThan(
+			links.mock.invocationCallOrder[0],
+		);
+		expect(fixture.remove).not.toHaveBeenCalled();
+
+		fireEvent.click(screen.getByRole("button", { name: "Criar cenas" }));
+		await waitFor(() => expect(close).toHaveBeenCalledOnce());
+		expect(fixture.upload).toHaveBeenCalledTimes(2);
+		expect(links).toHaveBeenNthCalledWith(1, root.id, passages);
+		expect(links).toHaveBeenNthCalledWith(2, root.id, passages);
+		expect(fixture.remove).toHaveBeenCalledWith(root.id);
+	});
+
 	it("leva o ambiente 3D da estalagem para a cena de campanha", async () => {
 		const create = vi.fn().mockResolvedValue(undefined);
 		fixture.read.mockResolvedValue({
