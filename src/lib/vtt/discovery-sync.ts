@@ -1,0 +1,207 @@
+import type { Database, Json } from "@/lib/database.types";
+import { getSupabase } from "@/lib/supabase";
+
+export type SceneDiscoveryRow =
+	Database["public"]["Tables"]["vtt_scene_discoveries"]["Row"];
+export type SceneDiscoveryDraft =
+	Database["public"]["Tables"]["vtt_scene_discoveries"]["Insert"] & {
+		id: string;
+	};
+
+export type PlayerDiscovery = {
+	id: string;
+	label: string;
+	skill: string;
+	hint: string;
+	position: { x: number; y: number } | null;
+	card: { title: string; body: string } | null;
+	total: number | null;
+};
+
+export type DiscoveryAttempt = {
+	total: number;
+	die: number | null;
+	card: PlayerDiscovery["card"];
+};
+
+function jsonObject(data: Json | null) {
+	return data && typeof data === "object" && !Array.isArray(data) ? data : null;
+}
+
+function readCard(item: { [key: string]: Json | undefined }) {
+	return item.found === true &&
+		typeof item.title === "string" &&
+		typeof item.body === "string"
+		? { title: item.title, body: item.body }
+		: null;
+}
+
+export function readPlayerDiscoveries(data: Json | null): PlayerDiscovery[] {
+	if (!Array.isArray(data)) return [];
+	return data.flatMap((entry) => {
+		const item = jsonObject(entry);
+		if (
+			!item ||
+			typeof item.id !== "string" ||
+			typeof item.label !== "string" ||
+			typeof item.skill !== "string" ||
+			typeof item.hint !== "string"
+		)
+			return [];
+		const position =
+			item.nearby === true &&
+			typeof item.x_ratio === "number" &&
+			typeof item.y_ratio === "number" &&
+			Number.isFinite(item.x_ratio) &&
+			Number.isFinite(item.y_ratio)
+				? { x: item.x_ratio, y: item.y_ratio }
+				: null;
+		const card = readCard(item);
+		if (!position && !card) return [];
+		return [
+			{
+				id: item.id,
+				label: item.label,
+				skill: item.skill,
+				hint: item.hint,
+				position,
+				card,
+				total: typeof item.total === "number" ? item.total : null,
+			},
+		];
+	});
+}
+
+export function isMissingDiscoveries(error: unknown) {
+	return (
+		typeof error === "object" &&
+		error !== null &&
+		"code" in error &&
+		["42P01", "42883", "PGRST202", "PGRST205"].some(
+			(code) => code === error.code,
+		)
+	);
+}
+
+function connected() {
+	const client = getSupabase();
+	if (!client) throw new Error("Sem conexão com a mesa.");
+	return client;
+}
+
+export async function loadStaffDiscoveries(
+	sceneId: string,
+	signal: AbortSignal,
+) {
+	const { data, error } = await connected()
+		.from("vtt_scene_discoveries")
+		.select("*")
+		.eq("scene_id", sceneId)
+		.order("created_at")
+		.abortSignal(signal);
+	if (error) throw error;
+	return data;
+}
+
+export async function loadPlayerDiscoveries(
+	sceneId: string,
+	tokenId: string | undefined,
+	signal: AbortSignal,
+) {
+	const { data, error } = await connected()
+		.rpc("vtt_discoveries_for_player", {
+			p_scene_id: sceneId,
+			p_token_id: tokenId,
+		})
+		.abortSignal(signal);
+	if (error) throw error;
+	return readPlayerDiscoveries(data);
+}
+
+export async function saveSceneDiscovery(draft: SceneDiscoveryDraft) {
+	const { data, error } = await connected()
+		.from("vtt_scene_discoveries")
+		.upsert(draft)
+		.select()
+		.single();
+	if (error) throw error;
+	return data;
+}
+
+export async function removeSceneDiscovery(sceneId: string, id: string) {
+	const { data, error } = await connected()
+		.from("vtt_scene_discoveries")
+		.delete()
+		.eq("scene_id", sceneId)
+		.eq("id", id)
+		.select("id");
+	if (error || !data?.length) throw error ?? new Error("Pista indisponível.");
+}
+
+export async function attemptSceneDiscovery(
+	sceneId: string,
+	discoveryId: string,
+	tokenId: string,
+	roll: { total: number } | { modifier: number },
+): Promise<DiscoveryAttempt> {
+	const { data, error } = await connected().rpc("vtt_attempt_discovery", {
+		p_scene_id: sceneId,
+		p_discovery_id: discoveryId,
+		p_token_id: tokenId,
+		...("total" in roll
+			? { p_total: roll.total }
+			: { p_modifier: roll.modifier }),
+	});
+	if (error) throw error;
+	const item = jsonObject(data);
+	if (!item || typeof item.total !== "number")
+		throw new Error("Resultado da pista indisponível.");
+	return {
+		total: item.total,
+		die: typeof item.die === "number" ? item.die : null,
+		card: readCard(item),
+	};
+}
+
+export function subscribeSceneDiscoveries(
+	sceneId: string,
+	staff: boolean,
+	tokenId: string | undefined,
+	refresh: () => void,
+) {
+	const client = getSupabase();
+	if (!client) return;
+	const channel = client
+		.channel(`vtt-discoveries:${sceneId}:${crypto.randomUUID()}`)
+		.on(
+			"postgres_changes",
+			{
+				event: "*",
+				schema: "public",
+				table: "vtt_scene_discovery_revisions",
+				filter: `scene_id=eq.${sceneId}`,
+			},
+			refresh,
+		);
+	if (!staff && tokenId) {
+		channel.on(
+			"postgres_changes",
+			{
+				event: "UPDATE",
+				schema: "public",
+				table: "vtt_tokens",
+				filter: `id=eq.${tokenId}`,
+			},
+			(event) => {
+				if (!event.new || event.new.scene_id !== sceneId) return;
+				refresh();
+			},
+		);
+	}
+	channel.subscribe((status) => {
+		if (status === "SUBSCRIBED") refresh();
+	});
+	return () => {
+		void client.removeChannel(channel);
+	};
+}

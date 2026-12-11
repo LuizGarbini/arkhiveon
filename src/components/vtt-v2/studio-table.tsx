@@ -173,6 +173,7 @@ export default function StudioTable({
 	const marker =
 		secretPoint && nearDiscovery && !discoveryResult
 			? {
+					id: scene.theme ?? "sample",
 					point: secretPoint,
 					label: "Inspecionar",
 					onInspect: () => setCard(true),
@@ -846,7 +847,7 @@ export default function StudioTable({
 									selected={selected}
 									cue={cue}
 									defeated={defeated}
-									discovery={marker}
+									discoveries={marker ? [marker] : undefined}
 									discoveryOpen={discoveryResult?.outcome === "found"}
 									onPoint={mapPoint}
 									onToken={chooseToken}

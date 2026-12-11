@@ -1,0 +1,292 @@
+import { useCallback, useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+} from "@/components/ui/dialog";
+import type { StudioDiscoveryMarker } from "@/components/vtt-v2/studio-discovery";
+import {
+	isMissingDiscoveries,
+	loadPlayerDiscoveries,
+	loadStaffDiscoveries,
+	type PlayerDiscovery,
+	type SceneDiscoveryRow,
+	subscribeSceneDiscoveries,
+} from "@/lib/vtt/discovery-sync";
+import type { VTTScene, VTTToken } from "@/lib/vtt/types";
+import type { VTTWall, WallPoint } from "@/lib/vtt/walls";
+import { DiscoveryEditor, type EditorState } from "./vtt-discovery-editor";
+import { DiscoveryInspection } from "./vtt-discovery-inspection";
+
+type ReadState = {
+	staff: SceneDiscoveryRow[];
+	player: PlayerDiscovery[];
+	tokenKey: string;
+	walls?: readonly VTTWall[];
+	status: "ready" | "missing" | "error";
+	version: number;
+};
+
+export function useVTTSceneDiscoveries({
+	enabled,
+	scene,
+	staff,
+	token,
+	walls,
+	selectTool,
+}: {
+	enabled: boolean;
+	scene: VTTScene;
+	staff: boolean;
+	token?: VTTToken;
+	walls: readonly VTTWall[];
+	selectTool: boolean;
+}) {
+	const [version, setVersion] = useState(0);
+	const [data, setData] = useState<ReadState | null>(null);
+	const [libraryOpen, setLibraryOpen] = useState(false);
+	const [placing, setPlacing] = useState(false);
+	const [editor, setEditor] = useState<EditorState | null>(null);
+	const [inspection, setInspection] = useState<PlayerDiscovery | null>(null);
+	const tokenId = staff ? undefined : token?.id;
+	const tokenKey = tokenId ? `${tokenId}:${token?.x}:${token?.y}` : "";
+	const relevantWalls = staff ? undefined : walls;
+	const refresh = useCallback(() => setVersion((count) => count + 1), []);
+	const sceneId = scene.id;
+
+	useEffect(() => {
+		if (enabled)
+			return subscribeSceneDiscoveries(sceneId, staff, tokenId, refresh);
+	}, [enabled, sceneId, staff, tokenId, refresh]);
+
+	useEffect(() => {
+		if (!enabled) return;
+		const controller = new AbortController();
+		const { signal } = controller;
+		const timer = setTimeout(
+			() => {
+				async function load() {
+					const snapshot = staff
+						? { staff: await loadStaffDiscoveries(sceneId, signal), player: [] }
+						: {
+								staff: [],
+								player: await loadPlayerDiscoveries(sceneId, tokenId, signal),
+							};
+					if (!signal.aborted)
+						setData({
+							...snapshot,
+							status: "ready",
+							version,
+							tokenKey,
+							walls: relevantWalls,
+						});
+				}
+				void load().catch((error) => {
+					if (!signal.aborted)
+						setData({
+							status: isMissingDiscoveries(error) ? "missing" : "error",
+							staff: [],
+							player: [],
+							version,
+							tokenKey,
+							walls: relevantWalls,
+						});
+				});
+			},
+			staff ? 0 : 130,
+		);
+		return () => {
+			clearTimeout(timer);
+			controller.abort();
+		};
+	}, [enabled, sceneId, staff, tokenId, tokenKey, relevantWalls, version]);
+
+	useEffect(() => {
+		if (!placing) return;
+		const cancel = (event: KeyboardEvent) => {
+			if (event.key === "Escape") setPlacing(false);
+		};
+		window.addEventListener("keydown", cancel);
+		return () => window.removeEventListener("keydown", cancel);
+	}, [placing]);
+
+	const isPlacing = enabled && staff && placing && selectTool;
+	const width = scene.width * scene.mapScale;
+	const height = scene.height * scene.mapScale;
+	const savedPlayer = data?.player ?? [];
+	const available =
+		enabled &&
+		data?.status === "ready" &&
+		selectTool &&
+		data.version === version &&
+		data.tokenKey === tokenKey &&
+		data.walls === relevantWalls;
+	const markers: StudioDiscoveryMarker[] = available
+		? savedPlayer.flatMap((entry) =>
+				entry.position && !entry.card
+					? [
+							{
+								id: entry.id,
+								point: {
+									x: entry.position.x * width,
+									y: entry.position.y * height,
+								},
+								label: `Inspecionar ${entry.label}`,
+								onInspect: () => setInspection(entry),
+							},
+						]
+					: [],
+			)
+		: [];
+
+	function place(point: WallPoint) {
+		if (!isPlacing) return false;
+		if (point.x < 0 || point.y < 0 || point.x > width || point.y > height)
+			return true;
+		setPlacing(false);
+		setEditor({
+			id: crypto.randomUUID(),
+			x: point.x / width,
+			y: point.y / height,
+		});
+		return true;
+	}
+
+	const found = savedPlayer.filter((entry) => entry.card);
+	const ui =
+		enabled && data?.status !== "missing" ? (
+			<>
+				{(staff || found.length > 0) && selectTool && !isPlacing && (
+					<Button
+						type="button"
+						variant="secondary"
+						size="touch"
+						className="absolute right-3 bottom-[9.75rem] z-30"
+						onClick={() => setLibraryOpen(true)}
+					>
+						{staff ? "Pistas da cena" : `Cartas encontradas (${found.length})`}
+					</Button>
+				)}
+				{isPlacing && (
+					<div className="absolute right-3 bottom-[9.75rem] z-30 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card p-2">
+						<output className="px-2 text-sm">
+							Marque a posição da pista no mapa.
+						</output>
+						<Button
+							type="button"
+							variant="ghost"
+							size="touch"
+							onClick={() => setPlacing(false)}
+						>
+							Cancelar
+						</Button>
+					</div>
+				)}
+				<Dialog open={libraryOpen} onOpenChange={setLibraryOpen}>
+					{libraryOpen && (
+						<DialogContent className="max-h-[90dvh] overflow-auto">
+							<DialogHeader>
+								<DialogTitle>
+									{staff ? "Pistas da cena" : "Cartas encontradas"}
+								</DialogTitle>
+								<DialogDescription>
+									{staff
+										? "O jogador precisa se aproximar para tentar encontrar a carta."
+										: "As cartas que você descobriu nesta cena."}
+								</DialogDescription>
+							</DialogHeader>
+							{!data && <output>Carregando pistas…</output>}
+							{data?.status === "error" && (
+								<Button type="button" variant="secondary" onClick={refresh}>
+									Tentar carregar novamente
+								</Button>
+							)}
+							{staff && data?.status === "ready" && (
+								<>
+									{data.staff.length > 0 && (
+										<ul className="space-y-1">
+											{data.staff.map((row) => (
+												<li key={row.id}>
+													<Button
+														type="button"
+														variant="ghost"
+														size="touch"
+														className="w-full justify-between"
+														onClick={() => {
+															setLibraryOpen(false);
+															setEditor({
+																id: row.id,
+																x: row.x_ratio,
+																y: row.y_ratio,
+																current: row,
+															});
+														}}
+													>
+														<span className="truncate">{row.label}</span>
+														<span className="shrink-0 text-xs text-muted-foreground">
+															CD {row.difficulty}
+														</span>
+													</Button>
+												</li>
+											))}
+										</ul>
+									)}
+									<Button
+										type="button"
+										size="touch"
+										onClick={() => {
+											setLibraryOpen(false);
+											setPlacing(true);
+										}}
+									>
+										Posicionar pista
+									</Button>
+								</>
+							)}
+							{!staff &&
+								found.map((entry) => (
+									<Button
+										type="button"
+										variant="outline"
+										size="touch"
+										key={entry.id}
+										onClick={() => {
+											setLibraryOpen(false);
+											setInspection(entry);
+										}}
+									>
+										{entry.card?.title}
+									</Button>
+								))}
+						</DialogContent>
+					)}
+				</Dialog>
+				{editor && staff && (
+					<DiscoveryEditor
+						key={editor.id}
+						sceneId={sceneId}
+						editor={editor}
+						onClose={() => setEditor(null)}
+						onSaved={() => {
+							setEditor(null);
+							refresh();
+						}}
+					/>
+				)}
+				{inspection && (
+					<DiscoveryInspection
+						key={inspection.id}
+						sceneId={sceneId}
+						tokenId={tokenId}
+						entry={inspection}
+						onClose={() => setInspection(null)}
+						onResolved={refresh}
+					/>
+				)}
+			</>
+		) : null;
+	return { markers, ui, place };
+}

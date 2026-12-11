@@ -47,6 +47,7 @@ export type StudioDiscoveryResult = {
 	total: number;
 };
 export type StudioDiscoveryMarker = {
+	id: string;
 	point: WallPoint;
 	label: string;
 	onInspect: () => void;

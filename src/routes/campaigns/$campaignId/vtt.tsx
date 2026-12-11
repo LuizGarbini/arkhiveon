@@ -2400,6 +2400,7 @@ function VTTSession() {
 					onBroadcastRuler={handleBroadcastRuler}
 					tokenMenuId={boardTokenMenuId}
 					cameraRef={camera3D}
+					discoveriesEnabled
 				/>
 			) : currentActiveScene ? (
 				<VTTCanvas

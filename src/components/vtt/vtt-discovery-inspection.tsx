@@ -1,0 +1,208 @@
+import { lazy, Suspense, useCallback, useId, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import type { TrayDie } from "@/components/vtt-v2/studio-dice-model";
+import {
+	attemptSceneDiscovery,
+	type DiscoveryAttempt,
+	type PlayerDiscovery,
+} from "@/lib/vtt/discovery-sync";
+
+const DiceTray = lazy(() => import("@/components/vtt-v2/studio-dice-tray"));
+
+export function DiscoveryInspection({
+	entry,
+	sceneId,
+	tokenId,
+	onClose,
+	onResolved,
+}: {
+	entry: PlayerDiscovery;
+	sceneId: string;
+	tokenId?: string;
+	onClose: () => void;
+	onResolved: () => void;
+}) {
+	const [result, setResult] = useState<DiscoveryAttempt | null>(null);
+	const [rolling, setRolling] = useState<{
+		result: DiscoveryAttempt;
+		dice: TrayDie[];
+		seed: number;
+	} | null>(null);
+	const [busy, setBusy] = useState(false);
+	const [error, setError] = useState("");
+	const pending = useRef(false);
+	const id = useId();
+	const card = result?.card ?? entry.card;
+	const total = result?.total ?? entry.total;
+	const finishRoll = useCallback(() => {
+		if (!rolling) return;
+		setResult(rolling.result);
+		setRolling(null);
+		onResolved();
+	}, [rolling, onResolved]);
+
+	async function attempt(roll: { total: number } | { modifier: number }) {
+		if (!tokenId || pending.current || result || entry.card || rolling) return;
+		pending.current = true;
+		setBusy(true);
+		setError("");
+		try {
+			const next = await attemptSceneDiscovery(
+				sceneId,
+				entry.id,
+				tokenId,
+				roll,
+			);
+			if (next.die && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+				setRolling({
+					result: next,
+					dice: [{ sides: 20, landed: next.die }],
+					seed: crypto.getRandomValues(new Uint32Array(1))[0],
+				});
+			} else {
+				setResult(next);
+				onResolved();
+			}
+		} catch {
+			setError(
+				"A pista está fora de alcance ou a mesa ainda está sincronizando. Confira a posição e tente novamente.",
+			);
+		} finally {
+			pending.current = false;
+			setBusy(false);
+		}
+	}
+
+	return (
+		<Dialog
+			open
+			onOpenChange={(open) => {
+				if (!open && !pending.current) {
+					if (rolling) onResolved();
+					onClose();
+				}
+			}}
+		>
+			<DialogContent className="max-h-[90dvh] overflow-auto">
+				<DialogHeader>
+					<DialogTitle className="font-display">
+						{card?.title ?? entry.label}
+					</DialogTitle>
+					<DialogDescription>
+						{total === null
+							? entry.hint || `Teste de ${entry.skill}`
+							: `${entry.skill} · Total ${total}${result?.die ? ` (d20: ${result.die})` : ""}`}
+					</DialogDescription>
+				</DialogHeader>
+				{card ? (
+					<article className="whitespace-pre-wrap break-words rounded-xl border border-border/70 bg-card p-4 text-sm leading-relaxed">
+						{card.body}
+					</article>
+				) : result ? (
+					<output>A busca não revelou a carta.</output>
+				) : rolling ? (
+					<>
+						<output>Resolvendo o teste de {entry.skill}…</output>
+						<Suspense
+							fallback={
+								<Button type="button" variant="secondary" onClick={finishRoll}>
+									Mostrar resultado
+								</Button>
+							}
+						>
+							<DiceTray
+								dice={rolling.dice}
+								seed={rolling.seed}
+								total={rolling.result.total}
+								onSettle={finishRoll}
+								onClose={finishRoll}
+								viewportControls
+							/>
+						</Suspense>
+					</>
+				) : (
+					<div className="space-y-4">
+						<form
+							className="flex items-end gap-2"
+							onSubmit={(event) => {
+								event.preventDefault();
+								void attempt({
+									modifier: Number(
+										new FormData(event.currentTarget).get("modifier"),
+									),
+								});
+							}}
+						>
+							<label
+								className="block min-w-0 flex-1 space-y-1 text-sm font-medium"
+								htmlFor={`${id}-modifier`}
+							>
+								Bônus de {entry.skill}
+								<Input
+									id={`${id}-modifier`}
+									name="modifier"
+									type="number"
+									inputMode="numeric"
+									min={-99}
+									max={99}
+									defaultValue={0}
+									required
+								/>
+							</label>
+							<Button type="submit" size="touch" disabled={!tokenId || busy}>
+								Rolar d20
+							</Button>
+						</form>
+						<form
+							className="flex items-end gap-2 border-t border-border/70 pt-3"
+							onSubmit={(event) => {
+								event.preventDefault();
+								void attempt({
+									total: Number(new FormData(event.currentTarget).get("total")),
+								});
+							}}
+						>
+							<label
+								className="block min-w-0 flex-1 space-y-1 text-sm font-medium"
+								htmlFor={`${id}-total`}
+							>
+								Total com dado físico
+								<Input
+									id={`${id}-total`}
+									name="total"
+									type="number"
+									inputMode="numeric"
+									min={-999}
+									max={999}
+									placeholder="Ex. 14"
+									required
+								/>
+							</label>
+							<Button
+								type="submit"
+								size="touch"
+								variant="secondary"
+								disabled={!tokenId || busy}
+							>
+								Confirmar
+							</Button>
+						</form>
+					</div>
+				)}
+				{error && (
+					<p role="alert" className="text-sm text-destructive">
+						{error}
+					</p>
+				)}
+			</DialogContent>
+		</Dialog>
+	);
+}

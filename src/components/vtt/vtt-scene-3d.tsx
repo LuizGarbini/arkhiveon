@@ -63,6 +63,7 @@ import {
 	type WallPoint,
 } from "@/lib/vtt/walls";
 import { useVTTScene3DRuler } from "./use-vtt-scene-3d-ruler";
+import { useVTTSceneDiscoveries } from "./use-vtt-scene-discoveries";
 import { VTTInitiativeStrip } from "./vtt-initiative-strip";
 import { VTTPinnedRuler } from "./vtt-pinned-ruler";
 import { useVTTScene3DLightTool } from "./vtt-scene-3d-light-tool";
@@ -101,6 +102,7 @@ export function VTTScene3D({
 	onBroadcastRuler,
 	tokenMenuId,
 	cameraRef,
+	discoveriesEnabled = false,
 }: {
 	scene: VTTScene;
 	userId?: string;
@@ -114,6 +116,7 @@ export function VTTScene3D({
 	onBroadcastRuler?: (measurement: VTTRulerMeasurement | null) => void;
 	tokenMenuId?: string;
 	cameraRef?: RefObject<StudioCameraControls | null>;
+	discoveriesEnabled?: boolean;
 }) {
 	const measurePointer = useVTTScene3DRuler(scene, onBroadcastRuler);
 	const localRuler = useVTTStore((state) => state.activeMeasurement);
@@ -199,6 +202,14 @@ export function VTTScene3D({
 	const active = displayTokens.find((token) => token.id === selected);
 	const conditions = summarizeConditions(active?.conditions, 2);
 	const activeToken = active && tokens.find((token) => token.id === active.id);
+	const discoveries = useVTTSceneDiscoveries({
+		enabled: discoveriesEnabled && Boolean(userId),
+		scene,
+		staff: isGM || isCoGM,
+		token: activeToken,
+		walls,
+		selectTool: tool === "select",
+	});
 	const canAct =
 		activeToken &&
 		canControlVTTToken(activeToken, userId, isGM || isCoGM, characterOwners);
@@ -509,7 +520,7 @@ export function VTTScene3D({
 			else setTarget(snapped);
 			return;
 		}
-		if (view.activeTool !== "select") return;
+		if (view.activeTool !== "select" || discoveries.place(point)) return;
 		if (view.activeTokenIdForMenu) view.setActiveTokenIdForMenu(null);
 		const localWalls = view.walls.filter((wall) => wall.sceneId === scene.id);
 		const door = hitTestDoorIcon(
@@ -673,6 +684,7 @@ export function VTTScene3D({
 
 	return (
 		<>
+			{discoveries.ui}
 			<VTTPinnedRuler
 				in3D
 				follow={
@@ -704,6 +716,7 @@ export function VTTScene3D({
 			>
 				<Board
 					cameraRef={cameraRef}
+					discoveries={discoveries.markers}
 					pings={pings}
 					rulers={rulers}
 					onMeasurePointer={tool === "ruler" ? measurePointer : undefined}
@@ -730,12 +743,13 @@ export function VTTScene3D({
 							: undefined
 					}
 					onToken={(id) => {
+						const point = displayTokens.find((item) => item.id === id)?.point;
+						if (point && discoveries.place(point)) return;
 						const live = useVTTStore.getState().activeTool;
 						if (live === "template" || live === "light" || live === "ping") {
-							const token = displayTokens.find((item) => item.id === id);
-							if (token) {
-								if (live === "ping") pingPoint(token.point, id);
-								else choosePoint(token.point);
+							if (point) {
+								if (live === "ping") pingPoint(point, id);
+								else choosePoint(point);
 							}
 							return;
 						}

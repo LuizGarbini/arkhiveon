@@ -59,7 +59,7 @@ type BoardState = {
 	pings?: readonly ActivePing[];
 	rulers?: readonly StudioRuler[];
 	onMeasurePointer?: StudioRulerPointer;
-	discovery?: StudioDiscoveryMarker;
+	discoveries?: readonly StudioDiscoveryMarker[];
 	discoveryOpen?: boolean;
 };
 type CameraPose = {
@@ -73,7 +73,7 @@ function mountBoard(
 	table: StudioTableScene,
 	fail: () => void,
 	cameraPose: { current: CameraPose | null },
-	discoveryButton: RefObject<HTMLDivElement | null>,
+	discoveryButtons: ReadonlyMap<string, HTMLDivElement>,
 ) {
 	const renderer = new THREE.WebGLRenderer({
 		antialias: true,
@@ -339,17 +339,19 @@ function mountBoard(
 		position.y += group.scale.y * 0.9;
 		return position;
 	});
-	function paintDiscoveryMarker() {
-		const marker = discoveryButton.current;
-		if (!marker || !current?.discovery) return;
-		const point = project(current.discovery.point);
-		point.y = table.cell * scale * 0.95;
-		point.project(camera);
-		const visible = insideCamera(point);
-		marker.style.visibility = visible ? "visible" : "hidden";
-		if (!visible) return;
-		marker.style.left = `${(point.x + 1) * 50}%`;
-		marker.style.top = `${(1 - point.y) * 50}%`;
+	function paintDiscoveryMarkers() {
+		for (const discovery of current?.discoveries ?? []) {
+			const marker = discoveryButtons.get(discovery.id);
+			if (!marker) continue;
+			const point = project(discovery.point);
+			point.y = table.cell * scale * 0.95;
+			point.project(camera);
+			const visible = insideCamera(point);
+			marker.style.visibility = visible ? "visible" : "hidden";
+			if (!visible) continue;
+			marker.style.left = `${(point.x + 1) * 50}%`;
+			marker.style.top = `${(1 - point.y) * 50}%`;
+		}
 	}
 	function paint() {
 		if (!disposed) {
@@ -357,7 +359,7 @@ function mountBoard(
 			renderer.render(scene, camera);
 			pings.paint();
 			rulers.paint();
-			paintDiscoveryMarker();
+			paintDiscoveryMarkers();
 		}
 	}
 	const towardCamera = new THREE.Vector3();
@@ -946,7 +948,7 @@ function mountBoard(
 
 export default function StudioTable3D(state: BoardState) {
 	const host = useRef<HTMLDivElement>(null);
-	const discoveryButton = useRef<HTMLDivElement>(null);
+	const discoveryButtons = useRef(new Map<string, HTMLDivElement>());
 	const board = useRef<ReturnType<typeof mountBoard> | null>(null);
 	const cameraPose = useRef<CameraPose | null>(null);
 	const [failed, setFailed] = useState(false);
@@ -985,7 +987,7 @@ export default function StudioTable3D(state: BoardState) {
 				map,
 				() => setFailed(true),
 				cameraPose,
-				discoveryButton,
+				discoveryButtons.current,
 			);
 			board.current = mounted;
 			if (cameraRef) cameraRef.current = mounted.cameraControls;
@@ -1018,9 +1020,13 @@ export default function StudioTable3D(state: BoardState) {
 				state.className,
 			)}
 		>
-			{state.discovery && (
+			{state.discoveries?.map((discovery) => (
 				<div
-					ref={discoveryButton}
+					key={discovery.id}
+					ref={(element) => {
+						if (element) discoveryButtons.current.set(discovery.id, element);
+						else discoveryButtons.current.delete(discovery.id);
+					}}
 					className="invisible absolute z-20 -translate-x-1/2 -translate-y-full"
 				>
 					<Button
@@ -1028,12 +1034,12 @@ export default function StudioTable3D(state: BoardState) {
 						size="touch"
 						variant="secondary"
 						className="border-primary/50 bg-card/95 shadow-lg"
-						onClick={state.discovery.onInspect}
+						onClick={discovery.onInspect}
 					>
-						{state.discovery.label}
+						{discovery.label}
 					</Button>
 				</div>
-			)}
+			))}
 		</div>
 	);
 }

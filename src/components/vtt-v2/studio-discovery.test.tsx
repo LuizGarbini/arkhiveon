@@ -22,12 +22,12 @@ vi.mock("./studio-table-3d", () => ({
 	default: ({
 		scene,
 		onPoint,
-		discovery,
+		discoveries,
 		discoveryOpen,
 	}: {
 		scene: StudioTableScene;
 		onPoint: (point: { x: number; y: number }) => void;
-		discovery?: StudioDiscoveryMarker;
+		discoveries?: readonly StudioDiscoveryMarker[];
 		discoveryOpen?: boolean;
 	}) => (
 		<>
@@ -49,11 +49,11 @@ vi.mock("./studio-table-3d", () => ({
 			>
 				Ir ao sarcófago
 			</button>
-			{discovery && (
-				<button type="button" onClick={discovery.onInspect}>
+			{discoveries?.map((discovery) => (
+				<button type="button" key={discovery.id} onClick={discovery.onInspect}>
 					{discovery.label}
 				</button>
-			)}
+			))}
 			<output aria-label="Tampa do cenário">
 				{discoveryOpen ? "Aberta" : "Fechada"}
 			</output>

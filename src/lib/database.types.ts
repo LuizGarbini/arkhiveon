@@ -1653,6 +1653,114 @@ export type Database = {
 					},
 				];
 			};
+			vtt_scene_discoveries: {
+				Row: {
+					body: string;
+					created_at: string;
+					difficulty: number;
+					hint: string;
+					id: string;
+					label: string;
+					radius_cells: number;
+					scene_id: string;
+					skill: string;
+					title: string;
+					x_ratio: number;
+					y_ratio: number;
+				};
+				Insert: {
+					body: string;
+					created_at?: string;
+					difficulty: number;
+					hint?: string;
+					id?: string;
+					label: string;
+					radius_cells?: number;
+					scene_id: string;
+					skill: string;
+					title: string;
+					x_ratio: number;
+					y_ratio: number;
+				};
+				Update: {
+					body?: string;
+					created_at?: string;
+					difficulty?: number;
+					hint?: string;
+					id?: string;
+					label?: string;
+					radius_cells?: number;
+					scene_id?: string;
+					skill?: string;
+					title?: string;
+					x_ratio?: number;
+					y_ratio?: number;
+				};
+				Relationships: [
+					{
+						foreignKeyName: "vtt_scene_discoveries_scene_id_fkey";
+						columns: ["scene_id"];
+						isOneToOne: false;
+						referencedRelation: "vtt_scenes";
+						referencedColumns: ["id"];
+					},
+				];
+			};
+			vtt_scene_discovery_revisions: {
+				Row: {
+					revision: number;
+					scene_id: string;
+				};
+				Insert: {
+					revision?: number;
+					scene_id: string;
+				};
+				Update: {
+					revision?: number;
+					scene_id?: string;
+				};
+				Relationships: [
+					{
+						foreignKeyName: "vtt_scene_discovery_revisions_scene_id_fkey";
+						columns: ["scene_id"];
+						isOneToOne: true;
+						referencedRelation: "vtt_scenes";
+						referencedColumns: ["id"];
+					},
+				];
+			};
+			vtt_discovery_attempts: {
+				Row: {
+					die: number | null;
+					discovery_id: string;
+					found: boolean;
+					total: number;
+					user_id: string;
+				};
+				Insert: {
+					die?: number | null;
+					discovery_id: string;
+					found: boolean;
+					total: number;
+					user_id: string;
+				};
+				Update: {
+					die?: number | null;
+					discovery_id?: string;
+					found?: boolean;
+					total?: number;
+					user_id?: string;
+				};
+				Relationships: [
+					{
+						foreignKeyName: "vtt_discovery_attempts_discovery_id_fkey";
+						columns: ["discovery_id"];
+						isOneToOne: false;
+						referencedRelation: "vtt_scene_discoveries";
+						referencedColumns: ["id"];
+					},
+				];
+			};
 			vtt_light_zones: {
 				Row: {
 					created_at: string;
@@ -1913,6 +2021,20 @@ export type Database = {
 			[_ in never]: never;
 		};
 		Functions: {
+			vtt_discoveries_for_player: {
+				Args: { p_scene_id: string; p_token_id?: string };
+				Returns: Json;
+			};
+			vtt_attempt_discovery: {
+				Args: {
+					p_scene_id: string;
+					p_discovery_id: string;
+					p_token_id: string;
+					p_total?: number;
+					p_modifier?: number;
+				};
+				Returns: Json;
+			};
 			complete_ammo_consumption_roll: {
 				Args: {
 					p_campaign_id: string;
