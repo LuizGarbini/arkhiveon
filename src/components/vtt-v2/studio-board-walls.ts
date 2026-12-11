@@ -2,7 +2,10 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import type { VTTWall, WallPoint } from "@/lib/vtt/walls";
 import { harborRandom } from "./harbor-layout";
-import { createStudioDoorGeometry } from "./studio-door-geometry";
+import {
+	createStudioDoorGeometry,
+	createStudioWindowGeometry,
+} from "./studio-door-geometry";
 import {
 	studioContactShadow,
 	studioInteriorGrain,
@@ -81,6 +84,9 @@ export function mountStudioBoardWalls(
 	const wallDepth = unit * 0.25;
 	const cutawayWalls: StudioCutawayWall[] = [];
 	const doors = new Map<string, THREE.Group>();
+	const windows = new Map<string, readonly [THREE.Group, THREE.Group]>();
+	const windowTargets = new Map<THREE.Object3D, WallPoint>();
+	const windowMeshes: THREE.Mesh[] = [];
 	const stones: Array<{
 		point: THREE.Vector3;
 		length: number;
@@ -95,6 +101,7 @@ export function mountStudioBoardWalls(
 	let masonry: THREE.InstancedMesh | undefined;
 	let bevel: RoundedBoxGeometry | undefined;
 	let doorGeometry: ReturnType<typeof createStudioDoorGeometry> | undefined;
+	let windowGeometry: ReturnType<typeof createStudioWindowGeometry> | undefined;
 	let foundation:
 		| THREE.InstancedMesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>
 		| undefined;
@@ -230,9 +237,73 @@ export function mountStudioBoardWalls(
 		});
 	}
 
+	function installWindow(wall: WallSegment & { wall: VTTWall }) {
+		const rootWindow = new THREE.Group();
+		rootWindow.position.copy(wall.center);
+		rootWindow.rotation.y = wall.angle;
+		rootWindow.name = "studio-window";
+		root.add(rootWindow);
+		foundations.push(wall);
+		windowGeometry ??= createStudioWindowGeometry();
+		const geometry = windowGeometry;
+		const surround = new THREE.Mesh(geometry.frame, frame);
+		surround.name = "studio-window-frame";
+		surround.scale.set(wall.length, wallHeight, wallDepth);
+		surround.castShadow = surround.receiveShadow = true;
+		rootWindow.add(surround);
+
+		const leafWidth = wall.length * 0.402;
+		function shutter(direction: 1 | -1) {
+			const hinge = new THREE.Group();
+			hinge.position.set(
+				-direction * wall.length * 0.407,
+				wallHeight * 0.69,
+				0,
+			);
+			hinge.name = "studio-window-shutter";
+			for (const [shape, material] of [
+				[geometry.planks, oak],
+				[geometry.hinges, iron],
+			] as const) {
+				const panel = new THREE.Mesh(shape, material);
+				panel.position.x = (direction * leafWidth) / 2;
+				panel.scale.set(leafWidth, wallHeight * 0.41, wallDepth);
+				panel.castShadow = panel.receiveShadow = true;
+				hinge.add(panel);
+			}
+			rootWindow.add(hinge);
+			return hinge;
+		}
+		windows.set(wall.wall.id, [shutter(1), shutter(-1)]);
+		const target = new THREE.Mesh(box, mortar);
+		target.name = "studio-window-hit-area";
+		target.visible = false;
+		target.position.y = wallHeight * 0.68;
+		target.scale.set(wall.length, wallHeight * 0.59, wallDepth);
+		rootWindow.add(target);
+		windowMeshes.push(target);
+		windowTargets.set(target, {
+			x: (wall.wall.x1 + wall.wall.x2) / 2,
+			y: (wall.wall.y1 + wall.wall.y2) / 2,
+		});
+		cutawayWalls.push({
+			center: wall.center,
+			angle: wall.angle,
+			width: wall.length,
+			height: wallHeight,
+			depth: wallDepth,
+			kind: "window",
+			applyHeight: (factor) => {
+				rootWindow.scale.y = factor;
+			},
+		});
+	}
+
 	for (const segment of segmentsOf(walls, project)) {
 		if (segment.wall.kind === "door") {
 			installDoor(segment, segment.wall.id);
+		} else if (segment.wall.kind === "window") {
+			installWindow(segment);
 		} else {
 			installPanel(segment);
 		}
@@ -292,6 +363,11 @@ export function mountStudioBoardWalls(
 	return {
 		cutawayWalls,
 		doors,
+		windows,
+		hitWindow(ray: THREE.Raycaster) {
+			const hit = ray.intersectObjects(windowMeshes, false)[0];
+			return hit ? windowTargets.get(hit.object) : undefined;
+		},
 		dispose() {
 			root.removeFromParent();
 			masonry?.dispose();
@@ -299,6 +375,9 @@ export function mountStudioBoardWalls(
 			bevel?.dispose();
 			if (doorGeometry)
 				for (const geometry of Object.values(doorGeometry)) geometry.dispose();
+			if (windowGeometry)
+				for (const geometry of Object.values(windowGeometry))
+					geometry.dispose();
 			stoneGrain.dispose();
 			woodGrain.dispose();
 			if (foundation) {

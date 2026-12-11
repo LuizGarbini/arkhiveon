@@ -6,7 +6,7 @@ export type StudioCutawayWall = {
 	width: number;
 	height: number;
 	depth: number;
-	kind?: "door";
+	kind?: "door" | "window";
 	applyHeight: (scale: number) => void;
 	isVisible?: () => boolean;
 };
@@ -41,7 +41,7 @@ export function createStudioWallCutaway(walls: readonly StudioCutawayWall[]) {
 				const blocked =
 					panel.wall.isVisible?.() !== false &&
 					(lowWalls
-						? panel.wall.kind !== "door"
+						? !panel.wall.kind
 						: targets.some((point) => {
 								ray.set(point, towardCamera);
 								return localRay
@@ -61,7 +61,7 @@ export function createStudioWallCutaway(walls: readonly StudioCutawayWall[]) {
 			let closest: (typeof panels)[number] | undefined;
 			let distance = reach;
 			for (const panel of panels) {
-				if (panel.wall.kind === "door") continue;
+				if (panel.wall.kind) continue;
 				localMount.copy(point).applyMatrix4(panel.inverse);
 				if (Math.abs(localMount.x) > panel.wall.width / 2) continue;
 				const gap = Math.abs(localMount.z);

@@ -91,6 +91,7 @@ type BoardState = {
 	marqueeMode?: boolean;
 	onHover?: (point: WallPoint | null) => void;
 	onLight?: (id: string) => void;
+	pickWindows?: boolean;
 	areas?: readonly StudioArea[];
 	fog?: StudioFog | null;
 	movePreview?: StudioMovePreview | null;
@@ -262,10 +263,20 @@ function mountBoard(
 			: table.theme === "tavern"
 				? mountTavernEnvironment(scene, table, project, fire)
 				: null;
-	const boardWalls =
-		environment ??
-		mountStudioBoardWalls(scene, table.walls, project, table.cell * scale);
-	const cutaway = createStudioWallCutaway(boardWalls.cutawayWalls);
+	const genericWalls = mountStudioBoardWalls(
+		scene,
+		environment
+			? table.walls.filter(({ kind }) => kind === "window")
+			: table.walls,
+		project,
+		table.cell * scale,
+	);
+	const boardWalls = environment ?? genericWalls;
+	const cutaway = createStudioWallCutaway(
+		environment
+			? [...environment.cutawayWalls, ...genericWalls.cutawayWalls]
+			: genericWalls.cutawayWalls,
+	);
 	const sceneLights = mountStudioSceneLights(
 		scene,
 		project,
@@ -789,18 +800,26 @@ function mountBoard(
 		if (!previous || state.areas !== previous.areas)
 			studioAreas.update(state.areas ?? [], animationTime, reducedMotion);
 		if (wallsChanged) {
-			for (const wall of state.scene.walls) {
-				if (wall.kind !== "door") continue;
-				const gate = boardWalls.doors.get(wall.id);
-				if (!gate) continue;
-				const angle = wall.isOpen ? Math.PI * 0.48 : 0;
-				if (!previous || reducedMotion) gate.rotation.y = angle;
-				else if ((swinging.get(gate)?.to ?? gate.rotation.y) !== angle)
-					swinging.set(gate, {
-						from: gate.rotation.y,
+			function swing(leaf: THREE.Group, angle: number) {
+				if (!previous || reducedMotion) leaf.rotation.y = angle;
+				else if ((swinging.get(leaf)?.to ?? leaf.rotation.y) !== angle)
+					swinging.set(leaf, {
+						from: leaf.rotation.y,
 						to: angle,
-						started: performance.now(),
+						started: animationTime,
 					});
+			}
+			for (const wall of state.scene.walls) {
+				const aperture = wall.isOpen ? Math.PI * 0.48 : 0;
+				if (wall.kind === "door") {
+					const gate = boardWalls.doors.get(wall.id);
+					if (gate) swing(gate, aperture);
+				} else if (wall.kind === "window") {
+					const pair = genericWalls.windows.get(wall.id);
+					if (!pair) continue;
+					swing(pair[0], aperture);
+					swing(pair[1], -aperture);
+				}
 			}
 		}
 		if (tokensChanged || tokenAppearanceChanged || fogChanged) {
@@ -1123,7 +1142,10 @@ function mountBoard(
 		}
 		if (down || !current?.onHover || event.pointerType !== "mouse") return;
 		readPointer(event);
-		current.onHover(projectedPoint());
+		current.onHover(
+			(current.pickWindows ? genericWalls.hitWindow(ray) : undefined) ??
+				projectedPoint(),
+		);
 	}
 	function pointerLeave() {
 		current?.onHover?.(null);
@@ -1204,7 +1226,10 @@ function mountBoard(
 			return;
 		}
 		if (marqueeTap) return;
-		const point = projectedPoint();
+		const aperture = current.pickWindows
+			? genericWalls.hitWindow(ray)
+			: undefined;
+		const point = aperture ?? projectedPoint();
 		if (point)
 			current.onPoint?.(
 				point,
@@ -1345,7 +1370,8 @@ function mountBoard(
 				lostPointerCapture,
 			);
 			stopMarquee();
-			boardWalls.dispose();
+			environment?.dispose();
+			genericWalls.dispose();
 			furniture?.dispose();
 			atmosphere?.dispose();
 			tacticalGrid.dispose();

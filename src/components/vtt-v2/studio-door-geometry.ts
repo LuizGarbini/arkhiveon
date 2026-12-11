@@ -98,3 +98,20 @@ export function createStudioDoorGeometry() {
 	});
 	return { core, planks, frame, hardware: merge([...bands, ...handles]) };
 }
+
+export function createStudioWindowGeometry() {
+	const frame = merge([
+		block(0, 0.225, 0, 1, 0.45, 0.92),
+		block(0, 0.962, 0, 1, 0.136, 1.04),
+		block(0, 0.45, 0, 1.05, 0.076, 1.4),
+		...[-1, 1].map((side) => block(side * 0.455, 0.69, 0, 0.09, 0.49, 1.04)),
+	]);
+	const planks = merge([
+		block(0, 0, 0, 0.956, 0.95, 0.35),
+		...[-0.333, 0, 0.333].map((x) => block(x, 0, 0, 0.3, 0.98, 0.5)),
+	]);
+	const hinges = merge(
+		[-0.31, 0.31].map((y) => block(0, y, 0, 0.98, 0.096, 0.64)),
+	);
+	return { frame, planks, hinges };
+}

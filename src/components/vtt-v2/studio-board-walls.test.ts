@@ -1,6 +1,11 @@
 import * as THREE from "three";
 import { expect, it } from "vitest";
-import type { VTTWall, WallPoint } from "@/lib/vtt/walls";
+import {
+	blocksMovement,
+	blocksSight,
+	type VTTWall,
+	type WallPoint,
+} from "@/lib/vtt/walls";
 import { mountStudioBoardWalls } from "./studio-board-walls";
 
 const project = ({ x, y }: WallPoint) => new THREE.Vector3(x, 0, y);
@@ -98,6 +103,38 @@ it("gira apenas a folha da porta ao redor da extremidade do vão", () => {
 		archBounds.max.y * 0.22,
 	);
 	mounted.dispose();
+});
+
+it("abre as duas folhas de uma janela e mantém o vão interativo", () => {
+	const scene = new THREE.Scene();
+	const window = { ...wall, kind: "window", x1: 1, x2: 2 } as const;
+	const mounted = mountStudioBoardWalls(scene, [window], project, 1);
+	const pair = mounted.windows.get(window.id);
+	const frame = scene.getObjectByName("studio-window-frame");
+	if (!pair || !frame) throw new Error("Janela indisponível");
+	scene.updateMatrixWorld(true);
+	const center = { x: 1.5, y: 3 };
+	const probe = new THREE.Raycaster(
+		new THREE.Vector3(1.5, 1, 5),
+		new THREE.Vector3(0, 0, -1),
+	);
+	expect(mounted.hitWindow(probe)).toEqual(center);
+	const closed = pair.map((leaf) =>
+		leaf.children[0].getWorldPosition(new THREE.Vector3()),
+	);
+	const sill = frame.getWorldPosition(new THREE.Vector3());
+	pair[0].rotation.y = Math.PI * 0.48;
+	pair[1].rotation.y = -Math.PI * 0.48;
+	for (const [index, leaf] of pair.entries()) {
+		const opened = leaf.children[0].getWorldPosition(new THREE.Vector3());
+		expect(opened.z).toBeLessThan(closed[index].z);
+	}
+	expect(frame.getWorldPosition(new THREE.Vector3())).toEqual(sill);
+	expect(mounted.hitWindow(probe)).toEqual(center);
+	expect(blocksSight({ ...window, isOpen: true })).toBe(false);
+	expect(blocksMovement({ ...window, isOpen: true })).toBe(true);
+	mounted.dispose();
+	expect(scene.children).toHaveLength(0);
 });
 
 it("mantém um lote de alvenaria com material mesmo quando a planta é grande", () => {

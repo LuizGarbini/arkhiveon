@@ -27,6 +27,12 @@ import { VTTScene3D } from "./vtt-scene-3d";
 
 vi.mock("@/lib/vtt/move-sync", () => ({ recordMove: vi.fn() }));
 
+const wallSync = vi.hoisted(() => ({ toggle: vi.fn(async () => true) }));
+vi.mock("@/lib/vtt/wall-sync", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/lib/vtt/wall-sync")>()),
+	toggleDoor: wallSync.toggle,
+}));
+
 const lightSync = vi.hoisted(() => ({ create: vi.fn() }));
 vi.mock("@/lib/vtt/light-zone-sync", () => ({
 	createLightZone: lightSync.create,
@@ -426,6 +432,48 @@ it("mostra a distância e a porta bloqueada antes de confirmar o movimento por t
 		"hero",
 		expect.objectContaining({ x: 450, y: 150 }),
 	);
+});
+
+it("abre uma janela na vista 3D quando o personagem está ao alcance", async () => {
+	const aperture = {
+		id: "aperture",
+		kind: "window" as const,
+		sceneId: scene.id,
+		x1: 425,
+		y1: 75,
+		x2: 425,
+		y2: 175,
+		isOpen: false,
+	};
+	wallSync.toggle.mockClear();
+	useVTTStore.setState({
+		activeTool: "select",
+		activeSceneId: scene.id,
+		tokens: [token],
+		walls: [aperture],
+		wallsStatus: "ready",
+	});
+	render(
+		<VTTScene3D
+			scene={scene}
+			userId="player"
+			authorName="Batedora"
+			avatars={new Map()}
+			characterOwners={[]}
+			onUpdateToken={vi.fn()}
+			onBroadcastMove={vi.fn()}
+			onBroadcastTemplate={vi.fn()}
+		/>,
+	);
+	const hit = await screen.findByRole("button", { name: "Célula de destino" });
+	fireEvent.click(hit);
+	expect(
+		screen.getByText("Chegue mais perto com o seu personagem para abrir."),
+	).toBeTruthy();
+	expect(wallSync.toggle).not.toHaveBeenCalled();
+	act(() => useVTTStore.getState().updateToken(token.id, { x: 375, y: 125 }));
+	fireEvent.click(hit);
+	expect(wallSync.toggle).toHaveBeenCalledExactlyOnceWith(aperture.id, true);
 });
 
 it("liga atacante e alvo no tabuleiro e atualiza a mira quando a porta abre", async () => {
