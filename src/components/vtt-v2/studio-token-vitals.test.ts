@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { Group, Object3D } from "three";
+import { Group, Object3D, Sprite } from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { mountStudioTokenMiniatures } from "./studio-token-miniature";
 import {
 	mountStudioTokenVitals,
 	studioVitalChanges,
@@ -127,10 +128,48 @@ describe("resposta visual dos PV", () => {
 		vitals.update("hero", token, { ...full, current: 10 }, false);
 		expect(token.getObjectByName("token-hit")).toBeUndefined();
 		expect(body.position.toArray()).toEqual([0, 0.5, 0]);
+		vitals.update("hero", token, { ...full, current: 0 }, true);
+		expect(fillText).toHaveBeenCalledWith("0 PV", 64, 10, 68);
+		fillText.mockClear();
+		vitals.update("hero", token, { ...full, current: 1 }, true);
+		expect(fillText).not.toHaveBeenCalledWith("0 PV", 64, 10, 68);
 		vitals.remove("hero");
 		expect(token.children).toEqual([body]);
 		vi.runAllTimers();
 		expect(paint).toHaveBeenCalledOnce();
 		vitals.dispose();
 	});
+});
+
+it("inclina a miniatura caída e a ergue a partir da pose atual, mantendo a base e a seleção no lugar", () => {
+	vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+	const miniatures = mountStudioTokenMiniatures(document.createElement("div"));
+	const pawn = miniatures.create("guard");
+	const portrait = new Sprite();
+	const base = pawn.group.getObjectByName("token-base");
+	if (!base) throw Error("Base ausente");
+	const basePosition = base.position.clone();
+	const selectionPosition = pawn.selected.position.clone();
+	miniatures.setProne(pawn, true, portrait, 100, true);
+	expect(miniatures.animating).toBe(true);
+	miniatures.tick(190);
+	expect(pawn.prone).toBeCloseTo(0.5);
+	expect(pawn.body.rotation.z).toBeLessThan(0);
+	expect(portrait.material.rotation).toBeLessThan(0);
+	expect(base.position).toEqual(basePosition);
+	expect(pawn.selected.position).toEqual(selectionPosition);
+	expect(pawn.group.position.length()).toBe(0);
+	const midway = pawn.body.rotation.z;
+	miniatures.setProne(pawn, false, portrait, 190, true);
+	expect(pawn.body.rotation.z).toBe(midway);
+	miniatures.tick(370);
+	expect(miniatures.animating).toBe(false);
+	expect(pawn.body.rotation.z).toBeCloseTo(0);
+	expect(portrait.center.y).toBeCloseTo(0.5);
+
+	miniatures.setProne(pawn, true, portrait, 380, false);
+	expect(miniatures.animating).toBe(false);
+	expect(pawn.prone).toBe(1);
+	portrait.material.dispose();
+	miniatures.dispose();
 });

@@ -580,7 +580,7 @@ function mountBoard(
 		const moved = motion.size > 0;
 		const cameraMoved = cameraPan.tick(time);
 		const lidsMoved = furniture?.tick(time);
-		if (moved || swinging.size || lidsMoved)
+		if (miniatures.tick(time) || moved || swinging.size || lidsMoved)
 			renderer.shadowMap.needsUpdate = true;
 		for (const [id, move] of motion) {
 			const progress = Math.min(
@@ -639,7 +639,12 @@ function mountBoard(
 
 	function cadence(): StudioCadence {
 		if (reducedMotion) return "idle";
-		if (cameraPan.active || vitals.impactAnimating || motion.size)
+		if (
+			cameraPan.active ||
+			vitals.impactAnimating ||
+			miniatures.animating ||
+			motion.size
+		)
 			return "interactive";
 		return environment ||
 			swinging.size ||
@@ -872,11 +877,14 @@ function mountBoard(
 				vitals.remove(id);
 				statuses.remove(id);
 				tokens.delete(id);
+				const miniature = appearance.get(id);
+				if (miniature) miniatures.removePose(miniature);
 				appearance.delete(id);
 				motion.delete(id);
 			}
 			for (const token of state.scene.tokens) {
 				let group = tokens.get(token.id);
+				const wasMounted = Boolean(group);
 				const destination = project(token.point);
 				destination.y = studioElevationInWorld(
 					token.elevation ?? 0,
@@ -938,6 +946,14 @@ function mountBoard(
 				setPortrait(token.id, group, token.portrait);
 				const miniature = appearance.get(token.id);
 				if (miniature) {
+					shadowChanged =
+						miniatures.setProne(
+							miniature,
+							token.conditions?.includes("caido") === true,
+							portraits.get(token.id)?.sprite,
+							animationTime,
+							wasMounted && !reducedMotion,
+						) || shadowChanged;
 					miniatures.setFinish(
 						miniature,
 						Boolean(token.id === "scout" || token.portrait),

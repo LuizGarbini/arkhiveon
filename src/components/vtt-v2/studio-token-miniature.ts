@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { studioTurnGlow } from "./studio-turn-label";
 
+const proneDuration = 180;
+
 function solidProfile(points: readonly (readonly [number, number])[]) {
 	return new THREE.LatheGeometry(
 		points.map(([radius, height]) => new THREE.Vector2(radius, height)),
@@ -80,7 +82,7 @@ export function mountStudioTokenMiniatures(host: HTMLElement) {
 		[0.09, 0.57],
 		[0.048, 0.59],
 		[0, 0.596],
-	]);
+	]).translate(0, -0.159, 0);
 	const silver = new THREE.MeshStandardMaterial({
 		color: "hsl(211, 34%, 61%)",
 		roughness: 0.57,
@@ -125,24 +127,95 @@ export function mountStudioTokenMiniatures(host: HTMLElement) {
 		const group = new THREE.Group();
 		group.userData.tokenId = id;
 		const base = new THREE.Mesh(baseGeometry, baseMaterial);
-		base.name = "token-body";
+		base.name = "token-base";
 		base.castShadow = base.receiveShadow = true;
 		const body = new THREE.Mesh(bodyGeometry, silver);
 		body.name = "token-body";
+		body.position.y = 0.159;
 		body.castShadow = body.receiveShadow = true;
 		const selected = ring(selectionGeometry, selectionMaterial);
 		const turn = ring(turnGeometry, turnMaterial);
 		const target = ring(targetGeometry, targetMaterial);
 		group.add(base, body, selected, turn, target);
-		return { group, body, selected, turn, target };
+		return {
+			group,
+			body,
+			selected,
+			turn,
+			target,
+			prone: 0,
+			pose: undefined as { from: number; to: number; time: number } | undefined,
+			portrait: undefined as THREE.Sprite | undefined,
+		};
+	}
+
+	type Miniature = ReturnType<typeof create>;
+	const moving = new Set<Miniature>();
+	function applyPose(token: Miniature) {
+		token.body.rotation.z = -token.prone * Math.PI * 0.46;
+		if (token.portrait) {
+			token.portrait.center.y = 0.5 + token.prone * 0.3;
+			token.portrait.material.rotation = -token.prone * Math.PI * 0.16;
+		}
 	}
 
 	return {
 		create,
+		setProne(
+			token: Miniature,
+			prone: boolean,
+			portrait: THREE.Sprite | undefined,
+			time: number,
+			animate: boolean,
+		) {
+			token.portrait = portrait;
+			const previous = token.prone;
+			const goal = prone ? 1 : 0;
+			if (!animate) {
+				token.prone = goal;
+				token.pose = undefined;
+				moving.delete(token);
+			} else if (goal !== (token.pose?.to ?? token.prone)) {
+				token.pose = { from: token.prone, to: goal, time };
+				moving.add(token);
+			}
+			applyPose(token);
+			return previous !== token.prone;
+		},
+		tick(time: number) {
+			const hadMovement = moving.size > 0;
+			for (const token of moving) {
+				const pose = token.pose;
+				if (!pose) continue;
+				const progress = THREE.MathUtils.clamp(
+					(time - pose.time) / proneDuration,
+					0,
+					1,
+				);
+				token.prone = THREE.MathUtils.lerp(
+					pose.from,
+					pose.to,
+					THREE.MathUtils.smoothstep(progress, 0, 1),
+				);
+				applyPose(token);
+				if (progress === 1) {
+					token.pose = undefined;
+					moving.delete(token);
+				}
+			}
+			return hadMovement;
+		},
+		get animating() {
+			return moving.size > 0;
+		},
+		removePose(token: Miniature) {
+			moving.delete(token);
+		},
 		setFinish(token: ReturnType<typeof create>, hasSilverFinish: boolean) {
 			token.body.material = hasSilverFinish ? silver : bronze;
 		},
 		dispose() {
+			moving.clear();
 			for (const asset of [
 				baseGeometry,
 				baseMaterial,

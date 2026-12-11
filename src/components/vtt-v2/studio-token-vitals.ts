@@ -273,6 +273,16 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 			context.fillStyle = "hsl(182, 67%, 61%)";
 			context.fillRect(4, 4, temporary * 120, 4);
 			context.restore();
+			if (next.current <= 0) {
+				context.fillStyle = impactColors.damage;
+				context.fillRect(4, 5, 3, 10);
+				context.fillRect(121, 5, 3, 10);
+				context.font = "700 13px system-ui, sans-serif";
+				context.fillStyle = "hsl(0, 0%, 100%)";
+				context.textAlign = "center";
+				context.textBaseline = "middle";
+				context.fillText("0 PV", 64, 10, 68);
+			}
 			texture.needsUpdate = true;
 
 			if (!changes.length || canShowFeedback?.() === false) return;
