@@ -115,7 +115,7 @@ it("recorta apenas os interiores com piso próprio e preserva o fundo de outros 
 	).toBe(false);
 });
 
-it("separa só lava e bruma públicas da imagem usada em 3D", async () => {
+it("separa os efeitos 3D públicos da imagem usada no tabuleiro", async () => {
 	vi.mocked(renderStaticMap).mockClear();
 	const polygon = [
 		{ x: 0.2, y: 0.2 },
@@ -129,7 +129,7 @@ it("separa só lava e bruma públicas da imagem usada em 3D", async () => {
 	const snow = makeEffect("snow", polygon);
 	const map = {
 		...makeMap("Vulcão"),
-		effects: [lava, mist, secret, hidden, snow],
+		effects: [lava, mist, secret, hidden, snow, makeEffect("water", polygon)],
 	};
 	for (const image of ["planta", "piso"]) {
 		vi.mocked(renderStaticMap).mockResolvedValueOnce({
@@ -140,7 +140,7 @@ it("separa só lava e bruma públicas da imagem usada em 3D", async () => {
 	}
 	const table = await prepareStudioMapTable(map);
 	expect(table.surfaceEffects).toEqual(
-		[lava, mist].map(({ id, points, kind, intensity, speed }) => ({
+		[lava, mist, snow].map(({ id, points, kind, intensity, speed }) => ({
 			id,
 			points,
 			kind,
@@ -154,7 +154,7 @@ it("separa só lava e bruma públicas da imagem usada em 3D", async () => {
 	);
 	expect(renderStaticMap).toHaveBeenNthCalledWith(
 		2,
-		expect.objectContaining({ effects: [secret, hidden, snow] }),
+		expect.objectContaining({ effects: [secret, hidden, map.effects.at(-1)] }),
 		{ transparentBackground: false },
 	);
 });

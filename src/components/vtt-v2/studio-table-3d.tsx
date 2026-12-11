@@ -316,7 +316,12 @@ function mountBoard(
 		: null;
 	const water = mountStudioWater(scene, table, project);
 	const boats = mountStudioBoats(scene, table, project, scale);
-	const surfaceEffects = mountStudioSurfaceEffects(scene, table, project);
+	const surfaceEffects = mountStudioSurfaceEffects(
+		scene,
+		table,
+		project,
+		renderer.getPixelRatio(),
+	);
 	const hearths = table.furniture?.length
 		? mountStudioHearths(scene, table.furniture, table, project, scale, fire)
 		: null;

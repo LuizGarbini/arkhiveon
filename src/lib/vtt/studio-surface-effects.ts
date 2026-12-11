@@ -1,8 +1,19 @@
 import type { WallPoint } from "./walls";
 
+const studioEffectKinds = ["lava", "mist", "rain", "snow", "embers"] as const;
+export type StudioEffectKind = (typeof studioEffectKinds)[number];
+export type StudioWeatherKind = Exclude<StudioEffectKind, "lava" | "mist">;
+
+function isEffectKind(value: unknown): value is StudioEffectKind {
+	return (
+		typeof value === "string" &&
+		(studioEffectKinds as readonly string[]).includes(value)
+	);
+}
+
 export type StudioSurfaceEffect = {
 	id: string;
-	kind: "lava" | "mist";
+	kind: StudioEffectKind;
 	points: WallPoint[];
 	intensity: number;
 	speed: number;
@@ -36,7 +47,7 @@ export function readStudioSurfaceEffects(value: unknown) {
 			typeof id !== "string" ||
 			!id.length ||
 			id.length > 80 ||
-			(kind !== "lava" && kind !== "mist") ||
+			!isEffectKind(kind) ||
 			!Array.isArray(points) ||
 			points.length < 3 ||
 			points.length > maxPoints ||

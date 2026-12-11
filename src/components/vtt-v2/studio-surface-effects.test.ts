@@ -60,3 +60,51 @@ it("triangula um contorno côncavo e só anima os polígonos visíveis com veloc
 	effects.dispose();
 	expect(scene.children).toHaveLength(0);
 });
+
+it("monta chuva, neve e brasas com volume sobre o contorno sem cobrir a reentrância", () => {
+	const scene = new THREE.Scene();
+	const points = [
+		{ x: 0.2, y: 0.2 },
+		{ x: 0.8, y: 0.2 },
+		{ x: 0.8, y: 0.4 },
+		{ x: 0.4, y: 0.4 },
+		{ x: 0.4, y: 0.8 },
+		{ x: 0.2, y: 0.8 },
+	];
+	const effects = mountStudioSurfaceEffects(
+		scene,
+		{
+			width: 20,
+			height: 20,
+			cell: 1,
+			surfaceEffects: (["rain", "snow", "embers"] as const).map((kind) => ({
+				id: kind,
+				kind,
+				points,
+				intensity: 80,
+				speed: 50,
+			})),
+		},
+		({ x, y }) => new THREE.Vector3(x, 0, y),
+	);
+	const [rain, snow, embers] = scene.children;
+	if (
+		!effects ||
+		!(rain instanceof THREE.LineSegments) ||
+		!(snow instanceof THREE.Points) ||
+		!(embers instanceof THREE.Points)
+	)
+		throw new Error("Efeitos atmosféricos ausentes");
+	expect(rain.geometry.getAttribute("position").count % 2).toBe(0);
+	for (const system of [rain, snow, embers]) {
+		const origins = system.geometry.getAttribute("position");
+		for (let i = 0; i < origins.count; i++) {
+			expect(origins.getX(i) > 8 && origins.getZ(i) > 8).toBe(false);
+		}
+		expect(system.geometry.boundingSphere.center.y).toBeGreaterThan(0.5);
+	}
+	effects.tick(4);
+	expect(embers.material.uniforms.time.value).toBe(2);
+	effects.dispose();
+	expect(scene.children).toHaveLength(0);
+});

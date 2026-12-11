@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { WallPoint } from "@/lib/vtt/walls";
 import type { StudioTableScene } from "./studio-table-model";
+import { makeStudioWeather } from "./studio-weather";
 
 const vertexShader = `
 	uniform float cell;
@@ -58,6 +59,7 @@ export function mountStudioSurfaceEffects(
 	scene: THREE.Scene,
 	table: Pick<StudioTableScene, "width" | "height" | "cell" | "surfaceEffects">,
 	project: (point: WallPoint) => THREE.Vector3,
+	pixelRatio = 1,
 ) {
 	if (!table.surfaceEffects?.length) return null;
 	const cell = project({ x: table.cell, y: 0 }).distanceTo(
@@ -67,14 +69,31 @@ export function mountStudioSurfaceEffects(
 	for (const effect of table.surfaceEffects) {
 		const strength = THREE.MathUtils.clamp(effect.intensity / 100, 0, 1);
 		if (strength === 0) continue;
-		const lava = effect.kind === "lava";
-		const height = lava ? 0.032 : cell * 0.21;
 		const contour = effect.points.map(({ x, y }) => {
 			const world = project({ x: x * table.width, y: y * table.height });
 			return new THREE.Vector2(world.x, -world.z);
 		});
 		const triangles = THREE.ShapeUtils.triangulateShape(contour, []);
 		if (!triangles.length) continue;
+		const speed = effect.speed / 100;
+		if (effect.kind !== "lava" && effect.kind !== "mist") {
+			const weather = makeStudioWeather(
+				effect.id,
+				effect.kind,
+				contour,
+				triangles,
+				strength,
+				cell,
+				pixelRatio,
+			);
+			if (weather) {
+				scene.add(weather);
+				patches.push({ mesh: weather, speed });
+			}
+			continue;
+		}
+		const lava = effect.kind === "lava";
+		const height = lava ? 0.032 : cell * 0.21;
 		const geometry = new THREE.BufferGeometry()
 			.setAttribute(
 				"position",
@@ -108,7 +127,7 @@ export function mountStudioSurfaceEffects(
 		mesh.name = `studio-effect-${effect.id}`;
 		mesh.renderOrder = lava ? 0 : 2;
 		scene.add(mesh);
-		patches.push({ mesh, speed: effect.speed / 100 });
+		patches.push({ mesh, speed });
 	}
 	if (!patches.length) return null;
 	let active = patches.filter(({ speed }) => speed > 0);
