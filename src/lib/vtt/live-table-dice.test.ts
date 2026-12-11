@@ -1,0 +1,132 @@
+import { describe, expect, it } from "vitest";
+import { watchLiveTableDice } from "./live-table-dice";
+import type { TableFeedEntry, TableRollResult } from "./roll-store";
+
+const now = Date.parse("2026-12-10T21:30:00Z");
+const scope = { campaignId: "campaign", sceneId: "scene", isGM: false };
+
+function entry(
+	id: string,
+	options: Partial<TableFeedEntry> = {},
+): TableFeedEntry {
+	return {
+		id,
+		campaignId: "campaign",
+		sceneId: "scene",
+		sessionId: "session",
+		authorId: "player",
+		characterId: null,
+		kind: "roll",
+		formula: "1d20+1d6+2",
+		message: null,
+		label: null,
+		isSecret: false,
+		createdAt: new Date(now).toISOString(),
+		...options,
+	};
+}
+
+function result(id: string, rolls = [17, 3], total = 22): TableRollResult {
+	return {
+		rollId: id,
+		total,
+		details: { formula: "1d20+1d6+2", count: 2, faces: 20, modifier: 2, rolls },
+	};
+}
+
+function snapshot(
+	entries: TableFeedEntry[],
+	results: TableRollResult[] = [],
+	sessionId: string | null = "session",
+) {
+	return {
+		status: "ready" as const,
+		sessionId,
+		entries,
+		results: Object.fromEntries(
+			results.map((record) => [record.rollId, record]),
+		),
+	};
+}
+
+describe("animação dos dados no feed da campanha", () => {
+	it("ignora o histórico e anima uma única vez quando chegam as faces autorizadas", () => {
+		const observe = watchLiveTableDice(scope);
+		const history = entry("history");
+		const live = entry("live");
+		expect(observe(snapshot([history]), now)).toEqual([]);
+		expect(
+			observe(
+				snapshot([history, live], [result("history"), result("live", [])]),
+				now,
+			),
+		).toEqual([]);
+		const complete = snapshot(
+			[history, live],
+			[result("history"), result("live")],
+		);
+		expect(observe(complete, now)).toEqual([
+			{
+				id: "live",
+				dice: [
+					{ sides: 20, landed: 17 },
+					{ sides: 6, landed: 3 },
+				],
+				total: 22,
+				seed: expect.any(Number),
+				secret: false,
+			},
+		]);
+		expect(observe(complete, now)).toEqual([]);
+	});
+
+	it("mantém o mesmo resultado visual para mestre e jogador e só mostra o segredo ao mestre", () => {
+		const gm = watchLiveTableDice({ ...scope, isGM: true });
+		const player = watchLiveTableDice(scope);
+		gm(snapshot([]), now);
+		player(snapshot([]), now);
+		const feed = snapshot(
+			[entry("public"), entry("secret", { formula: null, isSecret: true })],
+			[result("public"), result("secret")],
+		);
+		const playerDice = player(feed, now);
+		expect(playerDice).toHaveLength(1);
+		expect(gm(feed, now)).toEqual([
+			playerDice[0],
+			expect.objectContaining({ id: "secret", secret: true }),
+		]);
+	});
+
+	it("aceita a primeira jogada antes de o identificador da nova sessão chegar", () => {
+		const observe = watchLiveTableDice(scope);
+		observe(snapshot([], [], null), now);
+		const opening = entry("first");
+		expect(
+			observe(snapshot([opening], [result("first")], null), now),
+		).toHaveLength(1);
+		expect(observe(snapshot([opening], [result("first")]), now)).toEqual([]);
+	});
+
+	it("ignora outras campanhas, cenas, registros antigos e dados incompatíveis com o total", () => {
+		const observe = watchLiveTableDice(scope);
+		observe(snapshot([]), now);
+		const rows = [
+			entry("campaign", { campaignId: "other" }),
+			entry("scene", { sceneId: "other" }),
+			entry("chat", { kind: "chat" }),
+			entry("old", { createdAt: new Date(now - 60_000).toISOString() }),
+			entry("faces"),
+			entry("total"),
+		];
+		expect(
+			observe(
+				snapshot(rows, [
+					...rows.slice(0, 4).map(({ id }) => result(id)),
+					result("faces", [17, 7], 26),
+					result("total", [17, 3], 30),
+				]),
+				now,
+			),
+		).toEqual([]);
+	});
+});

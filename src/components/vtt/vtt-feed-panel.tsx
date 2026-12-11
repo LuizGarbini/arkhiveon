@@ -21,7 +21,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/lib/auth";
 import { useRPGStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
-import { tryParseDiceFormula } from "@/lib/vtt/dice";
+import {
+	changeDiceCount,
+	DICE_COUNT_MAX,
+	tryParseDiceFormula,
+} from "@/lib/vtt/dice";
 import {
 	CHAT_MESSAGE_MAX,
 	canSendChat,
@@ -97,12 +101,16 @@ function FeedComposer({
 	const formulaId = useId();
 	const messageId = useId();
 	const [formula, setFormula] = useState("");
+	const [combine, setCombine] = useState(false);
 	const [mode, setMode] = useState("public");
 	const [message, setMessage] = useState("");
 	const [rollPending, setRollPending] = useState<PendingRoll | null>(null);
 	const [chatPending, setChatPending] = useState<PendingChat | null>(null);
 	const parsed = formula.trim() ? tryParseDiceFormula(formula) : null;
 	const formulaInvalid = formula.trim().length > 0 && !parsed;
+	const selection = new Map<number, number>();
+	for (const { count, faces } of parsed?.pools ?? [])
+		selection.set(faces, (selection.get(faces) ?? 0) + count);
 	const command = parseChatCommand(message);
 	const commandInvalid = command.kind === "invalid-roll";
 	const chatTooLong = message.trim().length > CHAT_MESSAGE_MAX;
@@ -212,25 +220,78 @@ function FeedComposer({
 					sendRoll(parsed.formula, secret);
 				}}
 			>
-				<div className="grid grid-cols-7 gap-1">
+				<div className="flex flex-wrap items-center justify-between gap-1">
+					<Button
+						type="button"
+						variant="ghost"
+						size="touch"
+						aria-pressed={combine}
+						onClick={() => setCombine((current) => !current)}
+					>
+						Combinar dados
+					</Button>
+					{combine && formula && (
+						<Button
+							type="button"
+							variant="ghost"
+							size="touch"
+							onClick={() => setFormula("")}
+						>
+							Limpar seleção
+						</Button>
+					)}
+				</div>
+				<div className="flex flex-wrap gap-1">
 					{QUICK_DICE_FACES.map((faces) => (
 						<button
 							key={faces}
 							type="button"
-							className={quickDieClass}
-							disabled={rolling}
-							aria-label={`Rolar 1d${faces}`}
-							onClick={() => sendRoll(`1d${faces}`, secret)}
+							className={cn(
+								quickDieClass,
+								"min-w-11 flex-1",
+								combine &&
+									selection.has(faces) &&
+									"bg-primary/15 text-primary ring-primary/30",
+							)}
+							disabled={
+								rolling ||
+								(combine &&
+									(formulaInvalid || (parsed?.count ?? 0) >= DICE_COUNT_MAX))
+							}
+							aria-label={combine ? `Adicionar d${faces}` : `Rolar 1d${faces}`}
+							onClick={() => {
+								if (combine)
+									setFormula((current) => changeDiceCount(current, faces, 1));
+								else sendRoll(`1d${faces}`, secret);
+							}}
 						>
 							d{faces}
 						</button>
 					))}
 				</div>
-				<div className="flex items-center gap-2">
+				{combine && selection.size > 0 && (
+					<div className="flex flex-wrap gap-1">
+						{Array.from(selection, ([faces, count]) => (
+							<Button
+								key={faces}
+								type="button"
+								variant="outline"
+								size="touch"
+								aria-label={`Remover um d${faces}`}
+								onClick={() =>
+									setFormula((current) => changeDiceCount(current, faces, -1))
+								}
+							>
+								{count}d{faces} −
+							</Button>
+						))}
+					</div>
+				)}
+				<div className="flex flex-wrap items-center gap-2">
 					<label htmlFor={formulaId} className="sr-only">
 						Fórmula
 					</label>
-					<div className="relative min-w-0 flex-1">
+					<div className="relative min-w-28 flex-1">
 						<Dices
 							aria-hidden="true"
 							className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
@@ -263,7 +324,11 @@ function FeedComposer({
 						className="h-11 min-h-[44px] shrink-0 px-4"
 						disabled={!parsed || rolling}
 					>
-						{rolling ? "Rolando…" : "Rolar"}
+						{rolling
+							? "Rolando…"
+							: combine && parsed
+								? `Rolar ${parsed.count} ${parsed.count === 1 ? "dado" : "dados"}`
+								: "Rolar"}
 					</Button>
 				</div>
 				{formulaInvalid && (

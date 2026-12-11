@@ -150,3 +150,31 @@ export function rollDiceLocally(
 		formula: parsed.formula,
 	};
 }
+
+export function changeDiceCount(
+	formula: string,
+	sides: number,
+	change: 1 | -1,
+) {
+	const draft = tryParseDiceFormula(formula);
+	if (
+		(!draft && formula.trim()) ||
+		(change === 1 && (draft?.count ?? 0) >= DICE_COUNT_MAX)
+	)
+		return formula;
+	const counts = new Map<number, number>();
+	for (const { faces, count } of draft?.pools ?? []) {
+		counts.set(faces, (counts.get(faces) ?? 0) + count);
+	}
+	const count = (counts.get(sides) ?? 0) + change;
+	if (count > 0) counts.set(sides, count);
+	else counts.delete(sides);
+	if (counts.size === 0) return "";
+	const terms = [...counts]
+		.map(([faces, quantity]) => `${quantity}d${faces}`)
+		.join("+");
+	const modifier = draft?.modifier ?? 0;
+	return modifier === 0
+		? terms
+		: `${terms}${modifier > 0 ? "+" : ""}${modifier}`;
+}

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import * as THREE from "three";
 import { Button } from "@/components/ui/button";
+import type { TrayDie } from "./studio-dice-model";
 import {
 	diceGeometry,
 	diceLabels,
@@ -11,7 +12,6 @@ import {
 	simulateDiceTray,
 	type TrayTrajectory,
 } from "./studio-dice-physics";
-import type { TrayDie } from "./studio-table-model";
 
 const materials = [
 	{ body: "hsl(269, 49%, 31%)", edge: "hsl(275, 75%, 71%)" },
@@ -282,12 +282,16 @@ export default function StudioDiceTray({
 	seed,
 	onClose,
 	onSettle,
+	viewportControls = false,
+	secret = false,
 }: {
 	dice: TrayDie[];
 	total: number;
 	seed: number;
 	onClose: () => void;
-	onSettle: () => void;
+	onSettle?: () => void;
+	viewportControls?: boolean;
+	secret?: boolean;
 }) {
 	const host = useRef<HTMLDivElement>(null);
 	const [phase, setPhase] = useState<"loading" | "rolling" | "result">(
@@ -303,7 +307,7 @@ export default function StudioDiceTray({
 		function finish() {
 			if (cancelled || finishTimer !== undefined) return;
 			setPhase("result");
-			onSettle();
+			onSettle?.();
 			finishTimer = setTimeout(onClose, 2200);
 		}
 		if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -345,13 +349,15 @@ export default function StudioDiceTray({
 				/>,
 				document.body,
 			)}
-			<div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex flex-wrap items-center justify-center gap-1.5">
+			<div
+				className={`pointer-events-none inset-x-3 flex flex-wrap items-center justify-center gap-1.5 ${viewportControls ? "fixed bottom-20 z-[61]" : "absolute bottom-3 z-10"}`}
+			>
 				<output
 					aria-live="polite"
 					className="rounded-lg bg-background/90 px-3 py-2 text-sm font-semibold tabular-nums text-foreground"
 				>
 					{phase === "result"
-						? `Resultado: ${total}`
+						? `${secret ? "Resultado secreto" : "Resultado"}: ${total}`
 						: phase === "loading"
 							? "Preparando dados…"
 							: "Rolando…"}

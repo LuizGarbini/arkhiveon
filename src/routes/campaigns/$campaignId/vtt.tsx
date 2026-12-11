@@ -15,6 +15,7 @@ import { VTTGMTableBar } from "@/components/vtt/vtt-gm-table-bar";
 import { VTTGridSettings } from "@/components/vtt/vtt-grid-settings";
 import { VTTJournal } from "@/components/vtt/vtt-journal";
 import { VTTLightControls } from "@/components/vtt/vtt-light-controls";
+import { VTTLiveDice } from "@/components/vtt/vtt-live-dice";
 import type { VTTMapImage } from "@/components/vtt/vtt-map-dropzone";
 import { VTTMoveHistoryPanel } from "@/components/vtt/vtt-move-history-panel";
 import { VTTNotesPanel } from "@/components/vtt/vtt-notes-panel";
@@ -2211,6 +2212,12 @@ function VTTSession() {
 					<VTTToolbar />
 					<VTTCombatPanel />
 					<VTTFeedPanel />
+					<VTTLiveDice
+						key={`${campaignId}:${currentActiveScene.id}:${isGM}`}
+						campaignId={campaignId}
+						sceneId={currentActiveScene.id}
+						isGM={isGM}
+					/>
 					<VTTMoveHistoryPanel onUpdateToken={handleUpdateToken} />
 					<VTTNotesPanel />
 				</>

@@ -21,6 +21,7 @@ const db = vi.hoisted(() => ({
 	gate: null as Promise<void> | null,
 	rollError: null as { message: string; code: string } | null,
 	rollsCalls: 0,
+	lastFormula: null as string | null,
 	chatCalls: 0,
 	sessionCalls: 0,
 	onRoll: null as
@@ -36,6 +37,7 @@ vi.mock("@/lib/auth", () => ({
 vi.mock("@/lib/supabase", () => ({
 	getSupabase: () => ({
 		from: (table: string) => {
+			let rollId: string | undefined;
 			const payload = async () => {
 				if (db.gate) await db.gate;
 				if (table === "campaigns") {
@@ -54,17 +56,30 @@ vi.mock("@/lib/supabase", () => ({
 			};
 			const builder = {
 				select: () => builder,
-				eq: () => builder,
+				eq: (column: string, value: string) => {
+					if (column === "roll_id") rollId = value;
+					return builder;
+				},
 				in: () => payload(),
 				order: () => payload(),
-				maybeSingle: () => payload(),
+				maybeSingle: async () => {
+					const response = await payload();
+					if (table === "vtt_roll_results" && Array.isArray(response.data)) {
+						return {
+							...response,
+							data: db.results.find((row) => row.roll_id === rollId) ?? null,
+						};
+					}
+					return response;
+				},
 			};
 			return builder;
 		},
-		rpc: async (name: string) => {
+		rpc: async (name: string, args?: { p_formula?: string }) => {
 			if (db.gate) await db.gate;
 			if (name === "roll_dice") {
 				db.rollsCalls += 1;
+				db.lastFormula = args?.p_formula ?? null;
 				if (db.rollError) return { data: null, error: db.rollError };
 				return {
 					data: {
@@ -114,6 +129,7 @@ vi.mock("@/lib/supabase", () => ({
 }));
 
 import { VTTFeedPanel } from "./vtt-feed-panel";
+import { VTTLiveDice } from "./vtt-live-dice";
 
 const publicRoll = {
 	id: "roll-lia",
@@ -153,6 +169,7 @@ beforeEach(() => {
 	db.gate = null;
 	db.rollError = null;
 	db.rollsCalls = 0;
+	db.lastFormula = null;
 	db.chatCalls = 0;
 	db.sessionCalls = 0;
 	db.onRoll = null;
@@ -184,6 +201,71 @@ afterEach(() => {
 });
 
 describe("feed da mesa", () => {
+	it("envia a seleção de dados mistos como uma única jogada e mantém a fórmula", async () => {
+		render(<VTTFeedPanel />);
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Combinar dados" }),
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Adicionar d6" }));
+		fireEvent.click(screen.getByRole("button", { name: "Adicionar d6" }));
+		fireEvent.click(screen.getByRole("button", { name: "Adicionar d20" }));
+		fireEvent.click(screen.getByRole("button", { name: "Remover um d6" }));
+		expect(db.rollsCalls).toBe(0);
+		fireEvent.click(screen.getByRole("button", { name: "Rolar 2 dados" }));
+		await waitFor(() => expect(db.lastFormula).toBe("1d6+1d20"));
+		expect(db.rollsCalls).toBe(1);
+		const field = screen.getByRole<HTMLInputElement>("textbox", {
+			name: "Fórmula",
+		});
+		expect(field.value).toBe("1d6+1d20");
+	});
+
+	it("abre a bandeja a partir de um resultado público que chegou pelo feed", async () => {
+		const visible = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+		const originalMatchMedia = window.matchMedia;
+		window.matchMedia = (query) => ({
+			...originalMatchMedia(query),
+			matches: query === "(prefers-reduced-motion: reduce)",
+		});
+		try {
+			db.sessionId = "s1";
+			useVTTStore.setState({ isGM: false });
+			render(
+				<>
+					<VTTFeedPanel />
+					<VTTLiveDice campaignId="camp-1" sceneId="scene-1" isGM={false} />
+				</>,
+			);
+			await screen.findByRole("button", { name: /^Rolar$/ });
+			db.results = [
+				{
+					roll_id: publicRoll.id,
+					total: 11,
+					details: {
+						formula: "1d20+2",
+						count: 1,
+						faces: 20,
+						modifier: 2,
+						rolls: [9],
+					},
+				},
+			];
+			await act(async () => {
+				db.onRoll?.({
+					eventType: "INSERT",
+					new: { ...publicRoll, created_at: new Date().toISOString() },
+				});
+			});
+			expect(await screen.findByText("Resultado: 11")).toBeTruthy();
+			fireEvent.click(screen.getByRole("button", { name: "Fechar rolagem" }));
+			expect(screen.queryByText("Resultado: 11")).toBeNull();
+			expect(screen.getByText("11")).toBeTruthy();
+		} finally {
+			visible.mockRestore();
+			window.matchMedia = originalMatchMedia;
+		}
+	});
+
 	it("o chat rola o histórico e o botão Rolar continua visível", async () => {
 		render(<VTTFeedPanel />);
 		const roll = await screen.findByRole("button", {

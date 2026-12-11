@@ -2,7 +2,7 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import { createD10Geometry } from "../dice-geometry";
 import { harborRandom } from "./harbor-layout";
-import type { TrayDie } from "./studio-table-model";
+import type { TrayDie } from "./studio-dice-model";
 
 const defaultBounds = { halfLength: 5.8, halfWidth: 3.2 };
 

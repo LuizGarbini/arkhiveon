@@ -1,4 +1,4 @@
-import { DICE_COUNT_MAX, parseDiceFormula } from "@/lib/vtt/dice";
+import { parseDiceFormula } from "@/lib/vtt/dice";
 import { wallBlocksRay } from "@/lib/vtt/line-of-sight";
 import {
 	distanceToSegment,
@@ -285,33 +285,7 @@ export function inspectStudioDiceDraft(formula: string) {
 	}
 }
 
-export function changeStudioDiceCount(
-	formula: string,
-	sides: number,
-	change: 1 | -1,
-) {
-	const draft = inspectStudioDiceDraft(formula);
-	if (
-		(!draft && formula.trim()) ||
-		(change === 1 && (draft?.count ?? 0) >= DICE_COUNT_MAX)
-	)
-		return formula;
-	const counts = new Map<number, number>();
-	for (const { faces, count } of draft?.pools ?? []) {
-		counts.set(faces, (counts.get(faces) ?? 0) + count);
-	}
-	const count = (counts.get(sides) ?? 0) + change;
-	if (count > 0) counts.set(sides, count);
-	else counts.delete(sides);
-	if (counts.size === 0) return "";
-	const terms = [...counts]
-		.map(([faces, quantity]) => `${quantity}d${faces}`)
-		.join("+");
-	const modifier = draft?.modifier ?? 0;
-	return modifier === 0
-		? terms
-		: `${terms}${modifier > 0 ? "+" : ""}${modifier}`;
-}
+export { changeDiceCount as changeStudioDiceCount } from "@/lib/vtt/dice";
 
 export function studioRollGroups(roll: StudioDiceRoll) {
 	const { pools } = parseDiceFormula(roll.formula);
@@ -329,40 +303,4 @@ export function studioRollGroups(roll: StudioDiceRoll) {
 	}));
 }
 
-export type TrayDie = {
-	sides: 4 | 6 | 8 | 10 | 12 | 20;
-	landed: number;
-	tens?: boolean;
-};
-
-export function studioDiceForTray(
-	roll: ReturnType<typeof rollStudioDice>,
-): TrayDie[] | null {
-	const { pools } = parseDiceFormula(roll.formula);
-	let index = 0;
-	const dice: TrayDie[] = [];
-	for (const { faces, count } of pools) {
-		for (let die = 0; die < count; die++) {
-			const landed = roll.values[index++];
-			if (faces === 100) {
-				dice.push(
-					{ sides: 10, landed: Math.floor((landed % 100) / 10), tens: true },
-					{ sides: 10, landed: landed % 10, tens: false },
-				);
-			} else if (
-				faces === 4 ||
-				faces === 6 ||
-				faces === 8 ||
-				faces === 10 ||
-				faces === 12 ||
-				faces === 20
-			) {
-				dice.push({ sides: faces, landed });
-			} else {
-				return null;
-			}
-			if (dice.length > 8) return null;
-		}
-	}
-	return dice;
-}
+export { studioDiceForTray, type TrayDie } from "./studio-dice-model";
