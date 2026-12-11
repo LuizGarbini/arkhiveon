@@ -468,10 +468,11 @@ it("recolhe a recompensa só após o clique e confirma a gravação no inventár
 		target: { value: "17" },
 	});
 	fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
-	const onClaim = await screen.findByRole("button", {
+	const onClaim = await screen.findByRole<HTMLButtonElement>("button", {
 		name: "Guardar no inventário",
 	});
 	expect(api.claim).not.toHaveBeenCalled();
+	await waitFor(() => expect(onClaim.disabled).toBe(false));
 	fireEvent.click(onClaim);
 	expect(
 		await screen.findByText("Recompensa guardada no inventário."),
@@ -481,6 +482,62 @@ it("recolhe a recompensa só após o clique e confirma a gravação no inventár
 		entry.id,
 		token.id,
 	);
+});
+
+it("reabre o baú pelo mapa e mantém o relato acessível ao sair do alcance da recompensa", async () => {
+	const actor = { ...token, characterId: "ficha" };
+	const found: PlayerDiscovery = {
+		...entry,
+		total: 17,
+		card: {
+			kind: "treasure",
+			title: "Baú de rubis",
+			body: "Duas gemas lapidadas.",
+			reward: { name: "Rubi", quantity: 2, status: "available" },
+		},
+	};
+	api.player.mockResolvedValue([found]);
+	const { rerender } = render(<Board actor={actor} />);
+	const marker = await screen.findByRole("button", {
+		name: "Reabrir Baú de rubis 500,520",
+	});
+	fireEvent.click(marker);
+	const claim = screen.getByRole<HTMLButtonElement>("button", {
+		name: "Guardar no inventário",
+	});
+	expect(claim.disabled).toBe(false);
+	expect(screen.queryByRole("button", { name: "Rolar d20" })).toBeNull();
+
+	const farActor = { ...actor, x: 940 };
+	api.player.mockResolvedValue([{ ...found, position: null }]);
+	rerender(<Board actor={farActor} />);
+	expect(claim.disabled).toBe(true);
+	fireEvent.click(claim);
+	expect(api.claim).not.toHaveBeenCalled();
+	await waitFor(() => expect(api.player).toHaveBeenCalledTimes(2));
+	expect(screen.queryByText(/Reabrir Baú de rubis/)).toBeNull();
+	expect(screen.getByText("Duas gemas lapidadas.")).toBeTruthy();
+
+	fireEvent.keyDown(screen.getByRole("dialog", { name: "Baú de rubis" }), {
+		key: "Escape",
+	});
+	fireEvent.click(screen.getByRole("button", { name: "Descobertas (1)" }));
+	fireEvent.click(screen.getByRole("button", { name: "Baú de rubis" }));
+	expect(
+		screen.getByRole<HTMLButtonElement>("button", {
+			name: "Guardar no inventário",
+		}).disabled,
+	).toBe(true);
+
+	api.player.mockResolvedValue([found]);
+	rerender(<Board actor={actor} />);
+	await waitFor(() => {
+		expect(
+			screen.getByRole<HTMLButtonElement>("button", {
+				name: "Guardar no inventário",
+			}).disabled,
+		).toBe(false);
+	});
 });
 
 it("revela a consequência da armadilha em vez de tratar a falha como um baú vazio", async () => {

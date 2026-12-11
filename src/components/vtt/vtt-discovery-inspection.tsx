@@ -45,6 +45,8 @@ export function DiscoveryInspection({
 	sceneId,
 	tokenId,
 	hasCharacter = false,
+	inReach,
+	checkingReach,
 	syncedRewardStatus,
 	hiddenByFog = false,
 	onClose,
@@ -54,6 +56,8 @@ export function DiscoveryInspection({
 	sceneId: string;
 	tokenId?: string;
 	hasCharacter?: boolean;
+	inReach: boolean;
+	checkingReach: boolean;
 	syncedRewardStatus?: DiscoveryRewardStatus;
 	hiddenByFog?: boolean;
 	onClose: () => void;
@@ -105,6 +109,7 @@ export function DiscoveryInspection({
 	const card = result?.card ?? entry.card;
 	const reward = card?.reward;
 	const claimStatus = rewardStatus ?? syncedRewardStatus ?? reward?.status;
+	const canInspect = Boolean(tokenId && inReach && !hiddenByFog);
 	const total = result?.total ?? entry.total;
 	const finishRoll = useCallback(() => {
 		if (!rolling) return;
@@ -116,7 +121,7 @@ export function DiscoveryInspection({
 	async function attempt(roll: { total: number } | { modifier: number }) {
 		if (
 			!tokenId ||
-			hiddenByFog ||
+			!canInspect ||
 			pending.current ||
 			result ||
 			entry.card ||
@@ -157,7 +162,7 @@ export function DiscoveryInspection({
 		if (
 			!tokenId ||
 			!hasCharacter ||
-			hiddenByFog ||
+			!canInspect ||
 			pending.current ||
 			claimStatus !== "available"
 		)
@@ -220,17 +225,16 @@ export function DiscoveryInspection({
 										<Button
 											type="button"
 											size="touch"
-											disabled={
-												busy || !tokenId || !hasCharacter || hiddenByFog
-											}
+											disabled={busy || !hasCharacter || !canInspect}
 											onClick={() => void claim()}
 										>
 											{busy ? "Guardando…" : "Guardar no inventário"}
 										</Button>
-										{(!tokenId || !hasCharacter || hiddenByFog) && (
+										{(!hasCharacter || !canInspect) && (
 											<p className="text-sm text-muted-foreground">
-												Aproxime um token ligado à sua ficha para recolher a
-												recompensa.
+												{checkingReach && hasCharacter && !hiddenByFog
+													? "Conferindo a posição do token…"
+													: "Aproxime um token ligado à sua ficha para recolher a recompensa."}
 											</p>
 										)}
 									</>
@@ -268,9 +272,13 @@ export function DiscoveryInspection({
 					</>
 				) : (
 					<div className="space-y-4">
-						{hiddenByFog && (
+						{!canInspect && (
 							<output className="block text-sm text-muted-foreground">
-								A névoa cobre a pista. Volte a enxergá-la para fazer o teste.
+								{hiddenByFog
+									? "A névoa cobre a pista. Volte a enxergá-la para fazer o teste."
+									: checkingReach
+										? "Conferindo a posição do token…"
+										: "Aproxime seu token da pista para fazer o teste."}
 							</output>
 						)}
 						<form
@@ -307,11 +315,7 @@ export function DiscoveryInspection({
 									required
 								/>
 							</label>
-							<Button
-								type="submit"
-								size="touch"
-								disabled={!tokenId || hiddenByFog || busy}
-							>
+							<Button type="submit" size="touch" disabled={!canInspect || busy}>
 								Rolar d20
 							</Button>
 						</form>
@@ -366,7 +370,7 @@ export function DiscoveryInspection({
 								type="submit"
 								size="touch"
 								variant="secondary"
-								disabled={!tokenId || hiddenByFog || busy}
+								disabled={!canInspect || busy}
 							>
 								Confirmar
 							</Button>

@@ -217,12 +217,14 @@ export function useVTTSceneDiscoveries({
 	};
 	const markers: StudioDiscoveryMarker[] = available
 		? savedPlayer.flatMap((entry) =>
-				entry.position && !entry.card && canSeeDiscovery(entry.position)
+				entry.position && canSeeDiscovery(entry.position)
 					? [
 							{
 								id: entry.id,
 								point: worldPoint(entry.position),
-								label: `Inspecionar ${entry.label}`,
+								label: entry.card
+									? `Reabrir ${entry.card.title}`
+									: `Inspecionar ${entry.label}`,
 								onInspect: () => inspect(entry),
 							},
 						]
@@ -268,8 +270,11 @@ export function useVTTSceneDiscoveries({
 	)
 		? "Descobertas"
 		: "Cartas encontradas";
+	const liveInspection =
+		inspection && savedPlayer.find(({ id }) => id === inspection.id);
+	const inspectionPosition = liveInspection?.position ?? inspection?.position;
 	const inspectionHidden = Boolean(
-		inspection?.position && !canSeeDiscovery(inspection.position),
+		inspectionPosition && !canSeeDiscovery(inspectionPosition),
 	);
 	const ui =
 		enabled && data?.status !== "missing" ? (
@@ -400,10 +405,11 @@ export function useVTTSceneDiscoveries({
 						sceneId={sceneId}
 						tokenId={tokenId}
 						hasCharacter={Boolean(token?.characterId)}
-						syncedRewardStatus={
-							savedPlayer.find(({ id }) => id === inspection.id)?.card?.reward
-								?.status
-						}
+						inReach={Boolean(available && liveInspection?.position)}
+						checkingReach={Boolean(
+							tokenId && selectTool && !available && data?.status !== "error",
+						)}
+						syncedRewardStatus={liveInspection?.card?.reward?.status}
 						hiddenByFog={inspectionHidden}
 						entry={inspection}
 						onClose={() => setInspection(null)}
