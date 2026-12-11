@@ -1,0 +1,136 @@
+import * as THREE from "three";
+import type { WallPoint } from "@/lib/vtt/walls";
+import type { StudioTableScene } from "./studio-table-model";
+
+const vertexShader = `
+	uniform float cell;
+	varying vec2 place;
+	void main() {
+		place = position.xz / cell;
+		gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+	}
+`;
+
+const fragmentShader = `
+	uniform float time;
+	uniform float strength;
+	uniform vec3 baseTint;
+	uniform vec3 hotTint;
+	varying vec2 place;
+
+	float hash(vec2 p) {
+		return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+	}
+
+	float noise(vec2 p) {
+		vec2 i = floor(p);
+		vec2 f = fract(p);
+		f = f * f * (3.0 - 2.0 * f);
+		return mix(
+			mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+			mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0)), f.x), f.y
+		);
+	}
+
+	void main() {
+		#ifdef LAVA
+			vec2 p = place * vec2(1.85, 1.3) - vec2(time * 0.13, time * 0.43);
+			float warp = noise(p * 0.61);
+			float seam = noise(vec2(p.x + warp * 1.65, p.y * 0.43));
+			float crust = noise(p * 4.3);
+			float heat = 1.0 - smoothstep(0.014, 0.195, abs(seam - 0.55 + crust * 0.09));
+			float core = pow(heat, 5.0);
+			vec3 tint = mix(baseTint * (0.32 + crust * 0.52), hotTint, heat);
+			gl_FragColor = vec4(tint * (0.70 + core * 0.64), strength * (0.79 + core * 0.21));
+		#else
+			vec2 p = place * vec2(0.65, 1.35) - vec2(time * 0.23, time * 0.075);
+			float swell = noise(p * 0.67);
+			float mist = noise(p * vec2(0.85, 1.2) + vec2(swell * 1.3, time * 0.08));
+			float density = smoothstep(0.37, 0.91, mist * 0.67 + swell * 0.33);
+			gl_FragColor = vec4(baseTint, density * strength * 0.43);
+		#endif
+		#include <tonemapping_fragment>
+		#include <colorspace_fragment>
+	}
+`;
+
+export function mountStudioSurfaceEffects(
+	scene: THREE.Scene,
+	table: Pick<StudioTableScene, "width" | "height" | "cell" | "surfaceEffects">,
+	project: (point: WallPoint) => THREE.Vector3,
+) {
+	if (!table.surfaceEffects?.length) return null;
+	const cell = project({ x: table.cell, y: 0 }).distanceTo(
+		project({ x: 0, y: 0 }),
+	);
+	const patches = [];
+	for (const effect of table.surfaceEffects) {
+		const strength = THREE.MathUtils.clamp(effect.intensity / 100, 0, 1);
+		if (strength === 0) continue;
+		const lava = effect.kind === "lava";
+		const height = lava ? 0.032 : cell * 0.21;
+		const contour = effect.points.map(({ x, y }) => {
+			const world = project({ x: x * table.width, y: y * table.height });
+			return new THREE.Vector2(world.x, -world.z);
+		});
+		const triangles = THREE.ShapeUtils.triangulateShape(contour, []);
+		if (!triangles.length) continue;
+		const geometry = new THREE.BufferGeometry()
+			.setAttribute(
+				"position",
+				new THREE.Float32BufferAttribute(
+					contour.flatMap(({ x, y }) => [x, height, -y]),
+					3,
+				),
+			)
+			.setIndex(triangles.flat());
+		geometry.computeBoundingSphere();
+		const material = new THREE.ShaderMaterial({
+			defines: lava ? { LAVA: 1 } : {},
+			vertexShader,
+			fragmentShader,
+			transparent: true,
+			depthWrite: false,
+			side: THREE.DoubleSide,
+			uniforms: {
+				cell: { value: cell },
+				time: { value: 0 },
+				strength: { value: strength },
+				baseTint: {
+					value: new THREE.Color(
+						lava ? "hsl(12, 75%, 26%)" : "hsl(213, 29%, 71%)",
+					),
+				},
+				hotTint: { value: new THREE.Color("hsl(29, 97%, 59%)") },
+			},
+		});
+		const mesh = new THREE.Mesh(geometry, material);
+		mesh.name = `studio-effect-${effect.id}`;
+		mesh.renderOrder = lava ? 0 : 2;
+		scene.add(mesh);
+		patches.push({ mesh, speed: effect.speed / 100 });
+	}
+	if (!patches.length) return null;
+	let active = patches.filter(({ speed }) => speed > 0);
+	return {
+		setView(view: THREE.Frustum) {
+			active = patches.filter(
+				({ mesh, speed }) => speed > 0 && view.intersectsObject(mesh),
+			);
+		},
+		get animating() {
+			return active.length > 0;
+		},
+		tick(seconds: number) {
+			for (const { mesh, speed } of active)
+				mesh.material.uniforms.time.value = seconds * speed;
+		},
+		dispose() {
+			for (const { mesh } of patches) {
+				mesh.removeFromParent();
+				mesh.geometry.dispose();
+				mesh.material.dispose();
+			}
+		},
+	};
+}

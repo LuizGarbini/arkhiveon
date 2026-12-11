@@ -16,6 +16,7 @@ import {
 } from "@/lib/vtt/walls";
 import cryptMap from "./crypt-table-map.webp";
 import towerMap from "./night-blades-cc0.jpg";
+import type { SceneEffect } from "./scene-preview";
 import tavern from "./studio-tavern-layout.json";
 import type { StudioTokenVitals } from "./studio-token-vitals";
 import tavernMap from "./tavern-table-map.webp";
@@ -32,6 +33,13 @@ export type StudioToken = {
 	conditions?: readonly string[];
 	elevation?: number;
 };
+export type StudioSurfaceEffect = Pick<
+	SceneEffect,
+	"id" | "points" | "intensity" | "speed"
+> & {
+	kind: "lava" | "mist";
+};
+
 export type StudioTableScene = {
 	title: string;
 	theme?: StudioAuthoredEnvironment;
@@ -43,6 +51,7 @@ export type StudioTableScene = {
 	ambientLight?: LightLevel;
 	furniture?: StudioFurniture[];
 	water?: StudioWaterBand[];
+	surfaceEffects?: readonly StudioSurfaceEffect[];
 	width: number;
 	height: number;
 	top: number;

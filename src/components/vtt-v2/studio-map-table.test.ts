@@ -114,3 +114,47 @@ it("recorta apenas os interiores com piso próprio e preserva o fundo de outros 
 		}),
 	).toBe(false);
 });
+
+it("separa só lava e bruma públicas da imagem usada em 3D", async () => {
+	vi.mocked(renderStaticMap).mockClear();
+	const polygon = [
+		{ x: 0.2, y: 0.2 },
+		{ x: 0.7, y: 0.25 },
+		{ x: 0.6, y: 0.4 },
+	];
+	const lava = makeEffect("lava", polygon);
+	const mist = makeEffect("mist", polygon);
+	const secret = { ...makeEffect("mist", polygon), audience: "gm" as const };
+	const hidden = { ...makeEffect("lava", polygon), visible: false };
+	const snow = makeEffect("snow", polygon);
+	const map = {
+		...makeMap("Vulcão"),
+		effects: [lava, mist, secret, hidden, snow],
+	};
+	for (const image of ["planta", "piso"]) {
+		vi.mocked(renderStaticMap).mockResolvedValueOnce({
+			width: 900,
+			height: 600,
+			toDataURL: () => image,
+		} as HTMLCanvasElement);
+	}
+	const table = await prepareStudioMapTable(map);
+	expect(table.surfaceEffects).toEqual(
+		[lava, mist].map(({ id, points, kind, intensity, speed }) => ({
+			id,
+			points,
+			kind,
+			intensity,
+			speed,
+		})),
+	);
+	expect(renderStaticMap).toHaveBeenNthCalledWith(
+		1,
+		expect.objectContaining({ effects: map.effects }),
+	);
+	expect(renderStaticMap).toHaveBeenNthCalledWith(
+		2,
+		expect.objectContaining({ effects: [secret, hidden, snow] }),
+		{ transparentBackground: false },
+	);
+});

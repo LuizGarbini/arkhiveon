@@ -13,7 +13,10 @@ import {
 	type StudioMap,
 	studioMapFloorTiles,
 } from "./studio-model";
-import type { StudioTableScene } from "./studio-table-model";
+import type {
+	StudioSurfaceEffect,
+	StudioTableScene,
+} from "./studio-table-model";
 
 export async function prepareStudioMapTable(
 	map: StudioMap,
@@ -22,6 +25,15 @@ export async function prepareStudioMapTable(
 	const furnitureIds = new Set(furnishings.map(({ id }) => id));
 	const lanterns = exportableLanterns(map);
 	const lanternSet = new Set(lanterns);
+	const surfaces = map.effects.filter(
+		(effect): effect is typeof effect & StudioSurfaceEffect =>
+			effect.visible &&
+			effect.audience === "everyone" &&
+			map.layers[effect.layer] &&
+			effect.points.length >= 3 &&
+			(effect.kind === "lava" || effect.kind === "mist"),
+	);
+	const surfaceSet = new Set(surfaces);
 	const source = { ...map, grid: false };
 	const tiles = studioMapFloorTiles(map.tiles);
 	const hasWindows = Object.values(map.tiles).includes("window");
@@ -31,13 +43,19 @@ export async function prepareStudioMapTable(
 			...source,
 			tiles: hasWindows ? studioMapFloorTiles(map.tiles, true) : tiles,
 		}),
-		furnishings.length || lanterns.length || transparentBackground || hasWindows
+		furnishings.length ||
+		lanterns.length ||
+		surfaces.length ||
+		transparentBackground ||
+		hasWindows
 			? renderStaticMap(
 					{
 						...source,
 						tiles,
 						props: map.props.filter(({ id }) => !furnitureIds.has(id)),
-						effects: map.effects.filter((effect) => !lanternSet.has(effect)),
+						effects: map.effects.filter(
+							(effect) => !lanternSet.has(effect) && !surfaceSet.has(effect),
+						),
 					},
 					{ transparentBackground },
 				)
@@ -72,6 +90,13 @@ export async function prepareStudioMapTable(
 		lights,
 		ambientLight: lights.length && !map.background ? "dim" : "bright",
 		water: studioMapWater(map),
+		surfaceEffects: surfaces.map(({ id, points, kind, intensity, speed }) => ({
+			id,
+			points,
+			kind,
+			intensity,
+			speed,
+		})),
 		furniture: projectStudioFurniture(furnishings, width, height),
 		tokens: [
 			{

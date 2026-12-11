@@ -50,6 +50,7 @@ import {
 } from "./studio-render-loop";
 import { mountStudioRulers, type StudioRuler } from "./studio-rulers";
 import { mountStudioSceneLights } from "./studio-scene-lights";
+import { mountStudioSurfaceEffects } from "./studio-surface-effects";
 import type { StudioTableScene } from "./studio-table-model";
 import {
 	mountStudioTacticalGrid,
@@ -315,6 +316,7 @@ function mountBoard(
 		: null;
 	const water = mountStudioWater(scene, table, project);
 	const boats = mountStudioBoats(scene, table, project, scale);
+	const surfaceEffects = mountStudioSurfaceEffects(scene, table, project);
 	const hearths = table.furniture?.length
 		? mountStudioHearths(scene, table.furniture, table, project, scale, fire)
 		: null;
@@ -592,6 +594,7 @@ function mountBoard(
 		hearths?.setView(animationView);
 		water?.setView(animationView);
 		boats?.setView(animationView);
+		surfaceEffects?.setView(animationView);
 	}
 	function renderFrame(time: number) {
 		const moved = motion.size > 0;
@@ -647,6 +650,7 @@ function mountBoard(
 			atmosphere?.update(time / 1000, renderer.getPixelRatio());
 			water?.tick(time / 1000);
 			boats?.tick(time / 1000);
+			surfaceEffects?.tick(time / 1000);
 			updateEffect(time);
 			studioAreas.tick(time);
 			sceneLights.tick(time / 1000);
@@ -670,6 +674,7 @@ function mountBoard(
 			furniture?.animating ||
 			water?.visible ||
 			boats?.animating ||
+			surfaceEffects?.animating ||
 			hearths?.animating ||
 			showImpact ||
 			studioAreas.animating ||
@@ -1501,6 +1506,7 @@ function mountBoard(
 			genericWalls.dispose();
 			furniture?.dispose();
 			boats?.dispose();
+			surfaceEffects?.dispose();
 			atmosphere?.dispose();
 			tacticalGrid.dispose();
 			studioAreas.dispose();
@@ -1562,6 +1568,7 @@ export default function StudioTable3D(state: BoardState) {
 		walls,
 		furniture,
 		water,
+		surfaceEffects,
 	} = state.scene;
 	// Uma porta muda de pose sem recriar a câmera, o piso ou o contexto WebGL.
 	const layoutKey = useMemo(
@@ -1586,6 +1593,7 @@ export default function StudioTable3D(state: BoardState) {
 			walls: layoutWalls,
 			furniture,
 			water,
+			surfaceEffects,
 			tokens: [],
 		}),
 		[
@@ -1601,6 +1609,7 @@ export default function StudioTable3D(state: BoardState) {
 			layoutWalls,
 			furniture,
 			water,
+			surfaceEffects,
 		],
 	);
 	useEffect(() => {
