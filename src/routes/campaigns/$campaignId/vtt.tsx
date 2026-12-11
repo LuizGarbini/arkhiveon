@@ -2225,7 +2225,9 @@ function VTTSession() {
 	const show3D =
 		canUse3D &&
 		sceneIn3D === currentActiveScene.id &&
-		(activeTableTool === "select" || activeTableTool === "pan");
+		(activeTableTool === "select" ||
+			activeTableTool === "pan" ||
+			activeTableTool === "template");
 	const activeTokenForMenu =
 		tokens.find(
 			(t) =>
@@ -2359,6 +2361,7 @@ function VTTSession() {
 					avatars={tokenAvatars}
 					onUpdateToken={handleUpdateToken}
 					onBroadcastMove={handleBroadcastDragBatch}
+					onBroadcastTemplate={handleBroadcastTemplate}
 				/>
 			) : currentActiveScene ? (
 				<VTTCanvas

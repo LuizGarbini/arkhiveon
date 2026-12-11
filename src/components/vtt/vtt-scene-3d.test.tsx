@@ -1,0 +1,214 @@
+// @vitest-environment jsdom
+import {
+	act,
+	cleanup,
+	fireEvent,
+	render,
+	screen,
+} from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import type { StudioArea } from "@/components/vtt-v2/studio-areas";
+import { useCombatStore } from "@/lib/vtt/combat-store";
+import type { VTTScene, VTTToken } from "@/lib/vtt/types";
+import { useVTTStore } from "@/lib/vtt/vtt-store";
+import { VTTScene3D } from "./vtt-scene-3d";
+
+vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
+	default: ({
+		onPoint,
+		areas,
+		turnTokenId,
+	}: {
+		onPoint: (point: { x: number; y: number }) => void;
+		areas: StudioArea[];
+		turnTokenId: string | null;
+	}) => (
+		<>
+			<button type="button" onClick={() => onPoint({ x: 125, y: 125 })}>
+				Célula de origem
+			</button>
+			<button type="button" onClick={() => onPoint({ x: 425, y: 125 })}>
+				Célula de destino
+			</button>
+			<output data-testid="areas">
+				{areas
+					.map(({ preview }) => (preview ? "mira" : "confirmada"))
+					.join(",")}
+			</output>
+			<output data-testid="turn">{turnTokenId}</output>
+		</>
+	),
+}));
+const scene: VTTScene = {
+	id: "scene",
+	campaignId: "campaign",
+	name: "Cripta",
+	mapImageUrl: "/map.webp",
+	gridType: "square",
+	gridSize: 100,
+	gridColor: "",
+	gridOpacity: 0.2,
+	gridScaleDistance: 1.5,
+	gridScaleUnit: "m",
+	gridOffsetX: 0,
+	gridOffsetY: 0,
+	mapScale: 1,
+	width: 1000,
+	height: 1000,
+	fogEnabled: false,
+	fogExploration: false,
+	isActive: true,
+	orderIndex: 0,
+};
+const token: VTTToken = {
+	id: "hero",
+	sceneId: "scene",
+	name: "Batedora",
+	x: 150,
+	y: 150,
+	layer: "token",
+	sizeCells: 1,
+	rotation: 0,
+	elevation: 0,
+	conditions: [],
+	auras: [],
+	visionRange: 0,
+	isLocked: false,
+	isHidden: false,
+	controlledBy: ["player"],
+};
+const initialVtt = useVTTStore.getState();
+const initialCombat = useCombatStore.getState();
+afterEach(() => {
+	cleanup();
+	useVTTStore.setState(initialVtt, true);
+	useCombatStore.setState(initialCombat, true);
+});
+
+it("mostra a mira antes de incluir a área no mesmo feed de moldes da mesa", async () => {
+	useVTTStore.setState({
+		activeTool: "template",
+		activeSceneId: scene.id,
+		activeTemplateKind: "line",
+		templateSizeCells: 3,
+		templateSpellName: "Relâmpago",
+		tokens: [token],
+	});
+	const broadcast = vi.fn();
+	const update = vi.fn();
+	render(
+		<VTTScene3D
+			scene={scene}
+			userId="player"
+			authorName="Batedora"
+			avatars={new Map()}
+			characterOwners={[]}
+			onUpdateToken={update}
+			onBroadcastMove={vi.fn()}
+			onBroadcastTemplate={broadcast}
+		/>,
+	);
+
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Célula de origem" }),
+	);
+	fireEvent.click(screen.getByRole("button", { name: "Célula de destino" }));
+	expect(screen.getByTestId("areas").textContent).toBe("mira");
+	expect(broadcast).not.toHaveBeenCalled();
+	fireEvent.click(screen.getByRole("button", { name: "Colocar área" }));
+	expect(screen.getByTestId("areas").textContent).toBe("confirmada");
+	expect(useVTTStore.getState().placedTemplates[0]).toMatchObject({
+		kind: "line",
+		originX: 150,
+		originY: 150,
+		targetX: 450,
+		targetY: 150,
+		spellName: "Relâmpago",
+		sizeCells: 3,
+	});
+	expect(broadcast).toHaveBeenCalledWith(
+		useVTTStore.getState().placedTemplates[0],
+		true,
+	);
+	expect(update).not.toHaveBeenCalled();
+	fireEvent.click(screen.getByRole("button", { name: "Célula de origem" }));
+	fireEvent.keyDown(window, { key: "Escape" });
+	expect(screen.getByTestId("areas").textContent).toBe("confirmada");
+	expect(screen.queryByRole("button", { name: "Colocar área" })).toBeNull();
+});
+
+it("deixa confirmar um raio fixo assim que o centro é escolhido", async () => {
+	useVTTStore.setState({
+		activeTool: "template",
+		activeSceneId: scene.id,
+		activeTemplateKind: "sphere",
+		templateSizeCells: 3,
+	});
+	const broadcast = vi.fn();
+	render(
+		<VTTScene3D
+			scene={scene}
+			authorName={null}
+			avatars={new Map()}
+			characterOwners={[]}
+			onUpdateToken={vi.fn()}
+			onBroadcastMove={vi.fn()}
+			onBroadcastTemplate={broadcast}
+		/>,
+	);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Célula de origem" }),
+	);
+	expect(broadcast).not.toHaveBeenCalled();
+	fireEvent.click(screen.getByRole("button", { name: "Colocar área" }));
+	expect(broadcast).toHaveBeenCalledWith(
+		expect.objectContaining({
+			kind: "sphere",
+			originX: 150,
+			targetX: 150,
+			sizeCells: 3,
+		}),
+		true,
+	);
+});
+
+it("sincroniza o retrato e o anel do turno sem revelar combatentes ocultos", async () => {
+	useVTTStore.setState({
+		activeTool: "select",
+		activeSceneId: scene.id,
+		tokens: [
+			token,
+			{ ...token, id: "hidden", name: "Sentinela Secreta", isHidden: true },
+		],
+	});
+	useCombatStore.getState().prepareScene(scene.id);
+	useCombatStore.getState().applyLoaded(
+		scene.id,
+		[
+			{ id: "c1", tokenId: "hero", initiative: 16, dex: null, sortKey: 0 },
+			{ id: "c2", tokenId: "hidden", initiative: 12, dex: null, sortKey: 1 },
+		],
+		2,
+		"c2",
+	);
+	render(
+		<VTTScene3D
+			scene={scene}
+			userId="player"
+			authorName="Batedora"
+			avatars={new Map()}
+			characterOwners={[]}
+			onUpdateToken={vi.fn()}
+			onBroadcastMove={vi.fn()}
+			onBroadcastTemplate={vi.fn()}
+		/>,
+	);
+	expect(await screen.findByText("Vez do mestre")).toBeTruthy();
+	expect(
+		screen.queryByRole("button", { name: /Sentinela Secreta/ }),
+	).toBeNull();
+	expect(screen.getByTestId("turn").textContent).toBe("");
+	act(() => useCombatStore.getState().applyRemoteTurn(scene.id, 2, "c1"));
+	expect(screen.getByText("Vez de Batedora")).toBeTruthy();
+	expect(screen.getByTestId("turn").textContent).toBe("hero");
+});

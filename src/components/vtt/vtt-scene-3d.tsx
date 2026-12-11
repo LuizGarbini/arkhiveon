@@ -1,15 +1,35 @@
-import { lazy, Suspense, useMemo, useState } from "react";
+import {
+	lazy,
+	Suspense,
+	useCallback,
+	useEffect,
+	useMemo,
+	useState,
+} from "react";
+import { Button } from "@/components/ui/button";
+import type { StudioArea } from "@/components/vtt-v2/studio-areas";
 import {
 	campaign3DBoard,
 	campaign3DTokens,
 	planCampaign3DMove,
 } from "@/lib/vtt/campaign-3d";
+import { turnRingTokenId } from "@/lib/vtt/combat";
+import {
+	selectOrderedCombatants,
+	useCombatStore,
+} from "@/lib/vtt/combat-store";
 import type { DragMove } from "@/lib/vtt/drag-broadcast";
+import { snapToGrid } from "@/lib/vtt/grid-math";
 import { recordMove } from "@/lib/vtt/move-sync";
 import {
 	canControlVTTToken,
 	type VTTCharacterOwner,
 } from "@/lib/vtt/permissions";
+import {
+	listedSpellTemplates,
+	templatePolygon,
+	type VTTSpellTemplate,
+} from "@/lib/vtt/template-math";
 import type { VTTScene, VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { toggleDoor } from "@/lib/vtt/wall-sync";
@@ -19,8 +39,28 @@ import {
 	hitTestDoorIcon,
 	type WallPoint,
 } from "@/lib/vtt/walls";
+import { VTTInitiativeStrip } from "./vtt-initiative-strip";
 
 const Board = lazy(() => import("@/components/vtt-v2/studio-table-3d"));
+
+function toArea(
+	template: VTTSpellTemplate,
+	cell: number,
+	preview: boolean,
+): StudioArea {
+	return {
+		id: preview ? `preview-${template.id}` : template.id,
+		color: template.color,
+		preview,
+		points: templatePolygon(
+			template.kind,
+			{ x: template.originX, y: template.originY },
+			{ x: template.targetX, y: template.targetY },
+			cell,
+			template.sizeCells,
+		),
+	};
+}
 
 export function VTTScene3D({
 	scene,
@@ -30,6 +70,7 @@ export function VTTScene3D({
 	avatars,
 	onUpdateToken,
 	onBroadcastMove,
+	onBroadcastTemplate,
 }: {
 	scene: VTTScene;
 	userId?: string;
@@ -38,12 +79,31 @@ export function VTTScene3D({
 	avatars: ReadonlyMap<string, string | null>;
 	onUpdateToken: (id: string, values: Partial<VTTToken>) => Promise<boolean>;
 	onBroadcastMove: (moves: DragMove[]) => void;
+	onBroadcastTemplate: (template: VTTSpellTemplate, placed: true) => void;
 }) {
 	const walls = useVTTStore((state) => state.walls);
 	const tokens = useVTTStore((state) => state.tokens);
 	const isGM = useVTTStore((state) => state.isGM);
 	const selected = useVTTStore((state) => state.selectedTokenIds[0] ?? "");
+	const tool = useVTTStore((state) => state.activeTool);
+	const placed = useVTTStore((state) => state.placedTemplates);
+	const remote = useVTTStore((state) => state.remoteTemplates);
+	const remotePreviews = useVTTStore((state) => state.remoteTemplatePreviews);
+	const kind = useVTTStore((state) => state.activeTemplateKind);
+	const sizeCells = useVTTStore((state) => state.templateSizeCells);
+	const name = useVTTStore((state) => state.templateSpellName);
+	const color = useVTTStore((state) => state.userColor);
+	const round = useCombatStore((state) =>
+		state.sceneId === scene.id ? state.round : null,
+	);
+	const turnId = useCombatStore((state) =>
+		state.sceneId === scene.id ? state.turnId : null,
+	);
+	const combatants = useCombatStore(selectOrderedCombatants);
 	const [message, setMessage] = useState("");
+	const [origin, setOrigin] = useState<WallPoint | null>(null);
+	const [aim, setAim] = useState<WallPoint | null>(null);
+	const [target, setTarget] = useState<WallPoint | null>(null);
 	const layout = useMemo(
 		() => campaign3DBoard(scene, walls, isGM),
 		[scene, walls, isGM],
@@ -53,11 +113,117 @@ export function VTTScene3D({
 		[scene, tokens, isGM, avatars],
 	);
 	const active = displayTokens.find((token) => token.id === selected);
+	const turnTokenId = turnRingTokenId(
+		{ round, turnId },
+		combatants,
+		new Set(displayTokens.map(({ id }) => id)),
+		isGM,
+	);
+	const placedAreas = useMemo(
+		() => [
+			...listedSpellTemplates(placed, remote).map((template) =>
+				toArea(template, scene.gridSize, false),
+			),
+			...Object.values(remotePreviews).map((template) =>
+				toArea(template, scene.gridSize, true),
+			),
+		],
+		[placed, remote, remotePreviews, scene.gridSize],
+	);
+	const end = target ?? aim ?? origin;
+	const draft: VTTSpellTemplate | null =
+		tool === "template" && origin && end
+			? {
+					id: "local",
+					kind,
+					originX: origin.x,
+					originY: origin.y,
+					targetX: end.x,
+					targetY: end.y,
+					color,
+					...(sizeCells ? { sizeCells } : {}),
+					...(name.trim() ? { spellName: name.trim() } : {}),
+					...(userId ? { userId } : {}),
+					...(authorName ? { userName: authorName } : {}),
+				}
+			: null;
+
+	const clearDraft = useCallback(() => {
+		setOrigin(null);
+		setAim(null);
+		setTarget(null);
+	}, []);
+
+	useEffect(() => {
+		const unsubscribe = useVTTStore.subscribe((state, previous) => {
+			if (previous.activeTool === "template" && state.activeTool !== "template")
+				clearDraft();
+		});
+		function cancel(event: KeyboardEvent) {
+			if (
+				event.key === "Escape" &&
+				useVTTStore.getState().activeTool === "template"
+			)
+				clearDraft();
+		}
+		window.addEventListener("keydown", cancel);
+		return () => {
+			unsubscribe();
+			window.removeEventListener("keydown", cancel);
+		};
+	}, [clearDraft]);
 	if (!layout) return null;
+
+	function templatePoint(point: WallPoint) {
+		if (
+			!layout ||
+			point.x < 0 ||
+			point.y < 0 ||
+			point.x >= layout.width ||
+			point.y >= layout.height
+		)
+			return null;
+		const snapped = snapToGrid(point, scene.gridType, scene.gridSize, 1, {
+			x: scene.gridOffsetX,
+			y: scene.gridOffsetY,
+		});
+		return snapped.x >= 0 &&
+			snapped.y >= 0 &&
+			snapped.x <= layout.width &&
+			snapped.y <= layout.height
+			? snapped
+			: null;
+	}
+
+	function confirmArea() {
+		const state = useVTTStore.getState();
+		if (
+			!draft ||
+			!target ||
+			state.activeTool !== "template" ||
+			state.activeSceneId !== scene.id
+		)
+			return;
+		const template = { ...draft, id: crypto.randomUUID() };
+		state.addPlacedTemplate(template);
+		onBroadcastTemplate(template, true);
+		clearDraft();
+	}
 
 	function choosePoint(point: WallPoint) {
 		const view = useVTTStore.getState();
-		if (view.activeSceneId !== scene.id || view.activeTool !== "select") return;
+		if (view.activeSceneId !== scene.id) return;
+		if (view.activeTool === "template") {
+			const snapped = templatePoint(point);
+			if (!snapped) return;
+			if (view.activeTemplateKind === "sphere" && view.templateSizeCells) {
+				setOrigin(snapped);
+				setTarget(snapped);
+			} else if (!origin) setOrigin(snapped);
+			else setTarget(snapped);
+			return;
+		}
+		if (view.activeTool !== "select") return;
 		const localWalls = view.walls.filter((wall) => wall.sceneId === scene.id);
 		const door = hitTestDoorIcon(
 			localWalls,
@@ -130,6 +296,16 @@ export function VTTScene3D({
 
 	return (
 		<>
+			{round !== null && (
+				<VTTInitiativeStrip
+					round={round}
+					tokenId={turnTokenId}
+					combatants={combatants}
+					tokens={displayTokens}
+					isGM={isGM}
+					onSelect={(id) => useVTTStore.getState().setSelectedTokenIds([id])}
+				/>
+			)}
 			<Suspense
 				fallback={
 					<output className="absolute inset-0 grid place-items-center text-muted-foreground">
@@ -140,22 +316,73 @@ export function VTTScene3D({
 				<Board
 					scene={{ ...layout, tokens: displayTokens }}
 					selected={selected}
+					turnTokenId={turnTokenId}
+					areas={
+						draft
+							? [...placedAreas, toArea(draft, scene.gridSize, true)]
+							: placedAreas
+					}
 					cue={null}
 					onPoint={choosePoint}
+					onHover={
+						tool === "template" && origin && !target
+							? (point) => {
+									const snapped = point ? templatePoint(point) : null;
+									setAim((current) =>
+										current?.x === snapped?.x && current?.y === snapped?.y
+											? current
+											: snapped,
+									);
+								}
+							: undefined
+					}
 					onToken={(id) => {
-						if (useVTTStore.getState().activeTool !== "select") return;
+						const live = useVTTStore.getState().activeTool;
+						if (live === "template") {
+							const token = displayTokens.find((item) => item.id === id);
+							if (token) choosePoint(token.point);
+							return;
+						}
+						if (live !== "select") return;
 						useVTTStore.getState().setSelectedTokenIds([id]);
 						setMessage("");
 					}}
 					className="absolute inset-0 h-full w-full rounded-none border-0"
 				/>
 			</Suspense>
-			<output className="pointer-events-none absolute inset-x-12 bottom-[4.25rem] z-10 mx-auto w-fit max-w-[calc(100%-6rem)] rounded-lg bg-background/90 px-3 py-2 text-center text-xs text-muted-foreground">
-				{message ||
-					(active
-						? `${active.name} · Toque no destino para mover`
-						: "Arraste para girar a câmera. Toque num token para selecionar.")}
-			</output>
+			{tool === "template" ? (
+				<div className="absolute inset-x-12 bottom-[4.25rem] z-20 mx-auto flex w-fit max-w-[calc(100%-6rem)] flex-wrap items-center justify-center gap-2 rounded-xl border border-border/70 bg-card/95 p-2">
+					<output className="px-1 text-center text-xs text-muted-foreground">
+						{!origin
+							? "Marque a origem da magia."
+							: !target
+								? "Marque o segundo ponto para definir a área."
+								: "Confira a área antes de colocar na mesa."}
+					</output>
+					{origin && (
+						<Button
+							type="button"
+							size="touch"
+							variant="ghost"
+							onClick={clearDraft}
+						>
+							Limpar mira
+						</Button>
+					)}
+					{target && (
+						<Button type="button" size="touch" onClick={confirmArea}>
+							Colocar área
+						</Button>
+					)}
+				</div>
+			) : (
+				<output className="pointer-events-none absolute inset-x-12 bottom-[4.25rem] z-10 mx-auto w-fit max-w-[calc(100%-6rem)] rounded-lg bg-background/90 px-3 py-2 text-center text-xs text-muted-foreground">
+					{message ||
+						(active
+							? `${active.name} · Toque no destino para mover`
+							: "Arraste para girar a câmera. Toque num token para selecionar.")}
+				</output>
+			)}
 		</>
 	);
 }

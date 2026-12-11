@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { cn } from "@/lib/utils";
 import type { VTTWall, WallPoint } from "@/lib/vtt/walls";
+import { mountStudioAreas, type StudioArea } from "./studio-areas";
 import { mountCryptEnvironment } from "./studio-crypt-environment";
 import type { StudioBoardCue } from "./studio-encounter-panel";
 import type { StudioTableScene } from "./studio-table-model";
@@ -14,6 +15,9 @@ type BoardState = {
 	defeated?: readonly string[];
 	onPoint: (point: WallPoint) => void;
 	onToken: (id: string) => void;
+	onHover?: (point: WallPoint | null) => void;
+	areas?: readonly StudioArea[];
+	turnTokenId?: string | null;
 	className?: string;
 };
 type CameraPose = {
@@ -64,10 +68,19 @@ function mountBoard(
 	const z = (value: number) => (value - table.top) * scale - depth / 2;
 	const project = (point: WallPoint) =>
 		new THREE.Vector3(x(point.x), 0, z(point.y));
+	const studioAreas = mountStudioAreas(scene, project);
 	const mapGeometry = new THREE.PlaneGeometry(width, depth);
 	mapGeometry.rotateX(-Math.PI / 2);
 	const blockGeometry = new THREE.BoxGeometry();
 	const tokenGeometry = new THREE.CylinderGeometry(0.28, 0.32, 0.23, 20);
+	const turnGeometry = new THREE.RingGeometry(0.39, 0.44, 28);
+	turnGeometry.rotateX(-Math.PI / 2);
+	const turnMaterial = new THREE.MeshBasicMaterial({
+		color: "hsl(43, 96%, 73%)",
+		transparent: true,
+		opacity: 0.88,
+		depthWrite: false,
+	});
 	const ground = new THREE.MeshStandardMaterial({
 		color: "hsl(0, 0%, 91%)",
 		roughness: 1,
@@ -309,6 +322,7 @@ function mountBoard(
 			}
 			crypt?.update(time / 1000);
 			updateEffect(time);
+			studioAreas.tick(time);
 			paint();
 		}
 		requestPaint();
@@ -317,7 +331,7 @@ function mountBoard(
 		if (
 			!reducedMotion &&
 			visible &&
-			(crypt || showImpact || motion.size) &&
+			(crypt || showImpact || motion.size || studioAreas.animating) &&
 			!frame
 		)
 			frame = requestAnimationFrame(animate);
@@ -354,6 +368,7 @@ function mountBoard(
 		const previousWalls = current?.scene.walls;
 		const oldCue = current?.cue;
 		current = state;
+		studioAreas.update(state.areas ?? [], performance.now(), reducedMotion);
 		if (state.scene.walls !== previousWalls) {
 			for (const wall of state.scene.walls) {
 				if (wall.kind !== "door") continue;
@@ -390,6 +405,10 @@ function mountBoard(
 				pawn.position.y = 0.51;
 				pawn.castShadow = true;
 				group.add(base, pawn);
+				const ring = new THREE.Mesh(turnGeometry, turnMaterial);
+				ring.name = "turn-ring";
+				ring.position.y = 0.15;
+				group.add(ring);
 				if (crypt) group.scale.setScalar(1.28);
 				group.userData.tokenId = token.id;
 				tokens.set(token.id, group);
@@ -420,7 +439,9 @@ function mountBoard(
 						? hero
 						: enemy;
 			group.traverse((child) => {
-				if (child instanceof THREE.Mesh) child.material = material;
+				if (child.name === "turn-ring")
+					child.visible = token.id === state.turnTokenId;
+				else if (child instanceof THREE.Mesh) child.material = material;
 			});
 			if (token.viewerHidden) group.scale.multiplyScalar(0.82);
 		}
@@ -466,6 +487,37 @@ function mountBoard(
 		if (event.isPrimary && event.button === 0)
 			down = { x: event.clientX, y: event.clientY };
 	}
+	function readPointer(event: PointerEvent) {
+		const rect = renderer.domElement.getBoundingClientRect();
+		ray.setFromCamera(
+			new THREE.Vector2(
+				((event.clientX - rect.left) / rect.width) * 2 - 1,
+				1 - ((event.clientY - rect.top) / rect.height) * 2,
+			),
+			camera,
+		);
+	}
+	function projectedPoint() {
+		const point = ray.ray.intersectPlane(groundPlane, new THREE.Vector3());
+		return point
+			? {
+					x: (point.x + width / 2) / scale,
+					y: (point.z + depth / 2) / scale + table.top,
+				}
+			: null;
+	}
+	function pointerMove(event: PointerEvent) {
+		if (down || !current?.onHover || event.pointerType !== "mouse") return;
+		readPointer(event);
+		current.onHover(projectedPoint());
+	}
+	function pointerLeave() {
+		current?.onHover?.(null);
+	}
+	function pointerCancel() {
+		down = null;
+	}
+
 	function pointerUp(event: PointerEvent) {
 		const start = down;
 		down = null;
@@ -476,14 +528,7 @@ function mountBoard(
 			Math.hypot(start.x - event.clientX, start.y - event.clientY) > 5
 		)
 			return;
-		const rect = renderer.domElement.getBoundingClientRect();
-		ray.setFromCamera(
-			new THREE.Vector2(
-				((event.clientX - rect.left) / rect.width) * 2 - 1,
-				1 - ((event.clientY - rect.top) / rect.height) * 2,
-			),
-			camera,
-		);
+		readPointer(event);
 		const hit = ray.intersectObjects(
 			[...tokens.values()].filter((group) => group.visible),
 		)[0];
@@ -492,15 +537,14 @@ function mountBoard(
 			current.onToken(hitId);
 			return;
 		}
-		const point = ray.ray.intersectPlane(groundPlane, new THREE.Vector3());
-		if (point)
-			current.onPoint({
-				x: (point.x + width / 2) / scale,
-				y: (point.z + depth / 2) / scale + table.top,
-			});
+		const point = projectedPoint();
+		if (point) current.onPoint(point);
 	}
 	renderer.domElement.addEventListener("pointerdown", pointerDown);
 	renderer.domElement.addEventListener("pointerup", pointerUp);
+	renderer.domElement.addEventListener("pointermove", pointerMove);
+	renderer.domElement.addEventListener("pointerleave", pointerLeave);
+	renderer.domElement.addEventListener("pointercancel", pointerCancel);
 
 	function resize() {
 		if (!host.clientWidth || !host.clientHeight) return;
@@ -540,12 +584,18 @@ function mountBoard(
 			renderer.domElement.removeEventListener("webglcontextlost", fail);
 			renderer.domElement.removeEventListener("pointerdown", pointerDown);
 			renderer.domElement.removeEventListener("pointerup", pointerUp);
+			renderer.domElement.removeEventListener("pointermove", pointerMove);
+			renderer.domElement.removeEventListener("pointerleave", pointerLeave);
+			renderer.domElement.removeEventListener("pointercancel", pointerCancel);
 			crypt?.dispose();
+			studioAreas.dispose();
 			for (const id of portraits.keys()) removePortrait(id);
 			[
 				mapGeometry,
 				blockGeometry,
 				tokenGeometry,
+				turnGeometry,
+				turnMaterial,
 				ground,
 				stone,
 				door,
