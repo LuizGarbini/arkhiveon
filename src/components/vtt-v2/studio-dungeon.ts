@@ -18,6 +18,7 @@ import {
 } from "./studio-model";
 
 import { createTempleDraft } from "./studio-temple";
+import { createVolcanoDraft } from "./studio-volcano";
 
 export const DUNGEON_THEMES = {
 	crypt: "Cripta",
@@ -27,6 +28,7 @@ export const DUNGEON_THEMES = {
 	inn: "Estalagem",
 	temple: "Templo",
 	cavern: "Gruta inundada",
+	volcano: "Forja vulcânica",
 } as const;
 
 export const DUNGEON_ROOM_COUNTS = [4, 6, 8] as const;
@@ -71,6 +73,7 @@ export function createDungeonDraft(
 	if (theme === "inn") return createInnDraft(count, seed);
 	if (theme === "temple") return createTempleDraft(count, seed);
 	if (theme === "cavern") return createCavernDraft(count, seed);
+	if (theme === "volcano") return createVolcanoDraft(count, seed);
 	const random = harborRandom(seed);
 	const range = (limit: number) => Math.floor(random() * limit);
 	const { slots, connections } = dungeonLayout(count, range);
