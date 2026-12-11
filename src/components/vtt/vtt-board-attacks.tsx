@@ -22,6 +22,7 @@ import type { VTTScene, VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { useSheetWeaponAttacks } from "./sheet/use-sheet-weapon-attacks";
 import { useVTTSheetTarget } from "./use-vtt-sheet-target";
+import { VTTTargetedDamage } from "./vtt-targeted-damage";
 
 const unconfirmedRoll =
 	"A mesa não confirmou a rolagem. Confira o histórico antes de rolar de novo.";
@@ -81,9 +82,11 @@ function BoardAttackPanel({
 	const loading = useRollStore((state) => state.status === "loading");
 	const [rolling, setRolling] = useState(false);
 	const pending = useRef(false);
-	const [result, setResult] = useState<{ text: string; scope: string } | null>(
-		null,
-	);
+	const [result, setResult] = useState<{
+		text: string;
+		scope: string;
+		rollId?: string;
+	} | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const privateToken = token.layer === "gm" || token.isHidden;
 	const targetControlId = useId();
@@ -94,7 +97,7 @@ function BoardAttackPanel({
 	const targetUnavailable = Boolean(targetId && !target);
 	if (attacks.length === 0 && !hasSpellAttack) return null;
 
-	async function roll(label: string, formula: string) {
+	async function roll(label: string, formula: string, damage = false) {
 		if (pending.current || useRollStore.getState().status === "loading") return;
 		const board = useVTTStore.getState();
 		const live = board.tokens.find((item) => item.id === token.id);
@@ -140,9 +143,10 @@ function BoardAttackPanel({
 
 		setError(null);
 		setResult(null);
-		const show = (total: number, scope: string) =>
+		const show = (total: number, scope: string, rollId?: string) =>
 			setResult({
 				text: `${label}: ${total}`,
+				rollId,
 				scope:
 					target && liveTarget ? `${scope} · Alvo: ${liveTarget.name}` : scope,
 			});
@@ -167,6 +171,14 @@ function BoardAttackPanel({
 				formula: parsed.formula,
 				secret,
 				characterId,
+				...(damage &&
+					liveTarget && {
+						targetedDamage: {
+							sceneId: scene.id,
+							attackerId: live.id,
+							targetId: liveTarget.id,
+						},
+					}),
 				// A entrada pública ainda tem rótulo, mesmo quando a jogada é secreta.
 				label: secret
 					? undefined
@@ -178,7 +190,8 @@ function BoardAttackPanel({
 			if (rolled.ok)
 				show(
 					rolled.total,
-					secret ? "Segredo do mestre" : "No histórico da mesa",
+					rolled.secret ? "Segredo do mestre" : "No histórico da mesa",
+					damage && liveTarget ? rolled.rollId : undefined,
 				);
 			else setError(unconfirmedRoll);
 		} catch {
@@ -306,7 +319,7 @@ function BoardAttackPanel({
 									title={attack.formula}
 									aria-label={`Rolar dano de ${attack.name}`}
 									onClick={() =>
-										void roll(`${attack.name} · Dano`, attack.formula)
+										void roll(`${attack.name} · Dano`, attack.formula, true)
 									}
 								>
 									<span className="truncate">Dano {attack.formula}</span>
@@ -340,14 +353,23 @@ function BoardAttackPanel({
 					</p>
 				)}
 				{result && (
-					<output className="block rounded-lg border border-border bg-card px-3 py-2">
-						<span className="block text-sm font-semibold tabular-nums">
-							{result.text}
-						</span>
-						<span className="block text-xs text-muted-foreground">
-							{result.scope}
-						</span>
-					</output>
+					<div className="rounded-lg border border-border bg-card px-3 py-2">
+						<output className="block">
+							<span className="block text-sm font-semibold tabular-nums">
+								{result.text}
+							</span>
+							<span className="block text-xs text-muted-foreground">
+								{result.scope}
+							</span>
+						</output>
+						{result.rollId && (
+							<VTTTargetedDamage
+								key={result.rollId}
+								rollId={result.rollId}
+								sceneId={scene.id}
+							/>
+						)}
+					</div>
 				)}
 				{busy && (
 					<output className="text-xs text-muted-foreground">

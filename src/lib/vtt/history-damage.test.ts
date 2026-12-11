@@ -32,6 +32,7 @@ it("restringe os resultados ao dano público confirmado na cena e sessão atuais
 		{ ...entry, id: "other-campaign", campaignId: "another" },
 		{ ...entry, id: "hit", label: "Espada · Ataque" },
 		{ ...entry, id: "waiting" },
+		{ ...entry, id: "targeted" },
 		{ ...entry, id: "no-damage" },
 	];
 	const results: FeedSnapshot["results"] = {};
@@ -43,6 +44,7 @@ it("restringe os resultados ao dano público confirmado na cena e sessão atuais
 			details: { formula: "1d8", count: 1, faces: 8, modifier: 0, rolls: [5] },
 		};
 	}
+	results.targeted.attackDamage = { targetId: "guard", applied: false };
 	const feed = {
 		entries,
 		results,

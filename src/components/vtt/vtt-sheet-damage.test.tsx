@@ -314,7 +314,7 @@ describe("Ataques no tabuleiro", () => {
 
 	it("rola os ataques de um token oculto em segredo e sem identificação no cartão público", async () => {
 		useRollStore.setState({ status: "ready" });
-		h.rollOnTable.mockResolvedValueOnce({ ok: true, total: 9 });
+		h.rollOnTable.mockResolvedValueOnce({ ok: true, total: 9, secret: true });
 		openBoardAttacks(true);
 		fireEvent.click(
 			screen.getByRole("button", { name: "Rolar dano de Cajado do Pacto +1" }),
@@ -341,13 +341,18 @@ describe("Ataques no tabuleiro", () => {
 			expect.objectContaining({
 				secret: false,
 				label: "Cajado do Pacto +1 → Guardião · Dano",
+				targetedDamage: {
+					sceneId: "sc1",
+					attackerId: "tok-1",
+					targetId: "guard",
+				},
 			}),
 		);
 	});
 
 	it("mantém a rolagem em segredo se o mestre escolher um alvo oculto", async () => {
 		useRollStore.setState({ status: "ready" });
-		h.rollOnTable.mockResolvedValueOnce({ ok: true, total: 9 });
+		h.rollOnTable.mockResolvedValueOnce({ ok: true, total: 9, secret: true });
 		openBoardAttacks(false, { hidden: true, visibleOnBoard: true });
 		fireEvent.click(damage());
 		expect(

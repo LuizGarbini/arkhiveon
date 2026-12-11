@@ -35,6 +35,7 @@ function damageFromEntry(
 	const result = feed.results[entry.id];
 	if (
 		result?.rollId !== entry.id ||
+		result.attackDamage ||
 		!Number.isInteger(result.total) ||
 		result.total <= 0 ||
 		result.total > 9999

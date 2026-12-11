@@ -35,6 +35,7 @@ export interface TableRollResult {
 	rollId: string;
 	total: number;
 	details: TableRollDetails;
+	attackDamage?: { targetId: string; applied: boolean };
 }
 
 export type FeedStatus = "idle" | "loading" | "ready" | "error" | "unavailable";
@@ -67,6 +68,18 @@ interface RollState {
 
 const emptyResults: Record<string, TableRollResult> = {};
 
+function keepAppliedDamage(
+	incoming: TableRollResult,
+	current: TableRollResult | undefined,
+): TableRollResult {
+	const attack = incoming.attackDamage;
+	return attack &&
+		current?.attackDamage?.applied &&
+		current.attackDamage.targetId === attack.targetId
+		? { ...incoming, attackDamage: { ...attack, applied: true } }
+		: incoming;
+}
+
 export const useRollStore = create<RollState>((set) => ({
 	entries: [],
 	results: emptyResults,
@@ -86,20 +99,31 @@ export const useRollStore = create<RollState>((set) => ({
 		}),
 	setResult: (result) =>
 		set((state) => ({
-			results: { ...state.results, [result.rollId]: result },
+			results: {
+				...state.results,
+				[result.rollId]: keepAppliedDamage(
+					result,
+					state.results[result.rollId],
+				),
+			},
 		})),
 	setStatus: (status) => set({ status }),
 	setPanelOpen: (open) => set({ panelOpen: open }),
 	togglePanel: () => set((state) => ({ panelOpen: !state.panelOpen })),
 	applyFeed: (snapshot) =>
-		set({
+		set((state) => ({
 			entries: snapshot.entries,
-			results: snapshot.results,
+			results: Object.fromEntries(
+				Object.entries(snapshot.results).map(([id, result]) => [
+					id,
+					keepAppliedDamage(result, state.results[id]),
+				]),
+			),
 			sessionId: snapshot.sessionId,
 			sessionStartedAt: snapshot.sessionStartedAt,
 			sessionNumber: snapshot.sessionNumber,
 			status: "ready",
-		}),
+		})),
 	reset: () =>
 		set({
 			entries: [],

@@ -62,6 +62,8 @@ import {
 } from "@/lib/vtt/roll-store";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 
+import { VTTTargetedDamage } from "./vtt-targeted-damage";
+
 const FORMULA_HINT = "Fórmula inválida. Use XdY+Z, por exemplo 2d6+3.";
 const CHAT_LIMIT_HINT = "A mensagem pode ter até 2000 caracteres.";
 
@@ -609,12 +611,14 @@ function RollCard({
 	label,
 	view,
 	result,
+	sceneId,
 }: {
 	author: FeedAuthor;
 	time: string;
 	label: string | null;
 	view: Extract<FeedLineView, { kind: "roll" }>;
 	result: TableRollResult | undefined;
+	sceneId: string | null;
 }) {
 	const visible = view.total !== null && result;
 	const dice = visible ? rolledDice(result.details) : [];
@@ -712,6 +716,9 @@ function RollCard({
 						</div>
 					)}
 				</div>
+				{view.total !== null && result?.attackDamage && (
+					<VTTTargetedDamage rollId={result.rollId} sceneId={sceneId} />
+				)}
 			</div>
 		</li>
 	);
@@ -974,6 +981,7 @@ function FeedBody({ isGM, userId }: { isGM: boolean; userId: string | null }) {
 									label={entry.label}
 									view={view}
 									result={results[entry.id]}
+									sceneId={entry.sceneId}
 								/>
 							);
 						})}

@@ -21,6 +21,7 @@ const db = vi.hoisted(() => ({
 	gate: null as Promise<void> | null,
 	rollError: null as { message: string; code: string } | null,
 	rollsCalls: 0,
+	damageCalls: [] as string[],
 	lastFormula: null as string | null,
 	chatCalls: 0,
 	sessionCalls: 0,
@@ -75,7 +76,10 @@ vi.mock("@/lib/supabase", () => ({
 			};
 			return builder;
 		},
-		rpc: async (name: string, args?: { p_formula?: string }) => {
+		rpc: async (
+			name: string,
+			args?: { p_formula?: string; p_roll_id?: string },
+		) => {
 			if (db.gate) await db.gate;
 			if (name === "roll_dice") {
 				db.rollsCalls += 1;
@@ -90,6 +94,10 @@ vi.mock("@/lib/supabase", () => ({
 					},
 					error: null,
 				};
+			}
+			if (name === "apply_vtt_targeted_damage") {
+				db.damageCalls.push(args?.p_roll_id ?? "");
+				return { data: { applied: true }, error: null };
 			}
 			if (name === "post_table_message") {
 				db.chatCalls += 1;
@@ -169,6 +177,7 @@ beforeEach(() => {
 	db.gate = null;
 	db.rollError = null;
 	db.rollsCalls = 0;
+	db.damageCalls = [];
 	db.lastFormula = null;
 	db.chatCalls = 0;
 	db.sessionCalls = 0;
@@ -179,6 +188,7 @@ beforeEach(() => {
 	useRollStore.setState({ panelOpen: true });
 	useVTTStore.setState({
 		isGM: true,
+		isCoGM: false,
 		activeSceneId: "scene-1",
 		tokens: [],
 		selectedTokenIds: [],
@@ -559,5 +569,64 @@ describe("chat refinado", () => {
 		expect(screen.getByText("Crítico")).toBeTruthy();
 		const dice = screen.getByRole("list", { name: "Dados" });
 		expect(dice.textContent).toBe("20+5");
+	});
+});
+
+describe("Dano com alvo no histórico", () => {
+	function showTargetedDamage() {
+		db.sessionId = "s1";
+		db.rolls = [
+			{ ...publicRoll, label: "Espada → Guardião · Dano", formula: "1d6+2" },
+		];
+		db.results = [
+			{
+				roll_id: publicRoll.id,
+				total: 7,
+				details: {
+					formula: "1d6+2",
+					count: 1,
+					faces: 6,
+					modifier: 2,
+					rolls: [5],
+					attack_damage: { target_id: "guard" },
+				},
+			},
+		];
+		useVTTStore.setState({
+			tokens: [
+				{
+					id: "guard",
+					name: "Guardião",
+					sceneId: "scene-1",
+					layer: "token",
+					isHidden: false,
+				},
+			] as never,
+		});
+		render(<VTTFeedPanel />);
+	}
+
+	it("permite ao co-mestre confirmar o dano rolado por um jogador", async () => {
+		useVTTStore.setState({ isGM: false, isCoGM: true });
+		showTargetedDamage();
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Revisar dano" }),
+		);
+		expect(screen.getByText("Aplicar", { exact: false }).textContent).toContain(
+			"7 de dano a Guardião",
+		);
+		expect(db.damageCalls).toEqual([]);
+		fireEvent.click(screen.getByRole("button", { name: "Confirmar dano" }));
+		expect(await screen.findByText("Dano aplicado")).toBeTruthy();
+		expect(db.damageCalls).toEqual([publicRoll.id]);
+		expect(screen.queryByRole("button", { name: "Confirmar dano" })).toBeNull();
+	});
+
+	it("não oferece a confirmação ao jogador", async () => {
+		useVTTStore.setState({ isGM: false, isCoGM: false });
+		showTargetedDamage();
+		expect(await screen.findByText("Espada → Guardião · Dano")).toBeTruthy();
+		expect(screen.queryByRole("button", { name: "Revisar dano" })).toBeNull();
+		expect(db.damageCalls).toEqual([]);
 	});
 });

@@ -97,7 +97,18 @@ export function mapRollResult(value: unknown): TableRollResult | null {
 		return null;
 	const details = mapDetails(row.details);
 	if (!details) return null;
-	return { rollId: row.roll_id, total: row.total, details };
+	const attack = asRecord(asRecord(row.details)?.attack_damage);
+	return {
+		rollId: row.roll_id,
+		total: row.total,
+		details,
+		...(typeof attack?.target_id === "string" && {
+			attackDamage: {
+				targetId: attack.target_id,
+				applied: attack.applied === true,
+			},
+		}),
+	};
 }
 
 function readRollRpc(data: Json | null): {
@@ -361,7 +372,11 @@ export async function rollOnTable(input: {
 	characterId: string | null;
 	/** Rótulo do cartão no chat ("Força", "Ataque"); até 80 caracteres. */
 	label?: string | null;
-}): Promise<{ ok: true; total: number } | { ok: false; message: string }> {
+	targetedDamage?: { sceneId: string; attackerId: string; targetId: string };
+}): Promise<
+	| { ok: true; total: number; rollId: string; secret: boolean }
+	| { ok: false; message: string }
+> {
 	const parsed = tryParseDiceFormula(input.formula);
 	if (!parsed) {
 		return {
@@ -374,14 +389,23 @@ export async function rollOnTable(input: {
 	}
 	const client = getSupabase();
 	if (!client) return { ok: false, message: "Não foi possível rolar." };
-	const { data, error } = await client.rpc("roll_dice", {
+	const args = {
 		p_campaign_id: input.campaignId,
 		p_scene_id: input.sceneId,
 		p_formula: parsed.formula,
 		p_secret: input.secret,
 		p_label: input.label?.trim().slice(0, 80) || null,
 		p_character_id: input.characterId,
-	});
+	};
+	const targeted = input.targetedDamage;
+	const { data, error } = targeted
+		? await client.rpc("roll_vtt_targeted_damage", {
+				...args,
+				p_scene_id: targeted.sceneId,
+				p_attacker_id: targeted.attackerId,
+				p_target_id: targeted.targetId,
+			})
+		: await client.rpc("roll_dice", args);
 	if (error) {
 		return { ok: false, message: error.message || "Não foi possível rolar." };
 	}
@@ -398,6 +422,9 @@ export async function rollOnTable(input: {
 		useRollStore.getState().setResult({
 			rollId: rolled.id,
 			total: rolled.total,
+			...(targeted && {
+				attackDamage: { targetId: targeted.targetId, applied: false },
+			}),
 			details: {
 				formula: rolled.formula,
 				count: parsed.count,
@@ -411,7 +438,30 @@ export async function rollOnTable(input: {
 	if (!useRollStore.getState().sessionId) {
 		await loadFeed(input.campaignId, { quiet: true });
 	}
-	return { ok: true, total: rolled.total };
+	return {
+		ok: true,
+		total: rolled.total,
+		rollId: rolled.id,
+		secret: rolled.isSecret,
+	};
+}
+
+export async function applyTargetedDamage(rollId: string) {
+	const client = getSupabase();
+	if (!client) throw new Error("Sem conexão para confirmar o dano.");
+	const { data, error } = await client.rpc("apply_vtt_targeted_damage", {
+		p_roll_id: rollId,
+	});
+	if (error) throw new Error(error.message);
+	if (asRecord(data)?.applied !== true)
+		throw new Error("A mesa não confirmou o dano.");
+	const store = useRollStore.getState();
+	const result = store.results[rollId];
+	if (result?.attackDamage)
+		store.setResult({
+			...result,
+			attackDamage: { ...result.attackDamage, applied: true },
+		});
 }
 
 export async function postChat(input: {
