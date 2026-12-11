@@ -39,6 +39,7 @@ import { mountStudioFog } from "./studio-fog";
 import type { StudioFog } from "./studio-fog-mask";
 import { mountStudioFurniture } from "./studio-furniture";
 import { mountStudioHearths } from "./studio-hearths";
+import { mountStudioLavaGlow } from "./studio-lava-glow";
 import {
 	mountStudioMovePreview,
 	type StudioMovePreview,
@@ -316,6 +317,7 @@ function mountBoard(
 		: null;
 	const water = mountStudioWater(scene, table, project);
 	const boats = mountStudioBoats(scene, table, project, scale);
+	const lavaGlow = mountStudioLavaGlow(scene, table, project);
 	const surfaceEffects = mountStudioSurfaceEffects(
 		scene,
 		table,
@@ -600,6 +602,7 @@ function mountBoard(
 		water?.setView(animationView);
 		boats?.setView(animationView);
 		surfaceEffects?.setView(animationView);
+		lavaGlow?.setView(animationView);
 	}
 	function renderFrame(time: number) {
 		const moved = motion.size > 0;
@@ -656,6 +659,7 @@ function mountBoard(
 			water?.tick(time / 1000);
 			boats?.tick(time / 1000);
 			surfaceEffects?.tick(time / 1000);
+			lavaGlow?.tick(time / 1000);
 			updateEffect(time);
 			studioAreas.tick(time);
 			sceneLights.tick(time / 1000);
@@ -680,6 +684,7 @@ function mountBoard(
 			water?.visible ||
 			boats?.animating ||
 			surfaceEffects?.animating ||
+			lavaGlow?.animating ||
 			hearths?.animating ||
 			showImpact ||
 			studioAreas.animating ||
@@ -762,6 +767,7 @@ function mountBoard(
 			down = null;
 		}
 		const wallsChanged = state.scene.walls !== previous?.scene.walls;
+		if (wallsChanged) lavaGlow?.updateWalls(state.scene.walls);
 		const fogChanged = state.fog !== previous?.fog;
 		const chestStateChanged = state.openChests !== previous?.openChests;
 		const lightsChanged = state.lights !== previous?.lights;
@@ -1512,6 +1518,7 @@ function mountBoard(
 			furniture?.dispose();
 			boats?.dispose();
 			surfaceEffects?.dispose();
+			lavaGlow?.dispose();
 			atmosphere?.dispose();
 			tacticalGrid.dispose();
 			studioAreas.dispose();

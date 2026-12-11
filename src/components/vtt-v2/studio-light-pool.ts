@@ -52,13 +52,24 @@ export function clipStudioLightPool(
 	walls: readonly VTTWall[],
 	bounds: StudioLightBounds,
 	project: (point: WallPoint) => THREE.Vector3,
+	height = 0.105,
 ) {
 	const edge = lightFootprint(source, walls, bounds).map(project);
 	const center = project(source);
 	const positions = [];
 	for (const [index, a] of edge.entries()) {
 		const b = edge[(index + 1) % edge.length];
-		positions.push(center.x, 0.105, center.z, a.x, 0.105, a.z, b.x, 0.105, b.z);
+		positions.push(
+			center.x,
+			height,
+			center.z,
+			a.x,
+			height,
+			a.z,
+			b.x,
+			height,
+			b.z,
+		);
 	}
 	floor.geometry.dispose();
 	floor.geometry = new THREE.BufferGeometry().setAttribute(
