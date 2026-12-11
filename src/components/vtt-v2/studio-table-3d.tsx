@@ -23,6 +23,10 @@ import {
 	type StudioCameraMode,
 	studioTacticalOffset,
 } from "./studio-camera-angle";
+import {
+	studioFloorBounds,
+	studioOverviewHeight,
+} from "./studio-camera-overview";
 import { mountCryptEnvironment } from "./studio-crypt-environment";
 import type { StudioDiscoveryMarker } from "./studio-discovery";
 import type { StudioBoardCue } from "./studio-encounter-panel";
@@ -105,6 +109,8 @@ type BoardState = {
 	discoveryOpen?: boolean;
 };
 type CameraPose = {
+	image: string;
+	overview: boolean;
 	position: THREE.Vector3;
 	target: THREE.Vector3;
 	zoom: number;
@@ -148,23 +154,38 @@ function mountBoard(
 	const z = (value: number) => (value - table.top) * scale - depth / 2;
 	const project = (point: WallPoint) =>
 		new THREE.Vector3(x(point.x), 0, z(point.y));
-	const camera = new THREE.OrthographicCamera(-12, 12, 9, -9, 0.1, 100);
+	const frustumHeight = 9;
+	const camera = new THREE.OrthographicCamera(
+		-12,
+		12,
+		frustumHeight,
+		-frustumHeight,
+		0.1,
+		100,
+	);
 	const controls = new OrbitControls(camera, renderer.domElement);
-	camera.position.set(3.5, table.theme ? 15 : 24, 17);
-	camera.zoom = table.theme ? 1.12 : 1;
-	controls.saveState();
-	if (initialFocus && !cameraPose.current) {
-		const arrival = project(initialFocus);
+	const defaultOffset = new THREE.Vector3(3.5, table.theme ? 15 : 24, 17);
+	const savedPose =
+		cameraPose.current?.image === table.image ? cameraPose.current : null;
+	let overview = savedPose?.overview ?? !initialFocus;
+	const bounds = new THREE.Box3(
+		new THREE.Vector3(-width / 2, 0, -depth / 2),
+		new THREE.Vector3(
+			width / 2,
+			table.theme ? 3 : table.walls.length ? 2.6 : 0,
+			depth / 2,
+		),
+	);
+	const arrival =
+		!savedPose && initialFocus ? project(initialFocus) : undefined;
+	camera.position.copy(savedPose?.position ?? defaultOffset);
+	if (savedPose) {
+		controls.target.copy(savedPose.target);
+		camera.zoom = savedPose.zoom;
+	} else if (arrival) {
 		camera.position.add(arrival);
 		controls.target.copy(arrival);
 	}
-	if (cameraPose.current) {
-		camera.position.copy(cameraPose.current.position);
-		controls.target.copy(cameraPose.current.target);
-		camera.zoom = cameraPose.current.zoom;
-	}
-	controls.minZoom = 0.85;
-	controls.maxZoom = 2.4;
 	controls.maxPolarAngle = Math.PI / 2.55;
 	controls.update();
 	const cameraPan = createStudioCameraPan(camera.position, controls.target);
@@ -413,6 +434,7 @@ function mountBoard(
 		renderLoop.invalidate();
 	}
 	function focusPoint(point: WallPoint) {
+		overview = false;
 		cameraPan.focus(project(point), performance.now(), !reducedMotion);
 		invalidateCutaway();
 	}
@@ -613,6 +635,23 @@ function mountBoard(
 					texture.offset.y = 1 - table.bottom / table.height;
 					ground.map = texture;
 					ground.needsUpdate = true;
+					const footprint = studioFloorBounds(
+						texture.image,
+						table.top,
+						table.bottom,
+						table.height,
+					);
+					if (footprint) {
+						bounds.min.x = x(footprint.left * table.width);
+						bounds.max.x = x(footprint.right * table.width);
+						bounds.min.z = z(
+							table.top + footprint.top * (table.bottom - table.top),
+						);
+						bounds.max.z = z(
+							table.top + footprint.bottom * (table.bottom - table.top),
+						);
+						if (overview) fitOverview();
+					}
 					renderLoop.invalidate();
 				},
 				undefined,
@@ -921,7 +960,8 @@ function mountBoard(
 				.add(
 					tactical ? studioTacticalOffset(orbitOffset.length()) : orbitOffset,
 				);
-			controls.update();
+			if (overview) fitOverview();
+			else controls.update();
 		}
 		if (aimChanged || tacticalChanged || state.lowWalls !== previous?.lowWalls)
 			invalidateCutaway();
@@ -1170,18 +1210,52 @@ function mountBoard(
 		lostPointerCapture,
 	);
 
+	function setOverviewZoom(target: THREE.Vector3, offset: THREE.Vector3) {
+		camera.zoom =
+			frustumHeight /
+			studioOverviewHeight(
+				bounds,
+				target,
+				offset,
+				host.clientWidth / host.clientHeight,
+			);
+		controls.minZoom = Math.min(0.12, camera.zoom);
+		camera.updateProjectionMatrix();
+	}
+
+	function fitOverview() {
+		if (!host.clientWidth || !host.clientHeight) return;
+		bounds.getCenter(controls.target);
+		const offset = tactical
+			? studioTacticalOffset(orbitOffset.length())
+			: orbitOffset;
+		camera.position.copy(controls.target).add(offset);
+		setOverviewZoom(controls.target, offset);
+		controls.update();
+		invalidateCutaway();
+	}
+
+	function takeCamera() {
+		overview = false;
+		cameraPan.cancel();
+	}
+
+	controls.minZoom = Math.min(0.12, camera.zoom);
+	controls.maxZoom = 5;
+	let firstResize = true;
 	function resize() {
 		if (!host.clientWidth || !host.clientHeight) return;
 		const ratio = host.clientWidth / host.clientHeight;
-		const halfHeight = Math.max(
-			5,
-			(width * 0.62 + depth * 0.1) / ratio,
-			depth * 0.58,
-		);
-		camera.left = -halfHeight * ratio;
-		camera.right = halfHeight * ratio;
-		camera.top = halfHeight;
-		camera.bottom = -halfHeight;
+		camera.left = -frustumHeight * ratio;
+		camera.right = frustumHeight * ratio;
+		camera.top = frustumHeight;
+		camera.bottom = -frustumHeight;
+		if (overview) fitOverview();
+		else if (firstResize && arrival) {
+			const center = bounds.getCenter(new THREE.Vector3());
+			setOverviewZoom(center, orbitOffset);
+		}
+		firstResize = false;
 		camera.updateProjectionMatrix();
 		renderer.setSize(host.clientWidth, host.clientHeight, false);
 		fog?.resize();
@@ -1190,12 +1264,12 @@ function mountBoard(
 	const observer = new ResizeObserver(resize);
 	observer.observe(host);
 	controls.addEventListener("change", invalidateCutaway);
-	controls.addEventListener("start", cameraPan.cancel);
+	controls.addEventListener("start", takeCamera);
 	renderer.domElement.addEventListener("webglcontextlost", fail);
 	resize();
 	const cameraControls: StudioCameraControls = {
 		zoomBy(factor) {
-			cameraPan.cancel();
+			takeCamera();
 			const next = THREE.MathUtils.clamp(
 				camera.zoom * factor,
 				controls.minZoom,
@@ -1208,17 +1282,9 @@ function mountBoard(
 		},
 		reframe() {
 			cameraPan.cancel();
-			controls.target.copy(controls.target0);
-			camera.position.copy(controls.position0);
-			if (tactical) {
-				const distance = controls.position0.distanceTo(controls.target0);
-				camera.position
-					.copy(controls.target)
-					.add(studioTacticalOffset(distance));
-			}
-			camera.zoom = controls.zoom0;
-			camera.updateProjectionMatrix();
-			if (!controls.update()) invalidateCutaway();
+			overview = true;
+			orbitOffset = defaultOffset.clone();
+			fitOverview();
 		},
 		pointOnScreen(point) {
 			camera.updateMatrixWorld();
@@ -1226,7 +1292,7 @@ function mountBoard(
 		},
 		focus: focusPoint,
 		center(point) {
-			cameraPan.cancel();
+			takeCamera();
 			const target = project(point);
 			camera.position.add(target.clone().sub(controls.target));
 			controls.target.copy(target);
@@ -1238,6 +1304,8 @@ function mountBoard(
 		cameraControls,
 		dispose() {
 			cameraPose.current = {
+				image: table.image,
+				overview,
 				position: tactical
 					? controls.target.clone().add(orbitOffset)
 					: camera.position.clone(),
@@ -1250,7 +1318,7 @@ function mountBoard(
 			visibility.disconnect();
 			observer.disconnect();
 			controls.removeEventListener("change", invalidateCutaway);
-			controls.removeEventListener("start", cameraPan.cancel);
+			controls.removeEventListener("start", takeCamera);
 			controls.dispose();
 			renderer.domElement.removeEventListener("webglcontextlost", fail);
 			window.removeEventListener("keydown", cancelMarqueeOnEscape);
