@@ -71,6 +71,7 @@ export function VTTScene3D({
 	onUpdateToken,
 	onBroadcastMove,
 	onBroadcastTemplate,
+	tokenMenuId,
 }: {
 	scene: VTTScene;
 	userId?: string;
@@ -80,10 +81,13 @@ export function VTTScene3D({
 	onUpdateToken: (id: string, values: Partial<VTTToken>) => Promise<boolean>;
 	onBroadcastMove: (moves: DragMove[]) => void;
 	onBroadcastTemplate: (template: VTTSpellTemplate, placed: true) => void;
+	tokenMenuId?: string;
 }) {
 	const walls = useVTTStore((state) => state.walls);
 	const tokens = useVTTStore((state) => state.tokens);
 	const isGM = useVTTStore((state) => state.isGM);
+	const isCoGM = useVTTStore((state) => state.isCoGM);
+	const menuTokenId = useVTTStore((state) => state.activeTokenIdForMenu);
 	const selected = useVTTStore((state) => state.selectedTokenIds[0] ?? "");
 	const tool = useVTTStore((state) => state.activeTool);
 	const placed = useVTTStore((state) => state.placedTemplates);
@@ -113,6 +117,10 @@ export function VTTScene3D({
 		[scene, tokens, isGM, avatars],
 	);
 	const active = displayTokens.find((token) => token.id === selected);
+	const activeToken = active && tokens.find((token) => token.id === active.id);
+	const canAct =
+		activeToken &&
+		canControlVTTToken(activeToken, userId, isGM || isCoGM, characterOwners);
 	const turnTokenId = turnRingTokenId(
 		{ round, turnId },
 		combatants,
@@ -158,6 +166,12 @@ export function VTTScene3D({
 		const unsubscribe = useVTTStore.subscribe((state, previous) => {
 			if (previous.activeTool === "template" && state.activeTool !== "template")
 				clearDraft();
+			if (
+				previous.activeTool === "select" &&
+				state.activeTool !== "select" &&
+				state.activeTokenIdForMenu
+			)
+				state.setActiveTokenIdForMenu(null);
 		});
 		function cancel(event: KeyboardEvent) {
 			if (
@@ -210,6 +224,19 @@ export function VTTScene3D({
 		clearDraft();
 	}
 
+	function selectToken(id: string) {
+		const state = useVTTStore.getState();
+		if (
+			state.activeSceneId !== scene.id ||
+			state.activeTool !== "select" ||
+			!displayTokens.some((token) => token.id === id)
+		)
+			return;
+		if (state.activeTokenIdForMenu !== id) state.setActiveTokenIdForMenu(null);
+		state.setSelectedTokenIds([id]);
+		setMessage("");
+	}
+
 	function choosePoint(point: WallPoint) {
 		const view = useVTTStore.getState();
 		if (view.activeSceneId !== scene.id) return;
@@ -224,6 +251,7 @@ export function VTTScene3D({
 			return;
 		}
 		if (view.activeTool !== "select") return;
+		if (view.activeTokenIdForMenu) view.setActiveTokenIdForMenu(null);
 		const localWalls = view.walls.filter((wall) => wall.sceneId === scene.id);
 		const door = hitTestDoorIcon(
 			localWalls,
@@ -303,7 +331,7 @@ export function VTTScene3D({
 					combatants={combatants}
 					tokens={displayTokens}
 					isGM={isGM}
-					onSelect={(id) => useVTTStore.getState().setSelectedTokenIds([id])}
+					onSelect={selectToken}
 				/>
 			)}
 			<Suspense
@@ -343,9 +371,7 @@ export function VTTScene3D({
 							if (token) choosePoint(token.point);
 							return;
 						}
-						if (live !== "select") return;
-						useVTTStore.getState().setSelectedTokenIds([id]);
-						setMessage("");
+						selectToken(id);
 					}}
 					className="absolute inset-0 h-full w-full rounded-none border-0"
 				/>
@@ -375,11 +401,50 @@ export function VTTScene3D({
 						</Button>
 					)}
 				</div>
+			) : tool === "select" && active && canAct ? (
+				<div className="absolute inset-x-3 bottom-[4.25rem] z-20 mx-auto flex w-fit max-w-full min-w-0 items-center gap-2 rounded-xl border border-border/70 bg-card/95 p-1.5 shadow-md backdrop-blur-md sm:gap-3">
+					<div className="min-w-0 px-1.5">
+						<p className="truncate text-sm font-semibold">{active.name}</p>
+						<output className="block max-w-56 text-xs text-muted-foreground">
+							{message || "Toque no destino para mover"}
+						</output>
+					</div>
+					<Button
+						type="button"
+						size="touch"
+						variant="ghost"
+						className="shrink-0"
+						aria-label={`Abrir ficha de ${active.name}`}
+						onClick={() =>
+							useVTTStore.getState().setShowCharacterSheetId(active.id)
+						}
+					>
+						Ficha
+					</Button>
+					<Button
+						id={tokenMenuId ? `${tokenMenuId}-trigger` : undefined}
+						type="button"
+						size="touch"
+						variant="secondary"
+						className="shrink-0"
+						aria-label={`Ações de ${active.name}`}
+						aria-expanded={menuTokenId === active.id}
+						aria-controls={menuTokenId === active.id ? tokenMenuId : undefined}
+						onClick={() => {
+							const state = useVTTStore.getState();
+							state.setActiveTokenIdForMenu(
+								state.activeTokenIdForMenu === active.id ? null : active.id,
+							);
+						}}
+					>
+						Ações
+					</Button>
+				</div>
 			) : (
 				<output className="pointer-events-none absolute inset-x-12 bottom-[4.25rem] z-10 mx-auto w-fit max-w-[calc(100%-6rem)] rounded-lg bg-background/90 px-3 py-2 text-center text-xs text-muted-foreground">
 					{message ||
-						(active
-							? `${active.name} · Toque no destino para mover`
+						(active && tool === "select"
+							? active.name
 							: "Arraste para girar a câmera. Toque num token para selecionar.")}
 				</output>
 			)}

@@ -11,7 +11,7 @@ import {
 	Unlock,
 	X,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useIsMobile } from "@/components/character-sheet/view/number-detail";
 import { AddBonusDieForm } from "@/components/character-sheet/view/table-resources-strip";
 import { ImageViewer } from "@/components/images/image-viewer";
@@ -84,6 +84,7 @@ import { useVTTStore } from "@/lib/vtt/vtt-store";
 interface VTTTokenMenuProps {
 	token: VTTToken | null;
 	sizeSettings?: CampaignTokenSizes;
+	boardMenuId?: string;
 	/** Resolve `false` quando o servidor recusou a gravação. */
 	onUpdateToken: (
 		tokenId: string,
@@ -98,6 +99,7 @@ export function VTTTokenMenu({
 	onUpdateToken: saveToken,
 	onDeleteToken: deleteToken,
 	sizeSettings,
+	boardMenuId,
 }: VTTTokenMenuProps) {
 	const activeTokenIdForMenu = useVTTStore((s) => s.activeTokenIdForMenu);
 	const setActiveTokenIdForMenu = useVTTStore((s) => s.setActiveTokenIdForMenu);
@@ -163,6 +165,17 @@ export function VTTTokenMenu({
 		});
 	};
 
+	const openBoardMenu = Boolean(
+		boardMenuId &&
+			token &&
+			activeTokenIdForMenu === token.id &&
+			!(isMobile && sheetOpen),
+	);
+	useEffect(() => {
+		if (openBoardMenu && boardMenuId)
+			document.getElementById(boardMenuId)?.focus();
+	}, [openBoardMenu, boardMenuId]);
+
 	if (!token || activeTokenIdForMenu !== token.id) return null;
 	if (isMobile && sheetOpen) return null;
 
@@ -171,6 +184,11 @@ export function VTTTokenMenu({
 	const openViewer = (opener: HTMLElement) => {
 		viewerOpenerRef.current = opener;
 		setViewerOpen(true);
+	};
+
+	const closeMenu = () => {
+		setActiveTokenIdForMenu(null);
+		if (boardMenuId) document.getElementById(`${boardMenuId}-trigger`)?.focus();
 	};
 
 	const hp = resolveTokenHp({
@@ -324,13 +342,36 @@ export function VTTTokenMenu({
 	);
 
 	return (
-		<div
-			style={{
-				left: `${leftPos}px`,
-				top: `${topPos}px`,
-				maxHeight: Math.max(240, window.innerHeight - topPos - BOTTOM_RESERVE),
-			}}
-			className="fixed z-50 w-[min(20rem,calc(100vw-1.5rem))] space-y-2.5 overflow-y-auto overscroll-contain scroll-pb-24 p-3.5 rounded-2xl border border-white/[0.09] bg-card/96 bg-[radial-gradient(ellipse_90%_32%_at_50%_0%,var(--primary-muted),transparent_70%)] backdrop-blur-xl shadow-[0_24px_60px_-12px_oklch(0_0_0/0.8),inset_0_1px_0_oklch(1_0_0/0.07)] select-none pointer-events-auto animate-in fade-in zoom-in-95 duration-150"
+		<section
+			id={boardMenuId}
+			tabIndex={boardMenuId ? -1 : undefined}
+			aria-label={`Ações de ${token.name}`}
+			style={
+				!boardMenuId
+					? {
+							left: `${leftPos}px`,
+							top: `${topPos}px`,
+							maxHeight: Math.max(
+								240,
+								window.innerHeight - topPos - BOTTOM_RESERVE,
+							),
+						}
+					: undefined
+			}
+			onKeyDown={
+				boardMenuId
+					? (event) => {
+							if (event.key !== "Escape" || event.defaultPrevented) return;
+							event.stopPropagation();
+							closeMenu();
+						}
+					: undefined
+			}
+			className={cn(
+				"fixed z-50 w-[min(20rem,calc(100vw-1.5rem))] space-y-2.5 overflow-y-auto overscroll-contain scroll-pb-24 p-3.5 rounded-2xl border border-white/[0.09] bg-card/96 bg-[radial-gradient(ellipse_90%_32%_at_50%_0%,var(--primary-muted),transparent_70%)] backdrop-blur-xl shadow-[0_24px_60px_-12px_oklch(0_0_0/0.8),inset_0_1px_0_oklch(1_0_0/0.07)] select-none pointer-events-auto animate-in fade-in zoom-in-95 duration-150",
+				boardMenuId &&
+					"right-3 bottom-[8rem] max-h-[calc(100dvh-9rem)] sm:bottom-20 sm:max-h-[calc(100dvh-11rem)]",
+			)}
 		>
 			{/* Token Header */}
 			<div className="flex items-center justify-between gap-2 pb-2.5 border-b border-white/[0.07]">
@@ -377,7 +418,12 @@ export function VTTTokenMenu({
 						</div>
 					)}
 					<div className="min-w-0">
-						<h4 className="font-display font-semibold text-[13px] tracking-tight text-foreground truncate">
+						<h4
+							className={cn(
+								"font-display font-semibold text-[13px] tracking-tight text-foreground",
+								boardMenuId ? "line-clamp-2" : "truncate",
+							)}
+						>
 							{token.name}
 						</h4>
 						<p className="text-[11px] text-muted-foreground">{sizeLabel}</p>
@@ -407,7 +453,7 @@ export function VTTTokenMenu({
 					<button
 						type="button"
 						aria-label="Fechar menu do token"
-						onClick={() => setActiveTokenIdForMenu(null)}
+						onClick={closeMenu}
 						className="size-9 [@media(pointer:coarse)]:size-11 flex items-center justify-center rounded-lg text-muted-foreground hover:bg-white/[0.06] hover:text-foreground transition-colors cursor-pointer"
 					>
 						<X className="h-3.5 w-3.5" />
@@ -561,7 +607,12 @@ export function VTTTokenMenu({
 					</div>
 
 					{/* Size & Elevation Controls */}
-					<div className="grid grid-cols-[1.35fr_1fr] gap-2 pt-2 border-t border-white/[0.06]">
+					<div
+						className={cn(
+							"grid gap-2 pt-2 border-t border-white/[0.06]",
+							!boardMenuId && "grid-cols-[1.35fr_1fr]",
+						)}
+					>
 						{/* Size */}
 						<div className="space-y-1.5">
 							<span className="text-[11px] font-medium text-muted-foreground">
@@ -654,70 +705,79 @@ export function VTTTokenMenu({
 							)}
 						</div>
 
-						{/* Elevation / Flight */}
-						<div className="space-y-1.5">
-							<span className="text-[11px] font-medium text-muted-foreground tabular-nums">
-								Elevação · {token.elevation || 0}m
-							</span>
-							<div className="flex divide-x divide-white/[0.07] overflow-hidden rounded-lg border border-white/[0.08] bg-black/30 shadow-[inset_0_1px_0_oklch(1_0_0/0.04)]">
-								<button
-									type="button"
-									onClick={() => handleElevation(-1.5)}
-									aria-label="Diminuir elevação em 1,5 metro"
-									className="flex-1 h-9 [@media(pointer:coarse)]:min-h-11 flex items-center justify-center bg-linear-to-b from-white/[0.03] to-transparent text-muted-foreground transition-colors hover:bg-white/[0.05] hover:text-foreground cursor-pointer focus-visible:z-10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary"
-								>
-									<Minus className="h-3.5 w-3.5" />
-								</button>
-								<button
-									type="button"
-									onClick={() => handleElevation(1.5)}
-									aria-label="Aumentar elevação em 1,5 metro"
-									className="flex-1 h-9 [@media(pointer:coarse)]:min-h-11 flex items-center justify-center bg-linear-to-b from-white/[0.03] to-transparent text-muted-foreground transition-colors hover:bg-white/[0.05] hover:text-foreground cursor-pointer focus-visible:z-10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary"
-								>
-									<Plus className="h-3.5 w-3.5" />
-								</button>
+						{!boardMenuId && (
+							<div className="space-y-1.5">
+								<span className="text-[11px] font-medium text-muted-foreground tabular-nums">
+									Elevação · {token.elevation || 0}m
+								</span>
+								<div className="flex divide-x divide-white/[0.07] overflow-hidden rounded-lg border border-white/[0.08] bg-black/30 shadow-[inset_0_1px_0_oklch(1_0_0/0.04)]">
+									<button
+										type="button"
+										onClick={() => handleElevation(-1.5)}
+										aria-label="Diminuir elevação em 1,5 metro"
+										className="flex-1 h-9 [@media(pointer:coarse)]:min-h-11 flex items-center justify-center bg-linear-to-b from-white/[0.03] to-transparent text-muted-foreground transition-colors hover:bg-white/[0.05] hover:text-foreground cursor-pointer focus-visible:z-10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary"
+									>
+										<Minus className="h-3.5 w-3.5" />
+									</button>
+									<button
+										type="button"
+										onClick={() => handleElevation(1.5)}
+										aria-label="Aumentar elevação em 1,5 metro"
+										className="flex-1 h-9 [@media(pointer:coarse)]:min-h-11 flex items-center justify-center bg-linear-to-b from-white/[0.03] to-transparent text-muted-foreground transition-colors hover:bg-white/[0.05] hover:text-foreground cursor-pointer focus-visible:z-10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary"
+									>
+										<Plus className="h-3.5 w-3.5" />
+									</button>
+								</div>
 							</div>
-						</div>
+						)}
 					</div>
 				</div>
 
 				{/* Quick Actions (Rotate, Hide, Lock) — sticky footer so they stay reachable */}
 				<div className="sticky -bottom-3.5 z-10 -mx-3.5 -mb-3.5 flex flex-col gap-2 border-t border-white/[0.07] bg-card/98 backdrop-blur-xl px-3.5 pt-2.5 pb-3">
-					<p className="text-center text-[11px] font-medium leading-4 text-muted-foreground select-none">
-						Arraste a alça no token para girar. No teclado, Q e E.
-					</p>
+					{!boardMenuId && (
+						<p className="text-center text-[11px] font-medium leading-4 text-muted-foreground select-none">
+							Arraste a alça no token para girar. No teclado, Q e E.
+						</p>
+					)}
 					<div className="flex divide-x divide-white/[0.07] overflow-hidden rounded-lg border border-white/[0.08] bg-black/30 shadow-[inset_0_1px_0_oklch(1_0_0/0.04)]">
-						<Tooltip>
-							<TooltipTrigger
-								render={
-									<button
-										type="button"
-										onClick={() => handleRotate(-45)}
-										className="group flex-1 h-9 [@media(pointer:coarse)]:h-11 flex items-center justify-center bg-linear-to-b from-white/[0.03] to-transparent text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground cursor-pointer focus-visible:z-10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary"
-										aria-label="Girar Token para a esquerda (45º)"
-									/>
-								}
-							>
-								<RotateCcw className="t-icon-spring h-3.5 w-3.5" />
-							</TooltipTrigger>
-							<TooltipContent>Girar para a esquerda (45º) · Q</TooltipContent>
-						</Tooltip>
+						{!boardMenuId && (
+							<>
+								<Tooltip>
+									<TooltipTrigger
+										render={
+											<button
+												type="button"
+												onClick={() => handleRotate(-45)}
+												className="group flex-1 h-9 [@media(pointer:coarse)]:h-11 flex items-center justify-center bg-linear-to-b from-white/[0.03] to-transparent text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground cursor-pointer focus-visible:z-10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary"
+												aria-label="Girar Token para a esquerda (45º)"
+											/>
+										}
+									>
+										<RotateCcw className="t-icon-spring h-3.5 w-3.5" />
+									</TooltipTrigger>
+									<TooltipContent>
+										Girar para a esquerda (45º) · Q
+									</TooltipContent>
+								</Tooltip>
 
-						<Tooltip>
-							<TooltipTrigger
-								render={
-									<button
-										type="button"
-										onClick={() => handleRotate(45)}
-										className="group flex-1 h-9 [@media(pointer:coarse)]:h-11 flex items-center justify-center bg-linear-to-b from-white/[0.03] to-transparent text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground cursor-pointer focus-visible:z-10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary"
-										aria-label="Girar Token (45º)"
-									/>
-								}
-							>
-								<RotateCw className="t-icon-spring h-3.5 w-3.5" />
-							</TooltipTrigger>
-							<TooltipContent>Girar Token (45º) · E</TooltipContent>
-						</Tooltip>
+								<Tooltip>
+									<TooltipTrigger
+										render={
+											<button
+												type="button"
+												onClick={() => handleRotate(45)}
+												className="group flex-1 h-9 [@media(pointer:coarse)]:h-11 flex items-center justify-center bg-linear-to-b from-white/[0.03] to-transparent text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground cursor-pointer focus-visible:z-10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary"
+												aria-label="Girar Token (45º)"
+											/>
+										}
+									>
+										<RotateCw className="t-icon-spring h-3.5 w-3.5" />
+									</TooltipTrigger>
+									<TooltipContent>Girar Token (45º) · E</TooltipContent>
+								</Tooltip>
+							</>
+						)}
 
 						{isGM && (
 							<>
@@ -857,7 +917,7 @@ export function VTTTokenMenu({
 				}}
 				onConfirm={confirmRemove}
 			/>
-		</div>
+		</section>
 	);
 }
 

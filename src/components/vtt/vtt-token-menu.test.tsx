@@ -614,3 +614,35 @@ describe("VTTTokenMenu — Sincronização da Ficha, Vida Temporária e Recursos
 		}
 	});
 });
+
+it("no tabuleiro 3D, ajusta os PV pelo menu e devolve o foco ao botão Ações", async () => {
+	useVTTStore.setState({ isGM: true, activeTokenIdForMenu: "tok-1" });
+	const onUpdateToken = vi.fn(async () => true);
+	const menuId = "board-menu";
+	render(
+		<>
+			<button type="button" id={`${menuId}-trigger`}>
+				Ações
+			</button>
+			<VTTTokenMenu
+				token={{ ...baseToken, hpCurrent: 12, hpMax: 15 }}
+				boardMenuId={menuId}
+				onUpdateToken={onUpdateToken}
+				onDeleteToken={vi.fn(async () => true)}
+			/>
+		</>,
+	);
+	const panel = screen.getByRole("region", { name: "Ações de Elbereth" });
+	expect(document.activeElement).toBe(panel);
+	fireEvent.click(screen.getByRole("button", { name: "-5" }));
+	await waitFor(() =>
+		expect(onUpdateToken).toHaveBeenCalledWith("tok-1", { hpCurrent: 7 }),
+	);
+	fireEvent.keyDown(panel, { key: "Escape" });
+	expect(
+		screen.queryByRole("region", { name: "Ações de Elbereth" }),
+	).toBeNull();
+	expect(document.activeElement).toBe(
+		screen.getByRole("button", { name: "Ações" }),
+	);
+});

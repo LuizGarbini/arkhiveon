@@ -73,9 +73,6 @@ vi.mock("@/components/vtt/vtt-token-menu", () => ({
 	VTTTokenMenu: () => null,
 }));
 vi.mock("@/components/vtt/vtt-toolbar", () => ({ VTTToolbar: () => null }));
-vi.mock("@/components/vtt/vtt-zoom-controls", () => ({
-	VTTZoomControls: () => null,
-}));
 function row(id: string) {
 	return {
 		id,
@@ -222,8 +219,15 @@ it("volta à planta quando a névoa é ativada pelo mestre durante a vista 3D", 
 			<Page />
 		</ToastProvider>,
 	);
-	fireEvent.click(await screen.findByRole("button", { name: "Vista 3D" }));
+	const view = await screen.findByRole("button", { name: "Vista 3D" });
+	expect(view.closest('[data-slot="vtt-zoom-controls"]')).toBe(
+		screen
+			.getByRole("button", { name: "Enquadrar mapa" })
+			.closest('[data-slot="vtt-zoom-controls"]'),
+	);
+	fireEvent.click(view);
 	expect(await screen.findByText("Tabuleiro 3D de campanha")).toBeTruthy();
+	expect(screen.queryByRole("button", { name: "Enquadrar mapa" })).toBeNull();
 	await act(async () => {
 		mock.receiveScene?.({
 			eventType: "UPDATE",

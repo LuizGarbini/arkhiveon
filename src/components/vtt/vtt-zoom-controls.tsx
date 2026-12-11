@@ -1,9 +1,14 @@
 import { Maximize, Minus, Plus } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { ZOOM_ABOVE_GRID_BAR_CLASS } from "@/lib/vtt/grid-bar-layout";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 
-export function VTTZoomControls() {
+export function VTTZoomControls({
+	view3D,
+}: {
+	view3D?: { active: boolean; onToggle: () => void };
+}) {
 	const viewport = useVTTStore((s) => s.viewport);
 	const setViewport = useVTTStore((s) => s.setViewport);
 	const scenes = useVTTStore((s) => s.scenes);
@@ -49,42 +54,58 @@ export function VTTZoomControls() {
 							ZOOM_ABOVE_GRID_BAR_CLASS[gridMoreOpen ? "open" : "closed"],
 					)}
 				>
-					<button
-						type="button"
-						className={button}
-						onClick={fit}
-						title="Enquadrar mapa"
-						aria-label="Enquadrar mapa"
-					>
-						<Maximize className="size-4" />
-					</button>
-					<span aria-hidden className="mx-0.5 h-6 w-px bg-border" />
-					<button
-						type="button"
-						className={button}
-						onClick={() => zoom(viewport.scale * 0.8)}
-						title="Diminuir Zoom"
-						aria-label="Diminuir zoom"
-					>
-						<Minus className="size-4" />
-					</button>
-					<button
-						type="button"
-						className="h-11 min-w-14 rounded-xl px-2 text-xs font-medium tabular-nums text-foreground transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary [@media(hover:hover)]:hover:bg-accent"
-						onClick={() => zoom(1)}
-						title="Redefinir Zoom para 100%"
-					>
-						{Math.round(viewport.scale * 100)}%
-					</button>
-					<button
-						type="button"
-						className={button}
-						onClick={() => zoom(viewport.scale * 1.25)}
-						title="Aumentar Zoom"
-						aria-label="Aumentar zoom"
-					>
-						<Plus className="size-4" />
-					</button>
+					{!view3D?.active && (
+						<>
+							<button
+								type="button"
+								className={button}
+								onClick={fit}
+								title="Enquadrar mapa"
+								aria-label="Enquadrar mapa"
+							>
+								<Maximize className="size-4" />
+							</button>
+							<span aria-hidden className="mx-0.5 h-6 w-px bg-border" />
+							<button
+								type="button"
+								className={button}
+								onClick={() => zoom(viewport.scale * 0.8)}
+								title="Diminuir Zoom"
+								aria-label="Diminuir zoom"
+							>
+								<Minus className="size-4" />
+							</button>
+							<button
+								type="button"
+								className="h-11 min-w-14 rounded-xl px-2 text-xs font-medium tabular-nums text-foreground transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary [@media(hover:hover)]:hover:bg-accent"
+								onClick={() => zoom(1)}
+								title="Redefinir Zoom para 100%"
+							>
+								{Math.round(viewport.scale * 100)}%
+							</button>
+							<button
+								type="button"
+								className={button}
+								onClick={() => zoom(viewport.scale * 1.25)}
+								title="Aumentar Zoom"
+								aria-label="Aumentar zoom"
+							>
+								<Plus className="size-4" />
+							</button>
+						</>
+					)}
+					{view3D && (
+						<Button
+							type="button"
+							variant="secondary"
+							size="touch"
+							className="shrink-0"
+							aria-pressed={view3D.active}
+							onClick={view3D.onToggle}
+						>
+							{view3D.active ? "Voltar à planta" : "Vista 3D"}
+						</Button>
+					)}
 				</div>
 			)}
 		</>

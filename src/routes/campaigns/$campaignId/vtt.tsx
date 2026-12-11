@@ -2,7 +2,14 @@ import { useCampaignTokenSizes } from "@/lib/vtt/campaign-token-sizes";
 import "@/components/vtt/vtt.css";
 import { createFileRoute, useParams } from "@tanstack/react-router";
 import { Compass, Sparkles } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+	useCallback,
+	useEffect,
+	useId,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { useIsMobile } from "@/components/character-sheet/view/number-detail";
 import { Button } from "@/components/ui/button";
 import { showToast } from "@/components/ui/toast";
@@ -189,6 +196,7 @@ function VTTPage() {
 	return <VTTSession key={`${campaignId}:${user?.id ?? "signed-out"}`} />;
 }
 function VTTSession() {
+	const boardTokenMenuId = useId();
 	const { campaignId } = useParams({ from: "/campaigns/$campaignId/vtt" });
 	const { user } = useAuth();
 	const [studioImportId, setStudioImportId] = useState(() =>
@@ -2232,6 +2240,10 @@ function VTTSession() {
 		tokens.find(
 			(t) =>
 				t.id === activeTokenIdForMenu &&
+				(!show3D ||
+					(activeTableTool === "select" &&
+						t.sceneId === currentActiveScene.id &&
+						(isGM || (!t.isHidden && t.layer !== "gm")))) &&
 				canControlVTTToken(t, user?.id, canManageTokens, characterOwners),
 		) || null;
 
@@ -2362,6 +2374,7 @@ function VTTSession() {
 					onUpdateToken={handleUpdateToken}
 					onBroadcastMove={handleBroadcastDragBatch}
 					onBroadcastTemplate={handleBroadcastTemplate}
+					tokenMenuId={boardTokenMenuId}
 				/>
 			) : currentActiveScene ? (
 				<VTTCanvas
@@ -2415,22 +2428,6 @@ function VTTSession() {
 				</div>
 			)}
 
-			{canUse3D && currentActiveScene && !loadError && !mobileSheetOpen && (
-				<Button
-					type="button"
-					variant="secondary"
-					size="touch"
-					className="absolute bottom-4 left-1/2 z-20 -translate-x-1/2 border border-border/70 shadow-md"
-					aria-pressed={Boolean(show3D)}
-					onClick={() => {
-						setSceneIn3D(show3D ? null : currentActiveScene.id);
-						if (!show3D) useVTTStore.getState().setActiveTool("select");
-					}}
-				>
-					{show3D ? "Voltar à planta" : "Vista 3D"}
-				</Button>
-			)}
-
 			{/* Right Campaign Roster Drawer (Characters & Bestiary) */}
 			<VTTRosterDrawer
 				sizeSettings={tokenSizes}
@@ -2452,6 +2449,7 @@ function VTTSession() {
 			<VTTTokenMenu
 				key={activeTokenForMenu?.id || "no-token"}
 				token={activeTokenForMenu}
+				boardMenuId={show3D ? boardTokenMenuId : undefined}
 				sizeSettings={tokenSizes}
 				onUpdateToken={handleUpdateToken}
 				onDeleteToken={handleDeleteToken}
@@ -2473,7 +2471,23 @@ function VTTSession() {
 			)}
 
 			{/* Bottom-Center Zoom & Distance HUD */}
-			<VTTZoomControls />
+			{(!show3D || !mobileSheetOpen) && (
+				<VTTZoomControls
+					view3D={
+						canUse3D && currentActiveScene && !loadError && !mobileSheetOpen
+							? {
+									active: Boolean(show3D),
+									onToggle: () => {
+										const state = useVTTStore.getState();
+										state.setActiveTokenIdForMenu(null);
+										setSceneIn3D(show3D ? null : currentActiveScene.id);
+										if (!show3D) state.setActiveTool("select");
+									},
+								}
+							: undefined
+					}
+				/>
+			)}
 
 			{/* Bottom-Right AI assistant (piloto: campanha em ia_mesa_pilot_campaigns + mestre/editor) */}
 			{canUsePilot && iaMesaEnabled && (

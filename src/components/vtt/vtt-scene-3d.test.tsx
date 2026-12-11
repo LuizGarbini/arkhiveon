@@ -16,10 +16,12 @@ import { VTTScene3D } from "./vtt-scene-3d";
 vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 	default: ({
 		onPoint,
+		onToken,
 		areas,
 		turnTokenId,
 	}: {
 		onPoint: (point: { x: number; y: number }) => void;
+		onToken: (id: string) => void;
 		areas: StudioArea[];
 		turnTokenId: string | null;
 	}) => (
@@ -29,6 +31,12 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 			</button>
 			<button type="button" onClick={() => onPoint({ x: 425, y: 125 })}>
 				Célula de destino
+			</button>
+			<button type="button" onClick={() => onToken("hero")}>
+				Miniatura da Batedora
+			</button>
+			<button type="button" onClick={() => onToken("visitor")}>
+				Miniatura visitante
 			</button>
 			<output data-testid="areas">
 				{areas
@@ -211,4 +219,41 @@ it("sincroniza o retrato e o anel do turno sem revelar combatentes ocultos", asy
 	act(() => useCombatStore.getState().applyRemoteTurn(scene.id, 2, "c1"));
 	expect(screen.getByText("Vez de Batedora")).toBeTruthy();
 	expect(screen.getByTestId("turn").textContent).toBe("hero");
+});
+
+it("abre as ações do personagem controlado sem mover o token e fecha ao trocar de seleção", async () => {
+	useVTTStore.setState({
+		activeTool: "select",
+		activeSceneId: scene.id,
+		tokens: [
+			token,
+			{ ...token, id: "visitor", name: "Visitante", controlledBy: [] },
+		],
+	});
+	const update = vi.fn();
+	render(
+		<VTTScene3D
+			scene={scene}
+			userId="player"
+			authorName="Batedora"
+			avatars={new Map()}
+			characterOwners={[]}
+			onUpdateToken={update}
+			onBroadcastMove={vi.fn()}
+			onBroadcastTemplate={vi.fn()}
+		/>,
+	);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Miniatura da Batedora" }),
+	);
+	const actions = screen.getByRole("button", { name: "Ações de Batedora" });
+	fireEvent.click(actions);
+	expect(useVTTStore.getState().activeTokenIdForMenu).toBe("hero");
+	expect(actions.getAttribute("aria-expanded")).toBe("true");
+	expect(update).not.toHaveBeenCalled();
+	fireEvent.click(screen.getByRole("button", { name: "Miniatura visitante" }));
+	expect(useVTTStore.getState().activeTokenIdForMenu).toBeNull();
+	expect(
+		screen.queryByRole("button", { name: "Ações de Visitante" }),
+	).toBeNull();
 });
