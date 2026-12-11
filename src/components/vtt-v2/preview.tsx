@@ -15,6 +15,7 @@ import {
 	Minus,
 	MousePointer2,
 	Pause,
+	Pencil,
 	Play,
 	Plus,
 	Redo2,
@@ -95,6 +96,10 @@ import {
 	type Tiles,
 	tileAt,
 } from "./studio-model";
+import {
+	positionStudioPassage,
+	studioPassagesWithProp,
+} from "./studio-passages";
 import { findStudioRoom } from "./studio-room-furnishing";
 import { StudioRoomFurnishingDialog } from "./studio-room-furnishing-dialog";
 import "./studio.css";
@@ -103,7 +108,7 @@ type Tool =
 	| { type: "select" }
 	| { type: "finish-area" }
 	| { type: "furnish" }
-	| { type: "door" }
+	| { type: "door"; accessId?: string }
 	| { type: "paint"; brush: Brush }
 	| { type: "effect"; id: EffectKind }
 	| { type: "asset"; id: AssetId };
@@ -217,6 +222,7 @@ function MapStudio() {
 	const [showNew, setShowNew] = useState(false);
 	const [showEffects, setShowEffects] = useState(false);
 	const [doorPoint, setDoorPoint] = useState<Point | null>(null);
+	const [editDoorId, setEditDoorId] = useState<string | null>(null);
 	const [manageDoors, setManageDoors] = useState(false);
 	const [guide, setGuide] = useState<GuideSession | null>(null);
 	const [guideSeen, setGuideSeen] = useState(
@@ -320,14 +326,20 @@ function MapStudio() {
 			!guideApplying) ||
 		(guideStep === "doors" && tool.type === "door" && !doorPoint) ||
 		(guideStep === "player" && player);
+	const moveOrigin = moving && map.props.find(({ id }) => id === moving.id);
+	const movingProp =
+		moveOrigin && moving ? { ...moveOrigin, point: moving.point } : null;
+	const editingDoor = map.doors?.find(({ id }) => id === editDoorId);
 	const renderedMap = {
 		...map,
 		tiles: draftTiles ?? map.tiles,
-		props: moving
-			? map.props.map((item) =>
-					item.id === moving.id ? { ...item, point: moving.point } : item,
-				)
+		props: movingProp
+			? map.props.map((item) => (item.id === movingProp.id ? movingProp : item))
 			: map.props,
+		doors:
+			moveOrigin && movingProp
+				? studioPassagesWithProp(map, moveOrigin, movingProp)
+				: map.doors,
 	};
 	const showEntrances = player || tool.type === "select";
 	const boardRatio = map.aspectRatio ?? map.width / map.height;
@@ -340,7 +352,9 @@ function MapStudio() {
 				: tool.type === "effect"
 					? EFFECTS[tool.id].label
 					: tool.type === "door"
-						? "Vincular local"
+						? tool.accessId
+							? "Reposicionar acesso"
+							: "Vincular local"
 						: activeAsset
 							? activeAsset.name
 							: "";
@@ -361,7 +375,9 @@ function MapStudio() {
 						: tool.type === "effect"
 							? "Clique no ponto do mapa onde quer instalar a arandela."
 							: tool.type === "door"
-								? "Marque a entrada no mapa e escolha o destino."
+								? tool.accessId
+									? "Marque a nova posição do acesso no mapa."
+									: "Marque a entrada no mapa e escolha o destino."
 								: activeAsset
 									? "Clique no mapa para posicionar. Esc termina a colocação."
 									: "";
@@ -458,6 +474,8 @@ function MapStudio() {
 		setNextHistory([]);
 		setSelected(null);
 		setManageDoors(false);
+		setEditDoorId(null);
+		setDoorPoint(null);
 		setZoom(100);
 		if (!keepView) setPlayer(false);
 		setPanel("layers");
@@ -789,7 +807,13 @@ function MapStudio() {
 				tiles: paintTiles(map.tiles, cell, cell, tool.brush, map),
 			});
 		} else if (tool.type === "door") {
-			setDoorPoint(point);
+			if (tool.accessId) {
+				change(positionStudioPassage(map, tool.accessId, point));
+				chooseTool(selectTool);
+				setNotice("Acesso reposicionado.");
+			} else {
+				setDoorPoint(point);
+			}
 		} else if (tool.type === "effect") {
 			if (!EFFECTS[tool.id].area) addEffect(tool.id, [point]);
 			else setDraft((last) => [...last, point]);
@@ -900,12 +924,17 @@ function MapStudio() {
 			setDraftTiles(null);
 		} else {
 			if (drag.point.x !== drag.origin.x || drag.point.y !== drag.origin.y) {
-				change({
-					...map,
-					props: map.props.map((item) =>
-						item.id === drag.id ? { ...item, point: drag.point } : item,
-					),
-				});
+				const prop = map.props.find(({ id }) => id === drag.id);
+				if (prop) {
+					const moved = { ...prop, point: drag.point };
+					change({
+						...map,
+						props: map.props.map((item) =>
+							item.id === prop.id ? moved : item,
+						),
+						doors: studioPassagesWithProp(map, prop, moved),
+					});
+				}
 			}
 			setMoving(null);
 		}
@@ -942,6 +971,14 @@ function MapStudio() {
 
 	function updateItem(id: string, patch: ItemUpdate) {
 		const { layer, size, angle, intensity, speed, audience } = patch;
+		const prop = map.props.find((item) => item.id === id);
+		const updated = prop && {
+			...prop,
+			layer: layer === "ground" ? prop.layer : (layer ?? prop.layer),
+			size: size ?? prop.size,
+			angle: angle ?? prop.angle,
+			audience: audience ?? prop.audience,
+		};
 		change({
 			...map,
 			layers: layer ? { ...map.layers, [layer]: true } : map.layers,
@@ -956,17 +993,15 @@ function MapStudio() {
 						}
 					: item,
 			),
-			props: map.props.map((item) =>
-				item.id === id
-					? {
-							...item,
-							layer: layer === "ground" ? item.layer : (layer ?? item.layer),
-							size: size ?? item.size,
-							angle: angle ?? item.angle,
-							audience: audience ?? item.audience,
-						}
-					: item,
-			),
+			props: updated
+				? map.props.map((item) => (item.id === id ? updated : item))
+				: map.props,
+			doors:
+				prop &&
+				updated &&
+				(prop.size !== updated.size || prop.angle !== updated.angle)
+					? studioPassagesWithProp(map, prop, updated)
+					: map.doors,
 		});
 	}
 
@@ -1493,7 +1528,7 @@ function MapStudio() {
 								)}
 							</button>
 							{showEntrances &&
-								map.doors?.map((door) => (
+								renderedMap.doors?.map((door) => (
 									<button
 										key={door.id}
 										type="button"
@@ -1548,19 +1583,28 @@ function MapStudio() {
 											<ArrowUpRight size={13} aria-hidden="true" />
 										</button>
 										{manageDoors && !player && (
-											<button
-												type="button"
-												aria-label={`Remover acesso: ${door.label}`}
-												onClick={() => {
-													const doors = map.doors?.filter(
-														({ id }) => id !== door.id,
-													);
-													change({ ...map, doors });
-													if (doors?.length === 0) setManageDoors(false);
-												}}
-											>
-												<X size={15} aria-hidden="true" />
-											</button>
+											<>
+												<button
+													type="button"
+													aria-label={`Editar acesso: ${door.label}`}
+													onClick={() => setEditDoorId(door.id)}
+												>
+													<Pencil size={15} aria-hidden="true" />
+												</button>
+												<button
+													type="button"
+													aria-label={`Remover acesso: ${door.label}`}
+													onClick={() => {
+														const doors = map.doors?.filter(
+															({ id }) => id !== door.id,
+														);
+														change({ ...map, doors });
+														if (doors?.length === 0) setManageDoors(false);
+													}}
+												>
+													<X size={15} aria-hidden="true" />
+												</button>
+											</>
 										)}
 									</span>
 								))}
@@ -1647,10 +1691,14 @@ function MapStudio() {
 						openEffects={() => setShowEffects(true)}
 						update={updateItem}
 						onRemove={(id) => {
+							const prop = map.props.find((item) => item.id === id);
 							change({
 								...map,
 								effects: map.effects.filter((item) => item.id !== id),
 								props: map.props.filter((item) => item.id !== id),
+								doors: prop
+									? studioPassagesWithProp(map, prop, null)
+									: map.doors,
 							});
 							setSelected(null);
 						}}
@@ -1734,14 +1782,39 @@ function MapStudio() {
 				/>
 			)}
 			<DoorDialog
+				key={editingDoor?.id ?? "new"}
 				guided={guideStep === "doors"}
-				open={doorPoint !== null}
+				door={editingDoor}
+				open={doorPoint !== null || editingDoor !== undefined}
 				setOpen={(open) => {
-					if (!open) setDoorPoint(null);
+					if (!open) {
+						setDoorPoint(null);
+						setEditDoorId(null);
+					}
 				}}
+				onReposition={
+					editingDoor
+						? () => {
+								chooseTool({ type: "door", accessId: editingDoor.id });
+								setCursor(editingDoor.point);
+								setEditDoorId(null);
+								focusGuideTarget(".studio-board", true);
+							}
+						: undefined
+				}
 				maps={activeMaps.filter(({ id }) => id !== map.id)}
 				catalogId={map.catalogId}
 				onSubmit={(label, target) => {
+					if (editingDoor) {
+						change({
+							...map,
+							doors: map.doors?.map((door) =>
+								door.id === editingDoor.id ? { ...door, label, target } : door,
+							),
+						});
+						setEditDoorId(null);
+						return;
+					}
 					if (!doorPoint) return;
 					change({
 						...map,

@@ -18,6 +18,7 @@ import {
 	type Tiles,
 } from "./studio-model";
 
+import { attachStudioPassage } from "./studio-passages";
 import { createTempleDraft } from "./studio-temple";
 import { createVolcanoDraft } from "./studio-volcano";
 
@@ -111,19 +112,25 @@ export function createCryptLevels(
 		(seed + 0x9e3779b9) >>> 0,
 		"ascent",
 	);
+	const upperStair = cryptStair(upper.map, upper.deepRoom, 180);
+	const lowerStair = cryptStair(lower.map, lower.map.token, 0);
 	return [
 		{
 			...upper.map,
 			id: upperId,
 			locationGroup: upperId,
-			props: [...upper.map.props, cryptStair(upper.map, upper.deepRoom, 180)],
+			props: [...upper.map.props, upperStair],
 			doors: [
-				{
-					id: `${upperId}-descent`,
-					label: "Descer ao ossuário",
-					point: upper.deepRoom,
-					target: { mapId: lowerId },
-				},
+				attachStudioPassage(
+					upper.map,
+					{
+						id: `${upperId}-descent`,
+						label: "Descer ao ossuário",
+						point: upper.deepRoom,
+						target: { mapId: lowerId },
+					},
+					upperStair,
+				),
 			],
 		},
 		{
@@ -131,14 +138,18 @@ export function createCryptLevels(
 			id: lowerId,
 			locationGroup: upperId,
 			name: "Ossuário inferior",
-			props: [...lower.map.props, cryptStair(lower.map, lower.map.token, 0)],
+			props: [...lower.map.props, lowerStair],
 			doors: [
-				{
-					id: `${lowerId}-ascent`,
-					label: "Subir para a cripta",
-					point: lower.map.token,
-					target: { mapId: upperId },
-				},
+				attachStudioPassage(
+					lower.map,
+					{
+						id: `${lowerId}-ascent`,
+						label: "Subir para a cripta",
+						point: lower.map.token,
+						target: { mapId: upperId },
+					},
+					lowerStair,
+				),
 			],
 		},
 	];

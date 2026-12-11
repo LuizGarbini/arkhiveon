@@ -1,0 +1,43 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { DoorDialog } from "./studio-controls";
+import { makeMap } from "./studio-model";
+
+afterEach(cleanup);
+
+it("edita o nome mantendo o destino preenchido e permite reposicionar a entrada", () => {
+	const destination = makeMap("Ossuário");
+	const onSubmit = vi.fn();
+	const onReposition = vi.fn();
+	render(
+		<DoorDialog
+			open
+			setOpen={vi.fn()}
+			door={{
+				id: "escada",
+				label: "Descer ao ossuário",
+				point: { x: 0.5, y: 0.5 },
+				target: { mapId: destination.id },
+			}}
+			maps={[destination]}
+			onSubmit={onSubmit}
+			onReposition={onReposition}
+		/>,
+	);
+	const label = screen.getByLabelText<HTMLInputElement>(
+		"Nome da entrada (opcional)",
+	);
+	expect(label.value).toBe("Descer ao ossuário");
+	expect(
+		screen.getByRole("combobox", { name: "Mapa de destino" }).textContent,
+	).toContain("Ossuário");
+	fireEvent.change(label, { target: { value: "Escada da capela" } });
+	fireEvent.click(screen.getByRole("button", { name: "Salvar acesso" }));
+	expect(onSubmit).toHaveBeenCalledExactlyOnceWith("Escada da capela", {
+		mapId: destination.id,
+	});
+
+	fireEvent.click(screen.getByRole("button", { name: "Reposicionar no mapa" }));
+	expect(onReposition).toHaveBeenCalledOnce();
+});

@@ -1015,16 +1015,20 @@ export function EffectsDialog({
 export function DoorDialog({
 	open,
 	guided,
+	door,
 	setOpen,
 	maps,
 	catalogId,
+	onReposition,
 	onSubmit,
 }: {
 	open: boolean;
 	guided?: boolean;
+	door?: MapDoor;
 	setOpen: (open: boolean) => void;
 	maps: StudioMap[];
 	catalogId?: string;
+	onReposition?: () => void;
 	onSubmit: (label: string, target: MapDoor["target"]) => void;
 }) {
 	const destinationLabelId = useId();
@@ -1043,6 +1047,12 @@ export function DoorDialog({
 		},
 	];
 	const destinations = groups.flatMap(({ items }) => items);
+	const target = door?.target;
+	const initialDestination = target
+		? "mapId" in target
+			? `map:${target.mapId}`
+			: `catalog:${target.template}`
+		: undefined;
 	return (
 		<Dialog open={open} onOpenChange={setOpen}>
 			<DialogContent
@@ -1051,11 +1061,13 @@ export function DoorDialog({
 				initialFocus={guided ? destinationTrigger : undefined}
 			>
 				<DialogHeader>
-					<DialogTitle>Vincular local</DialogTitle>
+					<DialogTitle>{door ? "Editar acesso" : "Vincular local"}</DialogTitle>
 					<DialogDescription>
 						{guided
 							? "Tutorial · Escolha o mapa que a porta vai abrir e confirme em Criar entrada."
-							: "A entrada marcada abrirá outro mapa, como o interior de uma casa."}
+							: door
+								? "Edite o nome, o destino ou a posição do acesso."
+								: "A entrada marcada abrirá outro mapa, como o interior de uma casa."}
 					</DialogDescription>
 				</DialogHeader>
 				<form
@@ -1084,12 +1096,18 @@ export function DoorDialog({
 							name="entrada"
 							id={doorNameId}
 							maxLength={80}
+							defaultValue={door?.label}
 							placeholder="Ex.: Porta da frente"
 						/>
 					</label>
 					<div className="studio-door-field">
 						<span id={destinationLabelId}>Mapa de destino</span>
-						<SelectRoot name="destino" required items={destinations}>
+						<SelectRoot
+							name="destino"
+							defaultValue={initialDestination}
+							required
+							items={destinations}
+						>
 							<SelectTrigger
 								aria-labelledby={destinationLabelId}
 								data-guide-destination
@@ -1123,9 +1141,21 @@ export function DoorDialog({
 							</SelectContent>
 						</SelectRoot>
 					</div>
-					<Button type="submit" size="touch" data-guide-confirm>
-						Criar entrada
-					</Button>
+					<div className="flex flex-wrap justify-end gap-2">
+						{onReposition && (
+							<Button
+								type="button"
+								variant="outline"
+								size="touch"
+								onClick={onReposition}
+							>
+								Reposicionar no mapa
+							</Button>
+						)}
+						<Button type="submit" size="touch" data-guide-confirm>
+							{door ? "Salvar acesso" : "Criar entrada"}
+						</Button>
+					</div>
 				</form>
 			</DialogContent>
 		</Dialog>
