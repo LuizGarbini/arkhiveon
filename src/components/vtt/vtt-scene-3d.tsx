@@ -754,10 +754,15 @@ export function VTTScene3D({
 		});
 	}
 
-	function focusInitiativeToken(id: string) {
+	function locateInitiativeToken(id: string) {
 		const token = displayTokens.find((item) => item.id === id);
 		if (!token || previewing) return;
 		cameraRef?.current?.focus(token.point);
+	}
+
+	function focusInitiativeToken(id: string) {
+		if (previewing) return;
+		locateInitiativeToken(id);
 		if (pickingTarget) pickAttackTarget(id);
 		else selectToken(id);
 	}
@@ -1129,6 +1134,7 @@ export function VTTScene3D({
 					isGM={viewerIsGM}
 					disableSelection={previewing}
 					onSelect={focusInitiativeToken}
+					onLocate={locateInitiativeToken}
 					followTurns={followTurns}
 					onToggleFollow={() => setFollowTurns((current) => !current)}
 				/>

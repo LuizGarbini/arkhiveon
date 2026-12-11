@@ -844,6 +844,7 @@ export default function StudioTable({
 							>
 								<StudioTable3D
 									scene={sceneWithVitals}
+									turnTokenId={visibleEncounter?.turnId}
 									lowWalls={lowWalls}
 									lights={scene.lights}
 									ambientLight={scene.ambientLight}

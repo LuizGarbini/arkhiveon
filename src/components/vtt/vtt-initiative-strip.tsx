@@ -1,3 +1,4 @@
+import { MapPin } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -12,6 +13,7 @@ export function VTTInitiativeStrip({
 	tokens,
 	isGM,
 	onSelect,
+	onLocate,
 	followTurns,
 	onToggleFollow,
 	disableSelection = false,
@@ -22,6 +24,7 @@ export function VTTInitiativeStrip({
 	tokens: readonly StudioToken[];
 	isGM: boolean;
 	onSelect: (id: string) => void;
+	onLocate: (id: string) => void;
 	followTurns: boolean;
 	onToggleFollow: () => void;
 	disableSelection?: boolean;
@@ -62,13 +65,26 @@ export function VTTInitiativeStrip({
 					<p className="text-xs tabular-nums text-muted-foreground">
 						Rodada {round}
 					</p>
-					<p
-						aria-live="polite"
-						className="truncate text-sm font-semibold"
-						title={active?.name}
-					>
-						{active ? `Vez de ${active.name}` : "Vez do mestre"}
-					</p>
+					<div aria-live="polite" className="min-w-0 text-sm font-semibold">
+						{active && !disableSelection ? (
+							<Button
+								type="button"
+								size="touch"
+								variant="ghost"
+								className="-ms-2 max-w-full justify-start gap-1.5 px-2"
+								aria-label={`Vez de ${active.name}. Localizar no mapa`}
+								title="Localizar no mapa"
+								onClick={() => onLocate(active.id)}
+							>
+								<MapPin className="size-3.5 shrink-0 text-primary" />
+								<span className="truncate">Vez de {active.name}</span>
+							</Button>
+						) : (
+							<p className="truncate py-3">
+								{active ? `Vez de ${active.name}` : "Vez do mestre"}
+							</p>
+						)}
+					</div>
 				</div>
 				{(!disableSelection || isGM) && (
 					<div className="ms-auto flex max-w-full flex-wrap items-center justify-end gap-2">

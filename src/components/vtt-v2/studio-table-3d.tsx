@@ -56,6 +56,7 @@ import {
 import { studioTokenTravel } from "./studio-token-travel";
 import { mountStudioTokenVitals } from "./studio-token-vitals";
 import { mountStudioTorchFire } from "./studio-torch-fire";
+import { mountStudioTurnLabel } from "./studio-turn-label";
 import { createStudioWallCutaway } from "./studio-wall-cutaway";
 
 export type StudioCameraControls = {
@@ -186,6 +187,7 @@ function mountBoard(
 	);
 	const vitals = mountStudioTokenVitals(host, () => renderLoop.invalidate());
 	const statuses = mountStudioTokenStatus();
+	const turnLabel = mountStudioTurnLabel(host, scene);
 	const movePreview = mountStudioMovePreview(
 		scene,
 		project,
@@ -367,9 +369,27 @@ function mountBoard(
 			marker.style.top = `${(1 - point.y) * 50}%`;
 		}
 	}
+	const turnFogSample = new THREE.Vector3(Number.NaN, 0, Number.NaN);
+	let turnCovered = false;
+	function turnPointCovered(point: THREE.Vector3) {
+		if (!fog) return false;
+		if (point.x !== turnFogSample.x || point.z !== turnFogSample.z) {
+			turnFogSample.copy(point);
+			turnCovered = fog.pointCovered({
+				x: (point.x + width / 2) / scale,
+				y: (point.z + depth / 2) / scale,
+			});
+		}
+		return turnCovered;
+	}
 	function paint() {
 		if (!disposed && current) {
 			statuses.syncElevation();
+			turnLabel?.paint(
+				(camera.top - camera.bottom) /
+					(camera.zoom * Math.max(1, host.clientHeight)),
+				turnPointCovered,
+			);
 			if (fog) fog.render(scene);
 			else renderer.render(scene, camera);
 			pings.paint();
@@ -640,6 +660,7 @@ function mountBoard(
 			shadowChanged ||= Boolean(moved);
 		}
 		if (fogChanged) {
+			turnFogSample.x = Number.NaN;
 			if (state.fog) {
 				fog ??= mountStudioFog(
 					renderer,
@@ -838,6 +859,12 @@ function mountBoard(
 						}),
 				);
 			}
+		}
+		if (tokensChanged || tokenAppearanceChanged) {
+			const actor = state.scene.tokens.find(
+				({ id }) => id === state.turnTokenId,
+			);
+			turnLabel?.setActor(actor?.name, actor && tokens.get(actor.id));
 		}
 		const cue = state.cue;
 		if (!cue) {
@@ -1248,6 +1275,7 @@ function mountBoard(
 			fire.dispose();
 			vitals.dispose();
 			statuses.dispose();
+			turnLabel?.dispose();
 			movePreview.dispose();
 			fog?.dispose();
 			for (const id of portraits.keys()) removePortrait(id);

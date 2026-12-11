@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { studioTurnGlow } from "./studio-turn-label";
 
 function solidProfile(points: readonly (readonly [number, number])[]) {
 	return new THREE.LatheGeometry(
@@ -99,7 +100,7 @@ export function mountStudioTokenMiniatures(host: HTMLElement) {
 		toneMapped: false,
 	});
 	const turnMaterial = new THREE.MeshBasicMaterial({
-		color: "hsl(43, 96%, 73%)",
+		color: studioTurnGlow,
 		depthWrite: false,
 		toneMapped: false,
 	});
