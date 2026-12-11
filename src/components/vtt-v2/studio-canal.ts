@@ -1,0 +1,162 @@
+import { harborRandom } from "./harbor-layout";
+import { EFFECTS } from "./scene-preview";
+import { ASSETS, type AssetId } from "./studio-assets";
+import type { DungeonRoomCount } from "./studio-dungeon";
+import {
+	type Cell,
+	defaultLayers,
+	type StudioMap,
+	type Surface,
+	type Tiles,
+} from "./studio-model";
+import {
+	findStudioRoom,
+	furnishStudioRoom,
+	type RoomFurnishing,
+} from "./studio-room-furnishing";
+
+const westRooms: RoomFurnishing[] = [
+	"innHall",
+	"innBedroom",
+	"innPantry",
+	"guard",
+];
+const eastRooms: RoomFurnishing[] = ["smithy", "library", "guard", "vault"];
+
+export function createCanalDraft(
+	count: DungeonRoomCount,
+	seed: number,
+): StudioMap {
+	const random = harborRandom(seed);
+	const range = (limit: number) => Math.floor(random() * limit);
+	const waterLeft = 16 + range(2);
+	const waterRight = waterLeft + 5 + range(3);
+	const leftBank = waterLeft - 1;
+	const rightBank = waterRight + 1;
+	const span = 9 + range(2);
+	const perBank = count / 2;
+	const width = waterRight + 17;
+	const height = perBank * span + 4;
+	const bridges = [4 + range(2), height - 6 - range(2)];
+	const tiles: Tiles = {};
+	const normalized = (col: number, row: number) => ({
+		x: (col + 0.5) / width,
+		y: (row + 0.5) / height,
+	});
+	const map: StudioMap = {
+		id: "canal-preview",
+		name: "Bairro das Duas Pontes",
+		width,
+		height,
+		tiles,
+		props: [],
+		effects: [],
+		finish: { style: "harbor", seed },
+		layers: defaultLayers,
+		grid: true,
+		token: normalized(leftBank - 2, height - 2),
+	};
+
+	for (let row = 0; row < height; row++) {
+		const crossing = bridges.some((bridge) => Math.abs(row - bridge) <= 1);
+		for (let col = leftBank - 5; col <= rightBank + 5; col++) {
+			const quay = col === leftBank || col === rightBank;
+			const canal = col >= waterLeft && col <= waterRight;
+			tiles[`${col},${row}`] = canal
+				? crossing
+					? "wood"
+					: "water"
+				: quay && !crossing
+					? "wall"
+					: "pavers";
+		}
+	}
+
+	const rooms: { center: Cell; purpose: RoomFurnishing }[] = [];
+	for (const margin of [-1, 1]) {
+		const bank = margin < 0 ? leftBank : rightBank;
+		const purposes = margin < 0 ? westRooms : eastRooms;
+		for (let index = 0; index < perBank; index++) {
+			const frontage = bank + margin * (5 + range(2));
+			const rear = frontage + margin * (6 + range(3));
+			const left = Math.min(frontage, rear);
+			const right = Math.max(frontage, rear);
+			const top = 2 + index * span + range(2);
+			const bottom = 2 + (index + 1) * span - 2;
+			const floor: Surface =
+				purposes[index] === "innHall" || purposes[index] === "innBedroom"
+					? "wood"
+					: "floor";
+			for (let row = top; row <= bottom; row++) {
+				for (let col = left; col <= right; col++) {
+					const edge =
+						col === left || col === right || row === top || row === bottom;
+					tiles[`${col},${row}`] = edge ? "wall" : floor;
+				}
+			}
+			const entrance = top + 2 + range(2);
+			tiles[`${frontage},${entrance}`] = "door";
+			tiles[`${frontage},${bottom - 1}`] = "window";
+			tiles[`${rear},${top + 2}`] = "window";
+			rooms.push({
+				center: { col: Math.floor((left + right) / 2), row: entrance },
+				purpose: purposes[index],
+			});
+		}
+		// A calçada continua nos becos e dá acesso ao lado de trás das casas.
+		for (let row = 1; row < height - 1; row++)
+			for (let distance = 6; distance <= 14; distance++)
+				tiles[`${bank + margin * distance},${row}`] ??= "pavers";
+	}
+	for (const [index, { center, purpose }] of rooms.entries()) {
+		const room = findStudioRoom(map, center);
+		if (!room) continue;
+		const interior = furnishStudioRoom(map, room, purpose, seed + index * 977);
+		map.props.push(...interior.props);
+		map.effects.push(...interior.effects);
+	}
+
+	function place(
+		assetId: AssetId,
+		col: number,
+		row: number,
+		size: number,
+		angle: number,
+	) {
+		const asset = ASSETS.find(({ id }) => id === assetId);
+		if (!asset) return;
+		map.props.push({
+			id: `canal-prop-${map.props.length}`,
+			asset: asset.id,
+			name: asset.name,
+			point: normalized(col, row),
+			size,
+			angle,
+			layer: "objects",
+			audience: "everyone",
+			visible: true,
+		});
+	}
+	const mooring = Math.floor(height / 2);
+	place("boat", waterLeft + 0.65, mooring - 1.2, 3.1, 15);
+	place("boat", waterRight - 0.65, mooring + 2.1, 2.8, 345);
+	place("barrels", leftBank - 1.8, mooring - 0.35, 1.7, 45);
+	place("barrels", rightBank + 1.8, mooring + 1.35, 1.7, 245);
+	for (const bridge of bridges) {
+		for (const margin of [-1, 1]) {
+			const bank = margin < 0 ? leftBank : rightBank;
+			map.effects.push({
+				id: `canal-light-${bridge}-${margin}`,
+				kind: "lantern",
+				name: EFFECTS.lantern.label,
+				layer: "objects",
+				points: [normalized(bank + margin * 0.52, bridge + 2)],
+				audience: "everyone",
+				visible: true,
+				intensity: 65,
+				speed: 42,
+			});
+		}
+	}
+	return map;
+}

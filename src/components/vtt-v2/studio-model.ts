@@ -91,7 +91,7 @@ export function isStudioRoomFloor(tile: Surface | undefined) {
 	return tile === "floor" || tile === "wood" || tile === "pavers";
 }
 
-/** Os interiores desenhados no Studio já têm chão próprio, sem um fundo de paisagem. */
+/** Plantas e ruas desenhadas no Studio podem recortar o fundo ao redor do mapa. */
 export function hasStudioInteriorFootprint(map: StudioMap) {
 	if (map.background || !map.layers.ground) return false;
 	const surfaces = Object.values(map.tiles);
@@ -104,7 +104,7 @@ export function hasStudioInteriorFootprint(map: StudioMap) {
 				tile === "wall" ||
 				tile === "door" ||
 				tile === "window" ||
-				(tile === "water" && map.finish?.style === "cavern"),
+				(tile === "water" && Boolean(map.finish)),
 		)
 	);
 }

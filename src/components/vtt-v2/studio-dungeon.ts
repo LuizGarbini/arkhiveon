@@ -1,6 +1,7 @@
 import { harborRandom } from "./harbor-layout";
 import { EFFECTS } from "./scene-preview";
 import { ASSETS, type AssetId } from "./studio-assets";
+import { createCanalDraft } from "./studio-canal";
 import { createCavernDraft } from "./studio-cavern";
 import {
 	dungeonLayout,
@@ -22,6 +23,7 @@ export const DUNGEON_THEMES = {
 	crypt: "Cripta",
 	keep: "Posto de guarda",
 	fort: "Fortim com pátio",
+	canal: "Bairro do canal",
 	inn: "Estalagem",
 	temple: "Templo",
 	cavern: "Gruta inundada",
@@ -64,6 +66,7 @@ export function createDungeonDraft(
 	count: DungeonRoomCount,
 	seed: number,
 ): StudioMap {
+	if (theme === "canal") return createCanalDraft(count, seed);
 	if (theme === "fort") return createFortDraft(count, seed);
 	if (theme === "inn") return createInnDraft(count, seed);
 	if (theme === "temple") return createTempleDraft(count, seed);

@@ -21,9 +21,13 @@ const themes = (Object.keys(DUNGEON_THEMES) as DungeonTheme[]).map((value) => ({
 	value,
 	label: DUNGEON_THEMES[value],
 }));
-const sizes = DUNGEON_ROOM_COUNTS.map((value) => ({
+const roomSizes = DUNGEON_ROOM_COUNTS.map((value) => ({
 	value,
 	label: `${value} salas`,
+}));
+const blockSizes = DUNGEON_ROOM_COUNTS.map((value) => ({
+	value,
+	label: `${value} construções`,
 }));
 
 export function DungeonCreator({
@@ -35,6 +39,7 @@ export function DungeonCreator({
 	const sizeId = useId();
 	const [theme, setTheme] = useState<DungeonTheme>("crypt");
 	const [size, setSize] = useState<DungeonRoomCount>(6);
+	const sizes = theme === "canal" ? blockSizes : roomSizes;
 	const [seed, setSeed] = useState(() =>
 		Math.floor(Math.random() * 0x100000000),
 	);

@@ -1,0 +1,82 @@
+import { expect, it } from "vitest";
+import { STUDIO_WATER_SCALE } from "@/lib/vtt/studio-water";
+import { studioMapWalls } from "./studio-campaign-geometry";
+import { createDungeonDraft, DUNGEON_ROOM_COUNTS } from "./studio-dungeon";
+import { dungeonDirections } from "./studio-dungeon-layout";
+import { studioFurnitureItems } from "./studio-furniture-layout";
+import { studioMapWater } from "./studio-map-water";
+import {
+	hasStudioInteriorFootprint,
+	hasStudioRockWalls,
+	isStudioRoomFloor,
+	type StudioMap,
+	tileAt,
+} from "./studio-model";
+
+function reachable(map: StudioMap, closed: ReadonlySet<string>) {
+	const start = tileAt(map.token, map);
+	const queue = [start];
+	const visited = new Set([`${start.col},${start.row}`]);
+	for (let i = 0; i < queue.length; i++) {
+		for (const [dx, dy] of dungeonDirections) {
+			const col = queue[i].col + dx;
+			const row = queue[i].row + dy;
+			const key = `${col},${row}`;
+			const tile = map.tiles[key];
+			if (
+				visited.has(key) ||
+				closed.has(key) ||
+				(!isStudioRoomFloor(tile) && tile !== "door")
+			)
+				continue;
+			visited.add(key);
+			queue.push({ col, row });
+		}
+	}
+	return visited;
+}
+
+it("gera bairros variados e permite alcançar as duas margens por qualquer uma das pontes", () => {
+	for (const size of DUNGEON_ROOM_COUNTS) {
+		for (const seed of [1, 249, 49_609, 888_109]) {
+			const map = createDungeonDraft("canal", size, seed);
+			expect(createDungeonDraft("canal", size, seed)).toEqual(map);
+			expect(hasStudioInteriorFootprint(map)).toBe(true);
+			expect(hasStudioRockWalls(map)).toBe(false);
+			const walkable = Object.values(map.tiles).filter(
+				(tile) => isStudioRoomFloor(tile) || tile === "door",
+			);
+			expect(reachable(map, new Set()).size).toBe(walkable.length);
+			const band = studioMapWater(map)?.[0];
+			if (!band) throw Error("Canal sem água");
+			const col = Math.round((band[0] * map.width) / STUDIO_WATER_SCALE);
+			const bridgeRows = [];
+			for (let row = 0; row < map.height; row++)
+				if (map.tiles[`${col},${row}`] === "wood") bridgeRows.push(row);
+			expect(bridgeRows).toHaveLength(6);
+			for (const rows of [bridgeRows.slice(0, 3), bridgeRows.slice(3)]) {
+				const closed = new Set(rows.map((row) => `${col},${row}`));
+				expect(reachable(map, closed).size).toBe(walkable.length - closed.size);
+			}
+			const walls = studioMapWalls(map, map.width * 64, map.height * 64);
+			expect(walls.filter(({ kind }) => kind === "door")).toHaveLength(size);
+			expect(walls.filter(({ kind }) => kind === "window")).toHaveLength(
+				size * 2,
+			);
+			expect(studioFurnitureItems(map).map(({ kind }) => kind)).toEqual(
+				expect.arrayContaining(["blacksmith-forge", "bookcase", "hearth"]),
+			);
+		}
+	}
+});
+
+it("varia a planta e posiciona os barcos na água, longe das pontes", () => {
+	const map = createDungeonDraft("canal", 6, 49_609);
+	expect(createDungeonDraft("canal", 6, 77).tiles).not.toEqual(map.tiles);
+	const boats = map.props.filter(({ asset }) => asset === "boat");
+	expect(boats).toHaveLength(2);
+	for (const { point } of boats) {
+		const { col, row } = tileAt(point, map);
+		expect(map.tiles[`${col},${row}`]).toBe("water");
+	}
+});
