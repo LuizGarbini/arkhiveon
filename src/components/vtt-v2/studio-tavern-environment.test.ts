@@ -11,6 +11,16 @@ vi.mock("./harbor-materials", () => ({
 it("ilumina o salão a partir da lareira e mantém a luz das velas junto de cada mesa", () => {
 	const scene = new THREE.Scene();
 	const table = createTavernTable();
+	const wallCount = table.walls.length;
+	table.walls.push({
+		id: "tavern-window",
+		sceneId: "studio-table",
+		kind: "window",
+		x1: 120,
+		y1: 180,
+		x2: 200,
+		y2: 180,
+	});
 	const dispose = vi.fn();
 	const mount = vi.fn(() => ({
 		update: (seconds: number) => ({ heat: seconds / 2, drift: 0, stretch: 0 }),
@@ -22,6 +32,7 @@ it("ilumina o salão a partir da lareira e mantém a luz das velas junto de cada
 		({ x, y }) => new THREE.Vector3(x / table.cell, 0, y / table.cell),
 		{ mount, dispose: vi.fn() },
 	);
+	expect(environment.cutawayWalls).toHaveLength(wallCount);
 	const lights: THREE.PointLight[] = [];
 	scene.traverse((object) => {
 		if (object instanceof THREE.PointLight) lights.push(object);

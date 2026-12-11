@@ -261,7 +261,7 @@ const CIRCLE_RAYS = 96;
 const CORNER_EPS = 1e-4;
 
 /** Onde o raio (origem + t·dir) cruza o segmento? `null` se não cruza. */
-function rayHit(
+export function visionRayHit(
 	ox: number,
 	oy: number,
 	dx: number,
@@ -358,7 +358,7 @@ export function visibilityPolygon(
 		const dy = Math.sin(a);
 		let dist = radius;
 		for (const w of near) {
-			const t = rayHit(ox, oy, dx, dy, w);
+			const t = visionRayHit(ox, oy, dx, dy, w);
 			if (t !== null && t < dist) dist = t;
 		}
 		points.push({ x: ox + dx * dist, y: oy + dy * dist });

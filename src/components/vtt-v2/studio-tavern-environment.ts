@@ -144,6 +144,7 @@ export function mountTavernEnvironment(
 	const doors = new Map<string, THREE.Group>();
 	const cutawayWalls: StudioCutawayWall[] = [];
 	for (const wall of table.walls) {
+		if (wall.kind === "window") continue;
 		const a = project({ x: wall.x1, y: wall.y1 });
 		const b = project({ x: wall.x2, y: wall.y2 });
 		const length = a.distanceTo(b) / cell;

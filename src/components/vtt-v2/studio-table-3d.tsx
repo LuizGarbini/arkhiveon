@@ -66,6 +66,7 @@ import { mountStudioTokenVitals } from "./studio-token-vitals";
 import { mountStudioTorchFire } from "./studio-torch-fire";
 import { mountStudioTurnLabel } from "./studio-turn-label";
 import { createStudioWallCutaway } from "./studio-wall-cutaway";
+import { mountStudioWindowLight } from "./studio-window-light";
 
 export type StudioCameraControls = {
 	zoomBy: (factor: number) => void;
@@ -277,6 +278,16 @@ function mountBoard(
 			? [...environment.cutawayWalls, ...genericWalls.cutawayWalls]
 			: genericWalls.cutawayWalls,
 	);
+	const windowLight = mountStudioWindowLight(
+		scene,
+		genericWalls.windows,
+		project,
+		table,
+		scale,
+		table.cell * scale,
+		key.position,
+		Boolean(environment),
+	);
 	const sceneLights = mountStudioSceneLights(
 		scene,
 		project,
@@ -422,6 +433,7 @@ function mountBoard(
 	}
 	function paint() {
 		if (!disposed && current) {
+			windowLight?.paint();
 			const aim = current.attackAim;
 			attackAim.update(
 				aim && tokens.get(aim.attackerId),
@@ -656,6 +668,7 @@ function mountBoard(
 					texture.repeat.y = (table.bottom - table.top) / table.height;
 					texture.offset.y = 1 - table.bottom / table.height;
 					ground.map = texture;
+					windowLight?.setFloor(texture);
 					ground.needsUpdate = true;
 					const footprint = studioFloorBounds(
 						texture.image,
@@ -783,8 +796,12 @@ function mountBoard(
 		if (state.pings !== current?.pings) pings.update(state.pings ?? []);
 		if (lightsChanged || wallsChanged)
 			sceneLights.update(state.lights ?? [], state.scene.walls, wallsChanged);
-		if (wallsChanged) hearths?.updateWalls(state.scene.walls);
+		if (wallsChanged) {
+			hearths?.updateWalls(state.scene.walls);
+			windowLight?.updateWalls(state.scene.walls);
+		}
 		if (state.ambientLight !== current?.ambientLight) {
+			windowLight?.updateLight(state.ambientLight ?? "bright");
 			const glow =
 				state.ambientLight === "dark"
 					? 0.19
@@ -1379,6 +1396,7 @@ function mountBoard(
 			pings.dispose();
 			rulers.dispose();
 			sceneLights.dispose();
+			windowLight?.dispose();
 			hearths?.dispose();
 			fire.dispose();
 			vitals.dispose();

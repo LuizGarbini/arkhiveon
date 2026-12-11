@@ -425,6 +425,7 @@ export function mountCryptEnvironment(
 	}
 
 	for (const wall of table.walls) {
+		if (wall.kind === "window") continue;
 		const start = project({ x: wall.x1, y: wall.y1 });
 		const end = project({ x: wall.x2, y: wall.y2 });
 		const length = start.distanceTo(end);
