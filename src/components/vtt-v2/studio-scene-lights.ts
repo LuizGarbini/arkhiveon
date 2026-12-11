@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { lightFootprint, type VTTLightSource } from "@/lib/vtt/light-zones";
 import type { VTTWall, WallPoint } from "@/lib/vtt/walls";
 import { glowTexture } from "./harbor-materials";
+import type { StudioTorchFire } from "./studio-torch-fire";
 
 type LightBounds = { width: number; top: number; bottom: number };
 
@@ -11,6 +12,7 @@ export function mountStudioSceneLights(
 	bounds: LightBounds,
 	scale: number,
 	cell: number,
+	fires: StudioTorchFire,
 ) {
 	const root = new THREE.Group();
 	scene.add(root);
@@ -29,17 +31,6 @@ export function mountStudioSceneLights(
 	});
 	const wick = new THREE.MeshBasicMaterial({
 		color: "hsl(36, 91%, 62%)",
-		toneMapped: false,
-	});
-	const flameMat = new THREE.MeshBasicMaterial({
-		color: "hsl(21, 94%, 57%)",
-		toneMapped: false,
-		transparent: true,
-		opacity: 0.78,
-		depthWrite: false,
-	});
-	const coreMat = new THREE.MeshBasicMaterial({
-		color: "hsl(43, 100%, 83%)",
 		toneMapped: false,
 	});
 	const glowMat = new THREE.SpriteMaterial({
@@ -117,17 +108,17 @@ export function mountStudioSceneLights(
 		shapedMesh(bowl, iron, support, 0, height - 0.1, 0, 1, 1, 1);
 		shapedMesh(bulb, on ? wick : oak, fire, 0, -0.02, 0, 0.09, 0.062, 0.09);
 
-		let flame: THREE.Mesh | undefined;
+		const phase = Array.from(source.id).reduce(
+			(shift, char) => (shift * 17 + char.charCodeAt(0)) % 113,
+			0,
+		);
+		const flame = on && torch ? fires.mount(fire, 0.88, phase) : undefined;
 		if (on) {
-			if (torch) {
-				flame = shapedMesh(bulb, flameMat, fire, 0, 0.16, 0, 0.13, 0.26, 0.105);
-				shapedMesh(bulb, coreMat, fire, 0.01, 0.092, 0.03, 0.066, 0.14, 0.059);
-			} else {
+			if (!torch)
 				shapedMesh(bulb, moonstone, fire, 0, 0.035, 0, 0.11, 0.15, 0.11);
-			}
 			const bloom = new THREE.Sprite(glowMat);
 			bloom.position.y = torch ? 0.19 : 0.1;
-			bloom.scale.setScalar(torch ? 0.84 : 1.02);
+			bloom.scale.setScalar(torch ? 0.78 : 1.02);
 			fire.add(bloom);
 		}
 		const color = new THREE.Color(torch ? torchColor : lampColor);
@@ -180,10 +171,6 @@ export function mountStudioSceneLights(
 			base,
 			point,
 			maxRadius,
-			phase: Array.from(source.id).reduce(
-				(shift, char) => (shift * 17 + char.charCodeAt(0)) % 113,
-				0,
-			),
 		};
 	}
 	const entries = new Map<string, ReturnType<typeof makeFixture>>();
@@ -193,6 +180,7 @@ export function mountStudioSceneLights(
 	function remove(id: string) {
 		const entry = entries.get(id);
 		if (!entry) return;
+		entry.flame?.dispose();
 		entry.support.removeFromParent();
 		entry.floor.removeFromParent();
 		entry.floor.geometry.dispose();
@@ -272,13 +260,7 @@ export function mountStudioSceneLights(
 			if (!animated) return;
 			for (const entry of entries.values()) {
 				if (!entry.flame) continue;
-				const phase = entry.phase;
-				const heat =
-					Math.sin(time * 9.1 + phase) * 0.51 +
-					Math.sin(time * 17.9 + phase * 2) * 0.29 +
-					Math.sin(time * 29 + phase) * 0.13;
-				entry.flame.scale.y = 0.26 * (1 + heat * 0.25);
-				entry.flame.scale.x = 0.13 * (1 - heat * 0.14);
+				const { heat } = entry.flame.update(time);
 				entry.floor.material.uniforms.brightness.value =
 					entry.base * (0.46 + heat * 0.08);
 				if (entry === focused)
@@ -319,8 +301,6 @@ export function mountStudioSceneLights(
 				oak,
 				iron,
 				wick,
-				flameMat,
-				coreMat,
 				glowMat,
 				moonstone,
 			])

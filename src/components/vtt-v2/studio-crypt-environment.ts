@@ -5,6 +5,7 @@ import { harborRandom } from "./harbor-layout";
 import { glowTexture } from "./harbor-materials";
 import { STUDIO_DISCOVERIES } from "./studio-discovery";
 import type { StudioTableScene } from "./studio-table-model";
+import type { StudioTorchFire } from "./studio-torch-fire";
 import type { StudioCutawayWall } from "./studio-wall-cutaway";
 
 function stoneGrain() {
@@ -49,6 +50,7 @@ export function mountCryptEnvironment(
 	scene: THREE.Scene,
 	table: StudioTableScene,
 	project: (point: WallPoint) => THREE.Vector3,
+	fire: StudioTorchFire,
 ) {
 	const environment = new THREE.Group();
 	environment.name = "Cripta de Salmoura";
@@ -97,17 +99,6 @@ export function mountCryptEnvironment(
 		color: "hsl(43, 48%, 75%)",
 		roughness: 0.86,
 	});
-	const blaze = new THREE.MeshBasicMaterial({
-		color: "hsl(28, 100%, 54%)",
-		transparent: true,
-		opacity: 0.77,
-		depthWrite: false,
-		toneMapped: false,
-	});
-	const heart = new THREE.MeshBasicMaterial({
-		color: "hsl(44, 100%, 80%)",
-		toneMapped: false,
-	});
 	const ritual = new THREE.MeshStandardMaterial({
 		color: "hsl(178, 35%, 40%)",
 		emissive: "hsl(176, 70%, 34%)",
@@ -127,8 +118,6 @@ export function mountCryptEnvironment(
 		brass,
 		oak,
 		wax,
-		blaze,
-		heart,
 		ritual,
 		sockets,
 	);
@@ -138,18 +127,8 @@ export function mountCryptEnvironment(
 	const round = new THREE.CylinderGeometry(0.5, 0.5, 1, 10);
 	const tapered = new THREE.CylinderGeometry(0.48, 0.29, 1, 10);
 	const coal = new THREE.IcosahedronGeometry(0.55, 0);
-	const fireShape = new THREE.SphereGeometry(1, 10, 8).translate(0, 0.88, 0);
 	const poolShape = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-	resources.push(
-		cube,
-		bevel,
-		slabGeometry,
-		round,
-		tapered,
-		coal,
-		fireShape,
-		poolShape,
-	);
+	resources.push(cube, bevel, slabGeometry, round, tapered, coal, poolShape);
 
 	function mesh(
 		parent: THREE.Group,
@@ -876,12 +855,10 @@ export function mountCryptEnvironment(
 	}
 
 	type Flame = {
-		root: THREE.Group;
-		wisp: THREE.Mesh;
-		core: THREE.Mesh;
+		visual?: ReturnType<StudioTorchFire["mount"]>;
+		glow: THREE.SpriteMaterial;
 		light?: THREE.PointLight;
 		pool?: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
-		phase: number;
 		size: number;
 	};
 	const flames: Flame[] = [];
@@ -897,30 +874,9 @@ export function mountCryptEnvironment(
 		const root = new THREE.Group();
 		root.position.set(x, y, z);
 		parent.add(root);
-		const wisp = mesh(
-			root,
-			fireShape,
-			blaze,
-			0,
-			0,
-			0,
-			size * 0.32,
-			size * 0.68,
-			size * 0.33,
-			false,
-		);
-		const core = mesh(
-			root,
-			fireShape,
-			heart,
-			0,
-			0,
-			0.02 * size,
-			size * 0.19,
-			size * 0.43,
-			size * 0.21,
-			false,
-		);
+		const visual = fire.mount(root, size * 2.22, random() * 64);
+		if (visual) resources.push(visual);
+
 		const spriteMaterial = new THREE.SpriteMaterial({
 			map: halo,
 			color: "hsl(34, 98%, 60%)",
@@ -958,7 +914,7 @@ export function mountCryptEnvironment(
 			pool.scale.set(4 * cellSize, 1, 3.8 * cellSize);
 			parent.add(pool);
 		}
-		flames.push({ root, wisp, core, light, pool, phase: random() * 20, size });
+		flames.push({ visual, glow: spriteMaterial, light, pool, size });
 		return pool;
 	}
 
@@ -1093,21 +1049,15 @@ export function mountCryptEnvironment(
 				Math.sin(progress * Math.PI) * 0.036 * cellSize;
 		},
 		update(time: number) {
-			for (const { root, wisp, core, light, pool, phase, size } of flames) {
-				const pulse =
-					Math.sin(time * 9.7 + phase) * 0.57 +
-					Math.sin(time * 17.5 + phase * 3) * 0.27 +
-					Math.sin(time * 28.3 + phase * 5) * 0.16;
-				wisp.scale.y = size * (0.66 + pulse * 0.11);
-				wisp.scale.x = size * (0.32 - pulse * 0.045);
-				wisp.rotation.z =
-					Math.sin(time * 7.7 + phase) * 0.089 +
-					Math.sin(time * 13.8 + phase) * 0.036;
-				core.scale.y = size * (0.45 + pulse * 0.055);
-				core.rotation.x = Math.sin(time * 11 + phase) * 0.09;
-				root.rotation.y = time * 0.21 + phase;
-				if (light) light.intensity = 9 + pulse * 1.6;
-				if (pool) pool.material.opacity = 0.62 + pulse * 0.09;
+			for (const { visual, glow, light, pool, size } of flames) {
+				const pose = visual?.update(time);
+				const heat = pose?.heat ?? 0;
+				glow.opacity = 0.46 + heat * 0.08;
+				if (light) {
+					light.intensity = 9 + heat * 1.7;
+					light.position.y = size * (0.64 + heat * 0.095);
+				}
+				if (pool) pool.material.opacity = 0.62 + heat * 0.09;
 			}
 		},
 		dispose() {

@@ -54,6 +54,7 @@ import {
 } from "./studio-token-status";
 import { studioTokenTravel } from "./studio-token-travel";
 import { mountStudioTokenVitals } from "./studio-token-vitals";
+import { mountStudioTorchFire } from "./studio-torch-fire";
 import { createStudioWallCutaway } from "./studio-wall-cutaway";
 
 export type StudioCameraControls = {
@@ -223,17 +224,19 @@ function mountBoard(
 	scene.add(key);
 	const baseFill = hemisphere.intensity;
 	const baseKey = key.intensity;
+	const fire = mountStudioTorchFire();
 	const sceneLights = mountStudioSceneLights(
 		scene,
 		project,
 		table,
 		scale,
 		table.cell * scale,
+		fire,
 	);
 
 	const environment =
 		table.theme === "crypt"
-			? mountCryptEnvironment(scene, table, project)
+			? mountCryptEnvironment(scene, table, project, fire)
 			: table.theme === "tavern"
 				? mountTavernEnvironment(scene, table, project)
 				: null;
@@ -1230,6 +1233,7 @@ function mountBoard(
 			pings.dispose();
 			rulers.dispose();
 			sceneLights.dispose();
+			fire.dispose();
 			vitals.dispose();
 			statuses.dispose();
 			movePreview.dispose();
