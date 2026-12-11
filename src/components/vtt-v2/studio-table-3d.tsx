@@ -17,6 +17,7 @@ import type { LightLevel } from "@/lib/vtt/vision";
 import type { VTTWall, WallPoint } from "@/lib/vtt/walls";
 import { mountStudioAreas, type StudioArea } from "./studio-areas";
 import { mountStudioAtmosphere } from "./studio-atmosphere";
+import { mountStudioBoardWalls } from "./studio-board-walls";
 import {
 	type StudioCameraMode,
 	studioTacticalOffset,
@@ -45,10 +46,7 @@ import {
 } from "./studio-token-status";
 import { studioTokenTravel } from "./studio-token-travel";
 import { mountStudioTokenVitals } from "./studio-token-vitals";
-import {
-	createStudioWallCutaway,
-	type StudioCutawayWall,
-} from "./studio-wall-cutaway";
+import { createStudioWallCutaway } from "./studio-wall-cutaway";
 
 export type StudioCameraControls = {
 	zoomBy: (factor: number) => void;
@@ -171,7 +169,6 @@ function mountBoard(
 	);
 	const mapGeometry = new THREE.PlaneGeometry(width, depth);
 	mapGeometry.rotateX(-Math.PI / 2);
-	const blockGeometry = new THREE.BoxGeometry();
 	const tokenGeometry = new THREE.CylinderGeometry(0.28, 0.32, 0.23, 20);
 	const turnGeometry = new THREE.RingGeometry(0.39, 0.44, 28);
 	turnGeometry.rotateX(-Math.PI / 2);
@@ -184,14 +181,6 @@ function mountBoard(
 	const ground = new THREE.MeshStandardMaterial({
 		color: "hsl(0, 0%, 91%)",
 		roughness: 1,
-	});
-	const stone = new THREE.MeshStandardMaterial({
-		color: "hsl(30, 11%, 31%)",
-		roughness: 1,
-	});
-	const door = new THREE.MeshStandardMaterial({
-		color: "hsl(31, 36%, 51%)",
-		roughness: 0.92,
 	});
 	const hero = new THREE.MeshStandardMaterial({
 		color: "hsl(271, 82%, 64%)",
@@ -250,43 +239,10 @@ function mountBoard(
 			: table.theme === "tavern"
 				? mountTavernEnvironment(scene, table, project)
 				: null;
-	const flatDoors = new Map<string, THREE.Object3D>();
-	const cutawayWalls: StudioCutawayWall[] = environment?.cutawayWalls ?? [];
-	for (const wall of environment ? [] : table.walls) {
-		const dx = x(wall.x2) - x(wall.x1);
-		const dz = z(wall.y2) - z(wall.y1);
-		const isDoor = wall.kind === "door";
-		const wallHeight = isDoor ? 0.82 : 1.13;
-		const block = new THREE.Mesh(blockGeometry, isDoor ? door : stone);
-		block.scale.set(
-			Math.hypot(dx, dz) + (isDoor ? 0 : 0.035),
-			wallHeight,
-			isDoor ? 0.09 : 0.15,
-		);
-		block.rotation.y = -Math.atan2(dz, dx);
-		block.position.set(
-			x((wall.x1 + wall.x2) / 2),
-			wallHeight / 2,
-			z((wall.y1 + wall.y2) / 2),
-		);
-		block.castShadow = true;
-		block.receiveShadow = true;
-		scene.add(block);
-		if (isDoor) flatDoors.set(wall.id, block);
-		cutawayWalls.push({
-			center: block.position.clone().setY(0),
-			angle: block.rotation.y,
-			width: block.scale.x,
-			height: wallHeight,
-			depth: block.scale.z,
-			isVisible: () => block.visible,
-			applyHeight: (factor) => {
-				block.scale.y = wallHeight * factor;
-				block.position.y = block.scale.y / 2;
-			},
-		});
-	}
-	const cutaway = createStudioWallCutaway(cutawayWalls);
+	const boardWalls =
+		environment ??
+		mountStudioBoardWalls(scene, table.walls, project, table.cell * scale);
+	const cutaway = createStudioWallCutaway(boardWalls.cutawayWalls);
 	const tokens = new Map<string, THREE.Group>();
 	const portraits = new Map<string, { url: string; sprite: THREE.Sprite }>();
 	const portraitLoader = new THREE.TextureLoader();
@@ -541,6 +497,7 @@ function mountBoard(
 			!reducedMotion &&
 			visible &&
 			(environment ||
+				swinging.size ||
 				showImpact ||
 				motion.size ||
 				studioAreas.animating ||
@@ -660,9 +617,7 @@ function mountBoard(
 		if (state.scene.walls !== previousWalls) {
 			for (const wall of state.scene.walls) {
 				if (wall.kind !== "door") continue;
-				const flat = flatDoors.get(wall.id);
-				if (flat) flat.visible = !wall.isOpen;
-				const gate = environment?.doors.get(wall.id);
+				const gate = boardWalls.doors.get(wall.id);
 				if (!gate) continue;
 				const angle = wall.isOpen ? Math.PI * 0.48 : 0;
 				if (!previousWalls || reducedMotion) gate.rotation.y = angle;
@@ -1017,7 +972,7 @@ function mountBoard(
 			renderer.domElement.removeEventListener("pointermove", pointerMove);
 			renderer.domElement.removeEventListener("pointerleave", pointerLeave);
 			renderer.domElement.removeEventListener("pointercancel", pointerCancel);
-			environment?.dispose();
+			boardWalls.dispose();
 			atmosphere?.dispose();
 			tacticalGrid.dispose();
 			studioAreas.dispose();
@@ -1031,13 +986,10 @@ function mountBoard(
 			for (const id of portraits.keys()) removePortrait(id);
 			[
 				mapGeometry,
-				blockGeometry,
 				tokenGeometry,
 				turnGeometry,
 				turnMaterial,
 				ground,
-				stone,
-				door,
 				hero,
 				enemy,
 				active,

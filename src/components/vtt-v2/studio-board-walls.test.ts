@@ -1,0 +1,75 @@
+import * as THREE from "three";
+import { expect, it } from "vitest";
+import type { VTTWall, WallPoint } from "@/lib/vtt/walls";
+import { mountStudioBoardWalls } from "./studio-board-walls";
+
+const project = ({ x, y }: WallPoint) => new THREE.Vector3(x, 0, y);
+const wall: VTTWall = {
+	id: "wall",
+	sceneId: "dungeon",
+	kind: "wall",
+	x1: 0,
+	x2: 4,
+	y1: 3,
+	y2: 3,
+};
+
+it("agrupa as pedras e abaixa a parede sem mover sua base nem os quadrados", () => {
+	const scene = new THREE.Scene();
+	const mounted = mountStudioBoardWalls(
+		scene,
+		[wall, { ...wall, id: "parallel", y1: 5, y2: 5 }],
+		project,
+		1,
+	);
+	const batches: THREE.InstancedMesh[] = [];
+	scene.traverse((child) => {
+		if (child instanceof THREE.InstancedMesh) batches.push(child);
+	});
+	expect(batches).toHaveLength(1);
+	const [batch] = batches;
+	const matrix = new THREE.Matrix4();
+	const position = new THREE.Vector3();
+	const read = (index: number) => {
+		batch.getMatrixAt(index, matrix);
+		return position.setFromMatrixPosition(matrix).clone();
+	};
+	const [panel] = mounted.cutawayWalls;
+	const capIndex = batch.count / 2 - 1;
+	const top = read(capIndex);
+	const parallel = read(batch.count - 1);
+	panel.applyHeight(0.22);
+	expect(read(capIndex).y).toBeLessThan(top.y / 2);
+	expect(read(capIndex).x).toBe(top.x);
+	expect(read(capIndex).z).toBe(top.z);
+	expect(read(batch.count - 1)).toEqual(parallel);
+	panel.applyHeight(1);
+	expect(read(capIndex)).toEqual(top);
+	mounted.dispose();
+	expect(scene.children).toHaveLength(0);
+});
+
+it("gira apenas a folha da porta ao redor da extremidade do vão", () => {
+	const scene = new THREE.Scene();
+	const mounted = mountStudioBoardWalls(
+		scene,
+		[{ ...wall, id: "gate", kind: "door", x1: 2, x2: 2, y1: 3, y2: 4 }],
+		project,
+		1,
+	);
+	const gate = mounted.doors.get("gate");
+	if (!gate?.parent) throw new Error("Porta sem quadro");
+	const frame = gate.parent;
+	const pivot = gate.getWorldPosition(new THREE.Vector3());
+	const frameOrigin = frame.getWorldPosition(new THREE.Vector3());
+	const leaf = gate.children[0];
+	const closed = leaf.getWorldPosition(new THREE.Vector3());
+	gate.rotation.y = Math.PI * 0.48;
+	expect(
+		leaf.getWorldPosition(new THREE.Vector3()).distanceTo(closed),
+	).toBeGreaterThan(0.4);
+	expect(gate.getWorldPosition(new THREE.Vector3())).toEqual(pivot);
+	expect(frame.getWorldPosition(new THREE.Vector3())).toEqual(frameOrigin);
+	expect(frameOrigin.z).toBe(3.5);
+	mounted.dispose();
+});
