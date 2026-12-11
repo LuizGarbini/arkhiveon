@@ -91,7 +91,7 @@ afterEach(() => {
 });
 
 async function reachTomb() {
-	render(<StudioTable loadStudioMap={vi.fn()} />);
+	render(<StudioTable />);
 	const corridor = await screen.findByRole("button", {
 		name: "Ir ao corredor",
 	});
@@ -106,6 +106,30 @@ async function reachTomb() {
 	fireEvent.click(screen.getByRole("button", { name: "Inspecionar" }));
 	return await screen.findByRole("dialog", { name: "Sarcófago da vigia" });
 }
+
+it("abre a mesa no mapa em edição e permite voltar após testar uma demonstração", () => {
+	const scene = {
+		...createTavernTable(),
+		theme: undefined,
+		title: "Ossuário inferior",
+		studioMapId: "ossuary",
+		planImage: "data:image/webp;base64,",
+	};
+	render(<StudioTable initialScene={scene} />);
+	const currentMap = screen.getByRole("button", { name: scene.title });
+	expect(currentMap.getAttribute("aria-pressed")).toBe("true");
+	expect(screen.getByRole("heading", { name: scene.title })).toBeTruthy();
+
+	fireEvent.click(screen.getByRole("button", { name: "Cripta de Salmoura" }));
+	expect(currentMap.getAttribute("aria-pressed")).toBe("false");
+	expect(
+		screen.getByRole("heading", { name: "Cripta de Salmoura" }),
+	).toBeTruthy();
+
+	fireEvent.click(currentMap);
+	expect(currentMap.getAttribute("aria-pressed")).toBe("true");
+	expect(screen.getByRole("heading", { name: scene.title })).toBeTruthy();
+});
 
 it("encontra a carta ao chegar ao objeto e confirmar o dado físico", async () => {
 	const dialog = await reachTomb();

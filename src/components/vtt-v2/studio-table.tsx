@@ -93,13 +93,13 @@ function readMap(file: File) {
 }
 
 export default function StudioTable({
-	loadStudioMap,
+	initialScene,
 	onSendScene,
 }: {
 	onSendScene?: (scene: StudioTableScene) => Promise<void>;
-	loadStudioMap: () => Promise<StudioTableScene>;
+	initialScene?: StudioTableScene;
 }) {
-	const [scene, setScene] = useState(createCryptTable);
+	const [scene, setScene] = useState(() => initialScene ?? createCryptTable());
 	const [mode, setMode] = useState<"play" | "build">("play");
 	const [view, setView] = useState<"plan" | "three">("three");
 	const [lowWalls, setLowWalls] = useState(false);
@@ -125,7 +125,7 @@ export default function StudioTable({
 	const [discoveryResult, setDiscoveryResult] =
 		useState<StudioDiscoveryResult | null>(null);
 	const recordedDiscoveryRoll = useRef(0);
-	const [imported, setImported] = useState(false);
+	const imported = scene.planImage !== undefined;
 	const [sendingScene, setSendingScene] = useState(false);
 	const [encounter, setEncounter] = useState<StudioEncounter | null>(null);
 	const [action, setAction] = useState<StudioCombatAction | null>(null);
@@ -209,7 +209,6 @@ export default function StudioTable({
 		setScene(next);
 		setEncounter(startEncounter ? createEncounter() : null);
 		chooseAction(null);
-		setImported(next.planImage !== undefined);
 		setSelected("scout");
 		setStart(null);
 		setGrid(false);
@@ -506,29 +505,12 @@ export default function StudioTable({
 
 	function activatePlan(next: ReturnType<typeof createImportedTable>) {
 		setScene(next);
-		setImported(true);
 		setZoom(1);
 		setSelected("scout");
 		setCard(false);
 		chooseMode("build");
 		setDiscoveryResult(null);
 		setNotice("Planta carregada. Marque uma parede ou porta para começar.");
-	}
-
-	async function loadCurrent() {
-		const version = ++importVersion.current;
-		setNotice("Preparando o mapa do Studio…");
-		try {
-			const plan = await loadStudioMap();
-			if (version !== importVersion.current) return;
-			openSample(plan);
-			setNotice(
-				"Mapa carregado. Alterne entre a planta e a vista 3D para testar.",
-			);
-		} catch {
-			if (version === importVersion.current)
-				setNotice("Não foi possível preparar o mapa do Studio.");
-		}
 	}
 
 	async function openInCampaign() {
@@ -621,15 +603,19 @@ export default function StudioTable({
 						>
 							Torre da Tocha
 						</Button>
-						<Button
-							type="button"
-							size="touch"
-							variant={scene.planImage ? "secondary" : "ghost"}
-							aria-pressed={Boolean(scene.planImage)}
-							onClick={() => void loadCurrent()}
-						>
-							Meu mapa do Studio
-						</Button>
+						{initialScene?.studioMapId && (
+							<Button
+								type="button"
+								size="touch"
+								className="max-w-full"
+								variant={scene.studioMapId ? "secondary" : "ghost"}
+								aria-pressed={Boolean(scene.studioMapId)}
+								title={initialScene.title}
+								onClick={() => openSample(initialScene)}
+							>
+								<span className="truncate">{initialScene.title}</span>
+							</Button>
+						)}
 					</fieldset>
 					<div className="flex flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card p-2">
 						<fieldset
@@ -729,7 +715,7 @@ export default function StudioTable({
 								{scene.title}
 							</h3>
 							<p className="text-xs text-muted-foreground">
-								{imported
+								{imported && !scene.studioMapId
 									? "Planta importada neste navegador"
 									: scene.description}
 							</p>

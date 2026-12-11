@@ -32,6 +32,7 @@ import {
 	lazy,
 	type PointerEvent,
 	Suspense,
+	use,
 	useEffect,
 	useRef,
 	useState,
@@ -102,6 +103,7 @@ import {
 } from "./studio-passages";
 import { findStudioRoom } from "./studio-room-furnishing";
 import { StudioRoomFurnishingDialog } from "./studio-room-furnishing-dialog";
+import type { StudioTableScene } from "./studio-table-model";
 import "./studio.css";
 
 type Tool =
@@ -141,6 +143,29 @@ type GuideSession = {
 
 const HarborPreview = lazy(() => import("./harbor-preview"));
 const StudioTable = lazy(() => import("./studio-table"));
+
+function StudioTablePreview({
+	preparation,
+	retry,
+	onSendScene,
+}: {
+	preparation: Promise<StudioTableScene | null>;
+	retry: () => void;
+	onSendScene?: (scene: StudioTableScene) => Promise<void>;
+}) {
+	const scene = use(preparation);
+	if (scene)
+		return <StudioTable initialScene={scene} onSendScene={onSendScene} />;
+
+	return (
+		<div className="grid min-h-48 place-content-center gap-3 text-center">
+			<p role="alert">Não foi possível preparar o mapa para a mesa.</p>
+			<Button type="button" size="touch" variant="outline" onClick={retry}>
+				Tentar novamente
+			</Button>
+		</div>
+	);
+}
 
 const brushIcons = {
 	room: Layers3,
@@ -220,6 +245,8 @@ function MapStudio() {
 	);
 	const [cursor, setCursor] = useState<Point | null>(null);
 	const [showNew, setShowNew] = useState(false);
+	const [tablePreparation, setTablePreparation] =
+		useState<Promise<StudioTableScene | null> | null>(null);
 	const [showEffects, setShowEffects] = useState(false);
 	const [doorPoint, setDoorPoint] = useState<Point | null>(null);
 	const [editDoorId, setEditDoorId] = useState<string | null>(null);
@@ -1245,7 +1272,17 @@ function MapStudio() {
 					</p>
 				</div>
 				{!player && !guide && (
-					<Dialog>
+					<Dialog
+						onOpenChange={(open) => {
+							if (open)
+								setTablePreparation(
+									prepareStudioMapTable(map).catch(() => null),
+								);
+						}}
+						onOpenChangeComplete={(open) => {
+							if (!open) setTablePreparation(null);
+						}}
+					>
 						<DialogTrigger render={<Button type="button" size="touch" />}>
 							Experimentar mesa
 						</DialogTrigger>
@@ -1268,15 +1305,22 @@ function MapStudio() {
 									</output>
 								}
 							>
-								<StudioTable
-									onSendScene={
-										campaign
-											? (scene) =>
-													sendStudioTable(campaign, scene, map, activeMaps)
-											: undefined
-									}
-									loadStudioMap={() => prepareStudioMapTable(map)}
-								/>
+								{tablePreparation && (
+									<StudioTablePreview
+										preparation={tablePreparation}
+										retry={() =>
+											setTablePreparation(
+												prepareStudioMapTable(map).catch(() => null),
+											)
+										}
+										onSendScene={
+											campaign
+												? (scene) =>
+														sendStudioTable(campaign, scene, map, activeMaps)
+												: undefined
+										}
+									/>
+								)}
 							</Suspense>
 						</DialogContent>
 					</Dialog>
