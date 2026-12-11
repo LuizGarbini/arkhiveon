@@ -2,6 +2,7 @@ import type {
 	StudioTableScene,
 	StudioToken,
 } from "@/components/vtt-v2/studio-table-model";
+import { convertDistance, METERS_PER_SQUARE } from "@/core/rules/units";
 import { readLinkedSheetHp, resolveTokenHp } from "./character-hp";
 import { snapToGrid } from "./grid-math";
 import { canControlVTTToken, type VTTCharacterOwner } from "./permissions";
@@ -33,6 +34,15 @@ export function campaign3DBoard(
 		Math.abs(scene.height - (scene.width * grid.rows) / grid.columns) < 4
 			? grid
 			: undefined;
+	const scaleDistanceMeters =
+		scene.gridScaleUnit === "sq"
+			? scene.gridScaleDistance * METERS_PER_SQUARE
+			: convertDistance(scene.gridScaleDistance, scene.gridScaleUnit, "m");
+	const meters =
+		scaleDistanceMeters && scaleDistanceMeters > 0
+			? scaleDistanceMeters
+			: METERS_PER_SQUARE;
+
 	return {
 		title: scene.name,
 		theme: fittedGrid ? (environment ?? undefined) : undefined,
@@ -42,6 +52,7 @@ export function campaign3DBoard(
 		top: 0,
 		bottom: height,
 		cell: fittedGrid ? width / fittedGrid.columns : scene.gridSize,
+		elevationPxPerMeter: scene.gridSize / meters,
 		walls: walls.filter((wall) => wall.sceneId === scene.id),
 		tokens: [],
 	};
@@ -83,6 +94,8 @@ export function campaign3DTokens(
 				sizeCells: token.sizeCells,
 				viewerHidden: token.isHidden || token.layer === "gm",
 				vitals,
+				conditions: token.conditions,
+				elevation: token.elevation,
 			};
 		});
 }

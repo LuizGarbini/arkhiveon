@@ -152,6 +152,34 @@ describe("vista 3D da campanha", () => {
 		});
 	});
 
+	it("envia status e elevação apenas dos tokens visíveis e respeita pés na grade", () => {
+		const flight = { ...token, conditions: ["atordoado"], elevation: 3 };
+		const secret = {
+			...flight,
+			id: "secret",
+			isHidden: true,
+			conditions: ["invisivel"],
+		};
+		const projected = campaign3DTokens(
+			scene,
+			[flight, secret],
+			false,
+			new Map(),
+		);
+		expect(projected).toHaveLength(1);
+		expect(projected[0]).toMatchObject({
+			conditions: ["atordoado"],
+			elevation: 3,
+		});
+		expect(
+			campaign3DBoard(
+				{ ...scene, gridSize: 90, gridScaleDistance: 10, gridScaleUnit: "ft" },
+				[],
+				false,
+			),
+		).toMatchObject({ elevationPxPerMeter: 30 });
+	});
+
 	it("mostra os PV da ficha vinculada, os PV do clone e mantém a camada do mestre discreta", () => {
 		const linked = {
 			...token,

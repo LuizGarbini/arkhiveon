@@ -362,3 +362,48 @@ it("mostra a distância e a porta bloqueada antes de confirmar o movimento por t
 		expect.objectContaining({ x: 450, y: 150 }),
 	);
 });
+
+it("mostra condições e altura do token visível e mantém as ações restritas ao controlador", async () => {
+	useVTTStore.setState({
+		activeTool: "select",
+		activeSceneId: scene.id,
+		tokens: [
+			token,
+			{
+				...token,
+				id: "visitor",
+				name: "Visitante",
+				controlledBy: [],
+				conditions: ["atordoado"],
+				elevation: 3,
+			},
+		],
+	});
+	render(
+		<VTTScene3D
+			scene={scene}
+			userId="player"
+			authorName="Batedora"
+			avatars={new Map()}
+			characterOwners={[]}
+			onUpdateToken={vi.fn()}
+			onBroadcastMove={vi.fn()}
+			onBroadcastTemplate={vi.fn()}
+		/>,
+	);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Miniatura visitante" }),
+	);
+	expect(screen.getByText("Atordoado")).toBeTruthy();
+	expect(screen.getByText("3 m de altura")).toBeTruthy();
+	expect(
+		screen.queryByRole("button", { name: "Ações de Visitante" }),
+	).toBeNull();
+	act(() =>
+		useVTTStore
+			.getState()
+			.updateToken("visitor", { conditions: ["chamas"], elevation: 0 }),
+	);
+	expect(screen.getByText("Em Chamas")).toBeTruthy();
+	expect(screen.queryByText("3 m de altura")).toBeNull();
+});

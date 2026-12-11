@@ -24,6 +24,8 @@ export type StudioToken = {
 	sizeCells?: number;
 	viewerHidden?: boolean;
 	vitals?: StudioTokenVitals;
+	conditions?: readonly string[];
+	elevation?: number;
 };
 export type StudioTableScene = {
 	title: string;
@@ -35,6 +37,7 @@ export type StudioTableScene = {
 	top: number;
 	bottom: number;
 	cell: number;
+	elevationPxPerMeter?: number;
 	walls: VTTWall[];
 	tokens: StudioToken[];
 };

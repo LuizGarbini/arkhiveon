@@ -638,6 +638,12 @@ it("no tabuleiro 3D, ajusta os PV pelo menu e devolve o foco ao botão Ações",
 	await waitFor(() =>
 		expect(onUpdateToken).toHaveBeenCalledWith("tok-1", { hpCurrent: 7 }),
 	);
+	fireEvent.click(
+		screen.getByRole("button", { name: "Aumentar elevação em 1,5 metro" }),
+	);
+	await waitFor(() =>
+		expect(onUpdateToken).toHaveBeenCalledWith("tok-1", { elevation: 1.5 }),
+	);
 	fireEvent.keyDown(panel, { key: "Escape" });
 	expect(
 		screen.queryByRole("region", { name: "Ações de Elbereth" }),

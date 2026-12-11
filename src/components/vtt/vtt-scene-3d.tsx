@@ -22,6 +22,7 @@ import {
 	selectOrderedCombatants,
 	useCombatStore,
 } from "@/lib/vtt/combat-store";
+import { summarizeConditions } from "@/lib/vtt/conditions";
 import type { DragMove } from "@/lib/vtt/drag-broadcast";
 import { snapToGrid } from "@/lib/vtt/grid-math";
 import { recordMove } from "@/lib/vtt/move-sync";
@@ -30,6 +31,7 @@ import {
 	type VTTCharacterOwner,
 } from "@/lib/vtt/permissions";
 import { formatDistance, measureRulerPath } from "@/lib/vtt/ruler-path";
+import { StatusIcon } from "@/lib/vtt/status-icons";
 import {
 	listedSpellTemplates,
 	templatePolygon,
@@ -143,6 +145,7 @@ export function VTTScene3D({
 		[scene, tokens, isGM, avatars, linkedSheetHp],
 	);
 	const active = displayTokens.find((token) => token.id === selected);
+	const conditions = summarizeConditions(active?.conditions, 2);
 	const activeToken = active && tokens.find((token) => token.id === active.id);
 	const canAct =
 		activeToken &&
@@ -532,10 +535,48 @@ export function VTTScene3D({
 						</Button>
 					)}
 				</div>
-			) : tool === "select" && active && canAct ? (
+			) : tool === "select" && active ? (
 				<div className="absolute inset-x-3 bottom-[4.25rem] z-20 mx-auto flex w-fit max-w-full min-w-0 items-center gap-2 rounded-xl border border-border/70 bg-card/95 p-1.5 shadow-md backdrop-blur-md sm:gap-3">
 					<div className="min-w-0 px-1.5">
 						<p className="truncate text-sm font-semibold">{active.name}</p>
+						{(conditions.visible.length > 0 || (active.elevation ?? 0) > 0) && (
+							<div className="my-1 flex flex-wrap items-center gap-1">
+								{(active.elevation ?? 0) > 0 && (
+									<span className="rounded-md border border-border/70 px-1.5 py-0.5 text-xs font-medium tabular-nums text-foreground">
+										{formatDistance(active.elevation ?? 0, "m")} de altura
+									</span>
+								)}
+								{conditions.visible.map((condition) => (
+									<span
+										key={condition.id}
+										className={cn(
+											"inline-flex min-w-0 items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs",
+											condition.color,
+										)}
+									>
+										<StatusIcon
+											name={condition.icon}
+											size={12}
+											className="shrink-0"
+										/>
+										<span className="truncate">{condition.label}</span>
+									</span>
+								))}
+								{conditions.overflow > 0 && (
+									<>
+										<span
+											className="text-xs text-muted-foreground"
+											aria-hidden="true"
+										>
+											+{conditions.overflow}
+										</span>
+										<span className="sr-only">
+											{conditions.overflow} efeitos adicionais
+										</span>
+									</>
+								)}
+							</div>
+						)}
 						<output
 							aria-live={touchMove || message ? "polite" : "off"}
 							className="block max-w-56 text-xs text-muted-foreground"
@@ -558,7 +599,7 @@ export function VTTScene3D({
 									</span>
 								</>
 							) : (
-								message || "Toque no destino para mover"
+								message || (movableToken ? "Toque no destino para mover" : "")
 							)}
 						</output>
 					</div>
@@ -587,7 +628,7 @@ export function VTTScene3D({
 								</Button>
 							)}
 						</>
-					) : (
+					) : canAct ? (
 						<>
 							<Button
 								type="button"
@@ -622,7 +663,7 @@ export function VTTScene3D({
 								Ações
 							</Button>
 						</>
-					)}
+					) : null}
 				</div>
 			) : (
 				<output className="pointer-events-none absolute inset-x-12 bottom-[4.25rem] z-10 mx-auto w-fit max-w-[calc(100%-6rem)] rounded-lg bg-background/90 px-3 py-2 text-center text-xs text-muted-foreground">

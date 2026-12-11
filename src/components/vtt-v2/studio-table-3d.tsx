@@ -12,6 +12,10 @@ import {
 } from "./studio-move-preview";
 import type { StudioTableScene } from "./studio-table-model";
 import { mountTavernEnvironment } from "./studio-tavern-environment";
+import {
+	mountStudioTokenStatus,
+	studioElevationInWorld,
+} from "./studio-token-status";
 import { mountStudioTokenVitals } from "./studio-token-vitals";
 import {
 	createStudioWallCutaway,
@@ -81,6 +85,7 @@ function mountBoard(
 		new THREE.Vector3(x(point.x), 0, z(point.y));
 	const studioAreas = mountStudioAreas(scene, project);
 	const vitals = mountStudioTokenVitals();
+	const statuses = mountStudioTokenStatus();
 	const movePreview = mountStudioMovePreview(
 		scene,
 		project,
@@ -269,14 +274,19 @@ function mountBoard(
 		}
 	}
 	function paint() {
-		if (!disposed) renderer.render(scene, camera);
+		if (!disposed) {
+			statuses.syncElevation();
+			renderer.render(scene, camera);
+		}
 	}
 	const towardCamera = new THREE.Vector3();
 	function aimCutaway() {
 		camera.getWorldDirection(towardCamera).negate();
 		const targets = [...tokens.values()]
 			.filter((group) => group.visible)
-			.map((group) => group.position.clone().setY(0.15 * group.scale.y));
+			.map((group) =>
+				group.position.clone().setY(group.position.y + 0.15 * group.scale.y),
+			);
 		cutaway.aim(towardCamera, targets);
 	}
 	function paintCutaway() {
@@ -450,12 +460,17 @@ function mountBoard(
 			group.removeFromParent();
 			removePortrait(id);
 			vitals.remove(id);
+			statuses.remove(id);
 			tokens.delete(id);
 			motion.delete(id);
 		}
 		for (const token of state.scene.tokens) {
 			let group = tokens.get(token.id);
 			const destination = project(token.point);
+			destination.y = studioElevationInWorld(
+				token.elevation ?? 0,
+				(state.scene.elevationPxPerMeter ?? table.cell / 1.5) * scale,
+			);
 			if (!group) {
 				group = new THREE.Group();
 				const base = new THREE.Mesh(tokenGeometry, hero);
@@ -507,6 +522,8 @@ function mountBoard(
 					child.material = material;
 			});
 			if (token.viewerHidden) group.scale.multiplyScalar(0.82);
+			statuses.updateConditions(token.id, group, token.conditions);
+			if (destination.y > 0) statuses.ensureElevationGuide(token.id, group);
 			vitals.update(
 				token.id,
 				group,
@@ -660,6 +677,7 @@ function mountBoard(
 			environment?.dispose();
 			studioAreas.dispose();
 			vitals.dispose();
+			statuses.dispose();
 			movePreview.dispose();
 			for (const id of portraits.keys()) removePortrait(id);
 			[

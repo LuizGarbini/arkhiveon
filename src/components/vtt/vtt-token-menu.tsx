@@ -607,12 +607,7 @@ export function VTTTokenMenu({
 					</div>
 
 					{/* Size & Elevation Controls */}
-					<div
-						className={cn(
-							"grid gap-2 pt-2 border-t border-white/[0.06]",
-							!boardMenuId && "grid-cols-[1.35fr_1fr]",
-						)}
-					>
+					<div className="grid grid-cols-[1.35fr_1fr] gap-2 pt-2 border-t border-white/[0.06]">
 						{/* Size */}
 						<div className="space-y-1.5">
 							<span className="text-[11px] font-medium text-muted-foreground">
@@ -705,31 +700,29 @@ export function VTTTokenMenu({
 							)}
 						</div>
 
-						{!boardMenuId && (
-							<div className="space-y-1.5">
-								<span className="text-[11px] font-medium text-muted-foreground tabular-nums">
-									Elevação · {token.elevation || 0}m
-								</span>
-								<div className="flex divide-x divide-white/[0.07] overflow-hidden rounded-lg border border-white/[0.08] bg-black/30 shadow-[inset_0_1px_0_oklch(1_0_0/0.04)]">
-									<button
-										type="button"
-										onClick={() => handleElevation(-1.5)}
-										aria-label="Diminuir elevação em 1,5 metro"
-										className="flex-1 h-9 [@media(pointer:coarse)]:min-h-11 flex items-center justify-center bg-linear-to-b from-white/[0.03] to-transparent text-muted-foreground transition-colors hover:bg-white/[0.05] hover:text-foreground cursor-pointer focus-visible:z-10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary"
-									>
-										<Minus className="h-3.5 w-3.5" />
-									</button>
-									<button
-										type="button"
-										onClick={() => handleElevation(1.5)}
-										aria-label="Aumentar elevação em 1,5 metro"
-										className="flex-1 h-9 [@media(pointer:coarse)]:min-h-11 flex items-center justify-center bg-linear-to-b from-white/[0.03] to-transparent text-muted-foreground transition-colors hover:bg-white/[0.05] hover:text-foreground cursor-pointer focus-visible:z-10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary"
-									>
-										<Plus className="h-3.5 w-3.5" />
-									</button>
-								</div>
+						<div className="space-y-1.5">
+							<span className="text-[11px] font-medium text-muted-foreground tabular-nums">
+								Elevação · {token.elevation || 0}m
+							</span>
+							<div className="flex divide-x divide-white/[0.07] overflow-hidden rounded-lg border border-white/[0.08] bg-black/30 shadow-[inset_0_1px_0_oklch(1_0_0/0.04)]">
+								<button
+									type="button"
+									onClick={() => handleElevation(-1.5)}
+									aria-label="Diminuir elevação em 1,5 metro"
+									className="flex-1 h-9 [@media(pointer:coarse)]:min-h-11 flex items-center justify-center bg-linear-to-b from-white/[0.03] to-transparent text-muted-foreground transition-colors hover:bg-white/[0.05] hover:text-foreground cursor-pointer focus-visible:z-10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary"
+								>
+									<Minus className="h-3.5 w-3.5" />
+								</button>
+								<button
+									type="button"
+									onClick={() => handleElevation(1.5)}
+									aria-label="Aumentar elevação em 1,5 metro"
+									className="flex-1 h-9 [@media(pointer:coarse)]:min-h-11 flex items-center justify-center bg-linear-to-b from-white/[0.03] to-transparent text-muted-foreground transition-colors hover:bg-white/[0.05] hover:text-foreground cursor-pointer focus-visible:z-10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary"
+								>
+									<Plus className="h-3.5 w-3.5" />
+								</button>
 							</div>
-						)}
+						</div>
 					</div>
 				</div>
 
