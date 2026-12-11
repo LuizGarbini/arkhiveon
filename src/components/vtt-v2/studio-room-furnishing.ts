@@ -140,6 +140,60 @@ function walk(room: Room, blocked: ReadonlySet<string>, start: Cell) {
 	return seen;
 }
 
+const furnishingPrefix = (room: Room) =>
+	`furnished-${room.left}-${room.top}-${room.right}-${room.bottom}`;
+
+function wallLightPoint(cell: Cell, wall: Cell): FloorPoint {
+	return {
+		x: (cell.col + wall.col) / 2 + 0.5,
+		y: (cell.row + wall.row) / 2 + 0.5,
+	};
+}
+
+export function withoutStudioRoomFurnishing(map: StudioMap, room: Room) {
+	const prefix = furnishingPrefix(room);
+	const objectPrefix = `${prefix}-object-`;
+	const lightPrefix = `${prefix}-light-`;
+	const generated = (id: string, start: string) =>
+		id.startsWith(start) && /^\d+$/.test(id.slice(start.length));
+	const inside = ({ x, y }: FloorPoint) =>
+		room.inside.has(keyOf({ col: Math.floor(x), row: Math.floor(y) }));
+	const lightAnchors = new Set(
+		room.edges.map(({ cell, wall }) => {
+			const { x, y } = wallLightPoint(cell, wall);
+			return keyOf({ col: x * 2, row: y * 2 });
+		}),
+	);
+	const props = map.props.filter(({ id, point, layer }) => {
+		if (layer !== "objects" || !generated(id, objectPrefix)) return true;
+		return !inside({ x: point.x * map.width, y: point.y * map.height });
+	});
+	const effects = map.effects.filter(({ id, kind, points, layer }) => {
+		if (
+			kind !== "lantern" ||
+			layer !== "objects" ||
+			!generated(id, lightPrefix) ||
+			points.length !== 1
+		)
+			return true;
+		const x = points[0].x * map.width;
+		const y = points[0].y * map.height;
+		return (
+			!inside({ x, y }) &&
+			!lightAnchors.has(
+				keyOf({
+					col: Number((x * 2).toFixed(8)),
+					row: Number((y * 2).toFixed(8)),
+				}),
+			)
+		);
+	});
+	return props.length === map.props.length &&
+		effects.length === map.effects.length
+		? map
+		: { ...map, props, effects };
+}
+
 export function furnishStudioRoom(
 	map: StudioMap,
 	room: Room,
@@ -147,7 +201,7 @@ export function furnishStudioRoom(
 	seed: number,
 ) {
 	const random = harborRandom(seed);
-	const prefix = `furnished-${room.left}-${room.top}-${room.right}-${room.bottom}`;
+	const prefix = furnishingPrefix(room);
 	const props: StudioMap["props"] = [];
 	const effects: StudioMap["effects"] = [];
 	const occupied = new Set(
@@ -257,10 +311,7 @@ export function furnishStudioRoom(
 		const id = `${prefix}-light-${lightSides.size}`;
 		if (map.effects.some((effect) => effect.id === id)) break;
 		if (lightSides.has(side) || room.entrances.has(keyOf(cell))) continue;
-		const point = pointOf({
-			x: (cell.col + wall.col) / 2 + 0.5,
-			y: (cell.row + wall.row) / 2 + 0.5,
-		});
+		const point = pointOf(wallLightPoint(cell, wall));
 		if (
 			lamps.some(
 				(lamp) =>

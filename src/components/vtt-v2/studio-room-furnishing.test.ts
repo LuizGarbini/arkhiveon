@@ -11,6 +11,7 @@ import {
 	findStudioRoom,
 	furnishStudioRoom,
 	roomFurnishingPreview,
+	withoutStudioRoomFurnishing,
 } from "./studio-room-furnishing";
 
 function floorPlan() {
@@ -102,6 +103,46 @@ it("preserva objetos existentes e não duplica os móveis de uma sala já preenc
 		props: [],
 		effects: [],
 	});
+});
+
+it("refaz só a mobília gerada que ainda está na sala selecionada", () => {
+	const map = floorPlan();
+	const first = findStudioRoom(map, { col: 8, row: 7 });
+	const second = findStudioRoom(map, { col: 21, row: 8 });
+	if (!first || !second) throw Error("Salas não encontradas");
+	const library = furnishStudioRoom(map, first, "library", 1);
+	const vault = furnishStudioRoom(map, second, "vault", 2);
+	const movedPoint = { x: 20.5 / map.width, y: 8.5 / map.height };
+	const lastObject = library.props.at(-1);
+	if (!lastObject || !library.effects[0]) throw Error("Biblioteca sem mobília");
+	const moved = { ...lastObject, point: movedPoint };
+	const cabinet = {
+		...library.props[0],
+		id: "estante-do-mestre",
+		point: { x: 6.5 / map.width, y: 6.5 / map.height },
+	};
+	const lantern = {
+		...library.effects[0],
+		id: "arandela-do-mestre",
+	};
+	const furnished = {
+		...map,
+		props: [...library.props.slice(0, -1), moved, cabinet, ...vault.props],
+		effects: [...library.effects, lantern, ...vault.effects],
+	};
+
+	expect(withoutStudioRoomFurnishing(map, first)).toBe(map);
+	const cleared = withoutStudioRoomFurnishing(furnished, first);
+	expect(cleared.tiles).toBe(furnished.tiles);
+	expect(cleared.props).toEqual([moved, cabinet, ...vault.props]);
+	expect(cleared.effects).toEqual([lantern, ...vault.effects]);
+	const smithy = furnishStudioRoom(cleared, first, "smithy", 4);
+	expect(smithy.props.map(({ asset }) => asset)).toContain("blacksmith-forge");
+	expect(
+		smithy.props.every(({ id }) => !cleared.props.some((p) => p.id === id)),
+	).toBe(true);
+	expect(furnished.props).toContain(library.props[0]);
+	expect(furnished.effects).toContain(library.effects[0]);
 });
 
 it.each([

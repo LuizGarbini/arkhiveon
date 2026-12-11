@@ -1,5 +1,6 @@
 import { useId, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
 	Dialog,
 	DialogContent,
@@ -16,6 +17,7 @@ import {
 	ROOM_FURNISHINGS,
 	type RoomFurnishing,
 	roomFurnishingPreview,
+	withoutStudioRoomFurnishing,
 } from "./studio-room-furnishing";
 
 const themes = Object.entries(ROOM_FURNISHINGS);
@@ -32,15 +34,23 @@ export function StudioRoomFurnishingDialog({
 	onApply: (map: StudioMap) => void;
 }) {
 	const themeId = useId();
+	const replaceId = useId();
+	const [replace, setReplace] = useState(false);
+	const emptyRoom = useMemo(
+		() => withoutStudioRoomFurnishing(map, room),
+		[map, room],
+	);
+	const canReplace = emptyRoom !== map;
+	const base = replace ? emptyRoom : map;
 	const [theme, setTheme] = useState<RoomFurnishing>("crypt");
 	const [seed, setSeed] = useState(1);
 	const draft = useMemo(() => {
-		const { props, effects } = furnishStudioRoom(map, room, theme, seed);
+		const { props, effects } = furnishStudioRoom(base, room, theme, seed);
 		const next = {
-			...map,
-			props: [...map.props, ...props],
-			effects: [...map.effects, ...effects],
-			layers: { ...map.layers, objects: true },
+			...base,
+			props: [...base.props, ...props],
+			effects: [...base.effects, ...effects],
+			layers: { ...base.layers, objects: true },
 		};
 		return {
 			next,
@@ -48,8 +58,11 @@ export function StudioRoomFurnishingDialog({
 			objects: props.length,
 			lights: effects.length,
 		};
-	}, [map, room, theme, seed]);
+	}, [base, room, theme, seed]);
 	const hasChanges = draft.objects + draft.lights > 0;
+	const canApply =
+		hasChanges &&
+		(!replace || map.props.length === base.props.length || draft.objects > 0);
 	const summary = [
 		draft.objects
 			? `${draft.objects} ${draft.objects === 1 ? "móvel" : "móveis"}`
@@ -72,8 +85,7 @@ export function StudioRoomFurnishingDialog({
 				<DialogHeader>
 					<DialogTitle>Mobiliar sala</DialogTitle>
 					<DialogDescription>
-						Escolha a função da sala. As paredes, as passagens e os objetos
-						existentes ficam no lugar.
+						Escolha a função da sala e veja como o mobiliário ficará no mapa.
 					</DialogDescription>
 				</DialogHeader>
 				<div className="grid min-w-0 gap-1.5">
@@ -96,15 +108,44 @@ export function StudioRoomFurnishingDialog({
 						))}
 					</Select>
 				</div>
+				{canReplace && (
+					<label
+						htmlFor={replaceId}
+						className="flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border border-border/70 bg-background/40 px-3 py-2.5"
+					>
+						<Checkbox
+							id={replaceId}
+							aria-labelledby={`${replaceId}-label`}
+							aria-describedby={`${replaceId}-hint`}
+							checked={replace}
+							onCheckedChange={setReplace}
+							className="mt-0.5"
+						/>
+						<span className="grid min-w-0 gap-0.5">
+							<span id={`${replaceId}-label`} className="text-sm font-medium">
+								Substituir mobília gerada
+							</span>
+							<span
+								id={`${replaceId}-hint`}
+								className="text-xs text-muted-foreground"
+							>
+								Renova os móveis e arandelas gerados nesta sala. Objetos
+								colocados à mão ficam no lugar.
+							</span>
+						</span>
+					</label>
+				)}
 				<figure className="grid min-w-0 place-items-center gap-2 rounded-xl border border-border/70 bg-background p-2">
 					<MapThumbnail map={draft.preview} detailed />
 					<figcaption
 						aria-live="polite"
 						className="text-center text-xs text-muted-foreground"
 					>
-						{hasChanges
+						{canApply
 							? summary
-							: "Esta sala já está mobiliada ou ficou sem espaço livre."}
+							: canReplace && !replace
+								? "Para refazer esta sala, marque Substituir mobília gerada."
+								: "Sem espaço para a mobília desta variação."}
 					</figcaption>
 				</figure>
 				<div className="flex flex-wrap justify-end gap-2">
@@ -119,10 +160,10 @@ export function StudioRoomFurnishingDialog({
 					<Button
 						type="button"
 						size="touch"
-						disabled={!hasChanges}
+						disabled={!canApply}
 						onClick={() => onApply(draft.next)}
 					>
-						Aplicar à sala
+						{replace ? "Substituir na sala" : "Aplicar à sala"}
 					</Button>
 				</div>
 			</DialogContent>
