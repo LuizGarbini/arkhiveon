@@ -1,6 +1,7 @@
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { Button } from "@/components/ui/button";
 import type { StudioRulerPointer } from "@/components/vtt/use-vtt-scene-3d-ruler";
 import { cn } from "@/lib/utils";
 import type { VTTLightSource } from "@/lib/vtt/light-zones";
@@ -9,6 +10,7 @@ import type { LightLevel } from "@/lib/vtt/vision";
 import type { VTTWall, WallPoint } from "@/lib/vtt/walls";
 import { mountStudioAreas, type StudioArea } from "./studio-areas";
 import { mountCryptEnvironment } from "./studio-crypt-environment";
+import type { StudioDiscoveryMarker } from "./studio-discovery";
 import type { StudioBoardCue } from "./studio-encounter-panel";
 import {
 	mountStudioMovePreview,
@@ -57,6 +59,8 @@ type BoardState = {
 	pings?: readonly ActivePing[];
 	rulers?: readonly StudioRuler[];
 	onMeasurePointer?: StudioRulerPointer;
+	discovery?: StudioDiscoveryMarker;
+	discoveryOpen?: boolean;
 };
 type CameraPose = {
 	position: THREE.Vector3;
@@ -69,6 +73,7 @@ function mountBoard(
 	table: StudioTableScene,
 	fail: () => void,
 	cameraPose: { current: CameraPose | null },
+	discoveryButton: RefObject<HTMLDivElement | null>,
 ) {
 	const renderer = new THREE.WebGLRenderer({
 		antialias: true,
@@ -81,6 +86,11 @@ function mountBoard(
 	renderer.toneMapping = THREE.ACESFilmicToneMapping;
 	renderer.toneMappingExposure = 1.13;
 	renderer.domElement.className = "block size-full touch-none";
+	renderer.domElement.setAttribute("role", "img");
+	renderer.domElement.setAttribute(
+		"aria-label",
+		"Mapa 3D com paredes, portas e miniaturas",
+	);
 	host.append(renderer.domElement);
 
 	const scene = new THREE.Scene();
@@ -292,6 +302,8 @@ function mountBoard(
 	let frame = 0;
 	let visible = true;
 	let lastPaint = 0;
+	let discoveryPose = 0;
+	let discoveryMotion: { from: number; to: number; at: number } | null = null;
 	const swinging = new Map<
 		THREE.Group,
 		{ from: number; to: number; started: number }
@@ -327,12 +339,25 @@ function mountBoard(
 		position.y += group.scale.y * 0.9;
 		return position;
 	});
+	function paintDiscoveryMarker() {
+		const marker = discoveryButton.current;
+		if (!marker || !current?.discovery) return;
+		const point = project(current.discovery.point);
+		point.y = table.cell * scale * 0.95;
+		point.project(camera);
+		const visible = insideCamera(point);
+		marker.style.visibility = visible ? "visible" : "hidden";
+		if (!visible) return;
+		marker.style.left = `${(point.x + 1) * 50}%`;
+		marker.style.top = `${(1 - point.y) * 50}%`;
+	}
 	function paint() {
 		if (!disposed) {
 			statuses.syncElevation();
 			renderer.render(scene, camera);
 			pings.paint();
 			rulers.paint();
+			paintDiscoveryMarker();
 		}
 	}
 	const towardCamera = new THREE.Vector3();
@@ -439,6 +464,18 @@ function mountBoard(
 			}
 			if (moved) aimCutaway();
 			if (cutaway.tick(time, false)) renderer.shadowMap.needsUpdate = true;
+			if (discoveryMotion && environment) {
+				const { from, to, at } = discoveryMotion;
+				const progress = Math.min(1, (time - at) / 480);
+				discoveryPose = THREE.MathUtils.lerp(
+					from,
+					to,
+					THREE.MathUtils.smoothstep(progress, 0, 1),
+				);
+				environment.poseDiscovery(discoveryPose);
+				renderer.shadowMap.needsUpdate = true;
+				if (progress === 1) discoveryMotion = null;
+			}
 			environment?.update(time / 1000);
 			updateEffect(time);
 			studioAreas.tick(time);
@@ -504,6 +541,22 @@ function mountBoard(
 				: THREE.TOUCH.ROTATE;
 		const previousWalls = current?.scene.walls;
 		const oldCue = current?.cue;
+		const discoveryTarget = state.discoveryOpen ? 1 : 0;
+		if (
+			environment &&
+			Boolean(state.discoveryOpen) !== Boolean(current?.discoveryOpen)
+		) {
+			if (!current || reducedMotion) {
+				discoveryPose = discoveryTarget;
+				environment.poseDiscovery(discoveryPose);
+			} else {
+				discoveryMotion = {
+					from: discoveryPose,
+					to: discoveryTarget,
+					at: performance.now(),
+				};
+			}
+		}
 		if (state.rulers !== current?.rulers) rulers.update(state.rulers ?? []);
 		if (state.pings !== current?.pings) pings.update(state.pings ?? []);
 		if (state.lights !== current?.lights || state.scene.walls !== previousWalls)
@@ -893,6 +946,7 @@ function mountBoard(
 
 export default function StudioTable3D(state: BoardState) {
 	const host = useRef<HTMLDivElement>(null);
+	const discoveryButton = useRef<HTMLDivElement>(null);
 	const board = useRef<ReturnType<typeof mountBoard> | null>(null);
 	const cameraPose = useRef<CameraPose | null>(null);
 	const [failed, setFailed] = useState(false);
@@ -931,6 +985,7 @@ export default function StudioTable3D(state: BoardState) {
 				map,
 				() => setFailed(true),
 				cameraPose,
+				discoveryButton,
 			);
 			board.current = mounted;
 			if (cameraRef) cameraRef.current = mounted.cameraControls;
@@ -962,8 +1017,23 @@ export default function StudioTable3D(state: BoardState) {
 				"relative h-[clamp(15rem,50dvh,35rem)] overflow-hidden rounded-xl border border-border/70 bg-background",
 				state.className,
 			)}
-			role="img"
-			aria-label="Mapa 3D com as paredes, portas e tokens da planta"
-		/>
+		>
+			{state.discovery && (
+				<div
+					ref={discoveryButton}
+					className="invisible absolute z-20 -translate-x-1/2 -translate-y-full"
+				>
+					<Button
+						type="button"
+						size="touch"
+						variant="secondary"
+						className="border-primary/50 bg-card/95 shadow-lg"
+						onClick={state.discovery.onInspect}
+					>
+						{state.discovery.label}
+					</Button>
+				</div>
+			)}
+		</div>
 	);
 }

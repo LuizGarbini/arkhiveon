@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import { hitTestWall, type WallPoint } from "@/lib/vtt/walls";
 import { harborRandom } from "./harbor-layout";
 import { glowTexture } from "./harbor-materials";
+import { STUDIO_DISCOVERIES } from "./studio-discovery";
 import type { StudioTableScene } from "./studio-table-model";
 import type { StudioCutawayWall } from "./studio-wall-cutaway";
 
@@ -609,8 +610,10 @@ export function mountCryptEnvironment(
 		}
 	}
 
+	const watchTomb = STUDIO_DISCOVERIES.crypt.at;
+	let discoverySlab: THREE.Group | undefined;
 	for (const [column, row, angle] of [
-		[14.5, 4, 0],
+		[...watchTomb, 0],
 		[17.2, 4, 0],
 		[14.9, 12, Math.PI],
 		[17.8, 12, Math.PI],
@@ -649,8 +652,36 @@ export function mountCryptEnvironment(
 			0.066 * cellSize,
 			0.82 * cellSize,
 		);
+		const lid = new THREE.Group();
+		tomb.add(lid);
+		if (column === watchTomb[0] && row === watchTomb[1]) {
+			discoverySlab = lid;
+			mesh(
+				tomb,
+				bevel,
+				darkStone,
+				0,
+				0.513 * cellSize,
+				0,
+				1.58 * cellSize,
+				0.024 * cellSize,
+				0.63 * cellSize,
+			);
+			const paper = mesh(
+				tomb,
+				bevel,
+				brass,
+				-0.34 * cellSize,
+				0.53 * cellSize,
+				-0.1 * cellSize,
+				0.31 * cellSize,
+				0.02 * cellSize,
+				0.19 * cellSize,
+			);
+			paper.rotation.y = 0.16;
+		}
 		mesh(
-			tomb,
+			lid,
 			bevel,
 			carvedStone,
 			0,
@@ -661,7 +692,7 @@ export function mountCryptEnvironment(
 			0.86 * cellSize,
 		);
 		mesh(
-			tomb,
+			lid,
 			bevel,
 			darkStone,
 			0,
@@ -672,7 +703,7 @@ export function mountCryptEnvironment(
 			0.54 * cellSize,
 		);
 		mesh(
-			tomb,
+			lid,
 			bevel,
 			carvedStone,
 			-0.05 * cellSize,
@@ -683,7 +714,7 @@ export function mountCryptEnvironment(
 			0.21 * cellSize,
 		);
 		mesh(
-			tomb,
+			lid,
 			coal,
 			carvedStone,
 			-0.73 * cellSize,
@@ -694,7 +725,7 @@ export function mountCryptEnvironment(
 			0.22 * cellSize,
 		);
 		mesh(
-			tomb,
+			lid,
 			bevel,
 			brass,
 			-0.2 * cellSize,
@@ -705,7 +736,7 @@ export function mountCryptEnvironment(
 			0.045 * cellSize,
 		);
 		mesh(
-			tomb,
+			lid,
 			bevel,
 			brass,
 			-0.31 * cellSize,
@@ -1055,6 +1086,12 @@ export function mountCryptEnvironment(
 	return {
 		doors,
 		cutawayWalls,
+		poseDiscovery(progress: number) {
+			if (!discoverySlab) return;
+			discoverySlab.position.z = progress * 0.64 * cellSize;
+			discoverySlab.position.y =
+				Math.sin(progress * Math.PI) * 0.036 * cellSize;
+		},
 		update(time: number) {
 			for (const { root, wisp, core, light, pool, phase, size } of flames) {
 				const pulse =

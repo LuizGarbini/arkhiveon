@@ -1,0 +1,88 @@
+import { hasLineOfSight } from "@/lib/vtt/line-of-sight";
+import type { StudioEnvironment } from "@/lib/vtt/studio-environment";
+import {
+	movementBlockingWalls,
+	type VTTWall,
+	type WallPoint,
+} from "@/lib/vtt/walls";
+
+export const STUDIO_DISCOVERIES = {
+	crypt: {
+		at: [14.5, 4],
+		label: "Sarcófago da vigia",
+		hint: "Uma fresta na tampa deixa à mostra um fundo falso.",
+		skill: "Investigação",
+		difficulty: 12,
+		modifier: 3,
+		title: "À próxima vigia",
+		body: "Quando o sino tocar sob a água, deixe a lanterna apagada e procure a marca de sal no fundo do salão. O guardião só responde ao nome que perdeu.",
+	},
+	tavern: {
+		at: [18.3, 5.92],
+		label: "Baú da despensa",
+		hint: "Sob a borda da tampa há a ponta de um papel dobrado.",
+		skill: "Percepção",
+		difficulty: 11,
+		modifier: 2,
+		title: "A última entrega",
+		body: "Guarde o caixote junto aos barris da despensa. Se alguém perguntar pelo quarto do fundo, diga que a chave ficou com a viúva do cais.",
+	},
+} as const satisfies Record<
+	StudioEnvironment,
+	{
+		at: readonly [number, number];
+		label: string;
+		hint: string;
+		skill: string;
+		difficulty: number;
+		modifier: number;
+		title: string;
+		body: string;
+	}
+>;
+
+export type StudioDiscovery = (typeof STUDIO_DISCOVERIES)[StudioEnvironment];
+export type StudioDiscoveryResult = {
+	outcome: "found" | "missed";
+	total: number;
+};
+export type StudioDiscoveryMarker = {
+	point: WallPoint;
+	label: string;
+	onInspect: () => void;
+};
+
+export function discoveryPoint(
+	discovery: StudioDiscovery,
+	cell: number,
+): WallPoint {
+	return { x: discovery.at[0] * cell, y: discovery.at[1] * cell };
+}
+
+export function canInspectDiscovery(
+	from: WallPoint | undefined,
+	point: WallPoint,
+	cell: number,
+	walls: readonly VTTWall[],
+) {
+	return Boolean(
+		from &&
+			Math.hypot(from.x - point.x, from.y - point.y) <= cell * 1.65 &&
+			hasLineOfSight(from, point, movementBlockingWalls(walls)),
+	);
+}
+
+export function readDiscoveryTotal(value: string): number | null {
+	if (!/^-?\d{1,3}$/.test(value.trim())) return null;
+	return Number(value);
+}
+
+export function resolveDiscovery(
+	discovery: StudioDiscovery,
+	current: StudioDiscoveryResult | null,
+	total: number,
+): StudioDiscoveryResult | null {
+	if (current || !Number.isInteger(total) || Math.abs(total) > 999)
+		return current;
+	return { outcome: total >= discovery.difficulty ? "found" : "missed", total };
+}

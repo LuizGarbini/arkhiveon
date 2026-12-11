@@ -2,6 +2,7 @@ import { DoorClosed, DoorOpen, Shield } from "lucide-react";
 import { type PointerEvent, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { doorIconCenter, type WallPoint } from "@/lib/vtt/walls";
+import type { StudioDiscoveryMarker } from "./studio-discovery";
 import type { StudioBoardCue } from "./studio-encounter-panel";
 import type { StudioTableScene, StudioToken } from "./studio-table-model";
 
@@ -30,6 +31,7 @@ export function StudioTableBoard({
 	targeting,
 	cue,
 	defeated,
+	discovery,
 	zoom,
 	onMapPoint,
 	onToken,
@@ -44,6 +46,7 @@ export function StudioTableBoard({
 	targeting: boolean;
 	cue: StudioBoardCue | null;
 	defeated?: readonly string[];
+	discovery?: StudioDiscoveryMarker;
 	zoom: number;
 	onMapPoint: (point: WallPoint) => void;
 	onToken: (id: string) => void;
@@ -278,6 +281,18 @@ export function StudioTableBoard({
 							</span>
 						</Button>
 					))}
+				{discovery && (
+					<Button
+						type="button"
+						size="touch"
+						variant="secondary"
+						className="absolute z-20 -translate-x-1/2 -translate-y-full border-primary/50 bg-card/95 shadow-lg"
+						style={labelPoint(discovery.point, scene)}
+						onClick={discovery.onInspect}
+					>
+						{discovery.label}
+					</Button>
+				)}
 			</div>
 		</div>
 	);

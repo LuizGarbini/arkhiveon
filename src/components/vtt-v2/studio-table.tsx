@@ -24,6 +24,14 @@ import {
 import { Button } from "@/components/ui/button";
 import { hitTestWall, type WallPoint } from "@/lib/vtt/walls";
 import {
+	canInspectDiscovery,
+	discoveryPoint,
+	resolveDiscovery,
+	STUDIO_DISCOVERIES,
+	type StudioDiscoveryResult,
+} from "./studio-discovery";
+import { StudioDiscoveryDialog } from "./studio-discovery-dialog";
+import {
 	advanceEncounter,
 	createEncounter,
 	ENCOUNTER_ACTIONS,
@@ -109,9 +117,13 @@ export default function StudioTable({
 		result: Roll;
 		impact?: StudioBoardCue;
 		before?: StudioEncounter;
+		afterReveal?: () => void;
 	} | null>(null);
 	const [revealedRoll, setRevealedRoll] = useState(0);
 	const [card, setCard] = useState(false);
+	const [discoveryResult, setDiscoveryResult] =
+		useState<StudioDiscoveryResult | null>(null);
+	const recordedDiscoveryRoll = useRef(0);
 	const [imported, setImported] = useState(false);
 	const [sendingScene, setSendingScene] = useState(false);
 	const [encounter, setEncounter] = useState<StudioEncounter | null>(null);
@@ -148,6 +160,25 @@ export default function StudioTable({
 		.filter(({ hp }) => hp === 0)
 		.map(({ id }) => id);
 
+	const discovery = scene.theme ? STUDIO_DISCOVERIES[scene.theme] : undefined;
+	const secretPoint = discovery ? discoveryPoint(discovery, scene.cell) : null;
+	const nearDiscovery =
+		mode === "play" &&
+		!action &&
+		!animation &&
+		token?.id === "scout" &&
+		!defeated?.includes(token.id) &&
+		secretPoint &&
+		canInspectDiscovery(token.point, secretPoint, scene.cell, scene.walls);
+	const marker =
+		secretPoint && nearDiscovery && !discoveryResult
+			? {
+					point: secretPoint,
+					label: "Inspecionar",
+					onInspect: () => setCard(true),
+				}
+			: undefined;
+
 	const sceneWithVitals = useMemo(() => {
 		if (!visibleEncounter) return scene;
 		return {
@@ -182,6 +213,7 @@ export default function StudioTable({
 		setGrid(false);
 		setZoom(1);
 		setCard(false);
+		setDiscoveryResult(null);
 		setMode("play");
 		setView(next.theme ? "three" : "plan");
 		setNotice(
@@ -204,6 +236,7 @@ export default function StudioTable({
 			finishAnimation();
 			setView("plan");
 			setEncounter(null);
+			setCard(false);
 			chooseAction(null);
 		}
 		setStart(null);
@@ -225,7 +258,7 @@ export default function StudioTable({
 	}
 
 	function moveToken(id: string, point: WallPoint) {
-		if (animation && encounter) return;
+		if (animation && (encounter || animation.afterReveal)) return;
 		const item = scene.tokens.find((entry) => entry.id === id);
 		if (!item) return;
 		const issue = tableMoveIssue(scene, item.point, point);
@@ -326,6 +359,10 @@ export default function StudioTable({
 			const cue = animation.impact;
 			setImpact((current) => (current?.key === cue.key ? current : cue));
 		}
+		if (animation.afterReveal && recordedDiscoveryRoll.current !== result.id) {
+			recordedDiscoveryRoll.current = result.id;
+			animation.afterReveal();
+		}
 	}, [animation]);
 
 	const finishAnimation = useCallback(() => {
@@ -339,6 +376,7 @@ export default function StudioTable({
 			animate?: boolean;
 			impact?: StudioBoardCue;
 			label?: string;
+			afterReveal?: () => void;
 		} = {},
 	) {
 		const result = { ...value, id: ++rollId.current, label: options.label };
@@ -355,10 +393,12 @@ export default function StudioTable({
 				result,
 				impact: options.impact,
 				before: options.impact ? (encounter ?? undefined) : undefined,
+				afterReveal: options.afterReveal,
 			});
 		} else {
 			setRolls((current) => [result, ...current].slice(0, 8));
 			if (options.impact) setImpact(options.impact);
+			options.afterReveal?.();
 		}
 	}
 
@@ -374,6 +414,30 @@ export default function StudioTable({
 					: "Não foi possível rolar os dados.",
 			);
 		}
+	}
+
+	function revealDiscovery(next: StudioDiscoveryResult) {
+		setDiscoveryResult(next);
+		setCard(next.outcome === "found");
+		setNotice(next.outcome === "missed" ? "A busca não revelou a carta." : "");
+	}
+
+	function submitDiscovery(total: number) {
+		if (!discovery || !nearDiscovery || discoveryResult) return;
+		const next = resolveDiscovery(discovery, discoveryResult, total);
+		if (next) revealDiscovery(next);
+	}
+
+	function rollDiscovery() {
+		if (!discovery || !nearDiscovery || discoveryResult) return;
+		const result = rollStudioDice(`1d20+${discovery.modifier}`);
+		const next = resolveDiscovery(discovery, discoveryResult, result.total);
+		if (!next) return;
+		setCard(false);
+		showRoll(result, {
+			label: `Batedora · ${discovery.skill}`,
+			afterReveal: () => revealDiscovery(next),
+		});
 	}
 
 	function presentImpact(result: StudioCombatResult | null) {
@@ -439,6 +503,7 @@ export default function StudioTable({
 		setSelected("scout");
 		setCard(false);
 		chooseMode("build");
+		setDiscoveryResult(null);
 		setNotice("Planta carregada. Marque uma parede ou porta para começar.");
 	}
 
@@ -761,6 +826,7 @@ export default function StudioTable({
 								targeting={Boolean(action)}
 								cue={cue}
 								defeated={defeated}
+								discovery={marker}
 								zoom={zoom}
 								onMapPoint={mapPoint}
 								onDoor={flipDoor}
@@ -780,6 +846,8 @@ export default function StudioTable({
 									selected={selected}
 									cue={cue}
 									defeated={defeated}
+									discovery={marker}
+									discoveryOpen={discoveryResult?.outcome === "found"}
 									onPoint={mapPoint}
 									onToken={chooseToken}
 								/>
@@ -891,43 +959,60 @@ export default function StudioTable({
 							)}
 					</section>
 
-					<section
-						className="space-y-2 border-t border-border/70 pt-4"
-						aria-label="Carta da sessão"
-					>
-						<Button
-							type="button"
-							size="touch"
-							variant={card ? "secondary" : "outline"}
-							className="w-full justify-start"
-							aria-expanded={card}
-							onClick={() => setCard(!card)}
+					{discovery && mode === "play" && (
+						<section
+							className="space-y-2 border-t border-border/70 pt-4"
+							aria-label="Descobertas da cena"
 						>
-							<ScrollText />{" "}
-							{card
-								? "Fechar carta"
-								: scene.theme === "tavern"
-									? "Abrir bilhete do estalajadeiro"
-									: "Abrir carta da vigia"}
-						</Button>
-						{card && (
-							<article className="rounded-lg border border-amber-400/25 bg-amber-400/8 p-3">
-								<p className="text-xs font-medium text-amber-300">
-									Carta encontrada
+							{discoveryResult?.outcome === "found" ? (
+								<Button
+									type="button"
+									size="touch"
+									variant="outline"
+									className="w-full justify-start"
+									onClick={() => setCard(true)}
+								>
+									<ScrollText /> {discovery.title}
+								</Button>
+							) : discoveryResult?.outcome === "missed" ? (
+								<p className="text-sm text-muted-foreground">
+									Busca concluída sem encontrar a carta.
 								</p>
-								<h3 className="mt-1 font-display text-lg">
-									{scene.theme === "tavern"
-										? "A última entrega"
-										: "À próxima vigia"}
-								</h3>
-								<p className="mt-1.5 text-sm leading-relaxed text-foreground/85">
-									{scene.theme === "tavern"
-										? "Guarde o caixote junto aos barris da despensa. Se alguém perguntar pelo quarto do fundo, diga que a chave ficou com a viúva do cais."
-										: "Se a lanterna da torre apagar antes do amanhecer, procure o ferrolho solto na entrada. Passe em silêncio. Alguém ainda responde do lado de dentro."}
+							) : (
+								<p className="text-sm text-muted-foreground">
+									Aproxime a Batedora de um objeto para poder inspecioná-lo.
 								</p>
-							</article>
-						)}
-					</section>
+							)}
+						</section>
+					)}
+
+					{!discovery && (
+						<section
+							className="space-y-2 border-t border-border/70 pt-4"
+							aria-label="Carta da sessão"
+						>
+							<Button
+								type="button"
+								size="touch"
+								variant={card ? "secondary" : "outline"}
+								className="w-full justify-start"
+								aria-expanded={card}
+								onClick={() => setCard(!card)}
+							>
+								<ScrollText /> {card ? "Fechar carta" : "Abrir carta da vigia"}
+							</Button>
+							{card && (
+								<article className="rounded-xl border border-border/70 bg-card-elevated p-3">
+									<h3 className="font-display text-lg">À próxima vigia</h3>
+									<p className="mt-1.5 text-sm leading-relaxed text-foreground">
+										Se a lanterna da torre apagar antes do amanhecer, procure o
+										ferrolho solto na entrada. Passe em silêncio. Alguém ainda
+										responde do lado de dentro.
+									</p>
+								</article>
+							)}
+						</section>
+					)}
 
 					<StudioRollPanel
 						formula={formula}
@@ -956,6 +1041,19 @@ export default function StudioTable({
 					</p>
 				)}
 			</div>
+			{discovery && (
+				<StudioDiscoveryDialog
+					discovery={discovery}
+					result={discoveryResult}
+					open={
+						card &&
+						(Boolean(nearDiscovery) || discoveryResult?.outcome === "found")
+					}
+					onOpenChange={setCard}
+					onRoll={rollDiscovery}
+					onSubmitTotal={submitDiscovery}
+				/>
+			)}
 			{animation && (
 				<Suspense
 					fallback={

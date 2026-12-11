@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import type { WallPoint } from "@/lib/vtt/walls";
 import { harborRandom } from "./harbor-layout";
 import { glowTexture, masonryTexture } from "./harbor-materials";
+import { STUDIO_DISCOVERIES } from "./studio-discovery";
 import type { StudioTableScene } from "./studio-table-model";
 import tavern from "./studio-tavern-layout.json";
 import type { StudioCutawayWall } from "./studio-wall-cutaway";
@@ -409,12 +410,22 @@ export function mountTavernEnvironment(
 			piece(store, round, iron, 0, height, 0, 0.86, 0.07, 0.86);
 		piece(store, round, beams, 0, 1.15, 0, 0.59, 0.035, 0.59);
 	}
-	const chest = fixture(18.3, 5.92);
-	piece(chest, box, beams, 0, 0.37, 0, 1.7, 0.73, 0.78);
-	piece(chest, box, walnut, 0, 0.77, 0, 1.75, 0.13, 0.82);
-	for (const side of [-1, 1])
-		piece(chest, box, iron, side * 0.57, 0.51, 0.4, 0.09, 0.59, 0.045);
-	piece(chest, box, brass, 0, 0.56, 0.42, 0.18, 0.15, 0.05);
+	const chest = fixture(...STUDIO_DISCOVERIES.tavern.at);
+	piece(chest, box, beams, 0, 0.13, 0, 1.7, 0.25, 0.78);
+	for (const z of [-0.35, 0.35])
+		piece(chest, box, beams, 0, 0.46, z, 1.7, 0.42, 0.08);
+	for (const x of [-0.81, 0.81])
+		piece(chest, box, beams, x, 0.46, 0, 0.08, 0.42, 0.68);
+	piece(chest, box, linen, -0.23, 0.27, 0.05, 0.44, 0.03, 0.25);
+	const discoveryLid = new THREE.Group();
+	discoveryLid.position.set(0, 0.71 * cell, -0.4 * cell);
+	chest.add(discoveryLid);
+	piece(discoveryLid, box, walnut, 0, 0.06, 0.4, 1.75, 0.13, 0.82);
+	for (const side of [-1, 1]) {
+		piece(chest, box, iron, side * 0.57, 0.44, 0.4, 0.09, 0.55, 0.045);
+		piece(discoveryLid, box, iron, side * 0.57, 0.13, 0.4, 0.09, 0.02, 0.81);
+	}
+	piece(chest, box, brass, 0, 0.57, 0.42, 0.18, 0.14, 0.05);
 
 	const bed = fixture(tavern.bed[0], tavern.bed[1]);
 	piece(bed, box, beams, 0, 0.27, 0, 1.37, 0.51, 2.16);
@@ -445,6 +456,9 @@ export function mountTavernEnvironment(
 	return {
 		doors,
 		cutawayWalls,
+		poseDiscovery(progress: number) {
+			discoveryLid.rotation.x = -progress * 1.24;
+		},
 		update(time: number) {
 			for (const { flame, light, size, phase, intensity } of fires) {
 				const pulse =
