@@ -91,11 +91,15 @@ function BoardAttackPanel({
 	const loading = useRollStore((state) => state.status === "loading");
 	const [rolling, setRolling] = useState(false);
 	const pending = useRef(false);
-	const [criticalTarget, setCriticalTarget] = useState<string | null>(null);
+	const [nextCritical, setNextCritical] = useState<{
+		target: string;
+		weapon: string | null;
+	} | null>(null);
 	const [result, setResult] = useState<{
 		text: string;
 		scope: string;
 		rollId?: string;
+		natural?: number;
 	} | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const privateToken = token.layer === "gm" || token.isHidden;
@@ -105,17 +109,21 @@ function BoardAttackPanel({
 		(candidate) => candidate.id === targetId,
 	);
 	const targetUnavailable = Boolean(targetId && !target);
-	const canRollCritical =
-		attacks.length > 0 &&
-		(character.system === "dnd2024" || character.system === "dnd5e");
+	const usesD20Crits =
+		character.system === "dnd2024" || character.system === "dnd5e";
+	const canRollCritical = usesD20Crits && attacks.length > 0;
 	const criticalScope = targetId ?? "";
-	const critical = canRollCritical && criticalTarget === criticalScope;
+	const critical =
+		canRollCritical && nextCritical?.target === criticalScope
+			? nextCritical
+			: null;
 	if (attacks.length === 0 && !hasSpellAttack) return null;
 
 	async function roll(
 		label: string,
 		formula: string,
 		kind: "attack" | "damage" | "critical" = "attack",
+		weaponId?: string,
 	) {
 		if (pending.current || useRollStore.getState().status === "loading") return;
 		const damage = kind !== "attack";
@@ -168,8 +176,24 @@ function BoardAttackPanel({
 		setError(null);
 		setResult(null);
 		const show = (total: number, scope: string, rollId?: string) => {
-			if (kind === "critical") setCriticalTarget(null);
+			const natural =
+				kind === "attack" &&
+				usesD20Crits &&
+				parsed.count === 1 &&
+				parsed.faces === 20
+					? total - parsed.modifier
+					: undefined;
+			if (kind === "critical") {
+				setNextCritical(null);
+			} else if (kind === "attack") {
+				setNextCritical((prepared) => {
+					if (natural === 20 && weaponId)
+						return { target: criticalScope, weapon: weaponId };
+					return prepared?.weapon ? null : prepared;
+				});
+			}
 			setResult({
+				natural: natural === 1 || natural === 20 ? natural : undefined,
 				text: `${label}: ${total}`,
 				rollId,
 				scope:
@@ -240,7 +264,7 @@ function BoardAttackPanel({
 			})}
 			open={targeting?.open}
 			onOpenChange={(open) => {
-				if (!open) setCriticalTarget(null);
+				if (!open) setNextCritical(null);
 				targeting?.onOpenChange(open);
 			}}
 			title="Ataques"
@@ -270,7 +294,7 @@ function BoardAttackPanel({
 							onChange={(event) => {
 								setResult(null);
 								setError(null);
-								setCriticalTarget(null);
+								setNextCritical(null);
 								targeting.onTargetChange(event.target.value || null);
 							}}
 						>
@@ -299,7 +323,7 @@ function BoardAttackPanel({
 								variant="outline"
 								size="touch"
 								onClick={() => {
-									setCriticalTarget(null);
+									setNextCritical(null);
 									targeting.onTargetChange(null);
 								}}
 							>
@@ -316,7 +340,7 @@ function BoardAttackPanel({
 								onClick={() => {
 									setError(null);
 									setResult(null);
-									setCriticalTarget(null);
+									setNextCritical(null);
 									targeting.onPickOnBoard();
 								}}
 							>
@@ -331,10 +355,14 @@ function BoardAttackPanel({
 							type="button"
 							size="touch"
 							variant={critical ? "secondary" : "outline"}
-							aria-pressed={critical}
+							aria-pressed={Boolean(critical)}
 							disabled={busy || targetUnavailable}
 							className="px-2.5 text-xs"
-							onClick={() => setCriticalTarget(critical ? null : criticalScope)}
+							onClick={() =>
+								setNextCritical(
+									critical ? null : { target: criticalScope, weapon: null },
+								)
+							}
 						>
 							Próximo dano crítico
 						</Button>
@@ -345,7 +373,10 @@ function BoardAttackPanel({
 				)}
 				<ul className="max-h-[min(285px,45dvh)] divide-y divide-border overflow-y-auto overscroll-contain">
 					{attacks.map(({ attack, ranged }) => {
-						const formula = critical
+						const weaponCritical =
+							critical &&
+							(critical.weapon === null || critical.weapon === attack.itemId);
+						const formula = weaponCritical
 							? formatDamageFormula(
 									attack.byType.flatMap(({ dice }) =>
 										dice.map(({ count, sides }) => ({
@@ -356,7 +387,9 @@ function BoardAttackPanel({
 									attack.byType.reduce((total, part) => total + part.flat, 0),
 								)
 							: attack.formula;
-						const action = critical ? `${attack.name} (crítico)` : attack.name;
+						const action = weaponCritical
+							? `${attack.name} (crítico)`
+							: attack.name;
 						return (
 							<li key={attack.itemId} className="py-2 first:pt-0">
 								<p className="break-words text-sm font-semibold">
@@ -382,6 +415,8 @@ function BoardAttackPanel({
 											void roll(
 												`${attack.name} · Ataque`,
 												canonicalDiceFormula(1, faces, attack.attackBonus),
+												"attack",
+												attack.itemId,
 											)
 										}
 									>
@@ -399,7 +434,7 @@ function BoardAttackPanel({
 											void roll(
 												`${action} · Dano`,
 												formula,
-												critical ? "critical" : "damage",
+												weaponCritical ? "critical" : "damage",
 											)
 										}
 									>
@@ -440,6 +475,11 @@ function BoardAttackPanel({
 							<span className="block text-sm font-semibold tabular-nums">
 								{result.text}
 							</span>
+							{result.natural && (
+								<span className="block text-xs font-semibold text-foreground">
+									{result.natural} natural
+								</span>
+							)}
 							<span className="block text-xs text-muted-foreground">
 								{result.scope}
 							</span>

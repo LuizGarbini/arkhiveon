@@ -65,7 +65,7 @@ const staff = {
 		customProperties: [],
 		extraDamage: [],
 	},
-} as unknown as Item;
+} as unknown as Item & { weapon: NonNullable<Item["weapon"]> };
 
 const dante = {
 	id: "dante",
@@ -91,7 +91,7 @@ const dante = {
 			slot: "mainHand",
 		} as InventoryItem,
 	],
-} as unknown as Character;
+} as unknown as Character & { inventoryList: InventoryItem[] };
 
 beforeEach(() => {
 	h.rollOnTable.mockReset();
@@ -342,6 +342,60 @@ describe("Ataques no tabuleiro", () => {
 			2,
 			expect.objectContaining({ formula: "1d6+6" }),
 		);
+	});
+
+	it("prepara o crítico natural só para a arma que rolou e o consome no dano", async () => {
+		const dagger: Item = {
+			...staff,
+			id: "dagger",
+			name: "Adaga",
+			weapon: { ...staff.weapon, damageDice: "1d4" },
+		};
+		useRPGStore.setState({
+			items: [staff, dagger],
+			characters: [
+				{
+					...dante,
+					inventoryList: [
+						...dante.inventoryList,
+						{
+							...dante.inventoryList[0],
+							id: "e-dagger",
+							name: dagger.name,
+							campaignItemId: dagger.id,
+							slot: "offHand",
+						},
+					],
+				},
+			],
+		});
+		useRollStore.setState({ status: "ready" });
+		h.rollOnTable
+			.mockResolvedValueOnce({ ok: true, total: 31 })
+			.mockResolvedValueOnce({ ok: true, total: 16 })
+			.mockResolvedValueOnce({ ok: true, total: 12 });
+		openBoardAttacks(false, { hidden: false, visibleOnBoard: true });
+		const hit = screen.getByRole("button", {
+			name: "Rolar acerto de Cajado do Pacto +1",
+		});
+		fireEvent.click(hit);
+		expect(await screen.findByText("20 natural")).toBeTruthy();
+		expect(screen.getByText("Dano 2d6+6")).toBeTruthy();
+		expect(
+			screen.getByRole("button", { name: "Rolar dano de Adaga" }).textContent,
+		).toContain("1d4");
+		await act(async () => fireEvent.click(damage()));
+		expect(h.rollOnTable).toHaveBeenNthCalledWith(
+			2,
+			expect.objectContaining({
+				formula: "2d6+6",
+				targetedDamage: expect.objectContaining({ targetId: "guard" }),
+			}),
+		);
+		expect(screen.getByText("Dano 1d6+6")).toBeTruthy();
+		fireEvent.click(hit);
+		expect(await screen.findByText("1 natural")).toBeTruthy();
+		expect(screen.queryByText("Dano 2d6+6")).toBeNull();
 	});
 
 	it("rola os ataques de um token oculto em segredo e sem identificação no cartão público", async () => {
