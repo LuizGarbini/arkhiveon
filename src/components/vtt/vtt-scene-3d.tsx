@@ -43,6 +43,7 @@ import {
 import { summarizeConditions } from "@/lib/vtt/conditions";
 import type { DragMove } from "@/lib/vtt/drag-broadcast";
 import { snapToGrid } from "@/lib/vtt/grid-math";
+import { wallBlocksRay } from "@/lib/vtt/line-of-sight";
 import { recordMove } from "@/lib/vtt/move-sync";
 import {
 	canControlVTTToken,
@@ -68,6 +69,7 @@ import { toLightLevel } from "@/lib/vtt/vision";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { toggleDoor } from "@/lib/vtt/wall-sync";
 import {
+	blocksSight,
 	doorIconRadius,
 	doorWithinReach,
 	hitTestDoorIcon,
@@ -402,6 +404,20 @@ export function VTTScene3D({
 	const markedTarget = attackTargets.find(
 		({ id }) => id === activeAttack?.targetId,
 	);
+	const attackAim =
+		markedTarget && active
+			? {
+					attackerId: active.id,
+					targetId: markedTarget.id,
+					obstructed:
+						wallsReady &&
+						(layout?.walls ?? []).some(
+							(wall) =>
+								blocksSight(wall) &&
+								wallBlocksRay(active.point, markedTarget.point, wall),
+						),
+				}
+			: undefined;
 	const targetDistance =
 		markedTarget && active && scene.gridSize > 0
 			? formatDistance(
@@ -1176,7 +1192,7 @@ export function VTTScene3D({
 					scene={{ ...layout, tokens: displayTokens }}
 					selected={previewing ? "" : selection}
 					turnTokenId={turnTokenId}
-					attackTargetId={markedTarget?.id}
+					attackAim={attackAim}
 					focusTurn={
 						followTurns && !previewing && turnTokenId
 							? { key: `${round}:${turnId}`, tokenId: turnTokenId }
@@ -1529,6 +1545,7 @@ export function VTTScene3D({
 									targetId: activeAttack?.targetId ?? null,
 									candidates: attackTargets,
 									targetDistance,
+									obstructed: attackAim?.obstructed,
 									onOpenChange: (open) =>
 										setAttack((current) =>
 											open

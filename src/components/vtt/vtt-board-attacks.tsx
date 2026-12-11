@@ -57,6 +57,7 @@ type BoardAttackProps = {
 		targetId: string | null;
 		candidates: readonly StudioToken[];
 		targetDistance?: string;
+		obstructed?: boolean;
 		onOpenChange: (open: boolean) => void;
 		onPickOnBoard: () => void;
 		onTargetChange: (id: string | null) => void;
@@ -284,6 +285,11 @@ function BoardAttackPanel({
 						{target && targeting.targetDistance && (
 							<output className="block text-xs tabular-nums text-muted-foreground">
 								{targeting.targetDistance} no plano
+							</output>
+						)}
+						{target && targeting.obstructed && (
+							<output className="block text-xs text-destructive">
+								Uma barreira fechada cruza a mira no plano.
 							</output>
 						)}
 						{targetUnavailable && (

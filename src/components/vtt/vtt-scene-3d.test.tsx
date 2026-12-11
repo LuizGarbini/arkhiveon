@@ -9,8 +9,11 @@ import {
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { StudioArea } from "@/components/vtt-v2/studio-areas";
+import type { StudioAttackAim } from "@/components/vtt-v2/studio-attack-aim";
 import type { StudioRuler } from "@/components/vtt-v2/studio-rulers";
 import type { StudioTableScene } from "@/components/vtt-v2/studio-table-model";
+import { useRPGStore } from "@/lib/store";
+import type { Character } from "@/lib/store/types";
 import { useCombatStore } from "@/lib/vtt/combat-store";
 import type { VTTLightSource } from "@/lib/vtt/light-zones";
 import type { ActivePing } from "@/lib/vtt/ping-queue";
@@ -42,6 +45,7 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 		pings,
 		rulers,
 		onMeasurePointer,
+		attackAim,
 	}: {
 		scene: StudioTableScene;
 		onPoint?: (point: { x: number; y: number }, pointerType?: string) => void;
@@ -54,6 +58,7 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 		pings?: readonly ActivePing[];
 		rulers?: readonly StudioRuler[];
 		onMeasurePointer?: StudioRulerPointer;
+		attackAim?: StudioAttackAim;
 	}) => (
 		<>
 			<button type="button" onClick={() => onPoint?.({ x: 125, y: 125 })}>
@@ -91,6 +96,10 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 					Arrastar régua
 				</button>
 			)}
+			<output data-testid="attack-aim">
+				{attackAim &&
+					`${attackAim.attackerId}:${attackAim.targetId}:${attackAim.obstructed}`}
+			</output>
 			<output data-testid="board-rulers">
 				{rulers
 					?.map(
@@ -417,6 +426,85 @@ it("mostra a distância e a porta bloqueada antes de confirmar o movimento por t
 		"hero",
 		expect.objectContaining({ x: 450, y: 150 }),
 	);
+});
+
+it("liga atacante e alvo no tabuleiro e atualiza a mira quando a porta abre", async () => {
+	const door = {
+		id: "gate",
+		kind: "door" as const,
+		sceneId: scene.id,
+		x1: 300,
+		y1: 50,
+		x2: 300,
+		y2: 250,
+	};
+	const attacker = { ...token, characterId: "scout-sheet" };
+	const visitor = { ...token, id: "visitor", name: "Visitante", x: 450 };
+	const characters = useRPGStore.getState().characters;
+	useRPGStore.setState({
+		characters: [
+			{
+				id: "scout-sheet",
+				characterName: "Batedora",
+				system: "dnd5e",
+				spellAttackBonus: 5,
+				inventoryList: [],
+			} as Character,
+		],
+	});
+	try {
+		useVTTStore.setState({
+			isGM: true,
+			activeTool: "select",
+			activeSceneId: scene.id,
+			selectedTokenIds: [attacker.id],
+			tokens: [attacker, visitor],
+			walls: [door],
+			wallsStatus: "ready",
+		});
+		render(
+			<VTTScene3D
+				scene={scene}
+				userId="player"
+				authorName="Batedora"
+				avatars={new Map()}
+				characterOwners={[]}
+				onUpdateToken={vi.fn()}
+				onBroadcastMove={vi.fn()}
+				onBroadcastTemplate={vi.fn()}
+			/>,
+		);
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Ataques de Batedora" }),
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Escolher no mapa" }));
+		fireEvent.click(
+			screen.getByRole("button", { name: "Miniatura visitante" }),
+		);
+
+		const obstruction = "Uma barreira fechada cruza a mira no plano.";
+		expect(await screen.findByText(obstruction)).toBeTruthy();
+		expect(screen.getByTestId("attack-aim").textContent).toBe(
+			"hero:visitor:true",
+		);
+		expect(
+			screen
+				.getByRole("button", { name: "Ataque de magia +5" })
+				.hasAttribute("disabled"),
+		).toBe(false);
+
+		act(() => useVTTStore.setState({ walls: [{ ...door, isOpen: true }] }));
+		expect(screen.queryByText(obstruction)).toBeNull();
+		expect(screen.getByTestId("attack-aim").textContent).toBe(
+			"hero:visitor:false",
+		);
+
+		act(() => useVTTStore.setState({ tokens: [attacker] }));
+		expect(screen.getByTestId("attack-aim").textContent).toBe("");
+	} finally {
+		cleanup();
+		useRPGStore.setState({ characters });
+	}
 });
 
 it("mostra condições e altura do token visível e mantém as ações restritas ao controlador", async () => {

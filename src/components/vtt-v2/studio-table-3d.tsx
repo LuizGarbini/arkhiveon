@@ -17,6 +17,10 @@ import type { LightLevel } from "@/lib/vtt/vision";
 import type { VTTWall, WallPoint } from "@/lib/vtt/walls";
 import { mountStudioAreas, type StudioArea } from "./studio-areas";
 import { mountStudioAtmosphere } from "./studio-atmosphere";
+import {
+	mountStudioAttackAim,
+	type StudioAttackAim,
+} from "./studio-attack-aim";
 import { mountStudioBoardWalls } from "./studio-board-walls";
 import {
 	createStudioCameraPan,
@@ -93,7 +97,7 @@ type BoardState = {
 	lights?: readonly VTTLightSource[];
 	ambientLight?: LightLevel;
 	turnTokenId?: string | null;
-	attackTargetId?: string;
+	attackAim?: StudioAttackAim;
 	focusTurn?: { key: string; tokenId: string };
 	className?: string;
 	cameraRef?: RefObject<StudioCameraControls | null>;
@@ -208,6 +212,7 @@ function mountBoard(
 	);
 	const vitals = mountStudioTokenVitals(host, () => renderLoop.invalidate());
 	const statuses = mountStudioTokenStatus();
+	const attackAim = mountStudioAttackAim(scene, table.cell * scale);
 	const turnLabel = mountStudioTurnLabel(host, scene);
 	const movePreview = mountStudioMovePreview(
 		scene,
@@ -406,6 +411,12 @@ function mountBoard(
 	}
 	function paint() {
 		if (!disposed && current) {
+			const aim = current.attackAim;
+			attackAim.update(
+				aim && tokens.get(aim.attackerId),
+				aim && tokens.get(aim.targetId),
+				aim?.obstructed ?? false,
+			);
 			statuses.syncElevation();
 			turnLabel?.paint(
 				(camera.top - camera.bottom) /
@@ -681,7 +692,7 @@ function mountBoard(
 			state.defeated !== previous?.defeated ||
 			state.selected !== previous?.selected ||
 			state.turnTokenId !== previous?.turnTokenId ||
-			state.attackTargetId !== previous?.attackTargetId;
+			state.attackAim?.targetId !== previous?.attackAim?.targetId;
 		let shadowChanged =
 			!previous ||
 			wallsChanged ||
@@ -882,7 +893,7 @@ function mountBoard(
 							? token.id === state.selected
 							: state.selected.includes(token.id);
 					miniature.turn.visible = token.id === state.turnTokenId;
-					miniature.target.visible = token.id === state.attackTargetId;
+					miniature.target.visible = token.id === state.attackAim?.targetId;
 				}
 				statuses.updateConditions(token.id, group, token.conditions);
 				if (destination.y > 0) statuses.ensureElevationGuide(token.id, group);
@@ -970,6 +981,8 @@ function mountBoard(
 			tokensChanged ||
 			shadowChanged ||
 			tokenAppearanceChanged ||
+			state.attackAim?.attackerId !== previous?.attackAim?.attackerId ||
+			state.attackAim?.obstructed !== previous?.attackAim?.obstructed ||
 			discoveryPoseChanged ||
 			chestStateChanged ||
 			state.cue !== oldCue ||
@@ -1346,6 +1359,7 @@ function mountBoard(
 			statuses.dispose();
 			turnLabel?.dispose();
 			movePreview.dispose();
+			attackAim.dispose();
 			fog?.dispose();
 			for (const id of portraits.keys()) removePortrait(id);
 			miniatures.dispose();
