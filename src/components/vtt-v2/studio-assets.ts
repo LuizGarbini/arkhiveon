@@ -7,6 +7,12 @@ export const ASSETS = [
 	{ id: "pillar", name: "Pilar quebrado", collection: "Cripta", size: 1.7 },
 	{ id: "altar", name: "Altar de pedra", collection: "Cripta", size: 2 },
 	{ id: "arch", name: "Arco em ruínas", collection: "Cripta", size: 2.3 },
+	{
+		id: "stone-stair",
+		name: "Escada de pedra",
+		collection: "Cripta",
+		size: 2.05,
+	},
 	{ id: "tree", name: "Copa de árvore", collection: "Trilha", size: 3.3 },
 	{ id: "ferns", name: "Samambaias", collection: "Trilha", size: 1.7 },
 	{ id: "rocks", name: "Rochas com musgo", collection: "Trilha", size: 2.3 },

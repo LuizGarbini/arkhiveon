@@ -15,6 +15,7 @@ export const STUDIO_FURNITURE = [
 	"rocks",
 	"rug",
 	"sarcophagus",
+	"stone-stair",
 	"table",
 	"weapon-rack",
 	"workbench",

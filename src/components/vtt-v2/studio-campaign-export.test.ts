@@ -275,8 +275,16 @@ it("exporta a cripta gerada com o ossuário, a bruma e a escada de volta", async
 	const ossuary = draft.linked[0];
 	expect(ossuary).toMatchObject({
 		name: "Ossuário inferior",
+		furniture: expect.arrayContaining([
+			expect.objectContaining({ kind: "stone-stair", angle: 0 }),
+		]),
 		surfaceEffects: [expect.objectContaining({ kind: "mist" })],
 	});
+	expect(draft.furniture).toEqual(
+		expect.arrayContaining([
+			expect.objectContaining({ kind: "stone-stair", angle: 180 }),
+		]),
+	);
 	expect(draft.passages).toEqual([
 		expect.objectContaining({
 			scene_id: draft.id,

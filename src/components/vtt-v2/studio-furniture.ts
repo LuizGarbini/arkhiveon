@@ -189,6 +189,34 @@ const models: Record<Exclude<StudioFurnitureKind, "boat">, Part[]> = {
 		piece("cloth", 0, 0.35, -0.313, 0.22, 0.27, 0.02),
 		piece("brass", 0.26, 0.515, -0.12, 0.07, 0.08, 0.07, "drum"),
 	],
+	"stone-stair": [
+		...Array.from({ length: 6 }, (_, index) => {
+			const rise = (6 - index) * 0.056;
+			return piece(
+				"carved",
+				0,
+				rise / 2,
+				(index - 2.5) * 0.158,
+				0.43,
+				rise,
+				0.163,
+			);
+		}),
+		...[-0.25, 0.25].flatMap((x) =>
+			Array.from({ length: 6 }, (_, index) => {
+				const rise = (7 - index) * 0.056;
+				return piece(
+					"stone",
+					x,
+					rise / 2,
+					(index - 2.5) * 0.158,
+					0.085,
+					rise,
+					0.157,
+				);
+			}),
+		),
+	],
 	sarcophagus: [
 		piece("stone", 0, 0.06, 0, 0.52, 0.12, 1),
 		piece("stone", 0, 0.201, 0, 0.46, 0.18, 0.91),

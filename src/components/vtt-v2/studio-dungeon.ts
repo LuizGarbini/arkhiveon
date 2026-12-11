@@ -13,6 +13,7 @@ import { createInnDraft } from "./studio-inn";
 import {
 	type Cell,
 	defaultLayers,
+	type MapProp,
 	type StudioMap,
 	type Tiles,
 } from "./studio-model";
@@ -77,6 +78,24 @@ export function createDungeonDraft(
 	return createStoneDungeon(theme, count, seed).map;
 }
 
+function cryptStair(
+	map: StudioMap,
+	landing: MapProp["point"],
+	angle: number,
+): MapProp {
+	return {
+		id: "crypt-level-stair",
+		name: "Escada de pedra",
+		asset: "stone-stair",
+		point: { x: landing.x, y: landing.y - 1.55 / map.height },
+		size: 2.05,
+		angle,
+		layer: "objects",
+		audience: "everyone",
+		visible: true,
+	};
+}
+
 export function createCryptLevels(
 	count: DungeonRoomCount,
 	seed: number,
@@ -85,18 +104,19 @@ export function createCryptLevels(
 		"crypt-lower-preview",
 	],
 ): [StudioMap, StudioMap] {
-	const upper = createStoneDungeon("crypt", count, seed);
+	const upper = createStoneDungeon("crypt", count, seed, "descent");
 	const lower = createStoneDungeon(
 		"crypt",
 		count,
 		(seed + 0x9e3779b9) >>> 0,
-		true,
+		"ascent",
 	);
 	return [
 		{
 			...upper.map,
 			id: upperId,
 			locationGroup: upperId,
+			props: [...upper.map.props, cryptStair(upper.map, upper.deepRoom, 180)],
 			doors: [
 				{
 					id: `${upperId}-descent`,
@@ -111,6 +131,7 @@ export function createCryptLevels(
 			id: lowerId,
 			locationGroup: upperId,
 			name: "Ossuário inferior",
+			props: [...lower.map.props, cryptStair(lower.map, lower.map.token, 0)],
 			doors: [
 				{
 					id: `${lowerId}-ascent`,
@@ -127,8 +148,9 @@ function createStoneDungeon(
 	theme: "crypt" | "keep",
 	count: DungeonRoomCount,
 	seed: number,
-	ossuary = false,
+	stair?: "ascent" | "descent",
 ) {
+	const ossuary = stair === "ascent";
 	const random = harborRandom(seed);
 	const range = (limit: number) => Math.floor(random() * limit);
 	const { slots, connections } = dungeonLayout(count, range);
@@ -209,7 +231,10 @@ function createStoneDungeon(
 	}
 	rooms.forEach(({ center, left, right, top, bottom }, index) => {
 		const col = range(2) ? left + 1 : right - 1;
-		const row = range(2) ? top + 1 : bottom - 1;
+		const nearNorth = range(2) !== 0;
+		const hasStair =
+			stair === "descent" ? index === goal : ossuary && index === 0;
+		const row = nearNorth && !hasStair ? top + 1 : bottom - 1;
 		const type =
 			index === goal ? (crypt ? "altar" : "chest") : props[range(props.length)];
 		furnish(type, col, row, index === goal ? 2.1 : 1.8, range(4) * 90);

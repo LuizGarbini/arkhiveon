@@ -102,6 +102,17 @@ it("gera andares independentes com passagem em piso livre e marcada nos dois sen
 			]) {
 				expect(map.doors).toHaveLength(1);
 				const [door] = map.doors ?? [];
+				const stair = map.props.find(({ asset }) => asset === "stone-stair");
+				if (!stair) throw new Error("Escada sem arte na planta");
+				const landing = tileAt(door.point, map);
+				expect(tileAt(stair.point, map)).toEqual({
+					col: landing.col,
+					row: landing.row - 2,
+				});
+				expect(map.tiles[keyOf(tileAt(stair.point, map))]).toBe("floor");
+				expect(
+					(door.point.y - stair.point.y) * map.height - stair.size / 2,
+				).toBeGreaterThan(0.5);
 				expect(door.target).toEqual({ mapId: destination.id });
 				expect(map.tiles[keyOf(tileAt(door.point, map))]).toBe("floor");
 				expect(

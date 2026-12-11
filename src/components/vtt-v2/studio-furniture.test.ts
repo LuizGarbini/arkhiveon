@@ -46,3 +46,29 @@ it("abre apenas a tampa do baú indicado e mantém o resto do mobiliário imóve
 	furniture.dispose();
 	expect(scene.children).toHaveLength(0);
 });
+
+it("renderiza seis degraus em alturas progressivas acima da planta 3D", () => {
+	const scene = new THREE.Scene();
+	const stairs = mountStudioFurniture(
+		scene,
+		[{ kind: "stone-stair", size: 1, angle: 0, point: { x: 3, y: 4 } }],
+		({ x, y }) => new THREE.Vector3(x, 0, y),
+		1,
+	);
+	const model = scene.children.find(
+		(item): item is THREE.InstancedMesh =>
+			item instanceof THREE.InstancedMesh && item.count === 18,
+	);
+	if (!model) throw new Error("Escada sem geometria 3D");
+	const matrix = new THREE.Matrix4();
+	const position = new THREE.Vector3();
+	const stepHeights = Array.from({ length: 6 }, (_, index) => {
+		model.getMatrixAt(index, matrix);
+		return position.setFromMatrixPosition(matrix).y;
+	});
+	expect(stepHeights).toEqual([...stepHeights].sort((a, b) => b - a));
+	expect(new Set(stepHeights).size).toBe(6);
+	expect(model.castShadow).toBe(true);
+	stairs.dispose();
+	expect(scene.children).toHaveLength(0);
+});
