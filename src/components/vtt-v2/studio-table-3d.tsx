@@ -6,6 +6,10 @@ import type { VTTWall, WallPoint } from "@/lib/vtt/walls";
 import { mountStudioAreas, type StudioArea } from "./studio-areas";
 import { mountCryptEnvironment } from "./studio-crypt-environment";
 import type { StudioBoardCue } from "./studio-encounter-panel";
+import {
+	mountStudioMovePreview,
+	type StudioMovePreview,
+} from "./studio-move-preview";
 import type { StudioTableScene } from "./studio-table-model";
 import { mountStudioTokenVitals } from "./studio-token-vitals";
 import {
@@ -18,10 +22,11 @@ type BoardState = {
 	selected: string;
 	cue: StudioBoardCue | null;
 	defeated?: readonly string[];
-	onPoint: (point: WallPoint) => void;
+	onPoint: (point: WallPoint, pointerType?: string) => void;
 	onToken: (id: string) => void;
 	onHover?: (point: WallPoint | null) => void;
 	areas?: readonly StudioArea[];
+	movePreview?: StudioMovePreview | null;
 	turnTokenId?: string | null;
 	className?: string;
 };
@@ -75,6 +80,11 @@ function mountBoard(
 		new THREE.Vector3(x(point.x), 0, z(point.y));
 	const studioAreas = mountStudioAreas(scene, project);
 	const vitals = mountStudioTokenVitals();
+	const movePreview = mountStudioMovePreview(
+		scene,
+		project,
+		table.cell * scale,
+	);
 	const mapGeometry = new THREE.PlaneGeometry(width, depth);
 	mapGeometry.rotateX(-Math.PI / 2);
 	const blockGeometry = new THREE.BoxGeometry();
@@ -411,6 +421,8 @@ function mountBoard(
 	function update(state: BoardState) {
 		const previousWalls = current?.scene.walls;
 		const oldCue = current?.cue;
+		if (state.movePreview !== current?.movePreview)
+			movePreview.update(state.movePreview ?? null);
 		current = state;
 		studioAreas.update(state.areas ?? [], performance.now(), reducedMotion);
 		if (state.scene.walls !== previousWalls) {
@@ -537,8 +549,10 @@ function mountBoard(
 	const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 	let down: { x: number; y: number } | null = null;
 	function pointerDown(event: PointerEvent) {
-		if (event.isPrimary && event.button === 0)
+		if (event.isPrimary && event.button === 0) {
 			down = { x: event.clientX, y: event.clientY };
+			current?.onHover?.(null);
+		}
 	}
 	function readPointer(event: PointerEvent) {
 		const rect = renderer.domElement.getBoundingClientRect();
@@ -591,7 +605,7 @@ function mountBoard(
 			return;
 		}
 		const point = projectedPoint();
-		if (point) current.onPoint(point);
+		if (point) current.onPoint(point, event.pointerType);
 	}
 	renderer.domElement.addEventListener("pointerdown", pointerDown);
 	renderer.domElement.addEventListener("pointerup", pointerUp);
@@ -643,6 +657,7 @@ function mountBoard(
 			crypt?.dispose();
 			studioAreas.dispose();
 			vitals.dispose();
+			movePreview.dispose();
 			for (const id of portraits.keys()) removePortrait(id);
 			[
 				mapGeometry,

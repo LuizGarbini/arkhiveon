@@ -9,8 +9,10 @@ import {
 import { Button } from "@/components/ui/button";
 import type { StudioArea } from "@/components/vtt-v2/studio-areas";
 import { useRPGStore } from "@/lib/store";
+import { cn } from "@/lib/utils";
 import {
 	campaign3DBoard,
+	campaign3DMoveCell,
 	campaign3DTokens,
 	planCampaign3DMove,
 } from "@/lib/vtt/campaign-3d";
@@ -27,6 +29,7 @@ import {
 	canControlVTTToken,
 	type VTTCharacterOwner,
 } from "@/lib/vtt/permissions";
+import { formatDistance, measureRulerPath } from "@/lib/vtt/ruler-path";
 import {
 	listedSpellTemplates,
 	templatePolygon,
@@ -86,6 +89,8 @@ export function VTTScene3D({
 	tokenMenuId?: string;
 }) {
 	const walls = useVTTStore((state) => state.walls);
+	const wallsReady = useVTTStore((state) => state.wallsStatus === "ready");
+	const diagonalRule = useVTTStore((state) => state.diagonalRule);
 	const tokens = useVTTStore((state) => state.tokens);
 	const linkedCharacterIds = useMemo(
 		() =>
@@ -124,6 +129,11 @@ export function VTTScene3D({
 	const [origin, setOrigin] = useState<WallPoint | null>(null);
 	const [aim, setAim] = useState<WallPoint | null>(null);
 	const [target, setTarget] = useState<WallPoint | null>(null);
+	const [moveDraft, setMoveDraft] = useState<{
+		tokenId: string;
+		point: WallPoint;
+		confirm: boolean;
+	} | null>(null);
 	const layout = useMemo(
 		() => campaign3DBoard(scene, walls, isGM),
 		[scene, walls, isGM],
@@ -137,6 +147,61 @@ export function VTTScene3D({
 	const canAct =
 		activeToken &&
 		canControlVTTToken(activeToken, userId, isGM || isCoGM, characterOwners);
+	const movableToken =
+		tool === "select" && activeToken && canAct && !activeToken.isLocked
+			? activeToken
+			: null;
+	const moveCell =
+		movableToken && moveDraft?.tokenId === movableToken.id
+			? moveDraft.point
+			: null;
+	const touchMove = moveCell && moveDraft?.confirm ? moveDraft : null;
+	const movePreview = useMemo(() => {
+		if (
+			!moveCell ||
+			!activeToken ||
+			(activeToken.x === moveCell.x && activeToken.y === moveCell.y)
+		)
+			return null;
+		const from = { x: activeToken.x, y: activeToken.y };
+		const plan = planCampaign3DMove({
+			scene,
+			token: activeToken,
+			point: moveCell,
+			walls,
+			wallsReady,
+			userId,
+			isGM,
+			isCoGM,
+			characterOwners,
+		});
+		const issue = typeof plan === "string" ? plan : null;
+		const to = typeof plan === "string" ? moveCell : plan.position;
+		const measure = measureRulerPath(
+			[from, to],
+			scene.gridSize,
+			scene.gridScaleDistance,
+			scene.gridType === "square" ? diagonalRule : "euclidean",
+		);
+		return {
+			from,
+			to,
+			issue,
+			blocked: issue !== null,
+			distance: formatDistance(measure.distance, scene.gridScaleUnit),
+		};
+	}, [
+		moveCell,
+		activeToken,
+		scene,
+		walls,
+		wallsReady,
+		userId,
+		isGM,
+		isCoGM,
+		characterOwners,
+		diagonalRule,
+	]);
 	const turnTokenId = turnRingTokenId(
 		{ round, turnId },
 		combatants,
@@ -182,19 +247,16 @@ export function VTTScene3D({
 		const unsubscribe = useVTTStore.subscribe((state, previous) => {
 			if (previous.activeTool === "template" && state.activeTool !== "template")
 				clearDraft();
-			if (
-				previous.activeTool === "select" &&
-				state.activeTool !== "select" &&
-				state.activeTokenIdForMenu
-			)
-				state.setActiveTokenIdForMenu(null);
+			if (previous.activeTool === "select" && state.activeTool !== "select") {
+				setMoveDraft(null);
+				if (state.activeTokenIdForMenu) state.setActiveTokenIdForMenu(null);
+			}
 		});
 		function cancel(event: KeyboardEvent) {
-			if (
-				event.key === "Escape" &&
-				useVTTStore.getState().activeTool === "template"
-			)
-				clearDraft();
+			if (event.key !== "Escape") return;
+			const currentTool = useVTTStore.getState().activeTool;
+			if (currentTool === "template") clearDraft();
+			if (currentTool === "select") setMoveDraft(null);
 		}
 		window.addEventListener("keydown", cancel);
 		return () => {
@@ -240,6 +302,39 @@ export function VTTScene3D({
 		clearDraft();
 	}
 
+	function previewPoint(point: WallPoint | null) {
+		if (tool === "template") {
+			const snapped = point ? templatePoint(point) : null;
+			setAim((current) =>
+				current?.x === snapped?.x && current?.y === snapped?.y
+					? current
+					: snapped,
+			);
+			return;
+		}
+		if (!movableToken) return;
+		const door =
+			point &&
+			hitTestDoorIcon(
+				layout?.walls ?? [],
+				point,
+				doorIconRadius(scene.gridSize) * 1.35,
+			);
+		const snapped =
+			point && !door ? campaign3DMoveCell(scene, movableToken, point) : null;
+		setMoveDraft((current) => {
+			if (current?.confirm) return current;
+			if (!snapped) return null;
+			if (
+				current?.tokenId === movableToken.id &&
+				current.point.x === snapped.x &&
+				current.point.y === snapped.y
+			)
+				return current;
+			return { tokenId: movableToken.id, point: snapped, confirm: false };
+		});
+	}
+
 	function selectToken(id: string) {
 		const state = useVTTStore.getState();
 		if (
@@ -250,10 +345,11 @@ export function VTTScene3D({
 			return;
 		if (state.activeTokenIdForMenu !== id) state.setActiveTokenIdForMenu(null);
 		state.setSelectedTokenIds([id]);
+		setMoveDraft(null);
 		setMessage("");
 	}
 
-	function choosePoint(point: WallPoint) {
+	function choosePoint(point: WallPoint, pointerType?: string) {
 		const view = useVTTStore.getState();
 		if (view.activeSceneId !== scene.id) return;
 		if (view.activeTool === "template") {
@@ -280,6 +376,7 @@ export function VTTScene3D({
 			(view.isGM || (!token.isHidden && token.layer !== "gm")) &&
 			canControlVTTToken(token, userId, staff, characterOwners);
 		if (door) {
+			setMoveDraft(null);
 			const mine = view.tokens.filter(
 				(token) => token.layer === "token" && canControl(token),
 			);
@@ -291,8 +388,32 @@ export function VTTScene3D({
 			void toggleDoor(door.id, door.isOpen !== true);
 			return;
 		}
+		if (pointerType === "touch" || pointerType === "pen") {
+			const token = view.tokens.find(
+				({ id }) => id === view.selectedTokenIds[0],
+			);
+			if (!token || !canControl(token) || token.isLocked) {
+				setMessage("Selecione um token que você possa mover.");
+				return;
+			}
+			const destination = campaign3DMoveCell(scene, token, point);
+			setMessage(destination ? "" : "Escolha um ponto dentro do mapa.");
+			setMoveDraft(
+				destination
+					? { tokenId: token.id, point: destination, confirm: true }
+					: null,
+			);
+			return;
+		}
+		moveSelected(point);
+	}
+
+	function moveSelected(point: WallPoint, expectedTokenId?: string) {
+		const view = useVTTStore.getState();
+		if (view.activeSceneId !== scene.id || view.activeTool !== "select") return;
 		const token = view.tokens.find(({ id }) => id === view.selectedTokenIds[0]);
-		if (!token) {
+		setMoveDraft(null);
+		if (!token || (expectedTokenId && token.id !== expectedTokenId)) {
 			setMessage("Selecione um token para movê-lo.");
 			return;
 		}
@@ -300,7 +421,7 @@ export function VTTScene3D({
 			scene,
 			token,
 			point,
-			walls: localWalls,
+			walls: view.walls,
 			wallsReady: view.wallsStatus === "ready",
 			userId,
 			isGM: view.isGM,
@@ -367,17 +488,11 @@ export function VTTScene3D({
 							: placedAreas
 					}
 					cue={null}
+					movePreview={movePreview}
 					onPoint={choosePoint}
 					onHover={
-						tool === "template" && origin && !target
-							? (point) => {
-									const snapped = point ? templatePoint(point) : null;
-									setAim((current) =>
-										current?.x === snapped?.x && current?.y === snapped?.y
-											? current
-											: snapped,
-									);
-								}
+						(tool === "template" && origin && !target) || movableToken
+							? previewPoint
 							: undefined
 					}
 					onToken={(id) => {
@@ -421,40 +536,93 @@ export function VTTScene3D({
 				<div className="absolute inset-x-3 bottom-[4.25rem] z-20 mx-auto flex w-fit max-w-full min-w-0 items-center gap-2 rounded-xl border border-border/70 bg-card/95 p-1.5 shadow-md backdrop-blur-md sm:gap-3">
 					<div className="min-w-0 px-1.5">
 						<p className="truncate text-sm font-semibold">{active.name}</p>
-						<output className="block max-w-56 text-xs text-muted-foreground">
-							{message || "Toque no destino para mover"}
+						<output
+							aria-live={touchMove || message ? "polite" : "off"}
+							className="block max-w-56 text-xs text-muted-foreground"
+						>
+							{movePreview ? (
+								<>
+									<span
+										className={cn(
+											"font-semibold tabular-nums",
+											movePreview.blocked
+												? "text-destructive"
+												: "text-foreground",
+										)}
+									>
+										{movePreview.distance}
+									</span>
+									<span className="block">
+										{movePreview.issue ||
+											(touchMove ? "Destino marcado" : "Clique para mover")}
+									</span>
+								</>
+							) : (
+								message || "Toque no destino para mover"
+							)}
 						</output>
 					</div>
-					<Button
-						type="button"
-						size="touch"
-						variant="ghost"
-						className="shrink-0"
-						aria-label={`Abrir ficha de ${active.name}`}
-						onClick={() =>
-							useVTTStore.getState().setShowCharacterSheetId(active.id)
-						}
-					>
-						Ficha
-					</Button>
-					<Button
-						id={tokenMenuId ? `${tokenMenuId}-trigger` : undefined}
-						type="button"
-						size="touch"
-						variant="secondary"
-						className="shrink-0"
-						aria-label={`Ações de ${active.name}`}
-						aria-expanded={menuTokenId === active.id}
-						aria-controls={menuTokenId === active.id ? tokenMenuId : undefined}
-						onClick={() => {
-							const state = useVTTStore.getState();
-							state.setActiveTokenIdForMenu(
-								state.activeTokenIdForMenu === active.id ? null : active.id,
-							);
-						}}
-					>
-						Ações
-					</Button>
+					{touchMove && movePreview ? (
+						<>
+							<Button
+								type="button"
+								size="touch"
+								variant="ghost"
+								className="shrink-0"
+								onClick={() => setMoveDraft(null)}
+							>
+								Cancelar
+							</Button>
+							{!movePreview.blocked && (
+								<Button
+									type="button"
+									size="touch"
+									className="shrink-0"
+									aria-label="Confirmar movimento"
+									onClick={() =>
+										moveSelected(movePreview.to, touchMove.tokenId)
+									}
+								>
+									Mover
+								</Button>
+							)}
+						</>
+					) : (
+						<>
+							<Button
+								type="button"
+								size="touch"
+								variant="ghost"
+								className="shrink-0"
+								aria-label={`Abrir ficha de ${active.name}`}
+								onClick={() =>
+									useVTTStore.getState().setShowCharacterSheetId(active.id)
+								}
+							>
+								Ficha
+							</Button>
+							<Button
+								id={tokenMenuId ? `${tokenMenuId}-trigger` : undefined}
+								type="button"
+								size="touch"
+								variant="secondary"
+								className="shrink-0"
+								aria-label={`Ações de ${active.name}`}
+								aria-expanded={menuTokenId === active.id}
+								aria-controls={
+									menuTokenId === active.id ? tokenMenuId : undefined
+								}
+								onClick={() => {
+									const state = useVTTStore.getState();
+									state.setActiveTokenIdForMenu(
+										state.activeTokenIdForMenu === active.id ? null : active.id,
+									);
+								}}
+							>
+								Ações
+							</Button>
+						</>
+					)}
 				</div>
 			) : (
 				<output className="pointer-events-none absolute inset-x-12 bottom-[4.25rem] z-10 mx-auto w-fit max-w-[calc(100%-6rem)] rounded-lg bg-background/90 px-3 py-2 text-center text-xs text-muted-foreground">

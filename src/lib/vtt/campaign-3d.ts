@@ -81,6 +81,30 @@ export function campaign3DTokens(
 		});
 }
 
+export function campaign3DMoveCell(
+	scene: VTTScene,
+	token: Pick<VTTToken, "sizeCells">,
+	point: WallPoint,
+): WallPoint | null {
+	const position = snapToGrid(
+		point,
+		scene.gridType,
+		scene.gridSize,
+		token.sizeCells,
+		{ x: scene.gridOffsetX, y: scene.gridOffsetY },
+	);
+	if (
+		!Number.isFinite(position.x) ||
+		!Number.isFinite(position.y) ||
+		position.x < 0 ||
+		position.y < 0 ||
+		position.x > scene.width * scene.mapScale ||
+		position.y > scene.height * scene.mapScale
+	)
+		return null;
+	return position;
+}
+
 export function planCampaign3DMove({
 	scene,
 	token,
@@ -111,22 +135,8 @@ export function planCampaign3DMove({
 	)
 		return "Você não controla este token.";
 	if (!isGM && !wallsReady) return "Aguarde o carregamento das paredes.";
-	const position = snapToGrid(
-		point,
-		scene.gridType,
-		scene.gridSize,
-		token.sizeCells,
-		{ x: scene.gridOffsetX, y: scene.gridOffsetY },
-	);
-	if (
-		!Number.isFinite(position.x) ||
-		!Number.isFinite(position.y) ||
-		position.x < 0 ||
-		position.y < 0 ||
-		position.x > scene.width * scene.mapScale ||
-		position.y > scene.height * scene.mapScale
-	)
-		return "Escolha um ponto dentro do mapa.";
+	const position = campaign3DMoveCell(scene, token, point);
+	if (!position) return "Escolha um ponto dentro do mapa.";
 	if (
 		moveBlocked(
 			token,

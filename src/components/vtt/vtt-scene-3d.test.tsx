@@ -18,12 +18,14 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 	default: ({
 		scene,
 		onPoint,
+		onHover,
 		onToken,
 		areas,
 		turnTokenId,
 	}: {
 		scene: StudioTableScene;
-		onPoint: (point: { x: number; y: number }) => void;
+		onPoint: (point: { x: number; y: number }, pointerType?: string) => void;
+		onHover?: (point: { x: number; y: number }) => void;
 		onToken: (id: string) => void;
 		areas: StudioArea[];
 		turnTokenId: string | null;
@@ -40,6 +42,15 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 			</button>
 			<button type="button" onClick={() => onToken("visitor")}>
 				Miniatura visitante
+			</button>
+			<button type="button" onClick={() => onHover?.({ x: 425, y: 125 })}>
+				Prévia no destino
+			</button>
+			<button
+				type="button"
+				onClick={() => onPoint({ x: 425, y: 125 }, "touch")}
+			>
+				Toque no destino
 			</button>
 			<output data-testid="areas">
 				{areas
@@ -295,4 +306,59 @@ it("recebe dano e cura sem recarregar o tabuleiro nem revelar tokens ocultos", a
 	expect(vitals.textContent).toBe("hero:11/20");
 	act(() => useVTTStore.getState().updateToken("hero", { hpCurrent: 14 }));
 	expect(vitals.textContent).toBe("hero:14/20");
+});
+
+it("mostra a distância e a porta bloqueada antes de confirmar o movimento por toque", async () => {
+	const door = {
+		id: "gate",
+		kind: "door" as const,
+		sceneId: scene.id,
+		x1: 300,
+		y1: 50,
+		x2: 300,
+		y2: 250,
+	};
+	useVTTStore.setState({
+		activeTool: "select",
+		activeSceneId: scene.id,
+		tokens: [token],
+		walls: [door],
+		wallsStatus: "ready",
+	});
+	const update = vi.fn(async () => true);
+	render(
+		<VTTScene3D
+			scene={scene}
+			userId="player"
+			authorName="Batedora"
+			avatars={new Map()}
+			characterOwners={[]}
+			onUpdateToken={update}
+			onBroadcastMove={vi.fn()}
+			onBroadcastTemplate={vi.fn()}
+		/>,
+	);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Miniatura da Batedora" }),
+	);
+	fireEvent.click(screen.getByRole("button", { name: "Prévia no destino" }));
+	expect(
+		screen.getByText("Parede ou porta fechada bloqueia o movimento."),
+	).toBeTruthy();
+	expect(screen.getByText("4,5 m")).toBeTruthy();
+	expect(update).not.toHaveBeenCalled();
+	act(() => useVTTStore.setState({ walls: [{ ...door, isOpen: true }] }));
+	fireEvent.click(screen.getByRole("button", { name: "Toque no destino" }));
+	expect(update).not.toHaveBeenCalled();
+	act(() => useVTTStore.setState({ walls: [door] }));
+	expect(
+		screen.queryByRole("button", { name: "Confirmar movimento" }),
+	).toBeNull();
+	act(() => useVTTStore.setState({ walls: [{ ...door, isOpen: true }] }));
+
+	fireEvent.click(screen.getByRole("button", { name: "Confirmar movimento" }));
+	expect(update).toHaveBeenCalledExactlyOnceWith(
+		"hero",
+		expect.objectContaining({ x: 450, y: 150 }),
+	);
 });
