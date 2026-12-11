@@ -99,16 +99,17 @@ const models: Record<StudioFurnitureKind, Part[]> = {
 		piece("stone", 0.33, 0.07, -0.35, 0.22, 0.14, 0.21, "rock"),
 	],
 	chest: [
-		piece("wood", 0, 0.164, 0, 0.96, 0.32, 0.61),
-		piece("oak", 0, 0.34, 0, 0.99, 0.14, 0.63),
-		piece("oak", 0, 0.43, 0, 0.93, 0.088, 0.49),
-		...[-0.31, 0.31].flatMap((x) => [
-			piece("iron", x, 0.457, 0, 0.06, 0.055, 0.49),
-			piece("iron", x, 0.205, 0.315, 0.06, 0.392, 0.03),
-			piece("iron", x, 0.205, -0.315, 0.06, 0.392, 0.03),
+		piece("wood", 0, 0.04, 0, 0.96, 0.08, 0.61),
+		...[-1, 1].flatMap((side) => [
+			piece("oak", 0, 0.198, side * 0.276, 0.96, 0.25, 0.06),
+			piece("wood", side * 0.442, 0.198, 0, 0.076, 0.25, 0.51),
 		]),
-		piece("brass", 0, 0.3, 0.328, 0.14, 0.15, 0.034),
-		piece("wood", 0, 0.292, 0.35, 0.033, 0.049, 0.016),
+		...[-0.31, 0.31].flatMap((x) => [
+			piece("iron", x, 0.165, 0.312, 0.06, 0.33, 0.019),
+			piece("iron", x, 0.165, -0.312, 0.06, 0.33, 0.019),
+		]),
+		piece("brass", 0, 0.258, 0.328, 0.14, 0.095, 0.031),
+		piece("wood", 0, 0.249, 0.35, 0.033, 0.043, 0.016),
 	],
 	barrels: [
 		...barrel(-0.21, 0.04, 0.5),
@@ -147,6 +148,36 @@ const models: Record<StudioFurnitureKind, Part[]> = {
 	],
 };
 
+// Lid coordinates share the chest's local axes. The hinge sits along its back edge.
+const chestHinge = new THREE.Matrix4().makeTranslation(0, 0.32, -0.3);
+const inverseHinge = chestHinge.clone().invert();
+const chestLid = [
+	piece("oak", 0, 0.36, 0, 0.99, 0.107, 0.63),
+	piece("oak", 0, 0.435, 0, 0.93, 0.078, 0.49),
+	...[-0.31, 0.31].map((x) => piece("iron", x, 0.463, 0, 0.06, 0.045, 0.49)),
+	piece("brass", 0, 0.35, 0.327, 0.12, 0.08, 0.028),
+];
+
+type FurnitureBatch = {
+	geometry: THREE.BufferGeometry;
+	material: THREE.Material;
+	instances: { matrix: THREE.Matrix4; finish: Finish }[];
+	dynamic: boolean;
+	mesh?: THREE.InstancedMesh;
+};
+
+type LidPart = { batch: FurnitureBatch; index: number; local: THREE.Matrix4 };
+type Chest = {
+	key: string;
+	anchor: THREE.Matrix4;
+	lid: LidPart[];
+	progress: number;
+};
+
+function furniturePointKey({ x, y }: WallPoint) {
+	return `${x.toFixed(5)},${y.toFixed(5)}`;
+}
+
 export function mountStudioFurniture(
 	scene: THREE.Scene,
 	items: readonly StudioFurniture[],
@@ -162,68 +193,143 @@ export function mountStudioFurniture(
 		matte: new THREE.MeshStandardMaterial({ roughness: 0.91 }),
 		metal: new THREE.MeshStandardMaterial({ roughness: 0.46, metalness: 0.52 }),
 	};
-	const batches = new Map<
-		string,
-		{
-			geometry: THREE.BufferGeometry;
-			material: THREE.Material;
-			instances: { matrix: THREE.Matrix4; finish: Finish }[];
-		}
+	const batches = new Map<string, FurnitureBatch>();
+	const chests: Chest[] = [];
+	const movingLids = new Map<
+		Chest,
+		{ from: number; to: number; started: number }
 	>();
 	const anchor = new THREE.Object3D();
 	const part = new THREE.Object3D();
+	const rotation = new THREE.Matrix4();
+	const world = new THREE.Matrix4();
+	const scratch = new THREE.Matrix4();
+
+	function addPart(
+		{ form, finish, at, size, roll }: Part,
+		dynamic: boolean,
+	): LidPart {
+		const metallic = finish === "iron" || finish === "brass";
+		const key = `${form}-${metallic ? "metal" : "matte"}-${dynamic ? "lid" : "fixed"}`;
+		let batch = batches.get(key);
+		if (!batch) {
+			batch = {
+				geometry: geometries[form],
+				material: metallic ? materials.metal : materials.matte,
+				instances: [],
+				dynamic,
+			};
+			batches.set(key, batch);
+		}
+		part.position.set(...at);
+		part.scale.set(...size);
+		part.rotation.z = roll;
+		part.updateMatrix();
+		const index = batch.instances.length;
+		batch.instances.push({
+			matrix: new THREE.Matrix4().multiplyMatrices(anchor.matrix, part.matrix),
+			finish,
+		});
+		return { batch, index, local: dynamic ? part.matrix.clone() : part.matrix };
+	}
+
 	for (const item of items) {
 		anchor.position.copy(project(item.point));
 		anchor.rotation.y = -THREE.MathUtils.degToRad(item.angle);
 		anchor.scale.setScalar(item.size * worldScale);
 		anchor.updateMatrix();
-		for (const { form, finish, at, size, roll } of models[item.kind]) {
-			const metallic = finish === "iron" || finish === "brass";
-			const key = form + (metallic ? "-metal" : "-matte");
-			let batch = batches.get(key);
-			if (!batch) {
-				batch = {
-					geometry: geometries[form],
-					material: metallic ? materials.metal : materials.matte,
-					instances: [],
-				};
-				batches.set(key, batch);
-			}
-			part.position.set(...at);
-			part.scale.set(...size);
-			part.rotation.z = roll;
-			part.updateMatrix();
-			batch.instances.push({
-				matrix: new THREE.Matrix4().multiplyMatrices(
-					anchor.matrix,
-					part.matrix,
-				),
-				finish,
+		for (const shape of models[item.kind]) addPart(shape, false);
+		if (item.kind === "chest") {
+			chests.push({
+				key: furniturePointKey(item.point),
+				anchor: anchor.matrix.clone(),
+				lid: chestLid.map((shape) => addPart(shape, true)),
+				progress: 0,
 			});
 		}
 	}
-	const meshes = [...batches.values()].map(
-		({ geometry, material, instances }) => {
-			const mesh = new THREE.InstancedMesh(
-				geometry,
-				material,
-				instances.length,
-			);
-			const color = new THREE.Color();
-			instances.forEach(({ matrix, finish }, index) => {
-				mesh.setMatrixAt(index, matrix);
-				mesh.setColorAt(index, color.set(palette[finish]));
-			});
-			mesh.castShadow = mesh.receiveShadow = true;
-			scene.add(mesh);
-			return mesh;
-		},
-	);
+
+	for (const batch of batches.values()) {
+		const { geometry, material, instances, dynamic } = batch;
+		const mesh = new THREE.InstancedMesh(geometry, material, instances.length);
+		const color = new THREE.Color();
+		instances.forEach(({ matrix, finish }, index) => {
+			mesh.setMatrixAt(index, matrix);
+			mesh.setColorAt(index, color.set(palette[finish]));
+		});
+		mesh.castShadow = mesh.receiveShadow = true;
+		if (dynamic) {
+			mesh.name = "studio-chest-lids";
+			mesh.frustumCulled = false;
+			mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+		}
+		scene.add(mesh);
+		batch.mesh = mesh;
+	}
+
+	function pose(chest: Chest, progress: number) {
+		chest.progress = progress;
+		rotation.makeRotationX(-Math.PI * 0.55 * progress);
+		world
+			.copy(chest.anchor)
+			.multiply(chestHinge)
+			.multiply(rotation)
+			.multiply(inverseHinge);
+		for (const { batch, index, local } of chest.lid) {
+			if (!batch.mesh) continue;
+			batch.mesh.setMatrixAt(index, scratch.multiplyMatrices(world, local));
+			batch.mesh.instanceMatrix.needsUpdate = true;
+		}
+	}
+
 	return {
+		setOpenChests(
+			points: readonly WallPoint[],
+			time: number,
+			animate: boolean,
+		) {
+			const open = new Set(points.map(furniturePointKey));
+			let moved = false;
+			for (const chest of chests) {
+				const target = open.has(chest.key) ? 1 : 0;
+				if ((movingLids.get(chest)?.to ?? chest.progress) === target) continue;
+				if (animate)
+					movingLids.set(chest, {
+						from: chest.progress,
+						to: target,
+						started: time,
+					});
+				else {
+					movingLids.delete(chest);
+					pose(chest, target);
+					moved = true;
+				}
+			}
+			return moved;
+		},
+		tick(time: number) {
+			if (!movingLids.size) return false;
+			for (const [chest, { from, to, started }] of movingLids) {
+				const progress = THREE.MathUtils.clamp((time - started) / 190, 0, 1);
+				pose(
+					chest,
+					THREE.MathUtils.lerp(
+						from,
+						to,
+						THREE.MathUtils.smoothstep(progress, 0, 1),
+					),
+				);
+				if (progress === 1) movingLids.delete(chest);
+			}
+			return true;
+		},
+		get animating() {
+			return movingLids.size > 0;
+		},
 		dispose() {
-			for (const mesh of meshes) {
-				mesh.removeFromParent();
-				mesh.dispose();
+			for (const { mesh } of batches.values()) {
+				mesh?.removeFromParent();
+				mesh?.dispose();
 			}
 			for (const resource of [
 				...Object.values(geometries),

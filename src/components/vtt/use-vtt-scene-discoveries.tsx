@@ -13,6 +13,7 @@ import { studioPaintedFogCoverage } from "@/components/vtt-v2/studio-fog-mask";
 import { DISCOVERY_KIND_LABELS, discoveryKind } from "@/lib/vtt/discovery-kind";
 import {
 	isMissingDiscoveries,
+	loadOpenChestPoints,
 	loadPlayerDiscoveries,
 	loadStaffDiscoveries,
 	type PlayerDiscovery,
@@ -45,6 +46,7 @@ export function useVTTSceneDiscoveries({
 	walls,
 	fogPaths,
 	visionSource,
+	showChests = false,
 	selectTool,
 }: {
 	enabled: boolean;
@@ -54,9 +56,17 @@ export function useVTTSceneDiscoveries({
 	walls: readonly VTTWall[];
 	fogPaths?: readonly VTTFogPath[];
 	visionSource?: VisionSource;
+	showChests?: boolean;
 	selectTool: boolean;
 }) {
 	const [version, setVersion] = useState(0);
+	const [chestVersion, setChestVersion] = useState(0);
+	const [chests, setChests] = useState<{
+		points: readonly WallPoint[];
+		version: number;
+	}>();
+	const [heldChestPoints, setHeldChestPoints] =
+		useState<readonly WallPoint[]>();
 	const [data, setData] = useState<ReadState | null>(null);
 	const [libraryOpen, setLibraryOpen] = useState(false);
 	const [placing, setPlacing] = useState(false);
@@ -78,12 +88,40 @@ export function useVTTSceneDiscoveries({
 		[fogEnabled, relevantFog],
 	);
 	const refresh = useCallback(() => setVersion((count) => count + 1), []);
+
+	const refreshChests = useCallback(
+		() => setChestVersion((count) => count + 1),
+		[],
+	);
 	const sceneId = scene.id;
 
 	useEffect(() => {
 		if (enabled)
-			return subscribeSceneDiscoveries(sceneId, staff, tokenId, refresh);
-	}, [enabled, sceneId, staff, tokenId, refresh]);
+			return subscribeSceneDiscoveries(
+				sceneId,
+				staff,
+				tokenId,
+				refresh,
+				showChests ? refreshChests : undefined,
+			);
+	}, [enabled, sceneId, staff, tokenId, refresh, showChests, refreshChests]);
+
+	useEffect(() => {
+		if (!enabled || !showChests) return;
+		const controller = new AbortController();
+		void loadOpenChestPoints(sceneId, controller.signal)
+			.then((points) => {
+				if (!controller.signal.aborted)
+					setChests({ points, version: chestVersion });
+			})
+			.catch(() => {});
+		return () => controller.abort();
+	}, [enabled, showChests, sceneId, chestVersion]);
+
+	function inspect(entry: PlayerDiscovery) {
+		setHeldChestPoints(chests?.points);
+		setInspection(entry);
+	}
 
 	useEffect(() => {
 		if (!enabled) return;
@@ -185,7 +223,7 @@ export function useVTTSceneDiscoveries({
 								id: entry.id,
 								point: worldPoint(entry.position),
 								label: `Inspecionar ${entry.label}`,
-								onInspect: () => setInspection(entry),
+								onInspect: () => inspect(entry),
 							},
 						]
 					: [],
@@ -335,7 +373,7 @@ export function useVTTSceneDiscoveries({
 										key={entry.id}
 										onClick={() => {
 											setLibraryOpen(false);
-											setInspection(entry);
+											inspect(entry);
 										}}
 									>
 										{entry.card?.title}
@@ -369,10 +407,23 @@ export function useVTTSceneDiscoveries({
 						hiddenByFog={inspectionHidden}
 						entry={inspection}
 						onClose={() => setInspection(null)}
-						onResolved={refresh}
+						onResolved={() => {
+							refresh();
+							if (showChests) refreshChests();
+						}}
 					/>
 				)}
 			</>
 		) : null;
-	return { markers, ui, place, isPlacing };
+	return {
+		markers,
+		ui,
+		place,
+		isPlacing,
+		openChestPoints: showChests
+			? inspection
+				? heldChestPoints
+				: chests?.points
+			: undefined,
+	};
 }

@@ -285,4 +285,60 @@ begin
 	end if;
 end $$;
 
+reset role;
+update public.vtt_scenes
+set studio_furniture = '[
+	{"kind":"altar","point":{"x":0.25,"y":0.20},"size":0.08,"angle":0},
+	{"kind":"chest","point":{"x":0.28,"y":0.20},"size":0.08,"angle":0}
+]'::jsonb
+where id = '00000000-0000-0000-0000-000000000212';
+insert into public.vtt_scene_discoveries (
+	id, scene_id, x_ratio, y_ratio, kind, label, skill, difficulty, title, body, reward_name
+) values (
+	'00000000-0000-0000-0000-000000000235', '00000000-0000-0000-0000-000000000212',
+	.28, .20, 'treasure', 'Baú do corredor', 'Investigação', 13, 'Tesouro privado', 'Conteúdo privado.', 'Pérola'
+);
+
+set local role authenticated;
+do $$
+declare
+	s constant uuid := '00000000-0000-0000-0000-000000000212';
+	t constant uuid := '00000000-0000-0000-0000-000000000222';
+	d constant uuid := '00000000-0000-0000-0000-000000000235';
+	before_open bigint;
+begin
+	if public.vtt_scene_open_chests(s) is distinct from '[]'::jsonb then
+		raise exception 'Um baú foi aberto antes do sucesso ou um tesouro sem baú vazou.';
+	end if;
+	select revision into before_open from public.vtt_scene_discovery_revisions where scene_id = s;
+	perform public.vtt_attempt_discovery(s, d, t, 18);
+	if (select revision from public.vtt_scene_discovery_revisions where scene_id = s) <= before_open then
+		raise exception 'A abertura não notificou os demais participantes.';
+	end if;
+end $$;
+
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-000000000202';
+do $$
+begin
+	if public.vtt_scene_open_chests('00000000-0000-0000-0000-000000000212')
+		is distinct from '[{"x":0.28,"y":0.2}]'::jsonb then
+		raise exception 'Outro jogador deveria receber só a posição pública do baú aberto.';
+	end if;
+end $$;
+
+reset role;
+update public.vtt_scenes set is_active = false where id = '00000000-0000-0000-0000-000000000212';
+set local role authenticated;
+do $$
+declare s constant uuid := '00000000-0000-0000-0000-000000000212';
+begin
+	if public.vtt_scene_open_chests(s) is distinct from '[]'::jsonb then
+		raise exception 'O jogador recebeu o estado do baú de uma cena inativa.';
+	end if;
+	perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000201', true);
+	if public.vtt_scene_open_chests(s) is distinct from '[{"x":0.28,"y":0.2}]'::jsonb then
+		raise exception 'O mestre perdeu o estado do baú ao preparar uma cena inativa.';
+	end if;
+end $$;
+
 rollback;

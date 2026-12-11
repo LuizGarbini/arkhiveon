@@ -140,6 +140,30 @@ export async function loadStaffDiscoveries(
 	return data;
 }
 
+export async function loadOpenChestPoints(
+	sceneId: string,
+	signal: AbortSignal,
+) {
+	const { data, error } = await connected()
+		.rpc("vtt_scene_open_chests", { p_scene_id: sceneId })
+		.abortSignal(signal);
+	if (error) throw error;
+	if (!Array.isArray(data)) return [];
+	return data.flatMap((item) => {
+		const point = jsonObject(item);
+		const x = point?.x;
+		const y = point?.y;
+		return typeof x === "number" &&
+			x >= 0 &&
+			x <= 1 &&
+			typeof y === "number" &&
+			y >= 0 &&
+			y <= 1
+			? [{ x, y }]
+			: [];
+	});
+}
+
 export async function loadPlayerDiscoveries(
 	sceneId: string,
 	tokenId: string | undefined,
@@ -227,6 +251,7 @@ export function subscribeSceneDiscoveries(
 	staff: boolean,
 	tokenId: string | undefined,
 	refresh: () => void,
+	onSceneRevision?: () => void,
 ) {
 	const client = getSupabase();
 	if (!client) return;
@@ -240,7 +265,10 @@ export function subscribeSceneDiscoveries(
 				table: "vtt_scene_discovery_revisions",
 				filter: `scene_id=eq.${sceneId}`,
 			},
-			refresh,
+			() => {
+				refresh();
+				onSceneRevision?.();
+			},
 		);
 	if (!staff) {
 		channel.on(
@@ -270,7 +298,10 @@ export function subscribeSceneDiscoveries(
 		);
 	}
 	channel.subscribe((status) => {
-		if (status === "SUBSCRIBED") refresh();
+		if (status === "SUBSCRIBED") {
+			refresh();
+			onSceneRevision?.();
+		}
 	});
 	return () => {
 		void client.removeChannel(channel);

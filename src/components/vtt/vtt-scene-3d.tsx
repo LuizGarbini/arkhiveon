@@ -277,8 +277,19 @@ export function VTTScene3D({
 		walls,
 		fogPaths: fog?.paths,
 		visionSource: vision.sources.find(({ id }) => id === activeToken?.id),
+		showChests: Boolean(
+			scene.studioFurniture?.some(({ kind }) => kind === "chest"),
+		),
 		selectTool: tool === "select",
 	});
+	const openChests = useMemo(
+		() =>
+			discoveries.openChestPoints?.map(({ x, y }) => ({
+				x: x * (scene.width * scene.mapScale),
+				y: y * (scene.height * scene.mapScale),
+			})),
+		[discoveries.openChestPoints, scene.width, scene.height, scene.mapScale],
+	);
 	const canAct =
 		activeToken &&
 		canControlVTTToken(activeToken, userId, isGM || isCoGM, characterOwners);
@@ -797,6 +808,7 @@ export function VTTScene3D({
 					tacticalGrid={tacticalGrid}
 					fog={fog}
 					discoveries={discoveries.markers}
+					openChests={openChests}
 					pings={pings}
 					rulers={rulers}
 					onMeasurePointer={

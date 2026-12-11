@@ -22,16 +22,30 @@ const api = vi.hoisted(() => ({
 	save: vi.fn(),
 	attempt: vi.fn(),
 	claim: vi.fn(),
+	chests: vi.fn(),
+	onRevision: null as (() => void) | null,
 }));
 vi.mock("@/lib/vtt/discovery-sync", () => ({
 	loadStaffDiscoveries: api.staff,
+	loadOpenChestPoints: api.chests,
 	loadPlayerDiscoveries: api.player,
 	saveSceneDiscovery: api.save,
 	attemptSceneDiscovery: api.attempt,
 	claimDiscoveryReward: api.claim,
 	removeSceneDiscovery: vi.fn(),
 	isMissingDiscoveries: () => false,
-	subscribeSceneDiscoveries: () => () => {},
+	subscribeSceneDiscoveries: (
+		_scene: string,
+		_staff: boolean,
+		_token: unknown,
+		_refresh: unknown,
+		onRevision?: () => void,
+	) => {
+		api.onRevision = onRevision ?? null;
+		return () => {
+			api.onRevision = null;
+		};
+	},
 }));
 vi.mock("@/components/vtt-v2/studio-dice-tray", () => ({
 	default: ({ onSettle }: { onSettle: () => void }) => (
@@ -95,12 +109,14 @@ function Board({
 	map = scene,
 	fogPaths,
 	visionSource,
+	showChests,
 }: {
 	staff?: boolean;
 	actor?: VTTToken;
 	map?: VTTScene;
 	fogPaths?: readonly VTTFogPath[];
 	visionSource?: VisionSource;
+	showChests?: boolean;
 }) {
 	const discovery = useVTTSceneDiscoveries({
 		enabled: true,
@@ -110,6 +126,7 @@ function Board({
 		walls: NO_WALLS,
 		fogPaths,
 		visionSource,
+		showChests,
 		selectTool: true,
 	});
 	return (
@@ -122,6 +139,9 @@ function Board({
 					{marker.label} {marker.point.x},{marker.point.y}
 				</button>
 			))}
+			{showChests && (
+				<output>{discovery.openChestPoints?.length ?? 0} baús abertos</output>
+			)}
 			{discovery.ui}
 		</>
 	);
@@ -434,4 +454,22 @@ it("revela a consequência da armadilha em vez de tratar a falha como um baú va
 	expect(
 		screen.queryByRole("button", { name: "Guardar no inventário" }),
 	).toBeNull();
+});
+
+it("sincroniza um baú aberto por outra pessoa sem antecipar o resultado da inspeção", async () => {
+	api.player.mockResolvedValue([entry]);
+	api.chests.mockResolvedValue([]);
+	render(<Board showChests />);
+	expect(screen.getByText("0 baús abertos")).toBeTruthy();
+	fireEvent.click(
+		await screen.findByRole("button", { name: /Inspecionar Baú/ }),
+	);
+	api.chests.mockResolvedValue([{ x: 0.25, y: 0.52 }]);
+	act(() => api.onRevision?.());
+	await waitFor(() => expect(api.chests).toHaveBeenCalledTimes(2));
+	expect(screen.getByText("0 baús abertos")).toBeTruthy();
+	fireEvent.keyDown(screen.getByRole("dialog", { name: "Baú" }), {
+		key: "Escape",
+	});
+	expect(await screen.findByText("1 baús abertos")).toBeTruthy();
 });

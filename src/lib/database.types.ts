@@ -2042,6 +2042,10 @@ export type Database = {
 			[_ in never]: never;
 		};
 		Functions: {
+			vtt_scene_open_chests: {
+				Args: { p_scene_id: string };
+				Returns: Json;
+			};
 			vtt_discoveries_for_player: {
 				Args: { p_scene_id: string; p_token_id?: string };
 				Returns: Json;

@@ -84,6 +84,7 @@ type BoardState = {
 	rulers?: readonly StudioRuler[];
 	onMeasurePointer?: StudioRulerPointer;
 	discoveries?: readonly StudioDiscoveryMarker[];
+	openChests?: readonly WallPoint[];
 	discoveryOpen?: boolean;
 };
 type CameraPose = {
@@ -449,7 +450,9 @@ function mountBoard(
 		if (time - lastPaint > 31) {
 			lastPaint = time;
 			const moved = motion.size > 0;
-			if (moved || swinging.size) renderer.shadowMap.needsUpdate = true;
+			const lidsMoved = furniture?.tick(time);
+			if (moved || swinging.size || lidsMoved)
+				renderer.shadowMap.needsUpdate = true;
 			for (const [id, move] of motion) {
 				const progress = Math.min(
 					1,
@@ -502,6 +505,7 @@ function mountBoard(
 			visible &&
 			(environment ||
 				swinging.size ||
+				furniture?.animating ||
 				showImpact ||
 				motion.size ||
 				studioAreas.animating ||
@@ -542,6 +546,14 @@ function mountBoard(
 				},
 			);
 	function update(state: BoardState) {
+		if (state.openChests && state.openChests !== current?.openChests) {
+			const moved = furniture?.setOpenChests(
+				state.openChests,
+				performance.now(),
+				Boolean(current?.openChests) && !reducedMotion,
+			);
+			if (moved) renderer.shadowMap.needsUpdate = true;
+		}
 		if (state.fog !== current?.fog) {
 			if (state.fog) {
 				fog ??= mountStudioFog(
