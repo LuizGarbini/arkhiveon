@@ -18,6 +18,7 @@ import {
 	turnRingTokenId,
 	setInitiative as withInitiative,
 } from "./combat";
+import { tokenSheetCharacter } from "./token-sheet";
 import type { VTTToken } from "./types";
 import { useVTTStore } from "./vtt-store";
 
@@ -78,7 +79,10 @@ export interface CombatState {
 		round: number | null,
 		turnId: string | null,
 	) => void;
-	addSelected: (rng?: () => number) => Promise<boolean>;
+	addSelected: (
+		mode?: "sheet" | "roll",
+		rng?: () => number,
+	) => Promise<boolean>;
 	removeCombatant: (id: string) => Promise<boolean>;
 	setInitiative: (id: string, value: number | null) => Promise<boolean>;
 	reorder: (fromId: string, toId: string) => Promise<boolean>;
@@ -196,11 +200,15 @@ function toInsert(sceneId: string, combatant: Combatant): CombatantInsert {
 }
 
 function sheetFor(tokenId: string): InitiativeSheet | null {
-	const token = useVTTStore.getState().tokens.find((t) => t.id === tokenId);
-	if (!token?.characterId) return null;
-	const character = useRPGStore
-		.getState()
-		.characters.find((c) => c.id === token.characterId);
+	const board = useVTTStore.getState();
+	const token = board.tokens.find((item) => item.id === tokenId);
+	if (!token) return null;
+	const clone = token.hasIndependentSheet
+		? board.tokenSheets?.[tokenId]
+		: undefined;
+	const character = token.hasIndependentSheet
+		? clone && tokenSheetCharacter(clone)
+		: useRPGStore.getState().characters.find((c) => c.id === token.characterId);
 	if (!character) return null;
 	// Com os itens equipados (anel de iniciativa, luvas de Destreza…). Fora do
 	// D&D 5e não há vínculo de itens e o resultado é o valor salvo.
@@ -295,8 +303,15 @@ function tokensToAdd(state: CombatState): VTTToken[] {
 	const picked: VTTToken[] = [];
 	for (const id of vtt.selectedTokenIds) {
 		const token = vtt.tokens.find((t) => t.id === id);
-		if (!token || token.sceneId !== sceneId || have.has(id)) continue;
+		if (
+			!token ||
+			token.sceneId !== sceneId ||
+			token.layer === "map" ||
+			have.has(id)
+		)
+			continue;
 		picked.push(token);
+		have.add(id);
 	}
 	return picked;
 }
@@ -365,7 +380,7 @@ export const useCombatStore = create<CombatState>((set, get) => ({
 		if (state.round === round && state.turnId === turnId) return;
 		set({ round, turnId });
 	},
-	addSelected: async (rng = Math.random) => {
+	addSelected: async (mode = "sheet", rng = Math.random) => {
 		if (!canWrite()) return false;
 		const state = get();
 		const sceneId = state.sceneId;
@@ -383,7 +398,7 @@ export const useCombatStore = create<CombatState>((set, get) => ({
 			dex: null,
 			sortKey: ++sort,
 		}));
-		const rolled = rollAllInitiative(drafted, sheetFor, rng);
+		const rolled = rollAllInitiative(drafted, sheetFor, rng, mode);
 		const prev = snapshot(state);
 		return commit(
 			prev,

@@ -8,6 +8,7 @@ import {
 	waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Json } from "@/lib/database.types";
 import { characterDefaults, useRPGStore } from "@/lib/store";
 import type { Character } from "@/lib/store/types";
 import type { VTTToken } from "@/lib/vtt/types";
@@ -267,6 +268,7 @@ beforeEach(() => {
 		activeSceneId: "scene-1",
 		tokens: [],
 		selectedTokenIds: [],
+		tokenSheets: {},
 		activeTool: "select",
 		showRosterDrawer: false,
 	});
@@ -331,6 +333,63 @@ describe("painel de combate", () => {
 		const ordered = selectOrderedCombatants(useCombatStore.getState());
 		expect(selectOrderedCombatants(useCombatStore.getState())).toBe(ordered);
 		expect(ordered.map((c) => c.tokenId)).toEqual(["tok-lia", "tok-goblin"]);
+	});
+
+	it("rola d20 e adiciona a seleção de uma vez, usando a iniciativa da ficha independente", async () => {
+		const random = vi.spyOn(Math, "random").mockReturnValue(0.5);
+		try {
+			db.combatants = [row("c-vigia", "tok-vigia", 23, 16, 0)];
+			useRPGStore.setState({
+				characters: [character("char-lia", 4, 18)],
+			});
+			useVTTStore.setState({
+				tokens: [
+					token({ id: "tok-lia", name: "Lia", characterId: "char-lia" }),
+					token({
+						id: "tok-clone",
+						name: "Clone",
+						characterId: "char-lia",
+						hasIndependentSheet: true,
+					}),
+					token({ id: "tok-goblin", name: "Goblin" }),
+					token({ id: "tok-vigia", name: "Vigia" }),
+					token({ id: "tok-mesa", name: "Mesa", layer: "map" }),
+				],
+				tokenSheets: {
+					"tok-clone": {
+						token_id: "tok-clone",
+						scene_id: "scene-1",
+						data: character("tok-clone", -2, 6) as unknown as Json,
+						updated_at: "2026-12-11T00:00:00Z",
+					},
+				},
+				selectedTokenIds: [
+					"tok-lia",
+					"tok-clone",
+					"tok-goblin",
+					"tok-vigia",
+					"tok-mesa",
+				],
+			});
+			render(<VTTCombatPanel />);
+			fireEvent.click(
+				await screen.findByRole("button", { name: "Rolar d20 e adicionar" }),
+			);
+			await waitFor(() => expect(useCombatStore.getState().busy).toBe(false));
+			expect(db.inserts).toBe(1);
+			expect(
+				selectOrderedCombatants(useCombatStore.getState()).map(
+					({ tokenId, initiative, dex }) => [tokenId, initiative, dex],
+				),
+			).toEqual([
+				["tok-vigia", 23, 16],
+				["tok-lia", 15, 18],
+				["tok-goblin", 11, null],
+				["tok-clone", 9, 6],
+			]);
+		} finally {
+			random.mockRestore();
+		}
 	});
 
 	it("jogador vê a ordem e a vez do mestre, sem botões de escrita", async () => {

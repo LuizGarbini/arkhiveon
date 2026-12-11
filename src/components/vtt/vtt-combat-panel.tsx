@@ -140,8 +140,8 @@ function CombatPanelContent() {
 	);
 	const canAdd = selectedTokenIds.some((id) => {
 		if (inCombat.has(id)) return false;
-		const token = tokens.find((item) => item.id === id);
-		return Boolean(token && token.sceneId === sceneId);
+		const token = tokenById.get(id);
+		return Boolean(token && token.sceneId === sceneId && token.layer !== "map");
 	});
 	const activeId = isGM
 		? turnId
@@ -234,16 +234,38 @@ function CombatPanelContent() {
 				<p className="text-sm text-muted-foreground">Vez do mestre</p>
 			)}
 			{isGM && (
-				<Button
-					type="button"
-					className="h-11 min-h-11 w-full"
-					disabled={!canAdd || busy}
-					onClick={() => {
-						void useCombatStore.getState().addSelected();
-					}}
-				>
-					Adicionar selecionados
-				</Button>
+				<div className="flex flex-wrap gap-2">
+					<Button
+						type="button"
+						size="touch"
+						variant="outline"
+						className="flex-1"
+						disabled={!canAdd || busy}
+						onClick={() => void useCombatStore.getState().addSelected()}
+					>
+						Adicionar selecionados
+					</Button>
+					<Tooltip>
+						<TooltipTrigger
+							render={
+								<Button
+									type="button"
+									size="touch"
+									className="flex-1"
+									disabled={!canAdd || busy}
+									onClick={() =>
+										void useCombatStore.getState().addSelected("roll")
+									}
+								/>
+							}
+						>
+							Rolar d20 e adicionar
+						</TooltipTrigger>
+						<TooltipContent>
+							Rola um d20 por token e soma o bônus de iniciativa da ficha.
+						</TooltipContent>
+					</Tooltip>
+				</div>
 			)}
 			{rows.length === 0 ? (
 				<div className="flex flex-1 flex-col items-center justify-center gap-2 px-3 py-8 text-center">
