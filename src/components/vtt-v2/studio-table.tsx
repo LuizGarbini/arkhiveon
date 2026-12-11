@@ -45,6 +45,7 @@ import { StudioTableBoard } from "./studio-table-board";
 import {
 	createCryptTable,
 	createImportedTable,
+	createTavernTable,
 	createTowerTable,
 	rollStudioDice,
 	type StudioTableScene,
@@ -182,8 +183,19 @@ export default function StudioTable({
 		setZoom(1);
 		setCard(false);
 		setMode("play");
-		setView(next.theme === "crypt" ? "three" : "plan");
-		setNotice(startEncounter ? "Abra o portão para entrar na cripta." : "");
+		setView(next.theme ? "three" : "plan");
+		setNotice(
+			startEncounter && next.theme === "crypt"
+				? "Abra o portão para entrar na cripta."
+				: "",
+		);
+	}
+
+	function resetEncounter() {
+		openSample(
+			scene.theme === "tavern" ? createTavernTable() : createCryptTable(),
+			true,
+		);
 	}
 
 	function chooseMode(next: "play" | "build") {
@@ -528,6 +540,15 @@ export default function StudioTable({
 						<Button
 							type="button"
 							size="touch"
+							variant={scene.theme === "tavern" ? "secondary" : "ghost"}
+							aria-pressed={scene.theme === "tavern"}
+							onClick={() => openSample(createTavernTable())}
+						>
+							Estalagem da Lanterna Baixa
+						</Button>
+						<Button
+							type="button"
+							size="touch"
 							variant={!imported && !scene.theme ? "secondary" : "ghost"}
 							aria-pressed={!imported && !scene.theme}
 							onClick={() => openSample(createTowerTable())}
@@ -624,9 +645,7 @@ export default function StudioTable({
 							<p className="text-xs text-muted-foreground">
 								{imported
 									? "Planta importada neste navegador"
-									: scene.theme === "crypt"
-										? "Vestíbulo, galeria e salão funerário"
-										: "The Night Blade · Planta de Chris Wilson (CC0)"}
+									: scene.description}
 							</p>
 						</div>
 						{onSendScene && (
@@ -696,7 +715,7 @@ export default function StudioTable({
 							>
 								<Grid2X2 /> Grade
 							</Button>
-							{grid && scene.theme !== "crypt" && (
+							{grid && !scene.theme && (
 								<>
 									<Button
 										type="button"
@@ -792,7 +811,7 @@ export default function StudioTable({
 					aria-label="Ações e histórico"
 					className="min-w-0 space-y-4 rounded-xl border border-border/70 bg-card p-3 sm:p-4"
 				>
-					{scene.theme === "crypt" &&
+					{scene.theme &&
 						mode === "play" &&
 						(visibleEncounter ? (
 							<StudioEncounterPanel
@@ -805,14 +824,14 @@ export default function StudioTable({
 								onAction={chooseAction}
 								onAdvance={nextCombatTurn}
 								onConfirm={confirmAttack}
-								onReset={() => openSample(createCryptTable(), true)}
+								onReset={resetEncounter}
 							/>
 						) : (
 							<Button
 								type="button"
 								size="touch"
 								className="w-full"
-								onClick={() => openSample(createCryptTable(), true)}
+								onClick={resetEncounter}
 							>
 								Iniciar encontro
 							</Button>
@@ -859,8 +878,13 @@ export default function StudioTable({
 												variant="ghost"
 												onClick={() => flipDoor(door.id)}
 											>
-												<DoorOpen /> {door.isOpen ? "Fechar" : "Abrir"} entrada{" "}
-												{index + 1}
+												<DoorOpen /> {door.isOpen ? "Fechar" : "Abrir"}{" "}
+												{scene.theme === "tavern" && door.id === "tavern-pantry"
+													? "despensa"
+													: scene.theme === "tavern" &&
+															door.id === "tavern-guest"
+														? "quarto"
+														: `entrada ${index + 1}`}
 											</Button>
 										))}
 								</div>
@@ -879,18 +903,27 @@ export default function StudioTable({
 							aria-expanded={card}
 							onClick={() => setCard(!card)}
 						>
-							<ScrollText /> {card ? "Fechar carta" : "Abrir carta da vigia"}
+							<ScrollText />{" "}
+							{card
+								? "Fechar carta"
+								: scene.theme === "tavern"
+									? "Abrir bilhete do estalajadeiro"
+									: "Abrir carta da vigia"}
 						</Button>
 						{card && (
 							<article className="rounded-lg border border-amber-400/25 bg-amber-400/8 p-3">
 								<p className="text-xs font-medium text-amber-300">
 									Carta encontrada
 								</p>
-								<h3 className="mt-1 font-display text-lg">À próxima vigia</h3>
+								<h3 className="mt-1 font-display text-lg">
+									{scene.theme === "tavern"
+										? "A última entrega"
+										: "À próxima vigia"}
+								</h3>
 								<p className="mt-1.5 text-sm leading-relaxed text-foreground/85">
-									Se a lanterna da torre apagar antes do amanhecer, procure o
-									ferrolho solto na entrada. Passe em silêncio. Alguém ainda
-									responde do lado de dentro.
+									{scene.theme === "tavern"
+										? "Guarde o caixote junto aos barris da despensa. Se alguém perguntar pelo quarto do fundo, diga que a chave ficou com a viúva do cais."
+										: "Se a lanterna da torre apagar antes do amanhecer, procure o ferrolho solto na entrada. Passe em silêncio. Alguém ainda responde do lado de dentro."}
 								</p>
 							</article>
 						)}

@@ -112,8 +112,11 @@ export function StudioTableBoard({
 		<div className="max-h-[52dvh] overflow-auto rounded-xl border border-border/70 bg-background">
 			<div
 				ref={board}
-				className="relative isolate overflow-hidden"
-				style={{ aspectRatio: scene.width / height, width: `${zoom * 100}%` }}
+				className="relative isolate mx-auto overflow-hidden"
+				style={{
+					aspectRatio: scene.width / height,
+					width: `calc(min(100%, ${(52 * scene.width) / height}dvh - ${(2 * scene.width) / height}px) * ${zoom})`,
+				}}
 			>
 				<svg
 					className="block size-full"

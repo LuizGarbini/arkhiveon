@@ -11,6 +11,7 @@ import {
 	type StudioMovePreview,
 } from "./studio-move-preview";
 import type { StudioTableScene } from "./studio-table-model";
+import { mountTavernEnvironment } from "./studio-tavern-environment";
 import { mountStudioTokenVitals } from "./studio-token-vitals";
 import {
 	createStudioWallCutaway,
@@ -59,8 +60,8 @@ function mountBoard(
 	scene.background = new THREE.Color("hsl(225, 19%, 10%)");
 	const camera = new THREE.OrthographicCamera(-12, 12, 9, -9, 0.1, 100);
 	const controls = new OrbitControls(camera, renderer.domElement);
-	camera.position.set(3.5, table.theme === "crypt" ? 15 : 24, 17);
-	if (table.theme === "crypt") camera.zoom = 1.12;
+	camera.position.set(3.5, table.theme ? 15 : 24, 17);
+	if (table.theme) camera.zoom = 1.12;
 	if (cameraPose.current) {
 		camera.position.copy(cameraPose.current.position);
 		controls.target.copy(cameraPose.current.target);
@@ -135,12 +136,12 @@ function mountBoard(
 		new THREE.HemisphereLight(
 			"hsl(220, 34%, 93%)",
 			"hsl(28, 27%, 34%)",
-			table.theme === "crypt" ? 1 : 2,
+			table.theme ? 1 : 2,
 		),
 	);
 	const key = new THREE.DirectionalLight(
 		table.theme === "crypt" ? "hsl(221, 61%, 83%)" : "hsl(34, 78%, 83%)",
-		table.theme === "crypt" ? 1.15 : 2.2,
+		table.theme ? 1.15 : 2.2,
 	);
 	key.position.set(-4, 16, 8);
 	key.castShadow = true;
@@ -152,13 +153,15 @@ function mountBoard(
 	renderer.shadowMap.needsUpdate = true;
 	scene.add(key);
 
-	const crypt =
+	const environment =
 		table.theme === "crypt"
 			? mountCryptEnvironment(scene, table, project)
-			: null;
+			: table.theme === "tavern"
+				? mountTavernEnvironment(scene, table, project)
+				: null;
 	const flatDoors = new Map<string, THREE.Object3D>();
-	const cutawayWalls: StudioCutawayWall[] = crypt?.cutawayWalls ?? [];
-	for (const wall of crypt ? [] : table.walls) {
+	const cutawayWalls: StudioCutawayWall[] = environment?.cutawayWalls ?? [];
+	for (const wall of environment ? [] : table.walls) {
 		const dx = x(wall.x2) - x(wall.x1);
 		const dz = z(wall.y2) - z(wall.y1);
 		const isDoor = wall.kind === "door";
@@ -368,7 +371,7 @@ function mountBoard(
 			}
 			if (moved) aimCutaway();
 			if (cutaway.tick(time, false)) renderer.shadowMap.needsUpdate = true;
-			crypt?.update(time / 1000);
+			environment?.update(time / 1000);
 			updateEffect(time);
 			studioAreas.tick(time);
 			vitals.tick(time);
@@ -380,7 +383,7 @@ function mountBoard(
 		if (
 			!reducedMotion &&
 			visible &&
-			(crypt ||
+			(environment ||
 				showImpact ||
 				motion.size ||
 				studioAreas.animating ||
@@ -395,8 +398,8 @@ function mountBoard(
 		if (visible) requestPaint();
 	});
 	visibility.observe(host);
-	crypt?.update(0);
-	const image = crypt
+	environment?.update(0);
+	const image = environment
 		? null
 		: new THREE.TextureLoader().load(
 				table.image,
@@ -430,7 +433,7 @@ function mountBoard(
 				if (wall.kind !== "door") continue;
 				const flat = flatDoors.get(wall.id);
 				if (flat) flat.visible = !wall.isOpen;
-				const gate = crypt?.doors.get(wall.id);
+				const gate = environment?.doors.get(wall.id);
 				if (!gate) continue;
 				const angle = wall.isOpen ? Math.PI * 0.48 : 0;
 				if (!previousWalls || reducedMotion) gate.rotation.y = angle;
@@ -468,7 +471,7 @@ function mountBoard(
 				ring.name = "turn-ring";
 				ring.position.y = 0.15;
 				group.add(ring);
-				if (crypt) group.scale.setScalar(1.28);
+				if (environment) group.scale.setScalar(1.28);
 				group.userData.tokenId = token.id;
 				tokens.set(token.id, group);
 				group.position.copy(destination);
@@ -654,7 +657,7 @@ function mountBoard(
 			renderer.domElement.removeEventListener("pointermove", pointerMove);
 			renderer.domElement.removeEventListener("pointerleave", pointerLeave);
 			renderer.domElement.removeEventListener("pointercancel", pointerCancel);
-			crypt?.dispose();
+			environment?.dispose();
 			studioAreas.dispose();
 			vitals.dispose();
 			movePreview.dispose();

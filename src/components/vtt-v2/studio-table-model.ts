@@ -8,7 +8,9 @@ import {
 } from "@/lib/vtt/walls";
 import cryptMap from "./crypt-table-map.webp";
 import towerMap from "./night-blades-cc0.jpg";
+import tavern from "./studio-tavern-layout.json";
 import type { StudioTokenVitals } from "./studio-token-vitals";
+import tavernMap from "./tavern-table-map.webp";
 
 export type StudioToken = {
 	id: string;
@@ -21,7 +23,8 @@ export type StudioToken = {
 };
 export type StudioTableScene = {
 	title: string;
-	theme?: "crypt";
+	theme?: "crypt" | "tavern";
+	description?: string;
 	image: string;
 	width: number;
 	height: number;
@@ -61,6 +64,7 @@ export function createCryptTable(): StudioTableScene {
 	});
 	return {
 		title: "Cripta de Salmoura",
+		description: "Vestíbulo, galeria e salão funerário",
 		theme: "crypt",
 		image: cryptMap,
 		width: 24 * cell,
@@ -80,6 +84,36 @@ export function createCryptTable(): StudioTableScene {
 			{ id: "scout", name: "Batedora", point: point(6.5, 8) },
 			{ id: "warden", name: "Guardião da cripta", point: point(15, 8) },
 			{ id: "acolyte", name: "Acólita das marés", point: point(17, 7) },
+		],
+	};
+}
+
+export function createTavernTable(): StudioTableScene {
+	const cell = 48;
+	const point = (x: number, y: number) => ({ x: x * cell, y: y * cell });
+	return {
+		title: "Estalagem da Lanterna Baixa",
+		description: "Salão da lareira, despensa e quarto de hóspedes",
+		theme: "tavern",
+		image: tavernMap,
+		width: tavern.columns * cell,
+		height: tavern.rows * cell,
+		top: 0,
+		bottom: tavern.rows * cell,
+		cell,
+		walls: [
+			...tavern.walls.map(([x1, y1, x2, y2], index) =>
+				tableWall(`tavern-wall-${index}`, "wall", point(x1, y1), point(x2, y2)),
+			),
+			...tavern.doors.map(({ id, line: [x1, y1, x2, y2], open }) => ({
+				...tableWall(id, "door", point(x1, y1), point(x2, y2)),
+				isOpen: open,
+			})),
+		],
+		tokens: [
+			{ id: "scout", name: "Batedora", point: point(8.5, 11.5) },
+			{ id: "warden", name: "Capanga do Cais", point: point(10.5, 6.5) },
+			{ id: "acolyte", name: "Sentinela da Despensa", point: point(14.5, 5.5) },
 		],
 	};
 }
@@ -189,6 +223,7 @@ export function createTowerTable(): StudioTableScene {
 	];
 	return {
 		title: "Torre da Tocha Solitária",
+		description: "The Night Blade · Planta de Chris Wilson (CC0)",
 		image: towerMap,
 		width: 1150,
 		height: 958,

@@ -47,12 +47,16 @@ export function StudioEncounterPanel({
 
 	return (
 		<section
-			aria-label="Combate da cripta"
+			aria-label="Combate da mesa de teste"
 			className="space-y-3 rounded-xl border border-border/70 bg-card-elevated p-3 sm:p-4"
 		>
 			<div className="flex flex-wrap items-center justify-between gap-2">
 				<div>
-					<h3 className="font-semibold">Encontro na cripta</h3>
+					<h3 className="font-semibold">
+						{scene.theme === "tavern"
+							? "Encontro na estalagem"
+							: "Encontro na cripta"}
+					</h3>
 					<p className="text-xs text-muted-foreground">
 						Rodada {encounter.round} · Mesa de teste
 					</p>

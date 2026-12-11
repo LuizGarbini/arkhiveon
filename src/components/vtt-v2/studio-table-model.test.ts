@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	changeStudioDiceCount,
+	createTavernTable,
 	createTowerTable,
 	rollStudioDice,
 	studioRollGroups,
@@ -36,6 +37,28 @@ describe("mesa de teste do Map Studio", () => {
 		expect(tableMoveIssue(scene, from, { x: 165, y: 521 })).toBe(
 			"Parede ou porta fechada.",
 		);
+	});
+
+	it("abre o quarto da estalagem sem remover as paredes vizinhas", () => {
+		const scene = createTavernTable();
+		const from = { x: 14 * scene.cell, y: 10 * scene.cell };
+		const to = { x: 18 * scene.cell, y: 10 * scene.cell };
+		expect(scene.tokens).toHaveLength(3);
+		expect(tableMoveIssue(scene, from, to)).toBe("Parede ou porta fechada.");
+		const open = {
+			...scene,
+			walls: scene.walls.map((wall) =>
+				wall.id === "tavern-guest" ? { ...wall, isOpen: true } : wall,
+			),
+		};
+		expect(tableMoveIssue(open, from, to)).toBeNull();
+		expect(
+			tableMoveIssue(
+				open,
+				{ ...from, y: 12 * scene.cell },
+				{ ...to, y: 12 * scene.cell },
+			),
+		).toBe("Parede ou porta fechada.");
 	});
 
 	it("compõe o lote sem perder o modificador e permite retirar só um dado", () => {
