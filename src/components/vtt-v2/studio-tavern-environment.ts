@@ -159,6 +159,7 @@ export function mountTavernEnvironment(
 			width: length * cell,
 			height: height * cell,
 			depth: 0.36 * cell,
+			kind: wall.kind === "door" ? "door" : undefined,
 			applyHeight: (scale) => {
 				panel.scale.y = scale;
 			},

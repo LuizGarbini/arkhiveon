@@ -127,6 +127,7 @@ export function VTTScene3D({
 	discoveriesEnabled = false,
 	previewPlayer = false,
 	cameraMode = "orbit",
+	lowWalls,
 	onActivateScene,
 	arrivalFocus,
 }: {
@@ -147,6 +148,7 @@ export function VTTScene3D({
 	discoveriesEnabled?: boolean;
 	previewPlayer?: boolean;
 	cameraMode?: StudioCameraMode;
+	lowWalls?: boolean;
 	onActivateScene?: PassageActivate;
 	arrivalFocus?: WallPoint;
 }) {
@@ -1142,6 +1144,7 @@ export function VTTScene3D({
 					initialFocus={arrivalFocus}
 					cameraRef={cameraRef}
 					cameraMode={cameraMode}
+					lowWalls={lowWalls}
 					tacticalGrid={tacticalGrid}
 					fog={fog}
 					discoveries={markers}

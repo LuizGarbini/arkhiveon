@@ -215,6 +215,7 @@ function VTTSession() {
 	const [view3D, setView3D] = useState<{
 		campaignId: string;
 		mode: StudioCameraMode;
+		lowWalls: boolean;
 	} | null>(null);
 	const [playerPreviewSceneId, setPlayerPreviewSceneId] = useState<
 		string | null
@@ -2501,6 +2502,7 @@ function VTTSession() {
 							: undefined
 					}
 					cameraMode={view3D?.mode}
+					lowWalls={view3D?.lowWalls}
 					discoveriesEnabled
 				/>
 			) : currentActiveScene ? (
@@ -2610,6 +2612,13 @@ function VTTSession() {
 									active: Boolean(show3D),
 									previewing: previewPlayer,
 									mode: view3D?.mode ?? "orbit",
+									lowWalls: view3D?.lowWalls ?? false,
+									onToggleWalls: () =>
+										setView3D((current) =>
+											current?.campaignId === campaignId
+												? { ...current, lowWalls: !current.lowWalls }
+												: current,
+										),
 									onToggleAngle: () =>
 										setView3D((current) =>
 											current?.campaignId === campaignId
@@ -2632,6 +2641,7 @@ function VTTSession() {
 												? null
 												: {
 														campaignId,
+														lowWalls: false,
 														mode:
 															view3D?.campaignId === campaignId
 																? view3D.mode

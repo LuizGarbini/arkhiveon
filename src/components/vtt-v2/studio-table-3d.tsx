@@ -94,6 +94,7 @@ type BoardState = {
 	cameraRef?: RefObject<StudioCameraControls | null>;
 	panMode?: boolean;
 	cameraMode?: StudioCameraMode;
+	lowWalls?: boolean;
 	tacticalGrid?: StudioTacticalGrid;
 	pings?: readonly ActivePing[];
 	rulers?: readonly StudioRuler[];
@@ -226,15 +227,6 @@ function mountBoard(
 	const baseFill = hemisphere.intensity;
 	const baseKey = key.intensity;
 	const fire = mountStudioTorchFire();
-	const sceneLights = mountStudioSceneLights(
-		scene,
-		project,
-		table,
-		scale,
-		table.cell * scale,
-		fire,
-	);
-
 	const environment =
 		table.theme === "crypt"
 			? mountCryptEnvironment(scene, table, project, fire)
@@ -245,6 +237,15 @@ function mountBoard(
 		environment ??
 		mountStudioBoardWalls(scene, table.walls, project, table.cell * scale);
 	const cutaway = createStudioWallCutaway(boardWalls.cutawayWalls);
+	const sceneLights = mountStudioSceneLights(
+		scene,
+		project,
+		table,
+		scale,
+		table.cell * scale,
+		fire,
+		cutaway.wallMount,
+	);
 	const furniture = table.furniture?.length
 		? mountStudioFurniture(scene, table.furniture, project, scale)
 		: null;
@@ -384,7 +385,7 @@ function mountBoard(
 			.map((group) =>
 				group.position.clone().setY(group.position.y + 0.15 * group.scale.y),
 			);
-		cutaway.aim(towardCamera, targets);
+		cutaway.aim(towardCamera, targets, current?.lowWalls);
 	}
 	function invalidateCutaway() {
 		cutawayNeedsAim = true;
@@ -511,8 +512,10 @@ function mountBoard(
 			cutawayNeedsAim = false;
 			aimCutaway();
 		}
-		if (cutaway.tick(time, reducedMotion))
+		if (cutaway.tick(time, reducedMotion)) {
+			sceneLights.syncMounts();
 			renderer.shadowMap.needsUpdate = true;
+		}
 		if (discoveryMotion && environment) {
 			const { from, to, at } = discoveryMotion;
 			const progress = Math.min(1, (time - at) / 480);
@@ -892,7 +895,8 @@ function mountBoard(
 				);
 			controls.update();
 		}
-		if (aimChanged || tacticalChanged) invalidateCutaway();
+		if (aimChanged || tacticalChanged || state.lowWalls !== previous?.lowWalls)
+			invalidateCutaway();
 		else if (
 			fogChanged ||
 			tokensChanged ||

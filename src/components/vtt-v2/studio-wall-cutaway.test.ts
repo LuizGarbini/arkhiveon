@@ -60,6 +60,47 @@ describe("corte de paredes com a câmera em perspectiva ortográfica", () => {
 		expect(applyHeight).toHaveBeenLastCalledWith(1);
 	});
 
+	it("abre a vista do interior sem tokens e mantém as portas no tamanho normal", () => {
+		const near = wall(1);
+		const far = wall(-1);
+		const door = wall(1, 2, 4);
+		door.panel.kind = "door";
+		const cutaway = createStudioWallCutaway([
+			near.panel,
+			far.panel,
+			door.panel,
+		]);
+
+		cutaway.aim(camera, [], true);
+		cutaway.tick(100, true);
+		expect(near.applyHeight).toHaveBeenLastCalledWith(0.22);
+		expect(far.applyHeight).toHaveBeenLastCalledWith(0.22);
+		expect(door.applyHeight).not.toHaveBeenCalled();
+
+		cutaway.aim(camera, [pawn]);
+		cutaway.tick(200, true);
+		expect(near.applyHeight).toHaveBeenCalledTimes(1);
+		expect(far.applyHeight).toHaveBeenLastCalledWith(1);
+	});
+
+	it("atualiza a altura do suporte na parede mais próxima e ignora portas", () => {
+		const near = wall(1);
+		const far = wall(1.4, 3);
+		const door = wall(1.1, 4);
+		door.panel.kind = "door";
+		const cutaway = createStudioWallCutaway([
+			far.panel,
+			near.panel,
+			door.panel,
+		]);
+		const height = cutaway.wallMount(new Vector3(0, 0, 1.1), 0.6);
+		expect(height?.()).toBe(2);
+		expect(cutaway.wallMount(new Vector3(3, 0, 1.1), 0.6)).toBeUndefined();
+		cutaway.aim(camera, [], true);
+		cutaway.tick(100, true);
+		expect(height?.()).toBeCloseTo(0.44);
+	});
+
 	it("termina a transição em até 180 ms e fica estável", () => {
 		const { panel, applyHeight } = wall(1);
 		const cutaway = createStudioWallCutaway([panel]);

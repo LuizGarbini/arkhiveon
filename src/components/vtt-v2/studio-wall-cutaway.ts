@@ -6,6 +6,7 @@ export type StudioCutawayWall = {
 	width: number;
 	height: number;
 	depth: number;
+	kind?: "door";
 	applyHeight: (scale: number) => void;
 	isVisible?: () => boolean;
 };
@@ -31,20 +32,23 @@ export function createStudioWallCutaway(walls: readonly StudioCutawayWall[]) {
 	});
 	const ray = new Ray();
 	const localRay = new Ray();
+	const localMount = new Vector3();
 	let animating = false;
 
 	return {
-		aim(towardCamera: Vector3, targets: readonly Vector3[]) {
+		aim(towardCamera: Vector3, targets: readonly Vector3[], lowWalls = false) {
 			for (const panel of panels) {
 				const blocked =
 					panel.wall.isVisible?.() !== false &&
-					targets.some((point) => {
-						ray.set(point, towardCamera);
-						return localRay
-							.copy(ray)
-							.applyMatrix4(panel.inverse)
-							.intersectsBox(panel.bounds);
-					});
+					(lowWalls
+						? panel.wall.kind !== "door"
+						: targets.some((point) => {
+								ray.set(point, towardCamera);
+								return localRay
+									.copy(ray)
+									.applyMatrix4(panel.inverse)
+									.intersectsBox(panel.bounds);
+							}));
 				const target = blocked ? loweredHeight : 1;
 				if (target === panel.target) continue;
 				panel.target = target;
@@ -52,6 +56,21 @@ export function createStudioWallCutaway(walls: readonly StudioCutawayWall[]) {
 				panel.started = null;
 				animating = true;
 			}
+		},
+		wallMount(point: Vector3, reach: number) {
+			let closest: (typeof panels)[number] | undefined;
+			let distance = reach;
+			for (const panel of panels) {
+				if (panel.wall.kind === "door") continue;
+				localMount.copy(point).applyMatrix4(panel.inverse);
+				if (Math.abs(localMount.x) > panel.wall.width / 2) continue;
+				const gap = Math.abs(localMount.z);
+				if (gap > distance) continue;
+				distance = gap;
+				closest = panel;
+			}
+			const panel = closest;
+			return panel ? () => panel.wall.height * panel.current : undefined;
 		},
 		tick(time: number, reducedMotion: boolean) {
 			if (!animating) return false;

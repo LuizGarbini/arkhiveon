@@ -258,6 +258,7 @@ export function mountStudioBoardWalls(
 			width,
 			height,
 			depth: wallDepth,
+			kind: "door",
 			applyHeight: (factor) => {
 				entrance.scale.y = factor;
 			},

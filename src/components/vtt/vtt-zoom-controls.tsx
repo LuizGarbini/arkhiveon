@@ -15,6 +15,8 @@ export function VTTZoomControls({
 		previewing?: boolean;
 		mode: StudioCameraMode;
 		onToggleAngle: () => void;
+		lowWalls: boolean;
+		onToggleWalls: () => void;
 		camera: RefObject<StudioCameraControls | null>;
 		onToggle: () => void;
 	};
@@ -125,6 +127,18 @@ export function VTTZoomControls({
 							onClick={view3D.onToggleAngle}
 						>
 							Vista de cima
+						</Button>
+					)}
+					{view3D?.active && (
+						<Button
+							type="button"
+							variant={view3D.lowWalls ? "secondary" : "ghost"}
+							size="touch"
+							className="shrink-0 px-2.5 text-xs"
+							aria-pressed={view3D.lowWalls}
+							onClick={view3D.onToggleWalls}
+						>
+							Paredes baixas
 						</Button>
 					)}
 					{view3D && (

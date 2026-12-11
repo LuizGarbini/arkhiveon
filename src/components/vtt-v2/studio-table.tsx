@@ -96,6 +96,7 @@ export default function StudioTable({
 	const [scene, setScene] = useState(createCryptTable);
 	const [mode, setMode] = useState<"play" | "build">("play");
 	const [view, setView] = useState<"plan" | "three">("three");
+	const [lowWalls, setLowWalls] = useState(false);
 	const [tool, setTool] = useState<Tool>("wall");
 	const [start, setStart] = useState<WallPoint | null>(null);
 	const [grid, setGrid] = useState(false);
@@ -668,6 +669,17 @@ export default function StudioTable({
 							>
 								<Box /> Vista 3D
 							</Button>
+							{view === "three" && (
+								<Button
+									type="button"
+									size="touch"
+									variant={lowWalls ? "secondary" : "ghost"}
+									aria-pressed={lowWalls}
+									onClick={() => setLowWalls((previous) => !previous)}
+								>
+									Paredes baixas
+								</Button>
+							)}
 							{view === "plan" && (
 								<>
 									<Button
@@ -832,6 +844,7 @@ export default function StudioTable({
 							>
 								<StudioTable3D
 									scene={sceneWithVitals}
+									lowWalls={lowWalls}
 									lights={scene.lights}
 									ambientLight={scene.ambientLight}
 									selected={selected}

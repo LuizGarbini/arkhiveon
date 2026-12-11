@@ -16,6 +16,10 @@ export function mountStudioSceneLights(
 	scale: number,
 	cell: number,
 	fires: StudioTorchFire,
+	wallMount?: (
+		point: THREE.Vector3,
+		reach: number,
+	) => (() => number) | undefined,
 ) {
 	const root = new THREE.Group();
 	scene.add(root);
@@ -137,9 +141,9 @@ export function mountStudioSceneLights(
 			flame,
 			floor,
 			height,
+			wallHeight: wall ? wallMount?.(point, cell * 0.62) : undefined,
 			color,
 			base,
-			point,
 			maxRadius,
 		};
 	}
@@ -165,7 +169,21 @@ export function mountStudioSceneLights(
 		clipStudioLightPool(entry.floor, entry.source, walls, bounds, project);
 	}
 
+	function syncMounts() {
+		for (const entry of entries.values()) {
+			if (!entry.wallHeight) continue;
+			const bracketHeight = Math.min(cell * 0.92, entry.wallHeight());
+			entry.support.position.y =
+				Math.max(cell * 0.22, bracketHeight) - cell * 0.92;
+		}
+		if (focused) {
+			keyLight.position.copy(focused.support.position);
+			keyLight.position.y += (focused.height + 0.24) * cell;
+		}
+	}
+
 	return {
+		syncMounts,
 		update(
 			sources: readonly VTTLightSource[],
 			walls: readonly VTTWall[],
@@ -195,10 +213,8 @@ export function mountStudioSceneLights(
 				undefined,
 			);
 			keyLight.visible = Boolean(focused?.base);
+			syncMounts();
 			if (focused) {
-				keyLight.position
-					.copy(focused.point)
-					.setY((focused.height + 0.24) * cell);
 				keyLight.color.copy(focused.color);
 				keyLight.distance = focused.maxRadius;
 				keyLight.intensity =

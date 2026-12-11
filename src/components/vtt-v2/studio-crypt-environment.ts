@@ -444,6 +444,7 @@ export function mountCryptEnvironment(
 				width: length,
 				height: 2.3 * cellSize,
 				depth: 0.57 * cellSize,
+				kind: "door",
 				applyHeight: (scale) => {
 					arch.scale.y = scale;
 				},
