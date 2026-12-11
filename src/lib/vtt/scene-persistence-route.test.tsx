@@ -422,6 +422,46 @@ it("abre a estalagem publicada para o jogador e remove o ambiente quando o mestr
 	});
 });
 
+it("enquadra um mapa novo para o jogador e preserva a câmera em edições da mesma cena", async () => {
+	mock.viewer = true;
+	mock.mapImage = "https://example.com/map.webp";
+	render(
+		<ToastProvider>
+			<Page />
+		</ToastProvider>,
+	);
+	await screen.findByRole("button", { name: "Enquadrar mapa" });
+	const oldView = { x: -3200, y: -1500, scale: 3 };
+	act(() => useVTTStore.getState().setViewport(oldView));
+	const next = { ...row("b"), is_active: true, map_scale: 2 };
+	act(() => mock.receiveScene?.({ eventType: "UPDATE", new: next }));
+	await waitFor(() => expect(useVTTStore.getState().activeSceneId).toBe("b"));
+	const framed = useVTTStore.getState().viewport;
+	expect(framed.scale).toBeLessThan(1);
+	expect(framed.x + next.width * 2 * framed.scale).toBeLessThanOrEqual(
+		window.innerWidth,
+	);
+
+	act(() => useVTTStore.getState().setViewport(oldView));
+	act(() =>
+		mock.receiveScene?.({
+			eventType: "UPDATE",
+			new: {
+				...next,
+				name: "Sala do conselho",
+				updated_at: "2026-12-11T23:01:00Z",
+			},
+		}),
+	);
+	await waitFor(() => {
+		const active = useVTTStore.getState().scenes.find(({ id }) => id === "b");
+		expect(active?.name).toBe("Sala do conselho");
+	});
+	expect(useVTTStore.getState().viewport).toEqual(oldView);
+	fireEvent.click(screen.getByRole("button", { name: "Enquadrar mapa" }));
+	expect(useVTTStore.getState().viewport).toEqual(framed);
+});
+
 it("leva a câmera do jogador ao ponto de chegada publicado pelo mestre", async () => {
 	mock.viewer = true;
 	mock.mapImage = "https://example.com/map.webp";

@@ -57,7 +57,11 @@ import type { Database, Json } from "@/lib/database.types";
 import { useRPGStore } from "@/lib/store";
 import { getSupabase } from "@/lib/supabase";
 import { playPingAudio } from "@/lib/vtt/audio";
-import { CAMERA_PULL_MS, resolveCameraPull } from "@/lib/vtt/camera-pull";
+import {
+	CAMERA_PULL_MS,
+	cameraCenteredOn,
+	resolveCameraPull,
+} from "@/lib/vtt/camera-pull";
 import { canViewCampaign3D } from "@/lib/vtt/campaign-3d";
 import {
 	characterSheetOwnsHp,
@@ -172,7 +176,10 @@ import type {
 	VTTSceneSettingsPatch,
 	VTTToken,
 } from "@/lib/vtt/types";
-import { initialSceneViewport } from "@/lib/vtt/viewport";
+import {
+	sceneOverviewViewport,
+	VTT_TOOLBAR_INSET_PX,
+} from "@/lib/vtt/viewport";
 import { isTokenDragged, useVTTStore } from "@/lib/vtt/vtt-store";
 import { loadWalls, subscribeWallChanges } from "@/lib/vtt/wall-sync";
 import { mapWallRow, type VTTWall } from "@/lib/vtt/walls";
@@ -571,11 +578,6 @@ function VTTSession() {
 				activeCampaign?.ownerId === user?.id ||
 				activeCampaign?.myRole === "owner";
 			setActiveSceneId(active?.id ?? (owner ? mapped[0]?.id : null) ?? null);
-			const framed = initialSceneViewport(
-				window.innerWidth,
-				useVTTStore.getState().viewport,
-			);
-			if (framed) useVTTStore.getState().setViewport(framed);
 		} catch (err) {
 			if (requestId !== sceneRequestRef.current) return;
 			console.error("Erro ao carregar cenas do VTT:", err);
@@ -2474,22 +2476,67 @@ function VTTSession() {
 		arrival && currentActiveScene
 			? arrival.y * currentActiveScene.height * currentActiveScene.mapScale
 			: undefined;
-	const arrivalSceneId = currentActiveScene?.id;
+	const frameId = currentActiveScene?.id;
+	const frameWidth = currentActiveScene?.width;
+	const frameHeight = currentActiveScene?.height;
+	const frameScale = currentActiveScene?.mapScale;
+	const hasMapImage = Boolean(currentActiveScene?.mapImageUrl);
+	const arrivalKey = arrival ? `${arrival.x},${arrival.y}` : null;
+	const planFrame = useRef<{ id: string; arrival: string | null } | null>(null);
 	useLayoutEffect(() => {
-		if (!arrivalSceneId || arrivalX === undefined || arrivalY === undefined)
+		if (!frameId) {
+			planFrame.current = null;
 			return;
+		}
+		if (show3D) return;
+
+		const previous = planFrame.current;
+		planFrame.current = { id: frameId, arrival: arrivalKey };
+		const changedScene = previous?.id !== frameId;
+		const changedArrival =
+			arrivalKey !== null && previous?.arrival !== arrivalKey;
+		if (!changedScene && !changedArrival) return;
 		if (cameraAnimationRef.current !== null) {
 			cancelAnimationFrame(cameraAnimationRef.current);
 			cameraAnimationRef.current = null;
 		}
-		if (show3D) return;
+
 		const state = useVTTStore.getState();
-		const { scale } = state.viewport;
-		state.setViewport({
-			x: window.innerWidth / 2 - arrivalX * scale,
-			y: window.innerHeight / 2 - arrivalY * scale,
-		});
-	}, [arrivalSceneId, arrivalX, arrivalY, show3D]);
+		const screen = readPullScreen();
+		if (arrivalX !== undefined && arrivalY !== undefined) {
+			state.setViewport(
+				cameraCenteredOn(
+					{ x: arrivalX, y: arrivalY },
+					state.viewport.scale,
+					screen,
+				),
+			);
+		} else if (hasMapImage && frameWidth && frameHeight && frameScale) {
+			const framed = sceneOverviewViewport(
+				{ width: frameWidth, height: frameHeight, mapScale: frameScale },
+				screen,
+				isGM,
+			);
+			if (framed) state.setViewport(framed);
+		} else {
+			state.setViewport({
+				x: isGM ? VTT_TOOLBAR_INSET_PX : 16,
+				y: 132,
+				scale: 1,
+			});
+		}
+	}, [
+		frameId,
+		frameWidth,
+		frameHeight,
+		frameScale,
+		hasMapImage,
+		arrivalKey,
+		arrivalX,
+		arrivalY,
+		isGM,
+		show3D,
+	]);
 
 	const previewPlayer = Boolean(
 		show3D && isGM && playerPreviewSceneId === currentActiveScene?.id,

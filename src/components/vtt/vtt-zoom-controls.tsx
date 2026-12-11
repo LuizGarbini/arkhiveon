@@ -5,6 +5,7 @@ import type { StudioCameraMode } from "@/components/vtt-v2/studio-camera-angle";
 import type { StudioCameraControls } from "@/components/vtt-v2/studio-table-3d";
 import { cn } from "@/lib/utils";
 import { ZOOM_ABOVE_GRID_BAR_CLASS } from "@/lib/vtt/grid-bar-layout";
+import { clampPlanZoom, sceneOverviewViewport } from "@/lib/vtt/viewport";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 
 export function VTTZoomControls({
@@ -27,6 +28,7 @@ export function VTTZoomControls({
 	const activeSceneId = useVTTStore((s) => s.activeSceneId);
 	const scene = scenes.find((s) => s.id === activeSceneId);
 	// 390 px: com a barra do grid aberta, o zoom sobe para ficar acima dela.
+	const isGM = useVTTStore((s) => s.isGM);
 	const gridBarOpen = useVTTStore((s) => s.isGM && s.showGridSettings);
 	const gridMoreOpen = useVTTStore((s) => s.gridMoreOpen);
 	const orbit = view3D?.active ? view3D.camera : null;
@@ -40,7 +42,7 @@ export function VTTZoomControls({
 	const zoomTo = (scale: number) => {
 		const x = window.innerWidth / 2;
 		const y = window.innerHeight / 2;
-		const next = Math.min(5, Math.max(0.1, scale));
+		const next = clampPlanZoom(scale);
 		setViewport({
 			scale: next,
 			x: x - ((x - viewport.x) / viewport.scale) * next,
@@ -53,17 +55,12 @@ export function VTTZoomControls({
 			return;
 		}
 		if (!scene) return;
-		const width = window.innerWidth - 100;
-		const height = Math.max(100, window.innerHeight - 220);
-		const scale = Math.max(
-			0.1,
-			Math.min(5, width / scene.width, height / scene.height),
+		const fit = sceneOverviewViewport(
+			scene,
+			{ width: window.innerWidth, height: window.innerHeight },
+			isGM,
 		);
-		setViewport({
-			scale,
-			x: 80 + (width - scene.width * scale) / 2,
-			y: 135 + (height - scene.height * scale) / 2,
-		});
+		if (fit) setViewport(fit);
 	};
 	const button =
 		"flex size-11 items-center justify-center rounded-xl text-muted-foreground transition-colors duration-150 [@media(hover:hover)]:hover:bg-accent [@media(hover:hover)]:hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98]";

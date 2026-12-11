@@ -214,6 +214,7 @@ import type {
 	VTTToken,
 } from "@/lib/vtt/types";
 import { useSettledValue } from "@/lib/vtt/use-settled-value";
+import { clampPlanZoom } from "@/lib/vtt/viewport";
 import {
 	facingFromMove,
 	flattenPolygon,
@@ -3084,10 +3085,7 @@ export function VTTCanvas({
 			const mouseY = e.clientY - rect.top;
 
 			const zoomFactor = e.deltaY < 0 ? 1.15 : 0.85;
-			const newScale = Math.min(
-				Math.max(viewport.scale * zoomFactor, 0.1),
-				5.0,
-			);
+			const newScale = clampPlanZoom(viewport.scale * zoomFactor);
 
 			const newX = mouseX - (mouseX - viewport.x) * (newScale / viewport.scale);
 			const newY = mouseY - (mouseY - viewport.y) * (newScale / viewport.scale);
