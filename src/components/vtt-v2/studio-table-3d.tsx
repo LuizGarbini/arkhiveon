@@ -22,6 +22,7 @@ import {
 	type StudioAttackAim,
 } from "./studio-attack-aim";
 import { mountStudioBoardWalls } from "./studio-board-walls";
+import { mountStudioBoats } from "./studio-boats";
 import {
 	createStudioCameraPan,
 	type StudioCameraMode,
@@ -313,6 +314,7 @@ function mountBoard(
 		? mountStudioFurniture(scene, table.furniture, project, scale)
 		: null;
 	const water = mountStudioWater(scene, table, project);
+	const boats = mountStudioBoats(scene, table, project, scale);
 	const hearths = table.furniture?.length
 		? mountStudioHearths(scene, table.furniture, table, project, scale, fire)
 		: null;
@@ -589,6 +591,7 @@ function mountBoard(
 		sceneLights.setView(animationView);
 		hearths?.setView(animationView);
 		water?.setView(animationView);
+		boats?.setView(animationView);
 	}
 	function renderFrame(time: number) {
 		const moved = motion.size > 0;
@@ -643,6 +646,7 @@ function mountBoard(
 			environment?.update(time / 1000);
 			atmosphere?.update(time / 1000, renderer.getPixelRatio());
 			water?.tick(time / 1000);
+			boats?.tick(time / 1000);
 			updateEffect(time);
 			studioAreas.tick(time);
 			sceneLights.tick(time / 1000);
@@ -665,6 +669,7 @@ function mountBoard(
 			swinging.size ||
 			furniture?.animating ||
 			water?.visible ||
+			boats?.animating ||
 			hearths?.animating ||
 			showImpact ||
 			studioAreas.animating ||
@@ -1495,6 +1500,7 @@ function mountBoard(
 			environment?.dispose();
 			genericWalls.dispose();
 			furniture?.dispose();
+			boats?.dispose();
 			atmosphere?.dispose();
 			tacticalGrid.dispose();
 			studioAreas.dispose();

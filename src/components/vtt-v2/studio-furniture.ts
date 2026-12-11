@@ -85,7 +85,7 @@ const barrel = (x: number, z: number, size: number) => [
 	),
 ];
 
-const models: Record<StudioFurnitureKind, Part[]> = {
+const models: Record<Exclude<StudioFurnitureKind, "boat">, Part[]> = {
 	bookcase: [
 		piece("wood", 0, 0.477, -0.146, 0.91, 0.87, 0.064),
 		...[-0.449, 0.449].map((x) => piece("oak", x, 0.455, 0, 0.079, 0.91, 0.35)),
@@ -335,6 +335,10 @@ export function mountStudioFurniture(
 	project: (point: WallPoint) => THREE.Vector3,
 	worldScale: number,
 ) {
+	const staticItems = items.filter(
+		(item): item is StudioFurniture & { kind: keyof typeof models } =>
+			item.kind !== "boat",
+	);
 	const geometries = {
 		slab: new RoundedBoxGeometry(1, 1, 1, 1, 0.04),
 		drum: new THREE.CylinderGeometry(0.48, 0.5, 1, 12),
@@ -368,7 +372,7 @@ export function mountStudioFurniture(
 			depthWrite: false,
 			toneMapped: false,
 		}),
-		items.length,
+		staticItems.length,
 	);
 	contact.name = "studio-furniture-contact";
 	scene.add(contact);
@@ -419,7 +423,7 @@ export function mountStudioFurniture(
 		return { batch, index, local: dynamic ? part.matrix.clone() : part.matrix };
 	}
 
-	for (const [index, item] of items.entries()) {
+	for (const [index, item] of staticItems.entries()) {
 		anchor.position.copy(project(item.point));
 		anchor.rotation.y = -THREE.MathUtils.degToRad(item.angle);
 		anchor.scale.setScalar(item.size * worldScale);

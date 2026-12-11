@@ -5,6 +5,7 @@ export const STUDIO_FURNITURE = [
 	"bed",
 	"blacksmith-forge",
 	"bookcase",
+	"boat",
 	"chest",
 	"hearth",
 	"holy-basin",

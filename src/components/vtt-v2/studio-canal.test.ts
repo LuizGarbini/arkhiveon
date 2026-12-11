@@ -75,6 +75,9 @@ it("varia a planta e posiciona os barcos na água, longe das pontes", () => {
 	expect(createDungeonDraft("canal", 6, 77).tiles).not.toEqual(map.tiles);
 	const boats = map.props.filter(({ asset }) => asset === "boat");
 	expect(boats).toHaveLength(2);
+	expect(
+		studioFurnitureItems(map).filter(({ kind }) => kind === "boat"),
+	).toHaveLength(2);
 	for (const { point } of boats) {
 		const { col, row } = tileAt(point, map);
 		expect(map.tiles[`${col},${row}`]).toBe("water");
