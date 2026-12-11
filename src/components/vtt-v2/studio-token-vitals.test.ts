@@ -1,27 +1,110 @@
-import { describe, expect, it } from "vitest";
-import { studioVitalImpact } from "./studio-token-vitals";
+// @vitest-environment jsdom
+import { Group } from "three";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+	mountStudioTokenVitals,
+	studioVitalChanges,
+} from "./studio-token-vitals";
 
 const full = { current: 20, max: 20, temporary: 4 };
 
+afterEach(() => {
+	vi.useRealTimers();
+	vi.restoreAllMocks();
+});
+
 describe("resposta visual dos PV", () => {
-	it("distingue dano que consome PV temporários e cura", () => {
+	it("mostra o dano aplicado e distingue cura de PV temporários", () => {
 		const wounded = { current: 17, max: 20, temporary: 0 };
-		expect(studioVitalImpact(full, { ...full, temporary: 1 })).toBe("damage");
-		expect(studioVitalImpact(full, wounded)).toBe("damage");
-		expect(studioVitalImpact(wounded, { ...wounded, current: 19 })).toBe(
-			"heal",
-		);
-		expect(studioVitalImpact(wounded, { ...wounded, temporary: 4 })).toBe(
-			"heal",
-		);
+		expect(studioVitalChanges(full, { ...full, temporary: 1 })).toEqual([
+			{ kind: "damage", amount: -3, temporary: true },
+		]);
+		expect(studioVitalChanges(full, wounded)).toEqual([
+			{ kind: "damage", amount: -7 },
+		]);
+		expect(
+			studioVitalChanges(wounded, { ...wounded, current: 19, temporary: 4 }),
+		).toEqual([
+			{ kind: "heal", amount: 2 },
+			{ kind: "temporary", amount: 4, temporary: true },
+		]);
 	});
 
-	it("não encena impacto ao carregar, remover ou reconfigurar a vida do token", () => {
-		expect(studioVitalImpact(undefined, full)).toBeNull();
-		expect(studioVitalImpact(full, undefined)).toBeNull();
-		expect(studioVitalImpact(full, { ...full })).toBeNull();
+	it("mostra cura e perda de PV temporários quando o total não muda", () => {
 		expect(
-			studioVitalImpact(full, { current: 10, max: 10, temporary: 4 }),
-		).toBeNull();
+			studioVitalChanges(
+				{ ...full, current: 16 },
+				{ ...full, current: 18, temporary: 2 },
+			),
+		).toEqual([
+			{ kind: "heal", amount: 2 },
+			{ kind: "damage", amount: -2, temporary: true },
+		]);
+	});
+
+	it("ignora a montagem, a troca da fonte de PV e os ajustes no máximo", () => {
+		expect(studioVitalChanges(undefined, full)).toEqual([]);
+		expect(studioVitalChanges(full, undefined)).toEqual([]);
+		expect(studioVitalChanges(full, { ...full })).toEqual([]);
+		expect(
+			studioVitalChanges(full, { ...full, current: 14, fromSheet: true }),
+		).toEqual([]);
+		expect(
+			studioVitalChanges(full, { current: 10, max: 10, temporary: 4 }),
+		).toEqual([]);
+	});
+
+	it("mantém a quantidade legível sem animar e remove o marcador no prazo", () => {
+		vi.useFakeTimers();
+		const fillText = vi.fn();
+		const fillRect = vi.fn();
+		const canvasPrototype: {
+			getContext(contextId: "2d"): CanvasRenderingContext2D | null;
+		} = HTMLCanvasElement.prototype;
+		vi.spyOn(canvasPrototype, "getContext").mockImplementation(function (
+			this: HTMLCanvasElement,
+		) {
+			return {
+				canvas: this,
+				measureText: () => ({ width: 53 }),
+				fillText,
+				fillRect,
+				beginPath: vi.fn(),
+				roundRect: vi.fn(),
+				clearRect: vi.fn(),
+				fill: vi.fn(),
+				stroke: vi.fn(),
+				save: vi.fn(),
+				restore: vi.fn(),
+				clip: vi.fn(),
+			} as unknown as CanvasRenderingContext2D;
+		});
+		const paint = vi.fn();
+		const vitals = mountStudioTokenVitals(document.createElement("div"), paint);
+		const token = new Group();
+		vitals.update("hero", token, full, true);
+		expect(fillRect).toHaveBeenCalledWith(4, 4, 24, 4);
+		expect(token.getObjectByName("vitals-feedback")).toBeUndefined();
+		vitals.update("hero", token, { ...full, current: 18 }, true);
+		const feedback = token.getObjectByName("vitals-feedback");
+		expect(feedback?.visible).toBe(true);
+		expect(fillText).toHaveBeenCalledWith(
+			"−2",
+			expect.any(Number),
+			expect.any(Number),
+			expect.any(Number),
+		);
+		expect(vitals.animating).toBe(false);
+		vi.advanceTimersByTime(1250);
+		expect(feedback?.visible).toBe(false);
+		expect(paint).toHaveBeenCalledOnce();
+
+		vitals.update("hero", token, full, false);
+		expect(vitals.animating).toBe(true);
+		vitals.remove("hero");
+		expect(token.children).toEqual([]);
+		vi.runAllTimers();
+		expect(paint).toHaveBeenCalledOnce();
+		vitals.dispose();
 	});
 });

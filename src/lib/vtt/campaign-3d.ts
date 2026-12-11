@@ -115,6 +115,7 @@ export function campaign3DTokens(
 							current: Math.max(0, hp.current),
 							max: hp.max,
 							temporary: Math.max(0, token.tempHp ?? 0),
+							...(hp.fromSheet ? { fromSheet: true as const } : {}),
 						}
 					: undefined;
 			return {

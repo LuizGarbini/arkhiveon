@@ -159,7 +159,9 @@ function mountBoard(
 		project,
 		table.cell * scale,
 	);
-	const vitals = mountStudioTokenVitals();
+	const vitals = mountStudioTokenVitals(host, () => {
+		if (visible) paint();
+	});
 	const statuses = mountStudioTokenStatus();
 	const movePreview = mountStudioMovePreview(
 		scene,
