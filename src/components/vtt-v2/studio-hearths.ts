@@ -16,18 +16,21 @@ export function mountStudioHearths(
 	scale: number,
 	fire: StudioTorchFire,
 ) {
-	const fixtures = furniture.filter(({ kind }) => kind === "hearth");
+	const fixtures = furniture.filter(
+		({ kind }) => kind === "hearth" || kind === "blacksmith-forge",
+	);
 	if (!fixtures.length) return null;
 	const root = new THREE.Group();
 	scene.add(root);
 	const warmth = new THREE.Color("hsl(24, 95%, 61%)");
-	const entries = fixtures.map(({ point, size, angle }, index) => {
+	const entries = fixtures.map(({ kind, point, size, angle }, index) => {
+		const forge = kind === "blacksmith-forge";
 		const direction = THREE.MathUtils.degToRad(-angle);
 		const forward = { x: Math.sin(direction), y: Math.cos(direction) };
 		const source = {
 			x: point.x + forward.x * size * 0.35,
 			y: point.y + forward.y * size * 0.35,
-			radius: size * 2.4,
+			radius: size * (forge ? 2.85 : 2.4),
 		};
 		const mouth = new THREE.Group();
 		mouth.position
@@ -37,7 +40,7 @@ export function mountStudioHearths(
 					y: point.y + forward.y * size * 0.12,
 				}),
 			)
-			.setY(size * scale * 0.185);
+			.setY(size * scale * (forge ? 0.29 : 0.185));
 		mouth.rotation.y = direction;
 		root.add(mouth);
 		const tongues = [-0.115, 0.11].map((offset, side) => {
@@ -46,7 +49,7 @@ export function mountStudioHearths(
 			mouth.add(wick);
 			return fire.mount(
 				wick,
-				(side === 0 ? 0.68 : 0.55) * size * scale,
+				(side === 0 ? 0.68 : 0.55) * size * scale * (forge ? 0.83 : 1),
 				index * 19 + side * 11,
 			);
 		});
@@ -56,7 +59,7 @@ export function mountStudioHearths(
 			source.radius * scale,
 			0.72,
 		);
-		floor.name = "Luz da lareira";
+		floor.name = forge ? "Luz da forja" : "Luz da lareira";
 		root.add(floor);
 		return { source, floor, tongues };
 	});

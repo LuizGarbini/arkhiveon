@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { readStudioFurniture } from "@/lib/vtt/studio-furniture";
 import {
 	exportableLanterns,
 	studioMapLights,
@@ -102,6 +103,28 @@ it("preserva objetos existentes e não duplica os móveis de uma sala já preenc
 		effects: [],
 	});
 });
+
+it.each([
+	["library", ["bookcase", "table"]],
+	["smithy", ["blacksmith-forge", "anvil"]],
+] as const)(
+	"gera a sala %s com peças que voltam do salvamento 3D",
+	(theme, required) => {
+		const map = floorPlan();
+		const room = findStudioRoom(map, { col: 8, row: 7 });
+		if (!room) throw Error("Sala não encontrada");
+		const { props, effects } = furnishStudioRoom(map, room, theme, 1);
+		for (const kind of required)
+			expect(props.map(({ asset }) => asset)).toContain(kind);
+		const furniture = studioFurnitureItems({ ...map, props, effects });
+		expect(furniture).toHaveLength(props.length);
+		expect(
+			readStudioFurniture(JSON.parse(JSON.stringify(furniture)))?.map(
+				({ kind }) => kind,
+			),
+		).toEqual(props.map(({ asset }) => asset));
+	},
+);
 
 it("recusa terreno a céu aberto e corredores estreitos", () => {
 	const map = floorPlan();

@@ -1,7 +1,10 @@
 export const STUDIO_FURNITURE = [
+	"anvil",
 	"altar",
 	"barrels",
 	"bed",
+	"blacksmith-forge",
+	"bookcase",
 	"chest",
 	"hearth",
 	"holy-basin",

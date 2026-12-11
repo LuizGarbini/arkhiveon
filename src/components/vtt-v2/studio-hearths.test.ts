@@ -16,6 +16,7 @@ it("ancora a chama na boca da lareira, atualiza o brilho e recorta a porta", () 
 		scene,
 		[
 			{ kind: "hearth", point: { x: 3, y: 4 }, size: 2, angle: -90 },
+			{ kind: "blacksmith-forge", point: { x: 3, y: 7 }, size: 2, angle: 0 },
 			{ kind: "bed", point: { x: 8, y: 1 }, size: 2, angle: 0 },
 		],
 		{ width: 12, top: 0, bottom: 9 },
@@ -26,12 +27,18 @@ it("ancora a chama na boca da lareira, atualiza o brilho e recorta a porta", () 
 	const pool = scene.getObjectByName("Luz da lareira");
 	if (!hearths || !(pool instanceof THREE.Mesh))
 		throw new Error("Lareira ausente");
-	expect(mount).toHaveBeenCalledTimes(2);
+	const forge = scene.getObjectByName("Luz da forja");
+	expect(forge).toBeInstanceOf(THREE.Mesh);
+	expect(mount).toHaveBeenCalledTimes(4);
 	scene.updateMatrixWorld();
 	const [wick] = mount.mock.calls[0];
 	const wickPosition = wick.getWorldPosition(new THREE.Vector3());
 	expect(wickPosition.x).toBeCloseTo(3.24);
 	expect(wickPosition.y).toBeCloseTo(0.37);
+	const [forgeWick] = mount.mock.calls[2];
+	const forgePosition = forgeWick.getWorldPosition(new THREE.Vector3());
+	expect(forgePosition.y).toBeCloseTo(0.58);
+	expect(forgePosition.z).toBeCloseTo(7.24);
 	const door: VTTWall = {
 		id: "door",
 		sceneId: "inn",
@@ -61,6 +68,6 @@ it("ancora a chama na boca da lareira, atualiza o brilho e recorta a porta", () 
 	expect(farthestX()).toBeGreaterThan(5);
 	expect(pool.geometry).not.toBe(clippedGeometry);
 	hearths.dispose();
-	expect(dispose).toHaveBeenCalledTimes(2);
+	expect(dispose).toHaveBeenCalledTimes(4);
 	expect(scene.children).toHaveLength(0);
 });

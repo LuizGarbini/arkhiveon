@@ -28,6 +28,20 @@ export const ROOM_FURNISHINGS = {
 		label: "Despensa",
 		assets: ["barrels", "workbench", "barrels", "chest"],
 	},
+	library: {
+		label: "Biblioteca",
+		assets: ["bookcase", "bookcase", "table", "bookcase", "chest"],
+	},
+	smithy: {
+		label: "Ferraria",
+		assets: [
+			"blacksmith-forge",
+			"anvil",
+			"workbench",
+			"weapon-rack",
+			"barrels",
+		],
+	},
 } as const satisfies Record<
 	string,
 	{ label: string; assets: readonly AssetId[] }
@@ -184,7 +198,7 @@ export function furnishStudioRoom(
 			asset.size,
 			room.cells.length < 16 ? 1.2 : index === 0 ? 1.8 : 1.55,
 		);
-		const freestanding = kind === "table";
+		const freestanding = kind === "table" || kind === "anvil";
 		const candidates = freestanding
 			? room.cells
 					.filter((cell) =>

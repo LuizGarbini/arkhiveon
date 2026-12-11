@@ -86,6 +86,70 @@ const barrel = (x: number, z: number, size: number) => [
 ];
 
 const models: Record<StudioFurnitureKind, Part[]> = {
+	bookcase: [
+		piece("wood", 0, 0.477, -0.146, 0.91, 0.87, 0.064),
+		...[-0.449, 0.449].map((x) => piece("oak", x, 0.455, 0, 0.079, 0.91, 0.35)),
+		piece("oak", 0, 0.052, 0, 0.99, 0.104, 0.37),
+		piece("oak", 0, 0.908, 0, 0.99, 0.078, 0.37),
+		...[0.18, 0.403, 0.627].flatMap((y, row) => [
+			piece("oak", 0, y, 0, 0.89, 0.044, 0.34),
+			...([-0.35, -0.252, -0.12, 0.045, 0.17, 0.31, 0.37] as const).map(
+				(x, i) => {
+					const finishes = [
+						"cloth",
+						"blue-stone",
+						"moss",
+						"wood",
+						"linen",
+					] as const;
+					const height = 0.105 + ((i + row * 2) % 4) * 0.019;
+					const width = i > 4 ? 0.042 : 0.064;
+					return piece(
+						finishes[(i + row * 3) % finishes.length],
+						x,
+						y + 0.022 + height / 2,
+						0.018,
+						width,
+						height,
+						0.197,
+					);
+				},
+			),
+		]),
+	],
+	anvil: [
+		piece("wood", 0, 0.12, 0, 0.72, 0.24, 0.64, "drum"),
+		piece("iron", 0, 0.27, 0, 0.48, 0.06, 0.4),
+		piece("iron", -0.032, 0.367, 0, 0.31, 0.174, 0.28),
+		piece("iron", -0.08, 0.492, 0, 0.56, 0.115, 0.34),
+		piece("iron", 0.301, 0.48, 0, 0.3, 0.143, 0.235, "rock", -0.14),
+	],
+	"blacksmith-forge": [
+		piece("stone", 0, 0.061, 0, 0.99, 0.122, 0.84),
+		piece("stone", 0, 0.178, -0.034, 0.88, 0.134, 0.69),
+		piece("iron", 0, 0.248, 0.048, 0.68, 0.035, 0.49),
+		piece("carved", 0, 0.295, 0.306, 0.78, 0.106, 0.105),
+		piece("stone", 0, 0.382, -0.311, 0.85, 0.41, 0.148),
+		...[-0.394, 0.394].map((x) =>
+			piece("carved", x, 0.41, -0.059, 0.131, 0.324, 0.58),
+		),
+		piece("iron", 0, 0.604, -0.123, 0.89, 0.108, 0.611),
+		piece("stone", 0, 0.725, -0.241, 0.41, 0.196, 0.282),
+		piece("carved", 0, 0.85, -0.241, 0.477, 0.062, 0.342),
+		...[-0.231, -0.076, 0.065, 0.229].map((x, index) =>
+			piece(
+				"iron",
+				x,
+				0.277,
+				index % 2 === 0 ? 0.018 : 0.141,
+				0.145,
+				0.096,
+				0.143,
+				"rock",
+				index,
+			),
+		),
+	],
 	pew: [
 		piece("oak", 0, 0.173, 0, 0.94, 0.054, 0.253),
 		piece("oak", 0, 0.257, 0.113, 0.91, 0.13, 0.052),
