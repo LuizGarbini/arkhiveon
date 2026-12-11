@@ -4,6 +4,7 @@ const material = {
 	harbor: {
 		water: "rgb(23, 88, 101)",
 		floor: "rgb(108, 108, 94)",
+		pavers: "rgb(160, 143, 120)",
 		wood: "rgb(113, 72, 42)",
 		dirt: "rgb(123, 95, 67)",
 		grass: "rgb(58, 77, 47)",
@@ -15,6 +16,7 @@ const material = {
 	cavern: {
 		water: "rgb(33, 101, 80)",
 		floor: "rgb(58, 67, 64)",
+		pavers: "rgb(115, 112, 94)",
 		wood: "rgb(88, 77, 52)",
 		dirt: "rgb(79, 65, 47)",
 		grass: "rgb(56, 83, 47)",

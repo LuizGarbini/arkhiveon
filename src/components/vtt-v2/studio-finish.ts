@@ -81,7 +81,10 @@ export function buildTerrainFinish(
 				});
 			} else if (surface === "dirt" && neighbor === "grass") {
 				edges.push({ ...cell, side, kind: "path" });
-			} else if (surface === "floor" && neighbor === "wall") {
+			} else if (
+				(surface === "floor" || surface === "pavers") &&
+				neighbor === "wall"
+			) {
 				edges.push({ ...cell, side, kind: "masonry" });
 			}
 		}

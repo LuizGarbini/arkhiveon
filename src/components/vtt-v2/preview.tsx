@@ -82,6 +82,7 @@ import { prepareStudioMapTable } from "./studio-map-table";
 import {
 	type Brush,
 	type Cell,
+	isStudioRoomFloor,
 	type MapDoor,
 	makeMap,
 	makeProp,
@@ -139,6 +140,7 @@ const StudioTable = lazy(() => import("./studio-table"));
 const brushIcons = {
 	room: Layers3,
 	floor: Square,
+	pavers: Grid2X2,
 	wood: Square,
 	dirt: Sprout,
 	wall: BrickWall,
@@ -151,6 +153,7 @@ const brushIcons = {
 const brushChoices: Brush[] = [
 	"room",
 	"floor",
+	"pavers",
 	"wall",
 	"door",
 	"window",
@@ -1313,9 +1316,7 @@ function MapStudio() {
 							aria-pressed={tool.type === "furnish"}
 							disabled={
 								Boolean(guide) ||
-								!Object.values(map.tiles).some(
-									(tile) => tile === "floor" || tile === "wood",
-								)
+								!Object.values(map.tiles).some(isStudioRoomFloor)
 							}
 							onClick={() => {
 								chooseTool(

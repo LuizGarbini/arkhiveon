@@ -1,7 +1,13 @@
 import { harborRandom } from "./harbor-layout";
 import { EFFECTS } from "./scene-preview";
 import { ASSETS, type AssetId } from "./studio-assets";
-import { type Cell, type StudioMap, type Tiles, tileAt } from "./studio-model";
+import {
+	type Cell,
+	isStudioRoomFloor,
+	type StudioMap,
+	type Tiles,
+	tileAt,
+} from "./studio-model";
 
 export const ROOM_FURNISHINGS = {
 	crypt: {
@@ -59,11 +65,9 @@ const shift = (cell: Cell, toward: Cell) => ({
 	col: cell.col + toward.col,
 	row: cell.row + toward.row,
 });
-const indoor = (tile: Tiles[string] | undefined) =>
-	tile === "floor" || tile === "wood";
 
 export function findStudioRoom(map: StudioMap, start: Cell) {
-	if (!indoor(map.tiles[keyOf(start)])) return null;
+	if (!isStudioRoomFloor(map.tiles[keyOf(start)])) return null;
 
 	const cells = [start];
 	const inside = new Set([keyOf(start)]);
@@ -94,7 +98,7 @@ export function findStudioRoom(map: StudioMap, start: Cell) {
 			if (tile === "wall") edges.push({ cell, wall: neighbor, side });
 			else if (tile === "door") entrances.add(keyOf(cell));
 			else if (tile === "window") continue;
-			else if (indoor(tile)) {
+			else if (isStudioRoomFloor(tile)) {
 				cells.push(neighbor);
 				inside.add(neighborKey);
 			} else return null;

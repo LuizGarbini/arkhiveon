@@ -6,7 +6,13 @@ import {
 } from "./studio-campaign-geometry";
 import { createDungeonDraft, DUNGEON_ROOM_COUNTS } from "./studio-dungeon";
 import { studioFurnitureItems } from "./studio-furniture-layout";
-import { tileAt } from "./studio-model";
+import {
+	hasStudioInteriorFootprint,
+	isStudioRoomFloor,
+	paintTiles,
+	studioMapFloorTiles,
+	tileAt,
+} from "./studio-model";
 
 it("gera um fortim editável com duas entradas, rotas laterais e mobília 3D em todos os tamanhos", () => {
 	for (const size of DUNGEON_ROOM_COUNTS) {
@@ -16,7 +22,8 @@ it("gera um fortim editável com duas entradas, rotas laterais e mobília 3D em 
 			const start = tileAt(map.token, map);
 			const queue = [start];
 			const seen = new Set([`${start.col},${start.row}`]);
-			expect(map.tiles[`${start.col},${start.row}`]).toBe("floor");
+			expect(map.tiles[`${start.col},${start.row}`]).toBe("pavers");
+			expect(hasStudioInteriorFootprint(map)).toBe(true);
 			for (let index = 0; index < queue.length; index++) {
 				const p = queue[index];
 				for (const [dx, dy] of [
@@ -29,7 +36,7 @@ it("gera um fortim editável com duas entradas, rotas laterais e mobília 3D em 
 					const key = `${next.col},${next.row}`;
 					if (
 						seen.has(key) ||
-						(map.tiles[key] !== "floor" && map.tiles[key] !== "door")
+						(!isStudioRoomFloor(map.tiles[key]) && map.tiles[key] !== "door")
 					)
 						continue;
 					seen.add(key);
@@ -38,7 +45,7 @@ it("gera um fortim editável com duas entradas, rotas laterais e mobília 3D em 
 			}
 			expect(seen.size).toBe(
 				Object.values(map.tiles).filter(
-					(tile) => tile === "floor" || tile === "door",
+					(tile) => isStudioRoomFloor(tile) || tile === "door",
 				).length,
 			);
 			const span = 64;
@@ -70,7 +77,7 @@ it("gera um fortim editável com duas entradas, rotas laterais e mobília 3D em 
 			);
 			for (const { point } of map.props) {
 				const { col, row } = tileAt(point, map);
-				expect(map.tiles[`${col},${row}`]).toBe("floor");
+				expect(isStudioRoomFloor(map.tiles[`${col},${row}`])).toBe(true);
 			}
 		}
 	}
@@ -81,4 +88,17 @@ it("a opção Outra variação muda a planta do fortim", () => {
 	expect(createDungeonDraft("fort", 6, seed).tiles).not.toEqual(
 		createDungeonDraft("fort", 6, (seed + 0x9e3779b9) >>> 0).tiles,
 	);
+});
+
+it("mantém o calçamento pintado no plano usado pelo VTT 3D", () => {
+	const map = createDungeonDraft("fort", 6, 49_609);
+	const a = { col: 2, row: 0 };
+	const b = { col: 4, row: 0 };
+	const edited = paintTiles(map.tiles, a, b, "pavers", map);
+	expect(studioMapFloorTiles(edited)).toMatchObject({
+		"2,0": "pavers",
+		"3,0": "pavers",
+		"4,0": "pavers",
+	});
+	expect(map.tiles["2,0"]).toBeUndefined();
 });

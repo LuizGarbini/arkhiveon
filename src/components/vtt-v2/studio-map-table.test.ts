@@ -22,7 +22,10 @@ it("preserva as artes públicas na planta e alinha paredes, tochas e móveis no 
 		layer: "overhead" as const,
 	};
 	const table = makeProp(ASSETS[0], point);
-	const flatObject = makeProp(ASSETS[3], point);
+	const arch = ASSETS.find(({ id }) => id === "arch");
+	if (!arch) throw Error("Arte de arco ausente");
+	const flatObject = makeProp(arch, point);
+	map.tiles["0,0"] = "pavers";
 	const secret = { ...makeEffect("lantern", [point]), audience: "gm" as const };
 	map.props = [
 		{ ...chest, angle: 90 },
@@ -80,6 +83,7 @@ it("preserva as artes públicas na planta e alinha paredes, tochas e móveis no 
 		expect.objectContaining({
 			props: [privateChest, hiddenChest, overheadChest, flatObject],
 			effects: [secret],
+			tiles: expect.objectContaining({ "0,0": "pavers" }),
 		}),
 		{ transparentBackground: true },
 	);

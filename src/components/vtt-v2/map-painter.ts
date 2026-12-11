@@ -11,6 +11,7 @@ import { paintTerrainFinish } from "./terrain-finish-painter";
 
 const tileColors: Record<Surface, [number, number, number]> = {
 	floor: [89, 81, 83],
+	pavers: [92, 83, 72],
 	wood: [98, 62, 38],
 	dirt: [96, 72, 45],
 	grass: [49, 80, 63],
@@ -22,6 +23,7 @@ const tileColors: Record<Surface, [number, number, number]> = {
 
 const textureCell: Record<Surface, number> = {
 	floor: 0,
+	pavers: 0,
 	grass: 1,
 	water: 2,
 	wall: 3,
@@ -30,6 +32,51 @@ const textureCell: Record<Surface, number> = {
 	wood: 4,
 	dirt: 5,
 };
+
+function paintPavers(
+	ctx: CanvasRenderingContext2D,
+	col: number,
+	row: number,
+	width: number,
+	height: number,
+) {
+	const courses = 3;
+	const courseHeight = height / courses;
+	const stoneWidth = width / 2;
+	const gap = Math.min(width, height) * 0.035;
+	ctx.save();
+	ctx.translate(col * width, row * height);
+	ctx.beginPath();
+	ctx.rect(0, 0, width + 0.4, height + 0.4);
+	ctx.clip();
+	for (let course = 0; course < courses; course++) {
+		const courseId = row * courses + course;
+		const stagger = courseId % 2 === 0 ? 0 : 0.5;
+		for (let index = Math.floor(-stagger); index + stagger < 2; index++) {
+			const stoneId = col * 2 + index;
+			const hash =
+				(Math.imul(stoneId + 13, 374761393) ^
+					Math.imul(courseId + 7, 668265263)) >>>
+				0;
+			const x = (index + stagger) * stoneWidth + gap / 2;
+			const y = course * courseHeight + gap / 2;
+			const w = stoneWidth - gap;
+			const h = courseHeight - gap;
+			const hue = 32 + (hash % 15);
+			const light = 42 + ((hash >>> 12) % 18);
+			ctx.beginPath();
+			ctx.roundRect(x, y, w, h, gap * (0.65 + (hash % 5) / 12));
+			ctx.fillStyle = `hsla(${hue}, 15%, ${light}%, 0.8)`;
+			ctx.fill();
+			ctx.strokeStyle = "rgba(32, 26, 21, .55)";
+			ctx.lineWidth = gap * 0.52;
+			ctx.stroke();
+			ctx.fillStyle = "rgba(243, 225, 195, .19)";
+			ctx.fillRect(x + gap, y + gap * 0.65, w - gap * 2, gap * 0.48);
+		}
+	}
+	ctx.restore();
+}
 
 export function drawGround(
 	ctx: CanvasRenderingContext2D,
@@ -85,6 +132,10 @@ export function drawGround(
 			const shade = ((col * 23 + row * 37) % 13) - 6;
 			ctx.fillStyle = `rgb(${tileColors[tile].map((v) => v + shade).join(",")})`;
 			ctx.fillRect(x, y, w + 0.4, h + 0.4);
+		}
+		if (tile === "pavers") {
+			paintPavers(ctx, col, row, w, h);
+			continue;
 		}
 		ctx.lineWidth = Math.max(1, w * 0.045);
 		if (tile === "wall" || tile === "door" || tile === "window") {

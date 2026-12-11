@@ -6,6 +6,7 @@ import type { MapFinish } from "./studio-finish";
 export const COLS = 30;
 export const TERRAIN = {
 	floor: "Piso de pedra",
+	pavers: "Calçamento",
 	wood: "Madeira",
 	dirt: "Terra",
 	grass: "Grama",
@@ -86,17 +87,20 @@ export type StudioMap = {
 	token: Point;
 };
 
+export function isStudioRoomFloor(tile: Surface | undefined) {
+	return tile === "floor" || tile === "wood" || tile === "pavers";
+}
+
 /** Os interiores desenhados no Studio já têm chão próprio, sem um fundo de paisagem. */
 export function hasStudioInteriorFootprint(map: StudioMap) {
 	if (map.background || !map.layers.ground) return false;
 	const surfaces = Object.values(map.tiles);
 	return (
 		surfaces.includes("wall") &&
-		(surfaces.includes("floor") || surfaces.includes("wood")) &&
+		surfaces.some(isStudioRoomFloor) &&
 		surfaces.every(
 			(tile) =>
-				tile === "floor" ||
-				tile === "wood" ||
+				isStudioRoomFloor(tile) ||
 				tile === "wall" ||
 				tile === "door" ||
 				tile === "window" ||

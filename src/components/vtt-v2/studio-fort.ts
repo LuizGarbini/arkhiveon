@@ -29,6 +29,7 @@ export function createFortDraft(
 	const roomSpan = 6 + Math.floor(random() * 2);
 	const roomsPerSide = count / 2;
 	const south = north + roomSpan * roomsPerSide;
+	const courtMiddle = (north + south) / 2;
 	const width = right + 3;
 	const height = south + 4;
 	const tiles: Tiles = {};
@@ -56,10 +57,15 @@ export function createFortDraft(
 			const perimeter =
 				col === left || col === right || row === north || row === south;
 			const separator = wingRoom && (row - north) % roomSpan === 0;
+			const paved =
+				!wingRoom &&
+				(Math.abs(col - axis) <= 2 || Math.abs(row - courtMiddle) <= 2);
 			tiles[`${col},${row}`] =
 				perimeter || separator || col === leftCourt || col === rightCourt
 					? "wall"
-					: "floor";
+					: paved
+						? "pavers"
+						: "floor";
 		}
 	}
 
@@ -70,7 +76,7 @@ export function createFortDraft(
 		tiles[`${axis},${gate}`] = "door";
 		for (let step = 1; step <= 2; step++)
 			for (let col = axis - 2; col <= axis + 2; col++)
-				tiles[`${col},${gate + outward * step}`] = "floor";
+				tiles[`${col},${gate + outward * step}`] = "pavers";
 	}
 
 	const guardSide = random() < 0.5 ? -1 : 1;
@@ -131,7 +137,6 @@ export function createFortDraft(
 		});
 	}
 
-	const courtMiddle = (north + south) / 2;
 	place("holy-basin", axis, courtMiddle, 3.15);
 	for (const side of [-1, 1]) {
 		place("barrels", axis + side * 3, courtMiddle - 3, 1.8);
