@@ -1,7 +1,9 @@
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useCombatStats } from "@/components/character-sheet/use-linked-items";
 import { NumberDetail } from "@/components/character-sheet/view/number-detail";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Select } from "@/components/ui/select";
+import type { StudioToken } from "@/components/vtt-v2/studio-table-model";
 import { DAMAGE_TYPE_LABELS, formatModifier } from "@/core/rules";
 import type { Character } from "@/lib/store/types";
 import { SYSTEM_CONFIG } from "@/lib/systems";
@@ -24,11 +26,18 @@ import { useVTTSheetTarget } from "./use-vtt-sheet-target";
 const unconfirmedRoll =
 	"A mesa não confirmou a rolagem. Confira o histórico antes de rolar de novo.";
 
-function publicAttackLabel(label: string) {
-	const suffix = " · Dano";
-	return label.endsWith(suffix) && label.length > 80
-		? label.slice(0, 80 - suffix.length).trimEnd() + suffix
-		: label;
+function publicAttackLabel(label: string, target?: string) {
+	const suffix =
+		[" · Dano", " · Ataque"].find((item) => label.endsWith(item)) ?? "";
+	const action = suffix ? label.slice(0, -suffix.length) : label;
+	const shortTarget =
+		target && target.length > 32 ? `${target.slice(0, 31).trimEnd()}…` : target;
+	const targetLabel = shortTarget ? ` → ${shortTarget}` : "";
+	return (
+		action.slice(0, 80 - suffix.length - targetLabel.length).trimEnd() +
+		targetLabel +
+		suffix
+	);
 }
 
 type BoardAttackProps = {
@@ -36,6 +45,14 @@ type BoardAttackProps = {
 	token: VTTToken;
 	userId?: string;
 	characterOwners: readonly VTTCharacterOwner[];
+	targeting?: {
+		open: boolean;
+		targetId: string | null;
+		candidates: readonly StudioToken[];
+		onOpenChange: (open: boolean) => void;
+		onPickOnBoard: () => void;
+		onTargetChange: (id: string | null) => void;
+	};
 };
 
 export function VTTBoardAttacks(props: BoardAttackProps) {
@@ -51,6 +68,7 @@ function BoardAttackPanel({
 	userId,
 	characterOwners,
 	character,
+	targeting,
 }: BoardAttackProps & { character: Character }) {
 	const stats = useCombatStats(character);
 	const attacks = useSheetWeaponAttacks(character, stats, stats.itemsById);
@@ -68,6 +86,12 @@ function BoardAttackPanel({
 	);
 	const [error, setError] = useState<string | null>(null);
 	const privateToken = token.layer === "gm" || token.isHidden;
+	const targetControlId = useId();
+	const targetId = targeting?.targetId;
+	const target = targeting?.candidates.find(
+		(candidate) => candidate.id === targetId,
+	);
+	const targetUnavailable = Boolean(targetId && !target);
 	if (attacks.length === 0 && !hasSpellAttack) return null;
 
 	async function roll(label: string, formula: string) {
@@ -91,6 +115,23 @@ function BoardAttackPanel({
 			setError("Selecione um token que você controla para rolar.");
 			return;
 		}
+		const liveTarget = targetId
+			? board.tokens.find(
+					(item) =>
+						item.id === targetId &&
+						item.sceneId === scene.id &&
+						item.layer !== "map",
+				)
+			: null;
+		if (
+			targetId &&
+			(!target ||
+				!liveTarget ||
+				(!board.isGM && (liveTarget.isHidden || liveTarget.layer === "gm")))
+		) {
+			setError("O alvo saiu da sua visão. Escolha um alvo visível.");
+			return;
+		}
 		const parsed = tryParseDiceFormula(formula);
 		if (!parsed) {
 			setError("A fórmula desta ação precisa ser revisada na ficha.");
@@ -100,7 +141,11 @@ function BoardAttackPanel({
 		setError(null);
 		setResult(null);
 		const show = (total: number, scope: string) =>
-			setResult({ text: `${label}: ${total}`, scope });
+			setResult({
+				text: `${label}: ${total}`,
+				scope:
+					target && liveTarget ? `${scope} · Alvo: ${liveTarget.name}` : scope,
+			});
 		if (useRollStore.getState().status !== "ready") {
 			const local = rollDiceLocally(parsed.formula);
 			if (local) show(local.total, "Só nesta tela");
@@ -108,7 +153,11 @@ function BoardAttackPanel({
 		}
 		pending.current = true;
 		setRolling(true);
-		const secret = live.isHidden || live.layer === "gm";
+		const secret =
+			live.isHidden ||
+			live.layer === "gm" ||
+			liveTarget?.isHidden === true ||
+			liveTarget?.layer === "gm";
 		const characterId =
 			live.hasIndependentSheet || secret ? null : (live.characterId ?? null);
 		try {
@@ -121,7 +170,10 @@ function BoardAttackPanel({
 				// A entrada pública ainda tem rótulo, mesmo quando a jogada é secreta.
 				label: secret
 					? undefined
-					: publicAttackLabel(characterId ? label : `${live.name} · ${label}`),
+					: publicAttackLabel(
+							characterId ? label : `${live.name} · ${label}`,
+							liveTarget?.name,
+						),
 			});
 			if (rolled.ok)
 				show(
@@ -147,14 +199,75 @@ function BoardAttackPanel({
 				size: "touch",
 				className: "rounded-xl px-2.5 text-xs",
 			})}
+			open={targeting?.open}
+			onOpenChange={targeting?.onOpenChange}
 			title="Ataques"
-			subtitle={privateToken ? `${token.name} · Rolagens secretas` : token.name}
+			subtitle={
+				privateToken || target?.viewerHidden
+					? `${token.name} · Rolagens secretas`
+					: token.name
+			}
 		>
 			<div
 				className="min-w-0 space-y-2"
 				data-vtt-focus-scope="board-attacks"
 				aria-busy={busy}
 			>
+				{targeting && (
+					<div className="space-y-2 rounded-lg bg-background/55 p-2">
+						<label
+							htmlFor={targetControlId}
+							className="block text-xs font-medium"
+						>
+							Alvo
+						</label>
+						<Select
+							id={targetControlId}
+							value={target?.id ?? ""}
+							disabled={busy}
+							onChange={(event) => {
+								setResult(null);
+								setError(null);
+								targeting.onTargetChange(event.target.value || null);
+							}}
+						>
+							<option value="">
+								{targetUnavailable ? "Alvo fora da visão" : "Sem alvo"}
+							</option>
+							{targeting.candidates.map((candidate) => (
+								<option key={candidate.id} value={candidate.id}>
+									{candidate.name}
+								</option>
+							))}
+						</Select>
+						{targetUnavailable && (
+							<Button
+								type="button"
+								variant="outline"
+								size="touch"
+								onClick={() => targeting.onTargetChange(null)}
+							>
+								Limpar alvo
+							</Button>
+						)}
+						{targeting.candidates.length > 0 && (
+							<Button
+								type="button"
+								variant="ghost"
+								size="touch"
+								disabled={busy}
+								className="w-full"
+								onClick={() => {
+									setError(null);
+									setResult(null);
+									targeting.onPickOnBoard();
+								}}
+							>
+								Escolher no mapa
+							</Button>
+						)}
+					</div>
+				)}
 				<ul className="max-h-[min(285px,45dvh)] divide-y divide-border overflow-y-auto overscroll-contain">
 					{attacks.map(({ attack, ranged }) => (
 						<li key={attack.itemId} className="py-2 first:pt-0">
@@ -173,7 +286,7 @@ function BoardAttackPanel({
 									size="touch"
 									variant="outline"
 									className="min-w-0 px-2 text-xs tabular-nums"
-									disabled={busy}
+									disabled={busy || targetUnavailable}
 									aria-label={`Rolar acerto de ${attack.name}`}
 									onClick={() =>
 										void roll(
@@ -189,7 +302,7 @@ function BoardAttackPanel({
 									size="touch"
 									variant="secondary"
 									className="min-w-0 px-2 text-xs tabular-nums"
-									disabled={busy}
+									disabled={busy || targetUnavailable}
 									title={attack.formula}
 									aria-label={`Rolar dano de ${attack.name}`}
 									onClick={() =>
@@ -208,7 +321,7 @@ function BoardAttackPanel({
 								size="touch"
 								variant="outline"
 								className="w-full text-xs tabular-nums"
-								disabled={busy}
+								disabled={busy || targetUnavailable}
 								onClick={() =>
 									void roll(
 										"Ataque de magia",

@@ -81,6 +81,8 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 		cameraMode,
 		fog,
 		focusTurn,
+		attackTargetId,
+		onToken,
 	}: {
 		scene: StudioTableScene;
 		cameraRef: RefObject<StudioCameraControls | null>;
@@ -88,6 +90,8 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 		cameraMode?: StudioCameraMode;
 		fog?: StudioFog | null;
 		focusTurn?: { tokenId: string };
+		attackTargetId?: string;
+		onToken?: (id: string) => void;
 	}) => {
 		useLayoutEffect(() => {
 			cameraRef.current = mock.camera;
@@ -96,17 +100,50 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 			};
 		}, [cameraRef]);
 		return (
-			<output
-				data-environment={scene.theme}
-				data-pan-mode={panMode}
-				data-camera-mode={cameraMode}
-				data-fog={fog ? fog.paths.length : undefined}
-				data-focused-turn={focusTurn?.tokenId}
-			>
-				Tabuleiro 3D de campanha
-			</output>
+			<div>
+				<output
+					data-environment={scene.theme}
+					data-pan-mode={panMode}
+					data-camera-mode={cameraMode}
+					data-fog={fog ? fog.paths.length : undefined}
+					data-focused-turn={focusTurn?.tokenId}
+					data-attack-target={attackTargetId}
+				>
+					Tabuleiro 3D de campanha
+				</output>
+				{scene.tokens.map((token) => (
+					<button
+						key={token.id}
+						type="button"
+						onClick={() => onToken?.(token.id)}
+					>
+						Miniatura de {token.name}
+					</button>
+				))}
+			</div>
 		);
 	},
+}));
+vi.mock("@/components/vtt/vtt-board-attacks", () => ({
+	VTTBoardAttacks: ({
+		targeting,
+	}: Parameters<
+		typeof import("@/components/vtt/vtt-board-attacks").VTTBoardAttacks
+	>[0]) =>
+		targeting?.open ? (
+			<div>
+				<output data-target-id={targeting.targetId ?? ""}>
+					Painel de ataques aberto
+				</output>
+				<button type="button" onClick={targeting.onPickOnBoard}>
+					Escolher no mapa
+				</button>
+			</div>
+		) : (
+			<button type="button" onClick={() => targeting?.onOpenChange(true)}>
+				Abrir ataques
+			</button>
+		),
 }));
 vi.mock("@/components/vtt/vtt-ai-chat", () => ({ VTTAiChat: () => null }));
 vi.mock("@/components/vtt/vtt-combat-panel", () => ({
@@ -981,4 +1018,69 @@ it("permite enquadrar retratos e seguir turnos visíveis sem enquadrar inimigos 
 	expect(board.getAttribute("data-focused-turn")).toBe("ally");
 	fireEvent.click(follow);
 	expect(board.getAttribute("data-focused-turn")).toBeNull();
+});
+
+it("escolhe um alvo visível no mapa e volta para os ataques da miniatura que agiu", async () => {
+	mock.viewer = true;
+	mock.mapImage = "https://example.com/map.webp";
+	render(
+		<ToastProvider>
+			<Page />
+		</ToastProvider>,
+	);
+	fireEvent.click(await screen.findByRole("button", { name: "Vista 3D" }));
+	const board = await screen.findByText("Tabuleiro 3D de campanha");
+	const attacker: VTTToken = {
+		id: "archer",
+		sceneId: "a",
+		name: "Arqueira",
+		layer: "token",
+		x: 120,
+		y: 230,
+		rotation: 0,
+		sizeCells: 1,
+		elevation: 0,
+		conditions: [],
+		auras: [],
+		visionRange: 6,
+		isHidden: false,
+		isLocked: false,
+		controlledBy: ["gm"],
+	};
+	act(() =>
+		useVTTStore.setState({
+			tokens: [
+				attacker,
+				{ ...attacker, id: "guard", name: "Guardião", x: 240 },
+				{ ...attacker, id: "secret", name: "Oculto", x: 380, isHidden: true },
+			],
+		}),
+	);
+	fireEvent.click(
+		screen.getByRole("button", { name: "Miniatura de Arqueira" }),
+	);
+	fireEvent.click(screen.getByRole("button", { name: "Abrir ataques" }));
+	fireEvent.click(screen.getByRole("button", { name: "Escolher no mapa" }));
+	expect(
+		screen.queryByRole("button", { name: "Miniatura de Oculto" }),
+	).toBeNull();
+	fireEvent.click(
+		screen.getByRole("button", { name: "Miniatura de Arqueira" }),
+	);
+	expect(screen.getByText("Escolha um alvo visível no mapa.")).toBeTruthy();
+	fireEvent.click(
+		screen.getByRole("button", { name: "Miniatura de Guardião" }),
+	);
+	expect(
+		(await screen.findByText("Painel de ataques aberto")).getAttribute(
+			"data-target-id",
+		),
+	).toBe("guard");
+	expect(board.getAttribute("data-attack-target")).toBe("guard");
+	expect(useVTTStore.getState().selectedTokenIds).toEqual(["archer"]);
+	fireEvent.click(screen.getByRole("button", { name: "Escolher no mapa" }));
+	fireEvent.keyDown(window, { key: "Escape" });
+	expect(
+		screen.getByText("Painel de ataques aberto").getAttribute("data-target-id"),
+	).toBe("guard");
 });

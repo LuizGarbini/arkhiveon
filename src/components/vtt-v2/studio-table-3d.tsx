@@ -77,6 +77,7 @@ type BoardState = {
 	lights?: readonly VTTLightSource[];
 	ambientLight?: LightLevel;
 	turnTokenId?: string | null;
+	attackTargetId?: string;
 	focusTurn?: { key: string; tokenId: string };
 	className?: string;
 	cameraRef?: RefObject<StudioCameraControls | null>;
@@ -182,6 +183,10 @@ function mountBoard(
 		color: "hsl(43, 96%, 73%)",
 		transparent: true,
 		opacity: 0.88,
+		depthWrite: false,
+	});
+	const targetMaterial = new THREE.MeshBasicMaterial({
+		color: "hsl(354, 92%, 73%)",
 		depthWrite: false,
 	});
 	const ground = new THREE.MeshStandardMaterial({
@@ -689,7 +694,12 @@ function mountBoard(
 				const ring = new THREE.Mesh(turnGeometry, turnMaterial);
 				ring.name = "turn-ring";
 				ring.position.y = 0.15;
-				group.add(ring);
+				const targetRing = new THREE.Mesh(turnGeometry, targetMaterial);
+				targetRing.name = "attack-target-ring";
+				targetRing.position.y = 0.16;
+				targetRing.scale.setScalar(1.28);
+				targetRing.raycast = () => {};
+				group.add(ring, targetRing);
 				if (environment) group.scale.setScalar(1.28);
 				group.userData.tokenId = token.id;
 				tokens.set(token.id, group);
@@ -739,6 +749,8 @@ function mountBoard(
 			group.traverse((child) => {
 				if (child.name === "turn-ring")
 					child.visible = token.id === state.turnTokenId;
+				else if (child.name === "attack-target-ring")
+					child.visible = token.id === state.attackTargetId;
 				else if (child.name === "token-body" && child instanceof THREE.Mesh)
 					child.material = material;
 			});
@@ -1037,6 +1049,7 @@ function mountBoard(
 				tokenGeometry,
 				turnGeometry,
 				turnMaterial,
+				targetMaterial,
 				ground,
 				hero,
 				enemy,

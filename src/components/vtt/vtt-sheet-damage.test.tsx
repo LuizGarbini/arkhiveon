@@ -40,6 +40,7 @@ vi.mock("@/components/dice-roll-overlay", () => ({
 import { useRPGStore } from "@/lib/store";
 import type { Character, InventoryItem, Item } from "@/lib/store/types";
 import { useRollStore } from "@/lib/vtt/roll-store";
+import type { VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { VTTBoardAttacks } from "./vtt-board-attacks";
 import { VTTSheetDrawer } from "./vtt-sheet-drawer";
@@ -222,7 +223,10 @@ describe("Ficha da mesa · dano da arma", () => {
 });
 
 describe("Ataques no tabuleiro", () => {
-	function openBoardAttacks(isHidden = false) {
+	function openBoardAttacks(
+		isHidden = false,
+		defender?: { hidden: boolean; visibleOnBoard: boolean },
+	) {
 		const token = {
 			...useVTTStore.getState().tokens[0],
 			sceneId: "sc1",
@@ -230,8 +234,14 @@ describe("Ataques no tabuleiro", () => {
 			isHidden,
 			controlledBy: [],
 		};
+		const enemy: VTTToken = {
+			...token,
+			id: "guard",
+			name: "Guardião",
+			isHidden: defender?.hidden ?? false,
+		};
 		useVTTStore.setState({
-			tokens: [token],
+			tokens: defender ? [token, enemy] : [token],
 			selectedTokenIds: [token.id],
 			activeTool: "select",
 		});
@@ -241,9 +251,31 @@ describe("Ataques no tabuleiro", () => {
 				scene={{ id: "sc1", campaignId: "c1" }}
 				userId="gm"
 				characterOwners={[]}
+				targeting={
+					defender
+						? {
+								open: true,
+								targetId: enemy.id,
+								candidates: defender.visibleOnBoard
+									? [
+											{
+												id: enemy.id,
+												name: enemy.name,
+												point: { x: 1, y: 2 },
+												viewerHidden: enemy.isHidden,
+											},
+										]
+									: [],
+								onOpenChange: vi.fn(),
+								onPickOnBoard: vi.fn(),
+								onTargetChange: vi.fn(),
+							}
+						: undefined
+				}
 			/>,
 		);
-		fireEvent.click(screen.getByRole("button", { name: "Ataques de Dante" }));
+		if (!defender)
+			fireEvent.click(screen.getByRole("button", { name: "Ataques de Dante" }));
 	}
 
 	it("envia acerto e dano com os valores da arma equipada ao histórico da campanha", async () => {
@@ -295,6 +327,47 @@ describe("Ataques no tabuleiro", () => {
 				label: undefined,
 			}),
 		);
+	});
+
+	it("registra o alvo no histórico sem perder o sufixo que identifica uma rolagem de dano", async () => {
+		useRollStore.setState({ status: "ready" });
+		h.rollOnTable.mockResolvedValueOnce({ ok: true, total: 9 });
+		openBoardAttacks(false, { hidden: false, visibleOnBoard: true });
+		fireEvent.click(damage());
+		expect(
+			await screen.findByText("No histórico da mesa · Alvo: Guardião"),
+		).toBeTruthy();
+		expect(h.rollOnTable).toHaveBeenCalledWith(
+			expect.objectContaining({
+				secret: false,
+				label: "Cajado do Pacto +1 → Guardião · Dano",
+			}),
+		);
+	});
+
+	it("mantém a rolagem em segredo se o mestre escolher um alvo oculto", async () => {
+		useRollStore.setState({ status: "ready" });
+		h.rollOnTable.mockResolvedValueOnce({ ok: true, total: 9 });
+		openBoardAttacks(false, { hidden: true, visibleOnBoard: true });
+		fireEvent.click(damage());
+		expect(
+			await screen.findByText("Segredo do mestre · Alvo: Guardião"),
+		).toBeTruthy();
+		expect(h.rollOnTable).toHaveBeenCalledWith(
+			expect.objectContaining({
+				secret: true,
+				characterId: null,
+				label: undefined,
+			}),
+		);
+	});
+
+	it("pede uma nova escolha se o alvo sair de visão", () => {
+		useRollStore.setState({ status: "ready" });
+		openBoardAttacks(false, { hidden: false, visibleOnBoard: false });
+		expect(damage().getAttribute("disabled")).not.toBeNull();
+		expect(screen.getByRole("button", { name: "Limpar alvo" })).toBeTruthy();
+		expect(h.rollOnTable).not.toHaveBeenCalled();
 	});
 
 	it("mantém o resultado local identificado quando o histórico está indisponível", () => {
