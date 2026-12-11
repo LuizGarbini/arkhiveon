@@ -1,9 +1,10 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import type { WallPoint } from "@/lib/vtt/walls";
+import { hitTestWall, type WallPoint } from "@/lib/vtt/walls";
 import { harborRandom } from "./harbor-layout";
 import { glowTexture } from "./harbor-materials";
 import type { StudioTableScene } from "./studio-table-model";
+import type { StudioCutawayWall } from "./studio-wall-cutaway";
 
 function stoneGrain() {
 	const canvas = document.createElement("canvas");
@@ -188,6 +189,13 @@ export function mountCryptEnvironment(
 	};
 
 	const wallBlocks: Slab[] = [];
+	const cutawayWalls: StudioCutawayWall[] = [];
+	const wallLights = new Map<
+		string,
+		{ torch: THREE.Group; pool?: THREE.Mesh }[]
+	>();
+	let wallBatch: THREE.InstancedMesh | undefined;
+	const wallTransform = new THREE.Object3D();
 	const floorSlabs: Slab[] = [];
 
 	function addSlab(
@@ -227,6 +235,7 @@ export function mountCryptEnvironment(
 		batch.receiveShadow = true;
 		environment.add(batch);
 		resources.push(batch);
+		return batch;
 	}
 
 	const rooms = [
@@ -449,8 +458,19 @@ export function mountCryptEnvironment(
 			arch.rotation.y = angle;
 			environment.add(arch);
 			doors.set(wall.id, gate(arch, length));
+			cutawayWalls.push({
+				center: midpoint.clone(),
+				angle,
+				width: length,
+				height: 2.3 * cellSize,
+				depth: 0.57 * cellSize,
+				applyHeight: (scale) => {
+					arch.scale.y = scale;
+				},
+			});
 			continue;
 		}
+		const firstBlock = wallBlocks.length;
 		const rows = 5;
 		const height = cellSize * 0.335;
 		const count = Math.max(1, Math.round(length / (cellSize * 0.72)));
@@ -491,8 +511,48 @@ export function mountCryptEnvironment(
 				top ? 51 : 40,
 			);
 		}
+		const endBlock = wallBlocks.length;
+		midpoint.y = 0;
+		cutawayWalls.push({
+			center: midpoint,
+			angle,
+			width: length,
+			height: rows * height + 0.14 * cellSize,
+			depth: 0.43 * cellSize,
+			applyHeight: (scale) => {
+				if (!wallBatch) return;
+				const cut = rows * height * scale;
+				wallTransform.rotation.y = angle;
+				for (let index = firstBlock; index < endBlock; index++) {
+					const { point, size } = wallBlocks[index];
+					const bottom = point.y - size.y / 2;
+					const cap = index === endBlock - 1;
+					const thickness = cap
+						? size.y
+						: Math.max(0, Math.min(size.y, cut - bottom));
+					const y = cap
+						? cut + (point.y - rows * height)
+						: thickness > 0
+							? bottom + thickness / 2
+							: -0.2 * cellSize;
+					wallTransform.position.set(point.x, y, point.z);
+					wallTransform.scale.set(size.x, Math.max(0.0001, thickness), size.z);
+					wallTransform.updateMatrix();
+					wallBatch.setMatrixAt(index, wallTransform.matrix);
+				}
+				wallBatch.instanceMatrix.needsUpdate = true;
+				const fixtures = wallLights.get(wall.id);
+				if (fixtures) {
+					const offset = Math.min(0, cut - 1.4 * cellSize);
+					for (const { torch, pool } of fixtures) {
+						torch.position.y = offset;
+						if (pool) pool.position.y = 0.058 * cellSize - offset;
+					}
+				}
+			},
+		});
 	}
-	laySlabs(wallBlocks, true);
+	wallBatch = laySlabs(wallBlocks, true);
 
 	for (const [column, row] of [
 		[15, 5],
@@ -868,6 +928,7 @@ export function mountCryptEnvironment(
 			parent.add(pool);
 		}
 		flames.push({ root, wisp, core, light, pool, phase: random() * 20, size });
+		return pool;
 	}
 
 	for (const { x, y, angle, bright } of [
@@ -925,7 +986,7 @@ export function mountCryptEnvironment(
 			0.022 * cellSize,
 			0.185 * cellSize,
 		);
-		lightFlame(
+		const pool = lightFlame(
 			torch,
 			0,
 			1.48 * cellSize,
@@ -933,6 +994,16 @@ export function mountCryptEnvironment(
 			0.345 * cellSize,
 			bright,
 		);
+		const wallId = hitTestWall(
+			table.walls,
+			{ x: x * table.cell, y: y * table.cell },
+			table.cell * 0.35,
+		);
+		if (wallId) {
+			const fixtures = wallLights.get(wallId) ?? [];
+			fixtures.push({ torch, pool });
+			wallLights.set(wallId, fixtures);
+		}
 	}
 
 	for (const [x, z, height] of [
@@ -983,6 +1054,7 @@ export function mountCryptEnvironment(
 
 	return {
 		doors,
+		cutawayWalls,
 		update(time: number) {
 			for (const { root, wisp, core, light, pool, phase, size } of flames) {
 				const pulse =

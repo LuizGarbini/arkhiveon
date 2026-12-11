@@ -7,6 +7,10 @@ import { mountStudioAreas, type StudioArea } from "./studio-areas";
 import { mountCryptEnvironment } from "./studio-crypt-environment";
 import type { StudioBoardCue } from "./studio-encounter-panel";
 import type { StudioTableScene } from "./studio-table-model";
+import {
+	createStudioWallCutaway,
+	type StudioCutawayWall,
+} from "./studio-wall-cutaway";
 
 type BoardState = {
 	scene: StudioTableScene;
@@ -141,6 +145,7 @@ function mountBoard(
 			? mountCryptEnvironment(scene, table, project)
 			: null;
 	const flatDoors = new Map<string, THREE.Object3D>();
+	const cutawayWalls: StudioCutawayWall[] = crypt?.cutawayWalls ?? [];
 	for (const wall of crypt ? [] : table.walls) {
 		const dx = x(wall.x2) - x(wall.x1);
 		const dz = z(wall.y2) - z(wall.y1);
@@ -162,7 +167,20 @@ function mountBoard(
 		block.receiveShadow = true;
 		scene.add(block);
 		if (isDoor) flatDoors.set(wall.id, block);
+		cutawayWalls.push({
+			center: block.position.clone().setY(0),
+			angle: block.rotation.y,
+			width: block.scale.x,
+			height: wallHeight,
+			depth: block.scale.z,
+			isVisible: () => block.visible,
+			applyHeight: (factor) => {
+				block.scale.y = wallHeight * factor;
+				block.position.y = block.scale.y / 2;
+			},
+		});
 	}
+	const cutaway = createStudioWallCutaway(cutawayWalls);
 	const tokens = new Map<string, THREE.Group>();
 	const portraits = new Map<string, { url: string; sprite: THREE.Sprite }>();
 	const portraitLoader = new THREE.TextureLoader();
@@ -238,6 +256,21 @@ function mountBoard(
 	function paint() {
 		if (!disposed) renderer.render(scene, camera);
 	}
+	const towardCamera = new THREE.Vector3();
+	function aimCutaway() {
+		camera.getWorldDirection(towardCamera).negate();
+		const targets = [...tokens.values()]
+			.filter((group) => group.visible)
+			.map((group) => group.position.clone().setY(0.15 * group.scale.y));
+		cutaway.aim(towardCamera, targets);
+	}
+	function paintCutaway() {
+		aimCutaway();
+		if (cutaway.tick(performance.now(), reducedMotion))
+			renderer.shadowMap.needsUpdate = true;
+		paint();
+		requestPaint();
+	}
 	function removePortrait(id: string) {
 		const portrait = portraits.get(id);
 		if (!portrait) return;
@@ -299,7 +332,8 @@ function mountBoard(
 		if (disposed || !visible) return;
 		if (time - lastPaint > 31) {
 			lastPaint = time;
-			if (motion.size || swinging.size) renderer.shadowMap.needsUpdate = true;
+			const moved = motion.size > 0;
+			if (moved || swinging.size) renderer.shadowMap.needsUpdate = true;
 			for (const [id, move] of motion) {
 				const progress = Math.min(1, Math.max(0, (time - move.at) / 160));
 				tokens
@@ -320,6 +354,8 @@ function mountBoard(
 				);
 				if (progress === 1) swinging.delete(gate);
 			}
+			if (moved) aimCutaway();
+			if (cutaway.tick(time, false)) renderer.shadowMap.needsUpdate = true;
 			crypt?.update(time / 1000);
 			updateEffect(time);
 			studioAreas.tick(time);
@@ -331,7 +367,11 @@ function mountBoard(
 		if (
 			!reducedMotion &&
 			visible &&
-			(crypt || showImpact || motion.size || studioAreas.animating) &&
+			(crypt ||
+				showImpact ||
+				motion.size ||
+				studioAreas.animating ||
+				cutaway.animating) &&
 			!frame
 		)
 			frame = requestAnimationFrame(animate);
@@ -477,8 +517,7 @@ function mountBoard(
 			updateEffect(effectStarted);
 		}
 		renderer.shadowMap.needsUpdate = true;
-		paint();
-		requestPaint();
+		paintCutaway();
 	}
 	const ray = new THREE.Raycaster();
 	const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -564,7 +603,7 @@ function mountBoard(
 	}
 	const observer = new ResizeObserver(resize);
 	observer.observe(host);
-	controls.addEventListener("change", paint);
+	controls.addEventListener("change", paintCutaway);
 	renderer.domElement.addEventListener("webglcontextlost", fail);
 	resize();
 	return {
@@ -579,7 +618,7 @@ function mountBoard(
 			cancelAnimationFrame(frame);
 			visibility.disconnect();
 			observer.disconnect();
-			controls.removeEventListener("change", paint);
+			controls.removeEventListener("change", paintCutaway);
 			controls.dispose();
 			renderer.domElement.removeEventListener("webglcontextlost", fail);
 			renderer.domElement.removeEventListener("pointerdown", pointerDown);
