@@ -377,7 +377,11 @@ export function VTTSceneBar({
 						<div className="hidden lg:block">
 							<VTTPresenceBar onFocusPoint={onFocusPoint} />
 						</div>
-						<VTTAmbienceControl key={campaignId} />
+						<VTTAmbienceControl
+							key={campaignId}
+							campaignId={campaignId}
+							canEditJam={isGM}
+						/>
 						<DropdownMenu>
 							<DropdownMenuTrigger
 								render={
