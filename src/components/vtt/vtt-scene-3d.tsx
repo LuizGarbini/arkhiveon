@@ -57,6 +57,7 @@ import {
 	templatePolygon,
 	type VTTSpellTemplate,
 } from "@/lib/vtt/template-math";
+import { selectionFromMarquee } from "@/lib/vtt/token-selection";
 import type {
 	VTTPingEvent,
 	VTTRulerMeasurement,
@@ -691,6 +692,45 @@ export function VTTScene3D({
 		setMessage("");
 	}
 
+	function selectByMarquee(ids: string[]) {
+		const state = useVTTStore.getState();
+		if (
+			!userId ||
+			previewing ||
+			state.activeSceneId !== scene.id ||
+			state.activeTool !== "select"
+		)
+			return;
+		const visible = new Set(ids);
+		const controllable = state.tokens.filter(
+			(token) =>
+				token.sceneId === scene.id &&
+				token.layer !== "map" &&
+				!token.isLocked &&
+				(state.isGM || (!token.isHidden && token.layer !== "gm")) &&
+				canControlVTTToken(
+					token,
+					userId,
+					state.isGM || state.isCoGM,
+					characterOwners,
+				),
+		);
+		const hits = controllable.filter(({ id }) => visible.has(id));
+		if (!hits.length) return;
+		const eligible = new Set(controllable.map(({ id }) => id));
+		state.setActiveTokenIdForMenu(null);
+		state.setSelectedTokenIds(
+			selectionFromMarquee(
+				state.selectedTokenIds.filter((id) => eligible.has(id)),
+				hits.map(({ id }) => id),
+				true,
+			),
+		);
+		setMoveDraft(null);
+		setAttack(null);
+		setMessage("");
+	}
+
 	function pickAttackTarget(id: string) {
 		const state = useVTTStore.getState();
 		if (
@@ -1034,16 +1074,33 @@ export function VTTScene3D({
 
 	return (
 		<>
-			{tool === "select" && !active && clipboard.canPaste && (
-				<Button
-					size="touch"
-					variant="secondary"
-					className="absolute bottom-[4.25rem] left-3 z-20"
-					onClick={clipboard.paste}
-				>
-					Colar tokens
-				</Button>
-			)}
+			{tool === "select" &&
+				!active &&
+				!previewing &&
+				!addingToGroup &&
+				!discoveries.isPlacing &&
+				!passages.isPlacing && (
+					<div className="absolute bottom-[4.25rem] left-3 z-20 flex max-w-[calc(100%-1.5rem)] flex-wrap gap-2">
+						{userId && (isGM || isCoGM) && displayTokens.length > 0 && (
+							<Button
+								size="touch"
+								variant="secondary"
+								onClick={() => setAddingToGroup(true)}
+							>
+								Selecionar grupo
+							</Button>
+						)}
+						{clipboard.canPaste && (
+							<Button
+								size="touch"
+								variant="secondary"
+								onClick={clipboard.paste}
+							>
+								Colar tokens
+							</Button>
+						)}
+					</div>
+				)}
 			{discoveries.ui}
 			{!discoveries.isPlacing && passages.controls}
 			{passages.dialog}
@@ -1121,6 +1178,17 @@ export function VTTScene3D({
 						!previewing &&
 						((tool === "template" && origin && !target) || movableToken)
 							? previewPoint
+							: undefined
+					}
+					marqueeMode={addingToGroup}
+					onMarquee={
+						userId &&
+						tool === "select" &&
+						!previewing &&
+						!pickingTarget &&
+						!discoveries.isPlacing &&
+						!passages.isPlacing
+							? selectByMarquee
 							: undefined
 					}
 					onToken={
@@ -1205,7 +1273,7 @@ export function VTTScene3D({
 						>
 							{message ||
 								(addingToGroup
-									? "Toque nas miniaturas para montar o grupo."
+									? "Toque nas miniaturas ou arraste para selecionar várias."
 									: movePreview?.issue ||
 										(movePreview
 											? `${touchMove ? "Destino marcado" : "Clique para mover"} · ${movePreview.distance}`

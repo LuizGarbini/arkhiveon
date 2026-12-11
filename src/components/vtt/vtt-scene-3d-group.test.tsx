@@ -16,10 +16,12 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 	default: ({
 		onToken,
 		onPoint,
+		onMarquee,
 		selected,
 	}: {
 		onToken: (id: string, additive: boolean) => void;
 		onPoint: (point: WallPoint, pointerType: string) => void;
+		onMarquee?: (ids: string[]) => void;
 		selected: string[];
 	}) => (
 		<>
@@ -42,6 +44,12 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 				onClick={() => onPoint({ x: 280, y: 120 }, "touch")}
 			>
 				Tocar no destino
+			</button>
+			<button
+				type="button"
+				onClick={() => onMarquee?.(["guard", "locked", "decoration"])}
+			>
+				Arrastar seleção
 			</button>
 		</>
 	),
@@ -189,4 +197,34 @@ it("copia a formação no teclado e usa o fluxo da mesa para colar e excluir", a
 	fireEvent.keyDown(document.body, { key: "Delete" });
 	expect(confirmDelete).toHaveBeenCalledTimes(1);
 	expect(useVTTStore.getState().tokens).toEqual([hero, guard]);
+});
+
+it("acrescenta ao grupo as miniaturas da área que podem ser movimentadas", async () => {
+	const store = useVTTStore.getState();
+	store.setActiveSceneId(scene.id);
+	store.setIsGM(true);
+	store.setTokens([
+		hero,
+		guard,
+		{ ...guard, id: "locked", isLocked: true },
+		{ ...guard, id: "decoration", layer: "map" },
+	]);
+	store.setSelectedTokenIds([hero.id]);
+	render(
+		<VTTScene3D
+			scene={scene}
+			userId="gm"
+			authorName={null}
+			characterOwners={[]}
+			avatars={new Map()}
+			onUpdateToken={vi.fn()}
+			onBroadcastMove={vi.fn()}
+			onBroadcastTemplate={vi.fn()}
+		/>,
+	);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Arrastar seleção" }),
+	);
+	expect(useVTTStore.getState().selectedTokenIds).toEqual([hero.id, guard.id]);
+	expect(screen.getByText("2 tokens selecionados")).toBeTruthy();
 });

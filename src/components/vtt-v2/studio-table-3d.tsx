@@ -46,6 +46,7 @@ import {
 	type StudioTacticalGrid,
 } from "./studio-tactical-grid";
 import { mountTavernEnvironment } from "./studio-tavern-environment";
+import { studioMarqueeHits } from "./studio-token-marquee";
 import {
 	mountStudioTokenStatus,
 	studioElevationInWorld,
@@ -74,6 +75,8 @@ type BoardState = {
 		obscured?: boolean,
 	) => void;
 	onToken?: (id: string, additive: boolean) => void;
+	onMarquee?: (ids: string[]) => void;
+	marqueeMode?: boolean;
 	onHover?: (point: WallPoint | null) => void;
 	onLight?: (id: string) => void;
 	areas?: readonly StudioArea[];
@@ -108,6 +111,7 @@ function mountBoard(
 	fail: () => void,
 	cameraPose: { current: CameraPose | null },
 	discoveryButtons: ReadonlyMap<string, HTMLDivElement>,
+	marqueeBox: HTMLDivElement,
 	initialFocus?: WallPoint,
 ) {
 	const renderer = new THREE.WebGLRenderer({
@@ -583,6 +587,13 @@ function mountBoard(
 		const previous = current;
 		const previousFocus = previous?.focusTurn;
 		const nextFocus = state.focusTurn;
+		if (
+			marquee &&
+			(!state.onMarquee || previous?.marqueeMode !== state.marqueeMode)
+		) {
+			stopMarquee();
+			down = null;
+		}
 		const wallsChanged = state.scene.walls !== previous?.scene.walls;
 		const fogChanged = state.fog !== previous?.fog;
 		const chestStateChanged = state.openChests !== previous?.openChests;
@@ -905,8 +916,61 @@ function mountBoard(
 	const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 	let down: { x: number; y: number } | null = null;
 	let measuringPointer: number | null = null;
+	let marquee: {
+		pointerId: number;
+		x: number;
+		y: number;
+		moved: boolean;
+	} | null = null;
+
+	function stopMarquee() {
+		const press = marquee;
+		if (!press) return;
+		marquee = null;
+		marqueeBox.hidden = true;
+		controls.enabled = true;
+		const canvas = renderer.domElement;
+		if (canvas.hasPointerCapture(press.pointerId))
+			canvas.releasePointerCapture(press.pointerId);
+	}
+
+	function marqueeRect(event: PointerEvent, press: { x: number; y: number }) {
+		const bounds = renderer.domElement.getBoundingClientRect();
+		return {
+			x0: press.x - bounds.left,
+			y0: press.y - bounds.top,
+			x1: event.clientX - bounds.left,
+			y1: event.clientY - bounds.top,
+			width: bounds.width,
+			height: bounds.height,
+		};
+	}
+
+	function isMarqueeDrag(event: PointerEvent, press: { x: number; y: number }) {
+		return Math.hypot(event.clientX - press.x, event.clientY - press.y) > 5;
+	}
+
+	function selectInsideMarquee(rect: ReturnType<typeof marqueeRect>) {
+		const anchors = [];
+		for (const [id, group] of tokens) {
+			if (
+				!group.visible ||
+				fog?.pointCovered({
+					x: (group.position.x + width / 2) / scale,
+					y: (group.position.z + depth / 2) / scale,
+				})
+			)
+				continue;
+			const center = group.position.clone();
+			center.y += group.scale.y * 0.2;
+			anchors.push({ id, center });
+		}
+		return studioMarqueeHits(camera, anchors, rect);
+	}
+
 	function pointerDown(event: PointerEvent) {
 		if (!event.isPrimary) {
+			stopMarquee();
 			down = null;
 			if (measuringPointer !== null) pointerCancel(event);
 			return;
@@ -920,6 +984,15 @@ function mountBoard(
 		if (!current?.panMode && event.button === 0) {
 			down = { x: event.clientX, y: event.clientY };
 			current?.onHover?.(null);
+			if (
+				current?.onMarquee &&
+				(current.marqueeMode ||
+					(event.pointerType === "mouse" && event.shiftKey))
+			) {
+				marquee = { pointerId: event.pointerId, ...down, moved: false };
+				controls.enabled = false;
+				renderer.domElement.setPointerCapture(event.pointerId);
+			}
 		}
 	}
 	function readPointer(event: PointerEvent) {
@@ -943,6 +1016,17 @@ function mountBoard(
 			: null;
 	}
 	function pointerMove(event: PointerEvent) {
+		if (marquee?.pointerId === event.pointerId) {
+			if (!marquee.moved && !isMarqueeDrag(event, marquee)) return;
+			marquee.moved = true;
+			const rect = marqueeRect(event, marquee);
+			marqueeBox.hidden = false;
+			marqueeBox.style.left = `${Math.min(rect.x0, rect.x1)}px`;
+			marqueeBox.style.top = `${Math.min(rect.y0, rect.y1)}px`;
+			marqueeBox.style.width = `${Math.abs(rect.x1 - rect.x0)}px`;
+			marqueeBox.style.height = `${Math.abs(rect.y1 - rect.y0)}px`;
+			return;
+		}
 		if (current?.onMeasurePointer) {
 			if (
 				event.pointerId === measuringPointer ||
@@ -961,12 +1045,34 @@ function mountBoard(
 		current?.onHover?.(null);
 	}
 	function pointerCancel(event: PointerEvent) {
+		if (marquee?.pointerId === event.pointerId) stopMarquee();
 		down = null;
 		measuringPointer = null;
 		current?.onMeasurePointer?.("cancel", null, event);
 	}
 
+	function cancelMarqueeOnEscape(event: KeyboardEvent) {
+		if (!marquee || event.key !== "Escape" || event.defaultPrevented) return;
+		event.preventDefault();
+		stopMarquee();
+		down = null;
+	}
+
+	function lostPointerCapture(event: PointerEvent) {
+		if (marquee?.pointerId === event.pointerId) pointerCancel(event);
+	}
+
 	function pointerUp(event: PointerEvent) {
+		const marqueeTap = marquee?.pointerId === event.pointerId;
+		if (marquee && marqueeTap) {
+			const press = marquee;
+			stopMarquee();
+			if (press.moved || isMarqueeDrag(event, press)) {
+				down = null;
+				current?.onMarquee?.(selectInsideMarquee(marqueeRect(event, press)));
+				return;
+			}
+		}
 		if (current?.onMeasurePointer) {
 			if (event.pointerId === measuringPointer) {
 				measuringPointer = null;
@@ -1013,6 +1119,7 @@ function mountBoard(
 			);
 			return;
 		}
+		if (marqueeTap) return;
 		const point = projectedPoint();
 		if (point)
 			current.onPoint?.(
@@ -1021,11 +1128,16 @@ function mountBoard(
 				fog?.pointCovered({ x: point.x, y: point.y - table.top }),
 			);
 	}
-	renderer.domElement.addEventListener("pointerdown", pointerDown);
+	window.addEventListener("keydown", cancelMarqueeOnEscape);
+	renderer.domElement.addEventListener("pointerdown", pointerDown, true);
 	renderer.domElement.addEventListener("pointerup", pointerUp);
 	renderer.domElement.addEventListener("pointermove", pointerMove);
 	renderer.domElement.addEventListener("pointerleave", pointerLeave);
 	renderer.domElement.addEventListener("pointercancel", pointerCancel);
+	renderer.domElement.addEventListener(
+		"lostpointercapture",
+		lostPointerCapture,
+	);
 
 	function resize() {
 		if (!host.clientWidth || !host.clientHeight) return;
@@ -1110,11 +1222,17 @@ function mountBoard(
 			controls.removeEventListener("start", cameraPan.cancel);
 			controls.dispose();
 			renderer.domElement.removeEventListener("webglcontextlost", fail);
-			renderer.domElement.removeEventListener("pointerdown", pointerDown);
+			window.removeEventListener("keydown", cancelMarqueeOnEscape);
+			renderer.domElement.removeEventListener("pointerdown", pointerDown, true);
 			renderer.domElement.removeEventListener("pointerup", pointerUp);
 			renderer.domElement.removeEventListener("pointermove", pointerMove);
 			renderer.domElement.removeEventListener("pointerleave", pointerLeave);
 			renderer.domElement.removeEventListener("pointercancel", pointerCancel);
+			renderer.domElement.removeEventListener(
+				"lostpointercapture",
+				lostPointerCapture,
+			);
+			stopMarquee();
 			boardWalls.dispose();
 			furniture?.dispose();
 			atmosphere?.dispose();
@@ -1159,6 +1277,7 @@ function mountBoard(
 
 export default function StudioTable3D(state: BoardState) {
 	const host = useRef<HTMLDivElement>(null);
+	const marquee = useRef<HTMLDivElement>(null);
 	const discoveryButtons = useRef(new Map<string, HTMLDivElement>());
 	const board = useRef<ReturnType<typeof mountBoard> | null>(null);
 	const cameraPose = useRef<CameraPose | null>(null);
@@ -1214,7 +1333,7 @@ export default function StudioTable3D(state: BoardState) {
 		],
 	);
 	useEffect(() => {
-		if (!host.current || failed) return;
+		if (!host.current || !marquee.current || failed) return;
 		try {
 			const mounted = mountBoard(
 				host.current,
@@ -1222,6 +1341,7 @@ export default function StudioTable3D(state: BoardState) {
 				() => setFailed(true),
 				cameraPose,
 				discoveryButtons.current,
+				marquee.current,
 				latestState.current.initialFocus,
 			);
 			board.current = mounted;
@@ -1257,6 +1377,12 @@ export default function StudioTable3D(state: BoardState) {
 				state.className,
 			)}
 		>
+			<div
+				ref={marquee}
+				hidden
+				aria-hidden="true"
+				className="pointer-events-none absolute z-10 rounded-sm border border-primary bg-primary/15"
+			/>
 			{state.discoveries?.map((discovery) => (
 				<div
 					key={discovery.id}
