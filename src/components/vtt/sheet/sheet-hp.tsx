@@ -28,6 +28,7 @@ import {
 import { showToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { visibleHpLabel } from "@/lib/vtt/character-hp";
+import type { HistoryDamage } from "@/lib/vtt/history-damage";
 import {
 	bareNumberHint,
 	canUndoHp,
@@ -265,6 +266,8 @@ export function SheetHp({
 	temp = 0,
 	name,
 	compact = false,
+	historyDamage,
+	validateHistoryDamage,
 	readLive,
 	onWriteValues,
 	onChange,
@@ -279,6 +282,8 @@ export function SheetHp({
 	/** Nome no título do painel (“Pontos de vida · Elara”). */
 	name?: string;
 	compact?: boolean;
+	historyDamage?: readonly HistoryDamage[];
+	validateHistoryDamage?: (damage: HistoryDamage) => boolean;
 	/** Leitura da mesa quando o alvo pode sumir enquanto o painel está aberto. */
 	readLive?: () => HpValues | null;
 	/** Atualiza PV atuais e temporários juntos quando ambos estão no token. */
@@ -296,6 +301,8 @@ export function SheetHp({
 	const [open, setOpen] = useState(false);
 	const [mode, setMode] = useState<"quick" | "edit">("quick");
 	const [raw, setRaw] = useState("");
+	const [damageListOpen, setDamageListOpen] = useState(false);
+	const [pickedDamage, setPickedDamage] = useState<HistoryDamage | null>(null);
 	const [saving, setSaving] = useState<HpAction | "step" | "undo" | null>(null);
 	const [failed, setFailed] = useState<FailedHp | null>(null);
 	const [notice, setNotice] = useState<string | null>(null);
@@ -331,7 +338,9 @@ export function SheetHp({
 	const damagePlan =
 		hasAmount && amount > 0 ? planHpAction("damage", amount, state) : null;
 	const healPlan =
-		hasAmount && amount > 0 ? planHpAction("heal", amount, state) : null;
+		!pickedDamage && hasAmount && amount > 0
+			? planHpAction("heal", amount, state)
+			: null;
 	const setPlan =
 		parsed.kind === "set" || parsed.kind === "bare"
 			? planHpAction("set", amount, state)
@@ -404,7 +413,10 @@ export function SheetHp({
 			.then(() => {
 				rememberApplied({ plan: original, label, at: Date.now() });
 				setLast(label);
-				if (fromField) setRaw("");
+				if (fromField) {
+					setRaw("");
+					setPickedDamage(null);
+				}
 			})
 			.catch(() => {
 				setFailed({
@@ -422,6 +434,15 @@ export function SheetHp({
 	};
 
 	const applyAction = (action: HpAction, value: number, fromField = true) => {
+		if (fromField && pickedDamage) {
+			if (!validateHistoryDamage?.(pickedDamage)) {
+				setRaw("");
+				setPickedDamage(null);
+				setNotice("Essa rolagem saiu do histórico desta sessão.");
+				return;
+			}
+			if (action !== "damage") return;
+		}
 		run(
 			action,
 			planHpAction(action, value, state),
@@ -517,6 +538,8 @@ export function SheetHp({
 		if (next) return;
 		setMode("quick");
 		setRaw("");
+		setPickedDamage(null);
+		setDamageListOpen(false);
 		setFailed(null);
 		setNotice(null);
 		setEditError(false);
@@ -825,18 +848,69 @@ export function SheetHp({
 			) : null}
 			{canEditCurrent ? (
 				<div className="border-t border-border pt-3">
-					<label
-						htmlFor={`${ids}-value`}
-						className="text-xs font-medium text-muted-foreground"
-					>
-						Dano, cura ou novo valor
-					</label>
+					<div className="flex min-w-0 flex-wrap items-center justify-between gap-1.5">
+						<label
+							htmlFor={`${ids}-value`}
+							className="text-xs font-medium text-muted-foreground"
+						>
+							Dano, cura ou novo valor
+						</label>
+						{Boolean(historyDamage?.length) && (
+							<Button
+								type="button"
+								size="touch"
+								variant="ghost"
+								className="text-xs text-primary"
+								aria-expanded={damageListOpen}
+								aria-controls={
+									damageListOpen ? `${ids}-damage-history` : undefined
+								}
+								disabled={busy}
+								onClick={() => setDamageListOpen(!damageListOpen)}
+							>
+								Dano do histórico
+							</Button>
+						)}
+					</div>
+					{damageListOpen && historyDamage?.length ? (
+						<ul
+							id={`${ids}-damage-history`}
+							aria-label="Rolagens de dano da cena"
+							className="max-h-40 divide-y divide-border overflow-y-auto overscroll-contain rounded-lg border border-border"
+						>
+							{historyDamage.map((damage) => (
+								<li key={damage.id}>
+									<Button
+										type="button"
+										variant="ghost"
+										size="touch"
+										className="w-full min-w-0 justify-between rounded-none text-xs"
+										aria-label={`${damage.label}, ${damage.amount} pontos`}
+										disabled={busy}
+										onClick={() => {
+											setRaw(`-${damage.amount}`);
+											setPickedDamage(damage);
+											setDamageListOpen(false);
+											setNotice(null);
+											if (!isMobile) inputRef.current?.focus();
+										}}
+									>
+										<span className="min-w-0 truncate">{damage.label}</span>
+										<span className="text-destructive tabular-nums">
+											{damage.amount}
+										</span>
+									</Button>
+								</li>
+							))}
+						</ul>
+					) : null}
 					<Input
 						id={`${ids}-value`}
 						ref={inputRef}
 						value={raw}
 						onChange={(event) => {
 							setRaw(event.target.value);
+							setPickedDamage(null);
 							setNotice(null);
 						}}
 						onKeyDown={onFieldKey}
@@ -847,7 +921,9 @@ export function SheetHp({
 						readOnly={busy}
 						aria-busy={busy || undefined}
 						aria-invalid={invalid || undefined}
-						aria-describedby={previewId}
+						aria-describedby={
+							pickedDamage ? `${previewId} ${ids}-damage-source` : previewId
+						}
 						placeholder="0"
 						className={cn(
 							"mt-1.5 h-[52px] text-center font-display text-[28px] font-semibold tabular-nums md:text-[28px]",
@@ -855,6 +931,14 @@ export function SheetHp({
 							parsed.kind === "heal" && "text-primary",
 						)}
 					/>
+					{pickedDamage && (
+						<p
+							id={`${ids}-damage-source`}
+							className="mt-1.5 truncate text-xs text-muted-foreground"
+						>
+							{pickedDamage.label}
+						</p>
+					)}
 					<div
 						id={previewId}
 						aria-live="polite"

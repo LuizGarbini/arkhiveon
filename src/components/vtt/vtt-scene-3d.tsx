@@ -982,6 +982,7 @@ export function VTTScene3D({
 					) : canAct && activeToken ? (
 						<>
 							<VTTBoardHp
+								campaignId={scene.campaignId}
 								key={activeToken.id}
 								token={activeToken}
 								canManage={isGM || isCoGM}

@@ -14,6 +14,7 @@ import type { StudioTableScene } from "@/components/vtt-v2/studio-table-model";
 import { useCombatStore } from "@/lib/vtt/combat-store";
 import type { VTTLightSource } from "@/lib/vtt/light-zones";
 import type { ActivePing } from "@/lib/vtt/ping-queue";
+import { type TableFeedEntry, useRollStore } from "@/lib/vtt/roll-store";
 import type { VTTScene, VTTToken } from "@/lib/vtt/types";
 import type { LightLevel } from "@/lib/vtt/vision";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
@@ -161,10 +162,12 @@ const token: VTTToken = {
 };
 const initialVtt = useVTTStore.getState();
 const initialCombat = useCombatStore.getState();
+const initialRolls = useRollStore.getState();
 afterEach(() => {
 	cleanup();
 	useVTTStore.setState(initialVtt, true);
 	useCombatStore.setState(initialCombat, true);
+	useRollStore.setState(initialRolls, true);
 });
 
 it("mostra a mira antes de incluir a área no mesmo feed de moldes da mesa", async () => {
@@ -773,7 +776,7 @@ it("prévia em mapa sem névoa oculta a camada do mestre e desativa o movimento"
 	expect(update).toHaveBeenCalledTimes(1);
 });
 
-it("aplica e desfaz dano de um clone na própria miniatura, incluindo os PV temporários", async () => {
+it("confirma o dano do histórico no clone atual e permite desfazer", async () => {
 	const clone: VTTToken = {
 		...token,
 		hasIndependentSheet: true,
@@ -788,6 +791,39 @@ it("aplica e desfaz dano de um clone na própria miniatura, incluindo os PV temp
 		tokens: [clone],
 		selectedTokenIds: [clone.id],
 	});
+	const entry: TableFeedEntry = {
+		id: "roll-1",
+		campaignId: scene.campaignId,
+		sceneId: scene.id,
+		sessionId: "turno",
+		authorId: "other",
+		characterId: null,
+		kind: "roll",
+		formula: "1d12+1",
+		label: "Espada · Dano",
+		message: null,
+		isSecret: false,
+		createdAt: "2026-12-11T10:00:00Z",
+	};
+	useRollStore.setState({
+		status: "ready",
+		sessionId: entry.sessionId,
+		entries: [entry],
+		results: {
+			[entry.id]: {
+				rollId: entry.id,
+				total: 9,
+				details: {
+					formula: "1d12+1",
+					count: 1,
+					faces: 12,
+					modifier: 1,
+					rolls: [8],
+				},
+			},
+		},
+	});
+
 	const update = vi.fn(async (id: string, patch: Partial<VTTToken>) => {
 		useVTTStore.getState().updateToken(id, patch);
 		return true;
@@ -807,9 +843,25 @@ it("aplica e desfaz dano de um clone na própria miniatura, incluindo os PV temp
 	fireEvent.click(
 		await screen.findByRole("button", { name: "Ajustar PV de Batedora" }),
 	);
-	const input = screen.getByRole("textbox", { name: /Dano, cura/ });
-	fireEvent.change(input, { target: { value: "-9" } });
-	fireEvent.keyDown(input, { key: "Enter" });
+	const pick = () => {
+		fireEvent.click(screen.getByRole("button", { name: "Dano do histórico" }));
+		fireEvent.click(
+			screen.getByRole("button", { name: "Espada · Dano, 9 pontos" }),
+		);
+	};
+	const applyDamage = () =>
+		fireEvent.click(screen.getByRole("button", { name: "Aplicar 9 de dano" }));
+	pick();
+	expect(update).not.toHaveBeenCalled();
+	act(() => useRollStore.setState({ sessionId: "outra sessão" }));
+	applyDamage();
+	expect(
+		screen.getByText("Essa rolagem saiu do histórico desta sessão."),
+	).toBeTruthy();
+	expect(update).not.toHaveBeenCalled();
+	act(() => useRollStore.setState({ sessionId: entry.sessionId }));
+	pick();
+	applyDamage();
 	await waitFor(() =>
 		expect(screen.getByTestId("vitals").textContent).toBe("hero:15/24"),
 	);

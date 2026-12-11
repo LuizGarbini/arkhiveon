@@ -24,6 +24,13 @@ import { useVTTSheetTarget } from "./use-vtt-sheet-target";
 const unconfirmedRoll =
 	"A mesa não confirmou a rolagem. Confira o histórico antes de rolar de novo.";
 
+function publicAttackLabel(label: string) {
+	const suffix = " · Dano";
+	return label.endsWith(suffix) && label.length > 80
+		? label.slice(0, 80 - suffix.length).trimEnd() + suffix
+		: label;
+}
+
 type BoardAttackProps = {
 	scene: Pick<VTTScene, "campaignId" | "id">;
 	token: VTTToken;
@@ -114,9 +121,7 @@ function BoardAttackPanel({
 				// A entrada pública ainda tem rótulo, mesmo quando a jogada é secreta.
 				label: secret
 					? undefined
-					: characterId
-						? label
-						: `${live.name} · ${label}`,
+					: publicAttackLabel(characterId ? label : `${live.name} · ${label}`),
 			});
 			if (rolled.ok)
 				show(

@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useRPGStore } from "@/lib/store";
 import {
 	resolveTokenHp,
@@ -5,9 +6,14 @@ import {
 	selectSheetHealthMax,
 } from "@/lib/vtt/character-hp";
 import {
+	historyDamageIsCurrent,
+	recentHistoryDamage,
+} from "@/lib/vtt/history-damage";
+import {
 	canControlVTTToken,
 	type VTTCharacterOwner,
 } from "@/lib/vtt/permissions";
+import { useRollStore } from "@/lib/vtt/roll-store";
 import type { VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { saveVTTTokenTempHp } from "./save-vtt-token-temp-hp";
@@ -43,12 +49,14 @@ function tokenHealth(state: HealthState, token: VTTToken) {
 
 export function VTTBoardHp({
 	token,
+	campaignId,
 	canManage,
 	userId,
 	characterOwners,
 	onUpdateToken,
 }: {
 	token: VTTToken;
+	campaignId: string;
 	canManage: boolean;
 	userId?: string;
 	characterOwners: readonly VTTCharacterOwner[];
@@ -61,6 +69,19 @@ export function VTTBoardHp({
 	const health = tokenHealth(
 		{ characters: character ? [character] : [] },
 		token,
+	);
+	const entries = useRollStore((state) => state.entries);
+	const results = useRollStore((state) => state.results);
+	const sessionId = useRollStore((state) => state.sessionId);
+	const status = useRollStore((state) => state.status);
+	const sceneId = token.sceneId;
+	const damage = useMemo(
+		() =>
+			recentHistoryDamage(
+				{ entries, results, sessionId, status },
+				{ campaignId, sceneId },
+			),
+		[entries, results, sessionId, status, campaignId, sceneId],
 	);
 	if (health.max <= 0) return null;
 
@@ -96,6 +117,14 @@ export function VTTBoardHp({
 			max={health.max}
 			temp={health.temp}
 			showMax={canManage || !health.fromSheet}
+			historyDamage={damage}
+			validateHistoryDamage={(draft) =>
+				historyDamageIsCurrent(
+					useRollStore.getState(),
+					{ campaignId, sceneId },
+					draft,
+				)
+			}
 			readLive={() => {
 				const live = currentTarget();
 				return live ? tokenHealth(useRPGStore.getState(), live) : null;
