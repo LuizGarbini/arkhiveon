@@ -14,6 +14,7 @@ import type { StudioCameraMode } from "@/components/vtt-v2/studio-camera-angle";
 import type { StudioFog } from "@/components/vtt-v2/studio-fog-mask";
 import type { StudioCameraControls } from "@/components/vtt-v2/studio-table-3d";
 import type { StudioTableScene } from "@/components/vtt-v2/studio-table-model";
+import { rememberStudioDraft } from "./studio-draft";
 import { useVTTStore } from "./vtt-store";
 
 const mock = vi.hoisted(() => ({
@@ -26,6 +27,9 @@ const mock = vi.hoisted(() => ({
 	}[],
 	rpc: [] as { args: unknown; resolve: (v: unknown) => void }[],
 	remoteScale: 1,
+	studioDraft: vi.fn(),
+	sceneCreated: false,
+	lightWrites: vi.fn(),
 	camera: {
 		center: vi.fn(),
 		zoomBy: vi.fn(),
@@ -59,6 +63,11 @@ vi.mock("@/lib/store", async (importOriginal) => ({
 const viewerCampaigns = [
 	{ id: "campaign", ownerId: "owner", myRole: "viewer" },
 ];
+vi.mock("./studio-draft", async (importOriginal) => ({
+	...(await importOriginal<typeof import("./studio-draft")>()),
+	readStudioDraft: mock.studioDraft,
+	removeStudioDraft: async () => {},
+}));
 vi.mock("@/components/vtt/vtt-canvas", () => ({ VTTCanvas: () => null }));
 vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 	default: ({
@@ -166,8 +175,13 @@ vi.mock("@/lib/supabase", () => ({
 			const filters: Record<string, string> = {};
 			const query = {
 				select: () => query,
+				insert: () => {
+					patch = {};
+					return query;
+				},
 				upsert: (value: unknown) => {
 					if (table === "vtt_fog_states") mock.fogPersistence(value);
+					if (table === "vtt_light_zones") return mock.lightWrites(value);
 					return Promise.resolve({ data: null, error: null });
 				},
 				order: () => query,
@@ -194,13 +208,26 @@ vi.mock("@/lib/supabase", () => ({
 											: null,
 								error: null,
 							}),
-				single: () => Promise.resolve({ data: null, error: null }),
+				single: async () => {
+					if (table !== "vtt_scenes") return { data: null, error: null };
+					if (!patch) return { data: row("draft"), error: null };
+					if (mock.sceneCreated)
+						return { data: null, error: { code: "23505" } };
+					mock.sceneCreated = true;
+					return { data: row("draft"), error: null };
+				},
 				// biome-ignore lint/suspicious/noThenProperty: Supabase's public fluent query is thenable.
 				then: (resolve: (v: unknown) => unknown) =>
 					(table === "vtt_tokens" && mock.holdTokenRead
 						? new Promise((answer) => mock.tokenAnswers.push(answer))
 						: Promise.resolve({
-								data: table === "vtt_scenes" ? [row("a"), row("b")] : [],
+								data:
+									table === "vtt_scenes"
+										? [row("a"), row("b")]
+										: table === "vtt_light_zones" &&
+												filters.scene_id === "draft"
+											? [{ id: "saved-before" }]
+											: [],
 								error: null,
 							})
 					).then(resolve),
@@ -246,6 +273,9 @@ beforeEach(() => {
 	mock.writes = [];
 	mock.rpc = [];
 	mock.remoteScale = 1;
+	mock.studioDraft.mockReset();
+	mock.sceneCreated = false;
+	mock.lightWrites.mockReset();
 	mock.fogBroadcast.mockClear();
 	mock.fogPersistence.mockClear();
 	mock.holdTokenRead = false;
@@ -270,7 +300,11 @@ beforeEach(() => {
 		showFogControls: false,
 	});
 });
-afterEach(cleanup);
+afterEach(() => {
+	cleanup();
+	vi.unstubAllGlobals();
+	sessionStorage.clear();
+});
 it("abre a estalagem publicada para o jogador e remove o ambiente quando o mestre troca o mapa", async () => {
 	mock.viewer = true;
 	mock.mapImage = "https://example.com/estalagem.webp";
@@ -776,4 +810,79 @@ it("online ACK do enable libera Revelar Tudo e cada efeito ocorre uma vez", asyn
 	} finally {
 		useVTTStore.setState({ clearFog: originalClear });
 	}
+});
+
+it("retoma a importação sem duplicar a cena nem sobrescrever luzes salvas", async () => {
+	rememberStudioDraft("campaign", "draft");
+	vi.stubGlobal(
+		"URL",
+		class extends URL {
+			static createObjectURL() {
+				return "blob:studio";
+			}
+			static revokeObjectURL() {}
+		},
+	);
+	const sconce = {
+		id: "light-new",
+		sceneId: "draft",
+		shape: "circle",
+		source: "sconce",
+		x: 32,
+		y: 64,
+		radius: 200,
+		level: "bright",
+		mountAngle: Math.PI,
+	};
+	mock.studioDraft.mockResolvedValue({
+		id: "draft",
+		campaignId: "campaign",
+		name: "Cripta",
+		file: new File(["map"], "cripta.webp"),
+		width: 1000,
+		height: 1000,
+		walls: [],
+		grid: { size: 64, visible: true },
+		uploaded: {
+			url: "https://example.com/cripta.webp",
+			width: 1000,
+			height: 1000,
+		},
+		lights: [{ ...sconce, id: "saved-before" }, sconce],
+	});
+	mock.lightWrites
+		.mockResolvedValueOnce({ error: { code: "503" } })
+		.mockResolvedValueOnce({ error: null });
+	render(
+		<ToastProvider>
+			<Page />
+		</ToastProvider>,
+	);
+	fireEvent.click(await screen.findByRole("button", { name: "Criar cena" }));
+	expect((await screen.findByRole("alert")).textContent).toContain(
+		"luzes ainda não foram gravadas",
+	);
+	fireEvent.click(screen.getByRole("button", { name: "Criar cena" }));
+	await waitFor(() =>
+		expect(useVTTStore.getState().activeSceneId).toBe("draft"),
+	);
+	expect(mock.lightWrites).toHaveBeenCalledTimes(2);
+	expect(mock.lightWrites).toHaveBeenLastCalledWith([
+		{
+			id: "light-new",
+			scene_id: "draft",
+			shape: "circle",
+			level: "bright",
+			geometry: {
+				x: 32,
+				y: 64,
+				radius: 200,
+				source: "sconce",
+				mountAngle: Math.PI,
+			},
+		},
+	]);
+	expect(
+		useVTTStore.getState().scenes.filter(({ id }) => id === "draft"),
+	).toHaveLength(1);
 });
