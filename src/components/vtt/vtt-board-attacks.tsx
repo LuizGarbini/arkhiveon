@@ -1,5 +1,8 @@
 import { useId, useRef, useState } from "react";
-import { useCombatStats } from "@/components/character-sheet/use-linked-items";
+import {
+	useCombatStats,
+	useCombatSummary,
+} from "@/components/character-sheet/use-linked-items";
 import { NumberDetail } from "@/components/character-sheet/view/number-detail";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
@@ -28,6 +31,11 @@ import { useSheetWeaponAttacks } from "./sheet/use-sheet-weapon-attacks";
 import { useVTTSheetTarget } from "./use-vtt-sheet-target";
 import { VTTTargetedDamage } from "./vtt-targeted-damage";
 
+const coverOptions = [
+	{ bonus: 0, label: "Sem cobertura" },
+	{ bonus: 2, label: "Meia (+2)" },
+	{ bonus: 5, label: "¾ (+5)" },
+];
 const unconfirmedRoll =
 	"A mesa não confirmou a rolagem. Confira o histórico antes de rolar de novo.";
 
@@ -101,8 +109,14 @@ function BoardAttackPanel({
 		scope: string;
 		rollId?: string;
 		natural?: number;
+		defense?: { targetId: string; outcome: string; armorClass: number };
 	} | null>(null);
 	const [error, setError] = useState<string | null>(null);
+	const staff = useVTTStore((state) => state.isGM || state.isCoGM);
+	const [cover, setCover] = useState<{
+		targetId: string;
+		bonus: number;
+	} | null>(null);
 	const privateToken = token.layer === "gm" || token.isHidden;
 	const targetControlId = useId();
 	const targetId = targeting?.targetId;
@@ -112,6 +126,16 @@ function BoardAttackPanel({
 	const targetUnavailable = Boolean(targetId && !target);
 	const usesD20Crits =
 		character.system === "dnd2024" || character.system === "dnd5e";
+	const { character: defender } = useVTTSheetTarget(
+		staff && usesD20Crits ? (target?.id ?? null) : null,
+	);
+	const defense = useCombatSummary(
+		defender?.system === "dnd2024" || defender?.system === "dnd5e"
+			? defender
+			: undefined,
+	);
+	const baseArmorClass = defense?.armorClass ?? 0;
+	const coverBonus = cover && cover.targetId === target?.id ? cover.bonus : 0;
 	const canRollCritical = usesD20Crits && attacks.length > 0;
 	const criticalScope = targetId ?? "";
 	const critical =
@@ -193,7 +217,27 @@ function BoardAttackPanel({
 					return prepared?.weapon ? null : prepared;
 				});
 			}
+			const armorClass = baseArmorClass + coverBonus;
+			const assessed =
+				target &&
+				natural !== undefined &&
+				baseArmorClass > 0 &&
+				!targeting?.obstructed
+					? {
+							targetId: target.id,
+							armorClass,
+							outcome:
+								natural === 20
+									? "Acerto crítico"
+									: natural === 1
+										? "Falha automática"
+										: total < armorClass
+											? "Errou pela CA"
+											: "Acertou pela CA",
+						}
+					: undefined;
 			setResult({
+				defense: assessed,
 				natural: natural === 1 || natural === 20 ? natural : undefined,
 				text: `${label}: ${total}`,
 				rollId,
@@ -265,7 +309,10 @@ function BoardAttackPanel({
 			})}
 			open={targeting?.open}
 			onOpenChange={(open) => {
-				if (!open) setNextCritical(null);
+				if (!open) {
+					setNextCritical(null);
+					setCover(null);
+				}
 				targeting?.onOpenChange(open);
 			}}
 			title="Ataques"
@@ -296,6 +343,7 @@ function BoardAttackPanel({
 								setResult(null);
 								setError(null);
 								setNextCritical(null);
+								setCover(null);
 								targeting.onTargetChange(event.target.value || null);
 							}}
 						>
@@ -308,6 +356,29 @@ function BoardAttackPanel({
 								</option>
 							))}
 						</Select>
+						{staff && target && baseArmorClass > 0 && !targeting.obstructed && (
+							<fieldset className="min-w-0 space-y-1">
+								<legend className="text-xs font-medium">
+									Cobertura do alvo
+								</legend>
+								<div className="flex flex-wrap gap-1">
+									{coverOptions.map(({ bonus, label }) => (
+										<Button
+											key={bonus}
+											type="button"
+											size="touch"
+											variant={coverBonus === bonus ? "secondary" : "ghost"}
+											aria-pressed={coverBonus === bonus}
+											disabled={busy}
+											className="px-2 text-xs"
+											onClick={() => setCover({ targetId: target.id, bonus })}
+										>
+											{label}
+										</Button>
+									))}
+								</div>
+							</fieldset>
+						)}
 						{target && targeting.targetDistance && (
 							<output className="block text-xs tabular-nums text-muted-foreground">
 								{targeting.targetDistance} no plano
@@ -353,6 +424,7 @@ function BoardAttackPanel({
 									setError(null);
 									setResult(null);
 									setNextCritical(null);
+									setCover(null);
 									targeting.onPickOnBoard();
 								}}
 							>
@@ -492,6 +564,13 @@ function BoardAttackPanel({
 									{result.natural} natural
 								</span>
 							)}
+							{staff &&
+								result.defense?.targetId === target?.id &&
+								result.defense && (
+									<span className="block text-xs font-semibold text-primary tabular-nums">
+										{result.defense.outcome} · CA {result.defense.armorClass}
+									</span>
+								)}
 							<span className="block text-xs text-muted-foreground">
 								{result.scope}
 							</span>

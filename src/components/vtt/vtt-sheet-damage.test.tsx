@@ -225,19 +225,25 @@ describe("Ficha da mesa · dano da arma", () => {
 describe("Ataques no tabuleiro", () => {
 	function openBoardAttacks(
 		isHidden = false,
-		defender?: { hidden: boolean; visibleOnBoard: boolean },
+		defender?: {
+			hidden: boolean;
+			visibleOnBoard: boolean;
+			characterId?: string;
+			obstructed?: boolean;
+		},
 	) {
 		const token = {
 			...useVTTStore.getState().tokens[0],
 			sceneId: "sc1",
 			layer: "token" as const,
 			isHidden,
-			controlledBy: [],
+			controlledBy: ["gm"],
 		};
 		const enemy: VTTToken = {
 			...token,
 			id: "guard",
 			name: "Guardião",
+			characterId: defender?.characterId ?? token.characterId,
 			isHidden: defender?.hidden ?? false,
 		};
 		useVTTStore.setState({
@@ -257,6 +263,7 @@ describe("Ataques no tabuleiro", () => {
 								open: true,
 								targetId: enemy.id,
 								targetDistance: "4,5 m",
+								obstructed: defender.obstructed,
 								candidates: defender.visibleOnBoard
 									? [
 											{
@@ -311,6 +318,88 @@ describe("Ataques no tabuleiro", () => {
 			2,
 			expect.objectContaining({ formula: "1d6+6" }),
 		);
+	});
+
+	it("compara a rolagem com a CA equipada e a cobertura só para o mestre", async () => {
+		const cloak: Item = {
+			...staff,
+			id: "cloak",
+			name: "Manto de Proteção",
+			type: "Manto",
+			weapon: undefined,
+			bonuses: [{ id: "ac", target: "ac", value: 1 }],
+		};
+		useRPGStore.setState({
+			items: [staff, cloak],
+			characters: [
+				dante,
+				{
+					...dante,
+					id: "guard-sheet",
+					characterName: "Guardião",
+					armorClass: 17,
+					inventoryList: [
+						{
+							...dante.inventoryList[0],
+							id: "guard-cloak",
+							name: cloak.name,
+							campaignItemId: cloak.id,
+							slot: "cloak",
+						} as InventoryItem,
+					],
+				},
+			],
+		});
+		useRollStore.setState({ status: "ready" });
+		h.rollOnTable.mockResolvedValue({ ok: true, total: 19 });
+		openBoardAttacks(false, {
+			hidden: false,
+			visibleOnBoard: true,
+			characterId: "guard-sheet",
+		});
+		const attack = screen.getByRole("button", {
+			name: "Rolar acerto de Cajado do Pacto +1",
+		});
+		fireEvent.click(attack);
+		expect(await screen.findByText("Acertou pela CA · CA 18")).toBeTruthy();
+
+		fireEvent.click(screen.getByRole("button", { name: "Meia (+2)" }));
+		fireEvent.click(attack);
+		expect(await screen.findByText("Errou pela CA · CA 20")).toBeTruthy();
+		expect(h.rollOnTable).toHaveBeenLastCalledWith(
+			expect.objectContaining({ formula: "1d20+11" }),
+		);
+
+		act(() => useVTTStore.setState({ isGM: false, isCoGM: false }));
+		expect(
+			screen.queryByRole("group", { name: "Cobertura do alvo" }),
+		).toBeNull();
+		expect(screen.queryByText("Errou pela CA · CA 20")).toBeNull();
+		fireEvent.click(attack);
+		expect(
+			await screen.findByText("Cajado do Pacto +1 · Ataque: 19"),
+		).toBeTruthy();
+		expect(screen.queryByText(/pela CA/)).toBeNull();
+	});
+
+	it("deixa a decisão com o mestre quando uma barreira cruza a mira", async () => {
+		useRollStore.setState({ status: "ready" });
+		h.rollOnTable.mockResolvedValue({ ok: true, total: 31 });
+		openBoardAttacks(false, {
+			hidden: false,
+			visibleOnBoard: true,
+			obstructed: true,
+		});
+		fireEvent.click(
+			screen.getByRole("button", {
+				name: "Rolar acerto de Cajado do Pacto +1",
+			}),
+		);
+		expect(await screen.findByText("20 natural")).toBeTruthy();
+		expect(
+			screen.getByText("Uma barreira fechada cruza a mira no plano."),
+		).toBeTruthy();
+		expect(screen.queryByText(/Acerto crítico · CA/)).toBeNull();
 	});
 
 	it("dobra os dados no próximo dano crítico, mantém o bônus e registra o alvo", async () => {
