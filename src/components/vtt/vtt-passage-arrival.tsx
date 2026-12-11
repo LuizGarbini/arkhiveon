@@ -38,12 +38,14 @@ export function VTTPassageArrival({
 	sourceId,
 	scene,
 	busy,
+	onEdit,
 	onRemove,
 	onConfirm,
 }: {
 	sourceId: string;
 	scene?: VTTScene;
 	busy: boolean;
+	onEdit: () => void;
 	onRemove: () => void;
 	onConfirm: (point?: WallPoint) => void;
 }) {
@@ -213,6 +215,14 @@ export function VTTPassageArrival({
 			<div className="flex flex-wrap justify-end gap-2">
 				<Button size="touch" variant="ghost" disabled={busy} onClick={onRemove}>
 					Remover
+				</Button>
+				<Button
+					size="touch"
+					variant="secondary"
+					disabled={busy}
+					onClick={onEdit}
+				>
+					Editar passagem
 				</Button>
 				<Button
 					size="touch"

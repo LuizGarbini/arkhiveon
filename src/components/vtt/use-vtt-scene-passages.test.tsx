@@ -17,6 +17,7 @@ import { VTTPlanDiscoveries } from "./vtt-plan-discoveries";
 const api = vi.hoisted(() => ({
 	list: vi.fn(),
 	insert: vi.fn(),
+	update: vi.fn(),
 	arrivals: vi.fn(),
 }));
 vi.mock("@/lib/supabase", () => ({
@@ -29,6 +30,7 @@ vi.mock("@/lib/supabase", () => ({
 				}),
 			}),
 			insert: api.insert,
+			update: api.update,
 		}),
 	}),
 }));
@@ -163,6 +165,68 @@ it("salva a entrada em coordenadas proporcionais ao mapa", async () => {
 	expect(
 		await screen.findByRole("button", { name: "Entrada lateral 500,520" }),
 	).toBeTruthy();
+});
+
+it("edita nome e destino sem mover o marcador nem trocar a cena", async () => {
+	const cave = { ...interior, id: "caverna", name: "Caverna" };
+	useVTTStore.getState().setScenes([exterior, interior, cave]);
+	const filterId = vi.fn((_column, _id) => ({
+		select: () => ({
+			single: async () => ({
+				data: {
+					id: "porta",
+					scene_id: exterior.id,
+					destination_scene_id: cave.id,
+					label: "Escada secreta",
+					x_ratio: 0.25,
+					y_ratio: 0.52,
+				},
+				error: null,
+			}),
+		}),
+	}));
+	const filterScene = vi.fn((_column, _id) => ({ eq: filterId }));
+	api.update.mockReturnValue({ eq: filterScene });
+	const activate = vi.fn();
+	render(<PassageBoard activate={activate} />);
+
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Entrar na taverna 500,520" }),
+	);
+	fireEvent.click(screen.getByRole("button", { name: "Editar passagem" }));
+	const label = screen.getByLabelText<HTMLInputElement>(
+		"Nome no mapa (opcional)",
+	);
+	expect(label.value).toBe("Entrar na taverna");
+	const destination = screen.getByRole("combobox", { name: "Cena de destino" });
+	expect(destination.textContent).toContain(interior.name);
+	fireEvent.change(label, { target: { value: " Escada secreta " } });
+	fireEvent.click(destination);
+	const option = await screen.findByRole("option", { name: cave.name });
+	await act(async () => {
+		fireEvent.mouseMove(option);
+	});
+	fireEvent.click(option);
+	fireEvent.click(screen.getByRole("button", { name: "Salvar passagem" }));
+
+	expect(api.update).toHaveBeenCalledExactlyOnceWith({
+		destination_scene_id: cave.id,
+		label: "Escada secreta",
+	});
+	expect(filterScene).toHaveBeenCalledExactlyOnceWith("scene_id", exterior.id);
+	expect(filterId).toHaveBeenCalledExactlyOnceWith("id", "porta");
+	expect(
+		await screen.findByRole("dialog", { name: "Escada secreta" }),
+	).toBeTruthy();
+	expect(screen.getByText("A mesa inteira passará para Caverna.")).toBeTruthy();
+	expect(activate).not.toHaveBeenCalled();
+	fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+	expect(
+		await screen.findByRole("button", { name: "Escada secreta 500,520" }),
+	).toBeTruthy();
+	expect(
+		screen.queryByRole("button", { name: "Entrar na taverna 500,520" }),
+	).toBeNull();
 });
 
 it("leva a câmera à porta escolhida quando o destino tem mais de uma entrada", async () => {

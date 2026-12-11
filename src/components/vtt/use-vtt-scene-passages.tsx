@@ -30,6 +30,7 @@ type Passage = Database["public"]["Tables"]["vtt_scene_passages"]["Row"];
 type Panel =
 	| { kind: "list" }
 	| { kind: "create"; point: WallPoint }
+	| { kind: "edit"; passage: Passage }
 	| { kind: "visit"; passage: Passage }
 	| { kind: "remove"; passage: Passage };
 
@@ -146,30 +147,42 @@ export function useVTTScenePassages(
 		}
 	}
 
-	function create(label: string, point: WallPoint) {
+	function save(
+		label: string,
+		form: Extract<Panel, { kind: "create" | "edit" }>,
+	) {
 		const target = destinations.find(({ id }) => id === destination);
 		if (!target) return;
 		void run(async () => {
 			const client = getSupabase();
 			if (!client) throw new Error();
-			const { data, error } = await client
-				.from("vtt_scene_passages")
-				.insert({
-					scene_id: scene.id,
-					destination_scene_id: target.id,
-					label: label.trim() || target.name.trim().slice(0, 80) || "Passagem",
-					x_ratio: point.x / width,
-					y_ratio: point.y / height,
-				})
-				.select()
-				.single();
-			if (error) throw error;
+			const table = client.from("vtt_scene_passages");
+			const fields = {
+				destination_scene_id: target.id,
+				label: label.trim() || target.name.trim().slice(0, 80) || "Passagem",
+			};
+			const mutation =
+				form.kind === "edit"
+					? table
+							.update(fields)
+							.eq("scene_id", scene.id)
+							.eq("id", form.passage.id)
+					: table.insert({
+							...fields,
+							scene_id: scene.id,
+							x_ratio: form.point.x / width,
+							y_ratio: form.point.y / height,
+						});
+			const { data, error } = await mutation.select().single();
+			if (error || !data) throw error ?? new Error();
 			setPassages((current) =>
-				[...(current ?? []), data].sort((a, b) =>
-					a.label.localeCompare(b.label),
+				[...(current ?? []).filter(({ id }) => id !== data.id), data].sort(
+					(a, b) => a.label.localeCompare(b.label),
 				),
 			);
-			setPanel(undefined);
+			setPanel(
+				form.kind === "edit" ? { kind: "visit", passage: data } : undefined,
+			);
 		}, "Não foi possível salvar a passagem.");
 	}
 
@@ -235,20 +248,24 @@ export function useVTTScenePassages(
 						<DialogTitle>
 							{panel.kind === "create"
 								? "Nova passagem"
-								: panel.kind === "remove"
-									? "Remover passagem?"
-									: (choice?.label ?? "Passagens da cena")}
+								: panel.kind === "edit"
+									? "Editar passagem"
+									: panel.kind === "remove"
+										? "Remover passagem?"
+										: (choice?.label ?? "Passagens da cena")}
 						</DialogTitle>
 						<DialogDescription>
 							{panel.kind === "create"
 								? "Vincule esta entrada a outra cena da campanha."
-								: panel.kind === "remove"
-									? "O marcador será removido deste mapa."
-									: panel.kind === "visit"
-										? target
-											? `A mesa inteira passará para ${target.name}.`
-											: "A cena de destino está indisponível."
-										: "Marque portas, escadas ou outras entradas que levam a uma cena."}
+								: panel.kind === "edit"
+									? "Altere o nome ou a cena de destino desta entrada."
+									: panel.kind === "remove"
+										? "O marcador será removido deste mapa."
+										: panel.kind === "visit"
+											? target
+												? `A mesa inteira passará para ${target.name}.`
+												: "A cena de destino está indisponível."
+											: "Marque portas, escadas ou outras entradas que levam a uma cena."}
 						</DialogDescription>
 					</DialogHeader>
 					{panel.kind === "list" && (
@@ -310,14 +327,15 @@ export function useVTTScenePassages(
 							)}
 						</div>
 					)}
-					{panel.kind === "create" && (
+					{(panel.kind === "create" || panel.kind === "edit") && (
 						<form
+							key={panel.kind === "edit" ? panel.passage.id : "create"}
 							className="space-y-4"
 							onSubmit={(event) => {
 								event.preventDefault();
-								create(
+								save(
 									String(new FormData(event.currentTarget).get("label") ?? ""),
-									panel.point,
+									panel,
 								);
 							}}
 						>
@@ -328,7 +346,11 @@ export function useVTTScenePassages(
 								>
 									Cena de destino
 								</label>
-								<SelectRoot value={destination} onValueChange={setDestination}>
+								<SelectRoot
+									value={destination}
+									disabled={busy}
+									onValueChange={setDestination}
+								>
 									<SelectTrigger
 										id={`${prefix}-destination`}
 										className="min-h-11"
@@ -359,18 +381,38 @@ export function useVTTScenePassages(
 								<Input
 									id={`${prefix}-label`}
 									name="label"
+									disabled={busy}
+									defaultValue={
+										panel.kind === "edit" ? panel.passage.label : ""
+									}
 									maxLength={80}
 									className="min-h-11 text-base"
 									placeholder="Ex. Entrar na taverna"
 								/>
 							</div>
-							<Button
-								size="touch"
-								type="submit"
-								disabled={busy || !destination}
-							>
-								{busy ? "Salvando…" : "Salvar passagem"}
-							</Button>
+							<div className="flex flex-wrap justify-end gap-2">
+								{panel.kind === "edit" && (
+									<Button
+										size="touch"
+										variant="ghost"
+										disabled={busy}
+										onClick={() =>
+											open({ kind: "visit", passage: panel.passage })
+										}
+									>
+										Voltar
+									</Button>
+								)}
+								<Button
+									size="touch"
+									type="submit"
+									disabled={
+										busy || !destinations.some(({ id }) => id === destination)
+									}
+								>
+									{busy ? "Salvando…" : "Salvar passagem"}
+								</Button>
+							</div>
 						</form>
 					)}
 					{panel.kind === "visit" && (
@@ -379,6 +421,10 @@ export function useVTTScenePassages(
 							sourceId={scene.id}
 							scene={target}
 							busy={busy}
+							onEdit={() => {
+								setDestination(target?.id ?? null);
+								open({ kind: "edit", passage: panel.passage });
+							}}
 							onRemove={() => open({ kind: "remove", passage: panel.passage })}
 							onConfirm={(point) => {
 								if (target && activate)
