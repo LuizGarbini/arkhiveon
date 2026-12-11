@@ -84,6 +84,10 @@ import { subscribeMoves } from "@/lib/vtt/move-sync";
 import { useNotesStore } from "@/lib/vtt/notes-store";
 import { flushAllNotes, loadNotes } from "@/lib/vtt/notes-sync";
 import {
+	MAX_PASSAGE_PARTY,
+	planPassageFormation,
+} from "@/lib/vtt/passage-formation";
+import {
 	canControlVTTToken,
 	canPlaceTokenAsPlayer,
 	tableRole,
@@ -171,7 +175,7 @@ import type {
 import { initialSceneViewport } from "@/lib/vtt/viewport";
 import { isTokenDragged, useVTTStore } from "@/lib/vtt/vtt-store";
 import { loadWalls, subscribeWallChanges } from "@/lib/vtt/wall-sync";
-import type { VTTWall } from "@/lib/vtt/walls";
+import { mapWallRow, type VTTWall } from "@/lib/vtt/walls";
 
 /** Retângulo visível do mapa. Sem medida, "Atenção" não puxa a câmera. */
 /** `quiet`: quem grava mostra o próprio erro (painel de PV); sem banner da mesa. */
@@ -1700,11 +1704,104 @@ function VTTSession() {
 	const handleFollowPassage = async (
 		sceneId: string,
 		arrival?: { x: number; y: number },
+		tokenIds?: readonly string[],
 	) => {
 		const sourceId = useVTTStore.getState().activeSceneId;
 		if (!sourceId) return;
 
-		await handleActivateScene(sceneId, arrival);
+		if (tokenIds?.length) {
+			if (tokenIds.length > MAX_PASSAGE_PARTY)
+				throw new Error(
+					`Selecione até ${MAX_PASSAGE_PARTY} tokens por passagem.`,
+				);
+			const client = getSupabase();
+			if (!client || !campaignId || !isGM)
+				throw new Error("É necessário estar conectado como mestre.");
+			if (!arrival) throw new Error("Marque onde os tokens devem chegar.");
+			let transported = false;
+			await scenePublishFlightRef.current(async () => {
+				const before = useVTTStore.getState();
+				const destination = before.scenes.find((scene) => scene.id === sceneId);
+				if (!destination)
+					throw new Error("A cena de destino não está disponível.");
+
+				const [tokens, walls] = await Promise.all([
+					client.from("vtt_tokens").select("*").eq("scene_id", sceneId),
+					client
+						.from("vtt_walls")
+						.select("id, scene_id, x1, y1, x2, y2, kind, is_open")
+						.eq("scene_id", sceneId),
+				]);
+				if (tokens.error || walls.error)
+					throw new Error(
+						"Não foi possível verificar o espaço na cena de destino.",
+					);
+
+				const current = useVTTStore.getState();
+				const selected = new Set(tokenIds);
+				const members = current.tokens.filter(
+					(token) =>
+						selected.has(token.id) &&
+						token.sceneId === sourceId &&
+						token.layer === "token" &&
+						!token.isHidden &&
+						!token.isLocked,
+				);
+				if (
+					current.activeSceneId !== sourceId ||
+					members.length !== tokenIds.length
+				)
+					throw new Error(
+						"A seleção de tokens mudou. Selecione o grupo novamente.",
+					);
+
+				const positions = planPassageFormation(
+					destination,
+					arrival,
+					members,
+					tokens.data
+						.map(mapTokenRow)
+						.filter((token) => token.layer === "token"),
+					walls.data.map(mapWallRow),
+				);
+				if (!positions)
+					throw new Error(
+						"Não há espaço para o grupo perto da entrada. Marque outro ponto de chegada.",
+					);
+
+				const { error } = await client.rpc("vtt_publish_passage_party", {
+					p_source_id: sourceId,
+					p_scene_id: sceneId,
+					p_arrival_x: arrival.x,
+					p_arrival_y: arrival.y,
+					p_positions: positions,
+				});
+				if (error) {
+					const known = ["22023", "23514", "40001", "42501"].includes(
+						error.code,
+					);
+					throw new Error(
+						known
+							? error.message
+							: "Não foi possível levar os tokens pela passagem.",
+					);
+				}
+				setScenes(
+					useVTTStore.getState().scenes.map((scene) => ({
+						...scene,
+						isActive: scene.id === sceneId,
+						publicationArrival: scene.id === sceneId ? arrival : undefined,
+					})),
+				);
+				transported = true;
+			});
+			if (!transported)
+				throw new Error(
+					"Outra troca de cena estava em andamento. Abra a passagem novamente.",
+				);
+		} else {
+			await handleActivateScene(sceneId, arrival);
+		}
 
 		const state = useVTTStore.getState();
 		if (state.activeSceneId !== sourceId) return;
@@ -2025,7 +2122,7 @@ function VTTSession() {
 		tokenMutationRef.current.set(tokenId, mutationId);
 
 		const client = getSupabase();
-		if (!client) return false;
+		if (!client || !activeSceneId) return false;
 
 		let pendingUpdates = updates;
 		const touchesHp =
@@ -2086,6 +2183,7 @@ function VTTSession() {
 				.from("vtt_tokens")
 				.update(dbUpdates)
 				.eq("id", tokenId)
+				.eq("scene_id", activeSceneId)
 				.select("id")
 				.single();
 			if (
@@ -2099,6 +2197,7 @@ function VTTSession() {
 						.from("vtt_tokens")
 						.update(fallbackUpdates)
 						.eq("id", tokenId)
+						.eq("scene_id", activeSceneId)
 						.select("id")
 						.single();
 					data = retry.data;

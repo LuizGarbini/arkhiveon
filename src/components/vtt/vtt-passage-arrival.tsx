@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
 	SelectContent,
 	SelectItem,
@@ -95,12 +96,14 @@ type Arrival = "auto" | "overview" | { point: WallPoint; entryId?: string };
 export type PassageActivate = (
 	sceneId: string,
 	arrival?: WallPoint,
+	tokenIds?: readonly string[],
 ) => Promise<void>;
 
 export function VTTPassageArrival({
 	sourceId,
 	scene,
 	busy,
+	party,
 	onEdit,
 	onRemove,
 	onConfirm,
@@ -108,13 +111,16 @@ export function VTTPassageArrival({
 	sourceId: string;
 	scene?: VTTScene;
 	busy: boolean;
+	party: readonly { id: string; name: string }[];
 	onEdit: () => void;
 	onRemove: () => void;
-	onConfirm: (point?: WallPoint) => void;
+	onConfirm: (point?: WallPoint, tokenIds?: readonly string[]) => void;
 }) {
 	const [entries, setEntries] = useState<Entry[]>();
 	const [arrival, setArrival] = useState<Arrival>("auto");
+	const [carryParty, setCarryParty] = useState(false);
 	const id = useId();
+	const partyId = useId();
 	const sceneId = scene?.mapImageUrl ? scene.id : undefined;
 
 	useEffect(() => {
@@ -161,7 +167,7 @@ export function VTTPassageArrival({
 						<p className="text-sm font-medium">Chegada no mapa</p>
 						<p className="text-sm text-muted-foreground">
 							{scene.mapImageUrl
-								? "Marque no mapa onde a câmera do mestre deve começar."
+								? "Marque onde a câmera da mesa deve começar."
 								: "A próxima cena será aberta em visão geral."}
 						</p>
 					</div>
@@ -228,6 +234,31 @@ export function VTTPassageArrival({
 					)}
 				</div>
 			)}
+			{scene && party.length > 0 && (
+				<div className="space-y-1">
+					<label
+						id={`${partyId}-label`}
+						htmlFor={partyId}
+						className="flex min-h-11 cursor-pointer items-center gap-2 text-sm"
+					>
+						<Checkbox
+							id={partyId}
+							aria-labelledby={`${partyId}-label`}
+							disabled={busy}
+							checked={carryParty}
+							onCheckedChange={(value) => setCarryParty(value === true)}
+						/>
+						Levar tokens selecionados ({party.length})
+					</label>
+					{carryParty && (
+						<p className="break-words text-xs text-muted-foreground">
+							{point
+								? party.map(({ name }) => name).join(", ")
+								: "Marque a chegada no mapa para posicionar os tokens."}
+						</p>
+					)}
+				</div>
+			)}
 			<div className="flex flex-wrap justify-end gap-2">
 				<Button size="touch" variant="ghost" disabled={busy} onClick={onRemove}>
 					Remover
@@ -242,8 +273,13 @@ export function VTTPassageArrival({
 				</Button>
 				<Button
 					size="touch"
-					disabled={busy || !scene}
-					onClick={() => onConfirm(scene?.mapImageUrl ? point : undefined)}
+					disabled={busy || !scene || (carryParty && !point)}
+					onClick={() =>
+						onConfirm(
+							scene?.mapImageUrl ? point : undefined,
+							carryParty && point ? party.map(({ id }) => id) : undefined,
+						)
+					}
 				>
 					{busy ? "Abrindo…" : "Levar a mesa"}
 				</Button>

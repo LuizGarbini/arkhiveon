@@ -45,6 +45,8 @@ export function useVTTScenePassages(
 	selecting: boolean,
 ) {
 	const scenes = useVTTStore((state) => state.scenes);
+	const tokens = useVTTStore((state) => state.tokens);
+	const selected = useVTTStore((state) => state.selectedTokenIds);
 	const enabled = Boolean(activate);
 	const destinations = useMemo(
 		() =>
@@ -148,15 +150,19 @@ export function useVTTScenePassages(
 		return true;
 	}
 
-	async function run(action: () => Promise<void>, failure: string) {
+	async function run(
+		action: () => Promise<void>,
+		failure: string,
+		showReason = false,
+	) {
 		if (request.current) return;
 		request.current = true;
 		setBusy(true);
 		setError("");
 		try {
 			await action();
-		} catch {
-			setError(failure);
+		} catch (cause) {
+			setError(showReason && cause instanceof Error ? cause.message : failure);
 		} finally {
 			request.current = false;
 			setBusy(false);
@@ -492,17 +498,31 @@ export function useVTTScenePassages(
 							sourceId={scene.id}
 							scene={target}
 							busy={busy}
+							party={tokens.filter(
+								({ id, sceneId, layer, isHidden, isLocked }) =>
+									selected.includes(id) &&
+									sceneId === scene.id &&
+									layer === "token" &&
+									!isHidden &&
+									!isLocked,
+							)}
 							onEdit={() => {
 								setDestination(target?.id ?? null);
 								open({ kind: "edit", passage: panel.passage });
 							}}
 							onRemove={() => open({ kind: "remove", passage: panel.passage })}
-							onConfirm={(point) => {
+							onConfirm={(point, tokenIds) => {
 								if (target && activate)
-									void run(async () => {
-										await activate(target.id, point);
-										setPanel(undefined);
-									}, "Não foi possível trocar a cena da mesa.");
+									void run(
+										async () => {
+											if (tokenIds?.length)
+												await activate(target.id, point, tokenIds);
+											else await activate(target.id, point);
+											setPanel(undefined);
+										},
+										"Não foi possível trocar a cena da mesa.",
+										true,
+									);
 							}}
 						/>
 					)}

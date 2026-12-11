@@ -2230,6 +2230,16 @@ export type Database = {
 				Args: { p_scene_id: string; p_arrival_x: number; p_arrival_y: number };
 				Returns: string;
 			};
+			vtt_publish_passage_party: {
+				Args: {
+					p_source_id: string;
+					p_scene_id: string;
+					p_arrival_x: number;
+					p_arrival_y: number;
+					p_positions: Json;
+				};
+				Returns: string;
+			};
 			vtt_remove_combatant: {
 				Args: { p_combatant_id: string; p_scene_id: string };
 				Returns: { round: number | null; turn_id: string | null }[];

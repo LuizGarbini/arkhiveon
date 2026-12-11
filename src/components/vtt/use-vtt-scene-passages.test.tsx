@@ -89,6 +89,7 @@ function PassageBoard({ activate }: { activate?: PassageActivate }) {
 
 beforeEach(() => {
 	useVTTStore.getState().setScenes([exterior, interior]);
+	useVTTStore.getState().setActiveSceneId(exterior.id);
 	api.arrivals.mockResolvedValue({ data: [], error: null });
 	api.list.mockResolvedValue({
 		data: [
@@ -107,6 +108,8 @@ beforeEach(() => {
 
 afterEach(() => {
 	cleanup();
+	useVTTStore.getState().setSelectedTokenIds([]);
+	useVTTStore.getState().setTokens([]);
 	vi.clearAllMocks();
 });
 
@@ -124,6 +127,51 @@ it("projeta a passagem na escala da cena e pede confirmação antes de publicar"
 
 	fireEvent.click(screen.getByRole("button", { name: "Levar a mesa" }));
 	expect(activate).toHaveBeenCalledExactlyOnceWith(interior.id, undefined);
+	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+it("leva apenas os tokens selecionados e visíveis após marcar a chegada", async () => {
+	const activate = vi.fn().mockResolvedValue(undefined);
+	const batedora = {
+		id: "batedora",
+		name: "Batedora",
+		sceneId: exterior.id,
+		layer: "token" as const,
+		x: 500,
+		y: 500,
+		rotation: 0,
+		sizeCells: 1,
+		elevation: 0,
+		conditions: [],
+		auras: [],
+		visionRange: 0,
+		isLocked: false,
+		isHidden: false,
+		controlledBy: [],
+	};
+	useVTTStore
+		.getState()
+		.setTokens([batedora, { ...batedora, id: "segredo", isHidden: true }]);
+	useVTTStore.getState().setSelectedTokenIds(["batedora", "segredo"]);
+	render(<PassageBoard activate={activate} />);
+
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Entrar na taverna 500,520" }),
+	);
+	fireEvent.click(
+		screen.getByRole("checkbox", { name: "Levar tokens selecionados (1)" }),
+	);
+	const confirm = screen.getByRole("button", { name: "Levar a mesa" });
+	expect(confirm.hasAttribute("disabled")).toBe(true);
+	fireEvent.click(
+		screen.getByRole("button", { name: "Marcar a chegada na prévia do mapa" }),
+	);
+	fireEvent.click(confirm);
+	expect(activate).toHaveBeenCalledExactlyOnceWith(
+		interior.id,
+		{ x: 0.5, y: 0.5 },
+		["batedora"],
+	);
 	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
 
