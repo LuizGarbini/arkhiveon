@@ -1,6 +1,7 @@
 import { Maximize, Minus, Plus } from "lucide-react";
 import type { RefObject } from "react";
 import { Button } from "@/components/ui/button";
+import type { StudioCameraMode } from "@/components/vtt-v2/studio-camera-angle";
 import type { StudioCameraControls } from "@/components/vtt-v2/studio-table-3d";
 import { cn } from "@/lib/utils";
 import { ZOOM_ABOVE_GRID_BAR_CLASS } from "@/lib/vtt/grid-bar-layout";
@@ -12,6 +13,8 @@ export function VTTZoomControls({
 	view3D?: {
 		active: boolean;
 		previewing?: boolean;
+		mode: StudioCameraMode;
+		onToggleAngle: () => void;
 		camera: RefObject<StudioCameraControls | null>;
 		onToggle: () => void;
 	};
@@ -68,7 +71,7 @@ export function VTTZoomControls({
 				<div
 					data-slot="vtt-zoom-controls"
 					className={cn(
-						"absolute bottom-3 left-1/2 z-30 flex -translate-x-1/2 items-center gap-0.5 rounded-2xl border border-border/70 bg-card/95 p-1 shadow-xl backdrop-blur-md select-none",
+						"absolute bottom-3 left-1/2 z-30 flex w-max max-w-[calc(100%-1rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-0.5 rounded-2xl border border-border/70 bg-card/95 p-1 shadow-xl backdrop-blur-md select-none",
 						gridBarOpen &&
 							!view3D?.previewing &&
 							ZOOM_ABOVE_GRID_BAR_CLASS[gridMoreOpen ? "open" : "closed"],
@@ -112,6 +115,18 @@ export function VTTZoomControls({
 					>
 						<Plus className="size-4" />
 					</button>
+					{view3D?.active && (
+						<Button
+							type="button"
+							variant={view3D.mode === "tactical" ? "secondary" : "ghost"}
+							size="touch"
+							className="shrink-0 px-2.5 text-xs"
+							aria-pressed={view3D.mode === "tactical"}
+							onClick={view3D.onToggleAngle}
+						>
+							Vista de cima
+						</Button>
+					)}
 					{view3D && (
 						<Button
 							type="button"

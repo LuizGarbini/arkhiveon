@@ -10,9 +10,11 @@ import {
 import { Button } from "@/components/ui/button";
 import { showToast } from "@/components/ui/toast";
 import type { StudioArea } from "@/components/vtt-v2/studio-areas";
+import type { StudioCameraMode } from "@/components/vtt-v2/studio-camera-angle";
 import { studioPaintedFogCoverage } from "@/components/vtt-v2/studio-fog-mask";
 import type { StudioRuler } from "@/components/vtt-v2/studio-rulers";
 import type { StudioCameraControls } from "@/components/vtt-v2/studio-table-3d";
+import type { StudioTacticalGrid } from "@/components/vtt-v2/studio-tactical-grid";
 import { useRPGStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { playPingAudio } from "@/lib/vtt/audio";
@@ -106,6 +108,7 @@ export function VTTScene3D({
 	cameraRef,
 	discoveriesEnabled = false,
 	previewPlayer = false,
+	cameraMode = "orbit",
 }: {
 	scene: VTTScene;
 	userId?: string;
@@ -121,6 +124,7 @@ export function VTTScene3D({
 	cameraRef?: RefObject<StudioCameraControls | null>;
 	discoveriesEnabled?: boolean;
 	previewPlayer?: boolean;
+	cameraMode?: StudioCameraMode;
 }) {
 	const measurePointer = useVTTScene3DRuler(scene, onBroadcastRuler);
 	const localRuler = useVTTStore((state) => state.activeMeasurement);
@@ -188,6 +192,24 @@ export function VTTScene3D({
 		point: WallPoint;
 		confirm: boolean;
 	} | null>(null);
+	const {
+		gridType,
+		gridSize,
+		gridOffsetX,
+		gridOffsetY,
+		gridOpacity,
+		gridColor,
+	} = scene;
+	const tacticalGrid = useMemo<StudioTacticalGrid>(
+		() => ({
+			type: gridType,
+			size: gridSize,
+			origin: { x: gridOffsetX, y: gridOffsetY },
+			opacity: gridOpacity,
+			color: gridColor,
+		}),
+		[gridType, gridSize, gridOffsetX, gridOffsetY, gridOpacity, gridColor],
+	);
 	const layout = useMemo(
 		() => campaign3DBoard(scene, walls, isGM),
 		[scene, walls, isGM],
@@ -771,6 +793,8 @@ export function VTTScene3D({
 			>
 				<Board
 					cameraRef={cameraRef}
+					cameraMode={cameraMode}
+					tacticalGrid={tacticalGrid}
 					fog={fog}
 					discoveries={discoveries.markers}
 					pings={pings}
@@ -829,7 +853,9 @@ export function VTTScene3D({
 			</Suspense>
 			{previewing ? (
 				<output className="pointer-events-none absolute inset-x-12 bottom-[4.25rem] z-10 mx-auto w-fit max-w-[calc(100%-6rem)] rounded-lg bg-background/90 px-3 py-2 text-center text-xs text-muted-foreground">
-					Prévia local do mapa. Arraste para girar a câmera.
+					{cameraMode === "tactical"
+						? "Prévia local do mapa. Arraste para deslocar a câmera."
+						: "Prévia local do mapa. Arraste para girar a câmera."}
 				</output>
 			) : tool === "light" ? (
 				lightTool.panel
@@ -993,7 +1019,7 @@ export function VTTScene3D({
 				tool !== "ruler" && (
 					<output className="pointer-events-none absolute inset-x-12 bottom-[4.25rem] z-10 mx-auto w-fit max-w-[calc(100%-6rem)] rounded-lg bg-background/90 px-3 py-2 text-center text-xs text-muted-foreground">
 						{message ||
-							(tool === "pan"
+							(tool === "pan" || cameraMode === "tactical"
 								? "Arraste para mover a câmera."
 								: "Arraste para girar a câmera. Toque num token para selecionar.")}
 					</output>

@@ -10,6 +10,7 @@ import {
 import { type ComponentType, type RefObject, useLayoutEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui/toast";
+import type { StudioCameraMode } from "@/components/vtt-v2/studio-camera-angle";
 import type { StudioFog } from "@/components/vtt-v2/studio-fog-mask";
 import type { StudioCameraControls } from "@/components/vtt-v2/studio-table-3d";
 import type { StudioTableScene } from "@/components/vtt-v2/studio-table-model";
@@ -64,11 +65,13 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 		scene,
 		cameraRef,
 		panMode,
+		cameraMode,
 		fog,
 	}: {
 		scene: StudioTableScene;
 		cameraRef: RefObject<StudioCameraControls | null>;
 		panMode: boolean;
+		cameraMode?: StudioCameraMode;
 		fog?: StudioFog | null;
 	}) => {
 		useLayoutEffect(() => {
@@ -81,6 +84,7 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 			<output
 				data-environment={scene.theme}
 				data-pan-mode={panMode}
+				data-camera-mode={cameraMode}
 				data-fog={fog ? fog.paths.length : undefined}
 			>
 				Tabuleiro 3D de campanha
@@ -345,6 +349,16 @@ it("enquadra, aproxima, afasta e localiza miniaturas na câmera ativa", async ()
 	act(() => useVTTStore.getState().setActiveTool("ruler"));
 	expect(screen.getByText("Tabuleiro 3D de campanha")).toBe(board);
 	expect(screen.getByRole("button", { name: "Fixar régua" })).toBeTruthy();
+
+	const angle = screen.getByRole("button", { name: "Vista de cima" });
+	fireEvent.click(angle);
+	expect(angle.getAttribute("aria-pressed")).toBe("true");
+	expect(board.dataset.cameraMode).toBe("tactical");
+	expect(screen.getByText("Tabuleiro 3D de campanha")).toBe(board);
+	expect(useVTTStore.getState().activeTool).toBe("ruler");
+	fireEvent.click(angle);
+	expect(angle.getAttribute("aria-pressed")).toBe("false");
+	expect(board.dataset.cameraMode).toBe("orbit");
 
 	fireEvent.click(screen.getByRole("button", { name: "Voltar à planta" }));
 	fireEvent.click(screen.getByRole("button", { name: "Localizar miniatura" }));

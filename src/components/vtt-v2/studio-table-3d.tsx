@@ -16,6 +16,10 @@ import type { ActivePing } from "@/lib/vtt/ping-queue";
 import type { LightLevel } from "@/lib/vtt/vision";
 import type { VTTWall, WallPoint } from "@/lib/vtt/walls";
 import { mountStudioAreas, type StudioArea } from "./studio-areas";
+import {
+	type StudioCameraMode,
+	studioTacticalOffset,
+} from "./studio-camera-angle";
 import { mountCryptEnvironment } from "./studio-crypt-environment";
 import type { StudioDiscoveryMarker } from "./studio-discovery";
 import type { StudioBoardCue } from "./studio-encounter-panel";
@@ -29,6 +33,10 @@ import { insideCamera, mountStudioPings } from "./studio-pings";
 import { mountStudioRulers, type StudioRuler } from "./studio-rulers";
 import { mountStudioSceneLights } from "./studio-scene-lights";
 import type { StudioTableScene } from "./studio-table-model";
+import {
+	mountStudioTacticalGrid,
+	type StudioTacticalGrid,
+} from "./studio-tactical-grid";
 import { mountTavernEnvironment } from "./studio-tavern-environment";
 import {
 	mountStudioTokenStatus,
@@ -70,6 +78,8 @@ type BoardState = {
 	className?: string;
 	cameraRef?: RefObject<StudioCameraControls | null>;
 	panMode?: boolean;
+	cameraMode?: StudioCameraMode;
+	tacticalGrid?: StudioTacticalGrid;
 	pings?: readonly ActivePing[];
 	rulers?: readonly StudioRuler[];
 	onMeasurePointer?: StudioRulerPointer;
@@ -96,6 +106,7 @@ function mountBoard(
 	renderer.setPixelRatio(Math.min(1.5, window.devicePixelRatio));
 	renderer.outputColorSpace = THREE.SRGBColorSpace;
 	renderer.shadowMap.enabled = true;
+	renderer.localClippingEnabled = true;
 	renderer.shadowMap.autoUpdate = false;
 	renderer.toneMapping = THREE.ACESFilmicToneMapping;
 	renderer.toneMappingExposure = 1.13;
@@ -124,6 +135,8 @@ function mountBoard(
 	controls.maxZoom = 2.4;
 	controls.maxPolarAngle = Math.PI / 2.55;
 	controls.update();
+	let tactical = false;
+	let orbitOffset = camera.position.clone().sub(controls.target);
 
 	const scale = 24 / Math.max(table.width, table.bottom - table.top);
 	const depth = (table.bottom - table.top) * scale;
@@ -132,6 +145,12 @@ function mountBoard(
 	const z = (value: number) => (value - table.top) * scale - depth / 2;
 	const project = (point: WallPoint) =>
 		new THREE.Vector3(x(point.x), 0, z(point.y));
+	const tacticalGrid = mountStudioTacticalGrid(
+		scene,
+		table.width,
+		table.bottom - table.top,
+		(point) => project({ x: point.x, y: point.y + table.top }),
+	);
 	const studioAreas = mountStudioAreas(scene, project);
 	const rulers = mountStudioRulers(
 		scene,
@@ -570,14 +589,17 @@ function mountBoard(
 				fog = null;
 			}
 		}
+		const nextTactical = state.cameraMode === "tactical";
+		tacticalGrid.update(state.tacticalGrid, nextTactical);
+		const pan = state.panMode || nextTactical;
 		controls.mouseButtons.LEFT = state.onMeasurePointer
 			? null
-			: state.panMode
+			: pan
 				? THREE.MOUSE.PAN
 				: THREE.MOUSE.ROTATE;
 		controls.touches.ONE = state.onMeasurePointer
 			? null
-			: state.panMode
+			: pan
 				? THREE.TOUCH.PAN
 				: THREE.TOUCH.ROTATE;
 		const previousWalls = current?.scene.walls;
@@ -762,6 +784,19 @@ function mountBoard(
 			updateEffect(effectStarted);
 		}
 		renderer.shadowMap.needsUpdate = true;
+		if (nextTactical !== tactical) {
+			if (nextTactical)
+				orbitOffset = camera.position.clone().sub(controls.target);
+			tactical = nextTactical;
+			controls.enableRotate = !tactical;
+			controls.screenSpacePanning = !tactical;
+			camera.position
+				.copy(controls.target)
+				.add(
+					tactical ? studioTacticalOffset(orbitOffset.length()) : orbitOffset,
+				);
+			if (controls.update()) return;
+		}
 		paintCutaway();
 	}
 	const ray = new THREE.Raycaster();
@@ -921,8 +956,14 @@ function mountBoard(
 			paintCutaway();
 		},
 		reframe() {
-			camera.position.copy(controls.position0);
 			controls.target.copy(controls.target0);
+			camera.position.copy(controls.position0);
+			if (tactical) {
+				const distance = controls.position0.distanceTo(controls.target0);
+				camera.position
+					.copy(controls.target)
+					.add(studioTacticalOffset(distance));
+			}
 			camera.zoom = controls.zoom0;
 			camera.updateProjectionMatrix();
 			if (!controls.update()) paintCutaway();
@@ -943,7 +984,9 @@ function mountBoard(
 		cameraControls,
 		dispose() {
 			cameraPose.current = {
-				position: camera.position.clone(),
+				position: tactical
+					? controls.target.clone().add(orbitOffset)
+					: camera.position.clone(),
 				target: controls.target.clone(),
 				zoom: camera.zoom,
 			};
@@ -960,6 +1003,7 @@ function mountBoard(
 			renderer.domElement.removeEventListener("pointerleave", pointerLeave);
 			renderer.domElement.removeEventListener("pointercancel", pointerCancel);
 			environment?.dispose();
+			tacticalGrid.dispose();
 			studioAreas.dispose();
 			pings.dispose();
 			rulers.dispose();

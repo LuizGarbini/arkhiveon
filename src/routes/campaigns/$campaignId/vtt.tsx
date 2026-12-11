@@ -46,6 +46,7 @@ import { VTTTokenStatusTooltip } from "@/components/vtt/vtt-token-status-tooltip
 import { VTTToolbar } from "@/components/vtt/vtt-toolbar";
 import { VTTWallControls } from "@/components/vtt/vtt-wall-controls";
 import { VTTZoomControls } from "@/components/vtt/vtt-zoom-controls";
+import type { StudioCameraMode } from "@/components/vtt-v2/studio-camera-angle";
 import type { StudioCameraControls } from "@/components/vtt-v2/studio-table-3d";
 import { resolveTablePhoto } from "@/lib/account/table-photo";
 import { fetchMesaPilotEnabled } from "@/lib/ai-mesa/client";
@@ -210,6 +211,7 @@ function VTTSession() {
 	const [sceneIn3D, setSceneIn3D] = useState<{
 		id: string;
 		previewPlayer: boolean;
+		mode: StudioCameraMode;
 	} | null>(null);
 	const camera3D = useRef<StudioCameraControls | null>(null);
 	const activeTableTool = useVTTStore((s) => s.activeTool);
@@ -2426,6 +2428,7 @@ function VTTSession() {
 					tokenMenuId={boardTokenMenuId}
 					cameraRef={camera3D}
 					previewPlayer={previewPlayer}
+					cameraMode={sceneIn3D?.mode}
 					discoveriesEnabled
 				/>
 			) : currentActiveScene ? (
@@ -2534,6 +2537,19 @@ function VTTSession() {
 							? {
 									active: Boolean(show3D),
 									previewing: previewPlayer,
+									mode: sceneIn3D?.mode ?? "orbit",
+									onToggleAngle: () =>
+										setSceneIn3D((current) =>
+											current?.id === currentActiveScene.id
+												? {
+														...current,
+														mode:
+															current.mode === "tactical"
+																? "orbit"
+																: "tactical",
+													}
+												: current,
+										),
 									camera: camera3D,
 									onToggle: () => {
 										const state = useVTTStore.getState();
@@ -2541,7 +2557,11 @@ function VTTSession() {
 										setSceneIn3D(
 											show3D
 												? null
-												: { id: currentActiveScene.id, previewPlayer: false },
+												: {
+														id: currentActiveScene.id,
+														previewPlayer: false,
+														mode: "orbit",
+													},
 										);
 										if (!show3D && !canEditLightsIn3D)
 											state.setActiveTool("select");
