@@ -1671,8 +1671,8 @@ function MapStudio() {
 				open={showSize}
 				setOpen={setShowSize}
 				map={map}
-				onResize={(width, height) => {
-					const next = resizeStudioMap(map, width, height);
+				onResize={(width, height, offset) => {
+					const next = resizeStudioMap(map, width, height, offset);
 					if (!next) return;
 					if (next.width !== map.width || next.height !== map.height) {
 						change(next);

@@ -98,6 +98,62 @@ describe("acabamento de terreno", () => {
 		).toBeNull();
 	});
 
+	it("amplia acima e à esquerda preservando a planta, o acabamento e as posições relativas", () => {
+		const draft = createFinishDraft("harbor");
+		const cells = Object.keys(draft.tiles);
+		const [col, row] = cells[0].split(",").map(Number);
+		const finish = varyTerrainArea(
+			{ style: "harbor", seed: 13 },
+			draft.tiles,
+			{ col, row },
+			{ col, row },
+		);
+		const map = {
+			...draft,
+			finish,
+			doors: [
+				{
+					id: "entry",
+					label: "Entrada",
+					point: draft.token,
+					target: { mapId: "inn" },
+				},
+			],
+		};
+		const larger = resizeStudioMap(map, 50, 36, { col: 8, row: 10 });
+		if (!larger?.finish) throw new Error("Mapa sem acabamento");
+		const before = buildTerrainFinish(map, finish);
+		const after = buildTerrainFinish(larger, larger.finish);
+		expect(after.cells).toEqual(
+			before.cells.map((cell) => ({
+				...cell,
+				col: cell.col + 8,
+				row: cell.row + 10,
+			})),
+		);
+		expect(after.edges).toEqual(
+			before.edges.map((edge) => ({
+				...edge,
+				col: edge.col + 8,
+				row: edge.row + 10,
+			})),
+		);
+		expect(larger.token.x * larger.width).toBeCloseTo(
+			map.token.x * map.width + 8,
+		);
+		expect(larger.token.y * larger.height).toBeCloseTo(
+			map.token.y * map.height + 10,
+		);
+		expect(larger.doors?.[0]).toEqual({ ...map.doors[0], point: larger.token });
+		expect(larger.props[0].size).toBe(map.props[0].size);
+		expect(larger.props[0].point.x * larger.width).toBeCloseTo(
+			map.props[0].point.x * map.width + 8,
+		);
+		expect(larger.effects[0].points[0].y * larger.height).toBeCloseTo(
+			map.effects[0].points[0].y * map.height + 10,
+		);
+		expect(resizeStudioMap(larger, 50, 36, { col: 1 })).toBeNull();
+	});
 	it("encontra margens em ambos os rascunhos e mantém travessias editáveis", () => {
 		for (const style of ["harbor", "cavern"] as const) {
 			const map = createFinishDraft(style);

@@ -15,6 +15,7 @@ export type FinishStyle = keyof typeof FINISH_STYLES;
 export type MapFinish = {
 	style: FinishStyle;
 	seed: number;
+	origin?: Cell;
 	localSeeds?: Record<string, number>;
 };
 
@@ -59,8 +60,8 @@ export function buildTerrainFinish(
 			continue;
 
 		const hash =
-			Math.imul(col + 1, 374761393) ^
-			Math.imul(row + 1, 668265263) ^
+			Math.imul(col - (finish.origin?.col ?? 0) + 1, 374761393) ^
+			Math.imul(row - (finish.origin?.row ?? 0) + 1, 668265263) ^
 			Math.imul(finish.localSeeds?.[key] ?? finish.seed, 1597334677);
 		const variant = ((hash ^ (hash >>> 13)) >>> 0) / 4294967296;
 		const cell = { col, row, surface, variant };

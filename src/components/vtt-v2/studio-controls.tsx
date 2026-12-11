@@ -62,6 +62,7 @@ import {
 	type MapFinish,
 } from "./studio-finish";
 import {
+	type Cell,
 	MAX_STUDIO_GRID_SIZE,
 	type MapDoor,
 	type MapProp,
@@ -139,6 +140,14 @@ export function FinishDialog({
 	);
 }
 
+const expansionSides = [
+	["left", "À esquerda"],
+	["right", "À direita"],
+	["top", "Acima"],
+	["bottom", "Abaixo"],
+] as const;
+const emptyExpansion = { left: "", right: "", top: "", bottom: "" };
+
 export function MapSizeDialog({
 	open,
 	setOpen,
@@ -148,71 +157,108 @@ export function MapSizeDialog({
 	open: boolean;
 	setOpen: (open: boolean) => void;
 	map: StudioMap;
-	onResize: (width: number, height: number) => void;
+	onResize: (width: number, height: number, offset: Cell) => void;
 }) {
-	const widthId = useId();
-	const heightId = useId();
 	return (
 		<Dialog open={open} onOpenChange={setOpen}>
 			<DialogContent className="sm:max-w-md">
 				<DialogHeader>
 					<DialogTitle>Ampliar mapa</DialogTitle>
 					<DialogDescription>
-						Acrescente quadrados à direita e abaixo. O que já está no mapa
-						mantém seu lugar na grade.
+						Escolha quantas casas acrescentar em cada lado.
 					</DialogDescription>
 				</DialogHeader>
-				{open && (
-					<form
-						className="grid grid-cols-2 gap-3"
-						onSubmit={(event) => {
-							event.preventDefault();
-							const values = new FormData(event.currentTarget);
-							onResize(
-								Number(values.get("width")),
-								Number(values.get("height")),
-							);
-						}}
-					>
-						<label htmlFor={widthId} className="grid gap-1.5 text-sm">
-							Largura
-							<Input
-								id={widthId}
-								name="width"
-								type="number"
-								inputMode="numeric"
-								min={map.width}
-								max={MAX_STUDIO_GRID_SIZE}
-								defaultValue={map.width}
-								required
-								className="min-h-11 tabular-nums"
-							/>
-						</label>
-						<label htmlFor={heightId} className="grid gap-1.5 text-sm">
-							Altura
-							<Input
-								id={heightId}
-								name="height"
-								type="number"
-								inputMode="numeric"
-								min={map.height}
-								max={MAX_STUDIO_GRID_SIZE}
-								defaultValue={map.height}
-								required
-								className="min-h-11 tabular-nums"
-							/>
-						</label>
-						<Button
-							type="submit"
-							size="touch"
-							className="col-span-2 justify-self-end"
-						>
-							Ampliar
-						</Button>
-					</form>
-				)}
+				{open && <MapExpansionForm map={map} onResize={onResize} />}
 			</DialogContent>
 		</Dialog>
+	);
+}
+
+function MapExpansionForm({
+	map,
+	onResize,
+}: {
+	map: StudioMap;
+	onResize: (width: number, height: number, offset: Cell) => void;
+}) {
+	const [expansion, setExpansion] = useState(emptyExpansion);
+	const id = useId();
+	const { left, right, top, bottom } = expansion;
+	const width = map.width + Number(left) + Number(right);
+	const height = map.height + Number(top) + Number(bottom);
+	const invalid = Object.values(expansion).some(
+		(value) => !/^\d*$/.test(value),
+	);
+	const exceedsLimit =
+		width > MAX_STUDIO_GRID_SIZE || height > MAX_STUDIO_GRID_SIZE;
+	const grows = width > map.width || height > map.height;
+	const canApply = !invalid && !exceedsLimit && grows;
+	return (
+		<form
+			className="space-y-4"
+			onSubmit={(event) => {
+				event.preventDefault();
+				if (canApply)
+					onResize(width, height, { col: Number(left), row: Number(top) });
+			}}
+		>
+			<div className="grid grid-cols-2 gap-3">
+				{expansionSides.map(([side, label]) => (
+					<label
+						key={side}
+						htmlFor={`${id}-${side}`}
+						className="grid gap-1.5 text-sm"
+					>
+						{label}
+						<Input
+							id={`${id}-${side}`}
+							type="text"
+							inputMode="numeric"
+							maxLength={3}
+							placeholder="0"
+							value={expansion[side]}
+							onChange={(event) => {
+								const value = event.currentTarget.value;
+								setExpansion((current) => ({ ...current, [side]: value }));
+							}}
+							className="min-h-11 text-base tabular-nums"
+						/>
+					</label>
+				))}
+			</div>
+			<div className="space-y-2">
+				{!invalid && !exceedsLimit && (
+					<div
+						aria-hidden="true"
+						className="relative h-24 overflow-hidden rounded-lg border border-primary/40 bg-primary/15"
+					>
+						<div
+							className="absolute grid place-items-center overflow-hidden border border-border/70 bg-card-elevated px-1 text-center text-xs font-medium text-foreground"
+							style={{
+								left: `${(Number(left) / width) * 100}%`,
+								top: `${(Number(top) / height) * 100}%`,
+								width: `${(map.width / width) * 100}%`,
+								height: `${(map.height / height) * 100}%`,
+							}}
+						>
+							Mapa atual
+						</div>
+					</div>
+				)}
+				<output className="block text-sm tabular-nums text-muted-foreground">
+					{invalid
+						? "Informe um número inteiro a partir de zero."
+						: exceedsLimit
+							? `O mapa pode ter até ${MAX_STUDIO_GRID_SIZE} casas de cada lado.`
+							: `${width} × ${height} casas`}
+				</output>
+			</div>
+			<div className="flex justify-end">
+				<Button type="submit" size="touch" disabled={!canApply}>
+					Ampliar
+				</Button>
+			</div>
+		</form>
 	);
 }
 

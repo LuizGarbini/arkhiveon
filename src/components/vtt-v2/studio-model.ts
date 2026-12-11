@@ -142,6 +142,7 @@ export function resizeStudioMap(
 	map: StudioMap,
 	width: number,
 	height: number,
+	{ col = 0, row = 0 }: Partial<Cell> = {},
 ): StudioMap | null {
 	if (
 		map.background ||
@@ -150,17 +151,46 @@ export function resizeStudioMap(
 		width < map.width ||
 		height < map.height ||
 		width > MAX_STUDIO_GRID_SIZE ||
-		height > MAX_STUDIO_GRID_SIZE
+		height > MAX_STUDIO_GRID_SIZE ||
+		!Number.isInteger(col) ||
+		!Number.isInteger(row) ||
+		col < 0 ||
+		row < 0 ||
+		col > width - map.width ||
+		row > height - map.height
 	)
 		return null;
+	const shifted = col !== 0 || row !== 0;
+	const translate = <T>(cells: Record<string, T>) =>
+		Object.fromEntries(
+			Object.entries(cells).map(([key, value]) => {
+				const [x, y] = key.split(",").map(Number);
+				return [`${x + col},${y + row}`, value];
+			}),
+		);
 	const project = ({ x, y }: Point) => ({
-		x: (x * map.width) / width,
-		y: (y * map.height) / height,
+		x: (x * map.width + col) / width,
+		y: (y * map.height + row) / height,
 	});
+	const finish = map.finish;
 	return {
 		...map,
 		width,
 		height,
+		tiles: shifted ? translate(map.tiles) : map.tiles,
+		finish:
+			shifted && finish
+				? {
+						...finish,
+						origin: {
+							col: (finish.origin?.col ?? 0) + col,
+							row: (finish.origin?.row ?? 0) + row,
+						},
+						localSeeds: finish.localSeeds
+							? translate(finish.localSeeds)
+							: undefined,
+					}
+				: finish,
 		aspectRatio:
 			((map.aspectRatio ?? map.width / map.height) * (width / map.width)) /
 			(height / map.height),
