@@ -212,11 +212,13 @@ function VTTSession() {
 			: (new URLSearchParams(window.location.search).get("studio") ??
 				pendingStudioDraft(campaignId)),
 	);
-	const [sceneIn3D, setSceneIn3D] = useState<{
-		id: string;
-		previewPlayer: boolean;
+	const [view3D, setView3D] = useState<{
+		campaignId: string;
 		mode: StudioCameraMode;
 	} | null>(null);
+	const [playerPreviewSceneId, setPlayerPreviewSceneId] = useState<
+		string | null
+	>(null);
 	const camera3D = useRef<StudioCameraControls | null>(null);
 	const activeTableTool = useVTTStore((s) => s.activeTool);
 	const lightDrawShape = useVTTStore((s) => s.lightDrawShape);
@@ -234,6 +236,7 @@ function VTTSession() {
 	const scenes = useVTTStore((s) => s.scenes);
 	const setScenes = useVTTStore((s) => s.setScenes);
 	const activeSceneId = useVTTStore((s) => s.activeSceneId);
+	const passageArrival = useVTTStore((s) => s.passageArrival);
 	const sheetOpenId = useVTTStore((s) => s.showCharacterSheetId);
 	const isMobile = useIsMobile();
 	const setActiveSceneId = useVTTStore((s) => s.setActiveSceneId);
@@ -697,6 +700,8 @@ function VTTSession() {
 					) {
 						const row =
 							payload.new as Database["public"]["Tables"]["vtt_scenes"]["Row"];
+						// A desativação anterior à publicação é ignorada pela store.
+						// O destino substitui o mapa do jogador ao ficar ativo.
 						addScene(
 							sceneSession.acceptRemote(
 								reconcileSceneFolder(
@@ -705,9 +710,6 @@ function VTTSession() {
 								),
 							),
 						);
-
-						if (payload.eventType === "UPDATE" && !row.is_active && !isGM)
-							useVTTStore.getState().removeScene(row.id);
 					} else if (payload.eventType === "DELETE" && payload.old.id) {
 						useVTTStore.getState().removeScene(payload.old.id);
 					}
@@ -719,7 +721,7 @@ function VTTSession() {
 			cancelled = true;
 			client.removeChannel(channel);
 		};
-	}, [campaignId, addScene, isGM, sceneSession]);
+	}, [campaignId, addScene, sceneSession]);
 
 	// Reconcile committed edits if a Realtime message was missed. The player's
 	// camera and loaded scene contents stay in place for edits to the same map.
@@ -1659,18 +1661,36 @@ function VTTSession() {
 	};
 
 	const handleFollowPassage = async (sceneId: string) => {
-		await handleActivateScene(sceneId);
-		const active = useVTTStore
-			.getState()
-			.scenes.find((scene) => scene.isActive);
-		if (active?.id !== sceneId) throw new Error("A mesa abriu outra cena.");
-		if (canViewCampaign3D(active, true)) {
-			setSceneIn3D((current) => ({
-				id: sceneId,
-				mode: current?.mode ?? "orbit",
-				previewPlayer: false,
-			}));
+		const sourceId = useVTTStore.getState().activeSceneId;
+		if (!sourceId) return;
+
+		// A passagem de volta identifica a entrada deste lado do mapa.
+		const client = getSupabase();
+		let arrival: { x_ratio: number; y_ratio: number } | undefined;
+		if (client) {
+			try {
+				const { data } = await client
+					.from("vtt_scene_passages")
+					.select("x_ratio, y_ratio")
+					.eq("scene_id", sceneId)
+					.eq("destination_scene_id", sourceId)
+					.limit(2);
+				if (data?.length === 1) arrival = data[0];
+			} catch {
+				// A câmera usa o enquadramento padrão quando a chegada está indisponível.
+			}
 		}
+		await handleActivateScene(sceneId);
+
+		const state = useVTTStore.getState();
+		if (state.activeSceneId !== sourceId) return;
+		setPlayerPreviewSceneId(null);
+		state.followPublishedPassage(
+			campaignId,
+			sourceId,
+			sceneId,
+			arrival ? { x: arrival.x_ratio, y: arrival.y_ratio } : undefined,
+		);
 	};
 
 	// Bug 06: the GM deletes a scene after confirming in the scene bar. RLS
@@ -2308,14 +2328,16 @@ function VTTSession() {
 		(lightDrawShape === "select" || isLightSourceMode(lightDrawShape));
 	const show3D =
 		canUse3D &&
-		sceneIn3D?.id === currentActiveScene.id &&
+		view3D?.campaignId === campaignId &&
 		(activeTableTool === "select" ||
 			activeTableTool === "pan" ||
 			activeTableTool === "template" ||
 			activeTableTool === "ping" ||
 			activeTableTool === "ruler" ||
 			canEditLightsIn3D);
-	const previewPlayer = Boolean(show3D && isGM && sceneIn3D?.previewPlayer);
+	const previewPlayer = Boolean(
+		show3D && isGM && playerPreviewSceneId === currentActiveScene?.id,
+	);
 	const activeTokenForMenu =
 		(!previewPlayer &&
 			tokens.find(
@@ -2402,10 +2424,8 @@ function VTTSession() {
 								previewing: previewPlayer,
 								onToggle: () => {
 									useVTTStore.getState().setActiveTokenIdForMenu(null);
-									setSceneIn3D((current) =>
-										current?.id === currentActiveScene.id
-											? { ...current, previewPlayer: !previewPlayer }
-											: current,
+									setPlayerPreviewSceneId(
+										previewPlayer ? null : currentActiveScene.id,
 									);
 								},
 							}
@@ -2482,7 +2502,21 @@ function VTTSession() {
 					cameraRef={camera3D}
 					previewPlayer={previewPlayer}
 					onActivateScene={handleFollowPassage}
-					cameraMode={sceneIn3D?.mode}
+					arrivalFocus={
+						passageArrival
+							? {
+									x:
+										passageArrival.x *
+										currentActiveScene.width *
+										currentActiveScene.mapScale,
+									y:
+										passageArrival.y *
+										currentActiveScene.height *
+										currentActiveScene.mapScale,
+								}
+							: undefined
+					}
+					cameraMode={view3D?.mode}
 					discoveriesEnabled
 				/>
 			) : currentActiveScene ? (
@@ -2591,10 +2625,10 @@ function VTTSession() {
 							? {
 									active: Boolean(show3D),
 									previewing: previewPlayer,
-									mode: sceneIn3D?.mode ?? "orbit",
+									mode: view3D?.mode ?? "orbit",
 									onToggleAngle: () =>
-										setSceneIn3D((current) =>
-											current?.id === currentActiveScene.id
+										setView3D((current) =>
+											current?.campaignId === campaignId
 												? {
 														...current,
 														mode:
@@ -2608,13 +2642,16 @@ function VTTSession() {
 									onToggle: () => {
 										const state = useVTTStore.getState();
 										state.setActiveTokenIdForMenu(null);
-										setSceneIn3D(
+										setPlayerPreviewSceneId(null);
+										setView3D(
 											show3D
 												? null
 												: {
-														id: currentActiveScene.id,
-														previewPlayer: false,
-														mode: "orbit",
+														campaignId,
+														mode:
+															view3D?.campaignId === campaignId
+																? view3D.mode
+																: "orbit",
 													},
 										);
 										if (!show3D && !canEditLightsIn3D)

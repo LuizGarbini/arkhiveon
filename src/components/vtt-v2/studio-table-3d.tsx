@@ -63,6 +63,7 @@ export type StudioCameraControls = {
 };
 
 type BoardState = {
+	initialFocus?: WallPoint;
 	scene: StudioTableScene;
 	selected: string;
 	cue: StudioBoardCue | null;
@@ -107,6 +108,7 @@ function mountBoard(
 	fail: () => void,
 	cameraPose: { current: CameraPose | null },
 	discoveryButtons: ReadonlyMap<string, HTMLDivElement>,
+	initialFocus?: WallPoint,
 ) {
 	const renderer = new THREE.WebGLRenderer({
 		antialias: true,
@@ -130,11 +132,23 @@ function mountBoard(
 	const scene = new THREE.Scene();
 	const background = new THREE.Color("hsl(225, 19%, 10%)");
 	scene.background = background;
+	const scale = 24 / Math.max(table.width, table.bottom - table.top);
+	const depth = (table.bottom - table.top) * scale;
+	const width = table.width * scale;
+	const x = (value: number) => value * scale - width / 2;
+	const z = (value: number) => (value - table.top) * scale - depth / 2;
+	const project = (point: WallPoint) =>
+		new THREE.Vector3(x(point.x), 0, z(point.y));
 	const camera = new THREE.OrthographicCamera(-12, 12, 9, -9, 0.1, 100);
 	const controls = new OrbitControls(camera, renderer.domElement);
 	camera.position.set(3.5, table.theme ? 15 : 24, 17);
 	camera.zoom = table.theme ? 1.12 : 1;
 	controls.saveState();
+	if (initialFocus && !cameraPose.current) {
+		const arrival = project(initialFocus);
+		camera.position.add(arrival);
+		controls.target.copy(arrival);
+	}
 	if (cameraPose.current) {
 		camera.position.copy(cameraPose.current.position);
 		controls.target.copy(cameraPose.current.target);
@@ -148,13 +162,6 @@ function mountBoard(
 	let tactical = false;
 	let orbitOffset = camera.position.clone().sub(controls.target);
 
-	const scale = 24 / Math.max(table.width, table.bottom - table.top);
-	const depth = (table.bottom - table.top) * scale;
-	const width = table.width * scale;
-	const x = (value: number) => value * scale - width / 2;
-	const z = (value: number) => (value - table.top) * scale - depth / 2;
-	const project = (point: WallPoint) =>
-		new THREE.Vector3(x(point.x), 0, z(point.y));
 	const tacticalGrid = mountStudioTacticalGrid(
 		scene,
 		table.width,
@@ -1209,6 +1216,7 @@ export default function StudioTable3D(state: BoardState) {
 				() => setFailed(true),
 				cameraPose,
 				discoveryButtons.current,
+				latestState.current.initialFocus,
 			);
 			board.current = mounted;
 			mounted.update(latestState.current);

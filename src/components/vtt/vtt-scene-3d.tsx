@@ -113,6 +113,7 @@ export function VTTScene3D({
 	previewPlayer = false,
 	cameraMode = "orbit",
 	onActivateScene,
+	arrivalFocus,
 }: {
 	scene: VTTScene;
 	userId?: string;
@@ -130,6 +131,7 @@ export function VTTScene3D({
 	previewPlayer?: boolean;
 	cameraMode?: StudioCameraMode;
 	onActivateScene?: (id: string) => Promise<void>;
+	arrivalFocus?: WallPoint;
 }) {
 	const measurePointer = useVTTScene3DRuler(scene, onBroadcastRuler);
 	const localRuler = useVTTStore((state) => state.activeMeasurement);
@@ -896,6 +898,7 @@ export function VTTScene3D({
 				}
 			>
 				<Board
+					initialFocus={arrivalFocus}
 					cameraRef={cameraRef}
 					cameraMode={cameraMode}
 					tacticalGrid={tacticalGrid}

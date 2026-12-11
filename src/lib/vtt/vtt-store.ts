@@ -118,6 +118,7 @@ interface VTTState {
 	scenes: VTTScene[];
 	sceneFolders: VTTSceneFolder[];
 	activeSceneId: string | null;
+	passageArrival: { x: number; y: number } | null;
 	isLoadingScenes: boolean;
 
 	// Viewport state
@@ -210,6 +211,12 @@ interface VTTState {
 	upsertSceneFolder: (folder: VTTSceneFolder) => void;
 	removeSceneFolder: (folderId: string) => void;
 	setActiveSceneId: (sceneId: string | null) => void;
+	followPublishedPassage: (
+		campaignId: string,
+		sourceId: string,
+		destinationId: string,
+		arrival?: { x: number; y: number },
+	) => void;
 	addScene: (scene: VTTScene) => void;
 	updateScene: (sceneId: string, updates: Partial<VTTScene>) => void;
 	removeScene: (sceneId: string) => void;
@@ -410,6 +417,7 @@ function applyTokenUpdate(
 }
 
 const emptySceneContents = () => ({
+	passageArrival: null,
 	selectedTokenIds: [],
 	activeTokenIdForMenu: null,
 	hoveredStatusTokenId: null,
@@ -442,10 +450,11 @@ const emptySceneContents = () => ({
 	lightDraft: [] as LightPoint[],
 });
 
-export const useVTTStore = create<VTTState>((set) => ({
+export const useVTTStore = create<VTTState>((set, get) => ({
 	scenes: [],
 	sceneFolders: [],
 	activeSceneId: null,
+	passageArrival: null,
 	isLoadingScenes: false,
 
 	viewport: {
@@ -548,6 +557,22 @@ export const useVTTStore = create<VTTState>((set) => ({
 						...emptySceneContents(),
 					},
 		),
+	followPublishedPassage: (campaignId, sourceId, destinationId, arrival) => {
+		const state = get();
+		if (state.activeSceneId !== sourceId || !state.isGM) return;
+		const published = state.scenes.some(
+			(scene) =>
+				scene.id === destinationId &&
+				scene.campaignId === campaignId &&
+				scene.isActive,
+		);
+		if (!published) throw new Error("A mesa abriu outra cena.");
+		set({
+			...emptySceneContents(),
+			activeSceneId: destinationId,
+			passageArrival: arrival ?? null,
+		});
+	},
 	addScene: (incoming) =>
 		set((state) => {
 			const scene = withSceneGridDefaults(incoming);

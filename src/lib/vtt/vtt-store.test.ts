@@ -55,6 +55,59 @@ describe("VTT scene lifecycle", () => {
 			useVTTStore.getState().scenes.find((s) => s.id === "b"),
 		).toBeDefined();
 	});
+	it("leads the GM to the published destination and clears the departure tokens", () => {
+		const state = useVTTStore.getState();
+		state.setIsGM(true);
+		state.setScenes([scene("a", false), scene("b")]);
+		state.setActiveSceneId("a");
+		state.setTokens([token]);
+
+		state.followPublishedPassage("campaign", "a", "b", { x: 0.7, y: 0.3 });
+
+		expect(useVTTStore.getState().activeSceneId).toBe("b");
+		expect(useVTTStore.getState().tokens).toEqual([]);
+		expect(useVTTStore.getState().passageArrival).toEqual({ x: 0.7, y: 0.3 });
+		state.setActiveSceneId("a");
+		state.setActiveSceneId("b");
+		expect(useVTTStore.getState().passageArrival).toBeNull();
+	});
+
+	it("keeps the GM on a tab they opened while the passage was publishing", () => {
+		const state = useVTTStore.getState();
+		state.setIsGM(true);
+		state.setScenes([scene("a", false), scene("b"), scene("c", false)]);
+		state.setActiveSceneId("c");
+
+		state.followPublishedPassage("campaign", "a", "b");
+
+		expect(useVTTStore.getState().activeSceneId).toBe("c");
+	});
+
+	it("rejects a passage if a different scene was confirmed", () => {
+		const state = useVTTStore.getState();
+		state.setIsGM(true);
+		state.setScenes([scene("a"), scene("b", false)]);
+		state.setActiveSceneId("a");
+
+		expect(() => state.followPublishedPassage("campaign", "a", "b")).toThrow();
+		expect(useVTTStore.getState().activeSceneId).toBe("a");
+	});
+
+	it("holds the player's board when the previous scene is deactivated during publication", () => {
+		const state = useVTTStore.getState();
+		state.setScenes([scene("a")]);
+		state.setActiveSceneId("a");
+		state.setTokens([token]);
+
+		state.addScene(scene("a", false));
+
+		expect(useVTTStore.getState().activeSceneId).toBe("a");
+		expect(useVTTStore.getState().tokens).toEqual([token]);
+		state.addScene(scene("b"));
+		expect(useVTTStore.getState().activeSceneId).toBe("b");
+		expect(useVTTStore.getState().tokens).toEqual([]);
+	});
+
 	it("never selects preparation scenes for a player", () => {
 		useVTTStore.getState().addScene(scene("b", false));
 		expect(useVTTStore.getState().activeSceneId).toBeNull();
