@@ -1,0 +1,123 @@
+import {
+	rememberStudioDraft,
+	type StudioDraft,
+	saveStudioDraft,
+} from "@/lib/vtt/studio-draft";
+import { renderStaticMap } from "./map-canvas";
+import { studioMapWalls, studioSceneGrid } from "./studio-campaign-geometry";
+import type { StudioMap } from "./studio-model";
+import type { StudioTableScene } from "./studio-table-model";
+
+type DraftContent = Pick<StudioDraft, "name" | "grid"> & {
+	canvas: HTMLCanvasElement;
+	walls: Omit<StudioDraft["walls"][number], "id" | "sceneId">[];
+};
+
+async function sendDraft(
+	campaignId: string,
+	{ name, canvas, grid, walls }: DraftContent,
+) {
+	const blob = await new Promise<Blob>((resolve, reject) => {
+		canvas.toBlob(
+			(value) => {
+				if (value) resolve(value);
+				else reject(new Error("Não foi possível preparar a imagem da cena."));
+			},
+			"image/webp",
+			0.92,
+		);
+	});
+	const id = crypto.randomUUID();
+	await saveStudioDraft({
+		id,
+		campaignId,
+		name,
+		grid,
+		width: canvas.width,
+		height: canvas.height,
+		file: new File([blob], `${name}.webp`, { type: blob.type }),
+		walls: walls.map((wall) => ({
+			...wall,
+			id: crypto.randomUUID(),
+			sceneId: id,
+		})),
+	});
+	rememberStudioDraft(campaignId, id);
+	window.location.assign(
+		`/campaigns/${encodeURIComponent(campaignId)}/vtt?studio=${encodeURIComponent(id)}`,
+	);
+}
+
+export async function sendStudioMap(campaignId: string, map: StudioMap) {
+	const name = map.name.trim() || "Mapa do Studio";
+	const tiles = Object.fromEntries(
+		Object.entries(map.tiles).map(([key, value]) => [
+			key,
+			value === "door" ? ("floor" as const) : value,
+		]),
+	);
+	const canvas = await renderStaticMap({ ...map, tiles, grid: false });
+	await sendDraft(campaignId, {
+		name,
+		canvas,
+		grid: studioSceneGrid(canvas.width, canvas.height, map.width, map.height),
+		walls: studioMapWalls(map, canvas.width, canvas.height),
+	});
+}
+
+export async function sendStudioTable(
+	campaignId: string,
+	scene: StudioTableScene,
+) {
+	const image = new Image();
+	image.src = scene.image;
+	await image.decode();
+	const sourceTop = (scene.top * image.naturalHeight) / scene.height;
+	const sourceHeight =
+		((scene.bottom - scene.top) * image.naturalHeight) / scene.height;
+	const scale = Math.min(1, 4096 / Math.max(image.naturalWidth, sourceHeight));
+	const canvas = document.createElement("canvas");
+	canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+	canvas.height = Math.max(1, Math.round(sourceHeight * scale));
+	const ctx = canvas.getContext("2d");
+	if (!ctx) throw new Error("Não foi possível preparar a imagem da cena.");
+	ctx.drawImage(
+		image,
+		0,
+		sourceTop,
+		image.naturalWidth,
+		sourceHeight,
+		0,
+		0,
+		canvas.width,
+		canvas.height,
+	);
+	const sx = canvas.width / scene.width;
+	const sy = canvas.height / (scene.bottom - scene.top);
+	await sendDraft(campaignId, {
+		name: scene.title,
+		canvas,
+		grid: studioSceneGrid(
+			canvas.width,
+			canvas.height,
+			scene.width / scene.cell,
+			(scene.bottom - scene.top) / scene.cell,
+		),
+		walls: scene.walls
+			.filter(
+				(wall) =>
+					wall.y1 >= scene.top &&
+					wall.y1 <= scene.bottom &&
+					wall.y2 >= scene.top &&
+					wall.y2 <= scene.bottom,
+			)
+			.map(({ x1, x2, y1, y2, kind, isOpen }) => ({
+				x1: x1 * sx,
+				x2: x2 * sx,
+				y1: (y1 - scene.top) * sy,
+				y2: (y2 - scene.top) * sy,
+				kind,
+				isOpen,
+			})),
+	});
+}

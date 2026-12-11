@@ -27,6 +27,7 @@ import { VTTRosterDrawer } from "@/components/vtt/vtt-roster-drawer";
 import { VTTRulerControls } from "@/components/vtt/vtt-ruler-controls";
 import { VTTSceneBar } from "@/components/vtt/vtt-scene-bar";
 import { VTTSheetDrawer } from "@/components/vtt/vtt-sheet-drawer";
+import { VTTStudioImport } from "@/components/vtt/vtt-studio-import";
 import { VTTTemplateControls } from "@/components/vtt/vtt-template-controls";
 import {
 	VTTTokenDeleteDialog,
@@ -109,6 +110,7 @@ import {
 	mapTokenRow,
 } from "@/lib/vtt/scene-row";
 import { createSceneSession } from "@/lib/vtt/scene-session";
+import { forgetStudioDraft, pendingStudioDraft } from "@/lib/vtt/studio-draft";
 import type { VTTSpellTemplate } from "@/lib/vtt/template-math";
 import {
 	prepareTokenPaste,
@@ -148,6 +150,7 @@ import type {
 import { initialSceneViewport } from "@/lib/vtt/viewport";
 import { isTokenDragged, useVTTStore } from "@/lib/vtt/vtt-store";
 import { loadWalls, subscribeWallChanges } from "@/lib/vtt/wall-sync";
+import type { VTTWall } from "@/lib/vtt/walls";
 
 /** Retângulo visível do mapa. Sem medida, "Atenção" não puxa a câmera. */
 /** `quiet`: quem grava mostra o próprio erro (painel de PV); sem banner da mesa. */
@@ -186,6 +189,19 @@ function VTTPage() {
 function VTTSession() {
 	const { campaignId } = useParams({ from: "/campaigns/$campaignId/vtt" });
 	const { user } = useAuth();
+	const [studioImportId, setStudioImportId] = useState(() =>
+		typeof window === "undefined"
+			? null
+			: (new URLSearchParams(window.location.search).get("studio") ??
+				pendingStudioDraft(campaignId)),
+	);
+	function closeStudioImport() {
+		setStudioImportId(null);
+		forgetStudioDraft(campaignId);
+		const url = new URL(window.location.href);
+		url.searchParams.delete("studio");
+		window.history.replaceState(window.history.state, "", url);
+	}
 	const tokenSizes = useCampaignTokenSizes(campaignId, Boolean(user));
 	const campaigns = useRPGStore((state) => state.campaigns);
 	const activeCampaign = campaigns.find((c) => c.id === campaignId);
@@ -1338,7 +1354,10 @@ function VTTSession() {
 	const handleCreateScene = (sceneData: Partial<VTTScene>) =>
 		sceneCreateFlightRef.current(() => createScene(sceneData));
 
-	const createScene = async (sceneData: Partial<VTTScene>) => {
+	const createScene = async (
+		sceneData: Partial<VTTScene>,
+		studioWalls: VTTWall[] = [],
+	) => {
 		const client = getSupabase();
 		if (!client || !isGM)
 			throw new Error(
@@ -1383,6 +1402,25 @@ function VTTSession() {
 		}
 
 		if (data) {
+			if (studioWalls.length) {
+				const { error: wallError } = await client.from("vtt_walls").upsert(
+					studioWalls.map(({ id, kind, isOpen, x1, x2, y1, y2 }) => ({
+						id,
+						scene_id: sceneId,
+						kind: kind ?? "wall",
+						is_open: isOpen === true,
+						x1,
+						x2,
+						y1,
+						y2,
+					})),
+					{ onConflict: "id", ignoreDuplicates: true },
+				);
+				if (wallError)
+					throw new Error(
+						"O rascunho foi salvo, mas as paredes ainda não foram gravadas. Tente novamente.",
+					);
+			}
 			const newScene = mapSceneRow(data);
 			addScene(newScene);
 			setActiveSceneId(newScene.id);
@@ -2172,6 +2210,17 @@ function VTTSession() {
 
 	return (
 		<div className="vtt-surface relative h-dvh w-full overflow-clip bg-background text-foreground select-none">
+			{studioImportId &&
+				activeCampaign?.id === campaignId &&
+				tableRole(activeCampaign, user?.id).isGM && (
+					<VTTStudioImport
+						key={studioImportId}
+						draftId={studioImportId}
+						campaignId={campaignId}
+						onCreate={createScene}
+						onClose={closeStudioImport}
+					/>
+				)}
 			{/* Top Header / Scene Tabs & Presence */}
 			<VTTSceneBar
 				campaignId={campaignId}

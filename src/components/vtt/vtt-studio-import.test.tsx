@@ -1,0 +1,184 @@
+// @vitest-environment jsdom
+import {
+	cleanup,
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { StudioDraft } from "@/lib/vtt/studio-draft";
+import { VTTStudioImport } from "./vtt-studio-import";
+
+const fixture = vi.hoisted(() => ({
+	read: vi.fn(),
+	save: vi.fn(),
+	remove: vi.fn(),
+	upload: vi.fn(),
+	toast: vi.fn(),
+}));
+
+vi.mock("@/lib/vtt/studio-draft", () => ({
+	readStudioDraft: fixture.read,
+	saveStudioDraft: fixture.save,
+	removeStudioDraft: fixture.remove,
+}));
+vi.mock("@/components/ui/toast", () => ({
+	useToast: () => ({ success: fixture.toast }),
+}));
+vi.mock("./vtt-map-dropzone", () => ({
+	useMapUpload: (
+		_: string,
+		ready: (map: {
+			url: string;
+			width: number;
+			height: number;
+			name: string;
+		}) => Promise<void>,
+	) => ({
+		state: { status: "idle" },
+		clearError: () => {},
+		upload: async (file: File) => {
+			fixture.upload(file);
+			await ready({
+				url: "https://example.com/cripta.webp",
+				width: 960,
+				height: 640,
+				name: "Cripta",
+			});
+		},
+	}),
+}));
+
+beforeEach(() => {
+	vi.clearAllMocks();
+	vi.stubGlobal(
+		"URL",
+		class extends URL {
+			static createObjectURL() {
+				return "blob:preview";
+			}
+			static revokeObjectURL() {}
+		},
+	);
+	fixture.save.mockResolvedValue(undefined);
+	fixture.remove.mockResolvedValue(undefined);
+});
+
+afterEach(() => {
+	cleanup();
+	vi.unstubAllGlobals();
+});
+
+function draft(): StudioDraft {
+	return {
+		id: "draft",
+		campaignId: "campaign",
+		name: "Cripta",
+		width: 1920,
+		height: 1280,
+		grid: { size: 80, visible: true },
+		file: new File(["map"], "cript.webp", { type: "image/webp" }),
+		walls: [
+			{
+				id: "wall-1",
+				sceneId: "draft",
+				kind: "door",
+				isOpen: true,
+				x1: 80,
+				x2: 160,
+				y1: 240,
+				y2: 240,
+			},
+		],
+	};
+}
+
+describe("importação da cena do Studio", () => {
+	it("só envia após confirmar e mantém os alinhamentos se a imagem for reduzida", async () => {
+		fixture.read.mockResolvedValue(draft());
+		const create = vi.fn().mockResolvedValue(undefined);
+		const close = vi.fn();
+		render(
+			<VTTStudioImport
+				draftId="draft"
+				campaignId="campaign"
+				onCreate={create}
+				onClose={close}
+			/>,
+		);
+		const submit = await screen.findByRole("button", { name: "Criar cena" });
+		expect(fixture.upload).not.toHaveBeenCalled();
+		expect(fixture.read).toHaveBeenCalledWith("draft", "campaign");
+		fireEvent.change(screen.getByRole("textbox", { name: "Nome da cena" }), {
+			target: { value: "Cripta de Salmoura" },
+		});
+		fireEvent.click(submit);
+		await waitFor(() => expect(close).toHaveBeenCalledOnce());
+		expect(create).toHaveBeenCalledWith(
+			{
+				id: "draft",
+				name: "Cripta de Salmoura",
+				mapImageUrl: "https://example.com/cripta.webp",
+				width: 960,
+				height: 640,
+				gridType: "square",
+				gridSize: 40,
+				isActive: false,
+			},
+			[
+				{
+					id: "wall-1",
+					sceneId: "draft",
+					kind: "door",
+					isOpen: true,
+					x1: 40,
+					x2: 80,
+					y1: 120,
+					y2: 120,
+				},
+			],
+		);
+		expect(fixture.remove).toHaveBeenCalledWith("draft");
+	});
+
+	it("reusa o arquivo enviado e os mesmos identificadores ao tentar de novo", async () => {
+		fixture.read.mockResolvedValue(draft());
+		const create = vi
+			.fn()
+			.mockRejectedValueOnce(new Error("Falha ao gravar paredes"))
+			.mockResolvedValueOnce(undefined);
+		const close = vi.fn();
+		render(
+			<VTTStudioImport
+				draftId="draft"
+				campaignId="campaign"
+				onCreate={create}
+				onClose={close}
+			/>,
+		);
+		fireEvent.click(await screen.findByRole("button", { name: "Criar cena" }));
+		expect((await screen.findByRole("alert")).textContent).toContain(
+			"Falha ao gravar paredes",
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Criar cena" }));
+		await waitFor(() => expect(close).toHaveBeenCalledOnce());
+		expect(fixture.upload).toHaveBeenCalledOnce();
+		expect(create.mock.calls[1]).toEqual(create.mock.calls[0]);
+	});
+
+	it("não oferece gravação quando o rascunho não pertence à campanha", async () => {
+		fixture.read.mockResolvedValue(null);
+		render(
+			<VTTStudioImport
+				draftId="draft"
+				campaignId="outra"
+				onCreate={vi.fn()}
+				onClose={vi.fn()}
+			/>,
+		);
+		await screen.findByRole("alert");
+		expect(screen.queryByRole("button", { name: "Criar cena" })).toBeNull();
+		expect(fixture.upload).not.toHaveBeenCalled();
+	});
+});

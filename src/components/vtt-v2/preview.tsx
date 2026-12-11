@@ -58,6 +58,7 @@ import {
 	type Point,
 } from "./scene-preview";
 import { ASSETS, type AssetId } from "./studio-assets";
+import { sendStudioMap, sendStudioTable } from "./studio-campaign-export";
 import {
 	DoorDialog,
 	EffectsDialog,
@@ -262,6 +263,7 @@ function MapStudio() {
 			? map
 			: guide.drafts.find(({ id }) => id === guide.rootId));
 	const campaign = new URLSearchParams(window.location.search).get("campanha");
+	const [sendingMap, setSendingMap] = useState(false);
 	const backHref = campaign
 		? `/campaigns/${encodeURIComponent(campaign)}/vtt`
 		: "/dashboard";
@@ -944,6 +946,19 @@ function MapStudio() {
 		}
 	}
 
+	async function openInCampaign() {
+		if (!campaign || sendingMap) return;
+		setSendingMap(true);
+		try {
+			await sendStudioMap(campaign, map);
+		} catch {
+			setNotice(
+				"Não foi possível preparar a cena. O mapa continua salvo no Studio.",
+			);
+			setSendingMap(false);
+		}
+	}
+
 	return (
 		<main
 			className="studio"
@@ -1064,6 +1079,17 @@ function MapStudio() {
 					>
 						Exportar PNG
 					</Button>
+					{campaign && !player && !guide && (
+						<Button
+							type="button"
+							variant="outline"
+							size="touch"
+							disabled={!ready || sendingMap}
+							onClick={() => void openInCampaign()}
+						>
+							{sendingMap ? "Preparando cena…" : "Usar na campanha"}
+						</Button>
+					)}
 					<Button
 						type="button"
 						size="touch"
@@ -1173,6 +1199,11 @@ function MapStudio() {
 								}
 							>
 								<StudioTable
+									onSendScene={
+										campaign
+											? (scene) => sendStudioTable(campaign, scene)
+											: undefined
+									}
 									loadStudioMap={async () => {
 										const canvas = await renderStaticMap(map);
 										return {

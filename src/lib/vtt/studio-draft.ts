@@ -1,0 +1,92 @@
+import type { VTTWall } from "./walls";
+
+export type StudioDraft = {
+	id: string;
+	campaignId: string;
+	name: string;
+	file: File;
+	width: number;
+	height: number;
+	grid: { size: number; visible: boolean };
+	walls: VTTWall[];
+	uploaded?: { url: string; width: number; height: number };
+};
+
+const pendingKey = (campaignId: string) =>
+	`arkhiveon:studio-import:${campaignId}`;
+
+export function rememberStudioDraft(campaignId: string, id: string) {
+	try {
+		sessionStorage.setItem(pendingKey(campaignId), id);
+	} catch {
+		// A navegação ainda transmite o identificador pela URL.
+	}
+}
+
+export function pendingStudioDraft(campaignId: string) {
+	try {
+		return sessionStorage.getItem(pendingKey(campaignId));
+	} catch {
+		return null;
+	}
+}
+
+export function forgetStudioDraft(campaignId: string) {
+	try {
+		sessionStorage.removeItem(pendingKey(campaignId));
+	} catch {
+		// O armazenamento pode estar indisponível em modo privado.
+	}
+}
+
+function openDrafts() {
+	return new Promise<IDBDatabase>((resolve, reject) => {
+		const request = indexedDB.open("arkhiveon-vtt-studio-import", 1);
+		request.onupgradeneeded = () =>
+			request.result.createObjectStore("drafts", { keyPath: "id" });
+		request.onsuccess = () => resolve(request.result);
+		request.onerror = () => reject(request.error);
+	});
+}
+
+async function editDraft(run: (store: IDBObjectStore) => void) {
+	const db = await openDrafts();
+	try {
+		await new Promise<void>((resolve, reject) => {
+			const transaction = db.transaction("drafts", "readwrite");
+			transaction.oncomplete = () => resolve();
+			transaction.onabort = () => reject(transaction.error);
+			run(transaction.objectStore("drafts"));
+		});
+	} finally {
+		db.close();
+	}
+}
+
+export function saveStudioDraft(draft: StudioDraft) {
+	return editDraft((store) => {
+		store.put(draft);
+	});
+}
+
+export function removeStudioDraft(id: string) {
+	return editDraft((store) => {
+		store.delete(id);
+	});
+}
+
+export async function readStudioDraft(id: string, campaignId: string) {
+	const db = await openDrafts();
+	try {
+		const draft = await new Promise<StudioDraft | undefined>(
+			(resolve, reject) => {
+				const request = db.transaction("drafts").objectStore("drafts").get(id);
+				request.onsuccess = () => resolve(request.result);
+				request.onerror = () => reject(request.error);
+			},
+		);
+		return draft?.campaignId === campaignId ? draft : null;
+	} finally {
+		db.close();
+	}
+}

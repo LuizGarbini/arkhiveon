@@ -78,7 +78,9 @@ function readMap(file: File) {
 
 export default function StudioTable({
 	loadStudioMap,
+	onSendScene,
 }: {
+	onSendScene?: (scene: StudioTableScene) => Promise<void>;
 	loadStudioMap: () => Promise<{
 		image: string;
 		title: string;
@@ -109,6 +111,7 @@ export default function StudioTable({
 	const [revealedRoll, setRevealedRoll] = useState(0);
 	const [card, setCard] = useState(false);
 	const [imported, setImported] = useState(false);
+	const [sendingScene, setSendingScene] = useState(false);
 	const [encounter, setEncounter] = useState<StudioEncounter | null>(null);
 	const [action, setAction] = useState<StudioCombatAction | null>(null);
 	const [target, setTarget] = useState<StudioTarget | null>(null);
@@ -433,6 +436,17 @@ export default function StudioTable({
 		}
 	}
 
+	async function openInCampaign() {
+		if (!onSendScene || sendingScene) return;
+		setSendingScene(true);
+		try {
+			await onSendScene(scene);
+		} catch {
+			setNotice("Não foi possível preparar a cena para a campanha.");
+			setSendingScene(false);
+		}
+	}
+
 	async function importMap(event: ChangeEvent<HTMLInputElement>) {
 		const file = event.currentTarget.files?.[0];
 		event.currentTarget.value = "";
@@ -598,6 +612,17 @@ export default function StudioTable({
 										: "The Night Blade · Planta de Chris Wilson (CC0)"}
 							</p>
 						</div>
+						{onSendScene && (
+							<Button
+								type="button"
+								size="touch"
+								variant="outline"
+								disabled={sendingScene}
+								onClick={() => void openInCampaign()}
+							>
+								{sendingScene ? "Preparando cena…" : "Usar na campanha"}
+							</Button>
+						)}
 						{mode === "build" && (
 							<div className="flex flex-wrap gap-1.5">
 								<input
