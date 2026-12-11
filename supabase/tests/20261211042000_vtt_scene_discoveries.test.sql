@@ -1,4 +1,4 @@
--- Executar em Postgres local descartável após aplicar as migrações de pistas, névoa e visão do token.
+-- Executar em Postgres local descartável após aplicar as migrações de descobertas.
 begin;
 
 do $$
@@ -207,6 +207,81 @@ begin
 		'00000000-0000-0000-0000-000000000222', 15
 	)->>'body' is distinct from 'Segredo do altar' then
 		raise exception 'A visão no escuro da ficha não permitiu inspecionar a pista.';
+	end if;
+end $$;
+
+reset role;
+update public.vtt_scenes set fog_enabled = false where id = '00000000-0000-0000-0000-000000000212';
+update public.vtt_tokens set x = 210 where id = '00000000-0000-0000-0000-000000000222';
+insert into public.characters (id, user_id, created_by, campaign_id, name, system, data) values
+	('00000000-0000-0000-0000-000000000242', '00000000-0000-0000-0000-000000000202',
+	 '00000000-0000-0000-0000-000000000202', '00000000-0000-0000-0000-000000000211',
+	 'Guarda', 'dnd5e', '{"health":13,"inventoryList":[{"id":"old","name":"Corda","quantity":1}]}');
+update public.vtt_tokens set character_id='00000000-0000-0000-0000-000000000242'
+where id = '00000000-0000-0000-0000-000000000221';
+
+insert into public.vtt_scene_discoveries (
+	id, scene_id, x_ratio, y_ratio, kind, label, skill, difficulty, title, body, reward_name, reward_quantity, trap_consequence
+) values
+	('00000000-0000-0000-0000-000000000233', '00000000-0000-0000-0000-000000000212', .25, .20,
+	 'treasure', 'Baú antigo', 'Investigação', 13, 'Tesouro', 'Gemas lapidadas.', 'Rubi', 2, null),
+	('00000000-0000-0000-0000-000000000234', '00000000-0000-0000-0000-000000000212', .25, .20,
+	 'trap', 'Placa solta', 'Percepção', 13, 'Mecanismo identificado', 'Fio sob a placa.', null, 1, 'O alarme toca.');
+
+set local role authenticated;
+do $$
+declare
+	s constant uuid := '00000000-0000-0000-0000-000000000212';
+	a constant uuid := '00000000-0000-0000-0000-000000000221';
+	b constant uuid := '00000000-0000-0000-0000-000000000222';
+	t constant uuid := '00000000-0000-0000-0000-000000000233';
+	d constant uuid := '00000000-0000-0000-0000-000000000234';
+	entry jsonb;
+begin
+	perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000202', true);
+	select value into entry from jsonb_array_elements(public.vtt_discoveries_for_player(s,a)) where value->>'id' = d::text;
+	if entry is null or entry->>'kind' is not null or entry->>'body' is not null then
+		raise exception 'A placa denunciou que era uma armadilha antes do teste.';
+	end if;
+	if public.vtt_attempt_discovery(s,d,a,8)->>'body' is distinct from 'O alarme toca.' then
+		raise exception 'A falha não acionou a consequência configurada.';
+	end if;
+	select value into entry from jsonb_array_elements(public.vtt_discoveries_for_player(s,null)) where value->>'id' = d::text;
+	if entry->>'triggered' is distinct from 'true' or entry->>'x_ratio' is not null then
+		raise exception 'A consequência acionada não ficou disponível no diário.';
+	end if;
+	begin
+		perform public.vtt_claim_discovery_reward(s,t,a);
+		raise exception 'A recompensa foi entregue antes de passar no teste.';
+	exception when insufficient_privilege then null;
+	end;
+	if public.vtt_attempt_discovery(s,t,a,18)->'reward'->>'name' is distinct from 'Rubi' then
+		raise exception 'A busca bem-sucedida não revelou a recompensa.';
+	end if;
+	if public.vtt_claim_discovery_reward(s,t,a)->>'status' is distinct from 'claimed'
+		or public.vtt_claim_discovery_reward(s,t,a)->>'status' is distinct from 'claimed' then
+		raise exception 'Recolher duas vezes não retornou o mesmo resultado.';
+	end if;
+
+	perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000203', true);
+	if public.vtt_attempt_discovery(s,t,b,18)->'reward'->>'status' is distinct from 'taken'
+		or public.vtt_claim_discovery_reward(s,t,b)->>'status' is distinct from 'taken' then
+		raise exception 'Uma segunda ficha conseguiu pegar o mesmo tesouro.';
+	end if;
+end $$;
+
+reset role;
+do $$
+declare
+	v_data jsonb;
+begin
+	select data into v_data from public.characters where id = '00000000-0000-0000-0000-000000000242';
+	if jsonb_array_length(v_data->'inventoryList') is distinct from 2
+		or v_data->'inventoryList'->0->>'id' is distinct from 'old'
+		or v_data->'inventoryList'->1->>'name' is distinct from 'Rubi'
+		or v_data->'inventoryList'->1->>'quantity' is distinct from '2'
+		or v_data->>'health' is distinct from '13' then
+		raise exception 'O tesouro duplicou ou alterou os outros campos da ficha.';
 	end if;
 end $$;
 

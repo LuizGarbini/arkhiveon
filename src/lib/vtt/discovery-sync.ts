@@ -1,5 +1,6 @@
 import type { Database, Json } from "@/lib/database.types";
 import { getSupabase } from "@/lib/supabase";
+import { type DiscoveryKind, discoveryKind } from "./discovery-kind";
 
 export type SceneDiscoveryRow =
 	Database["public"]["Tables"]["vtt_scene_discoveries"]["Row"];
@@ -8,13 +9,27 @@ export type SceneDiscoveryDraft =
 		id: string;
 	};
 
+export type DiscoveryRewardStatus = "available" | "claimed" | "taken";
+
+type DiscoveryReward = {
+	name: string;
+	quantity: number;
+	status: DiscoveryRewardStatus;
+};
+
 export type PlayerDiscovery = {
 	id: string;
 	label: string;
 	skill: string;
 	hint: string;
 	position: { x: number; y: number } | null;
-	card: { title: string; body: string } | null;
+	card: {
+		title: string;
+		body: string;
+		kind?: DiscoveryKind;
+		triggered?: boolean;
+		reward?: DiscoveryReward;
+	} | null;
 	total: number | null;
 };
 
@@ -28,12 +43,34 @@ function jsonObject(data: Json | null) {
 	return data && typeof data === "object" && !Array.isArray(data) ? data : null;
 }
 
-function readCard(item: { [key: string]: Json | undefined }) {
-	return item.found === true &&
-		typeof item.title === "string" &&
-		typeof item.body === "string"
-		? { title: item.title, body: item.body }
-		: null;
+function readCard(item: {
+	[key: string]: Json | undefined;
+}): PlayerDiscovery["card"] {
+	if (
+		(item.found !== true && item.triggered !== true) ||
+		typeof item.title !== "string" ||
+		typeof item.body !== "string"
+	)
+		return null;
+	const reward = jsonObject(item.reward ?? null);
+	return {
+		title: item.title,
+		body: item.body,
+		...(item.kind && { kind: discoveryKind(item.kind) }),
+		...(item.triggered === true && { triggered: true }),
+		...(reward &&
+			typeof reward.name === "string" &&
+			typeof reward.quantity === "number" &&
+			(reward.status === "available" ||
+				reward.status === "claimed" ||
+				reward.status === "taken") && {
+				reward: {
+					name: reward.name,
+					quantity: reward.quantity,
+					status: reward.status,
+				},
+			}),
+	};
 }
 
 export function readPlayerDiscoveries(data: Json | null): PlayerDiscovery[] {
@@ -161,6 +198,28 @@ export async function attemptSceneDiscovery(
 		die: typeof item.die === "number" ? item.die : null,
 		card: readCard(item),
 	};
+}
+
+export async function claimDiscoveryReward(
+	sceneId: string,
+	discoveryId: string,
+	tokenId: string,
+): Promise<Exclude<DiscoveryRewardStatus, "available">> {
+	const { data, error } = await connected().rpc("vtt_claim_discovery_reward", {
+		p_scene_id: sceneId,
+		p_discovery_id: discoveryId,
+		p_token_id: tokenId,
+	});
+	if (error) {
+		throw new Error(
+			error.code === "42501"
+				? error.message
+				: "Não foi possível recolher o tesouro.",
+		);
+	}
+	const status = jsonObject(data)?.status;
+	if (status === "claimed" || status === "taken") return status;
+	throw new Error("Não foi possível confirmar o tesouro.");
 }
 
 export function subscribeSceneDiscoveries(

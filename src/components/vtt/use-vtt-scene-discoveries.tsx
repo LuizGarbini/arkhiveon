@@ -10,6 +10,7 @@ import {
 import { ASSETS } from "@/components/vtt-v2/studio-assets";
 import type { StudioDiscoveryMarker } from "@/components/vtt-v2/studio-discovery";
 import { studioPaintedFogCoverage } from "@/components/vtt-v2/studio-fog-mask";
+import { DISCOVERY_KIND_LABELS, discoveryKind } from "@/lib/vtt/discovery-kind";
 import {
 	isMissingDiscoveries,
 	loadPlayerDiscoveries,
@@ -224,6 +225,11 @@ export function useVTTSceneDiscoveries({
 	}
 
 	const found = savedPlayer.filter((entry) => entry.card);
+	const archiveLabel = found.some(
+		({ card }) => discoveryKind(card?.kind) !== "letter",
+	)
+		? "Descobertas"
+		: "Cartas encontradas";
 	const inspectionHidden = Boolean(
 		inspection?.position && !canSeeDiscovery(inspection.position),
 	);
@@ -238,7 +244,7 @@ export function useVTTSceneDiscoveries({
 						className="absolute right-3 bottom-[9.75rem] z-30"
 						onClick={() => setLibraryOpen(true)}
 					>
-						{staff ? "Pistas da cena" : `Cartas encontradas (${found.length})`}
+						{staff ? "Pistas da cena" : `${archiveLabel} (${found.length})`}
 					</Button>
 				)}
 				{isPlacing && (
@@ -263,12 +269,12 @@ export function useVTTSceneDiscoveries({
 						<DialogContent className="max-h-[90dvh] overflow-auto">
 							<DialogHeader>
 								<DialogTitle>
-									{staff ? "Pistas da cena" : "Cartas encontradas"}
+									{staff ? "Pistas da cena" : archiveLabel}
 								</DialogTitle>
 								<DialogDescription>
 									{staff
-										? "O jogador precisa se aproximar para tentar encontrar a carta."
-										: "As cartas que você descobriu nesta cena."}
+										? "O jogador precisa se aproximar para tentar inspecionar a descoberta."
+										: "O que você descobriu nesta cena."}
 								</DialogDescription>
 							</DialogHeader>
 							{!data && <output>Carregando pistas…</output>}
@@ -300,6 +306,7 @@ export function useVTTSceneDiscoveries({
 													>
 														<span className="truncate">{row.label}</span>
 														<span className="shrink-0 text-xs text-muted-foreground">
+															{DISCOVERY_KIND_LABELS[discoveryKind(row.kind)]} ·
 															CD {row.difficulty}
 														</span>
 													</Button>
@@ -354,6 +361,11 @@ export function useVTTSceneDiscoveries({
 						key={inspection.id}
 						sceneId={sceneId}
 						tokenId={tokenId}
+						hasCharacter={Boolean(token?.characterId)}
+						syncedRewardStatus={
+							savedPlayer.find(({ id }) => id === inspection.id)?.card?.reward
+								?.status
+						}
 						hiddenByFog={inspectionHidden}
 						entry={inspection}
 						onClose={() => setInspection(null)}

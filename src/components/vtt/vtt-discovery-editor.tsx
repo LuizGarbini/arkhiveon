@@ -8,7 +8,15 @@ import {
 	DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import {
+	SelectContent,
+	SelectItem,
+	SelectRoot,
+	SelectTrigger,
+	SelectValue,
+} from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { DISCOVERY_KIND_LABELS, discoveryKind } from "@/lib/vtt/discovery-kind";
 import {
 	removeSceneDiscovery,
 	type SceneDiscoveryDraft,
@@ -36,6 +44,7 @@ export function DiscoveryEditor({
 	onSaved: () => void;
 }) {
 	const row = editor.current;
+	const [kind, setKind] = useState(() => discoveryKind(row?.kind));
 	const [confirmDelete, setConfirmDelete] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
@@ -74,7 +83,8 @@ export function DiscoveryEditor({
 				<DialogHeader>
 					<DialogTitle>{row ? "Editar pista" : "Nova pista"}</DialogTitle>
 					<DialogDescription>
-						A carta aparece quando o jogador atinge a dificuldade do teste.
+						Defina o que o jogador encontra e como o teste pode mudar o
+						resultado.
 					</DialogDescription>
 				</DialogHeader>
 				<form
@@ -87,16 +97,22 @@ export function DiscoveryEditor({
 							label: value("label"),
 							hint: value("hint"),
 							skill: value("skill"),
-							title: value("title"),
-							body: value("body"),
+							title:
+								value("title") ||
+								(kind === "treasure" ? value("rewardName") : ""),
+							body:
+								value("body") ||
+								(kind === "treasure" ? "Tesouro encontrado." : ""),
 						};
 						if (
 							!fields.label ||
 							!fields.skill ||
 							!fields.title ||
-							!fields.body
+							!fields.body ||
+							(kind === "treasure" && !value("rewardName")) ||
+							(kind === "trap" && !value("trapConsequence"))
 						) {
-							setError("Preencha o nome do objeto, o teste e a carta.");
+							setError("Preencha os campos obrigatórios da descoberta.");
 							return;
 						}
 						void write({
@@ -105,11 +121,37 @@ export function DiscoveryEditor({
 							x_ratio: editor.x,
 							y_ratio: editor.y,
 							...fields,
+							kind,
+							reward_name: kind === "treasure" ? value("rewardName") : null,
+							reward_quantity:
+								kind === "treasure" ? Number(value("rewardQuantity")) : 1,
+							trap_consequence:
+								kind === "trap" ? value("trapConsequence") : null,
 							difficulty: Number(value("difficulty")),
 							radius_cells: Number(value("radius")),
 						});
 					}}
 				>
+					<div className="space-y-1">
+						<label className="text-sm font-medium" htmlFor={`${id}-kind`}>
+							Tipo de descoberta
+						</label>
+						<SelectRoot
+							value={kind}
+							onValueChange={(value) => setKind(discoveryKind(value))}
+						>
+							<SelectTrigger id={`${id}-kind`}>
+								<SelectValue>{DISCOVERY_KIND_LABELS[kind]}</SelectValue>
+							</SelectTrigger>
+							<SelectContent>
+								{Object.entries(DISCOVERY_KIND_LABELS).map(([value, label]) => (
+									<SelectItem key={value} value={value}>
+										{label}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</SelectRoot>
+					</div>
 					<label
 						className="block space-y-1 text-sm font-medium"
 						htmlFor={`${id}-label`}
@@ -189,11 +231,13 @@ export function DiscoveryEditor({
 						className="block space-y-1 text-sm font-medium"
 						htmlFor={`${id}-title`}
 					>
-						Título da carta
+						{kind === "letter"
+							? "Título da carta"
+							: "Título ao passar no teste"}
 						<Input
 							id={`${id}-title`}
 							name="title"
-							required
+							required={kind !== "treasure"}
 							maxLength={120}
 							defaultValue={row?.title}
 						/>
@@ -202,16 +246,67 @@ export function DiscoveryEditor({
 						className="block space-y-1 text-sm font-medium"
 						htmlFor={`${id}-body`}
 					>
-						Texto da carta
+						{kind === "letter"
+							? "Texto da carta"
+							: "Descrição ao passar no teste"}
 						<Textarea
 							id={`${id}-body`}
 							name="body"
-							required
+							required={kind !== "treasure"}
 							maxLength={6000}
 							defaultValue={row?.body}
 							rows={4}
 						/>
 					</label>
+					{kind === "treasure" && (
+						<div className="grid grid-cols-[minmax(0,1fr)_6rem] gap-2">
+							<label
+								className="block space-y-1 text-sm font-medium"
+								htmlFor={`${id}-reward`}
+							>
+								Nome da recompensa
+								<Input
+									id={`${id}-reward`}
+									name="rewardName"
+									defaultValue={row?.reward_name ?? undefined}
+									maxLength={120}
+									required
+								/>
+							</label>
+							<label
+								className="block space-y-1 text-sm font-medium"
+								htmlFor={`${id}-quantity`}
+							>
+								Quantidade
+								<Input
+									id={`${id}-quantity`}
+									name="rewardQuantity"
+									type="number"
+									inputMode="numeric"
+									min={1}
+									max={99}
+									defaultValue={row?.reward_quantity ?? 1}
+									required
+								/>
+							</label>
+						</div>
+					)}
+					{kind === "trap" && (
+						<label
+							className="block space-y-1 text-sm font-medium"
+							htmlFor={`${id}-consequence`}
+						>
+							Consequência ao falhar
+							<Textarea
+								id={`${id}-consequence`}
+								name="trapConsequence"
+								defaultValue={row?.trap_consequence ?? undefined}
+								maxLength={6000}
+								rows={3}
+								required
+							/>
+						</label>
+					)}
 					{error && (
 						<p role="alert" className="text-sm text-destructive">
 							{error}

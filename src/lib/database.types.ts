@@ -1661,6 +1661,10 @@ export type Database = {
 					body: string;
 					created_at: string;
 					difficulty: number;
+					kind: string;
+					reward_name: string | null;
+					reward_quantity: number;
+					trap_consequence: string | null;
 					hint: string;
 					id: string;
 					label: string;
@@ -1675,6 +1679,10 @@ export type Database = {
 					body: string;
 					created_at?: string;
 					difficulty: number;
+					kind?: string;
+					reward_name?: string | null;
+					reward_quantity?: number;
+					trap_consequence?: string | null;
 					hint?: string;
 					id?: string;
 					label: string;
@@ -1689,6 +1697,10 @@ export type Database = {
 					body?: string;
 					created_at?: string;
 					difficulty?: number;
+					kind?: string;
+					reward_name?: string | null;
+					reward_quantity?: number;
+					trap_consequence?: string | null;
 					hint?: string;
 					id?: string;
 					label?: string;
@@ -1737,6 +1749,8 @@ export type Database = {
 					die: number | null;
 					discovery_id: string;
 					found: boolean;
+					triggered_body: string | null;
+					reward_claimed: boolean;
 					total: number;
 					user_id: string;
 				};
@@ -1744,6 +1758,8 @@ export type Database = {
 					die?: number | null;
 					discovery_id: string;
 					found: boolean;
+					triggered_body?: string | null;
+					reward_claimed?: boolean;
 					total: number;
 					user_id: string;
 				};
@@ -1751,6 +1767,8 @@ export type Database = {
 					die?: number | null;
 					discovery_id?: string;
 					found?: boolean;
+					triggered_body?: string | null;
+					reward_claimed?: boolean;
 					total?: number;
 					user_id?: string;
 				};
@@ -2026,6 +2044,14 @@ export type Database = {
 		Functions: {
 			vtt_discoveries_for_player: {
 				Args: { p_scene_id: string; p_token_id?: string };
+				Returns: Json;
+			};
+			vtt_claim_discovery_reward: {
+				Args: {
+					p_scene_id: string;
+					p_discovery_id: string;
+					p_token_id: string;
+				};
 				Returns: Json;
 			};
 			vtt_attempt_discovery: {

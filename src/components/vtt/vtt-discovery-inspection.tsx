@@ -11,7 +11,9 @@ import { Input } from "@/components/ui/input";
 import type { TrayDie } from "@/components/vtt-v2/studio-dice-model";
 import {
 	attemptSceneDiscovery,
+	claimDiscoveryReward,
 	type DiscoveryAttempt,
+	type DiscoveryRewardStatus,
 	type PlayerDiscovery,
 } from "@/lib/vtt/discovery-sync";
 
@@ -21,6 +23,8 @@ export function DiscoveryInspection({
 	entry,
 	sceneId,
 	tokenId,
+	hasCharacter = false,
+	syncedRewardStatus,
 	hiddenByFog = false,
 	onClose,
 	onResolved,
@@ -28,6 +32,8 @@ export function DiscoveryInspection({
 	entry: PlayerDiscovery;
 	sceneId: string;
 	tokenId?: string;
+	hasCharacter?: boolean;
+	syncedRewardStatus?: DiscoveryRewardStatus;
 	hiddenByFog?: boolean;
 	onClose: () => void;
 	onResolved: () => void;
@@ -38,11 +44,15 @@ export function DiscoveryInspection({
 		dice: TrayDie[];
 		seed: number;
 	} | null>(null);
+	const [rewardStatus, setRewardStatus] =
+		useState<DiscoveryRewardStatus | null>(null);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
 	const pending = useRef(false);
 	const id = useId();
 	const card = result?.card ?? entry.card;
+	const reward = card?.reward;
+	const claimStatus = rewardStatus ?? syncedRewardStatus ?? reward?.status;
 	const total = result?.total ?? entry.total;
 	const finishRoll = useCallback(() => {
 		if (!rolling) return;
@@ -91,6 +101,34 @@ export function DiscoveryInspection({
 		}
 	}
 
+	async function claim() {
+		if (
+			!tokenId ||
+			!hasCharacter ||
+			hiddenByFog ||
+			pending.current ||
+			claimStatus !== "available"
+		)
+			return;
+		pending.current = true;
+		setBusy(true);
+		setError("");
+		try {
+			const status = await claimDiscoveryReward(sceneId, entry.id, tokenId);
+			setRewardStatus(status);
+			onResolved();
+		} catch (failure) {
+			setError(
+				failure instanceof Error
+					? failure.message
+					: "Não foi possível recolher o tesouro.",
+			);
+		} finally {
+			pending.current = false;
+			setBusy(false);
+		}
+	}
+
 	return (
 		<Dialog
 			open
@@ -113,9 +151,47 @@ export function DiscoveryInspection({
 					</DialogDescription>
 				</DialogHeader>
 				{card ? (
-					<article className="whitespace-pre-wrap break-words rounded-xl border border-border/70 bg-card p-4 text-sm leading-relaxed">
-						{card.body}
-					</article>
+					<div className="space-y-3">
+						<article className="whitespace-pre-wrap break-words rounded-xl border border-border/70 bg-card p-4 text-sm leading-relaxed">
+							{card.body}
+						</article>
+						{reward && (
+							<div className="space-y-2 rounded-xl border border-border/70 bg-card p-4">
+								<p className="break-words font-medium">
+									{reward.name}{" "}
+									<span className="tabular-nums text-muted-foreground">
+										×{reward.quantity}
+									</span>
+								</p>
+								{claimStatus === "available" ? (
+									<>
+										<Button
+											type="button"
+											size="touch"
+											disabled={
+												busy || !tokenId || !hasCharacter || hiddenByFog
+											}
+											onClick={() => void claim()}
+										>
+											{busy ? "Guardando…" : "Guardar no inventário"}
+										</Button>
+										{(!tokenId || !hasCharacter || hiddenByFog) && (
+											<p className="text-sm text-muted-foreground">
+												Aproxime um token ligado à sua ficha para recolher a
+												recompensa.
+											</p>
+										)}
+									</>
+								) : (
+									<output className="block text-sm text-muted-foreground">
+										{claimStatus === "claimed"
+											? "Recompensa guardada no inventário."
+											: "Outra pessoa do grupo já recolheu a recompensa."}
+									</output>
+								)}
+							</div>
+						)}
+					</div>
 				) : result ? (
 					<output>A busca não revelou a carta.</output>
 				) : rolling ? (

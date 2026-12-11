@@ -21,12 +21,14 @@ const api = vi.hoisted(() => ({
 	player: vi.fn(),
 	save: vi.fn(),
 	attempt: vi.fn(),
+	claim: vi.fn(),
 }));
 vi.mock("@/lib/vtt/discovery-sync", () => ({
 	loadStaffDiscoveries: api.staff,
 	loadPlayerDiscoveries: api.player,
 	saveSceneDiscovery: api.save,
 	attemptSceneDiscovery: api.attempt,
+	claimDiscoveryReward: api.claim,
 	removeSceneDiscovery: vi.fn(),
 	isMissingDiscoveries: () => false,
 	subscribeSceneDiscoveries: () => () => {},
@@ -367,4 +369,69 @@ it("mostra a pista pela visão atual e retira o marcador quando o jogador se vir
 	expect(screen.queryByRole("button", { name: /Inspecionar Baú/ })).toBeNull();
 	await waitFor(() => expect(api.player).toHaveBeenCalledTimes(2));
 	expect(screen.queryByRole("button", { name: /Inspecionar Baú/ })).toBeNull();
+});
+
+it("recolhe a recompensa só após o clique e confirma a gravação no inventário", async () => {
+	api.player.mockResolvedValue([entry]);
+	api.attempt.mockResolvedValue({
+		total: 17,
+		die: null,
+		card: {
+			title: "Baú de rubis",
+			body: "Duas gemas lapidadas.",
+			kind: "treasure",
+			reward: { name: "Rubi", quantity: 2, status: "available" },
+		},
+	});
+	api.claim.mockResolvedValue("claimed");
+	render(<Board actor={{ ...token, characterId: "ficha" }} />);
+	fireEvent.click(
+		await screen.findByRole("button", { name: /Inspecionar Baú/ }),
+	);
+	fireEvent.change(screen.getByLabelText("Total com dado físico"), {
+		target: { value: "17" },
+	});
+	fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+	const onClaim = await screen.findByRole("button", {
+		name: "Guardar no inventário",
+	});
+	expect(api.claim).not.toHaveBeenCalled();
+	fireEvent.click(onClaim);
+	expect(
+		await screen.findByText("Recompensa guardada no inventário."),
+	).toBeTruthy();
+	expect(api.claim).toHaveBeenCalledExactlyOnceWith(
+		scene.id,
+		entry.id,
+		token.id,
+	);
+});
+
+it("revela a consequência da armadilha em vez de tratar a falha como um baú vazio", async () => {
+	api.player.mockResolvedValue([entry]);
+	api.attempt.mockResolvedValue({
+		total: 4,
+		die: null,
+		card: {
+			title: "Armadilha acionada",
+			body: "O alarme toca.",
+			kind: "trap",
+			triggered: true,
+		},
+	});
+	render(<Board />);
+	fireEvent.click(
+		await screen.findByRole("button", { name: /Inspecionar Baú/ }),
+	);
+	fireEvent.change(screen.getByLabelText("Total com dado físico"), {
+		target: { value: "4" },
+	});
+	fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+	expect(
+		await screen.findByRole("dialog", { name: "Armadilha acionada" }),
+	).toBeTruthy();
+	expect(screen.getByText("O alarme toca.")).toBeTruthy();
+	expect(
+		screen.queryByRole("button", { name: "Guardar no inventário" }),
+	).toBeNull();
 });
