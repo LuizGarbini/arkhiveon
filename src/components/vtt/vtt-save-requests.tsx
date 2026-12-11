@@ -11,6 +11,7 @@ import { sheetSavingThrow } from "@/lib/vtt/sheet-saving-throws";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import type { VTTSaveRequest } from "./use-vtt-save-requests";
 import { useVTTSheetTarget } from "./use-vtt-sheet-target";
+import { VTTAreaDamageReview } from "./vtt-area-damage-review";
 
 type RequestProps = {
 	request: VTTSaveRequest;
@@ -28,7 +29,11 @@ function SaveRequest({ request, onRefresh }: RequestProps) {
 				{ability.label} · CD {request.dc}
 			</p>
 			{request.total !== null ? (
-				<SaveOutcome total={request.total} dc={request.dc} />
+				<SaveOutcome
+					total={request.total}
+					dc={request.dc}
+					damage={request.damage_applied}
+				/>
 			) : character &&
 				(character.system === "dnd5e" || character.system === "dnd2024") ? (
 				<SheetReply
@@ -44,10 +49,19 @@ function SaveRequest({ request, onRefresh }: RequestProps) {
 	);
 }
 
-function SaveOutcome({ total, dc }: { total: number; dc: number }) {
+function SaveOutcome({
+	total,
+	dc,
+	damage,
+}: {
+	total: number;
+	dc: number;
+	damage?: number | null;
+}) {
 	return (
 		<output className="mt-1 block text-xs font-medium tabular-nums">
 			{total >= dc ? "Passou" : "Falhou"} · {total}
+			{damage != null && ` · ${damage} de dano na resolução`}
 		</output>
 	);
 }
@@ -211,7 +225,7 @@ export function VTTSaveRequests({
 
 	return (
 		<details
-			open={unanswered > 0}
+			open={canCancel || unanswered > 0}
 			className="pointer-events-auto absolute right-3 bottom-24 z-[35] w-[min(23rem,calc(100%-1.5rem))] rounded-2xl border border-border/70 bg-card/95 shadow-xl backdrop-blur-md"
 		>
 			<summary className="min-h-11 cursor-pointer select-none rounded-2xl px-3 py-3 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-primary">
@@ -302,6 +316,11 @@ function SaveBatch({
 					/>
 				))}
 			</ul>
+			{canCancel &&
+				!anyPending &&
+				batch.every(({ damage_applied }) => damage_applied == null) && (
+					<VTTAreaDamageReview batch={batch} onRefresh={onRefresh} />
+				)}
 		</section>
 	);
 }

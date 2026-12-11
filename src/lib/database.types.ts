@@ -2033,6 +2033,7 @@ export type Database = {
 					label: string;
 					roll_id: string | null;
 					total: number | null;
+					damage_applied: number | null;
 					cancelled: boolean;
 					created_at: string;
 				};
@@ -2108,6 +2109,15 @@ export type Database = {
 			[_ in never]: never;
 		};
 		Functions: {
+			apply_vtt_save_area_damage: {
+				Args: {
+					p_scene_id: string;
+					p_batch_id: string;
+					p_damage: number;
+					p_on_success: string;
+				};
+				Returns: number;
+			};
 			request_vtt_saves: {
 				Args: {
 					p_scene_id: string;

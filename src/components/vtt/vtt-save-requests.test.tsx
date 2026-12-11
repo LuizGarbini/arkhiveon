@@ -27,6 +27,7 @@ const request: VTTSaveRequest = {
 	label: "Bola de fogo",
 	roll_id: null,
 	total: null,
+	damage_applied: null,
 	cancelled: false,
 	created_at: "",
 };
@@ -92,4 +93,39 @@ it("resolve a solicitação com desvantagem e mostra o resultado do banco", asyn
 		p_modifier: 3,
 		p_mode: "kl1",
 	});
+});
+
+it("revisa dano integral e metade arredondada antes de chamar o banco", async () => {
+	const second = { ...token, name: "Vigia", id: "watch" };
+	useVTTStore.setState({ isGM: true, tokens: [token, second] });
+	api.rpc.mockResolvedValue({ data: 2, error: null });
+	render(
+		<VTTSaveRequests
+			requests={[
+				{ ...request, total: 14 },
+				{ ...request, id: "other", token_id: second.id, total: 15 },
+			]}
+			onRefresh={vi.fn().mockResolvedValue(undefined)}
+			canCancel
+		/>,
+	);
+	fireEvent.click(screen.getByText("Resolver dano de área"));
+	fireEvent.change(screen.getByLabelText("Dano total"), {
+		target: { value: "21" },
+	});
+	fireEvent.click(screen.getByRole("button", { name: "Revisar dano" }));
+	expect(screen.getByText("21 de dano")).toBeTruthy();
+	expect(screen.getByText("10 de dano")).toBeTruthy();
+	expect(api.rpc).not.toHaveBeenCalled();
+	fireEvent.click(screen.getByRole("button", { name: "Confirmar dano" }));
+	expect(await screen.findByText("Dano de área aplicado")).toBeTruthy();
+	expect(api.rpc).toHaveBeenCalledExactlyOnceWith(
+		"apply_vtt_save_area_damage",
+		{
+			p_scene_id: "scene",
+			p_batch_id: "batch",
+			p_damage: 21,
+			p_on_success: "half",
+		},
+	);
 });
