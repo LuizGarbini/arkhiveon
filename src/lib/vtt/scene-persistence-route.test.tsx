@@ -335,6 +335,10 @@ it("enquadra, aproxima, afasta e localiza miniaturas na câmera ativa", async ()
 	act(() => useVTTStore.getState().setActiveTool("pan"));
 	expect(board.getAttribute("data-pan-mode")).toBe("true");
 
+	act(() => useVTTStore.getState().setActiveTool("ruler"));
+	expect(screen.getByText("Tabuleiro 3D de campanha")).toBe(board);
+	expect(screen.getByRole("button", { name: "Fixar régua" })).toBeTruthy();
+
 	fireEvent.click(screen.getByRole("button", { name: "Voltar à planta" }));
 	fireEvent.click(screen.getByRole("button", { name: "Localizar miniatura" }));
 	expect(mock.camera.center).toHaveBeenCalledOnce();

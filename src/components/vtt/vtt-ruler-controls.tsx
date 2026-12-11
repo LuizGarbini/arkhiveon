@@ -1,4 +1,4 @@
-import { Eraser, Ruler, Undo2 } from "lucide-react";
+import { Eraser, Pin, Ruler, Undo2 } from "lucide-react";
 import {
 	Kbd,
 	segmentClass,
@@ -11,8 +11,10 @@ import {
 	formatCells,
 	formatDistance,
 	type RulerContext,
+	rulerPin,
 	rulerRemeasure,
 	rulerUndo,
+	rulerWaypoints,
 } from "@/lib/vtt/ruler-path";
 import type { VTTDiagonalRule } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
@@ -26,7 +28,7 @@ const DIAGONAL_RULES: { id: VTTDiagonalRule; label: string; hint: string }[] = [
 const actionClass =
 	"flex size-11 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 [@media(hover:hover)]:hover:bg-accent [@media(hover:hover)]:hover:text-foreground";
 
-export function VTTRulerControls() {
+export function VTTRulerControls({ in3D = false }: { in3D?: boolean }) {
 	const activeTool = useVTTStore((s) => s.activeTool);
 	const measurement = useVTTStore((s) => s.activeMeasurement);
 	const diagonalRule = useVTTStore((s) => s.diagonalRule);
@@ -56,21 +58,27 @@ export function VTTRulerControls() {
 			wrapOnPhone
 			footer={
 				<p className="pointer-events-none flex flex-wrap items-center justify-center gap-x-3 gap-y-1 self-center rounded-full border border-border/70 bg-card/90 px-3 py-1 text-[11px] text-muted-foreground backdrop-blur-md">
-					<span className="[@media(hover:none)]:hidden">
-						Clique marca um ponto
-					</span>
-					<span className="[@media(hover:hover)]:hidden">
-						Toque marca um ponto · toque duplo fixa · arraste para medir
-					</span>
-					<span className="flex items-center gap-1 [@media(hover:none)]:hidden">
-						<Kbd>Duplo clique</Kbd> ou <Kbd>Enter</Kbd> fixa
-					</span>
-					<span className="flex items-center gap-1 [@media(hover:none)]:hidden">
-						<Kbd>⌫</Kbd> ou botão direito desfaz
-					</span>
-					<span className="flex items-center gap-1 [@media(hover:none)]:hidden">
-						<Kbd>Esc</Kbd> limpa
-					</span>
+					{in3D ? (
+						<span>Clique, toque ou arraste na cena para medir</span>
+					) : (
+						<>
+							<span className="[@media(hover:none)]:hidden">
+								Clique marca um ponto
+							</span>
+							<span className="[@media(hover:hover)]:hidden">
+								Toque marca um ponto · toque duplo fixa · arraste para medir
+							</span>
+							<span className="flex items-center gap-1 [@media(hover:none)]:hidden">
+								<Kbd>Duplo clique</Kbd> ou <Kbd>Enter</Kbd> fixa
+							</span>
+							<span className="flex items-center gap-1 [@media(hover:none)]:hidden">
+								<Kbd>⌫</Kbd> ou botão direito desfaz
+							</span>
+							<span className="flex items-center gap-1 [@media(hover:none)]:hidden">
+								<Kbd>Esc</Kbd> limpa
+							</span>
+						</>
+					)}
 				</p>
 			}
 		>
@@ -94,7 +102,7 @@ export function VTTRulerControls() {
 					</span>
 				) : (
 					<span className="text-xs whitespace-nowrap text-foreground">
-						Clique no mapa
+						{in3D ? "Marque a origem" : "Clique no mapa"}
 					</span>
 				)}
 			</output>
@@ -154,6 +162,22 @@ export function VTTRulerControls() {
 			>
 				<Undo2 className="size-4" />
 			</button>
+			{in3D && (
+				<button
+					type="button"
+					aria-label="Fixar régua"
+					title="Fixar régua"
+					disabled={
+						measurement?.pinned || rulerWaypoints(measurement).length < 2
+					}
+					onClick={() =>
+						setActiveMeasurement(rulerPin(measurement, ctx(diagonalRule)))
+					}
+					className={actionClass}
+				>
+					<Pin className="size-4" />
+				</button>
+			)}
 			<button
 				type="button"
 				aria-label="Limpar régua"

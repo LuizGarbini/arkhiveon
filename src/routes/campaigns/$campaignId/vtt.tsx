@@ -2255,6 +2255,7 @@ function VTTSession() {
 			activeTableTool === "pan" ||
 			activeTableTool === "template" ||
 			activeTableTool === "ping" ||
+			activeTableTool === "ruler" ||
 			canEditLightsIn3D);
 	const activeTokenForMenu =
 		tokens.find(
@@ -2339,8 +2340,8 @@ function VTTSession() {
 				onClearFog={handleClearFog}
 			/>
 
-			<VTTRulerControls />
-			<VTTPinnedRuler />
+			<VTTRulerControls in3D={Boolean(show3D)} />
+			<VTTPinnedRuler in3D={Boolean(show3D)} />
 
 			<VTTPingControls in3D={Boolean(show3D)} />
 			<VTTPingWheel />
@@ -2396,6 +2397,7 @@ function VTTSession() {
 					onBroadcastMove={handleBroadcastDragBatch}
 					onBroadcastTemplate={handleBroadcastTemplate}
 					onBroadcastPing={handleBroadcastPing}
+					onBroadcastRuler={handleBroadcastRuler}
 					tokenMenuId={boardTokenMenuId}
 					cameraRef={camera3D}
 				/>

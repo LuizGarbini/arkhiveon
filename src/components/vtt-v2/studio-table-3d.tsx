@@ -1,6 +1,7 @@
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import type { StudioRulerPointer } from "@/components/vtt/use-vtt-scene-3d-ruler";
 import { cn } from "@/lib/utils";
 import type { VTTLightSource } from "@/lib/vtt/light-zones";
 import type { ActivePing } from "@/lib/vtt/ping-queue";
@@ -14,6 +15,7 @@ import {
 	type StudioMovePreview,
 } from "./studio-move-preview";
 import { insideCamera, mountStudioPings } from "./studio-pings";
+import { mountStudioRulers, type StudioRuler } from "./studio-rulers";
 import { mountStudioSceneLights } from "./studio-scene-lights";
 import type { StudioTableScene } from "./studio-table-model";
 import { mountTavernEnvironment } from "./studio-tavern-environment";
@@ -52,6 +54,8 @@ type BoardState = {
 	cameraRef?: RefObject<StudioCameraControls | null>;
 	panMode?: boolean;
 	pings?: readonly ActivePing[];
+	rulers?: readonly StudioRuler[];
+	onMeasurePointer?: StudioRulerPointer;
 };
 type CameraPose = {
 	position: THREE.Vector3;
@@ -103,6 +107,13 @@ function mountBoard(
 	const project = (point: WallPoint) =>
 		new THREE.Vector3(x(point.x), 0, z(point.y));
 	const studioAreas = mountStudioAreas(scene, project);
+	const rulers = mountStudioRulers(
+		scene,
+		host,
+		camera,
+		project,
+		table.cell * scale,
+	);
 	const vitals = mountStudioTokenVitals();
 	const statuses = mountStudioTokenStatus();
 	const movePreview = mountStudioMovePreview(
@@ -313,6 +324,7 @@ function mountBoard(
 			statuses.syncElevation();
 			renderer.render(scene, camera);
 			pings.paint();
+			rulers.paint();
 		}
 	}
 	const towardCamera = new THREE.Vector3();
@@ -470,12 +482,19 @@ function mountBoard(
 				},
 			);
 	function update(state: BoardState) {
-		controls.mouseButtons.LEFT = state.panMode
-			? THREE.MOUSE.PAN
-			: THREE.MOUSE.ROTATE;
-		controls.touches.ONE = state.panMode ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
+		controls.mouseButtons.LEFT = state.onMeasurePointer
+			? null
+			: state.panMode
+				? THREE.MOUSE.PAN
+				: THREE.MOUSE.ROTATE;
+		controls.touches.ONE = state.onMeasurePointer
+			? null
+			: state.panMode
+				? THREE.TOUCH.PAN
+				: THREE.TOUCH.ROTATE;
 		const previousWalls = current?.scene.walls;
 		const oldCue = current?.cue;
+		if (state.rulers !== current?.rulers) rulers.update(state.rulers ?? []);
 		if (state.pings !== current?.pings) pings.update(state.pings ?? []);
 		if (state.lights !== current?.lights || state.scene.walls !== previousWalls)
 			sceneLights.update(
@@ -627,9 +646,17 @@ function mountBoard(
 	const ray = new THREE.Raycaster();
 	const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 	let down: { x: number; y: number } | null = null;
+	let measuringPointer: number | null = null;
 	function pointerDown(event: PointerEvent) {
 		if (!event.isPrimary) {
 			down = null;
+			if (measuringPointer !== null) pointerCancel(event);
+			return;
+		}
+		if (current?.onMeasurePointer && event.button === 0) {
+			measuringPointer = event.pointerId;
+			readPointer(event);
+			current.onMeasurePointer("down", projectedPoint(), event);
 			return;
 		}
 		if (!current?.panMode && event.button === 0) {
@@ -657,6 +684,16 @@ function mountBoard(
 			: null;
 	}
 	function pointerMove(event: PointerEvent) {
+		if (current?.onMeasurePointer) {
+			if (
+				event.pointerId === measuringPointer ||
+				(event.pointerType === "mouse" && event.buttons === 0)
+			) {
+				readPointer(event);
+				current.onMeasurePointer("move", projectedPoint(), event);
+			}
+			return;
+		}
 		if (down || !current?.onHover || event.pointerType !== "mouse") return;
 		readPointer(event);
 		current.onHover(projectedPoint());
@@ -664,11 +701,22 @@ function mountBoard(
 	function pointerLeave() {
 		current?.onHover?.(null);
 	}
-	function pointerCancel() {
+	function pointerCancel(event: PointerEvent) {
 		down = null;
+		measuringPointer = null;
+		current?.onMeasurePointer?.("cancel", null, event);
 	}
 
 	function pointerUp(event: PointerEvent) {
+		if (current?.onMeasurePointer) {
+			if (event.pointerId === measuringPointer) {
+				measuringPointer = null;
+				readPointer(event);
+				current.onMeasurePointer("up", projectedPoint(), event);
+			}
+			return;
+		}
+		measuringPointer = null;
 		const start = down;
 		down = null;
 		if (
@@ -779,6 +827,7 @@ function mountBoard(
 			environment?.dispose();
 			studioAreas.dispose();
 			pings.dispose();
+			rulers.dispose();
 			sceneLights.dispose();
 			vitals.dispose();
 			statuses.dispose();

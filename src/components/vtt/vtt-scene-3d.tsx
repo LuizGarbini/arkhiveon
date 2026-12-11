@@ -10,6 +10,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { showToast } from "@/components/ui/toast";
 import type { StudioArea } from "@/components/vtt-v2/studio-areas";
+import type { StudioRuler } from "@/components/vtt-v2/studio-rulers";
 import type { StudioCameraControls } from "@/components/vtt-v2/studio-table-3d";
 import { useRPGStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -44,7 +45,12 @@ import {
 	templatePolygon,
 	type VTTSpellTemplate,
 } from "@/lib/vtt/template-math";
-import type { VTTPingEvent, VTTScene, VTTToken } from "@/lib/vtt/types";
+import type {
+	VTTPingEvent,
+	VTTRulerMeasurement,
+	VTTScene,
+	VTTToken,
+} from "@/lib/vtt/types";
 import { toLightLevel } from "@/lib/vtt/vision";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { toggleDoor } from "@/lib/vtt/wall-sync";
@@ -54,6 +60,7 @@ import {
 	hitTestDoorIcon,
 	type WallPoint,
 } from "@/lib/vtt/walls";
+import { useVTTScene3DRuler } from "./use-vtt-scene-3d-ruler";
 import { VTTInitiativeStrip } from "./vtt-initiative-strip";
 import { useVTTScene3DLightTool } from "./vtt-scene-3d-light-tool";
 
@@ -88,6 +95,7 @@ export function VTTScene3D({
 	onBroadcastMove,
 	onBroadcastTemplate,
 	onBroadcastPing,
+	onBroadcastRuler,
 	tokenMenuId,
 	cameraRef,
 }: {
@@ -100,9 +108,13 @@ export function VTTScene3D({
 	onBroadcastMove: (moves: DragMove[]) => void;
 	onBroadcastTemplate: (template: VTTSpellTemplate, placed: true) => void;
 	onBroadcastPing?: (ping: VTTPingEvent) => void;
+	onBroadcastRuler?: (measurement: VTTRulerMeasurement | null) => void;
 	tokenMenuId?: string;
 	cameraRef?: RefObject<StudioCameraControls | null>;
 }) {
+	const measurePointer = useVTTScene3DRuler(scene, onBroadcastRuler);
+	const localRuler = useVTTStore((state) => state.activeMeasurement);
+	const remoteRulers = useVTTStore((state) => state.remoteMeasurements);
 	const pings = useVTTStore((state) => state.activePings);
 	const walls = useVTTStore((state) => state.walls);
 	const lightZones = useVTTStore((state) => state.lightZones);
@@ -135,6 +147,19 @@ export function VTTScene3D({
 	const sizeCells = useVTTStore((state) => state.templateSizeCells);
 	const name = useVTTStore((state) => state.templateSpellName);
 	const color = useVTTStore((state) => state.userColor);
+	const rulers = useMemo<StudioRuler[]>(() => {
+		const entries = Object.entries(remoteRulers).map(([id, measurement]) => ({
+			id,
+			measurement,
+			color: measurement.color,
+			author: measurement.userName,
+		}));
+		if (!localRuler) return entries;
+		return [
+			...entries,
+			{ id: "local", measurement: localRuler, color, author: undefined },
+		];
+	}, [localRuler, remoteRulers, color]);
 	const round = useCombatStore((state) =>
 		state.sceneId === scene.id ? state.round : null,
 	);
@@ -572,6 +597,8 @@ export function VTTScene3D({
 				<Board
 					cameraRef={cameraRef}
 					pings={pings}
+					rulers={rulers}
+					onMeasurePointer={tool === "ruler" ? measurePointer : undefined}
 					panMode={tool === "pan"}
 					scene={{ ...layout, tokens: displayTokens }}
 					selected={selected}
@@ -767,7 +794,8 @@ export function VTTScene3D({
 					) : null}
 				</div>
 			) : (
-				tool !== "ping" && (
+				tool !== "ping" &&
+				tool !== "ruler" && (
 					<output className="pointer-events-none absolute inset-x-12 bottom-[4.25rem] z-10 mx-auto w-fit max-w-[calc(100%-6rem)] rounded-lg bg-background/90 px-3 py-2 text-center text-xs text-muted-foreground">
 						{message ||
 							(tool === "pan"

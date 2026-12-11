@@ -109,6 +109,7 @@ import {
 	showPingWheelFrame,
 } from "@/lib/vtt/ping-wheel-dom";
 import { attachRemoteCursors } from "@/lib/vtt/remote-cursor-layer";
+import { subscribeRulerBroadcast } from "@/lib/vtt/ruler-broadcast";
 import {
 	rulerOnKey,
 	rulerPointerDown,
@@ -2271,8 +2272,6 @@ export function VTTCanvas({
 	// ponta só se move; pontos novos, fixar e apagar saem na hora.
 	useEffect(() => {
 		if (!rendererReady) return;
-		let lastSent = 0;
-		let pending: ReturnType<typeof setTimeout> | null = null;
 		const paint = () => {
 			const layer = measurementLayerRef.current;
 			const labels = measurementLabelsRef.current;
@@ -2300,36 +2299,21 @@ export function VTTCanvas({
 				},
 			});
 		};
-		const send = () => {
-			pending = null;
-			lastSent = Date.now();
-			onBroadcastRulerRef.current?.(useVTTStore.getState().activeMeasurement);
-		};
 		paint();
 		const unsubscribe = useVTTStore.subscribe((state, prev) => {
-			const changed = state.activeMeasurement !== prev.activeMeasurement;
 			if (
-				!changed &&
-				(!state.activeMeasurement || state.viewport === prev.viewport) &&
-				state.userColor === prev.userColor
+				state.activeMeasurement !== prev.activeMeasurement ||
+				(state.activeMeasurement && state.viewport !== prev.viewport) ||
+				state.userColor !== prev.userColor
 			)
-				return;
-			paint();
-			if (!changed) return;
-			const m = state.activeMeasurement;
-			const before = prev.activeMeasurement;
-			const structural =
-				!m ||
-				!before ||
-				m.pinned !== before.pinned ||
-				m.waypoints?.length !== before.waypoints?.length;
-			if (pending) clearTimeout(pending);
-			if (structural || Date.now() - lastSent > 40) send();
-			else pending = setTimeout(send, 40);
+				paint();
 		});
+		const stopBroadcast = subscribeRulerBroadcast((measurement) =>
+			onBroadcastRulerRef.current?.(measurement),
+		);
 		return () => {
 			unsubscribe();
-			if (pending) clearTimeout(pending);
+			stopBroadcast();
 		};
 	}, [rendererReady]);
 

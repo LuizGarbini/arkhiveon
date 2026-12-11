@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { StudioArea } from "@/components/vtt-v2/studio-areas";
+import type { StudioRuler } from "@/components/vtt-v2/studio-rulers";
 import type { StudioTableScene } from "@/components/vtt-v2/studio-table-model";
 import { useCombatStore } from "@/lib/vtt/combat-store";
 import type { VTTLightSource } from "@/lib/vtt/light-zones";
@@ -15,6 +16,8 @@ import type { ActivePing } from "@/lib/vtt/ping-queue";
 import type { VTTScene, VTTToken } from "@/lib/vtt/types";
 import type { LightLevel } from "@/lib/vtt/vision";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
+import type { StudioRulerPointer } from "./use-vtt-scene-3d-ruler";
+import { VTTRulerControls } from "./vtt-ruler-controls";
 import { VTTScene3D } from "./vtt-scene-3d";
 
 const lightSync = vi.hoisted(() => ({ create: vi.fn() }));
@@ -33,6 +36,8 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 		lights,
 		ambientLight,
 		pings,
+		rulers,
+		onMeasurePointer,
 	}: {
 		scene: StudioTableScene;
 		onPoint: (point: { x: number; y: number }, pointerType?: string) => void;
@@ -43,6 +48,8 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 		lights?: readonly VTTLightSource[];
 		ambientLight?: LightLevel;
 		pings?: readonly ActivePing[];
+		rulers?: readonly StudioRuler[];
+		onMeasurePointer?: StudioRulerPointer;
 	}) => (
 		<>
 			<button type="button" onClick={() => onPoint({ x: 125, y: 125 })}>
@@ -66,6 +73,28 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 			>
 				Toque no destino
 			</button>
+			{onMeasurePointer && (
+				<button
+					type="button"
+					onClick={() => {
+						const start = { x: 110, y: 110 };
+						const end = { x: 420, y: 220 };
+						onMeasurePointer("down", start, { clientX: 100, clientY: 100 });
+						onMeasurePointer("move", end, { clientX: 300, clientY: 170 });
+						onMeasurePointer("up", end, { clientX: 300, clientY: 170 });
+					}}
+				>
+					Arrastar régua
+				</button>
+			)}
+			<output data-testid="board-rulers">
+				{rulers
+					?.map(
+						({ measurement, author }) =>
+							`${author ?? "local"}:${measurement.distance}`,
+					)
+					.join(",")}
+			</output>
 			<output data-testid="areas">
 				{areas
 					.map(({ preview }) => (preview ? "mira" : "confirmada"))
@@ -554,4 +583,66 @@ it("publica pings da vista 3D e só destaca miniaturas visíveis", async () => {
 	);
 	expect(screen.getByTestId("pings").textContent).toBe("highlight");
 	expect(useVTTStore.getState().selectedTokenIds).toEqual([]);
+});
+
+it("fixa a medição arrastada em 3D, publica mudanças e desenha réguas de outros jogadores", async () => {
+	useVTTStore.setState({
+		activeTool: "ruler",
+		activeSceneId: scene.id,
+		scenes: [scene],
+		diagonalRule: "chebyshev",
+	});
+	const broadcast = vi.fn();
+	const updateToken = vi.fn();
+	render(
+		<>
+			<VTTRulerControls in3D />
+			<VTTScene3D
+				scene={scene}
+				userId="player"
+				authorName="Batedora"
+				avatars={new Map()}
+				characterOwners={[]}
+				onUpdateToken={updateToken}
+				onBroadcastMove={vi.fn()}
+				onBroadcastTemplate={vi.fn()}
+				onBroadcastRuler={broadcast}
+			/>
+		</>,
+	);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Arrastar régua" }),
+	);
+	expect(useVTTStore.getState().activeMeasurement).toMatchObject({
+		distance: 4.5,
+		waypoints: [
+			{ x: 150, y: 150 },
+			{ x: 450, y: 250 },
+		],
+		pinned: false,
+	});
+	fireEvent.click(screen.getByRole("button", { name: "Fixar régua" }));
+	const pinned = useVTTStore.getState().activeMeasurement;
+	expect(pinned?.pinned).toBe(true);
+	expect(broadcast).toHaveBeenLastCalledWith(pinned);
+	if (!pinned) throw new Error("A régua não foi fixada.");
+
+	act(() =>
+		useVTTStore.getState().setRemoteMeasurement("ana", {
+			...pinned,
+			userName: "Ana",
+		}),
+	);
+	expect(screen.getByTestId("board-rulers").textContent).toBe(
+		"Ana:4.5,local:4.5",
+	);
+
+	fireEvent.click(screen.getByRole("button", { name: "Fechar régua" }));
+	expect(screen.getByTestId("board-rulers").textContent).toBe(
+		"Ana:4.5,local:4.5",
+	);
+	act(() => useVTTStore.getState().setActiveMeasurement(null));
+	expect(broadcast).toHaveBeenLastCalledWith(null);
+	expect(screen.getByTestId("board-rulers").textContent).toBe("Ana:4.5");
+	expect(updateToken).not.toHaveBeenCalled();
 });
