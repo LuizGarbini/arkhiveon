@@ -13,6 +13,7 @@ import {
 	nextTurn,
 	previousTurn,
 	rollAllInitiative,
+	sharesInitiativeRank,
 	sortCombatants,
 	startCombat,
 	turnRingTokenId,
@@ -126,10 +127,7 @@ export function currentTurnRingTokenId(): string | null {
 	);
 }
 
-/**
- * Arraste: troca o `sort_key` e só vale se a ordem canônica (iniciativa, DES,
- * depois a chave) acompanhar. Entre iniciativas diferentes o arraste não gruda.
- */
+/** A ordem manual só desempata combatentes com a mesma iniciativa e Destreza. */
 export function moveSortKey(
 	combatants: readonly Combatant[],
 	fromId: string,
@@ -137,28 +135,27 @@ export function moveSortKey(
 ): Combatant[] | null {
 	if (fromId === toId) return null;
 	const ordered = sortCombatants(combatants);
-	const from = ordered.findIndex((c) => c.id === fromId);
-	const to = ordered.findIndex((c) => c.id === toId);
-	if (from < 0 || to < 0) return null;
-	const moved = ordered.slice();
-	const [item] = moved.splice(from, 1);
-	if (!item) return null;
-	moved.splice(to, 0, item);
-	const keyed = moved.map((c, index) =>
-		c.sortKey === index ? c : { ...c, sortKey: index },
+	const source = ordered.find(({ id }) => id === fromId);
+	const destination = ordered.find(({ id }) => id === toId);
+	if (!source || !sharesInitiativeRank(source, destination)) return null;
+
+	const tied = ordered.filter((row) => sharesInitiativeRank(source, row));
+	const start = ordered.indexOf(tied[0]);
+	const keys = tied.map(({ sortKey }) => sortKey);
+	const hasUniqueKeys = new Set(keys).size === keys.length;
+	const from = tied.indexOf(source);
+	const to = tied.findIndex(({ id }) => id === toId);
+	tied.splice(from, 1);
+	tied.splice(to, 0, source);
+	ordered.splice(
+		start,
+		tied.length,
+		...tied.map((row, index) => {
+			const sortKey = hasUniqueKeys ? keys[index] : index;
+			return row.sortKey === sortKey ? row : { ...row, sortKey };
+		}),
 	);
-	const resorted = sortCombatants(keyed);
-	for (let i = 0; i < resorted.length; i++) {
-		if (resorted[i]?.id !== keyed[i]?.id) return null;
-	}
-	if (
-		keyed.every(
-			(c, i) => c.sortKey === ordered[i]?.sortKey && c.id === ordered[i]?.id,
-		)
-	) {
-		return null;
-	}
-	return keyed;
+	return ordered;
 }
 
 function snapshot(state: CombatState): Snapshot {

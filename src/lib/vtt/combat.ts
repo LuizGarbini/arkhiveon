@@ -134,6 +134,17 @@ export function setInitiative(
 	return next;
 }
 
+export function sharesInitiativeRank(
+	first: Combatant,
+	second: Combatant | undefined,
+): boolean {
+	return Boolean(
+		second &&
+			first.initiative === second.initiative &&
+			first.dex === second.dex,
+	);
+}
+
 /**
  * Ordem do combate: iniciativa decrescente (sem valor vai para o fim), empate
  * por maior Destreza (sem ficha perde), depois pela ordem de adição.

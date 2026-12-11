@@ -34,6 +34,7 @@ const db = vi.hoisted(() => ({
 	inserts: 0,
 	updates: 0,
 	upserts: 0,
+	upsertedIds: [] as string[],
 	removals: [] as string[],
 	sceneUpdates: 0,
 	selects: 0,
@@ -102,9 +103,10 @@ vi.mock("@/lib/supabase", () => ({
 							},
 						}),
 					}),
-					upsert: (rows: unknown[]) => ({
+					upsert: (rows: { id: string }[]) => ({
 						select: async () => {
 							db.upserts += 1;
+							db.upsertedIds = rows.map(({ id }) => id);
 							if (db.failWrites) {
 								return {
 									data: null,
@@ -239,6 +241,7 @@ function resetDb() {
 	db.inserts = 0;
 	db.updates = 0;
 	db.upserts = 0;
+	db.upsertedIds = [];
 	db.removals = [];
 	db.sceneUpdates = 0;
 	db.selects = 0;
@@ -568,6 +571,50 @@ describe("painel de combate", () => {
 				.getAllByRole("listitem")
 				.map((item) => item.getAttribute("aria-label")),
 		).toEqual(["Nix", "Lia"]);
+	});
+
+	it("desempata pelo menu sem alterar combatentes fora do empate nem a vez atual", async () => {
+		db.combatants = [
+			row("c-vigia", "tok-vigia", 12, 16, 12),
+			row("c-lia", "tok-lia", 12, 14, 15),
+			row("c-nix", "tok-nix", 12, 14, 25),
+			row("c-bia", "tok-bia", 10, 14, 8),
+		];
+		db.round = 1;
+		db.turnId = "c-lia";
+		useVTTStore.setState({
+			tokens: [
+				token({ id: "tok-vigia", name: "Vigia" }),
+				token({ id: "tok-lia", name: "Lia" }),
+				token({ id: "tok-nix", name: "Nix" }),
+				token({ id: "tok-bia", name: "Bia" }),
+			],
+		});
+		render(<VTTCombatPanel />);
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Reordenar Nix" }),
+		);
+		const up = await screen.findByRole("menuitem", { name: "Subir no empate" });
+		expect(
+			screen.queryByRole("menuitem", { name: "Descer no empate" }),
+		).toBeNull();
+		fireEvent.click(up);
+		await waitFor(() => expect(useCombatStore.getState().busy).toBe(false));
+		expect(db.upserts).toBe(1);
+		expect(db.upsertedIds).toEqual(["c-nix", "c-lia"]);
+		expect(
+			screen
+				.getAllByRole("listitem")
+				.map((item) => item.getAttribute("aria-label")),
+		).toEqual(["Vigia", "Nix", "Lia", "Bia"]);
+		expect(
+			screen
+				.getByRole("listitem", { name: "Lia" })
+				.getAttribute("aria-current"),
+		).toBe("true");
+		expect(
+			screen.queryByRole("button", { name: "Reordenar Vigia" }),
+		).toBeNull();
 	});
 
 	it("encerrar pede confirmação e, depois, dá para iniciar de novo", async () => {

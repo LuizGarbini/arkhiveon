@@ -11,6 +11,12 @@ import {
 import { BottomSheet } from "@/components/bottom-sheet";
 import { useIsMobile } from "@/components/character-sheet/view/number-detail";
 import { Button } from "@/components/ui/button";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -24,6 +30,7 @@ import {
 	nextTurn,
 	playerTurnView,
 	previousTurn,
+	sharesInitiativeRank,
 	visibleCombatants,
 } from "@/lib/vtt/combat";
 import {
@@ -281,13 +288,24 @@ function CombatPanelContent() {
 					aria-label="Ordem de iniciativa"
 					className="min-h-0 flex-1 overflow-y-auto"
 				>
-					{rows.map((combatant) => {
+					{rows.map((combatant, index) => {
 						const token = tokenById.get(combatant.tokenId);
 						const name = token?.name ?? "Token";
 						const portrait = (
 							<InitiativePortrait name={name} token={token} isGM={isGM} />
 						);
 						const active = combatant.id === activeId;
+						const before = isGM ? rows[index - 1] : undefined;
+						const after = isGM ? rows[index + 1] : undefined;
+						const up = sharesInitiativeRank(combatant, before)
+							? before
+							: undefined;
+						const down = sharesInitiativeRank(combatant, after)
+							? after
+							: undefined;
+						function moveTo(id: string) {
+							void useCombatStore.getState().reorder(combatant.id, id);
+						}
 						return (
 							<li
 								key={combatant.id}
@@ -300,7 +318,14 @@ function CombatPanelContent() {
 										: "[@media(hover:hover)]:hover:bg-muted/60",
 								)}
 								onDragOver={(event) => {
-									if (!isGM || busy) return;
+									if (!isGM || busy || !dragRef.current) return;
+									if (
+										!sharesInitiativeRank(
+											combatant,
+											rows.find(({ id }) => id === dragRef.current),
+										)
+									)
+										return;
 									event.preventDefault();
 								}}
 								onDrop={(event) => {
@@ -311,26 +336,51 @@ function CombatPanelContent() {
 									void useCombatStore.getState().reorder(from, combatant.id);
 								}}
 							>
-								{isGM && (
-									<button
-										type="button"
-										draggable={!busy}
-										aria-label={`Reordenar ${name}`}
-										className="flex size-11 shrink-0 cursor-grab items-center justify-center rounded-lg text-muted-foreground select-none focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98] [@media(hover:hover)]:hover:bg-muted [@media(hover:hover)]:hover:text-foreground"
-										onDragStart={(event) => {
-											dragRef.current = combatant.id;
-											const transfer = event.dataTransfer;
-											if (!transfer) return;
-											transfer.effectAllowed = "move";
-											transfer.setData("text/plain", combatant.id);
-										}}
-										onDragEnd={() => {
-											dragRef.current = null;
-										}}
-									>
-										<GripVertical className="size-4" />
-									</button>
-								)}
+								{isGM &&
+									(up || down ? (
+										<DropdownMenu>
+											<DropdownMenuTrigger
+												render={
+													<Button
+														type="button"
+														size="icon-touch"
+														variant="ghost"
+														disabled={busy}
+														draggable={!busy}
+														aria-label={`Reordenar ${name}`}
+														className="shrink-0 text-muted-foreground [@media(hover:hover)]:cursor-grab"
+														onDragStart={(event) => {
+															dragRef.current = combatant.id;
+															const transfer = event.dataTransfer;
+															if (!transfer) return;
+															transfer.effectAllowed = "move";
+															transfer.setData("text/plain", combatant.id);
+														}}
+														onDragEnd={() => {
+															dragRef.current = null;
+														}}
+													/>
+												}
+											>
+												<GripVertical className="size-4" aria-hidden="true" />
+											</DropdownMenuTrigger>
+											<DropdownMenuContent className="w-auto min-w-40">
+												{up && (
+													<DropdownMenuItem onClick={() => moveTo(up.id)}>
+														Subir no empate
+													</DropdownMenuItem>
+												)}
+												{down && (
+													<DropdownMenuItem onClick={() => moveTo(down.id)}>
+														Descer no empate
+													</DropdownMenuItem>
+												)}
+											</DropdownMenuContent>
+										</DropdownMenu>
+									) : (
+										<span className="size-11 shrink-0" aria-hidden="true" />
+									))}
+
 								{isGM ? (
 									<InitiativeField
 										name={name}
