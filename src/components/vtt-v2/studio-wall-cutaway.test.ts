@@ -1,8 +1,9 @@
-import { Vector3 } from "three";
+import { Object3D, OrthographicCamera, Vector3 } from "three";
 import { describe, expect, it, vi } from "vitest";
 import {
 	createStudioWallCutaway,
 	type StudioCutawayWall,
+	studioCutawayTargets,
 } from "./studio-wall-cutaway";
 
 function wall(z: number, height = 2, x = 0) {
@@ -20,6 +21,34 @@ function wall(z: number, height = 2, x = 0) {
 
 const camera = new Vector3(0, 1, 2).normalize();
 const pawn = new Vector3(0, 0.2, 0);
+
+it("só recorta para miniaturas visíveis no enquadramento e fora da névoa", () => {
+	const view = new OrthographicCamera(-2, 2, 2, -2, 0.1, 10);
+	view.position.z = 5;
+	view.updateMatrixWorld();
+	const visible = new Object3D();
+	const offscreen = new Object3D();
+	offscreen.position.x = 4;
+	const obscured = new Object3D();
+	obscured.position.x = 1;
+	const hidden = new Object3D();
+	hidden.visible = false;
+	const near = wall(1);
+	const cutaway = createStudioWallCutaway([near.panel]);
+	const candidates = [visible, offscreen, obscured, hidden];
+	const covered = vi.fn((point: Vector3) => point.x === 1);
+	const targets = studioCutawayTargets(view, candidates, covered);
+	expect(targets).toEqual([new Vector3(0, 0.15, 0)]);
+	expect(covered).toHaveBeenCalledTimes(2);
+	cutaway.aim(new Vector3(0, 0, 1), targets);
+	cutaway.tick(100, true);
+	expect(near.applyHeight).toHaveBeenLastCalledWith(0.22);
+
+	const underFog = studioCutawayTargets(view, candidates, () => true);
+	cutaway.aim(new Vector3(0, 0, 1), underFog);
+	cutaway.tick(200, true);
+	expect(near.applyHeight).toHaveBeenLastCalledWith(1);
+});
 
 describe("corte de paredes com a câmera em perspectiva ortográfica", () => {
 	it("baixa apenas paredes que encobrem a miniatura e restaura ao girar", () => {

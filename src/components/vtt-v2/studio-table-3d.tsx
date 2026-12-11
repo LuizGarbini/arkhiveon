@@ -65,7 +65,10 @@ import { studioTokenTravel } from "./studio-token-travel";
 import { mountStudioTokenVitals } from "./studio-token-vitals";
 import { mountStudioTorchFire } from "./studio-torch-fire";
 import { mountStudioTurnLabel } from "./studio-turn-label";
-import { createStudioWallCutaway } from "./studio-wall-cutaway";
+import {
+	createStudioWallCutaway,
+	studioCutawayTargets,
+} from "./studio-wall-cutaway";
 import { mountStudioWater } from "./studio-water";
 import { mountStudioWindowLight } from "./studio-window-light";
 
@@ -459,12 +462,18 @@ function mountBoard(
 	const towardCamera = new THREE.Vector3();
 	function aimCutaway() {
 		camera.getWorldDirection(towardCamera).negate();
-		const targets = [...tokens.values()]
-			.filter((group) => group.visible)
-			.map((group) =>
-				group.position.clone().setY(group.position.y + 0.15 * group.scale.y),
-			);
-		cutaway.aim(towardCamera, targets, current?.lowWalls);
+		const lowWalls = current?.lowWalls ?? false;
+		const targets = lowWalls
+			? []
+			: studioCutawayTargets(camera, tokens.values(), (point) =>
+					Boolean(
+						fog?.pointCovered({
+							x: (point.x + width / 2) / scale,
+							y: (point.z + depth / 2) / scale,
+						}),
+					),
+				);
+		cutaway.aim(towardCamera, targets, lowWalls);
 	}
 	function invalidateCutaway() {
 		cutawayNeedsAim = true;
@@ -893,6 +902,7 @@ function mountBoard(
 					if (travel || !destination.equals(running?.end ?? group.position)) {
 						if (reducedMotion) {
 							group.position.copy(destination);
+							aimChanged = true;
 							shadowChanged = true;
 						} else
 							motion.set(token.id, {
@@ -1016,10 +1026,14 @@ function mountBoard(
 			if (overview) fitOverview();
 			else controls.update();
 		}
-		if (aimChanged || tacticalChanged || state.lowWalls !== previous?.lowWalls)
+		if (
+			aimChanged ||
+			fogChanged ||
+			tacticalChanged ||
+			state.lowWalls !== previous?.lowWalls
+		)
 			invalidateCutaway();
 		else if (
-			fogChanged ||
 			tokensChanged ||
 			shadowChanged ||
 			tokenAppearanceChanged ||
@@ -1320,7 +1334,7 @@ function mountBoard(
 		camera.updateProjectionMatrix();
 		renderer.setSize(host.clientWidth, host.clientHeight, false);
 		fog?.resize();
-		renderLoop.invalidate();
+		invalidateCutaway();
 	}
 	const observer = new ResizeObserver(resize);
 	observer.observe(host);

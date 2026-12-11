@@ -1,4 +1,12 @@
-import { Box3, MathUtils, Matrix4, Ray, Vector3 } from "three";
+import {
+	Box3,
+	type Camera,
+	MathUtils,
+	Matrix4,
+	type Object3D,
+	Ray,
+	Vector3,
+} from "three";
 
 export type StudioCutawayWall = {
 	center: Vector3;
@@ -13,6 +21,32 @@ export type StudioCutawayWall = {
 
 const loweredHeight = 0.22;
 const transitionTime = 180;
+
+export function studioCutawayTargets(
+	camera: Camera,
+	tokens: Iterable<Object3D>,
+	covered: (point: Vector3) => boolean,
+) {
+	const targets: Vector3[] = [];
+	const anchor = new Vector3();
+	const projected = new Vector3();
+	for (const token of tokens) {
+		if (!token.visible) continue;
+		anchor.copy(token.position);
+		anchor.y += 0.15 * token.scale.y;
+		projected.copy(anchor).project(camera);
+		// A margem mantém o recorte estável enquanto parte da miniatura sai pela borda.
+		if (
+			Math.abs(projected.x) > 1.08 ||
+			Math.abs(projected.y) > 1.08 ||
+			Math.abs(projected.z) > 1 ||
+			covered(anchor)
+		)
+			continue;
+		targets.push(anchor.clone());
+	}
+	return targets;
+}
 
 export function createStudioWallCutaway(walls: readonly StudioCutawayWall[]) {
 	const panels = walls.map((wall) => {
