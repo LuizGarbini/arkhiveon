@@ -2685,6 +2685,7 @@ function VTTSession() {
 					<VTTTemplateControls
 						onClearTemplates={broadcastTemplateRemoval}
 						onRemoveTemplates={broadcastTemplateRemoval}
+						onFocusPoint={handleFocusPoint}
 					/>
 
 					{/* Grid Settings Popover */}

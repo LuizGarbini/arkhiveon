@@ -314,3 +314,39 @@ export function pointInPolygon(point: Point, polygon: Point[]): boolean {
 	}
 	return inside;
 }
+
+/** O alvo é um círculo na planta, com o diâmetro da sua ocupação no grid. */
+export function tokensInSpellTemplate<
+	T extends Point & { layer: string; sizeCells: number },
+>(
+	template: VTTSpellTemplate | undefined,
+	gridSize: number,
+	tokens: readonly T[],
+): T[] {
+	if (!template || !Number.isFinite(gridSize) || gridSize <= 0) return [];
+	const polygon = templatePolygon(
+		template.kind,
+		{ x: template.originX, y: template.originY },
+		{ x: template.targetX, y: template.targetY },
+		gridSize,
+		templateReach(template, gridSize),
+	);
+	return tokens.filter((token) => {
+		if (token.layer === "map" || !(token.sizeCells > 0)) return false;
+		const radius = (token.sizeCells * gridSize) / 2;
+		if (pointInPolygon(token, polygon)) return true;
+		return polygon.some((start, index) => {
+			const end = polygon[(index + 1) % polygon.length];
+			const x = end.x - start.x;
+			const y = end.y - start.y;
+			const lengthSquared = x * x + y * y;
+			if (!lengthSquared) return false;
+			const along =
+				((token.x - start.x) * x + (token.y - start.y) * y) / lengthSquared;
+			const nearest = Math.min(1, Math.max(0, along));
+			const dx = token.x - (start.x + nearest * x);
+			const dy = token.y - (start.y + nearest * y);
+			return dx * dx + dy * dy < radius * radius - 0.0001;
+		});
+	});
+}

@@ -1,9 +1,16 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+	act,
+	cleanup,
+	fireEvent,
+	render,
+	screen,
+} from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { VTTTemplateControls } from "@/components/vtt/vtt-template-controls";
 import type { VTTSpellTemplate } from "@/lib/vtt/template-math";
+import type { VTTScene, VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 
 vi.mock("@/lib/auth", () => ({
@@ -121,4 +128,41 @@ it("keeps clear-all on the local templates when the viewer is a player", () => {
 	expect(Object.keys(useVTTStore.getState().remoteTemplates)).toEqual([
 		"muralha",
 	]);
+});
+
+it("lista e localiza as miniaturas do molde apenas na visão do mestre", () => {
+	const scene = { id: "scene", gridSize: 70 } as VTTScene;
+	const token = {
+		id: "batedora",
+		name: "Batedora",
+		sceneId: scene.id,
+		layer: "token",
+		x: 30,
+		y: 30,
+		sizeCells: 1,
+	} as VTTToken;
+	useVTTStore.setState({
+		isGM: true,
+		scenes: [scene],
+		activeSceneId: scene.id,
+		tokens: [
+			token,
+			{ ...token, id: "old", sceneId: "old", name: "Sentinela distante" },
+		],
+	});
+	useVTTStore
+		.getState()
+		.addPlacedTemplate(mold("bola", "lia", "Lia", "Bola de Fogo"));
+	const focus = vi.fn();
+	render(
+		<VTTTemplateControls onClearTemplates={vi.fn()} onFocusPoint={focus} />,
+	);
+	expect(screen.getByText("1 miniatura na área do mapa")).toBeTruthy();
+	expect(screen.queryByText("Sentinela distante")).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "Batedora" }));
+	expect(focus).toHaveBeenCalledExactlyOnceWith(30, 30);
+	act(() => useVTTStore.setState({ isGM: false }));
+	expect(
+		screen.queryByRole("region", { name: "Miniaturas no molde" }),
+	).toBeNull();
 });

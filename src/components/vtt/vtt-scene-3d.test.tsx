@@ -53,6 +53,7 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 		rulers,
 		onMeasurePointer,
 		attackAim,
+		areaTargetIds,
 	}: {
 		scene: StudioTableScene;
 		onPoint?: (point: { x: number; y: number }, pointerType?: string) => void;
@@ -66,6 +67,7 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 		rulers?: readonly StudioRuler[];
 		onMeasurePointer?: StudioRulerPointer;
 		attackAim?: StudioAttackAim;
+		areaTargetIds?: ReadonlySet<string>;
 	}) => (
 		<>
 			<button type="button" onClick={() => onPoint?.({ x: 125, y: 125 })}>
@@ -106,6 +108,9 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 			<output data-testid="attack-aim">
 				{attackAim &&
 					`${attackAim.attackerId}:${attackAim.targetId}:${attackAim.obstructed}`}
+			</output>
+			<output data-testid="area-targets">
+				{[...(areaTargetIds ?? [])].join(",")}
 			</output>
 			<output data-testid="board-rulers">
 				{rulers
@@ -1036,4 +1041,43 @@ it("confirma o dano do histórico no clone atual e permite desfazer", async () =
 		{ hpCurrent: 20, tempHp: 4 },
 		{ quiet: true },
 	);
+});
+
+it("destaca as miniaturas no molde 3D e oculta a revisão na prévia de jogador", async () => {
+	useVTTStore.setState({
+		activeSceneId: scene.id,
+		isGM: true,
+		tokens: [
+			{ ...token, x: 150, y: 150 },
+			{ ...token, id: "far", x: 850, y: 850 },
+		],
+		placedTemplates: [
+			{
+				id: "area",
+				kind: "sphere",
+				originX: 150,
+				originY: 150,
+				targetX: 250,
+				targetY: 150,
+				color: "#9470ff",
+				sizeCells: 1,
+			},
+		],
+		selectedTemplateId: "area",
+	});
+	const props = {
+		scene,
+		userId: "gm",
+		avatars: new Map(),
+		characterOwners: [],
+		onUpdateToken: vi.fn(),
+		onBroadcastMove: vi.fn(),
+		onBroadcastTemplate: vi.fn(),
+	};
+	const { rerender } = render(<VTTScene3D {...props} />);
+	expect((await screen.findByTestId("area-targets")).textContent).toBe(
+		token.id,
+	);
+	rerender(<VTTScene3D {...props} previewPlayer />);
+	expect(screen.getByTestId("area-targets").textContent).toBe("");
 });

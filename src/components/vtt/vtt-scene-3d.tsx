@@ -56,6 +56,7 @@ import { StatusIcon } from "@/lib/vtt/status-icons";
 import {
 	listedSpellTemplates,
 	templatePolygon,
+	tokensInSpellTemplate,
 	type VTTSpellTemplate,
 } from "@/lib/vtt/template-math";
 import { selectionFromMarquee } from "@/lib/vtt/token-selection";
@@ -188,6 +189,7 @@ export function VTTScene3D({
 	const tool = useVTTStore((state) => state.activeTool);
 	const placed = useVTTStore((state) => state.placedTemplates);
 	const remote = useVTTStore((state) => state.remoteTemplates);
+	const selectedTemplateId = useVTTStore((state) => state.selectedTemplateId);
 	const remotePreviews = useVTTStore((state) => state.remoteTemplatePreviews);
 	const kind = useVTTStore((state) => state.activeTemplateKind);
 	const sizeCells = useVTTStore((state) => state.templateSizeCells);
@@ -558,6 +560,29 @@ export function VTTScene3D({
 		new Set(displayTokens.map(({ id }) => id)),
 		viewerIsGM,
 	);
+	const areaTargetIds = useMemo(() => {
+		if (!viewerIsGM || !selectedTemplateId) return undefined;
+		const template =
+			placed.find(({ id }) => id === selectedTemplateId) ??
+			remote[selectedTemplateId];
+		if (!template) return undefined;
+		return new Set(
+			tokensInSpellTemplate(
+				template,
+				scene.gridSize,
+				tokens.filter(({ sceneId }) => sceneId === scene.id),
+			).map(({ id }) => id),
+		);
+	}, [
+		viewerIsGM,
+		selectedTemplateId,
+		placed,
+		remote,
+		tokens,
+		scene.gridSize,
+		scene.id,
+	]);
+
 	const placedAreas = useMemo(
 		() => [
 			...listedSpellTemplates(placed, remote).map((template) =>
@@ -1199,6 +1224,7 @@ export function VTTScene3D({
 					selected={previewing ? "" : selection}
 					turnTokenId={turnTokenId}
 					attackAim={attackAim}
+					areaTargetIds={areaTargetIds}
 					focusTurn={
 						followTurns && !previewing && turnTokenId
 							? { key: `${round}:${turnId}`, tokenId: turnTokenId }

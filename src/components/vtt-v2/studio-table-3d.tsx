@@ -108,6 +108,7 @@ type BoardState = {
 	ambientLight?: LightLevel;
 	turnTokenId?: string | null;
 	attackAim?: StudioAttackAim;
+	areaTargetIds?: ReadonlySet<string>;
 	focusTurn?: { key: string; tokenId: string };
 	className?: string;
 	cameraRef?: RefObject<StudioCameraControls | null>;
@@ -778,7 +779,8 @@ function mountBoard(
 			state.defeated !== previous?.defeated ||
 			state.selected !== previous?.selected ||
 			state.turnTokenId !== previous?.turnTokenId ||
-			state.attackAim?.targetId !== previous?.attackAim?.targetId;
+			state.attackAim?.targetId !== previous?.attackAim?.targetId ||
+			state.areaTargetIds !== previous?.areaTargetIds;
 		let shadowChanged =
 			!previous ||
 			wallsChanged ||
@@ -999,12 +1001,14 @@ function mountBoard(
 					miniature.selected.position.y = markerHeight;
 					miniature.turn.position.y = markerHeight;
 					miniature.target.position.y = markerHeight;
+					miniature.area.position.y = markerHeight;
 					miniature.selected.visible =
 						typeof state.selected === "string"
 							? token.id === state.selected
 							: state.selected.includes(token.id);
 					miniature.turn.visible = token.id === state.turnTokenId;
 					miniature.target.visible = token.id === state.attackAim?.targetId;
+					miniature.area.visible = state.areaTargetIds?.has(token.id) ?? false;
 				}
 				statuses.updateConditions(token.id, group, token.conditions);
 				if (destination.y > 0) statuses.ensureElevationGuide(token.id, group);

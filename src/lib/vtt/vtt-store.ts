@@ -684,6 +684,7 @@ export const useVTTStore = create<VTTState>((set, get) => ({
 				template,
 			],
 			previewTemplate: null,
+			...(state.isGM && { selectedTemplateId: template.id }),
 		})),
 	clearPlacedTemplates: () =>
 		set((state) => ({

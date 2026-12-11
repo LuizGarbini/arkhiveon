@@ -144,6 +144,7 @@ import {
 import {
 	spellTemplateIdAtPoint,
 	templateToolPress,
+	tokensInSpellTemplate,
 	type VTTSpellTemplate,
 } from "@/lib/vtt/template-math";
 import {
@@ -579,6 +580,7 @@ export function VTTCanvas({
 	const measurementLayerRef = useRef<Graphics | null>(null);
 	const measurementLabelsRef = useRef<Container | null>(null);
 	const templatesLayerRef = useRef<Graphics | null>(null);
+	const areaTargetsLayerRef = useRef<Graphics | null>(null);
 	const templateLabelsRef = useRef<Container | null>(null);
 	const moveTrailLayerRef = useRef<Graphics | null>(null);
 	const moveTrailLabelsRef = useRef<Container | null>(null);
@@ -1051,6 +1053,11 @@ export function VTTCanvas({
 			const templatesLayer = new Graphics();
 			templatesLayerRef.current = templatesLayer;
 			world.addChild(templatesLayer);
+
+			const areaTargets = new Graphics();
+			areaTargets.eventMode = "none";
+			areaTargetsLayerRef.current = areaTargets;
+			world.addChild(areaTargets);
 
 			const templateLabels = new Container();
 			templateLabelsRef.current = templateLabels;
@@ -2402,6 +2409,35 @@ export function VTTCanvas({
 			stopBroadcast();
 		};
 	}, [rendererReady]);
+
+	useEffect(() => {
+		const layer = areaTargetsLayerRef.current;
+		if (!rendererReady || !layer) return;
+		layer.clear();
+		if (!isGM || !selectedTemplateId || !sceneGridSize || !sceneId) return;
+		const template =
+			placedTemplates.find(({ id }) => id === selectedTemplateId) ??
+			remoteTemplates[selectedTemplateId];
+		if (!template) return;
+		const color = parseHexColor(template.color, 0xffffff);
+		for (const token of tokensInSpellTemplate(
+			template,
+			sceneGridSize,
+			tokens.filter((token) => token.sceneId === sceneId),
+		)) {
+			layer.circle(token.x, token.y, (token.sizeCells * sceneGridSize) / 2 + 4);
+		}
+		layer.stroke({ color, width: 2.5, alpha: 0.95 });
+	}, [
+		rendererReady,
+		isGM,
+		selectedTemplateId,
+		placedTemplates,
+		remoteTemplates,
+		sceneGridSize,
+		sceneId,
+		tokens,
+	]);
 
 	// 7b. Moldes (prévia local, colocados e remotos) com a medida na ponta.
 	useEffect(() => {

@@ -96,6 +96,7 @@ export function mountStudioTokenMiniatures(host: HTMLElement) {
 	const selectionGeometry = lightBand(0.388, 0.427);
 	const turnGeometry = lightBand(0.444, 0.476);
 	const targetGeometry = lightBand(0.503, 0.541);
+	const areaGeometry = lightBand(0.556, 0.584);
 	const selectionMaterial = new THREE.MeshBasicMaterial({
 		color: boardAccent(host),
 		depthWrite: false,
@@ -108,6 +109,12 @@ export function mountStudioTokenMiniatures(host: HTMLElement) {
 	});
 	const targetMaterial = new THREE.MeshBasicMaterial({
 		color: "hsl(354, 92%, 73%)",
+		depthWrite: false,
+		toneMapped: false,
+	});
+
+	const areaMaterial = new THREE.MeshBasicMaterial({
+		color: "hsl(43, 86%, 72%)",
 		depthWrite: false,
 		toneMapped: false,
 	});
@@ -136,13 +143,15 @@ export function mountStudioTokenMiniatures(host: HTMLElement) {
 		const selected = ring(selectionGeometry, selectionMaterial);
 		const turn = ring(turnGeometry, turnMaterial);
 		const target = ring(targetGeometry, targetMaterial);
-		group.add(base, body, selected, turn, target);
+		const area = ring(areaGeometry, areaMaterial);
+		group.add(base, body, selected, turn, target, area);
 		return {
 			group,
 			body,
 			selected,
 			turn,
 			target,
+			area,
 			prone: 0,
 			pose: undefined as { from: number; to: number; time: number } | undefined,
 			portrait: undefined as THREE.Sprite | undefined,
@@ -228,6 +237,8 @@ export function mountStudioTokenMiniatures(host: HTMLElement) {
 				turnMaterial,
 				targetGeometry,
 				targetMaterial,
+				areaGeometry,
+				areaMaterial,
 			])
 				asset.dispose();
 		},

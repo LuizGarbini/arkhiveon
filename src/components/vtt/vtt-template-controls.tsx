@@ -23,6 +23,7 @@ import {
 	listedSpellTemplates,
 	spellTemplateOwnerName,
 	spellTemplateTitle,
+	tokensInSpellTemplate,
 	type VTTSpellTemplate,
 	type VTTTemplateKind,
 } from "@/lib/vtt/template-math";
@@ -30,6 +31,7 @@ import {
 	canRemoveSpellTemplate,
 	templateIdsToClear,
 } from "@/lib/vtt/template-permissions";
+import type { VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 
 const KINDS: {
@@ -59,13 +61,16 @@ const KINDS: {
 
 /** Alcances comuns em casas (1,5 m: 3 · 4,5 · 6 · 9 · 18 m). */
 const SIZE_CELLS = [2, 3, 4, 6, 12];
+const EMPTY_TOKENS: readonly VTTToken[] = [];
 
 export function VTTTemplateControls({
 	onClearTemplates,
 	onRemoveTemplates,
+	onFocusPoint,
 }: {
 	onClearTemplates: (ids: string[]) => void;
 	onRemoveTemplates?: (ids: string[]) => void;
+	onFocusPoint?: (x: number, y: number) => void;
 }) {
 	const { user } = useAuth();
 	const spellNameId = useId();
@@ -86,6 +91,11 @@ export function VTTTemplateControls({
 	const selectedTemplateId = useVTTStore((s) => s.selectedTemplateId);
 	const setSelectedTemplateId = useVTTStore((s) => s.setSelectedTemplateId);
 	const isGM = useVTTStore((s) => s.isGM);
+	const tokens = useVTTStore((s) =>
+		s.isGM && s.showTemplateControls && s.selectedTemplateId
+			? s.tokens
+			: EMPTY_TOKENS,
+	);
 	const isCoGM = useVTTStore((s) => s.isCoGM);
 	const scenes = useVTTStore((s) => s.scenes);
 	const activeSceneId = useVTTStore((s) => s.activeSceneId);
@@ -106,6 +116,19 @@ export function VTTTemplateControls({
 				Object.keys(remoteTemplates),
 			),
 		[isGM, isCoGM, placedTemplates, remoteTemplates],
+	);
+
+	const selectedTemplate = isGM
+		? listed.find(({ id }) => id === selectedTemplateId)
+		: undefined;
+	const areaTokens = useMemo(
+		() =>
+			tokensInSpellTemplate(
+				selectedTemplate,
+				scene?.gridSize ?? 0,
+				tokens.filter(({ sceneId }) => sceneId === activeSceneId),
+			),
+		[selectedTemplate, scene?.gridSize, tokens, activeSceneId],
 	);
 
 	if (!showTemplateControls) return null;
@@ -273,6 +296,41 @@ export function VTTTemplateControls({
 							})}
 						</ul>
 					) : null}
+					{selectedTemplate && (
+						<section
+							aria-label="Miniaturas no molde"
+							className="pointer-events-auto min-w-0 rounded-2xl border border-border/70 bg-card/95 p-2 shadow-xl backdrop-blur-md"
+						>
+							<p className="px-1 text-xs font-medium text-muted-foreground">
+								{areaTokens.length === 0
+									? "Nenhuma miniatura na área"
+									: `${areaTokens.length} ${areaTokens.length === 1 ? "miniatura" : "miniaturas"} na área do mapa`}
+							</p>
+							{areaTokens.length > 0 && (
+								<ul className="mt-1 flex max-h-24 flex-wrap gap-1 overflow-y-auto">
+									{areaTokens.map((token) => (
+										<li key={token.id} className="min-w-0 max-w-full">
+											{onFocusPoint ? (
+												<Button
+													type="button"
+													size="touch"
+													variant="ghost"
+													className="max-w-full px-2 text-xs"
+													onClick={() => onFocusPoint(token.x, token.y)}
+												>
+													<span className="truncate">{token.name}</span>
+												</Button>
+											) : (
+												<span className="block truncate p-2 text-xs">
+													{token.name}
+												</span>
+											)}
+										</li>
+									))}
+								</ul>
+							)}
+						</section>
+					)}
 				</div>
 			}
 		>
