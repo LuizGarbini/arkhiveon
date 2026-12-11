@@ -43,9 +43,9 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 		onMeasurePointer,
 	}: {
 		scene: StudioTableScene;
-		onPoint: (point: { x: number; y: number }, pointerType?: string) => void;
+		onPoint?: (point: { x: number; y: number }, pointerType?: string) => void;
 		onHover?: (point: { x: number; y: number }) => void;
-		onToken: (id: string) => void;
+		onToken?: (id: string) => void;
 		areas: StudioArea[];
 		turnTokenId: string | null;
 		lights?: readonly VTTLightSource[];
@@ -55,16 +55,16 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 		onMeasurePointer?: StudioRulerPointer;
 	}) => (
 		<>
-			<button type="button" onClick={() => onPoint({ x: 125, y: 125 })}>
+			<button type="button" onClick={() => onPoint?.({ x: 125, y: 125 })}>
 				Célula de origem
 			</button>
-			<button type="button" onClick={() => onPoint({ x: 425, y: 125 })}>
+			<button type="button" onClick={() => onPoint?.({ x: 425, y: 125 })}>
 				Célula de destino
 			</button>
-			<button type="button" onClick={() => onToken("hero")}>
+			<button type="button" onClick={() => onToken?.("hero")}>
 				Miniatura da Batedora
 			</button>
-			<button type="button" onClick={() => onToken("visitor")}>
+			<button type="button" onClick={() => onToken?.("visitor")}>
 				Miniatura visitante
 			</button>
 			<button type="button" onClick={() => onHover?.({ x: 425, y: 125 })}>
@@ -72,7 +72,7 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 			</button>
 			<button
 				type="button"
-				onClick={() => onPoint({ x: 425, y: 125 }, "touch")}
+				onClick={() => onPoint?.({ x: 425, y: 125 }, "touch")}
 			>
 				Toque no destino
 			</button>
@@ -737,4 +737,38 @@ it("percorre a régua com um único movimento e recupera a rota se o salvamento 
 		travelPath: path,
 	});
 	expect(update).toHaveBeenCalledTimes(2);
+});
+
+it("prévia em mapa sem névoa oculta a camada do mestre e desativa o movimento", async () => {
+	const hidden = { ...token, id: "secret", layer: "gm" as const };
+	useVTTStore.setState({
+		isGM: true,
+		activeSceneId: scene.id,
+		activeTool: "select",
+		tokens: [token, hidden],
+		selectedTokenIds: [token.id],
+		wallsStatus: "ready",
+	});
+	const update = vi.fn().mockResolvedValue(true);
+	const broadcast = vi.fn();
+	const props = {
+		scene: { ...scene, isActive: false },
+		authorName: "Mestre",
+		userId: "gm",
+		avatars: new Map<string, string>(),
+		characterOwners: [],
+		onUpdateToken: update,
+		onBroadcastMove: broadcast,
+		onBroadcastTemplate: vi.fn(),
+	};
+	const { rerender } = render(<VTTScene3D {...props} previewPlayer />);
+	expect((await screen.findByTestId("vitals")).textContent).toBe("hero");
+	fireEvent.click(screen.getByRole("button", { name: "Célula de destino" }));
+	expect(update).not.toHaveBeenCalled();
+	expect(broadcast).not.toHaveBeenCalled();
+	expect(useVTTStore.getState().selectedTokenIds).toEqual([token.id]);
+	rerender(<VTTScene3D {...props} />);
+	expect(screen.getByTestId("vitals").textContent).toBe("hero,secret");
+	fireEvent.click(screen.getByRole("button", { name: "Célula de destino" }));
+	expect(update).toHaveBeenCalledTimes(1);
 });

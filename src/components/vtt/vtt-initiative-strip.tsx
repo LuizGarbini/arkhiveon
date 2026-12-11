@@ -11,6 +11,7 @@ export function VTTInitiativeStrip({
 	tokens,
 	isGM,
 	onSelect,
+	disableSelection = false,
 }: {
 	round: number;
 	tokenId: string | null;
@@ -18,6 +19,7 @@ export function VTTInitiativeStrip({
 	tokens: readonly StudioToken[];
 	isGM: boolean;
 	onSelect: (id: string) => void;
+	disableSelection?: boolean;
 }) {
 	const busy = useCombatStore((state) => state.busy);
 	const byId = new Map(tokens.map((token) => [token.id, token]));
@@ -54,6 +56,7 @@ export function VTTInitiativeStrip({
 								variant={current ? "outline" : "ghost"}
 								aria-label={`${token.name}${row.initiative !== null ? `, iniciativa ${row.initiative}` : ""}`}
 								title={token.name}
+								disabled={disableSelection}
 								onClick={() => onSelect(token.id)}
 							>
 								<Avatar aria-hidden="true" className="size-7">

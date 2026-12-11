@@ -460,6 +460,41 @@ it("mantém a vista 3D quando a névoa é ativada pelo mestre em tempo real", as
 		screen.getByText("Tabuleiro 3D de campanha").getAttribute("data-fog"),
 	).toBe("1");
 });
+it("o mestre alterna a prévia local da névoa sem mudar a sessão", async () => {
+	mock.mapImage = "https://example.com/map.webp";
+	mock.remoteFog = { id: "fog-a", scene_id: "a", revealed_paths: [] };
+	render(
+		<ToastProvider>
+			<Page />
+		</ToastProvider>,
+	);
+	fireEvent.click(await screen.findByRole("button", { name: "Vista 3D" }));
+	const board = await screen.findByText("Tabuleiro 3D de campanha");
+	expect(board.getAttribute("data-fog")).toBeNull();
+	const preview = await screen.findByRole("button", {
+		name: "Prévia do jogador",
+	});
+	act(() => {
+		useVTTStore
+			.getState()
+			.setFogPaths([{ id: "opening", type: "rect", mode: "reveal" }]);
+		useVTTStore.getState().setSelectedTokenIds(["hero"]);
+	});
+	fireEvent.click(preview);
+	expect(preview.getAttribute("aria-pressed")).toBe("true");
+	expect(board.getAttribute("data-fog")).toBe("1");
+	expect(useVTTStore.getState().isGM).toBe(true);
+	expect(useVTTStore.getState().selectedTokenIds).toEqual(["hero"]);
+	expect(mock.writes).toEqual([]);
+	mock.camera.zoomBy.mockClear();
+	fireEvent.click(screen.getByRole("button", { name: "Aumentar zoom 3D" }));
+	expect(mock.camera.zoomBy).toHaveBeenCalledWith(1.25);
+	expect(mock.fogBroadcast).not.toHaveBeenCalled();
+	fireEvent.click(preview);
+	expect(preview.getAttribute("aria-pressed")).toBe("false");
+	expect(board.getAttribute("data-fog")).toBeNull();
+});
+
 it("aplica o ajuste do mestre assim que o evento chega ao jogador", async () => {
 	mock.viewer = true;
 	await act(async () => {

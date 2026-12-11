@@ -38,6 +38,7 @@ export function useVTTScene3DFog({
 	userId,
 	isGM,
 	isCoGM,
+	previewing,
 }: {
 	scene: VTTScene;
 	tokens: readonly VTTToken[];
@@ -48,6 +49,7 @@ export function useVTTScene3DFog({
 	userId?: string;
 	isGM: boolean;
 	isCoGM: boolean;
+	previewing: boolean;
 }) {
 	const explore = scene.fogEnabled && scene.fogExploration;
 	const paths = useVTTStore((state) => state.fogPaths);
@@ -153,10 +155,10 @@ export function useVTTScene3DFog({
 	}, [id, meta, exploredVersion]);
 	const fog = useMemo<StudioFog | null>(
 		() =>
-			scene.fogEnabled && !isGM
+			scene.fogEnabled && (!isGM || previewing)
 				? { paths, exploration: explore, remembered, visible }
 				: null,
-		[scene.fogEnabled, isGM, paths, explore, remembered, visible],
+		[scene.fogEnabled, isGM, previewing, paths, explore, remembered, visible],
 	);
 	const vision = useMemo(
 		() => ({ sources, walls: blockers }),

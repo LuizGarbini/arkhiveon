@@ -105,6 +105,7 @@ export function VTTScene3D({
 	tokenMenuId,
 	cameraRef,
 	discoveriesEnabled = false,
+	previewPlayer = false,
 }: {
 	scene: VTTScene;
 	userId?: string;
@@ -119,6 +120,7 @@ export function VTTScene3D({
 	tokenMenuId?: string;
 	cameraRef?: RefObject<StudioCameraControls | null>;
 	discoveriesEnabled?: boolean;
+	previewPlayer?: boolean;
 }) {
 	const measurePointer = useVTTScene3DRuler(scene, onBroadcastRuler);
 	const localRuler = useVTTStore((state) => state.activeMeasurement);
@@ -145,6 +147,8 @@ export function VTTScene3D({
 	);
 	const isGM = useVTTStore((state) => state.isGM);
 	const isCoGM = useVTTStore((state) => state.isCoGM);
+	const previewing = isGM && previewPlayer;
+	const viewerIsGM = isGM && !previewing;
 	const menuTokenId = useVTTStore((state) => state.activeTokenIdForMenu);
 	const selected = useVTTStore((state) => state.selectedTokenIds[0] ?? "");
 	const tool = useVTTStore((state) => state.activeTool);
@@ -207,6 +211,7 @@ export function VTTScene3D({
 		userId,
 		isGM,
 		isCoGM,
+		previewing,
 	});
 	const paintedPaths = fog && !fog.exploration ? fog.paths : null;
 	const covered = useMemo(
@@ -216,22 +221,34 @@ export function VTTScene3D({
 	const displayTokens = useMemo(
 		() =>
 			campaign3DTokens(
-				scene,
+				previewing ? { ...scene, isActive: true } : scene,
 				tokens,
-				isGM,
+				viewerIsGM,
 				avatars,
 				linkedSheetHp,
 				vision,
 				covered,
 			),
-		[scene, tokens, isGM, avatars, linkedSheetHp, vision, covered],
+		[
+			scene,
+			tokens,
+			previewing,
+			viewerIsGM,
+			avatars,
+			linkedSheetHp,
+			vision,
+			covered,
+		],
 	);
-	const active = displayTokens.find((token) => token.id === selected);
+	const active = previewing
+		? undefined
+		: displayTokens.find((token) => token.id === selected);
 	const conditions = summarizeConditions(active?.conditions, 2);
 	const activeToken = active && tokens.find((token) => token.id === active.id);
 	const discoveries = useVTTSceneDiscoveries({
 		enabled:
 			discoveriesEnabled &&
+			!previewing &&
 			Boolean(userId) &&
 			(!scene.fogEnabled || isGM || isCoGM),
 		scene,
@@ -330,7 +347,7 @@ export function VTTScene3D({
 		{ round, turnId },
 		combatants,
 		new Set(displayTokens.map(({ id }) => id)),
-		isGM,
+		viewerIsGM,
 	);
 	const placedAreas = useMemo(
 		() => [
@@ -345,7 +362,7 @@ export function VTTScene3D({
 	);
 	const end = target ?? aim ?? origin;
 	const draft: VTTSpellTemplate | null =
-		tool === "template" && origin && end
+		!previewing && tool === "template" && origin && end
 			? {
 					id: "local",
 					kind,
@@ -462,6 +479,7 @@ export function VTTScene3D({
 	function selectToken(id: string) {
 		const state = useVTTStore.getState();
 		if (
+			previewing ||
 			state.activeSceneId !== scene.id ||
 			state.activeTool !== "select" ||
 			!displayTokens.some((token) => token.id === id)
@@ -719,25 +737,28 @@ export function VTTScene3D({
 	return (
 		<>
 			{discoveries.ui}
-			<VTTPinnedRuler
-				in3D
-				follow={
-					routePlan
-						? {
-								distance: routeDistance,
-								issue: typeof routePlan === "string" ? routePlan : undefined,
-								onClick: followRuler,
-							}
-						: undefined
-				}
-			/>
+			{!previewing && (
+				<VTTPinnedRuler
+					in3D
+					follow={
+						routePlan
+							? {
+									distance: routeDistance,
+									issue: typeof routePlan === "string" ? routePlan : undefined,
+									onClick: followRuler,
+								}
+							: undefined
+					}
+				/>
+			)}
 			{round !== null && (
 				<VTTInitiativeStrip
 					round={round}
 					tokenId={turnTokenId}
 					combatants={combatants}
 					tokens={displayTokens}
-					isGM={isGM}
+					isGM={viewerIsGM}
+					disableSelection={previewing}
 					onSelect={selectToken}
 				/>
 			)}
@@ -754,15 +775,17 @@ export function VTTScene3D({
 					discoveries={discoveries.markers}
 					pings={pings}
 					rulers={rulers}
-					onMeasurePointer={tool === "ruler" ? measurePointer : undefined}
-					panMode={tool === "pan"}
+					onMeasurePointer={
+						!previewing && tool === "ruler" ? measurePointer : undefined
+					}
+					panMode={!previewing && tool === "pan"}
 					scene={{ ...layout, tokens: displayTokens }}
-					selected={selected}
+					selected={previewing ? "" : selected}
 					turnTokenId={turnTokenId}
 					areas={
 						draft
 							? [...placedAreas, toArea(draft, scene.gridSize, true)]
-							: lightTool.preview
+							: !previewing && lightTool.preview
 								? [...placedAreas, lightTool.preview]
 								: placedAreas
 					}
@@ -770,30 +793,45 @@ export function VTTScene3D({
 					movePreview={movePreview}
 					lights={lights}
 					ambientLight={toLightLevel(scene.lightLevel)}
-					onPoint={choosePoint}
-					onLight={lightTool.onLight}
+					onPoint={previewing ? undefined : choosePoint}
+					onLight={previewing ? undefined : lightTool.onLight}
 					onHover={
-						(tool === "template" && origin && !target) || movableToken
+						!previewing &&
+						((tool === "template" && origin && !target) || movableToken)
 							? previewPoint
 							: undefined
 					}
-					onToken={(id) => {
-						const point = displayTokens.find((item) => item.id === id)?.point;
-						if (point && discoveries.place(point)) return;
-						const live = useVTTStore.getState().activeTool;
-						if (live === "template" || live === "light" || live === "ping") {
-							if (point) {
-								if (live === "ping") pingPoint(point, id);
-								else choosePoint(point);
-							}
-							return;
-						}
-						selectToken(id);
-					}}
+					onToken={
+						previewing
+							? undefined
+							: (id) => {
+									const point = displayTokens.find(
+										(item) => item.id === id,
+									)?.point;
+									if (point && discoveries.place(point)) return;
+									const live = useVTTStore.getState().activeTool;
+									if (
+										live === "template" ||
+										live === "light" ||
+										live === "ping"
+									) {
+										if (point) {
+											if (live === "ping") pingPoint(point, id);
+											else choosePoint(point);
+										}
+										return;
+									}
+									selectToken(id);
+								}
+					}
 					className="absolute inset-0 h-full w-full rounded-none border-0"
 				/>
 			</Suspense>
-			{tool === "light" ? (
+			{previewing ? (
+				<output className="pointer-events-none absolute inset-x-12 bottom-[4.25rem] z-10 mx-auto w-fit max-w-[calc(100%-6rem)] rounded-lg bg-background/90 px-3 py-2 text-center text-xs text-muted-foreground">
+					Prévia local do mapa. Arraste para girar a câmera.
+				</output>
+			) : tool === "light" ? (
 				lightTool.panel
 			) : tool === "template" ? (
 				<div className="absolute inset-x-12 bottom-[4.25rem] z-20 mx-auto flex w-fit max-w-[calc(100%-6rem)] flex-wrap items-center justify-center gap-2 rounded-xl border border-border/70 bg-card/95 p-2">

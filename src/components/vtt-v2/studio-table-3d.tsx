@@ -53,8 +53,12 @@ type BoardState = {
 	selected: string;
 	cue: StudioBoardCue | null;
 	defeated?: readonly string[];
-	onPoint: (point: WallPoint, pointerType?: string, obscured?: boolean) => void;
-	onToken: (id: string) => void;
+	onPoint?: (
+		point: WallPoint,
+		pointerType?: string,
+		obscured?: boolean,
+	) => void;
+	onToken?: (id: string) => void;
 	onHover?: (point: WallPoint | null) => void;
 	onLight?: (id: string) => void;
 	areas?: readonly StudioArea[];
@@ -845,6 +849,7 @@ function mountBoard(
 		)
 			return;
 		readPointer(event);
+		if (!current.onLight && !current.onToken && !current.onPoint) return;
 		if (current.onLight) {
 			const light = sceneLights.hit(ray);
 			if (light) {
@@ -864,12 +869,12 @@ function mountBoard(
 				y: (hit.point.z + depth / 2) / scale,
 			})
 		) {
-			current.onToken(hitId);
+			current.onToken?.(hitId);
 			return;
 		}
 		const point = projectedPoint();
 		if (point)
-			current.onPoint(
+			current.onPoint?.(
 				point,
 				event.pointerType,
 				fog?.pointCovered({ x: point.x, y: point.y - table.top }),

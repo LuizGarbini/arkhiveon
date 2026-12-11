@@ -11,6 +11,7 @@ export function VTTZoomControls({
 }: {
 	view3D?: {
 		active: boolean;
+		previewing?: boolean;
 		camera: RefObject<StudioCameraControls | null>;
 		onToggle: () => void;
 	};
@@ -69,6 +70,7 @@ export function VTTZoomControls({
 					className={cn(
 						"absolute bottom-3 left-1/2 z-30 flex -translate-x-1/2 items-center gap-0.5 rounded-2xl border border-border/70 bg-card/95 p-1 shadow-xl backdrop-blur-md select-none",
 						gridBarOpen &&
+							!view3D?.previewing &&
 							ZOOM_ABOVE_GRID_BAR_CLASS[gridMoreOpen ? "open" : "closed"],
 					)}
 				>

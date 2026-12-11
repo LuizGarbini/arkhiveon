@@ -207,7 +207,10 @@ function VTTSession() {
 			: (new URLSearchParams(window.location.search).get("studio") ??
 				pendingStudioDraft(campaignId)),
 	);
-	const [sceneIn3D, setSceneIn3D] = useState<string | null>(null);
+	const [sceneIn3D, setSceneIn3D] = useState<{
+		id: string;
+		previewPlayer: boolean;
+	} | null>(null);
 	const camera3D = useRef<StudioCameraControls | null>(null);
 	const activeTableTool = useVTTStore((s) => s.activeTool);
 	const lightDrawShape = useVTTStore((s) => s.lightDrawShape);
@@ -2250,23 +2253,26 @@ function VTTSession() {
 		(lightDrawShape === "select" || isLightSourceMode(lightDrawShape));
 	const show3D =
 		canUse3D &&
-		sceneIn3D === currentActiveScene.id &&
+		sceneIn3D?.id === currentActiveScene.id &&
 		(activeTableTool === "select" ||
 			activeTableTool === "pan" ||
 			activeTableTool === "template" ||
 			activeTableTool === "ping" ||
 			activeTableTool === "ruler" ||
 			canEditLightsIn3D);
+	const previewPlayer = Boolean(show3D && isGM && sceneIn3D?.previewPlayer);
 	const activeTokenForMenu =
-		tokens.find(
-			(t) =>
-				t.id === activeTokenIdForMenu &&
-				(!show3D ||
-					(activeTableTool === "select" &&
-						t.sceneId === currentActiveScene.id &&
-						(isGM || (!t.isHidden && t.layer !== "gm")))) &&
-				canControlVTTToken(t, user?.id, canManageTokens, characterOwners),
-		) || null;
+		(!previewPlayer &&
+			tokens.find(
+				(t) =>
+					t.id === activeTokenIdForMenu &&
+					(!show3D ||
+						(activeTableTool === "select" &&
+							t.sceneId === currentActiveScene.id &&
+							(isGM || (!t.isHidden && t.layer !== "gm")))) &&
+					canControlVTTToken(t, user?.id, canManageTokens, characterOwners),
+			)) ||
+		null;
 
 	return (
 		<div className="vtt-surface relative h-dvh w-full overflow-clip bg-background text-foreground select-none">
@@ -2318,7 +2324,7 @@ function VTTSession() {
 			{/* Left Floating Toolbar */}
 			{currentActiveScene && (
 				<>
-					<VTTToolbar in3D={Boolean(show3D)} />
+					{!previewPlayer && <VTTToolbar in3D={Boolean(show3D)} />}
 					<VTTCombatPanel />
 					<VTTFeedPanel />
 					<VTTLiveDice
@@ -2332,45 +2338,64 @@ function VTTSession() {
 				</>
 			)}
 
-			{/* Fog of War Contextual Controls */}
-			<VTTFogControls
-				session={sceneSession}
-				scene={currentActiveScene}
-				onUpdateScene={handleUpdateScene}
-				onClearFog={handleClearFog}
-			/>
-
-			<VTTRulerControls in3D={Boolean(show3D)} />
-			{!show3D && <VTTPinnedRuler />}
-
-			<VTTPingControls in3D={Boolean(show3D)} />
-			<VTTPingWheel />
-			<VTTPingPicker />
-
-			<VTTWallControls />
-
-			<VTTLightControls
-				scene={currentActiveScene}
-				onUpdateScene={handleUpdateScene}
-				view3D={Boolean(show3D)}
-			/>
-
 			<VTTGMTableBar
 				scene={currentActiveScene}
 				onClearTemplates={broadcastTemplateRemoval}
+				view3D={
+					show3D && !loadError && !mobileSheetOpen
+						? {
+								previewing: previewPlayer,
+								onToggle: () => {
+									useVTTStore.getState().setActiveTokenIdForMenu(null);
+									setSceneIn3D((current) =>
+										current?.id === currentActiveScene.id
+											? { ...current, previewPlayer: !previewPlayer }
+											: current,
+									);
+								},
+							}
+						: undefined
+				}
 			/>
 
-			<VTTTemplateControls
-				onClearTemplates={broadcastTemplateRemoval}
-				onRemoveTemplates={broadcastTemplateRemoval}
-			/>
+			{!previewPlayer && (
+				<>
+					{/* Fog of War Contextual Controls */}
+					<VTTFogControls
+						session={sceneSession}
+						scene={currentActiveScene}
+						onUpdateScene={handleUpdateScene}
+						onClearFog={handleClearFog}
+					/>
 
-			{/* Grid Settings Popover */}
-			<VTTGridSettings
-				session={sceneSession}
-				onUpdateSceneSettings={handleUpdateSceneSettings}
-				onScaleMap={handleScaleMap}
-			/>
+					<VTTRulerControls in3D={Boolean(show3D)} />
+					{!show3D && <VTTPinnedRuler />}
+
+					<VTTPingControls in3D={Boolean(show3D)} />
+					<VTTPingWheel />
+					<VTTPingPicker />
+
+					<VTTWallControls />
+
+					<VTTLightControls
+						scene={currentActiveScene}
+						onUpdateScene={handleUpdateScene}
+						view3D={Boolean(show3D)}
+					/>
+
+					<VTTTemplateControls
+						onClearTemplates={broadcastTemplateRemoval}
+						onRemoveTemplates={broadcastTemplateRemoval}
+					/>
+
+					{/* Grid Settings Popover */}
+					<VTTGridSettings
+						session={sceneSession}
+						onUpdateSceneSettings={handleUpdateSceneSettings}
+						onScaleMap={handleScaleMap}
+					/>
+				</>
+			)}
 
 			{/* Canvas Viewport */}
 			{loadError ? (
@@ -2400,6 +2425,7 @@ function VTTSession() {
 					onBroadcastRuler={handleBroadcastRuler}
 					tokenMenuId={boardTokenMenuId}
 					cameraRef={camera3D}
+					previewPlayer={previewPlayer}
 					discoveriesEnabled
 				/>
 			) : currentActiveScene ? (
@@ -2454,32 +2480,36 @@ function VTTSession() {
 				</div>
 			)}
 
-			{/* Right Campaign Roster Drawer (Characters & Bestiary) */}
-			<VTTRosterDrawer
-				sizeSettings={tokenSizes}
-				scene={currentActiveScene}
-				onSpawnToken={handleSpawnToken}
-				onFocusPoint={handleFocusPoint}
-				onSetSceneMap={handleSetSceneMap}
-				onRemoveToken={handleDeleteToken}
-			/>
+			{!previewPlayer && (
+				<>
+					{/* Right Campaign Roster Drawer (Characters & Bestiary) */}
+					<VTTRosterDrawer
+						sizeSettings={tokenSizes}
+						scene={currentActiveScene}
+						onSpawnToken={handleSpawnToken}
+						onFocusPoint={handleFocusPoint}
+						onSetSceneMap={handleSetSceneMap}
+						onRemoveToken={handleDeleteToken}
+					/>
 
-			<VTTSheetDrawer
-				onUpdateToken={handleUpdateToken}
-				tableAlert={mobileSheetOpen ? tableAlertBody : null}
-			/>
+					<VTTSheetDrawer
+						onUpdateToken={handleUpdateToken}
+						tableAlert={mobileSheetOpen ? tableAlertBody : null}
+					/>
 
-			<VTTTokenStatusTooltip />
+					<VTTTokenStatusTooltip />
 
-			{/* Token Contextual / Health & Status Edit Popover */}
-			<VTTTokenMenu
-				key={activeTokenForMenu?.id || "no-token"}
-				token={activeTokenForMenu}
-				boardMenuId={show3D ? boardTokenMenuId : undefined}
-				sizeSettings={tokenSizes}
-				onUpdateToken={handleUpdateToken}
-				onDeleteToken={handleDeleteToken}
-			/>
+					{/* Token Contextual / Health & Status Edit Popover */}
+					<VTTTokenMenu
+						key={activeTokenForMenu?.id || "no-token"}
+						token={activeTokenForMenu}
+						boardMenuId={show3D ? boardTokenMenuId : undefined}
+						sizeSettings={tokenSizes}
+						onUpdateToken={handleUpdateToken}
+						onDeleteToken={handleDeleteToken}
+					/>
+				</>
+			)}
 
 			{pasteChoice && pasteChoice.sceneId === activeSceneId && (
 				<VTTTokenPasteDialog
@@ -2503,11 +2533,16 @@ function VTTSession() {
 						canUse3D && currentActiveScene && !loadError && !mobileSheetOpen
 							? {
 									active: Boolean(show3D),
+									previewing: previewPlayer,
 									camera: camera3D,
 									onToggle: () => {
 										const state = useVTTStore.getState();
 										state.setActiveTokenIdForMenu(null);
-										setSceneIn3D(show3D ? null : currentActiveScene.id);
+										setSceneIn3D(
+											show3D
+												? null
+												: { id: currentActiveScene.id, previewPlayer: false },
+										);
 										if (!show3D && !canEditLightsIn3D)
 											state.setActiveTool("select");
 									},
