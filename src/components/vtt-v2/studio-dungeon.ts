@@ -7,6 +7,7 @@ import {
 	encloseDungeon,
 	farthestRoom,
 } from "./studio-dungeon-layout";
+import { createFortDraft } from "./studio-fort";
 import { createInnDraft } from "./studio-inn";
 import {
 	type Cell,
@@ -20,6 +21,7 @@ import { createTempleDraft } from "./studio-temple";
 export const DUNGEON_THEMES = {
 	crypt: "Cripta",
 	keep: "Posto de guarda",
+	fort: "Fortim com pátio",
 	inn: "Estalagem",
 	temple: "Templo",
 	cavern: "Gruta inundada",
@@ -62,6 +64,7 @@ export function createDungeonDraft(
 	count: DungeonRoomCount,
 	seed: number,
 ): StudioMap {
+	if (theme === "fort") return createFortDraft(count, seed);
 	if (theme === "inn") return createInnDraft(count, seed);
 	if (theme === "temple") return createTempleDraft(count, seed);
 	if (theme === "cavern") return createCavernDraft(count, seed);
