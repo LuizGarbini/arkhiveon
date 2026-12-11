@@ -10,6 +10,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { showToast } from "@/components/ui/toast";
 import type { StudioArea } from "@/components/vtt-v2/studio-areas";
+import { studioPaintedFogCoverage } from "@/components/vtt-v2/studio-fog-mask";
 import type { StudioRuler } from "@/components/vtt-v2/studio-rulers";
 import type { StudioCameraControls } from "@/components/vtt-v2/studio-table-3d";
 import { useRPGStore } from "@/lib/store";
@@ -62,6 +63,7 @@ import {
 	hitTestDoorIcon,
 	type WallPoint,
 } from "@/lib/vtt/walls";
+import { useVTTScene3DFog } from "./use-vtt-scene-3d-fog";
 import { useVTTScene3DRuler } from "./use-vtt-scene-3d-ruler";
 import { useVTTSceneDiscoveries } from "./use-vtt-scene-discoveries";
 import { VTTInitiativeStrip } from "./vtt-initiative-strip";
@@ -195,15 +197,43 @@ export function VTTScene3D({
 		layout?.walls ?? walls,
 		lights,
 	);
+	const { fog, vision } = useVTTScene3DFog({
+		scene,
+		tokens,
+		walls: layout?.walls ?? walls,
+		lightZones,
+		linkedCharacterIds,
+		characterOwners,
+		userId,
+		isGM,
+		isCoGM,
+	});
+	const paintedPaths = fog && !fog.exploration ? fog.paths : null;
+	const covered = useMemo(
+		() => (paintedPaths ? studioPaintedFogCoverage(paintedPaths) : undefined),
+		[paintedPaths],
+	);
 	const displayTokens = useMemo(
-		() => campaign3DTokens(scene, tokens, isGM, avatars, linkedSheetHp),
-		[scene, tokens, isGM, avatars, linkedSheetHp],
+		() =>
+			campaign3DTokens(
+				scene,
+				tokens,
+				isGM,
+				avatars,
+				linkedSheetHp,
+				vision,
+				covered,
+			),
+		[scene, tokens, isGM, avatars, linkedSheetHp, vision, covered],
 	);
 	const active = displayTokens.find((token) => token.id === selected);
 	const conditions = summarizeConditions(active?.conditions, 2);
 	const activeToken = active && tokens.find((token) => token.id === active.id);
 	const discoveries = useVTTSceneDiscoveries({
-		enabled: discoveriesEnabled && Boolean(userId),
+		enabled:
+			discoveriesEnabled &&
+			Boolean(userId) &&
+			(!scene.fogEnabled || isGM || isCoGM),
 		scene,
 		staff: isGM || isCoGM,
 		token: activeToken,
@@ -499,7 +529,11 @@ export function VTTScene3D({
 		onBroadcastPing?.(ping);
 	}
 
-	function choosePoint(point: WallPoint, pointerType?: string) {
+	function choosePoint(
+		point: WallPoint,
+		pointerType?: string,
+		obscured = false,
+	) {
 		const view = useVTTStore.getState();
 		if (view.activeSceneId !== scene.id) return;
 		if (view.activeTool === "ping") {
@@ -533,7 +567,7 @@ export function VTTScene3D({
 			token.sceneId === scene.id &&
 			(view.isGM || (!token.isHidden && token.layer !== "gm")) &&
 			canControlVTTToken(token, userId, staff, characterOwners);
-		if (door) {
+		if (door && !obscured) {
 			setMoveDraft(null);
 			const mine = view.tokens.filter(
 				(token) => token.layer === "token" && canControl(token),
@@ -716,6 +750,7 @@ export function VTTScene3D({
 			>
 				<Board
 					cameraRef={cameraRef}
+					fog={fog}
 					discoveries={discoveries.markers}
 					pings={pings}
 					rulers={rulers}

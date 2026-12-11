@@ -1,4 +1,11 @@
-import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import {
+	type RefObject,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { Button } from "@/components/ui/button";
@@ -12,6 +19,8 @@ import { mountStudioAreas, type StudioArea } from "./studio-areas";
 import { mountCryptEnvironment } from "./studio-crypt-environment";
 import type { StudioDiscoveryMarker } from "./studio-discovery";
 import type { StudioBoardCue } from "./studio-encounter-panel";
+import { mountStudioFog } from "./studio-fog";
+import type { StudioFog } from "./studio-fog-mask";
 import {
 	mountStudioMovePreview,
 	type StudioMovePreview,
@@ -44,11 +53,12 @@ type BoardState = {
 	selected: string;
 	cue: StudioBoardCue | null;
 	defeated?: readonly string[];
-	onPoint: (point: WallPoint, pointerType?: string) => void;
+	onPoint: (point: WallPoint, pointerType?: string, obscured?: boolean) => void;
 	onToken: (id: string) => void;
 	onHover?: (point: WallPoint | null) => void;
 	onLight?: (id: string) => void;
 	areas?: readonly StudioArea[];
+	fog?: StudioFog | null;
 	movePreview?: StudioMovePreview | null;
 	lights?: readonly VTTLightSource[];
 	ambientLight?: LightLevel;
@@ -94,7 +104,8 @@ function mountBoard(
 	host.append(renderer.domElement);
 
 	const scene = new THREE.Scene();
-	scene.background = new THREE.Color("hsl(225, 19%, 10%)");
+	const background = new THREE.Color("hsl(225, 19%, 10%)");
+	scene.background = background;
 	const camera = new THREE.OrthographicCamera(-12, 12, 9, -9, 0.1, 100);
 	const controls = new OrbitControls(camera, renderer.domElement);
 	camera.position.set(3.5, table.theme ? 15 : 24, 17);
@@ -297,6 +308,7 @@ function mountBoard(
 	scene.add(effects);
 	let disposed = false;
 	let current: BoardState | undefined;
+	let fog: ReturnType<typeof mountStudioFog> = null;
 	let effectStarted = 0;
 	let showImpact = false;
 	let frame = 0;
@@ -354,9 +366,10 @@ function mountBoard(
 		}
 	}
 	function paint() {
-		if (!disposed) {
+		if (!disposed && current) {
 			statuses.syncElevation();
-			renderer.render(scene, camera);
+			if (fog) fog.render(scene);
+			else renderer.render(scene, camera);
 			pings.paint();
 			rulers.paint();
 			paintDiscoveryMarkers();
@@ -531,6 +544,28 @@ function mountBoard(
 				},
 			);
 	function update(state: BoardState) {
+		if (state.fog !== current?.fog) {
+			if (state.fog) {
+				fog ??= mountStudioFog(
+					renderer,
+					camera,
+					table.width,
+					table.bottom - table.top,
+					width,
+					depth,
+					background,
+				);
+				if (!fog) {
+					renderer.domElement.style.visibility = "hidden";
+					fail();
+					return;
+				}
+				fog.update(state.fog);
+			} else {
+				fog?.dispose();
+				fog = null;
+			}
+		}
 		controls.mouseButtons.LEFT = state.onMeasurePointer
 			? null
 			: state.panMode
@@ -821,12 +856,24 @@ function mountBoard(
 			[...tokens.values()].filter((group) => group.visible),
 		)[0];
 		const hitId = hit?.object.parent?.userData.tokenId;
-		if (typeof hitId === "string") {
+		if (
+			hit &&
+			typeof hitId === "string" &&
+			!fog?.pointCovered({
+				x: (hit.point.x + width / 2) / scale,
+				y: (hit.point.z + depth / 2) / scale,
+			})
+		) {
 			current.onToken(hitId);
 			return;
 		}
 		const point = projectedPoint();
-		if (point) current.onPoint(point, event.pointerType);
+		if (point)
+			current.onPoint(
+				point,
+				event.pointerType,
+				fog?.pointCovered({ x: point.x, y: point.y - table.top }),
+			);
 	}
 	renderer.domElement.addEventListener("pointerdown", pointerDown);
 	renderer.domElement.addEventListener("pointerup", pointerUp);
@@ -848,6 +895,7 @@ function mountBoard(
 		camera.bottom = -halfHeight;
 		camera.updateProjectionMatrix();
 		renderer.setSize(host.clientWidth, host.clientHeight, false);
+		fog?.resize();
 		paint();
 	}
 	const observer = new ResizeObserver(resize);
@@ -914,6 +962,7 @@ function mountBoard(
 			vitals.dispose();
 			statuses.dispose();
 			movePreview.dispose();
+			fog?.dispose();
 			for (const id of portraits.keys()) removePortrait(id);
 			[
 				mapGeometry,
@@ -952,6 +1001,7 @@ export default function StudioTable3D(state: BoardState) {
 	const board = useRef<ReturnType<typeof mountBoard> | null>(null);
 	const cameraPose = useRef<CameraPose | null>(null);
 	const [failed, setFailed] = useState(false);
+	const latestState = useRef(state);
 	const { cameraRef } = state;
 	const { title, theme, image, width, height, top, bottom, cell, walls } =
 		state.scene;
@@ -990,6 +1040,7 @@ export default function StudioTable3D(state: BoardState) {
 				discoveryButtons.current,
 			);
 			board.current = mounted;
+			mounted.update(latestState.current);
 			if (cameraRef) cameraRef.current = mounted.cameraControls;
 			return () => {
 				if (cameraRef) cameraRef.current = null;
@@ -1000,7 +1051,8 @@ export default function StudioTable3D(state: BoardState) {
 			setFailed(true);
 		}
 	}, [map, failed, cameraRef]);
-	useEffect(() => {
+	useLayoutEffect(() => {
+		latestState.current = state;
 		board.current?.update(state);
 	}, [state]);
 	return failed ? (

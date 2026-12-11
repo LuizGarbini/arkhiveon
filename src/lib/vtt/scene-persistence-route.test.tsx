@@ -10,6 +10,7 @@ import {
 import { type ComponentType, type RefObject, useLayoutEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui/toast";
+import type { StudioFog } from "@/components/vtt-v2/studio-fog-mask";
 import type { StudioCameraControls } from "@/components/vtt-v2/studio-table-3d";
 import type { StudioTableScene } from "@/components/vtt-v2/studio-table-model";
 import { useVTTStore } from "./vtt-store";
@@ -63,10 +64,12 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 		scene,
 		cameraRef,
 		panMode,
+		fog,
 	}: {
 		scene: StudioTableScene;
 		cameraRef: RefObject<StudioCameraControls | null>;
 		panMode: boolean;
+		fog?: StudioFog | null;
 	}) => {
 		useLayoutEffect(() => {
 			cameraRef.current = mock.camera;
@@ -75,7 +78,11 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 			};
 		}, [cameraRef]);
 		return (
-			<output data-environment={scene.theme} data-pan-mode={panMode}>
+			<output
+				data-environment={scene.theme}
+				data-pan-mode={panMode}
+				data-fog={fog ? fog.paths.length : undefined}
+			>
 				Tabuleiro 3D de campanha
 			</output>
 		);
@@ -404,7 +411,7 @@ it("aplica o ping do mestre conforme o enquadramento 3D do jogador", async () =>
 	}
 });
 
-it("volta à planta quando a névoa é ativada pelo mestre durante a vista 3D", async () => {
+it("mantém a vista 3D quando a névoa é ativada pelo mestre em tempo real", async () => {
 	mock.viewer = true;
 	mock.mapImage = "https://example.com/map.webp";
 	render(
@@ -432,9 +439,26 @@ it("volta à planta quando a névoa é ativada pelo mestre durante a vista 3D", 
 		});
 	});
 	await waitFor(() =>
-		expect(screen.queryByText("Tabuleiro 3D de campanha")).toBeNull(),
+		expect(
+			screen.getByText("Tabuleiro 3D de campanha").getAttribute("data-fog"),
+		).toBe("0"),
 	);
-	expect(screen.queryByRole("button", { name: "Vista 3D" })).toBeNull();
+	act(() => {
+		useVTTStore.getState().setFogPaths([
+			{
+				id: "vestibule",
+				type: "rect",
+				mode: "reveal",
+				x: 10,
+				y: 20,
+				width: 160,
+				height: 100,
+			},
+		]);
+	});
+	expect(
+		screen.getByText("Tabuleiro 3D de campanha").getAttribute("data-fog"),
+	).toBe("1");
 });
 it("aplica o ajuste do mestre assim que o evento chega ao jogador", async () => {
 	mock.viewer = true;

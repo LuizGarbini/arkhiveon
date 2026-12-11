@@ -8,6 +8,7 @@ import {
 	planCampaign3DRulerMove,
 } from "./campaign-3d";
 import type { VTTScene, VTTToken } from "./types";
+import { visionSources } from "./vision";
 import type { VTTWall } from "./walls";
 
 const scene: VTTScene = {
@@ -110,23 +111,43 @@ describe("vista 3D da campanha", () => {
 		).toMatchObject({ theme: undefined, cell: 105 });
 	});
 
-	it("mantém a planta para o jogador se o mestre ativar a névoa", () => {
-		expect(canViewCampaign3D({ ...scene, fogEnabled: true }, false)).toBe(
-			false,
-		);
-		expect(canViewCampaign3D({ ...scene, fogEnabled: true }, true)).toBe(true);
+	it("mostra a cena 3D ativa ao jogador mesmo com névoa", () => {
+		expect(canViewCampaign3D({ ...scene, fogEnabled: true }, false)).toBe(true);
 		expect(canViewCampaign3D({ ...scene, isActive: false }, false)).toBe(false);
+	});
+
+	it("esconde inimigos fora da visão e permite abrir a visão pela porta", () => {
+		const mist = { ...scene, fogEnabled: true };
+		const enemy = { ...token, id: "enemy", x: 120, controlledBy: [] };
+		const vision = visionSources([token], scene.gridSize);
+		const table = [token, enemy];
+		const ids = (walls: VTTWall[]) =>
+			campaign3DTokens(mist, table, false, new Map(), "", {
+				sources: vision,
+				walls,
+			}).map((item) => item.id);
+		expect(ids([door])).toEqual(["hero"]);
+		expect(ids([])).toEqual(["hero", "enemy"]);
 		expect(
-			campaign3DTokens(
-				{
-					...scene,
-					fogEnabled: true,
-				},
-				[token],
-				false,
-				new Map(),
+			campaign3DTokens(mist, table, false, new Map(), "", { sources: [] }).map(
+				(item) => item.id,
 			),
-		).toEqual([]);
+		).toEqual(["hero"]);
+	});
+
+	it("mantém o token do jogador selecionável sob a cobertura manual", () => {
+		const mist = { ...scene, fogEnabled: true, fogExploration: false };
+		const enemy = { ...token, id: "enemy", x: 120, controlledBy: [] };
+		const ids = campaign3DTokens(
+			mist,
+			[token, enemy],
+			false,
+			new Map(),
+			"",
+			undefined,
+			() => true,
+		).map((item) => item.id);
+		expect(ids).toEqual(["hero"]);
 	});
 
 	it("respeita tokens secretos e a resolução de fotos da mesa", () => {

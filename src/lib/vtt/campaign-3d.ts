@@ -22,7 +22,7 @@ import { facingFromMove } from "./vision";
 import { movementBlockingWalls, type VTTWall, type WallPoint } from "./walls";
 
 export function canViewCampaign3D(scene: VTTScene, isGM: boolean) {
-	return !!scene.mapImageUrl && (isGM || (scene.isActive && !scene.fogEnabled));
+	return !!scene.mapImageUrl && (isGM || scene.isActive);
 }
 
 export function campaign3DBoard(
@@ -86,12 +86,21 @@ export function campaign3DTokens(
 	isGM: boolean,
 	avatars: ReadonlyMap<string, string | null>,
 	linkedSheetHp = "",
+	vision?: Parameters<typeof visibleTokenIds>[3],
+	covered?: (point: WallPoint) => boolean,
 ): StudioToken[] {
 	if (!canViewCampaign3D(scene, isGM)) return [];
 	const visible = tokens.filter((token) => token.sceneId === scene.id);
-	const ids = new Set(visibleTokenIds(visible, isGM, scene).split("|"));
+	const ids = new Set(visibleTokenIds(visible, isGM, scene, vision).split("|"));
 	return visible
-		.filter(({ id }) => ids.has(id))
+		.filter(
+			(token) =>
+				ids.has(token.id) &&
+				(!covered ||
+					!covered(token) ||
+					token.characterId ||
+					token.controlledBy.length > 0),
+		)
 		.map((token) => {
 			const linked = readLinkedSheetHp(linkedSheetHp, token.characterId);
 			const hp = resolveTokenHp({
