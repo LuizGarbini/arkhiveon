@@ -1,0 +1,123 @@
+import type {
+	StudioTableScene,
+	StudioToken,
+} from "@/components/vtt-v2/studio-table-model";
+import { snapToGrid } from "./grid-math";
+import { canControlVTTToken, type VTTCharacterOwner } from "./permissions";
+import { shownTokenAvatarUrl } from "./token-avatar";
+import { visibleTokenIds } from "./token-motion";
+import { moveBlocked } from "./token-step";
+import type { VTTScene, VTTToken } from "./types";
+import { facingFromMove } from "./vision";
+import { movementBlockingWalls, type VTTWall, type WallPoint } from "./walls";
+
+export function canViewCampaign3D(scene: VTTScene, isGM: boolean) {
+	return !!scene.mapImageUrl && (isGM || (scene.isActive && !scene.fogEnabled));
+}
+
+export function campaign3DBoard(
+	scene: VTTScene,
+	walls: readonly VTTWall[],
+	isGM: boolean,
+): StudioTableScene | null {
+	if (!canViewCampaign3D(scene, isGM) || !scene.mapImageUrl) return null;
+	const width = scene.width * scene.mapScale;
+	const height = scene.height * scene.mapScale;
+	const crypt =
+		scene.studioEnvironment === "crypt" &&
+		Math.abs(height - width * (16 / 24)) < 4;
+	return {
+		title: scene.name,
+		theme: crypt ? "crypt" : undefined,
+		image: scene.mapImageUrl,
+		width,
+		height,
+		top: 0,
+		bottom: height,
+		cell: crypt ? width / 24 : scene.gridSize,
+		walls: walls.filter((wall) => wall.sceneId === scene.id),
+		tokens: [],
+	};
+}
+
+export function campaign3DTokens(
+	scene: VTTScene,
+	tokens: readonly VTTToken[],
+	isGM: boolean,
+	avatars: ReadonlyMap<string, string | null>,
+): StudioToken[] {
+	if (!canViewCampaign3D(scene, isGM)) return [];
+	const visible = tokens.filter((token) => token.sceneId === scene.id);
+	const ids = new Set(visibleTokenIds(visible, isGM, scene).split("|"));
+	return visible
+		.filter(({ id }) => ids.has(id))
+		.map((token) => ({
+			id: token.id,
+			name: token.name,
+			point: { x: token.targetX ?? token.x, y: token.targetY ?? token.y },
+			portrait: shownTokenAvatarUrl(token, avatars) ?? undefined,
+			sizeCells: token.sizeCells,
+			viewerHidden: token.isHidden || token.layer === "gm",
+		}));
+}
+
+export function planCampaign3DMove({
+	scene,
+	token,
+	point,
+	walls,
+	wallsReady,
+	userId,
+	isGM,
+	isCoGM,
+	characterOwners,
+}: {
+	scene: VTTScene;
+	token: VTTToken;
+	point: WallPoint;
+	walls: readonly VTTWall[];
+	wallsReady: boolean;
+	userId: string | undefined;
+	isGM: boolean;
+	isCoGM: boolean;
+	characterOwners: readonly VTTCharacterOwner[];
+}): { position: WallPoint; rotation: number } | string {
+	if (
+		!canViewCampaign3D(scene, isGM) ||
+		token.sceneId !== scene.id ||
+		token.isLocked ||
+		(!isGM && (token.layer === "gm" || token.isHidden)) ||
+		!canControlVTTToken(token, userId, isGM || isCoGM, characterOwners)
+	)
+		return "Você não controla este token.";
+	if (!isGM && !wallsReady) return "Aguarde o carregamento das paredes.";
+	const position = snapToGrid(
+		point,
+		scene.gridType,
+		scene.gridSize,
+		token.sizeCells,
+		{ x: scene.gridOffsetX, y: scene.gridOffsetY },
+	);
+	if (
+		!Number.isFinite(position.x) ||
+		!Number.isFinite(position.y) ||
+		position.x < 0 ||
+		position.y < 0 ||
+		position.x > scene.width * scene.mapScale ||
+		position.y > scene.height * scene.mapScale
+	)
+		return "Escolha um ponto dentro do mapa.";
+	if (
+		moveBlocked(
+			token,
+			position,
+			movementBlockingWalls(walls.filter((wall) => wall.sceneId === scene.id)),
+			isGM,
+		)
+	)
+		return "Parede ou porta fechada bloqueia o movimento.";
+	return {
+		position,
+		rotation: facingFromMove(token, position) ?? token.rotation,
+	};
+}

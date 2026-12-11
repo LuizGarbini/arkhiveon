@@ -25,6 +25,7 @@ import { VTTPingWheel } from "@/components/vtt/vtt-ping-wheel";
 import { VTTPinnedRuler } from "@/components/vtt/vtt-pinned-ruler";
 import { VTTRosterDrawer } from "@/components/vtt/vtt-roster-drawer";
 import { VTTRulerControls } from "@/components/vtt/vtt-ruler-controls";
+import { VTTScene3D } from "@/components/vtt/vtt-scene-3d";
 import { VTTSceneBar } from "@/components/vtt/vtt-scene-bar";
 import { VTTSheetDrawer } from "@/components/vtt/vtt-sheet-drawer";
 import { VTTStudioImport } from "@/components/vtt/vtt-studio-import";
@@ -47,6 +48,7 @@ import { useRPGStore } from "@/lib/store";
 import { getSupabase } from "@/lib/supabase";
 import { playPingAudio } from "@/lib/vtt/audio";
 import { CAMERA_PULL_MS, resolveCameraPull } from "@/lib/vtt/camera-pull";
+import { canViewCampaign3D } from "@/lib/vtt/campaign-3d";
 import {
 	characterSheetOwnsHp,
 	saveLinkedCharacterHp,
@@ -195,6 +197,8 @@ function VTTSession() {
 			: (new URLSearchParams(window.location.search).get("studio") ??
 				pendingStudioDraft(campaignId)),
 	);
+	const [sceneIn3D, setSceneIn3D] = useState<string | null>(null);
+	const activeTableTool = useVTTStore((s) => s.activeTool);
 	function closeStudioImport() {
 		setStudioImportId(null);
 		forgetStudioDraft(campaignId);
@@ -1370,6 +1374,9 @@ function VTTSession() {
 			campaign_id: campaignId,
 			name: sceneData.name || "Nova Cena",
 			map_image_url: sceneData.mapImageUrl || null,
+			...(sceneData.studioEnvironment
+				? { studio_environment: sceneData.studioEnvironment }
+				: {}),
 			grid_type: sceneData.gridType || "square",
 			grid_size: sceneData.gridSize || 70,
 			grid_scale_distance: sceneData.gridScaleDistance || 1.5,
@@ -1664,7 +1671,18 @@ function VTTSession() {
 		if (error || !data?.length)
 			throw new Error("Não foi possível salvar a cena.");
 		if (!sceneSession.isLive()) return false;
-		updateScene(sceneId, updates);
+		const original = useVTTStore
+			.getState()
+			.scenes.find(({ id }) => id === sceneId);
+		const changedMap =
+			(updates.mapImageUrl !== undefined &&
+				updates.mapImageUrl !== original?.mapImageUrl) ||
+			(updates.width !== undefined && updates.width !== original?.width) ||
+			(updates.height !== undefined && updates.height !== original?.height);
+		updateScene(
+			sceneId,
+			changedMap ? { ...updates, studioEnvironment: null } : updates,
+		);
 		return true;
 	};
 
@@ -1692,6 +1710,7 @@ function VTTSession() {
 			);
 		updateScene(sceneId, {
 			mapImageUrl: map.url,
+			studioEnvironment: null,
 			width: map.width,
 			height: map.height,
 		});
@@ -2201,6 +2220,12 @@ function VTTSession() {
 	const currentActiveScene =
 		scenes.find((s) => s.id === activeSceneId && s.campaignId === campaignId) ||
 		null;
+	const canUse3D =
+		currentActiveScene && canViewCampaign3D(currentActiveScene, isGM);
+	const show3D =
+		canUse3D &&
+		sceneIn3D === currentActiveScene.id &&
+		(activeTableTool === "select" || activeTableTool === "pan");
 	const activeTokenForMenu =
 		tokens.find(
 			(t) =>
@@ -2324,6 +2349,17 @@ function VTTSession() {
 					<p className="max-w-sm text-sm text-muted-foreground">{loadError}</p>
 					<Button onClick={() => void fetchScenes()}>Tentar novamente</Button>
 				</div>
+			) : currentActiveScene && show3D ? (
+				<VTTScene3D
+					key={currentActiveScene.id}
+					scene={currentActiveScene}
+					userId={user?.id}
+					authorName={user ? roomDisplayName(user) : null}
+					characterOwners={characterOwners}
+					avatars={tokenAvatars}
+					onUpdateToken={handleUpdateToken}
+					onBroadcastMove={handleBroadcastDragBatch}
+				/>
 			) : currentActiveScene ? (
 				<VTTCanvas
 					characterOwners={characterOwners}
@@ -2374,6 +2410,22 @@ function VTTSession() {
 				<div className="absolute inset-0 flex items-center justify-center text-muted-foreground">
 					<Sparkles className="h-8 w-8 text-primary animate-spin" />
 				</div>
+			)}
+
+			{canUse3D && currentActiveScene && !loadError && !mobileSheetOpen && (
+				<Button
+					type="button"
+					variant="secondary"
+					size="touch"
+					className="absolute bottom-4 left-1/2 z-20 -translate-x-1/2 border border-border/70 shadow-md"
+					aria-pressed={Boolean(show3D)}
+					onClick={() => {
+						setSceneIn3D(show3D ? null : currentActiveScene.id);
+						if (!show3D) useVTTStore.getState().setActiveTool("select");
+					}}
+				>
+					{show3D ? "Voltar à planta" : "Vista 3D"}
+				</Button>
 			)}
 
 			{/* Right Campaign Roster Drawer (Characters & Bestiary) */}

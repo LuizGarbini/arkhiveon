@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { blocksMovement, type WallPoint } from "@/lib/vtt/walls";
+import { cn } from "@/lib/utils";
+import type { VTTWall, WallPoint } from "@/lib/vtt/walls";
 import { mountCryptEnvironment } from "./studio-crypt-environment";
 import type { StudioBoardCue } from "./studio-encounter-panel";
 import type { StudioTableScene } from "./studio-table-model";
@@ -13,6 +14,7 @@ type BoardState = {
 	defeated?: readonly string[];
 	onPoint: (point: WallPoint) => void;
 	onToken: (id: string) => void;
+	className?: string;
 };
 type CameraPose = {
 	position: THREE.Vector3;
@@ -125,8 +127,8 @@ function mountBoard(
 		table.theme === "crypt"
 			? mountCryptEnvironment(scene, table, project)
 			: null;
+	const flatDoors = new Map<string, THREE.Object3D>();
 	for (const wall of crypt ? [] : table.walls) {
-		if (!blocksMovement(wall)) continue;
 		const dx = x(wall.x2) - x(wall.x1);
 		const dz = z(wall.y2) - z(wall.y1);
 		const isDoor = wall.kind === "door";
@@ -146,8 +148,11 @@ function mountBoard(
 		block.castShadow = true;
 		block.receiveShadow = true;
 		scene.add(block);
+		if (isDoor) flatDoors.set(wall.id, block);
 	}
 	const tokens = new Map<string, THREE.Group>();
+	const portraits = new Map<string, { url: string; sprite: THREE.Sprite }>();
+	const portraitLoader = new THREE.TextureLoader();
 	const motion = new Map<
 		string,
 		{ start: THREE.Vector3; end: THREE.Vector3; at: number }
@@ -190,6 +195,10 @@ function mountBoard(
 	let frame = 0;
 	let visible = true;
 	let lastPaint = 0;
+	const swinging = new Map<
+		THREE.Group,
+		{ from: number; to: number; started: number }
+	>();
 	const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 	function updateEffect(time: number) {
 		const cue = current?.cue;
@@ -216,12 +225,68 @@ function mountBoard(
 	function paint() {
 		if (!disposed) renderer.render(scene, camera);
 	}
+	function removePortrait(id: string) {
+		const portrait = portraits.get(id);
+		if (!portrait) return;
+		const { sprite } = portrait;
+		sprite.removeFromParent();
+		sprite.material.map?.dispose();
+		sprite.material.dispose();
+		portraits.delete(id);
+	}
+	function setPortrait(id: string, group: THREE.Group, url?: string) {
+		if (portraits.get(id)?.url === url) return;
+		removePortrait(id);
+		if (!url) return;
+		const sprite = new THREE.Sprite(
+			new THREE.SpriteMaterial({ depthWrite: false, toneMapped: false }),
+		);
+		sprite.visible = false;
+		sprite.position.y = 0.63;
+		sprite.scale.setScalar(0.58);
+		group.add(sprite);
+		portraits.set(id, { url, sprite });
+		portraitLoader.load(url, (source) => {
+			if (disposed || portraits.get(id)?.sprite !== sprite) {
+				source.dispose();
+				return;
+			}
+			const image = source.image as HTMLImageElement;
+			const size = Math.min(image.width, image.height);
+			const canvas = document.createElement("canvas");
+			canvas.width = canvas.height = 128;
+			const ctx = canvas.getContext("2d");
+			if (ctx && size > 0) {
+				ctx.beginPath();
+				ctx.arc(64, 64, 63, 0, Math.PI * 2);
+				ctx.clip();
+				ctx.drawImage(
+					image,
+					(image.width - size) / 2,
+					(image.height - size) / 2,
+					size,
+					size,
+					0,
+					0,
+					128,
+					128,
+				);
+				const map = new THREE.CanvasTexture(canvas);
+				map.colorSpace = THREE.SRGBColorSpace;
+				sprite.material.map = map;
+				sprite.material.needsUpdate = true;
+				sprite.visible = true;
+				paint();
+			}
+			source.dispose();
+		});
+	}
 	function animate(time: number) {
 		frame = 0;
 		if (disposed || !visible) return;
 		if (time - lastPaint > 31) {
 			lastPaint = time;
-			if (motion.size) renderer.shadowMap.needsUpdate = true;
+			if (motion.size || swinging.size) renderer.shadowMap.needsUpdate = true;
 			for (const [id, move] of motion) {
 				const progress = Math.min(1, Math.max(0, (time - move.at) / 160));
 				tokens
@@ -232,6 +297,15 @@ function mountBoard(
 						THREE.MathUtils.smoothstep(progress, 0, 1),
 					);
 				if (progress === 1) motion.delete(id);
+			}
+			for (const [gate, { from, to, started }] of swinging) {
+				const progress = Math.min(1, Math.max(0, (time - started) / 180));
+				gate.rotation.y = THREE.MathUtils.lerp(
+					from,
+					to,
+					THREE.MathUtils.smoothstep(progress, 0, 1),
+				);
+				if (progress === 1) swinging.delete(gate);
 			}
 			crypt?.update(time / 1000);
 			updateEffect(time);
@@ -277,11 +351,30 @@ function mountBoard(
 				},
 			);
 	function update(state: BoardState) {
+		const previousWalls = current?.scene.walls;
 		const oldCue = current?.cue;
 		current = state;
+		if (state.scene.walls !== previousWalls) {
+			for (const wall of state.scene.walls) {
+				if (wall.kind !== "door") continue;
+				const flat = flatDoors.get(wall.id);
+				if (flat) flat.visible = !wall.isOpen;
+				const gate = crypt?.doors.get(wall.id);
+				if (!gate) continue;
+				const angle = wall.isOpen ? Math.PI * 0.48 : 0;
+				if (!previousWalls || reducedMotion) gate.rotation.y = angle;
+				else if ((swinging.get(gate)?.to ?? gate.rotation.y) !== angle)
+					swinging.set(gate, {
+						from: gate.rotation.y,
+						to: angle,
+						started: performance.now(),
+					});
+			}
+		}
 		for (const [id, group] of tokens) {
 			if (state.scene.tokens.some((token) => token.id === id)) continue;
 			group.removeFromParent();
+			removePortrait(id);
 			tokens.delete(id);
 			motion.delete(id);
 		}
@@ -314,15 +407,22 @@ function mountBoard(
 					});
 			}
 			group.visible = !state.defeated?.includes(token.id);
+			if (token.sizeCells !== undefined) {
+				group.scale.setScalar(
+					Math.max(0.24, table.cell * scale * token.sizeCells),
+				);
+			}
+			setPortrait(token.id, group, token.portrait);
 			const material =
 				token.id === state.selected
 					? active
-					: token.id === "scout"
+					: token.id === "scout" || token.portrait
 						? hero
 						: enemy;
 			group.traverse((child) => {
 				if (child instanceof THREE.Mesh) child.material = material;
 			});
+			if (token.viewerHidden) group.scale.multiplyScalar(0.82);
 		}
 		const cue = state.cue;
 		if (!cue) {
@@ -441,6 +541,7 @@ function mountBoard(
 			renderer.domElement.removeEventListener("pointerdown", pointerDown);
 			renderer.domElement.removeEventListener("pointerup", pointerUp);
 			crypt?.dispose();
+			for (const id of portraits.keys()) removePortrait(id);
 			[
 				mapGeometry,
 				blockGeometry,
@@ -477,6 +578,15 @@ export default function StudioTable3D(state: BoardState) {
 	const [failed, setFailed] = useState(false);
 	const { title, theme, image, width, height, top, bottom, cell, walls } =
 		state.scene;
+	// Uma porta muda de pose sem recriar a câmera, o piso ou o contexto WebGL.
+	const layoutKey = useMemo(
+		() => JSON.stringify(walls.map(({ isOpen: _, ...wall }) => wall)),
+		[walls],
+	);
+	const layoutWalls = useMemo(
+		() => JSON.parse(layoutKey) as VTTWall[],
+		[layoutKey],
+	);
 	const map = useMemo(
 		() => ({
 			title,
@@ -487,10 +597,10 @@ export default function StudioTable3D(state: BoardState) {
 			top,
 			bottom,
 			cell,
-			walls,
+			walls: layoutWalls,
 			tokens: [],
 		}),
-		[title, theme, image, width, height, top, bottom, cell, walls],
+		[title, theme, image, width, height, top, bottom, cell, layoutWalls],
 	);
 	useEffect(() => {
 		if (!host.current || failed) return;
@@ -514,13 +624,21 @@ export default function StudioTable3D(state: BoardState) {
 		board.current?.update(state);
 	}, [state]);
 	return failed ? (
-		<output className="grid min-h-48 place-items-center rounded-xl border border-border/70 bg-card p-5 text-muted-foreground">
+		<output
+			className={cn(
+				"grid min-h-48 place-items-center rounded-xl border border-border/70 bg-card p-5 text-muted-foreground",
+				state.className,
+			)}
+		>
 			Visualização 3D indisponível. Volte à planta para continuar.
 		</output>
 	) : (
 		<div
 			ref={host}
-			className="h-[clamp(15rem,50dvh,35rem)] overflow-hidden rounded-xl border border-border/70 bg-background"
+			className={cn(
+				"h-[clamp(15rem,50dvh,35rem)] overflow-hidden rounded-xl border border-border/70 bg-background",
+				state.className,
+			)}
 			role="img"
 			aria-label="Mapa 3D com as paredes, portas e tokens da planta"
 		/>

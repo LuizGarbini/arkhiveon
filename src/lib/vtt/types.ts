@@ -10,6 +10,7 @@ export interface VTTScene {
 	campaignId: string;
 	name: string;
 	mapImageUrl?: string | null;
+	studioEnvironment?: "crypt" | null;
 	gridType: VTTGridType;
 	gridSize: number;
 	gridColor: string;

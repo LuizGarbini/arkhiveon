@@ -8,6 +8,7 @@ export type StudioDraft = {
 	width: number;
 	height: number;
 	grid: { size: number; visible: boolean };
+	environment?: "crypt";
 	walls: VTTWall[];
 	uploaded?: { url: string; width: number; height: number };
 };

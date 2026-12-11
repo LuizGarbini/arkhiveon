@@ -273,7 +273,9 @@ export function mountCryptEnvironment(
 	}
 	laySlabs(floorSlabs, false);
 
-	function gate(arch: THREE.Group, length: number, open: boolean) {
+	const doors = new Map<string, THREE.Group>();
+
+	function gate(arch: THREE.Group, length: number) {
 		const jamb = Math.min(0.24 * cellSize, length * 0.2);
 		const height = 1.48 * cellSize;
 		const opening = length - jamb * 2;
@@ -359,7 +361,6 @@ export function mountCryptEnvironment(
 		}
 		const door = new THREE.Group();
 		door.position.x = -opening / 2;
-		door.rotation.y = open ? Math.PI * 0.48 : 0;
 		arch.add(door);
 		mesh(
 			door,
@@ -431,6 +432,7 @@ export function mountCryptEnvironment(
 			0.22 * cellSize,
 			0.044 * cellSize,
 		);
+		return door;
 	}
 
 	for (const wall of table.walls) {
@@ -446,7 +448,7 @@ export function mountCryptEnvironment(
 			arch.position.copy(midpoint);
 			arch.rotation.y = angle;
 			environment.add(arch);
-			gate(arch, length, Boolean(wall.isOpen));
+			doors.set(wall.id, gate(arch, length));
 			continue;
 		}
 		const rows = 5;
@@ -980,6 +982,7 @@ export function mountCryptEnvironment(
 	altar.add(accent);
 
 	return {
+		doors,
 		update(time: number) {
 			for (const { root, wisp, core, light, pool, phase, size } of flames) {
 				const pulse =

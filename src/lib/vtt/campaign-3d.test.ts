@@ -1,0 +1,151 @@
+import { describe, expect, it } from "vitest";
+import {
+	campaign3DBoard,
+	campaign3DTokens,
+	canViewCampaign3D,
+	planCampaign3DMove,
+} from "./campaign-3d";
+import type { VTTScene, VTTToken } from "./types";
+import type { VTTWall } from "./walls";
+
+const scene: VTTScene = {
+	id: "crypt",
+	campaignId: "campaign",
+	name: "Cripta",
+	mapImageUrl: "https://example.com/map.webp",
+	studioEnvironment: "crypt",
+	gridType: "square",
+	gridSize: 80,
+	gridColor: "#ffffff",
+	gridOpacity: 0.2,
+	gridScaleDistance: 1.5,
+	gridScaleUnit: "m",
+	gridOffsetX: 0,
+	gridOffsetY: 0,
+	mapScale: 1,
+	width: 1920,
+	height: 1280,
+	fogEnabled: false,
+	fogExploration: true,
+	isActive: true,
+	orderIndex: 0,
+};
+
+const token: VTTToken = {
+	id: "hero",
+	sceneId: "crypt",
+	name: "Batedora",
+	x: 40,
+	y: 40,
+	layer: "token",
+	sizeCells: 1,
+	rotation: 0,
+	elevation: 0,
+	conditions: [],
+	auras: [],
+	visionRange: 0,
+	isLocked: false,
+	isHidden: false,
+	controlledBy: ["player"],
+};
+const door: VTTWall = {
+	id: "door",
+	sceneId: "crypt",
+	kind: "door",
+	x1: 80,
+	x2: 80,
+	y1: 0,
+	y2: 160,
+};
+const input = {
+	scene,
+	token,
+	point: { x: 130, y: 40 },
+	walls: [door],
+	wallsReady: true,
+	userId: "player",
+	isGM: false,
+	isCoGM: false,
+	characterOwners: [],
+};
+
+describe("vista 3D da campanha", () => {
+	it("mantém coordenadas e escala quando a cena é ampliada", () => {
+		const scaled = { ...scene, mapScale: 2 };
+		const board = campaign3DBoard(
+			scaled,
+			[door, { ...door, id: "other", sceneId: "other" }],
+			false,
+		);
+		expect(board).toMatchObject({
+			width: 3840,
+			bottom: 2560,
+			cell: 160,
+			theme: "crypt",
+			walls: [door],
+		});
+	});
+
+	it("mantém a planta para o jogador se o mestre ativar a névoa", () => {
+		expect(canViewCampaign3D({ ...scene, fogEnabled: true }, false)).toBe(
+			false,
+		);
+		expect(canViewCampaign3D({ ...scene, fogEnabled: true }, true)).toBe(true);
+		expect(canViewCampaign3D({ ...scene, isActive: false }, false)).toBe(false);
+		expect(
+			campaign3DTokens(
+				{
+					...scene,
+					fogEnabled: true,
+				},
+				[token],
+				false,
+				new Map(),
+			),
+		).toEqual([]);
+	});
+
+	it("respeita tokens secretos e a resolução de fotos da mesa", () => {
+		const linked = {
+			...token,
+			characterId: "character",
+			avatarUrl: "https://example.com/private.png",
+		};
+		const visible = campaign3DTokens(
+			scene,
+			[
+				linked,
+				{ ...token, id: "gm", layer: "gm" },
+				{ ...token, id: "hidden", isHidden: true },
+				{ ...token, id: "other", sceneId: "other" },
+			],
+			false,
+			new Map([["hero", null]]),
+		);
+		expect(visible).toHaveLength(1);
+		expect(visible[0]).toMatchObject({
+			id: "hero",
+			point: { x: 40, y: 40 },
+			portrait: undefined,
+		});
+	});
+
+	it("encaixa na grade, respeita a porta e impede movimento sem controle", () => {
+		expect(planCampaign3DMove(input)).toContain("porta");
+		expect(
+			planCampaign3DMove({ ...input, walls: [{ ...door, isOpen: true }] }),
+		).toEqual({
+			position: { x: 120, y: 40 },
+			rotation: 90,
+		});
+		expect(planCampaign3DMove({ ...input, userId: "another" })).toContain(
+			"não controla",
+		);
+		expect(planCampaign3DMove({ ...input, wallsReady: false })).toContain(
+			"carregamento",
+		);
+		expect(
+			planCampaign3DMove({ ...input, point: { x: 2200, y: 40 } }),
+		).toContain("dentro do mapa");
+	});
+});

@@ -8,14 +8,14 @@ import { studioMapWalls, studioSceneGrid } from "./studio-campaign-geometry";
 import type { StudioMap } from "./studio-model";
 import type { StudioTableScene } from "./studio-table-model";
 
-type DraftContent = Pick<StudioDraft, "name" | "grid"> & {
+type DraftContent = Pick<StudioDraft, "name" | "grid" | "environment"> & {
 	canvas: HTMLCanvasElement;
 	walls: Omit<StudioDraft["walls"][number], "id" | "sceneId">[];
 };
 
 async function sendDraft(
 	campaignId: string,
-	{ name, canvas, grid, walls }: DraftContent,
+	{ name, canvas, grid, walls, environment }: DraftContent,
 ) {
 	const blob = await new Promise<Blob>((resolve, reject) => {
 		canvas.toBlob(
@@ -33,6 +33,7 @@ async function sendDraft(
 		campaignId,
 		name,
 		grid,
+		environment,
 		width: canvas.width,
 		height: canvas.height,
 		file: new File([blob], `${name}.webp`, { type: blob.type }),
@@ -96,6 +97,7 @@ export async function sendStudioTable(
 	const sy = canvas.height / (scene.bottom - scene.top);
 	await sendDraft(campaignId, {
 		name: scene.title,
+		environment: scene.theme,
 		canvas,
 		grid: studioSceneGrid(
 			canvas.width,

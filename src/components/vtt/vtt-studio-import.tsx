@@ -81,6 +81,7 @@ export function VTTStudioImport({
 				id: draft.id,
 				name: name.trim() || draft.name,
 				mapImageUrl: map.url,
+				...(draft.environment ? { studioEnvironment: draft.environment } : {}),
 				width: map.width,
 				height: map.height,
 				gridType: draft.grid.visible ? "square" : "none",

@@ -1341,6 +1341,7 @@ export type Database = {
 					id: string;
 					is_active: boolean;
 					map_image_url: string | null;
+					studio_environment: string | null;
 					map_scale: number;
 					name: string;
 					order_index: number;
@@ -1368,6 +1369,7 @@ export type Database = {
 					id?: string;
 					is_active?: boolean;
 					map_image_url?: string | null;
+					studio_environment?: string | null;
 					map_scale?: number;
 					name?: string;
 					order_index?: number;
@@ -1395,6 +1397,7 @@ export type Database = {
 					id?: string;
 					is_active?: boolean;
 					map_image_url?: string | null;
+					studio_environment?: string | null;
 					map_scale?: number;
 					name?: string;
 					order_index?: number;

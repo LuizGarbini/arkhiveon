@@ -19,6 +19,7 @@ export function mapSceneRow(
 		campaignId: row.campaign_id,
 		name: row.name,
 		mapImageUrl: row.map_image_url,
+		studioEnvironment: row.studio_environment === "crypt" ? "crypt" : null,
 		gridType: row.grid_type as VTTGridType,
 		gridSize: row.grid_size,
 		gridColor: row.grid_color,

@@ -9,7 +9,14 @@ import {
 import cryptMap from "./crypt-table-map.webp";
 import towerMap from "./night-blades-cc0.jpg";
 
-export type StudioToken = { id: string; name: string; point: WallPoint };
+export type StudioToken = {
+	id: string;
+	name: string;
+	point: WallPoint;
+	portrait?: string;
+	sizeCells?: number;
+	viewerHidden?: boolean;
+};
 export type StudioTableScene = {
 	title: string;
 	theme?: "crypt";

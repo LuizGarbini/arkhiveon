@@ -27,6 +27,7 @@ const mock = vi.hoisted(() => ({
 	holdTokenRead: false,
 	tokenAnswers: [] as ((v: unknown) => void)[],
 	viewer: false,
+	mapImage: null as string | null,
 	remoteGrid: 70,
 	remoteFog: null as Record<string, unknown> | null,
 	receiveScene: null as ((payload: unknown) => void) | null,
@@ -47,6 +48,9 @@ const viewerCampaigns = [
 	{ id: "campaign", ownerId: "owner", myRole: "viewer" },
 ];
 vi.mock("@/components/vtt/vtt-canvas", () => ({ VTTCanvas: () => null }));
+vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
+	default: () => <output>Tabuleiro 3D de campanha</output>,
+}));
 vi.mock("@/components/vtt/vtt-ai-chat", () => ({ VTTAiChat: () => null }));
 vi.mock("@/components/vtt/vtt-combat-panel", () => ({
 	VTTCombatPanel: () => null,
@@ -77,7 +81,7 @@ function row(id: string) {
 		id,
 		campaign_id: "campaign",
 		name: id,
-		map_image_url: null,
+		map_image_url: mock.mapImage,
 		grid_type: "square",
 		grid_size: mock.remoteGrid,
 		grid_color: "#ffffff",
@@ -194,6 +198,7 @@ beforeEach(() => {
 	mock.holdTokenRead = false;
 	mock.tokenAnswers = [];
 	mock.viewer = false;
+	mock.mapImage = null;
 	mock.remoteGrid = 70;
 	mock.remoteFog = null;
 	mock.receiveScene = null;
@@ -209,6 +214,31 @@ beforeEach(() => {
 	});
 });
 afterEach(cleanup);
+it("volta à planta quando a névoa é ativada pelo mestre durante a vista 3D", async () => {
+	mock.viewer = true;
+	mock.mapImage = "https://example.com/map.webp";
+	render(
+		<ToastProvider>
+			<Page />
+		</ToastProvider>,
+	);
+	fireEvent.click(await screen.findByRole("button", { name: "Vista 3D" }));
+	expect(await screen.findByText("Tabuleiro 3D de campanha")).toBeTruthy();
+	await act(async () => {
+		mock.receiveScene?.({
+			eventType: "UPDATE",
+			new: {
+				...row("a"),
+				fog_enabled: true,
+				updated_at: "2026-12-10T22:00:00Z",
+			},
+		});
+	});
+	await waitFor(() =>
+		expect(screen.queryByText("Tabuleiro 3D de campanha")).toBeNull(),
+	);
+	expect(screen.queryByRole("button", { name: "Vista 3D" })).toBeNull();
+});
 it("aplica o ajuste do mestre assim que o evento chega ao jogador", async () => {
 	mock.viewer = true;
 	await act(async () => {
