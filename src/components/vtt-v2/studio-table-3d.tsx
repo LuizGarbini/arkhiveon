@@ -34,6 +34,10 @@ import {
 	type StudioMovePreview,
 } from "./studio-move-preview";
 import { insideCamera, mountStudioPings } from "./studio-pings";
+import {
+	createStudioRenderLoop,
+	type StudioCadence,
+} from "./studio-render-loop";
 import { mountStudioRulers, type StudioRuler } from "./studio-rulers";
 import { mountStudioSceneLights } from "./studio-scene-lights";
 import type { StudioTableScene } from "./studio-table-model";
@@ -165,9 +169,7 @@ function mountBoard(
 		project,
 		table.cell * scale,
 	);
-	const vitals = mountStudioTokenVitals(host, () => {
-		if (visible) paint();
-	});
+	const vitals = mountStudioTokenVitals(host, () => renderLoop.invalidate());
 	const statuses = mountStudioTokenStatus();
 	const movePreview = mountStudioMovePreview(
 		scene,
@@ -307,9 +309,9 @@ function mountBoard(
 	let fog: ReturnType<typeof mountStudioFog> = null;
 	let effectStarted = 0;
 	let showImpact = false;
-	let frame = 0;
 	let visible = true;
-	let lastPaint = 0;
+	let inViewport = true;
+	let cutawayNeedsAim = true;
 	let discoveryPose = 0;
 	let discoveryMotion: { from: number; to: number; at: number } | null = null;
 	const swinging = new Map<
@@ -390,17 +392,13 @@ function mountBoard(
 			);
 		cutaway.aim(towardCamera, targets);
 	}
-	function paintCutaway() {
-		aimCutaway();
-		if (cutaway.tick(performance.now(), reducedMotion))
-			renderer.shadowMap.needsUpdate = true;
-		paint();
-		requestPaint();
+	function invalidateCutaway() {
+		cutawayNeedsAim = true;
+		renderLoop.invalidate();
 	}
 	function focusPoint(point: WallPoint) {
-		if (cameraPan.focus(project(point), performance.now(), !reducedMotion))
-			paintCutaway();
-		else requestPaint();
+		cameraPan.focus(project(point), performance.now(), !reducedMotion);
+		invalidateCutaway();
 	}
 	function removePortrait(id: string) {
 		const portrait = portraits.get(id);
@@ -454,89 +452,101 @@ function mountBoard(
 				sprite.material.map = map;
 				sprite.material.needsUpdate = true;
 				sprite.visible = true;
-				paint();
+				renderLoop.invalidate();
 			}
 			source.dispose();
 		});
 	}
-	function animate(time: number) {
-		frame = 0;
-		if (disposed || !visible) return;
-		if (cameraPan.active || vitals.impactAnimating || time - lastPaint > 31) {
-			lastPaint = time;
-			const moved = motion.size > 0;
-			const cameraMoved = cameraPan.tick(time);
-			const lidsMoved = furniture?.tick(time);
-			if (moved || swinging.size || lidsMoved)
-				renderer.shadowMap.needsUpdate = true;
-			for (const [id, move] of motion) {
-				const progress = Math.min(
-					1,
-					Math.max(0, (time - move.at) / move.duration),
-				);
-				const pose = tokens.get(id)?.position;
-				if (pose) {
-					const eased = THREE.MathUtils.smoothstep(progress, 0, 1);
-					if (move.curve) pose.copy(move.curve.getPoint(eased));
-					else pose.lerpVectors(move.start, move.end, eased);
-				}
-				if (progress === 1) motion.delete(id);
+	function renderFrame(time: number) {
+		const moved = motion.size > 0;
+		const cameraMoved = cameraPan.tick(time);
+		const lidsMoved = furniture?.tick(time);
+		if (moved || swinging.size || lidsMoved)
+			renderer.shadowMap.needsUpdate = true;
+		for (const [id, move] of motion) {
+			const progress = Math.min(
+				1,
+				Math.max(0, (time - move.at) / move.duration),
+			);
+			const pose = tokens.get(id)?.position;
+			if (pose) {
+				const eased = THREE.MathUtils.smoothstep(progress, 0, 1);
+				if (move.curve) pose.copy(move.curve.getPoint(eased));
+				else pose.lerpVectors(move.start, move.end, eased);
 			}
-			for (const [gate, { from, to, started }] of swinging) {
-				const progress = Math.min(1, Math.max(0, (time - started) / 180));
-				gate.rotation.y = THREE.MathUtils.lerp(
-					from,
-					to,
-					THREE.MathUtils.smoothstep(progress, 0, 1),
-				);
-				if (progress === 1) swinging.delete(gate);
-			}
-			if (moved || cameraMoved) aimCutaway();
-			if (cutaway.tick(time, false)) renderer.shadowMap.needsUpdate = true;
-			if (discoveryMotion && environment) {
-				const { from, to, at } = discoveryMotion;
-				const progress = Math.min(1, (time - at) / 480);
-				discoveryPose = THREE.MathUtils.lerp(
-					from,
-					to,
-					THREE.MathUtils.smoothstep(progress, 0, 1),
-				);
-				environment.poseDiscovery(discoveryPose);
-				renderer.shadowMap.needsUpdate = true;
-				if (progress === 1) discoveryMotion = null;
-			}
+			if (progress === 1) motion.delete(id);
+		}
+		for (const [gate, { from, to, started }] of swinging) {
+			const progress = Math.min(1, Math.max(0, (time - started) / 180));
+			gate.rotation.y = THREE.MathUtils.lerp(
+				from,
+				to,
+				THREE.MathUtils.smoothstep(progress, 0, 1),
+			);
+			if (progress === 1) swinging.delete(gate);
+		}
+		if (moved || cameraMoved || cutawayNeedsAim) {
+			cutawayNeedsAim = false;
+			aimCutaway();
+		}
+		if (cutaway.tick(time, reducedMotion))
+			renderer.shadowMap.needsUpdate = true;
+		if (discoveryMotion && environment) {
+			const { from, to, at } = discoveryMotion;
+			const progress = Math.min(1, (time - at) / 480);
+			discoveryPose = THREE.MathUtils.lerp(
+				from,
+				to,
+				THREE.MathUtils.smoothstep(progress, 0, 1),
+			);
+			environment.poseDiscovery(discoveryPose);
+			renderer.shadowMap.needsUpdate = true;
+			if (progress === 1) discoveryMotion = null;
+		}
+		if (!reducedMotion) {
 			environment?.update(time / 1000);
 			atmosphere?.update(time / 1000, renderer.getPixelRatio());
 			updateEffect(time);
 			studioAreas.tick(time);
 			sceneLights.tick(time / 1000);
 			vitals.tick(time);
-			paint();
 		}
-		requestPaint();
+		paint();
 	}
-	function requestPaint() {
-		if (
-			!reducedMotion &&
-			visible &&
-			(environment ||
-				cameraPan.active ||
-				swinging.size ||
-				furniture?.animating ||
-				showImpact ||
-				motion.size ||
-				studioAreas.animating ||
-				vitals.animating ||
-				sceneLights.animating ||
-				cutaway.animating) &&
-			!frame
-		)
-			frame = requestAnimationFrame(animate);
+
+	function cadence(): StudioCadence {
+		if (reducedMotion) return "idle";
+		if (cameraPan.active || vitals.impactAnimating || motion.size)
+			return "interactive";
+		return environment ||
+			swinging.size ||
+			furniture?.animating ||
+			showImpact ||
+			studioAreas.animating ||
+			vitals.animating ||
+			sceneLights.animating ||
+			cutaway.animating ||
+			discoveryMotion
+			? "ambient"
+			: "idle";
+	}
+
+	const renderLoop = createStudioRenderLoop({
+		request: (callback) => requestAnimationFrame(callback),
+		cancel: (frame) => cancelAnimationFrame(frame),
+		cadence,
+		render: renderFrame,
+	});
+	function syncVisibility() {
+		visible = inViewport && !document.hidden;
+		renderLoop.setVisible(visible);
 	}
 	const visibility = new IntersectionObserver(([entry]) => {
-		visible = entry.isIntersecting;
-		if (visible) requestPaint();
+		inViewport = entry.isIntersecting;
+		syncVisibility();
 	});
+	document.addEventListener("visibilitychange", syncVisibility);
+	syncVisibility();
 	visibility.observe(host);
 	environment?.update(0);
 	atmosphere?.update(0, renderer.getPixelRatio());
@@ -555,7 +565,7 @@ function mountBoard(
 					texture.offset.y = 1 - table.bottom / table.height;
 					ground.map = texture;
 					ground.needsUpdate = true;
-					paint();
+					renderLoop.invalidate();
 				},
 				undefined,
 				() => {
@@ -563,18 +573,39 @@ function mountBoard(
 				},
 			);
 	function update(state: BoardState) {
-		const previousFocus = current?.focusTurn;
+		const previous = current;
+		const previousFocus = previous?.focusTurn;
 		const nextFocus = state.focusTurn;
+		const wallsChanged = state.scene.walls !== previous?.scene.walls;
+		const fogChanged = state.fog !== previous?.fog;
+		const chestStateChanged = state.openChests !== previous?.openChests;
+		const lightsChanged = state.lights !== previous?.lights;
+		const discoveryPoseChanged =
+			Boolean(state.discoveryOpen) !== Boolean(previous?.discoveryOpen);
+		const tokensChanged = state.scene.tokens !== previous?.scene.tokens;
+		const tokenAppearanceChanged =
+			state.defeated !== previous?.defeated ||
+			state.selected !== previous?.selected ||
+			state.turnTokenId !== previous?.turnTokenId ||
+			state.attackTargetId !== previous?.attackTargetId;
+		let shadowChanged =
+			!previous ||
+			wallsChanged ||
+			lightsChanged ||
+			state.defeated !== previous?.defeated;
+		let aimChanged =
+			!previous || wallsChanged || state.defeated !== previous?.defeated;
+		const animationTime = performance.now();
 		if (previousFocus && !nextFocus) cameraPan.cancel();
-		if (state.openChests && state.openChests !== current?.openChests) {
+		if (chestStateChanged) {
 			const moved = furniture?.setOpenChests(
-				state.openChests,
-				performance.now(),
-				Boolean(current?.openChests) && !reducedMotion,
+				state.openChests ?? [],
+				animationTime,
+				Boolean(previous?.openChests) && !reducedMotion,
 			);
-			if (moved) renderer.shadowMap.needsUpdate = true;
+			shadowChanged ||= Boolean(moved);
 		}
-		if (state.fog !== current?.fog) {
+		if (fogChanged) {
 			if (state.fog) {
 				fog ??= mountStudioFog(
 					renderer,
@@ -597,8 +628,14 @@ function mountBoard(
 			}
 		}
 		const nextTactical = state.cameraMode === "tactical";
-		atmosphere?.setTactical(nextTactical);
-		tacticalGrid.update(state.tacticalGrid, nextTactical);
+		const tacticalChanged = nextTactical !== tactical;
+		if (tacticalChanged) atmosphere?.setTactical(nextTactical);
+		if (
+			!previous ||
+			tacticalChanged ||
+			state.tacticalGrid !== previous.tacticalGrid
+		)
+			tacticalGrid.update(state.tacticalGrid, nextTactical);
 		const pan = state.panMode || nextTactical;
 		controls.mouseButtons.LEFT = state.onMeasurePointer
 			? null
@@ -610,16 +647,13 @@ function mountBoard(
 			: pan
 				? THREE.TOUCH.PAN
 				: THREE.TOUCH.ROTATE;
-		const previousWalls = current?.scene.walls;
-		const oldCue = current?.cue;
+		const oldCue = previous?.cue;
 		const discoveryTarget = state.discoveryOpen ? 1 : 0;
-		if (
-			environment &&
-			Boolean(state.discoveryOpen) !== Boolean(current?.discoveryOpen)
-		) {
+		if (environment && discoveryPoseChanged) {
 			if (!current || reducedMotion) {
 				discoveryPose = discoveryTarget;
 				environment.poseDiscovery(discoveryPose);
+				shadowChanged = true;
 			} else {
 				discoveryMotion = {
 					from: discoveryPose,
@@ -630,12 +664,8 @@ function mountBoard(
 		}
 		if (state.rulers !== current?.rulers) rulers.update(state.rulers ?? []);
 		if (state.pings !== current?.pings) pings.update(state.pings ?? []);
-		if (state.lights !== current?.lights || state.scene.walls !== previousWalls)
-			sceneLights.update(
-				state.lights ?? [],
-				state.scene.walls,
-				state.scene.walls !== previousWalls,
-			);
+		if (lightsChanged || wallsChanged)
+			sceneLights.update(state.lights ?? [], state.scene.walls, wallsChanged);
 		if (state.ambientLight !== current?.ambientLight) {
 			const glow =
 				state.ambientLight === "dark"
@@ -649,14 +679,15 @@ function mountBoard(
 		if (state.movePreview !== current?.movePreview)
 			movePreview.update(state.movePreview ?? null);
 		current = state;
-		studioAreas.update(state.areas ?? [], performance.now(), reducedMotion);
-		if (state.scene.walls !== previousWalls) {
+		if (!previous || state.areas !== previous.areas)
+			studioAreas.update(state.areas ?? [], animationTime, reducedMotion);
+		if (wallsChanged) {
 			for (const wall of state.scene.walls) {
 				if (wall.kind !== "door") continue;
 				const gate = boardWalls.doors.get(wall.id);
 				if (!gate) continue;
 				const angle = wall.isOpen ? Math.PI * 0.48 : 0;
-				if (!previousWalls || reducedMotion) gate.rotation.y = angle;
+				if (!previous || reducedMotion) gate.rotation.y = angle;
 				else if ((swinging.get(gate)?.to ?? gate.rotation.y) !== angle)
 					swinging.set(gate, {
 						from: gate.rotation.y,
@@ -665,112 +696,125 @@ function mountBoard(
 					});
 			}
 		}
-		for (const [id, group] of tokens) {
-			if (state.scene.tokens.some((token) => token.id === id)) continue;
-			group.removeFromParent();
-			removePortrait(id);
-			vitals.remove(id);
-			statuses.remove(id);
-			tokens.delete(id);
-			motion.delete(id);
-		}
-		for (const token of state.scene.tokens) {
-			let group = tokens.get(token.id);
-			const destination = project(token.point);
-			destination.y = studioElevationInWorld(
-				token.elevation ?? 0,
-				(state.scene.elevationPxPerMeter ?? table.cell / 1.5) * scale,
-			);
-			if (!group) {
-				group = new THREE.Group();
-				const base = new THREE.Mesh(tokenGeometry, hero);
-				base.name = "token-body";
-				base.position.y = 0.15;
-				base.castShadow = true;
-				const pawn = new THREE.Mesh(crest, hero);
-				pawn.name = "token-body";
-				pawn.position.y = 0.51;
-				pawn.castShadow = true;
-				group.add(base, pawn);
-				const ring = new THREE.Mesh(turnGeometry, turnMaterial);
-				ring.name = "turn-ring";
-				ring.position.y = 0.15;
-				const targetRing = new THREE.Mesh(turnGeometry, targetMaterial);
-				targetRing.name = "attack-target-ring";
-				targetRing.position.y = 0.16;
-				targetRing.scale.setScalar(1.28);
-				targetRing.raycast = () => {};
-				group.add(ring, targetRing);
-				if (environment) group.scale.setScalar(1.28);
-				group.userData.tokenId = token.id;
-				tokens.set(token.id, group);
-				group.position.copy(destination);
-				scene.add(group);
-			} else {
-				const running = motion.get(token.id);
-				const newRoute =
-					token.travelPath && token.travelPath !== running?.route;
-				const travel =
-					!reducedMotion && newRoute
-						? studioTokenTravel(
-								token.travelPath,
-								group.position,
-								destination,
-								running?.end,
-								project,
-								table.cell * scale,
-							)
-						: null;
-				if (travel || !destination.equals(running?.end ?? group.position)) {
-					if (reducedMotion) group.position.copy(destination);
-					else
-						motion.set(token.id, {
-							start: group.position.clone(),
-							end: destination,
-							at: performance.now(),
-							duration: travel?.duration ?? 160,
-							curve: travel?.curve,
-							route: travel ? token.travelPath : undefined,
-						});
-				}
+		if (tokensChanged || tokenAppearanceChanged || fogChanged) {
+			const present = new Set(state.scene.tokens.map(({ id }) => id));
+			for (const [id, group] of tokens) {
+				if (present.has(id)) continue;
+				aimChanged = true;
+				shadowChanged = true;
+				group.removeFromParent();
+				removePortrait(id);
+				vitals.remove(id);
+				statuses.remove(id);
+				tokens.delete(id);
+				motion.delete(id);
 			}
-			group.visible = !state.defeated?.includes(token.id);
-			if (token.sizeCells !== undefined) {
-				group.scale.setScalar(
-					Math.max(0.24, table.cell * scale * token.sizeCells),
+			for (const token of state.scene.tokens) {
+				let group = tokens.get(token.id);
+				const destination = project(token.point);
+				destination.y = studioElevationInWorld(
+					token.elevation ?? 0,
+					(state.scene.elevationPxPerMeter ?? table.cell / 1.5) * scale,
+				);
+				if (!group) {
+					aimChanged = true;
+					shadowChanged = true;
+					group = new THREE.Group();
+					const base = new THREE.Mesh(tokenGeometry, hero);
+					base.name = "token-body";
+					base.position.y = 0.15;
+					base.castShadow = true;
+					const pawn = new THREE.Mesh(crest, hero);
+					pawn.name = "token-body";
+					pawn.position.y = 0.51;
+					pawn.castShadow = true;
+					group.add(base, pawn);
+					const ring = new THREE.Mesh(turnGeometry, turnMaterial);
+					ring.name = "turn-ring";
+					ring.position.y = 0.15;
+					const targetRing = new THREE.Mesh(turnGeometry, targetMaterial);
+					targetRing.name = "attack-target-ring";
+					targetRing.position.y = 0.16;
+					targetRing.scale.setScalar(1.28);
+					targetRing.raycast = () => {};
+					group.add(ring, targetRing);
+					group.userData.tokenId = token.id;
+					tokens.set(token.id, group);
+					group.position.copy(destination);
+					scene.add(group);
+				} else {
+					const running = motion.get(token.id);
+					const newRoute =
+						token.travelPath && token.travelPath !== running?.route;
+					const travel =
+						!reducedMotion && newRoute
+							? studioTokenTravel(
+									token.travelPath,
+									group.position,
+									destination,
+									running?.end,
+									project,
+									table.cell * scale,
+								)
+							: null;
+					if (travel || !destination.equals(running?.end ?? group.position)) {
+						if (reducedMotion) {
+							group.position.copy(destination);
+							shadowChanged = true;
+						} else
+							motion.set(token.id, {
+								start: group.position.clone(),
+								end: destination,
+								at: performance.now(),
+								duration: travel?.duration ?? 160,
+								curve: travel?.curve,
+								route: travel ? token.travelPath : undefined,
+							});
+					}
+				}
+				group.visible = !state.defeated?.includes(token.id);
+				const size =
+					(token.sizeCells === undefined
+						? environment
+							? 1.28
+							: 1
+						: Math.max(0.24, table.cell * scale * token.sizeCells)) *
+					(token.viewerHidden ? 0.82 : 1);
+				if (group.scale.x !== size) {
+					group.scale.setScalar(size);
+					aimChanged = true;
+					shadowChanged = true;
+				}
+				setPortrait(token.id, group, token.portrait);
+				const material =
+					token.id === state.selected
+						? active
+						: token.id === "scout" || token.portrait
+							? hero
+							: enemy;
+				group.traverse((child) => {
+					if (child.name === "turn-ring")
+						child.visible = token.id === state.turnTokenId;
+					else if (child.name === "attack-target-ring")
+						child.visible = token.id === state.attackTargetId;
+					else if (child.name === "token-body" && child instanceof THREE.Mesh)
+						child.material = material;
+				});
+				statuses.updateConditions(token.id, group, token.conditions);
+				if (destination.y > 0) statuses.ensureElevationGuide(token.id, group);
+				vitals.update(
+					token.id,
+					group,
+					group.visible ? token.vitals : undefined,
+					reducedMotion,
+					() =>
+						visible &&
+						!fog?.pointCovered({
+							x: token.point.x,
+							y: token.point.y - table.top,
+						}),
 				);
 			}
-			setPortrait(token.id, group, token.portrait);
-			const material =
-				token.id === state.selected
-					? active
-					: token.id === "scout" || token.portrait
-						? hero
-						: enemy;
-			group.traverse((child) => {
-				if (child.name === "turn-ring")
-					child.visible = token.id === state.turnTokenId;
-				else if (child.name === "attack-target-ring")
-					child.visible = token.id === state.attackTargetId;
-				else if (child.name === "token-body" && child instanceof THREE.Mesh)
-					child.material = material;
-			});
-			if (token.viewerHidden) group.scale.multiplyScalar(0.82);
-			statuses.updateConditions(token.id, group, token.conditions);
-			if (destination.y > 0) statuses.ensureElevationGuide(token.id, group);
-			vitals.update(
-				token.id,
-				group,
-				group.visible ? token.vitals : undefined,
-				reducedMotion,
-				() =>
-					visible &&
-					!document.hidden &&
-					!fog?.pointCovered({
-						x: token.point.x,
-						y: token.point.y - table.top,
-					}),
-			);
 		}
 		const cue = state.cue;
 		if (!cue) {
@@ -814,8 +858,8 @@ function mountBoard(
 			if (nextToken) focusPoint(nextToken.point);
 		}
 
-		renderer.shadowMap.needsUpdate = true;
-		if (nextTactical !== tactical) {
+		if (shadowChanged) renderer.shadowMap.needsUpdate = true;
+		if (tacticalChanged) {
 			if (nextTactical)
 				orbitOffset = camera.position.clone().sub(controls.target);
 			tactical = nextTactical;
@@ -826,9 +870,26 @@ function mountBoard(
 				.add(
 					tactical ? studioTacticalOffset(orbitOffset.length()) : orbitOffset,
 				);
-			if (controls.update()) return;
+			controls.update();
 		}
-		paintCutaway();
+		if (aimChanged || tacticalChanged) invalidateCutaway();
+		else if (
+			fogChanged ||
+			tokensChanged ||
+			shadowChanged ||
+			tokenAppearanceChanged ||
+			discoveryPoseChanged ||
+			chestStateChanged ||
+			state.cue !== oldCue ||
+			state.ambientLight !== previous?.ambientLight ||
+			state.rulers !== previous?.rulers ||
+			state.pings !== previous?.pings ||
+			state.areas !== previous?.areas ||
+			state.movePreview !== previous?.movePreview ||
+			state.discoveries !== previous?.discoveries ||
+			state.tacticalGrid !== previous?.tacticalGrid
+		)
+			renderLoop.invalidate();
 	}
 	const ray = new THREE.Raycaster();
 	const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -853,6 +914,7 @@ function mountBoard(
 	}
 	function readPointer(event: PointerEvent) {
 		const rect = renderer.domElement.getBoundingClientRect();
+		camera.updateMatrixWorld();
 		ray.setFromCamera(
 			new THREE.Vector2(
 				((event.clientX - rect.left) / rect.width) * 2 - 1,
@@ -967,11 +1029,11 @@ function mountBoard(
 		camera.updateProjectionMatrix();
 		renderer.setSize(host.clientWidth, host.clientHeight, false);
 		fog?.resize();
-		paint();
+		renderLoop.invalidate();
 	}
 	const observer = new ResizeObserver(resize);
 	observer.observe(host);
-	controls.addEventListener("change", paintCutaway);
+	controls.addEventListener("change", invalidateCutaway);
 	controls.addEventListener("start", cameraPan.cancel);
 	renderer.domElement.addEventListener("webglcontextlost", fail);
 	resize();
@@ -986,7 +1048,7 @@ function mountBoard(
 			if (next === camera.zoom) return;
 			camera.zoom = next;
 			camera.updateProjectionMatrix();
-			paintCutaway();
+			invalidateCutaway();
 		},
 		reframe() {
 			cameraPan.cancel();
@@ -1000,7 +1062,7 @@ function mountBoard(
 			}
 			camera.zoom = controls.zoom0;
 			camera.updateProjectionMatrix();
-			if (!controls.update()) paintCutaway();
+			if (!controls.update()) invalidateCutaway();
 		},
 		pointOnScreen(point) {
 			camera.updateMatrixWorld();
@@ -1027,10 +1089,11 @@ function mountBoard(
 				zoom: camera.zoom,
 			};
 			disposed = true;
-			cancelAnimationFrame(frame);
+			renderLoop.dispose();
+			document.removeEventListener("visibilitychange", syncVisibility);
 			visibility.disconnect();
 			observer.disconnect();
-			controls.removeEventListener("change", paintCutaway);
+			controls.removeEventListener("change", invalidateCutaway);
 			controls.removeEventListener("start", cameraPan.cancel);
 			controls.dispose();
 			renderer.domElement.removeEventListener("webglcontextlost", fail);
