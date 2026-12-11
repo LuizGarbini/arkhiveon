@@ -10,7 +10,9 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { StudioArea } from "@/components/vtt-v2/studio-areas";
 import type { StudioTableScene } from "@/components/vtt-v2/studio-table-model";
 import { useCombatStore } from "@/lib/vtt/combat-store";
+import type { VTTLightSource } from "@/lib/vtt/light-zones";
 import type { VTTScene, VTTToken } from "@/lib/vtt/types";
+import type { LightLevel } from "@/lib/vtt/vision";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { VTTScene3D } from "./vtt-scene-3d";
 
@@ -22,6 +24,8 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 		onToken,
 		areas,
 		turnTokenId,
+		lights,
+		ambientLight,
 	}: {
 		scene: StudioTableScene;
 		onPoint: (point: { x: number; y: number }, pointerType?: string) => void;
@@ -29,6 +33,8 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 		onToken: (id: string) => void;
 		areas: StudioArea[];
 		turnTokenId: string | null;
+		lights?: readonly VTTLightSource[];
+		ambientLight?: LightLevel;
 	}) => (
 		<>
 			<button type="button" onClick={() => onPoint({ x: 125, y: 125 })}>
@@ -58,6 +64,10 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 					.join(",")}
 			</output>
 			<output data-testid="turn">{turnTokenId}</output>
+			<output data-testid="campaign-lights">
+				{ambientLight}:
+				{lights?.map(({ id, level }) => `${id}=${level}`).join(",")}
+			</output>
 			<output data-testid="vitals">
 				{scene.tokens
 					.map(({ id, vitals }) =>
@@ -406,4 +416,38 @@ it("mostra condições e altura do token visível e mantém as ações restritas
 	);
 	expect(screen.getByText("Em Chamas")).toBeTruthy();
 	expect(screen.queryByText("3 m de altura")).toBeNull();
+});
+
+it("reflete o acendimento e a remoção de luzes na mesma vista 3D", async () => {
+	const torch: VTTLightSource = {
+		id: "torch",
+		sceneId: scene.id,
+		shape: "circle",
+		x: 100,
+		y: 100,
+		radius: 200,
+		source: "torch",
+		level: "bright",
+	};
+	useVTTStore.setState({ activeSceneId: scene.id, lightZones: [torch] });
+	render(
+		<VTTScene3D
+			scene={{ ...scene, lightLevel: "dark" }}
+			userId="player"
+			authorName={null}
+			avatars={new Map()}
+			characterOwners={[]}
+			onUpdateToken={vi.fn()}
+			onBroadcastMove={vi.fn()}
+			onBroadcastTemplate={vi.fn()}
+		/>,
+	);
+	const light = await screen.findByTestId("campaign-lights");
+	expect(light.textContent).toBe("dark:torch=bright");
+	act(() =>
+		useVTTStore.setState({ lightZones: [{ ...torch, level: "dark" }] }),
+	);
+	expect(light.textContent).toBe("dark:torch=dark");
+	act(() => useVTTStore.setState({ lightZones: [] }));
+	expect(light.textContent).toBe("dark:");
 });

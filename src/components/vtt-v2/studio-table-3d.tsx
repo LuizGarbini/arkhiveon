@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { cn } from "@/lib/utils";
+import type { VTTLightSource } from "@/lib/vtt/light-zones";
+import type { LightLevel } from "@/lib/vtt/vision";
 import type { VTTWall, WallPoint } from "@/lib/vtt/walls";
 import { mountStudioAreas, type StudioArea } from "./studio-areas";
 import { mountCryptEnvironment } from "./studio-crypt-environment";
@@ -10,6 +12,7 @@ import {
 	mountStudioMovePreview,
 	type StudioMovePreview,
 } from "./studio-move-preview";
+import { mountStudioSceneLights } from "./studio-scene-lights";
 import type { StudioTableScene } from "./studio-table-model";
 import { mountTavernEnvironment } from "./studio-tavern-environment";
 import {
@@ -32,6 +35,8 @@ type BoardState = {
 	onHover?: (point: WallPoint | null) => void;
 	areas?: readonly StudioArea[];
 	movePreview?: StudioMovePreview | null;
+	lights?: readonly VTTLightSource[];
+	ambientLight?: LightLevel;
 	turnTokenId?: string | null;
 	className?: string;
 };
@@ -137,13 +142,12 @@ function mountBoard(
 		renderer.toneMappingExposure = 1.08;
 	}
 	if (!table.theme) scene.add(floor);
-	scene.add(
-		new THREE.HemisphereLight(
-			"hsl(220, 34%, 93%)",
-			"hsl(28, 27%, 34%)",
-			table.theme ? 1 : 2,
-		),
+	const hemisphere = new THREE.HemisphereLight(
+		"hsl(220, 34%, 93%)",
+		"hsl(28, 27%, 34%)",
+		table.theme ? 1 : 2,
 	);
+	scene.add(hemisphere);
 	const key = new THREE.DirectionalLight(
 		table.theme === "crypt" ? "hsl(221, 61%, 83%)" : "hsl(34, 78%, 83%)",
 		table.theme ? 1.15 : 2.2,
@@ -157,6 +161,15 @@ function mountBoard(
 	key.shadow.normalBias = 0.02;
 	renderer.shadowMap.needsUpdate = true;
 	scene.add(key);
+	const baseFill = hemisphere.intensity;
+	const baseKey = key.intensity;
+	const sceneLights = mountStudioSceneLights(
+		scene,
+		project,
+		table,
+		scale,
+		table.cell * scale,
+	);
 
 	const environment =
 		table.theme === "crypt"
@@ -384,6 +397,7 @@ function mountBoard(
 			environment?.update(time / 1000);
 			updateEffect(time);
 			studioAreas.tick(time);
+			sceneLights.tick(time / 1000);
 			vitals.tick(time);
 			paint();
 		}
@@ -398,6 +412,7 @@ function mountBoard(
 				motion.size ||
 				studioAreas.animating ||
 				vitals.animating ||
+				sceneLights.animating ||
 				cutaway.animating) &&
 			!frame
 		)
@@ -434,6 +449,22 @@ function mountBoard(
 	function update(state: BoardState) {
 		const previousWalls = current?.scene.walls;
 		const oldCue = current?.cue;
+		if (state.lights !== current?.lights || state.scene.walls !== previousWalls)
+			sceneLights.update(
+				state.lights ?? [],
+				state.scene.walls,
+				state.scene.walls !== previousWalls,
+			);
+		if (state.ambientLight !== current?.ambientLight) {
+			const glow =
+				state.ambientLight === "dark"
+					? 0.19
+					: state.ambientLight === "dim"
+						? 0.54
+						: 1;
+			hemisphere.intensity = baseFill * glow;
+			key.intensity = baseKey * glow;
+		}
 		if (state.movePreview !== current?.movePreview)
 			movePreview.update(state.movePreview ?? null);
 		current = state;
@@ -676,6 +707,7 @@ function mountBoard(
 			renderer.domElement.removeEventListener("pointercancel", pointerCancel);
 			environment?.dispose();
 			studioAreas.dispose();
+			sceneLights.dispose();
 			vitals.dispose();
 			statuses.dispose();
 			movePreview.dispose();

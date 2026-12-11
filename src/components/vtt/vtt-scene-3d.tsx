@@ -12,6 +12,7 @@ import { useRPGStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import {
 	campaign3DBoard,
+	campaign3DLights,
 	campaign3DMoveCell,
 	campaign3DTokens,
 	planCampaign3DMove,
@@ -38,6 +39,7 @@ import {
 	type VTTSpellTemplate,
 } from "@/lib/vtt/template-math";
 import type { VTTScene, VTTToken } from "@/lib/vtt/types";
+import { toLightLevel } from "@/lib/vtt/vision";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { toggleDoor } from "@/lib/vtt/wall-sync";
 import {
@@ -91,6 +93,7 @@ export function VTTScene3D({
 	tokenMenuId?: string;
 }) {
 	const walls = useVTTStore((state) => state.walls);
+	const lightZones = useVTTStore((state) => state.lightZones);
 	const wallsReady = useVTTStore((state) => state.wallsStatus === "ready");
 	const diagonalRule = useVTTStore((state) => state.diagonalRule);
 	const tokens = useVTTStore((state) => state.tokens);
@@ -139,6 +142,10 @@ export function VTTScene3D({
 	const layout = useMemo(
 		() => campaign3DBoard(scene, walls, isGM),
 		[scene, walls, isGM],
+	);
+	const lights = useMemo(
+		() => campaign3DLights(scene, lightZones),
+		[scene, lightZones],
 	);
 	const displayTokens = useMemo(
 		() => campaign3DTokens(scene, tokens, isGM, avatars, linkedSheetHp),
@@ -492,6 +499,8 @@ export function VTTScene3D({
 					}
 					cue={null}
 					movePreview={movePreview}
+					lights={lights}
+					ambientLight={toLightLevel(scene.lightLevel)}
 					onPoint={choosePoint}
 					onHover={
 						(tool === "template" && origin && !target) || movableToken

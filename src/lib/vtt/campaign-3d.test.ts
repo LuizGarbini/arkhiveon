@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	campaign3DBoard,
+	campaign3DLights,
 	campaign3DTokens,
 	canViewCampaign3D,
 	planCampaign3DMove,
@@ -150,6 +151,42 @@ describe("vista 3D da campanha", () => {
 			point: { x: 40, y: 40 },
 			portrait: undefined,
 		});
+	});
+
+	it("leva as tochas, arandelas e luzes fixas da cena ativa, mantendo também os suportes apagados", () => {
+		const light = {
+			id: "torch",
+			sceneId: scene.id,
+			shape: "circle" as const,
+			source: "torch" as const,
+			x: 80,
+			y: 80,
+			radius: 160,
+			level: "bright" as const,
+		};
+		const off = {
+			...light,
+			id: "sconce",
+			source: "sconce" as const,
+			mountAngle: 0.2,
+			level: "dark" as const,
+		};
+		const out = campaign3DLights(scene, [
+			light,
+			off,
+			{ ...light, id: "elsewhere", sceneId: "elsewhere" },
+			{
+				id: "ambient",
+				sceneId: scene.id,
+				shape: "rect",
+				x: 0,
+				y: 0,
+				width: 100,
+				height: 100,
+				level: "dim",
+			},
+		]);
+		expect(out).toEqual([light, off]);
 	});
 
 	it("envia status e elevação apenas dos tokens visíveis e respeita pés na grade", () => {

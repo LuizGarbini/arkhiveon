@@ -5,6 +5,11 @@ import type {
 import { convertDistance, METERS_PER_SQUARE } from "@/core/rules/units";
 import { readLinkedSheetHp, resolveTokenHp } from "./character-hp";
 import { snapToGrid } from "./grid-math";
+import {
+	isLightSource,
+	type VTTLightSource,
+	type VTTLightZone,
+} from "./light-zones";
 import { canControlVTTToken, type VTTCharacterOwner } from "./permissions";
 import { STUDIO_ENVIRONMENT_GRID } from "./studio-environment";
 import { shownTokenAvatarUrl } from "./token-avatar";
@@ -56,6 +61,21 @@ export function campaign3DBoard(
 		walls: walls.filter((wall) => wall.sceneId === scene.id),
 		tokens: [],
 	};
+}
+
+export function campaign3DLights(
+	scene: VTTScene,
+	zones: readonly VTTLightZone[],
+): VTTLightSource[] {
+	return zones.filter(
+		(zone): zone is VTTLightSource =>
+			zone.sceneId === scene.id &&
+			isLightSource(zone) &&
+			Number.isFinite(zone.x) &&
+			Number.isFinite(zone.y) &&
+			Number.isFinite(zone.radius) &&
+			zone.radius > 0,
+	);
 }
 
 export function campaign3DTokens(
