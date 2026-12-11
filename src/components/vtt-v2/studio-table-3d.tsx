@@ -27,6 +27,7 @@ import type { StudioDiscoveryMarker } from "./studio-discovery";
 import type { StudioBoardCue } from "./studio-encounter-panel";
 import { mountStudioFog } from "./studio-fog";
 import type { StudioFog } from "./studio-fog-mask";
+import { mountStudioFurniture } from "./studio-furniture";
 import {
 	mountStudioMovePreview,
 	type StudioMovePreview,
@@ -243,6 +244,9 @@ function mountBoard(
 		environment ??
 		mountStudioBoardWalls(scene, table.walls, project, table.cell * scale);
 	const cutaway = createStudioWallCutaway(boardWalls.cutawayWalls);
+	const furniture = table.furniture?.length
+		? mountStudioFurniture(scene, table.furniture, project, scale)
+		: null;
 	const tokens = new Map<string, THREE.Group>();
 	const portraits = new Map<string, { url: string; sprite: THREE.Sprite }>();
 	const portraitLoader = new THREE.TextureLoader();
@@ -973,6 +977,7 @@ function mountBoard(
 			renderer.domElement.removeEventListener("pointerleave", pointerLeave);
 			renderer.domElement.removeEventListener("pointercancel", pointerCancel);
 			boardWalls.dispose();
+			furniture?.dispose();
 			atmosphere?.dispose();
 			tacticalGrid.dispose();
 			studioAreas.dispose();
@@ -1020,8 +1025,18 @@ export default function StudioTable3D(state: BoardState) {
 	const [failed, setFailed] = useState(false);
 	const latestState = useRef(state);
 	const { cameraRef } = state;
-	const { title, theme, image, width, height, top, bottom, cell, walls } =
-		state.scene;
+	const {
+		title,
+		theme,
+		image,
+		width,
+		height,
+		top,
+		bottom,
+		cell,
+		walls,
+		furniture,
+	} = state.scene;
 	// Uma porta muda de pose sem recriar a câmera, o piso ou o contexto WebGL.
 	const layoutKey = useMemo(
 		() => JSON.stringify(walls.map(({ isOpen: _, ...wall }) => wall)),
@@ -1042,9 +1057,21 @@ export default function StudioTable3D(state: BoardState) {
 			bottom,
 			cell,
 			walls: layoutWalls,
+			furniture,
 			tokens: [],
 		}),
-		[title, theme, image, width, height, top, bottom, cell, layoutWalls],
+		[
+			title,
+			theme,
+			image,
+			width,
+			height,
+			top,
+			bottom,
+			cell,
+			layoutWalls,
+			furniture,
+		],
 	);
 	useEffect(() => {
 		if (!host.current || failed) return;

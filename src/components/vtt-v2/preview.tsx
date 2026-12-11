@@ -48,7 +48,7 @@ import {
 import { Input } from "@/components/ui/input";
 import "@/styles.css";
 import { GuideSpotlight } from "./guide-spotlight";
-import { exportStaticMap, MapCanvas, renderStaticMap } from "./map-canvas";
+import { exportStaticMap, MapCanvas } from "./map-canvas";
 import { createCatalogMap, MAP_CATALOG } from "./map-catalog";
 import {
 	EFFECTS,
@@ -78,6 +78,7 @@ import {
 	type GuideStep,
 	hasPracticed,
 } from "./studio-guide";
+import { prepareStudioMapTable } from "./studio-map-table";
 import {
 	type Brush,
 	type Cell,
@@ -1204,16 +1205,7 @@ function MapStudio() {
 											? (scene) => sendStudioTable(campaign, scene)
 											: undefined
 									}
-									loadStudioMap={async () => {
-										const canvas = await renderStaticMap(map);
-										return {
-											image: canvas.toDataURL("image/png"),
-											title: map.name,
-											width: canvas.width,
-											height: canvas.height,
-											columns: map.width,
-										};
-									}}
+									loadStudioMap={() => prepareStudioMapTable(map)}
 								/>
 							</Suspense>
 						</DialogContent>

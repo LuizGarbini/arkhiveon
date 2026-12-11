@@ -1,0 +1,77 @@
+import { expect, it, vi } from "vitest";
+import { renderStaticMap } from "./map-canvas";
+import { makeEffect } from "./scene-preview";
+import { ASSETS } from "./studio-assets";
+import { createDungeonDraft } from "./studio-dungeon";
+import { prepareStudioMapTable } from "./studio-map-table";
+import { makeProp } from "./studio-model";
+
+vi.mock("./map-canvas", () => ({ renderStaticMap: vi.fn() }));
+
+it("preserva as artes públicas na planta e alinha paredes, tochas e móveis no 3D", async () => {
+	const map = createDungeonDraft("crypt", 4, 159);
+	const point = { x: 0.28, y: 0.63 };
+	const chest = makeProp(ASSETS[1], point);
+	const privateChest = {
+		...makeProp(ASSETS[1], point),
+		audience: "gm" as const,
+	};
+	const hiddenChest = { ...makeProp(ASSETS[1], point), visible: false };
+	const overheadChest = {
+		...makeProp(ASSETS[1], point),
+		layer: "overhead" as const,
+	};
+	const table = makeProp(ASSETS[0], point);
+	const secret = { ...makeEffect("lantern", [point]), audience: "gm" as const };
+	map.props = [
+		{ ...chest, angle: 90 },
+		privateChest,
+		hiddenChest,
+		overheadChest,
+		table,
+	];
+	map.effects.push(secret);
+	const width = map.width * 30;
+	const height = map.height * 30;
+	for (const image of ["planta", "piso"]) {
+		vi.mocked(renderStaticMap).mockResolvedValueOnce({
+			width,
+			height,
+			toDataURL: () => image,
+		} as HTMLCanvasElement);
+	}
+
+	const result = await prepareStudioMapTable(map);
+	expect(result.planImage).toBe("planta");
+	expect(result.image).toBe("piso");
+	expect(result.furniture).toEqual([
+		{
+			kind: "chest",
+			size: chest.size * 30,
+			angle: 90,
+			point: { x: point.x * width, y: point.y * height },
+		},
+	]);
+	expect(result.walls.some(({ kind }) => kind === "door")).toBe(true);
+	expect(result.lights?.map(({ source }) => source)).toEqual([
+		"sconce",
+		"sconce",
+		"sconce",
+		"sconce",
+	]);
+	expect(result.tokens[0]?.point).toEqual({
+		x: map.token.x * width,
+		y: map.token.y * height,
+	});
+	expect(renderStaticMap).toHaveBeenNthCalledWith(
+		1,
+		expect.objectContaining({ props: map.props }),
+	);
+	expect(renderStaticMap).toHaveBeenNthCalledWith(
+		2,
+		expect.objectContaining({
+			props: [privateChest, hiddenChest, overheadChest, table],
+			effects: [secret],
+		}),
+	);
+});

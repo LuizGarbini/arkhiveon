@@ -94,7 +94,7 @@ export async function sendStudioTable(
 	scene: StudioTableScene,
 ) {
 	const image = new Image();
-	image.src = scene.image;
+	image.src = scene.planImage ?? scene.image;
 	await image.decode();
 	const sourceTop = (scene.top * image.naturalHeight) / scene.height;
 	const sourceHeight =

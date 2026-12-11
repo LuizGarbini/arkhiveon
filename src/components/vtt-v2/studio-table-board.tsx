@@ -128,7 +128,7 @@ export function StudioTableBoard({
 					aria-label={`Planta de ${scene.title}`}
 				>
 					<image
-						href={scene.image}
+						href={scene.planImage ?? scene.image}
 						x={0}
 						y={0}
 						width={scene.width}

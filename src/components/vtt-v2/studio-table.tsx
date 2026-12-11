@@ -91,13 +91,7 @@ export default function StudioTable({
 	onSendScene,
 }: {
 	onSendScene?: (scene: StudioTableScene) => Promise<void>;
-	loadStudioMap: () => Promise<{
-		image: string;
-		title: string;
-		width: number;
-		height: number;
-		columns: number;
-	}>;
+	loadStudioMap: () => Promise<StudioTableScene>;
 }) {
 	const [scene, setScene] = useState(createCryptTable);
 	const [mode, setMode] = useState<"play" | "build">("play");
@@ -208,7 +202,7 @@ export default function StudioTable({
 		setScene(next);
 		setEncounter(startEncounter ? createEncounter() : null);
 		chooseAction(null);
-		setImported(false);
+		setImported(next.planImage !== undefined);
 		setSelected("scout");
 		setStart(null);
 		setGrid(false);
@@ -216,7 +210,7 @@ export default function StudioTable({
 		setCard(false);
 		setDiscoveryResult(null);
 		setMode("play");
-		setView(next.theme ? "three" : "plan");
+		setView(next.theme || next.planImage ? "three" : "plan");
 		setNotice(
 			startEncounter && next.theme === "crypt"
 				? "Abra o portão para entrar na cripta."
@@ -514,17 +508,10 @@ export default function StudioTable({
 		try {
 			const plan = await loadStudioMap();
 			if (version !== importVersion.current) return;
-			const next = createImportedTable(
-				plan.image,
-				plan.title,
-				plan.width,
-				plan.height,
+			openSample(plan);
+			setNotice(
+				"Mapa carregado. Alterne entre a planta e a vista 3D para testar.",
 			);
-			activatePlan({
-				...next,
-				title: plan.title,
-				cell: next.width / plan.columns,
-			});
 		} catch {
 			if (version === importVersion.current)
 				setNotice("Não foi possível preparar o mapa do Studio.");
@@ -620,6 +607,15 @@ export default function StudioTable({
 							onClick={() => openSample(createTowerTable())}
 						>
 							Torre da Tocha
+						</Button>
+						<Button
+							type="button"
+							size="touch"
+							variant={scene.planImage ? "secondary" : "ghost"}
+							aria-pressed={Boolean(scene.planImage)}
+							onClick={() => void loadCurrent()}
+						>
+							Meu mapa do Studio
 						</Button>
 					</fieldset>
 					<div className="flex flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card p-2">
@@ -742,14 +738,6 @@ export default function StudioTable({
 								>
 									<FileUp /> Importar planta
 								</Button>
-								<Button
-									type="button"
-									size="touch"
-									variant="ghost"
-									onClick={() => void loadCurrent()}
-								>
-									<Layers3 /> Usar mapa do Studio
-								</Button>
 							</div>
 						)}
 					</header>
@@ -844,6 +832,8 @@ export default function StudioTable({
 							>
 								<StudioTable3D
 									scene={sceneWithVitals}
+									lights={scene.lights}
+									ambientLight={scene.ambientLight}
 									selected={selected}
 									cue={cue}
 									defeated={defeated}
