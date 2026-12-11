@@ -4,7 +4,11 @@ import { NumberDetail } from "@/components/character-sheet/view/number-detail";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import type { StudioToken } from "@/components/vtt-v2/studio-table-model";
-import { DAMAGE_TYPE_LABELS, formatModifier } from "@/core/rules";
+import {
+	DAMAGE_TYPE_LABELS,
+	formatDamageFormula,
+	formatModifier,
+} from "@/core/rules";
 import type { Character } from "@/lib/store/types";
 import { SYSTEM_CONFIG } from "@/lib/systems";
 import {
@@ -29,7 +33,9 @@ const unconfirmedRoll =
 
 function publicAttackLabel(label: string, target?: string) {
 	const suffix =
-		[" · Dano", " · Ataque"].find((item) => label.endsWith(item)) ?? "";
+		[" (crítico) · Dano", " · Dano", " · Ataque"].find((item) =>
+			label.endsWith(item),
+		) ?? "";
 	const action = suffix ? label.slice(0, -suffix.length) : label;
 	const shortTarget =
 		target && target.length > 32 ? `${target.slice(0, 31).trimEnd()}…` : target;
@@ -50,6 +56,7 @@ type BoardAttackProps = {
 		open: boolean;
 		targetId: string | null;
 		candidates: readonly StudioToken[];
+		targetDistance?: string;
 		onOpenChange: (open: boolean) => void;
 		onPickOnBoard: () => void;
 		onTargetChange: (id: string | null) => void;
@@ -82,6 +89,7 @@ function BoardAttackPanel({
 	const loading = useRollStore((state) => state.status === "loading");
 	const [rolling, setRolling] = useState(false);
 	const pending = useRef(false);
+	const [criticalTarget, setCriticalTarget] = useState<string | null>(null);
 	const [result, setResult] = useState<{
 		text: string;
 		scope: string;
@@ -95,10 +103,20 @@ function BoardAttackPanel({
 		(candidate) => candidate.id === targetId,
 	);
 	const targetUnavailable = Boolean(targetId && !target);
+	const canRollCritical =
+		attacks.length > 0 &&
+		(character.system === "dnd2024" || character.system === "dnd5e");
+	const criticalScope = targetId ?? "";
+	const critical = canRollCritical && criticalTarget === criticalScope;
 	if (attacks.length === 0 && !hasSpellAttack) return null;
 
-	async function roll(label: string, formula: string, damage = false) {
+	async function roll(
+		label: string,
+		formula: string,
+		kind: "attack" | "damage" | "critical" = "attack",
+	) {
 		if (pending.current || useRollStore.getState().status === "loading") return;
+		const damage = kind !== "attack";
 		const board = useVTTStore.getState();
 		const live = board.tokens.find((item) => item.id === token.id);
 		if (
@@ -137,19 +155,25 @@ function BoardAttackPanel({
 		}
 		const parsed = tryParseDiceFormula(formula);
 		if (!parsed) {
-			setError("A fórmula desta ação precisa ser revisada na ficha.");
+			setError(
+				kind === "critical"
+					? "O dano crítico ultrapassa os limites de rolagem da mesa."
+					: "A fórmula desta ação precisa ser revisada na ficha.",
+			);
 			return;
 		}
 
 		setError(null);
 		setResult(null);
-		const show = (total: number, scope: string, rollId?: string) =>
+		const show = (total: number, scope: string, rollId?: string) => {
+			if (kind === "critical") setCriticalTarget(null);
 			setResult({
 				text: `${label}: ${total}`,
 				rollId,
 				scope:
 					target && liveTarget ? `${scope} · Alvo: ${liveTarget.name}` : scope,
 			});
+		};
 		if (useRollStore.getState().status !== "ready") {
 			const local = rollDiceLocally(parsed.formula);
 			if (local) show(local.total, "Só nesta tela");
@@ -213,7 +237,10 @@ function BoardAttackPanel({
 				className: "rounded-xl px-2.5 text-xs",
 			})}
 			open={targeting?.open}
-			onOpenChange={targeting?.onOpenChange}
+			onOpenChange={(open) => {
+				if (!open) setCriticalTarget(null);
+				targeting?.onOpenChange(open);
+			}}
 			title="Ataques"
 			subtitle={
 				privateToken || target?.viewerHidden
@@ -241,6 +268,7 @@ function BoardAttackPanel({
 							onChange={(event) => {
 								setResult(null);
 								setError(null);
+								setCriticalTarget(null);
 								targeting.onTargetChange(event.target.value || null);
 							}}
 						>
@@ -253,12 +281,20 @@ function BoardAttackPanel({
 								</option>
 							))}
 						</Select>
+						{target && targeting.targetDistance && (
+							<output className="block text-xs tabular-nums text-muted-foreground">
+								{targeting.targetDistance} no plano
+							</output>
+						)}
 						{targetUnavailable && (
 							<Button
 								type="button"
 								variant="outline"
 								size="touch"
-								onClick={() => targeting.onTargetChange(null)}
+								onClick={() => {
+									setCriticalTarget(null);
+									targeting.onTargetChange(null);
+								}}
 							>
 								Limpar alvo
 							</Button>
@@ -273,6 +309,7 @@ function BoardAttackPanel({
 								onClick={() => {
 									setError(null);
 									setResult(null);
+									setCriticalTarget(null);
 									targeting.onPickOnBoard();
 								}}
 							>
@@ -281,52 +318,90 @@ function BoardAttackPanel({
 						)}
 					</div>
 				)}
+				{canRollCritical && (
+					<div className="flex flex-wrap items-center gap-x-2">
+						<Button
+							type="button"
+							size="touch"
+							variant={critical ? "secondary" : "outline"}
+							aria-pressed={critical}
+							disabled={busy || targetUnavailable}
+							className="px-2.5 text-xs"
+							onClick={() => setCriticalTarget(critical ? null : criticalScope)}
+						>
+							Próximo dano crítico
+						</Button>
+						{critical && (
+							<span className="text-xs text-muted-foreground">Dados ×2</span>
+						)}
+					</div>
+				)}
 				<ul className="max-h-[min(285px,45dvh)] divide-y divide-border overflow-y-auto overscroll-contain">
-					{attacks.map(({ attack, ranged }) => (
-						<li key={attack.itemId} className="py-2 first:pt-0">
-							<p className="break-words text-sm font-semibold">{attack.name}</p>
-							<p className="text-xs text-muted-foreground">
-								{[
-									...attack.types.map((kind) =>
-										DAMAGE_TYPE_LABELS[kind].toLowerCase(),
+					{attacks.map(({ attack, ranged }) => {
+						const formula = critical
+							? formatDamageFormula(
+									attack.byType.flatMap(({ dice }) =>
+										dice.map(({ count, sides }) => ({
+											count: count * 2,
+											sides,
+										})),
 									),
-									...(ranged ? ["usa munição"] : []),
-								].join(" · ")}
-							</p>
-							<div className="mt-2 grid grid-cols-2 gap-2">
-								<Button
-									type="button"
-									size="touch"
-									variant="outline"
-									className="min-w-0 px-2 text-xs tabular-nums"
-									disabled={busy || targetUnavailable}
-									aria-label={`Rolar acerto de ${attack.name}`}
-									onClick={() =>
-										void roll(
-											`${attack.name} · Ataque`,
-											canonicalDiceFormula(1, faces, attack.attackBonus),
-										)
-									}
-								>
-									Acerto {formatModifier(attack.attackBonus)}
-								</Button>
-								<Button
-									type="button"
-									size="touch"
-									variant="secondary"
-									className="min-w-0 px-2 text-xs tabular-nums"
-									disabled={busy || targetUnavailable}
-									title={attack.formula}
-									aria-label={`Rolar dano de ${attack.name}`}
-									onClick={() =>
-										void roll(`${attack.name} · Dano`, attack.formula, true)
-									}
-								>
-									<span className="truncate">Dano {attack.formula}</span>
-								</Button>
-							</div>
-						</li>
-					))}
+									attack.byType.reduce((total, part) => total + part.flat, 0),
+								)
+							: attack.formula;
+						const action = critical ? `${attack.name} (crítico)` : attack.name;
+						return (
+							<li key={attack.itemId} className="py-2 first:pt-0">
+								<p className="break-words text-sm font-semibold">
+									{attack.name}
+								</p>
+								<p className="text-xs text-muted-foreground">
+									{[
+										...attack.types.map((kind) =>
+											DAMAGE_TYPE_LABELS[kind].toLowerCase(),
+										),
+										...(ranged ? ["usa munição"] : []),
+									].join(" · ")}
+								</p>
+								<div className="mt-2 grid grid-cols-2 gap-2">
+									<Button
+										type="button"
+										size="touch"
+										variant="outline"
+										className="min-w-0 px-2 text-xs tabular-nums"
+										disabled={busy || targetUnavailable}
+										aria-label={`Rolar acerto de ${attack.name}`}
+										onClick={() =>
+											void roll(
+												`${attack.name} · Ataque`,
+												canonicalDiceFormula(1, faces, attack.attackBonus),
+											)
+										}
+									>
+										Acerto {formatModifier(attack.attackBonus)}
+									</Button>
+									<Button
+										type="button"
+										size="touch"
+										variant="secondary"
+										className="min-w-0 px-2 text-xs tabular-nums"
+										disabled={busy || targetUnavailable}
+										title={formula}
+										aria-label={`Rolar dano de ${action}`}
+										onClick={() =>
+											void roll(
+												`${action} · Dano`,
+												formula,
+												critical ? "critical" : "damage",
+											)
+										}
+									>
+										<span className="truncate">Dano {formula}</span>
+									</Button>
+								</div>
+							</li>
+						);
+					})}
 					{hasSpellAttack && (
 						<li className="py-2 first:pt-0">
 							<Button

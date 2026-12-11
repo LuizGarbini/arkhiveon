@@ -402,6 +402,18 @@ export function VTTScene3D({
 	const markedTarget = attackTargets.find(
 		({ id }) => id === activeAttack?.targetId,
 	);
+	const targetDistance =
+		markedTarget && active && scene.gridSize > 0
+			? formatDistance(
+					measureRulerPath(
+						[active.point, markedTarget.point],
+						scene.gridSize,
+						scene.gridScaleDistance,
+						scene.gridType === "square" ? diagonalRule : "euclidean",
+					).distance,
+					scene.gridScaleUnit,
+				)
+			: undefined;
 	const movableToken =
 		tool === "select" &&
 		activeToken &&
@@ -1516,6 +1528,7 @@ export function VTTScene3D({
 									open: activeAttack?.phase === "panel",
 									targetId: activeAttack?.targetId ?? null,
 									candidates: attackTargets,
+									targetDistance,
 									onOpenChange: (open) =>
 										setAttack((current) =>
 											open

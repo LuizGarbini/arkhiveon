@@ -256,6 +256,7 @@ describe("Ataques no tabuleiro", () => {
 						? {
 								open: true,
 								targetId: enemy.id,
+								targetDistance: "4,5 m",
 								candidates: defender.visibleOnBoard
 									? [
 											{
@@ -306,6 +307,37 @@ describe("Ataques no tabuleiro", () => {
 		expect(
 			await screen.findByText("Cajado do Pacto +1 · Dano: 9"),
 		).toBeTruthy();
+		expect(h.rollOnTable).toHaveBeenNthCalledWith(
+			2,
+			expect.objectContaining({ formula: "1d6+6" }),
+		);
+	});
+
+	it("dobra os dados no próximo dano crítico, mantém o bônus e registra o alvo", async () => {
+		useRollStore.setState({ status: "ready" });
+		h.rollOnTable.mockResolvedValue({ ok: true, total: 14 });
+		openBoardAttacks(false, { hidden: false, visibleOnBoard: true });
+		expect(screen.getByText("4,5 m no plano")).toBeTruthy();
+		const critical = screen.getByRole("button", {
+			name: "Próximo dano crítico",
+		});
+		fireEvent.click(critical);
+		expect(screen.getByText("Dano 2d6+6")).toBeTruthy();
+		await act(async () => fireEvent.click(damage()));
+		expect(h.rollOnTable).toHaveBeenNthCalledWith(
+			1,
+			expect.objectContaining({
+				formula: "2d6+6",
+				label: "Cajado do Pacto +1 → Guardião (crítico) · Dano",
+				targetedDamage: {
+					sceneId: "sc1",
+					attackerId: "tok-1",
+					targetId: "guard",
+				},
+			}),
+		);
+		expect(critical.getAttribute("aria-pressed")).toBe("false");
+		await act(async () => fireEvent.click(damage()));
 		expect(h.rollOnTable).toHaveBeenNthCalledWith(
 			2,
 			expect.objectContaining({ formula: "1d6+6" }),
