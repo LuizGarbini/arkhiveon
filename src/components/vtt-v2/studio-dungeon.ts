@@ -222,6 +222,9 @@ export function createDungeonDraft(
 				0,
 			);
 		}
+		const leftWall = col === left + 1;
+		const lamp = centerOf(leftWall ? left : right, center.row + 1);
+		lamp.x += (leftWall ? -0.45 : 0.45) / width;
 		map.effects.push({
 			name: EFFECTS.lantern.label,
 			layer: EFFECTS.lantern.layer,
@@ -230,7 +233,7 @@ export function createDungeonDraft(
 			speed: 42,
 			id: `dungeon-light-${index}`,
 			kind: "lantern",
-			points: [centerOf(col, center.row)],
+			points: [lamp],
 			intensity: index === goal ? 68 : 54,
 		});
 	});

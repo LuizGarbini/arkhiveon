@@ -1,5 +1,9 @@
 import { expect, it } from "vitest";
-import { studioMapWalls } from "./studio-campaign-geometry";
+import {
+	exportableLanterns,
+	studioMapLights,
+	studioMapWalls,
+} from "./studio-campaign-geometry";
 import { createDungeonDraft, DUNGEON_ROOM_COUNTS } from "./studio-dungeon";
 import { type Cell, tileAt } from "./studio-model";
 
@@ -48,13 +52,22 @@ it("mantém todas as salas alcançáveis e posiciona portas nos vãos em diferen
 				),
 			).toBe(true);
 
-			const doors = studioMapWalls(map, map.width, map.height).filter(
-				({ kind }) => kind === "door",
+			const walls = studioMapWalls(map, map.width * 64, map.height * 64);
+			const lights = studioMapLights(
+				exportableLanterns(map),
+				walls,
+				map.width * 64,
+				map.height * 64,
+				64,
 			);
+			expect(lights.filter(({ source }) => source === "sconce")).toHaveLength(
+				count,
+			);
+			const doors = walls.filter(({ kind }) => kind === "door");
 			expect(doors.length).toBeGreaterThanOrEqual(2 * (count - 1));
 			for (const { x1, x2, y1, y2 } of doors) {
-				const col = Math.floor((x1 + x2) / 2);
-				const row = Math.floor((y1 + y2) / 2);
+				const col = Math.floor((x1 + x2) / 128);
+				const row = Math.floor((y1 + y2) / 128);
 				const horizontal = y1 === y2;
 				expect(map.tiles[`${col},${row}`]).toBe("door");
 				expect(

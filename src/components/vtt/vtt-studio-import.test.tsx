@@ -96,7 +96,22 @@ function draft(): StudioDraft {
 
 describe("importação da cena do Studio", () => {
 	it("só envia após confirmar e mantém os alinhamentos se a imagem for reduzida", async () => {
-		fixture.read.mockResolvedValue(draft());
+		fixture.read.mockResolvedValue({
+			...draft(),
+			lights: [
+				{
+					id: "light-1",
+					sceneId: "draft",
+					shape: "circle",
+					source: "sconce",
+					x: 120,
+					y: 220,
+					radius: 320,
+					mountAngle: Math.PI / 2,
+					level: "bright",
+				},
+			],
+		});
 		const create = vi.fn().mockResolvedValue(undefined);
 		const close = vi.fn();
 		render(
@@ -110,6 +125,7 @@ describe("importação da cena do Studio", () => {
 		const submit = await screen.findByRole("button", { name: "Criar cena" });
 		expect(fixture.upload).not.toHaveBeenCalled();
 		expect(fixture.read).toHaveBeenCalledWith("draft", "campaign");
+		expect(screen.getByText(/1 fonte de luz/)).toBeTruthy();
 		fireEvent.change(screen.getByRole("textbox", { name: "Nome da cena" }), {
 			target: { value: "Cripta de Salmoura" },
 		});
@@ -136,6 +152,19 @@ describe("importação da cena do Studio", () => {
 					x2: 80,
 					y1: 120,
 					y2: 120,
+				},
+			],
+			[
+				{
+					id: "light-1",
+					sceneId: "draft",
+					shape: "circle",
+					source: "sconce",
+					x: 60,
+					y: 110,
+					radius: 160,
+					mountAngle: Math.PI / 2,
+					level: "bright",
 				},
 			],
 		);
@@ -192,6 +221,7 @@ describe("importação da cena do Studio", () => {
 				expect.arrayContaining([
 					expect.objectContaining({ kind: "door", isOpen: true }),
 				]),
+				[],
 			),
 		);
 	});

@@ -1,21 +1,28 @@
+import type { VTTLightSource } from "@/lib/vtt/light-zones";
 import {
 	rememberStudioDraft,
 	type StudioDraft,
 	saveStudioDraft,
 } from "@/lib/vtt/studio-draft";
 import { renderStaticMap } from "./map-canvas";
-import { studioMapWalls, studioSceneGrid } from "./studio-campaign-geometry";
+import {
+	exportableLanterns,
+	studioMapLights,
+	studioMapWalls,
+	studioSceneGrid,
+} from "./studio-campaign-geometry";
 import type { StudioMap } from "./studio-model";
 import type { StudioTableScene } from "./studio-table-model";
 
 type DraftContent = Pick<StudioDraft, "name" | "grid" | "environment"> & {
 	canvas: HTMLCanvasElement;
 	walls: Omit<StudioDraft["walls"][number], "id" | "sceneId">[];
+	lights?: Omit<VTTLightSource, "id" | "sceneId">[];
 };
 
 async function sendDraft(
 	campaignId: string,
-	{ name, canvas, grid, walls, environment }: DraftContent,
+	{ name, canvas, grid, walls, lights, environment }: DraftContent,
 ) {
 	const blob = await new Promise<Blob>((resolve, reject) => {
 		canvas.toBlob(
@@ -37,6 +44,11 @@ async function sendDraft(
 		width: canvas.width,
 		height: canvas.height,
 		file: new File([blob], `${name}.webp`, { type: blob.type }),
+		lights: lights?.map((light) => ({
+			...light,
+			id: crypto.randomUUID(),
+			sceneId: id,
+		})),
 		walls: walls.map((wall) => ({
 			...wall,
 			id: crypto.randomUUID(),
@@ -57,12 +69,23 @@ export async function sendStudioMap(campaignId: string, map: StudioMap) {
 			value === "door" ? ("floor" as const) : value,
 		]),
 	);
-	const canvas = await renderStaticMap({ ...map, tiles, grid: false });
+	const lanterns = exportableLanterns(map);
+	const imported = new Set(lanterns);
+	const canvas = await renderStaticMap({
+		...map,
+		tiles,
+		grid: false,
+		effects: map.effects.filter((effect) => !imported.has(effect)),
+	});
+	const { width, height } = canvas;
+	const grid = studioSceneGrid(width, height, map.width, map.height);
+	const walls = studioMapWalls(map, width, height);
 	await sendDraft(campaignId, {
 		name,
 		canvas,
-		grid: studioSceneGrid(canvas.width, canvas.height, map.width, map.height),
-		walls: studioMapWalls(map, canvas.width, canvas.height),
+		grid,
+		walls,
+		lights: studioMapLights(lanterns, walls, width, height, grid.size),
 	});
 }
 

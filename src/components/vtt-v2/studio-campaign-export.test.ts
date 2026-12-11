@@ -1,5 +1,8 @@
-import { afterEach, expect, it, vi } from "vitest";
-import { sendStudioTable } from "./studio-campaign-export";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { renderStaticMap } from "./map-canvas";
+import { makeEffect } from "./scene-preview";
+import { sendStudioMap, sendStudioTable } from "./studio-campaign-export";
+import { makeMap } from "./studio-model";
 import { createTavernTable } from "./studio-table-model";
 
 const storage = vi.hoisted(() => ({ save: vi.fn(), remember: vi.fn() }));
@@ -9,6 +12,7 @@ vi.mock("@/lib/vtt/studio-draft", () => ({
 }));
 vi.mock("./map-canvas", () => ({ renderStaticMap: vi.fn() }));
 
+beforeEach(() => vi.clearAllMocks());
 afterEach(() => vi.unstubAllGlobals());
 
 it("prepara a estalagem com sua planta, grade, portas e ambiente 3D", async () => {
@@ -67,4 +71,55 @@ it("prepara a estalagem com sua planta, grade, portas e ambiente 3D", async () =
 	const id = storage.save.mock.calls[0][0].id;
 	expect(storage.remember).toHaveBeenCalledWith("campaign", id);
 	expect(navigate).toHaveBeenCalledWith(`/campaigns/campaign/vtt?studio=${id}`);
+});
+
+it("grava as luzes públicas em separado e conserva os outros efeitos na planta", async () => {
+	const navigate = vi.fn();
+	const bytes = new Blob(["plant"], { type: "image/webp" });
+	vi.stubGlobal("window", { location: { assign: navigate } });
+	const canvas = {
+		width: 640,
+		height: 640,
+		toBlob: (save: (image: Blob) => void) => save(bytes),
+	} as HTMLCanvasElement;
+	vi.mocked(renderStaticMap).mockResolvedValue(canvas);
+	const byWall = makeEffect("lantern", [{ x: 0.3, y: 0.35 }]);
+	const free = makeEffect("lantern", [{ x: 0.75, y: 0.5 }]);
+	const secret = { ...free, id: "secret", audience: "gm" } as const;
+	const hidden = { ...free, id: "hidden", visible: false };
+	const disabledLayer = { ...free, id: "disabled", layer: "overhead" } as const;
+	const mist = makeEffect("mist", []);
+	await sendStudioMap("campaign", {
+		...makeMap("Cripta", 10, 10),
+		layers: { ground: true, objects: true, overhead: false },
+		tiles: { "2,2": "wall", "2,3": "wall", "2,4": "wall", "7,5": "door" },
+		effects: [secret, byWall, hidden, free, disabledLayer, mist],
+	});
+	expect(renderStaticMap).toHaveBeenCalledWith(
+		expect.objectContaining({ effects: [secret, hidden, disabledLayer, mist] }),
+	);
+	const draft = storage.save.mock.calls[0][0];
+	expect(draft.lights).toEqual([
+		{
+			id: expect.any(String),
+			sceneId: draft.id,
+			x: 174,
+			y: 224,
+			source: "sconce",
+			mountAngle: expect.closeTo(0),
+			shape: "circle",
+			level: "bright",
+			radius: 64 * (2 + 4 * (byWall.intensity / 100)),
+		},
+		{
+			id: expect.any(String),
+			sceneId: draft.id,
+			x: 480,
+			y: 320,
+			source: "torch",
+			shape: "circle",
+			level: "bright",
+			radius: 64 * (2 + 4 * (free.intensity / 100)),
+		},
+	]);
 });

@@ -73,7 +73,11 @@ import {
 	loadLightZones,
 	subscribeLightZoneChanges,
 } from "@/lib/vtt/light-zone-sync";
-import { isLightSourceMode } from "@/lib/vtt/light-zones";
+import {
+	geometryToJson,
+	isLightSourceMode,
+	type VTTLightSource,
+} from "@/lib/vtt/light-zones";
 import { useMoveStore } from "@/lib/vtt/move-store";
 import { subscribeMoves } from "@/lib/vtt/move-sync";
 import { useNotesStore } from "@/lib/vtt/notes-store";
@@ -1388,6 +1392,7 @@ function VTTSession() {
 	const createScene = async (
 		sceneData: Partial<VTTScene>,
 		studioWalls: VTTWall[] = [],
+		studioLights: VTTLightSource[] = [],
 	) => {
 		const client = getSupabase();
 		if (!client || !isGM)
@@ -1455,6 +1460,33 @@ function VTTSession() {
 						"O rascunho foi salvo, mas as paredes ainda não foram gravadas. Tente novamente.",
 					);
 			}
+			if (studioLights.length) {
+				const { data: existing, error: readError } = await client
+					.from("vtt_light_zones")
+					.select("id")
+					.eq("scene_id", sceneId);
+				const retryMessage =
+					"O rascunho foi salvo, mas as luzes ainda não foram gravadas. Tente novamente.";
+				if (readError) throw new Error(retryMessage);
+				const saved = new Set(existing?.map(({ id }) => id));
+				const missing = studioLights.filter(({ id }) => !saved.has(id));
+				if (missing.length) {
+					const { error: lightError } = await client
+						.from("vtt_light_zones")
+						.upsert(
+							missing.map((light) => ({
+								id: light.id,
+								scene_id: sceneId,
+								shape: light.shape,
+								level: light.level,
+								geometry: geometryToJson(light) as Json,
+							})),
+							{ onConflict: "id", ignoreDuplicates: true },
+						);
+					if (lightError) throw new Error(retryMessage);
+				}
+			}
+
 			const newScene = mapSceneRow(data);
 			addScene(newScene);
 			setActiveSceneId(newScene.id);

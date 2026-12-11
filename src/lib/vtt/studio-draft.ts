@@ -1,3 +1,4 @@
+import type { VTTLightSource } from "./light-zones";
 import type { StudioEnvironment } from "./studio-environment";
 import type { VTTWall } from "./walls";
 
@@ -11,6 +12,7 @@ export type StudioDraft = {
 	grid: { size: number; visible: boolean };
 	environment?: StudioEnvironment;
 	walls: VTTWall[];
+	lights?: VTTLightSource[];
 	uploaded?: { url: string; width: number; height: number };
 };
 

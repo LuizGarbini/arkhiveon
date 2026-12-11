@@ -13,6 +13,7 @@ import {
 	useMapUpload,
 	type VTTMapImage,
 } from "@/components/vtt/vtt-map-dropzone";
+import type { VTTLightSource } from "@/lib/vtt/light-zones";
 import {
 	readStudioDraft,
 	removeStudioDraft,
@@ -35,7 +36,11 @@ export function VTTStudioImport({
 }: {
 	draftId: string;
 	campaignId: string;
-	onCreate: (scene: Partial<VTTScene>, walls: VTTWall[]) => Promise<void>;
+	onCreate: (
+		scene: Partial<VTTScene>,
+		walls: VTTWall[],
+		lights: VTTLightSource[],
+	) => Promise<void>;
 	onClose: () => void;
 }) {
 	const fieldId = useId();
@@ -95,6 +100,18 @@ export function VTTStudioImport({
 				y1: wall.y1 * sy,
 				y2: wall.y2 * sy,
 			})),
+			(draft.lights ?? []).map((light) => ({
+				...light,
+				x: light.x * sx,
+				y: light.y * sy,
+				radius: light.radius * sx,
+				...(light.mountAngle !== undefined && {
+					mountAngle: Math.atan2(
+						Math.sin(light.mountAngle) * sy,
+						Math.cos(light.mountAngle) * sx,
+					),
+				}),
+			})),
 		);
 		void removeStudioDraft(draftId).catch(() => {});
 		toast.success({
@@ -141,6 +158,8 @@ export function VTTStudioImport({
 		}
 	}
 
+	const lightCount =
+		state.status === "ready" ? (state.draft.lights?.length ?? 0) : 0;
 	const message =
 		error ?? (upload.state.status === "error" ? upload.state.message : null);
 	return (
@@ -196,6 +215,8 @@ export function VTTStudioImport({
 							segmentos de parede ·{" "}
 							{state.draft.walls.filter(({ kind }) => kind === "door").length}{" "}
 							portas
+							{lightCount > 0 &&
+								` · ${lightCount} ${lightCount === 1 ? "fonte" : "fontes"} de luz`}
 							{state.draft.grid.visible
 								? " · Grade quadrada"
 								: " · Grade livre"}

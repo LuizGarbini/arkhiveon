@@ -79,11 +79,18 @@ const SCONCE_SNAP_SCREEN_PX = 28;
 export type SconceMount = LightPoint & { angle: number };
 
 export function findSconceMount(
-	walls: readonly VTTWall[],
+	walls: readonly Pick<VTTWall, "x1" | "y1" | "x2" | "y2" | "kind">[],
 	point: LightPoint,
-	scale: number,
+	scaleOrPlacement: number | { maxDistance: number; offset: number },
 ): SconceMount | null {
-	let nearest = SCONCE_SNAP_SCREEN_PX / scale;
+	const placement =
+		typeof scaleOrPlacement === "number"
+			? {
+					maxDistance: SCONCE_SNAP_SCREEN_PX / scaleOrPlacement,
+					offset: SCONCE_WALL_OFFSET,
+				}
+			: scaleOrPlacement;
+	let nearest = placement.maxDistance;
 	let mount: SconceMount | null = null;
 	for (const wall of walls) {
 		if (isOpenable(wall)) continue;
@@ -101,8 +108,8 @@ export function findSconceMount(
 		const side =
 			(point.x - anchor.x) * nx + (point.y - anchor.y) * ny < 0 ? -1 : 1;
 		mount = {
-			x: anchor.x + nx * side * SCONCE_WALL_OFFSET,
-			y: anchor.y + ny * side * SCONCE_WALL_OFFSET,
+			x: anchor.x + nx * side * placement.offset,
+			y: anchor.y + ny * side * placement.offset,
 			angle: Math.atan2(ny * side, nx * side),
 		};
 		nearest = distance;

@@ -1,4 +1,11 @@
+import {
+	findSconceMount,
+	MAX_ZONES_PER_SCENE,
+	SCONCE_WALL_OFFSET,
+	type VTTLightSource,
+} from "@/lib/vtt/light-zones";
 import type { VTTWall } from "@/lib/vtt/walls";
+import type { SceneEffect } from "./scene-preview";
 import type { StudioMap } from "./studio-model";
 
 type Segment = Pick<VTTWall, "x1" | "y1" | "x2" | "y2" | "kind" | "isOpen">;
@@ -103,4 +110,55 @@ export function studioSceneGrid(
 			size >= 10 &&
 			size <= 400,
 	};
+}
+
+export function exportableLanterns(map: StudioMap) {
+	return map.effects
+		.filter(({ kind, layer, visible, audience, points, intensity }) => {
+			const point = points[0];
+			return (
+				kind === "lantern" &&
+				visible &&
+				audience === "everyone" &&
+				map.layers[layer] &&
+				Number.isFinite(intensity) &&
+				intensity > 0 &&
+				point &&
+				point.x >= 0 &&
+				point.x <= 1 &&
+				point.y >= 0 &&
+				point.y <= 1
+			);
+		})
+		.slice(0, MAX_ZONES_PER_SCENE);
+}
+
+export function studioMapLights(
+	lanterns: readonly SceneEffect[],
+	walls: readonly Segment[],
+	width: number,
+	height: number,
+	cell: number,
+): Omit<VTTLightSource, "id" | "sceneId">[] {
+	return lanterns.map(({ points, intensity }) => {
+		const point = { x: points[0].x * width, y: points[0].y * height };
+		const mount = findSconceMount(walls, point, {
+			maxDistance: cell * 0.65,
+			offset: Math.min(SCONCE_WALL_OFFSET, cell * 0.25),
+		});
+		const onMap =
+			mount &&
+			mount.x >= 0 &&
+			mount.x <= width &&
+			mount.y >= 0 &&
+			mount.y <= height;
+		return {
+			shape: "circle",
+			level: "bright",
+			radius: cell * (2 + 4 * Math.min(1, intensity / 100)),
+			...(onMap
+				? { x: mount.x, y: mount.y, source: "sconce", mountAngle: mount.angle }
+				: { ...point, source: "torch" }),
+		};
+	});
 }
