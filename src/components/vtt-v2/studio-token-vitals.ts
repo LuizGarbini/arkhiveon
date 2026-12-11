@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mountStudioTokenAura } from "./studio-token-aura";
 import { mountStudioTokenHit } from "./studio-token-hit";
 
 export type StudioTokenVitals = {
@@ -113,8 +114,9 @@ function paintFeedback(
 		context.fillStyle = background;
 		context.fill();
 		context.globalAlpha = 1;
-		context.fillStyle =
-			change.kind === "damage"
+		context.fillStyle = change.temporary
+			? impactColors.temporary
+			: change.kind === "damage"
 				? palette.getPropertyValue("--destructive").trim() ||
 					impactColors.damage
 				: impactColors[change.kind];
@@ -129,15 +131,11 @@ function paintFeedback(
 }
 
 export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
-	const ringGeometry = new THREE.RingGeometry(0.43, 0.49, 32);
-	ringGeometry.rotateX(-Math.PI / 2);
-
 	type VitalEntry = {
 		vitals: StudioTokenVitals;
 		context: CanvasRenderingContext2D;
 		texture: THREE.CanvasTexture;
 		strip: THREE.Sprite;
-		ring: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
 		started: number;
 		feedback: ReturnType<typeof createFeedback>;
 		timer?: ReturnType<typeof setTimeout>;
@@ -165,25 +163,12 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 		strip.scale.set(1.08, 0.17, 1);
 		strip.raycast = () => undefined;
 
-		const ring = new THREE.Mesh(
-			ringGeometry,
-			new THREE.MeshBasicMaterial({
-				transparent: true,
-				depthWrite: false,
-				toneMapped: false,
-			}),
-		);
-		ring.name = "vitals-impact";
-		ring.position.y = 0.16;
-		ring.visible = false;
-		ring.raycast = () => undefined;
-		group.add(strip, ring);
+		group.add(strip);
 		return {
 			vitals,
 			context,
 			texture,
 			strip,
-			ring,
 			started: 0,
 			feedback: null,
 		};
@@ -192,13 +177,14 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 	const entries = new Map<string, VitalEntry>();
 	const pulsing = new Set<string>();
 	const hits = mountStudioTokenHit();
+	const auras = mountStudioTokenAura();
 
 	function hideFeedback(id: string, entry: VitalEntry) {
 		clearTimeout(entry.timer);
 		if (entry.feedback) entry.feedback.sprite.visible = false;
-		entry.ring.visible = false;
 		pulsing.delete(id);
 		hits.stop(id);
+		auras.stop(id);
 	}
 
 	function remove(id: string) {
@@ -212,8 +198,6 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 		}
 		entry.strip.removeFromParent();
 		entry.strip.material.dispose();
-		entry.ring.removeFromParent();
-		entry.ring.material.dispose();
 		entry.texture.dispose();
 		entries.delete(id);
 	}
@@ -253,7 +237,7 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 			if (previous && !sameVitalsSource(previous.vitals, next))
 				hideFeedback(id, entry);
 			entry.vitals = next;
-			const { context, texture, ring } = entry;
+			const { context, texture } = entry;
 			const ratio = THREE.MathUtils.clamp(next.current / next.max, 0, 1);
 			const temporary = THREE.MathUtils.clamp(next.temporary / next.max, 0, 1);
 			context.clearRect(0, 0, 128, 20);
@@ -304,20 +288,25 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 					changes.find(({ kind }) => kind === "damage") ?? changes[0];
 				entry.started = performance.now();
 				pulsing.add(id);
-				if (impact.kind === "damage") {
-					ring.visible = false;
-					hits.strike(id, group, impact.temporary === true, entry.started);
-					return;
+				if (impact.kind === "damage" && !impact.temporary) {
+					auras.stop(id);
+					hits.strike(id, group, entry.started);
+				} else {
+					hits.stop(id);
+					const kind =
+						impact.kind === "damage"
+							? "absorb"
+							: impact.kind === "heal"
+								? "heal"
+								: "gain";
+					auras.pulse(id, group, kind, entry.started);
 				}
-				ring.material.color.set(impactColors[impact.kind]);
-				ring.material.opacity = 0.9;
-				ring.scale.setScalar(1);
-				ring.visible = true;
 			}
 		},
 		remove,
 		tick(now: number) {
 			hits.tick(now);
+			auras.tick(now);
 			for (const id of pulsing) {
 				const entry = entries.get(id);
 				if (!entry) continue;
@@ -329,16 +318,11 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 				if (entry.feedback?.sprite.visible)
 					entry.feedback.sprite.position.y =
 						1.42 + 0.2 * THREE.MathUtils.smoothstep(progress, 0, 1);
-				entry.ring.scale.setScalar(1 + progress * 0.46);
-				entry.ring.material.opacity = (1 - progress) * 0.9;
-				if (progress === 1) {
-					entry.ring.visible = false;
-					pulsing.delete(id);
-				}
+				if (progress === 1) pulsing.delete(id);
 			}
 		},
 		get animating() {
-			return pulsing.size > 0 || hits.animating;
+			return pulsing.size > 0 || hits.animating || auras.animating;
 		},
 		get impactAnimating() {
 			return hits.animating;
@@ -346,7 +330,7 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 		dispose() {
 			for (const id of entries.keys()) remove(id);
 			hits.dispose();
-			ringGeometry.dispose();
+			auras.dispose();
 		},
 	};
 }

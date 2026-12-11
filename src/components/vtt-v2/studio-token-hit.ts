@@ -93,19 +93,14 @@ export function mountStudioTokenHit() {
 	}
 
 	return {
-		strike(
-			id: string,
-			token: THREE.Group,
-			temporaryOnly: boolean,
-			now: number,
-		) {
+		strike(id: string, token: THREE.Group, now: number) {
 			stop(id);
 			arcGeometry ??= impactArc();
 			sparkGeometry ??= new THREE.OctahedronGeometry(0.07);
 			const arc = new THREE.Mesh(
 				arcGeometry,
 				new THREE.MeshBasicMaterial({
-					color: temporaryOnly ? "hsl(183, 88%, 73%)" : "hsl(24, 95%, 67%)",
+					color: "hsl(24, 95%, 67%)",
 					side: THREE.DoubleSide,
 					depthWrite: false,
 					transparent: true,
@@ -116,7 +111,7 @@ export function mountStudioTokenHit() {
 			const sparks = new THREE.InstancedMesh(
 				sparkGeometry,
 				new THREE.MeshBasicMaterial({
-					color: temporaryOnly ? "hsl(171, 91%, 87%)" : "hsl(49, 96%, 83%)",
+					color: "hsl(49, 96%, 83%)",
 					depthWrite: false,
 					transparent: true,
 					toneMapped: false,

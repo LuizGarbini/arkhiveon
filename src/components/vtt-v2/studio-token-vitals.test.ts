@@ -105,8 +105,22 @@ describe("resposta visual dos PV", () => {
 		expect(feedback?.visible).toBe(false);
 		expect(paint).toHaveBeenCalledOnce();
 
+		vitals.update("hero", token, { ...full, current: 18, temporary: 2 }, false);
+		const shield = token.getObjectByName("token-aura-absorb");
+		expect(shield?.children).toHaveLength(3);
+		expect(shield?.children[0].rotation.y).not.toBe(
+			shield?.children[1].rotation.y,
+		);
+		expect(token.getObjectByName("token-hit")).toBeUndefined();
+		expect(body.position.toArray()).toEqual([0, 0.5, 0]);
+
+		vitals.update("hero", token, { ...full, current: 18 }, false);
+		expect(shield?.parent).toBeNull();
+		expect(token.getObjectByName("token-aura-gain")).toBeTruthy();
 		vitals.update("hero", token, full, false);
 		expect(vitals.animating).toBe(true);
+		expect(token.getObjectByName("token-aura-heal")).toBeTruthy();
+		expect(token.getObjectByName("token-aura-gain")).toBeUndefined();
 		expect(vitals.impactAnimating).toBe(false);
 		vitals.update("hero", token, { ...full, current: 14 }, false);
 		expect(vitals.impactAnimating).toBe(true);
