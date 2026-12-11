@@ -1,5 +1,5 @@
 import { hasLineOfSight } from "@/lib/vtt/line-of-sight";
-import type { StudioEnvironment } from "@/lib/vtt/studio-environment";
+import type { StudioAuthoredEnvironment } from "@/lib/vtt/studio-environment";
 import {
 	movementBlockingWalls,
 	type VTTWall,
@@ -28,7 +28,7 @@ export const STUDIO_DISCOVERIES = {
 		body: "Guarde o caixote junto aos barris da despensa. Se alguém perguntar pelo quarto do fundo, diga que a chave ficou com a viúva do cais.",
 	},
 } as const satisfies Record<
-	StudioEnvironment,
+	StudioAuthoredEnvironment,
 	{
 		at: readonly [number, number];
 		label: string;
@@ -41,7 +41,8 @@ export const STUDIO_DISCOVERIES = {
 	}
 >;
 
-export type StudioDiscovery = (typeof STUDIO_DISCOVERIES)[StudioEnvironment];
+export type StudioDiscovery =
+	(typeof STUDIO_DISCOVERIES)[StudioAuthoredEnvironment];
 export type StudioDiscoveryResult = {
 	outcome: "found" | "missed";
 	total: number;

@@ -77,6 +77,7 @@ export type StudioMap = {
 	doors?: MapDoor[];
 	background?: string;
 	finish?: MapFinish;
+	rockWalls?: boolean;
 	tiles: Tiles;
 	effects: SceneEffect[];
 	props: MapProp[];
@@ -101,6 +102,16 @@ export function hasStudioInteriorFootprint(map: StudioMap) {
 				tile === "window" ||
 				(tile === "water" && map.finish?.style === "cavern"),
 		)
+	);
+}
+
+export function hasStudioRockWalls(map: StudioMap) {
+	return (
+		map.layers.ground &&
+		(map.rockWalls === true ||
+			(map.finish?.style === "cavern" &&
+				Object.values(map.tiles).includes("water") &&
+				hasStudioInteriorFootprint(map)))
 	);
 }
 

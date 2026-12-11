@@ -272,6 +272,7 @@ function mountBoard(
 			: table.walls,
 		project,
 		table.cell * scale,
+		table.rockWalls,
 	);
 	const boardWalls = environment ?? genericWalls;
 	const cutaway = createStudioWallCutaway(
@@ -1446,6 +1447,7 @@ export default function StudioTable3D(state: BoardState) {
 	const {
 		title,
 		theme,
+		rockWalls,
 		image,
 		width,
 		height,
@@ -1469,6 +1471,7 @@ export default function StudioTable3D(state: BoardState) {
 		() => ({
 			title,
 			theme,
+			rockWalls,
 			image,
 			width,
 			height,
@@ -1483,6 +1486,7 @@ export default function StudioTable3D(state: BoardState) {
 		[
 			title,
 			theme,
+			rockWalls,
 			image,
 			width,
 			height,

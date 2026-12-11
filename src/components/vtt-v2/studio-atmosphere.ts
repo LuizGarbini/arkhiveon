@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { StudioEnvironment } from "@/lib/vtt/studio-environment";
+import type { StudioAuthoredEnvironment } from "@/lib/vtt/studio-environment";
 import type { WallPoint } from "@/lib/vtt/walls";
 import { harborRandom } from "./harbor-layout";
 import tavern from "./studio-tavern-layout.json";
@@ -92,7 +92,7 @@ function mountGroundMist(group: THREE.Group, cell: number, at: Project) {
 
 function mountMotes(
 	group: THREE.Group,
-	theme: StudioEnvironment,
+	theme: StudioAuthoredEnvironment,
 	cell: number,
 	at: Project,
 ) {
@@ -215,7 +215,7 @@ function mountMotes(
 
 export function mountStudioAtmosphere(
 	scene: THREE.Scene,
-	theme: StudioEnvironment,
+	theme: StudioAuthoredEnvironment,
 	cell: number,
 	project: Project,
 	reducedMotion: boolean,

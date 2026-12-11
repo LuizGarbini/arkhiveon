@@ -138,6 +138,7 @@ export function createCavernDraft(
 		props: [],
 		effects: [],
 		finish: { style: "cavern", seed },
+		rockWalls: true,
 		layers: defaultLayers,
 		grid: true,
 		token: point(entry.col, entry.row),

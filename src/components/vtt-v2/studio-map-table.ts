@@ -9,6 +9,7 @@ import { studioFurnitureItems } from "./studio-furniture-layout";
 import { studioMapWater } from "./studio-map-water";
 import {
 	hasStudioInteriorFootprint,
+	hasStudioRockWalls,
 	type StudioMap,
 	studioMapFloorTiles,
 } from "./studio-model";
@@ -59,6 +60,7 @@ export async function prepareStudioMapTable(
 	const planImage = plan.toDataURL("image/webp", 0.93);
 	return {
 		title: map.name,
+		rockWalls: hasStudioRockWalls(map),
 		image: bare?.toDataURL("image/webp", 0.93) ?? planImage,
 		planImage,
 		width,

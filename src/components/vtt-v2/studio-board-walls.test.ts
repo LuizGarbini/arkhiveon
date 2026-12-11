@@ -137,6 +137,30 @@ it("abre as duas folhas de uma janela e mantém o vão interativo", () => {
 	expect(scene.children).toHaveLength(0);
 });
 
+it("agrupa as rochas da gruta em uma malha e preserva o corte das paredes", () => {
+	const scene = new THREE.Scene();
+	const mounted = mountStudioBoardWalls(scene, [wall], project, 1, true);
+	expect(scene.getObjectByName("studio-masonry")).toBeUndefined();
+	const rocks = scene.getObjectByName("studio-cavern-rock");
+	if (!(rocks instanceof THREE.InstancedMesh))
+		throw new Error("Rochas não montadas");
+	expect(rocks.count).toBeGreaterThan(5);
+	const first = new THREE.Matrix4();
+	const lowered = new THREE.Matrix4();
+	const scale = new THREE.Vector3();
+	rocks.getMatrixAt(0, first);
+	mounted.cutawayWalls[0].applyHeight(0.22);
+	rocks.getMatrixAt(0, lowered);
+	expect(scale.setFromMatrixScale(lowered).y).toBeCloseTo(
+		new THREE.Vector3().setFromMatrixScale(first).y * 0.22,
+	);
+	expect(new THREE.Vector3().setFromMatrixPosition(lowered)).toEqual(
+		new THREE.Vector3().setFromMatrixPosition(first),
+	);
+	mounted.dispose();
+	expect(scene.children).toHaveLength(0);
+});
+
 it("mantém um lote de alvenaria com material mesmo quando a planta é grande", () => {
 	const scene = new THREE.Scene();
 	const segments = Array.from({ length: 80 }, (_, index) => ({

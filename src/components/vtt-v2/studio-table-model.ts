@@ -3,7 +3,7 @@ import type { VTTLightSource } from "@/lib/vtt/light-zones";
 import { wallBlocksRay } from "@/lib/vtt/line-of-sight";
 import {
 	STUDIO_ENVIRONMENT_GRID,
-	type StudioEnvironment,
+	type StudioAuthoredEnvironment,
 } from "@/lib/vtt/studio-environment";
 import type { StudioFurniture } from "@/lib/vtt/studio-furniture";
 import type { StudioWaterBand } from "@/lib/vtt/studio-water";
@@ -34,7 +34,8 @@ export type StudioToken = {
 };
 export type StudioTableScene = {
 	title: string;
-	theme?: StudioEnvironment;
+	theme?: StudioAuthoredEnvironment;
+	rockWalls?: boolean;
 	description?: string;
 	image: string;
 	planImage?: string;

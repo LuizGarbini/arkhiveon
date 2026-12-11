@@ -123,6 +123,7 @@ it("grava luzes e móveis públicos em separado e conserva a arte sem modelo na 
 	);
 	const draft = storage.save.mock.calls[0][0];
 	expect(draft.water).toEqual([[40000, 60000, 60000, 70000]]);
+	expect(draft.environment).toBe("cavern");
 	expect(draft.walls).toContainEqual({
 		id: expect.any(String),
 		sceneId: draft.id,

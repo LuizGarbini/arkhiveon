@@ -35,7 +35,8 @@ export function campaign3DBoard(
 	const width = scene.width * scene.mapScale;
 	const height = scene.height * scene.mapScale;
 	const environment = scene.studioEnvironment;
-	const grid = environment ? STUDIO_ENVIRONMENT_GRID[environment] : undefined;
+	const authored = environment === "cavern" ? undefined : environment;
+	const grid = authored ? STUDIO_ENVIRONMENT_GRID[authored] : undefined;
 	// A imagem pode ganhar um pixel de diferença ao ser redimensionada no upload.
 	const fittedGrid =
 		grid &&
@@ -53,7 +54,8 @@ export function campaign3DBoard(
 
 	return {
 		title: scene.name,
-		theme: fittedGrid ? (environment ?? undefined) : undefined,
+		theme: fittedGrid ? (authored ?? undefined) : undefined,
+		rockWalls: environment === "cavern",
 		image: scene.mapImageUrl,
 		width,
 		height,

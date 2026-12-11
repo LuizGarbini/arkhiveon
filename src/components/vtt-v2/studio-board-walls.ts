@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import type { VTTWall, WallPoint } from "@/lib/vtt/walls";
 import { harborRandom } from "./harbor-layout";
+import { createStudioCavernWalls } from "./studio-cavern-wall";
 import {
 	createStudioDoorGeometry,
 	createStudioWindowGeometry,
@@ -44,6 +45,7 @@ export function mountStudioBoardWalls(
 	walls: readonly VTTWall[],
 	project: (point: WallPoint) => THREE.Vector3,
 	cellSize: number,
+	rockWalls = false,
 ) {
 	const root = new THREE.Group();
 	scene.add(root);
@@ -57,7 +59,7 @@ export function mountStudioBoardWalls(
 	const stone = new THREE.MeshStandardMaterial({
 		map: stoneGrain,
 		bumpMap: stoneGrain,
-		bumpScale: 0.032,
+		bumpScale: rockWalls ? 0.058 : 0.032,
 		roughness: 0.94,
 	});
 	const oak = new THREE.MeshStandardMaterial({
@@ -83,6 +85,7 @@ export function mountStudioBoardWalls(
 	const wallHeight = unit * 1.52;
 	const wallDepth = unit * 0.25;
 	const cutawayWalls: StudioCutawayWall[] = [];
+	const cavern = rockWalls ? createStudioCavernWalls(root, stone, unit) : null;
 	const doors = new Map<string, THREE.Group>();
 	const windows = new Map<string, readonly [THREE.Group, THREE.Group]>();
 	const windowTargets = new Map<THREE.Object3D, WallPoint>();
@@ -304,6 +307,9 @@ export function mountStudioBoardWalls(
 			installDoor(segment, segment.wall.id);
 		} else if (segment.wall.kind === "window") {
 			installWindow(segment);
+		} else if (cavern) {
+			cutawayWalls.push(cavern.add(segment));
+			foundations.push(segment);
 		} else {
 			installPanel(segment);
 		}
@@ -357,6 +363,7 @@ export function mountStudioBoardWalls(
 		});
 		root.add(foundation);
 	}
+	cavern?.finish();
 	for (const panel of cutawayWalls) panel.applyHeight(1);
 	masonry?.computeBoundingSphere();
 	if (masonry?.boundingSphere) masonry.boundingSphere.radius += unit;
@@ -371,6 +378,7 @@ export function mountStudioBoardWalls(
 		dispose() {
 			root.removeFromParent();
 			masonry?.dispose();
+			cavern?.dispose();
 			box.dispose();
 			bevel?.dispose();
 			if (doorGeometry)

@@ -4,12 +4,14 @@ export const STUDIO_ENVIRONMENT_GRID = {
 	tavern: { columns: 22, rows: 15 },
 } as const;
 
-export type StudioEnvironment = keyof typeof STUDIO_ENVIRONMENT_GRID;
+export type StudioAuthoredEnvironment = keyof typeof STUDIO_ENVIRONMENT_GRID;
+export type StudioEnvironment = StudioAuthoredEnvironment | "cavern";
 
 export function isStudioEnvironment(
 	value: unknown,
 ): value is StudioEnvironment {
 	return (
-		typeof value === "string" && Object.hasOwn(STUDIO_ENVIRONMENT_GRID, value)
+		value === "cavern" ||
+		(typeof value === "string" && Object.hasOwn(STUDIO_ENVIRONMENT_GRID, value))
 	);
 }

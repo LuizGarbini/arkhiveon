@@ -17,6 +17,7 @@ import { studioFurnitureItems } from "./studio-furniture-layout";
 import { studioMapWater } from "./studio-map-water";
 import {
 	hasStudioInteriorFootprint,
+	hasStudioRockWalls,
 	type StudioMap,
 	studioMapFloorTiles,
 } from "./studio-model";
@@ -105,6 +106,7 @@ export async function sendStudioMap(campaignId: string, map: StudioMap) {
 	const walls = studioMapWalls(map, width, height);
 	await sendDraft(campaignId, {
 		name,
+		environment: hasStudioRockWalls(map) ? "cavern" : undefined,
 		canvas,
 		grid,
 		walls,
@@ -145,7 +147,7 @@ export async function sendStudioTable(
 	const sy = canvas.height / (scene.bottom - scene.top);
 	await sendDraft(campaignId, {
 		name: scene.title,
-		environment: scene.theme,
+		environment: scene.rockWalls ? "cavern" : scene.theme,
 		water: cropStudioWater(scene.water, scene.top, scene.bottom, scene.height),
 		canvas,
 		furniture: readStudioFurniture(
