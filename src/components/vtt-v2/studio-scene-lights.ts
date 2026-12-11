@@ -1,15 +1,18 @@
 import * as THREE from "three";
-import { lightFootprint, type VTTLightSource } from "@/lib/vtt/light-zones";
+import type { VTTLightSource } from "@/lib/vtt/light-zones";
 import type { VTTWall, WallPoint } from "@/lib/vtt/walls";
 import { glowTexture } from "./harbor-materials";
+import {
+	clipStudioLightPool,
+	createStudioLightPool,
+	type StudioLightBounds,
+} from "./studio-light-pool";
 import type { StudioTorchFire } from "./studio-torch-fire";
-
-type LightBounds = { width: number; top: number; bottom: number };
 
 export function mountStudioSceneLights(
 	scene: THREE.Scene,
 	project: (point: WallPoint) => THREE.Vector3,
-	bounds: LightBounds,
+	bounds: StudioLightBounds,
 	scale: number,
 	cell: number,
 	fires: StudioTorchFire,
@@ -125,40 +128,7 @@ export function mountStudioSceneLights(
 		const base =
 			source.level === "bright" ? 1 : source.level === "dim" ? 0.48 : 0;
 		const maxRadius = Math.max(0.05, source.radius * scale);
-		const material = new THREE.ShaderMaterial({
-			uniforms: {
-				center: { value: point },
-				radius: { value: maxRadius },
-				color: { value: color },
-				brightness: { value: base * 0.46 },
-			},
-			vertexShader: `
-				varying vec3 floorPoint;
-				void main() {
-					vec4 p = modelMatrix * vec4(position, 1.0);
-					floorPoint = p.xyz;
-					gl_Position = projectionMatrix * viewMatrix * p;
-				}
-			`,
-			fragmentShader: `
-				uniform vec3 center;
-				uniform float radius;
-				uniform vec3 color;
-				uniform float brightness;
-				varying vec3 floorPoint;
-				void main() {
-					float d = length(floorPoint.xz - center.xz) / radius;
-					float falloff = pow(max(0.0, 1.0 - d), 2.15);
-					gl_FragColor = vec4(color, falloff * brightness);
-					#include <colorspace_fragment>
-				}
-			`,
-			transparent: true,
-			blending: THREE.AdditiveBlending,
-			depthWrite: false,
-			side: THREE.DoubleSide,
-		});
-		const floor = new THREE.Mesh(new THREE.BufferGeometry(), material);
+		const floor = createStudioLightPool(point, color, maxRadius, base * 0.46);
 		floor.visible = on;
 		root.add(floor);
 		return {
@@ -192,28 +162,7 @@ export function mountStudioSceneLights(
 		walls: readonly VTTWall[],
 	) {
 		if (!entry.base) return;
-		const edge = lightFootprint(entry.source, walls, bounds).map(project);
-		const positions: number[] = [];
-		for (let index = 0; index < edge.length; index++) {
-			const a = edge[index];
-			const b = edge[(index + 1) % edge.length];
-			positions.push(
-				entry.point.x,
-				0.105,
-				entry.point.z,
-				a.x,
-				0.105,
-				a.z,
-				b.x,
-				0.105,
-				b.z,
-			);
-		}
-		entry.floor.geometry.dispose();
-		entry.floor.geometry = new THREE.BufferGeometry().setAttribute(
-			"position",
-			new THREE.Float32BufferAttribute(positions, 3),
-		);
+		clipStudioLightPool(entry.floor, entry.source, walls, bounds, project);
 	}
 
 	return {

@@ -29,6 +29,7 @@ import type { StudioBoardCue } from "./studio-encounter-panel";
 import { mountStudioFog } from "./studio-fog";
 import type { StudioFog } from "./studio-fog-mask";
 import { mountStudioFurniture } from "./studio-furniture";
+import { mountStudioHearths } from "./studio-hearths";
 import {
 	mountStudioMovePreview,
 	type StudioMovePreview,
@@ -246,6 +247,9 @@ function mountBoard(
 	const cutaway = createStudioWallCutaway(boardWalls.cutawayWalls);
 	const furniture = table.furniture?.length
 		? mountStudioFurniture(scene, table.furniture, project, scale)
+		: null;
+	const hearths = table.furniture?.length
+		? mountStudioHearths(scene, table.furniture, table, project, scale, fire)
 		: null;
 	const miniatures = mountStudioTokenMiniatures(host);
 	const appearance = new Map<string, ReturnType<typeof miniatures.create>>();
@@ -527,6 +531,7 @@ function mountBoard(
 			updateEffect(time);
 			studioAreas.tick(time);
 			sceneLights.tick(time / 1000);
+			hearths?.tick(time / 1000);
 			vitals.tick(time);
 		}
 		paint();
@@ -539,6 +544,7 @@ function mountBoard(
 		return environment ||
 			swinging.size ||
 			furniture?.animating ||
+			hearths ||
 			showImpact ||
 			studioAreas.animating ||
 			vitals.animating ||
@@ -691,6 +697,7 @@ function mountBoard(
 		if (state.pings !== current?.pings) pings.update(state.pings ?? []);
 		if (lightsChanged || wallsChanged)
 			sceneLights.update(state.lights ?? [], state.scene.walls, wallsChanged);
+		if (wallsChanged) hearths?.updateWalls(state.scene.walls);
 		if (state.ambientLight !== current?.ambientLight) {
 			const glow =
 				state.ambientLight === "dark"
@@ -1233,6 +1240,7 @@ function mountBoard(
 			pings.dispose();
 			rulers.dispose();
 			sceneLights.dispose();
+			hearths?.dispose();
 			fire.dispose();
 			vitals.dispose();
 			statuses.dispose();
