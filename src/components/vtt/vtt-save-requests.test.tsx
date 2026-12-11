@@ -1,0 +1,95 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { VTTToken } from "@/lib/vtt/types";
+import { useVTTStore } from "@/lib/vtt/vtt-store";
+import type { VTTSaveRequest } from "./use-vtt-save-requests";
+import { VTTSaveRequests } from "./vtt-save-requests";
+import { VTTTemplateSaveForm } from "./vtt-template-save-form";
+
+const api = vi.hoisted(() => ({ rpc: vi.fn() }));
+vi.mock("@/lib/supabase", () => ({ getSupabase: () => ({ rpc: api.rpc }) }));
+const initial = useVTTStore.getState();
+const token = {
+	id: "scout",
+	name: "Batedora",
+	sceneId: "scene",
+	layer: "token",
+} as VTTToken;
+const request: VTTSaveRequest = {
+	id: "request",
+	batch_id: "batch",
+	scene_id: "scene",
+	token_id: token.id,
+	requested_by: "master",
+	ability: "dexterity",
+	dc: 15,
+	label: "Bola de fogo",
+	roll_id: null,
+	total: null,
+	cancelled: false,
+	created_at: "",
+};
+
+beforeEach(() => {
+	api.rpc.mockReset();
+	useVTTStore.setState(initial, true);
+	useVTTStore.setState({ activeSceneId: "scene", tokens: [token] });
+});
+afterEach(cleanup);
+
+it("pede uma salvaguarda da área e preserva o lote se o envio precisar ser repetido", async () => {
+	api.rpc
+		.mockRejectedValueOnce(new Error("timeout"))
+		.mockResolvedValue({ error: null });
+	render(
+		<VTTTemplateSaveForm
+			sceneId="scene"
+			title="Bola de fogo"
+			tokens={[token]}
+			onRefresh={vi.fn().mockResolvedValue(undefined)}
+		/>,
+	);
+	fireEvent.click(screen.getByText("Pedir salvaguardas"));
+	fireEvent.change(screen.getByLabelText("CD"), { target: { value: "15" } });
+	fireEvent.click(screen.getByRole("button", { name: "Pedir teste" }));
+	await screen.findByRole("alert");
+	fireEvent.click(screen.getByRole("button", { name: "Pedir teste" }));
+	await screen.findByText(/Pedido enviado/);
+	expect(api.rpc.mock.calls[0]).toEqual(api.rpc.mock.calls[1]);
+	expect(api.rpc).toHaveBeenLastCalledWith(
+		"request_vtt_saves",
+		expect.objectContaining({
+			p_scene_id: "scene",
+			p_ids: ["scout"],
+			p_ability: "dexterity",
+			p_dc: 15,
+			p_label: "Bola de fogo",
+		}),
+	);
+});
+
+it("resolve a solicitação com desvantagem e mostra o resultado do banco", async () => {
+	api.rpc.mockResolvedValue({
+		data: { total: 14, roll_id: "roll" },
+		error: null,
+	});
+	render(
+		<VTTSaveRequests
+			requests={[request]}
+			onRefresh={vi.fn().mockResolvedValue(undefined)}
+			canCancel={false}
+		/>,
+	);
+	fireEvent.change(screen.getByLabelText("Modificador"), {
+		target: { value: "+3" },
+	});
+	fireEvent.click(screen.getByRole("button", { name: "Desvantagem" }));
+	fireEvent.click(screen.getByRole("button", { name: "Rolar +3" }));
+	expect(await screen.findByText("Falhou · 14")).toBeTruthy();
+	expect(api.rpc).toHaveBeenCalledExactlyOnceWith("answer_vtt_save", {
+		p_request_id: "request",
+		p_modifier: 3,
+		p_mode: "kl1",
+	});
+});

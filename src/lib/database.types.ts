@@ -2021,6 +2021,25 @@ export type Database = {
 				};
 				Relationships: [];
 			};
+			vtt_save_requests: {
+				Row: {
+					id: string;
+					batch_id: string;
+					scene_id: string;
+					token_id: string;
+					requested_by: string | null;
+					ability: string;
+					dc: number;
+					label: string;
+					roll_id: string | null;
+					total: number | null;
+					cancelled: boolean;
+					created_at: string;
+				};
+				Insert: never;
+				Update: never;
+				Relationships: [];
+			};
 			vtt_roll_results: {
 				Row: {
 					details: Json;
@@ -2089,6 +2108,25 @@ export type Database = {
 			[_ in never]: never;
 		};
 		Functions: {
+			request_vtt_saves: {
+				Args: {
+					p_scene_id: string;
+					p_batch_id: string;
+					p_ids: string[];
+					p_ability: string;
+					p_dc: number;
+					p_label: string;
+				};
+				Returns: undefined;
+			};
+			answer_vtt_save: {
+				Args: { p_request_id: string; p_modifier: number; p_mode?: string };
+				Returns: Json;
+			};
+			cancel_vtt_saves: {
+				Args: { p_scene_id: string; p_batch_id: string };
+				Returns: undefined;
+			};
 			vtt_scene_open_chests: {
 				Args: { p_scene_id: string };
 				Returns: Json;

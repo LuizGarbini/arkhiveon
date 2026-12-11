@@ -14,6 +14,7 @@ import {
 import { useIsMobile } from "@/components/character-sheet/view/number-detail";
 import { Button } from "@/components/ui/button";
 import { showToast } from "@/components/ui/toast";
+import { useVTTSaveRequests } from "@/components/vtt/use-vtt-save-requests";
 import { VTTAiChat } from "@/components/vtt/vtt-ai-chat";
 import { VTTCanvas } from "@/components/vtt/vtt-canvas";
 import { VTTCombatPanel } from "@/components/vtt/vtt-combat-panel";
@@ -33,6 +34,7 @@ import { VTTPingWheel } from "@/components/vtt/vtt-ping-wheel";
 import { VTTPinnedRuler } from "@/components/vtt/vtt-pinned-ruler";
 import { VTTRosterDrawer } from "@/components/vtt/vtt-roster-drawer";
 import { VTTRulerControls } from "@/components/vtt/vtt-ruler-controls";
+import { VTTSaveRequests } from "@/components/vtt/vtt-save-requests";
 import { VTTScene3D } from "@/components/vtt/vtt-scene-3d";
 import { VTTSceneBar } from "@/components/vtt/vtt-scene-bar";
 import { VTTSheetDrawer } from "@/components/vtt/vtt-sheet-drawer";
@@ -253,6 +255,7 @@ function VTTSession() {
 	const scenes = useVTTStore((s) => s.scenes);
 	const setScenes = useVTTStore((s) => s.setScenes);
 	const activeSceneId = useVTTStore((s) => s.activeSceneId);
+	const saveRequests = useVTTSaveRequests(activeSceneId);
 	const passageArrival = useVTTStore((s) => s.passageArrival);
 	const sheetOpenId = useVTTStore((s) => s.showCharacterSheetId);
 	const isMobile = useIsMobile();
@@ -2686,6 +2689,7 @@ function VTTSession() {
 						onClearTemplates={broadcastTemplateRemoval}
 						onRemoveTemplates={broadcastTemplateRemoval}
 						onFocusPoint={handleFocusPoint}
+						onRefreshSaveRequests={saveRequests.refresh}
 					/>
 
 					{/* Grid Settings Popover */}
@@ -2857,6 +2861,17 @@ function VTTSession() {
 					onConfirm={() => void confirmDeleteTokens()}
 				/>
 			)}
+
+			{!previewPlayer &&
+				!mobileSheetOpen &&
+				saveRequests.requests.length > 0 && (
+					<VTTSaveRequests
+						key={activeSceneId}
+						requests={saveRequests.requests}
+						onRefresh={saveRequests.refresh}
+						canCancel={isGM}
+					/>
+				)}
 
 			{/* Bottom-Center Zoom & Distance HUD */}
 			{(!show3D || !mobileSheetOpen) && (

@@ -34,6 +34,8 @@ import {
 import type { VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 
+import { VTTTemplateSaveForm } from "./vtt-template-save-form";
+
 const KINDS: {
 	id: VTTTemplateKind;
 	label: string;
@@ -67,10 +69,12 @@ export function VTTTemplateControls({
 	onClearTemplates,
 	onRemoveTemplates,
 	onFocusPoint,
+	onRefreshSaveRequests,
 }: {
 	onClearTemplates: (ids: string[]) => void;
 	onRemoveTemplates?: (ids: string[]) => void;
 	onFocusPoint?: (x: number, y: number) => void;
+	onRefreshSaveRequests?: () => Promise<void>;
 }) {
 	const { user } = useAuth();
 	const spellNameId = useId();
@@ -329,6 +333,18 @@ export function VTTTemplateControls({
 									))}
 								</ul>
 							)}
+							{activeSceneId &&
+								scene?.isActive &&
+								onRefreshSaveRequests &&
+								areaTokens.length > 0 && (
+									<VTTTemplateSaveForm
+										key={selectedTemplate.id}
+										sceneId={activeSceneId}
+										title={spellTemplateTitle(selectedTemplate)}
+										tokens={areaTokens}
+										onRefresh={onRefreshSaveRequests}
+									/>
+								)}
 						</section>
 					)}
 				</div>
