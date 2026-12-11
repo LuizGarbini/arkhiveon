@@ -70,6 +70,11 @@ export async function prepareStudioMapTable(
 	return {
 		title: map.name,
 		studioMapId: map.id,
+		passages: map.doors?.map(({ id, label, point }) => ({
+			id,
+			label,
+			point: { x: point.x * width, y: point.y * height },
+		})),
 		rockWalls: hasStudioRockWalls(map),
 		image: bare?.toDataURL("image/webp", 0.93) ?? planImage,
 		planImage,

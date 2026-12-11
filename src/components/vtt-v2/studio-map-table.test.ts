@@ -2,9 +2,11 @@ import { expect, it, vi } from "vitest";
 import { renderStaticMap } from "./map-canvas";
 import { makeEffect } from "./scene-preview";
 import { ASSETS } from "./studio-assets";
-import { createDungeonDraft } from "./studio-dungeon";
+import { createCryptLevels, createDungeonDraft } from "./studio-dungeon";
 import { prepareStudioMapTable } from "./studio-map-table";
 import { hasStudioInteriorFootprint, makeMap, makeProp } from "./studio-model";
+import { resolveStudioPassage } from "./studio-passage-destination";
+import { tableMoveIssue } from "./studio-table-model";
 
 vi.mock("./map-canvas", () => ({ renderStaticMap: vi.fn() }));
 
@@ -157,4 +159,33 @@ it("separa os efeitos 3D públicos da imagem usada no tabuleiro", async () => {
 		expect.objectContaining({ effects: [secret, hidden, map.effects.at(-1)] }),
 		{ transparentBackground: false },
 	);
+});
+
+it("projeta os dois acessos da cripta gerada no mesmo espaço das paredes e dos tokens", async () => {
+	const levels = createCryptLevels(4, 159, ["upper", "lower"]);
+	for (const map of levels) {
+		const [door] = map.doors ?? [];
+		const width = map.width * 48;
+		const height = map.height * 48;
+		const canvas = {
+			width,
+			height,
+			toDataURL: () => "mapa",
+		} as HTMLCanvasElement;
+		vi.mocked(renderStaticMap)
+			.mockResolvedValueOnce(canvas)
+			.mockResolvedValueOnce(canvas);
+		const table = await prepareStudioMapTable(map);
+		const [access] = table.passages ?? [];
+		expect(access).toEqual({
+			id: door.id,
+			label: door.label,
+			point: { x: door.point.x * width, y: door.point.y * height },
+		});
+		expect(tableMoveIssue(table, access.point, access.point)).toBeNull();
+		const other = levels.find(({ id }) => id !== map.id);
+		expect(resolveStudioPassage(map, door, levels)?.entrance).toEqual(
+			other?.doors?.[0].point,
+		);
+	}
 });

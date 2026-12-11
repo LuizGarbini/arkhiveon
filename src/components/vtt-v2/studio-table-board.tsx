@@ -31,7 +31,7 @@ export function StudioTableBoard({
 	targeting,
 	cue,
 	defeated,
-	discovery,
+	markers,
 	zoom,
 	onMapPoint,
 	onToken,
@@ -46,7 +46,7 @@ export function StudioTableBoard({
 	targeting: boolean;
 	cue: StudioBoardCue | null;
 	defeated?: readonly string[];
-	discovery?: StudioDiscoveryMarker;
+	markers?: readonly StudioDiscoveryMarker[];
 	zoom: number;
 	onMapPoint: (point: WallPoint) => void;
 	onToken: (id: string) => void;
@@ -288,18 +288,19 @@ export function StudioTableBoard({
 							</span>
 						</Button>
 					))}
-				{discovery && (
+				{markers?.map((marker) => (
 					<Button
+						key={marker.id}
 						type="button"
 						size="touch"
 						variant="secondary"
 						className="absolute z-20 -translate-x-1/2 -translate-y-full border-primary/50 bg-card/95 shadow-lg"
-						style={labelPoint(discovery.point, scene)}
-						onClick={discovery.onInspect}
+						style={labelPoint(marker.point, scene)}
+						onClick={marker.onInspect}
 					>
-						{discovery.label}
+						{marker.label}
 					</Button>
-				)}
+				))}
 			</div>
 		</div>
 	);

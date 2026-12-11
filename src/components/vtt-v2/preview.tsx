@@ -97,13 +97,13 @@ import {
 	type Tiles,
 	tileAt,
 } from "./studio-model";
+import { resolveStudioPassage } from "./studio-passage-destination";
 import {
 	positionStudioPassage,
 	studioPassagesWithProp,
 } from "./studio-passages";
 import { findStudioRoom } from "./studio-room-furnishing";
 import { StudioRoomFurnishingDialog } from "./studio-room-furnishing-dialog";
-import type { StudioTableScene } from "./studio-table-model";
 import "./studio.css";
 
 type Tool =
@@ -144,18 +144,63 @@ type GuideSession = {
 const HarborPreview = lazy(() => import("./harbor-preview"));
 const StudioTable = lazy(() => import("./studio-table"));
 
+function prepareTableSession(map: StudioMap, activeMaps: readonly StudioMap[]) {
+	const maps = new Map(activeMaps.map((map) => [map.id, map]));
+	maps.set(map.id, map);
+	const initial = prepareStudioMapTable(map).catch(() => null);
+	return { maps, initial, prepared: new Map([[map.id, initial]]) };
+}
+
 function StudioTablePreview({
-	preparation,
+	session,
 	retry,
-	onSendScene,
+	campaign,
 }: {
-	preparation: Promise<StudioTableScene | null>;
+	session: ReturnType<typeof prepareTableSession>;
 	retry: () => void;
-	onSendScene?: (scene: StudioTableScene) => Promise<void>;
+	campaign?: string;
 }) {
-	const scene = use(preparation);
-	if (scene)
-		return <StudioTable initialScene={scene} onSendScene={onSendScene} />;
+	const scene = use(session.initial);
+	if (scene) {
+		return (
+			<StudioTable
+				initialScene={scene}
+				loadPassage={async (from, id) => {
+					const origin = session.maps.get(from);
+					const door = origin?.doors?.find((door) => door.id === id);
+					const connection =
+						origin && door
+							? resolveStudioPassage(origin, door, [...session.maps.values()])
+							: null;
+					if (!connection) return null;
+					const { destination, entrance } = connection;
+					const cached = connection.changed
+						? null
+						: await session.prepared.get(destination.id);
+					const next = cached ?? (await prepareStudioMapTable(destination));
+					session.prepared.set(destination.id, Promise.resolve(next));
+					session.maps.set(destination.id, destination);
+					return {
+						scene: next,
+						point: { x: entrance.x * next.width, y: entrance.y * next.height },
+					};
+				}}
+				onSendScene={
+					campaign
+						? (scene) =>
+								sendStudioTable(
+									campaign,
+									scene,
+									scene.studioMapId
+										? session.maps.get(scene.studioMapId)
+										: undefined,
+									[...session.maps.values()],
+								)
+						: undefined
+				}
+			/>
+		);
+	}
 
 	return (
 		<div className="grid min-h-48 place-content-center gap-3 text-center">
@@ -245,8 +290,9 @@ function MapStudio() {
 	);
 	const [cursor, setCursor] = useState<Point | null>(null);
 	const [showNew, setShowNew] = useState(false);
-	const [tablePreparation, setTablePreparation] =
-		useState<Promise<StudioTableScene | null> | null>(null);
+	const [tablePreparation, setTablePreparation] = useState<ReturnType<
+		typeof prepareTableSession
+	> | null>(null);
 	const [showEffects, setShowEffects] = useState(false);
 	const [doorPoint, setDoorPoint] = useState<Point | null>(null);
 	const [editDoorId, setEditDoorId] = useState<string | null>(null);
@@ -681,22 +727,8 @@ function MapStudio() {
 	}
 
 	function followDoor(door: MapDoor) {
-		const { target } = door;
-		const group = map.locationGroup ?? map.id;
-		const existing =
-			"mapId" in target
-				? activeMaps.find(({ id }) => id === target.mapId)
-				: activeMaps.find(
-						(item) =>
-							item.locationGroup === group &&
-							item.catalogId === target.template,
-					);
-		const entry =
-			"template" in target
-				? MAP_CATALOG.find(({ id }) => id === target.template)
-				: undefined;
-		const destination = existing ?? (entry && createCatalogMap(entry, group));
-		if (!destination) {
+		const connection = resolveStudioPassage(map, door, activeMaps);
+		if (!connection) {
 			setNotice("O mapa de destino não está disponível neste navegador.");
 			return;
 		}
@@ -709,32 +741,8 @@ function MapStudio() {
 				},
 		);
 		if (!activeMaps.some(({ id }) => id === map.id))
-			persist({ ...map, locationGroup: group });
-		const doors = destination.doors ?? [];
-		const returnsToOrigin = doors.some(({ target: back }) =>
-			"mapId" in back
-				? back.mapId === map.id
-				: back.template === map.catalogId &&
-					destination.locationGroup === group,
-		);
-		if (returnsToOrigin) {
-			openMap(destination, !existing, true);
-			return;
-		}
-
-		const exit = !existing
-			? doors.find(({ label }) => label.startsWith("Sair para "))
-			: undefined;
-		const back: MapDoor = {
-			id: exit?.id ?? crypto.randomUUID(),
-			label: `${exit ? "Sair" : "Voltar"} para ${map.name}`,
-			point: exit?.point ?? destination.token,
-			target: { mapId: map.id },
-		};
-		const connected = exit
-			? doors.map((item) => (item.id === exit.id ? back : item))
-			: [...doors, back];
-		openMap({ ...destination, doors: connected }, true, true);
+			persist({ ...map, locationGroup: map.locationGroup ?? map.id });
+		openMap(connection.destination, connection.changed, true);
 	}
 
 	async function importMap(event: ChangeEvent<HTMLInputElement>) {
@@ -1275,9 +1283,7 @@ function MapStudio() {
 					<Dialog
 						onOpenChange={(open) => {
 							if (open)
-								setTablePreparation(
-									prepareStudioMapTable(map).catch(() => null),
-								);
+								setTablePreparation(prepareTableSession(map, activeMaps));
 						}}
 						onOpenChangeComplete={(open) => {
 							if (!open) setTablePreparation(null);
@@ -1307,18 +1313,11 @@ function MapStudio() {
 							>
 								{tablePreparation && (
 									<StudioTablePreview
-										preparation={tablePreparation}
+										session={tablePreparation}
 										retry={() =>
-											setTablePreparation(
-												prepareStudioMapTable(map).catch(() => null),
-											)
+											setTablePreparation(prepareTableSession(map, activeMaps))
 										}
-										onSendScene={
-											campaign
-												? (scene) =>
-														sendStudioTable(campaign, scene, map, activeMaps)
-												: undefined
-										}
+										campaign={campaign ?? undefined}
 									/>
 								)}
 							</Suspense>

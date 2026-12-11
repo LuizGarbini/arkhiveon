@@ -33,9 +33,16 @@ export type StudioToken = {
 	conditions?: readonly string[];
 	elevation?: number;
 };
+export type StudioTablePassage = {
+	id: string;
+	label: string;
+	point: WallPoint;
+};
+
 export type StudioTableScene = {
 	title: string;
 	studioMapId?: string;
+	passages?: StudioTablePassage[];
 	theme?: StudioAuthoredEnvironment;
 	rockWalls?: boolean;
 	description?: string;

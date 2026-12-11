@@ -62,6 +62,7 @@ import {
 	createTavernTable,
 	createTowerTable,
 	rollStudioDice,
+	type StudioTablePassage,
 	type StudioTableScene,
 	studioDiceForTray,
 	type TrayDie,
@@ -71,6 +72,8 @@ import {
 
 const StudioTable3D = lazy(() => import("./studio-table-3d"));
 const StudioDiceTray = lazy(() => import("./studio-dice-tray"));
+
+const PASSAGE_REACH = 1.65;
 
 const tools = [
 	{ id: "wall", Icon: BrickWall, label: "Parede" },
@@ -94,12 +97,22 @@ function readMap(file: File) {
 
 export default function StudioTable({
 	initialScene,
+	loadPassage,
 	onSendScene,
 }: {
 	onSendScene?: (scene: StudioTableScene) => Promise<void>;
 	initialScene?: StudioTableScene;
+	loadPassage?: (
+		from: string,
+		id: string,
+	) => Promise<{ scene: StudioTableScene; point: WallPoint } | null>;
 }) {
 	const [scene, setScene] = useState(() => initialScene ?? createCryptTable());
+	const [studioLocation, setStudioLocation] = useState(initialScene);
+	const visitedScenes = useRef(new Map<string, StudioTableScene>());
+	const [arrival, setArrival] = useState<WallPoint>();
+	const [crossing, setCrossing] = useState(false);
+	const crossingRef = useRef(false);
 	const [mode, setMode] = useState<"play" | "build">("play");
 	const [view, setView] = useState<"plan" | "three">("three");
 	const [lowWalls, setLowWalls] = useState(false);
@@ -171,7 +184,7 @@ export default function StudioTable({
 		!defeated?.includes(token.id) &&
 		secretPoint &&
 		canInspectDiscovery(token.point, secretPoint, scene.cell, scene.walls);
-	const marker =
+	const discoveryMarker =
 		secretPoint && nearDiscovery && !discoveryResult
 			? {
 					id: scene.theme ?? "sample",
@@ -203,13 +216,19 @@ export default function StudioTable({
 		setAction(next);
 	}
 
+	function switchToSample(next: StudioTableScene) {
+		if (scene.studioMapId) visitedScenes.current.set(scene.studioMapId, scene);
+		openSample(next);
+	}
+
 	function openSample(next: StudioTableScene, startEncounter = false) {
 		finishAnimation();
 		importVersion.current++;
 		setScene(next);
 		setEncounter(startEncounter ? createEncounter() : null);
 		chooseAction(null);
-		setSelected("scout");
+		setSelected(next.tokens[0]?.id ?? "");
+		setArrival(undefined);
 		setStart(null);
 		setGrid(false);
 		setZoom(1);
@@ -300,6 +319,71 @@ export default function StudioTable({
 		setNotice("");
 	}
 
+	async function crossPassage(passage: StudioTablePassage) {
+		if (!loadPassage || !scene.studioMapId || crossingRef.current) return;
+		if (!token) {
+			setNotice("Selecione um token para atravessar.");
+			return;
+		}
+		if (
+			Math.hypot(
+				token.point.x - passage.point.x,
+				token.point.y - passage.point.y,
+			) >
+			scene.cell * PASSAGE_REACH
+		) {
+			setNotice("Aproxime o token da passagem para atravessar.");
+			return;
+		}
+		if (tableMoveIssue(scene, token.point, passage.point)) {
+			setNotice("Há uma parede ou porta fechada entre o token e a passagem.");
+			return;
+		}
+
+		crossingRef.current = true;
+		setCrossing(true);
+		try {
+			const connection = await loadPassage(scene.studioMapId, passage.id);
+			const mapId = connection?.scene.studioMapId;
+			if (!connection || !mapId || mapId === scene.studioMapId) {
+				setNotice("O mapa ligado a esta passagem não está disponível.");
+				return;
+			}
+			const { scene: prepared, point } = connection;
+			const visited = visitedScenes.current.get(mapId);
+			const arrived: StudioTableScene = {
+				...(visited ?? prepared),
+				passages: prepared.passages,
+				tokens: [
+					...(visited?.tokens.filter(({ id }) => id !== token.id) ?? []),
+					{ ...token, point, travelPath: undefined },
+				],
+			};
+			visitedScenes.current.set(scene.studioMapId, {
+				...scene,
+				tokens: scene.tokens.filter(({ id }) => id !== token.id),
+			});
+			setArrival(point);
+			setScene(arrived);
+			setStudioLocation(arrived);
+			setNotice(`${token.name} chegou a ${arrived.title}.`);
+		} catch {
+			setNotice(
+				"Não foi possível abrir o destino. Tente atravessar novamente.",
+			);
+		} finally {
+			crossingRef.current = false;
+			setCrossing(false);
+		}
+	}
+
+	function returnToStudioMap() {
+		if (!studioLocation?.studioMapId || scene.studioMapId) return;
+		openSample(
+			visitedScenes.current.get(studioLocation.studioMapId) ?? studioLocation,
+		);
+	}
+
 	function mapPoint(point: WallPoint) {
 		if (mode === "play") {
 			if (action) {
@@ -343,7 +427,11 @@ export default function StudioTable({
 	function addToken() {
 		const number = scene.tokens.length + 1;
 		const id = crypto.randomUUID();
-		const anchor = token?.point ?? scene.tokens[0].point;
+		const anchor = token?.point ??
+			scene.tokens[0]?.point ?? {
+				x: scene.width / 2,
+				y: (scene.top + scene.bottom) / 2,
+			};
 		const candidate = { x: anchor.x - scene.cell, y: anchor.y };
 		const point = tableMoveIssue(scene, anchor, candidate) ? anchor : candidate;
 		setScene((current) => ({
@@ -504,7 +592,9 @@ export default function StudioTable({
 	}
 
 	function activatePlan(next: ReturnType<typeof createImportedTable>) {
+		if (scene.studioMapId) visitedScenes.current.set(scene.studioMapId, scene);
 		setScene(next);
+		setArrival(undefined);
 		setZoom(1);
 		setSelected("scout");
 		setCard(false);
@@ -568,9 +658,42 @@ export default function StudioTable({
 		}
 	}
 
+	const passages = mode === "play" && loadPassage && scene.passages;
+	const markers = [
+		...(discoveryMarker ? [discoveryMarker] : []),
+		...(passages
+			? passages
+					.filter(
+						({ point }) =>
+							token &&
+							Math.hypot(token.point.x - point.x, token.point.y - point.y) <=
+								scene.cell * PASSAGE_REACH,
+					)
+					.map((passage) => ({
+						...passage,
+						onInspect: () => void crossPassage(passage),
+					}))
+			: []),
+	];
+
+	const focusArrivalHeading = useCallback(
+		(heading: HTMLHeadingElement | null) => {
+			if (arrival) heading?.focus({ preventScroll: true });
+		},
+		[arrival],
+	);
+
 	return (
 		<>
-			<div className="grid min-h-0 items-start gap-4 overflow-y-auto overscroll-contain px-0.5 pb-0.5 lg:grid-cols-[minmax(0,1fr)_17.5rem]">
+			{crossing && (
+				<output className="text-sm text-muted-foreground">
+					Abrindo o destino…
+				</output>
+			)}
+			<div
+				inert={crossing}
+				className="grid min-h-0 items-start gap-4 overflow-y-auto overscroll-contain px-0.5 pb-0.5 lg:grid-cols-[minmax(0,1fr)_17.5rem]"
+			>
 				<section aria-label="Editor e tabuleiro" className="min-w-0 space-y-3">
 					<fieldset
 						aria-label="Cenas de teste"
@@ -581,7 +704,7 @@ export default function StudioTable({
 							size="touch"
 							variant={scene.theme === "crypt" ? "secondary" : "ghost"}
 							aria-pressed={scene.theme === "crypt"}
-							onClick={() => openSample(createCryptTable())}
+							onClick={() => switchToSample(createCryptTable())}
 						>
 							Cripta de Salmoura
 						</Button>
@@ -590,7 +713,7 @@ export default function StudioTable({
 							size="touch"
 							variant={scene.theme === "tavern" ? "secondary" : "ghost"}
 							aria-pressed={scene.theme === "tavern"}
-							onClick={() => openSample(createTavernTable())}
+							onClick={() => switchToSample(createTavernTable())}
 						>
 							Estalagem da Lanterna Baixa
 						</Button>
@@ -599,21 +722,21 @@ export default function StudioTable({
 							size="touch"
 							variant={!imported && !scene.theme ? "secondary" : "ghost"}
 							aria-pressed={!imported && !scene.theme}
-							onClick={() => openSample(createTowerTable())}
+							onClick={() => switchToSample(createTowerTable())}
 						>
 							Torre da Tocha
 						</Button>
-						{initialScene?.studioMapId && (
+						{studioLocation?.studioMapId && (
 							<Button
 								type="button"
 								size="touch"
 								className="max-w-full"
 								variant={scene.studioMapId ? "secondary" : "ghost"}
 								aria-pressed={Boolean(scene.studioMapId)}
-								title={initialScene.title}
-								onClick={() => openSample(initialScene)}
+								title={studioLocation.title}
+								onClick={returnToStudioMap}
 							>
-								<span className="truncate">{initialScene.title}</span>
+								<span className="truncate">{studioLocation.title}</span>
 							</Button>
 						)}
 					</fieldset>
@@ -711,7 +834,11 @@ export default function StudioTable({
 
 					<header className="flex flex-wrap items-end justify-between gap-2 px-0.5">
 						<div className="min-w-0">
-							<h3 className="break-words font-display text-lg font-semibold text-foreground">
+							<h3
+								ref={focusArrivalHeading}
+								tabIndex={-1}
+								className="break-words font-display text-lg font-semibold text-foreground"
+							>
 								{scene.title}
 							</h3>
 							<p className="text-xs text-muted-foreground">
@@ -825,7 +952,7 @@ export default function StudioTable({
 								targeting={Boolean(action)}
 								cue={cue}
 								defeated={defeated}
-								discovery={marker}
+								markers={markers}
 								zoom={zoom}
 								onMapPoint={mapPoint}
 								onDoor={flipDoor}
@@ -841,6 +968,8 @@ export default function StudioTable({
 								}
 							>
 								<StudioTable3D
+									key={scene.studioMapId}
+									initialFocus={arrival}
 									scene={sceneWithVitals}
 									turnTokenId={visibleEncounter?.turnId}
 									lowWalls={lowWalls}
@@ -849,7 +978,7 @@ export default function StudioTable({
 									selected={selected}
 									cue={cue}
 									defeated={defeated}
-									discoveries={marker ? [marker] : undefined}
+									discoveries={markers}
 									discoveryOpen={discoveryResult?.outcome === "found"}
 									onPoint={mapPoint}
 									pickWindows={mode === "play" && !action}
@@ -908,6 +1037,26 @@ export default function StudioTable({
 								Iniciar encontro
 							</Button>
 						))}
+					{passages && passages.length > 0 && (
+						<section aria-label="Passagens" className="space-y-2">
+							<h3 className="text-sm font-semibold text-foreground">
+								Passagens
+							</h3>
+							{passages.map((passage) => (
+								<Button
+									key={passage.id}
+									type="button"
+									size="touch"
+									variant="outline"
+									className="w-full justify-start"
+									onClick={() => void crossPassage(passage)}
+								>
+									<DoorOpen aria-hidden="true" />
+									<span className="truncate">{passage.label}</span>
+								</Button>
+							))}
+						</section>
+					)}
 					<section className="space-y-2" aria-label="Tokens da cena">
 						<div className="flex flex-wrap items-center justify-between gap-1">
 							<h3 className="flex items-center gap-2 font-semibold">

@@ -16,7 +16,11 @@ import {
 	type StudioDiscoveryMarker,
 } from "./studio-discovery";
 import StudioTable from "./studio-table";
-import { createTavernTable, type StudioTableScene } from "./studio-table-model";
+import {
+	createTavernTable,
+	type StudioTableScene,
+	tableWall,
+} from "./studio-table-model";
 
 vi.mock("./studio-table-3d", () => ({
 	default: ({
@@ -24,11 +28,13 @@ vi.mock("./studio-table-3d", () => ({
 		onPoint,
 		discoveries,
 		discoveryOpen,
+		initialFocus,
 	}: {
 		scene: StudioTableScene;
 		onPoint: (point: { x: number; y: number }) => void;
 		discoveries?: readonly StudioDiscoveryMarker[];
 		discoveryOpen?: boolean;
+		initialFocus?: { x: number; y: number };
 	}) => (
 		<>
 			<button
@@ -54,6 +60,9 @@ vi.mock("./studio-table-3d", () => ({
 					{discovery.label}
 				</button>
 			))}
+			<output aria-label="Posições na vista 3D">
+				{JSON.stringify({ initialFocus, tokens: scene.tokens })}
+			</output>
 			<output aria-label="Tampa do cenário">
 				{discoveryOpen ? "Aberta" : "Fechada"}
 			</output>
@@ -129,6 +138,73 @@ it("abre a mesa no mapa em edição e permite voltar após testar uma demonstra�
 	fireEvent.click(currentMap);
 	expect(currentMap.getAttribute("aria-pressed")).toBe("true");
 	expect(screen.getByRole("heading", { name: scene.title })).toBeTruthy();
+});
+
+it("atravessa com o token selecionado, enquadra a chegada e preserva os tokens de cada andar", async () => {
+	const departure = { x: 120, y: 120 };
+	const landing = { x: 190, y: 110 };
+	const scout = { id: "scout", name: "Batedora", point: { x: 80, y: 120 } };
+	const companion = { id: "ally", name: "Aprendiz", point: { x: 80, y: 160 } };
+	const base = {
+		...createTavernTable(),
+		theme: undefined,
+		planImage: "data:image/webp;base64,",
+	};
+	const upper = {
+		...base,
+		title: "Cripta esquecida",
+		studioMapId: "upper",
+		passages: [{ id: "down", label: "Descer", point: departure }],
+		tokens: [scout, companion],
+		walls: [tableWall("gate", "door", { x: 100, y: 70 }, { x: 100, y: 170 })],
+	};
+	const lower = {
+		...base,
+		title: "Ossuário inferior",
+		studioMapId: "lower",
+		passages: [{ id: "up", label: "Subir", point: landing }],
+		tokens: [scout],
+		walls: [],
+	};
+	const loadPassage = vi.fn(async (from: string) =>
+		from === "upper"
+			? { scene: lower, point: landing }
+			: { scene: upper, point: departure },
+	);
+	render(<StudioTable initialScene={upper} loadPassage={loadPassage} />);
+	const pass = (name: string) =>
+		within(screen.getByRole("region", { name: "Passagens" })).getByRole(
+			"button",
+			{ name },
+		);
+	fireEvent.click(pass("Descer"));
+	expect(loadPassage).not.toHaveBeenCalled();
+	expect(screen.getByText(/parede ou porta fechada entre/)).toBeTruthy();
+	fireEvent.click(screen.getByRole("button", { name: "Abrir entrada 1" }));
+	fireEvent.click(pass("Descer"));
+	await screen.findByRole("heading", { name: lower.title });
+	expect(loadPassage).toHaveBeenCalledWith("upper", "down");
+	expect(
+		JSON.parse(
+			(await screen.findByLabelText("Posições na vista 3D")).textContent ?? "",
+		),
+	).toEqual({
+		initialFocus: landing,
+		tokens: [{ ...scout, point: landing }],
+	});
+
+	fireEvent.click(pass("Subir"));
+	await screen.findByRole("heading", { name: upper.title });
+	expect(loadPassage).toHaveBeenCalledWith("lower", "up");
+	expect(
+		JSON.parse(
+			(await screen.findByLabelText("Posições na vista 3D")).textContent ?? "",
+		),
+	).toEqual({
+		initialFocus: departure,
+		tokens: [companion, { ...scout, point: departure }],
+	});
+	expect(screen.getByRole("button", { name: "Fechar entrada 1" })).toBeTruthy();
 });
 
 it("encontra a carta ao chegar ao objeto e confirmar o dado físico", async () => {

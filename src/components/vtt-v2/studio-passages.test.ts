@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { createCryptLevels } from "./studio-dungeon";
-import { resizeStudioMap } from "./studio-model";
+import { makeMap, resizeStudioMap } from "./studio-model";
+import { resolveStudioPassage } from "./studio-passage-destination";
 import {
 	positionStudioPassage,
 	studioPassagesWithProp,
@@ -56,4 +57,33 @@ it("reconhece criptas antigas e mantém um acesso que foi reposicionado manualme
 	expect(studioPassagesWithProp(map, prop, null)).toEqual([
 		{ ...door, anchor: null },
 	]);
+});
+
+it("usa a chegada da escada de volta, inclusive se ela foi movida", () => {
+	const [upper, lower] = createCryptLevels(4, 159, ["upper", "lower"]);
+	const [down] = upper.doors ?? [];
+	const [up] = lower.doors ?? [];
+	const point = { x: 0.36, y: 0.44 };
+	const adjusted = positionStudioPassage(lower, up.id, point);
+	expect(resolveStudioPassage(upper, down, [upper, adjusted])).toMatchObject({
+		destination: adjusted,
+		entrance: point,
+		changed: false,
+	});
+});
+
+it("cria um acesso de volta para uma ligação sem saída recíproca", () => {
+	const origin = makeMap("Exterior");
+	const destination = makeMap("Interior");
+	const door = {
+		id: "entry",
+		label: "Entrar",
+		point: origin.token,
+		target: { mapId: destination.id },
+	};
+	const result = resolveStudioPassage(origin, door, [origin, destination]);
+	const [back] = result?.destination.doors ?? [];
+	expect(result?.entrance).toEqual(destination.token);
+	expect(destination.doors).toBeUndefined();
+	expect(back.target).toEqual({ mapId: origin.id });
 });
