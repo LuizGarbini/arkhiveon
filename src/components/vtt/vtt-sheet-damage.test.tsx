@@ -43,6 +43,7 @@ import { useRollStore } from "@/lib/vtt/roll-store";
 import type { VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { VTTBoardAttacks } from "./vtt-board-attacks";
+import { VTTQuickSaves } from "./vtt-quick-saves";
 import { VTTSheetDrawer } from "./vtt-sheet-drawer";
 
 const staff = {
@@ -604,5 +605,100 @@ describe("Ataques no tabuleiro", () => {
 		);
 		expect(screen.queryByText("Só nesta tela")).toBeNull();
 		expect(h.rollOnTable).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe("Salvaguardas rápidas do token", () => {
+	const token = {
+		id: "tok-1",
+		name: "Dante",
+		characterId: "dante",
+		sceneId: "sc1",
+		layer: "token",
+		controlledBy: ["gm"],
+	} as VTTToken;
+	function openSaves() {
+		render(
+			<VTTQuickSaves
+				tokenId={token.id}
+				campaignId="c1"
+				userId="gm"
+				characterOwners={[]}
+			/>,
+		);
+		fireEvent.click(screen.getByText("Salvaguardas"));
+	}
+	it("soma a ficha e os itens, rola com desvantagem e compara com a CD", async () => {
+		const cloak: Item = {
+			...staff,
+			id: "cloak",
+			name: "Manto de Proteção",
+			type: "Manto",
+			weapon: undefined,
+			bonuses: [{ id: "plus-save", target: "saves", value: 1 }],
+		};
+		useRPGStore.setState({
+			items: [staff, cloak],
+			characters: [
+				{
+					...dante,
+					wisdom: 14,
+					savingThrowProficiencies: { wisdom: true },
+					savingThrowBonuses: { wisdom: 2 },
+					inventoryList: [
+						...dante.inventoryList,
+						{
+							...dante.inventoryList[0],
+							id: "cloak-inventory",
+							campaignItemId: "cloak",
+							name: cloak.name,
+							slot: "cloak",
+						},
+					],
+				},
+			],
+		});
+		useVTTStore.setState({ tokens: [token], activeTokenIdForMenu: token.id });
+		useRollStore.setState({ status: "ready" });
+		h.rollOnTable.mockResolvedValue({ ok: true, total: 15 });
+		openSaves();
+		fireEvent.change(screen.getByLabelText("CD (opcional)"), {
+			target: { value: "16" },
+		});
+		fireEvent.click(screen.getByRole("button", { name: "Desvantagem" }));
+		fireEvent.click(
+			screen.getByRole("button", {
+				name: "Rolar salvaguarda de Sabedoria (+10)",
+			}),
+		);
+		expect(await screen.findByText(/Falhou \(CD 16\)/)).toBeTruthy();
+		expect(h.rollOnTable).toHaveBeenCalledExactlyOnceWith({
+			campaignId: "c1",
+			sceneId: "sc1",
+			formula: "2d20kl1+10",
+			secret: false,
+			characterId: "dante",
+			label: "Salvaguarda de Sabedoria",
+		});
+		expect(
+			screen
+				.getByRole("button", { name: "Normal" })
+				.getAttribute("aria-pressed"),
+		).toBe("true");
+	});
+
+	it("não registra tarefa de salvaguarda de uma cena anterior", () => {
+		useVTTStore.setState({
+			tokens: [token],
+			activeTokenIdForMenu: token.id,
+			activeSceneId: "other",
+		});
+		useRollStore.setState({ status: "ready" });
+		openSaves();
+		fireEvent.click(
+			screen.getByRole("button", { name: /Rolar salvaguarda de Força/ }),
+		);
+		expect(screen.getByRole("alert").textContent).toContain("saiu da cena");
+		expect(h.rollOnTable).not.toHaveBeenCalled();
 	});
 });

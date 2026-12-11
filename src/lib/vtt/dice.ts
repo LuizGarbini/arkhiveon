@@ -31,6 +31,14 @@ export interface DicePool {
 
 export type D20Keep = "kh1" | "kl1";
 
+export const D20_ROLL_MODES = [
+	{ value: "normal", label: "Normal" },
+	{ value: "kh1", label: "Vantagem" },
+	{ value: "kl1", label: "Desvantagem" },
+] as const;
+
+export type D20RollMode = (typeof D20_ROLL_MODES)[number]["value"];
+
 export interface ParsedDiceFormula {
 	count: number;
 	faces: number;
@@ -50,6 +58,11 @@ export function canonicalDiceFormula(
 	if (modifier > 0) return `${base}+${modifier}`;
 	if (modifier < 0) return `${base}${modifier}`;
 	return base;
+}
+
+export function d20CheckFormula(modifier: number, mode: D20RollMode): string {
+	const normal = canonicalDiceFormula(1, 20, modifier);
+	return mode === "normal" ? normal : `2d20${mode}${normal.slice(4)}`;
 }
 
 function canonicalPoolsFormula(pools: DicePool[], modifier: number): string {

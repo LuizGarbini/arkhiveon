@@ -622,7 +622,10 @@ function RollCard({
 }) {
 	const visible = view.total !== null && result;
 	const dice = visible ? rolledDice(result.details) : [];
-	const highlight = visible ? rollHighlight(result.details) : null;
+	const highlight =
+		visible && !label?.startsWith("Salvaguarda de ")
+			? rollHighlight(result.details)
+			: null;
 	return (
 		<li
 			className={cn(

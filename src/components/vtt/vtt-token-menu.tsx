@@ -37,6 +37,7 @@ import {
 	ExpandFrameGlyph,
 } from "@/components/vtt/sheet/sheet-icons";
 import { VttHpAdjust } from "@/components/vtt/vtt-hp-adjust";
+import { VTTQuickSaves } from "@/components/vtt/vtt-quick-saves";
 import {
 	tokenRemovalKind,
 	VTTRemoveTokenDialog,
@@ -66,7 +67,10 @@ import {
 	toggleCondition,
 	VTT_CONDITIONS,
 } from "@/lib/vtt/conditions";
-import { tokenImageForViewer } from "@/lib/vtt/permissions";
+import {
+	tokenImageForViewer,
+	type VTTCharacterOwner,
+} from "@/lib/vtt/permissions";
 import { StatusIcon } from "@/lib/vtt/status-icons";
 import {
 	DEFAULT_TOKEN_SIZES,
@@ -83,6 +87,8 @@ import { useVTTStore } from "@/lib/vtt/vtt-store";
 
 interface VTTTokenMenuProps {
 	token: VTTToken | null;
+	campaignId?: string;
+	characterOwners?: readonly VTTCharacterOwner[];
 	sizeSettings?: CampaignTokenSizes;
 	boardMenuId?: string;
 	/** Resolve `false` quando o servidor recusou a gravação. */
@@ -96,6 +102,8 @@ interface VTTTokenMenuProps {
 
 export function VTTTokenMenu({
 	token,
+	campaignId,
+	characterOwners,
 	onUpdateToken: saveToken,
 	onDeleteToken: deleteToken,
 	sizeSettings,
@@ -524,6 +532,15 @@ export function VTTTokenMenu({
 						onChangeHp={canEdit ? handleUpdateHpValues : undefined}
 						onChangeTempHp={canManage ? handleUpdateTempHp : undefined}
 					/>
+
+					{campaignId && characterOwners && (
+						<VTTQuickSaves
+							campaignId={campaignId}
+							tokenId={token.id}
+							userId={user?.id}
+							characterOwners={characterOwners}
+						/>
+					)}
 
 					{character && (
 						<TokenCharacterResources character={character} canEdit={canEdit} />

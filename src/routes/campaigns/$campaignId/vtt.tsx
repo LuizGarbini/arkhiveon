@@ -2832,6 +2832,8 @@ function VTTSession() {
 					<VTTTokenMenu
 						key={activeTokenForMenu?.id || "no-token"}
 						token={activeTokenForMenu}
+						campaignId={campaignId}
+						characterOwners={characterOwners}
 						boardMenuId={show3D ? boardTokenMenuId : undefined}
 						sizeSettings={tokenSizes}
 						onUpdateToken={handleUpdateToken}

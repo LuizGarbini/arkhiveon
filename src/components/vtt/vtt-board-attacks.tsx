@@ -16,7 +16,8 @@ import type { Character } from "@/lib/store/types";
 import { SYSTEM_CONFIG } from "@/lib/systems";
 import {
 	canonicalDiceFormula,
-	type D20Keep,
+	D20_ROLL_MODES,
+	type D20RollMode,
 	rollDiceLocally,
 	tryParseDiceFormula,
 } from "@/lib/vtt/dice";
@@ -37,11 +38,6 @@ const coverOptions = [
 	{ bonus: 2, label: "Meia (+2)" },
 	{ bonus: 5, label: "¾ (+5)" },
 ];
-const attackModes = [
-	{ value: "normal", label: "Normal" },
-	{ value: "kh1", label: "Vantagem" },
-	{ value: "kl1", label: "Desvantagem" },
-] as const;
 const unconfirmedRoll =
 	"A mesa não confirmou a rolagem. Confira o histórico antes de rolar de novo.";
 
@@ -105,7 +101,7 @@ function BoardAttackPanel({
 	);
 	const loading = useRollStore((state) => state.status === "loading");
 	const [rolling, setRolling] = useState(false);
-	const [attackMode, setAttackMode] = useState<D20Keep | "normal">("normal");
+	const [attackMode, setAttackMode] = useState<D20RollMode>("normal");
 	const pending = useRef(false);
 	const [nextCritical, setNextCritical] = useState<{
 		target: string;
@@ -451,7 +447,7 @@ function BoardAttackPanel({
 					<fieldset className="min-w-0 space-y-1">
 						<legend className="text-xs font-medium">Próximo ataque</legend>
 						<div className="flex flex-wrap gap-1">
-							{attackModes.map(({ value, label }) => (
+							{D20_ROLL_MODES.map(({ value, label }) => (
 								<Button
 									key={value}
 									type="button"
