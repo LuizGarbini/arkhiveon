@@ -99,7 +99,13 @@ it("grava luzes e móveis públicos em separado e conserva a arte sem modelo na 
 	await sendStudioMap("campaign", {
 		...makeMap("Cripta", 10, 10),
 		layers: { ground: true, objects: true, overhead: false },
-		tiles: { "2,2": "wall", "2,3": "wall", "2,4": "wall", "7,5": "door" },
+		tiles: {
+			"2,2": "wall",
+			"2,3": "wall",
+			"2,4": "wall",
+			"6,5": "floor",
+			"7,5": "door",
+		},
 		props: [chest, secretChest, table, mosaic],
 		effects: [secret, byWall, hidden, free, disabledLayer, mist],
 	});
@@ -108,6 +114,7 @@ it("grava luzes e móveis públicos em separado e conserva a arte sem modelo na 
 			props: [secretChest, mosaic],
 			effects: [secret, hidden, disabledLayer, mist],
 		}),
+		{ transparentBackground: true },
 	);
 	const draft = storage.save.mock.calls[0][0];
 	expect(draft.furniture).toEqual([

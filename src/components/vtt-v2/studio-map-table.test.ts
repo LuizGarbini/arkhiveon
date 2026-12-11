@@ -4,7 +4,7 @@ import { makeEffect } from "./scene-preview";
 import { ASSETS } from "./studio-assets";
 import { createDungeonDraft } from "./studio-dungeon";
 import { prepareStudioMapTable } from "./studio-map-table";
-import { makeProp } from "./studio-model";
+import { hasStudioInteriorFootprint, makeMap, makeProp } from "./studio-model";
 
 vi.mock("./map-canvas", () => ({ renderStaticMap: vi.fn() }));
 
@@ -81,5 +81,32 @@ it("preserva as artes públicas na planta e alinha paredes, tochas e móveis no 
 			props: [privateChest, hiddenChest, overheadChest, flatObject],
 			effects: [secret],
 		}),
+		{ transparentBackground: true },
 	);
+});
+
+it("recorta apenas os interiores com piso próprio e preserva o fundo de outros mapas", () => {
+	const room = {
+		...makeMap("Sala"),
+		tiles: { "1,1": "wall", "1,2": "floor" },
+	} as const;
+	expect(hasStudioInteriorFootprint(room)).toBe(true);
+	expect(hasStudioInteriorFootprint({ ...room, background: "mapa.webp" })).toBe(
+		false,
+	);
+	expect(
+		hasStudioInteriorFootprint({
+			...room,
+			tiles: { ...room.tiles, "0,0": "grass" },
+		}),
+	).toBe(false);
+	expect(
+		hasStudioInteriorFootprint({ ...room, tiles: { "1,1": "wall" } }),
+	).toBe(false);
+	expect(
+		hasStudioInteriorFootprint({
+			...room,
+			layers: { ...room.layers, ground: false },
+		}),
+	).toBe(false);
 });

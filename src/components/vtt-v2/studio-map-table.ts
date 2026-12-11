@@ -6,7 +6,7 @@ import {
 	studioMapWalls,
 } from "./studio-campaign-geometry";
 import { studioFurnitureItems } from "./studio-furniture-layout";
-import type { StudioMap } from "./studio-model";
+import { hasStudioInteriorFootprint, type StudioMap } from "./studio-model";
 import type { StudioTableScene } from "./studio-table-model";
 
 export async function prepareStudioMapTable(
@@ -23,14 +23,18 @@ export async function prepareStudioMapTable(
 		]),
 	);
 	const source = { ...map, tiles, grid: false };
+	const transparentBackground = hasStudioInteriorFootprint(map);
 	const [plan, bare] = await Promise.all([
 		renderStaticMap(source),
-		furnishings.length || lanterns.length
-			? renderStaticMap({
-					...source,
-					props: map.props.filter(({ id }) => !furnitureIds.has(id)),
-					effects: map.effects.filter((effect) => !lanternSet.has(effect)),
-				})
+		furnishings.length || lanterns.length || transparentBackground
+			? renderStaticMap(
+					{
+						...source,
+						props: map.props.filter(({ id }) => !furnitureIds.has(id)),
+						effects: map.effects.filter((effect) => !lanternSet.has(effect)),
+					},
+					{ transparentBackground },
+				)
 			: null,
 	]);
 	const { width, height } = plan;

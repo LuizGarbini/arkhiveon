@@ -197,6 +197,7 @@ function mountBoard(
 	mapGeometry.rotateX(-Math.PI / 2);
 	const ground = new THREE.MeshStandardMaterial({
 		color: "hsl(0, 0%, 91%)",
+		alphaTest: 0.5,
 		roughness: 1,
 	});
 	const floor = new THREE.Mesh(mapGeometry, ground);

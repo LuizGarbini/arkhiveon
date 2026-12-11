@@ -55,6 +55,23 @@ export type StudioMap = {
 	token: Point;
 };
 
+/** Os interiores desenhados no Studio já têm chão próprio, sem um fundo de paisagem. */
+export function hasStudioInteriorFootprint(map: StudioMap) {
+	if (map.background || !map.layers.ground) return false;
+	const surfaces = Object.values(map.tiles);
+	return (
+		surfaces.includes("wall") &&
+		(surfaces.includes("floor") || surfaces.includes("wood")) &&
+		surfaces.every(
+			(tile) =>
+				tile === "floor" ||
+				tile === "wood" ||
+				tile === "wall" ||
+				tile === "door",
+		)
+	);
+}
+
 export const defaultLayers = { ground: true, objects: true, overhead: true };
 
 export function makeMap(name: string, width = 30, height = 20): StudioMap {

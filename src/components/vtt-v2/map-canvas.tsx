@@ -359,7 +359,10 @@ export function MapThumbnail({
 	);
 }
 
-export async function renderStaticMap(map: StudioMap) {
+export async function renderStaticMap(
+	map: StudioMap,
+	{ transparentBackground = false }: { transparentBackground?: boolean } = {},
+) {
 	const [background, images, textures] = await Promise.all([
 		map.background ? loadImage(map.background) : null,
 		loadObjectImages(objectIds(map.props)),
@@ -390,7 +393,7 @@ export async function renderStaticMap(map: StudioMap) {
 		map.grid,
 		map.layers.ground ? background : null,
 		textures,
-		false,
+		transparentBackground,
 		terrain,
 	);
 	const effects = map.effects.filter(
