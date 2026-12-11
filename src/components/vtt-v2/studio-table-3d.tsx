@@ -238,7 +238,7 @@ function mountBoard(
 		table.theme === "crypt"
 			? mountCryptEnvironment(scene, table, project, fire)
 			: table.theme === "tavern"
-				? mountTavernEnvironment(scene, table, project)
+				? mountTavernEnvironment(scene, table, project, fire)
 				: null;
 	const boardWalls =
 		environment ??

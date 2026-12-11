@@ -6,12 +6,14 @@ import { glowTexture, masonryTexture } from "./harbor-materials";
 import { STUDIO_DISCOVERIES } from "./studio-discovery";
 import type { StudioTableScene } from "./studio-table-model";
 import tavern from "./studio-tavern-layout.json";
+import type { StudioTorchFire } from "./studio-torch-fire";
 import type { StudioCutawayWall } from "./studio-wall-cutaway";
 
 export function mountTavernEnvironment(
 	scene: THREE.Scene,
 	table: StudioTableScene,
 	project: (point: WallPoint) => THREE.Vector3,
+	fire: StudioTorchFire,
 ) {
 	const root = new THREE.Group();
 	root.name = table.title;
@@ -36,7 +38,6 @@ export function mountTavernEnvironment(
 		],
 		16,
 	);
-	const flameShape = new THREE.SphereGeometry(1, 12, 10).translate(0, 0.62, 0);
 	const resources: { dispose: () => void }[] = [
 		woodTexture,
 		stoneTexture,
@@ -44,16 +45,15 @@ export function mountTavernEnvironment(
 		box,
 		round,
 		barrel,
-		flameShape,
 	];
 
 	function material(color: string, map?: THREE.Texture, metalness = 0) {
 		const value = new THREE.MeshStandardMaterial({
 			color,
-			map,
+			map: map ?? null,
 			metalness,
 			roughness: metalness ? 0.42 : 0.84,
-			bumpMap: map,
+			bumpMap: map ?? null,
 			bumpScale: 0.022 * cell,
 		});
 		resources.push(value);
@@ -253,24 +253,11 @@ export function mountTavernEnvironment(
 		}
 	}
 
-	const orange = new THREE.MeshBasicMaterial({
-		color: "hsl(24, 100%, 54%)",
-		transparent: true,
-		opacity: 0.82,
-		depthWrite: false,
-		toneMapped: false,
-	});
-	const gold = new THREE.MeshBasicMaterial({
-		color: "hsl(47, 100%, 78%)",
-		toneMapped: false,
-	});
-	resources.push(orange, gold);
-	const fires: {
-		flame: THREE.Mesh;
-		light: THREE.PointLight;
-		size: number;
-		phase: number;
+	const flames: {
+		visual?: ReturnType<StudioTorchFire["mount"]>;
+		light?: THREE.PointLight;
 		intensity: number;
+		halo?: THREE.SpriteMaterial;
 	}[] = [];
 
 	function flame(
@@ -278,53 +265,43 @@ export function mountTavernEnvironment(
 		x: number,
 		y: number,
 		z: number,
-		size: number,
-		intensity: number,
+		height: number,
+		kind: "hearth" | "candle" | "tongue",
 	) {
-		const outer = piece(
-			parent,
-			flameShape,
-			orange,
-			x,
-			y,
-			z,
-			size * 0.55,
-			size,
-			size * 0.55,
-		);
-		const inner = piece(
-			parent,
-			flameShape,
-			gold,
-			x,
-			y + size * 0.16,
-			z,
-			size * 0.25,
-			size * 0.56,
-			size * 0.25,
-		);
-		outer.castShadow = inner.castShadow = false;
+		const wick = new THREE.Group();
+		wick.position.set(x * cell, y * cell, z * cell);
+		parent.add(wick);
+		const visual = fire.mount(wick, height * cell, random() * 64);
+		if (visual) resources.push(visual);
+		const flameState: (typeof flames)[number] = { visual, intensity: 0 };
+		flames.push(flameState);
+		if (kind === "tongue") return flameState;
+
+		const hearth = kind === "hearth";
+		const intensity = hearth ? 17 : 2.4;
 		const light = new THREE.PointLight(
-			"hsl(32, 100%, 65%)",
+			hearth ? "hsl(26, 100%, 62%)" : "hsl(42, 98%, 74%)",
 			intensity,
-			7 * cell,
+			cell * (hearth ? 7.6 : 2.45),
 			2,
 		);
-		light.position.set(x * cell, (y + size) * cell, z * cell);
-		parent.add(light);
-		const haloMaterial = new THREE.SpriteMaterial({
+		light.position.y = height * cell * 0.36;
+		wick.add(light);
+		const halo = new THREE.SpriteMaterial({
 			map: glow,
-			transparent: true,
-			opacity: 0.43,
+			color: hearth ? "hsl(28, 100%, 64%)" : "hsl(40, 95%, 78%)",
+			opacity: hearth ? 0.26 : 0.2,
 			depthWrite: false,
 			blending: THREE.AdditiveBlending,
+			toneMapped: false,
 		});
-		const halo = new THREE.Sprite(haloMaterial);
-		halo.position.copy(light.position);
-		halo.scale.setScalar(size * 4.4 * cell);
-		parent.add(halo);
-		resources.push(haloMaterial);
-		fires.push({ flame: outer, light, size, phase: random() * 15, intensity });
+		const glowSprite = new THREE.Sprite(halo);
+		glowSprite.position.copy(light.position);
+		glowSprite.scale.setScalar(height * cell * 2.75);
+		wick.add(glowSprite);
+		resources.push(halo);
+		Object.assign(flameState, { light, intensity, halo });
+		return flameState;
 	}
 
 	const hearth = fixture(tavern.hearth[0], tavern.hearth[1], Math.PI / 2);
@@ -334,11 +311,41 @@ export function mountTavernEnvironment(
 		piece(hearth, box, masonry, side * 0.82, 0.72, -0.01, 0.48, 1.39, 0.68);
 	piece(hearth, box, masonry, 0, 1.42, 0.03, 2.1, 0.28, 0.71);
 	piece(hearth, box, beams, 0, 1.67, 0.04, 2.16, 0.17, 0.91);
+	const charcoal = material("hsl(19, 17%, 20%)", woodTexture);
+	const embers = new THREE.MeshStandardMaterial({
+		color: "hsl(16, 29%, 20%)",
+		emissive: "hsl(18, 96%, 56%)",
+		emissiveIntensity: 0.78,
+		roughness: 0.87,
+	});
+	const coal = new THREE.IcosahedronGeometry(0.5, 0);
+	const coalBed = new THREE.InstancedMesh(coal, embers, 15);
+	const emberPose = new THREE.Object3D();
+	const emberColor = new THREE.Color();
+	const bedRandom = harborRandom(701);
+	for (let i = 0; i < coalBed.count; i++) {
+		emberPose.position.set(
+			(bedRandom() - 0.5) * 1.1 * cell,
+			0.29 * cell,
+			(0.08 + bedRandom() * 0.46) * cell,
+		);
+		emberPose.scale.set(
+			(0.14 + bedRandom() * 0.12) * cell,
+			0.1 * cell,
+			0.15 * cell,
+		);
+		emberPose.rotation.y = bedRandom() * Math.PI;
+		emberPose.updateMatrix();
+		coalBed.setMatrixAt(i, emberPose.matrix);
+		coalBed.setColorAt(i, emberColor.setScalar(0.7 + bedRandom() * 0.4));
+	}
+	hearth.add(coalBed);
+	resources.push(coal, embers, coalBed);
 	for (let i = 0; i < 4; i++) {
 		const log = piece(
 			hearth,
 			round,
-			beams,
+			charcoal,
 			(i - 1.5) * 0.22,
 			0.31,
 			0.26,
@@ -348,8 +355,24 @@ export function mountTavernEnvironment(
 		);
 		log.rotation.x = Math.PI / 2.45;
 	}
-	flame(hearth, -0.24, 0.38, 0.3, 0.41, 14);
-	flame(hearth, 0.24, 0.4, 0.33, 0.36, 7);
+	const hearthFire = flame(hearth, -0.18, 0.34, 0.3, 1.56, "hearth");
+	flame(hearth, 0.25, 0.32, 0.43, 1.2, "tongue");
+	flame(hearth, 0.04, 0.32, 0.56, 0.84, "tongue");
+	const poolGeometry = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+	const poolMaterial = new THREE.MeshBasicMaterial({
+		map: glow,
+		color: "hsl(28, 94%, 64%)",
+		transparent: true,
+		opacity: 0.29,
+		depthWrite: false,
+		blending: THREE.AdditiveBlending,
+		toneMapped: false,
+	});
+	const pool = new THREE.Mesh(poolGeometry, poolMaterial);
+	pool.position.set(0, 0.022 * cell, 1.72 * cell);
+	pool.scale.set(4.4 * cell, 1, 3.65 * cell);
+	hearth.add(pool);
+	resources.push(poolGeometry, poolMaterial);
 
 	function crockery(
 		parent: THREE.Group,
@@ -376,7 +399,7 @@ export function mountTavernEnvironment(
 		crockery(table, -0.28, 0.89, 0.28, index === 1 ? wine : glass);
 		piece(table, round, brass, 0.2, 0.9, 0.04, 0.17, 0.04, 0.17);
 		piece(table, round, linen, 0.2, 1.02, 0.04, 0.064, 0.24, 0.064);
-		flame(table, 0.2, 1.14, 0.04, 0.12, 3.5);
+		flame(table, 0.2, 1.14, 0.04, 0.44, "candle");
 	});
 
 	const counter = fixture(tavern.counter[0], tavern.counter[1]);
@@ -460,13 +483,15 @@ export function mountTavernEnvironment(
 			discoveryLid.rotation.x = -progress * 1.24;
 		},
 		update(time: number) {
-			for (const { flame, light, size, phase, intensity } of fires) {
-				const pulse =
-					Math.sin(time * 10.8 + phase) * 0.62 +
-					Math.sin(time * 22.2 + phase * 2) * 0.28;
-				flame.scale.y = size * cell * (1 + pulse * 0.16);
-				flame.rotation.z = pulse * 0.12;
-				light.intensity = intensity * (1 + pulse * 0.11);
+			for (const entry of flames) {
+				const heat = entry.visual?.update(time).heat ?? 0;
+				if (entry.light)
+					entry.light.intensity = entry.intensity * (1 + heat * 0.14);
+				if (entry.halo) entry.halo.opacity = 0.23 + heat * 0.045;
+				if (entry === hearthFire) {
+					embers.emissiveIntensity = 0.78 + heat * 0.22;
+					poolMaterial.opacity = 0.29 + heat * 0.08;
+				}
 			}
 		},
 		dispose() {

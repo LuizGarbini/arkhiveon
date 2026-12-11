@@ -1,0 +1,42 @@
+import * as THREE from "three";
+import { expect, it, vi } from "vitest";
+import { createTavernTable } from "./studio-table-model";
+import { mountTavernEnvironment } from "./studio-tavern-environment";
+
+vi.mock("./harbor-materials", () => ({
+	glowTexture: () => new THREE.Texture(),
+	masonryTexture: () => new THREE.Texture(),
+}));
+
+it("ilumina o salão a partir da lareira e mantém a luz das velas junto de cada mesa", () => {
+	const scene = new THREE.Scene();
+	const table = createTavernTable();
+	const dispose = vi.fn();
+	const mount = vi.fn(() => ({
+		update: (seconds: number) => ({ heat: seconds / 2, drift: 0, stretch: 0 }),
+		dispose,
+	}));
+	const environment = mountTavernEnvironment(
+		scene,
+		table,
+		({ x, y }) => new THREE.Vector3(x / table.cell, 0, y / table.cell),
+		{ mount, dispose: vi.fn() },
+	);
+	const lights: THREE.PointLight[] = [];
+	scene.traverse((object) => {
+		if (object instanceof THREE.PointLight) lights.push(object);
+	});
+	expect(mount).toHaveBeenCalledTimes(6);
+	const [hearth, ...candles] = lights;
+	expect(hearth.distance).toBeGreaterThan(candles[0].distance * 2);
+	expect(candles).toHaveLength(3);
+	environment.update(0);
+	const initial = lights.map(({ intensity }) => intensity);
+	environment.update(1);
+	expect(hearth.intensity).toBeGreaterThan(initial[0]);
+	expect(candles[0].intensity).toBeGreaterThan(initial[1]);
+	expect(hearth.intensity).toBeGreaterThan(candles[0].intensity * 5);
+	environment.dispose();
+	expect(dispose).toHaveBeenCalledTimes(6);
+	expect(scene.children).toHaveLength(0);
+});
