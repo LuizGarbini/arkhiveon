@@ -32,6 +32,7 @@ import { Field } from "@/components/ui/form-tabs";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { SceneFolderStrip } from "@/components/vtt/scene-folder-strip";
+import { VTTAmbienceControl } from "@/components/vtt/vtt-ambience";
 import {
 	useMapUpload,
 	VTTMapDropzone,
@@ -376,6 +377,7 @@ export function VTTSceneBar({
 						<div className="hidden lg:block">
 							<VTTPresenceBar onFocusPoint={onFocusPoint} />
 						</div>
+						<VTTAmbienceControl key={campaignId} />
 						<DropdownMenu>
 							<DropdownMenuTrigger
 								render={
