@@ -42,7 +42,7 @@ export function StudioRollPanel({
 	setFormula: (value: string) => void;
 	busy: boolean;
 	error: string;
-	rolls: (StudioDiceRoll & { id: number })[];
+	rolls: (StudioDiceRoll & { id: number; label?: string })[];
 	onRoll: () => void;
 }) {
 	const formulaId = useId();
@@ -193,6 +193,11 @@ export function StudioRollPanel({
 								className="flex items-start gap-2 rounded-lg border border-border/70 bg-background/60 p-2.5"
 							>
 								<div className="min-w-0 flex-1">
+									{roll.label && (
+										<p className="mb-0.5 break-words text-xs text-muted-foreground">
+											{roll.label}
+										</p>
+									)}
 									<p className="break-words text-sm font-semibold tabular-nums">
 										{roll.formula}
 									</p>

@@ -1,0 +1,170 @@
+import { Button } from "@/components/ui/button";
+import type { WallPoint } from "@/lib/vtt/walls";
+import {
+	ENCOUNTER_ACTIONS,
+	ENCOUNTER_SPEED,
+	type StudioCombatAction,
+	type StudioEncounter,
+} from "./studio-encounter";
+import type { StudioTableScene } from "./studio-table-model";
+
+export type StudioTarget = { point: WallPoint; tokenId?: string };
+export type StudioBoardCue = {
+	point: WallPoint;
+	radius: number;
+	kind: "preview" | "invalid" | "blade" | "flare";
+	key?: number;
+};
+
+export function StudioEncounterPanel({
+	encounter,
+	scene,
+	action,
+	busy,
+	targetIssue,
+	hasTarget,
+	onAction,
+	onConfirm,
+	onAdvance,
+	onReset,
+}: {
+	encounter: StudioEncounter;
+	scene: StudioTableScene;
+	action: StudioCombatAction | null;
+	busy: boolean;
+	targetIssue: string | null;
+	hasTarget: boolean;
+	onAction: (action: StudioCombatAction | null) => void;
+	onConfirm: () => void;
+	onAdvance: () => void;
+	onReset: () => void;
+}) {
+	const current = encounter.actors.find(({ id }) => id === encounter.turnId);
+	const name = (id: string) =>
+		scene.tokens.find((token) => token.id === id)?.name ?? id;
+	const ended = encounter.outcome !== "active";
+	const playerTurn = !ended && current?.side === "party";
+
+	return (
+		<section
+			aria-label="Combate da cripta"
+			className="space-y-3 rounded-xl border border-border/70 bg-card-elevated p-3 sm:p-4"
+		>
+			<div className="flex flex-wrap items-center justify-between gap-2">
+				<div>
+					<h3 className="font-semibold">Encontro na cripta</h3>
+					<p className="text-xs text-muted-foreground">
+						Rodada {encounter.round} · Mesa de teste
+					</p>
+				</div>
+				<Button type="button" size="touch" variant="ghost" onClick={onReset}>
+					Reiniciar
+				</Button>
+			</div>
+			<ol className="divide-y divide-border/65">
+				{encounter.actors.map((actor) => (
+					<li
+						key={actor.id}
+						aria-current={actor.id === encounter.turnId ? "step" : undefined}
+						className="flex min-w-0 items-center justify-between gap-2 py-2 text-sm aria-[current=step]:font-semibold aria-[current=step]:text-primary"
+					>
+						<span className="min-w-0 break-words">
+							{actor.initiative} · {name(actor.id)}
+						</span>
+						<span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+							{actor.hp}/{actor.maxHp} PV
+						</span>
+					</li>
+				))}
+			</ol>
+			<div aria-live="polite" className="space-y-1 text-sm">
+				<p className="font-semibold">
+					{encounter.outcome === "victory"
+						? "Vitória"
+						: encounter.outcome === "defeat"
+							? "O grupo foi derrotado"
+							: current
+								? `Turno de ${name(current.id)}`
+								: "Fim do combate"}
+				</p>
+				{playerTurn && (
+					<p className="text-xs tabular-nums text-muted-foreground">
+						{Math.max(0, ENCOUNTER_SPEED - encounter.moved).toLocaleString(
+							"pt-BR",
+							{ maximumFractionDigits: 1 },
+						)}{" "}
+						quadrados disponíveis ·{" "}
+						{encounter.actionUsed ? "Ação usada" : "1 ação disponível"}
+					</p>
+				)}
+				{encounter.lastAction && (
+					<p className="text-xs text-muted-foreground">
+						{encounter.lastAction.damage
+							.map(({ targetId, amount }) =>
+								amount
+									? `${name(targetId)} sofreu ${amount} de dano`
+									: `${name(targetId)} escapou do ataque`,
+							)
+							.join(" · ")}
+					</p>
+				)}
+			</div>
+			{playerTurn && (
+				<fieldset
+					aria-label="Ações de combate"
+					className="grid grid-cols-2 gap-2"
+				>
+					{(["blade", "flare"] as const).map((id) => (
+						<Button
+							key={id}
+							type="button"
+							variant={action === id ? "secondary" : "outline"}
+							size="touch"
+							className="h-auto min-h-11 whitespace-normal px-2 leading-tight"
+							aria-pressed={action === id}
+							disabled={busy || encounter.actionUsed}
+							onClick={() => onAction(action === id ? null : id)}
+						>
+							{ENCOUNTER_ACTIONS[id].label}
+						</Button>
+					))}
+					{action && (
+						<div className="col-span-2 space-y-2">
+							<p aria-live="polite" className="text-xs text-muted-foreground">
+								{targetIssue ??
+									(hasTarget
+										? "Alvo em alcance."
+										: action === "blade"
+											? "Escolha um inimigo no mapa."
+											: "Escolha o centro da magia no mapa. A área pode atingir aliados.")}
+							</p>
+							{hasTarget && (
+								<Button
+									type="button"
+									size="touch"
+									className="w-full"
+									onClick={onConfirm}
+									disabled={busy || Boolean(targetIssue)}
+								>
+									Confirmar ação
+								</Button>
+							)}
+						</div>
+					)}
+				</fieldset>
+			)}
+			{!ended && (
+				<Button
+					type="button"
+					size="touch"
+					variant="secondary"
+					className="w-full"
+					disabled={busy}
+					onClick={onAdvance}
+				>
+					{playerTurn ? "Encerrar turno" : "Resolver turno inimigo"}
+				</Button>
+			)}
+		</section>
+	);
+}

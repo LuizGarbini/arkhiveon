@@ -2,6 +2,7 @@ import { DoorClosed, DoorOpen, Shield } from "lucide-react";
 import { type PointerEvent, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { doorIconCenter, type WallPoint } from "@/lib/vtt/walls";
+import type { StudioBoardCue } from "./studio-encounter-panel";
 import type { StudioTableScene, StudioToken } from "./studio-table-model";
 
 type Tool = "wall" | "door" | "erase";
@@ -26,6 +27,9 @@ export function StudioTableBoard({
 	selected,
 	marker,
 	grid,
+	targeting,
+	cue,
+	defeated,
 	zoom,
 	onMapPoint,
 	onToken,
@@ -37,6 +41,9 @@ export function StudioTableBoard({
 	selected: string;
 	marker: WallPoint | null;
 	grid: boolean;
+	targeting: boolean;
+	cue: StudioBoardCue | null;
+	defeated?: readonly string[];
 	zoom: number;
 	onMapPoint: (point: WallPoint) => void;
 	onToken: (id: string) => void;
@@ -66,7 +73,7 @@ export function StudioTableBoard({
 		event: PointerEvent<HTMLButtonElement>,
 		token: StudioToken,
 	) {
-		if (!event.isPrimary || event.button !== 0 || tool) return;
+		if (!event.isPrimary || event.button !== 0 || tool || targeting) return;
 		event.currentTarget.setPointerCapture(event.pointerId);
 		gesture.current = {
 			id: token.id,
@@ -178,16 +185,28 @@ export function StudioTableBoard({
 							strokeWidth={2}
 						/>
 					)}
+					{cue && (
+						<circle
+							key={cue.key}
+							cx={cue.point.x}
+							cy={cue.point.y}
+							r={cue.radius || scene.cell * 0.42}
+							strokeWidth={2}
+							className={`pointer-events-none ${cue.kind === "invalid" ? "fill-destructive/15 stroke-destructive" : cue.kind === "preview" ? "fill-primary/20 stroke-primary" : "studio-combat-impact fill-amber-300/30 stroke-amber-200"}`}
+						/>
+					)}
 				</svg>
 				<button
 					type="button"
 					aria-label={
 						tool
 							? "Marcar posição na planta"
-							: "Mover token para um ponto no mapa"
+							: targeting
+								? "Marcar alvo na planta"
+								: "Mover token para um ponto no mapa"
 					}
 					tabIndex={-1}
-					className={`absolute inset-0 block touch-auto ${tool ? "cursor-crosshair" : "cursor-default"}`}
+					className={`absolute inset-0 block touch-auto ${tool || targeting ? "cursor-crosshair" : "cursor-default"}`}
 					onPointerUp={(event) => {
 						if (!event.isPrimary || event.button !== 0) return;
 						const point = readPoint(event);
@@ -223,13 +242,14 @@ export function StudioTableBoard({
 							type="button"
 							size="icon-touch"
 							variant="ghost"
-							className="absolute -translate-x-1/2 -translate-y-1/2 touch-none cursor-grab rounded-full active:cursor-grabbing"
+							className="absolute -translate-x-1/2 -translate-y-1/2 touch-none cursor-grab rounded-full active:cursor-grabbing disabled:opacity-40"
 							style={labelPoint(
 								drag?.id === token.id ? drag.point : token.point,
 								scene,
 							)}
 							aria-label={`Token de ${token.name}`}
 							aria-pressed={selected === token.id}
+							disabled={defeated?.includes(token.id)}
 							onClick={() => onToken(token.id)}
 							onPointerDown={(event) => startToken(event, token)}
 							onPointerMove={dragToken}

@@ -1,0 +1,224 @@
+import { describe, expect, it } from "vitest";
+import {
+	advanceEncounter,
+	createEncounter,
+	moveEncounterActor,
+	previewEncounterAction,
+	resolveEncounterAction,
+	runEnemyTurn,
+} from "./studio-encounter";
+import {
+	rollStudioDice,
+	type StudioTableScene,
+	tableWall,
+} from "./studio-table-model";
+
+function board(): StudioTableScene {
+	return {
+		title: "Cripta",
+		image: "",
+		width: 960,
+		height: 640,
+		top: 0,
+		bottom: 640,
+		cell: 40,
+		walls: [],
+		tokens: [
+			{ id: "scout", name: "Batedora", point: { x: 200, y: 200 } },
+			{ id: "warden", name: "Guardião", point: { x: 240, y: 200 } },
+			{ id: "acolyte", name: "Acólito", point: { x: 280, y: 200 } },
+		],
+	};
+}
+
+function dice(face: number) {
+	return (formula: string) => rollStudioDice(formula, () => face);
+}
+
+describe("encontro da cripta", () => {
+	it("rejeita aliados, alvos fora do alcance ou do tabuleiro e ação repetida", () => {
+		const battle = createEncounter();
+		const map = board();
+		const point = { x: 240, y: 200 };
+		expect(
+			previewEncounterAction(battle, map, "blade", point, "scout").valid,
+		).toBe(false);
+		expect(
+			previewEncounterAction(battle, map, "blade", point, "acolyte").reason,
+		).toBe("Alvo fora do alcance.");
+		expect(
+			previewEncounterAction(battle, map, "flare", { x: -1, y: 200 }).reason,
+		).toBe("O alvo está fora do mapa.");
+
+		const result = resolveEncounterAction(
+			battle,
+			map,
+			"blade",
+			point,
+			"warden",
+			dice(2),
+		);
+		expect(result.result?.damage).toEqual([{ targetId: "warden", amount: 0 }]);
+		expect(result.result?.rolls).toHaveLength(1);
+		expect(
+			resolveEncounterAction(
+				result.state,
+				map,
+				"blade",
+				point,
+				"warden",
+				dice(2),
+			).result,
+		).toBeNull();
+	});
+
+	it("usa o estado da porta para validar tanto a prévia quanto a execução", () => {
+		const battle = createEncounter();
+		const map = board();
+		const point = { x: 240, y: 200 };
+		const door = tableWall(
+			"porta",
+			"door",
+			{ x: 220, y: 180 },
+			{ x: 220, y: 220 },
+		);
+		const closed = { ...map, walls: [door] };
+		expect(
+			previewEncounterAction(battle, closed, "blade", point, "warden").valid,
+		).toBe(false);
+		expect(resolveEncounterAction(battle, closed, "flare", point).state).toBe(
+			battle,
+		);
+		const open = { ...map, walls: [{ ...door, isOpen: true }] };
+		expect(
+			previewEncounterAction(battle, open, "blade", point, "warden").affected,
+		).toEqual(["warden"]);
+	});
+
+	it("resolve a explosão com um dano compartilhado, resistência individual e proteção por parede", () => {
+		const battle = createEncounter();
+		const map = board();
+		const point = { x: 240, y: 200 };
+		const wall = tableWall(
+			"parede",
+			"wall",
+			{ x: 260, y: 180 },
+			{ x: 260, y: 220 },
+		);
+		const divided = { ...map, walls: [wall] };
+		expect(
+			previewEncounterAction(battle, divided, "flare", point).affected,
+		).toEqual(["scout", "warden"]);
+
+		const rolls = [
+			dice(5)("2d6"),
+			dice(12)("d20"),
+			dice(11)("d20"),
+			dice(17)("d20"),
+		];
+		const result = resolveEncounterAction(
+			battle,
+			map,
+			"flare",
+			point,
+			undefined,
+			() => {
+				const next = rolls.shift();
+				if (!next) throw new Error("Rolagem inesperada.");
+				return next;
+			},
+		);
+		expect(rolls).toHaveLength(0);
+		expect(result.result?.damage).toEqual([
+			{ targetId: "scout", amount: 5 },
+			{ targetId: "warden", amount: 10 },
+			{ targetId: "acolyte", amount: 5 },
+		]);
+		expect(result.state.actors.map(({ hp }) => hp)).toEqual([25, 4, 4]);
+	});
+
+	it("encerra o encontro ao derrotar o último inimigo e permite reiniciar", () => {
+		const battle = createEncounter({ hero: "scout", enemies: ["acolyte"] });
+		const map = board();
+		const point = { x: 280, y: 200 };
+		const rolls = [dice(6)("2d6"), dice(2)("d20"), dice(3)("d20")];
+		const result = resolveEncounterAction(
+			{
+				...battle,
+				actors: battle.actors.map((entry) =>
+					entry.side === "enemy" ? { ...entry, hp: 8 } : entry,
+				),
+			},
+			map,
+			"flare",
+			point,
+			undefined,
+			() => {
+				const next = rolls.shift();
+				if (!next) throw new Error("Rolagem inesperada.");
+				return next;
+			},
+		);
+		expect(result.state.outcome).toBe("victory");
+		expect(result.state.turnId).toBeNull();
+		expect(advanceEncounter(result.state)).toBe(result.state);
+		expect(createEncounter({ hero: "scout", enemies: ["acolyte"] })).toEqual(
+			battle,
+		);
+	});
+
+	it("desconta deslocamento, bloqueia espaço ocupado e reinicia o turno na rodada seguinte", () => {
+		const battle = createEncounter();
+		const map = board();
+		expect(
+			moveEncounterActor(battle, map, "acolyte", { x: 300, y: 200 }).reason,
+		).toMatch(/personagem ativo/);
+		expect(
+			moveEncounterActor(battle, map, "scout", { x: 240, y: 200 }).reason,
+		).toMatch(/ocupa/);
+		expect(
+			moveEncounterActor(battle, map, "scout", { x: 1, y: 1 }).reason,
+		).toMatch(/insuficiente/);
+		const moved = moveEncounterActor(battle, map, "scout", { x: 200, y: 240 });
+		expect(moved.state.moved).toBe(1);
+		const withoutWarden = {
+			...moved.state,
+			actors: moved.state.actors.map((entry) =>
+				entry.id === "warden" ? { ...entry, hp: 0 } : entry,
+			),
+		};
+		const enemy = advanceEncounter(withoutWarden);
+		expect(enemy.turnId).toBe("acolyte");
+		expect(enemy.moved).toBe(0);
+		expect(advanceEncounter(enemy)).toMatchObject({
+			round: 2,
+			turnId: "scout",
+			actionUsed: false,
+		});
+	});
+
+	it("move o inimigo antes de atacar e termina em derrota quando o grupo cai", () => {
+		const initial = createEncounter();
+		const map = board();
+		const battle = advanceEncounter({
+			...initial,
+			actors: initial.actors.map((entry) =>
+				entry.side === "party" ? { ...entry, hp: 3 } : entry,
+			),
+		});
+		const far = {
+			...map,
+			tokens: map.tokens.map((token) =>
+				token.id === "warden" ? { ...token, point: { x: 400, y: 200 } } : token,
+			),
+		};
+		const result = runEnemyTurn(battle, far, (formula) =>
+			dice(formula.includes("20") ? 16 : 5)(formula),
+		);
+		expect(result.movement?.tokenId).toBe("warden");
+		expect(result.movement?.point.x).toBeCloseTo(240);
+		expect(result.movement?.point.y).toBeCloseTo(200);
+		expect(result.result?.damage).toEqual([{ targetId: "scout", amount: 6 }]);
+		expect(result.state).toMatchObject({ outcome: "defeat", turnId: null });
+	});
+});

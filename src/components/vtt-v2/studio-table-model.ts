@@ -6,11 +6,13 @@ import {
 	type VTTWall,
 	type WallPoint,
 } from "@/lib/vtt/walls";
+import cryptMap from "./crypt-table-map.webp";
 import towerMap from "./night-blades-cc0.jpg";
 
 export type StudioToken = { id: string; name: string; point: WallPoint };
 export type StudioTableScene = {
 	title: string;
+	theme?: "crypt";
 	image: string;
 	width: number;
 	height: number;
@@ -20,6 +22,58 @@ export type StudioTableScene = {
 	walls: VTTWall[];
 	tokens: StudioToken[];
 };
+
+export function createCryptTable(): StudioTableScene {
+	const cell = 40;
+	const point = (x: number, y: number) => ({ x: x * cell, y: y * cell });
+	const outline = [
+		[8, 7],
+		[8, 5],
+		[2, 5],
+		[2, 11],
+		[8, 11],
+		[8, 9],
+		[12, 9],
+		[12, 13],
+		[22, 13],
+		[22, 3],
+		[12, 3],
+		[12, 7],
+		[8, 7],
+	] as const;
+	const walls = outline.slice(1).map(([x, y], index) => {
+		const [previousX, previousY] = outline[index];
+		return tableWall(
+			`crypt-${index}`,
+			"wall",
+			point(previousX, previousY),
+			point(x, y),
+		);
+	});
+	return {
+		title: "Cripta de Salmoura",
+		theme: "crypt",
+		image: cryptMap,
+		width: 24 * cell,
+		height: 16 * cell,
+		top: 0,
+		bottom: 16 * cell,
+		cell,
+		walls: [
+			...walls,
+			{
+				...tableWall("vestibule", "door", point(8, 7), point(8, 9)),
+				isOpen: true,
+			},
+			tableWall("crypt-gate", "door", point(12, 7), point(12, 9)),
+		],
+		tokens: [
+			{ id: "scout", name: "Batedora", point: point(6.5, 8) },
+			{ id: "warden", name: "Guardião da cripta", point: point(15, 8) },
+			{ id: "acolyte", name: "Acólita das marés", point: point(17, 7) },
+		],
+	};
+}
 
 export function tableWall(
 	id: string,

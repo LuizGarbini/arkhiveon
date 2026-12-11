@@ -1224,3 +1224,21 @@
 		padding-bottom: 220px;
 	}
 }
+@keyframes studio-combat-impact {
+	from {
+		opacity: 1;
+	}
+	to {
+		opacity: 0;
+	}
+}
+
+.studio-combat-impact {
+	animation: studio-combat-impact 650ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.studio-combat-impact {
+		animation-duration: 1ms;
+	}
+}

@@ -22,12 +22,31 @@ import {
 } from "react";
 import { Button } from "@/components/ui/button";
 import { hitTestWall, type WallPoint } from "@/lib/vtt/walls";
+import {
+	advanceEncounter,
+	createEncounter,
+	ENCOUNTER_ACTIONS,
+	moveEncounterActor,
+	previewEncounterAction,
+	resolveEncounterAction,
+	runEnemyTurn,
+	type StudioCombatAction,
+	type StudioCombatResult,
+	type StudioEncounter,
+} from "./studio-encounter";
+import {
+	type StudioBoardCue,
+	StudioEncounterPanel,
+	type StudioTarget,
+} from "./studio-encounter-panel";
 import { StudioRollPanel } from "./studio-roll-panel";
 import { StudioTableBoard } from "./studio-table-board";
 import {
+	createCryptTable,
 	createImportedTable,
 	createTowerTable,
 	rollStudioDice,
+	type StudioTableScene,
 	studioDiceForTray,
 	type TrayDie,
 	tableMoveIssue,
@@ -43,7 +62,7 @@ const tools = [
 	{ id: "erase", Icon: Eraser, label: "Apagar" },
 ] as const;
 type Tool = (typeof tools)[number]["id"];
-type Roll = ReturnType<typeof rollStudioDice> & { id: number };
+type Roll = ReturnType<typeof rollStudioDice> & { id: number; label?: string };
 
 function readMap(file: File) {
 	return new Promise<string>((resolve, reject) => {
@@ -68,9 +87,9 @@ export default function StudioTable({
 		columns: number;
 	}>;
 }) {
-	const [scene, setScene] = useState(createTowerTable);
+	const [scene, setScene] = useState(createCryptTable);
 	const [mode, setMode] = useState<"play" | "build">("play");
-	const [view, setView] = useState<"plan" | "three">("plan");
+	const [view, setView] = useState<"plan" | "three">("three");
 	const [tool, setTool] = useState<Tool>("wall");
 	const [start, setStart] = useState<WallPoint | null>(null);
 	const [grid, setGrid] = useState(false);
@@ -84,32 +103,119 @@ export default function StudioTable({
 		dice: TrayDie[];
 		seed: number;
 		result: Roll;
+		impact?: StudioBoardCue;
+		before?: StudioEncounter;
 	} | null>(null);
+	const [revealedRoll, setRevealedRoll] = useState(0);
 	const [card, setCard] = useState(false);
 	const [imported, setImported] = useState(false);
+	const [encounter, setEncounter] = useState<StudioEncounter | null>(null);
+	const [action, setAction] = useState<StudioCombatAction | null>(null);
+	const [target, setTarget] = useState<StudioTarget | null>(null);
+	const [impact, setImpact] = useState<StudioBoardCue | null>(null);
+	const impactId = useRef(0);
 	const upload = useRef<HTMLInputElement>(null);
 	const importVersion = useRef(0);
 	const rollId = useRef(0);
 	const token = scene.tokens.find(({ id }) => id === selected);
+	const preview =
+		encounter && action && target
+			? previewEncounterAction(
+					encounter,
+					scene,
+					action,
+					target.point,
+					target.tokenId,
+				)
+			: null;
+	const cue: StudioBoardCue | null = preview
+		? {
+				point: preview.target,
+				radius: preview.radius,
+				kind: preview.valid ? "preview" : "invalid",
+			}
+		: impact;
+	const visibleEncounter =
+		animation?.before && animation.result.id > revealedRoll
+			? animation.before
+			: encounter;
+	const defeated = visibleEncounter?.actors
+		.filter(({ hp }) => hp === 0)
+		.map(({ id }) => id);
+
+	function chooseAction(next: StudioCombatAction | null) {
+		setImpact(null);
+		setTarget(null);
+		setAction(next);
+	}
+
+	function openSample(next: StudioTableScene, startEncounter = false) {
+		finishAnimation();
+		importVersion.current++;
+		setScene(next);
+		setEncounter(startEncounter ? createEncounter() : null);
+		chooseAction(null);
+		setImported(false);
+		setSelected("scout");
+		setStart(null);
+		setGrid(false);
+		setZoom(1);
+		setCard(false);
+		setMode("play");
+		setView(next.theme === "crypt" ? "three" : "plan");
+		setNotice(startEncounter ? "Abra o portão para entrar na cripta." : "");
+	}
 
 	function chooseMode(next: "play" | "build") {
 		setMode(next);
-		if (next === "build") setView("plan");
+		if (next === "build") {
+			finishAnimation();
+			setView("plan");
+			setEncounter(null);
+			chooseAction(null);
+		}
 		setStart(null);
 		setNotice("");
 	}
 
 	function chooseToken(id: string) {
+		const item = scene.tokens.find((entry) => entry.id === id);
+		if (action && item) {
+			setTarget({ point: item.point, tokenId: id });
+			return;
+		}
+		if (encounter?.outcome === "active" && encounter.turnId !== id) {
+			setNotice("Mova o personagem que está no turno.");
+			return;
+		}
 		setSelected(id);
 		setNotice("");
 	}
 
 	function moveToken(id: string, point: WallPoint) {
+		if (animation && encounter) return;
 		const item = scene.tokens.find((entry) => entry.id === id);
 		if (!item) return;
 		const issue = tableMoveIssue(scene, item.point, point);
 		setNotice(issue ?? "");
 		if (issue) return;
+		if (encounter?.outcome === "active") {
+			const actor = encounter.actors.find(({ id }) => id === encounter.turnId);
+			if (actor?.side === "enemy") {
+				setNotice("Use Resolver turno inimigo para avançar.");
+				return;
+			}
+			const move = moveEncounterActor(encounter, scene, id, point);
+			if (move.reason) {
+				setNotice(move.reason);
+				return;
+			}
+			setEncounter(move.state);
+		}
+		applyMovement(id, point);
+	}
+
+	function applyMovement(id: string, point: WallPoint) {
 		setScene((current) => ({
 			...current,
 			tokens: current.tokens.map((entry) =>
@@ -130,6 +236,10 @@ export default function StudioTable({
 
 	function mapPoint(point: WallPoint) {
 		if (mode === "play") {
+			if (action) {
+				setTarget({ point });
+				return;
+			}
 			moveToken(selected, point);
 			return;
 		}
@@ -174,11 +284,16 @@ export default function StudioTable({
 	const recordAnimation = useCallback(() => {
 		if (!animation) return;
 		const result = animation.result;
+		setRevealedRoll(result.id);
 		setRolls((current) =>
 			current.some(({ id }) => id === result.id)
 				? current
-				: [result, ...current].slice(0, 8),
+				: [result, ...current].sort((a, b) => b.id - a.id).slice(0, 8),
 		);
+		if (animation.impact) {
+			const cue = animation.impact;
+			setImpact((current) => (current?.key === cue.key ? current : cue));
+		}
 	}, [animation]);
 
 	const finishAnimation = useCallback(() => {
@@ -186,24 +301,102 @@ export default function StudioTable({
 		setAnimation(null);
 	}, [recordAnimation]);
 
+	function showRoll(
+		value: ReturnType<typeof rollStudioDice>,
+		options: {
+			animate?: boolean;
+			impact?: StudioBoardCue;
+			label?: string;
+		} = {},
+	) {
+		const result = { ...value, id: ++rollId.current, label: options.label };
+		const dice = studioDiceForTray(result);
+		if (
+			options.animate !== false &&
+			dice &&
+			!matchMedia("(prefers-reduced-motion: reduce)").matches
+		) {
+			const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+			setAnimation({
+				dice,
+				seed,
+				result,
+				impact: options.impact,
+				before: options.impact ? (encounter ?? undefined) : undefined,
+			});
+		} else {
+			setRolls((current) => [result, ...current].slice(0, 8));
+			if (options.impact) setImpact(options.impact);
+		}
+	}
+
 	function roll(value: string) {
 		if (animation) return;
 		try {
-			const result = { ...rollStudioDice(value), id: ++rollId.current };
 			setRollError("");
-			const dice = studioDiceForTray(result);
-			if (dice && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-				const seed = crypto.getRandomValues(new Uint32Array(1))[0];
-				setAnimation({ dice, seed, result });
-			} else {
-				setRolls((current) => [result, ...current].slice(0, 8));
-			}
+			showRoll(rollStudioDice(value));
 		} catch (error) {
 			setRollError(
 				error instanceof Error
 					? error.message
 					: "Não foi possível rolar os dados.",
 			);
+		}
+	}
+
+	function presentImpact(result: StudioCombatResult | null) {
+		chooseAction(null);
+		if (!result) return;
+		const impact: StudioBoardCue = {
+			point: result.target,
+			radius: result.radius,
+			kind: result.action === "flare" ? "flare" : "blade",
+			key: ++impactId.current,
+		};
+		if (!result.rolls.length) setImpact(impact);
+		const actor = scene.tokens.find(({ id }) => id === result.actorId);
+		const label = `${actor?.name ?? "Combate"} · ${ENCOUNTER_ACTIONS[result.action].label}`;
+		// Exibe o primeiro lançamento; todos os dados ficam disponíveis no histórico.
+		result.rolls.forEach((entry, index) => {
+			showRoll(entry, {
+				animate: index === 0 && !animation,
+				impact: index === 0 ? impact : undefined,
+				label,
+			});
+		});
+	}
+
+	function confirmAttack() {
+		if (animation || !encounter || !action || !target || !preview?.valid)
+			return;
+		const resolved = resolveEncounterAction(
+			encounter,
+			scene,
+			action,
+			target.point,
+			target.tokenId,
+		);
+		setEncounter(resolved.state);
+		setNotice(resolved.reason ?? "");
+		if (resolved.result) presentImpact(resolved.result);
+	}
+
+	function nextCombatTurn() {
+		if (animation || !encounter) return;
+		const current = encounter.actors.find(({ id }) => id === encounter.turnId);
+		if (current?.side === "enemy") {
+			const turn = runEnemyTurn(encounter, scene);
+			setEncounter(turn.state);
+			if (turn.movement)
+				applyMovement(turn.movement.tokenId, turn.movement.point);
+			presentImpact(turn.result);
+			setNotice(turn.reason ?? "");
+			if (turn.state.turnId) setSelected(turn.state.turnId);
+		} else {
+			const next = advanceEncounter(encounter);
+			setEncounter(next);
+			chooseAction(null);
+			if (next.turnId) setSelected(next.turnId);
 		}
 	}
 
@@ -288,6 +481,29 @@ export default function StudioTable({
 		<>
 			<div className="grid min-h-0 items-start gap-4 overflow-y-auto overscroll-contain px-0.5 pb-0.5 lg:grid-cols-[minmax(0,1fr)_17.5rem]">
 				<section aria-label="Editor e tabuleiro" className="min-w-0 space-y-3">
+					<fieldset
+						aria-label="Cenas de teste"
+						className="flex flex-wrap gap-2"
+					>
+						<Button
+							type="button"
+							size="touch"
+							variant={scene.theme === "crypt" ? "secondary" : "ghost"}
+							aria-pressed={scene.theme === "crypt"}
+							onClick={() => openSample(createCryptTable())}
+						>
+							Cripta de Salmoura
+						</Button>
+						<Button
+							type="button"
+							size="touch"
+							variant={!imported && !scene.theme ? "secondary" : "ghost"}
+							aria-pressed={!imported && !scene.theme}
+							onClick={() => openSample(createTowerTable())}
+						>
+							Torre da Tocha
+						</Button>
+					</fieldset>
 					<div className="flex flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card p-2">
 						<fieldset
 							aria-label="Modo da mesa"
@@ -377,7 +593,9 @@ export default function StudioTable({
 							<p className="text-xs text-muted-foreground">
 								{imported
 									? "Planta importada neste navegador"
-									: "The Night Blade · Planta de Chris Wilson (CC0)"}
+									: scene.theme === "crypt"
+										? "Vestíbulo, galeria e salão funerário"
+										: "The Night Blade · Planta de Chris Wilson (CC0)"}
 							</p>
 						</div>
 						{mode === "build" && (
@@ -436,7 +654,7 @@ export default function StudioTable({
 							>
 								<Grid2X2 /> Grade
 							</Button>
-							{grid && (
+							{grid && scene.theme !== "crypt" && (
 								<>
 									<Button
 										type="button"
@@ -479,6 +697,9 @@ export default function StudioTable({
 								selected={selected}
 								marker={start}
 								grid={grid}
+								targeting={Boolean(action)}
+								cue={cue}
+								defeated={defeated}
 								zoom={zoom}
 								onMapPoint={mapPoint}
 								onDoor={flipDoor}
@@ -493,7 +714,14 @@ export default function StudioTable({
 									</output>
 								}
 							>
-								<StudioTable3D scene={scene} />
+								<StudioTable3D
+									scene={scene}
+									selected={selected}
+									cue={cue}
+									defeated={defeated}
+									onPoint={mapPoint}
+									onToken={chooseToken}
+								/>
 							</Suspense>
 						)}
 					</div>
@@ -502,10 +730,7 @@ export default function StudioTable({
 						{notice ? (
 							<output>{notice}</output>
 						) : view === "three" ? (
-							<p>
-								Arraste para girar. Volte à planta para mover tokens ou editar
-								paredes.
-							</p>
+							<p>Arraste para girar. Clique num token ou num ponto do mapa.</p>
 						) : mode === "build" ? (
 							<p>
 								{tool === "erase"
@@ -525,6 +750,31 @@ export default function StudioTable({
 					aria-label="Ações e histórico"
 					className="min-w-0 space-y-4 rounded-xl border border-border/70 bg-card p-3 sm:p-4"
 				>
+					{scene.theme === "crypt" &&
+						mode === "play" &&
+						(visibleEncounter ? (
+							<StudioEncounterPanel
+								scene={scene}
+								encounter={visibleEncounter}
+								action={action}
+								busy={Boolean(animation)}
+								targetIssue={preview?.reason ?? null}
+								hasTarget={Boolean(target)}
+								onAction={chooseAction}
+								onAdvance={nextCombatTurn}
+								onConfirm={confirmAttack}
+								onReset={() => openSample(createCryptTable(), true)}
+							/>
+						) : (
+							<Button
+								type="button"
+								size="touch"
+								className="w-full"
+								onClick={() => openSample(createCryptTable(), true)}
+							>
+								Iniciar encontro
+							</Button>
+						))}
 					<section className="space-y-2" aria-label="Tokens da cena">
 						<div className="flex flex-wrap items-center justify-between gap-1">
 							<h3 className="flex items-center gap-2 font-semibold">
@@ -616,7 +866,7 @@ export default function StudioTable({
 						onRoll={() => roll(formula)}
 					/>
 				</aside>
-				{!imported && (
+				{!imported && !scene.theme && (
 					<p className="text-xs text-muted-foreground lg:col-span-2">
 						Aventura de Michael E. Shea (CC BY 4.0). Carta original do
 						Arkhiveon.{" "}
