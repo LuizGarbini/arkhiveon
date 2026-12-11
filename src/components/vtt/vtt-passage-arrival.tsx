@@ -22,6 +22,69 @@ function unit(value: number) {
 	return Math.max(0, Math.min(1, value));
 }
 
+export function PassagePointPicker({
+	image,
+	label,
+	point,
+	disabled,
+	onPick,
+}: {
+	image: string;
+	label: string;
+	point?: WallPoint;
+	disabled: boolean;
+	onPick: (point: WallPoint) => void;
+}) {
+	return (
+		<div className="flex justify-center">
+			<button
+				type="button"
+				aria-label={label}
+				aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown"
+				onKeyDown={(event) => {
+					const delta = movement[event.key as keyof typeof movement];
+					if (!Object.hasOwn(movement, event.key) || !delta) return;
+					event.preventDefault();
+					onPick({
+						x: unit((point?.x ?? 0.5) + delta.x),
+						y: unit((point?.y ?? 0.5) + delta.y),
+					});
+				}}
+				className="relative block min-h-11 min-w-11 max-w-full cursor-crosshair rounded-lg focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none disabled:cursor-default"
+				disabled={disabled}
+				onClick={(event) => {
+					const rect = event.currentTarget.getBoundingClientRect();
+					if (event.detail === 0 || rect.width <= 0 || rect.height <= 0) {
+						onPick({ x: 0.5, y: 0.5 });
+						return;
+					}
+					onPick({
+						x: unit((event.clientX - rect.left) / rect.width),
+						y: unit((event.clientY - rect.top) / rect.height),
+					});
+				}}
+			>
+				<img
+					alt=""
+					src={image}
+					draggable={false}
+					className="pointer-events-none block h-auto max-h-56 w-auto max-w-full rounded-lg"
+				/>
+				{point && (
+					<span
+						aria-hidden="true"
+						style={{
+							left: `${point.x * 100}%`,
+							top: `${point.y * 100}%`,
+						}}
+						className="pointer-events-none absolute size-4 -translate-1/2 rounded-full border-2 border-primary-foreground bg-primary ring-2 ring-background/80"
+					/>
+				)}
+			</button>
+		</div>
+	);
+}
+
 type Entry = {
 	id: string;
 	label: string;
@@ -103,60 +166,13 @@ export function VTTPassageArrival({
 						</p>
 					</div>
 					{scene.mapImageUrl && (
-						<div className="flex justify-center">
-							<button
-								type="button"
-								aria-label="Marcar a chegada na prévia do mapa"
-								aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown"
-								onKeyDown={(event) => {
-									const delta = movement[event.key as keyof typeof movement];
-									if (!Object.hasOwn(movement, event.key) || !delta) return;
-									event.preventDefault();
-									setArrival({
-										point: {
-											x: unit((point?.x ?? 0.5) + delta.x),
-											y: unit((point?.y ?? 0.5) + delta.y),
-										},
-									});
-								}}
-								className="relative block min-h-11 min-w-11 max-w-full cursor-crosshair rounded-lg focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none disabled:cursor-default"
-								disabled={busy}
-								onClick={(event) => {
-									const rect = event.currentTarget.getBoundingClientRect();
-									if (
-										event.detail === 0 ||
-										rect.width <= 0 ||
-										rect.height <= 0
-									) {
-										setArrival({ point: { x: 0.5, y: 0.5 } });
-										return;
-									}
-									setArrival({
-										point: {
-											x: unit((event.clientX - rect.left) / rect.width),
-											y: unit((event.clientY - rect.top) / rect.height),
-										},
-									});
-								}}
-							>
-								<img
-									alt=""
-									src={scene.mapImageUrl}
-									draggable={false}
-									className="pointer-events-none block h-auto max-h-56 w-auto max-w-full rounded-lg"
-								/>
-								{point && (
-									<span
-										aria-hidden="true"
-										style={{
-											left: `${point.x * 100}%`,
-											top: `${point.y * 100}%`,
-										}}
-										className="pointer-events-none absolute size-4 -translate-1/2 rounded-full border-2 border-primary-foreground bg-primary ring-2 ring-background/80"
-									/>
-								)}
-							</button>
-						</div>
+						<PassagePointPicker
+							image={scene.mapImageUrl}
+							label="Marcar a chegada na prévia do mapa"
+							disabled={busy}
+							point={point}
+							onPick={(next) => setArrival({ point: next })}
+						/>
 					)}
 					{scene.mapImageUrl && Boolean(entries?.length) && (
 						<div className="space-y-2">

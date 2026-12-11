@@ -135,8 +135,9 @@ it("não busca nem revela destinos na visão do jogador", () => {
 
 it("salva a entrada em coordenadas proporcionais ao mapa", async () => {
 	api.insert.mockImplementation((fields) => ({
-		select: () => ({
-			single: async () => ({ data: { ...fields, id: "nova" }, error: null }),
+		select: async () => ({
+			data: fields.map((row: object) => ({ ...row, id: "nova" })),
+			error: null,
 		}),
 	}));
 	render(<PassageBoard activate={vi.fn()} />);
@@ -155,16 +156,83 @@ it("salva a entrada em coordenadas proporcionais ao mapa", async () => {
 	});
 	fireEvent.click(screen.getByRole("button", { name: "Salvar passagem" }));
 
-	expect(api.insert).toHaveBeenCalledExactlyOnceWith({
-		scene_id: exterior.id,
-		destination_scene_id: interior.id,
-		label: "Entrada lateral",
-		x_ratio: 0.25,
-		y_ratio: 0.52,
-	});
+	expect(api.insert).toHaveBeenCalledExactlyOnceWith([
+		{
+			scene_id: exterior.id,
+			destination_scene_id: interior.id,
+			label: "Entrada lateral",
+			x_ratio: 0.25,
+			y_ratio: 0.52,
+		},
+	]);
 	expect(
 		await screen.findByRole("button", { name: "Entrada lateral 500,520" }),
 	).toBeTruthy();
+});
+
+it("salva ida e volta juntas e mantém a posição de volta após falha", async () => {
+	api.insert
+		.mockReturnValueOnce({
+			select: async () => ({ data: null, error: new Error("Falha de teste") }),
+		})
+		.mockImplementation((rows) => ({
+			select: async () => ({
+				data: rows.map((row: object, index: number) => ({
+					...row,
+					id: `nova-${index}`,
+				})),
+				error: null,
+			}),
+		}));
+	render(<PassageBoard activate={vi.fn()} />);
+
+	fireEvent.click(await screen.findByRole("button", { name: "Passagens" }));
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Marcar passagem" }),
+	);
+	fireEvent.click(screen.getByRole("button", { name: "Clicar na entrada" }));
+	fireEvent.click(screen.getByRole("combobox", { name: "Cena de destino" }));
+	fireEvent.click(await screen.findByRole("option", { name: interior.name }));
+	fireEvent.click(
+		screen.getByRole("checkbox", { name: "Criar passagem de volta" }),
+	);
+
+	const save = screen.getByRole("button", { name: "Salvar ida e volta" });
+	expect(save.hasAttribute("disabled")).toBe(true);
+	const picker = screen.getByRole("button", {
+		name: "Marcar o ponto de volta no mapa",
+	});
+	fireEvent.keyDown(picker, { key: "ArrowRight" });
+	expect(save.hasAttribute("disabled")).toBe(false);
+	fireEvent.click(save);
+	expect((await screen.findByRole("alert")).textContent).toContain(
+		"Não foi possível salvar a passagem.",
+	);
+	expect(api.insert).toHaveBeenCalledExactlyOnceWith([
+		{
+			scene_id: exterior.id,
+			destination_scene_id: interior.id,
+			label: interior.name,
+			x_ratio: 0.25,
+			y_ratio: 0.52,
+		},
+		{
+			scene_id: interior.id,
+			destination_scene_id: exterior.id,
+			label: "Voltar para Cais",
+			x_ratio: 0.55,
+			y_ratio: 0.5,
+		},
+	]);
+	expect(
+		screen.queryByRole("button", { name: "Taverna por dentro 500,520" }),
+	).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "Salvar ida e volta" }));
+	expect(
+		await screen.findByRole("button", { name: "Taverna por dentro 500,520" }),
+	).toBeTruthy();
+	expect(api.insert.mock.calls[1]).toEqual(api.insert.mock.calls[0]);
+	expect(screen.queryByRole("button", { name: /Voltar para Cais/ })).toBeNull();
 });
 
 it("edita nome e destino sem mover o marcador nem trocar a cena", async () => {

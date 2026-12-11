@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
 	Dialog,
 	DialogContent,
@@ -22,7 +23,11 @@ import type { VTTScene } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import type { WallPoint } from "@/lib/vtt/walls";
 
-import { type PassageActivate, VTTPassageArrival } from "./vtt-passage-arrival";
+import {
+	type PassageActivate,
+	PassagePointPicker,
+	VTTPassageArrival,
+} from "./vtt-passage-arrival";
 
 const NO_MARKERS: readonly StudioDiscoveryMarker[] = [];
 
@@ -52,6 +57,8 @@ export function useVTTScenePassages(
 	const [panel, setPanel] = useState<Panel>();
 	const [placing, setPlacing] = useState(false);
 	const [destination, setDestination] = useState<string | null>(null);
+	const [addReturn, setAddReturn] = useState(false);
+	const [returnPoint, setReturnPoint] = useState<WallPoint>();
 	const [passages, setPassages] = useState<Passage[]>();
 	const [version, reload] = useState(0);
 	const [loadError, setLoadError] = useState(false);
@@ -63,6 +70,13 @@ export function useVTTScenePassages(
 	const height = scene.height * scene.mapScale;
 	const placeable = width > 0 && height > 0 && destinations.length > 0;
 	const isPlacing = enabled && selecting && placing && placeable;
+
+	const formTarget = destinations.find(({ id }) => id === destination);
+	const needsReturnPoint = panel?.kind === "create" && addReturn;
+	const canSave = Boolean(
+		formTarget &&
+			(!needsReturnPoint || (formTarget.mapImageUrl && returnPoint)),
+	);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: a nova tentativa invalida a leitura atual.
 	useEffect(() => {
@@ -128,6 +142,8 @@ export function useVTTScenePassages(
 			return false;
 		setPlacing(false);
 		setDestination(null);
+		setAddReturn(false);
+		setReturnPoint(undefined);
 		open({ kind: "create", point });
 		return true;
 	}
@@ -151,8 +167,8 @@ export function useVTTScenePassages(
 		label: string,
 		form: Extract<Panel, { kind: "create" | "edit" }>,
 	) {
-		const target = destinations.find(({ id }) => id === destination);
-		if (!target) return;
+		const target = formTarget;
+		if (!target || !canSave) return;
 		void run(async () => {
 			const client = getSupabase();
 			if (!client) throw new Error();
@@ -161,28 +177,48 @@ export function useVTTScenePassages(
 				destination_scene_id: target.id,
 				label: label.trim() || target.name.trim().slice(0, 80) || "Passagem",
 			};
-			const mutation =
-				form.kind === "edit"
-					? table
-							.update(fields)
-							.eq("scene_id", scene.id)
-							.eq("id", form.passage.id)
-					: table.insert({
-							...fields,
-							scene_id: scene.id,
-							x_ratio: form.point.x / width,
-							y_ratio: form.point.y / height,
-						});
-			const { data, error } = await mutation.select().single();
-			if (error || !data) throw error ?? new Error();
+			let saved: Passage | undefined;
+			if (form.kind === "edit") {
+				const { data, error } = await table
+					.update(fields)
+					.eq("scene_id", scene.id)
+					.eq("id", form.passage.id)
+					.select()
+					.single();
+				if (error) throw error;
+				saved = data ?? undefined;
+			} else {
+				const rows = [
+					{
+						...fields,
+						scene_id: scene.id,
+						x_ratio: form.point.x / width,
+						y_ratio: form.point.y / height,
+					},
+				];
+				if (needsReturnPoint && returnPoint) {
+					const origin = scene.name.trim() || "a cena anterior";
+					rows.push({
+						scene_id: target.id,
+						destination_scene_id: scene.id,
+						label: `Voltar para ${origin}`.slice(0, 80),
+						x_ratio: returnPoint.x,
+						y_ratio: returnPoint.y,
+					});
+				}
+				const { data, error } = await table.insert(rows).select();
+				if (error) throw error;
+				saved = data?.find(({ scene_id }) => scene_id === scene.id);
+			}
+			const passage = saved;
+			if (!passage) throw new Error();
 			setPassages((current) =>
-				[...(current ?? []).filter(({ id }) => id !== data.id), data].sort(
-					(a, b) => a.label.localeCompare(b.label),
-				),
+				[
+					...(current ?? []).filter(({ id }) => id !== passage.id),
+					passage,
+				].sort((a, b) => a.label.localeCompare(b.label)),
 			);
-			setPanel(
-				form.kind === "edit" ? { kind: "visit", passage: data } : undefined,
-			);
+			setPanel(form.kind === "edit" ? { kind: "visit", passage } : undefined);
 		}, "Não foi possível salvar a passagem.");
 	}
 
@@ -349,7 +385,11 @@ export function useVTTScenePassages(
 								<SelectRoot
 									value={destination}
 									disabled={busy}
-									onValueChange={setDestination}
+									onValueChange={(id) => {
+										setDestination(id);
+										setAddReturn(false);
+										setReturnPoint(undefined);
+									}}
 								>
 									<SelectTrigger
 										id={`${prefix}-destination`}
@@ -390,6 +430,39 @@ export function useVTTScenePassages(
 									placeholder="Ex. Entrar na taverna"
 								/>
 							</div>
+							{panel.kind === "create" && formTarget?.mapImageUrl && (
+								<div className="space-y-2 rounded-xl border border-border/70 bg-background/40 px-3 pb-3">
+									<label
+										id={`${prefix}-return-label`}
+										htmlFor={`${prefix}-return`}
+										className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-medium"
+									>
+										<Checkbox
+											id={`${prefix}-return`}
+											aria-labelledby={`${prefix}-return-label`}
+											checked={addReturn}
+											disabled={busy}
+											onCheckedChange={setAddReturn}
+										/>
+										Criar passagem de volta
+									</label>
+									{addReturn && (
+										<>
+											<p className="pb-1 text-sm text-muted-foreground">
+												Marque em {formTarget.name} de onde se volta para{" "}
+												{scene.name}.
+											</p>
+											<PassagePointPicker
+												image={formTarget.mapImageUrl}
+												label="Marcar o ponto de volta no mapa"
+												point={returnPoint}
+												disabled={busy}
+												onPick={setReturnPoint}
+											/>
+										</>
+									)}
+								</div>
+							)}
 							<div className="flex flex-wrap justify-end gap-2">
 								{panel.kind === "edit" && (
 									<Button
@@ -403,14 +476,12 @@ export function useVTTScenePassages(
 										Voltar
 									</Button>
 								)}
-								<Button
-									size="touch"
-									type="submit"
-									disabled={
-										busy || !destinations.some(({ id }) => id === destination)
-									}
-								>
-									{busy ? "Salvando…" : "Salvar passagem"}
+								<Button size="touch" type="submit" disabled={busy || !canSave}>
+									{busy
+										? "Salvando…"
+										: needsReturnPoint
+											? "Salvar ida e volta"
+											: "Salvar passagem"}
 								</Button>
 							</div>
 						</form>
