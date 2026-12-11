@@ -39,6 +39,7 @@ const mock = vi.hoisted(() => ({
 		zoomBy: vi.fn(),
 		reframe: vi.fn(),
 		pointOnScreen: vi.fn(),
+		focusTokens: vi.fn(),
 	},
 	fogBroadcast: vi.fn(),
 	fogPersistence: vi.fn(),

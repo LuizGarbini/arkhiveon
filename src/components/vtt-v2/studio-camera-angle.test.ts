@@ -41,3 +41,30 @@ it("para quando a pessoa assume a câmera e respeita movimento reduzido no modo 
 	expect(target).toEqual(destination);
 	expect(position.clone().sub(target).distanceTo(offset)).toBeLessThan(1e-9);
 });
+
+it("interpola o zoom com a translação, preserva a órbita e aceita conclusão instantânea", () => {
+	const target = new Vector3();
+	const position = new Vector3(4, 9, 12);
+	const offset = position.clone();
+	let zoom = 1;
+	const camera = createStudioCameraPan(position, target, {
+		read: () => zoom,
+		write: (value) => {
+			zoom = value;
+		},
+	});
+	const center = new Vector3(10, 0, 5);
+	camera.focus(center, 100, true, 3);
+	camera.tick(195);
+	expect(zoom).toBe(2);
+	expect(target.toArray()).toEqual([5, 0, 2.5]);
+	expect(position.clone().sub(target)).toEqual(offset);
+
+	camera.cancel();
+	expect(camera.tick(300)).toBe(false);
+	expect(zoom).toBe(2);
+	expect(camera.focus(center, 320, false, 3)).toBe(true);
+	expect(target).toEqual(center);
+	expect(zoom).toBe(3);
+	expect(position.clone().sub(target)).toEqual(offset);
+});

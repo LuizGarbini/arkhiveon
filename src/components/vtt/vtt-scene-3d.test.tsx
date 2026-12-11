@@ -11,6 +11,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { StudioArea } from "@/components/vtt-v2/studio-areas";
 import type { StudioAttackAim } from "@/components/vtt-v2/studio-attack-aim";
 import type { StudioRuler } from "@/components/vtt-v2/studio-rulers";
+import type { StudioCameraControls } from "@/components/vtt-v2/studio-table-3d";
 import type { StudioTableScene } from "@/components/vtt-v2/studio-table-model";
 import { useRPGStore } from "@/lib/store";
 import type { Character } from "@/lib/store/types";
@@ -488,6 +489,17 @@ it("liga atacante e alvo no tabuleiro e atualiza a mira quando a porta abre", as
 	};
 	const attacker = { ...token, characterId: "scout-sheet" };
 	const visitor = { ...token, id: "visitor", name: "Visitante", x: 450 };
+	const focusTokens = vi.fn();
+	const cameraRef = {
+		current: {
+			focusTokens,
+			focus: vi.fn(),
+			pointOnScreen: vi.fn(() => false),
+			center: vi.fn(),
+			zoomBy: vi.fn(),
+			reframe: vi.fn(),
+		} satisfies StudioCameraControls,
+	};
 	const characters = useRPGStore.getState().characters;
 	useRPGStore.setState({
 		characters: [
@@ -513,6 +525,7 @@ it("liga atacante e alvo no tabuleiro e atualiza a mira quando a porta abre", as
 		render(
 			<VTTScene3D
 				scene={scene}
+				cameraRef={cameraRef}
 				userId="player"
 				authorName="Batedora"
 				avatars={new Map()}
@@ -530,6 +543,13 @@ it("liga atacante e alvo no tabuleiro e atualiza a mira quando a porta abre", as
 			screen.getByRole("button", { name: "Miniatura visitante" }),
 		);
 
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Enquadrar combate" }),
+		);
+		expect(focusTokens).toHaveBeenCalledExactlyOnceWith(
+			attacker.id,
+			visitor.id,
+		);
 		const obstruction = "Uma barreira fechada cruza a mira no plano.";
 		expect(await screen.findByText(obstruction)).toBeTruthy();
 		expect(screen.getByTestId("attack-aim").textContent).toBe(

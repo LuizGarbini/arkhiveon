@@ -1,4 +1,4 @@
-import { Vector3 } from "three";
+import { MathUtils, Vector3 } from "three";
 
 export type StudioCameraMode = "orbit" | "tactical";
 
@@ -11,12 +11,18 @@ export function studioTacticalOffset(distance: number) {
 const FOCUS_DURATION_MS = 190;
 
 /** Translada câmera e alvo juntos, preservando o ângulo e a distância de órbita. */
-export function createStudioCameraPan(position: Vector3, target: Vector3) {
+export function createStudioCameraPan(
+	position: Vector3,
+	target: Vector3,
+	lens?: { read: () => number; write: (zoom: number) => void },
+) {
 	const from = new Vector3();
 	const destination = new Vector3();
 	const next = new Vector3();
 	const delta = new Vector3();
 	let started: number | null = null;
+	let fromZoom = 1;
+	let toZoom = 1;
 
 	function translate(point: Vector3) {
 		position.add(delta.subVectors(point, target));
@@ -27,11 +33,15 @@ export function createStudioCameraPan(position: Vector3, target: Vector3) {
 		get active() {
 			return started !== null;
 		},
-		focus(point: Vector3, time: number, animate: boolean) {
+		focus(point: Vector3, time: number, animate: boolean, zoom?: number) {
 			started = null;
-			if (target.distanceToSquared(point) < 1e-8) return false;
+			fromZoom = lens?.read() ?? 1;
+			toZoom = lens ? (zoom ?? fromZoom) : fromZoom;
+			if (target.distanceToSquared(point) < 1e-8 && fromZoom === toZoom)
+				return false;
 			if (!animate) {
 				translate(point);
+				if (fromZoom !== toZoom) lens?.write(toZoom);
 				return true;
 			}
 			from.copy(target);
@@ -47,6 +57,8 @@ export function createStudioCameraPan(position: Vector3, target: Vector3) {
 			);
 			const eased = progress * progress * (3 - 2 * progress);
 			translate(next.lerpVectors(from, destination, eased));
+			if (fromZoom !== toZoom)
+				lens?.write(MathUtils.lerp(fromZoom, toZoom, eased));
 			if (progress === 1) started = null;
 			return true;
 		},

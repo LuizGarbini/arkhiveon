@@ -77,6 +77,7 @@ export type StudioCameraControls = {
 	reframe: () => void;
 	center: (point: WallPoint) => void;
 	focus: (point: WallPoint) => void;
+	focusTokens: (attackerId: string, targetId: string) => void;
 	pointOnScreen: (point: WallPoint) => boolean;
 };
 
@@ -198,7 +199,13 @@ function mountBoard(
 	}
 	controls.maxPolarAngle = Math.PI / 2.55;
 	controls.update();
-	const cameraPan = createStudioCameraPan(camera.position, controls.target);
+	const cameraPan = createStudioCameraPan(camera.position, controls.target, {
+		read: () => camera.zoom,
+		write: (zoom) => {
+			camera.zoom = zoom;
+			camera.updateProjectionMatrix();
+		},
+	});
 	let tactical = false;
 	let orbitOffset = camera.position.clone().sub(controls.target);
 
@@ -1366,6 +1373,52 @@ function mountBoard(
 			return insideCamera(project(point).project(camera));
 		},
 		focus: focusPoint,
+		focusTokens(attackerId, targetId) {
+			if (!host.clientWidth || !host.clientHeight) return;
+			const attacker = tokens.get(attackerId);
+			const target = tokens.get(targetId);
+			if (!attacker?.visible || !target?.visible) return;
+			const frame = new THREE.Box3();
+			for (const { position, scale: size } of [attacker, target]) {
+				if (
+					fog?.pointCovered({
+						x: (position.x + width / 2) / scale,
+						y: (position.z + depth / 2) / scale,
+					})
+				)
+					return;
+				const radius = size.x * 0.6;
+				frame.expandByPoint(
+					new THREE.Vector3(
+						position.x - radius,
+						position.y,
+						position.z - radius,
+					),
+				);
+				frame.expandByPoint(
+					new THREE.Vector3(
+						position.x + radius,
+						position.y + size.y * 1.25,
+						position.z + radius,
+					),
+				);
+			}
+			const center = frame.getCenter(new THREE.Vector3());
+			const requiredHeight = studioOverviewHeight(
+				frame,
+				center,
+				camera.position.clone().sub(controls.target),
+				host.clientWidth / host.clientHeight,
+			);
+			const zoom = THREE.MathUtils.clamp(
+				frustumHeight / requiredHeight,
+				controls.minZoom,
+				controls.maxZoom,
+			);
+			overview = false;
+			cameraPan.focus(center, performance.now(), !reducedMotion, zoom);
+			invalidateCutaway();
+		},
 		center(point) {
 			takeCamera();
 			const target = project(point);

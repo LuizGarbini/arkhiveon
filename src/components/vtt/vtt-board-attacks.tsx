@@ -62,6 +62,7 @@ type BoardAttackProps = {
 		onPickOnBoard: () => void;
 		onTargetChange: (id: string | null) => void;
 		onReviewTarget?: (id: string) => void;
+		onFrameTarget?: (id: string) => void;
 	};
 };
 
@@ -316,6 +317,17 @@ function BoardAttackPanel({
 							<output className="block text-xs text-destructive">
 								Uma barreira fechada cruza a mira no plano.
 							</output>
+						)}
+						{target && targeting.onFrameTarget && (
+							<Button
+								type="button"
+								variant="ghost"
+								size="touch"
+								className="w-full"
+								onClick={() => targeting.onFrameTarget?.(target.id)}
+							>
+								Enquadrar combate
+							</Button>
 						)}
 						{targetUnavailable && (
 							<Button
