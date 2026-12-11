@@ -10,7 +10,7 @@ import {
 	TextStyle,
 	Texture,
 } from "pixi.js";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { showToast } from "@/components/ui/toast";
 import { paintEffect } from "@/components/vtt-v2/scene-preview";
 import { objectArt } from "@/components/vtt-v2/studio-assets";
@@ -245,7 +245,7 @@ import {
 	dsColor,
 	parseHexColor,
 } from "@/lib/vtt/vtt-draw";
-import { useVTTStore } from "@/lib/vtt/vtt-store";
+import { sceneVisionReady, useVTTStore } from "@/lib/vtt/vtt-store";
 import {
 	beginWallPress,
 	computeWallDrag,
@@ -845,7 +845,9 @@ export function VTTCanvas({
 	// visão fica onde ele estava antes (arrastar sem soltar não revela o mapa).
 	const draggedForVision = useVTTStore((s) => s.draggedTokenIds);
 	const standingRef = useRef<Map<string, { x: number; y: number }>>(new Map());
+	const visionReady = useVTTStore(sceneVisionReady);
 	const visionList = useMemo(() => {
+		if (!visionReady) return [];
 		const standing = freezeDragged(
 			tokens,
 			new Set(draggedForVision),
@@ -868,6 +870,7 @@ export function VTTCanvas({
 			(token) => standing.get(token.id) ?? token,
 		);
 	}, [
+		visionReady,
 		tokens,
 		visionCell,
 		sheetVision,
@@ -2112,7 +2115,7 @@ export function VTTCanvas({
 	const sceneFogExploration = scene?.fogExploration ?? false;
 	const fogWidth = (scene?.width || 4000) * (scene?.mapScale || 1);
 	const fogHeight = (scene?.height || 4000) * (scene?.mapScale || 1);
-	useEffect(() => {
+	useLayoutEffect(() => {
 		if (!rendererReady || !hasScene) return;
 		const fogLayer = fogOfWarLayerRef.current;
 		if (!fogLayer) return;

@@ -89,6 +89,8 @@ export interface PingPickerState {
 	hover: PingKind | null;
 }
 
+type VTTFogLoadStatus = "idle" | "loading" | "ready" | "error";
+
 export type VTTWallsStatus = "idle" | "loading" | "ready" | "missing" | "error";
 
 /** Áreas de luz da cena: `missing` = tabela ainda não existe (migração não aplicada). */
@@ -170,6 +172,7 @@ interface VTTState {
 	/** Every token currently following the pointer, including the grabbed one. */
 	draggedTokenIds: string[];
 	fogState: VTTFogState | null;
+	fogLoadStatus: VTTFogLoadStatus;
 	fogPaths: VTTFogPath[];
 	activeFogTool: VTTFogShapeType;
 	activeFogMode: VTTFogMode;
@@ -269,6 +272,7 @@ interface VTTState {
 
 	// Fog Actions
 	setFogState: (fogState: VTTFogState | null) => void;
+	setFogLoadStatus: (sceneId: string, status: VTTFogLoadStatus) => void;
 	setFogPaths: (paths: VTTFogPath[]) => void;
 	addFogPath: (path: VTTFogPath) => void;
 	clearFog: (mode: "all_hidden" | "all_revealed") => void;
@@ -383,6 +387,15 @@ interface VTTState {
 	setLightDrawShape: (shape: LightToolMode) => void;
 }
 
+export function sceneVisionReady(
+	state: Pick<VTTState, "wallsStatus" | "lightZonesStatus">,
+): boolean {
+	return (
+		state.wallsStatus === "ready" &&
+		(state.lightZonesStatus === "ready" || state.lightZonesStatus === "missing")
+	);
+}
+
 /** O ponteiro local está arrastando este token (sozinho ou num grupo)? */
 export function isTokenDragged(
 	state: { draggedTokenId: string | null; draggedTokenIds: readonly string[] },
@@ -429,6 +442,7 @@ const emptySceneContents = () => ({
 	tokenSheets: {},
 	fogPaths: [],
 	fogState: null,
+	fogLoadStatus: "idle" as VTTFogLoadStatus,
 	remoteCursors: {},
 	remoteMeasurements: {},
 	draggedTokenId: null,
@@ -489,6 +503,7 @@ export const useVTTStore = create<VTTState>((set, get) => ({
 	draggedTokenId: null,
 	draggedTokenIds: [],
 	fogState: null,
+	fogLoadStatus: "idle",
 	fogPaths: [],
 	activeFogTool: "brush",
 	activeFogMode: "reveal",
@@ -988,6 +1003,12 @@ export const useVTTStore = create<VTTState>((set, get) => ({
 						fogState,
 						fogPaths: fogState?.revealedPaths || [],
 					},
+		),
+	setFogLoadStatus: (sceneId, status) =>
+		set((state) =>
+			state.activeSceneId === sceneId && state.fogLoadStatus !== status
+				? { fogLoadStatus: status }
+				: state,
 		),
 	setFogPaths: (paths) =>
 		set((state) => ({

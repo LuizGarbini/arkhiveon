@@ -297,7 +297,7 @@ function VTTSession() {
 	const userColorChosen = useVTTStore((s) => s.userColorChosen);
 	const setFogPaths = useVTTStore((s) => s.setFogPaths);
 	const addFogPath = useVTTStore((s) => s.addFogPath);
-	const setFogState = useVTTStore((s) => s.setFogState);
+	const fogLoadStatus = useVTTStore((s) => s.fogLoadStatus);
 	const clearFog = useVTTStore((s) => s.clearFog);
 	const viewport = useVTTStore((s) => s.viewport);
 	const setViewport = useVTTStore((s) => s.setViewport);
@@ -393,6 +393,7 @@ function VTTSession() {
 	const pendingFolderNamesRef = useRef(new Map<string, string>());
 	const scenePublishFlightRef = useRef(singleFlight<void>());
 	const tokenRequestRef = useRef(0);
+	const fogRequestRef = useRef(0);
 	const tokenMutationRef = useRef(new Map<string, number>());
 	// Posição/direção dos tokens grava por esta fila (uma gravação em voo por token,
 	// passos rápidos fundidos, a última sempre enviada): veja token-write-queue.ts.
@@ -688,6 +689,51 @@ function VTTSession() {
 		};
 	}, [activeSceneId, canSeeMoves]);
 
+	const fetchFog = useCallback(async (sceneId: string) => {
+		const requestId = ++fogRequestRef.current;
+		const initial = useVTTStore.getState();
+		const client = getSupabase();
+		if (!client) {
+			initial.setFogLoadStatus(sceneId, "error");
+			return;
+		}
+		initial.setFogLoadStatus(sceneId, "loading");
+
+		try {
+			const { data, error } = await client
+				.from("vtt_fog_states")
+				.select("*")
+				.eq("scene_id", sceneId)
+				.maybeSingle();
+			const current = useVTTStore.getState();
+			if (
+				requestId !== fogRequestRef.current ||
+				current.activeSceneId !== sceneId
+			)
+				return;
+			if (error) throw error;
+
+			// A leitura inicial não desfaz uma pintura que chegou ao vivo.
+			if (current.fogPaths === initial.fogPaths)
+				current.setFogState(data ? mapFogRow(data) : null);
+			current.setFogLoadStatus(sceneId, "ready");
+		} catch {
+			const current = useVTTStore.getState();
+			if (
+				requestId === fogRequestRef.current &&
+				current.fogLoadStatus !== "ready"
+			)
+				current.setFogLoadStatus(sceneId, "error");
+		}
+	}, []);
+
+	useEffect(() => {
+		if (activeSceneId) void fetchFog(activeSceneId);
+		return () => {
+			fogRequestRef.current++;
+		};
+	}, [activeSceneId, fetchFog]);
+
 	// 4. Realtime subscription on vtt_scenes for scene activation & live edits
 	useEffect(() => {
 		const client = getSupabase();
@@ -797,11 +843,12 @@ function VTTSession() {
 				if (
 					!cancelled &&
 					!fog.error &&
-					fog.data &&
 					latest.activeSceneId === row.id &&
 					latest.fogPaths === fogAtRead.fogPaths
-				)
-					setFogState(mapFogRow(fog.data));
+				) {
+					if (fog.data) latest.setFogState(mapFogRow(fog.data));
+					latest.setFogLoadStatus(row.id, "ready");
+				}
 			} finally {
 				inFlight = false;
 			}
@@ -821,15 +868,7 @@ function VTTSession() {
 			window.removeEventListener("online", refresh);
 			document.removeEventListener("visibilitychange", refresh);
 		};
-	}, [
-		campaignId,
-		user?.id,
-		isGM,
-		isLoading,
-		addScene,
-		sceneSession,
-		setFogState,
-	]);
+	}, [campaignId, user?.id, isGM, isLoading, addScene, sceneSession]);
 
 	// Pastas da barra. Canal separado: se a tabela ainda não existe, as cenas
 	// continuam ao vivo.
@@ -944,35 +983,11 @@ function VTTSession() {
 			)
 			.subscribe();
 
-		// Fetch Fog of War state for active scene
-		async function fetchFog() {
-			if (!client || !activeSceneId) return;
-			const pathsAtRead = useVTTStore.getState().fogPaths;
-
-			const { data, error } = await client
-				.from("vtt_fog_states")
-				.select("*")
-				.eq("scene_id", activeSceneId)
-				.maybeSingle();
-
-			if (cancelled || useVTTStore.getState().activeSceneId !== activeSceneId)
-				return;
-			if (error) {
-				setMutationError(
-					"Não foi possível carregar a névoa da cena. Reabra a mesa para tentar novamente.",
-				);
-				return;
-			}
-			if (useVTTStore.getState().fogPaths === pathsAtRead)
-				setFogState(data ? mapFogRow(data) : null);
-		}
-		void fetchFog();
-
 		return () => {
 			cancelled = true;
 			client.removeChannel(channel);
 		};
-	}, [activeSceneId, addToken, updateToken, removeToken, setFogState]);
+	}, [activeSceneId, addToken, updateToken, removeToken]);
 
 	// 5b. Paredes ao vivo. Este efeito só abre e fecha o canal (fonte externa):
 	// não deriva estado. INSERT/UPDATE seguem filtrados pela cena. DELETE não
@@ -2450,6 +2465,8 @@ function VTTSession() {
 	const currentActiveScene =
 		scenes.find((s) => s.id === activeSceneId && s.campaignId === campaignId) ||
 		null;
+	const waitingForFog =
+		!isGM && currentActiveScene?.fogEnabled && fogLoadStatus !== "ready";
 	const canUse3D =
 		currentActiveScene && canViewCampaign3D(currentActiveScene, isGM);
 	const canEditLightsIn3D =
@@ -2691,6 +2708,25 @@ function VTTSession() {
 					</h2>
 					<p className="max-w-sm text-sm text-muted-foreground">{loadError}</p>
 					<Button onClick={() => void fetchScenes()}>Tentar novamente</Button>
+				</div>
+			) : currentActiveScene && waitingForFog ? (
+				<div
+					role={fogLoadStatus === "error" ? "alert" : "status"}
+					className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-background px-6 text-center"
+				>
+					<p className="text-sm text-muted-foreground">
+						{fogLoadStatus === "error"
+							? "Não foi possível carregar a visão desta cena."
+							: "Carregando a visão da cena…"}
+					</p>
+					{fogLoadStatus === "error" && (
+						<Button
+							size="touch"
+							onClick={() => void fetchFog(currentActiveScene.id)}
+						>
+							Tentar novamente
+						</Button>
+					)}
 				</div>
 			) : currentActiveScene && show3D ? (
 				<VTTScene3D

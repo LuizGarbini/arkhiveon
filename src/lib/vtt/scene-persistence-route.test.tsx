@@ -17,7 +17,7 @@ import type { StudioTableScene } from "@/components/vtt-v2/studio-table-model";
 import { useCombatStore } from "./combat-store";
 import { rememberStudioDraft } from "./studio-draft";
 import type { VTTToken } from "./types";
-import { useVTTStore } from "./vtt-store";
+import { sceneVisionReady, useVTTStore } from "./vtt-store";
 
 const mock = vi.hoisted(() => ({
 	user: { id: "gm" },
@@ -51,6 +51,8 @@ const mock = vi.hoisted(() => ({
 	studioSurfaceEffects: null as unknown,
 	remoteGrid: 70,
 	remoteFog: null as Record<string, unknown> | null,
+	holdFogRead: false,
+	fogAnswers: [] as Array<{ sceneId: string; answer: (v: unknown) => void }>,
 	receiveMasterPing: null as ((payload: unknown) => void) | null,
 	receiveScene: null as ((payload: unknown) => void) | null,
 }));
@@ -254,15 +256,19 @@ vi.mock("@/lib/supabase", () => ({
 						? new Promise((resolve) =>
 								mock.writes.push({ patch: patch ?? {}, filters, resolve }),
 							)
-						: Promise.resolve({
-								data:
-									table === "vtt_scenes"
-										? row(filters.id ?? "a")
-										: table === "vtt_fog_states"
-											? mock.remoteFog
-											: null,
-								error: null,
-							}),
+						: table === "vtt_fog_states" && mock.holdFogRead
+							? new Promise((answer) =>
+									mock.fogAnswers.push({ sceneId: filters.scene_id, answer }),
+								)
+							: Promise.resolve({
+									data:
+										table === "vtt_scenes"
+											? row(filters.id ?? "a")
+											: table === "vtt_fog_states"
+												? mock.remoteFog
+												: null,
+									error: null,
+								}),
 				single: async () => {
 					if (table !== "vtt_scenes") return { data: null, error: null };
 					if (!patch)
@@ -347,6 +353,8 @@ beforeEach(() => {
 	mock.studioSurfaceEffects = null;
 	mock.remoteGrid = 70;
 	mock.remoteFog = null;
+	mock.holdFogRead = false;
+	mock.fogAnswers = [];
 	mock.receiveScene = null;
 	mock.receiveMasterPing = null;
 	mock.camera.center.mockClear();
@@ -614,6 +622,70 @@ it("aplica o ping do mestre conforme o enquadramento 3D do jogador", async () =>
 	} finally {
 		now.mockRestore();
 	}
+});
+
+it("só calcula a visão quando as paredes e a luz da cena estão disponíveis", () => {
+	expect(
+		sceneVisionReady({ wallsStatus: "loading", lightZonesStatus: "ready" }),
+	).toBe(false);
+	expect(
+		sceneVisionReady({ wallsStatus: "ready", lightZonesStatus: "error" }),
+	).toBe(false);
+	expect(
+		sceneVisionReady({ wallsStatus: "ready", lightZonesStatus: "ready" }),
+	).toBe(true);
+	expect(
+		sceneVisionReady({ wallsStatus: "ready", lightZonesStatus: "missing" }),
+	).toBe(true);
+});
+
+it("só abre um interior com névoa após carregar a visão da nova cena", async () => {
+	mock.viewer = true;
+	mock.holdFogRead = true;
+	mock.mapImage = "https://example.com/map.webp";
+	render(
+		<ToastProvider>
+			<Page />
+		</ToastProvider>,
+	);
+	fireEvent.click(await screen.findByRole("button", { name: "Vista 3D" }));
+	expect(await screen.findByText("Tabuleiro 3D de campanha")).toBeTruthy();
+	act(() =>
+		mock.receiveScene?.({
+			eventType: "UPDATE",
+			new: { ...row("b"), is_active: true, fog_enabled: true },
+		}),
+	);
+	expect(await screen.findByText("Carregando a visão da cena…")).toBeTruthy();
+	expect(screen.queryByText("Tabuleiro 3D de campanha")).toBeNull();
+	await waitFor(() =>
+		expect(mock.fogAnswers.map(({ sceneId }) => sceneId)).toEqual(["a", "b"]),
+	);
+
+	await act(async () => mock.fogAnswers[0].answer({ data: null, error: null }));
+	expect(screen.queryByText("Tabuleiro 3D de campanha")).toBeNull();
+	await act(async () =>
+		mock.fogAnswers[1].answer({ data: null, error: { message: "offline" } }),
+	);
+	expect(
+		await screen.findByText("Não foi possível carregar a visão desta cena."),
+	).toBeTruthy();
+
+	fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+	expect(screen.queryByText("Tabuleiro 3D de campanha")).toBeNull();
+	await act(async () =>
+		mock.fogAnswers[2].answer({
+			error: null,
+			data: {
+				id: "fog-b",
+				scene_id: "b",
+				revealed_paths: [{ id: "entrada", type: "rect", mode: "reveal" }],
+			},
+		}),
+	);
+	expect(
+		(await screen.findByText("Tabuleiro 3D de campanha")).dataset.fog,
+	).toBe("1");
 });
 
 it("mantém a vista 3D quando a névoa é ativada pelo mestre em tempo real", async () => {

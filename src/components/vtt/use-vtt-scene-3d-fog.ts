@@ -25,7 +25,7 @@ import {
 	parseVisionStamp,
 	selectLinkedVisionStamp,
 } from "@/lib/vtt/vision-sheet";
-import { useVTTStore } from "@/lib/vtt/vtt-store";
+import { sceneVisionReady, useVTTStore } from "@/lib/vtt/vtt-store";
 import { blockingWalls, type VTTWall, type WallPoint } from "@/lib/vtt/walls";
 
 export function useVTTScene3DFog({
@@ -54,12 +54,7 @@ export function useVTTScene3DFog({
 	const explore = scene.fogEnabled && scene.fogExploration;
 	const paths = useVTTStore((state) => state.fogPaths);
 	const dragged = useVTTStore((state) => state.draggedTokenIds);
-	const visionReady = useVTTStore(
-		(state) =>
-			state.wallsStatus === "ready" &&
-			(state.lightZonesStatus === "ready" ||
-				state.lightZonesStatus === "missing"),
-	);
+	const visionReady = useVTTStore(sceneVisionReady);
 	const stamp = useRPGStore((state) =>
 		explore
 			? selectLinkedVisionStamp(state.characters ?? [], linkedCharacterIds)
