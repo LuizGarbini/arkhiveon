@@ -6,9 +6,14 @@ import { mountStudioHearths } from "./studio-hearths";
 it("ancora a chama na boca da lareira, atualiza o brilho e recorta a porta", () => {
 	const scene = new THREE.Scene();
 	const dispose = vi.fn();
+	const update = vi.fn((time: number) => ({
+		heat: time / 2,
+		drift: 0,
+		stretch: 0,
+	}));
 	const mount = vi.fn(
 		(_parent: THREE.Group, _height: number, _phase: number) => ({
-			update: (time: number) => ({ heat: time / 2, drift: 0, stretch: 0 }),
+			update,
 			dispose,
 		}),
 	);
@@ -16,7 +21,7 @@ it("ancora a chama na boca da lareira, atualiza o brilho e recorta a porta", () 
 		scene,
 		[
 			{ kind: "hearth", point: { x: 3, y: 4 }, size: 2, angle: -90 },
-			{ kind: "blacksmith-forge", point: { x: 3, y: 7 }, size: 2, angle: 0 },
+			{ kind: "blacksmith-forge", point: { x: 10, y: 7 }, size: 2, angle: 0 },
 			{ kind: "bed", point: { x: 8, y: 1 }, size: 2, angle: 0 },
 		],
 		{ width: 12, top: 0, bottom: 9 },
@@ -67,6 +72,29 @@ it("ancora a chama na boca da lareira, atualiza o brilho e recorta a porta", () 
 	hearths.updateWalls([{ ...door, isOpen: true }]);
 	expect(farthestX()).toBeGreaterThan(5);
 	expect(pool.geometry).not.toBe(clippedGeometry);
+	const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 25);
+	const view = new THREE.Frustum();
+	const projection = new THREE.Matrix4();
+	function aim(x: number) {
+		camera.position.set(x, 0, 12);
+		camera.updateMatrixWorld();
+		view.setFromProjectionMatrix(
+			projection.multiplyMatrices(
+				camera.projectionMatrix,
+				camera.matrixWorldInverse,
+			),
+		);
+		hearths?.setView(view);
+	}
+	update.mockClear();
+	aim(22);
+	expect(hearths.animating).toBe(false);
+	hearths.tick(2);
+	expect(update).not.toHaveBeenCalled();
+	aim(13);
+	expect(hearths.animating).toBe(true);
+	hearths.tick(3);
+	expect(update).toHaveBeenCalledTimes(2);
 	hearths.dispose();
 	expect(dispose).toHaveBeenCalledTimes(4);
 	expect(scene.children).toHaveLength(0);

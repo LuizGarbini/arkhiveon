@@ -576,6 +576,20 @@ function mountBoard(
 			source.dispose();
 		});
 	}
+	const animationView = new THREE.Frustum();
+	const viewProjection = new THREE.Matrix4();
+	function updateAnimationView() {
+		camera.updateMatrixWorld();
+		animationView.setFromProjectionMatrix(
+			viewProjection.multiplyMatrices(
+				camera.projectionMatrix,
+				camera.matrixWorldInverse,
+			),
+		);
+		sceneLights.setView(animationView);
+		hearths?.setView(animationView);
+		water?.setView(animationView);
+	}
 	function renderFrame(time: number) {
 		const moved = motion.size > 0;
 		const cameraMoved = cameraPan.tick(time);
@@ -604,6 +618,7 @@ function mountBoard(
 			);
 			if (progress === 1) swinging.delete(gate);
 		}
+		if (cameraMoved || cutawayNeedsAim) updateAnimationView();
 		if (moved || cameraMoved || cutawayNeedsAim) {
 			cutawayNeedsAim = false;
 			aimCutaway();
@@ -650,7 +665,7 @@ function mountBoard(
 			swinging.size ||
 			furniture?.animating ||
 			water?.visible ||
-			hearths ||
+			hearths?.animating ||
 			showImpact ||
 			studioAreas.animating ||
 			vitals.animating ||
@@ -1441,6 +1456,7 @@ function mountBoard(
 			camera.position.add(target.clone().sub(controls.target));
 			controls.target.copy(target);
 			controls.update();
+			invalidateCutaway();
 		},
 	};
 	return {

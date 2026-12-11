@@ -1,4 +1,11 @@
-import { Mesh, Scene, Vector3 } from "three";
+import {
+	Frustum,
+	Matrix4,
+	Mesh,
+	OrthographicCamera,
+	Scene,
+	Vector3,
+} from "three";
 import { expect, it } from "vitest";
 import { cropStudioWater, readStudioWater } from "@/lib/vtt/studio-water";
 import { studioMapWater } from "./studio-map-water";
@@ -57,7 +64,29 @@ it("renderiza somente as faixas visíveis e pausa o reflexo no escuro", () => {
 	expect(object.material.uniforms.elapsed.value).toBe(1.35);
 	water.updateLight("dim");
 	expect(object.material.uniforms.strength.value).toBeLessThan(1);
+	const camera = new OrthographicCamera(-75, 75, 75, -75, 0.1, 500);
+	const frustum = new Frustum();
+	const projection = new Matrix4();
+	const view = (x: number) => {
+		camera.position.set(x, 40, 480);
+		camera.updateMatrixWorld();
+		return frustum.setFromProjectionMatrix(
+			projection.multiplyMatrices(
+				camera.projectionMatrix,
+				camera.matrixWorldInverse,
+			),
+		);
+	};
+	water.setView(view(1500));
+	expect(water.visible).toBe(false);
+	water.tick(2);
+	expect(object.material.uniforms.elapsed.value).toBe(1.35);
+	water.setView(view(750));
+	expect(water.visible).toBe(true);
+	water.tick(3);
+	expect(object.material.uniforms.elapsed.value).toBe(3);
 	water.updateLight("dark");
+	water.setView(view(750));
 	expect(water.visible).toBe(false);
 	water.dispose();
 	expect(scene.children).toHaveLength(0);

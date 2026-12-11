@@ -145,11 +145,20 @@ export function mountStudioSceneLights(
 			color,
 			base,
 			maxRadius,
+			effectBounds: new THREE.Sphere(point, Math.max(maxRadius, cell * 2.25)),
 		};
 	}
 	const entries = new Map<string, ReturnType<typeof makeFixture>>();
 	let focused: ReturnType<typeof makeFixture> | undefined;
-	let animated = false;
+	let view: THREE.Frustum | undefined;
+	let animated: ReturnType<typeof makeFixture>[] = [];
+	function syncVisibleFlames() {
+		animated = [];
+		for (const entry of entries.values()) {
+			if (entry.flame && (!view || view.intersectsSphere(entry.effectBounds)))
+				animated.push(entry);
+		}
+	}
 
 	function remove(id: string) {
 		const entry = entries.get(id);
@@ -184,6 +193,10 @@ export function mountStudioSceneLights(
 
 	return {
 		syncMounts,
+		setView(frustum: THREE.Frustum) {
+			view = frustum;
+			syncVisibleFlames();
+		},
 		update(
 			sources: readonly VTTLightSource[],
 			walls: readonly VTTWall[],
@@ -203,7 +216,7 @@ export function mountStudioSceneLights(
 				relightFloor(entry, walls);
 			}
 			const fixtures = [...entries.values()];
-			animated = fixtures.some(({ flame }) => Boolean(flame));
+			syncVisibleFlames();
 			// Preserve o mesmo emissor de sombras ao acender ou apagar uma fonte.
 			focused = fixtures.reduce<typeof focused>(
 				(strongest, entry) =>
@@ -222,8 +235,7 @@ export function mountStudioSceneLights(
 			}
 		},
 		tick(time: number) {
-			if (!animated) return;
-			for (const entry of entries.values()) {
+			for (const entry of animated) {
 				if (!entry.flame) continue;
 				const { heat } = entry.flame.update(time);
 				entry.floor.material.uniforms.brightness.value =
@@ -251,10 +263,11 @@ export function mountStudioSceneLights(
 			return null;
 		},
 		get animating() {
-			return animated;
+			return animated.length > 0;
 		},
 		dispose() {
 			for (const id of entries.keys()) remove(id);
+			animated = [];
 			root.removeFromParent();
 			keyLight.shadow.dispose();
 			for (const resource of [

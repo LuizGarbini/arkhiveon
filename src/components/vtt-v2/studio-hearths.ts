@@ -61,16 +61,29 @@ export function mountStudioHearths(
 		);
 		floor.name = forge ? "Luz da forja" : "Luz da lareira";
 		root.add(floor);
-		return { source, floor, tongues };
+		const effectBounds = new THREE.Sphere(
+			project(source),
+			source.radius * scale,
+		);
+		return { source, floor, tongues, effectBounds };
 	});
+	let visible = entries;
 
 	return {
+		setView(frustum: THREE.Frustum) {
+			visible = entries.filter(({ effectBounds }) =>
+				frustum.intersectsSphere(effectBounds),
+			);
+		},
+		get animating() {
+			return visible.length > 0;
+		},
 		updateWalls(walls: readonly VTTWall[]) {
 			for (const { source, floor } of entries)
 				clipStudioLightPool(floor, source, walls, bounds, project);
 		},
 		tick(time: number) {
-			for (const { floor, tongues } of entries) {
+			for (const { floor, tongues } of visible) {
 				const heat =
 					tongues.reduce(
 						(sum, flame) => sum + (flame?.update(time).heat ?? 0),

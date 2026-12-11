@@ -53,19 +53,29 @@ export function mountStudioWater(
 		"position",
 		new THREE.Float32BufferAttribute(positions, 3),
 	);
+	geometry.computeBoundingBox();
+	let inView = true;
+	let illuminated = true;
 	const material = waterMaterial(true);
 	const water = new THREE.Mesh(geometry, material);
 	water.name = "studio-water";
 	scene.add(water);
 	return {
+		setView(frustum: THREE.Frustum) {
+			inView =
+				geometry.boundingBox !== null &&
+				frustum.intersectsBox(geometry.boundingBox);
+			water.visible = illuminated && inView;
+		},
 		get visible() {
 			return water.visible;
 		},
 		tick(seconds: number) {
-			material.uniforms.elapsed.value = seconds;
+			if (water.visible) material.uniforms.elapsed.value = seconds;
 		},
 		updateLight(level: LightLevel) {
-			water.visible = level !== "dark";
+			illuminated = level !== "dark";
+			water.visible = illuminated && inView;
 			material.uniforms.strength.value = level === "dim" ? 0.58 : 1;
 		},
 		dispose() {
