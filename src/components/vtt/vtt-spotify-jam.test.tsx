@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+	act,
+	cleanup,
+	fireEvent,
+	render,
+	screen,
+} from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { parseSpotifyJamLink } from "@/lib/vtt/spotify-jam";
 import { VTTSpotifyJam } from "./vtt-spotify-jam";
@@ -12,7 +18,11 @@ vi.mock("@/lib/vtt/spotify-jam", async (original) => ({
 }));
 
 beforeEach(() => vi.resetAllMocks());
-afterEach(cleanup);
+afterEach(() => {
+	cleanup();
+	vi.useRealTimers();
+	vi.restoreAllMocks();
+});
 
 it("aceita convites curtos e diretos e descarta destinos que não são do Spotify", () => {
 	const short = "https://spotify.link/Abc321";
@@ -79,4 +89,75 @@ it("o mestre compartilha e retira o convite na mesma campanha", async () => {
 		await screen.findByText("Ainda não há convite nesta campanha."),
 	).toBeTruthy();
 	expect(storage.save).toHaveBeenNthCalledWith(2, "campanha-a", null);
+});
+
+it("recebe e retira o convite sem recarregar, pausando as leituras quando a aba fica oculta", async () => {
+	vi.useFakeTimers();
+	const visibility = vi
+		.spyOn(document, "visibilityState", "get")
+		.mockReturnValue("visible");
+	storage.read
+		.mockResolvedValueOnce(null)
+		.mockResolvedValueOnce("https://spotify.link/novo")
+		.mockResolvedValueOnce(null);
+	const view = render(<VTTSpotifyJam campaignId="mesa" canEdit={false} />);
+	await act(async () => {});
+	expect(screen.getByText("Ainda não há convite nesta campanha.")).toBeTruthy();
+
+	visibility.mockReturnValue("hidden");
+	await act(() => vi.advanceTimersByTimeAsync(20_000));
+	expect(storage.read).toHaveBeenCalledTimes(1);
+	visibility.mockReturnValue("visible");
+	await act(async () => {
+		fireEvent(document, new Event("visibilitychange"));
+	});
+	expect(
+		screen
+			.getByRole("link", { name: "Participar no Spotify" })
+			.getAttribute("href"),
+	).toBe("https://spotify.link/novo");
+
+	await act(() => vi.advanceTimersByTimeAsync(10_000));
+	expect(
+		screen.queryByRole("link", { name: "Participar no Spotify" }),
+	).toBeNull();
+	expect(storage.read).toHaveBeenCalledTimes(3);
+
+	view.unmount();
+	await vi.advanceTimersByTimeAsync(10_000);
+	expect(storage.read).toHaveBeenCalledTimes(3);
+});
+
+it("descarta uma leitura anterior que chega após a troca de convite", async () => {
+	vi.useFakeTimers();
+	vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+	const previous = "https://spotify.link/antigo";
+	const next = "https://spotify.link/novo";
+	let resolveRead: (link: string) => void = () => {};
+	storage.read.mockResolvedValueOnce(previous).mockImplementationOnce(
+		() =>
+			new Promise<string>((resolve) => {
+				resolveRead = resolve;
+			}),
+	);
+	storage.save.mockResolvedValueOnce(next);
+	render(<VTTSpotifyJam campaignId="mesa" canEdit />);
+	await act(async () => {});
+	await act(() => vi.advanceTimersByTimeAsync(10_000));
+	const signal = storage.read.mock.calls[1][1] as AbortSignal;
+
+	fireEvent.click(screen.getByRole("button", { name: "Trocar convite" }));
+	fireEvent.change(screen.getByLabelText("Link da Jam"), {
+		target: { value: next },
+	});
+	await act(async () => {
+		fireEvent.click(screen.getByRole("button", { name: "Compartilhar" }));
+	});
+	expect(signal.aborted).toBe(true);
+	await act(async () => resolveRead(previous));
+	expect(
+		screen
+			.getByRole("link", { name: "Participar no Spotify" })
+			.getAttribute("href"),
+	).toBe(next);
 });

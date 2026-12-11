@@ -8,6 +8,8 @@ import {
 	saveCampaignSpotifyJam,
 } from "@/lib/vtt/spotify-jam";
 
+const refreshIntervalMs = 10_000;
+
 export function VTTSpotifyJam({
 	campaignId,
 	canEdit,
@@ -18,26 +20,51 @@ export function VTTSpotifyJam({
 	const [invite, setInvite] = useState<string | null | undefined>(undefined);
 	const [draft, setDraft] = useState<string | null>(null);
 	const [error, setError] = useState("");
-	const [retry, setRetry] = useState(0);
+	const [loadFailed, setLoadFailed] = useState(false);
+	const refresh = useRef<(() => void) | null>(null);
+	const reading = useRef<AbortController | null>(null);
 	const [busy, setBusy] = useState(false);
 	const writing = useRef(false);
 	const inputId = useId();
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: retry aciona uma nova leitura do convite.
 	useEffect(() => {
-		const controller = new AbortController();
-		const { signal } = controller;
-		void readCampaignSpotifyJam(campaignId, signal).then(
-			(link) => {
-				if (!signal.aborted) setInvite(link);
-			},
-			() => {
-				if (!signal.aborted)
-					setError("Não foi possível carregar o convite da campanha.");
-			},
-		);
-		return () => controller.abort();
-	}, [campaignId, retry]);
+		function read() {
+			if (
+				document.visibilityState === "hidden" ||
+				writing.current ||
+				reading.current
+			)
+				return;
+			const controller = new AbortController();
+			const { signal } = controller;
+			reading.current = controller;
+			void readCampaignSpotifyJam(campaignId, signal)
+				.then(
+					(link) => {
+						if (signal.aborted) return;
+						setInvite(link);
+						setLoadFailed(false);
+					},
+					() => {
+						if (!signal.aborted) setLoadFailed(true);
+					},
+				)
+				.finally(() => {
+					if (reading.current === controller) reading.current = null;
+				});
+		}
+		refresh.current = read;
+		read();
+		const interval = window.setInterval(read, refreshIntervalMs);
+		document.addEventListener("visibilitychange", read);
+		return () => {
+			window.clearInterval(interval);
+			document.removeEventListener("visibilitychange", read);
+			reading.current?.abort();
+			reading.current = null;
+			refresh.current = null;
+		};
+	}, [campaignId]);
 
 	async function save(link: string | null) {
 		if (!canEdit || writing.current || invite === undefined) return;
@@ -46,11 +73,14 @@ export function VTTSpotifyJam({
 			return;
 		}
 		writing.current = true;
+		reading.current?.abort();
+		reading.current = null;
 		setBusy(true);
 		setError("");
 		try {
 			const saved = await saveCampaignSpotifyJam(campaignId, link);
 			setInvite(saved);
+			setLoadFailed(false);
 			setDraft(null);
 		} catch {
 			setError("Não foi possível atualizar o convite. Tente novamente.");
@@ -80,7 +110,7 @@ export function VTTSpotifyJam({
 					Ainda não há convite nesta campanha.
 				</p>
 			) : (
-				!error && (
+				!loadFailed && (
 					<output className="text-sm text-muted-foreground">
 						Carregando convite…
 					</output>
@@ -163,15 +193,17 @@ export function VTTSpotifyJam({
 					{error}
 				</p>
 			)}
-			{error && invite === undefined && (
+			{loadFailed && (
+				<output className="text-sm text-muted-foreground">
+					Não foi possível atualizar o convite da campanha.
+				</output>
+			)}
+			{loadFailed && (
 				<Button
 					type="button"
 					size="touch"
 					variant="outline"
-					onClick={() => {
-						setError("");
-						setRetry((value) => value + 1);
-					}}
+					onClick={() => refresh.current?.()}
 				>
 					Atualizar convite
 				</Button>
