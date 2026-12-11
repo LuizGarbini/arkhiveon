@@ -9,6 +9,8 @@ import {
 	within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { useRPGStore } from "@/lib/store";
+import type { Character } from "@/lib/store/types";
 import type { PlayerDiscovery } from "@/lib/vtt/discovery-sync";
 import type { VTTFogPath, VTTScene, VTTToken } from "@/lib/vtt/types";
 import type { VisionSource } from "@/lib/vtt/vision";
@@ -221,6 +223,60 @@ it("abre apenas a pista retornada para o token e aguarda o dado digital antes de
 	expect(await screen.findByText("A vigia tem a chave.")).toBeTruthy();
 });
 
+it("preenche o bônus de Investigação da ficha 2024 e aceita um ajuste da mesa", async () => {
+	const saved = useRPGStore.getState().characters;
+	const savedTokens = useVTTStore.getState().tokens;
+	const actor = { ...token, characterId: "ficha" };
+	useVTTStore.setState({ tokens: [actor] });
+	useRPGStore.setState({
+		characters: [
+			{
+				id: "ficha",
+				system: "dnd2024",
+				characterName: "Batedora",
+				intelligence: 16,
+				level: 3,
+				proficiencyBonus: 2,
+				skillProficiencies: { investigation: "expertise" },
+			} as unknown as Character,
+		],
+	});
+	try {
+		api.player.mockResolvedValue([
+			{ ...entry, skill: "Inteligência (Investigação)" },
+		]);
+		api.attempt.mockResolvedValue({ total: 19, die: null, card: null });
+		render(<Board actor={actor} />);
+		fireEvent.click(
+			await screen.findByRole("button", { name: /Inspecionar Baú/ }),
+		);
+		expect(screen.getByText("Bônus da ficha +7")).toBeTruthy();
+		const bonus = screen.getByRole<HTMLInputElement>("spinbutton", {
+			name: /Bônus de Inteligência/,
+		});
+		expect(bonus.value).toBe("7");
+		fireEvent.change(bonus, { target: { value: "3" } });
+		fireEvent.click(
+			screen.getByRole("button", { name: "Usar bônus da ficha" }),
+		);
+		expect(bonus.value).toBe("7");
+		fireEvent.change(bonus, { target: { value: "8" } });
+		fireEvent.click(screen.getByRole("button", { name: "Rolar d20" }));
+		await waitFor(() =>
+			expect(api.attempt).toHaveBeenCalledExactlyOnceWith(
+				scene.id,
+				entry.id,
+				actor.id,
+				{ modifier: 8 },
+			),
+		);
+	} finally {
+		cleanup();
+		useRPGStore.setState({ characters: saved });
+		useVTTStore.setState({ tokens: savedTokens });
+	}
+});
+
 it("uma falha com dado físico é mostrada e remove a pista ao atualizar a mesa", async () => {
 	api.player.mockResolvedValueOnce([entry]).mockResolvedValue([]);
 	api.attempt.mockResolvedValue({ total: 6, die: null, card: null });
@@ -233,7 +289,7 @@ it("uma falha com dado físico é mostrada e remove a pista ao atualizar a mesa"
 		target: { value: "6" },
 	});
 	fireEvent.click(within(dialog).getByRole("button", { name: "Confirmar" }));
-	expect(await screen.findByText("A busca não revelou a carta.")).toBeTruthy();
+	expect(await screen.findByText("A busca não revelou nada.")).toBeTruthy();
 	expect(api.attempt).toHaveBeenCalledWith(scene.id, entry.id, token.id, {
 		total: 6,
 	});

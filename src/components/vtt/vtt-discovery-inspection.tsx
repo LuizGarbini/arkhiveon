@@ -1,4 +1,14 @@
-import { lazy, Suspense, useCallback, useId, useRef, useState } from "react";
+import {
+	lazy,
+	Suspense,
+	useCallback,
+	useId,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
+import { DND5E_SKILLS } from "@/components/character-sheet/fields/skills-fields";
+import { useCampaignItems } from "@/components/character-sheet/use-linked-items";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -10,6 +20,12 @@ import {
 import { Input } from "@/components/ui/input";
 import type { TrayDie } from "@/components/vtt-v2/studio-dice-model";
 import {
+	calculateSheetSkillModifier,
+	computeEffectiveStats,
+	formatModifier,
+} from "@/core/rules";
+import { normalizeForSearch } from "@/lib/library/library-search";
+import {
 	attemptSceneDiscovery,
 	claimDiscoveryReward,
 	type DiscoveryAttempt,
@@ -17,7 +33,12 @@ import {
 	type PlayerDiscovery,
 } from "@/lib/vtt/discovery-sync";
 
+import { useVTTSheetTarget } from "./use-vtt-sheet-target";
+
 const DiceTray = lazy(() => import("@/components/vtt-v2/studio-dice-tray"));
+
+const diceInputClass =
+	"h-11 text-base tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none";
 
 export function DiscoveryInspection({
 	entry,
@@ -50,6 +71,37 @@ export function DiscoveryInspection({
 	const [error, setError] = useState("");
 	const pending = useRef(false);
 	const id = useId();
+	const { character } = useVTTSheetTarget(tokenId ?? null);
+	const { byId } = useCampaignItems();
+	const sheetModifier = useMemo(() => {
+		if (character?.system !== "dnd2024" && character?.system !== "dnd5e")
+			return null;
+		const skillLabel = normalizeForSearch(entry.skill);
+		const check = skillLabel.match(/\(([^()]+)\)$/)?.[1] ?? skillLabel;
+		const skill = DND5E_SKILLS.find(
+			({ id, name }) =>
+				normalizeForSearch(id) === check || normalizeForSearch(name) === check,
+		);
+		if (!skill) return null;
+		const stats = computeEffectiveStats(character, byId);
+		const modifier = calculateSheetSkillModifier(
+			character,
+			skill.id,
+			stats.scores[skill.attributeKey],
+		);
+		return Number.isInteger(modifier) && modifier >= -99 && modifier <= 99
+			? modifier
+			: null;
+	}, [character, byId, entry.skill]);
+	const [manualModifier, setManualModifier] = useState<{
+		tokenId: string | undefined;
+		value: string;
+	} | null>(null);
+	const hasOverride =
+		manualModifier !== null && manualModifier.tokenId === tokenId;
+	const modifierValue = hasOverride
+		? manualModifier.value
+		: String(sheetModifier ?? 0);
 	const card = result?.card ?? entry.card;
 	const reward = card?.reward;
 	const claimStatus = rewardStatus ?? syncedRewardStatus ?? reward?.status;
@@ -193,7 +245,7 @@ export function DiscoveryInspection({
 						)}
 					</div>
 				) : result ? (
-					<output>A busca não revelou a carta.</output>
+					<output>A busca não revelou nada.</output>
 				) : rolling ? (
 					<>
 						<output>Resolvendo o teste de {entry.skill}…</output>
@@ -244,7 +296,14 @@ export function DiscoveryInspection({
 									inputMode="numeric"
 									min={-99}
 									max={99}
-									defaultValue={0}
+									value={modifierValue}
+									onChange={(event) =>
+										setManualModifier({ tokenId, value: event.target.value })
+									}
+									aria-describedby={
+										sheetModifier !== null ? `${id}-sheet-bonus` : undefined
+									}
+									className={diceInputClass}
 									required
 								/>
 							</label>
@@ -256,6 +315,27 @@ export function DiscoveryInspection({
 								Rolar d20
 							</Button>
 						</form>
+						{sheetModifier !== null && (
+							<div className="flex flex-wrap items-center justify-between gap-x-2">
+								<p
+									id={`${id}-sheet-bonus`}
+									className="text-xs text-muted-foreground"
+								>
+									Bônus da ficha {formatModifier(sheetModifier)}
+								</p>
+								{hasOverride && (
+									<Button
+										type="button"
+										size="touch"
+										variant="ghost"
+										disabled={busy}
+										onClick={() => setManualModifier(null)}
+									>
+										Usar bônus da ficha
+									</Button>
+								)}
+							</div>
+						)}
 						<form
 							className="flex items-end gap-2 border-t border-border/70 pt-3"
 							onSubmit={(event) => {
@@ -278,6 +358,7 @@ export function DiscoveryInspection({
 									min={-999}
 									max={999}
 									placeholder="Ex. 14"
+									className={diceInputClass}
 									required
 								/>
 							</label>

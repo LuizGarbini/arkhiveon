@@ -1,4 +1,8 @@
-import { calculateAbilityModifier } from "./modifier-engine";
+import type { Character } from "@/lib/store/types";
+import {
+	calculateAbilityModifier,
+	calculateProficiencyBonus,
+} from "./modifier-engine";
 
 export interface SkillCalculationInput {
 	attributeScore: number;
@@ -36,6 +40,23 @@ export function calculateSkillModifier({
 
 	const totalProficiency = Math.floor(proficiencyBonus * profMultiplier);
 	return baseModifier + totalProficiency + (miscBonus || 0);
+}
+
+export function calculateSheetSkillModifier(
+	character: Pick<
+		Character,
+		"level" | "proficiencyBonus" | "skillProficiencies"
+	>,
+	skillId: string,
+	attributeScore: number,
+) {
+	return calculateSkillModifier({
+		attributeScore,
+		proficiencyBonus:
+			character.proficiencyBonus ||
+			calculateProficiencyBonus(character.level || 1),
+		proficiencyLevel: character.skillProficiencies?.[skillId] ?? "none",
+	});
 }
 
 /**

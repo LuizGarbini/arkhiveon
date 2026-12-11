@@ -4,8 +4,7 @@ import { DND5E_SKILLS } from "@/components/character-sheet/fields/skills-fields"
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
-	calculateProficiencyBonus,
-	calculateSkillModifier,
+	calculateSheetSkillModifier,
 	type EffectiveStats,
 	formatModifier,
 } from "@/core/rules";
@@ -61,22 +60,24 @@ export function SkillsTab({
 	const searchId = useId();
 	const [query, setQuery] = useState("");
 	const deferred = useDeferredValue(query);
-	const proficiency =
-		character.proficiencyBonus ||
-		calculateProficiencyBonus(character.level || 1);
+	const {
+		level: characterLevel,
+		proficiencyBonus,
+		skillProficiencies,
+	} = character;
 
 	const rows = useMemo(() => {
 		const q = normalize(deferred.trim());
 		return DND5E_SKILLS.map((skill) => {
-			const level = character.skillProficiencies?.[skill.id] ?? "none";
+			const level = skillProficiencies?.[skill.id] ?? "none";
 			return {
 				...skill,
 				level,
-				modifier: calculateSkillModifier({
-					attributeScore: stats.scores[skill.attributeKey],
-					proficiencyBonus: proficiency,
-					proficiencyLevel: level,
-				}),
+				modifier: calculateSheetSkillModifier(
+					{ level: characterLevel, proficiencyBonus, skillProficiencies },
+					skill.id,
+					stats.scores[skill.attributeKey],
+				),
 			};
 		}).filter((row) => {
 			return (
@@ -86,7 +87,13 @@ export function SkillsTab({
 				normalize(row.attributeShort).includes(q)
 			);
 		});
-	}, [character.skillProficiencies, stats.scores, proficiency, deferred]);
+	}, [
+		characterLevel,
+		proficiencyBonus,
+		skillProficiencies,
+		stats.scores,
+		deferred,
+	]);
 
 	return (
 		<div className="space-y-3">
