@@ -16,6 +16,7 @@ import type { ActivePing } from "@/lib/vtt/ping-queue";
 import type { LightLevel } from "@/lib/vtt/vision";
 import type { VTTWall, WallPoint } from "@/lib/vtt/walls";
 import { mountStudioAreas, type StudioArea } from "./studio-areas";
+import { mountStudioAtmosphere } from "./studio-atmosphere";
 import {
 	type StudioCameraMode,
 	studioTacticalOffset,
@@ -346,6 +347,15 @@ function mountBoard(
 		{ from: number; to: number; started: number }
 	>();
 	const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+	const atmosphere = table.theme
+		? mountStudioAtmosphere(
+				scene,
+				table.theme,
+				table.cell,
+				project,
+				reducedMotion,
+			)
+		: null;
 	function updateEffect(time: number) {
 		const cue = current?.cue;
 		if (!cue || !showImpact) return;
@@ -517,6 +527,7 @@ function mountBoard(
 				if (progress === 1) discoveryMotion = null;
 			}
 			environment?.update(time / 1000);
+			atmosphere?.update(time / 1000, renderer.getPixelRatio());
 			updateEffect(time);
 			studioAreas.tick(time);
 			sceneLights.tick(time / 1000);
@@ -546,6 +557,7 @@ function mountBoard(
 	});
 	visibility.observe(host);
 	environment?.update(0);
+	atmosphere?.update(0, renderer.getPixelRatio());
 	const image = environment
 		? null
 		: new THREE.TextureLoader().load(
@@ -592,6 +604,7 @@ function mountBoard(
 			}
 		}
 		const nextTactical = state.cameraMode === "tactical";
+		atmosphere?.setTactical(nextTactical);
 		tacticalGrid.update(state.tacticalGrid, nextTactical);
 		const pan = state.panMode || nextTactical;
 		controls.mouseButtons.LEFT = state.onMeasurePointer
@@ -1005,6 +1018,7 @@ function mountBoard(
 			renderer.domElement.removeEventListener("pointerleave", pointerLeave);
 			renderer.domElement.removeEventListener("pointercancel", pointerCancel);
 			environment?.dispose();
+			atmosphere?.dispose();
 			tacticalGrid.dispose();
 			studioAreas.dispose();
 			pings.dispose();
