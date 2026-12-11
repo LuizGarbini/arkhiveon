@@ -10,6 +10,7 @@ import {
 import type { ComponentType } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui/toast";
+import type { StudioTableScene } from "@/components/vtt-v2/studio-table-model";
 import { useVTTStore } from "./vtt-store";
 
 const mock = vi.hoisted(() => ({
@@ -28,6 +29,7 @@ const mock = vi.hoisted(() => ({
 	tokenAnswers: [] as ((v: unknown) => void)[],
 	viewer: false,
 	mapImage: null as string | null,
+	studioEnvironment: null as string | null,
 	remoteGrid: 70,
 	remoteFog: null as Record<string, unknown> | null,
 	receiveScene: null as ((payload: unknown) => void) | null,
@@ -49,7 +51,9 @@ const viewerCampaigns = [
 ];
 vi.mock("@/components/vtt/vtt-canvas", () => ({ VTTCanvas: () => null }));
 vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
-	default: () => <output>Tabuleiro 3D de campanha</output>,
+	default: ({ scene }: { scene: StudioTableScene }) => (
+		<output data-environment={scene.theme}>Tabuleiro 3D de campanha</output>
+	),
 }));
 vi.mock("@/components/vtt/vtt-ai-chat", () => ({ VTTAiChat: () => null }));
 vi.mock("@/components/vtt/vtt-combat-panel", () => ({
@@ -79,6 +83,7 @@ function row(id: string) {
 		campaign_id: "campaign",
 		name: id,
 		map_image_url: mock.mapImage,
+		studio_environment: mock.studioEnvironment,
 		grid_type: "square",
 		grid_size: mock.remoteGrid,
 		grid_color: "#ffffff",
@@ -88,8 +93,8 @@ function row(id: string) {
 		grid_offset_x: 0,
 		grid_offset_y: 0,
 		map_scale: id === "a" ? mock.remoteScale : 1,
-		width: 1000,
-		height: 1000,
+		width: mock.studioEnvironment === "tavern" ? 1892 : 1000,
+		height: mock.studioEnvironment === "tavern" ? 1290 : 1000,
 		fog_enabled: mock.remoteFog !== null,
 		fog_exploration: false,
 		is_active: id === "a",
@@ -196,6 +201,7 @@ beforeEach(() => {
 	mock.tokenAnswers = [];
 	mock.viewer = false;
 	mock.mapImage = null;
+	mock.studioEnvironment = null;
 	mock.remoteGrid = 70;
 	mock.remoteFog = null;
 	mock.receiveScene = null;
@@ -211,6 +217,37 @@ beforeEach(() => {
 	});
 });
 afterEach(cleanup);
+it("abre a estalagem publicada para o jogador e remove o ambiente quando o mestre troca o mapa", async () => {
+	mock.viewer = true;
+	mock.mapImage = "https://example.com/estalagem.webp";
+	mock.studioEnvironment = "tavern";
+	render(
+		<ToastProvider>
+			<Page />
+		</ToastProvider>,
+	);
+	fireEvent.click(await screen.findByRole("button", { name: "Vista 3D" }));
+	const board = await screen.findByText("Tabuleiro 3D de campanha");
+	expect(board.dataset.environment).toBe("tavern");
+
+	await act(async () => {
+		mock.receiveScene?.({
+			eventType: "UPDATE",
+			new: {
+				...row("a"),
+				map_image_url: "https://example.com/outro.webp",
+				studio_environment: null,
+				updated_at: "2026-12-10T22:00:00Z",
+			},
+		});
+	});
+	await waitFor(() =>
+		expect(
+			screen.getByText("Tabuleiro 3D de campanha").dataset.environment,
+		).toBeUndefined(),
+	);
+});
+
 it("volta à planta quando a névoa é ativada pelo mestre durante a vista 3D", async () => {
 	mock.viewer = true;
 	mock.mapImage = "https://example.com/map.webp";

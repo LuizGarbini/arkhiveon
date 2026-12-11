@@ -5,6 +5,7 @@ import type {
 import { readLinkedSheetHp, resolveTokenHp } from "./character-hp";
 import { snapToGrid } from "./grid-math";
 import { canControlVTTToken, type VTTCharacterOwner } from "./permissions";
+import { STUDIO_ENVIRONMENT_GRID } from "./studio-environment";
 import { shownTokenAvatarUrl } from "./token-avatar";
 import { visibleTokenIds } from "./token-motion";
 import { moveBlocked } from "./token-step";
@@ -24,18 +25,23 @@ export function campaign3DBoard(
 	if (!canViewCampaign3D(scene, isGM) || !scene.mapImageUrl) return null;
 	const width = scene.width * scene.mapScale;
 	const height = scene.height * scene.mapScale;
-	const crypt =
-		scene.studioEnvironment === "crypt" &&
-		Math.abs(height - width * (16 / 24)) < 4;
+	const environment = scene.studioEnvironment;
+	const grid = environment ? STUDIO_ENVIRONMENT_GRID[environment] : undefined;
+	// A imagem pode ganhar um pixel de diferença ao ser redimensionada no upload.
+	const fittedGrid =
+		grid &&
+		Math.abs(scene.height - (scene.width * grid.rows) / grid.columns) < 4
+			? grid
+			: undefined;
 	return {
 		title: scene.name,
-		theme: crypt ? "crypt" : undefined,
+		theme: fittedGrid ? (environment ?? undefined) : undefined,
 		image: scene.mapImageUrl,
 		width,
 		height,
 		top: 0,
 		bottom: height,
-		cell: crypt ? width / 24 : scene.gridSize,
+		cell: fittedGrid ? width / fittedGrid.columns : scene.gridSize,
 		walls: walls.filter((wall) => wall.sceneId === scene.id),
 		tokens: [],
 	};

@@ -1,6 +1,10 @@
 import { parseDiceFormula } from "@/lib/vtt/dice";
 import { wallBlocksRay } from "@/lib/vtt/line-of-sight";
 import {
+	STUDIO_ENVIRONMENT_GRID,
+	type StudioEnvironment,
+} from "@/lib/vtt/studio-environment";
+import {
 	distanceToSegment,
 	movementBlockingWalls,
 	type VTTWall,
@@ -23,7 +27,7 @@ export type StudioToken = {
 };
 export type StudioTableScene = {
 	title: string;
-	theme?: "crypt" | "tavern";
+	theme?: StudioEnvironment;
 	description?: string;
 	image: string;
 	width: number;
@@ -36,6 +40,7 @@ export type StudioTableScene = {
 };
 
 export function createCryptTable(): StudioTableScene {
+	const { columns, rows } = STUDIO_ENVIRONMENT_GRID.crypt;
 	const cell = 40;
 	const point = (x: number, y: number) => ({ x: x * cell, y: y * cell });
 	const outline = [
@@ -67,10 +72,10 @@ export function createCryptTable(): StudioTableScene {
 		description: "Vestíbulo, galeria e salão funerário",
 		theme: "crypt",
 		image: cryptMap,
-		width: 24 * cell,
-		height: 16 * cell,
+		width: columns * cell,
+		height: rows * cell,
 		top: 0,
-		bottom: 16 * cell,
+		bottom: rows * cell,
 		cell,
 		walls: [
 			...walls,
@@ -89,6 +94,7 @@ export function createCryptTable(): StudioTableScene {
 }
 
 export function createTavernTable(): StudioTableScene {
+	const { columns, rows } = STUDIO_ENVIRONMENT_GRID.tavern;
 	const cell = 48;
 	const point = (x: number, y: number) => ({ x: x * cell, y: y * cell });
 	return {
@@ -96,10 +102,10 @@ export function createTavernTable(): StudioTableScene {
 		description: "Salão da lareira, despensa e quarto de hóspedes",
 		theme: "tavern",
 		image: tavernMap,
-		width: tavern.columns * cell,
-		height: tavern.rows * cell,
+		width: columns * cell,
+		height: rows * cell,
 		top: 0,
-		bottom: tavern.rows * cell,
+		bottom: rows * cell,
 		cell,
 		walls: [
 			...tavern.walls.map(([x1, y1, x2, y2], index) =>

@@ -1,3 +1,4 @@
+import type { StudioEnvironment } from "./studio-environment";
 import type { VTTWall } from "./walls";
 
 export type StudioDraft = {
@@ -8,7 +9,7 @@ export type StudioDraft = {
 	width: number;
 	height: number;
 	grid: { size: number; visible: boolean };
-	environment?: "crypt";
+	environment?: StudioEnvironment;
 	walls: VTTWall[];
 	uploaded?: { url: string; width: number; height: number };
 };

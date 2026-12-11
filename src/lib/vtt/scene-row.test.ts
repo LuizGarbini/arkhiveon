@@ -65,3 +65,16 @@ describe("luz da cena na leitura do banco", () => {
 		expect(toLightLevel("dim")).toBe("dim");
 	});
 });
+
+it("reconstrói os interiores publicados e descarta valores desconhecidos", () => {
+	expect(
+		mapSceneRow({ ...base, studio_environment: "tavern" }).studioEnvironment,
+	).toBe("tavern");
+	expect(
+		mapSceneRow({ ...base, studio_environment: "crypt" }).studioEnvironment,
+	).toBe("crypt");
+	expect(
+		mapSceneRow({ ...base, studio_environment: "unknown" }).studioEnvironment,
+	).toBeNull();
+	expect(mapSceneRow(base).studioEnvironment).toBeNull();
+});

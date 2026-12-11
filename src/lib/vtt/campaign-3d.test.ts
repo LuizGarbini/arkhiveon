@@ -86,6 +86,28 @@ describe("vista 3D da campanha", () => {
 		});
 	});
 
+	it("encaixa o interior da estalagem ao tamanho publicado sem usar a grade ajustada pelo mestre", () => {
+		const tavern: VTTScene = {
+			...scene,
+			studioEnvironment: "tavern",
+			width: 1892,
+			height: 1290,
+			mapScale: 2,
+			gridSize: 105,
+		};
+		const room = campaign3DBoard(tavern, [door], false);
+		expect(room).toMatchObject({
+			theme: "tavern",
+			width: 3784,
+			height: 2580,
+			cell: 172,
+			walls: [door],
+		});
+		expect(
+			campaign3DBoard({ ...tavern, width: 2000 }, [door], false),
+		).toMatchObject({ theme: undefined, cell: 105 });
+	});
+
 	it("mantém a planta para o jogador se o mestre ativar a névoa", () => {
 		expect(canViewCampaign3D({ ...scene, fogEnabled: true }, false)).toBe(
 			false,

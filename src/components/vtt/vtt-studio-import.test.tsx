@@ -167,6 +167,35 @@ describe("importação da cena do Studio", () => {
 		expect(create.mock.calls[1]).toEqual(create.mock.calls[0]);
 	});
 
+	it("leva o ambiente 3D da estalagem para a cena de campanha", async () => {
+		const create = vi.fn().mockResolvedValue(undefined);
+		fixture.read.mockResolvedValue({
+			...draft(),
+			name: "Estalagem da Lanterna Baixa",
+			environment: "tavern",
+		});
+		render(
+			<VTTStudioImport
+				draftId="draft"
+				campaignId="campaign"
+				onCreate={create}
+				onClose={vi.fn()}
+			/>,
+		);
+		fireEvent.click(await screen.findByRole("button", { name: "Criar cena" }));
+		await waitFor(() =>
+			expect(create).toHaveBeenCalledWith(
+				expect.objectContaining({
+					studioEnvironment: "tavern",
+					isActive: false,
+				}),
+				expect.arrayContaining([
+					expect.objectContaining({ kind: "door", isOpen: true }),
+				]),
+			),
+		);
+	});
+
 	it("não oferece gravação quando o rascunho não pertence à campanha", async () => {
 		fixture.read.mockResolvedValue(null);
 		render(

@@ -97,7 +97,7 @@ export async function sendStudioTable(
 	const sy = canvas.height / (scene.bottom - scene.top);
 	await sendDraft(campaignId, {
 		name: scene.title,
-		environment: scene.theme === "crypt" ? "crypt" : undefined,
+		environment: scene.theme,
 		canvas,
 		grid: studioSceneGrid(
 			canvas.width,
