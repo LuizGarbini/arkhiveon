@@ -4,6 +4,7 @@ import type {
 } from "@/components/vtt-v2/studio-table-model";
 import { convertDistance, METERS_PER_SQUARE } from "@/core/rules/units";
 import { readLinkedSheetHp, resolveTokenHp } from "./character-hp";
+import { MAX_TOKEN_ROUTE_POINTS } from "./drag-broadcast";
 import { snapToGrid } from "./grid-math";
 import {
 	isLightSource,
@@ -11,11 +12,12 @@ import {
 	type VTTLightZone,
 } from "./light-zones";
 import { canControlVTTToken, type VTTCharacterOwner } from "./permissions";
+import { rulerPathPoints } from "./ruler-path";
 import { STUDIO_ENVIRONMENT_GRID } from "./studio-environment";
 import { shownTokenAvatarUrl } from "./token-avatar";
 import { visibleTokenIds } from "./token-motion";
 import { moveBlocked } from "./token-step";
-import type { VTTScene, VTTToken } from "./types";
+import type { VTTRulerMeasurement, VTTScene, VTTToken } from "./types";
 import { facingFromMove } from "./vision";
 import { movementBlockingWalls, type VTTWall, type WallPoint } from "./walls";
 
@@ -109,6 +111,7 @@ export function campaign3DTokens(
 			return {
 				id: token.id,
 				name: token.name,
+				travelPath: token.travelPath,
 				point: { x: token.targetX ?? token.x, y: token.targetY ?? token.y },
 				portrait: shownTokenAvatarUrl(token, avatars) ?? undefined,
 				sizeCells: token.sizeCells,
@@ -144,27 +147,26 @@ export function campaign3DMoveCell(
 	return position;
 }
 
-export function planCampaign3DMove({
-	scene,
-	token,
-	point,
-	walls,
-	wallsReady,
-	userId,
-	isGM,
-	isCoGM,
-	characterOwners,
-}: {
+type Campaign3DMoveContext = {
 	scene: VTTScene;
 	token: VTTToken;
-	point: WallPoint;
 	walls: readonly VTTWall[];
 	wallsReady: boolean;
 	userId: string | undefined;
 	isGM: boolean;
 	isCoGM: boolean;
 	characterOwners: readonly VTTCharacterOwner[];
-}): { position: WallPoint; rotation: number } | string {
+};
+
+function campaign3DMoveIssue({
+	scene,
+	token,
+	wallsReady,
+	userId,
+	isGM,
+	isCoGM,
+	characterOwners,
+}: Campaign3DMoveContext): string | null {
 	if (
 		!canViewCampaign3D(scene, isGM) ||
 		token.sceneId !== scene.id ||
@@ -174,19 +176,90 @@ export function planCampaign3DMove({
 	)
 		return "Você não controla este token.";
 	if (!isGM && !wallsReady) return "Aguarde o carregamento das paredes.";
+	return null;
+}
+
+function campaign3DBlockers(scene: VTTScene, walls: readonly VTTWall[]) {
+	return movementBlockingWalls(
+		walls.filter((wall) => wall.sceneId === scene.id),
+	);
+}
+
+export function planCampaign3DMove(
+	input: Campaign3DMoveContext & { point: WallPoint },
+): { position: WallPoint; rotation: number } | string {
+	const { scene, token, point, walls, isGM } = input;
+	const issue = campaign3DMoveIssue(input);
+	if (issue) return issue;
 	const position = campaign3DMoveCell(scene, token, point);
 	if (!position) return "Escolha um ponto dentro do mapa.";
-	if (
-		moveBlocked(
-			token,
-			position,
-			movementBlockingWalls(walls.filter((wall) => wall.sceneId === scene.id)),
-			isGM,
-		)
-	)
+	if (moveBlocked(token, position, campaign3DBlockers(scene, walls), isGM))
 		return "Parede ou porta fechada bloqueia o movimento.";
 	return {
 		position,
 		rotation: facingFromMove(token, position) ?? token.rotation,
+	};
+}
+
+export function campaign3DRulerStartsAt(
+	scene: VTTScene,
+	token: VTTToken,
+	ruler: VTTRulerMeasurement | null,
+): boolean {
+	if (
+		!ruler?.pinned ||
+		(token.targetX !== undefined && token.targetX !== token.x) ||
+		(token.targetY !== undefined && token.targetY !== token.y)
+	)
+		return false;
+	if (scene.gridType === "none") {
+		return (
+			Math.hypot(token.x - ruler.startX, token.y - ruler.startY) <=
+			Math.max(2, (scene.gridSize * Math.max(1, token.sizeCells)) / 2)
+		);
+	}
+	const origin = snapToGrid(token, scene.gridType, scene.gridSize, 1, {
+		x: scene.gridOffsetX,
+		y: scene.gridOffsetY,
+	});
+	return origin.x === ruler.startX && origin.y === ruler.startY;
+}
+
+export function planCampaign3DRulerMove(
+	input: Campaign3DMoveContext & { ruler: VTTRulerMeasurement },
+): { path: WallPoint[]; position: WallPoint; rotation: number } | string {
+	const { scene, token, ruler, walls, isGM } = input;
+	const issue = campaign3DMoveIssue(input);
+	if (issue) return issue;
+	if (!campaign3DRulerStartsAt(scene, token, ruler))
+		return "A miniatura precisa estar na origem da régua.";
+	const points = rulerPathPoints(ruler);
+	if (points.length > MAX_TOKEN_ROUTE_POINTS)
+		return "Divida o caminho em rotas com até 64 pontos.";
+
+	const start = { x: token.x, y: token.y };
+	const path = [start];
+	const blockers = campaign3DBlockers(scene, walls);
+	let last = start;
+	const shiftX = scene.gridType === "none" ? 0 : start.x - ruler.startX;
+	const shiftY = scene.gridType === "none" ? 0 : start.y - ruler.startY;
+	for (const [index, point] of points.slice(1).entries()) {
+		const next = campaign3DMoveCell(scene, token, {
+			x: point.x + shiftX,
+			y: point.y + shiftY,
+		});
+		if (!next) return "O caminho precisa ficar dentro do mapa.";
+		if (next.x === last.x && next.y === last.y) continue;
+		if (moveBlocked(last, next, blockers, isGM))
+			return `Parede ou porta fechada bloqueia o trecho ${index + 1}.`;
+		path.push(next);
+		last = next;
+	}
+	if (last.x === start.x && last.y === start.y)
+		return "Marque um destino diferente da origem.";
+	return {
+		path,
+		position: last,
+		rotation: facingFromMove(path[path.length - 2], last) ?? token.rotation,
 	};
 }

@@ -542,3 +542,15 @@ describe("recarregar não mistura linhas velhas", () => {
 		expect(useMoveStore.getState().failedIds).toEqual([move?.id]);
 	});
 });
+
+it("registra a distância dos trechos com a regra 5-10-5 contínua", async () => {
+	useVTTStore.setState({ diagonalRule: "5105" });
+	const path = [at(1, 1), at(2, 2), at(3, 1)];
+	const move = recordMove(
+		{ ...input, from: path[0], to: path[2], path },
+		Promise.resolve(true),
+	);
+	expect(move?.distance).toBe(4.5);
+	await flush();
+	expect(db.inserts[0]).toMatchObject({ distance: 4.5 });
+});

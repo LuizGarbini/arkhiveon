@@ -1,4 +1,5 @@
 import { Ruler, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { formatDistance } from "@/lib/vtt/ruler-path";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
@@ -9,7 +10,13 @@ import { useVTTStore } from "@/lib/vtt/vtt-store";
  * a régua, este selo mostra a distância e deixa limpar com um toque. Medir de novo
  * com a régua também a substitui.
  */
-export function VTTPinnedRuler({ in3D = false }: { in3D?: boolean }) {
+export function VTTPinnedRuler({
+	in3D = false,
+	follow,
+}: {
+	in3D?: boolean;
+	follow?: { distance?: string; issue?: string; onClick: () => void };
+}) {
 	const measurement = useVTTStore((s) => s.activeMeasurement);
 	const activeTool = useVTTStore((s) => s.activeTool);
 	const setActiveMeasurement = useVTTStore((s) => s.setActiveMeasurement);
@@ -19,7 +26,7 @@ export function VTTPinnedRuler({ in3D = false }: { in3D?: boolean }) {
 	return (
 		<div
 			className={cn(
-				"pointer-events-none absolute left-1/2 z-40 -translate-x-1/2 select-none",
+				"pointer-events-none absolute left-1/2 z-40 w-max max-w-[calc(100%-1rem)] -translate-x-1/2 select-none",
 				in3D ? "bottom-[10rem]" : "bottom-[4.75rem]",
 			)}
 		>
@@ -33,9 +40,21 @@ export function VTTPinnedRuler({ in3D = false }: { in3D?: boolean }) {
 						Régua fixada
 					</span>
 					<span className="text-sm font-semibold tabular-nums text-foreground">
-						{formatDistance(measurement.distance, measurement.unit)}
+						{follow?.distance ??
+							formatDistance(measurement.distance, measurement.unit)}
 					</span>
 				</output>
+				{follow && (
+					<Button
+						type="button"
+						size="touch"
+						className="shrink-0"
+						disabled={Boolean(follow.issue)}
+						onClick={follow.onClick}
+					>
+						Seguir régua
+					</Button>
+				)}
 				<button
 					type="button"
 					aria-label="Limpar régua fixada"
@@ -46,6 +65,11 @@ export function VTTPinnedRuler({ in3D = false }: { in3D?: boolean }) {
 					<X aria-hidden className="size-4" />
 				</button>
 			</div>
+			{follow?.issue && (
+				<output className="mt-1 block rounded-lg border border-border/70 bg-card/95 px-2 py-1.5 text-center text-xs text-destructive">
+					{follow.issue}
+				</output>
+			)}
 		</div>
 	);
 }

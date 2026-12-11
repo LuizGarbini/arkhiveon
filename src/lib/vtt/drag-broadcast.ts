@@ -1,3 +1,5 @@
+import type { Point } from "./grid-math";
+
 /**
  * Broadcast do arrasto de tokens (a posição "ao vivo" que os outros veem).
  *
@@ -17,10 +19,13 @@ export const CURSOR_EVENT_BUDGET = 40;
 export const CURSOR_BROADCAST_MIN_MS = 100;
 export const CURSOR_BROADCAST_MAX_MS = 400;
 
+export const MAX_TOKEN_ROUTE_POINTS = 64;
+
 export interface DragMove {
 	tokenId: string;
 	x: number;
 	y: number;
+	path?: readonly Point[];
 }
 
 /** Já passou o intervalo desde o último broadcast do arrasto? */
@@ -36,6 +41,30 @@ export function controllableMoves(
 	return moves.filter((move) => canControl(move.tokenId));
 }
 
+function readRoute(value: unknown, x: number, y: number): Point[] | undefined {
+	if (
+		!Array.isArray(value) ||
+		value.length < 3 ||
+		value.length > MAX_TOKEN_ROUTE_POINTS
+	)
+		return undefined;
+	const points: Point[] = [];
+	for (const item of value) {
+		if (!item || typeof item !== "object") return undefined;
+		const point = item as Partial<Point>;
+		if (
+			typeof point.x !== "number" ||
+			typeof point.y !== "number" ||
+			!Number.isFinite(point.x) ||
+			!Number.isFinite(point.y)
+		)
+			return undefined;
+		points.push({ x: point.x, y: point.y });
+	}
+	const end = points.at(-1);
+	return end?.x === x && end.y === y ? points : undefined;
+}
+
 /** Lê o lote recebido, ignorando o que não for uma posição válida. */
 export function readDragBatch(payload: unknown): DragMove[] {
 	if (!payload || typeof payload !== "object") return [];
@@ -44,7 +73,7 @@ export function readDragBatch(payload: unknown): DragMove[] {
 	const valid: DragMove[] = [];
 	for (const item of moves) {
 		if (!item || typeof item !== "object") continue;
-		const { tokenId, x, y } = item as Partial<DragMove>;
+		const { tokenId, x, y, path } = item as Partial<DragMove>;
 		if (
 			typeof tokenId === "string" &&
 			typeof x === "number" &&
@@ -52,7 +81,8 @@ export function readDragBatch(payload: unknown): DragMove[] {
 			Number.isFinite(x) &&
 			Number.isFinite(y)
 		) {
-			valid.push({ tokenId, x, y });
+			const route = readRoute(path, x, y);
+			valid.push({ tokenId, x, y, ...(route ? { path: route } : {}) });
 		}
 	}
 	return valid;

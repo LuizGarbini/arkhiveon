@@ -20,6 +20,7 @@ export type StudioToken = {
 	id: string;
 	name: string;
 	point: WallPoint;
+	travelPath?: readonly WallPoint[];
 	portrait?: string;
 	sizeCells?: number;
 	viewerHidden?: boolean;

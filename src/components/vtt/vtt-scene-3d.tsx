@@ -19,8 +19,10 @@ import {
 	campaign3DBoard,
 	campaign3DLights,
 	campaign3DMoveCell,
+	campaign3DRulerStartsAt,
 	campaign3DTokens,
 	planCampaign3DMove,
+	planCampaign3DRulerMove,
 } from "@/lib/vtt/campaign-3d";
 import { selectLinkedSheetHpStamp } from "@/lib/vtt/character-hp";
 import { turnRingTokenId } from "@/lib/vtt/combat";
@@ -62,6 +64,7 @@ import {
 } from "@/lib/vtt/walls";
 import { useVTTScene3DRuler } from "./use-vtt-scene-3d-ruler";
 import { VTTInitiativeStrip } from "./vtt-initiative-strip";
+import { VTTPinnedRuler } from "./vtt-pinned-ruler";
 import { useVTTScene3DLightTool } from "./vtt-scene-3d-light-tool";
 
 const Board = lazy(() => import("@/components/vtt-v2/studio-table-3d"));
@@ -254,6 +257,34 @@ export function VTTScene3D({
 		characterOwners,
 		diagonalRule,
 	]);
+	const routePlan =
+		movableToken &&
+		localRuler &&
+		campaign3DRulerStartsAt(scene, movableToken, localRuler)
+			? planCampaign3DRulerMove({
+					scene,
+					token: movableToken,
+					ruler: localRuler,
+					walls,
+					wallsReady,
+					userId,
+					isGM,
+					isCoGM,
+					characterOwners,
+				})
+			: null;
+	const routeDistance =
+		routePlan && typeof routePlan !== "string"
+			? formatDistance(
+					measureRulerPath(
+						routePlan.path,
+						scene.gridSize,
+						scene.gridScaleDistance,
+						scene.gridType === "square" ? diagonalRule : "euclidean",
+					).distance,
+					scene.gridScaleUnit,
+				)
+			: undefined;
 	const turnTokenId = turnRingTokenId(
 		{ round, turnId },
 		combatants,
@@ -548,16 +579,51 @@ export function VTTScene3D({
 			setMessage(plan);
 			return;
 		}
-		const { position, rotation } = plan;
+		commitMove(token, plan);
+	}
+
+	function followRuler() {
+		const view = useVTTStore.getState();
+		if (view.activeSceneId !== scene.id || view.activeTool !== "select") return;
+		const ruler = view.activeMeasurement;
+		const token = view.tokens.find(({ id }) => id === view.selectedTokenIds[0]);
+		if (!ruler?.pinned || !token) return;
+		const plan = planCampaign3DRulerMove({
+			scene,
+			token,
+			ruler,
+			walls: view.walls,
+			wallsReady: view.wallsStatus === "ready",
+			userId,
+			isGM: view.isGM,
+			isCoGM: view.isCoGM,
+			characterOwners,
+		});
+		if (typeof plan === "string") {
+			setMessage(plan);
+			return;
+		}
+		setMoveDraft(null);
+		commitMove(token, plan, ruler);
+	}
+
+	function commitMove(
+		token: VTTToken,
+		plan: { position: WallPoint; rotation: number; path?: WallPoint[] },
+		ruler?: VTTRulerMeasurement,
+	) {
+		const { position, rotation, path } = plan;
 		if (token.x === position.x && token.y === position.y) return;
 		setMessage("");
 		const patch = { ...position, rotation };
-		view.updateToken(token.id, {
+		useVTTStore.getState().updateToken(token.id, {
 			...patch,
 			targetX: undefined,
 			targetY: undefined,
+			travelPath: path,
 		});
-		const saved = onUpdateToken(token.id, patch);
+		if (path) onBroadcastMove([{ tokenId: token.id, ...position, path }]);
+		const saved = onUpdateToken(token.id, patch).catch(() => false);
 		if (userId) {
 			recordMove(
 				{
@@ -566,17 +632,59 @@ export function VTTScene3D({
 					tokenName: token.name,
 					from: { x: token.x, y: token.y },
 					to: position,
+					path,
 					authorId: userId,
 					authorName,
 				},
 				saved,
 			);
 		}
-		onBroadcastMove([{ tokenId: token.id, ...position }]);
+		if (!path) onBroadcastMove([{ tokenId: token.id, ...position }]);
+		if (ruler) {
+			void saved.then((ok) => {
+				const view = useVTTStore.getState();
+				if (view.activeSceneId !== scene.id) return;
+				if (ok) {
+					if (view.activeMeasurement === ruler) view.setActiveMeasurement(null);
+					return;
+				}
+				const current = view.tokens.find(({ id }) => id === token.id);
+				if (
+					current?.travelPath === path &&
+					current?.x === position.x &&
+					current.y === position.y
+				) {
+					view.updateToken(token.id, {
+						x: token.x,
+						y: token.y,
+						rotation: token.rotation,
+						travelPath: undefined,
+					});
+				}
+				const restored = useVTTStore
+					.getState()
+					.tokens.find(({ id }) => id === token.id);
+				if (restored?.x === token.x && restored.y === token.y) {
+					onBroadcastMove([{ tokenId: token.id, x: token.x, y: token.y }]);
+				}
+			});
+		}
 	}
 
 	return (
 		<>
+			<VTTPinnedRuler
+				in3D
+				follow={
+					routePlan
+						? {
+								distance: routeDistance,
+								issue: typeof routePlan === "string" ? routePlan : undefined,
+								onClick: followRuler,
+							}
+						: undefined
+				}
+			/>
 			{round !== null && (
 				<VTTInitiativeStrip
 					round={round}

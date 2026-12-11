@@ -8,6 +8,7 @@ import {
 	type TokenMove,
 } from "./move-history";
 import { useMoveStore } from "./move-store";
+import { measureRulerPath } from "./ruler-path";
 import { useVTTStore } from "./vtt-store";
 
 type DbError = { code?: string; message?: string } | null | undefined;
@@ -186,6 +187,7 @@ export interface RecordMoveInput {
 	tokenName: string;
 	from: Point;
 	to: Point;
+	path?: readonly Point[];
 	authorId: string;
 	authorName: string | null;
 	kind?: "move" | "undo";
@@ -206,7 +208,14 @@ export function recordMove(
 	const vtt = useVTTStore.getState();
 	const scene = vtt.scenes.find((item) => item.id === input.sceneId);
 	if (!scene) return null;
-	const distance = moveDistance(input.from, input.to, scene, vtt.diagonalRule);
+	const distance = input.path
+		? measureRulerPath(
+				input.path,
+				scene.gridSize,
+				scene.gridScaleDistance,
+				scene.gridType === "square" ? vtt.diagonalRule : "euclidean",
+			).distance
+		: moveDistance(input.from, input.to, scene, vtt.diagonalRule);
 	// Encaixar o token no centro da mesma casa não é andar: sem linha de 0 m.
 	if (!(distance > 0)) return null;
 	const combat = useCombatStore.getState();

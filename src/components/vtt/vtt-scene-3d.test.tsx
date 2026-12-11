@@ -5,6 +5,7 @@ import {
 	fireEvent,
 	render,
 	screen,
+	waitFor,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { StudioArea } from "@/components/vtt-v2/studio-areas";
@@ -19,6 +20,8 @@ import { useVTTStore } from "@/lib/vtt/vtt-store";
 import type { StudioRulerPointer } from "./use-vtt-scene-3d-ruler";
 import { VTTRulerControls } from "./vtt-ruler-controls";
 import { VTTScene3D } from "./vtt-scene-3d";
+
+vi.mock("@/lib/vtt/move-sync", () => ({ recordMove: vi.fn() }));
 
 const lightSync = vi.hoisted(() => ({ create: vi.fn() }));
 vi.mock("@/lib/vtt/light-zone-sync", () => ({
@@ -645,4 +648,93 @@ it("fixa a medição arrastada em 3D, publica mudanças e desenha réguas de out
 	expect(broadcast).toHaveBeenLastCalledWith(null);
 	expect(screen.getByTestId("board-rulers").textContent).toBe("Ana:4.5");
 	expect(updateToken).not.toHaveBeenCalled();
+});
+
+it("percorre a régua com um único movimento e recupera a rota se o salvamento falhar", async () => {
+	const path = [
+		{ x: 150, y: 150 },
+		{ x: 150, y: 350 },
+		{ x: 450, y: 350 },
+	];
+	const measurement = {
+		startX: 150,
+		startY: 150,
+		currentX: 450,
+		currentY: 350,
+		waypoints: path,
+		pinned: true,
+		distance: 7.5,
+		unit: "m",
+	};
+	const door = {
+		id: "gate",
+		sceneId: scene.id,
+		kind: "door" as const,
+		x1: 300,
+		y1: 300,
+		x2: 300,
+		y2: 425,
+	};
+	useVTTStore.setState({
+		activeTool: "select",
+		activeSceneId: scene.id,
+		scenes: [scene],
+		tokens: [token],
+		selectedTokenIds: [token.id],
+		walls: [door],
+		wallsStatus: "ready",
+		activeMeasurement: measurement,
+	});
+	const update = vi
+		.fn()
+		.mockResolvedValueOnce(false)
+		.mockResolvedValueOnce(true);
+	const broadcast = vi.fn();
+	render(
+		<VTTScene3D
+			scene={scene}
+			userId="player"
+			authorName="Batedora"
+			avatars={new Map()}
+			characterOwners={[]}
+			onUpdateToken={update}
+			onBroadcastMove={broadcast}
+			onBroadcastTemplate={vi.fn()}
+		/>,
+	);
+	const follow = await screen.findByRole<HTMLButtonElement>("button", {
+		name: "Seguir régua",
+	});
+	expect(follow.disabled).toBe(true);
+	expect(
+		screen.getByText("Parede ou porta fechada bloqueia o trecho 2."),
+	).toBeTruthy();
+	act(() => useVTTStore.setState({ walls: [{ ...door, isOpen: true }] }));
+	fireEvent.click(follow);
+	expect(update).toHaveBeenCalledExactlyOnceWith("hero", {
+		x: 450,
+		y: 350,
+		rotation: 90,
+	});
+	expect(broadcast).toHaveBeenNthCalledWith(1, [
+		{ tokenId: "hero", x: 450, y: 350, path },
+	]);
+	await waitFor(() =>
+		expect(broadcast).toHaveBeenNthCalledWith(2, [
+			{ tokenId: "hero", x: 150, y: 150 },
+		]),
+	);
+	expect(useVTTStore.getState().activeMeasurement).toBe(measurement);
+	expect(useVTTStore.getState().tokens[0]).toMatchObject({ x: 150, y: 150 });
+
+	fireEvent.click(screen.getByRole("button", { name: "Seguir régua" }));
+	await waitFor(() =>
+		expect(useVTTStore.getState().activeMeasurement).toBeNull(),
+	);
+	expect(useVTTStore.getState().tokens[0]).toMatchObject({
+		x: 450,
+		y: 350,
+		travelPath: path,
+	});
+	expect(update).toHaveBeenCalledTimes(2);
 });

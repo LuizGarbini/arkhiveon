@@ -23,6 +23,7 @@ import {
 	mountStudioTokenStatus,
 	studioElevationInWorld,
 } from "./studio-token-status";
+import { studioTokenTravel } from "./studio-token-travel";
 import { mountStudioTokenVitals } from "./studio-token-vitals";
 import {
 	createStudioWallCutaway,
@@ -244,7 +245,14 @@ function mountBoard(
 	const portraitLoader = new THREE.TextureLoader();
 	const motion = new Map<
 		string,
-		{ start: THREE.Vector3; end: THREE.Vector3; at: number }
+		{
+			start: THREE.Vector3;
+			end: THREE.Vector3;
+			at: number;
+			duration: number;
+			curve?: THREE.CurvePath<THREE.Vector3>;
+			route?: readonly WallPoint[];
+		}
 	>();
 	const effects = new THREE.Group();
 	const area = new THREE.Mesh(
@@ -408,14 +416,16 @@ function mountBoard(
 			const moved = motion.size > 0;
 			if (moved || swinging.size) renderer.shadowMap.needsUpdate = true;
 			for (const [id, move] of motion) {
-				const progress = Math.min(1, Math.max(0, (time - move.at) / 160));
-				tokens
-					.get(id)
-					?.position.lerpVectors(
-						move.start,
-						move.end,
-						THREE.MathUtils.smoothstep(progress, 0, 1),
-					);
+				const progress = Math.min(
+					1,
+					Math.max(0, (time - move.at) / move.duration),
+				);
+				const pose = tokens.get(id)?.position;
+				if (pose) {
+					const eased = THREE.MathUtils.smoothstep(progress, 0, 1);
+					if (move.curve) pose.copy(move.curve.getPoint(eased));
+					else pose.lerpVectors(move.start, move.end, eased);
+				}
 				if (progress === 1) motion.delete(id);
 			}
 			for (const [gate, { from, to, started }] of swinging) {
@@ -569,16 +579,33 @@ function mountBoard(
 				tokens.set(token.id, group);
 				group.position.copy(destination);
 				scene.add(group);
-			} else if (
-				!destination.equals(motion.get(token.id)?.end ?? group.position)
-			) {
-				if (reducedMotion) group.position.copy(destination);
-				else
-					motion.set(token.id, {
-						start: group.position.clone(),
-						end: destination,
-						at: performance.now(),
-					});
+			} else {
+				const running = motion.get(token.id);
+				const newRoute =
+					token.travelPath && token.travelPath !== running?.route;
+				const travel =
+					!reducedMotion && newRoute
+						? studioTokenTravel(
+								token.travelPath,
+								group.position,
+								destination,
+								running?.end,
+								project,
+								table.cell * scale,
+							)
+						: null;
+				if (travel || !destination.equals(running?.end ?? group.position)) {
+					if (reducedMotion) group.position.copy(destination);
+					else
+						motion.set(token.id, {
+							start: group.position.clone(),
+							end: destination,
+							at: performance.now(),
+							duration: travel?.duration ?? 160,
+							curve: travel?.curve,
+							route: travel ? token.travelPath : undefined,
+						});
+				}
 			}
 			group.visible = !state.defeated?.includes(token.id);
 			if (token.sizeCells !== undefined) {

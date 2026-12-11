@@ -2341,7 +2341,7 @@ function VTTSession() {
 			/>
 
 			<VTTRulerControls in3D={Boolean(show3D)} />
-			<VTTPinnedRuler in3D={Boolean(show3D)} />
+			{!show3D && <VTTPinnedRuler />}
 
 			<VTTPingControls in3D={Boolean(show3D)} />
 			<VTTPingWheel />

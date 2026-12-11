@@ -5,6 +5,7 @@ import {
 	campaign3DTokens,
 	canViewCampaign3D,
 	planCampaign3DMove,
+	planCampaign3DRulerMove,
 } from "./campaign-3d";
 import type { VTTScene, VTTToken } from "./types";
 import type { VTTWall } from "./walls";
@@ -264,5 +265,70 @@ describe("vista 3D da campanha", () => {
 		expect(
 			planCampaign3DMove({ ...input, point: { x: 2200, y: 40 } }),
 		).toContain("dentro do mapa");
+	});
+});
+
+it("contorna uma porta fechada e rejeita um trecho que atravesse essa porta", () => {
+	const path = [
+		{ x: 40, y: 40 },
+		{ x: 40, y: 200 },
+		{ x: 120, y: 200 },
+		{ x: 120, y: 40 },
+	];
+	const measure = {
+		startX: 40,
+		startY: 40,
+		currentX: 120,
+		currentY: 40,
+		distance: 7.5,
+		unit: "m",
+		pinned: true,
+	};
+	expect(planCampaign3DMove(input)).toContain("porta");
+	expect(
+		planCampaign3DRulerMove({
+			...input,
+			ruler: { ...measure, waypoints: path },
+		}),
+	).toMatchObject({
+		path,
+		position: { x: 120, y: 40 },
+	});
+	expect(
+		planCampaign3DRulerMove({
+			...input,
+			ruler: { ...measure, waypoints: [path[0], path[3]] },
+		}),
+	).toContain("trecho 1");
+	expect(
+		planCampaign3DRulerMove({
+			...input,
+			token: { ...token, x: 120 },
+			ruler: measure,
+		}),
+	).toContain("origem");
+});
+
+it("em cena sem grade, aceita uma origem próxima sem deslocar os pontos marcados", () => {
+	const from = { x: 42, y: 38 };
+	const bend = { x: 55, y: 205 };
+	const end = { x: 130, y: 210 };
+	const plan = planCampaign3DRulerMove({
+		...input,
+		scene: { ...scene, gridType: "none" },
+		ruler: {
+			startX: from.x,
+			startY: from.y,
+			currentX: end.x,
+			currentY: end.y,
+			waypoints: [from, bend, end],
+			pinned: true,
+			distance: 4.5,
+			unit: "m",
+		},
+	});
+	expect(plan).toMatchObject({
+		path: [{ x: token.x, y: token.y }, bend, end],
+		position: end,
 	});
 });

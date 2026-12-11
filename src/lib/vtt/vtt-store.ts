@@ -12,6 +12,7 @@ import {
 	writeChosenCursorColor,
 	writeShowRemoteCursors,
 } from "./cursor-prefs";
+import type { DragMove } from "./drag-broadcast";
 import type { LightPoint, LightToolMode, VTTLightZone } from "./light-zones";
 import { DEFAULT_PING_KIND, type PingKind } from "./ping-kinds";
 import {
@@ -245,9 +246,7 @@ interface VTTState {
 		targetY: number,
 	) => void;
 	/** Vários alvos de uma vez (arrasto em grupo): uma única mudança na store. */
-	setTokenTargetPositions: (
-		moves: readonly { tokenId: string; x: number; y: number }[],
-	) => void;
+	setTokenTargetPositions: (moves: readonly DragMove[]) => void;
 	removeToken: (tokenId: string) => void;
 	setSelectedTokenIds: (ids: string[]) => void;
 	setTokenClipboard: (clipboard: CopiedToken[] | null) => void;
@@ -399,6 +398,13 @@ function applyTokenUpdate(
 	) {
 		delete next.targetX;
 		delete next.targetY;
+	}
+	const end = next.travelPath?.at(-1);
+	if (
+		end &&
+		(end.x !== (next.targetX ?? next.x) || end.y !== (next.targetY ?? next.y))
+	) {
+		delete next.travelPath;
 	}
 	return next;
 }
@@ -764,26 +770,35 @@ export const useVTTStore = create<VTTState>((set) => ({
 				return state;
 			return {
 				tokens: state.tokens.map((t) =>
-					t.id === tokenId ? { ...t, targetX, targetY } : t,
+					t.id === tokenId
+						? { ...t, targetX, targetY, travelPath: undefined }
+						: t,
 				),
 			};
 		}),
 	setTokenTargetPositions: (moves) =>
 		set((state) => {
-			const byId = new Map<string, { x: number; y: number }>();
+			const byId = new Map<string, DragMove>();
 			for (const move of moves) {
 				// O ponteiro manda nos tokens que ele está arrastando.
 				if (isTokenDragged(state, move.tokenId)) continue;
-				byId.set(move.tokenId, { x: move.x, y: move.y });
+				byId.set(move.tokenId, move);
 			}
 			let changed = false;
 			const tokens = state.tokens.map((t) => {
 				const target = byId.get(t.id);
-				if (!target || (t.targetX === target.x && t.targetY === target.y)) {
+				if (
+					!target ||
+					(t.targetX === target.x && t.targetY === target.y && !target.path)
+				)
 					return t;
-				}
 				changed = true;
-				return { ...t, targetX: target.x, targetY: target.y };
+				return {
+					...t,
+					targetX: target.x,
+					targetY: target.y,
+					travelPath: target.path,
+				};
 			});
 			return changed ? { tokens } : state;
 		}),

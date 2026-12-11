@@ -7,6 +7,7 @@ import {
 	cursorBroadcastIntervalMs,
 	DRAG_BROADCAST_INTERVAL_MS,
 	dragBroadcastDue,
+	readDragBatch,
 } from "./drag-broadcast";
 import { tokenPose } from "./token-motion";
 import { remoteTokenPatch, tokenPatchIsNoop } from "./token-remote";
@@ -363,4 +364,27 @@ describe("tokenPatchIsNoop · eco que não muda nada", () => {
 	it("patch vazio é no-op", () => {
 		expect(tokenPatchIsNoop(local, {})).toBe(true);
 	});
+});
+
+it("transporta a rota animada, conserva-a no eco da posição e a descarta no próximo movimento", () => {
+	useVTTStore.getState().setTokens([{ ...base, x: 1, y: 1 }]);
+	const path = [
+		{ x: 1, y: 1 },
+		{ x: 1, y: 3 },
+		{ x: 4, y: 3 },
+	];
+	const moves = readDragBatch({
+		moves: [{ tokenId: base.id, x: 4, y: 3, path }],
+	});
+	expect(moves[0].path).toEqual(path);
+	expect(
+		readDragBatch({ moves: [{ tokenId: base.id, x: 5, y: 5, path }] })[0].path,
+	).toBeUndefined();
+	useVTTStore.getState().setTokenTargetPositions(moves);
+	useVTTStore.getState().updateToken(base.id, { x: 4, y: 3 });
+	expect(useVTTStore.getState().tokens[0].travelPath).toEqual(path);
+	useVTTStore
+		.getState()
+		.setTokenTargetPositions([{ tokenId: base.id, x: 9, y: 9 }]);
+	expect(useVTTStore.getState().tokens[0].travelPath).toBeUndefined();
 });

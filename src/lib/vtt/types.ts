@@ -86,6 +86,8 @@ export interface VTTToken {
 	y: number;
 	targetX?: number;
 	targetY?: number;
+	/** Pontos da animação da última rota. Não são persistidos na ficha. */
+	travelPath?: readonly { x: number; y: number }[];
 	sizeCells: number;
 	rotation: number;
 	hpCurrent?: number | null;
