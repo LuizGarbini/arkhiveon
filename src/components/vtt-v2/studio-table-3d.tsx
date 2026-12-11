@@ -47,6 +47,7 @@ import {
 } from "./studio-tactical-grid";
 import { mountTavernEnvironment } from "./studio-tavern-environment";
 import { studioMarqueeHits } from "./studio-token-marquee";
+import { mountStudioTokenMiniatures } from "./studio-token-miniature";
 import {
 	mountStudioTokenStatus,
 	studioElevationInWorld,
@@ -189,37 +190,10 @@ function mountBoard(
 	);
 	const mapGeometry = new THREE.PlaneGeometry(width, depth);
 	mapGeometry.rotateX(-Math.PI / 2);
-	const tokenGeometry = new THREE.CylinderGeometry(0.28, 0.32, 0.23, 20);
-	const turnGeometry = new THREE.RingGeometry(0.39, 0.44, 28);
-	turnGeometry.rotateX(-Math.PI / 2);
-	const turnMaterial = new THREE.MeshBasicMaterial({
-		color: "hsl(43, 96%, 73%)",
-		transparent: true,
-		opacity: 0.88,
-		depthWrite: false,
-	});
-	const targetMaterial = new THREE.MeshBasicMaterial({
-		color: "hsl(354, 92%, 73%)",
-		depthWrite: false,
-	});
 	const ground = new THREE.MeshStandardMaterial({
 		color: "hsl(0, 0%, 91%)",
 		roughness: 1,
 	});
-	const hero = new THREE.MeshStandardMaterial({
-		color: "hsl(271, 82%, 64%)",
-		emissive: "hsl(271, 58%, 23%)",
-	});
-	const enemy = new THREE.MeshStandardMaterial({
-		color: "hsl(14, 51%, 52%)",
-		roughness: 0.62,
-	});
-	const active = new THREE.MeshStandardMaterial({
-		color: "hsl(44, 85%, 73%)",
-		emissive: "hsl(34, 62%, 24%)",
-		roughness: 0.65,
-	});
-	const crest = new THREE.CapsuleGeometry(0.13, 0.32, 3, 12);
 	const floor = new THREE.Mesh(mapGeometry, ground);
 	floor.receiveShadow = true;
 	if (table.theme === "crypt") {
@@ -270,6 +244,8 @@ function mountBoard(
 	const furniture = table.furniture?.length
 		? mountStudioFurniture(scene, table.furniture, project, scale)
 		: null;
+	const miniatures = mountStudioTokenMiniatures(host);
+	const appearance = new Map<string, ReturnType<typeof miniatures.create>>();
 	const tokens = new Map<string, THREE.Group>();
 	const portraits = new Map<string, { url: string; sprite: THREE.Sprite }>();
 	const portraitLoader = new THREE.TextureLoader();
@@ -419,18 +395,27 @@ function mountBoard(
 		sprite.material.map?.dispose();
 		sprite.material.dispose();
 		portraits.delete(id);
+		const miniature = appearance.get(id);
+		if (miniature && !miniature.body.visible) {
+			miniature.body.visible = true;
+			renderer.shadowMap.needsUpdate = true;
+		}
 	}
 	function setPortrait(id: string, group: THREE.Group, url?: string) {
 		if (portraits.get(id)?.url === url) return;
 		removePortrait(id);
 		if (!url) return;
 		const sprite = new THREE.Sprite(
-			new THREE.SpriteMaterial({ depthWrite: false, toneMapped: false }),
+			new THREE.SpriteMaterial({
+				depthWrite: false,
+				toneMapped: false,
+				transparent: true,
+			}),
 		);
 		sprite.name = "token-portrait";
 		sprite.visible = false;
-		sprite.position.y = 0.63;
-		sprite.scale.setScalar(0.58);
+		sprite.position.y = 0.65;
+		sprite.scale.setScalar(0.78);
 		group.add(sprite);
 		portraits.set(id, { url, sprite });
 		portraitLoader.load(url, (source) => {
@@ -441,11 +426,25 @@ function mountBoard(
 			const image = source.image as HTMLImageElement;
 			const size = Math.min(image.width, image.height);
 			const canvas = document.createElement("canvas");
-			canvas.width = canvas.height = 128;
+			const resolution = 256;
+			const center = resolution / 2;
+			canvas.width = canvas.height = resolution;
 			const ctx = canvas.getContext("2d");
 			if (ctx && size > 0) {
+				const frame = ctx.createLinearGradient(0, 0, 210, 256);
+				frame.addColorStop(0, "hsl(39, 39%, 83%)");
+				frame.addColorStop(0.48, "hsl(29, 15%, 44%)");
+				frame.addColorStop(1, "hsl(212, 17%, 65%)");
 				ctx.beginPath();
-				ctx.arc(64, 64, 63, 0, Math.PI * 2);
+				ctx.arc(center, center, 126, 0, Math.PI * 2);
+				ctx.fillStyle = frame;
+				ctx.fill();
+				ctx.beginPath();
+				ctx.arc(center, center, 116, 0, Math.PI * 2);
+				ctx.fillStyle = "hsl(224, 23%, 11%)";
+				ctx.fill();
+				ctx.beginPath();
+				ctx.arc(center, center, 110, 0, Math.PI * 2);
 				ctx.clip();
 				ctx.drawImage(
 					image,
@@ -453,16 +452,21 @@ function mountBoard(
 					(image.height - size) / 2,
 					size,
 					size,
-					0,
-					0,
-					128,
-					128,
+					18,
+					18,
+					220,
+					220,
 				);
 				const map = new THREE.CanvasTexture(canvas);
 				map.colorSpace = THREE.SRGBColorSpace;
 				sprite.material.map = map;
 				sprite.material.needsUpdate = true;
 				sprite.visible = true;
+				const miniature = appearance.get(id);
+				if (miniature) {
+					miniature.body.visible = false;
+					renderer.shadowMap.needsUpdate = true;
+				}
 				renderLoop.invalidate();
 			}
 			source.dispose();
@@ -725,6 +729,7 @@ function mountBoard(
 				vitals.remove(id);
 				statuses.remove(id);
 				tokens.delete(id);
+				appearance.delete(id);
 				motion.delete(id);
 			}
 			for (const token of state.scene.tokens) {
@@ -737,26 +742,9 @@ function mountBoard(
 				if (!group) {
 					aimChanged = true;
 					shadowChanged = true;
-					group = new THREE.Group();
-					const base = new THREE.Mesh(tokenGeometry, hero);
-					base.name = "token-body";
-					base.position.y = 0.15;
-					base.castShadow = true;
-					const pawn = new THREE.Mesh(crest, hero);
-					pawn.name = "token-body";
-					pawn.position.y = 0.51;
-					pawn.castShadow = true;
-					group.add(base, pawn);
-					const ring = new THREE.Mesh(turnGeometry, turnMaterial);
-					ring.name = "turn-ring";
-					ring.position.y = 0.15;
-					const targetRing = new THREE.Mesh(turnGeometry, targetMaterial);
-					targetRing.name = "attack-target-ring";
-					targetRing.position.y = 0.16;
-					targetRing.scale.setScalar(1.28);
-					targetRing.raycast = () => {};
-					group.add(ring, targetRing);
-					group.userData.tokenId = token.id;
+					const miniature = miniatures.create(token.id);
+					appearance.set(token.id, miniature);
+					group = miniature.group;
 					tokens.set(token.id, group);
 					group.position.copy(destination);
 					scene.add(group);
@@ -804,23 +792,24 @@ function mountBoard(
 					shadowChanged = true;
 				}
 				setPortrait(token.id, group, token.portrait);
-				const selected =
-					typeof state.selected === "string"
-						? token.id === state.selected
-						: state.selected.includes(token.id);
-				const material = selected
-					? active
-					: token.id === "scout" || token.portrait
-						? hero
-						: enemy;
-				group.traverse((child) => {
-					if (child.name === "turn-ring")
-						child.visible = token.id === state.turnTokenId;
-					else if (child.name === "attack-target-ring")
-						child.visible = token.id === state.attackTargetId;
-					else if (child.name === "token-body" && child instanceof THREE.Mesh)
-						child.material = material;
-				});
+				const miniature = appearance.get(token.id);
+				if (miniature) {
+					miniatures.setFinish(
+						miniature,
+						Boolean(token.id === "scout" || token.portrait),
+					);
+					// Mantém os aros acima das pedras do piso até nos tokens pequenos.
+					const markerHeight = Math.max(0.044, 0.073 / size);
+					miniature.selected.position.y = markerHeight;
+					miniature.turn.position.y = markerHeight;
+					miniature.target.position.y = markerHeight;
+					miniature.selected.visible =
+						typeof state.selected === "string"
+							? token.id === state.selected
+							: state.selected.includes(token.id);
+					miniature.turn.visible = token.id === state.turnTokenId;
+					miniature.target.visible = token.id === state.attackTargetId;
+				}
 				statuses.updateConditions(token.id, group, token.conditions);
 				if (destination.y > 0) statuses.ensureElevationGuide(token.id, group);
 				vitals.update(
@@ -1101,9 +1090,9 @@ function mountBoard(
 				return;
 			}
 		}
-		const hit = ray.intersectObjects(
-			[...tokens.values()].filter((group) => group.visible),
-		)[0];
+		const hit = ray
+			.intersectObjects([...tokens.values()].filter((group) => group.visible))
+			.find(({ object }) => object.visible);
 		const hitId = hit?.object.parent?.userData.tokenId;
 		if (
 			hit &&
@@ -1246,17 +1235,10 @@ function mountBoard(
 			movePreview.dispose();
 			fog?.dispose();
 			for (const id of portraits.keys()) removePortrait(id);
+			miniatures.dispose();
 			[
 				mapGeometry,
-				tokenGeometry,
-				turnGeometry,
-				turnMaterial,
-				targetMaterial,
 				ground,
-				hero,
-				enemy,
-				active,
-				crest,
 				area.geometry,
 				area.material,
 				rim.geometry,
