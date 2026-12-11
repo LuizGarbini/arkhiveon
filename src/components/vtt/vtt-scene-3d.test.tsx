@@ -11,6 +11,7 @@ import type { StudioArea } from "@/components/vtt-v2/studio-areas";
 import type { StudioTableScene } from "@/components/vtt-v2/studio-table-model";
 import { useCombatStore } from "@/lib/vtt/combat-store";
 import type { VTTLightSource } from "@/lib/vtt/light-zones";
+import type { ActivePing } from "@/lib/vtt/ping-queue";
 import type { VTTScene, VTTToken } from "@/lib/vtt/types";
 import type { LightLevel } from "@/lib/vtt/vision";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
@@ -31,6 +32,7 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 		turnTokenId,
 		lights,
 		ambientLight,
+		pings,
 	}: {
 		scene: StudioTableScene;
 		onPoint: (point: { x: number; y: number }, pointerType?: string) => void;
@@ -40,6 +42,7 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 		turnTokenId: string | null;
 		lights?: readonly VTTLightSource[];
 		ambientLight?: LightLevel;
+		pings?: readonly ActivePing[];
 	}) => (
 		<>
 			<button type="button" onClick={() => onPoint({ x: 125, y: 125 })}>
@@ -69,6 +72,9 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 					.join(",")}
 			</output>
 			<output data-testid="turn">{turnTokenId}</output>
+			<output data-testid="pings">
+				{pings?.map(({ kind }) => kind).join(",")}
+			</output>
 			<output data-testid="campaign-lights">
 				{ambientLight}:
 				{lights?.map(({ id, level }) => `${id}=${level}`).join(",")}
@@ -507,4 +513,45 @@ it("marca a arandela na parede e só grava depois de confirmar", async () => {
 		"bright",
 	);
 	expect(useVTTStore.getState().selectedLightZoneId).toBe("saved-sconce");
+});
+
+it("publica pings da vista 3D e só destaca miniaturas visíveis", async () => {
+	useVTTStore.setState({
+		activeTool: "ping",
+		activeSceneId: scene.id,
+		pingKind: "highlight",
+		isGM: true,
+		tokens: [token, { ...token, id: "visitor", isHidden: true }],
+	});
+	const broadcast = vi.fn();
+	render(
+		<VTTScene3D
+			scene={scene}
+			userId="gm"
+			authorName="Ana"
+			avatars={new Map()}
+			characterOwners={[]}
+			onUpdateToken={vi.fn()}
+			onBroadcastMove={vi.fn()}
+			onBroadcastTemplate={vi.fn()}
+			onBroadcastPing={broadcast}
+		/>,
+	);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Miniatura visitante" }),
+	);
+	expect(broadcast).not.toHaveBeenCalled();
+	fireEvent.click(
+		screen.getByRole("button", { name: "Miniatura da Batedora" }),
+	);
+	expect(broadcast).toHaveBeenCalledWith(
+		expect.objectContaining({
+			kind: "highlight",
+			tokenId: "hero",
+			x: 150,
+			y: 150,
+		}),
+	);
+	expect(screen.getByTestId("pings").textContent).toBe("highlight");
+	expect(useVTTStore.getState().selectedTokenIds).toEqual([]);
 });

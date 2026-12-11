@@ -24,7 +24,12 @@ const mock = vi.hoisted(() => ({
 	}[],
 	rpc: [] as { args: unknown; resolve: (v: unknown) => void }[],
 	remoteScale: 1,
-	camera: { center: vi.fn(), zoomBy: vi.fn(), reframe: vi.fn() },
+	camera: {
+		center: vi.fn(),
+		zoomBy: vi.fn(),
+		reframe: vi.fn(),
+		pointOnScreen: vi.fn(),
+	},
 	fogBroadcast: vi.fn(),
 	fogPersistence: vi.fn(),
 	holdTokenRead: false,
@@ -34,6 +39,7 @@ const mock = vi.hoisted(() => ({
 	studioEnvironment: null as string | null,
 	remoteGrid: 70,
 	remoteFog: null as Record<string, unknown> | null,
+	receiveMasterPing: null as ((payload: unknown) => void) | null,
 	receiveScene: null as ((payload: unknown) => void) | null,
 }));
 vi.mock("@tanstack/react-router", () => ({
@@ -195,9 +201,15 @@ vi.mock("@/lib/supabase", () => ({
 				topic: name,
 				on: (
 					event: string,
-					filter: { table?: string },
+					filter: { table?: string; event?: string },
 					receive: (payload: unknown) => void,
 				) => {
+					if (
+						event === "broadcast" &&
+						filter.event === "ping" &&
+						name?.endsWith(":gm")
+					)
+						mock.receiveMasterPing = receive;
 					if (event === "postgres_changes" && filter.table === "vtt_scenes")
 						mock.receiveScene = receive;
 					return channel;
@@ -233,6 +245,9 @@ beforeEach(() => {
 	mock.remoteGrid = 70;
 	mock.remoteFog = null;
 	mock.receiveScene = null;
+	mock.receiveMasterPing = null;
+	mock.camera.center.mockClear();
+	mock.camera.pointOnScreen.mockReset();
 	useVTTStore.setState({
 		isGM: false,
 		scenes: [],
@@ -324,6 +339,65 @@ it("enquadra, aproxima, afasta e localiza miniaturas na câmera ativa", async ()
 	fireEvent.click(screen.getByRole("button", { name: "Localizar miniatura" }));
 	expect(mock.camera.center).toHaveBeenCalledOnce();
 	expect(useVTTStore.getState().viewport).not.toBe(viewport);
+});
+
+it("aplica o ping do mestre conforme o enquadramento 3D do jogador", async () => {
+	mock.viewer = true;
+	mock.mapImage = "https://example.com/map.webp";
+	render(
+		<ToastProvider>
+			<Page />
+		</ToastProvider>,
+	);
+	fireEvent.click(await screen.findByRole("button", { name: "Vista 3D" }));
+	await screen.findByText("Tabuleiro 3D de campanha");
+	act(() => useVTTStore.getState().setActiveTool("ping"));
+	expect(screen.getByText("Tabuleiro 3D de campanha")).toBeTruthy();
+	await waitFor(() => expect(mock.receiveMasterPing).toBeTypeOf("function"));
+
+	const viewport = useVTTStore.getState().viewport;
+	const receive = (id: string, kind: "focus" | "attention") =>
+		mock.receiveMasterPing?.({
+			type: "broadcast",
+			event: "ping",
+			payload: {
+				id,
+				kind,
+				x: 140,
+				y: 210,
+				userId: "owner",
+				timestamp: Date.now(),
+			},
+		});
+	const now = vi.spyOn(Date, "now");
+	try {
+		now.mockReturnValue(10_000);
+		mock.camera.pointOnScreen.mockReturnValue(true);
+		act(() => receive("visible", "attention"));
+		expect(mock.camera.pointOnScreen).toHaveBeenCalled();
+		expect(mock.camera.center).not.toHaveBeenCalled();
+
+		now.mockReturnValue(10_200);
+		mock.camera.pointOnScreen.mockReturnValue(false);
+		act(() => receive("offscreen", "attention"));
+		expect(mock.camera.center).toHaveBeenCalledOnce();
+
+		now.mockReturnValue(10_400);
+		mock.camera.pointOnScreen.mockReturnValue(true);
+		act(() => receive("everyone", "focus"));
+		expect(mock.camera.center.mock.calls).toEqual([
+			[{ x: 140, y: 210 }],
+			[{ x: 140, y: 210 }],
+		]);
+		expect(useVTTStore.getState().viewport).toBe(viewport);
+		expect(useVTTStore.getState().activePings.map(({ id }) => id)).toEqual([
+			"visible",
+			"offscreen",
+			"everyone",
+		]);
+	} finally {
+		now.mockRestore();
+	}
 });
 
 it("volta à planta quando a névoa é ativada pelo mestre durante a vista 3D", async () => {

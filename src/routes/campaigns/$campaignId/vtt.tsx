@@ -991,35 +991,39 @@ function VTTSession() {
 		| null
 	>(null);
 	pullCameraRef.current = (world, notice) => {
-		const from = useVTTStore.getState().viewport;
-		const screen = readPullScreen();
-		const reduced = prefersReducedMotion();
 		if (cameraAnimationRef.current !== null) {
 			cancelAnimationFrame(cameraAnimationRef.current);
 			cameraAnimationRef.current = null;
 		}
-		const apply = (elapsedMs: number) => {
-			useVTTStore.getState().setViewport(
-				resolveCameraPull({
-					from,
-					world,
-					screen,
-					elapsedMs,
-					reducedMotion: reduced,
-				}),
-			);
-		};
-		if (reduced) {
-			apply(CAMERA_PULL_MS);
+		if (camera3D.current) {
+			camera3D.current.center(world);
 		} else {
-			const startedAt = performance.now();
-			const step = (now: number) => {
-				const elapsed = now - startedAt;
-				apply(elapsed);
-				cameraAnimationRef.current =
-					elapsed < CAMERA_PULL_MS ? requestAnimationFrame(step) : null;
+			const from = useVTTStore.getState().viewport;
+			const screen = readPullScreen();
+			const reduced = prefersReducedMotion();
+			const apply = (elapsedMs: number) => {
+				useVTTStore.getState().setViewport(
+					resolveCameraPull({
+						from,
+						world,
+						screen,
+						elapsedMs,
+						reducedMotion: reduced,
+					}),
+				);
 			};
-			cameraAnimationRef.current = requestAnimationFrame(step);
+			if (reduced) {
+				apply(CAMERA_PULL_MS);
+			} else {
+				const startedAt = performance.now();
+				const step = (now: number) => {
+					const elapsed = now - startedAt;
+					apply(elapsed);
+					cameraAnimationRef.current =
+						elapsed < CAMERA_PULL_MS ? requestAnimationFrame(step) : null;
+				};
+				cameraAnimationRef.current = requestAnimationFrame(step);
+			}
 		}
 		showToast(
 			"info",
@@ -1055,6 +1059,8 @@ function VTTSession() {
 			explored: useExploredStore.getState,
 			roleSource: () => templateRoleRef.current,
 			readScreen: readVttCanvasScreen,
+			pointOnScreen: (point: { x: number; y: number }) =>
+				camera3D.current?.pointOnScreen(point),
 			playPing: playPingAudio,
 			pullCamera: (
 				world: { x: number; y: number },
@@ -2248,6 +2254,7 @@ function VTTSession() {
 		(activeTableTool === "select" ||
 			activeTableTool === "pan" ||
 			activeTableTool === "template" ||
+			activeTableTool === "ping" ||
 			canEditLightsIn3D);
 	const activeTokenForMenu =
 		tokens.find(
@@ -2335,7 +2342,7 @@ function VTTSession() {
 			<VTTRulerControls />
 			<VTTPinnedRuler />
 
-			<VTTPingControls />
+			<VTTPingControls in3D={Boolean(show3D)} />
 			<VTTPingWheel />
 			<VTTPingPicker />
 
@@ -2388,6 +2395,7 @@ function VTTSession() {
 					onUpdateToken={handleUpdateToken}
 					onBroadcastMove={handleBroadcastDragBatch}
 					onBroadcastTemplate={handleBroadcastTemplate}
+					onBroadcastPing={handleBroadcastPing}
 					tokenMenuId={boardTokenMenuId}
 					cameraRef={camera3D}
 				/>

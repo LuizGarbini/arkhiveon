@@ -201,6 +201,7 @@ export interface RoomInboundContext {
 		memberships: readonly TemplateMembership[];
 	};
 	readScreen: () => { width: number; height: number };
+	pointOnScreen?: (point: { x: number; y: number }) => boolean | undefined;
 	playPing: (now: number, kind: PingKind | undefined) => void;
 	pullCamera: (
 		world: { x: number; y: number },
@@ -387,6 +388,7 @@ export const roomBroadcastHandlers: {
 				viewport: state.viewport,
 				screen: ctx.readScreen(),
 				selfUserId: ctx.selfUserId,
+				pointOnScreen: ctx.pointOnScreen,
 			},
 		);
 		if (!received) return;

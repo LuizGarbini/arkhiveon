@@ -8,10 +8,12 @@ import {
 	useState,
 } from "react";
 import { Button } from "@/components/ui/button";
+import { showToast } from "@/components/ui/toast";
 import type { StudioArea } from "@/components/vtt-v2/studio-areas";
 import type { StudioCameraControls } from "@/components/vtt-v2/studio-table-3d";
 import { useRPGStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { playPingAudio } from "@/lib/vtt/audio";
 import {
 	campaign3DBoard,
 	campaign3DLights,
@@ -33,6 +35,8 @@ import {
 	canControlVTTToken,
 	type VTTCharacterOwner,
 } from "@/lib/vtt/permissions";
+import { allowedPingKind } from "@/lib/vtt/ping-kinds";
+import { highlightTarget } from "@/lib/vtt/ping-target";
 import { formatDistance, measureRulerPath } from "@/lib/vtt/ruler-path";
 import { StatusIcon } from "@/lib/vtt/status-icons";
 import {
@@ -40,7 +44,7 @@ import {
 	templatePolygon,
 	type VTTSpellTemplate,
 } from "@/lib/vtt/template-math";
-import type { VTTScene, VTTToken } from "@/lib/vtt/types";
+import type { VTTPingEvent, VTTScene, VTTToken } from "@/lib/vtt/types";
 import { toLightLevel } from "@/lib/vtt/vision";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { toggleDoor } from "@/lib/vtt/wall-sync";
@@ -83,6 +87,7 @@ export function VTTScene3D({
 	onUpdateToken,
 	onBroadcastMove,
 	onBroadcastTemplate,
+	onBroadcastPing,
 	tokenMenuId,
 	cameraRef,
 }: {
@@ -94,9 +99,11 @@ export function VTTScene3D({
 	onUpdateToken: (id: string, values: Partial<VTTToken>) => Promise<boolean>;
 	onBroadcastMove: (moves: DragMove[]) => void;
 	onBroadcastTemplate: (template: VTTSpellTemplate, placed: true) => void;
+	onBroadcastPing?: (ping: VTTPingEvent) => void;
 	tokenMenuId?: string;
 	cameraRef?: RefObject<StudioCameraControls | null>;
 }) {
+	const pings = useVTTStore((state) => state.activePings);
 	const walls = useVTTStore((state) => state.walls);
 	const lightZones = useVTTStore((state) => state.lightZones);
 	const wallsReady = useVTTStore((state) => state.wallsStatus === "ready");
@@ -369,9 +376,69 @@ export function VTTScene3D({
 		setMessage("");
 	}
 
+	function pingPoint(point: WallPoint, hitTokenId?: string) {
+		const view = useVTTStore.getState();
+		if (!layout || view.activeSceneId !== scene.id) return;
+		if (
+			point.x < 0 ||
+			point.x > layout.width ||
+			point.y < layout.top ||
+			point.y > layout.bottom
+		)
+			return;
+		const kind = allowedPingKind(view.pingKind, view.isGM || view.isCoGM);
+		const eligible =
+			kind === "highlight"
+				? displayTokens.filter((token) => !token.viewerHidden)
+				: [];
+		const targetId =
+			kind === "highlight"
+				? (hitTokenId ??
+					highlightTarget(
+						point,
+						eligible.map(({ id, point, sizeCells }) => ({
+							id,
+							...point,
+							sizeCells: sizeCells ?? 1,
+						})),
+						scene.gridSize,
+						view.selectedTokenIds,
+					))
+				: null;
+		const target = eligible.find(({ id }) => id === targetId);
+		if (kind === "highlight" && !target) {
+			showToast("info", {
+				title: "Escolha uma miniatura visível",
+				description:
+					"Aponte para a miniatura ou selecione-a antes de destacar.",
+			});
+			return;
+		}
+		const now = Date.now();
+		const ping = view.addPing(
+			{
+				...(target?.point ?? point),
+				kind,
+				tokenId: target?.id,
+				userId: userId ?? "self",
+				userName: authorName || (view.isGM ? "Mestre" : "Jogador"),
+				color: view.userColor,
+				timestamp: now,
+			},
+			now,
+		);
+		if (!ping) return;
+		playPingAudio(now, kind);
+		onBroadcastPing?.(ping);
+	}
+
 	function choosePoint(point: WallPoint, pointerType?: string) {
 		const view = useVTTStore.getState();
 		if (view.activeSceneId !== scene.id) return;
+		if (view.activeTool === "ping") {
+			pingPoint(point);
+			return;
+		}
 		if (view.activeTool === "light") {
 			lightTool.choosePoint(point);
 			return;
@@ -504,6 +571,7 @@ export function VTTScene3D({
 			>
 				<Board
 					cameraRef={cameraRef}
+					pings={pings}
 					panMode={tool === "pan"}
 					scene={{ ...layout, tokens: displayTokens }}
 					selected={selected}
@@ -528,9 +596,12 @@ export function VTTScene3D({
 					}
 					onToken={(id) => {
 						const live = useVTTStore.getState().activeTool;
-						if (live === "template" || live === "light") {
+						if (live === "template" || live === "light" || live === "ping") {
 							const token = displayTokens.find((item) => item.id === id);
-							if (token) choosePoint(token.point);
+							if (token) {
+								if (live === "ping") pingPoint(token.point, id);
+								else choosePoint(token.point);
+							}
 							return;
 						}
 						selectToken(id);
@@ -696,12 +767,14 @@ export function VTTScene3D({
 					) : null}
 				</div>
 			) : (
-				<output className="pointer-events-none absolute inset-x-12 bottom-[4.25rem] z-10 mx-auto w-fit max-w-[calc(100%-6rem)] rounded-lg bg-background/90 px-3 py-2 text-center text-xs text-muted-foreground">
-					{message ||
-						(active && tool === "select"
-							? active.name
-							: "Arraste para girar a câmera. Toque num token para selecionar.")}
-				</output>
+				tool !== "ping" && (
+					<output className="pointer-events-none absolute inset-x-12 bottom-[4.25rem] z-10 mx-auto w-fit max-w-[calc(100%-6rem)] rounded-lg bg-background/90 px-3 py-2 text-center text-xs text-muted-foreground">
+						{message ||
+							(tool === "pan"
+								? "Arraste para mover a câmera."
+								: "Arraste para girar a câmera. Toque num token para selecionar.")}
+					</output>
+				)
 			)}
 		</>
 	);

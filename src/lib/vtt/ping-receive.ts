@@ -28,6 +28,8 @@ export interface PingReceiverView {
 	screen: { width: number; height: number };
 	/** Quem está nesta tela. O ping da própria pessoa não move a câmera dela. */
 	selfUserId?: string | null;
+	/** A vista 3D projeta o mundo para a tela pela câmera em uso. */
+	pointOnScreen?: (point: { x: number; y: number }) => boolean | undefined;
 }
 
 export interface AcceptedPing {
@@ -46,6 +48,8 @@ function attentionIsOffScreen(
 	world: { x: number; y: number },
 	view: PingReceiverView,
 ): boolean {
+	const inView = view.pointOnScreen?.(world);
+	if (inView !== undefined) return !inView;
 	const { screen, viewport } = view;
 	if (!(screen.width > 0) || !(screen.height > 0) || !(viewport.scale > 0)) {
 		return false;

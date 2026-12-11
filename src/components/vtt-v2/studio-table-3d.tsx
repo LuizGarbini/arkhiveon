@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { cn } from "@/lib/utils";
 import type { VTTLightSource } from "@/lib/vtt/light-zones";
+import type { ActivePing } from "@/lib/vtt/ping-queue";
 import type { LightLevel } from "@/lib/vtt/vision";
 import type { VTTWall, WallPoint } from "@/lib/vtt/walls";
 import { mountStudioAreas, type StudioArea } from "./studio-areas";
@@ -12,6 +13,7 @@ import {
 	mountStudioMovePreview,
 	type StudioMovePreview,
 } from "./studio-move-preview";
+import { insideCamera, mountStudioPings } from "./studio-pings";
 import { mountStudioSceneLights } from "./studio-scene-lights";
 import type { StudioTableScene } from "./studio-table-model";
 import { mountTavernEnvironment } from "./studio-tavern-environment";
@@ -29,6 +31,7 @@ export type StudioCameraControls = {
 	zoomBy: (factor: number) => void;
 	reframe: () => void;
 	center: (point: WallPoint) => void;
+	pointOnScreen: (point: WallPoint) => boolean;
 };
 
 type BoardState = {
@@ -48,6 +51,7 @@ type BoardState = {
 	className?: string;
 	cameraRef?: RefObject<StudioCameraControls | null>;
 	panMode?: boolean;
+	pings?: readonly ActivePing[];
 };
 type CameraPose = {
 	position: THREE.Vector3;
@@ -296,10 +300,19 @@ function mountBoard(
 			flash.intensity = 0;
 		}
 	}
+	const pings = mountStudioPings(host, camera, (ping) => {
+		if (ping.kind !== "highlight") return project(ping).setY(0.12);
+		const group = ping.tokenId ? tokens.get(ping.tokenId) : undefined;
+		if (!group?.visible) return null;
+		const position = group.position.clone();
+		position.y += group.scale.y * 0.9;
+		return position;
+	});
 	function paint() {
 		if (!disposed) {
 			statuses.syncElevation();
 			renderer.render(scene, camera);
+			pings.paint();
 		}
 	}
 	const towardCamera = new THREE.Vector3();
@@ -463,6 +476,7 @@ function mountBoard(
 		controls.touches.ONE = state.panMode ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
 		const previousWalls = current?.scene.walls;
 		const oldCue = current?.cue;
+		if (state.pings !== current?.pings) pings.update(state.pings ?? []);
 		if (state.lights !== current?.lights || state.scene.walls !== previousWalls)
 			sceneLights.update(
 				state.lights ?? [],
@@ -730,6 +744,10 @@ function mountBoard(
 			camera.updateProjectionMatrix();
 			if (!controls.update()) paintCutaway();
 		},
+		pointOnScreen(point) {
+			camera.updateMatrixWorld();
+			return insideCamera(project(point).project(camera));
+		},
 		center(point) {
 			const target = project(point);
 			camera.position.add(target.clone().sub(controls.target));
@@ -760,6 +778,7 @@ function mountBoard(
 			renderer.domElement.removeEventListener("pointercancel", pointerCancel);
 			environment?.dispose();
 			studioAreas.dispose();
+			pings.dispose();
 			sceneLights.dispose();
 			vitals.dispose();
 			statuses.dispose();
@@ -864,7 +883,7 @@ export default function StudioTable3D(state: BoardState) {
 		<div
 			ref={host}
 			className={cn(
-				"h-[clamp(15rem,50dvh,35rem)] overflow-hidden rounded-xl border border-border/70 bg-background",
+				"relative h-[clamp(15rem,50dvh,35rem)] overflow-hidden rounded-xl border border-border/70 bg-background",
 				state.className,
 			)}
 			role="img"
