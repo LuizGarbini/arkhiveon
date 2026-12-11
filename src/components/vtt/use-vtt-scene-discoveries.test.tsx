@@ -11,7 +11,10 @@ import {
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useRPGStore } from "@/lib/store";
 import type { Character } from "@/lib/store/types";
-import type { PlayerDiscovery } from "@/lib/vtt/discovery-sync";
+import type {
+	PlayerDiscovery,
+	SceneDiscoveryRow,
+} from "@/lib/vtt/discovery-sync";
 import type { VTTFogPath, VTTScene, VTTToken } from "@/lib/vtt/types";
 import type { VisionSource } from "@/lib/vtt/vision";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
@@ -193,6 +196,74 @@ it("salva no ponto marcado as configurações e o conteúdo privado do mestre", 
 			}),
 		),
 	);
+});
+
+it("edita pelo mapa privado e salva a nova posição mantendo o mesmo registro", async () => {
+	const row = {
+		id: entry.id,
+		scene_id: scene.id,
+		label: entry.label,
+		hint: entry.hint,
+		skill: entry.skill,
+		title: "Bilhete",
+		body: "A vigia tem a chave.",
+		difficulty: 14,
+		radius_cells: 2,
+		kind: "letter",
+		x_ratio: 0.2,
+		y_ratio: 0.3,
+		trap_consequence: null,
+		reward_name: null,
+		reward_quantity: 1,
+	} satisfies Omit<SceneDiscoveryRow, "created_at">;
+	api.staff.mockResolvedValue([row]);
+	api.player.mockResolvedValue([]);
+	api.save.mockImplementation(async (draft) => {
+		api.staff.mockResolvedValue([{ ...row, ...draft }]);
+		return draft;
+	});
+	const { rerender } = render(<Board staff />);
+	fireEvent.click(screen.getByRole("button", { name: "Pistas da cena" }));
+	const show = await screen.findByRole("button", {
+		name: "Mostrar pistas no mapa",
+	});
+	expect(screen.queryByRole("button", { name: /Editar Baú/ })).toBeNull();
+	fireEvent.click(show);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Editar Baú 400,300" }),
+	);
+	const firstEdit = await screen.findByRole("dialog", { name: "Editar pista" });
+	expect(within(firstEdit).getByDisplayValue(row.body)).toBeTruthy();
+	fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+	fireEvent.click(screen.getByRole("button", { name: "Pistas da cena" }));
+	fireEvent.click(await screen.findByRole("button", { name: "Mover Baú" }));
+	expect(screen.queryByRole("button", { name: /Editar Baú/ })).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "Marcar no mapa" }));
+	const move = await screen.findByRole("dialog", { name: "Editar pista" });
+	expect(api.save).not.toHaveBeenCalled();
+	expect(within(move).getByDisplayValue(row.body)).toBeTruthy();
+	fireEvent.click(within(move).getByRole("button", { name: "Salvar pista" }));
+	await waitFor(() =>
+		expect(api.save).toHaveBeenCalledWith(
+			expect.objectContaining({
+				id: row.id,
+				body: row.body,
+				difficulty: row.difficulty,
+				x_ratio: 0.25,
+				y_ratio: 0.52,
+			}),
+		),
+	);
+	expect(
+		await screen.findByRole("button", { name: "Editar Baú 500,520" }),
+	).toBeTruthy();
+
+	rerender(<Board />);
+	await waitFor(() => expect(api.player).toHaveBeenCalled());
+	expect(screen.queryByRole("button", { name: /Editar Baú/ })).toBeNull();
+	expect(screen.queryByRole("button", { name: "Pistas da cena" })).toBeNull();
 });
 
 it("abre apenas a pista retornada para o token e aguarda o dado digital antes de mostrar a carta", async () => {

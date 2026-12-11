@@ -324,10 +324,16 @@ export function VTTScene3D({
 		selectTool: tool === "select" && !passages.isPlacing,
 	});
 	const markers = useMemo(() => {
+		if (discoveries.isPlacing || passages.isPlacing) return [];
 		if (!discoveries.markers.length) return passages.markers;
 		if (!passages.markers.length) return discoveries.markers;
 		return [...discoveries.markers, ...passages.markers];
-	}, [discoveries.markers, passages.markers]);
+	}, [
+		discoveries.isPlacing,
+		discoveries.markers,
+		passages.isPlacing,
+		passages.markers,
+	]);
 	const openChests = useMemo(
 		() =>
 			discoveries.openChestPoints?.map(({ x, y }) => ({

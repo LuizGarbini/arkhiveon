@@ -69,7 +69,10 @@ export function useVTTSceneDiscoveries({
 		useState<readonly WallPoint[]>();
 	const [data, setData] = useState<ReadState | null>(null);
 	const [libraryOpen, setLibraryOpen] = useState(false);
-	const [placing, setPlacing] = useState(false);
+	const [showStaffMarkers, setShowStaffMarkers] = useState(false);
+	const [placing, setPlacing] = useState<"new" | SceneDiscoveryRow | null>(
+		null,
+	);
 	const [editor, setEditor] = useState<EditorState | null>(null);
 	const [inspection, setInspection] = useState<PlayerDiscovery | null>(null);
 	const tokenId = staff ? undefined : token?.id;
@@ -185,13 +188,13 @@ export function useVTTSceneDiscoveries({
 	useEffect(() => {
 		if (!placing) return;
 		const cancel = (event: KeyboardEvent) => {
-			if (event.key === "Escape") setPlacing(false);
+			if (event.key === "Escape") setPlacing(null);
 		};
 		window.addEventListener("keydown", cancel);
 		return () => window.removeEventListener("keydown", cancel);
 	}, [placing]);
 
-	const isPlacing = enabled && staff && placing && selectTool;
+	const isPlacing = enabled && staff && Boolean(placing) && selectTool;
 	const width = scene.width * scene.mapScale;
 	const height = scene.height * scene.mapScale;
 	const savedPlayer = data?.player ?? [];
@@ -215,25 +218,43 @@ export function useVTTSceneDiscoveries({
 			)
 		);
 	};
-	const markers: StudioDiscoveryMarker[] = available
-		? savedPlayer.flatMap((entry) =>
-				entry.position && canSeeDiscovery(entry.position)
-					? [
-							{
-								id: entry.id,
-								point: worldPoint(entry.position),
-								label: entry.card
-									? `Reabrir ${entry.card.title}`
-									: `Inspecionar ${entry.label}`,
-								onInspect: () => inspect(entry),
-							},
-						]
-					: [],
-			)
-		: [];
+	function edit(row: SceneDiscoveryRow) {
+		setEditor({ id: row.id, x: row.x_ratio, y: row.y_ratio, current: row });
+	}
+
+	function playerMarkers(): StudioDiscoveryMarker[] {
+		return savedPlayer.flatMap((entry) =>
+			entry.position && canSeeDiscovery(entry.position)
+				? [
+						{
+							id: entry.id,
+							point: worldPoint(entry.position),
+							label: entry.card
+								? `Reabrir ${entry.card.title}`
+								: `Inspecionar ${entry.label}`,
+							onInspect: () => inspect(entry),
+						},
+					]
+				: [],
+		);
+	}
+
+	const markers =
+		!available || isPlacing
+			? []
+			: staff
+				? showStaffMarkers
+					? data.staff.map((row) => ({
+							id: row.id,
+							point: worldPoint({ x: row.x_ratio, y: row.y_ratio }),
+							label: `Editar ${row.label}`,
+							onInspect: () => edit(row),
+						}))
+					: []
+				: playerMarkers();
 
 	function place(point: WallPoint) {
-		if (!isPlacing) return false;
+		if (!isPlacing || !placing) return false;
 		if (point.x < 0 || point.y < 0 || point.x > width || point.y > height)
 			return true;
 		let nearest = Infinity;
@@ -252,9 +273,10 @@ export function useVTTSceneDiscoveries({
 				anchor = object;
 			}
 		}
-		setPlacing(false);
+		setPlacing(null);
 		setEditor({
-			id: crypto.randomUUID(),
+			id: placing === "new" ? crypto.randomUUID() : placing.id,
+			current: placing === "new" ? undefined : placing,
 			x: anchor?.point.x ?? point.x / width,
 			y: anchor?.point.y ?? point.y / height,
 			suggestedLabel: anchor
@@ -280,28 +302,42 @@ export function useVTTSceneDiscoveries({
 		enabled && data?.status !== "missing" ? (
 			<>
 				{(staff || found.length > 0) && selectTool && !isPlacing && (
-					<Button
-						type="button"
-						variant="secondary"
-						size="touch"
-						className="absolute right-3 bottom-[9.75rem] z-30"
-						onClick={() => setLibraryOpen(true)}
-					>
-						{staff ? "Pistas da cena" : `${archiveLabel} (${found.length})`}
-					</Button>
+					<div className="absolute right-3 bottom-[9.75rem] z-30 flex max-w-[calc(100%-1.5rem)] flex-wrap justify-end gap-2">
+						{staff && showStaffMarkers && (
+							<Button
+								type="button"
+								variant="secondary"
+								size="touch"
+								onClick={() => setShowStaffMarkers(false)}
+							>
+								Ocultar pistas no mapa
+							</Button>
+						)}
+						<Button
+							type="button"
+							variant="secondary"
+							size="touch"
+							onClick={() => setLibraryOpen(true)}
+						>
+							{staff ? "Pistas da cena" : `${archiveLabel} (${found.length})`}
+						</Button>
+					</div>
 				)}
 				{isPlacing && (
 					<div className="absolute right-3 bottom-[9.75rem] z-30 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card p-2">
 						<output className="px-2 text-sm">
-							{scene.studioFurniture?.length
-								? "Marque a pista no mapa. Toque em um objeto para encaixá-la."
+							{placing !== "new" && placing
+								? `Marque a nova posição de ${placing.label}.`
 								: "Marque a posição da pista no mapa."}
+							{scene.studioFurniture?.length
+								? " Toque em um objeto para encaixá-la."
+								: ""}
 						</output>
 						<Button
 							type="button"
 							variant="ghost"
 							size="touch"
-							onClick={() => setPlacing(false)}
+							onClick={() => setPlacing(null)}
 						>
 							Cancelar
 						</Button>
@@ -331,20 +367,15 @@ export function useVTTSceneDiscoveries({
 									{data.staff.length > 0 && (
 										<ul className="space-y-1">
 											{data.staff.map((row) => (
-												<li key={row.id}>
+												<li key={row.id} className="flex items-center gap-1">
 													<Button
 														type="button"
 														variant="ghost"
 														size="touch"
-														className="w-full justify-between"
+														className="min-w-0 flex-1 justify-between"
 														onClick={() => {
 															setLibraryOpen(false);
-															setEditor({
-																id: row.id,
-																x: row.x_ratio,
-																y: row.y_ratio,
-																current: row,
-															});
+															edit(row);
 														}}
 													>
 														<span className="truncate">{row.label}</span>
@@ -353,20 +384,47 @@ export function useVTTSceneDiscoveries({
 															CD {row.difficulty}
 														</span>
 													</Button>
+													<Button
+														type="button"
+														variant="ghost"
+														size="touch"
+														aria-label={`Mover ${row.label}`}
+														onClick={() => {
+															setLibraryOpen(false);
+															setPlacing(row);
+														}}
+													>
+														Mover
+													</Button>
 												</li>
 											))}
 										</ul>
 									)}
-									<Button
-										type="button"
-										size="touch"
-										onClick={() => {
-											setLibraryOpen(false);
-											setPlacing(true);
-										}}
-									>
-										Posicionar pista
-									</Button>
+									<div className="flex flex-wrap gap-2">
+										<Button
+											type="button"
+											size="touch"
+											onClick={() => {
+												setLibraryOpen(false);
+												setPlacing("new");
+											}}
+										>
+											Posicionar pista
+										</Button>
+										{data.staff.length > 0 && !showStaffMarkers && (
+											<Button
+												type="button"
+												variant="secondary"
+												size="touch"
+												onClick={() => {
+													setLibraryOpen(false);
+													setShowStaffMarkers(true);
+												}}
+											>
+												Mostrar pistas no mapa
+											</Button>
+										)}
+									</div>
 								</>
 							)}
 							{!staff &&
