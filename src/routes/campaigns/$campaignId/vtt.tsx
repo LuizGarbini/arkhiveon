@@ -46,6 +46,7 @@ import { VTTTokenStatusTooltip } from "@/components/vtt/vtt-token-status-tooltip
 import { VTTToolbar } from "@/components/vtt/vtt-toolbar";
 import { VTTWallControls } from "@/components/vtt/vtt-wall-controls";
 import { VTTZoomControls } from "@/components/vtt/vtt-zoom-controls";
+import type { StudioCameraControls } from "@/components/vtt-v2/studio-table-3d";
 import { resolveTablePhoto } from "@/lib/account/table-photo";
 import { fetchMesaPilotEnabled } from "@/lib/ai-mesa/client";
 import { canUseMesaAssistant } from "@/lib/ai-mesa/gate";
@@ -207,6 +208,7 @@ function VTTSession() {
 				pendingStudioDraft(campaignId)),
 	);
 	const [sceneIn3D, setSceneIn3D] = useState<string | null>(null);
+	const camera3D = useRef<StudioCameraControls | null>(null);
 	const activeTableTool = useVTTStore((s) => s.activeTool);
 	const lightDrawShape = useVTTStore((s) => s.lightDrawShape);
 	function closeStudioImport() {
@@ -1351,6 +1353,10 @@ function VTTSession() {
 	// Focus camera on coordinate
 	const handleFocusPoint = useCallback(
 		(worldX: number, worldY: number) => {
+			if (camera3D.current) {
+				camera3D.current.center({ x: worldX, y: worldY });
+				return;
+			}
 			const screenCenterX = window.innerWidth / 2;
 			const screenCenterY = window.innerHeight / 2;
 			setViewport({
@@ -2383,6 +2389,7 @@ function VTTSession() {
 					onBroadcastMove={handleBroadcastDragBatch}
 					onBroadcastTemplate={handleBroadcastTemplate}
 					tokenMenuId={boardTokenMenuId}
+					cameraRef={camera3D}
 				/>
 			) : currentActiveScene ? (
 				<VTTCanvas
@@ -2485,6 +2492,7 @@ function VTTSession() {
 						canUse3D && currentActiveScene && !loadError && !mobileSheetOpen
 							? {
 									active: Boolean(show3D),
+									camera: camera3D,
 									onToggle: () => {
 										const state = useVTTStore.getState();
 										state.setActiveTokenIdForMenu(null);

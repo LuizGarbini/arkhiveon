@@ -1,5 +1,7 @@
 import { Maximize, Minus, Plus } from "lucide-react";
+import type { RefObject } from "react";
 import { Button } from "@/components/ui/button";
+import type { StudioCameraControls } from "@/components/vtt-v2/studio-table-3d";
 import { cn } from "@/lib/utils";
 import { ZOOM_ABOVE_GRID_BAR_CLASS } from "@/lib/vtt/grid-bar-layout";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
@@ -7,7 +9,11 @@ import { useVTTStore } from "@/lib/vtt/vtt-store";
 export function VTTZoomControls({
 	view3D,
 }: {
-	view3D?: { active: boolean; onToggle: () => void };
+	view3D?: {
+		active: boolean;
+		camera: RefObject<StudioCameraControls | null>;
+		onToggle: () => void;
+	};
 }) {
 	const viewport = useVTTStore((s) => s.viewport);
 	const setViewport = useVTTStore((s) => s.setViewport);
@@ -17,7 +23,15 @@ export function VTTZoomControls({
 	// 390 px: com a barra do grid aberta, o zoom sobe para ficar acima dela.
 	const gridBarOpen = useVTTStore((s) => s.isGM && s.showGridSettings);
 	const gridMoreOpen = useVTTStore((s) => s.gridMoreOpen);
-	const zoom = (scale: number) => {
+	const orbit = view3D?.active ? view3D.camera : null;
+	const zoom = (factor: number) => {
+		if (orbit) {
+			orbit.current?.zoomBy(factor);
+			return;
+		}
+		zoomTo(viewport.scale * factor);
+	};
+	const zoomTo = (scale: number) => {
 		const x = window.innerWidth / 2;
 		const y = window.innerHeight / 2;
 		const next = Math.min(5, Math.max(0.1, scale));
@@ -28,6 +42,10 @@ export function VTTZoomControls({
 		});
 	};
 	const fit = () => {
+		if (orbit) {
+			orbit.current?.reframe();
+			return;
+		}
 		if (!scene) return;
 		const width = window.innerWidth - 100;
 		const height = Math.max(100, window.innerHeight - 220);
@@ -54,46 +72,44 @@ export function VTTZoomControls({
 							ZOOM_ABOVE_GRID_BAR_CLASS[gridMoreOpen ? "open" : "closed"],
 					)}
 				>
-					{!view3D?.active && (
-						<>
-							<button
-								type="button"
-								className={button}
-								onClick={fit}
-								title="Enquadrar mapa"
-								aria-label="Enquadrar mapa"
-							>
-								<Maximize className="size-4" />
-							</button>
-							<span aria-hidden className="mx-0.5 h-6 w-px bg-border" />
-							<button
-								type="button"
-								className={button}
-								onClick={() => zoom(viewport.scale * 0.8)}
-								title="Diminuir Zoom"
-								aria-label="Diminuir zoom"
-							>
-								<Minus className="size-4" />
-							</button>
-							<button
-								type="button"
-								className="h-11 min-w-14 rounded-xl px-2 text-xs font-medium tabular-nums text-foreground transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary [@media(hover:hover)]:hover:bg-accent"
-								onClick={() => zoom(1)}
-								title="Redefinir Zoom para 100%"
-							>
-								{Math.round(viewport.scale * 100)}%
-							</button>
-							<button
-								type="button"
-								className={button}
-								onClick={() => zoom(viewport.scale * 1.25)}
-								title="Aumentar Zoom"
-								aria-label="Aumentar zoom"
-							>
-								<Plus className="size-4" />
-							</button>
-						</>
+					<button
+						type="button"
+						className={button}
+						onClick={fit}
+						title={orbit ? "Enquadrar cena 3D" : "Enquadrar mapa"}
+						aria-label={orbit ? "Enquadrar cena 3D" : "Enquadrar mapa"}
+					>
+						<Maximize className="size-4" />
+					</button>
+					<span aria-hidden className="mx-0.5 h-6 w-px bg-border" />
+					<button
+						type="button"
+						className={button}
+						onClick={() => zoom(0.8)}
+						title={orbit ? "Diminuir zoom 3D" : "Diminuir zoom"}
+						aria-label={orbit ? "Diminuir zoom 3D" : "Diminuir zoom"}
+					>
+						<Minus className="size-4" />
+					</button>
+					{!orbit && (
+						<button
+							type="button"
+							className="h-11 min-w-14 rounded-xl px-2 text-xs font-medium tabular-nums text-foreground transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary [@media(hover:hover)]:hover:bg-accent"
+							onClick={() => zoomTo(1)}
+							title="Redefinir Zoom para 100%"
+						>
+							{Math.round(viewport.scale * 100)}%
+						</button>
 					)}
+					<button
+						type="button"
+						className={button}
+						onClick={() => zoom(1.25)}
+						title={orbit ? "Aumentar zoom 3D" : "Aumentar zoom"}
+						aria-label={orbit ? "Aumentar zoom 3D" : "Aumentar zoom"}
+					>
+						<Plus className="size-4" />
+					</button>
 					{view3D && (
 						<Button
 							type="button"

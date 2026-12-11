@@ -1,5 +1,6 @@
 import {
 	lazy,
+	type RefObject,
 	Suspense,
 	useCallback,
 	useEffect,
@@ -8,6 +9,7 @@ import {
 } from "react";
 import { Button } from "@/components/ui/button";
 import type { StudioArea } from "@/components/vtt-v2/studio-areas";
+import type { StudioCameraControls } from "@/components/vtt-v2/studio-table-3d";
 import { useRPGStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import {
@@ -82,6 +84,7 @@ export function VTTScene3D({
 	onBroadcastMove,
 	onBroadcastTemplate,
 	tokenMenuId,
+	cameraRef,
 }: {
 	scene: VTTScene;
 	userId?: string;
@@ -92,6 +95,7 @@ export function VTTScene3D({
 	onBroadcastMove: (moves: DragMove[]) => void;
 	onBroadcastTemplate: (template: VTTSpellTemplate, placed: true) => void;
 	tokenMenuId?: string;
+	cameraRef?: RefObject<StudioCameraControls | null>;
 }) {
 	const walls = useVTTStore((state) => state.walls);
 	const lightZones = useVTTStore((state) => state.lightZones);
@@ -499,6 +503,8 @@ export function VTTScene3D({
 				}
 			>
 				<Board
+					cameraRef={cameraRef}
+					panMode={tool === "pan"}
 					scene={{ ...layout, tokens: displayTokens }}
 					selected={selected}
 					turnTokenId={turnTokenId}

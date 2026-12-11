@@ -7,9 +7,10 @@ import {
 	screen,
 	waitFor,
 } from "@testing-library/react";
-import type { ComponentType } from "react";
+import { type ComponentType, type RefObject, useLayoutEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "@/components/ui/toast";
+import type { StudioCameraControls } from "@/components/vtt-v2/studio-table-3d";
 import type { StudioTableScene } from "@/components/vtt-v2/studio-table-model";
 import { useVTTStore } from "./vtt-store";
 
@@ -23,6 +24,7 @@ const mock = vi.hoisted(() => ({
 	}[],
 	rpc: [] as { args: unknown; resolve: (v: unknown) => void }[],
 	remoteScale: 1,
+	camera: { center: vi.fn(), zoomBy: vi.fn(), reframe: vi.fn() },
 	fogBroadcast: vi.fn(),
 	fogPersistence: vi.fn(),
 	holdTokenRead: false,
@@ -51,9 +53,27 @@ const viewerCampaigns = [
 ];
 vi.mock("@/components/vtt/vtt-canvas", () => ({ VTTCanvas: () => null }));
 vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
-	default: ({ scene }: { scene: StudioTableScene }) => (
-		<output data-environment={scene.theme}>Tabuleiro 3D de campanha</output>
-	),
+	default: ({
+		scene,
+		cameraRef,
+		panMode,
+	}: {
+		scene: StudioTableScene;
+		cameraRef: RefObject<StudioCameraControls | null>;
+		panMode: boolean;
+	}) => {
+		useLayoutEffect(() => {
+			cameraRef.current = mock.camera;
+			return () => {
+				cameraRef.current = null;
+			};
+		}, [cameraRef]);
+		return (
+			<output data-environment={scene.theme} data-pan-mode={panMode}>
+				Tabuleiro 3D de campanha
+			</output>
+		);
+	},
 }));
 vi.mock("@/components/vtt/vtt-ai-chat", () => ({ VTTAiChat: () => null }));
 vi.mock("@/components/vtt/vtt-combat-panel", () => ({
@@ -64,7 +84,15 @@ vi.mock("@/components/vtt/vtt-feed-panel", () => ({
 }));
 vi.mock("@/components/vtt/vtt-journal", () => ({ VTTJournal: () => null }));
 vi.mock("@/components/vtt/vtt-roster-drawer", () => ({
-	VTTRosterDrawer: () => null,
+	VTTRosterDrawer: ({
+		onFocusPoint,
+	}: {
+		onFocusPoint: (x: number, y: number) => void;
+	}) => (
+		<button type="button" onClick={() => onFocusPoint(140, 210)}>
+			Localizar miniatura
+		</button>
+	),
 }));
 vi.mock("@/components/vtt/vtt-scene-bar", () => ({ VTTSceneBar: () => null }));
 vi.mock("@/components/vtt/vtt-sheet-drawer", () => ({
@@ -268,6 +296,34 @@ it("mantém a vista 3D ao editar fontes e abre a planta para formas de área", a
 	expect(screen.queryByText("Tabuleiro 3D de campanha")).toBeNull();
 	act(() => useVTTStore.getState().setLightDrawShape("steady"));
 	await screen.findByText("Tabuleiro 3D de campanha");
+});
+
+it("enquadra, aproxima, afasta e localiza miniaturas na câmera ativa", async () => {
+	mock.mapImage = "https://example.com/map.webp";
+	render(
+		<ToastProvider>
+			<Page />
+		</ToastProvider>,
+	);
+	fireEvent.click(await screen.findByRole("button", { name: "Vista 3D" }));
+	const board = await screen.findByText("Tabuleiro 3D de campanha");
+	const viewport = useVTTStore.getState().viewport;
+	fireEvent.click(screen.getByRole("button", { name: "Enquadrar cena 3D" }));
+	fireEvent.click(screen.getByRole("button", { name: "Aumentar zoom 3D" }));
+	fireEvent.click(screen.getByRole("button", { name: "Diminuir zoom 3D" }));
+	fireEvent.click(screen.getByRole("button", { name: "Localizar miniatura" }));
+	expect(mock.camera.reframe).toHaveBeenCalledOnce();
+	expect(mock.camera.zoomBy.mock.calls).toEqual([[1.25], [0.8]]);
+	expect(mock.camera.center).toHaveBeenCalledWith({ x: 140, y: 210 });
+	expect(useVTTStore.getState().viewport).toBe(viewport);
+
+	act(() => useVTTStore.getState().setActiveTool("pan"));
+	expect(board.getAttribute("data-pan-mode")).toBe("true");
+
+	fireEvent.click(screen.getByRole("button", { name: "Voltar à planta" }));
+	fireEvent.click(screen.getByRole("button", { name: "Localizar miniatura" }));
+	expect(mock.camera.center).toHaveBeenCalledOnce();
+	expect(useVTTStore.getState().viewport).not.toBe(viewport);
 });
 
 it("volta à planta quando a névoa é ativada pelo mestre durante a vista 3D", async () => {

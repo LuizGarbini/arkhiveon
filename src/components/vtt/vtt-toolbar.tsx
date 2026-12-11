@@ -307,7 +307,9 @@ export function VTTToolbar({ in3D = false }: { in3D?: boolean }) {
 			},
 			{
 				id: "pan",
-				label: "Mover a câmera com o botão direito",
+				label: in3D
+					? "Arraste para mover a câmera"
+					: "Mover a câmera com o botão direito",
 				tooltip: "Mover a câmera",
 				icon: Hand,
 				shortcut: "H",

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { cn } from "@/lib/utils";
@@ -25,6 +25,12 @@ import {
 	type StudioCutawayWall,
 } from "./studio-wall-cutaway";
 
+export type StudioCameraControls = {
+	zoomBy: (factor: number) => void;
+	reframe: () => void;
+	center: (point: WallPoint) => void;
+};
+
 type BoardState = {
 	scene: StudioTableScene;
 	selected: string;
@@ -40,6 +46,8 @@ type BoardState = {
 	ambientLight?: LightLevel;
 	turnTokenId?: string | null;
 	className?: string;
+	cameraRef?: RefObject<StudioCameraControls | null>;
+	panMode?: boolean;
 };
 type CameraPose = {
 	position: THREE.Vector3;
@@ -71,7 +79,8 @@ function mountBoard(
 	const camera = new THREE.OrthographicCamera(-12, 12, 9, -9, 0.1, 100);
 	const controls = new OrbitControls(camera, renderer.domElement);
 	camera.position.set(3.5, table.theme ? 15 : 24, 17);
-	if (table.theme) camera.zoom = 1.12;
+	camera.zoom = table.theme ? 1.12 : 1;
+	controls.saveState();
 	if (cameraPose.current) {
 		camera.position.copy(cameraPose.current.position);
 		controls.target.copy(cameraPose.current.target);
@@ -448,6 +457,10 @@ function mountBoard(
 				},
 			);
 	function update(state: BoardState) {
+		controls.mouseButtons.LEFT = state.panMode
+			? THREE.MOUSE.PAN
+			: THREE.MOUSE.ROTATE;
+		controls.touches.ONE = state.panMode ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
 		const previousWalls = current?.scene.walls;
 		const oldCue = current?.cue;
 		if (state.lights !== current?.lights || state.scene.walls !== previousWalls)
@@ -601,7 +614,11 @@ function mountBoard(
 	const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 	let down: { x: number; y: number } | null = null;
 	function pointerDown(event: PointerEvent) {
-		if (event.isPrimary && event.button === 0) {
+		if (!event.isPrimary) {
+			down = null;
+			return;
+		}
+		if (!current?.panMode && event.button === 0) {
 			down = { x: event.clientX, y: event.clientY };
 			current?.onHover?.(null);
 		}
@@ -642,6 +659,7 @@ function mountBoard(
 		down = null;
 		if (
 			!current ||
+			current.panMode ||
 			!start ||
 			!event.isPrimary ||
 			Math.hypot(start.x - event.clientX, start.y - event.clientY) > 5
@@ -693,8 +711,35 @@ function mountBoard(
 	controls.addEventListener("change", paintCutaway);
 	renderer.domElement.addEventListener("webglcontextlost", fail);
 	resize();
+	const cameraControls: StudioCameraControls = {
+		zoomBy(factor) {
+			const next = THREE.MathUtils.clamp(
+				camera.zoom * factor,
+				controls.minZoom,
+				controls.maxZoom,
+			);
+			if (next === camera.zoom) return;
+			camera.zoom = next;
+			camera.updateProjectionMatrix();
+			paintCutaway();
+		},
+		reframe() {
+			camera.position.copy(controls.position0);
+			controls.target.copy(controls.target0);
+			camera.zoom = controls.zoom0;
+			camera.updateProjectionMatrix();
+			if (!controls.update()) paintCutaway();
+		},
+		center(point) {
+			const target = project(point);
+			camera.position.add(target.clone().sub(controls.target));
+			controls.target.copy(target);
+			controls.update();
+		},
+	};
 	return {
 		update,
+		cameraControls,
 		dispose() {
 			cameraPose.current = {
 				position: camera.position.clone(),
@@ -756,6 +801,7 @@ export default function StudioTable3D(state: BoardState) {
 	const board = useRef<ReturnType<typeof mountBoard> | null>(null);
 	const cameraPose = useRef<CameraPose | null>(null);
 	const [failed, setFailed] = useState(false);
+	const { cameraRef } = state;
 	const { title, theme, image, width, height, top, bottom, cell, walls } =
 		state.scene;
 	// Uma porta muda de pose sem recriar a câmera, o piso ou o contexto WebGL.
@@ -792,14 +838,16 @@ export default function StudioTable3D(state: BoardState) {
 				cameraPose,
 			);
 			board.current = mounted;
+			if (cameraRef) cameraRef.current = mounted.cameraControls;
 			return () => {
+				if (cameraRef) cameraRef.current = null;
 				board.current = null;
 				mounted.dispose();
 			};
 		} catch {
 			setFailed(true);
 		}
-	}, [map, failed]);
+	}, [map, failed, cameraRef]);
 	useEffect(() => {
 		board.current?.update(state);
 	}, [state]);
