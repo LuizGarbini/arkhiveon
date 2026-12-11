@@ -26,8 +26,15 @@ it("agrupa as pedras e abaixa a parede sem mover sua base nem os quadrados", () 
 	scene.traverse((child) => {
 		if (child instanceof THREE.InstancedMesh) batches.push(child);
 	});
-	expect(batches).toHaveLength(1);
-	const [batch] = batches;
+	expect(batches.map(({ name }) => name)).toEqual([
+		"studio-masonry",
+		"studio-wall-contact",
+	]);
+	const [batch, contact] = batches;
+	expect(contact.count).toBe(2);
+	const floorShadow = new THREE.Matrix4();
+	contact.getMatrixAt(0, floorShadow);
+	const stableContact = floorShadow.clone();
 	const matrix = new THREE.Matrix4();
 	const position = new THREE.Vector3();
 	const read = (index: number) => {
@@ -43,6 +50,8 @@ it("agrupa as pedras e abaixa a parede sem mover sua base nem os quadrados", () 
 	expect(read(capIndex).x).toBe(top.x);
 	expect(read(capIndex).z).toBe(top.z);
 	expect(read(batch.count - 1)).toEqual(parallel);
+	contact.getMatrixAt(0, floorShadow);
+	expect(floorShadow).toEqual(stableContact);
 	panel.applyHeight(1);
 	expect(read(capIndex)).toEqual(top);
 	mounted.dispose();
@@ -71,5 +80,24 @@ it("gira apenas a folha da porta ao redor da extremidade do vão", () => {
 	expect(gate.getWorldPosition(new THREE.Vector3())).toEqual(pivot);
 	expect(frame.getWorldPosition(new THREE.Vector3())).toEqual(frameOrigin);
 	expect(frameOrigin.z).toBe(3.5);
+	mounted.dispose();
+});
+
+it("mantém um lote de alvenaria com material mesmo quando a planta é grande", () => {
+	const scene = new THREE.Scene();
+	const segments = Array.from({ length: 80 }, (_, index) => ({
+		...wall,
+		id: String(index),
+		x2: 32,
+		y1: index + 1,
+		y2: index + 1,
+	}));
+	const mounted = mountStudioBoardWalls(scene, segments, project, 1);
+	const masonry = scene.getObjectByName("studio-masonry");
+	expect(masonry).toBeInstanceOf(THREE.InstancedMesh);
+	if (!(masonry instanceof THREE.InstancedMesh))
+		throw new Error("Alvenaria indisponível");
+	expect(masonry.geometry.type).toBe("BoxGeometry");
+	expect(masonry.material.map).toBeInstanceOf(THREE.DataTexture);
 	mounted.dispose();
 });

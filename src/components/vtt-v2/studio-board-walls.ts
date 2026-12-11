@@ -1,5 +1,11 @@
 import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import type { VTTWall, WallPoint } from "@/lib/vtt/walls";
+import { harborRandom } from "./harbor-layout";
+import {
+	studioContactShadow,
+	studioInteriorGrain,
+} from "./studio-interior-textures";
 import type { StudioCutawayWall } from "./studio-wall-cutaway";
 
 const courses = 4;
@@ -38,17 +44,28 @@ export function mountStudioBoardWalls(
 	const root = new THREE.Group();
 	scene.add(root);
 	const box = new THREE.BoxGeometry();
+	const stoneGrain = studioInteriorGrain("stone");
+	const woodGrain = studioInteriorGrain("wood");
 	const mortar = new THREE.MeshStandardMaterial({
 		color: "hsl(225, 10%, 23%)",
 		roughness: 1,
 	});
-	const stone = new THREE.MeshStandardMaterial({ roughness: 0.96 });
+	const stone = new THREE.MeshStandardMaterial({
+		map: stoneGrain,
+		bumpMap: stoneGrain,
+		bumpScale: 0.032,
+		roughness: 0.94,
+	});
 	const oak = new THREE.MeshStandardMaterial({
-		color: "hsl(27, 34%, 30%)",
-		roughness: 0.89,
+		color: "hsl(28, 39%, 43%)",
+		map: woodGrain,
+		bumpMap: woodGrain,
+		bumpScale: 0.023,
+		roughness: 0.87,
 	});
 	const frame = new THREE.MeshStandardMaterial({
-		color: "hsl(28, 26%, 19%)",
+		color: "hsl(28, 27%, 27%)",
+		map: woodGrain,
 		roughness: 0.91,
 	});
 	const iron = new THREE.MeshStandardMaterial({
@@ -67,10 +84,16 @@ export function mountStudioBoardWalls(
 		bottom: number;
 		top: number;
 		cap: boolean;
+		course: number;
 	}> = [];
+	const foundations: WallSegment[] = [];
 	const transform = new THREE.Object3D();
 	const scratch = new THREE.Color();
 	let masonry: THREE.InstancedMesh | undefined;
+	let bevel: RoundedBoxGeometry | undefined;
+	let foundation:
+		| THREE.InstancedMesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>
+		| undefined;
 
 	function installPanel(wall: WallSegment) {
 		const backing = new THREE.Mesh(box, mortar);
@@ -79,6 +102,7 @@ export function mountStudioBoardWalls(
 		backing.rotation.y = wall.angle;
 		backing.scale.set(wall.length + unit * 0.015, wallHeight, wallDepth * 0.83);
 		root.add(backing);
+		foundations.push(wall);
 
 		const first = stones.length;
 		const count = THREE.MathUtils.clamp(
@@ -103,16 +127,21 @@ export function mountStudioBoardWalls(
 					bottom: row * rowHeight + gap / 2,
 					top: (row + 1) * rowHeight - gap / 2,
 					cap: false,
+					course: row,
 				});
 			}
 		}
-		stones.push({
-			point: wall.center,
-			length: wall.length + unit * 0.022,
-			bottom: wallHeight,
-			top: wallHeight + unit * 0.11,
-			cap: true,
-		});
+		for (let index = 0; index < count; index++)
+			stones.push({
+				point: wall.start
+					.clone()
+					.addScaledVector(wall.axis, (index + 0.5) * stoneWidth),
+				length: stoneWidth - gap * 0.38,
+				bottom: wallHeight,
+				top: wallHeight + unit * 0.11,
+				cap: true,
+				course: courses,
+			});
 		const end = stones.length;
 		cutawayWalls.push({
 			center: wall.center,
@@ -243,23 +272,53 @@ export function mountStudioBoardWalls(
 		}
 	}
 	if (stones.length) {
-		masonry = new THREE.InstancedMesh(box, stone, stones.length);
+		// High-detail edges on modest scenes. Large maps retain the same material on boxes.
+		if (stones.length <= 1_600)
+			bevel = new RoundedBoxGeometry(1, 1, 1, 1, 0.09);
+		masonry = new THREE.InstancedMesh(bevel ?? box, stone, stones.length);
+		masonry.name = "studio-masonry";
 		masonry.castShadow = masonry.receiveShadow = true;
 		masonry.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 		// The full-height masonry bounds also contain the cutaway poses.
-		stones.forEach(({ cap }, i) => {
-			const lightness = cap ? 0.44 : 0.32 + ((i * 47) % 23) / 150;
+		const weathering = harborRandom(67143);
+		stones.forEach(({ cap, course }, i) => {
+			const lightness =
+				(cap ? 0.54 : 0.41 + course * 0.014) + weathering() * 0.115;
+			const cool = weathering() > 0.5;
 			masonry?.setColorAt(
 				i,
 				scratch.setHSL(
-					0.105 + (i % 5) / 125,
-					0.12,
+					cool ? 0.59 : 0.095,
+					course === 0 ? 0.095 : 0.074,
 					lightness,
 					THREE.SRGBColorSpace,
 				),
 			);
 		});
 		root.add(masonry);
+	}
+	if (foundations.length) {
+		foundation = new THREE.InstancedMesh(
+			new THREE.PlaneGeometry().rotateX(-Math.PI / 2),
+			new THREE.MeshBasicMaterial({
+				color: "hsl(224, 18%, 8%)",
+				map: studioContactShadow("wall"),
+				transparent: true,
+				opacity: 0.53,
+				depthWrite: false,
+				toneMapped: false,
+			}),
+			foundations.length,
+		);
+		foundation.name = "studio-wall-contact";
+		foundations.forEach(({ center, angle, length }, index) => {
+			transform.position.copy(center).setY(0.012);
+			transform.rotation.y = angle;
+			transform.scale.set(length + unit * 0.14, 1, wallDepth * 3.9);
+			transform.updateMatrix();
+			foundation?.setMatrixAt(index, transform.matrix);
+		});
+		root.add(foundation);
 	}
 	for (const panel of cutawayWalls) panel.applyHeight(1);
 	masonry?.computeBoundingSphere();
@@ -271,6 +330,15 @@ export function mountStudioBoardWalls(
 			root.removeFromParent();
 			masonry?.dispose();
 			box.dispose();
+			bevel?.dispose();
+			stoneGrain.dispose();
+			woodGrain.dispose();
+			if (foundation) {
+				foundation.geometry.dispose();
+				foundation.material.map?.dispose();
+				foundation.material.dispose();
+				foundation.dispose();
+			}
 			for (const material of [mortar, stone, oak, frame, iron])
 				material.dispose();
 		},

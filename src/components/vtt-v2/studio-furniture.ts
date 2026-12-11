@@ -5,6 +5,10 @@ import type {
 	StudioFurnitureKind,
 } from "@/lib/vtt/studio-furniture";
 import type { WallPoint } from "@/lib/vtt/walls";
+import {
+	studioContactShadow,
+	studioInteriorGrain,
+} from "./studio-interior-textures";
 
 type Form = "slab" | "drum" | "rock";
 type Finish =
@@ -189,10 +193,38 @@ export function mountStudioFurniture(
 		drum: new THREE.CylinderGeometry(0.48, 0.5, 1, 12),
 		rock: new THREE.DodecahedronGeometry(0.62),
 	};
+	const stoneGrain = studioInteriorGrain("stone");
+	const woodGrain = studioInteriorGrain("wood");
 	const materials = {
-		matte: new THREE.MeshStandardMaterial({ roughness: 0.91 }),
+		stone: new THREE.MeshStandardMaterial({
+			map: stoneGrain,
+			bumpMap: stoneGrain,
+			bumpScale: 0.035,
+			roughness: 0.95,
+		}),
+		wood: new THREE.MeshStandardMaterial({
+			map: woodGrain,
+			bumpMap: woodGrain,
+			bumpScale: 0.021,
+			roughness: 0.83,
+		}),
+		soft: new THREE.MeshStandardMaterial({ roughness: 0.97 }),
 		metal: new THREE.MeshStandardMaterial({ roughness: 0.46, metalness: 0.52 }),
 	};
+	const contact = new THREE.InstancedMesh(
+		new THREE.PlaneGeometry().rotateX(-Math.PI / 2),
+		new THREE.MeshBasicMaterial({
+			map: studioContactShadow("furniture"),
+			color: "hsl(225, 22%, 7%)",
+			opacity: 0.63,
+			transparent: true,
+			depthWrite: false,
+			toneMapped: false,
+		}),
+		items.length,
+	);
+	contact.name = "studio-furniture-contact";
+	scene.add(contact);
 	const batches = new Map<string, FurnitureBatch>();
 	const chests: Chest[] = [];
 	const movingLids = new Map<
@@ -209,13 +241,20 @@ export function mountStudioFurniture(
 		{ form, finish, at, size, roll }: Part,
 		dynamic: boolean,
 	): LidPart {
-		const metallic = finish === "iron" || finish === "brass";
-		const key = `${form}-${metallic ? "metal" : "matte"}-${dynamic ? "lid" : "fixed"}`;
+		const material =
+			finish === "iron" || finish === "brass"
+				? "metal"
+				: finish === "stone" || finish === "carved"
+					? "stone"
+					: finish === "oak" || finish === "wood"
+						? "wood"
+						: "soft";
+		const key = `${form}-${material}-${dynamic ? "lid" : "fixed"}`;
 		let batch = batches.get(key);
 		if (!batch) {
 			batch = {
 				geometry: geometries[form],
-				material: metallic ? materials.metal : materials.matte,
+				material: materials[material],
 				instances: [],
 				dynamic,
 			};
@@ -233,11 +272,22 @@ export function mountStudioFurniture(
 		return { batch, index, local: dynamic ? part.matrix.clone() : part.matrix };
 	}
 
-	for (const item of items) {
+	for (const [index, item] of items.entries()) {
 		anchor.position.copy(project(item.point));
 		anchor.rotation.y = -THREE.MathUtils.degToRad(item.angle);
 		anchor.scale.setScalar(item.size * worldScale);
 		anchor.updateMatrix();
+		const footprint = item.size * worldScale;
+		part.position.copy(anchor.position).setY(0.017);
+		part.rotation.set(0, anchor.rotation.y, 0);
+		part.scale.set(
+			footprint * (item.kind === "sarcophagus" ? 0.85 : 1.28),
+			1,
+			footprint * (item.kind === "sarcophagus" ? 1.34 : 1.02),
+		);
+		part.updateMatrix();
+		contact.setMatrixAt(index, part.matrix);
+		part.rotation.y = 0;
 		for (const shape of models[item.kind]) addPart(shape, false);
 		if (item.kind === "chest") {
 			chests.push({
@@ -327,6 +377,13 @@ export function mountStudioFurniture(
 			return movingLids.size > 0;
 		},
 		dispose() {
+			contact.removeFromParent();
+			contact.geometry.dispose();
+			contact.material.map?.dispose();
+			contact.material.dispose();
+			contact.dispose();
+			stoneGrain.dispose();
+			woodGrain.dispose();
 			for (const { mesh } of batches.values()) {
 				mesh?.removeFromParent();
 				mesh?.dispose();
