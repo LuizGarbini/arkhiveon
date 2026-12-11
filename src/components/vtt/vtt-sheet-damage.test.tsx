@@ -41,6 +41,7 @@ import { useRPGStore } from "@/lib/store";
 import type { Character, InventoryItem, Item } from "@/lib/store/types";
 import { useRollStore } from "@/lib/vtt/roll-store";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
+import { VTTBoardAttacks } from "./vtt-board-attacks";
 import { VTTSheetDrawer } from "./vtt-sheet-drawer";
 
 const staff = {
@@ -217,5 +218,105 @@ describe("Ficha da mesa · dano da arma", () => {
 		expect(
 			screen.getByText("Cajado do Pacto +1 · Ataque: 12 + 11 = 23"),
 		).toBeTruthy();
+	});
+});
+
+describe("Ataques no tabuleiro", () => {
+	function openBoardAttacks(isHidden = false) {
+		const token = {
+			...useVTTStore.getState().tokens[0],
+			sceneId: "sc1",
+			layer: "token" as const,
+			isHidden,
+			controlledBy: [],
+		};
+		useVTTStore.setState({
+			tokens: [token],
+			selectedTokenIds: [token.id],
+			activeTool: "select",
+		});
+		render(
+			<VTTBoardAttacks
+				token={token}
+				scene={{ id: "sc1", campaignId: "c1" }}
+				userId="gm"
+				characterOwners={[]}
+			/>,
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Ataques de Dante" }));
+	}
+
+	it("envia acerto e dano com os valores da arma equipada ao histórico da campanha", async () => {
+		useRollStore.setState({ status: "ready" });
+		h.rollOnTable
+			.mockResolvedValueOnce({ ok: true, total: 22 })
+			.mockResolvedValueOnce({ ok: true, total: 9 });
+		openBoardAttacks();
+		fireEvent.click(
+			screen.getByRole("button", {
+				name: "Rolar acerto de Cajado do Pacto +1",
+			}),
+		);
+		expect(
+			await screen.findByText("Cajado do Pacto +1 · Ataque: 22"),
+		).toBeTruthy();
+		expect(h.rollOnTable).toHaveBeenNthCalledWith(1, {
+			campaignId: "c1",
+			sceneId: "sc1",
+			characterId: "dante",
+			formula: "1d20+11",
+			secret: false,
+			label: "Cajado do Pacto +1 · Ataque",
+		});
+		fireEvent.click(
+			screen.getByRole("button", { name: "Rolar dano de Cajado do Pacto +1" }),
+		);
+		expect(
+			await screen.findByText("Cajado do Pacto +1 · Dano: 9"),
+		).toBeTruthy();
+		expect(h.rollOnTable).toHaveBeenNthCalledWith(
+			2,
+			expect.objectContaining({ formula: "1d6+6" }),
+		);
+	});
+
+	it("rola os ataques de um token oculto em segredo e sem identificação no cartão público", async () => {
+		useRollStore.setState({ status: "ready" });
+		h.rollOnTable.mockResolvedValueOnce({ ok: true, total: 9 });
+		openBoardAttacks(true);
+		fireEvent.click(
+			screen.getByRole("button", { name: "Rolar dano de Cajado do Pacto +1" }),
+		);
+		expect(await screen.findByText("Segredo do mestre")).toBeTruthy();
+		expect(h.rollOnTable).toHaveBeenCalledWith(
+			expect.objectContaining({
+				secret: true,
+				characterId: null,
+				label: undefined,
+			}),
+		);
+	});
+
+	it("mantém o resultado local identificado quando o histórico está indisponível", () => {
+		useRollStore.setState({ status: "unavailable" });
+		openBoardAttacks();
+		fireEvent.click(
+			screen.getByRole("button", { name: "Rolar dano de Cajado do Pacto +1" }),
+		);
+		expect(screen.getByText("Só nesta tela")).toBeTruthy();
+		expect(h.rollOnTable).not.toHaveBeenCalled();
+	});
+	it("mantém uma falha compartilhada como erro em vez de criar outra rolagem", async () => {
+		useRollStore.setState({ status: "ready" });
+		h.rollOnTable.mockResolvedValueOnce({ ok: false, message: "timeout" });
+		openBoardAttacks();
+		fireEvent.click(
+			screen.getByRole("button", { name: "Rolar dano de Cajado do Pacto +1" }),
+		);
+		expect((await screen.findByRole("alert")).textContent).toContain(
+			"Confira o histórico",
+		);
+		expect(screen.queryByText("Só nesta tela")).toBeNull();
+		expect(h.rollOnTable).toHaveBeenCalledTimes(1);
 	});
 });

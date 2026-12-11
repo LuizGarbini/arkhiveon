@@ -68,6 +68,7 @@ import {
 import { useVTTScene3DFog } from "./use-vtt-scene-3d-fog";
 import { useVTTScene3DRuler } from "./use-vtt-scene-3d-ruler";
 import { useVTTSceneDiscoveries } from "./use-vtt-scene-discoveries";
+import { VTTBoardAttacks } from "./vtt-board-attacks";
 import { VTTBoardHp, type WriteBoardToken } from "./vtt-board-hp";
 import { VTTInitiativeStrip } from "./vtt-initiative-strip";
 import { VTTPinnedRuler } from "./vtt-pinned-ruler";
@@ -987,6 +988,13 @@ export function VTTScene3D({
 								userId={userId}
 								characterOwners={characterOwners}
 								onUpdateToken={onUpdateToken}
+							/>
+							<VTTBoardAttacks
+								key={`attacks-${activeToken.id}`}
+								scene={scene}
+								token={activeToken}
+								userId={userId}
+								characterOwners={characterOwners}
 							/>
 							<Button
 								type="button"

@@ -2,19 +2,15 @@ import { type CSSProperties, useMemo } from "react";
 import { OriginChipItem } from "@/components/character-sheet/view/ui-primitives";
 import { Button } from "@/components/ui/button";
 import {
-	calculateProficiencyBonus,
 	DAMAGE_TYPE_LABELS,
 	describeSpellOrigin,
 	type EffectiveStats,
 	formatModifier,
-	getEquippedWeaponAttacks,
 	hasSpellSlots,
 	pickSlotFor,
-	resolveLinkedInventory,
 	slotsRemaining,
 	spellSlotsOf,
 	spendSlot,
-	weaponUsesAmmunition,
 } from "@/core/rules";
 import type {
 	Character,
@@ -31,6 +27,7 @@ import {
 } from "./sheet-icons";
 import type { SheetRolls } from "./sheet-types";
 import type { SheetResourceApi } from "./use-sheet-resources";
+import { useSheetWeaponAttacks } from "./use-sheet-weapon-attacks";
 
 const pill =
 	"min-h-9 [@media(pointer:coarse)]:min-h-11 cursor-pointer select-none rounded-lg border px-2.5 font-mono text-xs font-semibold tabular-nums shadow-[inset_0_1px_0_oklch(1_0_0/0.06)] transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50";
@@ -110,32 +107,7 @@ export function AttacksTab({
 	resources: SheetResourceApi;
 	onOpenEquipment?: () => void;
 }) {
-	const proficiency =
-		character.proficiencyBonus ||
-		calculateProficiencyBonus(character.level || 1);
-	const attacks = useMemo(() => {
-		const blocked = new Set(stats.blockedByTwoHanded.map((l) => l.entry.id));
-		const resolved = resolveLinkedInventory(
-			character.inventoryList,
-			itemsById,
-		).filter((entry) => !blocked.has(entry.id));
-		return getEquippedWeaponAttacks(
-			resolved,
-			stats.scores,
-			proficiency,
-			stats.weaponBonuses,
-		).map((attack) => {
-			const entry = resolved.find((e) => e.id === attack.itemId);
-			const item = entry?.campaignItemId
-				? itemsById.get(entry.campaignItemId)
-				: undefined;
-			return {
-				attack,
-				// Arco, besta…: o acerto rola igual, mas a munição se gasta na ficha.
-				ranged: weaponUsesAmmunition(item?.weapon?.properties),
-			};
-		});
-	}, [character.inventoryList, itemsById, stats, proficiency]);
+	const attacks = useSheetWeaponAttacks(character, stats, itemsById);
 
 	const slots = spellSlotsOf(character);
 	const spells = useMemo(() => {

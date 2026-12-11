@@ -75,10 +75,11 @@ import {
 } from "@/lib/vtt/floating-sheet";
 import { useRollStore } from "@/lib/vtt/roll-store";
 import { hasOpenVttDialog } from "@/lib/vtt/shortcut-guard";
-import { saveTokenSheet, tokenSheetCharacter } from "@/lib/vtt/token-sheet";
+import { saveTokenSheet } from "@/lib/vtt/token-sheet";
 import type { VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { saveVTTTokenTempHp } from "./save-vtt-token-temp-hp";
+import { useVTTSheetTarget } from "./use-vtt-sheet-target";
 
 type DiceType = "d20" | "d100" | "d10" | "d6";
 
@@ -311,37 +312,6 @@ export function VTTSheetDrawer({
 	);
 }
 
-/** Token e ficha do painel (a ficha pode ter sido aberta pelo id dela). */
-function useSheetTarget(id: string | null) {
-	const token = useVTTStore((s) =>
-		id ? (s.tokens.find((t) => t.id === id) ?? null) : null,
-	);
-	const characterId = token?.characterId ?? null;
-	const clone = useVTTStore((s) =>
-		id && (s.isGM || s.isCoGM) ? s.tokenSheets?.[id] : undefined,
-	);
-	const independent = Boolean(token?.hasIndependentSheet);
-	const official = useRPGStore((s) =>
-		id
-			? (s.characters.find((c) => c.id === id || c.id === characterId) ?? null)
-			: null,
-	);
-	const hp = token?.hpCurrent;
-	const max = token?.hpMax;
-	const temp = token?.tempHp;
-	const character = useMemo(() => {
-		if (!clone) return independent ? null : official;
-		const sheet = tokenSheetCharacter(clone);
-		return {
-			...sheet,
-			health: hp ?? sheet.health,
-			healthMax: max ?? sheet.healthMax,
-			tempHealth: temp ?? sheet.tempHealth,
-		};
-	}, [clone, independent, official, hp, max, temp]);
-	return { token, character };
-}
-
 interface SheetPanelProps {
 	id: string;
 	onUpdateToken: VTTSheetDrawerProps["onUpdateToken"];
@@ -409,7 +379,7 @@ function FloatingSheet({
 	rolling,
 	lastRoll,
 }: SheetPanelProps & { index: number; isTop: boolean }) {
-	const { token, character } = useSheetTarget(id);
+	const { token, character } = useVTTSheetTarget(id);
 	const campaignId = useActiveCampaignId() ?? "sem-campanha";
 	const closeSheet = useVTTStore((s) => s.closeCharacterSheet);
 	const focusSheet = useVTTStore((s) => s.setShowCharacterSheetId);
@@ -754,7 +724,7 @@ function MobileSheet({
 	id: string | null;
 	tableAlert?: ReactNode;
 }) {
-	const { token, character } = useSheetTarget(id);
+	const { token, character } = useVTTSheetTarget(id);
 	const setShow = useVTTStore((s) => s.setShowCharacterSheetId);
 	const name = character?.characterName || token?.name || "Ficha";
 	return (
