@@ -14,6 +14,7 @@ import {
 import { canControlVTTToken, type VTTCharacterOwner } from "./permissions";
 import { rulerPathPoints } from "./ruler-path";
 import { STUDIO_ENVIRONMENT_GRID } from "./studio-environment";
+import { projectStudioFurniture } from "./studio-furniture";
 import { shownTokenAvatarUrl } from "./token-avatar";
 import { visibleTokenIds } from "./token-motion";
 import { moveBlocked } from "./token-step";
@@ -61,6 +62,9 @@ export function campaign3DBoard(
 		cell: fittedGrid ? width / fittedGrid.columns : scene.gridSize,
 		elevationPxPerMeter: scene.gridSize / meters,
 		walls: walls.filter((wall) => wall.sceneId === scene.id),
+		furniture: scene.studioFurniture?.length
+			? projectStudioFurniture(scene.studioFurniture, width, height)
+			: undefined,
 		tokens: [],
 	};
 }

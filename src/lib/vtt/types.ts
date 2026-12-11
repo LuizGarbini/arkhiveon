@@ -1,5 +1,6 @@
 import type { PingKind } from "./ping-kinds";
 import type { StudioEnvironment } from "./studio-environment";
+import type { StudioFurniture } from "./studio-furniture";
 export type VTTGridType = "square" | "hex_pointy" | "hex_flat" | "none";
 export type VTTGridScaleUnit = "m" | "ft" | "sq";
 export type VTTLayer = "map" | "token" | "gm";
@@ -12,6 +13,7 @@ export interface VTTScene {
 	name: string;
 	mapImageUrl?: string | null;
 	studioEnvironment?: StudioEnvironment | null;
+	studioFurniture?: StudioFurniture[];
 	gridType: VTTGridType;
 	gridSize: number;
 	gridColor: string;

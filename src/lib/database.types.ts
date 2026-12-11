@@ -1342,6 +1342,7 @@ export type Database = {
 					is_active: boolean;
 					map_image_url: string | null;
 					studio_environment: string | null;
+					studio_furniture: Json | null;
 					map_scale: number;
 					name: string;
 					order_index: number;
@@ -1370,6 +1371,7 @@ export type Database = {
 					is_active?: boolean;
 					map_image_url?: string | null;
 					studio_environment?: string | null;
+					studio_furniture?: Json | null;
 					map_scale?: number;
 					name?: string;
 					order_index?: number;
@@ -1398,6 +1400,7 @@ export type Database = {
 					is_active?: boolean;
 					map_image_url?: string | null;
 					studio_environment?: string | null;
+					studio_furniture?: Json | null;
 					map_scale?: number;
 					name?: string;
 					order_index?: number;

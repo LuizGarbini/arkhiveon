@@ -353,3 +353,24 @@ it("em cena sem grade, aceita uma origem próxima sem deslocar os pontos marcado
 		position: end,
 	});
 });
+
+it("reconstrói a posição e a escala do mobiliário na vista 3D compartilhada", () => {
+	const board = campaign3DBoard(
+		{
+			...scene,
+			studioEnvironment: null,
+			width: 1000,
+			height: 600,
+			mapScale: 1.5,
+			isActive: true,
+			studioFurniture: [
+				{ kind: "pillar", point: { x: 0.25, y: 0.7 }, size: 0.1, angle: 90 },
+			],
+		},
+		[],
+		false,
+	);
+	expect(board?.furniture).toEqual([
+		{ kind: "pillar", point: { x: 375, y: 630 }, size: 150, angle: 90 },
+	]);
+});

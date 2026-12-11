@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { renderStaticMap } from "./map-canvas";
 import { makeEffect } from "./scene-preview";
+import { ASSETS } from "./studio-assets";
 import { sendStudioMap, sendStudioTable } from "./studio-campaign-export";
-import { makeMap } from "./studio-model";
+import { makeMap, makeProp } from "./studio-model";
 import { createTavernTable } from "./studio-table-model";
 
 const storage = vi.hoisted(() => ({ save: vi.fn(), remember: vi.fn() }));
@@ -73,7 +74,7 @@ it("prepara a estalagem com sua planta, grade, portas e ambiente 3D", async () =
 	expect(navigate).toHaveBeenCalledWith(`/campaigns/campaign/vtt?studio=${id}`);
 });
 
-it("grava as luzes públicas em separado e conserva os outros efeitos na planta", async () => {
+it("grava luzes e móveis públicos em separado e conserva a arte sem modelo na planta", async () => {
 	const navigate = vi.fn();
 	const bytes = new Blob(["plant"], { type: "image/webp" });
 	vi.stubGlobal("window", { location: { assign: navigate } });
@@ -89,16 +90,26 @@ it("grava as luzes públicas em separado e conserva os outros efeitos na planta"
 	const hidden = { ...free, id: "hidden", visible: false };
 	const disabledLayer = { ...free, id: "disabled", layer: "overhead" } as const;
 	const mist = makeEffect("mist", []);
+	const chest = makeProp(ASSETS[1], { x: 0.7, y: 0.4 });
+	const secretChest = { ...chest, id: "private", audience: "gm" as const };
+	const table = makeProp(ASSETS[0], { x: 0.2, y: 0.4 });
 	await sendStudioMap("campaign", {
 		...makeMap("Cripta", 10, 10),
 		layers: { ground: true, objects: true, overhead: false },
 		tiles: { "2,2": "wall", "2,3": "wall", "2,4": "wall", "7,5": "door" },
+		props: [chest, secretChest, table],
 		effects: [secret, byWall, hidden, free, disabledLayer, mist],
 	});
 	expect(renderStaticMap).toHaveBeenCalledWith(
-		expect.objectContaining({ effects: [secret, hidden, disabledLayer, mist] }),
+		expect.objectContaining({
+			props: [secretChest, table],
+			effects: [secret, hidden, disabledLayer, mist],
+		}),
 	);
 	const draft = storage.save.mock.calls[0][0];
+	expect(draft.furniture).toEqual([
+		{ kind: "chest", point: chest.point, size: chest.size / 10, angle: 0 },
+	]);
 	expect(draft.lights).toEqual([
 		{
 			id: expect.any(String),

@@ -12,6 +12,7 @@ import {
 } from "pixi.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { showToast } from "@/components/ui/toast";
+import { objectArt } from "@/components/vtt-v2/studio-assets";
 import { useAuth } from "@/lib/auth";
 import { useRPGStore } from "@/lib/store";
 import { playPingAudio } from "@/lib/vtt/audio";
@@ -528,6 +529,7 @@ export function VTTCanvas({
 	const [rendererReady, setRendererReady] = useState(false);
 	const worldContainerRef = useRef<Container | null>(null);
 	const mapLayerRef = useRef<Container | null>(null);
+	const studioFurnitureLayerRef = useRef<Container | null>(null);
 	const gridLayerRef = useRef<Graphics | null>(null);
 	const aurasLayerRef = useRef<Graphics | null>(null);
 	const tokensLayerRef = useRef<Container | null>(null);
@@ -930,6 +932,11 @@ export function VTTCanvas({
 			mapLayerRef.current = mapLayer;
 			world.addChild(mapLayer);
 
+			const studioFurnitureLayer = new Container();
+			studioFurnitureLayer.eventMode = "none";
+			studioFurnitureLayerRef.current = studioFurnitureLayer;
+			world.addChild(studioFurnitureLayer);
+
 			const lightSourcesLayer = new Container();
 			lightSourcesLayer.eventMode = "none";
 			world.addChild(lightSourcesLayer);
@@ -1325,6 +1332,52 @@ export function VTTCanvas({
 			cancelled = true;
 		};
 	}, [sceneMapImageUrl, sceneWidth, sceneHeight, sceneMapScale, rendererReady]);
+
+	const studioFurniture = scene?.studioFurniture;
+	useEffect(() => {
+		const layer = studioFurnitureLayerRef.current;
+		if (!rendererReady || !layer) return;
+		let cancelled = false;
+		if (
+			studioFurniture?.length &&
+			sceneWidth !== undefined &&
+			sceneHeight !== undefined
+		) {
+			const width = sceneWidth * sceneMapScale;
+			const height = sceneHeight * sceneMapScale;
+			void Promise.all(
+				studioFurniture.map(async ({ kind, point, size, angle }) => {
+					try {
+						const texture = await Assets.load<Texture>(objectArt(kind));
+						return { texture, point, size, angle };
+					} catch (error) {
+						console.warn("Falha ao carregar objeto da cena:", kind, error);
+						return null;
+					}
+				}),
+			).then((objects) => {
+				if (cancelled || layer.destroyed) return;
+				for (const object of objects) {
+					if (!object) continue;
+					const { texture, point, size, angle } = object;
+					const sprite = new Sprite(texture);
+					sprite.anchor.set(0.5);
+					sprite.position.set(point.x * width, point.y * height);
+					sprite.scale.set(
+						(size * width) / Math.max(1, texture.width, texture.height),
+					);
+					sprite.angle = angle;
+					layer.addChild(sprite);
+				}
+			});
+		}
+		return () => {
+			cancelled = true;
+			if (!layer.destroyed) {
+				for (const child of layer.removeChildren()) child.destroy();
+			}
+		};
+	}, [rendererReady, studioFurniture, sceneWidth, sceneHeight, sceneMapScale]);
 
 	// 3b. Grid procedural: redesenha só quando célula, offset, tipo, cor,
 	// opacidade ou escala mudam. Arrastar a célula/offset não recarrega o mapa.

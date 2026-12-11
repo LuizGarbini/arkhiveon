@@ -4,6 +4,7 @@ import {
 	type StudioDraft,
 	saveStudioDraft,
 } from "@/lib/vtt/studio-draft";
+import { readStudioFurniture } from "@/lib/vtt/studio-furniture";
 import { renderStaticMap } from "./map-canvas";
 import {
 	exportableLanterns,
@@ -11,10 +12,14 @@ import {
 	studioMapWalls,
 	studioSceneGrid,
 } from "./studio-campaign-geometry";
+import { studioFurnitureItems } from "./studio-furniture-layout";
 import type { StudioMap } from "./studio-model";
 import type { StudioTableScene } from "./studio-table-model";
 
-type DraftContent = Pick<StudioDraft, "name" | "grid" | "environment"> & {
+type DraftContent = Pick<
+	StudioDraft,
+	"name" | "grid" | "environment" | "furniture"
+> & {
 	canvas: HTMLCanvasElement;
 	walls: Omit<StudioDraft["walls"][number], "id" | "sceneId">[];
 	lights?: Omit<VTTLightSource, "id" | "sceneId">[];
@@ -22,7 +27,7 @@ type DraftContent = Pick<StudioDraft, "name" | "grid" | "environment"> & {
 
 async function sendDraft(
 	campaignId: string,
-	{ name, canvas, grid, walls, lights, environment }: DraftContent,
+	{ name, canvas, grid, walls, lights, environment, furniture }: DraftContent,
 ) {
 	const blob = await new Promise<Blob>((resolve, reject) => {
 		canvas.toBlob(
@@ -41,6 +46,7 @@ async function sendDraft(
 		name,
 		grid,
 		environment,
+		furniture,
 		width: canvas.width,
 		height: canvas.height,
 		file: new File([blob], `${name}.webp`, { type: blob.type }),
@@ -71,10 +77,13 @@ export async function sendStudioMap(campaignId: string, map: StudioMap) {
 	);
 	const lanterns = exportableLanterns(map);
 	const imported = new Set(lanterns);
+	const objects = studioFurnitureItems(map);
+	const furnitureIds = new Set(objects.map(({ id }) => id));
 	const canvas = await renderStaticMap({
 		...map,
 		tiles,
 		grid: false,
+		props: map.props.filter(({ id }) => !furnitureIds.has(id)),
 		effects: map.effects.filter((effect) => !imported.has(effect)),
 	});
 	const { width, height } = canvas;
@@ -85,6 +94,7 @@ export async function sendStudioMap(campaignId: string, map: StudioMap) {
 		canvas,
 		grid,
 		walls,
+		furniture: readStudioFurniture(objects),
 		lights: studioMapLights(lanterns, walls, width, height, grid.size),
 	});
 }
@@ -94,7 +104,7 @@ export async function sendStudioTable(
 	scene: StudioTableScene,
 ) {
 	const image = new Image();
-	image.src = scene.planImage ?? scene.image;
+	image.src = scene.image;
 	await image.decode();
 	const sourceTop = (scene.top * image.naturalHeight) / scene.height;
 	const sourceHeight =
@@ -122,6 +132,24 @@ export async function sendStudioTable(
 		name: scene.title,
 		environment: scene.theme,
 		canvas,
+		furniture: readStudioFurniture(
+			scene.furniture?.map(({ point, size, ...object }) => ({
+				...object,
+				point: {
+					x: point.x / scene.width,
+					y: (point.y - scene.top) / (scene.bottom - scene.top),
+				},
+				size: size / scene.width,
+			})),
+		),
+		lights: scene.lights
+			?.filter(({ y }) => y >= scene.top && y <= scene.bottom)
+			.map((light) => ({
+				...light,
+				x: light.x * sx,
+				y: (light.y - scene.top) * sy,
+				radius: light.radius * sx,
+			})),
 		grid: studioSceneGrid(
 			canvas.width,
 			canvas.height,

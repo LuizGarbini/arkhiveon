@@ -13,6 +13,7 @@ import {
 	useMapUpload,
 	type VTTMapImage,
 } from "@/components/vtt/vtt-map-dropzone";
+import { objectArt } from "@/components/vtt-v2/studio-assets";
 import type { VTTLightSource } from "@/lib/vtt/light-zones";
 import {
 	readStudioDraft,
@@ -87,6 +88,9 @@ export function VTTStudioImport({
 				name: name.trim() || draft.name,
 				mapImageUrl: map.url,
 				...(draft.environment ? { studioEnvironment: draft.environment } : {}),
+				...(draft.furniture?.length
+					? { studioFurniture: draft.furniture }
+					: {}),
 				width: map.width,
 				height: map.height,
 				gridType: draft.grid.visible ? "square" : "none",
@@ -205,11 +209,37 @@ export function VTTStudioImport({
 				)}
 				{state.status === "ready" && (
 					<form onSubmit={(event) => void submit(event)} className="space-y-4">
-						<img
-							src={state.preview}
-							alt="Prévia da planta da cena"
-							className="max-h-56 w-full rounded-xl border border-border/70 bg-background object-contain"
-						/>
+						<svg
+							role="img"
+							aria-label="Prévia da planta da cena"
+							viewBox={`0 0 ${state.draft.width} ${state.draft.height}`}
+							className="max-h-56 w-full rounded-xl border border-border/70 bg-background"
+						>
+							<image
+								href={state.preview}
+								width={state.draft.width}
+								height={state.draft.height}
+							/>
+							{state.draft.furniture?.map(
+								({ kind, point, size, angle }, index) => {
+									const x = point.x * state.draft.width;
+									const y = point.y * state.draft.height;
+									const length = size * state.draft.width;
+									return (
+										<image
+											// biome-ignore lint/suspicious/noArrayIndexKey: Os móveis fazem parte de uma prévia estática sem reordenação.
+											key={index}
+											href={objectArt(kind)}
+											x={x - length / 2}
+											y={y - length / 2}
+											width={length}
+											height={length}
+											transform={`rotate(${angle} ${x} ${y})`}
+										/>
+									);
+								},
+							)}
+						</svg>
 						<p className="text-xs text-muted-foreground">
 							{state.draft.walls.filter(({ kind }) => kind !== "door").length}{" "}
 							segmentos de parede ·{" "}

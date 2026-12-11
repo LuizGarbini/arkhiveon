@@ -1,3 +1,4 @@
+import { projectStudioFurniture } from "@/lib/vtt/studio-furniture";
 import { renderStaticMap } from "./map-canvas";
 import {
 	exportableLanterns,
@@ -59,12 +60,7 @@ export async function prepareStudioMapTable(
 		walls,
 		lights,
 		ambientLight: lights.length && !map.background ? "dim" : "bright",
-		furniture: furnishings.map(({ kind, point, size, angle }) => ({
-			kind,
-			point: { x: point.x * width, y: point.y * height },
-			size: size * cell,
-			angle,
-		})),
+		furniture: projectStudioFurniture(furnishings, width, height),
 		tokens: [
 			{
 				id: "scout",

@@ -96,8 +96,12 @@ function draft(): StudioDraft {
 
 describe("importação da cena do Studio", () => {
 	it("só envia após confirmar e mantém os alinhamentos se a imagem for reduzida", async () => {
+		const furniture = [
+			{ kind: "altar", point: { x: 0.3, y: 0.6 }, size: 0.15, angle: 90 },
+		];
 		fixture.read.mockResolvedValue({
 			...draft(),
+			furniture,
 			lights: [
 				{
 					id: "light-1",
@@ -126,6 +130,14 @@ describe("importação da cena do Studio", () => {
 		expect(fixture.upload).not.toHaveBeenCalled();
 		expect(fixture.read).toHaveBeenCalledWith("draft", "campaign");
 		expect(screen.getByText(/1 fonte de luz/)).toBeTruthy();
+		const preview = screen.getByRole("img", {
+			name: "Prévia da planta da cena",
+		});
+		expect(
+			preview
+				.querySelector('image[transform^="rotate(90"]')
+				?.getAttribute("href"),
+		).toContain("altar.webp");
 		fireEvent.change(screen.getByRole("textbox", { name: "Nome da cena" }), {
 			target: { value: "Cripta de Salmoura" },
 		});
@@ -136,6 +148,7 @@ describe("importação da cena do Studio", () => {
 				id: "draft",
 				name: "Cripta de Salmoura",
 				mapImageUrl: "https://example.com/cripta.webp",
+				studioFurniture: furniture,
 				width: 960,
 				height: 640,
 				gridType: "square",

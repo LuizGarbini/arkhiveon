@@ -5,6 +5,7 @@ import {
 	STUDIO_ENVIRONMENT_GRID,
 	type StudioEnvironment,
 } from "@/lib/vtt/studio-environment";
+import type { StudioFurniture } from "@/lib/vtt/studio-furniture";
 import type { LightLevel } from "@/lib/vtt/vision";
 import {
 	distanceToSegment,
@@ -14,7 +15,6 @@ import {
 } from "@/lib/vtt/walls";
 import cryptMap from "./crypt-table-map.webp";
 import towerMap from "./night-blades-cc0.jpg";
-import type { StudioFurniture } from "./studio-furniture-layout";
 import tavern from "./studio-tavern-layout.json";
 import type { StudioTokenVitals } from "./studio-token-vitals";
 import tavernMap from "./tavern-table-map.webp";

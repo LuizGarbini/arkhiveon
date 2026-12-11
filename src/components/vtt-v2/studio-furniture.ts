@@ -1,10 +1,10 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import type { WallPoint } from "@/lib/vtt/walls";
 import type {
 	StudioFurniture,
 	StudioFurnitureKind,
-} from "./studio-furniture-layout";
+} from "@/lib/vtt/studio-furniture";
+import type { WallPoint } from "@/lib/vtt/walls";
 
 type Form = "slab" | "drum" | "rock";
 type Finish =

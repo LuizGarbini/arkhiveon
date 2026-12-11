@@ -30,6 +30,7 @@ const mock = vi.hoisted(() => ({
 	studioDraft: vi.fn(),
 	sceneCreated: false,
 	lightWrites: vi.fn(),
+	studioSceneInsert: null as Record<string, unknown> | null,
 	camera: {
 		center: vi.fn(),
 		zoomBy: vi.fn(),
@@ -175,8 +176,8 @@ vi.mock("@/lib/supabase", () => ({
 			const filters: Record<string, string> = {};
 			const query = {
 				select: () => query,
-				insert: () => {
-					patch = {};
+				insert: (record: Record<string, unknown>) => {
+					patch = record;
 					return query;
 				},
 				upsert: (value: unknown) => {
@@ -210,11 +211,16 @@ vi.mock("@/lib/supabase", () => ({
 							}),
 				single: async () => {
 					if (table !== "vtt_scenes") return { data: null, error: null };
-					if (!patch) return { data: row("draft"), error: null };
+					if (!patch)
+						return {
+							data: { ...row("draft"), ...mock.studioSceneInsert },
+							error: null,
+						};
 					if (mock.sceneCreated)
 						return { data: null, error: { code: "23505" } };
 					mock.sceneCreated = true;
-					return { data: row("draft"), error: null };
+					mock.studioSceneInsert = patch;
+					return { data: { ...row("draft"), ...patch }, error: null };
 				},
 				// biome-ignore lint/suspicious/noThenProperty: Supabase's public fluent query is thenable.
 				then: (resolve: (v: unknown) => unknown) =>
@@ -276,6 +282,7 @@ beforeEach(() => {
 	mock.studioDraft.mockReset();
 	mock.sceneCreated = false;
 	mock.lightWrites.mockReset();
+	mock.studioSceneInsert = null;
 	mock.fogBroadcast.mockClear();
 	mock.fogPersistence.mockClear();
 	mock.holdTokenRead = false;
@@ -823,6 +830,9 @@ it("retoma a importação sem duplicar a cena nem sobrescrever luzes salvas", as
 			static revokeObjectURL() {}
 		},
 	);
+	const furniture = [
+		{ kind: "chest", point: { x: 0.4, y: 0.3 }, size: 0.18, angle: 30 },
+	];
 	const sconce = {
 		id: "light-new",
 		sceneId: "draft",
@@ -849,6 +859,7 @@ it("retoma a importação sem duplicar a cena nem sobrescrever luzes salvas", as
 			height: 1000,
 		},
 		lights: [{ ...sconce, id: "saved-before" }, sconce],
+		furniture,
 	});
 	mock.lightWrites
 		.mockResolvedValueOnce({ error: { code: "503" } })
@@ -866,6 +877,11 @@ it("retoma a importação sem duplicar a cena nem sobrescrever luzes salvas", as
 	await waitFor(() =>
 		expect(useVTTStore.getState().activeSceneId).toBe("draft"),
 	);
+	expect(mock.studioSceneInsert?.studio_furniture).toEqual(furniture);
+	expect(
+		useVTTStore.getState().scenes.find(({ id }) => id === "draft")
+			?.studioFurniture,
+	).toEqual(furniture);
 	expect(mock.lightWrites).toHaveBeenCalledTimes(2);
 	expect(mock.lightWrites).toHaveBeenLastCalledWith([
 		{
