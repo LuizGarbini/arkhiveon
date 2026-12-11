@@ -1546,6 +1546,12 @@ export function VTTScene3D({
 									candidates: attackTargets,
 									targetDistance,
 									obstructed: attackAim?.obstructed,
+									onReviewTarget: (id) => {
+										const camera = cameraRef?.current;
+										const target = attackTargets.find((item) => item.id === id);
+										if (camera && target && !camera.pointOnScreen(target.point))
+											camera.focus(target.point);
+									},
 									onOpenChange: (open) =>
 										setAttack((current) =>
 											open

@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useRPGStore } from "@/lib/store";
+import type { Character } from "@/lib/store/types";
 import { FEED_EMPTY_TEXT, SECRET_ROLL_TEXT } from "@/lib/vtt/feed-line";
 import { useRollStore } from "@/lib/vtt/roll-store";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
@@ -573,7 +574,9 @@ describe("chat refinado", () => {
 });
 
 describe("Dano com alvo no histórico", () => {
-	function showTargetedDamage() {
+	function showTargetedDamage(
+		target: { characterId?: string; hasIndependentSheet?: boolean } = {},
+	) {
 		db.sessionId = "s1";
 		db.rolls = [
 			{ ...publicRoll, label: "Espada → Guardião · Dano", formula: "1d6+2" },
@@ -600,6 +603,10 @@ describe("Dano com alvo no histórico", () => {
 					sceneId: "scene-1",
 					layer: "token",
 					isHidden: false,
+					hpCurrent: 5,
+					hpMax: 10,
+					tempHp: 3,
+					...target,
 				},
 			] as never,
 		});
@@ -615,12 +622,56 @@ describe("Dano com alvo no histórico", () => {
 		expect(screen.getByText("Aplicar", { exact: false }).textContent).toContain(
 			"7 de dano a Guardião",
 		);
+		expect(screen.getByText("5 → 1")).toBeTruthy();
+		expect(screen.getByText("3 → 0")).toBeTruthy();
 		expect(db.damageCalls).toEqual([]);
 		fireEvent.click(screen.getByRole("button", { name: "Confirmar dano" }));
 		expect(await screen.findByText("Dano aplicado")).toBeTruthy();
 		expect(db.damageCalls).toEqual([publicRoll.id]);
 		expect(screen.queryByRole("button", { name: "Confirmar dano" })).toBeNull();
 	});
+
+	it.each([
+		{ independent: false, current: "18 → 15", temporary: "4 → 0" },
+		{ independent: true, current: "5 → 1", temporary: "3 → 0" },
+	])(
+		"usa a fonte de PV que receberá o dano (cópia independente: $independent)",
+		async ({ independent, current, temporary }) => {
+			const characters = useRPGStore.getState().characters;
+			useRPGStore.setState({
+				characters: [
+					{
+						id: "official",
+						system: "dnd2024",
+						health: 18,
+						healthMax: 20,
+						tempHealth: 4,
+					} as Character,
+				],
+			});
+			try {
+				showTargetedDamage({
+					characterId: "official",
+					hasIndependentSheet: independent,
+				});
+				fireEvent.click(
+					await screen.findByRole("button", { name: "Revisar dano" }),
+				);
+				expect(screen.getByText(current)).toBeTruthy();
+				expect(screen.getByText(temporary)).toBeTruthy();
+				expect(db.damageCalls).toEqual([]);
+
+				if (independent) {
+					act(() => useVTTStore.getState().updateToken("guard", { tempHp: 8 }));
+					expect(screen.getByText("5 → 5")).toBeTruthy();
+					expect(screen.getByText("8 → 1")).toBeTruthy();
+				}
+			} finally {
+				cleanup();
+				useRPGStore.setState({ characters });
+			}
+		},
+	);
 
 	it("não oferece a confirmação ao jogador", async () => {
 		useVTTStore.setState({ isGM: false, isCoGM: false });

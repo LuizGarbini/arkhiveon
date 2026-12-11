@@ -1,15 +1,22 @@
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useRPGStore } from "@/lib/store";
+import { characterSheetOwnsHp } from "@/lib/vtt/character-hp";
 import { applyTargetedDamage } from "@/lib/vtt/feed-sync";
+import { planHpDelta } from "@/lib/vtt/hp-delta";
 import { useRollStore } from "@/lib/vtt/roll-store";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
+
+const formatHp = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
 
 export function VTTTargetedDamage({
 	rollId,
 	sceneId,
+	onReviewTarget,
 }: {
 	rollId: string;
 	sceneId: string | null;
+	onReviewTarget?: (tokenId: string) => void;
 }) {
 	const result = useRollStore((state) => state.results[rollId]);
 	const attack = result?.attackDamage;
@@ -24,6 +31,14 @@ export function VTTTargetedDamage({
 						token.layer !== "map" &&
 						(state.isGM || (!token.isHidden && token.layer !== "gm")),
 				)
+			: undefined,
+	);
+	const linkedId = target?.hasIndependentSheet
+		? undefined
+		: target?.characterId;
+	const linked = useRPGStore((state) =>
+		canApply && linkedId
+			? state.characters.find(({ id }) => id === linkedId)
 			: undefined,
 	);
 	const [reviewing, setReviewing] = useState(false);
@@ -47,6 +62,21 @@ export function VTTTargetedDamage({
 		);
 	if (!canApply || sceneId !== activeScene || !target) return null;
 
+	const sheet = characterSheetOwnsHp(linked) ? linked : undefined;
+	const current = sheet?.health ?? target.hpCurrent;
+	const max = sheet?.healthMax ?? target.hpMax ?? current;
+	const temp = Math.max(0, sheet?.tempHealth ?? target.tempHp ?? 0);
+	const projected =
+		reviewing &&
+		(!linkedId || linked) &&
+		typeof current === "number" &&
+		Number.isFinite(current) &&
+		typeof max === "number" &&
+		max > 0 &&
+		Number.isFinite(max) &&
+		Number.isFinite(temp)
+			? planHpDelta(-result.total, { current, max, temp, canTemp: true })
+			: undefined;
 	async function confirm() {
 		if (pending.current || !target || !attack) return;
 		const board = useVTTStore.getState();
@@ -93,6 +123,28 @@ export function VTTTargetedDamage({
 						Aplicar <strong className="tabular-nums">{result.total}</strong> de
 						dano a <strong>{target.name}</strong>?
 					</p>
+					{projected && typeof current === "number" && (
+						<dl
+							aria-label="Prévia de PV"
+							className="space-y-1 rounded-lg border border-border/70 bg-background/55 px-3 py-2 text-xs"
+						>
+							<div className="flex flex-wrap items-baseline justify-between gap-x-3">
+								<dt className="text-muted-foreground">PV</dt>
+								<dd className="font-medium tabular-nums">
+									{formatHp.format(current)} →{" "}
+									{formatHp.format(projected.current ?? current)}
+								</dd>
+							</div>
+							{projected.temp !== undefined && (
+								<div className="flex flex-wrap items-baseline justify-between gap-x-3">
+									<dt className="text-muted-foreground">PV temporários</dt>
+									<dd className="font-medium tabular-nums">
+										{formatHp.format(temp)} → {formatHp.format(projected.temp)}
+									</dd>
+								</div>
+							)}
+						</dl>
+					)}
 					<div className="flex flex-wrap gap-2">
 						<Button
 							type="button"
@@ -121,7 +173,10 @@ export function VTTTargetedDamage({
 					type="button"
 					size="touch"
 					variant="outline"
-					onClick={() => setReviewing(true)}
+					onClick={() => {
+						setReviewing(true);
+						onReviewTarget?.(target.id);
+					}}
 				>
 					Revisar dano
 				</Button>

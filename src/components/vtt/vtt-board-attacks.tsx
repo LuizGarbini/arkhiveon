@@ -61,6 +61,7 @@ type BoardAttackProps = {
 		onOpenChange: (open: boolean) => void;
 		onPickOnBoard: () => void;
 		onTargetChange: (id: string | null) => void;
+		onReviewTarget?: (id: string) => void;
 	};
 };
 
@@ -448,6 +449,7 @@ function BoardAttackPanel({
 								key={result.rollId}
 								rollId={result.rollId}
 								sceneId={scene.id}
+								onReviewTarget={targeting?.onReviewTarget}
 							/>
 						)}
 					</div>
