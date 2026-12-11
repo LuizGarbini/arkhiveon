@@ -1685,7 +1685,10 @@ export type Database = {
 					x_ratio: number;
 					y_ratio: number;
 				};
-				Update: never;
+				Update: {
+					destination_scene_id?: string;
+					label?: string;
+				};
 				Relationships: [
 					{
 						foreignKeyName: "vtt_scene_passages_scene_id_fkey";

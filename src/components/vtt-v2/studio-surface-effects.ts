@@ -65,7 +65,12 @@ export function mountStudioSurfaceEffects(
 	const cell = project({ x: table.cell, y: 0 }).distanceTo(
 		project({ x: 0, y: 0 }),
 	);
-	const patches = [];
+	const patches: {
+		mesh:
+			| THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>
+			| NonNullable<ReturnType<typeof makeStudioWeather>>;
+		speed: number;
+	}[] = [];
 	for (const effect of table.surfaceEffects) {
 		const strength = THREE.MathUtils.clamp(effect.intensity / 100, 0, 1);
 		if (strength === 0) continue;

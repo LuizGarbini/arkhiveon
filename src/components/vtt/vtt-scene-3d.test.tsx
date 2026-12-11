@@ -14,7 +14,7 @@ import type { StudioRuler } from "@/components/vtt-v2/studio-rulers";
 import type { StudioCameraControls } from "@/components/vtt-v2/studio-table-3d";
 import type { StudioTableScene } from "@/components/vtt-v2/studio-table-model";
 import { useRPGStore } from "@/lib/store";
-import type { Character } from "@/lib/store/types";
+import { characterDefaults } from "@/lib/store/character-slice";
 import { useCombatStore } from "@/lib/vtt/combat-store";
 import type { VTTLightSource } from "@/lib/vtt/light-zones";
 import type { ActivePing } from "@/lib/vtt/ping-queue";
@@ -509,12 +509,14 @@ it("liga atacante e alvo no tabuleiro e atualiza a mira quando a porta abre", as
 	useRPGStore.setState({
 		characters: [
 			{
+				...characterDefaults,
 				id: "scout-sheet",
+				createdAt: 0,
 				characterName: "Batedora",
 				system: "dnd5e",
 				spellAttackBonus: 5,
 				inventoryList: [],
-			} as Character,
+			},
 		],
 	});
 	try {
@@ -1068,6 +1070,7 @@ it("destaca as miniaturas no molde 3D e oculta a revisão na prévia de jogador"
 	const props = {
 		scene,
 		userId: "gm",
+		authorName: null,
 		avatars: new Map(),
 		characterOwners: [],
 		onUpdateToken: vi.fn(),

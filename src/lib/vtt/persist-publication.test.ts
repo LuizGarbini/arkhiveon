@@ -6,7 +6,11 @@ function fixture() {
 		data: "scene-b",
 		error: null,
 	});
-	const scenes = [
+	const scenes: {
+		id: string;
+		isActive: boolean;
+		publicationArrival?: { x: number; y: number };
+	}[] = [
 		{ id: "scene-a", isActive: true },
 		{ id: "scene-b", isActive: false },
 	];

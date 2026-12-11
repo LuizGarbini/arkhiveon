@@ -1443,7 +1443,14 @@ function VTTSession() {
 				? { studio_environment: sceneData.studioEnvironment }
 				: {}),
 			...(sceneData.studioSurfaceEffects?.length
-				? { studio_surface_effects: sceneData.studioSurfaceEffects }
+				? {
+						studio_surface_effects: sceneData.studioSurfaceEffects.map(
+							(effect) => ({
+								...effect,
+								points: effect.points.map(({ x, y }) => ({ x, y })),
+							}),
+						),
+					}
 				: {}),
 			...(sceneData.studioWater?.length
 				? { studio_water: sceneData.studioWater }

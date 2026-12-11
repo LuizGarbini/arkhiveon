@@ -39,7 +39,7 @@ export function paintTerrainFinish(
 	for (const { surface, col, row, variant } of finish.cells) {
 		ctx.globalAlpha =
 			(finish.style === "cavern" ? 0.33 : 0.18) + variant * 0.12;
-		ctx.fillStyle = palette[surface];
+		ctx.fillStyle = palette[surface === "window" ? "wall" : surface];
 		ctx.fillRect(col * w, row * h, w, h);
 	}
 	ctx.globalCompositeOperation = "source-over";

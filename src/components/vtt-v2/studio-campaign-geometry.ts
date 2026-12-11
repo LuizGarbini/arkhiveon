@@ -30,13 +30,14 @@ export function studioMapWalls(
 		const neighbors = studioWallNeighbors(map.tiles, col, row);
 		const x = col + 0.5;
 		const y = row + 0.5;
+		const kind = tile;
 		function line(dx1: number, dy1: number, dx2: number, dy2: number) {
 			segments.push({
 				x1: (x + dx1) * sx,
 				y1: (y + dy1) * sy,
 				x2: (x + dx2) * sx,
 				y2: (y + dy2) * sy,
-				kind: tile,
+				kind,
 			});
 		}
 		if (tile !== "wall" || !neighbors.length) {

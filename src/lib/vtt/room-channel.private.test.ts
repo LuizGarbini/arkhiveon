@@ -375,10 +375,9 @@ describe("presença entre canais", () => {
 
 it("recebe o impacto no canal do mestre e rejeita eventos de jogador ou de outra cena", () => {
 	const showAreaImpact = vi.fn();
-	const state = { activeSceneId: S, showAreaImpact } as ReturnType<
-		RoomInboundContext["vtt"]
-	>;
-	const { ctx: context, discards } = ctx({ vtt: () => state });
+	const { ctx: context, discards } = ctx();
+	const getVtt = context.vtt;
+	context.vtt = () => ({ ...getVtt(), showAreaImpact });
 	const owner = new FakeChannel(vttGmTopic(C, S), null, () => 0);
 	const player = new FakeChannel(vttUserTopic(C, S, B), null, () => 0);
 	attachRoomHandlers(owner as unknown as RealtimeChannel, context, owner.topic);
