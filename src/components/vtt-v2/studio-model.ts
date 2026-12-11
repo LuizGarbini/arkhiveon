@@ -98,7 +98,8 @@ export function hasStudioInteriorFootprint(map: StudioMap) {
 				tile === "wood" ||
 				tile === "wall" ||
 				tile === "door" ||
-				tile === "window",
+				tile === "window" ||
+				(tile === "water" && map.finish?.style === "cavern"),
 		)
 	);
 }
