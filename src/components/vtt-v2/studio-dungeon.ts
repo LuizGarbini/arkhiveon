@@ -74,6 +74,61 @@ export function createDungeonDraft(
 	if (theme === "temple") return createTempleDraft(count, seed);
 	if (theme === "cavern") return createCavernDraft(count, seed);
 	if (theme === "volcano") return createVolcanoDraft(count, seed);
+	return createStoneDungeon(theme, count, seed).map;
+}
+
+export function createCryptLevels(
+	count: DungeonRoomCount,
+	seed: number,
+	[upperId, lowerId]: readonly [string, string] = [
+		"crypt-upper-preview",
+		"crypt-lower-preview",
+	],
+): [StudioMap, StudioMap] {
+	const upper = createStoneDungeon("crypt", count, seed);
+	const lower = createStoneDungeon(
+		"crypt",
+		count,
+		(seed + 0x9e3779b9) >>> 0,
+		true,
+	);
+	return [
+		{
+			...upper.map,
+			id: upperId,
+			locationGroup: upperId,
+			doors: [
+				{
+					id: `${upperId}-descent`,
+					label: "Descer ao ossuário",
+					point: upper.deepRoom,
+					target: { mapId: lowerId },
+				},
+			],
+		},
+		{
+			...lower.map,
+			id: lowerId,
+			locationGroup: upperId,
+			name: "Ossuário inferior",
+			doors: [
+				{
+					id: `${lowerId}-ascent`,
+					label: "Subir para a cripta",
+					point: lower.map.token,
+					target: { mapId: upperId },
+				},
+			],
+		},
+	];
+}
+
+function createStoneDungeon(
+	theme: "crypt" | "keep",
+	count: DungeonRoomCount,
+	seed: number,
+	ossuary = false,
+) {
 	const random = harborRandom(seed);
 	const range = (limit: number) => Math.floor(random() * limit);
 	const { slots, connections } = dungeonLayout(count, range);
@@ -127,7 +182,9 @@ export function createDungeonDraft(
 	};
 	const goal = farthestRoom(rooms.length, connections);
 	const props: readonly AssetId[] = crypt
-		? ["sarcophagus", "pillar", "altar", "rocks"]
+		? ossuary
+			? ["sarcophagus", "sarcophagus", "pillar", "arch"]
+			: ["sarcophagus", "pillar", "altar", "rocks"]
 		: ["barrels", "weapon-rack", "workbench", "chest"];
 	function furnish(
 		id: AssetId,
@@ -180,5 +237,24 @@ export function createDungeonDraft(
 			intensity: index === goal ? 68 : 54,
 		});
 	});
-	return map;
+	const { col, row } = rooms[goal].center;
+	if (ossuary) {
+		map.effects.push({
+			id: "ossuary-mist",
+			kind: "mist",
+			layer: EFFECTS.mist.layer,
+			visible: true,
+			audience: "everyone",
+			points: [
+				centerOf(col - 2, row - 2),
+				centerOf(col + 2, row - 2),
+				centerOf(col + 2, row + 2),
+				centerOf(col - 2, row + 2),
+			],
+			name: "Bruma do ossuário",
+			intensity: 35,
+			speed: 22,
+		});
+	}
+	return { map, deepRoom: centerOf(col, row) };
 }

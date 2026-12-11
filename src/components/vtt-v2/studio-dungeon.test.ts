@@ -4,7 +4,11 @@ import {
 	studioMapLights,
 	studioMapWalls,
 } from "./studio-campaign-geometry";
-import { createDungeonDraft, DUNGEON_ROOM_COUNTS } from "./studio-dungeon";
+import {
+	createCryptLevels,
+	createDungeonDraft,
+	DUNGEON_ROOM_COUNTS,
+} from "./studio-dungeon";
 import { type Cell, tileAt } from "./studio-model";
 
 const directions = [
@@ -81,6 +85,35 @@ it("mantém todas as salas alcançáveis e posiciona portas nos vãos em diferen
 					],
 				).toBe("wall");
 			}
+		}
+	}
+});
+
+it("gera andares independentes com passagem em piso livre e marcada nos dois sentidos", () => {
+	for (const size of DUNGEON_ROOM_COUNTS) {
+		for (const seed of [0, 19, 175, 0xffffffff]) {
+			const levels = createCryptLevels(size, seed, ["upper", "lower"]);
+			const [upper, lower] = levels;
+			expect(createCryptLevels(size, seed, ["upper", "lower"])).toEqual(levels);
+			expect(lower.tiles).not.toEqual(upper.tiles);
+			for (const [map, destination] of [
+				[upper, lower],
+				[lower, upper],
+			]) {
+				expect(map.doors).toHaveLength(1);
+				const [door] = map.doors ?? [];
+				expect(door.target).toEqual({ mapId: destination.id });
+				expect(map.tiles[keyOf(tileAt(door.point, map))]).toBe("floor");
+				expect(
+					map.props.some(
+						({ point }) =>
+							keyOf(tileAt(point, map)) === keyOf(tileAt(door.point, map)),
+					),
+				).toBe(false);
+			}
+			expect(lower.effects).toEqual(
+				expect.arrayContaining([expect.objectContaining({ kind: "mist" })]),
+			);
 		}
 	}
 });

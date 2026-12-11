@@ -372,7 +372,7 @@ function MapStudio() {
 		error: "Falha ao salvar neste navegador",
 	}[saveState];
 
-	function persist(value: StudioMap) {
+	function persist(value: StudioMap, related: StudioMap[] = []) {
 		if (guide) {
 			setGuide(
 				(current) =>
@@ -380,13 +380,17 @@ function MapStudio() {
 						...current,
 						drafts: [
 							value,
-							...current.drafts.filter(({ id }) => id !== value.id),
+							...related,
+							...current.drafts.filter(
+								({ id }) =>
+									id !== value.id && !related.some((item) => item.id === id),
+							),
 						],
 					},
 			);
 			return;
 		}
-		persistToBrowser(value);
+		persistToBrowser(value, related);
 	}
 
 	function persistToBrowser(value: StudioMap, related: StudioMap[] = []) {
@@ -1666,7 +1670,14 @@ function MapStudio() {
 				maps={maps}
 				current={map.id}
 				onTemplate={chooseTemplate}
-				onGenerate={(item) => openMap(item)}
+				onGenerate={(item, related) => {
+					if (related?.length) {
+						openMap(item, false, false, true);
+						persist(item, related);
+					} else {
+						openMap(item);
+					}
+				}}
 				onOpen={(item) => openMap(item, false)}
 				onImport={() => picker.current?.click()}
 			/>

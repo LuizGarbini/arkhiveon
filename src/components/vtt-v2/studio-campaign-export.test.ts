@@ -3,6 +3,7 @@ import { renderStaticMap } from "./map-canvas";
 import { makeEffect } from "./scene-preview";
 import { ASSETS } from "./studio-assets";
 import { sendStudioMap, sendStudioTable } from "./studio-campaign-export";
+import { createCryptLevels } from "./studio-dungeon";
 import { makeMap, makeProp } from "./studio-model";
 import { createTavernTable } from "./studio-table-model";
 
@@ -257,6 +258,37 @@ it("envia os interiores conectados uma vez e preserva passagens de ida e volta",
 				destination_scene_id === root.linked[1].id,
 		),
 	).toHaveLength(2);
+});
+
+it("exporta a cripta gerada com o ossuário, a bruma e a escada de volta", async () => {
+	vi.stubGlobal("window", { location: { assign: vi.fn() } });
+	vi.mocked(renderStaticMap).mockResolvedValue({
+		width: 2080,
+		height: 2080,
+		toBlob: (save: (image: Blob) => void) => save(new Blob(["map"])),
+	} as HTMLCanvasElement);
+	const [upper, lower] = createCryptLevels(4, 159, ["upper", "lower"]);
+	await sendStudioMap("campaign", upper, [upper, lower]);
+
+	const draft = storage.save.mock.calls[0][0];
+	expect(draft.linked).toHaveLength(1);
+	const ossuary = draft.linked[0];
+	expect(ossuary).toMatchObject({
+		name: "Ossuário inferior",
+		surfaceEffects: [expect.objectContaining({ kind: "mist" })],
+	});
+	expect(draft.passages).toEqual([
+		expect.objectContaining({
+			scene_id: draft.id,
+			destination_scene_id: ossuary.id,
+			label: "Descer ao ossuário",
+		}),
+		expect.objectContaining({
+			scene_id: ossuary.id,
+			destination_scene_id: draft.id,
+			label: "Subir para a cripta",
+		}),
+	]);
 });
 
 it("mantém as edições da mesa de teste e leva também as passagens do mapa de origem", async () => {

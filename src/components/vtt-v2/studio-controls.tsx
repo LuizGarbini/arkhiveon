@@ -308,7 +308,7 @@ export function NewMapDialog({
 	maps: StudioMap[];
 	current: string;
 	onTemplate: (template: string) => void;
-	onGenerate: (map: StudioMap) => void;
+	onGenerate: (map: StudioMap, related?: StudioMap[]) => void;
 	onOpen: (map: StudioMap) => void;
 	onImport: () => void;
 }) {
