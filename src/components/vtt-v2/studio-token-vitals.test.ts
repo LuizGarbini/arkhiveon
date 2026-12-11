@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { Group } from "three";
+import { Group, Object3D } from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	mountStudioTokenVitals,
@@ -82,6 +82,10 @@ describe("resposta visual dos PV", () => {
 		const paint = vi.fn();
 		const vitals = mountStudioTokenVitals(document.createElement("div"), paint);
 		const token = new Group();
+		const body = new Object3D();
+		body.name = "token-body";
+		body.position.set(0, 0.5, 0);
+		token.add(body);
 		vitals.update("hero", token, full, true);
 		expect(fillRect).toHaveBeenCalledWith(4, 4, 24, 4);
 		expect(token.getObjectByName("vitals-feedback")).toBeUndefined();
@@ -95,14 +99,36 @@ describe("resposta visual dos PV", () => {
 			expect.any(Number),
 		);
 		expect(vitals.animating).toBe(false);
+		expect(vitals.impactAnimating).toBe(false);
 		vi.advanceTimersByTime(1250);
 		expect(feedback?.visible).toBe(false);
 		expect(paint).toHaveBeenCalledOnce();
 
 		vitals.update("hero", token, full, false);
 		expect(vitals.animating).toBe(true);
+		expect(vitals.impactAnimating).toBe(false);
+		vitals.update("hero", token, { ...full, current: 14 }, false);
+		expect(vitals.impactAnimating).toBe(true);
+		expect(token.getObjectByName("token-hit")).toBeTruthy();
+		expect(body.position.toArray()).not.toEqual([0, 0.5, 0]);
+		expect(token.position.toArray()).toEqual([0, 0, 0]);
+		vitals.tick(performance.now() + 185);
+		expect(vitals.animating).toBe(true);
+		vitals.tick(performance.now() + 200);
+		expect(vitals.impactAnimating).toBe(false);
+		expect(vitals.animating).toBe(false);
+		expect(body.position.toArray()).toEqual([0, 0.5, 0]);
+
+		vitals.update("hero", token, { ...full, current: 12 }, false);
+		expect(vitals.impactAnimating).toBe(true);
+		vitals.update("hero", token, { ...full, current: 10 }, false, () => false);
+		expect(vitals.impactAnimating).toBe(false);
+		expect(feedback?.visible).toBe(false);
+		vitals.update("hero", token, { ...full, current: 10 }, false);
+		expect(token.getObjectByName("token-hit")).toBeUndefined();
+		expect(body.position.toArray()).toEqual([0, 0.5, 0]);
 		vitals.remove("hero");
-		expect(token.children).toEqual([]);
+		expect(token.children).toEqual([body]);
 		vi.runAllTimers();
 		expect(paint).toHaveBeenCalledOnce();
 		vitals.dispose();

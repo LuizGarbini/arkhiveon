@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mountStudioTokenHit } from "./studio-token-hit";
 
 export type StudioTokenVitals = {
 	current: number;
@@ -190,12 +191,20 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 
 	const entries = new Map<string, VitalEntry>();
 	const pulsing = new Set<string>();
+	const hits = mountStudioTokenHit();
+
+	function hideFeedback(id: string, entry: VitalEntry) {
+		clearTimeout(entry.timer);
+		if (entry.feedback) entry.feedback.sprite.visible = false;
+		entry.ring.visible = false;
+		pulsing.delete(id);
+		hits.stop(id);
+	}
 
 	function remove(id: string) {
 		const entry = entries.get(id);
 		if (!entry) return;
-		pulsing.delete(id);
-		clearTimeout(entry.timer);
+		hideFeedback(id, entry);
 		if (entry.feedback) {
 			entry.feedback.sprite.removeFromParent();
 			entry.feedback.sprite.material.dispose();
@@ -215,6 +224,7 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 			group: THREE.Group,
 			next: StudioTokenVitals | undefined,
 			reducedMotion: boolean,
+			canShowFeedback?: () => boolean,
 		) {
 			if (!next || next.max <= 0) {
 				remove(id);
@@ -222,6 +232,12 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 			}
 
 			const previous = entries.get(id);
+			if (
+				previous &&
+				(previous.feedback?.sprite.visible || pulsing.has(id)) &&
+				canShowFeedback?.() === false
+			)
+				hideFeedback(id, previous);
 			if (
 				previous &&
 				previous.vitals.current === next.current &&
@@ -234,12 +250,8 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 			entries.set(id, entry);
 
 			const changes = studioVitalChanges(previous?.vitals, next);
-			if (previous && !sameVitalsSource(previous.vitals, next)) {
-				clearTimeout(entry.timer);
-				if (entry.feedback) entry.feedback.sprite.visible = false;
-				entry.ring.visible = false;
-				pulsing.delete(id);
-			}
+			if (previous && !sameVitalsSource(previous.vitals, next))
+				hideFeedback(id, entry);
 			entry.vitals = next;
 			const { context, texture, ring } = entry;
 			const ratio = THREE.MathUtils.clamp(next.current / next.max, 0, 1);
@@ -263,7 +275,7 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 			context.restore();
 			texture.needsUpdate = true;
 
-			if (!changes.length) return;
+			if (!changes.length || canShowFeedback?.() === false) return;
 			entry.feedback ??= createFeedback(group);
 			if (entry.feedback) {
 				const feedback = entry.feedback;
@@ -281,15 +293,21 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 				const impact =
 					changes.find(({ kind }) => kind === "damage") ?? changes[0];
 				entry.started = performance.now();
+				pulsing.add(id);
+				if (impact.kind === "damage") {
+					ring.visible = false;
+					hits.strike(id, group, impact.temporary === true, entry.started);
+					return;
+				}
 				ring.material.color.set(impactColors[impact.kind]);
 				ring.material.opacity = 0.9;
 				ring.scale.setScalar(1);
 				ring.visible = true;
-				pulsing.add(id);
 			}
 		},
 		remove,
 		tick(now: number) {
+			hits.tick(now);
 			for (const id of pulsing) {
 				const entry = entries.get(id);
 				if (!entry) continue;
@@ -310,10 +328,14 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 			}
 		},
 		get animating() {
-			return pulsing.size > 0;
+			return pulsing.size > 0 || hits.animating;
+		},
+		get impactAnimating() {
+			return hits.animating;
 		},
 		dispose() {
 			for (const id of entries.keys()) remove(id);
+			hits.dispose();
 			ringGeometry.dispose();
 		},
 	};

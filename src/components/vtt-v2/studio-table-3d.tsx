@@ -418,6 +418,7 @@ function mountBoard(
 		const sprite = new THREE.Sprite(
 			new THREE.SpriteMaterial({ depthWrite: false, toneMapped: false }),
 		);
+		sprite.name = "token-portrait";
 		sprite.visible = false;
 		sprite.position.y = 0.63;
 		sprite.scale.setScalar(0.58);
@@ -461,7 +462,7 @@ function mountBoard(
 	function animate(time: number) {
 		frame = 0;
 		if (disposed || !visible) return;
-		if (cameraPan.active || time - lastPaint > 31) {
+		if (cameraPan.active || vitals.impactAnimating || time - lastPaint > 31) {
 			lastPaint = time;
 			const moved = motion.size > 0;
 			const cameraMoved = cameraPan.tick(time);
@@ -762,6 +763,13 @@ function mountBoard(
 				group,
 				group.visible ? token.vitals : undefined,
 				reducedMotion,
+				() =>
+					visible &&
+					!document.hidden &&
+					!fog?.pointCovered({
+						x: token.point.x,
+						y: token.point.y - table.top,
+					}),
 			);
 		}
 		const cue = state.cue;
