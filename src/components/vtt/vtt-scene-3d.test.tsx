@@ -440,6 +440,62 @@ it("mostra a distância e a porta bloqueada antes de confirmar o movimento por t
 	);
 });
 
+it("mostra a rota pelo corredor, move pelo mesmo caminho e reverte se falhar ao salvar", async () => {
+	const wall = {
+		id: "wall",
+		sceneId: scene.id,
+		kind: "wall" as const,
+		x1: 300,
+		x2: 300,
+		y1: 0,
+		y2: 250,
+	};
+	useVTTStore.setState({
+		activeTool: "select",
+		activeSceneId: scene.id,
+		tokens: [token],
+		walls: [wall],
+		wallsStatus: "ready",
+	});
+	const update = vi.fn(async () => false);
+	const broadcast = vi.fn();
+	render(
+		<VTTScene3D
+			scene={scene}
+			userId="player"
+			authorName="Batedora"
+			avatars={new Map()}
+			characterOwners={[]}
+			onUpdateToken={update}
+			onBroadcastMove={broadcast}
+			onBroadcastTemplate={vi.fn()}
+		/>,
+	);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Miniatura da Batedora" }),
+	);
+	fireEvent.click(screen.getByRole("button", { name: "Contornar paredes" }));
+	fireEvent.click(screen.getByRole("button", { name: "Toque no destino" }));
+	expect(screen.getByText("9 m")).toBeTruthy();
+	fireEvent.click(screen.getByRole("button", { name: "Confirmar movimento" }));
+
+	expect(update).toHaveBeenCalledExactlyOnceWith(
+		"hero",
+		expect.objectContaining({ x: 450, y: 150 }),
+	);
+	const [move] = broadcast.mock.calls[0][0];
+	expect(move.path[0]).toEqual({ x: 150, y: 150 });
+	expect(move.path.at(-1)).toEqual({ x: 450, y: 150 });
+	expect(move.path.some(({ y }: { y: number }) => y === 350)).toBe(true);
+	expect(
+		await screen.findByText("Não foi possível salvar o movimento."),
+	).toBeTruthy();
+	expect(useVTTStore.getState().tokens[0]).toMatchObject({ x: 150, y: 150 });
+	expect(broadcast).toHaveBeenLastCalledWith([
+		{ tokenId: "hero", x: 150, y: 150 },
+	]);
+});
+
 it("abre uma janela na vista 3D quando o personagem está ao alcance", async () => {
 	const aperture = {
 		id: "aperture",

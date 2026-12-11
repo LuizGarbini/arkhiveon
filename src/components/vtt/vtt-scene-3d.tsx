@@ -25,6 +25,7 @@ import { useRPGStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { playPingAudio } from "@/lib/vtt/audio";
 import {
+	type Campaign3DMovePlan,
 	campaign3DBoard,
 	campaign3DLights,
 	campaign3DMoveCell,
@@ -33,6 +34,7 @@ import {
 	planCampaign3DGroupMove,
 	planCampaign3DMove,
 	planCampaign3DRulerMove,
+	planCampaign3DWalk,
 } from "@/lib/vtt/campaign-3d";
 import { selectLinkedSheetHpStamp } from "@/lib/vtt/character-hp";
 import { turnRingTokenId } from "@/lib/vtt/combat";
@@ -66,7 +68,7 @@ import type {
 	VTTScene,
 	VTTToken,
 } from "@/lib/vtt/types";
-import { toLightLevel } from "@/lib/vtt/vision";
+import { pointInPolygon, toLightLevel } from "@/lib/vtt/vision";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { toggleDoor } from "@/lib/vtt/wall-sync";
 import {
@@ -227,6 +229,7 @@ export function VTTScene3D({
 	const [origin, setOrigin] = useState<WallPoint | null>(null);
 	const [aim, setAim] = useState<WallPoint | null>(null);
 	const [target, setTarget] = useState<WallPoint | null>(null);
+	const [walkingRoute, setWalkingRoute] = useState(false);
 	const [moveDraft, setMoveDraft] = useState<{
 		tokenId: string;
 		point: WallPoint;
@@ -281,6 +284,20 @@ export function VTTScene3D({
 		() => (paintedPaths ? studioPaintedFogCoverage(paintedPaths) : undefined),
 		[paintedPaths],
 	);
+	const canSeeRoutePoint = useMemo(() => {
+		if (!fog) return () => true;
+		if (!fog.exploration) {
+			const hidden = studioPaintedFogCoverage(fog.paths);
+			return (point: WallPoint) => !hidden(point);
+		}
+		return (point: WallPoint) =>
+			fog.remembered.some(
+				({ x, y, w, h }) =>
+					point.x >= x && point.x < x + w && point.y >= y && point.y < y + h,
+			) || fog.visible.some((polygon) => pointInPolygon(point, polygon));
+	}, [fog]);
+	const planRoute = walkingRoute && gridType === "square";
+
 	const displayTokens = useMemo(
 		() =>
 			campaign3DTokens(
@@ -490,16 +507,29 @@ export function VTTScene3D({
 						point: moveCell,
 					})
 				: "A seleção mudou. Selecione o grupo novamente."
-			: planCampaign3DMove({ ...context, token: activeToken, point: moveCell });
+			: planRoute
+				? planCampaign3DWalk({
+						...context,
+						token: activeToken,
+						point: moveCell,
+						canSee: canSeeRoutePoint,
+					})
+				: planCampaign3DMove({
+						...context,
+						token: activeToken,
+						point: moveCell,
+					});
 		const issue = typeof preview === "string" ? preview : null;
-		const to =
+		const plan =
 			typeof preview === "string"
-				? moveCell
+				? null
 				: Array.isArray(preview)
-					? preview[0].position
-					: preview.position;
+					? preview[0]
+					: preview;
+		const to = plan?.position ?? moveCell;
+		const path = plan?.path;
 		const measure = measureRulerPath(
-			[from, to],
+			path ?? [from, to],
 			scene.gridSize,
 			scene.gridScaleDistance,
 			scene.gridType === "square" ? diagonalRule : "euclidean",
@@ -507,6 +537,7 @@ export function VTTScene3D({
 		return {
 			from,
 			to,
+			path,
 			issue,
 			blocked: issue !== null,
 			distance: formatDistance(measure.distance, scene.gridScaleUnit),
@@ -514,6 +545,8 @@ export function VTTScene3D({
 	}, [
 		moveCell,
 		activeToken,
+		canSeeRoutePoint,
+		planRoute,
 		scene,
 		walls,
 		wallsReady,
@@ -1030,7 +1063,9 @@ export function VTTScene3D({
 				persistMove(token, position, rotation);
 			return;
 		}
-		const plan = planCampaign3DMove({ ...context, token });
+		const plan = planRoute
+			? planCampaign3DWalk({ ...context, token, canSee: canSeeRoutePoint })
+			: planCampaign3DMove({ ...context, token });
 		if (typeof plan === "string") {
 			setMessage(plan);
 			return;
@@ -1065,7 +1100,7 @@ export function VTTScene3D({
 
 	function commitMove(
 		token: VTTToken,
-		plan: { position: WallPoint; rotation: number; path?: WallPoint[] },
+		plan: Campaign3DMovePlan,
 		ruler?: VTTRulerMeasurement,
 	) {
 		const { position, rotation, path } = plan;
@@ -1081,12 +1116,13 @@ export function VTTScene3D({
 		if (path) onBroadcastMove([{ tokenId: token.id, ...position, path }]);
 		const saved = persistMove(token, position, rotation, path);
 		if (!path) onBroadcastMove([{ tokenId: token.id, ...position }]);
-		if (ruler) {
+		if (ruler || path) {
 			void saved.then((ok) => {
 				const view = useVTTStore.getState();
 				if (view.activeSceneId !== scene.id) return;
 				if (ok) {
-					if (view.activeMeasurement === ruler) view.setActiveMeasurement(null);
+					if (ruler && view.activeMeasurement === ruler)
+						view.setActiveMeasurement(null);
 					return;
 				}
 				const current = view.tokens.find(({ id }) => id === token.id);
@@ -1107,6 +1143,7 @@ export function VTTScene3D({
 					.tokens.find(({ id }) => id === token.id);
 				if (restored?.x === token.x && restored.y === token.y) {
 					onBroadcastMove([{ tokenId: token.id, x: token.x, y: token.y }]);
+					setMessage("Não foi possível salvar o movimento.");
 				}
 			});
 		}
@@ -1471,7 +1508,11 @@ export function VTTScene3D({
 									</span>
 									<span className="block">
 										{movePreview.issue ||
-											(touchMove ? "Destino marcado" : "Clique para mover")}
+											(touchMove
+												? "Destino marcado"
+												: planRoute
+													? "Clique para seguir a rota"
+													: "Clique para mover")}
 									</span>
 								</>
 							) : (
@@ -1515,6 +1556,21 @@ export function VTTScene3D({
 						</>
 					) : canAct && activeToken ? (
 						<>
+							{movableToken && gridType === "square" && (
+								<Button
+									type="button"
+									size="touch"
+									variant={planRoute ? "secondary" : "ghost"}
+									aria-pressed={planRoute}
+									onClick={() => {
+										setWalkingRoute(!walkingRoute);
+										setMoveDraft(null);
+										setMessage("");
+									}}
+								>
+									Contornar paredes
+								</Button>
+							)}
 							{(isGM || isCoGM) &&
 								!activeToken.isLocked &&
 								activeToken.layer !== "map" && (

@@ -7,6 +7,7 @@ import {
 	planCampaign3DGroupMove,
 	planCampaign3DMove,
 	planCampaign3DRulerMove,
+	planCampaign3DWalk,
 } from "./campaign-3d";
 import type { VTTScene, VTTToken } from "./types";
 import { visionSources } from "./vision";
@@ -417,5 +418,59 @@ describe("formação no tabuleiro 3D", () => {
 				tokens: [token, { ...second, x: 1880 }],
 			}),
 		).toBe("Guarda · Escolha um ponto dentro do mapa.");
+	});
+});
+
+describe("rota assistida no tabuleiro 3D", () => {
+	const barrier = { ...door, kind: "wall" as const };
+	it("desvia em um mapa com grade deslocada sem usar casas ainda encobertas", () => {
+		const visible = {
+			...input,
+			scene: { ...scene, gridOffsetX: 10, gridOffsetY: 20 },
+			token: { ...token, x: 50, y: 60 },
+			walls: [barrier],
+			point: { x: 130, y: 60 },
+			canSee: () => true,
+		};
+		expect(planCampaign3DWalk(visible)).toMatchObject({
+			path: [
+				{ x: 50, y: 60 },
+				{ x: 50, y: 220 },
+				{ x: 130, y: 220 },
+				{ x: 130, y: 60 },
+			],
+		});
+		expect(
+			planCampaign3DWalk({ ...visible, canSee: ({ y }) => y < 200 }),
+		).toMatch(/Sem rota livre/);
+		expect(
+			planCampaign3DWalk({ ...visible, canSee: ({ x }) => x < 80 }),
+		).toMatch(/área revelada/);
+	});
+
+	it("passa por uma porta aberta da largura de uma casa, mas bloqueia o token grande", () => {
+		const walls: VTTWall[] = [
+			{ ...barrier, id: "top", x1: 160, x2: 160, y1: 0, y2: 80 },
+			{ ...door, x1: 160, x2: 160, y1: 80, y2: 160, isOpen: true },
+			{ ...barrier, id: "bottom", x1: 160, x2: 160, y1: 160, y2: scene.height },
+		];
+		const walk = {
+			...input,
+			walls,
+			canSee: () => true,
+			point: { x: 200, y: 120 },
+		};
+		expect(
+			planCampaign3DWalk({ ...walk, token: { ...token, x: 120, y: 120 } }),
+		).toMatchObject({
+			position: { x: 200, y: 120 },
+		});
+		expect(
+			planCampaign3DWalk({
+				...walk,
+				token: { ...token, x: 80, y: 80, sizeCells: 2 },
+				point: { x: 240, y: 80 },
+			}),
+		).toMatch(/Sem rota livre/);
 	});
 });

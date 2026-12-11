@@ -13,6 +13,7 @@ import {
 } from "./light-zones";
 import { canControlVTTToken, type VTTCharacterOwner } from "./permissions";
 import { rulerPathPoints } from "./ruler-path";
+import { findSquareWalk } from "./square-walk";
 import { STUDIO_ENVIRONMENT_GRID } from "./studio-environment";
 import { projectStudioFurniture } from "./studio-furniture";
 import { shownTokenAvatarUrl } from "./token-avatar";
@@ -205,9 +206,15 @@ function campaign3DBlockers(scene: VTTScene, walls: readonly VTTWall[]) {
 	);
 }
 
+export type Campaign3DMovePlan = {
+	position: WallPoint;
+	rotation: number;
+	path?: WallPoint[];
+};
+
 export function planCampaign3DMove(
 	input: Campaign3DMoveContext & { point: WallPoint },
-): { position: WallPoint; rotation: number } | string {
+): Campaign3DMovePlan | string {
 	const { scene, token, point, walls, isGM } = input;
 	const issue = campaign3DMoveIssue(input);
 	if (issue) return issue;
@@ -218,6 +225,40 @@ export function planCampaign3DMove(
 	return {
 		position,
 		rotation: facingFromMove(token, position) ?? token.rotation,
+	};
+}
+
+export function planCampaign3DWalk(
+	input: Campaign3DMoveContext & {
+		point: WallPoint;
+		canSee: (point: WallPoint) => boolean;
+	},
+): Campaign3DMovePlan | string {
+	const issue = campaign3DMoveIssue(input);
+	if (issue) return issue;
+	const { scene, token, point, canSee } = input;
+	if (!input.wallsReady) return "Aguarde o carregamento das paredes.";
+	const position = campaign3DMoveCell(scene, token, point);
+	if (!position) return "Escolha um ponto dentro do mapa.";
+	if (token.x === position.x && token.y === position.y)
+		return { position, rotation: token.rotation };
+	if (!canSee(position)) return "Marque um destino em uma área revelada.";
+	const path = findSquareWalk({
+		from: { x: token.x, y: token.y },
+		to: position,
+		cell: scene.gridSize,
+		sizeCells: token.sizeCells,
+		width: scene.width * scene.mapScale,
+		height: scene.height * scene.mapScale,
+		walls: campaign3DBlockers(scene, input.walls),
+		canSee,
+	});
+	if (!path || path.length < 2)
+		return "Sem rota livre até esse ponto. Tente um destino mais próximo ou abra a passagem.";
+	return {
+		path: path.length > 2 ? path : undefined,
+		position,
+		rotation: facingFromMove(path[path.length - 2], position) ?? token.rotation,
 	};
 }
 
