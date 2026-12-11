@@ -1814,6 +1814,10 @@ exports[`canal da sala: tópico, config, handlers, presença e o que é enviado 
       "event": "template_move",
       "type": "broadcast",
     },
+    {
+      "event": "area_impact",
+      "type": "broadcast",
+    },
   ],
   "roomChannels": 6,
   "sentByTopic": {

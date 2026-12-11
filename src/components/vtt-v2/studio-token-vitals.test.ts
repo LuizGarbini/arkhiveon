@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 import { Group, Object3D, Sprite } from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { AREA_IMPACT_MS } from "@/lib/vtt/area-impact";
+import { mountStudioTokenAura } from "./studio-token-aura";
 import { mountStudioTokenMiniatures } from "./studio-token-miniature";
 import {
 	mountStudioTokenVitals,
@@ -186,4 +188,19 @@ it("inclina a miniatura caída e a ergue a partir da pose atual, mantendo a base
 	expect(pawn.prone).toBe(1);
 	portrait.material.dispose();
 	miniatures.dispose();
+});
+
+it("mantém o pulso de área na miniatura e libera os objetos ao terminar", () => {
+	const token = new Group();
+	const aura = mountStudioTokenAura();
+	aura.pulse("target", token, "area", 100);
+	const rings = token.getObjectByName("token-aura-area")?.children;
+	expect(rings).toHaveLength(2);
+	const start = rings?.[0].scale.x ?? 0;
+	aura.tick(100 + AREA_IMPACT_MS / 2);
+	expect(rings?.[0].scale.x).toBeGreaterThan(start);
+	aura.tick(100 + AREA_IMPACT_MS);
+	expect(aura.animating).toBe(false);
+	expect(token.children).toHaveLength(0);
+	aura.dispose();
 });

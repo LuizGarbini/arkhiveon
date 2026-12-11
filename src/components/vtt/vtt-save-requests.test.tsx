@@ -99,6 +99,7 @@ it("revisa dano integral e metade arredondada antes de chamar o banco", async ()
 	const second = { ...token, name: "Vigia", id: "watch" };
 	useVTTStore.setState({ isGM: true, tokens: [token, second] });
 	api.rpc.mockResolvedValue({ data: 2, error: null });
+	const impact = vi.fn();
 	render(
 		<VTTSaveRequests
 			requests={[
@@ -106,6 +107,7 @@ it("revisa dano integral e metade arredondada antes de chamar o banco", async ()
 				{ ...request, id: "other", token_id: second.id, total: 15 },
 			]}
 			onRefresh={vi.fn().mockResolvedValue(undefined)}
+			onImpact={impact}
 			canCancel
 		/>,
 	);
@@ -119,6 +121,7 @@ it("revisa dano integral e metade arredondada antes de chamar o banco", async ()
 	expect(api.rpc).not.toHaveBeenCalled();
 	fireEvent.click(screen.getByRole("button", { name: "Confirmar dano" }));
 	expect(await screen.findByText("Dano de área aplicado")).toBeTruthy();
+	expect(impact).toHaveBeenCalledExactlyOnceWith("scene", "batch");
 	expect(api.rpc).toHaveBeenCalledExactlyOnceWith(
 		"apply_vtt_save_area_damage",
 		{

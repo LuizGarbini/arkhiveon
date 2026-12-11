@@ -8,6 +8,7 @@
  * oculto no `gmonly`) e faz o `track` da presença no canal próprio.
  */
 import type { RealtimeChannel } from "@supabase/supabase-js";
+import { type AreaImpact, readAreaImpact } from "./area-impact";
 import type { DragMove } from "./drag-broadcast";
 import { readDragBatch } from "./drag-broadcast";
 import type { useExploredStore } from "./explored-store";
@@ -67,6 +68,7 @@ export const ROOM_BROADCAST_EVENTS = [
 	"ping",
 	"fog_update",
 	"template_move",
+	"area_impact",
 ] as const;
 
 export type RoomBroadcastEvent = (typeof ROOM_BROADCAST_EVENTS)[number];
@@ -162,6 +164,9 @@ export const roomMessages = {
 	},
 	fogPaths(paths: VTTFogPath[]) {
 		return message("fog_update", { paths });
+	},
+	areaImpact(impact: AreaImpact) {
+		return message("area_impact", impact);
 	},
 	templateRemoval(userId: string, sceneId: string | null, ids: string[]) {
 		return message("template_move", { userId, sceneId, removedIds: ids });
@@ -413,6 +418,11 @@ export const roomBroadcastHandlers: {
 			ctx.actions.addFogPath(data.path);
 		}
 	},
+	area_impact(ctx, envelope) {
+		if (stale(ctx)) return;
+		const impact = readAreaImpact(envelope.payload);
+		if (impact?.sceneId === ctx.sceneId) ctx.vtt().showAreaImpact(impact);
+	},
 	template_move(ctx, envelope) {
 		const data = (
 			envelope as Envelope<{
@@ -528,7 +538,12 @@ export function routeOutbound(
 	event: RoomBroadcastEvent,
 	hint: RoomSendHint = {},
 ): "own" | "gm" | "gmonly" {
-	if (event === "fog_update" || event === "explored_reset") return "gm";
+	if (
+		event === "fog_update" ||
+		event === "explored_reset" ||
+		event === "area_impact"
+	)
+		return "gm";
 	if (event === "ping") {
 		const kind = hint.pingKind;
 		if (

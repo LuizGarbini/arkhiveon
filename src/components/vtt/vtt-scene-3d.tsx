@@ -190,6 +190,7 @@ export function VTTScene3D({
 	const placed = useVTTStore((state) => state.placedTemplates);
 	const remote = useVTTStore((state) => state.remoteTemplates);
 	const selectedTemplateId = useVTTStore((state) => state.selectedTemplateId);
+	const areaImpact = useVTTStore((state) => state.areaImpact);
 	const remotePreviews = useVTTStore((state) => state.remoteTemplatePreviews);
 	const kind = useVTTStore((state) => state.activeTemplateKind);
 	const sizeCells = useVTTStore((state) => state.templateSizeCells);
@@ -1225,6 +1226,7 @@ export function VTTScene3D({
 					turnTokenId={turnTokenId}
 					attackAim={attackAim}
 					areaTargetIds={areaTargetIds}
+					areaImpact={areaImpact?.sceneId === scene.id ? areaImpact : null}
 					focusTurn={
 						followTurns && !previewing && turnTokenId
 							? { key: `${round}:${turnId}`, tokenId: turnTokenId }

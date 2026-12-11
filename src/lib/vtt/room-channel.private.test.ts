@@ -1,5 +1,5 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { vttGmOnlyTopic, vttGmTopic, vttUserTopic } from "./private-topics";
 import {
 	attachRoomHandlers,
@@ -370,5 +370,39 @@ describe("presença entre canais", () => {
 		other.handlers.get("presence:sync")?.({});
 		const last = online.at(-1) as Array<{ userId: string }>;
 		expect(last.map((u) => u.userId).sort()).toEqual([A, B].sort());
+	});
+});
+
+it("recebe o impacto no canal do mestre e rejeita eventos de jogador ou de outra cena", () => {
+	const showAreaImpact = vi.fn();
+	const state = { activeSceneId: S, showAreaImpact } as ReturnType<
+		RoomInboundContext["vtt"]
+	>;
+	const { ctx: context, discards } = ctx({ vtt: () => state });
+	const owner = new FakeChannel(vttGmTopic(C, S), null, () => 0);
+	const player = new FakeChannel(vttUserTopic(C, S, B), null, () => 0);
+	attachRoomHandlers(owner as unknown as RealtimeChannel, context, owner.topic);
+	attachRoomHandlers(
+		player as unknown as RealtimeChannel,
+		context,
+		player.topic,
+	);
+	const event = { id: "batch", sceneId: S, tokenIds: ["target", "target"] };
+
+	expect(routeOutbound("area_impact")).toBe("gm");
+	player.handlers.get("broadcast:area_impact")?.({ payload: event });
+	owner.handlers.get("broadcast:area_impact")?.({
+		payload: { ...event, tokenIds: [3] },
+	});
+	owner.handlers.get("broadcast:area_impact")?.({
+		payload: { ...event, sceneId: "other" },
+	});
+	expect(showAreaImpact).not.toHaveBeenCalled();
+	expect(discards).toEqual(["gm_topic_only"]);
+
+	owner.handlers.get("broadcast:area_impact")?.({ payload: event });
+	expect(showAreaImpact).toHaveBeenCalledExactlyOnceWith({
+		...event,
+		tokenIds: ["target"],
 	});
 });

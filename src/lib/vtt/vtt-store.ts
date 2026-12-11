@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { AreaImpact } from "./area-impact";
 import {
 	CURSOR_PALETTE,
 	DEFAULT_CURSOR_COLOR,
@@ -196,6 +197,10 @@ interface VTTState {
 	// Overlays & Ephemeral Events
 	activeMeasurement: VTTRulerMeasurement | null;
 	activePings: ActivePing[];
+	areaImpact: (AreaImpact & { startedAt: number }) | null;
+	seenAreaImpacts: string[];
+	showAreaImpact: (impact: AreaImpact) => void;
+
 	pingAdmission: PingAdmission;
 
 	// UI Panels
@@ -450,6 +455,8 @@ const emptySceneContents = () => ({
 	activeMeasurement: null,
 	activePings: [],
 	pingAdmission: initialPingAdmission(),
+	areaImpact: null,
+	seenAreaImpacts: [] as string[],
 	placedTemplates: [],
 	previewTemplate: null,
 	remoteTemplates: {},
@@ -526,6 +533,8 @@ export const useVTTStore = create<VTTState>((set, get) => ({
 	pingWheel: null,
 	pingPicker: null,
 	pingAdmission: initialPingAdmission(),
+	areaImpact: null,
+	seenAreaImpacts: [] as string[],
 
 	showGridSettings: false,
 	gridMoreOpen: false,
@@ -1103,6 +1112,17 @@ export const useVTTStore = create<VTTState>((set, get) => ({
 		),
 	closePingWheel: () =>
 		set((state) => (state.pingWheel ? { pingWheel: null } : state)),
+	showAreaImpact: (impact) =>
+		set((state) =>
+			impact.sceneId !== state.activeSceneId ||
+			state.seenAreaImpacts.includes(impact.id)
+				? state
+				: {
+						areaImpact: { ...impact, startedAt: performance.now() },
+						seenAreaImpacts: [...state.seenAreaImpacts.slice(-31), impact.id],
+					},
+		),
+
 	addPing: (ping, now = Date.now()) => {
 		let accepted: ActivePing | null = null;
 		set((state) => {

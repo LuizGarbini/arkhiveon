@@ -199,11 +199,13 @@ function SaveReply({
 export function VTTSaveRequests({
 	requests,
 	onRefresh,
+	onImpact,
 	canCancel,
 }: {
 	requests: readonly VTTSaveRequest[];
 	onRefresh: () => Promise<void>;
 	canCancel: boolean;
+	onImpact?: (sceneId: string, batchId: string) => void;
 }) {
 	const tokens = useVTTStore((state) => state.tokens);
 	const isGM = useVTTStore((state) => state.isGM);
@@ -243,6 +245,7 @@ export function VTTSaveRequests({
 						batch={batch}
 						canCancel={canCancel}
 						onRefresh={onRefresh}
+						onImpact={onImpact}
 					/>
 				))}
 			</div>
@@ -253,11 +256,13 @@ export function VTTSaveRequests({
 function SaveBatch({
 	batch,
 	onRefresh,
+	onImpact,
 	canCancel,
 }: {
 	batch: VTTSaveRequest[];
 	onRefresh: () => Promise<void>;
 	canCancel: boolean;
+	onImpact?: (sceneId: string, batchId: string) => void;
 }) {
 	const anyPending = batch.some(({ total }) => total === null);
 	const [cancelError, setCancelError] = useState(false);
@@ -319,7 +324,11 @@ function SaveBatch({
 			{canCancel &&
 				!anyPending &&
 				batch.every(({ damage_applied }) => damage_applied == null) && (
-					<VTTAreaDamageReview batch={batch} onRefresh={onRefresh} />
+					<VTTAreaDamageReview
+						batch={batch}
+						onRefresh={onRefresh}
+						onImpact={onImpact}
+					/>
 				)}
 		</section>
 	);

@@ -11,6 +11,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { Button } from "@/components/ui/button";
 import type { StudioRulerPointer } from "@/components/vtt/use-vtt-scene-3d-ruler";
 import { cn } from "@/lib/utils";
+import { AREA_IMPACT_MS, type AreaImpact } from "@/lib/vtt/area-impact";
 import type { VTTLightSource } from "@/lib/vtt/light-zones";
 import type { ActivePing } from "@/lib/vtt/ping-queue";
 import type { LightLevel } from "@/lib/vtt/vision";
@@ -58,6 +59,7 @@ import {
 	type StudioTacticalGrid,
 } from "./studio-tactical-grid";
 import { mountTavernEnvironment } from "./studio-tavern-environment";
+import { mountStudioTokenAura } from "./studio-token-aura";
 import { studioMarqueeHits } from "./studio-token-marquee";
 import { mountStudioTokenMiniatures } from "./studio-token-miniature";
 import {
@@ -109,6 +111,7 @@ type BoardState = {
 	turnTokenId?: string | null;
 	attackAim?: StudioAttackAim;
 	areaTargetIds?: ReadonlySet<string>;
+	areaImpact?: (AreaImpact & { startedAt: number }) | null;
 	focusTurn?: { key: string; tokenId: string };
 	className?: string;
 	cameraRef?: RefObject<StudioCameraControls | null>;
@@ -228,6 +231,7 @@ function mountBoard(
 		table.cell * scale,
 	);
 	const vitals = mountStudioTokenVitals(host, () => renderLoop.invalidate());
+	const areaImpacts = mountStudioTokenAura();
 	const statuses = mountStudioTokenStatus();
 	const attackAim = mountStudioAttackAim(scene, table.cell * scale);
 	const turnLabel = mountStudioTurnLabel(host, scene);
@@ -666,6 +670,7 @@ function mountBoard(
 			sceneLights.tick(time / 1000);
 			hearths?.tick(time / 1000);
 			vitals.tick(time);
+			areaImpacts.tick(time);
 		}
 		paint();
 	}
@@ -675,6 +680,7 @@ function mountBoard(
 		if (
 			cameraPan.active ||
 			vitals.impactAnimating ||
+			areaImpacts.animating ||
 			miniatures.animating ||
 			motion.size
 		)
@@ -913,6 +919,7 @@ function mountBoard(
 				group.removeFromParent();
 				removePortrait(id);
 				vitals.remove(id);
+				areaImpacts.stop(id);
 				statuses.remove(id);
 				tokens.delete(id);
 				const miniature = appearance.get(id);
@@ -1032,6 +1039,30 @@ function mountBoard(
 			);
 			turnLabel?.setActor(actor?.name, actor && tokens.get(actor.id));
 		}
+		const impact = state.areaImpact;
+		if (
+			!reducedMotion &&
+			visible &&
+			impact &&
+			impact.id !== previous?.areaImpact?.id &&
+			animationTime - impact.startedAt < AREA_IMPACT_MS
+		) {
+			const affected = new Set(impact.tokenIds);
+			for (const token of state.scene.tokens) {
+				if (
+					!affected.has(token.id) ||
+					fog?.pointCovered({ x: token.point.x, y: token.point.y - table.top })
+				)
+					continue;
+				const group = tokens.get(token.id);
+				if (
+					group?.visible &&
+					insideCamera(project(token.point).project(camera))
+				)
+					areaImpacts.pulse(token.id, group, "area", impact.startedAt);
+			}
+		}
+
 		const cue = state.cue;
 		if (!cue) {
 			effects.visible = false;
@@ -1105,6 +1136,7 @@ function mountBoard(
 			discoveryPoseChanged ||
 			chestStateChanged ||
 			state.cue !== oldCue ||
+			state.areaImpact !== previous?.areaImpact ||
 			state.ambientLight !== previous?.ambientLight ||
 			state.rulers !== previous?.rulers ||
 			state.pings !== previous?.pings ||
@@ -1534,6 +1566,7 @@ function mountBoard(
 			hearths?.dispose();
 			fire.dispose();
 			vitals.dispose();
+			areaImpacts.dispose();
 			statuses.dispose();
 			turnLabel?.dispose();
 			movePreview.dispose();

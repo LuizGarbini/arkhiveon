@@ -67,7 +67,11 @@ export function parseVttTopic(topic: string): VttTopic | null {
 }
 
 /** Eventos que só o canal do mestre (`gm`) pode trazer. */
-export const GM_TOPIC_ONLY_EVENTS = new Set(["fog_update", "explored_reset"]);
+export const GM_TOPIC_ONLY_EVENTS = new Set([
+	"fog_update",
+	"explored_reset",
+	"area_impact",
+]);
 
 export type InboundDecision =
 	| { accept: true; senderUserId: string | null; topic: VttTopic }

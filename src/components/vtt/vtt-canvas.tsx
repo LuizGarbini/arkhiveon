@@ -16,6 +16,7 @@ import { paintEffect } from "@/components/vtt-v2/scene-preview";
 import { objectArt } from "@/components/vtt-v2/studio-assets";
 import { useAuth } from "@/lib/auth";
 import { useRPGStore } from "@/lib/store";
+import { AREA_IMPACT_COLOR, AREA_IMPACT_MS } from "@/lib/vtt/area-impact";
 import { playPingAudio } from "@/lib/vtt/audio";
 import {
 	readLinkedSheetHp,
@@ -581,6 +582,7 @@ export function VTTCanvas({
 	const measurementLabelsRef = useRef<Container | null>(null);
 	const templatesLayerRef = useRef<Graphics | null>(null);
 	const areaTargetsLayerRef = useRef<Graphics | null>(null);
+	const areaImpactLayerRef = useRef<Graphics | null>(null);
 	const templateLabelsRef = useRef<Container | null>(null);
 	const moveTrailLayerRef = useRef<Graphics | null>(null);
 	const moveTrailLabelsRef = useRef<Container | null>(null);
@@ -974,6 +976,11 @@ export function VTTCanvas({
 			const tokensLayer = new Container();
 			tokensLayerRef.current = tokensLayer;
 			world.addChild(tokensLayer);
+
+			const areaImpact = new Graphics();
+			areaImpact.eventMode = "none";
+			areaImpactLayerRef.current = areaImpact;
+			world.addChild(areaImpact);
 
 			const gmTokensLayer = new Container();
 			gmTokensLayerRef.current = gmTokensLayer;
@@ -2438,6 +2445,77 @@ export function VTTCanvas({
 		sceneId,
 		tokens,
 	]);
+
+	const areaImpact = useVTTStore((state) => state.areaImpact);
+	useEffect(() => {
+		const app = appRef.current;
+		const layer = areaImpactLayerRef.current;
+		if (
+			!rendererReady ||
+			!app ||
+			!layer ||
+			!sceneGridSize ||
+			!areaImpact ||
+			areaImpact.sceneId !== sceneId ||
+			document.hidden ||
+			window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+		)
+			return;
+
+		const affected = new Set(areaImpact.tokenIds);
+		const startedAt = areaImpact.startedAt;
+		const cell = sceneGridSize;
+		function paintImpact() {
+			if (!layer || !app) return;
+			layer.clear();
+			const progress = (performance.now() - startedAt) / AREA_IMPACT_MS;
+			if (document.hidden || progress >= 1) {
+				app.ticker.remove(paintImpact);
+				return;
+			}
+			const state = useVTTStore.getState();
+			for (const token of state.tokens) {
+				if (
+					token.sceneId !== sceneId ||
+					!affected.has(token.id) ||
+					(!state.isGM && (token.isHidden || token.layer === "gm"))
+				)
+					continue;
+				const display = tokenDisplayObjectsRef.current.get(token.id);
+				if (!display?.visible) continue;
+				const radius =
+					((token.sizeCells * cell) / 2) * (0.94 + progress * 0.85);
+				const { x, y, scale } = state.viewport;
+				const screenX = x + display.x * scale;
+				const screenY = y + display.y * scale;
+				const extent = radius * scale;
+				if (
+					screenX + extent < 0 ||
+					screenY + extent < 0 ||
+					screenX - extent > app.screen.width ||
+					screenY - extent > app.screen.height
+				)
+					continue;
+				layer.circle(display.x, display.y, radius).stroke({
+					color: AREA_IMPACT_COLOR,
+					alpha: (1 - progress) * 0.92,
+					width: 4 - progress * 2,
+				});
+				layer.circle(display.x, display.y, radius * 0.78).stroke({
+					color: AREA_IMPACT_COLOR,
+					alpha: (1 - progress) * 0.44,
+					width: 1.5,
+				});
+			}
+		}
+		if (performance.now() - startedAt >= AREA_IMPACT_MS) return;
+		app.ticker.add(paintImpact);
+		return () => {
+			if (layer.destroyed) return;
+			app.ticker.remove(paintImpact);
+			layer.clear();
+		};
+	}, [rendererReady, areaImpact, sceneId, sceneGridSize]);
 
 	// 7b. Moldes (prévia local, colocados e remotos) com a medida na ponta.
 	useEffect(() => {

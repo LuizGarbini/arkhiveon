@@ -1721,6 +1721,45 @@ function VTTSession() {
 		});
 	};
 
+	async function broadcastAreaImpact(sceneId: string, batchId: string) {
+		const client = getSupabase();
+		if (!client) return;
+		const { data, error } = await client
+			.from("vtt_save_requests")
+			.select("token_id")
+			.eq("scene_id", sceneId)
+			.eq("batch_id", batchId)
+			.gt("damage_applied", 0);
+		const board = useVTTStore.getState();
+		if (
+			error ||
+			!data?.length ||
+			!board.isGM ||
+			board.activeSceneId !== sceneId
+		)
+			return;
+
+		const hitIds = new Set(data.map(({ token_id }) => token_id));
+		const targets = board.tokens.filter(
+			(token) => token.sceneId === sceneId && hitIds.has(token.id),
+		);
+		if (!targets.length) return;
+		const local = {
+			id: batchId,
+			sceneId,
+			tokenIds: targets.map(({ id }) => id),
+		};
+		board.showAreaImpact(local);
+
+		const publicIds = targets
+			.filter((token) => !token.isHidden && token.layer !== "gm")
+			.map(({ id }) => id);
+		if (publicIds.length)
+			roomChannelRef.current?.send(
+				roomMessages.areaImpact({ ...local, tokenIds: publicIds }),
+			);
+	}
+
 	const handleFollowPassage = async (
 		sceneId: string,
 		arrival?: { x: number; y: number },
@@ -2869,6 +2908,9 @@ function VTTSession() {
 						key={activeSceneId}
 						requests={saveRequests.requests}
 						onRefresh={saveRequests.refresh}
+						onImpact={(sceneId, batchId) => {
+							void broadcastAreaImpact(sceneId, batchId).catch(() => {});
+						}}
 						canCancel={isGM}
 					/>
 				)}

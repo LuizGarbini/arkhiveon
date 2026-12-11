@@ -13,9 +13,11 @@ const successOptions = [
 export function VTTAreaDamageReview({
 	batch,
 	onRefresh,
+	onImpact,
 }: {
 	batch: readonly VTTSaveRequest[];
 	onRefresh: () => Promise<void>;
+	onImpact?: (sceneId: string, batchId: string) => void;
 }) {
 	const [draft, setDraft] = useState("");
 	const [onSuccess, setOnSuccess] = useState<"half" | "none">("half");
@@ -67,6 +69,7 @@ export function VTTAreaDamageReview({
 				return;
 			}
 			setApplied(true);
+			onImpact?.(first.scene_id, first.batch_id);
 			void onRefresh().catch(() => {});
 		} catch {
 			setError("A mesa não confirmou o dano. Tente novamente.");
