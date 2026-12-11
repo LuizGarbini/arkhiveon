@@ -48,6 +48,7 @@ const mock = vi.hoisted(() => ({
 	viewer: false,
 	mapImage: null as string | null,
 	studioEnvironment: null as string | null,
+	studioSurfaceEffects: null as unknown,
 	remoteGrid: 70,
 	remoteFog: null as Record<string, unknown> | null,
 	receiveMasterPing: null as ((payload: unknown) => void) | null,
@@ -104,6 +105,9 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 			<div>
 				<output
 					data-environment={scene.theme}
+					data-surface-effects={scene.surfaceEffects
+						?.map(({ kind }) => kind)
+						.join(",")}
 					data-pan-mode={panMode}
 					data-camera-mode={cameraMode}
 					data-fog={fog ? fog.paths.length : undefined}
@@ -183,6 +187,7 @@ function row(id: string) {
 		name: id,
 		map_image_url: mock.mapImage,
 		studio_environment: mock.studioEnvironment,
+		studio_surface_effects: mock.studioSurfaceEffects,
 		grid_type: "square",
 		grid_size: mock.remoteGrid,
 		grid_color: "#ffffff",
@@ -334,6 +339,7 @@ beforeEach(() => {
 	mock.viewer = false;
 	mock.mapImage = null;
 	mock.studioEnvironment = null;
+	mock.studioSurfaceEffects = null;
 	mock.remoteGrid = 70;
 	mock.remoteFog = null;
 	mock.receiveScene = null;
@@ -367,6 +373,19 @@ it("abre a estalagem publicada para o jogador e remove o ambiente quando o mestr
 	mock.viewer = true;
 	mock.mapImage = "https://example.com/estalagem.webp";
 	mock.studioEnvironment = "tavern";
+	mock.studioSurfaceEffects = [
+		{
+			id: "mist",
+			kind: "mist",
+			intensity: 70,
+			speed: 45,
+			points: [
+				{ x: 0.1, y: 0.2 },
+				{ x: 0.7, y: 0.2 },
+				{ x: 0.7, y: 0.5 },
+			],
+		},
+	];
 	render(
 		<ToastProvider>
 			<Page />
@@ -375,6 +394,7 @@ it("abre a estalagem publicada para o jogador e remove o ambiente quando o mestr
 	fireEvent.click(await screen.findByRole("button", { name: "Vista 3D" }));
 	const board = await screen.findByText("Tabuleiro 3D de campanha");
 	expect(board.dataset.environment).toBe("tavern");
+	expect(board.dataset.surfaceEffects).toBe("mist");
 
 	await act(async () => {
 		mock.receiveScene?.({
@@ -383,15 +403,18 @@ it("abre a estalagem publicada para o jogador e remove o ambiente quando o mestr
 				...row("a"),
 				map_image_url: "https://example.com/outro.webp",
 				studio_environment: null,
+				studio_surface_effects: null,
 				updated_at: "2026-12-10T22:00:00Z",
 			},
 		});
 	});
-	await waitFor(() =>
-		expect(
-			screen.getByText("Tabuleiro 3D de campanha").dataset.environment,
-		).toBeUndefined(),
-	);
+	await waitFor(() => {
+		const { environment, surfaceEffects } = screen.getByText(
+			"Tabuleiro 3D de campanha",
+		).dataset;
+		expect(environment).toBeUndefined();
+		expect(surfaceEffects).toBeUndefined();
+	});
 });
 
 it("mantém a vista 3D ao editar fontes e abre a planta para formas de área", async () => {
@@ -885,6 +908,19 @@ it("retoma a importação sem duplicar a cena nem sobrescrever luzes salvas", as
 		{ kind: "chest", point: { x: 0.4, y: 0.3 }, size: 0.18, angle: 30 },
 	];
 	const water = [[10000, 25000, 30000, 50000]];
+	const surfaceEffects = [
+		{
+			id: "lava",
+			kind: "lava",
+			points: [
+				{ x: 0.1, y: 0.2 },
+				{ x: 0.6, y: 0.2 },
+				{ x: 0.6, y: 0.7 },
+			],
+			intensity: 70,
+			speed: 48,
+		},
+	];
 	const sconce = {
 		id: "light-new",
 		sceneId: "draft",
@@ -914,6 +950,7 @@ it("retoma a importação sem duplicar a cena nem sobrescrever luzes salvas", as
 		lights: [{ ...sconce, id: "saved-before" }, sconce],
 		furniture,
 		water,
+		surfaceEffects,
 	});
 	mock.lightWrites
 		.mockResolvedValueOnce({ error: { code: "503" } })
@@ -933,6 +970,13 @@ it("retoma a importação sem duplicar a cena nem sobrescrever luzes salvas", as
 	);
 	expect(mock.studioSceneInsert?.studio_environment).toBe("cavern");
 	expect(mock.studioSceneInsert?.studio_water).toEqual(water);
+	expect(mock.studioSceneInsert?.studio_surface_effects).toEqual(
+		surfaceEffects,
+	);
+	expect(
+		useVTTStore.getState().scenes.find(({ id }) => id === "draft")
+			?.studioSurfaceEffects,
+	).toEqual(surfaceEffects);
 	expect(
 		useVTTStore.getState().scenes.find(({ id }) => id === "draft")?.studioWater,
 	).toEqual(water);

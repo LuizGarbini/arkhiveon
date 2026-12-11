@@ -65,6 +65,7 @@ export function campaign3DBoard(
 		elevationPxPerMeter: scene.gridSize / meters,
 		walls: walls.filter((wall) => wall.sceneId === scene.id),
 		water: scene.studioWater,
+		surfaceEffects: scene.studioSurfaceEffects,
 		furniture: scene.studioFurniture?.length
 			? projectStudioFurniture(scene.studioFurniture, width, height)
 			: undefined,

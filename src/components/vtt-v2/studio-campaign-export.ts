@@ -5,6 +5,7 @@ import {
 	saveStudioDraft,
 } from "@/lib/vtt/studio-draft";
 import { readStudioFurniture } from "@/lib/vtt/studio-furniture";
+import { cropStudioSurfaceEffects } from "@/lib/vtt/studio-surface-effects";
 import { cropStudioWater } from "@/lib/vtt/studio-water";
 import { renderStaticMap } from "./map-canvas";
 import {
@@ -21,11 +22,12 @@ import {
 	type StudioMap,
 	studioMapFloorTiles,
 } from "./studio-model";
+import { studioSurfaceEffectLayout } from "./studio-surface-effect-layout";
 import type { StudioTableScene } from "./studio-table-model";
 
 type DraftContent = Pick<
 	StudioDraft,
-	"name" | "grid" | "environment" | "furniture" | "water"
+	"name" | "grid" | "environment" | "furniture" | "water" | "surfaceEffects"
 > & {
 	canvas: HTMLCanvasElement;
 	walls: Omit<StudioDraft["walls"][number], "id" | "sceneId">[];
@@ -43,6 +45,7 @@ async function sendDraft(
 		environment,
 		furniture,
 		water,
+		surfaceEffects,
 	}: DraftContent,
 ) {
 	const blob = await new Promise<Blob>((resolve, reject) => {
@@ -64,6 +67,7 @@ async function sendDraft(
 		environment,
 		furniture,
 		water,
+		surfaceEffects,
 		width: canvas.width,
 		height: canvas.height,
 		file: new File([blob], `${name}.webp`, { type: blob.type }),
@@ -89,6 +93,7 @@ export async function sendStudioMap(campaignId: string, map: StudioMap) {
 
 	const lanterns = exportableLanterns(map);
 	const imported = new Set(lanterns);
+	const surfaces = studioSurfaceEffectLayout(map);
 	const objects = studioFurnitureItems(map);
 	const furnitureIds = new Set(objects.map(({ id }) => id));
 	const canvas = await renderStaticMap(
@@ -97,7 +102,9 @@ export async function sendStudioMap(campaignId: string, map: StudioMap) {
 			tiles: studioMapFloorTiles(map.tiles),
 			grid: false,
 			props: map.props.filter(({ id }) => !furnitureIds.has(id)),
-			effects: map.effects.filter((effect) => !imported.has(effect)),
+			effects: map.effects.filter(
+				(effect) => !imported.has(effect) && !surfaces.ids.has(effect.id),
+			),
 		},
 		{ transparentBackground: hasStudioInteriorFootprint(map) },
 	);
@@ -112,6 +119,7 @@ export async function sendStudioMap(campaignId: string, map: StudioMap) {
 		walls,
 		furniture: readStudioFurniture(objects),
 		water: studioMapWater(map),
+		surfaceEffects: surfaces.effects,
 		lights: studioMapLights(lanterns, walls, width, height, grid.size),
 	});
 }
@@ -149,6 +157,12 @@ export async function sendStudioTable(
 		name: scene.title,
 		environment: scene.rockWalls ? "cavern" : scene.theme,
 		water: cropStudioWater(scene.water, scene.top, scene.bottom, scene.height),
+		surfaceEffects: cropStudioSurfaceEffects(
+			scene.surfaceEffects,
+			scene.top,
+			scene.bottom,
+			scene.height,
+		),
 		canvas,
 		furniture: readStudioFurniture(
 			scene.furniture?.map(({ point, size, ...object }) => ({

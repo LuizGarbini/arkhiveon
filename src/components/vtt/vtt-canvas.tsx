@@ -12,6 +12,7 @@ import {
 } from "pixi.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { showToast } from "@/components/ui/toast";
+import { paintEffect } from "@/components/vtt-v2/scene-preview";
 import { objectArt } from "@/components/vtt-v2/studio-assets";
 import { useAuth } from "@/lib/auth";
 import { useRPGStore } from "@/lib/store";
@@ -1281,6 +1282,7 @@ export function VTTCanvas({
 	// Só os campos que desenham mapa e grid: mexer em nome, névoa ou ordem da
 	// cena não redesenha o grid (e arrastar a célula redesenha só o grid).
 	const sceneMapImageUrl = scene?.mapImageUrl;
+	const studioSurfaceEffects = scene?.studioSurfaceEffects;
 	const sceneGridType = scene?.gridType;
 	const sceneGridSize = scene?.gridSize;
 	const sceneGridColor = scene?.gridColor;
@@ -1300,6 +1302,7 @@ export function VTTCanvas({
 		const mapLayer = mapLayerRef.current;
 		if (!appRef.current || !mapLayer) return;
 		let cancelled = false;
+		let surface: Sprite | undefined;
 		mapLayer.removeChildren();
 		if (sceneWidth === undefined || sceneHeight === undefined) return;
 		const drawWidth = sceneWidth * sceneMapScale;
@@ -1315,6 +1318,19 @@ export function VTTCanvas({
 					sprite.width = drawWidth;
 					sprite.height = drawHeight;
 					mapLayer.addChild(sprite);
+					if (!studioSurfaceEffects?.length) return;
+					const canvas = document.createElement("canvas");
+					const scale = Math.min(1, 2048 / Math.max(sceneWidth, sceneHeight));
+					canvas.width = Math.max(1, Math.round(sceneWidth * scale));
+					canvas.height = Math.max(1, Math.round(sceneHeight * scale));
+					const ctx = canvas.getContext("2d");
+					if (!ctx) return;
+					for (const effect of studioSurfaceEffects)
+						paintEffect(ctx, effect, canvas.width, canvas.height, 0);
+					surface = new Sprite(Texture.from(canvas));
+					surface.width = drawWidth;
+					surface.height = drawHeight;
+					mapLayer.addChild(surface);
 				})
 				.catch((err) => {
 					console.warn("Falha ao carregar textura do mapa VTT:", err);
@@ -1334,8 +1350,17 @@ export function VTTCanvas({
 
 		return () => {
 			cancelled = true;
+			if (surface && !surface.destroyed)
+				surface.destroy({ texture: true, textureSource: true });
 		};
-	}, [sceneMapImageUrl, sceneWidth, sceneHeight, sceneMapScale, rendererReady]);
+	}, [
+		sceneMapImageUrl,
+		sceneWidth,
+		sceneHeight,
+		sceneMapScale,
+		rendererReady,
+		studioSurfaceEffects,
+	]);
 
 	const studioFurniture = scene?.studioFurniture;
 	useEffect(() => {

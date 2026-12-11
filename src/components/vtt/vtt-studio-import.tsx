@@ -89,6 +89,9 @@ export function VTTStudioImport({
 				mapImageUrl: map.url,
 				...(draft.environment ? { studioEnvironment: draft.environment } : {}),
 				...(draft.water?.length ? { studioWater: draft.water } : {}),
+				...(draft.surfaceEffects?.length
+					? { studioSurfaceEffects: draft.surfaceEffects }
+					: {}),
 				...(draft.furniture?.length
 					? { studioFurniture: draft.furniture }
 					: {}),

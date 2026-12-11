@@ -90,6 +90,16 @@ it("grava luzes e móveis públicos em separado e conserva a arte sem modelo na 
 	const hidden = { ...free, id: "hidden", visible: false };
 	const disabledLayer = { ...free, id: "disabled", layer: "overhead" } as const;
 	const mist = makeEffect("mist", []);
+	const corners = [
+		{ x: 0.25, y: 0.5 },
+		{ x: 0.25, y: 0.7 },
+		{ x: 0.5, y: 0.6 },
+	];
+	const lava = makeEffect("lava", corners);
+	const privateLava = {
+		...makeEffect("lava", corners),
+		audience: "gm" as const,
+	};
 	const chest = makeProp(ASSETS[1], { x: 0.7, y: 0.4 });
 	const secretChest = { ...chest, id: "private", audience: "gm" as const };
 	const table = makeProp(ASSETS[0], { x: 0.2, y: 0.4 });
@@ -111,19 +121,37 @@ it("grava luzes e móveis públicos em separado e conserva a arte sem modelo na 
 			"5,6": "water",
 		},
 		props: [chest, secretChest, table, mosaic],
-		effects: [secret, byWall, hidden, free, disabledLayer, mist],
+		effects: [
+			secret,
+			byWall,
+			hidden,
+			free,
+			disabledLayer,
+			mist,
+			lava,
+			privateLava,
+		],
 	});
 	expect(renderStaticMap).toHaveBeenCalledWith(
 		expect.objectContaining({
 			tiles: expect.objectContaining({ "8,8": "floor" }),
 			props: [secretChest, mosaic],
-			effects: [secret, hidden, disabledLayer, mist],
+			effects: [secret, hidden, disabledLayer, mist, privateLava],
 		}),
 		{ transparentBackground: true },
 	);
 	const draft = storage.save.mock.calls[0][0];
 	expect(draft.water).toEqual([[40000, 60000, 60000, 70000]]);
 	expect(draft.environment).toBe("cavern");
+	expect(draft.surfaceEffects).toEqual([
+		{
+			id: lava.id,
+			kind: lava.kind,
+			points: corners,
+			intensity: lava.intensity,
+			speed: lava.speed,
+		},
+	]);
 	expect(draft.walls).toContainEqual({
 		id: expect.any(String),
 		sceneId: draft.id,

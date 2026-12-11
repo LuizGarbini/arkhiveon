@@ -1,6 +1,7 @@
 import type { Database } from "@/lib/database.types";
 import { isStudioEnvironment } from "./studio-environment";
 import { readStudioFurniture } from "./studio-furniture";
+import { readStudioSurfaceEffects } from "./studio-surface-effects";
 import { readStudioWater } from "./studio-water";
 import type {
 	VTTAura,
@@ -27,6 +28,7 @@ export function mapSceneRow(
 			: null,
 		studioFurniture: readStudioFurniture(row.studio_furniture),
 		studioWater: readStudioWater(row.studio_water),
+		studioSurfaceEffects: readStudioSurfaceEffects(row.studio_surface_effects),
 		gridType: row.grid_type as VTTGridType,
 		gridSize: row.grid_size,
 		gridColor: row.grid_color,

@@ -1412,6 +1412,9 @@ function VTTSession() {
 			...(sceneData.studioEnvironment
 				? { studio_environment: sceneData.studioEnvironment }
 				: {}),
+			...(sceneData.studioSurfaceEffects?.length
+				? { studio_surface_effects: sceneData.studioSurfaceEffects }
+				: {}),
 			...(sceneData.studioWater?.length
 				? { studio_water: sceneData.studioWater }
 				: {}),
@@ -1783,6 +1786,7 @@ function VTTSession() {
 						studioEnvironment: null,
 						studioFurniture: undefined,
 						studioWater: undefined,
+						studioSurfaceEffects: undefined,
 					}
 				: updates,
 		);
@@ -1816,6 +1820,7 @@ function VTTSession() {
 			studioEnvironment: null,
 			studioFurniture: undefined,
 			studioWater: undefined,
+			studioSurfaceEffects: undefined,
 			width: map.width,
 			height: map.height,
 		});

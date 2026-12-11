@@ -114,9 +114,9 @@ function polygon(
 	ctx.closePath();
 }
 
-function paintEffect(
+export function paintEffect(
 	ctx: CanvasRenderingContext2D,
-	effect: SceneEffect,
+	effect: Pick<SceneEffect, "kind" | "points" | "intensity" | "speed">,
 	w: number,
 	h: number,
 	time: number,

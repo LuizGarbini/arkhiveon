@@ -1,6 +1,7 @@
 import type { PingKind } from "./ping-kinds";
 import type { StudioEnvironment } from "./studio-environment";
 import type { StudioFurniture } from "./studio-furniture";
+import type { StudioSurfaceEffect } from "./studio-surface-effects";
 import type { StudioWaterBand } from "./studio-water";
 export type VTTGridType = "square" | "hex_pointy" | "hex_flat" | "none";
 export type VTTGridScaleUnit = "m" | "ft" | "sq";
@@ -16,6 +17,7 @@ export interface VTTScene {
 	studioEnvironment?: StudioEnvironment | null;
 	studioFurniture?: StudioFurniture[];
 	studioWater?: StudioWaterBand[];
+	studioSurfaceEffects?: StudioSurfaceEffect[];
 	gridType: VTTGridType;
 	gridSize: number;
 	gridColor: string;

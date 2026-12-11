@@ -13,10 +13,8 @@ import {
 	type StudioMap,
 	studioMapFloorTiles,
 } from "./studio-model";
-import type {
-	StudioSurfaceEffect,
-	StudioTableScene,
-} from "./studio-table-model";
+import { studioSurfaceEffectLayout } from "./studio-surface-effect-layout";
+import type { StudioTableScene } from "./studio-table-model";
 
 export async function prepareStudioMapTable(
 	map: StudioMap,
@@ -25,15 +23,7 @@ export async function prepareStudioMapTable(
 	const furnitureIds = new Set(furnishings.map(({ id }) => id));
 	const lanterns = exportableLanterns(map);
 	const lanternSet = new Set(lanterns);
-	const surfaces = map.effects.filter(
-		(effect): effect is typeof effect & StudioSurfaceEffect =>
-			effect.visible &&
-			effect.audience === "everyone" &&
-			map.layers[effect.layer] &&
-			effect.points.length >= 3 &&
-			(effect.kind === "lava" || effect.kind === "mist"),
-	);
-	const surfaceSet = new Set(surfaces);
+	const surfaces = studioSurfaceEffectLayout(map);
 	const source = { ...map, grid: false };
 	const tiles = studioMapFloorTiles(map.tiles);
 	const hasWindows = Object.values(map.tiles).includes("window");
@@ -45,7 +35,7 @@ export async function prepareStudioMapTable(
 		}),
 		furnishings.length ||
 		lanterns.length ||
-		surfaces.length ||
+		surfaces.ids.size ||
 		transparentBackground ||
 		hasWindows
 			? renderStaticMap(
@@ -54,7 +44,8 @@ export async function prepareStudioMapTable(
 						tiles,
 						props: map.props.filter(({ id }) => !furnitureIds.has(id)),
 						effects: map.effects.filter(
-							(effect) => !lanternSet.has(effect) && !surfaceSet.has(effect),
+							(effect) =>
+								!lanternSet.has(effect) && !surfaces.ids.has(effect.id),
 						),
 					},
 					{ transparentBackground },
@@ -90,13 +81,7 @@ export async function prepareStudioMapTable(
 		lights,
 		ambientLight: lights.length && !map.background ? "dim" : "bright",
 		water: studioMapWater(map),
-		surfaceEffects: surfaces.map(({ id, points, kind, intensity, speed }) => ({
-			id,
-			points,
-			kind,
-			intensity,
-			speed,
-		})),
+		surfaceEffects: surfaces.effects,
 		furniture: projectStudioFurniture(furnishings, width, height),
 		tokens: [
 			{
