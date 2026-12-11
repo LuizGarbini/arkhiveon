@@ -1,4 +1,4 @@
-import { tryParseDiceFormula } from "./dice";
+import { keptDieIndex, tryParseDiceFormula } from "./dice";
 import type {
 	TableFeedEntry,
 	TableRollDetails,
@@ -124,14 +124,16 @@ export interface RolledDie {
 	faces: number;
 	/** `max`: a face mais alta do dado; `min`: tirou 1. */
 	tone: "max" | "min" | "plain";
+	discarded?: boolean;
 }
 
 /** Cada dado com as faces dele (1d12+2d6 → d12, d6, d6), na ordem rolada. */
 export function rolledDice(
 	details: Pick<TableRollDetails, "formula" | "faces" | "rolls">,
 ): RolledDie[] {
-	const pools = tryParseDiceFormula(details.formula)?.pools ?? [];
-	const faces = pools.flatMap((pool) =>
+	const parsed = tryParseDiceFormula(details.formula);
+	const kept = parsed?.keep && keptDieIndex(parsed.keep, details.rolls);
+	const faces = (parsed?.pools ?? []).flatMap((pool) =>
 		Array.from({ length: pool.count }, () => pool.faces),
 	);
 	return details.rolls.map((value, index) => {
@@ -142,19 +144,29 @@ export function rolledDice(
 				: value === 1
 					? "min"
 					: "plain";
-		return { value, faces: dieFaces, tone };
+		return {
+			value,
+			faces: dieFaces,
+			tone,
+			...(typeof kept === "number" && index !== kept && { discarded: true }),
+		};
 	});
 }
 
-/** Crítico ou falha crítica: só numa rolagem de um único d20. */
+/** Crítico ou falha crítica quando o resultado vem de um único d20. */
 export function rollHighlight(
 	details: Pick<TableRollDetails, "formula" | "faces" | "rolls">,
 ): "critical" | "fumble" | null {
 	const parsed = tryParseDiceFormula(details.formula);
-	if (!parsed || parsed.count !== 1 || parsed.pools[0]?.faces !== 20)
-		return null;
-	if (details.rolls[0] === 20) return "critical";
-	if (details.rolls[0] === 1) return "fumble";
+	if (!parsed || parsed.faces !== 20) return null;
+	const index = parsed.keep
+		? keptDieIndex(parsed.keep, details.rolls)
+		: parsed.count === 1
+			? 0
+			: undefined;
+	if (index === undefined) return null;
+	if (details.rolls[index] === 20) return "critical";
+	if (details.rolls[index] === 1) return "fumble";
 	return null;
 }
 

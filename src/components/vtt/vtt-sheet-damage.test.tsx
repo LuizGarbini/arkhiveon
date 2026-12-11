@@ -320,6 +320,39 @@ describe("Ataques no tabuleiro", () => {
 		);
 	});
 
+	it("rola o próximo ataque com vantagem e deixa o dano no fluxo normal", async () => {
+		useRollStore.setState({ status: "ready" });
+		h.rollOnTable
+			.mockResolvedValueOnce({ ok: true, total: 31 })
+			.mockResolvedValueOnce({ ok: true, total: 13 });
+		openBoardAttacks();
+		fireEvent.click(screen.getByRole("button", { name: "Vantagem" }));
+		fireEvent.click(
+			screen.getByRole("button", {
+				name: "Rolar acerto de Cajado do Pacto +1",
+			}),
+		);
+		expect(await screen.findByText("20 natural")).toBeTruthy();
+		expect(h.rollOnTable).toHaveBeenNthCalledWith(
+			1,
+			expect.objectContaining({ formula: "2d20kh1+11" }),
+		);
+		expect(
+			screen
+				.getByRole("button", { name: "Normal" })
+				.getAttribute("aria-pressed"),
+		).toBe("true");
+		fireEvent.click(
+			screen.getByRole("button", {
+				name: "Rolar dano de Cajado do Pacto +1 (crítico)",
+			}),
+		);
+		expect(h.rollOnTable).toHaveBeenNthCalledWith(
+			2,
+			expect.objectContaining({ formula: "2d6+6" }),
+		);
+	});
+
 	it("compara a rolagem com a CA equipada e a cobertura só para o mestre", async () => {
 		const cloak: Item = {
 			...staff,

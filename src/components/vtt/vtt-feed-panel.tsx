@@ -670,10 +670,12 @@ function RollCard({
 									<li
 										// biome-ignore lint/suspicious/noArrayIndexKey: dados são posicionais
 										key={index}
-										title={`d${die.faces}`}
+										title={`d${die.faces}${die.discarded ? " descartado" : ""}`}
 										className={cn(
 											"flex h-7 min-w-7 items-center justify-center rounded-lg px-1.5 text-xs font-semibold tabular-nums ring-1 ring-inset",
-											dieToneClass[die.tone],
+											die.discarded
+												? "text-muted-foreground line-through ring-border"
+												: dieToneClass[die.tone],
 										)}
 									>
 										{die.value}

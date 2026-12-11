@@ -16,6 +16,7 @@ import type { Character } from "@/lib/store/types";
 import { SYSTEM_CONFIG } from "@/lib/systems";
 import {
 	canonicalDiceFormula,
+	type D20Keep,
 	rollDiceLocally,
 	tryParseDiceFormula,
 } from "@/lib/vtt/dice";
@@ -36,6 +37,11 @@ const coverOptions = [
 	{ bonus: 2, label: "Meia (+2)" },
 	{ bonus: 5, label: "¾ (+5)" },
 ];
+const attackModes = [
+	{ value: "normal", label: "Normal" },
+	{ value: "kh1", label: "Vantagem" },
+	{ value: "kl1", label: "Desvantagem" },
+] as const;
 const unconfirmedRoll =
 	"A mesa não confirmou a rolagem. Confira o histórico antes de rolar de novo.";
 
@@ -99,6 +105,7 @@ function BoardAttackPanel({
 	);
 	const loading = useRollStore((state) => state.status === "loading");
 	const [rolling, setRolling] = useState(false);
+	const [attackMode, setAttackMode] = useState<D20Keep | "normal">("normal");
 	const pending = useRef(false);
 	const [nextCritical, setNextCritical] = useState<{
 		target: string;
@@ -188,7 +195,13 @@ function BoardAttackPanel({
 			setError("O alvo saiu da sua visão. Escolha um alvo visível.");
 			return;
 		}
-		const parsed = tryParseDiceFormula(formula);
+		const keep =
+			kind === "attack" && usesD20Crits && attackMode !== "normal"
+				? attackMode
+				: null;
+		const parsed = tryParseDiceFormula(
+			keep ? formula.replace(/^1d20/, `2d20${keep}`) : formula,
+		);
 		if (!parsed) {
 			setError(
 				kind === "critical"
@@ -204,13 +217,14 @@ function BoardAttackPanel({
 			const natural =
 				kind === "attack" &&
 				usesD20Crits &&
-				parsed.count === 1 &&
+				(parsed.count === 1 || parsed.keep) &&
 				parsed.faces === 20
 					? total - parsed.modifier
 					: undefined;
 			if (kind === "critical") {
 				setNextCritical(null);
 			} else if (kind === "attack") {
+				setAttackMode("normal");
 				setNextCritical((prepared) => {
 					if (natural === 20 && weaponId)
 						return { target: criticalScope, weapon: weaponId };
@@ -433,6 +447,28 @@ function BoardAttackPanel({
 						)}
 					</div>
 				)}
+				{usesD20Crits && (
+					<fieldset className="min-w-0 space-y-1">
+						<legend className="text-xs font-medium">Próximo ataque</legend>
+						<div className="flex flex-wrap gap-1">
+							{attackModes.map(({ value, label }) => (
+								<Button
+									key={value}
+									type="button"
+									size="touch"
+									variant={attackMode === value ? "secondary" : "ghost"}
+									aria-pressed={attackMode === value}
+									disabled={busy}
+									className="px-2 text-xs"
+									onClick={() => setAttackMode(value)}
+								>
+									{label}
+								</Button>
+							))}
+						</div>
+					</fieldset>
+				)}
+
 				{canRollCritical && (
 					<div className="flex flex-wrap items-center gap-x-2">
 						<Button

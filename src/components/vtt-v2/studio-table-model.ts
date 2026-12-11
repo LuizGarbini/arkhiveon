@@ -1,4 +1,4 @@
-import { parseDiceFormula } from "@/lib/vtt/dice";
+import { diceTotal, parseDiceFormula } from "@/lib/vtt/dice";
 import type { VTTLightSource } from "@/lib/vtt/light-zones";
 import { wallBlocksRay } from "@/lib/vtt/line-of-sight";
 import {
@@ -330,7 +330,8 @@ function secureDie(faces: number) {
 }
 
 export function rollStudioDice(input: string, die = secureDie) {
-	const { formula, pools, modifier } = parseDiceFormula(input);
+	const parsed = parseDiceFormula(input);
+	const { formula, pools, modifier } = parsed;
 	const values = pools.flatMap(({ count, faces }) =>
 		Array.from({ length: count }, () => die(faces)),
 	);
@@ -338,7 +339,7 @@ export function rollStudioDice(input: string, die = secureDie) {
 		formula,
 		values,
 		modifier,
-		total: values.reduce((sum, value) => sum + value, modifier),
+		total: diceTotal(parsed, values),
 	};
 }
 

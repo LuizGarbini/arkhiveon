@@ -62,6 +62,17 @@ describe("parseDiceFormula", () => {
 		expect(parseDiceFormula("2d6+1d4").formula).toBe("2d6+1d4");
 	});
 
+	it("valida a seleção de um único d20 e normaliza o modificador", () => {
+		expect(parseDiceFormula(" 2D20KH1 + 05 ")).toMatchObject({
+			keep: "kh1",
+			formula: "2d20kh1+5",
+		});
+		expect(parseDiceFormula("2d20kl1-0").formula).toBe("2d20kl1");
+		expect(tryParseDiceFormula("2d20kh1+1d6")).toBeNull();
+		expect(tryParseDiceFormula("2d6kl1")).toBeNull();
+		expect(tryParseDiceFormula("2d20kh1+1000001")).toBeNull();
+	});
+
 	it("não sorteia valor", () => {
 		const parsed = parseDiceFormula("1d20+5");
 		expect(parsed).not.toHaveProperty("total");
@@ -83,6 +94,18 @@ describe("rollDiceLocally", () => {
 	it("aceita dados de tipos diferentes e modificador negativo", () => {
 		const r = rollDiceLocally("1d8+1d4-1", () => 0.999);
 		expect(r).toMatchObject({ rolls: [8, 4], total: 11 });
+	});
+
+	it("aplica o modificador uma vez ao d20 escolhido", () => {
+		for (const [mode, total] of [
+			["kh1", 21],
+			["kl1", 3],
+		] as const) {
+			const faces = [0.05, 0.95];
+			expect(
+				rollDiceLocally(`2d20${mode}+1`, () => faces.shift() ?? 0),
+			).toMatchObject({ rolls: [2, 20], total });
+		}
 	});
 
 	it("fórmula inválida devolve null, sem lançar", () => {
