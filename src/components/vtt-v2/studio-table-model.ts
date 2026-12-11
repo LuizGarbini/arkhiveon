@@ -8,6 +8,7 @@ import {
 } from "@/lib/vtt/walls";
 import cryptMap from "./crypt-table-map.webp";
 import towerMap from "./night-blades-cc0.jpg";
+import type { StudioTokenVitals } from "./studio-token-vitals";
 
 export type StudioToken = {
 	id: string;
@@ -16,6 +17,7 @@ export type StudioToken = {
 	portrait?: string;
 	sizeCells?: number;
 	viewerHidden?: boolean;
+	vitals?: StudioTokenVitals;
 };
 export type StudioTableScene = {
 	title: string;

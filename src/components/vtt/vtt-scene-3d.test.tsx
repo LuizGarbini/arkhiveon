@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { StudioArea } from "@/components/vtt-v2/studio-areas";
+import type { StudioTableScene } from "@/components/vtt-v2/studio-table-model";
 import { useCombatStore } from "@/lib/vtt/combat-store";
 import type { VTTScene, VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
@@ -15,11 +16,13 @@ import { VTTScene3D } from "./vtt-scene-3d";
 
 vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 	default: ({
+		scene,
 		onPoint,
 		onToken,
 		areas,
 		turnTokenId,
 	}: {
+		scene: StudioTableScene;
 		onPoint: (point: { x: number; y: number }) => void;
 		onToken: (id: string) => void;
 		areas: StudioArea[];
@@ -44,6 +47,13 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 					.join(",")}
 			</output>
 			<output data-testid="turn">{turnTokenId}</output>
+			<output data-testid="vitals">
+				{scene.tokens
+					.map(({ id, vitals }) =>
+						vitals ? `${id}:${vitals.current}/${vitals.max}` : id,
+					)
+					.join(",")}
+			</output>
 		</>
 	),
 }));
@@ -256,4 +266,33 @@ it("abre as ações do personagem controlado sem mover o token e fecha ao trocar
 	expect(
 		screen.queryByRole("button", { name: "Ações de Visitante" }),
 	).toBeNull();
+});
+
+it("recebe dano e cura sem recarregar o tabuleiro nem revelar tokens ocultos", async () => {
+	useVTTStore.setState({
+		activeTool: "select",
+		activeSceneId: scene.id,
+		tokens: [
+			{ ...token, hpCurrent: 16, hpMax: 20 },
+			{ ...token, id: "hidden", hpCurrent: 18, hpMax: 24, isHidden: true },
+		],
+	});
+	render(
+		<VTTScene3D
+			scene={scene}
+			userId="player"
+			authorName="Batedora"
+			avatars={new Map()}
+			characterOwners={[]}
+			onUpdateToken={vi.fn()}
+			onBroadcastMove={vi.fn()}
+			onBroadcastTemplate={vi.fn()}
+		/>,
+	);
+	const vitals = await screen.findByTestId("vitals");
+	expect(vitals.textContent).toBe("hero:16/20");
+	act(() => useVTTStore.getState().updateToken("hero", { hpCurrent: 11 }));
+	expect(vitals.textContent).toBe("hero:11/20");
+	act(() => useVTTStore.getState().updateToken("hero", { hpCurrent: 14 }));
+	expect(vitals.textContent).toBe("hero:14/20");
 });

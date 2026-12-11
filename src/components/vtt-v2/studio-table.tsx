@@ -17,6 +17,7 @@ import {
 	lazy,
 	Suspense,
 	useCallback,
+	useMemo,
 	useRef,
 	useState,
 } from "react";
@@ -145,6 +146,22 @@ export default function StudioTable({
 	const defeated = visibleEncounter?.actors
 		.filter(({ hp }) => hp === 0)
 		.map(({ id }) => id);
+
+	const sceneWithVitals = useMemo(() => {
+		if (!visibleEncounter) return scene;
+		return {
+			...scene,
+			tokens: scene.tokens.map((token) => {
+				const actor = visibleEncounter.actors.find(({ id }) => id === token.id);
+				return actor
+					? {
+							...token,
+							vitals: { current: actor.hp, max: actor.maxHp, temporary: 0 },
+						}
+					: token;
+			}),
+		};
+	}, [scene, visibleEncounter]);
 
 	function chooseAction(next: StudioCombatAction | null) {
 		setImpact(null);
@@ -740,7 +757,7 @@ export default function StudioTable({
 								}
 							>
 								<StudioTable3D
-									scene={scene}
+									scene={sceneWithVitals}
 									selected={selected}
 									cue={cue}
 									defeated={defeated}

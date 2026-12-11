@@ -8,11 +8,13 @@ import {
 } from "react";
 import { Button } from "@/components/ui/button";
 import type { StudioArea } from "@/components/vtt-v2/studio-areas";
+import { useRPGStore } from "@/lib/store";
 import {
 	campaign3DBoard,
 	campaign3DTokens,
 	planCampaign3DMove,
 } from "@/lib/vtt/campaign-3d";
+import { selectLinkedSheetHpStamp } from "@/lib/vtt/character-hp";
 import { turnRingTokenId } from "@/lib/vtt/combat";
 import {
 	selectOrderedCombatants,
@@ -85,6 +87,20 @@ export function VTTScene3D({
 }) {
 	const walls = useVTTStore((state) => state.walls);
 	const tokens = useVTTStore((state) => state.tokens);
+	const linkedCharacterIds = useMemo(
+		() =>
+			[
+				...new Set(
+					tokens.flatMap(({ characterId }) =>
+						characterId ? [characterId] : [],
+					),
+				),
+			].join("|"),
+		[tokens],
+	);
+	const linkedSheetHp = useRPGStore((state) =>
+		selectLinkedSheetHpStamp(state.characters, linkedCharacterIds),
+	);
 	const isGM = useVTTStore((state) => state.isGM);
 	const isCoGM = useVTTStore((state) => state.isCoGM);
 	const menuTokenId = useVTTStore((state) => state.activeTokenIdForMenu);
@@ -113,8 +129,8 @@ export function VTTScene3D({
 		[scene, walls, isGM],
 	);
 	const displayTokens = useMemo(
-		() => campaign3DTokens(scene, tokens, isGM, avatars),
-		[scene, tokens, isGM, avatars],
+		() => campaign3DTokens(scene, tokens, isGM, avatars, linkedSheetHp),
+		[scene, tokens, isGM, avatars, linkedSheetHp],
 	);
 	const active = displayTokens.find((token) => token.id === selected);
 	const activeToken = active && tokens.find((token) => token.id === active.id);

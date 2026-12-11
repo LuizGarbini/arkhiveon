@@ -130,6 +130,36 @@ describe("vista 3D da campanha", () => {
 		});
 	});
 
+	it("mostra os PV da ficha vinculada, os PV do clone e mantém a camada do mestre discreta", () => {
+		const linked = {
+			...token,
+			characterId: "sheet",
+			hpCurrent: 1,
+			hpMax: 2,
+			tempHp: 4,
+		};
+		const clone = { ...token, id: "clone", hpCurrent: 0, hpMax: 12 };
+		const reserved = {
+			...token,
+			id: "private",
+			layer: "gm" as const,
+			hpCurrent: 1,
+			hpMax: 4,
+		};
+		const result = campaign3DTokens(
+			scene,
+			[linked, clone, reserved],
+			true,
+			new Map(),
+			"sheet:11:20;",
+		);
+		expect(result.map(({ vitals }) => vitals)).toEqual([
+			{ current: 11, max: 20, temporary: 4 },
+			{ current: 0, max: 12, temporary: 0 },
+			undefined,
+		]);
+	});
+
 	it("encaixa na grade, respeita a porta e impede movimento sem controle", () => {
 		expect(planCampaign3DMove(input)).toContain("porta");
 		expect(

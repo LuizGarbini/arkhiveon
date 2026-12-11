@@ -2,6 +2,7 @@ import type {
 	StudioTableScene,
 	StudioToken,
 } from "@/components/vtt-v2/studio-table-model";
+import { readLinkedSheetHp, resolveTokenHp } from "./character-hp";
 import { snapToGrid } from "./grid-math";
 import { canControlVTTToken, type VTTCharacterOwner } from "./permissions";
 import { shownTokenAvatarUrl } from "./token-avatar";
@@ -45,20 +46,39 @@ export function campaign3DTokens(
 	tokens: readonly VTTToken[],
 	isGM: boolean,
 	avatars: ReadonlyMap<string, string | null>,
+	linkedSheetHp = "",
 ): StudioToken[] {
 	if (!canViewCampaign3D(scene, isGM)) return [];
 	const visible = tokens.filter((token) => token.sceneId === scene.id);
 	const ids = new Set(visibleTokenIds(visible, isGM, scene).split("|"));
 	return visible
 		.filter(({ id }) => ids.has(id))
-		.map((token) => ({
-			id: token.id,
-			name: token.name,
-			point: { x: token.targetX ?? token.x, y: token.targetY ?? token.y },
-			portrait: shownTokenAvatarUrl(token, avatars) ?? undefined,
-			sizeCells: token.sizeCells,
-			viewerHidden: token.isHidden || token.layer === "gm",
-		}));
+		.map((token) => {
+			const linked = readLinkedSheetHp(linkedSheetHp, token.characterId);
+			const hp = resolveTokenHp({
+				tokenHpCurrent: token.hpCurrent,
+				tokenHpMax: token.hpMax,
+				sheetHealth: linked?.health,
+				sheetHealthMax: linked?.healthMax,
+			});
+			const vitals =
+				hp.max > 0 && token.layer !== "gm"
+					? {
+							current: Math.max(0, hp.current),
+							max: hp.max,
+							temporary: Math.max(0, token.tempHp ?? 0),
+						}
+					: undefined;
+			return {
+				id: token.id,
+				name: token.name,
+				point: { x: token.targetX ?? token.x, y: token.targetY ?? token.y },
+				portrait: shownTokenAvatarUrl(token, avatars) ?? undefined,
+				sizeCells: token.sizeCells,
+				viewerHidden: token.isHidden || token.layer === "gm",
+				vitals,
+			};
+		});
 }
 
 export function planCampaign3DMove({

@@ -7,6 +7,7 @@ import { mountStudioAreas, type StudioArea } from "./studio-areas";
 import { mountCryptEnvironment } from "./studio-crypt-environment";
 import type { StudioBoardCue } from "./studio-encounter-panel";
 import type { StudioTableScene } from "./studio-table-model";
+import { mountStudioTokenVitals } from "./studio-token-vitals";
 import {
 	createStudioWallCutaway,
 	type StudioCutawayWall,
@@ -73,6 +74,7 @@ function mountBoard(
 	const project = (point: WallPoint) =>
 		new THREE.Vector3(x(point.x), 0, z(point.y));
 	const studioAreas = mountStudioAreas(scene, project);
+	const vitals = mountStudioTokenVitals();
 	const mapGeometry = new THREE.PlaneGeometry(width, depth);
 	mapGeometry.rotateX(-Math.PI / 2);
 	const blockGeometry = new THREE.BoxGeometry();
@@ -359,6 +361,7 @@ function mountBoard(
 			crypt?.update(time / 1000);
 			updateEffect(time);
 			studioAreas.tick(time);
+			vitals.tick(time);
 			paint();
 		}
 		requestPaint();
@@ -371,6 +374,7 @@ function mountBoard(
 				showImpact ||
 				motion.size ||
 				studioAreas.animating ||
+				vitals.animating ||
 				cutaway.animating) &&
 			!frame
 		)
@@ -430,6 +434,7 @@ function mountBoard(
 			if (state.scene.tokens.some((token) => token.id === id)) continue;
 			group.removeFromParent();
 			removePortrait(id);
+			vitals.remove(id);
 			tokens.delete(id);
 			motion.delete(id);
 		}
@@ -439,9 +444,11 @@ function mountBoard(
 			if (!group) {
 				group = new THREE.Group();
 				const base = new THREE.Mesh(tokenGeometry, hero);
+				base.name = "token-body";
 				base.position.y = 0.15;
 				base.castShadow = true;
 				const pawn = new THREE.Mesh(crest, hero);
+				pawn.name = "token-body";
 				pawn.position.y = 0.51;
 				pawn.castShadow = true;
 				group.add(base, pawn);
@@ -481,9 +488,16 @@ function mountBoard(
 			group.traverse((child) => {
 				if (child.name === "turn-ring")
 					child.visible = token.id === state.turnTokenId;
-				else if (child instanceof THREE.Mesh) child.material = material;
+				else if (child.name === "token-body" && child instanceof THREE.Mesh)
+					child.material = material;
 			});
 			if (token.viewerHidden) group.scale.multiplyScalar(0.82);
+			vitals.update(
+				token.id,
+				group,
+				group.visible ? token.vitals : undefined,
+				reducedMotion,
+			);
 		}
 		const cue = state.cue;
 		if (!cue) {
@@ -628,6 +642,7 @@ function mountBoard(
 			renderer.domElement.removeEventListener("pointercancel", pointerCancel);
 			crypt?.dispose();
 			studioAreas.dispose();
+			vitals.dispose();
 			for (const id of portraits.keys()) removePortrait(id);
 			[
 				mapGeometry,
