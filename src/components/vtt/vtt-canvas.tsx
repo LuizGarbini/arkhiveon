@@ -277,7 +277,9 @@ import {
 	isOpenable,
 	movementBlockingWalls,
 	type VTTWall,
+	type WallPoint,
 } from "@/lib/vtt/walls";
+import { VTTPlanDiscoveries } from "./vtt-plan-discoveries";
 
 function readFullName(metadata: unknown): string {
 	if (!metadata || typeof metadata !== "object") return "";
@@ -526,6 +528,9 @@ export function VTTCanvas({
 	const { user } = useAuth();
 	const containerRef = useRef<HTMLDivElement | null>(null);
 	const appRef = useRef<Application | null>(null);
+	const placeDiscoveryRef = useRef<((point: WallPoint) => boolean) | null>(
+		null,
+	);
 	const [rendererReady, setRendererReady] = useState(false);
 	const worldContainerRef = useRef<Container | null>(null);
 	const mapLayerRef = useRef<Container | null>(null);
@@ -3145,6 +3150,24 @@ export function VTTCanvas({
 			useVTTStore.getState().closePingWheel();
 		};
 
+		const captureDiscoveryPlacement = (event: PointerEvent) => {
+			if (
+				event.button !== 0 ||
+				!event.isPrimary ||
+				event.altKey ||
+				event.ctrlKey ||
+				event.metaKey ||
+				isSpaceHeldRef.current
+			)
+				return;
+			if (
+				placeDiscoveryRef.current?.(screenToWorld(event.clientX, event.clientY))
+			) {
+				event.preventDefault();
+				event.stopPropagation();
+			}
+		};
+
 		const handlePointerDown = (e: PointerEvent) => {
 			// O evento sabe se o Alt está apertado AGORA; a variável pode ter ficado
 			// ligada se o keyup se perdeu (Alt+Tab, Cmd+Tab, menu do navegador), e aí
@@ -4343,6 +4366,7 @@ export function VTTCanvas({
 		window.addEventListener("keydown", handleKeyDown);
 		window.addEventListener("keyup", handleKeyUp);
 		container.addEventListener("wheel", handleWheel, { passive: false });
+		container.addEventListener("pointerdown", captureDiscoveryPlacement, true);
 		container.addEventListener("pointerdown", handlePointerDown);
 		container.addEventListener("contextmenu", handleContextMenu);
 		container.addEventListener("touchend", handleTouchEnd, { passive: false });
@@ -4356,6 +4380,11 @@ export function VTTCanvas({
 			window.removeEventListener("keydown", handleKeyDown);
 			window.removeEventListener("keyup", handleKeyUp);
 			container.removeEventListener("wheel", handleWheel);
+			container.removeEventListener(
+				"pointerdown",
+				captureDiscoveryPlacement,
+				true,
+			);
 			container.removeEventListener("pointerdown", handlePointerDown);
 			container.removeEventListener("touchend", handleTouchEnd);
 			container.removeEventListener("contextmenu", handleContextMenu);
@@ -4403,6 +4432,13 @@ export function VTTCanvas({
 				data-vtt-canvas=""
 				className="absolute inset-0 h-full w-full touch-none select-none overflow-hidden bg-background"
 			/>
+			{scene && user?.id && rendererReady && (
+				<VTTPlanDiscoveries
+					key={`${scene.id}:${user.id}`}
+					scene={scene}
+					placeRef={placeDiscoveryRef}
+				/>
+			)}
 			<div
 				ref={marqueeElRef}
 				className="pointer-events-none absolute z-10 hidden border border-primary bg-primary/20"

@@ -20,6 +20,7 @@ export type EditorState = {
 	id: string;
 	x: number;
 	y: number;
+	suggestedLabel?: string;
 	current?: SceneDiscoveryRow;
 };
 
@@ -117,7 +118,7 @@ export function DiscoveryEditor({
 						<Input
 							id={`${id}-label`}
 							name="label"
-							defaultValue={row?.label}
+							defaultValue={row?.label ?? editor.suggestedLabel}
 							required
 							maxLength={80}
 							placeholder="Baú da despensa"

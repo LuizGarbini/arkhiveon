@@ -1,0 +1,88 @@
+import { type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import type { VTTScene } from "@/lib/vtt/types";
+import { useVTTStore } from "@/lib/vtt/vtt-store";
+import type { WallPoint } from "@/lib/vtt/walls";
+import { useVTTSceneDiscoveries } from "./use-vtt-scene-discoveries";
+
+export function VTTPlanDiscoveries({
+	scene,
+	placeRef,
+}: {
+	scene: VTTScene;
+	placeRef: RefObject<((point: WallPoint) => boolean) | null>;
+}) {
+	const staff = useVTTStore((view) => view.isGM || view.isCoGM);
+	const viewport = useVTTStore((view) => view.viewport);
+	const walls = useVTTStore((view) => view.walls);
+	const selectTool = useVTTStore((view) => view.activeTool === "select");
+	const token = useVTTStore((view) =>
+		view.tokens.find(({ id }) => id === view.selectedTokenIds[0]),
+	);
+	const discovery = useVTTSceneDiscoveries({
+		enabled: staff || !scene.fogEnabled,
+		scene,
+		staff,
+		token,
+		walls,
+		selectTool,
+	});
+	const { place, isPlacing } = discovery;
+	const markerLayer = useRef<HTMLDivElement>(null);
+	const [bounds, setBounds] = useState({ width: 0, height: 0 });
+
+	useLayoutEffect(() => {
+		if (!isPlacing) return;
+		placeRef.current = place;
+		return () => {
+			placeRef.current = null;
+		};
+	}, [isPlacing, place, placeRef]);
+
+	useLayoutEffect(() => {
+		const element = markerLayer.current;
+		if (!element) return;
+		const observer = new ResizeObserver(([entry]) => {
+			if (!entry) return;
+			const { width, height } = entry.contentRect;
+			setBounds({ width, height });
+		});
+		observer.observe(element);
+		return () => observer.disconnect();
+	}, []);
+
+	return (
+		<>
+			<div
+				ref={markerLayer}
+				className="pointer-events-none absolute inset-0 z-20 overflow-hidden"
+			>
+				{discovery.markers.map(({ id, point, label, onInspect }) => {
+					const x = point.x * viewport.scale + viewport.x;
+					const y = point.y * viewport.scale + viewport.y;
+					if (x < 0 || y < 0 || x > bounds.width || y > bounds.height)
+						return null;
+					return (
+						<Button
+							key={id}
+							type="button"
+							size="touch"
+							variant="secondary"
+							className="absolute pointer-events-auto max-w-44 -translate-x-1/2 border-primary/50 bg-card/95 shadow-lg"
+							title={label}
+							style={{
+								left: `clamp(5.5rem, ${x}px, calc(100% - 5.5rem))`,
+								top: y,
+								translate: y < 48 ? "0 0" : "0 -100%",
+							}}
+							onClick={onInspect}
+						>
+							<span className="truncate">{label}</span>
+						</Button>
+					);
+				})}
+			</div>
+			{discovery.ui}
+		</>
+	);
+}

@@ -7,6 +7,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
+import { ASSETS } from "@/components/vtt-v2/studio-assets";
 import type { StudioDiscoveryMarker } from "@/components/vtt-v2/studio-discovery";
 import {
 	isMissingDiscoveries,
@@ -146,11 +147,30 @@ export function useVTTSceneDiscoveries({
 		if (!isPlacing) return false;
 		if (point.x < 0 || point.y < 0 || point.x > width || point.y > height)
 			return true;
+		let nearest = Infinity;
+		let anchor: NonNullable<VTTScene["studioFurniture"]>[number] | undefined;
+		for (const object of scene.studioFurniture ?? []) {
+			const distance = Math.hypot(
+				point.x - object.point.x * width,
+				point.y - object.point.y * height,
+			);
+			const hitRadius = Math.max(
+				scene.gridSize * 0.45,
+				Math.min((object.size * width) / 2, scene.gridSize * 1.25),
+			);
+			if (distance <= hitRadius && distance < nearest) {
+				nearest = distance;
+				anchor = object;
+			}
+		}
 		setPlacing(false);
 		setEditor({
 			id: crypto.randomUUID(),
-			x: point.x / width,
-			y: point.y / height,
+			x: anchor?.point.x ?? point.x / width,
+			y: anchor?.point.y ?? point.y / height,
+			suggestedLabel: anchor
+				? ASSETS.find(({ id }) => id === anchor.kind)?.name
+				: undefined,
 		});
 		return true;
 	}
@@ -173,7 +193,9 @@ export function useVTTSceneDiscoveries({
 				{isPlacing && (
 					<div className="absolute right-3 bottom-[9.75rem] z-30 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card p-2">
 						<output className="px-2 text-sm">
-							Marque a posição da pista no mapa.
+							{scene.studioFurniture?.length
+								? "Marque a pista no mapa. Toque em um objeto para encaixá-la."
+								: "Marque a posição da pista no mapa."}
 						</output>
 						<Button
 							type="button"
@@ -288,5 +310,5 @@ export function useVTTSceneDiscoveries({
 				)}
 			</>
 		) : null;
-	return { markers, ui, place };
+	return { markers, ui, place, isPlacing };
 }

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {
+	act,
 	cleanup,
 	fireEvent,
 	render,
@@ -10,7 +11,9 @@ import {
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { PlayerDiscovery } from "@/lib/vtt/discovery-sync";
 import type { VTTScene, VTTToken } from "@/lib/vtt/types";
+import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { useVTTSceneDiscoveries } from "./use-vtt-scene-discoveries";
+import { VTTPlanDiscoveries } from "./vtt-plan-discoveries";
 
 const api = vi.hoisted(() => ({
 	staff: vi.fn(),
@@ -86,13 +89,15 @@ const entry: PlayerDiscovery = {
 function Board({
 	staff = false,
 	actor = token,
+	map = scene,
 }: {
 	staff?: boolean;
 	actor?: VTTToken;
+	map?: VTTScene;
 }) {
 	const discovery = useVTTSceneDiscoveries({
 		enabled: true,
-		scene,
+		scene: map,
 		staff,
 		token: actor,
 		walls: NO_WALLS,
@@ -209,4 +214,83 @@ it("uma falha com dado físico é mostrada e remove a pista ao atualizar a mesa"
 			screen.queryByRole("button", { name: /Inspecionar Baú/ }),
 		).toBeNull(),
 	);
+});
+
+it("encaixa a pista no baú e sugere seu nome sem publicar o conteúdo", async () => {
+	api.staff.mockResolvedValue([]);
+	api.save.mockResolvedValue({});
+	const anchor = { x: 0.26, y: 0.51 };
+	render(
+		<Board
+			staff
+			map={{
+				...scene,
+				studioFurniture: [
+					{ kind: "chest", point: anchor, size: 0.075, angle: 0 },
+				],
+			}}
+		/>,
+	);
+	fireEvent.click(screen.getByRole("button", { name: "Pistas da cena" }));
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Posicionar pista" }),
+	);
+	fireEvent.click(screen.getByRole("button", { name: "Marcar no mapa" }));
+	const dialog = await screen.findByRole("dialog", { name: "Nova pista" });
+	expect(
+		(within(dialog).getByLabelText("Nome do objeto") as HTMLInputElement).value,
+	).toBe("Baú de tesouro");
+	fireEvent.change(within(dialog).getByLabelText("Título da carta"), {
+		target: { value: "Inventário" },
+	});
+	fireEvent.change(within(dialog).getByLabelText("Texto da carta"), {
+		target: { value: "Duas pedras e uma chave de bronze." },
+	});
+	fireEvent.click(within(dialog).getByRole("button", { name: "Salvar pista" }));
+	await waitFor(() =>
+		expect(api.save).toHaveBeenCalledWith(
+			expect.objectContaining({ x_ratio: anchor.x, y_ratio: anchor.y }),
+		),
+	);
+});
+
+it("projeta a pista do jogador na planta e esconde o marcador que sai da tela", async () => {
+	const original = useVTTStore.getState();
+	vi.stubGlobal(
+		"ResizeObserver",
+		class {
+			constructor(private readonly resize: ResizeObserverCallback) {}
+			observe() {
+				this.resize(
+					[{ contentRect: { width: 900, height: 800 } } as ResizeObserverEntry],
+					this as unknown as ResizeObserver,
+				);
+			}
+			disconnect() {}
+		},
+	);
+	api.player.mockResolvedValue([entry]);
+	useVTTStore.setState({
+		isGM: false,
+		isCoGM: false,
+		activeTool: "select",
+		tokens: [token],
+		selectedTokenIds: [token.id],
+		walls: [],
+		viewport: { x: 30, y: 20, scale: 0.5 },
+	});
+	try {
+		render(<VTTPlanDiscoveries scene={scene} placeRef={{ current: null }} />);
+		const button = await screen.findByRole("button", {
+			name: "Inspecionar Baú",
+		});
+		expect(button.style.top).toBe("280px");
+		act(() => useVTTStore.getState().setViewport({ x: -600 }));
+		expect(
+			screen.queryByRole("button", { name: "Inspecionar Baú" }),
+		).toBeNull();
+	} finally {
+		cleanup();
+		useVTTStore.setState(original);
+	}
 });
