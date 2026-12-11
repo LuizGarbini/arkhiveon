@@ -22,6 +22,7 @@ it("preserva as artes públicas na planta e alinha paredes, tochas e móveis no 
 		layer: "overhead" as const,
 	};
 	const table = makeProp(ASSETS[0], point);
+	const flatObject = makeProp(ASSETS[3], point);
 	const secret = { ...makeEffect("lantern", [point]), audience: "gm" as const };
 	map.props = [
 		{ ...chest, angle: 90 },
@@ -29,6 +30,7 @@ it("preserva as artes públicas na planta e alinha paredes, tochas e móveis no 
 		hiddenChest,
 		overheadChest,
 		table,
+		flatObject,
 	];
 	map.effects.push(secret);
 	const width = map.width * 30;
@@ -51,6 +53,12 @@ it("preserva as artes públicas na planta e alinha paredes, tochas e móveis no 
 			angle: 90,
 			point: { x: point.x * width, y: point.y * height },
 		},
+		{
+			kind: "table",
+			size: table.size * 30,
+			angle: 0,
+			point: { x: point.x * width, y: point.y * height },
+		},
 	]);
 	expect(result.walls.some(({ kind }) => kind === "door")).toBe(true);
 	expect(result.lights?.map(({ source }) => source)).toEqual([
@@ -70,7 +78,7 @@ it("preserva as artes públicas na planta e alinha paredes, tochas e móveis no 
 	expect(renderStaticMap).toHaveBeenNthCalledWith(
 		2,
 		expect.objectContaining({
-			props: [privateChest, hiddenChest, overheadChest, table],
+			props: [privateChest, hiddenChest, overheadChest, flatObject],
 			effects: [secret],
 		}),
 	);

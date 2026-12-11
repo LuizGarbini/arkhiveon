@@ -1,0 +1,70 @@
+import { expect, it } from "vitest";
+import {
+	exportableLanterns,
+	studioMapLights,
+	studioMapWalls,
+} from "./studio-campaign-geometry";
+import { createDungeonDraft, DUNGEON_ROOM_COUNTS } from "./studio-dungeon";
+import { studioFurnitureItems } from "./studio-furniture-layout";
+import { tileAt } from "./studio-model";
+
+it("gera estalagens reproduzíveis, com variação na planta a partir de outra semente", () => {
+	const first = createDungeonDraft("inn", 6, 117);
+	expect(first).toEqual(createDungeonDraft("inn", 6, 117));
+	expect(first.tiles).not.toEqual(createDungeonDraft("inn", 6, 621).tiles);
+});
+
+it("conecta o salão e cada cômodo, com móveis 3D e arandelas publicáveis para todos os tamanhos", () => {
+	for (const count of DUNGEON_ROOM_COUNTS) {
+		for (let seed = 0; seed < 30; seed++) {
+			const map = createDungeonDraft("inn", count, seed);
+			const doors = Object.entries(map.tiles).filter(
+				([, tile]) => tile === "door",
+			);
+			expect(doors).toHaveLength(count);
+			const start = tileAt(map.token, map);
+			const queue = [start];
+			const seen = new Set([`${start.col},${start.row}`]);
+			for (let index = 0; index < queue.length; index++) {
+				const { col, row } = queue[index];
+				for (const [x, y] of [
+					[col - 1, row],
+					[col + 1, row],
+					[col, row + 1],
+					[col, row - 1],
+				]) {
+					const key = `${x},${y}`;
+					const tile = map.tiles[key];
+					if (seen.has(key) || (tile !== "wood" && tile !== "door")) continue;
+					seen.add(key);
+					queue.push({ col: x, row: y });
+				}
+			}
+			expect(seen.size).toBe(
+				Object.values(map.tiles).filter((tile) => tile !== "wall").length,
+			);
+			const furniture = studioFurnitureItems(map);
+			expect(furniture.map(({ kind }) => kind)).toEqual(
+				expect.arrayContaining(["table", "bed", "hearth", "barrels", "rug"]),
+			);
+			expect(furniture.length).toBe(map.props.length);
+			for (const { point } of furniture) {
+				const { col, row } = tileAt(point, map);
+				expect(map.tiles[`${col},${row}`]).toBe("wood");
+			}
+			const width = map.width * 48;
+			const height = map.height * 48;
+			const walls = studioMapWalls(map, width, height);
+			expect(walls.filter(({ kind }) => kind === "door")).toHaveLength(count);
+			const lights = studioMapLights(
+				exportableLanterns(map),
+				walls,
+				width,
+				height,
+				48,
+			);
+			expect(lights.length).toBeGreaterThanOrEqual(count);
+			expect(lights.every(({ source }) => source === "sconce")).toBe(true);
+		}
+	}
+});

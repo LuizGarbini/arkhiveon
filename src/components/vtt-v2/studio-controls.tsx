@@ -314,7 +314,7 @@ export function NewMapDialog({
 						aria-pressed={tab === "dungeon"}
 						onClick={() => setTab(tab === "dungeon" ? "catalog" : "dungeon")}
 					>
-						Gerar dungeon
+						Gerar planta
 					</Button>
 					<Button
 						type="button"

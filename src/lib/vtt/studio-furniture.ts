@@ -1,10 +1,14 @@
 export const STUDIO_FURNITURE = [
 	"altar",
 	"barrels",
+	"bed",
 	"chest",
+	"hearth",
 	"pillar",
 	"rocks",
+	"rug",
 	"sarcophagus",
+	"table",
 	"weapon-rack",
 	"workbench",
 ] as const;

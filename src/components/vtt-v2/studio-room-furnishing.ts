@@ -16,6 +16,18 @@ export const ROOM_FURNISHINGS = {
 		label: "Tesouraria",
 		assets: ["chest", "barrels", "pillar", "chest"],
 	},
+	innHall: {
+		label: "Salão de estalagem",
+		assets: ["hearth", "table", "table", "workbench", "table"],
+	},
+	innBedroom: {
+		label: "Quarto de hóspedes",
+		assets: ["bed", "chest"],
+	},
+	innPantry: {
+		label: "Despensa",
+		assets: ["barrels", "workbench", "barrels", "chest"],
+	},
 } as const satisfies Record<
 	string,
 	{ label: string; assets: readonly AssetId[] }
@@ -171,11 +183,28 @@ export function furnishStudioRoom(
 			asset.size,
 			room.cells.length < 16 ? 1.2 : index === 0 ? 1.8 : 1.55,
 		);
-		for (const { cell, side } of edges) {
+		const freestanding = kind === "table";
+		const candidates = freestanding
+			? room.cells
+					.filter((cell) =>
+						directions.every((direction) =>
+							room.inside.has(keyOf(shift(cell, direction))),
+						),
+					)
+					.map((cell) => ({
+						cell,
+						side: Math.floor(random() * directions.length),
+						order: random(),
+					}))
+					.sort((first, second) => first.order - second.order)
+			: edges;
+
+		for (const { cell, side } of candidates) {
 			const direction = directions[side];
+			const offset = freestanding ? 0 : Math.max(0, size / 2 - 0.48);
 			const point = {
-				x: cell.col + 0.5 - direction.col * Math.max(0, size / 2 - 0.48),
-				y: cell.row + 0.5 - direction.row * Math.max(0, size / 2 - 0.48),
+				x: cell.col + 0.5 - direction.col * offset,
+				y: cell.row + 0.5 - direction.row * offset,
 			};
 			const cover = footprint(point, size / 2);
 			if (

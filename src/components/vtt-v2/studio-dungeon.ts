@@ -1,6 +1,7 @@
 import { harborRandom } from "./harbor-layout";
 import { EFFECTS } from "./scene-preview";
 import { ASSETS, type AssetId } from "./studio-assets";
+import { createInnDraft } from "./studio-inn";
 import {
 	type Cell,
 	defaultLayers,
@@ -11,6 +12,7 @@ import {
 export const DUNGEON_THEMES = {
 	crypt: "Cripta",
 	keep: "Posto de guarda",
+	inn: "Estalagem",
 } as const;
 
 export const DUNGEON_ROOM_COUNTS = [4, 6, 8] as const;
@@ -121,6 +123,7 @@ export function createDungeonDraft(
 	count: DungeonRoomCount,
 	seed: number,
 ): StudioMap {
+	if (theme === "inn") return createInnDraft(count, seed);
 	const random = harborRandom(seed);
 	const range = (limit: number) => Math.floor(random() * limit);
 	const { slots, connections } = dungeonLayout(count, range);
