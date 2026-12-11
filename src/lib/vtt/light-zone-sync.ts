@@ -53,7 +53,8 @@ export async function loadLightZones(
 		.from("vtt_light_zones")
 		.select("id, scene_id, shape, level, geometry")
 		.eq("scene_id", sceneId)
-		.order("created_at", { ascending: true });
+		.order("created_at", { ascending: true })
+		.order("id", { ascending: true });
 	const now = useVTTStore.getState();
 	if (
 		requestId !== loadRequest ||

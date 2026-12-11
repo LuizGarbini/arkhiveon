@@ -19,7 +19,8 @@ import {
 	subscribeSceneDiscoveries,
 } from "@/lib/vtt/discovery-sync";
 import type { VTTFogPath, VTTScene, VTTToken } from "@/lib/vtt/types";
-import type { VTTWall, WallPoint } from "@/lib/vtt/walls";
+import { isSeenByAny, type VisionSource, visionKey } from "@/lib/vtt/vision";
+import { blockingWalls, type VTTWall, type WallPoint } from "@/lib/vtt/walls";
 import { DiscoveryEditor, type EditorState } from "./vtt-discovery-editor";
 import { DiscoveryInspection } from "./vtt-discovery-inspection";
 
@@ -30,6 +31,7 @@ type ReadState = {
 	walls?: readonly VTTWall[];
 	fogPaths?: readonly VTTFogPath[];
 	fogEnabled: boolean;
+	visionSignature: string;
 	status: "ready" | "missing" | "error";
 	version: number;
 };
@@ -41,6 +43,7 @@ export function useVTTSceneDiscoveries({
 	token,
 	walls,
 	fogPaths,
+	visionSource,
 	selectTool,
 }: {
 	enabled: boolean;
@@ -49,6 +52,7 @@ export function useVTTSceneDiscoveries({
 	token?: VTTToken;
 	walls: readonly VTTWall[];
 	fogPaths?: readonly VTTFogPath[];
+	visionSource?: VisionSource;
 	selectTool: boolean;
 }) {
 	const [version, setVersion] = useState(0);
@@ -58,10 +62,16 @@ export function useVTTSceneDiscoveries({
 	const [editor, setEditor] = useState<EditorState | null>(null);
 	const [inspection, setInspection] = useState<PlayerDiscovery | null>(null);
 	const tokenId = staff ? undefined : token?.id;
-	const tokenKey = tokenId ? `${tokenId}:${token?.x}:${token?.y}` : "";
+	const tokenKey = tokenId
+		? `${tokenId}:${token?.x}:${token?.y}:${scene.fogExploration ? token?.rotation : ""}`
+		: "";
 	const relevantWalls = staff ? undefined : walls;
 	const fogEnabled = !staff && scene.fogEnabled;
 	const relevantFog = fogEnabled ? fogPaths : undefined;
+	const automaticVision =
+		fogEnabled && scene.fogExploration ? visionSource : undefined;
+	const visionSignature = automaticVision ? visionKey([automaticVision]) : "";
+	const blockers = useMemo(() => blockingWalls(walls), [walls]);
 	const covered = useMemo(
 		() => (fogEnabled ? studioPaintedFogCoverage(relevantFog ?? []) : null),
 		[fogEnabled, relevantFog],
@@ -96,6 +106,7 @@ export function useVTTSceneDiscoveries({
 							walls: relevantWalls,
 							fogPaths: relevantFog,
 							fogEnabled,
+							visionSignature,
 						});
 				}
 				void load().catch((error) => {
@@ -109,6 +120,7 @@ export function useVTTSceneDiscoveries({
 							walls: relevantWalls,
 							fogPaths: relevantFog,
 							fogEnabled,
+							visionSignature,
 						});
 				});
 			},
@@ -127,6 +139,7 @@ export function useVTTSceneDiscoveries({
 		relevantWalls,
 		fogEnabled,
 		relevantFog,
+		visionSignature,
 		version,
 	]);
 
@@ -151,11 +164,21 @@ export function useVTTSceneDiscoveries({
 		data.tokenKey === tokenKey &&
 		data.walls === relevantWalls &&
 		data.fogPaths === relevantFog &&
-		data.fogEnabled === fogEnabled;
+		data.fogEnabled === fogEnabled &&
+		data.visionSignature === visionSignature;
 	const worldPoint = ({ x, y }: WallPoint) => ({ x: x * width, y: y * height });
+	const canSeeDiscovery = (position: WallPoint) => {
+		const point = worldPoint(position);
+		return (
+			!covered?.(point) ||
+			Boolean(
+				automaticVision && isSeenByAny(point, [automaticVision], blockers),
+			)
+		);
+	};
 	const markers: StudioDiscoveryMarker[] = available
 		? savedPlayer.flatMap((entry) =>
-				entry.position && !entry.card && !covered?.(worldPoint(entry.position))
+				entry.position && !entry.card && canSeeDiscovery(entry.position)
 					? [
 							{
 								id: entry.id,
@@ -201,6 +224,9 @@ export function useVTTSceneDiscoveries({
 	}
 
 	const found = savedPlayer.filter((entry) => entry.card);
+	const inspectionHidden = Boolean(
+		inspection?.position && !canSeeDiscovery(inspection.position),
+	);
 	const ui =
 		enabled && data?.status !== "missing" ? (
 			<>
@@ -327,11 +353,8 @@ export function useVTTSceneDiscoveries({
 					<DiscoveryInspection
 						key={inspection.id}
 						sceneId={sceneId}
-						tokenId={
-							inspection.position && covered?.(worldPoint(inspection.position))
-								? undefined
-								: tokenId
-						}
+						tokenId={tokenId}
+						hiddenByFog={inspectionHidden}
 						entry={inspection}
 						onClose={() => setInspection(null)}
 						onResolved={refresh}

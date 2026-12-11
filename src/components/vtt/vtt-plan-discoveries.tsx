@@ -1,6 +1,7 @@
 import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { VTTScene } from "@/lib/vtt/types";
+import type { VisionSource } from "@/lib/vtt/vision";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import type { WallPoint } from "@/lib/vtt/walls";
 import { useVTTSceneDiscoveries } from "./use-vtt-scene-discoveries";
@@ -8,8 +9,10 @@ import { useVTTSceneDiscoveries } from "./use-vtt-scene-discoveries";
 export function VTTPlanDiscoveries({
 	scene,
 	placeRef,
+	visionSource,
 }: {
 	scene: VTTScene;
+	visionSource?: VisionSource;
 	placeRef: RefObject<((point: WallPoint) => boolean) | null>;
 }) {
 	const staff = useVTTStore((view) => view.isGM || view.isCoGM);
@@ -27,6 +30,7 @@ export function VTTPlanDiscoveries({
 		token,
 		walls,
 		fogPaths,
+		visionSource,
 		selectTool,
 	});
 	const { place, isPlacing } = discovery;

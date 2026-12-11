@@ -11,6 +11,7 @@ import {
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { PlayerDiscovery } from "@/lib/vtt/discovery-sync";
 import type { VTTFogPath, VTTScene, VTTToken } from "@/lib/vtt/types";
+import type { VisionSource } from "@/lib/vtt/vision";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { useVTTSceneDiscoveries } from "./use-vtt-scene-discoveries";
 import { VTTPlanDiscoveries } from "./vtt-plan-discoveries";
@@ -91,11 +92,13 @@ function Board({
 	actor = token,
 	map = scene,
 	fogPaths,
+	visionSource,
 }: {
 	staff?: boolean;
 	actor?: VTTToken;
 	map?: VTTScene;
 	fogPaths?: readonly VTTFogPath[];
+	visionSource?: VisionSource;
 }) {
 	const discovery = useVTTSceneDiscoveries({
 		enabled: true,
@@ -104,6 +107,7 @@ function Board({
 		token: actor,
 		walls: NO_WALLS,
 		fogPaths,
+		visionSource,
 		selectTool: true,
 	});
 	return (
@@ -332,4 +336,35 @@ it("retira a pista e bloqueia o teste assim que o mestre cobre a área", async (
 		name: "Rolar d20",
 	}) as HTMLButtonElement;
 	expect(roll.disabled).toBe(true);
+});
+
+it("mostra a pista pela visão atual e retira o marcador quando o jogador se vira", async () => {
+	const fogScene = { ...scene, fogEnabled: true, fogExploration: true };
+	const autoVision: VisionSource = {
+		id: token.id,
+		x: 400,
+		y: 520,
+		range: 210,
+		facing: 90,
+		cone: 120,
+		near: 70,
+	};
+	const blank: VTTFogPath[] = [];
+	api.player.mockResolvedValue([entry]);
+	const { rerender } = render(
+		<Board map={fogScene} fogPaths={blank} visionSource={autoVision} />,
+	);
+	expect(
+		await screen.findByRole("button", { name: /Inspecionar Baú/ }),
+	).toBeTruthy();
+	rerender(
+		<Board
+			map={fogScene}
+			fogPaths={blank}
+			visionSource={{ ...autoVision, facing: 270 }}
+		/>,
+	);
+	expect(screen.queryByRole("button", { name: /Inspecionar Baú/ })).toBeNull();
+	await waitFor(() => expect(api.player).toHaveBeenCalledTimes(2));
+	expect(screen.queryByRole("button", { name: /Inspecionar Baú/ })).toBeNull();
 });

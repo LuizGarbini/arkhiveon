@@ -21,12 +21,14 @@ export function DiscoveryInspection({
 	entry,
 	sceneId,
 	tokenId,
+	hiddenByFog = false,
 	onClose,
 	onResolved,
 }: {
 	entry: PlayerDiscovery;
 	sceneId: string;
 	tokenId?: string;
+	hiddenByFog?: boolean;
 	onClose: () => void;
 	onResolved: () => void;
 }) {
@@ -50,7 +52,15 @@ export function DiscoveryInspection({
 	}, [rolling, onResolved]);
 
 	async function attempt(roll: { total: number } | { modifier: number }) {
-		if (!tokenId || pending.current || result || entry.card || rolling) return;
+		if (
+			!tokenId ||
+			hiddenByFog ||
+			pending.current ||
+			result ||
+			entry.card ||
+			rolling
+		)
+			return;
 		pending.current = true;
 		setBusy(true);
 		setError("");
@@ -130,6 +140,11 @@ export function DiscoveryInspection({
 					</>
 				) : (
 					<div className="space-y-4">
+						{hiddenByFog && (
+							<output className="block text-sm text-muted-foreground">
+								A névoa cobre a pista. Volte a enxergá-la para fazer o teste.
+							</output>
+						)}
 						<form
 							className="flex items-end gap-2"
 							onSubmit={(event) => {
@@ -157,7 +172,11 @@ export function DiscoveryInspection({
 									required
 								/>
 							</label>
-							<Button type="submit" size="touch" disabled={!tokenId || busy}>
+							<Button
+								type="submit"
+								size="touch"
+								disabled={!tokenId || hiddenByFog || busy}
+							>
 								Rolar d20
 							</Button>
 						</form>
@@ -190,7 +209,7 @@ export function DiscoveryInspection({
 								type="submit"
 								size="touch"
 								variant="secondary"
-								disabled={!tokenId || busy}
+								disabled={!tokenId || hiddenByFog || busy}
 							>
 								Confirmar
 							</Button>

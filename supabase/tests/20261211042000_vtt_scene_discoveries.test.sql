@@ -1,4 +1,4 @@
--- Executar em Postgres local descartável após aplicar as migrações de pistas e névoa.
+-- Executar em Postgres local descartável após aplicar as migrações de pistas, névoa e visão do token.
 begin;
 
 do $$
@@ -135,6 +135,78 @@ begin
 		20
 	)->>'body' is distinct from 'Segredo da caixa' then
 		raise exception 'A área reaberta pelo mestre não liberou a descoberta.';
+	end if;
+end $$;
+
+reset role;
+delete from public.vtt_fog_states where scene_id = '00000000-0000-0000-0000-000000000212';
+update public.vtt_scenes set fog_exploration = true, light_level = 'dark'
+where id = '00000000-0000-0000-0000-000000000212';
+update public.vtt_tokens set x = 125, rotation = 90
+where id = '00000000-0000-0000-0000-000000000222';
+insert into public.vtt_scene_discoveries (id, scene_id, x_ratio, y_ratio, label, skill, radius_cells, difficulty, title, body) values
+	('00000000-0000-0000-0000-000000000232', '00000000-0000-0000-0000-000000000212', .25, .20, 'Altar', 'Percepção', 3, 13, 'Inscrição', 'Segredo do altar');
+
+set local role authenticated;
+do $$
+declare
+	s constant uuid := '00000000-0000-0000-0000-000000000212';
+	t constant uuid := '00000000-0000-0000-0000-000000000222';
+	d constant uuid := '00000000-0000-0000-0000-000000000232';
+begin
+	if public.vtt_discoveries_for_player(s, t) @> jsonb_build_array(jsonb_build_object('id', d)) then
+		raise exception 'Um token sem visão no escuro revelou uma pista distante.';
+	end if;
+end $$;
+
+reset role;
+insert into public.vtt_light_zones (scene_id, shape, level, geometry) values
+	('00000000-0000-0000-0000-000000000212', 'circle', 'bright', '{"source":"torch","x":170,"y":200,"radius":100}');
+set local role authenticated;
+do $$
+declare
+	s constant uuid := '00000000-0000-0000-0000-000000000212';
+	t constant uuid := '00000000-0000-0000-0000-000000000222';
+	d constant uuid := '00000000-0000-0000-0000-000000000232';
+begin
+	if not public.vtt_discoveries_for_player(s, t) @> jsonb_build_array(jsonb_build_object('id', d, 'nearby', true)) then
+		raise exception 'A luz disponível ao token não liberou a pista no cone de visão.';
+	end if;
+end $$;
+
+reset role;
+update public.vtt_tokens set rotation = 270 where id = '00000000-0000-0000-0000-000000000222';
+set local role authenticated;
+do $$
+declare
+	s constant uuid := '00000000-0000-0000-0000-000000000212';
+	t constant uuid := '00000000-0000-0000-0000-000000000222';
+	d constant uuid := '00000000-0000-0000-0000-000000000232';
+begin
+	begin
+		perform public.vtt_attempt_discovery(s,d,t,20);
+		raise exception 'Uma pista atrás do token virou interativa sem revelação manual.';
+	exception when insufficient_privilege then null;
+	end;
+end $$;
+
+reset role;
+delete from public.vtt_light_zones where scene_id = '00000000-0000-0000-0000-000000000212';
+insert into public.characters (id, user_id, created_by, campaign_id, name, system, data) values
+	('00000000-0000-0000-0000-000000000241', '00000000-0000-0000-0000-000000000203',
+	 '00000000-0000-0000-0000-000000000203', '00000000-0000-0000-0000-000000000211',
+	 'Batedora', 'dnd5e', '{"darkvisionDistance":60}');
+update public.vtt_tokens set character_id='00000000-0000-0000-0000-000000000241', rotation=90
+where id = '00000000-0000-0000-0000-000000000222';
+set local role authenticated;
+do $$
+begin
+	if public.vtt_attempt_discovery(
+		'00000000-0000-0000-0000-000000000212',
+		'00000000-0000-0000-0000-000000000232',
+		'00000000-0000-0000-0000-000000000222', 15
+	)->>'body' is distinct from 'Segredo do altar' then
+		raise exception 'A visão no escuro da ficha não permitiu inspecionar a pista.';
 	end if;
 end $$;
 

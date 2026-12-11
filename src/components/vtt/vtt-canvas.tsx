@@ -4437,6 +4437,7 @@ export function VTTCanvas({
 					key={`${scene.id}:${user.id}`}
 					scene={scene}
 					placeRef={placeDiscoveryRef}
+					visionSource={visionList.find(({ id }) => id === selectedTokenIds[0])}
 				/>
 			)}
 			<div

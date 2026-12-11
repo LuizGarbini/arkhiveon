@@ -276,6 +276,7 @@ export function VTTScene3D({
 		token: activeToken,
 		walls,
 		fogPaths: fog?.paths,
+		visionSource: vision.sources.find(({ id }) => id === activeToken?.id),
 		selectTool: tool === "select",
 	});
 	const canAct =
