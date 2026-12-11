@@ -186,6 +186,7 @@ export function VTTScene3D({
 	);
 	const combatants = useCombatStore(selectOrderedCombatants);
 	const [message, setMessage] = useState("");
+	const [followTurns, setFollowTurns] = useState(false);
 	const [origin, setOrigin] = useState<WallPoint | null>(null);
 	const [aim, setAim] = useState<WallPoint | null>(null);
 	const [target, setTarget] = useState<WallPoint | null>(null);
@@ -524,6 +525,13 @@ export function VTTScene3D({
 		setMessage("");
 	}
 
+	function focusInitiativeToken(id: string) {
+		const token = displayTokens.find((item) => item.id === id);
+		if (!token || previewing) return;
+		cameraRef?.current?.focus(token.point);
+		selectToken(id);
+	}
+
 	function pingPoint(point: WallPoint, hitTokenId?: string) {
 		const view = useVTTStore.getState();
 		if (!layout || view.activeSceneId !== scene.id) return;
@@ -792,7 +800,9 @@ export function VTTScene3D({
 					tokens={displayTokens}
 					isGM={viewerIsGM}
 					disableSelection={previewing}
-					onSelect={selectToken}
+					onSelect={focusInitiativeToken}
+					followTurns={followTurns}
+					onToggleFollow={() => setFollowTurns((current) => !current)}
 				/>
 			)}
 			<Suspense
@@ -818,6 +828,11 @@ export function VTTScene3D({
 					scene={{ ...layout, tokens: displayTokens }}
 					selected={previewing ? "" : selected}
 					turnTokenId={turnTokenId}
+					focusTurn={
+						followTurns && !previewing && turnTokenId
+							? { key: `${round}:${turnId}`, tokenId: turnTokenId }
+							: undefined
+					}
 					areas={
 						draft
 							? [...placedAreas, toArea(draft, scene.gridSize, true)]

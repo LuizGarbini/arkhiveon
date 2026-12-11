@@ -19,6 +19,7 @@ import { mountStudioAreas, type StudioArea } from "./studio-areas";
 import { mountStudioAtmosphere } from "./studio-atmosphere";
 import { mountStudioBoardWalls } from "./studio-board-walls";
 import {
+	createStudioCameraPan,
 	type StudioCameraMode,
 	studioTacticalOffset,
 } from "./studio-camera-angle";
@@ -53,6 +54,7 @@ export type StudioCameraControls = {
 	zoomBy: (factor: number) => void;
 	reframe: () => void;
 	center: (point: WallPoint) => void;
+	focus: (point: WallPoint) => void;
 	pointOnScreen: (point: WallPoint) => boolean;
 };
 
@@ -75,6 +77,7 @@ type BoardState = {
 	lights?: readonly VTTLightSource[];
 	ambientLight?: LightLevel;
 	turnTokenId?: string | null;
+	focusTurn?: { key: string; tokenId: string };
 	className?: string;
 	cameraRef?: RefObject<StudioCameraControls | null>;
 	panMode?: boolean;
@@ -136,6 +139,7 @@ function mountBoard(
 	controls.maxZoom = 2.4;
 	controls.maxPolarAngle = Math.PI / 2.55;
 	controls.update();
+	const cameraPan = createStudioCameraPan(camera.position, controls.target);
 	let tactical = false;
 	let orbitOffset = camera.position.clone().sub(controls.target);
 
@@ -388,6 +392,11 @@ function mountBoard(
 		paint();
 		requestPaint();
 	}
+	function focusPoint(point: WallPoint) {
+		if (cameraPan.focus(project(point), performance.now(), !reducedMotion))
+			paintCutaway();
+		else requestPaint();
+	}
 	function removePortrait(id: string) {
 		const portrait = portraits.get(id);
 		if (!portrait) return;
@@ -447,9 +456,10 @@ function mountBoard(
 	function animate(time: number) {
 		frame = 0;
 		if (disposed || !visible) return;
-		if (time - lastPaint > 31) {
+		if (cameraPan.active || time - lastPaint > 31) {
 			lastPaint = time;
 			const moved = motion.size > 0;
+			const cameraMoved = cameraPan.tick(time);
 			const lidsMoved = furniture?.tick(time);
 			if (moved || swinging.size || lidsMoved)
 				renderer.shadowMap.needsUpdate = true;
@@ -475,7 +485,7 @@ function mountBoard(
 				);
 				if (progress === 1) swinging.delete(gate);
 			}
-			if (moved) aimCutaway();
+			if (moved || cameraMoved) aimCutaway();
 			if (cutaway.tick(time, false)) renderer.shadowMap.needsUpdate = true;
 			if (discoveryMotion && environment) {
 				const { from, to, at } = discoveryMotion;
@@ -504,6 +514,7 @@ function mountBoard(
 			!reducedMotion &&
 			visible &&
 			(environment ||
+				cameraPan.active ||
 				swinging.size ||
 				furniture?.animating ||
 				showImpact ||
@@ -546,6 +557,9 @@ function mountBoard(
 				},
 			);
 	function update(state: BoardState) {
+		const previousFocus = current?.focusTurn;
+		const nextFocus = state.focusTurn;
+		if (previousFocus && !nextFocus) cameraPan.cancel();
 		if (state.openChests && state.openChests !== current?.openChests) {
 			const moved = furniture?.setOpenChests(
 				state.openChests,
@@ -769,6 +783,17 @@ function mountBoard(
 			effectStarted = performance.now();
 			updateEffect(effectStarted);
 		}
+		if (
+			nextFocus &&
+			(nextFocus.key !== previousFocus?.key ||
+				nextFocus.tokenId !== previousFocus?.tokenId)
+		) {
+			const nextToken = state.scene.tokens.find(
+				({ id }) => id === nextFocus.tokenId,
+			);
+			if (nextToken) focusPoint(nextToken.point);
+		}
+
 		renderer.shadowMap.needsUpdate = true;
 		if (nextTactical !== tactical) {
 			if (nextTactical)
@@ -927,10 +952,12 @@ function mountBoard(
 	const observer = new ResizeObserver(resize);
 	observer.observe(host);
 	controls.addEventListener("change", paintCutaway);
+	controls.addEventListener("start", cameraPan.cancel);
 	renderer.domElement.addEventListener("webglcontextlost", fail);
 	resize();
 	const cameraControls: StudioCameraControls = {
 		zoomBy(factor) {
+			cameraPan.cancel();
 			const next = THREE.MathUtils.clamp(
 				camera.zoom * factor,
 				controls.minZoom,
@@ -942,6 +969,7 @@ function mountBoard(
 			paintCutaway();
 		},
 		reframe() {
+			cameraPan.cancel();
 			controls.target.copy(controls.target0);
 			camera.position.copy(controls.position0);
 			if (tactical) {
@@ -958,7 +986,9 @@ function mountBoard(
 			camera.updateMatrixWorld();
 			return insideCamera(project(point).project(camera));
 		},
+		focus: focusPoint,
 		center(point) {
+			cameraPan.cancel();
 			const target = project(point);
 			camera.position.add(target.clone().sub(controls.target));
 			controls.target.copy(target);
@@ -981,6 +1011,7 @@ function mountBoard(
 			visibility.disconnect();
 			observer.disconnect();
 			controls.removeEventListener("change", paintCutaway);
+			controls.removeEventListener("start", cameraPan.cancel);
 			controls.dispose();
 			renderer.domElement.removeEventListener("webglcontextlost", fail);
 			renderer.domElement.removeEventListener("pointerdown", pointerDown);

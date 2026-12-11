@@ -14,7 +14,9 @@ import type { StudioCameraMode } from "@/components/vtt-v2/studio-camera-angle";
 import type { StudioFog } from "@/components/vtt-v2/studio-fog-mask";
 import type { StudioCameraControls } from "@/components/vtt-v2/studio-table-3d";
 import type { StudioTableScene } from "@/components/vtt-v2/studio-table-model";
+import { useCombatStore } from "./combat-store";
 import { rememberStudioDraft } from "./studio-draft";
+import type { VTTToken } from "./types";
 import { useVTTStore } from "./vtt-store";
 
 const mock = vi.hoisted(() => ({
@@ -33,6 +35,7 @@ const mock = vi.hoisted(() => ({
 	studioSceneInsert: null as Record<string, unknown> | null,
 	camera: {
 		center: vi.fn(),
+		focus: vi.fn(),
 		zoomBy: vi.fn(),
 		reframe: vi.fn(),
 		pointOnScreen: vi.fn(),
@@ -77,12 +80,14 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 		panMode,
 		cameraMode,
 		fog,
+		focusTurn,
 	}: {
 		scene: StudioTableScene;
 		cameraRef: RefObject<StudioCameraControls | null>;
 		panMode: boolean;
 		cameraMode?: StudioCameraMode;
 		fog?: StudioFog | null;
+		focusTurn?: { tokenId: string };
 	}) => {
 		useLayoutEffect(() => {
 			cameraRef.current = mock.camera;
@@ -96,6 +101,7 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 				data-pan-mode={panMode}
 				data-camera-mode={cameraMode}
 				data-fog={fog ? fog.paths.length : undefined}
+				data-focused-turn={focusTurn?.tokenId}
 			>
 				Tabuleiro 3D de campanha
 			</output>
@@ -295,6 +301,13 @@ beforeEach(() => {
 	mock.receiveScene = null;
 	mock.receiveMasterPing = null;
 	mock.camera.center.mockClear();
+	mock.camera.focus.mockClear();
+	useCombatStore.setState({
+		sceneId: null,
+		round: null,
+		turnId: null,
+		combatants: [],
+	});
 	mock.camera.pointOnScreen.mockReset();
 	useVTTStore.setState({
 		isGM: false,
@@ -901,4 +914,71 @@ it("retoma a importação sem duplicar a cena nem sobrescrever luzes salvas", as
 	expect(
 		useVTTStore.getState().scenes.filter(({ id }) => id === "draft"),
 	).toHaveLength(1);
+});
+
+it("permite enquadrar retratos e seguir turnos visíveis sem enquadrar inimigos ocultos", async () => {
+	mock.viewer = true;
+	mock.mapImage = "https://example.com/map.webp";
+	render(
+		<ToastProvider>
+			<Page />
+		</ToastProvider>,
+	);
+	fireEvent.click(await screen.findByRole("button", { name: "Vista 3D" }));
+	const board = await screen.findByText("Tabuleiro 3D de campanha");
+	const token: VTTToken = {
+		id: "hero",
+		sceneId: "a",
+		name: "Batedora",
+		layer: "token",
+		x: 120,
+		y: 230,
+		rotation: 0,
+		sizeCells: 1,
+		elevation: 0,
+		conditions: [],
+		auras: [],
+		visionRange: 6,
+		isHidden: false,
+		isLocked: false,
+		controlledBy: ["gm"],
+	};
+	const foe = {
+		...token,
+		id: "foe",
+		name: "Inimigo oculto",
+		x: 600,
+		isHidden: true,
+	};
+	const ally = { ...token, id: "ally", name: "Guardião", x: 320 };
+	const combatants = [
+		{ id: "first", tokenId: "hero", initiative: 18, dex: null, sortKey: 0 },
+		{ id: "hidden", tokenId: "foe", initiative: 15, dex: null, sortKey: 1 },
+		{ id: "third", tokenId: "ally", initiative: 12, dex: null, sortKey: 2 },
+	];
+	act(() => {
+		useVTTStore.setState({ tokens: [token, foe, ally] });
+		useCombatStore.setState({
+			sceneId: "a",
+			round: 1,
+			turnId: "first",
+			combatants,
+		});
+	});
+	expect(board.getAttribute("data-focused-turn")).toBeNull();
+	fireEvent.click(
+		screen.getByRole("button", { name: "Enquadrar Batedora, iniciativa 18" }),
+	);
+	expect(mock.camera.focus).toHaveBeenCalledWith({ x: 120, y: 230 });
+	const follow = screen.getByRole("button", { name: "Seguir turnos" });
+	fireEvent.click(follow);
+	expect(follow.getAttribute("aria-pressed")).toBe("true");
+	expect(board.getAttribute("data-focused-turn")).toBe("hero");
+	act(() => useCombatStore.setState({ turnId: "hidden" }));
+	expect(board.getAttribute("data-focused-turn")).toBeNull();
+	expect(screen.queryByRole("button", { name: /Inimigo oculto/ })).toBeNull();
+	act(() => useCombatStore.setState({ turnId: "third" }));
+	expect(board.getAttribute("data-focused-turn")).toBe("ally");
+	fireEvent.click(follow);
+	expect(board.getAttribute("data-focused-turn")).toBeNull();
 });

@@ -1,0 +1,43 @@
+import { Vector3 } from "three";
+import { expect, it } from "vitest";
+import {
+	createStudioCameraPan,
+	studioTacticalOffset,
+} from "./studio-camera-angle";
+
+it("faz o enquadramento sem mexer na direção, distância e altura da câmera em relação ao alvo", () => {
+	const position = new Vector3(6, 15, 10);
+	const target = new Vector3(0, 0, 0);
+	const offset = position.clone().sub(target);
+	const destination = new Vector3(10, 0, -6);
+	const pan = createStudioCameraPan(position, target);
+
+	expect(pan.focus(destination, 100, true)).toBe(false);
+	expect(pan.active).toBe(true);
+	expect(pan.tick(195)).toBe(true);
+	expect(target.toArray()).toEqual([5, 0, -3]);
+	expect(position.clone().sub(target)).toEqual(offset);
+	pan.tick(290);
+	expect(target).toEqual(destination);
+	expect(position.clone().sub(target)).toEqual(offset);
+	expect(pan.active).toBe(false);
+});
+
+it("para quando a pessoa assume a câmera e respeita movimento reduzido no modo planta", () => {
+	const target = new Vector3();
+	const offset = studioTacticalOffset(15);
+	const position = offset.clone();
+	const pan = createStudioCameraPan(position, target);
+	pan.focus(new Vector3(12, 0, 16), 100, true);
+	pan.tick(195);
+	const manual = target.clone();
+	pan.cancel();
+	expect(pan.tick(300)).toBe(false);
+	expect(target).toEqual(manual);
+
+	const destination = new Vector3(4, 0, 2);
+	expect(pan.focus(destination, 340, false)).toBe(true);
+	expect(pan.active).toBe(false);
+	expect(target).toEqual(destination);
+	expect(position.clone().sub(target).distanceTo(offset)).toBeLessThan(1e-9);
+});
