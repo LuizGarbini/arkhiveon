@@ -5,17 +5,22 @@ import type { VisionSource } from "@/lib/vtt/vision";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import type { WallPoint } from "@/lib/vtt/walls";
 import { useVTTSceneDiscoveries } from "./use-vtt-scene-discoveries";
+import { useVTTScenePassages } from "./use-vtt-scene-passages";
+import type { PassageActivate } from "./vtt-passage-arrival";
 
 export function VTTPlanDiscoveries({
 	scene,
 	placeRef,
 	visionSource,
+	onActivateScene,
 }: {
 	scene: VTTScene;
 	visionSource?: VisionSource;
+	onActivateScene?: PassageActivate;
 	placeRef: RefObject<((point: WallPoint) => boolean) | null>;
 }) {
-	const staff = useVTTStore((view) => view.isGM || view.isCoGM);
+	const isGM = useVTTStore((view) => view.isGM);
+	const isCoGM = useVTTStore((view) => view.isCoGM);
 	const viewport = useVTTStore((view) => view.viewport);
 	const walls = useVTTStore((view) => view.walls);
 	const fogPaths = useVTTStore((view) => view.fogPaths);
@@ -26,14 +31,20 @@ export function VTTPlanDiscoveries({
 	const discovery = useVTTSceneDiscoveries({
 		enabled: true,
 		scene,
-		staff,
+		staff: isGM || isCoGM,
 		token,
 		walls,
 		fogPaths,
 		visionSource,
 		selectTool,
 	});
-	const { place, isPlacing } = discovery;
+	const passage = useVTTScenePassages(
+		scene,
+		isGM ? onActivateScene : undefined,
+		selectTool,
+	);
+	const place = passage.isPlacing ? passage.place : discovery.place;
+	const isPlacing = passage.isPlacing || discovery.isPlacing;
 	const markerLayer = useRef<HTMLDivElement>(null);
 	const [bounds, setBounds] = useState({ width: 0, height: 0 });
 
@@ -63,32 +74,36 @@ export function VTTPlanDiscoveries({
 				ref={markerLayer}
 				className="pointer-events-none absolute inset-0 z-20 overflow-hidden"
 			>
-				{discovery.markers.map(({ id, point, label, onInspect }) => {
-					const x = point.x * viewport.scale + viewport.x;
-					const y = point.y * viewport.scale + viewport.y;
-					if (x < 0 || y < 0 || x > bounds.width || y > bounds.height)
-						return null;
-					return (
-						<Button
-							key={id}
-							type="button"
-							size="touch"
-							variant="secondary"
-							className="absolute pointer-events-auto max-w-44 -translate-x-1/2 border-primary/50 bg-card/95 shadow-lg"
-							title={label}
-							style={{
-								left: `clamp(5.5rem, ${x}px, calc(100% - 5.5rem))`,
-								top: y,
-								translate: y < 48 ? "0 0" : "0 -100%",
-							}}
-							onClick={onInspect}
-						>
-							<span className="truncate">{label}</span>
-						</Button>
-					);
-				})}
+				{(isPlacing ? [] : [...passage.markers, ...discovery.markers]).map(
+					({ id, point, label, onInspect }) => {
+						const x = point.x * viewport.scale + viewport.x;
+						const y = point.y * viewport.scale + viewport.y;
+						if (x < 0 || y < 0 || x > bounds.width || y > bounds.height)
+							return null;
+						return (
+							<Button
+								key={id}
+								type="button"
+								size="touch"
+								variant="secondary"
+								className="absolute pointer-events-auto max-w-44 -translate-x-1/2 border-primary/50 bg-card/95 shadow-lg"
+								title={label}
+								style={{
+									left: `clamp(5.5rem, ${x}px, calc(100% - 5.5rem))`,
+									top: y,
+									translate: y < 48 ? "0 0" : "0 -100%",
+								}}
+								onClick={onInspect}
+							>
+								<span className="truncate">{label}</span>
+							</Button>
+						);
+					},
+				)}
 			</div>
-			{discovery.ui}
+			{!discovery.isPlacing && passage.controls}
+			{passage.dialog}
+			{!passage.isPlacing && discovery.ui}
 		</>
 	);
 }

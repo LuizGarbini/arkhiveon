@@ -12,6 +12,7 @@ import type { VTTScene } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { useVTTScenePassages } from "./use-vtt-scene-passages";
 import type { PassageActivate } from "./vtt-passage-arrival";
+import { VTTPlanDiscoveries } from "./vtt-plan-discoveries";
 
 const api = vi.hoisted(() => ({
 	list: vi.fn(),
@@ -32,6 +33,12 @@ vi.mock("@/lib/supabase", () => ({
 	}),
 }));
 
+vi.mock("@/lib/vtt/discovery-sync", () => ({
+	isMissingDiscoveries: () => false,
+	loadStaffDiscoveries: async () => [],
+	loadPlayerDiscoveries: async () => [],
+	subscribeSceneDiscoveries: () => () => {},
+}));
 const exterior: VTTScene = {
 	id: "exterior",
 	campaignId: "mesa",
@@ -218,4 +225,66 @@ it("usa o ponto clicado na planta com coordenadas relativas à prévia", async (
 		y: 0.25,
 	});
 	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+it("permite marcar e seguir passagens na planta, sem selecionar um token", async () => {
+	const original = useVTTStore.getState();
+	vi.stubGlobal(
+		"ResizeObserver",
+		class {
+			constructor(private readonly resize: ResizeObserverCallback) {}
+			observe() {
+				this.resize(
+					[
+						{
+							contentRect: new DOMRect(0, 0, 1000, 800),
+						} as ResizeObserverEntry,
+					],
+					this as unknown as ResizeObserver,
+				);
+			}
+			disconnect() {}
+		},
+	);
+	useVTTStore.setState({
+		isGM: true,
+		activeTool: "select",
+		selectedTokenIds: [],
+		viewport: { x: 30, y: 20, scale: 0.5 },
+	});
+	const activate = vi.fn().mockResolvedValue(undefined);
+	const placeRef: {
+		current: ((point: { x: number; y: number }) => boolean) | null;
+	} = { current: null };
+	try {
+		render(
+			<VTTPlanDiscoveries
+				scene={exterior}
+				onActivateScene={activate}
+				placeRef={placeRef}
+			/>,
+		);
+		const marker = await screen.findByRole("button", {
+			name: "Entrar na taverna",
+		});
+		expect(marker.style.top).toBe("280px");
+		fireEvent.click(marker);
+		fireEvent.click(screen.getByRole("button", { name: "Levar a mesa" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		expect(activate).toHaveBeenCalledExactlyOnceWith(interior.id, undefined);
+		fireEvent.click(screen.getByRole("button", { name: "Passagens" }));
+		fireEvent.click(screen.getByRole("button", { name: "Marcar passagem" }));
+		expect(
+			screen.queryByRole("button", { name: "Entrar na taverna" }),
+		).toBeNull();
+		act(() => {
+			expect(placeRef.current?.({ x: 500, y: 520 })).toBe(true);
+		});
+		expect(placeRef.current).toBeNull();
+		expect(screen.getByRole("dialog", { name: "Nova passagem" })).toBeTruthy();
+	} finally {
+		cleanup();
+		useVTTStore.setState(original);
+		vi.unstubAllGlobals();
+	}
 });

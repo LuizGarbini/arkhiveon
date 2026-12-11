@@ -97,7 +97,7 @@ export function VTTPassageArrival({
 						<p className="text-sm text-muted-foreground">
 							{scene.mapImageUrl
 								? "Marque no mapa onde a câmera do mestre deve começar."
-								: "A próxima cena será aberta na planta."}
+								: "A próxima cena será aberta em visão geral."}
 						</p>
 					</div>
 					{scene.mapImageUrl && (

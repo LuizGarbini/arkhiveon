@@ -1674,6 +1674,19 @@ function VTTSession() {
 		if (state.activeSceneId !== sourceId) return;
 		setPlayerPreviewSceneId(null);
 		state.followPublishedPassage(campaignId, sourceId, sceneId, arrival);
+		if (!show3D && arrival) {
+			const destination = state.scenes.find(({ id }) => id === sceneId);
+			if (!destination) return;
+			const { scale } = state.viewport;
+			state.setViewport({
+				x:
+					window.innerWidth / 2 -
+					arrival.x * destination.width * destination.mapScale * scale,
+				y:
+					window.innerHeight / 2 -
+					arrival.y * destination.height * destination.mapScale * scale,
+			});
+		}
 	};
 
 	// Bug 06: the GM deletes a scene after confirming in the scene bar. RLS
@@ -2522,6 +2535,7 @@ function VTTSession() {
 					onBroadcastTemplate={handleBroadcastTemplate}
 					onRemoveTemplates={broadcastTemplateRemoval}
 					onPersistFog={handlePersistFog}
+					onActivateScene={handleFollowPassage}
 				/>
 			) : !isLoading ? (
 				<div className="absolute inset-0 flex flex-col items-center justify-center text-center p-6 text-muted-foreground">

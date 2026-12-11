@@ -274,6 +274,7 @@ import {
 	type PasteTokens,
 	useVTTTokenClipboard,
 } from "./use-vtt-token-clipboard";
+import type { PassageActivate } from "./vtt-passage-arrival";
 import { VTTPlanDiscoveries } from "./vtt-plan-discoveries";
 
 function readFullName(metadata: unknown): string {
@@ -396,6 +397,7 @@ interface VTTCanvasProps {
 	) => void;
 	onRemoveTemplates?: (ids: string[]) => void;
 	onPersistFog?: (paths: VTTFogPath[]) => void;
+	onActivateScene?: PassageActivate;
 }
 
 /** Quanto a visão espera sem mudar antes de ser recalculada (rajada de setas). */
@@ -517,11 +519,12 @@ export function VTTCanvas({
 	onBroadcastTemplate,
 	onRemoveTemplates,
 	onPersistFog,
+	onActivateScene,
 }: VTTCanvasProps) {
 	const { user } = useAuth();
 	const containerRef = useRef<HTMLDivElement | null>(null);
 	const appRef = useRef<Application | null>(null);
-	const placeDiscoveryRef = useRef<((point: WallPoint) => boolean) | null>(
+	const placeMapMarkerRef = useRef<((point: WallPoint) => boolean) | null>(
 		null,
 	);
 	const [rendererReady, setRendererReady] = useState(false);
@@ -3075,7 +3078,7 @@ export function VTTCanvas({
 			useVTTStore.getState().closePingWheel();
 		};
 
-		const captureDiscoveryPlacement = (event: PointerEvent) => {
+		const captureMapMarkerPlacement = (event: PointerEvent) => {
 			if (
 				event.button !== 0 ||
 				!event.isPrimary ||
@@ -3086,7 +3089,7 @@ export function VTTCanvas({
 			)
 				return;
 			if (
-				placeDiscoveryRef.current?.(screenToWorld(event.clientX, event.clientY))
+				placeMapMarkerRef.current?.(screenToWorld(event.clientX, event.clientY))
 			) {
 				event.preventDefault();
 				event.stopPropagation();
@@ -4291,7 +4294,7 @@ export function VTTCanvas({
 		window.addEventListener("keydown", handleKeyDown);
 		window.addEventListener("keyup", handleKeyUp);
 		container.addEventListener("wheel", handleWheel, { passive: false });
-		container.addEventListener("pointerdown", captureDiscoveryPlacement, true);
+		container.addEventListener("pointerdown", captureMapMarkerPlacement, true);
 		container.addEventListener("pointerdown", handlePointerDown);
 		container.addEventListener("contextmenu", handleContextMenu);
 		container.addEventListener("touchend", handleTouchEnd, { passive: false });
@@ -4307,7 +4310,7 @@ export function VTTCanvas({
 			container.removeEventListener("wheel", handleWheel);
 			container.removeEventListener(
 				"pointerdown",
-				captureDiscoveryPlacement,
+				captureMapMarkerPlacement,
 				true,
 			);
 			container.removeEventListener("pointerdown", handlePointerDown);
@@ -4361,7 +4364,8 @@ export function VTTCanvas({
 				<VTTPlanDiscoveries
 					key={`${scene.id}:${user.id}`}
 					scene={scene}
-					placeRef={placeDiscoveryRef}
+					placeRef={placeMapMarkerRef}
+					onActivateScene={onActivateScene}
 					visionSource={visionList.find(({ id }) => id === selectedTokenIds[0])}
 				/>
 			)}
