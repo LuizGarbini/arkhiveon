@@ -79,6 +79,7 @@ export function findStudioRoom(map: StudioMap, start: Cell) {
 			const tile = map.tiles[neighborKey];
 			if (tile === "wall") edges.push({ cell, wall: neighbor, side });
 			else if (tile === "door") entrances.add(keyOf(cell));
+			else if (tile === "window") continue;
 			else if (indoor(tile)) {
 				cells.push(neighbor);
 				inside.add(neighborKey);

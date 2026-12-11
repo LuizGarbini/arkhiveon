@@ -6,7 +6,11 @@ import {
 	studioMapWalls,
 } from "./studio-campaign-geometry";
 import { studioFurnitureItems } from "./studio-furniture-layout";
-import { hasStudioInteriorFootprint, type StudioMap } from "./studio-model";
+import {
+	hasStudioInteriorFootprint,
+	type StudioMap,
+	studioMapFloorTiles,
+} from "./studio-model";
 import type { StudioTableScene } from "./studio-table-model";
 
 export async function prepareStudioMapTable(
@@ -16,20 +20,20 @@ export async function prepareStudioMapTable(
 	const furnitureIds = new Set(furnishings.map(({ id }) => id));
 	const lanterns = exportableLanterns(map);
 	const lanternSet = new Set(lanterns);
-	const tiles = Object.fromEntries(
-		Object.entries(map.tiles).map(([key, tile]) => [
-			key,
-			tile === "door" ? ("floor" as const) : tile,
-		]),
-	);
-	const source = { ...map, tiles, grid: false };
+	const source = { ...map, grid: false };
+	const tiles = studioMapFloorTiles(map.tiles);
+	const hasWindows = Object.values(map.tiles).includes("window");
 	const transparentBackground = hasStudioInteriorFootprint(map);
 	const [plan, bare] = await Promise.all([
-		renderStaticMap(source),
-		furnishings.length || lanterns.length || transparentBackground
+		renderStaticMap({
+			...source,
+			tiles: hasWindows ? studioMapFloorTiles(map.tiles, true) : tiles,
+		}),
+		furnishings.length || lanterns.length || transparentBackground || hasWindows
 			? renderStaticMap(
 					{
 						...source,
+						tiles,
 						props: map.props.filter(({ id }) => !furnitureIds.has(id)),
 						effects: map.effects.filter((effect) => !lanternSet.has(effect)),
 					},

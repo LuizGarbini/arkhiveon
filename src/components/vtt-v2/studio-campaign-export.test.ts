@@ -105,18 +105,29 @@ it("grava luzes e móveis públicos em separado e conserva a arte sem modelo na 
 			"2,4": "wall",
 			"6,5": "floor",
 			"7,5": "door",
+			"8,8": "window",
 		},
 		props: [chest, secretChest, table, mosaic],
 		effects: [secret, byWall, hidden, free, disabledLayer, mist],
 	});
 	expect(renderStaticMap).toHaveBeenCalledWith(
 		expect.objectContaining({
+			tiles: expect.objectContaining({ "8,8": "floor" }),
 			props: [secretChest, mosaic],
 			effects: [secret, hidden, disabledLayer, mist],
 		}),
 		{ transparentBackground: true },
 	);
 	const draft = storage.save.mock.calls[0][0];
+	expect(draft.walls).toContainEqual({
+		id: expect.any(String),
+		sceneId: draft.id,
+		x1: 512,
+		x2: 576,
+		y1: 544,
+		y2: 544,
+		kind: "window",
+	});
 	expect(draft.furniture).toEqual([
 		{ kind: "chest", point: chest.point, size: chest.size / 10, angle: 0 },
 		{ kind: "table", point: table.point, size: table.size / 10, angle: 0 },

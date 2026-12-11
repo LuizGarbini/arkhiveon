@@ -1,6 +1,12 @@
 import type { Layer } from "./scene-preview";
 import type { TerrainFinish } from "./studio-finish";
-import type { StudioMap, Surface, Tiles } from "./studio-model";
+import {
+	type StudioMap,
+	type Surface,
+	studioOpeningIsHorizontal,
+	studioWallNeighbors,
+	type Tiles,
+} from "./studio-model";
 import { paintTerrainFinish } from "./terrain-finish-painter";
 
 const tileColors: Record<Surface, [number, number, number]> = {
@@ -11,6 +17,7 @@ const tileColors: Record<Surface, [number, number, number]> = {
 	water: [26, 76, 90],
 	wall: [64, 69, 84],
 	door: [114, 72, 47],
+	window: [64, 69, 84],
 };
 
 const textureCell: Record<Surface, number> = {
@@ -19,6 +26,7 @@ const textureCell: Record<Surface, number> = {
 	water: 2,
 	wall: 3,
 	door: 4,
+	window: 3,
 	wood: 4,
 	dirt: 5,
 };
@@ -79,7 +87,7 @@ export function drawGround(
 			ctx.fillRect(x, y, w + 0.4, h + 0.4);
 		}
 		ctx.lineWidth = Math.max(1, w * 0.045);
-		if (tile === "wall" || tile === "door") {
+		if (tile === "wall" || tile === "door" || tile === "window") {
 			ctx.fillStyle = "rgba(0, 0, 0, .36)";
 			ctx.fillRect(x, y + h * 0.7, w, h * 0.3);
 			ctx.fillStyle = "rgba(238, 227, 252, .17)";
@@ -91,6 +99,31 @@ export function drawGround(
 				ctx.beginPath();
 				ctx.arc(x + w * 0.71, y + h * 0.49, w * 0.055, 0, Math.PI * 2);
 				ctx.fill();
+			} else if (tile === "window") {
+				const horizontal = studioOpeningIsHorizontal(
+					studioWallNeighbors(tiles, col, row),
+				);
+				ctx.save();
+				ctx.translate(x + w / 2, y + h / 2);
+				if (!horizontal) ctx.rotate(Math.PI / 2);
+				const along = horizontal ? w : h;
+				const across = horizontal ? h : w;
+				ctx.fillStyle = "rgb(173, 155, 123)";
+				ctx.fillRect(
+					-along * 0.41,
+					-across * 0.17,
+					along * 0.82,
+					across * 0.34,
+				);
+				ctx.fillStyle = "rgb(41, 81, 97)";
+				for (const side of [-1, 1])
+					ctx.fillRect(
+						side * along * 0.205 - along * 0.17,
+						-across * 0.12,
+						along * 0.34,
+						across * 0.24,
+					);
+				ctx.restore();
 			}
 		} else if (!finish && (tile === "floor" || tile === "wood")) {
 			ctx.strokeStyle = "rgba(20, 16, 22, .28)";

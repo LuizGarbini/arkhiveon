@@ -1,7 +1,7 @@
-import { DoorClosed, DoorOpen, Shield } from "lucide-react";
+import { DoorClosed, DoorOpen, Grid2X2, Shield } from "lucide-react";
 import { type PointerEvent, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { doorIconCenter, type WallPoint } from "@/lib/vtt/walls";
+import { doorIconCenter, isOpenable, type WallPoint } from "@/lib/vtt/walls";
 import type { StudioDiscoveryMarker } from "./studio-discovery";
 import type { StudioBoardCue } from "./studio-encounter-panel";
 import type { StudioTableScene, StudioToken } from "./studio-table-model";
@@ -161,7 +161,7 @@ export function StudioTableBoard({
 						/>
 					)}
 					{scene.walls.map((wall) => {
-						if (!tool && wall.kind !== "door") return null;
+						if (!tool && !isOpenable(wall)) return null;
 						return (
 							<line
 								key={wall.id}
@@ -172,13 +172,15 @@ export function StudioTableBoard({
 								strokeWidth={tool ? 4 : 3}
 								strokeLinecap="round"
 								className={
-									wall.kind === "door"
+									isOpenable(wall)
 										? wall.isOpen
 											? "stroke-foreground/65"
-											: "stroke-amber-300"
+											: wall.kind === "window"
+												? "stroke-primary"
+												: "stroke-amber-300"
 										: "stroke-primary"
 								}
-								strokeDasharray={wall.kind === "door" ? "5 4" : undefined}
+								strokeDasharray={isOpenable(wall) ? "5 4" : undefined}
 							/>
 						);
 					})}
@@ -220,27 +222,32 @@ export function StudioTableBoard({
 					}}
 				/>
 				{!tool &&
-					scene.walls
-						.filter(({ kind }) => kind === "door")
-						.map((door, index) => {
-							const Icon = door.isOpen ? DoorOpen : DoorClosed;
-							return (
-								<Button
-									key={door.id}
-									type="button"
-									size="icon-touch"
-									variant="ghost"
-									className="absolute -translate-x-1/2 -translate-y-1/2"
-									style={labelPoint(doorIconCenter(door), scene)}
-									aria-label={`${door.isOpen ? "Fechar" : "Abrir"} porta ${index + 1}`}
-									onClick={() => onDoor(door.id)}
+					scene.walls.filter(isOpenable).map((door, index) => {
+						const Icon =
+							door.kind === "window"
+								? Grid2X2
+								: door.isOpen
+									? DoorOpen
+									: DoorClosed;
+						return (
+							<Button
+								key={door.id}
+								type="button"
+								size="icon-touch"
+								variant="ghost"
+								className="absolute -translate-x-1/2 -translate-y-1/2"
+								style={labelPoint(doorIconCenter(door), scene)}
+								aria-label={`${door.isOpen ? "Fechar" : "Abrir"} ${door.kind === "window" ? "janela" : "porta"} ${index + 1}`}
+								onClick={() => onDoor(door.id)}
+							>
+								<span
+									className={`grid size-7 place-items-center rounded-lg border border-border bg-card shadow-md ${door.kind === "window" ? "text-primary" : "text-amber-300"}`}
 								>
-									<span className="grid size-7 place-items-center rounded-lg border border-border bg-card text-amber-300 shadow-md">
-										<Icon />
-									</span>
-								</Button>
-							);
-						})}
+									<Icon />
+								</span>
+							</Button>
+						);
+					})}
 				{!tool &&
 					scene.tokens.map((token) => (
 						<Button

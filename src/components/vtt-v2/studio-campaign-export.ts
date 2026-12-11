@@ -13,7 +13,11 @@ import {
 	studioSceneGrid,
 } from "./studio-campaign-geometry";
 import { studioFurnitureItems } from "./studio-furniture-layout";
-import { hasStudioInteriorFootprint, type StudioMap } from "./studio-model";
+import {
+	hasStudioInteriorFootprint,
+	type StudioMap,
+	studioMapFloorTiles,
+} from "./studio-model";
 import type { StudioTableScene } from "./studio-table-model";
 
 type DraftContent = Pick<
@@ -69,12 +73,7 @@ async function sendDraft(
 
 export async function sendStudioMap(campaignId: string, map: StudioMap) {
 	const name = map.name.trim() || "Mapa do Studio";
-	const tiles = Object.fromEntries(
-		Object.entries(map.tiles).map(([key, value]) => [
-			key,
-			value === "door" ? ("floor" as const) : value,
-		]),
-	);
+
 	const lanterns = exportableLanterns(map);
 	const imported = new Set(lanterns);
 	const objects = studioFurnitureItems(map);
@@ -82,7 +81,7 @@ export async function sendStudioMap(campaignId: string, map: StudioMap) {
 	const canvas = await renderStaticMap(
 		{
 			...map,
-			tiles,
+			tiles: studioMapFloorTiles(map.tiles),
 			grid: false,
 			props: map.props.filter(({ id }) => !furnitureIds.has(id)),
 			effects: map.effects.filter((effect) => !imported.has(effect)),

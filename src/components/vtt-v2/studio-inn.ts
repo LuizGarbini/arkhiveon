@@ -36,6 +36,8 @@ export function createInnDraft(
 
 	room(leftWall + 1, 2, rightWall - 1, bottom);
 	tiles[`${entrance},${bottom + 1}`] = "door";
+	tiles[`${leftWall + 3},1`] = "window";
+	tiles[`${rightWall - 3},1`] = "window";
 	const centers: { col: number; row: number; preset: RoomFurnishing }[] = [
 		{ col: entrance, row: Math.floor(bottom / 2), preset: "innHall" },
 	];
@@ -47,6 +49,7 @@ export function createInnDraft(
 		const left = onLeft ? 2 : rightWall + 1;
 		const right = onLeft ? leftWall - 1 : rightWall + wingDepth;
 		room(left, top, right, end);
+		tiles[`${onLeft ? left - 1 : right + 1},${top + 3}`] = "window";
 		const doorway = top + 2 + range(2);
 		tiles[`${onLeft ? leftWall : rightWall},${doorway}`] = "door";
 		centers.push({

@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { wallBlocksRay } from "@/lib/vtt/line-of-sight";
 import {
 	exportableLanterns,
 	studioMapLights,
@@ -41,7 +42,9 @@ it("conecta o salão e cada cômodo, com móveis 3D e arandelas publicáveis par
 				}
 			}
 			expect(seen.size).toBe(
-				Object.values(map.tiles).filter((tile) => tile !== "wall").length,
+				Object.values(map.tiles).filter(
+					(tile) => tile === "wood" || tile === "door",
+				).length,
 			);
 			const furniture = studioFurnitureItems(map);
 			expect(furniture.map(({ kind }) => kind)).toEqual(
@@ -56,6 +59,31 @@ it("conecta o salão e cada cômodo, com móveis 3D e arandelas publicáveis par
 			const height = map.height * 48;
 			const walls = studioMapWalls(map, width, height);
 			expect(walls.filter(({ kind }) => kind === "door")).toHaveLength(count);
+			const windows = walls.filter(({ kind }) => kind === "window");
+			expect(windows).toHaveLength(count + 1);
+			for (const opening of windows) {
+				const x = (opening.x1 + opening.x2) / 2;
+				const y = (opening.y1 + opening.y2) / 2;
+				const horizontal = opening.y1 === opening.y2;
+				const dx = horizontal ? 0 : 48;
+				const dy = horizontal ? 48 : 0;
+				const from = { x: x - dx, y: y - dy };
+				const to = { x: x + dx, y: y + dy };
+				const sides = [from, to].map(
+					(point) =>
+						map.tiles[
+							`${Math.floor(point.x / 48)},${Math.floor(point.y / 48)}`
+						],
+				);
+				expect(sides).toContain("wood");
+				expect(sides).toContain(undefined);
+				expect(wallBlocksRay(from, to, opening)).toBe(true);
+				expect(
+					walls.some(
+						(wall) => wall.kind === "wall" && wallBlocksRay(from, to, wall),
+					),
+				).toBe(false);
+			}
 			const lights = studioMapLights(
 				exportableLanterns(map),
 				walls,

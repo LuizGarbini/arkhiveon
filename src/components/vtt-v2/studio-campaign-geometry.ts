@@ -6,16 +6,13 @@ import {
 } from "@/lib/vtt/light-zones";
 import type { VTTWall } from "@/lib/vtt/walls";
 import type { SceneEffect } from "./scene-preview";
-import type { StudioMap } from "./studio-model";
+import {
+	type StudioMap,
+	studioOpeningIsHorizontal,
+	studioWallNeighbors,
+} from "./studio-model";
 
 type Segment = Pick<VTTWall, "x1" | "y1" | "x2" | "y2" | "kind" | "isOpen">;
-
-const adjacent = [
-	[-1, 0],
-	[1, 0],
-	[0, -1],
-	[0, 1],
-] as const;
 
 /** Converte células em segmentos no mesmo sistema de coordenadas da imagem. */
 export function studioMapWalls(
@@ -28,12 +25,9 @@ export function studioMapWalls(
 	const sy = height / map.height;
 	const segments: Segment[] = [];
 	for (const [key, tile] of Object.entries(map.tiles)) {
-		if (tile !== "wall" && tile !== "door") continue;
+		if (tile !== "wall" && tile !== "door" && tile !== "window") continue;
 		const [col, row] = key.split(",").map(Number);
-		const neighbors = adjacent.filter(([dx, dy]) => {
-			const neighbor = map.tiles[`${col + dx},${row + dy}`];
-			return neighbor === "wall" || neighbor === "door";
-		});
+		const neighbors = studioWallNeighbors(map.tiles, col, row);
 		const x = col + 0.5;
 		const y = row + 0.5;
 		function line(dx1: number, dy1: number, dx2: number, dy2: number) {
@@ -42,13 +36,11 @@ export function studioMapWalls(
 				y1: (y + dy1) * sy,
 				x2: (x + dx2) * sx,
 				y2: (y + dy2) * sy,
-				kind: tile === "door" ? "door" : "wall",
+				kind: tile,
 			});
 		}
-		if (tile === "door" || !neighbors.length) {
-			const horizontal = neighbors.filter(([dx]) => dx !== 0).length;
-			const vertical = neighbors.length - horizontal;
-			if (horizontal >= vertical) line(-0.5, 0, 0.5, 0);
+		if (tile !== "wall" || !neighbors.length) {
+			if (studioOpeningIsHorizontal(neighbors)) line(-0.5, 0, 0.5, 0);
 			else line(0, -0.5, 0, 0.5);
 		} else {
 			for (const [dx, dy] of neighbors) line(0, 0, dx / 2, dy / 2);
@@ -58,11 +50,11 @@ export function studioMapWalls(
 			}
 		}
 	}
-	const doors = segments.filter(({ kind }) => kind === "door");
+	const openings = segments.filter(({ kind }) => kind !== "wall");
 	const wallLines = new Map<number, Segment[]>();
 	const horizontal = (segment: Segment) => segment.y1 === segment.y2;
 	for (const segment of segments) {
-		if (segment.kind === "door") continue;
+		if (segment.kind !== "wall") continue;
 		const alongRow = horizontal(segment);
 		const line = (alongRow ? segment.y1 : segment.x1) * (alongRow ? 1 : -1);
 		const batch = wallLines.get(line) ?? [];
@@ -93,7 +85,7 @@ export function studioMapWalls(
 					: { x1: fixed, x2: fixed, y1: from, y2: to, kind: "wall" },
 		);
 	});
-	return [...walls, ...doors];
+	return [...walls, ...openings];
 }
 
 export function studioSceneGrid(

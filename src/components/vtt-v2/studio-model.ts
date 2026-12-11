@@ -12,11 +12,41 @@ export const TERRAIN = {
 	water: "Água",
 	wall: "Parede",
 	door: "Porta",
+	window: "Janela",
 } as const;
 export type Surface = keyof typeof TERRAIN;
 export type Cell = { col: number; row: number };
 export type Tiles = Record<string, Surface>;
 export type Brush = Surface | "erase" | "room";
+
+const wallDirections = [
+	[-1, 0],
+	[1, 0],
+	[0, -1],
+	[0, 1],
+] as const;
+
+export function studioWallNeighbors(tiles: Tiles, col: number, row: number) {
+	return wallDirections.filter(([dx, dy]) => {
+		const tile = tiles[`${col + dx},${row + dy}`];
+		return tile === "wall" || tile === "door" || tile === "window";
+	});
+}
+
+export function studioOpeningIsHorizontal(
+	neighbors: ReturnType<typeof studioWallNeighbors>,
+) {
+	return neighbors.filter(([dx]) => dx !== 0).length * 2 >= neighbors.length;
+}
+
+export function studioMapFloorTiles(tiles: Tiles, keepWindows = false): Tiles {
+	return Object.fromEntries(
+		Object.entries(tiles).map(([key, tile]) => [
+			key,
+			tile === "door" || (tile === "window" && !keepWindows) ? "floor" : tile,
+		]),
+	);
+}
 
 export type MapProp = {
 	id: string;
@@ -67,7 +97,8 @@ export function hasStudioInteriorFootprint(map: StudioMap) {
 				tile === "floor" ||
 				tile === "wood" ||
 				tile === "wall" ||
-				tile === "door",
+				tile === "door" ||
+				tile === "window",
 		)
 	);
 }

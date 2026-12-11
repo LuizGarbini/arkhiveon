@@ -22,7 +22,13 @@ import {
 	useState,
 } from "react";
 import { Button } from "@/components/ui/button";
-import { hitTestWall, type WallPoint } from "@/lib/vtt/walls";
+import {
+	doorIconRadius,
+	hitTestDoorIcon,
+	hitTestWall,
+	isOpenable,
+	type WallPoint,
+} from "@/lib/vtt/walls";
 import {
 	canInspectDiscovery,
 	discoveryPoint,
@@ -301,7 +307,13 @@ export default function StudioTable({
 				setTarget({ point });
 				return;
 			}
-			moveToken(selected, point);
+			const opening = hitTestDoorIcon(
+				scene.walls,
+				point,
+				doorIconRadius(scene.cell),
+			);
+			if (opening) flipDoor(opening.id);
+			else moveToken(selected, point);
 			return;
 		}
 		if (tool === "erase") {
@@ -854,6 +866,7 @@ export default function StudioTable({
 									discoveries={marker ? [marker] : undefined}
 									discoveryOpen={discoveryResult?.outcome === "found"}
 									onPoint={mapPoint}
+									pickWindows={mode === "play" && !action}
 									onToken={chooseToken}
 								/>
 							</Suspense>
@@ -938,30 +951,29 @@ export default function StudioTable({
 								</Button>
 							))}
 						</div>
-						{mode === "play" &&
-							scene.walls.some(({ kind }) => kind === "door") && (
-								<div className="flex max-h-40 flex-wrap gap-1 overflow-y-auto">
-									{scene.walls
-										.filter(({ kind }) => kind === "door")
-										.map((door, index) => (
-											<Button
-												key={door.id}
-												type="button"
-												size="touch"
-												variant="ghost"
-												onClick={() => flipDoor(door.id)}
-											>
-												<DoorOpen /> {door.isOpen ? "Fechar" : "Abrir"}{" "}
-												{scene.theme === "tavern" && door.id === "tavern-pantry"
-													? "despensa"
-													: scene.theme === "tavern" &&
-															door.id === "tavern-guest"
-														? "quarto"
-														: `entrada ${index + 1}`}
-											</Button>
-										))}
-								</div>
-							)}
+						{mode === "play" && scene.walls.some(isOpenable) && (
+							<div className="flex max-h-40 flex-wrap gap-1 overflow-y-auto">
+								{scene.walls.filter(isOpenable).map((door, index) => (
+									<Button
+										key={door.id}
+										type="button"
+										size="touch"
+										variant="ghost"
+										onClick={() => flipDoor(door.id)}
+									>
+										{door.kind === "door" && <DoorOpen />}{" "}
+										{door.isOpen ? "Fechar" : "Abrir"}{" "}
+										{scene.theme === "tavern" && door.id === "tavern-pantry"
+											? "despensa"
+											: scene.theme === "tavern" && door.id === "tavern-guest"
+												? "quarto"
+												: door.kind === "window"
+													? `janela ${index + 1}`
+													: `entrada ${index + 1}`}
+									</Button>
+								))}
+							</div>
+						)}
 					</section>
 
 					{discovery && mode === "play" && (
