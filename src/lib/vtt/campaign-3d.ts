@@ -62,6 +62,7 @@ export function campaign3DBoard(
 		cell: fittedGrid ? width / fittedGrid.columns : scene.gridSize,
 		elevationPxPerMeter: scene.gridSize / meters,
 		walls: walls.filter((wall) => wall.sceneId === scene.id),
+		water: scene.studioWater,
 		furniture: scene.studioFurniture?.length
 			? projectStudioFurniture(scene.studioFurniture, width, height)
 			: undefined,

@@ -6,6 +6,7 @@ import {
 	studioMapWalls,
 } from "./studio-campaign-geometry";
 import { studioFurnitureItems } from "./studio-furniture-layout";
+import { studioMapWater } from "./studio-map-water";
 import {
 	hasStudioInteriorFootprint,
 	type StudioMap,
@@ -68,6 +69,7 @@ export async function prepareStudioMapTable(
 		walls,
 		lights,
 		ambientLight: lights.length && !map.background ? "dim" : "bright",
+		water: studioMapWater(map),
 		furniture: projectStudioFurniture(furnishings, width, height),
 		tokens: [
 			{

@@ -5,6 +5,7 @@ import {
 	saveStudioDraft,
 } from "@/lib/vtt/studio-draft";
 import { readStudioFurniture } from "@/lib/vtt/studio-furniture";
+import { cropStudioWater } from "@/lib/vtt/studio-water";
 import { renderStaticMap } from "./map-canvas";
 import {
 	exportableLanterns,
@@ -13,6 +14,7 @@ import {
 	studioSceneGrid,
 } from "./studio-campaign-geometry";
 import { studioFurnitureItems } from "./studio-furniture-layout";
+import { studioMapWater } from "./studio-map-water";
 import {
 	hasStudioInteriorFootprint,
 	type StudioMap,
@@ -22,7 +24,7 @@ import type { StudioTableScene } from "./studio-table-model";
 
 type DraftContent = Pick<
 	StudioDraft,
-	"name" | "grid" | "environment" | "furniture"
+	"name" | "grid" | "environment" | "furniture" | "water"
 > & {
 	canvas: HTMLCanvasElement;
 	walls: Omit<StudioDraft["walls"][number], "id" | "sceneId">[];
@@ -31,7 +33,16 @@ type DraftContent = Pick<
 
 async function sendDraft(
 	campaignId: string,
-	{ name, canvas, grid, walls, lights, environment, furniture }: DraftContent,
+	{
+		name,
+		canvas,
+		grid,
+		walls,
+		lights,
+		environment,
+		furniture,
+		water,
+	}: DraftContent,
 ) {
 	const blob = await new Promise<Blob>((resolve, reject) => {
 		canvas.toBlob(
@@ -51,6 +62,7 @@ async function sendDraft(
 		grid,
 		environment,
 		furniture,
+		water,
 		width: canvas.width,
 		height: canvas.height,
 		file: new File([blob], `${name}.webp`, { type: blob.type }),
@@ -97,6 +109,7 @@ export async function sendStudioMap(campaignId: string, map: StudioMap) {
 		grid,
 		walls,
 		furniture: readStudioFurniture(objects),
+		water: studioMapWater(map),
 		lights: studioMapLights(lanterns, walls, width, height, grid.size),
 	});
 }
@@ -133,6 +146,7 @@ export async function sendStudioTable(
 	await sendDraft(campaignId, {
 		name: scene.title,
 		environment: scene.theme,
+		water: cropStudioWater(scene.water, scene.top, scene.bottom, scene.height),
 		canvas,
 		furniture: readStudioFurniture(
 			scene.furniture?.map(({ point, size, ...object }) => ({

@@ -1,6 +1,7 @@
 import type { VTTLightSource } from "./light-zones";
 import type { StudioEnvironment } from "./studio-environment";
 import type { StudioFurniture } from "./studio-furniture";
+import type { StudioWaterBand } from "./studio-water";
 import type { VTTWall } from "./walls";
 
 export type StudioDraft = {
@@ -15,6 +16,7 @@ export type StudioDraft = {
 	walls: VTTWall[];
 	lights?: VTTLightSource[];
 	furniture?: StudioFurniture[];
+	water?: StudioWaterBand[];
 	uploaded?: { url: string; width: number; height: number };
 };
 

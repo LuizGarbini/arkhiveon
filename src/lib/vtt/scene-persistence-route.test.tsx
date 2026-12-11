@@ -81,7 +81,7 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 		cameraMode,
 		fog,
 		focusTurn,
-		attackTargetId,
+		attackAim,
 		onToken,
 	}: {
 		scene: StudioTableScene;
@@ -90,7 +90,7 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 		cameraMode?: StudioCameraMode;
 		fog?: StudioFog | null;
 		focusTurn?: { tokenId: string };
-		attackTargetId?: string;
+		attackAim?: { targetId: string };
 		onToken?: (id: string) => void;
 	}) => {
 		useLayoutEffect(() => {
@@ -107,7 +107,7 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 					data-camera-mode={cameraMode}
 					data-fog={fog ? fog.paths.length : undefined}
 					data-focused-turn={focusTurn?.tokenId}
-					data-attack-target={attackTargetId}
+					data-attack-target={attackAim?.targetId}
 				>
 					Tabuleiro 3D de campanha
 				</output>
@@ -883,6 +883,7 @@ it("retoma a importação sem duplicar a cena nem sobrescrever luzes salvas", as
 	const furniture = [
 		{ kind: "chest", point: { x: 0.4, y: 0.3 }, size: 0.18, angle: 30 },
 	];
+	const water = [[10000, 25000, 30000, 50000]];
 	const sconce = {
 		id: "light-new",
 		sceneId: "draft",
@@ -910,6 +911,7 @@ it("retoma a importação sem duplicar a cena nem sobrescrever luzes salvas", as
 		},
 		lights: [{ ...sconce, id: "saved-before" }, sconce],
 		furniture,
+		water,
 	});
 	mock.lightWrites
 		.mockResolvedValueOnce({ error: { code: "503" } })
@@ -927,6 +929,10 @@ it("retoma a importação sem duplicar a cena nem sobrescrever luzes salvas", as
 	await waitFor(() =>
 		expect(useVTTStore.getState().activeSceneId).toBe("draft"),
 	);
+	expect(mock.studioSceneInsert?.studio_water).toEqual(water);
+	expect(
+		useVTTStore.getState().scenes.find(({ id }) => id === "draft")?.studioWater,
+	).toEqual(water);
 	expect(mock.studioSceneInsert?.studio_furniture).toEqual(furniture);
 	expect(
 		useVTTStore.getState().scenes.find(({ id }) => id === "draft")

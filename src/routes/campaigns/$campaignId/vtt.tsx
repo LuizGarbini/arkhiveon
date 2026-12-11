@@ -1412,6 +1412,9 @@ function VTTSession() {
 			...(sceneData.studioEnvironment
 				? { studio_environment: sceneData.studioEnvironment }
 				: {}),
+			...(sceneData.studioWater?.length
+				? { studio_water: sceneData.studioWater }
+				: {}),
 			...(sceneData.studioFurniture?.length
 				? { studio_furniture: sceneData.studioFurniture }
 				: {}),
@@ -1775,7 +1778,12 @@ function VTTSession() {
 		updateScene(
 			sceneId,
 			changedMap
-				? { ...updates, studioEnvironment: null, studioFurniture: undefined }
+				? {
+						...updates,
+						studioEnvironment: null,
+						studioFurniture: undefined,
+						studioWater: undefined,
+					}
 				: updates,
 		);
 		return true;
@@ -1807,6 +1815,7 @@ function VTTSession() {
 			mapImageUrl: map.url,
 			studioEnvironment: null,
 			studioFurniture: undefined,
+			studioWater: undefined,
 			width: map.width,
 			height: map.height,
 		});

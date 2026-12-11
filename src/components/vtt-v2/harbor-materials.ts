@@ -75,9 +75,16 @@ export function glowTexture() {
 	});
 }
 
-export function waterMaterial() {
+export function waterMaterial(overlay = false) {
 	return new THREE.ShaderMaterial({
-		uniforms: { elapsed: { value: 0 } },
+		uniforms: {
+			elapsed: { value: 0 },
+			strength: { value: 1 },
+		},
+		defines: overlay ? { WATER_OVERLAY: 1 } : {},
+		transparent: overlay,
+		blending: overlay ? THREE.AdditiveBlending : THREE.NormalBlending,
+		depthWrite: !overlay,
 		vertexShader: `
 			varying vec3 world;
 			void main() {
@@ -89,6 +96,7 @@ export function waterMaterial() {
 		fragmentShader: `
 			varying vec3 world;
 			uniform float elapsed;
+			uniform float strength;
 			void main() {
 				vec2 p = world.xz;
 				float t = elapsed;
@@ -100,7 +108,12 @@ export function waterMaterial() {
 				float sheen = smoothstep(.05, .9, swell * .44 + crossWave * .30);
 				vec3 color = mix(vec3(.014, .044, .064), vec3(.027, .105, .129), sheen);
 				color += crest * vec3(.035, .103, .12);
-				gl_FragColor = vec4(color, 1.0);
+				#ifdef WATER_OVERLAY
+					float shimmer = sheen * 0.16 + crest * 0.57;
+					gl_FragColor = vec4(vec3(.12, .48, .56), shimmer * strength);
+				#else
+					gl_FragColor = vec4(color, 1.0);
+				#endif
 				#include <tonemapping_fragment>
 				#include <colorspace_fragment>
 			}

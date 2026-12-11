@@ -98,6 +98,7 @@ it("grava luzes e móveis públicos em separado e conserva a arte sem modelo na 
 	const mosaic = makeProp(mosaicAsset, { x: 0.5, y: 0.5 });
 	await sendStudioMap("campaign", {
 		...makeMap("Cripta", 10, 10),
+		finish: { style: "cavern", seed: 53 },
 		layers: { ground: true, objects: true, overhead: false },
 		tiles: {
 			"2,2": "wall",
@@ -106,6 +107,8 @@ it("grava luzes e móveis públicos em separado e conserva a arte sem modelo na 
 			"6,5": "floor",
 			"7,5": "door",
 			"8,8": "window",
+			"4,6": "water",
+			"5,6": "water",
 		},
 		props: [chest, secretChest, table, mosaic],
 		effects: [secret, byWall, hidden, free, disabledLayer, mist],
@@ -119,6 +122,7 @@ it("grava luzes e móveis públicos em separado e conserva a arte sem modelo na 
 		{ transparentBackground: true },
 	);
 	const draft = storage.save.mock.calls[0][0];
+	expect(draft.water).toEqual([[40000, 60000, 60000, 70000]]);
 	expect(draft.walls).toContainEqual({
 		id: expect.any(String),
 		sceneId: draft.id,

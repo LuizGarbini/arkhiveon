@@ -99,9 +99,11 @@ describe("importação da cena do Studio", () => {
 		const furniture = [
 			{ kind: "altar", point: { x: 0.3, y: 0.6 }, size: 0.15, angle: 90 },
 		];
+		const water = [[10000, 25000, 30000, 50000]];
 		fixture.read.mockResolvedValue({
 			...draft(),
 			furniture,
+			water,
 			lights: [
 				{
 					id: "light-1",
@@ -149,6 +151,7 @@ describe("importação da cena do Studio", () => {
 				name: "Cripta de Salmoura",
 				mapImageUrl: "https://example.com/cripta.webp",
 				studioFurniture: furniture,
+				studioWater: water,
 				width: 960,
 				height: 640,
 				gridType: "square",

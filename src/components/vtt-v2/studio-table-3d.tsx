@@ -66,6 +66,7 @@ import { mountStudioTokenVitals } from "./studio-token-vitals";
 import { mountStudioTorchFire } from "./studio-torch-fire";
 import { mountStudioTurnLabel } from "./studio-turn-label";
 import { createStudioWallCutaway } from "./studio-wall-cutaway";
+import { mountStudioWater } from "./studio-water";
 import { mountStudioWindowLight } from "./studio-window-light";
 
 export type StudioCameraControls = {
@@ -300,6 +301,7 @@ function mountBoard(
 	const furniture = table.furniture?.length
 		? mountStudioFurniture(scene, table.furniture, project, scale)
 		: null;
+	const water = mountStudioWater(scene, table, project);
 	const hearths = table.furniture?.length
 		? mountStudioHearths(scene, table.furniture, table, project, scale, fire)
 		: null;
@@ -608,6 +610,7 @@ function mountBoard(
 		if (!reducedMotion) {
 			environment?.update(time / 1000);
 			atmosphere?.update(time / 1000, renderer.getPixelRatio());
+			water?.tick(time / 1000);
 			updateEffect(time);
 			studioAreas.tick(time);
 			sceneLights.tick(time / 1000);
@@ -624,6 +627,7 @@ function mountBoard(
 		return environment ||
 			swinging.size ||
 			furniture?.animating ||
+			water?.visible ||
 			hearths ||
 			showImpact ||
 			studioAreas.animating ||
@@ -802,6 +806,7 @@ function mountBoard(
 		}
 		if (state.ambientLight !== current?.ambientLight) {
 			windowLight?.updateLight(state.ambientLight ?? "bright");
+			water?.updateLight(state.ambientLight ?? "bright");
 			const glow =
 				state.ambientLight === "dark"
 					? 0.19
@@ -1397,6 +1402,7 @@ function mountBoard(
 			rulers.dispose();
 			sceneLights.dispose();
 			windowLight?.dispose();
+			water?.dispose();
 			hearths?.dispose();
 			fire.dispose();
 			vitals.dispose();
@@ -1448,6 +1454,7 @@ export default function StudioTable3D(state: BoardState) {
 		cell,
 		walls,
 		furniture,
+		water,
 	} = state.scene;
 	// Uma porta muda de pose sem recriar a câmera, o piso ou o contexto WebGL.
 	const layoutKey = useMemo(
@@ -1470,6 +1477,7 @@ export default function StudioTable3D(state: BoardState) {
 			cell,
 			walls: layoutWalls,
 			furniture,
+			water,
 			tokens: [],
 		}),
 		[
@@ -1483,6 +1491,7 @@ export default function StudioTable3D(state: BoardState) {
 			cell,
 			layoutWalls,
 			furniture,
+			water,
 		],
 	);
 	useEffect(() => {

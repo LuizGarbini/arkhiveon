@@ -6,6 +6,7 @@ import {
 	type StudioEnvironment,
 } from "@/lib/vtt/studio-environment";
 import type { StudioFurniture } from "@/lib/vtt/studio-furniture";
+import type { StudioWaterBand } from "@/lib/vtt/studio-water";
 import type { LightLevel } from "@/lib/vtt/vision";
 import {
 	distanceToSegment,
@@ -40,6 +41,7 @@ export type StudioTableScene = {
 	lights?: VTTLightSource[];
 	ambientLight?: LightLevel;
 	furniture?: StudioFurniture[];
+	water?: StudioWaterBand[];
 	width: number;
 	height: number;
 	top: number;

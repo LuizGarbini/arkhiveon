@@ -88,6 +88,7 @@ export function VTTStudioImport({
 				name: name.trim() || draft.name,
 				mapImageUrl: map.url,
 				...(draft.environment ? { studioEnvironment: draft.environment } : {}),
+				...(draft.water?.length ? { studioWater: draft.water } : {}),
 				...(draft.furniture?.length
 					? { studioFurniture: draft.furniture }
 					: {}),
