@@ -1656,6 +1656,41 @@ export type Database = {
 					},
 				];
 			};
+			vtt_scene_passages: {
+				Row: {
+					id: string;
+					scene_id: string;
+					destination_scene_id: string;
+					label: string;
+					x_ratio: number;
+					y_ratio: number;
+				};
+				Insert: {
+					id?: string;
+					scene_id: string;
+					destination_scene_id: string;
+					label: string;
+					x_ratio: number;
+					y_ratio: number;
+				};
+				Update: never;
+				Relationships: [
+					{
+						foreignKeyName: "vtt_scene_passages_scene_id_fkey";
+						columns: ["scene_id"];
+						isOneToOne: false;
+						referencedRelation: "vtt_scenes";
+						referencedColumns: ["id"];
+					},
+					{
+						foreignKeyName: "vtt_scene_passages_destination_scene_id_fkey";
+						columns: ["destination_scene_id"];
+						isOneToOne: false;
+						referencedRelation: "vtt_scenes";
+						referencedColumns: ["id"];
+					},
+				];
+			};
 			vtt_scene_discoveries: {
 				Row: {
 					body: string;

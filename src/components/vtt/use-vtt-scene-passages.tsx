@@ -1,0 +1,428 @@
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogHeader,
+	DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import {
+	SelectContent,
+	SelectItem,
+	SelectRoot,
+	SelectTrigger,
+	SelectValue,
+} from "@/components/ui/select";
+import type { StudioDiscoveryMarker } from "@/components/vtt-v2/studio-discovery";
+import type { Database } from "@/lib/database.types";
+import { getSupabase } from "@/lib/supabase";
+import type { VTTScene } from "@/lib/vtt/types";
+import { useVTTStore } from "@/lib/vtt/vtt-store";
+import type { WallPoint } from "@/lib/vtt/walls";
+
+const NO_MARKERS: readonly StudioDiscoveryMarker[] = [];
+
+type Passage = Database["public"]["Tables"]["vtt_scene_passages"]["Row"];
+type Panel =
+	| { kind: "list" }
+	| { kind: "create"; point: WallPoint }
+	| { kind: "visit"; passage: Passage }
+	| { kind: "remove"; passage: Passage };
+
+export function useVTTScenePassages(
+	scene: VTTScene,
+	activate: ((id: string) => Promise<void>) | undefined,
+	selecting: boolean,
+) {
+	const scenes = useVTTStore((state) => state.scenes);
+	const enabled = Boolean(activate);
+	const destinations = useMemo(
+		() =>
+			scenes.filter(
+				(entry) =>
+					entry.id !== scene.id && entry.campaignId === scene.campaignId,
+			),
+		[scenes, scene.id, scene.campaignId],
+	);
+	const [panel, setPanel] = useState<Panel>();
+	const [placing, setPlacing] = useState(false);
+	const [destination, setDestination] = useState<string | null>(null);
+	const [passages, setPassages] = useState<Passage[]>();
+	const [version, reload] = useState(0);
+	const [loadError, setLoadError] = useState(false);
+	const [error, setError] = useState("");
+	const [busy, setBusy] = useState(false);
+	const request = useRef(false);
+	const prefix = useId();
+	const width = scene.width * scene.mapScale;
+	const height = scene.height * scene.mapScale;
+	const placeable = width > 0 && height > 0 && destinations.length > 0;
+	const isPlacing = enabled && selecting && placing && placeable;
+
+	// biome-ignore lint/correctness/useExhaustiveDependencies: a nova tentativa invalida a leitura atual.
+	useEffect(() => {
+		if (!enabled) return;
+		let current = true;
+		async function load() {
+			try {
+				const client = getSupabase();
+				if (!client) throw new Error();
+				const { data, error } = await client
+					.from("vtt_scene_passages")
+					.select("*")
+					.eq("scene_id", scene.id)
+					.order("label");
+				if (error) throw error;
+				if (current) {
+					setPassages(data);
+					setLoadError(false);
+				}
+			} catch {
+				if (current) setLoadError(true);
+			}
+		}
+		void load();
+		return () => {
+			current = false;
+		};
+	}, [enabled, scene.id, version]);
+
+	function open(next: Panel) {
+		if (request.current) return;
+		setError("");
+		setPanel(next);
+	}
+
+	const markers = useMemo<readonly StudioDiscoveryMarker[]>(
+		() =>
+			enabled && selecting && !isPlacing
+				? (passages ?? []).map((passage) => ({
+						id: `passage-${passage.id}`,
+						point: { x: passage.x_ratio * width, y: passage.y_ratio * height },
+						label: passage.label,
+						onInspect: () => {
+							if (request.current) return;
+							setError("");
+							setPanel({ kind: "visit", passage });
+						},
+					}))
+				: NO_MARKERS,
+		[enabled, selecting, isPlacing, passages, width, height],
+	);
+
+	function place(point: WallPoint) {
+		if (
+			!isPlacing ||
+			!Number.isFinite(point.x) ||
+			!Number.isFinite(point.y) ||
+			point.x < 0 ||
+			point.x > width ||
+			point.y < 0 ||
+			point.y > height
+		)
+			return false;
+		setPlacing(false);
+		setDestination(null);
+		open({ kind: "create", point });
+		return true;
+	}
+
+	async function run(action: () => Promise<void>, failure: string) {
+		if (request.current) return;
+		request.current = true;
+		setBusy(true);
+		setError("");
+		try {
+			await action();
+		} catch {
+			setError(failure);
+		} finally {
+			request.current = false;
+			setBusy(false);
+		}
+	}
+
+	function create(label: string, point: WallPoint) {
+		const target = destinations.find(({ id }) => id === destination);
+		if (!target) return;
+		void run(async () => {
+			const client = getSupabase();
+			if (!client) throw new Error();
+			const { data, error } = await client
+				.from("vtt_scene_passages")
+				.insert({
+					scene_id: scene.id,
+					destination_scene_id: target.id,
+					label: label.trim() || target.name.trim().slice(0, 80) || "Passagem",
+					x_ratio: point.x / width,
+					y_ratio: point.y / height,
+				})
+				.select()
+				.single();
+			if (error) throw error;
+			setPassages((current) =>
+				[...(current ?? []), data].sort((a, b) =>
+					a.label.localeCompare(b.label),
+				),
+			);
+			setPanel(undefined);
+		}, "Não foi possível salvar a passagem.");
+	}
+
+	function remove(passage: Passage) {
+		void run(async () => {
+			const client = getSupabase();
+			if (!client) throw new Error();
+			const { error } = await client
+				.from("vtt_scene_passages")
+				.delete()
+				.eq("scene_id", scene.id)
+				.eq("id", passage.id);
+			if (error) throw error;
+			setPassages((current) => current?.filter(({ id }) => id !== passage.id));
+			setPanel({ kind: "list" });
+		}, "Não foi possível remover a passagem.");
+	}
+
+	const choice =
+		panel?.kind === "visit" || panel?.kind === "remove"
+			? panel.passage
+			: undefined;
+	const target =
+		choice && destinations.find(({ id }) => id === choice.destination_scene_id);
+
+	return {
+		place,
+		isPlacing,
+		markers,
+		controls: enabled && selecting && (
+			<div className="absolute right-3 bottom-[13rem] z-30 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-2">
+				{isPlacing ? (
+					<div className="flex flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card p-2">
+						<output className="px-2 text-sm">Marque a entrada no mapa.</output>
+						<Button
+							variant="ghost"
+							size="touch"
+							onClick={() => setPlacing(false)}
+						>
+							Cancelar
+						</Button>
+					</div>
+				) : (
+					<Button
+						variant="secondary"
+						size="touch"
+						onClick={() => open({ kind: "list" })}
+					>
+						Passagens
+					</Button>
+				)}
+			</div>
+		),
+		dialog: enabled && panel && (
+			<Dialog
+				open
+				onOpenChange={(next) => {
+					if (!next && !request.current) setPanel(undefined);
+				}}
+			>
+				<DialogContent className="max-h-[90dvh] overflow-y-auto">
+					<DialogHeader>
+						<DialogTitle>
+							{panel.kind === "create"
+								? "Nova passagem"
+								: panel.kind === "remove"
+									? "Remover passagem?"
+									: (choice?.label ?? "Passagens da cena")}
+						</DialogTitle>
+						<DialogDescription>
+							{panel.kind === "create"
+								? "Vincule esta entrada a outra cena da campanha."
+								: panel.kind === "remove"
+									? "O marcador será removido deste mapa."
+									: panel.kind === "visit"
+										? target
+											? `A mesa inteira passará para ${target.name}.`
+											: "A cena de destino está indisponível."
+										: "Marque portas, escadas ou outras entradas que levam a uma cena."}
+						</DialogDescription>
+					</DialogHeader>
+					{panel.kind === "list" && (
+						<div className="space-y-3">
+							{loadError ? (
+								<div className="space-y-2">
+									<p role="alert" className="text-sm text-destructive">
+										Não foi possível carregar as passagens.
+									</p>
+									<Button
+										size="touch"
+										variant="secondary"
+										onClick={() => {
+											setLoadError(false);
+											reload((value) => value + 1);
+										}}
+									>
+										Tentar novamente
+									</Button>
+								</div>
+							) : passages ? (
+								<>
+									{passages.length > 0 && (
+										<ul className="space-y-1">
+											{passages.map((passage) => (
+												<li key={passage.id}>
+													<Button
+														variant="ghost"
+														size="touch"
+														className="h-auto w-full justify-start whitespace-normal break-words text-left"
+														onClick={() => open({ kind: "visit", passage })}
+													>
+														{passage.label}
+													</Button>
+												</li>
+											))}
+										</ul>
+									)}
+									{!placeable && (
+										<p className="text-sm text-muted-foreground">
+											Crie outra cena na campanha para vinculá-la aqui.
+										</p>
+									)}
+									<Button
+										size="touch"
+										disabled={!placeable}
+										onClick={() => {
+											setPanel(undefined);
+											setPlacing(true);
+										}}
+									>
+										Marcar passagem
+									</Button>
+								</>
+							) : (
+								<output className="text-sm text-muted-foreground">
+									Carregando passagens…
+								</output>
+							)}
+						</div>
+					)}
+					{panel.kind === "create" && (
+						<form
+							className="space-y-4"
+							onSubmit={(event) => {
+								event.preventDefault();
+								create(
+									String(new FormData(event.currentTarget).get("label") ?? ""),
+									panel.point,
+								);
+							}}
+						>
+							<div className="space-y-2">
+								<label
+									className="text-sm font-medium"
+									htmlFor={`${prefix}-destination`}
+								>
+									Cena de destino
+								</label>
+								<SelectRoot value={destination} onValueChange={setDestination}>
+									<SelectTrigger
+										id={`${prefix}-destination`}
+										className="min-h-11"
+									>
+										<SelectValue>
+											{(value) =>
+												destinations.find(({ id }) => id === value)?.name ??
+												"Escolha a cena"
+											}
+										</SelectValue>
+									</SelectTrigger>
+									<SelectContent>
+										{destinations.map((entry) => (
+											<SelectItem key={entry.id} value={entry.id}>
+												{entry.name}
+											</SelectItem>
+										))}
+									</SelectContent>
+								</SelectRoot>
+							</div>
+							<div className="space-y-2">
+								<label
+									className="text-sm font-medium"
+									htmlFor={`${prefix}-label`}
+								>
+									Nome no mapa (opcional)
+								</label>
+								<Input
+									id={`${prefix}-label`}
+									name="label"
+									maxLength={80}
+									className="min-h-11 text-base"
+									placeholder="Ex. Entrar na taverna"
+								/>
+							</div>
+							<Button
+								size="touch"
+								type="submit"
+								disabled={busy || !destination}
+							>
+								{busy ? "Salvando…" : "Salvar passagem"}
+							</Button>
+						</form>
+					)}
+					{panel.kind === "visit" && (
+						<div className="flex flex-wrap justify-end gap-2">
+							<Button
+								size="touch"
+								variant="ghost"
+								disabled={busy}
+								onClick={() => open({ kind: "remove", passage: panel.passage })}
+							>
+								Remover
+							</Button>
+							<Button
+								size="touch"
+								disabled={busy || !target}
+								onClick={() => {
+									if (target && activate)
+										void run(async () => {
+											await activate(target.id);
+											setPanel(undefined);
+										}, "Não foi possível trocar a cena da mesa.");
+								}}
+							>
+								{busy ? "Abrindo…" : "Levar a mesa"}
+							</Button>
+						</div>
+					)}
+					{panel.kind === "remove" && (
+						<div className="flex flex-wrap justify-end gap-2">
+							<Button
+								size="touch"
+								variant="ghost"
+								disabled={busy}
+								onClick={() => open({ kind: "visit", passage: panel.passage })}
+							>
+								Voltar
+							</Button>
+							<Button
+								size="touch"
+								variant="destructive"
+								disabled={busy}
+								onClick={() => remove(panel.passage)}
+							>
+								{busy ? "Removendo…" : "Remover passagem"}
+							</Button>
+						</div>
+					)}
+					{error && (
+						<p role="alert" className="text-sm text-destructive">
+							{error}
+						</p>
+					)}
+				</DialogContent>
+			</Dialog>
+		),
+	};
+}

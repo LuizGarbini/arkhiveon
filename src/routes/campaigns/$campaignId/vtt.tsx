@@ -1658,6 +1658,21 @@ function VTTSession() {
 		});
 	};
 
+	const handleFollowPassage = async (sceneId: string) => {
+		await handleActivateScene(sceneId);
+		const active = useVTTStore
+			.getState()
+			.scenes.find((scene) => scene.isActive);
+		if (active?.id !== sceneId) throw new Error("A mesa abriu outra cena.");
+		if (canViewCampaign3D(active, true)) {
+			setSceneIn3D((current) => ({
+				id: sceneId,
+				mode: current?.mode ?? "orbit",
+				previewPlayer: false,
+			}));
+		}
+	};
+
 	// Bug 06: the GM deletes a scene after confirming in the scene bar. RLS
 	// ("GM can delete scenes") allows it; tokens and fog go with it (on delete
 	// cascade). A delete that matched no row (e.g. refused by RLS) is an error.
@@ -2466,6 +2481,7 @@ function VTTSession() {
 					tokenMenuId={boardTokenMenuId}
 					cameraRef={camera3D}
 					previewPlayer={previewPlayer}
+					onActivateScene={handleFollowPassage}
 					cameraMode={sceneIn3D?.mode}
 					discoveriesEnabled
 				/>

@@ -68,6 +68,7 @@ import {
 import { useVTTScene3DFog } from "./use-vtt-scene-3d-fog";
 import { useVTTScene3DRuler } from "./use-vtt-scene-3d-ruler";
 import { useVTTSceneDiscoveries } from "./use-vtt-scene-discoveries";
+import { useVTTScenePassages } from "./use-vtt-scene-passages";
 import { VTTBoardAttacks } from "./vtt-board-attacks";
 import { VTTBoardHp, type WriteBoardToken } from "./vtt-board-hp";
 import { VTTInitiativeStrip } from "./vtt-initiative-strip";
@@ -111,6 +112,7 @@ export function VTTScene3D({
 	discoveriesEnabled = false,
 	previewPlayer = false,
 	cameraMode = "orbit",
+	onActivateScene,
 }: {
 	scene: VTTScene;
 	userId?: string;
@@ -127,6 +129,7 @@ export function VTTScene3D({
 	discoveriesEnabled?: boolean;
 	previewPlayer?: boolean;
 	cameraMode?: StudioCameraMode;
+	onActivateScene?: (id: string) => Promise<void>;
 }) {
 	const measurePointer = useVTTScene3DRuler(scene, onBroadcastRuler);
 	const localRuler = useVTTStore((state) => state.activeMeasurement);
@@ -275,6 +278,11 @@ export function VTTScene3D({
 		: displayTokens.find((token) => token.id === selected);
 	const conditions = summarizeConditions(active?.conditions, 2);
 	const activeToken = active && tokens.find((token) => token.id === active.id);
+	const passages = useVTTScenePassages(
+		scene,
+		viewerIsGM ? onActivateScene : undefined,
+		tool === "select",
+	);
 	const discoveries = useVTTSceneDiscoveries({
 		enabled: discoveriesEnabled && !previewing && Boolean(userId),
 		scene,
@@ -286,8 +294,13 @@ export function VTTScene3D({
 		showChests: Boolean(
 			scene.studioFurniture?.some(({ kind }) => kind === "chest"),
 		),
-		selectTool: tool === "select",
+		selectTool: tool === "select" && !passages.isPlacing,
 	});
+	const markers = useMemo(() => {
+		if (!discoveries.markers.length) return passages.markers;
+		if (!passages.markers.length) return discoveries.markers;
+		return [...discoveries.markers, ...passages.markers];
+	}, [discoveries.markers, passages.markers]);
 	const openChests = useMemo(
 		() =>
 			discoveries.openChestPoints?.map(({ x, y }) => ({
@@ -676,7 +689,12 @@ export function VTTScene3D({
 			else setTarget(snapped);
 			return;
 		}
-		if (view.activeTool !== "select" || discoveries.place(point)) return;
+		if (
+			view.activeTool !== "select" ||
+			discoveries.place(point) ||
+			passages.place(point)
+		)
+			return;
 		if (view.activeTokenIdForMenu) view.setActiveTokenIdForMenu(null);
 		const localWalls = view.walls.filter((wall) => wall.sceneId === scene.id);
 		const door = hitTestDoorIcon(
@@ -841,6 +859,8 @@ export function VTTScene3D({
 	return (
 		<>
 			{discoveries.ui}
+			{!discoveries.isPlacing && passages.controls}
+			{passages.dialog}
 			{!previewing && (
 				<VTTPinnedRuler
 					in3D
@@ -880,7 +900,7 @@ export function VTTScene3D({
 					cameraMode={cameraMode}
 					tacticalGrid={tacticalGrid}
 					fog={fog}
-					discoveries={discoveries.markers}
+					discoveries={markers}
 					openChests={openChests}
 					pings={pings}
 					rulers={rulers}
@@ -927,7 +947,11 @@ export function VTTScene3D({
 									const point = displayTokens.find(
 										(item) => item.id === id,
 									)?.point;
-									if (point && discoveries.place(point)) return;
+									if (
+										point &&
+										(discoveries.place(point) || passages.place(point))
+									)
+										return;
 									const live = useVTTStore.getState().activeTool;
 									if (
 										live === "template" ||
