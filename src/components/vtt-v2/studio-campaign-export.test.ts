@@ -93,22 +93,26 @@ it("grava luzes e móveis públicos em separado e conserva a arte sem modelo na 
 	const chest = makeProp(ASSETS[1], { x: 0.7, y: 0.4 });
 	const secretChest = { ...chest, id: "private", audience: "gm" as const };
 	const table = makeProp(ASSETS[0], { x: 0.2, y: 0.4 });
+	const mosaicAsset = ASSETS.find(({ id }) => id === "temple-mosaic");
+	if (!mosaicAsset) throw new Error("Mosaico ausente no catálogo");
+	const mosaic = makeProp(mosaicAsset, { x: 0.5, y: 0.5 });
 	await sendStudioMap("campaign", {
 		...makeMap("Cripta", 10, 10),
 		layers: { ground: true, objects: true, overhead: false },
 		tiles: { "2,2": "wall", "2,3": "wall", "2,4": "wall", "7,5": "door" },
-		props: [chest, secretChest, table],
+		props: [chest, secretChest, table, mosaic],
 		effects: [secret, byWall, hidden, free, disabledLayer, mist],
 	});
 	expect(renderStaticMap).toHaveBeenCalledWith(
 		expect.objectContaining({
-			props: [secretChest, table],
+			props: [secretChest, mosaic],
 			effects: [secret, hidden, disabledLayer, mist],
 		}),
 	);
 	const draft = storage.save.mock.calls[0][0];
 	expect(draft.furniture).toEqual([
 		{ kind: "chest", point: chest.point, size: chest.size / 10, angle: 0 },
+		{ kind: "table", point: table.point, size: table.size / 10, angle: 0 },
 	]);
 	expect(draft.lights).toEqual([
 		{

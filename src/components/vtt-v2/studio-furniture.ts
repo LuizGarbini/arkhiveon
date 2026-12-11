@@ -20,7 +20,9 @@ type Finish =
 	| "brass"
 	| "cloth"
 	| "linen"
-	| "moss";
+	| "moss"
+	| "blue-stone"
+	| "marble";
 type Part = {
 	form: Form;
 	finish: Finish;
@@ -53,6 +55,8 @@ const palette: Record<Finish, string> = {
 	cloth: "hsl(354, 49%, 32%)",
 	linen: "hsl(40, 29%, 75%)",
 	moss: "hsl(67, 26%, 30%)",
+	"blue-stone": "hsl(196, 36%, 29%)",
+	marble: "hsl(43, 19%, 69%)",
 };
 
 const barrel = (x: number, z: number, size: number) => [
@@ -82,6 +86,37 @@ const barrel = (x: number, z: number, size: number) => [
 ];
 
 const models: Record<StudioFurnitureKind, Part[]> = {
+	pew: [
+		piece("oak", 0, 0.173, 0, 0.94, 0.054, 0.253),
+		piece("oak", 0, 0.257, 0.113, 0.91, 0.13, 0.052),
+		piece("wood", 0, 0.331, 0.118, 0.95, 0.036, 0.067),
+		...[-0.425, 0.425].flatMap((x) => [
+			piece("wood", x, 0.17, 0, 0.082, 0.31, 0.3),
+			piece("oak", x, 0.033, 0, 0.105, 0.067, 0.33),
+		]),
+	],
+	"holy-basin": [
+		piece("marble", 0, 0.045, 0, 0.5, 0.09, 0.5, "drum"),
+		piece("stone", 0, 0.22, 0, 0.27, 0.28, 0.27, "drum"),
+		piece("marble", 0, 0.388, 0, 0.67, 0.16, 0.67, "drum"),
+		piece("blue-stone", 0, 0.47, 0, 0.52, 0.008, 0.52, "drum"),
+	],
+	"marble-shrine": [
+		...[
+			[0.99, 0.86, 0.035],
+			[0.87, 0.72, 0.105],
+			[0.74, 0.59, 0.175],
+		].map(([width, depth, y]) => piece("marble", 0, y, 0, width, 0.07, depth)),
+		piece("stone", 0, 0.405, -0.207, 0.53, 0.41, 0.13),
+		piece("marble", 0, 0.63, -0.212, 0.66, 0.085, 0.22),
+		piece("marble", 0, 0.38, 0.07, 0.61, 0.075, 0.31),
+		piece("cloth", 0, 0.424, 0.081, 0.148, 0.012, 0.29),
+		piece("cloth", 0, 0.347, 0.234, 0.148, 0.14, 0.012),
+		...[-0.235, 0.235].flatMap((x) => [
+			piece("marble", x, 0.316, 0.066, 0.1, 0.19, 0.13),
+			piece("brass", x, 0.452, 0.055, 0.05, 0.056, 0.05, "drum"),
+		]),
+	],
 	altar: [
 		piece("stone", 0, 0.045, 0, 0.98, 0.09, 0.64),
 		piece("stone", 0, 0.235, 0, 0.71, 0.3, 0.44),
@@ -292,7 +327,7 @@ export function mountStudioFurniture(
 		const material =
 			finish === "iron" || finish === "brass"
 				? "metal"
-				: finish === "stone" || finish === "carved"
+				: finish === "stone" || finish === "carved" || finish === "marble"
 					? "stone"
 					: finish === "oak" || finish === "wood"
 						? "wood"
