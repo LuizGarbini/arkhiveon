@@ -1,0 +1,141 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import type { VTTScene, VTTToken } from "@/lib/vtt/types";
+import { useVTTStore } from "@/lib/vtt/vtt-store";
+import type { WallPoint } from "@/lib/vtt/walls";
+import { VTTScene3D } from "./vtt-scene-3d";
+
+vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
+	default: ({
+		onToken,
+		onPoint,
+		selected,
+	}: {
+		onToken: (id: string, additive: boolean) => void;
+		onPoint: (point: WallPoint, pointerType: string) => void;
+		selected: string[];
+	}) => (
+		<>
+			<button
+				type="button"
+				aria-pressed={selected.includes("hero")}
+				onClick={(event) => onToken("hero", event.shiftKey)}
+			>
+				Selecionar batedora
+			</button>
+			<button
+				type="button"
+				aria-pressed={selected.includes("guard")}
+				onClick={(event) => onToken("guard", event.shiftKey)}
+			>
+				Selecionar guarda
+			</button>
+			<button
+				type="button"
+				onClick={() => onPoint({ x: 280, y: 120 }, "touch")}
+			>
+				Tocar no destino
+			</button>
+		</>
+	),
+}));
+vi.mock("@/lib/vtt/move-sync", () => ({ recordMove: vi.fn() }));
+vi.mock("./vtt-board-hp", () => ({ VTTBoardHp: () => null }));
+vi.mock("./vtt-board-attacks", () => ({ VTTBoardAttacks: () => null }));
+vi.mock("./use-vtt-scene-passages", () => ({
+	useVTTScenePassages: () => ({
+		place: () => false,
+		markers: [],
+		isPlacing: false,
+	}),
+}));
+
+const scene: VTTScene = {
+	id: "gatehouse",
+	campaignId: "mesa",
+	name: "Portaria",
+	mapImageUrl: "/mapa.webp",
+	gridType: "square",
+	gridSize: 80,
+	gridColor: "#fff",
+	gridOpacity: 0.2,
+	gridScaleDistance: 1.5,
+	gridScaleUnit: "m",
+	gridOffsetX: 0,
+	gridOffsetY: 0,
+	mapScale: 1,
+	width: 1920,
+	height: 1280,
+	fogEnabled: false,
+	fogExploration: false,
+	isActive: true,
+	orderIndex: 0,
+};
+const hero: VTTToken = {
+	id: "hero",
+	sceneId: scene.id,
+	name: "Batedora",
+	layer: "token",
+	x: 120,
+	y: 120,
+	sizeCells: 1,
+	rotation: 0,
+	elevation: 0,
+	conditions: [],
+	auras: [],
+	visionRange: 0,
+	isLocked: false,
+	isHidden: false,
+	controlledBy: [],
+};
+const guard = { ...hero, id: "guard", name: "Guarda", x: 200, y: 200 };
+const initial = useVTTStore.getState();
+
+afterEach(() => {
+	cleanup();
+	useVTTStore.setState(initial, true);
+});
+
+it("seleciona várias miniaturas por toque e envia uma movimentação conjunta após confirmação", async () => {
+	const store = useVTTStore.getState();
+	store.setActiveSceneId(scene.id);
+	store.setIsGM(true);
+	store.setTokens([hero, guard]);
+	const write = vi.fn().mockResolvedValue(true);
+	const broadcast = vi.fn();
+
+	render(
+		<VTTScene3D
+			scene={scene}
+			userId="gm"
+			authorName={null}
+			characterOwners={[]}
+			avatars={new Map()}
+			onUpdateToken={write}
+			onBroadcastMove={broadcast}
+			onBroadcastTemplate={vi.fn()}
+		/>,
+	);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Selecionar batedora" }),
+	);
+	fireEvent.click(screen.getByRole("button", { name: "Selecionar grupo" }));
+	fireEvent.click(screen.getByRole("button", { name: "Selecionar guarda" }));
+	expect(screen.getByText("2 tokens selecionados")).toBeTruthy();
+	fireEvent.click(screen.getByRole("button", { name: "Concluir seleção" }));
+
+	fireEvent.click(screen.getByRole("button", { name: "Tocar no destino" }));
+	expect(write).not.toHaveBeenCalled();
+	fireEvent.click(screen.getByRole("button", { name: "Mover grupo" }));
+
+	expect(broadcast).toHaveBeenCalledExactlyOnceWith([
+		{ tokenId: "hero", x: 280, y: 120 },
+		{ tokenId: "guard", x: 360, y: 200 },
+	]);
+	expect(write.mock.calls.map(([id]) => id)).toEqual(["hero", "guard"]);
+	expect(useVTTStore.getState().tokens.map(({ x, y }) => [x, y])).toEqual([
+		[280, 120],
+		[360, 200],
+	]);
+});

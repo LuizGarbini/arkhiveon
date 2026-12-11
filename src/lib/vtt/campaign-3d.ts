@@ -217,6 +217,31 @@ export function planCampaign3DMove(
 	};
 }
 
+export function planCampaign3DGroupMove(
+	input: Omit<Campaign3DMoveContext, "token"> & {
+		tokens: readonly VTTToken[];
+		point: WallPoint;
+	},
+) {
+	const [lead] = input.tokens;
+	if (!lead) return "Selecione os tokens para mover.";
+	const first = planCampaign3DMove({ ...input, token: lead });
+	if (typeof first === "string") return first;
+	const dx = first.position.x - lead.x;
+	const dy = first.position.y - lead.y;
+	const moves = [{ token: lead, ...first }];
+	for (const token of input.tokens.slice(1)) {
+		const plan = planCampaign3DMove({
+			...input,
+			token,
+			point: { x: token.x + dx, y: token.y + dy },
+		});
+		if (typeof plan === "string") return `${token.name} · ${plan}`;
+		moves.push({ token, ...plan });
+	}
+	return moves;
+}
+
 export function campaign3DRulerStartsAt(
 	scene: VTTScene,
 	token: VTTToken,

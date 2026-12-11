@@ -65,7 +65,7 @@ export type StudioCameraControls = {
 type BoardState = {
 	initialFocus?: WallPoint;
 	scene: StudioTableScene;
-	selected: string;
+	selected: string | readonly string[];
 	cue: StudioBoardCue | null;
 	defeated?: readonly string[];
 	onPoint?: (
@@ -73,7 +73,7 @@ type BoardState = {
 		pointerType?: string,
 		obscured?: boolean,
 	) => void;
-	onToken?: (id: string) => void;
+	onToken?: (id: string, additive: boolean) => void;
 	onHover?: (point: WallPoint | null) => void;
 	onLight?: (id: string) => void;
 	areas?: readonly StudioArea[];
@@ -793,12 +793,15 @@ function mountBoard(
 					shadowChanged = true;
 				}
 				setPortrait(token.id, group, token.portrait);
-				const material =
-					token.id === state.selected
-						? active
-						: token.id === "scout" || token.portrait
-							? hero
-							: enemy;
+				const selected =
+					typeof state.selected === "string"
+						? token.id === state.selected
+						: state.selected.includes(token.id);
+				const material = selected
+					? active
+					: token.id === "scout" || token.portrait
+						? hero
+						: enemy;
 				group.traverse((child) => {
 					if (child.name === "turn-ring")
 						child.visible = token.id === state.turnTokenId;
@@ -1004,7 +1007,10 @@ function mountBoard(
 				y: (hit.point.z + depth / 2) / scale,
 			})
 		) {
-			current.onToken?.(hitId);
+			current.onToken?.(
+				hitId,
+				event.shiftKey || event.ctrlKey || event.metaKey,
+			);
 			return;
 		}
 		const point = projectedPoint();

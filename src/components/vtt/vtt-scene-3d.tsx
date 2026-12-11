@@ -24,6 +24,7 @@ import {
 	campaign3DMoveCell,
 	campaign3DRulerStartsAt,
 	campaign3DTokens,
+	planCampaign3DGroupMove,
 	planCampaign3DMove,
 	planCampaign3DRulerMove,
 } from "@/lib/vtt/campaign-3d";
@@ -162,7 +163,9 @@ export function VTTScene3D({
 	const previewing = isGM && previewPlayer;
 	const viewerIsGM = isGM && !previewing;
 	const menuTokenId = useVTTStore((state) => state.activeTokenIdForMenu);
-	const selected = useVTTStore((state) => state.selectedTokenIds[0] ?? "");
+	const selection = useVTTStore((state) => state.selectedTokenIds);
+	const selected = selection[0] ?? "";
+	const group = selection.length > 1;
 	const tool = useVTTStore((state) => state.activeTool);
 	const placed = useVTTStore((state) => state.placedTemplates);
 	const remote = useVTTStore((state) => state.remoteTemplates);
@@ -191,6 +194,7 @@ export function VTTScene3D({
 		state.sceneId === scene.id ? state.turnId : null,
 	);
 	const combatants = useCombatStore(selectOrderedCombatants);
+	const [addingToGroup, setAddingToGroup] = useState(false);
 	const [message, setMessage] = useState("");
 	const [followTurns, setFollowTurns] = useState(false);
 	const [attack, setAttack] = useState<{
@@ -205,6 +209,7 @@ export function VTTScene3D({
 		tokenId: string;
 		point: WallPoint;
 		confirm: boolean;
+		selection?: readonly string[];
 	} | null>(null);
 	const {
 		gridType,
@@ -319,6 +324,8 @@ export function VTTScene3D({
 		!previewing &&
 		tool === "select" &&
 		canAct &&
+		!group &&
+		!addingToGroup &&
 		attack?.attackerId === activeToken?.id
 			? attack
 			: null;
@@ -344,6 +351,7 @@ export function VTTScene3D({
 		activeToken &&
 		canAct &&
 		!pickingTarget &&
+		!addingToGroup &&
 		!activeToken.isLocked
 			? activeToken
 			: null;
@@ -351,7 +359,19 @@ export function VTTScene3D({
 		movableToken && moveDraft?.tokenId === movableToken.id
 			? moveDraft.point
 			: null;
-	const touchMove = moveCell && moveDraft?.confirm ? moveDraft : null;
+	const touchMove =
+		moveCell && moveDraft?.confirm && moveDraft.selection === selection
+			? moveDraft
+			: null;
+	const groupTokens = useMemo(
+		() =>
+			group
+				? selection.flatMap(
+						(id) => tokens.find((token) => token.id === id) ?? [],
+					)
+				: [],
+		[group, selection, tokens],
+	);
 	const movePreview = useMemo(() => {
 		if (
 			!moveCell ||
@@ -360,19 +380,31 @@ export function VTTScene3D({
 		)
 			return null;
 		const from = { x: activeToken.x, y: activeToken.y };
-		const plan = planCampaign3DMove({
+		const context = {
 			scene,
-			token: activeToken,
-			point: moveCell,
 			walls,
 			wallsReady,
 			userId,
 			isGM,
 			isCoGM,
 			characterOwners,
-		});
-		const issue = typeof plan === "string" ? plan : null;
-		const to = typeof plan === "string" ? moveCell : plan.position;
+		};
+		const preview = group
+			? groupTokens.length === selection.length
+				? planCampaign3DGroupMove({
+						...context,
+						tokens: groupTokens,
+						point: moveCell,
+					})
+				: "A seleção mudou. Selecione o grupo novamente."
+			: planCampaign3DMove({ ...context, token: activeToken, point: moveCell });
+		const issue = typeof preview === "string" ? preview : null;
+		const to =
+			typeof preview === "string"
+				? moveCell
+				: Array.isArray(preview)
+					? preview[0].position
+					: preview.position;
 		const measure = measureRulerPath(
 			[from, to],
 			scene.gridSize,
@@ -397,8 +429,12 @@ export function VTTScene3D({
 		isCoGM,
 		characterOwners,
 		diagonalRule,
+		groupTokens,
+		selection.length,
+		group,
 	]);
 	const routePlan =
+		!group &&
 		movableToken &&
 		localRuler &&
 		campaign3DRulerStartsAt(scene, movableToken, localRuler)
@@ -567,7 +603,7 @@ export function VTTScene3D({
 		});
 	}
 
-	function selectToken(id: string) {
+	function selectToken(id: string, additive = false) {
 		const state = useVTTStore.getState();
 		if (
 			previewing ||
@@ -577,7 +613,27 @@ export function VTTScene3D({
 		)
 			return;
 		if (state.activeTokenIdForMenu !== id) state.setActiveTokenIdForMenu(null);
-		state.setSelectedTokenIds([id]);
+		if (additive) {
+			const token = state.tokens.find((entry) => entry.id === id);
+			if (
+				!token ||
+				token.isLocked ||
+				token.layer === "map" ||
+				!canControlVTTToken(
+					token,
+					userId,
+					state.isGM || state.isCoGM,
+					characterOwners,
+				)
+			) {
+				setMessage("Selecione uma miniatura que você possa mover.");
+				return;
+			}
+		} else {
+			setAddingToGroup(false);
+		}
+		state.toggleSelectTokenId(id, additive);
+		setAttack(null);
 		setMoveDraft(null);
 		setMessage("");
 	}
@@ -698,6 +754,7 @@ export function VTTScene3D({
 			passages.place(point)
 		)
 			return;
+		if (addingToGroup) return;
 		if (view.activeTokenIdForMenu) view.setActiveTokenIdForMenu(null);
 		const localWalls = view.walls.filter((wall) => wall.sceneId === scene.id);
 		const door = hitTestDoorIcon(
@@ -735,7 +792,12 @@ export function VTTScene3D({
 			setMessage(destination ? "" : "Escolha um ponto dentro do mapa.");
 			setMoveDraft(
 				destination
-					? { tokenId: token.id, point: destination, confirm: true }
+					? {
+							tokenId: token.id,
+							point: destination,
+							confirm: true,
+							selection: view.selectedTokenIds,
+						}
 					: null,
 			);
 			return;
@@ -743,18 +805,23 @@ export function VTTScene3D({
 		moveSelected(point);
 	}
 
-	function moveSelected(point: WallPoint, expectedTokenId?: string) {
+	function moveSelected(
+		point: WallPoint,
+		expectedSelection?: readonly string[],
+	) {
 		const view = useVTTStore.getState();
 		if (view.activeSceneId !== scene.id || view.activeTool !== "select") return;
 		const token = view.tokens.find(({ id }) => id === view.selectedTokenIds[0]);
 		setMoveDraft(null);
-		if (!token || (expectedTokenId && token.id !== expectedTokenId)) {
+		if (
+			!token ||
+			(expectedSelection && view.selectedTokenIds !== expectedSelection)
+		) {
 			setMessage("Selecione um token para movê-lo.");
 			return;
 		}
-		const plan = planCampaign3DMove({
+		const context = {
 			scene,
-			token,
 			point,
 			walls: view.walls,
 			wallsReady: view.wallsStatus === "ready",
@@ -762,7 +829,48 @@ export function VTTScene3D({
 			isGM: view.isGM,
 			isCoGM: view.isCoGM,
 			characterOwners,
-		});
+		};
+		if (view.selectedTokenIds.length > 1) {
+			const members = view.selectedTokenIds.flatMap(
+				(id) => view.tokens.find((entry) => entry.id === id) ?? [],
+			);
+			if (members.length !== view.selectedTokenIds.length) {
+				setMessage("A seleção mudou. Selecione o grupo novamente.");
+				return;
+			}
+			const plan = planCampaign3DGroupMove({ ...context, tokens: members });
+			if (typeof plan === "string") {
+				setMessage(plan);
+				return;
+			}
+			const moves = plan.filter(
+				({ token, position }) =>
+					token.x !== position.x || token.y !== position.y,
+			);
+			setMessage("");
+			view.updateTokens(
+				moves.map(({ token, position, rotation }) => ({
+					tokenId: token.id,
+					updates: {
+						...position,
+						rotation,
+						targetX: undefined,
+						targetY: undefined,
+						travelPath: undefined,
+					},
+				})),
+			);
+			onBroadcastMove(
+				moves.map(({ token, position }) => ({
+					tokenId: token.id,
+					...position,
+				})),
+			);
+			for (const { token, position, rotation } of moves)
+				persistMove(token, position, rotation);
+			return;
+		}
+		const plan = planCampaign3DMove({ ...context, token });
 		if (typeof plan === "string") {
 			setMessage(plan);
 			return;
@@ -811,22 +919,7 @@ export function VTTScene3D({
 			travelPath: path,
 		});
 		if (path) onBroadcastMove([{ tokenId: token.id, ...position, path }]);
-		const saved = onUpdateToken(token.id, patch).catch(() => false);
-		if (userId) {
-			recordMove(
-				{
-					sceneId: scene.id,
-					tokenId: token.id,
-					tokenName: token.name,
-					from: { x: token.x, y: token.y },
-					to: position,
-					path,
-					authorId: userId,
-					authorName,
-				},
-				saved,
-			);
-		}
+		const saved = persistMove(token, position, rotation, path);
 		if (!path) onBroadcastMove([{ tokenId: token.id, ...position }]);
 		if (ruler) {
 			void saved.then((ok) => {
@@ -857,6 +950,33 @@ export function VTTScene3D({
 				}
 			});
 		}
+	}
+
+	function persistMove(
+		token: VTTToken,
+		position: WallPoint,
+		rotation: number,
+		path?: WallPoint[],
+	) {
+		const saved = onUpdateToken(token.id, { ...position, rotation }).catch(
+			() => false,
+		);
+		if (userId) {
+			recordMove(
+				{
+					sceneId: scene.id,
+					tokenId: token.id,
+					tokenName: token.name,
+					from: { x: token.x, y: token.y },
+					to: position,
+					path,
+					authorId: userId,
+					authorName,
+				},
+				saved,
+			);
+		}
+		return saved;
 	}
 
 	return (
@@ -913,7 +1033,7 @@ export function VTTScene3D({
 					}
 					panMode={!previewing && tool === "pan"}
 					scene={{ ...layout, tokens: displayTokens }}
-					selected={previewing ? "" : selected}
+					selected={previewing ? "" : selection}
 					turnTokenId={turnTokenId}
 					attackTargetId={markedTarget?.id}
 					focusTurn={
@@ -943,7 +1063,7 @@ export function VTTScene3D({
 					onToken={
 						previewing
 							? undefined
-							: (id) => {
+							: (id, additive) => {
 									if (pickingTarget) {
 										pickAttackTarget(id);
 										return;
@@ -968,7 +1088,7 @@ export function VTTScene3D({
 										}
 										return;
 									}
-									selectToken(id);
+									selectToken(id, additive || addingToGroup);
 								}
 					}
 					className="absolute inset-0 h-full w-full rounded-none border-0"
@@ -1004,6 +1124,70 @@ export function VTTScene3D({
 					{target && (
 						<Button type="button" size="touch" onClick={confirmArea}>
 							Colocar área
+						</Button>
+					)}
+				</div>
+			) : tool === "select" && (addingToGroup || group) ? (
+				<div className="absolute inset-x-3 bottom-[4.25rem] z-20 mx-auto flex w-fit max-w-full flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card/95 p-2 shadow-md backdrop-blur-md">
+					<div className="min-w-0 flex-1 px-1">
+						<p className="text-sm font-semibold tabular-nums">
+							{selection.length}{" "}
+							{selection.length === 1
+								? "token selecionado"
+								: "tokens selecionados"}
+						</p>
+						<output
+							aria-live="polite"
+							className="block max-w-52 text-xs text-muted-foreground"
+						>
+							{message ||
+								(addingToGroup
+									? "Toque nas miniaturas para montar o grupo."
+									: movePreview?.issue ||
+										(movePreview
+											? `${touchMove ? "Destino marcado" : "Clique para mover"} · ${movePreview.distance}`
+											: "Marque o destino da formação."))}
+						</output>
+					</div>
+					<Button
+						size="touch"
+						variant="ghost"
+						onClick={() => {
+							setAddingToGroup(false);
+							setMoveDraft(null);
+							setMessage("");
+							useVTTStore.getState().setSelectedTokenIds([]);
+						}}
+					>
+						Limpar
+					</Button>
+					{addingToGroup ? (
+						<Button
+							size="touch"
+							onClick={() => {
+								setAddingToGroup(false);
+								setMessage("");
+							}}
+						>
+							Concluir seleção
+						</Button>
+					) : touchMove && movePreview && !movePreview.blocked ? (
+						<Button
+							size="touch"
+							onClick={() => moveSelected(movePreview.to, touchMove.selection)}
+						>
+							Mover grupo
+						</Button>
+					) : (
+						<Button
+							size="touch"
+							variant="secondary"
+							onClick={() => {
+								setMoveDraft(null);
+								setAddingToGroup(true);
+							}}
+						>
+							Editar grupo
 						</Button>
 					)}
 				</div>
@@ -1111,7 +1295,7 @@ export function VTTScene3D({
 									className="shrink-0"
 									aria-label="Confirmar movimento"
 									onClick={() =>
-										moveSelected(movePreview.to, touchMove.tokenId)
+										moveSelected(movePreview.to, touchMove.selection)
 									}
 								>
 									Mover
@@ -1120,6 +1304,21 @@ export function VTTScene3D({
 						</>
 					) : canAct && activeToken ? (
 						<>
+							{(isGM || isCoGM) &&
+								!activeToken.isLocked &&
+								activeToken.layer !== "map" && (
+									<Button
+										size="touch"
+										variant="ghost"
+										onClick={() => {
+											setAttack(null);
+											setMoveDraft(null);
+											setAddingToGroup(true);
+										}}
+									>
+										Selecionar grupo
+									</Button>
+								)}
 							<VTTBoardHp
 								campaignId={scene.campaignId}
 								key={activeToken.id}

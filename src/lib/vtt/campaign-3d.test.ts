@@ -4,6 +4,7 @@ import {
 	campaign3DLights,
 	campaign3DTokens,
 	canViewCampaign3D,
+	planCampaign3DGroupMove,
 	planCampaign3DMove,
 	planCampaign3DRulerMove,
 } from "./campaign-3d";
@@ -373,4 +374,48 @@ it("reconstrói a posição e a escala do mobiliário na vista 3D compartilhada"
 	expect(board?.furniture).toEqual([
 		{ kind: "pillar", point: { x: 375, y: 630 }, size: 150, angle: 90 },
 	]);
+});
+
+describe("formação no tabuleiro 3D", () => {
+	const second = { ...token, id: "guard", name: "Guarda", x: 200, y: 120 };
+
+	it("usa a miniatura líder como âncora e mantém as distâncias da formação", () => {
+		expect(
+			planCampaign3DGroupMove({ ...input, walls: [], tokens: [token, second] }),
+		).toMatchObject([
+			{ token: { id: "hero" }, position: { x: 120, y: 40 } },
+			{ token: { id: "guard" }, position: { x: 280, y: 120 } },
+		]);
+	});
+
+	it("bloqueia a formação inteira se um membro esbarrar numa porta", () => {
+		const blockingDoor = { ...door, x1: 240, x2: 240 };
+		expect(
+			planCampaign3DGroupMove({
+				...input,
+				walls: [blockingDoor],
+				tokens: [token, second],
+			}),
+		).toBe("Guarda · Parede ou porta fechada bloqueia o movimento.");
+	});
+
+	it("bloqueia quando o jogador não controla um membro da seleção", () => {
+		expect(
+			planCampaign3DGroupMove({
+				...input,
+				walls: [],
+				tokens: [token, { ...second, controlledBy: [] }],
+			}),
+		).toBe("Guarda · Você não controla este token.");
+	});
+
+	it("bloqueia quando o deslocamento deixaria um membro fora do mapa", () => {
+		expect(
+			planCampaign3DGroupMove({
+				...input,
+				walls: [],
+				tokens: [token, { ...second, x: 1880 }],
+			}),
+		).toBe("Guarda · Escolha um ponto dentro do mapa.");
+	});
 });
