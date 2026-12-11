@@ -78,6 +78,7 @@ import { hasOpenVttDialog } from "@/lib/vtt/shortcut-guard";
 import { saveTokenSheet, tokenSheetCharacter } from "@/lib/vtt/token-sheet";
 import type { VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
+import { saveVTTTokenTempHp } from "./save-vtt-token-temp-hp";
 
 type DiceType = "d20" | "d100" | "d10" | "d6";
 
@@ -920,26 +921,14 @@ function SheetContent({
 				// Vida temporária só para mestre/co-mestre: o jogador não grava
 				// `characters` (RLS 0003), então o dano dele vai direto no PV.
 				onChangeTempHp: canManage
-					? async (nextTemp, options) => {
-							const sanitized = Math.max(0, nextTemp);
-							if (original) {
-								// Espera a ficha gravar antes do PV: a gravação da ficha mescla
-								// o `data` lido do banco e, em paralelo com a RPC do PV, podia
-								// regravar o PV antigo. Falha aqui vira erro do painel.
-								try {
-									await useRPGStore
-										.getState()
-										.updateCharacter(
-											original.id,
-											{ tempHealth: sanitized },
-											{ quiet: options?.quiet },
-										);
-								} catch {
-									return false;
-								}
-							}
-							return onUpdateToken(token.id, { tempHp: sanitized }, options);
-						}
+					? (next, options) =>
+							saveVTTTokenTempHp(
+								token.id,
+								original?.id,
+								next,
+								onUpdateToken,
+								options,
+							)
 					: undefined,
 				onChangeMax:
 					canManage || (character && !hp.fromSheet)

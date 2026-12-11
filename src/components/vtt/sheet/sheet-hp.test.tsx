@@ -604,3 +604,40 @@ describe("SheetHp · dano rápido (campo)", () => {
 		expect(screen.getByRole("button", { name: "Aplicar" })).toBeTruthy();
 	});
 });
+
+it("na mesa retoma o mesmo dano quando a vida temporária já foi gravada", async () => {
+	const live = { current: 20, temp: 4 };
+	const onChange = vi
+		.fn()
+		.mockResolvedValueOnce(false)
+		.mockResolvedValueOnce(true);
+	const onChangeTempHp = vi.fn(async (temp: number) => {
+		live.temp = temp;
+	});
+	const panel = () => (
+		<SheetHp
+			compact
+			name="Elara"
+			current={live.current}
+			temp={live.temp}
+			max={24}
+			showMax
+			readLive={() => live}
+			onChange={onChange}
+			onChangeTempHp={onChangeTempHp}
+		/>
+	);
+	const { rerender } = render(panel());
+	press("Ajustar PV de Elara");
+	const field = screen.getByRole("textbox", { name: /Dano, cura/ });
+	fireEvent.change(field, { target: { value: "-9" } });
+	fireEvent.keyDown(field, { key: "Enter" });
+	await act(async () => {});
+	expect(onChange).toHaveBeenCalledWith(15, QUIET);
+	expect(onChangeTempHp).toHaveBeenCalledWith(0, QUIET);
+	rerender(panel());
+	press("Tentar de novo");
+	await act(async () => {});
+	expect(onChangeTempHp).toHaveBeenCalledTimes(1);
+	expect(onChange).toHaveBeenLastCalledWith(15, QUIET);
+});

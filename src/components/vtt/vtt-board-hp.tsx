@@ -1,0 +1,135 @@
+import { useRPGStore } from "@/lib/store";
+import {
+	resolveTokenHp,
+	selectSheetHealth,
+	selectSheetHealthMax,
+} from "@/lib/vtt/character-hp";
+import {
+	canControlVTTToken,
+	type VTTCharacterOwner,
+} from "@/lib/vtt/permissions";
+import type { VTTToken } from "@/lib/vtt/types";
+import { useVTTStore } from "@/lib/vtt/vtt-store";
+import { saveVTTTokenTempHp } from "./save-vtt-token-temp-hp";
+import { type HpSaveOptions, SheetHp } from "./sheet/sheet-hp";
+
+export type WriteBoardToken = (
+	id: string,
+	patch: Partial<VTTToken>,
+	options?: HpSaveOptions,
+) => Promise<boolean>;
+
+type HealthState = Pick<ReturnType<typeof useRPGStore.getState>, "characters">;
+
+function tokenHealth(state: HealthState, token: VTTToken) {
+	const id = token.hasIndependentSheet ? undefined : token.characterId;
+	const character = id
+		? state.characters?.find(({ id: characterId }) => characterId === id)
+		: undefined;
+	const sheets = { characters: state.characters ?? [] };
+	return {
+		...resolveTokenHp({
+			tokenHpCurrent: token.hpCurrent,
+			tokenHpMax: token.hpMax,
+			sheetHealth: selectSheetHealth(sheets, id),
+			sheetHealthMax: selectSheetHealthMax(sheets, id),
+			characterHealth: character?.health,
+			characterHealthMax: character?.healthMax,
+		}),
+		temp: character?.tempHealth ?? token.tempHp ?? 0,
+		characterId: character?.id,
+	};
+}
+
+export function VTTBoardHp({
+	token,
+	canManage,
+	userId,
+	characterOwners,
+	onUpdateToken,
+}: {
+	token: VTTToken;
+	canManage: boolean;
+	userId?: string;
+	characterOwners: readonly VTTCharacterOwner[];
+	onUpdateToken: WriteBoardToken;
+}) {
+	const id = token.hasIndependentSheet ? undefined : token.characterId;
+	const character = useRPGStore((state) =>
+		id ? state.characters?.find((item) => item.id === id) : undefined,
+	);
+	const health = tokenHealth(
+		{ characters: character ? [character] : [] },
+		token,
+	);
+	if (health.max <= 0) return null;
+
+	const currentTarget = () => {
+		const board = useVTTStore.getState();
+		if (
+			board.activeSceneId !== token.sceneId ||
+			board.selectedTokenIds[0] !== token.id
+		)
+			return undefined;
+		const live = board.tokens.find(({ id }) => id === token.id);
+		return live?.sceneId === token.sceneId &&
+			(board.isGM || (!live.isHidden && live.layer !== "gm")) &&
+			canControlVTTToken(
+				live,
+				userId,
+				board.isGM || board.isCoGM,
+				characterOwners,
+			)
+			? live
+			: undefined;
+	};
+	const save: WriteBoardToken = (id, patch, options) =>
+		currentTarget()
+			? onUpdateToken(id, patch, options)
+			: Promise.resolve(false);
+
+	return (
+		<SheetHp
+			compact
+			name={token.name}
+			current={health.current}
+			max={health.max}
+			temp={health.temp}
+			showMax={canManage || !health.fromSheet}
+			readLive={() => {
+				const live = currentTarget();
+				return live ? tokenHealth(useRPGStore.getState(), live) : null;
+			}}
+			onChange={(next, options) => save(token.id, { hpCurrent: next }, options)}
+			onChangeTempHp={
+				canManage
+					? (next, options) => {
+							if (!currentTarget()) return false;
+							return saveVTTTokenTempHp(
+								token.id,
+								health.characterId,
+								next,
+								save,
+								options,
+							);
+						}
+					: undefined
+			}
+			onWriteValues={
+				token.characterId && !token.hasIndependentSheet
+					? undefined
+					: (patch, options) =>
+							save(
+								token.id,
+								{
+									...(patch.current !== undefined
+										? { hpCurrent: patch.current }
+										: {}),
+									...(patch.temp !== undefined ? { tempHp: patch.temp } : {}),
+								},
+								options,
+							)
+			}
+		/>
+	);
+}

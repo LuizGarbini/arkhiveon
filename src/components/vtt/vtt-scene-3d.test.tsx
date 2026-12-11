@@ -772,3 +772,60 @@ it("prévia em mapa sem névoa oculta a camada do mestre e desativa o movimento"
 	fireEvent.click(screen.getByRole("button", { name: "Célula de destino" }));
 	expect(update).toHaveBeenCalledTimes(1);
 });
+
+it("aplica e desfaz dano de um clone na própria miniatura, incluindo os PV temporários", async () => {
+	const clone: VTTToken = {
+		...token,
+		hasIndependentSheet: true,
+		hpCurrent: 20,
+		hpMax: 24,
+		tempHp: 4,
+	};
+	useVTTStore.setState({
+		isGM: true,
+		activeSceneId: scene.id,
+		activeTool: "select",
+		tokens: [clone],
+		selectedTokenIds: [clone.id],
+	});
+	const update = vi.fn(async (id: string, patch: Partial<VTTToken>) => {
+		useVTTStore.getState().updateToken(id, patch);
+		return true;
+	});
+	render(
+		<VTTScene3D
+			scene={scene}
+			userId="gm"
+			authorName="Mestre"
+			avatars={new Map()}
+			characterOwners={[]}
+			onUpdateToken={update}
+			onBroadcastMove={vi.fn()}
+			onBroadcastTemplate={vi.fn()}
+		/>,
+	);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Ajustar PV de Batedora" }),
+	);
+	const input = screen.getByRole("textbox", { name: /Dano, cura/ });
+	fireEvent.change(input, { target: { value: "-9" } });
+	fireEvent.keyDown(input, { key: "Enter" });
+	await waitFor(() =>
+		expect(screen.getByTestId("vitals").textContent).toBe("hero:15/24"),
+	);
+	expect(update).toHaveBeenCalledTimes(1);
+	expect(update).toHaveBeenLastCalledWith(
+		"hero",
+		{ hpCurrent: 15, tempHp: 0 },
+		{ quiet: true },
+	);
+	fireEvent.click(await screen.findByRole("button", { name: "Desfazer" }));
+	await waitFor(() =>
+		expect(screen.getByTestId("vitals").textContent).toBe("hero:20/24"),
+	);
+	expect(update).toHaveBeenLastCalledWith(
+		"hero",
+		{ hpCurrent: 20, tempHp: 4 },
+		{ quiet: true },
+	);
+});

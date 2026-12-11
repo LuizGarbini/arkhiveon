@@ -67,6 +67,14 @@ describe("selectSheetHealth", () => {
 			healthMax: 38,
 		});
 		expect(readLinkedSheetHp(before, "agente")).toBeUndefined();
+		const temporary = selectLinkedSheetHpStamp(
+			characters.map((character) =>
+				character.id === "lyra" ? { ...character, tempHealth: 0 } : character,
+			),
+			ids,
+		);
+		expect(temporary).not.toBe(before);
+		expect(readLinkedSheetHp(temporary, "lyra")?.tempHealth).toBe(0);
 	});
 
 	it("ignores Ordem/CRIS and a token with no sheet", () => {

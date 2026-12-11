@@ -102,7 +102,9 @@ export function campaign3DTokens(
 					token.controlledBy.length > 0),
 		)
 		.map((token) => {
-			const linked = readLinkedSheetHp(linkedSheetHp, token.characterId);
+			const linked = token.hasIndependentSheet
+				? undefined
+				: readLinkedSheetHp(linkedSheetHp, token.characterId);
 			const hp = resolveTokenHp({
 				tokenHpCurrent: token.hpCurrent,
 				tokenHpMax: token.hpMax,
@@ -114,7 +116,7 @@ export function campaign3DTokens(
 					? {
 							current: Math.max(0, hp.current),
 							max: hp.max,
-							temporary: Math.max(0, token.tempHp ?? 0),
+							temporary: Math.max(0, linked?.tempHealth ?? token.tempHp ?? 0),
 							...(hp.fromSheet ? { fromSheet: true as const } : {}),
 						}
 					: undefined;

@@ -68,6 +68,7 @@ import {
 import { useVTTScene3DFog } from "./use-vtt-scene-3d-fog";
 import { useVTTScene3DRuler } from "./use-vtt-scene-3d-ruler";
 import { useVTTSceneDiscoveries } from "./use-vtt-scene-discoveries";
+import { VTTBoardHp, type WriteBoardToken } from "./vtt-board-hp";
 import { VTTInitiativeStrip } from "./vtt-initiative-strip";
 import { VTTPinnedRuler } from "./vtt-pinned-ruler";
 import { useVTTScene3DLightTool } from "./vtt-scene-3d-light-tool";
@@ -115,7 +116,7 @@ export function VTTScene3D({
 	authorName: string | null;
 	characterOwners: readonly VTTCharacterOwner[];
 	avatars: ReadonlyMap<string, string | null>;
-	onUpdateToken: (id: string, values: Partial<VTTToken>) => Promise<boolean>;
+	onUpdateToken: WriteBoardToken;
 	onBroadcastMove: (moves: DragMove[]) => void;
 	onBroadcastTemplate: (template: VTTSpellTemplate, placed: true) => void;
 	onBroadcastPing?: (ping: VTTPingEvent) => void;
@@ -885,8 +886,8 @@ export function VTTScene3D({
 					)}
 				</div>
 			) : tool === "select" && active ? (
-				<div className="absolute inset-x-3 bottom-[4.25rem] z-20 mx-auto flex w-fit max-w-full min-w-0 items-center gap-2 rounded-xl border border-border/70 bg-card/95 p-1.5 shadow-md backdrop-blur-md sm:gap-3">
-					<div className="min-w-0 px-1.5">
+				<div className="absolute inset-x-3 bottom-[4.25rem] z-20 mx-auto flex w-fit max-w-full min-w-0 flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card/95 p-1.5 shadow-md backdrop-blur-md sm:gap-3">
+					<div className="min-w-0 flex-1 basis-24 px-1.5">
 						<p className="truncate text-sm font-semibold">{active.name}</p>
 						{(conditions.visible.length > 0 || (active.elevation ?? 0) > 0) && (
 							<div className="my-1 flex flex-wrap items-center gap-1">
@@ -977,8 +978,16 @@ export function VTTScene3D({
 								</Button>
 							)}
 						</>
-					) : canAct ? (
+					) : canAct && activeToken ? (
 						<>
+							<VTTBoardHp
+								key={activeToken.id}
+								token={activeToken}
+								canManage={isGM || isCoGM}
+								userId={userId}
+								characterOwners={characterOwners}
+								onUpdateToken={onUpdateToken}
+							/>
 							<Button
 								type="button"
 								size="touch"

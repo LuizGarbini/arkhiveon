@@ -54,6 +54,7 @@ interface FailedHp {
 	amount: number;
 	label: string;
 	before: number;
+	plan?: HpActionPlan;
 }
 
 const STEPS = [-5, -1, 1, 5] as const;
@@ -263,6 +264,9 @@ export function SheetHp({
 	showMax,
 	temp = 0,
 	name,
+	compact = false,
+	readLive,
+	onWriteValues,
 	onChange,
 	onChangeMax,
 	onChangeHp,
@@ -274,6 +278,11 @@ export function SheetHp({
 	temp?: number;
 	/** Nome no título do painel (“Pontos de vida · Elara”). */
 	name?: string;
+	compact?: boolean;
+	/** Leitura da mesa quando o alvo pode sumir enquanto o painel está aberto. */
+	readLive?: () => HpValues | null;
+	/** Atualiza PV atuais e temporários juntos quando ambos estão no token. */
+	onWriteValues?: (patch: Partial<HpValues>, options?: HpSaveOptions) => Save;
 	onChange?: (next: number, options?: HpSaveOptions) => Save;
 	onChangeMax?: (next: number, options?: HpSaveOptions) => Save;
 	onChangeHp?: (
@@ -337,6 +346,14 @@ export function SheetHp({
 					: null;
 
 	const writeValues = async (to: HpValues, from: HpValues) => {
+		if (to.current === from.current && to.temp === from.temp) return;
+		if (onWriteValues) {
+			const patch: Partial<HpValues> = {};
+			if (to.current !== from.current) patch.current = to.current;
+			if (to.temp !== from.temp) patch.temp = to.temp;
+			await saveOrThrow(() => onWriteValues(patch, PANEL_SAVE));
+			return;
+		}
 		if (onChangeTempHp && to.temp !== from.temp) {
 			await saveOrThrow(() => onChangeTempHp(to.temp, PANEL_SAVE));
 		}
@@ -366,15 +383,26 @@ export function SheetHp({
 		plan: HpActionPlan,
 		label: string,
 		fromField: boolean,
+		original = plan,
 	) => {
 		if (pendingRef.current || plan.noop || !canEditCurrent) return;
+		if (readLive) {
+			const live = readLive();
+			if (
+				live?.current !== plan.before.current ||
+				live.temp !== plan.before.temp
+			) {
+				setNotice("Os PV mudaram. Confira o valor e tente de novo.");
+				return;
+			}
+		}
 		pendingRef.current = true;
 		setSaving(kind);
 		setFailed(null);
 		setNotice(null);
 		void writeValues(plan.after, plan.before)
 			.then(() => {
-				rememberApplied({ plan, label, at: Date.now() });
+				rememberApplied({ plan: original, label, at: Date.now() });
 				setLast(label);
 				if (fromField) setRaw("");
 			})
@@ -383,7 +411,8 @@ export function SheetHp({
 					action: plan.action,
 					amount: plan.amount,
 					label,
-					before: plan.before.current,
+					before: original.before.current,
+					plan: original,
 				});
 			})
 			.finally(() => {
@@ -404,7 +433,20 @@ export function SheetHp({
 	const undo = () => {
 		const entry = appliedRef.current;
 		if (!entry || pendingRef.current) return;
-		if (!canUndoHp(entry.plan, liveRef.current, Date.now() - entry.at)) {
+		const live = readLive ? readLive() : liveRef.current;
+		const resumed =
+			readLive &&
+			failed?.action === "undo" &&
+			live?.current === entry.plan.after.current &&
+			live.temp === entry.plan.before.temp;
+		if (
+			!live ||
+			!canUndoHp(
+				entry.plan,
+				resumed ? entry.plan.after : live,
+				Date.now() - entry.at,
+			)
+		) {
 			rememberApplied(null);
 			setNotice("O PV mudou depois; nada foi desfeito.");
 			showToast("info", {
@@ -418,7 +460,7 @@ export function SheetHp({
 		setSaving("undo");
 		setFailed(null);
 		setNotice(null);
-		void writeValues(entry.plan.before, entry.plan.after)
+		void writeValues(entry.plan.before, live)
 			.then(() => {
 				rememberApplied(null);
 				setLast(`${entry.label} desfeito`);
@@ -441,8 +483,27 @@ export function SheetHp({
 
 	const retry = () => {
 		if (!failed) return;
-		if (failed.action === "undo") undo();
-		else applyAction(failed.action, failed.amount, true);
+		if (failed.action === "undo") {
+			undo();
+			return;
+		}
+		const plan = failed.plan;
+		if (!readLive || !plan) {
+			applyAction(failed.action, failed.amount, true);
+			return;
+		}
+		const live = readLive();
+		if (
+			live &&
+			live.current === plan.before.current &&
+			(live.temp === plan.before.temp || live.temp === plan.after.temp)
+		) {
+			// Se a vida temporária já foi gravada, falta só a parte restante do mesmo ajuste.
+			run(failed.action, { ...plan, before: live }, failed.label, true, plan);
+			return;
+		}
+		setFailed(null);
+		setNotice("Os PV mudaram. Confira o valor e tente de novo.");
 	};
 
 	const resetDrafts = () => {
@@ -463,7 +524,7 @@ export function SheetHp({
 		// Fechou com o desfazer ainda valendo: ele segue no toast até o fim da janela.
 		const entry = appliedRef.current;
 		const left = entry ? HP_UNDO_MS - (Date.now() - entry.at) : 0;
-		if (entry && left > 500) {
+		if (!compact && entry && left > 500) {
 			showToast("info", {
 				title: `${entry.label} aplicado`,
 				description: `PV ${entry.plan.before.current} → ${hpTargetLabel(entry.plan.after.current, max, showMax)}`,
@@ -909,7 +970,9 @@ export function SheetHp({
 						<span className="min-w-0 flex-1 text-foreground">
 							{failed.action === "undo"
 								? "Não deu para desfazer. Confira a conexão."
-								: `Não foi salvo. O ${failed.label} não entrou e o PV continua em ${failed.before}.`}
+								: readLive
+									? "Não foi possível concluir o ajuste. Confira os PV antes de tentar de novo."
+									: `Não foi salvo. O ${failed.label} não entrou e o PV continua em ${failed.before}.`}
 						</span>
 						<Button
 							type="button"
@@ -994,12 +1057,87 @@ export function SheetHp({
 			{current}
 		</span>
 	);
-	const triggerLabel = `Pontos de vida: ${visibleHpLabel(current, max, showMax)}. Abrir dano e cura`;
+	const triggerLabel =
+		compact && name
+			? `Ajustar PV de ${name}`
+			: `Pontos de vida: ${visibleHpLabel(current, max, showMax)}. Abrir dano e cura`;
 	const triggerClass = cn(
 		numberClass,
 		"-mx-1.5 inline-flex min-h-9 cursor-pointer [@media(pointer:coarse)]:min-h-[44px] select-none items-center justify-center rounded-lg px-1.5 underline decoration-dotted decoration-1 decoration-muted-foreground/40 underline-offset-[4px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary [@media(hover:hover)]:hover:bg-muted [@media(hover:hover)]:hover:decoration-muted-foreground/70",
 		low ? "text-destructive" : "text-foreground",
 	);
+
+	const triggerBody = compact ? (
+		<>
+			PV{" "}
+			<span className="tabular-nums">
+				{visibleHpLabel(current, max, showMax)}
+			</span>
+		</>
+	) : (
+		animatedNumber
+	);
+	const classes = compact
+		? cn(
+				"inline-flex min-h-11 shrink-0 cursor-pointer select-none items-center gap-1.5 rounded-xl border border-border bg-card px-2.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98] [@media(hover:hover)]:hover:bg-muted",
+				low ? "text-destructive" : "text-foreground",
+			)
+		: triggerClass;
+	const trigger = !editable ? (
+		<span className={cn(numberClass, "text-foreground")}>{animatedNumber}</span>
+	) : isMobile ? (
+		<button
+			type="button"
+			aria-haspopup="dialog"
+			aria-expanded={open}
+			aria-label={triggerLabel}
+			onClick={() => changeOpen(true)}
+			className={classes}
+		>
+			{triggerBody}
+		</button>
+	) : (
+		<Popover open={open} onOpenChange={changeOpen}>
+			<PopoverTrigger
+				render={
+					<button type="button" aria-label={triggerLabel} className={classes} />
+				}
+			>
+				{triggerBody}
+			</PopoverTrigger>
+			<PopoverContent
+				align={compact ? "end" : "start"}
+				side={compact ? "top" : "bottom"}
+				sideOffset={8}
+				initialFocus={inputRef}
+				data-vtt-focus-scope="sheet"
+				className="w-[min(356px,calc(100vw-1.5rem))] gap-0 rounded-xl border-border bg-popover md:bg-popover md:backdrop-blur-none"
+			>
+				<p className="mb-2 text-sm font-semibold text-foreground">{title}</p>
+				{panel}
+			</PopoverContent>
+		</Popover>
+	);
+	const mobilePanel = isMobile && editable && (
+		<BottomSheet
+			open={open}
+			onOpenChange={changeOpen}
+			title={title}
+			className="backdrop-blur-none"
+			overlayClassName="bg-black/60 backdrop-blur-none"
+			data-vtt-focus-scope="sheet"
+		>
+			<div className="pb-2">{panel}</div>
+		</BottomSheet>
+	);
+
+	if (compact)
+		return (
+			<>
+				{trigger}
+				{mobilePanel}
+			</>
+		);
 
 	return (
 		<section
@@ -1018,49 +1156,7 @@ export function SheetHp({
 				Salvando…
 			</output>
 			<div className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1">
-				{!editable ? (
-					<span className={cn(numberClass, "text-foreground")}>
-						{animatedNumber}
-					</span>
-				) : isMobile ? (
-					<button
-						type="button"
-						aria-haspopup="dialog"
-						aria-expanded={open}
-						aria-label={triggerLabel}
-						onClick={() => changeOpen(true)}
-						className={triggerClass}
-					>
-						{animatedNumber}
-					</button>
-				) : (
-					<Popover open={open} onOpenChange={changeOpen}>
-						<PopoverTrigger
-							render={
-								<button
-									type="button"
-									aria-label={triggerLabel}
-									className={triggerClass}
-								/>
-							}
-						>
-							{animatedNumber}
-						</PopoverTrigger>
-						<PopoverContent
-							align="start"
-							side="bottom"
-							sideOffset={8}
-							initialFocus={inputRef}
-							data-vtt-focus-scope="sheet"
-							className="w-[356px] gap-0 rounded-xl border-border bg-popover md:bg-popover md:backdrop-blur-none"
-						>
-							<p className="mb-2 text-sm font-semibold text-foreground">
-								{title}
-							</p>
-							{panel}
-						</PopoverContent>
-					</Popover>
-				)}
+				{trigger}
 				{showMax ? (
 					<span className="font-mono text-sm text-muted-foreground tabular-nums">
 						/ {max}
@@ -1113,18 +1209,7 @@ export function SheetHp({
 				</p>
 			) : null}
 
-			{isMobile && editable ? (
-				<BottomSheet
-					open={open}
-					onOpenChange={changeOpen}
-					title={title}
-					className="backdrop-blur-none"
-					overlayClassName="bg-black/60 backdrop-blur-none"
-					data-vtt-focus-scope="sheet"
-				>
-					<div className="pb-2">{panel}</div>
-				</BottomSheet>
-			) : null}
+			{mobilePanel}
 		</section>
 	);
 }
