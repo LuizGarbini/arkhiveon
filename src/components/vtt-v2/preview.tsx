@@ -94,11 +94,14 @@ import {
 	type Tiles,
 	tileAt,
 } from "./studio-model";
+import { findStudioRoom } from "./studio-room-furnishing";
+import { StudioRoomFurnishingDialog } from "./studio-room-furnishing-dialog";
 import "./studio.css";
 
 type Tool =
 	| { type: "select" }
 	| { type: "finish-area" }
+	| { type: "furnish" }
 	| { type: "door" }
 	| { type: "paint"; brush: Brush }
 	| { type: "effect"; id: EffectKind }
@@ -194,6 +197,8 @@ function MapStudio() {
 	const [tool, setTool] = useState<Tool>(selectTool);
 	const [panel, setPanel] = useState<"layers" | "assets">("layers");
 	const [showFinish, setShowFinish] = useState(false);
+	const [roomToFurnish, setRoomToFurnish] =
+		useState<ReturnType<typeof findStudioRoom>>(null);
 	const [showSize, setShowSize] = useState(false);
 	const [selected, setSelected] = useState<string | null>(null);
 	const [history, setHistory] = useState<StudioMap[]>([]);
@@ -323,34 +328,38 @@ function MapStudio() {
 	const boardRatio = map.aspectRatio ?? map.width / map.height;
 	const currentTitle = player
 		? "Visão de jogador"
-		: tool.type === "paint"
-			? brushLabel(tool.brush)
-			: tool.type === "effect"
-				? EFFECTS[tool.id].label
-				: tool.type === "door"
-					? "Vincular local"
-					: activeAsset
-						? activeAsset.name
-						: "";
+		: tool.type === "furnish"
+			? "Mobiliar sala"
+			: tool.type === "paint"
+				? brushLabel(tool.brush)
+				: tool.type === "effect"
+					? EFFECTS[tool.id].label
+					: tool.type === "door"
+						? "Vincular local"
+						: activeAsset
+							? activeAsset.name
+							: "";
 	const instruction = player
 		? "Clique ou use as setas para mover o token de teste."
-		: tool.type === "finish-area"
-			? draft.length === 0
-				? "Marque o primeiro canto da área."
-				: "Marque o canto oposto para variar o acabamento."
-			: tool.type === "paint"
-				? tool.brush === "room"
-					? "Arraste para desenhar a sala. Um toque cria uma sala pequena."
-					: "Clique ou arraste para pintar as casas."
-				: isRegion
-					? "Marque pelo menos três pontos para delimitar a área do efeito."
-					: tool.type === "effect"
-						? "Clique no ponto do mapa onde quer instalar a arandela."
-						: tool.type === "door"
-							? "Marque a entrada no mapa e escolha o destino."
-							: activeAsset
-								? "Clique no mapa para posicionar. Esc termina a colocação."
-								: "";
+		: tool.type === "furnish"
+			? "Escolha o piso de uma sala delimitada por paredes e portas."
+			: tool.type === "finish-area"
+				? draft.length === 0
+					? "Marque o primeiro canto da área."
+					: "Marque o canto oposto para variar o acabamento."
+				: tool.type === "paint"
+					? tool.brush === "room"
+						? "Arraste para desenhar a sala. Um toque cria uma sala pequena."
+						: "Clique ou arraste para pintar as casas."
+					: isRegion
+						? "Marque pelo menos três pontos para delimitar a área do efeito."
+						: tool.type === "effect"
+							? "Clique no ponto do mapa onde quer instalar a arandela."
+							: tool.type === "door"
+								? "Marque a entrada no mapa e escolha o destino."
+								: activeAsset
+									? "Clique no mapa para posicionar. Esc termina a colocação."
+									: "";
 	const saveText = {
 		idle: "Rascunho de exemplo",
 		saving: "Salvando…",
@@ -416,6 +425,7 @@ function MapStudio() {
 		}
 		setMap(next);
 		setSelected(null);
+		setNotice("");
 		persist(next);
 	}
 
@@ -444,6 +454,7 @@ function MapStudio() {
 		setPanel("layers");
 		setShowNew(false);
 		setShowFinish(false);
+		setRoomToFurnish(null);
 		setNotice("");
 		chooseTool(selectTool);
 		if (store) persist(next);
@@ -727,6 +738,18 @@ function MapStudio() {
 	function pick(point: Point) {
 		if (player) {
 			movePlayerPreview(point);
+			return;
+		}
+		if (tool.type === "furnish") {
+			const room = findStudioRoom(map, tileAt(point, map));
+			if (!room) {
+				setNotice(
+					"Escolha uma sala com piso de pedra ou madeira, pelo menos 3 × 3 casas e contorno de paredes ou portas.",
+				);
+				return;
+			}
+			setNotice("");
+			setRoomToFurnish(room);
 			return;
 		}
 		if (tool.type === "finish-area" && map.finish) {
@@ -1285,6 +1308,26 @@ function MapStudio() {
 						<button
 							type="button"
 							className="studio-tool"
+							aria-pressed={tool.type === "furnish"}
+							disabled={
+								Boolean(guide) ||
+								!Object.values(map.tiles).some(
+									(tile) => tile === "floor" || tile === "wood",
+								)
+							}
+							onClick={() => {
+								chooseTool(
+									tool.type === "furnish" ? selectTool : { type: "furnish" },
+								);
+								setNotice("");
+								focusGuideTarget(".studio-board", true);
+							}}
+						>
+							Mobiliar sala
+						</button>
+						<button
+							type="button"
+							className="studio-tool"
 							data-guide-highlight={
 								guideStep === "objects" && panel !== "assets" && !activeAsset
 									? "control"
@@ -1655,6 +1698,24 @@ function MapStudio() {
 					);
 				}}
 			/>
+			{roomToFurnish && (
+				<StudioRoomFurnishingDialog
+					map={map}
+					room={roomToFurnish}
+					onClose={() => {
+						setRoomToFurnish(null);
+						focusGuideTarget(".studio-board", true);
+					}}
+					onApply={(next) => {
+						change(next);
+						setRoomToFurnish(null);
+						setNotice(
+							"Sala mobiliada. Você pode mover os objetos ou desfazer.",
+						);
+						focusGuideTarget(".studio-board", true);
+					}}
+				/>
+			)}
 			<DoorDialog
 				guided={guideStep === "doors"}
 				open={doorPoint !== null}

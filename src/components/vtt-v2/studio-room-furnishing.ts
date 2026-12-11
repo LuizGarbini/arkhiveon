@@ -1,0 +1,284 @@
+import { harborRandom } from "./harbor-layout";
+import { EFFECTS } from "./scene-preview";
+import { ASSETS, type AssetId } from "./studio-assets";
+import { type Cell, type StudioMap, type Tiles, tileAt } from "./studio-model";
+
+export const ROOM_FURNISHINGS = {
+	crypt: {
+		label: "Cripta",
+		assets: ["sarcophagus", "altar", "pillar", "rocks"],
+	},
+	guard: {
+		label: "Sala da guarda",
+		assets: ["weapon-rack", "workbench", "barrels", "chest"],
+	},
+	vault: {
+		label: "Tesouraria",
+		assets: ["chest", "barrels", "pillar", "chest"],
+	},
+} as const satisfies Record<
+	string,
+	{ label: string; assets: readonly AssetId[] }
+>;
+export type RoomFurnishing = keyof typeof ROOM_FURNISHINGS;
+
+const directions = [
+	{ col: 1, row: 0 },
+	{ col: 0, row: 1 },
+	{ col: -1, row: 0 },
+	{ col: 0, row: -1 },
+] as const;
+const keyOf = ({ col, row }: Cell) => `${col},${row}`;
+const shift = (cell: Cell, toward: Cell) => ({
+	col: cell.col + toward.col,
+	row: cell.row + toward.row,
+});
+const indoor = (tile: Tiles[string] | undefined) =>
+	tile === "floor" || tile === "wood";
+
+export function findStudioRoom(map: StudioMap, start: Cell) {
+	if (!indoor(map.tiles[keyOf(start)])) return null;
+
+	const cells = [start];
+	const inside = new Set([keyOf(start)]);
+	const entrances = new Set<string>();
+	const edges: { cell: Cell; wall: Cell; side: number }[] = [];
+	let left = start.col;
+	let right = start.col;
+	let top = start.row;
+	let bottom = start.row;
+	for (let index = 0; index < cells.length; index++) {
+		const cell = cells[index];
+		left = Math.min(left, cell.col);
+		right = Math.max(right, cell.col);
+		top = Math.min(top, cell.row);
+		bottom = Math.max(bottom, cell.row);
+		for (const [side, direction] of directions.entries()) {
+			const neighbor = shift(cell, direction);
+			const neighborKey = keyOf(neighbor);
+			if (inside.has(neighborKey)) continue;
+			if (
+				neighbor.col < 0 ||
+				neighbor.col >= map.width ||
+				neighbor.row < 0 ||
+				neighbor.row >= map.height
+			)
+				return null;
+			const tile = map.tiles[neighborKey];
+			if (tile === "wall") edges.push({ cell, wall: neighbor, side });
+			else if (tile === "door") entrances.add(keyOf(cell));
+			else if (indoor(tile)) {
+				cells.push(neighbor);
+				inside.add(neighborKey);
+			} else return null;
+		}
+	}
+	if (cells.length < 9 || right - left < 2 || bottom - top < 2) return null;
+	return { cells, inside, entrances, edges, left, right, top, bottom };
+}
+
+type Room = NonNullable<ReturnType<typeof findStudioRoom>>;
+type FloorPoint = { x: number; y: number };
+
+function footprint(point: FloorPoint, radius: number) {
+	const cells: string[] = [];
+	for (
+		let row = Math.floor(point.y - radius);
+		row <= Math.floor(point.y + radius);
+		row++
+	) {
+		for (
+			let col = Math.floor(point.x - radius);
+			col <= Math.floor(point.x + radius);
+			col++
+		)
+			cells.push(keyOf({ col, row }));
+	}
+	return cells;
+}
+
+function walk(room: Room, blocked: ReadonlySet<string>, start: Cell) {
+	if (blocked.has(keyOf(start))) return new Set<string>();
+	const seen = new Set([keyOf(start)]);
+	const queue = [start];
+	for (let index = 0; index < queue.length; index++) {
+		for (const direction of directions) {
+			const cell = shift(queue[index], direction);
+			const key = keyOf(cell);
+			if (seen.has(key) || blocked.has(key) || !room.inside.has(key)) continue;
+			seen.add(key);
+			queue.push(cell);
+		}
+	}
+	return seen;
+}
+
+export function furnishStudioRoom(
+	map: StudioMap,
+	room: Room,
+	theme: RoomFurnishing,
+	seed: number,
+) {
+	const random = harborRandom(seed);
+	const prefix = `furnished-${room.left}-${room.top}-${room.right}-${room.bottom}`;
+	const props: StudioMap["props"] = [];
+	const effects: StudioMap["effects"] = [];
+	const occupied = new Set(
+		map.props
+			.filter(
+				({ layer, point, size }) =>
+					layer === "objects" &&
+					Number.isFinite(point.x) &&
+					Number.isFinite(point.y) &&
+					Number.isFinite(size) &&
+					size > 0,
+			)
+			.flatMap(({ point, size }) =>
+				footprint(
+					{ x: point.x * map.width, y: point.y * map.height },
+					Math.min(size * 0.5, Math.max(map.width, map.height)),
+				),
+			),
+	);
+	const reserved = new Set([...room.entrances, keyOf(tileAt(map.token, map))]);
+	for (const door of map.doors ?? [])
+		reserved.add(keyOf(tileAt(door.point, map)));
+	const anchor =
+		room.cells.find(
+			(cell) => room.entrances.has(keyOf(cell)) && !occupied.has(keyOf(cell)),
+		) ?? room.cells.find((cell) => !occupied.has(keyOf(cell)));
+	if (anchor) reserved.add(keyOf(anchor));
+	const open = anchor ? walk(room, occupied, anchor) : new Set<string>();
+	const edges = [...room.edges]
+		.sort(
+			(a, b) =>
+				a.cell.row - b.cell.row || a.cell.col - b.cell.col || a.side - b.side,
+		)
+		.map((edge) => ({ ...edge, score: random() }))
+		.sort((a, b) => a.score - b.score);
+	const pointOf = ({ x, y }: FloorPoint) => ({
+		x: x / map.width,
+		y: y / map.height,
+	});
+
+	for (const [index, kind] of ROOM_FURNISHINGS[theme].assets.entries()) {
+		const id = `${prefix}-object-${index}`;
+		if (!anchor || map.props.some((prop) => prop.id === id)) continue;
+		if (index >= 2 && room.cells.length < 25) break;
+		const asset = ASSETS.find(({ id: candidate }) => candidate === kind);
+		if (!asset) continue;
+		const size = Math.min(
+			asset.size,
+			room.cells.length < 16 ? 1.2 : index === 0 ? 1.8 : 1.55,
+		);
+		for (const { cell, side } of edges) {
+			const direction = directions[side];
+			const point = {
+				x: cell.col + 0.5 - direction.col * Math.max(0, size / 2 - 0.48),
+				y: cell.row + 0.5 - direction.row * Math.max(0, size / 2 - 0.48),
+			};
+			const cover = footprint(point, size / 2);
+			if (
+				cover.some(
+					(key) =>
+						!room.inside.has(key) || reserved.has(key) || occupied.has(key),
+				)
+			)
+				continue;
+			const blocked = new Set([...occupied, ...cover]);
+			const accessible = walk(room, blocked, anchor);
+			if ([...open].some((key) => !blocked.has(key) && !accessible.has(key)))
+				continue;
+			for (const key of cover) occupied.add(key);
+			props.push({
+				id,
+				name: asset.name,
+				asset: kind,
+				point: pointOf(point),
+				size,
+				angle: ((side + 1) * 90) % 360,
+				layer: "objects",
+				audience: "everyone",
+				visible: true,
+			});
+			break;
+		}
+	}
+
+	const lamps = map.effects
+		.filter(({ kind }) => kind === "lantern")
+		.flatMap(({ points }) => points);
+	const lightSides = new Set<number>();
+	for (const { cell, wall, side } of edges) {
+		const id = `${prefix}-light-${lightSides.size}`;
+		if (map.effects.some((effect) => effect.id === id)) break;
+		if (lightSides.has(side) || room.entrances.has(keyOf(cell))) continue;
+		const point = pointOf({
+			x: (cell.col + wall.col) / 2 + 0.5,
+			y: (cell.row + wall.row) / 2 + 0.5,
+		});
+		if (
+			lamps.some(
+				(lamp) =>
+					Math.hypot(
+						(lamp.x - point.x) * map.width,
+						(lamp.y - point.y) * map.height,
+					) < 2.6,
+			)
+		)
+			continue;
+		effects.push({
+			id,
+			kind: "lantern",
+			name: EFFECTS.lantern.label,
+			points: [point],
+			layer: "objects",
+			audience: "everyone",
+			visible: true,
+			intensity: 54,
+			speed: 42,
+		});
+		lamps.push(point);
+		lightSides.add(side);
+		if (lightSides.size === (room.cells.length >= 25 ? 2 : 1)) break;
+	}
+
+	return { props, effects };
+}
+
+export function roomFurnishingPreview(map: StudioMap, room: Room): StudioMap {
+	const left = Math.max(0, room.left - 1);
+	const top = Math.max(0, room.top - 1);
+	const width = Math.min(map.width - left, room.right - left + 2);
+	const height = Math.min(map.height - top, room.bottom - top + 2);
+	const tiles: Tiles = {};
+	for (let row = 0; row < height; row++) {
+		for (let col = 0; col < width; col++) {
+			const tile = map.tiles[`${col + left},${row + top}`];
+			if (tile) tiles[`${col},${row}`] = tile;
+		}
+	}
+	const project = (point: FloorPoint) => ({
+		x: (point.x * map.width - left) / width,
+		y: (point.y * map.height - top) / height,
+	});
+	const inside = (point: FloorPoint) =>
+		point.x >= 0 && point.x <= 1 && point.y >= 0 && point.y <= 1;
+	return {
+		...map,
+		width,
+		height,
+		tiles,
+		background: undefined,
+		finish: undefined,
+		grid: false,
+		layers: { ground: true, objects: true, overhead: map.layers.overhead },
+		props: map.props
+			.map((item) => ({ ...item, point: project(item.point) }))
+			.filter(({ point }) => inside(point)),
+		effects: map.effects
+			.filter(({ kind }) => kind === "lantern")
+			.map((item) => ({ ...item, points: item.points.map(project) }))
+			.filter(({ points }) => points.length === 1 && inside(points[0])),
+	};
+}
