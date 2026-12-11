@@ -183,6 +183,18 @@ export function subscribeSceneDiscoveries(
 			},
 			refresh,
 		);
+	if (!staff) {
+		channel.on(
+			"postgres_changes",
+			{
+				event: "*",
+				schema: "public",
+				table: "vtt_fog_states",
+				filter: `scene_id=eq.${sceneId}`,
+			},
+			refresh,
+		);
+	}
 	if (!staff && tokenId) {
 		channel.on(
 			"postgres_changes",

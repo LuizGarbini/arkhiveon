@@ -270,15 +270,12 @@ export function VTTScene3D({
 	const conditions = summarizeConditions(active?.conditions, 2);
 	const activeToken = active && tokens.find((token) => token.id === active.id);
 	const discoveries = useVTTSceneDiscoveries({
-		enabled:
-			discoveriesEnabled &&
-			!previewing &&
-			Boolean(userId) &&
-			(!scene.fogEnabled || isGM || isCoGM),
+		enabled: discoveriesEnabled && !previewing && Boolean(userId),
 		scene,
 		staff: isGM || isCoGM,
 		token: activeToken,
 		walls,
+		fogPaths: fog?.paths,
 		selectTool: tool === "select",
 	});
 	const canAct =

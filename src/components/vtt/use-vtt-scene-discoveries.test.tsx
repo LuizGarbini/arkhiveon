@@ -10,7 +10,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { PlayerDiscovery } from "@/lib/vtt/discovery-sync";
-import type { VTTScene, VTTToken } from "@/lib/vtt/types";
+import type { VTTFogPath, VTTScene, VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { useVTTSceneDiscoveries } from "./use-vtt-scene-discoveries";
 import { VTTPlanDiscoveries } from "./vtt-plan-discoveries";
@@ -90,10 +90,12 @@ function Board({
 	staff = false,
 	actor = token,
 	map = scene,
+	fogPaths,
 }: {
 	staff?: boolean;
 	actor?: VTTToken;
 	map?: VTTScene;
+	fogPaths?: readonly VTTFogPath[];
 }) {
 	const discovery = useVTTSceneDiscoveries({
 		enabled: true,
@@ -101,6 +103,7 @@ function Board({
 		staff,
 		token: actor,
 		walls: NO_WALLS,
+		fogPaths,
 		selectTool: true,
 	});
 	return (
@@ -293,4 +296,40 @@ it("projeta a pista do jogador na planta e esconde o marcador que sai da tela", 
 		cleanup();
 		useVTTStore.setState(original);
 	}
+});
+
+it("retira a pista e bloqueia o teste assim que o mestre cobre a área", async () => {
+	const fogScene = { ...scene, fogEnabled: true };
+	const reveal: VTTFogPath = {
+		id: "open",
+		type: "rect",
+		mode: "reveal",
+		x: 480,
+		y: 480,
+		width: 90,
+		height: 90,
+	};
+	const hide: VTTFogPath = {
+		id: "closed",
+		type: "circle",
+		mode: "hide",
+		x: 500,
+		y: 520,
+		radius: 15,
+	};
+	api.player.mockResolvedValue([entry]);
+	const { rerender } = render(<Board map={fogScene} fogPaths={[]} />);
+	await waitFor(() => expect(api.player).toHaveBeenCalled());
+	expect(screen.queryByRole("button", { name: /Inspecionar Baú/ })).toBeNull();
+	rerender(<Board map={fogScene} fogPaths={[reveal]} />);
+	fireEvent.click(
+		await screen.findByRole("button", { name: /Inspecionar Baú/ }),
+	);
+	expect(screen.getByRole("dialog", { name: "Baú" })).toBeTruthy();
+	rerender(<Board map={fogScene} fogPaths={[reveal, hide]} />);
+	expect(screen.queryByRole("button", { name: /Inspecionar Baú/ })).toBeNull();
+	const roll = screen.getByRole("button", {
+		name: "Rolar d20",
+	}) as HTMLButtonElement;
+	expect(roll.disabled).toBe(true);
 });

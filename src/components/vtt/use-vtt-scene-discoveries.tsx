@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/dialog";
 import { ASSETS } from "@/components/vtt-v2/studio-assets";
 import type { StudioDiscoveryMarker } from "@/components/vtt-v2/studio-discovery";
+import { studioPaintedFogCoverage } from "@/components/vtt-v2/studio-fog-mask";
 import {
 	isMissingDiscoveries,
 	loadPlayerDiscoveries,
@@ -17,7 +18,7 @@ import {
 	type SceneDiscoveryRow,
 	subscribeSceneDiscoveries,
 } from "@/lib/vtt/discovery-sync";
-import type { VTTScene, VTTToken } from "@/lib/vtt/types";
+import type { VTTFogPath, VTTScene, VTTToken } from "@/lib/vtt/types";
 import type { VTTWall, WallPoint } from "@/lib/vtt/walls";
 import { DiscoveryEditor, type EditorState } from "./vtt-discovery-editor";
 import { DiscoveryInspection } from "./vtt-discovery-inspection";
@@ -27,6 +28,8 @@ type ReadState = {
 	player: PlayerDiscovery[];
 	tokenKey: string;
 	walls?: readonly VTTWall[];
+	fogPaths?: readonly VTTFogPath[];
+	fogEnabled: boolean;
 	status: "ready" | "missing" | "error";
 	version: number;
 };
@@ -37,6 +40,7 @@ export function useVTTSceneDiscoveries({
 	staff,
 	token,
 	walls,
+	fogPaths,
 	selectTool,
 }: {
 	enabled: boolean;
@@ -44,6 +48,7 @@ export function useVTTSceneDiscoveries({
 	staff: boolean;
 	token?: VTTToken;
 	walls: readonly VTTWall[];
+	fogPaths?: readonly VTTFogPath[];
 	selectTool: boolean;
 }) {
 	const [version, setVersion] = useState(0);
@@ -55,6 +60,12 @@ export function useVTTSceneDiscoveries({
 	const tokenId = staff ? undefined : token?.id;
 	const tokenKey = tokenId ? `${tokenId}:${token?.x}:${token?.y}` : "";
 	const relevantWalls = staff ? undefined : walls;
+	const fogEnabled = !staff && scene.fogEnabled;
+	const relevantFog = fogEnabled ? fogPaths : undefined;
+	const covered = useMemo(
+		() => (fogEnabled ? studioPaintedFogCoverage(relevantFog ?? []) : null),
+		[fogEnabled, relevantFog],
+	);
 	const refresh = useCallback(() => setVersion((count) => count + 1), []);
 	const sceneId = scene.id;
 
@@ -83,6 +94,8 @@ export function useVTTSceneDiscoveries({
 							version,
 							tokenKey,
 							walls: relevantWalls,
+							fogPaths: relevantFog,
+							fogEnabled,
 						});
 				}
 				void load().catch((error) => {
@@ -94,6 +107,8 @@ export function useVTTSceneDiscoveries({
 							version,
 							tokenKey,
 							walls: relevantWalls,
+							fogPaths: relevantFog,
+							fogEnabled,
 						});
 				});
 			},
@@ -103,7 +118,17 @@ export function useVTTSceneDiscoveries({
 			clearTimeout(timer);
 			controller.abort();
 		};
-	}, [enabled, sceneId, staff, tokenId, tokenKey, relevantWalls, version]);
+	}, [
+		enabled,
+		sceneId,
+		staff,
+		tokenId,
+		tokenKey,
+		relevantWalls,
+		fogEnabled,
+		relevantFog,
+		version,
+	]);
 
 	useEffect(() => {
 		if (!placing) return;
@@ -124,17 +149,17 @@ export function useVTTSceneDiscoveries({
 		selectTool &&
 		data.version === version &&
 		data.tokenKey === tokenKey &&
-		data.walls === relevantWalls;
+		data.walls === relevantWalls &&
+		data.fogPaths === relevantFog &&
+		data.fogEnabled === fogEnabled;
+	const worldPoint = ({ x, y }: WallPoint) => ({ x: x * width, y: y * height });
 	const markers: StudioDiscoveryMarker[] = available
 		? savedPlayer.flatMap((entry) =>
-				entry.position && !entry.card
+				entry.position && !entry.card && !covered?.(worldPoint(entry.position))
 					? [
 							{
 								id: entry.id,
-								point: {
-									x: entry.position.x * width,
-									y: entry.position.y * height,
-								},
+								point: worldPoint(entry.position),
 								label: `Inspecionar ${entry.label}`,
 								onInspect: () => setInspection(entry),
 							},
@@ -302,7 +327,11 @@ export function useVTTSceneDiscoveries({
 					<DiscoveryInspection
 						key={inspection.id}
 						sceneId={sceneId}
-						tokenId={tokenId}
+						tokenId={
+							inspection.position && covered?.(worldPoint(inspection.position))
+								? undefined
+								: tokenId
+						}
 						entry={inspection}
 						onClose={() => setInspection(null)}
 						onResolved={refresh}

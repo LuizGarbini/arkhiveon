@@ -15,16 +15,18 @@ export function VTTPlanDiscoveries({
 	const staff = useVTTStore((view) => view.isGM || view.isCoGM);
 	const viewport = useVTTStore((view) => view.viewport);
 	const walls = useVTTStore((view) => view.walls);
+	const fogPaths = useVTTStore((view) => view.fogPaths);
 	const selectTool = useVTTStore((view) => view.activeTool === "select");
 	const token = useVTTStore((view) =>
 		view.tokens.find(({ id }) => id === view.selectedTokenIds[0]),
 	);
 	const discovery = useVTTSceneDiscoveries({
-		enabled: staff || !scene.fogEnabled,
+		enabled: true,
 		scene,
 		staff,
 		token,
 		walls,
+		fogPaths,
 		selectTool,
 	});
 	const { place, isPlacing } = discovery;
