@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {
+	act,
 	cleanup,
 	fireEvent,
 	render,
@@ -10,12 +11,22 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { VTTScene } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { useVTTScenePassages } from "./use-vtt-scene-passages";
+import type { PassageActivate } from "./vtt-passage-arrival";
 
-const api = vi.hoisted(() => ({ list: vi.fn(), insert: vi.fn() }));
+const api = vi.hoisted(() => ({
+	list: vi.fn(),
+	insert: vi.fn(),
+	arrivals: vi.fn(),
+}));
 vi.mock("@/lib/supabase", () => ({
 	getSupabase: () => ({
 		from: () => ({
-			select: () => ({ eq: () => ({ order: api.list }) }),
+			select: () => ({
+				eq: () => ({
+					order: api.list,
+					eq: () => ({ order: () => ({ abortSignal: api.arrivals }) }),
+				}),
+			}),
 			insert: api.insert,
 		}),
 	}),
@@ -44,15 +55,12 @@ const exterior: VTTScene = {
 const interior: VTTScene = {
 	...exterior,
 	id: "taverna",
+	mapImageUrl: "/taverna.webp",
 	name: "Taverna por dentro",
 	isActive: false,
 };
 
-function PassageBoard({
-	activate,
-}: {
-	activate?: (id: string) => Promise<void>;
-}) {
+function PassageBoard({ activate }: { activate?: PassageActivate }) {
 	const passage = useVTTScenePassages(exterior, activate, true);
 	return (
 		<>
@@ -72,6 +80,7 @@ function PassageBoard({
 
 beforeEach(() => {
 	useVTTStore.getState().setScenes([exterior, interior]);
+	api.arrivals.mockResolvedValue({ data: [], error: null });
 	api.list.mockResolvedValue({
 		data: [
 			{
@@ -105,7 +114,7 @@ it("projeta a passagem na escala da cena e pede confirmação antes de publicar"
 	expect(activate).not.toHaveBeenCalled();
 
 	fireEvent.click(screen.getByRole("button", { name: "Levar a mesa" }));
-	expect(activate).toHaveBeenCalledExactlyOnceWith(interior.id);
+	expect(activate).toHaveBeenCalledExactlyOnceWith(interior.id, undefined);
 	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
 
@@ -147,4 +156,66 @@ it("salva a entrada em coordenadas proporcionais ao mapa", async () => {
 	expect(
 		await screen.findByRole("button", { name: "Entrada lateral 500,520" }),
 	).toBeTruthy();
+});
+
+it("leva a câmera à porta escolhida quando o destino tem mais de uma entrada", async () => {
+	const activate = vi.fn().mockResolvedValue(undefined);
+	api.arrivals.mockResolvedValue({
+		data: [
+			{ id: "fundos", label: "Porta dos fundos", x_ratio: 0.71, y_ratio: 0.2 },
+			{
+				id: "principal",
+				label: "Porta principal",
+				x_ratio: 0.33,
+				y_ratio: 0.8,
+			},
+		],
+		error: null,
+	});
+	render(<PassageBoard activate={activate} />);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Entrar na taverna 500,520" }),
+	);
+	fireEvent.click(
+		await screen.findByRole("combobox", { name: "Entrada marcada" }),
+	);
+	const option = await screen.findByRole("option", {
+		name: "Porta dos fundos",
+	});
+	await act(async () => {
+		fireEvent.mouseMove(option);
+	});
+	await act(async () => {
+		fireEvent.click(option);
+	});
+	expect(
+		screen.getByRole("combobox", { name: "Entrada marcada" }).textContent,
+	).toContain("Porta dos fundos");
+	fireEvent.click(screen.getByRole("button", { name: "Levar a mesa" }));
+	expect(activate).toHaveBeenCalledExactlyOnceWith(interior.id, {
+		x: 0.71,
+		y: 0.2,
+	});
+	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+it("usa o ponto clicado na planta com coordenadas relativas à prévia", async () => {
+	const activate = vi.fn().mockResolvedValue(undefined);
+	render(<PassageBoard activate={activate} />);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Entrar na taverna 500,520" }),
+	);
+	const map = screen.getByRole("button", {
+		name: "Marcar a chegada na prévia do mapa",
+	});
+	vi.spyOn(map, "getBoundingClientRect").mockReturnValue(
+		new DOMRect(20, 40, 200, 100),
+	);
+	fireEvent.click(map, { detail: 1, clientX: 170, clientY: 65 });
+	fireEvent.click(screen.getByRole("button", { name: "Levar a mesa" }));
+	expect(activate).toHaveBeenCalledExactlyOnceWith(interior.id, {
+		x: 0.75,
+		y: 0.25,
+	});
+	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });

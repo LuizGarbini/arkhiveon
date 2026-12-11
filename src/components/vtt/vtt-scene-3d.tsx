@@ -72,6 +72,7 @@ import { useVTTScenePassages } from "./use-vtt-scene-passages";
 import { VTTBoardAttacks } from "./vtt-board-attacks";
 import { VTTBoardHp, type WriteBoardToken } from "./vtt-board-hp";
 import { VTTInitiativeStrip } from "./vtt-initiative-strip";
+import type { PassageActivate } from "./vtt-passage-arrival";
 import { VTTPinnedRuler } from "./vtt-pinned-ruler";
 import { useVTTScene3DLightTool } from "./vtt-scene-3d-light-tool";
 
@@ -130,7 +131,7 @@ export function VTTScene3D({
 	discoveriesEnabled?: boolean;
 	previewPlayer?: boolean;
 	cameraMode?: StudioCameraMode;
-	onActivateScene?: (id: string) => Promise<void>;
+	onActivateScene?: PassageActivate;
 	arrivalFocus?: WallPoint;
 }) {
 	const measurePointer = useVTTScene3DRuler(scene, onBroadcastRuler);

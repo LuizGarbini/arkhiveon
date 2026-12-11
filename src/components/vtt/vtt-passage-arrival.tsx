@@ -1,0 +1,227 @@
+import { useEffect, useId, useState } from "react";
+import { Button } from "@/components/ui/button";
+import {
+	SelectContent,
+	SelectItem,
+	SelectRoot,
+	SelectTrigger,
+	SelectValue,
+} from "@/components/ui/select";
+import { getSupabase } from "@/lib/supabase";
+import type { VTTScene } from "@/lib/vtt/types";
+import type { WallPoint } from "@/lib/vtt/walls";
+
+const movement = {
+	ArrowLeft: { x: -0.05, y: 0 },
+	ArrowRight: { x: 0.05, y: 0 },
+	ArrowUp: { x: 0, y: -0.05 },
+	ArrowDown: { x: 0, y: 0.05 },
+};
+
+function unit(value: number) {
+	return Math.max(0, Math.min(1, value));
+}
+
+type Entry = {
+	id: string;
+	label: string;
+	x_ratio: number;
+	y_ratio: number;
+};
+type Arrival = "auto" | "overview" | { point: WallPoint; entryId?: string };
+export type PassageActivate = (
+	sceneId: string,
+	arrival?: WallPoint,
+) => Promise<void>;
+
+export function VTTPassageArrival({
+	sourceId,
+	scene,
+	busy,
+	onRemove,
+	onConfirm,
+}: {
+	sourceId: string;
+	scene?: VTTScene;
+	busy: boolean;
+	onRemove: () => void;
+	onConfirm: (point?: WallPoint) => void;
+}) {
+	const [entries, setEntries] = useState<Entry[]>();
+	const [arrival, setArrival] = useState<Arrival>("auto");
+	const id = useId();
+	const sceneId = scene?.mapImageUrl ? scene.id : undefined;
+
+	useEffect(() => {
+		const client = getSupabase();
+		if (!client || !sceneId) return;
+		const controller = new AbortController();
+		const load = async () => {
+			try {
+				const { data, error } = await client
+					.from("vtt_scene_passages")
+					.select("id, label, x_ratio, y_ratio")
+					.eq("scene_id", sceneId)
+					.eq("destination_scene_id", sourceId)
+					.order("label")
+					.abortSignal(controller.signal);
+				if (!controller.signal.aborted) setEntries(error ? [] : data);
+			} catch {
+				if (!controller.signal.aborted) setEntries([]);
+			}
+		};
+		void load();
+		return () => controller.abort();
+	}, [sceneId, sourceId]);
+
+	const automatic = entries?.length === 1 ? entries[0] : undefined;
+	const point =
+		typeof arrival === "object"
+			? arrival.point
+			: arrival === "auto" && automatic
+				? { x: automatic.x_ratio, y: automatic.y_ratio }
+				: undefined;
+	const selected =
+		typeof arrival === "object"
+			? (arrival.entryId ?? "map")
+			: arrival === "auto"
+				? (automatic?.id ?? "overview")
+				: "overview";
+
+	return (
+		<div className="space-y-4">
+			{scene && (
+				<div className="space-y-3 rounded-xl border border-border/70 bg-background/40 p-3">
+					<div className="space-y-1">
+						<p className="text-sm font-medium">Chegada no mapa</p>
+						<p className="text-sm text-muted-foreground">
+							{scene.mapImageUrl
+								? "Marque no mapa onde a câmera do mestre deve começar."
+								: "A próxima cena será aberta na planta."}
+						</p>
+					</div>
+					{scene.mapImageUrl && (
+						<div className="flex justify-center">
+							<button
+								type="button"
+								aria-label="Marcar a chegada na prévia do mapa"
+								aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown"
+								onKeyDown={(event) => {
+									const delta = movement[event.key as keyof typeof movement];
+									if (!Object.hasOwn(movement, event.key) || !delta) return;
+									event.preventDefault();
+									setArrival({
+										point: {
+											x: unit((point?.x ?? 0.5) + delta.x),
+											y: unit((point?.y ?? 0.5) + delta.y),
+										},
+									});
+								}}
+								className="relative block min-h-11 min-w-11 max-w-full cursor-crosshair rounded-lg focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none disabled:cursor-default"
+								disabled={busy}
+								onClick={(event) => {
+									const rect = event.currentTarget.getBoundingClientRect();
+									if (
+										event.detail === 0 ||
+										rect.width <= 0 ||
+										rect.height <= 0
+									) {
+										setArrival({ point: { x: 0.5, y: 0.5 } });
+										return;
+									}
+									setArrival({
+										point: {
+											x: unit((event.clientX - rect.left) / rect.width),
+											y: unit((event.clientY - rect.top) / rect.height),
+										},
+									});
+								}}
+							>
+								<img
+									alt=""
+									src={scene.mapImageUrl}
+									draggable={false}
+									className="pointer-events-none block h-auto max-h-56 w-auto max-w-full rounded-lg"
+								/>
+								{point && (
+									<span
+										aria-hidden="true"
+										style={{
+											left: `${point.x * 100}%`,
+											top: `${point.y * 100}%`,
+										}}
+										className="pointer-events-none absolute size-4 -translate-1/2 rounded-full border-2 border-primary-foreground bg-primary ring-2 ring-background/80"
+									/>
+								)}
+							</button>
+						</div>
+					)}
+					{scene.mapImageUrl && Boolean(entries?.length) && (
+						<div className="space-y-2">
+							<label className="text-sm font-medium" htmlFor={id}>
+								Entrada marcada
+							</label>
+							<SelectRoot
+								value={selected}
+								disabled={busy}
+								onValueChange={(value) => {
+									const entry = entries?.find(({ id }) => id === value);
+									if (entry)
+										setArrival({
+											entryId: entry.id,
+											point: { x: entry.x_ratio, y: entry.y_ratio },
+										});
+									else if (value === "overview") setArrival("overview");
+								}}
+							>
+								<SelectTrigger id={id}>
+									<SelectValue>
+										{(value) =>
+											value === "map"
+												? "Ponto no mapa"
+												: (entries?.find(({ id }) => id === value)?.label ??
+													"Visão geral")
+										}
+									</SelectValue>
+								</SelectTrigger>
+								<SelectContent>
+									<SelectItem value="overview">Visão geral</SelectItem>
+									{selected === "map" && (
+										<SelectItem value="map">Ponto no mapa</SelectItem>
+									)}
+									{entries?.map((entry) => (
+										<SelectItem key={entry.id} value={entry.id}>
+											{entry.label}
+										</SelectItem>
+									))}
+								</SelectContent>
+							</SelectRoot>
+						</div>
+					)}
+					{scene.mapImageUrl && point && !entries?.length && (
+						<Button
+							size="touch"
+							variant="ghost"
+							disabled={busy}
+							onClick={() => setArrival("overview")}
+						>
+							Usar visão geral
+						</Button>
+					)}
+				</div>
+			)}
+			<div className="flex flex-wrap justify-end gap-2">
+				<Button size="touch" variant="ghost" disabled={busy} onClick={onRemove}>
+					Remover
+				</Button>
+				<Button
+					size="touch"
+					disabled={busy || !scene}
+					onClick={() => onConfirm(scene?.mapImageUrl ? point : undefined)}
+				>
+					{busy ? "Abrindo…" : "Levar a mesa"}
+				</Button>
+			</div>
+		</div>
+	);
+}

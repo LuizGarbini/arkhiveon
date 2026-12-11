@@ -1660,37 +1660,19 @@ function VTTSession() {
 		});
 	};
 
-	const handleFollowPassage = async (sceneId: string) => {
+	const handleFollowPassage = async (
+		sceneId: string,
+		arrival?: { x: number; y: number },
+	) => {
 		const sourceId = useVTTStore.getState().activeSceneId;
 		if (!sourceId) return;
 
-		// A passagem de volta identifica a entrada deste lado do mapa.
-		const client = getSupabase();
-		let arrival: { x_ratio: number; y_ratio: number } | undefined;
-		if (client) {
-			try {
-				const { data } = await client
-					.from("vtt_scene_passages")
-					.select("x_ratio, y_ratio")
-					.eq("scene_id", sceneId)
-					.eq("destination_scene_id", sourceId)
-					.limit(2);
-				if (data?.length === 1) arrival = data[0];
-			} catch {
-				// A câmera usa o enquadramento padrão quando a chegada está indisponível.
-			}
-		}
 		await handleActivateScene(sceneId);
 
 		const state = useVTTStore.getState();
 		if (state.activeSceneId !== sourceId) return;
 		setPlayerPreviewSceneId(null);
-		state.followPublishedPassage(
-			campaignId,
-			sourceId,
-			sceneId,
-			arrival ? { x: arrival.x_ratio, y: arrival.y_ratio } : undefined,
-		);
+		state.followPublishedPassage(campaignId, sourceId, sceneId, arrival);
 	};
 
 	// Bug 06: the GM deletes a scene after confirming in the scene bar. RLS

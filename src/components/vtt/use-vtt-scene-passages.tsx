@@ -22,6 +22,8 @@ import type { VTTScene } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import type { WallPoint } from "@/lib/vtt/walls";
 
+import { type PassageActivate, VTTPassageArrival } from "./vtt-passage-arrival";
+
 const NO_MARKERS: readonly StudioDiscoveryMarker[] = [];
 
 type Passage = Database["public"]["Tables"]["vtt_scene_passages"]["Row"];
@@ -33,7 +35,7 @@ type Panel =
 
 export function useVTTScenePassages(
 	scene: VTTScene,
-	activate: ((id: string) => Promise<void>) | undefined,
+	activate: PassageActivate | undefined,
 	selecting: boolean,
 ) {
 	const scenes = useVTTStore((state) => state.scenes);
@@ -372,29 +374,20 @@ export function useVTTScenePassages(
 						</form>
 					)}
 					{panel.kind === "visit" && (
-						<div className="flex flex-wrap justify-end gap-2">
-							<Button
-								size="touch"
-								variant="ghost"
-								disabled={busy}
-								onClick={() => open({ kind: "remove", passage: panel.passage })}
-							>
-								Remover
-							</Button>
-							<Button
-								size="touch"
-								disabled={busy || !target}
-								onClick={() => {
-									if (target && activate)
-										void run(async () => {
-											await activate(target.id);
-											setPanel(undefined);
-										}, "Não foi possível trocar a cena da mesa.");
-								}}
-							>
-								{busy ? "Abrindo…" : "Levar a mesa"}
-							</Button>
-						</div>
+						<VTTPassageArrival
+							key={panel.passage.id}
+							sourceId={scene.id}
+							scene={target}
+							busy={busy}
+							onRemove={() => open({ kind: "remove", passage: panel.passage })}
+							onConfirm={(point) => {
+								if (target && activate)
+									void run(async () => {
+										await activate(target.id, point);
+										setPanel(undefined);
+									}, "Não foi possível trocar a cena da mesa.");
+							}}
+						/>
 					)}
 					{panel.kind === "remove" && (
 						<div className="flex flex-wrap justify-end gap-2">
