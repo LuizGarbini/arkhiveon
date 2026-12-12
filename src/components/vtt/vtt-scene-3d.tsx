@@ -288,7 +288,7 @@ export function VTTScene3D({
 	const [preparingEncounter, setPreparingEncounter] = useState(false);
 	const [addingToGroup, setAddingToGroup] = useState(false);
 	const [message, setMessage] = useState("");
-	const [followTurns, setFollowTurns] = useState(false);
+	const followTurns = useCombatStore((state) => state.followTurns);
 	const [attack, setAttack] = useState<{
 		attackerId: string;
 		targetId: string | null;
@@ -1558,8 +1558,6 @@ export function VTTScene3D({
 								}
 							: undefined
 					}
-					followTurns={followTurns}
-					onToggleFollow={() => setFollowTurns((current) => !current)}
 				/>
 			)}
 			<Suspense

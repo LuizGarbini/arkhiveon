@@ -19,6 +19,7 @@ import { useAuth } from "@/lib/auth";
 import { useRPGStore } from "@/lib/store";
 import { AREA_IMPACT_COLOR, AREA_IMPACT_MS } from "@/lib/vtt/area-impact";
 import { playPingAudio } from "@/lib/vtt/audio";
+import { cameraAt, cameraCenteredOn } from "@/lib/vtt/camera-pull";
 import {
 	readLinkedSheetHp,
 	resolveTokenHp,
@@ -2452,10 +2453,21 @@ export function VTTCanvas({
 	]);
 
 	const attackFeedback = useVTTStore((state) => state.attackFeedback);
+	const followTurns = useCombatStore((state) => state.followTurns);
+	const followRound = useCombatStore((state) => state.round);
+	const followCombatId = useCombatStore((state) => state.combatId);
+	const followTokenId = useCombatStore((state) =>
+		state.followTurns &&
+		state.status === "ready" &&
+		state.sceneId === sceneId &&
+		state.round !== null
+			? state.combatants.find(({ id }) => id === state.turnId)?.tokenId
+			: undefined,
+	);
 	const combatFogPaths =
 		!isGM &&
 		sceneFogEnabled &&
-		(attackFeedback || selectedTokenIds.length === 1)
+		(attackFeedback || followTokenId || selectedTokenIds.length === 1)
 			? fogPaths
 			: null;
 	const planAttackFog = useMemo(
@@ -4602,6 +4614,70 @@ export function VTTCanvas({
 					Boolean(
 						scene?.fogExploration && isSeenByAny(token, visionList, blockers),
 					))));
+	const turnToken = followTokenId
+		? tokens.find(({ id }) => id === followTokenId)
+		: undefined;
+	const turnFocusKey =
+		turnToken && turnToken.sceneId === sceneId && turnToken.layer !== "map"
+			? JSON.stringify([sceneId, followCombatId, followRound, turnToken.id])
+			: null;
+	const canFocusTurn = Boolean(
+		turnToken &&
+			(isGM || !sceneFogEnabled || (combatFogReady && visionReady)) &&
+			canSeeAttackToken(turnToken),
+	);
+	const focusedTurn = useRef<{ key: string; centered: boolean } | null>(null);
+	useEffect(() => {
+		const app = appRef.current;
+		if (!followTurns || !turnFocusKey || !followTokenId) {
+			focusedTurn.current = null;
+			return;
+		}
+		if (focusedTurn.current?.key !== turnFocusKey) {
+			focusedTurn.current = { key: turnFocusKey, centered: false };
+		}
+		if (!rendererReady || !app || !canFocusTurn || focusedTurn.current.centered)
+			return;
+
+		const { tokens, activeSceneId, viewport } = useVTTStore.getState();
+		if (activeSceneId !== sceneId) return;
+		const token = tokens.find(({ id }) => id === followTokenId);
+		if (!token || app.screen.width === 0 || app.screen.height === 0) return;
+		focusedTurn.current.centered = true;
+		if (isDraggingViewportRef.current || draggingTokenIdRef.current) return;
+
+		const destination = cameraCenteredOn(token, viewport.scale, app.screen);
+		if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+			setViewport(destination);
+			return;
+		}
+		const startedAt = performance.now();
+		let lastViewport = viewport;
+		let frame: number;
+		const animate = (now: number) => {
+			if (
+				isDraggingViewportRef.current ||
+				draggingTokenIdRef.current ||
+				useVTTStore.getState().viewport !== lastViewport
+			)
+				return;
+			const progress = (now - startedAt) / 180;
+			setViewport(cameraAt(viewport, destination, progress));
+			lastViewport = useVTTStore.getState().viewport;
+			if (progress < 1) frame = requestAnimationFrame(animate);
+		};
+		frame = requestAnimationFrame(animate);
+		return () => cancelAnimationFrame(frame);
+	}, [
+		canFocusTurn,
+		followTokenId,
+		followTurns,
+		rendererReady,
+		sceneId,
+		setViewport,
+		turnFocusKey,
+	]);
+
 	const canAttack =
 		scene &&
 		selectedAttacker &&

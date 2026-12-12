@@ -42,6 +42,7 @@ import { loadCombat, subscribeCombat } from "@/lib/vtt/combat-sync";
 import type { VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { InitiativePortrait } from "./initiative-portrait";
+import { VTTFollowTurnsButton } from "./vtt-follow-turns-button";
 
 function InitiativeField({
 	name,
@@ -108,7 +109,7 @@ function InitiativeField({
 	);
 }
 
-function CombatPanelContent() {
+function CombatPanelContent({ in3D }: { in3D: boolean }) {
 	const status = useCombatStore((s) => s.status);
 	const busy = useCombatStore((s) => s.busy);
 	const round = useCombatStore((s) => s.round);
@@ -233,9 +234,12 @@ function CombatPanelContent() {
 			className="flex min-h-0 flex-1 flex-col gap-3"
 		>
 			{round !== null && (
-				<p className="text-sm text-muted-foreground">
-					Rodada <span className="tabular-nums text-foreground">{round}</span>
-				</p>
+				<div className="flex flex-wrap items-center justify-between gap-2">
+					<p className="text-sm text-muted-foreground">
+						Rodada <span className="tabular-nums text-foreground">{round}</span>
+					</p>
+					{!in3D && <VTTFollowTurnsButton />}
+				</div>
 			)}
 			{!isGM && turnView.kind === "gm-turn" && (
 				<p className="text-sm text-muted-foreground">Vez do mestre</p>
@@ -534,7 +538,7 @@ function CombatPanelContent() {
 	);
 }
 
-export function VTTCombatPanel() {
+export function VTTCombatPanel({ in3D = false }: { in3D?: boolean }) {
 	const sceneId = useVTTStore((s) => s.activeSceneId);
 	const panelOpen = useCombatStore((s) => s.panelOpen);
 	const isMobile = useIsMobile();
@@ -561,7 +565,7 @@ export function VTTCombatPanel() {
 				title="Combate"
 				aria-label="Combate"
 			>
-				<CombatPanelContent />
+				<CombatPanelContent in3D={in3D} />
 			</BottomSheet>
 		);
 	}
@@ -574,7 +578,7 @@ export function VTTCombatPanel() {
 			<h2 className="font-display text-base font-semibold text-foreground">
 				Combate
 			</h2>
-			<CombatPanelContent />
+			<CombatPanelContent in3D={in3D} />
 		</aside>
 	);
 }

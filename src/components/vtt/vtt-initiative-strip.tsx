@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import type { StudioToken } from "@/components/vtt-v2/studio-table-model";
 import { type Combatant, visibleCombatants } from "@/lib/vtt/combat";
 import { useCombatStore } from "@/lib/vtt/combat-store";
+import { VTTFollowTurnsButton } from "./vtt-follow-turns-button";
 
 export function VTTInitiativeStrip({
 	round,
@@ -14,8 +15,6 @@ export function VTTInitiativeStrip({
 	isGM,
 	onSelect,
 	onLocate,
-	followTurns,
-	onToggleFollow,
 	disableSelection = false,
 	playerTurn,
 }: {
@@ -26,8 +25,6 @@ export function VTTInitiativeStrip({
 	isGM: boolean;
 	onSelect: (id: string) => void;
 	onLocate: (id: string) => void;
-	followTurns: boolean;
-	onToggleFollow: () => void;
 	disableSelection?: boolean;
 	playerTurn?: { pending: boolean; finish: () => void };
 }) {
@@ -90,18 +87,7 @@ export function VTTInitiativeStrip({
 				</div>
 				{(!disableSelection || isGM) && (
 					<div className="ms-auto flex max-w-full flex-wrap items-center justify-end gap-2">
-						{!disableSelection && (
-							<Button
-								type="button"
-								size="touch"
-								variant="outline"
-								aria-pressed={followTurns}
-								className="aria-pressed:border-primary/65 aria-pressed:bg-primary/15 aria-pressed:text-primary dark:aria-pressed:border-primary/65 dark:aria-pressed:bg-primary/15"
-								onClick={onToggleFollow}
-							>
-								Seguir turnos
-							</Button>
-						)}
+						{!disableSelection && <VTTFollowTurnsButton />}
 						{playerTurn && (
 							<Button
 								type="button"

@@ -61,6 +61,8 @@ export interface CombatState {
 	combatId: string | null;
 	status: CombatStatus;
 	panelOpen: boolean;
+	followTurns: boolean;
+	toggleFollowTurns: () => void;
 	busy: boolean;
 	togglePanel: () => void;
 	setPanelOpen: (open: boolean) => void;
@@ -401,11 +403,13 @@ const initial = {
 	combatId: null,
 	status: "idle" as CombatStatus,
 	panelOpen: false,
+	followTurns: false,
 	busy: false,
 };
 
 export const useCombatStore = create<CombatState>((set, get) => ({
 	...initial,
+	toggleFollowTurns: () => set({ followTurns: !get().followTurns }),
 	togglePanel: () => set({ panelOpen: !get().panelOpen }),
 	setPanelOpen: (open) => set({ panelOpen: open }),
 	prepareScene: (sceneId) => {

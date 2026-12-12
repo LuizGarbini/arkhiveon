@@ -2889,7 +2889,7 @@ function VTTSession() {
 			{currentActiveScene && (
 				<>
 					{!previewPlayer && <VTTToolbar in3D={Boolean(show3D)} />}
-					<VTTCombatPanel />
+					<VTTCombatPanel in3D={Boolean(show3D)} />
 					<VTTFeedPanel />
 					<VTTLiveDice
 						key={`${campaignId}:${currentActiveScene.id}:${isGM}`}

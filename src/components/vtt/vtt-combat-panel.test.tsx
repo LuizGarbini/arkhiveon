@@ -294,6 +294,7 @@ beforeEach(() => {
 		turnId: null,
 		status: "idle",
 		panelOpen: true,
+		followTurns: false,
 		busy: false,
 	});
 	useVTTStore.setState({
@@ -323,6 +324,23 @@ afterEach(() => {
 });
 
 describe("painel de combate", () => {
+	it("permite seguir turnos na planta sem duplicar o controle da vista 3D", async () => {
+		db.round = 1;
+		const { rerender } = render(<VTTCombatPanel />);
+		const follow = await screen.findByRole("button", { name: "Seguir turnos" });
+		expect(follow.getAttribute("aria-pressed")).toBe("false");
+		fireEvent.click(follow);
+		expect(follow.getAttribute("aria-pressed")).toBe("true");
+		rerender(<VTTCombatPanel in3D />);
+		expect(screen.queryByRole("button", { name: "Seguir turnos" })).toBeNull();
+		expect(useCombatStore.getState().followTurns).toBe(true);
+		rerender(<VTTCombatPanel />);
+		const restored = screen.getByRole("button", { name: "Seguir turnos" });
+		expect(restored.getAttribute("aria-pressed")).toBe("true");
+		fireEvent.click(restored);
+		expect(useCombatStore.getState().followTurns).toBe(false);
+	});
+
 	it("mestre adiciona a ficha (0 vale) e o token sem ficha fica em branco", async () => {
 		useRPGStore.setState({
 			characters: [character("char-lia", 0, 18)],
