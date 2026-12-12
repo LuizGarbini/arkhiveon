@@ -48,6 +48,7 @@ const db = vi.hoisted(() => ({
 		combat_turn_id?: string | null;
 	},
 	onStatus: null as null | ((status: string) => void),
+	deferRealtime: false,
 	gate: null as null | Promise<void>,
 }));
 
@@ -183,7 +184,7 @@ vi.mock("@/lib/supabase", () => ({
 				on: () => channel,
 				subscribe: (cb?: (status: string) => void) => {
 					db.onStatus = cb ?? null;
-					cb?.("SUBSCRIBED");
+					if (!db.deferRealtime) cb?.("SUBSCRIBED");
 					return channel;
 				},
 			};
@@ -261,10 +262,12 @@ function resetDb() {
 	db.upserts = 0;
 	db.upsertedIds = [];
 	db.removals = [];
+	db.initiativeRolls = [];
 	db.sceneUpdates = 0;
 	db.selects = 0;
 	db.lastScenePatch = null;
 	db.onStatus = null;
+	db.deferRealtime = false;
 	db.gate = null;
 }
 
@@ -697,6 +700,44 @@ describe("painel de combate", () => {
 			screen.queryByRole("button", { name: "Adicionar selecionados" }),
 		).toBeNull();
 		expect(toast).not.toHaveBeenCalled();
+	});
+
+	it("o jogador vê a iniciativa prévia de um inimigo assim que ele é revelado", async () => {
+		const lia = token({ id: "tok-lia", name: "Lia" });
+		const sombra = token({ id: "tok-sombra", name: "Sombra" });
+		db.combatants = [row("c-lia", lia.id, 8, 10, 0)];
+		useVTTStore.setState({ isGM: false, tokens: [lia] });
+		render(<VTTCombatPanel />);
+		expect(await screen.findByText(lia.name)).toBeTruthy();
+		expect(screen.queryByText(sombra.name)).toBeNull();
+		await settle();
+		const before = db.selects;
+
+		await act(async () => {
+			useVTTStore.setState({ tokens: [{ ...lia, x: 100 }] });
+		});
+		expect(db.selects).toBe(before);
+
+		db.combatants = [...db.combatants, row("c-sombra", sombra.id, 18, 12, 1)];
+		act(() => useVTTStore.setState({ tokens: [lia, sombra] }));
+		expect(await screen.findByText(sombra.name)).toBeTruthy();
+	});
+
+	it("recupera a vez que mudou entre o primeiro fetch e a assinatura", async () => {
+		db.deferRealtime = true;
+		db.combatants = [row("c-lia", "tok-lia", 8, 10, 0)];
+		useVTTStore.setState({
+			isGM: false,
+			tokens: [token({ id: "tok-lia", name: "Lia" })],
+		});
+		render(<VTTCombatPanel />);
+		expect(await screen.findByText("Lia")).toBeTruthy();
+		expect(useCombatStore.getState().turnId).toBeNull();
+
+		db.turnId = "c-lia";
+		db.round = 1;
+		act(() => db.onStatus?.("SUBSCRIBED"));
+		await waitFor(() => expect(useCombatStore.getState().turnId).toBe("c-lia"));
 	});
 
 	it("carrega com esqueleto e, ao reconectar, busca de novo", async () => {

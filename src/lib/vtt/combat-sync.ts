@@ -1,6 +1,8 @@
 import { getSupabase } from "@/lib/supabase";
 import type { Combatant } from "./combat";
 import { useCombatStore } from "./combat-store";
+import type { VTTToken } from "./types";
+import { useVTTStore } from "./vtt-store";
 
 let loadRequest = 0;
 
@@ -111,11 +113,13 @@ export async function loadCombat(sceneId: string): Promise<void> {
 	}
 }
 
-/**
- * Fetch inicial + realtime de `vtt_combatants` e da vez na cena.
- * SUBSCRIBED depois de uma queda busca de novo. O primeiro SUBSCRIBED não
- * repete o fetch que já está em andamento.
- */
+function visibleInScene(token: VTTToken, sceneId: string): boolean {
+	return (
+		token.sceneId === sceneId && token.layer === "token" && !token.isHidden
+	);
+}
+
+/** O jogador relê a iniciativa ao entrar, reconectar ou descobrir um token. */
 export function subscribeCombat(sceneId: string): () => void {
 	const store = useCombatStore.getState();
 	store.prepareScene(sceneId);
@@ -124,9 +128,53 @@ export function subscribeCombat(sceneId: string): () => void {
 		store.setStatus("error");
 		return () => {};
 	}
+
 	let stopped = false;
-	let sawDrop = false;
-	void loadCombat(sceneId);
+	let refreshing = false;
+	let needsRefresh = false;
+	function refresh() {
+		const combat = useCombatStore.getState();
+		if (stopped || combat.sceneId !== sceneId) return;
+		needsRefresh = true;
+		if (refreshing || combat.busy) return;
+		needsRefresh = false;
+		refreshing = true;
+		void loadCombat(sceneId).finally(() => {
+			refreshing = false;
+			if (needsRefresh) refresh();
+		});
+	}
+	function reconcileAfterEvent() {
+		const combat = useCombatStore.getState();
+		if (refreshing || combat.busy || combat.status !== "ready") refresh();
+	}
+
+	const stopCombat = useCombatStore.subscribe((now, previous) => {
+		if (needsRefresh && previous.busy && !now.busy) refresh();
+	});
+	const stopBoard = useVTTStore.subscribe((now, previous) => {
+		if (
+			now.isGM ||
+			now.activeSceneId !== sceneId ||
+			now.tokens === previous.tokens
+		)
+			return;
+		// O evento chegou pela tabela de tokens. O combatente já existia antes
+		// de o jogador ter permissão para consultá-lo.
+		const previousVisible = new Set(
+			previous.tokens
+				.filter((token) => visibleInScene(token, sceneId))
+				.map((token) => token.id),
+		);
+		if (
+			now.tokens.some(
+				(token) =>
+					visibleInScene(token, sceneId) && !previousVisible.has(token.id),
+			)
+		)
+			refresh();
+	});
+	refresh();
 	const channel = client
 		.channel(`vtt-combat:${sceneId}`)
 		.on(
@@ -148,6 +196,7 @@ export function subscribeCombat(sceneId: string): () => void {
 						kind === "DELETE" ? null : combatantFrom(payload.new),
 						idFrom(kind === "DELETE" ? payload.old : payload.new),
 					);
+				reconcileAfterEvent();
 			},
 		)
 		.on(
@@ -165,26 +214,21 @@ export function subscribeCombat(sceneId: string): () => void {
 				useCombatStore
 					.getState()
 					.applyRemoteTurn(sceneId, turn.round, turn.turnId);
+				reconcileAfterEvent();
 			},
 		)
+		.on("system", {}, (message: { extension?: string; status?: string }) => {
+			// O Postgres Changes pode ficar pronto depois do join do canal.
+			if (message.extension === "postgres_changes" && message.status === "ok")
+				refresh();
+		})
 		.subscribe((status) => {
-			if (stopped) return;
-			if (status === "SUBSCRIBED") {
-				if (!sawDrop) return;
-				sawDrop = false;
-				void loadCombat(sceneId);
-				return;
-			}
-			if (
-				status === "CHANNEL_ERROR" ||
-				status === "TIMED_OUT" ||
-				status === "CLOSED"
-			) {
-				sawDrop = true;
-			}
+			if (status === "SUBSCRIBED") refresh();
 		});
 	return () => {
 		stopped = true;
+		stopBoard();
+		stopCombat();
 		void client.removeChannel(channel);
 	};
 }
