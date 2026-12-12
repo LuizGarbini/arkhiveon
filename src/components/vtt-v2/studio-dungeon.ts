@@ -10,6 +10,7 @@ import {
 	farthestRoom,
 } from "./studio-dungeon-layout";
 import { createFortDraft } from "./studio-fort";
+import { createHouseDraft } from "./studio-house";
 import { createInnDraft } from "./studio-inn";
 import {
 	type Cell,
@@ -34,6 +35,7 @@ export const DUNGEON_THEMES = {
 	fort: "Fortim com pátio",
 	canal: "Bairro do canal",
 	inn: "Estalagem",
+	house: "Casa de família",
 	temple: "Templo",
 	cavern: "Gruta inundada",
 	volcano: "Forja vulcânica",
@@ -80,6 +82,7 @@ export function createDungeonDraft(
 	if (theme === "canal") return createCanalDraft(count, seed);
 	if (theme === "fort") return createFortDraft(count, seed);
 	if (theme === "inn") return createInnDraft(count, seed);
+	if (theme === "house") return createHouseDraft(count, seed);
 	if (theme === "temple") return createTempleDraft(count, seed);
 	if (theme === "cavern") return createCavernDraft(count, seed);
 	if (theme === "volcano") return createVolcanoDraft(count, seed);

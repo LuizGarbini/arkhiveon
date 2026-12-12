@@ -28,6 +28,10 @@ const roomSizes = DUNGEON_ROOM_COUNTS.map((value) => ({
 	value,
 	label: `${value} salas`,
 }));
+const houseSizes = DUNGEON_ROOM_COUNTS.map((value) => ({
+	value,
+	label: `${value} cômodos`,
+}));
 const blockSizes = DUNGEON_ROOM_COUNTS.map((value) => ({
 	value,
 	label: `${value} construções`,
@@ -71,7 +75,8 @@ export function DungeonCreator({
 	const [lowerPreview, setLowerPreview] = useState(false);
 	const configurableLayout = theme === "crypt" || theme === "keep";
 	const connected = theme === "crypt" && twoLevels;
-	const sizes = theme === "canal" ? blockSizes : roomSizes;
+	const sizes =
+		theme === "canal" ? blockSizes : theme === "house" ? houseSizes : roomSizes;
 	const [seed, setSeed] = useState(() =>
 		Math.floor(Math.random() * 0x100000000),
 	);

@@ -34,6 +34,14 @@ export const ROOM_FURNISHINGS = {
 		label: "Tesouraria",
 		assets: ["chest", "barrels", "pillar", "chest"],
 	},
+	homeParlor: {
+		label: "Sala de estar",
+		assets: ["hearth", "table", "bookcase", "chest"],
+	},
+	homeKitchen: {
+		label: "Cozinha",
+		assets: ["workbench", "barrels", "table", "chest"],
+	},
 	innHall: {
 		label: "Salão de estalagem",
 		assets: ["hearth", "table", "table", "workbench", "table"],
