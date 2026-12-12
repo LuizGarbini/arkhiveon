@@ -847,6 +847,7 @@ export function CampaignForm({
 													value={inviteEmail}
 													onChange={(e) => setInviteEmail(e.target.value)}
 													placeholder="e-mail-do-jogador@gmail.com"
+													className="h-[44px]"
 													required
 												/>
 												<div className="flex items-center gap-2">
@@ -883,7 +884,7 @@ export function CampaignForm({
 													<Button
 														type="submit"
 														size="lg"
-														className="shrink-0"
+														className="h-[44px] shrink-0"
 														loading={isSendingInvite}
 														loadingText="Enviando..."
 														disabled={!inviteEmail.trim()}

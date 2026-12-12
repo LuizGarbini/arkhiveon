@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { BookOpen } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { ActivityFeed } from "@/components/activity-feed";
 import { CampaignForm } from "@/components/campaign-form";
 import { DashboardActiveQuests } from "@/components/dashboard/dashboard-active-quests";
@@ -13,7 +13,6 @@ import { DashboardQuickActions } from "@/components/dashboard/dashboard-quick-ac
 import { DashboardQuickNav } from "@/components/dashboard/dashboard-quick-nav";
 import { DashboardQuickVault } from "@/components/dashboard/dashboard-quick-vault";
 import { DiscordDitherBanner } from "@/components/discord-dither-banner";
-import { InviteBanner } from "@/components/invite-banner";
 import { Button } from "@/components/ui/button";
 import {
 	isCampaignLoadPending,
@@ -43,7 +42,6 @@ function Dashboard() {
 		(s) => s.hasLoadedCampaigns,
 	);
 	const campaignLoadStatus = useRPGStore((s) => s.campaignLoadStatus);
-	const loadInvites = useRPGStore((s) => s.loadInvites);
 
 	const campaigns = useRPGStore((s) => s.campaigns);
 	const activeCampaignId = useRPGStore((s) => s.activeCampaignId);
@@ -54,10 +52,6 @@ function Dashboard() {
 	const [showInviteDialog, setShowInviteDialog] = useState(false);
 	const activeCampaignRole = useActiveCampaignRole();
 	const isViewer = activeCampaignRole === "viewer";
-
-	useEffect(() => {
-		void loadInvites();
-	}, [loadInvites]);
 
 	const counts = useMemo(
 		() => ({
@@ -122,8 +116,6 @@ function Dashboard() {
 
 	return (
 		<div className="relative mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-			<InviteBanner />
-
 			{/* Discord Community Dithering Banner */}
 			<DiscordDitherBanner />
 

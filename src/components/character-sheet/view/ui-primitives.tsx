@@ -138,13 +138,17 @@ export function TextBlock({
 	value?: string;
 	children?: ReactNode;
 }) {
+	const isPlaceholder = value ? EMPTY_PLACEHOLDERS.has(value.trim()) : false;
 	return (
-		<div className="rounded-xl border border-border/60 bg-background/40 p-3">
-			<p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-				{title}
-			</p>
+		<div className="border-b border-border/40 pb-3 last:border-b-0 last:pb-0">
+			<p className="text-xs font-medium text-muted-foreground">{title}</p>
 			{value ? (
-				<p className="mt-1.5 whitespace-pre-wrap text-xs leading-relaxed text-foreground/90 font-medium">
+				<p
+					className={cn(
+						"mt-1 whitespace-pre-wrap text-sm leading-relaxed",
+						isPlaceholder ? "text-muted-foreground/70" : "text-foreground/90",
+					)}
+				>
 					{value}
 				</p>
 			) : (

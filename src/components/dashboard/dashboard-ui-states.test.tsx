@@ -72,7 +72,6 @@ vi.mock("@/components/dashboard-hero-background", () => ({
 vi.mock("@/components/discord-dither-banner", () => ({
 	DiscordDitherBanner: () => null,
 }));
-vi.mock("@/components/invite-banner", () => ({ InviteBanner: () => null }));
 vi.mock("@/components/activity-feed", () => ({
 	ActivityFeed: ({
 		isLoading,

@@ -30,6 +30,7 @@ import {
 	isCampaignLoadPending,
 	needsAppOnboarding,
 } from "@/lib/campaign-bootstrap";
+import { useInviteRealtime } from "@/lib/invite-realtime";
 import {
 	isFullscreenTabletopPath,
 	useLayoutPathname,
@@ -98,6 +99,7 @@ function ProtectedLayout() {
 	const mainContentId = useId();
 	const { loading, session, plan } = useAuth();
 	const authenticatedUserId = session?.user.id;
+	useInviteRealtime(authenticatedUserId);
 	const setupRealtime = useRPGStore((s) => s.setupRealtime);
 	const clearLocalData = useRPGStore((s) => s.clearLocalData);
 	const bootstrappedUserIdRef = useRef<string | null>(null);

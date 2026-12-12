@@ -1,9 +1,6 @@
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
 import {
-	Bell,
-	CheckCircle2,
 	CreditCard,
-	Info,
 	Keyboard,
 	LogOut,
 	Music,
@@ -14,19 +11,12 @@ import {
 	Sparkles,
 	User,
 } from "lucide-react";
-import {
-	lazy,
-	type ReactNode,
-	Suspense,
-	useEffect,
-	useMemo,
-	useRef,
-	useState,
-} from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { ChangelogPanel } from "@/components/changelog-panel";
 import { GlobalSearch } from "@/components/global-search";
 import { JamPresenceSync } from "@/components/jam-presence-sync";
 import { KeyboardShortcutsDialog } from "@/components/keyboard-shortcuts-dialog";
+import { NotificationsPopover } from "@/components/notifications-popover";
 
 const SpotifyJamCard = lazy(() =>
 	import("@/components/spotify-jam-card").then((m) => ({
@@ -50,7 +40,7 @@ import {
 } from "@/lib/keyboard-shortcuts";
 import { useIsCampaignMaster, useRPGStore } from "@/lib/store";
 import { useShortcutViewport } from "@/lib/use-shortcut-viewport";
-import { cn, formatRelativeTime } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { Avatar, AvatarFallback, AvatarImage } from "./ui/avatar";
 import { Button, buttonVariants } from "./ui/button";
 import {
@@ -78,14 +68,6 @@ export function AppHeader({ isSidebarOpen, onToggleSidebar }: AppHeaderProps) {
 	const spotifyJamLink = useRPGStore((state) => state.spotifyJamLink);
 	const spotifyUser = useRPGStore((state) => state.spotifyUser);
 	const notifications = useRPGStore((state) => state.notifications);
-	const markAllNotificationsAsRead = useRPGStore(
-		(state) => state.markAllNotificationsAsRead,
-	);
-	const clearNotifications = useRPGStore((state) => state.clearNotifications);
-	const unreadCount = useMemo(
-		() => notifications.filter((n) => !n.read).length,
-		[notifications],
-	);
 	const navigate = useNavigate();
 	const location = useLocation();
 	const toast = useToast();
@@ -359,80 +341,7 @@ export function AppHeader({ isSidebarOpen, onToggleSidebar }: AppHeaderProps) {
 							<span className="absolute right-2 top-2 flex h-1.5 w-1.5 rounded-full bg-purple-500 animate-pulse" />
 						)}
 					</Button>
-					<Popover>
-						<PopoverTrigger
-							className={cn(
-								buttonVariants({ variant: "ghost", size: "icon" }),
-								"relative h-9 w-9 rounded-xl text-muted-foreground hover:bg-muted/60 hover:text-foreground",
-							)}
-							aria-label="Abrir notificações"
-						>
-							<Bell className="h-4 w-4" />
-							{unreadCount > 0 && (
-								<span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[9px] font-bold text-white shadow-md shadow-black/10 animate-in zoom-in-50 duration-200">
-									{unreadCount}
-								</span>
-							)}
-						</PopoverTrigger>
-						<PopoverContent className="w-80 overflow-hidden p-0" align="end">
-							<div className="flex items-center justify-between border-b border-border/50 px-4 py-2.5">
-								<span className="text-xs font-bold uppercase tracking-wider text-foreground">
-									Notificações
-								</span>
-								{notifications.length > 0 && (
-									<div className="flex items-center gap-2">
-										<button
-											type="button"
-											onClick={() => markAllNotificationsAsRead()}
-											className="text-[10px] font-bold text-primary hover:underline"
-										>
-											Marcar lidas
-										</button>
-										<span className="text-[10px] text-muted-foreground">•</span>
-										<button
-											type="button"
-											onClick={() => clearNotifications()}
-											className="text-[10px] font-bold text-destructive hover:underline"
-										>
-											Limpar
-										</button>
-									</div>
-								)}
-							</div>
-							<div className="max-h-[300px] overflow-y-auto">
-								{notifications.length === 0 ? (
-									<div className="flex flex-col items-center justify-center py-8 text-center text-muted-foreground">
-										<Bell className="h-8 w-8 opacity-25" />
-										<span className="mt-2 text-xs font-semibold">
-											Tudo calmo por aqui
-										</span>
-										<span className="text-[10px] opacity-60">
-											Você não tem novas notificações
-										</span>
-									</div>
-								) : (
-									notifications.map((n) => (
-										<NotificationItem
-											key={n.id}
-											icon={
-												n.variant === "success" ? (
-													<CheckCircle2 className="h-3 w-3 text-emerald-400" />
-												) : n.title.startsWith("Novo") ? (
-													<Sparkles className="h-3 w-3 text-purple-400" />
-												) : (
-													<Info className="h-3 w-3 text-blue-400" />
-												)
-											}
-											time={formatRelativeTime(n.createdAt)}
-											title={n.title}
-											description={n.description || ""}
-											read={n.read}
-										/>
-									))
-								)}
-							</div>
-						</PopoverContent>
-					</Popover>
+					<NotificationsPopover />
 
 					<Popover open={isSpotifyOpen} onOpenChange={setIsSpotifyOpen}>
 						<PopoverTrigger
@@ -568,51 +477,4 @@ function getPageTitle(pathname: string) {
 	if (pathname.startsWith("/lore")) return "Lore";
 	if (pathname.startsWith("/design-system")) return "Design System";
 	return "Arkhiveon";
-}
-
-function NotificationItem({
-	icon,
-	time,
-	title,
-	description,
-	read,
-}: {
-	icon: ReactNode;
-	time: string;
-	title: string;
-	description: string;
-	read: boolean;
-}) {
-	return (
-		<div
-			className={cn(
-				"flex gap-3 border-b border-border/40 p-3 transition-colors duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] hover:bg-muted/30",
-				!read && "bg-primary/5",
-			)}
-		>
-			<div className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-background/50 ring-1 ring-border/60">
-				{icon}
-			</div>
-			<div className="flex flex-1 flex-col gap-0.5">
-				<div className="flex items-center justify-between gap-2">
-					<span
-						className={cn(
-							"text-[11px] font-bold truncate",
-							read
-								? "text-foreground/80 font-semibold"
-								: "text-foreground font-extrabold",
-						)}
-					>
-						{title}
-					</span>
-					<span className="text-[9px] text-muted-foreground whitespace-nowrap">
-						{time}
-					</span>
-				</div>
-				<p className="text-[11px] leading-relaxed text-muted-foreground">
-					{description}
-				</p>
-			</div>
-		</div>
-	);
 }

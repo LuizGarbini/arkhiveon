@@ -1,9 +1,23 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, CheckCircle2, Eye, EyeOff } from "lucide-react";
+import {
+	ArrowLeft,
+	CheckCircle2,
+	CircleAlert,
+	Eye,
+	EyeOff,
+} from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { type FieldErrors, useForm } from "react-hook-form";
 import { z } from "zod";
+import {
+	AUTH_DIE_IN_SWIRL,
+	AuthDie,
+	AuthMobileWordmark,
+	AuthV2Layout,
+	LoginV2,
+	loginSchema,
+} from "@/components/auth-login-v2";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -22,16 +36,12 @@ function isAuthMode(value: unknown): value is AuthMode {
 export const Route = createFileRoute("/auth")({
 	validateSearch: (search: Record<string, unknown>) => ({
 		mode: isAuthMode(search.mode) ? search.mode : "login",
+		...(search.layout === "v2" ? { layout: "v2" as const } : {}),
 	}),
 	component: AuthPage,
 });
 
 /* ─── Schemas ─── */
-
-const loginSchema = z.object({
-	email: z.string().min(1, "Email é obrigatório").email("Email inválido"),
-	password: z.string().min(8, "Mínimo de 8 caracteres"),
-});
 
 const registerSchema = z
 	.object({
@@ -79,7 +89,8 @@ function firstFormError<T extends Record<string, unknown>>(
 /* ─── Page ─── */
 
 function AuthPage() {
-	const { mode: initialMode } = Route.useSearch();
+	const { mode: initialMode, layout = import.meta.env.DEV ? "v2" : undefined } =
+		Route.useSearch();
 	const [mode, setMode] = useState<AuthMode>(initialMode);
 	const [prevIndex, setPrevIndex] = useState(-1);
 	const [slideDirection, setSlideDirection] = useState<"left" | "right">(
@@ -90,7 +101,7 @@ function AuthPage() {
 
 	const titleMap: Record<AuthMode, string> = {
 		login: "Entrar - Arkhiveon",
-		register: "Criar Conta - Arkhiveon",
+		register: "Criar conta - Arkhiveon",
 		forgot: "Recuperar Acesso - Arkhiveon",
 		reset: "Redefinir Senha - Arkhiveon",
 	};
@@ -114,10 +125,41 @@ function AuthPage() {
 	}, [mode, prevIndex]);
 
 	useEffect(() => {
+		if (layout === "v2" && mode === "login") return;
 		if (!loading && session && mode !== "reset") {
 			void navigate({ to: "/dashboard", replace: true });
 		}
-	}, [loading, navigate, session, mode]);
+	}, [loading, navigate, session, mode, layout]);
+
+	if (layout === "v2") {
+		return (
+			<AuthV2Layout>
+				{mode === "login" ? (
+					<LoginV2
+						onForgot={() => setMode("forgot")}
+						onRegister={() => setMode("register")}
+					/>
+				) : (
+					<>
+						{mode === "register" && (
+							<RegisterForm layout="v2" onLogin={() => setMode("login")} />
+						)}
+						{mode === "forgot" && <ForgotPasswordForm />}
+						{mode === "reset" && <ResetPasswordForm />}
+						{mode !== "register" && (
+							<Button
+								variant="link"
+								className="mt-4 min-h-11 w-full"
+								onClick={() => setMode("login")}
+							>
+								Voltar para o login
+							</Button>
+						)}
+					</>
+				)}
+			</AuthV2Layout>
+		);
+	}
 
 	return (
 		<div className="relative flex min-h-screen items-center justify-center overflow-hidden px-4">
@@ -252,7 +294,7 @@ function AuthPage() {
 										: "text-muted-foreground hover:text-foreground"
 								}`}
 							>
-								Criar Conta
+								Criar conta
 							</button>
 						</div>
 					) : (
@@ -407,7 +449,7 @@ function LoginForm({ onForgot }: { onForgot: () => void }) {
 			</div>
 
 			<div className="space-y-1.5">
-				<Label htmlFor={emailId}>Email</Label>
+				<Label htmlFor={emailId}>E-mail</Label>
 				<Input
 					id={emailId}
 					type="email"
@@ -520,12 +562,22 @@ function LoginForm({ onForgot }: { onForgot: () => void }) {
 
 /* ─── Register Form ─── */
 
-function RegisterForm() {
+function RegisterForm({
+	onLogin,
+	layout,
+}: {
+	onLogin?: () => void;
+	layout?: "v2";
+}) {
 	const { signUp, signInWithOAuth } = useAuth();
 	const toast = useToast();
 	const [showPw, setShowPw] = useState(false);
 	const [showConfirm, setShowConfirm] = useState(false);
 	const [success, setSuccess] = useState(false);
+	const [registrationError, setRegistrationError] = useState<{
+		existingAccount: boolean;
+		message: string;
+	} | null>(null);
 	const nameId = useId();
 	const emailId = useId();
 	const passwordId = useId();
@@ -540,11 +592,15 @@ function RegisterForm() {
 	});
 
 	async function onSubmit(data: RegisterValues) {
+		setRegistrationError(null);
 		const error = await signUp(data.name, data.email, data.password);
 		if (error) {
-			toast.error({
-				title: "Não foi possível criar a conta",
-				description: error,
+			const existingAccount = /already registered|already exists/i.test(error);
+			setRegistrationError({
+				existingAccount,
+				message: existingAccount
+					? "Este e-mail já está cadastrado."
+					: "Não foi possível criar sua conta agora.",
 			});
 			return;
 		}
@@ -553,13 +609,6 @@ function RegisterForm() {
 			description: "Agora entre com seu email e senha para acessar.",
 		});
 		setSuccess(true);
-	}
-
-	function onInvalid(errors: FieldErrors<RegisterValues>) {
-		toast.error({
-			title: "Complete o cadastro",
-			description: firstFormError(errors),
-		});
 	}
 
 	if (success) {
@@ -580,7 +629,9 @@ function RegisterForm() {
 				<Button
 					type="button"
 					className="w-full"
-					onClick={() => window.location.assign("/auth?mode=login")}
+					onClick={
+						onLogin ?? (() => window.location.assign("/auth?mode=login"))
+					}
 				>
 					Ir para o login
 				</Button>
@@ -589,8 +640,13 @@ function RegisterForm() {
 	}
 
 	return (
-		<form onSubmit={handleSubmit(onSubmit, onInvalid)} className="space-y-4">
+		<form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
 			<div className="text-center mb-5">
+				<AuthDie
+					state="idle"
+					className={layout === "v2" ? AUTH_DIE_IN_SWIRL : undefined}
+				/>
+				{layout === "v2" && <AuthMobileWordmark />}
 				<h2 className="font-display text-lg font-bold text-foreground">
 					Crie seu arquivo
 				</h2>
@@ -615,7 +671,7 @@ function RegisterForm() {
 			</div>
 
 			<div className="space-y-1.5">
-				<Label htmlFor={emailId}>Email</Label>
+				<Label htmlFor={emailId}>E-mail</Label>
 				<Input
 					id={emailId}
 					type="email"
@@ -623,10 +679,55 @@ function RegisterForm() {
 					autoComplete="email"
 					spellCheck={false}
 					{...register("email")}
-					aria-invalid={!!errors.email}
+					aria-invalid={!!errors.email || !!registrationError}
+					aria-describedby={
+						errors.email
+							? `${emailId}-validation-error`
+							: registrationError
+								? `${emailId}-registration-error`
+								: undefined
+					}
+					onInput={() => setRegistrationError(null)}
 				/>
 				{errors.email && (
-					<p className="text-[12px] text-destructive">{errors.email.message}</p>
+					<p
+						id={`${emailId}-validation-error`}
+						className="text-[12px] text-destructive"
+					>
+						{errors.email.message}
+					</p>
+				)}
+				{registrationError && (
+					<div
+						id={`${emailId}-registration-error`}
+						role="alert"
+						className="flex gap-2.5 rounded-lg border border-destructive/30 bg-destructive/10 p-3"
+					>
+						<CircleAlert
+							aria-hidden="true"
+							className="mt-0.5 size-4 shrink-0 text-destructive"
+						/>
+						<div className="min-w-0">
+							<p className="text-sm font-medium text-foreground">
+								{registrationError.message}
+							</p>
+							<p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
+								{registrationError.existingAccount
+									? "Entre na sua conta ou use outro e-mail."
+									: "Confira os dados e tente novamente em instantes."}
+							</p>
+							{registrationError.existingAccount && onLogin && (
+								<Button
+									type="button"
+									variant="link"
+									className="mt-1 min-h-11 justify-start p-0"
+									onClick={onLogin}
+								>
+									Entrar na conta
+								</Button>
+							)}
+						</div>
+					</div>
 				)}
 			</div>
 
@@ -703,7 +804,7 @@ function RegisterForm() {
 			</div>
 			<SubmitButtonWithSwap
 				isSubmitting={isSubmitting}
-				defaultText="Criar Conta"
+				defaultText="Criar conta"
 				submittingText="Criando conta..."
 				size="lg"
 			/>
@@ -767,6 +868,16 @@ function RegisterForm() {
 					Privacidade
 				</button>
 			</p>
+			{onLogin && (
+				<Button
+					type="button"
+					variant="link"
+					className="min-h-11 w-full"
+					onClick={onLogin}
+				>
+					Já tenho conta
+				</Button>
+			)}
 		</form>
 	);
 }
@@ -841,7 +952,7 @@ function ForgotPasswordForm() {
 			</div>
 
 			<div className="space-y-1.5">
-				<Label htmlFor={emailId}>Email</Label>
+				<Label htmlFor={emailId}>E-mail</Label>
 				<Input
 					id={emailId}
 					type="email"
