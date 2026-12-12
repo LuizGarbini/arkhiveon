@@ -420,47 +420,51 @@ it("usa distância e portas como limites da inspeção e aceita uma tentativa po
 	expect(resolveDiscovery(discovery, failed, 20)).toBe(failed);
 });
 
-it("revela a animação de ataque na mesa de teste quando o dado assenta", async () => {
-	const scout = { id: "scout", name: "Batedora", point: { x: 80, y: 120 } };
-	const guard = {
-		id: "warden",
-		name: "Sentinela",
-		point: { x: 110, y: 120 },
-		hp: 40,
-		armorClass: 12,
-	};
-	const scene: StudioTableScene = {
-		...createTavernTable(),
-		theme: undefined,
-		studioMapId: "training",
-		planImage: "data:image/webp;base64,",
-		tokens: [scout],
-		preparedEnemies: [guard],
-		walls: [],
-	};
-	render(<StudioTable initialScene={scene} />);
-	fireEvent.click(
-		await screen.findByRole("button", { name: "Testar encontro gerado" }),
-	);
-	fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
-	const targets = screen.getByRole("group", { name: "Alvos do ataque" });
-	fireEvent.click(within(targets).getByRole("button", { name: "Sentinela" }));
-	fireEvent.click(screen.getByRole("button", { name: "Confirmar ação" }));
-	const feedback = await screen.findByLabelText(
-		"Ataque resolvido no tabuleiro",
-	);
-	expect(feedback.textContent).toBe("");
+it.each([40, 1])(
+	"revela o ataque quando o dado assenta, inclusive contra um alvo com %d PV",
+	async (hp) => {
+		const scout = { id: "scout", name: "Batedora", point: { x: 80, y: 120 } };
+		const guard = {
+			id: "warden",
+			name: "Sentinela",
+			point: { x: 110, y: 120 },
+			hp,
+			armorClass: 12,
+		};
+		const scene: StudioTableScene = {
+			...createTavernTable(),
+			theme: undefined,
+			studioMapId: "training",
+			planImage: "data:image/webp;base64,",
+			tokens: [scout],
+			preparedEnemies: [guard],
+			walls: [],
+		};
+		render(<StudioTable initialScene={scene} />);
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Testar encontro gerado" }),
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+		const targets = screen.getByRole("group", { name: "Alvos do ataque" });
+		fireEvent.click(within(targets).getByRole("button", { name: "Sentinela" }));
+		fireEvent.click(screen.getByRole("button", { name: "Confirmar ação" }));
+		const feedback = await screen.findByLabelText(
+			"Ataque resolvido no tabuleiro",
+		);
+		expect(feedback.textContent).toBe("");
 
-	fireEvent.click(
-		await screen.findByRole("button", { name: "Assentar o dado" }),
-	);
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Assentar o dado" }),
+		);
 
-	expect(JSON.parse(feedback.textContent ?? "")).toMatchObject({
-		attackerId: scout.id,
-		targetId: guard.id,
-		outcome: "critical",
-	});
-});
+		expect(JSON.parse(feedback.textContent ?? "")).toMatchObject({
+			attackerId: scout.id,
+			targetId: guard.id,
+			outcome: "critical",
+		});
+		if (hp === 1) expect(screen.getByText("Vitória")).toBeTruthy();
+	},
+);
 
 it("mira pelo painel e deixa explícito quando a explosão atinge a própria Batedora", async () => {
 	render(<StudioTable />);

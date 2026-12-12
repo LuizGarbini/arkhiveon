@@ -586,6 +586,7 @@ it.each([false, true])(
 		view.rerender(
 			<StudioTable3D
 				{...props}
+				defeated={[target.id]}
 				attackFeedback={{
 					attackerId: attacker.id,
 					targetId: target.id,
@@ -622,6 +623,72 @@ it.each([false, true])(
 		expect(attackerBody.skeleton.bones[4].rotation.x).toBeCloseTo(0);
 		act(() => graphics.frame?.(started + 550));
 		expect(Boolean(graphics.scene?.getObjectByName("token-hit"))).toBe(false);
+		const defeated = graphics.scene?.children
+			.find(({ userData }) => userData.tokenId === target.id)
+			?.getObjectByName("token-body");
+		expect(defeated?.rotation.z).toBeLessThan(-1.4);
+	},
+);
+
+it.each([false, true])(
+	"mantém o derrotado no tabuleiro e respeita a redução de movimento (%s)",
+	(reducedMotion) => {
+		const started = 1_000;
+		vi.spyOn(performance, "now").mockReturnValue(started);
+		vi.stubGlobal("matchMedia", (query: string) => ({
+			matches: reducedMotion && query === "(prefers-reduced-motion: reduce)",
+		}));
+		vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(480);
+		vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(320);
+		const attacker = {
+			id: "hero",
+			name: "Batedora",
+			point: { x: 190, y: 150 },
+		};
+		const target = {
+			id: "guard",
+			name: "Sentinela",
+			point: { x: 230, y: 150 },
+		};
+		const props = {
+			scene: { ...scene, tokens: [attacker, target] },
+			cue: null,
+			selected: "",
+		};
+		const view = render(<StudioTable3D {...props} />);
+		act(() => graphics.frame?.(started));
+		const group = graphics.scene?.children.find(
+			({ userData }) => userData.tokenId === target.id,
+		);
+		const body = group?.getObjectByName("token-body");
+		if (!group || !body) throw Error("Alvo ausente");
+
+		view.rerender(
+			<StudioTable3D
+				{...props}
+				defeated={[target.id]}
+				attackFeedback={{
+					attackerId: attacker.id,
+					targetId: target.id,
+					outcome: "critical",
+					started,
+				}}
+			/>,
+		);
+		expect(group.visible).toBe(true);
+		if (!reducedMotion) {
+			act(() => graphics.frame?.(started + 45));
+			expect(body.rotation.z).toBeCloseTo(0);
+			expect(graphics.scene?.getObjectByName("token-hit")).toBeUndefined();
+			act(() => graphics.frame?.(started + 75));
+			expect(graphics.scene?.getObjectByName("token-hit")).toBeDefined();
+			act(() => graphics.frame?.(started + 170));
+			expect(body.rotation.z).toBeLessThan(-0.25);
+			expect(body.rotation.z).toBeGreaterThan(-1.4);
+			act(() => graphics.frame?.(started + 270));
+		}
+		expect(body.rotation.z).toBeLessThan(-1.4);
+		expect(group.visible).toBe(true);
 	},
 );
 

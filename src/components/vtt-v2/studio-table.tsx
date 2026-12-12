@@ -221,13 +221,6 @@ export default function StudioTable({
 		.filter(({ hp }) => hp === 0)
 		.map(({ id }) => id);
 
-	const visibleAttack =
-		resolvedAttack &&
-		!defeated?.includes(resolvedAttack.attackerId) &&
-		!defeated?.includes(resolvedAttack.targetId)
-			? resolvedAttack
-			: undefined;
-
 	const discovery: StudioDiscovery | undefined =
 		scene.discovery ??
 		(scene.theme ? STUDIO_DISCOVERIES[scene.theme] : undefined);
@@ -1174,13 +1167,13 @@ export default function StudioTable({
 									}
 									lowWalls={lowWalls}
 									attackAim={attackAim}
-									attackFeedback={visibleAttack}
+									attackFeedback={resolvedAttack}
 									showAttackResult={false}
 									areaTargetIds={areaTargetIds}
 									lights={scene.lights}
 									ambientLight={scene.ambientLight}
 									selected={selected}
-									cue={visibleAttack && cue === impact ? null : cue}
+									cue={resolvedAttack && cue === impact ? null : cue}
 									defeated={defeated}
 									discoveries={markers}
 									discoveryOpen={discoveryResult?.outcome === "found"}

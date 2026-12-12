@@ -569,6 +569,24 @@ function mountBoard(
 		  }
 		| undefined;
 
+	let pendingFall: StudioAttackFeedback | undefined;
+
+	function settleFall(time: number) {
+		if (!pendingFall) return;
+		const { targetId } = pendingFall;
+		pendingFall = undefined;
+		const miniature = appearance.get(targetId);
+		if (!miniature || !current?.defeated?.includes(targetId)) return;
+		miniatures.setProne(
+			miniature,
+			true,
+			portraits.get(targetId)?.sprite,
+			time,
+			!reducedMotion && visible && !turnPointCovered(miniature.group.position),
+		);
+		renderer.shadowMap.needsUpdate = true;
+	}
+
 	function canShowAttack(
 		feedback: StudioAttackFeedback,
 		attacker: THREE.Group,
@@ -593,6 +611,7 @@ function mountBoard(
 		time: number,
 	) {
 		if (feedback.outcome === "targeted") return;
+		if (pendingFall === feedback) settleFall(time);
 		attackImpacts.strike(feedback.targetId, target, time, {
 			outcome: feedback.outcome,
 			attacker,
@@ -1027,6 +1046,14 @@ function mountBoard(
 					beginAttackMotion(feedback, time);
 			}
 			tickProjectile(time);
+			// Cancelar a apresentação do ataque ainda precisa mostrar a derrota aplicada.
+			if (
+				pendingFall &&
+				pendingAttackImpact !== pendingFall &&
+				attackMotion?.feedback !== pendingFall &&
+				flight?.feedback !== pendingFall
+			)
+				settleFall(time);
 			attackImpacts.tick(time);
 		}
 		paint();
@@ -1176,6 +1203,22 @@ function mountBoard(
 		let aimChanged =
 			!previous || wallsChanged || state.defeated !== previous?.defeated;
 		const animationTime = performance.now();
+		const feedback = state.attackFeedback;
+		const newAttack =
+			feedback &&
+			feedback !== previous?.attackFeedback &&
+			animationTime - feedback.started < STUDIO_TOKEN_HIT_MS;
+		if (pendingFall && feedback !== pendingFall) settleFall(animationTime);
+		if (
+			!reducedMotion &&
+			visible &&
+			newAttack &&
+			feedback.outcome !== "targeted" &&
+			state.defeated?.includes(feedback.targetId) &&
+			!previous?.defeated?.includes(feedback.targetId)
+		)
+			pendingFall = feedback;
+
 		if (
 			(previousFocus && !nextFocus) ||
 			(previous?.focusHistory && !state.focusHistory)
@@ -1366,7 +1409,7 @@ function mountBoard(
 							});
 					}
 				}
-				group.visible = !state.defeated?.includes(token.id);
+				const defeated = state.defeated?.includes(token.id) ?? false;
 				const size =
 					(token.sizeCells === undefined
 						? environment
@@ -1387,7 +1430,8 @@ function mountBoard(
 					shadowChanged =
 						miniatures.setProne(
 							miniature,
-							token.conditions?.includes("caido") === true,
+							(defeated && pendingFall?.targetId !== token.id) ||
+								token.conditions?.includes("caido") === true,
 							portraits.get(token.id)?.sprite,
 							animationTime,
 							wasMounted && !reducedMotion,
@@ -1404,19 +1448,22 @@ function mountBoard(
 					miniature.target.position.y = markerHeight;
 					miniature.area.position.y = markerHeight;
 					miniature.selected.visible =
-						typeof state.selected === "string"
+						!defeated &&
+						(typeof state.selected === "string"
 							? token.id === state.selected
-							: state.selected.includes(token.id);
-					miniature.turn.visible = token.id === state.turnTokenId;
-					miniature.target.visible = token.id === state.attackAim?.targetId;
-					miniature.area.visible = state.areaTargetIds?.has(token.id) ?? false;
+							: state.selected.includes(token.id));
+					miniature.turn.visible = !defeated && token.id === state.turnTokenId;
+					miniature.target.visible =
+						!defeated && token.id === state.attackAim?.targetId;
+					miniature.area.visible =
+						!defeated && (state.areaTargetIds?.has(token.id) ?? false);
 				}
 				statuses.updateConditions(token.id, group, token.conditions);
 				if (destination.y > 0) statuses.ensureElevationGuide(token.id, group);
 				vitals.update(
 					token.id,
 					group,
-					group.visible ? token.vitals : undefined,
+					token.vitals,
 					reducedMotion,
 					() =>
 						visible &&
@@ -1481,11 +1528,6 @@ function mountBoard(
 			}
 		}
 
-		const feedback = state.attackFeedback;
-		const newAttack =
-			feedback &&
-			feedback !== previous?.attackFeedback &&
-			animationTime - feedback.started < STUDIO_TOKEN_HIT_MS;
 		const framedAttack = Boolean(
 			newAttack &&
 				cameraAvailable &&
@@ -1504,7 +1546,11 @@ function mountBoard(
 		) {
 			// O efeito tem sua duração inteira depois que a câmera aproxima o alvo.
 			if (framedAttack && cameraPan.active) pendingAttackImpact = feedback;
-			else beginAttackMotion(feedback, animationTime);
+			else {
+				beginAttackMotion(feedback, animationTime);
+				if (pendingFall === feedback && !attackMotion && !flight)
+					settleFall(animationTime);
+			}
 		}
 
 		const cue = state.cue;
@@ -1636,6 +1682,7 @@ function mountBoard(
 		for (const [id, group] of tokens) {
 			if (
 				!group.visible ||
+				current?.defeated?.includes(id) ||
 				fog?.pointCovered({
 					x: (group.position.x + width / 2) / scale,
 					y: (group.position.z + depth / 2) / scale,
@@ -1804,7 +1851,13 @@ function mountBoard(
 			}
 		}
 		const hit = ray
-			.intersectObjects([...tokens.values()].filter((group) => group.visible))
+			.intersectObjects(
+				[...tokens]
+					.filter(
+						([id, group]) => group.visible && !current?.defeated?.includes(id),
+					)
+					.map(([, group]) => group),
+			)
 			.find(({ object }) => object.visible);
 		const hitId = hit?.object.parent?.userData.tokenId;
 		const door =
