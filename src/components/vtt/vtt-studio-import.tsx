@@ -20,6 +20,7 @@ import {
 	removeStudioDraft,
 	type StudioDraft,
 	type StudioDraftPassage,
+	type StudioDraftPlay,
 	saveStudioDraft,
 } from "@/lib/vtt/studio-draft";
 import type { VTTScene } from "@/lib/vtt/types";
@@ -35,6 +36,7 @@ type CreateStudioScene = (
 	scene: Partial<VTTScene>,
 	walls: VTTWall[],
 	lights: VTTLightSource[],
+	play?: StudioDraftPlay,
 ) => Promise<void>;
 
 export function VTTStudioImport({
@@ -139,6 +141,7 @@ export function VTTStudioImport({
 					),
 				}),
 			})),
+			...(draft.play ? ([draft.play] as const) : []),
 		);
 	}
 
@@ -225,6 +228,7 @@ export function VTTStudioImport({
 	const linked = state.status === "ready" ? state.draft.linked : undefined;
 	const lightCount =
 		state.status === "ready" ? (state.draft.lights?.length ?? 0) : 0;
+	const play = state.status === "ready" ? state.draft.play : undefined;
 	const message =
 		error ?? (upload.state.status === "error" ? upload.state.message : null);
 	return (
@@ -329,6 +333,22 @@ export function VTTStudioImport({
 								required
 							/>
 						</div>
+						{play &&
+							(play.enemies.length > 0 || play.discoveries.length > 0) && (
+								<section className="space-y-1 rounded-lg border border-border/70 bg-card px-3 py-2 text-sm">
+									<h3 className="font-medium">Encontro incluído</h3>
+									<p className="text-muted-foreground">
+										{[
+											play.enemies.length > 0 &&
+												`${play.enemies.length} ${play.enemies.length === 1 ? "inimigo oculto" : "inimigos ocultos"}`,
+											play.discoveries.length > 0 &&
+												`${play.discoveries.length} ${play.discoveries.length === 1 ? "pista privada" : "pistas privadas"}`,
+										]
+											.filter(Boolean)
+											.join(" · ")}
+									</p>
+								</section>
+							)}
 						{linked && linked.length > 0 && (
 							<div className="rounded-lg border border-border/70 bg-card px-3 py-2 text-sm">
 								<p className="font-medium">Destinos incluídos</p>

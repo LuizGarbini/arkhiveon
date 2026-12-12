@@ -6,6 +6,8 @@ import {
 	type WallPoint,
 } from "@/lib/vtt/walls";
 
+export const STUDIO_DISCOVERY_REACH = 1.65;
+
 export const STUDIO_DISCOVERIES = {
 	crypt: {
 		at: [14.5, 4],
@@ -69,7 +71,8 @@ export function canInspectDiscovery(
 ) {
 	return Boolean(
 		from &&
-			Math.hypot(from.x - point.x, from.y - point.y) <= cell * 1.65 &&
+			Math.hypot(from.x - point.x, from.y - point.y) <=
+				cell * STUDIO_DISCOVERY_REACH &&
 			hasLineOfSight(from, point, movementBlockingWalls(walls)),
 	);
 }

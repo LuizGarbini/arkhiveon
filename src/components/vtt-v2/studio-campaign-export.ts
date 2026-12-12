@@ -3,6 +3,7 @@ import {
 	rememberStudioDraft,
 	type StudioDraft,
 	type StudioDraftPassage,
+	type StudioDraftPlay,
 	saveStudioDraft,
 } from "@/lib/vtt/studio-draft";
 import { readStudioFurniture } from "@/lib/vtt/studio-furniture";
@@ -16,6 +17,12 @@ import {
 	studioMapWalls,
 	studioSceneGrid,
 } from "./studio-campaign-geometry";
+import {
+	discoveryPoint,
+	STUDIO_DISCOVERIES,
+	STUDIO_DISCOVERY_REACH,
+} from "./studio-discovery";
+import { createEncounter } from "./studio-encounter";
 import { studioFurnitureItems } from "./studio-furniture-layout";
 import { studioMapWater } from "./studio-map-water";
 import {
@@ -237,6 +244,56 @@ export async function sendStudioTable(
 	await publishDraft(await prepareTableDraft(campaignId, scene));
 }
 
+function starterEncounter(
+	scene: StudioTableScene,
+	sceneId: string,
+): StudioDraftPlay | undefined {
+	if (!scene.theme) return undefined;
+	const clue = STUDIO_DISCOVERIES[scene.theme];
+	const position = ({ x, y }: { x: number; y: number }) => ({
+		x: x / scene.width,
+		y: (y - scene.top) / (scene.bottom - scene.top),
+	});
+	const onMap = ({ x, y }: { x: number; y: number }) =>
+		x >= 0 && x <= 1 && y >= 0 && y <= 1;
+	const point = position(discoveryPoint(clue, scene.cell));
+	const enemies = createEncounter().actors.flatMap((actor) => {
+		if (actor.side !== "enemy") return [];
+		const token = scene.tokens.find(({ id }) => id === actor.id);
+		if (!token || !onMap(position(token.point))) return [];
+		return [
+			{
+				id: crypto.randomUUID(),
+				name: token.name,
+				point: position(token.point),
+				figure: token.figure,
+				hp: actor.maxHp,
+			},
+		];
+	});
+	return {
+		enemies,
+		discoveries: onMap(point)
+			? [
+					{
+						id: crypto.randomUUID(),
+						scene_id: sceneId,
+						x_ratio: point.x,
+						y_ratio: point.y,
+						kind: "letter",
+						label: clue.label,
+						hint: clue.hint,
+						skill: clue.skill,
+						difficulty: clue.difficulty,
+						radius_cells: STUDIO_DISCOVERY_REACH,
+						title: clue.title,
+						body: clue.body,
+					},
+				]
+			: [],
+	};
+}
+
 async function prepareTableDraft(
 	campaignId: string,
 	scene: StudioTableScene,
@@ -267,7 +324,7 @@ async function prepareTableDraft(
 	);
 	const sx = canvas.width / scene.width;
 	const sy = canvas.height / (scene.bottom - scene.top);
-	return prepareDraft(
+	const draft = await prepareDraft(
 		campaignId,
 		{
 			name: scene.title,
@@ -329,4 +386,6 @@ async function prepareTableDraft(
 		},
 		id,
 	);
+	const play = starterEncounter(scene, draft.id);
+	return play ? { ...draft, play } : draft;
 }

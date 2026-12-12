@@ -141,6 +141,7 @@ import {
 	forgetStudioDraft,
 	pendingStudioDraft,
 	type StudioDraftPassage,
+	type StudioDraftPlay,
 } from "@/lib/vtt/studio-draft";
 import type { VTTSpellTemplate } from "@/lib/vtt/template-math";
 import {
@@ -1426,6 +1427,7 @@ function VTTSession() {
 		studioWalls: VTTWall[] = [],
 		studioLights: VTTLightSource[] = [],
 		open = true,
+		studioPlay?: StudioDraftPlay,
 	) => {
 		const client = getSupabase();
 		if (!client || !isGM)
@@ -1535,6 +1537,49 @@ function VTTSession() {
 						);
 					if (lightError) throw new Error(retryMessage);
 				}
+			}
+
+			if (studioPlay?.discoveries.length) {
+				const { error: discoveryError } = await client
+					.from("vtt_scene_discoveries")
+					.upsert(
+						studioPlay.discoveries.map((clue) => ({
+							...clue,
+							scene_id: sceneId,
+						})),
+						{
+							onConflict: "id",
+							ignoreDuplicates: true,
+						},
+					);
+				if (discoveryError)
+					throw new Error(
+						"A cena foi criada, mas as pistas ainda não foram gravadas. Tente novamente.",
+					);
+			}
+
+			if (studioPlay?.enemies.length) {
+				const { error: enemyError } = await client.from("vtt_tokens").upsert(
+					studioPlay.enemies.map(({ id, name, point, figure, hp }) => ({
+						id,
+						...buildTokenInsertPayload(
+							sceneId,
+							{
+								name,
+								figure,
+								isHidden: true,
+								x: point.x * data.width * data.map_scale,
+								y: point.y * data.height * data.map_scale,
+							},
+							{ hp_current: hp, hp_max: hp },
+						),
+					})),
+					{ onConflict: "id", ignoreDuplicates: true },
+				);
+				if (enemyError)
+					throw new Error(
+						"A cena foi criada, mas os inimigos ainda não foram gravados. Tente novamente.",
+					);
 			}
 
 			const newScene = mapSceneRow(data);
@@ -2634,9 +2679,11 @@ function VTTSession() {
 						key={studioImportId}
 						draftId={studioImportId}
 						campaignId={campaignId}
-						onCreate={createScene}
-						onCreateLinked={(scene, walls, lights) =>
-							createScene(scene, walls, lights, false)
+						onCreate={(scene, walls, lights, play) =>
+							createScene(scene, walls, lights, true, play)
+						}
+						onCreateLinked={(scene, walls, lights, play) =>
+							createScene(scene, walls, lights, false, play)
 						}
 						onLinkScenes={linkStudioScenes}
 						onClose={closeStudioImport}

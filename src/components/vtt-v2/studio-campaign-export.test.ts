@@ -46,6 +46,30 @@ it("prepara a estalagem com sua planta, grade, portas e ambiente 3D", async () =
 			campaignId: "campaign",
 			name: "Estalagem da Lanterna Baixa",
 			environment: "tavern",
+			play: {
+				enemies: [
+					expect.objectContaining({
+						name: "Capanga do Cais",
+						figure: "guard",
+						hp: 14,
+					}),
+					expect.objectContaining({
+						name: "Sentinela da Despensa",
+						figure: "guard",
+						hp: 9,
+					}),
+				],
+				discoveries: [
+					expect.objectContaining({
+						kind: "letter",
+						label: "Baú da despensa",
+						skill: "Percepção",
+						difficulty: 11,
+						x_ratio: expect.closeTo(18.3 / 22),
+						y_ratio: expect.closeTo(5.92 / 15),
+					}),
+				],
+			},
 			width: 1892,
 			height: 1290,
 			grid: { size: 86, visible: true },
@@ -146,6 +170,7 @@ it("grava luzes e móveis públicos em separado e conserva a arte sem modelo na 
 	expect(draft.water).toEqual([[40000, 60000, 60000, 70000]]);
 	expect(draft.environment).toBe("cavern");
 	expect(draft.ambientLight).toBe("dim");
+	expect(draft.play).toBeUndefined();
 	expect(draft.surfaceEffects).toEqual([
 		{
 			id: lava.id,

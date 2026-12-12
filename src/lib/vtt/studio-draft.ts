@@ -1,15 +1,28 @@
 import type { Database } from "@/lib/database.types";
+import type { SceneDiscoveryDraft } from "./discovery-sync";
 import type { VTTLightSource } from "./light-zones";
 import type { StudioEnvironment } from "./studio-environment";
 import type { StudioFurniture } from "./studio-furniture";
 import type { StudioSurfaceEffect } from "./studio-surface-effects";
 import type { StudioWaterBand } from "./studio-water";
+import type { TokenFigure } from "./token-figure";
 import type { LightLevel } from "./vision";
 import type { VTTWall } from "./walls";
 
 export type StudioDraftPassage = Required<
 	Database["public"]["Tables"]["vtt_scene_passages"]["Insert"]
 >;
+
+export type StudioDraftPlay = {
+	discoveries: SceneDiscoveryDraft[];
+	enemies: {
+		id: string;
+		name: string;
+		point: { x: number; y: number };
+		figure?: TokenFigure;
+		hp: number;
+	}[];
+};
 
 export type StudioDraft = {
 	id: string;
@@ -21,6 +34,7 @@ export type StudioDraft = {
 	grid: { size: number; visible: boolean };
 	environment?: StudioEnvironment;
 	ambientLight?: LightLevel;
+	play?: StudioDraftPlay;
 	walls: VTTWall[];
 	lights?: VTTLightSource[];
 	furniture?: StudioFurniture[];

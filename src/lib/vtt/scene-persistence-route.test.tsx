@@ -32,6 +32,8 @@ const mock = vi.hoisted(() => ({
 	studioDraft: vi.fn(),
 	sceneCreated: false,
 	lightWrites: vi.fn(),
+	discoveryWrites: vi.fn(),
+	enemyWrites: vi.fn(),
 	studioSceneInsert: null as Record<string, unknown> | null,
 	camera: {
 		center: vi.fn(),
@@ -249,9 +251,12 @@ vi.mock("@/lib/supabase", () => ({
 					patch = record;
 					return query;
 				},
-				upsert: (value: unknown) => {
+				upsert: (value: unknown, options?: unknown) => {
 					if (table === "vtt_fog_states") mock.fogPersistence(value);
 					if (table === "vtt_light_zones") return mock.lightWrites(value);
+					if (table === "vtt_scene_discoveries")
+						return mock.discoveryWrites(value, options);
+					if (table === "vtt_tokens") return mock.enemyWrites(value, options);
 					return Promise.resolve({ data: null, error: null });
 				},
 				order: () => query,
@@ -363,6 +368,8 @@ beforeEach(() => {
 	mock.studioDraft.mockReset();
 	mock.sceneCreated = false;
 	mock.lightWrites.mockReset();
+	mock.discoveryWrites.mockReset();
+	mock.enemyWrites.mockReset();
 	mock.studioSceneInsert = null;
 	mock.fogBroadcast.mockClear();
 	mock.fogPersistence.mockClear();
@@ -1342,4 +1349,103 @@ it("escolhe um alvo visível no mapa e volta para os ataques da miniatura que ag
 	expect(
 		screen.getByText("Painel de ataques aberto").getAttribute("data-target-id"),
 	).toBe("guard");
+});
+
+it("importa o encontro como rascunho e reaproveita os mesmos IDs quando uma etapa falha", async () => {
+	rememberStudioDraft("campaign", "draft");
+	vi.stubGlobal(
+		"URL",
+		class extends URL {
+			static createObjectURL() {
+				return "blob:studio";
+			}
+			static revokeObjectURL() {}
+		},
+	);
+	const clue = {
+		id: "bilhete",
+		scene_id: "draft",
+		label: "Sarcófago",
+		kind: "letter",
+		title: "À próxima vigia",
+		body: "O sino toca sob a água.",
+		skill: "Investigação",
+		difficulty: 12,
+		x_ratio: 0.6,
+		y_ratio: 0.2,
+	};
+	mock.studioDraft.mockResolvedValue({
+		id: "draft",
+		campaignId: "campaign",
+		name: "Cripta",
+		file: new File(["map"], "cripta.webp"),
+		width: 2000,
+		height: 1600,
+		grid: { size: 100, visible: true },
+		uploaded: {
+			url: "https://example.com/cripta.webp",
+			width: 1000,
+			height: 800,
+		},
+		walls: [],
+		environment: "crypt",
+		play: {
+			discoveries: [clue],
+			enemies: [
+				{
+					id: "guardiao",
+					name: "Guardião",
+					point: { x: 0.7, y: 0.25 },
+					figure: "guard",
+					hp: 14,
+				},
+			],
+		},
+	});
+	mock.discoveryWrites.mockResolvedValue({ error: null });
+	mock.enemyWrites
+		.mockResolvedValueOnce({ error: { code: "503" } })
+		.mockResolvedValueOnce({ error: null });
+	render(
+		<ToastProvider>
+			<Page />
+		</ToastProvider>,
+	);
+	expect(
+		await screen.findByText("1 inimigo oculto · 1 pista privada"),
+	).toBeTruthy();
+	fireEvent.click(screen.getByRole("button", { name: "Criar cena" }));
+	expect((await screen.findByRole("alert")).textContent).toContain(
+		"os inimigos ainda não foram gravados",
+	);
+	fireEvent.click(screen.getByRole("button", { name: "Criar cena" }));
+	await waitFor(() =>
+		expect(useVTTStore.getState().activeSceneId).toBe("draft"),
+	);
+	expect(mock.discoveryWrites).toHaveBeenCalledTimes(2);
+	expect(mock.discoveryWrites).toHaveBeenLastCalledWith([clue], {
+		onConflict: "id",
+		ignoreDuplicates: true,
+	});
+	expect(mock.enemyWrites.mock.calls[0]).toEqual(
+		mock.enemyWrites.mock.calls[1],
+	);
+	expect(mock.enemyWrites).toHaveBeenLastCalledWith(
+		[
+			expect.objectContaining({
+				id: "guardiao",
+				scene_id: "draft",
+				miniature_style: "guard",
+				is_hidden: true,
+				hp_current: 14,
+				hp_max: 14,
+				x: 700,
+				y: 200,
+			}),
+		],
+		{ onConflict: "id", ignoreDuplicates: true },
+	);
+	expect(
+		useVTTStore.getState().scenes.find(({ id }) => id === "draft")?.isActive,
+	).toBe(false);
 });
