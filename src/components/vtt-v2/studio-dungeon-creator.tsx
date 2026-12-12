@@ -113,6 +113,8 @@ export function DungeonCreator({
 	const [sceneLights, setSceneLights] = useState<
 		Partial<Record<"ground" | "lower", LightLevel>>
 	>({});
+	const [groundDecor, setGroundDecor] = useState(0);
+	const [lowerDecor, setLowerDecor] = useState(0);
 	const configurableLayout = theme === "crypt" || theme === "keep";
 	const connected = theme === "crypt" && twoLevels;
 	const canalInteriors = theme === "canal" && includeInteriors;
@@ -124,13 +126,33 @@ export function DungeonCreator({
 	const levels = useMemo(
 		() =>
 			connected
-				? createCryptLevels(size, seed, undefined, layout, withEncounter)
+				? createCryptLevels(size, seed, undefined, layout, withEncounter, [
+						groundDecor,
+						lowerDecor,
+					])
 				: [
 						theme === "canal"
 							? createCanalDraft(size, seed, weather)
-							: createDungeonDraft(theme, size, seed, layout, withEncounter),
+							: createDungeonDraft(
+									theme,
+									size,
+									seed,
+									layout,
+									withEncounter,
+									groundDecor,
+								),
 					],
-		[connected, theme, size, seed, layout, weather, withEncounter],
+		[
+			connected,
+			theme,
+			size,
+			seed,
+			layout,
+			weather,
+			withEncounter,
+			groundDecor,
+			lowerDecor,
+		],
 	);
 	const floor = connected && lowerPreview ? "lower" : "ground";
 	const map = levels[floor === "lower" ? 1 : 0];
@@ -165,6 +187,7 @@ export function DungeonCreator({
 			[crypto.randomUUID(), crypto.randomUUID()],
 			layout,
 			withEncounter,
+			[groundDecor, lowerDecor],
 		);
 		onOpen(finishGeneratedMap(upper, sceneLights.ground), [
 			finishGeneratedMap(lower, sceneLights.lower),
@@ -189,6 +212,8 @@ export function DungeonCreator({
 							setTheme(next);
 							setLowerPreview(false);
 							setSceneLights({});
+							setGroundDecor(0);
+							setLowerDecor(0);
 						}}
 					>
 						<SelectTrigger
@@ -421,13 +446,26 @@ export function DungeonCreator({
 			</figure>
 
 			<div className="flex flex-wrap justify-end gap-2">
+				{configurableLayout && (
+					<Button
+						type="button"
+						variant="outline"
+						size="touch"
+						onClick={() => {
+							const vary = floor === "lower" ? setLowerDecor : setGroundDecor;
+							vary((value) => value + 1);
+						}}
+					>
+						Variar mobília
+					</Button>
+				)}
 				<Button
 					type="button"
 					variant="outline"
 					size="touch"
 					onClick={() => setSeed((value) => (value + 0x9e3779b9) >>> 0)}
 				>
-					Outra variação
+					{configurableLayout ? "Outra planta" : "Outra variação"}
 				</Button>
 				<Button type="button" size="touch" onClick={openGeneratedMap}>
 					{connected

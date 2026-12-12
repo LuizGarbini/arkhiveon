@@ -14,6 +14,8 @@ import {
 	positionStudioEncounterEnemy,
 	prepareStudioGeneratedPlay,
 	studioEncounterPositions,
+	studioGeneratedClue,
+	studioGeneratedEnemies,
 } from "./studio-generated-play";
 import {
 	type Cell,
@@ -44,6 +46,37 @@ it("reproduz uma planta pela mesma semente e varia geometria e decoração", () 
 		]);
 	expect(floorPlan(keep.tiles)).toEqual(floorPlan(draft.tiles));
 	expect(keep.props).not.toEqual(draft.props);
+});
+
+it("varia a mobília só no andar escolhido e preserva portas, pistas e posições do encontro", () => {
+	const [upper, lower] = createCryptLevels(6, 159, undefined, "loop", true);
+	const [sameUpper, variedLower] = createCryptLevels(
+		6,
+		159,
+		undefined,
+		"loop",
+		true,
+		[0, 1],
+	);
+	expect(sameUpper).toEqual(upper);
+	expect(variedLower.tiles).toEqual(lower.tiles);
+	expect(variedLower.roomLabels).toEqual(lower.roomLabels);
+	expect(variedLower.doors).toEqual(lower.doors);
+	expect(variedLower.props).not.toEqual(lower.props);
+	expect(variedLower.generatedEncounter).toEqual(lower.generatedEncounter);
+	expect(studioGeneratedClue(variedLower)).toEqual(studioGeneratedClue(lower));
+	expect(studioGeneratedEnemies(variedLower)).toEqual(
+		studioGeneratedEnemies(lower),
+	);
+
+	const post = createDungeonDraft("keep", 6, 159, "linear", true);
+	const variedPost = createDungeonDraft("keep", 6, 159, "linear", true, 1);
+	expect(variedPost.tiles).toEqual(post.tiles);
+	expect(variedPost.props).not.toEqual(post.props);
+	expect(studioGeneratedClue(variedPost)).toEqual(studioGeneratedClue(post));
+	expect(studioGeneratedEnemies(variedPost)).toEqual(
+		studioGeneratedEnemies(post),
+	);
 });
 
 it("gera uma câmara chanfrada e salas com recuos que ainda podem ser mobiliadas", () => {

@@ -109,6 +109,7 @@ export function createDungeonDraft(
 	seed: number,
 	layout: DungeonLayout = "exploration",
 	withEncounter = false,
+	decorVariation = 0,
 ): StudioMap {
 	if (theme === "canal") return createCanalDraft(count, seed);
 	if (theme === "fort") return createFortDraft(count, seed);
@@ -118,7 +119,10 @@ export function createDungeonDraft(
 	if (theme === "cavern") return createCavernDraft(count, seed);
 	if (theme === "volcano") return createVolcanoDraft(count, seed);
 	const { map, rooms, goal } = createStoneDungeon(theme, count, seed, layout);
-	return furnishDungeon(map, rooms, goal, seed, theme, { withEncounter });
+	return furnishDungeon(map, rooms, goal, seed, theme, {
+		withEncounter,
+		decorVariation,
+	});
 }
 
 function cryptStair(
@@ -148,6 +152,7 @@ export function createCryptLevels(
 	],
 	layout: DungeonLayout = "exploration",
 	withEncounter = false,
+	[upperDecor, lowerDecor]: readonly [number, number] = [0, 0],
 ): [StudioMap, StudioMap] {
 	const lowerSeed = (seed + 0x9e3779b9) >>> 0;
 	const upper = createStoneDungeon("crypt", count, seed, layout);
@@ -194,10 +199,12 @@ export function createCryptLevels(
 	return [
 		furnishDungeon(upperMap, upper.rooms, upper.goal, seed, "crypt", {
 			withDescentClue: withEncounter,
+			decorVariation: upperDecor,
 		}),
 		furnishDungeon(lowerMap, lower.rooms, lower.goal, lowerSeed, "crypt", {
 			ossuary: true,
 			withEncounter,
+			decorVariation: lowerDecor,
 		}),
 	];
 }
@@ -221,7 +228,12 @@ function furnishDungeon(
 	goal: number,
 	seed: number,
 	theme: "crypt" | "keep",
-	{ ossuary = false, withEncounter = false, withDescentClue = false } = {},
+	{
+		ossuary = false,
+		withEncounter = false,
+		withDescentClue = false,
+		decorVariation = 0,
+	} = {},
 ) {
 	const keep = theme === "keep";
 	const entry = keep ? "guard" : "cryptVestibule";
@@ -255,11 +267,17 @@ function furnishDungeon(
 		}
 
 		map.roomLabels.push(studioRoomLabel(map, center, purpose));
+		const hasPreparedContent =
+			(withDescentClue && index === 0) || (withEncounter && index === goal);
+		const roomSeed = seed + Math.imul(index + 1, 0x9e3779b9);
+		const decorSeed = hasPreparedContent
+			? roomSeed
+			: roomSeed + Math.imul(decorVariation, 0x85ebca6b);
 		const { props, effects } = furnishStudioRoom(
 			map,
 			room,
 			purpose,
-			(seed + Math.imul(index + 1, 0x9e3779b9)) >>> 0,
+			decorSeed >>> 0,
 		);
 		const intensity = keep
 			? purpose === "vault" || purpose === "command"

@@ -117,6 +117,12 @@ it("carrega a prévia 3D sob demanda e descarta a resposta atrasada do outro and
 	await act(async () => pending[0].finish());
 	expect(screen.queryByText("3D de Cripta esquecida")).toBeNull();
 
+	fireEvent.click(screen.getByRole("button", { name: "Variar mobília" }));
+	await waitFor(() => expect(pending).toHaveLength(3));
+	await act(async () => pending[2].finish());
+	expect(pending[2].map.tiles).toEqual(pending[1].map.tiles);
+	expect(pending[2].map.props).not.toEqual(pending[1].map.props);
+
 	fireEvent.click(
 		screen.getByRole("button", { name: "Abrir os dois andares" }),
 	);
@@ -124,5 +130,6 @@ it("carrega a prévia 3D sob demanda e descarta a resposta atrasada do outro and
 	expect(upper.ambientLight).toBeUndefined();
 	expect(lower.ambientLight).toBe("dark");
 	expect(lower.tiles).toEqual(pending[1].map.tiles);
-	expect(lower.props).toEqual(pending[1].map.props);
+	expect(upper.props).toEqual(pending[0].map.props);
+	expect(lower.props).toEqual(pending[2].map.props);
 });
