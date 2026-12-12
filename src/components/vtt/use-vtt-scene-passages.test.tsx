@@ -69,8 +69,14 @@ const interior: VTTScene = {
 	isActive: false,
 };
 
-function PassageBoard({ activate }: { activate?: PassageActivate }) {
-	const passage = useVTTScenePassages(exterior, activate, true);
+function PassageBoard({
+	activate,
+	focus,
+}: {
+	activate?: PassageActivate;
+	focus?: (point: { x: number; y: number }) => void;
+}) {
+	const passage = useVTTScenePassages(exterior, activate, true, focus);
 	return (
 		<>
 			<button type="button" onClick={() => passage.place({ x: 500, y: 520 })}>
@@ -251,6 +257,46 @@ it("não busca nem revela destinos na visão do jogador", () => {
 	render(<PassageBoard />);
 	expect(api.list).not.toHaveBeenCalled();
 	expect(screen.queryByRole("button", { name: "Passagens" })).toBeNull();
+});
+
+it("busca nomes com acentos e localiza uma entrada sem mudar a cena", async () => {
+	const activate = vi.fn();
+	const focus = vi.fn();
+	api.list.mockResolvedValue({
+		data: [
+			"Estalagem",
+			"Ferraria",
+			"Biblioteca",
+			"Tesouraria",
+			"Quartel",
+			"Armazém do Cais",
+		].map((label, index) => ({
+			id: String(index),
+			scene_id: exterior.id,
+			destination_scene_id: interior.id,
+			label,
+			x_ratio: 0.35,
+			y_ratio: 0.42,
+		})),
+		error: null,
+	});
+	render(<PassageBoard activate={activate} focus={focus} />);
+	fireEvent.click(screen.getByRole("button", { name: "Passagens" }));
+	const search = await screen.findByRole("textbox", {
+		name: "Buscar passagem",
+	});
+	fireEvent.change(search, { target: { value: "biblioteca ausente" } });
+	expect(
+		await screen.findByText("Nenhuma passagem corresponde à busca."),
+	).toBeTruthy();
+	fireEvent.change(search, { target: { value: "ARMAZEM" } });
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Localizar: Armazém do Cais" }),
+	);
+	expect(focus).toHaveBeenCalledExactlyOnceWith({ x: 700, y: 420 });
+	expect(activate).not.toHaveBeenCalled();
+	expect(useVTTStore.getState().activeSceneId).toBe(exterior.id);
+	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
 
 it("salva a entrada em coordenadas proporcionais ao mapa", async () => {

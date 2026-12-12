@@ -1,4 +1,12 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { LocateFixed } from "lucide-react";
+import {
+	useDeferredValue,
+	useEffect,
+	useId,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -31,6 +39,10 @@ import {
 
 const NO_MARKERS: readonly StudioDiscoveryMarker[] = [];
 
+function searchKey(value: string) {
+	return value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+}
+
 type Passage = Database["public"]["Tables"]["vtt_scene_passages"]["Row"];
 type Panel =
 	| { kind: "list" }
@@ -43,6 +55,7 @@ export function useVTTScenePassages(
 	scene: VTTScene,
 	activate: PassageActivate | undefined,
 	selecting: boolean,
+	focusPoint?: (point: WallPoint) => void,
 ) {
 	const scenes = useVTTStore((state) => state.scenes);
 	const tokens = useVTTStore((state) => state.tokens);
@@ -62,6 +75,11 @@ export function useVTTScenePassages(
 	const [addReturn, setAddReturn] = useState(false);
 	const [returnPoint, setReturnPoint] = useState<WallPoint>();
 	const [passages, setPassages] = useState<Passage[]>();
+	const [search, setSearch] = useState("");
+	const query = searchKey(useDeferredValue(search));
+	const visiblePassages = passages?.filter(({ label }) =>
+		searchKey(label).includes(query),
+	);
 	const [version, reload] = useState(0);
 	const [loadError, setLoadError] = useState(false);
 	const [error, setError] = useState("");
@@ -111,6 +129,7 @@ export function useVTTScenePassages(
 	function open(next: Panel) {
 		if (request.current) return;
 		setError("");
+		if (next.kind === "list") setSearch("");
 		setPanel(next);
 	}
 
@@ -330,21 +349,58 @@ export function useVTTScenePassages(
 								</div>
 							) : passages ? (
 								<>
-									{passages.length > 0 && (
+									{passages.length >= 6 && (
+										<Input
+											aria-label="Buscar passagem"
+											placeholder="Buscar passagem"
+											value={search}
+											onChange={(event) => setSearch(event.currentTarget.value)}
+										/>
+									)}
+									{visiblePassages && visiblePassages.length > 0 && (
 										<ul className="space-y-1">
-											{passages.map((passage) => (
-												<li key={passage.id}>
+											{visiblePassages.map((passage) => (
+												<li
+													key={passage.id}
+													className="flex items-center gap-1"
+												>
 													<Button
 														variant="ghost"
 														size="touch"
-														className="h-auto w-full justify-start whitespace-normal break-words text-left"
+														className="h-auto min-w-0 flex-1 justify-start whitespace-normal break-words text-left"
 														onClick={() => open({ kind: "visit", passage })}
 													>
 														{passage.label}
 													</Button>
+													{focusPoint && (
+														<Button
+															type="button"
+															variant="ghost"
+															size="icon-touch"
+															className="shrink-0"
+															aria-label={`Localizar: ${passage.label}`}
+															title="Localizar no mapa"
+															onClick={() => {
+																focusPoint({
+																	x: passage.x_ratio * width,
+																	y: passage.y_ratio * height,
+																});
+																setPanel(undefined);
+															}}
+														>
+															<LocateFixed aria-hidden="true" />
+														</Button>
+													)}
 												</li>
 											))}
 										</ul>
+									)}
+									{visiblePassages?.length === 0 && (
+										<p className="text-sm text-muted-foreground">
+											{query
+												? "Nenhuma passagem corresponde à busca."
+												: "Esta cena ainda não tem passagens."}
+										</p>
 									)}
 									{!placeable && (
 										<p className="text-sm text-muted-foreground">

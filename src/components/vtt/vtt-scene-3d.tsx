@@ -431,6 +431,7 @@ export function VTTScene3D({
 		scene,
 		viewerIsGM ? onActivateScene : undefined,
 		tool === "select",
+		cameraRef ? (point) => cameraRef.current?.focus(point) : undefined,
 	);
 	const discoveries = useVTTSceneDiscoveries({
 		enabled: discoveriesEnabled && !previewing && Boolean(userId),

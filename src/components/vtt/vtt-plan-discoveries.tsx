@@ -1,5 +1,6 @@
 import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { cameraCenteredOn } from "@/lib/vtt/camera-pull";
 import type { VTTScene } from "@/lib/vtt/types";
 import type { VisionSource } from "@/lib/vtt/vision";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
@@ -38,15 +39,26 @@ export function VTTPlanDiscoveries({
 		visionSource,
 		selectTool,
 	});
+	const markerLayer = useRef<HTMLDivElement>(null);
+	const [bounds, setBounds] = useState({ width: 0, height: 0 });
 	const passage = useVTTScenePassages(
 		scene,
 		isGM ? onActivateScene : undefined,
 		selectTool,
+		(point) => {
+			const layer = markerLayer.current;
+			if (!layer || !layer.clientWidth || !layer.clientHeight) return;
+			const { viewport, setViewport } = useVTTStore.getState();
+			setViewport(
+				cameraCenteredOn(point, viewport.scale, {
+					width: layer.clientWidth,
+					height: layer.clientHeight,
+				}),
+			);
+		},
 	);
 	const place = passage.isPlacing ? passage.place : discovery.place;
 	const isPlacing = passage.isPlacing || discovery.isPlacing;
-	const markerLayer = useRef<HTMLDivElement>(null);
-	const [bounds, setBounds] = useState({ width: 0, height: 0 });
 
 	useLayoutEffect(() => {
 		if (!isPlacing) return;
