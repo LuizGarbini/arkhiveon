@@ -1445,6 +1445,7 @@ function VTTSession() {
 			id: sceneId,
 			campaign_id: campaignId,
 			name: sceneData.name || "Nova Cena",
+			...(sceneData.folderId && { folder_id: sceneData.folderId }),
 			map_image_url: sceneData.mapImageUrl || null,
 			...(sceneData.studioEnvironment
 				? { studio_environment: sceneData.studioEnvironment }
@@ -2711,6 +2712,7 @@ function VTTSession() {
 						onCreateLinked={(scene, walls, lights, play) =>
 							createScene(scene, walls, lights, false, play)
 						}
+						onCreateFolder={handleCreateFolder}
 						onLinkScenes={linkStudioScenes}
 						onSaveGuide={(guide) => saveImportedNote(campaignId, guide)}
 						onClose={closeStudioImport}

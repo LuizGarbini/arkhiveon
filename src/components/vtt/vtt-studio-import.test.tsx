@@ -125,6 +125,7 @@ describe("importação da cena do Studio", () => {
 				draftId="draft"
 				campaignId="campaign"
 				onCreate={create}
+				onCreateFolder={vi.fn()}
 				onClose={close}
 			/>,
 		);
@@ -199,6 +200,7 @@ describe("importação da cena do Studio", () => {
 				draftId="draft"
 				campaignId="campaign"
 				onCreate={create}
+				onCreateFolder={vi.fn()}
 				onClose={close}
 			/>,
 		);
@@ -242,6 +244,7 @@ describe("importação da cena do Studio", () => {
 				draftId={root.id}
 				campaignId="campaign"
 				onCreate={create}
+				onCreateFolder={vi.fn()}
 				onCreateLinked={create}
 				onLinkScenes={links}
 				onClose={close}
@@ -289,6 +292,7 @@ describe("importação da cena do Studio", () => {
 				draftId="draft"
 				campaignId="campaign"
 				onCreate={create}
+				onCreateFolder={vi.fn()}
 				onClose={vi.fn()}
 			/>,
 		);
@@ -314,6 +318,7 @@ describe("importação da cena do Studio", () => {
 				draftId="draft"
 				campaignId="outra"
 				onCreate={vi.fn()}
+				onCreateFolder={vi.fn()}
 				onClose={vi.fn()}
 			/>,
 		);
@@ -360,12 +365,14 @@ it.each([true, false])(
 		const create = vi.fn().mockResolvedValue(undefined);
 		const link = vi.fn().mockResolvedValue(undefined);
 		const saveGuide = vi.fn().mockResolvedValue(undefined);
+		const createFolder = vi.fn().mockResolvedValue(undefined);
 		const close = vi.fn();
 		render(
 			<VTTStudioImport
 				draftId={root.id}
 				campaignId="campaign"
 				onCreate={create}
+				onCreateFolder={createFolder}
 				onCreateLinked={create}
 				onLinkScenes={link}
 				onSaveGuide={saveGuide}
@@ -383,9 +390,18 @@ it.each([true, false])(
 		fireEvent.click(screen.getByRole("button", { name: "Criar cenas" }));
 		await waitFor(() => expect(close).toHaveBeenCalledOnce());
 		expect(link).toHaveBeenCalledWith(root.id, passages);
-		expect(create.mock.calls.map(([scene]) => scene.id)).toEqual([
-			root.id,
-			lower.id,
+		expect(createFolder).toHaveBeenCalledExactlyOnceWith({
+			id: root.id,
+			name: "O Sino sob a Água",
+		});
+		expect(createFolder.mock.invocationCallOrder[0]).toBeLessThan(
+			create.mock.invocationCallOrder[0],
+		);
+		expect(
+			create.mock.calls.map(([scene]) => [scene.id, scene.folderId]),
+		).toEqual([
+			[root.id, root.id],
+			[lower.id, root.id],
 		]);
 		expect(create.mock.invocationCallOrder[1]).toBeLessThan(
 			link.mock.invocationCallOrder[0],

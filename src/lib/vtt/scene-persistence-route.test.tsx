@@ -30,7 +30,9 @@ const mock = vi.hoisted(() => ({
 	rpc: [] as { args: unknown; resolve: (v: unknown) => void }[],
 	remoteScale: 1,
 	studioDraft: vi.fn(),
-	sceneCreated: false,
+	sceneInserts: new Map<string, Record<string, unknown>>(),
+	studioFolders: new Map<string, Record<string, unknown>>(),
+	studioPassages: vi.fn(),
 	lightWrites: vi.fn(),
 	discoveryWrites: vi.fn(),
 	enemyWrites: vi.fn(),
@@ -261,6 +263,8 @@ vi.mock("@/lib/supabase", () => ({
 					if (table === "vtt_scene_discoveries")
 						return mock.discoveryWrites(value, options);
 					if (table === "vtt_tokens") return mock.enemyWrites(value, options);
+					if (table === "vtt_scene_passages")
+						return mock.studioPassages(value, options);
 					return Promise.resolve({ data: null, error: null });
 				},
 				order: () => query,
@@ -292,17 +296,25 @@ vi.mock("@/lib/supabase", () => ({
 									error: null,
 								}),
 				single: async () => {
+					if (table === "vtt_scene_folders") {
+						const id = String(patch?.id ?? filters.id);
+						if (patch && mock.studioFolders.has(id))
+							return { data: null, error: { code: "23505" } };
+						if (patch) mock.studioFolders.set(id, patch);
+						return { data: mock.studioFolders.get(id), error: null };
+					}
 					if (table !== "vtt_scenes") return { data: null, error: null };
+					const id = String(patch?.id ?? filters.id ?? "draft");
 					if (!patch)
 						return {
-							data: { ...row("draft"), ...mock.studioSceneInsert },
+							data: { ...row(id), ...mock.sceneInserts.get(id) },
 							error: null,
 						};
-					if (mock.sceneCreated)
+					if (mock.sceneInserts.has(id))
 						return { data: null, error: { code: "23505" } };
-					mock.sceneCreated = true;
+					mock.sceneInserts.set(id, patch);
 					mock.studioSceneInsert = patch;
-					return { data: { ...row("draft"), ...patch }, error: null };
+					return { data: { ...row(id), ...patch }, error: null };
 				},
 				// biome-ignore lint/suspicious/noThenProperty: Supabase's public fluent query is thenable.
 				then: (resolve: (v: unknown) => unknown) =>
@@ -370,7 +382,9 @@ beforeEach(() => {
 	mock.rpc = [];
 	mock.remoteScale = 1;
 	mock.studioDraft.mockReset();
-	mock.sceneCreated = false;
+	mock.sceneInserts.clear();
+	mock.studioFolders.clear();
+	mock.studioPassages.mockReset();
 	mock.lightWrites.mockReset();
 	mock.discoveryWrites.mockReset();
 	mock.enemyWrites.mockReset();
@@ -1469,4 +1483,80 @@ it("importa o encontro como rascunho e reaproveita os mesmos IDs quando uma etap
 	expect(
 		useVTTStore.getState().scenes.find(({ id }) => id === "draft")?.isActive,
 	).toBe(false);
+});
+
+it("agrupa a aventura e recupera a pasta e as cenas se as passagens falharem", async () => {
+	rememberStudioDraft("campaign", "estalagem");
+	vi.stubGlobal(
+		"URL",
+		class extends URL {
+			static createObjectURL() {
+				return "blob:studio";
+			}
+			static revokeObjectURL() {}
+		},
+	);
+	const map = {
+		campaignId: "campaign",
+		file: new File(["map"], "aventura.webp"),
+		width: 1000,
+		height: 800,
+		grid: { size: 70, visible: true },
+		uploaded: { url: "/aventura.webp", width: 1000, height: 800 },
+		walls: [],
+	};
+	const passage = {
+		id: "alcapao",
+		scene_id: "estalagem",
+		destination_scene_id: "cripta",
+		label: "Descer pelo alçapão",
+		x_ratio: 0.8,
+		y_ratio: 0.4,
+	};
+	mock.studioDraft.mockResolvedValue({
+		...map,
+		id: "estalagem",
+		name: "Estalagem",
+		adventure: "O Sino sob a Água",
+		linked: [{ ...map, id: "cripta", name: "Cripta" }],
+		passages: [passage],
+	});
+	mock.studioPassages
+		.mockResolvedValueOnce({ error: { code: "503" } })
+		.mockResolvedValueOnce({ error: null });
+	render(
+		<ToastProvider>
+			<Page />
+		</ToastProvider>,
+	);
+	fireEvent.click(await screen.findByRole("button", { name: "Criar cenas" }));
+	expect((await screen.findByRole("alert")).textContent).toContain(
+		"gravar as passagens",
+	);
+	fireEvent.click(screen.getByRole("button", { name: "Criar cenas" }));
+	await waitFor(() => {
+		expect(
+			screen.queryByRole("dialog", { name: "O Sino sob a Água" }),
+		).toBeNull();
+		expect(useVTTStore.getState().activeSceneId).toBe("estalagem");
+	});
+	expect([...mock.studioFolders.values()]).toEqual([
+		expect.objectContaining({ id: "estalagem", name: "O Sino sob a Água" }),
+	]);
+	expect([...mock.sceneInserts.values()]).toEqual([
+		expect.objectContaining({
+			id: "estalagem",
+			folder_id: "estalagem",
+			is_active: false,
+		}),
+		expect.objectContaining({
+			id: "cripta",
+			folder_id: "estalagem",
+			is_active: false,
+		}),
+	]);
+	expect(mock.studioPassages).toHaveBeenLastCalledWith([passage], {
+		onConflict: "id",
+		ignoreDuplicates: true,
+	});
 });

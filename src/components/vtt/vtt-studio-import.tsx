@@ -45,6 +45,7 @@ export function VTTStudioImport({
 	campaignId,
 	onCreate,
 	onCreateLinked,
+	onCreateFolder,
 	onLinkScenes,
 	onSaveGuide,
 	onClose,
@@ -53,6 +54,7 @@ export function VTTStudioImport({
 	campaignId: string;
 	onCreate: CreateStudioScene;
 	onCreateLinked?: CreateStudioScene;
+	onCreateFolder: (folder: { id: string; name: string }) => Promise<void>;
 	onLinkScenes?: (
 		rootId: string,
 		passages: StudioDraftPassage[],
@@ -100,6 +102,7 @@ export function VTTStudioImport({
 		draft: StudioDraft,
 		sceneName: string,
 		createScene: CreateStudioScene,
+		folderId?: string,
 	) {
 		const map = draft.uploaded;
 		if (!map) throw new Error("O mapa ainda não foi enviado.");
@@ -108,6 +111,7 @@ export function VTTStudioImport({
 		await createScene(
 			{
 				id: draft.id,
+				...(folderId && { folderId }),
 				name: sceneName.trim() || draft.name,
 				mapImageUrl: map.url,
 				...(draft.environment ? { studioEnvironment: draft.environment } : {}),
@@ -195,6 +199,11 @@ export function VTTStudioImport({
 			const scenes = root.adventure
 				? [root, ...destinations]
 				: [...destinations, root];
+			// One folder per imported copy, with the same stable ID on every retry.
+			const folder = root.adventure
+				? { id: root.id, name: root.adventure }
+				: undefined;
+			let folderReady = false;
 			for (const original of scenes) {
 				let draft = original;
 				if (!draft.uploaded) {
@@ -208,10 +217,15 @@ export function VTTStudioImport({
 					if (!ready?.uploaded) return;
 					draft = ready;
 				}
+				if (folder && !folderReady) {
+					await onCreateFolder(folder);
+					folderReady = true;
+				}
 				await create(
 					draft,
 					root.id === draft.id ? name : draft.name,
 					createScene,
+					folder?.id,
 				);
 			}
 			if (root.passages?.length) await onLinkScenes?.(root.id, root.passages);
@@ -296,7 +310,7 @@ export function VTTStudioImport({
 					</DialogTitle>
 					<DialogDescription>
 						{adventure
-							? "A aventura entra como cenas em rascunho. Publique a estalagem para começar."
+							? "As cenas entram como rascunhos na pasta da aventura. Publique a estalagem para começar."
 							: linked?.length
 								? "As cenas entram como rascunhos. As passagens serão criadas nos pontos marcados no Studio."
 								: "A cena entra na campanha como rascunho. Você pode publicá-la quando for começar a sessão."}
