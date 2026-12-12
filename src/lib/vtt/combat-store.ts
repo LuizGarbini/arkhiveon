@@ -84,6 +84,11 @@ export interface CombatState {
 		mode?: "sheet" | "roll",
 		rng?: () => number,
 	) => Promise<boolean>;
+	addTokens: (
+		tokenIds: readonly string[],
+		mode?: "sheet" | "roll",
+		rng?: () => number,
+	) => Promise<boolean>;
 	removeCombatant: (id: string) => Promise<boolean>;
 	setInitiative: (id: string, value: number | null) => Promise<boolean>;
 	reorder: (fromId: string, toId: string) => Promise<boolean>;
@@ -169,11 +174,13 @@ function snapshot(state: CombatState): Snapshot {
 
 function canWrite(): boolean {
 	const state = useCombatStore.getState();
+	const board = useVTTStore.getState();
 	return (
 		state.status === "ready" &&
 		!state.busy &&
-		Boolean(state.sceneId) &&
-		useVTTStore.getState().isGM
+		state.sceneId !== null &&
+		state.sceneId === board.activeSceneId &&
+		board.isGM
 	);
 }
 
@@ -292,13 +299,16 @@ async function writeTurn(turn: CombatTurn): Promise<boolean> {
 	);
 }
 
-function tokensToAdd(state: CombatState): VTTToken[] {
+function tokensToAdd(
+	state: CombatState,
+	tokenIds: readonly string[],
+): VTTToken[] {
 	const sceneId = state.sceneId;
 	if (!sceneId) return [];
 	const vtt = useVTTStore.getState();
 	const have = new Set(state.combatants.map((c) => c.tokenId));
 	const picked: VTTToken[] = [];
-	for (const id of vtt.selectedTokenIds) {
+	for (const id of tokenIds) {
 		const token = vtt.tokens.find((t) => t.id === id);
 		if (
 			!token ||
@@ -377,12 +387,14 @@ export const useCombatStore = create<CombatState>((set, get) => ({
 		if (state.round === round && state.turnId === turnId) return;
 		set({ round, turnId });
 	},
-	addSelected: async (mode = "sheet", rng = Math.random) => {
+	addSelected: (mode, rng) =>
+		get().addTokens(useVTTStore.getState().selectedTokenIds, mode, rng),
+	addTokens: async (tokenIds, mode = "sheet", rng = Math.random) => {
 		if (!canWrite()) return false;
 		const state = get();
 		const sceneId = state.sceneId;
 		if (!sceneId) return false;
-		const picked = tokensToAdd(state);
+		const picked = tokensToAdd(state, tokenIds);
 		if (picked.length === 0) return false;
 		let sort = state.combatants.reduce(
 			(max, c) => Math.max(max, c.sortKey),

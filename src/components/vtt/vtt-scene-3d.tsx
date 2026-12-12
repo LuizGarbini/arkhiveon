@@ -5,6 +5,7 @@ import {
 	useCallback,
 	useEffect,
 	useMemo,
+	useRef,
 	useState,
 } from "react";
 import { Button } from "@/components/ui/button";
@@ -219,6 +220,12 @@ export function VTTScene3D({
 		state.sceneId === scene.id ? state.turnId : null,
 	);
 	const combatants = useCombatStore(selectOrderedCombatants);
+	const initiativeReady = useCombatStore(
+		(state) =>
+			state.sceneId === scene.id && state.status === "ready" && !state.busy,
+	);
+	const encounterAction = useRef(false);
+	const [preparingEncounter, setPreparingEncounter] = useState(false);
 	const [addingToGroup, setAddingToGroup] = useState(false);
 	const [message, setMessage] = useState("");
 	const [followTurns, setFollowTurns] = useState(false);
@@ -389,8 +396,26 @@ export function VTTScene3D({
 			!discoveries.isPlacing &&
 			!passages.isPlacing,
 	});
+	const selectedActors = viewerIsGM
+		? tokens.filter(
+				(token) =>
+					token.sceneId === scene.id &&
+					token.layer !== "map" &&
+					selection.includes(token.id),
+			)
+		: [];
+	const hiddenActors = selectedActors.filter(
+		(token) => token.isHidden || token.layer === "gm",
+	);
+	const canRollInitiative = selectedActors.some(
+		(token) => !combatants.some((combatant) => combatant.tokenId === token.id),
+	);
+	const revealAndRoll = canRollInitiative && initiativeReady;
 	const tokenActions = clipboard.canManage &&
-		(onPasteTokens || onRequestDeleteTokens) && (
+		(onPasteTokens ||
+			onRequestDeleteTokens ||
+			canRollInitiative ||
+			hiddenActors.length > 0) && (
 			<DropdownMenu>
 				<DropdownMenuTrigger
 					render={<Button size="touch" variant="ghost" className="shrink-0" />}
@@ -398,6 +423,22 @@ export function VTTScene3D({
 					Mais
 				</DropdownMenuTrigger>
 				<DropdownMenuContent align="end" side="top" className="min-w-44">
+					{canRollInitiative && (
+						<DropdownMenuItem
+							disabled={!initiativeReady || preparingEncounter}
+							onClick={() => void prepareEncounter(false, true)}
+						>
+							Rolar iniciativa e adicionar
+						</DropdownMenuItem>
+					)}
+					{hiddenActors.length > 0 && (
+						<DropdownMenuItem
+							disabled={preparingEncounter}
+							onClick={() => void prepareEncounter(true, revealAndRoll)}
+						>
+							{revealAndRoll ? "Revelar e rolar iniciativa" : "Revelar seleção"}
+						</DropdownMenuItem>
+					)}
 					<DropdownMenuItem onClick={clipboard.copy}>Copiar</DropdownMenuItem>
 					{clipboard.canPaste && (
 						<DropdownMenuItem onClick={clipboard.paste}>
@@ -1139,6 +1180,51 @@ export function VTTScene3D({
 					setMessage("Não foi possível salvar o movimento.");
 				}
 			});
+		}
+	}
+
+	async function prepareEncounter(reveal: boolean, roll: boolean) {
+		if (encounterAction.current || (roll && !initiativeReady)) return;
+		encounterAction.current = true;
+		setPreparingEncounter(true);
+		setMessage("");
+		try {
+			const board = useVTTStore.getState();
+			if (!board.isGM || board.activeSceneId !== scene.id) return;
+			if (reveal) {
+				await Promise.allSettled(
+					hiddenActors.map(({ id, layer }) =>
+						onUpdateToken(
+							id,
+							{ isHidden: false, ...(layer === "gm" && { layer: "token" }) },
+							{ quiet: true },
+						),
+					),
+				);
+			}
+			const current = useVTTStore.getState();
+			if (current.activeSceneId !== scene.id || !current.isGM) return;
+			const selected = new Set(selectedActors.map(({ id }) => id));
+			const eligible = current.tokens.filter(
+				({ id, isHidden, layer }) =>
+					selected.has(id) && (!reveal || (!isHidden && layer !== "gm")),
+			);
+			const stillHidden =
+				hiddenActors.length > 0 && reveal && eligible.length < selected.size;
+			if (stillHidden) setMessage("Algumas miniaturas continuaram ocultas.");
+			if (!roll) return;
+			const combat = useCombatStore.getState();
+			const ids = eligible
+				.filter(
+					({ id }) => !combat.combatants.some(({ tokenId }) => tokenId === id),
+				)
+				.map(({ id }) => id);
+			if (ids.length === 0 || !(await combat.addTokens(ids, "roll"))) return;
+			if (useVTTStore.getState().activeSceneId === scene.id)
+				useCombatStore.getState().setPanelOpen(true);
+		} finally {
+			encounterAction.current = false;
+			setPreparingEncounter(false);
 		}
 	}
 

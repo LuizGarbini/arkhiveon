@@ -7,6 +7,7 @@ import {
 	waitFor,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import { useCombatStore } from "@/lib/vtt/combat-store";
 import type { VTTScene, VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import type { WallPoint } from "@/lib/vtt/walls";
@@ -105,10 +106,12 @@ const hero: VTTToken = {
 };
 const guard = { ...hero, id: "guard", name: "Guarda", x: 200, y: 200 };
 const initial = useVTTStore.getState();
+const initialCombat = useCombatStore.getState();
 
 afterEach(() => {
 	cleanup();
 	useVTTStore.setState(initial, true);
+	useCombatStore.setState(initialCombat, true);
 });
 
 it("seleciona várias miniaturas por toque e envia uma movimentação conjunta após confirmação", async () => {
@@ -227,4 +230,56 @@ it("acrescenta ao grupo as miniaturas da área que podem ser movimentadas", asyn
 	);
 	expect(useVTTStore.getState().selectedTokenIds).toEqual([hero.id, guard.id]);
 	expect(screen.getByText("2 tokens selecionados")).toBeTruthy();
+});
+
+it("revela inimigos e adiciona à iniciativa apenas a seleção que ficou visível", async () => {
+	const store = useVTTStore.getState();
+	store.setActiveSceneId(scene.id);
+	store.setIsGM(true);
+	store.setTokens([
+		hero,
+		{ ...guard, isHidden: true, layer: "gm" },
+		{ ...guard, id: "other-guard", isHidden: true },
+		{ ...guard, id: "scenery", layer: "map" },
+	]);
+	store.setSelectedTokenIds(["hero", "guard", "other-guard", "scenery"]);
+	const addTokens = vi.fn().mockResolvedValue(true);
+	useCombatStore.setState({ sceneId: scene.id, status: "ready", addTokens });
+	const write = vi.fn(async (id: string, patch: Partial<VTTToken>) => {
+		if (id === "other-guard") return false;
+		useVTTStore.getState().updateToken(id, patch);
+		return true;
+	});
+
+	render(
+		<VTTScene3D
+			scene={scene}
+			userId="gm"
+			authorName={null}
+			characterOwners={[]}
+			avatars={new Map()}
+			onUpdateToken={write}
+			onBroadcastMove={vi.fn()}
+			onBroadcastTemplate={vi.fn()}
+		/>,
+	);
+	fireEvent.click(await screen.findByRole("button", { name: "Mais" }));
+	fireEvent.click(
+		await screen.findByRole("menuitem", { name: "Revelar e rolar iniciativa" }),
+	);
+	await waitFor(() => expect(useCombatStore.getState().panelOpen).toBe(true));
+	expect(write.mock.calls).toEqual([
+		["guard", { isHidden: false, layer: "token" }, { quiet: true }],
+		["other-guard", { isHidden: false }, { quiet: true }],
+	]);
+	expect(addTokens).toHaveBeenCalledExactlyOnceWith(["hero", "guard"], "roll");
+	expect(
+		screen.getByText("Algumas miniaturas continuaram ocultas."),
+	).toBeTruthy();
+	expect(useVTTStore.getState().selectedTokenIds).toEqual([
+		"hero",
+		"guard",
+		"other-guard",
+		"scenery",
+	]);
 });
