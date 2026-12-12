@@ -10,7 +10,7 @@ import {
 	studioInteriorGrain,
 } from "./studio-interior-textures";
 
-type Form = "slab" | "drum" | "rock";
+type Form = "slab" | "drum" | "rock" | "ring" | "glass-shape";
 type Finish =
 	| "stone"
 	| "carved"
@@ -22,13 +22,17 @@ type Finish =
 	| "linen"
 	| "moss"
 	| "blue-stone"
-	| "marble";
+	| "marble"
+	| "amethyst"
+	| "teal-glass"
+	| "amber-glass";
 type Part = {
 	form: Form;
 	finish: Finish;
 	at: readonly [number, number, number];
 	size: readonly [number, number, number];
 	roll: number;
+	pitch: number;
 };
 
 function piece(
@@ -41,8 +45,16 @@ function piece(
 	depth: number,
 	form: Form = "slab",
 	roll = 0,
+	pitch = 0,
 ): Part {
-	return { form, finish, at: [x, y, z], size: [width, height, depth], roll };
+	return {
+		form,
+		finish,
+		at: [x, y, z],
+		size: [width, height, depth],
+		roll,
+		pitch,
+	};
 }
 
 const palette: Record<Finish, string> = {
@@ -57,6 +69,9 @@ const palette: Record<Finish, string> = {
 	moss: "hsl(67, 26%, 30%)",
 	"blue-stone": "hsl(196, 36%, 29%)",
 	marble: "hsl(43, 19%, 69%)",
+	amethyst: "hsl(275, 58%, 53%)",
+	"teal-glass": "hsl(164, 57%, 37%)",
+	"amber-glass": "hsl(28, 82%, 53%)",
 };
 
 const barrel = (x: number, z: number, size: number) => [
@@ -315,6 +330,119 @@ const models: Record<Exclude<StudioFurnitureKind, "boat">, Part[]> = {
 			piece("wood", x, 0.173, 0.065, 0.09, 0.072, 0.31),
 		),
 	],
+	"spell-lectern": [
+		piece("wood", 0, 0.042, 0, 0.74, 0.084, 0.49),
+		piece("oak", 0, 0.295, -0.03, 0.23, 0.43, 0.23),
+		piece("brass", 0, 0.475, -0.03, 0.25, 0.045, 0.25),
+		piece("oak", 0, 0.567, 0, 0.8, 0.076, 0.53, "slab", 0, 0.35),
+		piece("wood", 0, 0.519, 0.253, 0.79, 0.06, 0.06),
+		piece("cloth", 0, 0.614, 0, 0.56, 0.036, 0.36, "slab", 0, 0.35),
+		...[-1, 1].flatMap((side) => [
+			piece(
+				"linen",
+				side * 0.133,
+				0.638,
+				0,
+				0.257,
+				0.035,
+				0.335,
+				"slab",
+				-side * 0.05,
+				0.35,
+			),
+			...[-0.099, -0.036, 0.028, 0.09].map((z) =>
+				piece(
+					"carved",
+					side * 0.134,
+					0.656 - z * 0.35,
+					z,
+					0.172,
+					0.008,
+					0.009,
+					"slab",
+					0,
+					0.35,
+				),
+			),
+		]),
+	],
+	"potion-jars": [
+		piece("oak", 0, 0.038, 0, 0.97, 0.076, 0.58),
+		...(
+			[
+				[-0.27, 0.045, "teal-glass", 1.02],
+				[0.015, -0.072, "amethyst", 1.38],
+				[0.27, 0.075, "amber-glass", 0.86],
+			] as const
+		).flatMap(([x, z, finish, scale]) => [
+			piece(
+				finish,
+				x,
+				0.078 + 0.098 * scale,
+				z,
+				0.225,
+				0.2 * scale,
+				0.225,
+				"glass-shape",
+			),
+			piece(
+				finish,
+				x,
+				0.076 + 0.191 * scale,
+				z,
+				0.093,
+				0.093 * scale,
+				0.093,
+				"drum",
+			),
+			piece("brass", x, 0.076 + 0.243 * scale, z, 0.104, 0.021, 0.104, "drum"),
+			piece("wood", x, 0.076 + 0.273 * scale, z, 0.075, 0.043, 0.075, "drum"),
+		]),
+	],
+	"star-compass": [
+		piece("stone", 0, 0.04, 0, 0.68, 0.08, 0.68, "drum"),
+		piece("oak", 0, 0.218, 0, 0.28, 0.28, 0.28, "drum"),
+		piece("iron", 0, 0.37, 0, 0.96, 0.08, 0.96, "drum"),
+		piece("blue-stone", 0, 0.418, 0, 0.81, 0.029, 0.81, "drum"),
+		piece("brass", 0, 0.446, 0, 0.96, 0.08, 0.96, "ring"),
+		piece("brass", 0, 0.452, 0, 0.37, 0.035, 0.37, "ring"),
+		piece("brass", 0, 0.453, 0, 0.065, 0.026, 0.68),
+		piece("brass", 0, 0.453, 0, 0.68, 0.026, 0.065),
+		piece("amethyst", 0, 0.48, 0, 0.095, 0.085, 0.095, "rock"),
+	],
+	"scrying-orb": [
+		piece("marble", 0, 0.048, 0, 0.79, 0.096, 0.79, "drum"),
+		piece("stone", 0, 0.22, 0, 0.42, 0.25, 0.42, "drum"),
+		piece("brass", 0, 0.348, 0, 0.58, 0.065, 0.58, "drum"),
+		piece("iron", 0, 0.428, 0, 0.75, 0.09, 0.75, "ring"),
+		...[-0.25, 0.25].flatMap((x) => [
+			piece(
+				"brass",
+				x,
+				0.464,
+				0,
+				0.105,
+				0.23,
+				0.105,
+				"drum",
+				-Math.sign(x) * 0.22,
+			),
+			piece("brass", x * 0.85, 0.554, 0, 0.13, 0.08, 0.13, "glass-shape"),
+		]),
+	],
+	"arcane-machine": [
+		piece("stone", 0, 0.06, 0, 0.99, 0.12, 0.79),
+		piece("iron", 0, 0.168, 0, 0.88, 0.08, 0.64, "drum"),
+		piece("brass", 0, 0.236, 0, 0.72, 0.088, 0.59, "drum"),
+		piece("iron", 0, 0.327, 0, 0.5, 0.15, 0.45, "drum"),
+		piece("brass", 0, 0.608, 0, 0.79, 0.72, 0.79, "ring", 0.15, 1.32),
+		piece("brass", 0, 0.61, 0, 0.65, 0.6, 0.52, "ring", 0.48, 0.43),
+		...[-0.36, 0.36].flatMap((x) => [
+			piece("iron", x, 0.386, 0, 0.105, 0.51, 0.13, "drum"),
+			piece("brass", x, 0.601, 0, 0.141, 0.09, 0.14, "drum"),
+			piece("amethyst", x, 0.677, 0, 0.105, 0.13, 0.105, "rock"),
+		]),
+	],
 	workbench: [
 		...[-0.37, 0.37].flatMap((x) =>
 			[-0.2, 0.2].map((z) => piece("wood", x, 0.185, z, 0.105, 0.37, 0.115)),
@@ -371,6 +499,8 @@ export function mountStudioFurniture(
 		slab: new RoundedBoxGeometry(1, 1, 1, 1, 0.04),
 		drum: new THREE.CylinderGeometry(0.48, 0.5, 1, 12),
 		rock: new THREE.DodecahedronGeometry(0.62),
+		ring: new THREE.TorusGeometry(0.45, 0.045, 8, 24).rotateX(-Math.PI / 2),
+		"glass-shape": new THREE.SphereGeometry(0.5, 14, 10),
 	};
 	const stoneGrain = studioInteriorGrain("stone");
 	const woodGrain = studioInteriorGrain("wood");
@@ -389,6 +519,7 @@ export function mountStudioFurniture(
 		}),
 		soft: new THREE.MeshStandardMaterial({ roughness: 0.97 }),
 		metal: new THREE.MeshStandardMaterial({ roughness: 0.46, metalness: 0.52 }),
+		glass: new THREE.MeshStandardMaterial({ roughness: 0.23, metalness: 0.14 }),
 	};
 	const contact = new THREE.InstancedMesh(
 		new THREE.PlaneGeometry().rotateX(-Math.PI / 2),
@@ -417,7 +548,7 @@ export function mountStudioFurniture(
 	const scratch = new THREE.Matrix4();
 
 	function addPart(
-		{ form, finish, at, size, roll }: Part,
+		{ form, finish, at, size, roll, pitch }: Part,
 		dynamic: boolean,
 	): LidPart {
 		const material =
@@ -427,7 +558,11 @@ export function mountStudioFurniture(
 					? "stone"
 					: finish === "oak" || finish === "wood"
 						? "wood"
-						: "soft";
+						: finish === "amethyst" ||
+								finish === "teal-glass" ||
+								finish === "amber-glass"
+							? "glass"
+							: "soft";
 		const key = `${form}-${material}-${dynamic ? "lid" : "fixed"}`;
 		let batch = batches.get(key);
 		if (!batch) {
@@ -441,7 +576,7 @@ export function mountStudioFurniture(
 		}
 		part.position.set(...at);
 		part.scale.set(...size);
-		part.rotation.z = roll;
+		part.rotation.set(pitch, 0, roll);
 		part.updateMatrix();
 		const index = batch.instances.length;
 		batch.instances.push({

@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import { expect, it } from "vitest";
+import type { StudioFurniture } from "@/lib/vtt/studio-furniture";
+import { mountStudioArcaneCores } from "./studio-arcane-cores";
 import { mountStudioFurniture } from "./studio-furniture";
 
 it("abre apenas a tampa do baú indicado e mantém o resto do mobiliário imóvel", () => {
@@ -70,5 +72,40 @@ it("renderiza seis degraus em alturas progressivas acima da planta 3D", () => {
 	expect(new Set(stepHeights).size).toBe(6);
 	expect(model.castShadow).toBe(true);
 	stairs.dispose();
+	expect(scene.children).toHaveLength(0);
+});
+
+it("agrupa o efeito dos orbes e mantém as outras peças do laboratório nos lotes de mobiliário", () => {
+	const scene = new THREE.Scene();
+	const pieces: StudioFurniture[] = [
+		{ kind: "spell-lectern", point: { x: 0, y: 2 }, size: 1, angle: 90 },
+		{ kind: "scrying-orb", point: { x: 4, y: 2 }, size: 2, angle: 90 },
+		{ kind: "arcane-machine", point: { x: 6, y: 2 }, size: 1, angle: 0 },
+		{ kind: "star-compass", point: { x: 8, y: 2 }, size: 1, angle: 0 },
+		{ kind: "potion-jars", point: { x: 10, y: 2 }, size: 1, angle: 0 },
+	];
+	const project = ({ x, y }: { x: number; y: number }) =>
+		new THREE.Vector3(x, 0, y);
+	const models = mountStudioFurniture(scene, pieces, project, 1);
+	const effect = mountStudioArcaneCores(scene, pieces, project, 1);
+	const cores = scene.getObjectByName("studio-arcane-cores");
+	if (
+		!(cores instanceof THREE.InstancedMesh) ||
+		!(cores.material instanceof THREE.ShaderMaterial) ||
+		!effect
+	)
+		throw Error("Orbes sem material.");
+	expect(cores.count).toBe(2);
+	expect(cores.castShadow).toBe(false);
+	expect(cores.material.uniforms.time.value).toBe(0);
+	const orb = new THREE.Matrix4();
+	cores.getMatrixAt(0, orb);
+	expect(new THREE.Vector3().setFromMatrixPosition(orb).toArray()).toEqual([
+		4, 1.25, 2,
+	]);
+	effect.tick(2);
+	expect(cores.material.uniforms.time.value).toBe(2);
+	effect.dispose();
+	models.dispose();
 	expect(scene.children).toHaveLength(0);
 });

@@ -149,6 +149,7 @@ it("refaz só a mobília gerada que ainda está na sala selecionada", () => {
 it.each([
 	["library", ["bookcase", "table"]],
 	["smithy", ["blacksmith-forge", "anvil"]],
+	["arcaneLab", ["arcane-machine", "spell-lectern", "scrying-orb"]],
 ] as const)(
 	"gera a sala %s com peças que voltam do salvamento 3D",
 	(theme, required) => {

@@ -16,6 +16,7 @@ import type { VTTLightSource } from "@/lib/vtt/light-zones";
 import type { ActivePing } from "@/lib/vtt/ping-queue";
 import type { LightLevel } from "@/lib/vtt/vision";
 import type { VTTWall, WallPoint } from "@/lib/vtt/walls";
+import { mountStudioArcaneCores } from "./studio-arcane-cores";
 import { mountStudioAreas, type StudioArea } from "./studio-areas";
 import { mountStudioAtmosphere } from "./studio-atmosphere";
 import {
@@ -323,6 +324,9 @@ function mountBoard(
 	);
 	const furniture = table.furniture?.length
 		? mountStudioFurniture(scene, table.furniture, project, scale)
+		: null;
+	const arcaneCores = table.furniture?.length
+		? mountStudioArcaneCores(scene, table.furniture, project, scale)
 		: null;
 	const water = mountStudioWater(scene, table, project);
 	const boats = mountStudioBoats(scene, table, project, scale);
@@ -673,6 +677,7 @@ function mountBoard(
 		}
 		if (!reducedMotion) {
 			environment?.update(time / 1000);
+			arcaneCores?.tick(time / 1000);
 			atmosphere?.update(time / 1000, renderer.getPixelRatio());
 			water?.tick(time / 1000);
 			boats?.tick(time / 1000);
@@ -701,6 +706,7 @@ function mountBoard(
 		return environment ||
 			swinging.size ||
 			furniture?.animating ||
+			arcaneCores ||
 			water?.visible ||
 			boats?.animating ||
 			surfaceEffects?.animating ||
@@ -1569,6 +1575,7 @@ function mountBoard(
 			environment?.dispose();
 			genericWalls.dispose();
 			furniture?.dispose();
+			arcaneCores?.dispose();
 			boats?.dispose();
 			surfaceEffects?.dispose();
 			lavaGlow?.dispose();

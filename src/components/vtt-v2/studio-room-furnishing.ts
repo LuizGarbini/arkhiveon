@@ -38,6 +38,16 @@ export const ROOM_FURNISHINGS = {
 		label: "Biblioteca",
 		assets: ["bookcase", "bookcase", "table", "bookcase", "chest"],
 	},
+	arcaneLab: {
+		label: "Laboratório arcano",
+		assets: [
+			"arcane-machine",
+			"spell-lectern",
+			"scrying-orb",
+			"potion-jars",
+			"star-compass",
+		],
+	},
 	chapel: {
 		label: "Capela",
 		assets: ["marble-shrine", "pew", "holy-basin", "pew"],
