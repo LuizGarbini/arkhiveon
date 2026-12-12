@@ -17,6 +17,7 @@ export function VTTInitiativeStrip({
 	followTurns,
 	onToggleFollow,
 	disableSelection = false,
+	playerTurn,
 }: {
 	round: number;
 	tokenId: string | null;
@@ -28,6 +29,7 @@ export function VTTInitiativeStrip({
 	followTurns: boolean;
 	onToggleFollow: () => void;
 	disableSelection?: boolean;
+	playerTurn?: { pending: boolean; finish: () => void };
 }) {
 	const busy = useCombatStore((state) => state.busy);
 	const byId = new Map(tokens.map((token) => [token.id, token]));
@@ -98,6 +100,16 @@ export function VTTInitiativeStrip({
 								onClick={onToggleFollow}
 							>
 								Seguir turnos
+							</Button>
+						)}
+						{playerTurn && (
+							<Button
+								type="button"
+								size="touch"
+								disabled={playerTurn.pending}
+								onClick={playerTurn.finish}
+							>
+								{playerTurn.pending ? "Encerrando…" : "Encerrar meu turno"}
 							</Button>
 						)}
 						{isGM && (

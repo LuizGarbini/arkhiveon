@@ -51,6 +51,7 @@ import {
 	selectOrderedCombatants,
 	useCombatStore,
 } from "@/lib/vtt/combat-store";
+import { finishPlayerTurn } from "@/lib/vtt/combat-sync";
 import { summarizeConditions } from "@/lib/vtt/conditions";
 import type { DragMove } from "@/lib/vtt/drag-broadcast";
 import { snapToGrid } from "@/lib/vtt/grid-math";
@@ -769,6 +770,48 @@ export function VTTScene3D({
 		new Set(displayTokens.map(({ id }) => id)),
 		viewerIsGM,
 	);
+	const currentTurnToken = tokens.find(({ id }) => id === turnTokenId);
+	const canFinishTurn =
+		!isGM &&
+		!isCoGM &&
+		!previewing &&
+		scene.isActive &&
+		Boolean(
+			combatId &&
+				turnId &&
+				currentTurnToken &&
+				!currentTurnToken.isHidden &&
+				currentTurnToken.layer === "token" &&
+				canControlVTTToken(currentTurnToken, userId, false, characterOwners) &&
+				(!currentTurnToken.hasIndependentSheet ||
+					(userId && currentTurnToken.controlledBy.includes(userId))),
+		);
+	const finishingTurn = useRef(false);
+	const [endingTurn, setEndingTurn] = useState(false);
+	async function endTurn() {
+		if (
+			!canFinishTurn ||
+			finishingTurn.current ||
+			!combatId ||
+			!turnId ||
+			round === null
+		)
+			return;
+		finishingTurn.current = true;
+		setEndingTurn(true);
+		try {
+			if (await finishPlayerTurn(scene.id, combatId, round, turnId)) return;
+		} catch {
+			// O estado permanece no servidor até a próxima atualização da mesa.
+		} finally {
+			finishingTurn.current = false;
+			setEndingTurn(false);
+		}
+		showToast("error", {
+			title: "Não foi possível encerrar o turno",
+			description: "Confira de quem é a vez e tente novamente.",
+		});
+	}
 	const areaTargetIds = useMemo(() => {
 		if (!viewerIsGM || !selectedTemplateId) return undefined;
 		const template =
@@ -1453,6 +1496,14 @@ export function VTTScene3D({
 					disableSelection={previewing}
 					onSelect={focusInitiativeToken}
 					onLocate={locateInitiativeToken}
+					playerTurn={
+						canFinishTurn
+							? {
+									pending: endingTurn,
+									finish: () => void endTurn(),
+								}
+							: undefined
+					}
 					followTurns={followTurns}
 					onToggleFollow={() => setFollowTurns((current) => !current)}
 				/>

@@ -30,6 +30,12 @@ import { VTTScene3D } from "./vtt-scene-3d";
 
 vi.mock("@/lib/vtt/move-sync", () => ({ recordMove: vi.fn() }));
 
+const turnSync = vi.hoisted(() => ({ finish: vi.fn() }));
+vi.mock("@/lib/vtt/combat-sync", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/lib/vtt/combat-sync")>()),
+	finishPlayerTurn: turnSync.finish,
+}));
+
 const wallSync = vi.hoisted(() => ({ toggle: vi.fn(async () => true) }));
 vi.mock("@/lib/vtt/wall-sync", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/lib/vtt/wall-sync")>()),
@@ -196,6 +202,60 @@ afterEach(() => {
 	useVTTStore.setState(initialVtt, true);
 	useCombatStore.setState(initialCombat, true);
 	useRollStore.setState(initialRolls, true);
+});
+
+it("permite encerrar o próprio turno direto no tabuleiro e trava o envio repetido", async () => {
+	let confirm: (value: boolean) => void = () => {};
+	turnSync.finish.mockReset().mockImplementation(
+		() =>
+			new Promise<boolean>((resolve) => {
+				confirm = resolve;
+			}),
+	);
+	useVTTStore.setState({ activeSceneId: scene.id, tokens: [token] });
+	useCombatStore.setState({
+		sceneId: scene.id,
+		combatId: "encontro",
+		round: 1,
+		turnId: "vez",
+		status: "ready",
+		combatants: [
+			{ id: "vez", tokenId: token.id, initiative: 12, dex: 10, sortKey: 0 },
+		],
+	});
+	const props = {
+		scene,
+		authorName: null,
+		avatars: new Map(),
+		characterOwners: [],
+		onUpdateToken: vi.fn(),
+		onBroadcastMove: vi.fn(),
+		onBroadcastTemplate: vi.fn(),
+	};
+	const view = render(<VTTScene3D {...props} userId="outro" />);
+	expect(
+		screen.queryByRole("button", { name: "Encerrar meu turno" }),
+	).toBeNull();
+	view.rerender(<VTTScene3D {...props} userId="player" />);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Encerrar meu turno" }),
+	);
+	fireEvent.click(screen.getByRole("button", { name: "Encerrando…" }));
+	expect(turnSync.finish).toHaveBeenCalledExactlyOnceWith(
+		scene.id,
+		"encontro",
+		1,
+		"vez",
+	);
+
+	await act(async () => {
+		useCombatStore.setState({ turnId: "oculto" });
+		confirm(true);
+	});
+	expect(
+		screen.queryByRole("button", { name: "Encerrar meu turno" }),
+	).toBeNull();
+	expect(screen.getByText("Vez do mestre")).toBeTruthy();
 });
 
 it("mostra o saldo do token no próprio turno e sinaliza se a rota custa mais", async () => {

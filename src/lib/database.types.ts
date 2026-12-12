@@ -2306,6 +2306,15 @@ export type Database = {
 				};
 				Returns: string;
 			};
+			vtt_player_end_turn: {
+				Args: {
+					p_scene_id: string;
+					p_combat_id: string;
+					p_round: number;
+					p_turn_id: string;
+				};
+				Returns: boolean;
+			};
 			vtt_roll_initiative: {
 				Args: { p_scene_id: string; p_tokens: Json };
 				Returns: Database["public"]["Tables"]["vtt_combatants"]["Row"][];

@@ -134,6 +134,25 @@ export async function loadCombat(sceneId: string): Promise<void> {
 	}
 }
 
+export async function finishPlayerTurn(
+	sceneId: string,
+	combatId: string,
+	round: number,
+	turnId: string,
+): Promise<boolean> {
+	const client = getSupabase();
+	if (!client) return false;
+	const { data, error } = await client.rpc("vtt_player_end_turn", {
+		p_scene_id: sceneId,
+		p_combat_id: combatId,
+		p_round: round,
+		p_turn_id: turnId,
+	});
+	if (error) return false;
+	await loadCombat(sceneId);
+	return data === true;
+}
+
 function visibleInScene(token: VTTToken, sceneId: string): boolean {
 	return (
 		token.sceneId === sceneId && token.layer === "token" && !token.isHidden
