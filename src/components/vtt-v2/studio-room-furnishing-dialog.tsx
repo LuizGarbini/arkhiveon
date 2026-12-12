@@ -227,8 +227,8 @@ export function StudioRoomFurnishingDialog({
 								id={`${replaceId}-hint`}
 								className="text-xs text-muted-foreground"
 							>
-								Renova móveis e arandelas gerados nesta sala. Peças colocadas ou
-								ajustadas à mão ficam no lugar.
+								Renova móveis e arandelas gerados. Pistas, passagens e peças
+								colocadas ou ajustadas à mão ficam no lugar.
 							</span>
 						</span>
 					</label>

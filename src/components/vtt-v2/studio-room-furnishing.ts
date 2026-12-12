@@ -97,7 +97,8 @@ export const ROOM_FURNISHINGS = {
 export type RoomFurnishing = keyof typeof ROOM_FURNISHINGS;
 export type RoomFurnishingDensity = "essential" | "full";
 
-const generatedFurnishing = /^furnished-\d+-\d+-\d+-\d+-(object|light)-\d+$/;
+const generatedFurnishing =
+	/^furnished-\d+-\d+-\d+-\d+-(object|light)-\d+(?:-replacement)?$/;
 
 export function keepStudioFurnishing<
 	T extends { id: string; preserveFurnishing?: true },
@@ -207,8 +208,16 @@ function wallLightPoint(cell: Cell, wall: Cell): FloorPoint {
 	};
 }
 
+function linkedFurnishingIds(map: StudioMap) {
+	return new Set([
+		...(map.doors ?? []).map(({ anchor }) => anchor?.propId),
+		map.generatedClue?.propId,
+		map.generatedEncounter?.cluePropId,
+	]);
+}
+
 export function withoutStudioRoomFurnishing(map: StudioMap, room: Room) {
-	const linkedObjects = new Set(map.doors?.map(({ anchor }) => anchor?.propId));
+	const linkedObjects = linkedFurnishingIds(map);
 	const inside = ({ x, y }: FloorPoint) =>
 		room.inside.has(keyOf({ col: Math.floor(x), row: Math.floor(y) }));
 	const lightAnchors = new Set(
@@ -347,6 +356,8 @@ export function furnishStudioRoom(
 	const reserved = new Set([...room.entrances, keyOf(tileAt(map.token, map))]);
 	for (const door of map.doors ?? [])
 		reserved.add(keyOf(tileAt(door.point, map)));
+	for (const point of map.generatedEncounter?.enemyPoints ?? [])
+		reserved.add(keyOf(tileAt(point, map)));
 	const anchor =
 		room.cells.find(
 			(cell) => room.entrances.has(keyOf(cell)) && !occupied.has(keyOf(cell)),
@@ -365,9 +376,16 @@ export function furnishStudioRoom(
 		y: y / map.height,
 	});
 
+	const linkedObjects = linkedFurnishingIds(map);
+	const propsById = new Map(map.props.map((prop) => [prop.id, prop]));
 	for (const [index, kind] of ROOM_FURNISHINGS[theme].assets.entries()) {
-		const id = `${prefix}-object-${index}`;
-		if (!anchor || map.props.some((prop) => prop.id === id)) continue;
+		const slotId = `${prefix}-object-${index}`;
+		const existing = propsById.get(slotId);
+		const id =
+			existing && existing.asset !== kind && linkedObjects.has(slotId)
+				? `${slotId}-replacement`
+				: slotId;
+		if (!anchor || propsById.has(id)) continue;
 		if (index >= 2 && !spacious) break;
 		const asset = ASSETS.find(({ id: candidate }) => candidate === kind);
 		if (!asset) continue;

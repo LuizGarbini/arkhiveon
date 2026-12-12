@@ -5,7 +5,9 @@ import {
 	studioMapLights,
 	studioMapWalls,
 } from "./studio-campaign-geometry";
+import { createCryptLevels } from "./studio-dungeon";
 import { studioFurnitureItems } from "./studio-furniture-layout";
+import { prepareStudioGeneratedPlay } from "./studio-generated-play";
 import { makeMap, paintTiles, resizeStudioMap, tileAt } from "./studio-model";
 import {
 	findStudioRoom,
@@ -244,4 +246,46 @@ it("renova a sala após ampliar o mapa e preserva as peças ajustadas e a passag
 	expect(cleared.effects).toEqual(extended.effects.slice(0, 1));
 	expect(cleared.effects[0]).toMatchObject({ id: torch.id, intensity: 80 });
 	expect(cleared.doors).toBe(extended.doors);
+});
+
+it("renova as duas salas da cripta sem perder as pistas, o encontro ou o primeiro móvel do tema", () => {
+	const [upper, lower] = createCryptLevels(6, 159, undefined, "loop", true);
+	for (const map of [upper, lower]) {
+		const clueId =
+			map.generatedClue?.propId ?? map.generatedEncounter?.cluePropId;
+		const clue = map.props.find(({ id }) => id === clueId);
+		if (!clue) throw Error("Objeto com pista ausente");
+		const room = findStudioRoom(map, tileAt(clue.point, map));
+		if (!room) throw Error("Sala com pista ausente");
+
+		const cleared = withoutStudioRoomFurnishing(map, room);
+		expect(cleared.props.find(({ id }) => id === clue.id)).toBe(clue);
+		expect(cleared.props).toContain(
+			map.props.find(({ asset }) => asset === "stone-stair"),
+		);
+		const next = furnishStudioRoom(cleared, room, "smithy", 4);
+		expect(next.props.map(({ asset }) => asset)).toContain("blacksmith-forge");
+		const remade = {
+			...cleared,
+			props: [...cleared.props, ...next.props],
+			effects: [...cleared.effects, ...next.effects],
+		};
+		const originalPlay = prepareStudioGeneratedPlay(map, map.id);
+		const revisedPlay = prepareStudioGeneratedPlay(remade, map.id);
+		expect(revisedPlay?.discoveries).toEqual(
+			originalPlay?.discoveries.map((entry) => ({
+				...entry,
+				id: expect.any(String),
+			})),
+		);
+		expect(revisedPlay?.enemies).toEqual(
+			originalPlay?.enemies.map((entry) => ({
+				...entry,
+				id: expect.any(String),
+			})),
+		);
+		expect(withoutStudioRoomFurnishing(remade, room).props).toEqual(
+			cleared.props,
+		);
+	}
 });
