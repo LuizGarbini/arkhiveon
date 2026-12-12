@@ -153,10 +153,17 @@ type CameraPose = {
 	zoom: number;
 };
 
+const failureMessage = {
+	graphics: "A vista 3D perdeu a conexão com o navegador.",
+	map: "A imagem do mapa não carregou.",
+	setup: "A vista 3D não pôde iniciar.",
+} as const;
+type BoardFailure = keyof typeof failureMessage;
+
 function mountBoard(
 	host: HTMLDivElement,
 	table: StudioTableScene,
-	fail: () => void,
+	fail: (reason: BoardFailure) => void,
 	cameraPose: { current: CameraPose | null },
 	discoveryButtons: ReadonlyMap<string, HTMLDivElement>,
 	attackLabel: { readonly current: HTMLDivElement | null },
@@ -793,6 +800,19 @@ function mountBoard(
 			: "idle";
 	}
 
+	let stopped = false;
+	function stopBoard(reason: BoardFailure) {
+		if (disposed || stopped) return;
+		stopped = true;
+		visible = false;
+		renderer.domElement.style.visibility = "hidden";
+		renderLoop.dispose();
+		fail(reason);
+	}
+	function handleContextLoss(event: Event) {
+		event.preventDefault();
+		stopBoard("graphics");
+	}
 	const renderLoop = createStudioRenderLoop({
 		request: (callback) => requestAnimationFrame(callback),
 		cancel: (frame) => cancelAnimationFrame(frame),
@@ -801,7 +821,7 @@ function mountBoard(
 		render: renderFrame,
 	});
 	function syncVisibility() {
-		visible = inViewport && !document.hidden;
+		visible = !stopped && inViewport && !document.hidden;
 		renderLoop.setVisible(visible);
 	}
 	const visibility = new IntersectionObserver(([entry]) => {
@@ -849,9 +869,7 @@ function mountBoard(
 					renderLoop.invalidate();
 				},
 				undefined,
-				() => {
-					if (!disposed) fail();
-				},
+				() => stopBoard("map"),
 			);
 	function update(state: BoardState) {
 		const previous = current;
@@ -908,8 +926,7 @@ function mountBoard(
 					background,
 				);
 				if (!fog) {
-					renderer.domElement.style.visibility = "hidden";
-					fail();
+					stopBoard("setup");
 					return;
 				}
 				fog.update(state.fog);
@@ -1569,7 +1586,7 @@ function mountBoard(
 	observer.observe(host);
 	controls.addEventListener("change", invalidateCutaway);
 	controls.addEventListener("start", takeCamera);
-	renderer.domElement.addEventListener("webglcontextlost", fail);
+	renderer.domElement.addEventListener("webglcontextlost", handleContextLoss);
 	resize();
 	updateAnimationView();
 	const cameraControls: StudioCameraControls = {
@@ -1685,7 +1702,10 @@ function mountBoard(
 			controls.removeEventListener("change", invalidateCutaway);
 			controls.removeEventListener("start", takeCamera);
 			controls.dispose();
-			renderer.domElement.removeEventListener("webglcontextlost", fail);
+			renderer.domElement.removeEventListener(
+				"webglcontextlost",
+				handleContextLoss,
+			);
 			window.removeEventListener("keydown", cancelMarqueeOnEscape);
 			renderer.domElement.removeEventListener("pointerdown", pointerDown, true);
 			renderer.domElement.removeEventListener("pointerup", pointerUp);
@@ -1754,7 +1774,10 @@ export default function StudioTable3D(state: BoardState) {
 	const attackLabel = useRef<HTMLDivElement>(null);
 	const board = useRef<ReturnType<typeof mountBoard> | null>(null);
 	const cameraPose = useRef<CameraPose | null>(null);
-	const [failed, setFailed] = useState(false);
+	const [failure, setFailure] = useState<{
+		image: string;
+		reason: BoardFailure;
+	}>();
 	const [showRoofs, setShowRoofs] = useState(true);
 	const latestState = useRef(state);
 	const graphicsMode = useStudioGraphics((settings) => settings.mode);
@@ -1779,6 +1802,7 @@ export default function StudioTable3D(state: BoardState) {
 		water,
 		surfaceEffects,
 	} = state.scene;
+	const failureReason = failure?.image === image ? failure.reason : undefined;
 	// Uma porta muda de pose sem recriar a câmera, o piso ou o contexto WebGL.
 	const layoutKey = useMemo(
 		() => JSON.stringify(walls.map(({ isOpen: _, ...wall }) => wall)),
@@ -1822,12 +1846,15 @@ export default function StudioTable3D(state: BoardState) {
 		],
 	);
 	useEffect(() => {
-		if (!host.current || !marquee.current || failed) return;
+		if (!host.current || !marquee.current || failureReason) return;
+		const reportFailure = (reason: BoardFailure) =>
+			setFailure({ image: map.image, reason });
+		let mounted: ReturnType<typeof mountBoard>;
 		try {
-			const mounted = mountBoard(
+			mounted = mountBoard(
 				host.current,
 				map,
-				() => setFailed(true),
+				reportFailure,
 				cameraPose,
 				discoveryButtons.current,
 				attackLabel,
@@ -1835,37 +1862,58 @@ export default function StudioTable3D(state: BoardState) {
 				latestGraphics.current,
 				latestState.current.initialFocus,
 			);
-			board.current = mounted;
-			mounted.update(latestState.current);
-			if (cameraRef) cameraRef.current = mounted.cameraControls;
-			return () => {
-				if (cameraRef) cameraRef.current = null;
-				board.current = null;
-				mounted.dispose();
-			};
 		} catch {
-			setFailed(true);
+			reportFailure("setup");
+			return;
 		}
-	}, [map, failed, cameraRef]);
+		try {
+			mounted.update(latestState.current);
+		} catch {
+			mounted.dispose();
+			reportFailure("setup");
+			return;
+		}
+		board.current = mounted;
+		if (cameraRef) cameraRef.current = mounted.cameraControls;
+		return () => {
+			if (cameraRef) cameraRef.current = null;
+			board.current = null;
+			mounted.dispose();
+		};
+	}, [map, failureReason, cameraRef]);
 	useLayoutEffect(() => {
 		latestState.current = { ...state, showRoofs };
 		board.current?.update(latestState.current);
 	}, [state, showRoofs]);
-	return failed ? (
+	return failureReason ? (
 		<div
 			className={cn(
 				"flex min-h-48 flex-col items-center justify-center gap-3 rounded-xl border border-border/70 bg-card p-5 text-center",
 				state.className,
 			)}
 		>
-			<output className="text-sm text-muted-foreground">
-				A vista 3D não carregou.
-			</output>
-			{state.onReturnToPlan && (
-				<Button type="button" size="touch" onClick={state.onReturnToPlan}>
-					Voltar à planta
+			<p role="alert" className="text-sm text-muted-foreground">
+				{failureMessage[failureReason]}
+			</p>
+			<div className="flex flex-wrap justify-center gap-2">
+				<Button
+					type="button"
+					size="touch"
+					onClick={() => setFailure(undefined)}
+				>
+					Tentar de novo
 				</Button>
-			)}
+				{state.onReturnToPlan && (
+					<Button
+						type="button"
+						size="touch"
+						variant="outline"
+						onClick={state.onReturnToPlan}
+					>
+						Voltar à planta
+					</Button>
+				)}
+			</div>
 		</div>
 	) : (
 		<div

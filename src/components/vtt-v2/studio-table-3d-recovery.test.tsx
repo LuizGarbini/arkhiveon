@@ -1,0 +1,156 @@
+// @vitest-environment jsdom
+import {
+	act,
+	cleanup,
+	fireEvent,
+	render,
+	screen,
+} from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import StudioTable3D from "./studio-table-3d";
+
+const graphics = vi.hoisted(() => ({
+	attempts: 0,
+	disposals: 0,
+	fail: false,
+	imageError: undefined as (() => void) | undefined,
+}));
+
+vi.mock("three", async (importOriginal) => {
+	const original = await importOriginal<typeof import("three")>();
+	return {
+		...original,
+		WebGLRenderer: class {
+			domElement = document.createElement("canvas");
+			shadowMap = {};
+			getPixelRatio = () => 1;
+			render() {}
+			dispose() {
+				graphics.disposals++;
+			}
+			forceContextLoss() {}
+
+			constructor() {
+				graphics.attempts++;
+				if (graphics.fail) throw new Error("WebGL indisponível");
+			}
+		},
+		TextureLoader: class {
+			load(
+				_url: string,
+				_ready?: unknown,
+				_progress?: unknown,
+				onError?: () => void,
+			) {
+				graphics.imageError = onError;
+				return new original.Texture();
+			}
+		},
+	};
+});
+
+const scene = {
+	title: "Cripta",
+	image: "/cripta.webp",
+	width: 480,
+	height: 320,
+	top: 0,
+	bottom: 320,
+	cell: 40,
+	walls: [],
+	tokens: [],
+};
+
+beforeEach(() => {
+	graphics.attempts = graphics.disposals = 0;
+	graphics.fail = false;
+	graphics.imageError = undefined;
+	const observe = class {
+		observe() {}
+		disconnect() {}
+	};
+	vi.stubGlobal("IntersectionObserver", observe);
+	vi.stubGlobal("ResizeObserver", observe);
+	vi.stubGlobal("matchMedia", () => ({ matches: false }));
+	vi.stubGlobal(
+		"requestAnimationFrame",
+		vi.fn(() => 1),
+	);
+	vi.stubGlobal("cancelAnimationFrame", vi.fn());
+	vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+});
+
+afterEach(() => {
+	cleanup();
+	vi.unstubAllGlobals();
+	vi.restoreAllMocks();
+});
+
+it("para a renderização ao perder o contexto e remonta a mesma cena sem recarregar a página", () => {
+	const cameraRef = { current: null };
+	render(
+		<StudioTable3D
+			scene={scene}
+			cue={null}
+			selected="player"
+			cameraRef={cameraRef}
+		/>,
+	);
+	const map = screen.getByRole("img", { name: /Mapa 3D/ });
+	expect(cameraRef.current).toBeTruthy();
+
+	const lost = new Event("webglcontextlost", { cancelable: true });
+	act(() => {
+		map.dispatchEvent(lost);
+	});
+	expect(lost.defaultPrevented).toBe(true);
+	expect(cancelAnimationFrame).toHaveBeenCalledWith(1);
+	expect(graphics.disposals).toBe(1);
+	expect(cameraRef.current).toBeNull();
+	expect(screen.getByRole("alert").textContent).toMatch(/perdeu a conexão/);
+
+	fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+	expect(screen.getByRole("img", { name: /Mapa 3D/ })).not.toBe(map);
+	expect(graphics.attempts).toBe(2);
+	expect(cameraRef.current).toBeTruthy();
+});
+
+it("permite voltar à planta se o computador não iniciar a vista 3D", () => {
+	const onReturnToPlan = vi.fn();
+	graphics.fail = true;
+	render(
+		<StudioTable3D
+			scene={scene}
+			cue={null}
+			selected=""
+			onReturnToPlan={onReturnToPlan}
+		/>,
+	);
+	expect(screen.getByRole("alert").textContent).toMatch(/não pôde iniciar/);
+	fireEvent.click(screen.getByRole("button", { name: "Voltar à planta" }));
+	expect(onReturnToPlan).toHaveBeenCalledOnce();
+});
+
+it("reabre o 3D ao mudar de cena depois que a imagem de um mapa falha", () => {
+	const { rerender } = render(
+		<StudioTable3D scene={scene} cue={null} selected="" />,
+	);
+	const previousImageError = graphics.imageError;
+	expect(previousImageError).toBeDefined();
+	act(() => previousImageError?.());
+	expect(screen.getByRole("alert").textContent).toMatch(
+		/imagem do mapa não carregou/,
+	);
+
+	rerender(
+		<StudioTable3D
+			scene={{ ...scene, image: "/ossuario.webp" }}
+			cue={null}
+			selected=""
+		/>,
+	);
+	expect(screen.getByRole("img", { name: /Mapa 3D/ })).toBeTruthy();
+	act(() => previousImageError?.());
+	expect(screen.queryByRole("alert")).toBeNull();
+	expect(graphics.disposals).toBe(1);
+});

@@ -1092,6 +1092,7 @@ export default function StudioTable({
 								<StudioTable3D
 									key={scene.studioMapId}
 									initialFocus={arrival}
+									onReturnToPlan={() => setView("plan")}
 									showCameraControls
 									scene={sceneWithVitals}
 									turnTokenId={visibleEncounter?.turnId}
