@@ -2,6 +2,8 @@ import type { DungeonRoomCount } from "./studio-dungeon";
 import type { Cell, Tiles } from "./studio-model";
 
 type Connection = readonly [number, number];
+
+export type DungeonLayout = "exploration" | "linear" | "loop";
 export const dungeonDirections = [
 	[1, 0],
 	[-1, 0],
@@ -10,10 +12,53 @@ export const dungeonDirections = [
 ] as const;
 const positionKey = ({ col, row }: Cell) => `${col},${row}`;
 
+function orderedDungeonLayout(
+	count: DungeonRoomCount,
+	range: (limit: number) => number,
+	layout: "linear" | "loop",
+) {
+	let path: Cell[];
+	if (layout === "loop") {
+		// An even number of rooms fits around a small rectangular perimeter.
+		const maxCol = count === 4 ? 1 : 2;
+		const maxRow = count === 8 ? 2 : 1;
+		path = [];
+		for (let col = 0; col < maxCol; col++) path.push({ col, row: 0 });
+		for (let row = 0; row < maxRow; row++) path.push({ col: maxCol, row });
+		for (let col = maxCol; col > 0; col--) path.push({ col, row: maxRow });
+		for (let row = maxRow; row > 0; row--) path.push({ col: 0, row });
+		const entrance = range(count);
+		path = [...path.slice(entrance), ...path.slice(0, entrance)];
+	} else {
+		const turn = 1 + range(count - 2);
+		path = Array.from({ length: count }, (_, index) => ({
+			col: Math.min(index, turn),
+			row: Math.max(0, index - turn),
+		}));
+	}
+	const flipCol = range(2) ? -1 : 1;
+	const flipRow = range(2) ? -1 : 1;
+	const transpose = range(2) === 1;
+	const slots = path.map(({ col, row }) =>
+		transpose
+			? { col: row * flipCol, row: col * flipRow }
+			: { col: col * flipCol, row: row * flipRow },
+	);
+	const connections: Connection[] = Array.from(
+		{ length: count - 1 },
+		(_, index) => [index, index + 1],
+	);
+	if (layout === "loop") connections.push([count - 1, 0]);
+	return { slots, connections };
+}
+
 export function dungeonLayout(
 	count: DungeonRoomCount,
 	range: (limit: number) => number,
+	layout: DungeonLayout = "exploration",
 ) {
+	if (layout !== "exploration")
+		return orderedDungeonLayout(count, range, layout);
 	const limit = count === 8 ? 3 : 2;
 	const slots: Cell[] = [{ col: range(2) + 1, row: range(2) }];
 	const indexes = new Map([[positionKey(slots[0]), 0]]);

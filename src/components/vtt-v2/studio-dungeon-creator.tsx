@@ -17,6 +17,7 @@ import {
 	type DungeonRoomCount,
 	type DungeonTheme,
 } from "./studio-dungeon";
+import type { DungeonLayout } from "./studio-dungeon-layout";
 import type { StudioMap } from "./studio-model";
 
 const themes = (Object.keys(DUNGEON_THEMES) as DungeonTheme[]).map((value) => ({
@@ -32,6 +33,28 @@ const blockSizes = DUNGEON_ROOM_COUNTS.map((value) => ({
 	label: `${value} construções`,
 }));
 
+const layouts = [
+	{
+		value: "exploration",
+		label: "Ramificada",
+		description: "Sala a sala, com desvios e possíveis atalhos.",
+	},
+	{
+		value: "linear",
+		label: "Linear",
+		description: "Um caminho da entrada até a última sala.",
+	},
+	{
+		value: "loop",
+		label: "Circuito",
+		description: "Explore pelos dois lados e retorne sem refazer o caminho.",
+	},
+] as const satisfies readonly {
+	value: DungeonLayout;
+	label: string;
+	description: string;
+}[];
+
 export function DungeonCreator({
 	onOpen,
 }: {
@@ -40,10 +63,13 @@ export function DungeonCreator({
 	const themeId = useId();
 	const sizeId = useId();
 	const levelsId = useId();
+	const layoutDescriptionId = useId();
 	const [theme, setTheme] = useState<DungeonTheme>("crypt");
 	const [size, setSize] = useState<DungeonRoomCount>(6);
+	const [layout, setLayout] = useState<DungeonLayout>("exploration");
 	const [twoLevels, setTwoLevels] = useState(false);
 	const [lowerPreview, setLowerPreview] = useState(false);
+	const configurableLayout = theme === "crypt" || theme === "keep";
 	const connected = theme === "crypt" && twoLevels;
 	const sizes = theme === "canal" ? blockSizes : roomSizes;
 	const [seed, setSeed] = useState(() =>
@@ -52,9 +78,9 @@ export function DungeonCreator({
 	const levels = useMemo(
 		() =>
 			connected
-				? createCryptLevels(size, seed)
-				: [createDungeonDraft(theme, size, seed)],
-		[connected, theme, size, seed],
+				? createCryptLevels(size, seed, undefined, layout)
+				: [createDungeonDraft(theme, size, seed, layout)],
+		[connected, theme, size, seed, layout],
 	);
 	const map = levels[connected && lowerPreview ? 1 : 0];
 
@@ -63,10 +89,12 @@ export function DungeonCreator({
 			onOpen({ ...map, id: crypto.randomUUID() });
 			return;
 		}
-		const [upper, lower] = createCryptLevels(size, seed, [
-			crypto.randomUUID(),
-			crypto.randomUUID(),
-		]);
+		const [upper, lower] = createCryptLevels(
+			size,
+			seed,
+			[crypto.randomUUID(), crypto.randomUUID()],
+			layout,
+		);
 		onOpen(upper, [lower]);
 	}
 
@@ -132,6 +160,33 @@ export function DungeonCreator({
 				</div>
 			</div>
 
+			{configurableLayout && (
+				<fieldset
+					aria-describedby={layoutDescriptionId}
+					className="grid gap-1.5"
+				>
+					<legend className="text-xs font-medium text-muted-foreground">
+						Percurso
+					</legend>
+					<div className="flex flex-wrap gap-2">
+						{layouts.map(({ value, label }) => (
+							<Button
+								key={value}
+								type="button"
+								size="touch"
+								variant={value === layout ? "secondary" : "outline"}
+								aria-pressed={value === layout}
+								onClick={() => setLayout(value)}
+							>
+								{label}
+							</Button>
+						))}
+					</div>
+					<p id={layoutDescriptionId} className="text-xs text-muted-foreground">
+						{layouts.find(({ value }) => value === layout)?.description}
+					</p>
+				</fieldset>
+			)}
 			{theme === "crypt" && (
 				<label
 					id={`${levelsId}-label`}

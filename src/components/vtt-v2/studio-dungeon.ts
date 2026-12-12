@@ -4,6 +4,7 @@ import { ASSETS, type AssetId } from "./studio-assets";
 import { createCanalDraft } from "./studio-canal";
 import { createCavernDraft } from "./studio-cavern";
 import {
+	type DungeonLayout,
 	dungeonLayout,
 	encloseDungeon,
 	farthestRoom,
@@ -69,6 +70,7 @@ export function createDungeonDraft(
 	theme: DungeonTheme,
 	count: DungeonRoomCount,
 	seed: number,
+	layout: DungeonLayout = "exploration",
 ): StudioMap {
 	if (theme === "canal") return createCanalDraft(count, seed);
 	if (theme === "fort") return createFortDraft(count, seed);
@@ -76,7 +78,7 @@ export function createDungeonDraft(
 	if (theme === "temple") return createTempleDraft(count, seed);
 	if (theme === "cavern") return createCavernDraft(count, seed);
 	if (theme === "volcano") return createVolcanoDraft(count, seed);
-	return createStoneDungeon(theme, count, seed).map;
+	return createStoneDungeon(theme, count, seed, layout).map;
 }
 
 function cryptStair(
@@ -104,12 +106,14 @@ export function createCryptLevels(
 		"crypt-upper-preview",
 		"crypt-lower-preview",
 	],
+	layout: DungeonLayout = "exploration",
 ): [StudioMap, StudioMap] {
-	const upper = createStoneDungeon("crypt", count, seed, "descent");
+	const upper = createStoneDungeon("crypt", count, seed, layout, "descent");
 	const lower = createStoneDungeon(
 		"crypt",
 		count,
 		(seed + 0x9e3779b9) >>> 0,
+		layout,
 		"ascent",
 	);
 	const upperStair = cryptStair(upper.map, upper.deepRoom, 180);
@@ -159,12 +163,13 @@ function createStoneDungeon(
 	theme: "crypt" | "keep",
 	count: DungeonRoomCount,
 	seed: number,
+	layout: DungeonLayout,
 	stair?: "ascent" | "descent",
 ) {
 	const ossuary = stair === "ascent";
 	const random = harborRandom(seed);
 	const range = (limit: number) => Math.floor(random() * limit);
-	const { slots, connections } = dungeonLayout(count, range);
+	const { slots, connections } = dungeonLayout(count, range, layout);
 	const startCol = Math.min(...slots.map(({ col }) => col));
 	const startRow = Math.min(...slots.map(({ row }) => row));
 	const stretchCol = Math.max(...slots.map(({ col }) => col)) - startCol;

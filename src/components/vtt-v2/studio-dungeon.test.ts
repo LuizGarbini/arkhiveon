@@ -27,104 +27,123 @@ it("reproduz uma planta pela mesma semente e varia geometria e decoração", () 
 	expect(createDungeonDraft("keep", 6, 159).props).not.toEqual(draft.props);
 });
 
-it("mantém todas as salas alcançáveis e posiciona portas nos vãos em diferentes tamanhos e sementes", () => {
-	for (const count of DUNGEON_ROOM_COUNTS) {
-		for (let seed = 0; seed < 40; seed++) {
-			const map = createDungeonDraft("crypt", count, seed);
-			const entry = tileAt(map.token, map);
-			const seen = new Set([keyOf(entry)]);
-			const cells = [entry];
-			expect(map.tiles[keyOf(entry)]).toBe("floor");
-			for (let i = 0; i < cells.length; i++) {
-				const { row, col } = cells[i];
-				for (const [dx, dy] of directions) {
-					const next = { row: row + dy, col: col + dx };
-					const key = keyOf(next);
-					const tile = map.tiles[key];
-					if (seen.has(key) || (tile !== "floor" && tile !== "door")) continue;
-					seen.add(key);
-					cells.push(next);
+it.each(["exploration", "linear", "loop"] as const)(
+	"mantém salas e portas jogáveis em diferentes tamanhos e sementes (%s)",
+	(layout) => {
+		for (const count of DUNGEON_ROOM_COUNTS) {
+			for (let seed = 0; seed < 40; seed++) {
+				const map = createDungeonDraft("crypt", count, seed, layout);
+				const entry = tileAt(map.token, map);
+				const seen = new Set([keyOf(entry)]);
+				const cells = [entry];
+				expect(map.tiles[keyOf(entry)]).toBe("floor");
+				for (let i = 0; i < cells.length; i++) {
+					const { row, col } = cells[i];
+					for (const [dx, dy] of directions) {
+						const next = { row: row + dy, col: col + dx };
+						const key = keyOf(next);
+						const tile = map.tiles[key];
+						if (seen.has(key) || (tile !== "floor" && tile !== "door"))
+							continue;
+						seen.add(key);
+						cells.push(next);
+					}
+				}
+				expect(seen.size).toBe(
+					Object.values(map.tiles).filter((tile) => tile !== "wall").length,
+				);
+				expect(map.effects).toHaveLength(count);
+				expect(
+					map.props.every(
+						({ point }) => map.tiles[keyOf(tileAt(point, map))] === "floor",
+					),
+				).toBe(true);
+
+				const walls = studioMapWalls(map, map.width * 64, map.height * 64);
+				const lights = studioMapLights(
+					exportableLanterns(map),
+					walls,
+					map.width * 64,
+					map.height * 64,
+					64,
+				);
+				expect(lights.filter(({ source }) => source === "sconce")).toHaveLength(
+					count,
+				);
+				const doors = walls.filter(({ kind }) => kind === "door");
+				if (layout === "exploration")
+					expect(doors.length).toBeGreaterThanOrEqual(2 * (count - 1));
+				else
+					expect(doors.length).toBe(
+						2 * (layout === "loop" ? count : count - 1),
+					);
+				for (const { x1, x2, y1, y2 } of doors) {
+					const col = Math.floor((x1 + x2) / 128);
+					const row = Math.floor((y1 + y2) / 128);
+					const horizontal = y1 === y2;
+					expect(map.tiles[`${col},${row}`]).toBe("door");
+					expect(
+						map.tiles[
+							`${col - (horizontal ? 1 : 0)},${row - (horizontal ? 0 : 1)}`
+						],
+					).toBe("wall");
+					expect(
+						map.tiles[
+							`${col + (horizontal ? 1 : 0)},${row + (horizontal ? 0 : 1)}`
+						],
+					).toBe("wall");
 				}
 			}
-			expect(seen.size).toBe(
-				Object.values(map.tiles).filter((tile) => tile !== "wall").length,
-			);
-			expect(map.effects).toHaveLength(count);
-			expect(
-				map.props.every(
-					({ point }) => map.tiles[keyOf(tileAt(point, map))] === "floor",
-				),
-			).toBe(true);
+		}
+	},
+);
 
-			const walls = studioMapWalls(map, map.width * 64, map.height * 64);
-			const lights = studioMapLights(
-				exportableLanterns(map),
-				walls,
-				map.width * 64,
-				map.height * 64,
-				64,
-			);
-			expect(lights.filter(({ source }) => source === "sconce")).toHaveLength(
-				count,
-			);
-			const doors = walls.filter(({ kind }) => kind === "door");
-			expect(doors.length).toBeGreaterThanOrEqual(2 * (count - 1));
-			for (const { x1, x2, y1, y2 } of doors) {
-				const col = Math.floor((x1 + x2) / 128);
-				const row = Math.floor((y1 + y2) / 128);
-				const horizontal = y1 === y2;
-				expect(map.tiles[`${col},${row}`]).toBe("door");
+it.each(["exploration", "linear", "loop"] as const)(
+	"gera andares independentes com passagem em piso livre e marcada nos dois sentidos (%s)",
+	(layout) => {
+		for (const size of DUNGEON_ROOM_COUNTS) {
+			for (const seed of [0, 19, 175, 0xffffffff]) {
+				const levels = createCryptLevels(
+					size,
+					seed,
+					["upper", "lower"],
+					layout,
+				);
+				const [upper, lower] = levels;
 				expect(
-					map.tiles[
-						`${col - (horizontal ? 1 : 0)},${row - (horizontal ? 0 : 1)}`
-					],
-				).toBe("wall");
-				expect(
-					map.tiles[
-						`${col + (horizontal ? 1 : 0)},${row + (horizontal ? 0 : 1)}`
-					],
-				).toBe("wall");
+					createCryptLevels(size, seed, ["upper", "lower"], layout),
+				).toEqual(levels);
+				expect(lower.tiles).not.toEqual(upper.tiles);
+				for (const [map, destination] of [
+					[upper, lower],
+					[lower, upper],
+				]) {
+					expect(map.doors).toHaveLength(1);
+					const [door] = map.doors ?? [];
+					const stair = map.props.find(({ asset }) => asset === "stone-stair");
+					if (!stair) throw new Error("Escada sem arte na planta");
+					const landing = tileAt(door.point, map);
+					expect(tileAt(stair.point, map)).toEqual({
+						col: landing.col,
+						row: landing.row - 2,
+					});
+					expect(map.tiles[keyOf(tileAt(stair.point, map))]).toBe("floor");
+					expect(
+						(door.point.y - stair.point.y) * map.height - stair.size / 2,
+					).toBeGreaterThan(0.5);
+					expect(door.target).toEqual({ mapId: destination.id });
+					expect(map.tiles[keyOf(tileAt(door.point, map))]).toBe("floor");
+					expect(
+						map.props.some(
+							({ point }) =>
+								keyOf(tileAt(point, map)) === keyOf(tileAt(door.point, map)),
+						),
+					).toBe(false);
+				}
+				expect(lower.effects).toEqual(
+					expect.arrayContaining([expect.objectContaining({ kind: "mist" })]),
+				);
 			}
 		}
-	}
-});
-
-it("gera andares independentes com passagem em piso livre e marcada nos dois sentidos", () => {
-	for (const size of DUNGEON_ROOM_COUNTS) {
-		for (const seed of [0, 19, 175, 0xffffffff]) {
-			const levels = createCryptLevels(size, seed, ["upper", "lower"]);
-			const [upper, lower] = levels;
-			expect(createCryptLevels(size, seed, ["upper", "lower"])).toEqual(levels);
-			expect(lower.tiles).not.toEqual(upper.tiles);
-			for (const [map, destination] of [
-				[upper, lower],
-				[lower, upper],
-			]) {
-				expect(map.doors).toHaveLength(1);
-				const [door] = map.doors ?? [];
-				const stair = map.props.find(({ asset }) => asset === "stone-stair");
-				if (!stair) throw new Error("Escada sem arte na planta");
-				const landing = tileAt(door.point, map);
-				expect(tileAt(stair.point, map)).toEqual({
-					col: landing.col,
-					row: landing.row - 2,
-				});
-				expect(map.tiles[keyOf(tileAt(stair.point, map))]).toBe("floor");
-				expect(
-					(door.point.y - stair.point.y) * map.height - stair.size / 2,
-				).toBeGreaterThan(0.5);
-				expect(door.target).toEqual({ mapId: destination.id });
-				expect(map.tiles[keyOf(tileAt(door.point, map))]).toBe("floor");
-				expect(
-					map.props.some(
-						({ point }) =>
-							keyOf(tileAt(point, map)) === keyOf(tileAt(door.point, map)),
-					),
-				).toBe(false);
-			}
-			expect(lower.effects).toEqual(
-				expect.arrayContaining([expect.objectContaining({ kind: "mist" })]),
-			);
-		}
-	}
-});
+	},
+);

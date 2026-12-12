@@ -6,9 +6,15 @@ import { DungeonCreator } from "./studio-dungeon-creator";
 vi.mock("./map-canvas", () => ({ MapThumbnail: () => null }));
 afterEach(cleanup);
 
-it("mostra o ossuário e abre a cripta com os dois andares conectados", () => {
+it("preserva o circuito escolhido ao abrir a cripta e o ossuário conectados", () => {
 	const onOpen = vi.fn();
 	render(<DungeonCreator onOpen={onOpen} />);
+	fireEvent.click(screen.getByRole("button", { name: "Circuito" }));
+	expect(
+		screen
+			.getByRole("button", { name: "Circuito" })
+			.getAttribute("aria-pressed"),
+	).toBe("true");
 	fireEvent.click(
 		screen.getByRole("checkbox", { name: "Gerar ossuário no andar inferior" }),
 	);
@@ -19,6 +25,10 @@ it("mostra o ossuário e abre a cripta com os dois andares conectados", () => {
 	);
 	const [upper, [lower]] = onOpen.mock.calls[0];
 	expect(upper.id).not.toBe(lower.id);
+	for (const map of [upper, lower])
+		expect(
+			Object.values(map.tiles).filter((tile) => tile === "door"),
+		).toHaveLength(12);
 	expect(upper.doors[0].target).toEqual({ mapId: lower.id });
 	expect(lower.doors[0].target).toEqual({ mapId: upper.id });
 });
