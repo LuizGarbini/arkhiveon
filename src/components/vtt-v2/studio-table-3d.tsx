@@ -160,11 +160,16 @@ const ATTACK_RELEASE_MS = 74;
 
 type CameraPose = {
 	scope: string;
+	initialFocus?: WallPoint;
 	overview: boolean;
 	position: THREE.Vector3;
 	target: THREE.Vector3;
 	zoom: number;
 };
+
+function sameFocus(a?: WallPoint, b?: WallPoint) {
+	return a?.x === b?.x && a?.y === b?.y;
+}
 
 const failureMessage = {
 	graphics: "A vista 3D perdeu a conexão com o navegador.",
@@ -227,7 +232,10 @@ function mountBoard(
 	const controls = createStudioOrbit(camera, renderer.domElement);
 	const defaultOffset = new THREE.Vector3(3.5, table.theme ? 15 : 24, 17);
 	const savedPose =
-		cameraPose.current?.scope === cameraScope ? cameraPose.current : null;
+		cameraPose.current?.scope === cameraScope &&
+		sameFocus(cameraPose.current.initialFocus, initialFocus)
+			? cameraPose.current
+			: null;
 	let overview = savedPose?.overview ?? !initialFocus;
 	const bounds = new THREE.Box3(
 		new THREE.Vector3(-width / 2, 0, -depth / 2),
@@ -1649,6 +1657,12 @@ function mountBoard(
 			if (overview || arrival) fitScene();
 			else controls.update();
 		}
+		if (previous && !sameFocus(state.initialFocus, previous.initialFocus)) {
+			takeCamera();
+			overview = !state.initialFocus;
+			arrival = state.initialFocus ? project(state.initialFocus) : undefined;
+			fitScene();
+		}
 		if (
 			aimChanged ||
 			fogChanged ||
@@ -2155,6 +2169,7 @@ function mountBoard(
 		dispose() {
 			cameraPose.current = {
 				scope: cameraScope,
+				initialFocus: current?.initialFocus,
 				overview,
 				position: tactical
 					? controls.target.clone().add(orbitOffset)

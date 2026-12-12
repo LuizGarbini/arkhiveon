@@ -192,6 +192,68 @@ it("mantém o zoom e o centro ao trocar a decoração da mesma planta", () => {
 	expect(cameraRef.current?.pointOnScreen(farCorner)).toBe(true);
 });
 
+it("reenquadra uma nova chegada sem remontar o tabuleiro da mesma cena", () => {
+	vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(390);
+	vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(420);
+	const cameraRef: { current: StudioCameraControls | null } = { current: null };
+	const props = { scene, cue: null, selected: "", cameraRef };
+	const westernDoor = { x: 32, y: 130 };
+	const easternDoor = { x: 447, y: 130 };
+	const view = render(<StudioTable3D {...props} initialFocus={westernDoor} />);
+	const canvas = screen.getByRole("img", { name: /Mapa 3D/ });
+	const cameraX = () => graphics.camera?.position.x ?? Number.NaN;
+	act(() => graphics.frame?.(performance.now()));
+	const first = cameraX();
+
+	view.rerender(<StudioTable3D {...props} initialFocus={easternDoor} />);
+	act(() => graphics.frame?.(performance.now()));
+	expect(screen.getByRole("img", { name: /Mapa 3D/ })).toBe(canvas);
+	expect(cameraX()).toBeGreaterThan(first);
+	expect(cameraRef.current?.pointOnScreen(easternDoor)).toBe(true);
+
+	act(() => {
+		cameraRef.current?.center(westernDoor);
+		graphics.frame?.(performance.now());
+	});
+	const manuallyMoved = cameraX();
+	view.rerender(<StudioTable3D {...props} initialFocus={{ ...easternDoor }} />);
+	act(() => graphics.frame?.(performance.now()));
+	expect(cameraX()).toBeCloseTo(manuallyMoved);
+
+	view.rerender(<StudioTable3D {...props} />);
+	act(() => graphics.frame?.(performance.now()));
+	expect(cameraRef.current?.pointOnScreen(easternDoor)).toBe(true);
+	expect(cameraRef.current?.pointOnScreen(westernDoor)).toBe(true);
+	expect(screen.getByRole("img", { name: /Mapa 3D/ })).toBe(canvas);
+});
+
+it("dá prioridade à chegada nova se a geometria também for recarregada", () => {
+	vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(390);
+	vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(420);
+	const cameraRef: { current: StudioCameraControls | null } = { current: null };
+	const props = { cue: null, selected: "", cameraRef, cameraScope: "cripta" };
+	const westernDoor = { x: 32, y: 130 };
+	const easternDoor = { x: 447, y: 130 };
+	const view = render(
+		<StudioTable3D {...props} scene={scene} initialFocus={westernDoor} />,
+	);
+	act(() => {
+		cameraRef.current?.center(westernDoor);
+		cameraRef.current?.zoomBy(5);
+		graphics.frame?.(performance.now());
+	});
+	expect(cameraRef.current?.pointOnScreen(easternDoor)).toBe(false);
+	view.rerender(
+		<StudioTable3D
+			{...props}
+			scene={{ ...scene, image: "/planta-editada.webp" }}
+			initialFocus={easternDoor}
+		/>,
+	);
+	act(() => graphics.frame?.(performance.now()));
+	expect(cameraRef.current?.pointOnScreen(easternDoor)).toBe(true);
+});
+
 it("ilumina o relevo do piso 3D reaproveitando a textura e desativa o efeito no modo leve", () => {
 	const mode = useStudioGraphics.getState().mode;
 	useStudioGraphics.setState({ mode: "high" });
