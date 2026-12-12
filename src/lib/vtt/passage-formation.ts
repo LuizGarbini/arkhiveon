@@ -7,27 +7,23 @@ type Member = Pick<VTTToken, "id" | "sizeCells">;
 type Occupant = Member & WallPoint;
 export const MAX_PASSAGE_PARTY = 16;
 
-export function planPassageFormation(
-	scene: Pick<
-		VTTScene,
-		| "width"
-		| "height"
-		| "mapScale"
-		| "gridType"
-		| "gridSize"
-		| "gridOffsetX"
-		| "gridOffsetY"
-	>,
+type PassageScene = Pick<
+	VTTScene,
+	| "width"
+	| "height"
+	| "mapScale"
+	| "gridType"
+	| "gridSize"
+	| "gridOffsetX"
+	| "gridOffsetY"
+>;
+
+function passagePlanner(
+	scene: PassageScene,
 	arrival: WallPoint,
-	members: readonly Member[],
-	occupants: readonly Occupant[],
 	walls: readonly VTTWall[],
 ) {
-	if (
-		!members.length ||
-		members.length > MAX_PASSAGE_PARTY ||
-		!(arrival.x >= 0 && arrival.x <= 1 && arrival.y >= 0 && arrival.y <= 1)
-	)
+	if (!(arrival.x >= 0 && arrival.x <= 1 && arrival.y >= 0 && arrival.y <= 1))
 		return null;
 	const width = scene.width * scene.mapScale;
 	const height = scene.height * scene.mapScale;
@@ -35,8 +31,6 @@ export function planPassageFormation(
 	const entry = { x: arrival.x * width, y: arrival.y * height };
 	const offset = { x: scene.gridOffsetX, y: scene.gridOffsetY };
 	const blockers = movementBlockingWalls(walls);
-	const placed: Occupant[] = [];
-	const existing = [...occupants];
 	const hex = scene.gridType === "hex_flat" || scene.gridType === "hex_pointy";
 	const radius = hex ? 16 : 8;
 	const step = hex ? cell / 2 : cell;
@@ -48,8 +42,12 @@ export function planPassageFormation(
 		.flatMap((x) => steps.map((y) => ({ x, y })))
 		.sort((a, b) => a.x ** 2 + a.y ** 2 - b.x ** 2 - b.y ** 2);
 
-	function fits(point: WallPoint, member: Member) {
-		const half = (cell * Math.max(0.25, member.sizeCells)) / 2;
+	function fits(
+		point: WallPoint,
+		sizeCells: number,
+		occupied: readonly Occupant[],
+	) {
+		const half = (cell * Math.max(0.25, sizeCells)) / 2;
 		if (
 			point.x < half ||
 			point.y < half ||
@@ -58,7 +56,7 @@ export function planPassageFormation(
 		)
 			return false;
 		if (
-			existing.some((other) => {
+			occupied.some((other) => {
 				const overlap =
 					half + (cell * Math.max(0.25, other.sizeCells)) / 2 - 0.01;
 				return (
@@ -95,29 +93,63 @@ export function planPassageFormation(
 		);
 	}
 
-	for (const member of [...members].sort((a, b) => b.sizeCells - a.sizeCells)) {
+	return function* freePositions(
+		sizeCells: number,
+		occupied: readonly Occupant[],
+	) {
 		const attempted = new Set<string>();
-		let position: WallPoint | undefined;
 		for (const { x, y } of candidates) {
 			const point = snapToGrid(
 				{ x: entry.x + x * step, y: entry.y + y * step },
 				scene.gridType,
 				cell,
-				member.sizeCells,
+				sizeCells,
 				offset,
 			);
 			const key = `${point.x},${point.y}`;
 			if (attempted.has(key)) continue;
 			attempted.add(key);
-			if (fits(point, member)) {
-				position = point;
-				break;
-			}
+			if (fits(point, sizeCells, occupied)) yield point;
 		}
+	};
+}
+
+export function planPassageFormation(
+	scene: PassageScene,
+	arrival: WallPoint,
+	members: readonly Member[],
+	occupants: readonly Occupant[],
+	walls: readonly VTTWall[],
+) {
+	const freePositions = passagePlanner(scene, arrival, walls);
+	if (!freePositions || !members.length || members.length > MAX_PASSAGE_PARTY)
+		return null;
+
+	const placed: Occupant[] = [];
+	const existing = [...occupants];
+	for (const member of [...members].sort((a, b) => b.sizeCells - a.sizeCells)) {
+		const position = freePositions(member.sizeCells, existing).next().value;
 		if (!position) return null;
 		const moved = { ...member, ...position };
 		existing.push(moved);
 		placed.push(moved);
 	}
 	return placed.map(({ id, x, y }) => ({ id, x, y }));
+}
+
+export function playerLandingOptions(
+	scene: PassageScene,
+	arrival: WallPoint,
+	occupants: readonly Occupant[],
+	walls: readonly VTTWall[],
+) {
+	const freePositions = passagePlanner(scene, arrival, walls);
+	const options: WallPoint[] = [];
+	if (freePositions) {
+		for (const position of freePositions(1, occupants)) {
+			options.push(position);
+			if (options.length === 24) break;
+		}
+	}
+	return options;
 }

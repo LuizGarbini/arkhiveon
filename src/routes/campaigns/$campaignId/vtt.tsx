@@ -1,4 +1,5 @@
 import { useCampaignTokenSizes } from "@/lib/vtt/campaign-token-sizes";
+import type { WallPoint } from "@/lib/vtt/walls";
 import "@/components/vtt/vtt.css";
 import { createFileRoute, useParams } from "@tanstack/react-router";
 import { Compass, Sparkles } from "lucide-react";
@@ -2158,6 +2159,7 @@ function VTTSession() {
 	// Token Management Handlers
 	const placeToken = async (
 		tokenData: Partial<VTTToken>,
+		landing?: readonly WallPoint[],
 	): Promise<string | null> => {
 		const sessionGeneration = sessionGenerationRef.current;
 		// Jogador: só pela RPC da 0081 (cena publicada, ficha/NPC que ele lê;
@@ -2171,7 +2173,7 @@ function VTTSession() {
 			if (!client || !activeSceneId) throw new Error(TOKEN_PLACE_FAILED);
 			const row = await placeTokenViaRpc(
 				(args) => client.rpc("vtt_place_token", args),
-				playerPlaceArgs(activeSceneId, tokenData),
+				playerPlaceArgs(activeSceneId, tokenData, landing),
 			);
 			if (sessionGenerationRef.current !== sessionGeneration) return null;
 			addToken(mapTokenRow(row));
@@ -2210,8 +2212,11 @@ function VTTSession() {
 		return data.id;
 	};
 
-	const handleSpawnToken = async (tokenData: Partial<VTTToken>) => {
-		await placeToken(tokenData);
+	const handleSpawnToken = async (
+		tokenData: Partial<VTTToken>,
+		landing?: readonly WallPoint[],
+	) => {
+		await placeToken(tokenData, landing);
 	};
 
 	const [pasteChoice, setPasteChoice] = useState<{

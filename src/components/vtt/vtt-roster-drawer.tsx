@@ -56,7 +56,7 @@ import {
 } from "@/lib/vtt/character-hp";
 import { findFreeCell } from "@/lib/vtt/grid-math";
 import { dragHasFiles } from "@/lib/vtt/map-upload";
-import { planPassageFormation } from "@/lib/vtt/passage-formation";
+import { playerLandingOptions } from "@/lib/vtt/passage-formation";
 import { canPlaceTokenAsPlayer } from "@/lib/vtt/permissions";
 import { studioEntrance } from "@/lib/vtt/studio-environment";
 import {
@@ -72,6 +72,7 @@ import {
 } from "@/lib/vtt/token-sizes";
 import type { VTTScene, VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
+import type { WallPoint } from "@/lib/vtt/walls";
 import { canViewScopedContent } from "@/lib/worldbuilding/visibility";
 
 const SpellSearchDialog = lazy(() =>
@@ -83,7 +84,10 @@ const SpellSearchDialog = lazy(() =>
 interface Props {
 	scene: VTTScene | null;
 	sizeSettings?: CampaignTokenSizes;
-	onSpawnToken: (data: Partial<VTTToken>) => Promise<void>;
+	onSpawnToken: (
+		data: Partial<VTTToken>,
+		landing?: readonly WallPoint[],
+	) => Promise<void>;
 	onFocusPoint: (x: number, y: number) => void;
 	onSetSceneMap: (sceneId: string, map: VTTMapImage) => Promise<void>;
 	/** `false` quando o servidor recusou a remoção. */
@@ -208,14 +212,16 @@ export function VTTRosterDrawer({
 				throw new Error(
 					"Aguardando as paredes da cena. Tente colocar a miniatura novamente.",
 				);
-			const position = arrival
-				? planPassageFormation(
+			const landing = arrival
+				? playerLandingOptions(
 						scene,
 						arrival,
-						[{ id, sizeCells: 1 }],
 						sceneTokens.filter(({ layer }) => layer === "token"),
 						walls.filter(({ sceneId }) => sceneId === scene.id),
-					)?.[0]
+					)
+				: undefined;
+			const position = landing
+				? landing[0]
 				: findFreeCell(
 						{
 							x: Math.max(
@@ -246,13 +252,15 @@ export function VTTRosterDrawer({
 				throw new Error(
 					"Não há espaço perto da chegada. Peça ao mestre para liberar uma casa.",
 				);
-			await onSpawnToken({
+			const payload = {
 				...data,
 				x: position.x,
 				y: position.y,
 				sceneId: scene.id,
-				layer: "token",
-			});
+				layer: "token" as const,
+			};
+			if (landing) await onSpawnToken(payload, landing);
+			else await onSpawnToken(payload);
 			if (id === "custom") {
 				setName("");
 				setCustomImage(null);

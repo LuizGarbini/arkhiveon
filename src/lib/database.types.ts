@@ -2327,6 +2327,7 @@ export type Database = {
 				Args: {
 					p_scene_id: string;
 					p_character_id?: string | null;
+					p_landing?: Json;
 					p_npc_id?: string | null;
 					p_x?: number;
 					p_y?: number;

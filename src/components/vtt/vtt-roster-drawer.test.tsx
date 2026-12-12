@@ -574,6 +574,10 @@ describe("Biblioteca: NPCs e fichas (Rise of Tiamat / busca Dar)", () => {
 		await waitFor(() =>
 			expect(spawn).toHaveBeenCalledExactlyOnceWith(
 				expect.objectContaining({ characterId: "char-lyra", x: 75, y: 25 }),
+				expect.arrayContaining([
+					{ x: 75, y: 25 },
+					{ x: 75, y: 125 },
+				]),
 			),
 		);
 	});

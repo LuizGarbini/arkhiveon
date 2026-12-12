@@ -242,6 +242,19 @@ describe("jogador coloca pela RPC vtt_place_token (0081)", () => {
 		).rejects.toThrow(TOKEN_PLACE_DENIED);
 	});
 
+	it("envia alternativas de chegada em ordem e avisa quando foram ocupadas", async () => {
+		const options = [
+			{ x: 105, y: 175 },
+			{ x: 105, y: 245 },
+		];
+		const args = playerPlaceArgs(SCENE_ID, dargan, options);
+		expect(args.p_landing).toEqual(options);
+		const rpc = async () => ({ data: null, error: { code: "23P01" } });
+		await expect(placeTokenViaRpc(rpc, args)).rejects.toThrow(
+			/casas próximas foram ocupadas/,
+		);
+	});
+
 	it("devolve a linha criada pelo servidor", async () => {
 		const row = {
 			id: "tok-1",

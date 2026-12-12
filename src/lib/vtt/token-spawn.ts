@@ -1,5 +1,6 @@
 import type { Database, Json } from "@/lib/database.types";
 import type { VTTToken } from "./types";
+import type { WallPoint } from "./walls";
 
 export const TOKEN_PLACE_FAILED =
 	"Não foi possível colocar o token. Tente novamente.";
@@ -107,6 +108,7 @@ export interface PlaceTokenArgs {
 	p_npc_id: string | null;
 	p_x: number;
 	p_y: number;
+	p_landing?: Json;
 }
 
 export type PlaceTokenRpc = (
@@ -120,6 +122,7 @@ export type PlaceTokenRpc = (
 export function playerPlaceArgs(
 	sceneId: string,
 	tokenData: Pick<Partial<VTTToken>, "characterId" | "npcId" | "x" | "y">,
+	landing?: readonly WallPoint[],
 ): PlaceTokenArgs {
 	const characterId = tokenData.characterId || null;
 	const npcId = tokenData.npcId || null;
@@ -132,6 +135,7 @@ export function playerPlaceArgs(
 		p_npc_id: npcId,
 		p_x: Math.max(0, tokenData.x ?? 0),
 		p_y: Math.max(0, tokenData.y ?? 0),
+		...(landing ? { p_landing: landing.map(({ x, y }) => ({ x, y })) } : {}),
 	};
 }
 
@@ -140,6 +144,10 @@ export async function placeTokenViaRpc(
 	args: PlaceTokenArgs,
 ): Promise<TokenRow> {
 	const { data, error } = await rpc(args);
+	if (error?.code === "23P01")
+		throw new Error(
+			"As casas próximas foram ocupadas. Tente colocar a miniatura novamente.",
+		);
 	if (error || !data) {
 		console.error("Erro ao colocar token:", error);
 		throw new Error(
