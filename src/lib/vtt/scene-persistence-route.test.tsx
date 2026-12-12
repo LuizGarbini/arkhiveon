@@ -61,6 +61,8 @@ const mock = vi.hoisted(() => ({
 	fogAnswers: [] as Array<{ sceneId: string; answer: (v: unknown) => void }>,
 	receiveMasterPing: null as ((payload: unknown) => void) | null,
 	receiveScene: null as ((payload: unknown) => void) | null,
+	sceneStatus: null as ((status: string) => void) | null,
+	remotePublishedScene: null as Record<string, unknown> | null,
 	receiveToken: null as ((payload: unknown) => void) | null,
 	tokenStatus: null as ((status: string) => void) | null,
 	tokenVisibility: null as ((payload: unknown) => void) | null,
@@ -316,7 +318,7 @@ vi.mock("@/lib/supabase", () => ({
 							: Promise.resolve({
 									data:
 										table === "vtt_scenes"
-											? row(filters.id ?? "a")
+											? (mock.remotePublishedScene ?? row(filters.id ?? "a"))
 											: table === "vtt_fog_states"
 												? mock.remoteFog
 												: null,
@@ -398,6 +400,8 @@ vi.mock("@/lib/supabase", () => ({
 					return channel;
 				},
 				subscribe: (status?: (status: string) => void) => {
+					if (name?.startsWith("vtt-scenes-live:") && status)
+						mock.sceneStatus = status;
 					if (name?.startsWith("vtt-tokens-live:") && status)
 						mock.tokenStatus = status;
 					return channel;
@@ -447,6 +451,8 @@ beforeEach(() => {
 	mock.holdFogRead = false;
 	mock.fogAnswers = [];
 	mock.receiveScene = null;
+	mock.sceneStatus = null;
+	mock.remotePublishedScene = null;
 	mock.receiveToken = null;
 	mock.tokenStatus = null;
 	mock.tokenVisibility = null;
@@ -1006,6 +1012,45 @@ it("atualiza grid e névoa para o jogador quando os eventos ao vivo não chegam"
 		vi.useRealTimers();
 	}
 });
+it("retoma a cena publicada durante a desconexão assim que o canal volta", async () => {
+	mock.viewer = true;
+	const visibility = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+	vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+	try {
+		await act(async () => {
+			render(
+				<ToastProvider>
+					<Page />
+				</ToastProvider>,
+			);
+		});
+		expect(useVTTStore.getState().activeSceneId).toBe("a");
+		expect(mock.sceneStatus).toBeTypeOf("function");
+		act(() => {
+			mock.sceneStatus?.("SUBSCRIBED");
+			mock.sceneStatus?.("CHANNEL_ERROR");
+		});
+		mock.remotePublishedScene = {
+			...row("b"),
+			is_active: true,
+			arrival_x_ratio: 0.25,
+			arrival_y_ratio: 0.6,
+		};
+		await act(async () => mock.sceneStatus?.("SUBSCRIBED"));
+		const table = useVTTStore.getState();
+		expect(table.activeSceneId).toBe("b");
+		expect(
+			table.scenes.find(({ id }) => id === "b")?.publicationArrival,
+		).toEqual({
+			x: 0.25,
+			y: 0.6,
+		});
+	} finally {
+		visibility.mockRestore();
+		vi.useRealTimers();
+	}
+});
+
 async function open() {
 	render(
 		<ToastProvider>

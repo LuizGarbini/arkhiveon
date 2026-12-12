@@ -428,6 +428,7 @@ function VTTSession() {
 		};
 	}, [sceneSession]);
 	const sceneRequestRef = useRef(0);
+	const refreshPublishedSceneRef = useRef<(() => void) | null>(null);
 	const sceneCreateFlightRef = useRef(singleFlight<void>());
 	// Movimento ou renomear em voo: o eco da rede não desfaz a pasta/nome local.
 	const pendingSceneFoldersRef = useRef(new Map<string, string | null>());
@@ -820,6 +821,7 @@ function VTTSession() {
 		const client = getSupabase();
 		if (!client || !campaignId) return;
 		let cancelled = false;
+		let disconnected = false;
 
 		const channel = client
 			.channel(`vtt-scenes-live:${campaignId}`)
@@ -854,7 +856,13 @@ function VTTSession() {
 					}
 				},
 			)
-			.subscribe();
+			.subscribe((status) => {
+				if (cancelled) return;
+				if (status === "SUBSCRIBED") {
+					if (disconnected) refreshPublishedSceneRef.current?.();
+					disconnected = false;
+				} else disconnected = true;
+			});
 
 		return () => {
 			cancelled = true;
@@ -940,11 +948,13 @@ function VTTSession() {
 				console.warn("Não foi possível sincronizar a cena da mesa.", error),
 			);
 		};
+		refreshPublishedSceneRef.current = refresh;
 		const timer = setInterval(refresh, 5000);
 		window.addEventListener("online", refresh);
 		document.addEventListener("visibilitychange", refresh);
 		return () => {
 			cancelled = true;
+			refreshPublishedSceneRef.current = null;
 			clearInterval(timer);
 			window.removeEventListener("online", refresh);
 			document.removeEventListener("visibilitychange", refresh);

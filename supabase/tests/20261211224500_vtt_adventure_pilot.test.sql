@@ -12,7 +12,8 @@ insert into public.campaigns (id, owner_id, world_id, name, member_limit) values
 	 '71310000-0000-0000-0000-000000000001', 'Mesa piloto', 10);
 insert into public.memberships (campaign_id, user_id, role) values
 	('71320000-0000-0000-0000-000000000001', '71300000-0000-0000-0000-000000000001', 'owner'),
-	('71320000-0000-0000-0000-000000000001', '71300000-0000-0000-0000-000000000002', 'viewer');
+	('71320000-0000-0000-0000-000000000001', '71300000-0000-0000-0000-000000000002', 'viewer')
+on conflict (campaign_id, user_id) do update set role = excluded.role;
 
 set local role authenticated;
 
@@ -67,7 +68,16 @@ begin
 	end;
 
 	perform set_config('request.jwt.claim.sub', master::text, true);
-	perform public.publish_scene_at(tavern, null, null);
+	update public.vtt_scenes
+	set studio_entry_x_ratio = 0.75, studio_entry_y_ratio = 0.45
+	where id = tavern;
+	perform public.publish_scene_at(tavern, 0.75, 0.45);
+	perform set_config('request.jwt.claim.sub', player::text, true);
+	if not exists (select 1 from public.vtt_scenes where id = tavern and is_active
+		and arrival_x_ratio = 0.75 and arrival_y_ratio = 0.45) then
+		raise exception 'A chegada do Studio não apareceu na cena publicada ao jogador.';
+	end if;
+	perform set_config('request.jwt.claim.sub', master::text, true);
 	insert into public.vtt_tokens (id, scene_id, name, x, y, hp_current, controlled_by)
 	values (hero, tavern, 'Batedora', 700, 400, 7, jsonb_build_array(player));
 	perform public.vtt_publish_passage_party(tavern, crypt, 0.2, 0.6, party);
@@ -93,6 +103,9 @@ begin
 	perform public.vtt_publish_passage_party(crypt, tavern, 0.8, 0.4, party);
 	perform set_config('request.jwt.claim.sub', player::text, true);
 	if (select array_agg(id) from public.vtt_scenes where campaign_id = campaign) is distinct from array[tavern]
+		or not exists (select 1 from public.vtt_scenes where id = tavern
+			and arrival_x_ratio = 0.8 and arrival_y_ratio = 0.4
+			and studio_entry_x_ratio = 0.75 and studio_entry_y_ratio = 0.45)
 		or not exists (select 1 from public.vtt_tokens where id = hero and scene_id = tavern and hp_current = 7)
 		or exists (select 1 from public.vtt_notes where id = note) then
 		raise exception 'O retorno à estalagem perdeu o herói ou expôs o roteiro.';
