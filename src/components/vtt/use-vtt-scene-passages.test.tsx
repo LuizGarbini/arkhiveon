@@ -158,10 +158,13 @@ it("leva apenas os tokens selecionados e visíveis após marcar a chegada", asyn
 	fireEvent.click(
 		await screen.findByRole("button", { name: "Entrar na taverna 500,520" }),
 	);
+	expect(screen.getByRole("button", { name: "Levar a mesa" })).toBeTruthy();
 	fireEvent.click(
 		screen.getByRole("checkbox", { name: "Levar tokens selecionados (1)" }),
 	);
-	const confirm = screen.getByRole("button", { name: "Levar a mesa" });
+	const confirm = screen.getByRole("button", {
+		name: "Levar a mesa e 1 token",
+	});
 	expect(confirm.hasAttribute("disabled")).toBe(true);
 	fireEvent.click(
 		screen.getByRole("button", { name: "Marcar a chegada na prévia do mapa" }),

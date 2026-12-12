@@ -281,7 +281,11 @@ export function VTTPassageArrival({
 						)
 					}
 				>
-					{busy ? "Abrindo…" : "Levar a mesa"}
+					{busy
+						? "Abrindo…"
+						: carryParty && party.length > 0
+							? `Levar a mesa e ${party.length} ${party.length === 1 ? "token" : "tokens"}`
+							: "Levar a mesa"}
 				</Button>
 			</div>
 		</div>
