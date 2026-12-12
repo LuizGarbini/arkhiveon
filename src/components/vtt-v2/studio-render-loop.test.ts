@@ -10,6 +10,8 @@ import {
 
 function frameHarness(ambientInterval?: () => number) {
 	const pending = new Map<number, FrameRequestCallback>();
+	const waiting = new Map<number, { callback: () => void; due: number }>();
+	let time = 0;
 	let sequence = 0;
 	let mode: StudioCadence = "idle";
 	const render = vi.fn();
@@ -21,17 +23,31 @@ function frameHarness(ambientInterval?: () => number) {
 		},
 		cancel: (id) => pending.delete(id),
 		cadence: () => mode,
+		now: () => time,
+		delay(callback, milliseconds) {
+			const id = sequence++;
+			waiting.set(id, { callback, due: time + milliseconds });
+			return id;
+		},
+		clearDelay: (id) => waiting.delete(id),
 		ambientInterval,
 		render,
 	});
 	return {
 		loop,
 		pending,
+		waiting,
 		render,
 		mode(next: StudioCadence) {
 			mode = next;
 		},
-		frame(time: number) {
+		frame(next: number) {
+			time = next;
+			for (const [id, { callback, due }] of waiting) {
+				if (time < due) continue;
+				waiting.delete(id);
+				callback();
+			}
 			const callbacks = [...pending.values()];
 			pending.clear();
 			for (const callback of callbacks) callback(time);
@@ -60,6 +76,7 @@ it("mantém o ambiente a meia frequência e mostra o movimento responsivo a cada
 	frame(48);
 	expect(render.mock.calls).toEqual([[16], [48]]);
 	mode("interactive");
+	loop.invalidate();
 	frame(64);
 	frame(80);
 	expect(render.mock.calls).toEqual([[16], [48], [64], [80]]);
@@ -116,10 +133,41 @@ it("no perfil leve reduz os quadros do ambiente mas desenha a interação imedia
 	expect(render.mock.calls).toEqual([[0], [64]]);
 
 	mode("interactive");
+	loop.invalidate();
 	frame(80);
 	frame(96);
 	mode("ambient");
 	loop.invalidate();
 	frame(112);
 	expect(render.mock.calls).toEqual([[0], [64], [80], [96], [112]]);
+});
+
+it("não pede quadros prematuros e deixa entrada do jogador interromper a espera", () => {
+	const { loop, frame, pending, waiting, render, mode } = frameHarness(
+		() => 48,
+	);
+	mode("ambient");
+	loop.invalidate();
+	frame(0);
+	expect(pending.size).toBe(0);
+	expect(waiting.size).toBe(1);
+	for (const time of [8, 16, 24, 32, 40]) frame(time);
+	expect(render).toHaveBeenCalledTimes(1);
+	expect(pending.size).toBe(0);
+
+	mode("interactive");
+	loop.invalidate();
+	expect(waiting.size).toBe(0);
+	expect(pending.size).toBe(1);
+	frame(48);
+	expect(render.mock.calls).toEqual([[0], [48]]);
+
+	mode("ambient");
+	frame(96);
+	expect(waiting.size).toBe(1);
+	loop.setVisible(false);
+	expect(waiting.size).toBe(0);
+	expect(pending.size).toBe(0);
+	frame(160);
+	expect(render.mock.calls).toEqual([[0], [48], [96]]);
 });
