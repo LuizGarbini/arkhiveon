@@ -199,6 +199,21 @@ export async function loadPlayerDiscoveries(
 	return readPlayerDiscoveries(data);
 }
 
+export type PlayerPassage =
+	Database["public"]["Functions"]["vtt_player_passages"]["Returns"][number];
+
+export async function loadPlayerPassages(
+	sceneId: string,
+	tokenId: string,
+	signal: AbortSignal,
+): Promise<PlayerPassage[]> {
+	const { data, error } = await connected()
+		.rpc("vtt_player_passages", { p_scene_id: sceneId, p_token_id: tokenId })
+		.abortSignal(signal);
+	if (error) throw error;
+	return data ?? [];
+}
+
 export async function saveSceneDiscovery(draft: SceneDiscoveryDraft) {
 	const { data, error } = await connected()
 		.from("vtt_scene_discoveries")

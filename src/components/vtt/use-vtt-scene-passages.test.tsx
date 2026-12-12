@@ -417,6 +417,7 @@ it("salva a entrada em coordenadas proporcionais ao mapa", async () => {
 			scene_id: exterior.id,
 			destination_scene_id: interior.id,
 			label: "Entrada lateral",
+			player_visible: false,
 			x_ratio: 0.25,
 			y_ratio: 0.52,
 		},
@@ -469,6 +470,7 @@ it("salva ida e volta juntas e mantém a posição de volta após falha", async 
 			scene_id: exterior.id,
 			destination_scene_id: interior.id,
 			label: interior.name,
+			player_visible: false,
 			x_ratio: 0.25,
 			y_ratio: 0.52,
 		},
@@ -476,6 +478,7 @@ it("salva ida e volta juntas e mantém a posição de volta após falha", async 
 			scene_id: interior.id,
 			destination_scene_id: exterior.id,
 			label: "Voltar para Cais",
+			player_visible: false,
 			x_ratio: 0.55,
 			y_ratio: 0.5,
 		},
@@ -531,11 +534,17 @@ it("edita nome e destino sem mover o marcador nem trocar a cena", async () => {
 		fireEvent.mouseMove(option);
 	});
 	fireEvent.click(option);
+	fireEvent.click(
+		screen.getByRole("checkbox", {
+			name: "Mostrar a passagem aos jogadores próximos",
+		}),
+	);
 	fireEvent.click(screen.getByRole("button", { name: "Salvar passagem" }));
 
 	expect(api.update).toHaveBeenCalledExactlyOnceWith({
 		destination_scene_id: cave.id,
 		label: "Escada secreta",
+		player_visible: true,
 	});
 	expect(filterScene).toHaveBeenCalledExactlyOnceWith("scene_id", exterior.id);
 	expect(filterId).toHaveBeenCalledExactlyOnceWith("id", "porta");

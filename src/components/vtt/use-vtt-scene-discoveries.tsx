@@ -15,8 +15,10 @@ import {
 	isMissingDiscoveries,
 	loadOpenChestPoints,
 	loadPlayerDiscoveries,
+	loadPlayerPassages,
 	loadStaffDiscoveries,
 	type PlayerDiscovery,
+	type PlayerPassage,
 	type SceneDiscoveryRow,
 	subscribeSceneDiscoveries,
 } from "@/lib/vtt/discovery-sync";
@@ -29,6 +31,7 @@ import { DiscoveryInspection } from "./vtt-discovery-inspection";
 type ReadState = {
 	staff: SceneDiscoveryRow[];
 	player: PlayerDiscovery[];
+	passages: PlayerPassage[];
 	tokenKey: string;
 	walls?: readonly VTTWall[];
 	fogPaths?: readonly VTTFogPath[];
@@ -48,6 +51,7 @@ export function useVTTSceneDiscoveries({
 	visionSource,
 	showChests = false,
 	selectTool,
+	onRequestPassage,
 }: {
 	enabled: boolean;
 	scene: VTTScene;
@@ -58,6 +62,7 @@ export function useVTTSceneDiscoveries({
 	visionSource?: VisionSource;
 	showChests?: boolean;
 	selectTool: boolean;
+	onRequestPassage?: (point: WallPoint) => void;
 }) {
 	const [version, setVersion] = useState(0);
 	const [chestVersion, setChestVersion] = useState(0);
@@ -77,6 +82,7 @@ export function useVTTSceneDiscoveries({
 	const [editor, setEditor] = useState<EditorState | null>(null);
 	const [inspection, setInspection] = useState<PlayerDiscovery | null>(null);
 	const tokenId = staff ? undefined : token?.id;
+	const showPlayerPassages = Boolean(onRequestPassage);
 	const tokenKey = tokenId
 		? `${tokenId}:${token?.x}:${token?.y}:${scene.fogExploration ? token?.rotation : ""}`
 		: "";
@@ -134,15 +140,18 @@ export function useVTTSceneDiscoveries({
 		const timer = setTimeout(
 			() => {
 				async function load() {
-					const snapshot = staff
-						? { staff: await loadStaffDiscoveries(sceneId, signal), player: [] }
-						: {
-								staff: [],
-								player: await loadPlayerDiscoveries(sceneId, tokenId, signal),
-							};
+					const [staffRows, playerRows, passages] = await Promise.all([
+						staff ? loadStaffDiscoveries(sceneId, signal) : [],
+						staff ? [] : loadPlayerDiscoveries(sceneId, tokenId, signal),
+						tokenId && showPlayerPassages
+							? loadPlayerPassages(sceneId, tokenId, signal).catch(() => [])
+							: [],
+					]);
 					if (!signal.aborted)
 						setData({
-							...snapshot,
+							staff: staffRows,
+							player: playerRows,
+							passages,
 							status: "ready",
 							version,
 							tokenKey,
@@ -158,6 +167,7 @@ export function useVTTSceneDiscoveries({
 							status: isMissingDiscoveries(error) ? "missing" : "error",
 							staff: [],
 							player: [],
+							passages: [],
 							version,
 							tokenKey,
 							walls: relevantWalls,
@@ -184,6 +194,7 @@ export function useVTTSceneDiscoveries({
 		relevantFog,
 		visionSignature,
 		version,
+		showPlayerPassages,
 	]);
 
 	useEffect(() => {
@@ -244,6 +255,21 @@ export function useVTTSceneDiscoveries({
 		}),
 	);
 
+	const passageMarkers: StudioDiscoveryMarker[] =
+		available && !staff && onRequestPassage
+			? data.passages.flatMap(({ id, label, x_ratio: x, y_ratio: y }) => {
+					if (!canSeeDiscovery({ x, y })) return [];
+					const point = worldPoint({ x, y });
+					return [
+						{
+							id: `player-passage-${id}`,
+							point,
+							label: `Pedir passagem · ${label}`,
+							onInspect: () => onRequestPassage(point),
+						},
+					];
+				})
+			: [];
 	const markers =
 		!available || isPlacing
 			? []
@@ -256,7 +282,7 @@ export function useVTTSceneDiscoveries({
 							onInspect: () => edit(row),
 						}))
 					: []
-				: playerMarkers;
+				: [...playerMarkers, ...passageMarkers];
 
 	function place(point: WallPoint) {
 		if (!isPlacing || !placing) return false;

@@ -1695,6 +1695,7 @@ export type Database = {
 					scene_id: string;
 					destination_scene_id: string;
 					label: string;
+					player_visible: boolean;
 					x_ratio: number;
 					y_ratio: number;
 				};
@@ -1703,12 +1704,14 @@ export type Database = {
 					scene_id: string;
 					destination_scene_id: string;
 					label: string;
+					player_visible?: boolean;
 					x_ratio: number;
 					y_ratio: number;
 				};
 				Update: {
 					destination_scene_id?: string;
 					label?: string;
+					player_visible?: boolean;
 				};
 				Relationships: [
 					{
@@ -2170,6 +2173,15 @@ export type Database = {
 			vtt_scene_open_chests: {
 				Args: { p_scene_id: string };
 				Returns: Json;
+			};
+			vtt_player_passages: {
+				Args: { p_scene_id: string; p_token_id: string };
+				Returns: {
+					id: string;
+					label: string;
+					x_ratio: number;
+					y_ratio: number;
+				}[];
 			};
 			vtt_discoveries_for_player: {
 				Args: { p_scene_id: string; p_token_id?: string };

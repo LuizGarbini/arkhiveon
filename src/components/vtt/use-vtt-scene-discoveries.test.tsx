@@ -24,6 +24,7 @@ import { VTTPlanDiscoveries } from "./vtt-plan-discoveries";
 const api = vi.hoisted(() => ({
 	staff: vi.fn(),
 	player: vi.fn(),
+	passages: vi.fn(),
 	save: vi.fn(),
 	attempt: vi.fn(),
 	claim: vi.fn(),
@@ -36,6 +37,7 @@ vi.mock("@/lib/vtt/discovery-sync", () => ({
 	loadStaffDiscoveries: api.staff,
 	loadOpenChestPoints: api.chests,
 	loadPlayerDiscoveries: api.player,
+	loadPlayerPassages: api.passages,
 	saveSceneDiscovery: api.save,
 	attemptSceneDiscovery: api.attempt,
 	claimDiscoveryReward: api.claim,
@@ -120,6 +122,7 @@ function Board({
 	fogPaths,
 	visionSource,
 	showChests,
+	onRequestPassage,
 }: {
 	staff?: boolean;
 	actor?: VTTToken;
@@ -127,6 +130,7 @@ function Board({
 	fogPaths?: readonly VTTFogPath[];
 	visionSource?: VisionSource;
 	showChests?: boolean;
+	onRequestPassage?: (point: { x: number; y: number }) => void;
 }) {
 	const discovery = useVTTSceneDiscoveries({
 		enabled: true,
@@ -137,6 +141,7 @@ function Board({
 		fogPaths,
 		visionSource,
 		showChests,
+		onRequestPassage,
 		selectTool: true,
 	});
 	return (
@@ -165,6 +170,31 @@ beforeEach(() => {
 afterEach(() => {
 	cleanup();
 	vi.unstubAllGlobals();
+});
+
+it("pede a passagem na posição da entrada e esconde a ação quando a névoa cobre o ponto", async () => {
+	api.player.mockResolvedValue([]);
+	api.passages.mockResolvedValue([
+		{ id: "escada", label: "Descer", x_ratio: 0.25, y_ratio: 0.52 },
+	]);
+	const onRequestPassage = vi.fn();
+	const view = render(<Board onRequestPassage={onRequestPassage} />);
+	const name = "Pedir passagem · Descer 500,520";
+	fireEvent.click(await screen.findByRole("button", { name }));
+	expect(api.passages).toHaveBeenCalledWith(
+		scene.id,
+		token.id,
+		expect.any(AbortSignal),
+	);
+	expect(onRequestPassage).toHaveBeenCalledExactlyOnceWith({ x: 500, y: 520 });
+
+	view.rerender(
+		<Board
+			onRequestPassage={onRequestPassage}
+			map={{ ...scene, fogEnabled: true }}
+		/>,
+	);
+	expect(screen.queryByRole("button", { name })).toBeNull();
 });
 
 it("salva no ponto marcado as configurações e o conteúdo privado do mestre", async () => {

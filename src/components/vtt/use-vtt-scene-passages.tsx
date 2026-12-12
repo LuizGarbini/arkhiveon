@@ -195,6 +195,7 @@ export function useVTTScenePassages(
 
 	function save(
 		label: string,
+		playerVisible: boolean,
 		form: Extract<Panel, { kind: "create" | "edit" }>,
 	) {
 		const target = formTarget;
@@ -205,6 +206,7 @@ export function useVTTScenePassages(
 			const table = client.from("vtt_scene_passages");
 			const fields = {
 				destination_scene_id: target.id,
+				player_visible: playerVisible,
 				label: label.trim() || target.name.trim().slice(0, 80) || "Passagem",
 			};
 			let saved: Passage | undefined;
@@ -232,6 +234,7 @@ export function useVTTScenePassages(
 						scene_id: target.id,
 						destination_scene_id: scene.id,
 						label: `Voltar para ${origin}`.slice(0, 80),
+						player_visible: playerVisible,
 						x_ratio: returnPoint.x,
 						y_ratio: returnPoint.y,
 					});
@@ -465,8 +468,10 @@ export function useVTTScenePassages(
 							className="space-y-4"
 							onSubmit={(event) => {
 								event.preventDefault();
+								const fields = new FormData(event.currentTarget);
 								save(
-									String(new FormData(event.currentTarget).get("label") ?? ""),
+									String(fields.get("label") ?? ""),
+									fields.has("playerVisible"),
 									panel,
 								);
 							}}
@@ -526,6 +531,22 @@ export function useVTTScenePassages(
 									placeholder="Ex. Entrar na taverna"
 								/>
 							</div>
+							<label
+								id={`${prefix}-player-visible-label`}
+								htmlFor={`${prefix}-player-visible`}
+								className="flex min-h-11 cursor-pointer items-center gap-2 text-sm"
+							>
+								<Checkbox
+									id={`${prefix}-player-visible`}
+									aria-labelledby={`${prefix}-player-visible-label`}
+									name="playerVisible"
+									disabled={busy}
+									defaultChecked={
+										panel.kind === "edit" && panel.passage.player_visible
+									}
+								/>
+								Mostrar a passagem aos jogadores próximos
+							</label>
 							{panel.kind === "create" && formTarget?.mapImageUrl && (
 								<div className="space-y-2 rounded-xl border border-border/70 bg-background/40 px-3 pb-3">
 									<label
