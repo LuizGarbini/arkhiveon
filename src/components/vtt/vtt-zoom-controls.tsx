@@ -1,5 +1,5 @@
 import { Maximize, Minus, Plus } from "lucide-react";
-import type { RefObject } from "react";
+import { type RefObject, useLayoutEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { VTTGraphicsMenu } from "@/components/vtt/vtt-graphics-menu";
 import type { StudioCameraMode } from "@/components/vtt-v2/studio-camera-angle";
@@ -33,6 +33,32 @@ export function VTTZoomControls({
 	const gridBarOpen = useVTTStore((s) => s.isGM && s.showGridSettings);
 	const gridMoreOpen = useVTTStore((s) => s.gridMoreOpen);
 	const orbit = view3D?.active ? view3D.camera : null;
+	const controlsRef = useRef<HTMLDivElement>(null);
+	const hasScene = Boolean(scene);
+	const zoomPosition =
+		gridBarOpen && !view3D?.previewing
+			? ZOOM_ABOVE_GRID_BAR_CLASS[gridMoreOpen ? "open" : "closed"]
+			: undefined;
+	// biome-ignore lint/correctness/useExhaustiveDependencies: a posição CSS muda sem redimensionar a barra.
+	useLayoutEffect(() => {
+		const element = controlsRef.current;
+		const surface = element?.closest<HTMLElement>(".vtt-surface");
+		if (!hasScene || !orbit || !element || !surface) return;
+		const update = () => {
+			const top = element.getBoundingClientRect().top;
+			const clearance = surface.getBoundingClientRect().bottom - top + 8;
+			surface.style.setProperty("--vtt-zoom-clearance", `${clearance}px`);
+		};
+		update();
+		const observer = new ResizeObserver(update);
+		observer.observe(element);
+		observer.observe(surface);
+		return () => {
+			observer.disconnect();
+			surface.style.removeProperty("--vtt-zoom-clearance");
+		};
+	}, [hasScene, orbit, zoomPosition]);
+
 	const zoom = (factor: number) => {
 		if (orbit) {
 			orbit.current?.zoomBy(factor);
@@ -69,12 +95,11 @@ export function VTTZoomControls({
 		<>
 			{scene && (
 				<div
+					ref={controlsRef}
 					data-slot="vtt-zoom-controls"
 					className={cn(
 						"absolute bottom-3 left-1/2 z-30 flex w-max max-w-[calc(100%-1rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-0.5 rounded-2xl border border-border/70 bg-card/95 p-1 shadow-xl backdrop-blur-md select-none",
-						gridBarOpen &&
-							!view3D?.previewing &&
-							ZOOM_ABOVE_GRID_BAR_CLASS[gridMoreOpen ? "open" : "closed"],
+						zoomPosition,
 					)}
 				>
 					<button

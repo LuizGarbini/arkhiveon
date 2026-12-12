@@ -1052,6 +1052,57 @@ it("mostra o desvio em uma cena mobiliada e permite voltar ao movimento direto",
 	expect(broadcast).toHaveBeenCalledWith([{ tokenId: "hero", x: 450, y: 150 }]);
 });
 
+it("oferece um controle para a única porta visível ao alcance do jogador", async () => {
+	const door = {
+		id: "door",
+		kind: "door" as const,
+		sceneId: scene.id,
+		x1: 180,
+		y1: 100,
+		x2: 180,
+		y2: 200,
+		isOpen: false,
+	};
+	wallSync.toggle.mockClear();
+	useVTTStore.setState({
+		activeTool: "select",
+		activeSceneId: scene.id,
+		tokens: [token],
+		walls: [door],
+		wallsStatus: "ready",
+	});
+	const props = {
+		userId: "player",
+		authorName: "Batedora",
+		avatars: new Map(),
+		characterOwners: [],
+		onUpdateToken: vi.fn(),
+		onBroadcastMove: vi.fn(),
+		onBroadcastTemplate: vi.fn(),
+	};
+	const view = render(<VTTScene3D {...props} scene={scene} />);
+	fireEvent.click(screen.getByRole("button", { name: "Abrir porta" }));
+	expect(wallSync.toggle).toHaveBeenCalledExactlyOnceWith(door.id, true);
+	expect(useVTTStore.getState().selectedTokenIds).toEqual([]);
+
+	act(() => useVTTStore.setState({ walls: [{ ...door, isOpen: true }] }));
+	fireEvent.click(screen.getByRole("button", { name: "Fechar porta" }));
+	expect(wallSync.toggle).toHaveBeenLastCalledWith(door.id, false);
+
+	act(() =>
+		useVTTStore.setState({
+			walls: [door, { ...door, id: "other", x1: 250, x2: 250 }],
+		}),
+	);
+	expect(screen.queryByRole("button", { name: "Abrir porta" })).toBeNull();
+
+	act(() => useVTTStore.setState({ walls: [door] }));
+	view.rerender(
+		<VTTScene3D {...props} scene={{ ...scene, fogEnabled: true }} />,
+	);
+	expect(screen.queryByRole("button", { name: "Abrir porta" })).toBeNull();
+});
+
 it("abre uma janela na vista 3D quando o personagem está ao alcance", async () => {
 	const aperture = {
 		id: "aperture",

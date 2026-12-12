@@ -90,9 +90,11 @@ import { isTokenDragged, useVTTStore } from "@/lib/vtt/vtt-store";
 import { toggleDoor } from "@/lib/vtt/wall-sync";
 import {
 	blocksSight,
+	doorIconCenter,
 	doorIconRadius,
 	doorWithinReach,
 	hitTestDoorIcon,
+	isOpenable,
 	type WallPoint,
 } from "@/lib/vtt/walls";
 import { useVTTScene3DFog } from "./use-vtt-scene-3d-fog";
@@ -385,15 +387,15 @@ export function VTTScene3D({
 	);
 	const canSeeRoutePoint = useMemo(() => {
 		if (!fog) return () => true;
-		if (!fog.exploration) {
-			const hidden = studioPaintedFogCoverage(fog.paths);
-			return (point: WallPoint) => !hidden(point);
-		}
+		const hidden = studioPaintedFogCoverage(fog.paths);
+		if (!fog.exploration) return (point: WallPoint) => !hidden(point);
 		return (point: WallPoint) =>
+			!hidden(point) ||
 			fog.remembered.some(
 				({ x, y, w, h }) =>
 					point.x >= x && point.x < x + w && point.y >= y && point.y < y + h,
-			) || fog.visible.some((polygon) => pointInPolygon(point, polygon));
+			) ||
+			fog.visible.some((polygon) => pointInPolygon(point, polygon));
 	}, [fog]);
 	const planRoute = walkingRoute && !group && gridType === "square";
 
@@ -1302,6 +1304,7 @@ export function VTTScene3D({
 		point: WallPoint,
 		pointerType?: string,
 		obscured = false,
+		openingId?: string,
 	) {
 		const view = useVTTStore.getState();
 		if (view.activeSceneId !== scene.id) return;
@@ -1332,11 +1335,14 @@ export function VTTScene3D({
 		if (addingToGroup) return;
 		if (view.activeTokenIdForMenu) view.setActiveTokenIdForMenu(null);
 		const localWalls = view.walls.filter((wall) => wall.sceneId === scene.id);
-		const door = hitTestDoorIcon(
-			localWalls,
-			point,
-			doorIconRadius(scene.gridSize) * 1.35,
-		);
+		const door = openingId
+			? localWalls.find((wall) => wall.id === openingId && isOpenable(wall))
+			: hitTestDoorIcon(
+					localWalls,
+					point,
+					doorIconRadius(scene.gridSize) * 1.35,
+				);
+		if (openingId && (!door || !canSeeRoutePoint(doorIconCenter(door)))) return;
 		const staff = view.isGM || view.isCoGM;
 		const canControl = (token: VTTToken) =>
 			token.sceneId === scene.id &&
@@ -1660,6 +1666,47 @@ export function VTTScene3D({
 		return saved;
 	}
 
+	const nearbyOpenings =
+		discoveryToken &&
+		!viewerIsGM &&
+		!isCoGM &&
+		!previewing &&
+		!group &&
+		!pickingTarget &&
+		!discoveries.isPlacing &&
+		tool === "select" &&
+		scene.isActive &&
+		wallsReady &&
+		discoveryToken.layer === "token" &&
+		canControlVTTToken(discoveryToken, userId, false, characterOwners)
+			? walls.filter(
+					(wall) =>
+						wall.sceneId === scene.id &&
+						isOpenable(wall) &&
+						doorWithinReach(wall, [discoveryToken], scene.gridSize) &&
+						canSeeRoutePoint(doorIconCenter(wall)),
+				)
+			: [];
+	const nearbyOpening = nearbyOpenings.length === 1 ? nearbyOpenings[0] : null;
+	const nearbyOpeningAction = nearbyOpening ? (
+		<Button
+			type="button"
+			variant="outline"
+			size="touch"
+			onClick={() =>
+				choosePoint(
+					doorIconCenter(nearbyOpening),
+					undefined,
+					false,
+					nearbyOpening.id,
+				)
+			}
+		>
+			{nearbyOpening.isOpen ? "Fechar" : "Abrir"}{" "}
+			{nearbyOpening.kind === "window" ? "janela" : "porta"}
+		</Button>
+	) : null;
+
 	return (
 		<>
 			{tool === "select" &&
@@ -1668,7 +1715,7 @@ export function VTTScene3D({
 				!addingToGroup &&
 				!discoveries.isPlacing &&
 				!passages.isPlacing && (
-					<div className="absolute bottom-[4.25rem] left-3 z-20 flex max-w-[calc(100%-1.5rem)] flex-wrap gap-2">
+					<div className="absolute bottom-[var(--vtt-zoom-clearance,4.25rem)] left-3 z-20 flex max-w-[calc(100%-1.5rem)] flex-wrap gap-2">
 						{preparedEnemies.length > 0 && (
 							<Button
 								size="touch"
@@ -1870,7 +1917,7 @@ export function VTTScene3D({
 				/>
 			</Suspense>
 			{previewing ? (
-				<output className="pointer-events-none absolute inset-x-12 bottom-[4.25rem] z-10 mx-auto w-fit max-w-[calc(100%-6rem)] rounded-lg bg-background/90 px-3 py-2 text-center text-xs text-muted-foreground">
+				<output className="pointer-events-none absolute inset-x-12 bottom-[var(--vtt-zoom-clearance,4.25rem)] z-10 mx-auto w-fit max-w-[calc(100%-6rem)] rounded-lg bg-background/90 px-3 py-2 text-center text-xs text-muted-foreground">
 					{cameraMode === "tactical"
 						? "Prévia local do mapa. Arraste para deslocar a câmera."
 						: "Prévia local do mapa. Arraste para girar a câmera."}
@@ -1878,7 +1925,7 @@ export function VTTScene3D({
 			) : tool === "light" ? (
 				lightTool.panel
 			) : tool === "template" ? (
-				<div className="absolute inset-x-12 bottom-[4.25rem] z-20 mx-auto flex w-fit max-w-[calc(100%-6rem)] flex-wrap items-center justify-center gap-2 rounded-xl border border-border/70 bg-card/95 p-2">
+				<div className="absolute inset-x-12 bottom-[var(--vtt-zoom-clearance,4.25rem)] z-20 mx-auto flex w-fit max-w-[calc(100%-6rem)] flex-wrap items-center justify-center gap-2 rounded-xl border border-border/70 bg-card/95 p-2">
 					<output className="px-1 text-center text-xs text-muted-foreground">
 						{!origin
 							? "Marque a origem da magia."
@@ -1927,7 +1974,7 @@ export function VTTScene3D({
 					)}
 				</div>
 			) : tool === "select" && (addingToGroup || group) ? (
-				<div className="absolute inset-x-3 bottom-[4.25rem] z-20 mx-auto flex w-fit max-w-full flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card/95 p-2 shadow-md backdrop-blur-md">
+				<div className="absolute inset-x-3 bottom-[var(--vtt-zoom-clearance,4.25rem)] z-20 mx-auto flex w-fit max-w-full flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card/95 p-2 shadow-md backdrop-blur-md">
 					<div className="min-w-0 flex-1 px-1">
 						<p className="text-sm font-semibold tabular-nums">
 							{selection.length}{" "}
@@ -1992,7 +2039,7 @@ export function VTTScene3D({
 					{!touchMove && tokenActions}
 				</div>
 			) : tool === "select" && active ? (
-				<div className="absolute inset-x-3 bottom-[4.25rem] z-20 mx-auto flex w-fit max-w-full min-w-0 flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card/95 p-1.5 shadow-md backdrop-blur-md sm:gap-3">
+				<div className="absolute inset-x-3 bottom-[var(--vtt-zoom-clearance,4.25rem)] z-20 mx-auto flex w-fit max-w-full min-w-0 flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card/95 p-1.5 shadow-md backdrop-blur-md sm:gap-3">
 					<div
 						className={cn(
 							"min-w-0 flex-1 basis-24 px-1.5",
@@ -2118,6 +2165,7 @@ export function VTTScene3D({
 						</>
 					) : canAct && activeToken ? (
 						<>
+							{nearbyOpeningAction}
 							{movableToken && !group && gridType === "square" && (
 								<Button
 									type="button"
@@ -2246,7 +2294,8 @@ export function VTTScene3D({
 					)}
 				</div>
 			) : showPlayerEntry ? (
-				<div className="absolute inset-x-3 bottom-[4.25rem] z-20 mx-auto flex w-fit max-w-full flex-wrap items-center justify-center gap-2 rounded-xl border border-border/70 bg-card/95 p-1.5 shadow-md backdrop-blur-md">
+				<div className="absolute inset-x-3 bottom-[var(--vtt-zoom-clearance,4.25rem)] z-20 mx-auto flex w-fit max-w-full flex-wrap items-center justify-center gap-2 rounded-xl border border-border/70 bg-card/95 p-1.5 shadow-md backdrop-blur-md">
+					{nearbyOpeningAction}
 					{message && (
 						<output className="px-1.5 text-center text-xs text-muted-foreground">
 							{message}
@@ -2302,7 +2351,7 @@ export function VTTScene3D({
 			) : (
 				tool !== "ping" &&
 				tool !== "ruler" && (
-					<output className="pointer-events-none absolute inset-x-12 bottom-[4.25rem] z-10 mx-auto w-fit max-w-[calc(100%-6rem)] rounded-lg bg-background/90 px-3 py-2 text-center text-xs text-muted-foreground">
+					<output className="pointer-events-none absolute inset-x-12 bottom-[var(--vtt-zoom-clearance,4.25rem)] z-10 mx-auto w-fit max-w-[calc(100%-6rem)] rounded-lg bg-background/90 px-3 py-2 text-center text-xs text-muted-foreground">
 						{message ||
 							(tool === "pan" || cameraMode === "tactical"
 								? "Arraste para mover a câmera."

@@ -1370,8 +1370,11 @@ function mountBoard(
 			studioAreas.update(state.areas ?? [], animationTime, reducedMotion);
 		if (wallsChanged) {
 			function swing(leaf: THREE.Group, angle: number) {
-				if (!previous || reducedMotion) leaf.rotation.y = angle;
-				else if ((swinging.get(leaf)?.to ?? leaf.rotation.y) !== angle)
+				if (!previous || reducedMotion) {
+					if (leaf.rotation.y !== angle) shadowChanged = true;
+					leaf.rotation.y = angle;
+					swinging.delete(leaf);
+				} else if ((swinging.get(leaf)?.to ?? leaf.rotation.y) !== angle)
 					swinging.set(leaf, {
 						from: leaf.rotation.y,
 						to: angle,
