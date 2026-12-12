@@ -42,6 +42,7 @@ const db = vi.hoisted(() => ({
 		dex: number | null;
 	}[],
 	sceneUpdates: 0,
+	sceneFilters: [] as [string, string | number | null][],
 	selects: 0,
 	lastScenePatch: null as null | {
 		combat_round?: number | null;
@@ -161,8 +162,14 @@ vi.mock("@/lib/supabase", () => ({
 				update: (patch: {
 					combat_round?: number | null;
 					combat_turn_id?: string | null;
-				}) => ({
-					eq: () => ({
+				}) => {
+					const filter = (column: string, value: string | number | null) => {
+						db.sceneFilters.push([column, value]);
+						return query;
+					};
+					const query = {
+						eq: filter,
+						is: filter,
 						select: async () => {
 							db.sceneUpdates += 1;
 							db.lastScenePatch = patch;
@@ -175,8 +182,9 @@ vi.mock("@/lib/supabase", () => ({
 							if (db.zeroRows) return { data: [], error: null };
 							return { data: [{ id: "scene-1" }], error: null };
 						},
-					}),
-				}),
+					};
+					return query;
+				},
 			};
 		},
 		channel: () => {
@@ -264,6 +272,7 @@ function resetDb() {
 	db.removals = [];
 	db.initiativeRolls = [];
 	db.sceneUpdates = 0;
+	db.sceneFilters = [];
 	db.selects = 0;
 	db.lastScenePatch = null;
 	db.onStatus = null;
@@ -481,6 +490,37 @@ describe("painel de combate", () => {
 		expect(
 			screen.getByRole("listitem", { name: "Nix", current: true }),
 		).toBeTruthy();
+		expect(toast).not.toHaveBeenCalled();
+	});
+
+	it("recupera a vez atual quando outro cliente avança antes da gravação", async () => {
+		db.combatants = [
+			row("lia", "tok-lia", 18, 14, 0),
+			row("nix", "tok-nix", 10, 12, 1),
+		];
+		db.round = 1;
+		db.turnId = "lia";
+		useVTTStore.setState({
+			tokens: [
+				token({ id: "tok-lia", name: "Lia" }),
+				token({ id: "tok-nix", name: "Nix" }),
+			],
+		});
+		render(<VTTCombatPanel />);
+		const next = await screen.findByRole("button", { name: "Próximo" });
+		await settle();
+		act(() => useCombatStore.setState({ combatId: "encontro" }));
+		db.zeroRows = true;
+		db.round = 2;
+		fireEvent.click(next);
+		await waitFor(() => expect(useCombatStore.getState().round).toBe(2));
+		expect(useCombatStore.getState().turnId).toBe("lia");
+		expect(db.sceneFilters).toEqual([
+			["id", "scene-1"],
+			["combat_round", 1],
+			["combat_turn_id", "lia"],
+			["combat_id", "encontro"],
+		]);
 		expect(toast).not.toHaveBeenCalled();
 	});
 

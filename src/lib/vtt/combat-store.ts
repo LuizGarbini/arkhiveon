@@ -297,7 +297,8 @@ async function writeTurn(turn: CombatTurn): Promise<boolean> {
 		combat_round: turn.round,
 		combat_turn_id: turn.turnId,
 	};
-	return commit(
+	let changedRemotely = false;
+	const saved = await commit(
 		prev,
 		() => {
 			useCombatStore.setState({
@@ -309,25 +310,63 @@ async function writeTurn(turn: CombatTurn): Promise<boolean> {
 		async () => {
 			const client = getSupabase();
 			if (!client) return false;
-			const { data, error } = await client
-				.from("vtt_scenes")
-				.update(patch)
-				.eq("id", sceneId)
-				.select("id, combat_id");
-			if (isMissingCombatId(error)) {
-				const legacy = await client
-					.from("vtt_scenes")
-					.update(patch)
-					.eq("id", sceneId)
-					.select("id");
-				return savedCount(legacy.error, legacy.data, 1);
+			const expectedTurn = () => {
+				let query = client.from("vtt_scenes").update(patch).eq("id", sceneId);
+				query =
+					prev.round === null
+						? query.is("combat_round", null)
+						: query.eq("combat_round", prev.round);
+				query =
+					prev.turnId === null
+						? query.is("combat_turn_id", null)
+						: query.eq("combat_turn_id", prev.turnId);
+				return query;
+			};
+			let query = expectedTurn();
+			if (prev.combatId) query = query.eq("combat_id", prev.combatId);
+			const { data, error } = await query.select("id, combat_id");
+			if (savedCount(error, data, 1)) {
+				if (useCombatStore.getState().sceneId === sceneId)
+					useCombatStore.setState({ combatId: data?.[0]?.combat_id ?? null });
+				return true;
 			}
-			if (!savedCount(error, data, 1)) return false;
-			if (useCombatStore.getState().sceneId === sceneId)
-				useCombatStore.setState({ combatId: data?.[0]?.combat_id ?? null });
+
+			const legacy = isMissingCombatId(error);
+			if (legacy) {
+				const response = await expectedTurn().select("id");
+				if (savedCount(response.error, response.data, 1)) return true;
+				if (response.error) return false;
+			} else if (error) {
+				return false;
+			}
+			// Memorize a vez gravada quando outro participante agiu primeiro.
+			const scenes = client.from("vtt_scenes");
+			const current = legacy
+				? await scenes
+						.select("combat_round, combat_turn_id")
+						.eq("id", sceneId)
+						.maybeSingle()
+				: await scenes
+						.select("combat_round, combat_turn_id, combat_id")
+						.eq("id", sceneId)
+						.maybeSingle();
+			if (current.error || !current.data) return false;
+			if (useCombatStore.getState().sceneId === sceneId) {
+				useCombatStore.setState({
+					round: current.data.combat_round,
+					turnId: current.data.combat_turn_id,
+					combatId:
+						"combat_id" in current.data &&
+						typeof current.data.combat_id === "string"
+							? current.data.combat_id
+							: null,
+				});
+			}
+			changedRemotely = true;
 			return true;
 		},
 	);
+	return saved && !changedRemotely;
 }
 
 function tokensToAdd(
