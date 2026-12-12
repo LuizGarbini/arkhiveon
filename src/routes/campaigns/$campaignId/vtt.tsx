@@ -143,6 +143,7 @@ import {
 	type StudioDraftPassage,
 	type StudioDraftPlay,
 } from "@/lib/vtt/studio-draft";
+import { studioEnemySheet } from "@/lib/vtt/studio-enemy-sheet";
 import type { VTTSpellTemplate } from "@/lib/vtt/template-math";
 import {
 	prepareTokenPaste,
@@ -1559,8 +1560,12 @@ function VTTSession() {
 			}
 
 			if (studioPlay?.enemies.length) {
-				const { error: enemyError } = await client.from("vtt_tokens").upsert(
-					studioPlay.enemies.map(({ id, name, point, figure, hp }) => ({
+				const retryMessage =
+					"A cena foi criada, mas os inimigos ainda não foram gravados. Tente novamente.";
+				const quickTokens = [];
+				for (const enemy of studioPlay.enemies) {
+					const { id, name, point, figure, hp } = enemy;
+					const payload = {
 						id,
 						...buildTokenInsertPayload(
 							sceneId,
@@ -1573,13 +1578,30 @@ function VTTSession() {
 							},
 							{ hp_current: hp, hp_max: hp },
 						),
-					})),
-					{ onConflict: "id", ignoreDuplicates: true },
-				);
-				if (enemyError)
-					throw new Error(
-						"A cena foi criada, mas os inimigos ainda não foram gravados. Tente novamente.",
+					};
+					const sheet = studioEnemySheet(
+						enemy,
+						Date.parse(data.created_at ?? "") || 0,
 					);
+					if (!sheet) {
+						quickTokens.push(payload);
+						continue;
+					}
+					const { data: saved, error: enemyError } = await client
+						.rpc("create_vtt_token_clone", {
+							p_token: payload as unknown as Json,
+							p_sheet: sheet as unknown as Json,
+							p_retry_id: id,
+						})
+						.single();
+					if (enemyError || saved?.id !== id) throw new Error(retryMessage);
+				}
+				if (quickTokens.length) {
+					const { error: enemyError } = await client
+						.from("vtt_tokens")
+						.upsert(quickTokens, { onConflict: "id", ignoreDuplicates: true });
+					if (enemyError) throw new Error(retryMessage);
+				}
 			}
 
 			const newScene = mapSceneRow(data);

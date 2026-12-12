@@ -2,6 +2,7 @@ import type { VTTLightSource } from "@/lib/vtt/light-zones";
 import {
 	rememberStudioDraft,
 	type StudioDraft,
+	type StudioDraftEnemy,
 	type StudioDraftPassage,
 	type StudioDraftPlay,
 	saveStudioDraft,
@@ -244,12 +245,29 @@ export async function sendStudioTable(
 	await publishDraft(await prepareTableDraft(campaignId, scene));
 }
 
+const starterWeapons = {
+	crypt: {
+		warden: { weaponName: "Lâmina enferrujada", damageType: "slashing" },
+		acolyte: { weaponName: "Cajado das marés", damageType: "bludgeoning" },
+	},
+	tavern: {
+		warden: { weaponName: "Porrete do cais", damageType: "bludgeoning" },
+		acolyte: { weaponName: "Adaga da despensa", damageType: "piercing" },
+	},
+} satisfies Record<
+	NonNullable<StudioTableScene["theme"]>,
+	Record<string, Omit<NonNullable<StudioDraftEnemy["combat"]>, "armorClass">>
+>;
+
 function starterEncounter(
 	scene: StudioTableScene,
 	sceneId: string,
 ): StudioDraftPlay | undefined {
 	if (!scene.theme) return undefined;
 	const clue = STUDIO_DISCOVERIES[scene.theme];
+	const weapons: Readonly<
+		Record<string, Omit<NonNullable<StudioDraftEnemy["combat"]>, "armorClass">>
+	> = starterWeapons[scene.theme];
 	const position = ({ x, y }: { x: number; y: number }) => ({
 		x: x / scene.width,
 		y: (y - scene.top) / (scene.bottom - scene.top),
@@ -260,7 +278,8 @@ function starterEncounter(
 	const enemies = createEncounter().actors.flatMap((actor) => {
 		if (actor.side !== "enemy") return [];
 		const token = scene.tokens.find(({ id }) => id === actor.id);
-		if (!token || !onMap(position(token.point))) return [];
+		const weapon = weapons[actor.id];
+		if (!token || !weapon || !onMap(position(token.point))) return [];
 		return [
 			{
 				id: crypto.randomUUID(),
@@ -268,6 +287,7 @@ function starterEncounter(
 				point: position(token.point),
 				figure: token.figure,
 				hp: actor.maxHp,
+				combat: { ...weapon, armorClass: actor.armorClass },
 			},
 		];
 	});

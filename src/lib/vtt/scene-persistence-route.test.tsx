@@ -34,6 +34,7 @@ const mock = vi.hoisted(() => ({
 	lightWrites: vi.fn(),
 	discoveryWrites: vi.fn(),
 	enemyWrites: vi.fn(),
+	enemySheetWrites: vi.fn(),
 	studioSceneInsert: null as Record<string, unknown> | null,
 	camera: {
 		center: vi.fn(),
@@ -234,6 +235,9 @@ vi.mock("@/lib/supabase", () => ({
 	getSupabase: () => ({
 		realtime: { setAuth: async () => {} },
 		rpc: (_name: string, args: unknown) => {
+			if (_name === "create_vtt_token_clone") {
+				return { single: () => mock.enemySheetWrites(args) };
+			}
 			if (_name === "get_campaign_members") {
 				return Promise.resolve({ data: [], error: null });
 			}
@@ -370,6 +374,7 @@ beforeEach(() => {
 	mock.lightWrites.mockReset();
 	mock.discoveryWrites.mockReset();
 	mock.enemyWrites.mockReset();
+	mock.enemySheetWrites.mockReset();
 	mock.studioSceneInsert = null;
 	mock.fogBroadcast.mockClear();
 	mock.fogPersistence.mockClear();
@@ -1398,14 +1403,19 @@ it("importa o encontro como rascunho e reaproveita os mesmos IDs quando uma etap
 					point: { x: 0.7, y: 0.25 },
 					figure: "guard",
 					hp: 14,
+					combat: {
+						armorClass: 13,
+						weaponName: "Lâmina enferrujada",
+						damageType: "slashing",
+					},
 				},
 			],
 		},
 	});
 	mock.discoveryWrites.mockResolvedValue({ error: null });
-	mock.enemyWrites
+	mock.enemySheetWrites
 		.mockResolvedValueOnce({ error: { code: "503" } })
-		.mockResolvedValueOnce({ error: null });
+		.mockResolvedValueOnce({ data: { id: "guardiao" }, error: null });
 	render(
 		<ToastProvider>
 			<Page />
@@ -1427,24 +1437,35 @@ it("importa o encontro como rascunho e reaproveita os mesmos IDs quando uma etap
 		onConflict: "id",
 		ignoreDuplicates: true,
 	});
-	expect(mock.enemyWrites.mock.calls[0]).toEqual(
-		mock.enemyWrites.mock.calls[1],
+	expect(mock.enemySheetWrites.mock.calls[0]).toEqual(
+		mock.enemySheetWrites.mock.calls[1],
 	);
-	expect(mock.enemyWrites).toHaveBeenLastCalledWith(
-		[
-			expect.objectContaining({
-				id: "guardiao",
-				scene_id: "draft",
-				miniature_style: "guard",
-				is_hidden: true,
-				hp_current: 14,
-				hp_max: 14,
-				x: 700,
-				y: 200,
-			}),
-		],
-		{ onConflict: "id", ignoreDuplicates: true },
-	);
+	expect(mock.enemySheetWrites).toHaveBeenLastCalledWith({
+		p_retry_id: "guardiao",
+		p_token: expect.objectContaining({
+			id: "guardiao",
+			scene_id: "draft",
+			miniature_style: "guard",
+			is_hidden: true,
+			hp_current: 14,
+			hp_max: 14,
+			x: 700,
+			y: 200,
+		}),
+		p_sheet: expect.objectContaining({
+			characterName: "Guardião",
+			armorClass: 13,
+			health: 14,
+			healthMax: 14,
+			inventoryList: [
+				expect.objectContaining({
+					name: "Lâmina enferrujada",
+					slot: "mainHand",
+				}),
+			],
+		}),
+	});
+	expect(mock.enemyWrites).not.toHaveBeenCalled();
 	expect(
 		useVTTStore.getState().scenes.find(({ id }) => id === "draft")?.isActive,
 	).toBe(false);

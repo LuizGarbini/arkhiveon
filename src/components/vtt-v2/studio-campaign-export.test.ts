@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { computeEffectiveStats, getEquippedWeaponAttacks } from "@/core/rules";
+import { studioEnemySheet } from "@/lib/vtt/studio-enemy-sheet";
 import { renderStaticMap } from "./map-canvas";
 import { createCatalogMap, MAP_CATALOG } from "./map-catalog";
 import { makeEffect } from "./scene-preview";
@@ -95,6 +97,27 @@ it("prepara a estalagem com sua planta, grade, portas e ambiente 3D", async () =
 			]),
 		}),
 	);
+	const firstEnemy = storage.save.mock.calls[0][0].play.enemies[0];
+	const sheet = studioEnemySheet(firstEnemy, 0);
+	if (!sheet) throw new Error("Inimigo sem ficha independente.");
+	const stats = computeEffectiveStats(
+		{ ...sheet, id: firstEnemy.id },
+		new Map(),
+	);
+	expect(stats.ac.total).toBe(13);
+	expect(
+		getEquippedWeaponAttacks(
+			sheet.inventoryList,
+			stats.scores,
+			sheet.proficiencyBonus,
+		),
+	).toEqual([
+		expect.objectContaining({
+			name: "Porrete do cais",
+			attackBonus: 3,
+			formula: "1d6+1",
+		}),
+	]);
 	const id = storage.save.mock.calls[0][0].id;
 	expect(storage.remember).toHaveBeenCalledWith("campaign", id);
 	expect(navigate).toHaveBeenCalledWith(`/campaigns/campaign/vtt?studio=${id}`);

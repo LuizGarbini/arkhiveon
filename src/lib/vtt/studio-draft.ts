@@ -1,4 +1,5 @@
 import type { Database } from "@/lib/database.types";
+import type { DamageType } from "@/lib/store/types";
 import type { SceneDiscoveryDraft } from "./discovery-sync";
 import type { VTTLightSource } from "./light-zones";
 import type { StudioEnvironment } from "./studio-environment";
@@ -13,15 +14,18 @@ export type StudioDraftPassage = Required<
 	Database["public"]["Tables"]["vtt_scene_passages"]["Insert"]
 >;
 
+export type StudioDraftEnemy = {
+	id: string;
+	name: string;
+	point: { x: number; y: number };
+	figure?: TokenFigure;
+	hp: number;
+	combat?: { armorClass: number; weaponName: string; damageType: DamageType };
+};
+
 export type StudioDraftPlay = {
 	discoveries: SceneDiscoveryDraft[];
-	enemies: {
-		id: string;
-		name: string;
-		point: { x: number; y: number };
-		figure?: TokenFigure;
-		hp: number;
-	}[];
+	enemies: StudioDraftEnemy[];
 };
 
 export type StudioDraft = {

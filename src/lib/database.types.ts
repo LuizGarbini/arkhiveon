@@ -2376,7 +2376,7 @@ export type Database = {
 				Returns: boolean;
 			};
 			create_vtt_token_clone: {
-				Args: { p_token: Json; p_sheet: Json };
+				Args: { p_token: Json; p_sheet: Json; p_retry_id?: string };
 				Returns: Database["public"]["Tables"]["vtt_tokens"]["Row"][];
 			};
 			patch_vtt_token_sheet: {

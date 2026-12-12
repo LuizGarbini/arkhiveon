@@ -347,6 +347,11 @@ export function VTTStudioImport({
 											.filter(Boolean)
 											.join(" · ")}
 									</p>
+									{play.enemies.some(({ combat }) => combat) && (
+										<p className="text-muted-foreground">
+											As fichas de combate ficam nos tokens.
+										</p>
+									)}
 								</section>
 							)}
 						{linked && linked.length > 0 && (
