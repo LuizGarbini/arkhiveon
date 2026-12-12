@@ -106,10 +106,7 @@ export function isStudioEnemySpace(map: StudioMap, point: StudioMap["token"]) {
 	);
 }
 
-export function prepareStudioGeneratedPlay(
-	map: StudioMap,
-	sceneId: string,
-): StudioDraftPlay | undefined {
+export function studioGeneratedClue(map: StudioMap) {
 	const encounter = map.generatedEncounter;
 	if (!encounter || !map.layers.ground) return undefined;
 	const content = preparedContent[encounter.theme];
@@ -127,18 +124,29 @@ export function prepareStudioGeneratedPlay(
 			const cell = tileAt(prop.point, map);
 			return isStudioRoomFloor(map.tiles[`${cell.col},${cell.row}`]);
 		});
-	const discoveries: SceneDiscoveryDraft[] = clue
-		? [
-				{
-					...content.clue,
-					id: crypto.randomUUID(),
-					scene_id: sceneId,
-					x_ratio: clue.point.x,
-					y_ratio: clue.point.y,
-					radius_cells: STUDIO_DISCOVERY_REACH,
-				},
-			]
-		: [];
+	return clue ? { ...content.clue, point: clue.point } : undefined;
+}
+
+export function prepareStudioGeneratedPlay(
+	map: StudioMap,
+	sceneId: string,
+): StudioDraftPlay | undefined {
+	const encounter = map.generatedEncounter;
+	if (!encounter || !map.layers.ground) return undefined;
+	const content = preparedContent[encounter.theme];
+	const clue = studioGeneratedClue(map);
+	const discoveries: SceneDiscoveryDraft[] = [];
+	if (clue) {
+		const { point, ...fields } = clue;
+		discoveries.push({
+			...fields,
+			id: crypto.randomUUID(),
+			scene_id: sceneId,
+			x_ratio: point.x,
+			y_ratio: point.y,
+			radius_cells: STUDIO_DISCOVERY_REACH,
+		});
+	}
 	const enemies = content.enemies.flatMap((enemy, index) => {
 		const point = encounter.enemyPoints[index];
 		return point && isStudioEnemySpace(map, point)

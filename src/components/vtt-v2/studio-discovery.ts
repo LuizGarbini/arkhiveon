@@ -29,22 +29,18 @@ export const STUDIO_DISCOVERIES = {
 		title: "A última entrega",
 		body: "Guarde o caixote junto aos barris da despensa. Quando o sino tocar sob a água, abra o alçapão no canto da sala. A escada leva à cripta, onde a vigia deixou o resto das instruções.",
 	},
-} as const satisfies Record<
-	StudioAuthoredEnvironment,
-	{
-		at: readonly [number, number];
-		label: string;
-		hint: string;
-		skill: string;
-		difficulty: number;
-		modifier: number;
-		title: string;
-		body: string;
-	}
->;
+} as const satisfies Record<StudioAuthoredEnvironment, StudioDiscovery>;
 
-export type StudioDiscovery =
-	(typeof STUDIO_DISCOVERIES)[StudioAuthoredEnvironment];
+export type StudioDiscovery = {
+	at: readonly [number, number];
+	label: string;
+	hint: string;
+	skill: string;
+	difficulty: number;
+	modifier: number;
+	title: string;
+	body: string;
+};
 export type StudioDiscoveryResult = {
 	outcome: "found" | "missed";
 	total: number;

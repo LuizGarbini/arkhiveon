@@ -39,7 +39,7 @@ export function StudioDiscoveryDialog({
 						</DialogTitle>
 						<DialogDescription>
 							{result?.outcome === "found"
-								? `Carta encontrada · ${discovery.skill} ${result.total}`
+								? `Pista encontrada · ${discovery.skill} ${result.total}`
 								: discovery.hint}
 						</DialogDescription>
 					</DialogHeader>

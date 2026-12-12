@@ -19,6 +19,7 @@ import {
 } from "@/lib/vtt/walls";
 import cryptMap from "./crypt-table-map.webp";
 import towerMap from "./night-blades-cc0.jpg";
+import type { StudioDiscovery } from "./studio-discovery";
 import tavern from "./studio-tavern-layout.json";
 import type { StudioTokenVitals } from "./studio-token-vitals";
 import tavernMap from "./tavern-table-map.webp";
@@ -48,6 +49,8 @@ export type StudioTableScene = {
 	studioMapId?: string;
 	passages?: StudioTablePassage[];
 	theme?: StudioAuthoredEnvironment;
+	discovery?: StudioDiscovery;
+	sampleCard?: true;
 	rockWalls?: boolean;
 	description?: string;
 	image: string;
@@ -283,6 +286,7 @@ export function createTowerTable(): StudioTableScene {
 	];
 	return {
 		title: "Torre da Tocha Solitária",
+		sampleCard: true,
 		description: "The Night Blade · Planta de Chris Wilson (CC0)",
 		image: towerMap,
 		width: 1150,

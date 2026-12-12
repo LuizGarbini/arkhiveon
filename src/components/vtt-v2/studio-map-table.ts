@@ -7,6 +7,7 @@ import {
 	studioMapWalls,
 } from "./studio-campaign-geometry";
 import { studioFurnitureItems } from "./studio-furniture-layout";
+import { studioGeneratedClue } from "./studio-generated-play";
 import { studioMapWater } from "./studio-map-water";
 import {
 	hasStudioInteriorFootprint,
@@ -68,9 +69,20 @@ export async function prepareStudioMapTable(
 		}),
 	);
 	const planImage = plan.toDataURL("image/webp", 0.93);
+	const clue = studioGeneratedClue(map);
 	return {
 		title: map.name,
 		studioMapId: map.id,
+		discovery: clue && {
+			at: [clue.point.x * map.width, (clue.point.y * height) / cell],
+			label: clue.label,
+			hint: clue.hint ?? "",
+			skill: clue.skill,
+			difficulty: clue.difficulty,
+			title: clue.title,
+			body: clue.body,
+			modifier: 3,
+		},
 		passages: map.doors?.map(({ id, label, point }) => ({
 			id,
 			label,

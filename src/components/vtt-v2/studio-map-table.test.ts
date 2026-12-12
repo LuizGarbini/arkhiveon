@@ -2,6 +2,7 @@ import { expect, it, vi } from "vitest";
 import { renderStaticMap } from "./map-canvas";
 import { makeEffect } from "./scene-preview";
 import { ASSETS } from "./studio-assets";
+import { discoveryPoint } from "./studio-discovery";
 import { createCryptLevels, createDungeonDraft } from "./studio-dungeon";
 import { prepareStudioMapTable } from "./studio-map-table";
 import { hasStudioInteriorFootprint, makeMap, makeProp } from "./studio-model";
@@ -53,12 +54,14 @@ it("preserva as artes públicas na planta e alinha paredes, tochas e móveis no 
 	expect(result.image).toBe("piso");
 	expect(result.furniture).toEqual([
 		{
+			id: chest.id,
 			kind: "chest",
 			size: chest.size * 30,
 			angle: 90,
 			point: { x: point.x * width, y: point.y * height },
 		},
 		{
+			id: table.id,
 			kind: "table",
 			size: table.size * 30,
 			angle: 0,
@@ -162,7 +165,13 @@ it("separa os efeitos 3D públicos da imagem usada no tabuleiro", async () => {
 });
 
 it("projeta os dois acessos da cripta gerada no mesmo espaço das paredes e dos tokens", async () => {
-	const levels = createCryptLevels(4, 159, ["upper", "lower"]);
+	const levels = createCryptLevels(
+		4,
+		159,
+		["upper", "lower"],
+		"exploration",
+		true,
+	);
 	for (const map of levels) {
 		const [door] = map.doors ?? [];
 		const width = map.width * 48;
@@ -176,6 +185,21 @@ it("projeta os dois acessos da cripta gerada no mesmo espaço das paredes e dos 
 			.mockResolvedValueOnce(canvas)
 			.mockResolvedValueOnce(canvas);
 		const table = await prepareStudioMapTable(map);
+		expect(table.sampleCard).toBeUndefined();
+		if (map.id === "lower") {
+			const clue = map.props.find(
+				({ id }) => id === map.generatedEncounter?.cluePropId,
+			);
+			if (!table.discovery || !clue)
+				throw Error("Inscrição ausente no ossuário");
+			expect(table.discovery.title).toBe("O último juramento");
+			const point = discoveryPoint(table.discovery, table.cell);
+			expect(point.x).toBeCloseTo(clue.point.x * width);
+			expect(point.y).toBeCloseTo(clue.point.y * height);
+		} else {
+			expect(table.discovery).toBeUndefined();
+		}
+
 		const [access] = table.passages ?? [];
 		expect(access).toEqual({
 			id: door.id,

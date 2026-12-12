@@ -206,7 +206,9 @@ export default function StudioTable({
 		.filter(({ hp }) => hp === 0)
 		.map(({ id }) => id);
 
-	const discovery = scene.theme ? STUDIO_DISCOVERIES[scene.theme] : undefined;
+	const discovery =
+		scene.discovery ??
+		(scene.theme ? STUDIO_DISCOVERIES[scene.theme] : undefined);
 	const secretPoint = discovery ? discoveryPoint(discovery, scene.cell) : null;
 	const nearDiscovery =
 		mode === "play" &&
@@ -219,7 +221,7 @@ export default function StudioTable({
 	const discoveryMarker =
 		secretPoint && nearDiscovery && !discoveryResult
 			? {
-					id: scene.theme ?? "sample",
+					id: scene.studioMapId ?? scene.theme ?? "sample",
 					point: secretPoint,
 					label: "Inspecionar",
 					onInspect: () => setCard(true),
@@ -570,7 +572,7 @@ export default function StudioTable({
 	function revealDiscovery(next: StudioDiscoveryResult) {
 		setDiscoveryResult(next);
 		setCard(next.outcome === "found");
-		setNotice(next.outcome === "missed" ? "A busca não revelou a carta." : "");
+		setNotice(next.outcome === "missed" ? "A busca não revelou a pista." : "");
 	}
 
 	function submitDiscovery(total: number) {
@@ -1210,7 +1212,7 @@ export default function StudioTable({
 								</Button>
 							) : discoveryResult?.outcome === "missed" ? (
 								<p className="text-sm text-muted-foreground">
-									Busca concluída sem encontrar a carta.
+									Busca concluída sem encontrar a pista.
 								</p>
 							) : (
 								<p className="text-sm text-muted-foreground">
@@ -1220,7 +1222,7 @@ export default function StudioTable({
 						</section>
 					)}
 
-					{!discovery && (
+					{scene.sampleCard && mode === "play" && (
 						<section
 							className="space-y-2 border-t border-border/70 pt-4"
 							aria-label="Carta da sessão"
