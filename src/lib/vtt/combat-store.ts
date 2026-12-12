@@ -8,6 +8,7 @@ import {
 	type Combatant,
 	type CombatTurn,
 	type InitiativeSheet,
+	initiativeSource,
 	isValidInitiative,
 	NO_COMBAT,
 	nextTurn,
@@ -240,12 +241,12 @@ function sheetFor(tokenId: string): InitiativeSheet | null {
 
 async function commit(
 	prev: Snapshot,
-	apply: () => void,
+	apply: (() => void) | null,
 	persist: () => Promise<boolean>,
 ): Promise<boolean> {
 	if (!canWrite()) return false;
 	useCombatStore.setState({ busy: true });
-	apply();
+	apply?.();
 	let ok = false;
 	try {
 		ok = await persist();
@@ -396,6 +397,51 @@ export const useCombatStore = create<CombatState>((set, get) => ({
 		if (!sceneId) return false;
 		const picked = tokensToAdd(state, tokenIds);
 		if (picked.length === 0) return false;
+		const prev = snapshot(state);
+		if (mode === "roll") {
+			const tokens = picked.map(({ id }) => {
+				const sheet = sheetFor(id);
+				const source = initiativeSource(sheet);
+				return {
+					token_id: id,
+					modifier:
+						source.kind === "sheet"
+							? source.value
+							: source.kind === "roll"
+								? source.mod
+								: 0,
+					dex: sheet?.dexterity ?? null,
+				};
+			});
+			return commit(prev, null, async () => {
+				const client = getSupabase();
+				if (!client) return false;
+				const { data, error } = await client.rpc("vtt_roll_initiative", {
+					p_scene_id: sceneId,
+					p_tokens: tokens,
+				});
+				if (error || !data || data.length !== tokens.length) return false;
+				const current = get();
+				if (current.sceneId === sceneId) {
+					const savedTokens = new Set(data.map((row) => row.token_id));
+					set({
+						combatants: [
+							...current.combatants.filter(
+								(row) => !savedTokens.has(row.tokenId),
+							),
+							...data.map((row) => ({
+								id: row.id,
+								tokenId: row.token_id,
+								initiative: row.initiative,
+								dex: row.dex,
+								sortKey: row.sort_key,
+							})),
+						],
+					});
+				}
+				return true;
+			});
+		}
 		let sort = state.combatants.reduce(
 			(max, c) => Math.max(max, c.sortKey),
 			-1,
@@ -407,8 +453,7 @@ export const useCombatStore = create<CombatState>((set, get) => ({
 			dex: null,
 			sortKey: ++sort,
 		}));
-		const rolled = rollAllInitiative(drafted, sheetFor, rng, mode);
-		const prev = snapshot(state);
+		const rolled = rollAllInitiative(drafted, sheetFor, rng);
 		return commit(
 			prev,
 			() => {

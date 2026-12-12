@@ -2300,6 +2300,10 @@ export type Database = {
 				};
 				Returns: string;
 			};
+			vtt_roll_initiative: {
+				Args: { p_scene_id: string; p_tokens: Json };
+				Returns: Database["public"]["Tables"]["vtt_combatants"]["Row"][];
+			};
 			vtt_remove_combatant: {
 				Args: { p_combatant_id: string; p_scene_id: string };
 				Returns: { round: number | null; turn_id: string | null }[];

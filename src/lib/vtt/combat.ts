@@ -83,27 +83,17 @@ export function resolveInitiative(
 /**
  * "Rolar iniciativa" em lote: preenche cada combatente pela ficha do token
  * (`sheetFor` devolve null se o token não tem ficha). Os manuais ficam null;
- * a Destreza da ficha vai para o desempate. No modo de rolagem explícito,
- * o valor da ficha entra como bônus e tokens avulsos rolam um d20 simples.
+ * a Destreza da ficha vai para o desempate.
  */
 export function rollAllInitiative(
 	combatants: readonly Combatant[],
 	sheetFor: (tokenId: string) => InitiativeSheet | null | undefined,
 	rng: () => number = Math.random,
-	mode: "sheet" | "roll" = "sheet",
 ): Combatant[] {
 	return combatants.map((c) => {
 		const sheet = sheetFor(c.tokenId);
 		const source = initiativeSource(sheet);
-		const value =
-			mode === "roll"
-				? rollD20(rng) +
-					(source.kind === "sheet"
-						? source.value
-						: source.kind === "roll"
-							? source.mod
-							: 0)
-				: resolveInitiative(source, rng);
+		const value = resolveInitiative(source, rng);
 		return {
 			...c,
 			initiative: value ?? c.initiative,
