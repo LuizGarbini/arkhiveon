@@ -202,6 +202,49 @@ function walk(room: Room, blocked: ReadonlySet<string>, start: Cell) {
 	return seen;
 }
 
+function sanctumEntrance(map: StudioMap, room: Room) {
+	const approaches = new Map(
+		room.cells
+			.filter((cell) => room.entrances.has(keyOf(cell)))
+			.flatMap((cell) =>
+				directions.flatMap((direction, side) => {
+					const door = keyOf(shift(cell, direction));
+					return map.tiles[door] === "door"
+						? [[door, { cell, side }] as const]
+						: [];
+				}),
+			),
+	);
+	// Find the first approach from the arrival point via connected corridors.
+	const arrival = tileAt(map.token, map);
+	const queue = [arrival];
+	const seen = new Set([keyOf(arrival)]);
+	for (let index = 0; approaches.size > 1 && index < queue.length; index++) {
+		for (const direction of directions) {
+			const next = shift(queue[index], direction);
+			const key = keyOf(next);
+			const approach = approaches.get(key);
+			if (approach) return approach;
+			const tile = map.tiles[key];
+			if (
+				seen.has(key) ||
+				room.inside.has(key) ||
+				(!isStudioRoomFloor(tile) && tile !== "door")
+			)
+				continue;
+			seen.add(key);
+			queue.push(next);
+		}
+	}
+	return [...approaches.values()].sort(
+		(a, b) =>
+			Math.abs(a.cell.col - arrival.col) +
+			Math.abs(a.cell.row - arrival.row) -
+			Math.abs(b.cell.col - arrival.col) -
+			Math.abs(b.cell.row - arrival.row),
+	)[0];
+}
+
 const furnishingPrefix = (room: Room) =>
 	`furnished-${room.left}-${room.top}-${room.right}-${room.bottom}`;
 
@@ -380,6 +423,18 @@ export function furnishStudioRoom(
 		y: y / map.height,
 	});
 
+	const sanctum = theme === "cryptSanctum";
+	const entrance = sanctum ? sanctumEntrance(map, room) : undefined;
+	function altarPositionScore({ cell, side }: (typeof edges)[number]) {
+		if (!entrance) return 0;
+		const outward = directions[entrance.side];
+		const dx = cell.col - entrance.cell.col;
+		const dy = cell.row - entrance.cell.row;
+		const across = -dx * outward.col - dy * outward.row;
+		const lateral = Math.abs(dx * outward.row - dy * outward.col);
+		return lateral * 2 - across - (side === (entrance.side + 2) % 4 ? 8 : 0);
+	}
+
 	const linkedObjects = linkedFurnishingIds(map);
 	const propsById = new Map(map.props.map((prop) => [prop.id, prop]));
 	for (const [index, kind] of ROOM_FURNISHINGS[theme].assets.entries()) {
@@ -427,7 +482,11 @@ export function furnishStudioRoom(
 					.sort((first, second) => first.order - second.order)
 			: altar
 				? [...edges].sort((a, b) => altarEdgeScore(a) - altarEdgeScore(b))
-				: edges;
+				: sanctum && kind === "altar" && entrance
+					? [...edges].sort(
+							(a, b) => altarPositionScore(a) - altarPositionScore(b),
+						)
+					: edges;
 
 		for (const { cell, side } of candidates) {
 			const direction = directions[side];
@@ -476,14 +535,21 @@ export function furnishStudioRoom(
 	const entrances = room.cells.filter((cell) =>
 		room.entrances.has(keyOf(cell)),
 	);
-	const reference = entrances.length
-		? entrances.map(({ col, row }) => ({ x: col + 0.5, y: row + 0.5 }))
+	const preferredEntrances = entrance ? [entrance.cell] : entrances;
+	const reference = preferredEntrances.length
+		? preferredEntrances.map(({ col, row }) => ({ x: col + 0.5, y: row + 0.5 }))
 		: [
 				{
 					x: (room.left + room.right + 1) / 2,
 					y: (room.top + room.bottom + 1) / 2,
 				},
 			];
+	const focalAltar = sanctum
+		? [...props, ...map.props].find(
+				({ asset, point }) =>
+					asset === "altar" && room.inside.has(keyOf(tileAt(point, map))),
+			)
+		: undefined;
 	let firstLamp: (typeof lightCandidates)[number] | undefined;
 	for (let index = 0; index < (spacious ? 2 : 1); index++) {
 		const id = `${prefix}-light-${index}`;
@@ -506,10 +572,15 @@ export function furnishStudioRoom(
 			const distance = ({ x, y }: FloorPoint) =>
 				Math.hypot(x - position.x, y - position.y);
 			const score =
-				(firstLamp
-					? distance(firstLamp.position) +
-						((side + 2) % 4 === firstLamp.side ? 1 : 0)
-					: -Math.min(...reference.map(distance))) -
+				((firstLamp || !spacious) && focalAltar
+					? -distance({
+							x: focalAltar.point.x * map.width,
+							y: focalAltar.point.y * map.height,
+						})
+					: firstLamp
+						? distance(firstLamp.position) +
+							((side + 2) % 4 === firstLamp.side ? 1 : 0)
+						: -Math.min(...reference.map(distance))) -
 				(occupied.has(keyOf(cell)) ? 0.75 : 0);
 			if (score > bestScore) {
 				best = candidate;

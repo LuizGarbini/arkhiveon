@@ -289,3 +289,60 @@ it("renova as duas salas da cripta sem perder as pistas, o encontro ou o primeir
 		);
 	}
 });
+
+it.each([
+	{ wall: "3,8", entrance: 4.5, altarAngle: 90, approach: 1 },
+	{ wall: "13,8", entrance: 12.5, altarAngle: 270, approach: -1 },
+])(
+	"organiza o altar e as tochas em torno da entrada $wall",
+	({ wall, entrance, altarAngle, approach }) => {
+		const map = floorPlan();
+		map.tiles["3,8"] = "wall";
+		map.tiles[wall] = "door";
+		map.token = { x: entrance / map.width, y: 8.5 / map.height };
+		const room = findStudioRoom(map, { col: 8, row: 7 });
+		if (!room) throw Error("Sala não encontrada.");
+		const { props, effects } = furnishStudioRoom(
+			map,
+			room,
+			"cryptSanctum",
+			159,
+		);
+		const altar = props.find(({ asset }) => asset === "altar");
+		if (!altar) throw Error("Altar não encontrado.");
+		expect(altar.angle).toBe(altarAngle);
+		expect(altar.point.y * map.height).toBeCloseTo(8.5);
+		expect((altar.point.x * map.width - entrance) * approach).toBeGreaterThan(
+			7,
+		);
+		expect(props.map(({ asset }) => asset)).toContain("crypt-bell");
+		const [entryLamp, altarLamp] = effects.map(({ points }) => points[0]);
+		expect(entryLamp).toBeDefined();
+		expect(altarLamp).toBeDefined();
+		expect(
+			Math.hypot(
+				entryLamp.x * map.width - entrance,
+				entryLamp.y * map.height - 8.5,
+			),
+		).toBeLessThan(1.5);
+		expect(
+			Math.hypot(
+				(altarLamp.x - altar.point.x) * map.width,
+				(altarLamp.y - altar.point.y) * map.height,
+			),
+		).toBeLessThan(2);
+	},
+);
+
+it("orienta o santuário pela porta que o grupo alcança pelo corredor", () => {
+	const map = floorPlan();
+	map.tiles["13,8"] = "door";
+	for (let row = 1; row <= 8; row++) map.tiles[`14,${row}`] = "floor";
+	for (let col = 1; col <= 14; col++) map.tiles[`${col},1`] = "floor";
+	for (let row = 1; row <= 6; row++) map.tiles[`1,${row}`] = "floor";
+	map.token = { x: 1.5 / map.width, y: 6.5 / map.height };
+	const room = findStudioRoom(map, { col: 8, row: 7 });
+	if (!room) throw Error("Sala não encontrada.");
+	const { props } = furnishStudioRoom(map, room, "cryptSanctum", 159);
+	expect(props.find(({ asset }) => asset === "altar")?.angle).toBe(270);
+});
