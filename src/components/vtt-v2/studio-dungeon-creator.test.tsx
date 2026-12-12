@@ -8,6 +8,7 @@ import {
 	waitFor,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import type { LightLevel } from "@/lib/vtt/vision";
 import { DungeonCreator } from "./studio-dungeon-creator";
 import type { StudioMap } from "./studio-model";
 import type { StudioTableScene } from "./studio-table-model";
@@ -18,9 +19,13 @@ const prepare = vi.hoisted(() =>
 vi.mock("./map-canvas", () => ({ MapThumbnail: () => null }));
 vi.mock("./studio-map-table", () => ({ prepareStudioMapTable: prepare }));
 vi.mock("./studio-table-3d", () => ({
-	default: ({ scene }: { scene: StudioTableScene }) => (
-		<output>{`3D de ${scene.title}`}</output>
-	),
+	default: ({
+		scene,
+		ambientLight,
+	}: {
+		scene: StudioTableScene;
+		ambientLight?: LightLevel;
+	}) => <output data-light={ambientLight}>{`3D de ${scene.title}`}</output>,
 }));
 afterEach(() => {
 	cleanup();
@@ -99,13 +104,25 @@ it("carrega a prévia 3D sob demanda e descarta a resposta atrasada do outro and
 	await waitFor(() => expect(pending).toHaveLength(2));
 	await act(async () => pending[1].finish());
 	expect(screen.getByText("3D de Ossuário inferior")).toBeTruthy();
+	await act(async () => {
+		fireEvent.click(screen.getByRole("combobox", { name: "Luz da cena" }));
+	});
+	const darkness = await screen.findByRole("option", { name: "Escuridão" });
+	await act(async () => fireEvent.mouseMove(darkness));
+	await act(async () => fireEvent.click(darkness));
+	expect(
+		screen.getByText("3D de Ossuário inferior").getAttribute("data-light"),
+	).toBe("dark");
+	expect(pending).toHaveLength(2);
 	await act(async () => pending[0].finish());
 	expect(screen.queryByText("3D de Cripta esquecida")).toBeNull();
 
 	fireEvent.click(
 		screen.getByRole("button", { name: "Abrir os dois andares" }),
 	);
-	const [, [lower]] = onOpen.mock.calls[0];
+	const [upper, [lower]] = onOpen.mock.calls[0];
+	expect(upper.ambientLight).toBeUndefined();
+	expect(lower.ambientLight).toBe("dark");
 	expect(lower.tiles).toEqual(pending[1].map.tiles);
 	expect(lower.props).toEqual(pending[1].map.props);
 });

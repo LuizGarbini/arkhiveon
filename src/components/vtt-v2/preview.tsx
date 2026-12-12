@@ -63,6 +63,7 @@ import {
 	makeEffect,
 	type Point,
 } from "./scene-preview";
+import { StudioAmbientLightSelect } from "./studio-ambient-light-select";
 import { ASSETS, type AssetId } from "./studio-assets";
 import { sendStudioMap, sendStudioTable } from "./studio-campaign-export";
 import {
@@ -73,7 +74,6 @@ import {
 	MapSizeDialog,
 	NewMapDialog,
 	StudioAmbienceSelect,
-	StudioAmbientLightSelect,
 	StudioInspector,
 } from "./studio-controls";
 import { StudioEncounterPositions } from "./studio-encounter-positions";

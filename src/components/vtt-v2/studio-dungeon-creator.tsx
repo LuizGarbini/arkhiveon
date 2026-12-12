@@ -8,7 +8,9 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
+import type { LightLevel } from "@/lib/vtt/vision";
 import { MapThumbnail } from "./map-canvas";
+import { StudioAmbientLightSelect } from "./studio-ambient-light-select";
 import {
 	CANAL_WEATHER,
 	type CanalWeather,
@@ -76,10 +78,15 @@ const layouts = [
 	description: string;
 }[];
 
-function markGeneratedEntry(map: StudioMap): StudioMap {
-	return validStudioEntry(map, map.token)
-		? { ...map, entryPoint: map.token }
-		: map;
+function finishGeneratedMap(
+	map: StudioMap,
+	ambientLight?: LightLevel,
+): StudioMap {
+	return {
+		...map,
+		...(ambientLight && { ambientLight }),
+		...(validStudioEntry(map, map.token) && { entryPoint: map.token }),
+	};
 }
 
 export function DungeonCreator({
@@ -103,6 +110,9 @@ export function DungeonCreator({
 	const [withEncounter, setWithEncounter] = useState(false);
 	const [lowerPreview, setLowerPreview] = useState(false);
 	const [preview3D, setPreview3D] = useState(false);
+	const [sceneLights, setSceneLights] = useState<
+		Partial<Record<"ground" | "lower", LightLevel>>
+	>({});
 	const configurableLayout = theme === "crypt" || theme === "keep";
 	const connected = theme === "crypt" && twoLevels;
 	const canalInteriors = theme === "canal" && includeInteriors;
@@ -122,7 +132,9 @@ export function DungeonCreator({
 					],
 		[connected, theme, size, seed, layout, weather, withEncounter],
 	);
-	const map = levels[connected && lowerPreview ? 1 : 0];
+	const floor = connected && lowerPreview ? "lower" : "ground";
+	const map = levels[floor === "lower" ? 1 : 0];
+	const ambientLight = sceneLights[floor];
 
 	function openGeneratedMap() {
 		if (canalInteriors) {
@@ -133,13 +145,18 @@ export function DungeonCreator({
 				weather,
 			);
 			onOpen(
-				markGeneratedEntry(district.map),
-				district.interiors.map(markGeneratedEntry),
+				finishGeneratedMap(district.map, sceneLights.ground),
+				district.interiors.map((interior) => finishGeneratedMap(interior)),
 			);
 			return;
 		}
 		if (!connected) {
-			onOpen(markGeneratedEntry({ ...map, id: crypto.randomUUID() }));
+			onOpen(
+				finishGeneratedMap(
+					{ ...map, id: crypto.randomUUID() },
+					sceneLights.ground,
+				),
+			);
 			return;
 		}
 		const [upper, lower] = createCryptLevels(
@@ -149,7 +166,9 @@ export function DungeonCreator({
 			layout,
 			withEncounter,
 		);
-		onOpen(markGeneratedEntry(upper), [markGeneratedEntry(lower)]);
+		onOpen(finishGeneratedMap(upper, sceneLights.ground), [
+			finishGeneratedMap(lower, sceneLights.lower),
+		]);
 	}
 
 	return (
@@ -169,6 +188,7 @@ export function DungeonCreator({
 							if (!next) return;
 							setTheme(next);
 							setLowerPreview(false);
+							setSceneLights({});
 						}}
 					>
 						<SelectTrigger
@@ -349,27 +369,35 @@ export function DungeonCreator({
 			)}
 
 			<figure className="grid min-w-0 place-items-center gap-2 rounded-xl border border-border/70 bg-background p-2">
-				<fieldset className="flex flex-wrap gap-1">
-					<legend className="sr-only">Visualização do mapa gerado</legend>
-					<Button
-						type="button"
-						size="touch"
-						variant={preview3D ? "ghost" : "secondary"}
-						aria-pressed={!preview3D}
-						onClick={() => setPreview3D(false)}
-					>
-						Planta
-					</Button>
-					<Button
-						type="button"
-						size="touch"
-						variant={preview3D ? "secondary" : "ghost"}
-						aria-pressed={preview3D}
-						onClick={() => setPreview3D(true)}
-					>
-						Prévia 3D
-					</Button>
-				</fieldset>
+				<div className="flex w-full min-w-0 flex-wrap items-end justify-between gap-x-3">
+					<StudioAmbientLightSelect
+						value={ambientLight}
+						onChange={(level) =>
+							setSceneLights((current) => ({ ...current, [floor]: level }))
+						}
+					/>
+					<fieldset className="flex flex-wrap gap-1 pb-2">
+						<legend className="sr-only">Visualização do mapa gerado</legend>
+						<Button
+							type="button"
+							size="touch"
+							variant={preview3D ? "ghost" : "secondary"}
+							aria-pressed={!preview3D}
+							onClick={() => setPreview3D(false)}
+						>
+							Planta
+						</Button>
+						<Button
+							type="button"
+							size="touch"
+							variant={preview3D ? "secondary" : "ghost"}
+							aria-pressed={preview3D}
+							onClick={() => setPreview3D(true)}
+						>
+							Prévia 3D
+						</Button>
+					</fieldset>
+				</div>
 				{preview3D ? (
 					<Suspense
 						fallback={
@@ -380,6 +408,7 @@ export function DungeonCreator({
 					>
 						<StudioGeneratedMapPreview
 							map={map}
+							ambientLight={ambientLight}
 							onReturnToPlan={() => setPreview3D(false)}
 						/>
 					</Suspense>

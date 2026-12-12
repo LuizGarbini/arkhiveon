@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import type { LightLevel } from "@/lib/vtt/vision";
 import { prepareStudioMapTable } from "./studio-map-table";
 import type { StudioMap } from "./studio-model";
 import StudioTable3D from "./studio-table-3d";
@@ -7,9 +8,11 @@ import type { StudioTableScene } from "./studio-table-model";
 
 export default function StudioGeneratedMapPreview({
 	map,
+	ambientLight,
 	onReturnToPlan,
 }: {
 	map: StudioMap;
+	ambientLight?: LightLevel;
 	onReturnToPlan: () => void;
 }) {
 	const [result, setResult] = useState<{
@@ -66,7 +69,7 @@ export default function StudioGeneratedMapPreview({
 			cue={null}
 			selected=""
 			lights={scene.lights}
-			ambientLight={scene.ambientLight}
+			ambientLight={ambientLight ?? scene.ambientLight}
 			showCameraControls
 			onReturnToPlan={onReturnToPlan}
 		/>
