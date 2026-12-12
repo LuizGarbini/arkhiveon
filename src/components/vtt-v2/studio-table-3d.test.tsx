@@ -8,7 +8,7 @@ import {
 } from "@testing-library/react";
 import { Box3, type Camera, type Scene, Vector3 } from "three";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import StudioTable3D from "./studio-table-3d";
+import StudioTable3D, { type StudioCameraControls } from "./studio-table-3d";
 
 const graphics = vi.hoisted(() => ({
 	attempts: 0,
@@ -29,6 +29,7 @@ vi.mock("three", async (importOriginal) => {
 			domElement = document.createElement("canvas");
 			shadowMap = {};
 			getPixelRatio = () => 1;
+			setDrawingBufferSize() {}
 			render(scene: Scene, camera: Camera & { zoom: number }) {
 				graphics.zoom = camera.zoom;
 				graphics.scene = scene;
@@ -58,6 +59,19 @@ vi.mock("three", async (importOriginal) => {
 	};
 });
 
+const fogCoverage = vi.hoisted(() =>
+	vi.fn((_point: { x: number; y: number }) => false),
+);
+vi.mock("./studio-fog", () => ({
+	mountStudioFog: () => ({
+		resize() {},
+		update() {},
+		render() {},
+		pointCovered: fogCoverage,
+		dispose() {},
+	}),
+}));
+
 const scene = {
 	title: "Cripta",
 	image: "/cripta.webp",
@@ -71,6 +85,7 @@ const scene = {
 };
 
 beforeEach(() => {
+	fogCoverage.mockReset().mockReturnValue(false);
 	graphics.attempts = graphics.disposals = 0;
 	graphics.fail = false;
 	graphics.imageError = undefined;
@@ -308,3 +323,74 @@ it("interpreta o toque na madeira acima do piso como um toque no vão da porta",
 		undefined,
 	);
 });
+
+it.each([
+	{ scenario: "acompanha o turno do atacante", follows: true, framed: true },
+	{ scenario: "prefere controlar a câmera", follows: false, framed: false },
+	{
+		scenario: "só enxerga o atacante devido à névoa",
+		follows: true,
+		fogged: true,
+		framed: false,
+	},
+	{
+		scenario: "está navegando pelo mapa",
+		follows: true,
+		panMode: true,
+		framed: false,
+	},
+])(
+	"enquadra o alvo fora de tela conforme a preferência de quem $scenario",
+	({ follows, panMode, fogged, framed }) => {
+		vi.stubGlobal("matchMedia", (query: string) => ({
+			matches: query === "(prefers-reduced-motion: reduce)",
+		}));
+		vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(480);
+		vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(320);
+		const attacker = { id: "hero", name: "Batedora", point: { x: 70, y: 80 } };
+		const target = {
+			id: "guard",
+			name: "Sentinela",
+			point: { x: 440, y: 260 },
+		};
+		const cameraRef = { current: null } as {
+			current: StudioCameraControls | null;
+		};
+		if (fogged) fogCoverage.mockImplementation(({ x }) => x > 400);
+		const props = {
+			scene: { ...scene, tokens: [attacker, target] },
+			fog: fogged
+				? { paths: [], exploration: false, visible: [], remembered: [] }
+				: undefined,
+			cue: null,
+			selected: "",
+			panMode,
+			cameraRef,
+			focusTurn: follows ? { key: "1:hero", tokenId: attacker.id } : undefined,
+		};
+		const view = render(<StudioTable3D {...props} />);
+		if (!cameraRef.current) throw new Error("Câmera ausente");
+		const camera = cameraRef.current;
+		act(() => {
+			camera.center(attacker.point);
+			camera.zoomBy(4);
+		});
+		expect(camera.pointOnScreen(attacker.point)).toBe(true);
+		expect(camera.pointOnScreen(target.point)).toBe(false);
+
+		view.rerender(
+			<StudioTable3D
+				{...props}
+				attackFeedback={{
+					attackerId: attacker.id,
+					targetId: target.id,
+					outcome: "targeted",
+					started: performance.now(),
+				}}
+			/>,
+		);
+
+		expect(camera.pointOnScreen(attacker.point)).toBe(true);
+		expect(camera.pointOnScreen(target.point)).toBe(framed);
+	},
+);

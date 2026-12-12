@@ -501,6 +501,7 @@ function mountBoard(
 	}
 	const turnFogSample = new THREE.Vector3(Number.NaN, 0, Number.NaN);
 	let turnCovered = false;
+	let pendingTurnFocus = false;
 	function turnPointCovered(point: THREE.Vector3) {
 		if (!fog) return false;
 		if (point.x !== turnFogSample.x || point.z !== turnFogSample.z) {
@@ -1204,21 +1205,54 @@ function mountBoard(
 			}
 		}
 
+		const turnChanged =
+			nextFocus?.key !== previousFocus?.key ||
+			nextFocus?.tokenId !== previousFocus?.tokenId;
+		if (turnChanged) pendingTurnFocus = Boolean(nextFocus);
+		const cameraAvailable =
+			!state.focusHistory &&
+			!state.panMode &&
+			!down &&
+			measuringPointer === null &&
+			!orbiting;
+		if (
+			nextFocus &&
+			pendingTurnFocus &&
+			(turnChanged || fogChanged || tokensChanged)
+		) {
+			const nextToken = state.scene.tokens.find(
+				({ id }) => id === nextFocus.tokenId,
+			);
+			if (nextToken && !openingCovered(nextToken.point)) {
+				pendingTurnFocus = false;
+				if (cameraAvailable) focusPoint(nextToken.point);
+			}
+		}
+
 		const feedback = state.attackFeedback;
+		const newAttack =
+			feedback &&
+			feedback !== previous?.attackFeedback &&
+			animationTime - feedback.started < STUDIO_TOKEN_HIT_MS;
+		const framedAttack = Boolean(
+			newAttack &&
+				cameraAvailable &&
+				nextFocus?.tokenId === feedback.attackerId &&
+				focusActorPair(feedback.attackerId, feedback.targetId, true),
+		);
 		if (
 			!reducedMotion &&
 			visible &&
-			feedback &&
-			feedback.outcome !== "targeted" &&
-			feedback !== previous?.attackFeedback &&
-			animationTime - feedback.started < STUDIO_TOKEN_HIT_MS
+			newAttack &&
+			feedback.outcome !== "targeted"
 		) {
 			const attacker = tokens.get(feedback.attackerId);
 			const target = tokens.get(feedback.targetId);
 			if (
 				attacker &&
 				target &&
-				insideCamera(attackLabelPoint.copy(target.position).project(camera))
+				(framedAttack ||
+					insideCamera(attackLabelPoint.copy(target.position).project(camera)))
 			) {
 				attackImpacts.strike(feedback.targetId, target, feedback.started, {
 					outcome: feedback.outcome,
@@ -1266,16 +1300,6 @@ function mountBoard(
 			rim.material.color.set("hsl(45, 100%, 76%)");
 			effectStarted = performance.now();
 			updateEffect(effectStarted);
-		}
-		if (
-			nextFocus &&
-			(nextFocus.key !== previousFocus?.key ||
-				nextFocus.tokenId !== previousFocus?.tokenId)
-		) {
-			const nextToken = state.scene.tokens.find(
-				({ id }) => id === nextFocus.tokenId,
-			);
-			if (nextToken && !state.focusHistory) focusPoint(nextToken.point);
 		}
 		const history = state.focusHistory;
 		if (history && history.id !== previous?.focusHistory?.id) {
@@ -1646,11 +1670,20 @@ function mountBoard(
 	const observer = new ResizeObserver(resize);
 	observer.observe(host);
 	controls.addEventListener("change", invalidateCutaway);
-	controls.addEventListener("start", takeCamera);
+	let orbiting = false;
+	function startOrbit() {
+		orbiting = true;
+		takeCamera();
+	}
+	function stopOrbit() {
+		orbiting = false;
+	}
+	controls.addEventListener("start", startOrbit);
+	controls.addEventListener("end", stopOrbit);
 	renderer.domElement.addEventListener("webglcontextlost", handleContextLoss);
 	resize();
 	updateAnimationView();
-	function focusFrame(frame: THREE.Box3) {
+	function focusFrame(frame: THREE.Box3, maxZoom = controls.maxZoom) {
 		if (!host.clientWidth || !host.clientHeight) return;
 		const center = frame.getCenter(new THREE.Vector3());
 		const requiredHeight = studioOverviewHeight(
@@ -1662,11 +1695,51 @@ function mountBoard(
 		const zoom = THREE.MathUtils.clamp(
 			frustumHeight / requiredHeight,
 			controls.minZoom,
-			controls.maxZoom,
+			maxZoom,
 		);
 		takeCamera();
 		cameraPan.focus(center, performance.now(), !reducedMotion, zoom);
 		invalidateCutaway();
+	}
+
+	function focusActorPair(attackerId: string, targetId: string, auto = false) {
+		if (!host.clientWidth || !host.clientHeight) return;
+		const attacker = tokens.get(attackerId);
+		const target = tokens.get(targetId);
+		if (!attacker?.visible || !target?.visible) return;
+		camera.updateMatrixWorld();
+		if (
+			auto &&
+			[attacker, target].every(({ position, scale: size }) => {
+				attackLabelPoint.copy(position);
+				attackLabelPoint.y += size.y * 1.25;
+				return insideCamera(attackLabelPoint.project(camera));
+			})
+		)
+			return;
+		const frame = new THREE.Box3();
+		for (const { position, scale: size } of [attacker, target]) {
+			if (
+				fog?.pointCovered({
+					x: (position.x + width / 2) / scale,
+					y: (position.z + depth / 2) / scale,
+				})
+			)
+				return;
+			const radius = size.x * 0.6;
+			frame.expandByPoint(
+				new THREE.Vector3(position.x - radius, position.y, position.z - radius),
+			);
+			frame.expandByPoint(
+				new THREE.Vector3(
+					position.x + radius,
+					position.y + size.y * 1.25,
+					position.z + radius,
+				),
+			);
+		}
+		focusFrame(frame, auto ? camera.zoom : controls.maxZoom);
+		return true;
 	}
 
 	const cameraControls: StudioCameraControls = {
@@ -1694,36 +1767,7 @@ function mountBoard(
 		},
 		focus: focusPoint,
 		focusTokens(attackerId, targetId) {
-			if (!host.clientWidth || !host.clientHeight) return;
-			const attacker = tokens.get(attackerId);
-			const target = tokens.get(targetId);
-			if (!attacker?.visible || !target?.visible) return;
-			const frame = new THREE.Box3();
-			for (const { position, scale: size } of [attacker, target]) {
-				if (
-					fog?.pointCovered({
-						x: (position.x + width / 2) / scale,
-						y: (position.z + depth / 2) / scale,
-					})
-				)
-					return;
-				const radius = size.x * 0.6;
-				frame.expandByPoint(
-					new THREE.Vector3(
-						position.x - radius,
-						position.y,
-						position.z - radius,
-					),
-				);
-				frame.expandByPoint(
-					new THREE.Vector3(
-						position.x + radius,
-						position.y + size.y * 1.25,
-						position.z + radius,
-					),
-				);
-			}
-			focusFrame(frame);
+			focusActorPair(attackerId, targetId);
 		},
 		center(point) {
 			takeCamera();
@@ -1766,7 +1810,8 @@ function mountBoard(
 			visibility.disconnect();
 			observer.disconnect();
 			controls.removeEventListener("change", invalidateCutaway);
-			controls.removeEventListener("start", takeCamera);
+			controls.removeEventListener("start", startOrbit);
+			controls.removeEventListener("end", stopOrbit);
 			controls.dispose();
 			renderer.domElement.removeEventListener(
 				"webglcontextlost",
