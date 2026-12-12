@@ -2,15 +2,17 @@ import { createDefaultSheetLayout } from "@/lib/sheet-modules";
 import { characterDefaults } from "@/lib/store/character-slice";
 import type { Character } from "@/lib/store/types";
 import type { StudioDraftEnemy } from "./studio-draft";
+import type { TokenSheetRow } from "./token-sheet";
 
 export function studioEnemySheet(
 	enemy: StudioDraftEnemy,
 	createdAt: number,
-): Omit<Character, "id"> | undefined {
+): (Omit<Character, "id"> & { studioEncounterTokenId: string }) | undefined {
 	if (!enemy.combat) return undefined;
 	return {
 		...characterDefaults,
 		createdAt,
+		studioEncounterTokenId: enemy.id,
 		system: "dnd2024",
 		sheetLayout: createDefaultSheetLayout("dnd2024"),
 		characterName: enemy.name,
@@ -39,4 +41,29 @@ export function studioEnemySheet(
 			},
 		],
 	};
+}
+
+// The identifier stays inside the private sheet, and cannot classify a copied clone.
+export function isStudioEncounterEnemy(row: TokenSheetRow | undefined) {
+	if (
+		!row ||
+		!row.data ||
+		typeof row.data !== "object" ||
+		Array.isArray(row.data)
+	)
+		return false;
+	const { studioEncounterTokenId, inventoryList } = row.data;
+	if (typeof studioEncounterTokenId === "string")
+		return studioEncounterTokenId === row.token_id;
+	// Exports made before the marker already assigned this exact weapon ID.
+	return (
+		Array.isArray(inventoryList) &&
+		inventoryList.some(
+			(item) =>
+				item &&
+				typeof item === "object" &&
+				!Array.isArray(item) &&
+				item.id === `${row.token_id}-weapon`,
+		)
+	);
 }

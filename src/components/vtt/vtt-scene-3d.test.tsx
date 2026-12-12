@@ -6,6 +6,7 @@ import {
 	render,
 	screen,
 	waitFor,
+	within,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { StudioArea } from "@/components/vtt-v2/studio-areas";
@@ -754,6 +755,142 @@ it("mostra a distância e a porta bloqueada antes de confirmar o movimento por t
 		"hero",
 		expect.objectContaining({ x: 450, y: 150 }),
 	);
+});
+
+it("revela só o encontro preparado e permite tentar novamente sem rolar a iniciativa em dobro", async () => {
+	const sentry = {
+		...token,
+		id: "sentry",
+		name: "Sentinela",
+		isHidden: true,
+		hasIndependentSheet: true,
+	};
+	const priest = {
+		...token,
+		id: "priest",
+		name: "Acólita",
+		isHidden: true,
+		hasIndependentSheet: true,
+	};
+	const secret = {
+		...token,
+		id: "unrelated",
+		name: "Surpresa do mestre",
+		isHidden: true,
+		hasIndependentSheet: true,
+	};
+	useVTTStore.setState({
+		isGM: true,
+		activeTool: "select",
+		activeSceneId: scene.id,
+		tokens: [token, sentry, priest, secret],
+		tokenSheets: {
+			[sentry.id]: {
+				token_id: sentry.id,
+				scene_id: scene.id,
+				updated_at: "2026-12-12",
+				data: { studioEncounterTokenId: sentry.id },
+			},
+			[priest.id]: {
+				token_id: priest.id,
+				scene_id: scene.id,
+				updated_at: "2026-12-12",
+				data: { inventoryList: [{ id: "priest-weapon" }] },
+			},
+			[secret.id]: {
+				token_id: secret.id,
+				scene_id: scene.id,
+				updated_at: "2026-12-12",
+				data: { studioEncounterTokenId: sentry.id },
+			},
+		},
+		walls: [],
+		wallsStatus: "ready",
+	});
+	let firstPriestAttempt = true;
+	const update = vi.fn(async (id: string, patch: Partial<VTTToken>) => {
+		if (id === priest.id && firstPriestAttempt) {
+			firstPriestAttempt = false;
+			return false;
+		}
+		useVTTStore.getState().updateToken(id, patch);
+		return true;
+	});
+	const addTokens = vi.fn(async (ids: readonly string[]) => {
+		useCombatStore.setState(({ combatants }) => ({
+			combatants: [
+				...combatants,
+				...ids.map((id) => ({
+					id: `initiative-${id}`,
+					tokenId: id,
+					initiative: 10,
+					dex: null,
+					sortKey: 0,
+				})),
+			],
+		}));
+		return true;
+	});
+	useCombatStore.setState({ sceneId: scene.id, status: "ready", addTokens });
+	render(
+		<VTTScene3D
+			scene={scene}
+			userId="gm"
+			authorName="Mestre"
+			avatars={new Map()}
+			characterOwners={[]}
+			onUpdateToken={update}
+			onBroadcastMove={vi.fn()}
+			onBroadcastTemplate={vi.fn()}
+		/>,
+	);
+
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Encontro preparado" }),
+	);
+	const dialog = within(
+		screen.getByRole("dialog", { name: "Encontro preparado" }),
+	);
+	expect(
+		dialog
+			.getByRole("checkbox", { name: "Sentinela" })
+			.getAttribute("aria-checked"),
+	).toBe("true");
+	expect(dialog.queryByRole("checkbox", { name: secret.name })).toBeNull();
+	fireEvent.click(dialog.getByRole("checkbox", { name: token.name }));
+	fireEvent.click(
+		dialog.getByRole("button", { name: "Revelar e rolar iniciativa" }),
+	);
+	expect((await dialog.findByRole("alert")).textContent).toContain(
+		"Algumas miniaturas",
+	);
+	expect(addTokens).toHaveBeenCalledExactlyOnceWith(
+		[token.id, sentry.id],
+		"roll",
+	);
+	expect(update.mock.calls.map(([id]) => id)).toEqual([sentry.id, priest.id]);
+	expect(
+		useVTTStore.getState().tokens.find(({ id }) => id === secret.id)?.isHidden,
+	).toBe(true);
+
+	fireEvent.click(
+		dialog.getByRole("button", { name: "Revelar e rolar iniciativa" }),
+	);
+	await waitFor(() =>
+		expect(
+			screen.queryByRole("dialog", { name: "Encontro preparado" }),
+		).toBeNull(),
+	);
+	expect(addTokens.mock.calls).toEqual([
+		[[token.id, sentry.id], "roll"],
+		[[priest.id], "roll"],
+	]);
+	expect(update.mock.calls.map(([id]) => id)).toEqual([
+		sentry.id,
+		priest.id,
+		priest.id,
+	]);
+	expect(useCombatStore.getState().panelOpen).toBe(true);
 });
 
 it("mostra a rota pelo corredor, move pelo mesmo caminho e reverte se falhar ao salvar", async () => {

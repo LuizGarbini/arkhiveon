@@ -68,6 +68,7 @@ import { allowedPingKind } from "@/lib/vtt/ping-kinds";
 import { highlightTarget } from "@/lib/vtt/ping-target";
 import { formatDistance, measureRulerPath } from "@/lib/vtt/ruler-path";
 import { StatusIcon } from "@/lib/vtt/status-icons";
+import { isStudioEncounterEnemy } from "@/lib/vtt/studio-enemy-sheet";
 import { hasStudioFurnitureObstacles } from "@/lib/vtt/studio-furniture-obstacles";
 import {
 	listedSpellTemplates,
@@ -107,6 +108,7 @@ import { VTTBoardHp, type WriteBoardToken } from "./vtt-board-hp";
 import { VTTInitiativeStrip } from "./vtt-initiative-strip";
 import type { PassageActivate } from "./vtt-passage-arrival";
 import { VTTPinnedRuler } from "./vtt-pinned-ruler";
+import { VTTPreparedEncounterDialog } from "./vtt-prepared-encounter-dialog";
 import { useVTTScene3DLightTool } from "./vtt-scene-3d-light-tool";
 
 const Board = lazy(() => import("@/components/vtt-v2/studio-table-3d"));
@@ -294,6 +296,21 @@ export function VTTScene3D({
 				confirmed: Pick<VTTToken, "x" | "y" | "rotation">;
 			}
 		>(),
+	);
+	const tokenSheets = useVTTStore((state) => state.tokenSheets);
+	const [encounterOpen, setEncounterOpen] = useState(false);
+	const preparedEnemies = useMemo(
+		() =>
+			viewerIsGM
+				? tokens.filter(
+						(token) =>
+							token.sceneId === scene.id &&
+							token.layer !== "map" &&
+							token.hasIndependentSheet &&
+							isStudioEncounterEnemy(tokenSheets[token.id]),
+					)
+				: [],
+		[viewerIsGM, tokens, scene.id, tokenSheets],
 	);
 	const [preparingEncounter, setPreparingEncounter] = useState(false);
 	const [addingToGroup, setAddingToGroup] = useState(false);
@@ -586,7 +603,8 @@ export function VTTScene3D({
 		(onPasteTokens ||
 			onRequestDeleteTokens ||
 			canRollInitiative ||
-			hiddenActors.length > 0) && (
+			hiddenActors.length > 0 ||
+			preparedEnemies.length > 0) && (
 			<DropdownMenu>
 				<DropdownMenuTrigger
 					render={<Button size="touch" variant="ghost" className="shrink-0" />}
@@ -594,10 +612,15 @@ export function VTTScene3D({
 					Mais
 				</DropdownMenuTrigger>
 				<DropdownMenuContent align="end" side="top" className="min-w-44">
+					{preparedEnemies.length > 0 && (
+						<DropdownMenuItem onClick={() => setEncounterOpen(true)}>
+							Encontro preparado
+						</DropdownMenuItem>
+					)}
 					{canRollInitiative && (
 						<DropdownMenuItem
 							disabled={!initiativeReady || preparingEncounter}
-							onClick={() => void prepareEncounter(false, true)}
+							onClick={() => prepareSelection(false, true)}
 						>
 							Rolar iniciativa e adicionar
 						</DropdownMenuItem>
@@ -605,7 +628,7 @@ export function VTTScene3D({
 					{hiddenActors.length > 0 && (
 						<DropdownMenuItem
 							disabled={preparingEncounter}
-							onClick={() => void prepareEncounter(true, revealAndRoll)}
+							onClick={() => prepareSelection(true, revealAndRoll)}
 						>
 							{revealAndRoll ? "Revelar e rolar iniciativa" : "Revelar seleção"}
 						</DropdownMenuItem>
@@ -1521,49 +1544,75 @@ export function VTTScene3D({
 		}
 	}
 
-	async function prepareEncounter(reveal: boolean, roll: boolean) {
-		if (encounterAction.current || (roll && !initiativeReady)) return;
+	async function prepareEncounter(
+		reveal: boolean,
+		roll: boolean,
+		targetIds = selectedActors.map(({ id }) => id),
+	) {
+		if (encounterAction.current || (roll && !initiativeReady))
+			return "A iniciativa ainda está carregando.";
+		const board = useVTTStore.getState();
+		if (!board.isGM || board.activeSceneId !== scene.id)
+			return "A cena da mesa mudou.";
 		encounterAction.current = true;
 		setPreparingEncounter(true);
 		setMessage("");
 		try {
-			const board = useVTTStore.getState();
-			if (!board.isGM || board.activeSceneId !== scene.id) return;
+			const selected = new Set(targetIds);
+			const participants = (token: VTTToken) =>
+				token.sceneId === scene.id &&
+				selected.has(token.id) &&
+				token.layer !== "map";
+			const hidden = (token: VTTToken) =>
+				token.isHidden || token.layer === "gm";
 			if (reveal) {
 				await Promise.allSettled(
-					hiddenActors.map(({ id, layer }) =>
-						onUpdateToken(
-							id,
-							{ isHidden: false, ...(layer === "gm" && { layer: "token" }) },
-							{ quiet: true },
+					board.tokens
+						.filter((token) => participants(token) && hidden(token))
+						.map(({ id, layer }) =>
+							onUpdateToken(
+								id,
+								{ isHidden: false, ...(layer === "gm" && { layer: "token" }) },
+								{ quiet: true },
+							),
 						),
-					),
 				);
 			}
 			const current = useVTTStore.getState();
-			if (current.activeSceneId !== scene.id || !current.isGM) return;
-			const selected = new Set(selectedActors.map(({ id }) => id));
+			if (current.activeSceneId !== scene.id || !current.isGM)
+				return "A cena da mesa mudou.";
 			const eligible = current.tokens.filter(
-				({ id, isHidden, layer }) =>
-					selected.has(id) && (!reveal || (!isHidden && layer !== "gm")),
+				(token) => participants(token) && (!reveal || !hidden(token)),
 			);
-			const stillHidden =
-				hiddenActors.length > 0 && reveal && eligible.length < selected.size;
-			if (stillHidden) setMessage("Algumas miniaturas continuaram ocultas.");
-			if (!roll) return;
+			const skipped = reveal && eligible.length < selected.size;
+			const warning = skipped
+				? "Algumas miniaturas ainda não foram reveladas."
+				: null;
+			if (!roll) return warning;
 			const combat = useCombatStore.getState();
 			const ids = eligible
 				.filter(
 					({ id }) => !combat.combatants.some(({ tokenId }) => tokenId === id),
 				)
 				.map(({ id }) => id);
-			if (ids.length === 0 || !(await combat.addTokens(ids, "roll"))) return;
+			if (ids.length === 0) return warning;
+			if (!(await combat.addTokens(ids, "roll")))
+				return "Não foi possível adicionar à iniciativa. Tente novamente.";
 			if (useVTTStore.getState().activeSceneId === scene.id)
 				useCombatStore.getState().setPanelOpen(true);
+			return warning;
 		} finally {
 			encounterAction.current = false;
 			setPreparingEncounter(false);
 		}
+	}
+
+	function prepareSelection(reveal: boolean, roll: boolean) {
+		void prepareEncounter(reveal, roll).then(
+			(message) => setMessage(message ?? ""),
+			() =>
+				setMessage("Não foi possível preparar o encontro. Tente novamente."),
+		);
 	}
 
 	function persistMove(
@@ -1602,6 +1651,15 @@ export function VTTScene3D({
 				!discoveries.isPlacing &&
 				!passages.isPlacing && (
 					<div className="absolute bottom-[4.25rem] left-3 z-20 flex max-w-[calc(100%-1.5rem)] flex-wrap gap-2">
+						{preparedEnemies.length > 0 && (
+							<Button
+								size="touch"
+								variant="secondary"
+								onClick={() => setEncounterOpen(true)}
+							>
+								Encontro preparado
+							</Button>
+						)}
 						{userId && (isGM || isCoGM) && displayTokens.length > 0 && (
 							<Button
 								size="touch"
@@ -1622,6 +1680,31 @@ export function VTTScene3D({
 						)}
 					</div>
 				)}
+			{viewerIsGM && encounterOpen && (
+				<VTTPreparedEncounterDialog
+					enemies={preparedEnemies}
+					visibleTokens={tokens.filter(
+						({ id, sceneId, layer, isHidden }) =>
+							sceneId === scene.id &&
+							layer === "token" &&
+							!isHidden &&
+							!preparedEnemies.some((enemy) => enemy.id === id),
+					)}
+					selectedIds={selection}
+					combatants={combatants}
+					published={scene.isActive}
+					initiativeReady={initiativeReady}
+					onPrepare={async (reveal, roll, ids) => {
+						const liveScene = useVTTStore
+							.getState()
+							.scenes.find(({ id }) => id === scene.id);
+						if (reveal && !(liveScene?.isActive ?? scene.isActive))
+							return "Publique a cena para revelar os inimigos à mesa.";
+						return prepareEncounter(reveal, roll, ids);
+					}}
+					onClose={() => setEncounterOpen(false)}
+				/>
+			)}
 			{discoveries.ui}
 			{!discoveries.isPlacing && passages.controls}
 			{passages.dialog}
