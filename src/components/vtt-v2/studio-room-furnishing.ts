@@ -370,22 +370,57 @@ export function furnishStudioRoom(
 	const lamps = map.effects
 		.filter(({ kind }) => kind === "lantern")
 		.flatMap(({ points }) => points);
-	const lightSides = new Set<number>();
-	for (const { cell, wall, side } of edges) {
-		const id = `${prefix}-light-${lightSides.size}`;
+	const lightCandidates = edges
+		.filter(({ cell }) => !room.entrances.has(keyOf(cell)))
+		.map((edge) => ({
+			...edge,
+			position: wallLightPoint(edge.cell, edge.wall),
+		}));
+	const entrances = room.cells.filter((cell) =>
+		room.entrances.has(keyOf(cell)),
+	);
+	const reference = entrances.length
+		? entrances.map(({ col, row }) => ({ x: col + 0.5, y: row + 0.5 }))
+		: [
+				{
+					x: (room.left + room.right + 1) / 2,
+					y: (room.top + room.bottom + 1) / 2,
+				},
+			];
+	let firstLamp: (typeof lightCandidates)[number] | undefined;
+	for (let index = 0; index < (spacious ? 2 : 1); index++) {
+		const id = `${prefix}-light-${index}`;
 		if (map.effects.some((effect) => effect.id === id)) break;
-		if (lightSides.has(side) || room.entrances.has(keyOf(cell))) continue;
-		const point = pointOf(wallLightPoint(cell, wall));
-		if (
-			lamps.some(
-				(lamp) =>
-					Math.hypot(
-						(lamp.x - point.x) * map.width,
-						(lamp.y - point.y) * map.height,
-					) < 2.6,
+		let best: (typeof lightCandidates)[number] | undefined;
+		let bestScore = -Infinity;
+		for (const candidate of lightCandidates) {
+			const { position, side, cell } = candidate;
+			if (side === firstLamp?.side) continue;
+			if (
+				lamps.some(
+					(lamp) =>
+						Math.hypot(
+							lamp.x * map.width - position.x,
+							lamp.y * map.height - position.y,
+						) < 2.6,
+				)
 			)
-		)
-			continue;
+				continue;
+			const distance = ({ x, y }: FloorPoint) =>
+				Math.hypot(x - position.x, y - position.y);
+			const score =
+				(firstLamp
+					? distance(firstLamp.position) +
+						((side + 2) % 4 === firstLamp.side ? 1 : 0)
+					: -Math.min(...reference.map(distance))) -
+				(occupied.has(keyOf(cell)) ? 0.75 : 0);
+			if (score > bestScore) {
+				best = candidate;
+				bestScore = score;
+			}
+		}
+		if (!best) break;
+		const point = pointOf(best.position);
 		effects.push({
 			id,
 			kind: "lantern",
@@ -398,8 +433,7 @@ export function furnishStudioRoom(
 			speed: 42,
 		});
 		lamps.push(point);
-		lightSides.add(side);
-		if (lightSides.size === (spacious ? 2 : 1)) break;
+		firstLamp ??= best;
 	}
 
 	return { props, effects };

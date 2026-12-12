@@ -46,6 +46,20 @@ it("mobília somente a sala clicada, mantém os acessos livres e exporta os obje
 	expect(draft.props.map(({ asset }) => asset)).toContain("weapon-rack");
 	expect(draft.props.length).toBeGreaterThanOrEqual(3);
 	expect(draft.effects).toHaveLength(2);
+	const [entryLamp, backLamp] = draft.effects.map(({ points: [point] }) => ({
+		x: point.x * map.width,
+		y: point.y * map.height,
+	}));
+	const distanceToEntrance = Math.min(
+		...Array.from(room.entrances, (key) => {
+			const [col, row] = key.split(",").map(Number);
+			return Math.hypot(col + 0.5 - entryLamp.x, row + 0.5 - entryLamp.y);
+		}),
+	);
+	expect(distanceToEntrance).toBeLessThan(1.5);
+	expect(
+		Math.hypot(entryLamp.x - backLamp.x, entryLamp.y - backLamp.y),
+	).toBeGreaterThan(8);
 	const after = { ...map, props: draft.props, effects: draft.effects };
 	expect(roomFurnishingPreview(after, room).width).toBe(11);
 	expect(after.tiles).toBe(map.tiles);
