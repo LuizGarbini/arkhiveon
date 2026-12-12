@@ -32,7 +32,10 @@ import {
 	isOpenable,
 	type WallPoint,
 } from "@/lib/vtt/walls";
-import type { StudioAttackAim } from "./studio-attack-aim";
+import type {
+	StudioAttackAim,
+	StudioAttackFeedback,
+} from "./studio-attack-aim";
 import {
 	canInspectDiscovery,
 	discoveryPoint,
@@ -87,6 +90,9 @@ const tools = [
 ] as const;
 type Tool = (typeof tools)[number]["id"];
 type Roll = ReturnType<typeof rollStudioDice> & { id: number; label?: string };
+type ResolvedCue = StudioBoardCue & {
+	attack?: Omit<StudioAttackFeedback, "started">;
+};
 
 function readMap(file: File) {
 	return new Promise<string>((resolve, reject) => {
@@ -145,7 +151,7 @@ export default function StudioTable({
 		dice: TrayDie[];
 		seed: number;
 		result: Roll;
-		impact?: StudioBoardCue;
+		impact?: ResolvedCue;
 		before?: StudioEncounter;
 		afterReveal?: () => void;
 	} | null>(null);
@@ -159,7 +165,13 @@ export default function StudioTable({
 	const [encounter, setEncounter] = useState<StudioEncounter | null>(null);
 	const [action, setAction] = useState<StudioCombatAction | null>(null);
 	const [target, setTarget] = useState<StudioTarget | null>(null);
-	const [impact, setImpact] = useState<StudioBoardCue | null>(null);
+	const [impact, setImpact] = useState<
+		(ResolvedCue & { started: number }) | null
+	>(null);
+	const resolvedAttack = useMemo(
+		() => impact?.attack && { ...impact.attack, started: impact.started },
+		[impact],
+	);
 	const impactId = useRef(0);
 	const upload = useRef<HTMLInputElement>(null);
 	const importVersion = useRef(0);
@@ -207,6 +219,13 @@ export default function StudioTable({
 	const defeated = visibleEncounter?.actors
 		.filter(({ hp }) => hp === 0)
 		.map(({ id }) => id);
+
+	const visibleAttack =
+		resolvedAttack &&
+		!defeated?.includes(resolvedAttack.attackerId) &&
+		!defeated?.includes(resolvedAttack.targetId)
+			? resolvedAttack
+			: undefined;
 
 	const discovery: StudioDiscovery | undefined =
 		scene.discovery ??
@@ -563,6 +582,13 @@ export default function StudioTable({
 		chooseToken(id);
 	}
 
+	const revealImpact = useCallback((cue: ResolvedCue) => {
+		const started = performance.now();
+		setImpact((current) =>
+			current?.key === cue.key ? current : { ...cue, started },
+		);
+	}, []);
+
 	const recordAnimation = useCallback(() => {
 		if (!animation) return;
 		const result = animation.result;
@@ -572,15 +598,12 @@ export default function StudioTable({
 				? current
 				: [result, ...current].sort((a, b) => b.id - a.id).slice(0, 8),
 		);
-		if (animation.impact) {
-			const cue = animation.impact;
-			setImpact((current) => (current?.key === cue.key ? current : cue));
-		}
+		if (animation.impact) revealImpact(animation.impact);
 		if (animation.afterReveal && recordedDiscoveryRoll.current !== result.id) {
 			recordedDiscoveryRoll.current = result.id;
 			animation.afterReveal();
 		}
-	}, [animation]);
+	}, [animation, revealImpact]);
 
 	const finishAnimation = useCallback(() => {
 		recordAnimation();
@@ -591,7 +614,7 @@ export default function StudioTable({
 		value: ReturnType<typeof rollStudioDice>,
 		options: {
 			animate?: boolean;
-			impact?: StudioBoardCue;
+			impact?: ResolvedCue;
 			label?: string;
 			afterReveal?: () => void;
 		} = {},
@@ -614,7 +637,7 @@ export default function StudioTable({
 			});
 		} else {
 			setRolls((current) => [result, ...current].slice(0, 8));
-			if (options.impact) setImpact(options.impact);
+			if (options.impact) revealImpact(options.impact);
 			options.afterReveal?.();
 		}
 	}
@@ -663,13 +686,26 @@ export default function StudioTable({
 	function presentImpact(result: StudioCombatResult | null) {
 		chooseAction(null);
 		if (!result) return;
-		const impact: StudioBoardCue = {
+		const blade = result.action === "blade" ? result.damage[0] : undefined;
+		const impact: ResolvedCue = {
 			point: result.target,
 			radius: result.radius,
 			kind: result.action === "flare" ? "flare" : "blade",
 			key: ++impactId.current,
+			...(blade && {
+				attack: {
+					attackerId: result.actorId,
+					targetId: blade.targetId,
+					outcome:
+						result.rolls[0]?.values[0] === 20
+							? "critical"
+							: blade.amount > 0
+								? "hit"
+								: "miss",
+				},
+			}),
 		};
-		if (!result.rolls.length) setImpact(impact);
+		if (!result.rolls.length) revealImpact(impact);
 		const actor = scene.tokens.find(({ id }) => id === result.actorId);
 		const label = `${actor?.name ?? "Combate"} · ${ENCOUNTER_ACTIONS[result.action].label}`;
 		// Exibe o primeiro lançamento; todos os dados ficam disponíveis no histórico.
@@ -1116,11 +1152,13 @@ export default function StudioTable({
 									turnTokenId={visibleEncounter?.turnId}
 									lowWalls={lowWalls}
 									attackAim={attackAim}
+									attackFeedback={visibleAttack}
+									showAttackResult={false}
 									areaTargetIds={areaTargetIds}
 									lights={scene.lights}
 									ambientLight={scene.ambientLight}
 									selected={selected}
-									cue={cue}
+									cue={visibleAttack && cue === impact ? null : cue}
 									defeated={defeated}
 									discoveries={markers}
 									discoveryOpen={discoveryResult?.outcome === "found"}

@@ -445,9 +445,24 @@ it.each([false, true])(
 		}
 		act(() => graphics.frame?.(started + 250));
 		expect(camera.pointOnScreen(target.point)).toBe(true);
+		expect(Boolean(graphics.scene?.getObjectByName("token-hit"))).toBe(false);
+
+		const attackerBody = graphics.scene?.children
+			.find(({ userData }) => userData.tokenId === attacker.id)
+			?.getObjectByName("token-body");
+		if (!(attackerBody instanceof SkinnedMesh)) throw Error("Atacante ausente");
+		act(() => graphics.frame?.(started + 290));
+		expect(Math.abs(attackerBody.skeleton.bones[4].rotation.x) > 0.02).toBe(
+			!cancel,
+		);
+		expect(Boolean(graphics.scene?.getObjectByName("token-hit"))).toBe(false);
+
+		act(() => graphics.frame?.(started + 335));
 		expect(Boolean(graphics.scene?.getObjectByName("token-hit"))).toBe(!cancel);
 
 		act(() => graphics.frame?.(started + 450));
+		expect(attackerBody.skeleton.bones[4].rotation.x).toBeCloseTo(0);
+		act(() => graphics.frame?.(started + 550));
 		expect(Boolean(graphics.scene?.getObjectByName("token-hit"))).toBe(false);
 	},
 );

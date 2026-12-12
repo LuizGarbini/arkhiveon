@@ -11,7 +11,10 @@ import {
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import StudioAdventureDialog from "./studio-adventure-dialog";
-import type { StudioAttackAim } from "./studio-attack-aim";
+import type {
+	StudioAttackAim,
+	StudioAttackFeedback,
+} from "./studio-attack-aim";
 import {
 	canInspectDiscovery,
 	discoveryPoint,
@@ -48,6 +51,7 @@ vi.mock("./studio-table-3d", () => ({
 		discoveryOpen,
 		initialFocus,
 		attackAim,
+		attackFeedback,
 		areaTargetIds,
 	}: {
 		scene: StudioTableScene;
@@ -56,6 +60,7 @@ vi.mock("./studio-table-3d", () => ({
 		discoveryOpen?: boolean;
 		initialFocus?: { x: number; y: number };
 		attackAim?: StudioAttackAim;
+		attackFeedback?: StudioAttackFeedback;
 		areaTargetIds?: ReadonlySet<string>;
 	}) => (
 		<>
@@ -106,6 +111,9 @@ vi.mock("./studio-table-3d", () => ({
 			<output aria-label="Mira no tabuleiro">
 				{JSON.stringify({ attackAim, affected: [...(areaTargetIds ?? [])] })}
 			</output>
+			<output aria-label="Ataque resolvido no tabuleiro">
+				{attackFeedback && JSON.stringify(attackFeedback)}
+			</output>
 			{discoveries?.map((discovery) => (
 				<button type="button" key={discovery.id} onClick={discovery.onInspect}>
 					{discovery.label}
@@ -134,7 +142,7 @@ vi.mock("./studio-table-model", async (importOriginal) => {
 	return {
 		...actual,
 		rollStudioDice: (formula: string) =>
-			actual.rollStudioDice(formula, () => 20),
+			actual.rollStudioDice(formula, (faces) => Math.min(faces, 20)),
 	};
 });
 
@@ -410,6 +418,48 @@ it("usa distância e portas como limites da inspeção e aceita uma tentativa po
 	const failed = resolveDiscovery(discovery, null, 10);
 	expect(failed?.outcome).toBe("missed");
 	expect(resolveDiscovery(discovery, failed, 20)).toBe(failed);
+});
+
+it("revela a animação de ataque na mesa de teste quando o dado assenta", async () => {
+	const scout = { id: "scout", name: "Batedora", point: { x: 80, y: 120 } };
+	const guard = {
+		id: "warden",
+		name: "Sentinela",
+		point: { x: 110, y: 120 },
+		hp: 40,
+		armorClass: 12,
+	};
+	const scene: StudioTableScene = {
+		...createTavernTable(),
+		theme: undefined,
+		studioMapId: "training",
+		planImage: "data:image/webp;base64,",
+		tokens: [scout],
+		preparedEnemies: [guard],
+		walls: [],
+	};
+	render(<StudioTable initialScene={scene} />);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Testar encontro gerado" }),
+	);
+	fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+	const targets = screen.getByRole("group", { name: "Alvos do ataque" });
+	fireEvent.click(within(targets).getByRole("button", { name: "Sentinela" }));
+	fireEvent.click(screen.getByRole("button", { name: "Confirmar ação" }));
+	const feedback = await screen.findByLabelText(
+		"Ataque resolvido no tabuleiro",
+	);
+	expect(feedback.textContent).toBe("");
+
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Assentar o dado" }),
+	);
+
+	expect(JSON.parse(feedback.textContent ?? "")).toMatchObject({
+		attackerId: scout.id,
+		targetId: guard.id,
+		outcome: "critical",
+	});
 });
 
 it("mira pelo painel e deixa explícito quando a explosão atinge a própria Batedora", async () => {

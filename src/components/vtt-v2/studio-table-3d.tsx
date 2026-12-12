@@ -128,6 +128,7 @@ type BoardState = {
 	turnTokenId?: string | null;
 	attackAim?: StudioAttackAim;
 	attackFeedback?: StudioAttackFeedback | null;
+	showAttackResult?: boolean;
 	areaTargetIds?: ReadonlySet<string>;
 	areaImpact?: (AreaImpact & { startedAt: number }) | null;
 	focusTurn?: { key: string; tokenId: string };
@@ -148,6 +149,9 @@ type BoardState = {
 	openChests?: readonly WallPoint[];
 	discoveryOpen?: boolean;
 };
+const ATTACK_MOTION_MS = 180;
+const ATTACK_RELEASE_MS = 74;
+
 type CameraPose = {
 	image: string;
 	overview: boolean;
@@ -518,30 +522,136 @@ function mountBoard(
 	let sharedTargetId: string | undefined;
 	let pendingAttackImpact: StudioAttackFeedback | undefined;
 
-	function playAttackImpact(feedback: StudioAttackFeedback, time: number) {
-		const { attackerId, targetId, outcome } = feedback;
+	let attackMotion:
+		| {
+				feedback: StudioAttackFeedback;
+				attacker: THREE.Group;
+				target: THREE.Group;
+				miniature: ReturnType<typeof miniatures.create>;
+				started: number;
+				restFacing: number;
+				turn: number;
+				released: boolean;
+		  }
+		| undefined;
+
+	function canShowAttack(
+		feedback: StudioAttackFeedback,
+		attacker: THREE.Group,
+		target: THREE.Group,
+	) {
+		return (
+			visible &&
+			current?.attackFeedback === feedback &&
+			tokens.get(feedback.attackerId) === attacker &&
+			tokens.get(feedback.targetId) === target &&
+			attacker.visible &&
+			target.visible &&
+			!turnPointCovered(attacker.position) &&
+			!turnPointCovered(target.position)
+		);
+	}
+
+	function playAttackImpact(
+		feedback: StudioAttackFeedback,
+		attacker: THREE.Group,
+		target: THREE.Group,
+		time: number,
+	) {
+		if (feedback.outcome === "targeted") return;
+		attackImpacts.strike(feedback.targetId, target, time, {
+			outcome: feedback.outcome,
+			attacker,
+			canShow: () => canShowAttack(feedback, attacker, target),
+		});
+	}
+
+	function stopAttackMotion() {
+		if (!attackMotion) return;
+		const { miniature, restFacing } = attackMotion;
+		miniatures.setAttackPose(miniature, restFacing, 0, 0);
+		attackMotion = undefined;
+		renderer.shadowMap.needsUpdate = true;
+	}
+
+	function beginAttackMotion(feedback: StudioAttackFeedback, time: number) {
+		stopAttackMotion();
+		const { attackerId, targetId } = feedback;
 		const attacker = tokens.get(attackerId);
 		const target = tokens.get(targetId);
 		if (
 			!attacker ||
 			!target ||
-			outcome === "targeted" ||
+			!canShowAttack(feedback, attacker, target) ||
 			!insideCamera(attackLabelPoint.copy(target.position).project(camera))
 		)
 			return;
-		attackImpacts.strike(targetId, target, time, {
-			outcome,
+
+		const miniature = appearance.get(attackerId);
+		const dx = target.position.x - attacker.position.x;
+		const dz = target.position.z - attacker.position.z;
+		if (
+			!miniature?.body.visible ||
+			miniature.prone >= 1 ||
+			motion.has(attackerId) ||
+			Math.hypot(dx, dz) < 0.0001 ||
+			!insideCamera(attackLabelPoint.copy(attacker.position).project(camera))
+		) {
+			playAttackImpact(feedback, attacker, target, time);
+			return;
+		}
+
+		const restFacing = miniature.body.rotation.y;
+		const angle = Math.atan2(dx, dz) - restFacing;
+		attackMotion = {
+			feedback,
 			attacker,
-			canShow: () =>
-				visible &&
-				current?.attackFeedback === feedback &&
-				tokens.get(attackerId) === attacker &&
-				tokens.get(targetId) === target &&
-				attacker.visible &&
-				target.visible &&
-				!turnPointCovered(attacker.position) &&
-				!turnPointCovered(target.position),
-		});
+			target,
+			miniature,
+			started: time,
+			restFacing,
+			turn: Math.atan2(Math.sin(angle), Math.cos(angle)),
+			released: false,
+		};
+	}
+
+	function tickAttackMotion(time: number) {
+		const pose = attackMotion;
+		if (!pose) return;
+		const { feedback, attacker, target, miniature } = pose;
+		if (!canShowAttack(feedback, attacker, target)) {
+			stopAttackMotion();
+			return;
+		}
+
+		const elapsed = time - pose.started;
+		if (elapsed > ATTACK_MOTION_MS + STUDIO_TOKEN_HIT_MS) {
+			stopAttackMotion();
+			return;
+		}
+		const walking = motion.has(feedback.attackerId);
+		if (!pose.released && (elapsed >= ATTACK_RELEASE_MS || walking)) {
+			pose.released = true;
+			playAttackImpact(feedback, attacker, target, time);
+		}
+		if (elapsed >= ATTACK_MOTION_MS || walking) {
+			stopAttackMotion();
+			return;
+		}
+
+		const advance = THREE.MathUtils.smoothstep(elapsed, 0, ATTACK_RELEASE_MS);
+		const settle =
+			1 -
+			THREE.MathUtils.smoothstep(elapsed, ATTACK_RELEASE_MS, ATTACK_MOTION_MS);
+		const windup =
+			elapsed < ATTACK_RELEASE_MS ? Math.sin(Math.PI * advance) : 0;
+		miniatures.setAttackPose(
+			miniature,
+			pose.restFacing + pose.turn * advance * settle,
+			windup,
+			advance * settle,
+		);
+		renderer.shadowMap.needsUpdate = true;
 	}
 
 	function paintAttackFeedback() {
@@ -569,7 +679,10 @@ function mountBoard(
 		attackLabelPoint.y += token.scale.y * 1.85;
 		attackLabelPoint.project(camera);
 		const onScreen = insideCamera(attackLabelPoint);
-		label.style.visibility = onScreen ? "visible" : "hidden";
+		const windingUp =
+			pendingAttackImpact === feedback ||
+			(attackMotion?.feedback === feedback && !attackMotion.released);
+		label.style.visibility = onScreen && !windingUp ? "visible" : "hidden";
 		if (onScreen && feedback.outcome === "targeted") {
 			const marker = appearance.get(feedback.targetId)?.target;
 			if (marker) {
@@ -747,6 +860,7 @@ function mountBoard(
 		const lidsMoved = furniture?.tick(time);
 		if (miniatures.tick(time) || moved || swinging.size || lidsMoved)
 			renderer.shadowMap.needsUpdate = true;
+		tickAttackMotion(time);
 		for (const [id, move] of motion) {
 			const progress = Math.min(
 				1,
@@ -821,7 +935,7 @@ function mountBoard(
 					feedback === current?.attackFeedback &&
 					time - feedback.started < STUDIO_CAMERA_FOCUS_MS + STUDIO_TOKEN_HIT_MS
 				)
-					playAttackImpact(feedback, time);
+					beginAttackMotion(feedback, time);
 			}
 			attackImpacts.tick(time);
 		}
@@ -835,6 +949,7 @@ function mountBoard(
 			vitals.impactAnimating ||
 			areaImpacts.animating ||
 			attackImpacts.animating ||
+			attackMotion ||
 			miniatures.animating ||
 			swinging.size ||
 			furniture?.animating ||
@@ -1290,7 +1405,7 @@ function mountBoard(
 		) {
 			// O efeito tem sua duração inteira depois que a câmera aproxima o alvo.
 			if (framedAttack && cameraPan.active) pendingAttackImpact = feedback;
-			else playAttackImpact(feedback, animationTime);
+			else beginAttackMotion(feedback, animationTime);
 		}
 
 		const cue = state.cue;
@@ -2118,7 +2233,7 @@ export default function StudioTable3D(state: BoardState) {
 					<VTTGraphicsMenu />
 				</fieldset>
 			)}
-			{state.attackFeedback && (
+			{state.attackFeedback && state.showAttackResult !== false && (
 				<VTTAttackResult
 					key={state.attackFeedback.started}
 					ref={attackLabel}

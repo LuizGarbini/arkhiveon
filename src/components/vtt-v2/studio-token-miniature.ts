@@ -165,6 +165,7 @@ export function mountStudioTokenMiniatures(host: HTMLElement) {
 			group,
 			body,
 			bones,
+			figure,
 			selected,
 			turn,
 			target,
@@ -251,6 +252,24 @@ export function mountStudioTokenMiniatures(host: HTMLElement) {
 			rightArm.rotation.x = step * 0.3;
 			token.body.rotation.x = strength * (0.075 + Math.abs(step) * 0.03);
 		},
+		setAttackPose(
+			token: Miniature,
+			facing: number,
+			windup: number,
+			release: number,
+		) {
+			const strength = 1 - token.prone;
+			const recoil = (release * 0.16 - windup * 0.055) * strength;
+			const swipe = (windup * 0.34 - release * 0.78) * strength;
+			const [, leftLeg, rightLeg, leftArm, rightArm] = token.bones;
+			const leftHanded = token.figure === "scout" || token.figure === "mystic";
+			leftLeg.rotation.x = recoil * 0.68;
+			rightLeg.rotation.x = -recoil * 0.68;
+			leftArm.rotation.x = leftHanded ? swipe : -release * 0.15 * strength;
+			rightArm.rotation.x = leftHanded ? -release * 0.15 * strength : swipe;
+			token.body.rotation.x = recoil;
+			token.body.rotation.y = facing;
+		},
 		remove(token: Miniature) {
 			moving.delete(token);
 			token.body.skeleton.dispose();
@@ -260,6 +279,7 @@ export function mountStudioTokenMiniatures(host: HTMLElement) {
 			const geometry = geometryFor(figure);
 			if (token.body.geometry === geometry) return false;
 			token.body.geometry = geometry;
+			token.figure = figure;
 			fitFigureBounds(token.body);
 			return true;
 		},
