@@ -281,6 +281,7 @@ import {
 } from "./use-vtt-token-clipboard";
 import { VTTAttackResult } from "./vtt-attack-result";
 import type { PassageActivate } from "./vtt-passage-arrival";
+import { VTTPlanAttacks } from "./vtt-plan-attacks";
 import { VTTPlanDiscoveries } from "./vtt-plan-discoveries";
 
 function readFullName(metadata: unknown): string {
@@ -530,6 +531,7 @@ export function VTTCanvas({
 	const { user } = useAuth();
 	const containerRef = useRef<HTMLDivElement | null>(null);
 	const appRef = useRef<Application | null>(null);
+	const pickingAttackTargetRef = useRef(false);
 	const placeMapMarkerRef = useRef<((point: WallPoint) => boolean) | null>(
 		null,
 	);
@@ -2450,12 +2452,18 @@ export function VTTCanvas({
 	]);
 
 	const attackFeedback = useVTTStore((state) => state.attackFeedback);
-	const attackFogPaths =
-		!isGM && sceneFogEnabled && attackFeedback ? fogPaths : null;
-	const attackFogCoverage = useMemo(
-		() => (attackFogPaths ? studioPaintedFogCoverage(attackFogPaths) : null),
-		[attackFogPaths],
+	const combatFogPaths =
+		!isGM &&
+		sceneFogEnabled &&
+		(attackFeedback || selectedTokenIds.length === 1)
+			? fogPaths
+			: null;
+	const planAttackFog = useMemo(
+		() => (combatFogPaths ? studioPaintedFogCoverage(combatFogPaths) : null),
+		[combatFogPaths],
 	);
+	const attackFogCoverage = attackFeedback ? planAttackFog : null;
+
 	useEffect(() => {
 		const app = appRef.current;
 		const label = attackLabelRef.current;
@@ -3308,6 +3316,7 @@ export function VTTCanvas({
 			)
 				return;
 			if (
+				pickingAttackTargetRef.current ||
 				placeMapMarkerRef.current?.(screenToWorld(event.clientX, event.clientY))
 			) {
 				event.preventDefault();
@@ -4572,6 +4581,40 @@ export function VTTCanvas({
 		addPlacedTemplate,
 	]);
 
+	const combatFogReady = useVTTStore(
+		(state) => state.fogLoadStatus === "ready",
+	);
+	const visibleCombatants = useMemo(
+		() => new Set(tokenVisibility.split("|")),
+		[tokenVisibility],
+	);
+
+	const selectedAttacker =
+		selectedTokenIds.length === 1 && activeTool === "select"
+			? tokens.find(({ id }) => id === selectedTokenIds[0])
+			: undefined;
+	const canSeeAttackToken = (token: VTTToken) =>
+		(isGM || (!token.isHidden && token.layer !== "gm")) &&
+		visibleCombatants.has(token.id) &&
+		(!planAttackFog ||
+			(combatFogReady &&
+				(!planAttackFog(token) ||
+					Boolean(
+						scene?.fogExploration && isSeenByAny(token, visionList, blockers),
+					))));
+	const canAttack =
+		scene &&
+		selectedAttacker &&
+		selectedAttacker.sceneId === scene.id &&
+		selectedAttacker.layer !== "map" &&
+		canSeeAttackToken(selectedAttacker) &&
+		canControlVTTToken(
+			selectedAttacker,
+			user?.id,
+			canManageTokens,
+			characterOwners,
+		);
+
 	return (
 		<div className="absolute inset-0 h-full w-full">
 			<div
@@ -4579,6 +4622,21 @@ export function VTTCanvas({
 				data-vtt-canvas=""
 				className="absolute inset-0 h-full w-full touch-none select-none overflow-hidden bg-background"
 			/>
+			{rendererReady && canAttack && scene && selectedAttacker && user?.id && (
+				<VTTPlanAttacks
+					key={`${scene.id}:${selectedAttacker.id}`}
+					scene={scene}
+					attacker={selectedAttacker}
+					tokens={tokens}
+					canSee={canSeeAttackToken}
+					walls={blockers}
+					boardRef={containerRef}
+					pickingTargetRef={pickingAttackTargetRef}
+					userId={user.id}
+					characterOwners={characterOwners}
+				/>
+			)}
+
 			{attackFeedback && (
 				<VTTAttackResult
 					key={attackFeedback.started}
