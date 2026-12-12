@@ -1,17 +1,38 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import {
+	lazy,
+	Suspense,
+	useCallback,
+	useEffect,
+	useRef,
+	useState,
+} from "react";
 import {
 	type DiceAnimationScope,
 	type LiveTableDice,
 	watchLiveTableDice,
 } from "@/lib/vtt/live-table-dice";
 import { useRollStore } from "@/lib/vtt/roll-store";
+import { useVTTStore } from "@/lib/vtt/vtt-store";
 
 const DiceTray = lazy(() => import("@/components/vtt-v2/studio-dice-tray"));
 const MAX_ANIMATIONS = 4;
 
 export function VTTLiveDice({ campaignId, sceneId, isGM }: DiceAnimationScope) {
 	const [queue, setQueue] = useState<LiveTableDice[]>([]);
-	const close = useCallback(() => setQueue((current) => current.slice(1)), []);
+	const settled = useRef<string | null>(null);
+	const roll = queue[0];
+	const settle = useCallback(() => {
+		if (!roll?.attackFeedback || settled.current === roll.id) return;
+		settled.current = roll.id;
+		const { sceneId, ...feedback } = roll.attackFeedback;
+		useVTTStore.getState().showAttackFeedback(sceneId, feedback);
+	}, [roll]);
+	const close = useCallback(() => {
+		settle();
+		setQueue((current) =>
+			current[0]?.id === roll?.id ? current.slice(1) : current,
+		);
+	}, [roll, settle]);
 
 	useEffect(() => {
 		const observe = watchLiveTableDice({ campaignId, sceneId, isGM });
@@ -36,7 +57,6 @@ export function VTTLiveDice({ campaignId, sceneId, isGM }: DiceAnimationScope) {
 		});
 	}, [campaignId, sceneId, isGM]);
 
-	const roll = queue[0];
 	if (!roll) return null;
 	return (
 		<Suspense>
@@ -46,6 +66,7 @@ export function VTTLiveDice({ campaignId, sceneId, isGM }: DiceAnimationScope) {
 				total={roll.total}
 				seed={roll.seed}
 				onClose={close}
+				onSettle={settle}
 				viewportControls
 				secret={roll.secret}
 			/>

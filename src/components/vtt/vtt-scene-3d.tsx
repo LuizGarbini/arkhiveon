@@ -17,10 +17,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { showToast } from "@/components/ui/toast";
 import type { StudioArea } from "@/components/vtt-v2/studio-areas";
-import type {
-	StudioAttackFeedback,
-	StudioAttackOutcome,
-} from "@/components/vtt-v2/studio-attack-aim";
+import type { StudioAttackOutcome } from "@/components/vtt-v2/studio-attack-aim";
 import type { StudioCameraMode } from "@/components/vtt-v2/studio-camera-angle";
 import { studioPaintedFogCoverage } from "@/components/vtt-v2/studio-fog-mask";
 import type { StudioMovePreview } from "@/components/vtt-v2/studio-move-preview";
@@ -297,16 +294,12 @@ export function VTTScene3D({
 		targetId: string | null;
 		phase: "panel" | "map";
 	} | null>(null);
-	const [attackFeedback, setAttackFeedback] =
-		useState<StudioAttackFeedback | null>(null);
+	const attackFeedback = useVTTStore((state) => state.attackFeedback);
 	useEffect(() => {
 		if (!attackFeedback) return;
 		const timer = window.setTimeout(
-			() =>
-				setAttackFeedback((current) =>
-					current === attackFeedback ? null : current,
-				),
-			1900,
+			() => useVTTStore.getState().clearAttackFeedback(attackFeedback),
+			Math.max(0, 1900 - (performance.now() - attackFeedback.started)),
 		);
 		return () => window.clearTimeout(timer);
 	}, [attackFeedback]);
@@ -1127,7 +1120,11 @@ export function VTTScene3D({
 			)
 		)
 			return;
-		setAttackFeedback({ targetId, outcome, started: performance.now() });
+		board.showAttackFeedback(scene.id, {
+			attackerId: attacker.id,
+			targetId,
+			outcome,
+		});
 	}
 
 	function locateBoardToken(id: string) {
@@ -1602,7 +1599,9 @@ export function VTTScene3D({
 					attackAim={attackAim}
 					attackFeedback={
 						!previewing &&
-						displayTokens.some(({ id }) => id === attackFeedback?.targetId)
+						attackFeedback &&
+						displayTokens.some(({ id }) => id === attackFeedback.attackerId) &&
+						displayTokens.some(({ id }) => id === attackFeedback.targetId)
 							? attackFeedback
 							: null
 					}

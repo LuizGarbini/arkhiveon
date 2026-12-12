@@ -1,5 +1,5 @@
 import { studioDiceForTray } from "@/components/vtt-v2/studio-dice-model";
-import { tryParseDiceFormula } from "./dice";
+import { diceTotal, tryParseDiceFormula } from "./dice";
 import type {
 	FeedSnapshot,
 	FeedStatus,
@@ -30,11 +30,20 @@ function prepareAnimation(entry: TableFeedEntry, result: TableRollResult) {
 			if (!Number.isInteger(face) || face < 1 || face > faces) return null;
 		}
 	}
-	if (
-		rolls.reduce((total, face) => total + face, parsed.modifier) !==
-		result.total
-	)
-		return null;
+	if (diceTotal(parsed, rolls) !== result.total) return null;
+	const natural = result.total - parsed.modifier;
+	const outcome =
+		parsed.faces === 20 && (parsed.count === 1 || parsed.keep)
+			? natural === 20
+				? ("critical" as const)
+				: natural === 1
+					? ("miss" as const)
+					: undefined
+			: undefined;
+	const attackFeedback =
+		outcome && result.attackCheck && entry.sceneId && !entry.isSecret
+			? { ...result.attackCheck, sceneId: entry.sceneId, outcome }
+			: undefined;
 	const dice = studioDiceForTray({ formula: parsed.formula, values: rolls });
 	if (!dice?.length) return null;
 	// A mesma jogada recebe a mesma semente em todos os navegadores.
@@ -47,6 +56,7 @@ function prepareAnimation(entry: TableFeedEntry, result: TableRollResult) {
 		dice,
 		seed: seed >>> 0,
 		secret: entry.isSecret,
+		...(attackFeedback && { attackFeedback }),
 	};
 }
 

@@ -9,6 +9,7 @@ export type StudioAttackAim = {
 export type StudioAttackOutcome = "hit" | "miss" | "critical";
 
 export type StudioAttackFeedback = {
+	attackerId: string;
 	targetId: string;
 	outcome: StudioAttackOutcome;
 	started: number;

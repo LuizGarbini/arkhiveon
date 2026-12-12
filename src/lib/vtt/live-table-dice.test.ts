@@ -80,6 +80,39 @@ describe("animação dos dados no feed da campanha", () => {
 		expect(observe(complete, now)).toEqual([]);
 	});
 
+	it("usa o d20 mantido e associa o crítico público a um alvo uma única vez", () => {
+		const observe = watchLiveTableDice(scope);
+		observe(snapshot([]), now);
+		const formula = "2d20kh1+5";
+		const check = {
+			...result("attack", [3, 20], 25),
+			details: { formula, count: 2, faces: 20, modifier: 5, rolls: [3, 20] },
+			attackCheck: { attackerId: "scout", targetId: "guardian" },
+		};
+		const live = snapshot([entry("attack", { formula })], [check]);
+		expect(observe(live, now)).toEqual([
+			expect.objectContaining({
+				total: 25,
+				attackFeedback: {
+					sceneId: "scene",
+					attackerId: "scout",
+					targetId: "guardian",
+					outcome: "critical",
+				},
+			}),
+		]);
+		expect(observe(live, now)).toEqual([]);
+
+		const gm = watchLiveTableDice({ ...scope, isGM: true });
+		gm(snapshot([]), now);
+		const secret = gm(
+			snapshot([entry("attack", { isSecret: true })], [check]),
+			now,
+		);
+		expect(secret).toHaveLength(1);
+		expect(secret[0].attackFeedback).toBeUndefined();
+	});
+
 	it("mantém o mesmo resultado visual para mestre e jogador e só mostra o segredo ao mestre", () => {
 		const gm = watchLiveTableDice({ ...scope, isGM: true });
 		const player = watchLiveTableDice(scope);

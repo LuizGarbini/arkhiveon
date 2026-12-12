@@ -97,11 +97,20 @@ export function mapRollResult(value: unknown): TableRollResult | null {
 		return null;
 	const details = mapDetails(row.details);
 	if (!details) return null;
-	const attack = asRecord(asRecord(row.details)?.attack_damage);
+	const metadata = asRecord(row.details);
+	const attack = asRecord(metadata?.attack_damage);
+	const check = asRecord(metadata?.attack_check);
 	return {
 		rollId: row.roll_id,
 		total: row.total,
 		details,
+		...(typeof check?.attacker_id === "string" &&
+			typeof check.target_id === "string" && {
+				attackCheck: {
+					attackerId: check.attacker_id,
+					targetId: check.target_id,
+				},
+			}),
 		...(typeof attack?.target_id === "string" && {
 			attackDamage: {
 				targetId: attack.target_id,
@@ -373,8 +382,15 @@ export async function rollOnTable(input: {
 	/** Rótulo do cartão no chat ("Força", "Ataque"); até 80 caracteres. */
 	label?: string | null;
 	targetedDamage?: { sceneId: string; attackerId: string; targetId: string };
+	targetedAttack?: { sceneId: string; attackerId: string; targetId: string };
 }): Promise<
-	| { ok: true; total: number; rollId: string; secret: boolean }
+	| {
+			ok: true;
+			total: number;
+			rollId: string;
+			secret: boolean;
+			sharedAttack?: true;
+	  }
 	| { ok: false; message: string }
 > {
 	const parsed = tryParseDiceFormula(input.formula);
@@ -397,15 +413,23 @@ export async function rollOnTable(input: {
 		p_label: input.label?.trim().slice(0, 80) || null,
 		p_character_id: input.characterId,
 	};
-	const targeted = input.targetedDamage;
-	const { data, error } = targeted
-		? await client.rpc("roll_vtt_targeted_damage", {
-				...args,
-				p_scene_id: targeted.sceneId,
-				p_attacker_id: targeted.attackerId,
-				p_target_id: targeted.targetId,
-			})
+	const targeted = input.targetedDamage ?? input.targetedAttack;
+	let sharedAttack = Boolean(input.targetedAttack && !input.targetedDamage);
+	let { data, error } = targeted
+		? await client.rpc(
+				sharedAttack ? "roll_vtt_targeted_attack" : "roll_vtt_targeted_damage",
+				{
+					...args,
+					p_scene_id: targeted.sceneId,
+					p_attacker_id: targeted.attackerId,
+					p_target_id: targeted.targetId,
+				},
+			)
 		: await client.rpc("roll_dice", args);
+	if (sharedAttack && error?.code === "PGRST202") {
+		sharedAttack = false;
+		({ data, error } = await client.rpc("roll_dice", args));
+	}
 	if (error) {
 		return { ok: false, message: error.message || "Não foi possível rolar." };
 	}
@@ -422,8 +446,11 @@ export async function rollOnTable(input: {
 		useRollStore.getState().setResult({
 			rollId: rolled.id,
 			total: rolled.total,
-			...(targeted && {
-				attackDamage: { targetId: targeted.targetId, applied: false },
+			...(input.targetedDamage && {
+				attackDamage: {
+					targetId: input.targetedDamage.targetId,
+					applied: false,
+				},
 			}),
 			details: {
 				formula: rolled.formula,
@@ -443,6 +470,7 @@ export async function rollOnTable(input: {
 		total: rolled.total,
 		rollId: rolled.id,
 		secret: rolled.isSecret,
+		...(sharedAttack && !rolled.isSecret && { sharedAttack: true as const }),
 	};
 }
 

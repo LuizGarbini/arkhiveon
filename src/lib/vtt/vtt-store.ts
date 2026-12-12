@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { StudioAttackFeedback } from "@/components/vtt-v2/studio-attack-aim";
 import type { AreaImpact } from "./area-impact";
 import {
 	CURSOR_PALETTE,
@@ -198,6 +199,12 @@ interface VTTState {
 	activeMeasurement: VTTRulerMeasurement | null;
 	activePings: ActivePing[];
 	areaImpact: (AreaImpact & { startedAt: number }) | null;
+	attackFeedback: StudioAttackFeedback | null;
+	showAttackFeedback: (
+		sceneId: string,
+		feedback: Omit<StudioAttackFeedback, "started">,
+	) => void;
+	clearAttackFeedback: (current: StudioAttackFeedback) => void;
 	seenAreaImpacts: string[];
 	showAreaImpact: (impact: AreaImpact) => void;
 
@@ -456,6 +463,7 @@ const emptySceneContents = () => ({
 	activePings: [],
 	pingAdmission: initialPingAdmission(),
 	areaImpact: null,
+	attackFeedback: null,
 	seenAreaImpacts: [] as string[],
 	placedTemplates: [],
 	previewTemplate: null,
@@ -534,6 +542,7 @@ export const useVTTStore = create<VTTState>((set, get) => ({
 	pingPicker: null,
 	pingAdmission: initialPingAdmission(),
 	areaImpact: null,
+	attackFeedback: null,
 	seenAreaImpacts: [] as string[],
 
 	showGridSettings: false,
@@ -1121,6 +1130,17 @@ export const useVTTStore = create<VTTState>((set, get) => ({
 						areaImpact: { ...impact, startedAt: performance.now() },
 						seenAreaImpacts: [...state.seenAreaImpacts.slice(-31), impact.id],
 					},
+		),
+
+	showAttackFeedback: (sceneId, feedback) =>
+		set((state) =>
+			state.activeSceneId === sceneId
+				? { attackFeedback: { ...feedback, started: performance.now() } }
+				: state,
+		),
+	clearAttackFeedback: (current) =>
+		set((state) =>
+			state.attackFeedback === current ? { attackFeedback: null } : state,
 		),
 
 	addPing: (ping, now = Date.now()) => {

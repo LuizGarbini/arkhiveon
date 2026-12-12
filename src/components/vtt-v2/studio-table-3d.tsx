@@ -504,7 +504,13 @@ function mountBoard(
 		const label = attackLabel.current;
 		if (!label || !current?.attackFeedback) return;
 		const token = tokens.get(current.attackFeedback.targetId);
-		if (!token?.visible || turnPointCovered(token.position)) {
+		const attacker = tokens.get(current.attackFeedback.attackerId);
+		if (
+			!token?.visible ||
+			!attacker?.visible ||
+			turnPointCovered(token.position) ||
+			turnPointCovered(attacker.position)
+		) {
 			label.style.visibility = "hidden";
 			return;
 		}

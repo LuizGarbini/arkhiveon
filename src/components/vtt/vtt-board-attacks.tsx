@@ -233,7 +233,12 @@ function BoardAttackPanel({
 
 		setError(null);
 		setResult(null);
-		const show = (total: number, scope: string, rollId?: string) => {
+		const show = (
+			total: number,
+			scope: string,
+			rollId?: string,
+			sharedAttack = false,
+		) => {
 			const natural =
 				kind === "attack" &&
 				usesD20Crits &&
@@ -279,7 +284,8 @@ function BoardAttackPanel({
 							: assessed
 								? "hit"
 								: undefined;
-				if (outcome) targeting?.onResolved?.(liveTarget.id, outcome);
+				if (outcome && (!sharedAttack || (natural !== 1 && natural !== 20)))
+					targeting?.onResolved?.(liveTarget.id, outcome);
 			}
 			setResult({
 				defense: assessed,
@@ -331,6 +337,21 @@ function BoardAttackPanel({
 							targetId: liveTarget.id,
 						},
 					}),
+				...(!damage &&
+				usesD20Crits &&
+				!secret &&
+				!targeting?.obstructed &&
+				liveTarget &&
+				parsed.faces === 20 &&
+				(parsed.count === 1 || parsed.keep)
+					? {
+							targetedAttack: {
+								sceneId: scene.id,
+								attackerId: live.id,
+								targetId: liveTarget.id,
+							},
+						}
+					: {}),
 				// A entrada pública ainda tem rótulo, mesmo quando a jogada é secreta.
 				label: secret
 					? undefined
@@ -344,6 +365,7 @@ function BoardAttackPanel({
 					rolled.total,
 					rolled.secret ? "Segredo do mestre" : "No histórico da mesa",
 					damage && liveTarget ? rolled.rollId : undefined,
+					rolled.sharedAttack,
 				);
 			else setError(unconfirmedRoll);
 		} catch {

@@ -240,7 +240,11 @@ describe("feed da mesa", () => {
 		});
 		try {
 			db.sessionId = "s1";
-			useVTTStore.setState({ isGM: false });
+			useVTTStore.setState({
+				isGM: false,
+				activeSceneId: "scene-1",
+				attackFeedback: null,
+			});
 			render(
 				<>
 					<VTTFeedPanel />
@@ -251,13 +255,14 @@ describe("feed da mesa", () => {
 			db.results = [
 				{
 					roll_id: publicRoll.id,
-					total: 11,
+					total: 22,
 					details: {
 						formula: "1d20+2",
 						count: 1,
 						faces: 20,
 						modifier: 2,
-						rolls: [9],
+						rolls: [20],
+						attack_check: { attacker_id: "scout", target_id: "guardian" },
 					},
 				},
 			];
@@ -267,10 +272,15 @@ describe("feed da mesa", () => {
 					new: { ...publicRoll, created_at: new Date().toISOString() },
 				});
 			});
-			expect(await screen.findByText("Resultado: 11")).toBeTruthy();
+			expect(await screen.findByText("Resultado: 22")).toBeTruthy();
+			expect(useVTTStore.getState().attackFeedback).toMatchObject({
+				attackerId: "scout",
+				targetId: "guardian",
+				outcome: "critical",
+			});
 			fireEvent.click(screen.getByRole("button", { name: "Fechar rolagem" }));
-			expect(screen.queryByText("Resultado: 11")).toBeNull();
-			expect(screen.getByText("11")).toBeTruthy();
+			expect(screen.queryByText("Resultado: 22")).toBeNull();
+			expect(screen.getByText("22")).toBeTruthy();
 		} finally {
 			visible.mockRestore();
 			window.matchMedia = originalMatchMedia;

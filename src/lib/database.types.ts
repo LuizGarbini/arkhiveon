@@ -2349,6 +2349,19 @@ export type Database = {
 				};
 				Returns: Json;
 			};
+			roll_vtt_targeted_attack: {
+				Args: {
+					p_campaign_id: string;
+					p_scene_id: string;
+					p_attacker_id: string;
+					p_target_id: string;
+					p_formula: string;
+					p_label: string | null;
+					p_secret: boolean;
+					p_character_id?: string | null;
+				};
+				Returns: Json;
+			};
 			roll_vtt_targeted_damage: {
 				Args: {
 					p_campaign_id: string;
