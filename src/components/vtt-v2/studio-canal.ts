@@ -2,6 +2,8 @@ import { harborRandom } from "./harbor-layout";
 import { EFFECTS } from "./scene-preview";
 import { ASSETS, type AssetId } from "./studio-assets";
 import type { DungeonRoomCount } from "./studio-dungeon";
+import { createHouseDraft } from "./studio-house";
+import { createInnDraft } from "./studio-inn";
 import {
 	type Cell,
 	defaultLayers,
@@ -27,6 +29,47 @@ export function createCanalDraft(
 	count: DungeonRoomCount,
 	seed: number,
 ): StudioMap {
+	return createCanalPlan(count, seed).map;
+}
+
+export function createCanalDistrict(
+	count: DungeonRoomCount,
+	seed: number,
+	id: string,
+) {
+	const { map, entries } = createCanalPlan(count, seed);
+	const doors: NonNullable<StudioMap["doors"]> = [];
+	const interiors = entries.map(({ point, name, inn }, index) => {
+		const variation = (seed + Math.imul(index + 1, 0x9e3779b9)) >>> 0;
+		const draft = inn
+			? createInnDraft(4, variation)
+			: createHouseDraft(4, variation);
+		const interiorId = [id, "interior", index].join("-");
+		doors.push({
+			id: [interiorId, "entrar"].join("-"),
+			label: `Entrar: ${name}`,
+			point,
+			target: { mapId: interiorId },
+		});
+		return {
+			...draft,
+			id: interiorId,
+			name,
+			locationGroup: id,
+			doors: [
+				{
+					id: [interiorId, "sair"].join("-"),
+					label: "Voltar ao bairro",
+					point: draft.token,
+					target: { mapId: id },
+				},
+			],
+		};
+	});
+	return { map: { ...map, id, locationGroup: id, doors }, interiors };
+}
+
+function createCanalPlan(count: DungeonRoomCount, seed: number) {
 	const random = harborRandom(seed);
 	const range = (limit: number) => Math.floor(random() * limit);
 	const waterLeft = 16 + range(2);
@@ -73,6 +116,13 @@ export function createCanalDraft(
 	}
 
 	const rooms: { center: Cell; purpose: RoomFurnishing }[] = [];
+	const entries: { point: StudioMap["token"]; name: string; inn: boolean }[] =
+		[];
+	const westInteriors = [
+		"Estalagem das Duas Pontes",
+		"Casa da Ponte Velha",
+		"Casa dos Barqueiros",
+	];
 	for (const margin of [-1, 1]) {
 		const bank = margin < 0 ? leftBank : rightBank;
 		const purposes = margin < 0 ? westRooms : eastRooms;
@@ -98,6 +148,13 @@ export function createCanalDraft(
 			tiles[`${frontage},${entrance}`] = "door";
 			tiles[`${frontage},${bottom - 1}`] = "window";
 			tiles[`${rear},${top + 2}`] = "window";
+			if (margin < 0 && index < westInteriors.length) {
+				entries.push({
+					point: normalized(frontage - margin, entrance),
+					name: westInteriors[index],
+					inn: index === 0,
+				});
+			}
 			rooms.push({
 				center: { col: Math.floor((left + right) / 2), row: entrance },
 				purpose: purposes[index],
@@ -158,5 +215,5 @@ export function createCanalDraft(
 			});
 		}
 	}
-	return map;
+	return { map, entries };
 }

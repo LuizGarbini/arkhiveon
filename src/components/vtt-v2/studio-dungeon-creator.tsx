@@ -9,6 +9,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { MapThumbnail } from "./map-canvas";
+import { createCanalDistrict } from "./studio-canal";
 import {
 	createCryptLevels,
 	createDungeonDraft,
@@ -68,13 +69,16 @@ export function DungeonCreator({
 	const sizeId = useId();
 	const levelsId = useId();
 	const layoutDescriptionId = useId();
+	const interiorsId = useId();
 	const [theme, setTheme] = useState<DungeonTheme>("crypt");
 	const [size, setSize] = useState<DungeonRoomCount>(6);
 	const [layout, setLayout] = useState<DungeonLayout>("exploration");
+	const [includeInteriors, setIncludeInteriors] = useState(true);
 	const [twoLevels, setTwoLevels] = useState(false);
 	const [lowerPreview, setLowerPreview] = useState(false);
 	const configurableLayout = theme === "crypt" || theme === "keep";
 	const connected = theme === "crypt" && twoLevels;
+	const canalInteriors = theme === "canal" && includeInteriors;
 	const sizes =
 		theme === "canal" ? blockSizes : theme === "house" ? houseSizes : roomSizes;
 	const [seed, setSeed] = useState(() =>
@@ -90,6 +94,11 @@ export function DungeonCreator({
 	const map = levels[connected && lowerPreview ? 1 : 0];
 
 	function openGeneratedMap() {
+		if (canalInteriors) {
+			const district = createCanalDistrict(size, seed, crypto.randomUUID());
+			onOpen(district.map, district.interiors);
+			return;
+		}
 		if (!connected) {
 			onOpen({ ...map, id: crypto.randomUUID() });
 			return;
@@ -192,6 +201,21 @@ export function DungeonCreator({
 					</p>
 				</fieldset>
 			)}
+			{theme === "canal" && (
+				<label
+					id={`${interiorsId}-label`}
+					htmlFor={interiorsId}
+					className="flex min-h-11 cursor-pointer items-center gap-3 text-sm"
+				>
+					<Checkbox
+						id={interiorsId}
+						aria-labelledby={`${interiorsId}-label`}
+						checked={includeInteriors}
+						onCheckedChange={setIncludeInteriors}
+					/>
+					Incluir interiores conectados
+				</label>
+			)}
 			{theme === "crypt" && (
 				<label
 					id={`${levelsId}-label`}
@@ -251,7 +275,11 @@ export function DungeonCreator({
 					Outra variação
 				</Button>
 				<Button type="button" size="touch" onClick={openGeneratedMap}>
-					{connected ? "Abrir os dois andares" : "Abrir no editor"}
+					{connected
+						? "Abrir os dois andares"
+						: canalInteriors
+							? "Abrir bairro e interiores"
+							: "Abrir no editor"}
 				</Button>
 			</div>
 		</div>

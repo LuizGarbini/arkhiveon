@@ -10,6 +10,7 @@ import {
 	sendStudioMap,
 	sendStudioTable,
 } from "./studio-campaign-export";
+import { createCanalDistrict } from "./studio-canal";
 import { createCryptLevels } from "./studio-dungeon";
 import { makeMap, makeProp } from "./studio-model";
 import { createTavernTable } from "./studio-table-model";
@@ -509,4 +510,40 @@ it("prepara os dois encontros da aventura em um rascunho e configura a chegada d
 	expect(navigate).toHaveBeenCalledWith(
 		`/campaigns/campaign/vtt?studio=${root.id}`,
 	);
+});
+
+it("publica um bairro com todos os interiores e as entradas de ida e volta", async () => {
+	vi.stubGlobal("window", { location: { assign: vi.fn() } });
+	vi.mocked(renderStaticMap).mockResolvedValue({
+		width: 640,
+		height: 480,
+		toBlob: (save: (image: Blob) => void) => save(new Blob(["map"])),
+	} as HTMLCanvasElement);
+	const { map, interiors } = createCanalDistrict(6, 249, "bairro");
+	await sendStudioMap("campaign", map, interiors);
+	const [saved] = storage.save.mock.calls[0];
+	expect(saved.linked.map(({ name }: { name: string }) => name)).toEqual(
+		interiors.map(({ name }) => name),
+	);
+	expect(saved.passages).toHaveLength(interiors.length * 2);
+	for (const [index, interior] of interiors.entries()) {
+		const entry = map.doors?.[index];
+		const exit = interior.doors?.[0];
+		expect(saved.passages).toContainEqual(
+			expect.objectContaining({
+				scene_id: saved.id,
+				destination_scene_id: saved.linked[index].id,
+				x_ratio: entry?.point.x,
+				y_ratio: entry?.point.y,
+			}),
+		);
+		expect(saved.passages).toContainEqual(
+			expect.objectContaining({
+				scene_id: saved.linked[index].id,
+				destination_scene_id: saved.id,
+				x_ratio: exit?.point.x,
+				y_ratio: exit?.point.y,
+			}),
+		);
+	}
 });

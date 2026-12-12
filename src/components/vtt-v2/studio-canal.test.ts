@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { STUDIO_WATER_SCALE } from "@/lib/vtt/studio-water";
 import { studioMapWalls } from "./studio-campaign-geometry";
+import { createCanalDistrict } from "./studio-canal";
 import { createDungeonDraft, DUNGEON_ROOM_COUNTS } from "./studio-dungeon";
 import { dungeonDirections } from "./studio-dungeon-layout";
 import { studioFurnitureItems } from "./studio-furniture-layout";
@@ -12,6 +13,7 @@ import {
 	type StudioMap,
 	tileAt,
 } from "./studio-model";
+import { resolveStudioPassage } from "./studio-passage-destination";
 
 function reachable(map: StudioMap, closed: ReadonlySet<string>) {
 	const start = tileAt(map.token, map);
@@ -83,3 +85,39 @@ it("varia a planta e posiciona os barcos na água, longe das pontes", () => {
 		expect(map.tiles[`${col},${row}`]).toBe("water");
 	}
 });
+
+it.each(DUNGEON_ROOM_COUNTS)(
+	"liga os interiores do bairro de %s construções por passagens recíprocas",
+	(count) => {
+		for (const seed of [1, 249, 49_609, 888_109]) {
+			const { map, interiors } = createCanalDistrict(count, seed, "bairro");
+			const maps = [map, ...interiors];
+			const reachableStreet = reachable(map, new Set());
+			expect(map.tiles).toEqual(createDungeonDraft("canal", count, seed).tiles);
+			expect(interiors).toHaveLength(Math.min(3, count / 2));
+			expect(new Set(maps.map(({ id }) => id)).size).toBe(maps.length);
+			for (const [index, interior] of interiors.entries()) {
+				const entry = map.doors?.[index];
+				const exit = interior.doors?.[0];
+				if (!entry || !exit) throw new Error("Passagem incompleta");
+				const street = tileAt(entry.point, map);
+				const cell = tileAt(exit.point, interior);
+				expect(reachableStreet.has([street.col, street.row].join(","))).toBe(
+					true,
+				);
+				expect(map.tiles[[street.col, street.row].join(",")]).toBe("pavers");
+				expect(interior.tiles[[cell.col, cell.row].join(",")]).toBe("wood");
+				expect(resolveStudioPassage(map, entry, maps)).toEqual({
+					destination: interior,
+					entrance: exit.point,
+					changed: false,
+				});
+				expect(resolveStudioPassage(interior, exit, maps)).toEqual({
+					destination: map,
+					entrance: entry.point,
+					changed: false,
+				});
+			}
+		}
+	},
+);
