@@ -69,6 +69,7 @@ export const ROOM_BROADCAST_EVENTS = [
 	"fog_update",
 	"template_move",
 	"area_impact",
+	"token_visibility_changed",
 ] as const;
 
 export type RoomBroadcastEvent = (typeof ROOM_BROADCAST_EVENTS)[number];
@@ -165,6 +166,9 @@ export const roomMessages = {
 	fogPaths(paths: VTTFogPath[]) {
 		return message("fog_update", { paths });
 	},
+	tokenVisibilityChanged() {
+		return message("token_visibility_changed", {});
+	},
 	areaImpact(impact: AreaImpact) {
 		return message("area_impact", impact);
 	},
@@ -206,6 +210,7 @@ export interface RoomInboundContext {
 		memberships: readonly TemplateMembership[];
 	};
 	readScreen: () => { width: number; height: number };
+	refreshTokens?: () => void;
 	pointOnScreen?: (point: { x: number; y: number }) => boolean | undefined;
 	playPing: (now: number, kind: PingKind | undefined) => void;
 	pullCamera: (
@@ -418,6 +423,9 @@ export const roomBroadcastHandlers: {
 			ctx.actions.addFogPath(data.path);
 		}
 	},
+	token_visibility_changed(ctx) {
+		if (!stale(ctx)) ctx.refreshTokens?.();
+	},
 	area_impact(ctx, envelope) {
 		if (stale(ctx)) return;
 		const impact = readAreaImpact(envelope.payload);
@@ -541,7 +549,8 @@ export function routeOutbound(
 	if (
 		event === "fog_update" ||
 		event === "explored_reset" ||
-		event === "area_impact"
+		event === "area_impact" ||
+		event === "token_visibility_changed"
 	)
 		return "gm";
 	if (event === "ping") {

@@ -71,6 +71,7 @@ export const GM_TOPIC_ONLY_EVENTS = new Set([
 	"fog_update",
 	"explored_reset",
 	"area_impact",
+	"token_visibility_changed",
 ]);
 
 export type InboundDecision =

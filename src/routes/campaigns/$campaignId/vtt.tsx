@@ -1157,6 +1157,7 @@ function VTTSession() {
 			explored: useExploredStore.getState,
 			roleSource: () => templateRoleRef.current,
 			readScreen: readVttCanvasScreen,
+			refreshTokens: () => void fetchTokens(activeSceneId, true),
 			pointOnScreen: (point: { x: number; y: number }) =>
 				camera3D.current?.pointOnScreen(point),
 			playPing: playPingAudio,
@@ -1267,6 +1268,7 @@ function VTTSession() {
 		addFogPath,
 		setFogPaths,
 		setRemoteTemplate,
+		fetchTokens,
 	]);
 
 	// Update user presence when color changes without tearing down the room channel
@@ -2402,6 +2404,17 @@ function VTTSession() {
 				}
 			}
 			if (error || !data) throw error || new Error("Token não atualizado");
+			if (
+				canManageTokens &&
+				(dbUpdates.is_hidden !== undefined || dbUpdates.layer !== undefined) &&
+				sessionGenerationRef.current === sessionGeneration &&
+				useVTTStore.getState().activeSceneId === activeSceneId
+			) {
+				// Players no longer qualify for the row event when a token is hidden.
+				// Send no token data: receivers re-read only what their role can see.
+				roomChannelRef.current?.send(roomMessages.tokenVisibilityChanged());
+			}
+
 			if (
 				sessionGenerationRef.current === sessionGeneration &&
 				tokenMutationRef.current.get(tokenId) === mutationId &&

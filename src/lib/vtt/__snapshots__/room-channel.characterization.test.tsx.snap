@@ -1818,6 +1818,10 @@ exports[`canal da sala: tópico, config, handlers, presença e o que é enviado 
       "event": "area_impact",
       "type": "broadcast",
     },
+    {
+      "event": "token_visibility_changed",
+      "type": "broadcast",
+    },
   ],
   "roomChannels": 6,
   "sentByTopic": {

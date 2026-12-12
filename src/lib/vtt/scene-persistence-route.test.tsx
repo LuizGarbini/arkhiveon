@@ -62,6 +62,9 @@ const mock = vi.hoisted(() => ({
 	receiveScene: null as ((payload: unknown) => void) | null,
 	receiveToken: null as ((payload: unknown) => void) | null,
 	tokenStatus: null as ((status: string) => void) | null,
+	tokenVisibility: null as ((payload: unknown) => void) | null,
+	tokenVisibilitySent: vi.fn(),
+	tokenUpdate: vi.fn(),
 }));
 vi.mock("@tanstack/react-router", () => ({
 	createFileRoute: () => (options: unknown) => options,
@@ -204,7 +207,20 @@ vi.mock("@/components/vtt/vtt-template-controls", () => ({
 	VTTTemplateControls: () => null,
 }));
 vi.mock("@/components/vtt/vtt-token-menu", () => ({
-	VTTTokenMenu: () => null,
+	VTTTokenMenu: ({
+		token,
+		onUpdateToken,
+	}: Parameters<
+		typeof import("@/components/vtt/vtt-token-menu").VTTTokenMenu
+	>[0]) =>
+		token ? (
+			<button
+				type="button"
+				onClick={() => void onUpdateToken(token.id, { isHidden: true })}
+			>
+				Ocultar miniatura
+			</button>
+		) : null,
 }));
 vi.mock("@/components/vtt/vtt-toolbar", () => ({ VTTToolbar: () => null }));
 function row(id: string) {
@@ -298,6 +314,8 @@ vi.mock("@/lib/supabase", () => ({
 									error: null,
 								}),
 				single: async () => {
+					if (table === "vtt_tokens" && patch)
+						return mock.tokenUpdate(patch, filters);
 					if (table === "vtt_scene_folders") {
 						const id = String(patch?.id ?? filters.id);
 						if (patch && mock.studioFolders.has(id))
@@ -358,6 +376,12 @@ vi.mock("@/lib/supabase", () => ({
 						name?.endsWith(":gm")
 					)
 						mock.receiveMasterPing = receive;
+					if (
+						event === "broadcast" &&
+						filter.event === "token_visibility_changed" &&
+						name?.endsWith(":gm")
+					)
+						mock.tokenVisibility = receive;
 					if (event === "postgres_changes" && filter.table === "vtt_scenes")
 						mock.receiveScene = receive;
 					if (event === "postgres_changes" && filter.table === "vtt_tokens")
@@ -373,6 +397,8 @@ vi.mock("@/lib/supabase", () => ({
 				untrack: vi.fn(),
 				send: (value: { event?: string }) => {
 					if (value.event === "fog_update") mock.fogBroadcast(value);
+					if (value.event === "token_visibility_changed")
+						mock.tokenVisibilitySent(name, value);
 				},
 				presenceState: () => ({}),
 			};
@@ -413,6 +439,9 @@ beforeEach(() => {
 	mock.receiveScene = null;
 	mock.receiveToken = null;
 	mock.tokenStatus = null;
+	mock.tokenVisibility = null;
+	mock.tokenVisibilitySent.mockClear();
+	mock.tokenUpdate.mockReset();
 	mock.receiveMasterPing = null;
 	mock.camera.center.mockClear();
 	mock.camera.focus.mockClear();
@@ -1655,3 +1684,75 @@ it("recupera tokens perdidos na reconexão sem desfazer eventos mais recentes", 
 		["revealed-offline", 90],
 	]);
 });
+
+it("recarrega só os tokens legíveis ao jogador quando o mestre oculta uma miniatura", async () => {
+	mock.viewer = true;
+	mock.holdTokenRead = true;
+	render(
+		<ToastProvider>
+			<Page />
+		</ToastProvider>,
+	);
+	await waitFor(() => expect(mock.tokenAnswers).toHaveLength(1));
+	const companion = publishedEnemy("companheiro", 150);
+	await act(async () =>
+		mock.tokenAnswers[0]({
+			data: [publishedEnemy("guard", 100), companion],
+			error: null,
+		}),
+	);
+	expect(useVTTStore.getState().tokens.map(({ id }) => id)).toEqual([
+		"guard",
+		"companheiro",
+	]);
+	await waitFor(() => expect(mock.tokenVisibility).toBeTypeOf("function"));
+	act(() => mock.tokenVisibility?.({ payload: {} }));
+	await waitFor(() => expect(mock.tokenAnswers).toHaveLength(2));
+	await act(async () =>
+		mock.tokenAnswers[1]({ data: [companion], error: null }),
+	);
+	expect(useVTTStore.getState().tokens.map(({ id }) => id)).toEqual([
+		"companheiro",
+	]);
+});
+
+it.each([true, false])(
+	"avisa a mesa apenas se o banco aceitou ocultar a miniatura (%s)",
+	async (saved) => {
+		let respond: (value: unknown) => void = () => {};
+		mock.tokenUpdate.mockImplementation(
+			() =>
+				new Promise((resolve) => {
+					respond = resolve;
+				}),
+		);
+		await open();
+		await waitFor(() => expect(mock.tokenVisibility).toBeTypeOf("function"));
+		act(() => {
+			mock.receiveToken?.({
+				eventType: "INSERT",
+				new: publishedEnemy("guard", 100),
+			});
+			useVTTStore.getState().setActiveTokenIdForMenu("guard");
+		});
+		fireEvent.click(screen.getByRole("button", { name: "Ocultar miniatura" }));
+		expect(mock.tokenUpdate).toHaveBeenCalledWith(
+			{ is_hidden: true },
+			{ id: "guard", scene_id: "a" },
+		);
+		expect(mock.tokenVisibilitySent).not.toHaveBeenCalled();
+		await act(async () =>
+			respond(
+				saved
+					? { data: { id: "guard" }, error: null }
+					: { data: null, error: { code: "42501" } },
+			),
+		);
+		if (saved)
+			expect(mock.tokenVisibilitySent).toHaveBeenCalledExactlyOnceWith(
+				"vtt:campaign:a:gm",
+				{ type: "broadcast", event: "token_visibility_changed", payload: {} },
+			);
+		else expect(mock.tokenVisibilitySent).not.toHaveBeenCalled();
+	},
+);
