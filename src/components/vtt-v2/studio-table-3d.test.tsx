@@ -6,8 +6,18 @@ import {
 	render,
 	screen,
 } from "@testing-library/react";
-import { Box3, type Camera, type Scene, SkinnedMesh, Vector3 } from "three";
+import {
+	Box3,
+	type Camera,
+	Mesh,
+	MeshStandardMaterial,
+	type Scene,
+	SkinnedMesh,
+	Texture,
+	Vector3,
+} from "three";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { useStudioGraphics } from "@/lib/vtt/studio-graphics";
 import StudioTable3D, { type StudioCameraControls } from "./studio-table-3d";
 
 const graphics = vi.hoisted(() => ({
@@ -15,6 +25,7 @@ const graphics = vi.hoisted(() => ({
 	disposals: 0,
 	fail: false,
 	imageError: undefined as (() => void) | undefined,
+	imageReady: undefined as ((texture: Texture) => void) | undefined,
 	zoom: 0,
 	camera: undefined as Camera | undefined,
 	scene: undefined as Scene | undefined,
@@ -28,6 +39,7 @@ vi.mock("three", async (importOriginal) => {
 		WebGLRenderer: class {
 			domElement = document.createElement("canvas");
 			shadowMap = {};
+			capabilities = { getMaxAnisotropy: () => 8 };
 			getPixelRatio = () => 1;
 			setDrawingBufferSize() {}
 			render(scene: Scene, camera: Camera & { zoom: number }) {
@@ -48,11 +60,12 @@ vi.mock("three", async (importOriginal) => {
 		TextureLoader: class {
 			load(
 				_url: string,
-				_ready?: unknown,
+				ready?: (texture: Texture) => void,
 				_progress?: unknown,
 				onError?: () => void,
 			) {
 				graphics.imageError = onError;
+				graphics.imageReady = ready;
 				return new original.Texture();
 			}
 		},
@@ -89,6 +102,7 @@ beforeEach(() => {
 	graphics.attempts = graphics.disposals = 0;
 	graphics.fail = false;
 	graphics.imageError = undefined;
+	graphics.imageReady = undefined;
 	graphics.zoom = 0;
 	graphics.scene = graphics.camera = undefined;
 	graphics.frame = undefined;
@@ -176,6 +190,40 @@ it("mantém o zoom e o centro ao trocar a decoração da mesma planta", () => {
 	act(() => graphics.frame?.(performance.now()));
 	expect(graphics.zoom).toBeLessThan(zoomed);
 	expect(cameraRef.current?.pointOnScreen(farCorner)).toBe(true);
+});
+
+it("ilumina o relevo do piso 3D reaproveitando a textura e desativa o efeito no modo leve", () => {
+	const mode = useStudioGraphics.getState().mode;
+	useStudioGraphics.setState({ mode: "high" });
+	try {
+		render(
+			<StudioTable3D
+				scene={{ ...scene, rockWalls: true }}
+				cue={null}
+				selected=""
+			/>,
+		);
+		const texture = new Texture();
+		act(() => {
+			graphics.imageReady?.(texture);
+			graphics.frame?.(performance.now());
+		});
+		const floor = graphics.scene?.getObjectByName("studio-floor");
+		if (
+			!(floor instanceof Mesh) ||
+			!(floor.material instanceof MeshStandardMaterial)
+		)
+			throw new Error("Piso 3D ausente");
+		expect(floor.material.map).toBe(texture);
+		expect(floor.material.bumpMap).toBe(texture);
+		expect(floor.material.bumpScale).toBeGreaterThan(0);
+		act(() => useStudioGraphics.setState({ mode: "light" }));
+		expect(floor.material.map).toBe(texture);
+		expect(floor.material.bumpMap).toBeNull();
+		expect(graphics.attempts).toBe(1);
+	} finally {
+		act(() => useStudioGraphics.setState({ mode }));
+	}
 });
 
 it("permite voltar à planta se o computador não iniciar a vista 3D", () => {

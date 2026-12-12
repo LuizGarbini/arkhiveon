@@ -43,24 +43,28 @@ export const useStudioGraphics = create<{
 
 const profiles = {
 	light: {
+		floorRelief: false,
 		maxRatio: 1,
 		maxPixels: 1_100_000,
 		shadowSize: 512,
 		ambientInterval: 64,
 	},
 	mobile: {
+		floorRelief: false,
 		maxRatio: 1.25,
 		maxPixels: 1_450_000,
 		shadowSize: 768,
 		ambientInterval: 42,
 	},
 	desktop: {
+		floorRelief: true,
 		maxRatio: 1.5,
 		maxPixels: 2_500_000,
 		shadowSize: 1024,
 		ambientInterval: 31,
 	},
 	high: {
+		floorRelief: true,
 		maxRatio: 2,
 		maxPixels: 4_000_000,
 		shadowSize: 1536,

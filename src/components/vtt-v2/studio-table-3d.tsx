@@ -288,7 +288,20 @@ function mountBoard(
 		roughness: 1,
 	});
 	const floor = new THREE.Mesh(mapGeometry, ground);
+	floor.name = "studio-floor";
 	floor.receiveShadow = true;
+	const supportsFloorRelief = Boolean(
+		table.rockWalls || table.furniture?.length,
+	);
+	function applyFloorRelief() {
+		// Reuse the floor texture and its UV transform, including cropped maps.
+		const bump =
+			supportsFloorRelief && graphics.floorRelief ? ground.map : null;
+		if (ground.bumpMap === bump) return;
+		ground.bumpMap = bump;
+		ground.bumpScale = Math.min(0.04, table.cell * scale * 0.065);
+		ground.needsUpdate = true;
+	}
 	if (table.theme === "crypt") {
 		floor.position.y = -0.07;
 		ground.color.set("hsl(224, 19%, 12%)");
@@ -1099,6 +1112,7 @@ function mountBoard(
 					texture.repeat.y = (table.bottom - table.top) / table.height;
 					texture.offset.y = 1 - table.bottom / table.height;
 					ground.map = texture;
+					applyFloorRelief();
 					windowLight?.setFloor(texture);
 					ground.needsUpdate = true;
 					const footprint = studioFloorBounds(
@@ -2003,6 +2017,7 @@ function mountBoard(
 			const next = studioGraphicsProfile(mode, touch);
 			if (next === graphics) return;
 			graphics = next;
+			applyFloorRelief();
 			if (key.shadow.mapSize.x !== next.shadowSize) {
 				key.shadow.mapSize.setScalar(next.shadowSize);
 				key.shadow.map?.dispose();
