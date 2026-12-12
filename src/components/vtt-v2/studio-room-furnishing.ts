@@ -43,8 +43,12 @@ export const ROOM_FURNISHINGS = {
 		assets: ["chest", "barrels", "pillar", "chest"],
 	},
 	homeParlor: {
-		label: "Sala de estar",
-		assets: ["hearth", "table", "bookcase", "chest"],
+		label: "Sala de estar e jantar",
+		assets: ["hearth", "dining", "bookcase", "chest"],
+	},
+	homeBedroom: {
+		label: "Quarto principal",
+		assets: ["double-bed", "chest", "rug"],
 	},
 	homeKitchen: {
 		label: "Cozinha",
@@ -393,7 +397,8 @@ export function furnishStudioRoom(
 			asset.size,
 			room.cells.length < 16 ? 1.2 : index === 0 ? 1.8 : 1.55,
 		);
-		const freestanding = kind === "table" || kind === "anvil";
+		const freestanding =
+			kind === "table" || kind === "anvil" || kind === "dining";
 		const candidates = freestanding
 			? room.cells
 					.filter((cell) =>

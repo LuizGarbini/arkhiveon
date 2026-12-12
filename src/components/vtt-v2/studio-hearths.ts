@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { StudioFurniture } from "@/lib/vtt/studio-furniture";
 import type { VTTWall, WallPoint } from "@/lib/vtt/walls";
+import { DINING_CANDLES } from "./studio-furniture";
 import {
 	clipStudioLightPool,
 	createStudioLightPool,
@@ -17,7 +18,8 @@ export function mountStudioHearths(
 	fire: StudioTorchFire,
 ) {
 	const fixtures = furniture.filter(
-		({ kind }) => kind === "hearth" || kind === "blacksmith-forge",
+		({ kind }) =>
+			kind === "hearth" || kind === "blacksmith-forge" || kind === "dining",
 	);
 	if (!fixtures.length) return null;
 	const root = new THREE.Group();
@@ -25,47 +27,65 @@ export function mountStudioHearths(
 	const warmth = new THREE.Color("hsl(24, 95%, 61%)");
 	const entries = fixtures.map(({ kind, point, size, angle }, index) => {
 		const forge = kind === "blacksmith-forge";
+		const dining = kind === "dining";
+		const floorBrightness = dining ? 0.34 : 0.72;
 		const direction = THREE.MathUtils.degToRad(-angle);
 		const forward = { x: Math.sin(direction), y: Math.cos(direction) };
+		const spill = dining ? 0 : size * 0.35;
 		const source = {
-			x: point.x + forward.x * size * 0.35,
-			y: point.y + forward.y * size * 0.35,
-			radius: size * (forge ? 2.85 : 2.4),
+			x: point.x + forward.x * spill,
+			y: point.y + forward.y * spill,
+			radius: size * (dining ? 1.35 : forge ? 2.85 : 2.4),
 		};
 		const mouth = new THREE.Group();
+		const mouthOffset = dining ? 0 : size * 0.12;
+		const worldSize = size * scale;
 		mouth.position
 			.copy(
 				project({
-					x: point.x + forward.x * size * 0.12,
-					y: point.y + forward.y * size * 0.12,
+					x: point.x + forward.x * mouthOffset,
+					y: point.y + forward.y * mouthOffset,
 				}),
 			)
-			.setY(size * scale * (forge ? 0.29 : 0.185));
+			.setY(dining ? 0 : worldSize * (forge ? 0.29 : 0.185));
 		mouth.rotation.y = direction;
 		root.add(mouth);
-		const tongues = [-0.115, 0.11].map((offset, side) => {
+		const wicks = dining
+			? DINING_CANDLES.map(({ x, z, base, height }) => ({
+					x,
+					z,
+					y: base + height,
+					height: 0.105,
+				}))
+			: [-0.115, 0.11].map((x, side) => ({
+					x,
+					z: 0,
+					y: 0,
+					height: (side === 0 ? 0.68 : 0.55) * (forge ? 0.83 : 1),
+				}));
+		const tongues = wicks.map(({ x, y, z, height }, side) => {
 			const wick = new THREE.Group();
-			wick.position.x = offset * size * scale;
+			wick.position.set(x * worldSize, y * worldSize, z * worldSize);
 			mouth.add(wick);
-			return fire.mount(
-				wick,
-				(side === 0 ? 0.68 : 0.55) * size * scale * (forge ? 0.83 : 1),
-				index * 19 + side * 11,
-			);
+			return fire.mount(wick, height * worldSize, index * 19 + side * 11);
 		});
 		const floor = createStudioLightPool(
 			project(source),
 			warmth,
 			source.radius * scale,
-			0.72,
+			floorBrightness,
 		);
-		floor.name = forge ? "Luz da forja" : "Luz da lareira";
+		floor.name = dining
+			? "Luz das velas"
+			: forge
+				? "Luz da forja"
+				: "Luz da lareira";
 		root.add(floor);
 		const effectBounds = new THREE.Sphere(
 			project(source),
 			source.radius * scale,
 		);
-		return { source, floor, tongues, effectBounds };
+		return { source, floor, floorBrightness, tongues, effectBounds };
 	});
 	let visible = entries;
 
@@ -83,13 +103,14 @@ export function mountStudioHearths(
 				clipStudioLightPool(floor, source, walls, bounds, project);
 		},
 		tick(time: number) {
-			for (const { floor, tongues } of visible) {
+			for (const { floor, floorBrightness, tongues } of visible) {
 				const heat =
 					tongues.reduce(
 						(sum, flame) => sum + (flame?.update(time).heat ?? 0),
 						0,
 					) / tongues.length;
-				floor.material.uniforms.brightness.value = 0.72 + heat * 0.17;
+				floor.material.uniforms.brightness.value =
+					floorBrightness * (1 + heat * 0.24);
 			}
 		},
 		dispose() {

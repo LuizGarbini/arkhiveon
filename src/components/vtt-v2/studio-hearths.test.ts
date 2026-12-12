@@ -99,3 +99,38 @@ it("ancora a chama na boca da lareira, atualiza o brilho e recorta a porta", () 
 	expect(dispose).toHaveBeenCalledTimes(4);
 	expect(scene.children).toHaveLength(0);
 });
+
+it("gira as duas chamas com a mesa e conserva uma luz menor que a da lareira", () => {
+	const scene = new THREE.Scene();
+	const dispose = vi.fn();
+	const mount = vi.fn(
+		(_wick: THREE.Group, _height: number, _phase: number) => ({
+			update: () => ({ heat: 0.4, drift: 0, stretch: 0 }),
+			dispose,
+		}),
+	);
+	const table = mountStudioHearths(
+		scene,
+		[{ kind: "dining", point: { x: 4, y: 6 }, size: 2, angle: 90 }],
+		{ width: 12, top: 0, bottom: 12 },
+		({ x, y }) => new THREE.Vector3(x, 0, y),
+		1,
+		{ mount, dispose: vi.fn() },
+	);
+	expect(mount).toHaveBeenCalledTimes(2);
+	scene.updateMatrixWorld();
+	const [wick, height] = mount.mock.calls[0];
+	const position = wick.getWorldPosition(new THREE.Vector3());
+	expect(position.x).toBeCloseTo(3.92);
+	expect(position.y).toBeCloseTo(1.21);
+	expect(position.z).toBeCloseTo(5.82);
+	expect(height).toBeCloseTo(0.21);
+	const pool = scene.getObjectByName("Luz das velas");
+	if (!(pool instanceof THREE.Mesh)) throw new Error("Mesa sem luz");
+	expect(pool.material.uniforms.brightness.value).toBeCloseTo(0.34);
+	table?.tick(1);
+	expect(pool.material.uniforms.brightness.value).toBeLessThan(0.72);
+	table?.dispose();
+	expect(dispose).toHaveBeenCalledTimes(2);
+	expect(scene.children).toHaveLength(0);
+});

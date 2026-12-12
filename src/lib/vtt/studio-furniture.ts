@@ -8,6 +8,8 @@ export const STUDIO_FURNITURE = [
 	"bookcase",
 	"boat",
 	"chest",
+	"dining",
+	"double-bed",
 	"hearth",
 	"holy-basin",
 	"marble-shrine",

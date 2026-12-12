@@ -597,6 +597,15 @@ it("publica um bairro com todos os interiores e as entradas de ida e volta", asy
 		interiors.map(({ name }) => name),
 	);
 	expect(saved.ambiencePreset).toBe("rain");
+	const house = saved.linked.find(
+		({ name }: { name: string }) => name === "Casa da Ponte Velha",
+	);
+	expect(house?.furniture).toEqual(
+		expect.arrayContaining([
+			expect.objectContaining({ kind: "dining" }),
+			expect.objectContaining({ kind: "double-bed" }),
+		]),
+	);
 	expect(
 		saved.furniture.filter(
 			({ kind }: { kind: string }) => kind === "stone-bridge",

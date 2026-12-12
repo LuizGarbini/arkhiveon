@@ -25,7 +25,7 @@ export type HouseRoomPlan = {
 const familyHouse: HouseRoomPlan = {
 	front: "homeParlor",
 	service: "homeKitchen",
-	rearLeft: "innBedroom",
+	rearLeft: "homeBedroom",
 	rearRight: "innBedroom",
 };
 

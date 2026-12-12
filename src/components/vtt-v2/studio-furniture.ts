@@ -19,6 +19,7 @@ type Finish =
 	| "iron"
 	| "brass"
 	| "cloth"
+	| "blue-cloth"
 	| "linen"
 	| "moss"
 	| "blue-stone"
@@ -65,6 +66,7 @@ const palette: Record<Finish, string> = {
 	iron: "hsl(218, 12%, 32%)",
 	brass: "hsl(38, 48%, 50%)",
 	cloth: "hsl(354, 49%, 32%)",
+	"blue-cloth": "hsl(218, 33%, 32%)",
 	linen: "hsl(40, 29%, 75%)",
 	moss: "hsl(67, 26%, 30%)",
 	"blue-stone": "hsl(196, 36%, 29%)",
@@ -99,6 +101,11 @@ const barrel = (x: number, z: number, size: number) => [
 		),
 	),
 ];
+
+export const DINING_CANDLES = [
+	{ x: -0.09, z: 0.04, base: 0.53, height: 0.075 },
+	{ x: 0.06, z: -0.055, base: 0.53, height: 0.11 },
+] as const;
 
 const models: Record<
 	Exclude<StudioFurnitureKind, "boat" | "slate-roof" | "stone-bridge">,
@@ -312,6 +319,27 @@ const models: Record<
 		),
 		piece("brass", 0, 0.575, -0.12, 0.069, 0.067, 0.069, "drum"),
 	],
+	dining: [
+		...[-0.41, 0.41].flatMap((x) =>
+			[-0.28, 0.28].map((z) => piece("wood", x, 0.22, z, 0.08, 0.44, 0.08)),
+		),
+		...[-0.29, 0.29].map((z) => piece("wood", 0, 0.4, z, 0.88, 0.09, 0.049)),
+		piece("oak", 0, 0.46, 0, 0.99, 0.088, 0.73),
+		...[-0.31, 0.31].flatMap((x) => [
+			piece("cloth", x, 0.507, 0, 0.1, 0.012, 0.73),
+			...[-0.23, 0.23].flatMap((z) => [
+				piece("carved", x, 0.524, z, 0.16, 0.025, 0.16, "drum"),
+				piece("linen", x, 0.539, z, 0.117, 0.01, 0.117, "drum"),
+				piece("blue-stone", x * 0.61, 0.553, z, 0.069, 0.085, 0.069, "drum"),
+			]),
+		]),
+		piece("blue-stone", 0.2, 0.548, 0.016, 0.13, 0.075, 0.13, "drum"),
+		piece("brass", 0.2, 0.585, 0.016, 0.132, 0.015, 0.132, "drum"),
+		...DINING_CANDLES.flatMap(({ x, z, base, height }) => [
+			piece("brass", x, base, z, 0.059, 0.033, 0.059, "drum"),
+			piece("linen", x, base + height / 2, z, 0.031, height, 0.031, "drum"),
+		]),
+	],
 	bed: [
 		piece("wood", 0, 0.173, 0, 0.59, 0.18, 0.96),
 		piece("oak", 0, 0.32, -0.45, 0.63, 0.48, 0.095),
@@ -319,6 +347,29 @@ const models: Record<
 		piece("linen", 0, 0.365, -0.29, 0.37, 0.095, 0.18),
 		piece("cloth", 0, 0.336, 0.13, 0.57, 0.048, 0.57),
 		piece("cloth", 0, 0.273, 0.414, 0.58, 0.15, 0.037),
+	],
+	"double-bed": [
+		...[-0.38, 0.38].flatMap((x) => [
+			piece("wood", x, 0.255, -0.44, 0.082, 0.51, 0.09),
+			piece("oak", x, 0.525, -0.44, 0.108, 0.052, 0.11),
+			piece("wood", x, 0.134, 0.44, 0.082, 0.269, 0.09),
+			piece("oak", x, 0.282, 0.44, 0.095, 0.046, 0.098),
+		]),
+		piece("oak", 0, 0.175, 0, 0.82, 0.138, 0.96),
+		piece("oak", 0, 0.346, -0.447, 0.765, 0.312, 0.091),
+		piece("wood", 0, 0.401, -0.395, 0.645, 0.102, 0.026),
+		piece("brass", 0, 0.406, -0.377, 0.038, 0.038, 0.012, "slab", Math.PI / 4),
+		piece("oak", 0, 0.219, 0.444, 0.765, 0.163, 0.068),
+		piece("linen", 0, 0.272, 0.004, 0.775, 0.089, 0.87),
+		...[-0.185, 0.185].map((x) =>
+			piece("linen", x, 0.352, -0.277, 0.323, 0.082, 0.204, "slab", x * 0.12),
+		),
+		piece("blue-cloth", 0, 0.325, 0.128, 0.786, 0.04, 0.58),
+		piece("linen", 0, 0.352, -0.12, 0.79, 0.034, 0.098),
+		piece("brass", 0, 0.348, 0.368, 0.752, 0.008, 0.012),
+		...[-0.376, 0.376].map((x) =>
+			piece("brass", x, 0.348, 0.114, 0.01, 0.008, 0.518),
+		),
 	],
 	hearth: [
 		piece("stone", 0, 0.059, 0.05, 0.97, 0.118, 0.67),

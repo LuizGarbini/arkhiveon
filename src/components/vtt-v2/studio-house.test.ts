@@ -61,10 +61,19 @@ it.each(DUNGEON_ROOM_COUNTS)(
 					(surface) => isStudioRoomFloor(surface) || surface === "door",
 				).length,
 			);
+			expect(map.roomLabels?.map(({ purpose }) => purpose)).toContain(
+				"homeBedroom",
+			);
 			const furniture = studioFurnitureItems(map);
 			expect(furniture.length).toBe(map.props.length);
 			expect(furniture.map(({ kind }) => kind)).toEqual(
-				expect.arrayContaining(["hearth", "table", "workbench", "bed"]),
+				expect.arrayContaining([
+					"hearth",
+					"dining",
+					"workbench",
+					"double-bed",
+					"bed",
+				]),
 			);
 			for (const { point } of furniture) {
 				const { col, row } = tileAt(point, map);
