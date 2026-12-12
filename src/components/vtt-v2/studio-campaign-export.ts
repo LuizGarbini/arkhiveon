@@ -23,6 +23,7 @@ import {
 	studioMapWalls,
 	studioSceneGrid,
 } from "./studio-campaign-geometry";
+import { studioCryptFloor } from "./studio-crypt-floor-layout";
 import {
 	discoveryPoint,
 	STUDIO_DISCOVERIES,
@@ -48,6 +49,7 @@ type DraftContent = Pick<
 	| "name"
 	| "grid"
 	| "environment"
+	| "cryptFloor"
 	| "furniture"
 	| "water"
 	| "surfaceEffects"
@@ -70,6 +72,7 @@ async function prepareDraft(
 		ambientLight,
 		ambiencePreset,
 		environment,
+		cryptFloor,
 		furniture,
 		water,
 		surfaceEffects,
@@ -94,6 +97,7 @@ async function prepareDraft(
 		ambientLight,
 		ambiencePreset,
 		environment,
+		cryptFloor,
 		furniture,
 		water,
 		surfaceEffects,
@@ -247,12 +251,13 @@ async function prepareMapDraft(
 	const surfaces = studioSurfaceEffectLayout(map);
 	const objects = studioFurnitureItems(map);
 	const furnitureIds = new Set(objects.map(({ id }) => id));
+	const retainedArt = map.props.filter(({ id }) => !furnitureIds.has(id));
 	const canvas = await renderStaticMap(
 		{
 			...map,
 			tiles: studioMapFloorTiles(map.tiles),
 			grid: false,
-			props: map.props.filter(({ id }) => !furnitureIds.has(id)),
+			props: retainedArt,
 			effects: map.effects.filter(
 				(effect) => !imported.has(effect) && !surfaces.ids.has(effect.id),
 			),
@@ -267,6 +272,7 @@ async function prepareMapDraft(
 		{
 			name,
 			environment: hasStudioRockWalls(map) ? "cavern" : undefined,
+			cryptFloor: studioCryptFloor(map, retainedArt),
 			ambientLight: studioMapAmbientLight(map, lanterns.length),
 			ambiencePreset: map.ambiencePreset,
 			canvas,
@@ -416,6 +422,10 @@ async function prepareTableDraft(
 		{
 			name: scene.title,
 			environment: scene.rockWalls ? "cavern" : scene.theme,
+			cryptFloor:
+				scene.top === 0 && scene.bottom === scene.height
+					? scene.cryptFloor
+					: undefined,
 			ambientLight: scene.ambientLight,
 			ambiencePreset: scene.ambiencePreset,
 			water: cropStudioWater(

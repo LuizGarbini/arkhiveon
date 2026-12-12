@@ -1276,6 +1276,11 @@ it("retoma a importação sem duplicar a cena nem sobrescrever luzes salvas", as
 		{ kind: "chest", point: { x: 0.4, y: 0.3 }, size: 0.18, angle: 30 },
 	];
 	const water = [[10000, 25000, 30000, 50000]];
+	const cryptFloor = {
+		columns: 20,
+		rows: 12,
+		cells: [{ col: 3, row: 2, variant: 0.41, shaded: true }],
+	};
 	const surfaceEffects = [
 		{
 			id: "lava",
@@ -1319,6 +1324,7 @@ it("retoma a importação sem duplicar a cena nem sobrescrever luzes salvas", as
 		ambientLight: "dim",
 		ambiencePreset: "rain",
 		lights: [{ ...sconce, id: "saved-before" }, sconce],
+		cryptFloor,
 		furniture,
 		water,
 		surfaceEffects,
@@ -1342,11 +1348,16 @@ it("retoma a importação sem duplicar a cena nem sobrescrever luzes salvas", as
 	expect(mock.studioSceneInsert).toMatchObject({
 		studio_entry_x_ratio: 0.4,
 		studio_entry_y_ratio: 0.65,
+		studio_crypt_floor: cryptFloor,
 	});
 	expect(
 		useVTTStore.getState().scenes.find(({ id }) => id === "draft")
 			?.studioEntryPoint,
 	).toEqual({ x: 0.4, y: 0.65 });
+	expect(
+		useVTTStore.getState().scenes.find(({ id }) => id === "draft")
+			?.studioCryptFloor,
+	).toEqual(cryptFloor);
 	expect(mock.studioSceneInsert?.studio_environment).toBe("cavern");
 	expect(mock.studioSceneInsert?.light_level).toBe("dim");
 	expect(mock.studioSceneInsert?.ambience_preset).toBe("rain");

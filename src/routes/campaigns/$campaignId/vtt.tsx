@@ -1564,6 +1564,9 @@ function VTTSession() {
 			...(sceneData.studioEnvironment
 				? { studio_environment: sceneData.studioEnvironment }
 				: {}),
+			...(sceneData.studioCryptFloor && {
+				studio_crypt_floor: sceneData.studioCryptFloor,
+			}),
 			...(sceneData.studioSurfaceEffects?.length
 				? {
 						studio_surface_effects: sceneData.studioSurfaceEffects.map(
@@ -2150,6 +2153,7 @@ function VTTSession() {
 				? {
 						...updates,
 						studioEnvironment: null,
+						studioCryptFloor: undefined,
 						studioFurniture: undefined,
 						studioWater: undefined,
 						studioSurfaceEffects: undefined,
@@ -2186,6 +2190,7 @@ function VTTSession() {
 		updateScene(sceneId, {
 			mapImageUrl: map.url,
 			studioEnvironment: null,
+			studioCryptFloor: undefined,
 			studioFurniture: undefined,
 			studioWater: undefined,
 			studioSurfaceEffects: undefined,

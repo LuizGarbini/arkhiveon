@@ -54,6 +54,7 @@ export function campaign3DBoard(
 		title: scene.name,
 		theme: layout?.theme,
 		rockWalls: scene.studioEnvironment === "cavern",
+		cryptFloor: scene.studioCryptFloor,
 		image: scene.mapImageUrl,
 		width,
 		height,

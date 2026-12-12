@@ -1,3 +1,4 @@
+import type { StudioCryptFloor } from "@/components/vtt-v2/studio-crypt-floor-layout";
 import type { VTTAmbience } from "./ambience-audio";
 import type { PingKind } from "./ping-kinds";
 import type { StudioEnvironment } from "./studio-environment";
@@ -20,6 +21,7 @@ export interface VTTScene {
 	publicationArrival?: { x: number; y: number };
 	studioEntryPoint?: { x: number; y: number };
 	studioEnvironment?: StudioEnvironment | null;
+	studioCryptFloor?: StudioCryptFloor;
 	studioFurniture?: StudioFurniture[];
 	studioWater?: StudioWaterBand[];
 	studioSurfaceEffects?: StudioSurfaceEffect[];

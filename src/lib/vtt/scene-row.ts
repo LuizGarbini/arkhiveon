@@ -1,5 +1,6 @@
 import type { Database } from "@/lib/database.types";
 import { readAmbiencePreset } from "./ambience-audio";
+import { readStudioCryptFloor } from "./studio-crypt-floor";
 import { isStudioEnvironment } from "./studio-environment";
 import { readStudioFurniture } from "./studio-furniture";
 import { readStudioSurfaceEffects } from "./studio-surface-effects";
@@ -47,6 +48,7 @@ export function mapSceneRow(
 		studioEnvironment: isStudioEnvironment(row.studio_environment)
 			? row.studio_environment
 			: null,
+		studioCryptFloor: readStudioCryptFloor(row.studio_crypt_floor),
 		studioFurniture: readStudioFurniture(row.studio_furniture),
 		studioWater: readStudioWater(row.studio_water),
 		studioSurfaceEffects: readStudioSurfaceEffects(row.studio_surface_effects),

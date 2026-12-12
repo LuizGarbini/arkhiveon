@@ -1,3 +1,4 @@
+import type { StudioCryptFloor } from "@/components/vtt-v2/studio-crypt-floor-layout";
 import type { Database } from "@/lib/database.types";
 import type { DamageType } from "@/lib/store/types";
 import type { VTTAmbience } from "./ambience-audio";
@@ -39,6 +40,7 @@ export type StudioDraft = {
 	height: number;
 	grid: { size: number; visible: boolean };
 	environment?: StudioEnvironment;
+	cryptFloor?: StudioCryptFloor;
 	entryPoint?: { x: number; y: number };
 	ambientLight?: LightLevel;
 	ambiencePreset?: VTTAmbience;

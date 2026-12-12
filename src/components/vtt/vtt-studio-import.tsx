@@ -120,6 +120,7 @@ export function VTTStudioImport({
 				...(draft.entryPoint && { studioEntryPoint: draft.entryPoint }),
 				...(draft.ambiencePreset && { ambiencePreset: draft.ambiencePreset }),
 				...(draft.environment ? { studioEnvironment: draft.environment } : {}),
+				...(draft.cryptFloor && { studioCryptFloor: draft.cryptFloor }),
 				...(draft.water?.length ? { studioWater: draft.water } : {}),
 				...(draft.surfaceEffects?.length
 					? { studioSurfaceEffects: draft.surfaceEffects }

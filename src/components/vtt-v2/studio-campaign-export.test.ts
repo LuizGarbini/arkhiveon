@@ -744,3 +744,27 @@ it("publica o baú e o encontro no posto gerado, respeitando o novo ponto após 
 	});
 	expect(storage.save.mock.lastCall?.[0].play.discoveries).toEqual([]);
 });
+
+it("leva as lajes da planta à campanha com as dimensões originais do Studio", async () => {
+	vi.stubGlobal("window", { location: { assign: vi.fn() } });
+	const webp = new Blob(["plant"], { type: "image/webp" });
+	vi.mocked(renderStaticMap).mockResolvedValue({
+		width: 600,
+		height: 360,
+		toBlob: (save: (image: Blob) => void) => save(webp),
+	} as HTMLCanvasElement);
+	await sendStudioMap("campaign", {
+		...makeMap("Cripta", 10, 6),
+		finish: { style: "crypt", seed: 165 },
+		tiles: { "1,1": "floor", "2,1": "wall", "3,1": "wood", "4,1": "water" },
+	});
+	expect(storage.save).toHaveBeenCalledWith(
+		expect.objectContaining({
+			cryptFloor: {
+				columns: 10,
+				rows: 6,
+				cells: [{ col: 1, row: 1, variant: expect.any(Number), shaded: true }],
+			},
+		}),
+	);
+});

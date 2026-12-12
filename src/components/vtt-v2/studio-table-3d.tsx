@@ -51,6 +51,7 @@ import {
 } from "./studio-camera-overview";
 import { mountStudioMapBells } from "./studio-crypt-bell";
 import { mountCryptEnvironment } from "./studio-crypt-environment";
+import { mountStudioCryptFloor } from "./studio-crypt-floor";
 import type { StudioDiscoveryMarker } from "./studio-discovery";
 import { createStudioDoorPicker } from "./studio-door-picker";
 import type { StudioBoardCue } from "./studio-encounter-panel";
@@ -309,6 +310,18 @@ function mountBoard(
 		renderer.toneMappingExposure = 1.08;
 	}
 	if (!table.theme) scene.add(floor);
+	const cryptFloor =
+		!table.theme && table.cryptFloor
+			? mountStudioCryptFloor(
+					scene,
+					table.cryptFloor,
+					table.width,
+					table.height,
+					project,
+					() => renderLoop.invalidate(),
+				)
+			: null;
+	cryptFloor?.setGraphics(graphics.floorRelief);
 	const hemisphere = new THREE.HemisphereLight(
 		"hsl(220, 34%, 93%)",
 		"hsl(28, 27%, 34%)",
@@ -2116,6 +2129,7 @@ function mountBoard(
 			if (next === graphics) return;
 			graphics = next;
 			applyFloorRelief();
+			cryptFloor?.setGraphics(next.floorRelief);
 			if (key.shadow.mapSize.x !== next.shadowSize) {
 				key.shadow.mapSize.setScalar(next.shadowSize);
 				key.shadow.map?.dispose();
@@ -2160,6 +2174,7 @@ function mountBoard(
 			);
 			stopMarquee();
 			environment?.dispose();
+			cryptFloor?.dispose();
 			genericWalls.dispose();
 			furniture?.dispose();
 			roofs?.dispose();
@@ -2235,6 +2250,7 @@ export default function StudioTable3D(state: BoardState) {
 		title,
 		theme,
 		rockWalls,
+		cryptFloor,
 		image,
 		width,
 		height,
@@ -2261,6 +2277,7 @@ export default function StudioTable3D(state: BoardState) {
 			title,
 			theme,
 			rockWalls,
+			cryptFloor,
 			image,
 			width,
 			height,
@@ -2277,6 +2294,7 @@ export default function StudioTable3D(state: BoardState) {
 			title,
 			theme,
 			rockWalls,
+			cryptFloor,
 			image,
 			width,
 			height,

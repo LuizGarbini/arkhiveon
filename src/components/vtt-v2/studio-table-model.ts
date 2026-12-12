@@ -19,6 +19,7 @@ import {
 } from "@/lib/vtt/walls";
 import cryptMap from "./crypt-table-map.webp";
 import towerMap from "./night-blades-cc0.jpg";
+import type { StudioCryptFloor } from "./studio-crypt-floor-layout";
 import type { StudioDiscovery } from "./studio-discovery";
 import tavern from "./studio-tavern-layout.json";
 import type { StudioTokenVitals } from "./studio-token-vitals";
@@ -53,6 +54,7 @@ export type StudioTableScene = {
 	preparedEnemies?: (StudioToken & { hp: number; armorClass: number })[];
 	sampleCard?: true;
 	rockWalls?: boolean;
+	cryptFloor?: StudioCryptFloor;
 	description?: string;
 	image: string;
 	planImage?: string;

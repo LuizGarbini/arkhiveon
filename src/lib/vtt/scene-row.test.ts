@@ -78,3 +78,27 @@ it("reconstrói os interiores publicados e descarta valores desconhecidos", () =
 	).toBeNull();
 	expect(mapSceneRow(base).studioEnvironment).toBeNull();
 });
+
+it("hydrates independently sized floor relief and rejects invalid placements", () => {
+	const cell = { col: 7, row: 10, variant: 0.36, shaded: false };
+	const studio_crypt_floor = { columns: 20, rows: 12, cells: [cell] };
+	expect(mapSceneRow({ ...base, studio_crypt_floor }).studioCryptFloor).toEqual(
+		studio_crypt_floor,
+	);
+	expect(mapSceneRow(base).studioCryptFloor).toBeUndefined();
+	expect(
+		mapSceneRow({
+			...base,
+			studio_crypt_floor: { ...studio_crypt_floor, cells: [cell, cell] },
+		}).studioCryptFloor,
+	).toBeUndefined();
+	expect(
+		mapSceneRow({
+			...base,
+			studio_crypt_floor: {
+				...studio_crypt_floor,
+				cells: [{ ...cell, row: studio_crypt_floor.rows }],
+			},
+		}).studioCryptFloor,
+	).toBeUndefined();
+});

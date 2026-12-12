@@ -6,6 +6,7 @@ import {
 	studioMapLights,
 	studioMapWalls,
 } from "./studio-campaign-geometry";
+import { studioCryptFloor } from "./studio-crypt-floor-layout";
 import { studioFurnitureItems } from "./studio-furniture-layout";
 import {
 	studioGeneratedClue,
@@ -26,6 +27,7 @@ export async function prepareStudioMapTable(
 ): Promise<StudioTableScene> {
 	const furnishings = studioFurnitureItems(map);
 	const furnitureIds = new Set(furnishings.map(({ id }) => id));
+	const retainedArt = map.props.filter(({ id }) => !furnitureIds.has(id));
 	const lanterns = exportableLanterns(map);
 	const lanternSet = new Set(lanterns);
 	const surfaces = studioSurfaceEffectLayout(map);
@@ -47,7 +49,7 @@ export async function prepareStudioMapTable(
 					{
 						...source,
 						tiles,
-						props: map.props.filter(({ id }) => !furnitureIds.has(id)),
+						props: retainedArt,
 						effects: map.effects.filter(
 							(effect) =>
 								!lanternSet.has(effect) && !surfaces.ids.has(effect.id),
@@ -110,6 +112,7 @@ export async function prepareStudioMapTable(
 			point: { x: point.x * width, y: point.y * height },
 		})),
 		rockWalls: hasStudioRockWalls(map),
+		cryptFloor: studioCryptFloor(map, retainedArt),
 		image: bare?.toDataURL("image/webp", 0.93) ?? planImage,
 		planImage,
 		width,
