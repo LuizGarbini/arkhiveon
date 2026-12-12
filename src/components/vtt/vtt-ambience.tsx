@@ -18,6 +18,7 @@ import {
 	type VTTAmbience,
 } from "@/lib/vtt/ambience-audio";
 import { useVTTCombatAudio } from "@/lib/vtt/combat-audio";
+import { useVTTOpeningAudio } from "@/lib/vtt/opening-audio";
 import type { VTTScene } from "@/lib/vtt/types";
 import { VTTSpotifyJam } from "./vtt-spotify-jam";
 
@@ -121,11 +122,15 @@ export function VTTAmbienceControl({
 }) {
 	const combatAudio = useVTTCombatAudio((state) => state.enabled);
 	const toggleCombatAudio = useVTTCombatAudio((state) => state.toggle);
+	const openingAudio = useVTTOpeningAudio((state) => state.enabled);
+	const toggleOpeningAudio = useVTTOpeningAudio((state) => state.toggle);
 	const [source, setSource] = useState<"ambience" | "jam">("ambience");
 	const [mode, setMode] = useState<VTTAmbience | "table" | null>(null);
 	const tablePreset = liveScene?.ambiencePreset ?? null;
 	const audible = mode === "table" ? tablePreset : mode;
 	const [volume, setVolume] = useState(45);
+	const hasAudio =
+		(audible && volume > 0) || (combatEffects && (combatAudio || openingAudio));
 	const [error, setError] = useState("");
 	const player = useRef<ReturnType<typeof createAmbiencePlayer> | null>(null);
 	const choice = useRef(0);
@@ -190,11 +195,7 @@ export function VTTAmbienceControl({
 				render={
 					<Button
 						type="button"
-						variant={
-							(audible && volume > 0) || (combatEffects && combatAudio)
-								? "secondary"
-								: "outline"
-						}
+						variant={hasAudio ? "secondary" : "outline"}
 						size="icon-touch"
 						className="rounded-xl"
 						aria-label="Som ambiente"
@@ -202,11 +203,7 @@ export function VTTAmbienceControl({
 					/>
 				}
 			>
-				{(audible && volume > 0) || (combatEffects && combatAudio) ? (
-					<Volume2 aria-hidden />
-				) : (
-					<VolumeX aria-hidden />
-				)}
+				{hasAudio ? <Volume2 aria-hidden /> : <VolumeX aria-hidden />}
 			</PopoverTrigger>
 			<PopoverContent
 				align="end"
@@ -258,6 +255,18 @@ export function VTTAmbienceControl({
 						onClick={toggleCombatAudio}
 					>
 						Efeitos do combate 3D
+					</Button>
+				)}
+				{combatEffects && (
+					<Button
+						type="button"
+						size="touch"
+						variant={openingAudio ? "secondary" : "outline"}
+						className="w-full justify-start"
+						aria-pressed={openingAudio}
+						onClick={toggleOpeningAudio}
+					>
+						Sons de portas e janelas
 					</Button>
 				)}
 				{source === "jam" && campaignId ? (

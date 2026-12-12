@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useVTTCombatAudio } from "@/lib/vtt/combat-audio";
+import { useVTTOpeningAudio } from "@/lib/vtt/opening-audio";
 import { VTTAmbienceControl } from "./vtt-ambience";
 
 const audio = vi.hoisted(() => ({
@@ -143,4 +144,21 @@ it("ativa e desativa os efeitos 3D sem ligar o som ambiente", async () => {
 	expect(audio.play).not.toHaveBeenCalled();
 	fireEvent.click(effects);
 	expect(effects.getAttribute("aria-pressed")).toBe("false");
+});
+
+it("mantém os sons de portas independentes do ambiente e do combate", async () => {
+	useVTTCombatAudio.setState({ enabled: false });
+	useVTTOpeningAudio.setState({ enabled: false });
+	render(<VTTAmbienceControl combatEffects />);
+	fireEvent.click(screen.getByRole("button", { name: "Som ambiente" }));
+	const opening = await screen.findByRole("button", {
+		name: "Sons de portas e janelas",
+	});
+	expect(opening.getAttribute("aria-pressed")).toBe("false");
+	fireEvent.click(opening);
+	expect(opening.getAttribute("aria-pressed")).toBe("true");
+	expect(useVTTCombatAudio.getState().enabled).toBe(false);
+	expect(audio.play).not.toHaveBeenCalled();
+	fireEvent.click(opening);
+	expect(opening.getAttribute("aria-pressed")).toBe("false");
 });

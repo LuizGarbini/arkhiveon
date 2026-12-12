@@ -32,6 +32,9 @@ const graphics = vi.hoisted(() => ({
 	frame: undefined as FrameRequestCallback | undefined,
 }));
 
+const playOpening = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/vtt/opening-audio", () => ({ playOpeningAudio: playOpening }));
+
 vi.mock("three", async (importOriginal) => {
 	const original = await importOriginal<typeof import("three")>();
 	return {
@@ -419,6 +422,48 @@ it("cancela só a medida em andamento ao começar a pinça e aceita o próximo t
 		"down",
 		"up",
 	]);
+});
+
+it("toca apenas a transição de uma porta enquadrada que já estava na cena", () => {
+	playOpening.mockClear();
+	vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(480);
+	vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(320);
+	const door = {
+		id: "door",
+		kind: "door" as const,
+		sceneId: "crypt",
+		x1: 200,
+		x2: 240,
+		y1: 160,
+		y2: 160,
+		isOpen: true,
+	};
+	const cameraRef: { current: StudioCameraControls | null } = { current: null };
+	const props = { cue: null, selected: "", cameraRef };
+	const view = render(
+		<StudioTable3D {...props} scene={{ ...scene, walls: [door] }} />,
+	);
+	act(() => graphics.frame?.(performance.now()));
+	expect(playOpening).not.toHaveBeenCalled();
+	const closed = { ...door, isOpen: false };
+	view.rerender(
+		<StudioTable3D {...props} scene={{ ...scene, walls: [closed] }} />,
+	);
+	expect(playOpening).toHaveBeenCalledExactlyOnceWith("door", false);
+	view.rerender(
+		<StudioTable3D {...props} scene={{ ...scene, walls: [{ ...closed }] }} />,
+	);
+	expect(playOpening).toHaveBeenCalledTimes(1);
+	act(() => {
+		cameraRef.current?.center({ x: 60, y: 50 });
+		cameraRef.current?.zoomBy(5);
+		graphics.frame?.(performance.now());
+	});
+	expect(cameraRef.current?.pointOnScreen({ x: 220, y: 160 })).toBe(false);
+	view.rerender(
+		<StudioTable3D {...props} scene={{ ...scene, walls: [door] }} />,
+	);
+	expect(playOpening).toHaveBeenCalledTimes(1);
 });
 
 it("interpreta o toque na madeira acima do piso como um toque no vão da porta", () => {

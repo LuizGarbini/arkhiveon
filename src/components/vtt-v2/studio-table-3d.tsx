@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 import { AREA_IMPACT_MS, type AreaImpact } from "@/lib/vtt/area-impact";
 import { playCombatAudio } from "@/lib/vtt/combat-audio";
 import type { VTTLightSource } from "@/lib/vtt/light-zones";
+import { playOpeningAudio } from "@/lib/vtt/opening-audio";
 import type { ActivePing } from "@/lib/vtt/ping-queue";
 import {
 	type StudioGraphicsMode,
@@ -24,7 +25,12 @@ import {
 	useStudioGraphics,
 } from "@/lib/vtt/studio-graphics";
 import type { LightLevel } from "@/lib/vtt/vision";
-import type { VTTWall, WallPoint } from "@/lib/vtt/walls";
+import {
+	doorIconCenter,
+	isOpenable,
+	type VTTWall,
+	type WallPoint,
+} from "@/lib/vtt/walls";
 import { mountStudioArcaneCores } from "./studio-arcane-cores";
 import { mountStudioAreas, type StudioArea } from "./studio-areas";
 import { mountStudioAtmosphere } from "./studio-atmosphere";
@@ -1381,8 +1387,32 @@ function mountBoard(
 						started: animationTime,
 					});
 			}
+			const previousOpenings = new Map(
+				previous?.scene.walls.filter(isOpenable).map((wall) => [wall.id, wall]),
+			);
+			let openingSoundPlayed = false;
 			for (const wall of state.scene.walls) {
+				if (!isOpenable(wall)) continue;
 				const aperture = wall.isOpen ? Math.PI * 0.48 : 0;
+				const prior = previousOpenings.get(wall.id);
+				if (
+					visible &&
+					!openingSoundPlayed &&
+					prior?.kind === wall.kind &&
+					Boolean(prior.isOpen) !== Boolean(wall.isOpen)
+				) {
+					const point = doorIconCenter(wall);
+					if (
+						!openingCovered(point) &&
+						insideCamera(project(point).project(camera))
+					) {
+						playOpeningAudio(
+							wall.kind === "window" ? "window" : "door",
+							Boolean(wall.isOpen),
+						);
+						openingSoundPlayed = true;
+					}
+				}
 				if (wall.kind === "door") {
 					const gate = boardWalls.doors.get(wall.id);
 					if (gate) swing(gate, aperture);
