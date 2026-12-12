@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { mountStudioSurfaceEffects } from "./studio-surface-effects";
 
 it("triangula um contorno côncavo e só anima os polígonos visíveis com velocidade positiva", () => {
@@ -40,6 +40,18 @@ it("triangula um contorno côncavo e só anima os polígonos visíveis com veloc
 		throw new Error("Efeitos ausentes");
 	expect(scene.children).toHaveLength(2);
 	expect(lava.geometry.index.count).toBe(9);
+	expect(lava.material.uniforms.mistEdge).toBeUndefined();
+	expect(mist.geometry.getAttribute("uv").count).toBe(points.length);
+	const mask: THREE.DataTexture = mist.material.uniforms.mistEdge.value;
+	const disposed = vi.fn();
+	mask.addEventListener("dispose", disposed);
+	const { data, width, height } = mask.image;
+	if (!data) throw new Error("Máscara sem dados");
+	const sample = (u: number, v: number) =>
+		data[Math.floor(v * height) * width + Math.floor(u * width)];
+	expect(sample(0.5, 0)).toBe(0);
+	expect(sample(0.25, 0.5)).toBe(255);
+	expect(sample(0.49, 0.5)).toBeLessThan(sample(0.25, 0.5));
 	effects.tick(4);
 	expect(lava.material.uniforms.time.value).toBe(2);
 	expect(mist.material.uniforms.time.value).toBe(0);
@@ -58,6 +70,7 @@ it("triangula um contorno côncavo e só anima os polígonos visíveis com veloc
 	effects.tick(6);
 	expect(lava.material.uniforms.time.value).toBe(2);
 	effects.dispose();
+	expect(disposed).toHaveBeenCalledOnce();
 	expect(scene.children).toHaveLength(0);
 });
 

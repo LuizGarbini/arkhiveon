@@ -151,7 +151,7 @@ export function createCryptLevels(
 ): [StudioMap, StudioMap] {
 	const lowerSeed = (seed + 0x9e3779b9) >>> 0;
 	const upper = createStoneDungeon("crypt", count, seed, layout);
-	const lower = createStoneDungeon("crypt", count, lowerSeed, layout, true);
+	const lower = createStoneDungeon("crypt", count, lowerSeed, layout);
 	const upperStair = cryptStair(upper.map, upper.deepRoom, 180);
 	const lowerStair = cryptStair(lower.map, lower.map.token, 0);
 	const upperMap: StudioMap = {
@@ -274,6 +274,31 @@ function furnishDungeon(
 					: 46;
 		map.props.push(...props);
 		map.effects.push(...effects.map((effect) => ({ ...effect, intensity })));
+		if (purpose === "cryptSanctum") {
+			map.effects.push({
+				id: ossuary ? "ossuary-mist" : "sanctum-mist",
+				kind: "mist",
+				layer: EFFECTS.mist.layer,
+				visible: true,
+				audience: "everyone",
+				points: [
+					[-1, -1.9],
+					[1, -1.9],
+					[1.9, -1],
+					[1.9, 1],
+					[1, 1.9],
+					[-1, 1.9],
+					[-1.9, 1],
+					[-1.9, -1],
+				].map(([x, y]) => ({
+					x: (center.col + 0.5 + x) / map.width,
+					y: (center.row + 0.5 + y) / map.height,
+				})),
+				name: ossuary ? "Bruma do ossuário" : "Bruma do santuário",
+				intensity: ossuary ? 44 : 32,
+				speed: 22,
+			});
+		}
 		if (withDescentClue && index === 0) {
 			const basin = props.find(({ asset }) => asset === cryptDescentClue.asset);
 			if (basin)
@@ -302,7 +327,6 @@ function createStoneDungeon(
 	count: DungeonRoomCount,
 	seed: number,
 	layout: DungeonLayout,
-	ossuary = false,
 ) {
 	const random = harborRandom(seed);
 	const range = (limit: number) => Math.floor(random() * limit);
@@ -362,23 +386,5 @@ function createStoneDungeon(
 		token: centerOf(entry.col, entry.row),
 	};
 	const { col, row } = rooms[goal].center;
-	if (ossuary) {
-		map.effects.push({
-			id: "ossuary-mist",
-			kind: "mist",
-			layer: EFFECTS.mist.layer,
-			visible: true,
-			audience: "everyone",
-			points: [
-				centerOf(col - 2, row - 2),
-				centerOf(col + 2, row - 2),
-				centerOf(col + 2, row + 2),
-				centerOf(col - 2, row + 2),
-			],
-			name: "Bruma do ossuário",
-			intensity: 35,
-			speed: 22,
-		});
-	}
 	return { map, rooms, goal, deepRoom: centerOf(col, row) };
 }

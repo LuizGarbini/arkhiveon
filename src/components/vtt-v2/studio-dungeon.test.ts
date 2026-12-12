@@ -203,9 +203,19 @@ it.each(["exploration", "linear", "loop"] as const)(
 						),
 					).toBe(false);
 				}
-				expect(lower.effects).toEqual(
-					expect.arrayContaining([expect.objectContaining({ kind: "mist" })]),
-				);
+				for (const [map, name] of [
+					[upper, "Bruma do santuário"],
+					[lower, "Bruma do ossuário"],
+				] as const) {
+					const mist = map.effects.find(({ kind }) => kind === "mist");
+					expect(mist?.name).toBe(name);
+					expect(mist?.points).toHaveLength(8);
+					expect(
+						mist?.points.every((point) =>
+							isStudioRoomFloor(map.tiles[keyOf(tileAt(point, map))]),
+						),
+					).toBe(true);
+				}
 			}
 		}
 	},
@@ -224,9 +234,13 @@ it("modela a capela, as câmaras funerárias e o santuário da cripta para a vis
 				"pew",
 			]),
 		);
-		expect(new Set(draft.effects.map(({ intensity }) => intensity))).toEqual(
-			new Set([46, 61, 75]),
-		);
+		expect(
+			new Set(
+				draft.effects
+					.filter(({ kind }) => kind === "lantern")
+					.map(({ intensity }) => intensity),
+			),
+		).toEqual(new Set([46, 61, 75]));
 	}
 });
 

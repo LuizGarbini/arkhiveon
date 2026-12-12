@@ -382,6 +382,9 @@ it("exporta a cripta gerada com o ossuário, a bruma e a escada de volta", async
 			expect.objectContaining({ kind: "stone-stair", angle: 180 }),
 		]),
 	);
+	expect(draft.surfaceEffects).toMatchObject([
+		{ id: "sanctum-mist", kind: "mist" },
+	]);
 	expect(draft.passages).toEqual([
 		expect.objectContaining({
 			scene_id: draft.id,

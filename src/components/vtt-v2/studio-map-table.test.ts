@@ -70,11 +70,14 @@ it("preserva as artes públicas na planta e alinha paredes, tochas e móveis no 
 	]);
 	expect(result.walls.some(({ kind }) => kind === "door")).toBe(true);
 	const publicLanterns = map.effects.filter(
-		({ audience }) => audience === "everyone",
+		({ audience, kind }) => audience === "everyone" && kind === "lantern",
 	);
 	expect(result.lights?.map(({ source }) => source)).toEqual(
 		publicLanterns.map(() => "sconce"),
 	);
+	expect(result.surfaceEffects).toMatchObject([
+		{ id: "sanctum-mist", kind: "mist" },
+	]);
 	expect(result.tokens[0]?.point).toEqual({
 		x: map.token.x * width,
 		y: map.token.y * height,

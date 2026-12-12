@@ -1,13 +1,20 @@
 import * as THREE from "three";
 import type { WallPoint } from "@/lib/vtt/walls";
+import { studioMistEdge } from "./studio-mist-edge";
 import type { StudioTableScene } from "./studio-table-model";
 import { makeStudioWeather } from "./studio-weather";
 
 const vertexShader = `
 	uniform float cell;
 	varying vec2 place;
+	#ifndef LAVA
+		varying vec2 mistUv;
+	#endif
 	void main() {
 		place = position.xz / cell;
+		#ifndef LAVA
+			mistUv = uv;
+		#endif
 		gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 	}
 `;
@@ -18,6 +25,10 @@ const fragmentShader = `
 	uniform vec3 baseTint;
 	uniform vec3 hotTint;
 	varying vec2 place;
+	#ifndef LAVA
+		uniform sampler2D mistEdge;
+		varying vec2 mistUv;
+	#endif
 
 	float hash(vec2 p) {
 		return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -48,7 +59,8 @@ const fragmentShader = `
 			float swell = noise(p * 0.67);
 			float mist = noise(p * vec2(0.85, 1.2) + vec2(swell * 1.3, time * 0.08));
 			float density = smoothstep(0.37, 0.91, mist * 0.67 + swell * 0.33);
-			gl_FragColor = vec4(baseTint, density * strength * 0.43);
+			float edge = texture2D(mistEdge, mistUv).r;
+			gl_FragColor = vec4(baseTint, edge * density * strength * 0.43);
 		#endif
 		#include <tonemapping_fragment>
 		#include <colorspace_fragment>
@@ -70,6 +82,7 @@ export function mountStudioSurfaceEffects(
 			| THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>
 			| NonNullable<ReturnType<typeof makeStudioWeather>>;
 		speed: number;
+		edge?: THREE.DataTexture;
 	}[] = [];
 	for (const effect of table.surfaceEffects) {
 		const strength = THREE.MathUtils.clamp(effect.intensity / 100, 0, 1);
@@ -98,7 +111,9 @@ export function mountStudioSurfaceEffects(
 			continue;
 		}
 		const lava = effect.kind === "lava";
-		const height = lava ? 0.032 : cell * 0.21;
+		const mist = lava ? null : studioMistEdge(contour, cell);
+		if (!lava && !mist) continue;
+		const height = lava ? 0.032 : cell * 0.14;
 		const geometry = new THREE.BufferGeometry()
 			.setAttribute(
 				"position",
@@ -108,6 +123,8 @@ export function mountStudioSurfaceEffects(
 				),
 			)
 			.setIndex(triangles.flat());
+		if (mist)
+			geometry.setAttribute("uv", new THREE.Float32BufferAttribute(mist.uv, 2));
 		geometry.computeBoundingSphere();
 		const material = new THREE.ShaderMaterial({
 			defines: lava ? { LAVA: 1 } : {},
@@ -120,6 +137,7 @@ export function mountStudioSurfaceEffects(
 				cell: { value: cell },
 				time: { value: 0 },
 				strength: { value: strength },
+				...(mist && { mistEdge: { value: mist.texture } }),
 				baseTint: {
 					value: new THREE.Color(
 						lava ? "hsl(12, 75%, 26%)" : "hsl(213, 29%, 71%)",
@@ -132,7 +150,7 @@ export function mountStudioSurfaceEffects(
 		mesh.name = `studio-effect-${effect.id}`;
 		mesh.renderOrder = lava ? 0 : 2;
 		scene.add(mesh);
-		patches.push({ mesh, speed });
+		patches.push({ mesh, speed, edge: mist?.texture });
 	}
 	if (!patches.length) return null;
 	let active = patches.filter(({ speed }) => speed > 0);
@@ -156,7 +174,8 @@ export function mountStudioSurfaceEffects(
 				mesh.material.uniforms.time.value = seconds * speed;
 		},
 		dispose() {
-			for (const { mesh } of patches) {
+			for (const { mesh, edge } of patches) {
+				edge?.dispose();
 				mesh.removeFromParent();
 				mesh.geometry.dispose();
 				mesh.material.dispose();
