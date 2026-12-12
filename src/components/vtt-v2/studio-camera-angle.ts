@@ -19,7 +19,7 @@ export function studioTacticalOffset(distance: number) {
 	return new Vector3(0, 1, 0.0001).setLength(distance);
 }
 
-const FOCUS_DURATION_MS = 190;
+export const STUDIO_CAMERA_FOCUS_MS = 190;
 
 /** Translada câmera e alvo juntos, preservando o ângulo e a distância de órbita. */
 export function createStudioCameraPan(
@@ -64,7 +64,7 @@ export function createStudioCameraPan(
 			if (started === null) return false;
 			const progress = Math.min(
 				1,
-				Math.max(0, (time - started) / FOCUS_DURATION_MS),
+				Math.max(0, (time - started) / STUDIO_CAMERA_FOCUS_MS),
 			);
 			const eased = progress * progress * (3 - 2 * progress);
 			translate(next.lerpVectors(from, destination, eased));

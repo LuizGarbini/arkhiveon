@@ -38,6 +38,7 @@ import { mountStudioBridges } from "./studio-bridges";
 import {
 	createStudioCameraPan,
 	createStudioOrbit,
+	STUDIO_CAMERA_FOCUS_MS,
 	type StudioCameraMode,
 	studioTacticalOffset,
 } from "./studio-camera-angle";
@@ -515,6 +516,34 @@ function mountBoard(
 	}
 	const attackLabelPoint = new THREE.Vector3();
 	let sharedTargetId: string | undefined;
+	let pendingAttackImpact: StudioAttackFeedback | undefined;
+
+	function playAttackImpact(feedback: StudioAttackFeedback, time: number) {
+		const { attackerId, targetId, outcome } = feedback;
+		const attacker = tokens.get(attackerId);
+		const target = tokens.get(targetId);
+		if (
+			!attacker ||
+			!target ||
+			outcome === "targeted" ||
+			!insideCamera(attackLabelPoint.copy(target.position).project(camera))
+		)
+			return;
+		attackImpacts.strike(targetId, target, time, {
+			outcome,
+			attacker,
+			canShow: () =>
+				visible &&
+				current?.attackFeedback === feedback &&
+				tokens.get(attackerId) === attacker &&
+				tokens.get(targetId) === target &&
+				attacker.visible &&
+				target.visible &&
+				!turnPointCovered(attacker.position) &&
+				!turnPointCovered(target.position),
+		});
+	}
+
 	function paintAttackFeedback() {
 		if (sharedTargetId) {
 			const marker = appearance.get(sharedTargetId)?.target;
@@ -783,6 +812,15 @@ function mountBoard(
 			hearths?.tick(time / 1000);
 			vitals.tick(time);
 			areaImpacts.tick(time);
+			if (pendingAttackImpact && !cameraPan.active) {
+				const feedback = pendingAttackImpact;
+				pendingAttackImpact = undefined;
+				if (
+					feedback === current?.attackFeedback &&
+					time - feedback.started < STUDIO_CAMERA_FOCUS_MS + STUDIO_TOKEN_HIT_MS
+				)
+					playAttackImpact(feedback, time);
+			}
 			attackImpacts.tick(time);
 		}
 		paint();
@@ -931,8 +969,10 @@ function mountBoard(
 		if (
 			(previousFocus && !nextFocus) ||
 			(previous?.focusHistory && !state.focusHistory)
-		)
+		) {
 			cameraPan.cancel();
+			pendingAttackImpact = undefined;
+		}
 		if (chestStateChanged) {
 			const moved = furniture?.setOpenChests(
 				state.openChests ?? [],
@@ -1246,28 +1286,9 @@ function mountBoard(
 			newAttack &&
 			feedback.outcome !== "targeted"
 		) {
-			const attacker = tokens.get(feedback.attackerId);
-			const target = tokens.get(feedback.targetId);
-			if (
-				attacker &&
-				target &&
-				(framedAttack ||
-					insideCamera(attackLabelPoint.copy(target.position).project(camera)))
-			) {
-				attackImpacts.strike(feedback.targetId, target, feedback.started, {
-					outcome: feedback.outcome,
-					attacker,
-					canShow: () =>
-						visible &&
-						current?.attackFeedback === feedback &&
-						tokens.get(feedback.attackerId) === attacker &&
-						tokens.get(feedback.targetId) === target &&
-						attacker.visible &&
-						target.visible &&
-						!turnPointCovered(attacker.position) &&
-						!turnPointCovered(target.position),
-				});
-			}
+			// O efeito tem sua duração inteira depois que a câmera aproxima o alvo.
+			if (framedAttack && cameraPan.active) pendingAttackImpact = feedback;
+			else playAttackImpact(feedback, animationTime);
 		}
 
 		const cue = state.cue;
@@ -1637,6 +1658,7 @@ function mountBoard(
 		overview = false;
 		arrival = undefined;
 		cameraPan.cancel();
+		pendingAttackImpact = undefined;
 	}
 
 	controls.minZoom = Math.min(0.12, camera.zoom);

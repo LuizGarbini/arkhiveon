@@ -394,3 +394,60 @@ it.each([
 		expect(camera.pointOnScreen(target.point)).toBe(framed);
 	},
 );
+
+it.each([false, true])(
+	"dispara o impacto ao enquadrar o alvo, respeitando o cancelamento (%s)",
+	(cancel) => {
+		vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(480);
+		vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(320);
+		const attacker = { id: "hero", name: "Batedora", point: { x: 70, y: 80 } };
+		const target = {
+			id: "guard",
+			name: "Sentinela",
+			point: { x: 440, y: 260 },
+		};
+		const cameraRef: { current: StudioCameraControls | null } = {
+			current: null,
+		};
+		const props = {
+			scene: { ...scene, tokens: [attacker, target] },
+			cue: null,
+			selected: "",
+			cameraRef,
+			focusTurn: { key: "1:hero", tokenId: attacker.id },
+		};
+		const view = render(<StudioTable3D {...props} />);
+		if (!cameraRef.current) throw new Error("Câmera ausente");
+		const camera = cameraRef.current;
+		act(() => {
+			camera.center(attacker.point);
+			camera.zoomBy(4);
+		});
+
+		const started = performance.now();
+		view.rerender(
+			<StudioTable3D
+				{...props}
+				attackFeedback={{
+					attackerId: attacker.id,
+					targetId: target.id,
+					outcome: "critical",
+					started,
+				}}
+			/>,
+		);
+		act(() => graphics.frame?.(started + 5));
+		expect(camera.pointOnScreen(target.point)).toBe(false);
+		expect(Boolean(graphics.scene?.getObjectByName("token-hit"))).toBe(false);
+
+		if (cancel) {
+			act(() => camera.center(target.point));
+		}
+		act(() => graphics.frame?.(started + 250));
+		expect(camera.pointOnScreen(target.point)).toBe(true);
+		expect(Boolean(graphics.scene?.getObjectByName("token-hit"))).toBe(!cancel);
+
+		act(() => graphics.frame?.(started + 450));
+		expect(Boolean(graphics.scene?.getObjectByName("token-hit"))).toBe(false);
+	},
+);
