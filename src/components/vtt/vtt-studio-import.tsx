@@ -27,6 +27,7 @@ import {
 import type { VTTScene } from "@/lib/vtt/types";
 import { toLightLevel } from "@/lib/vtt/vision";
 import type { VTTWall } from "@/lib/vtt/walls";
+import type { VTTImportedAdventure } from "./vtt-adventure-ready";
 
 type LoadState =
 	| { status: "loading" }
@@ -48,6 +49,7 @@ export function VTTStudioImport({
 	onCreateFolder,
 	onLinkScenes,
 	onSaveGuide,
+	onAdventureReady,
 	onClose,
 }: {
 	draftId: string;
@@ -60,6 +62,7 @@ export function VTTStudioImport({
 		passages: StudioDraftPassage[],
 	) => Promise<void>;
 	onSaveGuide?: (guide: NonNullable<StudioDraft["guide"]>) => Promise<void>;
+	onAdventureReady?: (adventure: VTTImportedAdventure) => void;
 	onClose: () => void;
 }) {
 	const fieldId = useId();
@@ -248,16 +251,25 @@ export function VTTStudioImport({
 				}
 			}
 			void removeStudioDraft(draftId).catch(() => {});
-			toast.success({
-				title: root.adventure
-					? "Aventura pronta na campanha"
-					: root.linked?.length
-						? "Cenas conectadas prontas"
-						: "Cena pronta",
-				description: guide
-					? "Roteiro guardado nas Notas do mestre. Publique a estalagem para começar."
-					: "Publique na mesa quando quiser exibir aos jogadores.",
-			});
+			if (root.adventure && onAdventureReady) {
+				onAdventureReady({
+					sceneId: root.id,
+					sceneName: name.trim() || root.name,
+					title: root.adventure,
+					guideSaved: Boolean(guide),
+				});
+			} else {
+				toast.success({
+					title: root.adventure
+						? "Aventura pronta na campanha"
+						: root.linked?.length
+							? "Cenas conectadas prontas"
+							: "Cena pronta",
+					description: guide
+						? "Roteiro guardado nas Notas do mestre."
+						: "Publique na mesa quando quiser exibir aos jogadores.",
+				});
+			}
 			onClose();
 		} catch (failure) {
 			setError(
@@ -312,7 +324,7 @@ export function VTTStudioImport({
 					</DialogTitle>
 					<DialogDescription>
 						{adventure
-							? "As cenas entram como rascunhos na pasta da aventura. Publique a estalagem para começar."
+							? "As cenas entram como rascunhos na pasta da aventura. Depois da importação, você escolhe quando exibir a cena inicial."
 							: linked?.length
 								? "As cenas entram como rascunhos. As passagens serão criadas nos pontos marcados no Studio."
 								: "A cena entra na campanha como rascunho. Você pode publicá-la quando for começar a sessão."}

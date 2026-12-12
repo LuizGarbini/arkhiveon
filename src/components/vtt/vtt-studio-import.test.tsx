@@ -6,8 +6,13 @@ import {
 	screen,
 	waitFor,
 } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StudioDraft } from "@/lib/vtt/studio-draft";
+import {
+	VTTAdventureReady,
+	type VTTImportedAdventure,
+} from "./vtt-adventure-ready";
 import { VTTStudioImport } from "./vtt-studio-import";
 
 const fixture = vi.hoisted(() => ({
@@ -329,7 +334,7 @@ describe("importação da cena do Studio", () => {
 });
 
 it.each([true, false])(
-	"importa a estalagem antes da cripta e respeita a opção de salvar o roteiro (%s)",
+	"prepara a aventura em privado e oferece a publicação após salvar (%s)",
 	async (includeGuide) => {
 		const uploaded = { url: "/adventure.webp", width: 960, height: 640 };
 		const root = {
@@ -367,18 +372,42 @@ it.each([true, false])(
 		const saveGuide = vi.fn().mockResolvedValue(undefined);
 		const createFolder = vi.fn().mockResolvedValue(undefined);
 		const close = vi.fn();
-		render(
-			<VTTStudioImport
-				draftId={root.id}
-				campaignId="campaign"
-				onCreate={create}
-				onCreateFolder={createFolder}
-				onCreateLinked={create}
-				onLinkScenes={link}
-				onSaveGuide={saveGuide}
-				onClose={close}
-			/>,
-		);
+		const publish = vi
+			.fn()
+			.mockRejectedValueOnce(new Error("A mesa não confirmou a publicação."))
+			.mockResolvedValue(undefined);
+
+		function ImportFlow() {
+			const [ready, setReady] = useState<VTTImportedAdventure | null>(null);
+			const [importing, setImporting] = useState(true);
+			if (!importing && !ready) return null;
+			return importing ? (
+				<VTTStudioImport
+					draftId={root.id}
+					campaignId="campaign"
+					onCreate={create}
+					onCreateFolder={createFolder}
+					onCreateLinked={create}
+					onLinkScenes={link}
+					onSaveGuide={saveGuide}
+					onAdventureReady={setReady}
+					onClose={() => setImporting(false)}
+				/>
+			) : (
+				ready && (
+					<VTTAdventureReady
+						adventure={ready}
+						onPublish={publish}
+						onClose={() => {
+							close();
+							setReady(null);
+						}}
+					/>
+				)
+			);
+		}
+
+		render(<ImportFlow />);
 		expect(
 			await screen.findByRole("heading", { name: "O Sino sob a Água" }),
 		).toBeTruthy();
@@ -388,7 +417,11 @@ it.each([true, false])(
 		expect(checkbox.getAttribute("aria-checked")).toBe("true");
 		if (!includeGuide) fireEvent.click(checkbox);
 		fireEvent.click(screen.getByRole("button", { name: "Criar cenas" }));
-		await waitFor(() => expect(close).toHaveBeenCalledOnce());
+		expect(
+			await screen.findByRole("heading", { name: "Aventura importada" }),
+		).toBeTruthy();
+		expect(screen.getByText(root.name)).toBeTruthy();
+		expect(publish).not.toHaveBeenCalled();
 		expect(link).toHaveBeenCalledWith(root.id, passages);
 		expect(createFolder).toHaveBeenCalledExactlyOnceWith({
 			id: root.id,
@@ -411,6 +444,33 @@ it.each([true, false])(
 			expect(link.mock.invocationCallOrder[0]).toBeLessThan(
 				saveGuide.mock.invocationCallOrder[0],
 			);
-		} else expect(saveGuide).not.toHaveBeenCalled();
+			expect(
+				screen.getByText("O roteiro está nas suas Notas do mestre."),
+			).toBeTruthy();
+			fireEvent.click(
+				screen.getByRole("button", { name: "Publicar para jogadores" }),
+			);
+			expect((await screen.findByRole("alert")).textContent).toBe(
+				"A mesa não confirmou a publicação.",
+			);
+			expect(close).not.toHaveBeenCalled();
+			fireEvent.click(
+				screen.getByRole("button", { name: "Publicar para jogadores" }),
+			);
+			await waitFor(() => expect(close).toHaveBeenCalledOnce());
+			expect(publish.mock.calls).toEqual([[root.id], [root.id]]);
+			expect(create).toHaveBeenCalledTimes(2);
+			expect(link).toHaveBeenCalledOnce();
+		} else {
+			expect(saveGuide).not.toHaveBeenCalled();
+			expect(
+				screen.queryByText("O roteiro está nas suas Notas do mestre."),
+			).toBeNull();
+			fireEvent.click(
+				screen.getByRole("button", { name: "Continuar preparando" }),
+			);
+			expect(close).toHaveBeenCalledOnce();
+			expect(publish).not.toHaveBeenCalled();
+		}
 	},
 );

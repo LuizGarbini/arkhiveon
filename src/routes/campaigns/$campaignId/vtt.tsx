@@ -16,6 +16,10 @@ import { useIsMobile } from "@/components/character-sheet/view/number-detail";
 import { Button } from "@/components/ui/button";
 import { showToast } from "@/components/ui/toast";
 import { useVTTSaveRequests } from "@/components/vtt/use-vtt-save-requests";
+import {
+	VTTAdventureReady,
+	type VTTImportedAdventure,
+} from "@/components/vtt/vtt-adventure-ready";
 import { VTTAiChat } from "@/components/vtt/vtt-ai-chat";
 import { VTTCanvas } from "@/components/vtt/vtt-canvas";
 import { VTTCombatPanel } from "@/components/vtt/vtt-combat-panel";
@@ -255,6 +259,8 @@ function VTTSession() {
 			: (new URLSearchParams(window.location.search).get("studio") ??
 				pendingStudioDraft(campaignId)),
 	);
+	const [importedAdventure, setImportedAdventure] =
+		useState<VTTImportedAdventure | null>(null);
 	const viewKey = `arkhiveon:vtt:view3d:${user?.id ?? "signed-out"}:${campaignId}`;
 	const [view3D, setView3D] = useState<VTTView3D | null>(() =>
 		user ? readVTTView3D(viewKey) : null,
@@ -2845,9 +2851,29 @@ function VTTSession() {
 						onCreateFolder={handleCreateFolder}
 						onLinkScenes={linkStudioScenes}
 						onSaveGuide={(guide) => saveImportedNote(campaignId, guide)}
+						onAdventureReady={setImportedAdventure}
 						onClose={closeStudioImport}
 					/>
 				)}
+			{isGM && importedAdventure && (
+				<VTTAdventureReady
+					adventure={importedAdventure}
+					onPublish={async (sceneId) => {
+						await handleActivateScene(sceneId);
+						const table = useVTTStore.getState();
+						if (
+							!table.scenes.some(
+								({ id, isActive }) => id === sceneId && isActive,
+							)
+						)
+							throw new Error(
+								"A mesa ainda não confirmou a cena inicial. Tente novamente.",
+							);
+						table.setActiveSceneId(sceneId);
+					}}
+					onClose={() => setImportedAdventure(null)}
+				/>
+			)}
 			{/* Top Header / Scene Tabs & Presence */}
 			<VTTSceneBar
 				campaignId={campaignId}
