@@ -344,6 +344,7 @@ it("exporta a cripta gerada com o ossuário, a bruma e a escada de volta", async
 	const edited = {
 		...upper,
 		ambientLight: "dim" as const,
+		ambiencePreset: "rain" as const,
 		generatedClueOverride: {
 			propId,
 			content: {
@@ -359,7 +360,7 @@ it("exporta a cripta gerada com o ossuário, a bruma e a escada de volta", async
 	};
 	await sendStudioMap("campaign", edited, [
 		edited,
-		{ ...lower, ambientLight: "dark" },
+		{ ...lower, ambientLight: "dark", ambiencePreset: "cave" },
 	]);
 
 	expect(renderStaticMap).toHaveBeenNthCalledWith(
@@ -381,6 +382,8 @@ it("exporta a cripta gerada com o ossuário, a bruma e a escada de volta", async
 	const ossuary = draft.linked[0];
 	expect(draft.ambientLight).toBe("dim");
 	expect(ossuary.ambientLight).toBe("dark");
+	expect(draft.ambiencePreset).toBe("rain");
+	expect(ossuary.ambiencePreset).toBe("cave");
 	expect(ossuary.lights).toContainEqual(
 		expect.objectContaining({ level: "bright" }),
 	);

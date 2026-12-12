@@ -22,6 +22,7 @@ import {
 	useState,
 } from "react";
 import { Button } from "@/components/ui/button";
+import { VTTAmbienceControl } from "@/components/vtt/vtt-ambience";
 import { VTTTokenFigureSelect } from "@/components/vtt/vtt-token-figure-select";
 import { facingFromMove } from "@/lib/vtt/vision";
 import {
@@ -960,6 +961,13 @@ export default function StudioTable({
 								</>
 							)}
 						</fieldset>
+						<VTTAmbienceControl
+							liveScene={{
+								id: scene.studioMapId ?? scene.title,
+								name: scene.title,
+								ambiencePreset: scene.ambiencePreset,
+							}}
+						/>
 					</div>
 
 					<header className="flex flex-wrap items-end justify-between gap-2 px-0.5">

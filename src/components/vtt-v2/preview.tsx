@@ -72,6 +72,7 @@ import {
 	type ItemUpdate,
 	MapSizeDialog,
 	NewMapDialog,
+	StudioAmbienceSelect,
 	StudioAmbientLightSelect,
 	StudioInspector,
 } from "./studio-controls";
@@ -1508,6 +1509,15 @@ function MapStudio() {
 								onChange={(ambientLight) => {
 									if (ambientLight !== map.ambientLight)
 										change({ ...map, ambientLight });
+								}}
+							/>
+						)}
+						{!guide && (
+							<StudioAmbienceSelect
+								value={map.ambiencePreset}
+								onChange={(ambiencePreset) => {
+									if (ambiencePreset !== map.ambiencePreset)
+										change({ ...map, ambiencePreset });
 								}}
 							/>
 						)}

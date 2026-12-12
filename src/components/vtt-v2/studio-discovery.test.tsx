@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import {
+	act,
 	cleanup,
 	fireEvent,
 	render,
 	screen,
+	waitFor,
 	within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -25,6 +27,18 @@ import {
 	type StudioTableScene,
 	tableWall,
 } from "./studio-table-model";
+
+const audio = vi.hoisted(() => ({
+	unlock: vi.fn(async () => {}),
+	play: vi.fn(async (_preset: string) => true),
+	stop: vi.fn(),
+	setVolume: vi.fn(),
+	dispose: vi.fn(),
+}));
+vi.mock("@/lib/vtt/ambience-audio", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/lib/vtt/ambience-audio")>()),
+	createAmbiencePlayer: () => audio,
+}));
 
 vi.mock("./studio-table-3d", () => ({
 	default: ({
@@ -239,6 +253,8 @@ it("abre passagem para a luz da tocha na planta sem escurecer os controles", () 
 });
 
 it("atravessa com o token selecionado, enquadra a chegada e preserva os tokens de cada andar", async () => {
+	vi.stubGlobal("AudioContext", class {});
+	audio.play.mockClear();
 	const departure = { x: 120, y: 120 };
 	const landing = { x: 190, y: 110 };
 	const scout = { id: "scout", name: "Batedora", point: { x: 80, y: 120 } };
@@ -252,6 +268,7 @@ it("atravessa com o token selecionado, enquadra a chegada e preserva os tokens d
 		...base,
 		title: "Cripta esquecida",
 		studioMapId: "upper",
+		ambiencePreset: "hearth" as const,
 		passages: [{ id: "down", label: "Descer", point: departure }],
 		tokens: [scout, companion],
 		walls: [tableWall("gate", "door", { x: 100, y: 70 }, { x: 100, y: 170 })],
@@ -260,6 +277,7 @@ it("atravessa com o token selecionado, enquadra a chegada e preserva os tokens d
 		...base,
 		title: "Ossuário inferior",
 		studioMapId: "lower",
+		ambiencePreset: "cave" as const,
 		passages: [{ id: "up", label: "Subir", point: landing }],
 		tokens: [scout],
 		walls: [],
@@ -270,6 +288,15 @@ it("atravessa com o token selecionado, enquadra a chegada e preserva os tokens d
 			: { scene: upper, point: departure },
 	);
 	render(<StudioTable initialScene={upper} loadPassage={loadPassage} />);
+	expect(audio.play).not.toHaveBeenCalled();
+	const openAudio = screen.getByRole("button", { name: "Som ambiente" });
+	fireEvent.click(openAudio);
+	const follow = await screen.findByRole("button", {
+		name: /Acompanhar som da mesa/,
+	});
+	await act(async () => fireEvent.click(follow));
+	expect(audio.play).toHaveBeenCalledExactlyOnceWith("hearth");
+	fireEvent.click(openAudio);
 	const pass = (name: string) =>
 		within(screen.getByRole("region", { name: "Passagens" })).getByRole(
 			"button",
@@ -282,6 +309,7 @@ it("atravessa com o token selecionado, enquadra a chegada e preserva os tokens d
 	fireEvent.click(pass("Descer"));
 	await screen.findByRole("heading", { name: lower.title });
 	expect(loadPassage).toHaveBeenCalledWith("upper", "down");
+	await waitFor(() => expect(audio.play).toHaveBeenLastCalledWith("cave"));
 	expect(
 		JSON.parse(
 			(await screen.findByLabelText("Posições na vista 3D")).textContent ?? "",
@@ -294,6 +322,9 @@ it("atravessa com o token selecionado, enquadra a chegada e preserva os tokens d
 	fireEvent.click(pass("Subir"));
 	await screen.findByRole("heading", { name: upper.title });
 	expect(loadPassage).toHaveBeenCalledWith("lower", "up");
+	await waitFor(() =>
+		expect(audio.play.mock.calls).toEqual([["hearth"], ["cave"], ["hearth"]]),
+	);
 	expect(
 		JSON.parse(
 			(await screen.findByLabelText("Posições na vista 3D")).textContent ?? "",

@@ -247,7 +247,7 @@ export function VTTAmbienceControl({
 					/>
 				) : (
 					<>
-						{campaignId && (
+						{(campaignId || liveScene) && (
 							<Button
 								type="button"
 								size="touch"
@@ -259,7 +259,7 @@ export function VTTAmbienceControl({
 								<span>Acompanhar som da mesa</span>
 								<span className="text-xs font-normal text-muted-foreground">
 									{VTT_AMBIENCES.find(({ id }) => id === tablePreset)?.label ??
-										"Nenhum som na cena em jogo"}
+										"Nenhum som nesta cena"}
 								</span>
 							</Button>
 						)}

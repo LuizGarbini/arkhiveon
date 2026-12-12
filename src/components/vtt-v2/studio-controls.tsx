@@ -31,6 +31,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import {
+	Select,
 	SelectContent,
 	SelectGroup,
 	SelectGroupLabel,
@@ -40,6 +41,11 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
+import {
+	readAmbiencePreset,
+	VTT_AMBIENCES,
+	type VTTAmbience,
+} from "@/lib/vtt/ambience-audio";
 import { LIGHT_LEVEL_LABEL } from "@/lib/vtt/light-zones";
 import { LIGHT_LEVELS, type LightLevel } from "@/lib/vtt/vision";
 import { MapThumbnail } from "./map-canvas";
@@ -1013,6 +1019,37 @@ export function StudioAmbientLightSelect({
 					))}
 				</SelectContent>
 			</SelectRoot>
+		</div>
+	);
+}
+
+export function StudioAmbienceSelect({
+	value,
+	onChange,
+}: {
+	value?: VTTAmbience;
+	onChange: (ambience: VTTAmbience | undefined) => void;
+}) {
+	const id = useId();
+	return (
+		<div className="grid w-full min-w-0 max-w-40 gap-1 px-1 py-2">
+			<label htmlFor={id} className="text-xs text-muted-foreground">
+				Som da cena
+			</label>
+			<Select
+				id={id}
+				value={value ?? ""}
+				onChange={(event) =>
+					onChange(readAmbiencePreset(event.target.value) ?? undefined)
+				}
+			>
+				<option value="">Sem som</option>
+				{VTT_AMBIENCES.map(({ id, label }) => (
+					<option key={id} value={id}>
+						{label}
+					</option>
+				))}
+			</Select>
 		</div>
 	);
 }
