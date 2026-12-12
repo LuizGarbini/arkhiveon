@@ -528,6 +528,11 @@ it("publica um bairro com todos os interiores e as entradas de ida e volta", asy
 	expect(saved.ambiencePreset).toBe("rain");
 	expect(
 		saved.furniture.filter(
+			({ kind }: { kind: string }) => kind === "stone-bridge",
+		),
+	).toHaveLength(2);
+	expect(
+		saved.furniture.filter(
 			({ kind }: { kind: string }) => kind === "slate-roof",
 		),
 	).toHaveLength(6);

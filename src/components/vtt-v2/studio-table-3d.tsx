@@ -32,6 +32,7 @@ import {
 } from "./studio-attack-aim";
 import { mountStudioBoardWalls } from "./studio-board-walls";
 import { mountStudioBoats } from "./studio-boats";
+import { mountStudioBridges } from "./studio-bridges";
 import {
 	createStudioCameraPan,
 	createStudioOrbit,
@@ -340,6 +341,13 @@ function mountBoard(
 		? mountStudioArcaneCores(scene, table.furniture, project, scale)
 		: null;
 	const roofs = mountStudioRoofs(
+		scene,
+		table.furniture ?? [],
+		project,
+		scale,
+		table.cell * scale,
+	);
+	const bridges = mountStudioBridges(
 		scene,
 		table.furniture ?? [],
 		project,
@@ -1643,6 +1651,7 @@ function mountBoard(
 			genericWalls.dispose();
 			furniture?.dispose();
 			roofs?.dispose();
+			bridges?.dispose();
 			arcaneCores?.dispose();
 			boats?.dispose();
 			surfaceEffects?.dispose();

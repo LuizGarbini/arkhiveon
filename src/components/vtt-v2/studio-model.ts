@@ -70,6 +70,13 @@ export type MapDoor = {
 	anchor?: { propId: string; offset: Point } | null;
 };
 
+type BuildingPlacement = {
+	point: Point;
+	width: number;
+	depth: number;
+	angle: number;
+};
+
 export type StudioMap = {
 	id: string;
 	name: string;
@@ -80,7 +87,8 @@ export type StudioMap = {
 	catalogId?: string;
 	locationGroup?: string;
 	doors?: MapDoor[];
-	roofs?: { point: Point; width: number; depth: number; angle: number }[];
+	roofs?: BuildingPlacement[];
+	bridges?: BuildingPlacement[];
 	background?: string;
 	finish?: MapFinish;
 	rockWalls?: boolean;
@@ -202,6 +210,10 @@ export function resizeStudioMap(
 		token: project(map.token),
 		props: map.props.map((prop) => ({ ...prop, point: project(prop.point) })),
 		roofs: map.roofs?.map((roof) => ({ ...roof, point: project(roof.point) })),
+		bridges: map.bridges?.map((bridge) => ({
+			...bridge,
+			point: project(bridge.point),
+		})),
 		effects: map.effects.map((effect) => ({
 			...effect,
 			points: effect.points.map(project),

@@ -22,6 +22,7 @@ export const STUDIO_FURNITURE = [
 	"star-compass",
 	"stone-stair",
 	"slate-roof",
+	"stone-bridge",
 	"table",
 	"weapon-rack",
 	"workbench",
@@ -60,6 +61,7 @@ export function readStudioFurniture(
 	for (const item of value.slice(0, MAX_STUDIO_FURNITURE)) {
 		const { kind, point, size, angle, aspect } = item ?? {};
 		const { x, y } = point ?? {};
+		const structure = kind === "slate-roof" || kind === "stone-bridge";
 		if (
 			hasStudioFurnitureModel(kind) &&
 			isUnit(x) &&
@@ -69,7 +71,7 @@ export function readStudioFurniture(
 			size <= 2 &&
 			typeof angle === "number" &&
 			Number.isFinite(angle) &&
-			(kind !== "slate-roof" ||
+			(!structure ||
 				(typeof aspect === "number" &&
 					Number.isFinite(aspect) &&
 					aspect >= 0.25 &&
@@ -80,7 +82,7 @@ export function readStudioFurniture(
 				point: { x, y },
 				size,
 				angle: angle % 360,
-				...(kind === "slate-roof" && { aspect }),
+				...(structure && { aspect }),
 			});
 		}
 	}

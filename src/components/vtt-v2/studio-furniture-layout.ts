@@ -30,6 +30,16 @@ export function studioFurnitureItems(map: StudioMap) {
 	);
 	const roofs = map.layers.overhead ? (map.roofs ?? []) : [];
 	return [
+		...(map.layers.ground ? (map.bridges ?? []) : []).map(
+			({ point, width, depth, angle }, index) => ({
+				id: ["studio-bridge", index].join("-"),
+				kind: "stone-bridge" as const,
+				point,
+				size: width / map.width,
+				aspect: depth / width,
+				angle,
+			}),
+		),
 		...roofs.map(({ point, width, depth, angle }, index) => ({
 			id: ["studio-roof", index].join("-"),
 			kind: "slate-roof" as const,

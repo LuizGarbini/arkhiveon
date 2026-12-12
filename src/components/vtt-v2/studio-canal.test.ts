@@ -55,8 +55,18 @@ it("gera bairros variados e permite alcançar as duas margens por qualquer uma d
 			const col = Math.round((band[0] * map.width) / STUDIO_WATER_SCALE);
 			const bridgeRows = [];
 			for (let row = 0; row < map.height; row++)
-				if (map.tiles[`${col},${row}`] === "wood") bridgeRows.push(row);
+				if (map.tiles[`${col},${row}`] === "pavers") bridgeRows.push(row);
 			expect(bridgeRows).toHaveLength(6);
+			const bridges = studioFurnitureItems(map).filter(
+				({ kind }) => kind === "stone-bridge",
+			);
+			expect(bridges).toHaveLength(2);
+			for (const { point, size, aspect } of bridges) {
+				const anchor = tileAt(point, map);
+				expect(bridgeRows).toContain(anchor.row);
+				expect(anchor.col).toBeGreaterThanOrEqual(col);
+				expect(size * map.width * (aspect ?? 0)).toBeCloseTo(3);
+			}
 			for (const rows of [bridgeRows.slice(0, 3), bridgeRows.slice(3)]) {
 				const closed = new Set(rows.map((row) => `${col},${row}`));
 				expect(reachable(map, closed).size).toBe(walkable.length - closed.size);
@@ -162,7 +172,16 @@ it("mantém garoa e bruma no exterior sem molhar os interiores conectados", () =
 			({ wetness }) => wetness !== undefined,
 		);
 		expect(wet.some(({ surface }) => surface === "pavers")).toBe(true);
-		expect(wet.some(({ surface }) => surface === "wood")).toBe(true);
+		for (const { point } of map.bridges ?? []) {
+			const crossing = tileAt(point, map);
+			expect(wet).toContainEqual(
+				expect.objectContaining({
+					col: crossing.col,
+					row: crossing.row,
+					surface: "pavers",
+				}),
+			);
+		}
 		expect(
 			wet.every(
 				({ surface, col }) =>

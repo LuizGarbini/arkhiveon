@@ -116,6 +116,12 @@ function createCanalPlan(
 		tiles,
 		props: [],
 		roofs: [],
+		bridges: bridges.map((row) => ({
+			point: normalized((waterLeft + waterRight) / 2, row),
+			width: waterRight - waterLeft + 2.6,
+			depth: 3,
+			angle: 0,
+		})),
 		effects: [],
 		finish: {
 			style: "harbor",
@@ -134,7 +140,7 @@ function createCanalPlan(
 			const canal = col >= waterLeft && col <= waterRight;
 			tiles[`${col},${row}`] = canal
 				? crossing
-					? "wood"
+					? "pavers"
 					: "water"
 				: quay && !crossing
 					? "wall"
