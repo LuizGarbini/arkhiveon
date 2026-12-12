@@ -69,6 +69,7 @@ import {
 	findSconceMount,
 	geometryFromDrag,
 	isLightSourceMode,
+	LIGHT_LEVEL_SHADE,
 	type LightToolMode,
 	lightAt,
 	type SconceMount,
@@ -1431,6 +1432,14 @@ export function VTTCanvas({
 			}
 		};
 	}, [rendererReady, studioFurniture, sceneWidth, sceneHeight, sceneMapScale]);
+
+	useEffect(() => {
+		const mapLayer = mapLayerRef.current;
+		const furnitureLayer = studioFurnitureLayerRef.current;
+		if (!rendererReady || !mapLayer || !furnitureLayer) return;
+		const brightness = 1 - LIGHT_LEVEL_SHADE[sceneLight];
+		mapLayer.tint = furnitureLayer.tint = [brightness, brightness, brightness];
+	}, [rendererReady, sceneLight]);
 
 	// 3b. Grid procedural: redesenha só quando célula, offset, tipo, cor,
 	// opacidade ou escala mudam. Arrastar a célula/offset não recarrega o mapa.

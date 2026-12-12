@@ -177,6 +177,67 @@ it("abre a mesa no mapa em edição e permite voltar após testar uma demonstra�
 	expect(screen.getByRole("heading", { name: scene.title })).toBeTruthy();
 });
 
+it("abre passagem para a luz da tocha na planta sem escurecer os controles", () => {
+	const scene: StudioTableScene = {
+		...createTavernTable(),
+		title: "Corredor escuro",
+		studioMapId: "dark-corridor",
+		theme: undefined,
+		width: 240,
+		height: 260,
+		top: 40,
+		bottom: 240,
+		ambientLight: "dark",
+		lights: [
+			{
+				id: "torch",
+				sceneId: "dark-corridor",
+				shape: "circle",
+				source: "torch",
+				level: "bright",
+				x: 40,
+				y: 140,
+				radius: 110,
+			},
+			{
+				id: "off",
+				sceneId: "dark-corridor",
+				shape: "circle",
+				source: "torch",
+				level: "dark",
+				x: 155,
+				y: 140,
+				radius: 110,
+			},
+		],
+		walls: [tableWall("door", "door", { x: 100, y: 40 }, { x: 100, y: 240 })],
+		tokens: [{ id: "scout", name: "Batedora", point: { x: 60, y: 130 } }],
+	};
+	render(<StudioTable initialScene={scene} />);
+	fireEvent.click(screen.getByRole("button", { name: "Planta" }));
+
+	const map = screen.getByRole("img", { name: "Planta de Corredor escuro" });
+	const litXs = () =>
+		(map.querySelector("mask polygon")?.getAttribute("points") ?? "")
+			.split(" ")
+			.map((point) => Number(point.split(",")[0]));
+	expect(
+		map
+			.querySelector("rect[mask]")
+			?.closest("g")
+			?.getAttribute("pointer-events"),
+	).toBe("none");
+	expect(map.querySelectorAll("mask polygon")).toHaveLength(1);
+	expect(Math.max(...litXs())).toBeLessThanOrEqual(100.001);
+	expect(
+		screen.getByRole("button", { name: "Token de Batedora" }).closest("svg"),
+	).toBeNull();
+
+	fireEvent.click(screen.getByRole("button", { name: "Abrir porta 1" }));
+
+	expect(Math.max(...litXs())).toBeGreaterThan(125);
+});
+
 it("atravessa com o token selecionado, enquadra a chegada e preserva os tokens de cada andar", async () => {
 	const departure = { x: 120, y: 120 };
 	const landing = { x: 190, y: 110 };

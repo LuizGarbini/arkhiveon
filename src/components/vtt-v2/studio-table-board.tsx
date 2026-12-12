@@ -1,6 +1,7 @@
 import { DoorClosed, DoorOpen, Grid2X2, Shield } from "lucide-react";
-import { type PointerEvent, useId, useRef, useState } from "react";
+import { type PointerEvent, useId, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { LIGHT_LEVEL_SHADE, lightFootprint } from "@/lib/vtt/light-zones";
 import { doorIconCenter, isOpenable, type WallPoint } from "@/lib/vtt/walls";
 import type { StudioAttackAim } from "./studio-attack-aim";
 import type { StudioDiscoveryMarker } from "./studio-discovery";
@@ -22,6 +23,79 @@ const arrows: Record<string, WallPoint> = {
 	ArrowUp: { x: 0, y: -1 },
 	ArrowDown: { x: 0, y: 1 },
 };
+
+function StudioPlanLight({ scene }: { scene: StudioTableScene }) {
+	const maskId = useId();
+	const { ambientLight = "bright", bottom, lights, top, walls, width } = scene;
+	const shade = LIGHT_LEVEL_SHADE[ambientLight];
+	const height = bottom - top;
+	const lamps = useMemo(
+		() =>
+			shade
+				? (lights ?? [])
+						.filter(({ level }) => level !== "dark")
+						.map((light) => ({
+							light,
+							points: lightFootprint(light, walls, { width, top, bottom })
+								.map(({ x, y }) => `${x},${y}`)
+								.join(" "),
+						}))
+				: [],
+		[bottom, lights, shade, top, walls, width],
+	);
+
+	if (!shade) return null;
+	return (
+		<g pointerEvents="none">
+			{lamps.length > 0 && (
+				<defs>
+					{lamps.map(({ light: { id, level, x, y, radius } }, index) => (
+						<radialGradient
+							key={id}
+							id={`${maskId}-${index}`}
+							gradientUnits="userSpaceOnUse"
+							cx={x}
+							cy={y}
+							r={radius}
+						>
+							<stop
+								stopColor="black"
+								stopOpacity={level === "bright" ? 1 : 0.55}
+							/>
+							<stop offset="100%" stopColor="black" stopOpacity={0} />
+						</radialGradient>
+					))}
+					<mask
+						id={maskId}
+						maskUnits="userSpaceOnUse"
+						x={0}
+						y={top}
+						width={width}
+						height={height}
+					>
+						<rect x={0} y={top} width={width} height={height} fill="white" />
+						{lamps.map(({ light, points }, index) => (
+							<polygon
+								key={light.id}
+								points={points}
+								fill={`url(#${maskId}-${index})`}
+							/>
+						))}
+					</mask>
+				</defs>
+			)}
+			<rect
+				x={0}
+				y={top}
+				width={width}
+				height={height}
+				fill="black"
+				opacity={shade}
+				mask={lamps.length ? `url(#${maskId})` : undefined}
+			/>
+		</g>
+	);
+}
 
 export function StudioTableBoard({
 	scene,
@@ -141,6 +215,7 @@ export function StudioTableBoard({
 						width={scene.width}
 						height={scene.height}
 					/>
+					<StudioPlanLight scene={scene} />
 					{grid && (
 						<defs>
 							<pattern

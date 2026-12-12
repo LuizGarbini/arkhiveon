@@ -59,6 +59,13 @@ export const LIGHT_LEVEL_LABEL: Record<LightLevel, string> = {
 	dark: "Escuridão",
 };
 
+/** Escurecimento do cenário 2D antes dos brilhos, fichas e controles. */
+export const LIGHT_LEVEL_SHADE: Record<LightLevel, number> = {
+	bright: 0,
+	dim: 0.28,
+	dark: 0.62,
+};
+
 /** O que a ferramenta Luz faz ao clicar: escolher uma área ou desenhar uma forma. */
 export type LightToolMode = "select" | LightZoneShape | LightSourceKind;
 
