@@ -9,7 +9,12 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { MapThumbnail } from "./map-canvas";
-import { createCanalDistrict } from "./studio-canal";
+import {
+	CANAL_WEATHER,
+	type CanalWeather,
+	createCanalDistrict,
+	createCanalDraft,
+} from "./studio-canal";
 import {
 	createCryptLevels,
 	createDungeonDraft,
@@ -20,6 +25,13 @@ import {
 } from "./studio-dungeon";
 import type { DungeonLayout } from "./studio-dungeon-layout";
 import type { StudioMap } from "./studio-model";
+
+const weatherOptions = (Object.keys(CANAL_WEATHER) as CanalWeather[]).map(
+	(value) => ({
+		value,
+		label: CANAL_WEATHER[value],
+	}),
+);
 
 const themes = (Object.keys(DUNGEON_THEMES) as DungeonTheme[]).map((value) => ({
 	value,
@@ -70,9 +82,11 @@ export function DungeonCreator({
 	const levelsId = useId();
 	const layoutDescriptionId = useId();
 	const interiorsId = useId();
+	const weatherId = useId();
 	const [theme, setTheme] = useState<DungeonTheme>("crypt");
 	const [size, setSize] = useState<DungeonRoomCount>(6);
 	const [layout, setLayout] = useState<DungeonLayout>("exploration");
+	const [weather, setWeather] = useState<CanalWeather>("drizzle");
 	const [includeInteriors, setIncludeInteriors] = useState(true);
 	const [twoLevels, setTwoLevels] = useState(false);
 	const [lowerPreview, setLowerPreview] = useState(false);
@@ -88,14 +102,23 @@ export function DungeonCreator({
 		() =>
 			connected
 				? createCryptLevels(size, seed, undefined, layout)
-				: [createDungeonDraft(theme, size, seed, layout)],
-		[connected, theme, size, seed, layout],
+				: [
+						theme === "canal"
+							? createCanalDraft(size, seed, weather)
+							: createDungeonDraft(theme, size, seed, layout),
+					],
+		[connected, theme, size, seed, layout, weather],
 	);
 	const map = levels[connected && lowerPreview ? 1 : 0];
 
 	function openGeneratedMap() {
 		if (canalInteriors) {
-			const district = createCanalDistrict(size, seed, crypto.randomUUID());
+			const district = createCanalDistrict(
+				size,
+				seed,
+				crypto.randomUUID(),
+				weather,
+			);
 			onOpen(district.map, district.interiors);
 			return;
 		}
@@ -200,6 +223,37 @@ export function DungeonCreator({
 						{layouts.find(({ value }) => value === layout)?.description}
 					</p>
 				</fieldset>
+			)}
+			{theme === "canal" && (
+				<div className="grid min-w-0 gap-1.5">
+					<span
+						id={weatherId}
+						className="text-xs font-medium text-muted-foreground"
+					>
+						Tempo no cais
+					</span>
+					<SelectRoot<CanalWeather>
+						value={weather}
+						items={weatherOptions}
+						onValueChange={(next) => {
+							if (next) setWeather(next);
+						}}
+					>
+						<SelectTrigger
+							aria-labelledby={weatherId}
+							className="min-h-11 w-full"
+						>
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent>
+							{weatherOptions.map(({ value, label }) => (
+								<SelectItem key={value} value={value}>
+									{label}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</SelectRoot>
+				</div>
 			)}
 			{theme === "canal" && (
 				<label

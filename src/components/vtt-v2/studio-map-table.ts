@@ -87,6 +87,7 @@ export async function prepareStudioMapTable(
 		walls,
 		lights,
 		ambientLight: studioMapAmbientLight(map, lanterns.length),
+		ambiencePreset: map.ambiencePreset,
 		water: studioMapWater(map),
 		surfaceEffects: surfaces.effects,
 		furniture: projectStudioFurniture(furnishings, width, height),

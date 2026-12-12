@@ -1,3 +1,4 @@
+import type { VTTAmbience } from "@/lib/vtt/ambience-audio";
 import { diceTotal, parseDiceFormula } from "@/lib/vtt/dice";
 import type { VTTLightSource } from "@/lib/vtt/light-zones";
 import { wallBlocksRay } from "@/lib/vtt/line-of-sight";
@@ -53,6 +54,7 @@ export type StudioTableScene = {
 	planImage?: string;
 	lights?: VTTLightSource[];
 	ambientLight?: LightLevel;
+	ambiencePreset?: VTTAmbience;
 	furniture?: StudioFurniture[];
 	water?: StudioWaterBand[];
 	surfaceEffects?: readonly StudioSurfaceEffect[];

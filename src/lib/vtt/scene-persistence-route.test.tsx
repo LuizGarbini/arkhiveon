@@ -1214,6 +1214,7 @@ it("retoma a importação sem duplicar a cena nem sobrescrever luzes salvas", as
 		},
 		environment: "cavern",
 		ambientLight: "dim",
+		ambiencePreset: "rain",
 		lights: [{ ...sconce, id: "saved-before" }, sconce],
 		furniture,
 		water,
@@ -1237,6 +1238,7 @@ it("retoma a importação sem duplicar a cena nem sobrescrever luzes salvas", as
 	);
 	expect(mock.studioSceneInsert?.studio_environment).toBe("cavern");
 	expect(mock.studioSceneInsert?.light_level).toBe("dim");
+	expect(mock.studioSceneInsert?.ambience_preset).toBe("rain");
 	expect(
 		useVTTStore.getState().scenes.find(({ id }) => id === "draft")?.lightLevel,
 	).toBe("dim");

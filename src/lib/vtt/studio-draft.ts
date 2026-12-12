@@ -1,5 +1,6 @@
 import type { Database } from "@/lib/database.types";
 import type { DamageType } from "@/lib/store/types";
+import type { VTTAmbience } from "./ambience-audio";
 import type { SceneDiscoveryDraft } from "./discovery-sync";
 import type { VTTLightSource } from "./light-zones";
 import type { VttNote } from "./notes";
@@ -39,6 +40,7 @@ export type StudioDraft = {
 	grid: { size: number; visible: boolean };
 	environment?: StudioEnvironment;
 	ambientLight?: LightLevel;
+	ambiencePreset?: VTTAmbience;
 	play?: StudioDraftPlay;
 	walls: VTTWall[];
 	lights?: VTTLightSource[];

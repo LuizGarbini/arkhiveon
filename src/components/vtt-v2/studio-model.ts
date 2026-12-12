@@ -1,3 +1,4 @@
+import type { VTTAmbience } from "@/lib/vtt/ambience-audio";
 import type { Layer, Point, SceneEffect } from "./scene-preview";
 import { ASSETS, type AssetId } from "./studio-assets";
 
@@ -75,6 +76,7 @@ export type StudioMap = {
 	width: number;
 	height: number;
 	aspectRatio?: number;
+	ambiencePreset?: VTTAmbience;
 	catalogId?: string;
 	locationGroup?: string;
 	doors?: MapDoor[];

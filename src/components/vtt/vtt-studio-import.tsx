@@ -114,6 +114,7 @@ export function VTTStudioImport({
 				...(folderId && { folderId }),
 				name: sceneName.trim() || draft.name,
 				mapImageUrl: map.url,
+				...(draft.ambiencePreset && { ambiencePreset: draft.ambiencePreset }),
 				...(draft.environment ? { studioEnvironment: draft.environment } : {}),
 				...(draft.water?.length ? { studioWater: draft.water } : {}),
 				...(draft.surfaceEffects?.length

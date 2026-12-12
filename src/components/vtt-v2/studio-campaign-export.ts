@@ -50,6 +50,7 @@ type DraftContent = Pick<
 	| "water"
 	| "surfaceEffects"
 	| "ambientLight"
+	| "ambiencePreset"
 > & {
 	canvas: HTMLCanvasElement;
 	walls: Omit<StudioDraft["walls"][number], "id" | "sceneId">[];
@@ -65,6 +66,7 @@ async function prepareDraft(
 		walls,
 		lights,
 		ambientLight,
+		ambiencePreset,
 		environment,
 		furniture,
 		water,
@@ -88,6 +90,7 @@ async function prepareDraft(
 		name,
 		grid,
 		ambientLight,
+		ambiencePreset,
 		environment,
 		furniture,
 		water,
@@ -263,6 +266,7 @@ async function prepareMapDraft(
 			name,
 			environment: hasStudioRockWalls(map) ? "cavern" : undefined,
 			ambientLight: studioMapAmbientLight(map, lanterns.length),
+			ambiencePreset: map.ambiencePreset,
 			canvas,
 			grid,
 			walls,
@@ -395,6 +399,7 @@ async function prepareTableDraft(
 			name: scene.title,
 			environment: scene.rockWalls ? "cavern" : scene.theme,
 			ambientLight: scene.ambientLight,
+			ambiencePreset: scene.ambiencePreset,
 			water: cropStudioWater(
 				scene.water,
 				scene.top,

@@ -1,5 +1,5 @@
 import { harborRandom } from "./harbor-layout";
-import { EFFECTS } from "./scene-preview";
+import { EFFECTS, type SceneEffect } from "./scene-preview";
 import { ASSETS, type AssetId } from "./studio-assets";
 import type { DungeonRoomCount } from "./studio-dungeon";
 import { createHouseDraft } from "./studio-house";
@@ -17,6 +17,14 @@ import {
 	type RoomFurnishing,
 } from "./studio-room-furnishing";
 
+export const CANAL_WEATHER = {
+	clear: "Tempo limpo",
+	drizzle: "Garoa no cais",
+	mist: "Bruma do canal",
+} as const;
+
+export type CanalWeather = keyof typeof CANAL_WEATHER;
+
 const westRooms: RoomFurnishing[] = [
 	"innHall",
 	"innBedroom",
@@ -28,16 +36,18 @@ const eastRooms: RoomFurnishing[] = ["smithy", "library", "guard", "vault"];
 export function createCanalDraft(
 	count: DungeonRoomCount,
 	seed: number,
+	weather: CanalWeather = "clear",
 ): StudioMap {
-	return createCanalPlan(count, seed).map;
+	return createCanalPlan(count, seed, weather).map;
 }
 
 export function createCanalDistrict(
 	count: DungeonRoomCount,
 	seed: number,
 	id: string,
+	weather: CanalWeather = "clear",
 ) {
-	const { map, entries } = createCanalPlan(count, seed);
+	const { map, entries } = createCanalPlan(count, seed, weather);
 	const doors: NonNullable<StudioMap["doors"]> = [];
 	const interiors = entries.map(({ point, name, inn }, index) => {
 		const variation = (seed + Math.imul(index + 1, 0x9e3779b9)) >>> 0;
@@ -56,6 +66,7 @@ export function createCanalDistrict(
 			id: interiorId,
 			name,
 			locationGroup: id,
+			ambiencePreset: "hearth" as const,
 			doors: [
 				{
 					id: [interiorId, "sair"].join("-"),
@@ -69,7 +80,11 @@ export function createCanalDistrict(
 	return { map: { ...map, id, locationGroup: id, doors }, interiors };
 }
 
-function createCanalPlan(count: DungeonRoomCount, seed: number) {
+function createCanalPlan(
+	count: DungeonRoomCount,
+	seed: number,
+	weather: CanalWeather,
+) {
 	const random = harborRandom(seed);
 	const range = (limit: number) => Math.floor(random() * limit);
 	const waterLeft = 16 + range(2);
@@ -89,6 +104,7 @@ function createCanalPlan(count: DungeonRoomCount, seed: number) {
 	const map: StudioMap = {
 		id: "canal-preview",
 		name: "Bairro das Duas Pontes",
+		ambiencePreset: weather === "drizzle" ? "rain" : "shore",
 		width,
 		height,
 		tiles,
@@ -214,6 +230,61 @@ function createCanalPlan(count: DungeonRoomCount, seed: number) {
 				speed: 42,
 			});
 		}
+	}
+	function addWeather(
+		kind: "rain" | "mist",
+		name: string,
+		points: SceneEffect["points"],
+		intensity: number,
+		speed: number,
+	) {
+		map.effects.push({
+			id: ["canal", kind].join("-"),
+			kind,
+			name,
+			layer: "overhead",
+			audience: "everyone",
+			visible: true,
+			points,
+			intensity,
+			speed,
+		});
+	}
+
+	if (weather === "drizzle") {
+		// The widest waterfront strip that stays clear of every building.
+		const west = (leftBank - 4) / width;
+		const east = (rightBank + 5) / width;
+		addWeather(
+			"rain",
+			"Garoa sobre o cais e as pontes",
+			[
+				{ x: west, y: 0 },
+				{ x: east, y: 0 },
+				{ x: east, y: 1 },
+				{ x: west, y: 1 },
+			],
+			52,
+			60,
+		);
+	}
+	if (weather !== "clear") {
+		const west = (leftBank - 1) / width;
+		const east = (rightBank + 2) / width;
+		addWeather(
+			"mist",
+			"Bruma sobre a água",
+			[
+				{ x: west, y: 0 },
+				{ x: east, y: 0 },
+				{ x: east, y: 0.48 },
+				{ x: east - 0.02, y: 1 },
+				{ x: west, y: 1 },
+				{ x: west + 0.025, y: 0.54 },
+			],
+			weather === "mist" ? 57 : 25,
+			28,
+		);
 	}
 	return { map, entries };
 }

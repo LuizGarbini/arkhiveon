@@ -519,12 +519,21 @@ it("publica um bairro com todos os interiores e as entradas de ida e volta", asy
 		height: 480,
 		toBlob: (save: (image: Blob) => void) => save(new Blob(["map"])),
 	} as HTMLCanvasElement);
-	const { map, interiors } = createCanalDistrict(6, 249, "bairro");
+	const { map, interiors } = createCanalDistrict(6, 249, "bairro", "drizzle");
 	await sendStudioMap("campaign", map, interiors);
 	const [saved] = storage.save.mock.calls[0];
 	expect(saved.linked.map(({ name }: { name: string }) => name)).toEqual(
 		interiors.map(({ name }) => name),
 	);
+	expect(saved.ambiencePreset).toBe("rain");
+	expect(
+		saved.surfaceEffects.map(({ kind }: { kind: string }) => kind),
+	).toEqual(["rain", "mist"]);
+	expect(
+		saved.linked.map(
+			({ ambiencePreset }: { ambiencePreset: string }) => ambiencePreset,
+		),
+	).toEqual(interiors.map(() => "hearth"));
 	expect(saved.passages).toHaveLength(interiors.length * 2);
 	for (const [index, interior] of interiors.entries()) {
 		const entry = map.doors?.[index];

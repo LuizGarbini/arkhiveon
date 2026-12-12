@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { STUDIO_WATER_SCALE } from "@/lib/vtt/studio-water";
 import { studioMapWalls } from "./studio-campaign-geometry";
-import { createCanalDistrict } from "./studio-canal";
+import { createCanalDistrict, createCanalDraft } from "./studio-canal";
 import { createDungeonDraft, DUNGEON_ROOM_COUNTS } from "./studio-dungeon";
 import { dungeonDirections } from "./studio-dungeon-layout";
 import { studioFurnitureItems } from "./studio-furniture-layout";
@@ -121,3 +121,49 @@ it.each(DUNGEON_ROOM_COUNTS)(
 		}
 	},
 );
+
+it("mantém garoa e bruma no exterior sem molhar os interiores conectados", () => {
+	for (const size of DUNGEON_ROOM_COUNTS) {
+		const { map, interiors } = createCanalDistrict(
+			size,
+			249,
+			"bairro",
+			"drizzle",
+		);
+		const rain = map.effects.find(({ kind }) => kind === "rain");
+		const mist = map.effects.find(({ kind }) => kind === "mist");
+		if (!rain || !mist) throw new Error("Faltam os efeitos do cais");
+		const rainStart = Math.round(rain.points[0].x * map.width);
+		const rainEnd = Math.round(rain.points[1].x * map.width);
+		const wetTiles = Object.entries(map.tiles)
+			.filter(([key]) => {
+				const col = Number(key.split(",")[0]);
+				return col >= rainStart && col < rainEnd;
+			})
+			.map(([, tile]) => tile);
+		expect(wetTiles).toContain("water");
+		expect(wetTiles).toContain("pavers");
+		expect(wetTiles).not.toContain("floor");
+		expect(wetTiles).not.toContain("door");
+		expect(map.ambiencePreset).toBe("rain");
+		expect(
+			interiors.every(
+				(interior) =>
+					interior.ambiencePreset === "hearth" &&
+					interior.effects.every(
+						({ kind }) => kind !== "rain" && kind !== "mist",
+					),
+			),
+		).toBe(true);
+	}
+
+	const clear = createCanalDraft(6, 249, "clear");
+	const foggy = createCanalDraft(6, 249, "mist");
+	expect(foggy.tiles).toEqual(clear.tiles);
+	expect(
+		clear.effects.every(({ kind }) => kind !== "rain" && kind !== "mist"),
+	).toBe(true);
+	expect(foggy.effects.find(({ kind }) => kind === "mist")?.intensity).toBe(57);
+	expect(foggy.effects.some(({ kind }) => kind === "rain")).toBe(false);
+	expect(foggy.ambiencePreset).toBe("shore");
+});
