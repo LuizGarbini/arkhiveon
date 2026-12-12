@@ -21,6 +21,7 @@ export const STUDIO_FURNITURE = [
 	"spell-lectern",
 	"star-compass",
 	"stone-stair",
+	"slate-roof",
 	"table",
 	"weapon-rack",
 	"workbench",
@@ -34,6 +35,7 @@ export type StudioFurniture = {
 	point: { x: number; y: number };
 	size: number;
 	angle: number;
+	aspect?: number;
 };
 
 export function hasStudioFurnitureModel(
@@ -56,7 +58,7 @@ export function readStudioFurniture(
 	if (!Array.isArray(value)) return undefined;
 	const placements: StudioFurniture[] = [];
 	for (const item of value.slice(0, MAX_STUDIO_FURNITURE)) {
-		const { kind, point, size, angle } = item ?? {};
+		const { kind, point, size, angle, aspect } = item ?? {};
 		const { x, y } = point ?? {};
 		if (
 			hasStudioFurnitureModel(kind) &&
@@ -66,9 +68,20 @@ export function readStudioFurniture(
 			size > 0 &&
 			size <= 2 &&
 			typeof angle === "number" &&
-			Number.isFinite(angle)
+			Number.isFinite(angle) &&
+			(kind !== "slate-roof" ||
+				(typeof aspect === "number" &&
+					Number.isFinite(aspect) &&
+					aspect >= 0.25 &&
+					aspect <= 4))
 		) {
-			placements.push({ kind, point: { x, y }, size, angle: angle % 360 });
+			placements.push({
+				kind,
+				point: { x, y },
+				size,
+				angle: angle % 360,
+				...(kind === "slate-roof" && { aspect }),
+			});
 		}
 	}
 	return placements.length ? placements : undefined;
@@ -79,9 +92,8 @@ export function projectStudioFurniture(
 	width: number,
 	height: number,
 ): StudioFurniture[] {
-	return items.map(({ kind, point, size, angle }) => ({
-		kind,
-		angle,
+	return items.map(({ point, size, ...item }) => ({
+		...item,
 		point: { x: point.x * width, y: point.y * height },
 		size: size * width,
 	}));

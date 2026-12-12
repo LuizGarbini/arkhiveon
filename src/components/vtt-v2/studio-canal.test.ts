@@ -63,6 +63,16 @@ it("gera bairros variados e permite alcançar as duas margens por qualquer uma d
 			}
 			const walls = studioMapWalls(map, map.width * 64, map.height * 64);
 			expect(walls.filter(({ kind }) => kind === "door")).toHaveLength(size);
+			const roofs = studioFurnitureItems(map).filter(
+				({ kind }) => kind === "slate-roof",
+			);
+			expect(roofs).toHaveLength(size);
+			expect(
+				studioFurnitureItems({
+					...map,
+					layers: { ...map.layers, overhead: false },
+				}).some(({ kind }) => kind === "slate-roof"),
+			).toBe(false);
 			expect(walls.filter(({ kind }) => kind === "window")).toHaveLength(
 				size * 2,
 			);

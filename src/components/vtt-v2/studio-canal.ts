@@ -115,6 +115,7 @@ function createCanalPlan(
 		height,
 		tiles,
 		props: [],
+		roofs: [],
 		effects: [],
 		finish: {
 			style: "harbor",
@@ -170,6 +171,15 @@ function createCanalPlan(
 					tiles[`${col},${row}`] = edge ? "wall" : floor;
 				}
 			}
+			const spanX = right - left + 1;
+			const spanY = bottom - top + 1;
+			const turn = spanX > spanY;
+			map.roofs?.push({
+				point: normalized((left + right) / 2, (top + bottom) / 2),
+				width: (turn ? spanY : spanX) + 0.25,
+				depth: (turn ? spanX : spanY) + 0.25,
+				angle: turn ? 90 : 0,
+			});
 			const entrance = top + 2 + range(2);
 			tiles[`${frontage},${entrance}`] = "door";
 			tiles[`${frontage},${bottom - 1}`] = "window";

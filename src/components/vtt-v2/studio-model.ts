@@ -80,6 +80,7 @@ export type StudioMap = {
 	catalogId?: string;
 	locationGroup?: string;
 	doors?: MapDoor[];
+	roofs?: { point: Point; width: number; depth: number; angle: number }[];
 	background?: string;
 	finish?: MapFinish;
 	rockWalls?: boolean;
@@ -200,6 +201,7 @@ export function resizeStudioMap(
 			(height / map.height),
 		token: project(map.token),
 		props: map.props.map((prop) => ({ ...prop, point: project(prop.point) })),
+		roofs: map.roofs?.map((roof) => ({ ...roof, point: project(roof.point) })),
 		effects: map.effects.map((effect) => ({
 			...effect,
 			points: effect.points.map(project),

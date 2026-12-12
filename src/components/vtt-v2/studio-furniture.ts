@@ -100,7 +100,10 @@ const barrel = (x: number, z: number, size: number) => [
 	),
 ];
 
-const models: Record<Exclude<StudioFurnitureKind, "boat">, Part[]> = {
+const models: Record<
+	Exclude<StudioFurnitureKind, "boat" | "slate-roof">,
+	Part[]
+> = {
 	bookcase: [
 		piece("wood", 0, 0.477, -0.146, 0.91, 0.87, 0.064),
 		...[-0.449, 0.449].map((x) => piece("oak", x, 0.455, 0, 0.079, 0.91, 0.35)),
@@ -493,7 +496,7 @@ export function mountStudioFurniture(
 ) {
 	const staticItems = items.filter(
 		(item): item is StudioFurniture & { kind: keyof typeof models } =>
-			item.kind !== "boat",
+			item.kind !== "boat" && item.kind !== "slate-roof",
 	);
 	const geometries = {
 		slab: new RoundedBoxGeometry(1, 1, 1, 1, 0.04),

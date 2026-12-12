@@ -59,6 +59,7 @@ import {
 	createStudioRenderLoop,
 	type StudioCadence,
 } from "./studio-render-loop";
+import { mountStudioRoofs } from "./studio-roofs";
 import { mountStudioRulers, type StudioRuler } from "./studio-rulers";
 import { mountStudioSceneLights } from "./studio-scene-lights";
 import { mountStudioSurfaceEffects } from "./studio-surface-effects";
@@ -128,6 +129,7 @@ type BoardState = {
 	panMode?: boolean;
 	cameraMode?: StudioCameraMode;
 	lowWalls?: boolean;
+	showRoofs?: boolean;
 	tacticalGrid?: StudioTacticalGrid;
 	pings?: readonly ActivePing[];
 	rulers?: readonly StudioRuler[];
@@ -337,6 +339,13 @@ function mountBoard(
 	const arcaneCores = table.furniture?.length
 		? mountStudioArcaneCores(scene, table.furniture, project, scale)
 		: null;
+	const roofs = mountStudioRoofs(
+		scene,
+		table.furniture ?? [],
+		project,
+		scale,
+		table.cell * scale,
+	);
 	const water = mountStudioWater(scene, table, project);
 	const boats = mountStudioBoats(scene, table, project, scale);
 	const lavaGlow = mountStudioLavaGlow(scene, table, project);
@@ -822,6 +831,26 @@ function mountBoard(
 			wallsChanged ||
 			lightsChanged ||
 			state.defeated !== previous?.defeated;
+		if (
+			roofs &&
+			(tokensChanged ||
+				!previous ||
+				state.selected !== previous.selected ||
+				state.turnTokenId !== previous.turnTokenId ||
+				state.showRoofs !== previous.showRoofs ||
+				state.lowWalls !== previous.lowWalls)
+		) {
+			const selected =
+				typeof state.selected === "string" ? [state.selected] : state.selected;
+			const actors = state.scene.tokens.flatMap(({ id, point }) =>
+				selected.includes(id) || id === state.turnTokenId ? [point] : [],
+			);
+			shadowChanged =
+				roofs.setVisible(
+					state.showRoofs !== false && !state.lowWalls,
+					actors,
+				) || shadowChanged;
+		}
 		let aimChanged =
 			!previous || wallsChanged || state.defeated !== previous?.defeated;
 		const animationTime = performance.now();
@@ -1613,6 +1642,7 @@ function mountBoard(
 			environment?.dispose();
 			genericWalls.dispose();
 			furniture?.dispose();
+			roofs?.dispose();
 			arcaneCores?.dispose();
 			boats?.dispose();
 			surfaceEffects?.dispose();
@@ -1664,6 +1694,7 @@ export default function StudioTable3D(state: BoardState) {
 	const board = useRef<ReturnType<typeof mountBoard> | null>(null);
 	const cameraPose = useRef<CameraPose | null>(null);
 	const [failed, setFailed] = useState(false);
+	const [showRoofs, setShowRoofs] = useState(true);
 	const latestState = useRef(state);
 	const graphicsMode = useStudioGraphics((settings) => settings.mode);
 	const latestGraphics = useRef(graphicsMode);
@@ -1755,9 +1786,9 @@ export default function StudioTable3D(state: BoardState) {
 		}
 	}, [map, failed, cameraRef]);
 	useLayoutEffect(() => {
-		latestState.current = state;
-		board.current?.update(state);
-	}, [state]);
+		latestState.current = { ...state, showRoofs };
+		board.current?.update(latestState.current);
+	}, [state, showRoofs]);
 	return failed ? (
 		<output
 			className={cn(
@@ -1781,6 +1812,22 @@ export default function StudioTable3D(state: BoardState) {
 				aria-hidden="true"
 				className="pointer-events-none absolute z-10 rounded-sm border border-primary bg-primary/15"
 			/>
+			{!state.lowWalls &&
+				state.scene.furniture?.some(({ kind }) => kind === "slate-roof") && (
+					<Button
+						type="button"
+						size="touch"
+						variant={showRoofs ? "secondary" : "outline"}
+						aria-pressed={showRoofs}
+						className={cn(
+							"absolute right-2 z-20 bg-background/90 backdrop-blur-md",
+							state.showCameraControls ? "top-2" : "bottom-3",
+						)}
+						onClick={() => setShowRoofs((show) => !show)}
+					>
+						Telhados
+					</Button>
+				)}
 			{state.showCameraControls && (
 				<fieldset
 					aria-label="Enquadramento do mapa 3D"
