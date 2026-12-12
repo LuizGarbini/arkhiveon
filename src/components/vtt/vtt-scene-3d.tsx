@@ -295,14 +295,6 @@ export function VTTScene3D({
 		phase: "panel" | "map";
 	} | null>(null);
 	const attackFeedback = useVTTStore((state) => state.attackFeedback);
-	useEffect(() => {
-		if (!attackFeedback) return;
-		const timer = window.setTimeout(
-			() => useVTTStore.getState().clearAttackFeedback(attackFeedback),
-			Math.max(0, 1900 - (performance.now() - attackFeedback.started)),
-		);
-		return () => window.clearTimeout(timer);
-	}, [attackFeedback]);
 	const [origin, setOrigin] = useState<WallPoint | null>(null);
 	const [aim, setAim] = useState<WallPoint | null>(null);
 	const [target, setTarget] = useState<WallPoint | null>(null);

@@ -1,14 +1,15 @@
 import * as THREE from "three";
 import { AREA_IMPACT_COLOR, AREA_IMPACT_MS } from "@/lib/vtt/area-impact";
 
-type AuraKind = "heal" | "gain" | "absorb" | "area";
+type AuraKind = "heal" | "gain" | "absorb" | "area" | "critical";
 const styles = {
 	heal: { color: "hsl(152, 82%, 71%)", rings: 2, rise: 0.82 },
 	gain: { color: "hsl(180, 84%, 74%)", rings: 2, rise: 0.52 },
 	absorb: { color: "hsl(188, 91%, 77%)", rings: 3, rise: 0.24 },
 	area: { color: AREA_IMPACT_COLOR, rings: 2, rise: 0.42 },
+	critical: { color: "hsl(263, 95%, 78%)", rings: 2, rise: 0.18 },
 } as const;
-const duration = 195;
+export const STUDIO_TOKEN_PULSE_MS = 195;
 
 export function mountStudioTokenAura() {
 	const active = new Map<
@@ -44,7 +45,7 @@ export function mountStudioTokenAura() {
 				ring.rotation.set(Math.PI * 0.43, (index * Math.PI) / 3, 0, "YXZ");
 				ring.position.y = 0.47 + progress * style.rise;
 				ring.scale.setScalar(0.9 + progress * 0.37);
-			} else if (kind === "area") {
+			} else if (kind === "area" || kind === "critical") {
 				ring.rotation.x = -Math.PI / 2;
 				ring.position.y = 0.07 + index * 0.12 + rise * style.rise;
 				ring.scale.setScalar(0.8 + index * 0.34 + rise * 1.12);
@@ -89,7 +90,7 @@ export function mountStudioTokenAura() {
 				const progress = Math.max(
 					0,
 					(now - aura.started) /
-						(aura.kind === "area" ? AREA_IMPACT_MS : duration),
+						(aura.kind === "area" ? AREA_IMPACT_MS : STUDIO_TOKEN_PULSE_MS),
 				);
 				if (progress >= 1) stop(id);
 				else update(aura, progress);

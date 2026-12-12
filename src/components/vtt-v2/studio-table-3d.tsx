@@ -10,6 +10,7 @@ import {
 import * as THREE from "three";
 import { Button } from "@/components/ui/button";
 import type { StudioRulerPointer } from "@/components/vtt/use-vtt-scene-3d-ruler";
+import { VTTAttackResult } from "@/components/vtt/vtt-attack-result";
 import { VTTGraphicsMenu } from "@/components/vtt/vtt-graphics-menu";
 import { cn } from "@/lib/utils";
 import { AREA_IMPACT_MS, type AreaImpact } from "@/lib/vtt/area-impact";
@@ -72,7 +73,10 @@ import {
 	type StudioTacticalGrid,
 } from "./studio-tactical-grid";
 import { mountTavernEnvironment } from "./studio-tavern-environment";
-import { mountStudioTokenAura } from "./studio-token-aura";
+import {
+	mountStudioTokenAura,
+	STUDIO_TOKEN_PULSE_MS,
+} from "./studio-token-aura";
 import { studioMarqueeHits } from "./studio-token-marquee";
 import { mountStudioTokenMiniatures } from "./studio-token-miniature";
 import {
@@ -1153,6 +1157,31 @@ function mountBoard(
 			}
 		}
 
+		const feedback = state.attackFeedback;
+		if (
+			!reducedMotion &&
+			visible &&
+			feedback?.outcome === "critical" &&
+			feedback !== previous?.attackFeedback &&
+			animationTime - feedback.started < STUDIO_TOKEN_PULSE_MS
+		) {
+			const source = tokens.get(feedback.attackerId);
+			const target = tokens.get(feedback.targetId);
+			if (
+				source?.visible &&
+				target?.visible &&
+				!turnPointCovered(source.position) &&
+				!turnPointCovered(target.position) &&
+				insideCamera(attackLabelPoint.copy(target.position).project(camera))
+			)
+				areaImpacts.pulse(
+					feedback.targetId,
+					target,
+					"critical",
+					feedback.started,
+				);
+		}
+
 		const cue = state.cue;
 		if (!cue) {
 			effects.visible = false;
@@ -1898,27 +1927,11 @@ export default function StudioTable3D(state: BoardState) {
 				</fieldset>
 			)}
 			{state.attackFeedback && (
-				<div
-					ref={attackLabel}
+				<VTTAttackResult
 					key={state.attackFeedback.started}
-					aria-hidden="true"
-					className="invisible pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-full"
-				>
-					<span
-						className={cn(
-							"block whitespace-nowrap rounded-md border bg-background/95 px-2.5 py-1 text-sm font-semibold shadow-lg motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-1 motion-safe:duration-150",
-							state.attackFeedback.outcome === "critical"
-								? "border-primary text-primary"
-								: "border-border/70 text-foreground",
-						)}
-					>
-						{
-							{ hit: "Acertou", miss: "Errou", critical: "Crítico" }[
-								state.attackFeedback.outcome
-							]
-						}
-					</span>
-				</div>
+					ref={attackLabel}
+					feedback={state.attackFeedback}
+				/>
 			)}
 			{state.discoveries?.map((discovery) => (
 				<div

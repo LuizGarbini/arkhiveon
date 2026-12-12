@@ -14,6 +14,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { showToast } from "@/components/ui/toast";
 import { paintEffect } from "@/components/vtt-v2/scene-preview";
 import { objectArt } from "@/components/vtt-v2/studio-assets";
+import { studioPaintedFogCoverage } from "@/components/vtt-v2/studio-fog-mask";
 import { useAuth } from "@/lib/auth";
 import { useRPGStore } from "@/lib/store";
 import { AREA_IMPACT_COLOR, AREA_IMPACT_MS } from "@/lib/vtt/area-impact";
@@ -278,6 +279,7 @@ import {
 	type PasteTokens,
 	useVTTTokenClipboard,
 } from "./use-vtt-token-clipboard";
+import { VTTAttackResult } from "./vtt-attack-result";
 import type { PassageActivate } from "./vtt-passage-arrival";
 import { VTTPlanDiscoveries } from "./vtt-plan-discoveries";
 
@@ -583,6 +585,7 @@ export function VTTCanvas({
 	const templatesLayerRef = useRef<Graphics | null>(null);
 	const areaTargetsLayerRef = useRef<Graphics | null>(null);
 	const areaImpactLayerRef = useRef<Graphics | null>(null);
+	const attackLabelRef = useRef<HTMLDivElement>(null);
 	const templateLabelsRef = useRef<Container | null>(null);
 	const moveTrailLayerRef = useRef<Graphics | null>(null);
 	const moveTrailLabelsRef = useRef<Container | null>(null);
@@ -2444,6 +2447,82 @@ export function VTTCanvas({
 		sceneGridSize,
 		sceneId,
 		tokens,
+	]);
+
+	const attackFeedback = useVTTStore((state) => state.attackFeedback);
+	const attackFogPaths =
+		!isGM && sceneFogEnabled && attackFeedback ? fogPaths : null;
+	const attackFogCoverage = useMemo(
+		() => (attackFogPaths ? studioPaintedFogCoverage(attackFogPaths) : null),
+		[attackFogPaths],
+	);
+	useEffect(() => {
+		const app = appRef.current;
+		const label = attackLabelRef.current;
+		if (!rendererReady || !app || !label || !attackFeedback || !sceneGridSize)
+			return;
+		const { attackerId, targetId } = attackFeedback;
+		const cell = sceneGridSize;
+		const sprites = tokenDisplayObjectsRef.current;
+		const coversPoint = (point: WallPoint) =>
+			attackFogCoverage &&
+			(!visionReady ||
+				(attackFogCoverage(point) &&
+					(!scene?.fogExploration ||
+						!isSeenByAny(point, visionListRef.current, wallsRef.current))));
+
+		function paintResult() {
+			if (!app || !label) return;
+			const attacker = sprites.get(attackerId);
+			const target = sprites.get(targetId);
+			const { tokens, viewport, activeSceneId, fogLoadStatus } =
+				useVTTStore.getState();
+			const defender = tokens.find(({ id }) => id === targetId);
+			if (
+				document.hidden ||
+				activeSceneId !== sceneId ||
+				(attackFogCoverage && fogLoadStatus !== "ready") ||
+				!attacker?.visible ||
+				!target?.visible ||
+				!defender ||
+				coversPoint(attacker) ||
+				coversPoint(target)
+			) {
+				label.style.visibility = "hidden";
+				return;
+			}
+			const { x, y, scale } = viewport;
+			const screenX = x + target.x * scale;
+			const screenY = y + target.y * scale;
+			if (
+				screenX < 0 ||
+				screenY < 0 ||
+				screenX > app.screen.width ||
+				screenY > app.screen.height
+			) {
+				label.style.visibility = "hidden";
+				return;
+			}
+			const top = screenY - (defender.sizeCells * cell * scale) / 2 - 8;
+			label.style.left = `clamp(3rem, ${screenX}px, calc(100% - 3rem))`;
+			label.style.top = `${Math.max(36, top)}px`;
+			label.style.visibility = "visible";
+		}
+
+		paintResult();
+		app.ticker.add(paintResult);
+		return () => {
+			app.ticker?.remove(paintResult);
+			label.style.visibility = "hidden";
+		};
+	}, [
+		rendererReady,
+		attackFeedback,
+		attackFogCoverage,
+		visionReady,
+		scene?.fogExploration,
+		sceneId,
+		sceneGridSize,
 	]);
 
 	const areaImpact = useVTTStore((state) => state.areaImpact);
@@ -4500,6 +4579,13 @@ export function VTTCanvas({
 				data-vtt-canvas=""
 				className="absolute inset-0 h-full w-full touch-none select-none overflow-hidden bg-background"
 			/>
+			{attackFeedback && (
+				<VTTAttackResult
+					key={attackFeedback.started}
+					ref={attackLabelRef}
+					feedback={attackFeedback}
+				/>
+			)}
 			{scene && user?.id && rendererReady && (
 				<VTTPlanDiscoveries
 					key={`${scene.id}:${user.id}`}
