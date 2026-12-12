@@ -73,10 +73,8 @@ import {
 	type StudioTacticalGrid,
 } from "./studio-tactical-grid";
 import { mountTavernEnvironment } from "./studio-tavern-environment";
-import {
-	mountStudioTokenAura,
-	STUDIO_TOKEN_PULSE_MS,
-} from "./studio-token-aura";
+import { mountStudioTokenAura } from "./studio-token-aura";
+import { mountStudioTokenHit, STUDIO_TOKEN_HIT_MS } from "./studio-token-hit";
 import { studioMarqueeHits } from "./studio-token-marquee";
 import { mountStudioTokenMiniatures } from "./studio-token-miniature";
 import {
@@ -254,6 +252,7 @@ function mountBoard(
 	);
 	const vitals = mountStudioTokenVitals(host, () => renderLoop.invalidate());
 	const areaImpacts = mountStudioTokenAura();
+	const attackImpacts = mountStudioTokenHit();
 	const statuses = mountStudioTokenStatus();
 	const attackAim = mountStudioAttackAim(scene, table.cell * scale);
 	const turnLabel = mountStudioTurnLabel(host, scene);
@@ -759,6 +758,7 @@ function mountBoard(
 			hearths?.tick(time / 1000);
 			vitals.tick(time);
 			areaImpacts.tick(time);
+			attackImpacts.tick(time);
 		}
 		paint();
 	}
@@ -769,6 +769,7 @@ function mountBoard(
 			cameraPan.active ||
 			vitals.impactAnimating ||
 			areaImpacts.animating ||
+			attackImpacts.animating ||
 			miniatures.animating ||
 			swinging.size ||
 			furniture?.animating ||
@@ -1010,6 +1011,7 @@ function mountBoard(
 				removePortrait(id);
 				vitals.remove(id);
 				areaImpacts.stop(id);
+				attackImpacts.stop(id);
 				statuses.remove(id);
 				tokens.delete(id);
 				const miniature = appearance.get(id);
@@ -1161,25 +1163,31 @@ function mountBoard(
 		if (
 			!reducedMotion &&
 			visible &&
-			feedback?.outcome === "critical" &&
+			feedback &&
 			feedback !== previous?.attackFeedback &&
-			animationTime - feedback.started < STUDIO_TOKEN_PULSE_MS
+			animationTime - feedback.started < STUDIO_TOKEN_HIT_MS
 		) {
-			const source = tokens.get(feedback.attackerId);
+			const attacker = tokens.get(feedback.attackerId);
 			const target = tokens.get(feedback.targetId);
 			if (
-				source?.visible &&
-				target?.visible &&
-				!turnPointCovered(source.position) &&
-				!turnPointCovered(target.position) &&
+				attacker &&
+				target &&
 				insideCamera(attackLabelPoint.copy(target.position).project(camera))
-			)
-				areaImpacts.pulse(
-					feedback.targetId,
-					target,
-					"critical",
-					feedback.started,
-				);
+			) {
+				attackImpacts.strike(feedback.targetId, target, feedback.started, {
+					outcome: feedback.outcome,
+					attacker,
+					canShow: () =>
+						visible &&
+						current?.attackFeedback === feedback &&
+						tokens.get(feedback.attackerId) === attacker &&
+						tokens.get(feedback.targetId) === target &&
+						attacker.visible &&
+						target.visible &&
+						!turnPointCovered(attacker.position) &&
+						!turnPointCovered(target.position),
+				});
+			}
 		}
 
 		const cue = state.cue;
@@ -1710,6 +1718,7 @@ function mountBoard(
 			fire.dispose();
 			vitals.dispose();
 			areaImpacts.dispose();
+			attackImpacts.dispose();
 			statuses.dispose();
 			turnLabel?.dispose();
 			movePreview.dispose();

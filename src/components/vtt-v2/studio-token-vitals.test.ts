@@ -2,10 +2,7 @@
 import { Group, Object3D, OrthographicCamera, Sprite } from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AREA_IMPACT_MS } from "@/lib/vtt/area-impact";
-import {
-	mountStudioTokenAura,
-	STUDIO_TOKEN_PULSE_MS,
-} from "./studio-token-aura";
+import { mountStudioTokenAura } from "./studio-token-aura";
 import { mountStudioTokenMiniatures } from "./studio-token-miniature";
 import {
 	mountStudioTokenVitals,
@@ -233,19 +230,5 @@ it("mantém o pulso de área na miniatura e libera os objetos ao terminar", () =
 	aura.tick(100 + AREA_IMPACT_MS);
 	expect(aura.animating).toBe(false);
 	expect(token.children).toHaveLength(0);
-	aura.dispose();
-});
-
-it("usa um pulso curto para sinalizar o crítico na própria miniatura", () => {
-	const target = new Group();
-	const aura = mountStudioTokenAura();
-	aura.pulse("target", target, "critical", 100);
-	const flash = target.getObjectByName("token-aura-critical");
-	expect(flash?.children).toHaveLength(2);
-	aura.tick(100 + STUDIO_TOKEN_PULSE_MS - 1);
-	expect(aura.animating).toBe(true);
-	aura.tick(100 + STUDIO_TOKEN_PULSE_MS);
-	expect(flash?.parent).toBeNull();
-	expect(aura.animating).toBe(false);
 	aura.dispose();
 });
