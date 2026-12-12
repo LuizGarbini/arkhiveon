@@ -262,7 +262,7 @@ function mountBoard(
 		table.bottom - table.top,
 		(point) => project({ x: point.x, y: point.y + table.top }),
 	);
-	const studioAreas = mountStudioAreas(scene, project);
+	const studioAreas = mountStudioAreas(scene, project, table.cell * scale);
 	const rulers = mountStudioRulers(
 		scene,
 		host,
