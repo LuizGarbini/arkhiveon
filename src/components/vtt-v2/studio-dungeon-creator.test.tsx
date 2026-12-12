@@ -117,9 +117,14 @@ it("carrega a prévia 3D sob demanda e descarta a resposta atrasada do outro and
 	await act(async () => pending[0].finish());
 	expect(screen.queryByText("3D de Cripta esquecida")).toBeNull();
 
+	const preview = screen.getByText("3D de Ossuário inferior");
 	fireEvent.click(screen.getByRole("button", { name: "Variar mobília" }));
 	await waitFor(() => expect(pending).toHaveLength(3));
+	expect(screen.getByText("3D de Ossuário inferior")).toBe(preview);
+	expect(screen.getByText("Atualizando a prévia…")).toBeTruthy();
 	await act(async () => pending[2].finish());
+	expect(screen.getByText("3D de Ossuário inferior")).toBe(preview);
+	expect(screen.queryByText("Atualizando a prévia…")).toBeNull();
 	expect(pending[2].map.tiles).toEqual(pending[1].map.tiles);
 	expect(pending[2].map.props).not.toEqual(pending[1].map.props);
 

@@ -145,6 +145,39 @@ it("para a renderização ao perder o contexto e remonta a mesma cena sem recarr
 	expect(cameraRef.current).toBeTruthy();
 });
 
+it("mantém o zoom e o centro ao trocar a decoração da mesma planta", () => {
+	vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(480);
+	vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(320);
+	const cameraRef: { current: StudioCameraControls | null } = { current: null };
+	const props = { scene, cue: null, selected: "", cameraRef };
+	const view = render(<StudioTable3D {...props} cameraScope="cripta-1" />);
+	const detail = { x: 40, y: 80 };
+	const farCorner = { x: 445, y: 270 };
+	act(() => {
+		cameraRef.current?.center(detail);
+		cameraRef.current?.zoomBy(4);
+		graphics.frame?.(performance.now());
+	});
+	const zoomed = graphics.zoom;
+	expect(cameraRef.current?.pointOnScreen(detail)).toBe(true);
+	expect(cameraRef.current?.pointOnScreen(farCorner)).toBe(false);
+
+	const decorated = { ...scene, image: "/outra-decoracao.webp" };
+	view.rerender(
+		<StudioTable3D {...props} scene={decorated} cameraScope="cripta-1" />,
+	);
+	act(() => graphics.frame?.(performance.now()));
+	expect(graphics.zoom).toBeCloseTo(zoomed);
+	expect(cameraRef.current?.pointOnScreen(farCorner)).toBe(false);
+
+	view.rerender(
+		<StudioTable3D {...props} scene={decorated} cameraScope="cripta-2" />,
+	);
+	act(() => graphics.frame?.(performance.now()));
+	expect(graphics.zoom).toBeLessThan(zoomed);
+	expect(cameraRef.current?.pointOnScreen(farCorner)).toBe(true);
+});
+
 it("permite voltar à planta se o computador não iniciar a vista 3D", () => {
 	const onReturnToPlan = vi.fn();
 	graphics.fail = true;

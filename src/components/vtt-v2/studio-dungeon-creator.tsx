@@ -157,6 +157,7 @@ export function DungeonCreator({
 	const floor = connected && lowerPreview ? "lower" : "ground";
 	const map = levels[floor === "lower" ? 1 : 0];
 	const ambientLight = sceneLights[floor];
+	const cameraScope = [theme, seed, size, layout, connected, floor].join(":");
 
 	function openGeneratedMap() {
 		if (canalInteriors) {
@@ -434,6 +435,7 @@ export function DungeonCreator({
 						<StudioGeneratedMapPreview
 							map={map}
 							ambientLight={ambientLight}
+							cameraScope={cameraScope}
 							onReturnToPlan={() => setPreview3D(false)}
 						/>
 					</Suspense>

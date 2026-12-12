@@ -106,6 +106,7 @@ export type StudioCameraControls = {
 };
 
 type BoardState = {
+	cameraScope?: string;
 	initialFocus?: WallPoint;
 	scene: StudioTableScene;
 	selected: string | readonly string[];
@@ -155,7 +156,7 @@ const ATTACK_MOTION_MS = 180;
 const ATTACK_RELEASE_MS = 74;
 
 type CameraPose = {
-	image: string;
+	scope: string;
 	overview: boolean;
 	position: THREE.Vector3;
 	target: THREE.Vector3;
@@ -179,6 +180,7 @@ function mountBoard(
 	marqueeBox: HTMLDivElement,
 	initialGraphics: StudioGraphicsMode,
 	initialFocus?: WallPoint,
+	cameraScope = table.image,
 ) {
 	const renderer = new THREE.WebGLRenderer({
 		antialias: true,
@@ -222,7 +224,7 @@ function mountBoard(
 	const controls = createStudioOrbit(camera, renderer.domElement);
 	const defaultOffset = new THREE.Vector3(3.5, table.theme ? 15 : 24, 17);
 	const savedPose =
-		cameraPose.current?.image === table.image ? cameraPose.current : null;
+		cameraPose.current?.scope === cameraScope ? cameraPose.current : null;
 	let overview = savedPose?.overview ?? !initialFocus;
 	const bounds = new THREE.Box3(
 		new THREE.Vector3(-width / 2, 0, -depth / 2),
@@ -2012,7 +2014,7 @@ function mountBoard(
 		},
 		dispose() {
 			cameraPose.current = {
-				image: table.image,
+				scope: cameraScope,
 				overview,
 				position: tactical
 					? controls.target.clone().add(orbitOffset)
@@ -2115,7 +2117,7 @@ export default function StudioTable3D(state: BoardState) {
 		latestGraphics.current = graphicsMode;
 		board.current?.setGraphics(graphicsMode);
 	}, [graphicsMode]);
-	const { cameraRef } = state;
+	const { cameraRef, cameraScope } = state;
 	const {
 		title,
 		theme,
@@ -2190,6 +2192,7 @@ export default function StudioTable3D(state: BoardState) {
 				marquee.current,
 				latestGraphics.current,
 				latestState.current.initialFocus,
+				cameraScope,
 			);
 		} catch {
 			reportFailure("setup");
@@ -2209,7 +2212,7 @@ export default function StudioTable3D(state: BoardState) {
 			board.current = null;
 			mounted.dispose();
 		};
-	}, [map, failureReason, cameraRef]);
+	}, [map, failureReason, cameraRef, cameraScope]);
 	useLayoutEffect(() => {
 		latestState.current = { ...state, showRoofs };
 		board.current?.update(latestState.current);
