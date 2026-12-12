@@ -10,6 +10,7 @@ import {
 } from "./studio-dungeon-layout";
 import { createFortDraft } from "./studio-fort";
 import {
+	cryptDescentClue,
 	isStudioEnemySpace,
 	studioEncounterClueAsset,
 } from "./studio-generated-play";
@@ -191,7 +192,9 @@ export function createCryptLevels(
 		],
 	};
 	return [
-		furnishDungeon(upperMap, upper.rooms, upper.goal, seed, "crypt"),
+		furnishDungeon(upperMap, upper.rooms, upper.goal, seed, "crypt", {
+			withDescentClue: withEncounter,
+		}),
 		furnishDungeon(lowerMap, lower.rooms, lower.goal, lowerSeed, "crypt", {
 			ossuary: true,
 			withEncounter,
@@ -218,7 +221,7 @@ function furnishDungeon(
 	goal: number,
 	seed: number,
 	theme: "crypt" | "keep",
-	{ ossuary = false, withEncounter = false } = {},
+	{ ossuary = false, withEncounter = false, withDescentClue = false } = {},
 ) {
 	const keep = theme === "keep";
 	const entry = keep ? "guard" : "cryptVestibule";
@@ -271,6 +274,11 @@ function furnishDungeon(
 					: 46;
 		map.props.push(...props);
 		map.effects.push(...effects.map((effect) => ({ ...effect, intensity })));
+		if (withDescentClue && index === 0) {
+			const basin = props.find(({ asset }) => asset === cryptDescentClue.asset);
+			if (basin)
+				map.generatedClue = { kind: "crypt-descent", propId: basin.id };
+		}
 		if (withEncounter && index === goal) {
 			const cluePropId = props.find(
 				({ asset }) => asset === studioEncounterClueAsset(theme),

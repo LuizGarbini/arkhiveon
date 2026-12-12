@@ -20,7 +20,7 @@ it("preserva o circuito escolhido ao abrir a cripta e o ossuário conectados", (
 	);
 	fireEvent.click(
 		screen.getByRole("checkbox", {
-			name: "Preparar pista e encontro no ossuário",
+			name: "Preparar pistas nos dois andares e encontro no ossuário",
 		}),
 	);
 	fireEvent.click(screen.getByRole("button", { name: "Ossuário" }));
@@ -39,5 +39,6 @@ it("preserva o circuito escolhido ao abrir a cripta e o ossuário conectados", (
 	expect(upper.entryPoint).toEqual(upper.token);
 	expect(lower.entryPoint).toEqual(lower.token);
 	expect(upper.generatedEncounter).toBeUndefined();
+	expect(upper.generatedClue?.kind).toBe("crypt-descent");
 	expect(lower.generatedEncounter?.enemyPoints).toHaveLength(2);
 });

@@ -214,7 +214,14 @@ it("projeta os dois acessos da cripta gerada no mesmo espaço das paredes e dos 
 			expect(point.x).toBeCloseTo(clue.point.x * width);
 			expect(point.y).toBeCloseTo(clue.point.y * height);
 		} else {
-			expect(table.discovery).toBeUndefined();
+			const basin = map.props.find(
+				({ id }) => id === map.generatedClue?.propId,
+			);
+			if (!table.discovery || !basin) throw Error("Pista do vestíbulo ausente");
+			expect(table.discovery.title).toBe("Vigília do ossuário");
+			const point = discoveryPoint(table.discovery, table.cell);
+			expect(point.x).toBeCloseTo(basin.point.x * width);
+			expect(point.y).toBeCloseTo(basin.point.y * height);
 			expect(table.preparedEnemies).toEqual([]);
 		}
 

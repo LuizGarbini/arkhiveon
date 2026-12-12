@@ -92,6 +92,7 @@ export type StudioMap = {
 	ambiencePreset?: VTTAmbience;
 	catalogId?: string;
 	generatedEncounter?: StudioGeneratedEncounter;
+	generatedClue?: { kind: "crypt-descent"; propId: string };
 	roomLabels?: { name: string; point: Point; purpose?: RoomFurnishing }[];
 	locationGroup?: string;
 	doors?: MapDoor[];

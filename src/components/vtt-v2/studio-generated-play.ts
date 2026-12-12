@@ -3,6 +3,24 @@ import type { StudioDraftEnemy, StudioDraftPlay } from "@/lib/vtt/studio-draft";
 import { STUDIO_DISCOVERY_REACH } from "./studio-discovery";
 import { isStudioRoomFloor, type StudioMap, tileAt } from "./studio-model";
 
+type ClueContent = Omit<
+	SceneDiscoveryDraft,
+	"id" | "scene_id" | "x_ratio" | "y_ratio" | "radius_cells"
+>;
+
+export const cryptDescentClue = {
+	asset: "holy-basin",
+	content: {
+		kind: "letter",
+		label: "Pia do vestíbulo",
+		hint: "A água escura esconde letras gravadas no fundo da pia.",
+		skill: "Percepção",
+		difficulty: 10,
+		title: "Vigília do ossuário",
+		body: "A escada atrás do santuário desce ao ossuário. Os vigias de baixo juraram guardar o selo mesmo depois da morte. Quem quiser entender o juramento deve procurar os nomes gravados no verso do altar inferior.",
+	},
+} as const satisfies { asset: string; content: ClueContent };
+
 const preparedContent = {
 	keep: {
 		clueAsset: "chest",
@@ -74,10 +92,7 @@ const preparedContent = {
 	"keep" | "crypt",
 	{
 		clueAsset: string;
-		clue: Omit<
-			SceneDiscoveryDraft,
-			"id" | "scene_id" | "x_ratio" | "y_ratio" | "radius_cells"
-		>;
+		clue: ClueContent;
 		enemies: readonly Omit<StudioDraftEnemy, "id" | "point">[];
 	}
 >;
@@ -107,24 +122,29 @@ export function isStudioEnemySpace(map: StudioMap, point: StudioMap["token"]) {
 }
 
 export function studioGeneratedClue(map: StudioMap) {
+	if (!map.layers.ground || !map.layers.objects) return undefined;
 	const encounter = map.generatedEncounter;
-	if (!encounter || !map.layers.ground) return undefined;
-	const content = preparedContent[encounter.theme];
-	const clue =
-		map.layers.objects &&
-		map.props.find((prop) => {
-			if (
-				prop.id !== encounter.cluePropId ||
-				prop.asset !== content.clueAsset ||
-				!prop.visible ||
-				prop.audience !== "everyone" ||
-				prop.layer !== "objects"
-			)
-				return false;
-			const cell = tileAt(prop.point, map);
-			return isStudioRoomFloor(map.tiles[`${cell.col},${cell.row}`]);
-		});
-	return clue ? { ...content.clue, point: clue.point } : undefined;
+	const generated =
+		map.generatedClue?.kind === "crypt-descent" ? map.generatedClue : undefined;
+	const source = encounter ? preparedContent[encounter.theme] : undefined;
+	const propId = generated?.propId ?? encounter?.cluePropId;
+	const asset = generated ? cryptDescentClue.asset : source?.clueAsset;
+	const content = generated ? cryptDescentClue.content : source?.clue;
+	if (!propId || !content) return undefined;
+
+	const clue = map.props.find((prop) => {
+		if (
+			prop.id !== propId ||
+			prop.asset !== asset ||
+			!prop.visible ||
+			prop.audience !== "everyone" ||
+			prop.layer !== "objects"
+		)
+			return false;
+		const cell = tileAt(prop.point, map);
+		return isStudioRoomFloor(map.tiles[`${cell.col},${cell.row}`]);
+	});
+	return clue ? { ...content, point: clue.point } : undefined;
 }
 
 export function studioGeneratedEnemies(map: StudioMap) {

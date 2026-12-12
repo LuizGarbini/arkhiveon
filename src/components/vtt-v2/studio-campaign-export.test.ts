@@ -332,12 +332,30 @@ it("exporta a cripta gerada com o ossuário, a bruma e a escada de volta", async
 		height: 2080,
 		toBlob: (save: (image: Blob) => void) => save(new Blob(["map"])),
 	} as HTMLCanvasElement);
-	const [upper, lower] = createCryptLevels(4, 159, ["upper", "lower"]);
+	const [upper, lower] = createCryptLevels(
+		4,
+		159,
+		["upper", "lower"],
+		"exploration",
+		true,
+	);
 	await sendStudioMap("campaign", upper, [upper, lower]);
 
 	const draft = storage.save.mock.calls[0][0];
 	expect(draft.linked).toHaveLength(1);
 	const ossuary = draft.linked[0];
+	expect(draft.play).toMatchObject({
+		enemies: [],
+		discoveries: [
+			{ scene_id: draft.id, kind: "letter", title: "Vigília do ossuário" },
+		],
+	});
+	expect(ossuary.play).toMatchObject({
+		enemies: [expect.any(Object), expect.any(Object)],
+		discoveries: [
+			{ scene_id: ossuary.id, kind: "letter", title: "O último juramento" },
+		],
+	});
 	expect(ossuary).toMatchObject({
 		name: "Ossuário inferior",
 		furniture: expect.arrayContaining([

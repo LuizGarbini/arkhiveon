@@ -289,3 +289,56 @@ it.each(["crypt", "keep"] as const)(
 		}
 	},
 );
+
+it("prepara uma pista de descida em cada cripta conectada com conteúdo jogável", () => {
+	for (const count of DUNGEON_ROOM_COUNTS) {
+		for (const seed of [0, 17, 159, 1439]) {
+			for (const layout of ["linear", "exploration", "loop"] as const) {
+				const [upper, lower] = createCryptLevels(
+					count,
+					seed,
+					undefined,
+					layout,
+					true,
+				);
+				const basin = upper.props.find(
+					({ id }) => id === upper.generatedClue?.propId,
+				);
+				if (!basin)
+					throw new Error(
+						`Pia ausente com ${count} salas, semente ${seed} e tipo ${layout}`,
+					);
+				const play = prepareStudioGeneratedPlay(upper, "superior");
+				expect(play?.discoveries).toMatchObject([
+					{
+						scene_id: "superior",
+						title: "Vigília do ossuário",
+						x_ratio: basin.point.x,
+						y_ratio: basin.point.y,
+					},
+				]);
+				expect(play?.enemies).toEqual([]);
+				expect(
+					prepareStudioGeneratedPlay(lower, "inferior")?.enemies,
+				).toHaveLength(2);
+			}
+		}
+	}
+});
+
+it("não publica a pista quando a pia está reservada ao mestre ou quando o conteúdo está desativado", () => {
+	const [upper] = createCryptLevels(4, 159, undefined, "exploration", true);
+	const cluePropId = upper.generatedClue?.propId;
+	expect(cluePropId).toBeDefined();
+	const privateBasin = {
+		...upper,
+		props: upper.props.map((prop) =>
+			prop.id === cluePropId ? { ...prop, audience: "gm" as const } : prop,
+		),
+	};
+	expect(prepareStudioGeneratedPlay(privateBasin, "superior")).toBeUndefined();
+	const [withoutContent] = createCryptLevels(4, 159);
+	expect(
+		prepareStudioGeneratedPlay(withoutContent, "superior"),
+	).toBeUndefined();
+});

@@ -314,7 +314,7 @@ export function DungeonCreator({
 					/>
 					<span>
 						{connected
-							? "Preparar pista e encontro no ossuário"
+							? "Preparar pistas nos dois andares e encontro no ossuário"
 							: "Preparar pista e encontro"}
 					</span>
 				</label>
