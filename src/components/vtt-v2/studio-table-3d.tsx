@@ -40,6 +40,7 @@ import {
 	studioTacticalOffset,
 } from "./studio-camera-angle";
 import {
+	studioArrivalTarget,
 	studioFloorBounds,
 	studioOverviewHeight,
 } from "./studio-camera-overview";
@@ -209,8 +210,7 @@ function mountBoard(
 			depth / 2,
 		),
 	);
-	const arrival =
-		!savedPose && initialFocus ? project(initialFocus) : undefined;
+	let arrival = !savedPose && initialFocus ? project(initialFocus) : undefined;
 	camera.position.copy(savedPose?.position ?? defaultOffset);
 	if (savedPose) {
 		controls.target.copy(savedPose.target);
@@ -538,7 +538,7 @@ function mountBoard(
 		renderLoop.invalidate();
 	}
 	function focusPoint(point: WallPoint) {
-		overview = false;
+		takeCamera();
 		cameraPan.focus(project(point), performance.now(), !reducedMotion);
 		invalidateCutaway();
 	}
@@ -800,7 +800,7 @@ function mountBoard(
 						bounds.max.z = z(
 							table.top + footprint.bottom * (table.bottom - table.top),
 						);
-						if (overview) fitOverview();
+						if (overview || arrival) fitScene();
 					}
 					renderLoop.invalidate();
 				},
@@ -1188,7 +1188,7 @@ function mountBoard(
 				.add(
 					tactical ? studioTacticalOffset(orbitOffset.length()) : orbitOffset,
 				);
-			if (overview) fitOverview();
+			if (overview || arrival) fitScene();
 			else controls.update();
 		}
 		if (
@@ -1451,33 +1451,31 @@ function mountBoard(
 		lostPointerCapture,
 	);
 
-	function setOverviewZoom(target: THREE.Vector3, offset: THREE.Vector3) {
-		camera.zoom =
-			frustumHeight /
-			studioOverviewHeight(
-				bounds,
-				target,
-				offset,
-				host.clientWidth / host.clientHeight,
-			);
-		controls.minZoom = Math.min(0.12, camera.zoom);
-		camera.updateProjectionMatrix();
-	}
-
-	function fitOverview() {
+	function fitScene() {
 		if (!host.clientWidth || !host.clientHeight) return;
-		bounds.getCenter(controls.target);
+		const frame = arrival ? bounds.clone().expandByPoint(arrival) : bounds;
+		const center = frame.getCenter(new THREE.Vector3());
 		const offset = tactical
 			? studioTacticalOffset(orbitOffset.length())
 			: orbitOffset;
+		const aspect = host.clientWidth / host.clientHeight;
+		const halfHeight = studioOverviewHeight(frame, center, offset, aspect);
+		controls.target.copy(
+			arrival
+				? studioArrivalTarget(center, arrival, offset, aspect, halfHeight)
+				: center,
+		);
 		camera.position.copy(controls.target).add(offset);
-		setOverviewZoom(controls.target, offset);
+		camera.zoom = frustumHeight / halfHeight;
+		controls.minZoom = Math.min(0.12, camera.zoom);
+		camera.updateProjectionMatrix();
 		controls.update();
 		invalidateCutaway();
 	}
 
 	function takeCamera() {
 		overview = false;
+		arrival = undefined;
 		cameraPan.cancel();
 	}
 
@@ -1497,7 +1495,6 @@ function mountBoard(
 		fog?.resize();
 	}
 
-	let firstResize = true;
 	function resize() {
 		if (!host.clientWidth || !host.clientHeight) return;
 		const ratio = host.clientWidth / host.clientHeight;
@@ -1505,12 +1502,7 @@ function mountBoard(
 		camera.right = frustumHeight * ratio;
 		camera.top = frustumHeight;
 		camera.bottom = -frustumHeight;
-		if (overview) fitOverview();
-		else if (firstResize && arrival) {
-			const center = bounds.getCenter(new THREE.Vector3());
-			setOverviewZoom(center, orbitOffset);
-		}
-		firstResize = false;
+		if (overview || arrival) fitScene();
 		camera.updateProjectionMatrix();
 		syncCanvasResolution();
 		invalidateCutaway();
@@ -1536,10 +1528,10 @@ function mountBoard(
 			invalidateCutaway();
 		},
 		reframe() {
-			cameraPan.cancel();
+			takeCamera();
 			overview = true;
 			orbitOffset = defaultOffset.clone();
-			fitOverview();
+			fitScene();
 		},
 		pointOnScreen(point) {
 			camera.updateMatrixWorld();
@@ -1588,7 +1580,7 @@ function mountBoard(
 				controls.minZoom,
 				controls.maxZoom,
 			);
-			overview = false;
+			takeCamera();
 			cameraPan.focus(center, performance.now(), !reducedMotion, zoom);
 			invalidateCutaway();
 		},

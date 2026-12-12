@@ -21,6 +21,25 @@ export function studioOverviewHeight(
 	return Math.max(2, horizontal / aspect, vertical) / 0.87;
 }
 
+export function studioArrivalTarget(
+	center: Vector3,
+	arrival: Vector3,
+	offset: Vector3,
+	aspect: number,
+	halfHeight: number,
+) {
+	const right = new Vector3(offset.z, 0, -offset.x).normalize();
+	const up = offset.clone().cross(right).normalize();
+	const shift = arrival.clone().sub(center);
+	const extent = Math.max(
+		Math.abs(shift.dot(right)) / (halfHeight * aspect),
+		Math.abs(shift.dot(up)) / halfHeight,
+	);
+	// A visão geral ocupa até 87% do quadro. Use parte da margem para
+	// favorecer a entrada, mantendo o mapa dentro da janela.
+	return center.clone().addScaledVector(shift, Math.min(0.55, 0.12 / extent));
+}
+
 /** Pixel bounds with one sample of padding for coverage at the downsampled edges. */
 export function studioOpaqueBounds(
 	pixels: Uint8ClampedArray,

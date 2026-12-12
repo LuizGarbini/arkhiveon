@@ -2,6 +2,7 @@ import { Box3, OrthographicCamera, Vector3 } from "three";
 import { expect, it } from "vitest";
 import { studioTacticalOffset } from "./studio-camera-angle";
 import {
+	studioArrivalTarget,
 	studioOpaqueBounds,
 	studioOverviewHeight,
 } from "./studio-camera-overview";
@@ -26,6 +27,32 @@ it("mantém o tabuleiro inteiro na tela em retrato, paisagem e planta tática", 
 			expect(edge).toBeCloseTo(0.87);
 			const target = center.clone().project(camera);
 			expect(Math.hypot(target.x, target.y)).toBeLessThan(1e-8);
+		}
+});
+
+it("enquadra a entrada e a cena mesmo quando a passagem chega pela borda", () => {
+	const bounds = new Box3(new Vector3(-10, 0, -5), new Vector3(8, 2.6, 8));
+	const center = bounds.getCenter(new Vector3());
+	const entrance = new Vector3(bounds.min.x, 0, bounds.min.z);
+	for (const offset of [new Vector3(3.5, 24, 17), studioTacticalOffset(24)])
+		for (const aspect of [0.45, 2.4]) {
+			const h = studioOverviewHeight(bounds, center, offset, aspect);
+			const target = studioArrivalTarget(center, entrance, offset, aspect, h);
+			expect(target.distanceTo(entrance)).toBeLessThan(
+				center.distanceTo(entrance),
+			);
+			const camera = new OrthographicCamera(-h * aspect, h * aspect, h, -h);
+			camera.position.copy(target).add(offset);
+			camera.lookAt(target);
+			camera.updateMatrixWorld();
+			for (const x of [bounds.min.x, bounds.max.x])
+				for (const y of [bounds.min.y, bounds.max.y])
+					for (const z of [bounds.min.z, bounds.max.z]) {
+						const point = new Vector3(x, y, z).project(camera);
+						expect(Math.max(Math.abs(point.x), Math.abs(point.y))).toBeLessThan(
+							1,
+						);
+					}
 		}
 });
 
