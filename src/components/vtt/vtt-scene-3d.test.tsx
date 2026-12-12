@@ -630,6 +630,14 @@ it("liga atacante e alvo no tabuleiro e atualiza a mira quando a porta abre", as
 			"hero:visitor:false",
 		);
 
+		expect(screen.getByText("4,5 m no plano")).toBeTruthy();
+		act(() =>
+			useVTTStore
+				.getState()
+				.updateToken(visitor.id, { sizeCells: 3, elevation: 4 }),
+		);
+		expect(screen.getByText("5 m com desnível")).toBeTruthy();
+
 		act(() => useVTTStore.setState({ tokens: [attacker] }));
 		expect(screen.getByTestId("attack-aim").textContent).toBe("");
 	} finally {

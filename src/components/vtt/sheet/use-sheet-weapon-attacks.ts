@@ -34,6 +34,7 @@ export function useSheetWeaponAttacks(
 				: undefined;
 			return {
 				attack,
+				range: item?.weapon?.range?.trim(),
 				// Arco, besta…: o acerto rola igual, mas a munição se gasta na ficha.
 				ranged: weaponUsesAmmunition(item?.weapon?.properties),
 			};

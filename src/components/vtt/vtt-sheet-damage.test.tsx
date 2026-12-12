@@ -263,7 +263,7 @@ describe("Ataques no tabuleiro", () => {
 						? {
 								open: true,
 								targetId: enemy.id,
-								targetDistance: "4,5 m",
+								targetDistance: { distance: 4.5, unit: "m", elevated: false },
 								obstructed: defender.obstructed,
 								candidates: defender.visibleOnBoard
 									? [
@@ -352,6 +352,43 @@ describe("Ataques no tabuleiro", () => {
 			2,
 			expect.objectContaining({ formula: "2d6+6" }),
 		);
+	});
+
+	it("identifica longo alcance cadastrado e permite rolar com desvantagem", async () => {
+		useRPGStore.setState({
+			items: [{ ...staff, weapon: { ...staff.weapon, range: "10/20 ft" } }],
+		});
+		useRollStore.setState({ status: "ready" });
+		h.rollOnTable.mockResolvedValue({ ok: true, total: 19 });
+		openBoardAttacks(false, { hidden: false, visibleOnBoard: true });
+		expect(screen.getByText(/Alcance 10\/20 ft/)).toBeTruthy();
+		expect(screen.getByText("Alvo a longo alcance")).toBeTruthy();
+		fireEvent.click(screen.getByRole("button", { name: "Usar desvantagem" }));
+		fireEvent.click(
+			screen.getByRole("button", {
+				name: "Rolar acerto de Cajado do Pacto +1",
+			}),
+		);
+		expect(
+			await screen.findByText("Cajado do Pacto +1 · Ataque: 19"),
+		).toBeTruthy();
+		expect(h.rollOnTable).toHaveBeenCalledWith(
+			expect.objectContaining({ formula: "2d20kl1+11" }),
+		);
+	});
+
+	it("refaz a indicação se o alcance da arma ligada mudar", () => {
+		useRPGStore.setState({
+			items: [{ ...staff, weapon: { ...staff.weapon, range: "1,5 m" } }],
+		});
+		openBoardAttacks(false, { hidden: false, visibleOnBoard: true });
+		expect(screen.getByText("Alvo fora do alcance cadastrado")).toBeTruthy();
+		act(() =>
+			useRPGStore.setState({
+				items: [{ ...staff, weapon: { ...staff.weapon, range: "9 m" } }],
+			}),
+		);
+		expect(screen.queryByText("Alvo fora do alcance cadastrado")).toBeNull();
 	});
 
 	it("compara a rolagem com a CA equipada e a cobertura só para o mestre", async () => {

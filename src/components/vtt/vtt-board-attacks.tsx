@@ -14,6 +14,7 @@ import {
 } from "@/core/rules";
 import type { Character } from "@/lib/store/types";
 import { SYSTEM_CONFIG } from "@/lib/systems";
+import { type AttackDistance, weaponRangeStatus } from "@/lib/vtt/attack-range";
 import {
 	canonicalDiceFormula,
 	D20_ROLL_MODES,
@@ -27,6 +28,7 @@ import {
 	type VTTCharacterOwner,
 } from "@/lib/vtt/permissions";
 import { useRollStore } from "@/lib/vtt/roll-store";
+import { formatDistance } from "@/lib/vtt/ruler-path";
 import type { VTTScene, VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { useSheetWeaponAttacks } from "./sheet/use-sheet-weapon-attacks";
@@ -66,7 +68,7 @@ type BoardAttackProps = {
 		open: boolean;
 		targetId: string | null;
 		candidates: readonly StudioToken[];
-		targetDistance?: string;
+		targetDistance?: AttackDistance;
 		obstructed?: boolean;
 		onOpenChange: (open: boolean) => void;
 		onPickOnBoard: () => void;
@@ -391,7 +393,13 @@ function BoardAttackPanel({
 						)}
 						{target && targeting.targetDistance && (
 							<output className="block text-xs tabular-nums text-muted-foreground">
-								{targeting.targetDistance} no plano
+								{formatDistance(
+									targeting.targetDistance.distance,
+									targeting.targetDistance.unit,
+								)}
+								{targeting.targetDistance.elevated
+									? " com desnível"
+									: " no plano"}
 							</output>
 						)}
 						{target && targeting.obstructed && (
@@ -488,7 +496,11 @@ function BoardAttackPanel({
 					</div>
 				)}
 				<ul className="max-h-[min(285px,45dvh)] divide-y divide-border overflow-y-auto overscroll-contain">
-					{attacks.map(({ attack, ranged }) => {
+					{attacks.map(({ attack, ranged, range }) => {
+						const rangeStatus =
+							range && target && targeting?.targetDistance && usesD20Crits
+								? weaponRangeStatus(range, targeting.targetDistance)
+								: null;
 						const weaponCritical =
 							critical &&
 							(critical.weapon === null || critical.weapon === attack.itemId);
@@ -517,8 +529,33 @@ function BoardAttackPanel({
 											DAMAGE_TYPE_LABELS[kind].toLowerCase(),
 										),
 										...(ranged ? ["usa munição"] : []),
+										...(range ? [`Alcance ${range}`] : []),
 									].join(" · ")}
 								</p>
+								{rangeStatus === "outside" && (
+									<p className="mt-1 text-xs font-medium text-destructive">
+										Alvo fora do alcance cadastrado
+									</p>
+								)}
+								{rangeStatus === "long" && (
+									<div className="mt-1 flex flex-wrap items-center gap-x-2">
+										<p className="text-xs font-medium text-muted-foreground">
+											Alvo a longo alcance
+										</p>
+										{attackMode !== "kl1" && (
+											<Button
+												type="button"
+												size="touch"
+												variant="ghost"
+												className="px-2 text-xs text-primary"
+												disabled={busy}
+												onClick={() => setAttackMode("kl1")}
+											>
+												Usar desvantagem
+											</Button>
+										)}
+									</div>
+								)}
 								<div className="mt-2 grid grid-cols-2 gap-2">
 									<Button
 										type="button"

@@ -23,6 +23,7 @@ import type { StudioCameraControls } from "@/components/vtt-v2/studio-table-3d";
 import type { StudioTacticalGrid } from "@/components/vtt-v2/studio-tactical-grid";
 import { useRPGStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { measureAttackDistance } from "@/lib/vtt/attack-range";
 import { playPingAudio } from "@/lib/vtt/audio";
 import {
 	type Campaign3DMovePlan,
@@ -445,16 +446,8 @@ export function VTTScene3D({
 				}
 			: undefined;
 	const targetDistance =
-		markedTarget && active && scene.gridSize > 0
-			? formatDistance(
-					measureRulerPath(
-						[active.point, markedTarget.point],
-						scene.gridSize,
-						scene.gridScaleDistance,
-						scene.gridType === "square" ? diagonalRule : "euclidean",
-					).distance,
-					scene.gridScaleUnit,
-				)
+		markedTarget && active
+			? measureAttackDistance(active, markedTarget, scene, diagonalRule)
 			: undefined;
 	const movableToken =
 		tool === "select" &&
