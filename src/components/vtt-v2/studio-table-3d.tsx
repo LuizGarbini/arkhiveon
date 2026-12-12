@@ -725,26 +725,36 @@ function mountBoard(
 		if (!label || !feedback) return;
 		const token = tokens.get(feedback.targetId);
 		const attacker = tokens.get(feedback.attackerId);
-		if (
-			!token?.visible ||
-			!attacker?.visible ||
-			turnPointCovered(token.position) ||
-			turnPointCovered(attacker.position)
-		) {
+		if (!token || !attacker || !canShowAttack(feedback, attacker, token)) {
 			label.style.visibility = "hidden";
 			return;
 		}
-		attackLabelPoint.copy(token.position);
-		attackLabelPoint.y += token.scale.y * 1.85;
-		attackLabelPoint.project(camera);
-		const onScreen = insideCamera(attackLabelPoint);
 		const attackInProgress =
 			pendingAttackImpact === feedback ||
 			flight?.feedback === feedback ||
 			(attackMotion?.feedback === feedback && !attackMotion.released);
-		label.style.visibility =
-			onScreen && !attackInProgress ? "visible" : "hidden";
-		if (onScreen && !attackInProgress && feedback.outcome === "targeted") {
+		label.style.visibility = attackInProgress ? "hidden" : "visible";
+		if (attackInProgress) return;
+
+		attackLabelPoint.copy(token.position).project(camera);
+		const offscreen = !insideCamera(attackLabelPoint);
+		label.toggleAttribute("data-offscreen", offscreen);
+		if (offscreen) {
+			const x = attackLabelPoint.x;
+			const y = -attackLabelPoint.y;
+			label.style.setProperty(
+				"--attack-direction",
+				`${Math.atan2(y * host.clientHeight, x * host.clientWidth)}rad`,
+			);
+			label.style.left = `clamp(5rem, ${(x + 1) * 50}%, calc(100% - 5rem))`;
+			label.style.top = `clamp(3.5rem, ${(y + 1) * 50}%, calc(100% - 3.5rem))`;
+			return;
+		}
+
+		attackLabelPoint.copy(token.position);
+		attackLabelPoint.y += token.scale.y * 1.85;
+		attackLabelPoint.project(camera);
+		if (feedback.outcome === "targeted") {
 			const marker = appearance.get(feedback.targetId)?.target;
 			if (marker) {
 				marker.visible = true;
@@ -2307,6 +2317,11 @@ export default function StudioTable3D(state: BoardState) {
 					key={state.attackFeedback.started}
 					ref={attackLabel}
 					feedback={state.attackFeedback}
+					targetName={
+						state.scene.tokens.find(
+							({ id }) => id === state.attackFeedback?.targetId,
+						)?.name
+					}
 				/>
 			)}
 			{state.discoveries?.map((discovery) => (

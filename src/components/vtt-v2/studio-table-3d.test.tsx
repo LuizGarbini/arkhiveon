@@ -392,6 +392,19 @@ it.each([
 
 		expect(camera.pointOnScreen(attacker.point)).toBe(true);
 		expect(camera.pointOnScreen(target.point)).toBe(framed);
+		act(() => graphics.frame?.(performance.now()));
+		const result = screen.getByText("Alvo do ataque").closest("div");
+		expect(result?.style.visibility).toBe(fogged ? "hidden" : "visible");
+		expect(result?.hasAttribute("data-offscreen")).toBe(!framed && !fogged);
+		if (!framed && !fogged) {
+			expect(result?.textContent).toContain(target.name);
+			expect(result?.style.getPropertyValue("--attack-direction")).toMatch(
+				/rad$/,
+			);
+			act(() => camera.center(target.point));
+			act(() => graphics.frame?.(performance.now()));
+			expect(result?.hasAttribute("data-offscreen")).toBe(false);
+		}
 	},
 );
 
