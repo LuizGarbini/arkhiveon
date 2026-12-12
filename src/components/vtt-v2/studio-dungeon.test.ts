@@ -10,7 +10,11 @@ import {
 	DUNGEON_ROOM_COUNTS,
 } from "./studio-dungeon";
 import { studioFurnitureItems } from "./studio-furniture-layout";
-import { prepareStudioGeneratedPlay } from "./studio-generated-play";
+import {
+	positionStudioEncounterEnemy,
+	prepareStudioGeneratedPlay,
+	studioEncounterPositions,
+} from "./studio-generated-play";
 import {
 	type Cell,
 	isStudioRoomFloor,
@@ -314,6 +318,73 @@ it.each(["crypt", "keep"] as const)(
 		}
 	},
 );
+
+it("recupera na mesma sala um inimigo coberto por mobília e preserva o outro", () => {
+	const map = createDungeonDraft("crypt", 4, 159, "loop", true);
+	const [guard, acolyte] = studioEncounterPositions(map);
+	if (!guard.point || !acolyte.point)
+		throw Error("Encontro sem posições iniciais");
+	const blocked = {
+		...map,
+		props: [
+			...map.props,
+			{
+				id: "new-chest",
+				name: "Baú",
+				asset: "chest" as const,
+				point: guard.point,
+				size: 1.4,
+				angle: 0,
+				layer: "objects" as const,
+				audience: "everyone" as const,
+				visible: true,
+			},
+		],
+	};
+	const [next, other] = studioEncounterPositions(blocked);
+	if (!next.point) throw Error("O inimigo sumiu depois de mover o baú");
+	const room = findStudioRoom(map, tileAt(guard.point, map));
+	expect(room?.inside.has(keyOf(tileAt(next.point, map)))).toBe(true);
+	expect(next.relocated).toBe(true);
+	expect(next.point).not.toEqual(guard.point);
+	expect(other.point).toEqual(acolyte.point);
+	expect(
+		prepareStudioGeneratedPlay(blocked, "mapa")?.enemies.map(
+			({ point }) => point,
+		),
+	).toEqual([next.point, acolyte.point]);
+	expect(positionStudioEncounterEnemy(blocked, 0, guard.point)).toBeNull();
+	expect(positionStudioEncounterEnemy(blocked, 0, acolyte.point)).toBeNull();
+	expect(positionStudioEncounterEnemy(blocked, 0, { x: -1, y: 0 })).toBeNull();
+	const placed = positionStudioEncounterEnemy(blocked, 0, next.point);
+	if (!placed) throw Error("Piso livre rejeitado");
+	expect(studioEncounterPositions(placed)[0]).toMatchObject({
+		point: next.point,
+		relocated: false,
+	});
+	expect(placed.generatedEncounter?.enemyPoints[0]).toEqual(next.point);
+	expect(blocked.generatedEncounter?.enemyPoints[0]).toEqual(guard.point);
+});
+
+it("resolve posições duplicadas e preserva o plano de inimigos salvo antes da âncora", () => {
+	const map = createDungeonDraft("keep", 4, 17, "linear", true);
+	const encounter = map.generatedEncounter;
+	if (!encounter) throw Error("Encontro ausente");
+	const [point] = encounter.enemyPoints;
+	const legacy = {
+		...map,
+		generatedEncounter: {
+			theme: encounter.theme,
+			cluePropId: encounter.cluePropId,
+			enemyPoints: [point, point],
+		},
+	};
+	const [first, second] = studioEncounterPositions(legacy);
+	expect(first).toMatchObject({ point, relocated: false });
+	expect(second.relocated).toBe(true);
+	expect(second.point).toBeDefined();
+	expect(second.point).not.toEqual(point);
+});
 
 it("prepara uma pista de descida em cada cripta conectada com conteúdo jogável", () => {
 	for (const count of DUNGEON_ROOM_COUNTS) {

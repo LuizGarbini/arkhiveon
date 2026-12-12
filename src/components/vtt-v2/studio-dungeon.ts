@@ -11,7 +11,7 @@ import {
 import { createFortDraft } from "./studio-fort";
 import {
 	cryptDescentClue,
-	isStudioEnemySpace,
+	initialStudioEncounterPoints,
 	studioEncounterClueAsset,
 } from "./studio-generated-play";
 import { createHouseDraft } from "./studio-house";
@@ -307,18 +307,25 @@ function furnishDungeon(
 				map.generatedClue = { kind: "crypt-descent", propId: basin.id };
 		}
 		if (withEncounter && index === goal) {
-			const cluePropId = props.find(
+			const clue = props.find(
 				({ asset }) => asset === studioEncounterClueAsset(theme),
-			)?.id;
-			const enemyPoints = room.cells
-				.filter(({ col, row }) => !room.entrances.has(`${col},${row}`))
-				.map(({ col, row }) => ({
-					x: (col + 0.5) / map.width,
-					y: (row + 0.5) / map.height,
-				}))
-				.filter((point) => isStudioEnemySpace(map, point))
-				.slice(0, 2);
-			map.generatedEncounter = { theme, cluePropId, enemyPoints };
+			);
+			const roomAnchor = {
+				x: (center.col + 0.5) / map.width,
+				y: (center.row + 0.5) / map.height,
+			};
+			const enemyPoints = initialStudioEncounterPoints(
+				map,
+				room,
+				roomAnchor,
+				clue?.point,
+			);
+			map.generatedEncounter = {
+				theme,
+				cluePropId: clue?.id,
+				roomAnchor,
+				enemyPoints,
+			};
 		}
 	}
 	return map;

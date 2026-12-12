@@ -76,9 +76,14 @@ import {
 	StudioAmbientLightSelect,
 	StudioInspector,
 } from "./studio-controls";
+import { StudioEncounterPositions } from "./studio-encounter-positions";
 import { varyTerrainArea } from "./studio-finish";
 import { createFinishDraft } from "./studio-finish-drafts";
-import { studioGeneratedClueObject } from "./studio-generated-play";
+import {
+	positionStudioEncounterEnemy,
+	studioEncounterPositions,
+	studioGeneratedClueObject,
+} from "./studio-generated-play";
 import {
 	GUIDE_SEEN,
 	GUIDE_STEPS,
@@ -119,6 +124,7 @@ type Tool =
 	| { type: "finish-area" }
 	| { type: "furnish" }
 	| { type: "entry" }
+	| { type: "encounter"; index: number }
 	| { type: "door"; accessId?: string }
 	| { type: "paint"; brush: Brush }
 	| { type: "effect"; id: EffectKind }
@@ -309,6 +315,7 @@ function MapStudio() {
 	const [doorPoint, setDoorPoint] = useState<Point | null>(null);
 	const [editDoorId, setEditDoorId] = useState<string | null>(null);
 	const [showRoomLabels, setShowRoomLabels] = useState(false);
+	const [showEncounterPositions, setShowEncounterPositions] = useState(false);
 	const [manageDoors, setManageDoors] = useState(false);
 	const [guide, setGuide] = useState<GuideSession | null>(null);
 	const [guideSeen, setGuideSeen] = useState(
@@ -317,6 +324,15 @@ function MapStudio() {
 	const [ready, setReady] = useState(false);
 	const editorRoot = useRef<HTMLElement>(null);
 	const [player, setPlayer] = useState(false);
+	const editingEncounter =
+		showEncounterPositions &&
+		!player &&
+		!guide &&
+		Boolean(map.generatedEncounter);
+	const enemyPositions = useMemo(
+		() => (editingEncounter ? studioEncounterPositions(map) : []),
+		[editingEncounter, map],
+	);
 	const [animate, setAnimate] = useState(true);
 	const [zoom, setZoom] = useState(100);
 	const [notice, setNotice] = useState("");
@@ -429,7 +445,7 @@ function MapStudio() {
 	};
 	const showEntrances = player || tool.type === "select";
 	const boardRatio = map.aspectRatio ?? map.width / map.height;
-	const currentTitle = player
+	const toolTitle = player
 		? "Visão de jogador"
 		: tool.type === "entry"
 			? "Chegada da mesa"
@@ -446,7 +462,7 @@ function MapStudio() {
 							: activeAsset
 								? activeAsset.name
 								: "";
-	const instruction = player
+	const toolInstruction = player
 		? "Clique ou use as setas para mover o token de teste."
 		: tool.type === "entry"
 			? "Marque um piso livre onde o grupo deve começar."
@@ -471,6 +487,14 @@ function MapStudio() {
 									: activeAsset
 										? "Clique no mapa para posicionar. Esc termina a colocação."
 										: "";
+	const currentTitle =
+		tool.type === "encounter"
+			? (enemyPositions[tool.index]?.name ?? "Posicionar miniatura")
+			: toolTitle;
+	const instruction =
+		tool.type === "encounter"
+			? "Marque uma casa de piso livre para a miniatura."
+			: toolInstruction;
 	const saveText = {
 		idle: "Rascunho de exemplo",
 		saving: "Salvando…",
@@ -573,6 +597,7 @@ function MapStudio() {
 		setShowFinish(false);
 		setRoomToFurnish(null);
 		setEditingClueId(null);
+		setShowEncounterPositions(false);
 		setNotice("");
 		chooseTool(selectTool);
 		if (store) persist(next);
@@ -822,6 +847,17 @@ function MapStudio() {
 	function pick(point: Point) {
 		if (player) {
 			movePlayerPreview(point);
+			return;
+		}
+		if (tool.type === "encounter") {
+			const next = positionStudioEncounterEnemy(map, tool.index, point);
+			if (!next) {
+				setNotice("A miniatura precisa de uma casa de piso livre.");
+				return;
+			}
+			change(next);
+			chooseTool(selectTool);
+			setNotice("Posição do encontro salva.");
 			return;
 		}
 		if (tool.type === "entry") {
@@ -1589,6 +1625,21 @@ function MapStudio() {
 								Icon={animate ? Pause : Play}
 								onClick={() => setAnimate(!animate)}
 							/>
+							{!player && !guide && map.generatedEncounter && (
+								<Button
+									type="button"
+									size="touch"
+									variant={editingEncounter ? "secondary" : "ghost"}
+									aria-pressed={editingEncounter}
+									onClick={() => {
+										if (editingEncounter && tool.type === "encounter")
+											chooseTool(selectTool);
+										setShowEncounterPositions(!editingEncounter);
+									}}
+								>
+									Encontro
+								</Button>
+							)}
 							{!player && !guide && Boolean(map.roomLabels?.length) && (
 								<IconAction
 									label="Mostrar nomes das salas"
@@ -1610,6 +1661,25 @@ function MapStudio() {
 							/>
 						</div>
 					</div>
+					{editingEncounter && (
+						<StudioEncounterPositions
+							slots={enemyPositions}
+							moving={tool.type === "encounter" ? tool.index : undefined}
+							onMove={(index) => {
+								const active =
+									tool.type === "encounter" && tool.index === index;
+								chooseTool(active ? selectTool : { type: "encounter", index });
+								if (!active)
+									setCursor(
+										enemyPositions[index]?.point ??
+											map.generatedEncounter?.roomAnchor ??
+											map.token,
+									);
+								setNotice("");
+								focusGuideTarget(".studio-board", true);
+							}}
+						/>
+					)}
 					<div className="studio-viewport" ref={viewport}>
 						<div
 							className="studio-board-frame"
@@ -1669,6 +1739,23 @@ function MapStudio() {
 									/>
 								)}
 							</button>
+							{enemyPositions.map(
+								({ id, index, name, point }) =>
+									point && (
+										<span
+											key={id}
+											role="img"
+											aria-label={`Posição inicial de ${name}`}
+											className="pointer-events-none absolute z-10 grid size-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-destructive bg-card text-xs font-semibold text-foreground shadow-sm"
+											style={{
+												left: `${point.x * 100}%`,
+												top: `${point.y * 100}%`,
+											}}
+										>
+											{index + 1}
+										</span>
+									),
+							)}
 							{showRoomLabels &&
 								!player &&
 								!guide &&

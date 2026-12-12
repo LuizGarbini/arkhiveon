@@ -4,7 +4,13 @@ import type {
 } from "@/lib/vtt/discovery-sync";
 import type { StudioDraftEnemy, StudioDraftPlay } from "@/lib/vtt/studio-draft";
 import { STUDIO_DISCOVERY_REACH } from "./studio-discovery";
-import { isStudioRoomFloor, type StudioMap, tileAt } from "./studio-model";
+import {
+	type Cell,
+	isStudioRoomFloor,
+	type StudioMap,
+	tileAt,
+} from "./studio-model";
+import { findStudioRoom } from "./studio-room-furnishing";
 
 type ClueContent = Omit<SceneDiscoveryContent, "radius_cells">;
 
@@ -102,7 +108,8 @@ export function studioEncounterClueAsset(theme: "keep" | "crypt") {
 }
 
 export function isStudioEnemySpace(map: StudioMap, point: StudioMap["token"]) {
-	if (point.x < 0 || point.x >= 1 || point.y < 0 || point.y >= 1) return false;
+	if (!(point.x >= 0 && point.x < 1 && point.y >= 0 && point.y < 1))
+		return false;
 	const cell = tileAt(point, map);
 	if (!isStudioRoomFloor(map.tiles[`${cell.col},${cell.row}`])) return false;
 	const overlaps = (other: StudioMap["token"], radius: number) =>
@@ -110,6 +117,7 @@ export function isStudioEnemySpace(map: StudioMap, point: StudioMap["token"]) {
 		Math.abs(point.y - other.y) * map.height < radius;
 	return (
 		!overlaps(map.token, 0.5) &&
+		(!map.entryPoint || !overlaps(map.entryPoint, 0.5)) &&
 		!map.doors?.some((door) => overlaps(door.point, 0.5)) &&
 		(!map.layers.objects ||
 			!map.props.some(
@@ -157,15 +165,146 @@ export function studioGeneratedClue(map: StudioMap) {
 		: undefined;
 }
 
-export function studioGeneratedEnemies(map: StudioMap) {
-	const encounter = map.generatedEncounter;
-	if (!encounter || !map.layers.ground) return [];
-	return preparedContent[encounter.theme].enemies.flatMap((enemy, index) => {
-		const point = encounter.enemyPoints[index];
-		return point && isStudioEnemySpace(map, point)
-			? [{ ...enemy, point, id: `generated-enemy-${index}` }]
+type Room = NonNullable<ReturnType<typeof findStudioRoom>>;
+type Point = StudioMap["token"];
+
+function centerOf(map: StudioMap, { col, row }: Cell) {
+	return { x: (col + 0.5) / map.width, y: (row + 0.5) / map.height };
+}
+
+function gridDistance(map: StudioMap, a: Point, b: Point) {
+	return Math.hypot((a.x - b.x) * map.width, (a.y - b.y) * map.height);
+}
+
+function floorKey(map: StudioMap, point: Point) {
+	const { col, row } = tileAt(point, map);
+	return `${col},${row}`;
+}
+
+function freeRoomTiles(map: StudioMap, room: Room) {
+	return room.cells.flatMap((cell) => {
+		const point = centerOf(map, cell);
+		return !room.entrances.has(floorKey(map, point)) &&
+			isStudioEnemySpace(map, point)
+			? [point]
 			: [];
 	});
+}
+
+export function initialStudioEncounterPoints(
+	map: StudioMap,
+	room: Room,
+	center: Point,
+	clue?: Point,
+) {
+	const entrances = room.cells
+		.filter((cell) => room.entrances.has(`${cell.col},${cell.row}`))
+		.map((cell) => centerOf(map, cell));
+	const candidates = freeRoomTiles(map, room);
+	const guardScore = (point: Point) =>
+		entrances.length
+			? Math.abs(
+					Math.min(
+						...entrances.map((entry) => gridDistance(map, point, entry)),
+					) - 2,
+				) +
+				gridDistance(map, point, center) * 0.12
+			: gridDistance(map, point, center);
+	const [guard] = candidates.sort((a, b) => guardScore(a) - guardScore(b));
+	if (!guard) return [];
+	const remaining = candidates.filter((point) => point !== guard);
+	const scoreSupport = (point: Point) =>
+		gridDistance(map, point, clue ?? center) +
+		Math.max(0, 2 - gridDistance(map, point, guard)) * 2;
+	const [support] = remaining.sort((a, b) => scoreSupport(a) - scoreSupport(b));
+	return support ? [guard, support] : [guard];
+}
+
+function roomAt(map: StudioMap, point: Point | undefined) {
+	if (!point || !(point.x >= 0 && point.x < 1 && point.y >= 0 && point.y < 1))
+		return null;
+	return findStudioRoom(map, tileAt(point, map));
+}
+
+export function studioEncounterPositions(map: StudioMap) {
+	const encounter = map.generatedEncounter;
+	if (!encounter || !map.layers.ground) return [];
+	const templates = preparedContent[encounter.theme].enemies;
+	const occupied = new Set<string>();
+	const slots = templates.map((enemy, index) => {
+		const saved = encounter.enemyPoints[index];
+		const valid =
+			saved &&
+			isStudioEnemySpace(map, saved) &&
+			!occupied.has(floorKey(map, saved));
+		if (valid) occupied.add(floorKey(map, saved));
+		return {
+			...enemy,
+			id: `generated-enemy-${index}`,
+			index,
+			saved,
+			point: valid ? saved : undefined,
+			relocated: false,
+		};
+	});
+	if (slots.every(({ point }) => point)) return slots;
+
+	const cluePoint = map.props.find(
+		({ id }) => id === encounter.cluePropId,
+	)?.point;
+	const encounterRoom =
+		roomAt(map, encounter.roomAnchor) ??
+		roomAt(map, cluePoint) ??
+		roomAt(map, slots.find(({ point }) => point)?.point);
+	const encounterTiles = encounterRoom ? freeRoomTiles(map, encounterRoom) : [];
+	return slots.map((slot) => {
+		if (slot.point) return slot;
+		const room = roomAt(map, slot.saved);
+		const origin = slot.saved ?? encounter.roomAnchor ?? cluePoint ?? map.token;
+		const available = (room ? freeRoomTiles(map, room) : encounterTiles).filter(
+			(point) => !occupied.has(floorKey(map, point)),
+		);
+		const [point] = available.sort(
+			(a, b) => gridDistance(map, a, origin) - gridDistance(map, b, origin),
+		);
+		if (point) occupied.add(floorKey(map, point));
+		return { ...slot, point, relocated: Boolean(point) };
+	});
+}
+
+export function positionStudioEncounterEnemy(
+	map: StudioMap,
+	index: number,
+	target: Point,
+) {
+	const encounter = map.generatedEncounter;
+	if (!encounter || !map.layers.ground) return null;
+	const slots = studioEncounterPositions(map);
+	if (!(target.x >= 0 && target.x < 1 && target.y >= 0 && target.y < 1))
+		return null;
+	const point = centerOf(map, tileAt(target, map));
+	if (
+		!slots[index] ||
+		!isStudioEnemySpace(map, point) ||
+		slots.some(
+			(slot) =>
+				slot.index !== index &&
+				slot.point &&
+				floorKey(map, slot.point) === floorKey(map, point),
+		)
+	)
+		return null;
+	const enemyPoints = slots.map((slot) =>
+		slot.index === index ? point : (slot.saved ?? slot.point ?? map.token),
+	);
+	return { ...map, generatedEncounter: { ...encounter, enemyPoints } };
+}
+
+export function studioGeneratedEnemies(map: StudioMap) {
+	return studioEncounterPositions(map).flatMap(
+		({ id, point, name, figure, hp, combat }) =>
+			point ? [{ id, point, name, figure, hp, combat }] : [],
+	);
 }
 
 export function prepareStudioGeneratedPlay(

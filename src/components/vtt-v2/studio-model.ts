@@ -82,6 +82,7 @@ type BuildingPlacement = {
 export type StudioGeneratedEncounter = {
 	theme: "crypt" | "keep";
 	cluePropId?: string;
+	roomAnchor?: Point;
 	enemyPoints: Point[];
 };
 
@@ -224,6 +225,9 @@ export function resizeStudioMap(
 		...(map.generatedEncounter && {
 			generatedEncounter: {
 				...map.generatedEncounter,
+				...(map.generatedEncounter.roomAnchor && {
+					roomAnchor: project(map.generatedEncounter.roomAnchor),
+				}),
 				enemyPoints: map.generatedEncounter.enemyPoints.map(project),
 			},
 		}),

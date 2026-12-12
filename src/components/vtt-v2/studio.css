@@ -309,6 +309,9 @@
 	cursor: crosshair;
 	touch-action: none;
 }
+.studio-board[data-tool="encounter"] {
+	cursor: crosshair;
+}
 .studio-board[data-tool="player"] {
 	cursor: cell;
 	touch-action: manipulation;
@@ -750,6 +753,15 @@
 	}
 	.studio-tools .studio-tool {
 		padding-inline: 5px;
+	}
+	.studio-stage-top {
+		flex-wrap: wrap;
+		padding-block: 4px;
+	}
+	.studio-stage-actions {
+		flex-wrap: wrap;
+		justify-content: flex-end;
+		margin-inline-start: auto;
 	}
 	.studio-viewport {
 		--studio-viewport-height: 54dvh;
