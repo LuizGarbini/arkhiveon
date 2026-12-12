@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from "react";
+import { lazy, Suspense, useId, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -25,6 +25,10 @@ import {
 } from "./studio-dungeon";
 import type { DungeonLayout } from "./studio-dungeon-layout";
 import { type StudioMap, validStudioEntry } from "./studio-model";
+
+const StudioGeneratedMapPreview = lazy(
+	() => import("./studio-generated-map-preview"),
+);
 
 const weatherOptions = (Object.keys(CANAL_WEATHER) as CanalWeather[]).map(
 	(value) => ({
@@ -98,6 +102,7 @@ export function DungeonCreator({
 	const [twoLevels, setTwoLevels] = useState(false);
 	const [withEncounter, setWithEncounter] = useState(false);
 	const [lowerPreview, setLowerPreview] = useState(false);
+	const [preview3D, setPreview3D] = useState(false);
 	const configurableLayout = theme === "crypt" || theme === "keep";
 	const connected = theme === "crypt" && twoLevels;
 	const canalInteriors = theme === "canal" && includeInteriors;
@@ -343,8 +348,44 @@ export function DungeonCreator({
 				</fieldset>
 			)}
 
-			<figure className="grid place-items-center gap-2 rounded-xl border border-border/70 bg-background p-2">
-				<MapThumbnail map={map} detailed />
+			<figure className="grid min-w-0 place-items-center gap-2 rounded-xl border border-border/70 bg-background p-2">
+				<fieldset className="flex flex-wrap gap-1">
+					<legend className="sr-only">Visualização do mapa gerado</legend>
+					<Button
+						type="button"
+						size="touch"
+						variant={preview3D ? "ghost" : "secondary"}
+						aria-pressed={!preview3D}
+						onClick={() => setPreview3D(false)}
+					>
+						Planta
+					</Button>
+					<Button
+						type="button"
+						size="touch"
+						variant={preview3D ? "secondary" : "ghost"}
+						aria-pressed={preview3D}
+						onClick={() => setPreview3D(true)}
+					>
+						Prévia 3D
+					</Button>
+				</fieldset>
+				{preview3D ? (
+					<Suspense
+						fallback={
+							<output className="grid min-h-60 place-items-center text-sm text-muted-foreground">
+								Carregando a vista 3D…
+							</output>
+						}
+					>
+						<StudioGeneratedMapPreview
+							map={map}
+							onReturnToPlan={() => setPreview3D(false)}
+						/>
+					</Suspense>
+				) : (
+					<MapThumbnail map={map} detailed />
+				)}
 				<figcaption className="text-xs text-muted-foreground">
 					{map.name} · {map.width} × {map.height} casas
 				</figcaption>

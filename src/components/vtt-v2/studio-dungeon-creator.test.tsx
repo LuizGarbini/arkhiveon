@@ -1,10 +1,31 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+	act,
+	cleanup,
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+} from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { DungeonCreator } from "./studio-dungeon-creator";
+import type { StudioMap } from "./studio-model";
+import type { StudioTableScene } from "./studio-table-model";
 
+const prepare = vi.hoisted(() =>
+	vi.fn<(map: StudioMap) => Promise<StudioTableScene>>(),
+);
 vi.mock("./map-canvas", () => ({ MapThumbnail: () => null }));
-afterEach(cleanup);
+vi.mock("./studio-map-table", () => ({ prepareStudioMapTable: prepare }));
+vi.mock("./studio-table-3d", () => ({
+	default: ({ scene }: { scene: StudioTableScene }) => (
+		<output>{`3D de ${scene.title}`}</output>
+	),
+}));
+afterEach(() => {
+	cleanup();
+	prepare.mockReset();
+});
 
 it("preserva o circuito escolhido ao abrir a cripta e o ossuário conectados", () => {
 	const onOpen = vi.fn();
@@ -41,4 +62,49 @@ it("preserva o circuito escolhido ao abrir a cripta e o ossuário conectados", (
 	expect(upper.generatedEncounter).toBeUndefined();
 	expect(upper.generatedClue?.kind).toBe("crypt-descent");
 	expect(lower.generatedEncounter?.enemyPoints).toHaveLength(2);
+});
+
+it("carrega a prévia 3D sob demanda e descarta a resposta atrasada do outro andar", async () => {
+	const pending: Array<{ map: StudioMap; finish: () => void }> = [];
+	prepare.mockImplementation(
+		(map) =>
+			new Promise((resolve) => {
+				pending.push({
+					map,
+					finish: () =>
+						resolve({
+							title: map.name,
+							image: "mapa.webp",
+							width: map.width * 40,
+							height: map.height * 40,
+							top: 0,
+							bottom: map.height * 40,
+							cell: 40,
+							tokens: [],
+						}),
+				});
+			}),
+	);
+	const onOpen = vi.fn();
+	render(<DungeonCreator onOpen={onOpen} />);
+	fireEvent.click(
+		screen.getByRole("checkbox", { name: "Gerar ossuário no andar inferior" }),
+	);
+	expect(prepare).not.toHaveBeenCalled();
+
+	fireEvent.click(screen.getByRole("button", { name: "Prévia 3D" }));
+	await waitFor(() => expect(pending).toHaveLength(1));
+	fireEvent.click(screen.getByRole("button", { name: "Ossuário" }));
+	await waitFor(() => expect(pending).toHaveLength(2));
+	await act(async () => pending[1].finish());
+	expect(screen.getByText("3D de Ossuário inferior")).toBeTruthy();
+	await act(async () => pending[0].finish());
+	expect(screen.queryByText("3D de Cripta esquecida")).toBeNull();
+
+	fireEvent.click(
+		screen.getByRole("button", { name: "Abrir os dois andares" }),
+	);
+	const [, [lower]] = onOpen.mock.calls[0];
+	expect(lower.tiles).toEqual(pending[1].map.tiles);
+	expect(lower.props).toEqual(pending[1].map.props);
 });
