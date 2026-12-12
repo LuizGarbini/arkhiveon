@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { diceViewportBounds, simulateDiceTray } from "./studio-dice-physics";
+import { simulateDiceTray } from "./studio-dice-physics";
+import { diceViewportBounds } from "./studio-dice-shape";
 import { rollStudioDice, studioDiceForTray } from "./studio-table-model";
 
 describe("bandeja física do Studio", () => {

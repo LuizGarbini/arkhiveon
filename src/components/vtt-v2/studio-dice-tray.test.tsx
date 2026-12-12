@@ -3,23 +3,25 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import StudioDiceTray from "./studio-dice-tray";
 
-const physics = vi.hoisted(() => ({ simulate: vi.fn() }));
-vi.mock("./studio-dice-physics", async (importOriginal) => ({
-	...(await importOriginal<typeof import("./studio-dice-physics")>()),
-	simulateDiceTray: physics.simulate,
-}));
-
 afterEach(() => {
 	cleanup();
 	vi.unstubAllGlobals();
 	vi.restoreAllMocks();
 });
 
-it("adianta a rolagem em preparação e mantém o total e os d20 visíveis até fechar", () => {
+it("adianta a rolagem em preparação e mantém o total e os d20 visíveis até fechar", async () => {
 	vi.stubGlobal("matchMedia", () => ({ matches: false }));
 	vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(500);
 	vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(800);
-	physics.simulate.mockImplementation(() => new Promise(() => {}));
+	const postMessage = vi.fn();
+	const terminate = vi.fn();
+	vi.stubGlobal(
+		"Worker",
+		class {
+			postMessage = postMessage;
+			terminate = terminate;
+		},
+	);
 	const close = vi.fn();
 	const settle = vi.fn();
 	render(
@@ -35,7 +37,15 @@ it("adianta a rolagem em preparação e mantém o total e os d20 visíveis até 
 		/>,
 	);
 
+	expect(postMessage).toHaveBeenCalledWith(
+		expect.objectContaining({
+			seed: 1,
+			dice: expect.arrayContaining([{ sides: 20, landed: 18, keep: "kept" }]),
+		}),
+	);
 	fireEvent.click(screen.getByRole("button", { name: "Ver resultado" }));
+	await Promise.resolve();
+	expect(terminate).toHaveBeenCalledOnce();
 	expect(screen.getByText("Resultado: 23")).toBeTruthy();
 	expect(screen.getByText("18 mantido")).toBeTruthy();
 	expect(screen.getByText(/4 descartado/)).toBeTruthy();

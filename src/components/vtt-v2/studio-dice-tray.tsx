@@ -3,15 +3,15 @@ import { createPortal } from "react-dom";
 import * as THREE from "three";
 import { Button } from "@/components/ui/button";
 import type { TrayDie } from "./studio-dice-model";
+import type { TrayTrajectory } from "./studio-dice-physics";
 import {
 	diceGeometry,
 	diceLabels,
 	diceRadius,
 	diceViewportBounds,
 	physicalFaces,
-	simulateDiceTray,
-	type TrayTrajectory,
-} from "./studio-dice-physics";
+} from "./studio-dice-shape";
+import { simulateDiceInWorker } from "./studio-dice-worker-client";
 
 const materials = [
 	{ body: "hsl(269, 49%, 31%)", edge: "hsl(275, 75%, 71%)" },
@@ -320,11 +320,13 @@ export default function StudioDiceTray({
 		const target = host.current;
 		if (!target) return;
 		let tray: ReturnType<typeof mountTray> | undefined;
+		const simulation = new AbortController();
 		let cancelled = false;
 		let finishTimer: ReturnType<typeof setTimeout> | undefined;
 		function finish() {
 			if (cancelled || finishTimer !== undefined) return;
 			finishTimer = setTimeout(onClose, 2200);
+			simulation.abort();
 			setPhase("result");
 			onSettle?.();
 		}
@@ -339,7 +341,7 @@ export default function StudioDiceTray({
 				target.clientWidth,
 				target.clientHeight,
 			);
-			void simulateDiceTray(dice, seed, bounds)
+			void simulateDiceInWorker({ dice, seed, bounds }, simulation.signal)
 				.then((trajectory) => {
 					if (cancelled || finishTimer !== undefined) return;
 					if (!trajectory) {
@@ -356,6 +358,7 @@ export default function StudioDiceTray({
 
 		return () => {
 			cancelled = true;
+			simulation.abort();
 			clearTimeout(finishTimer);
 			showResult.current = null;
 			tray?.dispose();
