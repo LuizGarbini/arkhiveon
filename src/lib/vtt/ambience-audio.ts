@@ -1,3 +1,6 @@
+import { mixCryptBell } from "./crypt-bell-audio";
+import { CRYPT_BELL_PERIOD_SECONDS, cryptBellPhase } from "./crypt-bell-cue";
+
 export const VTT_AMBIENCES = [
 	{
 		id: "rain",
@@ -13,6 +16,11 @@ export const VTT_AMBIENCES = [
 		id: "cave",
 		label: "Gruta",
 		description: "Vento abafado e goteiras com eco.",
+	},
+	{
+		id: "crypt",
+		label: "Cripta com sino",
+		description: "Goteiras e um sino grave que reverbera na pedra.",
 	},
 	{
 		id: "shore",
@@ -42,13 +50,16 @@ function noiseSource(seed: number) {
 }
 
 export function renderAmbienceLoop(preset: VTTAmbience, rate = sampleRate) {
+	const base = preset === "crypt" ? "cave" : preset;
 	const noise = noiseSource(
-		{ rain: 117, hearth: 311, cave: 719, shore: 1091 }[preset],
+		{ rain: 117, hearth: 311, cave: 719, shore: 1091 }[base],
 	);
 	const spacingSeconds = { rain: 0.021, hearth: 0.11, cave: 0.83, shore: 0.18 }[
-		preset
+		base
 	];
-	const count = Math.round(rate * duration);
+	const count = Math.round(
+		rate * (preset === "crypt" ? CRYPT_BELL_PERIOD_SECONDS : duration),
+	);
 	const fade = Math.round(rate * overlap);
 	const data = new Float32Array(count + fade);
 	let breeze = 0;
@@ -67,8 +78,7 @@ export function renderAmbienceLoop(preset: VTTAmbience, rate = sampleRate) {
 			const spacing = (noise() + 1) / 2;
 			eventAt = t + spacingSeconds * (1 + spacing * 3);
 			eventLife = t;
-			eventPitch =
-				preset === "cave" ? 350 + spacing * 290 : 770 + spacing * 1300;
+			eventPitch = base === "cave" ? 350 + spacing * 290 : 770 + spacing * 1300;
 			eventLevel = 0.035 + spacing * 0.15;
 		}
 		const age = t - eventLife;
@@ -107,7 +117,9 @@ export function renderAmbienceLoop(preset: VTTAmbience, rate = sampleRate) {
 		const amount = i / fade;
 		data[i] = data[count + i] * (1 - amount) + data[i] * amount;
 	}
-	return data.subarray(0, count);
+	const loop = data.subarray(0, count);
+	if (preset === "crypt") mixCryptBell(loop, rate);
+	return loop;
 }
 
 export function createAmbiencePlayer(ctx: AudioContext) {
@@ -167,7 +179,9 @@ export function createAmbiencePlayer(ctx: AudioContext) {
 				source.disconnect();
 				gain.disconnect();
 			};
-			source.start();
+			if (preset === "crypt")
+				source.start(0, cryptBellPhase(Date.now() / 1000));
+			else source.start();
 			fadeOut();
 			active = { preset, source, gain };
 			gain.gain.setTargetAtTime(1, ctx.currentTime, 0.12);

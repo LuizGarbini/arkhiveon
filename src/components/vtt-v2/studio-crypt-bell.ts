@@ -1,6 +1,9 @@
 import * as THREE from "three";
 
-const ringInterval = 12;
+import {
+	CRYPT_BELL_STRIKE_SECONDS,
+	cryptBellPhase,
+} from "@/lib/vtt/crypt-bell-cue";
 
 export function mountStudioCryptBell(altar: THREE.Group, cell: number) {
 	const mount = new THREE.Group();
@@ -137,9 +140,9 @@ export function mountStudioCryptBell(altar: THREE.Group, cell: number) {
 
 	return {
 		update(seconds: number) {
-			const elapsed = seconds % ringInterval;
+			const elapsed = cryptBellPhase(seconds);
 			const motion = Math.max(0, 1 - elapsed / 3.2) ** 2;
-			const angle = elapsed * 5.2;
+			const angle = elapsed * (Math.PI / 2 / CRYPT_BELL_STRIKE_SECONDS);
 			pendulum.rotation.z = Math.sin(angle) * motion * 0.2;
 			clapper.rotation.z = Math.sin(angle - elapsed * 1.1) * motion * 0.39;
 			return Math.abs(pendulum.rotation.z) * 0.85;

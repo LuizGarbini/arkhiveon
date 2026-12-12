@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { expect, it, vi } from "vitest";
+import { CRYPT_BELL_STRIKE_SECONDS } from "@/lib/vtt/crypt-bell-cue";
 import { mountCryptEnvironment } from "./studio-crypt-environment";
 import { createCryptTable } from "./studio-table-model";
 
@@ -51,8 +52,10 @@ it("instala o sino no santuário, com o altar voltado para a sala", () => {
 	environment.update(4);
 	expect(Math.abs(pendulum.rotation.z)).toBe(0);
 	expect(Math.abs(clapper.rotation.z)).toBe(0);
-	environment.update(12.3);
-	expect(Math.abs(pendulum.rotation.z)).toBeGreaterThan(0.1);
+	environment.update(5, 12 + CRYPT_BELL_STRIKE_SECONDS);
+	expect(pendulum.rotation.z).toBeGreaterThan(0.15);
+	environment.update(0.3, 16);
+	expect(Math.abs(pendulum.rotation.z)).toBe(0);
 
 	const disposeShell = vi.spyOn(shell.geometry, "dispose");
 	const disposeSupport = vi.spyOn(batches[0], "dispose");

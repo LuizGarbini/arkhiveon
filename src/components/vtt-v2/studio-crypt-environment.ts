@@ -1041,8 +1041,8 @@ export function mountCryptEnvironment(
 			discoverySlab.position.y =
 				Math.sin(progress * Math.PI) * 0.036 * cellSize;
 		},
-		update(time: number) {
-			accent.intensity = 4.6 + bell.update(time);
+		update(time: number, bellTime = time) {
+			accent.intensity = 4.6 + bell.update(bellTime);
 			for (const { visual, glow, light, pool, size } of flames) {
 				const pose = visual?.update(time);
 				const heat = pose?.heat ?? 0;

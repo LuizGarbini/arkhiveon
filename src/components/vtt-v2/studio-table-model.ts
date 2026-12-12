@@ -104,7 +104,7 @@ export function createCryptTable(): StudioTableScene {
 		title: "Cripta de Salmoura",
 		description: "Vestíbulo, galeria e salão funerário",
 		theme: "crypt",
-		ambiencePreset: "cave",
+		ambiencePreset: "crypt",
 		image: cryptMap,
 		width: columns * cell,
 		height: rows * cell,

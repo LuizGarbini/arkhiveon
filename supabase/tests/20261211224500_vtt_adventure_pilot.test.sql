@@ -1,4 +1,4 @@
--- Run on disposable Postgres with the shared discovery letters migration and its prerequisites applied.
+-- Run on disposable Postgres with the VTT migrations for scene ambience and shared letters applied.
 begin;
 
 insert into auth.users (id, email) values
@@ -52,10 +52,10 @@ declare
 begin
 	perform set_config('request.jwt.claim.sub', master::text, true);
 	insert into public.vtt_scene_folders (id, campaign_id, name) values (tavern, campaign, 'O Sino sob a Água');
-	insert into public.vtt_scenes (id, campaign_id, folder_id, name, studio_environment, is_active, width, height)
+	insert into public.vtt_scenes (id, campaign_id, folder_id, name, studio_environment, ambience_preset, is_active, width, height)
 	values
-		(tavern, campaign, tavern, 'Estalagem da Lanterna Baixa', 'tavern', false, 1000, 800),
-		(crypt, campaign, tavern, 'Cripta de Salmoura', 'crypt', false, 1000, 800);
+		(tavern, campaign, tavern, 'Estalagem da Lanterna Baixa', 'tavern', 'hearth', false, 1000, 800),
+		(crypt, campaign, tavern, 'Cripta de Salmoura', 'crypt', 'crypt', false, 1000, 800);
 	insert into public.vtt_scene_passages (scene_id, destination_scene_id, label, x_ratio, y_ratio)
 	values (tavern, crypt, 'Descer pelo alçapão', 0.8, 0.4), (crypt, tavern, 'Subir para a despensa', 0.2, 0.6);
 	insert into public.vtt_notes (id, campaign_id, title, body) values (note, campaign, 'O Sino sob a Água', 'Aurel');
@@ -90,7 +90,7 @@ begin
 	where id = tavern;
 	perform public.publish_scene_at(tavern, 0.75, 0.45);
 	perform set_config('request.jwt.claim.sub', player::text, true);
-	if not exists (select 1 from public.vtt_scenes where id = tavern and is_active
+	if not exists (select 1 from public.vtt_scenes where id = tavern and is_active and ambience_preset = 'hearth'
 		and arrival_x_ratio = 0.75 and arrival_y_ratio = 0.45) then
 		raise exception 'A chegada do Studio não apareceu na cena publicada ao jogador.';
 	end if;
@@ -116,7 +116,7 @@ begin
 	perform set_config('request.jwt.claim.sub', player::text, true);
 	if (select array_agg(id) from public.vtt_scenes where campaign_id = campaign) is distinct from array[crypt]
 		or not exists (select 1 from public.vtt_scenes where id = crypt and studio_environment = 'crypt'
-			and arrival_x_ratio = 0.2 and arrival_y_ratio = 0.6 and folder_id = tavern)
+			and ambience_preset = 'crypt' and arrival_x_ratio = 0.2 and arrival_y_ratio = 0.6 and folder_id = tavern)
 		or not exists (select 1 from public.vtt_tokens where id = hero and scene_id = crypt and hp_current = 7)
 		or exists (select 1 from public.vtt_tokens where id = guard) then
 		raise exception 'A travessia deixou o jogador na cena anterior, perdeu o herói ou revelou o inimigo.';

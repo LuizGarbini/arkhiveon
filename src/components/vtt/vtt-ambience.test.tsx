@@ -38,6 +38,11 @@ it("acompanha a publicação após um gesto e mantém a escolha pessoal independ
 		name: "Porto",
 		ambiencePreset: "shore",
 	} as const;
+	const crypt = {
+		id: "crypt",
+		name: "Cripta",
+		ambiencePreset: "crypt",
+	} as const;
 	const quiet = { id: "quiet", name: "Sala", ambiencePreset: null };
 	const props = { campaignId: "campaign" };
 	const view = render(<VTTAmbienceControl {...props} liveScene={rain} />);
@@ -51,13 +56,23 @@ it("acompanha a publicação após um gesto e mantém a escolha pessoal independ
 	expect(audio.unlock).toHaveBeenCalledOnce();
 	view.rerender(<VTTAmbienceControl {...props} liveScene={harbor} />);
 	await waitFor(() => expect(audio.play).toHaveBeenLastCalledWith("shore"));
+	view.rerender(<VTTAmbienceControl {...props} liveScene={crypt} />);
+	await waitFor(() => expect(audio.play).toHaveBeenLastCalledWith("crypt"));
+	expect(
+		screen.getByRole("button", { name: /Acompanhar som da mesa/ }).textContent,
+	).toContain("Cripta com sino");
 	view.rerender(<VTTAmbienceControl {...props} liveScene={quiet} />);
 	expect(audio.stop).toHaveBeenCalledOnce();
 
 	fireEvent.click(screen.getByRole("button", { name: /^Lareira/ }));
 	await waitFor(() => expect(audio.play).toHaveBeenLastCalledWith("hearth"));
 	view.rerender(<VTTAmbienceControl {...props} liveScene={rain} />);
-	expect(audio.play.mock.calls).toEqual([["rain"], ["shore"], ["hearth"]]);
+	expect(audio.play.mock.calls).toEqual([
+		["rain"],
+		["shore"],
+		["crypt"],
+		["hearth"],
+	]);
 	fireEvent.click(
 		screen.getByRole("button", { name: "Desligar som ambiente" }),
 	);

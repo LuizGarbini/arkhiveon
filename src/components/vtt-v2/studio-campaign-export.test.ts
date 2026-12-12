@@ -558,6 +558,7 @@ it("prepara os dois encontros da aventura em um rascunho e configura a chegada d
 	});
 	expect(root.name).toBe("Estalagem da Lanterna Baixa");
 	expect(crypt.name).toBe("Cripta de Salmoura");
+	expect(crypt.ambiencePreset).toBe("crypt");
 	for (const scene of [root, crypt]) {
 		expect(scene.play.enemies).toHaveLength(2);
 		expect(scene.play.discoveries).toEqual([

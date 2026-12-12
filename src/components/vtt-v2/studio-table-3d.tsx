@@ -969,7 +969,7 @@ function mountBoard(
 			if (progress === 1) discoveryMotion = null;
 		}
 		if (!reducedMotion) {
-			environment?.update(time / 1000);
+			environment?.update(time / 1000, Date.now() / 1000);
 			arcaneCores?.tick(time / 1000);
 			atmosphere?.update(time / 1000, renderer.getPixelRatio());
 			water?.tick(time / 1000);
