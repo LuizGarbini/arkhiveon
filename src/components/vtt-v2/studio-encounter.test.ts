@@ -10,6 +10,7 @@ import {
 import {
 	rollStudioDice,
 	type StudioTableScene,
+	tableMoveIssue,
 	tableWall,
 } from "./studio-table-model";
 
@@ -217,6 +218,35 @@ describe("encontro da cripta", () => {
 			turnId: "scout",
 			actionUsed: false,
 		});
+	});
+
+	it("contorna uma parede em vários trechos dentro do orçamento de movimento", () => {
+		const initial = createEncounter({ hero: "scout", enemies: ["warden"] });
+		const map = board();
+		map.tokens = [
+			{ id: "warden", name: "Guardião", point: { x: 160, y: 280 } },
+			{ id: "scout", name: "Batedora", point: { x: 320, y: 280 } },
+		];
+		map.walls = [
+			tableWall("partition", "wall", { x: 240, y: 215 }, { x: 240, y: 420 }),
+		];
+		const start = map.tokens[0].point;
+		expect(tableMoveIssue(map, start, map.tokens[1].point)).toBeTruthy();
+
+		const turn = runEnemyTurn(advanceEncounter(initial), map, dice(15));
+		const route = turn.movement?.path;
+		if (!route) throw new Error("O inimigo ficou parado atrás da parede");
+		expect(route[0]).toEqual(start);
+		expect(route.at(-1)).toEqual(turn.movement?.point);
+		expect(route.length).toBeGreaterThan(2);
+		expect(route.some(({ y }) => y < 215)).toBe(true);
+		let distance = 0;
+		for (let i = 1; i < route.length; i++) {
+			const [a, b] = [route[i - 1], route[i]];
+			expect(tableMoveIssue(map, a, b)).toBeNull();
+			distance += Math.hypot(a.x - b.x, a.y - b.y);
+		}
+		expect(distance).toBeLessThanOrEqual(6 * map.cell + 1e-6);
 	});
 
 	it("move o inimigo antes de atacar e termina em derrota quando o grupo cai", () => {

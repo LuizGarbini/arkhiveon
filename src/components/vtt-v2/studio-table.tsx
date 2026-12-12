@@ -386,7 +386,11 @@ export default function StudioTable({
 		applyMovement(id, point);
 	}
 
-	function applyMovement(id: string, point: WallPoint) {
+	function applyMovement(
+		id: string,
+		point: WallPoint,
+		travelPath?: WallPoint[],
+	) {
 		setScene((current) => ({
 			...current,
 			tokens: current.tokens.map((entry) =>
@@ -394,7 +398,10 @@ export default function StudioTable({
 					? {
 							...entry,
 							point,
-							facing: facingFromMove(entry.point, point) ?? entry.facing,
+							travelPath,
+							facing:
+								facingFromMove(travelPath?.at(-2) ?? entry.point, point) ??
+								entry.facing,
 						}
 					: entry,
 			),
@@ -686,7 +693,11 @@ export default function StudioTable({
 			const turn = runEnemyTurn(encounter, scene);
 			setEncounter(turn.state);
 			if (turn.movement)
-				applyMovement(turn.movement.tokenId, turn.movement.point);
+				applyMovement(
+					turn.movement.tokenId,
+					turn.movement.point,
+					turn.movement.path,
+				);
 			presentImpact(turn.result);
 			setNotice(turn.reason ?? "");
 			if (turn.state.turnId) setSelected(turn.state.turnId);

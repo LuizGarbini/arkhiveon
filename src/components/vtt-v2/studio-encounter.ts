@@ -1,4 +1,5 @@
 import { hasLineOfSight } from "@/lib/vtt/line-of-sight";
+import { findSquareWalk } from "@/lib/vtt/square-walk";
 import {
 	blockingWalls,
 	distanceToSegment,
@@ -345,8 +346,97 @@ export function moveEncounterActor(
 			};
 }
 
+function enemyApproach(
+	state: StudioEncounter,
+	scene: StudioTableScene,
+	from: WallPoint,
+	actorId: string,
+	heroes: readonly { id: string; point: WallPoint }[],
+) {
+	const { cell, top, bottom, width } = scene;
+	const walls = movementBlockingWalls(scene.walls);
+	const occupied = scene.tokens.filter(
+		({ id }) =>
+			id !== actorId &&
+			state.actors.some((actor) => actor.id === id && actor.hp > 0),
+	);
+	const open = (point: WallPoint) =>
+		occupied.every((token) => distance(token.point, point) >= cell * 0.65);
+	const local = ({ x, y }: WallPoint) => ({ x, y: y - top });
+	const world = ({ x, y }: WallPoint) => ({ x, y: y + top });
+	const localWalls = walls.map((wall) => ({
+		...wall,
+		y1: wall.y1 - top,
+		y2: wall.y2 - top,
+	}));
+	let best: WallPoint[] | null = null;
+	let bestLength = Infinity;
+	for (const hero of heroes) {
+		for (const [dx, dy] of [
+			[1, 0],
+			[-1, 0],
+			[0, 1],
+			[0, -1],
+		]) {
+			const to = { x: hero.point.x + dx * cell, y: hero.point.y + dy * cell };
+			if (
+				!open(to) ||
+				!hasLineOfSight(to, hero.point, walls) ||
+				distance(from, to) >= bestLength
+			)
+				continue;
+			const path = findSquareWalk({
+				from: local(from),
+				to: local(to),
+				cell,
+				sizeCells: 1,
+				width,
+				height: bottom - top,
+				walls: localWalls,
+				canSee: (point) => open(world(point)),
+			})?.map(world);
+			if (
+				!path ||
+				path.some(
+					(point, i) => i > 0 && tableMoveIssue(scene, path[i - 1], point),
+				)
+			)
+				continue;
+			const length = path.reduce(
+				(total, point, index) =>
+					total + (index ? distance(path[index - 1], point) : 0),
+				0,
+			);
+			if (length < bestLength) {
+				best = path;
+				bestLength = length;
+			}
+		}
+	}
+	if (!best) return null;
+	let budget = Math.max(0, ENCOUNTER_SPEED - state.moved) * cell;
+	const route = [from];
+	for (let i = 1; i < best.length && budget > 1e-6; i++) {
+		const previous = route[route.length - 1];
+		const next = best[i];
+		const length = distance(previous, next);
+		if (length <= 1e-6) continue;
+		const fraction = Math.min(1, budget / length);
+		route.push(
+			fraction === 1
+				? next
+				: {
+						x: previous.x + (next.x - previous.x) * fraction,
+						y: previous.y + (next.y - previous.y) * fraction,
+					},
+		);
+		budget -= length * fraction;
+	}
+	return route.length > 1 ? route : null;
+}
+
 type EnemyTurn = Resolution & {
-	movement: { tokenId: string; point: WallPoint } | null;
+	movement: { tokenId: string; point: WallPoint; path: WallPoint[] } | null;
 };
 
 export function runEnemyTurn(
@@ -379,60 +469,31 @@ export function runEnemyTurn(
 	let target = heroes.find(({ id }) => opponentInMelee(state, scene, id));
 	let movement: EnemyTurn["movement"] = null;
 	let nextScene = scene;
-	let nextState = state;
 	if (!target) {
-		const nearest = heroes.reduce((best, candidate) =>
-			distance(token.point, candidate.point) < distance(token.point, best.point)
-				? candidate
-				: best,
-		);
-		const reach = Math.min(
-			Math.max(0, ENCOUNTER_SPEED - state.moved) * scene.cell,
-			Math.max(0, distance(token.point, nearest.point) - scene.cell),
-		);
-		const direction = Math.atan2(
-			nearest.point.y - token.point.y,
-			nearest.point.x - token.point.x,
-		);
-		for (const fraction of [1, 0.5, 0.25]) {
-			if (reach * fraction < 1) break;
-			for (const offset of [
-				0,
-				Math.PI / 6,
-				-Math.PI / 6,
-				Math.PI / 3,
-				-Math.PI / 3,
-			]) {
-				const point = {
-					x: token.point.x + reach * fraction * Math.cos(direction + offset),
-					y: token.point.y + reach * fraction * Math.sin(direction + offset),
-				};
-				const attempt = moveEncounterActor(state, scene, actor.id, point);
-				if (attempt.reason) continue;
-				nextScene = {
-					...scene,
-					tokens: scene.tokens.map((entry) =>
-						entry.id === actor.id ? { ...entry, point } : entry,
-					),
-				};
-				nextState = attempt.state;
-				movement = { tokenId: actor.id, point };
-				break;
-			}
-			if (movement) break;
+		const path = enemyApproach(state, scene, token.point, actor.id, heroes);
+		const point = path?.at(-1);
+		if (path && point) {
+			nextScene = {
+				...scene,
+				tokens: scene.tokens.map((entry) =>
+					entry.id === actor.id ? { ...entry, point } : entry,
+				),
+			};
+			movement = { tokenId: actor.id, point, path };
 		}
-		target = heroes.find(({ id }) => opponentInMelee(nextState, nextScene, id));
+
+		target = heroes.find(({ id }) => opponentInMelee(state, nextScene, id));
 	}
 
 	const resolution = target
 		? resolveEncounterAction(
-				nextState,
+				state,
 				nextScene,
 				"blade",
 				target.point,
 				target.id,
 				roll,
 			)
-		: { state: nextState, reason: null, result: null };
+		: { state, reason: null, result: null };
 	return { ...resolution, state: advanceEncounter(resolution.state), movement };
 }
