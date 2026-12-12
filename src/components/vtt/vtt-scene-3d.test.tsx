@@ -10,6 +10,7 @@ import {
 import { afterEach, expect, it, vi } from "vitest";
 import type { StudioArea } from "@/components/vtt-v2/studio-areas";
 import type { StudioAttackAim } from "@/components/vtt-v2/studio-attack-aim";
+import type { StudioMovePreview } from "@/components/vtt-v2/studio-move-preview";
 import type { StudioRuler } from "@/components/vtt-v2/studio-rulers";
 import type { StudioCameraControls } from "@/components/vtt-v2/studio-table-3d";
 import type { StudioTableScene } from "@/components/vtt-v2/studio-table-model";
@@ -55,6 +56,7 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 		onMeasurePointer,
 		attackAim,
 		areaTargetIds,
+		movePreview,
 	}: {
 		scene: StudioTableScene;
 		onPoint?: (point: { x: number; y: number }, pointerType?: string) => void;
@@ -68,6 +70,7 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 		rulers?: readonly StudioRuler[];
 		onMeasurePointer?: StudioRulerPointer;
 		attackAim?: StudioAttackAim;
+		movePreview?: StudioMovePreview | null;
 		areaTargetIds?: ReadonlySet<string>;
 	}) => (
 		<>
@@ -106,6 +109,9 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 					Arrastar régua
 				</button>
 			)}
+			<output data-testid="move-overflow">
+				{movePreview?.overflow ? "excede" : ""}
+			</output>
 			<output data-testid="attack-aim">
 				{attackAim &&
 					`${attackAim.attackerId}:${attackAim.targetId}:${attackAim.obstructed}`}
@@ -268,6 +274,7 @@ it("mostra o saldo do token no próprio turno e sinaliza se a rota custa mais", 
 		expect(
 			screen.getByText("Rota acima do deslocamento restante"),
 		).toBeTruthy();
+		expect(screen.getByTestId("move-overflow").textContent).toBe("excede");
 		expect(
 			screen.getByRole("button", { name: "Confirmar movimento" }),
 		).toBeTruthy();

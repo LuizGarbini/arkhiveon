@@ -647,6 +647,27 @@ export function VTTScene3D({
 		const to = plan?.position ?? moveCell;
 		const path = plan?.path;
 		const distance = measureTokenMove(from, to, scene, diagonalRule, path);
+		let overflow: { segment: number; fraction: number } | undefined;
+		if (!issue && movement && distance > movement.remaining + 0.001) {
+			const costs = path
+				? measureRulerPath(
+						path,
+						scene.gridSize,
+						scene.gridScaleDistance,
+						scene.gridType === "square" ? diagonalRule : "euclidean",
+					).segments.map(({ cells }) => cells * scene.gridScaleDistance)
+				: [distance];
+			let remaining = movement.remaining;
+			for (const [segment, cost] of costs.entries()) {
+				if (remaining < cost) {
+					overflow = { segment, fraction: remaining / cost };
+					break;
+				}
+				remaining -= cost;
+			}
+			// Se só o arredondamento cruzou o limite, destaque o destino.
+			overflow ??= { segment: costs.length, fraction: 0 };
+		}
 		return {
 			from,
 			to,
@@ -654,10 +675,11 @@ export function VTTScene3D({
 			issue,
 			blocked: issue !== null,
 			distance: formatDistance(distance, scene.gridScaleUnit),
-			cost: distance,
+			overflow,
 		};
 	}, [
 		moveCell,
+		movement,
 		activeToken,
 		canSeeRoutePoint,
 		planRoute,
@@ -1675,7 +1697,7 @@ export function VTTScene3D({
 									</span>
 									<span className="block">
 										{movePreview.issue ||
-											(movement && movePreview.cost > movement.remaining + 0.001
+											(movePreview.overflow
 												? "Rota acima do deslocamento restante"
 												: touchMove
 													? "Destino marcado"
