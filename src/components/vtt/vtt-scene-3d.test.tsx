@@ -278,11 +278,40 @@ it("mostra o saldo do token no próprio turno e sinaliza se a rota custa mais", 
 		expect(
 			screen.getByRole("button", { name: "Confirmar movimento" }),
 		).toBeTruthy();
+		fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+		act(() =>
+			useVTTStore.setState({
+				activeMeasurement: {
+					startX: 150,
+					startY: 150,
+					currentX: 450,
+					currentY: 350,
+					waypoints: [
+						{ x: 150, y: 150 },
+						{ x: 150, y: 350 },
+						{ x: 450, y: 350 },
+					],
+					pinned: true,
+					distance: 7.5,
+					unit: "m",
+				},
+			}),
+		);
+		expect(
+			screen.getByText("Rota acima do deslocamento restante"),
+		).toBeTruthy();
+		expect(screen.getByTestId("move-overflow").textContent).toBe("excede");
+		expect(
+			screen.getByRole<HTMLButtonElement>("button", { name: "Seguir régua" })
+				.disabled,
+		).toBe(false);
+		expect(screen.getByTestId("board-rulers").textContent).toBe("");
 		act(() => useCombatStore.setState({ round: 2 }));
 		expect(screen.getByText("0 m percorridos · 9 m restantes")).toBeTruthy();
 		expect(
 			screen.queryByText("Rota acima do deslocamento restante"),
 		).toBeNull();
+		expect(screen.getByTestId("board-rulers").textContent).toBe("local:7.5");
 	} finally {
 		cleanup();
 		useMoveStore.getState().reset();

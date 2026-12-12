@@ -19,6 +19,7 @@ import { showToast } from "@/components/ui/toast";
 import type { StudioArea } from "@/components/vtt-v2/studio-areas";
 import type { StudioCameraMode } from "@/components/vtt-v2/studio-camera-angle";
 import { studioPaintedFogCoverage } from "@/components/vtt-v2/studio-fog-mask";
+import type { StudioMovePreview } from "@/components/vtt-v2/studio-move-preview";
 import type { StudioRuler } from "@/components/vtt-v2/studio-rulers";
 import type { StudioCameraControls } from "@/components/vtt-v2/studio-table-3d";
 import type { StudioTacticalGrid } from "@/components/vtt-v2/studio-tactical-grid";
@@ -74,6 +75,7 @@ import {
 import { selectionFromMarquee } from "@/lib/vtt/token-selection";
 import { tokenSheetCharacter } from "@/lib/vtt/token-sheet";
 import type {
+	VTTDiagonalRule,
 	VTTPingEvent,
 	VTTRulerMeasurement,
 	VTTScene,
@@ -105,6 +107,48 @@ import { VTTPinnedRuler } from "./vtt-pinned-ruler";
 import { useVTTScene3DLightTool } from "./vtt-scene-3d-light-tool";
 
 const Board = lazy(() => import("@/components/vtt-v2/studio-table-3d"));
+
+const MOVEMENT_WARNING = "Rota acima do deslocamento restante";
+
+function measureMovementPreview(
+	from: WallPoint,
+	to: WallPoint,
+	scene: VTTScene,
+	diagonalRule: VTTDiagonalRule,
+	path?: readonly WallPoint[],
+	remaining?: number,
+): Pick<StudioMovePreview, "overflow"> & { distance: string } {
+	const measure = path
+		? measureRulerPath(
+				path,
+				scene.gridSize,
+				scene.gridScaleDistance,
+				scene.gridType === "square" ? diagonalRule : "euclidean",
+			)
+		: undefined;
+	const distance =
+		measure?.distance ?? measureTokenMove(from, to, scene, diagonalRule);
+	const formatted = formatDistance(distance, scene.gridScaleUnit);
+	if (remaining === undefined || distance <= remaining + 0.001)
+		return { distance: formatted };
+
+	const costs = measure?.segments.map(
+		({ cells }) => cells * scene.gridScaleDistance,
+	) ?? [distance];
+	for (const [segment, cost] of costs.entries()) {
+		if (remaining < cost)
+			return {
+				distance: formatted,
+				overflow: { segment, fraction: remaining / cost },
+			};
+		remaining -= cost;
+	}
+	// O arredondamento cruzou o limite. Só marque o destino.
+	return {
+		distance: formatted,
+		overflow: { segment: costs.length, fraction: 0 },
+	};
+}
 
 function toArea(
 	template: VTTSpellTemplate,
@@ -646,36 +690,20 @@ export function VTTScene3D({
 					: preview;
 		const to = plan?.position ?? moveCell;
 		const path = plan?.path;
-		const distance = measureTokenMove(from, to, scene, diagonalRule, path);
-		let overflow: { segment: number; fraction: number } | undefined;
-		if (!issue && movement && distance > movement.remaining + 0.001) {
-			const costs = path
-				? measureRulerPath(
-						path,
-						scene.gridSize,
-						scene.gridScaleDistance,
-						scene.gridType === "square" ? diagonalRule : "euclidean",
-					).segments.map(({ cells }) => cells * scene.gridScaleDistance)
-				: [distance];
-			let remaining = movement.remaining;
-			for (const [segment, cost] of costs.entries()) {
-				if (remaining < cost) {
-					overflow = { segment, fraction: remaining / cost };
-					break;
-				}
-				remaining -= cost;
-			}
-			// Se só o arredondamento cruzou o limite, destaque o destino.
-			overflow ??= { segment: costs.length, fraction: 0 };
-		}
 		return {
 			from,
 			to,
 			path,
 			issue,
 			blocked: issue !== null,
-			distance: formatDistance(distance, scene.gridScaleUnit),
-			overflow,
+			...measureMovementPreview(
+				from,
+				to,
+				scene,
+				diagonalRule,
+				path,
+				issue ? undefined : movement?.remaining,
+			),
 		};
 	}, [
 		moveCell,
@@ -712,18 +740,29 @@ export function VTTScene3D({
 					characterOwners,
 				})
 			: null;
-	const routeDistance =
-		routePlan && typeof routePlan !== "string"
-			? formatDistance(
-					measureRulerPath(
+	const pinnedRoute =
+		routePlan && typeof routePlan !== "string" && movableToken
+			? {
+					from: movableToken,
+					to: routePlan.position,
+					path: routePlan.path,
+					blocked: false,
+					...measureMovementPreview(
+						movableToken,
+						routePlan.position,
+						scene,
+						diagonalRule,
 						routePlan.path,
-						scene.gridSize,
-						scene.gridScaleDistance,
-						scene.gridType === "square" ? diagonalRule : "euclidean",
-					).distance,
-					scene.gridScaleUnit,
-				)
-			: undefined;
+						movement?.remaining,
+					),
+				}
+			: null;
+	const showPinnedOverflow = Boolean(pinnedRoute?.overflow && !movePreview);
+	const boardRulers = useMemo(
+		() =>
+			showPinnedOverflow ? rulers.filter(({ id }) => id !== "local") : rulers,
+		[rulers, showPinnedOverflow],
+	);
 	const turnTokenId = turnRingTokenId(
 		{ round, turnId },
 		combatants,
@@ -1395,7 +1434,8 @@ export function VTTScene3D({
 					follow={
 						routePlan
 							? {
-									distance: routeDistance,
+									distance: pinnedRoute?.distance,
+									warning: pinnedRoute?.overflow ? MOVEMENT_WARNING : undefined,
 									issue: typeof routePlan === "string" ? routePlan : undefined,
 									onClick: followRuler,
 								}
@@ -1434,7 +1474,7 @@ export function VTTScene3D({
 					discoveries={markers}
 					openChests={openChests}
 					pings={pings}
-					rulers={rulers}
+					rulers={boardRulers}
 					onMeasurePointer={
 						!previewing && tool === "ruler" ? measurePointer : undefined
 					}
@@ -1458,7 +1498,7 @@ export function VTTScene3D({
 								: placedAreas
 					}
 					cue={null}
-					movePreview={movePreview}
+					movePreview={movePreview ?? (showPinnedOverflow ? pinnedRoute : null)}
 					lights={lights}
 					ambientLight={toLightLevel(scene.lightLevel)}
 					onPoint={previewing || pickingTarget ? undefined : choosePoint}
@@ -1698,7 +1738,7 @@ export function VTTScene3D({
 									<span className="block">
 										{movePreview.issue ||
 											(movePreview.overflow
-												? "Rota acima do deslocamento restante"
+												? MOVEMENT_WARNING
 												: touchMove
 													? "Destino marcado"
 													: planRoute

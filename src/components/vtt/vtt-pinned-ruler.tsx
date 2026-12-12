@@ -15,7 +15,12 @@ export function VTTPinnedRuler({
 	follow,
 }: {
 	in3D?: boolean;
-	follow?: { distance?: string; issue?: string; onClick: () => void };
+	follow?: {
+		distance?: string;
+		issue?: string;
+		warning?: string;
+		onClick: () => void;
+	};
 }) {
 	const measurement = useVTTStore((s) => s.activeMeasurement);
 	const activeTool = useVTTStore((s) => s.activeTool);
@@ -65,9 +70,14 @@ export function VTTPinnedRuler({
 					<X aria-hidden className="size-4" />
 				</button>
 			</div>
-			{follow?.issue && (
-				<output className="mt-1 block rounded-lg border border-border/70 bg-card/95 px-2 py-1.5 text-center text-xs text-destructive">
-					{follow.issue}
+			{(follow?.issue || follow?.warning) && (
+				<output
+					className={cn(
+						"mt-1 block rounded-lg border border-border/70 bg-card/95 px-2 py-1.5 text-center text-xs",
+						follow.issue ? "text-destructive" : "text-foreground",
+					)}
+				>
+					{follow.issue ?? follow.warning}
 				</output>
 			)}
 		</div>
