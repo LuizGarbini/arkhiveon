@@ -5,6 +5,7 @@ export type EffectKind = keyof typeof EFFECTS;
 export type Layer = "ground" | "objects" | "overhead";
 export type SceneEffect = {
 	id: string;
+	preserveFurnishing?: true;
 	kind: EffectKind;
 	name: string;
 	layer: Layer;

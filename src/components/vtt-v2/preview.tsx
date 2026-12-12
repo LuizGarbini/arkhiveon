@@ -102,7 +102,7 @@ import {
 	positionStudioPassage,
 	studioPassagesWithProp,
 } from "./studio-passages";
-import { findStudioRoom } from "./studio-room-furnishing";
+import { findStudioRoom, keepStudioFurnishing } from "./studio-room-furnishing";
 import { StudioRoomFurnishingDialog } from "./studio-room-furnishing-dialog";
 import "./studio.css";
 
@@ -961,7 +961,7 @@ function MapStudio() {
 			if (drag.point.x !== drag.origin.x || drag.point.y !== drag.origin.y) {
 				const prop = map.props.find(({ id }) => id === drag.id);
 				if (prop) {
-					const moved = { ...prop, point: drag.point };
+					const moved = keepStudioFurnishing({ ...prop, point: drag.point });
 					change({
 						...map,
 						props: map.props.map((item) =>
@@ -1007,25 +1007,27 @@ function MapStudio() {
 	function updateItem(id: string, patch: ItemUpdate) {
 		const { layer, size, angle, intensity, speed, audience } = patch;
 		const prop = map.props.find((item) => item.id === id);
-		const updated = prop && {
-			...prop,
-			layer: layer === "ground" ? prop.layer : (layer ?? prop.layer),
-			size: size ?? prop.size,
-			angle: angle ?? prop.angle,
-			audience: audience ?? prop.audience,
-		};
+		const updated =
+			prop &&
+			keepStudioFurnishing({
+				...prop,
+				layer: layer === "ground" ? prop.layer : (layer ?? prop.layer),
+				size: size ?? prop.size,
+				angle: angle ?? prop.angle,
+				audience: audience ?? prop.audience,
+			});
 		change({
 			...map,
 			layers: layer ? { ...map.layers, [layer]: true } : map.layers,
 			effects: map.effects.map((item) =>
 				item.id === id
-					? {
+					? keepStudioFurnishing({
 							...item,
 							layer: layer ?? item.layer,
 							intensity: intensity ?? item.intensity,
 							speed: speed ?? item.speed,
 							audience: audience ?? item.audience,
-						}
+						})
 					: item,
 			),
 			props: updated

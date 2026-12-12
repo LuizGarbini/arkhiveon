@@ -38,6 +38,10 @@ export const ROOM_FURNISHINGS = {
 		label: "Biblioteca",
 		assets: ["bookcase", "bookcase", "table", "bookcase", "chest"],
 	},
+	chapel: {
+		label: "Capela",
+		assets: ["marble-shrine", "pew", "holy-basin", "pew"],
+	},
 	smithy: {
 		label: "Ferraria",
 		assets: [
@@ -53,6 +57,17 @@ export const ROOM_FURNISHINGS = {
 	{ label: string; assets: readonly AssetId[] }
 >;
 export type RoomFurnishing = keyof typeof ROOM_FURNISHINGS;
+export type RoomFurnishingDensity = "essential" | "full";
+
+const generatedFurnishing = /^furnished-\d+-\d+-\d+-\d+-(object|light)-\d+$/;
+
+export function keepStudioFurnishing<
+	T extends { id: string; preserveFurnishing?: true },
+>(item: T): T {
+	return generatedFurnishing.test(item.id) && !item.preserveFurnishing
+		? { ...item, preserveFurnishing: true }
+		: item;
+}
 
 const directions = [
 	{ col: 1, row: 0 },
@@ -155,11 +170,7 @@ function wallLightPoint(cell: Cell, wall: Cell): FloorPoint {
 }
 
 export function withoutStudioRoomFurnishing(map: StudioMap, room: Room) {
-	const prefix = furnishingPrefix(room);
-	const objectPrefix = `${prefix}-object-`;
-	const lightPrefix = `${prefix}-light-`;
-	const generated = (id: string, start: string) =>
-		id.startsWith(start) && /^\d+$/.test(id.slice(start.length));
+	const linkedObjects = new Set(map.doors?.map(({ anchor }) => anchor?.propId));
 	const inside = ({ x, y }: FloorPoint) =>
 		room.inside.has(keyOf({ col: Math.floor(x), row: Math.floor(y) }));
 	const lightAnchors = new Set(
@@ -168,30 +179,39 @@ export function withoutStudioRoomFurnishing(map: StudioMap, room: Room) {
 			return keyOf({ col: x * 2, row: y * 2 });
 		}),
 	);
-	const props = map.props.filter(({ id, point, layer }) => {
-		if (layer !== "objects" || !generated(id, objectPrefix)) return true;
-		return !inside({ x: point.x * map.width, y: point.y * map.height });
-	});
-	const effects = map.effects.filter(({ id, kind, points, layer }) => {
+	const props = map.props.filter(({ id, point, layer, preserveFurnishing }) => {
 		if (
-			kind !== "lantern" ||
 			layer !== "objects" ||
-			!generated(id, lightPrefix) ||
-			points.length !== 1
+			preserveFurnishing ||
+			linkedObjects.has(id) ||
+			!generatedFurnishing.test(id)
 		)
 			return true;
-		const x = points[0].x * map.width;
-		const y = points[0].y * map.height;
-		return (
-			!inside({ x, y }) &&
-			!lightAnchors.has(
-				keyOf({
-					col: Number((x * 2).toFixed(8)),
-					row: Number((y * 2).toFixed(8)),
-				}),
-			)
-		);
+		return !inside({ x: point.x * map.width, y: point.y * map.height });
 	});
+	const effects = map.effects.filter(
+		({ id, kind, points, layer, preserveFurnishing }) => {
+			if (
+				kind !== "lantern" ||
+				layer !== "objects" ||
+				preserveFurnishing ||
+				!generatedFurnishing.test(id) ||
+				points.length !== 1
+			)
+				return true;
+			const x = points[0].x * map.width;
+			const y = points[0].y * map.height;
+			return (
+				!inside({ x, y }) &&
+				!lightAnchors.has(
+					keyOf({
+						col: Number((x * 2).toFixed(8)),
+						row: Number((y * 2).toFixed(8)),
+					}),
+				)
+			);
+		},
+	);
 	return props.length === map.props.length &&
 		effects.length === map.effects.length
 		? map
@@ -203,9 +223,11 @@ export function furnishStudioRoom(
 	room: Room,
 	theme: RoomFurnishing,
 	seed: number,
+	density: RoomFurnishingDensity = "full",
 ) {
 	const random = harborRandom(seed);
 	const prefix = furnishingPrefix(room);
+	const spacious = room.cells.length >= 25 && density === "full";
 	const props: StudioMap["props"] = [];
 	const effects: StudioMap["effects"] = [];
 	const occupied = new Set(
@@ -249,7 +271,7 @@ export function furnishStudioRoom(
 	for (const [index, kind] of ROOM_FURNISHINGS[theme].assets.entries()) {
 		const id = `${prefix}-object-${index}`;
 		if (!anchor || map.props.some((prop) => prop.id === id)) continue;
-		if (index >= 2 && room.cells.length < 25) break;
+		if (index >= 2 && !spacious) break;
 		const asset = ASSETS.find(({ id: candidate }) => candidate === kind);
 		if (!asset) continue;
 		const size = Math.min(
@@ -339,7 +361,7 @@ export function furnishStudioRoom(
 		});
 		lamps.push(point);
 		lightSides.add(side);
-		if (lightSides.size === (room.cells.length >= 25 ? 2 : 1)) break;
+		if (lightSides.size === (spacious ? 2 : 1)) break;
 	}
 
 	return { props, effects };

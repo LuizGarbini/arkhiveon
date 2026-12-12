@@ -8,7 +8,13 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
-import { Select } from "@/components/ui/select";
+import {
+	SelectContent,
+	SelectItem,
+	SelectRoot,
+	SelectTrigger,
+	SelectValue,
+} from "@/components/ui/select";
 import { MapThumbnail } from "./map-canvas";
 import type { StudioMap } from "./studio-model";
 import {
@@ -16,6 +22,7 @@ import {
 	furnishStudioRoom,
 	ROOM_FURNISHINGS,
 	type RoomFurnishing,
+	type RoomFurnishingDensity,
 	roomFurnishingPreview,
 	withoutStudioRoomFurnishing,
 } from "./studio-room-furnishing";
@@ -44,8 +51,15 @@ export function StudioRoomFurnishingDialog({
 	const base = replace ? emptyRoom : map;
 	const [theme, setTheme] = useState<RoomFurnishing>("crypt");
 	const [seed, setSeed] = useState(1);
+	const [density, setDensity] = useState<RoomFurnishingDensity>("full");
 	const draft = useMemo(() => {
-		const { props, effects } = furnishStudioRoom(base, room, theme, seed);
+		const { props, effects } = furnishStudioRoom(
+			base,
+			room,
+			theme,
+			seed,
+			density,
+		);
 		const next = {
 			...base,
 			props: [...base.props, ...props],
@@ -58,7 +72,7 @@ export function StudioRoomFurnishingDialog({
 			objects: props.length,
 			lights: effects.length,
 		};
-	}, [base, room, theme, seed]);
+	}, [base, room, theme, seed, density]);
 	const hasChanges = draft.objects + draft.lights > 0;
 	const canApply =
 		hasChanges &&
@@ -92,22 +106,51 @@ export function StudioRoomFurnishingDialog({
 					<label htmlFor={themeId} className="text-sm font-medium">
 						Função da sala
 					</label>
-					<Select
-						id={themeId}
+					<SelectRoot
 						value={theme}
-						onChange={(event) => {
-							const next = event.target.value;
-							if (Object.hasOwn(ROOM_FURNISHINGS, next))
+						onValueChange={(next) => {
+							if (
+								typeof next === "string" &&
+								Object.hasOwn(ROOM_FURNISHINGS, next)
+							)
 								setTheme(next as RoomFurnishing);
 						}}
 					>
-						{themes.map(([value, { label }]) => (
-							<option key={value} value={value}>
-								{label}
-							</option>
-						))}
-					</Select>
+						<SelectTrigger id={themeId} className="min-h-11">
+							<SelectValue>{ROOM_FURNISHINGS[theme].label}</SelectValue>
+						</SelectTrigger>
+						<SelectContent>
+							{themes.map(([value, { label }]) => (
+								<SelectItem key={value} value={value}>
+									{label}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</SelectRoot>
 				</div>
+				{room.cells.length >= 25 && (
+					<fieldset className="grid grid-cols-2 gap-2">
+						<legend className="mb-1.5 text-sm font-medium">Mobiliário</legend>
+						<Button
+							type="button"
+							size="touch"
+							variant={density === "essential" ? "secondary" : "outline"}
+							aria-pressed={density === "essential"}
+							onClick={() => setDensity("essential")}
+						>
+							Essencial
+						</Button>
+						<Button
+							type="button"
+							size="touch"
+							variant={density === "full" ? "secondary" : "outline"}
+							aria-pressed={density === "full"}
+							onClick={() => setDensity("full")}
+						>
+							Completo
+						</Button>
+					</fieldset>
+				)}
 				{canReplace && (
 					<label
 						htmlFor={replaceId}
@@ -129,8 +172,8 @@ export function StudioRoomFurnishingDialog({
 								id={`${replaceId}-hint`}
 								className="text-xs text-muted-foreground"
 							>
-								Renova os móveis e arandelas gerados nesta sala. Objetos
-								colocados à mão ficam no lugar.
+								Renova móveis e arandelas gerados nesta sala. Peças colocadas ou
+								ajustadas à mão ficam no lugar.
 							</span>
 						</span>
 					</label>

@@ -51,6 +51,7 @@ export function studioMapFloorTiles(tiles: Tiles, keepWindows = false): Tiles {
 
 export type MapProp = {
 	id: string;
+	preserveFurnishing?: true;
 	asset: AssetId;
 	name: string;
 	point: Point;

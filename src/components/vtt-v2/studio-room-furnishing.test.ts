@@ -6,10 +6,11 @@ import {
 	studioMapWalls,
 } from "./studio-campaign-geometry";
 import { studioFurnitureItems } from "./studio-furniture-layout";
-import { makeMap, paintTiles, tileAt } from "./studio-model";
+import { makeMap, paintTiles, resizeStudioMap, tileAt } from "./studio-model";
 import {
 	findStudioRoom,
 	furnishStudioRoom,
+	keepStudioFurnishing,
 	roomFurnishingPreview,
 	withoutStudioRoomFurnishing,
 } from "./studio-room-furnishing";
@@ -177,4 +178,55 @@ it("recusa terreno a céu aberto e corredores estreitos", () => {
 		tiles: paintTiles({}, { col: 3, row: 3 }, { col: 12, row: 5 }, "room", map),
 	};
 	expect(findStudioRoom(corridor, { col: 8, row: 4 })).toBeNull();
+});
+
+it("mobilia uma capela com menos peças para deixar espaço no tabuleiro", () => {
+	const map = floorPlan();
+	const room = findStudioRoom(map, { col: 8, row: 7 });
+	if (!room) throw Error("Sala não encontrada");
+	const essential = furnishStudioRoom(map, room, "chapel", 159, "essential");
+	const full = furnishStudioRoom(map, room, "chapel", 159, "full");
+	expect(essential.props.map(({ asset }) => asset)).toEqual([
+		"marble-shrine",
+		"pew",
+	]);
+	expect(essential.effects).toHaveLength(1);
+	expect(full.props.map(({ asset }) => asset)).toContain("holy-basin");
+	expect(full.effects).toHaveLength(2);
+});
+
+it("renova a sala após ampliar o mapa e preserva as peças ajustadas e a passagem ligada a um móvel", () => {
+	const map = floorPlan();
+	const room = findStudioRoom(map, { col: 8, row: 7 });
+	if (!room) throw Error("Sala não encontrada");
+	const { props, effects } = furnishStudioRoom(map, room, "guard", 159);
+	const model = keepStudioFurnishing({ ...props[0], angle: 73 });
+	const torch = keepStudioFurnishing({ ...effects[0], intensity: 80 });
+	const doorway = {
+		id: "saída",
+		label: "Saída",
+		point: props[1].point,
+		target: { mapId: "corredor" },
+		anchor: { propId: props[1].id, offset: { x: 0, y: 0 } },
+	};
+	const extended = resizeStudioMap(
+		{
+			...map,
+			props: [model, ...props.slice(1)],
+			effects: [torch, ...effects.slice(1)],
+			doors: [doorway],
+		},
+		32,
+		22,
+		{ col: 3, row: 4 },
+	);
+	if (!extended) throw Error("Mapa não ampliado");
+	const newRoom = findStudioRoom(extended, { col: 11, row: 11 });
+	if (!newRoom) throw Error("Sala não encontrada após ampliar");
+	const cleared = withoutStudioRoomFurnishing(extended, newRoom);
+	expect(cleared.props).toEqual(extended.props.slice(0, 2));
+	expect(cleared.props[0]).toMatchObject({ id: model.id, angle: 73 });
+	expect(cleared.effects).toEqual(extended.effects.slice(0, 1));
+	expect(cleared.effects[0]).toMatchObject({ id: torch.id, intensity: 80 });
+	expect(cleared.doors).toBe(extended.doors);
 });
