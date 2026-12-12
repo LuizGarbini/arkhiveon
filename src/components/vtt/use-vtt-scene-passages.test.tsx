@@ -125,7 +125,76 @@ it("projeta a passagem na escala da cena e pede confirmação antes de publicar"
 	).toBeTruthy();
 	expect(activate).not.toHaveBeenCalled();
 
-	fireEvent.click(screen.getByRole("button", { name: "Levar a mesa" }));
+	const confirm = screen.getByRole("button", { name: "Levar a mesa" });
+	await waitFor(() => expect(confirm.hasAttribute("disabled")).toBe(false));
+	fireEvent.click(confirm);
+	expect(activate).toHaveBeenCalledExactlyOnceWith(interior.id, undefined);
+	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+it("aguarda a escada de volta antes de confirmar a chegada automática", async () => {
+	const activate = vi.fn().mockResolvedValue(undefined);
+	let returnEntry: (() => void) | undefined;
+	api.arrivals.mockReturnValue(
+		new Promise((resolve) => {
+			returnEntry = () =>
+				resolve({
+					data: [
+						{
+							id: "retorno",
+							label: "Subir a escada",
+							x_ratio: 0.78,
+							y_ratio: 0.24,
+						},
+					],
+					error: null,
+				});
+		}),
+	);
+	useVTTStore
+		.getState()
+		.setScenes([
+			exterior,
+			{ ...interior, studioEntryPoint: { x: 0.1, y: 0.1 } },
+		]);
+	render(<PassageBoard activate={activate} />);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Entrar na taverna 500,520" }),
+	);
+
+	const confirm = screen.getByRole("button", { name: "Levar a mesa" });
+	expect(confirm.hasAttribute("disabled")).toBe(true);
+	fireEvent.click(confirm);
+	expect(activate).not.toHaveBeenCalled();
+
+	await act(async () => returnEntry?.());
+	expect(confirm.hasAttribute("disabled")).toBe(false);
+	expect(
+		screen.getByRole("combobox", { name: "Entrada marcada" }).textContent,
+	).toContain("Subir a escada");
+	fireEvent.click(confirm);
+	expect(activate).toHaveBeenCalledExactlyOnceWith(interior.id, {
+		x: 0.78,
+		y: 0.24,
+	});
+	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+it("permite escolher visão geral quando a busca das entradas falha", async () => {
+	const activate = vi.fn().mockResolvedValue(undefined);
+	api.arrivals.mockRejectedValue(new Error("offline"));
+	render(<PassageBoard activate={activate} />);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Entrar na taverna 500,520" }),
+	);
+	expect((await screen.findByRole("alert")).textContent).toContain(
+		"Não foi possível buscar as entradas",
+	);
+	const confirm = screen.getByRole("button", { name: "Levar a mesa" });
+	expect(confirm.hasAttribute("disabled")).toBe(true);
+	fireEvent.click(screen.getByRole("button", { name: "Usar visão geral" }));
+	expect(confirm.hasAttribute("disabled")).toBe(false);
+	fireEvent.click(confirm);
 	expect(activate).toHaveBeenCalledExactlyOnceWith(interior.id, undefined);
 	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
@@ -366,9 +435,16 @@ it("leva a câmera à porta escolhida quando o destino tem mais de uma entrada",
 	fireEvent.click(
 		await screen.findByRole("button", { name: "Entrar na taverna 500,520" }),
 	);
-	fireEvent.click(
-		await screen.findByRole("combobox", { name: "Entrada marcada" }),
-	);
+	const select = await screen.findByRole("combobox", {
+		name: "Entrada marcada",
+	});
+	expect(select.textContent).toContain("Escolha a chegada");
+	expect(
+		screen
+			.getByRole("button", { name: "Levar a mesa" })
+			.hasAttribute("disabled"),
+	).toBe(true);
+	fireEvent.click(select);
 	const option = await screen.findByRole("option", {
 		name: "Porta dos fundos",
 	});
@@ -452,7 +528,9 @@ it("permite marcar e seguir passagens na planta, sem selecionar um token", async
 		});
 		expect(marker.style.top).toBe("280px");
 		fireEvent.click(marker);
-		fireEvent.click(screen.getByRole("button", { name: "Levar a mesa" }));
+		const confirm = screen.getByRole("button", { name: "Levar a mesa" });
+		await waitFor(() => expect(confirm.hasAttribute("disabled")).toBe(false));
+		fireEvent.click(confirm);
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 		expect(activate).toHaveBeenCalledExactlyOnceWith(interior.id, undefined);
 		fireEvent.click(screen.getByRole("button", { name: "Passagens" }));

@@ -116,7 +116,11 @@ export function VTTPassageArrival({
 	onRemove: () => void;
 	onConfirm: (point?: WallPoint, tokenIds?: readonly string[]) => void;
 }) {
-	const [entries, setEntries] = useState<Entry[]>();
+	const [lookup, setLookup] = useState<{
+		sceneId: string;
+		sourceId: string;
+		entries: Entry[] | null;
+	}>();
 	const [arrival, setArrival] = useState<Arrival>("auto");
 	const [carryParty, setCarryParty] = useState(false);
 	const id = useId();
@@ -124,11 +128,18 @@ export function VTTPassageArrival({
 	const sceneId = scene?.mapImageUrl ? scene.id : undefined;
 
 	useEffect(() => {
-		const client = getSupabase();
-		if (!client || !sceneId) return;
+		if (!sceneId) return;
 		const controller = new AbortController();
+		const confirmEntries = (entries: Entry[] | null) => {
+			if (!controller.signal.aborted) setLookup({ sceneId, sourceId, entries });
+		};
 		const load = async () => {
 			try {
+				const client = getSupabase();
+				if (!client) {
+					confirmEntries(null);
+					return;
+				}
 				const { data, error } = await client
 					.from("vtt_scene_passages")
 					.select("id, label, x_ratio, y_ratio")
@@ -136,15 +147,23 @@ export function VTTPassageArrival({
 					.eq("destination_scene_id", sourceId)
 					.order("label")
 					.abortSignal(controller.signal);
-				if (!controller.signal.aborted) setEntries(error ? [] : data);
+				confirmEntries(error ? null : data);
 			} catch {
-				if (!controller.signal.aborted) setEntries([]);
+				confirmEntries(null);
 			}
 		};
 		void load();
 		return () => controller.abort();
 	}, [sceneId, sourceId]);
 
+	const entries =
+		lookup?.sceneId === sceneId && lookup?.sourceId === sourceId
+			? lookup.entries
+			: undefined;
+	const loading = Boolean(sceneId && entries === undefined);
+	const ambiguous = (entries?.length ?? 0) > 1;
+	const needsChoice = Boolean(sceneId && (ambiguous || entries === null));
+	const awaitingArrival = arrival === "auto" && (loading || needsChoice);
 	const authored = scene?.studioEntryPoint && {
 		id: "studio-entry",
 		label: "Chegada do mapa",
@@ -152,7 +171,12 @@ export function VTTPassageArrival({
 		y_ratio: scene.studioEntryPoint.y,
 	};
 	const choices = [...(entries ?? []), ...(authored ? [authored] : [])];
-	const automatic = entries?.length === 1 ? entries[0] : entries && authored;
+	const automatic =
+		entries?.length === 1
+			? entries[0]
+			: entries?.length === 0
+				? authored
+				: undefined;
 	const point =
 		typeof arrival === "object"
 			? arrival.point
@@ -163,7 +187,7 @@ export function VTTPassageArrival({
 		typeof arrival === "object"
 			? (arrival.entryId ?? "map")
 			: arrival === "auto"
-				? (automatic?.id ?? "overview")
+				? (automatic?.id ?? (needsChoice || loading ? null : "overview"))
 				: "overview";
 
 	return (
@@ -174,7 +198,7 @@ export function VTTPassageArrival({
 						<p className="text-sm font-medium">Chegada no mapa</p>
 						<p className="text-sm text-muted-foreground">
 							{scene.mapImageUrl
-								? "Marque onde a câmera da mesa deve começar."
+								? "Escolha uma entrada ou marque outro ponto no mapa."
 								: "A próxima cena será aberta em visão geral."}
 						</p>
 					</div>
@@ -186,6 +210,17 @@ export function VTTPassageArrival({
 							point={point}
 							onPick={(next) => setArrival({ point: next })}
 						/>
+					)}
+					{loading && (
+						<output className="block text-sm text-muted-foreground">
+							Buscando as entradas da cena…
+						</output>
+					)}
+					{entries === null && (
+						<p role="alert" className="text-sm text-muted-foreground">
+							Não foi possível buscar as entradas. Marque a chegada no mapa ou
+							use a visão geral.
+						</p>
 					)}
 					{scene.mapImageUrl && choices.length > 0 && (
 						<div className="space-y-2">
@@ -208,10 +243,12 @@ export function VTTPassageArrival({
 								<SelectTrigger id={id}>
 									<SelectValue>
 										{(value) =>
-											value === "map"
-												? "Ponto no mapa"
-												: (choices.find(({ id }) => id === value)?.label ??
-													"Visão geral")
+											value === null || value === undefined
+												? "Escolha a chegada"
+												: value === "map"
+													? "Ponto no mapa"
+													: (choices.find(({ id }) => id === value)?.label ??
+														"Visão geral")
 										}
 									</SelectValue>
 								</SelectTrigger>
@@ -229,16 +266,18 @@ export function VTTPassageArrival({
 							</SelectRoot>
 						</div>
 					)}
-					{scene.mapImageUrl && point && choices.length === 0 && (
-						<Button
-							size="touch"
-							variant="ghost"
-							disabled={busy}
-							onClick={() => setArrival("overview")}
-						>
-							Usar visão geral
-						</Button>
-					)}
+					{scene.mapImageUrl &&
+						(point || entries === null) &&
+						choices.length === 0 && (
+							<Button
+								size="touch"
+								variant="ghost"
+								disabled={busy}
+								onClick={() => setArrival("overview")}
+							>
+								Usar visão geral
+							</Button>
+						)}
 				</div>
 			)}
 			{scene && party.length > 0 && (
@@ -280,7 +319,7 @@ export function VTTPassageArrival({
 				</Button>
 				<Button
 					size="touch"
-					disabled={busy || !scene || (carryParty && !point)}
+					disabled={busy || !scene || awaitingArrival || (carryParty && !point)}
 					onClick={() =>
 						onConfirm(
 							scene?.mapImageUrl ? point : undefined,
