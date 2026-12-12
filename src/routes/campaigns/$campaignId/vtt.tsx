@@ -618,8 +618,9 @@ function VTTSession() {
 
 	// 3. Fetch tokens whenever activeSceneId changes
 	const fetchTokens = useCallback(
-		async (sceneId: string) => {
+		async (sceneId: string, reconnect = false) => {
 			const requestId = ++tokenRequestRef.current;
+			const tokensAtRead = useVTTStore.getState().tokens;
 			const readGeneration = sceneSession.getReadGeneration(sceneId);
 			setSceneDataError(null);
 			const client = getSupabase();
@@ -634,14 +635,49 @@ function VTTSession() {
 
 				if (error) throw error;
 
-				const mappedTokens = (data || []).map(mapTokenRow);
-
+				const current = useVTTStore.getState();
 				if (
-					requestId === tokenRequestRef.current &&
-					sceneSession.isReadCurrent(readGeneration, sceneId) &&
-					useVTTStore.getState().activeSceneId === sceneId
+					requestId !== tokenRequestRef.current ||
+					!sceneSession.isReadCurrent(readGeneration, sceneId) ||
+					current.activeSceneId !== sceneId
 				)
+					return;
+				const mappedTokens = (data || []).map(mapTokenRow);
+				if (!reconnect) {
 					setTokens(mappedTokens);
+					return;
+				}
+
+				// A read taken during reconnect can finish after new live events.
+				const before = new Map(tokensAtRead.map((token) => [token.id, token]));
+				const latest = new Map(
+					current.tokens.map((token) => [token.id, token]),
+				);
+				const recovered = new Map<string, VTTToken>();
+				for (const token of mappedTokens) {
+					const local = latest.get(token.id);
+					if (before.get(token.id) !== local) {
+						if (local) recovered.set(token.id, local);
+					} else if (
+						local &&
+						(isTokenDragged(current, token.id) ||
+							tokenMoveQueueRef.current?.isStaleEcho(token.id, token))
+					) {
+						recovered.set(token.id, {
+							...token,
+							x: local.x,
+							y: local.y,
+							rotation: local.rotation,
+							targetX: local.targetX,
+							targetY: local.targetY,
+						});
+					} else recovered.set(token.id, token);
+				}
+				for (const [id, token] of latest) {
+					if (!recovered.has(id) && before.get(id) !== token)
+						recovered.set(id, token);
+				}
+				setTokens([...recovered.values()]);
 			} catch (err) {
 				if (
 					requestId === tokenRequestRef.current &&
@@ -926,6 +962,7 @@ function VTTSession() {
 		const client = getSupabase();
 		if (!client || !activeSceneId) return;
 		let cancelled = false;
+		let disconnected = false;
 
 		const channel = client
 			.channel(`vtt-tokens-live:${activeSceneId}`)
@@ -961,6 +998,12 @@ function VTTSession() {
 						const local = useVTTStore
 							.getState()
 							.tokens.find((token) => token.id === row.id);
+						// Revealing a hidden token delivers an UPDATE to players who
+						// could not read its original INSERT.
+						if (!local) {
+							addToken(mapTokenRow(row));
+							return;
+						}
 						// Eco velho de uma gravação minha, ou linha que só repete o que a
 						// mesa já mostra: a posição/direção não é reaplicada.
 						const ownEcho =
@@ -970,8 +1013,7 @@ function VTTSession() {
 								rotation: rowRotation,
 							}) ??
 								false) ||
-							(local !== undefined &&
-								local.x === rowX &&
+							(local.x === rowX &&
 								local.y === rowY &&
 								local.rotation === rowRotation);
 						const patch = remoteTokenPatch(
@@ -979,7 +1021,7 @@ function VTTSession() {
 							isTokenDragged(useVTTStore.getState(), row.id),
 							ownEcho,
 						);
-						if (!local || !tokenPatchIsNoop(local, patch)) {
+						if (!tokenPatchIsNoop(local, patch)) {
 							updateToken(row.id, patch);
 						}
 					} else if (payload.eventType === "DELETE") {
@@ -990,13 +1032,22 @@ function VTTSession() {
 					}
 				},
 			)
-			.subscribe();
+			.subscribe((status) => {
+				if (cancelled || useVTTStore.getState().activeSceneId !== activeSceneId)
+					return;
+				if (status === "SUBSCRIBED" && disconnected) {
+					disconnected = false;
+					void fetchTokens(activeSceneId, true);
+				} else if (status !== "SUBSCRIBED") {
+					disconnected = true;
+				}
+			});
 
 		return () => {
 			cancelled = true;
 			client.removeChannel(channel);
 		};
-	}, [activeSceneId, addToken, updateToken, removeToken]);
+	}, [activeSceneId, addToken, updateToken, removeToken, fetchTokens]);
 
 	// 5b. Paredes ao vivo. Este efeito só abre e fecha o canal (fonte externa):
 	// não deriva estado. INSERT/UPDATE seguem filtrados pela cena. DELETE não

@@ -60,6 +60,8 @@ const mock = vi.hoisted(() => ({
 	fogAnswers: [] as Array<{ sceneId: string; answer: (v: unknown) => void }>,
 	receiveMasterPing: null as ((payload: unknown) => void) | null,
 	receiveScene: null as ((payload: unknown) => void) | null,
+	receiveToken: null as ((payload: unknown) => void) | null,
+	tokenStatus: null as ((status: string) => void) | null,
 }));
 vi.mock("@tanstack/react-router", () => ({
 	createFileRoute: () => (options: unknown) => options,
@@ -358,9 +360,15 @@ vi.mock("@/lib/supabase", () => ({
 						mock.receiveMasterPing = receive;
 					if (event === "postgres_changes" && filter.table === "vtt_scenes")
 						mock.receiveScene = receive;
+					if (event === "postgres_changes" && filter.table === "vtt_tokens")
+						mock.receiveToken = receive;
 					return channel;
 				},
-				subscribe: () => channel,
+				subscribe: (status?: (status: string) => void) => {
+					if (name?.startsWith("vtt-tokens-live:") && status)
+						mock.tokenStatus = status;
+					return channel;
+				},
 				track: vi.fn(),
 				untrack: vi.fn(),
 				send: (value: { event?: string }) => {
@@ -403,6 +411,8 @@ beforeEach(() => {
 	mock.holdFogRead = false;
 	mock.fogAnswers = [];
 	mock.receiveScene = null;
+	mock.receiveToken = null;
+	mock.tokenStatus = null;
 	mock.receiveMasterPing = null;
 	mock.camera.center.mockClear();
 	mock.camera.focus.mockClear();
@@ -1559,4 +1569,89 @@ it("agrupa a aventura e recupera a pasta e as cenas se as passagens falharem", a
 		onConflict: "id",
 		ignoreDuplicates: true,
 	});
+});
+
+function publishedEnemy(id: string, x: number) {
+	return {
+		id,
+		scene_id: "a",
+		name: "Guardião",
+		layer: "token",
+		x,
+		y: 200,
+		size_cells: 1,
+		rotation: 0,
+		elevation: 0,
+		vision_range: 6,
+		is_locked: false,
+		is_hidden: false,
+		controlled_by: [],
+		conditions: [],
+		auras: [],
+	};
+}
+
+it("mostra ao jogador um inimigo revelado pelo mestre sem recarregar a cena", async () => {
+	mock.viewer = true;
+	render(
+		<ToastProvider>
+			<Page />
+		</ToastProvider>,
+	);
+	await waitFor(() => expect(mock.receiveToken).toBeTypeOf("function"));
+	act(() =>
+		mock.receiveToken?.({
+			eventType: "UPDATE",
+			new: publishedEnemy("guard", 150),
+		}),
+	);
+	expect(useVTTStore.getState().tokens).toEqual([
+		expect.objectContaining({ id: "guard", x: 150, isHidden: false }),
+	]);
+});
+
+it("recupera tokens perdidos na reconexão sem desfazer eventos mais recentes", async () => {
+	mock.viewer = true;
+	mock.holdTokenRead = true;
+	render(
+		<ToastProvider>
+			<Page />
+		</ToastProvider>,
+	);
+	await waitFor(() => expect(mock.tokenAnswers).toHaveLength(1));
+	await act(async () =>
+		mock.tokenAnswers[0]({
+			data: [publishedEnemy("guard", 100), publishedEnemy("departed", 80)],
+			error: null,
+		}),
+	);
+	act(() => mock.tokenStatus?.("SUBSCRIBED"));
+	expect(mock.tokenAnswers).toHaveLength(1);
+
+	act(() => {
+		mock.tokenStatus?.("CHANNEL_ERROR");
+		mock.tokenStatus?.("SUBSCRIBED");
+	});
+	await waitFor(() => expect(mock.tokenAnswers).toHaveLength(2));
+	act(() => {
+		mock.receiveToken?.({
+			eventType: "UPDATE",
+			new: publishedEnemy("guard", 250),
+		});
+		mock.receiveToken?.({ eventType: "DELETE", old: { id: "departed" } });
+	});
+	await act(async () =>
+		mock.tokenAnswers[1]({
+			data: [
+				publishedEnemy("guard", 200),
+				publishedEnemy("departed", 80),
+				publishedEnemy("revealed-offline", 90),
+			],
+			error: null,
+		}),
+	);
+	expect(useVTTStore.getState().tokens.map(({ id, x }) => [id, x])).toEqual([
+		["guard", 250],
+		["revealed-offline", 90],
+	]);
 });
