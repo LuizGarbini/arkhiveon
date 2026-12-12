@@ -279,7 +279,9 @@ function mountBoard(
 	const fire = mountStudioTorchFire();
 	const environment =
 		table.theme === "crypt"
-			? mountCryptEnvironment(scene, table, project, fire)
+			? mountCryptEnvironment(scene, table, project, fire, () =>
+					renderLoop.invalidate(),
+				)
 			: table.theme === "tavern"
 				? mountTavernEnvironment(scene, table, project, fire)
 				: null;
@@ -291,6 +293,7 @@ function mountBoard(
 		project,
 		table.cell * scale,
 		table.rockWalls,
+		() => renderLoop.invalidate(),
 	);
 	const boardWalls = environment ?? genericWalls;
 	const cutaway = createStudioWallCutaway(

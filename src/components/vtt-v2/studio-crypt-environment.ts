@@ -4,53 +4,18 @@ import { hitTestWall, type WallPoint } from "@/lib/vtt/walls";
 import { harborRandom } from "./harbor-layout";
 import { glowTexture } from "./harbor-materials";
 import { STUDIO_DISCOVERIES } from "./studio-discovery";
+import { studioInteriorGrain } from "./studio-interior-textures";
+import { studioStoneSurface } from "./studio-stone-material";
 import type { StudioTableScene } from "./studio-table-model";
 import type { StudioTorchFire } from "./studio-torch-fire";
 import type { StudioCutawayWall } from "./studio-wall-cutaway";
-
-function stoneGrain() {
-	const canvas = document.createElement("canvas");
-	const size = 192;
-	canvas.width = canvas.height = size;
-	const context = canvas.getContext("2d");
-	if (context) {
-		const random = harborRandom(9547);
-		const pixels = context.createImageData(size, size);
-		for (let row = 0; row < size; row++) {
-			for (let column = 0; column < size; column++) {
-				const band =
-					Math.sin(column * 0.1 + Math.sin(row * 0.17) * 1.9) * 12 +
-					Math.sin(row * 0.06 + column * 0.035) * 14;
-				const value = 181 + band + (random() - 0.5) * 47;
-				pixels.data.set(
-					[value + 5, value + 2, value, 255],
-					(row * size + column) * 4,
-				);
-			}
-		}
-		context.putImageData(pixels, 0, 0);
-		for (let i = 0; i < 28; i++) {
-			const x = random() * size;
-			const y = random() * size;
-			context.strokeStyle = "rgba(28, 24, 21, 0.14)";
-			context.beginPath();
-			context.moveTo(x, y);
-			context.lineTo(x + random() * 21, y + (random() - 0.5) * 16);
-			context.lineTo(x + random() * 30, y + random() * 16);
-			context.stroke();
-		}
-	}
-	const texture = new THREE.CanvasTexture(canvas);
-	texture.colorSpace = THREE.SRGBColorSpace;
-	texture.anisotropy = 4;
-	return texture;
-}
 
 export function mountCryptEnvironment(
 	scene: THREE.Scene,
 	table: StudioTableScene,
 	project: (point: WallPoint) => THREE.Vector3,
 	fire: StudioTorchFire,
+	onMaterialReady?: () => void,
 ) {
 	const environment = new THREE.Group();
 	environment.name = "Cripta de Salmoura";
@@ -59,25 +24,29 @@ export function mountCryptEnvironment(
 	const random = harborRandom(41406);
 	const cellSize =
 		project({ x: table.cell, y: 0 }).x - project({ x: 0, y: 0 }).x;
-	const grain = stoneGrain();
+	const slate = studioStoneSurface(onMaterialReady);
+	const oakGrain = studioInteriorGrain("wood");
 	const halo = glowTexture();
-	const resources: { dispose(): void }[] = [grain, halo];
+	const resources: { dispose(): void }[] = [slate, oakGrain, halo];
 	const stone = new THREE.MeshStandardMaterial({
-		map: grain,
-		bumpMap: grain,
-		bumpScale: 0.047,
+		map: slate.map,
+		bumpMap: slate.bumpMap,
+		roughnessMap: slate.roughnessMap,
+		bumpScale: 0.061,
 		roughness: 0.93,
 	});
 	const carvedStone = new THREE.MeshStandardMaterial({
 		color: "hsl(35, 10%, 49%)",
-		map: grain,
-		bumpMap: grain,
+		map: slate.map,
+		bumpMap: slate.bumpMap,
+		roughnessMap: slate.roughnessMap,
 		bumpScale: 0.04,
 		roughness: 0.95,
 	});
 	const darkStone = new THREE.MeshStandardMaterial({
 		color: "hsl(225, 11%, 26%)",
-		map: grain,
+		map: slate.map,
+		roughnessMap: slate.roughnessMap,
 		roughness: 0.88,
 	});
 	const iron = new THREE.MeshStandardMaterial({
@@ -92,7 +61,7 @@ export function mountCryptEnvironment(
 	});
 	const oak = new THREE.MeshStandardMaterial({
 		color: "hsl(23, 37%, 25%)",
-		map: grain,
+		map: oakGrain,
 		roughness: 0.95,
 	});
 	const wax = new THREE.MeshStandardMaterial({
@@ -457,6 +426,18 @@ export function mountCryptEnvironment(
 		const height = cellSize * 0.335;
 		const count = Math.max(1, Math.round(length / (cellSize * 0.72)));
 		const block = length / count;
+		// A argamassa preenche as juntas por dentro sem cobrir as faces das pedras.
+		addSlab(
+			wallBlocks,
+			midpoint.clone().setY((rows * height) / 2),
+			length,
+			rows * height,
+			0.235 * cellSize,
+			angle,
+			34,
+			8,
+			23,
+		);
 		for (let level = 0; level < rows; level++) {
 			const offset = level % 2 === 1 ? block * 0.46 : 0;
 			for (let column = -1; column < count; column++) {
@@ -478,20 +459,26 @@ export function mountCryptEnvironment(
 				);
 			}
 		}
-		for (const level of [0, rows]) {
-			const top = level === rows;
-			midpoint.y = level * height + (top ? 0.06 : 0.075) * cellSize;
-			addSlab(
-				wallBlocks,
-				midpoint.clone(),
-				length,
-				0.145 * cellSize,
-				0.43 * cellSize,
-				angle,
-				34,
-				10,
-				top ? 51 : 40,
-			);
+		let topStart = wallBlocks.length;
+		for (const top of [false, true]) {
+			if (top) topStart = wallBlocks.length;
+			for (let joint = 0; joint < count; joint++) {
+				const point = start
+					.clone()
+					.addScaledVector(axis, (joint + 0.5) * block);
+				point.y = top ? rows * height + 0.06 * cellSize : 0.075 * cellSize;
+				addSlab(
+					wallBlocks,
+					point,
+					block - Math.min(0.025 * cellSize, block * 0.09),
+					0.145 * cellSize,
+					(0.42 + random() * 0.028) * cellSize,
+					angle,
+					34 + random() * 9,
+					10,
+					(top ? 49 : 38) + random() * 7,
+				);
+			}
 		}
 		const endBlock = wallBlocks.length;
 		midpoint.y = 0;
@@ -508,7 +495,7 @@ export function mountCryptEnvironment(
 				for (let index = firstBlock; index < endBlock; index++) {
 					const { point, size } = wallBlocks[index];
 					const bottom = point.y - size.y / 2;
-					const cap = index === endBlock - 1;
+					const cap = index >= topStart;
 					const thickness = cap
 						? size.y
 						: Math.max(0, Math.min(size.y, cut - bottom));

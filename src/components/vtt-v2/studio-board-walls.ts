@@ -11,6 +11,7 @@ import {
 	studioContactShadow,
 	studioInteriorGrain,
 } from "./studio-interior-textures";
+import { studioStoneSurface } from "./studio-stone-material";
 import type { StudioCutawayWall } from "./studio-wall-cutaway";
 
 const courses = 4;
@@ -46,21 +47,23 @@ export function mountStudioBoardWalls(
 	project: (point: WallPoint) => THREE.Vector3,
 	cellSize: number,
 	rockWalls = false,
+	onMaterialReady?: () => void,
 ) {
 	const root = new THREE.Group();
 	scene.add(root);
 	const box = new THREE.BoxGeometry();
-	const stoneGrain = studioInteriorGrain("stone");
+	const slate = studioStoneSurface(walls.length ? onMaterialReady : undefined);
 	const woodGrain = studioInteriorGrain("wood");
 	const mortar = new THREE.MeshStandardMaterial({
 		color: "hsl(225, 10%, 23%)",
 		roughness: 1,
 	});
 	const stone = new THREE.MeshStandardMaterial({
-		map: stoneGrain,
-		bumpMap: stoneGrain,
-		bumpScale: rockWalls ? 0.058 : 0.032,
-		roughness: 0.94,
+		map: slate.map,
+		bumpMap: slate.bumpMap,
+		roughnessMap: slate.roughnessMap,
+		bumpScale: rockWalls ? 0.087 : 0.053,
+		roughness: 1,
 	});
 	const oak = new THREE.MeshStandardMaterial({
 		color: "hsl(28, 39%, 43%)",
@@ -71,8 +74,9 @@ export function mountStudioBoardWalls(
 	});
 	const frame = new THREE.MeshStandardMaterial({
 		color: "hsl(32, 11%, 47%)",
-		map: stoneGrain,
-		bumpMap: stoneGrain,
+		map: slate.map,
+		bumpMap: slate.bumpMap,
+		roughnessMap: slate.roughnessMap,
 		bumpScale: 0.022,
 		roughness: 0.91,
 	});
@@ -97,6 +101,7 @@ export function mountStudioBoardWalls(
 		top: number;
 		cap: boolean;
 		course: number;
+		depthFactor: number;
 	}> = [];
 	const foundations: WallSegment[] = [];
 	const transform = new THREE.Object3D();
@@ -127,12 +132,19 @@ export function mountStudioBoardWalls(
 		const stoneWidth = wall.length / count;
 		const rowHeight = wallHeight / courses;
 		const gap = Math.min(unit * 0.023, stoneWidth * 0.12);
+		const vary = harborRandom(
+			Math.round(
+				(wall.start.x + 1.17) * 42283 + (wall.start.z + 1.61) * 61939,
+			) || 1,
+		);
 		for (let row = 0; row < courses; row++) {
-			const shift = row % 2 === 0 ? 0 : stoneWidth / 2;
-			for (let col = -1; col < count; col++) {
-				const left = Math.max(0, col * stoneWidth + shift);
-				const right = Math.min(wall.length, (col + 1) * stoneWidth + shift);
-				if (right - left <= gap) continue;
+			const stagger = row % 2 === 0 ? 0 : 0.5;
+			let left = 0;
+			for (let col = stagger ? 0 : 1; col <= count; col++) {
+				const right =
+					col === count
+						? wall.length
+						: (col + stagger + (vary() - 0.5) * 0.29) * stoneWidth;
 				stones.push({
 					point: wall.start
 						.clone()
@@ -142,7 +154,9 @@ export function mountStudioBoardWalls(
 					top: (row + 1) * rowHeight - gap / 2,
 					cap: false,
 					course: row,
+					depthFactor: 0.91 + vary() * 0.24,
 				});
+				left = right;
 			}
 		}
 		for (let index = 0; index < count; index++)
@@ -155,6 +169,7 @@ export function mountStudioBoardWalls(
 				top: wallHeight + unit * 0.11,
 				cap: true,
 				course: courses,
+				depthFactor: 1.2,
 			});
 		const end = stones.length;
 		cutawayWalls.push({
@@ -170,7 +185,7 @@ export function mountStudioBoardWalls(
 				if (!masonry) return;
 				transform.rotation.y = wall.angle;
 				for (let i = first; i < end; i++) {
-					const { point, length, bottom, top, cap } = stones[i];
+					const { point, length, bottom, top, cap, depthFactor } = stones[i];
 					const y = cap ? cut : Math.min(cut, bottom);
 					const height = cap
 						? top - bottom
@@ -181,7 +196,7 @@ export function mountStudioBoardWalls(
 					transform.scale.set(
 						length,
 						Math.max(0.0001, height),
-						wallDepth * (cap ? 1.2 : 1),
+						wallDepth * depthFactor,
 					);
 					transform.updateMatrix();
 					masonry.setMatrixAt(i, transform.matrix);
@@ -325,14 +340,17 @@ export function mountStudioBoardWalls(
 		// The full-height masonry bounds also contain the cutaway poses.
 		const weathering = harborRandom(67143);
 		stones.forEach(({ cap, course }, i) => {
+			const dampBase = course === 0 && weathering() > 0.48;
 			const lightness =
-				(cap ? 0.54 : 0.41 + course * 0.014) + weathering() * 0.115;
+				(cap ? 0.55 : 0.42 + course * 0.014) +
+				weathering() * 0.13 -
+				(dampBase ? 0.08 : 0);
 			const cool = weathering() > 0.5;
 			masonry?.setColorAt(
 				i,
 				scratch.setHSL(
-					cool ? 0.59 : 0.095,
-					course === 0 ? 0.095 : 0.074,
+					dampBase ? 0.19 : cool ? 0.59 : 0.095,
+					dampBase ? 0.16 : 0.085,
 					lightness,
 					THREE.SRGBColorSpace,
 				),
@@ -386,7 +404,7 @@ export function mountStudioBoardWalls(
 			if (windowGeometry)
 				for (const geometry of Object.values(windowGeometry))
 					geometry.dispose();
-			stoneGrain.dispose();
+			slate.dispose();
 			woodGrain.dispose();
 			if (foundation) {
 				foundation.geometry.dispose();
