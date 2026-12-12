@@ -13,7 +13,8 @@ insert into public.campaigns (id, owner_id, world_id, name, member_limit) values
 insert into public.memberships (campaign_id, user_id, role) values
 	('71420000-0000-0000-0000-000000000001', '71400000-0000-0000-0000-000000000001', 'owner'),
 	('71420000-0000-0000-0000-000000000001', '71400000-0000-0000-0000-000000000002', 'viewer'),
-	('71420000-0000-0000-0000-000000000001', '71400000-0000-0000-0000-000000000003', 'viewer');
+	('71420000-0000-0000-0000-000000000001', '71400000-0000-0000-0000-000000000003', 'viewer')
+on conflict (campaign_id, user_id) do update set role = excluded.role;
 insert into public.vtt_scenes (id, campaign_id, name, is_active) values
 	('71430000-0000-0000-0000-000000000001', '71420000-0000-0000-0000-000000000001', 'Cripta', true);
 insert into public.vtt_tokens (id, scene_id, name, controlled_by, is_hidden) values

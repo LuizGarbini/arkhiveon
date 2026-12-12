@@ -11,7 +11,8 @@ insert into public.campaigns (id, owner_id, world_id, name, member_limit) values
 	 '71310000-0000-0000-0000-000000000001', 'Mesa de teste', 10);
 insert into public.memberships (campaign_id, user_id, role) values
 	('71320000-0000-0000-0000-000000000001', '71300000-0000-0000-0000-000000000001', 'owner'),
-	('71320000-0000-0000-0000-000000000001', '71300000-0000-0000-0000-000000000002', 'viewer');
+	('71320000-0000-0000-0000-000000000001', '71300000-0000-0000-0000-000000000002', 'viewer')
+on conflict (campaign_id, user_id) do update set role = excluded.role;
 
 set local role authenticated;
 

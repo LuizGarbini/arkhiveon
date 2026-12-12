@@ -11,7 +11,8 @@ insert into public.campaigns (id, owner_id, world_id, name, member_limit) values
 	 '71510000-0000-0000-0000-000000000001', 'Mesa', 10);
 insert into public.memberships (campaign_id, user_id, role) values
 	('71520000-0000-0000-0000-000000000001', '71500000-0000-0000-0000-000000000001', 'owner'),
-	('71520000-0000-0000-0000-000000000001', '71500000-0000-0000-0000-000000000002', 'viewer');
+	('71520000-0000-0000-0000-000000000001', '71500000-0000-0000-0000-000000000002', 'viewer')
+on conflict (campaign_id, user_id) do update set role = excluded.role;
 insert into public.vtt_scenes (id, campaign_id, name, is_active) values
 	('71530000-0000-0000-0000-000000000001', '71520000-0000-0000-0000-000000000001', 'Cripta', true);
 insert into public.characters (id, campaign_id, name, user_id, created_by, system, data) values
