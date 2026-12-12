@@ -790,7 +790,7 @@ it("mostra a rota pelo corredor, move pelo mesmo caminho e reverte se falhar ao 
 	fireEvent.click(
 		await screen.findByRole("button", { name: "Miniatura da Batedora" }),
 	);
-	fireEvent.click(screen.getByRole("button", { name: "Contornar paredes" }));
+	fireEvent.click(screen.getByRole("button", { name: "Contornar obstáculos" }));
 	fireEvent.click(screen.getByRole("button", { name: "Toque no destino" }));
 	expect(screen.getByText("9 m")).toBeTruthy();
 	fireEvent.click(screen.getByRole("button", { name: "Confirmar movimento" }));
@@ -810,6 +810,59 @@ it("mostra a rota pelo corredor, move pelo mesmo caminho e reverte se falhar ao 
 	expect(broadcast).toHaveBeenLastCalledWith([
 		{ tokenId: "hero", x: 150, y: 150 },
 	]);
+});
+
+it("mostra o desvio em uma cena mobiliada e permite voltar ao movimento direto", async () => {
+	useVTTStore.setState({
+		activeTool: "select",
+		activeSceneId: scene.id,
+		tokens: [token],
+		walls: [],
+		wallsStatus: "ready",
+	});
+	const update = vi.fn(async () => true);
+	const broadcast = vi.fn();
+	render(
+		<VTTScene3D
+			scene={{
+				...scene,
+				studioFurniture: [
+					{
+						kind: "sarcophagus",
+						point: { x: 0.3, y: 0.15 },
+						size: 0.12,
+						angle: 90,
+					},
+				],
+			}}
+			userId="player"
+			authorName="Batedora"
+			avatars={new Map()}
+			characterOwners={[]}
+			onUpdateToken={update}
+			onBroadcastMove={broadcast}
+			onBroadcastTemplate={vi.fn()}
+		/>,
+	);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Miniatura da Batedora" }),
+	);
+	const mode = screen.getByRole("button", { name: "Contornar obstáculos" });
+	expect(mode.getAttribute("aria-pressed")).toBe("true");
+	fireEvent.click(screen.getByRole("button", { name: "Toque no destino" }));
+	expect(screen.queryByText("4,5 m")).toBeNull();
+	expect(update).not.toHaveBeenCalled();
+
+	fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+	const resumedMode = screen.getByRole("button", {
+		name: "Contornar obstáculos",
+	});
+	fireEvent.click(resumedMode);
+	expect(resumedMode.getAttribute("aria-pressed")).toBe("false");
+	fireEvent.click(screen.getByRole("button", { name: "Toque no destino" }));
+	expect(screen.getByText("4,5 m")).toBeTruthy();
+	fireEvent.click(screen.getByRole("button", { name: "Confirmar movimento" }));
+	expect(broadcast).toHaveBeenCalledWith([{ tokenId: "hero", x: 450, y: 150 }]);
 });
 
 it("abre uma janela na vista 3D quando o personagem está ao alcance", async () => {

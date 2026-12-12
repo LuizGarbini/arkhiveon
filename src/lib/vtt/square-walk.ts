@@ -1,5 +1,9 @@
 import { MAX_TOKEN_ROUTE_POINTS } from "./drag-broadcast";
 import { wallBlocksRay } from "./line-of-sight";
+import {
+	type StudioFurnitureObstacle,
+	studioFurnitureBlocksStep,
+} from "./studio-furniture-obstacles";
 import { distanceToSegment, type VTTWall, type WallPoint } from "./walls";
 
 const steps = [
@@ -35,6 +39,7 @@ export function findSquareWalk({
 	width,
 	height,
 	walls,
+	obstacles = [],
 	canSee,
 }: {
 	from: WallPoint;
@@ -44,6 +49,7 @@ export function findSquareWalk({
 	width: number;
 	height: number;
 	walls: readonly VTTWall[];
+	obstacles?: readonly StudioFurnitureObstacle[];
 	canSee: (point: WallPoint) => boolean;
 }): WallPoint[] | null {
 	if (!Number.isFinite(cell) || cell <= 0) return null;
@@ -53,7 +59,12 @@ export function findSquareWalk({
 		p.x <= width - radius &&
 		p.y >= radius &&
 		p.y <= height - radius;
-	if (!fits(to) || !canSee(to)) return null;
+	if (
+		!fits(to) ||
+		!canSee(to) ||
+		studioFurnitureBlocksStep(obstacles, to, to, radius)
+	)
+		return null;
 	const col = Math.round((from.x - to.x) / cell);
 	const row = Math.round((from.y - to.y) / cell);
 	const pointAt = (col: number, row: number) => ({
@@ -66,7 +77,8 @@ export function findSquareWalk({
 		if (
 			!fits(b) ||
 			!canSee(b) ||
-			!canSee({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
+			!canSee({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }) ||
+			studioFurnitureBlocksStep(obstacles, a, b, radius)
 		)
 			return false;
 		const edge = { x1: a.x, y1: a.y, x2: b.x, y2: b.y };

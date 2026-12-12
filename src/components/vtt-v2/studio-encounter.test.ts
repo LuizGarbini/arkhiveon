@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+	studioFurnitureBlocksStep,
+	studioFurnitureObstacles,
+} from "@/lib/vtt/studio-furniture-obstacles";
+import {
 	advanceEncounter,
 	createEncounter,
 	moveEncounterActor,
@@ -247,6 +251,41 @@ describe("encontro da cripta", () => {
 			distance += Math.hypot(a.x - b.x, a.y - b.y);
 		}
 		expect(distance).toBeLessThanOrEqual(6 * map.cell + 1e-6);
+	});
+
+	it("faz o Guardião se aproximar pelo lado livre de um altar no ensaio", () => {
+		const initial = createEncounter({ hero: "scout", enemies: ["warden"] });
+		const map = board();
+		map.tokens = [
+			{ id: "warden", name: "Guardião", point: { x: 160, y: 280 } },
+			{ id: "scout", name: "Batedora", point: { x: 320, y: 280 } },
+		];
+		map.furniture = [
+			{ kind: "altar", point: { x: 240, y: 280 }, size: 100, angle: 90 },
+		];
+		const movement = runEnemyTurn(
+			advanceEncounter(initial),
+			map,
+			dice(15),
+		).movement;
+		const route = movement?.path;
+		if (!route || route.length < 3)
+			throw Error("O Guardião não desviou do altar.");
+		const obstacles = studioFurnitureObstacles(map.furniture);
+		expect(route).toContainEqual(map.tokens[0].point);
+		expect(
+			route
+				.slice(1)
+				.every(
+					(point, i) =>
+						!studioFurnitureBlocksStep(
+							obstacles,
+							route[i],
+							point,
+							map.cell * 0.36,
+						),
+				),
+		).toBe(true);
 	});
 
 	it("move o inimigo antes de atacar e termina em derrota quando o grupo cai", () => {

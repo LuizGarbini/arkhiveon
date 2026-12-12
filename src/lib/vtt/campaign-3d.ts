@@ -16,6 +16,7 @@ import { rulerPathPoints } from "./ruler-path";
 import { findSquareWalk } from "./square-walk";
 import { studioEnvironmentLayout } from "./studio-environment";
 import { projectStudioFurniture } from "./studio-furniture";
+import { studioFurnitureObstacles } from "./studio-furniture-obstacles";
 import { shownTokenAvatarUrl } from "./token-avatar";
 import { visibleTokenIds } from "./token-motion";
 import { moveBlocked } from "./token-step";
@@ -27,6 +28,18 @@ export function canViewCampaign3D(scene: VTTScene, isGM: boolean) {
 	return !!scene.mapImageUrl && (isGM || scene.isActive);
 }
 
+function elevationScale(scene: VTTScene) {
+	const scaleDistanceMeters =
+		scene.gridScaleUnit === "sq"
+			? scene.gridScaleDistance * METERS_PER_SQUARE
+			: convertDistance(scene.gridScaleDistance, scene.gridScaleUnit, "m");
+	const meters =
+		scaleDistanceMeters && scaleDistanceMeters > 0
+			? scaleDistanceMeters
+			: METERS_PER_SQUARE;
+	return scene.gridSize / meters;
+}
+
 export function campaign3DBoard(
 	scene: VTTScene,
 	walls: readonly VTTWall[],
@@ -36,14 +49,6 @@ export function campaign3DBoard(
 	const width = scene.width * scene.mapScale;
 	const height = scene.height * scene.mapScale;
 	const layout = studioEnvironmentLayout(scene);
-	const scaleDistanceMeters =
-		scene.gridScaleUnit === "sq"
-			? scene.gridScaleDistance * METERS_PER_SQUARE
-			: convertDistance(scene.gridScaleDistance, scene.gridScaleUnit, "m");
-	const meters =
-		scaleDistanceMeters && scaleDistanceMeters > 0
-			? scaleDistanceMeters
-			: METERS_PER_SQUARE;
 
 	return {
 		title: scene.name,
@@ -55,7 +60,7 @@ export function campaign3DBoard(
 		top: 0,
 		bottom: height,
 		cell: layout ? width / layout.columns : scene.gridSize,
-		elevationPxPerMeter: scene.gridSize / meters,
+		elevationPxPerMeter: elevationScale(scene),
 		walls: walls.filter((wall) => wall.sceneId === scene.id),
 		water: scene.studioWater,
 		surfaceEffects: scene.studioSurfaceEffects,
@@ -239,18 +244,25 @@ export function planCampaign3DWalk(
 	if (token.x === position.x && token.y === position.y)
 		return { position, rotation: token.rotation };
 	if (!canSee(position)) return "Marque um destino em uma área revelada.";
+	const width = scene.width * scene.mapScale;
+	const height = scene.height * scene.mapScale;
+	const obstacles = studioFurnitureObstacles(
+		projectStudioFurniture(scene.studioFurniture ?? [], width, height),
+		token.elevation * elevationScale(scene),
+	);
 	const path = findSquareWalk({
 		from: { x: token.x, y: token.y },
 		to: position,
 		cell: scene.gridSize,
 		sizeCells: token.sizeCells,
-		width: scene.width * scene.mapScale,
-		height: scene.height * scene.mapScale,
+		width,
+		height,
 		walls: campaign3DBlockers(scene, input.walls),
+		obstacles,
 		canSee,
 	});
 	if (!path || path.length < 2)
-		return "Sem rota livre até esse ponto. Tente um destino mais próximo ou abra a passagem.";
+		return "Sem rota livre até esse ponto. Escolha um espaço desocupado ou abra a passagem.";
 	return {
 		path: path.length > 2 ? path : undefined,
 		position,

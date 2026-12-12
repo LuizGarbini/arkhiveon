@@ -465,6 +465,52 @@ describe("rota assistida no tabuleiro 3D", () => {
 		).toMatch(/área revelada/);
 	});
 
+	it("contorna o altar publicado e mantém a rota direta acima dele ou quando escolhida pelo usuário", () => {
+		const furnished: VTTScene = {
+			...scene,
+			width: 480,
+			height: 400,
+			mapScale: 2,
+			studioFurniture: [
+				{
+					kind: "altar",
+					point: { x: 200 / 960, y: 120 / 800 },
+					size: 128 / 960,
+					angle: 0,
+				},
+			],
+		};
+		const walk = {
+			...input,
+			scene: furnished,
+			walls: [],
+			token: { ...token, x: 40, y: 120 },
+			point: { x: 360, y: 120 },
+			canSee: () => true,
+		};
+		const route = planCampaign3DWalk(walk);
+		if (typeof route === "string" || !route.path)
+			throw Error("Rota em volta do altar ausente");
+		expect(route.path[0]).toEqual({ x: 40, y: 120 });
+		expect(route.path.at(-1)).toEqual(walk.point);
+		expect(route.path.some(({ y }) => y !== 120)).toBe(true);
+		expect(planCampaign3DWalk({ ...walk, point: { x: 200, y: 120 } })).toMatch(
+			/Sem rota livre/,
+		);
+		const airborne = planCampaign3DWalk({
+			...walk,
+			token: { ...walk.token, elevation: 2 },
+		});
+		expect(airborne).toMatchObject({ position: walk.point, path: undefined });
+		expect(planCampaign3DMove(walk)).toMatchObject({ position: walk.point });
+		expect(
+			planCampaign3DWalk({
+				...walk,
+				token: { ...walk.token, x: 200 },
+			}),
+		).toMatchObject({ position: walk.point });
+	});
+
 	it("passa por uma porta aberta da largura de uma casa, mas bloqueia o token grande", () => {
 		const walls: VTTWall[] = [
 			{ ...barrier, id: "top", x1: 160, x2: 160, y1: 0, y2: 80 },

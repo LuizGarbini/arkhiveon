@@ -68,6 +68,7 @@ import { allowedPingKind } from "@/lib/vtt/ping-kinds";
 import { highlightTarget } from "@/lib/vtt/ping-target";
 import { formatDistance, measureRulerPath } from "@/lib/vtt/ruler-path";
 import { StatusIcon } from "@/lib/vtt/status-icons";
+import { hasStudioFurnitureObstacles } from "@/lib/vtt/studio-furniture-obstacles";
 import {
 	listedSpellTemplates,
 	templatePolygon,
@@ -307,7 +308,10 @@ export function VTTScene3D({
 	const [origin, setOrigin] = useState<WallPoint | null>(null);
 	const [aim, setAim] = useState<WallPoint | null>(null);
 	const [target, setTarget] = useState<WallPoint | null>(null);
-	const [walkingRoute, setWalkingRoute] = useState(false);
+	const [walkingRouteChoice, setWalkingRouteChoice] = useState<boolean>();
+	const walkingRoute =
+		walkingRouteChoice ??
+		(!scene.fogEnabled && hasStudioFurnitureObstacles(scene.studioFurniture));
 	const [moveDraft, setMoveDraft] = useState<{
 		tokenId: string;
 		point: WallPoint;
@@ -374,7 +378,7 @@ export function VTTScene3D({
 					point.x >= x && point.x < x + w && point.y >= y && point.y < y + h,
 			) || fog.visible.some((polygon) => pointInPolygon(point, polygon));
 	}, [fog]);
-	const planRoute = walkingRoute && gridType === "square";
+	const planRoute = walkingRoute && !group && gridType === "square";
 
 	const displayTokens = useMemo(
 		() =>
@@ -1989,19 +1993,19 @@ export function VTTScene3D({
 						</>
 					) : canAct && activeToken ? (
 						<>
-							{movableToken && gridType === "square" && (
+							{movableToken && !group && gridType === "square" && (
 								<Button
 									type="button"
 									size="touch"
 									variant={planRoute ? "secondary" : "ghost"}
 									aria-pressed={planRoute}
 									onClick={() => {
-										setWalkingRoute(!walkingRoute);
+										setWalkingRouteChoice(!walkingRoute);
 										setMoveDraft(null);
 										setMessage("");
 									}}
 								>
-									Contornar paredes
+									Contornar obstáculos
 								</Button>
 							)}
 							{(isGM || isCoGM) &&

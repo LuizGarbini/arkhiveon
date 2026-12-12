@@ -1,5 +1,6 @@
 import { hasLineOfSight } from "@/lib/vtt/line-of-sight";
 import { findSquareWalk } from "@/lib/vtt/square-walk";
+import { studioFurnitureObstacles } from "@/lib/vtt/studio-furniture-obstacles";
 import {
 	blockingWalls,
 	distanceToSegment,
@@ -364,6 +365,12 @@ function enemyApproach(
 		occupied.every((token) => distance(token.point, point) >= cell * 0.65);
 	const local = ({ x, y }: WallPoint) => ({ x, y: y - top });
 	const world = ({ x, y }: WallPoint) => ({ x, y: y + top });
+	const obstacles = studioFurnitureObstacles(
+		(scene.furniture ?? []).map((item) => ({
+			...item,
+			point: local(item.point),
+		})),
+	);
 	const localWalls = walls.map((wall) => ({
 		...wall,
 		y1: wall.y1 - top,
@@ -393,6 +400,7 @@ function enemyApproach(
 				width,
 				height: bottom - top,
 				walls: localWalls,
+				obstacles,
 				canSee: (point) => open(world(point)),
 			})?.map(world);
 			if (
