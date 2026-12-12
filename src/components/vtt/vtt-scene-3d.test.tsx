@@ -1734,3 +1734,53 @@ it("destaca as miniaturas no molde 3D e oculta a revisão na prévia de jogador"
 	rerender(<VTTScene3D {...props} previewPlayer />);
 	expect(screen.getByTestId("area-targets").textContent).toBe("");
 });
+
+it("revisa os alvos do molde antes de publicar sem expor os ocultos na visão de jogador", async () => {
+	useVTTStore.setState({
+		activeTool: "template",
+		activeSceneId: scene.id,
+		activeTemplateKind: "sphere",
+		templateSizeCells: 2,
+		isGM: true,
+		tokens: [
+			{ ...token, x: 150, y: 150 },
+			{
+				...token,
+				id: "hidden",
+				name: "Sentinela oculta",
+				x: 175,
+				y: 150,
+				isHidden: true,
+			},
+			{ ...token, id: "far", name: "Longe", x: 850, y: 850 },
+			{ ...token, id: "map-art", layer: "map", x: 150, y: 150 },
+		],
+	});
+	const broadcast = vi.fn();
+	const props = {
+		scene,
+		userId: "gm",
+		authorName: null,
+		avatars: new Map(),
+		characterOwners: [],
+		onUpdateToken: vi.fn(),
+		onBroadcastMove: vi.fn(),
+		onBroadcastTemplate: broadcast,
+	};
+	const { rerender } = render(<VTTScene3D {...props} />);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Célula de origem" }),
+	);
+	expect(screen.getByTestId("area-targets").textContent).toBe(
+		`${token.id},hidden`,
+	);
+	const details = screen.getByText("2 tokens na área").closest("details");
+	expect(details?.textContent).toContain("Sentinela oculta");
+	expect(details?.textContent).not.toContain("Longe");
+	expect(broadcast).not.toHaveBeenCalled();
+
+	rerender(<VTTScene3D {...props} previewPlayer />);
+	expect(screen.queryByText("2 tokens na área")).toBeNull();
+	expect(screen.queryByText("Sentinela oculta")).toBeNull();
+	expect(screen.getByTestId("area-targets").textContent).toBe("");
+});

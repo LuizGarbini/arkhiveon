@@ -927,29 +927,6 @@ export function VTTScene3D({
 			description: "Confira de quem é a vez e tente novamente.",
 		});
 	}
-	const areaTargetIds = useMemo(() => {
-		if (!viewerIsGM || !selectedTemplateId) return undefined;
-		const template =
-			placed.find(({ id }) => id === selectedTemplateId) ??
-			remote[selectedTemplateId];
-		if (!template) return undefined;
-		return new Set(
-			tokensInSpellTemplate(
-				template,
-				scene.gridSize,
-				tokens.filter(({ sceneId }) => sceneId === scene.id),
-			).map(({ id }) => id),
-		);
-	}, [
-		viewerIsGM,
-		selectedTemplateId,
-		placed,
-		remote,
-		tokens,
-		scene.gridSize,
-		scene.id,
-	]);
-
 	const placedAreas = useMemo(
 		() => [
 			...listedSpellTemplates(placed, remote).map((template) =>
@@ -962,22 +939,61 @@ export function VTTScene3D({
 		[placed, remote, remotePreviews, scene.gridSize],
 	);
 	const end = target ?? aim ?? origin;
-	const draft: VTTSpellTemplate | null =
-		!previewing && tool === "template" && origin && end
-			? {
-					id: "local",
-					kind,
-					originX: origin.x,
-					originY: origin.y,
-					targetX: end.x,
-					targetY: end.y,
-					color,
-					...(sizeCells ? { sizeCells } : {}),
-					...(name.trim() ? { spellName: name.trim() } : {}),
-					...(userId ? { userId } : {}),
-					...(authorName ? { userName: authorName } : {}),
-				}
-			: null;
+	const draft = useMemo<VTTSpellTemplate | null>(
+		() =>
+			!previewing && tool === "template" && origin && end
+				? {
+						id: "local",
+						kind,
+						originX: origin.x,
+						originY: origin.y,
+						targetX: end.x,
+						targetY: end.y,
+						color,
+						...(sizeCells ? { sizeCells } : {}),
+						...(name.trim() ? { spellName: name.trim() } : {}),
+						...(userId ? { userId } : {}),
+						...(authorName ? { userName: authorName } : {}),
+					}
+				: null,
+		[
+			previewing,
+			tool,
+			origin,
+			end,
+			kind,
+			color,
+			sizeCells,
+			name,
+			userId,
+			authorName,
+		],
+	);
+	const areaReview = useMemo(() => {
+		if (!viewerIsGM) return;
+		const template =
+			draft ??
+			(selectedTemplateId
+				? (placed.find(({ id }) => id === selectedTemplateId) ??
+					remote[selectedTemplateId])
+				: undefined);
+		if (!template) return;
+		const affected = tokensInSpellTemplate(
+			template,
+			scene.gridSize,
+			tokens.filter(({ sceneId }) => sceneId === scene.id),
+		);
+		return { affected, ids: new Set(affected.map(({ id }) => id)) };
+	}, [
+		viewerIsGM,
+		draft,
+		selectedTemplateId,
+		placed,
+		remote,
+		tokens,
+		scene.gridSize,
+		scene.id,
+	]);
 
 	const clearDraft = useCallback(() => {
 		setOrigin(null);
@@ -1772,7 +1788,7 @@ export function VTTScene3D({
 					turnTokenId={turnTokenId}
 					attackAim={attackAim}
 					attackFeedback={visibleAttackFeedback}
-					areaTargetIds={areaTargetIds}
+					areaTargetIds={areaReview?.ids}
 					areaImpact={areaImpact?.sceneId === scene.id ? areaImpact : null}
 					focusTurn={
 						followTurns && !previewing && turnTokenId
@@ -1868,6 +1884,30 @@ export function VTTScene3D({
 								? "Marque o segundo ponto para definir a área."
 								: "Confira a área antes de colocar na mesa."}
 					</output>
+					{target &&
+						draft &&
+						areaReview &&
+						(areaReview.affected.length > 0 ? (
+							<details className="w-full min-w-0 rounded-lg border border-border/70 px-2">
+								<summary className="min-h-[44px] cursor-pointer select-none content-center rounded-md text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+									{areaReview.affected.length}{" "}
+									{areaReview.affected.length === 1
+										? "token na área"
+										: "tokens na área"}
+								</summary>
+								<ul className="max-h-28 space-y-1 overflow-y-auto overscroll-contain pb-2 text-sm text-muted-foreground">
+									{areaReview.affected.map(({ id, name }) => (
+										<li className="break-words" key={id}>
+											{name}
+										</li>
+									))}
+								</ul>
+							</details>
+						) : (
+							<p className="w-full px-1 text-center text-xs text-muted-foreground">
+								Nenhum token na área.
+							</p>
+						))}
 					{origin && (
 						<Button
 							type="button"
