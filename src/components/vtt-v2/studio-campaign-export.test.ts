@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { renderStaticMap } from "./map-canvas";
+import { createCatalogMap, MAP_CATALOG } from "./map-catalog";
 import { makeEffect } from "./scene-preview";
 import { ASSETS } from "./studio-assets";
 import { sendStudioMap, sendStudioTable } from "./studio-campaign-export";
@@ -144,6 +145,7 @@ it("grava luzes e móveis públicos em separado e conserva a arte sem modelo na 
 	const draft = storage.save.mock.calls[0][0];
 	expect(draft.water).toEqual([[40000, 60000, 60000, 70000]]);
 	expect(draft.environment).toBe("cavern");
+	expect(draft.ambientLight).toBe("dim");
 	expect(draft.surfaceEffects).toEqual([
 		{
 			id: lava.id,
@@ -258,6 +260,16 @@ it("envia os interiores conectados uma vez e preserva passagens de ida e volta",
 				destination_scene_id === root.linked[1].id,
 		),
 	).toHaveLength(2);
+	expect(root.passages).toContainEqual(
+		expect.objectContaining({
+			scene_id: root.linked[1].id,
+			destination_scene_id: root.id,
+			label: "Voltar para Vila",
+			x_ratio: cell.token.x,
+			y_ratio: cell.token.y,
+		}),
+	);
+	expect(cell.doors).toBeUndefined();
 });
 
 it("exporta a cripta gerada com o ossuário, a bruma e a escada de volta", async () => {
@@ -335,9 +347,11 @@ it("mantém as edições da mesa de teste e leva também as passagens do mapa de
 	const scene = createTavernTable();
 	scene.studioMapId = root.id;
 	scene.title = "Planta ajustada no teste";
+	scene.ambientLight = "dark";
 	await sendStudioTable("campaign", scene, root, [interior]);
 	const saved = storage.save.mock.calls[0][0];
 	expect(saved.name).toBe("Planta ajustada no teste");
+	expect(saved.ambientLight).toBe("dark");
 	expect(saved.linked[0].name).toBe("Interior");
 	expect(saved.passages[0]).toMatchObject({
 		scene_id: saved.id,
@@ -345,4 +359,44 @@ it("mantém as edições da mesa de teste e leva também as passagens do mapa de
 		x_ratio: 0.2,
 		y_ratio: 0.8,
 	});
+});
+
+it("liga a saída de um interior ainda não visitado ao mapa que o abriu", async () => {
+	vi.stubGlobal("window", { location: { assign: vi.fn() } });
+	vi.mocked(renderStaticMap).mockResolvedValue({
+		width: 640,
+		height: 480,
+		toBlob: (save: (image: Blob) => void) => save(new Blob(["map"])),
+	} as HTMLCanvasElement);
+
+	const template = MAP_CATALOG.find(({ outside }) => outside);
+	if (!template) throw new Error("O catálogo precisa de um interior.");
+	const interior = createCatalogMap(template);
+	const catalogExit = interior.doors?.find(({ label }) =>
+		label.startsWith("Sair para "),
+	);
+	if (!catalogExit) throw new Error("O interior precisa de uma saída.");
+	const village = makeMap("Vila da campanha");
+	village.doors = [
+		{
+			id: "entrance",
+			label: "Entrar",
+			point: { x: 0.25, y: 0.75 },
+			target: { template: template.id },
+		},
+	];
+
+	await sendStudioMap("campaign", village);
+	const saved = storage.save.mock.calls[0][0];
+	const room = saved.linked[0];
+	expect(saved.linked).toHaveLength(1);
+	expect(saved.passages).toContainEqual(
+		expect.objectContaining({
+			scene_id: room.id,
+			destination_scene_id: saved.id,
+			label: "Sair para Vila da campanha",
+			x_ratio: catalogExit.point.x,
+			y_ratio: catalogExit.point.y,
+		}),
+	);
 });

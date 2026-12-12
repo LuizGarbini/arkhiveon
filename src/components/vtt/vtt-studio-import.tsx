@@ -23,6 +23,7 @@ import {
 	saveStudioDraft,
 } from "@/lib/vtt/studio-draft";
 import type { VTTScene } from "@/lib/vtt/types";
+import { toLightLevel } from "@/lib/vtt/vision";
 import type { VTTWall } from "@/lib/vtt/walls";
 
 type LoadState =
@@ -112,6 +113,9 @@ export function VTTStudioImport({
 					: {}),
 				width: map.width,
 				height: map.height,
+				...(draft.ambientLight && {
+					lightLevel: toLightLevel(draft.ambientLight),
+				}),
 				gridType: draft.grid.visible ? "square" : "none",
 				gridSize: Math.max(10, Math.min(400, draft.grid.size * sx)),
 				isActive: false,

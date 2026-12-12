@@ -4,6 +4,7 @@ import type { StudioEnvironment } from "./studio-environment";
 import type { StudioFurniture } from "./studio-furniture";
 import type { StudioSurfaceEffect } from "./studio-surface-effects";
 import type { StudioWaterBand } from "./studio-water";
+import type { LightLevel } from "./vision";
 import type { VTTWall } from "./walls";
 
 export type StudioDraftPassage = Required<
@@ -19,6 +20,7 @@ export type StudioDraft = {
 	height: number;
 	grid: { size: number; visible: boolean };
 	environment?: StudioEnvironment;
+	ambientLight?: LightLevel;
 	walls: VTTWall[];
 	lights?: VTTLightSource[];
 	furniture?: StudioFurniture[];

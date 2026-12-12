@@ -9,9 +9,9 @@ import { readStudioFurniture } from "@/lib/vtt/studio-furniture";
 import { cropStudioSurfaceEffects } from "@/lib/vtt/studio-surface-effects";
 import { cropStudioWater } from "@/lib/vtt/studio-water";
 import { renderStaticMap } from "./map-canvas";
-import { createCatalogMap, MAP_CATALOG } from "./map-catalog";
 import {
 	exportableLanterns,
+	studioMapAmbientLight,
 	studioMapLights,
 	studioMapWalls,
 	studioSceneGrid,
@@ -24,12 +24,19 @@ import {
 	type StudioMap,
 	studioMapFloorTiles,
 } from "./studio-model";
+import { resolveStudioPassage } from "./studio-passage-destination";
 import { studioSurfaceEffectLayout } from "./studio-surface-effect-layout";
 import type { StudioTableScene } from "./studio-table-model";
 
 type DraftContent = Pick<
 	StudioDraft,
-	"name" | "grid" | "environment" | "furniture" | "water" | "surfaceEffects"
+	| "name"
+	| "grid"
+	| "environment"
+	| "furniture"
+	| "water"
+	| "surfaceEffects"
+	| "ambientLight"
 > & {
 	canvas: HTMLCanvasElement;
 	walls: Omit<StudioDraft["walls"][number], "id" | "sceneId">[];
@@ -44,6 +51,7 @@ async function prepareDraft(
 		grid,
 		walls,
 		lights,
+		ambientLight,
 		environment,
 		furniture,
 		water,
@@ -66,6 +74,7 @@ async function prepareDraft(
 		campaignId,
 		name,
 		grid,
+		ambientLight,
 		environment,
 		furniture,
 		water,
@@ -112,65 +121,59 @@ async function publishLinkedDraft(
 ) {
 	const available = new Map(maps.map((map) => [map.id, map]));
 	available.set(root.id, root);
-	const queue = [root];
 	const rootId = crypto.randomUUID();
 	const ids = new Map([[root.id, rootId]]);
-	const passages: StudioDraftPassage[] = [];
-	for (const map of queue) {
-		const sceneId = ids.get(map.id);
-		if (!sceneId) continue;
-		const group = map.locationGroup ?? map.id;
-		for (const { target, label, point } of map.doors ?? []) {
-			let destination: StudioMap | undefined;
-			if ("mapId" in target) {
-				destination = available.get(target.mapId);
-			} else {
-				const template = target.template;
-				destination = [...available.values()].find(
-					(item) =>
-						item.catalogId === template &&
-						(item.locationGroup ?? item.id) === group,
-				);
-				if (!destination) {
-					const entry = MAP_CATALOG.find(({ id }) => id === template);
-					if (entry) {
-						destination = createCatalogMap(entry, group);
-						available.set(destination.id, destination);
-					}
-				}
-			}
-			if (!destination)
+	for (const mapId of ids.keys()) {
+		const map = available.get(mapId);
+		if (!map) continue;
+		for (const door of map.doors ?? []) {
+			if ("mapId" in door.target && door.target.mapId === map.id) continue;
+			const connection = resolveStudioPassage(map, door, [
+				...available.values(),
+			]);
+			if (!connection)
 				throw new Error(
-					`Abra ou corrija o destino de “${label}” antes de enviar.`,
+					`Abra ou corrija o destino de “${door.label}” antes de enviar.`,
 				);
-			if (destination.id === map.id) continue;
-			let destinationId = ids.get(destination.id);
-			if (!destinationId) {
-				if (queue.length >= 10)
-					throw new Error("Envie até 10 cenas conectadas por vez.");
-				destinationId = crypto.randomUUID();
-				ids.set(destination.id, destinationId);
-				queue.push(destination);
-			}
+			const { destination } = connection;
+			available.set(destination.id, destination);
+			if (ids.has(destination.id)) continue;
+			if (ids.size >= 10)
+				throw new Error("Envie até 10 cenas conectadas por vez.");
+			ids.set(destination.id, crypto.randomUUID());
+		}
+	}
+
+	// Uma porta de volta pode ser acrescentada a uma planta já visitada.
+	const passages: StudioDraftPassage[] = [];
+	const finalized = [...available.values()];
+	const draft = await prepareRoot(rootId);
+	for (const [mapId, sceneId] of ids) {
+		const map = available.get(mapId);
+		if (!map) continue;
+		for (const door of map.doors ?? []) {
+			const destination = resolveStudioPassage(
+				map,
+				door,
+				finalized,
+			)?.destination;
+			const destinationId = destination && ids.get(destination.id);
+			if (!destinationId) continue;
 			passages.push({
 				id: crypto.randomUUID(),
 				scene_id: sceneId,
 				destination_scene_id: destinationId,
-				label: label.trim().slice(0, 80) || "Passagem",
-				x_ratio: point.x,
-				y_ratio: point.y,
+				label: door.label.trim().slice(0, 80) || "Passagem",
+				x_ratio: door.point.x,
+				y_ratio: door.point.y,
 			});
 		}
+		if (mapId !== root.id) {
+			draft.linked ??= [];
+			draft.linked.push(await prepareMapDraft(campaignId, map, sceneId));
+		}
 	}
-	const draft = await prepareRoot(rootId);
-	if (queue.length > 1) {
-		draft.linked = [];
-		for (const map of queue.slice(1))
-			draft.linked.push(
-				await prepareMapDraft(campaignId, map, ids.get(map.id)),
-			);
-		draft.passages = passages;
-	}
+	if (passages.length) draft.passages = passages;
 	await publishDraft(draft);
 }
 
@@ -206,6 +209,7 @@ async function prepareMapDraft(
 		{
 			name,
 			environment: hasStudioRockWalls(map) ? "cavern" : undefined,
+			ambientLight: studioMapAmbientLight(map, lanterns.length),
 			canvas,
 			grid,
 			walls,
@@ -268,6 +272,7 @@ async function prepareTableDraft(
 		{
 			name: scene.title,
 			environment: scene.rockWalls ? "cavern" : scene.theme,
+			ambientLight: scene.ambientLight,
 			water: cropStudioWater(
 				scene.water,
 				scene.top,

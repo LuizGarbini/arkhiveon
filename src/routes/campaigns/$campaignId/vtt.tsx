@@ -1458,6 +1458,7 @@ function VTTSession() {
 			...(sceneData.studioFurniture?.length
 				? { studio_furniture: sceneData.studioFurniture }
 				: {}),
+			...(sceneData.lightLevel && { light_level: sceneData.lightLevel }),
 			grid_type: sceneData.gridType || "square",
 			grid_size: sceneData.gridSize || 70,
 			grid_scale_distance: sceneData.gridScaleDistance || 1.5,

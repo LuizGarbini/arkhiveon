@@ -4,6 +4,7 @@ import {
 	SCONCE_WALL_OFFSET,
 	type VTTLightSource,
 } from "@/lib/vtt/light-zones";
+import type { LightLevel } from "@/lib/vtt/vision";
 import type { VTTWall } from "@/lib/vtt/walls";
 import type { SceneEffect } from "./scene-preview";
 import {
@@ -13,6 +14,13 @@ import {
 } from "./studio-model";
 
 type Segment = Pick<VTTWall, "x1" | "y1" | "x2" | "y2" | "kind" | "isOpen">;
+
+export function studioMapAmbientLight(
+	map: Pick<StudioMap, "background">,
+	lanternCount: number,
+): LightLevel {
+	return lanternCount > 0 && !map.background ? "dim" : "bright";
+}
 
 /** Converte células em segmentos no mesmo sistema de coordenadas da imagem. */
 export function studioMapWalls(

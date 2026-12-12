@@ -1148,6 +1148,7 @@ it("retoma a importação sem duplicar a cena nem sobrescrever luzes salvas", as
 			height: 1000,
 		},
 		environment: "cavern",
+		ambientLight: "dim",
 		lights: [{ ...sconce, id: "saved-before" }, sconce],
 		furniture,
 		water,
@@ -1170,6 +1171,10 @@ it("retoma a importação sem duplicar a cena nem sobrescrever luzes salvas", as
 		expect(useVTTStore.getState().activeSceneId).toBe("draft"),
 	);
 	expect(mock.studioSceneInsert?.studio_environment).toBe("cavern");
+	expect(mock.studioSceneInsert?.light_level).toBe("dim");
+	expect(
+		useVTTStore.getState().scenes.find(({ id }) => id === "draft")?.lightLevel,
+	).toBe("dim");
 	expect(mock.studioSceneInsert?.studio_water).toEqual(water);
 	expect(mock.studioSceneInsert?.studio_surface_effects).toEqual(
 		surfaceEffects,

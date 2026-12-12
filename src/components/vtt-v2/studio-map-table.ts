@@ -2,6 +2,7 @@ import { projectStudioFurniture } from "@/lib/vtt/studio-furniture";
 import { renderStaticMap } from "./map-canvas";
 import {
 	exportableLanterns,
+	studioMapAmbientLight,
 	studioMapLights,
 	studioMapWalls,
 } from "./studio-campaign-geometry";
@@ -85,7 +86,7 @@ export async function prepareStudioMapTable(
 		cell,
 		walls,
 		lights,
-		ambientLight: lights.length && !map.background ? "dim" : "bright",
+		ambientLight: studioMapAmbientLight(map, lanterns.length),
 		water: studioMapWater(map),
 		surfaceEffects: surfaces.effects,
 		furniture: projectStudioFurniture(furnishings, width, height),
