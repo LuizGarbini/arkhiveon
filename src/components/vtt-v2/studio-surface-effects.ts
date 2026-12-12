@@ -137,6 +137,12 @@ export function mountStudioSurfaceEffects(
 	if (!patches.length) return null;
 	let active = patches.filter(({ speed }) => speed > 0);
 	return {
+		setPixelRatio(ratio: number) {
+			for (const { mesh } of patches) {
+				const uniform = mesh.material.uniforms.pixelRatio;
+				if (uniform) uniform.value = ratio;
+			}
+		},
 		setView(view: THREE.Frustum) {
 			active = patches.filter(
 				({ mesh, speed }) => speed > 0 && view.intersectsObject(mesh),

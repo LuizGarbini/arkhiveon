@@ -4,11 +4,13 @@ export function createStudioRenderLoop({
 	request,
 	cancel,
 	cadence,
+	ambientInterval = () => 31,
 	render,
 }: {
 	request: (callback: FrameRequestCallback) => number;
 	cancel: (frame: number) => void;
 	cadence: () => StudioCadence;
+	ambientInterval?: () => number;
 	render: (time: number) => void;
 }) {
 	let frame: number | null = null;
@@ -35,7 +37,7 @@ export function createStudioRenderLoop({
 		if (
 			dirty ||
 			mode === "interactive" ||
-			(mode === "ambient" && time - lastRender >= 31)
+			(mode === "ambient" && time - lastRender >= ambientInterval())
 		) {
 			dirty = false;
 			lastRender = time;

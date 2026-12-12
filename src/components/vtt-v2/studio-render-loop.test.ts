@@ -1,10 +1,14 @@
 import { expect, it, vi } from "vitest";
 import {
+	studioDrawingRatio,
+	studioGraphicsProfile,
+} from "@/lib/vtt/studio-graphics";
+import {
 	createStudioRenderLoop,
 	type StudioCadence,
 } from "./studio-render-loop";
 
-function frameHarness() {
+function frameHarness(ambientInterval?: () => number) {
 	const pending = new Map<number, FrameRequestCallback>();
 	let sequence = 0;
 	let mode: StudioCadence = "idle";
@@ -17,6 +21,7 @@ function frameHarness() {
 		},
 		cancel: (id) => pending.delete(id),
 		cadence: () => mode,
+		ambientInterval,
 		render,
 	});
 	return {
@@ -81,4 +86,40 @@ it("pausa fora da tela e renderiza o estado mais recente ao voltar", () => {
 	frame(132);
 	expect(pending.size).toBe(0);
 	expect(render).toHaveBeenCalledTimes(1);
+});
+
+it("limita a resolução e as sombras de acordo com a tela e o perfil", () => {
+	const phone = studioGraphicsProfile("auto", true);
+	const desktop = studioGraphicsProfile("auto", false);
+	const low = studioGraphicsProfile("light", false);
+	const high = studioGraphicsProfile("high", false);
+	expect(studioDrawingRatio(phone, 390, 844, 3)).toBe(1.25);
+	expect(studioDrawingRatio(desktop, 800, 600, 3)).toBe(1.5);
+	expect(studioDrawingRatio(high, 800, 600, 3)).toBe(2);
+	expect(studioDrawingRatio(low, 800, 600, 3)).toBe(1);
+	expect(low.shadowSize).toBeLessThan(desktop.shadowSize);
+	const fullScreenPixels = 3840 * 2160;
+	for (const profile of [phone, desktop, low, high]) {
+		const ratio = studioDrawingRatio(profile, 3840, 2160, 2);
+		expect(ratio ** 2 * fullScreenPixels).toBeCloseTo(profile.maxPixels);
+	}
+});
+
+it("no perfil leve reduz os quadros do ambiente mas desenha a interação imediatamente", () => {
+	const graphics = studioGraphicsProfile("light", false);
+	const { loop, frame, render, mode } = frameHarness(
+		() => graphics.ambientInterval,
+	);
+	mode("ambient");
+	loop.invalidate();
+	for (const time of [0, 16, 32, 48, 64]) frame(time);
+	expect(render.mock.calls).toEqual([[0], [64]]);
+
+	mode("interactive");
+	frame(80);
+	frame(96);
+	mode("ambient");
+	loop.invalidate();
+	frame(112);
+	expect(render.mock.calls).toEqual([[0], [64], [80], [96], [112]]);
 });

@@ -10,10 +10,17 @@ import {
 import * as THREE from "three";
 import { Button } from "@/components/ui/button";
 import type { StudioRulerPointer } from "@/components/vtt/use-vtt-scene-3d-ruler";
+import { VTTGraphicsMenu } from "@/components/vtt/vtt-graphics-menu";
 import { cn } from "@/lib/utils";
 import { AREA_IMPACT_MS, type AreaImpact } from "@/lib/vtt/area-impact";
 import type { VTTLightSource } from "@/lib/vtt/light-zones";
 import type { ActivePing } from "@/lib/vtt/ping-queue";
+import {
+	type StudioGraphicsMode,
+	studioDrawingRatio,
+	studioGraphicsProfile,
+	useStudioGraphics,
+} from "@/lib/vtt/studio-graphics";
 import type { LightLevel } from "@/lib/vtt/vision";
 import type { VTTWall, WallPoint } from "@/lib/vtt/walls";
 import { mountStudioArcaneCores } from "./studio-arcane-cores";
@@ -144,13 +151,15 @@ function mountBoard(
 	cameraPose: { current: CameraPose | null },
 	discoveryButtons: ReadonlyMap<string, HTMLDivElement>,
 	marqueeBox: HTMLDivElement,
+	initialGraphics: StudioGraphicsMode,
 	initialFocus?: WallPoint,
 ) {
 	const renderer = new THREE.WebGLRenderer({
 		antialias: true,
 		powerPreference: "low-power",
 	});
-	renderer.setPixelRatio(Math.min(1.5, window.devicePixelRatio));
+	const touch = matchMedia("(pointer: coarse)").matches;
+	let graphics = studioGraphicsProfile(initialGraphics, touch);
 	renderer.outputColorSpace = THREE.SRGBColorSpace;
 	renderer.shadowMap.enabled = true;
 	renderer.localClippingEnabled = true;
@@ -269,7 +278,7 @@ function mountBoard(
 	);
 	key.position.set(-4, 16, 8);
 	key.castShadow = true;
-	key.shadow.mapSize.set(1024, 1024);
+	key.shadow.mapSize.setScalar(graphics.shadowSize);
 	key.shadow.camera.left = key.shadow.camera.bottom = -16;
 	key.shadow.camera.right = key.shadow.camera.top = 16;
 	key.shadow.camera.far = 44;
@@ -700,24 +709,24 @@ function mountBoard(
 			vitals.impactAnimating ||
 			areaImpacts.animating ||
 			miniatures.animating ||
+			swinging.size ||
+			furniture?.animating ||
+			discoveryMotion ||
+			showImpact ||
 			motion.size
 		)
 			return "interactive";
 		return environment ||
-			swinging.size ||
-			furniture?.animating ||
 			arcaneCores ||
 			water?.visible ||
 			boats?.animating ||
 			surfaceEffects?.animating ||
 			lavaGlow?.animating ||
 			hearths?.animating ||
-			showImpact ||
 			studioAreas.animating ||
 			vitals.animating ||
 			sceneLights.animating ||
-			cutaway.animating ||
-			discoveryMotion
+			cutaway.animating
 			? "ambient"
 			: "idle";
 	}
@@ -726,6 +735,7 @@ function mountBoard(
 		request: (callback) => requestAnimationFrame(callback),
 		cancel: (frame) => cancelAnimationFrame(frame),
 		cadence,
+		ambientInterval: () => graphics.ambientInterval,
 		render: renderFrame,
 	});
 	function syncVisibility() {
@@ -1435,6 +1445,20 @@ function mountBoard(
 
 	controls.minZoom = Math.min(0.12, camera.zoom);
 	controls.maxZoom = 5;
+	function syncCanvasResolution() {
+		const { clientWidth, clientHeight } = host;
+		if (!clientWidth || !clientHeight) return;
+		const ratio = studioDrawingRatio(
+			graphics,
+			clientWidth,
+			clientHeight,
+			window.devicePixelRatio,
+		);
+		renderer.setDrawingBufferSize(clientWidth, clientHeight, ratio);
+		surfaceEffects?.setPixelRatio(ratio);
+		fog?.resize();
+	}
+
 	let firstResize = true;
 	function resize() {
 		if (!host.clientWidth || !host.clientHeight) return;
@@ -1450,8 +1474,7 @@ function mountBoard(
 		}
 		firstResize = false;
 		camera.updateProjectionMatrix();
-		renderer.setSize(host.clientWidth, host.clientHeight, false);
-		fog?.resize();
+		syncCanvasResolution();
 		invalidateCutaway();
 	}
 	const observer = new ResizeObserver(resize);
@@ -1542,6 +1565,19 @@ function mountBoard(
 	return {
 		update,
 		cameraControls,
+		setGraphics(mode: StudioGraphicsMode) {
+			const next = studioGraphicsProfile(mode, touch);
+			if (next === graphics) return;
+			graphics = next;
+			if (key.shadow.mapSize.x !== next.shadowSize) {
+				key.shadow.mapSize.setScalar(next.shadowSize);
+				key.shadow.map?.dispose();
+				key.shadow.map = null;
+				renderer.shadowMap.needsUpdate = true;
+			}
+			syncCanvasResolution();
+			renderLoop.invalidate();
+		},
 		dispose() {
 			cameraPose.current = {
 				image: table.image,
@@ -1627,6 +1663,12 @@ export default function StudioTable3D(state: BoardState) {
 	const cameraPose = useRef<CameraPose | null>(null);
 	const [failed, setFailed] = useState(false);
 	const latestState = useRef(state);
+	const graphicsMode = useStudioGraphics((settings) => settings.mode);
+	const latestGraphics = useRef(graphicsMode);
+	useLayoutEffect(() => {
+		latestGraphics.current = graphicsMode;
+		board.current?.setGraphics(graphicsMode);
+	}, [graphicsMode]);
 	const { cameraRef } = state;
 	const {
 		title,
@@ -1695,6 +1737,7 @@ export default function StudioTable3D(state: BoardState) {
 				cameraPose,
 				discoveryButtons.current,
 				marquee.current,
+				latestGraphics.current,
 				latestState.current.initialFocus,
 			);
 			board.current = mounted;
@@ -1771,6 +1814,7 @@ export default function StudioTable3D(state: BoardState) {
 					>
 						<Plus />
 					</Button>
+					<VTTGraphicsMenu />
 				</fieldset>
 			)}
 			{state.discoveries?.map((discovery) => (

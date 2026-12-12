@@ -1,6 +1,7 @@
 import { Maximize, Minus, Plus } from "lucide-react";
 import type { RefObject } from "react";
 import { Button } from "@/components/ui/button";
+import { VTTGraphicsMenu } from "@/components/vtt/vtt-graphics-menu";
 import type { StudioCameraMode } from "@/components/vtt-v2/studio-camera-angle";
 import type { StudioCameraControls } from "@/components/vtt-v2/studio-table-3d";
 import { cn } from "@/lib/utils";
@@ -138,6 +139,7 @@ export function VTTZoomControls({
 							Paredes baixas
 						</Button>
 					)}
+					{view3D?.active && <VTTGraphicsMenu />}
 					{view3D && (
 						<Button
 							type="button"
