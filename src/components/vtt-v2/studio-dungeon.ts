@@ -9,6 +9,10 @@ import {
 	farthestRoom,
 } from "./studio-dungeon-layout";
 import { createFortDraft } from "./studio-fort";
+import {
+	isStudioEnemySpace,
+	studioEncounterClueAsset,
+} from "./studio-generated-play";
 import { createHouseDraft } from "./studio-house";
 import { createInnDraft } from "./studio-inn";
 import {
@@ -77,6 +81,7 @@ export function createDungeonDraft(
 	count: DungeonRoomCount,
 	seed: number,
 	layout: DungeonLayout = "exploration",
+	withEncounter = false,
 ): StudioMap {
 	if (theme === "canal") return createCanalDraft(count, seed);
 	if (theme === "fort") return createFortDraft(count, seed);
@@ -86,7 +91,7 @@ export function createDungeonDraft(
 	if (theme === "cavern") return createCavernDraft(count, seed);
 	if (theme === "volcano") return createVolcanoDraft(count, seed);
 	const { map, rooms, goal } = createStoneDungeon(theme, count, seed, layout);
-	return furnishDungeon(map, rooms, goal, seed, theme);
+	return furnishDungeon(map, rooms, goal, seed, theme, { withEncounter });
 }
 
 function cryptStair(
@@ -115,6 +120,7 @@ export function createCryptLevels(
 		"crypt-lower-preview",
 	],
 	layout: DungeonLayout = "exploration",
+	withEncounter = false,
 ): [StudioMap, StudioMap] {
 	const lowerSeed = (seed + 0x9e3779b9) >>> 0;
 	const upper = createStoneDungeon("crypt", count, seed, layout);
@@ -160,7 +166,10 @@ export function createCryptLevels(
 	};
 	return [
 		furnishDungeon(upperMap, upper.rooms, upper.goal, seed, "crypt"),
-		furnishDungeon(lowerMap, lower.rooms, lower.goal, lowerSeed, "crypt", true),
+		furnishDungeon(lowerMap, lower.rooms, lower.goal, lowerSeed, "crypt", {
+			ossuary: true,
+			withEncounter,
+		}),
 	];
 }
 
@@ -183,7 +192,7 @@ function furnishDungeon(
 	goal: number,
 	seed: number,
 	theme: "crypt" | "keep",
-	ossuary = false,
+	{ ossuary = false, withEncounter = false } = {},
 ) {
 	const keep = theme === "keep";
 	const entry = keep ? "guard" : "cryptVestibule";
@@ -234,6 +243,20 @@ function furnishDungeon(
 					: 46;
 		map.props.push(...props);
 		map.effects.push(...effects.map((effect) => ({ ...effect, intensity })));
+		if (withEncounter && index === goal) {
+			const cluePropId = props.find(
+				({ asset }) => asset === studioEncounterClueAsset(theme),
+			)?.id;
+			const enemyPoints = room.cells
+				.filter(({ col, row }) => !room.entrances.has(`${col},${row}`))
+				.map(({ col, row }) => ({
+					x: (col + 0.5) / map.width,
+					y: (row + 0.5) / map.height,
+				}))
+				.filter((point) => isStudioEnemySpace(map, point))
+				.slice(0, 2);
+			map.generatedEncounter = { theme, cluePropId, enemyPoints };
+		}
 	}
 	return map;
 }

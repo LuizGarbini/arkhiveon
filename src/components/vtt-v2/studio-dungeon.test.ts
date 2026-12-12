@@ -10,6 +10,7 @@ import {
 	DUNGEON_ROOM_COUNTS,
 } from "./studio-dungeon";
 import { studioFurnitureItems } from "./studio-furniture-layout";
+import { prepareStudioGeneratedPlay } from "./studio-generated-play";
 import { type Cell, isStudioRoomFloor, tileAt } from "./studio-model";
 
 const directions = [
@@ -210,6 +211,26 @@ it.each(["exploration", "linear", "loop"] as const)(
 						keyOf(tileAt(point, map)) === keyOf(tileAt(map.token, map)),
 				),
 			).toBe(false);
+		}
+	},
+);
+
+it.each(["crypt", "keep"] as const)(
+	"prepara a pista e dois inimigos em casas válidas quando solicitado (%s)",
+	(theme) => {
+		expect(createDungeonDraft(theme, 4, 17).generatedEncounter).toBeUndefined();
+		for (const count of DUNGEON_ROOM_COUNTS) {
+			for (const seed of [0, 17, 159, 1439]) {
+				const map = createDungeonDraft(theme, count, seed, "exploration", true);
+				const play = prepareStudioGeneratedPlay(map, "cena");
+				expect(play?.enemies).toHaveLength(2);
+				expect(play?.discoveries).toHaveLength(1);
+				expect(
+					new Set(play?.enemies.map(({ point }) => keyOf(tileAt(point, map))))
+						.size,
+				).toBe(2);
+				expect(play?.discoveries[0].scene_id).toBe("cena");
+			}
 		}
 	},
 );

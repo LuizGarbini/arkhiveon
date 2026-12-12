@@ -30,6 +30,7 @@ import {
 } from "./studio-discovery";
 import { createEncounter } from "./studio-encounter";
 import { studioFurnitureItems } from "./studio-furniture-layout";
+import { prepareStudioGeneratedPlay } from "./studio-generated-play";
 import { studioMapWater } from "./studio-map-water";
 import {
 	hasStudioInteriorFootprint,
@@ -260,7 +261,7 @@ async function prepareMapDraft(
 	const { width, height } = canvas;
 	const grid = studioSceneGrid(width, height, map.width, map.height);
 	const walls = studioMapWalls(map, width, height);
-	return prepareDraft(
+	const draft = await prepareDraft(
 		campaignId,
 		{
 			name,
@@ -277,6 +278,8 @@ async function prepareMapDraft(
 		},
 		id,
 	);
+	const play = prepareStudioGeneratedPlay(map, draft.id);
+	return play ? { ...draft, play } : draft;
 }
 
 export async function sendStudioTable(
@@ -286,9 +289,11 @@ export async function sendStudioTable(
 	maps: readonly StudioMap[] = [],
 ) {
 	if (source && scene.studioMapId === source.id) {
-		await publishLinkedDraft(campaignId, source, maps, (id) =>
-			prepareTableDraft(campaignId, scene, id),
-		);
+		await publishLinkedDraft(campaignId, source, maps, async (id) => {
+			const draft = await prepareTableDraft(campaignId, scene, id);
+			const play = prepareStudioGeneratedPlay(source, draft.id);
+			return play ? { ...draft, play } : draft;
+		});
 		return;
 	}
 	await publishDraft(await prepareTableDraft(campaignId, scene));

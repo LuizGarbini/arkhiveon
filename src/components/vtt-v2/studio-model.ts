@@ -77,6 +77,12 @@ type BuildingPlacement = {
 	angle: number;
 };
 
+export type StudioGeneratedEncounter = {
+	theme: "crypt" | "keep";
+	cluePropId?: string;
+	enemyPoints: Point[];
+};
+
 export type StudioMap = {
 	id: string;
 	name: string;
@@ -85,6 +91,7 @@ export type StudioMap = {
 	aspectRatio?: number;
 	ambiencePreset?: VTTAmbience;
 	catalogId?: string;
+	generatedEncounter?: StudioGeneratedEncounter;
 	locationGroup?: string;
 	doors?: MapDoor[];
 	roofs?: BuildingPlacement[];
@@ -207,6 +214,12 @@ export function resizeStudioMap(
 		aspectRatio:
 			((map.aspectRatio ?? map.width / map.height) * (width / map.width)) /
 			(height / map.height),
+		...(map.generatedEncounter && {
+			generatedEncounter: {
+				...map.generatedEncounter,
+				enemyPoints: map.generatedEncounter.enemyPoints.map(project),
+			},
+		}),
 		token: project(map.token),
 		props: map.props.map((prop) => ({ ...prop, point: project(prop.point) })),
 		roofs: map.roofs?.map((roof) => ({ ...roof, point: project(roof.point) })),

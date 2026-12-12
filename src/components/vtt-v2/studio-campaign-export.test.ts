@@ -11,8 +11,8 @@ import {
 	sendStudioTable,
 } from "./studio-campaign-export";
 import { createCanalDistrict } from "./studio-canal";
-import { createCryptLevels } from "./studio-dungeon";
-import { makeMap, makeProp } from "./studio-model";
+import { createCryptLevels, createDungeonDraft } from "./studio-dungeon";
+import { makeMap, makeProp, resizeStudioMap } from "./studio-model";
 import { createTavernTable } from "./studio-table-model";
 
 const storage = vi.hoisted(() => ({ save: vi.fn(), remember: vi.fn() }));
@@ -570,4 +570,83 @@ it("publica um bairro com todos os interiores e as entradas de ida e volta", asy
 			}),
 		);
 	}
+});
+
+it("publica o baú e o encontro no posto gerado, respeitando o novo ponto após ampliar a planta", async () => {
+	const bytes = new Blob(["plant"], { type: "image/webp" });
+	vi.stubGlobal("window", { location: { assign: vi.fn() } });
+	vi.mocked(renderStaticMap).mockResolvedValue({
+		width: 1920,
+		height: 1920,
+		toBlob: (save: (image: Blob) => void) => save(bytes),
+	} as HTMLCanvasElement);
+
+	const map = createDungeonDraft("keep", 6, 159, "loop", true);
+	const larger = resizeStudioMap(map, map.width + 4, map.height + 6, {
+		col: 2,
+		row: 3,
+	});
+	if (!larger) throw new Error("Planta redimensionada ausente");
+	const chest = larger.props.find(
+		({ id }) => id === larger.generatedEncounter?.cluePropId,
+	);
+	if (!chest) throw new Error("Baú da tesouraria ausente");
+
+	await sendStudioMap("campaign", larger);
+	const saved = storage.save.mock.lastCall?.[0];
+	expect(saved.play.discoveries).toEqual([
+		expect.objectContaining({
+			scene_id: saved.id,
+			kind: "chest",
+			x_ratio: chest.point.x,
+			y_ratio: chest.point.y,
+			reward_name: "Selo de bronze da guarnição",
+		}),
+	]);
+	expect(saved.play.enemies).toEqual(
+		larger.generatedEncounter?.enemyPoints.map((point) =>
+			expect.objectContaining({ point, combat: expect.any(Object) }),
+		),
+	);
+
+	vi.stubGlobal("document", {
+		createElement: () => ({
+			getContext: () => ({ drawImage: vi.fn() }),
+			toBlob: (save: (image: Blob) => void) => save(bytes),
+		}),
+	});
+	vi.stubGlobal(
+		"Image",
+		class {
+			naturalWidth = 1920;
+			naturalHeight = 1920;
+			async decode() {}
+		},
+	);
+	await sendStudioTable(
+		"campaign",
+		{
+			...createTavernTable(),
+			title: larger.name,
+			theme: undefined,
+			studioMapId: larger.id,
+			width: 1920,
+			height: 1920,
+			top: 0,
+			bottom: 1920,
+			cell: 1920 / larger.width,
+			walls: [],
+		},
+		larger,
+	);
+	expect(storage.save.mock.lastCall?.[0].play.discoveries).toEqual([
+		expect.objectContaining({ x_ratio: chest.point.x, y_ratio: chest.point.y }),
+	]);
+	expect(storage.save.mock.lastCall?.[0].play.enemies).toHaveLength(2);
+
+	await sendStudioMap("campaign", {
+		...larger,
+		props: larger.props.filter(({ id }) => id !== chest.id),
+	});
+	expect(storage.save.mock.lastCall?.[0].play.discoveries).toEqual([]);
 });

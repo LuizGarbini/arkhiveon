@@ -80,6 +80,7 @@ export function DungeonCreator({
 	const themeId = useId();
 	const sizeId = useId();
 	const levelsId = useId();
+	const encounterId = useId();
 	const layoutDescriptionId = useId();
 	const interiorsId = useId();
 	const weatherId = useId();
@@ -89,6 +90,7 @@ export function DungeonCreator({
 	const [weather, setWeather] = useState<CanalWeather>("drizzle");
 	const [includeInteriors, setIncludeInteriors] = useState(true);
 	const [twoLevels, setTwoLevels] = useState(false);
+	const [withEncounter, setWithEncounter] = useState(false);
 	const [lowerPreview, setLowerPreview] = useState(false);
 	const configurableLayout = theme === "crypt" || theme === "keep";
 	const connected = theme === "crypt" && twoLevels;
@@ -101,13 +103,13 @@ export function DungeonCreator({
 	const levels = useMemo(
 		() =>
 			connected
-				? createCryptLevels(size, seed, undefined, layout)
+				? createCryptLevels(size, seed, undefined, layout, withEncounter)
 				: [
 						theme === "canal"
 							? createCanalDraft(size, seed, weather)
-							: createDungeonDraft(theme, size, seed, layout),
+							: createDungeonDraft(theme, size, seed, layout, withEncounter),
 					],
-		[connected, theme, size, seed, layout, weather],
+		[connected, theme, size, seed, layout, weather, withEncounter],
 	);
 	const map = levels[connected && lowerPreview ? 1 : 0];
 
@@ -131,6 +133,7 @@ export function DungeonCreator({
 			seed,
 			[crypto.randomUUID(), crypto.randomUUID()],
 			layout,
+			withEncounter,
 		);
 		onOpen(upper, [lower]);
 	}
@@ -286,6 +289,25 @@ export function DungeonCreator({
 						}}
 					/>
 					Gerar ossuário no andar inferior
+				</label>
+			)}
+			{configurableLayout && (
+				<label
+					id={`${encounterId}-label`}
+					htmlFor={encounterId}
+					className="flex min-h-11 cursor-pointer items-center gap-3 text-sm"
+				>
+					<Checkbox
+						id={encounterId}
+						aria-labelledby={`${encounterId}-label`}
+						checked={withEncounter}
+						onCheckedChange={setWithEncounter}
+					/>
+					<span>
+						{connected
+							? "Preparar pista e encontro no ossuário"
+							: "Preparar pista e encontro"}
+					</span>
 				</label>
 			)}
 			{connected && (

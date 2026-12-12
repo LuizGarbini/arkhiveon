@@ -18,6 +18,11 @@ it("preserva o circuito escolhido ao abrir a cripta e o ossuário conectados", (
 	fireEvent.click(
 		screen.getByRole("checkbox", { name: "Gerar ossuário no andar inferior" }),
 	);
+	fireEvent.click(
+		screen.getByRole("checkbox", {
+			name: "Preparar pista e encontro no ossuário",
+		}),
+	);
 	fireEvent.click(screen.getByRole("button", { name: "Ossuário" }));
 	expect(screen.getByText(/Ossuário inferior ·/)).toBeTruthy();
 	fireEvent.click(
@@ -31,4 +36,6 @@ it("preserva o circuito escolhido ao abrir a cripta e o ossuário conectados", (
 		).toHaveLength(12);
 	expect(upper.doors[0].target).toEqual({ mapId: lower.id });
 	expect(lower.doors[0].target).toEqual({ mapId: upper.id });
+	expect(upper.generatedEncounter).toBeUndefined();
+	expect(lower.generatedEncounter?.enemyPoints).toHaveLength(2);
 });
