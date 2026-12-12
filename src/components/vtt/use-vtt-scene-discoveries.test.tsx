@@ -130,7 +130,10 @@ function Board({
 	fogPaths?: readonly VTTFogPath[];
 	visionSource?: VisionSource;
 	showChests?: boolean;
-	onRequestPassage?: (point: { x: number; y: number }) => void;
+	onRequestPassage?: (
+		point: { x: number; y: number },
+		passageId: string,
+	) => void;
 }) {
 	const discovery = useVTTSceneDiscoveries({
 		enabled: true,
@@ -186,7 +189,10 @@ it("pede a passagem na posição da entrada e esconde a ação quando a névoa c
 		token.id,
 		expect.any(AbortSignal),
 	);
-	expect(onRequestPassage).toHaveBeenCalledExactlyOnceWith({ x: 500, y: 520 });
+	expect(onRequestPassage).toHaveBeenCalledExactlyOnceWith(
+		{ x: 500, y: 520 },
+		"escada",
+	);
 
 	view.rerender(
 		<Board

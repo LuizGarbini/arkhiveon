@@ -472,7 +472,7 @@ export function VTTScene3D({
 		selectTool: tool === "select" && !passages.isPlacing,
 		onRequestPassage:
 			!isGM && !isCoGM && onBroadcastPing
-				? (point) => pingPoint(point, undefined, "passage")
+				? (point, passageId) => pingPoint(point, undefined, passageId)
 				: undefined,
 	});
 	const markers = useMemo(() => {
@@ -1251,7 +1251,7 @@ export function VTTScene3D({
 	function pingPoint(
 		point: WallPoint,
 		hitTokenId?: string,
-		requestedKind?: "passage",
+		passageId?: string,
 	) {
 		const view = useVTTStore.getState();
 		if (!layout || view.activeSceneId !== scene.id) return;
@@ -1263,7 +1263,7 @@ export function VTTScene3D({
 		)
 			return;
 		const kind = allowedPingKind(
-			requestedKind ?? view.pingKind,
+			passageId ? "passage" : view.pingKind,
 			view.isGM || view.isCoGM,
 		);
 		const eligible =
@@ -1299,6 +1299,7 @@ export function VTTScene3D({
 				...(target?.point ?? point),
 				kind,
 				tokenId: target?.id,
+				passageId,
 				userId: userId ?? "self",
 				userName: authorName || (view.isGM ? "Mestre" : "Jogador"),
 				color: view.userColor,
@@ -1309,8 +1310,7 @@ export function VTTScene3D({
 		if (!ping) return;
 		playPingAudio(now, kind);
 		onBroadcastPing?.(ping);
-		if (requestedKind)
-			showToast("info", { title: "Pedido de passagem enviado" });
+		if (passageId) showToast("info", { title: "Pedido de passagem enviado" });
 	}
 
 	function choosePoint(

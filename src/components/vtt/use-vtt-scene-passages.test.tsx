@@ -16,6 +16,7 @@ import { VTTPlanDiscoveries } from "./vtt-plan-discoveries";
 
 const api = vi.hoisted(() => ({
 	list: vi.fn(),
+	review: vi.fn(),
 	insert: vi.fn(),
 	update: vi.fn(),
 	arrivals: vi.fn(),
@@ -29,10 +30,12 @@ vi.mock("@/lib/supabase", () => ({
 				eq: () => ({
 					abortSignal: api.destinationWalls,
 					order: api.list,
-					eq: () =>
-						table === "vtt_tokens"
-							? { abortSignal: api.destinationTokens }
-							: { order: () => ({ abortSignal: api.arrivals }) },
+					eq: (column: string) =>
+						column === "id"
+							? { maybeSingle: api.review }
+							: table === "vtt_tokens"
+								? { abortSignal: api.destinationTokens }
+								: { order: () => ({ abortSignal: api.arrivals }) },
 				}),
 			}),
 			insert: api.insert,
@@ -388,6 +391,53 @@ it("leva o mestre ao pedido de um jogador e pede confirmação para usar a passa
 	).toBeTruthy();
 	expect(activate).not.toHaveBeenCalled();
 });
+
+it.each([true, false])(
+	"revisa a entrada exata e confirma a visibilidade atual (%s)",
+	async (player_visible) => {
+		const activate = vi.fn();
+		const focus = vi.fn();
+		const passage = {
+			id: "escada",
+			scene_id: exterior.id,
+			destination_scene_id: interior.id,
+			label: "Escada de serviço",
+			x_ratio: 0.27,
+			y_ratio: 0.52,
+			player_visible,
+		};
+		api.review.mockResolvedValueOnce({ data: passage, error: null });
+		render(<PassageBoard activate={activate} focus={focus} />);
+		await screen.findByRole("button", { name: "Entrar na taverna 500,520" });
+		act(() => {
+			useVTTStore.getState().addPing({
+				x: 500,
+				y: 520,
+				userId: `player-exact-${player_visible}`,
+				userName: "Batedora",
+				color: "#ffffff",
+				timestamp: Date.now(),
+				kind: "passage",
+				passageId: passage.id,
+			});
+		});
+		fireEvent.click(
+			screen.getByRole("button", { name: "Revisar pedido de passagem" }),
+		);
+		if (player_visible) {
+			expect(
+				await screen.findByRole("dialog", { name: passage.label }),
+			).toBeTruthy();
+			expect(focus).toHaveBeenCalledExactlyOnceWith({ x: 540, y: 520 });
+		} else {
+			expect((await screen.findByRole("alert")).textContent).toContain(
+				"não está mais disponível",
+			);
+			expect(focus).not.toHaveBeenCalled();
+		}
+		expect(activate).not.toHaveBeenCalled();
+	},
+);
 
 it("salva a entrada em coordenadas proporcionais ao mapa", async () => {
 	api.insert.mockImplementation((fields) => ({

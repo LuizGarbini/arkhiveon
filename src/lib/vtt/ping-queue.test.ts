@@ -432,6 +432,22 @@ describe("incomingPing com tipo", () => {
 		expect(hi?.tokenId).toBe("t-9");
 	});
 
+	it("mantém o identificador da entrada só em pedidos de passagem", () => {
+		const request = { ...base, kind: "passage", passageId: "porta-1" };
+		const pending = incomingPing(request);
+		expect(pending?.passageId).toBe("porta-1");
+		if (!pending) throw Error("Pedido inválido");
+		expect(
+			admitPing(emptyPingQueue(), pending, base.timestamp).ping?.passageId,
+		).toBe("porta-1");
+		expect(
+			incomingPing({ ...request, kind: "danger" })?.passageId,
+		).toBeUndefined();
+		expect(
+			incomingPing({ ...request, passageId: "x".repeat(81) })?.passageId,
+		).toBeUndefined();
+	});
+
 	it("sem tipo no evento (versão antiga): fica sem tipo", () => {
 		const ping = incomingPing(base);
 		expect(ping && "kind" in ping).toBe(false);

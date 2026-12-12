@@ -157,6 +157,8 @@ export interface VTTPingEvent {
 	kind?: PingKind;
 	/** Destaque de personagem: o token que ganha as setas em volta. */
 	tokenId?: string;
+	/** Entrada escolhida ao pedir passagem pelo marcador do mapa. */
+	passageId?: string;
 }
 
 export interface VTTRulerMeasurement {

@@ -62,7 +62,7 @@ export function useVTTSceneDiscoveries({
 	visionSource?: VisionSource;
 	showChests?: boolean;
 	selectTool: boolean;
-	onRequestPassage?: (point: WallPoint) => void;
+	onRequestPassage?: (point: WallPoint, passageId: string) => void;
 }) {
 	const [version, setVersion] = useState(0);
 	const [chestVersion, setChestVersion] = useState(0);
@@ -265,7 +265,7 @@ export function useVTTSceneDiscoveries({
 							id: `player-passage-${id}`,
 							point,
 							label: `Pedir passagem · ${label}`,
-							onInspect: () => onRequestPassage(point),
+							onInspect: () => onRequestPassage(point, id),
 						},
 					];
 				})

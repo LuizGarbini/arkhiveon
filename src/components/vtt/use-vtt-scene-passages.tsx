@@ -271,7 +271,35 @@ export function useVTTScenePassages(
 	}
 
 	function reviewPassageRequest() {
-		if (!passageRequest) return;
+		if (!passageRequest || request.current) return;
+		const passageId = passageRequest.passageId;
+		if (passageId) {
+			open({ kind: "list" });
+			void run(async () => {
+				const client = getSupabase();
+				if (!client) throw new Error();
+				const { data: passage, error } = await client
+					.from("vtt_scene_passages")
+					.select("*")
+					.eq("scene_id", scene.id)
+					.eq("id", passageId)
+					.maybeSingle();
+				if (error) throw error;
+				if (useVTTStore.getState().activeSceneId !== scene.id) return;
+				if (!passage?.player_visible) {
+					setError(
+						"A passagem solicitada não está mais disponível para os jogadores.",
+					);
+					return;
+				}
+				focusPoint?.({
+					x: passage.x_ratio * width,
+					y: passage.y_ratio * height,
+				});
+				setPanel({ kind: "visit", passage });
+			}, "Não foi possível verificar a passagem solicitada.");
+			return;
+		}
 		focusPoint?.(passageRequest);
 		const distance = ({ x_ratio, y_ratio }: Passage) =>
 			Math.hypot(
