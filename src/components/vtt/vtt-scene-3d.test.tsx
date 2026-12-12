@@ -34,6 +34,13 @@ import { VTTScene3D } from "./vtt-scene-3d";
 
 vi.mock("@/lib/vtt/move-sync", () => ({ recordMove: vi.fn() }));
 
+const discoverySync = vi.hoisted(() => ({ loadPlayer: vi.fn(async () => []) }));
+vi.mock("@/lib/vtt/discovery-sync", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/lib/vtt/discovery-sync")>()),
+	loadPlayerDiscoveries: discoverySync.loadPlayer,
+	subscribeSceneDiscoveries: vi.fn(() => () => {}),
+}));
+
 const turnSync = vi.hoisted(() => ({ finish: vi.fn() }));
 vi.mock("@/lib/vtt/combat-sync", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/lib/vtt/combat-sync")>()),
@@ -333,6 +340,48 @@ it("localiza e seleciona a própria miniatura ao entrar na cena", async () => {
 	fireEvent.click(screen.getByRole("button", { name: "Abrir biblioteca" }));
 	expect(useVTTStore.getState().showRosterDrawer).toBe(true);
 });
+
+it.each([
+	{ multiple: false, expectedToken: token.id },
+	{ multiple: true, expectedToken: undefined },
+])(
+	"consulta pistas sem selecionar miniatura (múltiplas: $multiple)",
+	async ({ multiple, expectedToken }) => {
+		discoverySync.loadPlayer.mockClear();
+		const other = {
+			...token,
+			id: "other",
+			name: "Visitante",
+			controlledBy: multiple ? ["player"] : ["outro"],
+		};
+		useVTTStore.setState({
+			activeSceneId: scene.id,
+			tokens: [token, other, { ...token, id: "hidden", isHidden: true }],
+		});
+		render(
+			<VTTScene3D
+				scene={scene}
+				userId="player"
+				authorName={null}
+				avatars={new Map()}
+				characterOwners={[]}
+				onUpdateToken={vi.fn()}
+				onBroadcastMove={vi.fn()}
+				onBroadcastTemplate={vi.fn()}
+				discoveriesEnabled
+			/>,
+		);
+
+		await waitFor(() =>
+			expect(discoverySync.loadPlayer).toHaveBeenLastCalledWith(
+				scene.id,
+				expectedToken,
+				expect.any(AbortSignal),
+			),
+		);
+		expect(useVTTStore.getState().selectedTokenIds).toEqual([]);
+	},
+);
 
 it("permite encerrar o próprio turno direto no tabuleiro e trava o envio repetido", async () => {
 	let confirm: (value: boolean) => void = () => {};

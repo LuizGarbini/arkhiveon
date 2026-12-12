@@ -448,6 +448,8 @@ export function VTTScene3D({
 		: [];
 	const conditions = summarizeConditions(active?.conditions, 2);
 	const activeToken = active && tokens.find((token) => token.id === active.id);
+	const discoveryToken =
+		activeToken ?? (playerActors.length === 1 ? playerActors[0] : undefined);
 	const passages = useVTTScenePassages(
 		scene,
 		viewerIsGM ? onActivateScene : undefined,
@@ -458,10 +460,10 @@ export function VTTScene3D({
 		enabled: discoveriesEnabled && !previewing && Boolean(userId),
 		scene,
 		staff: isGM || isCoGM,
-		token: activeToken,
+		token: discoveryToken,
 		walls,
 		fogPaths: fog?.paths,
-		visionSource: vision.sources.find(({ id }) => id === activeToken?.id),
+		visionSource: vision.sources.find(({ id }) => id === discoveryToken?.id),
 		showChests: Boolean(
 			scene.studioFurniture?.some(({ kind }) => kind === "chest"),
 		),
