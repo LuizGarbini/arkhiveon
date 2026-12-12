@@ -1,10 +1,13 @@
 import {
 	hasStudioFurnitureModel,
 	MAX_STUDIO_FURNITURE,
+	type StudioFurniture,
 } from "@/lib/vtt/studio-furniture";
 import type { StudioMap } from "./studio-model";
 
-export function studioFurnitureItems(map: StudioMap) {
+export function studioFurnitureItems(
+	map: StudioMap,
+): (StudioFurniture & { id: string })[] {
 	const objects = (map.layers.objects ? map.props : []).flatMap((prop) =>
 		prop.visible &&
 		prop.audience === "everyone" &&
