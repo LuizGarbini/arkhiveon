@@ -651,7 +651,7 @@ function VTTSession() {
 
 	// 3. Fetch tokens whenever activeSceneId changes
 	const fetchTokens = useCallback(
-		async (sceneId: string, reconnect = false) => {
+		async (sceneId: string, reconnect = false, rejectedMoveId?: string) => {
 			const requestId = ++tokenRequestRef.current;
 			const tokensAtRead = useVTTStore.getState().tokens;
 			const readGeneration = sceneSession.getReadGeneration(sceneId);
@@ -694,7 +694,10 @@ function VTTSession() {
 					} else if (
 						local &&
 						(isTokenDragged(current, token.id) ||
-							tokenMoveQueueRef.current?.isStaleEcho(token.id, token))
+							(token.id !== rejectedMoveId &&
+								(tokenMoveQueueRef.current?.isStaleEcho(token.id, token) ||
+									(rejectedMoveId &&
+										tokenMoveQueueRef.current?.isBusy(token.id)))))
 					) {
 						recovered.set(token.id, {
 							...token,
@@ -703,6 +706,7 @@ function VTTSession() {
 							rotation: local.rotation,
 							targetX: local.targetX,
 							targetY: local.targetY,
+							travelPath: local.travelPath,
 						});
 					} else recovered.set(token.id, token);
 				}
@@ -2541,7 +2545,11 @@ function VTTSession() {
 				setMutationError(
 					"Não foi possível salvar o token. Restaurando os dados do servidor.",
 				);
-			if (activeSceneId) await fetchTokens(activeSceneId);
+			if (activeSceneId) {
+				if (isMoveOnlyUpdate(pendingUpdates))
+					await fetchTokens(activeSceneId, true, tokenId);
+				else await fetchTokens(activeSceneId);
+			}
 			return false;
 		}
 	};

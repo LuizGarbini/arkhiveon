@@ -100,6 +100,7 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 		focusTurn,
 		attackAim,
 		onToken,
+		onPoint,
 		initialFocus,
 		onReturnToPlan,
 	}: {
@@ -111,6 +112,7 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 		focusTurn?: { tokenId: string };
 		attackAim?: { targetId: string };
 		onToken?: (id: string) => void;
+		onPoint?: (point: { x: number; y: number }, pointer: string) => void;
 		initialFocus?: { x: number; y: number };
 		onReturnToPlan?: () => void;
 	}) => {
@@ -144,6 +146,12 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 				>
 					Tabuleiro 3D de campanha
 				</output>
+				<button
+					type="button"
+					onClick={() => onPoint?.({ x: 420, y: 350 }, "mouse")}
+				>
+					Mover para destino de teste
+				</button>
 				{scene.tokens.map((token) => (
 					<button
 						key={token.id}
@@ -1819,6 +1827,53 @@ it("recarrega só os tokens legíveis ao jogador quando o mestre oculta uma mini
 	expect(useVTTStore.getState().tokens.map(({ id }) => id)).toEqual([
 		"companheiro",
 	]);
+});
+
+it("preserva o destino de outro integrante do grupo durante a leitura após uma recusa", async () => {
+	mock.mapImage = "https://example.com/portaria.webp";
+	const responses = new Map<string, (value: unknown) => void>();
+	mock.tokenUpdate.mockImplementation(
+		(_patch, filters) =>
+			new Promise((resolve) => responses.set(filters.id, resolve)),
+	);
+	await open();
+	await waitFor(() => expect(mock.receiveToken).toBeTypeOf("function"));
+	fireEvent.click(await screen.findByRole("button", { name: "Vista 3D" }));
+	const first = publishedEnemy("first", 100);
+	const second = publishedEnemy("second", 200);
+	await act(async () => {
+		for (const token of [first, second])
+			mock.receiveToken?.({ eventType: "INSERT", new: token });
+		useVTTStore.setState({
+			selectedTokenIds: [first.id, second.id],
+			activeTool: "select",
+		});
+	});
+	mock.holdTokenRead = true;
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Mover para destino de teste" }),
+	);
+	await waitFor(() => expect(responses.size).toBe(2));
+	const destination = useVTTStore
+		.getState()
+		.tokens.find(({ id }) => id === second.id);
+	expect(destination?.x).not.toBe(second.x);
+	await act(async () =>
+		responses.get(first.id)?.({ data: null, error: { code: "42501" } }),
+	);
+	await waitFor(() => expect(mock.tokenAnswers).toHaveLength(1));
+	await act(async () =>
+		mock.tokenAnswers[0]({ data: [first, second], error: null }),
+	);
+	expect(
+		useVTTStore.getState().tokens.find(({ id }) => id === first.id)?.x,
+	).toBe(first.x);
+	expect(
+		useVTTStore.getState().tokens.find(({ id }) => id === second.id)?.x,
+	).toBe(destination?.x);
+	await act(async () =>
+		responses.get(second.id)?.({ data: { id: second.id }, error: null }),
+	);
 });
 
 it.each([true, false])(

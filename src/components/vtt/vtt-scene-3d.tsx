@@ -84,7 +84,7 @@ import type {
 	VTTToken,
 } from "@/lib/vtt/types";
 import { pointInPolygon, toLightLevel } from "@/lib/vtt/vision";
-import { useVTTStore } from "@/lib/vtt/vtt-store";
+import { isTokenDragged, useVTTStore } from "@/lib/vtt/vtt-store";
 import { toggleDoor } from "@/lib/vtt/wall-sync";
 import {
 	blocksSight,
@@ -285,6 +285,15 @@ export function VTTScene3D({
 			state.sceneId === scene.id && state.status === "ready" && !state.busy,
 	);
 	const encounterAction = useRef(false);
+	const pendingMoves = useRef(
+		new Map<
+			string,
+			{
+				revision: number;
+				confirmed: Pick<VTTToken, "x" | "y" | "rotation">;
+			}
+		>(),
+	);
 	const [preparingEncounter, setPreparingEncounter] = useState(false);
 	const [addingToGroup, setAddingToGroup] = useState(false);
 	const [message, setMessage] = useState("");
@@ -1338,31 +1347,7 @@ export function VTTScene3D({
 				setMessage(plan);
 				return;
 			}
-			const moves = plan.filter(
-				({ token, position }) =>
-					token.x !== position.x || token.y !== position.y,
-			);
-			setMessage("");
-			view.updateTokens(
-				moves.map(({ token, position, rotation }) => ({
-					tokenId: token.id,
-					updates: {
-						...position,
-						rotation,
-						targetX: undefined,
-						targetY: undefined,
-						travelPath: undefined,
-					},
-				})),
-			);
-			onBroadcastMove(
-				moves.map(({ token, position }) => ({
-					tokenId: token.id,
-					...position,
-				})),
-			);
-			for (const { token, position, rotation } of moves)
-				persistMove(token, position, rotation);
+			commitMoves(plan);
 			return;
 		}
 		const plan = planRoute
@@ -1372,7 +1357,7 @@ export function VTTScene3D({
 			setMessage(plan);
 			return;
 		}
-		commitMove(token, plan);
+		commitMoves([{ token, ...plan }]);
 	}
 
 	function followRuler() {
@@ -1397,55 +1382,110 @@ export function VTTScene3D({
 			return;
 		}
 		setMoveDraft(null);
-		commitMove(token, plan, ruler);
+		commitMoves([{ token, ...plan }], ruler);
 	}
 
-	function commitMove(
-		token: VTTToken,
-		plan: Campaign3DMovePlan,
+	function commitMoves(
+		plan: readonly (Campaign3DMovePlan & { token: VTTToken })[],
 		ruler?: VTTRulerMeasurement,
 	) {
-		const { position, rotation, path } = plan;
-		if (token.x === position.x && token.y === position.y) return;
-		setMessage("");
-		const patch = { ...position, rotation };
-		useVTTStore.getState().updateToken(token.id, {
-			...patch,
-			targetX: undefined,
-			targetY: undefined,
-			travelPath: path,
+		const moves = plan.filter(
+			({ token, position }) => token.x !== position.x || token.y !== position.y,
+		);
+		if (!moves.length) return;
+		const writeAttempts = moves.map(({ token, position, rotation, path }) => {
+			const pending = pendingMoves.current.get(token.id) ?? {
+				revision: 0,
+				confirmed: { x: token.x, y: token.y, rotation: token.rotation },
+			};
+			pending.revision++;
+			pendingMoves.current.set(token.id, pending);
+			return {
+				token,
+				position,
+				rotation,
+				path,
+				pending,
+				revision: pending.revision,
+			};
 		});
-		if (path) onBroadcastMove([{ tokenId: token.id, ...position, path }]);
-		const saved = persistMove(token, position, rotation, path);
-		if (!path) onBroadcastMove([{ tokenId: token.id, ...position }]);
-		if (ruler || path) {
-			void saved.then((ok) => {
+
+		setMessage("");
+		useVTTStore.getState().updateTokens(
+			moves.map(({ token, position, rotation, path }) => ({
+				tokenId: token.id,
+				updates: {
+					...position,
+					rotation,
+					targetX: undefined,
+					targetY: undefined,
+					travelPath: path,
+				},
+			})),
+		);
+		onBroadcastMove(
+			moves.map(({ token, position, path }) => ({
+				tokenId: token.id,
+				...position,
+				...(path && { path }),
+			})),
+		);
+
+		for (const {
+			token,
+			position,
+			rotation,
+			path,
+			pending,
+			revision,
+		} of writeAttempts) {
+			void persistMove(token, position, rotation, path).then((ok) => {
 				const view = useVTTStore.getState();
+				if (pendingMoves.current.get(token.id) !== pending) return;
+				const latest = pending.revision === revision;
+				if (ok) pending.confirmed = { ...position, rotation };
+				if (!latest) return;
+				pendingMoves.current.delete(token.id);
 				if (view.activeSceneId !== scene.id) return;
 				if (ok) {
 					if (ruler && view.activeMeasurement === ruler)
 						view.setActiveMeasurement(null);
 					return;
 				}
+
 				const current = view.tokens.find(({ id }) => id === token.id);
 				if (
-					current?.travelPath === path &&
-					current?.x === position.x &&
-					current.y === position.y
+					!current ||
+					isTokenDragged(view, token.id) ||
+					current.targetX !== undefined ||
+					current.targetY !== undefined
+				)
+					return;
+
+				// A leitura do servidor pode já ter corrigido o token. Só escrevemos
+				// quando ainda vemos a pose otimista desta tentativa.
+				const { x, y } = pending.confirmed;
+				if (
+					current.x === position.x &&
+					current.y === position.y &&
+					current.rotation === rotation &&
+					current.travelPath === path
 				) {
 					view.updateToken(token.id, {
-						x: token.x,
-						y: token.y,
-						rotation: token.rotation,
+						...pending.confirmed,
 						travelPath: undefined,
 					});
 				}
 				const restored = useVTTStore
 					.getState()
 					.tokens.find(({ id }) => id === token.id);
-				if (restored?.x === token.x && restored.y === token.y) {
-					onBroadcastMove([{ tokenId: token.id, x: token.x, y: token.y }]);
-					setMessage("Não foi possível salvar o movimento.");
+				if (restored?.x === x && restored.y === y) {
+					onBroadcastMove([{ tokenId: token.id, x, y }]);
+					setMessage(
+						moves.length === 1
+							? "Não foi possível salvar o movimento."
+							: "Alguns tokens voltaram à posição anterior porque o movimento não foi salvo.",
+					);
 				}
 			});
 		}

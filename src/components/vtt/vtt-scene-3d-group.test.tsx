@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {
+	act,
 	cleanup,
 	fireEvent,
 	render,
@@ -45,6 +46,12 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 				onClick={() => onPoint({ x: 280, y: 120 }, "touch")}
 			>
 				Tocar no destino
+			</button>
+			<button
+				type="button"
+				onClick={() => onPoint({ x: 440, y: 120 }, "touch")}
+			>
+				Tocar no segundo destino
 			</button>
 			<button
 				type="button"
@@ -156,6 +163,92 @@ it("seleciona várias miniaturas por toque e envia uma movimentação conjunta a
 		[360, 200],
 	]);
 });
+
+it("devolve e retransmite apenas o token cujo movimento foi recusado", async () => {
+	const store = useVTTStore.getState();
+	store.setActiveSceneId(scene.id);
+	store.setIsGM(true);
+	store.setTokens([hero, guard]);
+	store.setSelectedTokenIds([hero.id, guard.id]);
+	const write = vi.fn(async (id: string) => id === hero.id);
+	const broadcast = vi.fn();
+	render(
+		<VTTScene3D
+			scene={scene}
+			userId="gm"
+			authorName={null}
+			characterOwners={[]}
+			avatars={new Map()}
+			onUpdateToken={write}
+			onBroadcastMove={broadcast}
+			onBroadcastTemplate={vi.fn()}
+		/>,
+	);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Tocar no destino" }),
+	);
+	fireEvent.click(screen.getByRole("button", { name: "Mover grupo" }));
+	await screen.findByText(/Alguns tokens voltaram/);
+	expect(useVTTStore.getState().tokens.map(({ x, y }) => [x, y])).toEqual([
+		[280, 120],
+		[200, 200],
+	]);
+	expect(broadcast).toHaveBeenNthCalledWith(1, [
+		{ tokenId: "hero", x: 280, y: 120 },
+		{ tokenId: "guard", x: 360, y: 200 },
+	]);
+	expect(broadcast).toHaveBeenNthCalledWith(2, [
+		{ tokenId: "guard", x: 200, y: 200 },
+	]);
+});
+
+it.each([false, true])(
+	"mantém o destino recente até o resultado da posição mais nova (confirmada: %s)",
+	async (accepted) => {
+		const store = useVTTStore.getState();
+		store.setActiveSceneId(scene.id);
+		store.setIsGM(true);
+		store.setTokens([hero, guard]);
+		store.setSelectedTokenIds([hero.id, guard.id]);
+		const settle: ((ok: boolean) => void)[] = [];
+		const write = vi.fn((id: string) =>
+			id === guard.id
+				? Promise.resolve(true)
+				: new Promise<boolean>((resolve) => settle.push(resolve)),
+		);
+		const broadcast = vi.fn();
+		render(
+			<VTTScene3D
+				scene={scene}
+				userId="gm"
+				authorName={null}
+				characterOwners={[]}
+				avatars={new Map()}
+				onUpdateToken={write}
+				onBroadcastMove={broadcast}
+				onBroadcastTemplate={vi.fn()}
+			/>,
+		);
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Tocar no destino" }),
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Mover grupo" }));
+		fireEvent.click(
+			screen.getByRole("button", { name: "Tocar no segundo destino" }),
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Mover grupo" }));
+		await act(async () => settle[0]?.(false));
+		expect(useVTTStore.getState().tokens[0].x).toBe(440);
+		expect(broadcast).toHaveBeenCalledTimes(2);
+		await act(async () => settle[1]?.(accepted));
+		expect(useVTTStore.getState().tokens[0].x).toBe(accepted ? 440 : 120);
+		expect(broadcast).toHaveBeenCalledTimes(accepted ? 2 : 3);
+		if (!accepted)
+			expect(broadcast).toHaveBeenLastCalledWith([
+				{ tokenId: "hero", x: 120, y: 120 },
+			]);
+	},
+);
 
 it("copia a formação no teclado e usa o fluxo da mesa para colar e excluir", async () => {
 	const store = useVTTStore.getState();
