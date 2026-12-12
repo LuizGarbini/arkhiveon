@@ -213,6 +213,7 @@ it("edita pelo mapa privado e salva a nova posição mantendo o mesmo registro",
 		x_ratio: 0.2,
 		y_ratio: 0.3,
 		trap_consequence: null,
+		entity_links: [],
 		reward_name: null,
 		reward_quantity: 1,
 	} satisfies Omit<SceneDiscoveryRow, "created_at">;
@@ -656,4 +657,99 @@ it("sincroniza um baú aberto por outra pessoa sem antecipar o resultado da insp
 		key: "Escape",
 	});
 	expect(await screen.findByText("1 baús abertos")).toBeTruthy();
+});
+
+it("sugere fichas pelo texto da carta e grava apenas a conexão escolhida pelo mestre", async () => {
+	const characters = useRPGStore.getState().characters;
+	useRPGStore.setState({
+		characters: [
+			{ id: "dandi", characterName: "Dandi Diavolo" },
+		] as Character[],
+	});
+	try {
+		api.staff.mockResolvedValue([]);
+		api.save.mockResolvedValue({});
+		render(<Board staff />);
+		fireEvent.click(screen.getByRole("button", { name: "Pistas da cena" }));
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Posicionar pista" }),
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Marcar no mapa" }));
+		const dialog = within(
+			await screen.findByRole("dialog", { name: "Nova pista" }),
+		);
+		fireEvent.change(dialog.getByLabelText("Nome do objeto"), {
+			target: { value: "Baú" },
+		});
+		fireEvent.change(dialog.getByLabelText("Título da carta"), {
+			target: { value: "Bilhete" },
+		});
+		fireEvent.change(dialog.getByLabelText("Texto da carta"), {
+			target: { value: "Entregue a chave a Dandi Diavolo." },
+		});
+		const suggestion = await dialog.findByRole("button", {
+			name: "Ficha: Dandi Diavolo",
+		});
+		expect(api.save).not.toHaveBeenCalled();
+		fireEvent.click(suggestion);
+		fireEvent.click(dialog.getByRole("button", { name: "Salvar pista" }));
+		await waitFor(() =>
+			expect(api.save).toHaveBeenCalledWith(
+				expect.objectContaining({
+					entity_links: [
+						expect.objectContaining({
+							id: expect.any(String),
+							entityKind: "character",
+							entityId: "dandi",
+						}),
+					],
+				}),
+			),
+		);
+	} finally {
+		useRPGStore.setState({ characters });
+	}
+});
+
+it("abre a ficha citada em outra aba depois de revelar a carta", async () => {
+	const characters = useRPGStore.getState().characters;
+	useRPGStore.setState({
+		characters: [
+			{ id: "dandi", characterName: "Dandi Diavolo" },
+		] as Character[],
+	});
+	try {
+		api.player.mockResolvedValue([entry]);
+		api.attempt.mockResolvedValue({
+			total: 14,
+			die: 12,
+			card: {
+				title: "Bilhete",
+				body: "O Dandi tem a chave.",
+				entityLinks: [
+					{ id: "public", entityKind: "character", entityId: "dandi" },
+					{ id: "hidden", entityKind: "npc", entityId: "unknown" },
+				],
+			},
+		});
+		render(<Board />);
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Inspecionar Baú 500,520" }),
+		);
+		const dialog = within(await screen.findByRole("dialog", { name: "Baú" }));
+		fireEvent.click(dialog.getByRole("button", { name: "Rolar d20" }));
+		const settle = await screen.findByRole("button", {
+			name: "Assentar o d20",
+		});
+		expect(dialog.queryByRole("link")).toBeNull();
+		fireEvent.click(settle);
+		const link = await screen.findByRole("link", {
+			name: "Ficha: Dandi Diavolo",
+		});
+		expect(link.getAttribute("href")).toBe("/sheets/dandi");
+		expect(link.getAttribute("target")).toBe("_blank");
+		expect(screen.getAllByRole("link")).toEqual([link]);
+	} finally {
+		useRPGStore.setState({ characters });
+	}
 });

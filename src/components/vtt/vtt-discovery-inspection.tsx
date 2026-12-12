@@ -9,6 +9,7 @@ import {
 } from "react";
 import { DND5E_SKILLS } from "@/components/character-sheet/fields/skills-fields";
 import { useCampaignItems } from "@/components/character-sheet/use-linked-items";
+import { EntityLinkChips } from "@/components/entity-links";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -212,6 +213,13 @@ export function DiscoveryInspection({
 						<article className="whitespace-pre-wrap break-words rounded-xl border border-border/70 bg-card p-4 text-sm leading-relaxed">
 							{card.body}
 						</article>
+						{card.entityLinks && !card.triggered && (
+							<EntityLinkChips
+								links={card.entityLinks}
+								openInNewTab
+								hideMissing
+							/>
+						)}
 						{reward && (
 							<div className="space-y-2 rounded-xl border border-border/70 bg-card p-4">
 								<p className="break-words font-medium">

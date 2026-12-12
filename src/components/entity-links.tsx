@@ -4,6 +4,7 @@ import {
 	addEntityLink,
 	collectEntityText,
 	listLinkableEntities,
+	readEntityLinks,
 	removeEntityLink,
 	resolveEntityLinks,
 	suggestEntityLinksFromText,
@@ -19,6 +20,7 @@ interface EntityLinkManagerProps {
 	value?: EntityLinkInput;
 	onChange: (links: EntityLink[]) => void;
 	sourceValues?: Record<string, unknown>;
+	maxLinks?: number;
 	currentEntity?: { entityKind: EntityKind; entityId?: string };
 }
 
@@ -29,11 +31,13 @@ export function EntityLinkManager({
 	onChange,
 	sourceValues,
 	currentEntity,
+	maxLinks = Infinity,
 }: EntityLinkManagerProps) {
 	const collections = useEntityCollections();
 	const [selectedKey, setSelectedKey] = useState("");
 	const [note, setNote] = useState("");
-	const currentLinks = normalizeLinks(value);
+	const currentLinks = useMemo(() => readEntityLinks(value), [value]);
+	const canAdd = currentLinks.length < maxLinks;
 	const options = useMemo(
 		() => listLinkableEntities(collections, currentEntity),
 		[collections, currentEntity],
@@ -51,7 +55,7 @@ export function EntityLinkManager({
 	const resolvedSuggestions = resolveEntityLinks(suggestions, collections);
 
 	function addSelectedLink() {
-		if (!selectedKey) return;
+		if (!selectedKey || !canAdd) return;
 		const [entityKind, entityId] = selectedKey.split(":") as [
 			EntityKind,
 			string,
@@ -68,6 +72,7 @@ export function EntityLinkManager({
 	}
 
 	function addSuggestedLink(link: EntityLink) {
+		if (!canAdd) return;
 		onChange(
 			addEntityLink(currentLinks, {
 				entityKind: link.entityKind,
@@ -112,7 +117,7 @@ export function EntityLinkManager({
 						variant="outline"
 						className="w-full gap-2"
 						onClick={addSelectedLink}
-						disabled={!selectedKey}
+						disabled={!selectedKey || !canAdd}
 					>
 						<Plus className="h-4 w-4" />
 						Adicionar
@@ -125,7 +130,7 @@ export function EntityLinkManager({
 				onRemove={(linkId) => onChange(removeEntityLink(currentLinks, linkId))}
 			/>
 
-			{resolvedSuggestions.length > 0 && (
+			{canAdd && resolvedSuggestions.length > 0 && (
 				<div className="rounded-2xl border border-primary/20 bg-primary/8 p-3">
 					<div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.18em] text-primary">
 						<Sparkles className="h-3.5 w-3.5" />
@@ -154,13 +159,20 @@ export function EntityLinkChips({
 	links,
 	onRemove,
 	emptyText,
+	openInNewTab = false,
+	hideMissing = false,
 }: {
 	links?: EntityLinkInput;
 	onRemove?: (linkId: string) => void;
 	emptyText?: string;
+	openInNewTab?: boolean;
+	hideMissing?: boolean;
 }) {
 	const collections = useEntityCollections();
-	const resolvedLinks = resolveEntityLinks(normalizeLinks(links), collections);
+	const resolvedLinks = resolveEntityLinks(
+		readEntityLinks(links),
+		collections,
+	).filter(({ missing }) => !hideMissing || !missing);
 
 	if (resolvedLinks.length === 0) {
 		if (!emptyText) return null;
@@ -183,7 +195,16 @@ export function EntityLinkChips({
 					}`}
 				>
 					<Link2 className="h-3 w-3 shrink-0" />
-					<a href={link.path} className="truncate hover:underline">
+					<a
+						href={link.path}
+						target={openInNewTab ? "_blank" : undefined}
+						rel={openInNewTab ? "noopener noreferrer" : undefined}
+						className={
+							openInNewTab
+								? "flex min-h-11 min-w-0 items-center px-1 text-xs focus-visible:ring-2 focus-visible:ring-primary hover:underline"
+								: "truncate hover:underline"
+						}
+					>
 						{link.kindLabel}: {link.name}
 					</a>
 					{link.note && (
@@ -239,14 +260,4 @@ function useEntityCollections() {
 			factions,
 		],
 	);
-}
-
-function normalizeLinks(links: EntityLinkInput): EntityLink[] {
-	return (links ?? []).filter((link): link is EntityLink => {
-		return (
-			typeof link.id === "string" &&
-			typeof link.entityKind === "string" &&
-			typeof link.entityId === "string"
-		);
-	});
 }

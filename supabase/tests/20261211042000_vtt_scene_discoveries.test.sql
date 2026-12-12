@@ -30,8 +30,9 @@ insert into public.vtt_walls (scene_id, x1, y1, x2, y2, kind, is_open) values
 
 set local request.jwt.claim.sub = '00000000-0000-0000-0000-000000000201';
 set local role authenticated;
-insert into public.vtt_scene_discoveries (id, scene_id, x_ratio, y_ratio, label, skill, difficulty, title, body) values
-	('00000000-0000-0000-0000-000000000230', '00000000-0000-0000-0000-000000000212', .25, .20, 'Baú', 'Investigação', 13, 'Bilhete', 'Segredo');
+insert into public.vtt_scene_discoveries (id, scene_id, x_ratio, y_ratio, label, skill, difficulty, title, body, entity_links) values
+	('00000000-0000-0000-0000-000000000230', '00000000-0000-0000-0000-000000000212', .25, .20, 'Baú', 'Investigação', 13, 'Bilhete', 'Segredo',
+	 '[{"id":"clue-link","entityKind":"character","entityId":"00000000-0000-0000-0000-000000000241"}]');
 
 set local request.jwt.claim.sub = '00000000-0000-0000-0000-000000000202';
 do $$
@@ -61,9 +62,11 @@ declare
 	nearby jsonb;
 	failed jsonb;
 	again jsonb;
+	success jsonb;
 begin
 	nearby := public.vtt_discoveries_for_player(s, a);
-	if jsonb_array_length(nearby) <> 1 or nearby->0->>'body' is not null or nearby->0 ? 'difficulty' then
+	if jsonb_array_length(nearby) <> 1 or nearby->0->>'body' is not null
+		or nearby->0->>'entity_links' is not null or nearby->0 ? 'difficulty' then
 		raise exception 'A pista próxima precisa ocultar o texto e a CD.';
 	end if;
 	if public.vtt_discoveries_for_player(s, b) <> '[]'::jsonb then
@@ -71,16 +74,20 @@ begin
 	end if;
 	failed := public.vtt_attempt_discovery(s, d, a, 10);
 	again := public.vtt_attempt_discovery(s, d, a, 25);
-	if (failed->>'found') is distinct from 'false'
+	if (failed->>'found') is distinct from 'false' or failed->>'entity_links' is not null
 		or (again->>'total') is distinct from '10'
 		or public.vtt_discoveries_for_player(s, a) <> '[]'::jsonb then
 		raise exception 'A tentativa falha pôde ser alterada ou continuou visível.';
 	end if;
 	perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000203', true);
-	if (public.vtt_attempt_discovery(s, d, b, 14)->>'body') is distinct from 'Segredo' then
+	success := public.vtt_attempt_discovery(s, d, b, 14);
+	if success->>'body' is distinct from 'Segredo'
+		or success->'entity_links'->0->>'id' is distinct from 'clue-link' then
 		raise exception 'A tentativa de outro jogador não revelou a carta.';
 	end if;
-	if (public.vtt_discoveries_for_player(s, null)->0->>'body') is distinct from 'Segredo' then
+	if (public.vtt_discoveries_for_player(s, null)->0->>'body') is distinct from 'Segredo'
+		or public.vtt_discoveries_for_player(s, null)->0->'entity_links'
+			is distinct from success->'entity_links' then
 		raise exception 'A carta encontrada precisa permanecer disponível longe do baú.';
 	end if;
 end $$;
@@ -221,12 +228,13 @@ update public.vtt_tokens set character_id='00000000-0000-0000-0000-000000000242'
 where id = '00000000-0000-0000-0000-000000000221';
 
 insert into public.vtt_scene_discoveries (
-	id, scene_id, x_ratio, y_ratio, kind, label, skill, difficulty, title, body, reward_name, reward_quantity, trap_consequence
+	id, scene_id, x_ratio, y_ratio, kind, label, skill, difficulty, title, body, reward_name, reward_quantity, trap_consequence, entity_links
 ) values
 	('00000000-0000-0000-0000-000000000233', '00000000-0000-0000-0000-000000000212', .25, .20,
-	 'treasure', 'Baú antigo', 'Investigação', 13, 'Tesouro', 'Gemas lapidadas.', 'Rubi', 2, null),
+	 'treasure', 'Baú antigo', 'Investigação', 13, 'Tesouro', 'Gemas lapidadas.', 'Rubi', 2, null, '[]'),
 	('00000000-0000-0000-0000-000000000234', '00000000-0000-0000-0000-000000000212', .25, .20,
-	 'trap', 'Placa solta', 'Percepção', 13, 'Mecanismo identificado', 'Fio sob a placa.', null, 1, 'O alarme toca.');
+	 'trap', 'Placa solta', 'Percepção', 13, 'Mecanismo identificado', 'Fio sob a placa.', null, 1, 'O alarme toca.',
+	 '[{"id":"trap-link","entityKind":"npc","entityId":"secret"}]');
 
 set local role authenticated;
 do $$
@@ -237,17 +245,20 @@ declare
 	t constant uuid := '00000000-0000-0000-0000-000000000233';
 	d constant uuid := '00000000-0000-0000-0000-000000000234';
 	entry jsonb;
+	triggered jsonb;
 begin
 	perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000202', true);
 	select value into entry from jsonb_array_elements(public.vtt_discoveries_for_player(s,a)) where value->>'id' = d::text;
 	if entry is null or entry->>'kind' is not null or entry->>'body' is not null then
 		raise exception 'A placa denunciou que era uma armadilha antes do teste.';
 	end if;
-	if public.vtt_attempt_discovery(s,d,a,8)->>'body' is distinct from 'O alarme toca.' then
+	triggered := public.vtt_attempt_discovery(s,d,a,8);
+	if triggered->>'body' is distinct from 'O alarme toca.' or triggered->>'entity_links' is not null then
 		raise exception 'A falha não acionou a consequência configurada.';
 	end if;
 	select value into entry from jsonb_array_elements(public.vtt_discoveries_for_player(s,null)) where value->>'id' = d::text;
-	if entry->>'triggered' is distinct from 'true' or entry->>'x_ratio' is not null then
+	if entry->>'triggered' is distinct from 'true'
+		or entry->>'x_ratio' is not null or entry->>'entity_links' is not null then
 		raise exception 'A consequência acionada não ficou disponível no diário.';
 	end if;
 	begin

@@ -1,4 +1,6 @@
 import type { Database, Json } from "@/lib/database.types";
+import { readEntityLinks } from "@/lib/entity-links";
+import type { EntityLink } from "@/lib/store/types";
 import { getSupabase } from "@/lib/supabase";
 import { type DiscoveryKind, discoveryKind } from "./discovery-kind";
 
@@ -26,6 +28,7 @@ export type PlayerDiscovery = {
 	card: {
 		title: string;
 		body: string;
+		entityLinks?: EntityLink[];
 		kind?: DiscoveryKind;
 		triggered?: boolean;
 		reward?: DiscoveryReward;
@@ -53,9 +56,14 @@ function readCard(item: {
 	)
 		return null;
 	const reward = jsonObject(item.reward ?? null);
+	const entityLinks =
+		item.found === true && item.triggered !== true
+			? readEntityLinks(item.entity_links)
+			: [];
 	return {
 		title: item.title,
 		body: item.body,
+		...(entityLinks.length && { entityLinks }),
 		...(item.kind && { kind: discoveryKind(item.kind) }),
 		...(item.triggered === true && { triggered: true }),
 		...(reward &&

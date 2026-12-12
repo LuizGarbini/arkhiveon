@@ -1,4 +1,5 @@
-import { useId, useRef, useState } from "react";
+import { useDeferredValue, useId, useRef, useState } from "react";
+import { EntityLinkManager } from "@/components/entity-links";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -16,6 +17,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { readEntityLinks } from "@/lib/entity-links";
 import { DISCOVERY_KIND_LABELS, discoveryKind } from "@/lib/vtt/discovery-kind";
 import {
 	removeSceneDiscovery,
@@ -45,6 +47,14 @@ export function DiscoveryEditor({
 }) {
 	const row = editor.current;
 	const [kind, setKind] = useState(() => discoveryKind(row?.kind));
+	const [entityLinks, setEntityLinks] = useState(() =>
+		readEntityLinks(row?.entity_links),
+	);
+	const [text, setText] = useState(() => ({
+		title: row?.title ?? "",
+		body: row?.body ?? "",
+	}));
+	const deferredText = useDeferredValue(text);
 	const [confirmDelete, setConfirmDelete] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState("");
@@ -122,6 +132,18 @@ export function DiscoveryEditor({
 							y_ratio: editor.y,
 							...fields,
 							kind,
+							...((entityLinks.length > 0 ||
+								readEntityLinks(row?.entity_links).length > 0) && {
+								entity_links: entityLinks.map(
+									({ id, entityKind, entityId, label, note }) => ({
+										id,
+										entityKind,
+										entityId,
+										...(label && { label }),
+										...(note && { note }),
+									}),
+								),
+							}),
 							reward_name: kind === "treasure" ? value("rewardName") : null,
 							reward_quantity:
 								kind === "treasure" ? Number(value("rewardQuantity")) : 1,
@@ -239,7 +261,10 @@ export function DiscoveryEditor({
 							name="title"
 							required={kind !== "treasure"}
 							maxLength={120}
-							defaultValue={row?.title}
+							value={text.title}
+							onChange={(event) =>
+								setText({ ...text, title: event.currentTarget.value })
+							}
 						/>
 					</label>
 					<label
@@ -254,7 +279,10 @@ export function DiscoveryEditor({
 							name="body"
 							required={kind !== "treasure"}
 							maxLength={6000}
-							defaultValue={row?.body}
+							value={text.body}
+							onChange={(event) =>
+								setText({ ...text, body: event.currentTarget.value })
+							}
 							rows={4}
 						/>
 					</label>
@@ -307,6 +335,12 @@ export function DiscoveryEditor({
 							/>
 						</label>
 					)}
+					<EntityLinkManager
+						value={entityLinks}
+						onChange={setEntityLinks}
+						sourceValues={deferredText}
+						maxLinks={32}
+					/>
 					{error && (
 						<p role="alert" className="text-sm text-destructive">
 							{error}
