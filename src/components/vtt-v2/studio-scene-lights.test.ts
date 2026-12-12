@@ -156,6 +156,14 @@ it("recorta só as luzes visíveis e adia a atualização de portas fora da câm
 		const key = root.children.find(
 			(item): item is THREE.PointLight => item instanceof THREE.PointLight,
 		);
+		const focus = (x: number) =>
+			lights.setView(view, new THREE.Vector3(x, 0, 8));
+		expect(focus(5.51)).toBe(false);
+		expect(focus(6.2)).toBe(true);
+		expect(key?.position.x).toBe(6);
+		expect(focus(5.49)).toBe(false);
+		expect(focus(5)).toBe(true);
+
 		expect(pools).toHaveLength(16);
 		expect(builtPools()).toHaveLength(2);
 		expect(key?.position.x).toBe(5);

@@ -680,7 +680,7 @@ function mountBoard(
 				camera.matrixWorldInverse,
 			),
 		);
-		if (sceneLights.setView(animationView))
+		if (sceneLights.setView(animationView, controls.target))
 			renderer.shadowMap.needsUpdate = true;
 		hearths?.setView(animationView);
 		water?.setView(animationView);

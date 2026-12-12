@@ -154,6 +154,8 @@ export function mountStudioSceneLights(
 	type Fixture = ReturnType<typeof makeFixture>;
 	let focused: Fixture | undefined;
 	let view: THREE.Frustum | undefined;
+	const cameraFocus = new THREE.Vector3();
+	let hasCameraFocus = false;
 	let animated: Fixture[] = [];
 	let blockers: readonly VTTWall[] = [];
 
@@ -182,6 +184,7 @@ export function mountStudioSceneLights(
 	function syncVisibleLights() {
 		animated = [];
 		let strongest: Fixture | undefined;
+		let bestScore = 0;
 		for (const entry of entries.values()) {
 			const visible = !view || view.intersectsSphere(entry.effectBounds);
 			entry.support.visible = visible;
@@ -198,11 +201,21 @@ export function mountStudioSceneLights(
 				entry.floorDirty = false;
 			}
 			if (entry.flame) animated.push(entry);
-			if (
-				!strongest ||
-				entry.maxRadius * entry.base > strongest.maxRadius * strongest.base
-			)
+			const distance = hasCameraFocus
+				? Math.hypot(
+						cameraFocus.x - entry.support.position.x,
+						cameraFocus.z - entry.support.position.z,
+					)
+				: 0;
+			// Keep one shadow-casting source and avoid switching back and forth
+			// when the camera rests near the boundary between two pools.
+			const score =
+				(entry.maxRadius * entry.base * (entry === focused ? 1.12 : 1)) /
+				(1 + distance / Math.max(cell, entry.maxRadius * 0.5));
+			if (score > bestScore) {
 				strongest = entry;
+				bestScore = score;
+			}
 		}
 		if (strongest === focused) return false;
 		focused = strongest;
@@ -243,8 +256,10 @@ export function mountStudioSceneLights(
 
 	return {
 		syncMounts,
-		setView(frustum: THREE.Frustum) {
+		setView(frustum: THREE.Frustum, focus?: THREE.Vector3) {
 			view = frustum;
+			hasCameraFocus = focus !== undefined;
+			if (focus) cameraFocus.copy(focus);
 			return syncVisibleLights();
 		},
 		update(
