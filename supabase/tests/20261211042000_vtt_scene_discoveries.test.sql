@@ -19,7 +19,8 @@ insert into public.campaigns (id, owner_id, name, world_id, member_limit) values
 insert into public.memberships (campaign_id, user_id, role) values
 	('00000000-0000-0000-0000-000000000211', '00000000-0000-0000-0000-000000000201', 'owner'),
 	('00000000-0000-0000-0000-000000000211', '00000000-0000-0000-0000-000000000202', 'viewer'),
-	('00000000-0000-0000-0000-000000000211', '00000000-0000-0000-0000-000000000203', 'viewer');
+	('00000000-0000-0000-0000-000000000211', '00000000-0000-0000-0000-000000000203', 'viewer')
+on conflict (campaign_id, user_id) do update set role = excluded.role;
 insert into public.vtt_scenes (id, campaign_id, name, width, height, grid_size, is_active, fog_enabled) values
 	('00000000-0000-0000-0000-000000000212', '00000000-0000-0000-0000-000000000211', 'Cripta', 1000, 1000, 70, true, false);
 insert into public.vtt_tokens (id, scene_id, x, y, controlled_by) values
@@ -93,7 +94,7 @@ begin
 end $$;
 reset role;
 update public.vtt_scenes
-set fog_enabled = true
+set fog_enabled = true, fog_exploration = false
 where id = '00000000-0000-0000-0000-000000000212';
 
 insert into public.vtt_scene_discoveries (id, scene_id, x_ratio, y_ratio, label, skill, difficulty, title, body) values
@@ -203,8 +204,10 @@ insert into public.characters (id, user_id, created_by, campaign_id, name, syste
 	('00000000-0000-0000-0000-000000000241', '00000000-0000-0000-0000-000000000203',
 	 '00000000-0000-0000-0000-000000000203', '00000000-0000-0000-0000-000000000211',
 	 'Batedora', 'dnd5e', '{"darkvisionDistance":60}');
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-000000000201';
 update public.vtt_tokens set character_id='00000000-0000-0000-0000-000000000241', rotation=90
 where id = '00000000-0000-0000-0000-000000000222';
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-000000000203';
 set local role authenticated;
 do $$
 begin
@@ -224,6 +227,7 @@ insert into public.characters (id, user_id, created_by, campaign_id, name, syste
 	('00000000-0000-0000-0000-000000000242', '00000000-0000-0000-0000-000000000202',
 	 '00000000-0000-0000-0000-000000000202', '00000000-0000-0000-0000-000000000211',
 	 'Guarda', 'dnd5e', '{"health":13,"inventoryList":[{"id":"old","name":"Corda","quantity":1}]}');
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-000000000201';
 update public.vtt_tokens set character_id='00000000-0000-0000-0000-000000000242'
 where id = '00000000-0000-0000-0000-000000000221';
 
