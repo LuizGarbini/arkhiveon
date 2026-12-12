@@ -13,6 +13,7 @@ import { cropStudioWater } from "@/lib/vtt/studio-water";
 import { renderStaticMap } from "./map-canvas";
 import {
 	createStudioAdventure,
+	STUDIO_ADVENTURE_GUIDE,
 	STUDIO_ADVENTURE_NAME,
 } from "./studio-adventure";
 import {
@@ -214,6 +215,13 @@ export async function sendStudioAdventure(campaignId: string) {
 	await publishDraft({
 		...root,
 		adventure: STUDIO_ADVENTURE_NAME,
+		guide: {
+			id: crypto.randomUUID(),
+			title: STUDIO_ADVENTURE_NAME,
+			body: STUDIO_ADVENTURE_GUIDE.map(
+				({ title, text }) => `${title}\n${text}`,
+			).join("\n\n"),
+		},
 		linked: [lower],
 		passages: [
 			passage(tavern, root.id, lower.id),

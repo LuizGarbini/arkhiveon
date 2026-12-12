@@ -98,6 +98,38 @@ function failureText(error: DbError, fallback: string): string {
 	return fallback;
 }
 
+export async function saveImportedNote(
+	campaignId: string,
+	note: Pick<VttNote, "id" | "title" | "body">,
+) {
+	const client = getSupabase();
+	const fallback = "Não foi possível guardar o roteiro nas Notas do mestre.";
+	if (!client) throw new Error(fallback);
+
+	const find = () =>
+		client
+			.from("vtt_notes")
+			.select("id")
+			.eq("campaign_id", campaignId)
+			.eq("id", note.id)
+			.maybeSingle();
+	const existing = await find();
+	if (existing.error) throw new Error(failureText(existing.error, fallback));
+	if (!existing.data) {
+		const saved = await client.from("vtt_notes").insert({
+			id: note.id,
+			campaign_id: campaignId,
+			title: clampTitle(note.title),
+			body: clampBody(note.body),
+		});
+		// A nota pode ter sido criada por outra tentativa simultânea.
+		if (saved.error && !(await find()).data)
+			throw new Error(failureText(saved.error, fallback));
+	}
+	if (useNotesStore.getState().campaignId === campaignId)
+		void loadNotes(campaignId);
+}
+
 /** Cria uma nota vazia, abre o editor e grava. Falhando, ela some e avisa. */
 export async function createNote(): Promise<string | null> {
 	const { campaignId, notes } = useNotesStore.getState();

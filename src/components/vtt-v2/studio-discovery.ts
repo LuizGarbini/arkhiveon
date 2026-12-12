@@ -17,7 +17,7 @@ export const STUDIO_DISCOVERIES = {
 		difficulty: 12,
 		modifier: 3,
 		title: "À próxima vigia",
-		body: "Quando o sino tocar sob a água, deixe a lanterna apagada e procure a marca de sal no fundo do salão. O guardião só responde ao nome que perdeu.",
+		body: "Quando o sino tocar sob a água, deixe a lanterna apagada e procure a marca de sal no fundo do salão. O guardião só responde ao nome que perdeu. Na borda do bilhete, a vigia deixou um nome: Aurel.",
 	},
 	tavern: {
 		at: [18.3, 5.92],

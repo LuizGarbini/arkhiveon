@@ -477,6 +477,13 @@ it("prepara os dois encontros da aventura em um rascunho e configura a chegada d
 	const [crypt] = root.linked;
 	expect(storage.save).toHaveBeenCalledOnce();
 	expect(root.adventure).toBe("O Sino sob a Água");
+	expect(root.guide).toMatchObject({
+		id: expect.any(String),
+		title: root.adventure,
+		body: expect.stringMatching(
+			/Abertura[\s\S]*CD 11[\s\S]*CD 12[\s\S]*Desfecho[\s\S]*Aurel/,
+		),
+	});
 	expect(root.name).toBe("Estalagem da Lanterna Baixa");
 	expect(crypt.name).toBe("Cripta de Salmoura");
 	for (const scene of [root, crypt]) {

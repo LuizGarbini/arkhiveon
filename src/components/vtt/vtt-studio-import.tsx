@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
 	Dialog,
 	DialogContent,
@@ -45,6 +46,7 @@ export function VTTStudioImport({
 	onCreate,
 	onCreateLinked,
 	onLinkScenes,
+	onSaveGuide,
 	onClose,
 }: {
 	draftId: string;
@@ -55,9 +57,12 @@ export function VTTStudioImport({
 		rootId: string,
 		passages: StudioDraftPassage[],
 	) => Promise<void>;
+	onSaveGuide?: (guide: NonNullable<StudioDraft["guide"]>) => Promise<void>;
 	onClose: () => void;
 }) {
 	const fieldId = useId();
+	const guideId = useId();
+	const [includeGuide, setIncludeGuide] = useState(true);
 	const toast = useToast();
 	const [state, setState] = useState<LoadState>({ status: "loading" });
 	const [name, setName] = useState("");
@@ -210,6 +215,22 @@ export function VTTStudioImport({
 				);
 			}
 			if (root.passages?.length) await onLinkScenes?.(root.id, root.passages);
+			const guide = onSaveGuide && includeGuide ? root.guide : undefined;
+			if (onSaveGuide && guide) {
+				try {
+					await onSaveGuide(guide);
+				} catch (failure) {
+					const message =
+						failure instanceof Error
+							? failure.message
+							: "Não foi possível guardar o roteiro.";
+					throw new Error(
+						message +
+							(message.endsWith(".") ? "" : ".") +
+							" Tente de novo ou desmarque o roteiro para concluir.",
+					);
+				}
+			}
 			void removeStudioDraft(draftId).catch(() => {});
 			toast.success({
 				title: root.adventure
@@ -217,7 +238,9 @@ export function VTTStudioImport({
 					: root.linked?.length
 						? "Cenas conectadas prontas"
 						: "Cena pronta",
-				description: "Publique na mesa quando quiser exibir aos jogadores.",
+				description: guide
+					? "Roteiro guardado nas Notas do mestre. Publique a estalagem para começar."
+					: "Publique na mesa quando quiser exibir aos jogadores.",
 			});
 			onClose();
 		} catch (failure) {
@@ -391,6 +414,28 @@ export function VTTStudioImport({
 									))}
 								</ul>
 							</div>
+						)}
+						{onSaveGuide && state.draft.guide && (
+							<label
+								htmlFor={guideId}
+								className="flex min-h-11 cursor-pointer select-none items-center gap-3 rounded-lg border border-border/70 bg-card px-3 py-2 text-sm"
+							>
+								<Checkbox
+									id={guideId}
+									aria-labelledby={`${guideId}-label`}
+									disabled={busy}
+									checked={includeGuide}
+									onCheckedChange={(value) => setIncludeGuide(value === true)}
+								/>
+								<span>
+									<span id={`${guideId}-label`} className="block font-medium">
+										Guardar roteiro nas Notas do mestre
+									</span>
+									<span className="text-muted-foreground">
+										Só você pode consultar e editar esta nota.
+									</span>
+								</span>
+							</label>
 						)}
 						{message && (
 							<p role="alert" className="text-sm text-destructive">

@@ -18,6 +18,10 @@ const h = vi.hoisted(() => ({
 		id: string,
 	) => Promise<Res>,
 	del: (() => Promise.resolve({ error: null })) as (id: string) => Promise<Res>,
+	find: (() => Promise.resolve({ data: null })) as () => Promise<{
+		data: { id: string } | null;
+		error?: Res["error"];
+	}>,
 	selectThrows: false,
 }));
 
@@ -29,6 +33,7 @@ function makeClient() {
 				const chain = {
 					eq: () => chain,
 					order: () => chain,
+					maybeSingle: () => h.find(),
 					limit: () => {
 						if (h.selectThrows) return Promise.reject(new Error("rede"));
 						return Promise.resolve(h.select);
@@ -69,6 +74,7 @@ import {
 	NOTE_AUTOSAVE_MS,
 	removeNoteById,
 	resetNotesSync,
+	saveImportedNote,
 } from "./notes-sync";
 
 const row = (id: string, over: Record<string, unknown> = {}) => ({
@@ -108,6 +114,7 @@ beforeEach(() => {
 	h.calls = [];
 	h.select = { data: [], error: null };
 	h.selectThrows = false;
+	h.find = () => Promise.resolve({ data: null });
 	h.insert = () => Promise.resolve({ error: null });
 	h.update = () => Promise.resolve({ error: null });
 	h.del = () => Promise.resolve({ error: null });
@@ -287,6 +294,39 @@ describe("createNote", () => {
 		useNotesStore.getState().setCampaign(null);
 		expect(await createNote()).toBeNull();
 		expect(state().notes).toHaveLength(0);
+	});
+});
+
+describe("saveImportedNote", () => {
+	const guide = { id: "guia", title: "O Sino sob a Água", body: "Abertura" };
+
+	it("cria a nota privada e recarrega as notas da campanha", async () => {
+		h.select = { data: [row(guide.id, guide)], error: null };
+		await saveImportedNote("c1", guide);
+		expect(h.calls.find(({ op }) => op === "insert")?.payload).toEqual({
+			...guide,
+			campaign_id: "c1",
+		});
+		expect(state().notes[0]).toMatchObject(guide);
+	});
+
+	it("retentar a importação preserva edições na nota existente", async () => {
+		h.find = async () => ({ data: { id: guide.id } });
+		h.select = { data: [row(guide.id, { body: "Meu preparo" })], error: null };
+		await saveImportedNote("c1", guide);
+		expect(h.calls.some(({ op }) => op === "insert" || op === "update")).toBe(
+			false,
+		);
+		expect(state().notes[0]?.body).toBe("Meu preparo");
+	});
+
+	it("reconhece uma nota já criada por uma tentativa simultânea", async () => {
+		h.insert = async () => {
+			h.find = async () => ({ data: { id: guide.id } });
+			return { error: { code: "23505" } };
+		};
+		await saveImportedNote("c1", guide);
+		expect(h.calls.filter(({ op }) => op === "insert")).toHaveLength(1);
 	});
 });
 

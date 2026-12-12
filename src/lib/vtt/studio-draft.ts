@@ -2,6 +2,7 @@ import type { Database } from "@/lib/database.types";
 import type { DamageType } from "@/lib/store/types";
 import type { SceneDiscoveryDraft } from "./discovery-sync";
 import type { VTTLightSource } from "./light-zones";
+import type { VttNote } from "./notes";
 import type { StudioEnvironment } from "./studio-environment";
 import type { StudioFurniture } from "./studio-furniture";
 import type { StudioSurfaceEffect } from "./studio-surface-effects";
@@ -45,6 +46,7 @@ export type StudioDraft = {
 	water?: StudioWaterBand[];
 	surfaceEffects?: StudioSurfaceEffect[];
 	adventure?: string;
+	guide?: Pick<VttNote, "id" | "title" | "body">;
 	linked?: StudioDraft[];
 	passages?: StudioDraftPassage[];
 	uploaded?: { url: string; width: number; height: number };

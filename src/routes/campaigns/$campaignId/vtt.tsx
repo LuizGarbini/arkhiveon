@@ -88,7 +88,11 @@ import {
 import { useMoveStore } from "@/lib/vtt/move-store";
 import { subscribeMoves } from "@/lib/vtt/move-sync";
 import { useNotesStore } from "@/lib/vtt/notes-store";
-import { flushAllNotes, loadNotes } from "@/lib/vtt/notes-sync";
+import {
+	flushAllNotes,
+	loadNotes,
+	saveImportedNote,
+} from "@/lib/vtt/notes-sync";
 import {
 	MAX_PASSAGE_PARTY,
 	planPassageFormation,
@@ -2708,6 +2712,7 @@ function VTTSession() {
 							createScene(scene, walls, lights, false, play)
 						}
 						onLinkScenes={linkStudioScenes}
+						onSaveGuide={(guide) => saveImportedNote(campaignId, guide)}
 						onClose={closeStudioImport}
 					/>
 				)}

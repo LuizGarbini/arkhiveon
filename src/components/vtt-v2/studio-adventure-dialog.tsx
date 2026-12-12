@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import {
 	createStudioAdventure,
+	STUDIO_ADVENTURE_GUIDE,
 	STUDIO_ADVENTURE_HOOK,
 	STUDIO_ADVENTURE_NAME,
 } from "./studio-adventure";
@@ -93,6 +94,23 @@ export default function StudioAdventureDialog({
 						</li>
 					))}
 				</ol>
+			)}
+			{!testing && (
+				<details className="rounded-xl border border-border/70 bg-card px-4">
+					<summary className="min-h-11 cursor-pointer select-none py-3 text-sm font-medium focus-visible:ring-2 focus-visible:ring-primary">
+						Ler roteiro do mestre
+					</summary>
+					<div className="grid gap-4 pb-4 sm:grid-cols-2">
+						{STUDIO_ADVENTURE_GUIDE.map(({ title, text }) => (
+							<section key={title} className="space-y-1">
+								<h3 className="text-sm font-medium">{title}</h3>
+								<p className="text-sm leading-relaxed text-muted-foreground">
+									{text}
+								</p>
+							</section>
+						))}
+					</div>
+				</details>
 			)}
 			{error && (
 				<p role="alert" className="text-sm text-destructive">
