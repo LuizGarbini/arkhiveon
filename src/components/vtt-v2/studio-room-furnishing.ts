@@ -20,7 +20,7 @@ export const ROOM_FURNISHINGS = {
 	},
 	cryptSanctum: {
 		label: "Santuário funerário",
-		assets: ["altar", "marble-shrine", "pillar", "pillar"],
+		assets: ["altar", "crypt-bell", "marble-shrine", "pillar"],
 	},
 	ossuary: {
 		label: "Ossuário",
@@ -399,6 +399,19 @@ export function furnishStudioRoom(
 		);
 		const freestanding =
 			kind === "table" || kind === "anvil" || kind === "dining";
+		const altar =
+			kind === "crypt-bell" &&
+			[...props, ...map.props].find(
+				({ asset, point }) =>
+					asset === "altar" && room.inside.has(keyOf(tileAt(point, map))),
+			);
+		const altarEdgeScore = ({ cell, side }: (typeof edges)[number]) =>
+			altar
+				? Math.hypot(
+						cell.col + 0.5 - altar.point.x * map.width,
+						cell.row + 0.5 - altar.point.y * map.height,
+					) + (((side + 1) * 90) % 360 === altar.angle ? 0 : 2)
+				: 0;
 		const candidates = freestanding
 			? room.cells
 					.filter((cell) =>
@@ -412,7 +425,9 @@ export function furnishStudioRoom(
 						order: random(),
 					}))
 					.sort((first, second) => first.order - second.order)
-			: edges;
+			: altar
+				? [...edges].sort((a, b) => altarEdgeScore(a) - altarEdgeScore(b))
+				: edges;
 
 		for (const { cell, side } of candidates) {
 			const direction = directions[side];

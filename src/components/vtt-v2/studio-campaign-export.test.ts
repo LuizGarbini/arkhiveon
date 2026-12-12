@@ -380,6 +380,13 @@ it("exporta a cripta gerada com o ossuário, a bruma e a escada de volta", async
 	const draft = storage.save.mock.calls[0][0];
 	expect(draft.linked).toHaveLength(1);
 	const ossuary = draft.linked[0];
+	expect(draft.furniture).toContainEqual(
+		expect.objectContaining({
+			kind: "crypt-bell",
+			point: expect.any(Object),
+			angle: expect.any(Number),
+		}),
+	);
 	expect(draft.ambientLight).toBe("dim");
 	expect(ossuary.ambientLight).toBe("dark");
 	expect(draft.ambiencePreset).toBe("rain");

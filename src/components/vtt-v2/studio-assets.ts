@@ -6,6 +6,7 @@ export const ASSETS = [
 	{ id: "sarcophagus", name: "Sarcófago", collection: "Cripta", size: 2.6 },
 	{ id: "pillar", name: "Pilar quebrado", collection: "Cripta", size: 1.7 },
 	{ id: "altar", name: "Altar de pedra", collection: "Cripta", size: 2 },
+	{ id: "crypt-bell", name: "Sino de bronze", collection: "Cripta", size: 2.2 },
 	{ id: "arch", name: "Arco em ruínas", collection: "Cripta", size: 2.3 },
 	{
 		id: "stone-stair",

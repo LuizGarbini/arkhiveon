@@ -275,6 +275,8 @@ function furnishDungeon(
 		map.props.push(...props);
 		map.effects.push(...effects.map((effect) => ({ ...effect, intensity })));
 		if (purpose === "cryptSanctum") {
+			if (props.some(({ asset }) => asset === "crypt-bell"))
+				map.ambiencePreset = "crypt";
 			map.effects.push({
 				id: ossuary ? "ossuary-mist" : "sanctum-mist",
 				kind: "mist",

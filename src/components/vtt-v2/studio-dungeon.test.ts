@@ -230,10 +230,21 @@ it("modela a capela, as câmaras funerárias e o santuário da cripta para a vis
 				"pillar",
 				"altar",
 				"marble-shrine",
+				"crypt-bell",
 				"sarcophagus",
 				"pew",
 			]),
 		);
+		expect(draft.ambiencePreset).toBe("crypt");
+		const landmark = draft.props.find(({ asset }) => asset === "crypt-bell");
+		const sanctum = draft.roomLabels?.find(
+			({ purpose }) => purpose === "cryptSanctum",
+		);
+		if (!landmark || !sanctum) throw Error("Santuário sem sino");
+		const room = findStudioRoom(draft, tileAt(sanctum.point, draft));
+		const key = keyOf(tileAt(landmark.point, draft));
+		expect(room?.inside.has(key)).toBe(true);
+		expect(room?.entrances.has(key)).toBe(false);
 		expect(
 			new Set(
 				draft.effects

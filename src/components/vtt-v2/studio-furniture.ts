@@ -108,7 +108,10 @@ export const DINING_CANDLES = [
 ] as const;
 
 const models: Record<
-	Exclude<StudioFurnitureKind, "boat" | "slate-roof" | "stone-bridge">,
+	Exclude<
+		StudioFurnitureKind,
+		"boat" | "crypt-bell" | "slate-roof" | "stone-bridge"
+	>,
 	Part[]
 > = {
 	bookcase: [
@@ -548,6 +551,7 @@ export function mountStudioFurniture(
 	const staticItems = items.filter(
 		(item): item is StudioFurniture & { kind: keyof typeof models } =>
 			item.kind !== "boat" &&
+			item.kind !== "crypt-bell" &&
 			item.kind !== "slate-roof" &&
 			item.kind !== "stone-bridge",
 	);

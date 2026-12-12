@@ -48,6 +48,7 @@ import {
 	studioFloorBounds,
 	studioOverviewHeight,
 } from "./studio-camera-overview";
+import { mountStudioMapBells } from "./studio-crypt-bell";
 import { mountCryptEnvironment } from "./studio-crypt-environment";
 import type { StudioDiscoveryMarker } from "./studio-discovery";
 import { createStudioDoorPicker } from "./studio-door-picker";
@@ -361,6 +362,12 @@ function mountBoard(
 	const furniture = table.furniture?.length
 		? mountStudioFurniture(scene, table.furniture, project, scale)
 		: null;
+	const bells = mountStudioMapBells(
+		scene,
+		table.furniture ?? [],
+		project,
+		scale,
+	);
 	const arcaneCores = table.furniture?.length
 		? mountStudioArcaneCores(scene, table.furniture, project, scale)
 		: null;
@@ -903,6 +910,7 @@ function mountBoard(
 		if (sceneLights.setView(animationView, controls.target))
 			renderer.shadowMap.needsUpdate = true;
 		hearths?.setView(animationView);
+		bells?.setView(animationView);
 		water?.setView(animationView);
 		boats?.setView(animationView);
 		surfaceEffects?.setView(animationView);
@@ -969,7 +977,9 @@ function mountBoard(
 			if (progress === 1) discoveryMotion = null;
 		}
 		if (!reducedMotion) {
-			environment?.update(time / 1000, Date.now() / 1000);
+			const wallTime = Date.now() / 1000;
+			environment?.update(time / 1000, wallTime);
+			bells?.tick(wallTime);
 			arcaneCores?.tick(time / 1000);
 			atmosphere?.update(time / 1000, renderer.getPixelRatio());
 			water?.tick(time / 1000);
@@ -1021,6 +1031,7 @@ function mountBoard(
 			surfaceEffects?.animating ||
 			lavaGlow?.animating ||
 			hearths?.animating ||
+			bells?.animating ||
 			studioAreas.animating ||
 			vitals.animating ||
 			sceneLights.animating ||
@@ -2041,6 +2052,7 @@ function mountBoard(
 			windowLight?.dispose();
 			water?.dispose();
 			hearths?.dispose();
+			bells?.dispose();
 			fire.dispose();
 			vitals.dispose();
 			areaImpacts.dispose();
