@@ -61,6 +61,11 @@ export function useVTTScenePassages(
 	const tokens = useVTTStore((state) => state.tokens);
 	const selected = useVTTStore((state) => state.selectedTokenIds);
 	const enabled = Boolean(activate);
+	const passageRequest = useVTTStore((state) =>
+		enabled && state.activeSceneId === scene.id
+			? state.activePings.find(({ kind }) => kind === "passage")
+			: undefined,
+	);
 	const destinations = useMemo(
 		() =>
 			scenes.filter(
@@ -262,6 +267,23 @@ export function useVTTScenePassages(
 		}, "Não foi possível remover a passagem.");
 	}
 
+	function reviewPassageRequest() {
+		if (!passageRequest) return;
+		focusPoint?.(passageRequest);
+		const distance = ({ x_ratio, y_ratio }: Passage) =>
+			Math.hypot(
+				x_ratio * width - passageRequest.x,
+				y_ratio * height - passageRequest.y,
+			);
+		const nearest = passages?.reduce<Passage | undefined>(
+			(best, passage) =>
+				!best || distance(passage) < distance(best) ? passage : best,
+			undefined,
+		);
+		if (nearest && distance(nearest) <= scene.gridSize)
+			open({ kind: "visit", passage: nearest });
+	}
+
 	const choice =
 		panel?.kind === "visit" || panel?.kind === "remove"
 			? panel.passage
@@ -293,6 +315,18 @@ export function useVTTScenePassages(
 						onClick={() => open({ kind: "list" })}
 					>
 						Passagens
+					</Button>
+				)}
+				{!isPlacing && passageRequest && (
+					<Button
+						type="button"
+						variant="outline"
+						size="touch"
+						className="bg-card"
+						title={passageRequest.userName}
+						onClick={reviewPassageRequest}
+					>
+						Revisar pedido de passagem
 					</Button>
 				)}
 			</div>

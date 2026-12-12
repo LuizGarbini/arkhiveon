@@ -1,4 +1,5 @@
 import {
+	DoorOpen,
 	Focus,
 	Footprints,
 	LifeBuoy,
@@ -18,6 +19,7 @@ export const PING_KIND_ICON: Record<
 	danger: TriangleAlert,
 	going: Footprints,
 	help: LifeBuoy,
+	passage: DoorOpen,
 	highlight: Focus,
 	focus: Megaphone,
 };
@@ -27,6 +29,7 @@ export const PING_KIND_TEXT_CLASS: Record<PingKind, string> = {
 	danger: "text-red-400",
 	going: "text-emerald-400",
 	help: "text-amber-400",
+	passage: "text-primary",
 	highlight: "text-primary",
 	focus: "text-yellow-300",
 };

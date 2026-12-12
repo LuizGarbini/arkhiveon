@@ -9,6 +9,7 @@ export type PingKind =
 	| "danger"
 	| "going"
 	| "help"
+	| "passage"
 	| "highlight"
 	| "focus";
 
@@ -53,6 +54,13 @@ export const PING_KINDS: readonly PingKindInfo[] = [
 		hint: "Preciso de ajuda aqui",
 		gmOnly: false,
 		ttlMs: 3500,
+	},
+	{
+		id: "passage",
+		label: "Pedir passagem",
+		hint: "Marque a entrada que você quer atravessar para o mestre revisar.",
+		gmOnly: false,
+		ttlMs: 8000,
 	},
 	{
 		id: "highlight",

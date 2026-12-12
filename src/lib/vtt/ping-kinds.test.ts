@@ -27,6 +27,7 @@ describe("tipos de ping", () => {
 			"danger",
 			"going",
 			"help",
+			"passage",
 			"highlight",
 			"focus",
 		]);
@@ -67,7 +68,14 @@ describe("pingKindsFor: o que cada um pode escolher", () => {
 	it("o jogador não vê 'Todos aqui' (é do mestre)", () => {
 		const ids = pingKindsFor(false).map((k) => k.id);
 		expect(ids).not.toContain("focus");
-		expect(ids).toEqual(["attention", "danger", "going", "help", "highlight"]);
+		expect(ids).toEqual([
+			"attention",
+			"danger",
+			"going",
+			"help",
+			"passage",
+			"highlight",
+		]);
 	});
 
 	it("o mestre e o co-mestre veem todos, 'Todos aqui' por último", () => {
@@ -77,6 +85,7 @@ describe("pingKindsFor: o que cada um pode escolher", () => {
 			"danger",
 			"going",
 			"help",
+			"passage",
 			"highlight",
 			"focus",
 		]);
@@ -112,6 +121,7 @@ describe("allowedPingKind: a trava por baixo da interface", () => {
 			"danger",
 			"going",
 			"help",
+			"passage",
 			"highlight",
 		] as const) {
 			expect(allowedPingKind(id, false)).toBe(id);

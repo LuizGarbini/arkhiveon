@@ -1180,6 +1180,40 @@ it("publica pings da vista 3D e só destaca miniaturas visíveis", async () => {
 	expect(useVTTStore.getState().selectedTokenIds).toEqual([]);
 });
 
+it("deixa um jogador pedir passagem no tabuleiro sem publicar outra cena", async () => {
+	useVTTStore.setState({
+		activeTool: "ping",
+		activeSceneId: scene.id,
+		pingKind: "passage",
+		isGM: false,
+		tokens: [token],
+	});
+	const broadcast = vi.fn();
+	const activate = vi.fn();
+	render(
+		<VTTScene3D
+			scene={scene}
+			userId="player"
+			authorName="Ana"
+			avatars={new Map()}
+			characterOwners={[]}
+			onUpdateToken={vi.fn()}
+			onBroadcastMove={vi.fn()}
+			onBroadcastTemplate={vi.fn()}
+			onBroadcastPing={broadcast}
+			onActivateScene={activate}
+		/>,
+	);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Célula de destino" }),
+	);
+	expect(broadcast).toHaveBeenCalledWith(
+		expect.objectContaining({ kind: "passage", x: 425, y: 125 }),
+	);
+	expect(activate).not.toHaveBeenCalled();
+	expect(screen.queryByRole("button", { name: "Passagens" })).toBeNull();
+});
+
 it("fixa a medição arrastada em 3D, publica mudanças e desenha réguas de outros jogadores", async () => {
 	useVTTStore.setState({
 		activeTool: "ruler",

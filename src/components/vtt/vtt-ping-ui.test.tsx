@@ -39,13 +39,14 @@ describe("painel da ferramenta Ping", () => {
 		expect(render(<VTTPingControls />).container.textContent).toBe("");
 	});
 
-	it("o jogador escolhe entre 5 tipos (sem 'Todos aqui')", () => {
+	it("o jogador escolhe entre 6 tipos (sem 'Todos aqui')", () => {
 		render(<VTTPingControls />);
 		expect(names()).toEqual([
 			"Atenção",
 			"Perigo",
 			"A caminho",
 			"Ajuda",
+			"Pedir passagem",
 			"Destacar",
 		]);
 	});

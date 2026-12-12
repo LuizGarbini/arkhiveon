@@ -25,6 +25,8 @@ export function pingTone(kind: PingKind = DEFAULT_PING_KIND): {
 			return { from: 660, to: 880 };
 		case "help":
 			return { from: 740, to: 740 };
+		case "passage":
+			return { from: 440, to: 660 };
 		case "highlight":
 			return { from: 988, to: 1319 };
 		case "focus":

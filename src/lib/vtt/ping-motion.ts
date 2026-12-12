@@ -20,6 +20,7 @@ const ACCENT: Record<PingKind, number | null> = {
 	danger: 0xef4444,
 	going: 0x22c55e,
 	help: 0xf59e0b,
+	passage: null,
 	highlight: null,
 	focus: 0xfacc15,
 };
@@ -41,6 +42,7 @@ const WAVES: Record<PingKind, WaveSpec> = {
 	danger: { count: 2, period: 260, travel: 46, base: 14 },
 	going: { count: 2, period: 760, travel: 26, base: 16 },
 	help: { count: 2, period: 520, travel: 44, base: 16 },
+	passage: { count: 2, period: 930, travel: 32, base: 16 },
 	highlight: { count: 1, period: 700, travel: 6, base: 4 },
 	focus: { count: 3, period: 640, travel: 72, base: 22 },
 };

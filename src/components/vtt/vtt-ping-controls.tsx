@@ -12,7 +12,7 @@ import { PING_KIND_ICON, PING_KIND_TEXT_CLASS } from "./ping-kind-ui";
 
 /**
  * Painel da ferramenta Ping: escolhe o tipo do próximo ping (atenção, perigo, a
- * caminho, ajuda, destacar personagem e, só para o mestre, "Todos aqui", que leva a
+ * caminho, ajuda, pedir passagem, destacar personagem e, só para o mestre, "Todos aqui", que leva a
  * câmera de todos). Mostra também os atalhos: Alt + clique usa o tipo escolhido e
  * Ctrl + apertar e arrastar no mapa abre a roda com todos os tipos.
  */
@@ -57,7 +57,10 @@ export function VTTPingControls({ in3D = false }: { in3D?: boolean }) {
 				</p>
 			}
 		>
-			<VTTSegmented legend="Tipo do ping" className="max-sm:w-full">
+			<VTTSegmented
+				legend="Tipo do ping"
+				className="max-sm:w-full max-sm:flex-wrap"
+			>
 				{kinds.map((info) => {
 					const Icon = PING_KIND_ICON[info.id];
 					return (

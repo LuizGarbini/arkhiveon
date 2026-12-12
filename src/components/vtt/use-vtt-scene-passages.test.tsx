@@ -116,6 +116,7 @@ afterEach(() => {
 	cleanup();
 	useVTTStore.getState().setSelectedTokenIds([]);
 	useVTTStore.getState().setTokens([]);
+	useVTTStore.setState({ activePings: [] });
 	vi.clearAllMocks();
 });
 
@@ -297,6 +298,34 @@ it("busca nomes com acentos e localiza uma entrada sem mudar a cena", async () =
 	expect(activate).not.toHaveBeenCalled();
 	expect(useVTTStore.getState().activeSceneId).toBe(exterior.id);
 	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+it("leva o mestre ao pedido de um jogador e pede confirmação para usar a passagem próxima", async () => {
+	const activate = vi.fn();
+	const focus = vi.fn();
+	render(<PassageBoard activate={activate} focus={focus} />);
+	act(() => {
+		useVTTStore.getState().addPing({
+			x: 515,
+			y: 525,
+			userId: "player-request",
+			userName: "Batedora",
+			color: "#ffffff",
+			timestamp: Date.now(),
+			kind: "passage",
+		});
+	});
+	await screen.findByRole("button", { name: "Entrar na taverna 500,520" });
+	fireEvent.click(
+		screen.getByRole("button", { name: "Revisar pedido de passagem" }),
+	);
+	expect(focus).toHaveBeenCalledWith(
+		expect.objectContaining({ x: 515, y: 525 }),
+	);
+	expect(
+		await screen.findByRole("dialog", { name: "Entrar na taverna" }),
+	).toBeTruthy();
+	expect(activate).not.toHaveBeenCalled();
 });
 
 it("salva a entrada em coordenadas proporcionais ao mapa", async () => {

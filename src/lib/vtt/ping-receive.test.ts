@@ -86,7 +86,14 @@ describe("ping do mestre (leva a câmera)", () => {
 
 describe("pings comuns passam sem checar papel e nunca levam a câmera", () => {
 	it("cada tipo comum chega como veio, sem puxar a câmera", () => {
-		for (const kind of ["attention", "danger", "going", "help", "highlight"]) {
+		for (const kind of [
+			"attention",
+			"danger",
+			"going",
+			"help",
+			"passage",
+			"highlight",
+		]) {
 			const accepted = acceptIncomingPing(
 				{ ...focus({ userId: "jogador", kind }), tokenId: "t" },
 				{},
@@ -272,7 +279,7 @@ describe("Atenção do mestre leva a câmera só fora da tela", () => {
 	});
 
 	it("perigo, a caminho, ajuda e destacar do mestre não levam, mesmo fora da tela", () => {
-		for (const kind of ["danger", "going", "help", "highlight"]) {
+		for (const kind of ["danger", "going", "help", "passage", "highlight"]) {
 			expect(
 				acceptIncomingPing(focus({ kind }), gm, offScreen)?.pullTo,
 			).toBeNull();
