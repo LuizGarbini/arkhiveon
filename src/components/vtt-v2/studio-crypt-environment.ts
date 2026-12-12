@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import { hitTestWall, type WallPoint } from "@/lib/vtt/walls";
 import { harborRandom } from "./harbor-layout";
 import { glowTexture } from "./harbor-materials";
+import { mountStudioCryptBell } from "./studio-crypt-bell";
 import { STUDIO_DISCOVERIES } from "./studio-discovery";
 import { studioInteriorGrain } from "./studio-interior-textures";
 import { studioStoneSurface } from "./studio-stone-material";
@@ -716,7 +717,10 @@ export function mountCryptEnvironment(
 		);
 	}
 
-	const altar = feature(21.25, 8, Math.PI / 2);
+	const altar = feature(21.25, 8, -Math.PI / 2);
+	altar.name = "crypt-sanctuary";
+	const bell = mountStudioCryptBell(altar, cellSize);
+	resources.push(bell);
 	mesh(
 		altar,
 		bevel,
@@ -1038,6 +1042,7 @@ export function mountCryptEnvironment(
 				Math.sin(progress * Math.PI) * 0.036 * cellSize;
 		},
 		update(time: number) {
+			accent.intensity = 4.6 + bell.update(time);
 			for (const { visual, glow, light, pool, size } of flames) {
 				const pose = visual?.update(time);
 				const heat = pose?.heat ?? 0;
