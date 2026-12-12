@@ -14,6 +14,8 @@ const graphics = vi.hoisted(() => ({
 	disposals: 0,
 	fail: false,
 	imageError: undefined as (() => void) | undefined,
+	zoom: 0,
+	frame: undefined as FrameRequestCallback | undefined,
 }));
 
 vi.mock("three", async (importOriginal) => {
@@ -24,7 +26,9 @@ vi.mock("three", async (importOriginal) => {
 			domElement = document.createElement("canvas");
 			shadowMap = {};
 			getPixelRatio = () => 1;
-			render() {}
+			render(_scene: unknown, camera: { zoom: number }) {
+				graphics.zoom = camera.zoom;
+			}
 			dispose() {
 				graphics.disposals++;
 			}
@@ -65,6 +69,8 @@ beforeEach(() => {
 	graphics.attempts = graphics.disposals = 0;
 	graphics.fail = false;
 	graphics.imageError = undefined;
+	graphics.zoom = 0;
+	graphics.frame = undefined;
 	const observe = class {
 		observe() {}
 		disconnect() {}
@@ -74,7 +80,10 @@ beforeEach(() => {
 	vi.stubGlobal("matchMedia", () => ({ matches: false }));
 	vi.stubGlobal(
 		"requestAnimationFrame",
-		vi.fn(() => 1),
+		vi.fn((frame: FrameRequestCallback) => {
+			graphics.frame = frame;
+			return 1;
+		}),
 	);
 	vi.stubGlobal("cancelAnimationFrame", vi.fn());
 	vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
@@ -153,4 +162,91 @@ it("reabre o 3D ao mudar de cena depois que a imagem de um mapa falha", () => {
 	act(() => previousImageError?.());
 	expect(screen.queryByRole("alert")).toBeNull();
 	expect(graphics.disposals).toBe(1);
+});
+
+function mockTouchCanvas() {
+	const canvas = screen.getByRole("img", { name: /Mapa 3D/ });
+	const captures = new Set<number>();
+	Object.assign(canvas, {
+		setPointerCapture: (id: number) => captures.add(id),
+		releasePointerCapture: (id: number) => captures.delete(id),
+		hasPointerCapture: (id: number) => captures.has(id),
+		getBoundingClientRect: () => new DOMRect(0, 0, 480, 320),
+	});
+	Object.defineProperty(canvas, "clientHeight", { value: 320 });
+	return canvas;
+}
+
+function touch(target: HTMLElement, type: string, id: number, x: number) {
+	const event = new MouseEvent(type, {
+		clientX: x,
+		clientY: 160,
+		button: 0,
+		bubbles: true,
+		cancelable: true,
+	});
+	Object.defineProperties(event, {
+		pointerId: { value: id },
+		pointerType: { value: "touch" },
+		isPrimary: { value: id === 1 },
+	});
+	fireEvent(target, event);
+}
+
+it("permite usar pinça durante a seleção de grupo sem confirmar a caixa", () => {
+	const onMarquee = vi.fn();
+	const onPoint = vi.fn();
+	render(
+		<StudioTable3D
+			scene={scene}
+			cue={null}
+			selected=""
+			marqueeMode
+			onMarquee={onMarquee}
+			onPoint={onPoint}
+		/>,
+	);
+	const canvas = mockTouchCanvas();
+	act(() => graphics.frame?.(performance.now()));
+	const initialZoom = graphics.zoom;
+	touch(canvas, "pointerdown", 1, 160);
+	touch(canvas, "pointermove", 1, 140);
+	touch(canvas, "pointerdown", 2, 250);
+	touch(canvas, "pointermove", 2, 320);
+	act(() => graphics.frame?.(performance.now()));
+	expect(graphics.zoom).toBeGreaterThan(initialZoom);
+	touch(canvas, "pointerup", 1, 140);
+	touch(canvas, "pointerup", 2, 320);
+	expect(onMarquee).not.toHaveBeenCalled();
+	expect(onPoint).not.toHaveBeenCalled();
+
+	touch(canvas, "pointerdown", 1, 140);
+	touch(canvas, "pointermove", 1, 220);
+	touch(canvas, "pointerup", 1, 220);
+	expect(onMarquee).toHaveBeenCalledExactlyOnceWith([]);
+});
+
+it("cancela só a medida em andamento ao começar a pinça e aceita o próximo toque", () => {
+	const onMeasurePointer = vi.fn();
+	render(
+		<StudioTable3D
+			scene={scene}
+			cue={null}
+			selected=""
+			onMeasurePointer={onMeasurePointer}
+		/>,
+	);
+	const canvas = mockTouchCanvas();
+	touch(canvas, "pointerdown", 1, 160);
+	touch(canvas, "pointerdown", 2, 250);
+	touch(canvas, "pointerup", 2, 250);
+	touch(canvas, "pointerup", 1, 160);
+	touch(canvas, "pointerdown", 1, 160);
+	touch(canvas, "pointerup", 1, 160);
+	expect(onMeasurePointer.mock.calls.map(([phase]) => phase)).toEqual([
+		"down",
+		"cancel",
+		"down",
+		"up",
+	]);
 });

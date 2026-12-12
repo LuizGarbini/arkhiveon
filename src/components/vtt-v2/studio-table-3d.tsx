@@ -890,6 +890,12 @@ function mountBoard(
 		const previousFocus = previous?.focusTurn;
 		const nextFocus = state.focusTurn;
 		if (
+			Boolean(previous?.onMeasurePointer) !== Boolean(state.onMeasurePointer)
+		) {
+			down = null;
+			measuringPointer = null;
+		}
+		if (
 			marquee &&
 			(!state.onMarquee || previous?.marqueeMode !== state.marqueeMode)
 		) {
@@ -964,11 +970,12 @@ function mountBoard(
 			: pan
 				? THREE.MOUSE.PAN
 				: THREE.MOUSE.ROTATE;
-		controls.touches.ONE = state.onMeasurePointer
-			? null
-			: pan
-				? THREE.TOUCH.PAN
-				: THREE.TOUCH.ROTATE;
+		controls.touches.ONE =
+			state.onMeasurePointer || (state.onMarquee && state.marqueeMode)
+				? null
+				: pan
+					? THREE.TOUCH.PAN
+					: THREE.TOUCH.ROTATE;
 		const oldCue = previous?.cue;
 		const discoveryTarget = state.discoveryOpen ? 1 : 0;
 		if (environment && discoveryPoseChanged) {
@@ -1310,13 +1317,14 @@ function mountBoard(
 	}
 	const ray = new THREE.Raycaster();
 	const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-	let down: { x: number; y: number } | null = null;
+	let down: { pointerId: number; x: number; y: number } | null = null;
 	let measuringPointer: number | null = null;
 	let marquee: {
 		pointerId: number;
 		x: number;
 		y: number;
 		moved: boolean;
+		ownsCapture: boolean;
 	} | null = null;
 
 	function stopMarquee() {
@@ -1324,10 +1332,12 @@ function mountBoard(
 		if (!press) return;
 		marquee = null;
 		marqueeBox.hidden = true;
-		controls.enabled = true;
-		const canvas = renderer.domElement;
-		if (canvas.hasPointerCapture(press.pointerId))
-			canvas.releasePointerCapture(press.pointerId);
+		if (press.ownsCapture) {
+			controls.enabled = true;
+			const canvas = renderer.domElement;
+			if (canvas.hasPointerCapture(press.pointerId))
+				canvas.releasePointerCapture(press.pointerId);
+		}
 	}
 
 	function marqueeRect(event: PointerEvent, press: { x: number; y: number }) {
@@ -1368,7 +1378,7 @@ function mountBoard(
 		if (!event.isPrimary) {
 			stopMarquee();
 			down = null;
-			if (measuringPointer !== null) pointerCancel(event);
+			cancelMeasurement(event);
 			return;
 		}
 		if (current?.onMeasurePointer && event.button === 0) {
@@ -1378,16 +1388,21 @@ function mountBoard(
 			return;
 		}
 		if (!current?.panMode && event.button === 0) {
-			down = { x: event.clientX, y: event.clientY };
+			down = { pointerId: event.pointerId, x: event.clientX, y: event.clientY };
 			current?.onHover?.(null);
 			if (
 				current?.onMarquee &&
 				(current.marqueeMode ||
 					(event.pointerType === "mouse" && event.shiftKey))
 			) {
-				marquee = { pointerId: event.pointerId, ...down, moved: false };
-				controls.enabled = false;
-				renderer.domElement.setPointerCapture(event.pointerId);
+				// OrbitControls acompanha o primeiro dedo, mesmo sem ação de câmera
+				// de um dedo, para poder iniciar a pinça assim que chegar o segundo.
+				const ownsCapture = event.pointerType !== "touch";
+				marquee = { ...down, moved: false, ownsCapture };
+				if (ownsCapture) {
+					controls.enabled = false;
+					renderer.domElement.setPointerCapture(event.pointerId);
+				}
 			}
 		}
 	}
@@ -1443,11 +1458,16 @@ function mountBoard(
 	function pointerLeave() {
 		current?.onHover?.(null);
 	}
-	function pointerCancel(event: PointerEvent) {
-		if (marquee?.pointerId === event.pointerId) stopMarquee();
-		down = null;
+	function cancelMeasurement(event: PointerEvent) {
+		if (measuringPointer === null) return;
 		measuringPointer = null;
 		current?.onMeasurePointer?.("cancel", null, event);
+	}
+
+	function pointerCancel(event: PointerEvent) {
+		if (marquee?.pointerId === event.pointerId) stopMarquee();
+		if (down?.pointerId === event.pointerId) down = null;
+		if (measuringPointer === event.pointerId) cancelMeasurement(event);
 	}
 
 	function cancelMarqueeOnEscape(event: KeyboardEvent) {
@@ -1458,7 +1478,7 @@ function mountBoard(
 	}
 
 	function lostPointerCapture(event: PointerEvent) {
-		if (marquee?.pointerId === event.pointerId) pointerCancel(event);
+		pointerCancel(event);
 	}
 
 	function pointerUp(event: PointerEvent) {
@@ -1480,14 +1500,14 @@ function mountBoard(
 			}
 			return;
 		}
-		measuringPointer = null;
+		if (down?.pointerId !== event.pointerId) return;
 		const start = down;
 		down = null;
 		if (
 			!current ||
 			current.panMode ||
-			!start ||
 			!event.isPrimary ||
+			event.button !== 0 ||
 			Math.hypot(start.x - event.clientX, start.y - event.clientY) > 5
 		)
 			return;
