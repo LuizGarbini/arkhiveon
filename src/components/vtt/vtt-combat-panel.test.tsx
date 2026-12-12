@@ -49,6 +49,14 @@ const db = vi.hoisted(() => ({
 		combat_turn_id?: string | null;
 	},
 	onStatus: null as null | ((status: string) => void),
+	onCombatant: null as
+		| null
+		| ((payload: { eventType: string; new: CombatRow }) => void),
+	onTurn: null as
+		| null
+		| ((payload: {
+				new: { combat_round: number; combat_turn_id: string };
+		  }) => void),
 	deferRealtime: false,
 	gate: null as null | Promise<void>,
 }));
@@ -88,11 +96,12 @@ vi.mock("@/lib/supabase", () => ({
 					select: () => ({
 						eq: async () => {
 							db.selects += 1;
-							if (db.gate) await db.gate;
-							return {
+							const snapshot = {
 								data: db.combatantError ? null : db.combatants,
 								error: db.combatantError,
 							};
+							if (db.gate) await db.gate;
+							return snapshot;
 						},
 					}),
 					insert: (rows: { id: string }[]) => ({
@@ -146,8 +155,7 @@ vi.mock("@/lib/supabase", () => ({
 					eq: () => ({
 						maybeSingle: async () => {
 							db.selects += 1;
-							if (db.gate) await db.gate;
-							return {
+							const snapshot = {
 								data: db.sceneError
 									? null
 									: {
@@ -156,6 +164,8 @@ vi.mock("@/lib/supabase", () => ({
 										},
 								error: db.sceneError,
 							};
+							if (db.gate) await db.gate;
+							return snapshot;
 						},
 					}),
 				}),
@@ -189,7 +199,16 @@ vi.mock("@/lib/supabase", () => ({
 		},
 		channel: () => {
 			const channel = {
-				on: () => channel,
+				on: (
+					_kind: string,
+					{ table }: { table?: string },
+					callback: NonNullable<typeof db.onTurn | typeof db.onCombatant>,
+				) => {
+					if (table === "vtt_scenes") db.onTurn = callback as typeof db.onTurn;
+					if (table === "vtt_combatants")
+						db.onCombatant = callback as typeof db.onCombatant;
+					return channel;
+				},
 				subscribe: (cb?: (status: string) => void) => {
 					db.onStatus = cb ?? null;
 					if (!db.deferRealtime) cb?.("SUBSCRIBED");
@@ -276,6 +295,8 @@ function resetDb() {
 	db.selects = 0;
 	db.lastScenePatch = null;
 	db.onStatus = null;
+	db.onCombatant = null;
+	db.onTurn = null;
 	db.deferRealtime = false;
 	db.gate = null;
 }
@@ -830,6 +851,66 @@ describe("painel de combate", () => {
 		});
 		await waitFor(() => expect(db.selects).toBeGreaterThan(before));
 		expect(await screen.findByText("Nix")).toBeTruthy();
+	});
+
+	it("preserva a vez e a ordem recebidas enquanto a leitura da reconexão está em andamento", async () => {
+		const lia = row("c-lia", "tok-lia", 18, 10, 0);
+		const nix = row("c-nix", "tok-nix", 4, 10, 1);
+		db.combatants = [lia, nix];
+		db.round = 1;
+		db.turnId = lia.id;
+		useVTTStore.setState({
+			isGM: false,
+			tokens: [
+				token({ id: lia.token_id, name: "Lia" }),
+				token({ id: nix.token_id, name: "Nix" }),
+			],
+		});
+		render(<VTTCombatPanel />);
+		await waitFor(() => expect(db.selects).toBe(4));
+		await waitFor(() => expect(useCombatStore.getState().turnId).toBe(lia.id));
+
+		let release = () => {};
+		db.gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		act(() => {
+			db.onStatus?.("CHANNEL_ERROR");
+			db.onStatus?.("SUBSCRIBED");
+		});
+		await waitFor(() => expect(db.selects).toBe(6));
+		const fasterNix = { ...nix, initiative: 20 };
+		db.combatants = [lia, fasterNix];
+		db.round = 2;
+		db.turnId = nix.id;
+		act(() => {
+			db.onCombatant?.({ eventType: "UPDATE", new: fasterNix });
+			db.onTurn?.({ new: { combat_round: 2, combat_turn_id: nix.id } });
+		});
+		expect(useCombatStore.getState()).toMatchObject({
+			turnId: nix.id,
+			round: 2,
+		});
+		expect(
+			useCombatStore.getState().combatants.find(({ id }) => id === nix.id)
+				?.initiative,
+		).toBe(20);
+
+		const snapshots: [string | null, number | null | undefined][] = [];
+		const stop = useCombatStore.subscribe((state) => {
+			snapshots.push([
+				state.turnId,
+				state.combatants.find(({ id }) => id === nix.id)?.initiative,
+			]);
+		});
+		try {
+			db.gate = null;
+			await act(async () => release());
+			expect(db.selects).toBe(8);
+			expect(snapshots).toEqual([[nix.id, 20]]);
+		} finally {
+			stop();
+		}
 	});
 
 	it("no celular o combate abre na folha de baixo", async () => {

@@ -68,10 +68,10 @@ function turnFrom(value: unknown): {
 
 /** Busca a fila e a vez. Não zera a cena: quem chama é que prepara o loading. */
 export async function loadCombat(sceneId: string): Promise<void> {
+	const started = useCombatStore.getState();
+	if (started.sceneId !== sceneId || started.busy) return;
 	const requestId = ++loadRequest;
 	const client = getSupabase();
-	const started = useCombatStore.getState();
-	if (started.sceneId !== sceneId) return;
 	if (!client) {
 		started.setStatus("error");
 		return;
@@ -99,7 +99,16 @@ export async function loadCombat(sceneId: string): Promise<void> {
 			: sceneWithMovement;
 		if (requestId !== loadRequest) return;
 		const now = useCombatStore.getState();
-		if (now.sceneId !== sceneId || now.busy) return;
+		// Um evento ao vivo ou uma gravação local pode ter chegado durante a leitura.
+		if (
+			now.sceneId !== sceneId ||
+			now.busy ||
+			now.combatants !== started.combatants ||
+			now.round !== started.round ||
+			now.turnId !== started.turnId ||
+			now.combatId !== started.combatId
+		)
+			return;
 		if (
 			isMissingCombatTable(combatantsRes.error) ||
 			isMissingCombatTable(sceneRes.error)
