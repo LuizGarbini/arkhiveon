@@ -76,6 +76,31 @@ function carvePassage(tiles: Tiles, a: Room, b: Room) {
 	}
 }
 
+function carveRoom(
+	tiles: Tiles,
+	{ center, left, right, top, bottom }: Room,
+	shape: "rectangular" | "chamfered" | "recessed",
+	corner: number,
+) {
+	// Preserve a three-cell cross through the center. Doors, stairs and the
+	// spawn point use those axes, regardless of the outer shape.
+	for (let row = top; row <= bottom; row++) {
+		for (let col = left; col <= right; col++) {
+			const nearAxis =
+				Math.abs(col - center.col) < 2 || Math.abs(row - center.row) < 2;
+			const edgeX = Math.min(col - left, right - col);
+			const edgeY = Math.min(row - top, bottom - row);
+			const cornerX = corner % 2 === 0 ? col - left : right - col;
+			const cornerY = corner < 2 ? row - top : bottom - row;
+			const cut =
+				shape === "chamfered"
+					? edgeX + edgeY < 2
+					: shape === "recessed" && cornerX < 2 && cornerY < 2;
+			if (nearAxis || !cut) tiles[`${col},${row}`] = "floor";
+		}
+	}
+}
+
 export function createDungeonDraft(
 	theme: DungeonTheme,
 	count: DungeonRoomCount,
@@ -290,11 +315,16 @@ function createStoneDungeon(
 			bottom: center.row + 2 + range(3),
 		};
 	});
+	const goal = farthestRoom(rooms.length, connections);
 	const tiles: Tiles = {};
-	for (const { left, right, top, bottom } of rooms) {
-		for (let row = top; row <= bottom; row++)
-			for (let col = left; col <= right; col++)
-				tiles[`${col},${row}`] = "floor";
+	for (const [index, room] of rooms.entries()) {
+		const shape =
+			index === goal
+				? "chamfered"
+				: index === 0 || range(3) === 0
+					? "rectangular"
+					: "recessed";
+		carveRoom(tiles, room, shape, range(4));
 	}
 	for (const [a, b] of connections) carvePassage(tiles, rooms[a], rooms[b]);
 
@@ -320,7 +350,6 @@ function createStoneDungeon(
 		layers: defaultLayers,
 		token: centerOf(entry.col, entry.row),
 	};
-	const goal = farthestRoom(rooms.length, connections);
 	const { col, row } = rooms[goal].center;
 	if (ossuary) {
 		map.effects.push({

@@ -13,6 +13,8 @@ import { studioFurnitureItems } from "./studio-furniture-layout";
 import { prepareStudioGeneratedPlay } from "./studio-generated-play";
 import { type Cell, isStudioRoomFloor, tileAt } from "./studio-model";
 
+import { findStudioRoom } from "./studio-room-furnishing";
+
 const directions = [
 	[1, 0],
 	[-1, 0],
@@ -33,6 +35,32 @@ it("reproduz uma planta pela mesma semente e varia geometria e decoração", () 
 		]);
 	expect(floorPlan(keep.tiles)).toEqual(floorPlan(draft.tiles));
 	expect(keep.props).not.toEqual(draft.props);
+});
+
+it("gera uma câmara chanfrada e salas com recuos que ainda podem ser mobiliadas", () => {
+	const map = createDungeonDraft("crypt", 8, 159, "loop");
+	const visited = new Set<string>();
+	const cuts: number[] = [];
+	for (const [key, tile] of Object.entries(map.tiles)) {
+		if (!isStudioRoomFloor(tile) || visited.has(key)) continue;
+		const [col, row] = key.split(",").map(Number);
+		const room = findStudioRoom(map, { col, row });
+		if (!room) continue;
+		for (const cell of room.cells) visited.add(keyOf(cell));
+		const boxArea = (room.right - room.left + 1) * (room.bottom - room.top + 1);
+		cuts.push(boxArea - room.cells.length);
+		if (cuts.at(-1)) {
+			expect(room.entrances.size).toBeGreaterThan(0);
+			expect(
+				map.props.some(({ point }) =>
+					room.inside.has(keyOf(tileAt(point, map))),
+				),
+			).toBe(true);
+		}
+	}
+	expect(cuts).toHaveLength(8);
+	expect(cuts).toEqual(expect.arrayContaining([0, 4]));
+	expect(Math.max(...cuts)).toBeGreaterThan(4);
 });
 
 it.each(["exploration", "linear", "loop"] as const)(
