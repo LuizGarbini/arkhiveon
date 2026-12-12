@@ -66,10 +66,11 @@ export default defineConfig(({ command, mode }) => {
           mapStudio: fileURLToPath(new URL('./vtt-v2.html', import.meta.url)),
         },
         output: {
+          // Keep shared dependencies out of optional feature chunks such as PDF export.
+          onlyExplicitManualChunks: true,
           manualChunks(id) {
             if (!id.includes('node_modules')) return;
 
-            if (id.includes('@react-pdf')) return 'react-pdf';
             if (id.includes('@xyflow')) return 'xyflow';
             if (id.includes('react-easy-crop')) return 'react-easy-crop';
             if (id.includes('@paper-design/shaders')) return 'paper-shaders';
