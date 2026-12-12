@@ -489,6 +489,70 @@ it.each([
 	},
 );
 
+it.each([
+	{ scenario: "acompanha o turno", follows: true, tactical: false },
+	{ scenario: "usa a planta tática", follows: true, tactical: true },
+	{ scenario: "controla a própria câmera", follows: false, tactical: false },
+])(
+	"aproxima uma dupla visível no celular só quando $scenario permite",
+	({ follows, tactical }) => {
+		vi.stubGlobal("matchMedia", (query: string) => ({
+			matches: query === "(prefers-reduced-motion: reduce)",
+		}));
+		vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(360);
+		vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(480);
+		const attacker = {
+			id: "hero",
+			name: "Batedora",
+			point: { x: 215, y: 150 },
+		};
+		const target = {
+			id: "guard",
+			name: "Sentinela",
+			point: { x: 265, y: 170 },
+		};
+		const cameraRef: { current: StudioCameraControls | null } = {
+			current: null,
+		};
+		const props = {
+			scene: { ...scene, tokens: [attacker, target] },
+			cue: null,
+			selected: "",
+			cameraRef,
+			cameraMode: tactical ? ("tactical" as const) : ("orbit" as const),
+			focusTurn: follows ? { key: "1:hero", tokenId: attacker.id } : undefined,
+		};
+		const view = render(<StudioTable3D {...props} />);
+		const camera = cameraRef.current;
+		if (!camera) throw new Error("Câmera ausente");
+		act(() => camera.reframe());
+		act(() => graphics.frame?.(performance.now()));
+		const initialZoom = graphics.zoom;
+		expect(initialZoom).toBeGreaterThan(0);
+		expect(camera.pointOnScreen(attacker.point)).toBe(true);
+		expect(camera.pointOnScreen(target.point)).toBe(true);
+
+		view.rerender(
+			<StudioTable3D
+				{...props}
+				attackFeedback={{
+					attackerId: attacker.id,
+					targetId: target.id,
+					outcome: "hit",
+					started: performance.now(),
+				}}
+			/>,
+		);
+		act(() => graphics.frame?.(performance.now()));
+		expect(camera.pointOnScreen(attacker.point)).toBe(true);
+		expect(camera.pointOnScreen(target.point)).toBe(true);
+		if (follows && !tactical) {
+			expect(graphics.zoom).toBeGreaterThan(initialZoom * 1.18);
+			expect(graphics.zoom).toBeLessThanOrEqual(initialZoom * 1.45);
+		} else expect(graphics.zoom).toBe(initialZoom);
+	},
+);
+
 it.each([false, true])(
 	"dispara o impacto ao enquadrar o alvo, respeitando o cancelamento (%s)",
 	(cancel) => {

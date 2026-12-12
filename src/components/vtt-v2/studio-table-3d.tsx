@@ -1490,7 +1490,11 @@ function mountBoard(
 			newAttack &&
 				cameraAvailable &&
 				nextFocus?.tokenId === feedback.attackerId &&
-				focusActorPair(feedback.attackerId, feedback.targetId, true),
+				focusActorPair(
+					feedback.attackerId,
+					feedback.targetId,
+					feedback.outcome === "targeted" || tactical ? "track" : "approach",
+				),
 		);
 		if (
 			!reducedMotion &&
@@ -1917,7 +1921,11 @@ function mountBoard(
 	renderer.domElement.addEventListener("webglcontextlost", handleContextLoss);
 	resize();
 	updateAnimationView();
-	function focusFrame(frame: THREE.Box3, maxZoom = controls.maxZoom) {
+	function focusFrame(
+		frame: THREE.Box3,
+		maxZoom = controls.maxZoom,
+		minimumZoom = 0,
+	) {
 		if (!host.clientWidth || !host.clientHeight) return;
 		const center = frame.getCenter(new THREE.Vector3());
 		const requiredHeight = studioOverviewHeight(
@@ -1931,26 +1939,32 @@ function mountBoard(
 			controls.minZoom,
 			maxZoom,
 		);
+		if (zoom < minimumZoom) return false;
 		takeCamera();
 		cameraPan.focus(center, performance.now(), !reducedMotion, zoom);
 		invalidateCutaway();
+		return true;
 	}
 
-	function focusActorPair(attackerId: string, targetId: string, auto = false) {
+	function focusActorPair(
+		attackerId: string,
+		targetId: string,
+		auto?: "track" | "approach",
+	) {
 		if (!host.clientWidth || !host.clientHeight) return;
 		const attacker = tokens.get(attackerId);
 		const target = tokens.get(targetId);
 		if (!attacker?.visible || !target?.visible) return;
 		camera.updateMatrixWorld();
-		if (
-			auto &&
-			[attacker, target].every(({ position, scale: size }) => {
-				attackLabelPoint.copy(position);
-				attackLabelPoint.y += size.y * 1.25;
-				return insideCamera(attackLabelPoint.project(camera));
-			})
-		)
-			return;
+		const alreadyFramed = [attacker, target].every(({ position, scale }) => {
+			attackLabelPoint.copy(position).project(camera);
+			if (Math.abs(attackLabelPoint.x) > 0.84 || attackLabelPoint.y < -0.82)
+				return false;
+			attackLabelPoint.copy(position).y += scale.y * 1.85;
+			attackLabelPoint.project(camera);
+			return insideCamera(attackLabelPoint) && attackLabelPoint.y <= 0.78;
+		});
+		if (alreadyFramed && auto === "track") return;
 		const frame = new THREE.Box3();
 		for (const { position, scale: size } of [attacker, target]) {
 			if (
@@ -1967,13 +1981,17 @@ function mountBoard(
 			frame.expandByPoint(
 				new THREE.Vector3(
 					position.x + radius,
-					position.y + size.y * 1.25,
+					position.y + size.y * 1.85,
 					position.z + radius,
 				),
 			);
 		}
-		focusFrame(frame, auto ? camera.zoom : controls.maxZoom);
-		return true;
+		let maxZoom = auto ? camera.zoom : controls.maxZoom;
+		if (auto === "approach")
+			maxZoom = Math.max(camera.zoom, Math.min(3.1, camera.zoom * 1.45));
+		// Uma dupla já legível só merece novo movimento quando a aproximação é perceptível.
+		const minimumZoom = auto && alreadyFramed ? camera.zoom * 1.18 : 0;
+		return focusFrame(frame, maxZoom, minimumZoom);
 	}
 
 	const cameraControls: StudioCameraControls = {
