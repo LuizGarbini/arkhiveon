@@ -96,6 +96,12 @@ function createCanalPlan(
 	const width = waterRight + 17;
 	const height = perBank * span + 4;
 	const bridges = [4 + range(2), height - 6 - range(2)];
+	const wetArea = {
+		left: leftBank - 4,
+		right: rightBank + 5,
+		top: 0,
+		bottom: height,
+	};
 	const tiles: Tiles = {};
 	const normalized = (col: number, row: number) => ({
 		x: (col + 0.5) / width,
@@ -110,7 +116,11 @@ function createCanalPlan(
 		tiles,
 		props: [],
 		effects: [],
-		finish: { style: "harbor", seed },
+		finish: {
+			style: "harbor",
+			seed,
+			...(weather === "drizzle" && { wetArea }),
+		},
 		layers: defaultLayers,
 		grid: true,
 		token: normalized(leftBank - 2, height - 2),
@@ -253,8 +263,8 @@ function createCanalPlan(
 
 	if (weather === "drizzle") {
 		// The widest waterfront strip that stays clear of every building.
-		const west = (leftBank - 4) / width;
-		const east = (rightBank + 5) / width;
+		const west = wetArea.left / width;
+		const east = wetArea.right / width;
 		addWeather(
 			"rain",
 			"Garoa sobre o cais e as pontes",

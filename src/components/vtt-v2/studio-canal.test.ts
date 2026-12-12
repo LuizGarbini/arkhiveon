@@ -4,6 +4,7 @@ import { studioMapWalls } from "./studio-campaign-geometry";
 import { createCanalDistrict, createCanalDraft } from "./studio-canal";
 import { createDungeonDraft, DUNGEON_ROOM_COUNTS } from "./studio-dungeon";
 import { dungeonDirections } from "./studio-dungeon-layout";
+import { buildTerrainFinish } from "./studio-finish";
 import { studioFurnitureItems } from "./studio-furniture-layout";
 import { studioMapWater } from "./studio-map-water";
 import {
@@ -146,6 +147,21 @@ it("mantém garoa e bruma no exterior sem molhar os interiores conectados", () =
 		expect(wetTiles).not.toContain("floor");
 		expect(wetTiles).not.toContain("door");
 		expect(map.ambiencePreset).toBe("rain");
+		if (!map.finish) throw new Error("Falta o acabamento da rua");
+		const wet = buildTerrainFinish(map, map.finish).cells.filter(
+			({ wetness }) => wetness !== undefined,
+		);
+		expect(wet.some(({ surface }) => surface === "pavers")).toBe(true);
+		expect(wet.some(({ surface }) => surface === "wood")).toBe(true);
+		expect(
+			wet.every(
+				({ surface, col }) =>
+					(surface === "pavers" || surface === "wood") &&
+					col >= rainStart &&
+					col < rainEnd,
+			),
+		).toBe(true);
+		expect(interiors.every(({ finish }) => !finish?.wetArea)).toBe(true);
 		expect(
 			interiors.every(
 				(interior) =>
@@ -160,6 +176,8 @@ it("mantém garoa e bruma no exterior sem molhar os interiores conectados", () =
 	const clear = createCanalDraft(6, 249, "clear");
 	const foggy = createCanalDraft(6, 249, "mist");
 	expect(foggy.tiles).toEqual(clear.tiles);
+	expect(clear.finish?.wetArea).toBeUndefined();
+	expect(foggy.finish?.wetArea).toBeUndefined();
 	expect(
 		clear.effects.every(({ kind }) => kind !== "rain" && kind !== "mist"),
 	).toBe(true);

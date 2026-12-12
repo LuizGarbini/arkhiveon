@@ -17,6 +17,8 @@ export type MapFinish = {
 	seed: number;
 	origin?: Cell;
 	localSeeds?: Record<string, number>;
+	/** Exclusive upper bounds, relative to the finish origin. */
+	wetArea?: { left: number; top: number; right: number; bottom: number };
 };
 
 const sides = [
@@ -26,7 +28,11 @@ const sides = [
 	{ side: "south", dx: 0, dy: 1 },
 ] as const;
 
-type TerrainCell = Cell & { surface: Surface; variant: number };
+type TerrainCell = Cell & {
+	surface: Surface;
+	variant: number;
+	wetness?: number;
+};
 type TerrainEdge = TerrainCell & {
 	side: (typeof sides)[number]["side"];
 	kind: "shore" | "bridge" | "path" | "masonry" | "cliff";
@@ -59,12 +65,35 @@ export function buildTerrainFinish(
 		)
 			continue;
 
+		const localCol = col - (finish.origin?.col ?? 0);
+		const localRow = row - (finish.origin?.row ?? 0);
 		const hash =
-			Math.imul(col - (finish.origin?.col ?? 0) + 1, 374761393) ^
-			Math.imul(row - (finish.origin?.row ?? 0) + 1, 668265263) ^
+			Math.imul(localCol + 1, 374761393) ^
+			Math.imul(localRow + 1, 668265263) ^
 			Math.imul(finish.localSeeds?.[key] ?? finish.seed, 1597334677);
 		const variant = ((hash ^ (hash >>> 13)) >>> 0) / 4294967296;
-		const cell = { col, row, surface, variant };
+		const area = finish.wetArea;
+		const wet =
+			area &&
+			(surface === "pavers" || surface === "wood") &&
+			localCol >= area.left &&
+			localCol < area.right &&
+			localRow >= area.top &&
+			localRow < area.bottom;
+		const patch = wet
+			? 0.53 +
+				Math.sin(localCol * 0.69 + localRow * 0.36 + (finish.seed % 127)) *
+					0.18 +
+				Math.cos(localRow * 0.55 - localCol * 0.3) * 0.13 +
+				variant * 0.15
+			: undefined;
+		const cell: TerrainCell = {
+			col,
+			row,
+			surface,
+			variant,
+			...(patch === undefined ? {} : { wetness: patch }),
+		};
 		cells.push(cell);
 		if (surface === "water") water.push({ col, row });
 

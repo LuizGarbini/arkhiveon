@@ -36,11 +36,17 @@ export function paintTerrainFinish(
 	const palette = material[finish.style];
 	ctx.save();
 	ctx.globalCompositeOperation = "multiply";
-	for (const { surface, col, row, variant } of finish.cells) {
+	for (const { surface, col, row, variant, wetness } of finish.cells) {
 		ctx.globalAlpha =
 			(finish.style === "cavern" ? 0.33 : 0.18) + variant * 0.12;
 		ctx.fillStyle = palette[surface === "window" ? "wall" : surface];
 		ctx.fillRect(col * w, row * h, w, h);
+		if (wetness) {
+			ctx.globalAlpha = wetness * 0.72;
+			ctx.fillStyle =
+				surface === "wood" ? "rgb(100, 120, 146)" : "rgb(83, 117, 148)";
+			ctx.fillRect(col * w, row * h, w, h);
+		}
 	}
 	ctx.globalCompositeOperation = "source-over";
 	ctx.globalAlpha = 1;
@@ -135,6 +141,53 @@ export function paintTerrainFinish(
 		}
 		ctx.restore();
 	}
+
+	// The sheen is baked with the ground texture, outside the animation loop.
+	for (const { surface, col, row, variant, wetness } of finish.cells) {
+		if (!wetness || wetness < 0.55 || variant < 0.63) continue;
+		const x = col * w;
+		const y = row * h;
+		const centerX = x + w * (0.4 + (variant - 0.63) * 0.5);
+		const centerY = y + h * (0.32 + (wetness - 0.55) * 0.69);
+		const radius = Math.min(w, h) * (0.29 + variant * 0.11);
+		const sheen = ctx.createRadialGradient(
+			centerX - radius * 0.17,
+			centerY - radius * 0.12,
+			0,
+			centerX,
+			centerY,
+			radius,
+		);
+		sheen.addColorStop(0, "rgba(163, 202, 233, .55)");
+		sheen.addColorStop(0.4, "rgba(110, 163, 208, .28)");
+		sheen.addColorStop(1, "rgba(110, 163, 208, 0)");
+		ctx.globalAlpha = wetness * (surface === "wood" ? 0.62 : 0.94);
+		ctx.fillStyle = sheen;
+		ctx.beginPath();
+		ctx.moveTo(centerX - radius, centerY + radius * 0.14);
+		ctx.quadraticCurveTo(
+			centerX - radius * 0.63,
+			centerY - radius * 0.76,
+			centerX + radius * 0.05,
+			centerY - radius * 0.4,
+		);
+		ctx.bezierCurveTo(
+			centerX + radius * 0.48,
+			centerY - radius * 0.51,
+			centerX + radius * 0.76,
+			centerY - radius * 0.09,
+			centerX + radius,
+			centerY + radius * 0.19,
+		);
+		ctx.quadraticCurveTo(
+			centerX + radius * 0.19,
+			centerY + radius * 0.74,
+			centerX - radius,
+			centerY + radius * 0.14,
+		);
+		ctx.fill();
+	}
+	ctx.globalAlpha = 1;
 
 	// Irregular low-contrast detail gives large uninterrupted surfaces local variation.
 	for (const { surface, col, row, variant } of finish.cells) {

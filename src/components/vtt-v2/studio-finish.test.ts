@@ -154,6 +154,52 @@ describe("acabamento de terreno", () => {
 		);
 		expect(resizeStudioMap(larger, 50, 36, { col: 1 })).toBeNull();
 	});
+	it("mantém as mesmas manchas de umidade ao ampliar e deslocar a planta", () => {
+		const map = {
+			...makeMap("Cais"),
+			width: 5,
+			height: 3,
+			tiles: {
+				"0,0": "wood",
+				"1,0": "pavers",
+				"2,0": "wood",
+				"2,1": "water",
+				"3,1": "wall",
+				"4,1": "wood",
+				"1,2": "pavers",
+			} satisfies Tiles,
+			finish: {
+				style: "harbor",
+				seed: 19,
+				wetArea: { left: 1, top: 0, right: 4, bottom: 2 },
+			} as const,
+		};
+		const wetCells = (
+			draft: Pick<typeof map, "width" | "height" | "tiles">,
+			finish: NonNullable<typeof map.finish>,
+		) =>
+			buildTerrainFinish(draft, finish).cells.filter(
+				({ wetness }) => wetness !== undefined,
+			);
+		const original = wetCells(map, map.finish);
+		expect(original.map(({ col, row }) => [col, row])).toEqual([
+			[1, 0],
+			[2, 0],
+		]);
+		const expanded = resizeStudioMap(map, 9, 6, { col: 3, row: 2 });
+		if (!expanded?.finish) throw new Error("O acabamento se perdeu");
+		const after = buildTerrainFinish(expanded, expanded.finish).cells.filter(
+			({ wetness }) => wetness !== undefined,
+		);
+		expect(after).toEqual(
+			original.map(({ col, row, ...cell }) => ({
+				...cell,
+				col: col + 3,
+				row: row + 2,
+			})),
+		);
+	});
+
 	it("encontra margens em ambos os rascunhos e mantém travessias editáveis", () => {
 		for (const style of ["harbor", "cavern"] as const) {
 			const map = createFinishDraft(style);
