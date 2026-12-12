@@ -294,6 +294,7 @@ it("localiza e seleciona a própria miniatura ao entrar na cena", async () => {
 		current: {
 			focus,
 			focusTokens: vi.fn(),
+			focusRegion: vi.fn(),
 			pointOnScreen: vi.fn(),
 			center: vi.fn(),
 			zoomBy: vi.fn(),
@@ -1060,6 +1061,7 @@ it("liga atacante e alvo no tabuleiro e atualiza a mira quando a porta abre", as
 	const cameraRef = {
 		current: {
 			focusTokens,
+			focusRegion: vi.fn(),
 			focus: vi.fn(),
 			pointOnScreen: vi.fn(() => false),
 			center: vi.fn(),

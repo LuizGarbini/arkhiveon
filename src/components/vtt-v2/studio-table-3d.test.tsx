@@ -816,3 +816,36 @@ it.each([false, true])(
 		).toBeLessThan(0.0001);
 	},
 );
+
+it("enquadra a região toda em tela vertical e volta ao mapa completo", () => {
+	vi.stubGlobal("matchMedia", (query: string) => ({
+		matches: query === "(prefers-reduced-motion: reduce)",
+	}));
+	vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(390);
+	vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(540);
+	const cameraRef: { current: StudioCameraControls | null } = { current: null };
+	render(
+		<StudioTable3D
+			scene={scene}
+			cue={null}
+			selected=""
+			cameraRef={cameraRef}
+		/>,
+	);
+	const camera = cameraRef.current;
+	if (!camera) throw Error("Câmera ausente.");
+	act(() => graphics.frame?.(performance.now()));
+	const overviewZoom = graphics.zoom;
+	const from = { x: 330, y: 70 };
+	const to = { x: 435, y: 170 };
+	act(() => camera.focusRegion(from, to));
+	act(() => graphics.frame?.(performance.now()));
+	expect(graphics.zoom).toBeGreaterThan(overviewZoom);
+	expect(camera.pointOnScreen(from)).toBe(true);
+	expect(camera.pointOnScreen(to)).toBe(true);
+	expect(camera.pointOnScreen({ x: 0, y: 320 })).toBe(false);
+	act(() => camera.reframe());
+	act(() => graphics.frame?.(performance.now()));
+	expect(graphics.zoom).toBeCloseTo(overviewZoom);
+	expect(camera.pointOnScreen({ x: 0, y: 320 })).toBe(true);
+});

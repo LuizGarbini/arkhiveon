@@ -103,6 +103,7 @@ export type StudioCameraControls = {
 	reframe: () => void;
 	center: (point: WallPoint) => void;
 	focus: (point: WallPoint) => void;
+	focusRegion: (from: WallPoint, to: WallPoint) => void;
 	focusTokens: (attackerId: string, targetId: string) => void;
 	pointOnScreen: (point: WallPoint) => boolean;
 };
@@ -861,6 +862,7 @@ function mountBoard(
 		}
 	}
 	const towardCamera = new THREE.Vector3();
+	let inspectedRegion: THREE.Vector3 | undefined;
 	function aimCutaway() {
 		camera.getWorldDirection(towardCamera).negate();
 		const lowWalls = current?.lowWalls ?? false;
@@ -874,6 +876,7 @@ function mountBoard(
 						}),
 					),
 				);
+		if (inspectedRegion && !lowWalls) targets.push(inspectedRegion);
 		cutaway.aim(towardCamera, targets, lowWalls);
 		if (
 			roofs?.setVisible(
@@ -1962,6 +1965,7 @@ function mountBoard(
 	}
 
 	function takeCamera() {
+		inspectedRegion = undefined;
 		overview = false;
 		arrival = undefined;
 		cameraPan.cancel();
@@ -2109,6 +2113,14 @@ function mountBoard(
 			return insideCamera(project(point).project(camera));
 		},
 		focus: focusPoint,
+		focusRegion(from, to) {
+			const start = project(from);
+			const end = project(to);
+			end.y = Math.min(2.6, table.cell * scale * 2);
+			if (focusFrame(new THREE.Box3().setFromPoints([start, end]))) {
+				inspectedRegion = start.lerp(end, 0.5);
+			}
+		},
 		focusTokens(attackerId, targetId) {
 			focusActorPair(attackerId, targetId);
 		},

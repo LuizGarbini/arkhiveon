@@ -7,12 +7,15 @@ import {
 	screen,
 	waitFor,
 } from "@testing-library/react";
+import { type RefObject, useLayoutEffect } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { LightLevel } from "@/lib/vtt/vision";
 import { DungeonCreator } from "./studio-dungeon-creator";
 import type { StudioMap } from "./studio-model";
+import type { StudioCameraControls } from "./studio-table-3d";
 import type { StudioTableScene } from "./studio-table-model";
 
+const focusRegion = vi.hoisted(() => vi.fn());
 const prepare = vi.hoisted(() =>
 	vi.fn<(map: StudioMap) => Promise<StudioTableScene>>(),
 );
@@ -22,14 +25,34 @@ vi.mock("./studio-table-3d", () => ({
 	default: ({
 		scene,
 		ambientLight,
+		cameraRef,
 	}: {
+		cameraRef?: RefObject<StudioCameraControls | null>;
 		scene: StudioTableScene;
 		ambientLight?: LightLevel;
-	}) => <output data-light={ambientLight}>{`3D de ${scene.title}`}</output>,
+	}) => {
+		useLayoutEffect(() => {
+			if (!cameraRef) return;
+			cameraRef.current = {
+				focusRegion,
+				focus: vi.fn(),
+				focusTokens: vi.fn(),
+				reframe: vi.fn(),
+				pointOnScreen: vi.fn(),
+				zoomBy: vi.fn(),
+				center: vi.fn(),
+			};
+			return () => {
+				cameraRef.current = null;
+			};
+		}, [cameraRef]);
+		return <output data-light={ambientLight}>{`3D de ${scene.title}`}</output>;
+	},
 }));
 afterEach(() => {
 	cleanup();
 	prepare.mockReset();
+	focusRegion.mockClear();
 });
 
 it("preserva o circuito escolhido ao abrir a cripta e o ossuário conectados", () => {
@@ -104,6 +127,18 @@ it("carrega a prévia 3D sob demanda e descarta a resposta atrasada do outro and
 	await waitFor(() => expect(pending).toHaveLength(2));
 	await act(async () => pending[1].finish());
 	expect(screen.getByText("3D de Ossuário inferior")).toBeTruthy();
+	fireEvent.click(screen.getByRole("button", { name: "Enquadrar local" }));
+	fireEvent.click(
+		await screen.findByRole("menuitem", { name: "Santuário funerário" }),
+	);
+	expect(focusRegion).toHaveBeenCalledOnce();
+	const [from, to] = focusRegion.mock.calls[0];
+	const sanctum = pending[1].map.roomLabels?.find(
+		({ purpose }) => purpose === "cryptSanctum",
+	);
+	if (!sanctum) throw Error("Santuário ausente.");
+	expect(from.x).toBeLessThan(sanctum.point.x * pending[1].map.width * 40);
+	expect(to.x).toBeGreaterThan(sanctum.point.x * pending[1].map.width * 40);
 	await act(async () => {
 		fireEvent.click(screen.getByRole("combobox", { name: "Luz da cena" }));
 	});
