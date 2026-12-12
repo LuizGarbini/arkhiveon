@@ -42,6 +42,7 @@ function initials(name: string): string {
 }
 
 interface PanelProps {
+	in3D?: boolean;
 	onUpdateToken: (
 		tokenId: string,
 		updates: Partial<VTTToken>,
@@ -138,7 +139,7 @@ function MoveRow({
 	);
 }
 
-function MovePanelContent({ onUpdateToken }: PanelProps) {
+function MovePanelContent({ onUpdateToken, in3D }: PanelProps) {
 	const { user } = useAuth();
 	const isMobile = useIsMobile();
 	const sceneId = useVTTStore((s) => s.activeSceneId);
@@ -187,6 +188,7 @@ function MovePanelContent({ onUpdateToken }: PanelProps) {
 			return;
 		}
 		store.focusMove(move.id);
+		if (in3D) return;
 		// Centra o trecho na área livre (o painel ocupa a direita no desktop).
 		const { viewport, setViewport } = useVTTStore.getState();
 		const midX = (move.from.x + move.to.x) / 2;
@@ -431,7 +433,7 @@ function MovePanelContent({ onUpdateToken }: PanelProps) {
 }
 
 /** Painel "Movimentos": só mestre e co-mestre (a toolbar já esconde o botão). */
-export function VTTMoveHistoryPanel({ onUpdateToken }: PanelProps) {
+export function VTTMoveHistoryPanel({ onUpdateToken, in3D }: PanelProps) {
 	const open = useMoveStore((s) => s.panelOpen);
 	const canSee = useVTTStore((s) => s.isGM || s.isCoGM);
 	const sceneId = useVTTStore((s) => s.activeSceneId);
@@ -459,7 +461,7 @@ export function VTTMoveHistoryPanel({ onUpdateToken }: PanelProps) {
 					data-testid="move-history-panel"
 					className="flex min-h-0 flex-1 flex-col gap-3"
 				>
-					<MovePanelContent onUpdateToken={onUpdateToken} />
+					<MovePanelContent onUpdateToken={onUpdateToken} in3D={in3D} />
 				</div>
 			</BottomSheet>
 		);
@@ -485,7 +487,7 @@ export function VTTMoveHistoryPanel({ onUpdateToken }: PanelProps) {
 					<X className="size-4" />
 				</button>
 			</div>
-			<MovePanelContent onUpdateToken={onUpdateToken} />
+			<MovePanelContent onUpdateToken={onUpdateToken} in3D={in3D} />
 		</aside>
 	);
 }

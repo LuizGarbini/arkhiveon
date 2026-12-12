@@ -2898,7 +2898,10 @@ function VTTSession() {
 						isGM={isGM}
 						viewerId={user?.id}
 					/>
-					<VTTMoveHistoryPanel onUpdateToken={handleUpdateToken} />
+					<VTTMoveHistoryPanel
+						onUpdateToken={handleUpdateToken}
+						in3D={Boolean(show3D)}
+					/>
 					<VTTNotesPanel />
 				</>
 			)}

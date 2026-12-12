@@ -130,6 +130,7 @@ type BoardState = {
 	areaTargetIds?: ReadonlySet<string>;
 	areaImpact?: (AreaImpact & { startedAt: number }) | null;
 	focusTurn?: { key: string; tokenId: string };
+	focusHistory?: { id: string; from: WallPoint; to: WallPoint };
 	className?: string;
 	cameraRef?: RefObject<StudioCameraControls | null>;
 	showCameraControls?: boolean;
@@ -926,7 +927,11 @@ function mountBoard(
 		let aimChanged =
 			!previous || wallsChanged || state.defeated !== previous?.defeated;
 		const animationTime = performance.now();
-		if (previousFocus && !nextFocus) cameraPan.cancel();
+		if (
+			(previousFocus && !nextFocus) ||
+			(previous?.focusHistory && !state.focusHistory)
+		)
+			cameraPan.cancel();
 		if (chestStateChanged) {
 			const moved = furniture?.setOpenChests(
 				state.openChests ?? [],
@@ -1270,7 +1275,14 @@ function mountBoard(
 			const nextToken = state.scene.tokens.find(
 				({ id }) => id === nextFocus.tokenId,
 			);
-			if (nextToken) focusPoint(nextToken.point);
+			if (nextToken && !state.focusHistory) focusPoint(nextToken.point);
+		}
+		const history = state.focusHistory;
+		if (history && history.id !== previous?.focusHistory?.id) {
+			const frame = new THREE.Box3()
+				.setFromPoints([project(history.from), project(history.to)])
+				.expandByScalar(table.cell * scale * 0.8);
+			focusFrame(frame);
 		}
 
 		if (shadowChanged) renderer.shadowMap.needsUpdate = true;
@@ -1638,6 +1650,25 @@ function mountBoard(
 	renderer.domElement.addEventListener("webglcontextlost", handleContextLoss);
 	resize();
 	updateAnimationView();
+	function focusFrame(frame: THREE.Box3) {
+		if (!host.clientWidth || !host.clientHeight) return;
+		const center = frame.getCenter(new THREE.Vector3());
+		const requiredHeight = studioOverviewHeight(
+			frame,
+			center,
+			camera.position.clone().sub(controls.target),
+			host.clientWidth / host.clientHeight,
+		);
+		const zoom = THREE.MathUtils.clamp(
+			frustumHeight / requiredHeight,
+			controls.minZoom,
+			controls.maxZoom,
+		);
+		takeCamera();
+		cameraPan.focus(center, performance.now(), !reducedMotion, zoom);
+		invalidateCutaway();
+	}
+
 	const cameraControls: StudioCameraControls = {
 		zoomBy(factor) {
 			takeCamera();
@@ -1692,21 +1723,7 @@ function mountBoard(
 					),
 				);
 			}
-			const center = frame.getCenter(new THREE.Vector3());
-			const requiredHeight = studioOverviewHeight(
-				frame,
-				center,
-				camera.position.clone().sub(controls.target),
-				host.clientWidth / host.clientHeight,
-			);
-			const zoom = THREE.MathUtils.clamp(
-				frustumHeight / requiredHeight,
-				controls.minZoom,
-				controls.maxZoom,
-			);
-			takeCamera();
-			cameraPan.focus(center, performance.now(), !reducedMotion, zoom);
-			invalidateCutaway();
+			focusFrame(frame);
 		},
 		center(point) {
 			takeCamera();

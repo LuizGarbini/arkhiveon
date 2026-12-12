@@ -95,7 +95,7 @@ const move = (over: Partial<TokenMove> = {}): TokenMove => {
 
 function open(
 	moves: TokenMove[],
-	over: { isGM?: boolean; isCoGM?: boolean } = {},
+	over: { isGM?: boolean; isCoGM?: boolean; in3D?: boolean } = {},
 ) {
 	useVTTStore.setState({
 		isGM: over.isGM ?? true,
@@ -113,7 +113,9 @@ function open(
 		filterTokenId: null,
 	});
 	const onUpdateToken = vi.fn(async () => true);
-	render(<VTTMoveHistoryPanel onUpdateToken={onUpdateToken} />);
+	render(
+		<VTTMoveHistoryPanel onUpdateToken={onUpdateToken} in3D={over.in3D} />,
+	);
 	return { onUpdateToken };
 }
 
@@ -140,6 +142,15 @@ describe("painel de movimentos", () => {
 		expect(log.textContent).toContain("D1");
 		expect(log.textContent).toContain("4,5 m");
 		expect(log.textContent).toContain("Luiz");
+	});
+
+	it("seleciona o registro em 3D sem mudar o enquadramento da planta", () => {
+		const m = move();
+		open([m], { in3D: true });
+		const viewport = useVTTStore.getState().viewport;
+		fireEvent.click(screen.getByRole("button", { name: /Thorin.*A1.*D1/ }));
+		expect(useMoveStore.getState().focusedMoveId).toBe(m.id);
+		expect(useVTTStore.getState().viewport).toBe(viewport);
 	});
 
 	it("agrupa por rodada e separa o que foi fora de combate", () => {

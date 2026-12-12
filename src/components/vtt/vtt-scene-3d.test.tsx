@@ -62,6 +62,7 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 		ambientLight,
 		pings,
 		rulers,
+		focusHistory,
 		onMeasurePointer,
 		attackAim,
 		attackFeedback,
@@ -78,6 +79,11 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 		ambientLight?: LightLevel;
 		pings?: readonly ActivePing[];
 		rulers?: readonly StudioRuler[];
+		focusHistory?: {
+			id: string;
+			from: { x: number; y: number };
+			to: { x: number; y: number };
+		};
 		onMeasurePointer?: StudioRulerPointer;
 		attackAim?: StudioAttackAim;
 		attackFeedback?: StudioAttackFeedback;
@@ -134,11 +140,12 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 			<output data-testid="area-targets">
 				{[...(areaTargetIds ?? [])].join(",")}
 			</output>
+			<output data-testid="board-history-focus">{focusHistory?.id}</output>
 			<output data-testid="board-rulers">
 				{rulers
 					?.map(
-						({ measurement, author }) =>
-							`${author ?? "local"}:${measurement.distance}`,
+						({ measurement, author, history }) =>
+							`${author ?? (history ? "history" : "local")}:${measurement.distance}`,
 					)
 					.join(",")}
 			</output>
@@ -211,6 +218,73 @@ afterEach(() => {
 	useVTTStore.setState(initialVtt, true);
 	useCombatStore.setState(initialCombat, true);
 	useRollStore.setState(initialRolls, true);
+});
+
+it("mostra o movimento escolhido em 3D apenas na cena ativa e na visão do mestre", async () => {
+	const prior = useMoveStore.getState();
+	useVTTStore.setState({ isGM: true, activeSceneId: scene.id });
+	useMoveStore.setState({
+		panelOpen: true,
+		focusedMoveId: "selected-move",
+		moves: [
+			{
+				id: "selected-move",
+				sceneId: scene.id,
+				tokenId: token.id,
+				tokenName: token.name,
+				from: { x: 100, y: 100 },
+				to: { x: 200, y: 300 },
+				distance: 4.5,
+				unit: "m",
+				round: null,
+				kind: "move",
+				authorId: "master",
+				authorName: null,
+				createdAt: "2026-12-12T12:00:00Z",
+			},
+			{
+				id: "other-move",
+				sceneId: "other",
+				tokenId: token.id,
+				tokenName: token.name,
+				from: { x: 100, y: 100 },
+				to: { x: 300, y: 300 },
+				distance: 6,
+				unit: "m",
+				round: null,
+				kind: "move",
+				authorId: "master",
+				authorName: null,
+				createdAt: "2026-12-12T12:01:00Z",
+			},
+		],
+	});
+	const props = {
+		scene,
+		userId: "master",
+		authorName: null,
+		avatars: new Map(),
+		characterOwners: [],
+		onUpdateToken: vi.fn(),
+		onBroadcastMove: vi.fn(),
+		onBroadcastTemplate: vi.fn(),
+	};
+	const { rerender, unmount } = render(<VTTScene3D {...props} />);
+	try {
+		expect((await screen.findByTestId("board-history-focus")).textContent).toBe(
+			"selected-move",
+		);
+		expect(screen.getByTestId("board-rulers").textContent).toBe("history:4.5");
+		act(() => useMoveStore.getState().focusMove("other-move"));
+		expect(screen.getByTestId("board-rulers").textContent).toBe("");
+		act(() => useMoveStore.getState().focusMove("selected-move"));
+		rerender(<VTTScene3D {...props} previewPlayer />);
+		expect(screen.getByTestId("board-history-focus").textContent).toBe("");
+		expect(screen.getByTestId("board-rulers").textContent).toBe("");
+	} finally {
+		unmount();
+		useMoveStore.setState(prior, true);
+	}
 });
 
 it("localiza e seleciona a própria miniatura ao entrar na cena", async () => {

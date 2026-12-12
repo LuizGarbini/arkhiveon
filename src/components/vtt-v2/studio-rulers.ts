@@ -14,6 +14,7 @@ export type StudioRuler = {
 	measurement: VTTRulerMeasurement;
 	color?: string;
 	author?: string;
+	history?: boolean;
 };
 
 const HEIGHT = 0.13;
@@ -22,6 +23,7 @@ function routeGeometry(
 	points: readonly THREE.Vector3[],
 	waypointCount: number,
 	cell: number,
+	dashed: boolean,
 ) {
 	const vertices: number[] = [];
 	const vertex = (x: number, z: number) => vertices.push(x, HEIGHT, z);
@@ -36,12 +38,23 @@ function routeGeometry(
 		const width = cell * 0.045;
 		const sideX = (-dz * width) / length;
 		const sideZ = (dx * width) / length;
-		vertex(from.x + sideX, from.z + sideZ);
-		vertex(to.x + sideX, to.z + sideZ);
-		vertex(to.x - sideX, to.z - sideZ);
-		vertex(from.x + sideX, from.z + sideZ);
-		vertex(to.x - sideX, to.z - sideZ);
-		vertex(from.x - sideX, from.z - sideZ);
+		const dashCount = dashed
+			? Math.min(128, Math.max(1, Math.ceil(length / (cell * 0.42))))
+			: 1;
+		for (let dash = 0; dash < dashCount; dash++) {
+			const start = dash / dashCount;
+			const end = (dash + (dashed ? 0.64 : 1)) / dashCount;
+			const x1 = from.x + dx * start;
+			const z1 = from.z + dz * start;
+			const x2 = from.x + dx * end;
+			const z2 = from.z + dz * end;
+			vertex(x1 + sideX, z1 + sideZ);
+			vertex(x2 + sideX, z2 + sideZ);
+			vertex(x2 - sideX, z2 - sideZ);
+			vertex(x1 + sideX, z1 + sideZ);
+			vertex(x2 - sideX, z2 - sideZ);
+			vertex(x1 - sideX, z1 - sideZ);
+		}
 	}
 
 	for (const [i, point] of points.entries()) {
@@ -111,12 +124,13 @@ export function mountStudioRulers(
 				if (!active.has(id)) remove(id);
 			}
 			for (const ruler of rulers) {
-				const { measurement, color, author, id } = ruler;
+				const { measurement, color, author, id, history } = ruler;
 				const previous = labels.get(id)?.source;
 				if (
 					previous?.measurement === measurement &&
 					previous.color === color &&
-					previous.author === author
+					previous.author === author &&
+					previous.history === history
 				)
 					continue;
 				remove(id);
@@ -136,10 +150,18 @@ export function mountStudioRulers(
 				const coordinates = points.map(project);
 				const end = coordinates.at(-1);
 				if (!end) continue;
-				const tint =
-					color && /^#[0-9a-f]{6}$/i.test(color) ? color : DEFAULT_CURSOR_COLOR;
+				const tint = history
+					? "hsl(265, 84%, 72%)"
+					: color && /^#[0-9a-f]{6}$/i.test(color)
+						? color
+						: DEFAULT_CURSOR_COLOR;
 				const path = new THREE.Mesh(
-					routeGeometry(coordinates, rulerWaypoints(measurement).length, cell),
+					routeGeometry(
+						coordinates,
+						rulerWaypoints(measurement).length,
+						cell,
+						Boolean(history),
+					),
 					new THREE.MeshBasicMaterial({
 						color: tint,
 						transparent: true,
@@ -153,10 +175,8 @@ export function mountStudioRulers(
 				const label = document.createElement("span");
 				label.className =
 					"absolute w-max max-w-44 -translate-y-1/2 truncate rounded-md border border-border/70 bg-card/95 px-2 py-1 text-xs font-semibold tabular-nums text-foreground shadow-md";
-				label.textContent = formatDistance(
-					measurement.distance,
-					measurement.unit,
-				);
+				const distance = formatDistance(measurement.distance, measurement.unit);
+				label.textContent = history ? `Movimento · ${distance}` : distance;
 				if (author) {
 					const name = document.createElement("bdi");
 					name.className = "font-normal text-muted-foreground";

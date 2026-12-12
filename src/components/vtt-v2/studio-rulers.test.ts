@@ -58,3 +58,32 @@ it("desenha trechos e pontos no plano, projeta a distância e libera os recursos
 	expect(scene.children).toHaveLength(0);
 	expect(host.children).toHaveLength(0);
 });
+
+it("distingue o registro de movimento da régua com um segmento tracejado", () => {
+	const scene = new Scene();
+	const host = document.createElement("div");
+	const camera = new OrthographicCamera();
+	const rulers = mountStudioRulers(
+		scene,
+		host,
+		camera,
+		({ x, y }) => new Vector3(x, 0, y),
+		1,
+	);
+	const measurement = {
+		startX: 0,
+		startY: 0,
+		currentX: 2,
+		currentY: 0,
+		distance: 3,
+		unit: "m",
+	};
+	rulers.update([{ id: "history", measurement, history: true }]);
+	const mesh = scene.children[0]?.children[0];
+	if (!(mesh instanceof Mesh)) throw Error("Segmento de histórico ausente");
+	const vertices = mesh.geometry.getAttribute("position");
+	expect(vertices.count).toBe(102);
+	expect(vertices.getX(1)).toBeLessThan(vertices.getX(6));
+	expect(host.textContent).toBe("Movimento · 3 m");
+	rulers.dispose();
+});

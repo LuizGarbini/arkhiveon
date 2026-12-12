@@ -787,11 +787,41 @@ export function VTTScene3D({
 				}
 			: null;
 	const showPinnedOverflow = Boolean(pinnedRoute?.overflow && !movePreview);
-	const boardRulers = useMemo(
-		() =>
-			showPinnedOverflow ? rulers.filter(({ id }) => id !== "local") : rulers,
-		[rulers, showPinnedOverflow],
+	const selectedHistoryMove = useMoveStore((state) =>
+		!previewing && (isGM || isCoGM) && state.panelOpen && state.focusedMoveId
+			? state.moves.find(
+					({ sceneId, id }) =>
+						sceneId === scene.id && id === state.focusedMoveId,
+				)
+			: undefined,
 	);
+	const historyMove =
+		selectedHistoryMove &&
+		canSeeRoutePoint(selectedHistoryMove.from) &&
+		canSeeRoutePoint(selectedHistoryMove.to)
+			? selectedHistoryMove
+			: undefined;
+	const boardRulers = useMemo(() => {
+		const visible = showPinnedOverflow
+			? rulers.filter(({ id }) => id !== "local")
+			: rulers;
+		if (!historyMove) return visible;
+		return [
+			...visible,
+			{
+				id: `history-${historyMove.id}`,
+				history: true,
+				measurement: {
+					startX: historyMove.from.x,
+					startY: historyMove.from.y,
+					currentX: historyMove.to.x,
+					currentY: historyMove.to.y,
+					distance: historyMove.distance,
+					unit: historyMove.unit,
+				},
+			},
+		];
+	}, [historyMove, rulers, showPinnedOverflow]);
 	const turnTokenId = turnRingTokenId(
 		{ round, turnId },
 		combatants,
@@ -1579,6 +1609,7 @@ export function VTTScene3D({
 					openChests={openChests}
 					pings={pings}
 					rulers={boardRulers}
+					focusHistory={historyMove}
 					onMeasurePointer={
 						!previewing && tool === "ruler" ? measurePointer : undefined
 					}
