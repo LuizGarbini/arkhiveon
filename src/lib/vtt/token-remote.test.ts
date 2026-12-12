@@ -113,6 +113,14 @@ describe("remoteTokenPatch · o que chega de outro usuário", () => {
 		expect(patch).toMatchObject({ x: 12.5, y: 7, tempHp: 0 });
 	});
 
+	it("sincroniza a troca entre miniatura e retrato mesmo durante um arrasto", () => {
+		expect(
+			remoteTokenPatch(row({ miniature_style: "scout" }), true),
+		).toMatchObject({ figure: "scout" });
+		expect(
+			remoteTokenPatch(row({ miniature_style: null }), true),
+		).toMatchObject({ figure: null });
+	});
 	it("não troca identidade (nome, avatar, vínculo, quem controla)", () => {
 		const patch = remoteTokenPatch(
 			row({ name: "Outro", avatar_url: "x", controlled_by: ["u"] as never }),

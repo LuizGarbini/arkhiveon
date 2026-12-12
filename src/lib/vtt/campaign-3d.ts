@@ -134,7 +134,10 @@ export function campaign3DTokens(
 				name: token.name,
 				travelPath: token.travelPath,
 				point: { x: token.targetX ?? token.x, y: token.targetY ?? token.y },
-				portrait: shownTokenAvatarUrl(token, avatars) ?? undefined,
+				portrait: token.figure
+					? undefined
+					: (shownTokenAvatarUrl(token, avatars) ?? undefined),
+				figure: token.figure ?? undefined,
 				sizeCells: token.sizeCells,
 				viewerHidden: token.isHidden || token.layer === "gm",
 				vitals,

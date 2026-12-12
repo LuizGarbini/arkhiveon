@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
-export type StudioFigure = "traveler" | "scout" | "guard" | "mystic";
+import type { TokenFigure } from "@/lib/vtt/token-figure";
+
 type Point = [number, number, number];
 
 const palettes = {
@@ -9,9 +10,9 @@ const palettes = {
 	scout: ["hsl(164, 36%, 32%)", "hsl(166, 28%, 20%)", "hsl(24, 62%, 44%)"],
 	guard: ["hsl(215, 18%, 45%)", "hsl(218, 19%, 24%)", "hsl(11, 58%, 38%)"],
 	mystic: ["hsl(276, 31%, 35%)", "hsl(278, 25%, 22%)", "hsl(169, 58%, 56%)"],
-} satisfies Record<StudioFigure, readonly [string, string, string]>;
+} satisfies Record<TokenFigure, readonly [string, string, string]>;
 
-export function createStudioFigureGeometry(figure: StudioFigure) {
+export function createStudioFigureGeometry(figure: TokenFigure) {
 	const [cloth, folds, accent] = palettes[figure];
 	const steel = "hsl(210, 17%, 65%)";
 	const brass = "hsl(37, 59%, 58%)";

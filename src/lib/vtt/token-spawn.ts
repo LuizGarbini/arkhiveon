@@ -51,6 +51,7 @@ export function buildTokenInsertPayload(
 		npc_id: tokenData.npcId || null,
 		name: tokenData.name || "Token",
 		avatar_url: tokenData.avatarUrl || null,
+		...(tokenData.figure ? { miniature_style: tokenData.figure } : {}),
 		layer: tokenData.layer || "token",
 		x: tokenData.x || 0,
 		y: tokenData.y || 0,

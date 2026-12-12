@@ -4,6 +4,7 @@ import type { StudioEnvironment } from "./studio-environment";
 import type { StudioFurniture } from "./studio-furniture";
 import type { StudioSurfaceEffect } from "./studio-surface-effects";
 import type { StudioWaterBand } from "./studio-water";
+import type { TokenFigure } from "./token-figure";
 export type VTTGridType = "square" | "hex_pointy" | "hex_flat" | "none";
 export type VTTGridScaleUnit = "m" | "ft" | "sq";
 export type VTTLayer = "map" | "token" | "gm";
@@ -90,6 +91,7 @@ export interface VTTToken {
 	npcId?: string | null;
 	name: string;
 	avatarUrl?: string | null;
+	figure?: TokenFigure | null;
 	layer: VTTLayer;
 	x: number;
 	y: number;

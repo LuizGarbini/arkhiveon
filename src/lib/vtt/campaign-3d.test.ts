@@ -177,6 +177,23 @@ describe("vista 3D da campanha", () => {
 		});
 	});
 
+	it("prioriza a miniatura escolhida na vista 3D e volta ao retrato no automático", () => {
+		const avatarUrl = "https://example.com/hero.png";
+		const [projected] = campaign3DTokens(
+			scene,
+			[{ ...token, avatarUrl, figure: "guard" }],
+			true,
+			new Map(),
+		);
+		expect(projected).toMatchObject({ figure: "guard", portrait: undefined });
+		const [portrait] = campaign3DTokens(
+			scene,
+			[{ ...token, avatarUrl, figure: null }],
+			true,
+			new Map(),
+		);
+		expect(portrait).toMatchObject({ figure: undefined, portrait: avatarUrl });
+	});
 	it("leva as tochas, arandelas e luzes fixas da cena ativa, mantendo também os suportes apagados", () => {
 		const light = {
 			id: "torch",

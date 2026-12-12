@@ -1501,6 +1501,7 @@ export type Database = {
 					has_independent_sheet?: boolean;
 					auras: Json;
 					avatar_url: string | null;
+					miniature_style: string | null;
 					character_id: string | null;
 					conditions: Json;
 					controlled_by: Json;
@@ -1528,6 +1529,7 @@ export type Database = {
 					has_independent_sheet?: boolean;
 					auras?: Json;
 					avatar_url?: string | null;
+					miniature_style?: string | null;
 					character_id?: string | null;
 					conditions?: Json;
 					controlled_by?: Json;
@@ -1555,6 +1557,7 @@ export type Database = {
 					has_independent_sheet?: boolean;
 					auras?: Json;
 					avatar_url?: string | null;
+					miniature_style?: string | null;
 					character_id?: string | null;
 					conditions?: Json;
 					controlled_by?: Json;

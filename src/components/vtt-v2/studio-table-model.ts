@@ -8,6 +8,7 @@ import {
 import type { StudioFurniture } from "@/lib/vtt/studio-furniture";
 import type { StudioSurfaceEffect } from "@/lib/vtt/studio-surface-effects";
 import type { StudioWaterBand } from "@/lib/vtt/studio-water";
+import type { TokenFigure } from "@/lib/vtt/token-figure";
 import type { LightLevel } from "@/lib/vtt/vision";
 import {
 	distanceToSegment,
@@ -17,7 +18,6 @@ import {
 } from "@/lib/vtt/walls";
 import cryptMap from "./crypt-table-map.webp";
 import towerMap from "./night-blades-cc0.jpg";
-import type { StudioFigure } from "./studio-figure-geometry";
 import tavern from "./studio-tavern-layout.json";
 import type { StudioTokenVitals } from "./studio-token-vitals";
 import tavernMap from "./tavern-table-map.webp";
@@ -33,7 +33,7 @@ export type StudioToken = {
 	vitals?: StudioTokenVitals;
 	conditions?: readonly string[];
 	elevation?: number;
-	figure?: StudioFigure;
+	figure?: TokenFigure;
 	facing?: number;
 };
 export type StudioTablePassage = {

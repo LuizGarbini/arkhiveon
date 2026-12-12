@@ -22,6 +22,7 @@ import {
 	useState,
 } from "react";
 import { Button } from "@/components/ui/button";
+import { VTTTokenFigureSelect } from "@/components/vtt/vtt-token-figure-select";
 import { facingFromMove } from "@/lib/vtt/vision";
 import {
 	doorIconRadius,
@@ -1093,6 +1094,22 @@ export default function StudioTable({
 								</Button>
 							))}
 						</div>
+						{view === "three" && mode === "play" && token && (
+							<VTTTokenFigureSelect
+								figure={token.figure ?? null}
+								allowPortrait={false}
+								onChange={(figure) =>
+									setScene((current) => ({
+										...current,
+										tokens: current.tokens.map((entry) =>
+											entry.id === token.id
+												? { ...entry, figure: figure ?? undefined }
+												: entry,
+										),
+									}))
+								}
+							/>
+						)}
 						{mode === "play" && scene.walls.some(isOpenable) && (
 							<div className="flex max-h-40 flex-wrap gap-1 overflow-y-auto">
 								{scene.walls.filter(isOpenable).map((door, index) => (

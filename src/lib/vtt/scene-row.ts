@@ -4,6 +4,7 @@ import { isStudioEnvironment } from "./studio-environment";
 import { readStudioFurniture } from "./studio-furniture";
 import { readStudioSurfaceEffects } from "./studio-surface-effects";
 import { readStudioWater } from "./studio-water";
+import { readTokenFigure } from "./token-figure";
 import type {
 	VTTAura,
 	VTTFogPath,
@@ -97,6 +98,7 @@ export function mapTokenRow(
 		npcId: row.npc_id,
 		name: row.name,
 		avatarUrl: row.avatar_url,
+		figure: readTokenFigure(row.miniature_style),
 		layer: row.layer as VTTLayer,
 		x: Number(row.x),
 		y: Number(row.y),

@@ -42,6 +42,7 @@ import {
 	tokenRemovalKind,
 	VTTRemoveTokenDialog,
 } from "@/components/vtt/vtt-remove-token-dialog";
+import { VTTTokenFigureSelect } from "@/components/vtt/vtt-token-figure-select";
 import { VTTTokenSizeSettings } from "@/components/vtt/vtt-token-size-settings";
 import { useAuth } from "@/lib/auth";
 import { useRPGStore } from "@/lib/store";
@@ -68,6 +69,7 @@ import {
 	VTT_CONDITIONS,
 } from "@/lib/vtt/conditions";
 import {
+	canControlVTTToken,
 	tokenImageForViewer,
 	type VTTCharacterOwner,
 } from "@/lib/vtt/permissions";
@@ -138,6 +140,7 @@ export function VTTTokenMenu({
 	// Quem abriu o visualizador (retrato ou item do menu) recebe o foco de volta.
 	const viewerOpenerRef = useRef<HTMLElement | null>(null);
 	const [saving, setSaving] = useState(false);
+	const [figureErrorFor, setFigureErrorFor] = useState<string | null>(null);
 	const pendingRef = useRef(false);
 	const runMutation = async (operation: () => Promise<void>) => {
 		if (pendingRef.current) return;
@@ -216,7 +219,10 @@ export function VTTTokenMenu({
 		? canManage || isCharacterCreator || isTokenController
 		: canManage;
 	const showMax = canEdit;
-
+	const canChooseFigure =
+		token.layer !== "map" &&
+		(isGM || (!token.isHidden && token.layer !== "gm")) &&
+		canControlVTTToken(token, user?.id, canManage, characterOwners ?? []);
 	const tokenTempHp =
 		character?.tempHealth !== undefined
 			? character.tempHealth
@@ -521,6 +527,30 @@ export function VTTTokenMenu({
 				aria-busy={saving}
 				className="min-w-0 space-y-2.5 disabled:opacity-60"
 			>
+				{canChooseFigure && (
+					<div className="space-y-1.5">
+						<VTTTokenFigureSelect
+							figure={token.figure ?? null}
+							disabled={saving}
+							onChange={(figure) => {
+								void runMutation(async () => {
+									setFigureErrorFor(null);
+									try {
+										if ((await saveToken(token.id, { figure })) === false)
+											setFigureErrorFor(token.id);
+									} catch {
+										setFigureErrorFor(token.id);
+									}
+								});
+							}}
+						/>
+						{figureErrorFor === token.id && (
+							<p role="alert" className="text-xs text-destructive">
+								Não foi possível salvar a miniatura. Tente novamente.
+							</p>
+						)}
+					</div>
+				)}
 				<div className="space-y-2.5">
 					<VttHpAdjust
 						hpCurrent={hp.current}

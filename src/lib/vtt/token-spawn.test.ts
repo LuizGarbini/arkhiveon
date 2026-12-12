@@ -58,6 +58,7 @@ function rowFrom(payload: DatabaseInsert, id: string) {
 		character_id: payload.character_id ?? null,
 		npc_id: payload.npc_id ?? null,
 		name: payload.name ?? "Token",
+		miniature_style: null,
 		avatar_url: payload.avatar_url ?? null,
 		layer: payload.layer ?? "token",
 		x: payload.x ?? 0,

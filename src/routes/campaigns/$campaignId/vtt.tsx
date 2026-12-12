@@ -2223,6 +2223,8 @@ function VTTSession() {
 		const dbUpdates: Database["public"]["Tables"]["vtt_tokens"]["Update"] = {};
 		if (pendingUpdates.x !== undefined) dbUpdates.x = pendingUpdates.x;
 		if (pendingUpdates.y !== undefined) dbUpdates.y = pendingUpdates.y;
+		if (pendingUpdates.figure !== undefined)
+			dbUpdates.miniature_style = pendingUpdates.figure;
 		if (pendingUpdates.sizeCells !== undefined)
 			dbUpdates.size_cells = pendingUpdates.sizeCells;
 		if (pendingUpdates.rotation !== undefined)

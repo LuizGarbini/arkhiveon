@@ -1005,6 +1005,8 @@ function mountBoard(
 				const miniature = appearance.get(token.id);
 				if (miniature) {
 					shadowChanged =
+						miniatures.setFigure(miniature, token.figure) || shadowChanged;
+					shadowChanged =
 						miniatures.setProne(
 							miniature,
 							token.conditions?.includes("caido") === true,

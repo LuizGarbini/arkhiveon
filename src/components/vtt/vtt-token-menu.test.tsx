@@ -16,6 +16,8 @@ import type { VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { VTTTokenMenu } from "./vtt-token-menu";
 
+vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: { id: "viewer" } }) }));
+
 const AVATAR = "https://cdn.test/elbereth.png";
 
 const baseToken: VTTToken = {
@@ -121,6 +123,33 @@ it("grava novos padrões da mesa sem redimensionar o token aberto", async () => 
 	expect(onUpdateToken).not.toHaveBeenCalled();
 });
 
+it("grava a miniatura para o controlador e permite voltar ao retrato no mesmo menu", async () => {
+	const { onUpdateToken } = setup(
+		{ figure: "guard", controlledBy: ["viewer"] },
+		false,
+	);
+	const trigger = screen.getByRole("combobox", {
+		name: "Aparência na vista 3D",
+	});
+	expect(trigger.textContent).toContain("Guardião");
+	fireEvent.click(trigger);
+	const portrait = await screen.findByRole("option", {
+		name: "Retrato automático",
+	});
+	await act(async () => fireEvent.mouseMove(portrait));
+	await act(async () => fireEvent.click(portrait));
+	expect(onUpdateToken).toHaveBeenCalledExactlyOnceWith("tok-1", {
+		figure: null,
+	});
+	expect(screen.getByRole("button", { name: portraitName })).toBeTruthy();
+});
+
+it("não oferece a seleção da miniatura a quem não controla o token", () => {
+	setup({}, false);
+	expect(
+		screen.queryByRole("combobox", { name: "Aparência na vista 3D" }),
+	).toBeNull();
+});
 describe("VTTTokenMenu — imagem em tela cheia", () => {
 	it("o retrato abre o visualizador sem fechar o menu nem salvar o token", async () => {
 		const { onUpdateToken } = setup();

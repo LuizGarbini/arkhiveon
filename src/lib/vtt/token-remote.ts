@@ -32,6 +32,7 @@ export function remoteTokenPatch(
 	const t = mapTokenRow(row);
 	const patch: Partial<VTTToken> = {
 		sizeCells: t.sizeCells,
+		figure: t.figure,
 		rotation: t.rotation,
 		hpCurrent: t.hpCurrent,
 		hpMax: t.hpMax,
@@ -65,7 +66,11 @@ export function tokenPatchIsNoop(
 ): boolean {
 	for (const [key, value] of Object.entries(patch)) {
 		const current = token[key as keyof VTTToken];
-		if (current === value) continue;
+		if (
+			current === value ||
+			(key === "figure" && (current ?? null) === (value ?? null))
+		)
+			continue;
 		if (
 			typeof value === "object" &&
 			value !== null &&

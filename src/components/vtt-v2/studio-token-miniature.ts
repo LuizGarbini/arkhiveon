@@ -1,8 +1,6 @@
 import * as THREE from "three";
-import {
-	createStudioFigureGeometry,
-	type StudioFigure,
-} from "./studio-figure-geometry";
+import type { TokenFigure } from "@/lib/vtt/token-figure";
+import { createStudioFigureGeometry } from "./studio-figure-geometry";
 import { studioTurnGlow } from "./studio-turn-label";
 
 const proneDuration = 180;
@@ -69,7 +67,7 @@ export function mountStudioTokenMiniatures(host: HTMLElement) {
 		roughness: 0.54,
 		metalness: 0.26,
 	});
-	const figures = new Map<StudioFigure, THREE.BufferGeometry>();
+	const figures = new Map<TokenFigure, THREE.BufferGeometry>();
 	const figureMaterial = new THREE.MeshStandardMaterial({
 		vertexColors: true,
 		roughness: 0.72,
@@ -112,18 +110,22 @@ export function mountStudioTokenMiniatures(host: HTMLElement) {
 		return mesh;
 	}
 
-	function create(id: string, figure: StudioFigure = "traveler") {
-		const group = new THREE.Group();
-		group.userData.tokenId = id;
-		const base = new THREE.Mesh(baseGeometry, baseMaterial);
-		base.name = "token-base";
-		base.castShadow = base.receiveShadow = true;
+	function geometryFor(figure: TokenFigure) {
 		let geometry = figures.get(figure);
 		if (!geometry) {
 			geometry = createStudioFigureGeometry(figure);
 			figures.set(figure, geometry);
 		}
-		const body = new THREE.Mesh(geometry, figureMaterial);
+		return geometry;
+	}
+
+	function create(id: string, figure: TokenFigure = "traveler") {
+		const group = new THREE.Group();
+		group.userData.tokenId = id;
+		const base = new THREE.Mesh(baseGeometry, baseMaterial);
+		base.name = "token-base";
+		base.castShadow = base.receiveShadow = true;
+		const body = new THREE.Mesh(geometryFor(figure), figureMaterial);
 		body.name = "token-body";
 		body.position.y = 0.159;
 		body.rotation.y = -0.23;
@@ -207,6 +209,12 @@ export function mountStudioTokenMiniatures(host: HTMLElement) {
 		},
 		removePose(token: Miniature) {
 			moving.delete(token);
+		},
+		setFigure(token: Miniature, figure: TokenFigure = "traveler") {
+			const geometry = geometryFor(figure);
+			if (token.body.geometry === geometry) return false;
+			token.body.geometry = geometry;
+			return true;
 		},
 		setFacing(token: Miniature, degrees: number | undefined) {
 			if (degrees === undefined || !Number.isFinite(degrees)) return false;

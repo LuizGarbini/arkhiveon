@@ -165,6 +165,11 @@ it("inclina a miniatura caída e a ergue a partir da pose atual, mantendo a base
 	const scout = miniatures.create("scout", "scout");
 	expect(pawn.body.geometry).toBe(second.body.geometry);
 	expect(pawn.body.geometry).not.toBe(scout.body.geometry);
+	const selectedRing = pawn.selected;
+	expect(miniatures.setFigure(pawn, "scout")).toBe(true);
+	expect(pawn.body.geometry).toBe(scout.body.geometry);
+	expect(pawn.selected).toBe(selectedRing);
+	expect(miniatures.setFigure(pawn, "scout")).toBe(false);
 	expect(miniatures.setFacing(pawn, 90)).toBe(true);
 	expect(pawn.body.rotation.y).toBeCloseTo(Math.PI / 2);
 	expect(pawn.group.rotation.y).toBe(0);
