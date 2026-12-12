@@ -7,6 +7,7 @@ import {
 	within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { StudioAttackAim } from "./studio-attack-aim";
 import {
 	canInspectDiscovery,
 	discoveryPoint,
@@ -29,12 +30,16 @@ vi.mock("./studio-table-3d", () => ({
 		discoveries,
 		discoveryOpen,
 		initialFocus,
+		attackAim,
+		areaTargetIds,
 	}: {
 		scene: StudioTableScene;
 		onPoint: (point: { x: number; y: number }) => void;
 		discoveries?: readonly StudioDiscoveryMarker[];
 		discoveryOpen?: boolean;
 		initialFocus?: { x: number; y: number };
+		attackAim?: StudioAttackAim;
+		areaTargetIds?: ReadonlySet<string>;
 	}) => (
 		<>
 			<button
@@ -55,6 +60,15 @@ vi.mock("./studio-table-3d", () => ({
 			>
 				Ir ao sarcófago
 			</button>
+			<button
+				type="button"
+				onClick={() => onPoint({ x: 12.5 * scene.cell, y: 8 * scene.cell })}
+			>
+				Avançar pelo portão
+			</button>
+			<output aria-label="Mira no tabuleiro">
+				{JSON.stringify({ attackAim, affected: [...(areaTargetIds ?? [])] })}
+			</output>
 			{discoveries?.map((discovery) => (
 				<button type="button" key={discovery.id} onClick={discovery.onInspect}>
 					{discovery.label}
@@ -281,4 +295,53 @@ it("usa distância e portas como limites da inspeção e aceita uma tentativa po
 	const failed = resolveDiscovery(discovery, null, 10);
 	expect(failed?.outcome).toBe("missed");
 	expect(resolveDiscovery(discovery, failed, 20)).toBe(failed);
+});
+
+it("mira pelo painel e deixa explícito quando a explosão atinge a própria Batedora", async () => {
+	render(<StudioTable />);
+	await screen.findByRole("button", { name: "Avançar pelo portão" });
+	fireEvent.click(screen.getByRole("button", { name: "Iniciar encontro" }));
+	fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+	const enemies = screen.getByRole("group", { name: "Alvos do ataque" });
+	expect(
+		within(enemies).queryByRole("button", { name: "Batedora" }),
+	).toBeNull();
+	fireEvent.click(
+		within(enemies).getByRole("button", { name: "Guardião da cripta" }),
+	);
+	expect(screen.getByText("Alvo fora do alcance.")).toBeTruthy();
+	expect(
+		(
+			screen.getByRole("button", {
+				name: "Confirmar ação",
+			}) as HTMLButtonElement
+		).disabled,
+	).toBe(true);
+	const aim = () =>
+		JSON.parse(screen.getByLabelText("Mira no tabuleiro").textContent ?? "{}");
+	expect(aim().attackAim).toEqual({
+		attackerId: "scout",
+		targetId: "warden",
+		obstructed: true,
+	});
+
+	fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+	fireEvent.click(screen.getByRole("button", { name: "Abrir entrada 2" }));
+	fireEvent.click(screen.getByRole("button", { name: "Avançar pelo portão" }));
+	fireEvent.click(screen.getByRole("button", { name: "Explosão arcana" }));
+	const centers = screen.getByRole("group", { name: "Centro da explosão" });
+	fireEvent.click(within(centers).getByRole("button", { name: "Batedora" }));
+	expect(
+		screen.getByText("A explosão também atinge o seu grupo."),
+	).toBeTruthy();
+	expect(aim().attackAim).toBeUndefined();
+	expect(aim().affected).toEqual(["scout", "warden"]);
+
+	fireEvent.click(
+		within(centers).getByRole("button", { name: "Acólita das marés" }),
+	);
+	expect(
+		screen.queryByText("A explosão também atinge o seu grupo."),
+	).toBeNull();
+	expect(aim().affected).toEqual(["warden", "acolyte"]);
 });

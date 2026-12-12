@@ -31,6 +31,7 @@ import {
 	isOpenable,
 	type WallPoint,
 } from "@/lib/vtt/walls";
+import type { StudioAttackAim } from "./studio-attack-aim";
 import {
 	canInspectDiscovery,
 	discoveryPoint,
@@ -151,16 +152,19 @@ export default function StudioTable({
 	const importVersion = useRef(0);
 	const rollId = useRef(0);
 	const token = scene.tokens.find(({ id }) => id === selected);
-	const preview =
-		encounter && action && target
-			? previewEncounterAction(
-					encounter,
-					scene,
-					action,
-					target.point,
-					target.tokenId,
-				)
-			: null;
+	const preview = useMemo(
+		() =>
+			encounter && action && target
+				? previewEncounterAction(
+						encounter,
+						scene,
+						action,
+						target.point,
+						target.tokenId,
+					)
+				: null,
+		[encounter, scene, action, target],
+	);
 	const cue: StudioBoardCue | null = preview
 		? {
 				point: preview.target,
@@ -168,6 +172,21 @@ export default function StudioTable({
 				kind: preview.valid ? "preview" : "invalid",
 			}
 		: impact;
+	const attackAim: StudioAttackAim | undefined =
+		action === "blade" && encounter?.turnId && preview && target?.tokenId
+			? {
+					attackerId: encounter.turnId,
+					targetId: target.tokenId,
+					obstructed: !preview.valid,
+				}
+			: undefined;
+	const areaTargetIds = useMemo(
+		() =>
+			action === "flare" && preview?.valid
+				? new Set(preview.affected)
+				: undefined,
+		[action, preview],
+	);
 	const visibleEncounter =
 		animation?.before && animation.result.id > revealedRoll
 			? animation.before
@@ -958,6 +977,8 @@ export default function StudioTable({
 								marker={start}
 								grid={grid}
 								targeting={Boolean(action)}
+								attackAim={attackAim}
+								areaTargetIds={areaTargetIds}
 								cue={cue}
 								defeated={defeated}
 								markers={markers}
@@ -982,6 +1003,8 @@ export default function StudioTable({
 									scene={sceneWithVitals}
 									turnTokenId={visibleEncounter?.turnId}
 									lowWalls={lowWalls}
+									attackAim={attackAim}
+									areaTargetIds={areaTargetIds}
 									lights={scene.lights}
 									ambientLight={scene.ambientLight}
 									selected={selected}
@@ -1031,8 +1054,9 @@ export default function StudioTable({
 								encounter={visibleEncounter}
 								action={action}
 								busy={Boolean(animation)}
-								targetIssue={preview?.reason ?? null}
-								hasTarget={Boolean(target)}
+								preview={preview}
+								target={target}
+								onTarget={chooseToken}
 								onAction={chooseAction}
 								onAdvance={nextCombatTurn}
 								onConfirm={confirmAttack}

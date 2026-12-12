@@ -2,6 +2,7 @@ import { DoorClosed, DoorOpen, Grid2X2, Shield } from "lucide-react";
 import { type PointerEvent, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { doorIconCenter, isOpenable, type WallPoint } from "@/lib/vtt/walls";
+import type { StudioAttackAim } from "./studio-attack-aim";
 import type { StudioDiscoveryMarker } from "./studio-discovery";
 import type { StudioBoardCue } from "./studio-encounter-panel";
 import type { StudioTableScene, StudioToken } from "./studio-table-model";
@@ -29,6 +30,8 @@ export function StudioTableBoard({
 	marker,
 	grid,
 	targeting,
+	attackAim,
+	areaTargetIds,
 	cue,
 	defeated,
 	markers,
@@ -44,6 +47,8 @@ export function StudioTableBoard({
 	marker: WallPoint | null;
 	grid: boolean;
 	targeting: boolean;
+	attackAim?: StudioAttackAim;
+	areaTargetIds?: ReadonlySet<string>;
 	cue: StudioBoardCue | null;
 	defeated?: readonly string[];
 	markers?: readonly StudioDiscoveryMarker[];
@@ -62,6 +67,8 @@ export function StudioTableBoard({
 		null,
 	);
 	const height = scene.bottom - scene.top;
+	const aimFrom = scene.tokens.find(({ id }) => id === attackAim?.attackerId);
+	const aimTo = scene.tokens.find(({ id }) => id === attackAim?.targetId);
 
 	function readPoint(event: PointerEvent) {
 		const bounds = board.current?.getBoundingClientRect();
@@ -193,6 +200,20 @@ export function StudioTableBoard({
 							strokeWidth={2}
 						/>
 					)}
+					{aimFrom && aimTo && (
+						<line
+							x1={aimFrom.point.x}
+							y1={aimFrom.point.y}
+							x2={aimTo.point.x}
+							y2={aimTo.point.y}
+							strokeWidth={2}
+							strokeLinecap="round"
+							strokeDasharray={attackAim?.obstructed ? "5 4" : undefined}
+							className={
+								attackAim?.obstructed ? "stroke-destructive" : "stroke-primary"
+							}
+						/>
+					)}
 					{cue && (
 						<circle
 							key={cue.key}
@@ -261,7 +282,11 @@ export function StudioTableBoard({
 								scene,
 							)}
 							aria-label={`Token de ${token.name}`}
-							aria-pressed={selected === token.id}
+							aria-pressed={
+								targeting
+									? attackAim?.targetId === token.id
+									: selected === token.id
+							}
 							disabled={defeated?.includes(token.id)}
 							onClick={() => onToken(token.id)}
 							onPointerDown={(event) => startToken(event, token)}
@@ -273,7 +298,7 @@ export function StudioTableBoard({
 							}}
 							onKeyDown={(event) => {
 								const direction = arrows[event.key];
-								if (!direction) return;
+								if (!direction || targeting) return;
 								event.preventDefault();
 								onMove(token.id, {
 									x: token.point.x + direction.x * scene.cell,
@@ -282,7 +307,7 @@ export function StudioTableBoard({
 							}}
 						>
 							<span
-								className={`grid size-8 place-items-center rounded-full border-2 bg-card text-foreground shadow-lg ${selected === token.id ? "border-primary ring-2 ring-background" : "border-border"}`}
+								className={`grid size-8 place-items-center rounded-full border-2 bg-card text-foreground shadow-lg ${areaTargetIds?.has(token.id) ? "border-destructive ring-2 ring-background" : selected === token.id || attackAim?.targetId === token.id ? "border-primary ring-2 ring-background" : "border-border"}`}
 							>
 								<Shield />
 							</span>

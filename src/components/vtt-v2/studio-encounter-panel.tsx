@@ -3,6 +3,7 @@ import type { WallPoint } from "@/lib/vtt/walls";
 import {
 	ENCOUNTER_ACTIONS,
 	ENCOUNTER_SPEED,
+	type previewEncounterAction,
 	type StudioCombatAction,
 	type StudioEncounter,
 } from "./studio-encounter";
@@ -21,8 +22,9 @@ export function StudioEncounterPanel({
 	scene,
 	action,
 	busy,
-	targetIssue,
-	hasTarget,
+	preview,
+	target,
+	onTarget,
 	onAction,
 	onConfirm,
 	onAdvance,
@@ -32,8 +34,9 @@ export function StudioEncounterPanel({
 	scene: StudioTableScene;
 	action: StudioCombatAction | null;
 	busy: boolean;
-	targetIssue: string | null;
-	hasTarget: boolean;
+	preview: ReturnType<typeof previewEncounterAction> | null;
+	target: StudioTarget | null;
+	onTarget: (id: string) => void;
 	onAction: (action: StudioCombatAction | null) => void;
 	onConfirm: () => void;
 	onAdvance: () => void;
@@ -44,6 +47,12 @@ export function StudioEncounterPanel({
 		scene.tokens.find((token) => token.id === id)?.name ?? id;
 	const ended = encounter.outcome !== "active";
 	const playerTurn = !ended && current?.side === "party";
+	const candidates = encounter.actors.filter(
+		(actor) => actor.hp > 0 && (action === "flare" || actor.side === "enemy"),
+	);
+	const affectsParty = preview?.affected.some((id) =>
+		encounter.actors.some((actor) => actor.id === id && actor.side === "party"),
+	);
 
 	return (
 		<section
@@ -135,20 +144,55 @@ export function StudioEncounterPanel({
 					{action && (
 						<div className="col-span-2 space-y-2">
 							<p aria-live="polite" className="text-xs text-muted-foreground">
-								{targetIssue ??
-									(hasTarget
+								{preview?.reason ??
+									(target
 										? "Alvo em alcance."
 										: action === "blade"
-											? "Escolha um inimigo no mapa."
-											: "Escolha o centro da magia no mapa. A área pode atingir aliados.")}
+											? "Escolha um inimigo."
+											: "Marque um ponto no mapa ou use um token como centro.")}
 							</p>
-							{hasTarget && (
+							<fieldset
+								aria-label={
+									action === "blade" ? "Alvos do ataque" : "Centro da explosão"
+								}
+								className="grid gap-1"
+							>
+								{candidates.map(({ id }) => (
+									<Button
+										key={id}
+										type="button"
+										size="touch"
+										variant={target?.tokenId === id ? "secondary" : "ghost"}
+										className="h-auto min-h-11 justify-start whitespace-normal text-left"
+										aria-pressed={target?.tokenId === id}
+										disabled={busy}
+										onClick={() => onTarget(id)}
+									>
+										{name(id)}
+									</Button>
+								))}
+							</fieldset>
+							{action === "flare" && preview?.valid && (
+								<div aria-live="polite" className="space-y-1 text-xs">
+									<p className="text-foreground">
+										{preview.affected.length
+											? `Na área: ${preview.affected.map(name).join(", ")}.`
+											: "Nenhum personagem será atingido."}
+									</p>
+									{affectsParty && (
+										<p className="font-medium text-destructive">
+											A explosão também atinge o seu grupo.
+										</p>
+									)}
+								</div>
+							)}
+							{target && (
 								<Button
 									type="button"
 									size="touch"
 									className="w-full"
 									onClick={onConfirm}
-									disabled={busy || Boolean(targetIssue)}
+									disabled={busy || !preview?.valid}
 								>
 									Confirmar ação
 								</Button>
