@@ -978,6 +978,7 @@ export default function StudioTable({
 								<StudioTable3D
 									key={scene.studioMapId}
 									initialFocus={arrival}
+									showCameraControls
 									scene={sceneWithVitals}
 									turnTokenId={visibleEncounter?.turnId}
 									lowWalls={lowWalls}
@@ -1000,7 +1001,9 @@ export default function StudioTable({
 						{notice ? (
 							<output>{notice}</output>
 						) : view === "three" ? (
-							<p>Arraste para girar. Clique num token ou num ponto do mapa.</p>
+							<p>
+								Arraste para girar. Aproxime com a roda do mouse ou a pinça.
+							</p>
 						) : mode === "build" ? (
 							<p>
 								{tool === "erase"

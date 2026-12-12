@@ -1,6 +1,17 @@
-import { MathUtils, Vector3 } from "three";
+import { MathUtils, type OrthographicCamera, Vector3 } from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
 export type StudioCameraMode = "orbit" | "tactical";
+
+export function createStudioOrbit(
+	camera: OrthographicCamera,
+	canvas: HTMLElement,
+) {
+	const orbit = new OrbitControls(camera, canvas);
+	orbit.zoomToCursor = true;
+	orbit.maxPolarAngle = Math.PI / 2.55;
+	return orbit;
+}
 
 // O OrbitControls usa o eixo Y para orientar a câmera. Manter um deslocamento
 // mínimo no eixo Z evita perder a direção da planta no polo.

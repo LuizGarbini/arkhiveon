@@ -1,3 +1,4 @@
+import { Maximize, Minus, Plus } from "lucide-react";
 import {
 	type RefObject,
 	useEffect,
@@ -7,7 +8,6 @@ import {
 	useState,
 } from "react";
 import * as THREE from "three";
-import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { Button } from "@/components/ui/button";
 import type { StudioRulerPointer } from "@/components/vtt/use-vtt-scene-3d-ruler";
 import { cn } from "@/lib/utils";
@@ -26,6 +26,7 @@ import { mountStudioBoardWalls } from "./studio-board-walls";
 import { mountStudioBoats } from "./studio-boats";
 import {
 	createStudioCameraPan,
+	createStudioOrbit,
 	type StudioCameraMode,
 	studioTacticalOffset,
 } from "./studio-camera-angle";
@@ -115,6 +116,7 @@ type BoardState = {
 	focusTurn?: { key: string; tokenId: string };
 	className?: string;
 	cameraRef?: RefObject<StudioCameraControls | null>;
+	showCameraControls?: boolean;
 	panMode?: boolean;
 	cameraMode?: StudioCameraMode;
 	lowWalls?: boolean;
@@ -181,7 +183,7 @@ function mountBoard(
 		0.1,
 		100,
 	);
-	const controls = new OrbitControls(camera, renderer.domElement);
+	const controls = createStudioOrbit(camera, renderer.domElement);
 	const defaultOffset = new THREE.Vector3(3.5, table.theme ? 15 : 24, 17);
 	const savedPose =
 		cameraPose.current?.image === table.image ? cameraPose.current : null;
@@ -204,7 +206,6 @@ function mountBoard(
 		camera.position.add(arrival);
 		controls.target.copy(arrival);
 	}
-	controls.maxPolarAngle = Math.PI / 2.55;
 	controls.update();
 	const cameraPan = createStudioCameraPan(camera.position, controls.target, {
 		read: () => camera.zoom,
@@ -1728,6 +1729,43 @@ export default function StudioTable3D(state: BoardState) {
 				aria-hidden="true"
 				className="pointer-events-none absolute z-10 rounded-sm border border-primary bg-primary/15"
 			/>
+			{state.showCameraControls && (
+				<fieldset
+					aria-label="Enquadramento do mapa 3D"
+					className="absolute right-2 bottom-2 z-20 flex select-none rounded-xl border border-border/70 bg-background/90 p-0.5 shadow-md backdrop-blur-md"
+				>
+					<Button
+						type="button"
+						size="icon-touch"
+						variant="ghost"
+						aria-label="Enquadrar mapa 3D"
+						title="Enquadrar mapa 3D"
+						onClick={() => board.current?.cameraControls.reframe()}
+					>
+						<Maximize />
+					</Button>
+					<Button
+						type="button"
+						size="icon-touch"
+						variant="ghost"
+						aria-label="Afastar mapa 3D"
+						title="Afastar mapa 3D"
+						onClick={() => board.current?.cameraControls.zoomBy(1 / 1.2)}
+					>
+						<Minus />
+					</Button>
+					<Button
+						type="button"
+						size="icon-touch"
+						variant="ghost"
+						aria-label="Aproximar mapa 3D"
+						title="Aproximar mapa 3D"
+						onClick={() => board.current?.cameraControls.zoomBy(1.2)}
+					>
+						<Plus />
+					</Button>
+				</fieldset>
+			)}
 			{state.discoveries?.map((discovery) => (
 				<div
 					key={discovery.id}
