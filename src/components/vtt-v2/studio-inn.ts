@@ -5,6 +5,7 @@ import {
 	findStudioRoom,
 	furnishStudioRoom,
 	type RoomFurnishing,
+	studioRoomLabel,
 } from "./studio-room-furnishing";
 
 export function createInnDraft(
@@ -75,9 +76,11 @@ export function createInnDraft(
 		layers: defaultLayers,
 		token: { x: (entrance + 0.5) / width, y: (bottom - 0.5) / height },
 	};
+	map.roomLabels = [];
 	for (const [index, { preset, ...center }] of centers.entries()) {
 		const enclosed = findStudioRoom(map, center);
 		if (!enclosed) continue;
+		map.roomLabels.push(studioRoomLabel(map, center, preset));
 		const furnishing = furnishStudioRoom(
 			map,
 			enclosed,

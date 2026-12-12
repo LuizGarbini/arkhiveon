@@ -256,6 +256,18 @@ export function withoutStudioRoomFurnishing(map: StudioMap, room: Room) {
 		: { ...map, props, effects };
 }
 
+export function studioRoomLabel(
+	map: Pick<StudioMap, "width" | "height">,
+	{ col, row }: Cell,
+	theme: RoomFurnishing,
+	name: string = ROOM_FURNISHINGS[theme].label,
+) {
+	return {
+		name,
+		point: { x: (col + 0.5) / map.width, y: (row + 0.5) / map.height },
+	};
+}
+
 export function furnishStudioRoom(
 	map: StudioMap,
 	room: Room,

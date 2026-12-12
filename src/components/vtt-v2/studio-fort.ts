@@ -12,6 +12,7 @@ import {
 	findStudioRoom,
 	furnishStudioRoom,
 	type RoomFurnishing,
+	studioRoomLabel,
 } from "./studio-room-furnishing";
 
 export function createFortDraft(
@@ -108,9 +109,11 @@ export function createFortDraft(
 		}
 	}
 
+	map.roomLabels = [];
 	for (const [index, { center, purpose }] of rooms.entries()) {
 		const room = findStudioRoom(map, center);
 		if (!room) continue;
+		map.roomLabels.push(studioRoomLabel(map, center, purpose));
 		const furnishing = furnishStudioRoom(
 			map,
 			room,

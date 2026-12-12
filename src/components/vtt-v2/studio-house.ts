@@ -11,6 +11,7 @@ import {
 	findStudioRoom,
 	furnishStudioRoom,
 	type RoomFurnishing,
+	studioRoomLabel,
 } from "./studio-room-furnishing";
 
 export function createHouseDraft(
@@ -118,9 +119,18 @@ export function createHouseDraft(
 		layers: defaultLayers,
 		token: { x: (entrance + 0.5) / width, y: (frontTop + 0.5) / height },
 	};
+	map.roomLabels = [];
 	for (const [index, { center, preset }] of rooms.entries()) {
 		const enclosed = findStudioRoom(map, center);
 		if (!enclosed) continue;
+		map.roomLabels.push(
+			studioRoomLabel(
+				map,
+				center,
+				preset,
+				preset === "innBedroom" ? "Quarto" : undefined,
+			),
+		);
 		const furnished = furnishStudioRoom(
 			map,
 			enclosed,

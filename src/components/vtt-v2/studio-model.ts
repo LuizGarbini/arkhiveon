@@ -92,6 +92,7 @@ export type StudioMap = {
 	ambiencePreset?: VTTAmbience;
 	catalogId?: string;
 	generatedEncounter?: StudioGeneratedEncounter;
+	roomLabels?: { name: string; point: Point }[];
 	locationGroup?: string;
 	doors?: MapDoor[];
 	roofs?: BuildingPlacement[];
@@ -222,6 +223,12 @@ export function resizeStudioMap(
 			},
 		}),
 		token: project(map.token),
+		...(map.roomLabels && {
+			roomLabels: map.roomLabels.map((room) => ({
+				...room,
+				point: project(room.point),
+			})),
+		}),
 		...(map.entryPoint && { entryPoint: project(map.entryPoint) }),
 		props: map.props.map((prop) => ({ ...prop, point: project(prop.point) })),
 		roofs: map.roofs?.map((roof) => ({ ...roof, point: project(roof.point) })),

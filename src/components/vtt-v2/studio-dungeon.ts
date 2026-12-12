@@ -28,6 +28,7 @@ import {
 	findStudioRoom,
 	furnishStudioRoom,
 	type RoomFurnishing,
+	studioRoomLabel,
 } from "./studio-room-furnishing";
 import { createTempleDraft } from "./studio-temple";
 import { createVolcanoDraft } from "./studio-volcano";
@@ -224,6 +225,7 @@ function furnishDungeon(
 	const destination = keep ? "vault" : "cryptSanctum";
 	const sideThemes = keep ? keepRooms : ossuary ? ossuaryRooms : cryptRooms;
 	let sideRoom = 0;
+	map.roomLabels = [];
 	for (const [index, { center }] of rooms.entries()) {
 		const room = findStudioRoom(map, center);
 		if (!room) continue;
@@ -249,6 +251,7 @@ function furnishDungeon(
 			}
 		}
 
+		map.roomLabels.push(studioRoomLabel(map, center, purpose));
 		const { props, effects } = furnishStudioRoom(
 			map,
 			room,

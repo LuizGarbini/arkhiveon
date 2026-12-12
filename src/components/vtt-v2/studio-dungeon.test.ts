@@ -11,7 +11,12 @@ import {
 } from "./studio-dungeon";
 import { studioFurnitureItems } from "./studio-furniture-layout";
 import { prepareStudioGeneratedPlay } from "./studio-generated-play";
-import { type Cell, isStudioRoomFloor, tileAt } from "./studio-model";
+import {
+	type Cell,
+	isStudioRoomFloor,
+	resizeStudioMap,
+	tileAt,
+} from "./studio-model";
 
 import { findStudioRoom } from "./studio-room-furnishing";
 
@@ -61,6 +66,28 @@ it("gera uma câmara chanfrada e salas com recuos que ainda podem ser mobiliadas
 	expect(cuts).toHaveLength(8);
 	expect(cuts).toEqual(expect.arrayContaining([0, 4]));
 	expect(Math.max(...cuts)).toBeGreaterThan(4);
+});
+
+it("mantém os nomes dos cômodos presos ao piso quando a planta cresce", () => {
+	for (const theme of ["crypt", "keep", "house", "inn"] as const) {
+		const map = createDungeonDraft(theme, 6, 159);
+		const rooms = map.roomLabels ?? [];
+		expect(rooms).toHaveLength(6);
+		const larger = resizeStudioMap(map, map.width + 2, map.height + 3, {
+			col: 2,
+			row: 3,
+		});
+		if (!larger) throw new Error("Planta ampliada ausente");
+		expect(larger.roomLabels?.map(({ name }) => name)).toEqual(
+			rooms.map(({ name }) => name),
+		);
+		rooms.forEach(({ point }, i) => {
+			const before = tileAt(point, map);
+			const after = tileAt(larger.roomLabels?.[i].point ?? point, larger);
+			expect(after).toEqual({ col: before.col + 2, row: before.row + 3 });
+			expect(isStudioRoomFloor(larger.tiles[keyOf(after)])).toBe(true);
+		});
+	}
 });
 
 it.each(["exploration", "linear", "loop"] as const)(

@@ -23,6 +23,7 @@ import {
 	Sparkles,
 	Sprout,
 	Square,
+	Tag,
 	Undo2,
 	Waves,
 	X,
@@ -300,6 +301,7 @@ function MapStudio() {
 	const [showEffects, setShowEffects] = useState(false);
 	const [doorPoint, setDoorPoint] = useState<Point | null>(null);
 	const [editDoorId, setEditDoorId] = useState<string | null>(null);
+	const [showRoomLabels, setShowRoomLabels] = useState(false);
 	const [manageDoors, setManageDoors] = useState(false);
 	const [guide, setGuide] = useState<GuideSession | null>(null);
 	const [guideSeen, setGuideSeen] = useState(
@@ -1557,6 +1559,15 @@ function MapStudio() {
 								Icon={animate ? Pause : Play}
 								onClick={() => setAnimate(!animate)}
 							/>
+							{!player && !guide && Boolean(map.roomLabels?.length) && (
+								<IconAction
+									label="Mostrar nomes das salas"
+									Icon={Tag}
+									pressed={showRoomLabels}
+									onClick={() => setShowRoomLabels(!showRoomLabels)}
+								/>
+							)}
+
 							<IconAction
 								label="Mostrar grade"
 								Icon={Grid2X2}
@@ -1628,6 +1639,28 @@ function MapStudio() {
 									/>
 								)}
 							</button>
+							{showRoomLabels &&
+								!player &&
+								!guide &&
+								map.layers.ground &&
+								map.roomLabels?.map(({ name, point }) => {
+									const { col, row } = tileAt(point, map);
+									if (!isStudioRoomFloor(renderedMap.tiles[`${col},${row}`]))
+										return null;
+									return (
+										<span
+											key={`${point.x},${point.y}`}
+											className="pointer-events-none absolute z-[9] max-w-[28%] -translate-x-1/2 -translate-y-1/2 rounded-md border border-border/70 bg-card/95 px-1.5 py-0.5 text-center text-[10px] leading-tight font-semibold text-foreground shadow-sm sm:text-xs"
+											style={{
+												left: `${point.x * 100}%`,
+												top: `${point.y * 100}%`,
+											}}
+										>
+											{name}
+										</span>
+									);
+								})}
+
 							{!player && map.entryPoint && (
 								<span
 									role="img"
