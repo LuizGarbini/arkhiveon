@@ -267,6 +267,41 @@ it("edita pelo mapa privado e salva a nova posição mantendo o mesmo registro",
 	expect(screen.queryByRole("button", { name: "Pistas da cena" })).toBeNull();
 });
 
+it("lista apenas pistas visíveis ao alcance e abre a inspeção escolhida", async () => {
+	api.player.mockResolvedValue([
+		entry,
+		{ ...entry, id: "carta", label: "Carta dobrada" },
+		{ ...entry, id: "porta", label: "Porta distante", position: null },
+	]);
+	const { rerender } = render(<Board />);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Pistas próximas (2)" }),
+	);
+	const chooser = await screen.findByRole("dialog", {
+		name: "Pistas próximas",
+	});
+	expect(within(chooser).queryByText("Porta distante")).toBeNull();
+
+	const fogScene = { ...scene, fogEnabled: true };
+	rerender(<Board map={fogScene} fogPaths={[]} />);
+	expect(within(chooser).queryByRole("button", { name: "Baú" })).toBeNull();
+	expect(
+		within(chooser).queryByRole("button", { name: "Carta dobrada" }),
+	).toBeNull();
+	expect(
+		await within(chooser).findByText("Nenhuma pista visível ao alcance."),
+	).toBeTruthy();
+
+	rerender(<Board />);
+	fireEvent.click(
+		await within(chooser).findByRole("button", { name: "Carta dobrada" }),
+	);
+	expect(
+		await screen.findByRole("dialog", { name: "Carta dobrada" }),
+	).toBeTruthy();
+	expect(api.attempt).not.toHaveBeenCalled();
+});
+
 it("abre apenas a pista retornada para o token e aguarda o dado digital antes de mostrar a carta", async () => {
 	api.player.mockResolvedValue([entry]);
 	api.attempt.mockResolvedValue({

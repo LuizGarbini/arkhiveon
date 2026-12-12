@@ -69,6 +69,7 @@ export function useVTTSceneDiscoveries({
 		useState<readonly WallPoint[]>();
 	const [data, setData] = useState<ReadState | null>(null);
 	const [libraryOpen, setLibraryOpen] = useState(false);
+	const [nearbyOpen, setNearbyOpen] = useState(false);
 	const [showStaffMarkers, setShowStaffMarkers] = useState(false);
 	const [placing, setPlacing] = useState<"new" | SceneDiscoveryRow | null>(
 		null,
@@ -222,22 +223,26 @@ export function useVTTSceneDiscoveries({
 		setEditor({ id: row.id, x: row.x_ratio, y: row.y_ratio, current: row });
 	}
 
-	function playerMarkers(): StudioDiscoveryMarker[] {
-		return savedPlayer.flatMap((entry) =>
-			entry.position && canSeeDiscovery(entry.position)
-				? [
-						{
-							id: entry.id,
-							point: worldPoint(entry.position),
-							label: entry.card
-								? `Reabrir ${entry.card.title}`
-								: `Inspecionar ${entry.label}`,
-							onInspect: () => inspect(entry),
-						},
-					]
-				: [],
-		);
-	}
+	// Keep the map and the list under the same visibility and reach checks.
+	const visiblePlayer =
+		available && !staff && tokenId
+			? savedPlayer.flatMap((entry) =>
+					entry.position && canSeeDiscovery(entry.position)
+						? [{ entry, point: worldPoint(entry.position) }]
+						: [],
+				)
+			: [];
+	const nearby = visiblePlayer.filter(({ entry }) => !entry.card);
+	const playerMarkers: StudioDiscoveryMarker[] = visiblePlayer.map(
+		({ entry, point }) => ({
+			id: entry.id,
+			point,
+			label: entry.card
+				? `Reabrir ${entry.card.title}`
+				: `Inspecionar ${entry.label}`,
+			onInspect: () => inspect(entry),
+		}),
+	);
 
 	const markers =
 		!available || isPlacing
@@ -251,7 +256,7 @@ export function useVTTSceneDiscoveries({
 							onInspect: () => edit(row),
 						}))
 					: []
-				: playerMarkers();
+				: playerMarkers;
 
 	function place(point: WallPoint) {
 		if (!isPlacing || !placing) return false;
@@ -301,28 +306,44 @@ export function useVTTSceneDiscoveries({
 	const ui =
 		enabled && data?.status !== "missing" ? (
 			<>
-				{(staff || found.length > 0) && selectTool && !isPlacing && (
-					<div className="absolute right-3 bottom-[9.75rem] z-30 flex max-w-[calc(100%-1.5rem)] flex-wrap justify-end gap-2">
-						{staff && showStaffMarkers && (
-							<Button
-								type="button"
-								variant="secondary"
-								size="touch"
-								onClick={() => setShowStaffMarkers(false)}
-							>
-								Ocultar pistas no mapa
-							</Button>
-						)}
-						<Button
-							type="button"
-							variant="secondary"
-							size="touch"
-							onClick={() => setLibraryOpen(true)}
-						>
-							{staff ? "Pistas da cena" : `${archiveLabel} (${found.length})`}
-						</Button>
-					</div>
-				)}
+				{(staff || found.length > 0 || nearby.length > 0) &&
+					selectTool &&
+					!isPlacing && (
+						<div className="absolute right-3 bottom-[9.75rem] z-30 flex max-w-[calc(100%-1.5rem)] flex-wrap justify-end gap-2">
+							{staff && showStaffMarkers && (
+								<Button
+									type="button"
+									variant="secondary"
+									size="touch"
+									onClick={() => setShowStaffMarkers(false)}
+								>
+									Ocultar pistas no mapa
+								</Button>
+							)}
+							{nearby.length > 0 && (
+								<Button
+									type="button"
+									variant="secondary"
+									size="touch"
+									onClick={() => setNearbyOpen(true)}
+								>
+									Pistas próximas ({nearby.length})
+								</Button>
+							)}
+							{(staff || found.length > 0) && (
+								<Button
+									type="button"
+									variant="secondary"
+									size="touch"
+									onClick={() => setLibraryOpen(true)}
+								>
+									{staff
+										? "Pistas da cena"
+										: `${archiveLabel} (${found.length})`}
+								</Button>
+							)}
+						</div>
+					)}
 				{isPlacing && (
 					<div className="absolute right-3 bottom-[9.75rem] z-30 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card p-2">
 						<output className="px-2 text-sm">
@@ -343,6 +364,46 @@ export function useVTTSceneDiscoveries({
 						</Button>
 					</div>
 				)}
+				<Dialog open={nearbyOpen} onOpenChange={setNearbyOpen}>
+					{nearbyOpen && (
+						<DialogContent className="max-h-[90dvh] overflow-auto">
+							<DialogHeader>
+								<DialogTitle>Pistas próximas</DialogTitle>
+								<DialogDescription>
+									Escolha o que seu personagem quer examinar.
+								</DialogDescription>
+							</DialogHeader>
+							{nearby.length === 0 ? (
+								<output className="text-sm text-muted-foreground">
+									{available || !tokenId
+										? "Nenhuma pista visível ao alcance."
+										: data?.status === "error"
+											? "Não foi possível verificar as pistas próximas."
+											: "Verificando quais pistas estão ao alcance…"}
+								</output>
+							) : (
+								<ul className="space-y-1">
+									{nearby.map(({ entry }) => (
+										<li key={entry.id}>
+											<Button
+												type="button"
+												variant="outline"
+												size="touch"
+												className="w-full justify-start whitespace-normal text-left"
+												onClick={() => {
+													setNearbyOpen(false);
+													inspect(entry);
+												}}
+											>
+												{entry.label}
+											</Button>
+										</li>
+									))}
+								</ul>
+							)}
+						</DialogContent>
+					)}
+				</Dialog>
 				<Dialog open={libraryOpen} onOpenChange={setLibraryOpen}>
 					{libraryOpen && (
 						<DialogContent className="max-h-[90dvh] overflow-auto">
