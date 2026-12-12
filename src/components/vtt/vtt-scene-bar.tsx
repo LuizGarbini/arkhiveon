@@ -68,12 +68,14 @@ interface VTTSceneBarProps {
 	onDeleteFolder: (folderId: string) => Promise<void>;
 	onMoveScene: (sceneId: string, folderId: string | null) => Promise<void>;
 	onOpenJournal: () => void;
+	combatEffects?: boolean;
 	onFocusPoint?: (x: number, y: number) => void;
 }
 
 export function VTTSceneBar({
 	campaignId,
 	campaignName,
+	combatEffects,
 	onCreateScene,
 	onActivateScene,
 	onDeleteScene,
@@ -381,6 +383,7 @@ export function VTTSceneBar({
 							key={campaignId}
 							campaignId={campaignId}
 							canEditJam={isGM}
+							combatEffects={combatEffects}
 							liveScene={liveScene}
 							editingScene={isGM ? activeScene : undefined}
 							onSaveScene={(sceneId, ambiencePreset) =>

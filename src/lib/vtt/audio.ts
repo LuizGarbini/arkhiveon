@@ -46,7 +46,7 @@ export function shouldPlayPingSound(
 	return now - lastAt >= gap;
 }
 
-function getAudioContext(): AudioContext | null {
+export function getAudioContext(): AudioContext | null {
 	if (typeof window === "undefined") return null;
 	try {
 		if (!audioCtx) {
@@ -59,7 +59,7 @@ function getAudioContext(): AudioContext | null {
 			}
 		}
 		if (audioCtx && audioCtx.state === "suspended") {
-			void audioCtx.resume();
+			void audioCtx.resume().catch(() => {});
 		}
 		return audioCtx;
 	} catch {

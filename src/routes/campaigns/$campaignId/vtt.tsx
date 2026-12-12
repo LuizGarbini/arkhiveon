@@ -2878,6 +2878,7 @@ function VTTSession() {
 			<VTTSceneBar
 				campaignId={campaignId}
 				campaignName={activeCampaign?.name || "Campanha"}
+				combatEffects={Boolean(view3D)}
 				onCreateScene={handleCreateScene}
 				onActivateScene={handleActivateScene}
 				onDeleteScene={handleDeleteScene}

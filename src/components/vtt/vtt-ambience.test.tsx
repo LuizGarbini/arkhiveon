@@ -8,6 +8,7 @@ import {
 	waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { useVTTCombatAudio } from "@/lib/vtt/combat-audio";
 import { VTTAmbienceControl } from "./vtt-ambience";
 
 const audio = vi.hoisted(() => ({
@@ -127,4 +128,19 @@ it("não oferece a configuração compartilhada a um jogador", async () => {
 		await screen.findByRole("button", { name: /Acompanhar som da mesa/ }),
 	).toBeTruthy();
 	expect(screen.queryByLabelText("Som compartilhado")).toBeNull();
+});
+
+it("ativa e desativa os efeitos 3D sem ligar o som ambiente", async () => {
+	useVTTCombatAudio.setState({ enabled: false });
+	render(<VTTAmbienceControl combatEffects />);
+	fireEvent.click(screen.getByRole("button", { name: "Som ambiente" }));
+	const effects = await screen.findByRole("button", {
+		name: "Efeitos do combate 3D",
+	});
+	expect(effects.getAttribute("aria-pressed")).toBe("false");
+	fireEvent.click(effects);
+	expect(effects.getAttribute("aria-pressed")).toBe("true");
+	expect(audio.play).not.toHaveBeenCalled();
+	fireEvent.click(effects);
+	expect(effects.getAttribute("aria-pressed")).toBe("false");
 });

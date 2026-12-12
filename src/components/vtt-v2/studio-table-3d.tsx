@@ -14,6 +14,7 @@ import { VTTAttackResult } from "@/components/vtt/vtt-attack-result";
 import { VTTGraphicsMenu } from "@/components/vtt/vtt-graphics-menu";
 import { cn } from "@/lib/utils";
 import { AREA_IMPACT_MS, type AreaImpact } from "@/lib/vtt/area-impact";
+import { playCombatAudio } from "@/lib/vtt/combat-audio";
 import type { VTTLightSource } from "@/lib/vtt/light-zones";
 import type { ActivePing } from "@/lib/vtt/ping-queue";
 import {
@@ -634,6 +635,7 @@ function mountBoard(
 	) {
 		if (feedback.outcome === "targeted") return;
 		if (pendingFall === feedback) settleFall(time);
+		playCombatAudio(feedback.outcome);
 		attackImpacts.strike(feedback.targetId, target, time, {
 			outcome: feedback.outcome,
 			attacker,
@@ -1562,6 +1564,18 @@ function mountBoard(
 				if (pendingFall === feedback && !attackMotion && !flight)
 					settleFall(animationTime);
 			}
+		}
+
+		if (reducedMotion && newAttack && feedback.outcome !== "targeted") {
+			const attacker = tokens.get(feedback.attackerId);
+			const target = tokens.get(feedback.targetId);
+			if (
+				attacker &&
+				target &&
+				canShowAttack(feedback, attacker, target) &&
+				insideCamera(attackLabelPoint.copy(target.position).project(camera))
+			)
+				playCombatAudio(feedback.outcome);
 		}
 
 		const cue = state.cue;

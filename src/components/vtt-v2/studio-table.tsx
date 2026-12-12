@@ -1005,6 +1005,7 @@ export default function StudioTable({
 							)}
 						</fieldset>
 						<VTTAmbienceControl
+							combatEffects={view === "three"}
 							liveScene={{
 								id: scene.studioMapId ?? scene.title,
 								name: scene.title,

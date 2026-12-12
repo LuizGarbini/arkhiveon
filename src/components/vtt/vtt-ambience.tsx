@@ -17,6 +17,7 @@ import {
 	VTT_AMBIENCES,
 	type VTTAmbience,
 } from "@/lib/vtt/ambience-audio";
+import { useVTTCombatAudio } from "@/lib/vtt/combat-audio";
 import type { VTTScene } from "@/lib/vtt/types";
 import { VTTSpotifyJam } from "./vtt-spotify-jam";
 
@@ -103,12 +104,14 @@ function SceneAmbienceForm({
 export function VTTAmbienceControl({
 	campaignId,
 	canEditJam = false,
+	combatEffects = false,
 	liveScene,
 	editingScene,
 	onSaveScene,
 }: {
 	campaignId?: string;
 	canEditJam?: boolean;
+	combatEffects?: boolean;
 	liveScene?: SoundScene;
 	editingScene?: SoundScene;
 	onSaveScene?: (
@@ -116,6 +119,8 @@ export function VTTAmbienceControl({
 		preset: VTTAmbience | null,
 	) => Promise<boolean>;
 }) {
+	const combatAudio = useVTTCombatAudio((state) => state.enabled);
+	const toggleCombatAudio = useVTTCombatAudio((state) => state.toggle);
 	const [source, setSource] = useState<"ambience" | "jam">("ambience");
 	const [mode, setMode] = useState<VTTAmbience | "table" | null>(null);
 	const tablePreset = liveScene?.ambiencePreset ?? null;
@@ -185,7 +190,11 @@ export function VTTAmbienceControl({
 				render={
 					<Button
 						type="button"
-						variant={audible && volume > 0 ? "secondary" : "outline"}
+						variant={
+							(audible && volume > 0) || (combatEffects && combatAudio)
+								? "secondary"
+								: "outline"
+						}
 						size="icon-touch"
 						className="rounded-xl"
 						aria-label="Som ambiente"
@@ -193,7 +202,7 @@ export function VTTAmbienceControl({
 					/>
 				}
 			>
-				{audible && volume > 0 ? (
+				{(audible && volume > 0) || (combatEffects && combatAudio) ? (
 					<Volume2 aria-hidden />
 				) : (
 					<VolumeX aria-hidden />
@@ -238,6 +247,18 @@ export function VTTAmbienceControl({
 							Spotify Jam
 						</Button>
 					</fieldset>
+				)}
+				{combatEffects && (
+					<Button
+						type="button"
+						size="touch"
+						variant={combatAudio ? "secondary" : "outline"}
+						className="w-full justify-start"
+						aria-pressed={combatAudio}
+						onClick={toggleCombatAudio}
+					>
+						Efeitos do combate 3D
+					</Button>
 				)}
 				{source === "jam" && campaignId ? (
 					<VTTSpotifyJam
