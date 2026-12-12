@@ -251,7 +251,13 @@ export default function StudioTable({
 	}
 
 	function switchToSample(next: StudioTableScene) {
-		if (scene.studioMapId) visitedScenes.current.set(scene.studioMapId, scene);
+		if (scene.studioMapId) {
+			visitedScenes.current.set(scene.studioMapId, scene);
+			visitedProgress.current.set(scene.studioMapId, {
+				encounter,
+				discoveryResult,
+			});
+		}
 		openSample(next);
 	}
 
@@ -259,7 +265,12 @@ export default function StudioTable({
 		finishAnimation();
 		importVersion.current++;
 		setScene(next);
-		setEncounter(startEncounter ? createEncounter() : null);
+		const progress = next.studioMapId
+			? visitedProgress.current.get(next.studioMapId)
+			: undefined;
+		setEncounter(
+			startEncounter ? createEncounter() : (progress?.encounter ?? null),
+		);
 		chooseAction(null);
 		setSelected(next.tokens[0]?.id ?? "");
 		setArrival(undefined);
@@ -267,7 +278,7 @@ export default function StudioTable({
 		setGrid(false);
 		setZoom(1);
 		setCard(false);
-		setDiscoveryResult(null);
+		setDiscoveryResult(progress?.discoveryResult ?? null);
 		setMode("play");
 		setView(next.theme || next.planImage ? "three" : "plan");
 		setNotice(
@@ -278,6 +289,30 @@ export default function StudioTable({
 	}
 
 	function resetEncounter() {
+		const prepared = scene.preparedEnemies;
+		if (prepared?.length) {
+			const hero = scene.tokens.find(({ id }) => id === "scout");
+			if (!hero) return;
+			const enemies = new Map(prepared.map((enemy) => [enemy.id, enemy]));
+			finishAnimation();
+			setScene({
+				...scene,
+				tokens: [
+					...scene.tokens.filter(({ id }) => !enemies.has(id)),
+					...prepared,
+				],
+			});
+			setEncounter(
+				createEncounter(
+					{ hero: hero.id, enemies: [...enemies.keys()] },
+					enemies,
+				),
+			);
+			setSelected(hero.id);
+			chooseAction(null);
+			setNotice("");
+			return;
+		}
 		if (scene.studioMapId && scene.theme) {
 			finishAnimation();
 			setEncounter(createEncounter());
@@ -298,6 +333,15 @@ export default function StudioTable({
 			finishAnimation();
 			setView("plan");
 			setEncounter(null);
+			setScene((current) => {
+				const ids = new Set(current.preparedEnemies?.map(({ id }) => id));
+				return ids.size
+					? {
+							...current,
+							tokens: current.tokens.filter(({ id }) => !ids.has(id)),
+						}
+					: current;
+			});
 			setCard(false);
 			chooseAction(null);
 		}
@@ -374,6 +418,11 @@ export default function StudioTable({
 			setNotice("Selecione um token para atravessar.");
 			return;
 		}
+		if (scene.preparedEnemies?.some(({ id }) => id === token.id)) {
+			setNotice("Selecione a Batedora para atravessar a passagem.");
+			return;
+		}
+
 		if (
 			Math.hypot(
 				token.point.x - passage.point.x,
@@ -1079,7 +1128,7 @@ export default function StudioTable({
 					aria-label="Ações e histórico"
 					className="min-w-0 space-y-4 rounded-xl border border-border/70 bg-card p-3 sm:p-4"
 				>
-					{scene.theme &&
+					{(scene.theme || Boolean(scene.preparedEnemies?.length)) &&
 						mode === "play" &&
 						(visibleEncounter ? (
 							<StudioEncounterPanel
@@ -1102,7 +1151,9 @@ export default function StudioTable({
 								className="w-full"
 								onClick={resetEncounter}
 							>
-								Iniciar encontro
+								{scene.preparedEnemies?.length
+									? "Testar encontro gerado"
+									: "Iniciar encontro"}
 							</Button>
 						))}
 					{passages && passages.length > 0 && (

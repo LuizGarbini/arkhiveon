@@ -193,11 +193,29 @@ it("projeta os dois acessos da cripta gerada no mesmo espaço das paredes e dos 
 			if (!table.discovery || !clue)
 				throw Error("Inscrição ausente no ossuário");
 			expect(table.discovery.title).toBe("O último juramento");
+			expect(
+				table.preparedEnemies?.map(({ name, hp, armorClass }) => ({
+					name,
+					hp,
+					armorClass,
+				})),
+			).toEqual([
+				{ name: "Sentinela do selo", hp: 14, armorClass: 13 },
+				{ name: "Acólita do juramento", hp: 9, armorClass: 11 },
+			]);
+			expect(table.tokens.map(({ id }) => id)).toEqual(["scout"]);
+			expect(table.preparedEnemies?.map(({ point }) => point)).toEqual(
+				map.generatedEncounter?.enemyPoints.map(({ x, y }) => ({
+					x: x * width,
+					y: y * height,
+				})),
+			);
 			const point = discoveryPoint(table.discovery, table.cell);
 			expect(point.x).toBeCloseTo(clue.point.x * width);
 			expect(point.y).toBeCloseTo(clue.point.y * height);
 		} else {
 			expect(table.discovery).toBeUndefined();
+			expect(table.preparedEnemies).toEqual([]);
 		}
 
 		const [access] = table.passages ?? [];

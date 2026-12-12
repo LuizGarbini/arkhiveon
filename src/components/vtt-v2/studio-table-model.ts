@@ -50,6 +50,7 @@ export type StudioTableScene = {
 	passages?: StudioTablePassage[];
 	theme?: StudioAuthoredEnvironment;
 	discovery?: StudioDiscovery;
+	preparedEnemies?: (StudioToken & { hp: number; armorClass: number })[];
 	sampleCard?: true;
 	rockWalls?: boolean;
 	description?: string;

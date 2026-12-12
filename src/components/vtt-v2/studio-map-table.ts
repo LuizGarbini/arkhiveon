@@ -7,7 +7,10 @@ import {
 	studioMapWalls,
 } from "./studio-campaign-geometry";
 import { studioFurnitureItems } from "./studio-furniture-layout";
-import { studioGeneratedClue } from "./studio-generated-play";
+import {
+	studioGeneratedClue,
+	studioGeneratedEnemies,
+} from "./studio-generated-play";
 import { studioMapWater } from "./studio-map-water";
 import {
 	hasStudioInteriorFootprint,
@@ -70,9 +73,20 @@ export async function prepareStudioMapTable(
 	);
 	const planImage = plan.toDataURL("image/webp", 0.93);
 	const clue = studioGeneratedClue(map);
+	const preparedEnemies = studioGeneratedEnemies(map).map(
+		({ id, name, point, figure, hp, combat }) => ({
+			id,
+			name,
+			figure,
+			hp,
+			armorClass: combat.armorClass,
+			point: { x: point.x * width, y: point.y * height },
+		}),
+	);
 	return {
 		title: map.name,
 		studioMapId: map.id,
+		preparedEnemies,
 		discovery: clue && {
 			at: [clue.point.x * map.width, (clue.point.y * height) / cell],
 			label: clue.label,

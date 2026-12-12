@@ -70,6 +70,10 @@ export function createEncounter(
 		hero: "scout",
 		enemies: ["warden", "acolyte"],
 	},
+	enemyStats?: ReadonlyMap<
+		string,
+		Pick<StudioCombatActor, "hp" | "armorClass">
+	>,
 ): StudioEncounter {
 	const enemies = [...new Set(ids.enemies)].filter((id) => id !== ids.hero);
 	const actors: StudioCombatActor[] = [
@@ -82,13 +86,14 @@ export function createEncounter(
 			initiative: 18,
 		},
 		...enemies.map((id, index) => {
-			const hp = index === 0 ? 14 : 9;
+			const stats = enemyStats?.get(id);
+			const hp = stats?.hp ?? (index === 0 ? 14 : 9);
 			return {
 				id,
 				side: "enemy" as const,
 				hp,
 				maxHp: hp,
-				armorClass: index === 0 ? 13 : 11,
+				armorClass: stats?.armorClass ?? (index === 0 ? 13 : 11),
 				initiative: Math.max(1, 14 - index * 3),
 			};
 		}),

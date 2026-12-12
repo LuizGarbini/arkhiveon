@@ -127,13 +127,21 @@ export function studioGeneratedClue(map: StudioMap) {
 	return clue ? { ...content.clue, point: clue.point } : undefined;
 }
 
+export function studioGeneratedEnemies(map: StudioMap) {
+	const encounter = map.generatedEncounter;
+	if (!encounter || !map.layers.ground) return [];
+	return preparedContent[encounter.theme].enemies.flatMap((enemy, index) => {
+		const point = encounter.enemyPoints[index];
+		return point && isStudioEnemySpace(map, point)
+			? [{ ...enemy, point, id: `generated-enemy-${index}` }]
+			: [];
+	});
+}
+
 export function prepareStudioGeneratedPlay(
 	map: StudioMap,
 	sceneId: string,
 ): StudioDraftPlay | undefined {
-	const encounter = map.generatedEncounter;
-	if (!encounter || !map.layers.ground) return undefined;
-	const content = preparedContent[encounter.theme];
 	const clue = studioGeneratedClue(map);
 	const discoveries: SceneDiscoveryDraft[] = [];
 	if (clue) {
@@ -147,12 +155,10 @@ export function prepareStudioGeneratedPlay(
 			radius_cells: STUDIO_DISCOVERY_REACH,
 		});
 	}
-	const enemies = content.enemies.flatMap((enemy, index) => {
-		const point = encounter.enemyPoints[index];
-		return point && isStudioEnemySpace(map, point)
-			? [{ ...enemy, point, id: crypto.randomUUID() }]
-			: [];
-	});
+	const enemies = studioGeneratedEnemies(map).map((enemy) => ({
+		...enemy,
+		id: crypto.randomUUID(),
+	}));
 	return discoveries.length || enemies.length
 		? { discoveries, enemies }
 		: undefined;

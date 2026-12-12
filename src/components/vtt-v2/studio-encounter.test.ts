@@ -35,6 +35,28 @@ function dice(face: number) {
 	return (formula: string) => rollStudioDice(formula, () => face);
 }
 
+it("inicia inimigos gerados com PV e CA próprios", () => {
+	const stats = new Map([["warden", { hp: 18, armorClass: 16 }]]);
+	const encounter = createEncounter(
+		{ hero: "scout", enemies: ["warden"] },
+		stats,
+	);
+	expect(encounter.actors[1]).toMatchObject({
+		hp: 18,
+		maxHp: 18,
+		armorClass: 16,
+	});
+	const result = resolveEncounterAction(
+		encounter,
+		board(),
+		"blade",
+		{ x: 240, y: 200 },
+		"warden",
+		dice(10),
+	);
+	expect(result.result?.damage).toEqual([{ targetId: "warden", amount: 0 }]);
+});
+
 describe("encontro da cripta", () => {
 	it("rejeita aliados, alvos fora do alcance ou do tabuleiro e ação repetida", () => {
 		const battle = createEncounter();
