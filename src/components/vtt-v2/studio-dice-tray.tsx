@@ -196,12 +196,15 @@ function mountTray(
 			);
 		});
 		scene.add(mesh);
-		return mesh;
+		return { mesh, body, edge, keep: die.keep };
 	});
 
 	const frames = trajectory.frames;
 	const targetQuaternion = new THREE.Quaternion();
-	const duration = Math.min(3300, (frames.length - 1) * (1000 / 60));
+	const duration = Math.max(
+		1,
+		Math.min(3300, (frames.length - 1) * (1000 / 60)),
+	);
 	const started = performance.now();
 	let frame = 0;
 	let settled = false;
@@ -211,7 +214,7 @@ function mountTray(
 		const from = frames[Math.floor(cursor)];
 		const to = frames[Math.ceil(cursor)];
 		const blend = cursor % 1;
-		meshes.forEach((mesh, index) => {
+		meshes.forEach(({ mesh }, index) => {
 			const a = from[index];
 			const b = to[index];
 			mesh.position.set(
@@ -229,15 +232,23 @@ function mountTray(
 				.set(a.rotation.x, a.rotation.y, a.rotation.z, a.rotation.w)
 				.slerp(targetQuaternion, blend);
 		});
-		renderer.render(scene, camera);
-		if (progress >= 1) {
-			if (!settled) {
-				settled = true;
-				onSettle();
+		const justSettled = progress === 1 && !settled;
+		if (justSettled) {
+			settled = true;
+			for (const { body, edge, keep } of meshes) {
+				if (keep === "discarded") {
+					body.color.multiplyScalar(0.48);
+					edge.opacity = 0.24;
+				} else if (keep === "kept") {
+					body.emissive.copy(edge.color);
+					body.emissiveIntensity = 0.15;
+					edge.opacity = 1;
+				}
 			}
-		} else {
-			frame = requestAnimationFrame(render);
 		}
+		renderer.render(scene, camera);
+		if (justSettled) onSettle();
+		if (!settled) frame = requestAnimationFrame(render);
 	}
 	function resize() {
 		if (!host.clientWidth || !host.clientHeight) return;
@@ -259,20 +270,26 @@ function mountTray(
 	resize();
 	frame = requestAnimationFrame(render);
 
-	return () => {
-		observer.disconnect();
-		cancelAnimationFrame(frame);
-		renderer.domElement.removeEventListener("webglcontextlost", onSettle);
-		for (const asset of [groundGeometry, shadow, labelGeometry, ...assets])
-			asset.dispose();
-		for (const ink of labelMaterials.values()) {
-			ink.map?.dispose();
-			ink.dispose();
-		}
-		key.shadow.dispose();
-		renderer.dispose();
-		renderer.forceContextLoss();
-		renderer.domElement.remove();
+	return {
+		settle() {
+			cancelAnimationFrame(frame);
+			render(started + duration);
+		},
+		dispose() {
+			observer.disconnect();
+			cancelAnimationFrame(frame);
+			renderer.domElement.removeEventListener("webglcontextlost", onSettle);
+			for (const asset of [groundGeometry, shadow, labelGeometry, ...assets])
+				asset.dispose();
+			for (const ink of labelMaterials.values()) {
+				ink.map?.dispose();
+				ink.dispose();
+			}
+			key.shadow.dispose();
+			renderer.dispose();
+			renderer.forceContextLoss();
+			renderer.domElement.remove();
+		},
 	};
 }
 
@@ -294,6 +311,7 @@ export default function StudioDiceTray({
 	secret?: boolean;
 }) {
 	const host = useRef<HTMLDivElement>(null);
+	const showResult = useRef<(() => void) | null>(null);
 	const [phase, setPhase] = useState<"loading" | "rolling" | "result">(
 		"loading",
 	);
@@ -301,15 +319,19 @@ export default function StudioDiceTray({
 	useEffect(() => {
 		const target = host.current;
 		if (!target) return;
-		let dispose: (() => void) | undefined;
+		let tray: ReturnType<typeof mountTray> | undefined;
 		let cancelled = false;
 		let finishTimer: ReturnType<typeof setTimeout> | undefined;
 		function finish() {
 			if (cancelled || finishTimer !== undefined) return;
+			finishTimer = setTimeout(onClose, 2200);
 			setPhase("result");
 			onSettle?.();
-			finishTimer = setTimeout(onClose, 2200);
 		}
+		showResult.current = () => {
+			if (tray) tray.settle();
+			else finish();
+		};
 		if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
 			finish();
 		} else if (target.clientWidth && target.clientHeight) {
@@ -319,12 +341,12 @@ export default function StudioDiceTray({
 			);
 			void simulateDiceTray(dice, seed, bounds)
 				.then((trajectory) => {
-					if (cancelled) return;
+					if (cancelled || finishTimer !== undefined) return;
 					if (!trajectory) {
 						finish();
 						return;
 					}
-					dispose = mountTray(target, dice, trajectory, bounds, finish);
+					tray = mountTray(target, dice, trajectory, bounds, finish);
 					setPhase("rolling");
 				})
 				.catch(finish);
@@ -335,10 +357,14 @@ export default function StudioDiceTray({
 		return () => {
 			cancelled = true;
 			clearTimeout(finishTimer);
-			dispose?.();
+			showResult.current = null;
+			tray?.dispose();
 		};
 	}, [dice, seed, onClose, onSettle]);
 
+	const kept =
+		phase === "result" ? dice.find(({ keep }) => keep === "kept") : undefined;
+	const discarded = kept && dice.find(({ keep }) => keep === "discarded");
 	return (
 		<>
 			{createPortal(
@@ -354,20 +380,29 @@ export default function StudioDiceTray({
 			>
 				<output
 					aria-live="polite"
-					className="rounded-lg bg-background/90 px-3 py-2 text-sm font-semibold tabular-nums text-foreground"
+					className="rounded-lg bg-background/90 px-3 py-2 text-center text-sm font-semibold tabular-nums text-foreground"
 				>
 					{phase === "result"
 						? `${secret ? "Resultado secreto" : "Resultado"}: ${total}`
 						: phase === "loading"
 							? "Preparando dados…"
 							: "Rolando…"}
+					{kept && discarded && (
+						<span className="mt-0.5 block text-xs font-medium">
+							<span className="text-primary">{kept.landed} mantido</span>
+							<span className="text-muted-foreground">
+								{" "}
+								· {discarded.landed} descartado
+							</span>
+						</span>
+					)}
 				</output>
 				<Button
 					type="button"
 					size="touch"
 					variant="secondary"
 					className="pointer-events-auto"
-					onClick={onClose}
+					onClick={phase === "result" ? onClose : () => showResult.current?.()}
 				>
 					{phase === "result" ? "Fechar rolagem" : "Ver resultado"}
 				</Button>

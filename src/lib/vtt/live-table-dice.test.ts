@@ -93,6 +93,10 @@ describe("animação dos dados no feed da campanha", () => {
 		expect(observe(live, now)).toEqual([
 			expect.objectContaining({
 				total: 25,
+				dice: [
+					{ sides: 20, landed: 3, keep: "discarded" },
+					{ sides: 20, landed: 20, keep: "kept" },
+				],
 				attackFeedback: {
 					sceneId: "scene",
 					attackerId: "scout",
@@ -111,6 +115,27 @@ describe("animação dos dados no feed da campanha", () => {
 		);
 		expect(secret).toHaveLength(1);
 		expect(secret[0].attackFeedback).toBeUndefined();
+	});
+
+	it("na desvantagem, marca o menor d20 e resolve empate sem marcar os dois", () => {
+		const observe = watchLiveTableDice(scope);
+		observe(snapshot([]), now);
+		const formula = "2d20kl1";
+		const roll = (id: string, rolls: number[]) => ({
+			...result(id, rolls, rolls[1]),
+			details: { formula, count: 2, faces: 20, modifier: 0, rolls },
+		});
+		const rolls = observe(
+			snapshot(
+				[entry("lower", { formula }), entry("tie", { formula })],
+				[roll("lower", [18, 3]), roll("tie", [4, 4])],
+			),
+			now,
+		);
+		expect(rolls.map(({ dice }) => dice.map(({ keep }) => keep))).toEqual([
+			["discarded", "kept"],
+			["kept", "discarded"],
+		]);
 	});
 
 	it("mantém o mesmo resultado visual para mestre e jogador e só mostra o segredo ao mestre", () => {
