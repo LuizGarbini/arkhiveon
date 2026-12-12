@@ -760,9 +760,11 @@ function mountBoard(
 				else pose.lerpVectors(move.start, move.end, eased);
 				const miniature = appearance.get(id);
 				if (miniature) {
+					const horizontal = Math.hypot(pose.x - x, pose.z - z) > 0.0001;
+					miniatures.setTravelPose(miniature, time, progress, horizontal);
 					if (progress === 1 && move.facing !== undefined)
 						miniatures.setFacing(miniature, move.facing);
-					else if (Math.hypot(pose.x - x, pose.z - z) > 0.0001)
+					else if (horizontal)
 						miniature.body.rotation.y = Math.atan2(pose.x - x, pose.z - z);
 				}
 			}
@@ -1101,7 +1103,7 @@ function mountBoard(
 				statuses.remove(id);
 				tokens.delete(id);
 				const miniature = appearance.get(id);
-				if (miniature) miniatures.removePose(miniature);
+				if (miniature) miniatures.remove(miniature);
 				appearance.delete(id);
 				motion.delete(id);
 			}

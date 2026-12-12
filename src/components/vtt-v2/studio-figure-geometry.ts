@@ -5,6 +5,14 @@ import type { TokenFigure } from "@/lib/vtt/token-figure";
 
 type Point = [number, number, number];
 
+export const STUDIO_FIGURE_JOINTS = [
+	{ name: "root", position: [0, 0, 0] },
+	{ name: "left-leg", position: [-0.071, 0.29, 0] },
+	{ name: "right-leg", position: [0.071, 0.29, 0] },
+	{ name: "left-arm", position: [-0.143, 0.467, 0.015] },
+	{ name: "right-arm", position: [0.143, 0.467, 0.015] },
+] as const;
+
 const palettes = {
 	traveler: ["hsl(225, 24%, 32%)", "hsl(224, 19%, 19%)", "hsl(30, 30%, 38%)"],
 	scout: ["hsl(164, 36%, 32%)", "hsl(166, 28%, 20%)", "hsl(24, 62%, 44%)"],
@@ -26,6 +34,7 @@ export function createStudioFigureGeometry(figure: TokenFigure) {
 		position: Point,
 		scale: Point,
 		rotation: Point = [0, 0, 0],
+		joint = 0,
 	) {
 		geometry.scale(...scale);
 		geometry.rotateX(rotation[0]).rotateY(rotation[1]).rotateZ(rotation[2]);
@@ -33,6 +42,8 @@ export function createStudioFigureGeometry(figure: TokenFigure) {
 		const vertices = geometry.getAttribute("position");
 		const color = new THREE.Color(tint);
 		const colors = new Float32Array(vertices.count * 3);
+		const joints = new Uint16Array(vertices.count * 4);
+		const weights = new Float32Array(vertices.count * 4);
 		for (let i = 0; i < vertices.count; i++) {
 			const shade = THREE.MathUtils.lerp(
 				0.73,
@@ -40,22 +51,39 @@ export function createStudioFigureGeometry(figure: TokenFigure) {
 				THREE.MathUtils.clamp(vertices.getY(i) / 0.78, 0, 1),
 			);
 			colors.set([color.r * shade, color.g * shade, color.b * shade], i * 3);
+			joints[i * 4] = joint;
+			weights[i * 4] = 1;
 		}
 		geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+		geometry.setAttribute("skinIndex", new THREE.BufferAttribute(joints, 4));
+		geometry.setAttribute("skinWeight", new THREE.BufferAttribute(weights, 4));
 		const plain = geometry.index ? geometry.toNonIndexed() : geometry;
 		if (plain !== geometry) geometry.dispose();
 		parts.push(plain);
 	}
 
-	const box = (tint: string, position: Point, scale: Point, rotation?: Point) =>
-		part(new THREE.BoxGeometry(), tint, position, scale, rotation);
+	const box = (
+		tint: string,
+		position: Point,
+		scale: Point,
+		rotation?: Point,
+		joint?: number,
+	) => part(new THREE.BoxGeometry(), tint, position, scale, rotation, joint);
 	const oval = (
 		tint: string,
 		position: Point,
 		scale: Point,
 		rotation?: Point,
+		joint?: number,
 	) =>
-		part(new THREE.SphereGeometry(1, 10, 7), tint, position, scale, rotation);
+		part(
+			new THREE.SphereGeometry(1, 10, 7),
+			tint,
+			position,
+			scale,
+			rotation,
+			joint,
+		);
 	const cylinder = (
 		tint: string,
 		position: Point,
@@ -63,6 +91,7 @@ export function createStudioFigureGeometry(figure: TokenFigure) {
 		top = 0.78,
 		arc = Math.PI * 2,
 		rotation?: Point,
+		joint?: number,
 	) =>
 		part(
 			new THREE.CylinderGeometry(top, 1, 1, 12, 1, false, 0, arc),
@@ -70,14 +99,37 @@ export function createStudioFigureGeometry(figure: TokenFigure) {
 			position,
 			scale,
 			rotation,
+			joint,
 		);
 
 	for (const side of [-1, 1]) {
-		oval(leather, [side * 0.071, 0.045, 0.032], [0.061, 0.043, 0.106]);
-		if (figure !== "mystic") {
-			cylinder(folds, [side * 0.071, 0.18, 0], [0.065, 0.22, 0.067], 0.82);
+		const leg = side < 0 ? 1 : 2;
+		const robed = figure === "mystic";
+		oval(
+			leather,
+			[side * 0.071, 0.045, 0.032],
+			[0.061, 0.043, 0.106],
+			undefined,
+			robed ? 0 : leg,
+		);
+		if (!robed) {
+			cylinder(
+				folds,
+				[side * 0.071, 0.18, 0],
+				[0.065, 0.22, 0.067],
+				0.82,
+				undefined,
+				undefined,
+				leg,
+			);
 			if (figure === "guard")
-				oval(steel, [side * 0.071, 0.176, 0.044], [0.052, 0.09, 0.032]);
+				oval(
+					steel,
+					[side * 0.071, 0.176, 0.044],
+					[0.052, 0.09, 0.032],
+					undefined,
+					leg,
+				);
 		}
 	}
 	if (figure === "mystic") {
@@ -94,18 +146,28 @@ export function createStudioFigureGeometry(figure: TokenFigure) {
 	cylinder(leather, [0, 0.32, 0.008], [0.122, 0.038, 0.105], 0.96);
 	box(brass, [0.018, 0.32, 0.115], [0.038, 0.032, 0.019]);
 	for (const side of [-1, 1]) {
+		const arm = side < 0 ? 3 : 4;
 		oval(
 			figure === "guard" ? steel : cloth,
 			[side * 0.143, 0.467, 0.015],
 			[0.069, 0.066, 0.066],
+			undefined,
+			arm,
 		);
 		oval(
 			folds,
 			[side * 0.163, 0.377, 0.051],
 			[0.047, 0.1, 0.054],
 			[0.36, 0, side * 0.2],
+			arm,
 		);
-		oval(leather, [side * 0.178, 0.331, 0.095], [0.037, 0.043, 0.036]);
+		oval(
+			leather,
+			[side * 0.178, 0.331, 0.095],
+			[0.037, 0.043, 0.036],
+			undefined,
+			arm,
+		);
 	}
 	oval(leather, [0, 0.547, 0.02], [0.067, 0.049, 0.059]);
 	if (figure === "guard") {
@@ -130,6 +192,7 @@ export function createStudioFigureGeometry(figure: TokenFigure) {
 			[-0.169, 0.344, 0.153],
 			[1, 1, 1],
 			[0, -0.24, -0.12],
+			3,
 		);
 		part(
 			new THREE.ExtrudeGeometry(profile, {
@@ -141,10 +204,17 @@ export function createStudioFigureGeometry(figure: TokenFigure) {
 			[-0.169, 0.344, 0.173],
 			[0.87, 0.88, 1],
 			[0, -0.24, -0.12],
+			3,
 		);
-		oval(steel, [-0.169, 0.351, 0.196], [0.037, 0.05, 0.023]);
-		box(steel, [0.208, 0.496, 0.116], [0.035, 0.345, 0.022], [0.12, 0, -0.16]);
-		box(brass, [0.188, 0.358, 0.106], [0.108, 0.022, 0.035], [0, 0, -0.16]);
+		oval(steel, [-0.169, 0.351, 0.196], [0.037, 0.05, 0.023], undefined, 3);
+		box(
+			steel,
+			[0.208, 0.496, 0.116],
+			[0.035, 0.345, 0.022],
+			[0.12, 0, -0.16],
+			4,
+		);
+		box(brass, [0.188, 0.358, 0.106], [0.108, 0.022, 0.035], [0, 0, -0.16], 4);
 	} else {
 		oval(folds, [0, 0.623, -0.014], [0.104, 0.129, 0.098]);
 		oval(leather, [0, 0.612, 0.061], [0.071, 0.076, 0.045]);
@@ -165,8 +235,10 @@ export function createStudioFigureGeometry(figure: TokenFigure) {
 			brass,
 			[0, 0, 0],
 			[1, 1, 1],
+			undefined,
+			3,
 		);
-		box(steel, [-0.208, 0.337, 0.112], [0.006, 0.35, 0.006]);
+		box(steel, [-0.208, 0.337, 0.112], [0.006, 0.35, 0.006], undefined, 3);
 		cylinder(
 			leather,
 			[0.091, 0.423, -0.113],
@@ -184,20 +256,31 @@ export function createStudioFigureGeometry(figure: TokenFigure) {
 			0.86,
 			Math.PI * 2,
 			[0, 0, -0.1],
+			3,
 		);
-		cylinder(brass, [-0.167, 0.722, 0.097], [0.043, 0.032, 0.043]);
+		cylinder(
+			brass,
+			[-0.167, 0.722, 0.097],
+			[0.043, 0.032, 0.043],
+			undefined,
+			undefined,
+			undefined,
+			3,
+		);
 		part(
 			new THREE.OctahedronGeometry(1),
 			accent,
 			[-0.163, 0.756, 0.097],
 			[0.038, 0.049, 0.038],
 			[0, 0.25, 0.1],
+			3,
 		);
 		box(
 			brass,
 			[0.154, 0.348, 0.128],
 			[0.099, 0.117, 0.036],
 			[-0.25, 0.24, -0.2],
+			4,
 		);
 	} else if (figure === "traveler") {
 		oval(leather, [0, 0.389, -0.105], [0.116, 0.112, 0.053]);

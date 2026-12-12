@@ -6,7 +6,7 @@ import {
 	render,
 	screen,
 } from "@testing-library/react";
-import { Box3, type Camera, type Scene, Vector3 } from "three";
+import { Box3, type Camera, type Scene, SkinnedMesh, Vector3 } from "three";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import StudioTable3D, { type StudioCameraControls } from "./studio-table-3d";
 
@@ -449,5 +449,65 @@ it.each([false, true])(
 
 		act(() => graphics.frame?.(started + 450));
 		expect(Boolean(graphics.scene?.getObjectByName("token-hit"))).toBe(false);
+	},
+);
+
+it.each([false, true])(
+	"anima os membros da miniatura somente quando há movimento e a preferência permite (%s)",
+	(reduced) => {
+		vi.spyOn(performance, "now").mockReturnValue(5);
+		vi.stubGlobal("matchMedia", (query: string) => ({
+			matches: reduced && query === "(prefers-reduced-motion: reduce)",
+		}));
+		const token = {
+			id: "scout",
+			name: "Batedora",
+			point: { x: 60, y: 80 },
+			figure: "scout" as const,
+		};
+		const view = render(
+			<StudioTable3D
+				scene={{ ...scene, tokens: [token] }}
+				cue={null}
+				selected="scout"
+			/>,
+		);
+		act(() => graphics.frame?.(5));
+		const body = graphics.scene?.getObjectByName("token-body");
+		if (!(body instanceof SkinnedMesh) || !body.parent)
+			throw new Error("Miniatura ausente");
+		const skin = body.geometry.getAttribute("skinIndex");
+		const vertex = Array.from({ length: skin.count }, (_, index) =>
+			skin.getX(index),
+		).indexOf(1);
+		expect(vertex).toBeGreaterThanOrEqual(0);
+		body.parent.updateMatrixWorld(true);
+		const rest = body.getVertexPosition(vertex, new Vector3());
+		const base = body.parent.getObjectByName("token-base")?.position.clone();
+
+		const moved = { ...token, point: { x: 100, y: 80 } };
+		view.rerender(
+			<StudioTable3D
+				scene={{ ...scene, tokens: [moved] }}
+				cue={null}
+				selected="scout"
+			/>,
+		);
+		act(() => graphics.frame?.(85));
+		body.parent.updateMatrixWorld(true);
+		const stepping = body.getVertexPosition(vertex, new Vector3());
+		expect(Math.abs(stepping.z - rest.z) > 0.06).toBe(!reduced);
+		expect(body.parent.getObjectByName("token-base")?.position).toEqual(base);
+		if (!reduced) {
+			const [, leftLeg, rightLeg, leftArm] = body.skeleton.bones;
+			expect(leftLeg.rotation.x).toBeCloseTo(-rightLeg.rotation.x);
+			expect(leftLeg.rotation.x * leftArm.rotation.x).toBeLessThan(0);
+			expect(body.rotation.y).toBeCloseTo(Math.PI / 2);
+			act(() => graphics.frame?.(180));
+			body.parent.updateMatrixWorld(true);
+		}
+		expect(
+			body.getVertexPosition(vertex, new Vector3()).distanceTo(rest),
+		).toBeLessThan(0.0001);
 	},
 );

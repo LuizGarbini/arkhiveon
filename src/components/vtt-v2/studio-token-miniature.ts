@@ -1,6 +1,9 @@
 import * as THREE from "three";
 import type { TokenFigure } from "@/lib/vtt/token-figure";
-import { createStudioFigureGeometry } from "./studio-figure-geometry";
+import {
+	createStudioFigureGeometry,
+	STUDIO_FIGURE_JOINTS,
+} from "./studio-figure-geometry";
 import { studioTurnGlow } from "./studio-turn-label";
 
 const proneDuration = 180;
@@ -119,13 +122,36 @@ export function mountStudioTokenMiniatures(host: HTMLElement) {
 		return geometry;
 	}
 
+	const skeletons = new Set<THREE.Skeleton>();
+
+	function fitFigureBounds(body: THREE.SkinnedMesh) {
+		if (!body.geometry.boundingSphere) body.geometry.computeBoundingSphere();
+		const restBounds = body.geometry.boundingSphere;
+		if (!restBounds) return;
+		body.boundingSphere = restBounds.clone();
+		body.boundingSphere.radius += 0.2;
+	}
+
 	function create(id: string, figure: TokenFigure = "traveler") {
 		const group = new THREE.Group();
 		group.userData.tokenId = id;
 		const base = new THREE.Mesh(baseGeometry, baseMaterial);
 		base.name = "token-base";
 		base.castShadow = base.receiveShadow = true;
-		const body = new THREE.Mesh(geometryFor(figure), figureMaterial);
+		const body = new THREE.SkinnedMesh(geometryFor(figure), figureMaterial);
+		const bones = STUDIO_FIGURE_JOINTS.map(({ name, position: [x, y, z] }) => {
+			const bone = new THREE.Bone();
+			bone.name = name;
+			bone.position.set(x, y, z);
+			return bone;
+		});
+		const [root, ...limbs] = bones;
+		root.add(...limbs);
+		body.add(root);
+		const skeleton = new THREE.Skeleton(bones);
+		body.bind(skeleton);
+		skeletons.add(skeleton);
+		fitFigureBounds(body);
 		body.name = "token-body";
 		body.position.y = 0.159;
 		body.rotation.y = -0.23;
@@ -138,6 +164,7 @@ export function mountStudioTokenMiniatures(host: HTMLElement) {
 		return {
 			group,
 			body,
+			bones,
 			selected,
 			turn,
 			target,
@@ -207,13 +234,33 @@ export function mountStudioTokenMiniatures(host: HTMLElement) {
 		get animating() {
 			return moving.size > 0;
 		},
-		removePose(token: Miniature) {
+		setTravelPose(
+			token: Miniature,
+			time: number,
+			progress: number,
+			horizontal: boolean,
+		) {
+			const strength = horizontal
+				? Math.min(1, progress * 5, (1 - progress) * 5) * (1 - token.prone)
+				: 0;
+			const step = Math.sin((time / 340) * Math.PI * 2) * strength;
+			const [, leftLeg, rightLeg, leftArm, rightArm] = token.bones;
+			leftLeg.rotation.x = step * 0.48;
+			rightLeg.rotation.x = -step * 0.48;
+			leftArm.rotation.x = -step * 0.3;
+			rightArm.rotation.x = step * 0.3;
+			token.body.rotation.x = strength * (0.075 + Math.abs(step) * 0.03);
+		},
+		remove(token: Miniature) {
 			moving.delete(token);
+			token.body.skeleton.dispose();
+			skeletons.delete(token.body.skeleton);
 		},
 		setFigure(token: Miniature, figure: TokenFigure = "traveler") {
 			const geometry = geometryFor(figure);
 			if (token.body.geometry === geometry) return false;
 			token.body.geometry = geometry;
+			fitFigureBounds(token.body);
 			return true;
 		},
 		setFacing(token: Miniature, degrees: number | undefined) {
@@ -225,6 +272,8 @@ export function mountStudioTokenMiniatures(host: HTMLElement) {
 		},
 		dispose() {
 			moving.clear();
+			for (const skeleton of skeletons) skeleton.dispose();
+			skeletons.clear();
 			for (const geometry of figures.values()) geometry.dispose();
 			figures.clear();
 			for (const asset of [
