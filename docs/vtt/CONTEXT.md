@@ -1,5 +1,7 @@
 # VTT: contexto e decisões
 
+> Para retomar a beta 3D e coordenar novas sessões, comece pelo [handoff atual](./HANDOFF.md). As instruções abaixo registram etapas anteriores.
+
 Memória de handoff do VTT (mesa virtual) do Arkhiveon. Serve pros bots Chefe, Dev e Designer e pra qualquer outra IA que for mexer aqui.
 Última atualização: 2026-11-15, pelo Dev. As seções "Estado em 2026-10-10", "Mapa de código" e "Lacunas vs Roll20" são de 10/10; o que mudou depois está em "Atualização em 2026-11-15" (leia ela primeiro).
 
