@@ -12,7 +12,6 @@ import {
 } from "pixi.js";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { showToast } from "@/components/ui/toast";
-import { paintEffect } from "@/components/vtt-v2/scene-preview";
 import { objectArt } from "@/components/vtt-v2/studio-assets";
 import { studioPaintedFogCoverage } from "@/components/vtt-v2/studio-fog-mask";
 import { useAuth } from "@/lib/auth";
@@ -145,6 +144,7 @@ import {
 	stepTweenDuration,
 	tweenTargets,
 } from "@/lib/vtt/step-tween";
+import { attachStudioSurfaceLayer } from "@/lib/vtt/studio-surface-layer";
 import {
 	spellTemplateIdAtPoint,
 	templateToolPress,
@@ -540,6 +540,7 @@ export function VTTCanvas({
 	const [rendererReady, setRendererReady] = useState(false);
 	const worldContainerRef = useRef<Container | null>(null);
 	const mapLayerRef = useRef<Container | null>(null);
+	const studioSurfaceLayerRef = useRef<Container | null>(null);
 	const studioFurnitureLayerRef = useRef<Container | null>(null);
 	const gridLayerRef = useRef<Graphics | null>(null);
 	const aurasLayerRef = useRef<Graphics | null>(null);
@@ -952,6 +953,11 @@ export function VTTCanvas({
 			mapLayerRef.current = mapLayer;
 			world.addChild(mapLayer);
 
+			const studioSurfaceLayer = new Container();
+			studioSurfaceLayer.eventMode = "none";
+			studioSurfaceLayerRef.current = studioSurfaceLayer;
+			world.addChild(studioSurfaceLayer);
+
 			const studioFurnitureLayer = new Container();
 			studioFurnitureLayer.eventMode = "none";
 			studioFurnitureLayerRef.current = studioFurnitureLayer;
@@ -1308,6 +1314,7 @@ export function VTTCanvas({
 	// cena não redesenha o grid (e arrastar a célula redesenha só o grid).
 	const sceneMapImageUrl = scene?.mapImageUrl;
 	const studioSurfaceEffects = scene?.studioSurfaceEffects;
+	const studioWater = scene?.studioWater;
 	const sceneGridType = scene?.gridType;
 	const sceneGridSize = scene?.gridSize;
 	const sceneGridColor = scene?.gridColor;
@@ -1327,7 +1334,6 @@ export function VTTCanvas({
 		const mapLayer = mapLayerRef.current;
 		if (!appRef.current || !mapLayer) return;
 		let cancelled = false;
-		let surface: Sprite | undefined;
 		mapLayer.removeChildren();
 		if (sceneWidth === undefined || sceneHeight === undefined) return;
 		const drawWidth = sceneWidth * sceneMapScale;
@@ -1343,19 +1349,6 @@ export function VTTCanvas({
 					sprite.width = drawWidth;
 					sprite.height = drawHeight;
 					mapLayer.addChild(sprite);
-					if (!studioSurfaceEffects?.length) return;
-					const canvas = document.createElement("canvas");
-					const scale = Math.min(1, 2048 / Math.max(sceneWidth, sceneHeight));
-					canvas.width = Math.max(1, Math.round(sceneWidth * scale));
-					canvas.height = Math.max(1, Math.round(sceneHeight * scale));
-					const ctx = canvas.getContext("2d");
-					if (!ctx) return;
-					for (const effect of studioSurfaceEffects)
-						paintEffect(ctx, effect, canvas.width, canvas.height, 0);
-					surface = new Sprite(Texture.from(canvas));
-					surface.width = drawWidth;
-					surface.height = drawHeight;
-					mapLayer.addChild(surface);
 				})
 				.catch((err) => {
 					console.warn("Falha ao carregar textura do mapa VTT:", err);
@@ -1375,16 +1368,40 @@ export function VTTCanvas({
 
 		return () => {
 			cancelled = true;
-			if (surface && !surface.destroyed)
-				surface.destroy({ texture: true, textureSource: true });
 		};
+	}, [sceneMapImageUrl, sceneWidth, sceneHeight, sceneMapScale, rendererReady]);
+
+	useEffect(() => {
+		const app = appRef.current;
+		const world = worldContainerRef.current;
+		const layer = studioSurfaceLayerRef.current;
+		if (
+			!rendererReady ||
+			!app ||
+			!world ||
+			!layer ||
+			!sceneMapImageUrl ||
+			!sceneWidth ||
+			!sceneHeight
+		)
+			return;
+		return attachStudioSurfaceLayer({
+			app,
+			world,
+			layer,
+			width: sceneWidth * sceneMapScale,
+			height: sceneHeight * sceneMapScale,
+			effects: studioSurfaceEffects,
+			water: studioWater,
+		});
 	}, [
+		rendererReady,
 		sceneMapImageUrl,
 		sceneWidth,
 		sceneHeight,
 		sceneMapScale,
-		rendererReady,
 		studioSurfaceEffects,
+		studioWater,
 	]);
 
 	const studioFurniture = scene?.studioFurniture;
@@ -1436,9 +1453,13 @@ export function VTTCanvas({
 	useEffect(() => {
 		const mapLayer = mapLayerRef.current;
 		const furnitureLayer = studioFurnitureLayerRef.current;
-		if (!rendererReady || !mapLayer || !furnitureLayer) return;
+		const surfaceLayer = studioSurfaceLayerRef.current;
+		if (!rendererReady || !mapLayer || !furnitureLayer || !surfaceLayer) return;
 		const brightness = 1 - LIGHT_LEVEL_SHADE[sceneLight];
-		mapLayer.tint = furnitureLayer.tint = [brightness, brightness, brightness];
+		mapLayer.tint =
+			furnitureLayer.tint =
+			surfaceLayer.tint =
+				[brightness, brightness, brightness];
 	}, [rendererReady, sceneLight]);
 
 	// 3b. Grid procedural: redesenha só quando célula, offset, tipo, cor,
