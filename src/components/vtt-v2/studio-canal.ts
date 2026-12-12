@@ -2,7 +2,7 @@ import { harborRandom } from "./harbor-layout";
 import { EFFECTS, type SceneEffect } from "./scene-preview";
 import { ASSETS, type AssetId } from "./studio-assets";
 import type { DungeonRoomCount } from "./studio-dungeon";
-import { createHouseDraft } from "./studio-house";
+import { createHouseDraft, type HouseRoomPlan } from "./studio-house";
 import { createInnDraft } from "./studio-inn";
 import {
 	type Cell,
@@ -15,6 +15,7 @@ import {
 	findStudioRoom,
 	furnishStudioRoom,
 	type RoomFurnishing,
+	studioRoomLabel,
 } from "./studio-room-furnishing";
 
 export const CANAL_WEATHER = {
@@ -25,13 +26,72 @@ export const CANAL_WEATHER = {
 
 export type CanalWeather = keyof typeof CANAL_WEATHER;
 
-const westRooms: RoomFurnishing[] = [
-	"innHall",
-	"innBedroom",
-	"innPantry",
-	"guard",
+type CanalBuilding = {
+	name: string;
+	purpose: RoomFurnishing;
+	inn?: true;
+	rooms?: HouseRoomPlan;
+};
+
+const westBuildings: readonly CanalBuilding[] = [
+	{ name: "Estalagem das Duas Pontes", purpose: "innHall", inn: true },
+	{ name: "Casa da Ponte Velha", purpose: "innBedroom" },
+	{ name: "Casa dos Barqueiros", purpose: "innPantry" },
+	{
+		name: "Posto da Guarda do Cais",
+		purpose: "guard",
+		rooms: {
+			front: "guard",
+			service: "command",
+			rearLeft: "barracks",
+			rearRight: "innPantry",
+		},
+	},
 ];
-const eastRooms: RoomFurnishing[] = ["smithy", "library", "guard", "vault"];
+
+const eastBuildings: readonly CanalBuilding[] = [
+	{
+		name: "Ferraria da Ponte",
+		purpose: "smithy",
+		rooms: {
+			front: "smithy",
+			frontSurface: "pavers",
+			service: "innPantry",
+			rearLeft: "innBedroom",
+			rearRight: "guard",
+		},
+	},
+	{
+		name: "Biblioteca da Margem",
+		purpose: "library",
+		rooms: {
+			front: "library",
+			service: "command",
+			rearLeft: "arcaneLab",
+			rearRight: "library",
+		},
+	},
+	{
+		name: "Quartel das Pontes",
+		purpose: "guard",
+		rooms: {
+			front: "guard",
+			service: "command",
+			rearLeft: "barracks",
+			rearRight: "barracks",
+		},
+	},
+	{
+		name: "Tesouraria do Canal",
+		purpose: "vault",
+		rooms: {
+			front: "guard",
+			service: "command",
+			rearLeft: "vault",
+			rearRight: "vault",
+		},
+	},
+];
 
 export function createCanalDraft(
 	count: DungeonRoomCount,
@@ -49,34 +109,36 @@ export function createCanalDistrict(
 ) {
 	const { map, entries } = createCanalPlan(count, seed, weather);
 	const doors: NonNullable<StudioMap["doors"]> = [];
-	const interiors = entries.map(({ point, name, inn }, index) => {
-		const variation = (seed + Math.imul(index + 1, 0x9e3779b9)) >>> 0;
-		const draft = inn
-			? createInnDraft(4, variation)
-			: createHouseDraft(4, variation);
-		const interiorId = [id, "interior", index].join("-");
-		doors.push({
-			id: [interiorId, "entrar"].join("-"),
-			label: `Entrar: ${name}`,
-			point,
-			target: { mapId: interiorId },
-		});
-		return {
-			...draft,
-			id: interiorId,
-			name,
-			locationGroup: id,
-			ambiencePreset: "hearth" as const,
-			doors: [
-				{
-					id: [interiorId, "sair"].join("-"),
-					label: "Voltar ao bairro",
-					point: draft.token,
-					target: { mapId: id },
-				},
-			],
-		};
-	});
+	const interiors = entries.map(
+		({ point, building: { name, inn, rooms } }, index) => {
+			const variation = (seed + Math.imul(index + 1, 0x9e3779b9)) >>> 0;
+			const draft = inn
+				? createInnDraft(4, variation)
+				: createHouseDraft(4, variation, rooms);
+			const interiorId = [id, "interior", index].join("-");
+			doors.push({
+				id: [interiorId, "entrar"].join("-"),
+				label: `Entrar: ${name}`,
+				point,
+				target: { mapId: interiorId },
+			});
+			return {
+				...draft,
+				id: interiorId,
+				name,
+				locationGroup: id,
+				ambiencePreset: "hearth" as const,
+				doors: [
+					{
+						id: [interiorId, "sair"].join("-"),
+						label: "Voltar ao bairro",
+						point: draft.token,
+						target: { mapId: id },
+					},
+				],
+			};
+		},
+	);
 	return { map: { ...map, id, locationGroup: id, doors }, interiors };
 }
 
@@ -148,18 +210,12 @@ function createCanalPlan(
 		}
 	}
 
-	const rooms: { center: Cell; purpose: RoomFurnishing }[] = [];
-	const entries: { point: StudioMap["token"]; name: string; inn: boolean }[] =
-		[];
-	const westInteriors = [
-		"Estalagem das Duas Pontes",
-		"Casa da Ponte Velha",
-		"Casa dos Barqueiros",
-	];
+	const rooms: { center: Cell; building: CanalBuilding }[] = [];
+	const entries: { point: StudioMap["token"]; building: CanalBuilding }[] = [];
 	for (const margin of [-1, 1]) {
 		const bank = margin < 0 ? leftBank : rightBank;
-		const purposes = margin < 0 ? westRooms : eastRooms;
-		for (let index = 0; index < perBank; index++) {
+		const buildings = margin < 0 ? westBuildings : eastBuildings;
+		for (const [index, building] of buildings.slice(0, perBank).entries()) {
 			const frontage = bank + margin * (5 + range(2));
 			const rear = frontage + margin * (6 + range(3));
 			const left = Math.min(frontage, rear);
@@ -167,7 +223,7 @@ function createCanalPlan(
 			const top = 2 + index * span + range(2);
 			const bottom = 2 + (index + 1) * span - 2;
 			const floor: Surface =
-				purposes[index] === "innHall" || purposes[index] === "innBedroom"
+				building.purpose === "innHall" || building.purpose === "innBedroom"
 					? "wood"
 					: "floor";
 			for (let row = top; row <= bottom; row++) {
@@ -190,16 +246,13 @@ function createCanalPlan(
 			tiles[`${frontage},${entrance}`] = "door";
 			tiles[`${frontage},${bottom - 1}`] = "window";
 			tiles[`${rear},${top + 2}`] = "window";
-			if (margin < 0 && index < westInteriors.length) {
-				entries.push({
-					point: normalized(frontage - margin, entrance),
-					name: westInteriors[index],
-					inn: index === 0,
-				});
-			}
+			entries.push({
+				point: normalized(frontage - margin, entrance),
+				building,
+			});
 			rooms.push({
 				center: { col: Math.floor((left + right) / 2), row: entrance },
-				purpose: purposes[index],
+				building,
 			});
 		}
 		// A calçada continua nos becos e dá acesso ao lado de trás das casas.
@@ -207,10 +260,19 @@ function createCanalPlan(
 			for (let distance = 6; distance <= 14; distance++)
 				tiles[`${bank + margin * distance},${row}`] ??= "pavers";
 	}
-	for (const [index, { center, purpose }] of rooms.entries()) {
+	map.roomLabels = [];
+	for (const [index, { center, building }] of rooms.entries()) {
 		const room = findStudioRoom(map, center);
 		if (!room) continue;
-		const interior = furnishStudioRoom(map, room, purpose, seed + index * 977);
+		map.roomLabels.push(
+			studioRoomLabel(map, center, building.purpose, building.name),
+		);
+		const interior = furnishStudioRoom(
+			map,
+			room,
+			building.purpose,
+			seed + index * 977,
+		);
 		map.props.push(...interior.props);
 		map.effects.push(...interior.effects);
 	}

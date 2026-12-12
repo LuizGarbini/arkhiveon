@@ -115,7 +115,20 @@ it.each(DUNGEON_ROOM_COUNTS)(
 			const maps = [map, ...interiors];
 			const reachableStreet = reachable(map, new Set());
 			expect(map.tiles).toEqual(createDungeonDraft("canal", count, seed).tiles);
-			expect(interiors).toHaveLength(Math.min(3, count / 2));
+			expect(interiors).toHaveLength(count);
+			expect(map.roomLabels?.map(({ name }) => name)).toEqual(
+				interiors.map(({ name }) => name),
+			);
+			const smithy = interiors.find(({ name }) => name === "Ferraria da Ponte");
+			const library = interiors.find(
+				({ name }) => name === "Biblioteca da Margem",
+			);
+			expect(smithy?.props.map(({ asset }) => asset)).toEqual(
+				expect.arrayContaining(["blacksmith-forge", "anvil"]),
+			);
+			expect(library?.props.map(({ asset }) => asset)).toEqual(
+				expect.arrayContaining(["bookcase", "arcane-machine"]),
+			);
 			expect(new Set(maps.map(({ id }) => id)).size).toBe(maps.length);
 			for (const [index, interior] of interiors.entries()) {
 				const entry = map.doors?.[index];
@@ -127,7 +140,14 @@ it.each(DUNGEON_ROOM_COUNTS)(
 					true,
 				);
 				expect(map.tiles[[street.col, street.row].join(",")]).toBe("pavers");
-				expect(interior.tiles[[cell.col, cell.row].join(",")]).toBe("wood");
+				expect(
+					isStudioRoomFloor(interior.tiles[[cell.col, cell.row].join(",")]),
+				).toBe(true);
+				const inside = reachable(interior, new Set());
+				for (const { point } of interior.roomLabels ?? []) {
+					const room = tileAt(point, interior);
+					expect(inside.has(`${room.col},${room.row}`)).toBe(true);
+				}
 				expect(resolveStudioPassage(map, entry, maps)).toEqual({
 					destination: interior,
 					entrance: exit.point,

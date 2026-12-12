@@ -14,9 +14,25 @@ import {
 	studioRoomLabel,
 } from "./studio-room-furnishing";
 
+export type HouseRoomPlan = {
+	front: RoomFurnishing;
+	service: RoomFurnishing;
+	rearLeft: RoomFurnishing;
+	rearRight: RoomFurnishing;
+	frontSurface?: "pavers" | "floor";
+};
+
+const familyHouse: HouseRoomPlan = {
+	front: "homeParlor",
+	service: "homeKitchen",
+	rearLeft: "innBedroom",
+	rearRight: "innBedroom",
+};
+
 export function createHouseDraft(
 	count: DungeonRoomCount,
 	seed: number,
+	plan = familyHouse,
 ): StudioMap {
 	const random = harborRandom(seed);
 	const range = (size: number) => Math.floor(random() * size);
@@ -71,21 +87,34 @@ export function createHouseDraft(
 		});
 	}
 
-	room(left, frontTop, frontDivider - 1, frontBottom, "homeParlor");
-	room(frontDivider + 1, frontTop, right, frontBottom, "homeKitchen", "pavers");
+	room(
+		left,
+		frontTop,
+		frontDivider - 1,
+		frontBottom,
+		plan.front,
+		plan.frontSurface,
+	);
+	room(frontDivider + 1, frontTop, right, frontBottom, plan.service, "pavers");
 	room(hallLeft + 1, rearTop, hallRight - 1, rearBottom);
 	const rearDoors: Cell[] = [];
 	const rearWindows: Cell[] = [];
 	for (let index = 0; index < rows; index++) {
 		const top = rearTop + index * (roomDepth + 1);
 		const end = top + roomDepth - 1;
-		room(left, top, hallLeft - 1, end, "innBedroom");
+		room(
+			left,
+			top,
+			hallLeft - 1,
+			end,
+			index === 0 ? plan.rearLeft : "innBedroom",
+		);
 		room(
 			hallRight + 1,
 			top,
 			right,
 			end,
-			index === 2 ? "innPantry" : index === 1 ? "library" : "innBedroom",
+			index === 2 ? "innPantry" : index === 1 ? "library" : plan.rearRight,
 		);
 		rearDoors.push(
 			{ col: hallLeft, row: top + 1 + range(roomDepth - 2) },

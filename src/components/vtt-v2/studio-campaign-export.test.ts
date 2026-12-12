@@ -590,7 +590,7 @@ it("publica um bairro com todos os interiores e as entradas de ida e volta", asy
 		height: 480,
 		toBlob: (save: (image: Blob) => void) => save(new Blob(["map"])),
 	} as HTMLCanvasElement);
-	const { map, interiors } = createCanalDistrict(6, 249, "bairro", "drizzle");
+	const { map, interiors } = createCanalDistrict(8, 249, "bairro", "drizzle");
 	await sendStudioMap("campaign", map, interiors);
 	const [saved] = storage.save.mock.calls[0];
 	expect(saved.linked.map(({ name }: { name: string }) => name)).toEqual(
@@ -606,7 +606,7 @@ it("publica um bairro com todos os interiores e as entradas de ida e volta", asy
 		saved.furniture.filter(
 			({ kind }: { kind: string }) => kind === "slate-roof",
 		),
-	).toHaveLength(6);
+	).toHaveLength(8);
 	expect(
 		saved.linked.every(({ furniture }: { furniture: { kind: string }[] }) =>
 			furniture.every(({ kind }) => kind !== "slate-roof"),
