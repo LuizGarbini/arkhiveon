@@ -20,6 +20,11 @@ import {
 } from "./studio-model";
 
 import { attachStudioPassage } from "./studio-passages";
+import {
+	findStudioRoom,
+	furnishStudioRoom,
+	type RoomFurnishing,
+} from "./studio-room-furnishing";
 import { createTempleDraft } from "./studio-temple";
 import { createVolcanoDraft } from "./studio-volcano";
 
@@ -78,7 +83,8 @@ export function createDungeonDraft(
 	if (theme === "temple") return createTempleDraft(count, seed);
 	if (theme === "cavern") return createCavernDraft(count, seed);
 	if (theme === "volcano") return createVolcanoDraft(count, seed);
-	return createStoneDungeon(theme, count, seed, layout).map;
+	const { map, rooms, goal } = createStoneDungeon(theme, count, seed, layout);
+	return theme === "crypt" ? furnishCrypt(map, rooms, goal, seed) : map;
 }
 
 function cryptStair(
@@ -108,55 +114,89 @@ export function createCryptLevels(
 	],
 	layout: DungeonLayout = "exploration",
 ): [StudioMap, StudioMap] {
-	const upper = createStoneDungeon("crypt", count, seed, layout, "descent");
-	const lower = createStoneDungeon(
-		"crypt",
-		count,
-		(seed + 0x9e3779b9) >>> 0,
-		layout,
-		"ascent",
-	);
+	const lowerSeed = (seed + 0x9e3779b9) >>> 0;
+	const upper = createStoneDungeon("crypt", count, seed, layout);
+	const lower = createStoneDungeon("crypt", count, lowerSeed, layout, true);
 	const upperStair = cryptStair(upper.map, upper.deepRoom, 180);
 	const lowerStair = cryptStair(lower.map, lower.map.token, 0);
+	const upperMap: StudioMap = {
+		...upper.map,
+		id: upperId,
+		locationGroup: upperId,
+		props: [upperStair],
+		doors: [
+			attachStudioPassage(
+				upper.map,
+				{
+					id: `${upperId}-descent`,
+					label: "Descer ao ossuário",
+					point: upper.deepRoom,
+					target: { mapId: lowerId },
+				},
+				upperStair,
+			),
+		],
+	};
+	const lowerMap: StudioMap = {
+		...lower.map,
+		id: lowerId,
+		locationGroup: upperId,
+		name: "Ossuário inferior",
+		props: [lowerStair],
+		doors: [
+			attachStudioPassage(
+				lower.map,
+				{
+					id: `${lowerId}-ascent`,
+					label: "Subir para a cripta",
+					point: lower.map.token,
+					target: { mapId: upperId },
+				},
+				lowerStair,
+			),
+		],
+	};
 	return [
-		{
-			...upper.map,
-			id: upperId,
-			locationGroup: upperId,
-			props: [...upper.map.props, upperStair],
-			doors: [
-				attachStudioPassage(
-					upper.map,
-					{
-						id: `${upperId}-descent`,
-						label: "Descer ao ossuário",
-						point: upper.deepRoom,
-						target: { mapId: lowerId },
-					},
-					upperStair,
-				),
-			],
-		},
-		{
-			...lower.map,
-			id: lowerId,
-			locationGroup: upperId,
-			name: "Ossuário inferior",
-			props: [...lower.map.props, lowerStair],
-			doors: [
-				attachStudioPassage(
-					lower.map,
-					{
-						id: `${lowerId}-ascent`,
-						label: "Subir para a cripta",
-						point: lower.map.token,
-						target: { mapId: upperId },
-					},
-					lowerStair,
-				),
-			],
-		},
+		furnishCrypt(upperMap, upper.rooms, upper.goal, seed),
+		furnishCrypt(lowerMap, lower.rooms, lower.goal, lowerSeed, true),
 	];
+}
+
+function furnishCrypt(
+	map: StudioMap,
+	rooms: readonly Room[],
+	goal: number,
+	seed: number,
+	ossuary = false,
+) {
+	const sideThemes: readonly RoomFurnishing[] = ossuary
+		? ["ossuary", "chapel", "ossuary"]
+		: ["chapel", "crypt", "ossuary"];
+	let sideRoom = 0;
+	for (const [index, { center }] of rooms.entries()) {
+		const room = findStudioRoom(map, center);
+		if (!room) continue;
+		const theme =
+			index === 0
+				? "cryptVestibule"
+				: index === goal
+					? "cryptSanctum"
+					: sideThemes[sideRoom++ % sideThemes.length];
+		const { props, effects } = furnishStudioRoom(
+			map,
+			room,
+			theme,
+			(seed + Math.imul(index + 1, 0x9e3779b9)) >>> 0,
+		);
+		map.props.push(...props);
+		map.effects.push(
+			...effects.map((effect) => ({
+				...effect,
+				intensity: theme === "cryptSanctum" ? 75 : theme === "chapel" ? 61 : 46,
+			})),
+		);
+	}
+	return map;
 }
 
 function createStoneDungeon(
@@ -164,9 +204,8 @@ function createStoneDungeon(
 	count: DungeonRoomCount,
 	seed: number,
 	layout: DungeonLayout,
-	stair?: "ascent" | "descent",
+	ossuary = false,
 ) {
-	const ossuary = stair === "ascent";
 	const random = harborRandom(seed);
 	const range = (limit: number) => Math.floor(random() * limit);
 	const { slots, connections } = dungeonLayout(count, range, layout);
@@ -219,65 +258,65 @@ function createStoneDungeon(
 		token: centerOf(entry.col, entry.row),
 	};
 	const goal = farthestRoom(rooms.length, connections);
-	const props: readonly AssetId[] = crypt
-		? ossuary
-			? ["sarcophagus", "sarcophagus", "pillar", "arch"]
-			: ["sarcophagus", "pillar", "altar", "rocks"]
-		: ["barrels", "weapon-rack", "workbench", "chest"];
-	function furnish(
-		id: AssetId,
-		col: number,
-		row: number,
-		size: number,
-		angle: number,
-	) {
-		const asset = ASSETS.find((item) => item.id === id);
-		if (!asset) return;
-		map.props.push({
-			id: `dungeon-prop-${map.props.length}`,
-			name: asset.name,
-			asset: id,
-			point: centerOf(col, row),
-			size,
-			angle,
-			layer: "objects",
-			audience: "everyone",
-			visible: true,
+	if (!crypt) {
+		const props: readonly AssetId[] = [
+			"barrels",
+			"weapon-rack",
+			"workbench",
+			"chest",
+		];
+		function furnish(
+			id: AssetId,
+			col: number,
+			row: number,
+			size: number,
+			angle: number,
+		) {
+			const asset = ASSETS.find((item) => item.id === id);
+			if (!asset) return;
+			map.props.push({
+				id: `dungeon-prop-${map.props.length}`,
+				name: asset.name,
+				asset: id,
+				point: centerOf(col, row),
+				size,
+				angle,
+				layer: "objects",
+				audience: "everyone",
+				visible: true,
+			});
+		}
+		rooms.forEach(({ center, left, right, top, bottom }, index) => {
+			const col = range(2) ? left + 1 : right - 1;
+			const nearNorth = range(2) !== 0;
+			const row = nearNorth ? top + 1 : bottom - 1;
+			const type = index === goal ? "chest" : props[range(props.length)];
+			furnish(type, col, row, index === goal ? 2.1 : 1.8, range(4) * 90);
+			if (index !== 0 && index % 2 === 0) {
+				furnish(
+					"barrels",
+					col === left + 1 ? right - 1 : left + 1,
+					row,
+					1.3,
+					0,
+				);
+			}
+			const leftWall = col === left + 1;
+			const lamp = centerOf(leftWall ? left : right, center.row + 1);
+			lamp.x += (leftWall ? -0.45 : 0.45) / width;
+			map.effects.push({
+				name: EFFECTS.lantern.label,
+				layer: EFFECTS.lantern.layer,
+				visible: true,
+				audience: "everyone",
+				speed: 42,
+				id: `dungeon-light-${index}`,
+				kind: "lantern",
+				points: [lamp],
+				intensity: index === goal ? 68 : 54,
+			});
 		});
 	}
-	rooms.forEach(({ center, left, right, top, bottom }, index) => {
-		const col = range(2) ? left + 1 : right - 1;
-		const nearNorth = range(2) !== 0;
-		const hasStair =
-			stair === "descent" ? index === goal : ossuary && index === 0;
-		const row = nearNorth && !hasStair ? top + 1 : bottom - 1;
-		const type =
-			index === goal ? (crypt ? "altar" : "chest") : props[range(props.length)];
-		furnish(type, col, row, index === goal ? 2.1 : 1.8, range(4) * 90);
-		if (index !== 0 && index % 2 === 0) {
-			furnish(
-				crypt ? "pillar" : "barrels",
-				col === left + 1 ? right - 1 : left + 1,
-				row,
-				1.3,
-				0,
-			);
-		}
-		const leftWall = col === left + 1;
-		const lamp = centerOf(leftWall ? left : right, center.row + 1);
-		lamp.x += (leftWall ? -0.45 : 0.45) / width;
-		map.effects.push({
-			name: EFFECTS.lantern.label,
-			layer: EFFECTS.lantern.layer,
-			visible: true,
-			audience: "everyone",
-			speed: 42,
-			id: `dungeon-light-${index}`,
-			kind: "lantern",
-			points: [lamp],
-			intensity: index === goal ? 68 : 54,
-		});
-	});
 	const { col, row } = rooms[goal].center;
 	if (ossuary) {
 		map.effects.push({
@@ -297,5 +336,5 @@ function createStoneDungeon(
 			speed: 22,
 		});
 	}
-	return { map, deepRoom: centerOf(col, row) };
+	return { map, rooms, goal, deepRoom: centerOf(col, row) };
 }

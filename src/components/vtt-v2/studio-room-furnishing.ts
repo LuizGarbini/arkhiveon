@@ -14,6 +14,18 @@ export const ROOM_FURNISHINGS = {
 		label: "Cripta",
 		assets: ["sarcophagus", "altar", "pillar", "rocks"],
 	},
+	cryptVestibule: {
+		label: "Vestíbulo da cripta",
+		assets: ["pillar", "holy-basin", "rocks", "pillar"],
+	},
+	cryptSanctum: {
+		label: "Santuário funerário",
+		assets: ["altar", "marble-shrine", "pillar", "pillar"],
+	},
+	ossuary: {
+		label: "Ossuário",
+		assets: ["sarcophagus", "sarcophagus", "pillar", "rocks"],
+	},
 	guard: {
 		label: "Sala da guarda",
 		assets: ["weapon-rack", "workbench", "barrels", "chest"],

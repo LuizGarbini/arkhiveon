@@ -9,6 +9,7 @@ import {
 	createDungeonDraft,
 	DUNGEON_ROOM_COUNTS,
 } from "./studio-dungeon";
+import { studioFurnitureItems } from "./studio-furniture-layout";
 import { type Cell, tileAt } from "./studio-model";
 
 const directions = [
@@ -52,7 +53,7 @@ it.each(["exploration", "linear", "loop"] as const)(
 				expect(seen.size).toBe(
 					Object.values(map.tiles).filter((tile) => tile !== "wall").length,
 				);
-				expect(map.effects).toHaveLength(count);
+				expect(map.effects.length).toBeGreaterThanOrEqual(count);
 				expect(
 					map.props.every(
 						({ point }) => map.tiles[keyOf(tileAt(point, map))] === "floor",
@@ -67,9 +68,9 @@ it.each(["exploration", "linear", "loop"] as const)(
 					map.height * 64,
 					64,
 				);
-				expect(lights.filter(({ source }) => source === "sconce")).toHaveLength(
-					count,
-				);
+				expect(
+					lights.filter(({ source }) => source === "sconce").length,
+				).toBeGreaterThanOrEqual(count);
 				const doors = walls.filter(({ kind }) => kind === "door");
 				if (layout === "exploration")
 					expect(doors.length).toBeGreaterThanOrEqual(2 * (count - 1));
@@ -147,3 +148,22 @@ it.each(["exploration", "linear", "loop"] as const)(
 		}
 	},
 );
+
+it("modela a capela, as câmaras funerárias e o santuário da cripta para a vista 3D", () => {
+	for (const seed of [17, 159, 1439]) {
+		const draft = createDungeonDraft("crypt", 6, seed, "loop");
+		const modeled = studioFurnitureItems(draft).map(({ kind }) => kind);
+		expect(modeled).toEqual(
+			expect.arrayContaining([
+				"pillar",
+				"altar",
+				"marble-shrine",
+				"sarcophagus",
+				"pew",
+			]),
+		);
+		expect(new Set(draft.effects.map(({ intensity }) => intensity))).toEqual(
+			new Set([46, 61, 75]),
+		);
+	}
+});
