@@ -81,6 +81,7 @@ it("carrega a prévia 3D sob demanda e descarta a resposta atrasada do outro and
 							bottom: map.height * 40,
 							cell: 40,
 							tokens: [],
+							walls: [],
 						}),
 				});
 			}),
