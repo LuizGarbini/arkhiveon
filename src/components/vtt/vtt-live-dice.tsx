@@ -31,7 +31,16 @@ export function VTTLiveDice({
 		if (!roll?.attackFeedback || settled.current === roll.id) return;
 		settled.current = roll.id;
 		const { sceneId, ...feedback } = roll.attackFeedback;
-		useVTTStore.getState().showAttackFeedback(sceneId, feedback);
+		const localOutcome =
+			useRollStore.getState().results[roll.id]?.localAttackOutcome;
+		useVTTStore
+			.getState()
+			.showAttackFeedback(
+				sceneId,
+				feedback.outcome === "targeted" && localOutcome
+					? { ...feedback, outcome: localOutcome }
+					: feedback,
+			);
 	}, [roll]);
 	const close = useCallback(() => {
 		settle();

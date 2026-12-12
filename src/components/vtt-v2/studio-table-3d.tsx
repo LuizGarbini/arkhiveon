@@ -610,7 +610,11 @@ function mountBoard(
 			if (elapsed < duration + STUDIO_TOKEN_HIT_MS)
 				playAttackImpact(feedback, attacker, target, time);
 		} else {
-			projectile.paint(Math.max(0, elapsed / duration), turnPointCovered);
+			projectile.paint(
+				Math.max(0, elapsed / duration),
+				target,
+				turnPointCovered,
+			);
 		}
 	}
 

@@ -149,7 +149,10 @@ describe("animação dos dados no feed da campanha", () => {
 			outcome: "targeted",
 			projectile: true,
 		});
-		expect(author(live, now)[0]?.attackFeedback).toBeUndefined();
+		expect(author(live, now)[0]?.attackFeedback).toMatchObject({
+			outcome: "targeted",
+			projectile: true,
+		});
 		expect(observer(live, now)).toEqual([]);
 
 		const invalid = result("mixed");

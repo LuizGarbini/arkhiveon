@@ -52,7 +52,9 @@ function prepareAnimation(
 		result.attackCheck &&
 		entry.sceneId &&
 		!entry.isSecret &&
-		(outcome !== "targeted" || entry.authorId !== viewerId)
+		(outcome !== "targeted" ||
+			result.attackCheck.projectile ||
+			entry.authorId !== viewerId)
 			? { ...result.attackCheck, sceneId: entry.sceneId, outcome }
 			: undefined;
 	const dice = studioDiceForTray({ formula: parsed.formula, values: rolls });

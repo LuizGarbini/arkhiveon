@@ -37,6 +37,8 @@ export interface TableRollResult {
 	details: TableRollDetails;
 	attackDamage?: { targetId: string; applied: boolean };
 	attackCheck?: { attackerId: string; targetId: string; projectile?: true };
+	/** Observação da CA no cliente do mestre, fora dos dados compartilhados. */
+	localAttackOutcome?: "hit" | "miss";
 }
 
 export type FeedStatus = "idle" | "loading" | "ready" | "error" | "unavailable";
@@ -69,16 +71,23 @@ interface RollState {
 
 const emptyResults: Record<string, TableRollResult> = {};
 
-function keepAppliedDamage(
+function preserveRollDetails(
 	incoming: TableRollResult,
 	current: TableRollResult | undefined,
 ): TableRollResult {
 	const attack = incoming.attackDamage;
-	return attack &&
+	const damageApplied =
+		attack &&
 		current?.attackDamage?.applied &&
-		current.attackDamage.targetId === attack.targetId
-		? { ...incoming, attackDamage: { ...attack, applied: true } }
-		: incoming;
+		current.attackDamage.targetId === attack.targetId;
+	const localAttackOutcome =
+		incoming.localAttackOutcome ?? current?.localAttackOutcome;
+	if (!damageApplied && !localAttackOutcome) return incoming;
+	return {
+		...incoming,
+		...(localAttackOutcome && { localAttackOutcome }),
+		...(damageApplied && { attackDamage: { ...attack, applied: true } }),
+	};
 }
 
 export const useRollStore = create<RollState>((set) => ({
@@ -102,7 +111,7 @@ export const useRollStore = create<RollState>((set) => ({
 		set((state) => ({
 			results: {
 				...state.results,
-				[result.rollId]: keepAppliedDamage(
+				[result.rollId]: preserveRollDetails(
 					result,
 					state.results[result.rollId],
 				),
@@ -117,7 +126,7 @@ export const useRollStore = create<RollState>((set) => ({
 			results: Object.fromEntries(
 				Object.entries(snapshot.results).map(([id, result]) => [
 					id,
-					keepAppliedDamage(result, state.results[id]),
+					preserveRollDetails(result, state.results[id]),
 				]),
 			),
 			sessionId: snapshot.sessionId,

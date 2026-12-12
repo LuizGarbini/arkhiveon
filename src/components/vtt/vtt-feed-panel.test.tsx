@@ -232,11 +232,13 @@ describe("feed da mesa", () => {
 	});
 
 	it.each([
-		{ face: 20, outcome: "critical" },
-		{ face: 12, outcome: "targeted" },
+		{ face: 20, outcome: "critical", projectile: false, author: false },
+		{ face: 12, outcome: "targeted", projectile: false, author: false },
+		{ face: 12, outcome: "targeted", projectile: true, author: false },
+		{ face: 12, outcome: "miss", projectile: true, author: true },
 	])(
-		"abre a bandeja e mostra o alvo do ataque público ($outcome)",
-		async ({ face, outcome }) => {
+		"mostra o resultado conhecido quando o dado assenta ($outcome, projétil $projectile)",
+		async ({ face, outcome, projectile, author }) => {
 			const visible = vi
 				.spyOn(document, "hidden", "get")
 				.mockReturnValue(false);
@@ -255,10 +257,29 @@ describe("feed da mesa", () => {
 				render(
 					<>
 						<VTTFeedPanel />
-						<VTTLiveDice campaignId="camp-1" sceneId="scene-1" isGM={false} />
+						<VTTLiveDice
+							campaignId="camp-1"
+							sceneId="scene-1"
+							isGM={author}
+							viewerId={author ? publicRoll.author_id : "spectator"}
+						/>
 					</>,
 				);
 				await screen.findByRole("button", { name: /^Rolar$/ });
+				if (author)
+					useRollStore.getState().setResult({
+						rollId: publicRoll.id,
+						total: face + 2,
+						details: {
+							formula: "1d20+2",
+							count: 1,
+							faces: 20,
+							modifier: 2,
+							rolls: [],
+						},
+						localAttackOutcome: "miss",
+					});
+				expect(useVTTStore.getState().attackFeedback).toBeNull();
 				db.results = [
 					{
 						roll_id: publicRoll.id,
@@ -269,7 +290,11 @@ describe("feed da mesa", () => {
 							faces: 20,
 							modifier: 2,
 							rolls: [face],
-							attack_check: { attacker_id: "scout", target_id: "guardian" },
+							attack_check: {
+								attacker_id: "scout",
+								target_id: "guardian",
+								...(projectile && { projectile }),
+							},
 						},
 					},
 				];
@@ -284,6 +309,7 @@ describe("feed da mesa", () => {
 					attackerId: "scout",
 					targetId: "guardian",
 					outcome,
+					...(projectile && { projectile }),
 				});
 				fireEvent.click(screen.getByRole("button", { name: "Fechar rolagem" }));
 				expect(screen.queryByText(`Resultado: ${face + 2}`)).toBeNull();

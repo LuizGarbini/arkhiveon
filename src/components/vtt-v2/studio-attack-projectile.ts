@@ -17,6 +17,7 @@ export function mountStudioAttackProjectile(scene: THREE.Scene, cell: number) {
 
 	const origin = new THREE.Vector3();
 	const destination = new THREE.Vector3();
+	const targetOffset = new THREE.Vector3();
 	const head = new THREE.Vector3();
 	const tail = new THREE.Vector3();
 	const up = new THREE.Vector3(0, 1, 0);
@@ -51,13 +52,19 @@ export function mountStudioAttackProjectile(scene: THREE.Scene, cell: number) {
 					-Math.min(target.scale.x * 0.65, distance * 0.35),
 				);
 			}
+			targetOffset.subVectors(destination, target.position);
 			height = THREE.MathUtils.clamp(distance * 0.07, 0, cell * 0.65);
 			material.color.set(
 				outcome === "critical" ? "hsl(278, 94%, 79%)" : "hsl(43, 95%, 78%)",
 			);
 			return THREE.MathUtils.clamp(102 + (distance / cell) * 14, 120, 220);
 		},
-		paint(progress: number, covered: (point: THREE.Vector3) => boolean) {
+		paint(
+			progress: number,
+			target: THREE.Object3D,
+			covered: (point: THREE.Vector3) => boolean,
+		) {
+			destination.copy(target.position).add(targetOffset);
 			pointAt(head, progress);
 			pointAt(tail, Math.max(0, progress - 0.27));
 			trail.position.lerpVectors(tail, head, 0.5);

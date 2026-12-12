@@ -282,6 +282,7 @@ function BoardAttackPanel({
 			scope: string,
 			rollId?: string,
 			sharedAttack = false,
+			sharedProjectile = false,
 		) => {
 			const natural =
 				reported === undefined &&
@@ -331,7 +332,10 @@ function BoardAttackPanel({
 							: assessed
 								? "hit"
 								: undefined;
-				if (!sharedAttack || (natural !== 1 && natural !== 20)) {
+				if (
+					!sharedProjectile &&
+					(!sharedAttack || (natural !== 1 && natural !== 20))
+				) {
 					const feedback = outcome ?? (projectile ? "targeted" : undefined);
 					if (feedback)
 						targeting?.onResolved?.(liveTarget.id, feedback, projectile);
@@ -438,7 +442,15 @@ function BoardAttackPanel({
 								sceneId: scene.id,
 								attackerId: live.id,
 								targetId: liveTarget.id,
-								...(projectile && { projectile }),
+								...(projectile && {
+									projectile,
+									resolveLocalOutcome: (total: number) =>
+										baseArmorClass > 0
+											? total < baseArmorClass + coverBonus
+												? ("miss" as const)
+												: ("hit" as const)
+											: undefined,
+								}),
 							},
 						}
 					: {}),
@@ -456,6 +468,7 @@ function BoardAttackPanel({
 					rolled.secret ? "Segredo do mestre" : "No histórico da mesa",
 					damage && liveTarget ? rolled.rollId : undefined,
 					rolled.sharedAttack,
+					rolled.sharedProjectile,
 				);
 			else setError(unconfirmedRoll);
 		} catch {

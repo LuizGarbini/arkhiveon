@@ -388,6 +388,9 @@ export async function rollOnTable(input: {
 		attackerId: string;
 		targetId: string;
 		projectile?: true;
+		resolveLocalOutcome?: (
+			total: number,
+		) => TableRollResult["localAttackOutcome"];
 	};
 }): Promise<
 	| {
@@ -396,6 +399,7 @@ export async function rollOnTable(input: {
 			rollId: string;
 			secret: boolean;
 			sharedAttack?: true;
+			sharedProjectile?: true;
 	  }
 	| { ok: false; message: string }
 > {
@@ -427,7 +431,7 @@ export async function rollOnTable(input: {
 		p_attacker_id: targeted.attackerId,
 		p_target_id: targeted.targetId,
 	};
-	const projectile = sharedAttack && input.targetedAttack?.projectile;
+	let projectile = sharedAttack && input.targetedAttack?.projectile;
 	let { data, error } = targetedArgs
 		? await client.rpc(
 				sharedAttack ? "roll_vtt_targeted_attack" : "roll_vtt_targeted_damage",
@@ -438,6 +442,7 @@ export async function rollOnTable(input: {
 			)
 		: await client.rpc("roll_dice", args);
 	if (projectile && targetedArgs && error?.code === "PGRST202") {
+		projectile = false;
 		({ data, error } = await client.rpc(
 			"roll_vtt_targeted_attack",
 			targetedArgs,
@@ -452,15 +457,13 @@ export async function rollOnTable(input: {
 	}
 	const rolled = readRollRpc(data);
 	if (!rolled) return { ok: false, message: "Não foi possível rolar." };
-	const { data: row, error: rowError } = await client
-		.from("vtt_rolls")
-		.select("*")
-		.eq("id", rolled.id)
-		.maybeSingle();
-	const entry = rowError ? null : mapFeedEntry(row);
-	if (entry) acceptEntry(entry);
 	if (viewerMaySeeResult(rolled.isSecret)) {
-		useRollStore.getState().setResult({
+		const store = useRollStore.getState();
+		const localAttackOutcome =
+			projectile && !rolled.isSecret
+				? input.targetedAttack?.resolveLocalOutcome?.(rolled.total)
+				: undefined;
+		const result = store.results[rolled.id] ?? {
 			rollId: rolled.id,
 			total: rolled.total,
 			...(input.targetedDamage && {
@@ -476,9 +479,20 @@ export async function rollOnTable(input: {
 				modifier: parsed.modifier,
 				rolls: [],
 			},
-		});
-		await attachResult(rolled.id, rolled.isSecret);
+		};
+		store.setResult(
+			localAttackOutcome ? { ...result, localAttackOutcome } : result,
+		);
 	}
+	const { data: row, error: rowError } = await client
+		.from("vtt_rolls")
+		.select("*")
+		.eq("id", rolled.id)
+		.maybeSingle();
+	const entry = rowError ? null : mapFeedEntry(row);
+	if (entry) acceptEntry(entry);
+	if (viewerMaySeeResult(rolled.isSecret))
+		await attachResult(rolled.id, rolled.isSecret);
 	if (!useRollStore.getState().sessionId) {
 		await loadFeed(input.campaignId, { quiet: true });
 	}
@@ -488,6 +502,7 @@ export async function rollOnTable(input: {
 		rollId: rolled.id,
 		secret: rolled.isSecret,
 		...(sharedAttack && !rolled.isSecret && { sharedAttack: true as const }),
+		...(projectile && !rolled.isSecret && { sharedProjectile: true as const }),
 	};
 }
 
