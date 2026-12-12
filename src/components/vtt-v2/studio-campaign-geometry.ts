@@ -6,7 +6,7 @@ import {
 } from "@/lib/vtt/light-zones";
 import type { LightLevel } from "@/lib/vtt/vision";
 import type { VTTWall } from "@/lib/vtt/walls";
-import type { SceneEffect } from "./scene-preview";
+import { type SceneEffect, studioLanternRadiusInCells } from "./scene-preview";
 import {
 	type StudioMap,
 	studioOpeningIsHorizontal,
@@ -156,7 +156,7 @@ export function studioMapLights(
 		return {
 			shape: "circle",
 			level: "bright",
-			radius: cell * (2 + 4 * Math.min(1, intensity / 100)),
+			radius: cell * studioLanternRadiusInCells(intensity),
 			...(onMap
 				? { x: mount.x, y: mount.y, source: "sconce", mountAngle: mount.angle }
 				: { ...point, source: "torch" }),

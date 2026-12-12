@@ -10,7 +10,7 @@ import {
 	DUNGEON_ROOM_COUNTS,
 } from "./studio-dungeon";
 import { studioFurnitureItems } from "./studio-furniture-layout";
-import { type Cell, tileAt } from "./studio-model";
+import { type Cell, isStudioRoomFloor, tileAt } from "./studio-model";
 
 const directions = [
 	[1, 0],
@@ -24,8 +24,14 @@ it("reproduz uma planta pela mesma semente e varia geometria e decoração", () 
 	const draft = createDungeonDraft("crypt", 6, 159);
 	expect(createDungeonDraft("crypt", 6, 159)).toEqual(draft);
 	expect(createDungeonDraft("crypt", 6, 1179).tiles).not.toEqual(draft.tiles);
-	expect(createDungeonDraft("keep", 6, 159).tiles).toEqual(draft.tiles);
-	expect(createDungeonDraft("keep", 6, 159).props).not.toEqual(draft.props);
+	const keep = createDungeonDraft("keep", 6, 159);
+	const floorPlan = (tiles: typeof draft.tiles) =>
+		Object.entries(tiles).map(([cell, tile]) => [
+			cell,
+			isStudioRoomFloor(tile) ? "floor" : tile,
+		]);
+	expect(floorPlan(keep.tiles)).toEqual(floorPlan(draft.tiles));
+	expect(keep.props).not.toEqual(draft.props);
 });
 
 it.each(["exploration", "linear", "loop"] as const)(
@@ -167,3 +173,43 @@ it("modela a capela, as câmaras funerárias e o santuário da cripta para a vis
 		);
 	}
 });
+
+it.each(["exploration", "linear", "loop"] as const)(
+	"mobilia o posto de guarda com materiais, luzes e peças para cada função (%s)",
+	(layout) => {
+		for (const seed of [0, 17, 159, 1439]) {
+			const map = createDungeonDraft("keep", 6, seed, layout);
+			const surfaces = Object.values(map.tiles);
+			expect(surfaces).toEqual(
+				expect.arrayContaining(["wood", "pavers", "floor"]),
+			);
+			expect(map.finish?.style).toBe("stonework");
+			expect(map.ambiencePreset).toBe("hearth");
+			expect(
+				map.effects.filter(({ kind }) => kind === "lantern").length,
+			).toBeGreaterThanOrEqual(6);
+
+			const furniture = studioFurnitureItems(map);
+			expect(furniture.map(({ kind }) => kind)).toEqual(
+				expect.arrayContaining([
+					"weapon-rack",
+					"bed",
+					"table",
+					"blacksmith-forge",
+					"chest",
+				]),
+			);
+			expect(
+				furniture.every(({ point }) =>
+					isStudioRoomFloor(map.tiles[keyOf(tileAt(point, map))]),
+				),
+			).toBe(true);
+			expect(
+				furniture.some(
+					({ point }) =>
+						keyOf(tileAt(point, map)) === keyOf(tileAt(map.token, map)),
+				),
+			).toBe(false);
+		}
+	},
+);

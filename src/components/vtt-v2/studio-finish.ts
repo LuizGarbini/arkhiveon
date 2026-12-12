@@ -5,6 +5,10 @@ export const FINISH_STYLES = {
 		label: "Porto de pedra",
 		description: "Cais úmido, terra batida e correnteza azul.",
 	},
+	stonework: {
+		label: "Alvenaria de fortaleza",
+		description: "Pedra seca, madeira escura e sombras junto às paredes.",
+	},
 	cavern: {
 		label: "Caverna inundada",
 		description: "Rocha escura, musgo e água esverdeada.",
@@ -112,7 +116,9 @@ export function buildTerrainFinish(
 			} else if (surface === "dirt" && neighbor === "grass") {
 				edges.push({ ...cell, side, kind: "path" });
 			} else if (
-				(surface === "floor" || surface === "pavers") &&
+				(surface === "floor" ||
+					surface === "pavers" ||
+					(surface === "wood" && finish.style === "stonework")) &&
 				neighbor === "wall"
 			) {
 				edges.push({ ...cell, side, kind: "masonry" });

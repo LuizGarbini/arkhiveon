@@ -30,6 +30,14 @@ export const ROOM_FURNISHINGS = {
 		label: "Sala da guarda",
 		assets: ["weapon-rack", "workbench", "barrels", "chest"],
 	},
+	barracks: {
+		label: "Alojamento da guarda",
+		assets: ["bed", "chest", "bed", "weapon-rack"],
+	},
+	command: {
+		label: "Sala de estratégia",
+		assets: ["table", "bookcase", "chest", "workbench"],
+	},
 	vault: {
 		label: "Tesouraria",
 		assets: ["chest", "barrels", "pillar", "chest"],

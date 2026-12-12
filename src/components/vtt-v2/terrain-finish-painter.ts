@@ -13,6 +13,18 @@ const material = {
 		shore: "rgba(97, 155, 153, .23)",
 		light: "rgba(139, 203, 196, .36)",
 	},
+	stonework: {
+		water: "rgb(36, 88, 96)",
+		floor: "rgb(104, 90, 82)",
+		pavers: "rgb(151, 132, 106)",
+		wood: "rgb(122, 84, 54)",
+		dirt: "rgb(108, 81, 57)",
+		grass: "rgb(71, 80, 49)",
+		wall: "rgb(72, 64, 62)",
+		door: "rgb(105, 66, 41)",
+		shore: "rgba(111, 146, 142, .24)",
+		light: "rgba(157, 193, 185, .29)",
+	},
 	cavern: {
 		water: "rgb(33, 101, 80)",
 		floor: "rgb(58, 67, 64)",

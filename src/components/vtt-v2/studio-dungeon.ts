@@ -1,6 +1,5 @@
 import { harborRandom } from "./harbor-layout";
 import { EFFECTS } from "./scene-preview";
-import { ASSETS, type AssetId } from "./studio-assets";
 import { createCanalDraft } from "./studio-canal";
 import { createCavernDraft } from "./studio-cavern";
 import {
@@ -87,7 +86,7 @@ export function createDungeonDraft(
 	if (theme === "cavern") return createCavernDraft(count, seed);
 	if (theme === "volcano") return createVolcanoDraft(count, seed);
 	const { map, rooms, goal } = createStoneDungeon(theme, count, seed, layout);
-	return theme === "crypt" ? furnishCrypt(map, rooms, goal, seed) : map;
+	return furnishDungeon(map, rooms, goal, seed, theme);
 }
 
 function cryptStair(
@@ -160,44 +159,81 @@ export function createCryptLevels(
 		],
 	};
 	return [
-		furnishCrypt(upperMap, upper.rooms, upper.goal, seed),
-		furnishCrypt(lowerMap, lower.rooms, lower.goal, lowerSeed, true),
+		furnishDungeon(upperMap, upper.rooms, upper.goal, seed, "crypt"),
+		furnishDungeon(lowerMap, lower.rooms, lower.goal, lowerSeed, "crypt", true),
 	];
 }
 
-function furnishCrypt(
+const keepRooms: readonly RoomFurnishing[] = [
+	"barracks",
+	"command",
+	"smithy",
+	"innPantry",
+];
+const cryptRooms: readonly RoomFurnishing[] = ["chapel", "crypt", "ossuary"];
+const ossuaryRooms: readonly RoomFurnishing[] = [
+	"ossuary",
+	"chapel",
+	"ossuary",
+];
+
+function furnishDungeon(
 	map: StudioMap,
 	rooms: readonly Room[],
 	goal: number,
 	seed: number,
+	theme: "crypt" | "keep",
 	ossuary = false,
 ) {
-	const sideThemes: readonly RoomFurnishing[] = ossuary
-		? ["ossuary", "chapel", "ossuary"]
-		: ["chapel", "crypt", "ossuary"];
+	const keep = theme === "keep";
+	const entry = keep ? "guard" : "cryptVestibule";
+	const destination = keep ? "vault" : "cryptSanctum";
+	const sideThemes = keep ? keepRooms : ossuary ? ossuaryRooms : cryptRooms;
 	let sideRoom = 0;
 	for (const [index, { center }] of rooms.entries()) {
 		const room = findStudioRoom(map, center);
 		if (!room) continue;
-		const theme =
+		const purpose =
 			index === 0
-				? "cryptVestibule"
+				? entry
 				: index === goal
-					? "cryptSanctum"
+					? destination
 					: sideThemes[sideRoom++ % sideThemes.length];
+
+		if (purpose === "barracks" || purpose === "command") {
+			for (const { col, row } of room.cells)
+				map.tiles[`${col},${row}`] = "wood";
+		} else if (purpose === "vault") {
+			for (const { col, row } of room.cells) {
+				if (
+					col > room.left &&
+					col < room.right &&
+					row > room.top &&
+					row < room.bottom
+				)
+					map.tiles[`${col},${row}`] = "pavers";
+			}
+		}
+
 		const { props, effects } = furnishStudioRoom(
 			map,
 			room,
-			theme,
+			purpose,
 			(seed + Math.imul(index + 1, 0x9e3779b9)) >>> 0,
 		);
+		const intensity = keep
+			? purpose === "vault" || purpose === "command"
+				? 68
+				: purpose === "barracks"
+					? 47
+					: 56
+			: purpose === "cryptSanctum"
+				? 75
+				: purpose === "chapel"
+					? 61
+					: 46;
 		map.props.push(...props);
-		map.effects.push(
-			...effects.map((effect) => ({
-				...effect,
-				intensity: theme === "cryptSanctum" ? 75 : theme === "chapel" ? 61 : 46,
-			})),
-		);
+		map.effects.push(...effects.map((effect) => ({ ...effect, intensity })));
 	}
 	return map;
 }
@@ -255,71 +291,13 @@ function createStoneDungeon(
 		tiles,
 		props: [],
 		effects: [],
-		finish: { style: "cavern", seed },
+		finish: { style: crypt ? "cavern" : "stonework", seed },
+		ambiencePreset: crypt ? "cave" : "hearth",
 		grid: true,
 		layers: defaultLayers,
 		token: centerOf(entry.col, entry.row),
 	};
 	const goal = farthestRoom(rooms.length, connections);
-	if (!crypt) {
-		const props: readonly AssetId[] = [
-			"barrels",
-			"weapon-rack",
-			"workbench",
-			"chest",
-		];
-		function furnish(
-			id: AssetId,
-			col: number,
-			row: number,
-			size: number,
-			angle: number,
-		) {
-			const asset = ASSETS.find((item) => item.id === id);
-			if (!asset) return;
-			map.props.push({
-				id: `dungeon-prop-${map.props.length}`,
-				name: asset.name,
-				asset: id,
-				point: centerOf(col, row),
-				size,
-				angle,
-				layer: "objects",
-				audience: "everyone",
-				visible: true,
-			});
-		}
-		rooms.forEach(({ center, left, right, top, bottom }, index) => {
-			const col = range(2) ? left + 1 : right - 1;
-			const nearNorth = range(2) !== 0;
-			const row = nearNorth ? top + 1 : bottom - 1;
-			const type = index === goal ? "chest" : props[range(props.length)];
-			furnish(type, col, row, index === goal ? 2.1 : 1.8, range(4) * 90);
-			if (index !== 0 && index % 2 === 0) {
-				furnish(
-					"barrels",
-					col === left + 1 ? right - 1 : left + 1,
-					row,
-					1.3,
-					0,
-				);
-			}
-			const leftWall = col === left + 1;
-			const lamp = centerOf(leftWall ? left : right, center.row + 1);
-			lamp.x += (leftWall ? -0.45 : 0.45) / width;
-			map.effects.push({
-				name: EFFECTS.lantern.label,
-				layer: EFFECTS.lantern.layer,
-				visible: true,
-				audience: "everyone",
-				speed: 42,
-				id: `dungeon-light-${index}`,
-				kind: "lantern",
-				points: [lamp],
-				intensity: index === goal ? 68 : 54,
-			});
-		});
-	}
 	const { col, row } = rooms[goal].center;
 	if (ossuary) {
 		map.effects.push({

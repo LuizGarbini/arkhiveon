@@ -115,12 +115,17 @@ function polygon(
 	ctx.closePath();
 }
 
+export function studioLanternRadiusInCells(intensity: number) {
+	return 2 + 4 * Math.min(1, Math.max(0, intensity / 100));
+}
+
 export function paintEffect(
 	ctx: CanvasRenderingContext2D,
 	effect: Pick<SceneEffect, "kind" | "points" | "intensity" | "speed">,
 	w: number,
 	h: number,
 	time: number,
+	lanternCell?: number,
 ) {
 	const strength = effect.intensity / 100;
 	const t = (time * effect.speed) / 100;
@@ -135,21 +140,25 @@ export function paintEffect(
 		const x = origin.x * w;
 		const y = origin.y * h;
 		const energy = 0.91 + Math.sin(t * 7) * 0.08 + Math.sin(t * 17) * 0.045;
-		const halo = ctx.createRadialGradient(x, y, 0, x, y, h * 0.14 * energy);
+		const radius =
+			(lanternCell === undefined
+				? h * 0.14
+				: lanternCell * studioLanternRadiusInCells(effect.intensity)) * energy;
+		const halo = ctx.createRadialGradient(x, y, 0, x, y, radius);
 		halo.addColorStop(0, "rgba(255, 211, 133, .94)");
 		halo.addColorStop(0.25, "rgba(255, 154, 65, .65)");
 		halo.addColorStop(1, "rgba(248, 114, 28, 0)");
 		ctx.globalCompositeOperation = "screen";
 		ctx.globalAlpha = strength;
 		ctx.fillStyle = halo;
-		ctx.fillRect(x - h * 0.16, y - h * 0.16, h * 0.32, h * 0.32);
+		ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
 		ctx.fillStyle = "rgb(255, 224, 169)";
 		ctx.beginPath();
 		ctx.ellipse(
 			x,
 			y,
-			h * 0.0035,
-			h * 0.008 * energy,
+			lanternCell === undefined ? h * 0.0035 : lanternCell * 0.08,
+			(lanternCell === undefined ? h * 0.008 : lanternCell * 0.18) * energy,
 			-0.12 + Math.sin(t * 11) * 0.14,
 			0,
 			Math.PI * 2,
@@ -222,6 +231,7 @@ export type OverlayFrame = {
 	draft: Point[];
 	props?: (layer: Layer) => void;
 	paintGround?: () => void;
+	lanternMask?: { path: Path2D; cols: number; rows: number };
 };
 
 export function paintOverlay(
@@ -242,7 +252,20 @@ export function paintOverlay(
 	);
 	const drawLayer = (layer: Layer) => {
 		for (const effect of effects) {
-			if (effect.layer === layer) paintEffect(ctx, effect, w, h, time);
+			if (effect.layer !== layer) continue;
+			const mask = effect.kind === "lantern" ? frame.lanternMask : undefined;
+			if (!mask) {
+				paintEffect(ctx, effect, w, h, time);
+				continue;
+			}
+			const sx = w / mask.cols;
+			const sy = h / mask.rows;
+			ctx.save();
+			ctx.scale(sx, sy);
+			ctx.clip(mask.path);
+			ctx.scale(1 / sx, 1 / sy);
+			paintEffect(ctx, effect, w, h, time, Math.min(sx, sy));
+			ctx.restore();
 		}
 	};
 

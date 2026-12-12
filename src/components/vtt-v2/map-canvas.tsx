@@ -3,7 +3,11 @@ import { drawGround, drawProps } from "./map-painter";
 import { type Layer, type Point, paintOverlay } from "./scene-preview";
 import { objectArt } from "./studio-assets";
 import { buildTerrainFinish } from "./studio-finish";
-import type { MapProp, StudioMap } from "./studio-model";
+import {
+	hasStudioInteriorFootprint,
+	type MapProp,
+	type StudioMap,
+} from "./studio-model";
 import { paintTerrainWater } from "./terrain-finish-painter";
 import textureUrl from "./terrenos.jpg";
 
@@ -100,6 +104,17 @@ function sizeCanvas(canvas: HTMLCanvasElement, detail = false) {
 	return { width, height, scale };
 }
 
+function interiorLanternMask(map: StudioMap) {
+	if (typeof Path2D === "undefined" || !hasStudioInteriorFootprint(map))
+		return undefined;
+	const path = new Path2D();
+	for (const key of Object.keys(map.tiles)) {
+		const [col, row] = key.split(",").map(Number);
+		path.rect(col, row, 1, 1);
+	}
+	return { path, cols: map.width, rows: map.height };
+}
+
 export function MapCanvas({
 	map,
 	animate,
@@ -130,6 +145,8 @@ export function MapCanvas({
 				: undefined,
 		[cols, rows, tiles, finish, showGround],
 	);
+
+	const lanternMask = useMemo(() => interiorLanternMask(map), [map]);
 
 	useEffect(() => {
 		const canvas = ground.current;
@@ -181,6 +198,7 @@ export function MapCanvas({
 				ctx,
 				{
 					effects: map.effects,
+					lanternMask,
 					layers: map.layers,
 					player,
 					token: player || showToken ? map.token : null,
@@ -267,6 +285,7 @@ export function MapCanvas({
 		draft,
 		showToken,
 		terrain,
+		lanternMask,
 		cols,
 		rows,
 	]);
@@ -326,6 +345,7 @@ export function MapThumbnail({
 				ctx,
 				{
 					effects: map.effects,
+					lanternMask: interiorLanternMask(map),
 					layers: map.layers,
 					player: false,
 					token: null,
@@ -409,6 +429,7 @@ export async function renderStaticMap(
 		ctx,
 		{
 			effects,
+			lanternMask: interiorLanternMask(map),
 			paintGround:
 				terrain &&
 				!effects.some((effect) => effect.kind === "water" && effect.visible)
