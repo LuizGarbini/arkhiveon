@@ -56,6 +56,12 @@ function weaponDamage(attack: BoardWeapon, critical: boolean) {
 	};
 }
 
+const reportedOutcomes = {
+	hit: "Acerto",
+	miss: "Erro",
+	critical: "Crítico",
+} satisfies Record<StudioAttackOutcome, string>;
+
 const coverOptions = [
 	{ bonus: 0, label: "Sem cobertura" },
 	{ bonus: 2, label: "Meia (+2)" },
@@ -137,6 +143,7 @@ function BoardAttackPanel({
 		rollId?: string;
 		attack?: { weaponId: string; targetId: string; missed: boolean };
 		natural?: number;
+		reportedOutcome?: StudioAttackOutcome;
 		defense?: { targetId: string; outcome: string; armorClass: number };
 	} | null>(null);
 	const [error, setError] = useState<string | null>(null);
@@ -149,13 +156,22 @@ function BoardAttackPanel({
 	const targetControlId = useId();
 	const manualModifierId = useId();
 	const physicalTotalId = useId();
+	const physicalOutcomeId = useId();
 	const [physicalOpen, setPhysicalOpen] = useState(false);
 	const [physicalTotal, setPhysicalTotal] = useState("");
+	const [reportedOutcome, setReportedOutcome] = useState<{
+		targetId?: string | null;
+		outcome: StudioAttackOutcome;
+	}>();
 	const reportedTotal = /^[+-]?\d{1,4}$/.test(physicalTotal.trim())
 		? Number(physicalTotal)
 		: null;
 	const [manualModifier, setManualModifier] = useState("0");
 	const targetId = targeting?.targetId;
+	const physicalOutcome =
+		reportedOutcome?.targetId === targetId
+			? reportedOutcome?.outcome
+			: undefined;
 	const target = targeting?.candidates.find(
 		(candidate) => candidate.id === targetId,
 	);
@@ -190,7 +206,7 @@ function BoardAttackPanel({
 		formula: string,
 		kind: "attack" | "damage" | "critical" = "attack",
 		weaponId?: string,
-		reported?: number,
+		reported?: { total: number; outcome?: StudioAttackOutcome },
 	) {
 		if (pending.current || useRollStore.getState().status === "loading") return;
 		const damage = kind !== "attack";
@@ -291,6 +307,8 @@ function BoardAttackPanel({
 											: "Acertou pela CA",
 						}
 					: undefined;
+			if (liveTarget && reported?.outcome && !targeting?.obstructed)
+				targeting?.onResolved?.(liveTarget.id, reported.outcome);
 			if (liveTarget && natural !== undefined && !targeting?.obstructed) {
 				const outcome =
 					natural === 20
@@ -318,6 +336,7 @@ function BoardAttackPanel({
 							}
 						: undefined,
 				natural: natural === 1 || natural === 20 ? natural : undefined,
+				reportedOutcome: reported?.outcome,
 				text: `${label}: ${total}`,
 				rollId,
 				scope:
@@ -332,8 +351,9 @@ function BoardAttackPanel({
 				liveTarget?.layer === "gm" ||
 				board.scenes.some((item) => item.id === scene.id && !item.isActive);
 			if (privateContext) {
-				show(reported, "Só nesta tela");
+				show(reported.total, "Só nesta tela");
 				setPhysicalTotal("");
+				setReportedOutcome(undefined);
 				return;
 			}
 			pending.current = true;
@@ -345,11 +365,12 @@ function BoardAttackPanel({
 					characterId: live.hasIndependentSheet
 						? null
 						: (live.characterId ?? null),
-					message: `Dado físico · ${live.name.slice(0, 60)}${liveTarget ? ` → ${liveTarget.name.slice(0, 60)}` : ""} · Ataque informado ${reported}`,
+					message: `Dado físico · ${live.name.slice(0, 60)}${liveTarget ? ` → ${liveTarget.name.slice(0, 60)}` : ""} · Ataque informado ${reported.total}${reported.outcome ? ` · ${reportedOutcomes[reported.outcome]}` : ""}`,
 				});
 				if (entry.ok) {
-					show(reported, "No histórico da mesa");
+					show(reported.total, "No histórico da mesa");
 					setPhysicalTotal("");
+					setReportedOutcome(undefined);
 				} else setError("O total informado não foi registrado no histórico.");
 			} catch {
 				setError("Confira o histórico antes de enviar esse total novamente.");
@@ -793,13 +814,10 @@ function BoardAttackPanel({
 								onSubmit={(event) => {
 									event.preventDefault();
 									if (reportedTotal !== null && !busy && !targetUnavailable)
-										void roll(
-											"Ataque informado",
-											"1d20",
-											"attack",
-											undefined,
-											reportedTotal,
-										);
+										void roll("Ataque informado", "1d20", "attack", undefined, {
+											total: reportedTotal,
+											outcome: physicalOutcome,
+										});
 								}}
 							>
 								<div className="min-w-28 flex-1 space-y-1">
@@ -817,6 +835,34 @@ function BoardAttackPanel({
 										disabled={busy}
 										onChange={(event) => setPhysicalTotal(event.target.value)}
 									/>
+								</div>
+								<div className="min-w-36 flex-1 space-y-1">
+									<label
+										htmlFor={physicalOutcomeId}
+										className="block text-xs font-medium"
+									>
+										Desfecho (opcional)
+									</label>
+									<Select
+										id={physicalOutcomeId}
+										value={physicalOutcome ?? ""}
+										disabled={busy}
+										onChange={(event) => {
+											const value = event.target.value;
+											setReportedOutcome(
+												Object.hasOwn(reportedOutcomes, value)
+													? { targetId, outcome: value as StudioAttackOutcome }
+													: undefined,
+											);
+										}}
+									>
+										<option value="">Só o total</option>
+										{Object.entries(reportedOutcomes).map(([value, label]) => (
+											<option key={value} value={value}>
+												{label}
+											</option>
+										))}
+									</Select>
 								</div>
 								<Button
 									type="submit"
@@ -845,6 +891,11 @@ function BoardAttackPanel({
 							{result.natural && (
 								<span className="block text-xs font-semibold text-foreground">
 									{result.natural} natural
+								</span>
+							)}
+							{result.reportedOutcome && (
+								<span className="block text-xs font-semibold text-foreground">
+									{reportedOutcomes[result.reportedOutcome]}
 								</span>
 							)}
 							{staff &&

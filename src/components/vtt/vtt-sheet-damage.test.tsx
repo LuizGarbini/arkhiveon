@@ -233,6 +233,9 @@ describe("Ataques no tabuleiro", () => {
 		defender?: {
 			hidden: boolean;
 			visibleOnBoard: boolean;
+			onResolved?: NonNullable<
+				React.ComponentProps<typeof VTTBoardAttacks>["targeting"]
+			>["onResolved"];
 			characterId?: string;
 			obstructed?: boolean;
 		},
@@ -282,6 +285,7 @@ describe("Ataques no tabuleiro", () => {
 								onOpenChange: vi.fn(),
 								onPickOnBoard: vi.fn(),
 								onTargetChange: vi.fn(),
+								onResolved: defender.onResolved,
 							}
 						: undefined
 				}
@@ -320,6 +324,45 @@ describe("Ataques no tabuleiro", () => {
 					}),
 				);
 			}
+		},
+	);
+
+	it.each([
+		{ label: "Acerto", outcome: "hit", hidden: false },
+		{ label: "Erro", outcome: "miss", hidden: false },
+		{ label: "Crítico", outcome: "critical", hidden: true },
+	])(
+		"registra o desfecho do dado físico informado pela mesa ($label)",
+		async ({ label, outcome, hidden }) => {
+			const onResolved = vi.fn();
+			useRollStore.setState({ status: "ready" });
+			h.postChat.mockResolvedValue({ ok: true });
+			openBoardAttacks(false, { hidden, visibleOnBoard: true, onResolved });
+			fireEvent.click(screen.getByRole("button", { name: "Usar dado físico" }));
+			fireEvent.change(screen.getByLabelText("Total com bônus"), {
+				target: { value: "21" },
+			});
+			const result = screen.getByRole("combobox", {
+				name: "Desfecho (opcional)",
+			});
+			fireEvent.click(result);
+			const option = await screen.findByRole("option", { name: label });
+			fireEvent.mouseMove(option);
+			fireEvent.click(option);
+			fireEvent.click(screen.getByRole("button", { name: "Registrar total" }));
+			const total = await screen.findByText("Ataque informado: 21");
+			expect(total.closest("output")?.textContent).toContain(label);
+			expect(onResolved).toHaveBeenCalledExactlyOnceWith("guard", outcome);
+			expect(h.rollOnTable).not.toHaveBeenCalled();
+			if (hidden) expect(h.postChat).not.toHaveBeenCalled();
+			else
+				expect(h.postChat).toHaveBeenCalledWith(
+					expect.objectContaining({
+						message: expect.stringContaining(
+							`→ Guardião · Ataque informado 21 · ${label}`,
+						),
+					}),
+				);
 		},
 	);
 
