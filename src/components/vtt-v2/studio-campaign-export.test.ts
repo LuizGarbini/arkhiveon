@@ -341,6 +341,20 @@ it("exporta a cripta gerada com o ossuário, a bruma e a escada de volta", async
 	);
 	await sendStudioMap("campaign", upper, [upper, lower]);
 
+	expect(renderStaticMap).toHaveBeenNthCalledWith(
+		1,
+		expect.objectContaining({
+			finish: expect.objectContaining({ style: "crypt" }),
+		}),
+		expect.objectContaining({ transparentBackground: true }),
+	);
+	expect(renderStaticMap).toHaveBeenNthCalledWith(
+		2,
+		expect.objectContaining({
+			finish: expect.objectContaining({ style: "crypt" }),
+		}),
+		expect.objectContaining({ transparentBackground: true }),
+	);
 	const draft = storage.save.mock.calls[0][0];
 	expect(draft.linked).toHaveLength(1);
 	const ossuary = draft.linked[0];

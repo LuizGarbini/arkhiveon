@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { drawGround } from "./map-painter";
 import { buildTerrainFinish, varyTerrainArea } from "./studio-finish";
 import { createFinishDraft } from "./studio-finish-drafts";
 import { makeMap, resizeStudioMap, type Tiles } from "./studio-model";
@@ -211,4 +212,51 @@ describe("acabamento de terreno", () => {
 			expect(map.background).toBeUndefined();
 		}
 	});
+});
+
+it("desenha as lajes alternadas sobre os pisos da cripta sem cobrir portas", () => {
+	const tiles = {
+		"0,0": "floor",
+		"1,0": "floor",
+		"2,0": "door",
+	} satisfies Tiles;
+	const map = { width: 3, height: 1, tiles };
+	const finish = buildTerrainFinish(map, { style: "crypt", seed: 159 });
+	const roundRect = vi.fn();
+	const translate = vi.fn();
+	const ctx = {
+		beginPath: vi.fn(),
+		rect: vi.fn(),
+		clip: vi.fn(),
+		roundRect,
+		fill: vi.fn(),
+		stroke: vi.fn(),
+		fillRect: vi.fn(),
+		strokeRect: vi.fn(),
+		arc: vi.fn(),
+		ellipse: vi.fn(),
+		translate,
+		save: vi.fn(),
+		restore: vi.fn(),
+	} as unknown as CanvasRenderingContext2D;
+
+	drawGround(ctx, map, tiles, 300, 100, false, null, null, true, finish);
+	expect(translate.mock.calls).toEqual([
+		[0, 0],
+		[100, 0],
+	]);
+	expect(roundRect).toHaveBeenCalledTimes(6);
+	// A segunda laje da fiada começa numa casa e termina na seguinte.
+	expect(roundRect.mock.calls[2][0]).toBeCloseTo(
+		roundRect.mock.calls[4][0] + 100,
+	);
+	expect(roundRect.mock.calls[2][1]).toBeCloseTo(roundRect.mock.calls[4][1]);
+});
+
+it("abre Lajes de cripta como um rascunho com planta, objetos e luzes", () => {
+	const map = createFinishDraft("crypt");
+	expect(map.finish?.style).toBe("crypt");
+	expect(map.props.length).toBeGreaterThan(0);
+	expect(map.effects.some(({ kind }) => kind === "lantern")).toBe(true);
+	expect(map.id).not.toBe(createFinishDraft("crypt").id);
 });

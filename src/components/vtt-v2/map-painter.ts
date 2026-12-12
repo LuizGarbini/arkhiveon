@@ -33,16 +33,18 @@ const textureCell: Record<Surface, number> = {
 	dirt: 5,
 };
 
-function paintPavers(
+function paintStoneCourses(
 	ctx: CanvasRenderingContext2D,
 	col: number,
 	row: number,
 	width: number,
 	height: number,
+	slate: boolean,
 ) {
-	const courses = 3;
+	const courses = slate ? 2 : 3;
 	const courseHeight = height / courses;
-	const stoneWidth = width / 2;
+	const stonesPerCell = slate ? 1 : 2;
+	const stoneWidth = width / stonesPerCell;
 	const gap = Math.min(width, height) * 0.035;
 	ctx.save();
 	ctx.translate(col * width, row * height);
@@ -52,8 +54,12 @@ function paintPavers(
 	for (let course = 0; course < courses; course++) {
 		const courseId = row * courses + course;
 		const stagger = courseId % 2 === 0 ? 0 : 0.5;
-		for (let index = Math.floor(-stagger); index + stagger < 2; index++) {
-			const stoneId = col * 2 + index;
+		for (
+			let index = Math.floor(-stagger);
+			index + stagger < stonesPerCell;
+			index++
+		) {
+			const stoneId = col * stonesPerCell + index;
 			const hash =
 				(Math.imul(stoneId + 13, 374761393) ^
 					Math.imul(courseId + 7, 668265263)) >>>
@@ -62,16 +68,20 @@ function paintPavers(
 			const y = course * courseHeight + gap / 2;
 			const w = stoneWidth - gap;
 			const h = courseHeight - gap;
-			const hue = 32 + (hash % 15);
-			const light = 42 + ((hash >>> 12) % 18);
+			const hue = slate ? 202 + (hash % 28) : 32 + (hash % 15);
+			const light = (slate ? 37 : 42) + ((hash >>> 12) % 18);
 			ctx.beginPath();
 			ctx.roundRect(x, y, w, h, gap * (0.65 + (hash % 5) / 12));
-			ctx.fillStyle = `hsla(${hue}, 15%, ${light}%, 0.8)`;
+			ctx.fillStyle = `hsla(${hue}, 15%, ${light}%, ${slate ? 0.67 : 0.8})`;
 			ctx.fill();
-			ctx.strokeStyle = "rgba(32, 26, 21, .55)";
+			ctx.strokeStyle = slate
+				? "rgba(16, 21, 32, .79)"
+				: "rgba(32, 26, 21, .55)";
 			ctx.lineWidth = gap * 0.52;
 			ctx.stroke();
-			ctx.fillStyle = "rgba(243, 225, 195, .19)";
+			ctx.fillStyle = slate
+				? "rgba(188, 209, 232, .26)"
+				: "rgba(243, 225, 195, .19)";
 			ctx.fillRect(x + gap, y + gap * 0.65, w - gap * 2, gap * 0.48);
 		}
 	}
@@ -133,8 +143,9 @@ export function drawGround(
 			ctx.fillStyle = `rgb(${tileColors[tile].map((v) => v + shade).join(",")})`;
 			ctx.fillRect(x, y, w + 0.4, h + 0.4);
 		}
-		if (tile === "pavers") {
-			paintPavers(ctx, col, row, w, h);
+		const slate = tile === "floor" && finish?.style === "crypt";
+		if (tile === "pavers" || slate) {
+			paintStoneCourses(ctx, col, row, w, h, slate);
 			continue;
 		}
 		ctx.lineWidth = Math.max(1, w * 0.045);

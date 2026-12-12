@@ -9,6 +9,11 @@ export const FINISH_STYLES = {
 		label: "Alvenaria de fortaleza",
 		description: "Pedra seca, madeira escura e sombras junto às paredes.",
 	},
+	crypt: {
+		label: "Lajes de cripta",
+		description:
+			"Ardósia em fiadas desencontradas e pedra escura junto às paredes.",
+	},
 	cavern: {
 		label: "Caverna inundada",
 		description: "Rocha escura, musgo e água esverdeada.",

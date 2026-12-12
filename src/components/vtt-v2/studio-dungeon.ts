@@ -355,7 +355,7 @@ function createStoneDungeon(
 		tiles,
 		props: [],
 		effects: [],
-		finish: { style: crypt ? "cavern" : "stonework", seed },
+		finish: { style: crypt ? "crypt" : "stonework", seed },
 		ambiencePreset: crypt ? "cave" : "hearth",
 		grid: true,
 		layers: defaultLayers,

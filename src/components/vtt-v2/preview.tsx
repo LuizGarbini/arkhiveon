@@ -730,7 +730,11 @@ function MapStudio() {
 		} else if (template === "blank") {
 			openMap(makeMap("Mapa sem título"));
 			chooseTool({ type: "paint", brush: "room" });
-		} else if (template === "harbor" || template === "cavern") {
+		} else if (
+			template === "harbor" ||
+			template === "cavern" ||
+			template === "crypt"
+		) {
 			openMap(createFinishDraft(template));
 			setShowFinish(true);
 		}
