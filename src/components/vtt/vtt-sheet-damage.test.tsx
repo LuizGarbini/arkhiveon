@@ -287,6 +287,30 @@ describe("Ataques no tabuleiro", () => {
 			fireEvent.click(screen.getByRole("button", { name: "Ataques de Dante" }));
 	}
 
+	it("rola um ataque contra o alvo mesmo sem arma equipada", async () => {
+		useRPGStore.setState({ characters: [{ ...dante, inventoryList: [] }] });
+		useRollStore.setState({ status: "ready" });
+		h.rollOnTable.mockResolvedValue({ ok: true, total: 11 });
+		openBoardAttacks(false, { hidden: false, visibleOnBoard: true });
+		fireEvent.change(screen.getByLabelText("Bônus de ataque"), {
+			target: { value: "-2" },
+		});
+		fireEvent.click(
+			screen.getByRole("button", { name: "Rolar ataque manual" }),
+		);
+		await screen.findByText(/Ataque manual.*11/);
+		expect(h.rollOnTable).toHaveBeenCalledWith(
+			expect.objectContaining({
+				formula: "1d20-2",
+				targetedAttack: {
+					sceneId: "sc1",
+					attackerId: useVTTStore.getState().tokens[0].id,
+					targetId: "guard",
+				},
+			}),
+		);
+	});
+
 	it("envia acerto e dano com os valores da arma equipada ao histórico da campanha", async () => {
 		useRollStore.setState({ status: "ready" });
 		h.rollOnTable

@@ -5,6 +5,7 @@ import {
 } from "@/components/character-sheet/use-linked-items";
 import { NumberDetail } from "@/components/character-sheet/view/number-detail";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import type { StudioAttackOutcome } from "@/components/vtt-v2/studio-attack-aim";
 import type { StudioToken } from "@/components/vtt-v2/studio-table-model";
@@ -146,6 +147,8 @@ function BoardAttackPanel({
 	} | null>(null);
 	const privateToken = token.layer === "gm" || token.isHidden;
 	const targetControlId = useId();
+	const manualModifierId = useId();
+	const [manualModifier, setManualModifier] = useState("0");
 	const targetId = targeting?.targetId;
 	const target = targeting?.candidates.find(
 		(candidate) => candidate.id === targetId,
@@ -169,7 +172,12 @@ function BoardAttackPanel({
 		canRollCritical && nextCritical?.target === criticalScope
 			? nextCritical
 			: null;
-	if (attacks.length === 0 && !hasSpellAttack) return null;
+	const needsManualAttack = attacks.length === 0 && !hasSpellAttack;
+	if (needsManualAttack && !usesD20Crits) return null;
+	const modifier = manualModifier.trim();
+	const manualFormula = /^[+-]?\d{1,6}$/.test(modifier)
+		? canonicalDiceFormula(1, 20, Number(modifier))
+		: null;
 
 	async function roll(
 		label: string,
@@ -583,6 +591,41 @@ function BoardAttackPanel({
 						)}
 					</div>
 				)}
+				{needsManualAttack && (
+					<form
+						className="flex flex-wrap items-end gap-2"
+						onSubmit={(event) => {
+							event.preventDefault();
+							if (manualFormula && !busy && !targetUnavailable)
+								void roll("Ataque manual", manualFormula);
+						}}
+					>
+						<div className="min-w-24 flex-1 space-y-1">
+							<label
+								className="block text-xs font-medium"
+								htmlFor={manualModifierId}
+							>
+								Bônus de ataque
+							</label>
+							<Input
+								id={manualModifierId}
+								value={manualModifier}
+								maxLength={7}
+								disabled={busy}
+								className="min-h-11 tabular-nums"
+								onChange={(event) => setManualModifier(event.target.value)}
+							/>
+						</div>
+						<Button
+							type="submit"
+							size="touch"
+							disabled={!manualFormula || busy || targetUnavailable}
+						>
+							Rolar ataque manual
+						</Button>
+					</form>
+				)}
+
 				<ul className="max-h-[min(285px,45dvh)] divide-y divide-border overflow-y-auto overscroll-contain">
 					{attacks.map(({ attack, ranged, range }) => {
 						const rangeStatus =
