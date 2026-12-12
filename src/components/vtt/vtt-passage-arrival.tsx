@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -9,7 +9,9 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { getSupabase } from "@/lib/supabase";
-import type { VTTScene } from "@/lib/vtt/types";
+import { planPassageFormation } from "@/lib/vtt/passage-formation";
+import { loadPassageLayout } from "@/lib/vtt/passage-layout";
+import type { VTTScene, VTTToken } from "@/lib/vtt/types";
 import type { WallPoint } from "@/lib/vtt/walls";
 
 const movement = {
@@ -23,16 +25,26 @@ function unit(value: number) {
 	return Math.max(0, Math.min(1, value));
 }
 
+type FormationMarker = {
+	id: string;
+	name: string;
+	point: WallPoint;
+	width: number;
+	height: number;
+};
+
 export function PassagePointPicker({
 	image,
 	label,
 	point,
+	formation,
 	disabled,
 	onPick,
 }: {
 	image: string;
 	label: string;
 	point?: WallPoint;
+	formation?: readonly FormationMarker[];
 	disabled: boolean;
 	onPick: (point: WallPoint) => void;
 }) {
@@ -81,6 +93,20 @@ export function PassagePointPicker({
 						className="pointer-events-none absolute size-4 -translate-1/2 rounded-full border-2 border-primary-foreground bg-primary ring-2 ring-background/80"
 					/>
 				)}
+				{formation?.map(({ id, name, point, width, height }) => (
+					<span
+						key={id}
+						aria-hidden
+						title={name}
+						style={{
+							left: `${point.x * 100}%`,
+							top: `${point.y * 100}%`,
+							width: `${width * 100}%`,
+							height: `${height * 100}%`,
+						}}
+						className="pointer-events-none absolute -translate-1/2 rounded-full border border-primary-foreground bg-primary/70"
+					/>
+				))}
 			</button>
 		</div>
 	);
@@ -111,7 +137,7 @@ export function VTTPassageArrival({
 	sourceId: string;
 	scene?: VTTScene;
 	busy: boolean;
-	party: readonly { id: string; name: string }[];
+	party: readonly Pick<VTTToken, "id" | "name" | "sizeCells">[];
 	onEdit: () => void;
 	onRemove: () => void;
 	onConfirm: (point?: WallPoint, tokenIds?: readonly string[]) => void;
@@ -123,6 +149,10 @@ export function VTTPassageArrival({
 	}>();
 	const [arrival, setArrival] = useState<Arrival>("auto");
 	const [carryParty, setCarryParty] = useState(false);
+	const [destinationLayout, setDestinationLayout] = useState<{
+		sceneId: string;
+		data: Awaited<ReturnType<typeof loadPassageLayout>> | null;
+	}>();
 	const id = useId();
 	const partyId = useId();
 	const sceneId = scene?.mapImageUrl ? scene.id : undefined;
@@ -156,6 +186,23 @@ export function VTTPassageArrival({
 		return () => controller.abort();
 	}, [sceneId, sourceId]);
 
+	const previewSceneId = carryParty && party.length > 0 ? sceneId : undefined;
+	useEffect(() => {
+		if (!previewSceneId) return;
+		const controller = new AbortController();
+		void loadPassageLayout(previewSceneId, controller.signal).then(
+			(data) => {
+				if (!controller.signal.aborted)
+					setDestinationLayout({ sceneId: previewSceneId, data });
+			},
+			() => {
+				if (!controller.signal.aborted)
+					setDestinationLayout({ sceneId: previewSceneId, data: null });
+			},
+		);
+		return () => controller.abort();
+	}, [previewSceneId]);
+
 	const entries =
 		lookup?.sceneId === sceneId && lookup?.sourceId === sourceId
 			? lookup.entries
@@ -183,6 +230,41 @@ export function VTTPassageArrival({
 			: arrival === "auto" && automatic
 				? { x: automatic.x_ratio, y: automatic.y_ratio }
 				: undefined;
+	const layout =
+		destinationLayout?.sceneId === previewSceneId
+			? destinationLayout?.data
+			: undefined;
+	const arrivalX = point?.x;
+	const arrivalY = point?.y;
+	const formation = useMemo<FormationMarker[] | null | undefined>(() => {
+		if (!scene || arrivalX === undefined || arrivalY === undefined || !layout)
+			return undefined;
+		const positions = planPassageFormation(
+			scene,
+			{ x: arrivalX, y: arrivalY },
+			party,
+			layout.occupants,
+			layout.walls,
+		);
+		if (!positions) return null;
+		const width = scene.width * scene.mapScale;
+		const height = scene.height * scene.mapScale;
+		return positions.flatMap(({ id, x, y }) => {
+			const member = party.find((token) => token.id === id);
+			if (!member) return [];
+			const size =
+				Math.max(10, scene.gridSize) * Math.max(0.25, member.sizeCells);
+			return [
+				{
+					id,
+					name: member.name,
+					point: { x: x / width, y: y / height },
+					width: size / width,
+					height: size / height,
+				},
+			];
+		});
+	}, [arrivalX, arrivalY, layout, party, scene]);
 	const selected =
 		typeof arrival === "object"
 			? (arrival.entryId ?? "map")
@@ -208,6 +290,7 @@ export function VTTPassageArrival({
 							label="Marcar a chegada na prévia do mapa"
 							disabled={busy}
 							point={point}
+							formation={formation ?? undefined}
 							onPick={(next) => setArrival({ point: next })}
 						/>
 					)}
@@ -292,16 +375,37 @@ export function VTTPassageArrival({
 							aria-labelledby={`${partyId}-label`}
 							disabled={busy}
 							checked={carryParty}
-							onCheckedChange={(value) => setCarryParty(value === true)}
+							onCheckedChange={(value) => {
+								setCarryParty(value === true);
+								if (!value) setDestinationLayout(undefined);
+							}}
 						/>
 						Levar tokens selecionados ({party.length})
 					</label>
 					{carryParty && (
-						<p className="break-words text-xs text-muted-foreground">
-							{point
-								? party.map(({ name }) => name).join(", ")
-								: "Marque a chegada no mapa para posicionar os tokens."}
-						</p>
+						<div className="space-y-1 text-xs">
+							{point && layout === undefined && (
+								<output className="text-muted-foreground">
+									Calculando posições no destino…
+								</output>
+							)}
+							{point && layout === null && (
+								<p className="text-muted-foreground">
+									O espaço será conferido ao confirmar a travessia.
+								</p>
+							)}
+							{formation === null ? (
+								<p role="alert" className="text-destructive">
+									Não há espaço para o grupo neste ponto. Marque outra chegada.
+								</p>
+							) : (
+								<p className="break-words text-muted-foreground">
+									{point
+										? party.map(({ name }) => name).join(", ")
+										: "Marque a chegada no mapa para posicionar os tokens."}
+								</p>
+							)}
+						</div>
 					)}
 				</div>
 			)}
@@ -319,7 +423,12 @@ export function VTTPassageArrival({
 				</Button>
 				<Button
 					size="touch"
-					disabled={busy || !scene || awaitingArrival || (carryParty && !point)}
+					disabled={
+						busy ||
+						!scene ||
+						awaitingArrival ||
+						(carryParty && (!point || formation === null))
+					}
 					onClick={() =>
 						onConfirm(
 							scene?.mapImageUrl ? point : undefined,

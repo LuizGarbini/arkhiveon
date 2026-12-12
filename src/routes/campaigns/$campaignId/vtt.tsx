@@ -98,6 +98,7 @@ import {
 	MAX_PASSAGE_PARTY,
 	planPassageFormation,
 } from "@/lib/vtt/passage-formation";
+import { loadPassageLayout } from "@/lib/vtt/passage-layout";
 import {
 	canControlVTTToken,
 	canPlaceTokenAsPlayer,
@@ -192,7 +193,7 @@ import {
 } from "@/lib/vtt/viewport";
 import { isTokenDragged, useVTTStore } from "@/lib/vtt/vtt-store";
 import { loadWalls, subscribeWallChanges } from "@/lib/vtt/wall-sync";
-import { mapWallRow, type VTTWall } from "@/lib/vtt/walls";
+import type { VTTWall } from "@/lib/vtt/walls";
 
 /** Retângulo visível do mapa. Sem medida, "Atenção" não puxa a câmera. */
 /** `quiet`: quem grava mostra o próprio erro (painel de PV); sem banner da mesa. */
@@ -1980,17 +1981,7 @@ function VTTSession() {
 				if (!destination)
 					throw new Error("A cena de destino não está disponível.");
 
-				const [tokens, walls] = await Promise.all([
-					client.from("vtt_tokens").select("*").eq("scene_id", sceneId),
-					client
-						.from("vtt_walls")
-						.select("id, scene_id, x1, y1, x2, y2, kind, is_open")
-						.eq("scene_id", sceneId),
-				]);
-				if (tokens.error || walls.error)
-					throw new Error(
-						"Não foi possível verificar o espaço na cena de destino.",
-					);
+				const { occupants, walls } = await loadPassageLayout(sceneId);
 
 				const current = useVTTStore.getState();
 				const selected = new Set(tokenIds);
@@ -2014,10 +2005,8 @@ function VTTSession() {
 					destination,
 					arrival,
 					members,
-					tokens.data
-						.map(mapTokenRow)
-						.filter((token) => token.layer === "token"),
-					walls.data.map(mapWallRow),
+					occupants,
+					walls,
 				);
 				if (!positions)
 					throw new Error(

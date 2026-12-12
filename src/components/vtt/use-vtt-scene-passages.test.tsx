@@ -19,14 +19,20 @@ const api = vi.hoisted(() => ({
 	insert: vi.fn(),
 	update: vi.fn(),
 	arrivals: vi.fn(),
+	destinationTokens: vi.fn(),
+	destinationWalls: vi.fn(),
 }));
 vi.mock("@/lib/supabase", () => ({
 	getSupabase: () => ({
-		from: () => ({
+		from: (table: string) => ({
 			select: () => ({
 				eq: () => ({
+					abortSignal: api.destinationWalls,
 					order: api.list,
-					eq: () => ({ order: () => ({ abortSignal: api.arrivals }) }),
+					eq: () =>
+						table === "vtt_tokens"
+							? { abortSignal: api.destinationTokens }
+							: { order: () => ({ abortSignal: api.arrivals }) },
 				}),
 			}),
 			insert: api.insert,
@@ -97,6 +103,8 @@ beforeEach(() => {
 	useVTTStore.getState().setScenes([exterior, interior]);
 	useVTTStore.getState().setActiveSceneId(exterior.id);
 	api.arrivals.mockResolvedValue({ data: [], error: null });
+	api.destinationTokens.mockResolvedValue({ data: [], error: null });
+	api.destinationWalls.mockResolvedValue({ data: [], error: null });
 	api.list.mockResolvedValue({
 		data: [
 			{
@@ -227,7 +235,10 @@ it("leva apenas os tokens selecionados e visíveis após marcar a chegada", asyn
 	};
 	useVTTStore
 		.getState()
-		.setTokens([batedora, { ...batedora, id: "segredo", isHidden: true }]);
+		.setTokens([
+			batedora,
+			{ ...batedora, id: "segredo", name: "Sentinela oculta", isHidden: true },
+		]);
 	useVTTStore.getState().setSelectedTokenIds(["batedora", "segredo"]);
 	render(<PassageBoard activate={activate} />);
 
@@ -245,6 +256,8 @@ it("leva apenas os tokens selecionados e visíveis após marcar a chegada", asyn
 	fireEvent.click(
 		screen.getByRole("button", { name: "Marcar a chegada na prévia do mapa" }),
 	);
+	expect(await screen.findByTitle("Batedora")).toBeTruthy();
+	expect(screen.queryByTitle("Sentinela oculta")).toBeNull();
 	fireEvent.click(confirm);
 	expect(activate).toHaveBeenCalledExactlyOnceWith(
 		interior.id,
@@ -252,6 +265,54 @@ it("leva apenas os tokens selecionados e visíveis após marcar a chegada", asyn
 		["batedora"],
 	);
 	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
+it("avisa quando não há espaço no destino antes de enviar o grupo", async () => {
+	const activate = vi.fn();
+	useVTTStore
+		.getState()
+		.setScenes([exterior, { ...interior, width: 20, height: 20 }]);
+	useVTTStore.getState().setTokens([
+		{
+			id: "batedora",
+			name: "Batedora",
+			sceneId: exterior.id,
+			layer: "token",
+			x: 500,
+			y: 500,
+			rotation: 0,
+			sizeCells: 1,
+			elevation: 0,
+			conditions: [],
+			auras: [],
+			visionRange: 0,
+			isLocked: false,
+			isHidden: false,
+			controlledBy: [],
+		},
+	]);
+	useVTTStore.getState().setSelectedTokenIds(["batedora"]);
+	render(<PassageBoard activate={activate} />);
+
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Entrar na taverna 500,520" }),
+	);
+	fireEvent.click(
+		screen.getByRole("checkbox", { name: "Levar tokens selecionados (1)" }),
+	);
+	fireEvent.click(
+		screen.getByRole("button", { name: "Marcar a chegada na prévia do mapa" }),
+	);
+
+	expect((await screen.findByRole("alert")).textContent).toContain(
+		"Não há espaço para o grupo",
+	);
+	const confirm = screen.getByRole("button", {
+		name: "Levar a mesa e 1 token",
+	});
+	expect(confirm.hasAttribute("disabled")).toBe(true);
+	fireEvent.click(confirm);
+	expect(activate).not.toHaveBeenCalled();
 });
 
 it("não busca nem revela destinos na visão do jogador", () => {
