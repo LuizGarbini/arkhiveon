@@ -24,7 +24,7 @@ import {
 	rollDiceLocally,
 	tryParseDiceFormula,
 } from "@/lib/vtt/dice";
-import { rollOnTable } from "@/lib/vtt/feed-sync";
+import { postChat, rollOnTable } from "@/lib/vtt/feed-sync";
 import {
 	canControlVTTToken,
 	type VTTCharacterOwner,
@@ -148,6 +148,12 @@ function BoardAttackPanel({
 	const privateToken = token.layer === "gm" || token.isHidden;
 	const targetControlId = useId();
 	const manualModifierId = useId();
+	const physicalTotalId = useId();
+	const [physicalOpen, setPhysicalOpen] = useState(false);
+	const [physicalTotal, setPhysicalTotal] = useState("");
+	const reportedTotal = /^[+-]?\d{1,4}$/.test(physicalTotal.trim())
+		? Number(physicalTotal)
+		: null;
 	const [manualModifier, setManualModifier] = useState("0");
 	const targetId = targeting?.targetId;
 	const target = targeting?.candidates.find(
@@ -184,6 +190,7 @@ function BoardAttackPanel({
 		formula: string,
 		kind: "attack" | "damage" | "critical" = "attack",
 		weaponId?: string,
+		reported?: number,
 	) {
 		if (pending.current || useRollStore.getState().status === "loading") return;
 		const damage = kind !== "attack";
@@ -248,6 +255,7 @@ function BoardAttackPanel({
 			sharedAttack = false,
 		) => {
 			const natural =
+				reported === undefined &&
 				kind === "attack" &&
 				usesD20Crits &&
 				(parsed.count === 1 || parsed.keep) &&
@@ -316,6 +324,42 @@ function BoardAttackPanel({
 					target && liveTarget ? `${scope} · Alvo: ${liveTarget.name}` : scope,
 			});
 		};
+		if (reported !== undefined) {
+			const privateContext =
+				live.isHidden ||
+				live.layer === "gm" ||
+				liveTarget?.isHidden ||
+				liveTarget?.layer === "gm" ||
+				board.scenes.some((item) => item.id === scene.id && !item.isActive);
+			if (privateContext) {
+				show(reported, "Só nesta tela");
+				setPhysicalTotal("");
+				return;
+			}
+			pending.current = true;
+			setRolling(true);
+			try {
+				const entry = await postChat({
+					campaignId: scene.campaignId,
+					sceneId: scene.id,
+					characterId: live.hasIndependentSheet
+						? null
+						: (live.characterId ?? null),
+					message: `Dado físico · ${live.name.slice(0, 60)}${liveTarget ? ` → ${liveTarget.name.slice(0, 60)}` : ""} · Ataque informado ${reported}`,
+				});
+				if (entry.ok) {
+					show(reported, "No histórico da mesa");
+					setPhysicalTotal("");
+				} else setError("O total informado não foi registrado no histórico.");
+			} catch {
+				setError("Confira o histórico antes de enviar esse total novamente.");
+			} finally {
+				pending.current = false;
+				setRolling(false);
+			}
+			return;
+		}
+
 		if (useRollStore.getState().status !== "ready") {
 			const local = rollDiceLocally(parsed.formula);
 			if (local) show(local.total, "Só nesta tela");
@@ -732,6 +776,61 @@ function BoardAttackPanel({
 						</li>
 					)}
 				</ul>
+				{usesD20Crits && (
+					<div className="border-t border-border/70 pt-1">
+						<Button
+							type="button"
+							variant="ghost"
+							size="touch"
+							aria-expanded={physicalOpen}
+							onClick={() => setPhysicalOpen(!physicalOpen)}
+						>
+							Usar dado físico
+						</Button>
+						{physicalOpen && (
+							<form
+								className="flex flex-wrap items-end gap-2"
+								onSubmit={(event) => {
+									event.preventDefault();
+									if (reportedTotal !== null && !busy && !targetUnavailable)
+										void roll(
+											"Ataque informado",
+											"1d20",
+											"attack",
+											undefined,
+											reportedTotal,
+										);
+								}}
+							>
+								<div className="min-w-28 flex-1 space-y-1">
+									<label
+										htmlFor={physicalTotalId}
+										className="block text-xs font-medium"
+									>
+										Total com bônus
+									</label>
+									<Input
+										id={physicalTotalId}
+										value={physicalTotal}
+										maxLength={5}
+										className="min-h-11 tabular-nums"
+										disabled={busy}
+										onChange={(event) => setPhysicalTotal(event.target.value)}
+									/>
+								</div>
+								<Button
+									type="submit"
+									size="touch"
+									variant="secondary"
+									disabled={reportedTotal === null || busy || targetUnavailable}
+								>
+									Registrar total
+								</Button>
+							</form>
+						)}
+					</div>
+				)}
+
 				{error && (
 					<p role="alert" className="text-xs text-destructive">
 						{error}

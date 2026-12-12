@@ -8,11 +8,12 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const h = vi.hoisted(() => ({ rollOnTable: vi.fn() }));
+const h = vi.hoisted(() => ({ rollOnTable: vi.fn(), postChat: vi.fn() }));
 
 vi.mock("@/lib/vtt/feed-sync", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/lib/vtt/feed-sync")>()),
 	rollOnTable: h.rollOnTable,
+	postChat: h.postChat,
 }));
 vi.mock("@/components/dice-roll-overlay", () => ({
 	DiceRollOverlay: ({
@@ -96,6 +97,7 @@ const dante = {
 
 beforeEach(() => {
 	h.rollOnTable.mockReset();
+	h.postChat.mockReset();
 	useRPGStore.setState({
 		campaigns: [
 			{ id: "c1", name: "T", worldId: "w1", myRole: "owner" },
@@ -120,7 +122,9 @@ beforeEach(() => {
 			},
 		] as never,
 		activeSceneId: "sc1",
-		scenes: [{ id: "sc1", name: "Cripta", gridScaleUnit: "m" }] as never,
+		scenes: [
+			{ id: "sc1", name: "Cripta", gridScaleUnit: "m", isActive: true },
+		] as never,
 	});
 	useRollStore.setState({ status: "idle" });
 });
@@ -286,6 +290,38 @@ describe("Ataques no tabuleiro", () => {
 		if (!defender)
 			fireEvent.click(screen.getByRole("button", { name: "Ataques de Dante" }));
 	}
+
+	it.each([false, true])(
+		"registra dado físico sem criar uma rolagem digital, alvo oculto: %s",
+		async (hidden) => {
+			useRollStore.setState({ status: "ready" });
+			h.postChat.mockResolvedValue({ ok: true });
+			openBoardAttacks(false, { hidden, visibleOnBoard: true });
+			fireEvent.click(screen.getByRole("button", { name: "Usar dado físico" }));
+			fireEvent.change(screen.getByLabelText("Total com bônus"), {
+				target: { value: "20" },
+			});
+			fireEvent.click(screen.getByRole("button", { name: "Registrar total" }));
+			await screen.findByText("Ataque informado: 20");
+			expect(screen.queryByText("20 natural")).toBeNull();
+			expect(h.rollOnTable).not.toHaveBeenCalled();
+			if (hidden) {
+				expect(h.postChat).not.toHaveBeenCalled();
+				expect(screen.getByText("Só nesta tela · Alvo: Guardião")).toBeTruthy();
+			} else {
+				expect(h.postChat).toHaveBeenCalledOnce();
+				expect(h.postChat).toHaveBeenCalledWith(
+					expect.objectContaining({
+						campaignId: "c1",
+						sceneId: "sc1",
+						message: expect.stringContaining(
+							"→ Guardião · Ataque informado 20",
+						),
+					}),
+				);
+			}
+		},
+	);
 
 	it("rola um ataque contra o alvo mesmo sem arma equipada", async () => {
 		useRPGStore.setState({ characters: [{ ...dante, inventoryList: [] }] });
