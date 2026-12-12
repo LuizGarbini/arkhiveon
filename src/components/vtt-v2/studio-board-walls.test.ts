@@ -32,10 +32,12 @@ it("agrupa as pedras e abaixa a parede sem mover sua base nem os quadrados", () 
 		if (child instanceof THREE.InstancedMesh) batches.push(child);
 	});
 	expect(batches.map(({ name }) => name)).toEqual([
+		"studio-wall-mortar",
 		"studio-masonry",
 		"studio-wall-contact",
 	]);
-	const [batch, contact] = batches;
+	const [mortar, batch, contact] = batches;
+	expect(mortar.count).toBe(2);
 	expect(contact.count).toBe(2);
 	const floorShadow = new THREE.Matrix4();
 	contact.getMatrixAt(0, floorShadow);
@@ -49,8 +51,19 @@ it("agrupa as pedras e abaixa a parede sem mover sua base nem os quadrados", () 
 	const [panel] = mounted.cutawayWalls;
 	const capIndex = batch.count / 2 - 1;
 	const top = read(capIndex);
+	const panelBefore = new THREE.Matrix4();
+	const panelAfter = new THREE.Matrix4();
+	const otherPanel = new THREE.Matrix4();
+	mortar.getMatrixAt(0, panelBefore);
+	mortar.getMatrixAt(1, otherPanel);
 	const parallel = read(batch.count - 1);
 	panel.applyHeight(0.22);
+	mortar.getMatrixAt(0, panelAfter);
+	const height = (m: THREE.Matrix4) =>
+		new THREE.Vector3().setFromMatrixScale(m).y;
+	expect(height(panelAfter)).toBeCloseTo(height(panelBefore) * 0.22);
+	mortar.getMatrixAt(1, panelAfter);
+	expect(panelAfter).toEqual(otherPanel);
 	expect(read(capIndex).y).toBeLessThan(top.y / 2);
 	expect(read(capIndex).x).toBe(top.x);
 	expect(read(capIndex).z).toBe(top.z);
@@ -78,7 +91,9 @@ it("gira apenas a folha da porta ao redor da extremidade do vão", () => {
 	const frameOrigin = frame.getWorldPosition(new THREE.Vector3());
 	const leaf = gate.getObjectByName("studio-door-planks");
 	const arch = frame.getObjectByName("studio-door-arch");
-	if (!leaf || !arch) throw new Error("Porta sem tábuas ou arco");
+	const sill = scene.getObjectByName("studio-door-sill");
+	if (!leaf || !arch || !sill) throw new Error("Porta incompleta");
+	const sillBounds = new THREE.Box3().setFromObject(sill);
 	expect(gate.children.map(({ name }) => name)).toEqual([
 		"studio-door-core",
 		"studio-door-planks",
@@ -102,6 +117,7 @@ it("gira apenas a folha da porta ao redor da extremidade do vão", () => {
 	expect(new THREE.Box3().setFromObject(arch).max.y).toBeCloseTo(
 		archBounds.max.y * 0.22,
 	);
+	expect(new THREE.Box3().setFromObject(sill)).toEqual(sillBounds);
 	mounted.dispose();
 });
 
@@ -176,6 +192,10 @@ it("mantém um lote de alvenaria com material mesmo quando a planta é grande", 
 	if (!(masonry instanceof THREE.InstancedMesh))
 		throw new Error("Alvenaria indisponível");
 	expect(masonry.geometry.type).toBe("BoxGeometry");
+	const mortar = scene.getObjectByName("studio-wall-mortar");
+	if (!(mortar instanceof THREE.InstancedMesh))
+		throw new Error("Argamassa indisponível");
+	expect(mortar.count).toBe(80);
 	expect(masonry.material.map).toBeInstanceOf(THREE.DataTexture);
 	mounted.dispose();
 });

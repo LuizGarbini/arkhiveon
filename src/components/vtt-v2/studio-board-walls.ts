@@ -51,6 +51,7 @@ export function mountStudioBoardWalls(
 ) {
 	const root = new THREE.Group();
 	scene.add(root);
+	const segments = segmentsOf(walls, project);
 	const box = new THREE.BoxGeometry();
 	const slate = studioStoneSurface(walls.length ? onMaterialReady : undefined);
 	const woodGrain = studioInteriorGrain("wood");
@@ -114,13 +115,24 @@ export function mountStudioBoardWalls(
 		| THREE.InstancedMesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>
 		| undefined;
 
-	function installPanel(wall: WallSegment) {
-		const backing = new THREE.Mesh(box, mortar);
+	const panelCount = cavern
+		? 0
+		: segments.filter(
+				({ wall }) => wall.kind !== "door" && wall.kind !== "window",
+			).length;
+	const backing = panelCount
+		? new THREE.InstancedMesh(box, mortar, panelCount)
+		: null;
+	if (backing) {
+		backing.name = "studio-wall-mortar";
 		backing.castShadow = backing.receiveShadow = true;
-		backing.position.copy(wall.center).setY(wallHeight / 2);
-		backing.rotation.y = wall.angle;
-		backing.scale.set(wall.length + unit * 0.015, wallHeight, wallDepth * 0.83);
+		backing.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 		root.add(backing);
+	}
+	let panelCursor = 0;
+
+	function installPanel(wall: WallSegment) {
+		const panelIndex = panelCursor++;
 		foundations.push(wall);
 
 		const first = stones.length;
@@ -180,10 +192,19 @@ export function mountStudioBoardWalls(
 			depth: wallDepth * 1.2,
 			applyHeight(factor) {
 				const cut = wallHeight * factor;
-				backing.scale.y = cut;
-				backing.position.y = cut / 2;
-				if (!masonry) return;
 				transform.rotation.y = wall.angle;
+				if (backing) {
+					transform.position.copy(wall.center).setY(cut / 2);
+					transform.scale.set(
+						wall.length + unit * 0.015,
+						cut,
+						wallDepth * 0.83,
+					);
+					transform.updateMatrix();
+					backing.setMatrixAt(panelIndex, transform.matrix);
+					backing.instanceMatrix.needsUpdate = true;
+				}
+				if (!masonry) return;
 				for (let i = first; i < end; i++) {
 					const { point, length, bottom, top, cap, depthFactor } = stones[i];
 					const y = cap ? cut : Math.min(cut, bottom);
@@ -217,6 +238,15 @@ export function mountStudioBoardWalls(
 		const jamb = width * 0.0935;
 		const inset = width - 2 * jamb;
 		const leafHeight = height * 0.93;
+		const sillHeight = unit * 0.036;
+		const sill = new THREE.Mesh(box, frame);
+		sill.name = "studio-door-sill";
+		sill.position.copy(wall.center).setY(sillHeight / 2);
+		sill.rotation.y = wall.angle;
+		sill.scale.set(width, sillHeight, wallDepth * 1.65);
+		sill.receiveShadow = true;
+		root.add(sill);
+
 		const gate = new THREE.Group();
 		gate.position.x = -inset / 2;
 		entrance.add(gate);
@@ -317,7 +347,7 @@ export function mountStudioBoardWalls(
 		});
 	}
 
-	for (const segment of segmentsOf(walls, project)) {
+	for (const segment of segments) {
 		if (segment.wall.kind === "door") {
 			installDoor(segment, segment.wall.id);
 		} else if (segment.wall.kind === "window") {
@@ -383,6 +413,7 @@ export function mountStudioBoardWalls(
 	}
 	cavern?.finish();
 	for (const panel of cutawayWalls) panel.applyHeight(1);
+	backing?.computeBoundingSphere();
 	masonry?.computeBoundingSphere();
 	if (masonry?.boundingSphere) masonry.boundingSphere.radius += unit;
 	return {
@@ -395,6 +426,7 @@ export function mountStudioBoardWalls(
 		},
 		dispose() {
 			root.removeFromParent();
+			backing?.dispose();
 			masonry?.dispose();
 			cavern?.dispose();
 			box.dispose();
