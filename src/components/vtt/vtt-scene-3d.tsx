@@ -388,6 +388,30 @@ export function VTTScene3D({
 	const active = previewing
 		? undefined
 		: displayTokens.find((token) => token.id === selected);
+	const showPlayerEntry =
+		Boolean(userId) &&
+		scene.isActive &&
+		!isGM &&
+		!isCoGM &&
+		tool === "select" &&
+		!active &&
+		!group;
+	const selectableIds = showPlayerEntry
+		? new Set(
+				displayTokens
+					.filter(({ viewerHidden }) => !viewerHidden)
+					.map(({ id }) => id),
+			)
+		: null;
+	const playerActors = selectableIds
+		? tokens.filter(
+				(token) =>
+					token.sceneId === scene.id &&
+					token.layer === "token" &&
+					selectableIds.has(token.id) &&
+					canControlVTTToken(token, userId, false, characterOwners),
+			)
+		: [];
 	const conditions = summarizeConditions(active?.conditions, 2);
 	const activeToken = active && tokens.find((token) => token.id === active.id);
 	const passages = useVTTScenePassages(
@@ -1065,15 +1089,15 @@ export function VTTScene3D({
 		});
 	}
 
-	function locateInitiativeToken(id: string) {
+	function locateBoardToken(id: string) {
 		const token = displayTokens.find((item) => item.id === id);
 		if (!token || previewing) return;
 		cameraRef?.current?.focus(token.point);
 	}
 
-	function focusInitiativeToken(id: string) {
+	function focusBoardToken(id: string) {
 		if (previewing) return;
-		locateInitiativeToken(id);
+		locateBoardToken(id);
 		if (pickingTarget) pickAttackTarget(id);
 		else selectToken(id);
 	}
@@ -1494,8 +1518,8 @@ export function VTTScene3D({
 					tokens={displayTokens}
 					isGM={viewerIsGM}
 					disableSelection={previewing}
-					onSelect={focusInitiativeToken}
-					onLocate={locateInitiativeToken}
+					onSelect={focusBoardToken}
+					onLocate={locateBoardToken}
 					playerTurn={
 						canFinishTurn
 							? {
@@ -1962,6 +1986,60 @@ export function VTTScene3D({
 								}}
 							/>
 						</div>
+					)}
+				</div>
+			) : showPlayerEntry ? (
+				<div className="absolute inset-x-3 bottom-[4.25rem] z-20 mx-auto flex w-fit max-w-full flex-wrap items-center justify-center gap-2 rounded-xl border border-border/70 bg-card/95 p-1.5 shadow-md backdrop-blur-md">
+					{message && (
+						<output className="px-1.5 text-center text-xs text-muted-foreground">
+							{message}
+						</output>
+					)}
+					{playerActors.length === 0 ? (
+						<>
+							{!message && (
+								<p className="px-1.5 text-xs text-muted-foreground">
+									Sua miniatura ainda não está disponível nesta cena.
+								</p>
+							)}
+							<Button
+								type="button"
+								variant="secondary"
+								size="touch"
+								onClick={() => useVTTStore.getState().setShowRosterDrawer(true)}
+							>
+								Abrir biblioteca
+							</Button>
+						</>
+					) : playerActors.length === 1 ? (
+						<Button
+							type="button"
+							variant="secondary"
+							size="touch"
+							className="h-auto min-h-11 min-w-0 whitespace-normal py-1"
+							onClick={() => focusBoardToken(playerActors[0].id)}
+						>
+							Localizar {playerActors[0].name}
+						</Button>
+					) : (
+						<DropdownMenu>
+							<DropdownMenuTrigger
+								render={<Button variant="secondary" size="touch" />}
+							>
+								Escolher miniatura
+							</DropdownMenuTrigger>
+							<DropdownMenuContent side="top" className="min-w-44">
+								{playerActors.map(({ id, name }) => (
+									<DropdownMenuItem
+										key={id}
+										className="min-h-11"
+										onClick={() => focusBoardToken(id)}
+									>
+										{name}
+									</DropdownMenuItem>
+								))}
+							</DropdownMenuContent>
+						</DropdownMenu>
 					)}
 				</div>
 			) : (

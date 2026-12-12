@@ -204,6 +204,51 @@ afterEach(() => {
 	useRollStore.setState(initialRolls, true);
 });
 
+it("localiza e seleciona a própria miniatura ao entrar na cena", async () => {
+	const focus = vi.fn();
+	const cameraRef = {
+		current: {
+			focus,
+			focusTokens: vi.fn(),
+			pointOnScreen: vi.fn(),
+			center: vi.fn(),
+			zoomBy: vi.fn(),
+			reframe: vi.fn(),
+		} satisfies StudioCameraControls,
+	};
+	useVTTStore.setState({
+		activeSceneId: scene.id,
+		tokens: [
+			token,
+			{ ...token, id: "hidden", name: "Oculta", isHidden: true },
+			{ ...token, id: "other", name: "Visitante", controlledBy: ["outro"] },
+		],
+	});
+	const props = {
+		cameraRef,
+		scene,
+		authorName: null,
+		avatars: new Map(),
+		characterOwners: [],
+		onUpdateToken: vi.fn(),
+		onBroadcastMove: vi.fn(),
+		onBroadcastTemplate: vi.fn(),
+	};
+	render(<VTTScene3D {...props} userId="player" />);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Localizar Batedora" }),
+	);
+	expect(focus).toHaveBeenCalledExactlyOnceWith({ x: token.x, y: token.y });
+	expect(useVTTStore.getState().selectedTokenIds).toEqual([token.id]);
+	expect(
+		screen.queryByRole("button", { name: "Localizar Batedora" }),
+	).toBeNull();
+
+	act(() => useVTTStore.getState().removeToken(token.id));
+	fireEvent.click(screen.getByRole("button", { name: "Abrir biblioteca" }));
+	expect(useVTTStore.getState().showRosterDrawer).toBe(true);
+});
+
 it("permite encerrar o próprio turno direto no tabuleiro e trava o envio repetido", async () => {
 	let confirm: (value: boolean) => void = () => {};
 	turnSync.finish.mockReset().mockImplementation(
