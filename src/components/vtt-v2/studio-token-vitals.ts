@@ -214,6 +214,7 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 			next: StudioTokenVitals | undefined,
 			reducedMotion: boolean,
 			canShowFeedback?: () => boolean,
+			showImpact = true,
 		) {
 			if (!next || next.max <= 0) {
 				remove(id);
@@ -296,6 +297,7 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 					changes.find(({ kind }) => kind === "damage") ?? changes[0];
 				entry.started = performance.now();
 				pulsing.add(id);
+				if (!showImpact) return;
 				if (impact.kind === "damage" && !impact.temporary) {
 					auras.stop(id);
 					hits.strike(id, group, entry.started);

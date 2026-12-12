@@ -569,6 +569,26 @@ function mountBoard(
 		  }
 		| undefined;
 
+	function updateTokenVitals(
+		token: StudioTableScene["tokens"][number],
+		group: THREE.Group,
+		showImpact = true,
+	) {
+		vitals.update(
+			token.id,
+			group,
+			token.vitals,
+			reducedMotion,
+			() =>
+				visible &&
+				!fog?.pointCovered({
+					x: token.point.x,
+					y: token.point.y - table.top,
+				}),
+			showImpact,
+		);
+	}
+
 	let pendingFall: StudioAttackFeedback | undefined;
 
 	function settleFall(time: number) {
@@ -577,6 +597,8 @@ function mountBoard(
 		pendingFall = undefined;
 		const miniature = appearance.get(targetId);
 		if (!miniature || !current?.defeated?.includes(targetId)) return;
+		const token = current.scene.tokens.find(({ id }) => id === targetId);
+		if (token) updateTokenVitals(token, miniature.group, false);
 		miniatures.setProne(
 			miniature,
 			true,
@@ -1460,18 +1482,7 @@ function mountBoard(
 				}
 				statuses.updateConditions(token.id, group, token.conditions);
 				if (destination.y > 0) statuses.ensureElevationGuide(token.id, group);
-				vitals.update(
-					token.id,
-					group,
-					token.vitals,
-					reducedMotion,
-					() =>
-						visible &&
-						!fog?.pointCovered({
-							x: token.point.x,
-							y: token.point.y - table.top,
-						}),
-				);
+				if (pendingFall?.targetId !== token.id) updateTokenVitals(token, group);
 			}
 		}
 		if (tokensChanged || tokenAppearanceChanged) {
