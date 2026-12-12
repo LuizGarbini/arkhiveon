@@ -8,8 +8,10 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
+import type { VTTAmbience } from "@/lib/vtt/ambience-audio";
 import type { LightLevel } from "@/lib/vtt/vision";
 import { MapThumbnail } from "./map-canvas";
+import { StudioAmbienceSelect } from "./studio-ambience-select";
 import { StudioAmbientLightSelect } from "./studio-ambient-light-select";
 import {
 	CANAL_WEATHER,
@@ -81,10 +83,12 @@ const layouts = [
 function finishGeneratedMap(
 	map: StudioMap,
 	ambientLight?: LightLevel,
+	ambience?: VTTAmbience | null,
 ): StudioMap {
 	return {
 		...map,
 		...(ambientLight && { ambientLight }),
+		...(ambience !== undefined && { ambiencePreset: ambience ?? undefined }),
 		...(validStudioEntry(map, map.token) && { entryPoint: map.token }),
 	};
 }
@@ -112,6 +116,9 @@ export function DungeonCreator({
 	const [preview3D, setPreview3D] = useState(false);
 	const [sceneLights, setSceneLights] = useState<
 		Partial<Record<"ground" | "lower", LightLevel>>
+	>({});
+	const [sceneAmbiences, setSceneAmbiences] = useState<
+		Partial<Record<"ground" | "lower", VTTAmbience | null>>
 	>({});
 	const [groundDecor, setGroundDecor] = useState(0);
 	const [lowerDecor, setLowerDecor] = useState(0);
@@ -157,6 +164,11 @@ export function DungeonCreator({
 	const floor = connected && lowerPreview ? "lower" : "ground";
 	const map = levels[floor === "lower" ? 1 : 0];
 	const ambientLight = sceneLights[floor];
+	const ambienceOverride = sceneAmbiences[floor];
+	const ambience =
+		ambienceOverride === undefined
+			? map.ambiencePreset
+			: (ambienceOverride ?? undefined);
 	const cameraScope = [theme, seed, size, layout, connected, floor].join(":");
 
 	function openGeneratedMap() {
@@ -168,7 +180,11 @@ export function DungeonCreator({
 				weather,
 			);
 			onOpen(
-				finishGeneratedMap(district.map, sceneLights.ground),
+				finishGeneratedMap(
+					district.map,
+					sceneLights.ground,
+					sceneAmbiences.ground,
+				),
 				district.interiors.map((interior) => finishGeneratedMap(interior)),
 			);
 			return;
@@ -178,6 +194,7 @@ export function DungeonCreator({
 				finishGeneratedMap(
 					{ ...map, id: crypto.randomUUID() },
 					sceneLights.ground,
+					sceneAmbiences.ground,
 				),
 			);
 			return;
@@ -190,9 +207,10 @@ export function DungeonCreator({
 			withEncounter,
 			[groundDecor, lowerDecor],
 		);
-		onOpen(finishGeneratedMap(upper, sceneLights.ground), [
-			finishGeneratedMap(lower, sceneLights.lower),
-		]);
+		onOpen(
+			finishGeneratedMap(upper, sceneLights.ground, sceneAmbiences.ground),
+			[finishGeneratedMap(lower, sceneLights.lower, sceneAmbiences.lower)],
+		);
 	}
 
 	return (
@@ -442,6 +460,19 @@ export function DungeonCreator({
 				) : (
 					<MapThumbnail map={map} detailed />
 				)}
+				<div className="w-full">
+					<StudioAmbienceSelect
+						key={`${theme}:${floor}`}
+						value={ambience}
+						withPreview
+						onChange={(preset) =>
+							setSceneAmbiences((current) => ({
+								...current,
+								[floor]: preset ?? null,
+							}))
+						}
+					/>
+				</div>
 				<figcaption className="text-xs text-muted-foreground">
 					{map.name} · {map.width} × {map.height} casas
 				</figcaption>

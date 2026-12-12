@@ -15,6 +15,15 @@ import type { StudioMap } from "./studio-model";
 import type { StudioCameraControls } from "./studio-table-3d";
 import type { StudioTableScene } from "./studio-table-model";
 
+const audio = vi.hoisted(() => ({
+	play: vi.fn(async () => true),
+	dispose: vi.fn(),
+	setVolume: vi.fn(),
+}));
+vi.mock("@/lib/vtt/ambience-audio", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/lib/vtt/ambience-audio")>()),
+	createAmbiencePlayer: () => audio,
+}));
 const focusRegion = vi.hoisted(() => vi.fn());
 const prepare = vi.hoisted(() =>
 	vi.fn<(map: StudioMap) => Promise<StudioTableScene>>(),
@@ -90,6 +99,47 @@ it("preserva o circuito escolhido ao abrir a cripta e o ossuário conectados", (
 	expect(upper.generatedEncounter).toBeUndefined();
 	expect(upper.generatedClue?.kind).toBe("crypt-descent");
 	expect(lower.generatedEncounter?.enemyPoints).toHaveLength(2);
+});
+
+it("testa o som sob demanda e salva a ambiência de cada andar, inclusive silêncio", async () => {
+	const onOpen = vi.fn();
+	vi.stubGlobal("AudioContext", class {});
+	try {
+		render(<DungeonCreator onOpen={onOpen} />);
+		fireEvent.click(
+			screen.getByRole("checkbox", {
+				name: "Gerar ossuário no andar inferior",
+			}),
+		);
+		const select = () => screen.getByRole("combobox", { name: "Som da cena" });
+		const preview = () => screen.getByRole("button", { name: "Ouvir prévia" });
+		expect(audio.play).not.toHaveBeenCalled();
+		await act(async () => fireEvent.click(select()));
+		const hearth = await screen.findByRole("option", { name: "Lareira" });
+		await act(async () => fireEvent.mouseMove(hearth));
+		await act(async () => fireEvent.click(hearth));
+		expect(select().textContent).toContain("Lareira");
+		await act(async () => fireEvent.click(preview()));
+		expect(audio.play).toHaveBeenCalledExactlyOnceWith("hearth");
+
+		fireEvent.click(screen.getByRole("button", { name: "Ossuário" }));
+		expect(audio.dispose).toHaveBeenCalledOnce();
+		await act(async () => fireEvent.click(select()));
+		const silent = await screen.findByRole("option", { name: "Sem som" });
+		await act(async () => fireEvent.mouseMove(silent));
+		await act(async () => fireEvent.click(silent));
+		expect(preview()).toHaveProperty("disabled", true);
+		fireEvent.click(screen.getByRole("button", { name: "Cripta" }));
+		expect(select().textContent).toContain("Lareira");
+		fireEvent.click(
+			screen.getByRole("button", { name: "Abrir os dois andares" }),
+		);
+		const [upper, [lower]] = onOpen.mock.calls[0];
+		expect(upper.ambiencePreset).toBe("hearth");
+		expect(lower.ambiencePreset).toBeUndefined();
+	} finally {
+		vi.unstubAllGlobals();
+	}
 });
 
 it("carrega a prévia 3D sob demanda e descarta a resposta atrasada do outro andar", async () => {
