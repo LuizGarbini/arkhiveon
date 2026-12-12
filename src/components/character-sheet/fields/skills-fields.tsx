@@ -285,7 +285,7 @@ export interface SkillsFieldsViewProps {
 	savingThrowBonuses?: Character["savingThrowBonuses"];
 	savingThrowActions?: React.ReactNode;
 	/** Bônus geral de salvaguardas vindo de itens equipados (só leitura). */
-	savesBonus?: number;
+	savesBonus?: number | SavesBonusDetail;
 	onToggleSavingThrow?: (key: string) => void;
 	onCycleSkillProficiency?: (skillId: string) => void;
 }
@@ -429,11 +429,69 @@ export function SkillsFieldsView({
 				/>
 			)}
 
-			<FormSection title="Testes de Resistência (Salvaguardas)">
-				{savingThrowActions && (
-					<div className="mb-2 flex justify-end">{savingThrowActions}</div>
-				)}
-				<div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-6">
+			<section
+				aria-label="Resumo de proficiência e sentidos passivos"
+				className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border/60 bg-border/50 sm:grid-cols-4"
+			>
+				<div className="bg-background/80 px-3 py-2.5">
+					<p className="truncate text-[11px] font-medium text-muted-foreground">
+						Proficiência
+					</p>
+					<p className="font-display mt-0.5 text-lg font-bold tabular-nums text-primary">
+						{formatModifier(proficiencyBonus)}
+					</p>
+				</div>
+				<div className="bg-background/80 px-3 py-2.5">
+					<p className="truncate text-[11px] font-medium text-muted-foreground">
+						Percepção passiva
+					</p>
+					<p className="font-display mt-0.5 text-lg font-bold tabular-nums text-foreground">
+						{passives.perception}
+					</p>
+				</div>
+				<div className="bg-background/80 px-3 py-2.5">
+					<p className="truncate text-[11px] font-medium text-muted-foreground">
+						Investigação passiva
+					</p>
+					<p className="font-display mt-0.5 text-lg font-bold tabular-nums text-foreground">
+						{passives.investigation}
+					</p>
+				</div>
+				<div className="bg-background/80 px-3 py-2.5">
+					<p className="truncate text-[11px] font-medium text-muted-foreground">
+						Intuição passiva
+					</p>
+					<p className="font-display mt-0.5 text-lg font-bold tabular-nums text-foreground">
+						{passives.insight}
+					</p>
+				</div>
+			</section>
+
+			<section className="space-y-2.5">
+				<div className="flex flex-wrap items-baseline justify-between gap-2">
+					<div className="flex items-baseline gap-2">
+						<h3 className="text-xs font-semibold text-foreground">
+							Salvaguardas
+						</h3>
+						<span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+							{proficientSavesCount}/6
+						</span>
+					</div>
+					<div className="flex items-center gap-2">
+						{savesItemBonus !== 0 && (
+							<span className="rounded-md bg-primary/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-primary tabular-nums ring-1 ring-inset ring-primary/20">
+								Itens {formatModifier(savesItemBonus)}
+							</span>
+						)}
+						<span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+							<Dices className="size-3 shrink-0" aria-hidden />
+							Clique no bônus para rolar
+						</span>
+					</div>
+					{savingThrowActions}
+				</div>
+
+				<div className="grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-border/60 bg-border/50 sm:grid-cols-2 lg:grid-cols-3">
 					{SAVING_THROWS_LIST.map((st) => {
 						const attrScore = getAttrScore(st.key);
 						const isProficient = !!savingThrowProficiencies[st.key];
@@ -441,7 +499,7 @@ export function SkillsFieldsView({
 							abilityScore: attrScore,
 							proficiencyBonus,
 							isProficient,
-							miscBonus: savesBonus,
+							miscBonus: savesItemBonus,
 							customBonus: savingThrowBonuses?.[st.key],
 						});
 
@@ -797,13 +855,17 @@ export function SkillsFieldsReadOnly({
 	scores,
 	savesBonus = 0,
 	savingThrowActions,
+	onToggleSavingThrow,
+	onCycleSkillProficiency,
 }: {
 	character: Character;
 	proficiencyBonus?: number;
 	/** Atributos com itens equipados; sem eles vale o que está salvo na ficha. */
 	scores?: Record<WeaponAbility, number>;
-	savesBonus?: number;
+	savesBonus?: number | SavesBonusDetail;
 	savingThrowActions?: React.ReactNode;
+	onToggleSavingThrow?: SkillsFieldsViewProps["onToggleSavingThrow"];
+	onCycleSkillProficiency?: SkillsFieldsViewProps["onCycleSkillProficiency"];
 }) {
 	const skillProficiencies = character.skillProficiencies || {};
 	const savingThrowProficiencies = character.savingThrowProficiencies || {};
