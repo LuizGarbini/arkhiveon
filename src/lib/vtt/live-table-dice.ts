@@ -15,10 +15,15 @@ export type DiceAnimationScope = {
 	campaignId: string;
 	sceneId: string;
 	isGM: boolean;
+	viewerId?: string;
 };
 const MAX_LIVE_AGE_MS = 15_000;
 
-function prepareAnimation(entry: TableFeedEntry, result: TableRollResult) {
+function prepareAnimation(
+	entry: TableFeedEntry,
+	result: TableRollResult,
+	viewerId?: string,
+) {
 	const { formula, rolls } = result.details;
 	const parsed = tryParseDiceFormula(formula);
 	if (!parsed || result.rollId !== entry.id || parsed.count !== rolls.length)
@@ -32,16 +37,22 @@ function prepareAnimation(entry: TableFeedEntry, result: TableRollResult) {
 	}
 	if (diceTotal(parsed, rolls) !== result.total) return null;
 	const natural = result.total - parsed.modifier;
+	const targetedCheck =
+		parsed.pools.length === 1 &&
+		parsed.faces === 20 &&
+		(parsed.count === 1 || parsed.keep);
 	const outcome =
-		parsed.faces === 20 && (parsed.count === 1 || parsed.keep)
-			? natural === 20
-				? ("critical" as const)
-				: natural === 1
-					? ("miss" as const)
-					: undefined
-			: undefined;
+		natural === 20
+			? ("critical" as const)
+			: natural === 1
+				? ("miss" as const)
+				: ("targeted" as const);
 	const attackFeedback =
-		outcome && result.attackCheck && entry.sceneId && !entry.isSecret
+		targetedCheck &&
+		result.attackCheck &&
+		entry.sceneId &&
+		!entry.isSecret &&
+		(outcome !== "targeted" || entry.authorId !== viewerId)
 			? { ...result.attackCheck, sceneId: entry.sceneId, outcome }
 			: undefined;
 	const dice = studioDiceForTray({ formula: parsed.formula, values: rolls });
@@ -95,7 +106,7 @@ export function watchLiveTableDice(scope: DiceAnimationScope) {
 			}
 			if (!result?.details.rolls.length) continue;
 			observed.add(entry.id);
-			const animation = prepareAnimation(entry, result);
+			const animation = prepareAnimation(entry, result, scope.viewerId);
 			if (animation) ready.push(animation);
 		}
 		return ready;

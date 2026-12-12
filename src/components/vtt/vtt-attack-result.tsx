@@ -4,7 +4,12 @@ import { cn } from "@/lib/utils";
 
 export const VTT_ATTACK_RESULT_MS = 1900;
 
-const labels = { hit: "Acertou", miss: "Errou", critical: "Crítico" } as const;
+const labels = {
+	hit: "Acertou",
+	miss: "Errou",
+	critical: "Crítico",
+	targeted: "Alvo do ataque",
+} as const;
 
 export function VTTAttackResult({
 	feedback,

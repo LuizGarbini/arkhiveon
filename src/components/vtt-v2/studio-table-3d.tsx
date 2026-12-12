@@ -510,11 +510,19 @@ function mountBoard(
 		return turnCovered;
 	}
 	const attackLabelPoint = new THREE.Vector3();
+	let sharedTargetId: string | undefined;
 	function paintAttackFeedback() {
+		if (sharedTargetId) {
+			const marker = appearance.get(sharedTargetId)?.target;
+			if (marker)
+				marker.visible = current?.attackAim?.targetId === sharedTargetId;
+			sharedTargetId = undefined;
+		}
 		const label = attackLabel.current;
-		if (!label || !current?.attackFeedback) return;
-		const token = tokens.get(current.attackFeedback.targetId);
-		const attacker = tokens.get(current.attackFeedback.attackerId);
+		const feedback = current?.attackFeedback;
+		if (!label || !feedback) return;
+		const token = tokens.get(feedback.targetId);
+		const attacker = tokens.get(feedback.attackerId);
 		if (
 			!token?.visible ||
 			!attacker?.visible ||
@@ -527,9 +535,15 @@ function mountBoard(
 		attackLabelPoint.copy(token.position);
 		attackLabelPoint.y += token.scale.y * 1.85;
 		attackLabelPoint.project(camera);
-		label.style.visibility = insideCamera(attackLabelPoint)
-			? "visible"
-			: "hidden";
+		const onScreen = insideCamera(attackLabelPoint);
+		label.style.visibility = onScreen ? "visible" : "hidden";
+		if (onScreen && feedback.outcome === "targeted") {
+			const marker = appearance.get(feedback.targetId)?.target;
+			if (marker) {
+				marker.visible = true;
+				sharedTargetId = feedback.targetId;
+			}
+		}
 		label.style.left = `clamp(3.5rem, ${(attackLabelPoint.x + 1) * 50}%, calc(100% - 3.5rem))`;
 		label.style.top = `clamp(2.5rem, ${(1 - attackLabelPoint.y) * 50}%, 100%)`;
 	}
@@ -550,12 +564,12 @@ function mountBoard(
 					(camera.zoom * Math.max(1, host.clientHeight)),
 				turnPointCovered,
 			);
+			paintAttackFeedback();
 			if (fog) fog.render(scene);
 			else renderer.render(scene, camera);
 			pings.paint();
 			rulers.paint();
 			paintDiscoveryMarkers();
-			paintAttackFeedback();
 		}
 	}
 	const towardCamera = new THREE.Vector3();
@@ -1181,6 +1195,7 @@ function mountBoard(
 			!reducedMotion &&
 			visible &&
 			feedback &&
+			feedback.outcome !== "targeted" &&
 			feedback !== previous?.attackFeedback &&
 			animationTime - feedback.started < STUDIO_TOKEN_HIT_MS
 		) {

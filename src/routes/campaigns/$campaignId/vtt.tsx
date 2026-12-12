@@ -2896,6 +2896,7 @@ function VTTSession() {
 						campaignId={campaignId}
 						sceneId={currentActiveScene.id}
 						isGM={isGM}
+						viewerId={user?.id}
 					/>
 					<VTTMoveHistoryPanel onUpdateToken={handleUpdateToken} />
 					<VTTNotesPanel />

@@ -231,61 +231,69 @@ describe("feed da mesa", () => {
 		expect(field.value).toBe("1d6+1d20");
 	});
 
-	it("abre a bandeja a partir de um resultado público que chegou pelo feed", async () => {
-		const visible = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
-		const originalMatchMedia = window.matchMedia;
-		window.matchMedia = (query) => ({
-			...originalMatchMedia(query),
-			matches: query === "(prefers-reduced-motion: reduce)",
-		});
-		try {
-			db.sessionId = "s1";
-			useVTTStore.setState({
-				isGM: false,
-				activeSceneId: "scene-1",
-				attackFeedback: null,
+	it.each([
+		{ face: 20, outcome: "critical" },
+		{ face: 12, outcome: "targeted" },
+	])(
+		"abre a bandeja e mostra o alvo do ataque público ($outcome)",
+		async ({ face, outcome }) => {
+			const visible = vi
+				.spyOn(document, "hidden", "get")
+				.mockReturnValue(false);
+			const originalMatchMedia = window.matchMedia;
+			window.matchMedia = (query) => ({
+				...originalMatchMedia(query),
+				matches: query === "(prefers-reduced-motion: reduce)",
 			});
-			render(
-				<>
-					<VTTFeedPanel />
-					<VTTLiveDice campaignId="camp-1" sceneId="scene-1" isGM={false} />
-				</>,
-			);
-			await screen.findByRole("button", { name: /^Rolar$/ });
-			db.results = [
-				{
-					roll_id: publicRoll.id,
-					total: 22,
-					details: {
-						formula: "1d20+2",
-						count: 1,
-						faces: 20,
-						modifier: 2,
-						rolls: [20],
-						attack_check: { attacker_id: "scout", target_id: "guardian" },
-					},
-				},
-			];
-			await act(async () => {
-				db.onRoll?.({
-					eventType: "INSERT",
-					new: { ...publicRoll, created_at: new Date().toISOString() },
+			try {
+				db.sessionId = "s1";
+				useVTTStore.setState({
+					isGM: false,
+					activeSceneId: "scene-1",
+					attackFeedback: null,
 				});
-			});
-			expect(await screen.findByText("Resultado: 22")).toBeTruthy();
-			expect(useVTTStore.getState().attackFeedback).toMatchObject({
-				attackerId: "scout",
-				targetId: "guardian",
-				outcome: "critical",
-			});
-			fireEvent.click(screen.getByRole("button", { name: "Fechar rolagem" }));
-			expect(screen.queryByText("Resultado: 22")).toBeNull();
-			expect(screen.getByText("22")).toBeTruthy();
-		} finally {
-			visible.mockRestore();
-			window.matchMedia = originalMatchMedia;
-		}
-	});
+				render(
+					<>
+						<VTTFeedPanel />
+						<VTTLiveDice campaignId="camp-1" sceneId="scene-1" isGM={false} />
+					</>,
+				);
+				await screen.findByRole("button", { name: /^Rolar$/ });
+				db.results = [
+					{
+						roll_id: publicRoll.id,
+						total: face + 2,
+						details: {
+							formula: "1d20+2",
+							count: 1,
+							faces: 20,
+							modifier: 2,
+							rolls: [face],
+							attack_check: { attacker_id: "scout", target_id: "guardian" },
+						},
+					},
+				];
+				await act(async () => {
+					db.onRoll?.({
+						eventType: "INSERT",
+						new: { ...publicRoll, created_at: new Date().toISOString() },
+					});
+				});
+				expect(await screen.findByText(`Resultado: ${face + 2}`)).toBeTruthy();
+				expect(useVTTStore.getState().attackFeedback).toMatchObject({
+					attackerId: "scout",
+					targetId: "guardian",
+					outcome,
+				});
+				fireEvent.click(screen.getByRole("button", { name: "Fechar rolagem" }));
+				expect(screen.queryByText(`Resultado: ${face + 2}`)).toBeNull();
+				expect(screen.getByText(String(face + 2))).toBeTruthy();
+			} finally {
+				visible.mockRestore();
+				window.matchMedia = originalMatchMedia;
+			}
+		},
+	);
 
 	it("o chat rola o histórico e o botão Rolar continua visível", async () => {
 		render(<VTTFeedPanel />);

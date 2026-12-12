@@ -11,7 +11,7 @@ export type StudioAttackOutcome = "hit" | "miss" | "critical";
 export type StudioAttackFeedback = {
 	attackerId: string;
 	targetId: string;
-	outcome: StudioAttackOutcome;
+	outcome: StudioAttackOutcome | "targeted";
 	started: number;
 };
 

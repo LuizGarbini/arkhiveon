@@ -18,7 +18,12 @@ import { VTT_ATTACK_RESULT_MS } from "./vtt-attack-result";
 const DiceTray = lazy(() => import("@/components/vtt-v2/studio-dice-tray"));
 const MAX_ANIMATIONS = 4;
 
-export function VTTLiveDice({ campaignId, sceneId, isGM }: DiceAnimationScope) {
+export function VTTLiveDice({
+	campaignId,
+	sceneId,
+	isGM,
+	viewerId,
+}: DiceAnimationScope) {
 	const [queue, setQueue] = useState<LiveTableDice[]>([]);
 	const settled = useRef<string | null>(null);
 	const roll = queue[0];
@@ -49,7 +54,7 @@ export function VTTLiveDice({ campaignId, sceneId, isGM }: DiceAnimationScope) {
 	}, [feedback]);
 
 	useEffect(() => {
-		const observe = watchLiveTableDice({ campaignId, sceneId, isGM });
+		const observe = watchLiveTableDice({ campaignId, sceneId, isGM, viewerId });
 		observe(useRollStore.getState(), Date.now());
 		return useRollStore.subscribe((state, previous) => {
 			if (
@@ -69,7 +74,7 @@ export function VTTLiveDice({ campaignId, sceneId, isGM }: DiceAnimationScope) {
 			if (!rolls.length || document.hidden) return;
 			setQueue((current) => [...current, ...rolls].slice(0, MAX_ANIMATIONS));
 		});
-	}, [campaignId, sceneId, isGM]);
+	}, [campaignId, sceneId, isGM, viewerId]);
 
 	if (!roll) return null;
 	return (
