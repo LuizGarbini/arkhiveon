@@ -1254,6 +1254,8 @@ function mountBoard(
 		if (lightsChanged || wallsChanged)
 			sceneLights.update(state.lights ?? [], state.scene.walls, wallsChanged);
 		if (wallsChanged) {
+			if (environment && "updateWalls" in environment)
+				environment.updateWalls(state.scene.walls);
 			hearths?.updateWalls(state.scene.walls);
 			windowLight?.updateWalls(state.scene.walls);
 		}

@@ -116,3 +116,50 @@ it("posiciona sinos da biblioteca, divide a geometria e só anima os que estão 
 	expect(disposeMaterial).toHaveBeenCalledOnce();
 	expect(scene.children).toHaveLength(0);
 });
+
+it("recorta a luz da galeria na porta da cripta e libera o feixe quando ela abre", () => {
+	const scene = new THREE.Scene();
+	const table = createCryptTable();
+	const environment = mountCryptEnvironment(
+		scene,
+		table,
+		({ x, y }) => new THREE.Vector3(x / table.cell, 0, y / table.cell),
+		{ mount: vi.fn(), dispose: vi.fn() },
+	);
+	const galleryLight = scene
+		.getObjectsByProperty("name", "crypt-torch-floor-light")
+		.find((object) => {
+			if (!(object instanceof THREE.Mesh)) return false;
+			return object.material.uniforms.center.value.x === 10.1;
+		});
+	if (!(galleryLight instanceof THREE.Mesh))
+		throw Error("A tocha da galeria precisa iluminar o piso.");
+
+	function litAt(x: number, z: number) {
+		scene.updateMatrixWorld(true);
+		const ray = new THREE.Raycaster(
+			new THREE.Vector3(x, 1, z),
+			new THREE.Vector3(0, -1, 0),
+		);
+		return ray.intersectObject(galleryLight ?? scene).length > 0;
+	}
+	expect(litAt(11.5, 8)).toBe(true);
+	expect(litAt(12.5, 8)).toBe(false);
+	expect(litAt(10.1, 6.4)).toBe(false);
+	const initialGeometry = vi.spyOn(galleryLight.geometry, "dispose");
+
+	environment.updateWalls(
+		table.walls.map((wall) =>
+			wall.id === "crypt-gate" ? { ...wall, isOpen: true } : wall,
+		),
+	);
+	expect(initialGeometry).toHaveBeenCalledOnce();
+	expect(litAt(12.5, 8)).toBe(true);
+	expect(litAt(10.1, 6.4)).toBe(false);
+
+	environment.updateWalls(table.walls);
+	expect(litAt(12.5, 8)).toBe(false);
+	const latestGeometry = vi.spyOn(galleryLight.geometry, "dispose");
+	environment.dispose();
+	expect(latestGeometry).toHaveBeenCalledOnce();
+});

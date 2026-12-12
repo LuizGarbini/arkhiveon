@@ -1,11 +1,15 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { hitTestWall, type WallPoint } from "@/lib/vtt/walls";
+import { hitTestWall, type VTTWall, type WallPoint } from "@/lib/vtt/walls";
 import { harborRandom } from "./harbor-layout";
 import { glowTexture } from "./harbor-materials";
 import { mountStudioCryptBell } from "./studio-crypt-bell";
 import { STUDIO_DISCOVERIES } from "./studio-discovery";
 import { studioInteriorGrain } from "./studio-interior-textures";
+import {
+	clipStudioLightPool,
+	createStudioLightPool,
+} from "./studio-light-pool";
 import { studioStoneSurface } from "./studio-stone-material";
 import type { StudioTableScene } from "./studio-table-model";
 import type { StudioTorchFire } from "./studio-torch-fire";
@@ -97,8 +101,7 @@ export function mountCryptEnvironment(
 	const round = new THREE.CylinderGeometry(0.5, 0.5, 1, 10);
 	const tapered = new THREE.CylinderGeometry(0.48, 0.29, 1, 10);
 	const coal = new THREE.IcosahedronGeometry(0.55, 0);
-	const poolShape = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-	resources.push(cube, bevel, slabGeometry, round, tapered, coal, poolShape);
+	resources.push(cube, bevel, slabGeometry, round, tapered, coal);
 
 	function mesh(
 		parent: THREE.Group,
@@ -140,10 +143,7 @@ export function mountCryptEnvironment(
 
 	const wallBlocks: Slab[] = [];
 	const cutawayWalls: StudioCutawayWall[] = [];
-	const wallLights = new Map<
-		string,
-		{ torch: THREE.Group; pool?: THREE.Mesh }[]
-	>();
+	const wallLights = new Map<string, THREE.Group[]>();
 	let wallBatch: THREE.InstancedMesh | undefined;
 	const wallTransform = new THREE.Object3D();
 	const floorSlabs: Slab[] = [];
@@ -514,10 +514,7 @@ export function mountCryptEnvironment(
 				const fixtures = wallLights.get(wall.id);
 				if (fixtures) {
 					const offset = Math.min(0, cut - 1.4 * cellSize);
-					for (const { torch, pool } of fixtures) {
-						torch.position.y = offset;
-						if (pool) pool.position.y = 0.058 * cellSize - offset;
-					}
+					for (const torch of fixtures) torch.position.y = offset;
 				}
 			},
 		});
@@ -847,14 +844,33 @@ export function mountCryptEnvironment(
 		);
 	}
 
+	type FloorLight = {
+		source: WallPoint & { radius: number };
+		mesh: ReturnType<typeof createStudioLightPool>;
+	};
 	type Flame = {
 		visual?: ReturnType<StudioTorchFire["mount"]>;
 		glow: THREE.SpriteMaterial;
 		light?: THREE.PointLight;
-		pool?: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+		pool?: FloorLight;
 		size: number;
 	};
 	const flames: Flame[] = [];
+	const floorLights: FloorLight[] = [];
+	const floorLightHeight = Math.max(0.066, 0.066 * cellSize);
+
+	function updateWalls(walls: readonly VTTWall[]) {
+		for (const { mesh, source } of floorLights) {
+			clipStudioLightPool(
+				mesh,
+				source,
+				walls,
+				table,
+				project,
+				floorLightHeight,
+			);
+		}
+	}
 
 	function lightFlame(
 		parent: THREE.Group,
@@ -862,7 +878,7 @@ export function mountCryptEnvironment(
 		y: number,
 		z: number,
 		size: number,
-		bright = false,
+		source?: FloorLight["source"],
 	) {
 		const root = new THREE.Group();
 		root.position.set(x, y, z);
@@ -885,30 +901,28 @@ export function mountCryptEnvironment(
 		sprite.scale.setScalar(size * 4.8);
 		root.add(sprite);
 
-		const light = bright
-			? new THREE.PointLight("hsl(34, 100%, 60%)", 9, 5.6 * cellSize, 2)
+		const light = source
+			? new THREE.PointLight("hsl(34, 100%, 60%)", 7.6, 2.5 * cellSize, 2)
 			: undefined;
 		let pool: Flame["pool"];
-		if (light) {
+		if (light && source) {
 			light.position.set(0, size * 0.64, size * 0.08);
 			root.add(light);
-			const floorGlow = new THREE.MeshBasicMaterial({
-				map: halo,
-				color: "hsl(29, 94%, 57%)",
-				opacity: 0.7,
-				transparent: true,
-				depthWrite: false,
-				blending: THREE.AdditiveBlending,
-				toneMapped: false,
+			const footprint = createStudioLightPool(
+				project(source),
+				new THREE.Color("hsl(29, 94%, 57%)"),
+				(source.radius / table.cell) * cellSize,
+				0.68,
+			);
+			footprint.name = "crypt-torch-floor-light";
+			environment.add(footprint);
+			pool = { source, mesh: footprint };
+			floorLights.push(pool);
+			resources.push(footprint.material, {
+				dispose: () => footprint.geometry.dispose(),
 			});
-			resources.push(floorGlow);
-			pool = new THREE.Mesh(poolShape, floorGlow);
-			pool.position.set(x, 0.058 * cellSize, z + 0.37 * cellSize);
-			pool.scale.set(4 * cellSize, 1, 3.8 * cellSize);
-			parent.add(pool);
 		}
 		flames.push({ visual, glow: spriteMaterial, light, pool, size });
-		return pool;
 	}
 
 	for (const { x, y, angle, bright } of [
@@ -966,13 +980,19 @@ export function mountCryptEnvironment(
 			0.022 * cellSize,
 			0.185 * cellSize,
 		);
-		const pool = lightFlame(
+		lightFlame(
 			torch,
 			0,
 			1.48 * cellSize,
 			0.27 * cellSize,
 			0.345 * cellSize,
-			bright,
+			bright
+				? {
+						x: (x + Math.sin(angle) * 0.42) * table.cell,
+						y: (y + Math.cos(angle) * 0.42) * table.cell,
+						radius: 3.25 * table.cell,
+					}
+				: undefined,
 		);
 		const wallId = hitTestWall(
 			table.walls,
@@ -981,7 +1001,7 @@ export function mountCryptEnvironment(
 		);
 		if (wallId) {
 			const fixtures = wallLights.get(wallId) ?? [];
-			fixtures.push({ torch, pool });
+			fixtures.push(torch);
 			wallLights.set(wallId, fixtures);
 		}
 	}
@@ -1032,9 +1052,12 @@ export function mountCryptEnvironment(
 	accent.position.set(0, 1.17 * cellSize, 0);
 	altar.add(accent);
 
+	updateWalls(table.walls);
+
 	return {
 		doors,
 		cutawayWalls,
+		updateWalls,
 		poseDiscovery(progress: number) {
 			if (!discoverySlab) return;
 			discoverySlab.position.z = progress * 0.64 * cellSize;
@@ -1048,10 +1071,11 @@ export function mountCryptEnvironment(
 				const heat = pose?.heat ?? 0;
 				glow.opacity = 0.46 + heat * 0.08;
 				if (light) {
-					light.intensity = 9 + heat * 1.7;
+					light.intensity = 7.6 + heat * 1.3;
 					light.position.y = size * (0.64 + heat * 0.095);
 				}
-				if (pool) pool.material.opacity = 0.62 + heat * 0.09;
+				if (pool)
+					pool.mesh.material.uniforms.brightness.value = 0.61 + heat * 0.13;
 			}
 		},
 		dispose() {
