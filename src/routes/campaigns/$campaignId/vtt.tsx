@@ -228,6 +228,22 @@ function VTTPage() {
 	const { user } = useAuth();
 	return <VTTSession key={`${campaignId}:${user?.id ?? "signed-out"}`} />;
 }
+type VTTView3D = { mode: StudioCameraMode; lowWalls: boolean };
+
+function readVTTView3D(key: string): VTTView3D | null {
+	try {
+		const view = JSON.parse(globalThis.localStorage?.getItem(key) ?? "null");
+		if (
+			(view?.mode === "orbit" || view?.mode === "tactical") &&
+			typeof view.lowWalls === "boolean"
+		)
+			return { mode: view.mode, lowWalls: view.lowWalls };
+	} catch {
+		// A planta é a vista padrão se o navegador não puder ler a escolha.
+	}
+	return null;
+}
+
 function VTTSession() {
 	const boardTokenMenuId = useId();
 	const { campaignId } = useParams({ from: "/campaigns/$campaignId/vtt" });
@@ -238,14 +254,28 @@ function VTTSession() {
 			: (new URLSearchParams(window.location.search).get("studio") ??
 				pendingStudioDraft(campaignId)),
 	);
-	const [view3D, setView3D] = useState<{
-		campaignId: string;
-		mode: StudioCameraMode;
-		lowWalls: boolean;
-	} | null>(null);
+	const viewKey = `arkhiveon:vtt:view3d:${user?.id ?? "signed-out"}:${campaignId}`;
+	const [view3D, setView3D] = useState<VTTView3D | null>(() =>
+		user ? readVTTView3D(viewKey) : null,
+	);
+	function chooseView3D(view: VTTView3D | null) {
+		setView3D(view);
+		if (!user) return;
+		try {
+			if (view) globalThis.localStorage?.setItem(viewKey, JSON.stringify(view));
+			else globalThis.localStorage?.removeItem(viewKey);
+		} catch {
+			// A escolha ainda vale para a sessão atual.
+		}
+	}
 	const [playerPreviewSceneId, setPlayerPreviewSceneId] = useState<
 		string | null
 	>(null);
+	function returnToPlan() {
+		useVTTStore.getState().setActiveTokenIdForMenu(null);
+		setPlayerPreviewSceneId(null);
+		chooseView3D(null);
+	}
 	const camera3D = useRef<StudioCameraControls | null>(null);
 	const activeTableTool = useVTTStore((s) => s.activeTool);
 	const lightDrawShape = useVTTStore((s) => s.lightDrawShape);
@@ -727,7 +757,7 @@ function VTTSession() {
 
 	// O 3D também usa os passos do token controlado para mostrar o saldo.
 	// O banco limita o histórico que o jogador recebe.
-	const canTrackMovement = isGM || isCoGM || view3D?.campaignId === campaignId;
+	const canTrackMovement = isGM || isCoGM || Boolean(view3D);
 	useEffect(() => {
 		if (!activeSceneId || !canTrackMovement) return;
 		const stop = subscribeMoves(
@@ -2680,7 +2710,7 @@ function VTTSession() {
 		(lightDrawShape === "select" || isLightSourceMode(lightDrawShape));
 	const show3D =
 		canUse3D &&
-		view3D?.campaignId === campaignId &&
+		Boolean(view3D) &&
 		(activeTableTool === "select" ||
 			activeTableTool === "pan" ||
 			activeTableTool === "template" ||
@@ -2960,6 +2990,7 @@ function VTTSession() {
 					cameraRef={camera3D}
 					previewPlayer={previewPlayer}
 					onActivateScene={handleFollowPassage}
+					onReturnToPlan={returnToPlan}
 					arrivalFocus={
 						arrivalX !== undefined && arrivalY !== undefined
 							? { x: arrivalX, y: arrivalY }
@@ -3094,43 +3125,28 @@ function VTTSession() {
 									previewing: previewPlayer,
 									mode: view3D?.mode ?? "orbit",
 									lowWalls: view3D?.lowWalls ?? false,
-									onToggleWalls: () =>
-										setView3D((current) =>
-											current?.campaignId === campaignId
-												? { ...current, lowWalls: !current.lowWalls }
-												: current,
-										),
-									onToggleAngle: () =>
-										setView3D((current) =>
-											current?.campaignId === campaignId
-												? {
-														...current,
-														mode:
-															current.mode === "tactical"
-																? "orbit"
-																: "tactical",
-													}
-												: current,
-										),
+									onToggleWalls: () => {
+										if (view3D)
+											chooseView3D({ ...view3D, lowWalls: !view3D.lowWalls });
+									},
+									onToggleAngle: () => {
+										if (view3D)
+											chooseView3D({
+												...view3D,
+												mode: view3D.mode === "tactical" ? "orbit" : "tactical",
+											});
+									},
 									camera: camera3D,
 									onToggle: () => {
+										if (show3D) {
+											returnToPlan();
+											return;
+										}
 										const state = useVTTStore.getState();
 										state.setActiveTokenIdForMenu(null);
 										setPlayerPreviewSceneId(null);
-										setView3D(
-											show3D
-												? null
-												: {
-														campaignId,
-														lowWalls: false,
-														mode:
-															view3D?.campaignId === campaignId
-																? view3D.mode
-																: "orbit",
-													},
-										);
-										if (!show3D && !canEditLightsIn3D)
-											state.setActiveTool("select");
+										chooseView3D(view3D ?? { lowWalls: false, mode: "orbit" });
+										if (!canEditLightsIn3D) state.setActiveTool("select");
 									},
 								}
 							: undefined

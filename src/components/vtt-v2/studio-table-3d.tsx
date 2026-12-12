@@ -128,6 +128,7 @@ type BoardState = {
 	className?: string;
 	cameraRef?: RefObject<StudioCameraControls | null>;
 	showCameraControls?: boolean;
+	onReturnToPlan?: () => void;
 	panMode?: boolean;
 	cameraMode?: StudioCameraMode;
 	lowWalls?: boolean;
@@ -1781,14 +1782,21 @@ export default function StudioTable3D(state: BoardState) {
 		board.current?.update(latestState.current);
 	}, [state, showRoofs]);
 	return failed ? (
-		<output
+		<div
 			className={cn(
-				"grid min-h-48 place-items-center rounded-xl border border-border/70 bg-card p-5 text-muted-foreground",
+				"flex min-h-48 flex-col items-center justify-center gap-3 rounded-xl border border-border/70 bg-card p-5 text-center",
 				state.className,
 			)}
 		>
-			Visualização 3D indisponível. Volte à planta para continuar.
-		</output>
+			<output className="text-sm text-muted-foreground">
+				A vista 3D não carregou.
+			</output>
+			{state.onReturnToPlan && (
+				<Button type="button" size="touch" onClick={state.onReturnToPlan}>
+					Voltar à planta
+				</Button>
+			)}
+		</div>
 	) : (
 		<div
 			ref={host}

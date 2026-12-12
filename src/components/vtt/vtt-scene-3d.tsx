@@ -190,6 +190,7 @@ export function VTTScene3D({
 	cameraMode = "orbit",
 	lowWalls,
 	onActivateScene,
+	onReturnToPlan,
 	arrivalFocus,
 }: {
 	scene: VTTScene;
@@ -211,6 +212,7 @@ export function VTTScene3D({
 	cameraMode?: StudioCameraMode;
 	lowWalls?: boolean;
 	onActivateScene?: PassageActivate;
+	onReturnToPlan?: () => void;
 	arrivalFocus?: WallPoint;
 }) {
 	const measurePointer = useVTTScene3DRuler(scene, onBroadcastRuler);
@@ -1541,6 +1543,7 @@ export function VTTScene3D({
 			>
 				<Board
 					initialFocus={arrivalFocus}
+					onReturnToPlan={onReturnToPlan}
 					cameraRef={cameraRef}
 					cameraMode={cameraMode}
 					lowWalls={lowWalls}

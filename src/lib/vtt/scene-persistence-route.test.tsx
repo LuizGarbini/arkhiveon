@@ -52,6 +52,7 @@ const mock = vi.hoisted(() => ({
 	tokenAnswers: [] as ((v: unknown) => void)[],
 	viewer: false,
 	mapImage: null as string | null,
+	boardUnavailable: false,
 	studioEnvironment: null as string | null,
 	studioSurfaceEffects: null as unknown,
 	remoteGrid: 70,
@@ -98,6 +99,7 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 		attackAim,
 		onToken,
 		initialFocus,
+		onReturnToPlan,
 	}: {
 		scene: StudioTableScene;
 		cameraRef: RefObject<StudioCameraControls | null>;
@@ -108,6 +110,7 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 		attackAim?: { targetId: string };
 		onToken?: (id: string) => void;
 		initialFocus?: { x: number; y: number };
+		onReturnToPlan?: () => void;
 	}) => {
 		useLayoutEffect(() => {
 			cameraRef.current = mock.camera;
@@ -115,6 +118,12 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 				cameraRef.current = null;
 			};
 		}, [cameraRef]);
+		if (mock.boardUnavailable)
+			return (
+				<button type="button" onClick={onReturnToPlan}>
+					Recuperar a planta
+				</button>
+			);
 		return (
 			<div>
 				<output
@@ -430,6 +439,7 @@ beforeEach(() => {
 	mock.tokenAnswers = [];
 	mock.viewer = false;
 	mock.mapImage = null;
+	mock.boardUnavailable = false;
 	mock.studioEnvironment = null;
 	mock.studioSurfaceEffects = null;
 	mock.remoteGrid = 70;
@@ -467,6 +477,7 @@ afterEach(() => {
 	cleanup();
 	vi.unstubAllGlobals();
 	sessionStorage.clear();
+	localStorage.clear();
 });
 
 it("grava o som na cena da campanha e incorpora a alteração recebida em tempo real", async () => {
@@ -639,6 +650,42 @@ it("mantém a vista 3D ao editar fontes e abre a planta para formas de área", a
 	expect(screen.queryByText("Tabuleiro 3D de campanha")).toBeNull();
 	act(() => useVTTStore.getState().setLightDrawShape("steady"));
 	await screen.findByText("Tabuleiro 3D de campanha");
+});
+
+it("lembra a vista escolhida na campanha ao recarregar e respeita a volta à planta", async () => {
+	mock.mapImage = "https://example.com/map.webp";
+	const page = (
+		<ToastProvider>
+			<Page />
+		</ToastProvider>
+	);
+	const first = render(page);
+	fireEvent.click(await screen.findByRole("button", { name: "Vista 3D" }));
+	await screen.findByText("Tabuleiro 3D de campanha");
+	fireEvent.click(screen.getByRole("button", { name: "Vista de cima" }));
+	fireEvent.click(screen.getByRole("button", { name: "Paredes baixas" }));
+	first.unmount();
+
+	const second = render(page);
+	const board = await screen.findByText("Tabuleiro 3D de campanha");
+	expect(board.dataset.cameraMode).toBe("tactical");
+	expect(
+		screen
+			.getByRole("button", { name: "Paredes baixas" })
+			.getAttribute("aria-pressed"),
+	).toBe("true");
+	second.unmount();
+
+	mock.boardUnavailable = true;
+	const third = render(page);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Recuperar a planta" }),
+	);
+	third.unmount();
+
+	render(page);
+	expect(await screen.findByRole("button", { name: "Vista 3D" })).toBeTruthy();
+	expect(screen.queryByText("Tabuleiro 3D de campanha")).toBeNull();
 });
 
 it("enquadra, aproxima, afasta e localiza miniaturas na câmera ativa", async () => {
