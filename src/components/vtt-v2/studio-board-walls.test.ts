@@ -7,6 +7,7 @@ import {
 	type WallPoint,
 } from "@/lib/vtt/walls";
 import { mountStudioBoardWalls } from "./studio-board-walls";
+import { createStudioDoorPicker } from "./studio-door-picker";
 
 const project = ({ x, y }: WallPoint) => new THREE.Vector3(x, 0, y);
 const wall: VTTWall = {
@@ -118,6 +119,32 @@ it("gira apenas a folha da porta ao redor da extremidade do vão", () => {
 		archBounds.max.y * 0.22,
 	);
 	expect(new THREE.Box3().setFromObject(sill)).toEqual(sillBounds);
+	mounted.dispose();
+});
+
+it("encontra o mesmo vão ao clicar na madeira antes e depois de abrir a porta", () => {
+	const scene = new THREE.Scene();
+	const wallDoor: VTTWall = { ...wall, kind: "door", x1: 1, x2: 2 };
+	const mounted = mountStudioBoardWalls(scene, [wallDoor], project, 1);
+	const leaf = mounted.doors.get(wallDoor.id);
+	const board = leaf?.getObjectByName("studio-door-planks");
+	if (!leaf || !board) throw Error("Folha da porta ausente");
+	const pick = createStudioDoorPicker(mounted.doors, [wallDoor]);
+	for (const angle of [0, Math.PI * 0.48]) {
+		leaf.rotation.y = angle;
+		board.updateWorldMatrix(true, false);
+		const center = new THREE.Box3()
+			.setFromObject(board)
+			.getCenter(new THREE.Vector3());
+		const front = new THREE.Vector3(0, 0, 1).transformDirection(
+			board.matrixWorld,
+		);
+		const ray = new THREE.Raycaster(
+			center.clone().addScaledVector(front, 3),
+			front.negate(),
+		);
+		expect(pick(ray)?.point).toEqual({ x: 1.5, y: 3 });
+	}
 	mounted.dispose();
 });
 

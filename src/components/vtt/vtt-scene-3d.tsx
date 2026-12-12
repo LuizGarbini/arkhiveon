@@ -1614,7 +1614,7 @@ export function VTTScene3D({
 					lights={lights}
 					ambientLight={toLightLevel(scene.lightLevel)}
 					onPoint={previewing || pickingTarget ? undefined : choosePoint}
-					pickWindows={
+					pickOpenings={
 						!previewing &&
 						tool === "select" &&
 						!pickingTarget &&

@@ -6,6 +6,7 @@ import {
 	render,
 	screen,
 } from "@testing-library/react";
+import { Box3, type Camera, type Scene, Vector3 } from "three";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import StudioTable3D from "./studio-table-3d";
 
@@ -15,6 +16,8 @@ const graphics = vi.hoisted(() => ({
 	fail: false,
 	imageError: undefined as (() => void) | undefined,
 	zoom: 0,
+	camera: undefined as Camera | undefined,
+	scene: undefined as Scene | undefined,
 	frame: undefined as FrameRequestCallback | undefined,
 }));
 
@@ -26,8 +29,10 @@ vi.mock("three", async (importOriginal) => {
 			domElement = document.createElement("canvas");
 			shadowMap = {};
 			getPixelRatio = () => 1;
-			render(_scene: unknown, camera: { zoom: number }) {
+			render(scene: Scene, camera: Camera & { zoom: number }) {
 				graphics.zoom = camera.zoom;
+				graphics.scene = scene;
+				graphics.camera = camera;
 			}
 			dispose() {
 				graphics.disposals++;
@@ -70,6 +75,7 @@ beforeEach(() => {
 	graphics.fail = false;
 	graphics.imageError = undefined;
 	graphics.zoom = 0;
+	graphics.scene = graphics.camera = undefined;
 	graphics.frame = undefined;
 	const observe = class {
 		observe() {}
@@ -177,10 +183,16 @@ function mockTouchCanvas() {
 	return canvas;
 }
 
-function touch(target: HTMLElement, type: string, id: number, x: number) {
+function touch(
+	target: HTMLElement,
+	type: string,
+	id: number,
+	x: number,
+	y = 160,
+) {
 	const event = new MouseEvent(type, {
 		clientX: x,
-		clientY: 160,
+		clientY: y,
 		button: 0,
 		bubbles: true,
 		cancelable: true,
@@ -249,4 +261,50 @@ it("cancela só a medida em andamento ao começar a pinça e aceita o próximo t
 		"down",
 		"up",
 	]);
+});
+
+it("interpreta o toque na madeira acima do piso como um toque no vão da porta", () => {
+	const onPoint = vi.fn();
+	const withDoor = {
+		...scene,
+		walls: [
+			{
+				id: "door",
+				sceneId: "crypt",
+				kind: "door" as const,
+				x1: 200,
+				x2: 240,
+				y1: 160,
+				y2: 160,
+			},
+		],
+	};
+	render(
+		<StudioTable3D
+			scene={withDoor}
+			cue={null}
+			selected=""
+			pickOpenings
+			onPoint={onPoint}
+		/>,
+	);
+	const canvas = mockTouchCanvas();
+	act(() => graphics.frame?.(performance.now()));
+	const leaf = graphics.scene?.getObjectByName("studio-door-planks");
+	const camera = graphics.camera;
+	if (!leaf || !camera) throw Error("Cena 3D ausente");
+	camera.updateMatrixWorld();
+	const center = new Box3()
+		.setFromObject(leaf)
+		.getCenter(new Vector3())
+		.project(camera);
+	const x = (center.x + 1) * 240;
+	const y = (1 - center.y) * 160;
+	touch(canvas, "pointerdown", 1, x, y);
+	touch(canvas, "pointerup", 1, x, y);
+	expect(onPoint).toHaveBeenCalledExactlyOnceWith(
+		{ x: 220, y: 160 },
+		"touch",
+		undefined,
+	);
 });

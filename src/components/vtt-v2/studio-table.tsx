@@ -1107,7 +1107,7 @@ export default function StudioTable({
 									discoveries={markers}
 									discoveryOpen={discoveryResult?.outcome === "found"}
 									onPoint={mapPoint}
-									pickWindows={mode === "play" && !action}
+									pickOpenings={mode === "play" && !action}
 									onToken={chooseToken}
 								/>
 							</Suspense>

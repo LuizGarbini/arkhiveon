@@ -48,6 +48,7 @@ import {
 } from "./studio-camera-overview";
 import { mountCryptEnvironment } from "./studio-crypt-environment";
 import type { StudioDiscoveryMarker } from "./studio-discovery";
+import { createStudioDoorPicker } from "./studio-door-picker";
 import type { StudioBoardCue } from "./studio-encounter-panel";
 import { mountStudioFog } from "./studio-fog";
 import type { StudioFog } from "./studio-fog-mask";
@@ -117,7 +118,7 @@ type BoardState = {
 	marqueeMode?: boolean;
 	onHover?: (point: WallPoint | null) => void;
 	onLight?: (id: string) => void;
-	pickWindows?: boolean;
+	pickOpenings?: boolean;
 	areas?: readonly StudioArea[];
 	fog?: StudioFog | null;
 	movePreview?: StudioMovePreview | null;
@@ -324,6 +325,7 @@ function mountBoard(
 		() => renderLoop.invalidate(),
 	);
 	const boardWalls = environment ?? genericWalls;
+	const pickDoor = createStudioDoorPicker(boardWalls.doors, table.walls);
 	const cutaway = createStudioWallCutaway(
 		environment
 			? [...environment.cutawayWalls, ...genericWalls.cutawayWalls]
@@ -1450,11 +1452,19 @@ function mountBoard(
 		}
 		if (down || !current?.onHover || event.pointerType !== "mouse") return;
 		readPointer(event);
-		current.onHover(
-			(current.pickWindows ? genericWalls.hitWindow(ray) : undefined) ??
-				projectedPoint(),
-		);
+		current.onHover(visibleWindow() ?? projectedPoint());
 	}
+	function openingCovered(point: WallPoint) {
+		return fog?.pointCovered({ x: point.x, y: point.y - table.top });
+	}
+
+	function visibleWindow() {
+		const point = current?.pickOpenings
+			? genericWalls.hitWindow(ray)
+			: undefined;
+		return point && !openingCovered(point) ? point : undefined;
+	}
+
 	function pointerLeave() {
 		current?.onHover?.(null);
 	}
@@ -1524,6 +1534,13 @@ function mountBoard(
 			.intersectObjects([...tokens.values()].filter((group) => group.visible))
 			.find(({ object }) => object.visible);
 		const hitId = hit?.object.parent?.userData.tokenId;
+		const door =
+			!marqueeTap && current.pickOpenings ? pickDoor(ray) : undefined;
+		const doorCovered = door && openingCovered(door.point);
+		if (door && !doorCovered && (!hit || door.distance < hit.distance)) {
+			current.onPoint?.(door.point, event.pointerType, doorCovered);
+			return;
+		}
 		if (
 			hit &&
 			typeof hitId === "string" &&
@@ -1539,10 +1556,7 @@ function mountBoard(
 			return;
 		}
 		if (marqueeTap) return;
-		const aperture = current.pickWindows
-			? genericWalls.hitWindow(ray)
-			: undefined;
-		const point = aperture ?? projectedPoint();
+		const point = visibleWindow() ?? projectedPoint();
 		if (point)
 			current.onPoint?.(
 				point,
