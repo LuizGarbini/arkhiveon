@@ -343,6 +343,7 @@ it("exporta a cripta gerada com o ossuário, a bruma e a escada de volta", async
 	if (!propId) throw Error("Vestíbulo sem objeto de pista");
 	const edited = {
 		...upper,
+		ambientLight: "dim" as const,
 		generatedClueOverride: {
 			propId,
 			content: {
@@ -356,7 +357,10 @@ it("exporta a cripta gerada com o ossuário, a bruma e a escada de volta", async
 			},
 		},
 	};
-	await sendStudioMap("campaign", edited, [edited, lower]);
+	await sendStudioMap("campaign", edited, [
+		edited,
+		{ ...lower, ambientLight: "dark" },
+	]);
 
 	expect(renderStaticMap).toHaveBeenNthCalledWith(
 		1,
@@ -375,6 +379,11 @@ it("exporta a cripta gerada com o ossuário, a bruma e a escada de volta", async
 	const draft = storage.save.mock.calls[0][0];
 	expect(draft.linked).toHaveLength(1);
 	const ossuary = draft.linked[0];
+	expect(draft.ambientLight).toBe("dim");
+	expect(ossuary.ambientLight).toBe("dark");
+	expect(ossuary.lights).toContainEqual(
+		expect.objectContaining({ level: "bright" }),
+	);
 	expect(draft.play).toMatchObject({
 		enemies: [],
 		discoveries: [

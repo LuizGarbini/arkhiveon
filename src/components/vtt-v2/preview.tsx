@@ -72,6 +72,7 @@ import {
 	type ItemUpdate,
 	MapSizeDialog,
 	NewMapDialog,
+	StudioAmbientLightSelect,
 	StudioInspector,
 } from "./studio-controls";
 import { varyTerrainArea } from "./studio-finish";
@@ -1501,6 +1502,15 @@ function MapStudio() {
 						>
 							<Plus /> Adicionar efeito
 						</Button>
+						{!guide && (
+							<StudioAmbientLightSelect
+								value={map.ambientLight}
+								onChange={(ambientLight) => {
+									if (ambientLight !== map.ambientLight)
+										change({ ...map, ambientLight });
+								}}
+							/>
+						)}
 						<button
 							type="button"
 							className="studio-tool"

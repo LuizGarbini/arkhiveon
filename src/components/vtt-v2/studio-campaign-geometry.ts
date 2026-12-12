@@ -16,10 +16,12 @@ import {
 type Segment = Pick<VTTWall, "x1" | "y1" | "x2" | "y2" | "kind" | "isOpen">;
 
 export function studioMapAmbientLight(
-	map: Pick<StudioMap, "background">,
+	map: Pick<StudioMap, "ambientLight" | "background">,
 	lanternCount: number,
 ): LightLevel {
-	return lanternCount > 0 && !map.background ? "dim" : "bright";
+	return (
+		map.ambientLight ?? (lanternCount > 0 && !map.background ? "dim" : "bright")
+	);
 }
 
 /** Converte células em segmentos no mesmo sistema de coordenadas da imagem. */

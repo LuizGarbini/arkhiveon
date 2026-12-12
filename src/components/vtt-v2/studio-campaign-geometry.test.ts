@@ -1,9 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { wallBlocksRay } from "@/lib/vtt/line-of-sight";
-import { studioMapWalls, studioSceneGrid } from "./studio-campaign-geometry";
+import {
+	studioMapAmbientLight,
+	studioMapWalls,
+	studioSceneGrid,
+} from "./studio-campaign-geometry";
 import { defaultLayers, paintTiles, type Tiles } from "./studio-model";
 
 const size = { width: 6, height: 6, layers: defaultLayers };
+
+it("respeita a luz escolhida e conserva o modo automático em mapas anteriores", () => {
+	expect(studioMapAmbientLight({}, 0)).toBe("bright");
+	expect(studioMapAmbientLight({}, 4)).toBe("dim");
+	expect(studioMapAmbientLight({ background: "mapa.webp" }, 4)).toBe("bright");
+	expect(studioMapAmbientLight({ ambientLight: "bright" }, 4)).toBe("bright");
+	expect(studioMapAmbientLight({ ambientLight: "dark" }, 0)).toBe("dark");
+});
 
 describe("geometria da cena do Studio", () => {
 	it("mantém um único portão no perímetro e une trechos de muro alinhados", () => {

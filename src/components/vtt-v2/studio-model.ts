@@ -1,5 +1,6 @@
 import type { VTTAmbience } from "@/lib/vtt/ambience-audio";
 import type { SceneDiscoveryContent } from "@/lib/vtt/discovery-sync";
+import type { LightLevel } from "@/lib/vtt/vision";
 import type { Layer, Point, SceneEffect } from "./scene-preview";
 import { ASSETS, type AssetId } from "./studio-assets";
 import type { MapFinish } from "./studio-finish";
@@ -91,6 +92,7 @@ export type StudioMap = {
 	height: number;
 	aspectRatio?: number;
 	ambiencePreset?: VTTAmbience;
+	ambientLight?: LightLevel;
 	catalogId?: string;
 	generatedEncounter?: StudioGeneratedEncounter;
 	generatedClue?: { kind: "crypt-descent"; propId: string };

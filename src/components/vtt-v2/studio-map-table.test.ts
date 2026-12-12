@@ -13,6 +13,7 @@ vi.mock("./map-canvas", () => ({ renderStaticMap: vi.fn() }));
 
 it("preserva as artes públicas na planta e alinha paredes, tochas e móveis no 3D", async () => {
 	const map = createDungeonDraft("crypt", 4, 159);
+	map.ambientLight = "dark";
 	const point = { x: 0.28, y: 0.63 };
 	const chest = makeProp(ASSETS[1], point);
 	const privateChest = {
@@ -52,6 +53,7 @@ it("preserva as artes públicas na planta e alinha paredes, tochas e móveis no 
 	const result = await prepareStudioMapTable(map);
 	expect(result.planImage).toBe("planta");
 	expect(result.image).toBe("piso");
+	expect(result.ambientLight).toBe("dark");
 	expect(result.furniture).toEqual([
 		{
 			id: chest.id,
