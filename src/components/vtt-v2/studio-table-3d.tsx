@@ -505,6 +505,7 @@ function mountBoard(
 				aim?.obstructed ?? false,
 			);
 			statuses.syncElevation();
+			vitals.layoutFeedback(camera);
 			turnLabel?.paint(
 				(camera.top - camera.bottom) /
 					(camera.zoom * Math.max(1, host.clientHeight)),

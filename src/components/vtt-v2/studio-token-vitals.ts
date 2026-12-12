@@ -16,6 +16,7 @@ const impactColors = {
 };
 const impactDurationMs = 180;
 const feedbackDurationMs = 1250;
+const feedbackGap = 0.015;
 
 type VitalChange = {
 	kind: keyof typeof impactColors;
@@ -176,6 +177,9 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 
 	const entries = new Map<string, VitalEntry>();
 	const pulsing = new Set<string>();
+	const activeFeedback = new Set<string>();
+	const anchor = new THREE.Vector3();
+	const size = new THREE.Vector3();
 	const hits = mountStudioTokenHit();
 	const auras = mountStudioTokenAura();
 
@@ -183,6 +187,7 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 		clearTimeout(entry.timer);
 		if (entry.feedback) entry.feedback.sprite.visible = false;
 		pulsing.delete(id);
+		activeFeedback.delete(id);
 		hits.stop(id);
 		auras.stop(id);
 	}
@@ -276,9 +281,12 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 				paintFeedback(feedback, changes, getComputedStyle(host));
 				feedback.sprite.position.y = reducedMotion ? 1.62 : 1.42;
 				feedback.sprite.visible = true;
+				feedback.sprite.center.y = 0;
+				activeFeedback.add(id);
 				clearTimeout(entry.timer);
 				entry.timer = setTimeout(() => {
 					feedback.sprite.visible = false;
+					activeFeedback.delete(id);
 					repaint();
 				}, feedbackDurationMs);
 			}
@@ -319,6 +327,68 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 					entry.feedback.sprite.position.y =
 						1.42 + 0.2 * THREE.MathUtils.smoothstep(progress, 0, 1);
 				if (progress === 1) pulsing.delete(id);
+			}
+		},
+		layoutFeedback(camera: THREE.OrthographicCamera) {
+			if (activeFeedback.size < 2) {
+				for (const id of activeFeedback) {
+					const sprite = entries.get(id)?.feedback?.sprite;
+					if (sprite) sprite.center.y = 0;
+				}
+				return;
+			}
+
+			camera.updateMatrixWorld();
+			const scaleX = (2 * camera.zoom) / (camera.right - camera.left);
+			const scaleY = (2 * camera.zoom) / (camera.top - camera.bottom);
+			const labels = [];
+			for (const id of activeFeedback) {
+				const sprite = entries.get(id)?.feedback?.sprite;
+				if (!sprite?.visible || !sprite.parent?.visible) continue;
+				sprite.center.y = 0;
+				sprite.getWorldPosition(anchor).project(camera);
+				if (
+					Math.abs(anchor.x) > 1 ||
+					Math.abs(anchor.y) > 1 ||
+					Math.abs(anchor.z) > 1
+				)
+					continue;
+
+				sprite.getWorldScale(size);
+				const halfWidth = (size.x * scaleX) / 2;
+				labels.push({
+					sprite,
+					bottom: anchor.y,
+					height: size.y * scaleY,
+					left: anchor.x - halfWidth,
+					right: anchor.x + halfWidth,
+				});
+			}
+			// Empilha de baixo para cima e mantém cada número ligado à sua miniatura.
+			labels.sort((a, b) => a.bottom - b.bottom || a.left - b.left);
+			const placed: {
+				left: number;
+				right: number;
+				bottom: number;
+				top: number;
+			}[] = [];
+			for (const label of labels) {
+				const { bottom, height, left, right } = label;
+				let row = bottom;
+				for (const other of placed) {
+					if (
+						left >= other.right ||
+						right <= other.left ||
+						row >= other.top + feedbackGap ||
+						row + height + feedbackGap <= other.bottom
+					)
+						continue;
+					const lifted = other.top + feedbackGap;
+					if (lifted + height <= 1) row = lifted;
+				}
+				label.sprite.center.y = (bottom - row) / height;
+				placed.push({ left, right, bottom: row, top: row + height });
+				placed.sort((a, b) => a.bottom - b.bottom);
 			}
 		},
 		get animating() {

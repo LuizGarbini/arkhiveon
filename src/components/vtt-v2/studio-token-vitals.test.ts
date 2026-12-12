@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { Group, Object3D, Sprite } from "three";
+import { Group, Object3D, OrthographicCamera, Sprite } from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AREA_IMPACT_MS } from "@/lib/vtt/area-impact";
 import { mountStudioTokenAura } from "./studio-token-aura";
@@ -101,6 +101,21 @@ describe("resposta visual dos PV", () => {
 			expect.any(Number),
 			expect.any(Number),
 		);
+		const neighbor = new Group();
+		neighbor.position.x = 0.25;
+		vitals.update("neighbor", neighbor, full, true);
+		vitals.update("neighbor", neighbor, { ...full, current: 14 }, true);
+		const nearbyLabel = neighbor.getObjectByName("vitals-feedback");
+		if (!(nearbyLabel instanceof Sprite)) throw new Error("PV label missing");
+		const camera = new OrthographicCamera(-4, 4, 4, -4, 0.1, 20);
+		camera.position.z = 8;
+		vitals.layoutFeedback(camera);
+		expect(nearbyLabel.center.y).toBeLessThan(-1);
+		neighbor.position.x = 3.5;
+		vitals.layoutFeedback(camera);
+		expect(nearbyLabel.center.y).toBe(0);
+		vitals.remove("neighbor");
+
 		expect(vitals.animating).toBe(false);
 		expect(vitals.impactAnimating).toBe(false);
 		vi.advanceTimersByTime(1250);
