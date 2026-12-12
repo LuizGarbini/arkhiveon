@@ -7,11 +7,12 @@ import {
 } from "@/lib/vtt/studio-furniture";
 import { mountStudioRoofs } from "./studio-roofs";
 
-it("mantém o tamanho do telhado na importação e revela apenas o prédio ocupado", () => {
+it("preserva as dimensões e recorta apenas o telhado sobre ou diante da miniatura", () => {
 	const context = vi
 		.spyOn(HTMLCanvasElement.prototype, "getContext")
 		.mockReturnValue(null);
 	const scene = new THREE.Scene();
+	const above = new THREE.Vector3(0, 1, 0);
 	const stored = readStudioFurniture([
 		{
 			kind: "slate-roof",
@@ -47,16 +48,31 @@ it("mantém o tamanho do telhado na importação e revela apenas o prédio ocupa
 		if (!roof || !group) throw new Error("Telhados não montados");
 		expect(group.children).toHaveLength(2);
 		expect(group.children.every(({ visible }) => visible)).toBe(true);
-		expect(roof.setVisible(true, [{ x: 39, y: 25 }])).toBe(true);
+		expect(roof.setVisible(true, [new THREE.Vector3(39, 0, 25)], above)).toBe(
+			true,
+		);
 		expect(group.children.map(({ visible }) => visible)).toEqual([false, true]);
-		expect(roof.setVisible(true, [{ x: 39, y: 25 }])).toBe(false);
-		expect(roof.setVisible(false, [])).toBe(true);
+		expect(roof.setVisible(true, [new THREE.Vector3(39, 0, 25)], above)).toBe(
+			false,
+		);
+		expect(roof.setVisible(false, [], above)).toBe(true);
 		expect(group.children.map(({ visible }) => visible)).toEqual([
 			false,
 			false,
 		]);
-		expect(roof.setVisible(true, [{ x: 80, y: 25 }])).toBe(true);
+		expect(roof.setVisible(true, [new THREE.Vector3(80, 0, 25)], above)).toBe(
+			true,
+		);
 		expect(group.children.map(({ visible }) => visible)).toEqual([true, false]);
+		const outside = new THREE.Vector3(25, 1, 8);
+		const acrossRoof = new THREE.Vector3(0, 0.7, 1).normalize();
+		expect(roof.setVisible(true, [outside], acrossRoof)).toBe(true);
+		expect(group.children.map(({ visible }) => visible)).toEqual([false, true]);
+		expect(roof.setVisible(true, [outside], above)).toBe(true);
+		expect(group.children.every(({ visible }) => visible)).toBe(true);
+		const flying = new THREE.Vector3(25, 26, 25);
+		expect(roof.setVisible(true, [flying], above)).toBe(false);
+		expect(group.children.every(({ visible }) => visible)).toBe(true);
 	} finally {
 		roof?.dispose();
 		context.mockRestore();

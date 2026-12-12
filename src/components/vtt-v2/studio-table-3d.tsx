@@ -533,6 +533,14 @@ function mountBoard(
 					),
 				);
 		cutaway.aim(towardCamera, targets, lowWalls);
+		if (
+			roofs?.setVisible(
+				current?.showRoofs !== false && !lowWalls,
+				targets,
+				towardCamera,
+			)
+		)
+			renderer.shadowMap.needsUpdate = true;
 	}
 	function invalidateCutaway() {
 		cutawayNeedsAim = true;
@@ -840,26 +848,6 @@ function mountBoard(
 			wallsChanged ||
 			lightsChanged ||
 			state.defeated !== previous?.defeated;
-		if (
-			roofs &&
-			(tokensChanged ||
-				!previous ||
-				state.selected !== previous.selected ||
-				state.turnTokenId !== previous.turnTokenId ||
-				state.showRoofs !== previous.showRoofs ||
-				state.lowWalls !== previous.lowWalls)
-		) {
-			const selected =
-				typeof state.selected === "string" ? [state.selected] : state.selected;
-			const actors = state.scene.tokens.flatMap(({ id, point }) =>
-				selected.includes(id) || id === state.turnTokenId ? [point] : [],
-			);
-			shadowChanged =
-				roofs.setVisible(
-					state.showRoofs !== false && !state.lowWalls,
-					actors,
-				) || shadowChanged;
-		}
 		let aimChanged =
 			!previous || wallsChanged || state.defeated !== previous?.defeated;
 		const animationTime = performance.now();
@@ -1196,7 +1184,8 @@ function mountBoard(
 			aimChanged ||
 			fogChanged ||
 			tacticalChanged ||
-			state.lowWalls !== previous?.lowWalls
+			state.lowWalls !== previous?.lowWalls ||
+			state.showRoofs !== previous?.showRoofs
 		)
 			invalidateCutaway();
 		else if (

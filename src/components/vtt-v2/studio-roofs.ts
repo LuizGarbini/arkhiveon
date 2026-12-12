@@ -15,6 +15,9 @@ export function mountStudioRoofs(
 	const root = new THREE.Group();
 	root.name = "studio-roofs";
 	scene.add(root);
+	const ray = new THREE.Ray();
+	const localRay = new THREE.Ray();
+	const hit = new THREE.Vector3();
 
 	const slate = masonryTexture("roof");
 	const stone = masonryTexture("wall");
@@ -134,19 +137,65 @@ export function mountStudioRoofs(
 			cell * 0.74,
 			mortar,
 		);
-		return { group, width, depth, surface, end };
+		group.updateMatrix();
+		const inverse = group.matrix.clone().invert();
+		const leftFront = new THREE.Vector3(-width / 2, eave, depth / 2);
+		const leftBack = leftFront.clone().setZ(-depth / 2);
+		const rightFront = leftFront.clone().setX(width / 2);
+		const rightBack = rightFront.clone().setZ(-depth / 2);
+		const ridgeFront = new THREE.Vector3(0, eave + rise, depth / 2);
+		const ridgeBack = ridgeFront.clone().setZ(-depth / 2);
+		// Os dois panos e as empenas definem o recorte sem depender das malhas decorativas.
+		const bounds = new THREE.Box3(
+			leftBack,
+			rightFront.clone().setY(eave + rise),
+		);
+		const faces = [
+			[leftFront, leftBack, ridgeBack],
+			[leftFront, ridgeBack, ridgeFront],
+			[rightFront, rightBack, ridgeBack],
+			[rightFront, ridgeBack, ridgeFront],
+			[leftFront, rightFront, ridgeFront],
+			[leftBack, rightBack, ridgeBack],
+		] as const;
+		return { group, width, depth, rise, inverse, bounds, faces, surface, end };
 	});
 
 	return {
-		setVisible(show: boolean, actors: readonly WallPoint[]) {
-			const positions = show ? actors.map(project) : [];
+		setVisible(
+			show: boolean,
+			actors: readonly THREE.Vector3[],
+			towardCamera: THREE.Vector3,
+		) {
 			let changed = false;
-			for (const { group, width, depth } of entries) {
-				const occupied = positions.some((position) => {
-					const local = group.worldToLocal(position.clone());
-					return Math.abs(local.x) < width / 2 && Math.abs(local.z) < depth / 2;
-				});
-				const visible = show && !occupied;
+			for (const {
+				group,
+				width,
+				depth,
+				rise,
+				inverse,
+				bounds,
+				faces,
+			} of entries) {
+				const visible =
+					show &&
+					!actors.some((position) => {
+						ray.set(position, towardCamera);
+						localRay.copy(ray).applyMatrix4(inverse);
+						const { x, y, z } = localRay.origin;
+						const underRoof =
+							Math.abs(x) < width / 2 &&
+							Math.abs(z) < depth / 2 &&
+							y <= eave + rise * (1 - (2 * Math.abs(x)) / width);
+						return (
+							underRoof ||
+							(localRay.intersectsBox(bounds) &&
+								faces.some(
+									([a, b, c]) =>
+										localRay.intersectTriangle(a, b, c, false, hit) !== null,
+								))
+						);
+					});
 				changed ||= group.visible !== visible;
 				group.visible = visible;
 			}
