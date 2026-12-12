@@ -1,4 +1,8 @@
 import * as THREE from "three";
+import {
+	createStudioFigureGeometry,
+	type StudioFigure,
+} from "./studio-figure-geometry";
 import { studioTurnGlow } from "./studio-turn-label";
 
 const proneDuration = 180;
@@ -65,33 +69,11 @@ export function mountStudioTokenMiniatures(host: HTMLElement) {
 		roughness: 0.54,
 		metalness: 0.26,
 	});
-	const bodyGeometry = solidProfile([
-		[0, 0.159],
-		[0.137, 0.159],
-		[0.151, 0.202],
-		[0.173, 0.249],
-		[0.177, 0.295],
-		[0.163, 0.336],
-		[0.128, 0.365],
-		[0.072, 0.382],
-		[0.066, 0.41],
-		[0.091, 0.42],
-		[0.117, 0.458],
-		[0.124, 0.498],
-		[0.115, 0.536],
-		[0.09, 0.57],
-		[0.048, 0.59],
-		[0, 0.596],
-	]).translate(0, -0.159, 0);
-	const silver = new THREE.MeshStandardMaterial({
-		color: "hsl(211, 34%, 61%)",
-		roughness: 0.57,
-		metalness: 0.33,
-	});
-	const bronze = new THREE.MeshStandardMaterial({
-		color: "hsl(21, 41%, 49%)",
-		roughness: 0.62,
-		metalness: 0.29,
+	const figures = new Map<StudioFigure, THREE.BufferGeometry>();
+	const figureMaterial = new THREE.MeshStandardMaterial({
+		vertexColors: true,
+		roughness: 0.72,
+		metalness: 0.06,
 	});
 	const selectionGeometry = lightBand(0.388, 0.427);
 	const turnGeometry = lightBand(0.444, 0.476);
@@ -130,15 +112,21 @@ export function mountStudioTokenMiniatures(host: HTMLElement) {
 		return mesh;
 	}
 
-	function create(id: string) {
+	function create(id: string, figure: StudioFigure = "traveler") {
 		const group = new THREE.Group();
 		group.userData.tokenId = id;
 		const base = new THREE.Mesh(baseGeometry, baseMaterial);
 		base.name = "token-base";
 		base.castShadow = base.receiveShadow = true;
-		const body = new THREE.Mesh(bodyGeometry, silver);
+		let geometry = figures.get(figure);
+		if (!geometry) {
+			geometry = createStudioFigureGeometry(figure);
+			figures.set(figure, geometry);
+		}
+		const body = new THREE.Mesh(geometry, figureMaterial);
 		body.name = "token-body";
 		body.position.y = 0.159;
+		body.rotation.y = -0.23;
 		body.castShadow = body.receiveShadow = true;
 		const selected = ring(selectionGeometry, selectionMaterial);
 		const turn = ring(turnGeometry, turnMaterial);
@@ -220,17 +208,21 @@ export function mountStudioTokenMiniatures(host: HTMLElement) {
 		removePose(token: Miniature) {
 			moving.delete(token);
 		},
-		setFinish(token: ReturnType<typeof create>, hasSilverFinish: boolean) {
-			token.body.material = hasSilverFinish ? silver : bronze;
+		setFacing(token: Miniature, degrees: number | undefined) {
+			if (degrees === undefined || !Number.isFinite(degrees)) return false;
+			const angle = THREE.MathUtils.degToRad(180 - degrees);
+			if (token.body.rotation.y === angle) return false;
+			token.body.rotation.y = angle;
+			return true;
 		},
 		dispose() {
 			moving.clear();
+			for (const geometry of figures.values()) geometry.dispose();
+			figures.clear();
 			for (const asset of [
 				baseGeometry,
 				baseMaterial,
-				bodyGeometry,
-				silver,
-				bronze,
+				figureMaterial,
 				selectionGeometry,
 				selectionMaterial,
 				turnGeometry,

@@ -160,7 +160,14 @@ describe("resposta visual dos PV", () => {
 it("inclina a miniatura caída e a ergue a partir da pose atual, mantendo a base e a seleção no lugar", () => {
 	vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
 	const miniatures = mountStudioTokenMiniatures(document.createElement("div"));
-	const pawn = miniatures.create("guard");
+	const pawn = miniatures.create("guard", "guard");
+	const second = miniatures.create("guard-2", "guard");
+	const scout = miniatures.create("scout", "scout");
+	expect(pawn.body.geometry).toBe(second.body.geometry);
+	expect(pawn.body.geometry).not.toBe(scout.body.geometry);
+	expect(miniatures.setFacing(pawn, 90)).toBe(true);
+	expect(pawn.body.rotation.y).toBeCloseTo(Math.PI / 2);
+	expect(pawn.group.rotation.y).toBe(0);
 	const portrait = new Sprite();
 	const base = pawn.group.getObjectByName("token-base");
 	if (!base) throw Error("Base ausente");
@@ -171,6 +178,7 @@ it("inclina a miniatura caída e a ergue a partir da pose atual, mantendo a base
 	miniatures.tick(190);
 	expect(pawn.prone).toBeCloseTo(0.5);
 	expect(pawn.body.rotation.z).toBeLessThan(0);
+	expect(pawn.body.rotation.y).toBeCloseTo(Math.PI / 2);
 	expect(portrait.material.rotation).toBeLessThan(0);
 	expect(base.position).toEqual(basePosition);
 	expect(pawn.selected.position).toEqual(selectionPosition);

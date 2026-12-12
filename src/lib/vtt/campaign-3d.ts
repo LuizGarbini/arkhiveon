@@ -140,6 +140,7 @@ export function campaign3DTokens(
 				vitals,
 				conditions: token.conditions,
 				elevation: token.elevation,
+				facing: token.rotation,
 			};
 		});
 }

@@ -17,6 +17,7 @@ import {
 } from "@/lib/vtt/walls";
 import cryptMap from "./crypt-table-map.webp";
 import towerMap from "./night-blades-cc0.jpg";
+import type { StudioFigure } from "./studio-figure-geometry";
 import tavern from "./studio-tavern-layout.json";
 import type { StudioTokenVitals } from "./studio-token-vitals";
 import tavernMap from "./tavern-table-map.webp";
@@ -32,6 +33,8 @@ export type StudioToken = {
 	vitals?: StudioTokenVitals;
 	conditions?: readonly string[];
 	elevation?: number;
+	figure?: StudioFigure;
+	facing?: number;
 };
 export type StudioTablePassage = {
 	id: string;
@@ -110,9 +113,19 @@ export function createCryptTable(): StudioTableScene {
 			tableWall("crypt-gate", "door", point(12, 7), point(12, 9)),
 		],
 		tokens: [
-			{ id: "scout", name: "Batedora", point: point(6.5, 8) },
-			{ id: "warden", name: "Guardião da cripta", point: point(15, 8) },
-			{ id: "acolyte", name: "Acólita das marés", point: point(17, 7) },
+			{ id: "scout", name: "Batedora", figure: "scout", point: point(6.5, 8) },
+			{
+				id: "warden",
+				name: "Guardião da cripta",
+				figure: "guard",
+				point: point(15, 8),
+			},
+			{
+				id: "acolyte",
+				name: "Acólita das marés",
+				figure: "mystic",
+				point: point(17, 7),
+			},
 		],
 	};
 }
@@ -141,9 +154,24 @@ export function createTavernTable(): StudioTableScene {
 			})),
 		],
 		tokens: [
-			{ id: "scout", name: "Batedora", point: point(8.5, 11.5) },
-			{ id: "warden", name: "Capanga do Cais", point: point(10.5, 6.5) },
-			{ id: "acolyte", name: "Sentinela da Despensa", point: point(14.5, 5.5) },
+			{
+				id: "scout",
+				name: "Batedora",
+				figure: "scout",
+				point: point(8.5, 11.5),
+			},
+			{
+				id: "warden",
+				name: "Capanga do Cais",
+				figure: "guard",
+				point: point(10.5, 6.5),
+			},
+			{
+				id: "acolyte",
+				name: "Sentinela da Despensa",
+				figure: "guard",
+				point: point(14.5, 5.5),
+			},
 		],
 	};
 }
@@ -261,7 +289,14 @@ export function createTowerTable(): StudioTableScene {
 		bottom: 880,
 		cell: 24,
 		walls: [...walls, ...doors],
-		tokens: [{ id: "scout", name: "Batedora", point: { x: 111, y: 521 } }],
+		tokens: [
+			{
+				id: "scout",
+				name: "Batedora",
+				figure: "scout",
+				point: { x: 111, y: 521 },
+			},
+		],
 	};
 }
 

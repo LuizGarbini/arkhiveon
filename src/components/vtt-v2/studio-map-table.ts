@@ -93,6 +93,7 @@ export async function prepareStudioMapTable(
 			{
 				id: "scout",
 				name: "Batedora",
+				figure: "scout",
 				point: { x: map.token.x * width, y: map.token.y * height },
 			},
 		],

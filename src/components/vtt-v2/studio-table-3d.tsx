@@ -349,6 +349,7 @@ function mountBoard(
 			duration: number;
 			curve?: THREE.CurvePath<THREE.Vector3>;
 			route?: readonly WallPoint[];
+			facing?: number;
 		}
 	>();
 	const effects = new THREE.Group();
@@ -626,8 +627,16 @@ function mountBoard(
 			const pose = tokens.get(id)?.position;
 			if (pose) {
 				const eased = THREE.MathUtils.smoothstep(progress, 0, 1);
+				const { x, z } = pose;
 				if (move.curve) pose.copy(move.curve.getPoint(eased));
 				else pose.lerpVectors(move.start, move.end, eased);
+				const miniature = appearance.get(id);
+				if (miniature) {
+					if (progress === 1 && move.facing !== undefined)
+						miniatures.setFacing(miniature, move.facing);
+					else if (Math.hypot(pose.x - x, pose.z - z) > 0.0001)
+						miniature.body.rotation.y = Math.atan2(pose.x - x, pose.z - z);
+				}
 			}
 			if (progress === 1) motion.delete(id);
 		}
@@ -941,7 +950,7 @@ function mountBoard(
 				if (!group) {
 					aimChanged = true;
 					shadowChanged = true;
-					const miniature = miniatures.create(token.id);
+					const miniature = miniatures.create(token.id, token.figure);
 					appearance.set(token.id, miniature);
 					group = miniature.group;
 					tokens.set(token.id, group);
@@ -975,6 +984,7 @@ function mountBoard(
 								duration: travel?.duration ?? 160,
 								curve: travel?.curve,
 								route: travel ? token.travelPath : undefined,
+								facing: token.facing,
 							});
 					}
 				}
@@ -1002,10 +1012,11 @@ function mountBoard(
 							animationTime,
 							wasMounted && !reducedMotion,
 						) || shadowChanged;
-					miniatures.setFinish(
-						miniature,
-						Boolean(token.id === "scout" || token.portrait),
-					);
+					if (
+						!motion.has(token.id) &&
+						miniatures.setFacing(miniature, token.facing)
+					)
+						shadowChanged = true;
 					// Mantém os aros acima das pedras do piso até nos tokens pequenos.
 					const markerHeight = Math.max(0.044, 0.073 / size);
 					miniature.selected.position.y = markerHeight;

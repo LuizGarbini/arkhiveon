@@ -22,6 +22,7 @@ import {
 	useState,
 } from "react";
 import { Button } from "@/components/ui/button";
+import { facingFromMove } from "@/lib/vtt/vision";
 import {
 	doorIconRadius,
 	hitTestDoorIcon,
@@ -304,7 +305,13 @@ export default function StudioTable({
 		setScene((current) => ({
 			...current,
 			tokens: current.tokens.map((entry) =>
-				entry.id === id ? { ...entry, point } : entry,
+				entry.id === id
+					? {
+							...entry,
+							point,
+							facing: facingFromMove(entry.point, point) ?? entry.facing,
+						}
+					: entry,
 			),
 		}));
 	}
