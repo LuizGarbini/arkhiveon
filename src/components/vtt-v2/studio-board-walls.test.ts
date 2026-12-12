@@ -122,6 +122,46 @@ it("gira apenas a folha da porta ao redor da extremidade do vão", () => {
 	mounted.dispose();
 });
 
+it("acrescenta pedra lavrada e ferragens à porta da cripta sem criar malhas extras", () => {
+	const wallDoor: VTTWall = { ...wall, kind: "door", x1: 1, x2: 2 };
+	const plain = new THREE.Scene();
+	const crypt = new THREE.Scene();
+	const plainWalls = mountStudioBoardWalls(plain, [wallDoor], project, 1);
+	const cryptWalls = mountStudioBoardWalls(
+		crypt,
+		[wallDoor],
+		project,
+		1,
+		false,
+		undefined,
+		true,
+	);
+
+	const meshes = (scene: THREE.Scene) => {
+		const parts: THREE.Mesh[] = [];
+		scene.traverse((object) => {
+			if (object instanceof THREE.Mesh) parts.push(object);
+		});
+		return parts;
+	};
+	const standard = meshes(plain);
+	const detailed = meshes(crypt);
+	expect(detailed.map(({ name }) => name)).toEqual(
+		standard.map(({ name }) => name),
+	);
+	for (const name of ["studio-door-arch", "studio-door-hardware"]) {
+		const vertices = (parts: THREE.Mesh[]) =>
+			parts.find((part) => part.name === name)?.geometry.attributes.position
+				.count ?? 0;
+		expect(vertices(detailed)).toBeGreaterThan(vertices(standard));
+	}
+	expect(cryptWalls.doors.get(wallDoor.id)?.position).toEqual(
+		plainWalls.doors.get(wallDoor.id)?.position,
+	);
+	plainWalls.dispose();
+	cryptWalls.dispose();
+});
+
 it("encontra o mesmo vão ao clicar na madeira antes e depois de abrir a porta", () => {
 	const scene = new THREE.Scene();
 	const wallDoor: VTTWall = { ...wall, kind: "door", x1: 1, x2: 2 };

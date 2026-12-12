@@ -31,7 +31,7 @@ function merge(parts: THREE.BufferGeometry[]) {
 	return geometry;
 }
 
-export function createStudioDoorGeometry() {
+export function createStudioDoorGeometry(crypt = false) {
 	function archTop(x: number) {
 		return archBase + archRise * Math.sqrt(Math.max(0, 1 - (x * 2) ** 2));
 	}
@@ -85,7 +85,25 @@ export function createStudioDoorGeometry() {
 			),
 		),
 	);
-	const frame = merge([...wedges, ...jambs]);
+	const carvings = crypt
+		? [
+				...[-1, 1].flatMap((side) => [
+					block(side * 0.555, 0.12, 0, 0.136, 0.046, 1.31),
+					block(side * 0.555, 0.728, 0, 0.142, 0.052, 1.27),
+				]),
+				extrude(
+					[
+						new THREE.Vector2(-0.079, 0.983),
+						new THREE.Vector2(0.079, 0.983),
+						new THREE.Vector2(0.117, 1.073),
+						new THREE.Vector2(0, 1.137),
+						new THREE.Vector2(-0.117, 1.073),
+					],
+					1.33,
+				),
+			]
+		: [];
+	const frame = merge([...wedges, ...jambs, ...carvings]);
 	const bands = [0.27, 0.68].map((y) => block(-0.01, y, 0, 0.95, 0.036, 0.62));
 	const handles = [-1, 1].flatMap((side) => {
 		const torus = new THREE.TorusGeometry(1, 0.21, 6, 12);
@@ -96,7 +114,20 @@ export function createStudioDoorGeometry() {
 		torus.dispose();
 		return [block(0.32, 0.49, side * 0.27, 0.09, 0.105, 0.091), ring];
 	});
-	return { core, planks, frame, hardware: merge([...bands, ...handles]) };
+	const braces = crypt
+		? [-1, 1].flatMap((side) => [
+				block(side * 0.235, 0.472, 0, 0.025, 0.678, 0.65),
+				...[0.27, 0.68].map((height) =>
+					block(side * 0.235, height, 0, 0.036, 0.047, 0.77),
+				),
+			])
+		: [];
+	return {
+		core,
+		planks,
+		frame,
+		hardware: merge([...bands, ...handles, ...braces]),
+	};
 }
 
 export function createStudioWindowGeometry() {

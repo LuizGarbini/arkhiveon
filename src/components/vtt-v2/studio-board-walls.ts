@@ -48,6 +48,7 @@ export function mountStudioBoardWalls(
 	cellSize: number,
 	rockWalls = false,
 	onMaterialReady?: () => void,
+	cryptDoors = false,
 ) {
 	const root = new THREE.Group();
 	scene.add(root);
@@ -67,7 +68,7 @@ export function mountStudioBoardWalls(
 		roughness: 1,
 	});
 	const oak = new THREE.MeshStandardMaterial({
-		color: "hsl(28, 39%, 43%)",
+		color: cryptDoors ? "hsl(26, 24%, 28%)" : "hsl(28, 39%, 43%)",
 		map: woodGrain,
 		bumpMap: woodGrain,
 		bumpScale: 0.023,
@@ -82,7 +83,7 @@ export function mountStudioBoardWalls(
 		roughness: 0.91,
 	});
 	const iron = new THREE.MeshStandardMaterial({
-		color: "hsl(37, 32%, 34%)",
+		color: cryptDoors ? "hsl(36, 38%, 42%)" : "hsl(37, 32%, 34%)",
 		metalness: 0.6,
 		roughness: 0.46,
 	});
@@ -234,7 +235,7 @@ export function mountStudioBoardWalls(
 		root.add(entrance);
 		const width = wall.length;
 		const height = wallHeight;
-		doorGeometry ??= createStudioDoorGeometry();
+		doorGeometry ??= createStudioDoorGeometry(cryptDoors);
 		const jamb = width * 0.0935;
 		const inset = width - 2 * jamb;
 		const leafHeight = height * 0.93;
@@ -276,7 +277,7 @@ export function mountStudioBoardWalls(
 			center: wall.center,
 			angle: wall.angle,
 			width,
-			height: leafHeight * 1.075,
+			height: leafHeight * (cryptDoors ? 1.137 : 1.075),
 			depth: wallDepth,
 			kind: "door",
 			applyHeight: (factor) => {

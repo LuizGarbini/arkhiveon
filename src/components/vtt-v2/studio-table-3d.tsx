@@ -362,6 +362,7 @@ function mountBoard(
 		table.cell * scale,
 		table.rockWalls,
 		() => renderLoop.invalidate(),
+		Boolean(table.cryptFloor),
 	);
 	const boardWalls = environment ?? genericWalls;
 	const pickDoor = createStudioDoorPicker(boardWalls.doors, table.walls);
