@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { mapRollResult } from "./feed-sync";
 import { watchLiveTableDice } from "./live-table-dice";
 import type { TableFeedEntry, TableRollResult } from "./roll-store";
 
@@ -123,18 +124,30 @@ describe("animação dos dados no feed da campanha", () => {
 		observer(snapshot([]), now);
 		author(snapshot([]), now);
 		const formula = "1d20+5";
-		const check = {
-			rollId: "attack",
+		const check = mapRollResult({
+			roll_id: "attack",
 			total: 17,
-			details: { formula, count: 1, faces: 20, modifier: 5, rolls: [12] },
-			attackCheck: { attackerId: "scout", targetId: "guardian" },
-		};
+			details: {
+				formula,
+				count: 1,
+				faces: 20,
+				modifier: 5,
+				rolls: [12],
+				attack_check: {
+					attacker_id: "scout",
+					target_id: "guardian",
+					projectile: true,
+				},
+			},
+		});
+		if (!check) throw new Error("Resultado público ausente");
 		const live = snapshot([entry("attack", { formula })], [check]);
 		expect(observer(live, now)[0]?.attackFeedback).toEqual({
 			sceneId: "scene",
 			attackerId: "scout",
 			targetId: "guardian",
 			outcome: "targeted",
+			projectile: true,
 		});
 		expect(author(live, now)[0]?.attackFeedback).toBeUndefined();
 		expect(observer(live, now)).toEqual([]);

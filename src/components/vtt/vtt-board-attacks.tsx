@@ -7,7 +7,10 @@ import { NumberDetail } from "@/components/character-sheet/view/number-detail";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import type { StudioAttackOutcome } from "@/components/vtt-v2/studio-attack-aim";
+import type {
+	StudioAttackFeedback,
+	StudioAttackOutcome,
+} from "@/components/vtt-v2/studio-attack-aim";
 import type { StudioToken } from "@/components/vtt-v2/studio-table-model";
 import {
 	DAMAGE_TYPE_LABELS,
@@ -102,7 +105,11 @@ type BoardAttackProps = {
 		onTargetChange: (id: string | null) => void;
 		onReviewTarget?: (id: string) => void;
 		onFrameTarget?: (id: string) => void;
-		onResolved?: (targetId: string, outcome: StudioAttackOutcome) => void;
+		onResolved?: (
+			targetId: string,
+			outcome: StudioAttackFeedback["outcome"],
+			projectile?: true,
+		) => void;
 	};
 };
 
@@ -210,6 +217,12 @@ function BoardAttackPanel({
 	) {
 		if (pending.current || useRollStore.getState().status === "loading") return;
 		const damage = kind !== "attack";
+		const projectile =
+			!damage &&
+			weaponId &&
+			attacks.some(({ attack, ranged }) => attack.itemId === weaponId && ranged)
+				? (true as const)
+				: undefined;
 		const board = useVTTStore.getState();
 		const live = board.tokens.find((item) => item.id === token.id);
 		if (
@@ -318,8 +331,11 @@ function BoardAttackPanel({
 							: assessed
 								? "hit"
 								: undefined;
-				if (outcome && (!sharedAttack || (natural !== 1 && natural !== 20)))
-					targeting?.onResolved?.(liveTarget.id, outcome);
+				if (!sharedAttack || (natural !== 1 && natural !== 20)) {
+					const feedback = outcome ?? (projectile ? "targeted" : undefined);
+					if (feedback)
+						targeting?.onResolved?.(liveTarget.id, feedback, projectile);
+				}
 			}
 			setResult({
 				defense: assessed,
@@ -422,6 +438,7 @@ function BoardAttackPanel({
 								sceneId: scene.id,
 								attackerId: live.id,
 								targetId: liveTarget.id,
+								...(projectile && { projectile }),
 							},
 						}
 					: {}),

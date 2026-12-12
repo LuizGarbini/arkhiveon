@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { showToast } from "@/components/ui/toast";
 import type { StudioArea } from "@/components/vtt-v2/studio-areas";
-import type { StudioAttackOutcome } from "@/components/vtt-v2/studio-attack-aim";
+import type { StudioAttackFeedback } from "@/components/vtt-v2/studio-attack-aim";
 import type { StudioCameraMode } from "@/components/vtt-v2/studio-camera-angle";
 import { studioPaintedFogCoverage } from "@/components/vtt-v2/studio-fog-mask";
 import type { StudioMovePreview } from "@/components/vtt-v2/studio-move-preview";
@@ -653,6 +653,26 @@ export function VTTScene3D({
 						),
 				}
 			: undefined;
+	const feedbackAttacker =
+		attackFeedback &&
+		displayTokens.find(({ id }) => id === attackFeedback.attackerId);
+	const feedbackTarget =
+		attackFeedback &&
+		displayTokens.find(({ id }) => id === attackFeedback.targetId);
+	const visibleAttackFeedback =
+		!previewing &&
+		attackFeedback &&
+		feedbackAttacker &&
+		feedbackTarget &&
+		(!attackFeedback.projectile ||
+			(wallsReady &&
+				!layout?.walls?.some(
+					(wall) =>
+						blocksSight(wall) &&
+						wallBlocksRay(feedbackAttacker.point, feedbackTarget.point, wall),
+				)))
+			? attackFeedback
+			: null;
 	const targetDistance =
 		markedTarget && active
 			? measureAttackDistance(active, markedTarget, scene, diagonalRule)
@@ -1133,7 +1153,11 @@ export function VTTScene3D({
 		});
 	}
 
-	function showAttackFeedback(targetId: string, outcome: StudioAttackOutcome) {
+	function showAttackFeedback(
+		targetId: string,
+		outcome: StudioAttackFeedback["outcome"],
+		projectile?: true,
+	) {
 		const board = useVTTStore.getState();
 		const attacker = board.tokens.find(({ id }) => id === activeToken?.id);
 		const defender = board.tokens.find(({ id }) => id === targetId);
@@ -1156,6 +1180,7 @@ export function VTTScene3D({
 			attackerId: attacker.id,
 			targetId,
 			outcome,
+			...(projectile && { projectile }),
 		});
 	}
 
@@ -1659,14 +1684,7 @@ export function VTTScene3D({
 					selected={previewing ? "" : selection}
 					turnTokenId={turnTokenId}
 					attackAim={attackAim}
-					attackFeedback={
-						!previewing &&
-						attackFeedback &&
-						displayTokens.some(({ id }) => id === attackFeedback.attackerId) &&
-						displayTokens.some(({ id }) => id === attackFeedback.targetId)
-							? attackFeedback
-							: null
-					}
+					attackFeedback={visibleAttackFeedback}
 					areaTargetIds={areaTargetIds}
 					areaImpact={areaImpact?.sceneId === scene.id ? areaImpact : null}
 					focusTurn={

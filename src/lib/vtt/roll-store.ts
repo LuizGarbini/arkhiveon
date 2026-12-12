@@ -36,7 +36,7 @@ export interface TableRollResult {
 	total: number;
 	details: TableRollDetails;
 	attackDamage?: { targetId: string; applied: boolean };
-	attackCheck?: { attackerId: string; targetId: string };
+	attackCheck?: { attackerId: string; targetId: string; projectile?: true };
 }
 
 export type FeedStatus = "idle" | "loading" | "ready" | "error" | "unavailable";

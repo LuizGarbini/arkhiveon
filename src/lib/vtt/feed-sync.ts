@@ -109,6 +109,7 @@ export function mapRollResult(value: unknown): TableRollResult | null {
 				attackCheck: {
 					attackerId: check.attacker_id,
 					targetId: check.target_id,
+					...(check.projectile === true && { projectile: true as const }),
 				},
 			}),
 		...(typeof attack?.target_id === "string" && {
@@ -382,7 +383,12 @@ export async function rollOnTable(input: {
 	/** Rótulo do cartão no chat ("Força", "Ataque"); até 80 caracteres. */
 	label?: string | null;
 	targetedDamage?: { sceneId: string; attackerId: string; targetId: string };
-	targetedAttack?: { sceneId: string; attackerId: string; targetId: string };
+	targetedAttack?: {
+		sceneId: string;
+		attackerId: string;
+		targetId: string;
+		projectile?: true;
+	};
 }): Promise<
 	| {
 			ok: true;
@@ -415,17 +421,28 @@ export async function rollOnTable(input: {
 	};
 	const targeted = input.targetedDamage ?? input.targetedAttack;
 	let sharedAttack = Boolean(input.targetedAttack && !input.targetedDamage);
-	let { data, error } = targeted
+	const targetedArgs = targeted && {
+		...args,
+		p_scene_id: targeted.sceneId,
+		p_attacker_id: targeted.attackerId,
+		p_target_id: targeted.targetId,
+	};
+	const projectile = sharedAttack && input.targetedAttack?.projectile;
+	let { data, error } = targetedArgs
 		? await client.rpc(
 				sharedAttack ? "roll_vtt_targeted_attack" : "roll_vtt_targeted_damage",
 				{
-					...args,
-					p_scene_id: targeted.sceneId,
-					p_attacker_id: targeted.attackerId,
-					p_target_id: targeted.targetId,
+					...targetedArgs,
+					...(projectile && { p_projectile: projectile }),
 				},
 			)
 		: await client.rpc("roll_dice", args);
+	if (projectile && targetedArgs && error?.code === "PGRST202") {
+		({ data, error } = await client.rpc(
+			"roll_vtt_targeted_attack",
+			targetedArgs,
+		));
+	}
 	if (sharedAttack && error?.code === "PGRST202") {
 		sharedAttack = false;
 		({ data, error } = await client.rpc("roll_dice", args));

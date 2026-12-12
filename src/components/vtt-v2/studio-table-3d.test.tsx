@@ -467,6 +467,71 @@ it.each([false, true])(
 	},
 );
 
+it.each(["hit", "miss", "targeted", "fog", "reduced"] as const)(
+	"mostra o trajeto de um ataque à distância antes do resultado (%s)",
+	(scenario) => {
+		const started = 1_000;
+		vi.spyOn(performance, "now").mockReturnValue(started);
+		vi.stubGlobal("matchMedia", (query: string) => ({
+			matches:
+				scenario === "reduced" && query === "(prefers-reduced-motion: reduce)",
+		}));
+		vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(480);
+		vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(320);
+		const attacker = {
+			id: "scout",
+			name: "Batedora",
+			point: { x: 165, y: 160 },
+		};
+		const target = {
+			id: "guard",
+			name: "Sentinela",
+			point: { x: 305, y: 160 },
+		};
+		const props = {
+			scene: { ...scene, tokens: [attacker, target] },
+			cue: null,
+			selected: "",
+			fog:
+				scenario === "fog"
+					? { paths: [], exploration: false, visible: [], remembered: [] }
+					: undefined,
+		};
+		if (scenario === "fog") fogCoverage.mockImplementation(({ x }) => x > 304);
+		const view = render(<StudioTable3D {...props} />);
+		view.rerender(
+			<StudioTable3D
+				{...props}
+				attackFeedback={{
+					attackerId: attacker.id,
+					targetId: target.id,
+					outcome:
+						scenario === "hit" || scenario === "miss" ? scenario : "targeted",
+					projectile: true,
+					started,
+				}}
+			/>,
+		);
+
+		act(() => graphics.frame?.(started + 82));
+		act(() => graphics.frame?.(started + 105));
+		const bolt = graphics.scene?.getObjectByName("studio-attack-projectile");
+		const canAnimate = scenario !== "fog" && scenario !== "reduced";
+		expect(bolt?.visible ?? false).toBe(canAnimate);
+		const launchX = bolt?.position.x ?? 0;
+		expect(graphics.scene?.getObjectByName("token-hit")).toBeUndefined();
+
+		act(() => graphics.frame?.(started + 130));
+		if (canAnimate) expect(bolt?.position.x).toBeGreaterThan(launchX);
+
+		act(() => graphics.frame?.(started + 272));
+		expect(bolt?.visible ?? false).toBe(false);
+		expect(Boolean(graphics.scene?.getObjectByName("token-hit"))).toBe(
+			scenario === "hit" || scenario === "miss",
+		);
+	},
+);
+
 it.each([false, true])(
 	"anima os membros da miniatura somente quando há movimento e a preferência permite (%s)",
 	(reduced) => {

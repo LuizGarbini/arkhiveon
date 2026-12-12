@@ -32,6 +32,7 @@ import {
 	type StudioAttackAim,
 	type StudioAttackFeedback,
 } from "./studio-attack-aim";
+import { mountStudioAttackProjectile } from "./studio-attack-projectile";
 import { mountStudioBoardWalls } from "./studio-board-walls";
 import { mountStudioBoats } from "./studio-boats";
 import { mountStudioBridges } from "./studio-bridges";
@@ -269,6 +270,7 @@ function mountBoard(
 	const attackImpacts = mountStudioTokenHit();
 	const statuses = mountStudioTokenStatus();
 	const attackAim = mountStudioAttackAim(scene, table.cell * scale);
+	const projectile = mountStudioAttackProjectile(scene, table.cell * scale);
 	const turnLabel = mountStudioTurnLabel(host, scene);
 	const movePreview = mountStudioMovePreview(
 		scene,
@@ -535,6 +537,16 @@ function mountBoard(
 		  }
 		| undefined;
 
+	let flight:
+		| {
+				feedback: StudioAttackFeedback;
+				attacker: THREE.Group;
+				target: THREE.Group;
+				started: number;
+				duration: number;
+		  }
+		| undefined;
+
 	function canShowAttack(
 		feedback: StudioAttackFeedback,
 		attacker: THREE.Group,
@@ -564,6 +576,42 @@ function mountBoard(
 			attacker,
 			canShow: () => canShowAttack(feedback, attacker, target),
 		});
+	}
+
+	function releaseAttack(
+		feedback: StudioAttackFeedback,
+		attacker: THREE.Group,
+		target: THREE.Group,
+		time: number,
+	) {
+		if (!feedback.projectile) {
+			playAttackImpact(feedback, attacker, target, time);
+			return;
+		}
+		flight = {
+			feedback,
+			attacker,
+			target,
+			started: time,
+			duration: projectile.launch(attacker, target, feedback.outcome),
+		};
+	}
+
+	function tickProjectile(time: number) {
+		if (!flight) return;
+		const { feedback, attacker, target, started, duration } = flight;
+		const elapsed = time - started;
+		if (!canShowAttack(feedback, attacker, target)) {
+			flight = undefined;
+			projectile.hide();
+		} else if (elapsed >= duration) {
+			flight = undefined;
+			projectile.hide();
+			if (elapsed < duration + STUDIO_TOKEN_HIT_MS)
+				playAttackImpact(feedback, attacker, target, time);
+		} else {
+			projectile.paint(Math.max(0, elapsed / duration), turnPointCovered);
+		}
 	}
 
 	function stopAttackMotion() {
@@ -597,7 +645,7 @@ function mountBoard(
 			Math.hypot(dx, dz) < 0.0001 ||
 			!insideCamera(attackLabelPoint.copy(attacker.position).project(camera))
 		) {
-			playAttackImpact(feedback, attacker, target, time);
+			releaseAttack(feedback, attacker, target, time);
 			return;
 		}
 
@@ -632,7 +680,7 @@ function mountBoard(
 		const walking = motion.has(feedback.attackerId);
 		if (!pose.released && (elapsed >= ATTACK_RELEASE_MS || walking)) {
 			pose.released = true;
-			playAttackImpact(feedback, attacker, target, time);
+			releaseAttack(feedback, attacker, target, time);
 		}
 		if (elapsed >= ATTACK_MOTION_MS || walking) {
 			stopAttackMotion();
@@ -679,11 +727,13 @@ function mountBoard(
 		attackLabelPoint.y += token.scale.y * 1.85;
 		attackLabelPoint.project(camera);
 		const onScreen = insideCamera(attackLabelPoint);
-		const windingUp =
+		const attackInProgress =
 			pendingAttackImpact === feedback ||
+			flight?.feedback === feedback ||
 			(attackMotion?.feedback === feedback && !attackMotion.released);
-		label.style.visibility = onScreen && !windingUp ? "visible" : "hidden";
-		if (onScreen && feedback.outcome === "targeted") {
+		label.style.visibility =
+			onScreen && !attackInProgress ? "visible" : "hidden";
+		if (onScreen && !attackInProgress && feedback.outcome === "targeted") {
 			const marker = appearance.get(feedback.targetId)?.target;
 			if (marker) {
 				marker.visible = true;
@@ -937,6 +987,7 @@ function mountBoard(
 				)
 					beginAttackMotion(feedback, time);
 			}
+			tickProjectile(time);
 			attackImpacts.tick(time);
 		}
 		paint();
@@ -950,6 +1001,7 @@ function mountBoard(
 			areaImpacts.animating ||
 			attackImpacts.animating ||
 			attackMotion ||
+			flight ||
 			miniatures.animating ||
 			swinging.size ||
 			furniture?.animating ||
@@ -1401,7 +1453,7 @@ function mountBoard(
 			!reducedMotion &&
 			visible &&
 			newAttack &&
-			feedback.outcome !== "targeted"
+			(feedback.outcome !== "targeted" || feedback.projectile)
 		) {
 			// O efeito tem sua duração inteira depois que a câmera aproxima o alvo.
 			if (framedAttack && cameraPan.active) pendingAttackImpact = feedback;
@@ -1989,6 +2041,7 @@ function mountBoard(
 			vitals.dispose();
 			areaImpacts.dispose();
 			attackImpacts.dispose();
+			projectile.dispose();
 			statuses.dispose();
 			turnLabel?.dispose();
 			movePreview.dispose();

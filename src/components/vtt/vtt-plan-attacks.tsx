@@ -209,11 +209,12 @@ export function VTTPlanAttacks({
 							onPickOnBoard: () => setPhase("map"),
 							onTargetChange: setTargetId,
 							onFrameTarget: frameTarget,
-							onResolved: (id, outcome) =>
+							onResolved: (id, outcome, projectile) =>
 								useVTTStore.getState().showAttackFeedback(scene.id, {
 									attackerId: attacker.id,
 									targetId: id,
 									outcome,
+									...(projectile && { projectile }),
 								}),
 						}}
 					/>

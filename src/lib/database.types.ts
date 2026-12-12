@@ -2365,6 +2365,7 @@ export type Database = {
 					p_label: string | null;
 					p_secret: boolean;
 					p_character_id?: string | null;
+					p_projectile?: boolean;
 				};
 				Returns: Json;
 			};

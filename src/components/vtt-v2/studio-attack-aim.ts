@@ -12,6 +12,7 @@ export type StudioAttackFeedback = {
 	attackerId: string;
 	targetId: string;
 	outcome: StudioAttackOutcome | "targeted";
+	projectile?: true;
 	started: number;
 };
 
