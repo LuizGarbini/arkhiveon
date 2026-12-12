@@ -6,6 +6,14 @@ export type StudioAttackAim = {
 	obstructed: boolean;
 };
 
+export type StudioAttackOutcome = "hit" | "miss" | "critical";
+
+export type StudioAttackFeedback = {
+	targetId: string;
+	outcome: StudioAttackOutcome;
+	started: number;
+};
+
 export function mountStudioAttackAim(scene: THREE.Scene, cell: number) {
 	const geometry = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true);
 	const material = new THREE.ShaderMaterial({

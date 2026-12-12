@@ -9,7 +9,10 @@ import {
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { StudioArea } from "@/components/vtt-v2/studio-areas";
-import type { StudioAttackAim } from "@/components/vtt-v2/studio-attack-aim";
+import type {
+	StudioAttackAim,
+	StudioAttackFeedback,
+} from "@/components/vtt-v2/studio-attack-aim";
 import type { StudioMovePreview } from "@/components/vtt-v2/studio-move-preview";
 import type { StudioRuler } from "@/components/vtt-v2/studio-rulers";
 import type { StudioCameraControls } from "@/components/vtt-v2/studio-table-3d";
@@ -61,6 +64,7 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 		rulers,
 		onMeasurePointer,
 		attackAim,
+		attackFeedback,
 		areaTargetIds,
 		movePreview,
 	}: {
@@ -76,6 +80,7 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 		rulers?: readonly StudioRuler[];
 		onMeasurePointer?: StudioRulerPointer;
 		attackAim?: StudioAttackAim;
+		attackFeedback?: StudioAttackFeedback;
 		movePreview?: StudioMovePreview | null;
 		areaTargetIds?: ReadonlySet<string>;
 	}) => (
@@ -117,6 +122,10 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 			)}
 			<output data-testid="move-overflow">
 				{movePreview?.overflow ? "excede" : ""}
+			</output>
+			<output data-testid="attack-feedback">
+				{attackFeedback &&
+					`${attackFeedback.targetId}:${attackFeedback.outcome}`}
 			</output>
 			<output data-testid="attack-aim">
 				{attackAim &&
@@ -857,7 +866,52 @@ it("liga atacante e alvo no tabuleiro e atualiza a mira quando a porta abre", as
 				.hasAttribute("disabled"),
 		).toBe(false);
 
-		act(() => useVTTStore.setState({ walls: [{ ...door, isOpen: true }] }));
+		const rollSpell = screen.getByRole("button", {
+			name: "Ataque de magia +5",
+		});
+		const rng = vi.spyOn(Math, "random").mockReturnValue(0.99);
+		try {
+			fireEvent.click(rollSpell);
+			expect(screen.getByTestId("attack-feedback").textContent).toBe("");
+
+			act(() => useVTTStore.setState({ walls: [{ ...door, isOpen: true }] }));
+			fireEvent.click(rollSpell);
+			expect(screen.getByTestId("attack-feedback").textContent).toBe(
+				"visitor:critical",
+			);
+
+			rng.mockReturnValue(0);
+			fireEvent.click(rollSpell);
+			expect(screen.getByTestId("attack-feedback").textContent).toBe(
+				"visitor:miss",
+			);
+			act(() => {
+				const { characters: sheets } = useRPGStore.getState();
+				useRPGStore.setState({
+					characters: [
+						...sheets,
+						{
+							...characterDefaults,
+							id: "visitor-sheet",
+							createdAt: 0,
+							characterName: "Visitante",
+							system: "dnd5e",
+							inventoryList: [],
+						},
+					],
+				});
+				useVTTStore
+					.getState()
+					.updateToken(visitor.id, { characterId: "visitor-sheet" });
+			});
+			rng.mockReturnValue(0.65);
+			fireEvent.click(rollSpell);
+			expect(screen.getByTestId("attack-feedback").textContent).toBe(
+				"visitor:hit",
+			);
+		} finally {
+			rng.mockRestore();
+		}
 		expect(screen.queryByText(obstruction)).toBeNull();
 		expect(screen.getByTestId("attack-aim").textContent).toBe(
 			"hero:visitor:false",
@@ -873,6 +927,7 @@ it("liga atacante e alvo no tabuleiro e atualiza a mira quando a porta abre", as
 
 		act(() => useVTTStore.setState({ tokens: [attacker] }));
 		expect(screen.getByTestId("attack-aim").textContent).toBe("");
+		expect(screen.getByTestId("attack-feedback").textContent).toBe("");
 	} finally {
 		cleanup();
 		useRPGStore.setState({ characters });

@@ -17,6 +17,10 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { showToast } from "@/components/ui/toast";
 import type { StudioArea } from "@/components/vtt-v2/studio-areas";
+import type {
+	StudioAttackFeedback,
+	StudioAttackOutcome,
+} from "@/components/vtt-v2/studio-attack-aim";
 import type { StudioCameraMode } from "@/components/vtt-v2/studio-camera-angle";
 import { studioPaintedFogCoverage } from "@/components/vtt-v2/studio-fog-mask";
 import type { StudioMovePreview } from "@/components/vtt-v2/studio-move-preview";
@@ -293,6 +297,19 @@ export function VTTScene3D({
 		targetId: string | null;
 		phase: "panel" | "map";
 	} | null>(null);
+	const [attackFeedback, setAttackFeedback] =
+		useState<StudioAttackFeedback | null>(null);
+	useEffect(() => {
+		if (!attackFeedback) return;
+		const timer = window.setTimeout(
+			() =>
+				setAttackFeedback((current) =>
+					current === attackFeedback ? null : current,
+				),
+			1900,
+		);
+		return () => window.clearTimeout(timer);
+	}, [attackFeedback]);
 	const [origin, setOrigin] = useState<WallPoint | null>(null);
 	const [aim, setAim] = useState<WallPoint | null>(null);
 	const [target, setTarget] = useState<WallPoint | null>(null);
@@ -1091,6 +1108,28 @@ export function VTTScene3D({
 		});
 	}
 
+	function showAttackFeedback(targetId: string, outcome: StudioAttackOutcome) {
+		const board = useVTTStore.getState();
+		const attacker = board.tokens.find(({ id }) => id === activeToken?.id);
+		const defender = board.tokens.find(({ id }) => id === targetId);
+		if (
+			board.activeSceneId !== scene.id ||
+			board.activeTool !== "select" ||
+			!attacker ||
+			!defender ||
+			board.selectedTokenIds[0] !== attacker.id ||
+			defender.sceneId !== scene.id ||
+			board.walls.some(
+				(wall) =>
+					wall.sceneId === scene.id &&
+					blocksSight(wall) &&
+					wallBlocksRay(attacker, defender, wall),
+			)
+		)
+			return;
+		setAttackFeedback({ targetId, outcome, started: performance.now() });
+	}
+
 	function locateBoardToken(id: string) {
 		const token = displayTokens.find((item) => item.id === id);
 		if (!token || previewing) return;
@@ -1561,6 +1600,12 @@ export function VTTScene3D({
 					selected={previewing ? "" : selection}
 					turnTokenId={turnTokenId}
 					attackAim={attackAim}
+					attackFeedback={
+						!previewing &&
+						displayTokens.some(({ id }) => id === attackFeedback?.targetId)
+							? attackFeedback
+							: null
+					}
 					areaTargetIds={areaTargetIds}
 					areaImpact={areaImpact?.sceneId === scene.id ? areaImpact : null}
 					focusTurn={
@@ -1953,6 +1998,7 @@ export function VTTScene3D({
 									candidates: attackTargets,
 									targetDistance,
 									obstructed: attackAim?.obstructed,
+									onResolved: showAttackFeedback,
 									onFrameTarget: cameraRef
 										? (id) => cameraRef.current?.focusTokens(activeToken.id, id)
 										: undefined,

@@ -6,6 +6,7 @@ import {
 import { NumberDetail } from "@/components/character-sheet/view/number-detail";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
+import type { StudioAttackOutcome } from "@/components/vtt-v2/studio-attack-aim";
 import type { StudioToken } from "@/components/vtt-v2/studio-table-model";
 import {
 	DAMAGE_TYPE_LABELS,
@@ -94,6 +95,7 @@ type BoardAttackProps = {
 		onTargetChange: (id: string | null) => void;
 		onReviewTarget?: (id: string) => void;
 		onFrameTarget?: (id: string) => void;
+		onResolved?: (targetId: string, outcome: StudioAttackOutcome) => void;
 	};
 };
 
@@ -268,6 +270,17 @@ function BoardAttackPanel({
 											: "Acertou pela CA",
 						}
 					: undefined;
+			if (liveTarget && natural !== undefined && !targeting?.obstructed) {
+				const outcome =
+					natural === 20
+						? "critical"
+						: natural === 1 || (assessed && total < armorClass)
+							? "miss"
+							: assessed
+								? "hit"
+								: undefined;
+				if (outcome) targeting?.onResolved?.(liveTarget.id, outcome);
+			}
 			setResult({
 				defense: assessed,
 				attack:

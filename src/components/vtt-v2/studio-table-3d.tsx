@@ -29,6 +29,7 @@ import { mountStudioAtmosphere } from "./studio-atmosphere";
 import {
 	mountStudioAttackAim,
 	type StudioAttackAim,
+	type StudioAttackFeedback,
 } from "./studio-attack-aim";
 import { mountStudioBoardWalls } from "./studio-board-walls";
 import { mountStudioBoats } from "./studio-boats";
@@ -122,6 +123,7 @@ type BoardState = {
 	ambientLight?: LightLevel;
 	turnTokenId?: string | null;
 	attackAim?: StudioAttackAim;
+	attackFeedback?: StudioAttackFeedback | null;
 	areaTargetIds?: ReadonlySet<string>;
 	areaImpact?: (AreaImpact & { startedAt: number }) | null;
 	focusTurn?: { key: string; tokenId: string };
@@ -155,6 +157,7 @@ function mountBoard(
 	fail: () => void,
 	cameraPose: { current: CameraPose | null },
 	discoveryButtons: ReadonlyMap<string, HTMLDivElement>,
+	attackLabel: { readonly current: HTMLDivElement | null },
 	marqueeBox: HTMLDivElement,
 	initialGraphics: StudioGraphicsMode,
 	initialFocus?: WallPoint,
@@ -496,6 +499,25 @@ function mountBoard(
 		}
 		return turnCovered;
 	}
+	const attackLabelPoint = new THREE.Vector3();
+	function paintAttackFeedback() {
+		const label = attackLabel.current;
+		if (!label || !current?.attackFeedback) return;
+		const token = tokens.get(current.attackFeedback.targetId);
+		if (!token?.visible || turnPointCovered(token.position)) {
+			label.style.visibility = "hidden";
+			return;
+		}
+		attackLabelPoint.copy(token.position);
+		attackLabelPoint.y += token.scale.y * 1.85;
+		attackLabelPoint.project(camera);
+		label.style.visibility = insideCamera(attackLabelPoint)
+			? "visible"
+			: "hidden";
+		label.style.left = `clamp(3.5rem, ${(attackLabelPoint.x + 1) * 50}%, calc(100% - 3.5rem))`;
+		label.style.top = `clamp(2.5rem, ${(1 - attackLabelPoint.y) * 50}%, 100%)`;
+	}
+
 	function paint() {
 		if (!disposed && current) {
 			windowLight?.paint();
@@ -517,6 +539,7 @@ function mountBoard(
 			pings.paint();
 			rulers.paint();
 			paintDiscoveryMarkers();
+			paintAttackFeedback();
 		}
 	}
 	const towardCamera = new THREE.Vector3();
@@ -1195,6 +1218,7 @@ function mountBoard(
 			tokenAppearanceChanged ||
 			state.attackAim?.attackerId !== previous?.attackAim?.attackerId ||
 			state.attackAim?.obstructed !== previous?.attackAim?.obstructed ||
+			state.attackFeedback !== previous?.attackFeedback ||
 			discoveryPoseChanged ||
 			chestStateChanged ||
 			state.cue !== oldCue ||
@@ -1683,6 +1707,7 @@ export default function StudioTable3D(state: BoardState) {
 	const host = useRef<HTMLDivElement>(null);
 	const marquee = useRef<HTMLDivElement>(null);
 	const discoveryButtons = useRef(new Map<string, HTMLDivElement>());
+	const attackLabel = useRef<HTMLDivElement>(null);
 	const board = useRef<ReturnType<typeof mountBoard> | null>(null);
 	const cameraPose = useRef<CameraPose | null>(null);
 	const [failed, setFailed] = useState(false);
@@ -1761,6 +1786,7 @@ export default function StudioTable3D(state: BoardState) {
 				() => setFailed(true),
 				cameraPose,
 				discoveryButtons.current,
+				attackLabel,
 				marquee.current,
 				latestGraphics.current,
 				latestState.current.initialFocus,
@@ -1864,6 +1890,29 @@ export default function StudioTable3D(state: BoardState) {
 					</Button>
 					<VTTGraphicsMenu />
 				</fieldset>
+			)}
+			{state.attackFeedback && (
+				<div
+					ref={attackLabel}
+					key={state.attackFeedback.started}
+					aria-hidden="true"
+					className="invisible pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-full"
+				>
+					<span
+						className={cn(
+							"block whitespace-nowrap rounded-md border bg-background/95 px-2.5 py-1 text-sm font-semibold shadow-lg motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-1 motion-safe:duration-150",
+							state.attackFeedback.outcome === "critical"
+								? "border-primary text-primary"
+								: "border-border/70 text-foreground",
+						)}
+					>
+						{
+							{ hit: "Acertou", miss: "Errou", critical: "Crítico" }[
+								state.attackFeedback.outcome
+							]
+						}
+					</span>
+				</div>
 			)}
 			{state.discoveries?.map((discovery) => (
 				<div
