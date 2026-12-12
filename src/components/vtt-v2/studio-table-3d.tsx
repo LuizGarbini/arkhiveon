@@ -620,7 +620,8 @@ function mountBoard(
 				camera.matrixWorldInverse,
 			),
 		);
-		sceneLights.setView(animationView);
+		if (sceneLights.setView(animationView))
+			renderer.shadowMap.needsUpdate = true;
 		hearths?.setView(animationView);
 		water?.setView(animationView);
 		boats?.setView(animationView);
@@ -1483,6 +1484,7 @@ function mountBoard(
 	controls.addEventListener("start", takeCamera);
 	renderer.domElement.addEventListener("webglcontextlost", fail);
 	resize();
+	updateAnimationView();
 	const cameraControls: StudioCameraControls = {
 		zoomBy(factor) {
 			takeCamera();

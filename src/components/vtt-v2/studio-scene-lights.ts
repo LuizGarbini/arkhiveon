@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { VTTLightSource } from "@/lib/vtt/light-zones";
-import type { VTTWall, WallPoint } from "@/lib/vtt/walls";
+import { blockingWalls, type VTTWall, type WallPoint } from "@/lib/vtt/walls";
 import { glowTexture } from "./harbor-materials";
 import {
 	clipStudioLightPool,
@@ -53,6 +53,7 @@ export function mountStudioSceneLights(
 	});
 	const keyLight = new THREE.PointLight(torchColor, 0, 0, 2);
 	keyLight.castShadow = true;
+	keyLight.visible = false;
 	keyLight.shadow.mapSize.set(256, 256);
 	keyLight.shadow.normalBias = 0.033;
 	keyLight.shadow.bias = -0.003;
@@ -137,6 +138,7 @@ export function mountStudioSceneLights(
 		root.add(floor);
 		return {
 			source,
+			floorDirty: true,
 			support,
 			flame,
 			floor,
@@ -149,15 +151,70 @@ export function mountStudioSceneLights(
 		};
 	}
 	const entries = new Map<string, ReturnType<typeof makeFixture>>();
-	let focused: ReturnType<typeof makeFixture> | undefined;
+	type Fixture = ReturnType<typeof makeFixture>;
+	let focused: Fixture | undefined;
 	let view: THREE.Frustum | undefined;
-	let animated: ReturnType<typeof makeFixture>[] = [];
-	function syncVisibleFlames() {
-		animated = [];
-		for (const entry of entries.values()) {
-			if (entry.flame && (!view || view.intersectsSphere(entry.effectBounds)))
-				animated.push(entry);
+	let animated: Fixture[] = [];
+	let blockers: readonly VTTWall[] = [];
+
+	function blockerChanges(walls: readonly VTTWall[]) {
+		const previous = new Map(blockers.map((wall) => [wall.id, wall]));
+		const changed: VTTWall[] = [];
+		blockers = blockingWalls(walls);
+		for (const wall of blockers) {
+			const before = previous.get(wall.id);
+			previous.delete(wall.id);
+			if (
+				before &&
+				before.x1 === wall.x1 &&
+				before.y1 === wall.y1 &&
+				before.x2 === wall.x2 &&
+				before.y2 === wall.y2
+			)
+				continue;
+			if (before) changed.push(before);
+			changed.push(wall);
 		}
+		changed.push(...previous.values());
+		return changed;
+	}
+
+	function syncVisibleLights() {
+		animated = [];
+		let strongest: Fixture | undefined;
+		for (const entry of entries.values()) {
+			const visible = !view || view.intersectsSphere(entry.effectBounds);
+			entry.support.visible = visible;
+			entry.floor.visible = visible && entry.base > 0;
+			if (!entry.floor.visible) continue;
+			if (entry.floorDirty) {
+				clipStudioLightPool(
+					entry.floor,
+					entry.source,
+					blockers,
+					bounds,
+					project,
+				);
+				entry.floorDirty = false;
+			}
+			if (entry.flame) animated.push(entry);
+			if (
+				!strongest ||
+				entry.maxRadius * entry.base > strongest.maxRadius * strongest.base
+			)
+				strongest = entry;
+		}
+		if (strongest === focused) return false;
+		focused = strongest;
+		keyLight.visible = Boolean(focused);
+		if (focused) {
+			keyLight.color.copy(focused.color);
+			keyLight.distance = focused.maxRadius;
+			keyLight.intensity =
+				focused.base * Math.min(18, 2 + focused.maxRadius * 1.65);
+			syncMounts();
+		}
+		return true;
 	}
 
 	function remove(id: string) {
@@ -169,13 +226,6 @@ export function mountStudioSceneLights(
 		entry.floor.geometry.dispose();
 		entry.floor.material.dispose();
 		entries.delete(id);
-	}
-	function relightFloor(
-		entry: ReturnType<typeof makeFixture>,
-		walls: readonly VTTWall[],
-	) {
-		if (!entry.base) return;
-		clipStudioLightPool(entry.floor, entry.source, walls, bounds, project);
 	}
 
 	function syncMounts() {
@@ -195,44 +245,36 @@ export function mountStudioSceneLights(
 		syncMounts,
 		setView(frustum: THREE.Frustum) {
 			view = frustum;
-			syncVisibleFlames();
+			return syncVisibleLights();
 		},
 		update(
 			sources: readonly VTTLightSource[],
 			walls: readonly VTTWall[],
 			wallsChanged: boolean,
 		) {
+			const changed = wallsChanged ? blockerChanges(walls) : [];
 			const live = new Set(sources.map(({ id }) => id));
 			for (const id of entries.keys()) if (!live.has(id)) remove(id);
 			for (const source of sources) {
 				const existing = entries.get(source.id);
-				if (existing?.source === source) {
-					if (wallsChanged) relightFloor(existing, walls);
+				if (existing?.source !== source) {
+					remove(source.id);
+					entries.set(source.id, makeFixture(source));
 					continue;
 				}
-				remove(source.id);
-				const entry = makeFixture(source);
-				entries.set(source.id, entry);
-				relightFloor(entry, walls);
+
+				// Only blocker changes within the footprint can affect these rays.
+				const { x, y, radius } = source;
+				existing.floorDirty ||= changed.some(
+					(wall) =>
+						Math.max(wall.x1, wall.x2) >= x - radius &&
+						Math.min(wall.x1, wall.x2) <= x + radius &&
+						Math.max(wall.y1, wall.y2) >= y - radius &&
+						Math.min(wall.y1, wall.y2) <= y + radius,
+				);
 			}
-			const fixtures = [...entries.values()];
-			syncVisibleFlames();
-			// Preserve o mesmo emissor de sombras ao acender ou apagar uma fonte.
-			focused = fixtures.reduce<typeof focused>(
-				(strongest, entry) =>
-					!strongest || entry.maxRadius > strongest.maxRadius
-						? entry
-						: strongest,
-				undefined,
-			);
-			keyLight.visible = Boolean(focused?.base);
+			syncVisibleLights();
 			syncMounts();
-			if (focused) {
-				keyLight.color.copy(focused.color);
-				keyLight.distance = focused.maxRadius;
-				keyLight.intensity =
-					focused.base * Math.min(18, 2 + focused.maxRadius * 1.65);
-			}
 		},
 		tick(time: number) {
 			for (const entry of animated) {
@@ -248,7 +290,9 @@ export function mountStudioSceneLights(
 			}
 		},
 		hit(ray: THREE.Raycaster) {
-			const fixtures = [...entries.values()].map(({ support }) => support);
+			const fixtures = [...entries.values()].flatMap(({ support }) =>
+				support.visible ? [support] : [],
+			);
 			const intersections = ray.intersectObjects(fixtures);
 			for (const intersection of intersections) {
 				for (

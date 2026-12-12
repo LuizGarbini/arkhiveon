@@ -93,3 +93,98 @@ it("mantém a luz de uma tocha fora da tela enquanto seu brilho alcança a câme
 		context.mockRestore();
 	}
 });
+
+it("recorta só as luzes visíveis e adia a atualização de portas fora da câmera", () => {
+	const context = vi
+		.spyOn(HTMLCanvasElement.prototype, "getContext")
+		.mockReturnValue(null);
+	const scene = new THREE.Scene();
+	const lights = mountStudioSceneLights(
+		scene,
+		({ x, y }) => new THREE.Vector3(x, 0, y),
+		{ width: 100, top: 0, bottom: 50 },
+		1,
+		1,
+		{ mount: () => undefined, dispose: vi.fn() },
+	);
+	const camera = new THREE.OrthographicCamera(-4, 4, 4, -4, 0.1, 50);
+	const view = new THREE.Frustum();
+	function aim(x: number) {
+		camera.position.set(x, 0, 23);
+		camera.updateMatrixWorld();
+		view.setFromProjectionMatrix(
+			new THREE.Matrix4().multiplyMatrices(
+				camera.projectionMatrix,
+				camera.matrixWorldInverse,
+			),
+		);
+		return lights.setView(view);
+	}
+	const sources: VTTLightSource[] = Array.from({ length: 16 }, (_, index) => ({
+		id: `torch-${index}`,
+		sceneId: "crypt",
+		shape: "circle",
+		source: "torch",
+		x: index < 2 ? 5 + index : 40 + (index - 2) * 4,
+		y: 8,
+		radius: index < 2 ? 4 : 6,
+		level: "bright",
+	}));
+	const door: VTTWall = {
+		id: "door",
+		sceneId: "crypt",
+		kind: "door",
+		x1: 42,
+		x2: 42,
+		y1: 1,
+		y2: 15,
+	};
+	const nearWall: VTTWall = { ...door, id: "near", x1: 7, x2: 7 };
+	try {
+		aim(5);
+		lights.update(sources, [door, nearWall], true);
+		const root = scene.children[0];
+		const pools = root.children.filter(
+			(
+				child,
+			): child is THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> =>
+				child instanceof THREE.Mesh &&
+				child.material instanceof THREE.ShaderMaterial,
+		);
+		const builtPools = () =>
+			pools.filter((pool) => pool.geometry.getAttribute("position"));
+		const key = root.children.find(
+			(item): item is THREE.PointLight => item instanceof THREE.PointLight,
+		);
+		expect(pools).toHaveLength(16);
+		expect(builtPools()).toHaveLength(2);
+		expect(key?.position.x).toBe(5);
+		const nearGeometry = pools[0].geometry;
+
+		lights.update(sources, [{ ...door, isOpen: true }, nearWall], true);
+		expect(pools[0].geometry).toBe(nearGeometry);
+		expect(builtPools()).toHaveLength(2);
+
+		expect(aim(40)).toBe(true);
+		expect(pools[0].visible).toBe(false);
+		expect(pools[2].visible).toBe(true);
+		expect(key?.position.x).toBe(40);
+		expect(builtPools().length).toBeLessThan(16);
+		const maxX = (pool: (typeof pools)[number]) => {
+			const points = pool.geometry.getAttribute("position");
+			return Math.max(
+				...Array.from({ length: points.count }, (_, index) =>
+					points.getX(index),
+				),
+			);
+		};
+		expect(maxX(pools[2])).toBeCloseTo(46);
+		lights.update(sources, [door, nearWall], true);
+		expect(maxX(pools[2])).toBeCloseTo(42);
+		expect(aim(5)).toBe(true);
+		expect(pools[0].geometry).toBe(nearGeometry);
+	} finally {
+		lights.dispose();
+		context.mockRestore();
+	}
+});
