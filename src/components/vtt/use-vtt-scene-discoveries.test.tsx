@@ -27,6 +27,8 @@ const api = vi.hoisted(() => ({
 	save: vi.fn(),
 	attempt: vi.fn(),
 	claim: vi.fn(),
+	share: vi.fn(),
+	onRefresh: null as (() => void) | null,
 	chests: vi.fn(),
 	onRevision: null as (() => void) | null,
 }));
@@ -37,18 +39,21 @@ vi.mock("@/lib/vtt/discovery-sync", () => ({
 	saveSceneDiscovery: api.save,
 	attemptSceneDiscovery: api.attempt,
 	claimDiscoveryReward: api.claim,
+	shareDiscoveryLetter: api.share,
 	removeSceneDiscovery: vi.fn(),
 	isMissingDiscoveries: () => false,
 	subscribeSceneDiscoveries: (
 		_scene: string,
 		_staff: boolean,
 		_token: unknown,
-		_refresh: unknown,
+		refresh: () => void,
 		onRevision?: () => void,
 	) => {
 		api.onRevision = onRevision ?? null;
+		api.onRefresh = refresh;
 		return () => {
 			api.onRevision = null;
+			api.onRefresh = null;
 		};
 	},
 }));
@@ -216,6 +221,7 @@ it("edita pelo mapa privado e salva a nova posição mantendo o mesmo registro",
 		entity_links: [],
 		reward_name: null,
 		reward_quantity: 1,
+		shared_letter: null,
 	} satisfies Omit<SceneDiscoveryRow, "created_at">;
 	api.staff.mockResolvedValue([row]);
 	api.player.mockResolvedValue([]);
@@ -589,6 +595,78 @@ it("recolhe a recompensa só após o clique e confirma a gravação no inventár
 		entry.id,
 		token.id,
 	);
+});
+
+it("permite compartilhar uma carta encontrada mesmo longe do baú", async () => {
+	const card = { title: "Bilhete do cais", body: "A chave está na estalagem." };
+	const found: PlayerDiscovery = {
+		...entry,
+		position: null,
+		card,
+		total: 18,
+		shareStatus: "available",
+	};
+	api.player.mockResolvedValue([found]);
+	api.share
+		.mockRejectedValueOnce(new Error("A mesa está sem conexão."))
+		.mockImplementationOnce(async () => {
+			api.player.mockResolvedValue([
+				{ ...found, shareStatus: "shared", total: null },
+			]);
+		});
+	render(<Board />);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Cartas encontradas (1)" }),
+	);
+	fireEvent.click(screen.getByRole("button", { name: card.title }));
+	const share = () =>
+		screen.getByRole("button", { name: "Compartilhar com a mesa" });
+	expect(api.share).not.toHaveBeenCalled();
+	fireEvent.click(share());
+	expect(await screen.findByRole("alert")).toBeTruthy();
+	fireEvent.click(share());
+	expect(
+		await screen.findByText("Carta compartilhada com a mesa."),
+	).toBeTruthy();
+	expect(api.share.mock.calls).toEqual([
+		[scene.id, entry.id, card],
+		[scene.id, entry.id, card],
+	]);
+	expect(
+		screen.queryByRole("button", { name: "Compartilhar com a mesa" }),
+	).toBeNull();
+	expect(api.attempt).not.toHaveBeenCalled();
+});
+
+it("recebe uma carta compartilhada pela revisão da cena sem mostrar um marcador", async () => {
+	api.player.mockResolvedValue([]);
+	render(<Board />);
+	await waitFor(() => expect(api.player).toHaveBeenCalled());
+	expect(screen.queryByRole("button", { name: /Cartas da cena/ })).toBeNull();
+
+	api.player.mockResolvedValue([
+		{
+			...entry,
+			position: null,
+			card: { title: "Bilhete do cais", body: "A chave está na estalagem." },
+			total: null,
+			shareStatus: "shared",
+		} satisfies PlayerDiscovery,
+	]);
+	act(() => api.onRefresh?.());
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Cartas da cena (1)" }),
+	);
+	fireEvent.click(screen.getByRole("button", { name: "Bilhete do cais" }));
+	expect(screen.getByText("A chave está na estalagem.")).toBeTruthy();
+	expect(screen.getByText("Carta compartilhada com a mesa.")).toBeTruthy();
+	expect(
+		screen.queryByRole("button", { name: /Reabrir .*500,520/ }),
+	).toBeNull();
+	expect(
+		screen.queryByRole("button", { name: "Compartilhar com a mesa" }),
+	).toBeNull();
+	expect(api.attempt).not.toHaveBeenCalled();
 });
 
 it("reabre o baú pelo mapa e mantém o relato acessível ao sair do alcance da recompensa", async () => {

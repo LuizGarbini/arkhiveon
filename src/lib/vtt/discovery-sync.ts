@@ -13,7 +13,7 @@ export type SceneDiscoveryDraft =
 
 export type SceneDiscoveryContent = Omit<
 	SceneDiscoveryDraft,
-	"id" | "scene_id" | "x_ratio" | "y_ratio"
+	"id" | "scene_id" | "x_ratio" | "y_ratio" | "shared_letter"
 >;
 
 export type DiscoveryRewardStatus = "available" | "claimed" | "taken";
@@ -23,6 +23,8 @@ type DiscoveryReward = {
 	quantity: number;
 	status: DiscoveryRewardStatus;
 };
+
+export type DiscoveryShareStatus = "available" | "shared";
 
 export type PlayerDiscovery = {
 	id: string;
@@ -39,6 +41,7 @@ export type PlayerDiscovery = {
 		reward?: DiscoveryReward;
 	} | null;
 	total: number | null;
+	shareStatus?: DiscoveryShareStatus;
 };
 
 export type DiscoveryAttempt = {
@@ -117,6 +120,10 @@ export function readPlayerDiscoveries(data: Json | null): PlayerDiscovery[] {
 				position,
 				card,
 				total: typeof item.total === "number" ? item.total : null,
+				...((item.share_status === "available" ||
+					item.share_status === "shared") && {
+					shareStatus: item.share_status,
+				}),
 			},
 		];
 	});
@@ -235,6 +242,23 @@ export async function attemptSceneDiscovery(
 		die: typeof item.die === "number" ? item.die : null,
 		card: readCard(item),
 	};
+}
+
+export async function shareDiscoveryLetter(
+	sceneId: string,
+	discoveryId: string,
+	card: { title: string; body: string },
+) {
+	const { data, error } = await connected().rpc("vtt_share_discovery_letter", {
+		p_scene_id: sceneId,
+		p_discovery_id: discoveryId,
+		p_title: card.title,
+		p_body: card.body,
+	});
+	if (error?.code === "42501" || error?.code === "40001")
+		throw new Error(error.message);
+	if (error || data !== true)
+		throw new Error("Não foi possível compartilhar a carta. Tente novamente.");
 }
 
 export async function claimDiscoveryReward(

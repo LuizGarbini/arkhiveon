@@ -31,7 +31,9 @@ import {
 	claimDiscoveryReward,
 	type DiscoveryAttempt,
 	type DiscoveryRewardStatus,
+	type DiscoveryShareStatus,
 	type PlayerDiscovery,
+	shareDiscoveryLetter,
 } from "@/lib/vtt/discovery-sync";
 
 import { useVTTSheetTarget } from "./use-vtt-sheet-target";
@@ -49,6 +51,8 @@ export function DiscoveryInspection({
 	inReach,
 	checkingReach,
 	syncedRewardStatus,
+	shareStatus,
+	sharedCard,
 	hiddenByFog = false,
 	onClose,
 	onResolved,
@@ -60,6 +64,8 @@ export function DiscoveryInspection({
 	inReach: boolean;
 	checkingReach: boolean;
 	syncedRewardStatus?: DiscoveryRewardStatus;
+	shareStatus?: DiscoveryShareStatus;
+	sharedCard?: PlayerDiscovery["card"];
 	hiddenByFog?: boolean;
 	onClose: () => void;
 	onResolved: () => void;
@@ -73,6 +79,7 @@ export function DiscoveryInspection({
 	const [rewardStatus, setRewardStatus] =
 		useState<DiscoveryRewardStatus | null>(null);
 	const [busy, setBusy] = useState(false);
+	const [shared, setShared] = useState(false);
 	const [error, setError] = useState("");
 	const pending = useRef(false);
 	const id = useId();
@@ -107,11 +114,12 @@ export function DiscoveryInspection({
 	const modifierValue = hasOverride
 		? manualModifier.value
 		: String(sheetModifier ?? 0);
-	const card = result?.card ?? entry.card;
+	const card = (rolling ? null : sharedCard) ?? result?.card ?? entry.card;
 	const reward = card?.reward;
 	const claimStatus = rewardStatus ?? syncedRewardStatus ?? reward?.status;
 	const canInspect = Boolean(tokenId && inReach && !hiddenByFog);
 	const total = result?.total ?? entry.total;
+	const letterShared = shared || shareStatus === "shared";
 	const finishRoll = useCallback(() => {
 		if (!rolling) return;
 		setResult(rolling.result);
@@ -159,6 +167,31 @@ export function DiscoveryInspection({
 		}
 	}
 
+	async function share() {
+		if (!card || pending.current || shareStatus !== "available" || letterShared)
+			return;
+		pending.current = true;
+		setBusy(true);
+		setError("");
+		try {
+			await shareDiscoveryLetter(sceneId, entry.id, {
+				title: card.title,
+				body: card.body,
+			});
+			setShared(true);
+			onResolved();
+		} catch (cause) {
+			setError(
+				cause instanceof Error
+					? cause.message
+					: "Não foi possível compartilhar a carta.",
+			);
+		} finally {
+			setBusy(false);
+			pending.current = false;
+		}
+	}
+
 	async function claim() {
 		if (
 			!tokenId ||
@@ -197,15 +230,17 @@ export function DiscoveryInspection({
 				}
 			}}
 		>
-			<DialogContent className="max-h-[90dvh] overflow-auto">
+			<DialogContent className="max-h-[90dvh] overflow-auto overscroll-contain">
 				<DialogHeader>
 					<DialogTitle className="font-display">
 						{card?.title ?? entry.label}
 					</DialogTitle>
 					<DialogDescription>
-						{total === null
-							? entry.hint || `Teste de ${entry.skill}`
-							: `${entry.skill} · Total ${total}${result?.die ? ` (d20: ${result.die})` : ""}`}
+						{letterShared
+							? "Carta compartilhada com a mesa."
+							: total === null
+								? entry.hint || `Teste de ${entry.skill}`
+								: `${entry.skill} · Total ${total}${result?.die ? ` (d20: ${result.die})` : ""}`}
 					</DialogDescription>
 				</DialogHeader>
 				{card ? (
@@ -219,6 +254,17 @@ export function DiscoveryInspection({
 								openInNewTab
 								hideMissing
 							/>
+						)}
+						{shareStatus === "available" && !letterShared && (
+							<Button
+								type="button"
+								size="touch"
+								variant="secondary"
+								disabled={busy}
+								onClick={() => void share()}
+							>
+								{busy ? "Compartilhando…" : "Compartilhar com a mesa"}
+							</Button>
 						)}
 						{reward && (
 							<div className="space-y-2 rounded-xl border border-border/70 bg-card p-4">

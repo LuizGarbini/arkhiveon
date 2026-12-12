@@ -1739,6 +1739,7 @@ export type Database = {
 					label: string;
 					radius_cells: number;
 					scene_id: string;
+					shared_letter: Json | null;
 					skill: string;
 					title: string;
 					x_ratio: number;
@@ -1758,6 +1759,7 @@ export type Database = {
 					label: string;
 					radius_cells?: number;
 					scene_id: string;
+					shared_letter?: Json | null;
 					skill: string;
 					title: string;
 					x_ratio: number;
@@ -1777,6 +1779,7 @@ export type Database = {
 					label?: string;
 					radius_cells?: number;
 					scene_id?: string;
+					shared_letter?: Json | null;
 					skill?: string;
 					title?: string;
 					x_ratio?: number;
@@ -2168,6 +2171,15 @@ export type Database = {
 			vtt_discoveries_for_player: {
 				Args: { p_scene_id: string; p_token_id?: string };
 				Returns: Json;
+			};
+			vtt_share_discovery_letter: {
+				Args: {
+					p_scene_id: string;
+					p_discovery_id: string;
+					p_title: string;
+					p_body: string;
+				};
+				Returns: boolean;
 			};
 			vtt_claim_discovery_reward: {
 				Args: {

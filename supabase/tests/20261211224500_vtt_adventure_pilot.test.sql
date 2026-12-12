@@ -1,4 +1,4 @@
--- Run on disposable Postgres with the VTT migrations for discovery, passages and combat applied.
+-- Run on disposable Postgres with the shared discovery letters migration and its prerequisites applied.
 begin;
 
 insert into auth.users (id, email) values
@@ -46,6 +46,9 @@ declare
 	first_turn uuid;
 	encounter_id uuid;
 	damage_roll jsonb;
+	shared_card jsonb;
+	revision_before_share bigint;
+	revision_after_share bigint;
 begin
 	perform set_config('request.jwt.claim.sub', master::text, true);
 	insert into public.vtt_scene_folders (id, campaign_id, name) values (tavern, campaign, 'O Sino sob a Água');
@@ -184,6 +187,58 @@ begin
 			raise exception 'O retorno perdeu ou compartilhou indevidamente a carta descoberta.';
 		end if;
 	end loop;
+	-- Sharing is explicit. It never grants another attempt or exposes the source coordinates.
+	perform set_config('request.jwt.claim.sub', player::text, true);
+	begin
+		perform public.vtt_share_discovery_letter(tavern, clue, 'A última entrega', 'O sino está sob a água.');
+		raise exception 'Uma tentativa fracassada pôde compartilhar a carta.';
+	exception when insufficient_privilege then null;
+	end;
+
+	perform set_config('request.jwt.claim.sub', second_player::text, true);
+	begin
+		perform public.vtt_share_discovery_letter(tavern, clue, 'A última entrega', 'Versão desatualizada.');
+		raise exception 'Foi possível compartilhar um texto que o jogador não conferiu.';
+	exception when serialization_failure then null;
+	end;
+	select revision into strict revision_before_share from public.vtt_scene_discovery_revisions where scene_id = tavern;
+	if public.vtt_share_discovery_letter(tavern, clue, 'A última entrega', 'O sino está sob a água.') is distinct from true then
+		raise exception 'Quem descobriu a carta não conseguiu compartilhá-la.';
+	end if;
+	select revision into strict revision_after_share from public.vtt_scene_discovery_revisions where scene_id = tavern;
+	if revision_after_share is distinct from revision_before_share + 1 then
+		raise exception 'A primeira publicação não sinalizou uma revisão da cena.';
+	end if;
+	perform public.vtt_share_discovery_letter(tavern, clue, 'A última entrega', 'O sino está sob a água.');
+	if (select revision from public.vtt_scene_discovery_revisions where scene_id = tavern)
+		is distinct from revision_after_share then
+		raise exception 'Reenviar a mesma carta gerou outra atualização.';
+	end if;
+
+	perform set_config('request.jwt.claim.sub', master::text, true);
+	update public.vtt_scene_discoveries set body = 'Anotação nova e privada.' where id = clue;
+	perform set_config('request.jwt.claim.sub', player::text, true);
+	shared_card := public.vtt_discoveries_for_player(tavern, hero)->0;
+	if shared_card->>'body' is distinct from 'O sino está sob a água.'
+		or shared_card->>'share_status' is distinct from 'shared'
+		or shared_card ?| array['total', 'x_ratio', 'y_ratio', 'reward']
+		or exists (select 1 from public.vtt_scene_discoveries where id = clue) then
+		raise exception 'A cópia da mesa revelou o conteúdo bruto da pista ou perdeu a carta compartilhada.';
+	end if;
+
+	perform set_config('request.jwt.claim.sub', master::text, true);
+	perform public.publish_scene_at(crypt, 0.2, 0.6);
+	perform set_config('request.jwt.claim.sub', second_player::text, true);
+	if public.vtt_discoveries_for_player(tavern, null) <> '[]'::jsonb then
+		raise exception 'Foi possível acessar uma carta fora da cena publicada.';
+	end if;
+
+	begin
+		perform public.vtt_share_discovery_letter(tavern, clue, 'A última entrega', 'O sino está sob a água.');
+		raise exception 'Foi possível compartilhar a carta de uma cena que saiu do ar.';
+	exception when insufficient_privilege then null;
+	end;
+
 end;
 $$;
 

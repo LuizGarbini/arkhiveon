@@ -296,7 +296,9 @@ export function useVTTSceneDiscoveries({
 		({ card }) => discoveryKind(card?.kind) !== "letter",
 	)
 		? "Descobertas"
-		: "Cartas encontradas";
+		: found.some(({ shareStatus }) => shareStatus === "shared")
+			? "Cartas da cena"
+			: "Cartas encontradas";
 	const liveInspection =
 		inspection && savedPlayer.find(({ id }) => id === inspection.id);
 	const inspectionPosition = liveInspection?.position ?? inspection?.position;
@@ -366,7 +368,7 @@ export function useVTTSceneDiscoveries({
 				)}
 				<Dialog open={nearbyOpen} onOpenChange={setNearbyOpen}>
 					{nearbyOpen && (
-						<DialogContent className="max-h-[90dvh] overflow-auto">
+						<DialogContent className="max-h-[90dvh] overflow-auto overscroll-contain">
 							<DialogHeader>
 								<DialogTitle>Pistas próximas</DialogTitle>
 								<DialogDescription>
@@ -406,7 +408,7 @@ export function useVTTSceneDiscoveries({
 				</Dialog>
 				<Dialog open={libraryOpen} onOpenChange={setLibraryOpen}>
 					{libraryOpen && (
-						<DialogContent className="max-h-[90dvh] overflow-auto">
+						<DialogContent className="max-h-[90dvh] overflow-auto overscroll-contain">
 							<DialogHeader>
 								<DialogTitle>
 									{staff ? "Pistas da cena" : archiveLabel}
@@ -443,6 +445,7 @@ export function useVTTSceneDiscoveries({
 														<span className="shrink-0 text-xs text-muted-foreground">
 															{DISCOVERY_KIND_LABELS[discoveryKind(row.kind)]} ·
 															CD {row.difficulty}
+															{row.shared_letter && " · Compartilhada"}
 														</span>
 													</Button>
 													<Button
@@ -529,6 +532,12 @@ export function useVTTSceneDiscoveries({
 							tokenId && selectTool && !available && data?.status !== "error",
 						)}
 						syncedRewardStatus={liveInspection?.card?.reward?.status}
+						shareStatus={liveInspection?.shareStatus ?? inspection.shareStatus}
+						sharedCard={
+							liveInspection?.shareStatus === "shared"
+								? liveInspection.card
+								: undefined
+						}
 						hiddenByFog={inspectionHidden}
 						entry={inspection}
 						onClose={() => setInspection(null)}
