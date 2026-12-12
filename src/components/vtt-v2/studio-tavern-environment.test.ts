@@ -33,6 +33,24 @@ it("ilumina o salão a partir da lareira e mantém a luz das velas junto de cada
 		{ mount, dispose: vi.fn() },
 	);
 	expect(environment.cutawayWalls).toHaveLength(wallCount);
+	const furniture = scene.children[0].children.filter(
+		(object): object is THREE.InstancedMesh =>
+			object instanceof THREE.InstancedMesh &&
+			object.name === "tavern-fixed-furniture",
+	);
+	expect(furniture.length).toBeGreaterThan(0);
+	expect(furniture.length).toBeLessThan(30);
+	expect(furniture.reduce((sum, mesh) => sum + mesh.count, 0)).toBeGreaterThan(
+		100,
+	);
+	const lid = scene.getObjectByName("tavern-discovery-lid");
+	expect(lid?.children.length).toBeGreaterThan(0);
+	environment.poseDiscovery(1);
+	expect(lid?.rotation.x).toBeLessThan(-1);
+	expect(
+		lid?.children.every((part) => !(part instanceof THREE.InstancedMesh)),
+	).toBe(true);
+
 	const lights: THREE.PointLight[] = [];
 	scene.traverse((object) => {
 		if (object instanceof THREE.PointLight) lights.push(object);
