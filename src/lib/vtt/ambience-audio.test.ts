@@ -5,7 +5,7 @@ import {
 	VTT_AMBIENCES,
 } from "./ambience-audio";
 
-it("gera três sons reproduzíveis, distintos e sem saturação", () => {
+it("gera sons reproduzíveis, distintos e sem saturação", () => {
 	const loops = VTT_AMBIENCES.map(({ id }) => renderAmbienceLoop(id, 4_000));
 	for (const [index, samples] of loops.entries()) {
 		expect(samples).toHaveLength(52_000);
@@ -22,6 +22,7 @@ it("gera três sons reproduzíveis, distintos e sem saturação", () => {
 	}
 	expect(loops[0]).not.toEqual(loops[1]);
 	expect(loops[1]).not.toEqual(loops[2]);
+	expect(loops[2]).not.toEqual(loops[3]);
 });
 
 it("ignora uma reprodução cancelada enquanto o navegador libera o áudio", async () => {

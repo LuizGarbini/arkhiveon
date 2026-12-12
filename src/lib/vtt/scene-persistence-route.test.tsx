@@ -176,7 +176,20 @@ vi.mock("@/components/vtt/vtt-roster-drawer", () => ({
 		</button>
 	),
 }));
-vi.mock("@/components/vtt/vtt-scene-bar", () => ({ VTTSceneBar: () => null }));
+vi.mock("@/components/vtt/vtt-scene-bar", () => ({
+	VTTSceneBar: ({
+		onEditScene,
+	}: Parameters<
+		typeof import("@/components/vtt/vtt-scene-bar").VTTSceneBar
+	>[0]) => (
+		<button
+			type="button"
+			onClick={() => void onEditScene("a", { ambiencePreset: "cave" })}
+		>
+			Aplicar som da cena
+		</button>
+	),
+}));
 vi.mock("@/components/vtt/vtt-sheet-drawer", () => ({
 	VTTSheetDrawer: () => null,
 }));
@@ -284,18 +297,26 @@ vi.mock("@/lib/supabase", () => ({
 				},
 				// biome-ignore lint/suspicious/noThenProperty: Supabase's public fluent query is thenable.
 				then: (resolve: (v: unknown) => unknown) =>
-					(table === "vtt_tokens" && mock.holdTokenRead
-						? new Promise((answer) => mock.tokenAnswers.push(answer))
-						: Promise.resolve({
-								data:
-									table === "vtt_scenes"
-										? [row("a"), row("b")]
-										: table === "vtt_light_zones" &&
-												filters.scene_id === "draft"
-											? [{ id: "saved-before" }]
-											: [],
-								error: null,
-							})
+					(table === "vtt_scenes" && patch && "ambience_preset" in patch
+						? new Promise((answer) =>
+								mock.writes.push({
+									patch: patch ?? {},
+									filters,
+									resolve: answer,
+								}),
+							)
+						: table === "vtt_tokens" && mock.holdTokenRead
+							? new Promise((answer) => mock.tokenAnswers.push(answer))
+							: Promise.resolve({
+									data:
+										table === "vtt_scenes"
+											? [row("a"), row("b")]
+											: table === "vtt_light_zones" &&
+													filters.scene_id === "draft"
+												? [{ id: "saved-before" }]
+												: [],
+									error: null,
+								})
 					).then(resolve),
 			};
 			return query;
@@ -381,6 +402,38 @@ afterEach(() => {
 	cleanup();
 	vi.unstubAllGlobals();
 	sessionStorage.clear();
+});
+
+it("grava o som na cena da campanha e incorpora a alteração recebida em tempo real", async () => {
+	render(
+		<ToastProvider>
+			<Page />
+		</ToastProvider>,
+	);
+	await waitFor(() => expect(useVTTStore.getState().activeSceneId).toBe("a"));
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Aplicar som da cena" }),
+	);
+	await waitFor(() => expect(mock.writes).toHaveLength(1));
+	expect(mock.writes[0]).toMatchObject({
+		patch: { ambience_preset: "cave" },
+		filters: { id: "a", campaign_id: "campaign" },
+	});
+	expect(useVTTStore.getState().scenes[0]?.ambiencePreset).toBeNull();
+	await act(async () =>
+		mock.writes[0].resolve({ data: [{ id: "a" }], error: null }),
+	);
+	expect(useVTTStore.getState().scenes[0]?.ambiencePreset).toBe("cave");
+
+	act(() =>
+		mock.receiveScene?.({
+			eventType: "UPDATE",
+			new: { ...row("a"), ambience_preset: "shore" },
+			old: {},
+		}),
+	);
+	expect(useVTTStore.getState().scenes[0]?.ambiencePreset).toBe("shore");
+	expect(useVTTStore.getState().activeSceneId).toBe("a");
 });
 it("abre a estalagem publicada para o jogador e remove o ambiente quando o mestre troca o mapa", async () => {
 	mock.viewer = true;

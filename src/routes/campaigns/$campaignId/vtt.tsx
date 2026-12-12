@@ -1929,6 +1929,8 @@ function VTTSession() {
 		const supervised = scenePatchFromDb(scenePatchToDb(updates));
 		const metadata: Database["public"]["Tables"]["vtt_scenes"]["Update"] = {};
 		if (updates.name !== undefined) metadata.name = updates.name;
+		if (updates.ambiencePreset !== undefined)
+			metadata.ambience_preset = updates.ambiencePreset;
 		if (updates.mapImageUrl !== undefined)
 			metadata.map_image_url = updates.mapImageUrl;
 		if (updates.width !== undefined) metadata.width = updates.width;

@@ -1,3 +1,4 @@
+import type { VTTAmbience } from "./ambience-audio";
 import type { PingKind } from "./ping-kinds";
 import type { StudioEnvironment } from "./studio-environment";
 import type { StudioFurniture } from "./studio-furniture";
@@ -14,6 +15,7 @@ export interface VTTScene {
 	campaignId: string;
 	name: string;
 	mapImageUrl?: string | null;
+	ambiencePreset?: VTTAmbience | null;
 	publicationArrival?: { x: number; y: number };
 	studioEnvironment?: StudioEnvironment | null;
 	studioFurniture?: StudioFurniture[];

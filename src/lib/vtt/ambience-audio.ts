@@ -14,9 +14,18 @@ export const VTT_AMBIENCES = [
 		label: "Gruta",
 		description: "Vento abafado e goteiras com eco.",
 	},
+	{
+		id: "shore",
+		label: "Cais",
+		description: "Água sob o cais e ondas contra a margem.",
+	},
 ] as const;
 
 export type VTTAmbience = (typeof VTT_AMBIENCES)[number]["id"];
+
+export function readAmbiencePreset(value: unknown): VTTAmbience | null {
+	return VTT_AMBIENCES.find(({ id }) => id === value)?.id ?? null;
+}
 
 const sampleRate = 22_050;
 const duration = 13;
@@ -33,8 +42,12 @@ function noiseSource(seed: number) {
 }
 
 export function renderAmbienceLoop(preset: VTTAmbience, rate = sampleRate) {
-	const noise = noiseSource({ rain: 117, hearth: 311, cave: 719 }[preset]);
-	const spacingSeconds = { rain: 0.021, hearth: 0.11, cave: 0.83 }[preset];
+	const noise = noiseSource(
+		{ rain: 117, hearth: 311, cave: 719, shore: 1091 }[preset],
+	);
+	const spacingSeconds = { rain: 0.021, hearth: 0.11, cave: 0.83, shore: 0.18 }[
+		preset
+	];
 	const count = Math.round(rate * duration);
 	const fade = Math.round(rate * overlap);
 	const data = new Float32Array(count + fade);
@@ -69,6 +82,13 @@ export function renderAmbienceLoop(preset: VTTAmbience, rate = sampleRate) {
 		} else if (preset === "hearth") {
 			data[i] =
 				breeze * 0.6 + body * 0.09 + grain * eventLevel * Math.exp(-age * 105);
+		} else if (preset === "shore") {
+			const wash = 0.18 + 0.82 * Math.sin(t * 0.97 + Math.sin(t * 0.46)) ** 4;
+			data[i] =
+				breeze * (0.4 + wash * 0.67) +
+				body * (0.1 + wash * 0.21) +
+				(grain - body) * wash * 0.039 +
+				ripple * eventLevel * wash * 0.16 * Math.exp(-age * 82);
 		} else {
 			const tail = age - 0.17;
 			const echo =
@@ -95,7 +115,11 @@ export function createAmbiencePlayer(ctx: AudioContext) {
 	output.gain.value = 0;
 	output.connect(ctx.destination);
 	const buffers = new Map<VTTAmbience, AudioBuffer>();
-	let active: { source: AudioBufferSourceNode; gain: GainNode } | null = null;
+	let active: {
+		preset: VTTAmbience;
+		source: AudioBufferSourceNode;
+		gain: GainNode;
+	} | null = null;
 	let closed = false;
 	let operation = 0;
 
@@ -113,12 +137,18 @@ export function createAmbiencePlayer(ctx: AudioContext) {
 	}
 
 	return {
+		async unlock() {
+			await ctx.resume();
+			if (!closed && ctx.state !== "running")
+				throw new Error("AudioContext indisponível.");
+		},
 		async play(preset: VTTAmbience) {
 			const request = ++operation;
 			await ctx.resume();
 			if (closed || request !== operation) return false;
 			if (ctx.state !== "running")
 				throw new Error("AudioContext indisponível.");
+			if (active?.preset === preset) return true;
 			let buffer = buffers.get(preset);
 			if (!buffer) {
 				const samples = renderAmbienceLoop(preset);
@@ -139,7 +169,7 @@ export function createAmbiencePlayer(ctx: AudioContext) {
 			};
 			source.start();
 			fadeOut();
-			active = { source, gain };
+			active = { preset, source, gain };
 			gain.gain.setTargetAtTime(1, ctx.currentTime, 0.12);
 			return true;
 		},

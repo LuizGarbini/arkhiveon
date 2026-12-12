@@ -1,4 +1,5 @@
 import type { Database } from "@/lib/database.types";
+import { readAmbiencePreset } from "./ambience-audio";
 import { isStudioEnvironment } from "./studio-environment";
 import { readStudioFurniture } from "./studio-furniture";
 import { readStudioSurfaceEffects } from "./studio-surface-effects";
@@ -31,6 +32,7 @@ export function mapSceneRow(
 		campaignId: row.campaign_id,
 		name: row.name,
 		mapImageUrl: row.map_image_url,
+		ambiencePreset: readAmbiencePreset(row.ambience_preset),
 		publicationArrival,
 		studioEnvironment: isStudioEnvironment(row.studio_environment)
 			? row.studio_environment

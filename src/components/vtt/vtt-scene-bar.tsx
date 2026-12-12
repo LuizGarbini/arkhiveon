@@ -381,6 +381,11 @@ export function VTTSceneBar({
 							key={campaignId}
 							campaignId={campaignId}
 							canEditJam={isGM}
+							liveScene={liveScene}
+							editingScene={isGM ? activeScene : undefined}
+							onSaveScene={(sceneId, ambiencePreset) =>
+								onEditScene(sceneId, { ambiencePreset })
+							}
 						/>
 						<DropdownMenu>
 							<DropdownMenuTrigger

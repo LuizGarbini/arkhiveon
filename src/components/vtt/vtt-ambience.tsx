@@ -1,5 +1,5 @@
 import { Volume2, VolumeX } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
 	Popover,
@@ -9,24 +9,117 @@ import {
 	PopoverTitle,
 	PopoverTrigger,
 } from "@/components/ui/popover";
+import { Select } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
 import {
 	createAmbiencePlayer,
+	readAmbiencePreset,
 	VTT_AMBIENCES,
 	type VTTAmbience,
 } from "@/lib/vtt/ambience-audio";
-
+import type { VTTScene } from "@/lib/vtt/types";
 import { VTTSpotifyJam } from "./vtt-spotify-jam";
+
+type SoundScene = Pick<VTTScene, "id" | "name" | "ambiencePreset">;
+
+function SceneAmbienceForm({
+	scene,
+	save,
+}: {
+	scene: SoundScene;
+	save: (preset: VTTAmbience | null) => Promise<boolean>;
+}) {
+	const id = useId();
+	const [draft, setDraft] = useState<VTTAmbience | null>();
+	const [busy, setBusy] = useState(false);
+	const [error, setError] = useState(false);
+	const request = useRef(false);
+	const saved = scene.ambiencePreset ?? null;
+	const selected = draft === undefined ? saved : draft;
+
+	return (
+		<form
+			className="space-y-2 rounded-lg border border-border/70 p-2.5"
+			onSubmit={async (event) => {
+				event.preventDefault();
+				if (request.current || selected === saved) return;
+				request.current = true;
+				setBusy(true);
+				setError(false);
+				try {
+					if (await save(selected)) setDraft(undefined);
+					else setError(true);
+				} catch {
+					setError(true);
+				} finally {
+					request.current = false;
+					setBusy(false);
+				}
+			}}
+		>
+			<div>
+				<label htmlFor={id} className="text-sm font-medium">
+					Som compartilhado
+				</label>
+				<p className="break-words text-xs text-muted-foreground">
+					{scene.name}
+				</p>
+			</div>
+			<div className="flex flex-wrap gap-2">
+				<Select
+					id={id}
+					className="min-h-11 min-w-24 flex-1 text-base"
+					value={selected ?? ""}
+					disabled={busy}
+					onChange={(event) => {
+						setDraft(readAmbiencePreset(event.target.value));
+						setError(false);
+					}}
+				>
+					<option value="">Sem som</option>
+					{VTT_AMBIENCES.map(({ id, label }) => (
+						<option key={id} value={id}>
+							{label}
+						</option>
+					))}
+				</Select>
+				<Button
+					type="submit"
+					size="touch"
+					disabled={busy || selected === saved}
+				>
+					{busy ? "Salvando…" : "Salvar"}
+				</Button>
+			</div>
+			{error && (
+				<p role="alert" className="text-xs text-destructive">
+					Não foi possível salvar o som da cena. Tente novamente.
+				</p>
+			)}
+		</form>
+	);
+}
 
 export function VTTAmbienceControl({
 	campaignId,
 	canEditJam = false,
+	liveScene,
+	editingScene,
+	onSaveScene,
 }: {
 	campaignId?: string;
 	canEditJam?: boolean;
+	liveScene?: SoundScene;
+	editingScene?: SoundScene;
+	onSaveScene?: (
+		sceneId: string,
+		preset: VTTAmbience | null,
+	) => Promise<boolean>;
 }) {
 	const [source, setSource] = useState<"ambience" | "jam">("ambience");
-	const [preset, setPreset] = useState<VTTAmbience | null>(null);
+	const [mode, setMode] = useState<VTTAmbience | "table" | null>(null);
+	const tablePreset = liveScene?.ambiencePreset ?? null;
+	const audible = mode === "table" ? tablePreset : mode;
 	const [volume, setVolume] = useState(45);
 	const [error, setError] = useState("");
 	const player = useRef<ReturnType<typeof createAmbiencePlayer> | null>(null);
@@ -40,23 +133,49 @@ export function VTTAmbienceControl({
 		[],
 	);
 
-	async function choose(next: VTTAmbience | null) {
+	useEffect(() => {
+		const audio = player.current;
+		if (!audio || mode !== "table") return;
+		if (tablePreset === null) {
+			audio.stop();
+			return;
+		}
+		let current = true;
+		void audio.play(tablePreset).catch(() => {
+			if (!current) return;
+			audio.stop();
+			setMode(null);
+			setError("O navegador não iniciou o som. Toque para tentar de novo.");
+		});
+		return () => {
+			current = false;
+		};
+	}, [mode, tablePreset]);
+
+	async function choose(next: VTTAmbience | "table" | null) {
 		const request = ++choice.current;
 		setError("");
 		if (next === null) {
 			player.current?.stop();
-			setPreset(null);
+			setMode(null);
 			return;
 		}
 		try {
 			player.current ??= createAmbiencePlayer(new AudioContext());
 			const audio = player.current;
 			audio.setVolume(volume);
-			if ((await audio.play(next)) && request === choice.current)
-				setPreset(next);
+			if (next === "table") {
+				await audio.unlock();
+				if (request === choice.current) setMode("table");
+			} else {
+				setMode(next);
+				await audio.play(next);
+			}
 		} catch {
-			if (choice.current === request)
-				setError("O navegador não iniciou o som. Toque para tentar de novo.");
+			if (choice.current !== request) return;
+			player.current?.stop();
+			setMode(null);
+			setError("O navegador não iniciou o som. Toque para tentar de novo.");
 		}
 	}
 
@@ -66,7 +185,7 @@ export function VTTAmbienceControl({
 				render={
 					<Button
 						type="button"
-						variant={preset && volume > 0 ? "secondary" : "outline"}
+						variant={audible && volume > 0 ? "secondary" : "outline"}
 						size="icon-touch"
 						className="rounded-xl"
 						aria-label="Som ambiente"
@@ -74,7 +193,7 @@ export function VTTAmbienceControl({
 					/>
 				}
 			>
-				{preset && volume > 0 ? (
+				{audible && volume > 0 ? (
 					<Volume2 aria-hidden />
 				) : (
 					<VolumeX aria-hidden />
@@ -83,13 +202,13 @@ export function VTTAmbienceControl({
 			<PopoverContent
 				align="end"
 				sideOffset={8}
-				className="w-72 max-w-[calc(100vw-1.5rem)]"
+				className="w-80 max-w-[calc(100vw-1.5rem)] max-h-[min(75dvh,38rem)] overflow-y-auto overscroll-contain"
 			>
 				<PopoverHeader>
 					<PopoverTitle>Som ambiente</PopoverTitle>
 					<PopoverDescription>
 						{source === "ambience"
-							? "Escolha o que toca no seu dispositivo."
+							? "Escolha o que ouvir e ajuste seu volume."
 							: "Trilha compartilhada pelo Spotify."}
 					</PopoverDescription>
 				</PopoverHeader>
@@ -128,14 +247,40 @@ export function VTTAmbienceControl({
 					/>
 				) : (
 					<>
-						<div className="grid gap-1.5">
+						{campaignId && (
+							<Button
+								type="button"
+								size="touch"
+								variant={mode === "table" ? "secondary" : "outline"}
+								aria-pressed={mode === "table"}
+								className="h-auto min-h-11 w-full flex-col items-start whitespace-normal gap-0 px-2.5 py-2 text-left"
+								onClick={() => void choose("table")}
+							>
+								<span>Acompanhar som da mesa</span>
+								<span className="text-xs font-normal text-muted-foreground">
+									{VTT_AMBIENCES.find(({ id }) => id === tablePreset)?.label ??
+										"Nenhum som na cena em jogo"}
+								</span>
+							</Button>
+						)}
+						{canEditJam && editingScene && onSaveScene && (
+							<SceneAmbienceForm
+								key={editingScene.id}
+								scene={editingScene}
+								save={(preset) => onSaveScene(editingScene.id, preset)}
+							/>
+						)}
+						<fieldset
+							className="grid gap-1.5"
+							aria-label="Som só no meu dispositivo"
+						>
 							{VTT_AMBIENCES.map(({ id, label, description }) => (
 								<Button
 									key={id}
 									type="button"
-									variant={preset === id ? "secondary" : "ghost"}
+									variant={mode === id ? "secondary" : "ghost"}
 									size="touch"
-									aria-pressed={preset === id}
+									aria-pressed={mode === id}
 									className="h-auto min-h-11 items-start justify-center whitespace-normal flex-col gap-0 px-2.5 py-2 text-left"
 									onClick={() => void choose(id)}
 								>
@@ -145,7 +290,7 @@ export function VTTAmbienceControl({
 									</span>
 								</Button>
 							))}
-						</div>
+						</fieldset>
 						<div className="border-t border-border/70 pt-2">
 							<div className="flex items-center justify-between gap-2">
 								<span className="text-sm font-medium">Volume</span>

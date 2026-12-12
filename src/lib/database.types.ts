@@ -1321,6 +1321,7 @@ export type Database = {
 			};
 			vtt_scenes: {
 				Row: {
+					ambience_preset: string | null;
 					arrival_x_ratio: number | null;
 					arrival_y_ratio: number | null;
 					campaign_id: string;
@@ -1354,6 +1355,7 @@ export type Database = {
 					width: number;
 				};
 				Insert: {
+					ambience_preset?: string | null;
 					arrival_x_ratio?: number | null;
 					arrival_y_ratio?: number | null;
 					campaign_id: string;
@@ -1387,6 +1389,7 @@ export type Database = {
 					width?: number;
 				};
 				Update: {
+					ambience_preset?: string | null;
 					arrival_x_ratio?: number | null;
 					arrival_y_ratio?: number | null;
 					campaign_id?: string;
