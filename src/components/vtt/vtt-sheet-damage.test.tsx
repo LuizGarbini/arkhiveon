@@ -326,7 +326,7 @@ describe("Ataques no tabuleiro", () => {
 		h.rollOnTable
 			.mockResolvedValueOnce({ ok: true, total: 31 })
 			.mockResolvedValueOnce({ ok: true, total: 13 });
-		openBoardAttacks();
+		openBoardAttacks(false, { hidden: false, visibleOnBoard: true });
 		fireEvent.click(screen.getByRole("button", { name: "Vantagem" }));
 		fireEvent.click(
 			screen.getByRole("button", {
@@ -344,13 +344,18 @@ describe("Ataques no tabuleiro", () => {
 				.getAttribute("aria-pressed"),
 		).toBe("true");
 		fireEvent.click(
-			screen.getByRole("button", {
-				name: "Rolar dano de Cajado do Pacto +1 (crítico)",
-			}),
+			screen.getByRole("button", { name: "Rolar dano crítico do ataque" }),
 		);
 		expect(h.rollOnTable).toHaveBeenNthCalledWith(
 			2,
-			expect.objectContaining({ formula: "2d6+6" }),
+			expect.objectContaining({
+				formula: "2d6+6",
+				targetedDamage: {
+					sceneId: "sc1",
+					attackerId: "tok-1",
+					targetId: "guard",
+				},
+			}),
 		);
 	});
 
@@ -433,10 +438,16 @@ describe("Ataques no tabuleiro", () => {
 		});
 		fireEvent.click(attack);
 		expect(await screen.findByText("Acertou pela CA · CA 18")).toBeTruthy();
+		expect(
+			screen.getByRole("button", { name: "Rolar dano do ataque" }),
+		).toBeTruthy();
 
 		fireEvent.click(screen.getByRole("button", { name: "Meia (+2)" }));
 		fireEvent.click(attack);
 		expect(await screen.findByText("Errou pela CA · CA 20")).toBeTruthy();
+		expect(
+			screen.queryByRole("button", { name: "Rolar dano do ataque" }),
+		).toBeNull();
 		expect(h.rollOnTable).toHaveBeenLastCalledWith(
 			expect.objectContaining({ formula: "1d20+11" }),
 		);
@@ -451,6 +462,9 @@ describe("Ataques no tabuleiro", () => {
 			await screen.findByText("Cajado do Pacto +1 · Ataque: 19"),
 		).toBeTruthy();
 		expect(screen.queryByText(/pela CA/)).toBeNull();
+		expect(
+			screen.getByText("Role o dano depois de confirmar o acerto com a mesa."),
+		).toBeTruthy();
 	});
 
 	it("deixa a decisão com o mestre quando uma barreira cruza a mira", async () => {

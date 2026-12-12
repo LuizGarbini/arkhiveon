@@ -35,6 +35,25 @@ import { useSheetWeaponAttacks } from "./sheet/use-sheet-weapon-attacks";
 import { useVTTSheetTarget } from "./use-vtt-sheet-target";
 import { VTTTargetedDamage } from "./vtt-targeted-damage";
 
+type BoardWeapon = ReturnType<typeof useSheetWeaponAttacks>[number]["attack"];
+
+function weaponDamage(attack: BoardWeapon, critical: boolean) {
+	return {
+		label: critical
+			? `${attack.name} (crítico) · Dano`
+			: `${attack.name} · Dano`,
+		formula: critical
+			? formatDamageFormula(
+					attack.byType.flatMap(({ dice }) =>
+						dice.map(({ count, sides }) => ({ count: count * 2, sides })),
+					),
+					attack.byType.reduce((total, part) => total + part.flat, 0),
+				)
+			: attack.formula,
+		kind: critical ? ("critical" as const) : ("damage" as const),
+	};
+}
+
 const coverOptions = [
 	{ bonus: 0, label: "Sem cobertura" },
 	{ bonus: 2, label: "Meia (+2)" },
@@ -113,6 +132,7 @@ function BoardAttackPanel({
 		text: string;
 		scope: string;
 		rollId?: string;
+		attack?: { weaponId: string; targetId: string; missed: boolean };
 		natural?: number;
 		defense?: { targetId: string; outcome: string; armorClass: number };
 	} | null>(null);
@@ -250,6 +270,18 @@ function BoardAttackPanel({
 					: undefined;
 			setResult({
 				defense: assessed,
+				attack:
+					kind === "attack" && weaponId && liveTarget
+						? {
+								weaponId,
+								targetId: liveTarget.id,
+								missed:
+									natural === 1 ||
+									(assessed !== undefined &&
+										natural !== 20 &&
+										total < armorClass),
+							}
+						: undefined,
 				natural: natural === 1 || natural === 20 ? natural : undefined,
 				text: `${label}: ${total}`,
 				rollId,
@@ -310,6 +342,23 @@ function BoardAttackPanel({
 	}
 
 	const busy = loading || rolling;
+	const followUp =
+		result?.attack?.targetId === target?.id &&
+		result?.attack &&
+		!result.attack.missed &&
+		!targeting?.obstructed
+			? attacks.find(({ attack }) => attack.itemId === result.attack?.weaponId)
+					?.attack
+			: undefined;
+	const followUpCritical = Boolean(
+		followUp &&
+			critical &&
+			(critical.weapon === null || critical.weapon === followUp.itemId),
+	);
+	function rollDamage(attack: BoardWeapon, isCritical: boolean) {
+		const { label, formula, kind } = weaponDamage(attack, isCritical);
+		void roll(label, formula, kind);
+	}
 	return (
 		<NumberDetail
 			triggerText="Ataques"
@@ -324,6 +373,7 @@ function BoardAttackPanel({
 				if (!open) {
 					setNextCritical(null);
 					setCover(null);
+					setResult((current) => (current?.attack ? null : current));
 				}
 				targeting?.onOpenChange(open);
 			}}
@@ -352,10 +402,11 @@ function BoardAttackPanel({
 							value={target?.id ?? ""}
 							disabled={busy}
 							onChange={(event) => {
-								setResult(null);
+								setResult((current) => (current?.attack ? null : current));
 								setError(null);
 								setNextCritical(null);
 								setCover(null);
+								setResult((current) => (current?.attack ? null : current));
 								targeting.onTargetChange(event.target.value || null);
 							}}
 						>
@@ -425,6 +476,7 @@ function BoardAttackPanel({
 								size="touch"
 								onClick={() => {
 									setNextCritical(null);
+									setResult((current) => (current?.attack ? null : current));
 									targeting.onTargetChange(null);
 								}}
 							>
@@ -440,9 +492,10 @@ function BoardAttackPanel({
 								className="w-full"
 								onClick={() => {
 									setError(null);
-									setResult(null);
+									setResult((current) => (current?.attack ? null : current));
 									setNextCritical(null);
 									setCover(null);
+									setResult((current) => (current?.attack ? null : current));
 									targeting.onPickOnBoard();
 								}}
 							>
@@ -504,17 +557,7 @@ function BoardAttackPanel({
 						const weaponCritical =
 							critical &&
 							(critical.weapon === null || critical.weapon === attack.itemId);
-						const formula = weaponCritical
-							? formatDamageFormula(
-									attack.byType.flatMap(({ dice }) =>
-										dice.map(({ count, sides }) => ({
-											count: count * 2,
-											sides,
-										})),
-									),
-									attack.byType.reduce((total, part) => total + part.flat, 0),
-								)
-							: attack.formula;
+						const { formula } = weaponDamage(attack, Boolean(weaponCritical));
 						const action = weaponCritical
 							? `${attack.name} (crítico)`
 							: attack.name;
@@ -583,13 +626,7 @@ function BoardAttackPanel({
 										disabled={busy || targetUnavailable}
 										title={formula}
 										aria-label={`Rolar dano de ${action}`}
-										onClick={() =>
-											void roll(
-												`${action} · Dano`,
-												formula,
-												weaponCritical ? "critical" : "damage",
-											)
-										}
+										onClick={() => rollDamage(attack, Boolean(weaponCritical))}
 									>
 										<span className="truncate">Dano {formula}</span>
 									</Button>
@@ -644,6 +681,26 @@ function BoardAttackPanel({
 								{result.scope}
 							</span>
 						</output>
+						{followUp && (
+							<div className="mt-2 space-y-1">
+								{!result.defense && result.natural !== 20 && (
+									<p className="text-xs text-muted-foreground">
+										Role o dano depois de confirmar o acerto com a mesa.
+									</p>
+								)}
+								<Button
+									type="button"
+									size="touch"
+									className="w-full"
+									disabled={busy || targetUnavailable}
+									onClick={() => rollDamage(followUp, followUpCritical)}
+								>
+									{followUpCritical
+										? "Rolar dano crítico do ataque"
+										: "Rolar dano do ataque"}
+								</Button>
+							</div>
+						)}
 						{result.rollId && (
 							<VTTTargetedDamage
 								key={result.rollId}
