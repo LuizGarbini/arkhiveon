@@ -17,6 +17,7 @@ import { useRPGStore } from "@/lib/store";
 import { characterDefaults } from "@/lib/store/character-slice";
 import { useCombatStore } from "@/lib/vtt/combat-store";
 import type { VTTLightSource } from "@/lib/vtt/light-zones";
+import { useMoveStore } from "@/lib/vtt/move-store";
 import type { ActivePing } from "@/lib/vtt/ping-queue";
 import { type TableFeedEntry, useRollStore } from "@/lib/vtt/roll-store";
 import type { VTTScene, VTTToken } from "@/lib/vtt/types";
@@ -189,6 +190,97 @@ afterEach(() => {
 	useVTTStore.setState(initialVtt, true);
 	useCombatStore.setState(initialCombat, true);
 	useRollStore.setState(initialRolls, true);
+});
+
+it("mostra o saldo do token no próprio turno e sinaliza se a rota custa mais", async () => {
+	const characters = useRPGStore.getState().characters;
+	useRPGStore.setState({
+		characters: [
+			{
+				...characterDefaults,
+				id: "batedora-sheet",
+				createdAt: 0,
+				characterName: "Batedora",
+				system: "dnd5e",
+				speed: 30,
+				speedUnit: "ft",
+			},
+		],
+	});
+	try {
+		useVTTStore.setState({
+			activeTool: "select",
+			activeSceneId: scene.id,
+			selectedTokenIds: [token.id],
+			tokens: [{ ...token, characterId: "batedora-sheet" }],
+			walls: [],
+			wallsStatus: "ready",
+		});
+		useCombatStore.setState({
+			sceneId: scene.id,
+			round: 1,
+			turnId: "vez",
+			combatId: "encontro",
+			status: "ready",
+			combatants: [
+				{ id: "vez", tokenId: token.id, initiative: 12, dex: 10, sortKey: 0 },
+			],
+		});
+		useMoveStore.setState({
+			status: "ready",
+			moves: [
+				{
+					id: "m1",
+					sceneId: scene.id,
+					tokenId: token.id,
+					tokenName: token.name,
+					from: { x: 50, y: 150 },
+					to: token,
+					distance: 6,
+					unit: "m",
+					round: 1,
+					combatId: "encontro",
+					kind: "move",
+					authorId: "player",
+					authorName: null,
+					createdAt: "2026-12-12T12:00:00Z",
+				},
+			],
+		});
+		render(
+			<VTTScene3D
+				scene={scene}
+				userId="player"
+				authorName={null}
+				avatars={new Map()}
+				characterOwners={[]}
+				onUpdateToken={vi.fn()}
+				onBroadcastMove={vi.fn()}
+				onBroadcastTemplate={vi.fn()}
+			/>,
+		);
+		expect(
+			await screen.findByText("6 m percorridos · 3 m restantes"),
+		).toBeTruthy();
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Toque no destino" }),
+		);
+		expect(
+			screen.getByText("Rota acima do deslocamento restante"),
+		).toBeTruthy();
+		expect(
+			screen.getByRole("button", { name: "Confirmar movimento" }),
+		).toBeTruthy();
+		act(() => useCombatStore.setState({ round: 2 }));
+		expect(screen.getByText("0 m percorridos · 9 m restantes")).toBeTruthy();
+		expect(
+			screen.queryByText("Rota acima do deslocamento restante"),
+		).toBeNull();
+	} finally {
+		cleanup();
+		useMoveStore.getState().reset();
+		useRPGStore.setState({ characters });
+	}
 });
 
 it("mostra a mira antes de incluir a área no mesmo feed de moldes da mesa", async () => {

@@ -210,9 +210,34 @@ describe("anotar movimento", () => {
 
 	it("guarda a rodada do combate quando há combate em andamento", async () => {
 		const { useCombatStore } = await import("./combat-store");
-		useCombatStore.setState({ status: "ready", round: 3 });
-		expect(recordMove(input)?.round).toBe(3);
-		useCombatStore.setState({ status: "idle", round: null });
+		useCombatStore.setState({
+			sceneId: "s1",
+			status: "ready",
+			round: 3,
+			turnId: "vez",
+			combatId: "encontro",
+			combatants: [
+				{
+					id: "vez",
+					tokenId: input.tokenId,
+					initiative: 12,
+					dex: 10,
+					sortKey: 0,
+				},
+			],
+		});
+		expect(recordMove(input)).toMatchObject({ round: 3, combatId: "encontro" });
+		expect(
+			recordMove({ ...input, tokenId: "outro" })?.combatId,
+		).toBeUndefined();
+		useCombatStore.setState({
+			sceneId: null,
+			status: "idle",
+			round: null,
+			turnId: null,
+			combatId: null,
+			combatants: [],
+		});
 		expect(recordMove(input)?.round).toBeNull();
 	});
 

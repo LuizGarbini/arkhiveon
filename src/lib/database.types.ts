@@ -1326,6 +1326,7 @@ export type Database = {
 					arrival_y_ratio: number | null;
 					campaign_id: string;
 					folder_id: string | null;
+					combat_id: string | null;
 					combat_round: number | null;
 					combat_turn_id: string | null;
 					created_at: string;
@@ -1360,6 +1361,7 @@ export type Database = {
 					arrival_y_ratio?: number | null;
 					campaign_id: string;
 					folder_id?: string | null;
+					combat_id?: string | null;
 					combat_round?: number | null;
 					combat_turn_id?: string | null;
 					created_at?: string;
@@ -1394,6 +1396,7 @@ export type Database = {
 					arrival_y_ratio?: number | null;
 					campaign_id?: string;
 					folder_id?: string | null;
+					combat_id?: string | null;
 					combat_round?: number | null;
 					combat_turn_id?: string | null;
 					created_at?: string;
@@ -1615,6 +1618,7 @@ export type Database = {
 					from_y: number;
 					id: string;
 					kind: string;
+					combat_id: string | null;
 					round: number | null;
 					scene_id: string;
 					to_x: number;
@@ -1632,6 +1636,7 @@ export type Database = {
 					from_y: number;
 					id?: string;
 					kind?: string;
+					combat_id?: string | null;
 					round?: number | null;
 					scene_id: string;
 					to_x: number;
@@ -1649,6 +1654,7 @@ export type Database = {
 					from_y?: number;
 					id?: string;
 					kind?: string;
+					combat_id?: string | null;
 					round?: number | null;
 					scene_id?: string;
 					to_x?: number;

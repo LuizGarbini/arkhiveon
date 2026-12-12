@@ -1,4 +1,10 @@
+import {
+	convertDistance,
+	FEET_PER_SQUARE,
+	type TableUnit,
+} from "@/core/rules/units";
 import { calculateGridDistance, type Point, ZERO_ORIGIN } from "./grid-math";
+import { measureRulerPath } from "./ruler-path";
 import type { VTTDiagonalRule, VTTGridType, VTTScene } from "./types";
 
 /** Uma linha do histórico: de onde o token saiu e para onde foi. */
@@ -14,6 +20,7 @@ export interface TokenMove {
 	unit: string;
 	/** Rodada do combate; nula fora de combate. */
 	round: number | null;
+	combatId?: string | null;
 	/** `undo`: o mestre devolveu o token ao ponto de origem. */
 	kind: "move" | "undo";
 	authorId: string;
@@ -54,6 +61,59 @@ export function moveDistance(
 }
 
 /** Linha e coluna (a partir de 1) da casa que contém o ponto. */
+export function measureTokenMove(
+	from: Point,
+	to: Point,
+	scene: VTTScene,
+	rule: VTTDiagonalRule,
+	path?: readonly Point[],
+): number {
+	return path
+		? measureRulerPath(
+				path,
+				scene.gridSize,
+				scene.gridScaleDistance,
+				scene.gridType === "square" ? rule : "euclidean",
+			).distance
+		: moveDistance(from, to, scene, rule);
+}
+
+export function distanceThisTurn(
+	log: readonly TokenMove[],
+	combatId: string,
+	round: number,
+	tokenId: string,
+	unit: TableUnit,
+): number {
+	const moves: TokenMove[] = [];
+	const samePoint = (a: Point, b: Point) => a.x === b.x && a.y === b.y;
+	const turn = log.filter(
+		(move) =>
+			move.combatId === combatId &&
+			move.round === round &&
+			move.tokenId === tokenId,
+	);
+	for (const move of byTime(turn)) {
+		if (move.kind === "move") {
+			moves.unshift(move);
+		} else {
+			const reversed = moves.findIndex(
+				(entry) =>
+					samePoint(entry.to, move.from) && samePoint(entry.from, move.to),
+			);
+			if (reversed >= 0) moves.splice(reversed, 1);
+		}
+	}
+	return moves.reduce(
+		(total, move) =>
+			total +
+			(move.unit === "sq"
+				? (convertDistance(move.distance * FEET_PER_SQUARE, "ft", unit) ?? 0)
+				: (convertDistance(move.distance, move.unit, unit) ?? 0)),
+		0,
+	);
+}
+
 export function cellOf(
 	point: Point,
 	gridType: VTTGridType,
@@ -210,6 +270,7 @@ export function mapMoveRow(value: unknown): TokenMove | null {
 		distance: Number.isFinite(num(row.distance)) ? num(row.distance) : 0,
 		unit: typeof row.unit === "string" ? row.unit : "m",
 		round: typeof row.round === "number" ? row.round : null,
+		...(typeof row.combat_id === "string" ? { combatId: row.combat_id } : {}),
 		kind: row.kind === "undo" ? "undo" : "move",
 		authorId: row.author_id,
 		authorName: typeof row.author_name === "string" ? row.author_name : null,

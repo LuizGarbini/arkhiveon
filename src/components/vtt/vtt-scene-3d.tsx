@@ -22,7 +22,13 @@ import { studioPaintedFogCoverage } from "@/components/vtt-v2/studio-fog-mask";
 import type { StudioRuler } from "@/components/vtt-v2/studio-rulers";
 import type { StudioCameraControls } from "@/components/vtt-v2/studio-table-3d";
 import type { StudioTacticalGrid } from "@/components/vtt-v2/studio-tactical-grid";
+import {
+	computeEffectiveStats,
+	convertDistance,
+	speedUnitOf,
+} from "@/core/rules";
 import { useRPGStore } from "@/lib/store";
+import { SYSTEM_CONFIG } from "@/lib/systems";
 import { cn } from "@/lib/utils";
 import { measureAttackDistance } from "@/lib/vtt/attack-range";
 import { playPingAudio } from "@/lib/vtt/audio";
@@ -48,6 +54,8 @@ import { summarizeConditions } from "@/lib/vtt/conditions";
 import type { DragMove } from "@/lib/vtt/drag-broadcast";
 import { snapToGrid } from "@/lib/vtt/grid-math";
 import { wallBlocksRay } from "@/lib/vtt/line-of-sight";
+import { distanceThisTurn, measureTokenMove } from "@/lib/vtt/move-history";
+import { useMoveStore } from "@/lib/vtt/move-store";
 import { recordMove } from "@/lib/vtt/move-sync";
 import {
 	canControlVTTToken,
@@ -64,6 +72,7 @@ import {
 	type VTTSpellTemplate,
 } from "@/lib/vtt/template-math";
 import { selectionFromMarquee } from "@/lib/vtt/token-selection";
+import { tokenSheetCharacter } from "@/lib/vtt/token-sheet";
 import type {
 	VTTPingEvent,
 	VTTRulerMeasurement,
@@ -219,6 +228,9 @@ export function VTTScene3D({
 	const turnId = useCombatStore((state) =>
 		state.sceneId === scene.id ? state.turnId : null,
 	);
+	const combatId = useCombatStore((state) =>
+		state.sceneId === scene.id ? state.combatId : null,
+	);
 	const combatants = useCombatStore(selectOrderedCombatants);
 	const initiativeReady = useCombatStore(
 		(state) =>
@@ -373,6 +385,78 @@ export function VTTScene3D({
 	const canAct =
 		activeToken &&
 		canControlVTTToken(activeToken, userId, isGM || isCoGM, characterOwners);
+	const takesTurn = Boolean(
+		canAct &&
+			!group &&
+			activeToken &&
+			combatId &&
+			round !== null &&
+			combatants.some(
+				({ id, tokenId }) => id === turnId && tokenId === activeToken.id,
+			),
+	);
+	const linkedCharacter = useRPGStore((state) =>
+		takesTurn && !activeToken?.hasIndependentSheet
+			? state.characters.find(({ id }) => id === activeToken?.characterId)
+			: undefined,
+	);
+	const independentSheet = useVTTStore((state) =>
+		takesTurn && activeToken?.hasIndependentSheet
+			? state.tokenSheets?.[activeToken.id]
+			: undefined,
+	);
+	const items = useRPGStore((state) => (takesTurn ? state.items : undefined));
+	const totalMovement = useMemo(() => {
+		const sheet = independentSheet
+			? tokenSheetCharacter(independentSheet)
+			: linkedCharacter;
+		if (
+			!sheet ||
+			typeof sheet.speed !== "number" ||
+			!Number.isFinite(sheet.speed)
+		)
+			return null;
+		const unit = speedUnitOf(
+			sheet,
+			SYSTEM_CONFIG[sheet.system]?.speedUnit ?? "",
+		);
+		const effective = computeEffectiveStats(
+			sheet,
+			new Map(items?.map((item) => [item.id, item])),
+		);
+		return convertDistance(effective.speed.total, unit, scene.gridScaleUnit);
+	}, [independentSheet, items, linkedCharacter, scene.gridScaleUnit]);
+	const moveLog = useMoveStore((state) =>
+		takesTurn ? state.moves : undefined,
+	);
+	const moveLogReady = useMoveStore((state) => state.status === "ready");
+	const movement = useMemo(() => {
+		if (
+			!combatId ||
+			round === null ||
+			!activeToken ||
+			!moveLog ||
+			totalMovement === null ||
+			!moveLogReady
+		)
+			return null;
+		const spent = distanceThisTurn(
+			moveLog,
+			combatId,
+			round,
+			activeToken.id,
+			scene.gridScaleUnit,
+		);
+		return { spent, remaining: Math.max(0, totalMovement - spent) };
+	}, [
+		activeToken,
+		combatId,
+		moveLog,
+		moveLogReady,
+		round,
+		scene.gridScaleUnit,
+		totalMovement,
+	]);
 	const activeAttack =
 		!previewing &&
 		tool === "select" &&
@@ -562,19 +646,15 @@ export function VTTScene3D({
 					: preview;
 		const to = plan?.position ?? moveCell;
 		const path = plan?.path;
-		const measure = measureRulerPath(
-			path ?? [from, to],
-			scene.gridSize,
-			scene.gridScaleDistance,
-			scene.gridType === "square" ? diagonalRule : "euclidean",
-		);
+		const distance = measureTokenMove(from, to, scene, diagonalRule, path);
 		return {
 			from,
 			to,
 			path,
 			issue,
 			blocked: issue !== null,
-			distance: formatDistance(measure.distance, scene.gridScaleUnit),
+			distance: formatDistance(distance, scene.gridScaleUnit),
+			cost: distance,
 		};
 	}, [
 		moveCell,
@@ -1527,6 +1607,14 @@ export function VTTScene3D({
 						)}
 					>
 						<p className="truncate text-sm font-semibold">{active.name}</p>
+						{movement && !pickingTarget && (
+							<p className="text-xs tabular-nums text-muted-foreground">
+								{formatDistance(movement.spent, scene.gridScaleUnit)}{" "}
+								percorridos ·{" "}
+								{formatDistance(movement.remaining, scene.gridScaleUnit)}{" "}
+								restantes
+							</p>
+						)}
 						{(conditions.visible.length > 0 || (active.elevation ?? 0) > 0) && (
 							<div className="my-1 flex flex-wrap items-center gap-1">
 								{(active.elevation ?? 0) > 0 && (
@@ -1587,11 +1675,13 @@ export function VTTScene3D({
 									</span>
 									<span className="block">
 										{movePreview.issue ||
-											(touchMove
-												? "Destino marcado"
-												: planRoute
-													? "Clique para seguir a rota"
-													: "Clique para mover")}
+											(movement && movePreview.cost > movement.remaining + 0.001
+												? "Rota acima do deslocamento restante"
+												: touchMove
+													? "Destino marcado"
+													: planRoute
+														? "Clique para seguir a rota"
+														: "Clique para mover")}
 									</span>
 								</>
 							) : (

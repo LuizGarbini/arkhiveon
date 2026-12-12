@@ -723,16 +723,20 @@ function VTTSession() {
 		}
 	}, [activeSceneId, sceneSession]);
 
-	// 3c. Histórico de movimentos: só mestre e co-mestre carregam e assinam.
-	const canSeeMoves = isGM || isCoGM;
+	// O 3D também usa os passos do token controlado para mostrar o saldo.
+	// O banco limita o histórico que o jogador recebe.
+	const canTrackMovement = isGM || isCoGM || view3D?.campaignId === campaignId;
 	useEffect(() => {
-		if (!activeSceneId || !canSeeMoves) return;
-		const stop = subscribeMoves(activeSceneId);
+		if (!activeSceneId || !canTrackMovement) return;
+		const stop = subscribeMoves(
+			activeSceneId,
+			isGM || isCoGM ? "staff" : "combat",
+		);
 		return () => {
 			stop();
 			useMoveStore.getState().focusMove(null);
 		};
-	}, [activeSceneId, canSeeMoves]);
+	}, [activeSceneId, canTrackMovement, isGM, isCoGM]);
 
 	const fetchFog = useCallback(async (sceneId: string) => {
 		const requestId = ++fogRequestRef.current;

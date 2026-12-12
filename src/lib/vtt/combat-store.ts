@@ -50,6 +50,7 @@ interface Snapshot {
 	combatants: Combatant[];
 	round: number | null;
 	turnId: string | null;
+	combatId: string | null;
 }
 
 export interface CombatState {
@@ -57,6 +58,7 @@ export interface CombatState {
 	combatants: Combatant[];
 	round: number | null;
 	turnId: string | null;
+	combatId: string | null;
 	status: CombatStatus;
 	panelOpen: boolean;
 	busy: boolean;
@@ -70,6 +72,7 @@ export interface CombatState {
 		combatants: Combatant[],
 		round: number | null,
 		turnId: string | null,
+		combatId?: string | null,
 	) => void;
 	applyRemoteCombatant: (
 		kind: "INSERT" | "UPDATE" | "DELETE",
@@ -80,6 +83,7 @@ export interface CombatState {
 		sceneId: string,
 		round: number | null,
 		turnId: string | null,
+		combatId?: string | null,
 	) => void;
 	addSelected: (
 		mode?: "sheet" | "roll",
@@ -170,6 +174,7 @@ function snapshot(state: CombatState): Snapshot {
 		combatants: state.combatants,
 		round: state.round,
 		turnId: state.turnId,
+		combatId: state.combatId,
 	};
 }
 
@@ -182,6 +187,15 @@ function canWrite(): boolean {
 		state.sceneId !== null &&
 		state.sceneId === board.activeSceneId &&
 		board.isGM
+	);
+}
+
+export function isMissingCombatId(
+	error: { code?: string; message?: string } | null,
+) {
+	return (
+		(error?.code === "42703" || error?.code === "PGRST204") &&
+		/\bcombat_id\b/.test(error.message ?? "")
 	);
 }
 
@@ -263,6 +277,7 @@ async function commit(
 			combatants: prev.combatants,
 			round: prev.round,
 			turnId: prev.turnId,
+			combatId: prev.combatId,
 			busy: false,
 		});
 		showToast("error", SAVE_TOAST);
@@ -285,7 +300,11 @@ async function writeTurn(turn: CombatTurn): Promise<boolean> {
 	return commit(
 		prev,
 		() => {
-			useCombatStore.setState({ round: turn.round, turnId: turn.turnId });
+			useCombatStore.setState({
+				round: turn.round,
+				turnId: turn.turnId,
+				combatId: turn.round === null ? null : state.combatId,
+			});
 		},
 		async () => {
 			const client = getSupabase();
@@ -294,8 +313,19 @@ async function writeTurn(turn: CombatTurn): Promise<boolean> {
 				.from("vtt_scenes")
 				.update(patch)
 				.eq("id", sceneId)
-				.select("id");
-			return savedCount(error, data, 1);
+				.select("id, combat_id");
+			if (isMissingCombatId(error)) {
+				const legacy = await client
+					.from("vtt_scenes")
+					.update(patch)
+					.eq("id", sceneId)
+					.select("id");
+				return savedCount(legacy.error, legacy.data, 1);
+			}
+			if (!savedCount(error, data, 1)) return false;
+			if (useCombatStore.getState().sceneId === sceneId)
+				useCombatStore.setState({ combatId: data?.[0]?.combat_id ?? null });
+			return true;
 		},
 	);
 }
@@ -329,6 +359,7 @@ const initial = {
 	combatants: [] as Combatant[],
 	round: null,
 	turnId: null,
+	combatId: null,
 	status: "idle" as CombatStatus,
 	panelOpen: false,
 	busy: false,
@@ -345,6 +376,7 @@ export const useCombatStore = create<CombatState>((set, get) => ({
 			combatants: [],
 			round: null,
 			turnId: null,
+			combatId: null,
 			status: "loading",
 			busy: false,
 		});
@@ -356,12 +388,13 @@ export const useCombatStore = create<CombatState>((set, get) => ({
 			combatants: [],
 			round: null,
 			turnId: null,
+			combatId: null,
 			busy: false,
 		}),
-	applyLoaded: (sceneId, combatants, round, turnId) => {
+	applyLoaded: (sceneId, combatants, round, turnId, combatId = null) => {
 		const state = get();
 		if (state.sceneId !== sceneId || state.busy) return;
-		set({ combatants, round, turnId, status: "ready" });
+		set({ combatants, round, turnId, combatId, status: "ready" });
 	},
 	applyRemoteCombatant: (kind, combatant, id) => {
 		const state = get();
@@ -381,12 +414,17 @@ export const useCombatStore = create<CombatState>((set, get) => ({
 		next[index] = combatant;
 		set({ combatants: next });
 	},
-	applyRemoteTurn: (sceneId, round, turnId) => {
+	applyRemoteTurn: (sceneId, round, turnId, combatId = null) => {
 		const state = get();
 		if (state.sceneId !== sceneId || state.busy || state.status !== "ready")
 			return;
-		if (state.round === round && state.turnId === turnId) return;
-		set({ round, turnId });
+		if (
+			state.round === round &&
+			state.turnId === turnId &&
+			state.combatId === combatId
+		)
+			return;
+		set({ round, turnId, combatId });
 	},
 	addSelected: (mode, rng) =>
 		get().addTokens(useVTTStore.getState().selectedTokenIds, mode, rng),
@@ -503,7 +541,11 @@ export const useCombatStore = create<CombatState>((set, get) => ({
 				const saved = data?.[0];
 				if (error || !saved) return false;
 				if (get().sceneId === sceneId)
-					set({ round: saved.round, turnId: saved.turn_id });
+					set({
+						round: saved.round,
+						turnId: saved.turn_id,
+						combatId: saved.round === null ? null : get().combatId,
+					});
 				return true;
 			},
 		);

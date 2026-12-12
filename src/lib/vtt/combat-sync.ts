@@ -1,6 +1,6 @@
 import { getSupabase } from "@/lib/supabase";
 import type { Combatant } from "./combat";
-import { useCombatStore } from "./combat-store";
+import { isMissingCombatId, useCombatStore } from "./combat-store";
 import type { VTTToken } from "./types";
 import { useVTTStore } from "./vtt-store";
 
@@ -51,15 +51,18 @@ function idFrom(value: unknown): string | null {
 	return row && typeof row.id === "string" ? row.id : null;
 }
 
-function turnFrom(
-	value: unknown,
-): { round: number | null; turnId: string | null } | null {
+function turnFrom(value: unknown): {
+	round: number | null;
+	turnId: string | null;
+	combatId: string | null;
+} | null {
 	const row = asRecord(value);
 	if (!row) return null;
 	if (!("combat_round" in row) && !("combat_turn_id" in row)) return null;
 	return {
 		round: typeof row.combat_round === "number" ? row.combat_round : null,
 		turnId: typeof row.combat_turn_id === "string" ? row.combat_turn_id : null,
+		combatId: typeof row.combat_id === "string" ? row.combat_id : null,
 	};
 }
 
@@ -75,17 +78,25 @@ export async function loadCombat(sceneId: string): Promise<void> {
 	}
 	const hadReady = started.status === "ready";
 	try {
-		const [combatantsRes, sceneRes] = await Promise.all([
+		const [combatantsRes, sceneWithMovement] = await Promise.all([
 			client
 				.from("vtt_combatants")
 				.select("id, scene_id, token_id, initiative, dex, sort_key")
 				.eq("scene_id", sceneId),
 			client
 				.from("vtt_scenes")
-				.select("combat_round, combat_turn_id")
+				.select("combat_round, combat_turn_id, combat_id")
 				.eq("id", sceneId)
 				.maybeSingle(),
 		]);
+		if (requestId !== loadRequest) return;
+		const sceneRes = isMissingCombatId(sceneWithMovement.error)
+			? await client
+					.from("vtt_scenes")
+					.select("combat_round, combat_turn_id")
+					.eq("id", sceneId)
+					.maybeSingle()
+			: sceneWithMovement;
 		if (requestId !== loadRequest) return;
 		const now = useCombatStore.getState();
 		if (now.sceneId !== sceneId || now.busy) return;
@@ -103,8 +114,18 @@ export async function loadCombat(sceneId: string): Promise<void> {
 		const combatants = (combatantsRes.data ?? [])
 			.map((row) => combatantFrom(row))
 			.filter((row): row is Combatant => row !== null);
-		const turn = turnFrom(sceneRes.data) ?? { round: null, turnId: null };
-		now.applyLoaded(sceneId, combatants, turn.round, turn.turnId);
+		const turn = turnFrom(sceneRes.data) ?? {
+			round: null,
+			turnId: null,
+			combatId: null,
+		};
+		now.applyLoaded(
+			sceneId,
+			combatants,
+			turn.round,
+			turn.turnId,
+			turn.combatId,
+		);
 	} catch {
 		if (requestId !== loadRequest) return;
 		const now = useCombatStore.getState();
@@ -213,7 +234,7 @@ export function subscribeCombat(sceneId: string): () => void {
 				if (!turn) return;
 				useCombatStore
 					.getState()
-					.applyRemoteTurn(sceneId, turn.round, turn.turnId);
+					.applyRemoteTurn(sceneId, turn.round, turn.turnId, turn.combatId);
 				reconcileAfterEvent();
 			},
 		)
