@@ -29,23 +29,35 @@ export function StudioDiscoveryDialog({
 	onRoll: () => void;
 	onSubmitTotal: (total: number) => void;
 }) {
+	const found = result?.outcome === "found";
+	const consequence = result?.outcome === "missed" && discovery.trapConsequence;
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			{open && (
 				<DialogContent className="max-w-[min(28rem,calc(100vw-1.5rem))]">
 					<DialogHeader className="pr-8">
 						<DialogTitle className="font-display text-xl">
-							{result?.outcome === "found" ? discovery.title : discovery.label}
+							{found
+								? discovery.title
+								: consequence
+									? "Armadilha acionada"
+									: discovery.label}
 						</DialogTitle>
 						<DialogDescription>
-							{result?.outcome === "found"
-								? `Pista encontrada · ${discovery.skill} ${result.total}`
+							{found || consequence
+								? `${found ? "Pista encontrada" : "Teste falhou"} · ${discovery.skill} ${result?.total}`
 								: discovery.hint}
 						</DialogDescription>
 					</DialogHeader>
-					{result?.outcome === "found" ? (
+					{found || consequence ? (
 						<article className="rounded-xl border border-border/70 bg-card-elevated px-5 py-4 text-sm leading-relaxed text-foreground">
-							{discovery.body}
+							{found ? discovery.body : consequence}
+							{found && discovery.reward && (
+								<p className="mt-3 font-medium">
+									Recompensa · {discovery.reward.name} ×
+									{discovery.reward.quantity}
+								</p>
+							)}
 						</article>
 					) : (
 						<DiscoveryCheck

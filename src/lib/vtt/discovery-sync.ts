@@ -11,6 +11,11 @@ export type SceneDiscoveryDraft =
 		id: string;
 	};
 
+export type SceneDiscoveryContent = Omit<
+	SceneDiscoveryDraft,
+	"id" | "scene_id" | "x_ratio" | "y_ratio"
+>;
+
 export type DiscoveryRewardStatus = "available" | "claimed" | "taken";
 
 type DiscoveryReward = {

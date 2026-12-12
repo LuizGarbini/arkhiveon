@@ -93,6 +93,13 @@ export async function prepareStudioMapTable(
 			hint: clue.hint ?? "",
 			skill: clue.skill,
 			difficulty: clue.difficulty,
+			reach: clue.radius_cells,
+			reward:
+				clue.kind === "treasure" && clue.reward_name
+					? { name: clue.reward_name, quantity: clue.reward_quantity ?? 1 }
+					: undefined,
+			trapConsequence:
+				clue.kind === "trap" ? (clue.trap_consequence ?? undefined) : undefined,
 			title: clue.title,
 			body: clue.body,
 			modifier: 3,

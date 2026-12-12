@@ -1,4 +1,5 @@
 import type { VTTAmbience } from "@/lib/vtt/ambience-audio";
+import type { SceneDiscoveryContent } from "@/lib/vtt/discovery-sync";
 import type { Layer, Point, SceneEffect } from "./scene-preview";
 import { ASSETS, type AssetId } from "./studio-assets";
 import type { MapFinish } from "./studio-finish";
@@ -93,6 +94,7 @@ export type StudioMap = {
 	catalogId?: string;
 	generatedEncounter?: StudioGeneratedEncounter;
 	generatedClue?: { kind: "crypt-descent"; propId: string };
+	generatedClueOverride?: { propId: string; content: SceneDiscoveryContent };
 	roomLabels?: { name: string; point: Point; purpose?: RoomFurnishing }[];
 	locationGroup?: string;
 	doors?: MapDoor[];

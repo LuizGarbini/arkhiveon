@@ -22,7 +22,6 @@ import { DISCOVERY_KIND_LABELS, discoveryKind } from "@/lib/vtt/discovery-kind";
 import {
 	removeSceneDiscovery,
 	type SceneDiscoveryDraft,
-	type SceneDiscoveryRow,
 	saveSceneDiscovery,
 } from "@/lib/vtt/discovery-sync";
 
@@ -31,7 +30,7 @@ export type EditorState = {
 	x: number;
 	y: number;
 	suggestedLabel?: string;
-	current?: SceneDiscoveryRow;
+	current?: SceneDiscoveryDraft;
 };
 
 export function DiscoveryEditor({
@@ -39,11 +38,13 @@ export function DiscoveryEditor({
 	editor,
 	onClose,
 	onSaved,
+	onSaveDraft,
 }: {
 	sceneId: string;
 	editor: EditorState;
 	onClose: () => void;
 	onSaved: () => void;
+	onSaveDraft?: (draft: SceneDiscoveryDraft) => void | Promise<void>;
 }) {
 	const row = editor.current;
 	const [kind, setKind] = useState(() => discoveryKind(row?.kind));
@@ -67,7 +68,7 @@ export function DiscoveryEditor({
 		setBusy(true);
 		setError("");
 		try {
-			if (draft) await saveSceneDiscovery(draft);
+			if (draft) await (onSaveDraft ?? saveSceneDiscovery)(draft);
 			else await removeSceneDiscovery(sceneId, editor.id);
 			onSaved();
 		} catch {
@@ -374,7 +375,7 @@ export function DiscoveryEditor({
 						</fieldset>
 					)}
 					<div className="flex flex-wrap justify-end gap-2">
-						{row && !confirmDelete && (
+						{row && !onSaveDraft && !confirmDelete && (
 							<Button
 								type="button"
 								size="touch"

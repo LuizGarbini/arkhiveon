@@ -37,6 +37,7 @@ import {
 	discoveryPoint,
 	resolveDiscovery,
 	STUDIO_DISCOVERIES,
+	type StudioDiscovery,
 	type StudioDiscoveryResult,
 } from "./studio-discovery";
 import { StudioDiscoveryDialog } from "./studio-discovery-dialog";
@@ -206,7 +207,7 @@ export default function StudioTable({
 		.filter(({ hp }) => hp === 0)
 		.map(({ id }) => id);
 
-	const discovery =
+	const discovery: StudioDiscovery | undefined =
 		scene.discovery ??
 		(scene.theme ? STUDIO_DISCOVERIES[scene.theme] : undefined);
 	const secretPoint = discovery ? discoveryPoint(discovery, scene.cell) : null;
@@ -217,7 +218,13 @@ export default function StudioTable({
 		token?.id === "scout" &&
 		!defeated?.includes(token.id) &&
 		secretPoint &&
-		canInspectDiscovery(token.point, secretPoint, scene.cell, scene.walls);
+		canInspectDiscovery(
+			token.point,
+			secretPoint,
+			scene.cell,
+			scene.walls,
+			discovery?.reach,
+		);
 	const discoveryMarker =
 		secretPoint && nearDiscovery && !discoveryResult
 			? {
@@ -627,8 +634,11 @@ export default function StudioTable({
 
 	function revealDiscovery(next: StudioDiscoveryResult) {
 		setDiscoveryResult(next);
-		setCard(next.outcome === "found");
-		setNotice(next.outcome === "missed" ? "A busca não revelou a pista." : "");
+		const trap = next.outcome === "missed" && discovery?.trapConsequence;
+		setCard(next.outcome === "found" || Boolean(trap));
+		setNotice(
+			next.outcome === "missed" && !trap ? "A busca não revelou a pista." : "",
+		);
 	}
 
 	function submitDiscovery(total: number) {
@@ -1344,10 +1354,7 @@ export default function StudioTable({
 				<StudioDiscoveryDialog
 					discovery={discovery}
 					result={discoveryResult}
-					open={
-						card &&
-						(Boolean(nearDiscovery) || discoveryResult?.outcome === "found")
-					}
+					open={card && (Boolean(nearDiscovery) || discoveryResult !== null)}
 					onOpenChange={setCard}
 					onRoll={rollDiscovery}
 					onSubmitTotal={submitDiscovery}

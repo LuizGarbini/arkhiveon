@@ -37,6 +37,9 @@ export type StudioDiscovery = {
 	hint: string;
 	skill: string;
 	difficulty: number;
+	reach?: number;
+	reward?: { name: string; quantity: number };
+	trapConsequence?: string;
 	modifier: number;
 	title: string;
 	body: string;
@@ -64,11 +67,11 @@ export function canInspectDiscovery(
 	point: WallPoint,
 	cell: number,
 	walls: readonly VTTWall[],
+	reach = STUDIO_DISCOVERY_REACH,
 ) {
 	return Boolean(
 		from &&
-			Math.hypot(from.x - point.x, from.y - point.y) <=
-				cell * STUDIO_DISCOVERY_REACH &&
+			Math.hypot(from.x - point.x, from.y - point.y) <= cell * reach &&
 			hasLineOfSight(from, point, movementBlockingWalls(walls)),
 	);
 }

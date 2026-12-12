@@ -1,12 +1,12 @@
-import type { SceneDiscoveryDraft } from "@/lib/vtt/discovery-sync";
+import type {
+	SceneDiscoveryContent,
+	SceneDiscoveryDraft,
+} from "@/lib/vtt/discovery-sync";
 import type { StudioDraftEnemy, StudioDraftPlay } from "@/lib/vtt/studio-draft";
 import { STUDIO_DISCOVERY_REACH } from "./studio-discovery";
 import { isStudioRoomFloor, type StudioMap, tileAt } from "./studio-model";
 
-type ClueContent = Omit<
-	SceneDiscoveryDraft,
-	"id" | "scene_id" | "x_ratio" | "y_ratio" | "radius_cells"
->;
+type ClueContent = Omit<SceneDiscoveryContent, "radius_cells">;
 
 export const cryptDescentClue = {
 	asset: "holy-basin",
@@ -25,7 +25,7 @@ const preparedContent = {
 	keep: {
 		clueAsset: "chest",
 		clue: {
-			kind: "chest",
+			kind: "treasure",
 			label: "Baú do capitão",
 			hint: "O lacre militar foi cortado e selado outra vez.",
 			skill: "Investigação",
@@ -121,8 +121,7 @@ export function isStudioEnemySpace(map: StudioMap, point: StudioMap["token"]) {
 	);
 }
 
-export function studioGeneratedClue(map: StudioMap) {
-	if (!map.layers.ground || !map.layers.objects) return undefined;
+export function studioGeneratedClueObject(map: StudioMap) {
 	const encounter = map.generatedEncounter;
 	const generated =
 		map.generatedClue?.kind === "crypt-descent" ? map.generatedClue : undefined;
@@ -132,19 +131,30 @@ export function studioGeneratedClue(map: StudioMap) {
 	const content = generated ? cryptDescentClue.content : source?.clue;
 	if (!propId || !content) return undefined;
 
-	const clue = map.props.find((prop) => {
-		if (
-			prop.id !== propId ||
-			prop.asset !== asset ||
-			!prop.visible ||
-			prop.audience !== "everyone" ||
-			prop.layer !== "objects"
-		)
-			return false;
-		const cell = tileAt(prop.point, map);
-		return isStudioRoomFloor(map.tiles[`${cell.col},${cell.row}`]);
-	});
-	return clue ? { ...content, point: clue.point } : undefined;
+	const prop = map.props.find(
+		({ id, asset: kind }) => id === propId && kind === asset,
+	);
+	if (!prop) return undefined;
+	const override = map.generatedClueOverride;
+	const fields: SceneDiscoveryContent = {
+		...content,
+		radius_cells: STUDIO_DISCOVERY_REACH,
+		...(override?.propId === prop.id && override.content),
+	};
+	return { prop, fields };
+}
+
+export function studioGeneratedClue(map: StudioMap) {
+	if (!map.layers.ground || !map.layers.objects) return undefined;
+	const clue = studioGeneratedClueObject(map);
+	if (!clue) return undefined;
+	const { prop, fields } = clue;
+	if (!prop.visible || prop.audience !== "everyone" || prop.layer !== "objects")
+		return undefined;
+	const cell = tileAt(prop.point, map);
+	return isStudioRoomFloor(map.tiles[`${cell.col},${cell.row}`])
+		? { ...fields, point: prop.point }
+		: undefined;
 }
 
 export function studioGeneratedEnemies(map: StudioMap) {
@@ -172,7 +182,6 @@ export function prepareStudioGeneratedPlay(
 			scene_id: sceneId,
 			x_ratio: point.x,
 			y_ratio: point.y,
-			radius_cells: STUDIO_DISCOVERY_REACH,
 		});
 	}
 	const enemies = studioGeneratedEnemies(map).map((enemy) => ({

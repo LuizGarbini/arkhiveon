@@ -18,6 +18,7 @@ import {
 	STUDIO_DISCOVERIES,
 	type StudioDiscoveryMarker,
 } from "./studio-discovery";
+import { StudioDiscoveryDialog } from "./studio-discovery-dialog";
 import StudioTable from "./studio-table";
 import {
 	createTavernTable,
@@ -265,14 +266,14 @@ it("retira a interação depois de uma falha e reinicia ao abrir uma nova cena",
 		target: { value: "7" },
 	});
 	fireEvent.click(within(dialog).getByRole("button", { name: "Confirmar" }));
-	expect(screen.getByText("A busca não revelou a carta.")).toBeTruthy();
+	expect(screen.getByText("A busca não revelou a pista.")).toBeTruthy();
 	expect(screen.queryByRole("button", { name: "Inspecionar" })).toBeNull();
 	expect(screen.getByLabelText("Tampa do cenário").textContent).toBe("Fechada");
 	fireEvent.click(
 		screen.getByRole("button", { name: "Estalagem da Lanterna Baixa" }),
 	);
 	expect(
-		screen.queryByText("Busca concluída sem encontrar a carta."),
+		screen.queryByText("Busca concluída sem encontrar a pista."),
 	).toBeNull();
 });
 
@@ -286,7 +287,7 @@ it("registra a rolagem e só abre a carta quando o dado assenta", async () => {
 		await screen.findByRole("button", { name: "Assentar o dado" }),
 	);
 	expect(await screen.findByText(STUDIO_DISCOVERIES.crypt.body)).toBeTruthy();
-	expect(screen.getByText("Carta encontrada · Investigação 23")).toBeTruthy();
+	expect(screen.getByText("Pista encontrada · Investigação 23")).toBeTruthy();
 });
 
 it("usa distância e portas como limites da inspeção e aceita uma tentativa por cena", () => {
@@ -418,4 +419,27 @@ it("joga a aventura, leva a Batedora pelo alçapão e volta à carta encontrada"
 	await screen.findByRole("heading", { name: "Estalagem da Lanterna Baixa" });
 	expect(screen.getByRole("button", { name: "A última entrega" })).toBeTruthy();
 	expect(screen.getByRole("button", { name: "Capanga do Cais" })).toBeTruthy();
+});
+
+it("mostra a consequência de uma armadilha no ensaio sem oferecer outra tentativa", () => {
+	render(
+		<StudioDiscoveryDialog
+			discovery={{
+				...STUDIO_DISCOVERIES.crypt,
+				trapConsequence: "O sino da guarda toca.",
+			}}
+			result={{ outcome: "missed", total: 9 }}
+			open
+			onOpenChange={vi.fn()}
+			onRoll={vi.fn()}
+			onSubmitTotal={vi.fn()}
+		/>,
+	);
+	expect(
+		screen.getByRole("heading", { name: "Armadilha acionada" }),
+	).toBeTruthy();
+	expect(screen.getByText("O sino da guarda toca.")).toBeTruthy();
+	expect(
+		screen.queryByRole("button", { name: /Rolar Investigação/ }),
+	).toBeNull();
 });

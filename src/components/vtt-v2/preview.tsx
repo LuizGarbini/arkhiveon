@@ -36,6 +36,7 @@ import {
 	Suspense,
 	use,
 	useEffect,
+	useMemo,
 	useRef,
 	useState,
 } from "react";
@@ -50,6 +51,7 @@ import {
 	DialogTrigger,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { DiscoveryEditor } from "@/components/vtt/vtt-discovery-editor";
 import "@/styles.css";
 import { GuideSpotlight } from "./guide-spotlight";
 import { exportStaticMap, MapCanvas } from "./map-canvas";
@@ -74,6 +76,7 @@ import {
 } from "./studio-controls";
 import { varyTerrainArea } from "./studio-finish";
 import { createFinishDraft } from "./studio-finish-drafts";
+import { studioGeneratedClueObject } from "./studio-generated-play";
 import {
 	GUIDE_SEEN,
 	GUIDE_STEPS,
@@ -284,6 +287,8 @@ function MapStudio() {
 	const [showFinish, setShowFinish] = useState(false);
 	const [roomToFurnish, setRoomToFurnish] =
 		useState<ReturnType<typeof findStudioRoom>>(null);
+	const [editingClueId, setEditingClueId] = useState<string | null>(null);
+	const generatedClue = useMemo(() => studioGeneratedClueObject(map), [map]);
 	const [showSize, setShowSize] = useState(false);
 	const [selected, setSelected] = useState<string | null>(null);
 	const [history, setHistory] = useState<StudioMap[]>([]);
@@ -565,6 +570,7 @@ function MapStudio() {
 		setShowNew(false);
 		setShowFinish(false);
 		setRoomToFurnish(null);
+		setEditingClueId(null);
 		setNotice("");
 		chooseTool(selectTool);
 		if (store) persist(next);
@@ -1854,6 +1860,11 @@ function MapStudio() {
 							})
 						}
 						openEffects={() => setShowEffects(true)}
+						onEditClue={
+							generatedClue && selected === generatedClue.prop.id
+								? () => setEditingClueId(generatedClue.prop.id)
+								: undefined
+						}
 						update={updateItem}
 						onRemove={(id) => {
 							const prop = map.props.find((item) => item.id === id);
@@ -1928,6 +1939,37 @@ function MapStudio() {
 					);
 				}}
 			/>
+			{generatedClue && editingClueId === generatedClue.prop.id && (
+				<DiscoveryEditor
+					key={editingClueId}
+					sceneId={map.id}
+					editor={{
+						id: editingClueId,
+						...generatedClue.prop.point,
+						current: {
+							...generatedClue.fields,
+							id: editingClueId,
+							scene_id: map.id,
+							x_ratio: generatedClue.prop.point.x,
+							y_ratio: generatedClue.prop.point.y,
+						},
+					}}
+					onClose={() => setEditingClueId(null)}
+					onSaved={() => {
+						setEditingClueId(null);
+						setNotice("Pista salva no mapa.");
+					}}
+					onSaveDraft={({
+						id,
+						scene_id: _scene,
+						x_ratio: _x,
+						y_ratio: _y,
+						...content
+					}) =>
+						change({ ...map, generatedClueOverride: { propId: id, content } })
+					}
+				/>
+			)}
 			{roomToFurnish && (
 				<StudioRoomFurnishingDialog
 					map={map}

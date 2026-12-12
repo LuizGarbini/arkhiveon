@@ -339,7 +339,24 @@ it("exporta a cripta gerada com o ossuário, a bruma e a escada de volta", async
 		"exploration",
 		true,
 	);
-	await sendStudioMap("campaign", upper, [upper, lower]);
+	const propId = upper.generatedClue?.propId;
+	if (!propId) throw Error("Vestíbulo sem objeto de pista");
+	const edited = {
+		...upper,
+		generatedClueOverride: {
+			propId,
+			content: {
+				kind: "letter",
+				label: "Pia da guarda",
+				skill: "Investigação",
+				title: "O sino sob a água",
+				body: "Desça depois que o sino tocar três vezes.",
+				difficulty: 16,
+				radius_cells: 2.5,
+			},
+		},
+	};
+	await sendStudioMap("campaign", edited, [edited, lower]);
 
 	expect(renderStaticMap).toHaveBeenNthCalledWith(
 		1,
@@ -361,7 +378,14 @@ it("exporta a cripta gerada com o ossuário, a bruma e a escada de volta", async
 	expect(draft.play).toMatchObject({
 		enemies: [],
 		discoveries: [
-			{ scene_id: draft.id, kind: "letter", title: "Vigília do ossuário" },
+			{
+				scene_id: draft.id,
+				kind: "letter",
+				title: "O sino sob a água",
+				body: "Desça depois que o sino tocar três vezes.",
+				difficulty: 16,
+				radius_cells: 2.5,
+			},
 		],
 	});
 	expect(ossuary.play).toMatchObject({
@@ -637,7 +661,7 @@ it("publica o baú e o encontro no posto gerado, respeitando o novo ponto após 
 	expect(saved.play.discoveries).toEqual([
 		expect.objectContaining({
 			scene_id: saved.id,
-			kind: "chest",
+			kind: "treasure",
 			x_ratio: chest.point.x,
 			y_ratio: chest.point.y,
 			reward_name: "Selo de bronze da guarnição",
