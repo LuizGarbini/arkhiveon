@@ -114,6 +114,7 @@ export function VTTStudioImport({
 				...(folderId && { folderId }),
 				name: sceneName.trim() || draft.name,
 				mapImageUrl: map.url,
+				...(draft.entryPoint && { studioEntryPoint: draft.entryPoint }),
 				...(draft.ambiencePreset && { ambiencePreset: draft.ambiencePreset }),
 				...(draft.environment ? { studioEnvironment: draft.environment } : {}),
 				...(draft.water?.length ? { studioWater: draft.water } : {}),
@@ -351,6 +352,17 @@ export function VTTStudioImport({
 								width={state.draft.width}
 								height={state.draft.height}
 							/>
+							{state.draft.entryPoint && (
+								<circle
+									cx={state.draft.entryPoint.x * state.draft.width}
+									cy={state.draft.entryPoint.y * state.draft.height}
+									r={Math.min(state.draft.width, state.draft.height) * 0.016}
+									fill="var(--primary)"
+									stroke="var(--background)"
+									strokeWidth="2"
+									vectorEffect="non-scaling-stroke"
+								/>
+							)}
 							{state.draft.furniture?.map(
 								({ kind, point, size, angle }, index) => {
 									const x = point.x * state.draft.width;

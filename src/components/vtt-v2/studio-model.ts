@@ -105,6 +105,7 @@ export type StudioMap = {
 	layers: Record<Layer, boolean>;
 	grid: boolean;
 	token: Point;
+	entryPoint?: Point;
 };
 
 export function isStudioRoomFloor(tile: Surface | undefined) {
@@ -221,6 +222,7 @@ export function resizeStudioMap(
 			},
 		}),
 		token: project(map.token),
+		...(map.entryPoint && { entryPoint: project(map.entryPoint) }),
 		props: map.props.map((prop) => ({ ...prop, point: project(prop.point) })),
 		roofs: map.roofs?.map((roof) => ({ ...roof, point: project(roof.point) })),
 		bridges: map.bridges?.map((bridge) => ({
@@ -260,6 +262,19 @@ export function tileAt(
 		col: Math.max(0, Math.min(size.width - 1, Math.floor(p.x * size.width))),
 		row: Math.max(0, Math.min(size.height - 1, Math.floor(p.y * size.height))),
 	};
+}
+
+export function validStudioEntry(map: StudioMap, point: Point) {
+	if (!(point.x >= 0 && point.x < 1 && point.y >= 0 && point.y < 1))
+		return false;
+	const { col, row } = tileAt(point, map);
+	const tile = map.tiles[`${col},${row}`];
+	return (
+		isStudioRoomFloor(tile) ||
+		tile === "dirt" ||
+		tile === "grass" ||
+		Boolean(map.background && !tile)
+	);
 }
 
 export function strokeCells(a: Cell, b: Cell): Cell[] {

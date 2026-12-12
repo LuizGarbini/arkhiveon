@@ -1324,6 +1324,8 @@ export type Database = {
 					ambience_preset: string | null;
 					arrival_x_ratio: number | null;
 					arrival_y_ratio: number | null;
+					studio_entry_x_ratio: number | null;
+					studio_entry_y_ratio: number | null;
 					campaign_id: string;
 					folder_id: string | null;
 					combat_id: string | null;
@@ -1359,6 +1361,8 @@ export type Database = {
 					ambience_preset?: string | null;
 					arrival_x_ratio?: number | null;
 					arrival_y_ratio?: number | null;
+					studio_entry_x_ratio?: number | null;
+					studio_entry_y_ratio?: number | null;
 					campaign_id: string;
 					folder_id?: string | null;
 					combat_id?: string | null;
@@ -1394,6 +1398,8 @@ export type Database = {
 					ambience_preset?: string | null;
 					arrival_x_ratio?: number | null;
 					arrival_y_ratio?: number | null;
+					studio_entry_x_ratio?: number | null;
+					studio_entry_y_ratio?: number | null;
 					campaign_id?: string;
 					folder_id?: string | null;
 					combat_id?: string | null;

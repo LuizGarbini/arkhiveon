@@ -37,6 +37,7 @@ import {
 	hasStudioRockWalls,
 	type StudioMap,
 	studioMapFloorTiles,
+	validStudioEntry,
 } from "./studio-model";
 import { resolveStudioPassage } from "./studio-passage-destination";
 import { studioSurfaceEffectLayout } from "./studio-surface-effect-layout";
@@ -279,7 +280,11 @@ async function prepareMapDraft(
 		id,
 	);
 	const play = prepareStudioGeneratedPlay(map, draft.id);
-	return play ? { ...draft, play } : draft;
+	const entryPoint =
+		map.entryPoint && validStudioEntry(map, map.entryPoint)
+			? map.entryPoint
+			: undefined;
+	return { ...draft, ...(play && { play }), ...(entryPoint && { entryPoint }) };
 }
 
 export async function sendStudioTable(
@@ -292,7 +297,15 @@ export async function sendStudioTable(
 		await publishLinkedDraft(campaignId, source, maps, async (id) => {
 			const draft = await prepareTableDraft(campaignId, scene, id);
 			const play = prepareStudioGeneratedPlay(source, draft.id);
-			return play ? { ...draft, play } : draft;
+			const entryPoint =
+				source.entryPoint && validStudioEntry(source, source.entryPoint)
+					? source.entryPoint
+					: undefined;
+			return {
+				...draft,
+				...(play && { play }),
+				...(entryPoint && { entryPoint }),
+			};
 		});
 		return;
 	}

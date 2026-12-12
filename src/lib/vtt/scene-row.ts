@@ -25,7 +25,12 @@ function isSceneRatio(value: unknown): value is number {
 export function mapSceneRow(
 	row: Database["public"]["Tables"]["vtt_scenes"]["Row"],
 ): VTTScene {
-	const { arrival_x_ratio: x, arrival_y_ratio: y } = row;
+	const {
+		arrival_x_ratio: x,
+		arrival_y_ratio: y,
+		studio_entry_x_ratio: entryX,
+		studio_entry_y_ratio: entryY,
+	} = row;
 	const publicationArrival =
 		isSceneRatio(x) && isSceneRatio(y) ? { x, y } : undefined;
 	return {
@@ -35,6 +40,10 @@ export function mapSceneRow(
 		mapImageUrl: row.map_image_url,
 		ambiencePreset: readAmbiencePreset(row.ambience_preset),
 		publicationArrival,
+		studioEntryPoint:
+			isSceneRatio(entryX) && isSceneRatio(entryY)
+				? { x: entryX, y: entryY }
+				: undefined,
 		studioEnvironment: isStudioEnvironment(row.studio_environment)
 			? row.studio_environment
 			: null,

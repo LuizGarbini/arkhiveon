@@ -1536,6 +1536,10 @@ function VTTSession() {
 			name: sceneData.name || "Nova Cena",
 			...(sceneData.folderId && { folder_id: sceneData.folderId }),
 			map_image_url: sceneData.mapImageUrl || null,
+			...(sceneData.studioEntryPoint && {
+				studio_entry_x_ratio: sceneData.studioEntryPoint.x,
+				studio_entry_y_ratio: sceneData.studioEntryPoint.y,
+			}),
 			...(sceneData.studioEnvironment
 				? { studio_environment: sceneData.studioEnvironment }
 				: {}),
@@ -1874,7 +1878,7 @@ function VTTSession() {
 
 	const handleActivateScene = async (
 		sceneId: string,
-		arrival?: { x: number; y: number },
+		arrival?: WallPoint | null,
 	) => {
 		const client = getSupabase();
 		if (!client || !campaignId || !isGM)
@@ -1886,7 +1890,11 @@ function VTTSession() {
 			const scene = scenes.find(({ id }) => id === sceneId);
 			const confirmed = await publishScene({
 				sceneId,
-				arrival: arrival ?? (scene && studioEntrance(scene)),
+				arrival:
+					arrival === null
+						? undefined
+						: (arrival ??
+							(scene && (scene.studioEntryPoint ?? studioEntrance(scene)))),
 				rpc: client.rpc.bind(client) as PublishSceneRpc,
 				scenes,
 				toast: showToast,
@@ -2033,7 +2041,7 @@ function VTTSession() {
 					"Outra troca de cena estava em andamento. Abra a passagem novamente.",
 				);
 		} else {
-			await handleActivateScene(sceneId, arrival);
+			await handleActivateScene(sceneId, arrival ?? null);
 		}
 
 		const state = useVTTStore.getState();
@@ -2137,6 +2145,7 @@ function VTTSession() {
 						studioWater: undefined,
 						studioSurfaceEffects: undefined,
 						publicationArrival: undefined,
+						studioEntryPoint: undefined,
 					}
 				: updates,
 		);
@@ -2172,6 +2181,7 @@ function VTTSession() {
 			studioWater: undefined,
 			studioSurfaceEffects: undefined,
 			publicationArrival: undefined,
+			studioEntryPoint: undefined,
 			width: map.width,
 			height: map.height,
 		});
@@ -2718,10 +2728,12 @@ function VTTSession() {
 			activeTableTool === "ruler" ||
 			canEditLightsIn3D);
 	const arrival = isGM
-		? passageArrival
+		? (passageArrival ?? currentActiveScene?.studioEntryPoint)
 		: currentActiveScene &&
 			(currentActiveScene.publicationArrival ??
-				studioEntrance(currentActiveScene));
+				(currentActiveScene.studioEntryPoint
+					? undefined
+					: studioEntrance(currentActiveScene)));
 	const arrivalX =
 		arrival && currentActiveScene
 			? arrival.x * currentActiveScene.width * currentActiveScene.mapScale

@@ -18,6 +18,7 @@ export interface VTTScene {
 	mapImageUrl?: string | null;
 	ambiencePreset?: VTTAmbience | null;
 	publicationArrival?: { x: number; y: number };
+	studioEntryPoint?: { x: number; y: number };
 	studioEnvironment?: StudioEnvironment | null;
 	studioFurniture?: StudioFurniture[];
 	studioWater?: StudioWaterBand[];

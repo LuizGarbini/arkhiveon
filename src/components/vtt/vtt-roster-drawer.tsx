@@ -206,7 +206,9 @@ export function VTTRosterDrawer({
 		const sizeCells = data.sizeCells ?? 1;
 		const arrival = isGM
 			? undefined
-			: (scene.publicationArrival ?? studioEntrance(scene));
+			: (scene.publicationArrival ??
+				scene.studioEntryPoint ??
+				studioEntrance(scene));
 		try {
 			if (arrival && wallsStatus !== "ready")
 				throw new Error(

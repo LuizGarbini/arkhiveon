@@ -145,7 +145,14 @@ export function VTTPassageArrival({
 		return () => controller.abort();
 	}, [sceneId, sourceId]);
 
-	const automatic = entries?.length === 1 ? entries[0] : undefined;
+	const authored = scene?.studioEntryPoint && {
+		id: "studio-entry",
+		label: "Chegada do mapa",
+		x_ratio: scene.studioEntryPoint.x,
+		y_ratio: scene.studioEntryPoint.y,
+	};
+	const choices = [...(entries ?? []), ...(authored ? [authored] : [])];
+	const automatic = entries?.length === 1 ? entries[0] : entries && authored;
 	const point =
 		typeof arrival === "object"
 			? arrival.point
@@ -180,7 +187,7 @@ export function VTTPassageArrival({
 							onPick={(next) => setArrival({ point: next })}
 						/>
 					)}
-					{scene.mapImageUrl && Boolean(entries?.length) && (
+					{scene.mapImageUrl && choices.length > 0 && (
 						<div className="space-y-2">
 							<label className="text-sm font-medium" htmlFor={id}>
 								Entrada marcada
@@ -189,7 +196,7 @@ export function VTTPassageArrival({
 								value={selected}
 								disabled={busy}
 								onValueChange={(value) => {
-									const entry = entries?.find(({ id }) => id === value);
+									const entry = choices.find(({ id }) => id === value);
 									if (entry)
 										setArrival({
 											entryId: entry.id,
@@ -203,7 +210,7 @@ export function VTTPassageArrival({
 										{(value) =>
 											value === "map"
 												? "Ponto no mapa"
-												: (entries?.find(({ id }) => id === value)?.label ??
+												: (choices.find(({ id }) => id === value)?.label ??
 													"Visão geral")
 										}
 									</SelectValue>
@@ -213,7 +220,7 @@ export function VTTPassageArrival({
 									{selected === "map" && (
 										<SelectItem value="map">Ponto no mapa</SelectItem>
 									)}
-									{entries?.map((entry) => (
+									{choices.map((entry) => (
 										<SelectItem key={entry.id} value={entry.id}>
 											{entry.label}
 										</SelectItem>
@@ -222,7 +229,7 @@ export function VTTPassageArrival({
 							</SelectRoot>
 						</div>
 					)}
-					{scene.mapImageUrl && point && !entries?.length && (
+					{scene.mapImageUrl && point && choices.length === 0 && (
 						<Button
 							size="touch"
 							variant="ghost"

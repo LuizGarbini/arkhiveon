@@ -39,6 +39,7 @@ export type StudioDraft = {
 	height: number;
 	grid: { size: number; visible: boolean };
 	environment?: StudioEnvironment;
+	entryPoint?: { x: number; y: number };
 	ambientLight?: LightLevel;
 	ambiencePreset?: VTTAmbience;
 	play?: StudioDraftPlay;

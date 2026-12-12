@@ -11,6 +11,7 @@ import {
 	Grid2X2,
 	Layers3,
 	Link2,
+	MapPin,
 	Maximize2,
 	Minus,
 	MousePointer2,
@@ -96,6 +97,7 @@ import {
 	TERRAIN,
 	type Tiles,
 	tileAt,
+	validStudioEntry,
 } from "./studio-model";
 import { resolveStudioPassage } from "./studio-passage-destination";
 import {
@@ -110,6 +112,7 @@ type Tool =
 	| { type: "select" }
 	| { type: "finish-area" }
 	| { type: "furnish" }
+	| { type: "entry" }
 	| { type: "door"; accessId?: string }
 	| { type: "paint"; brush: Brush }
 	| { type: "effect"; id: EffectKind }
@@ -419,42 +422,46 @@ function MapStudio() {
 	const boardRatio = map.aspectRatio ?? map.width / map.height;
 	const currentTitle = player
 		? "Visão de jogador"
-		: tool.type === "furnish"
-			? "Mobiliar sala"
-			: tool.type === "paint"
-				? brushLabel(tool.brush)
-				: tool.type === "effect"
-					? EFFECTS[tool.id].label
-					: tool.type === "door"
-						? tool.accessId
-							? "Reposicionar acesso"
-							: "Vincular local"
-						: activeAsset
-							? activeAsset.name
-							: "";
+		: tool.type === "entry"
+			? "Chegada da mesa"
+			: tool.type === "furnish"
+				? "Mobiliar sala"
+				: tool.type === "paint"
+					? brushLabel(tool.brush)
+					: tool.type === "effect"
+						? EFFECTS[tool.id].label
+						: tool.type === "door"
+							? tool.accessId
+								? "Reposicionar acesso"
+								: "Vincular local"
+							: activeAsset
+								? activeAsset.name
+								: "";
 	const instruction = player
 		? "Clique ou use as setas para mover o token de teste."
-		: tool.type === "furnish"
-			? "Escolha o piso de uma sala delimitada por paredes e portas."
-			: tool.type === "finish-area"
-				? draft.length === 0
-					? "Marque o primeiro canto da área."
-					: "Marque o canto oposto para variar o acabamento."
-				: tool.type === "paint"
-					? tool.brush === "room"
-						? "Arraste para desenhar a sala. Um toque cria uma sala pequena."
-						: "Clique ou arraste para pintar as casas."
-					: isRegion
-						? "Marque pelo menos três pontos para delimitar a área do efeito."
-						: tool.type === "effect"
-							? "Clique no ponto do mapa onde quer instalar a arandela."
-							: tool.type === "door"
-								? tool.accessId
-									? "Marque a nova posição do acesso no mapa."
-									: "Marque a entrada no mapa e escolha o destino."
-								: activeAsset
-									? "Clique no mapa para posicionar. Esc termina a colocação."
-									: "";
+		: tool.type === "entry"
+			? "Marque um piso livre onde o grupo deve começar."
+			: tool.type === "furnish"
+				? "Escolha o piso de uma sala delimitada por paredes e portas."
+				: tool.type === "finish-area"
+					? draft.length === 0
+						? "Marque o primeiro canto da área."
+						: "Marque o canto oposto para variar o acabamento."
+					: tool.type === "paint"
+						? tool.brush === "room"
+							? "Arraste para desenhar a sala. Um toque cria uma sala pequena."
+							: "Clique ou arraste para pintar as casas."
+						: isRegion
+							? "Marque pelo menos três pontos para delimitar a área do efeito."
+							: tool.type === "effect"
+								? "Clique no ponto do mapa onde quer instalar a arandela."
+								: tool.type === "door"
+									? tool.accessId
+										? "Marque a nova posição do acesso no mapa."
+										: "Marque a entrada no mapa e escolha o destino."
+									: activeAsset
+										? "Clique no mapa para posicionar. Esc termina a colocação."
+										: "";
 	const saveText = {
 		idle: "Rascunho de exemplo",
 		saving: "Salvando…",
@@ -801,6 +808,21 @@ function MapStudio() {
 	function pick(point: Point) {
 		if (player) {
 			movePlayerPreview(point);
+			return;
+		}
+		if (tool.type === "entry") {
+			const { col, row } = tileAt(point, map);
+			const entryPoint = {
+				x: (col + 0.5) / map.width,
+				y: (row + 0.5) / map.height,
+			};
+			if (!validStudioEntry(map, entryPoint)) {
+				setNotice("Escolha um piso livre para marcar a chegada.");
+				return;
+			}
+			change({ ...map, entryPoint });
+			chooseTool(selectTool);
+			setNotice("Chegada da mesa marcada.");
 			return;
 		}
 		if (tool.type === "furnish") {
@@ -1483,6 +1505,20 @@ function MapStudio() {
 						>
 							<Link2 size={17} /> Vincular local
 						</button>
+						<button
+							type="button"
+							className="studio-tool"
+							aria-pressed={tool.type === "entry"}
+							disabled={Boolean(guide)}
+							onClick={() => {
+								chooseTool(
+									tool.type === "entry" ? selectTool : { type: "entry" },
+								);
+								focusGuideTarget(".studio-board", true);
+							}}
+						>
+							<MapPin size={17} /> Marcar chegada
+						</button>
 					</section>
 				)}
 
@@ -1592,6 +1628,19 @@ function MapStudio() {
 									/>
 								)}
 							</button>
+							{!player && map.entryPoint && (
+								<span
+									role="img"
+									aria-label="Ponto de chegada da mesa"
+									className="pointer-events-none absolute z-10 grid size-8 -translate-x-1/2 -translate-y-full place-items-center rounded-lg border border-primary bg-card text-primary shadow-md"
+									style={{
+										left: `${map.entryPoint.x * 100}%`,
+										top: `${map.entryPoint.y * 100}%`,
+									}}
+								>
+									<MapPin size={16} />
+								</span>
+							)}
 							{showEntrances &&
 								renderedMap.doors?.map((door) => (
 									<button
@@ -1690,6 +1739,20 @@ function MapStudio() {
 									onClick={() => chooseTool(selectTool)}
 								>
 									{activeAsset ? "Concluir" : "Cancelar"}
+								</Button>
+							)}
+							{!player && tool.type === "entry" && map.entryPoint && (
+								<Button
+									type="button"
+									variant="ghost"
+									size="touch"
+									onClick={() => {
+										change({ ...map, entryPoint: undefined });
+										chooseTool(selectTool);
+										setNotice("Ponto de chegada removido.");
+									}}
+								>
+									Remover chegada
 								</Button>
 							)}
 							{isRegion && (

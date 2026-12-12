@@ -617,6 +617,8 @@ it("leva a câmera do jogador ao ponto de chegada publicado pelo mestre", async 
 				map_scale: 1.25,
 				arrival_x_ratio: 0.2,
 				arrival_y_ratio: 0.4,
+				studio_entry_x_ratio: 0.7,
+				studio_entry_y_ratio: 0.9,
 				updated_at: "2026-12-11T22:00:00Z",
 			},
 		});
@@ -1253,6 +1255,7 @@ it("retoma a importação sem duplicar a cena nem sobrescrever luzes salvas", as
 		width: 1000,
 		height: 1000,
 		walls: [],
+		entryPoint: { x: 0.4, y: 0.65 },
 		grid: { size: 64, visible: true },
 		uploaded: {
 			url: "https://example.com/cripta.webp",
@@ -1283,6 +1286,14 @@ it("retoma a importação sem duplicar a cena nem sobrescrever luzes salvas", as
 	await waitFor(() =>
 		expect(useVTTStore.getState().activeSceneId).toBe("draft"),
 	);
+	expect(mock.studioSceneInsert).toMatchObject({
+		studio_entry_x_ratio: 0.4,
+		studio_entry_y_ratio: 0.65,
+	});
+	expect(
+		useVTTStore.getState().scenes.find(({ id }) => id === "draft")
+			?.studioEntryPoint,
+	).toEqual({ x: 0.4, y: 0.65 });
 	expect(mock.studioSceneInsert?.studio_environment).toBe("cavern");
 	expect(mock.studioSceneInsert?.light_level).toBe("dim");
 	expect(mock.studioSceneInsert?.ambience_preset).toBe("rain");

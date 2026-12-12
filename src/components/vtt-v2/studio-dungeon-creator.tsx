@@ -24,7 +24,7 @@ import {
 	type DungeonTheme,
 } from "./studio-dungeon";
 import type { DungeonLayout } from "./studio-dungeon-layout";
-import type { StudioMap } from "./studio-model";
+import { type StudioMap, validStudioEntry } from "./studio-model";
 
 const weatherOptions = (Object.keys(CANAL_WEATHER) as CanalWeather[]).map(
 	(value) => ({
@@ -71,6 +71,12 @@ const layouts = [
 	label: string;
 	description: string;
 }[];
+
+function markGeneratedEntry(map: StudioMap): StudioMap {
+	return validStudioEntry(map, map.token)
+		? { ...map, entryPoint: map.token }
+		: map;
+}
 
 export function DungeonCreator({
 	onOpen,
@@ -121,11 +127,14 @@ export function DungeonCreator({
 				crypto.randomUUID(),
 				weather,
 			);
-			onOpen(district.map, district.interiors);
+			onOpen(
+				markGeneratedEntry(district.map),
+				district.interiors.map(markGeneratedEntry),
+			);
 			return;
 		}
 		if (!connected) {
-			onOpen({ ...map, id: crypto.randomUUID() });
+			onOpen(markGeneratedEntry({ ...map, id: crypto.randomUUID() }));
 			return;
 		}
 		const [upper, lower] = createCryptLevels(
@@ -135,7 +144,7 @@ export function DungeonCreator({
 			layout,
 			withEncounter,
 		);
-		onOpen(upper, [lower]);
+		onOpen(markGeneratedEntry(upper), [markGeneratedEntry(lower)]);
 	}
 
 	return (

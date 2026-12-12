@@ -581,7 +581,8 @@ it("publica o baú e o encontro no posto gerado, respeitando o novo ponto após 
 		toBlob: (save: (image: Blob) => void) => save(bytes),
 	} as HTMLCanvasElement);
 
-	const map = createDungeonDraft("keep", 6, 159, "loop", true);
+	const generated = createDungeonDraft("keep", 6, 159, "loop", true);
+	const map = { ...generated, entryPoint: generated.token };
 	const larger = resizeStudioMap(map, map.width + 4, map.height + 6, {
 		col: 2,
 		row: 3,
@@ -594,6 +595,10 @@ it("publica o baú e o encontro no posto gerado, respeitando o novo ponto após 
 
 	await sendStudioMap("campaign", larger);
 	const saved = storage.save.mock.lastCall?.[0];
+	expect(saved.entryPoint).toEqual({
+		x: (map.token.x * map.width + 2) / larger.width,
+		y: (map.token.y * map.height + 3) / larger.height,
+	});
 	expect(saved.play.discoveries).toEqual([
 		expect.objectContaining({
 			scene_id: saved.id,
@@ -643,6 +648,7 @@ it("publica o baú e o encontro no posto gerado, respeitando o novo ponto após 
 		expect.objectContaining({ x_ratio: chest.point.x, y_ratio: chest.point.y }),
 	]);
 	expect(storage.save.mock.lastCall?.[0].play.enemies).toHaveLength(2);
+	expect(storage.save.mock.lastCall?.[0].entryPoint).toEqual(saved.entryPoint);
 
 	await sendStudioMap("campaign", {
 		...larger,
