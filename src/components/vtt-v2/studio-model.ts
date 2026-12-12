@@ -1,8 +1,8 @@
 import type { VTTAmbience } from "@/lib/vtt/ambience-audio";
 import type { Layer, Point, SceneEffect } from "./scene-preview";
 import { ASSETS, type AssetId } from "./studio-assets";
-
 import type { MapFinish } from "./studio-finish";
+import type { RoomFurnishing } from "./studio-room-furnishing";
 
 export const COLS = 30;
 export const TERRAIN = {
@@ -92,7 +92,7 @@ export type StudioMap = {
 	ambiencePreset?: VTTAmbience;
 	catalogId?: string;
 	generatedEncounter?: StudioGeneratedEncounter;
-	roomLabels?: { name: string; point: Point }[];
+	roomLabels?: { name: string; point: Point; purpose?: RoomFurnishing }[];
 	locationGroup?: string;
 	doors?: MapDoor[];
 	roofs?: BuildingPlacement[];

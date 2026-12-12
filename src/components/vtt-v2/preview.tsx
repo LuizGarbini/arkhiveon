@@ -1932,11 +1932,13 @@ function MapStudio() {
 						setRoomToFurnish(null);
 						focusGuideTarget(".studio-board", true);
 					}}
-					onApply={(next) => {
+					onApply={(next, notice) => {
 						change(next);
 						setRoomToFurnish(null);
+						if (next.roomLabels?.length) setShowRoomLabels(true);
 						setNotice(
-							"Sala mobiliada. Você pode mover os objetos ou desfazer.",
+							notice ??
+								"Sala mobiliada. Você pode mover os objetos ou desfazer.",
 						);
 						focusGuideTarget(".studio-board", true);
 					}}

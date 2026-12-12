@@ -8,6 +8,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import {
 	SelectContent,
 	SelectItem,
@@ -20,6 +21,8 @@ import type { StudioMap } from "./studio-model";
 import {
 	type findStudioRoom,
 	furnishStudioRoom,
+	labelsForStudioRoom,
+	nameStudioRoom,
 	ROOM_FURNISHINGS,
 	type RoomFurnishing,
 	type RoomFurnishingDensity,
@@ -38,10 +41,11 @@ export function StudioRoomFurnishingDialog({
 	map: StudioMap;
 	room: NonNullable<ReturnType<typeof findStudioRoom>>;
 	onClose: () => void;
-	onApply: (map: StudioMap) => void;
+	onApply: (map: StudioMap, notice?: string) => void;
 }) {
 	const themeId = useId();
 	const replaceId = useId();
+	const nameId = useId();
 	const [replace, setReplace] = useState(false);
 	const emptyRoom = useMemo(
 		() => withoutStudioRoomFurnishing(map, room),
@@ -49,7 +53,23 @@ export function StudioRoomFurnishingDialog({
 	);
 	const canReplace = emptyRoom !== map;
 	const base = replace ? emptyRoom : map;
-	const [theme, setTheme] = useState<RoomFurnishing>("crypt");
+	const currentLabel = labelsForStudioRoom(map, room)[0];
+	const currentName = currentLabel?.name;
+	const [theme, setTheme] = useState<RoomFurnishing>(
+		() =>
+			currentLabel?.purpose ??
+			(themes.find(([, { label }]) => label === currentName)?.[0] as
+				| RoomFurnishing
+				| undefined) ??
+			"crypt",
+	);
+	const [customName, setCustomName] = useState<string | undefined>(
+		currentName && ROOM_FURNISHINGS[theme].label !== currentName
+			? currentName
+			: undefined,
+	);
+	const roomName = customName ?? ROOM_FURNISHINGS[theme].label;
+	const renamed = nameStudioRoom(map, room, roomName);
 	const [seed, setSeed] = useState(1);
 	const [density, setDensity] = useState<RoomFurnishingDensity>("full");
 	const draft = useMemo(() => {
@@ -128,6 +148,41 @@ export function StudioRoomFurnishingDialog({
 						</SelectContent>
 					</SelectRoot>
 				</div>
+				<form
+					className="flex flex-wrap items-end gap-2"
+					onSubmit={(event) => {
+						event.preventDefault();
+						if (renamed !== map)
+							onApply(
+								renamed,
+								roomName.trim()
+									? "Nome da sala salvo."
+									: "Nome da sala removido.",
+							);
+					}}
+				>
+					<div className="grid min-w-28 flex-1 gap-1.5">
+						<label htmlFor={nameId} className="text-sm font-medium">
+							Nome no mapa
+						</label>
+						<Input
+							id={nameId}
+							value={roomName}
+							maxLength={60}
+							className="min-h-11"
+							onChange={(event) => setCustomName(event.target.value)}
+						/>
+					</div>
+					<Button
+						type="submit"
+						variant="outline"
+						size="touch"
+						disabled={renamed === map}
+					>
+						Salvar só o nome
+					</Button>
+				</form>
+
 				{room.cells.length >= 25 && (
 					<fieldset className="grid grid-cols-2 gap-2">
 						<legend className="mb-1.5 text-sm font-medium">Mobiliário</legend>
@@ -204,7 +259,9 @@ export function StudioRoomFurnishingDialog({
 						type="button"
 						size="touch"
 						disabled={!canApply}
-						onClick={() => onApply(draft.next)}
+						onClick={() =>
+							onApply(nameStudioRoom(draft.next, room, roomName, theme))
+						}
 					>
 						{replace ? "Substituir na sala" : "Aplicar à sala"}
 					</Button>

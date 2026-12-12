@@ -264,8 +264,55 @@ export function studioRoomLabel(
 ) {
 	return {
 		name,
+		purpose: theme,
 		point: { x: (col + 0.5) / map.width, y: (row + 0.5) / map.height },
 	};
+}
+
+export function labelsForStudioRoom(map: StudioMap, room: Room) {
+	return (map.roomLabels ?? []).filter(({ point }) =>
+		room.inside.has(keyOf(tileAt(point, map))),
+	);
+}
+
+export function nameStudioRoom(
+	map: StudioMap,
+	room: Room,
+	name: string,
+	purpose?: RoomFurnishing,
+) {
+	const labels = labelsForStudioRoom(map, room);
+	const value = name.trim();
+	if (
+		labels.length === 1 &&
+		labels[0].name === value &&
+		(!purpose || labels[0].purpose === purpose)
+	)
+		return map;
+	if (!value && labels.length === 0) return map;
+	const roomLabels = (map.roomLabels ?? []).filter(
+		(label) => !labels.includes(label),
+	);
+	if (value) {
+		const center = {
+			col: (room.left + room.right) / 2,
+			row: (room.top + room.bottom) / 2,
+		};
+		const distance = (cell: Cell) =>
+			Math.abs(cell.col - center.col) + Math.abs(cell.row - center.row);
+		const cell = room.cells.reduce((best, item) =>
+			distance(item) < distance(best) ? item : best,
+		);
+		roomLabels.push({
+			name: value,
+			purpose: purpose ?? labels[0]?.purpose,
+			point: labels[0]?.point ?? {
+				x: (cell.col + 0.5) / map.width,
+				y: (cell.row + 0.5) / map.height,
+			},
+		});
+	}
+	return { ...map, roomLabels };
 }
 
 export function furnishStudioRoom(
