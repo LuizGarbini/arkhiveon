@@ -148,6 +148,7 @@ import {
 	type StudioDraftPlay,
 } from "@/lib/vtt/studio-draft";
 import { studioEnemySheet } from "@/lib/vtt/studio-enemy-sheet";
+import { studioEntrance } from "@/lib/vtt/studio-environment";
 import type { VTTSpellTemplate } from "@/lib/vtt/template-math";
 import {
 	prepareTokenPaste,
@@ -1850,11 +1851,13 @@ function VTTSession() {
 
 		// Single-flight no cliente; a exclusão mútua fica na RPC da 0053.
 		await scenePublishFlightRef.current(async () => {
+			const scenes = useVTTStore.getState().scenes;
+			const scene = scenes.find(({ id }) => id === sceneId);
 			const confirmed = await publishScene({
 				sceneId,
-				arrival,
+				arrival: arrival ?? (scene && studioEntrance(scene)),
 				rpc: client.rpc.bind(client) as PublishSceneRpc,
-				scenes: useVTTStore.getState().scenes,
+				scenes,
 				toast: showToast,
 			});
 			setScenes(confirmed);
@@ -2681,7 +2684,9 @@ function VTTSession() {
 			canEditLightsIn3D);
 	const arrival = isGM
 		? passageArrival
-		: currentActiveScene?.publicationArrival;
+		: currentActiveScene &&
+			(currentActiveScene.publicationArrival ??
+				studioEntrance(currentActiveScene));
 	const arrivalX =
 		arrival && currentActiveScene
 			? arrival.x * currentActiveScene.width * currentActiveScene.mapScale

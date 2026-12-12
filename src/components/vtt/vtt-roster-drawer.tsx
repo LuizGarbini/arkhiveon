@@ -56,7 +56,9 @@ import {
 } from "@/lib/vtt/character-hp";
 import { findFreeCell } from "@/lib/vtt/grid-math";
 import { dragHasFiles } from "@/lib/vtt/map-upload";
+import { planPassageFormation } from "@/lib/vtt/passage-formation";
 import { canPlaceTokenAsPlayer } from "@/lib/vtt/permissions";
+import { studioEntrance } from "@/lib/vtt/studio-environment";
 import {
 	DEFAULT_TOKEN_SIZES,
 	formatTokenSize,
@@ -192,41 +194,62 @@ export function VTTRosterDrawer({
 		if (!scene || !canPlace || pending) return;
 		setPending(id);
 		setError(null);
-		const { viewport, tokens: sceneTokens } = useVTTStore.getState();
-		const sizeCells = data.sizeCells ?? 1;
-		const position = findFreeCell(
-			{
-				x: Math.max(
-					scene.gridSize,
-					Math.min(
-						(window.innerWidth / 2 - viewport.x) / viewport.scale,
-						scene.width - scene.gridSize,
-					),
-				),
-				y: Math.max(
-					scene.gridSize,
-					Math.min(
-						(window.innerHeight / 2 - viewport.y) / viewport.scale,
-						scene.height - scene.gridSize,
-					),
-				),
-			},
-			sceneTokens.filter((t) => t.sceneId === scene.id),
-			{
-				gridType: scene.gridType,
-				gridSize: scene.gridSize,
-				sizeCells,
-				bounds: { width: scene.width, height: scene.height },
-				origin: {
-					x: scene.gridOffsetX ?? 0,
-					y: scene.gridOffsetY ?? 0,
-				},
-			},
+		const state = useVTTStore.getState();
+		const { viewport, walls, wallsStatus } = state;
+		const sceneTokens = state.tokens.filter(
+			({ sceneId }) => sceneId === scene.id,
 		);
+		const sizeCells = data.sizeCells ?? 1;
+		const arrival = isGM
+			? undefined
+			: (scene.publicationArrival ?? studioEntrance(scene));
 		try {
+			if (arrival && wallsStatus !== "ready")
+				throw new Error(
+					"Aguardando as paredes da cena. Tente colocar a miniatura novamente.",
+				);
+			const position = arrival
+				? planPassageFormation(
+						scene,
+						arrival,
+						[{ id, sizeCells: 1 }],
+						sceneTokens.filter(({ layer }) => layer === "token"),
+						walls.filter(({ sceneId }) => sceneId === scene.id),
+					)?.[0]
+				: findFreeCell(
+						{
+							x: Math.max(
+								scene.gridSize,
+								Math.min(
+									(window.innerWidth / 2 - viewport.x) / viewport.scale,
+									scene.width - scene.gridSize,
+								),
+							),
+							y: Math.max(
+								scene.gridSize,
+								Math.min(
+									(window.innerHeight / 2 - viewport.y) / viewport.scale,
+									scene.height - scene.gridSize,
+								),
+							),
+						},
+						sceneTokens,
+						{
+							gridType: scene.gridType,
+							gridSize: scene.gridSize,
+							sizeCells,
+							bounds: { width: scene.width, height: scene.height },
+							origin: { x: scene.gridOffsetX ?? 0, y: scene.gridOffsetY ?? 0 },
+						},
+					);
+			if (!position)
+				throw new Error(
+					"Não há espaço perto da chegada. Peça ao mestre para liberar uma casa.",
+				);
 			await onSpawnToken({
 				...data,
-				...position,
+				x: position.x,
+				y: position.y,
 				sceneId: scene.id,
 				layer: "token",
 			});

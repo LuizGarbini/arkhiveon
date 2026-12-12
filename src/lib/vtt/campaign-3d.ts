@@ -14,7 +14,7 @@ import {
 import { canControlVTTToken, type VTTCharacterOwner } from "./permissions";
 import { rulerPathPoints } from "./ruler-path";
 import { findSquareWalk } from "./square-walk";
-import { STUDIO_ENVIRONMENT_GRID } from "./studio-environment";
+import { studioEnvironmentLayout } from "./studio-environment";
 import { projectStudioFurniture } from "./studio-furniture";
 import { shownTokenAvatarUrl } from "./token-avatar";
 import { visibleTokenIds } from "./token-motion";
@@ -35,15 +35,7 @@ export function campaign3DBoard(
 	if (!canViewCampaign3D(scene, isGM) || !scene.mapImageUrl) return null;
 	const width = scene.width * scene.mapScale;
 	const height = scene.height * scene.mapScale;
-	const environment = scene.studioEnvironment;
-	const authored = environment === "cavern" ? undefined : environment;
-	const grid = authored ? STUDIO_ENVIRONMENT_GRID[authored] : undefined;
-	// A imagem pode ganhar um pixel de diferença ao ser redimensionada no upload.
-	const fittedGrid =
-		grid &&
-		Math.abs(scene.height - (scene.width * grid.rows) / grid.columns) < 4
-			? grid
-			: undefined;
+	const layout = studioEnvironmentLayout(scene);
 	const scaleDistanceMeters =
 		scene.gridScaleUnit === "sq"
 			? scene.gridScaleDistance * METERS_PER_SQUARE
@@ -55,14 +47,14 @@ export function campaign3DBoard(
 
 	return {
 		title: scene.name,
-		theme: fittedGrid ? (authored ?? undefined) : undefined,
-		rockWalls: environment === "cavern",
+		theme: layout?.theme,
+		rockWalls: scene.studioEnvironment === "cavern",
 		image: scene.mapImageUrl,
 		width,
 		height,
 		top: 0,
 		bottom: height,
-		cell: fittedGrid ? width / fittedGrid.columns : scene.gridSize,
+		cell: layout ? width / layout.columns : scene.gridSize,
 		elevationPxPerMeter: scene.gridSize / meters,
 		walls: walls.filter((wall) => wall.sceneId === scene.id),
 		water: scene.studioWater,

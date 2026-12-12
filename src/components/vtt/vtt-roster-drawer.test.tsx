@@ -437,11 +437,12 @@ describe("Biblioteca: NPCs e fichas (Rise of Tiamat / busca Dar)", () => {
 			async () => {},
 		),
 		isGM = true,
+		activeScene = scene,
 	) {
 		useVTTStore.setState({ isGM, showRosterDrawer: true, tokens: [] });
 		render(
 			<VTTRosterDrawer
-				scene={scene}
+				scene={activeScene}
 				onSpawnToken={onSpawnToken}
 				onFocusPoint={vi.fn()}
 				onSetSceneMap={onSetSceneMap}
@@ -526,6 +527,56 @@ describe("Biblioteca: NPCs e fichas (Rise of Tiamat / busca Dar)", () => {
 			campaigns: [{ ...campaign, ownerId: "outro-mestre", myRole: "viewer" }],
 		});
 	}
+
+	it("coloca a ficha na entrada publicada, do mesmo lado da parede e fora da casa ocupada", async () => {
+		seedAsPlayer();
+		const arrivalScene: VTTScene = {
+			...scene,
+			width: 300,
+			height: 150,
+			mapScale: 1,
+			gridSize: 50,
+			gridOffsetX: 0,
+			gridOffsetY: 0,
+			publicationArrival: { x: 0.25, y: 0.5 },
+		};
+		const spawn = vi.fn(async () => {});
+		renderDrawer(spawn, false, arrivalScene);
+		act(() =>
+			useVTTStore.setState({
+				wallsStatus: "ready",
+				walls: [
+					{
+						id: "parede",
+						sceneId: scene.id,
+						kind: "wall",
+						x1: 50,
+						y1: 0,
+						x2: 50,
+						y2: 150,
+					},
+				],
+				tokens: [
+					{
+						id: "aliada",
+						name: "Aliada",
+						sceneId: scene.id,
+						layer: "token",
+						x: 75,
+						y: 75,
+						sizeCells: 1,
+					} as VTTToken,
+				],
+			}),
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Fichas" }));
+		fireEvent.click(screen.getByRole("button", { name: "Colocar" }));
+		await waitFor(() =>
+			expect(spawn).toHaveBeenCalledExactlyOnceWith(
+				expect.objectContaining({ characterId: "char-lyra", x: 75, y: 25 }),
+			),
+		);
+	});
 
 	it("jogador na cena publicada: coloca ficha e NPC; sem Criar, Mapa nem Remover", async () => {
 		seedAsPlayer();
