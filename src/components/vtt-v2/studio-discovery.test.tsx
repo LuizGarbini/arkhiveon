@@ -7,6 +7,8 @@ import {
 	within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
+import StudioAdventureDialog from "./studio-adventure-dialog";
 import type { StudioAttackAim } from "./studio-attack-aim";
 import {
 	canInspectDiscovery,
@@ -66,6 +68,26 @@ vi.mock("./studio-table-3d", () => ({
 			>
 				Avançar pelo portão
 			</button>
+			{scene.theme === "tavern" && (
+				<>
+					<button
+						type="button"
+						onClick={() =>
+							onPoint({ x: 15 * scene.cell, y: 4.75 * scene.cell })
+						}
+					>
+						Chegar à porta da despensa
+					</button>
+					<button
+						type="button"
+						onClick={() =>
+							onPoint({ x: 18.5 * scene.cell, y: 5.7 * scene.cell })
+						}
+					>
+						Entrar na despensa
+					</button>
+				</>
+			)}
 			<output aria-label="Mira no tabuleiro">
 				{JSON.stringify({ attackAim, affected: [...(areaTargetIds ?? [])] })}
 			</output>
@@ -344,4 +366,56 @@ it("mira pelo painel e deixa explícito quando a explosão atinge a própria Bat
 		screen.queryByText("A explosão também atinge o seu grupo."),
 	).toBeNull();
 	expect(aim().affected).toEqual(["warden", "acolyte"]);
+});
+
+it("joga a aventura, leva a Batedora pelo alçapão e volta à carta encontrada", async () => {
+	render(
+		<Dialog open>
+			<DialogContent>
+				<StudioAdventureDialog />
+			</DialogContent>
+		</Dialog>,
+	);
+	fireEvent.click(
+		screen.getByRole("button", { name: "Experimentar aventura" }),
+	);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Chegar à porta da despensa" }),
+	);
+	fireEvent.click(screen.getByRole("button", { name: "Abrir despensa" }));
+	fireEvent.click(screen.getByRole("button", { name: "Entrar na despensa" }));
+	fireEvent.click(screen.getByRole("button", { name: "Inspecionar" }));
+	const clue = within(
+		await screen.findByRole("dialog", { name: "Baú da despensa" }),
+	);
+	fireEvent.change(clue.getByLabelText("Total com dado físico"), {
+		target: { value: "12" },
+	});
+	fireEvent.click(clue.getByRole("button", { name: "Confirmar" }));
+	const revealed = within(
+		await screen.findByRole("dialog", { name: "A última entrega" }),
+	);
+	fireEvent.click(revealed.getByRole("button", { name: "Close" }));
+
+	fireEvent.click(
+		within(screen.getByRole("region", { name: "Passagens" })).getByRole(
+			"button",
+			{ name: "Descer pelo alçapão" },
+		),
+	);
+	await screen.findByRole("heading", { name: "Cripta de Salmoura" });
+	expect(
+		screen.getByRole("button", { name: "Guardião da cripta" }),
+	).toBeTruthy();
+	expect(screen.queryByRole("button", { name: "A última entrega" })).toBeNull();
+
+	fireEvent.click(
+		within(screen.getByRole("region", { name: "Passagens" })).getByRole(
+			"button",
+			{ name: "Subir para a despensa" },
+		),
+	);
+	await screen.findByRole("heading", { name: "Estalagem da Lanterna Baixa" });
+	expect(screen.getByRole("button", { name: "A última entrega" })).toBeTruthy();
+	expect(screen.getByRole("button", { name: "Capanga do Cais" })).toBeTruthy();
 });

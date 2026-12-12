@@ -101,10 +101,12 @@ function readMap(file: File) {
 export default function StudioTable({
 	initialScene,
 	loadPassage,
+	showSamples = true,
 	onSendScene,
 }: {
 	onSendScene?: (scene: StudioTableScene) => Promise<void>;
 	initialScene?: StudioTableScene;
+	showSamples?: boolean;
 	loadPassage?: (
 		from: string,
 		id: string,
@@ -113,6 +115,15 @@ export default function StudioTable({
 	const [scene, setScene] = useState(() => initialScene ?? createCryptTable());
 	const [studioLocation, setStudioLocation] = useState(initialScene);
 	const visitedScenes = useRef(new Map<string, StudioTableScene>());
+	const visitedProgress = useRef(
+		new Map<
+			string,
+			{
+				encounter: StudioEncounter | null;
+				discoveryResult: StudioDiscoveryResult | null;
+			}
+		>(),
+	);
 	const [arrival, setArrival] = useState<WallPoint>();
 	const [crossing, setCrossing] = useState(false);
 	const crossingRef = useRef(false);
@@ -265,6 +276,14 @@ export default function StudioTable({
 	}
 
 	function resetEncounter() {
+		if (scene.studioMapId && scene.theme) {
+			finishAnimation();
+			setEncounter(createEncounter());
+			setSelected("scout");
+			chooseAction(null);
+			setNotice("");
+			return;
+		}
 		openSample(
 			scene.theme === "tavern" ? createTavernTable() : createCryptTable(),
 			true,
@@ -347,7 +366,8 @@ export default function StudioTable({
 	}
 
 	async function crossPassage(passage: StudioTablePassage) {
-		if (!loadPassage || !scene.studioMapId || crossingRef.current) return;
+		if (!loadPassage || !scene.studioMapId || crossingRef.current || animation)
+			return;
 		if (!token) {
 			setNotice("Selecione um token para atravessar.");
 			return;
@@ -382,7 +402,7 @@ export default function StudioTable({
 				...(visited ?? prepared),
 				passages: prepared.passages,
 				tokens: [
-					...(visited?.tokens.filter(({ id }) => id !== token.id) ?? []),
+					...(visited ?? prepared).tokens.filter(({ id }) => id !== token.id),
 					{ ...token, point, travelPath: undefined },
 				],
 			};
@@ -390,6 +410,15 @@ export default function StudioTable({
 				...scene,
 				tokens: scene.tokens.filter(({ id }) => id !== token.id),
 			});
+			visitedProgress.current.set(scene.studioMapId, {
+				encounter,
+				discoveryResult,
+			});
+			const progress = visitedProgress.current.get(mapId);
+			setEncounter(progress?.encounter ?? null);
+			setDiscoveryResult(progress?.discoveryResult ?? null);
+			setCard(false);
+			chooseAction(null);
 			setArrival(point);
 			setScene(arrived);
 			setStudioLocation(arrived);
@@ -722,51 +751,53 @@ export default function StudioTable({
 				className="grid min-h-0 items-start gap-4 overflow-y-auto overscroll-contain px-0.5 pb-0.5 lg:grid-cols-[minmax(0,1fr)_17.5rem]"
 			>
 				<section aria-label="Editor e tabuleiro" className="min-w-0 space-y-3">
-					<fieldset
-						aria-label="Cenas de teste"
-						className="flex flex-wrap gap-2"
-					>
-						<Button
-							type="button"
-							size="touch"
-							variant={scene.theme === "crypt" ? "secondary" : "ghost"}
-							aria-pressed={scene.theme === "crypt"}
-							onClick={() => switchToSample(createCryptTable())}
+					{showSamples && (
+						<fieldset
+							aria-label="Cenas de teste"
+							className="flex flex-wrap gap-2"
 						>
-							Cripta de Salmoura
-						</Button>
-						<Button
-							type="button"
-							size="touch"
-							variant={scene.theme === "tavern" ? "secondary" : "ghost"}
-							aria-pressed={scene.theme === "tavern"}
-							onClick={() => switchToSample(createTavernTable())}
-						>
-							Estalagem da Lanterna Baixa
-						</Button>
-						<Button
-							type="button"
-							size="touch"
-							variant={!imported && !scene.theme ? "secondary" : "ghost"}
-							aria-pressed={!imported && !scene.theme}
-							onClick={() => switchToSample(createTowerTable())}
-						>
-							Torre da Tocha
-						</Button>
-						{studioLocation?.studioMapId && (
 							<Button
 								type="button"
 								size="touch"
-								className="max-w-full"
-								variant={scene.studioMapId ? "secondary" : "ghost"}
-								aria-pressed={Boolean(scene.studioMapId)}
-								title={studioLocation.title}
-								onClick={returnToStudioMap}
+								variant={scene.theme === "crypt" ? "secondary" : "ghost"}
+								aria-pressed={scene.theme === "crypt"}
+								onClick={() => switchToSample(createCryptTable())}
 							>
-								<span className="truncate">{studioLocation.title}</span>
+								Cripta de Salmoura
 							</Button>
-						)}
-					</fieldset>
+							<Button
+								type="button"
+								size="touch"
+								variant={scene.theme === "tavern" ? "secondary" : "ghost"}
+								aria-pressed={scene.theme === "tavern"}
+								onClick={() => switchToSample(createTavernTable())}
+							>
+								Estalagem da Lanterna Baixa
+							</Button>
+							<Button
+								type="button"
+								size="touch"
+								variant={!imported && !scene.theme ? "secondary" : "ghost"}
+								aria-pressed={!imported && !scene.theme}
+								onClick={() => switchToSample(createTowerTable())}
+							>
+								Torre da Tocha
+							</Button>
+							{studioLocation?.studioMapId && (
+								<Button
+									type="button"
+									size="touch"
+									className="max-w-full"
+									variant={scene.studioMapId ? "secondary" : "ghost"}
+									aria-pressed={Boolean(scene.studioMapId)}
+									title={studioLocation.title}
+									onClick={returnToStudioMap}
+								>
+									<span className="truncate">{studioLocation.title}</span>
+								</Button>
+							)}
+						</fieldset>
+					)}
 					<div className="flex flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card p-2">
 						<fieldset
 							aria-label="Modo da mesa"

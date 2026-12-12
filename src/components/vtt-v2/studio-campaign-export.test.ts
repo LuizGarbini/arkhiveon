@@ -5,7 +5,11 @@ import { renderStaticMap } from "./map-canvas";
 import { createCatalogMap, MAP_CATALOG } from "./map-catalog";
 import { makeEffect } from "./scene-preview";
 import { ASSETS } from "./studio-assets";
-import { sendStudioMap, sendStudioTable } from "./studio-campaign-export";
+import {
+	sendStudioAdventure,
+	sendStudioMap,
+	sendStudioTable,
+} from "./studio-campaign-export";
 import { createCryptLevels } from "./studio-dungeon";
 import { makeMap, makeProp } from "./studio-model";
 import { createTavernTable } from "./studio-table-model";
@@ -446,5 +450,56 @@ it("liga a saída de um interior ainda não visitado ao mapa que o abriu", async
 			x_ratio: catalogExit.point.x,
 			y_ratio: catalogExit.point.y,
 		}),
+	);
+});
+
+it("prepara os dois encontros da aventura em um rascunho e configura a chegada de ida e de volta", async () => {
+	const navigate = vi.fn();
+	const bytes = new Blob(["plant"], { type: "image/webp" });
+	vi.stubGlobal("window", { location: { assign: navigate } });
+	vi.stubGlobal("document", {
+		createElement: () => ({
+			getContext: () => ({ drawImage: vi.fn() }),
+			toBlob: (save: (image: Blob) => void) => save(bytes),
+		}),
+	});
+	vi.stubGlobal(
+		"Image",
+		class {
+			naturalWidth = 1920;
+			naturalHeight = 1280;
+			async decode() {}
+		},
+	);
+
+	await sendStudioAdventure("campaign");
+	const [root] = storage.save.mock.calls[0];
+	const [crypt] = root.linked;
+	expect(storage.save).toHaveBeenCalledOnce();
+	expect(root.adventure).toBe("O Sino sob a Água");
+	expect(root.name).toBe("Estalagem da Lanterna Baixa");
+	expect(crypt.name).toBe("Cripta de Salmoura");
+	for (const scene of [root, crypt]) {
+		expect(scene.play.enemies).toHaveLength(2);
+		expect(scene.play.discoveries).toEqual([
+			expect.objectContaining({ scene_id: scene.id, kind: "letter" }),
+		]);
+	}
+	expect(root.passages).toEqual([
+		expect.objectContaining({
+			scene_id: root.id,
+			destination_scene_id: crypt.id,
+			label: "Descer pelo alçapão",
+			x_ratio: expect.closeTo(19.1 / 22),
+		}),
+		expect.objectContaining({
+			scene_id: crypt.id,
+			destination_scene_id: root.id,
+			label: "Subir para a despensa",
+			x_ratio: expect.closeTo(4.5 / 24),
+		}),
+	]);
+	expect(navigate).toHaveBeenCalledWith(
+		`/campaigns/campaign/vtt?studio=${root.id}`,
 	);
 });

@@ -12,6 +12,10 @@ import { cropStudioSurfaceEffects } from "@/lib/vtt/studio-surface-effects";
 import { cropStudioWater } from "@/lib/vtt/studio-water";
 import { renderStaticMap } from "./map-canvas";
 import {
+	createStudioAdventure,
+	STUDIO_ADVENTURE_NAME,
+} from "./studio-adventure";
+import {
 	exportableLanterns,
 	studioMapAmbientLight,
 	studioMapLights,
@@ -183,6 +187,39 @@ async function publishLinkedDraft(
 	}
 	if (passages.length) draft.passages = passages;
 	await publishDraft(draft);
+}
+
+export async function sendStudioAdventure(campaignId: string) {
+	const [tavern, crypt] = createStudioAdventure();
+	const [root, lower] = await Promise.all([
+		prepareTableDraft(campaignId, tavern),
+		prepareTableDraft(campaignId, crypt),
+	]);
+	const passage = (
+		source: StudioTableScene,
+		id: string,
+		destinationId: string,
+	) => {
+		const entry = source.passages?.[0];
+		if (!entry) throw new Error("A aventura está sem acesso entre as cenas.");
+		return {
+			id: crypto.randomUUID(),
+			scene_id: id,
+			destination_scene_id: destinationId,
+			label: entry.label,
+			x_ratio: entry.point.x / source.width,
+			y_ratio: (entry.point.y - source.top) / (source.bottom - source.top),
+		};
+	};
+	await publishDraft({
+		...root,
+		adventure: STUDIO_ADVENTURE_NAME,
+		linked: [lower],
+		passages: [
+			passage(tavern, root.id, lower.id),
+			passage(crypt, lower.id, root.id),
+		],
+	});
 }
 
 async function prepareMapDraft(

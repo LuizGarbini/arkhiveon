@@ -44,6 +44,7 @@ export type StudioDraft = {
 	furniture?: StudioFurniture[];
 	water?: StudioWaterBand[];
 	surfaceEffects?: StudioSurfaceEffect[];
+	adventure?: string;
 	linked?: StudioDraft[];
 	passages?: StudioDraftPassage[];
 	uploaded?: { url: string; width: number; height: number };

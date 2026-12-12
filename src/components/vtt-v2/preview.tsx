@@ -141,6 +141,7 @@ type GuideSession = {
 	restore: () => void;
 };
 
+const StudioAdventureDialog = lazy(() => import("./studio-adventure-dialog"));
 const HarborPreview = lazy(() => import("./harbor-preview"));
 const StudioTable = lazy(() => import("./studio-table"));
 
@@ -1178,6 +1179,25 @@ function MapStudio() {
 							</Suspense>
 						</DialogContent>
 					</Dialog>
+					{!player && !guide && (
+						<Dialog>
+							<DialogTrigger
+								render={<Button type="button" variant="outline" size="touch" />}
+							>
+								Aventuras
+							</DialogTrigger>
+							<DialogContent
+								closeButtonSize="icon-touch"
+								className="flex max-h-[calc(100dvh-1.5rem)] w-[min(78rem,calc(100%-1.5rem))] max-w-none flex-col gap-4 overflow-y-auto p-4 sm:max-w-none sm:p-6"
+							>
+								<Suspense
+									fallback={<DialogTitle>Carregando aventura…</DialogTitle>}
+								>
+									<StudioAdventureDialog campaign={campaign ?? undefined} />
+								</Suspense>
+							</DialogContent>
+						</Dialog>
+					)}
 					<Button
 						type="button"
 						variant="outline"

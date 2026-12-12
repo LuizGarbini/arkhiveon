@@ -322,3 +322,59 @@ describe("importação da cena do Studio", () => {
 		expect(fixture.upload).not.toHaveBeenCalled();
 	});
 });
+
+it("importa a estalagem antes da cripta e só publica as ligações após criar ambas", async () => {
+	const uploaded = { url: "/adventure.webp", width: 960, height: 640 };
+	const root = {
+		...draft(),
+		id: "estalagem",
+		uploaded,
+		name: "Estalagem da Lanterna Baixa",
+	};
+	const lower = {
+		...draft(),
+		id: "cripta",
+		uploaded,
+		name: "Cripta de Salmoura",
+	};
+	const passages = [
+		{
+			id: "stairs",
+			scene_id: root.id,
+			destination_scene_id: lower.id,
+			label: "Descer pelo alçapão",
+			x_ratio: 0.7,
+			y_ratio: 0.4,
+		},
+	];
+	fixture.read.mockResolvedValue({
+		...root,
+		adventure: "O Sino sob a Água",
+		linked: [lower],
+		passages,
+	});
+	const create = vi.fn().mockResolvedValue(undefined);
+	const link = vi.fn().mockResolvedValue(undefined);
+	render(
+		<VTTStudioImport
+			draftId={root.id}
+			campaignId="campaign"
+			onCreate={create}
+			onCreateLinked={create}
+			onLinkScenes={link}
+			onClose={vi.fn()}
+		/>,
+	);
+	expect(
+		await screen.findByRole("heading", { name: "O Sino sob a Água" }),
+	).toBeTruthy();
+	fireEvent.click(screen.getByRole("button", { name: "Criar cenas" }));
+	await waitFor(() => expect(link).toHaveBeenCalledWith(root.id, passages));
+	expect(create.mock.calls.map(([scene]) => scene.id)).toEqual([
+		root.id,
+		lower.id,
+	]);
+	expect(create.mock.invocationCallOrder[1]).toBeLessThan(
+		link.mock.invocationCallOrder[0],
+	);
+});

@@ -27,7 +27,7 @@ export const STUDIO_DISCOVERIES = {
 		difficulty: 11,
 		modifier: 2,
 		title: "A última entrega",
-		body: "Guarde o caixote junto aos barris da despensa. Se alguém perguntar pelo quarto do fundo, diga que a chave ficou com a viúva do cais.",
+		body: "Guarde o caixote junto aos barris da despensa. Quando o sino tocar sob a água, abra o alçapão no canto da sala. A escada leva à cripta, onde a vigia deixou o resto das instruções.",
 	},
 } as const satisfies Record<
 	StudioAuthoredEnvironment,

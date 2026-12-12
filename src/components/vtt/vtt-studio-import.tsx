@@ -186,7 +186,11 @@ export function VTTStudioImport({
 			const createScene = root.linked?.length
 				? (onCreateLinked ?? onCreate)
 				: onCreate;
-			for (const original of [...(root.linked ?? []), root]) {
+			const destinations = root.linked ?? [];
+			const scenes = root.adventure
+				? [root, ...destinations]
+				: [...destinations, root];
+			for (const original of scenes) {
 				let draft = original;
 				if (!draft.uploaded) {
 					uploadingId.current = draft.id;
@@ -208,7 +212,11 @@ export function VTTStudioImport({
 			if (root.passages?.length) await onLinkScenes?.(root.id, root.passages);
 			void removeStudioDraft(draftId).catch(() => {});
 			toast.success({
-				title: root.linked?.length ? "Cenas conectadas prontas" : "Cena pronta",
+				title: root.adventure
+					? "Aventura pronta na campanha"
+					: root.linked?.length
+						? "Cenas conectadas prontas"
+						: "Cena pronta",
 				description: "Publique na mesa quando quiser exibir aos jogadores.",
 			});
 			onClose();
@@ -228,7 +236,21 @@ export function VTTStudioImport({
 	const linked = state.status === "ready" ? state.draft.linked : undefined;
 	const lightCount =
 		state.status === "ready" ? (state.draft.lights?.length ?? 0) : 0;
+	const adventure =
+		state.status === "ready" ? state.draft.adventure : undefined;
 	const play = state.status === "ready" ? state.draft.play : undefined;
+	const enemyCount =
+		(play?.enemies.length ?? 0) +
+		(linked?.reduce(
+			(total, draft) => total + (draft.play?.enemies.length ?? 0),
+			0,
+		) ?? 0);
+	const clueCount =
+		(play?.discoveries.length ?? 0) +
+		(linked?.reduce(
+			(total, draft) => total + (draft.play?.discoveries.length ?? 0),
+			0,
+		) ?? 0);
 	const message =
 		error ?? (upload.state.status === "error" ? upload.state.message : null);
 	return (
@@ -244,14 +266,17 @@ export function VTTStudioImport({
 			>
 				<DialogHeader>
 					<DialogTitle className="font-display text-xl">
-						{linked?.length
-							? "Criar cenas conectadas"
-							: "Criar cena do Map Studio"}
+						{adventure ??
+							(linked?.length
+								? "Criar cenas conectadas"
+								: "Criar cena do Map Studio")}
 					</DialogTitle>
 					<DialogDescription>
-						{linked?.length
-							? "As cenas entram como rascunhos. As passagens serão criadas nos pontos marcados no Studio."
-							: "A cena entra na campanha como rascunho. Você pode publicá-la quando for começar a sessão."}
+						{adventure
+							? "A aventura entra como cenas em rascunho. Publique a estalagem para começar."
+							: linked?.length
+								? "As cenas entram como rascunhos. As passagens serão criadas nos pontos marcados no Studio."
+								: "A cena entra na campanha como rascunho. Você pode publicá-la quando for começar a sessão."}
 					</DialogDescription>
 				</DialogHeader>
 				{state.status === "loading" && (
@@ -333,27 +358,28 @@ export function VTTStudioImport({
 								required
 							/>
 						</div>
-						{play &&
-							(play.enemies.length > 0 || play.discoveries.length > 0) && (
-								<section className="space-y-1 rounded-lg border border-border/70 bg-card px-3 py-2 text-sm">
-									<h3 className="font-medium">Encontro incluído</h3>
+						{(enemyCount > 0 || clueCount > 0) && (
+							<section className="space-y-1 rounded-lg border border-border/70 bg-card px-3 py-2 text-sm">
+								<h3 className="font-medium">
+									{adventure ? "Conteúdo da aventura" : "Encontro incluído"}
+								</h3>
+								<p className="text-muted-foreground">
+									{[
+										enemyCount > 0 &&
+											`${enemyCount} ${enemyCount === 1 ? "inimigo oculto" : "inimigos ocultos"}`,
+										clueCount > 0 &&
+											`${clueCount} ${clueCount === 1 ? "pista privada" : "pistas privadas"}`,
+									]
+										.filter(Boolean)
+										.join(" · ")}
+								</p>
+								{play?.enemies.some(({ combat }) => combat) && (
 									<p className="text-muted-foreground">
-										{[
-											play.enemies.length > 0 &&
-												`${play.enemies.length} ${play.enemies.length === 1 ? "inimigo oculto" : "inimigos ocultos"}`,
-											play.discoveries.length > 0 &&
-												`${play.discoveries.length} ${play.discoveries.length === 1 ? "pista privada" : "pistas privadas"}`,
-										]
-											.filter(Boolean)
-											.join(" · ")}
+										As fichas de combate ficam nos tokens.
 									</p>
-									{play.enemies.some(({ combat }) => combat) && (
-										<p className="text-muted-foreground">
-											As fichas de combate ficam nos tokens.
-										</p>
-									)}
-								</section>
-							)}
+								)}
+							</section>
+						)}
 						{linked && linked.length > 0 && (
 							<div className="rounded-lg border border-border/70 bg-card px-3 py-2 text-sm">
 								<p className="font-medium">Destinos incluídos</p>
