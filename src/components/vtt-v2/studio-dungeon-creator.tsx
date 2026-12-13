@@ -149,7 +149,12 @@ export function DungeonCreator({
 		lower?: readonly number[];
 	}>({});
 	const [sketchFeedback, setSketchFeedback] = useState("");
-	const [choosingEntry, setChoosingEntry] = useState(false);
+	const [choosingRoom, setChoosingRoom] = useState<
+		"entry" | "destination" | null
+	>(null);
+	const [destinations, setDestinations] = useState<
+		Partial<Record<"ground" | "lower", number>>
+	>({});
 	const [weather, setWeather] = useState<CanalWeather>("drizzle");
 	const [includeInteriors, setIncludeInteriors] = useState(true);
 	const [twoLevels, setTwoLevels] = useState(false);
@@ -175,6 +180,11 @@ export function DungeonCreator({
 			? (sketchRooms.lower ?? emptySketch)
 			: undefined;
 	const sketch = floor === "lower" ? lowerSketch : groundSketch;
+	const groundDestination = groundSketch?.length
+		? destinations.ground
+		: undefined;
+	const lowerDestination = lowerSketch?.length ? destinations.lower : undefined;
+	const destination = floor === "lower" ? lowerDestination : groundDestination;
 	const groundClosed = groundSketch?.length ? sketchClosures.ground : undefined;
 	const lowerClosed = lowerSketch?.length ? sketchClosures.lower : undefined;
 	const closed =
@@ -218,6 +228,7 @@ export function DungeonCreator({
 						groundReady ? groundSketch : undefined,
 						lowerReady ? lowerSketch : undefined,
 						[groundClosed, lowerClosed],
+						[groundDestination, lowerDestination],
 					)
 				: [
 						theme === "canal"
@@ -231,6 +242,7 @@ export function DungeonCreator({
 									groundDecor,
 									groundReady ? groundSketch : undefined,
 									groundClosed,
+									groundDestination,
 								),
 					],
 		[
@@ -249,6 +261,8 @@ export function DungeonCreator({
 			lowerReady,
 			groundClosed,
 			lowerClosed,
+			groundDestination,
+			lowerDestination,
 		],
 	);
 	const map = levels[floor === "lower" ? 1 : 0];
@@ -282,20 +296,30 @@ export function DungeonCreator({
 		);
 		setClosedPassages(closed.filter((key) => keys?.includes(key)));
 		setSketchRooms((current) => ({ ...current, [floor]: rooms }));
+		if (destination !== undefined && rooms.indexOf(destination) < 1)
+			setDestination(undefined);
+	}
+
+	function setDestination(cell: number | undefined) {
+		setDestinations((current) => ({ ...current, [floor]: cell }));
+		setSketchFeedback("");
 	}
 	function viewFloor(lower: boolean) {
 		setLowerPreview(lower);
 		setSketchFeedback("");
-		setChoosingEntry(false);
+		setChoosingRoom(null);
 	}
 
 	function toggleSketchRoom(cell: number) {
 		if (!sketch) return;
 		const removing = sketch.includes(cell);
-		if (choosingEntry) {
-			if (!removing) return;
-			editSketch([cell, ...sketch.filter((room) => room !== cell)]);
-			setChoosingEntry(false);
+		if (choosingRoom) {
+			if (!removing || (choosingRoom === "destination" && cell === sketch[0]))
+				return;
+			if (choosingRoom === "entry")
+				editSketch([cell, ...sketch.filter((room) => room !== cell)]);
+			else setDestination(cell);
+			setChoosingRoom(null);
 			return;
 		}
 		const next = removing
@@ -385,7 +409,11 @@ export function DungeonCreator({
 			ground: saved.closedPassages,
 			lower: saved.lowerClosedPassages,
 		});
-		setChoosingEntry(false);
+		setDestinations({
+			ground: saved.destinationCell,
+			lower: saved.lowerDestinationCell,
+		});
+		setChoosingRoom(null);
 		setSketchFeedback("");
 		setWeather(saved.weather);
 		setHistory({
@@ -417,6 +445,8 @@ export function DungeonCreator({
 			lowerSketch,
 			closedPassages: groundClosed,
 			lowerClosedPassages: lowerClosed,
+			destinationCell: groundDestination,
+			lowerDestinationCell: lowerDestination,
 			weather,
 			seed,
 			includeInteriors,
@@ -475,6 +505,7 @@ export function DungeonCreator({
 			groundSketch,
 			lowerSketch,
 			[groundClosed, lowerClosed],
+			[groundDestination, lowerDestination],
 		);
 		onOpen(
 			finishGeneratedMap(upper, sceneLights.ground, sceneAmbiences.ground),
@@ -623,7 +654,7 @@ export function DungeonCreator({
 								onClick={() => {
 									setLayout(value);
 									setDrawPlan((current) => ({ ...current, [floor]: false }));
-									setChoosingEntry(false);
+									setChoosingRoom(null);
 									setSketchFeedback("");
 								}}
 							>
@@ -664,6 +695,7 @@ export function DungeonCreator({
 							const roomIndex = sketch.indexOf(cell);
 							const marked = roomIndex !== -1;
 							const entry = cell === sketch[0];
+							const final = cell === destination;
 							const canAdd =
 								!marked &&
 								sketch.length < DUNGEON_SKETCH_MAX_ROOMS &&
@@ -688,10 +720,10 @@ export function DungeonCreator({
 									variant={marked ? "secondary" : "outline"}
 									className={cn(
 										"relative min-w-0 px-0 text-xs",
-										entry && "border-primary text-primary",
+										(entry || final) && "border-primary text-primary",
 										canAdd &&
 											sketch.length > 0 &&
-											!choosingEntry &&
+											!choosingRoom &&
 											"border-dashed border-primary/60",
 										!marked && !canAdd && "opacity-55",
 										joinsRight &&
@@ -699,12 +731,21 @@ export function DungeonCreator({
 										joinsBelow &&
 											"before:pointer-events-none before:absolute before:left-1/2 before:-bottom-1.5 before:z-10 before:h-1.5 before:w-0.5 before:bg-primary/50",
 									)}
-									aria-label={`Linha ${row + 1}, coluna ${col + 1}${entry ? ", entrada" : ""}`}
+									aria-label={`Linha ${row + 1}, coluna ${col + 1}${entry ? ", entrada" : final ? ", sala final" : ""}`}
 									aria-pressed={marked}
-									disabled={choosingEntry && !marked}
+									disabled={Boolean(
+										choosingRoom &&
+											(!marked || (choosingRoom === "destination" && entry)),
+									)}
 									onClick={() => toggleSketchRoom(cell)}
 								>
-									{entry ? "Entrada" : marked ? `Sala ${roomIndex + 1}` : null}
+									{entry
+										? "Entrada"
+										: final
+											? "Final"
+											: marked
+												? `Sala ${roomIndex + 1}`
+												: null}
 								</Button>
 							);
 						})}
@@ -712,18 +753,24 @@ export function DungeonCreator({
 					<div className="flex flex-wrap items-center justify-between gap-2">
 						<output className="text-sm text-muted-foreground tabular-nums">
 							{sketchFeedback ||
-								(choosingEntry
+								(choosingRoom === "entry"
 									? "Escolha uma das salas marcadas."
-									: `${sketch.length} de ${DUNGEON_SKETCH_MAX_ROOMS} salas`)}
+									: choosingRoom === "destination"
+										? connected && floor === "ground"
+											? "Escolha a sala com a escada para o ossuário."
+											: "Escolha a sala do encontro final."
+										: `${sketch.length} de ${DUNGEON_SKETCH_MAX_ROOMS} salas`)}
 						</output>
 						<Button
 							type="button"
 							size="touch"
-							variant={choosingEntry ? "secondary" : "ghost"}
-							aria-pressed={choosingEntry}
+							variant={choosingRoom === "entry" ? "secondary" : "ghost"}
+							aria-pressed={choosingRoom === "entry"}
 							disabled={sketch.length < 2}
 							onClick={() => {
-								setChoosingEntry((current) => !current);
+								setChoosingRoom((current) =>
+									current === "entry" ? null : "entry",
+								);
 								setSketchFeedback("");
 							}}
 						>
@@ -732,11 +779,39 @@ export function DungeonCreator({
 						<Button
 							type="button"
 							size="touch"
+							variant={choosingRoom === "destination" ? "secondary" : "ghost"}
+							aria-pressed={choosingRoom === "destination"}
+							disabled={sketch.length < 2}
+							onClick={() => {
+								setChoosingRoom((current) =>
+									current === "destination" ? null : "destination",
+								);
+								setSketchFeedback("");
+							}}
+						>
+							Escolher sala final
+						</Button>
+						{destination !== undefined && (
+							<Button
+								type="button"
+								size="touch"
+								variant="ghost"
+								onClick={() => {
+									setDestination(undefined);
+									setChoosingRoom(null);
+								}}
+							>
+								Sala final automática
+							</Button>
+						)}
+						<Button
+							type="button"
+							size="touch"
 							variant="ghost"
 							disabled={sketch.length === 0}
 							onClick={() => {
 								editSketch([]);
-								setChoosingEntry(false);
+								setChoosingRoom(null);
 							}}
 						>
 							Limpar rascunho

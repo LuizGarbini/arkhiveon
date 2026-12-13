@@ -23,6 +23,8 @@ export type StudioPlant = {
 	lowerSketch?: readonly number[];
 	closedPassages?: readonly number[];
 	lowerClosedPassages?: readonly number[];
+	destinationCell?: number;
+	lowerDestinationCell?: number;
 	weather: CanalWeather;
 	seed: number;
 	includeInteriors: boolean;
@@ -38,18 +40,22 @@ const prefix = "Arkhiveon1.";
 const sketchPrefix = "Arkhiveon2.";
 const levelsPrefix = "Arkhiveon3.";
 const passagesPrefix = "Arkhiveon4.";
+const destinationPrefix = "Arkhiveon5.";
 export const STUDIO_PLANT_CODE_LIMIT = 768;
 
 export function encodeStudioPlant(plant: StudioPlant): string {
 	const version =
-		plant.closedPassages !== undefined ||
-		plant.lowerClosedPassages !== undefined
-			? passagesPrefix
-			: plant.lowerSketch
-				? levelsPrefix
-				: plant.sketch
-					? sketchPrefix
-					: prefix;
+		plant.destinationCell !== undefined ||
+		plant.lowerDestinationCell !== undefined
+			? destinationPrefix
+			: plant.closedPassages !== undefined ||
+					plant.lowerClosedPassages !== undefined
+				? passagesPrefix
+				: plant.lowerSketch
+					? levelsPrefix
+					: plant.sketch
+						? sketchPrefix
+						: prefix;
 	return version + btoa(JSON.stringify(plant));
 }
 
@@ -96,6 +102,14 @@ function validSketch(value: unknown): value is readonly number[] {
 	);
 }
 
+function validDestination(value: unknown, sketch: unknown): value is number {
+	return (
+		typeof value === "number" &&
+		validSketch(sketch) &&
+		sketch.indexOf(value) > 0
+	);
+}
+
 function validClosedPassages(
 	value: unknown,
 	sketch: unknown,
@@ -114,9 +128,13 @@ function validClosedPassages(
 
 export function decodeStudioPlant(input: string): StudioPlant | undefined {
 	const code = input.trim();
-	const version = [passagesPrefix, levelsPrefix, sketchPrefix, prefix].find(
-		(candidate) => code.startsWith(candidate),
-	);
+	const version = [
+		destinationPrefix,
+		passagesPrefix,
+		levelsPrefix,
+		sketchPrefix,
+		prefix,
+	].find((candidate) => code.startsWith(candidate));
 	if (!version || code.length > STUDIO_PLANT_CODE_LIMIT) return;
 	try {
 		const decoded: unknown = JSON.parse(atob(code.slice(version.length)));
@@ -136,9 +154,29 @@ export function decodeStudioPlant(input: string): StudioPlant | undefined {
 			lowerDecor,
 		} = raw;
 		const roomCount = DUNGEON_ROOM_COUNTS.find((option) => option === size);
-		const { sketch, lowerSketch, closedPassages, lowerClosedPassages } = raw;
+		const {
+			sketch,
+			lowerSketch,
+			closedPassages,
+			lowerClosedPassages,
+			destinationCell,
+			lowerDestinationCell,
+		} = raw;
+		const hasDestinations =
+			destinationCell !== undefined || lowerDestinationCell !== undefined;
+		const hasClosed =
+			closedPassages !== undefined || lowerClosedPassages !== undefined;
+		if (
+			(version === destinationPrefix) !== hasDestinations ||
+			(destinationCell !== undefined &&
+				!validDestination(destinationCell, sketch)) ||
+			(lowerDestinationCell !== undefined &&
+				!validDestination(lowerDestinationCell, lowerSketch))
+		)
+			return;
 		if (
 			(version !== passagesPrefix &&
+				version !== destinationPrefix &&
 				(version === levelsPrefix) !== (lowerSketch !== undefined)) ||
 			(version === sketchPrefix && sketch === undefined) ||
 			(version === prefix && sketch !== undefined)
@@ -155,8 +193,8 @@ export function decodeStudioPlant(input: string): StudioPlant | undefined {
 		)
 			return;
 		if (
-			(version === passagesPrefix) !==
-				(closedPassages !== undefined || lowerClosedPassages !== undefined) ||
+			(version !== destinationPrefix &&
+				(version === passagesPrefix) !== hasClosed) ||
 			(closedPassages !== undefined &&
 				!validClosedPassages(closedPassages, sketch)) ||
 			(lowerClosedPassages !== undefined &&
@@ -188,6 +226,8 @@ export function decodeStudioPlant(input: string): StudioPlant | undefined {
 			...(lowerSketch !== undefined && { lowerSketch }),
 			...(closedPassages !== undefined && { closedPassages }),
 			...(lowerClosedPassages !== undefined && { lowerClosedPassages }),
+			...(destinationCell !== undefined && { destinationCell }),
+			...(lowerDestinationCell !== undefined && { lowerDestinationCell }),
 			weather,
 			seed,
 			includeInteriors,

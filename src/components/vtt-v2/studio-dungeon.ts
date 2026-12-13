@@ -113,6 +113,7 @@ export function createDungeonDraft(
 	decorVariation = 0,
 	sketch?: readonly number[],
 	closedPassages?: readonly number[],
+	destinationCell?: number,
 ): StudioMap {
 	if (theme === "canal") return createCanalDraft(count, seed);
 	if (theme === "fort") return createFortDraft(count, seed);
@@ -128,6 +129,7 @@ export function createDungeonDraft(
 		layout,
 		sketch,
 		closedPassages,
+		destinationCell,
 	);
 	return furnishDungeon(map, rooms, goal, seed, theme, {
 		withEncounter,
@@ -169,6 +171,10 @@ export function createCryptLevels(
 		upper?: readonly number[],
 		lower?: readonly number[],
 	] = [],
+	[upperDestination, lowerDestination]: readonly [
+		upper?: number,
+		lower?: number,
+	] = [],
 ): [StudioMap, StudioMap] {
 	const lowerSeed = (seed + 0x9e3779b9) >>> 0;
 	const upper = createStoneDungeon(
@@ -178,6 +184,7 @@ export function createCryptLevels(
 		layout,
 		upperSketch,
 		upperClosed,
+		upperDestination,
 	);
 	const lower = createStoneDungeon(
 		"crypt",
@@ -186,6 +193,7 @@ export function createCryptLevels(
 		layout,
 		lowerSketch,
 		lowerClosed,
+		lowerDestination,
 	);
 	const upperStair = cryptStair(upper.map, upper.deepRoom, 180);
 	const lowerStair = cryptStair(lower.map, lower.map.token, 0);
@@ -386,12 +394,13 @@ function createStoneDungeon(
 	layout: DungeonLayout,
 	sketch?: readonly number[],
 	closedPassages?: readonly number[],
+	destinationCell?: number,
 ) {
 	const random = harborRandom(seed);
 	const range = (limit: number) => Math.floor(random() * limit);
+	const drawnLayout = sketch && dungeonSketchLayout(sketch, closedPassages);
 	const { slots, connections } =
-		(sketch && dungeonSketchLayout(sketch, closedPassages)) ??
-		dungeonLayout(count, range, layout);
+		drawnLayout ?? dungeonLayout(count, range, layout);
 	const startCol = Math.min(...slots.map(({ col }) => col));
 	const startRow = Math.min(...slots.map(({ row }) => row));
 	const stretchCol = Math.max(...slots.map(({ col }) => col)) - startCol;
@@ -411,7 +420,12 @@ function createStoneDungeon(
 			bottom: center.row + 2 + range(3),
 		};
 	});
-	const goal = farthestRoom(rooms.length, connections);
+	const chosenGoal =
+		drawnLayout && destinationCell !== undefined
+			? (sketch?.indexOf(destinationCell) ?? -1)
+			: -1;
+	const goal =
+		chosenGoal > 0 ? chosenGoal : farthestRoom(rooms.length, connections);
 	const tiles: Tiles = {};
 	for (const [index, room] of rooms.entries()) {
 		const shape =
