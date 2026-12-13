@@ -529,6 +529,53 @@ it("permite tentar novamente após uma falha ao verificar a passagem", async () 
 	expect(activate).not.toHaveBeenCalled();
 });
 
+it("ignora uma resposta atrasada depois de sair e voltar à cena", async () => {
+	const focus = vi.fn();
+	const passage = {
+		id: "entrada-antiga",
+		scene_id: exterior.id,
+		destination_scene_id: interior.id,
+		label: "Entrada antiga",
+		player_visible: true,
+		x_ratio: 0.25,
+		y_ratio: 0.52,
+	};
+	let finishReview: (() => void) | undefined;
+	api.review.mockImplementationOnce(
+		() =>
+			new Promise((resolve) => {
+				finishReview = () => resolve({ data: passage, error: null });
+			}),
+	);
+	render(<PassageBoard activate={vi.fn()} focus={focus} />);
+	await screen.findByRole("button", { name: "Entrar na taverna 500,520" });
+	const store = useVTTStore.getState();
+	act(() => {
+		store.addPing({
+			x: 500,
+			y: 520,
+			userId: "player-late",
+			userName: "Batedora",
+			color: "#ffffff",
+			timestamp: Date.now(),
+			kind: "passage",
+			passageId: passage.id,
+		});
+	});
+	fireEvent.click(
+		screen.getByRole("button", { name: "Revisar pedido de passagem" }),
+	);
+	expect(screen.getByText("Verificando a passagem…")).toBeTruthy();
+	await act(async () => {
+		store.setActiveSceneId(interior.id);
+		store.setActiveSceneId(exterior.id);
+		finishReview?.();
+	});
+	expect(screen.queryByText("Verificando a passagem…")).toBeNull();
+	expect(screen.queryByRole("dialog", { name: passage.label })).toBeNull();
+	expect(focus).not.toHaveBeenCalled();
+});
+
 it("salva a entrada em coordenadas proporcionais ao mapa", async () => {
 	api.insert.mockImplementation((fields) => ({
 		select: async () => ({
