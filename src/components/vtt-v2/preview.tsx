@@ -66,7 +66,7 @@ import {
 } from "./scene-preview";
 import { StudioAmbienceSelect } from "./studio-ambience-select";
 import { StudioAmbientLightSelect } from "./studio-ambient-light-select";
-import { ASSETS, type AssetId } from "./studio-assets";
+import { ASSETS, type AssetId, objectArt } from "./studio-assets";
 import { sendStudioMap, sendStudioTable } from "./studio-campaign-export";
 import {
 	DoorDialog,
@@ -129,7 +129,7 @@ type Tool =
 	| { type: "door"; accessId?: string }
 	| { type: "paint"; brush: Brush }
 	| { type: "effect"; id: EffectKind }
-	| { type: "asset"; id: AssetId };
+	| { type: "asset"; id: AssetId; angle: number };
 type Gesture =
 	| {
 			type: "paint";
@@ -284,7 +284,7 @@ function hitRegion(points: Point[], p: Point) {
 	return hit;
 }
 
-function MapStudio() {
+export function MapStudio() {
 	const [map, setMap] = useState<StudioMap>(() =>
 		createCatalogMap(
 			MAP_CATALOG.find(({ id }) => id === "gotica") ?? MAP_CATALOG[0],
@@ -308,6 +308,7 @@ function MapStudio() {
 		null,
 	);
 	const [cursor, setCursor] = useState<Point | null>(null);
+	const assetPreview = useRef<HTMLImageElement>(null);
 	const [showNew, setShowNew] = useState(false);
 	const [tablePreparation, setTablePreparation] = useState<ReturnType<
 		typeof prepareTableSession
@@ -391,6 +392,7 @@ function MapStudio() {
 	const isRegion = tool.type === "effect" && EFFECTS[tool.id].area;
 	const activeAsset =
 		tool.type === "asset" ? ASSETS.find(({ id }) => id === tool.id) : undefined;
+	const assetAngle = tool.type === "asset" ? tool.angle : 0;
 	const guideComplete = Boolean(
 		guidedStep &&
 			practice &&
@@ -486,7 +488,7 @@ function MapStudio() {
 										? "Marque a nova posição do acesso no mapa."
 										: "Marque a entrada no mapa e escolha o destino."
 									: activeAsset
-										? "Clique no mapa para posicionar. Esc termina a colocação."
+										? "Posicione a peça no mapa. Use R para girar ou Esc para concluir."
 										: "";
 	const currentTitle =
 		tool.type === "encounter"
@@ -570,6 +572,7 @@ function MapStudio() {
 	}
 
 	function chooseTool(next: Tool) {
+		showAssetAt();
 		gesture.current = null;
 		setDraft(emptyPoints);
 		setDraftTiles(null);
@@ -927,7 +930,7 @@ function MapStudio() {
 			if (!EFFECTS[tool.id].area) addEffect(tool.id, [point]);
 			else setDraft((last) => [...last, point]);
 		} else if (activeAsset) {
-			const prop = makeProp(activeAsset, point);
+			const prop = { ...makeProp(activeAsset, point), angle: assetAngle };
 			change({
 				...map,
 				props: [...map.props, prop],
@@ -948,10 +951,28 @@ function MapStudio() {
 		}
 	}
 
+	function showAssetAt(point?: Point) {
+		const image = assetPreview.current;
+		if (!image) return;
+		image.hidden = !point;
+		if (!point) return;
+		image.style.left = `${point.x * 100}%`;
+		image.style.top = `${point.y * 100}%`;
+	}
+
+	function rotateAsset() {
+		setTool((current) =>
+			current.type === "asset"
+				? { ...current, angle: (current.angle + 90) % 360 }
+				: current,
+		);
+	}
+
 	function pointerDown(event: PointerEvent<HTMLButtonElement>) {
 		if (!event.isPrimary || event.button !== 0) return;
 		const point = getPoint(event);
 		setCursor(null);
+		if (!player && activeAsset) showAssetAt(point);
 		if (!player && tool.type === "paint") {
 			event.currentTarget.setPointerCapture(event.pointerId);
 			const cell = tileAt(point, map);
@@ -998,6 +1019,7 @@ function MapStudio() {
 	}
 
 	function pointerMove(event: PointerEvent<HTMLButtonElement>) {
+		if (!player && activeAsset && event.isPrimary) showAssetAt(getPoint(event));
 		const drag = gesture.current;
 		if (!drag || drag.pointer !== event.pointerId) return;
 		const point = getPoint(event);
@@ -1023,6 +1045,7 @@ function MapStudio() {
 		if (!event.isPrimary || event.button !== 0) return;
 		const drag = gesture.current;
 		if (!drag) {
+			showAssetAt();
 			if (player || tool.type !== "paint") pick(getPoint(event));
 			return;
 		}
@@ -1054,6 +1077,18 @@ function MapStudio() {
 			chooseTool(selectTool);
 			return;
 		}
+		if (
+			!player &&
+			activeAsset &&
+			event.key.toLowerCase() === "r" &&
+			!event.metaKey &&
+			!event.ctrlKey &&
+			!event.altKey
+		) {
+			event.preventDefault();
+			rotateAsset();
+			return;
+		}
 		if (event.key === " " || event.key === "Enter") {
 			event.preventDefault();
 			if (event.key === "Enter" && isRegion && draft.length >= 3)
@@ -1075,7 +1110,10 @@ function MapStudio() {
 			y: clamp(from.y + value[1] / map.height),
 		};
 		if (player) movePlayerPreview(point);
-		else setCursor(point);
+		else {
+			setCursor(point);
+			if (activeAsset) showAssetAt(point);
+		}
 	}
 
 	function updateItem(id: string, patch: ItemUpdate) {
@@ -1732,13 +1770,18 @@ function MapStudio() {
 								onPointerDown={pointerDown}
 								onPointerMove={pointerMove}
 								onPointerUp={pointerUp}
+								onPointerLeave={() => showAssetAt()}
 								onPointerCancel={() => {
+									showAssetAt();
 									gesture.current = null;
 									setDraftTiles(null);
 									setMoving(null);
 								}}
 								onKeyDown={mapKeys}
-								onBlur={() => setCursor(null)}
+								onBlur={() => {
+									setCursor(null);
+									showAssetAt();
+								}}
 							>
 								<MapCanvas
 									map={renderedMap}
@@ -1748,6 +1791,22 @@ function MapStudio() {
 									draft={draft}
 									showToken={Boolean(map.background && tool.type === "select")}
 								/>
+								{activeAsset && !player && (
+									<img
+										key={activeAsset.id}
+										ref={assetPreview}
+										alt=""
+										aria-hidden
+										hidden
+										draggable={false}
+										src={objectArt(activeAsset.id)}
+										className="pointer-events-none absolute z-[8] aspect-square max-w-none -translate-x-1/2 -translate-y-1/2 select-none object-contain opacity-65"
+										style={{
+											width: `${(activeAsset.size / map.width) * 100}%`,
+											rotate: `${assetAngle}deg`,
+										}}
+									/>
+								)}
 								{cursor && !player && (
 									<span
 										className="studio-cursor"
@@ -1900,6 +1959,16 @@ function MapStudio() {
 							{!instruction && (
 								<p>Selecione uma ferramenta ou clique em um item do mapa.</p>
 							)}
+							{!player && activeAsset && (
+								<Button
+									type="button"
+									variant="outline"
+									size="touch"
+									onClick={rotateAsset}
+								>
+									Girar 90°
+								</Button>
+							)}
 							{!player && tool.type !== "select" && (
 								<Button
 									type="button"
@@ -2005,7 +2074,7 @@ function MapStudio() {
 							setSelected(null);
 						}}
 						onAsset={(asset) => {
-							chooseTool({ type: "asset", id: asset.id });
+							chooseTool({ type: "asset", id: asset.id, angle: 0 });
 							if (guideStep === "objects")
 								focusGuideTarget(".studio-board", true);
 						}}
