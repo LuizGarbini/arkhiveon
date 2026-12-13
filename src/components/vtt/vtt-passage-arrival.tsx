@@ -9,7 +9,10 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { getSupabase } from "@/lib/supabase";
-import { planPassageFormation } from "@/lib/vtt/passage-formation";
+import {
+	MAX_PASSAGE_PARTY,
+	planPassageFormation,
+} from "@/lib/vtt/passage-formation";
 import { loadPassageLayout } from "@/lib/vtt/passage-layout";
 import type { VTTScene, VTTToken } from "@/lib/vtt/types";
 import type { WallPoint } from "@/lib/vtt/walls";
@@ -129,7 +132,8 @@ export function VTTPassageArrival({
 	sourceId,
 	scene,
 	busy,
-	party,
+	availableTokens,
+	selectedTokenIds,
 	onEdit,
 	onRemove,
 	onConfirm,
@@ -137,7 +141,8 @@ export function VTTPassageArrival({
 	sourceId: string;
 	scene?: VTTScene;
 	busy: boolean;
-	party: readonly Pick<VTTToken, "id" | "name" | "sizeCells">[];
+	availableTokens: readonly Pick<VTTToken, "id" | "name" | "sizeCells">[];
+	selectedTokenIds: readonly string[];
 	onEdit: () => void;
 	onRemove: () => void;
 	onConfirm: (point?: WallPoint, tokenIds?: readonly string[]) => void;
@@ -149,6 +154,16 @@ export function VTTPassageArrival({
 	}>();
 	const [arrival, setArrival] = useState<Arrival>("auto");
 	const [carryParty, setCarryParty] = useState(false);
+	const [showPartyPicker, setShowPartyPicker] = useState(false);
+	const [pickedTokens, setPickedTokens] = useState<readonly string[]>();
+	const selection = pickedTokens ?? selectedTokenIds;
+	const party = useMemo(
+		() => availableTokens.filter(({ id }) => selection.includes(id)),
+		[availableTokens, selection],
+	);
+	const groupTooLarge = party.length > MAX_PASSAGE_PARTY;
+	const carrying = carryParty && selection.length > 0;
+	const groupChanged = carrying && party.length !== selection.length;
 	const [destinationLayout, setDestinationLayout] = useState<{
 		sceneId: string;
 		data: Awaited<ReturnType<typeof loadPassageLayout>> | null;
@@ -186,7 +201,8 @@ export function VTTPassageArrival({
 		return () => controller.abort();
 	}, [sceneId, sourceId]);
 
-	const previewSceneId = carryParty && party.length > 0 ? sceneId : undefined;
+	const previewSceneId =
+		carrying && !groupTooLarge && !groupChanged ? sceneId : undefined;
 	useEffect(() => {
 		if (!previewSceneId) return;
 		const controller = new AbortController();
@@ -363,38 +379,117 @@ export function VTTPassageArrival({
 						)}
 				</div>
 			)}
-			{scene && party.length > 0 && (
+			{sceneId && (availableTokens.length > 0 || carrying) && (
 				<div className="space-y-1">
-					<label
-						id={`${partyId}-label`}
-						htmlFor={partyId}
-						className="flex min-h-11 cursor-pointer items-center gap-2 text-sm"
-					>
-						<Checkbox
-							id={partyId}
-							aria-labelledby={`${partyId}-label`}
+					<div className="flex flex-wrap items-center justify-between gap-x-2">
+						{(party.length > 0 || carrying) && (
+							<label
+								id={`${partyId}-label`}
+								htmlFor={partyId}
+								className="flex min-h-11 cursor-pointer items-center gap-2 text-sm"
+							>
+								<Checkbox
+									id={partyId}
+									aria-labelledby={`${partyId}-label`}
+									disabled={busy}
+									checked={carryParty}
+									onCheckedChange={(value) => {
+										setCarryParty(value === true);
+										setPickedTokens(party.map(({ id }) => id));
+										if (!value) setDestinationLayout(undefined);
+									}}
+								/>
+								Levar tokens selecionados (
+								{carrying ? selection.length : party.length})
+							</label>
+						)}
+						<Button
+							type="button"
+							size="touch"
+							variant="ghost"
 							disabled={busy}
-							checked={carryParty}
-							onCheckedChange={(value) => {
-								setCarryParty(value === true);
-								if (!value) setDestinationLayout(undefined);
-							}}
-						/>
-						Levar tokens selecionados ({party.length})
-					</label>
-					{carryParty && (
+							aria-expanded={showPartyPicker}
+							aria-controls={`${partyId}-picker`}
+							onClick={() => setShowPartyPicker((open) => !open)}
+						>
+							{showPartyPicker ? "Fechar seleção" : "Escolher tokens"}
+						</Button>
+					</div>
+					{showPartyPicker && (
+						<fieldset
+							id={`${partyId}-picker`}
+							className="rounded-lg border border-border/70 px-3 pb-2"
+						>
+							<legend className="px-1 text-sm font-medium">
+								Grupo que vai atravessar
+							</legend>
+							<div className="max-h-44 overflow-y-auto overscroll-contain">
+								{availableTokens.map(({ id: tokenId, name }) => {
+									const checked = selection.includes(tokenId);
+									const field = `${partyId}-${tokenId}`;
+									return (
+										<label
+											key={tokenId}
+											htmlFor={field}
+											className="flex min-h-11 cursor-pointer items-center gap-2 border-b border-border/50 text-sm last:border-0"
+										>
+											<Checkbox
+												id={field}
+												aria-labelledby={`${field}-name`}
+												checked={checked}
+												disabled={
+													busy ||
+													(!checked && party.length >= MAX_PASSAGE_PARTY)
+												}
+												onCheckedChange={(value) => {
+													const next = party
+														.map(({ id }) => id)
+														.filter((id) => id !== tokenId);
+													if (value === true) next.push(tokenId);
+													setPickedTokens(next);
+													setCarryParty(next.length > 0);
+												}}
+											/>
+											<span
+												id={`${field}-name`}
+												className="min-w-0 break-words"
+											>
+												{name}
+											</span>
+										</label>
+									);
+								})}
+							</div>
+							<p className="text-xs text-muted-foreground">
+								{party.length} de {MAX_PASSAGE_PARTY} tokens
+							</p>
+						</fieldset>
+					)}
+					{carrying && (
 						<div className="space-y-1 text-xs">
-							{point && layout === undefined && (
-								<output className="text-muted-foreground">
-									Calculando posições no destino…
-								</output>
-							)}
+							{point &&
+								layout === undefined &&
+								!groupChanged &&
+								!groupTooLarge && (
+									<output className="text-muted-foreground">
+										Calculando posições no destino…
+									</output>
+								)}
 							{point && layout === null && (
 								<p className="text-muted-foreground">
 									O espaço será conferido ao confirmar a travessia.
 								</p>
 							)}
-							{formation === null ? (
+							{groupChanged ? (
+								<p role="alert" className="text-destructive">
+									O grupo mudou enquanto a passagem estava aberta. Revise os
+									tokens antes de atravessar.
+								</p>
+							) : groupTooLarge ? (
+								<p role="alert" className="text-destructive">
+									Escolha até {MAX_PASSAGE_PARTY} tokens por passagem.
+								</p>
+							) : formation === null ? (
 								<p role="alert" className="text-destructive">
 									Não há espaço para o grupo neste ponto. Marque outra chegada.
 								</p>
@@ -427,19 +522,20 @@ export function VTTPassageArrival({
 						busy ||
 						!scene ||
 						awaitingArrival ||
-						(carryParty && (!point || formation === null))
+						(carrying &&
+							(!point || groupChanged || groupTooLarge || formation === null))
 					}
 					onClick={() =>
 						onConfirm(
 							scene?.mapImageUrl ? point : undefined,
-							carryParty && point ? party.map(({ id }) => id) : undefined,
+							carrying && point ? party.map(({ id }) => id) : undefined,
 						)
 					}
 				>
 					{busy
 						? "Abrindo…"
-						: carryParty && party.length > 0
-							? `Levar a mesa e ${party.length} ${party.length === 1 ? "token" : "tokens"}`
+						: carrying
+							? `Levar a mesa e ${selection.length} ${selection.length === 1 ? "token" : "tokens"}`
 							: "Levar a mesa"}
 				</Button>
 			</div>

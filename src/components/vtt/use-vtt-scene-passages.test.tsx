@@ -272,6 +272,71 @@ it("leva apenas os tokens selecionados e visíveis após marcar a chegada", asyn
 	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 });
 
+it("monta o grupo na própria travessia sem alterar a seleção no mapa", async () => {
+	const activate = vi.fn().mockResolvedValue(undefined);
+	const scout = {
+		id: "scout",
+		name: "Batedora",
+		sceneId: exterior.id,
+		layer: "token" as const,
+		x: 400,
+		y: 400,
+		sizeCells: 1,
+		rotation: 0,
+		elevation: 0,
+		conditions: [],
+		auras: [],
+		visionRange: 4,
+		isLocked: false,
+		isHidden: false,
+		controlledBy: [],
+	};
+	useVTTStore
+		.getState()
+		.setTokens([
+			scout,
+			{ ...scout, id: "mage", name: "Maga" },
+			{ ...scout, id: "locked", name: "Token travado", isLocked: true },
+			{ ...scout, id: "hidden", name: "Token oculto", isHidden: true },
+			{ ...scout, id: "other-scene", sceneId: interior.id, name: "Já chegou" },
+		]);
+	render(<PassageBoard activate={activate} />);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Entrar na taverna 500,520" }),
+	);
+	fireEvent.click(screen.getByRole("button", { name: "Escolher tokens" }));
+	const scoutChoice = screen.getByRole("checkbox", { name: "Batedora" });
+	fireEvent.click(scoutChoice);
+	fireEvent.click(screen.getByRole("checkbox", { name: "Maga" }));
+	fireEvent.click(scoutChoice);
+	for (const name of ["Token travado", "Token oculto", "Já chegou"])
+		expect(screen.queryByRole("checkbox", { name })).toBeNull();
+	fireEvent.click(
+		screen.getByRole("button", { name: "Marcar a chegada na prévia do mapa" }),
+	);
+	expect(await screen.findByTitle("Maga")).toBeTruthy();
+	expect(screen.queryByTitle("Batedora")).toBeNull();
+	const chosen = useVTTStore.getState().tokens;
+	act(() =>
+		useVTTStore.getState().setTokens(chosen.filter(({ id }) => id !== "mage")),
+	);
+	const confirm = screen.getByRole("button", {
+		name: "Levar a mesa e 1 token",
+	});
+	expect(confirm.hasAttribute("disabled")).toBe(true);
+	expect(screen.getByRole("alert").textContent).toContain("O grupo mudou");
+	act(() => useVTTStore.getState().setTokens(chosen));
+	expect(await screen.findByTitle("Maga")).toBeTruthy();
+	fireEvent.click(confirm);
+	expect(activate).toHaveBeenCalledExactlyOnceWith(
+		interior.id,
+		{ x: 0.5, y: 0.5 },
+		["mage"],
+	);
+	expect(useVTTStore.getState().selectedTokenIds).toEqual([]);
+	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
 it("avisa quando não há espaço no destino antes de enviar o grupo", async () => {
 	const activate = vi.fn();
 	useVTTStore

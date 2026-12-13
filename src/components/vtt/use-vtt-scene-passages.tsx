@@ -672,9 +672,9 @@ export function useVTTScenePassages(
 							sourceId={scene.id}
 							scene={target}
 							busy={busy}
-							party={tokens.filter(
-								({ id, sceneId, layer, isHidden, isLocked }) =>
-									selected.includes(id) &&
+							selectedTokenIds={selected}
+							availableTokens={tokens.filter(
+								({ sceneId, layer, isHidden, isLocked }) =>
 									sceneId === scene.id &&
 									layer === "token" &&
 									!isHidden &&
