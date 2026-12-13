@@ -8,6 +8,7 @@ import {
 	waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { PassageRequest } from "@/lib/vtt/passage-requests";
 import type { VTTScene } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { useVTTScenePassages } from "./use-vtt-scene-passages";
@@ -42,6 +43,15 @@ vi.mock("@/lib/supabase", () => ({
 			update: api.update,
 		}),
 	}),
+}));
+
+const requests = vi.hoisted(() => ({
+	subscribe: vi.fn(),
+	dismiss: vi.fn(),
+}));
+vi.mock("@/lib/vtt/passage-requests", () => ({
+	subscribePassageRequests: requests.subscribe,
+	dismissPassageRequest: requests.dismiss,
 }));
 
 vi.mock("@/lib/vtt/discovery-sync", () => ({
@@ -103,6 +113,8 @@ function PassageBoard({
 }
 
 beforeEach(() => {
+	requests.subscribe.mockReset().mockReturnValue(() => {});
+	requests.dismiss.mockReset().mockResolvedValue(undefined);
 	useVTTStore.getState().setIsGM(true);
 	useVTTStore.getState().setScenes([exterior, interior]);
 	useVTTStore.getState().setActiveSceneId(exterior.id);
@@ -945,4 +957,44 @@ it("permite marcar e seguir passagens na planta, sem selecionar um token", async
 		useVTTStore.setState(original);
 		vi.unstubAllGlobals();
 	}
+});
+
+it("recupera um pedido já gravado e revisa a passagem exata", async () => {
+	const pending: PassageRequest = {
+		id: "pedido",
+		scene_id: exterior.id,
+		passage_id: "porta",
+		requester_id: "jogador",
+		requested_at: new Date().toISOString(),
+	};
+	requests.subscribe.mockImplementation((_, onRequests) => {
+		onRequests([pending]);
+		return () => {};
+	});
+	api.review.mockResolvedValue({
+		data: {
+			id: "porta",
+			scene_id: exterior.id,
+			destination_scene_id: interior.id,
+			label: "Entrar na taverna",
+			player_visible: true,
+			x_ratio: 0.25,
+			y_ratio: 0.52,
+		},
+		error: null,
+	});
+	const focus = vi.fn();
+	render(<PassageBoard activate={vi.fn()} focus={focus} />);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Revisar pedido de passagem" }),
+	);
+	await screen.findByText("Pedido de Jogador");
+	expect(requests.dismiss).toHaveBeenCalledExactlyOnceWith(
+		exterior.id,
+		pending.id,
+	);
+	expect(focus).toHaveBeenCalledExactlyOnceWith({ x: 500, y: 520 });
+	expect(
+		screen.queryByRole("button", { name: "Revisar pedido de passagem" }),
+	).toBeNull();
 });

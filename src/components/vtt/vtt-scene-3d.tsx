@@ -62,6 +62,7 @@ import { wallBlocksRay } from "@/lib/vtt/line-of-sight";
 import { distanceThisTurn, measureTokenMove } from "@/lib/vtt/move-history";
 import { useMoveStore } from "@/lib/vtt/move-store";
 import { recordMove } from "@/lib/vtt/move-sync";
+import { requestPassage } from "@/lib/vtt/passage-requests";
 import {
 	canControlVTTToken,
 	type VTTCharacterOwner,
@@ -480,8 +481,10 @@ export function VTTScene3D({
 		),
 		selectTool: tool === "select" && !passages.isPlacing,
 		onRequestPassage:
-			!isGM && !isCoGM && onBroadcastPing
-				? (point, passageId) => pingPoint(point, undefined, passageId)
+			!isGM && !isCoGM && discoveryToken
+				? (point, passageId) => {
+						void sendPassageRequest(point, discoveryToken.id, passageId);
+					}
 				: undefined,
 	});
 	const markers = useMemo(() => {
@@ -1255,6 +1258,28 @@ export function VTTScene3D({
 		locateBoardToken(id);
 		if (pickingTarget) pickAttackTarget(id);
 		else selectToken(id);
+	}
+
+	async function sendPassageRequest(
+		point: WallPoint,
+		tokenId: string,
+		passageId: string,
+	) {
+		const outcome = await requestPassage(scene.id, tokenId, passageId).catch(
+			() => "rejected" as const,
+		);
+		if (useVTTStore.getState().activeSceneId !== scene.id) return;
+		if (outcome === "unavailable" && onBroadcastPing) {
+			pingPoint(point, undefined, passageId);
+		} else if (outcome === "sent") {
+			showToast("info", { title: "Pedido de passagem enviado" });
+		} else {
+			showToast("error", {
+				title: "Não foi possível pedir a passagem",
+				description:
+					"Confira a conexão e se a miniatura ainda está perto da entrada.",
+			});
+		}
 	}
 
 	function pingPoint(

@@ -1692,6 +1692,45 @@ export type Database = {
 					},
 				];
 			};
+			vtt_passage_requests: {
+				Row: {
+					id: string;
+					scene_id: string;
+					passage_id: string;
+					requester_id: string;
+					requested_at: string;
+				};
+				Insert: {
+					id?: string;
+					scene_id: string;
+					passage_id: string;
+					requester_id: string;
+					requested_at?: string;
+				};
+				Update: {
+					id?: string;
+					scene_id?: string;
+					passage_id?: string;
+					requester_id?: string;
+					requested_at?: string;
+				};
+				Relationships: [
+					{
+						foreignKeyName: "vtt_passage_requests_scene_id_fkey";
+						columns: ["scene_id"];
+						isOneToOne: false;
+						referencedRelation: "vtt_scenes";
+						referencedColumns: ["id"];
+					},
+					{
+						foreignKeyName: "vtt_passage_requests_passage_id_fkey";
+						columns: ["passage_id"];
+						isOneToOne: false;
+						referencedRelation: "vtt_scene_passages";
+						referencedColumns: ["id"];
+					},
+				];
+			};
 			vtt_scene_passages: {
 				Row: {
 					id: string;
@@ -2234,6 +2273,10 @@ export type Database = {
 			vtt_scene_open_chests: {
 				Args: { p_scene_id: string };
 				Returns: Json;
+			};
+			request_vtt_passage: {
+				Args: { p_scene_id: string; p_token_id: string; p_passage_id: string };
+				Returns: boolean;
 			};
 			vtt_player_passages: {
 				Args: { p_scene_id: string; p_token_id: string };

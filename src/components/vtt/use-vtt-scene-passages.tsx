@@ -27,6 +27,11 @@ import {
 import type { StudioDiscoveryMarker } from "@/components/vtt-v2/studio-discovery";
 import type { Database } from "@/lib/database.types";
 import { getSupabase } from "@/lib/supabase";
+import {
+	dismissPassageRequest,
+	type PassageRequest,
+	subscribePassageRequests,
+} from "@/lib/vtt/passage-requests";
 import type { ActivePing } from "@/lib/vtt/ping-queue";
 import type { VTTScene } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
@@ -69,6 +74,23 @@ export function useVTTScenePassages(
 			: NO_PASSAGE_REQUESTS,
 	);
 	const [passageRequest] = passageRequests;
+	const [storedRequests, setStoredRequests] = useState<{
+		sceneId: string;
+		requests: PassageRequest[];
+	}>();
+	const pending =
+		enabled && storedRequests?.sceneId === scene.id
+			? storedRequests.requests
+			: [];
+	const [storedRequest] = pending;
+	const requestCount = pending.length + passageRequests.length;
+
+	useEffect(() => {
+		if (!enabled) return;
+		return subscribePassageRequests(scene.id, (requests) =>
+			setStoredRequests({ sceneId: scene.id, requests }),
+		);
+	}, [enabled, scene.id]);
 	const destinations = useMemo(
 		() =>
 			scenes.filter(
@@ -273,24 +295,29 @@ export function useVTTScenePassages(
 		}, "Não foi possível remover a passagem.");
 	}
 
-	function reviewPassageRequest() {
-		if (!passageRequest || request.current) return;
-		const passageId = passageRequest.passageId;
-		if (passageId) {
-			open({ kind: "list" });
-			void run(async () => {
-				const client = getSupabase();
-				if (!client) throw new Error();
+	function reviewVisiblePassage(
+		passageId: string,
+		requestedBy: string,
+		dismiss: () => boolean | Promise<boolean>,
+	) {
+		open({ kind: "list" });
+		void run(async () => {
+			const client = getSupabase();
+			if (!client) throw new Error();
+			let sceneChanged = false;
+			const unsubscribe = useVTTStore.subscribe((state) => {
+				if (state.activeSceneId !== scene.id) sceneChanged = true;
+			});
+			try {
 				const { data: passage, error } = await client
 					.from("vtt_scene_passages")
 					.select("*")
 					.eq("scene_id", scene.id)
 					.eq("id", passageId)
 					.maybeSingle();
-				const state = useVTTStore.getState();
-				if (!state.passageRequests.includes(passageRequest)) return;
+				if (sceneChanged) return;
 				if (error) throw error;
-				state.acknowledgePassageRequest(passageRequest);
+				if (!(await dismiss()) || sceneChanged) return;
 				if (!passage?.player_visible) {
 					setError(
 						"A passagem solicitada não está mais disponível para os jogadores.",
@@ -301,12 +328,53 @@ export function useVTTScenePassages(
 					x: passage.x_ratio * width,
 					y: passage.y_ratio * height,
 				});
-				setPanel({
-					kind: "visit",
-					passage,
-					requestedBy: passageRequest.userName,
-				});
-			}, "Falha ao verificar a passagem. O pedido continua pendente.");
+				setPanel({ kind: "visit", passage, requestedBy });
+			} finally {
+				unsubscribe();
+			}
+		}, "Falha ao verificar a passagem. O pedido continua pendente.");
+	}
+
+	function reviewPassageRequest() {
+		if (request.current) return;
+		if (storedRequest) {
+			const requester = useVTTStore
+				.getState()
+				.onlineUsers.find(
+					({ userId }) => userId === storedRequest.requester_id,
+				)?.userName;
+			reviewVisiblePassage(
+				storedRequest.passage_id,
+				requester ?? "Jogador",
+				async () => {
+					await dismissPassageRequest(scene.id, storedRequest.id);
+					setStoredRequests((current) =>
+						current?.sceneId === scene.id
+							? {
+									sceneId: scene.id,
+									requests: current.requests.filter(
+										({ id }) => id !== storedRequest.id,
+									),
+								}
+							: current,
+					);
+					return true;
+				},
+			);
+			return;
+		}
+		if (!passageRequest) return;
+		if (passageRequest.passageId) {
+			reviewVisiblePassage(
+				passageRequest.passageId,
+				passageRequest.userName,
+				() => {
+					const state = useVTTStore.getState();
+					if (!state.passageRequests.includes(passageRequest)) return false;
+					state.acknowledgePassageRequest(passageRequest);
+					return true;
+				},
+			);
 			return;
 		}
 		focusPoint?.(passageRequest);
@@ -366,23 +434,23 @@ export function useVTTScenePassages(
 						Passagens
 					</Button>
 				)}
-				{!isPlacing && passageRequest && (
+				{!isPlacing && requestCount > 0 && (
 					<Button
 						type="button"
 						variant="outline"
 						size="touch"
 						className="bg-card"
-						title={passageRequest.userName}
+						title={storedRequest ? undefined : passageRequest?.userName}
 						aria-label={
-							passageRequests.length > 1
-								? `Revisar pedido de passagem (${passageRequests.length})`
+							requestCount > 1
+								? `Revisar pedido de passagem (${requestCount})`
 								: undefined
 						}
 						onClick={reviewPassageRequest}
 					>
 						Revisar pedido de passagem
-						{passageRequests.length > 1 && (
-							<span className="tabular-nums">({passageRequests.length})</span>
+						{requestCount > 1 && (
+							<span className="tabular-nums">({requestCount})</span>
 						)}
 					</Button>
 				)}
