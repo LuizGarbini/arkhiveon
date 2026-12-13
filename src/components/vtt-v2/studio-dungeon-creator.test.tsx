@@ -610,3 +610,82 @@ it("leva a escada e o encontro para as salas finais marcadas e recupera a planta
 		screen.queryByRole("button", { name: "Sala final automática" }),
 	).toBeNull();
 });
+
+it("decora salas específicas de cada andar sem mover a escada ou o encontro", async () => {
+	const onOpen = vi.fn<(map: StudioMap, related?: StudioMap[]) => void>();
+	const seed = vi.spyOn(Math, "random").mockReturnValue(0.31);
+	const first = render(<DungeonCreator onOpen={onOpen} />);
+	seed.mockRestore();
+	const button = (name: string) => screen.getByRole("button", { name });
+	const decorate = async (purpose: string) => {
+		fireEvent.click(screen.getByText("Decoração das salas"));
+		const field = screen.getByRole("combobox", { name: "Decoração da sala 2" });
+		await act(async () => fireEvent.click(field));
+		const option = await screen.findByRole("option", { name: purpose });
+		await act(async () => fireEvent.mouseMove(option));
+		await act(async () => fireEvent.click(option));
+	};
+	for (const name of [
+		"Preparar pista e encontro",
+		"Gerar ossuário no andar inferior",
+	])
+		fireEvent.click(screen.getByRole("checkbox", { name }));
+	fireEvent.click(button("Desenhar planta"));
+	for (const col of [1, 2, 3])
+		fireEvent.click(button(`Linha 1, coluna ${col}`));
+	fireEvent.click(button("Ossuário"));
+	fireEvent.click(button("Desenhar planta"));
+	for (const row of [1, 2, 3])
+		fireEvent.click(button(`Linha ${row}, coluna 1`));
+	fireEvent.click(button("Abrir os dois andares"));
+	const [automatic, automaticLevels] = onOpen.mock.lastCall ?? [];
+	fireEvent.click(button("Cripta"));
+	await decorate("Laboratório arcano");
+	fireEvent.click(button("Ossuário"));
+	const decorationPanel = screen
+		.getByText("Decoração das salas")
+		.closest("details");
+	if (decorationPanel?.open)
+		fireEvent.click(screen.getByText("Decoração das salas"));
+	await decorate("Ferraria");
+	fireEvent.click(button("Abrir os dois andares"));
+	const [upper, levels] = onOpen.mock.lastCall ?? [];
+	const lower = levels?.[0];
+	expect(upper?.roomLabels).toContainEqual({
+		purpose: "arcaneLab",
+		name: "Laboratório arcano",
+		point: { x: 0.5, y: 0.5 },
+	});
+	expect(lower?.roomLabels).toContainEqual({
+		purpose: "smithy",
+		name: "Ferraria",
+		point: { x: 0.5, y: 0.5 },
+	});
+	expect(upper?.props.some(({ asset }) => asset === "spell-lectern")).toBe(
+		true,
+	);
+	expect(lower?.props.some(({ asset }) => asset === "anvil")).toBe(true);
+	expect(upper?.tiles).toEqual(automatic?.tiles);
+	expect(upper?.doors?.[0]?.point).toEqual(automatic?.doors?.[0]?.point);
+	expect(lower?.generatedEncounter).toEqual(
+		automaticLevels?.[0].generatedEncounter,
+	);
+
+	fireEvent.click(screen.getByText("Código da planta"));
+	await act(async () => fireEvent.click(button("Copiar código")));
+	const codeLabel = "Cole um código para recriar a planta";
+	const code = screen.getByLabelText<HTMLInputElement>(codeLabel).value;
+	expect(code).toMatch(/^Arkhiveon6\./);
+	first.unmount();
+
+	render(<DungeonCreator onOpen={onOpen} />);
+	fireEvent.click(screen.getByText("Código da planta"));
+	fireEvent.change(screen.getByLabelText(codeLabel), {
+		target: { value: code },
+	});
+	fireEvent.click(button("Carregar planta"));
+	fireEvent.click(button("Abrir os dois andares"));
+	const [restored, restoredRelated] = onOpen.mock.lastCall ?? [];
+	expect(restored?.props).toEqual(upper?.props);
+	expect(restoredRelated?.[0].props).toEqual(lower?.props);
+});

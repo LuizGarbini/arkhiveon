@@ -25,8 +25,11 @@ import {
 	createCryptLevels,
 	createDungeonDraft,
 	DUNGEON_ROOM_COUNTS,
+	DUNGEON_ROOM_DECORATIONS,
 	DUNGEON_THEMES,
 	type DungeonRoomCount,
+	type DungeonRoomDecoration,
+	type DungeonRoomDecorations,
 	type DungeonTheme,
 } from "./studio-dungeon";
 import {
@@ -35,6 +38,7 @@ import {
 	type DungeonLayout,
 	dungeonSketchCell,
 	dungeonSketchLayout,
+	farthestRoom,
 	sketchPassageKey,
 } from "./studio-dungeon-layout";
 import { type StudioMap, validStudioEntry } from "./studio-model";
@@ -43,6 +47,7 @@ import {
 	encodeStudioPlant,
 	STUDIO_PLANT_CODE_LIMIT,
 } from "./studio-plant-code";
+import { ROOM_FURNISHINGS } from "./studio-room-furnishing";
 
 const StudioGeneratedMapPreview = lazy(
 	() => import("./studio-generated-map-preview"),
@@ -93,6 +98,14 @@ const layouts = [
 	label: string;
 	description: string;
 }[];
+
+const decorationOptions = [
+	{ value: "auto" as const, label: "Automática" },
+	...DUNGEON_ROOM_DECORATIONS.map((value) => ({
+		value,
+		label: ROOM_FURNISHINGS[value].label,
+	})),
+];
 
 const sketchCells = Array.from(
 	{ length: DUNGEON_SKETCH_SIDE ** 2 },
@@ -155,6 +168,9 @@ export function DungeonCreator({
 	const [destinations, setDestinations] = useState<
 		Partial<Record<"ground" | "lower", number>>
 	>({});
+	const [roomDecorations, setRoomDecorations] = useState<
+		Partial<Record<"ground" | "lower", DungeonRoomDecorations>>
+	>({});
 	const [weather, setWeather] = useState<CanalWeather>("drizzle");
 	const [includeInteriors, setIncludeInteriors] = useState(true);
 	const [twoLevels, setTwoLevels] = useState(false);
@@ -185,11 +201,21 @@ export function DungeonCreator({
 		: undefined;
 	const lowerDestination = lowerSketch?.length ? destinations.lower : undefined;
 	const destination = floor === "lower" ? lowerDestination : groundDestination;
+	const groundRooms = groundSketch?.length ? roomDecorations.ground : undefined;
+	const lowerRooms = lowerSketch?.length ? roomDecorations.lower : undefined;
+	const decorations = floor === "lower" ? lowerRooms : groundRooms;
 	const groundClosed = groundSketch?.length ? sketchClosures.ground : undefined;
 	const lowerClosed = lowerSketch?.length ? sketchClosures.lower : undefined;
 	const closed =
 		(floor === "lower" ? lowerClosed : groundClosed) ?? emptySketch;
 	const openPlan = sketch && dungeonSketchLayout(sketch, closed);
+	const finalCell =
+		destination ??
+		(sketch && openPlan
+			? sketch[farthestRoom(sketch.length, openPlan.connections)]
+			: undefined);
+	const roomsToDecorate =
+		sketch?.slice(1).filter((cell) => cell !== finalCell) ?? [];
 	const possiblePassages = sketch
 		? (dungeonSketchLayout(sketch)?.connections ?? [])
 		: [];
@@ -229,6 +255,7 @@ export function DungeonCreator({
 						lowerReady ? lowerSketch : undefined,
 						[groundClosed, lowerClosed],
 						[groundDestination, lowerDestination],
+						[groundRooms, lowerRooms],
 					)
 				: [
 						theme === "canal"
@@ -243,6 +270,7 @@ export function DungeonCreator({
 									groundReady ? groundSketch : undefined,
 									groundClosed,
 									groundDestination,
+									groundRooms,
 								),
 					],
 		[
@@ -263,6 +291,8 @@ export function DungeonCreator({
 			lowerClosed,
 			groundDestination,
 			lowerDestination,
+			groundRooms,
+			lowerRooms,
 		],
 	);
 	const map = levels[floor === "lower" ? 1 : 0];
@@ -298,6 +328,29 @@ export function DungeonCreator({
 		setSketchRooms((current) => ({ ...current, [floor]: rooms }));
 		if (destination !== undefined && rooms.indexOf(destination) < 1)
 			setDestination(undefined);
+		if (decorations) {
+			const remaining = Object.fromEntries(
+				Object.entries(decorations).filter(
+					([cell]) => rooms.indexOf(Number(cell)) > 0,
+				),
+			);
+			setRoomDecorations((current) => ({
+				...current,
+				[floor]: Object.keys(remaining).length ? remaining : undefined,
+			}));
+		}
+	}
+
+	function decorateRoom(cell: number, purpose: DungeonRoomDecoration | "auto") {
+		setRoomDecorations((current) => {
+			const updated = { ...current[floor] };
+			if (purpose === "auto") delete updated[cell];
+			else updated[cell] = purpose;
+			return {
+				...current,
+				[floor]: Object.keys(updated).length ? updated : undefined,
+			};
+		});
 	}
 
 	function setDestination(cell: number | undefined) {
@@ -413,6 +466,10 @@ export function DungeonCreator({
 			ground: saved.destinationCell,
 			lower: saved.lowerDestinationCell,
 		});
+		setRoomDecorations({
+			ground: saved.roomDecorations,
+			lower: saved.lowerRoomDecorations,
+		});
 		setChoosingRoom(null);
 		setSketchFeedback("");
 		setWeather(saved.weather);
@@ -447,6 +504,8 @@ export function DungeonCreator({
 			lowerClosedPassages: lowerClosed,
 			destinationCell: groundDestination,
 			lowerDestinationCell: lowerDestination,
+			roomDecorations: groundRooms,
+			lowerRoomDecorations: lowerRooms,
 			weather,
 			seed,
 			includeInteriors,
@@ -506,6 +565,7 @@ export function DungeonCreator({
 			lowerSketch,
 			[groundClosed, lowerClosed],
 			[groundDestination, lowerDestination],
+			[groundRooms, lowerRooms],
 		);
 		onOpen(
 			finishGeneratedMap(upper, sceneLights.ground, sceneAmbiences.ground),
@@ -873,6 +933,46 @@ export function DungeonCreator({
 												{open ? "Aberta" : "Fechada"}
 											</span>
 										</Button>
+									);
+								})}
+							</div>
+						</details>
+					)}
+					{roomsToDecorate.length > 0 && (
+						<details className="border-t border-border/70 pt-2">
+							<summary className="min-h-11 cursor-pointer content-center text-sm font-medium">
+								Decoração das salas
+							</summary>
+							<div className="grid gap-2 sm:grid-cols-2">
+								{roomsToDecorate.map((cell) => {
+									const label = `Sala ${(sketch?.indexOf(cell) ?? 0) + 1}`;
+									return (
+										<div key={cell} className="grid min-w-0 gap-1">
+											<span className="text-sm text-muted-foreground">
+												{label}
+											</span>
+											<SelectRoot<DungeonRoomDecoration | "auto">
+												value={decorations?.[cell] ?? "auto"}
+												items={decorationOptions}
+												onValueChange={(purpose) =>
+													purpose && decorateRoom(cell, purpose)
+												}
+											>
+												<SelectTrigger
+													aria-label={`Decoração da ${label.toLowerCase()}`}
+													className="min-h-11 w-full"
+												>
+													<SelectValue />
+												</SelectTrigger>
+												<SelectContent>
+													{decorationOptions.map(({ value, label }) => (
+														<SelectItem key={value} value={value}>
+															{label}
+														</SelectItem>
+													))}
+												</SelectContent>
+											</SelectRoot>
+										</div>
 									);
 								})}
 							</div>

@@ -3,8 +3,10 @@ import type { LightLevel } from "@/lib/vtt/vision";
 import { CANAL_WEATHER, type CanalWeather } from "./studio-canal";
 import {
 	DUNGEON_ROOM_COUNTS,
+	DUNGEON_ROOM_DECORATIONS,
 	DUNGEON_THEMES,
 	type DungeonRoomCount,
+	type DungeonRoomDecorations,
 	type DungeonTheme,
 } from "./studio-dungeon";
 import {
@@ -25,6 +27,8 @@ export type StudioPlant = {
 	lowerClosedPassages?: readonly number[];
 	destinationCell?: number;
 	lowerDestinationCell?: number;
+	roomDecorations?: DungeonRoomDecorations;
+	lowerRoomDecorations?: DungeonRoomDecorations;
 	weather: CanalWeather;
 	seed: number;
 	includeInteriors: boolean;
@@ -41,21 +45,25 @@ const sketchPrefix = "Arkhiveon2.";
 const levelsPrefix = "Arkhiveon3.";
 const passagesPrefix = "Arkhiveon4.";
 const destinationPrefix = "Arkhiveon5.";
-export const STUDIO_PLANT_CODE_LIMIT = 768;
+const decorationPrefix = "Arkhiveon6.";
+const legacyCodeLimit = 768;
+export const STUDIO_PLANT_CODE_LIMIT = 1280;
 
 export function encodeStudioPlant(plant: StudioPlant): string {
 	const version =
-		plant.destinationCell !== undefined ||
-		plant.lowerDestinationCell !== undefined
-			? destinationPrefix
-			: plant.closedPassages !== undefined ||
-					plant.lowerClosedPassages !== undefined
-				? passagesPrefix
-				: plant.lowerSketch
-					? levelsPrefix
-					: plant.sketch
-						? sketchPrefix
-						: prefix;
+		plant.roomDecorations || plant.lowerRoomDecorations
+			? decorationPrefix
+			: plant.destinationCell !== undefined ||
+					plant.lowerDestinationCell !== undefined
+				? destinationPrefix
+				: plant.closedPassages !== undefined ||
+						plant.lowerClosedPassages !== undefined
+					? passagesPrefix
+					: plant.lowerSketch
+						? levelsPrefix
+						: plant.sketch
+							? sketchPrefix
+							: prefix;
 	return version + btoa(JSON.stringify(plant));
 }
 
@@ -110,6 +118,28 @@ function validDestination(value: unknown, sketch: unknown): value is number {
 	);
 }
 
+function validDecorations(
+	value: unknown,
+	sketch: unknown,
+): value is DungeonRoomDecorations {
+	if (
+		!value ||
+		typeof value !== "object" ||
+		Array.isArray(value) ||
+		!validSketch(sketch)
+	)
+		return false;
+	const entries = Object.entries(value);
+	return (
+		entries.length > 0 &&
+		entries.every(
+			([cell, purpose]) =>
+				sketch.slice(1).some((room) => String(room) === cell) &&
+				DUNGEON_ROOM_DECORATIONS.some((decoration) => decoration === purpose),
+		)
+	);
+}
+
 function validClosedPassages(
 	value: unknown,
 	sketch: unknown,
@@ -129,13 +159,19 @@ function validClosedPassages(
 export function decodeStudioPlant(input: string): StudioPlant | undefined {
 	const code = input.trim();
 	const version = [
+		decorationPrefix,
 		destinationPrefix,
 		passagesPrefix,
 		levelsPrefix,
 		sketchPrefix,
 		prefix,
 	].find((candidate) => code.startsWith(candidate));
-	if (!version || code.length > STUDIO_PLANT_CODE_LIMIT) return;
+	if (
+		!version ||
+		code.length >
+			(version === decorationPrefix ? STUDIO_PLANT_CODE_LIMIT : legacyCodeLimit)
+	)
+		return;
 	try {
 		const decoded: unknown = JSON.parse(atob(code.slice(version.length)));
 		if (!decoded || typeof decoded !== "object" || Array.isArray(decoded))
@@ -161,13 +197,26 @@ export function decodeStudioPlant(input: string): StudioPlant | undefined {
 			lowerClosedPassages,
 			destinationCell,
 			lowerDestinationCell,
+			roomDecorations,
+			lowerRoomDecorations,
 		} = raw;
+		const hasDecorations =
+			roomDecorations !== undefined || lowerRoomDecorations !== undefined;
+		if (
+			(version === decorationPrefix) !== hasDecorations ||
+			(roomDecorations !== undefined &&
+				!validDecorations(roomDecorations, sketch)) ||
+			(lowerRoomDecorations !== undefined &&
+				!validDecorations(lowerRoomDecorations, lowerSketch))
+		)
+			return;
 		const hasDestinations =
 			destinationCell !== undefined || lowerDestinationCell !== undefined;
 		const hasClosed =
 			closedPassages !== undefined || lowerClosedPassages !== undefined;
 		if (
-			(version === destinationPrefix) !== hasDestinations ||
+			(version !== decorationPrefix &&
+				(version === destinationPrefix) !== hasDestinations) ||
 			(destinationCell !== undefined &&
 				!validDestination(destinationCell, sketch)) ||
 			(lowerDestinationCell !== undefined &&
@@ -177,6 +226,7 @@ export function decodeStudioPlant(input: string): StudioPlant | undefined {
 		if (
 			(version !== passagesPrefix &&
 				version !== destinationPrefix &&
+				version !== decorationPrefix &&
 				(version === levelsPrefix) !== (lowerSketch !== undefined)) ||
 			(version === sketchPrefix && sketch === undefined) ||
 			(version === prefix && sketch !== undefined)
@@ -194,6 +244,7 @@ export function decodeStudioPlant(input: string): StudioPlant | undefined {
 			return;
 		if (
 			(version !== destinationPrefix &&
+				version !== decorationPrefix &&
 				(version === passagesPrefix) !== hasClosed) ||
 			(closedPassages !== undefined &&
 				!validClosedPassages(closedPassages, sketch)) ||
@@ -228,6 +279,8 @@ export function decodeStudioPlant(input: string): StudioPlant | undefined {
 			...(lowerClosedPassages !== undefined && { lowerClosedPassages }),
 			...(destinationCell !== undefined && { destinationCell }),
 			...(lowerDestinationCell !== undefined && { lowerDestinationCell }),
+			...(roomDecorations !== undefined && { roomDecorations }),
+			...(lowerRoomDecorations !== undefined && { lowerRoomDecorations }),
 			weather,
 			seed,
 			includeInteriors,

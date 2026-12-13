@@ -52,8 +52,27 @@ export const DUNGEON_ROOM_COUNTS = [4, 6, 8] as const;
 export type DungeonTheme = keyof typeof DUNGEON_THEMES;
 export type DungeonRoomCount = (typeof DUNGEON_ROOM_COUNTS)[number];
 
+export const DUNGEON_ROOM_DECORATIONS = [
+	"crypt",
+	"ossuary",
+	"chapel",
+	"library",
+	"arcaneLab",
+	"guard",
+	"barracks",
+	"command",
+	"smithy",
+	"innPantry",
+	"vault",
+] as const satisfies readonly RoomFurnishing[];
+export type DungeonRoomDecoration = (typeof DUNGEON_ROOM_DECORATIONS)[number];
+export type DungeonRoomDecorations = Readonly<
+	Partial<Record<number, DungeonRoomDecoration>>
+>;
+
 type Room = {
 	center: Cell;
+	sketchCell?: number;
 	left: number;
 	right: number;
 	top: number;
@@ -114,6 +133,7 @@ export function createDungeonDraft(
 	sketch?: readonly number[],
 	closedPassages?: readonly number[],
 	destinationCell?: number,
+	roomDecorations?: DungeonRoomDecorations,
 ): StudioMap {
 	if (theme === "canal") return createCanalDraft(count, seed);
 	if (theme === "fort") return createFortDraft(count, seed);
@@ -134,6 +154,7 @@ export function createDungeonDraft(
 	return furnishDungeon(map, rooms, goal, seed, theme, {
 		withEncounter,
 		decorVariation,
+		roomDecorations,
 	});
 }
 
@@ -174,6 +195,10 @@ export function createCryptLevels(
 	[upperDestination, lowerDestination]: readonly [
 		upper?: number,
 		lower?: number,
+	] = [],
+	[upperRooms, lowerRooms]: readonly [
+		upper?: DungeonRoomDecorations,
+		lower?: DungeonRoomDecorations,
 	] = [],
 ): [StudioMap, StudioMap] {
 	const lowerSeed = (seed + 0x9e3779b9) >>> 0;
@@ -238,11 +263,13 @@ export function createCryptLevels(
 		furnishDungeon(upperMap, upper.rooms, upper.goal, seed, "crypt", {
 			withDescentClue: withEncounter,
 			decorVariation: upperDecor,
+			roomDecorations: upperRooms,
 		}),
 		furnishDungeon(lowerMap, lower.rooms, lower.goal, lowerSeed, "crypt", {
 			ossuary: true,
 			withEncounter,
 			decorVariation: lowerDecor,
+			roomDecorations: lowerRooms,
 		}),
 	];
 }
@@ -271,6 +298,13 @@ function furnishDungeon(
 		withEncounter = false,
 		withDescentClue = false,
 		decorVariation = 0,
+		roomDecorations,
+	}: {
+		ossuary?: boolean;
+		withEncounter?: boolean;
+		withDescentClue?: boolean;
+		decorVariation?: number;
+		roomDecorations?: DungeonRoomDecorations;
 	} = {},
 ) {
 	const keep = theme === "keep";
@@ -279,15 +313,19 @@ function furnishDungeon(
 	const sideThemes = keep ? keepRooms : ossuary ? ossuaryRooms : cryptRooms;
 	let sideRoom = 0;
 	map.roomLabels = [];
-	for (const [index, { center }] of rooms.entries()) {
+	for (const [index, { center, sketchCell }] of rooms.entries()) {
 		const room = findStudioRoom(map, center);
 		if (!room) continue;
-		const purpose =
+		const automatic =
 			index === 0
 				? entry
 				: index === goal
 					? destination
 					: sideThemes[sideRoom++ % sideThemes.length];
+		const purpose =
+			index !== 0 && index !== goal && sketchCell !== undefined
+				? (roomDecorations?.[sketchCell] ?? automatic)
+				: automatic;
 
 		if (purpose === "barracks" || purpose === "command") {
 			for (const { col, row } of room.cells)
@@ -407,13 +445,14 @@ function createStoneDungeon(
 	const stretchRow = Math.max(...slots.map(({ row }) => row)) - startRow;
 	const width = stretchCol * pitch + pitch;
 	const height = stretchRow * pitch + pitch;
-	const rooms = slots.map(({ col, row }): Room => {
+	const rooms = slots.map(({ col, row }, index): Room => {
 		const center = {
 			col: (col - startCol) * pitch + 6,
 			row: (row - startRow) * pitch + 6,
 		};
 		return {
 			center,
+			sketchCell: drawnLayout ? sketch?.[index] : undefined,
 			left: center.col - 2 - range(3),
 			right: center.col + 2 + range(3),
 			top: center.row - 2 - range(3),
