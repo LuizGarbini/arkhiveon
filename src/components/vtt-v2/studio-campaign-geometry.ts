@@ -6,7 +6,11 @@ import {
 } from "@/lib/vtt/light-zones";
 import type { LightLevel } from "@/lib/vtt/vision";
 import type { VTTWall } from "@/lib/vtt/walls";
-import { type SceneEffect, studioLanternRadiusInCells } from "./scene-preview";
+import {
+	type SceneEffect,
+	studioLanternLevel,
+	studioLanternRadiusInCells,
+} from "./scene-preview";
 import {
 	type StudioMap,
 	studioOpeningIsHorizontal,
@@ -117,7 +121,8 @@ export function studioSceneGrid(
 
 export function exportableLanterns(map: StudioMap) {
 	return map.effects
-		.filter(({ kind, layer, visible, audience, points, intensity }) => {
+		.filter((effect) => {
+			const { kind, layer, visible, audience, points, intensity } = effect;
 			const point = points[0];
 			return (
 				kind === "lantern" &&
@@ -125,7 +130,7 @@ export function exportableLanterns(map: StudioMap) {
 				audience === "everyone" &&
 				map.layers[layer] &&
 				Number.isFinite(intensity) &&
-				intensity > 0 &&
+				(intensity > 0 || studioLanternLevel(effect) === "dark") &&
 				point &&
 				point.x >= 0 &&
 				point.x <= 1 &&
@@ -143,7 +148,8 @@ export function studioMapLights(
 	height: number,
 	cell: number,
 ): Omit<VTTLightSource, "id" | "sceneId">[] {
-	return lanterns.map(({ points, intensity }) => {
+	return lanterns.map((effect) => {
+		const { points } = effect;
 		const point = { x: points[0].x * width, y: points[0].y * height };
 		const mount = findSconceMount(walls, point, {
 			maxDistance: cell * 0.65,
@@ -157,8 +163,8 @@ export function studioMapLights(
 			mount.y <= height;
 		return {
 			shape: "circle",
-			level: "bright",
-			radius: cell * studioLanternRadiusInCells(intensity),
+			level: studioLanternLevel(effect),
+			radius: cell * studioLanternRadiusInCells(effect),
 			...(onMap
 				? { x: mount.x, y: mount.y, source: "sconce", mountAngle: mount.angle }
 				: { ...point, source: "torch" }),

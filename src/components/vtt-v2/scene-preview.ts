@@ -1,3 +1,4 @@
+import type { LightLevel } from "@/lib/vtt/vision";
 import { paintLava, paintParticles } from "./animated-effects";
 
 export type Point = { x: number; y: number };
@@ -11,6 +12,8 @@ export type SceneEffect = {
 	layer: Layer;
 	points: Point[];
 	intensity: number;
+	lightLevel?: LightLevel;
+	lightRadiusCells?: number;
 	speed: number;
 	visible: boolean;
 	audience: "everyone" | "gm";
@@ -115,13 +118,36 @@ function polygon(
 	ctx.closePath();
 }
 
-export function studioLanternRadiusInCells(intensity: number) {
+export const STUDIO_LANTERN_MAX_CELLS = 20;
+
+export function studioLanternRadiusInCells(
+	effect: Pick<SceneEffect, "intensity" | "lightRadiusCells">,
+) {
+	const { lightRadiusCells, intensity } = effect;
+	if (typeof lightRadiusCells === "number" && Number.isFinite(lightRadiusCells))
+		return Math.min(STUDIO_LANTERN_MAX_CELLS, Math.max(1, lightRadiusCells));
 	return 2 + 4 * Math.min(1, Math.max(0, intensity / 100));
+}
+
+export function studioLanternLevel(
+	effect: Pick<SceneEffect, "lightLevel">,
+): LightLevel {
+	return effect.lightLevel === "dark" || effect.lightLevel === "dim"
+		? effect.lightLevel
+		: "bright";
 }
 
 export function paintEffect(
 	ctx: CanvasRenderingContext2D,
-	effect: Pick<SceneEffect, "kind" | "points" | "intensity" | "speed">,
+	effect: Pick<
+		SceneEffect,
+		| "kind"
+		| "points"
+		| "intensity"
+		| "speed"
+		| "lightLevel"
+		| "lightRadiusCells"
+	>,
 	w: number,
 	h: number,
 	time: number,
@@ -137,19 +163,24 @@ export function paintEffect(
 			ctx.restore();
 			return;
 		}
+		const level = studioLanternLevel(effect);
+		if (level === "dark") {
+			ctx.restore();
+			return;
+		}
 		const x = origin.x * w;
 		const y = origin.y * h;
 		const energy = 0.91 + Math.sin(t * 7) * 0.08 + Math.sin(t * 17) * 0.045;
 		const radius =
 			(lanternCell === undefined
 				? h * 0.14
-				: lanternCell * studioLanternRadiusInCells(effect.intensity)) * energy;
+				: lanternCell * studioLanternRadiusInCells(effect)) * energy;
 		const halo = ctx.createRadialGradient(x, y, 0, x, y, radius);
 		halo.addColorStop(0, "rgba(255, 211, 133, .94)");
 		halo.addColorStop(0.25, "rgba(255, 154, 65, .65)");
 		halo.addColorStop(1, "rgba(248, 114, 28, 0)");
 		ctx.globalCompositeOperation = "screen";
-		ctx.globalAlpha = strength;
+		ctx.globalAlpha = strength * (level === "dim" ? 0.4 : 1);
 		ctx.fillStyle = halo;
 		ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
 		ctx.fillStyle = "rgb(255, 224, 169)";
@@ -232,6 +263,7 @@ export type OverlayFrame = {
 	props?: (layer: Layer) => void;
 	paintGround?: () => void;
 	lanternMask?: { path: Path2D; cols: number; rows: number };
+	mapGrid?: { width: number; height: number };
 };
 
 export function paintOverlay(
@@ -255,7 +287,12 @@ export function paintOverlay(
 			if (effect.layer !== layer) continue;
 			const mask = effect.kind === "lantern" ? frame.lanternMask : undefined;
 			if (!mask) {
-				paintEffect(ctx, effect, w, h, time);
+				const grid = frame.mapGrid;
+				const cell =
+					grid && effect.lightRadiusCells !== undefined
+						? Math.min(w / grid.width, h / grid.height)
+						: undefined;
+				paintEffect(ctx, effect, w, h, time, cell);
 				continue;
 			}
 			const sx = w / mask.cols;

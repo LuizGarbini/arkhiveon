@@ -122,7 +122,10 @@ export async function prepareStudioMapTable(
 		cell,
 		walls,
 		lights,
-		ambientLight: studioMapAmbientLight(map, lanterns.length),
+		ambientLight: studioMapAmbientLight(
+			map,
+			lanterns.filter(({ lightLevel }) => lightLevel !== "dark").length,
+		),
 		ambiencePreset: map.ambiencePreset,
 		water: studioMapWater(map),
 		surfaceEffects: surfaces.effects,

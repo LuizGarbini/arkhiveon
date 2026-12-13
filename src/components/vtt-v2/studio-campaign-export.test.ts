@@ -770,3 +770,34 @@ it("leva as lajes da planta à campanha com as dimensões originais do Studio", 
 		}),
 	);
 });
+
+it("publica uma arandela apagada sem incorporar a chama à imagem", async () => {
+	vi.stubGlobal("window", { location: { assign: vi.fn() } });
+	vi.mocked(renderStaticMap).mockResolvedValueOnce({
+		width: 1200,
+		height: 800,
+		toBlob: (save: (image: Blob) => void) => save(new Blob(["mapa"])),
+	} as HTMLCanvasElement);
+	const map = {
+		...makeMap("Sala escura"),
+		width: 24,
+		height: 16,
+		ambientLight: "dark" as const,
+	};
+	const effect = {
+		...makeEffect("lantern", [{ x: 0.25, y: 0.32 }]),
+		lightLevel: "dark" as const,
+		lightRadiusCells: 5,
+	};
+	await sendStudioMap("campaign", { ...map, effects: [effect] });
+	expect(renderStaticMap).toHaveBeenCalledWith(
+		expect.objectContaining({ effects: [] }),
+		expect.any(Object),
+	);
+	expect(storage.save).toHaveBeenCalledWith(
+		expect.objectContaining({
+			ambientLight: "dark",
+			lights: [expect.objectContaining({ level: "dark", radius: 250 })],
+		}),
+	);
+});

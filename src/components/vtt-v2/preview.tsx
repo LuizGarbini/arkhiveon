@@ -62,6 +62,7 @@ import {
 	type Layer,
 	makeEffect,
 	type Point,
+	studioLanternRadiusInCells,
 } from "./scene-preview";
 import { StudioAmbienceSelect } from "./studio-ambience-select";
 import { StudioAmbientLightSelect } from "./studio-ambient-light-select";
@@ -1078,7 +1079,16 @@ function MapStudio() {
 	}
 
 	function updateItem(id: string, patch: ItemUpdate) {
-		const { layer, size, angle, intensity, speed, audience } = patch;
+		const {
+			layer,
+			size,
+			angle,
+			intensity,
+			speed,
+			audience,
+			lightLevel,
+			lightRadiusCells,
+		} = patch;
 		const prop = map.props.find((item) => item.id === id);
 		const updated =
 			prop &&
@@ -1098,6 +1108,12 @@ function MapStudio() {
 							...item,
 							layer: layer ?? item.layer,
 							intensity: intensity ?? item.intensity,
+							...(item.kind === "lantern" && lightLevel && { lightLevel }),
+							...(item.kind === "lantern" &&
+								(lightRadiusCells !== undefined || intensity !== undefined) && {
+									lightRadiusCells:
+										lightRadiusCells ?? studioLanternRadiusInCells(item),
+								}),
 							speed: speed ?? item.speed,
 							audience: audience ?? item.audience,
 						})

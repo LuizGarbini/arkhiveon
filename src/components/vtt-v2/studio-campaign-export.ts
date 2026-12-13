@@ -274,7 +274,10 @@ async function prepareMapDraft(
 			name,
 			environment: hasStudioRockWalls(map) ? "cavern" : undefined,
 			cryptFloor: studioCryptFloor(map, retainedArt),
-			ambientLight: studioMapAmbientLight(map, lanterns.length),
+			ambientLight: studioMapAmbientLight(
+				map,
+				lanterns.filter(({ lightLevel }) => lightLevel !== "dark").length,
+			),
 			ambiencePreset: map.ambiencePreset,
 			canvas,
 			grid,

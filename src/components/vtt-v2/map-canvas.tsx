@@ -198,6 +198,7 @@ export function MapCanvas({
 				ctx,
 				{
 					effects: map.effects,
+					mapGrid: map,
 					lanternMask,
 					layers: map.layers,
 					player,
@@ -345,6 +346,7 @@ export function MapThumbnail({
 				ctx,
 				{
 					effects: map.effects,
+					mapGrid: map,
 					lanternMask: interiorLanternMask(map),
 					layers: map.layers,
 					player: false,
@@ -429,6 +431,7 @@ export async function renderStaticMap(
 		ctx,
 		{
 			effects,
+			mapGrid: map,
 			lanternMask: interiorLanternMask(map),
 			paintGround:
 				terrain &&

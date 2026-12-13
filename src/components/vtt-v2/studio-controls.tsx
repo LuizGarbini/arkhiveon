@@ -48,6 +48,9 @@ import {
 	LAYERS,
 	type Layer,
 	type SceneEffect,
+	STUDIO_LANTERN_MAX_CELLS,
+	studioLanternLevel,
+	studioLanternRadiusInCells,
 } from "./scene-preview";
 import {
 	ASSET_COLLECTIONS,
@@ -657,11 +660,18 @@ export type ItemUpdate = {
 	size?: number;
 	angle?: number;
 	intensity?: number;
+	lightLevel?: SceneEffect["lightLevel"];
+	lightRadiusCells?: number;
 	speed?: number;
 	layer?: Layer;
 	audience?: "everyone" | "gm";
 	name?: string;
 };
+const lanternLevels = [
+	{ value: "bright", label: "Luz plena" },
+	{ value: "dim", label: "Penumbra" },
+	{ value: "dark", label: "Apagada" },
+] as const;
 const ordering: Layer[] = ["overhead", "objects", "ground"];
 
 export function StudioInspector({
@@ -766,6 +776,9 @@ export function StudioInspector({
 												<Icon size={16} />
 												<span>{item.name}</span>
 												{item.audience === "gm" && <small>Mestre</small>}
+												{"kind" in item &&
+													item.kind === "lantern" &&
+													item.lightLevel === "dark" && <small>Apagada</small>}
 											</button>
 										);
 									})}
@@ -824,6 +837,7 @@ function ElementControls({
 }) {
 	const isEffect = "kind" in element;
 	const layerLabelId = useId();
+	const lightLevelLabelId = useId();
 	const secretLabelId = useId();
 	const layers = ordering.filter((layer) => isEffect || layer !== "ground");
 	return (
@@ -844,8 +858,51 @@ function ElementControls({
 			)}
 			{isEffect ? (
 				<>
+					{element.kind === "lantern" && (
+						<>
+							<div className="grid gap-1">
+								<span id={lightLevelLabelId} className="text-sm font-medium">
+									Estado da luz
+								</span>
+								<SelectRoot<NonNullable<SceneEffect["lightLevel"]>>
+									items={lanternLevels}
+									value={studioLanternLevel(element)}
+									onValueChange={(lightLevel) => {
+										if (lightLevel) update(element.id, { lightLevel });
+									}}
+								>
+									<SelectTrigger
+										aria-labelledby={lightLevelLabelId}
+										className="min-h-11 w-full"
+									>
+										<SelectValue />
+									</SelectTrigger>
+									<SelectContent>
+										<SelectItem value="bright">Luz plena</SelectItem>
+										<SelectItem value="dim">Penumbra</SelectItem>
+										<SelectItem value="dark">Apagada</SelectItem>
+									</SelectContent>
+								</SelectRoot>
+							</div>
+							<Range
+								label="Alcance"
+								value={studioLanternRadiusInCells(element)}
+								min={1}
+								max={STUDIO_LANTERN_MAX_CELLS}
+								step={0.25}
+								suffix=" casas"
+								onChange={(lightRadiusCells) =>
+									update(element.id, { lightRadiusCells })
+								}
+							/>
+						</>
+					)}
 					<Range
-						label="Intensidade"
+						label={
+							element.kind === "lantern"
+								? "Intensidade na planta"
+								: "Intensidade"
+						}
 						value={element.intensity}
 						max={100}
 						step={5}
@@ -853,7 +910,9 @@ function ElementControls({
 						onChange={(intensity) => update(element.id, { intensity })}
 					/>
 					<Range
-						label="Velocidade"
+						label={
+							element.kind === "lantern" ? "Oscilação na planta" : "Velocidade"
+						}
 						value={element.speed}
 						max={100}
 						step={5}
