@@ -34,7 +34,13 @@ vi.mock("./studio-map-table", () => ({
 }));
 vi.mock("./studio-table-3d", () => ({
 	default: ({ scene }: { scene: StudioTableScene }) => (
-		<output>{`Cena 3D de ${scene.title}`}</output>
+		<output
+			data-open={
+				scene.walls.find(({ id }) => id === "test-window")?.isOpen === true
+			}
+		>
+			{`Cena 3D de ${scene.title}`}
+		</output>
 	),
 }));
 
@@ -56,7 +62,17 @@ it("pré-visualiza a edição em 3D e volta a posicionar objetos com a rotação
 		cell: 40,
 		top: 0,
 		bottom: 500,
-		walls: [],
+		walls: [
+			{
+				id: "test-window",
+				sceneId: map.id,
+				kind: "window",
+				x1: 200,
+				y1: 200,
+				x2: 240,
+				y2: 200,
+			},
+		],
 		tokens: [],
 	}));
 	const { container } = render(<MapStudio />);
@@ -113,7 +129,14 @@ it("pré-visualiza a edição em 3D e volta a posicionar objetos com a rotação
 	expect(preparePreview).not.toHaveBeenCalled();
 	fireEvent.click(screen.getByRole("button", { name: "Prévia 3D" }));
 	const dialog = await screen.findByRole("dialog", { name: "Prévia 3D" });
-	expect(await screen.findByText(`Cena 3D de ${edited.name}`)).toBeTruthy();
+	const canvas = await screen.findByText(`Cena 3D de ${edited.name}`);
+	expect(canvas.getAttribute("data-open")).toBe("false");
+	fireEvent.click(screen.getByRole("button", { name: "Portas e janelas" }));
+	fireEvent.click(
+		await screen.findByRole("menuitem", { name: /Abrir janela/ }),
+	);
+	expect(canvas.getAttribute("data-open")).toBe("true");
+
 	expect(preparePreview).toHaveBeenCalledExactlyOnceWith(edited, {
 		includePlan: false,
 		signal: expect.any(AbortSignal),
@@ -125,6 +148,19 @@ it("pré-visualiza a edição em 3D e volta a posicionar objetos com a rotação
 		expect(screen.queryByRole("dialog", { name: "Prévia 3D" })).toBeNull(),
 	);
 	expect(map.isConnected).toBe(true);
+	fireEvent.click(screen.getByRole("button", { name: "Prévia 3D" }));
+	expect(
+		(await screen.findByText(`Cena 3D de ${edited.name}`)).getAttribute(
+			"data-open",
+		),
+	).toBe("false");
+	fireEvent.keyDown(screen.getByRole("dialog", { name: "Prévia 3D" }), {
+		key: "Escape",
+	});
+	await waitFor(() =>
+		expect(screen.queryByRole("dialog", { name: "Prévia 3D" })).toBeNull(),
+	);
+	expect(store.save).toHaveBeenCalledTimes(1);
 
 	fireEvent.click(screen.getByRole("button", { name: "Girar 90°" }));
 	fireEvent.pointerUp(map, {

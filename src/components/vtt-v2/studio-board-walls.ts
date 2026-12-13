@@ -112,7 +112,10 @@ export function mountStudioBoardWalls(
 	const cavern = rockWalls ? createStudioCavernWalls(root, stone, unit) : null;
 	const doors = new Map<string, THREE.Group>();
 	const windows = new Map<string, readonly [THREE.Group, THREE.Group]>();
-	const windowTargets = new Map<THREE.Object3D, WallPoint>();
+	const windowTargets = new Map<
+		THREE.Object3D,
+		{ id: string; point: WallPoint }
+	>();
 	const windowMeshes: THREE.Mesh[] = [];
 	const stones: Array<{
 		point: THREE.Vector3;
@@ -386,8 +389,11 @@ export function mountStudioBoardWalls(
 		rootWindow.add(target);
 		windowMeshes.push(target);
 		windowTargets.set(target, {
-			x: (wall.wall.x1 + wall.wall.x2) / 2,
-			y: (wall.wall.y1 + wall.wall.y2) / 2,
+			id: wall.wall.id,
+			point: {
+				x: (wall.wall.x1 + wall.wall.x2) / 2,
+				y: (wall.wall.y1 + wall.wall.y2) / 2,
+			},
 		});
 		cutawayWalls.push({
 			center: wall.center,
@@ -505,7 +511,10 @@ export function mountStudioBoardWalls(
 		},
 		hitWindow(ray: THREE.Raycaster) {
 			const hit = ray.intersectObjects(windowMeshes, false)[0];
-			return hit ? windowTargets.get(hit.object) : undefined;
+			const opening = hit && windowTargets.get(hit.object);
+			return hit && opening
+				? { ...opening, distance: hit.distance }
+				: undefined;
 		},
 		dispose() {
 			root.removeFromParent();

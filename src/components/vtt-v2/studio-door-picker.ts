@@ -13,7 +13,12 @@ export function createStudioDoorPicker(
 	doors: ReadonlyMap<string, Object3D>,
 	walls: readonly VTTWall[],
 ) {
-	const targets: { door: Object3D; bounds: Box3; point: WallPoint }[] = [];
+	const targets: {
+		id: string;
+		door: Object3D;
+		bounds: Box3;
+		point: WallPoint;
+	}[] = [];
 	const inverse = new Matrix4();
 	const relative = new Matrix4();
 	const localBounds = new Box3();
@@ -42,6 +47,7 @@ export function createStudioDoorPicker(
 		});
 		if (bounds.isEmpty()) continue;
 		targets.push({
+			id: wall.id,
 			door,
 			bounds,
 			point: { x: (wall.x1 + wall.x2) / 2, y: (wall.y1 + wall.y2) / 2 },
@@ -49,8 +55,8 @@ export function createStudioDoorPicker(
 	}
 
 	return ({ ray, near, far }: Raycaster) => {
-		let nearest: { point: WallPoint; distance: number } | undefined;
-		for (const { door, bounds, point } of targets) {
+		let nearest: { id: string; point: WallPoint; distance: number } | undefined;
+		for (const { id, door, bounds, point } of targets) {
 			if (!door.visible) continue;
 			door.updateWorldMatrix(true, false);
 			localRay.copy(ray).applyMatrix4(inverse.copy(door.matrixWorld).invert());
@@ -63,7 +69,7 @@ export function createStudioDoorPicker(
 				distance <= far &&
 				(!nearest || distance < nearest.distance)
 			)
-				nearest = { point, distance };
+				nearest = { id, point, distance };
 		}
 		return nearest;
 	};

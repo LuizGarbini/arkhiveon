@@ -239,7 +239,10 @@ it("encontra o mesmo vão ao clicar na madeira antes e depois de abrir a porta",
 			center.clone().addScaledVector(front, 3),
 			front.negate(),
 		);
-		expect(pick(ray)?.point).toEqual({ x: 1.5, y: 3 });
+		expect(pick(ray)).toMatchObject({
+			id: wallDoor.id,
+			point: { x: 1.5, y: 3 },
+		});
 	}
 	mounted.dispose();
 });
@@ -257,7 +260,10 @@ it("abre as duas folhas de uma janela e mantém o vão interativo", () => {
 		new THREE.Vector3(1.5, 1, 5),
 		new THREE.Vector3(0, 0, -1),
 	);
-	expect(mounted.hitWindow(probe)).toEqual(center);
+	expect(mounted.hitWindow(probe)).toMatchObject({
+		id: window.id,
+		point: center,
+	});
 	const closed = pair.map((leaf) =>
 		leaf.children[0].getWorldPosition(new THREE.Vector3()),
 	);
@@ -269,7 +275,10 @@ it("abre as duas folhas de uma janela e mantém o vão interativo", () => {
 		expect(opened.z).toBeLessThan(closed[index].z);
 	}
 	expect(frame.getWorldPosition(new THREE.Vector3())).toEqual(sill);
-	expect(mounted.hitWindow(probe)).toEqual(center);
+	expect(mounted.hitWindow(probe)).toMatchObject({
+		id: window.id,
+		point: center,
+	});
 	expect(blocksSight({ ...window, isOpen: true })).toBe(false);
 	expect(blocksMovement({ ...window, isOpen: true })).toBe(true);
 	mounted.dispose();

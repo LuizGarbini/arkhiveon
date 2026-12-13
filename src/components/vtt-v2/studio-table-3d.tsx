@@ -128,6 +128,7 @@ type BoardState = {
 	marqueeMode?: boolean;
 	onHover?: (point: WallPoint | null) => void;
 	onLight?: (id: string) => void;
+	onOpening?: (id: string) => void;
 	pickOpenings?: boolean;
 	areas?: readonly StudioArea[];
 	fog?: StudioFog | null;
@@ -1890,17 +1891,17 @@ function mountBoard(
 		}
 		if (down || !current?.onHover || event.pointerType !== "mouse") return;
 		readPointer(event);
-		current.onHover(visibleWindow() ?? projectedPoint());
+		current.onHover(visibleWindow()?.point ?? projectedPoint());
 	}
 	function openingCovered(point: WallPoint) {
 		return fog?.pointCovered({ x: point.x, y: point.y - table.top });
 	}
 
 	function visibleWindow() {
-		const point = current?.pickOpenings
+		const opening = current?.pickOpenings
 			? genericWalls.hitWindow(ray)
 			: undefined;
-		return point && !openingCovered(point) ? point : undefined;
+		return opening && !openingCovered(opening.point) ? opening : undefined;
 	}
 
 	function pointerLeave() {
@@ -1960,7 +1961,13 @@ function mountBoard(
 		)
 			return;
 		readPointer(event);
-		if (!current.onLight && !current.onToken && !current.onPoint) return;
+		if (
+			!current.onLight &&
+			!current.onToken &&
+			!current.onPoint &&
+			!current.onOpening
+		)
+			return;
 		if (current.onLight) {
 			const light = sceneLights.hit(ray);
 			if (light) {
@@ -1981,6 +1988,18 @@ function mountBoard(
 		const door =
 			!marqueeTap && current.pickOpenings ? pickDoor(ray) : undefined;
 		const doorCovered = door && openingCovered(door.point);
+		if (current.onOpening && !marqueeTap) {
+			const window = visibleWindow();
+			const visibleDoor = doorCovered ? undefined : door;
+			const opening =
+				window && (!visibleDoor || window.distance < visibleDoor.distance)
+					? window
+					: visibleDoor;
+			if (opening && (!hit || opening.distance < hit.distance)) {
+				current.onOpening(opening.id);
+				return;
+			}
+		}
 		if (door && !doorCovered && (!hit || door.distance < hit.distance)) {
 			current.onPoint?.(door.point, event.pointerType, doorCovered);
 			return;
@@ -2000,7 +2019,7 @@ function mountBoard(
 			return;
 		}
 		if (marqueeTap) return;
-		const point = visibleWindow() ?? projectedPoint();
+		const point = visibleWindow()?.point ?? projectedPoint();
 		if (point)
 			current.onPoint?.(
 				point,

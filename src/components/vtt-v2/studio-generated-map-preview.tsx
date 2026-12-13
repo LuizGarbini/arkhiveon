@@ -4,10 +4,12 @@ import {
 	DropdownMenu,
 	DropdownMenuContent,
 	DropdownMenuItem,
+	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import type { LightLevel } from "@/lib/vtt/vision";
+import { doorIconCenter, isOpenable } from "@/lib/vtt/walls";
 import { prepareStudioMapTable } from "./studio-map-table";
 import { type StudioMap, tileAt } from "./studio-model";
 import { findStudioRoom } from "./studio-room-furnishing";
@@ -82,6 +84,24 @@ export default function StudioGeneratedMapPreview({
 	const preview = result.map;
 	const entry = preview.entryPoint ?? preview.token;
 	const rooms = preview.roomLabels ?? [];
+	const openings = scene.walls.filter(isOpenable);
+
+	function changeOpenings(open: boolean | undefined, id?: string) {
+		setResult((current) => {
+			if (current?.map !== preview || !current.scene) return current;
+			return {
+				...current,
+				scene: {
+					...current.scene,
+					walls: current.scene.walls.map((wall) =>
+						isOpenable(wall) && (id === undefined || wall.id === id)
+							? { ...wall, isOpen: open ?? !wall.isOpen }
+							: wall,
+					),
+				},
+			};
+		});
+	}
 
 	function inspect(point: StudioMap["token"]) {
 		const cell = tileAt(point, preview);
@@ -120,6 +140,10 @@ export default function StudioGeneratedMapPreview({
 				selected=""
 				lights={scene.lights}
 				ambientLight={ambientLight ?? scene.ambientLight}
+				pickOpenings={openings.length > 0}
+				onOpening={
+					openings.length ? (id) => changeOpenings(undefined, id) : undefined
+				}
 				showCameraControls
 				onReturnToPlan={onReturnToPlan}
 			/>
@@ -133,6 +157,55 @@ export default function StudioGeneratedMapPreview({
 				>
 					Vista de cima
 				</Button>
+				{openings.length > 0 && (
+					<DropdownMenu>
+						<DropdownMenuTrigger
+							render={<Button type="button" variant="outline" size="touch" />}
+						>
+							Portas e janelas
+						</DropdownMenuTrigger>
+						<DropdownMenuContent className="w-56" align="end">
+							<DropdownMenuItem
+								onClick={() => changeOpenings(true)}
+								disabled={openings.every(({ isOpen }) => isOpen)}
+							>
+								Abrir todas
+							</DropdownMenuItem>
+							<DropdownMenuItem
+								onClick={() => changeOpenings(false)}
+								disabled={openings.every(({ isOpen }) => !isOpen)}
+							>
+								Fechar todas
+							</DropdownMenuItem>
+							<DropdownMenuSeparator />
+							{openings.map((wall) => {
+								const center = doorIconCenter(wall);
+								const point = {
+									x: center.x / scene.width,
+									y: center.y / scene.height,
+								};
+								const { col, row } = tileAt(point, preview);
+								return (
+									<DropdownMenuItem
+										key={wall.id}
+										onClick={() => {
+											changeOpenings(undefined, wall.id);
+											inspect(point);
+										}}
+									>
+										<span>
+											{wall.isOpen ? "Fechar" : "Abrir"}{" "}
+											{wall.kind === "window" ? "janela" : "porta"}
+										</span>
+										<span className="ml-auto text-xs text-muted-foreground tabular-nums">
+											L{row + 1} · C{col + 1}
+										</span>
+									</DropdownMenuItem>
+								);
+							})}
+						</DropdownMenuContent>
+					</DropdownMenu>
+				)}
 				<DropdownMenu>
 					<DropdownMenuTrigger
 						render={<Button type="button" variant="outline" size="touch" />}

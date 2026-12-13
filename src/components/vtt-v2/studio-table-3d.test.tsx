@@ -11,6 +11,7 @@ import {
 	type Camera,
 	Mesh,
 	MeshStandardMaterial,
+	type Object3D,
 	type Scene,
 	SkinnedMesh,
 	Texture,
@@ -1105,4 +1106,60 @@ it("monta as paredes de madeira e reboco na mesa da campanha com assoalho public
 	expect(graphics.scene?.getObjectByName("studio-wall-timber")).toBeDefined();
 	expect(graphics.scene?.getObjectByName("studio-wall-plaster")).toBeDefined();
 	expect(graphics.scene?.getObjectByName("studio-masonry")).toBeUndefined();
+});
+
+it("envia o identificador da janela realmente tocada e ignora o chão na prévia", () => {
+	const onOpening = vi.fn();
+	render(
+		<StudioTable3D
+			scene={{
+				...scene,
+				walls: [
+					{
+						id: "janela-oeste",
+						sceneId: "casa",
+						kind: "window",
+						x1: 110,
+						x2: 150,
+						y1: 135,
+						y2: 135,
+					},
+					{
+						id: "janela-leste",
+						sceneId: "casa",
+						kind: "window",
+						x1: 310,
+						x2: 350,
+						y1: 135,
+						y2: 135,
+					},
+				],
+			}}
+			cue={null}
+			selected=""
+			pickOpenings
+			onOpening={onOpening}
+		/>,
+	);
+	const canvas = mockTouchCanvas();
+	act(() => graphics.frame?.(performance.now()));
+	const camera = graphics.camera;
+	const targets: Object3D[] = [];
+	graphics.scene?.traverse((item) => {
+		if (item.name === "studio-window-hit-area") targets.push(item);
+	});
+	if (!camera || targets.length !== 2) throw Error("Janelas ausentes.");
+	camera.updateMatrixWorld();
+	const projected = new Box3()
+		.setFromObject(targets[1])
+		.getCenter(new Vector3())
+		.project(camera);
+	const x = (projected.x + 1) * 240;
+	const y = (1 - projected.y) * 160;
+	touch(canvas, "pointerdown", 1, x, y);
+	touch(canvas, "pointerup", 1, x, y);
+	expect(onOpening).toHaveBeenCalledExactlyOnceWith("janela-leste");
+	touch(canvas, "pointerdown", 2, 240, 160);
+	touch(canvas, "pointerup", 2, 240, 160);
+	expect(onOpening).toHaveBeenCalledTimes(1);
 });
