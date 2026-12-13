@@ -9,6 +9,7 @@ import {
 	createDungeonDraft,
 	DUNGEON_ROOM_COUNTS,
 } from "./studio-dungeon";
+import { dungeonSketchLayout } from "./studio-dungeon-layout";
 import { studioFurnitureItems } from "./studio-furniture-layout";
 import {
 	positionStudioEncounterEnemy,
@@ -470,4 +471,42 @@ it("não publica a pista quando a pia está reservada ao mestre ou quando o cont
 	expect(
 		prepareStudioGeneratedPlay(withoutContent, "superior"),
 	).toBeUndefined();
+});
+
+it("usa as salas desenhadas, com a entrada marcada e quatro corredores no circuito", () => {
+	const sketch = [5, 1, 0, 4];
+	const plan = dungeonSketchLayout(sketch);
+	expect(plan).toEqual({
+		slots: [
+			{ col: 1, row: 1 },
+			{ col: 1, row: 0 },
+			{ col: 0, row: 0 },
+			{ col: 0, row: 1 },
+		],
+		connections: [
+			[0, 1],
+			[0, 3],
+			[1, 2],
+			[2, 3],
+		],
+	});
+	for (const theme of ["crypt", "keep"] as const) {
+		for (const seed of [1, 159, 444]) {
+			const map = createDungeonDraft(theme, 8, seed, "linear", true, 0, sketch);
+			expect(map.width).toBe(map.height);
+			expect(map.roomLabels).toHaveLength(sketch.length);
+			expect(
+				Object.values(map.tiles).filter((tile) => tile === "door"),
+			).toHaveLength(8);
+			expect(map.token.x).toBeGreaterThan(0.5);
+			expect(map.token.y).toBeGreaterThan(0.5);
+			expect(map.generatedEncounter?.enemyPoints).toHaveLength(2);
+			expect(
+				createDungeonDraft(theme, 4, seed, "loop", true, 0, sketch),
+			).toEqual(map);
+		}
+	}
+	expect(dungeonSketchLayout([0, 5])).toBeUndefined();
+	expect(dungeonSketchLayout([0, 0])).toBeUndefined();
+	expect(dungeonSketchLayout([0, 16])).toBeUndefined();
 });

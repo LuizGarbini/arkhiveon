@@ -662,7 +662,7 @@ it("publica um bairro com todos os interiores e as entradas de ida e volta", asy
 	}
 });
 
-it("publica o baú e o encontro no posto gerado, respeitando o novo ponto após ampliar a planta", async () => {
+it("publica o baú e o encontro no posto desenhado, respeitando o novo ponto após ampliar a planta", async () => {
 	const bytes = new Blob(["plant"], { type: "image/webp" });
 	vi.stubGlobal("window", { location: { assign: vi.fn() } });
 	vi.mocked(renderStaticMap).mockResolvedValue({
@@ -671,7 +671,15 @@ it("publica o baú e o encontro no posto gerado, respeitando o novo ponto após 
 		toBlob: (save: (image: Blob) => void) => save(bytes),
 	} as HTMLCanvasElement);
 
-	const generated = createDungeonDraft("keep", 6, 159, "loop", true);
+	const generated = createDungeonDraft(
+		"keep",
+		6,
+		159,
+		"loop",
+		true,
+		0,
+		[5, 6, 7, 11, 15],
+	);
 	const map = { ...generated, entryPoint: generated.token };
 	const larger = resizeStudioMap(map, map.width + 4, map.height + 6, {
 		col: 2,

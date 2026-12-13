@@ -7,7 +7,10 @@ import {
 	type DungeonRoomCount,
 	type DungeonTheme,
 } from "./studio-dungeon";
-import type { DungeonLayout } from "./studio-dungeon-layout";
+import {
+	type DungeonLayout,
+	dungeonSketchLayout,
+} from "./studio-dungeon-layout";
 
 type Floors<T> = Partial<Record<"ground" | "lower", T>>;
 
@@ -15,6 +18,7 @@ export type StudioPlant = {
 	theme: DungeonTheme;
 	size: DungeonRoomCount;
 	layout: DungeonLayout;
+	sketch?: readonly number[];
 	weather: CanalWeather;
 	seed: number;
 	includeInteriors: boolean;
@@ -27,9 +31,11 @@ export type StudioPlant = {
 };
 
 const prefix = "Arkhiveon1.";
+const sketchPrefix = "Arkhiveon2.";
+export const STUDIO_PLANT_CODE_LIMIT = 640;
 
 export function encodeStudioPlant(plant: StudioPlant): string {
-	return prefix + btoa(JSON.stringify(plant));
+	return (plant.sketch ? sketchPrefix : prefix) + btoa(JSON.stringify(plant));
 }
 
 function uint32(value: unknown): value is number {
@@ -69,9 +75,11 @@ function floors<T>(
 
 export function decodeStudioPlant(input: string): StudioPlant | undefined {
 	const code = input.trim();
-	if (!code.startsWith(prefix) || code.length > 512) return;
+	const version = code.startsWith(sketchPrefix) ? sketchPrefix : prefix;
+	if (!code.startsWith(version) || code.length > STUDIO_PLANT_CODE_LIMIT)
+		return;
 	try {
-		const decoded: unknown = JSON.parse(atob(code.slice(prefix.length)));
+		const decoded: unknown = JSON.parse(atob(code.slice(version.length)));
 		if (!decoded || typeof decoded !== "object" || Array.isArray(decoded))
 			return;
 		const raw = decoded as Record<string, unknown>;
@@ -88,6 +96,16 @@ export function decodeStudioPlant(input: string): StudioPlant | undefined {
 			lowerDecor,
 		} = raw;
 		const roomCount = DUNGEON_ROOM_COUNTS.find((option) => option === size);
+		const sketch = raw.sketch;
+		if ((version === sketchPrefix) !== (sketch !== undefined)) return;
+		if (
+			sketch !== undefined &&
+			((theme !== "crypt" && theme !== "keep") ||
+				!Array.isArray(sketch) ||
+				sketch.length < 2 ||
+				!dungeonSketchLayout(sketch))
+		)
+			return;
 		const sceneLights = floors(raw.sceneLights, light);
 		const sceneAmbiences = floors(raw.sceneAmbiences, ambience);
 		if (
@@ -109,6 +127,7 @@ export function decodeStudioPlant(input: string): StudioPlant | undefined {
 			theme,
 			size: roomCount,
 			layout,
+			...(sketch && { sketch }),
 			weather,
 			seed,
 			includeInteriors,

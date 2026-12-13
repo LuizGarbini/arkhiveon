@@ -5,6 +5,7 @@ import { createCavernDraft } from "./studio-cavern";
 import {
 	type DungeonLayout,
 	dungeonLayout,
+	dungeonSketchLayout,
 	encloseDungeon,
 	farthestRoom,
 } from "./studio-dungeon-layout";
@@ -110,6 +111,7 @@ export function createDungeonDraft(
 	layout: DungeonLayout = "exploration",
 	withEncounter = false,
 	decorVariation = 0,
+	sketch?: readonly number[],
 ): StudioMap {
 	if (theme === "canal") return createCanalDraft(count, seed);
 	if (theme === "fort") return createFortDraft(count, seed);
@@ -118,7 +120,13 @@ export function createDungeonDraft(
 	if (theme === "temple") return createTempleDraft(count, seed);
 	if (theme === "cavern") return createCavernDraft(count, seed);
 	if (theme === "volcano") return createVolcanoDraft(count, seed);
-	const { map, rooms, goal } = createStoneDungeon(theme, count, seed, layout);
+	const { map, rooms, goal } = createStoneDungeon(
+		theme,
+		count,
+		seed,
+		layout,
+		sketch,
+	);
 	return furnishDungeon(map, rooms, goal, seed, theme, {
 		withEncounter,
 		decorVariation,
@@ -153,9 +161,10 @@ export function createCryptLevels(
 	layout: DungeonLayout = "exploration",
 	withEncounter = false,
 	[upperDecor, lowerDecor]: readonly [number, number] = [0, 0],
+	upperSketch?: readonly number[],
 ): [StudioMap, StudioMap] {
 	const lowerSeed = (seed + 0x9e3779b9) >>> 0;
-	const upper = createStoneDungeon("crypt", count, seed, layout);
+	const upper = createStoneDungeon("crypt", count, seed, layout, upperSketch);
 	const lower = createStoneDungeon("crypt", count, lowerSeed, layout);
 	const upperStair = cryptStair(upper.map, upper.deepRoom, 180);
 	const lowerStair = cryptStair(lower.map, lower.map.token, 0);
@@ -354,10 +363,13 @@ function createStoneDungeon(
 	count: DungeonRoomCount,
 	seed: number,
 	layout: DungeonLayout,
+	sketch?: readonly number[],
 ) {
 	const random = harborRandom(seed);
 	const range = (limit: number) => Math.floor(random() * limit);
-	const { slots, connections } = dungeonLayout(count, range, layout);
+	const { slots, connections } =
+		(sketch && dungeonSketchLayout(sketch)) ??
+		dungeonLayout(count, range, layout);
 	const startCol = Math.min(...slots.map(({ col }) => col));
 	const startRow = Math.min(...slots.map(({ row }) => row));
 	const stretchCol = Math.max(...slots.map(({ col }) => col)) - startCol;

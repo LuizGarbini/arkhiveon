@@ -102,6 +102,48 @@ export function dungeonLayout(
 	return { slots, connections };
 }
 
+export const DUNGEON_SKETCH_SIDE = 4;
+export const DUNGEON_SKETCH_MAX_ROOMS = 8;
+
+export function dungeonSketchCell(index: number): Cell {
+	return {
+		col: index % DUNGEON_SKETCH_SIDE,
+		row: Math.floor(index / DUNGEON_SKETCH_SIDE),
+	};
+}
+
+function sketchNeighbors(a: Cell, b: Cell) {
+	return Math.abs(a.col - b.col) + Math.abs(a.row - b.row) === 1;
+}
+
+export function dungeonSketchLayout(cells: readonly number[]) {
+	if (
+		cells.length < 1 ||
+		cells.length > DUNGEON_SKETCH_MAX_ROOMS ||
+		new Set(cells).size !== cells.length ||
+		cells.some(
+			(cell) =>
+				!Number.isInteger(cell) || cell < 0 || cell >= DUNGEON_SKETCH_SIDE ** 2,
+		)
+	)
+		return;
+
+	const slots = cells.map(dungeonSketchCell);
+	const connections: Connection[] = [];
+	const seen = new Set([0]);
+	const queue = [0];
+	for (const here of queue) {
+		for (const [next, slot] of slots.entries()) {
+			if (!sketchNeighbors(slots[here], slot)) continue;
+			if (here < next) connections.push([here, next]);
+			if (seen.has(next)) continue;
+			seen.add(next);
+			queue.push(next);
+		}
+	}
+	if (seen.size === slots.length) return { slots, connections };
+}
+
 export function farthestRoom(
 	count: number,
 	connections: readonly Connection[],

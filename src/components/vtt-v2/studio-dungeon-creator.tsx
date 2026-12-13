@@ -9,6 +9,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
+import { cn } from "@/lib/utils";
 import type { VTTAmbience } from "@/lib/vtt/ambience-audio";
 import type { LightLevel } from "@/lib/vtt/vision";
 import { MapThumbnail } from "./map-canvas";
@@ -28,9 +29,19 @@ import {
 	type DungeonRoomCount,
 	type DungeonTheme,
 } from "./studio-dungeon";
-import type { DungeonLayout } from "./studio-dungeon-layout";
+import {
+	DUNGEON_SKETCH_MAX_ROOMS,
+	DUNGEON_SKETCH_SIDE,
+	type DungeonLayout,
+	dungeonSketchCell,
+	dungeonSketchLayout,
+} from "./studio-dungeon-layout";
 import { type StudioMap, validStudioEntry } from "./studio-model";
-import { decodeStudioPlant, encodeStudioPlant } from "./studio-plant-code";
+import {
+	decodeStudioPlant,
+	encodeStudioPlant,
+	STUDIO_PLANT_CODE_LIMIT,
+} from "./studio-plant-code";
 
 const StudioGeneratedMapPreview = lazy(
 	() => import("./studio-generated-map-preview"),
@@ -82,6 +93,10 @@ const layouts = [
 	description: string;
 }[];
 
+const sketchCells = Array.from(
+	{ length: DUNGEON_SKETCH_SIDE ** 2 },
+	(_, index) => index,
+);
 const MAX_VARIATIONS = 12;
 type Variation = { seed: number; groundDecor: number; lowerDecor: number };
 
@@ -119,6 +134,12 @@ export function DungeonCreator({
 	const [theme, setTheme] = useState<DungeonTheme>("crypt");
 	const [size, setSize] = useState<DungeonRoomCount>(6);
 	const [layout, setLayout] = useState<DungeonLayout>("exploration");
+	const [drawPlan, setDrawPlan] = useState(false);
+	const [sketchRooms, setSketchRooms] = useState<readonly number[]>([]);
+	const sketch = drawPlan ? sketchRooms : undefined;
+	const [sketchFeedback, setSketchFeedback] = useState("");
+	const [choosingEntry, setChoosingEntry] = useState(false);
+	const sketchReady = sketch === undefined || sketch.length >= 2;
 	const [weather, setWeather] = useState<CanalWeather>("drizzle");
 	const [includeInteriors, setIncludeInteriors] = useState(true);
 	const [twoLevels, setTwoLevels] = useState(false);
@@ -153,10 +174,15 @@ export function DungeonCreator({
 	const levels = useMemo(
 		() =>
 			connected
-				? createCryptLevels(size, seed, undefined, layout, withEncounter, [
-						groundDecor,
-						lowerDecor,
-					])
+				? createCryptLevels(
+						size,
+						seed,
+						undefined,
+						layout,
+						withEncounter,
+						[groundDecor, lowerDecor],
+						sketchReady ? sketch : undefined,
+					)
 				: [
 						theme === "canal"
 							? createCanalDraft(size, seed, weather)
@@ -167,6 +193,7 @@ export function DungeonCreator({
 									layout,
 									withEncounter,
 									groundDecor,
+									sketchReady ? sketch : undefined,
 								),
 					],
 		[
@@ -179,6 +206,8 @@ export function DungeonCreator({
 			withEncounter,
 			groundDecor,
 			lowerDecor,
+			sketch,
+			sketchReady,
 		],
 	);
 	const floor = connected && lowerPreview ? "lower" : "ground";
@@ -189,7 +218,48 @@ export function DungeonCreator({
 		ambienceOverride === undefined
 			? map.ambiencePreset
 			: (ambienceOverride ?? undefined);
-	const cameraScope = [theme, seed, size, layout, connected, floor].join(":");
+	const cameraScope = [
+		theme,
+		seed,
+		size,
+		layout,
+		connected,
+		floor,
+		sketch?.join(","),
+	].join(":");
+
+	function toggleSketchRoom(cell: number) {
+		if (!sketch) return;
+		const removing = sketch.includes(cell);
+		if (choosingEntry) {
+			if (!removing) return;
+			setSketchRooms([cell, ...sketch.filter((room) => room !== cell)]);
+			setChoosingEntry(false);
+			setSketchFeedback("");
+			setLowerPreview(false);
+			return;
+		}
+		const next = removing
+			? sketch.filter((room) => room !== cell)
+			: [...sketch, cell];
+		if (next.length > DUNGEON_SKETCH_MAX_ROOMS) {
+			setSketchFeedback(
+				`Use até ${DUNGEON_SKETCH_MAX_ROOMS} salas no rascunho.`,
+			);
+			return;
+		}
+		if (next.length && !dungeonSketchLayout(next)) {
+			setSketchFeedback(
+				removing
+					? "Essa sala liga outras partes do mapa."
+					: "Marque uma casa ao lado de uma sala existente.",
+			);
+			return;
+		}
+		setSketchRooms(next);
+		setSketchFeedback("");
+		setLowerPreview(false);
+	}
 
 	function addVariation(change: (entry: Variation) => Variation) {
 		setHistory(({ entries, index }) => {
@@ -223,6 +293,10 @@ export function DungeonCreator({
 		setTheme(saved.theme);
 		setSize(saved.size);
 		setLayout(saved.layout);
+		setDrawPlan(saved.sketch !== undefined);
+		setSketchRooms(saved.sketch ?? []);
+		setChoosingEntry(false);
+		setSketchFeedback("");
 		setWeather(saved.weather);
 		setHistory({
 			entries: [
@@ -249,6 +323,7 @@ export function DungeonCreator({
 			theme,
 			size,
 			layout,
+			sketch,
 			weather,
 			seed,
 			includeInteriors,
@@ -269,6 +344,7 @@ export function DungeonCreator({
 	}
 
 	function openGeneratedMap() {
+		if (!sketchReady) return;
 		if (canalInteriors) {
 			const district = createCanalDistrict(
 				size,
@@ -303,6 +379,7 @@ export function DungeonCreator({
 			layout,
 			withEncounter,
 			[groundDecor, lowerDecor],
+			sketch,
 		);
 		onOpen(
 			finishGeneratedMap(upper, sceneLights.ground, sceneAmbiences.ground),
@@ -312,7 +389,9 @@ export function DungeonCreator({
 
 	return (
 		<div className="grid min-w-0 gap-3">
-			<div className="grid grid-cols-2 gap-3">
+			<div
+				className={cn("grid gap-3", (!sketch || connected) && "grid-cols-2")}
+			>
 				<div className="grid min-w-0 gap-1.5">
 					<span
 						id={themeId}
@@ -326,6 +405,8 @@ export function DungeonCreator({
 						onValueChange={(next) => {
 							if (!next || next === theme) return;
 							setTheme(next);
+							if (next !== "crypt" && next !== "keep") setDrawPlan(false);
+							setSketchFeedback("");
 							setLowerPreview(false);
 							setSceneLights({});
 							setHistory({
@@ -349,32 +430,41 @@ export function DungeonCreator({
 						</SelectContent>
 					</SelectRoot>
 				</div>
-				<div className="grid min-w-0 gap-1.5">
-					<span
-						id={sizeId}
-						className="text-xs font-medium text-muted-foreground"
-					>
-						{connected ? "Salas por andar" : "Tamanho"}
-					</span>
-					<SelectRoot<DungeonRoomCount>
-						value={size}
-						items={sizes}
-						onValueChange={(next) => {
-							if (next) setSize(next);
-						}}
-					>
-						<SelectTrigger aria-labelledby={sizeId} className="min-h-11 w-full">
-							<SelectValue />
-						</SelectTrigger>
-						<SelectContent>
-							{sizes.map(({ value, label }) => (
-								<SelectItem key={value} value={value}>
-									{label}
-								</SelectItem>
-							))}
-						</SelectContent>
-					</SelectRoot>
-				</div>
+				{(!sketch || connected) && (
+					<div className="grid min-w-0 gap-1.5">
+						<span
+							id={sizeId}
+							className="text-xs font-medium text-muted-foreground"
+						>
+							{connected
+								? sketch
+									? "Salas do ossuário"
+									: "Salas por andar"
+								: "Tamanho"}
+						</span>
+						<SelectRoot<DungeonRoomCount>
+							value={size}
+							items={sizes}
+							onValueChange={(next) => {
+								if (next) setSize(next);
+							}}
+						>
+							<SelectTrigger
+								aria-labelledby={sizeId}
+								className="min-h-11 w-full"
+							>
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								{sizes.map(({ value, label }) => (
+									<SelectItem key={value} value={value}>
+										{label}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</SelectRoot>
+					</div>
+				)}
 			</div>
 
 			{configurableLayout && (
@@ -391,17 +481,123 @@ export function DungeonCreator({
 								key={value}
 								type="button"
 								size="touch"
-								variant={value === layout ? "secondary" : "outline"}
-								aria-pressed={value === layout}
-								onClick={() => setLayout(value)}
+								variant={!sketch && value === layout ? "secondary" : "outline"}
+								aria-pressed={!sketch && value === layout}
+								onClick={() => {
+									setLayout(value);
+									setDrawPlan(false);
+									setChoosingEntry(false);
+									setSketchFeedback("");
+								}}
 							>
 								{label}
 							</Button>
 						))}
+						<Button
+							type="button"
+							size="touch"
+							variant={sketch ? "secondary" : "outline"}
+							aria-pressed={Boolean(sketch)}
+							onClick={() => {
+								setDrawPlan(true);
+								setLowerPreview(false);
+							}}
+						>
+							Desenhar planta
+						</Button>
 					</div>
 					<p id={layoutDescriptionId} className="text-xs text-muted-foreground">
-						{layouts.find(({ value }) => value === layout)?.description}
+						{sketch
+							? "Marque a entrada e depois salas lado a lado. A planta se atualiza a partir de duas salas."
+							: layouts.find(({ value }) => value === layout)?.description}
 					</p>
+				</fieldset>
+			)}
+			{sketch && (
+				<fieldset className="grid min-w-0 gap-2 rounded-xl border border-border/70 bg-card p-3">
+					<legend className="px-1 text-sm font-medium">
+						{connected ? "Rascunho do piso principal" : "Rascunho"}
+					</legend>
+					<div className="grid w-full max-w-56 grid-cols-4 gap-1">
+						{sketchCells.map((cell) => {
+							const { col, row } = dungeonSketchCell(cell);
+							const marked = sketch.includes(cell);
+							const entry = cell === sketch[0];
+							const canAdd =
+								!marked &&
+								sketch.length < DUNGEON_SKETCH_MAX_ROOMS &&
+								Boolean(dungeonSketchLayout([...sketch, cell]));
+							const joinsRight =
+								marked &&
+								col < DUNGEON_SKETCH_SIDE - 1 &&
+								sketch.includes(cell + 1);
+							const joinsBelow =
+								marked &&
+								row < DUNGEON_SKETCH_SIDE - 1 &&
+								sketch.includes(cell + DUNGEON_SKETCH_SIDE);
+							return (
+								<Button
+									key={cell}
+									type="button"
+									size="touch"
+									variant={marked ? "secondary" : "outline"}
+									className={cn(
+										"relative min-w-0 px-0 text-xs",
+										entry && "border-primary text-primary",
+										canAdd &&
+											sketch.length > 0 &&
+											!choosingEntry &&
+											"border-dashed border-primary/60",
+										!marked && !canAdd && "opacity-55",
+										joinsRight &&
+											"after:pointer-events-none after:absolute after:top-1/2 after:-right-1.5 after:z-10 after:h-0.5 after:w-1.5 after:bg-primary/50",
+										joinsBelow &&
+											"before:pointer-events-none before:absolute before:left-1/2 before:-bottom-1.5 before:z-10 before:h-1.5 before:w-0.5 before:bg-primary/50",
+									)}
+									aria-label={`Linha ${row + 1}, coluna ${col + 1}${entry ? ", entrada" : ""}`}
+									aria-pressed={marked}
+									disabled={choosingEntry && !marked}
+									onClick={() => toggleSketchRoom(cell)}
+								>
+									{entry ? "Entrada" : marked ? "Sala" : null}
+								</Button>
+							);
+						})}
+					</div>
+					<div className="flex flex-wrap items-center justify-between gap-2">
+						<output className="text-sm text-muted-foreground tabular-nums">
+							{sketchFeedback ||
+								(choosingEntry
+									? "Escolha uma das salas marcadas."
+									: `${sketch.length} de ${DUNGEON_SKETCH_MAX_ROOMS} salas`)}
+						</output>
+						<Button
+							type="button"
+							size="touch"
+							variant={choosingEntry ? "secondary" : "ghost"}
+							aria-pressed={choosingEntry}
+							disabled={sketch.length < 2}
+							onClick={() => {
+								setChoosingEntry((current) => !current);
+								setSketchFeedback("");
+							}}
+						>
+							Mudar entrada
+						</Button>
+						<Button
+							type="button"
+							size="touch"
+							variant="ghost"
+							disabled={sketch.length === 0}
+							onClick={() => {
+								setSketchRooms([]);
+								setChoosingEntry(false);
+								setSketchFeedback("");
+							}}
+						>
+							Limpar rascunho
+						</Button>
+					</div>
 				</fieldset>
 			)}
 			{theme === "canal" && (
@@ -511,71 +707,73 @@ export function DungeonCreator({
 				</fieldset>
 			)}
 
-			<figure className="grid min-w-0 place-items-center gap-2 rounded-xl border border-border/70 bg-background p-2">
-				<div className="flex w-full min-w-0 flex-wrap items-end justify-between gap-x-3">
-					<StudioAmbientLightSelect
-						value={ambientLight}
-						onChange={(level) =>
-							setSceneLights((current) => ({ ...current, [floor]: level }))
-						}
-					/>
-					<fieldset className="flex flex-wrap gap-1 pb-2">
-						<legend className="sr-only">Visualização do mapa gerado</legend>
-						<Button
-							type="button"
-							size="touch"
-							variant={preview3D ? "ghost" : "secondary"}
-							aria-pressed={!preview3D}
-							onClick={() => setPreview3D(false)}
-						>
-							Planta
-						</Button>
-						<Button
-							type="button"
-							size="touch"
-							variant={preview3D ? "secondary" : "ghost"}
-							aria-pressed={preview3D}
-							onClick={() => setPreview3D(true)}
-						>
-							Prévia 3D
-						</Button>
-					</fieldset>
-				</div>
-				{preview3D ? (
-					<Suspense
-						fallback={
-							<output className="grid min-h-60 place-items-center text-sm text-muted-foreground">
-								Carregando a vista 3D…
-							</output>
-						}
-					>
-						<StudioGeneratedMapPreview
-							map={map}
-							ambientLight={ambientLight}
-							cameraScope={cameraScope}
-							onReturnToPlan={() => setPreview3D(false)}
+			{sketchReady && (
+				<figure className="grid min-w-0 place-items-center gap-2 rounded-xl border border-border/70 bg-background p-2">
+					<div className="flex w-full min-w-0 flex-wrap items-end justify-between gap-x-3">
+						<StudioAmbientLightSelect
+							value={ambientLight}
+							onChange={(level) =>
+								setSceneLights((current) => ({ ...current, [floor]: level }))
+							}
 						/>
-					</Suspense>
-				) : (
-					<MapThumbnail map={map} detailed />
-				)}
-				<div className="w-full">
-					<StudioAmbienceSelect
-						key={`${theme}:${floor}`}
-						value={ambience}
-						withPreview
-						onChange={(preset) =>
-							setSceneAmbiences((current) => ({
-								...current,
-								[floor]: preset ?? null,
-							}))
-						}
-					/>
-				</div>
-				<figcaption className="text-xs text-muted-foreground">
-					{map.name} · {map.width} × {map.height} casas
-				</figcaption>
-			</figure>
+						<fieldset className="flex flex-wrap gap-1 pb-2">
+							<legend className="sr-only">Visualização do mapa gerado</legend>
+							<Button
+								type="button"
+								size="touch"
+								variant={preview3D ? "ghost" : "secondary"}
+								aria-pressed={!preview3D}
+								onClick={() => setPreview3D(false)}
+							>
+								Planta
+							</Button>
+							<Button
+								type="button"
+								size="touch"
+								variant={preview3D ? "secondary" : "ghost"}
+								aria-pressed={preview3D}
+								onClick={() => setPreview3D(true)}
+							>
+								Prévia 3D
+							</Button>
+						</fieldset>
+					</div>
+					{preview3D ? (
+						<Suspense
+							fallback={
+								<output className="grid min-h-60 place-items-center text-sm text-muted-foreground">
+									Carregando a vista 3D…
+								</output>
+							}
+						>
+							<StudioGeneratedMapPreview
+								map={map}
+								ambientLight={ambientLight}
+								cameraScope={cameraScope}
+								onReturnToPlan={() => setPreview3D(false)}
+							/>
+						</Suspense>
+					) : (
+						<MapThumbnail map={map} detailed />
+					)}
+					<div className="w-full">
+						<StudioAmbienceSelect
+							key={`${theme}:${floor}`}
+							value={ambience}
+							withPreview
+							onChange={(preset) =>
+								setSceneAmbiences((current) => ({
+									...current,
+									[floor]: preset ?? null,
+								}))
+							}
+						/>
+					</div>
+					<figcaption className="text-xs text-muted-foreground">
+						{map.name} · {map.width} × {map.height} casas
+					</figcaption>
+				</figure>
+			)}
 
 			<details className="rounded-xl border border-border/70 bg-card px-3">
 				<summary className="min-h-[44px] cursor-pointer py-3 font-medium focus-visible:ring-2">
@@ -598,7 +796,7 @@ export function DungeonCreator({
 						id={plantCodeId}
 						className="min-h-[44px] text-base"
 						value={plantCode}
-						maxLength={512}
+						maxLength={STUDIO_PLANT_CODE_LIMIT}
 						autoComplete="off"
 						spellCheck={false}
 						onChange={(event) => {
@@ -611,6 +809,7 @@ export function DungeonCreator({
 							type="button"
 							variant="outline"
 							size="touch"
+							disabled={!sketchReady}
 							onClick={() => void copyPlant()}
 						>
 							Copiar código
@@ -673,6 +872,7 @@ export function DungeonCreator({
 						type="button"
 						variant="outline"
 						size="touch"
+						disabled={!sketchReady}
 						onClick={() => {
 							const decor = floor === "lower" ? "lowerDecor" : "groundDecor";
 							addVariation((entry) => ({
@@ -688,6 +888,7 @@ export function DungeonCreator({
 					type="button"
 					variant="outline"
 					size="touch"
+					disabled={!sketchReady}
 					onClick={() =>
 						addVariation((entry) => ({
 							...entry,
@@ -695,9 +896,14 @@ export function DungeonCreator({
 						}))
 					}
 				>
-					{configurableLayout ? "Outra planta" : "Outra variação"}
+					{configurableLayout && !sketch ? "Outra planta" : "Outra variação"}
 				</Button>
-				<Button type="button" size="touch" onClick={openGeneratedMap}>
+				<Button
+					type="button"
+					size="touch"
+					disabled={!sketchReady}
+					onClick={openGeneratedMap}
+				>
 					{connected
 						? "Abrir os dois andares"
 						: canalInteriors

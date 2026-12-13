@@ -342,3 +342,69 @@ it("carrega a prévia 3D sob demanda e descarta a resposta atrasada do outro and
 	expect(upper.props).toEqual(pending[0].map.props);
 	expect(lower.props).toEqual(pending[2].map.props);
 });
+
+it("transforma um rascunho em um mapa jogável e restaura a mesma entrada pelo código", async () => {
+	const onOpen = vi.fn<(map: StudioMap, related?: StudioMap[]) => void>();
+	const first = render(<DungeonCreator onOpen={onOpen} />);
+	const button = (name: string) => screen.getByRole("button", { name });
+	fireEvent.click(button("Desenhar planta"));
+	expect(button("Abrir no editor").hasAttribute("disabled")).toBe(true);
+	fireEvent.click(button("Linha 2, coluna 2"));
+	fireEvent.click(button("Linha 1, coluna 1"));
+	expect(
+		screen.getByText("Marque uma casa ao lado de uma sala existente."),
+	).toBeTruthy();
+	fireEvent.click(button("Linha 2, coluna 3"));
+	fireEvent.click(button("Linha 2, coluna 4"));
+	fireEvent.click(button("Linha 2, coluna 3"));
+	expect(
+		screen.getByText("Essa sala liga outras partes do mapa."),
+	).toBeTruthy();
+	fireEvent.click(button("Circuito"));
+	fireEvent.click(button("Desenhar planta"));
+	expect(button("Linha 2, coluna 4").getAttribute("aria-pressed")).toBe("true");
+	fireEvent.click(button("Mudar entrada"));
+	fireEvent.click(button("Linha 2, coluna 4"));
+	expect(
+		button("Linha 2, coluna 4, entrada").getAttribute("aria-pressed"),
+	).toBe("true");
+
+	fireEvent.click(
+		screen.getByRole("checkbox", { name: "Preparar pista e encontro" }),
+	);
+	fireEvent.click(button("Abrir no editor"));
+	const [map] = onOpen.mock.lastCall ?? [];
+	if (!map) throw Error("Mapa desenhado ausente");
+	expect(map.roomLabels).toHaveLength(3);
+	expect(map.entryPoint).toEqual(map.token);
+	expect(map.generatedEncounter?.enemyPoints).toHaveLength(2);
+
+	fireEvent.click(screen.getByText("Código da planta"));
+	await act(async () => fireEvent.click(button("Copiar código")));
+	const code = (
+		screen.getByLabelText(
+			"Cole um código para recriar a planta",
+		) as HTMLInputElement
+	).value;
+	expect(code).toMatch(/^Arkhiveon2\./);
+	first.unmount();
+
+	render(<DungeonCreator onOpen={onOpen} />);
+	fireEvent.click(screen.getByText("Código da planta"));
+	fireEvent.change(
+		screen.getByLabelText("Cole um código para recriar a planta"),
+		{
+			target: { value: code },
+		},
+	);
+	fireEvent.click(button("Carregar planta"));
+	expect(
+		button("Linha 2, coluna 4, entrada").getAttribute("aria-pressed"),
+	).toBe("true");
+	expect(button("Linha 2, coluna 2").getAttribute("aria-pressed")).toBe("true");
+	fireEvent.click(button("Abrir no editor"));
+	const [restored] = onOpen.mock.lastCall ?? [];
+	expect(restored).toEqual({ ...map, id: restored?.id });
+	fireEvent.click(button("Limpar rascunho"));
+	expect(button("Abrir no editor").hasAttribute("disabled")).toBe(true);
+});
