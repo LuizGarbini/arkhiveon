@@ -56,6 +56,8 @@ import { finishPlayerTurn } from "@/lib/vtt/combat-sync";
 import { summarizeConditions } from "@/lib/vtt/conditions";
 import type { DragMove } from "@/lib/vtt/drag-broadcast";
 import { snapToGrid } from "@/lib/vtt/grid-math";
+import { setPlayerSceneLight } from "@/lib/vtt/light-zone-sync";
+import type { VTTLightSource } from "@/lib/vtt/light-zones";
 import { wallBlocksRay } from "@/lib/vtt/line-of-sight";
 import { distanceThisTurn, measureTokenMove } from "@/lib/vtt/move-history";
 import { useMoveStore } from "@/lib/vtt/move-store";
@@ -319,6 +321,8 @@ export function VTTScene3D({
 	const [preparingEncounter, setPreparingEncounter] = useState(false);
 	const [addingToGroup, setAddingToGroup] = useState(false);
 	const [message, setMessage] = useState("");
+	const lightRequest = useRef(false);
+	const [lightPending, setLightPending] = useState(false);
 	const followTurns = useCombatStore((state) => state.followTurns);
 	const [attack, setAttack] = useState<{
 		attackerId: string;
@@ -370,7 +374,7 @@ export function VTTScene3D({
 		layout?.walls ?? walls,
 		lights,
 	);
-	const { fog, vision } = useVTTScene3DFog({
+	const { fog, vision, polygons } = useVTTScene3DFog({
 		scene,
 		tokens,
 		walls: layout?.walls ?? walls,
@@ -387,18 +391,21 @@ export function VTTScene3D({
 		() => (paintedPaths ? studioPaintedFogCoverage(paintedPaths) : undefined),
 		[paintedPaths],
 	);
+	const fogCoversLight = useMemo(
+		() => (fog ? studioPaintedFogCoverage(fog.paths) : undefined),
+		[fog],
+	);
 	const canSeeRoutePoint = useMemo(() => {
-		if (!fog) return () => true;
-		const hidden = studioPaintedFogCoverage(fog.paths);
-		if (!fog.exploration) return (point: WallPoint) => !hidden(point);
+		if (!fog || !fogCoversLight) return () => true;
+		if (!fog.exploration) return (point: WallPoint) => !fogCoversLight(point);
 		return (point: WallPoint) =>
-			!hidden(point) ||
+			!fogCoversLight(point) ||
 			fog.remembered.some(
 				({ x, y, w, h }) =>
 					point.x >= x && point.x < x + w && point.y >= y && point.y < y + h,
 			) ||
 			fog.visible.some((polygon) => pointInPolygon(point, polygon));
-	}, [fog]);
+	}, [fog, fogCoversLight]);
 	const planRoute = walkingRoute && !group && gridType === "square";
 
 	const displayTokens = useMemo(
@@ -1722,6 +1729,119 @@ export function VTTScene3D({
 		</Button>
 	) : null;
 
+	const lightActor =
+		discoveryToken &&
+		!discoveryToken.isHidden &&
+		!discoveryToken.isLocked &&
+		(discoveryToken.hpCurrent == null || discoveryToken.hpCurrent > 0) &&
+		discoveryToken.layer === "token" &&
+		canControlVTTToken(discoveryToken, userId, false, characterOwners)
+			? discoveryToken
+			: undefined;
+	const actorLightVision = fog?.exploration
+		? polygons.find(({ id }) => id === lightActor?.id)?.parts
+		: undefined;
+	const nearbyLights =
+		lightActor &&
+		!viewerIsGM &&
+		!isCoGM &&
+		!group &&
+		!pickingTarget &&
+		!discoveries.isPlacing &&
+		!passages.isPlacing &&
+		tool === "select" &&
+		scene.isActive &&
+		wallsReady
+			? lights.filter((light) => {
+					if (!light.playerToggle || light.source === "steady") return false;
+					if (
+						Math.hypot(light.x - lightActor.x, light.y - lightActor.y) >
+						scene.gridSize * 1.5
+					)
+						return false;
+					return (
+						(!fog ||
+							!fogCoversLight?.(light) ||
+							actorLightVision?.some((polygon) =>
+								pointInPolygon(light, polygon),
+							)) &&
+						!walls.some(
+							(wall) =>
+								wall.sceneId === scene.id &&
+								blocksSight(wall) &&
+								wallBlocksRay(lightActor, light, wall),
+						)
+					);
+				})
+			: [];
+
+	async function changePlayerLight(light: VTTLightSource) {
+		if (!lightActor || lightRequest.current) return;
+		lightRequest.current = true;
+		setLightPending(true);
+		try {
+			if (
+				await setPlayerSceneLight(
+					scene.id,
+					light.id,
+					lightActor.id,
+					light.level === "dark",
+				)
+			)
+				return;
+		} catch {
+			// A mesma ação de recuperação serve para uma fonte indisponível ou uma falha de conexão.
+		} finally {
+			lightRequest.current = false;
+			setLightPending(false);
+		}
+		showToast("error", { title: "Não foi possível alterar a luz" });
+	}
+
+	function lightActionLabel(light: VTTLightSource) {
+		return `${light.level === "dark" ? "Acender" : "Apagar"} ${light.source === "sconce" ? "arandela" : "tocha"}`;
+	}
+
+	const firstLight = nearbyLights[0];
+	const nearbyLightAction = !firstLight ? null : nearbyLights.length === 1 ? (
+		<Button
+			type="button"
+			variant="outline"
+			size="touch"
+			disabled={lightPending}
+			onClick={() => void changePlayerLight(firstLight)}
+		>
+			{lightActionLabel(firstLight)}
+		</Button>
+	) : (
+		<DropdownMenu>
+			<DropdownMenuTrigger
+				render={
+					<Button
+						type="button"
+						variant="outline"
+						size="touch"
+						disabled={lightPending}
+					/>
+				}
+			>
+				Luzes próximas
+			</DropdownMenuTrigger>
+			<DropdownMenuContent align="start" side="top">
+				{nearbyLights.map((light) => (
+					<DropdownMenuItem
+						key={light.id}
+						onClick={() => void changePlayerLight(light)}
+					>
+						{lightActionLabel(light)} ·{" "}
+						{Math.floor((light.x - scene.gridOffsetX) / scene.gridSize) + 1},{" "}
+						{Math.floor((light.y - scene.gridOffsetY) / scene.gridSize) + 1}
+					</DropdownMenuItem>
+				))}
+			</DropdownMenuContent>
+		</DropdownMenu>
+	);
+
 	return (
 		<>
 			{tool === "select" &&
@@ -2182,6 +2302,7 @@ export function VTTScene3D({
 					) : canAct && activeToken ? (
 						<>
 							{nearbyOpeningAction}
+							{nearbyLightAction}
 							{movableToken && !group && gridType === "square" && (
 								<Button
 									type="button"
@@ -2312,6 +2433,7 @@ export function VTTScene3D({
 			) : showPlayerEntry ? (
 				<div className="absolute inset-x-3 bottom-[var(--vtt-zoom-clearance,4.25rem)] z-20 mx-auto flex w-fit max-w-full flex-wrap items-center justify-center gap-2 rounded-xl border border-border/70 bg-card/95 p-1.5 shadow-md backdrop-blur-md">
 					{nearbyOpeningAction}
+					{nearbyLightAction}
 					{message && (
 						<output className="px-1.5 text-center text-xs text-muted-foreground">
 							{message}

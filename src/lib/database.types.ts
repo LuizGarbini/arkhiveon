@@ -2215,6 +2215,15 @@ export type Database = {
 				Args: { p_scene_id: string; p_batch_id: string };
 				Returns: undefined;
 			};
+			vtt_set_player_light: {
+				Args: {
+					p_scene_id: string;
+					p_light_id: string;
+					p_token_id: string;
+					p_lit: boolean;
+				};
+				Returns: boolean;
+			};
 			vtt_scene_open_chests: {
 				Args: { p_scene_id: string };
 				Returns: Json;

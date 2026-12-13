@@ -349,7 +349,9 @@ function OptionsBody({
 								try {
 									await setLightZoneLevel(
 										source.id,
-										source.level === "dark" ? "bright" : "dark",
+										source.level === "dark"
+											? (source.interactiveLitLevel ?? "bright")
+											: "dark",
 									);
 								} finally {
 									setPendingSourceId((pending) =>

@@ -164,6 +164,7 @@ export function studioMapLights(
 		return {
 			shape: "circle",
 			level: studioLanternLevel(effect),
+			...(effect.playerToggle === true && { playerToggle: true as const }),
 			radius: cell * studioLanternRadiusInCells(effect),
 			...(onMap
 				? { x: mount.x, y: mount.y, source: "sconce", mountAngle: mount.angle }

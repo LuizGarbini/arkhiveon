@@ -1088,6 +1088,7 @@ function MapStudio() {
 			audience,
 			lightLevel,
 			lightRadiusCells,
+			playerToggle,
 		} = patch;
 		const prop = map.props.find((item) => item.id === id);
 		const updated =
@@ -1109,6 +1110,8 @@ function MapStudio() {
 							layer: layer ?? item.layer,
 							intensity: intensity ?? item.intensity,
 							...(item.kind === "lantern" && lightLevel && { lightLevel }),
+							...(item.kind === "lantern" &&
+								playerToggle !== undefined && { playerToggle }),
 							...(item.kind === "lantern" &&
 								(lightRadiusCells !== undefined || intensity !== undefined) && {
 									lightRadiusCells:

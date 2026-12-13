@@ -159,5 +159,5 @@ export function useVTTScene3DFog({
 		() => ({ sources, walls: blockers }),
 		[sources, blockers],
 	);
-	return { fog, vision };
+	return { fog, vision, polygons };
 }

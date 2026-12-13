@@ -662,6 +662,7 @@ export type ItemUpdate = {
 	intensity?: number;
 	lightLevel?: SceneEffect["lightLevel"];
 	lightRadiusCells?: number;
+	playerToggle?: boolean;
 	speed?: number;
 	layer?: Layer;
 	audience?: "everyone" | "gm";
@@ -838,6 +839,7 @@ function ElementControls({
 	const isEffect = "kind" in element;
 	const layerLabelId = useId();
 	const lightLevelLabelId = useId();
+	const playerToggleLabelId = useId();
 	const secretLabelId = useId();
 	const layers = ordering.filter((layer) => isEffect || layer !== "ground");
 	return (
@@ -895,6 +897,22 @@ function ElementControls({
 									update(element.id, { lightRadiusCells })
 								}
 							/>
+							<label
+								htmlFor={`${playerToggleLabelId}-control`}
+								className="flex min-h-11 cursor-pointer items-center gap-2 text-sm"
+							>
+								<Checkbox
+									id={`${playerToggleLabelId}-control`}
+									aria-labelledby={playerToggleLabelId}
+									checked={element.playerToggle === true}
+									onCheckedChange={(playerToggle) =>
+										update(element.id, { playerToggle })
+									}
+								/>
+								<span id={playerToggleLabelId}>
+									Jogadores podem acender e apagar
+								</span>
+							</label>
 						</>
 					)}
 					<Range

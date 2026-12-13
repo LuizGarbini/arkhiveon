@@ -35,6 +35,8 @@ type CircleLightZone = {
 	radius: number;
 	source?: LightSourceKind;
 	mountAngle?: number;
+	playerToggle?: true;
+	interactiveLitLevel?: "bright" | "dim";
 };
 export type VTTLightSource = VTTLightZone &
 	CircleLightZone & { source: LightSourceKind };
@@ -254,6 +256,14 @@ export function readGeometry(
 			y: g.y,
 			radius: g.radius,
 			...(isLightSourceMode(g.source) ? { source: g.source } : {}),
+			...((g.source === "sconce" || g.source === "torch") &&
+				g.playerToggle === true && {
+					playerToggle: true as const,
+					...(g.interactiveLitLevel === "dim" ||
+					g.interactiveLitLevel === "bright"
+						? { interactiveLitLevel: g.interactiveLitLevel }
+						: {}),
+				}),
 			...(g.source === "sconce" && finite(g.mountAngle)
 				? { mountAngle: g.mountAngle }
 				: {}),
@@ -324,6 +334,13 @@ export function geometryToJson(
 			y: zone.y,
 			radius: zone.radius,
 			...(zone.source ? { source: zone.source } : {}),
+			...(zone.playerToggle &&
+				(zone.source === "sconce" || zone.source === "torch") && {
+					playerToggle: true,
+					...(zone.interactiveLitLevel && {
+						interactiveLitLevel: zone.interactiveLitLevel,
+					}),
+				}),
 			...(zone.source === "sconce" && zone.mountAngle !== undefined
 				? { mountAngle: zone.mountAngle }
 				: {}),

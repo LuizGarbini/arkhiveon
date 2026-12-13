@@ -89,6 +89,7 @@ it("preserva luz plena, penumbra e arandela apagada com seus próprios alcances"
 		id: "dim",
 		lightLevel: "dim" as const,
 		lightRadiusCells: 8,
+		playerToggle: true,
 	};
 	const off = {
 		...lantern,
@@ -118,8 +119,14 @@ it("preserva luz plena, penumbra e arandela apagada com seus próprios alcances"
 			level: "bright",
 			radius: 50 * (2 + (4 * lantern.intensity) / 100),
 		},
-		{ source: "sconce", level: "dim", radius: 400 },
+		{ source: "sconce", level: "dim", radius: 400, playerToggle: true },
 		{ source: "sconce", level: "dark", radius: 150 },
+	]);
+
+	expect(lights.map(({ playerToggle }) => playerToggle)).toEqual([
+		undefined,
+		true,
+		undefined,
 	]);
 
 	const gradient = vi.fn(() => ({ addColorStop: vi.fn() }));

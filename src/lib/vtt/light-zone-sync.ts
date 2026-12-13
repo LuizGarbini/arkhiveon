@@ -268,6 +268,23 @@ export async function deleteLightZone(id: string): Promise<boolean> {
 	return false;
 }
 
+export async function setPlayerSceneLight(
+	sceneId: string,
+	lightId: string,
+	tokenId: string,
+	lit: boolean,
+): Promise<boolean> {
+	const client = getSupabase();
+	if (!client) return false;
+	const { data, error } = await client.rpc("vtt_set_player_light", {
+		p_scene_id: sceneId,
+		p_light_id: lightId,
+		p_token_id: tokenId,
+		p_lit: lit,
+	});
+	return !error && data === true;
+}
+
 /** Troca a luz de uma área já criada. Se não gravar, volta à luz anterior. */
 export async function setLightZoneLevel(
 	id: string,

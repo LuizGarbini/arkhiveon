@@ -53,9 +53,13 @@ vi.mock("@/lib/vtt/wall-sync", async (importOriginal) => ({
 	toggleDoor: wallSync.toggle,
 }));
 
-const lightSync = vi.hoisted(() => ({ create: vi.fn() }));
+const lightSync = vi.hoisted(() => ({
+	create: vi.fn(),
+	setPlayer: vi.fn(async () => true),
+}));
 vi.mock("@/lib/vtt/light-zone-sync", () => ({
 	createLightZone: lightSync.create,
+	setPlayerSceneLight: lightSync.setPlayer,
 }));
 
 vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
@@ -1377,6 +1381,93 @@ it("reflete o acendimento e a remoção de luzes na mesma vista 3D", async () =>
 	expect(light.textContent).toBe("dark:torch=dark");
 	act(() => useVTTStore.setState({ lightZones: [] }));
 	expect(light.textContent).toBe("dark:");
+});
+
+it("oferece a arandela autorizada somente ao personagem ao alcance e com visão", async () => {
+	const sconce: VTTLightSource = {
+		id: "sconce",
+		sceneId: scene.id,
+		shape: "circle",
+		x: 250,
+		y: 150,
+		radius: 200,
+		source: "sconce",
+		level: "dark",
+		playerToggle: true,
+	};
+	const decorative = { ...sconce, id: "decorative", playerToggle: undefined };
+	lightSync.setPlayer.mockClear();
+	useVTTStore.setState({
+		activeTool: "select",
+		activeSceneId: scene.id,
+		tokens: [token],
+		lightZones: [sconce, decorative],
+		walls: [],
+		wallsStatus: "ready",
+	});
+	const props = {
+		userId: "player",
+		authorName: "Batedora",
+		avatars: new Map(),
+		characterOwners: [],
+		onUpdateToken: vi.fn(),
+		onBroadcastMove: vi.fn(),
+		onBroadcastTemplate: vi.fn(),
+	};
+	const view = render(<VTTScene3D {...props} scene={scene} />);
+	await act(async () => {
+		fireEvent.click(screen.getByRole("button", { name: "Acender arandela" }));
+	});
+	expect(lightSync.setPlayer).toHaveBeenCalledExactlyOnceWith(
+		scene.id,
+		sconce.id,
+		token.id,
+		true,
+	);
+	expect(
+		screen.getByRole("button", { name: "Acender arandela" }),
+	).toBeDefined();
+
+	act(() =>
+		useVTTStore.setState({
+			lightZones: [{ ...sconce, level: "dim" }, decorative],
+		}),
+	);
+	await act(async () => {
+		fireEvent.click(screen.getByRole("button", { name: "Apagar arandela" }));
+	});
+	expect(lightSync.setPlayer).toHaveBeenLastCalledWith(
+		scene.id,
+		sconce.id,
+		token.id,
+		false,
+	);
+
+	act(() => useVTTStore.setState({ tokens: [{ ...token, x: 50 }] }));
+	expect(screen.queryByRole("button", { name: "Apagar arandela" })).toBeNull();
+	act(() =>
+		useVTTStore.setState({
+			tokens: [token],
+			walls: [
+				{
+					id: "wall",
+					sceneId: scene.id,
+					kind: "wall",
+					x1: 180,
+					x2: 180,
+					y1: 120,
+					y2: 200,
+					isOpen: false,
+				},
+			],
+		}),
+	);
+	expect(screen.queryByRole("button", { name: "Apagar arandela" })).toBeNull();
+	act(() => useVTTStore.setState({ walls: [] }));
+	view.rerender(
+		<VTTScene3D {...props} scene={{ ...scene, fogEnabled: true }} />,
+	);
+	expect(screen.queryByRole("button", { name: "Apagar arandela" })).toBeNull();
 });
 
 it("marca a arandela na parede e só grava depois de confirmar", async () => {

@@ -14,6 +14,7 @@ export type SceneEffect = {
 	intensity: number;
 	lightLevel?: LightLevel;
 	lightRadiusCells?: number;
+	playerToggle?: boolean;
 	speed: number;
 	visible: boolean;
 	audience: "everyone" | "gm";
