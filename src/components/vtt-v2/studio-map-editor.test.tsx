@@ -10,7 +10,11 @@ import {
 import { afterEach, expect, it, vi } from "vitest";
 import { MapStudio } from "./preview";
 import type { StudioMap } from "./studio-model";
+import type { StudioTableScene } from "./studio-table-model";
 
+const preparePreview = vi.hoisted(() =>
+	vi.fn<(map: StudioMap) => Promise<StudioTableScene>>(),
+);
 const store = vi.hoisted(() => ({
 	save: vi.fn(async (_maps: StudioMap[], _removed?: readonly string[]) => {}),
 }));
@@ -20,6 +24,14 @@ vi.mock("./studio-model", async (importOriginal) => ({
 	saveMaps: store.save,
 }));
 vi.mock("./map-canvas", () => ({ MapCanvas: () => null }));
+vi.mock("./studio-map-table", () => ({
+	prepareStudioMapTable: preparePreview,
+}));
+vi.mock("./studio-table-3d", () => ({
+	default: ({ scene }: { scene: StudioTableScene }) => (
+		<output>{`Cena 3D de ${scene.title}`}</output>
+	),
+}));
 
 afterEach(() => {
 	cleanup();
@@ -27,9 +39,21 @@ afterEach(() => {
 	vi.restoreAllMocks();
 	vi.unstubAllGlobals();
 	store.save.mockClear();
+	preparePreview.mockReset();
 });
 
-it("mostra a peça antes de colocar e repete a posição e rotação escolhidas", async () => {
+it("pré-visualiza a edição em 3D e volta a posicionar objetos com a rotação escolhida", async () => {
+	preparePreview.mockImplementation(async (map) => ({
+		title: map.name,
+		image: "preview.webp",
+		width: 800,
+		height: 500,
+		cell: 40,
+		top: 0,
+		bottom: 500,
+		walls: [],
+		tokens: [],
+	}));
 	const { container } = render(<MapStudio />);
 	const map = screen.getByRole("button", { name: "Mapa interativo" });
 	vi.spyOn(map, "getBoundingClientRect").mockReturnValue({
@@ -78,6 +102,21 @@ it("mostra a peça antes de colocar e repete a posição e rotação escolhidas"
 		angle: 90,
 	});
 	expect(preview.hidden).toBe(true);
+
+	const edited = store.save.mock.lastCall?.[0][0];
+	if (!edited) throw Error("Mapa editado ausente.");
+	expect(preparePreview).not.toHaveBeenCalled();
+	fireEvent.click(screen.getByRole("button", { name: "Prévia 3D" }));
+	const dialog = await screen.findByRole("dialog", { name: "Prévia 3D" });
+	expect(await screen.findByText(`Cena 3D de ${edited.name}`)).toBeTruthy();
+	expect(preparePreview).toHaveBeenCalledExactlyOnceWith(edited);
+	fireEvent.keyDown(dialog, { key: "z", ctrlKey: true });
+	expect(store.save).toHaveBeenCalledTimes(1);
+	fireEvent.keyDown(dialog, { key: "Escape" });
+	await waitFor(() =>
+		expect(screen.queryByRole("dialog", { name: "Prévia 3D" })).toBeNull(),
+	);
+	expect(map.isConnected).toBe(true);
 
 	fireEvent.click(screen.getByRole("button", { name: "Girar 90°" }));
 	fireEvent.pointerUp(map, {

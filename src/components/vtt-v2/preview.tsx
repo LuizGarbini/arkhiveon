@@ -177,6 +177,47 @@ type GuideSession = {
 const StudioAdventureDialog = lazy(() => import("./studio-adventure-dialog"));
 const HarborPreview = lazy(() => import("./harbor-preview"));
 const StudioTable = lazy(() => import("./studio-table"));
+const StudioGeneratedMapPreview = lazy(
+	() => import("./studio-generated-map-preview"),
+);
+
+function EditorMapPreview({ map }: { map: StudioMap }) {
+	const [open, setOpen] = useState(false);
+	return (
+		<Dialog open={open} onOpenChange={setOpen}>
+			<DialogTrigger
+				render={<Button type="button" size="touch" variant="outline" />}
+			>
+				Prévia 3D
+			</DialogTrigger>
+			<DialogContent
+				closeButtonSize="icon-touch"
+				className="max-h-[calc(100dvh-1.5rem)] w-[min(72rem,calc(100%-1.5rem))] max-w-none gap-4 overflow-y-auto p-4 sm:max-w-none sm:p-6"
+			>
+				<div className="min-w-0 pr-12">
+					<DialogTitle className="font-display text-2xl">Prévia 3D</DialogTitle>
+					<DialogDescription className="mt-1 break-words">
+						{map.name}
+					</DialogDescription>
+				</div>
+				<Suspense
+					fallback={
+						<output className="grid min-h-60 place-items-center text-sm text-muted-foreground">
+							Montando a prévia 3D…
+						</output>
+					}
+				>
+					<StudioGeneratedMapPreview
+						map={map}
+						cameraScope={map.id}
+						canvasClassName="h-[clamp(12rem,calc(100dvh-13rem),46rem)]"
+						onReturnToPlan={() => setOpen(false)}
+					/>
+				</Suspense>
+			</DialogContent>
+		</Dialog>
+	);
+}
 
 function prepareTableSession(map: StudioMap, activeMaps: readonly StudioMap[]) {
 	const maps = new Map(activeMaps.map((map) => [map.id, map]));
@@ -1229,7 +1270,11 @@ export function MapStudio() {
 				if (
 					!(event.metaKey || event.ctrlKey) ||
 					!["z", "y"].includes(event.key.toLowerCase()) ||
-					player
+					player ||
+					!(
+						event.target instanceof Node &&
+						event.currentTarget.contains(event.target)
+					)
 				)
 					return;
 				if (
@@ -1678,6 +1723,7 @@ export function MapStudio() {
 							<span>{currentTitle || "Mesa de desenho"}</span>
 						</div>
 						<div className="studio-stage-actions">
+							{!player && !guide && <EditorMapPreview map={map} />}
 							{guide && (
 								<IconAction
 									label="Voltar ao tutorial"

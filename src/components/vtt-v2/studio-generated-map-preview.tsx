@@ -6,6 +6,7 @@ import {
 	DropdownMenuItem,
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { cn } from "@/lib/utils";
 import type { LightLevel } from "@/lib/vtt/vision";
 import { prepareStudioMapTable } from "./studio-map-table";
 import { type StudioMap, tileAt } from "./studio-model";
@@ -18,11 +19,13 @@ export default function StudioGeneratedMapPreview({
 	ambientLight,
 	cameraScope,
 	onReturnToPlan,
+	canvasClassName,
 }: {
 	map: StudioMap;
 	ambientLight?: LightLevel;
 	cameraScope: string;
 	onReturnToPlan: () => void;
+	canvasClassName?: string;
 }) {
 	const camera = useRef<StudioCameraControls>(null);
 	const [topView, setTopView] = useState(false);
@@ -112,7 +115,7 @@ export default function StudioGeneratedMapPreview({
 				cameraScope={cameraScope}
 				cameraRef={camera}
 				cameraMode={topView ? "tactical" : "orbit"}
-				className="h-[clamp(15rem,45dvh,26rem)] w-full"
+				className={cn("h-[clamp(15rem,45dvh,26rem)] w-full", canvasClassName)}
 				scene={scene}
 				cue={null}
 				selected=""
