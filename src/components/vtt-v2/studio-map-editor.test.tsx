@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {
+	act,
 	cleanup,
 	fireEvent,
 	render,
@@ -96,4 +97,89 @@ it("mostra a peça antes de colocar e repete a posição e rotação escolhidas"
 	fireEvent.keyDown(map, { key: "Escape" });
 	expect(map.querySelector("img")).toBeNull();
 	expect(container.querySelector('[data-tool="asset"]')).toBeNull();
+});
+
+it("gera um interior da porta marcada e grava as duas passagens juntas", async () => {
+	render(<MapStudio />);
+	const board = screen.getByRole("button", { name: "Mapa interativo" });
+	vi.spyOn(board, "getBoundingClientRect").mockReturnValue({
+		x: 0,
+		y: 0,
+		top: 0,
+		left: 0,
+		right: 800,
+		bottom: 500,
+		width: 800,
+		height: 500,
+		toJSON: () => ({}),
+	});
+	fireEvent.click(screen.getByRole("button", { name: "Vincular local" }));
+	fireEvent.pointerUp(board, {
+		isPrimary: true,
+		button: 0,
+		clientX: 200,
+		clientY: 250,
+	});
+	expect(
+		await screen.findByRole("dialog", { name: "Vincular local" }),
+	).toBeTruthy();
+	await act(async () =>
+		fireEvent.click(screen.getByRole("combobox", { name: "Mapa de destino" })),
+	);
+	const house = await screen.findByRole("option", {
+		name: "Casa",
+		exact: true,
+	});
+	await act(async () => fireEvent.mouseMove(house));
+	await act(async () => fireEvent.click(house));
+	fireEvent.change(
+		screen.getByRole("textbox", { name: "Nome do interior (opcional)" }),
+		{
+			target: { value: "Casa da boticária" },
+		},
+	);
+	fireEvent.click(
+		screen.getByRole("checkbox", {
+			name: "Mostrar a passagem aos jogadores próximos",
+		}),
+	);
+	expect(store.save).not.toHaveBeenCalled();
+	fireEvent.click(
+		screen.getByRole("button", { name: "Criar interior e entrada" }),
+	);
+
+	await waitFor(() => expect(store.save).toHaveBeenCalledOnce());
+	const [exterior, interior] = store.save.mock.lastCall?.[0] ?? [];
+	if (!exterior || !interior)
+		throw new Error("O exterior e o interior devem ser salvos juntos.");
+	expect(interior.props.length).toBeGreaterThan(0);
+	expect(interior.name).toBe("Casa da boticária");
+	expect(interior.entryPoint).toEqual(interior.token);
+	expect(exterior.doors?.at(-1)).toMatchObject({
+		label: "Entrar: Casa da boticária",
+		target: { mapId: interior.id },
+		point: { x: 0.25, y: 0.5 },
+		playerVisible: true,
+	});
+	expect(interior.doors?.[0]).toMatchObject({
+		label: "Voltar para fora",
+		target: { mapId: exterior.id },
+		point: interior.entryPoint,
+		playerVisible: true,
+	});
+
+	const [enter] = screen.getAllByRole("button", {
+		name: "Entrar: Casa da boticária",
+	});
+	fireEvent.click(enter);
+	const name = screen.getByRole<HTMLInputElement>("textbox", {
+		name: "Nome do mapa",
+	});
+	expect(name.value).toBe(interior.name);
+	const [exit] = screen.getAllByRole("button", { name: "Voltar para fora" });
+	fireEvent.click(exit);
+	expect(
+		screen.getByRole<HTMLInputElement>("textbox", { name: "Nome do mapa" })
+			.value,
+	).toBe(exterior.name);
 });

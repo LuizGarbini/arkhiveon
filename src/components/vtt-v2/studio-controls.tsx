@@ -78,6 +78,10 @@ import {
 	type MapProp,
 	type StudioMap,
 } from "./studio-model";
+import {
+	STUDIO_INTERIORS,
+	type StudioInteriorKind,
+} from "./studio-passage-destination";
 
 export function FinishDialog({
 	open,
@@ -1196,6 +1200,14 @@ export function EffectsDialog({
 	);
 }
 
+const interiorOptions = (
+	Object.keys(STUDIO_INTERIORS) as StudioInteriorKind[]
+).map((kind) => ({
+	kind,
+	value: `interior:${kind}`,
+	label: STUDIO_INTERIORS[kind].label,
+}));
+
 export function DoorDialog({
 	open,
 	guided,
@@ -1204,6 +1216,7 @@ export function DoorDialog({
 	maps,
 	catalogId,
 	onReposition,
+	onGenerate,
 	onSubmit,
 }: {
 	open: boolean;
@@ -1213,6 +1226,11 @@ export function DoorDialog({
 	maps: StudioMap[];
 	catalogId?: string;
 	onReposition?: () => void;
+	onGenerate?: (
+		kind: StudioInteriorKind,
+		name: string,
+		playerVisible: boolean,
+	) => void;
 	onSubmit: (
 		label: string,
 		target: MapDoor["target"],
@@ -1223,7 +1241,11 @@ export function DoorDialog({
 	const destinationTrigger = useRef<HTMLButtonElement>(null);
 	const doorNameId = useId();
 	const visibilityId = useId();
+	const [choice, setChoice] = useState<string>();
+	const generative = !guided && !door && onGenerate ? interiorOptions : [];
+	const generating = generative.some(({ value }) => value === choice);
 	const groups = [
+		{ label: "Gerar interior", items: generative },
 		{
 			label: "Meus mapas",
 			items: maps.map(({ id, name }) => ({ value: `map:${id}`, label: name })),
@@ -1243,7 +1265,13 @@ export function DoorDialog({
 			: `catalog:${target.template}`
 		: undefined;
 	return (
-		<Dialog open={open} onOpenChange={setOpen}>
+		<Dialog
+			open={open}
+			onOpenChange={(next) => {
+				if (!next) setChoice(undefined);
+				setOpen(next);
+			}}
+		>
 			<DialogContent
 				className="studio-door-dialog"
 				data-guide-door={guided || undefined}
@@ -1268,13 +1296,18 @@ export function DoorDialog({
 						const template = MAP_CATALOG.find(
 							({ id }) => value === `catalog:${id}`,
 						);
-						const label =
-							String(data.get("entrada") ?? "").trim() ||
-							destination?.name ||
-							template?.name;
+						const name = String(data.get("entrada") ?? "").trim();
+						const label = name || destination?.name || template?.name;
 						const playerVisible = guided
 							? door?.playerVisible === true
 							: data.has("playerVisible");
+						const interior = generative.find((item) => item.value === value);
+						if (interior && onGenerate) {
+							onGenerate(interior.kind, name, playerVisible);
+							setChoice(undefined);
+							return;
+						}
+						setChoice(undefined);
 						if (label && destination)
 							onSubmit(label, { mapId: destination.id }, playerVisible);
 						else if (label && template)
@@ -1282,21 +1315,28 @@ export function DoorDialog({
 					}}
 				>
 					<label htmlFor={doorNameId} className="studio-door-field">
-						Nome da entrada (opcional)
+						{generating
+							? "Nome do interior (opcional)"
+							: "Nome da entrada (opcional)"}
 						<Input
 							className="min-h-11"
 							name="entrada"
 							id={doorNameId}
 							maxLength={80}
 							defaultValue={door?.label}
-							placeholder="Ex.: Porta da frente"
+							placeholder={
+								generating ? "Ex.: Casa da boticária" : "Ex.: Porta da frente"
+							}
 						/>
 					</label>
 					<div className="studio-door-field">
 						<span id={destinationLabelId}>Mapa de destino</span>
 						<SelectRoot
 							name="destino"
-							defaultValue={initialDestination}
+							value={choice ?? initialDestination ?? null}
+							onValueChange={(value: string | null) =>
+								setChoice(value ?? undefined)
+							}
 							required
 							items={destinations}
 						>
@@ -1333,6 +1373,12 @@ export function DoorDialog({
 							</SelectContent>
 						</SelectRoot>
 					</div>
+					{generating && (
+						<p className="text-sm text-muted-foreground">
+							O interior vem mobiliado e com uma passagem de volta para este
+							mapa.
+						</p>
+					)}
 					{!guided && (
 						<label
 							id={`${visibilityId}-label`}
@@ -1361,7 +1407,11 @@ export function DoorDialog({
 							</Button>
 						)}
 						<Button type="submit" size="touch" data-guide-confirm>
-							{door ? "Salvar acesso" : "Criar entrada"}
+							{door
+								? "Salvar acesso"
+								: generating
+									? "Criar interior e entrada"
+									: "Criar entrada"}
 						</Button>
 					</div>
 				</form>

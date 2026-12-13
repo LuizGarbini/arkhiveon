@@ -111,7 +111,10 @@ import {
 	tileAt,
 	validStudioEntry,
 } from "./studio-model";
-import { resolveStudioPassage } from "./studio-passage-destination";
+import {
+	createStudioInterior,
+	resolveStudioPassage,
+} from "./studio-passage-destination";
 import {
 	positionStudioPassage,
 	studioPassagesWithProp,
@@ -547,11 +550,11 @@ export function MapStudio() {
 			});
 	}
 
-	function change(next: StudioMap) {
+	function change(next: StudioMap, related: StudioMap[] = []) {
 		setHistory((last) => [...last.slice(-49), map]);
 		setNextHistory([]);
 		setMap(next);
-		persist(next);
+		persist(next, related);
 	}
 
 	function goHistory(redo = false) {
@@ -2208,6 +2211,29 @@ export function MapStudio() {
 				}
 				maps={activeMaps.filter(({ id }) => id !== map.id)}
 				catalogId={map.catalogId}
+				onGenerate={(kind, name, playerVisible) => {
+					if (!doorPoint) return;
+					const interior = createStudioInterior(map, kind, name, playerVisible);
+					change(
+						{
+							...map,
+							doors: [
+								...(map.doors ?? []),
+								{
+									id: crypto.randomUUID(),
+									label: `Entrar: ${interior.name}`,
+									point: doorPoint,
+									target: { mapId: interior.id },
+									playerVisible,
+								},
+							],
+						},
+						[interior],
+					);
+					setDoorPoint(null);
+					chooseTool(selectTool);
+					setNotice("Interior criado. Abra a entrada para editá-lo.");
+				}}
 				onSubmit={(label, target, playerVisible) => {
 					if (editingDoor) {
 						change({

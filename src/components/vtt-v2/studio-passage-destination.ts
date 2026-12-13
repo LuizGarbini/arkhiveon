@@ -1,5 +1,41 @@
 import { createCatalogMap, MAP_CATALOG } from "./map-catalog";
-import type { MapDoor, StudioMap } from "./studio-model";
+import { createHouseDraft } from "./studio-house";
+import { createInnDraft } from "./studio-inn";
+import { type MapDoor, type StudioMap, validStudioEntry } from "./studio-model";
+import { createTempleDraft } from "./studio-temple";
+
+export const STUDIO_INTERIORS = {
+	house: { label: "Casa", build: createHouseDraft },
+	inn: { label: "Estalagem", build: createInnDraft },
+	temple: { label: "Templo", build: createTempleDraft },
+} as const;
+export type StudioInteriorKind = keyof typeof STUDIO_INTERIORS;
+
+export function createStudioInterior(
+	source: StudioMap,
+	kind: StudioInteriorKind,
+	name: string,
+	playerVisible: boolean,
+): StudioMap {
+	const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+	const draft = STUDIO_INTERIORS[kind].build(4, seed);
+	return {
+		...draft,
+		id: crypto.randomUUID(),
+		name: name.trim() || draft.name,
+		locationGroup: source.locationGroup ?? source.id,
+		...(validStudioEntry(draft, draft.token) && { entryPoint: draft.token }),
+		doors: [
+			{
+				id: crypto.randomUUID(),
+				label: "Voltar para fora",
+				point: draft.token,
+				target: { mapId: source.id },
+				playerVisible,
+			},
+		],
+	};
+}
 
 export function resolveStudioPassage(
 	map: StudioMap,
