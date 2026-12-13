@@ -104,6 +104,7 @@ export function mountStudioFog(
 
 	resize();
 	return {
+		maskTexture: texture,
 		resize,
 		update(fog: StudioFog) {
 			if (fog.paths !== lastPaths) {

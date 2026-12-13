@@ -403,6 +403,7 @@ function mountBoard(
 		key.position,
 		Boolean(environment),
 	);
+	windowLight?.setGraphics(graphics.floorRelief);
 	const sceneLights = mountStudioSceneLights(
 		scene,
 		project,
@@ -1325,6 +1326,7 @@ function mountBoard(
 				fog?.dispose();
 				fog = null;
 			}
+			windowLight?.setFogMask(fog?.maskTexture ?? null);
 		}
 		const nextTactical = state.cameraMode === "tactical";
 		const tacticalChanged = nextTactical !== tactical;
@@ -2263,6 +2265,7 @@ function mountBoard(
 			adaptiveResolution.reset();
 			applyFloorRelief();
 			cryptFloor?.setGraphics(next.floorRelief);
+			windowLight?.setGraphics(next.floorRelief);
 			if (key.shadow.mapSize.x !== next.shadowSize) {
 				key.shadow.mapSize.setScalar(next.shadowSize);
 				key.shadow.map?.dispose();

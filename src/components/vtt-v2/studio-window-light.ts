@@ -4,9 +4,11 @@ import { blockingWalls, type VTTWall, type WallPoint } from "@/lib/vtt/walls";
 import type { StudioLightBounds } from "./studio-light-pool";
 
 const samples = 8;
+// Above the slab tops (0.03264) and below the tactical grid (0.04).
+const projectionHeight = 0.036;
 const edges = [0, 1, 2, 0, 2, 3] as const;
 
-export function studioWindowLightFloor(
+function windowLightRays(
 	window: VTTWall,
 	blockers: readonly VTTWall[],
 	direction: WallPoint,
@@ -20,7 +22,7 @@ export function studioWindowLightFloor(
 		return [];
 	const first = 0.105;
 	const span = 1 - first * 2;
-	const rays = Array.from({ length: samples + 1 }, (_, index) => {
+	return Array.from({ length: samples + 1 }, (_, index) => {
 		const across = index / samples;
 		const x = window.x1 + dx * (first + span * across);
 		const y = window.y1 + dy * (first + span * across);
@@ -37,13 +39,31 @@ export function studioWindowLightFloor(
 				v: (distance - near) / (far - near),
 			};
 		}
-		return { start: at(Math.min(near, end)), end: at(end) };
+		return {
+			source: at(0),
+			start: at(Math.min(near, end)),
+			end: at(end),
+			distance: end,
+		};
 	});
+}
+
+function strips<T>(rays: readonly { start: T; end: T }[]) {
 	return rays.slice(1).flatMap((next, index) => {
 		const previous = rays[index];
 		const quad = [previous.start, next.start, next.end, previous.end];
 		return edges.map((corner) => quad[corner]);
 	});
+}
+
+export function studioWindowLightFloor(
+	window: VTTWall,
+	blockers: readonly VTTWall[],
+	direction: WallPoint,
+	near: number,
+	far: number,
+) {
+	return strips(windowLightRays(window, blockers, direction, near, far));
 }
 
 export function mountStudioWindowLight(
@@ -67,6 +87,9 @@ export function mountStudioWindowLight(
 	const material = new THREE.ShaderMaterial({
 		uniforms: {
 			floorMap: { value: null as THREE.Texture | null },
+			fogMask: { value: null as THREE.Texture | null },
+			clipFog: { value: false },
+			lightShafts: { value: true },
 			clipFloor: { value: false },
 			floorTransform: { value: new THREE.Matrix3() },
 			color: { value: new THREE.Color() },
@@ -75,32 +98,46 @@ export function mountStudioWindowLight(
 		},
 		vertexShader: `
 			attribute vec2 floorUv;
+			attribute float shaft;
 			varying vec2 artwork;
 			varying vec2 pane;
+			varying float inAir;
 			void main() {
 				artwork = floorUv;
 				pane = uv;
+				inAir = shaft;
 				gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 			}
 		`,
 		fragmentShader: `
 			uniform sampler2D floorMap;
 			uniform bool clipFloor;
+			uniform sampler2D fogMask;
+			uniform bool clipFog;
+			uniform bool lightShafts;
 			uniform mat3 floorTransform;
 			uniform vec3 color;
 			uniform float strength;
 			uniform float opening;
 			varying vec2 artwork;
 			varying vec2 pane;
+			varying float inAir;
 			void main() {
 				if (any(lessThan(artwork, vec2(0.0))) || any(greaterThan(artwork, vec2(1.0)))) discard;
 				if (clipFloor && texture2D(floorMap, (floorTransform * vec3(artwork, 1.0)).xy).a < 0.5) discard;
+				bool airborne = inAir > 0.5;
+				if (airborne && !lightShafts) discard;
+				float reveal = 1.0;
+				if (clipFog) reveal = 1.0 - texture2D(fogMask, vec2(artwork.x, 1.0 - artwork.y)).a;
+				if (reveal < 0.01) discard;
 				float width = opening * 0.52;
 				float edge = 1.0 - smoothstep(max(0.0, width - 0.1), width, abs(pane.x - 0.5));
 				float crossbar = 0.44 + 0.56 * smoothstep(0.025, 0.064, abs(pane.y - 0.48));
 				float top = smoothstep(0.0, 0.16, pane.y);
 				float bottom = 1.0 - smoothstep(0.78, 1.0, pane.y);
-				gl_FragColor = vec4(color, edge * top * bottom * crossbar * strength);
+				float beam = 0.19 * smoothstep(0.0, 0.12, pane.y) * (1.0 - smoothstep(0.2, 1.0, pane.y));
+				float intensity = airborne ? beam : top * bottom * crossbar;
+				gl_FragColor = vec4(color, edge * intensity * strength * reveal);
 				#include <colorspace_fragment>
 			}
 		`,
@@ -132,31 +169,56 @@ export function mountStudioWindowLight(
 			texture.updateMatrix();
 			material.uniforms.floorTransform.value.copy(texture.matrix);
 		},
+		setFogMask(texture: THREE.Texture | null) {
+			material.uniforms.fogMask.value = texture;
+			material.uniforms.clipFog.value = texture !== null;
+		},
+		setGraphics(lightShafts: boolean) {
+			material.uniforms.lightShafts.value = lightShafts;
+		},
 		updateWalls(walls: readonly VTTWall[]) {
 			for (const patch of patches.values()) remove(patch);
 			patches.clear();
 			const blockers = blockingWalls(walls);
 			for (const window of walls) {
 				if (!windows.has(window.id)) continue;
-				const vertices = studioWindowLightFloor(
-					window,
-					blockers,
-					direction,
-					near,
-					far,
-				);
-				if (!vertices.length) continue;
-				const positions = [];
-				const paneUv = [];
-				const floorUv = [];
-				for (const { point, u, v } of vertices) {
+				const rays = windowLightRays(window, blockers, direction, near, far);
+				if (!rays.length) continue;
+				const positions: number[] = [];
+				const paneUv: number[] = [];
+				const floorUv: number[] = [];
+				const shaft: number[] = [];
+				function append(
+					point: WallPoint,
+					y: number,
+					u: number,
+					v: number,
+					inAir: boolean,
+				) {
 					const xyz = project(point);
-					positions.push(xyz.x, 0.018, xyz.z);
+					positions.push(xyz.x, y, xyz.z);
 					paneUv.push(u, v);
 					floorUv.push(
 						point.x / bounds.width,
 						1 - (point.y - bounds.top) / (bounds.bottom - bounds.top),
 					);
+					shaft.push(inAir ? 1 : 0);
+				}
+				for (const { point, u, v } of strips(rays))
+					append(point, projectionHeight, u, v, false);
+				const airborne = strips(
+					rays.map(({ source, end, distance }) => ({
+						start: { ...source, fraction: 0 },
+						end: { ...end, fraction: distance / far },
+					})),
+				);
+				for (const { point, u, fraction } of airborne) {
+					const y = THREE.MathUtils.lerp(
+						height * 0.69,
+						projectionHeight,
+						fraction,
+					);
+					append(point, y, u, fraction, true);
 				}
 				const geometry = new THREE.BufferGeometry()
 					.setAttribute(
@@ -164,10 +226,8 @@ export function mountStudioWindowLight(
 						new THREE.Float32BufferAttribute(positions, 3),
 					)
 					.setAttribute("uv", new THREE.Float32BufferAttribute(paneUv, 2))
-					.setAttribute(
-						"floorUv",
-						new THREE.Float32BufferAttribute(floorUv, 2),
-					);
+					.setAttribute("floorUv", new THREE.Float32BufferAttribute(floorUv, 2))
+					.setAttribute("shaft", new THREE.Float32BufferAttribute(shaft, 1));
 				const patch = new THREE.Mesh(geometry, material);
 				patch.visible = false;
 				patch.onBeforeRender = () => {

@@ -1,4 +1,4 @@
-import { Group, Scene, Texture, Vector3 } from "three";
+import { Group, Mesh, Scene, ShaderMaterial, Texture, Vector3 } from "three";
 import { expect, it } from "vitest";
 import { blockingWalls, type VTTWall, type WallPoint } from "@/lib/vtt/walls";
 import {
@@ -80,4 +80,57 @@ it("acende só com piso carregado e folha aberta e apaga em escuridão", () => {
 	fixtures.dispose();
 	expect(scene.children).toHaveLength(0);
 	texture.dispose();
+});
+
+it("projeta o feixe acima do relevo em uma única malha, recortado pela barreira e pela névoa", () => {
+	const scene = new Scene();
+	const fixtures = mountStudioWindowLight(
+		scene,
+		new Map([[window.id, [new Group(), new Group()] as const]]),
+		({ x, y }: WallPoint) => new Vector3(x - 5, 0, y - 7),
+		{ width: 10, top: 2, bottom: 12 },
+		1,
+		1,
+		new Vector3(0, 16, -8),
+		true,
+	);
+	if (!fixtures) throw Error("Janela sem feixe.");
+	fixtures.updateWalls([window, divider]);
+	const root = scene.getObjectByName("studio-light-through-windows");
+	const patch = root?.children[0];
+	if (!(patch instanceof Mesh) || !(patch.material instanceof ShaderMaterial))
+		throw Error("Malha da janela ausente.");
+	expect(root?.children).toHaveLength(1);
+	const positions = patch.geometry.getAttribute("position");
+	const shafts = patch.geometry.getAttribute("shaft");
+	const floorUv = patch.geometry.getAttribute("floorUv");
+	for (let i = 0; i < positions.count; i++) {
+		// The fog renderer samples world.xz / worldSize + 0.5, including cropped maps.
+		expect(floorUv.getX(i)).toBeCloseTo(positions.getX(i) / 10 + 0.5);
+		expect(1 - floorUv.getY(i)).toBeCloseTo(positions.getZ(i) / 10 + 0.5);
+	}
+	const points = Array.from({ length: positions.count }, (_, i) => ({
+		y: positions.getY(i),
+		z: positions.getZ(i),
+		airborne: shafts.getX(i) === 1,
+	}));
+	const floor = points.filter(({ airborne }) => !airborne);
+	const beam = points.filter(({ airborne }) => airborne);
+	expect(floor.every(({ y }) => y > 0.03264 && y < 0.04)).toBe(true);
+	expect(Math.max(...beam.map(({ y }) => y))).toBeGreaterThan(1);
+	expect(Math.max(...points.map(({ z }) => z))).toBe(-1);
+	expect(
+		Math.min(...beam.filter(({ z }) => z === -1).map(({ y }) => y)),
+	).toBeGreaterThan(0.036);
+
+	const mask = new Texture();
+	fixtures.setFogMask(mask);
+	expect(patch.material.uniforms.fogMask.value).toBe(mask);
+	expect(patch.material.uniforms.clipFog.value).toBe(true);
+	fixtures.setGraphics(false);
+	expect(patch.material.uniforms.lightShafts.value).toBe(false);
+	fixtures.setFogMask(null);
+	expect(patch.material.uniforms.clipFog.value).toBe(false);
+	mask.dispose();
+	fixtures.dispose();
 });
