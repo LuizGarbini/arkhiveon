@@ -88,6 +88,31 @@ export function studioFurnitureObstacles(
 	});
 }
 
+export function studioFurnitureOccupiesSquare(
+	obstacles: readonly StudioFurnitureObstacle[],
+	point: WallPoint,
+	half: number,
+) {
+	return obstacles.some((obstacle) => {
+		const { cos, sin, halfWidth, halfDepth, horizontalReach, verticalReach } =
+			obstacle;
+		const dx = point.x - obstacle.x;
+		const dy = point.y - obstacle.y;
+		if (
+			Math.abs(dx) >= horizontalReach + half ||
+			Math.abs(dy) >= verticalReach + half
+		)
+			return false;
+
+		// Teste também nos dois eixos do móvel para usar seu contorno rotacionado.
+		const projectedHalf = half * (Math.abs(cos) + Math.abs(sin));
+		return (
+			Math.abs(cos * dx + sin * dy) < halfWidth + projectedHalf &&
+			Math.abs(-sin * dx + cos * dy) < halfDepth + projectedHalf
+		);
+	});
+}
+
 function interval(
 	start: number,
 	end: number,

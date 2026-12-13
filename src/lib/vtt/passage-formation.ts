@@ -1,5 +1,10 @@
 import { snapToGrid } from "./grid-math";
 import { hasLineOfSight, segmentsIntersect } from "./line-of-sight";
+import { projectStudioFurniture } from "./studio-furniture";
+import {
+	studioFurnitureObstacles,
+	studioFurnitureOccupiesSquare,
+} from "./studio-furniture-obstacles";
 import type { VTTScene, VTTToken } from "./types";
 import { movementBlockingWalls, type VTTWall, type WallPoint } from "./walls";
 
@@ -16,6 +21,7 @@ type PassageScene = Pick<
 	| "gridSize"
 	| "gridOffsetX"
 	| "gridOffsetY"
+	| "studioFurniture"
 >;
 
 function passagePlanner(
@@ -31,6 +37,9 @@ function passagePlanner(
 	const entry = { x: arrival.x * width, y: arrival.y * height };
 	const offset = { x: scene.gridOffsetX, y: scene.gridOffsetY };
 	const blockers = movementBlockingWalls(walls);
+	const furniture = studioFurnitureObstacles(
+		projectStudioFurniture(scene.studioFurniture ?? [], width, height),
+	);
 	const hex = scene.gridType === "hex_flat" || scene.gridType === "hex_pointy";
 	const radius = hex ? 16 : 8;
 	const step = hex ? cell / 2 : cell;
@@ -65,6 +74,9 @@ function passagePlanner(
 				);
 			})
 		)
+			return false;
+
+		if (studioFurnitureOccupiesSquare(furniture, point, half - 0.02))
 			return false;
 
 		const left = point.x - half + 0.02;
