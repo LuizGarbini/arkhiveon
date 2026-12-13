@@ -19,7 +19,14 @@ import {
 	Waves,
 	Wind,
 } from "lucide-react";
-import { useDeferredValue, useId, useMemo, useRef, useState } from "react";
+import {
+	useDeferredValue,
+	useId,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -533,17 +540,10 @@ function CatalogCover({ entry }: { entry: (typeof MAP_CATALOG)[number] }) {
 	);
 }
 
-const ALL_COLLECTIONS = "all";
-const collections: {
-	value: AssetCollection | typeof ALL_COLLECTIONS;
-	label: string;
-}[] = [
-	{ value: ALL_COLLECTIONS, label: "Todas as coleções" },
-	...ASSET_COLLECTIONS.map((collection) => ({
-		value: collection,
-		label: collection,
-	})),
-];
+const assetGroups = ASSET_COLLECTIONS.map((name) => ({
+	name,
+	assets: ASSETS.filter((asset) => asset.collection === name),
+}));
 const ASSET_PAGE_SIZE = 24;
 
 export function AssetLibrary({
@@ -555,22 +555,67 @@ export function AssetLibrary({
 	picked: string | null;
 	guided?: boolean;
 }) {
-	const [filter, setFilter] = useState<
-		AssetCollection | typeof ALL_COLLECTIONS
-	>(ALL_COLLECTIONS);
+	const titleId = useId();
+	const titleRef = useRef<HTMLHeadingElement>(null);
+	const focusTitle = useRef(false);
+	const [collection, setCollection] = useState<AssetCollection>();
 	const [query, setQuery] = useState("");
 	const [limit, setLimit] = useState(ASSET_PAGE_SIZE);
 	const search = searchText(useDeferredValue(query).trim());
-	const results = ASSETS.filter(
-		(asset) =>
-			(filter === ALL_COLLECTIONS || asset.collection === filter) &&
-			searchText(`${asset.name} ${asset.collection}`).includes(search),
+	const groups = useMemo(
+		() =>
+			assetGroups
+				.filter(({ name }) => !collection || collection === name)
+				.map(({ name, assets }) => ({
+					name,
+					assets: assets.filter((asset) =>
+						searchText(`${asset.name} ${name}`).includes(search),
+					),
+				}))
+				.filter(({ assets }) => assets.length > 0),
+		[collection, search],
+	);
+	const resultCount = groups.reduce(
+		(count, { assets }) => count + assets.length,
+		0,
+	);
+	const showCollections = !collection && !search && !guided;
+	const visibleAssets = new Set(
+		groups
+			.flatMap(({ assets }) => assets)
+			.slice(0, limit)
+			.map(({ id }) => id),
 	);
 
+	useLayoutEffect(() => {
+		if (!focusTitle.current) return;
+		focusTitle.current = false;
+		titleRef.current?.focus();
+	});
+
+	function openCollection(next?: AssetCollection) {
+		focusTitle.current = true;
+		setCollection(next);
+		setLimit(ASSET_PAGE_SIZE);
+	}
+
 	return (
-		<section className="studio-shelf" aria-label="Biblioteca de objetos">
+		<section className="studio-shelf" aria-labelledby={titleId}>
+			{collection && (
+				<Button
+					type="button"
+					size="touch"
+					variant="ghost"
+					className="-ml-2 px-2"
+					onClick={() => openCollection()}
+				>
+					Voltar às coleções
+				</Button>
+			)}
 			<div className="studio-inspector-title">
-				<Box size={18} /> <h3>Objetos prontos</h3>
+				<h3 id={titleId} ref={titleRef} tabIndex={-1}>
+					{collection ?? "Coleções de objetos"}
+				</h3>
 			</div>
 			<div className="studio-asset-filters">
 				<div className="studio-catalog-search">
@@ -580,9 +625,11 @@ export function AssetLibrary({
 						type="search"
 						aria-label="Buscar objetos"
 						data-guide-highlight={
-							guided && !results.length ? "control" : undefined
+							guided && !resultCount ? "control" : undefined
 						}
-						placeholder="Busque um objeto…"
+						placeholder={
+							collection ? `Buscar em ${collection}` : "Busque um objeto…"
+						}
 						value={query}
 						onChange={(event) => {
 							setQuery(event.target.value);
@@ -590,67 +637,112 @@ export function AssetLibrary({
 						}}
 					/>
 				</div>
-				<SelectRoot<AssetCollection | typeof ALL_COLLECTIONS>
-					items={collections}
-					value={filter}
-					onValueChange={(next) => {
-						if (next) setFilter(next);
-						setLimit(ASSET_PAGE_SIZE);
-					}}
-				>
-					<SelectTrigger aria-label="Coleção de objetos" className="min-h-11">
-						<SelectValue />
-					</SelectTrigger>
-					<SelectContent>
-						{collections.map(({ value, label }) => (
-							<SelectItem key={value} value={value}>
-								{label}
-							</SelectItem>
-						))}
-					</SelectContent>
-				</SelectRoot>
 			</div>
-			<output className="studio-asset-result">
-				{results.length} {results.length === 1 ? "objeto" : "objetos"}
-			</output>
-			{results.length > 0 ? (
-				<div className="studio-asset-grid">
-					{results.slice(0, limit).map((asset, index) => (
-						<button
-							type="button"
-							key={asset.id}
-							aria-pressed={picked === asset.id}
-							data-guide-highlight={
-								guided && index === 0 ? "control" : undefined
-							}
-							data-guide-cue="Escolha uma peça da biblioteca. Você também pode buscar ou trocar de coleção."
-							onClick={() => onPick(asset)}
-							className="studio-asset"
-						>
-							<img
-								className="studio-asset-image"
-								src={objectArt(asset.id)}
-								alt=""
-								loading="lazy"
-								decoding="async"
-							/>
-							<span>{asset.name}</span>
-						</button>
+			{showCollections ? (
+				<ul className="grid min-w-0 gap-2">
+					{assetGroups.map(({ name, assets }) => (
+						<li key={name}>
+							<button
+								type="button"
+								aria-label={`Abrir coleção ${name}, ${assets.length} objetos`}
+								className="flex min-h-14 w-full min-w-0 items-center justify-between gap-2 rounded-lg border border-border/70 bg-card px-3 py-2 text-left text-foreground transition-colors duration-150 select-none focus-visible:ring-2 focus-visible:ring-primary [@media(hover:hover)]:hover:border-primary/60 active:scale-[0.98]"
+								onClick={() => openCollection(name)}
+							>
+								<span className="grid min-w-0 gap-0.5">
+									<span className="break-words text-sm font-medium">
+										{name}
+									</span>
+									<span className="text-xs text-muted-foreground tabular-nums">
+										{assets.length} objetos
+									</span>
+								</span>
+								<span aria-hidden className="flex shrink-0 items-center gap-1">
+									{assets.slice(0, 2).map(({ id }) => (
+										<img
+											key={id}
+											src={objectArt(id)}
+											alt=""
+											loading="lazy"
+											decoding="async"
+											className="pointer-events-none h-10 w-9 object-contain"
+										/>
+									))}
+								</span>
+							</button>
+						</li>
 					))}
-				</div>
+				</ul>
 			) : (
-				<p className="studio-catalog-empty">Nenhum objeto encontrado.</p>
-			)}
-			{results.length > limit && (
-				<Button
-					type="button"
-					size="touch"
-					variant="outline"
-					className="w-full"
-					onClick={() => setLimit(limit + ASSET_PAGE_SIZE)}
-				>
-					Mostrar mais objetos
-				</Button>
+				<>
+					<output className="studio-asset-result">
+						{resultCount} {resultCount === 1 ? "objeto" : "objetos"}
+					</output>
+					{groups.map(({ name, assets }) => {
+						const visible = assets.filter(({ id }) => visibleAssets.has(id));
+						if (!visible.length) return null;
+						const groupTitle = `${titleId}-${assetGroups.findIndex((group) => group.name === name)}`;
+						return (
+							<section
+								key={name}
+								aria-labelledby={collection ? titleId : groupTitle}
+								className="mb-3"
+							>
+								{!collection && (
+									<h4
+										id={groupTitle}
+										className="mb-1.5 text-xs font-medium text-muted-foreground"
+									>
+										{name}
+									</h4>
+								)}
+								<div className="studio-asset-grid">
+									{visible.map((asset) => (
+										<button
+											type="button"
+											key={asset.id}
+											aria-pressed={picked === asset.id}
+											data-guide-highlight={
+												guided && asset.id === groups[0]?.assets[0]?.id
+													? "control"
+													: undefined
+											}
+											data-guide-cue="Escolha uma peça da biblioteca. Você também pode buscar por nome ou coleção."
+											onClick={() => onPick(asset)}
+											className="studio-asset focus-visible:ring-2 focus-visible:ring-primary"
+										>
+											<img
+												className="studio-asset-image"
+												src={objectArt(asset.id)}
+												alt=""
+												loading="lazy"
+												decoding="async"
+											/>
+											<span>{asset.name}</span>
+										</button>
+									))}
+								</div>
+							</section>
+						);
+					})}
+					{!resultCount && (
+						<p className="studio-catalog-empty">
+							{collection
+								? "Nenhum objeto encontrado nesta coleção."
+								: "Nenhum objeto encontrado."}
+						</p>
+					)}
+					{resultCount > limit && (
+						<Button
+							type="button"
+							size="touch"
+							variant="outline"
+							className="w-full"
+							onClick={() => setLimit((current) => current + ASSET_PAGE_SIZE)}
+						>
+							Mostrar mais objetos
+						</Button>
+					)}
+				</>
 			)}
 		</section>
 	);
