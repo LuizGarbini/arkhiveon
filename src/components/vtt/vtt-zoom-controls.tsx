@@ -16,6 +16,7 @@ export function VTTZoomControls({
 		active: boolean;
 		previewing?: boolean;
 		attackViewAvailable?: boolean;
+		cameraPings?: { follow: boolean; onChange: (follow: boolean) => void };
 		mode: StudioCameraMode;
 		onToggleAngle: () => void;
 		lowWalls: boolean;
@@ -198,7 +199,9 @@ export function VTTZoomControls({
 							<span className="hidden sm:inline">Paredes baixas</span>
 						</Button>
 					)}
-					{view3D?.active && <VTTGraphicsMenu />}
+					{view3D?.active && (
+						<VTTGraphicsMenu cameraPings={view3D.cameraPings} />
+					)}
 					{view3D && (
 						<Button
 							type="button"

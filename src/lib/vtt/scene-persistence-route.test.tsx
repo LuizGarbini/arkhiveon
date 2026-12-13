@@ -842,25 +842,38 @@ it("aplica o ping do mestre conforme o enquadramento 3D do jogador", async () =>
 		mock.camera.pointOnScreen.mockReturnValue(true);
 		act(() => receive("visible", "attention"));
 		expect(mock.camera.pointOnScreen).toHaveBeenCalled();
-		expect(mock.camera.center).not.toHaveBeenCalled();
+		expect(mock.camera.focus).not.toHaveBeenCalled();
 
 		now.mockReturnValue(10_200);
 		mock.camera.pointOnScreen.mockReturnValue(false);
 		act(() => receive("offscreen", "attention"));
-		expect(mock.camera.center).toHaveBeenCalledOnce();
+		expect(mock.camera.focus).toHaveBeenCalledOnce();
 
 		now.mockReturnValue(10_400);
 		mock.camera.pointOnScreen.mockReturnValue(true);
 		act(() => receive("everyone", "focus"));
-		expect(mock.camera.center.mock.calls).toEqual([
+		expect(mock.camera.focus.mock.calls).toEqual([
 			[{ x: 140, y: 210 }],
 			[{ x: 140, y: 210 }],
 		]);
+		fireEvent.click(screen.getByRole("button", { name: "Opções da vista 3D" }));
+		const follow = await screen.findByRole("menuitemcheckbox", {
+			name: "Seguir pings do mestre",
+		});
+		expect(follow.getAttribute("aria-checked")).toBe("true");
+		fireEvent.click(follow);
+		expect(
+			localStorage.getItem(`arkhiveon:vtt:camera-pings:${mock.user.id}`),
+		).toBe("off");
+		now.mockReturnValue(10_600);
+		act(() => receive("retained", "focus"));
+		expect(mock.camera.focus).toHaveBeenCalledTimes(2);
 		expect(useVTTStore.getState().viewport).toBe(viewport);
 		expect(useVTTStore.getState().activePings.map(({ id }) => id)).toEqual([
 			"visible",
 			"offscreen",
 			"everyone",
+			"retained",
 		]);
 	} finally {
 		now.mockRestore();

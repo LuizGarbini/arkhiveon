@@ -72,7 +72,7 @@ export const PING_KINDS: readonly PingKindInfo[] = [
 	{
 		id: "focus",
 		label: "Todos aqui",
-		hint: "Leva a câmera de todos até este ponto",
+		hint: "Enquadra o ponto para quem acompanha os pings do mestre",
 		gmOnly: true,
 		ttlMs: 4000,
 	},

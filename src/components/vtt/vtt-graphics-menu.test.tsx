@@ -12,7 +12,7 @@ afterEach(() => {
 
 it("abre o menu, aplica o perfil escolhido e guarda a preferência no navegador", async () => {
 	render(<VTTGraphicsMenu />);
-	const trigger = screen.getByRole("button", { name: "Qualidade gráfica 3D" });
+	const trigger = screen.getByRole("button", { name: "Opções da vista 3D" });
 	fireEvent.click(trigger);
 	const light = await screen.findByRole("menuitemradio", { name: "Leve" });
 	fireEvent.click(light);

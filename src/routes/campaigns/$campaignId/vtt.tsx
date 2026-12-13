@@ -275,6 +275,22 @@ function VTTSession() {
 			// A escolha ainda vale para a sessão atual.
 		}
 	}
+	const cameraPingsKey = `arkhiveon:vtt:camera-pings:${user?.id ?? "signed-out"}`;
+	const [followCameraPings, setFollowCameraPings] = useState(() => {
+		try {
+			return globalThis.localStorage?.getItem(cameraPingsKey) !== "off";
+		} catch {
+			return true;
+		}
+	});
+	function chooseCameraPings(follow: boolean) {
+		setFollowCameraPings(follow);
+		try {
+			globalThis.localStorage?.setItem(cameraPingsKey, follow ? "on" : "off");
+		} catch {
+			// A escolha continua valendo na sessão atual.
+		}
+	}
 	const [playerPreviewSceneId, setPlayerPreviewSceneId] = useState<
 		string | null
 	>(null);
@@ -1147,12 +1163,13 @@ function VTTSession() {
 		| null
 	>(null);
 	pullCameraRef.current = (world, notice) => {
+		if (camera3D.current && !followCameraPings) return;
 		if (cameraAnimationRef.current !== null) {
 			cancelAnimationFrame(cameraAnimationRef.current);
 			cameraAnimationRef.current = null;
 		}
 		if (camera3D.current) {
-			camera3D.current.center(world);
+			camera3D.current.focus(world);
 		} else {
 			const from = useVTTStore.getState().viewport;
 			const screen = readPullScreen();
@@ -1190,7 +1207,7 @@ function VTTSession() {
 					}
 				: {
 						title: "O mestre levou a câmera",
-						description: "Todos estão olhando para o mesmo ponto do mapa.",
+						description: "Sua câmera foi até o ponto marcado no mapa.",
 					},
 		);
 	};
@@ -3213,6 +3230,12 @@ function VTTSession() {
 									},
 									camera: camera3D,
 									attackViewAvailable,
+									cameraPings: previewPlayer
+										? undefined
+										: {
+												follow: followCameraPings,
+												onChange: chooseCameraPings,
+											},
 									onToggle: () => {
 										if (show3D) {
 											returnToPlan();
