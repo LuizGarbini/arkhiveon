@@ -14,6 +14,7 @@ import {
 import { simulateDiceInWorker } from "./studio-dice-worker-client";
 
 const RESULT_HOLD_MS = 2200;
+const RETURN_RESULT_HOLD_MS = 4000;
 const QUEUED_RESULT_HOLD_MS = 900;
 const QUEUED_PREPARATION_MS = 1100;
 const QUEUED_ROLL_MS = 1450;
@@ -308,6 +309,7 @@ export default function StudioDiceTray({
 	viewportControls = false,
 	waiting = 0,
 	secret = false,
+	resultOnly = false,
 }: {
 	dice: TrayDie[];
 	total: number;
@@ -318,6 +320,7 @@ export default function StudioDiceTray({
 	viewportControls?: boolean;
 	waiting?: number;
 	secret?: boolean;
+	resultOnly?: boolean;
 }) {
 	const host = useRef<HTMLDivElement>(null);
 	const showResult = useRef<(() => void) | null>(null);
@@ -346,9 +349,10 @@ export default function StudioDiceTray({
 			if (tray) tray.settle();
 			else finish();
 		};
-		const motion = dice.length
-			? matchMedia("(prefers-reduced-motion: reduce)")
-			: null;
+		const motion =
+			dice.length && !resultOnly
+				? matchMedia("(prefers-reduced-motion: reduce)")
+				: null;
 		function reduceMotion(event: MediaQueryListEvent) {
 			if (!event.matches) return;
 			tray?.dispose();
@@ -387,12 +391,13 @@ export default function StudioDiceTray({
 			motion?.removeEventListener?.("change", reduceMotion);
 			tray?.dispose();
 		};
-	}, [dice, seed, onSettle]);
+	}, [dice, seed, onSettle, resultOnly]);
 
 	const hasWaiting = waiting > 0;
 	useEffect(() => {
 		if (phase === "result") {
-			const hold = hasWaiting ? QUEUED_RESULT_HOLD_MS : RESULT_HOLD_MS;
+			const soloHold = resultOnly ? RETURN_RESULT_HOLD_MS : RESULT_HOLD_MS;
+			const hold = hasWaiting ? QUEUED_RESULT_HOLD_MS : soloHold;
 			const timer = window.setTimeout(
 				onClose,
 				Math.max(0, hold - (performance.now() - resultAt.current)),
@@ -406,7 +411,7 @@ export default function StudioDiceTray({
 			);
 			return () => window.clearTimeout(timer);
 		}
-	}, [hasWaiting, onClose, phase]);
+	}, [hasWaiting, onClose, phase, resultOnly]);
 
 	const kept =
 		phase === "result" ? dice.find(({ keep }) => keep === "kept") : undefined;

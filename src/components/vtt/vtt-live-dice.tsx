@@ -16,7 +16,13 @@ import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { VTT_ATTACK_RESULT_MS } from "./vtt-attack-result";
 
 const DiceTray = lazy(() => import("@/components/vtt-v2/studio-dice-tray"));
-const MAX_ANIMATIONS = 4;
+const MAX_QUEUED_ROLLS = 4;
+const RETURN_RESULT_MS = 15_000;
+
+type QueuedRoll = LiveTableDice & {
+	resultOnly: boolean;
+	displayUntil: number;
+};
 
 export function VTTLiveDice({
 	campaignId,
@@ -24,11 +30,20 @@ export function VTTLiveDice({
 	isGM,
 	viewerId,
 }: DiceAnimationScope) {
-	const [queue, setQueue] = useState<LiveTableDice[]>([]);
+	const [queue, setQueue] = useState<QueuedRoll[]>([]);
+	const [visible, setVisible] = useState(
+		() => typeof document === "undefined" || !document.hidden,
+	);
 	const settled = useRef<string | null>(null);
 	const roll = queue[0];
 	const settle = useCallback(() => {
-		if (!roll?.attackFeedback || settled.current === roll.id) return;
+		if (
+			!roll?.attackFeedback ||
+			roll.resultOnly ||
+			document.hidden ||
+			settled.current === roll.id
+		)
+			return;
 		settled.current = roll.id;
 		const { sceneId, ...feedback } = roll.attackFeedback;
 		const localOutcome =
@@ -43,6 +58,7 @@ export function VTTLiveDice({
 			);
 	}, [roll]);
 	const close = useCallback(() => {
+		if (document.hidden) return;
 		settle();
 		setQueue((current) =>
 			current[0]?.id === roll?.id ? current.slice(1) : current,
@@ -65,10 +81,17 @@ export function VTTLiveDice({
 	useEffect(() => {
 		const observe = watchLiveTableDice({ campaignId, sceneId, isGM, viewerId });
 		observe(useRollStore.getState(), Date.now());
-		const clearInBackground = () => {
-			if (document.hidden) setQueue([]);
+		const updateVisibility = () => {
+			const hidden = document.hidden;
+			const now = Date.now();
+			setVisible(!hidden);
+			setQueue((current) =>
+				hidden
+					? current.map((roll) => ({ ...roll, resultOnly: true }))
+					: current.filter((roll) => roll.displayUntil > now),
+			);
 		};
-		document.addEventListener("visibilitychange", clearInBackground);
+		document.addEventListener("visibilitychange", updateVisibility);
 		const unsubscribe = useRollStore.subscribe((state, previous) => {
 			if (
 				state.entries === previous.entries &&
@@ -77,23 +100,33 @@ export function VTTLiveDice({
 				state.status === previous.status
 			)
 				return;
-			const rolls = observe(state, Date.now());
+			const now = Date.now();
+			const resultOnly = document.hidden;
+			const rolls = observe(state, now).map((roll) => ({
+				...roll,
+				resultOnly,
+				displayUntil: now + RETURN_RESULT_MS,
+			}));
 			const sessionChanged =
 				previous.sessionId !== null && state.sessionId !== previous.sessionId;
-			if (sessionChanged) {
-				setQueue(document.hidden ? [] : rolls.slice(0, MAX_ANIMATIONS));
-				return;
-			}
-			if (!rolls.length || document.hidden) return;
-			setQueue((current) => [...current, ...rolls].slice(0, MAX_ANIMATIONS));
+			if (!sessionChanged && !rolls.length) return;
+			setQueue((current) => {
+				const pending = sessionChanged ? [] : current;
+				return resultOnly
+					? [
+							...pending.filter((roll) => roll.displayUntil > now),
+							...rolls,
+						].slice(-MAX_QUEUED_ROLLS)
+					: [...pending, ...rolls].slice(0, MAX_QUEUED_ROLLS);
+			});
 		});
 		return () => {
 			unsubscribe();
-			document.removeEventListener("visibilitychange", clearInBackground);
+			document.removeEventListener("visibilitychange", updateVisibility);
 		};
 	}, [campaignId, sceneId, isGM, viewerId]);
 
-	if (!roll) return null;
+	if (!visible || !roll) return null;
 	return (
 		<Suspense>
 			<DiceTray
@@ -107,6 +140,7 @@ export function VTTLiveDice({
 				viewportControls
 				waiting={queue.length - 1}
 				secret={roll.secret}
+				resultOnly={roll.resultOnly}
 			/>
 		</Suspense>
 	);

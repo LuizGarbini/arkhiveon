@@ -321,12 +321,13 @@ describe("feed da mesa", () => {
 		},
 	);
 
-	it("mantém as rolagens na ordem e não repete a fila visual ao voltar para a aba", async () => {
+	it("mantém a ordem e mostra resultados pendentes ao voltar sem disparar os golpes", async () => {
 		const visibility = vi
 			.spyOn(document, "hidden", "get")
 			.mockReturnValue(false);
 		try {
 			useRollStore.getState().setStatus("ready");
+			useVTTStore.setState({ activeSceneId: "scene-1", attackFeedback: null });
 			render(
 				<VTTLiveDice
 					campaignId="camp-1"
@@ -335,7 +336,8 @@ describe("feed da mesa", () => {
 					viewerId="spectator"
 				/>,
 			);
-			const record = (id: string, value: number) => {
+			const record = (id: string, value: number, attack = false) => {
+				const formula = attack ? "1d20" : "1d6";
 				const store = useRollStore.getState();
 				store.upsertEntry({
 					id,
@@ -344,7 +346,7 @@ describe("feed da mesa", () => {
 					sessionId: "s1",
 					authorId: "scout",
 					kind: "roll",
-					formula: "1d6",
+					formula,
 					characterId: null,
 					message: null,
 					label: null,
@@ -355,12 +357,19 @@ describe("feed da mesa", () => {
 					rollId: id,
 					total: value,
 					details: {
-						formula: "1d6",
+						formula,
 						count: 1,
-						faces: 6,
+						faces: attack ? 20 : 6,
 						modifier: 0,
 						rolls: [value],
 					},
+					...(attack && {
+						attackCheck: {
+							attackerId: "scout",
+							targetId: "guardian",
+							projectile: "spell" as const,
+						},
+					}),
 				});
 			};
 			act(() => {
@@ -373,10 +382,15 @@ describe("feed da mesa", () => {
 			expect(await screen.findByText("Resultado: 6")).toBeTruthy();
 			visibility.mockReturnValue(true);
 			fireEvent(document, new Event("visibilitychange"));
-			act(() => record("background", 3));
+			act(() => record("background", 3, true));
+			expect(screen.queryByText("Resultado: 3")).toBeNull();
 			visibility.mockReturnValue(false);
 			fireEvent(document, new Event("visibilitychange"));
-			expect(screen.queryByText("Resultado: 6")).toBeNull();
+			expect(await screen.findByText("Resultado: 6")).toBeTruthy();
+			fireEvent.click(screen.getByRole("button", { name: "Próxima rolagem" }));
+			expect(await screen.findByText("Resultado: 3")).toBeTruthy();
+			expect(useVTTStore.getState().attackFeedback).toBeNull();
+			fireEvent.click(screen.getByRole("button", { name: "Fechar rolagem" }));
 			expect(screen.queryByText("Resultado: 3")).toBeNull();
 			expect(useRollStore.getState().entries.map(({ id }) => id)).toEqual([
 				"first",
