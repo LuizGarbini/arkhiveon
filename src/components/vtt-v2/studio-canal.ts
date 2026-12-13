@@ -10,6 +10,7 @@ import {
 	type StudioMap,
 	type Surface,
 	type Tiles,
+	tileAt,
 } from "./studio-model";
 import {
 	findStudioRoom,
@@ -361,6 +362,54 @@ function createCanalPlan(
 			1.7,
 			margin < 0 ? 45 : 245,
 		);
+	}
+	// Reserve the strip next to the water and leave doors and bridge approaches open.
+	for (const margin of [-1, 1]) {
+		const bank = margin < 0 ? leftBank : rightBank;
+		const quayCol = bank + margin * 3;
+		const marketRows = Array.from(
+			{ length: height - 4 },
+			(_, index) => index + 2,
+		);
+		const frontage = entries.map(({ point }) => tileAt(point, map));
+		const used = map.props.map(({ point }) => tileAt(point, map));
+		const placement = marketRows.find(
+			(row) =>
+				bridges.every((bridge) => Math.abs(bridge - row) > 2) &&
+				Math.abs(row - mooring) > 2 &&
+				margin * offsetAt(row) <= 0 &&
+				[-1, 0, 1].every(
+					(delta) => tiles[`${quayCol},${row + delta}`] === "pavers",
+				) &&
+				frontage.every(
+					({ col, row: doorRow }) =>
+						Math.abs(col - quayCol) > 3 || Math.abs(doorRow - row) > 2,
+				) &&
+				used.every(
+					({ col, row: itemRow }) =>
+						Math.abs(col - quayCol) > 2 || Math.abs(itemRow - row) > 2,
+				),
+		);
+		if (placement !== undefined)
+			place("stall", quayCol, placement, 2.35, margin < 0 ? 270 : 90);
+
+		const storage = [mooring - 2, mooring + 3].find(
+			(row) =>
+				bridges.every((bridge) => Math.abs(bridge - row) > 2) &&
+				margin * offsetAt(row) <= 0 &&
+				tiles[`${quayCol},${row}`] === "pavers" &&
+				(placement === undefined || Math.abs(row - placement) >= 3) &&
+				frontage.every(
+					({ col, row: doorRow }) =>
+						Math.abs(col - quayCol) > 3 || Math.abs(doorRow - row) > 1,
+				) &&
+				used.every(
+					({ col, row: itemRow }) =>
+						Math.abs(col - quayCol) > 1 || Math.abs(itemRow - row) > 1,
+				),
+		);
+		if (storage !== undefined)
+			place("fish-crates", quayCol, storage, 1.3, margin < 0 ? 0 : 180);
 	}
 	for (const bridge of bridges) {
 		for (const margin of [-1, 1]) {

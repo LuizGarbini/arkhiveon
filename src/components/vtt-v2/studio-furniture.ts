@@ -10,7 +10,7 @@ import {
 	studioInteriorGrain,
 } from "./studio-interior-textures";
 
-type Form = "slab" | "drum" | "rock" | "ring" | "glass-shape";
+type Form = "awning" | "slab" | "drum" | "rock" | "ring" | "glass-shape";
 type Finish =
 	| "stone"
 	| "carved"
@@ -271,6 +271,63 @@ const models: Record<
 		]),
 		piece("brass", 0, 0.258, 0.328, 0.14, 0.095, 0.031),
 		piece("wood", 0, 0.249, 0.35, 0.033, 0.043, 0.016),
+	],
+
+	stall: [
+		...[-0.44, 0.44].flatMap((x) => [
+			piece("wood", x, 0.48, -0.31, 0.058, 0.96, 0.063),
+			piece("wood", x, 0.43, 0.29, 0.056, 0.86, 0.063),
+			piece("iron", x, 0.055, 0.29, 0.079, 0.09, 0.079),
+		]),
+		piece("oak", 0, 0.525, -0.05, 0.94, 0.063, 0.46),
+		piece("wood", 0, 0.24, -0.359, 0.93, 0.048, 0.06),
+		piece("oak", 0, 0.955, -0.32, 0.98, 0.04, 0.048),
+		piece("oak", 0, 0.854, 0.31, 0.98, 0.037, 0.05),
+		...Array.from({ length: 9 }, (_, index) => {
+			const x = (index - 4) * 0.116;
+			const textile = index % 2 === 0 ? "cloth" : "linen";
+			return [
+				piece(textile, x, 0.902, 0, 0.116, 0.19, 0.77, "awning"),
+				piece(textile, x, 0.8 + (index % 2) * 0.014, 0.385, 0.116, 0.122, 0.02),
+			];
+		}).flat(),
+		...[-0.27, 0.02, 0.26].flatMap((x, index) => [
+			piece("wood", x, 0.576, -0.1, 0.225, 0.07, 0.245),
+			...[-0.065, 0, 0.065].map((offset) =>
+				piece(
+					index % 2 ? "moss" : "cloth",
+					x + offset,
+					0.628,
+					-0.12 + offset * 0.62,
+					0.07,
+					0.069,
+					0.067,
+					"rock",
+				),
+			),
+		]),
+	],
+	"fish-crates": [
+		...[-0.22, 0.22].flatMap((x, index) => [
+			piece("oak", x, 0.065, 0.045, 0.43, 0.13, 0.63),
+			...[-1, 1].flatMap((side) => [
+				piece("wood", x + side * 0.201, 0.176, 0.045, 0.038, 0.17, 0.63),
+				piece("oak", x, 0.174, 0.045 + side * 0.295, 0.42, 0.171, 0.053),
+			]),
+			...[-0.09, 0, 0.09].flatMap((offset) => [
+				piece(
+					index % 2 ? "carved" : "blue-stone",
+					x + offset,
+					0.187,
+					0.07,
+					0.088,
+					0.054,
+					0.38,
+					"glass-shape",
+				),
+				piece("iron", x + offset, 0.183, -0.142, 0.085, 0.036, 0.084, "rock"),
+			]),
+		]),
 	],
 	barrels: [
 		...barrel(-0.21, 0.04, 0.5),
@@ -542,6 +599,17 @@ function furniturePointKey({ x, y }: WallPoint) {
 	return `${x.toFixed(5)},${y.toFixed(5)}`;
 }
 
+function awningGeometry() {
+	const geometry = new THREE.PlaneGeometry(1, 1, 1, 8).rotateX(-Math.PI / 2);
+	const positions = geometry.getAttribute("position");
+	for (let vertex = 0; vertex < positions.count; vertex++) {
+		const depth = positions.getZ(vertex);
+		positions.setY(vertex, -depth * 0.6 - 0.34 * (1 - depth * depth * 4));
+	}
+	geometry.computeVertexNormals();
+	return geometry;
+}
+
 export function mountStudioFurniture(
 	scene: THREE.Scene,
 	items: readonly StudioFurniture[],
@@ -556,6 +624,7 @@ export function mountStudioFurniture(
 			item.kind !== "stone-bridge",
 	);
 	const geometries = {
+		awning: awningGeometry(),
 		slab: new RoundedBoxGeometry(1, 1, 1, 1, 0.04),
 		drum: new THREE.CylinderGeometry(0.48, 0.5, 1, 12),
 		rock: new THREE.DodecahedronGeometry(0.62),
@@ -682,6 +751,7 @@ export function mountStudioFurniture(
 			mesh.setColorAt(index, color.set(palette[finish]));
 		});
 		mesh.castShadow = mesh.receiveShadow = true;
+		if (geometry === geometries.awning) mesh.name = "studio-market-awnings";
 		if (dynamic) {
 			mesh.name = "studio-chest-lids";
 			mesh.frustumCulled = false;

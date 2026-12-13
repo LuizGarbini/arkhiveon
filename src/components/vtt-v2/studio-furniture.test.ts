@@ -109,3 +109,36 @@ it("agrupa o efeito dos orbes e mantém as outras peças do laboratório nos lot
 	models.dispose();
 	expect(scene.children).toHaveLength(0);
 });
+
+it("desenha as faixas de dois toldos curvos em um único lote", () => {
+	const scene = new THREE.Scene();
+	const mounted = mountStudioFurniture(
+		scene,
+		[
+			{ kind: "stall", size: 1, angle: 0, point: { x: 3, y: 4 } },
+			{ kind: "stall", size: 1, angle: 90, point: { x: 6, y: 8 } },
+			{ kind: "fish-crates", size: 1, angle: 90, point: { x: 8, y: 8 } },
+		],
+		({ x, y }) => new THREE.Vector3(x, 0, y),
+		1,
+	);
+	const mesh = scene.getObjectByName("studio-market-awnings");
+	if (!(mesh instanceof THREE.InstancedMesh))
+		throw Error("Toldos sem malha 3D");
+	expect(mesh.count).toBe(18);
+	expect(mesh.castShadow).toBe(true);
+	const positions = mesh.geometry.getAttribute("position");
+	const profile = new Set(
+		Array.from({ length: positions.count }, (_, index) =>
+			positions.getY(index).toFixed(3),
+		),
+	);
+	expect(profile.size).toBeGreaterThan(3);
+	const first = new THREE.Color();
+	const second = new THREE.Color();
+	mesh.getColorAt(0, first);
+	mesh.getColorAt(1, second);
+	expect(first.equals(second)).toBe(false);
+	mounted.dispose();
+	expect(scene.children).toHaveLength(0);
+});

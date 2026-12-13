@@ -1,4 +1,9 @@
 import { expect, it } from "vitest";
+import { projectStudioFurniture } from "@/lib/vtt/studio-furniture";
+import {
+	studioFurnitureObstacles,
+	studioFurnitureOccupiesSquare,
+} from "@/lib/vtt/studio-furniture-obstacles";
 import { STUDIO_WATER_SCALE } from "@/lib/vtt/studio-water";
 import { studioMapWalls } from "./studio-campaign-geometry";
 import { createCanalDistrict, createCanalDraft } from "./studio-canal";
@@ -289,3 +294,55 @@ it.each(["bend", "meander"] as const)(
 		}
 	},
 );
+
+it("monta a feira e o pescado no piso do cais sem bloquear pontes e interiores", () => {
+	const samples = [1, 249, 624, 888_109];
+	const populated = new Set<string>();
+	for (const course of ["straight", "bend", "meander"] as const) {
+		for (const size of DUNGEON_ROOM_COUNTS) {
+			for (const seed of samples) {
+				const { map } = createCanalDistrict(
+					size,
+					seed,
+					"cais",
+					"drizzle",
+					course,
+				);
+				const objects = studioFurnitureItems(map).filter(
+					({ kind }) => kind === "stall" || kind === "fish-crates",
+				);
+				if (objects.length) populated.add(course);
+				const obstacles = studioFurnitureObstacles(
+					projectStudioFurniture(objects, map.width, map.height),
+				);
+				const blocked = new Set(
+					Object.keys(map.tiles).filter((key) => {
+						const [col, row] = key.split(",").map(Number);
+						return studioFurnitureOccupiesSquare(
+							obstacles,
+							{ x: col + 0.5, y: row + 0.5 },
+							0.3,
+						);
+					}),
+				);
+				const street = reachable(map, blocked);
+				for (const { point } of [
+					...(map.bridges ?? []),
+					...(map.doors ?? []),
+				]) {
+					const { col, row } = tileAt(point, map);
+					expect(street.has(`${col},${row}`)).toBe(true);
+				}
+				for (const { point } of objects) {
+					const { col, row } = tileAt(point, map);
+					expect(map.tiles[`${col},${row}`]).toBe("pavers");
+				}
+			}
+		}
+	}
+	expect(populated).toEqual(new Set(["straight", "bend", "meander"]));
+	const showcase = createCanalDraft(8, 249, "drizzle", "meander");
+	expect(studioFurnitureItems(showcase).map(({ kind }) => kind)).toEqual(
+		expect.arrayContaining(["stall", "fish-crates"]),
+	);
+});

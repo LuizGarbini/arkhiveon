@@ -631,6 +631,19 @@ it("publica um bairro com todos os interiores e as entradas de ida e volta", asy
 		interiors.map(({ name }) => name),
 	);
 	expect(saved.ambiencePreset).toBe("rain");
+	expect(saved.furniture).toEqual(
+		expect.arrayContaining([
+			expect.objectContaining({ kind: "stall", angle: 270 }),
+			expect.objectContaining({ kind: "stall", angle: 90 }),
+			expect.objectContaining({ kind: "fish-crates" }),
+		]),
+	);
+	const [exteriorPaint] = vi.mocked(renderStaticMap).mock.calls[0];
+	expect(
+		exteriorPaint.props.some(
+			({ asset }) => asset === "stall" || asset === "fish-crates",
+		),
+	).toBe(false);
 	expect(
 		new Set(saved.water?.map(([left]: number[]) => left)).size,
 	).toBeGreaterThan(3);
