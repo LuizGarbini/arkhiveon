@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { VTTLightSource } from "@/lib/vtt/light-zones";
 import { blockingWalls, type VTTWall, type WallPoint } from "@/lib/vtt/walls";
 import { glowTexture } from "./harbor-materials";
@@ -8,6 +9,80 @@ import {
 	type StudioLightBounds,
 } from "./studio-light-pool";
 import type { StudioTorchFire } from "./studio-torch-fire";
+
+function createSconceGeometry() {
+	const wrought = new THREE.Color("hsl(220, 13%, 27%)");
+	const rim = new THREE.Color("hsl(34, 38%, 44%)");
+	const fastener = new THREE.Color("hsl(32, 22%, 55%)");
+	const pieces: THREE.BufferGeometry[] = [];
+
+	function add(geometry: THREE.BufferGeometry, color: THREE.Color) {
+		const mesh = geometry.index ? geometry.toNonIndexed() : geometry;
+		if (mesh !== geometry) geometry.dispose();
+		const vertices = mesh.getAttribute("position").count;
+		const colors = new Float32Array(vertices * 3);
+		for (let index = 0; index < vertices; index++)
+			color.toArray(colors, index * 3);
+		mesh.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+		pieces.push(mesh);
+	}
+
+	const backing = new THREE.Shape();
+	backing.moveTo(-0.1, 0.14);
+	backing.lineTo(0, 0.28);
+	backing.lineTo(0.1, 0.14);
+	backing.lineTo(0.1, -0.14);
+	backing.lineTo(0, -0.28);
+	backing.lineTo(-0.1, -0.14);
+	backing.closePath();
+	add(
+		new THREE.ExtrudeGeometry(backing, {
+			depth: 0.04,
+			bevelEnabled: true,
+			bevelSegments: 1,
+			bevelThickness: 0.009,
+			bevelSize: 0.009,
+		})
+			.rotateY(Math.PI / 2)
+			.translate(-0.29, 0.93, 0),
+		wrought,
+	);
+
+	const arm = new THREE.CatmullRomCurve3([
+		new THREE.Vector3(-0.25, 0.83, 0),
+		new THREE.Vector3(-0.15, 0.82, 0),
+		new THREE.Vector3(-0.04, 0.87, 0),
+		new THREE.Vector3(0, 1.02, 0),
+	]);
+	add(new THREE.TubeGeometry(arm, 9, 0.039, 6, false), wrought);
+	for (const y of [0.75, 1.11]) {
+		add(
+			new THREE.SphereGeometry(0.028, 8, 5)
+				.scale(0.62, 1, 1)
+				.translate(-0.236, y, 0),
+			fastener,
+		);
+	}
+	// Perfil aberto da bacia. A borda recebe o reflexo acima do corpo de ferro.
+	const cup = [
+		new THREE.Vector2(0.035, 1.015),
+		new THREE.Vector2(0.115, 1.045),
+		new THREE.Vector2(0.19, 1.15),
+		new THREE.Vector2(0.157, 1.15),
+		new THREE.Vector2(0.09, 1.08),
+		new THREE.Vector2(0.01, 1.07),
+	];
+	add(new THREE.LatheGeometry(cup, 12), wrought);
+	add(
+		new THREE.TorusGeometry(0.174, 0.015, 5, 12)
+			.rotateX(Math.PI / 2)
+			.translate(0, 1.15, 0),
+		rim,
+	);
+	const geometry = mergeGeometries(pieces);
+	for (const part of pieces) part.dispose();
+	return geometry;
+}
 
 export function mountStudioSceneLights(
 	scene: THREE.Scene,
@@ -23,7 +98,12 @@ export function mountStudioSceneLights(
 ) {
 	const root = new THREE.Group();
 	scene.add(root);
-	const box = new THREE.BoxGeometry();
+	const sconceGeometry = createSconceGeometry();
+	const sconceIron = new THREE.MeshStandardMaterial({
+		vertexColors: true,
+		metalness: 0.46,
+		roughness: 0.62,
+	});
 	const bulb = new THREE.IcosahedronGeometry(1, 1);
 	const shaft = new THREE.CylinderGeometry(0.055, 0.085, 1, 9);
 	const bowl = new THREE.CylinderGeometry(0.19, 0.11, 0.16, 12);
@@ -94,26 +174,16 @@ export function mountStudioSceneLights(
 		support.add(fire);
 		if (wall) {
 			support.rotation.y = -(source.mountAngle ?? 0);
-			shapedMesh(box, iron, support, -0.26, 0.92, 0, 0.09, 0.43, 0.27);
-			const bracket = shapedMesh(
-				shaft,
-				iron,
-				support,
-				-0.12,
-				0.95,
-				0,
-				0.94,
-				0.31,
-				0.94,
-			);
-			bracket.rotation.z = -0.9;
+			const fixture = new THREE.Mesh(sconceGeometry, sconceIron);
+			fixture.name = "sconce-fixture";
+			support.add(fixture);
 		} else if (torch) {
 			shapedMesh(shaft, oak, support, 0, 0.39, 0, 1.15, 0.78, 1.15);
 			shapedMesh(bowl, iron, support, 0, 0.07, 0, 1, 0.5, 1);
 		} else {
 			shapedMesh(bowl, iron, support, 0, 0.17, 0, 1.25, 2.32, 1.25);
 		}
-		shapedMesh(bowl, iron, support, 0, height - 0.1, 0, 1, 1, 1);
+		if (!wall) shapedMesh(bowl, iron, support, 0, height - 0.1, 0, 1, 1, 1);
 		shapedMesh(bulb, on ? wick : oak, fire, 0, -0.02, 0, 0.09, 0.062, 0.09);
 
 		const phase = Array.from(source.id).reduce(
@@ -330,7 +400,8 @@ export function mountStudioSceneLights(
 			root.removeFromParent();
 			keyLight.shadow.dispose();
 			for (const resource of [
-				box,
+				sconceGeometry,
+				sconceIron,
 				bulb,
 				shaft,
 				bowl,

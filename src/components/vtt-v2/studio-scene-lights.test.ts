@@ -196,3 +196,67 @@ it("recorta só as luzes visíveis e adia a atualização de portas fora da câm
 		context.mockRestore();
 	}
 });
+
+it("mantém a arandela na parede e conserva o modelo quando a chama acende", () => {
+	const context = vi
+		.spyOn(HTMLCanvasElement.prototype, "getContext")
+		.mockReturnValue(null);
+	const scene = new THREE.Scene();
+	const mount = vi.fn(() => ({
+		update: vi.fn(() => ({ heat: 0.5, drift: 0, stretch: 0 })),
+		dispose: vi.fn(),
+	}));
+	let wallHeight = 2;
+	const lights = mountStudioSceneLights(
+		scene,
+		({ x, y }) => new THREE.Vector3(x, 0, y),
+		{ width: 20, top: 0, bottom: 12 },
+		1,
+		1,
+		{ mount, dispose: vi.fn() },
+		() => () => wallHeight,
+	);
+	const source: VTTLightSource = {
+		id: "wall-light",
+		sceneId: "crypt",
+		shape: "circle",
+		source: "sconce",
+		x: 6,
+		y: 4,
+		radius: 4,
+		mountAngle: Math.PI / 2,
+		level: "dark",
+	};
+	try {
+		lights.update([source], [], false);
+		const off = scene.getObjectByName("sconce-fixture");
+		if (!(off instanceof THREE.Mesh)) throw new Error("Arandela ausente");
+		expect(off.geometry.getAttribute("color").count).toBe(
+			off.geometry.getAttribute("position").count,
+		);
+		const geometry = off.geometry;
+		const parent = off.parent;
+		expect(parent?.rotation.y).toBeCloseTo(-Math.PI / 2);
+		expect(parent?.position.y).toBe(0);
+		expect(mount).not.toHaveBeenCalled();
+		wallHeight = 0.62;
+		lights.syncMounts();
+		expect(parent?.position.y).toBeCloseTo(-0.3);
+		scene.updateMatrixWorld(true);
+		const ray = new THREE.Raycaster(
+			new THREE.Vector3(6, 4, 4.1),
+			new THREE.Vector3(0, -1, 0),
+		);
+		expect(lights.hit(ray)).toBe(source.id);
+
+		lights.update([{ ...source, level: "dim" }], [], false);
+		const on = scene.getObjectByName("sconce-fixture");
+		expect(on).toBeInstanceOf(THREE.Mesh);
+		expect(on instanceof THREE.Mesh && on.geometry).toBe(geometry);
+		expect(mount).toHaveBeenCalledOnce();
+		expect(lights.animating).toBe(true);
+	} finally {
+		lights.dispose();
+		context.mockRestore();
+	}
+});
