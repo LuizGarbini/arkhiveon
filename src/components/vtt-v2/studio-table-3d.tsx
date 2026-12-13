@@ -328,6 +328,11 @@ function mountBoard(
 	}
 	if (!table.theme) scene.add(floor);
 	const carvedMasonry = table.cryptFloor?.cells.some(({ wood }) => !wood);
+	const wallStyle = carvedMasonry
+		? "crypt"
+		: !table.rockWalls && table.cryptFloor?.cells.some(({ wood }) => wood)
+			? "timber"
+			: undefined;
 	const cryptFloor =
 		!table.theme && table.cryptFloor
 			? mountStudioCryptFloor(
@@ -379,7 +384,7 @@ function mountBoard(
 		table.cell * scale,
 		table.rockWalls,
 		() => renderLoop.invalidate(),
-		carvedMasonry,
+		wallStyle,
 	);
 	const boardWalls = environment ?? genericWalls;
 	const pickDoor = createStudioDoorPicker(boardWalls.doors, table.walls);

@@ -1072,3 +1072,37 @@ it("enquadra a região toda em tela vertical e volta ao mapa completo", () => {
 	expect(graphics.zoom).toBeCloseTo(overviewZoom);
 	expect(camera.pointOnScreen({ x: 0, y: 320 })).toBe(true);
 });
+
+it("monta as paredes de madeira e reboco na mesa da campanha com assoalho publicado", () => {
+	render(
+		<StudioTable3D
+			scene={{
+				...scene,
+				title: "Casa",
+				walls: [
+					{
+						id: "inside",
+						sceneId: "house",
+						kind: "wall",
+						x1: 40,
+						y1: 40,
+						x2: 200,
+						y2: 40,
+					},
+				],
+				cryptFloor: {
+					columns: 12,
+					rows: 8,
+					cells: [{ col: 1, row: 2, wood: true, variant: 0.5, shaded: false }],
+				},
+			}}
+			cue={null}
+			selected=""
+		/>,
+	);
+	act(() => graphics.frame?.(performance.now()));
+	expect(graphics.scene?.getObjectByName("studio-timber-floor")).toBeDefined();
+	expect(graphics.scene?.getObjectByName("studio-wall-timber")).toBeDefined();
+	expect(graphics.scene?.getObjectByName("studio-wall-plaster")).toBeDefined();
+	expect(graphics.scene?.getObjectByName("studio-masonry")).toBeUndefined();
+});

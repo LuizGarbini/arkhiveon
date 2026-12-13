@@ -31,9 +31,13 @@ function merge(parts: THREE.BufferGeometry[]) {
 	return geometry;
 }
 
-export function createStudioDoorGeometry(crypt = false) {
+export function createStudioDoorGeometry(style?: "crypt" | "timber") {
+	const crypt = style === "crypt";
+	const timber = style === "timber";
 	function archTop(x: number) {
-		return archBase + archRise * Math.sqrt(Math.max(0, 1 - (x * 2) ** 2));
+		return timber
+			? 1
+			: archBase + archRise * Math.sqrt(Math.max(0, 1 - (x * 2) ** 2));
 	}
 
 	function panel(left: number, right: number, depth: number, inset: number) {
@@ -63,28 +67,36 @@ export function createStudioDoorGeometry(crypt = false) {
 		);
 	}
 
-	const wedges = Array.from({ length: 9 }, (_, index) => {
-		const from = (index * Math.PI) / 9 + 0.01;
-		const to = ((index + 1) * Math.PI) / 9 - 0.01;
-		const outline: THREE.Vector2[] = [];
-		for (let step = 0; step <= 4; step++)
-			outline.push(archPoint(THREE.MathUtils.lerp(from, to, step / 4), true));
-		for (let step = 4; step >= 0; step--)
-			outline.push(archPoint(THREE.MathUtils.lerp(from, to, step / 4), false));
-		return extrude(outline, 1.06);
-	});
-	const jambs = [-1, 1].flatMap((side) =>
-		Array.from({ length: 3 }, (_, row) =>
-			block(
-				side * 0.5575,
-				((row + 0.5) * archBase) / 3,
-				0,
-				0.115,
-				(archBase * 0.98) / 3,
-				row === 0 ? 1.11 : 1.03,
-			),
-		),
-	);
+	const wedges = timber
+		? [block(0, 1.043, 0, 1.23, 0.114, 1.17)]
+		: Array.from({ length: 9 }, (_, index) => {
+				const from = (index * Math.PI) / 9 + 0.01;
+				const to = ((index + 1) * Math.PI) / 9 - 0.01;
+				const outline: THREE.Vector2[] = [];
+				for (let step = 0; step <= 4; step++)
+					outline.push(
+						archPoint(THREE.MathUtils.lerp(from, to, step / 4), true),
+					);
+				for (let step = 4; step >= 0; step--)
+					outline.push(
+						archPoint(THREE.MathUtils.lerp(from, to, step / 4), false),
+					);
+				return extrude(outline, 1.06);
+			});
+	const jambs = timber
+		? [-1, 1].map((side) => block(side * 0.553, 0.505, 0, 0.12, 1.01, 1.12))
+		: [-1, 1].flatMap((side) =>
+				Array.from({ length: 3 }, (_, row) =>
+					block(
+						side * 0.5575,
+						((row + 0.5) * archBase) / 3,
+						0,
+						0.115,
+						(archBase * 0.98) / 3,
+						row === 0 ? 1.11 : 1.03,
+					),
+				),
+			);
 	const carvings = crypt
 		? [
 				...[-1, 1].flatMap((side) => [

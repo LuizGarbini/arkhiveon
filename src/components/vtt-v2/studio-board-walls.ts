@@ -12,6 +12,7 @@ import {
 	studioInteriorGrain,
 } from "./studio-interior-textures";
 import { studioStoneSurface } from "./studio-stone-material";
+import { createStudioTimberWalls } from "./studio-timber-walls";
 import type { StudioCutawayWall } from "./studio-wall-cutaway";
 
 const courses = 4;
@@ -55,8 +56,10 @@ export function mountStudioBoardWalls(
 	cellSize: number,
 	rockWalls = false,
 	onMaterialReady?: () => void,
-	cryptStyle = false,
+	style?: "crypt" | "timber",
 ) {
+	const cryptStyle = style === "crypt";
+	const timberStyle = style === "timber" && !rockWalls;
 	const root = new THREE.Group();
 	scene.add(root);
 	const segments = segmentsOf(walls, project);
@@ -97,6 +100,10 @@ export function mountStudioBoardWalls(
 	const unit = THREE.MathUtils.clamp(cellSize || 1, 0.35, 1.55);
 	const wallHeight = unit * 1.52;
 	const wallDepth = unit * 0.25;
+	const timber = timberStyle
+		? createStudioTimberWalls(root, box, woodGrain, unit, wallHeight, wallDepth)
+		: undefined;
+	const openingFrame = timberStyle ? oak : frame;
 	const cutawayWalls: StudioCutawayWall[] = [];
 	const decoratedPanels: {
 		pilasters: { point: THREE.Vector3; hidden: boolean }[];
@@ -128,11 +135,12 @@ export function mountStudioBoardWalls(
 		| THREE.InstancedMesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>
 		| undefined;
 
-	const panelCount = cavern
-		? 0
-		: segments.filter(
-				({ wall }) => wall.kind !== "door" && wall.kind !== "window",
-			).length;
+	const panelCount =
+		cavern || timber
+			? 0
+			: segments.filter(
+					({ wall }) => wall.kind !== "door" && wall.kind !== "window",
+				).length;
 	const backing = panelCount
 		? new THREE.InstancedMesh(box, mortar, panelCount)
 		: null;
@@ -281,7 +289,7 @@ export function mountStudioBoardWalls(
 		root.add(entrance);
 		const width = wall.length;
 		const height = wallHeight;
-		doorGeometry ??= createStudioDoorGeometry(cryptStyle);
+		doorGeometry ??= createStudioDoorGeometry(style);
 		const jamb = width * 0.0935;
 		const inset = width - 2 * jamb;
 		const leafHeight = height * 0.93;
@@ -314,7 +322,7 @@ export function mountStudioBoardWalls(
 			parent.add(mesh);
 		}
 
-		piece(entrance, frame, doorGeometry.frame, 0, "studio-door-arch");
+		piece(entrance, openingFrame, doorGeometry.frame, 0, "studio-door-arch");
 		piece(gate, mortar, doorGeometry.core, inset / 2, "studio-door-core");
 		piece(gate, oak, doorGeometry.planks, inset / 2, "studio-door-planks");
 		piece(gate, iron, doorGeometry.hardware, inset / 2, "studio-door-hardware");
@@ -323,7 +331,7 @@ export function mountStudioBoardWalls(
 			center: wall.center,
 			angle: wall.angle,
 			width,
-			height: leafHeight * (cryptStyle ? 1.137 : 1.075),
+			height: leafHeight * (cryptStyle ? 1.137 : timberStyle ? 1.1 : 1.075),
 			depth: wallDepth,
 			kind: "door",
 			applyHeight: (factor) => {
@@ -341,7 +349,7 @@ export function mountStudioBoardWalls(
 		foundations.push(wall);
 		windowGeometry ??= createStudioWindowGeometry();
 		const geometry = windowGeometry;
-		const surround = new THREE.Mesh(geometry.frame, frame);
+		const surround = new THREE.Mesh(geometry.frame, openingFrame);
 		surround.name = "studio-window-frame";
 		surround.scale.set(wall.length, wallHeight, wallDepth);
 		surround.castShadow = surround.receiveShadow = true;
@@ -399,6 +407,9 @@ export function mountStudioBoardWalls(
 			installDoor(segment, segment.wall.id);
 		} else if (segment.wall.kind === "window") {
 			installWindow(segment);
+		} else if (timber) {
+			cutawayWalls.push(timber.add(segment));
+			foundations.push(segment);
 		} else if (cavern) {
 			cutawayWalls.push(cavern.add(segment));
 			foundations.push(segment);
@@ -460,7 +471,9 @@ export function mountStudioBoardWalls(
 		root.add(foundation);
 	}
 	cavern?.finish();
+	timber?.finish();
 	for (const panel of cutawayWalls) panel.applyHeight(1);
+	timber?.updateBounds();
 	backing?.computeBoundingSphere();
 	masonry?.computeBoundingSphere();
 	if (masonry?.boundingSphere) masonry.boundingSphere.radius += unit;
@@ -499,6 +512,7 @@ export function mountStudioBoardWalls(
 			backing?.dispose();
 			masonry?.dispose();
 			cavern?.dispose();
+			timber?.dispose();
 			box.dispose();
 			bevel?.dispose();
 			if (doorGeometry)

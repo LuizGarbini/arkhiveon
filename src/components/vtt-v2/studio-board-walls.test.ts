@@ -86,7 +86,7 @@ it("integra as pilastras ao lote de pedra e abre espaço para arandelas ao vivo"
 		1,
 		false,
 		undefined,
-		true,
+		"crypt",
 	);
 	const batch = scene.getObjectByName("studio-masonry");
 	if (!(batch instanceof THREE.InstancedMesh)) throw Error("Alvenaria ausente");
@@ -190,7 +190,7 @@ it("acrescenta pedra lavrada e ferragens à porta da cripta sem criar malhas ext
 		1,
 		false,
 		undefined,
-		true,
+		"crypt",
 	);
 
 	const meshes = (scene: THREE.Scene) => {
@@ -321,4 +321,78 @@ it("mantém um lote de alvenaria com material mesmo quando a planta é grande", 
 	expect(mortar.count).toBe(80);
 	expect(masonry.material.map).toBeInstanceOf(THREE.DataTexture);
 	mounted.dispose();
+});
+
+it("mantém o reboco e as vigas alinhados durante o recorte e usa verga reta na porta", () => {
+	const scene = new THREE.Scene();
+	const door: VTTWall = {
+		...wall,
+		id: "house-door",
+		kind: "door",
+		x1: 4,
+		x2: 5,
+	};
+	const mounted = mountStudioBoardWalls(
+		scene,
+		[wall, door],
+		project,
+		1,
+		false,
+		undefined,
+		"timber",
+	);
+	const plaster = scene.getObjectByName("studio-wall-plaster");
+	const timber = scene.getObjectByName("studio-wall-timber");
+	if (
+		!(plaster instanceof THREE.InstancedMesh) ||
+		!(timber instanceof THREE.InstancedMesh)
+	)
+		throw Error("Parede em enxaimel ausente.");
+	expect(scene.getObjectByName("studio-masonry")).toBeUndefined();
+	expect(plaster.count).toBe(1);
+	expect(timber.count).toBe(7);
+	expect(timber.castShadow).toBe(true);
+	expect(plaster.receiveShadow).toBe(true);
+
+	const matrix = new THREE.Matrix4();
+	const ground = new THREE.Vector3();
+	const top = new THREE.Vector3();
+	const timberBounds = new THREE.Box3();
+	const panel = mounted.cutawayWalls[0];
+	panel.applyHeight(0.22);
+	plaster.getMatrixAt(0, matrix);
+	expect(ground.set(0, -0.5, 0).applyMatrix4(matrix).y).toBeCloseTo(0);
+	expect(top.set(0, 0.5, 0).applyMatrix4(matrix).y).toBeCloseTo(
+		panel.height * 0.22,
+	);
+	for (let index = 0; index < timber.count; index++) {
+		timber.getMatrixAt(index, matrix);
+		timberBounds.union(
+			new THREE.Box3(
+				new THREE.Vector3(-0.5, -0.5, -0.5),
+				new THREE.Vector3(0.5, 0.5, 0.5),
+			).applyMatrix4(matrix),
+		);
+	}
+	expect(timberBounds.min.y).toBeGreaterThanOrEqual(-0.001);
+	expect(timberBounds.max.y).toBeCloseTo(panel.height * 0.22);
+
+	const leaf = mounted.doors
+		.get(door.id)
+		?.getObjectByName("studio-door-planks");
+	if (!(leaf instanceof THREE.Mesh)) throw Error("Porta de madeira ausente.");
+	const vertices = leaf.geometry.attributes.position;
+	const edgeTop = (side: "left" | "middle") =>
+		Math.max(
+			...Array.from({ length: vertices.count }, (_, index) => index)
+				.filter((index) =>
+					side === "left"
+						? vertices.getX(index) < -0.4
+						: Math.abs(vertices.getX(index)) < 0.04,
+				)
+				.map((index) => vertices.getY(index)),
+		);
+	expect(edgeTop("left")).toBeCloseTo(edgeTop("middle"));
+	mounted.dispose();
+	expect(scene.children).toHaveLength(0);
 });
