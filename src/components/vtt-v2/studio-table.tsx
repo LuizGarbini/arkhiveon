@@ -1010,6 +1010,8 @@ export default function StudioTable({
 								id: scene.studioMapId ?? scene.title,
 								name: scene.title,
 								ambiencePreset: scene.ambiencePreset,
+								combatAmbiencePreset: "tension",
+								combatActive: encounter?.outcome === "active",
 							}}
 						/>
 					</div>

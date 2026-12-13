@@ -18,6 +18,8 @@ export interface VTTScene {
 	name: string;
 	mapImageUrl?: string | null;
 	ambiencePreset?: VTTAmbience | null;
+	combatAmbiencePreset?: VTTAmbience | null;
+	combatActive?: boolean;
 	publicationArrival?: { x: number; y: number };
 	studioEntryPoint?: { x: number; y: number };
 	studioEnvironment?: StudioEnvironment | null;

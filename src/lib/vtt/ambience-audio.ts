@@ -27,6 +27,11 @@ export const VTT_AMBIENCES = [
 		label: "Cais",
 		description: "Água sob o cais e ondas contra a margem.",
 	},
+	{
+		id: "tension",
+		label: "Tensão de combate",
+		description: "Percussão abafada e um bordão grave.",
+	},
 ] as const;
 
 export type VTTAmbience = (typeof VTT_AMBIENCES)[number]["id"];
@@ -49,7 +54,41 @@ function noiseSource(seed: number) {
 	};
 }
 
+function renderCombatAmbience(rate: number) {
+	const noise = noiseSource(8963);
+	const beat = 0.5;
+	const count = Math.round(rate * duration);
+	const data = new Float32Array(count);
+	const pattern = [1, 0, 0.36, 0.7, 0, 0.34, 0.77, 0, 0.44, 0.9, 0.31, 0.65, 0];
+	let grain = 0;
+	for (let index = 0; index < count; index++) {
+		const time = index / rate;
+		const beatIndex = Math.floor(time / beat);
+		const age = time - beatIndex * beat;
+		grain += (noise() - grain) * 0.036;
+		const swell = 0.67 + 0.33 * Math.sin((Math.PI * 2 * time) / duration) ** 2;
+		const drone =
+			(Math.sin(time * Math.PI * 2 * 52) * 0.55 +
+				Math.sin(time * Math.PI * 2 * 73) * 0.23 +
+				Math.sin(time * Math.PI * 2 * 104) * 0.12) *
+			swell *
+			0.095;
+		const attack = Math.min(1, age * 145);
+		const drum = Math.sin(
+			Math.PI * 2 * (48 * age + 1.4 * (1 - Math.exp(-16 * age))),
+		);
+		data[index] =
+			drone +
+			(drum * 0.22 + grain * 0.21) *
+				pattern[beatIndex % pattern.length] *
+				attack *
+				Math.exp(-age * 13);
+	}
+	return data;
+}
+
 export function renderAmbienceLoop(preset: VTTAmbience, rate = sampleRate) {
+	if (preset === "tension") return renderCombatAmbience(rate);
 	const base = preset === "crypt" ? "cave" : preset;
 	const noise = noiseSource(
 		{ rain: 117, hearth: 311, cave: 719, shore: 1091 }[base],

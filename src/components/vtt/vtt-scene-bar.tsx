@@ -411,9 +411,7 @@ export function VTTSceneBar({
 							combatEffects={combatEffects}
 							liveScene={liveScene}
 							editingScene={isGM ? activeScene : undefined}
-							onSaveScene={(sceneId, ambiencePreset) =>
-								onEditScene(sceneId, { ambiencePreset })
-							}
+							onSaveScene={onEditScene}
 						/>
 						<DropdownMenu>
 							<DropdownMenuTrigger

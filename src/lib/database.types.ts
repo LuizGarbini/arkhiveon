@@ -1322,6 +1322,7 @@ export type Database = {
 			vtt_scenes: {
 				Row: {
 					ambience_preset: string | null;
+					combat_ambience_preset: string | null;
 					arrival_x_ratio: number | null;
 					arrival_y_ratio: number | null;
 					studio_entry_x_ratio: number | null;
@@ -1360,6 +1361,7 @@ export type Database = {
 				};
 				Insert: {
 					ambience_preset?: string | null;
+					combat_ambience_preset?: string | null;
 					arrival_x_ratio?: number | null;
 					arrival_y_ratio?: number | null;
 					studio_entry_x_ratio?: number | null;
@@ -1398,6 +1400,7 @@ export type Database = {
 				};
 				Update: {
 					ambience_preset?: string | null;
+					combat_ambience_preset?: string | null;
 					arrival_x_ratio?: number | null;
 					arrival_y_ratio?: number | null;
 					studio_entry_x_ratio?: number | null;

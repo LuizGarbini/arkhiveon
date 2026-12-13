@@ -2129,6 +2129,8 @@ function VTTSession() {
 		if (updates.name !== undefined) metadata.name = updates.name;
 		if (updates.ambiencePreset !== undefined)
 			metadata.ambience_preset = updates.ambiencePreset;
+		if (updates.combatAmbiencePreset !== undefined)
+			metadata.combat_ambience_preset = updates.combatAmbiencePreset;
 		if (updates.mapImageUrl !== undefined)
 			metadata.map_image_url = updates.mapImageUrl;
 		if (updates.width !== undefined) metadata.width = updates.width;

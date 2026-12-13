@@ -22,34 +22,50 @@ import { useVTTOpeningAudio } from "@/lib/vtt/opening-audio";
 import type { VTTScene } from "@/lib/vtt/types";
 import { VTTSpotifyJam } from "./vtt-spotify-jam";
 
-type SoundScene = Pick<VTTScene, "id" | "name" | "ambiencePreset">;
+type SceneSoundPatch = Pick<
+	VTTScene,
+	"ambiencePreset" | "combatAmbiencePreset"
+>;
+type SoundScene = Pick<VTTScene, "id" | "name" | "combatActive"> &
+	SceneSoundPatch;
 
 function SceneAmbienceForm({
 	scene,
 	save,
 }: {
 	scene: SoundScene;
-	save: (preset: VTTAmbience | null) => Promise<boolean>;
+	save: (patch: SceneSoundPatch) => Promise<boolean>;
 }) {
 	const id = useId();
-	const [draft, setDraft] = useState<VTTAmbience | null>();
+	const [draft, setDraft] = useState<SceneSoundPatch>({});
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState(false);
 	const request = useRef(false);
 	const saved = scene.ambiencePreset ?? null;
-	const selected = draft === undefined ? saved : draft;
+	const savedCombat = scene.combatAmbiencePreset ?? null;
+	const selected =
+		draft.ambiencePreset === undefined ? saved : draft.ambiencePreset;
+	const combat =
+		draft.combatAmbiencePreset === undefined
+			? savedCombat
+			: draft.combatAmbiencePreset;
+	const changed = selected !== saved || combat !== savedCombat;
 
 	return (
 		<form
 			className="space-y-2 rounded-lg border border-border/70 p-2.5"
 			onSubmit={async (event) => {
 				event.preventDefault();
-				if (request.current || selected === saved) return;
+				if (request.current || !changed) return;
 				request.current = true;
 				setBusy(true);
 				setError(false);
 				try {
-					if (await save(selected)) setDraft(undefined);
+					const patch = {
+						...(selected !== saved && { ambiencePreset: selected }),
+						...(combat !== savedCombat && { combatAmbiencePreset: combat }),
+					};
+					if (await save(patch)) setDraft({});
 					else setError(true);
 				} catch {
 					setError(true);
@@ -67,14 +83,15 @@ function SceneAmbienceForm({
 					{scene.name}
 				</p>
 			</div>
-			<div className="flex flex-wrap gap-2">
+			<div className="grid gap-2">
 				<Select
 					id={id}
 					className="min-h-11 min-w-24 flex-1 text-base"
 					value={selected ?? ""}
 					disabled={busy}
 					onChange={(event) => {
-						setDraft(readAmbiencePreset(event.target.value));
+						const ambiencePreset = readAmbiencePreset(event.target.value);
+						setDraft((current) => ({ ...current, ambiencePreset }));
 						setError(false);
 					}}
 				>
@@ -85,10 +102,32 @@ function SceneAmbienceForm({
 						</option>
 					))}
 				</Select>
+				<label htmlFor={`${id}-combat`} className="text-sm font-medium">
+					Som durante o combate
+				</label>
+				<Select
+					id={`${id}-combat`}
+					className="min-h-11 w-full text-base"
+					value={combat ?? ""}
+					disabled={busy}
+					onChange={(event) => {
+						const combatAmbiencePreset = readAmbiencePreset(event.target.value);
+						setDraft((current) => ({ ...current, combatAmbiencePreset }));
+						setError(false);
+					}}
+				>
+					<option value="">Manter o som da cena</option>
+					{VTT_AMBIENCES.map(({ id, label }) => (
+						<option key={id} value={id}>
+							{label}
+						</option>
+					))}
+				</Select>
 				<Button
+					className="justify-self-end"
 					type="submit"
 					size="touch"
-					disabled={busy || selected === saved}
+					disabled={busy || !changed}
 				>
 					{busy ? "Salvando…" : "Salvar"}
 				</Button>
@@ -115,10 +154,7 @@ export function VTTAmbienceControl({
 	combatEffects?: boolean;
 	liveScene?: SoundScene;
 	editingScene?: SoundScene;
-	onSaveScene?: (
-		sceneId: string,
-		preset: VTTAmbience | null,
-	) => Promise<boolean>;
+	onSaveScene?: (sceneId: string, patch: SceneSoundPatch) => Promise<boolean>;
 }) {
 	const combatAudio = useVTTCombatAudio((state) => state.enabled);
 	const toggleCombatAudio = useVTTCombatAudio((state) => state.toggle);
@@ -126,7 +162,10 @@ export function VTTAmbienceControl({
 	const toggleOpeningAudio = useVTTOpeningAudio((state) => state.toggle);
 	const [source, setSource] = useState<"ambience" | "jam">("ambience");
 	const [mode, setMode] = useState<VTTAmbience | "table" | null>(null);
-	const tablePreset = liveScene?.ambiencePreset ?? null;
+	const combatPreset = liveScene?.combatActive
+		? liveScene.combatAmbiencePreset
+		: null;
+	const tablePreset = combatPreset ?? liveScene?.ambiencePreset ?? null;
 	const audible = mode === "table" ? tablePreset : mode;
 	const [volume, setVolume] = useState(45);
 	const hasAudio =
@@ -288,6 +327,7 @@ export function VTTAmbienceControl({
 							>
 								<span>Acompanhar som da mesa</span>
 								<span className="text-xs font-normal text-muted-foreground">
+									{combatPreset && "Em combate · "}
 									{VTT_AMBIENCES.find(({ id }) => id === tablePreset)?.label ??
 										"Nenhum som nesta cena"}
 								</span>
@@ -297,7 +337,7 @@ export function VTTAmbienceControl({
 							<SceneAmbienceForm
 								key={editingScene.id}
 								scene={editingScene}
-								save={(preset) => onSaveScene(editingScene.id, preset)}
+								save={(patch) => onSaveScene(editingScene.id, patch)}
 							/>
 						)}
 						<fieldset

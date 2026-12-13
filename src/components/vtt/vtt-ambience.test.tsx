@@ -81,6 +81,41 @@ it("acompanha a publicação após um gesto e mantém a escolha pessoal independ
 	expect(audio.stop).toHaveBeenCalledTimes(2);
 });
 
+it("troca só o áudio de quem acompanha a mesa e volta ao som da cena depois do combate", async () => {
+	const scene = {
+		id: "crypt",
+		name: "Cripta",
+		ambiencePreset: "crypt",
+		combatAmbiencePreset: "tension",
+	} as const;
+	const view = render(<VTTAmbienceControl liveScene={scene} />);
+	fireEvent.click(screen.getByRole("button", { name: "Som ambiente" }));
+	fireEvent.click(
+		await screen.findByRole("button", { name: /Acompanhar som da mesa/ }),
+	);
+	await waitFor(() => expect(audio.play).toHaveBeenLastCalledWith("crypt"));
+	view.rerender(
+		<VTTAmbienceControl liveScene={{ ...scene, combatActive: true }} />,
+	);
+	await waitFor(() => expect(audio.play).toHaveBeenLastCalledWith("tension"));
+	expect(
+		screen.getByRole("button", { name: /Acompanhar som da mesa/ }).textContent,
+	).toContain("Em combate");
+	view.rerender(<VTTAmbienceControl liveScene={scene} />);
+	await waitFor(() => expect(audio.play).toHaveBeenLastCalledWith("crypt"));
+	fireEvent.click(screen.getByRole("button", { name: /^Lareira/ }));
+	await waitFor(() => expect(audio.play).toHaveBeenLastCalledWith("hearth"));
+	view.rerender(
+		<VTTAmbienceControl liveScene={{ ...scene, combatActive: true }} />,
+	);
+	expect(audio.play.mock.calls).toEqual([
+		["crypt"],
+		["tension"],
+		["crypt"],
+		["hearth"],
+	]);
+});
+
 it("o mestre configura a cena selecionada e pode repetir depois de uma falha", async () => {
 	const editingScene = { id: "cave", name: "Ossuário", ambiencePreset: null };
 	const save = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
@@ -108,8 +143,8 @@ it("o mestre configura a cena selecionada e pode repetir depois de uma falha", a
 		fireEvent.click(screen.getByRole("button", { name: "Salvar" })),
 	);
 	expect(save.mock.calls).toEqual([
-		["cave", "cave"],
-		["cave", "cave"],
+		["cave", { ambiencePreset: "cave" }],
+		["cave", { ambiencePreset: "cave" }],
 	]);
 	expect(audio.play).not.toHaveBeenCalled();
 });

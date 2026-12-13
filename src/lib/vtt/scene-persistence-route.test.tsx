@@ -212,12 +212,22 @@ vi.mock("@/components/vtt/vtt-scene-bar", () => ({
 	}: Parameters<
 		typeof import("@/components/vtt/vtt-scene-bar").VTTSceneBar
 	>[0]) => (
-		<button
-			type="button"
-			onClick={() => void onEditScene("a", { ambiencePreset: "cave" })}
-		>
-			Aplicar som da cena
-		</button>
+		<>
+			<button
+				type="button"
+				onClick={() => void onEditScene("a", { ambiencePreset: "cave" })}
+			>
+				Aplicar som da cena
+			</button>
+			<button
+				type="button"
+				onClick={() =>
+					void onEditScene("a", { combatAmbiencePreset: "tension" })
+				}
+			>
+				Aplicar som do combate
+			</button>
+		</>
 	),
 }));
 vi.mock("@/components/vtt/vtt-sheet-drawer", () => ({
@@ -358,7 +368,9 @@ vi.mock("@/lib/supabase", () => ({
 				},
 				// biome-ignore lint/suspicious/noThenProperty: Supabase's public fluent query is thenable.
 				then: (resolve: (v: unknown) => unknown) =>
-					(table === "vtt_scenes" && patch && "ambience_preset" in patch
+					(table === "vtt_scenes" &&
+					patch &&
+					("ambience_preset" in patch || "combat_ambience_preset" in patch)
 						? new Promise((answer) =>
 								mock.writes.push({
 									patch: patch ?? {},
@@ -434,6 +446,13 @@ import { Route } from "@/routes/campaigns/$campaignId/vtt";
 
 const Page = (Route as unknown as { component: ComponentType }).component;
 beforeEach(() => {
+	vi.stubGlobal(
+		"ResizeObserver",
+		class {
+			observe() {}
+			disconnect() {}
+		},
+	);
 	mock.writes = [];
 	mock.rpc = [];
 	mock.remoteScale = 1;
@@ -526,6 +545,47 @@ it("grava o som na cena da campanha e incorpora a alteração recebida em tempo 
 	expect(useVTTStore.getState().scenes[0]?.ambiencePreset).toBe("shore");
 	expect(useVTTStore.getState().activeSceneId).toBe("a");
 });
+it("grava a trilha de combate e acompanha o início e o fim na cena publicada", async () => {
+	render(
+		<ToastProvider>
+			<Page />
+		</ToastProvider>,
+	);
+	await waitFor(() => expect(useVTTStore.getState().activeSceneId).toBe("a"));
+	fireEvent.click(
+		screen.getByRole("button", { name: "Aplicar som do combate" }),
+	);
+	await waitFor(() => expect(mock.writes).toHaveLength(1));
+	expect(mock.writes[0]).toMatchObject({
+		patch: { combat_ambience_preset: "tension" },
+	});
+	await act(async () =>
+		mock.writes[0].resolve({ data: [{ id: "a" }], error: null }),
+	);
+	expect(useVTTStore.getState().scenes[0]?.combatAmbiencePreset).toBe(
+		"tension",
+	);
+	for (const round of [1, null]) {
+		act(() =>
+			mock.receiveScene?.({
+				eventType: "UPDATE",
+				new: {
+					...row("a"),
+					ambience_preset: "cave",
+					combat_ambience_preset: "tension",
+					combat_round: round,
+				},
+				old: {},
+			}),
+		);
+		expect(useVTTStore.getState().scenes[0]).toMatchObject({
+			ambiencePreset: "cave",
+			combatAmbiencePreset: "tension",
+			combatActive: round !== null,
+		});
+	}
+});
+
 it("abre a estalagem publicada para o jogador e remove o ambiente quando o mestre troca o mapa", async () => {
 	mock.viewer = true;
 	mock.mapImage = "https://example.com/estalagem.webp";

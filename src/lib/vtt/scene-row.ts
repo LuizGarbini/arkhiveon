@@ -40,6 +40,8 @@ export function mapSceneRow(
 		name: row.name,
 		mapImageUrl: row.map_image_url,
 		ambiencePreset: readAmbiencePreset(row.ambience_preset),
+		combatAmbiencePreset: readAmbiencePreset(row.combat_ambience_preset),
+		combatActive: typeof row.combat_round === "number" && row.combat_round > 0,
 		publicationArrival,
 		studioEntryPoint:
 			isSceneRatio(entryX) && isSceneRatio(entryY)

@@ -102,3 +102,19 @@ it("hydrates independently sized floor relief and rejects invalid placements", (
 		}).studioCryptFloor,
 	).toBeUndefined();
 });
+
+it("lê os sons da cena e do combate, inclusive quando a mesa encerra o encontro", () => {
+	const scene = {
+		...base,
+		ambience_preset: "cave",
+		combat_ambience_preset: "tension",
+	};
+	expect(mapSceneRow({ ...scene, combat_round: 1 })).toMatchObject({
+		ambiencePreset: "cave",
+		combatAmbiencePreset: "tension",
+		combatActive: true,
+	});
+	expect(mapSceneRow({ ...scene, combat_round: null }).combatActive).toBe(
+		false,
+	);
+});
