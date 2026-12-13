@@ -108,6 +108,58 @@ it("preserva o circuito escolhido ao abrir a cripta e o ossuário conectados", (
 	expect(lower.generatedEncounter?.enemyPoints).toHaveLength(2);
 });
 
+it("recria a mesma planta e mobília em outra sessão mantendo a ligação dos novos andares", async () => {
+	const onOpen = vi.fn();
+	const first = render(<DungeonCreator onOpen={onOpen} />);
+	fireEvent.click(screen.getByText("Código da planta"));
+	fireEvent.click(screen.getByRole("button", { name: "Circuito" }));
+	fireEvent.click(
+		screen.getByRole("checkbox", {
+			name: "Gerar ossuário no andar inferior",
+		}),
+	);
+	fireEvent.click(screen.getByRole("button", { name: "Variar mobília" }));
+	await act(async () =>
+		fireEvent.click(screen.getByRole("button", { name: "Copiar código" })),
+	);
+	const code = (
+		screen.getByLabelText(
+			"Cole um código para recriar a planta",
+		) as HTMLInputElement
+	).value;
+	fireEvent.click(
+		screen.getByRole("button", { name: "Abrir os dois andares" }),
+	);
+	const [upper, [lower]] = onOpen.mock.calls[0];
+	first.unmount();
+
+	render(<DungeonCreator onOpen={onOpen} />);
+	fireEvent.click(screen.getByText("Código da planta"));
+	const field = screen.getByLabelText("Cole um código para recriar a planta");
+	fireEvent.change(field, { target: { value: "Arkhiveon1.inválido" } });
+	fireEvent.click(screen.getByRole("button", { name: "Carregar planta" }));
+	expect(
+		screen.getByText("Código de planta inválido ou de outra versão."),
+	).toBeTruthy();
+	fireEvent.change(field, { target: { value: code } });
+	fireEvent.click(screen.getByRole("button", { name: "Carregar planta" }));
+	fireEvent.click(
+		screen.getByRole("button", { name: "Abrir os dois andares" }),
+	);
+	const [restoredUpper, [restoredLower]] = onOpen.mock.calls[1];
+	for (const [original, restored] of [
+		[upper, restoredUpper],
+		[lower, restoredLower],
+	]) {
+		expect(restored.tiles).toEqual(original.tiles);
+		expect(restored.props).toEqual(original.props);
+		expect(restored.effects).toEqual(original.effects);
+		expect(restored.id).not.toBe(original.id);
+	}
+	expect(restoredUpper.doors[0].target).toEqual({ mapId: restoredLower.id });
+	expect(restoredLower.doors[0].target).toEqual({ mapId: restoredUpper.id });
+});
+
 it("testa o som sob demanda e salva a ambiência de cada andar, inclusive silêncio", async () => {
 	const onOpen = vi.fn();
 	vi.stubGlobal("AudioContext", class {});

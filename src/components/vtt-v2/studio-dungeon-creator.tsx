@@ -1,6 +1,7 @@
 import { lazy, Suspense, useId, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
 import {
 	SelectContent,
 	SelectItem,
@@ -29,6 +30,7 @@ import {
 } from "./studio-dungeon";
 import type { DungeonLayout } from "./studio-dungeon-layout";
 import { type StudioMap, validStudioEntry } from "./studio-model";
+import { decodeStudioPlant, encodeStudioPlant } from "./studio-plant-code";
 
 const StudioGeneratedMapPreview = lazy(
 	() => import("./studio-generated-map-preview"),
@@ -105,6 +107,12 @@ export function DungeonCreator({
 	const layoutDescriptionId = useId();
 	const interiorsId = useId();
 	const weatherId = useId();
+	const plantCodeId = useId();
+	const [plantCode, setPlantCode] = useState("");
+	const [codeFeedback, setCodeFeedback] = useState<{
+		text: string;
+		error?: boolean;
+	}>();
 	const [theme, setTheme] = useState<DungeonTheme>("crypt");
 	const [size, setSize] = useState<DungeonRoomCount>(6);
 	const [layout, setLayout] = useState<DungeonLayout>("exploration");
@@ -170,6 +178,56 @@ export function DungeonCreator({
 			? map.ambiencePreset
 			: (ambienceOverride ?? undefined);
 	const cameraScope = [theme, seed, size, layout, connected, floor].join(":");
+
+	function loadPlant() {
+		const saved = decodeStudioPlant(plantCode);
+		if (!saved) {
+			setCodeFeedback({
+				text: "Código de planta inválido ou de outra versão.",
+				error: true,
+			});
+			return;
+		}
+		setTheme(saved.theme);
+		setSize(saved.size);
+		setLayout(saved.layout);
+		setWeather(saved.weather);
+		setSeed(saved.seed);
+		setIncludeInteriors(saved.includeInteriors);
+		setTwoLevels(saved.twoLevels);
+		setWithEncounter(saved.withEncounter);
+		setGroundDecor(saved.groundDecor);
+		setLowerDecor(saved.lowerDecor);
+		setSceneLights(saved.sceneLights);
+		setSceneAmbiences(saved.sceneAmbiences);
+		setLowerPreview(false);
+		setPlantCode("");
+		setCodeFeedback({ text: "Planta restaurada." });
+	}
+
+	async function copyPlant() {
+		const code = encodeStudioPlant({
+			theme,
+			size,
+			layout,
+			weather,
+			seed,
+			includeInteriors,
+			twoLevels,
+			withEncounter,
+			groundDecor,
+			lowerDecor,
+			sceneLights,
+			sceneAmbiences,
+		});
+		try {
+			await navigator.clipboard.writeText(code);
+			setCodeFeedback({ text: "Código copiado." });
+		} catch {
+			setPlantCode(code);
+			setCodeFeedback({ text: "Selecione o código no campo para copiar." });
+		}
+	}
 
 	function openGeneratedMap() {
 		if (canalInteriors) {
@@ -478,6 +536,66 @@ export function DungeonCreator({
 				</figcaption>
 			</figure>
 
+			<details className="rounded-xl border border-border/70 bg-card px-3">
+				<summary className="min-h-[44px] cursor-pointer py-3 font-medium focus-visible:ring-2">
+					Código da planta
+				</summary>
+				<form
+					className="grid gap-2 pb-3"
+					onSubmit={(event) => {
+						event.preventDefault();
+						loadPlant();
+					}}
+				>
+					<label
+						htmlFor={plantCodeId}
+						className="text-sm text-muted-foreground"
+					>
+						Cole um código para recriar a planta
+					</label>
+					<Input
+						id={plantCodeId}
+						className="min-h-[44px] text-base"
+						value={plantCode}
+						maxLength={512}
+						autoComplete="off"
+						spellCheck={false}
+						onChange={(event) => {
+							setPlantCode(event.currentTarget.value);
+							setCodeFeedback(undefined);
+						}}
+					/>
+					<div className="flex flex-wrap gap-2">
+						<Button
+							type="button"
+							variant="outline"
+							size="touch"
+							onClick={() => void copyPlant()}
+						>
+							Copiar código
+						</Button>
+						<Button
+							type="submit"
+							variant="secondary"
+							size="touch"
+							disabled={!plantCode.trim()}
+						>
+							Carregar planta
+						</Button>
+					</div>
+					{codeFeedback && (
+						<output
+							className={
+								codeFeedback.error
+									? "text-sm text-destructive"
+									: "text-sm text-muted-foreground"
+							}
+						>
+							{codeFeedback.text}
+						</output>
+					)}
+				</form>
+			</details>
 			<div className="flex flex-wrap justify-end gap-2">
 				{configurableLayout && (
 					<Button
@@ -486,7 +604,7 @@ export function DungeonCreator({
 						size="touch"
 						onClick={() => {
 							const vary = floor === "lower" ? setLowerDecor : setGroundDecor;
-							vary((value) => value + 1);
+							vary((value) => (value + 1) >>> 0);
 						}}
 					>
 						Variar mobília
