@@ -1830,8 +1830,25 @@ export type Database = {
 					},
 				];
 			};
+			vtt_scene_discovery_activity_revisions: {
+				Row: { id: string; scene_id: string; revision: number };
+				Insert: { id?: string; scene_id: string; revision?: number };
+				Update: { id?: string; scene_id?: string; revision?: number };
+				Relationships: [
+					{
+						foreignKeyName: "vtt_scene_discovery_activity_revisions_scene_id_fkey";
+						columns: ["scene_id"];
+						isOneToOne: true;
+						referencedRelation: "vtt_scenes";
+						referencedColumns: ["id"];
+					},
+				];
+			};
 			vtt_discovery_attempts: {
 				Row: {
+					actor_name: string | null;
+					attempted_at: string | null;
+					scene_id: string | null;
 					die: number | null;
 					discovery_id: string;
 					found: boolean;
@@ -1843,6 +1860,9 @@ export type Database = {
 					user_id: string;
 				};
 				Insert: {
+					actor_name?: string | null;
+					attempted_at?: string | null;
+					scene_id?: string | null;
 					die?: number | null;
 					discovery_id: string;
 					found: boolean;
@@ -1854,6 +1874,9 @@ export type Database = {
 					user_id: string;
 				};
 				Update: {
+					actor_name?: string | null;
+					attempted_at?: string | null;
+					scene_id?: string | null;
 					die?: number | null;
 					discovery_id?: string;
 					found?: boolean;
@@ -1865,6 +1888,13 @@ export type Database = {
 					user_id?: string;
 				};
 				Relationships: [
+					{
+						foreignKeyName: "vtt_discovery_attempts_scene_id_fkey";
+						columns: ["scene_id"];
+						isOneToOne: false;
+						referencedRelation: "vtt_scenes";
+						referencedColumns: ["id"];
+					},
 					{
 						foreignKeyName: "vtt_discovery_attempts_discovery_id_fkey";
 						columns: ["discovery_id"];

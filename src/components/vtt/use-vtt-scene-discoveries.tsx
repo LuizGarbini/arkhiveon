@@ -12,7 +12,9 @@ import type { StudioDiscoveryMarker } from "@/components/vtt-v2/studio-discovery
 import { studioPaintedFogCoverage } from "@/components/vtt-v2/studio-fog-mask";
 import { DISCOVERY_KIND_LABELS, discoveryKind } from "@/lib/vtt/discovery-kind";
 import {
+	type DiscoveryActivity,
 	isMissingDiscoveries,
+	loadDiscoveryActivity,
 	loadOpenChestPoints,
 	loadPlayerDiscoveries,
 	loadPlayerPassages,
@@ -40,6 +42,28 @@ type ReadState = {
 	status: "ready" | "missing" | "error";
 	version: number;
 };
+
+const activityClock = new Intl.DateTimeFormat("pt-BR", {
+	hour: "2-digit",
+	minute: "2-digit",
+});
+
+function activityOutcome(
+	attempt: DiscoveryActivity[number],
+	clue: SceneDiscoveryRow | undefined,
+) {
+	if (attempt.triggered_body) return "Armadilha acionada";
+	if (!attempt.found) return "Busca sem resultado";
+	if (attempt.reward_claimed) return "Tesouro recolhido";
+	switch (discoveryKind(clue?.kind)) {
+		case "treasure":
+			return "Tesouro encontrado";
+		case "trap":
+			return "Armadilha identificada";
+		default:
+			return "Carta encontrada";
+	}
+}
 
 export function useVTTSceneDiscoveries({
 	enabled,
@@ -74,6 +98,18 @@ export function useVTTSceneDiscoveries({
 		useState<readonly WallPoint[]>();
 	const [data, setData] = useState<ReadState | null>(null);
 	const [libraryOpen, setLibraryOpen] = useState(false);
+	const [libraryTab, setLibraryTab] = useState<"pistas" | "activity">("pistas");
+	const [activityVersion, setActivityVersion] = useState(0);
+	const [activity, setActivity] = useState<{
+		sceneId: string;
+		rows: DiscoveryActivity;
+		version: number;
+		error?: true;
+	}>();
+	const refreshActivity = useCallback(
+		() => setActivityVersion((count) => count + 1),
+		[],
+	);
 	const [nearbyOpen, setNearbyOpen] = useState(false);
 	const [showStaffMarkers, setShowStaffMarkers] = useState(false);
 	const [placing, setPlacing] = useState<"new" | SceneDiscoveryRow | null>(
@@ -113,8 +149,39 @@ export function useVTTSceneDiscoveries({
 				tokenId,
 				refresh,
 				showChests ? refreshChests : undefined,
+				staff ? refreshActivity : undefined,
 			);
-	}, [enabled, sceneId, staff, tokenId, refresh, showChests, refreshChests]);
+	}, [
+		enabled,
+		sceneId,
+		staff,
+		tokenId,
+		refresh,
+		showChests,
+		refreshChests,
+		refreshActivity,
+	]);
+
+	useEffect(() => {
+		if (!enabled || !staff || !libraryOpen || libraryTab !== "activity") return;
+		const controller = new AbortController();
+		const { signal } = controller;
+		void loadDiscoveryActivity(sceneId, signal)
+			.then((rows) => {
+				if (!signal.aborted)
+					setActivity({ sceneId, rows, version: activityVersion });
+			})
+			.catch(() => {
+				if (!signal.aborted)
+					setActivity({
+						sceneId,
+						rows: [],
+						version: activityVersion,
+						error: true,
+					});
+			});
+		return () => controller.abort();
+	}, [enabled, staff, libraryOpen, libraryTab, sceneId, activityVersion]);
 
 	useEffect(() => {
 		if (!enabled || !showChests) return;
@@ -210,6 +277,7 @@ export function useVTTSceneDiscoveries({
 	const width = scene.width * scene.mapScale;
 	const height = scene.height * scene.mapScale;
 	const savedPlayer = data?.player ?? [];
+	const currentActivity = activity?.sceneId === sceneId ? activity : undefined;
 	const available =
 		enabled &&
 		data?.status === "ready" &&
@@ -445,13 +513,108 @@ export function useVTTSceneDiscoveries({
 										: "O que você descobriu nesta cena."}
 								</DialogDescription>
 							</DialogHeader>
-							{!data && <output>Carregando pistas…</output>}
-							{data?.status === "error" && (
-								<Button type="button" variant="secondary" onClick={refresh}>
-									Tentar carregar novamente
-								</Button>
+							{staff && (
+								<fieldset className="flex flex-wrap gap-2">
+									<legend className="sr-only">
+										Pistas e atividade da cena
+									</legend>
+									<Button
+										type="button"
+										variant={libraryTab === "pistas" ? "secondary" : "ghost"}
+										size="touch"
+										aria-pressed={libraryTab === "pistas"}
+										onClick={() => setLibraryTab("pistas")}
+									>
+										Pistas
+									</Button>
+									<Button
+										type="button"
+										variant={libraryTab === "activity" ? "secondary" : "ghost"}
+										size="touch"
+										aria-pressed={libraryTab === "activity"}
+										onClick={() => setLibraryTab("activity")}
+									>
+										Atividade
+									</Button>
+								</fieldset>
 							)}
-							{staff && data?.status === "ready" && (
+							{staff && libraryTab === "activity" && (
+								<div
+									className="space-y-2"
+									aria-busy={currentActivity?.version !== activityVersion}
+								>
+									{!currentActivity ? (
+										<output className="text-sm text-muted-foreground">
+											Carregando atividade…
+										</output>
+									) : currentActivity.error ? (
+										<Button
+											type="button"
+											size="touch"
+											variant="secondary"
+											onClick={refreshActivity}
+										>
+											Tentar carregar atividade novamente
+										</Button>
+									) : currentActivity.rows.length === 0 ? (
+										<p className="text-sm text-muted-foreground">
+											As novas tentativas dos jogadores aparecem aqui.
+										</p>
+									) : (
+										<ul className="divide-y divide-border/70">
+											{currentActivity.rows.map((attempt) => {
+												const clue = data?.staff.find(
+													({ id }) => id === attempt.discovery_id,
+												);
+												const time = attempt.attempted_at
+													? new Date(attempt.attempted_at)
+													: null;
+												return (
+													<li
+														key={`${attempt.discovery_id}-${attempt.user_id}`}
+														className="space-y-1 py-2.5 text-sm"
+													>
+														<div className="flex items-start justify-between gap-2">
+															<p className="min-w-0 break-words font-medium">
+																{attempt.actor_name || "Aventureiro"}
+															</p>
+															{time && (
+																<time
+																	dateTime={time.toISOString()}
+																	className="shrink-0 text-xs text-muted-foreground tabular-nums"
+																>
+																	{activityClock.format(time)}
+																</time>
+															)}
+														</div>
+														<p className="break-words text-muted-foreground">
+															{clue?.label ?? "Descoberta"} ·{" "}
+															{activityOutcome(attempt, clue)}
+														</p>
+														<p className="text-xs text-muted-foreground tabular-nums">
+															{clue?.difficulty === 0
+																? "Sem teste"
+																: `Total ${attempt.total}`}
+															{attempt.trap_damage != null &&
+																` · ${attempt.trap_damage} de dano ${attempt.trap_damage_applied ? "aplicado" : "pendente"}`}
+														</p>
+													</li>
+												);
+											})}
+										</ul>
+									)}
+								</div>
+							)}
+							{(!staff || libraryTab === "pistas") && !data && (
+								<output>Carregando pistas…</output>
+							)}
+							{(!staff || libraryTab === "pistas") &&
+								data?.status === "error" && (
+									<Button type="button" variant="secondary" onClick={refresh}>
+										Tentar carregar novamente
+									</Button>
+								)}
+							{staff && libraryTab === "pistas" && data?.status === "ready" && (
 								<>
 									{data.staff.length > 0 && (
 										<ul className="space-y-1">

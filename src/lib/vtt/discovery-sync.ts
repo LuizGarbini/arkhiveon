@@ -174,6 +174,28 @@ export async function loadStaffDiscoveries(
 	return data;
 }
 
+export async function loadDiscoveryActivity(
+	sceneId: string,
+	signal: AbortSignal,
+) {
+	const { data, error } = await connected()
+		.from("vtt_discovery_attempts")
+		.select(
+			"discovery_id,user_id,actor_name,attempted_at,found,triggered_body,trap_damage,trap_damage_applied,reward_claimed,total",
+		)
+		.eq("scene_id", sceneId)
+		.not("attempted_at", "is", null)
+		.order("attempted_at", { ascending: false })
+		.limit(20)
+		.abortSignal(signal);
+	if (error) throw error;
+	return data;
+}
+
+export type DiscoveryActivity = Awaited<
+	ReturnType<typeof loadDiscoveryActivity>
+>;
+
 export async function loadOpenChestPoints(
 	sceneId: string,
 	signal: AbortSignal,
@@ -324,6 +346,7 @@ export function subscribeSceneDiscoveries(
 	tokenId: string | undefined,
 	refresh: () => void,
 	onSceneRevision?: () => void,
+	onStaffActivity?: () => void,
 ) {
 	const client = getSupabase();
 	if (!client) return;
@@ -342,6 +365,18 @@ export function subscribeSceneDiscoveries(
 				onSceneRevision?.();
 			},
 		);
+	if (staff && onStaffActivity) {
+		channel.on(
+			"postgres_changes",
+			{
+				event: "*",
+				schema: "public",
+				table: "vtt_scene_discovery_activity_revisions",
+				filter: `scene_id=eq.${sceneId}`,
+			},
+			onStaffActivity,
+		);
+	}
 	if (!staff) {
 		channel.on(
 			"postgres_changes",
@@ -373,6 +408,7 @@ export function subscribeSceneDiscoveries(
 		if (status === "SUBSCRIBED") {
 			refresh();
 			onSceneRevision?.();
+			onStaffActivity?.();
 		}
 	});
 	return () => {

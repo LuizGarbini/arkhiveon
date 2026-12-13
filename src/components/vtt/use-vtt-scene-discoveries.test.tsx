@@ -23,6 +23,8 @@ import { VTTPlanDiscoveries } from "./vtt-plan-discoveries";
 
 const api = vi.hoisted(() => ({
 	staff: vi.fn(),
+	activity: vi.fn(),
+	onActivity: null as (() => void) | null,
 	player: vi.fn(),
 	passages: vi.fn(),
 	save: vi.fn(),
@@ -35,6 +37,7 @@ const api = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/vtt/discovery-sync", () => ({
 	loadStaffDiscoveries: api.staff,
+	loadDiscoveryActivity: api.activity,
 	loadOpenChestPoints: api.chests,
 	loadPlayerDiscoveries: api.player,
 	loadPlayerPassages: api.passages,
@@ -50,12 +53,15 @@ vi.mock("@/lib/vtt/discovery-sync", () => ({
 		_token: unknown,
 		refresh: () => void,
 		onRevision?: () => void,
+		onActivity?: () => void,
 	) => {
 		api.onRevision = onRevision ?? null;
 		api.onRefresh = refresh;
+		api.onActivity = onActivity ?? null;
 		return () => {
 			api.onRevision = null;
 			api.onRefresh = null;
+			api.onActivity = null;
 		};
 	},
 }));
@@ -173,6 +179,40 @@ beforeEach(() => {
 afterEach(() => {
 	cleanup();
 	vi.unstubAllGlobals();
+});
+
+it("mostra ao mestre o resultado da armadilha quando uma atividade chega à cena", async () => {
+	api.staff.mockResolvedValue([]);
+	api.activity.mockResolvedValueOnce([]);
+	render(<Board staff />);
+	expect(api.activity).not.toHaveBeenCalled();
+	fireEvent.click(screen.getByRole("button", { name: "Pistas da cena" }));
+	fireEvent.click(screen.getByRole("button", { name: "Atividade" }));
+	expect(
+		await screen.findByText("As novas tentativas dos jogadores aparecem aqui."),
+	).toBeTruthy();
+	api.activity.mockResolvedValueOnce([
+		{
+			discovery_id: "fio",
+			user_id: "jogador",
+			actor_name: "Batedora",
+			attempted_at: "2026-12-12T20:15:00.000Z",
+			found: false,
+			triggered_body: "O fio cedeu.",
+			trap_damage: 7,
+			trap_damage_applied: true,
+			reward_claimed: false,
+			total: 8,
+		},
+	]);
+	act(() => api.onActivity?.());
+	expect(await screen.findByText("Batedora")).toBeTruthy();
+	expect(screen.getByText(/Armadilha acionada/)).toBeTruthy();
+	expect(screen.getByText("Total 8 · 7 de dano aplicado")).toBeTruthy();
+	expect(api.activity).toHaveBeenLastCalledWith(
+		scene.id,
+		expect.any(AbortSignal),
+	);
 });
 
 it("pede a passagem na posição da entrada e esconde a ação quando a névoa cobre o ponto", async () => {
