@@ -1,6 +1,11 @@
 import { readAmbiencePreset, type VTTAmbience } from "@/lib/vtt/ambience-audio";
 import type { LightLevel } from "@/lib/vtt/vision";
-import { CANAL_WEATHER, type CanalWeather } from "./studio-canal";
+import {
+	CANAL_COURSES,
+	CANAL_WEATHER,
+	type CanalCourse,
+	type CanalWeather,
+} from "./studio-canal";
 import {
 	DUNGEON_ROOM_COUNTS,
 	DUNGEON_ROOM_DECORATIONS,
@@ -30,6 +35,7 @@ export type StudioPlant = {
 	roomDecorations?: DungeonRoomDecorations;
 	lowerRoomDecorations?: DungeonRoomDecorations;
 	weather: CanalWeather;
+	canalCourse?: CanalCourse;
 	seed: number;
 	includeInteriors: boolean;
 	twoLevels: boolean;
@@ -46,25 +52,43 @@ const levelsPrefix = "Arkhiveon3.";
 const passagesPrefix = "Arkhiveon4.";
 const destinationPrefix = "Arkhiveon5.";
 const decorationPrefix = "Arkhiveon6.";
+const canalCoursePrefix = "Arkhiveon7.";
 const legacyCodeLimit = 768;
 export const STUDIO_PLANT_CODE_LIMIT = 1280;
 
-export function encodeStudioPlant(plant: StudioPlant): string {
+export function encodeStudioPlant({
+	canalCourse,
+	...plant
+}: StudioPlant): string {
+	const curvedCourse =
+		plant.theme === "canal" && canalCourse !== "straight"
+			? canalCourse
+			: undefined;
 	const version =
-		plant.roomDecorations || plant.lowerRoomDecorations
-			? decorationPrefix
-			: plant.destinationCell !== undefined ||
-					plant.lowerDestinationCell !== undefined
-				? destinationPrefix
-				: plant.closedPassages !== undefined ||
-						plant.lowerClosedPassages !== undefined
-					? passagesPrefix
-					: plant.lowerSketch
-						? levelsPrefix
-						: plant.sketch
-							? sketchPrefix
-							: prefix;
-	return version + btoa(JSON.stringify(plant));
+		curvedCourse !== undefined
+			? canalCoursePrefix
+			: plant.roomDecorations || plant.lowerRoomDecorations
+				? decorationPrefix
+				: plant.destinationCell !== undefined ||
+						plant.lowerDestinationCell !== undefined
+					? destinationPrefix
+					: plant.closedPassages !== undefined ||
+							plant.lowerClosedPassages !== undefined
+						? passagesPrefix
+						: plant.lowerSketch
+							? levelsPrefix
+							: plant.sketch
+								? sketchPrefix
+								: prefix;
+	return (
+		version +
+		btoa(
+			JSON.stringify({
+				...plant,
+				...(curvedCourse && { canalCourse: curvedCourse }),
+			}),
+		)
+	);
 }
 
 function uint32(value: unknown): value is number {
@@ -159,6 +183,7 @@ function validClosedPassages(
 export function decodeStudioPlant(input: string): StudioPlant | undefined {
 	const code = input.trim();
 	const version = [
+		canalCoursePrefix,
 		decorationPrefix,
 		destinationPrefix,
 		passagesPrefix,
@@ -182,6 +207,7 @@ export function decodeStudioPlant(input: string): StudioPlant | undefined {
 			size,
 			layout,
 			weather,
+			canalCourse,
 			seed,
 			includeInteriors,
 			twoLevels,
@@ -190,6 +216,12 @@ export function decodeStudioPlant(input: string): StudioPlant | undefined {
 			lowerDecor,
 		} = raw;
 		const roomCount = DUNGEON_ROOM_COUNTS.find((option) => option === size);
+		if (
+			(version === canalCoursePrefix) !== (canalCourse !== undefined) ||
+			(canalCourse !== undefined &&
+				(theme !== "canal" || !choice(canalCourse, CANAL_COURSES)))
+		)
+			return;
 		const {
 			sketch,
 			lowerSketch,
@@ -282,6 +314,7 @@ export function decodeStudioPlant(input: string): StudioPlant | undefined {
 			...(roomDecorations !== undefined && { roomDecorations }),
 			...(lowerRoomDecorations !== undefined && { lowerRoomDecorations }),
 			weather,
+			...(choice(canalCourse, CANAL_COURSES) && { canalCourse }),
 			seed,
 			includeInteriors,
 			twoLevels,

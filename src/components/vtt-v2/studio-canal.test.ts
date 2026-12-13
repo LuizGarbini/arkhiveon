@@ -234,3 +234,58 @@ it("mantém garoa e bruma no exterior sem molhar os interiores conectados", () =
 	expect(foggy.effects.some(({ kind }) => kind === "rain")).toBe(false);
 	expect(foggy.ambiencePreset).toBe("shore");
 });
+
+it.each(["bend", "meander"] as const)(
+	"mantém pontes e interiores acessíveis com o traçado %s",
+	(course) => {
+		for (const size of DUNGEON_ROOM_COUNTS) {
+			for (const seed of [1, 249, 624, 888_109]) {
+				const { map, interiors } = createCanalDistrict(
+					size,
+					seed,
+					"curvo",
+					"mist",
+					course,
+				);
+				const straight = createCanalDraft(size, seed, "mist");
+				expect(map.tiles).not.toEqual(straight.tiles);
+				expect(map.tiles).toEqual(
+					createCanalDraft(size, seed, "mist", course).tiles,
+				);
+				expect(
+					new Set(studioMapWater(map)?.map(([left]) => left)).size,
+				).toBeGreaterThan(1);
+				expect(reachable(map, new Set()).size).toBe(
+					Object.values(map.tiles).filter(
+						(tile) => isStudioRoomFloor(tile) || tile === "door",
+					).length,
+				);
+				const crossings = (map.bridges ?? []).map(({ point }) =>
+					tileAt(point, map),
+				);
+				expect(crossings).toHaveLength(2);
+				for (const { col, row } of crossings) {
+					const blocked = new Set([-1, 0, 1].map((dy) => `${col},${row + dy}`));
+					const street = reachable(map, blocked);
+					for (const [index, entry] of (map.doors ?? []).entries()) {
+						const landing = tileAt(entry.point, map);
+						expect(street.has(`${landing.col},${landing.row}`)).toBe(true);
+						expect(
+							resolveStudioPassage(map, entry, [map, ...interiors])?.destination
+								.id,
+						).toBe(interiors[index].id);
+					}
+				}
+				for (const { point } of map.props.filter(
+					({ asset }) => asset === "boat",
+				)) {
+					const { col, row } = tileAt(point, map);
+					expect(map.tiles[`${col},${row}`]).toBe("water");
+				}
+				expect(
+					map.effects.find(({ kind }) => kind === "mist")?.points.length,
+				).toBeGreaterThan(6);
+			}
+		}
+	},
+);

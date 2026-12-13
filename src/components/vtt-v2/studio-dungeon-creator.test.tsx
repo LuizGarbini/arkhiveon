@@ -689,3 +689,47 @@ it("decora salas específicas de cada andar sem mover a escada ou o encontro", a
 	expect(restored?.props).toEqual(upper?.props);
 	expect(restoredRelated?.[0].props).toEqual(lower?.props);
 });
+
+it("recria o traçado do bairro e suas passagens pelo código da planta", async () => {
+	const onOpen = vi.fn<(map: StudioMap, related?: StudioMap[]) => void>();
+	const first = render(<DungeonCreator onOpen={onOpen} />);
+	const button = (name: string) => screen.getByRole("button", { name });
+	const selectOption = async (name: string, value: string) => {
+		await act(async () =>
+			fireEvent.click(screen.getByRole("combobox", { name })),
+		);
+		const option = await screen.findByRole("option", { name: value });
+		await act(async () => fireEvent.mouseMove(option));
+		await act(async () => fireEvent.click(option));
+	};
+	await selectOption("Tema", "Bairro do canal");
+	await selectOption("Traçado do canal", "Em S");
+	fireEvent.click(screen.getByText("Código da planta"));
+	await act(async () => fireEvent.click(button("Copiar código")));
+	const codeLabel = "Cole um código para recriar a planta";
+	const code = screen.getByLabelText<HTMLInputElement>(codeLabel).value;
+	expect(code).toMatch(/^Arkhiveon7\./);
+	fireEvent.click(button("Abrir bairro e interiores"));
+	const [original, originalInteriors] = onOpen.mock.lastCall ?? [];
+	first.unmount();
+
+	render(<DungeonCreator onOpen={onOpen} />);
+	fireEvent.click(screen.getByText("Código da planta"));
+	fireEvent.change(screen.getByLabelText(codeLabel), {
+		target: { value: code },
+	});
+	fireEvent.click(button("Carregar planta"));
+	expect(
+		screen.getByRole("combobox", { name: "Traçado do canal" }).textContent,
+	).toContain("Em S");
+	fireEvent.click(button("Abrir bairro e interiores"));
+	const [restored, restoredInteriors] = onOpen.mock.lastCall ?? [];
+	expect(restored?.tiles).toEqual(original?.tiles);
+	expect(restored?.bridges).toEqual(original?.bridges);
+	expect(
+		restored?.doors?.map(({ label, point }) => ({ label, point })),
+	).toEqual(original?.doors?.map(({ label, point }) => ({ label, point })));
+	expect(restoredInteriors?.map(({ name }) => name)).toEqual(
+		originalInteriors?.map(({ name }) => name),
+	);
+});

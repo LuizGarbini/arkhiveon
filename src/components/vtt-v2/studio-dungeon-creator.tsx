@@ -16,7 +16,9 @@ import { MapThumbnail } from "./map-canvas";
 import { StudioAmbienceSelect } from "./studio-ambience-select";
 import { StudioAmbientLightSelect } from "./studio-ambient-light-select";
 import {
+	CANAL_COURSES,
 	CANAL_WEATHER,
+	type CanalCourse,
 	type CanalWeather,
 	createCanalDistrict,
 	createCanalDraft,
@@ -51,6 +53,10 @@ import { ROOM_FURNISHINGS } from "./studio-room-furnishing";
 
 const StudioGeneratedMapPreview = lazy(
 	() => import("./studio-generated-map-preview"),
+);
+
+const courseOptions = (Object.keys(CANAL_COURSES) as CanalCourse[]).map(
+	(value) => ({ value, label: CANAL_COURSES[value] }),
 );
 
 const weatherOptions = (Object.keys(CANAL_WEATHER) as CanalWeather[]).map(
@@ -140,6 +146,7 @@ export function DungeonCreator({
 	const layoutDescriptionId = useId();
 	const interiorsId = useId();
 	const weatherId = useId();
+	const courseId = useId();
 	const plantCodeId = useId();
 	const [plantCode, setPlantCode] = useState("");
 	const [codeFeedback, setCodeFeedback] = useState<{
@@ -171,6 +178,7 @@ export function DungeonCreator({
 	const [roomDecorations, setRoomDecorations] = useState<
 		Partial<Record<"ground" | "lower", DungeonRoomDecorations>>
 	>({});
+	const [canalCourse, setCanalCourse] = useState<CanalCourse>("straight");
 	const [weather, setWeather] = useState<CanalWeather>("drizzle");
 	const [includeInteriors, setIncludeInteriors] = useState(true);
 	const [twoLevels, setTwoLevels] = useState(false);
@@ -259,7 +267,7 @@ export function DungeonCreator({
 					)
 				: [
 						theme === "canal"
-							? createCanalDraft(size, seed, weather)
+							? createCanalDraft(size, seed, weather, canalCourse)
 							: createDungeonDraft(
 									theme,
 									size,
@@ -280,6 +288,7 @@ export function DungeonCreator({
 			seed,
 			layout,
 			weather,
+			canalCourse,
 			withEncounter,
 			groundDecor,
 			lowerDecor,
@@ -473,6 +482,7 @@ export function DungeonCreator({
 		setChoosingRoom(null);
 		setSketchFeedback("");
 		setWeather(saved.weather);
+		setCanalCourse(saved.canalCourse ?? "straight");
 		setHistory({
 			entries: [
 				{
@@ -507,6 +517,7 @@ export function DungeonCreator({
 			roomDecorations: groundRooms,
 			lowerRoomDecorations: lowerRooms,
 			weather,
+			...(theme === "canal" && canalCourse !== "straight" && { canalCourse }),
 			seed,
 			includeInteriors,
 			twoLevels,
@@ -533,6 +544,7 @@ export function DungeonCreator({
 				seed,
 				crypto.randomUUID(),
 				weather,
+				canalCourse,
 			);
 			onOpen(
 				finishGeneratedMap(
@@ -979,6 +991,37 @@ export function DungeonCreator({
 						</details>
 					)}
 				</fieldset>
+			)}
+			{theme === "canal" && (
+				<div className="grid min-w-0 gap-1.5">
+					<span
+						id={courseId}
+						className="text-xs font-medium text-muted-foreground"
+					>
+						Traçado do canal
+					</span>
+					<SelectRoot<CanalCourse>
+						value={canalCourse}
+						items={courseOptions}
+						onValueChange={(next) => {
+							if (next) setCanalCourse(next);
+						}}
+					>
+						<SelectTrigger
+							aria-labelledby={courseId}
+							className="min-h-11 w-full"
+						>
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent>
+							{courseOptions.map(({ value, label }) => (
+								<SelectItem key={value} value={value}>
+									{label}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</SelectRoot>
+				</div>
 			)}
 			{theme === "canal" && (
 				<div className="grid min-w-0 gap-1.5">

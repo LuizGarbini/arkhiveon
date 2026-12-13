@@ -26,6 +26,14 @@ export const CANAL_WEATHER = {
 
 export type CanalWeather = keyof typeof CANAL_WEATHER;
 
+export const CANAL_COURSES = {
+	straight: "Reto",
+	bend: "Em curva",
+	meander: "Em S",
+} as const;
+
+export type CanalCourse = keyof typeof CANAL_COURSES;
+
 type CanalBuilding = {
 	name: string;
 	purpose: RoomFurnishing;
@@ -97,8 +105,9 @@ export function createCanalDraft(
 	count: DungeonRoomCount,
 	seed: number,
 	weather: CanalWeather = "clear",
+	course: CanalCourse = "straight",
 ): StudioMap {
-	return createCanalPlan(count, seed, weather).map;
+	return createCanalPlan(count, seed, weather, course).map;
 }
 
 export function createCanalDistrict(
@@ -106,8 +115,9 @@ export function createCanalDistrict(
 	seed: number,
 	id: string,
 	weather: CanalWeather = "clear",
+	course: CanalCourse = "straight",
 ) {
-	const { map, entries } = createCanalPlan(count, seed, weather);
+	const { map, entries } = createCanalPlan(count, seed, weather, course);
 	const doors: NonNullable<StudioMap["doors"]> = [];
 	const interiors = entries.map(
 		({ point, building: { name, inn, rooms } }, index) => {
@@ -146,6 +156,7 @@ function createCanalPlan(
 	count: DungeonRoomCount,
 	seed: number,
 	weather: CanalWeather,
+	course: CanalCourse,
 ) {
 	const random = harborRandom(seed);
 	const range = (limit: number) => Math.floor(random() * limit);
@@ -158,6 +169,23 @@ function createCanalPlan(
 	const width = waterRight + 17;
 	const height = perBank * span + 4;
 	const bridges = [4 + range(2), height - 6 - range(2)];
+	const direction = seed & 1 ? 1 : -1;
+	const riverOffset = Array.from({ length: height }, (_, row) => {
+		if (course === "straight") return 0;
+		// Keep the water aligned across all three rows of each bridge.
+		const bridgeRows = bridges.reduce(
+			(total, bridge) => total + Math.min(2, Math.max(0, row - (bridge - 1))),
+			0,
+		);
+		const phase =
+			((row - bridgeRows) / (height - 1 - bridges.length * 2)) * Math.PI;
+		return Math.round(
+			direction *
+				(course === "bend" ? 3 * Math.sin(phase) : 2 * Math.sin(phase * 2)),
+		);
+	});
+	const offsetAt = (row: number) =>
+		riverOffset[Math.max(0, Math.min(height - 1, Math.floor(row + 0.5)))];
 	const wetArea = {
 		left: leftBank - 4,
 		right: rightBank + 5,
@@ -179,7 +207,7 @@ function createCanalPlan(
 		props: [],
 		roofs: [],
 		bridges: bridges.map((row) => ({
-			point: normalized((waterLeft + waterRight) / 2, row),
+			point: normalized((waterLeft + waterRight) / 2 + offsetAt(row), row),
 			width: waterRight - waterLeft + 2.6,
 			depth: 3,
 			angle: 0,
@@ -197,16 +225,22 @@ function createCanalPlan(
 
 	for (let row = 0; row < height; row++) {
 		const crossing = bridges.some((bridge) => Math.abs(row - bridge) <= 1);
+		const offset = offsetAt(row);
+		const before = offsetAt(row - 1);
+		const quayStart = Math.min(offset, before);
+		const quayEnd = Math.max(offset, before);
 		for (let col = leftBank - 5; col <= rightBank + 5; col++) {
-			const quay = col === leftBank || col === rightBank;
-			const canal = col >= waterLeft && col <= waterRight;
-			tiles[`${col},${row}`] = canal
-				? crossing
-					? "pavers"
-					: "water"
-				: quay && !crossing
+			const quay =
+				(col >= leftBank + quayStart && col <= leftBank + quayEnd) ||
+				(col >= rightBank + quayStart && col <= rightBank + quayEnd);
+			const canal = col >= waterLeft + offset && col <= waterRight + offset;
+			tiles[`${col},${row}`] = crossing
+				? "pavers"
+				: quay
 					? "wall"
-					: "pavers";
+					: canal
+						? "water"
+						: "pavers";
 		}
 	}
 
@@ -299,13 +333,36 @@ function createCanalPlan(
 		});
 	}
 	const mooring = Math.floor(height / 2);
-	place("boat", waterLeft + 0.65, mooring - 1.2, 3.1, 15);
-	place("boat", waterRight - 0.65, mooring + 2.1, 2.8, 345);
-	place("barrels", leftBank - 1.8, mooring - 0.35, 1.7, 45);
-	place("barrels", rightBank + 1.8, mooring + 1.35, 1.7, 245);
+	place(
+		"boat",
+		waterLeft + offsetAt(mooring - 1.2) + 0.65,
+		mooring - 1.2,
+		3.1,
+		15,
+	);
+	place(
+		"boat",
+		waterRight + offsetAt(mooring + 2.1) - 0.65,
+		mooring + 2.1,
+		2.8,
+		345,
+	);
+	for (const margin of [-1, 1]) {
+		const row = mooring + (margin < 0 ? -0.35 : 1.35);
+		const offset = offsetAt(row);
+		if (margin * offset > 1) continue;
+		const bank = margin < 0 ? leftBank : rightBank;
+		place(
+			"barrels",
+			bank + offset + margin * 1.8,
+			row,
+			1.7,
+			margin < 0 ? 45 : 245,
+		);
+	}
 	for (const bridge of bridges) {
 		for (const margin of [-1, 1]) {
-			const bank = margin < 0 ? leftBank : rightBank;
+			const bank = (margin < 0 ? leftBank : rightBank) + offsetAt(bridge + 2);
 			map.effects.push({
 				id: `canal-light-${bridge}-${margin}`,
 				kind: "lantern",
@@ -359,17 +416,32 @@ function createCanalPlan(
 	if (weather !== "clear") {
 		const west = (leftBank - 1) / width;
 		const east = (rightBank + 2) / width;
+		const mistRows = Array.from({ length: height + 1 }, (_, row) => row).filter(
+			(row) =>
+				row === 0 || row === height || offsetAt(row) !== offsetAt(row - 1),
+		);
 		addWeather(
 			"mist",
 			"Bruma sobre a água",
-			[
-				{ x: west, y: 0 },
-				{ x: east, y: 0 },
-				{ x: east, y: 0.48 },
-				{ x: east - 0.02, y: 1 },
-				{ x: west, y: 1 },
-				{ x: west + 0.025, y: 0.54 },
-			],
+			course === "straight"
+				? [
+						{ x: west, y: 0 },
+						{ x: east, y: 0 },
+						{ x: east, y: 0.48 },
+						{ x: east - 0.02, y: 1 },
+						{ x: west, y: 1 },
+						{ x: west + 0.025, y: 0.54 },
+					]
+				: [
+						...mistRows.map((row) => ({
+							x: east + offsetAt(row) / width,
+							y: row / height,
+						})),
+						...[...mistRows].reverse().map((row) => ({
+							x: west + offsetAt(row) / width,
+							y: row / height,
+						})),
+					],
 			weather === "mist" ? 57 : 25,
 			28,
 		);
