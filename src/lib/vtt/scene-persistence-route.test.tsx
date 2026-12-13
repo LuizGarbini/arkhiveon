@@ -88,6 +88,7 @@ const viewerCampaigns = [
 vi.mock("./studio-draft", async (importOriginal) => ({
 	...(await importOriginal<typeof import("./studio-draft")>()),
 	readStudioDraft: mock.studioDraft,
+	saveStudioDraft: async () => {},
 	removeStudioDraft: async () => {},
 }));
 vi.mock("@/components/vtt/vtt-canvas", () => ({ VTTCanvas: () => null }));
@@ -1382,6 +1383,7 @@ it("retoma a importação sem duplicar a cena nem sobrescrever luzes salvas", as
 			height: 1000,
 		},
 		environment: "cavern",
+		initialVisibility: "exploration",
 		ambientLight: "dim",
 		ambiencePreset: "rain",
 		lights: [{ ...sconce, id: "saved-before" }, sconce],
@@ -1410,6 +1412,8 @@ it("retoma a importação sem duplicar a cena nem sobrescrever luzes salvas", as
 		studio_entry_x_ratio: 0.4,
 		studio_entry_y_ratio: 0.65,
 		studio_crypt_floor: cryptFloor,
+		fog_enabled: true,
+		fog_exploration: true,
 	});
 	expect(
 		useVTTStore.getState().scenes.find(({ id }) => id === "draft")

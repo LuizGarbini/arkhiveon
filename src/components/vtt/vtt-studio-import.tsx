@@ -9,6 +9,13 @@ import {
 	DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import {
+	SelectContent,
+	SelectItem,
+	SelectRoot,
+	SelectTrigger,
+	SelectValue,
+} from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast";
 import {
 	useMapUpload,
@@ -22,12 +29,48 @@ import {
 	type StudioDraft,
 	type StudioDraftPassage,
 	type StudioDraftPlay,
+	type StudioSceneVisibility,
 	saveStudioDraft,
 } from "@/lib/vtt/studio-draft";
 import type { VTTScene } from "@/lib/vtt/types";
 import { toLightLevel } from "@/lib/vtt/vision";
 import type { VTTWall } from "@/lib/vtt/walls";
 import type { VTTImportedAdventure } from "./vtt-adventure-ready";
+
+const visibilityOptions: Array<{
+	value: StudioSceneVisibility;
+	label: string;
+	description: string;
+}> = [
+	{
+		value: "open",
+		label: "Mapa visível",
+		description: "Os jogadores veem o mapa inteiro ao entrar.",
+	},
+	{
+		value: "manual",
+		label: "Revelação manual",
+		description:
+			"A cena começa coberta. O mestre revela as áreas durante a sessão.",
+	},
+	{
+		value: "exploration",
+		label: "Exploração por visão",
+		description:
+			"A cena começa coberta. Os tokens revelam áreas conforme sua visão e as luzes do mapa.",
+	},
+];
+
+function initialFog(
+	draft: StudioDraft,
+): Pick<VTTScene, "fogEnabled" | "fogExploration"> {
+	return {
+		fogEnabled:
+			draft.initialVisibility !== undefined &&
+			draft.initialVisibility !== "open",
+		fogExploration: draft.initialVisibility !== "manual",
+	};
+}
 
 type LoadState =
 	| { status: "loading" }
@@ -72,6 +115,10 @@ export function VTTStudioImport({
 	const [state, setState] = useState<LoadState>({ status: "loading" });
 	const [name, setName] = useState("");
 	const [busy, setBusy] = useState(false);
+	const [visibilityConfirmed, setVisibilityConfirmed] = useState(false);
+	const [visibilityByScene, setVisibilityByScene] = useState<
+		Partial<Record<string, StudioSceneVisibility>>
+	>({});
 	const [error, setError] = useState<string | null>(null);
 	const prepared = useRef<StudioDraft>(undefined);
 	const uploadingId = useRef<string>(undefined);
@@ -89,6 +136,8 @@ export function VTTStudioImport({
 				}
 				url = URL.createObjectURL(draft.file);
 				setName(draft.name);
+				setVisibilityConfirmed(draft.visibilityConfirmed === true);
+				setVisibilityByScene({});
 				prepared.current = draft;
 				setState({ status: "ready", draft, preview: url });
 			})
@@ -116,6 +165,7 @@ export function VTTStudioImport({
 				id: draft.id,
 				...(folderId && { folderId }),
 				name: sceneName.trim() || draft.name,
+				...(draft.initialVisibility !== undefined && initialFog(draft)),
 				mapImageUrl: map.url,
 				...(draft.entryPoint && { studioEntryPoint: draft.entryPoint }),
 				...(draft.ambiencePreset && { ambiencePreset: draft.ambiencePreset }),
@@ -194,10 +244,22 @@ export function VTTStudioImport({
 		setError(null);
 		upload.clearError();
 		try {
-			const root = prepared.current;
+			let root = prepared.current;
 			if (!root) return;
 			if (root.passages?.length && !onLinkScenes)
 				throw new Error("A campanha não está pronta para receber passagens.");
+			if (!root.visibilityConfirmed) {
+				const applyVisibility = (draft: StudioDraft) => ({
+					...draft,
+					initialVisibility:
+						visibilityByScene[draft.id] ?? draft.initialVisibility,
+				});
+				root = {
+					...applyVisibility(root),
+					linked: root.linked?.map(applyVisibility),
+				};
+				prepared.current = root;
+			}
 			const createScene = root.linked?.length
 				? (onCreateLinked ?? onCreate)
 				: onCreate;
@@ -222,6 +284,13 @@ export function VTTStudioImport({
 							: current?.linked?.find(({ id }) => id === draft.id);
 					if (!ready?.uploaded) return;
 					draft = ready;
+				}
+				const latest = prepared.current;
+				if (latest && !latest.visibilityConfirmed) {
+					const confirmed = { ...latest, visibilityConfirmed: true as const };
+					await saveStudioDraft(confirmed);
+					prepared.current = confirmed;
+					setVisibilityConfirmed(true);
 				}
 				if (folder && !folderReady) {
 					await onCreateFolder(folder);
@@ -421,6 +490,78 @@ export function VTTStudioImport({
 								required
 							/>
 						</div>
+						<fieldset className="grid gap-3 rounded-lg border border-border/70 bg-card px-3 py-2">
+							<legend className="px-1 text-sm font-medium">
+								Visibilidade ao publicar
+							</legend>
+							{[state.draft, ...(linked ?? [])].map((draft) => {
+								const value =
+									visibilityByScene[draft.id] ??
+									draft.initialVisibility ??
+									"open";
+								const sceneName =
+									draft.id === state.draft.id
+										? name.trim() || draft.name
+										: draft.name;
+								const descriptionId = `${fieldId}-visibility-${draft.id}`;
+								return (
+									<div key={draft.id} className="grid min-w-0 gap-1.5">
+										{Boolean(linked?.length) && (
+											<span className="truncate text-sm font-medium">
+												{sceneName}
+											</span>
+										)}
+										<SelectRoot<StudioSceneVisibility>
+											items={visibilityOptions}
+											value={value}
+											disabled={busy || visibilityConfirmed}
+											onValueChange={(next) => {
+												if (next)
+													setVisibilityByScene((current) => ({
+														...current,
+														[draft.id]: next,
+													}));
+											}}
+										>
+											<SelectTrigger
+												aria-label={
+													linked?.length
+														? `Visibilidade de ${sceneName}`
+														: "Visibilidade inicial"
+												}
+												aria-describedby={descriptionId}
+												className="min-h-11 w-full"
+											>
+												<SelectValue />
+											</SelectTrigger>
+											<SelectContent>
+												{visibilityOptions.map((option) => (
+													<SelectItem key={option.value} value={option.value}>
+														{option.label}
+													</SelectItem>
+												))}
+											</SelectContent>
+										</SelectRoot>
+										<p
+											id={descriptionId}
+											className="text-xs text-muted-foreground"
+										>
+											{
+												visibilityOptions.find(
+													(option) => option.value === value,
+												)?.description
+											}
+										</p>
+									</div>
+								);
+							})}
+							{visibilityConfirmed && (
+								<p className="text-xs text-muted-foreground">
+									A visibilidade foi guardada para retomar a importação. Você
+									pode alterá-la nas configurações da cena.
+								</p>
+							)}
+						</fieldset>
 						{(enemyCount > 0 || clueCount > 0) && (
 							<section className="space-y-1 rounded-lg border border-border/70 bg-card px-3 py-2 text-sm">
 								<h3 className="font-medium">
@@ -442,18 +583,6 @@ export function VTTStudioImport({
 									</p>
 								)}
 							</section>
-						)}
-						{linked && linked.length > 0 && (
-							<div className="rounded-lg border border-border/70 bg-card px-3 py-2 text-sm">
-								<p className="font-medium">Destinos incluídos</p>
-								<ul className="mt-1 space-y-1 text-muted-foreground">
-									{linked.map(({ id, name }) => (
-										<li key={id} className="break-words">
-											{name}
-										</li>
-									))}
-								</ul>
-							</div>
 						)}
 						{onSaveGuide && state.draft.guide && (
 							<label

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {
+	act,
 	cleanup,
 	fireEvent,
 	render,
@@ -227,7 +228,7 @@ describe("importação da cena do Studio", () => {
 	});
 
 	it("grava passagens só após criar as cenas e retoma sem reenviar os mapas", async () => {
-		const root = draft();
+		const root = { ...draft(), initialVisibility: "exploration" };
 		const linked = {
 			...draft(),
 			id: "interior",
@@ -264,20 +265,38 @@ describe("importação da cena do Studio", () => {
 				onClose={close}
 			/>,
 		);
-		expect(await screen.findByText("Interior da estalagem")).toBeTruthy();
+		const interior = await screen.findByRole("combobox", {
+			name: "Visibilidade de Interior da estalagem",
+		});
+		await act(async () => fireEvent.click(interior));
+		const manual = await screen.findByRole("option", {
+			name: "Revelação manual",
+		});
+		await act(async () => fireEvent.mouseMove(manual));
+		await act(async () => fireEvent.click(manual));
 		fireEvent.click(screen.getByRole("button", { name: "Criar cenas" }));
 		expect((await screen.findByRole("alert")).textContent).toContain(
 			"Falha ao gravar as passagens",
 		);
 		expect(create).toHaveBeenNthCalledWith(
 			1,
-			expect.objectContaining({ id: linked.id, isActive: false }),
+			expect.objectContaining({
+				id: linked.id,
+				isActive: false,
+				fogEnabled: true,
+				fogExploration: false,
+			}),
 			[],
 			[],
 		);
 		expect(create).toHaveBeenNthCalledWith(
 			2,
-			expect.objectContaining({ id: root.id, isActive: false }),
+			expect.objectContaining({
+				id: root.id,
+				isActive: false,
+				fogEnabled: true,
+				fogExploration: true,
+			}),
 			expect.any(Array),
 			[],
 		);
@@ -286,12 +305,20 @@ describe("importação da cena do Studio", () => {
 		);
 		expect(fixture.remove).not.toHaveBeenCalled();
 		expect(ready).not.toHaveBeenCalled();
+		expect(interior).toHaveProperty("disabled", true);
+		expect(fixture.save).toHaveBeenLastCalledWith(
+			expect.objectContaining({
+				visibilityConfirmed: true,
+				linked: [expect.objectContaining({ initialVisibility: "manual" })],
+			}),
+		);
 
 		fireEvent.click(screen.getByRole("button", { name: "Criar cenas" }));
 		await waitFor(() => expect(close).toHaveBeenCalledOnce());
 		expect(fixture.upload).toHaveBeenCalledTimes(2);
 		expect(links).toHaveBeenNthCalledWith(1, root.id, passages);
 		expect(links).toHaveBeenNthCalledWith(2, root.id, passages);
+		expect(create.mock.calls.slice(2)).toEqual(create.mock.calls.slice(0, 2));
 		expect(fixture.remove).toHaveBeenCalledWith(root.id);
 		expect(ready).toHaveBeenCalledExactlyOnceWith({
 			sceneId: root.id,
@@ -493,3 +520,40 @@ it.each([true, false])(
 		}
 	},
 );
+
+it("pode publicar sem névoa uma cena que o gerador sugeriu cobrir", async () => {
+	fixture.read.mockResolvedValue({
+		...draft(),
+		initialVisibility: "exploration",
+	});
+	const create = vi.fn().mockResolvedValue(undefined);
+	render(
+		<VTTStudioImport
+			draftId="draft"
+			campaignId="campaign"
+			onCreate={create}
+			onCreateFolder={vi.fn()}
+			onClose={vi.fn()}
+		/>,
+	);
+	const select = await screen.findByRole("combobox", {
+		name: "Visibilidade inicial",
+	});
+	expect(select.textContent).toContain("Exploração por visão");
+	await act(async () => fireEvent.click(select));
+	const open = await screen.findByRole("option", { name: "Mapa visível" });
+	await act(async () => fireEvent.mouseMove(open));
+	await act(async () => fireEvent.click(open));
+	fireEvent.click(screen.getByRole("button", { name: "Criar cena" }));
+	await waitFor(() =>
+		expect(create).toHaveBeenCalledExactlyOnceWith(
+			expect.objectContaining({
+				fogEnabled: false,
+				fogExploration: true,
+				isActive: false,
+			}),
+			expect.any(Array),
+			[],
+		),
+	);
+});

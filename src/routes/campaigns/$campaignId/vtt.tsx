@@ -1585,6 +1585,12 @@ function VTTSession() {
 				? { studio_furniture: sceneData.studioFurniture }
 				: {}),
 			...(sceneData.lightLevel && { light_level: sceneData.lightLevel }),
+			...(sceneData.fogEnabled !== undefined && {
+				fog_enabled: sceneData.fogEnabled,
+			}),
+			...(sceneData.fogExploration !== undefined && {
+				fog_exploration: sceneData.fogExploration,
+			}),
 			...(sceneData.ambiencePreset && {
 				ambience_preset: sceneData.ambiencePreset,
 			}),

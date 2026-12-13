@@ -31,6 +31,8 @@ export type StudioDraftPlay = {
 	enemies: StudioDraftEnemy[];
 };
 
+export type StudioSceneVisibility = "open" | "manual" | "exploration";
+
 export type StudioDraft = {
 	id: string;
 	campaignId: string;
@@ -43,6 +45,8 @@ export type StudioDraft = {
 	cryptFloor?: StudioCryptFloor;
 	entryPoint?: { x: number; y: number };
 	ambientLight?: LightLevel;
+	initialVisibility?: StudioSceneVisibility;
+	visibilityConfirmed?: true;
 	ambiencePreset?: VTTAmbience;
 	play?: StudioDraftPlay;
 	walls: VTTWall[];

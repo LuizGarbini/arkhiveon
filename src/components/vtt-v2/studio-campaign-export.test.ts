@@ -567,6 +567,8 @@ it("prepara os dois encontros da aventura em um rascunho e configura a chegada d
 	});
 	expect(root.name).toBe("Estalagem da Lanterna Baixa");
 	expect(crypt.name).toBe("Cripta de Salmoura");
+	expect(crypt.initialVisibility).toBe("exploration");
+	expect(root.initialVisibility).toBeUndefined();
 	expect(crypt.ambiencePreset).toBe("crypt");
 	for (const scene of [root, crypt]) {
 		expect(scene.play.enemies).toHaveLength(2);
@@ -693,6 +695,7 @@ it("publica o ba√∫ e o encontro no posto desenhado, respeitando o novo ponto ap√
 
 	await sendStudioMap("campaign", larger);
 	const saved = storage.save.mock.lastCall?.[0];
+	expect(saved.initialVisibility).toBe("exploration");
 	expect(saved.entryPoint).toEqual({
 		x: (map.token.x * map.width + 2) / larger.width,
 		y: (map.token.y * map.height + 3) / larger.height,

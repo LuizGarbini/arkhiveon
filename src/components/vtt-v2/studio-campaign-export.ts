@@ -232,7 +232,7 @@ export async function sendStudioAdventure(campaignId: string) {
 				({ title, text }) => `${title}\n${text}`,
 			).join("\n\n"),
 		},
-		linked: [lower],
+		linked: [{ ...lower, initialVisibility: "exploration" }],
 		passages: [
 			passage(tavern, root.id, lower.id),
 			passage(crypt, lower.id, root.id),
@@ -294,7 +294,14 @@ async function prepareMapDraft(
 		map.entryPoint && validStudioEntry(map, map.entryPoint)
 			? map.entryPoint
 			: undefined;
-	return { ...draft, ...(play && { play }), ...(entryPoint && { entryPoint }) };
+	return {
+		...draft,
+		...(hasStudioInteriorFootprint(map) && {
+			initialVisibility: "exploration" as const,
+		}),
+		...(play && { play }),
+		...(entryPoint && { entryPoint }),
+	};
 }
 
 export async function sendStudioTable(
@@ -313,6 +320,9 @@ export async function sendStudioTable(
 					: undefined;
 			return {
 				...draft,
+				...(hasStudioInteriorFootprint(source) && {
+					initialVisibility: "exploration" as const,
+				}),
 				...(play && { play }),
 				...(entryPoint && { entryPoint }),
 			};
