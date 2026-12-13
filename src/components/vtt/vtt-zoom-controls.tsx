@@ -90,7 +90,7 @@ export function VTTZoomControls({
 		if (fit) setViewport(fit);
 	};
 	const button =
-		"flex size-11 items-center justify-center rounded-xl text-muted-foreground transition-colors duration-150 [@media(hover:hover)]:hover:bg-accent [@media(hover:hover)]:hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98]";
+		"flex size-[44px] items-center justify-center rounded-xl text-muted-foreground transition-colors duration-150 [@media(hover:hover)]:hover:bg-accent [@media(hover:hover)]:hover:text-foreground focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98]";
 	return (
 		<>
 			{scene && (
@@ -111,7 +111,13 @@ export function VTTZoomControls({
 					>
 						<Maximize className="size-4" />
 					</button>
-					<span aria-hidden className="mx-0.5 h-6 w-px bg-border" />
+					<span
+						aria-hidden
+						className={cn(
+							"mx-0.5 h-6 w-px bg-border",
+							orbit && "hidden sm:block",
+						)}
+					/>
 					<button
 						type="button"
 						className={button}
@@ -145,11 +151,13 @@ export function VTTZoomControls({
 							type="button"
 							variant={view3D.mode === "tactical" ? "secondary" : "ghost"}
 							size="touch"
-							className="shrink-0 px-2.5 text-xs"
+							className="min-w-[44px] shrink-0 px-2.5 text-xs"
 							aria-pressed={view3D.mode === "tactical"}
+							aria-label="Vista de cima"
 							onClick={view3D.onToggleAngle}
 						>
-							Vista de cima
+							<span className="sm:hidden">Topo</span>
+							<span className="hidden sm:inline">Vista de cima</span>
 						</Button>
 					)}
 					{view3D?.active && (
@@ -157,11 +165,13 @@ export function VTTZoomControls({
 							type="button"
 							variant={view3D.lowWalls ? "secondary" : "ghost"}
 							size="touch"
-							className="shrink-0 px-2.5 text-xs"
+							className="min-w-[44px] shrink-0 px-2.5 text-xs"
 							aria-pressed={view3D.lowWalls}
+							aria-label="Paredes baixas"
 							onClick={view3D.onToggleWalls}
 						>
-							Paredes baixas
+							<span className="sm:hidden">Paredes</span>
+							<span className="hidden sm:inline">Paredes baixas</span>
 						</Button>
 					)}
 					{view3D?.active && <VTTGraphicsMenu />}
@@ -172,9 +182,17 @@ export function VTTZoomControls({
 							size="touch"
 							className="shrink-0"
 							aria-pressed={view3D.active}
+							aria-label={view3D.active ? "Voltar à planta" : undefined}
 							onClick={view3D.onToggle}
 						>
-							{view3D.active ? "Voltar à planta" : "Vista 3D"}
+							{view3D.active ? (
+								<>
+									<span className="sm:hidden">Planta</span>
+									<span className="hidden sm:inline">Voltar à planta</span>
+								</>
+							) : (
+								"Vista 3D"
+							)}
 						</Button>
 					)}
 				</div>
