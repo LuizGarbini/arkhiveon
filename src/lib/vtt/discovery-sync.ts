@@ -38,6 +38,7 @@ export type PlayerDiscovery = {
 		entityLinks?: EntityLink[];
 		kind?: DiscoveryKind;
 		triggered?: boolean;
+		trapDamage?: { amount: number; applied: boolean };
 		reward?: DiscoveryReward;
 	} | null;
 	total: number | null;
@@ -74,7 +75,18 @@ function readCard(item: {
 		body: item.body,
 		...(entityLinks.length && { entityLinks }),
 		...(item.kind && { kind: discoveryKind(item.kind) }),
-		...(item.triggered === true && { triggered: true }),
+		...(item.triggered === true && {
+			triggered: true,
+			...(typeof item.trap_damage === "number" &&
+				Number.isInteger(item.trap_damage) &&
+				item.trap_damage >= 1 &&
+				item.trap_damage <= 9999 && {
+					trapDamage: {
+						amount: item.trap_damage,
+						applied: item.trap_damage_applied === true,
+					},
+				}),
+		}),
 		...(reward &&
 			typeof reward.name === "string" &&
 			typeof reward.quantity === "number" &&

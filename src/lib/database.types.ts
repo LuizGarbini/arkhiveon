@@ -1741,6 +1741,7 @@ export type Database = {
 					reward_name: string | null;
 					reward_quantity: number;
 					trap_consequence: string | null;
+					trap_damage: number | null;
 					hint: string;
 					id: string;
 					label: string;
@@ -1762,6 +1763,7 @@ export type Database = {
 					reward_name?: string | null;
 					reward_quantity?: number;
 					trap_consequence?: string | null;
+					trap_damage?: number | null;
 					hint?: string;
 					id?: string;
 					label: string;
@@ -1783,6 +1785,7 @@ export type Database = {
 					reward_name?: string | null;
 					reward_quantity?: number;
 					trap_consequence?: string | null;
+					trap_damage?: number | null;
 					hint?: string;
 					id?: string;
 					label?: string;
@@ -1833,6 +1836,8 @@ export type Database = {
 					discovery_id: string;
 					found: boolean;
 					triggered_body: string | null;
+					trap_damage: number | null;
+					trap_damage_applied: boolean;
 					reward_claimed: boolean;
 					total: number;
 					user_id: string;
@@ -1842,6 +1847,8 @@ export type Database = {
 					discovery_id: string;
 					found: boolean;
 					triggered_body?: string | null;
+					trap_damage?: number | null;
+					trap_damage_applied?: boolean;
 					reward_claimed?: boolean;
 					total: number;
 					user_id: string;
@@ -1851,6 +1858,8 @@ export type Database = {
 					discovery_id?: string;
 					found?: boolean;
 					triggered_body?: string | null;
+					trap_damage?: number | null;
+					trap_damage_applied?: boolean;
 					reward_claimed?: boolean;
 					total?: number;
 					user_id?: string;

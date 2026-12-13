@@ -251,6 +251,13 @@ export function DiscoveryInspection({
 						<article className="whitespace-pre-wrap break-words rounded-xl border border-border/70 bg-card p-4 text-sm leading-relaxed">
 							{card.body}
 						</article>
+						{card.trapDamage && (
+							<p className="text-sm font-medium text-foreground">
+								{card.trapDamage.applied
+									? `${card.trapDamage.amount} de dano aplicado.`
+									: `${card.trapDamage.amount} de dano pendente. A miniatura está sem PV cadastrados.`}
+							</p>
+						)}
 						{card.entityLinks && !card.triggered && (
 							<EntityLinkChips
 								links={card.entityLinks}

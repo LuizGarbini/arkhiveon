@@ -254,6 +254,7 @@ it("edita pelo mapa privado e salva a nova posição mantendo o mesmo registro",
 		x_ratio: 0.2,
 		y_ratio: 0.3,
 		trap_consequence: null,
+		trap_damage: null,
 		entity_links: [],
 		reward_item_id: null,
 		reward_name: null,
@@ -803,6 +804,7 @@ it("revela a consequência da armadilha em vez de tratar a falha como um baú va
 			body: "O alarme toca.",
 			kind: "trap",
 			triggered: true,
+			trapDamage: { amount: 5, applied: true },
 		},
 	});
 	render(<Board />);
@@ -817,6 +819,7 @@ it("revela a consequência da armadilha em vez de tratar a falha como um baú va
 		await screen.findByRole("dialog", { name: "Armadilha acionada" }),
 	).toBeTruthy();
 	expect(screen.getByText("O alarme toca.")).toBeTruthy();
+	expect(screen.getByText("5 de dano aplicado.")).toBeTruthy();
 	expect(
 		screen.queryByRole("button", { name: "Guardar no inventário" }),
 	).toBeNull();

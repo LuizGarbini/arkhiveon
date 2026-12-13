@@ -203,3 +203,42 @@ it("vincula a recompensa a um item publicado nesta campanha", async () => {
 		),
 	);
 });
+
+it("registra o dano automático configurado pelo mestre", async () => {
+	const saveDraft = vi.fn();
+	render(
+		<DiscoveryEditor
+			sceneId="rascunho"
+			editor={{
+				id: "fio",
+				x: 0.5,
+				y: 0.5,
+				current: {
+					id: "fio",
+					scene_id: "rascunho",
+					x_ratio: 0.5,
+					y_ratio: 0.5,
+					kind: "trap",
+					label: "Fio no corredor",
+					skill: "Percepção",
+					difficulty: 13,
+					title: "Fio encontrado",
+					body: "O fio prende um sino.",
+					trap_consequence: "Dardos saem da parede.",
+				},
+			}}
+			onClose={vi.fn()}
+			onSaved={vi.fn()}
+			onSaveDraft={saveDraft}
+		/>,
+	);
+	fireEvent.change(screen.getByLabelText("Dano automático (opcional)"), {
+		target: { value: "7" },
+	});
+	fireEvent.click(screen.getByRole("button", { name: "Salvar pista" }));
+	await waitFor(() =>
+		expect(saveDraft).toHaveBeenCalledExactlyOnceWith(
+			expect.objectContaining({ kind: "trap", trap_damage: 7 }),
+		),
+	);
+});

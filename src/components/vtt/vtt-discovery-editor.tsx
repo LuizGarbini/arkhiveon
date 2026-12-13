@@ -190,6 +190,12 @@ export function DiscoveryEditor({
 								kind === "treasure" ? Number(value("rewardQuantity")) : 1,
 							trap_consequence:
 								kind === "trap" ? value("trapConsequence") : null,
+							...((kind === "trap" || row?.trap_damage != null) && {
+								trap_damage:
+									kind === "trap" && value("trapDamage")
+										? Number(value("trapDamage"))
+										: null,
+							}),
 							difficulty: directOpen ? 0 : Number(value("difficulty")),
 							radius_cells: Number(value("radius")),
 						});
@@ -442,20 +448,37 @@ export function DiscoveryEditor({
 						</div>
 					)}
 					{kind === "trap" && (
-						<label
-							className="block space-y-1 text-sm font-medium"
-							htmlFor={`${id}-consequence`}
-						>
-							Consequência ao falhar
-							<Textarea
-								id={`${id}-consequence`}
-								name="trapConsequence"
-								defaultValue={row?.trap_consequence ?? undefined}
-								maxLength={6000}
-								rows={3}
-								required
-							/>
-						</label>
+						<div className="space-y-2">
+							<label
+								className="block space-y-1 text-sm font-medium"
+								htmlFor={`${id}-consequence`}
+							>
+								Consequência ao falhar
+								<Textarea
+									id={`${id}-consequence`}
+									name="trapConsequence"
+									defaultValue={row?.trap_consequence ?? undefined}
+									maxLength={6000}
+									rows={3}
+									required
+								/>
+							</label>
+							<label
+								className="block max-w-52 space-y-1 text-sm font-medium"
+								htmlFor={`${id}-trap-damage`}
+							>
+								Dano automático (opcional)
+								<Input
+									id={`${id}-trap-damage`}
+									name="trapDamage"
+									type="number"
+									inputMode="numeric"
+									min={1}
+									max={9999}
+									defaultValue={row?.trap_damage ?? undefined}
+								/>
+							</label>
+						</div>
 					)}
 					<EntityLinkManager
 						value={entityLinks}
