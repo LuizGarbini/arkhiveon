@@ -321,6 +321,75 @@ describe("feed da mesa", () => {
 		},
 	);
 
+	it("mantém as rolagens na ordem e não repete a fila visual ao voltar para a aba", async () => {
+		const visibility = vi
+			.spyOn(document, "hidden", "get")
+			.mockReturnValue(false);
+		try {
+			useRollStore.getState().setStatus("ready");
+			render(
+				<VTTLiveDice
+					campaignId="camp-1"
+					sceneId="scene-1"
+					isGM={false}
+					viewerId="spectator"
+				/>,
+			);
+			const record = (id: string, value: number) => {
+				const store = useRollStore.getState();
+				store.upsertEntry({
+					id,
+					campaignId: "camp-1",
+					sceneId: "scene-1",
+					sessionId: "s1",
+					authorId: "scout",
+					kind: "roll",
+					formula: "1d6",
+					characterId: null,
+					message: null,
+					label: null,
+					isSecret: false,
+					createdAt: new Date().toISOString(),
+				});
+				store.setResult({
+					rollId: id,
+					total: value,
+					details: {
+						formula: "1d6",
+						count: 1,
+						faces: 6,
+						modifier: 0,
+						rolls: [value],
+					},
+				});
+			};
+			act(() => {
+				record("first", 4);
+				record("second", 6);
+			});
+			expect(await screen.findByText("Resultado: 4")).toBeTruthy();
+			expect(screen.getByText("1 rolagem na fila")).toBeTruthy();
+			fireEvent.click(screen.getByRole("button", { name: "Próxima rolagem" }));
+			expect(await screen.findByText("Resultado: 6")).toBeTruthy();
+			visibility.mockReturnValue(true);
+			fireEvent(document, new Event("visibilitychange"));
+			act(() => record("background", 3));
+			visibility.mockReturnValue(false);
+			fireEvent(document, new Event("visibilitychange"));
+			expect(screen.queryByText("Resultado: 6")).toBeNull();
+			expect(screen.queryByText("Resultado: 3")).toBeNull();
+			expect(useRollStore.getState().entries.map(({ id }) => id)).toEqual([
+				"first",
+				"second",
+				"background",
+			]);
+			act(() => record("live-again", 2));
+			expect(await screen.findByText("Resultado: 2")).toBeTruthy();
+		} finally {
+			visibility.mockRestore();
+		}
+	});
+
 	it("o chat rola o histórico e o botão Rolar continua visível", async () => {
 		render(<VTTFeedPanel />);
 		const roll = await screen.findByRole("button", {

@@ -65,7 +65,11 @@ export function VTTLiveDice({
 	useEffect(() => {
 		const observe = watchLiveTableDice({ campaignId, sceneId, isGM, viewerId });
 		observe(useRollStore.getState(), Date.now());
-		return useRollStore.subscribe((state, previous) => {
+		const clearInBackground = () => {
+			if (document.hidden) setQueue([]);
+		};
+		document.addEventListener("visibilitychange", clearInBackground);
+		const unsubscribe = useRollStore.subscribe((state, previous) => {
 			if (
 				state.entries === previous.entries &&
 				state.results === previous.results &&
@@ -83,6 +87,10 @@ export function VTTLiveDice({
 			if (!rolls.length || document.hidden) return;
 			setQueue((current) => [...current, ...rolls].slice(0, MAX_ANIMATIONS));
 		});
+		return () => {
+			unsubscribe();
+			document.removeEventListener("visibilitychange", clearInBackground);
+		};
 	}, [campaignId, sceneId, isGM, viewerId]);
 
 	if (!roll) return null;
@@ -97,6 +105,7 @@ export function VTTLiveDice({
 				onClose={close}
 				onSettle={settle}
 				viewportControls
+				waiting={queue.length - 1}
 				secret={roll.secret}
 			/>
 		</Suspense>

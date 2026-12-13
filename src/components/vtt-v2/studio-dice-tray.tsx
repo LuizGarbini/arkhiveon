@@ -13,6 +13,11 @@ import {
 } from "./studio-dice-shape";
 import { simulateDiceInWorker } from "./studio-dice-worker-client";
 
+const RESULT_HOLD_MS = 2200;
+const QUEUED_RESULT_HOLD_MS = 900;
+const QUEUED_PREPARATION_MS = 1100;
+const QUEUED_ROLL_MS = 1450;
+
 const materials = [
 	{ body: "hsl(269, 49%, 31%)", edge: "hsl(275, 75%, 71%)" },
 	{ body: "hsl(196, 48%, 24%)", edge: "hsl(180, 59%, 63%)" },
@@ -301,6 +306,7 @@ export default function StudioDiceTray({
 	onClose,
 	onSettle,
 	viewportControls = false,
+	waiting = 0,
 	secret = false,
 }: {
 	dice: TrayDie[];
@@ -310,10 +316,12 @@ export default function StudioDiceTray({
 	onClose: () => void;
 	onSettle?: () => void;
 	viewportControls?: boolean;
+	waiting?: number;
 	secret?: boolean;
 }) {
 	const host = useRef<HTMLDivElement>(null);
 	const showResult = useRef<(() => void) | null>(null);
+	const resultAt = useRef(0);
 	const [animated, setAnimated] = useState(false);
 	const [phase, setPhase] = useState<"loading" | "rolling" | "result">(
 		"loading",
@@ -325,10 +333,11 @@ export default function StudioDiceTray({
 		let tray: ReturnType<typeof mountTray> | undefined;
 		const simulation = new AbortController();
 		let cancelled = false;
-		let finishTimer: ReturnType<typeof setTimeout> | undefined;
+		let finished = false;
 		function finish() {
-			if (cancelled || finishTimer !== undefined) return;
-			finishTimer = setTimeout(onClose, 2200);
+			if (cancelled || finished) return;
+			finished = true;
+			resultAt.current = performance.now();
 			simulation.abort();
 			setPhase("result");
 			onSettle?.();
@@ -349,7 +358,7 @@ export default function StudioDiceTray({
 			);
 			void simulateDiceInWorker({ dice, seed, bounds }, simulation.signal)
 				.then((trajectory) => {
-					if (cancelled || finishTimer !== undefined) return;
+					if (cancelled || finished) return;
 					if (!trajectory) {
 						finish();
 						return;
@@ -366,11 +375,29 @@ export default function StudioDiceTray({
 		return () => {
 			cancelled = true;
 			simulation.abort();
-			clearTimeout(finishTimer);
 			showResult.current = null;
 			tray?.dispose();
 		};
-	}, [dice, seed, onClose, onSettle]);
+	}, [dice, seed, onSettle]);
+
+	const hasWaiting = waiting > 0;
+	useEffect(() => {
+		if (phase === "result") {
+			const hold = hasWaiting ? QUEUED_RESULT_HOLD_MS : RESULT_HOLD_MS;
+			const timer = window.setTimeout(
+				onClose,
+				Math.max(0, hold - (performance.now() - resultAt.current)),
+			);
+			return () => window.clearTimeout(timer);
+		}
+		if (hasWaiting) {
+			const timer = window.setTimeout(
+				() => showResult.current?.(),
+				phase === "loading" ? QUEUED_PREPARATION_MS : QUEUED_ROLL_MS,
+			);
+			return () => window.clearTimeout(timer);
+		}
+	}, [hasWaiting, onClose, phase]);
 
 	const kept =
 		phase === "result" ? dice.find(({ keep }) => keep === "kept") : undefined;
@@ -388,6 +415,13 @@ export default function StudioDiceTray({
 			<div
 				className={`pointer-events-none inset-x-3 flex flex-wrap items-center justify-center gap-1.5 ${viewportControls ? "fixed bottom-20 z-[61]" : "absolute bottom-3 z-10"}`}
 			>
+				{hasWaiting && (
+					<span className="basis-full text-center">
+						<span className="rounded-md bg-background/90 px-2 py-1 text-xs text-muted-foreground tabular-nums">
+							{waiting} {waiting === 1 ? "rolagem na fila" : "rolagens na fila"}
+						</span>
+					</span>
+				)}
 				<output
 					aria-live="polite"
 					className="rounded-lg bg-background/90 px-3 py-2 text-center text-sm font-semibold tabular-nums text-foreground"
@@ -422,7 +456,11 @@ export default function StudioDiceTray({
 					className="pointer-events-auto"
 					onClick={phase === "result" ? onClose : () => showResult.current?.()}
 				>
-					{phase === "result" ? "Fechar rolagem" : "Ver resultado"}
+					{phase === "result"
+						? hasWaiting
+							? "Próxima rolagem"
+							: "Fechar rolagem"
+						: "Ver resultado"}
 				</Button>
 			</div>
 		</>

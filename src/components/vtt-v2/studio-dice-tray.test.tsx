@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+	act,
+	cleanup,
+	fireEvent,
+	render,
+	screen,
+} from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import StudioDiceTray from "./studio-dice-tray";
 
@@ -7,6 +13,7 @@ afterEach(() => {
 	cleanup();
 	vi.unstubAllGlobals();
 	vi.restoreAllMocks();
+	vi.useRealTimers();
 });
 
 it("adianta a rolagem em preparação e mantém o total e os d20 visíveis até fechar", async () => {
@@ -72,4 +79,62 @@ it("mostra a fórmula e o total mesmo sem peças físicas para o dado", () => {
 	expect(screen.getByText("Resultado: 7")).toBeTruthy();
 	expect(screen.getByText("1d7")).toBeTruthy();
 	expect(settle).toHaveBeenCalledOnce();
+});
+
+it("mostra o resultado em tempo para a próxima rolagem mesmo se a física estiver demorando", async () => {
+	vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+	vi.stubGlobal("matchMedia", () => ({ matches: false }));
+	vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(390);
+	vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(844);
+	const terminate = vi.fn();
+	vi.stubGlobal(
+		"Worker",
+		class {
+			postMessage = vi.fn();
+			terminate = terminate;
+		},
+	);
+	const onClose = vi.fn();
+	const onSettle = vi.fn();
+	const dice = [{ sides: 6 as const, landed: 4 }];
+	const props = { dice, total: 4, seed: 1, onClose, onSettle };
+	const view = render(<StudioDiceTray {...props} />);
+	await act(async () => {
+		await vi.advanceTimersByTimeAsync(1500);
+	});
+	expect(screen.getByText("Preparando dados…")).toBeTruthy();
+	view.rerender(<StudioDiceTray {...props} waiting={2} />);
+	expect(screen.getByText("2 rolagens na fila")).toBeTruthy();
+	await act(async () => {
+		await vi.advanceTimersByTimeAsync(1150);
+	});
+	expect(onSettle).toHaveBeenCalledOnce();
+	expect(terminate).toHaveBeenCalledOnce();
+	expect(screen.getByText("Resultado: 4")).toBeTruthy();
+	await act(async () => {
+		await vi.advanceTimersByTimeAsync(880);
+	});
+	expect(onClose).toHaveBeenCalledOnce();
+});
+
+it("acelera um resultado já aberto sem reiniciar seu prazo", () => {
+	vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+	const onClose = vi.fn();
+	const onSettle = vi.fn();
+	const dice: [] = [];
+	const props = { dice, total: 7, seed: 1, onClose, onSettle };
+	const view = render(<StudioDiceTray {...props} />);
+	act(() => {
+		vi.advanceTimersByTime(700);
+	});
+	view.rerender(<StudioDiceTray {...props} waiting={1} />);
+	act(() => {
+		vi.advanceTimersByTime(199);
+	});
+	expect(onClose).not.toHaveBeenCalled();
+	act(() => {
+		vi.advanceTimersByTime(2);
+	});
+	expect(onClose).toHaveBeenCalledOnce();
+	expect(onSettle).toHaveBeenCalledOnce();
 });
