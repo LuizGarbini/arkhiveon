@@ -35,10 +35,12 @@ vi.mock("./studio-table-3d", () => ({
 		scene,
 		ambientLight,
 		cameraRef,
+		cameraMode,
 	}: {
 		cameraRef?: RefObject<StudioCameraControls | null>;
 		scene: StudioTableScene;
 		ambientLight?: LightLevel;
+		cameraMode?: "orbit" | "tactical";
 	}) => {
 		useLayoutEffect(() => {
 			if (!cameraRef) return;
@@ -55,7 +57,12 @@ vi.mock("./studio-table-3d", () => ({
 				cameraRef.current = null;
 			};
 		}, [cameraRef]);
-		return <output data-light={ambientLight}>{`3D de ${scene.title}`}</output>;
+		return (
+			<output
+				data-light={ambientLight}
+				data-camera-mode={cameraMode}
+			>{`3D de ${scene.title}`}</output>
+		);
 	},
 }));
 afterEach(() => {
@@ -203,6 +210,12 @@ it("carrega a prévia 3D sob demanda e descarta a resposta atrasada do outro and
 	expect(screen.queryByText("3D de Cripta esquecida")).toBeNull();
 
 	const preview = screen.getByText("3D de Ossuário inferior");
+	const angle = screen.getByRole("button", { name: "Vista de cima" });
+	expect(preview.getAttribute("data-camera-mode")).toBe("orbit");
+	fireEvent.click(angle);
+	expect(angle.getAttribute("aria-pressed")).toBe("true");
+	expect(preview.getAttribute("data-camera-mode")).toBe("tactical");
+	expect(pending).toHaveLength(2);
 	fireEvent.click(screen.getByRole("button", { name: "Variar mobília" }));
 	await waitFor(() => expect(pending).toHaveLength(3));
 	expect(screen.getByText("3D de Ossuário inferior")).toBe(preview);
@@ -210,6 +223,9 @@ it("carrega a prévia 3D sob demanda e descarta a resposta atrasada do outro and
 	await act(async () => pending[2].finish());
 	expect(screen.getByText("3D de Ossuário inferior")).toBe(preview);
 	expect(screen.queryByText("Atualizando a prévia…")).toBeNull();
+	expect(preview.getAttribute("data-camera-mode")).toBe("tactical");
+	fireEvent.click(angle);
+	expect(preview.getAttribute("data-camera-mode")).toBe("orbit");
 	expect(pending[2].map.tiles).toEqual(pending[1].map.tiles);
 	expect(pending[2].map.props).not.toEqual(pending[1].map.props);
 

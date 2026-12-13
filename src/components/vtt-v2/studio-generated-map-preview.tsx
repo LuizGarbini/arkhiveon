@@ -25,6 +25,7 @@ export default function StudioGeneratedMapPreview({
 	onReturnToPlan: () => void;
 }) {
 	const camera = useRef<StudioCameraControls>(null);
+	const [topView, setTopView] = useState(false);
 	const [result, setResult] = useState<{
 		map: StudioMap;
 		cameraScope: string;
@@ -110,6 +111,7 @@ export default function StudioGeneratedMapPreview({
 			<StudioTable3D
 				cameraScope={cameraScope}
 				cameraRef={camera}
+				cameraMode={topView ? "tactical" : "orbit"}
 				className="h-[clamp(15rem,45dvh,26rem)] w-full"
 				scene={scene}
 				cue={null}
@@ -119,7 +121,16 @@ export default function StudioGeneratedMapPreview({
 				showCameraControls
 				onReturnToPlan={onReturnToPlan}
 			/>
-			<div className="flex justify-end">
+			<div className="flex flex-wrap justify-end gap-2">
+				<Button
+					type="button"
+					size="touch"
+					variant={topView ? "secondary" : "outline"}
+					aria-pressed={topView}
+					onClick={() => setTopView((current) => !current)}
+				>
+					Vista de cima
+				</Button>
 				<DropdownMenu>
 					<DropdownMenuTrigger
 						render={<Button type="button" variant="outline" size="touch" />}
