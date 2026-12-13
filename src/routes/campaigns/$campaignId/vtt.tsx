@@ -1037,7 +1037,8 @@ function VTTSession() {
 		const client = getSupabase();
 		if (!client || !activeSceneId) return;
 		let cancelled = false;
-		let disconnected = false;
+		// Reconcile changes between the first token query and channel subscription.
+		let needsTokenRead = true;
 
 		const channel = client
 			.channel(`vtt-tokens-live:${activeSceneId}`)
@@ -1110,11 +1111,11 @@ function VTTSession() {
 			.subscribe((status) => {
 				if (cancelled || useVTTStore.getState().activeSceneId !== activeSceneId)
 					return;
-				if (status === "SUBSCRIBED" && disconnected) {
-					disconnected = false;
+				if (status === "SUBSCRIBED" && needsTokenRead) {
+					needsTokenRead = false;
 					void fetchTokens(activeSceneId, true);
 				} else if (status !== "SUBSCRIBED") {
-					disconnected = true;
+					needsTokenRead = true;
 				}
 			});
 

@@ -1242,6 +1242,8 @@ export function DoorDialog({
 	const doorNameId = useId();
 	const visibilityId = useId();
 	const [choice, setChoice] = useState<string>();
+	const [playerVisibility, setPlayerVisibility] = useState<boolean>();
+	const playerVisible = playerVisibility ?? door?.playerVisible === true;
 	const generative = !guided && !door && onGenerate ? interiorOptions : [];
 	const generating = generative.some(({ value }) => value === choice);
 	const groups = [
@@ -1264,11 +1266,15 @@ export function DoorDialog({
 			? `map:${target.mapId}`
 			: `catalog:${target.template}`
 		: undefined;
+	const selectedDestination = choice ?? initialDestination ?? null;
 	return (
 		<Dialog
 			open={open}
 			onOpenChange={(next) => {
-				if (!next) setChoice(undefined);
+				if (!next) {
+					setChoice(undefined);
+					setPlayerVisibility(undefined);
+				}
 				setOpen(next);
 			}}
 		>
@@ -1291,16 +1297,14 @@ export function DoorDialog({
 					onSubmit={(event) => {
 						event.preventDefault();
 						const data = new FormData(event.currentTarget);
-						const value = String(data.get("destino"));
+						const value = selectedDestination;
 						const destination = maps.find(({ id }) => value === `map:${id}`);
 						const template = MAP_CATALOG.find(
 							({ id }) => value === `catalog:${id}`,
 						);
 						const name = String(data.get("entrada") ?? "").trim();
 						const label = name || destination?.name || template?.name;
-						const playerVisible = guided
-							? door?.playerVisible === true
-							: data.has("playerVisible");
+						setPlayerVisibility(undefined);
 						const interior = generative.find((item) => item.value === value);
 						if (interior && onGenerate) {
 							onGenerate(interior.kind, name, playerVisible);
@@ -1333,7 +1337,7 @@ export function DoorDialog({
 						<span id={destinationLabelId}>Mapa de destino</span>
 						<SelectRoot
 							name="destino"
-							value={choice ?? initialDestination ?? null}
+							value={selectedDestination}
 							onValueChange={(value: string | null) =>
 								setChoice(value ?? undefined)
 							}
@@ -1388,8 +1392,8 @@ export function DoorDialog({
 							<Checkbox
 								id={visibilityId}
 								aria-labelledby={`${visibilityId}-label`}
-								name="playerVisible"
-								defaultChecked={door?.playerVisible}
+								checked={playerVisible}
+								onCheckedChange={setPlayerVisibility}
 							/>
 							Mostrar a passagem aos jogadores próximos
 						</label>
