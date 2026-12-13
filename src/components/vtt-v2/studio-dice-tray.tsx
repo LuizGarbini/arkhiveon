@@ -346,10 +346,18 @@ export default function StudioDiceTray({
 			if (tray) tray.settle();
 			else finish();
 		};
-		if (
-			!dice.length ||
-			matchMedia("(prefers-reduced-motion: reduce)").matches
-		) {
+		const motion = dice.length
+			? matchMedia("(prefers-reduced-motion: reduce)")
+			: null;
+		function reduceMotion(event: MediaQueryListEvent) {
+			if (!event.matches) return;
+			tray?.dispose();
+			tray = undefined;
+			setAnimated(false);
+			finish();
+		}
+		motion?.addEventListener?.("change", reduceMotion);
+		if (!motion || motion.matches) {
 			finish();
 		} else if (target.clientWidth && target.clientHeight) {
 			const bounds = diceViewportBounds(
@@ -376,6 +384,7 @@ export default function StudioDiceTray({
 			cancelled = true;
 			simulation.abort();
 			showResult.current = null;
+			motion?.removeEventListener?.("change", reduceMotion);
 			tray?.dispose();
 		};
 	}, [dice, seed, onSettle]);

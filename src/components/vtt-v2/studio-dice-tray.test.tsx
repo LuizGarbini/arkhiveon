@@ -138,3 +138,46 @@ it("acelera um resultado já aberto sem reiniciar seu prazo", () => {
 	expect(onClose).toHaveBeenCalledOnce();
 	expect(onSettle).toHaveBeenCalledOnce();
 });
+
+it("conclui a rolagem em curso ao ativar movimento reduzido", async () => {
+	const motion = Object.assign(new EventTarget(), { matches: false });
+	vi.stubGlobal("matchMedia", () => motion);
+	vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(390);
+	vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(844);
+	const terminate = vi.fn();
+	const postMessage = vi.fn();
+	vi.stubGlobal(
+		"Worker",
+		class {
+			postMessage = postMessage;
+			terminate = terminate;
+		},
+	);
+	const settle = vi.fn();
+	render(
+		<StudioDiceTray
+			dice={[{ sides: 20, landed: 18 }]}
+			total={23}
+			seed={1}
+			context={{ formula: "1d20+5", rolledCount: 1, shownCount: 1 }}
+			onClose={vi.fn()}
+			onSettle={settle}
+		/>,
+	);
+
+	expect(postMessage).toHaveBeenCalledOnce();
+	expect(screen.getByText("Preparando dados…")).toBeTruthy();
+	const reduce = Object.assign(new Event("change"), { matches: true });
+	await act(async () => {
+		motion.dispatchEvent(reduce);
+	});
+	expect(terminate).toHaveBeenCalledOnce();
+	expect(settle).toHaveBeenCalledOnce();
+	expect(screen.getByText("Resultado: 23")).toBeTruthy();
+	expect(screen.getByText("1d20+5")).toBeTruthy();
+	expect(document.querySelector("canvas")).toBeNull();
+	await act(async () => {
+		motion.dispatchEvent(reduce);
+	});
+	expect(settle).toHaveBeenCalledOnce();
+});
