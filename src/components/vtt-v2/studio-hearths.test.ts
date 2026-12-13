@@ -34,6 +34,17 @@ it("ancora a chama na boca da lareira, atualiza o brilho e recorta a porta", () 
 		throw new Error("Lareira ausente");
 	const forge = scene.getObjectByName("Luz da forja");
 	expect(forge).toBeInstanceOf(THREE.Mesh);
+	const cloud = scene.getObjectByName("Brasas, fagulhas e fumaça da forja");
+	if (
+		!(cloud instanceof THREE.Points) ||
+		!(cloud.material instanceof THREE.ShaderMaterial)
+	)
+		throw new Error("Partículas da forja ausentes.");
+	const sources = cloud.geometry.getAttribute("particle");
+	expect(sources.count).toBe(46);
+	expect(
+		new Set(Array.from({ length: sources.count }, (_, i) => sources.getX(i))),
+	).toEqual(new Set([0, 1, 2]));
 	expect(mount).toHaveBeenCalledTimes(4);
 	scene.updateMatrixWorld();
 	const [wick] = mount.mock.calls[0];
@@ -44,6 +55,9 @@ it("ancora a chama na boca da lareira, atualiza o brilho e recorta a porta", () 
 	const forgePosition = forgeWick.getWorldPosition(new THREE.Vector3());
 	expect(forgePosition.y).toBeCloseTo(0.58);
 	expect(forgePosition.z).toBeCloseTo(7.24);
+	const cloudOrigin = cloud.getWorldPosition(new THREE.Vector3());
+	expect(cloudOrigin.y).toBeCloseTo(forgePosition.y);
+	expect(cloudOrigin.z).toBeCloseTo(forgePosition.z);
 	const door: VTTWall = {
 		id: "door",
 		sceneId: "inn",
@@ -67,6 +81,10 @@ it("ancora a chama na boca da lareira, atualiza o brilho e recorta a porta", () 
 	const clippedGeometry = pool.geometry;
 	hearths.tick(1);
 	expect(pool.material.uniforms.brightness.value).toBeGreaterThan(0.72);
+	expect(cloud.material.uniforms.heat.value).toBe(0.5);
+	expect(cloud.material.uniforms.time.value).toBe(1);
+	hearths.setReducedMotion(true);
+	expect(cloud.material.uniforms.motion.value).toBe(0);
 	expect(pool.geometry).toBe(clippedGeometry);
 
 	hearths.updateWalls([{ ...door, isOpen: true }]);
@@ -91,11 +109,21 @@ it("ancora a chama na boca da lareira, atualiza o brilho e recorta a porta", () 
 	expect(hearths.animating).toBe(false);
 	hearths.tick(2);
 	expect(update).not.toHaveBeenCalled();
+	expect(cloud.visible).toBe(false);
+	expect(cloud.material.uniforms.time.value).toBe(1);
 	aim(13);
 	expect(hearths.animating).toBe(true);
 	hearths.tick(3);
 	expect(update).toHaveBeenCalledTimes(2);
+	expect(cloud.visible).toBe(true);
+	expect(cloud.material.uniforms.time.value).toBe(3);
+	hearths.setReducedMotion(false);
+	expect(cloud.material.uniforms.motion.value).toBe(1);
+	const disposeGeometry = vi.spyOn(cloud.geometry, "dispose");
+	const disposeMaterial = vi.spyOn(cloud.material, "dispose");
 	hearths.dispose();
+	expect(disposeGeometry).toHaveBeenCalledOnce();
+	expect(disposeMaterial).toHaveBeenCalledOnce();
 	expect(dispose).toHaveBeenCalledTimes(4);
 	expect(scene.children).toHaveLength(0);
 });

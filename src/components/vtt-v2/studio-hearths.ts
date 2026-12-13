@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { StudioFurniture } from "@/lib/vtt/studio-furniture";
 import type { VTTWall, WallPoint } from "@/lib/vtt/walls";
+import { mountStudioForgeEmbers } from "./studio-forge-embers";
 import { DINING_CANDLES } from "./studio-furniture";
 import {
 	clipStudioLightPool,
@@ -69,6 +70,9 @@ export function mountStudioHearths(
 			mouth.add(wick);
 			return fire.mount(wick, height * worldSize, index * 19 + side * 11);
 		});
+		const embers = forge
+			? mountStudioForgeEmbers(mouth, worldSize, index + 31)
+			: null;
 		const floor = createStudioLightPool(
 			project(source),
 			warmth,
@@ -85,15 +89,17 @@ export function mountStudioHearths(
 			project(source),
 			source.radius * scale,
 		);
-		return { source, floor, floorBrightness, tongues, effectBounds };
+		return { source, floor, floorBrightness, tongues, effectBounds, embers };
 	});
 	let visible = entries;
 
 	return {
 		setView(frustum: THREE.Frustum) {
-			visible = entries.filter(({ effectBounds }) =>
-				frustum.intersectsSphere(effectBounds),
-			);
+			visible = entries.filter(({ effectBounds, embers }) => {
+				const inView = frustum.intersectsSphere(effectBounds);
+				embers?.setVisible(inView);
+				return inView;
+			});
 		},
 		get animating() {
 			return visible.length > 0;
@@ -102,8 +108,11 @@ export function mountStudioHearths(
 			for (const { source, floor } of entries)
 				clipStudioLightPool(floor, source, walls, bounds, project);
 		},
+		setReducedMotion(reduced: boolean) {
+			for (const { embers } of entries) embers?.setReducedMotion(reduced);
+		},
 		tick(time: number) {
-			for (const { floor, floorBrightness, tongues } of visible) {
+			for (const { floor, floorBrightness, tongues, embers } of visible) {
 				const heat =
 					tongues.reduce(
 						(sum, flame) => sum + (flame?.update(time).heat ?? 0),
@@ -111,10 +120,12 @@ export function mountStudioHearths(
 					) / tongues.length;
 				floor.material.uniforms.brightness.value =
 					floorBrightness * (1 + heat * 0.24);
+				embers?.tick(time, heat);
 			}
 		},
 		dispose() {
-			for (const { floor, tongues } of entries) {
+			for (const { floor, tongues, embers } of entries) {
+				embers?.dispose();
 				for (const flame of tongues) flame?.dispose();
 				floor.geometry.dispose();
 				floor.material.dispose();

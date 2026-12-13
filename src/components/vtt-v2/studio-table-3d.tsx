@@ -518,6 +518,7 @@ function mountBoard(
 	>();
 	const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
 	let reducedMotion = motionPreference.matches;
+	hearths?.setReducedMotion(reducedMotion);
 	const atmosphere = table.theme
 		? mountStudioAtmosphere(
 				scene,
@@ -1202,6 +1203,7 @@ function mountBoard(
 	function syncMotionPreference(event: MediaQueryListEvent) {
 		reducedMotion = event.matches;
 		atmosphere?.setReducedMotion(reducedMotion);
+		hearths?.setReducedMotion(reducedMotion);
 		if (reducedMotion) {
 			cameraPan.cancel();
 			pendingAttackImpact = undefined;
