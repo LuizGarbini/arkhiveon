@@ -1,4 +1,5 @@
-import { useDeferredValue, useId, useRef, useState } from "react";
+import { useDeferredValue, useId, useMemo, useRef, useState } from "react";
+import { useCampaignItems } from "@/components/character-sheet/use-linked-items";
 import { EntityLinkManager } from "@/components/entity-links";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -26,6 +27,9 @@ import {
 	saveSceneDiscovery,
 } from "@/lib/vtt/discovery-sync";
 
+import { useActiveCampaignContext } from "@/lib/worldbuilding/hooks";
+import { passesScope } from "@/lib/worldbuilding/visibility";
+
 export type EditorState = {
 	id: string;
 	x: number;
@@ -51,6 +55,34 @@ export function DiscoveryEditor({
 	const [kind, setKind] = useState(() => discoveryKind(row?.kind));
 	const [openWithoutRoll, setOpenWithoutRoll] = useState(row?.difficulty === 0);
 	const directOpen = kind === "treasure" && openWithoutRoll;
+	const { items } = useCampaignItems();
+	const campaign = useActiveCampaignContext();
+	const catalog = useMemo(
+		() =>
+			campaign
+				? items
+						.filter(
+							(item) =>
+								item.worldId === campaign.worldId &&
+								item.visibility === "public" &&
+								(!item.share ||
+									item.share === "table" ||
+									item.share === "players") &&
+								passesScope(item, campaign),
+						)
+						.sort((a, b) => a.name.localeCompare(b.name, "pt-BR"))
+				: [],
+		[items, campaign],
+	);
+	const [rewardItemId, setRewardItemId] = useState(row?.reward_item_id ?? "");
+	const rewardItem = catalog.find(({ id }) => id === rewardItemId);
+	const [looseRewardName, setLooseRewardName] = useState(
+		row?.reward_name ?? "",
+	);
+	const rewardName =
+		rewardItem?.name.trim().slice(0, 120) ?? looseRewardName.trim();
+	const missingReward =
+		kind === "treasure" && Boolean(rewardItemId) && !rewardItem;
 	const [entityLinks, setEntityLinks] = useState(() =>
 		readEntityLinks(row?.entity_links),
 	);
@@ -113,9 +145,7 @@ export function DiscoveryEditor({
 							skill:
 								value("skill") ||
 								(directOpen ? (row?.skill ?? "Investigação") : ""),
-							title:
-								value("title") ||
-								(kind === "treasure" ? value("rewardName") : ""),
+							title: value("title") || (kind === "treasure" ? rewardName : ""),
 							body:
 								value("body") ||
 								(kind === "treasure" ? "Tesouro encontrado." : ""),
@@ -125,7 +155,8 @@ export function DiscoveryEditor({
 							!fields.skill ||
 							!fields.title ||
 							!fields.body ||
-							(kind === "treasure" && !value("rewardName")) ||
+							(kind === "treasure" && !rewardName) ||
+							missingReward ||
 							(kind === "trap" && !value("trapConsequence"))
 						) {
 							setError("Preencha os campos obrigatórios da descoberta.");
@@ -150,7 +181,11 @@ export function DiscoveryEditor({
 									}),
 								),
 							}),
-							reward_name: kind === "treasure" ? value("rewardName") : null,
+							reward_name: kind === "treasure" ? rewardName : null,
+							...((rewardItemId || row?.reward_item_id) && {
+								reward_item_id:
+									kind === "treasure" ? (rewardItem?.id ?? null) : null,
+							}),
 							reward_quantity:
 								kind === "treasure" ? Number(value("rewardQuantity")) : 1,
 							trap_consequence:
@@ -327,36 +362,83 @@ export function DiscoveryEditor({
 						/>
 					</label>
 					{kind === "treasure" && (
-						<div className="grid grid-cols-[minmax(0,1fr)_6rem] gap-2">
-							<label
-								className="block space-y-1 text-sm font-medium"
-								htmlFor={`${id}-reward`}
-							>
-								Nome da recompensa
-								<Input
-									id={`${id}-reward`}
-									name="rewardName"
-									defaultValue={row?.reward_name ?? undefined}
-									maxLength={120}
-									required
-								/>
-							</label>
-							<label
-								className="block space-y-1 text-sm font-medium"
-								htmlFor={`${id}-quantity`}
-							>
-								Quantidade
-								<Input
-									id={`${id}-quantity`}
-									name="rewardQuantity"
-									type="number"
-									inputMode="numeric"
-									min={1}
-									max={99}
-									defaultValue={row?.reward_quantity ?? 1}
-									required
-								/>
-							</label>
+						<div className="space-y-2">
+							{(catalog.length > 0 || missingReward) && (
+								<div className="grid min-w-0 gap-1">
+									<label
+										htmlFor={`${id}-catalog`}
+										className="text-sm font-medium"
+									>
+										Item do acervo
+									</label>
+									<SelectRoot
+										value={rewardItemId}
+										onValueChange={(next) => setRewardItemId(next ?? "")}
+									>
+										<SelectTrigger
+											id={`${id}-catalog`}
+											className="min-h-11 w-full"
+										>
+											<SelectValue>
+												{rewardItem?.name ??
+													(missingReward
+														? "Item indisponível"
+														: "Recompensa avulsa")}
+											</SelectValue>
+										</SelectTrigger>
+										<SelectContent>
+											<SelectItem value="">Recompensa avulsa</SelectItem>
+											{catalog.map((item) => (
+												<SelectItem key={item.id} value={item.id}>
+													{item.name}
+												</SelectItem>
+											))}
+										</SelectContent>
+									</SelectRoot>
+									{missingReward && (
+										<p className="text-sm text-muted-foreground">
+											Escolha um item publicado para esta campanha ou use uma
+											recompensa avulsa.
+										</p>
+									)}
+								</div>
+							)}
+							<div className="flex flex-wrap items-end gap-2">
+								{!rewardItemId && (
+									<label
+										className="min-w-28 flex-1 space-y-1 text-sm font-medium"
+										htmlFor={`${id}-reward`}
+									>
+										Nome da recompensa
+										<Input
+											id={`${id}-reward`}
+											name="rewardName"
+											value={looseRewardName}
+											onChange={(event) =>
+												setLooseRewardName(event.currentTarget.value)
+											}
+											maxLength={120}
+											required
+										/>
+									</label>
+								)}
+								<label
+									className="block w-24 space-y-1 text-sm font-medium"
+									htmlFor={`${id}-quantity`}
+								>
+									Quantidade
+									<Input
+										id={`${id}-quantity`}
+										name="rewardQuantity"
+										type="number"
+										inputMode="numeric"
+										min={1}
+										max={99}
+										defaultValue={row?.reward_quantity ?? 1}
+										required
+									/>
+								</label>
+							</div>
 						</div>
 					)}
 					{kind === "trap" && (
@@ -425,7 +507,11 @@ export function DiscoveryEditor({
 								Remover pista
 							</Button>
 						)}
-						<Button type="submit" size="touch" disabled={busy || confirmDelete}>
+						<Button
+							type="submit"
+							size="touch"
+							disabled={busy || confirmDelete || missingReward}
+						>
 							Salvar pista
 						</Button>
 					</div>

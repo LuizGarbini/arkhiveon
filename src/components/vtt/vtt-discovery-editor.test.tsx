@@ -7,7 +7,16 @@ import {
 	waitFor,
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
+import type { Item } from "@/lib/store/types";
 import { DiscoveryEditor } from "./vtt-discovery-editor";
+
+const library = vi.hoisted(() => ({ items: [] as Item[] }));
+vi.mock("@/components/character-sheet/use-linked-items", () => ({
+	useCampaignItems: () => ({ items: library.items }),
+}));
+vi.mock("@/lib/worldbuilding/hooks", () => ({
+	useActiveCampaignContext: () => ({ id: "mesa", worldId: "mundo" }),
+}));
 
 const persistence = vi.hoisted(() => ({ writes: 0 }));
 vi.mock("@/lib/vtt/discovery-sync", () => ({
@@ -18,7 +27,10 @@ vi.mock("@/lib/vtt/discovery-sync", () => ({
 }));
 vi.mock("@/components/entity-links", () => ({ EntityLinkManager: () => null }));
 
-afterEach(cleanup);
+afterEach(() => {
+	cleanup();
+	library.items = [];
+});
 
 it("edita uma descoberta de rascunho e conserva a recompensa do baú", async () => {
 	const saveDraft = vi.fn();
@@ -115,6 +127,79 @@ it("salva um baú destrancado sem exigir CD ou perícia", async () => {
 	await waitFor(() =>
 		expect(saveDraft).toHaveBeenCalledExactlyOnceWith(
 			expect.objectContaining({ difficulty: 0, reward_name: "Selo de bronze" }),
+		),
+	);
+});
+
+it("vincula a recompensa a um item publicado nesta campanha", async () => {
+	const publicItem = {
+		id: "espada",
+		name: "Espada da Vigília",
+		visibility: "public",
+		worldId: "mundo",
+		campaignIds: ["mesa"],
+		publicationScope: "restricted",
+	} as Item;
+	library.items = [
+		publicItem,
+		{
+			...publicItem,
+			id: "secreto",
+			name: "Espada secreta",
+			visibility: "master_secret",
+		},
+		{
+			...publicItem,
+			id: "outra-mesa",
+			name: "Espada de outra mesa",
+			campaignIds: ["outra"],
+		},
+	];
+	const saveDraft = vi.fn();
+	render(
+		<DiscoveryEditor
+			sceneId="rascunho"
+			editor={{
+				id: "bau",
+				x: 0.5,
+				y: 0.5,
+				current: {
+					id: "bau",
+					scene_id: "rascunho",
+					x_ratio: 0.5,
+					y_ratio: 0.5,
+					kind: "treasure",
+					label: "Baú da vigia",
+					skill: "Investigação",
+					difficulty: 0,
+					title: "",
+					body: "",
+				},
+			}}
+			onClose={vi.fn()}
+			onSaved={vi.fn()}
+			onSaveDraft={saveDraft}
+		/>,
+	);
+	fireEvent.click(screen.getByRole("combobox", { name: "Item do acervo" }));
+	const option = await screen.findByRole("option", {
+		name: "Espada da Vigília",
+	});
+	expect(screen.queryByRole("option", { name: "Espada secreta" })).toBeNull();
+	expect(
+		screen.queryByRole("option", { name: "Espada de outra mesa" }),
+	).toBeNull();
+	fireEvent.mouseMove(option);
+	fireEvent.click(option);
+	expect(screen.queryByLabelText("Nome da recompensa")).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "Salvar pista" }));
+	await waitFor(() =>
+		expect(saveDraft).toHaveBeenCalledExactlyOnceWith(
+			expect.objectContaining({
+				reward_item_id: "espada",
+				reward_name: "Espada da Vigília",
+				title: "Espada da Vigília",
+			}),
 		),
 	);
 });

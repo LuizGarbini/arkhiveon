@@ -1737,6 +1737,7 @@ export type Database = {
 					difficulty: number;
 					entity_links: Json;
 					kind: string;
+					reward_item_id: string | null;
 					reward_name: string | null;
 					reward_quantity: number;
 					trap_consequence: string | null;
@@ -1757,6 +1758,7 @@ export type Database = {
 					difficulty: number;
 					entity_links?: Json;
 					kind?: string;
+					reward_item_id?: string | null;
 					reward_name?: string | null;
 					reward_quantity?: number;
 					trap_consequence?: string | null;
@@ -1777,6 +1779,7 @@ export type Database = {
 					difficulty?: number;
 					entity_links?: Json;
 					kind?: string;
+					reward_item_id?: string | null;
 					reward_name?: string | null;
 					reward_quantity?: number;
 					trap_consequence?: string | null;
