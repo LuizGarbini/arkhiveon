@@ -81,6 +81,7 @@ import { StudioEncounterPositions } from "./studio-encounter-positions";
 import { varyTerrainArea } from "./studio-finish";
 import { createFinishDraft } from "./studio-finish-drafts";
 import {
+	canPublishStudioDiscovery,
 	positionStudioEncounterEnemy,
 	studioEncounterPositions,
 	studioGeneratedClueObject,
@@ -370,6 +371,21 @@ export function MapStudio() {
 	const generatedClue = useMemo(() => studioGeneratedClueObject(map), [map]);
 	const [showSize, setShowSize] = useState(false);
 	const [selected, setSelected] = useState<string | null>(null);
+	const clueTarget = map.props.find(
+		({ id, layer }) =>
+			id === selected &&
+			(layer === "objects" ||
+				generatedClue?.prop.id === id ||
+				Boolean(map.objectDiscoveries?.[id])),
+	);
+	const editingObject = map.props.find(({ id }) => id === editingClueId);
+	const editingGenerated = Boolean(
+		editingObject && generatedClue?.prop.id === editingObject.id,
+	);
+	const editingContent = editingGenerated
+		? generatedClue?.fields
+		: editingObject && map.objectDiscoveries?.[editingObject.id];
+
 	const [history, setHistory] = useState<MapHistoryEntry[]>([]);
 	const [nextHistory, setNextHistory] = useState<MapHistoryEntry[]>([]);
 	const [draft, setDraft] = useState<Point[]>(emptyPoints);
@@ -637,6 +653,7 @@ export function MapStudio() {
 			setNextHistory([...nextHistory, previous]);
 		}
 		setMap(snapshot);
+		setEditingClueId(null);
 		setSelected(null);
 		setNotice("");
 		if (redo) persist(snapshot, createdMaps);
@@ -2152,18 +2169,30 @@ export function MapStudio() {
 							})
 						}
 						openEffects={() => setShowEffects(true)}
-						onEditClue={
-							generatedClue && selected === generatedClue.prop.id
-								? () => setEditingClueId(generatedClue.prop.id)
+						clueAction={
+							clueTarget && !guide
+								? {
+										label:
+											generatedClue?.prop.id === clueTarget.id ||
+											map.objectDiscoveries?.[clueTarget.id]
+												? "Editar descoberta"
+												: "Adicionar descoberta",
+										onClick: () => setEditingClueId(clueTarget.id),
+									}
 								: undefined
 						}
 						update={updateItem}
 						onRemove={(id) => {
 							const prop = map.props.find((item) => item.id === id);
+							const objectDiscoveries = { ...map.objectDiscoveries };
+							delete objectDiscoveries[id];
 							change({
 								...map,
 								effects: map.effects.filter((item) => item.id !== id),
 								props: map.props.filter((item) => item.id !== id),
+								objectDiscoveries: Object.keys(objectDiscoveries).length
+									? objectDiscoveries
+									: undefined,
 								doors: prop
 									? studioPassagesWithProp(map, prop, null)
 									: map.doors,
@@ -2231,26 +2260,44 @@ export function MapStudio() {
 					);
 				}}
 			/>
-			{generatedClue && editingClueId === generatedClue.prop.id && (
+			{editingObject && (
 				<DiscoveryEditor
-					key={editingClueId}
+					studio={{
+						publishable: canPublishStudioDiscovery(map, editingObject),
+					}}
+					key={`${map.id}:${editingObject.id}`}
 					sceneId={map.id}
 					editor={{
-						id: editingClueId,
-						...generatedClue.prop.point,
-						current: {
-							...generatedClue.fields,
-							id: editingClueId,
+						id: editingObject.id,
+						...editingObject.point,
+						suggestedLabel: editingObject.name,
+						current: editingContent && {
+							...editingContent,
+							id: editingObject.id,
 							scene_id: map.id,
-							x_ratio: generatedClue.prop.point.x,
-							y_ratio: generatedClue.prop.point.y,
+							x_ratio: editingObject.point.x,
+							y_ratio: editingObject.point.y,
 						},
 					}}
 					onClose={() => setEditingClueId(null)}
 					onSaved={() => {
 						setEditingClueId(null);
-						setNotice("Pista salva no mapa.");
+						setNotice("Descobertas do objeto atualizadas.");
 					}}
+					onRemoveDraft={
+						!editingGenerated && editingContent
+							? () => {
+									const objectDiscoveries = { ...map.objectDiscoveries };
+									delete objectDiscoveries[editingObject.id];
+									change({
+										...map,
+										objectDiscoveries: Object.keys(objectDiscoveries).length
+											? objectDiscoveries
+											: undefined,
+									});
+								}
+							: undefined
+					}
 					onSaveDraft={({
 						id,
 						scene_id: _scene,
@@ -2258,7 +2305,17 @@ export function MapStudio() {
 						y_ratio: _y,
 						...content
 					}) =>
-						change({ ...map, generatedClueOverride: { propId: id, content } })
+						change(
+							editingGenerated
+								? { ...map, generatedClueOverride: { propId: id, content } }
+								: {
+										...map,
+										objectDiscoveries: {
+											...map.objectDiscoveries,
+											[id]: content,
+										},
+									},
+						)
 					}
 				/>
 			)}

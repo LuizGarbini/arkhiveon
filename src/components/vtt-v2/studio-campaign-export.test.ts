@@ -835,3 +835,79 @@ it("publica uma arandela apagada sem incorporar a chama à imagem", async () => 
 		}),
 	);
 });
+
+it("publica descobertas vinculadas à posição dos objetos visíveis após a expansão do mapa", async () => {
+	vi.stubGlobal("window", { location: { assign: vi.fn() } });
+	vi.mocked(renderStaticMap).mockResolvedValue({
+		width: 640,
+		height: 640,
+		toBlob: (save: (image: Blob) => void) => save(new Blob(["map"])),
+	} as HTMLCanvasElement);
+	const asset = ASSETS.find(({ id }) => id === "chest");
+	if (!asset) throw Error("Baú ausente da biblioteca");
+	const trap = makeProp(asset, { x: 0.15, y: 0.25 });
+	const treasure = makeProp(asset, { x: 0.35, y: 0.45 });
+	const secret = { ...makeProp(asset, trap.point), audience: "gm" as const };
+	const blocked = makeProp(asset, { x: 0.55, y: 0.45 });
+	const removed = makeProp(asset, trap.point);
+	const trapFields = {
+		kind: "trap",
+		label: "Baú selado",
+		skill: "Percepção",
+		title: "Selo na fechadura",
+		body: "O selo esconde uma agulha.",
+		difficulty: 14,
+		radius_cells: 2,
+		trap_consequence: "A agulha dispara.",
+		trap_damage: 4,
+	};
+	const expanded = resizeStudioMap(
+		{
+			...makeMap("Cofres da guarda", 10, 10),
+			tiles: { "1,2": "floor", "3,4": "grass", "5,4": "wall" },
+			props: [trap, treasure, secret, blocked],
+			objectDiscoveries: {
+				[trap.id]: trapFields,
+				[treasure.id]: {
+					...trapFields,
+					kind: "treasure",
+					label: "Baú de provisões",
+					difficulty: 0,
+					trap_consequence: null,
+					trap_damage: null,
+					reward_name: "Pérola",
+					reward_quantity: 2,
+				},
+				[secret.id]: { ...trapFields, label: "Baú do mestre" },
+				[blocked.id]: { ...trapFields, label: "Baú dentro da parede" },
+				[removed.id]: { ...trapFields, label: "Baú removido" },
+			},
+		},
+		12,
+		14,
+		{ col: 1, row: 3 },
+	);
+	if (!expanded) throw Error("Não foi possível expandir o mapa");
+
+	await sendStudioMap("campaign", expanded);
+
+	const draft = storage.save.mock.calls[0][0];
+	expect(draft.play.discoveries).toEqual([
+		expect.objectContaining({
+			...trapFields,
+			scene_id: draft.id,
+			x_ratio: expect.closeTo(2.5 / 12),
+			y_ratio: expect.closeTo(5.5 / 14),
+		}),
+		expect.objectContaining({
+			kind: "treasure",
+			label: "Baú de provisões",
+			difficulty: 0,
+			reward_name: "Pérola",
+			reward_quantity: 2,
+			scene_id: draft.id,
+			x_ratio: expect.closeTo(4.5 / 12),
+			y_ratio: expect.closeTo(7.5 / 14),
+		}),
+	]);
+});

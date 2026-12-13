@@ -1702,6 +1702,7 @@ function VTTSession() {
 						{
 							onConflict: "id",
 							ignoreDuplicates: true,
+							defaultToNull: false,
 						},
 					);
 				if (discoveryError)

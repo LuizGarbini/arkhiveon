@@ -7,8 +7,10 @@ import { STUDIO_DISCOVERY_REACH } from "./studio-discovery";
 import {
 	type Cell,
 	isStudioRoomFloor,
+	type MapProp,
 	type StudioMap,
 	tileAt,
+	validStudioEntry,
 } from "./studio-model";
 import { findStudioRoom } from "./studio-room-furnishing";
 
@@ -152,17 +154,21 @@ export function studioGeneratedClueObject(map: StudioMap) {
 	return { prop, fields };
 }
 
+export function canPublishStudioDiscovery(map: StudioMap, prop: MapProp) {
+	return (
+		map.layers.ground &&
+		map.layers.objects &&
+		prop.visible &&
+		prop.audience === "everyone" &&
+		prop.layer === "objects" &&
+		validStudioEntry(map, prop.point)
+	);
+}
+
 export function studioGeneratedClue(map: StudioMap) {
-	if (!map.layers.ground || !map.layers.objects) return undefined;
 	const clue = studioGeneratedClueObject(map);
-	if (!clue) return undefined;
-	const { prop, fields } = clue;
-	if (!prop.visible || prop.audience !== "everyone" || prop.layer !== "objects")
-		return undefined;
-	const cell = tileAt(prop.point, map);
-	return isStudioRoomFloor(map.tiles[`${cell.col},${cell.row}`])
-		? { ...fields, point: prop.point }
-		: undefined;
+	if (!clue || !canPublishStudioDiscovery(map, clue.prop)) return undefined;
+	return { ...clue.fields, point: clue.prop.point };
 }
 
 type Room = NonNullable<ReturnType<typeof findStudioRoom>>;
@@ -311,17 +317,26 @@ export function prepareStudioGeneratedPlay(
 	map: StudioMap,
 	sceneId: string,
 ): StudioDraftPlay | undefined {
-	const clue = studioGeneratedClue(map);
 	const discoveries: SceneDiscoveryDraft[] = [];
-	if (clue) {
-		const { point, ...fields } = clue;
-		discoveries.push({
-			...fields,
-			id: crypto.randomUUID(),
-			scene_id: sceneId,
-			x_ratio: point.x,
-			y_ratio: point.y,
-		});
+	const toDiscovery = (fields: SceneDiscoveryContent, point: Point) => ({
+		...fields,
+		id: crypto.randomUUID(),
+		scene_id: sceneId,
+		x_ratio: point.x,
+		y_ratio: point.y,
+	});
+	const generated = studioGeneratedClueObject(map);
+	if (generated && canPublishStudioDiscovery(map, generated.prop)) {
+		discoveries.push(toDiscovery(generated.fields, generated.prop.point));
+	}
+	if (map.objectDiscoveries) {
+		for (const prop of map.props) {
+			if (prop.id === generated?.prop.id) continue;
+			const fields = map.objectDiscoveries[prop.id];
+			if (fields && canPublishStudioDiscovery(map, prop)) {
+				discoveries.push(toDiscovery(fields, prop.point));
+			}
+		}
 	}
 	const enemies = studioGeneratedEnemies(map).map((enemy) => ({
 		...enemy,

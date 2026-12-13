@@ -100,6 +100,7 @@ export type StudioMap = {
 	generatedEncounter?: StudioGeneratedEncounter;
 	generatedClue?: { kind: "crypt-descent"; propId: string };
 	generatedClueOverride?: { propId: string; content: SceneDiscoveryContent };
+	objectDiscoveries?: Readonly<Record<string, SceneDiscoveryContent>>;
 	roomLabels?: { name: string; point: Point; purpose?: RoomFurnishing }[];
 	locationGroup?: string;
 	doors?: MapDoor[];

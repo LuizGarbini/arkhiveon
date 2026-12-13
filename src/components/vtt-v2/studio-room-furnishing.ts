@@ -259,6 +259,7 @@ function linkedFurnishingIds(map: StudioMap) {
 	return new Set([
 		...(map.doors ?? []).map(({ anchor }) => anchor?.propId),
 		map.generatedClue?.propId,
+		...Object.keys(map.objectDiscoveries ?? {}),
 		map.generatedEncounter?.cluePropId,
 	]);
 }

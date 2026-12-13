@@ -780,7 +780,7 @@ export function StudioInspector({
 	setSelected,
 	setLayer,
 	openEffects,
-	onEditClue,
+	clueAction,
 	update,
 	onRemove,
 	onAsset,
@@ -794,7 +794,7 @@ export function StudioInspector({
 	setSelected: (id: string) => void;
 	setLayer: (layer: Layer) => void;
 	openEffects: () => void;
-	onEditClue?: () => void;
+	clueAction?: { label: string; onClick: () => void };
 	update: (id: string, patch: ItemUpdate) => void;
 	onRemove: (id: string) => void;
 	onAsset: (asset: (typeof ASSETS)[number]) => void;
@@ -894,7 +894,7 @@ export function StudioInspector({
 							key={element.id}
 							element={element}
 							guided={guide === "layers"}
-							onEditClue={onEditClue}
+							clueAction={clueAction}
 							update={update}
 							onRemove={onRemove}
 						/>
@@ -922,13 +922,13 @@ export function StudioInspector({
 function ElementControls({
 	element,
 	guided,
-	onEditClue,
+	clueAction,
 	update,
 	onRemove,
 }: {
 	element: SceneEffect | MapProp;
 	guided?: boolean;
-	onEditClue?: () => void;
+	clueAction?: { label: string; onClick: () => void };
 	update: (id: string, patch: ItemUpdate) => void;
 	onRemove: (id: string) => void;
 }) {
@@ -944,14 +944,14 @@ function ElementControls({
 				<h3>{element.name}</h3>
 			</div>
 			<p>{isEffect ? EFFECTS[element.kind].label : "Objeto do mapa"}</p>
-			{onEditClue && (
+			{clueAction && (
 				<Button
 					type="button"
 					size="touch"
 					variant="outline"
-					onClick={onEditClue}
+					onClick={clueAction.onClick}
 				>
-					Editar pista
+					{clueAction.label}
 				</Button>
 			)}
 			{isEffect ? (

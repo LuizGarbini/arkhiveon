@@ -9,7 +9,8 @@ import {
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { MapStudio } from "./preview";
-import { makeMap, type StudioMap } from "./studio-model";
+import { ASSETS } from "./studio-assets";
+import { makeMap, makeProp, type StudioMap } from "./studio-model";
 import type { StudioTableScene } from "./studio-table-model";
 
 const preparePreview = vi.hoisted(() =>
@@ -354,4 +355,60 @@ it("salva o estado inicial com intenção explícita e permite desfazer no edito
 	fireEvent.click(screen.getByRole("button", { name: "Desfazer" }));
 	await waitFor(() => expect(store.save).toHaveBeenCalledTimes(2));
 	expect(store.save.mock.lastCall?.[0][0].initialOpenings).toBeUndefined();
+});
+
+it("cria e remove uma descoberta de objeto sem apagar a descoberta de outro", async () => {
+	const asset = ASSETS.find(({ id }) => id === "chest");
+	if (!asset) throw Error("Baú ausente da biblioteca");
+	const chest = makeProp(asset, { x: 0.25, y: 0.25 });
+	const shelf = { ...makeProp(asset, { x: 0.5, y: 0.25 }), name: "Estante" };
+	const map: StudioMap = {
+		...makeMap("Sala dos arquivos", 8, 8),
+		tiles: { "2,2": "floor", "4,2": "floor" },
+		props: [chest, shelf],
+	};
+	localStorage.setItem("arkhiveon-map-studio-active", map.id);
+	store.read.mockResolvedValueOnce([map]);
+	render(<MapStudio />);
+
+	const addLetter = async (name: string, title: string) => {
+		fireEvent.click(await screen.findByRole("button", { name }));
+		fireEvent.click(
+			screen.getByRole("button", { name: "Adicionar descoberta" }),
+		);
+		expect(
+			screen.getByRole("dialog", { name: "Nova descoberta" }),
+		).toBeTruthy();
+		fireEvent.change(screen.getByLabelText("Título da carta"), {
+			target: { value: title },
+		});
+		fireEvent.change(screen.getByLabelText("Texto da carta"), {
+			target: { value: "Leve esta carta à vigia." },
+		});
+		fireEvent.click(screen.getByRole("button", { name: "Salvar descoberta" }));
+		await screen.findByRole("button", { name: "Editar descoberta" });
+	};
+
+	await addLetter(chest.name, "Carta da entrada");
+	await addLetter(shelf.name, "Carta da vigia");
+	await waitFor(() =>
+		expect(store.save.mock.lastCall?.[0][0].objectDiscoveries).toMatchObject({
+			[chest.id]: { label: chest.name, title: "Carta da entrada" },
+			[shelf.id]: { label: shelf.name, title: "Carta da vigia" },
+		}),
+	);
+
+	fireEvent.click(screen.getByRole("button", { name: "Editar descoberta" }));
+	expect(
+		screen.getByRole<HTMLInputElement>("textbox", { name: "Título da carta" })
+			.value,
+	).toBe("Carta da vigia");
+	fireEvent.click(screen.getByRole("button", { name: "Remover descoberta" }));
+	fireEvent.click(screen.getByRole("button", { name: "Confirmar remoção" }));
+	await screen.findByRole("button", { name: "Adicionar descoberta" });
+	await waitFor(() => {
+		const found = store.save.mock.lastCall?.[0][0].objectDiscoveries;
+		expect(found?.[chest.id]?.title).toBe("Carta da entrada");
+		expect(found?.[shelf.id]).toBeUndefined();
+	});
 });

@@ -44,22 +44,27 @@ export function DiscoveryEditor({
 	onClose,
 	onSaved,
 	onSaveDraft,
+	onRemoveDraft,
+	studio,
 }: {
 	sceneId: string;
 	editor: EditorState;
 	onClose: () => void;
 	onSaved: () => void;
 	onSaveDraft?: (draft: SceneDiscoveryDraft) => void | Promise<void>;
+	onRemoveDraft?: () => void | Promise<void>;
+	studio?: { publishable: boolean };
 }) {
-	const row = editor.current;
+	const [row] = useState(editor.current);
 	const [kind, setKind] = useState(() => discoveryKind(row?.kind));
 	const [openWithoutRoll, setOpenWithoutRoll] = useState(row?.difficulty === 0);
 	const directOpen = kind === "treasure" && openWithoutRoll;
 	const { items } = useCampaignItems();
 	const campaign = useActiveCampaignContext();
+	const useCatalog = !studio;
 	const catalog = useMemo(
 		() =>
-			campaign
+			campaign && useCatalog
 				? items
 						.filter(
 							(item) =>
@@ -72,9 +77,11 @@ export function DiscoveryEditor({
 						)
 						.sort((a, b) => a.name.localeCompare(b.name, "pt-BR"))
 				: [],
-		[items, campaign],
+		[items, campaign, useCatalog],
 	);
-	const [rewardItemId, setRewardItemId] = useState(row?.reward_item_id ?? "");
+	const [rewardItemId, setRewardItemId] = useState(
+		useCatalog ? (row?.reward_item_id ?? "") : "",
+	);
 	const rewardItem = catalog.find(({ id }) => id === rewardItemId);
 	const [looseRewardName, setLooseRewardName] = useState(
 		row?.reward_name ?? "",
@@ -104,6 +111,7 @@ export function DiscoveryEditor({
 		setError("");
 		try {
 			if (draft) await (onSaveDraft ?? saveSceneDiscovery)(draft);
+			else if (onRemoveDraft) await onRemoveDraft();
 			else await removeSceneDiscovery(sceneId, editor.id);
 			onSaved();
 		} catch {
@@ -127,10 +135,21 @@ export function DiscoveryEditor({
 		>
 			<DialogContent className="max-h-[90dvh] overflow-auto">
 				<DialogHeader>
-					<DialogTitle>{row ? "Editar pista" : "Nova pista"}</DialogTitle>
+					<DialogTitle>
+						{studio
+							? row
+								? "Editar descoberta"
+								: "Nova descoberta"
+							: row
+								? "Editar pista"
+								: "Nova pista"}
+					</DialogTitle>
 					<DialogDescription>
-						Defina o que o jogador encontra e como o teste pode mudar o
-						resultado.
+						{studio
+							? studio.publishable
+								? "A descoberta acompanha este objeto no mapa."
+								: "Para incluir esta descoberta ao publicar, deixe o objeto visível na camada de objetos e posicione-o em terreno caminhável."
+							: "Defina o que o jogador encontra e como o teste pode mudar o resultado."}
 					</DialogDescription>
 				</DialogHeader>
 				<form
@@ -494,7 +513,9 @@ export function DiscoveryEditor({
 					{confirmDelete && (
 						<fieldset className="space-y-2 rounded-lg border border-destructive/40 p-2">
 							<legend className="px-1 text-sm">
-								Remover a pista e os resultados desta carta?
+								{onRemoveDraft
+									? "Remover a descoberta deste objeto?"
+									: "Remover a pista e os resultados desta carta?"}
 							</legend>
 							<div className="flex flex-wrap gap-2">
 								<Button
@@ -519,7 +540,7 @@ export function DiscoveryEditor({
 						</fieldset>
 					)}
 					<div className="flex flex-wrap justify-end gap-2">
-						{row && !onSaveDraft && !confirmDelete && (
+						{row && (!onSaveDraft || onRemoveDraft) && !confirmDelete && (
 							<Button
 								type="button"
 								size="touch"
@@ -527,7 +548,7 @@ export function DiscoveryEditor({
 								disabled={busy}
 								onClick={() => setConfirmDelete(true)}
 							>
-								Remover pista
+								{onRemoveDraft ? "Remover descoberta" : "Remover pista"}
 							</Button>
 						)}
 						<Button
@@ -535,7 +556,7 @@ export function DiscoveryEditor({
 							size="touch"
 							disabled={busy || confirmDelete || missingReward}
 						>
-							Salvar pista
+							{studio ? "Salvar descoberta" : "Salvar pista"}
 						</Button>
 					</div>
 				</form>
