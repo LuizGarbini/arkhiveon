@@ -13,7 +13,14 @@ import {
 	Trash2,
 	Users,
 } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+	useEffect,
+	useId,
+	useMemo,
+	useRef,
+	useState,
+	useSyncExternalStore,
+} from "react";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -53,6 +60,15 @@ import type {
 } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 
+function subscribeConnection(refresh: () => void) {
+	window.addEventListener("online", refresh);
+	window.addEventListener("offline", refresh);
+	return () => {
+		window.removeEventListener("online", refresh);
+		window.removeEventListener("offline", refresh);
+	};
+}
+
 interface VTTSceneBarProps {
 	campaignId: string;
 	campaignName: string;
@@ -87,6 +103,11 @@ export function VTTSceneBar({
 	onFocusPoint,
 	onOpenJournal,
 }: VTTSceneBarProps) {
+	const online = useSyncExternalStore(
+		subscribeConnection,
+		() => navigator.onLine,
+		() => true,
+	);
 	const scenes = useVTTStore((s) => s.scenes);
 	const sceneFolders = useVTTStore((s) => s.sceneFolders);
 	const activeSceneId = useVTTStore((s) => s.activeSceneId);
@@ -359,20 +380,24 @@ export function VTTSceneBar({
 							<h1 className="truncate font-display text-base font-semibold sm:text-lg">
 								{campaignName}
 							</h1>
-							<p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+							<output className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
 								<span
 									aria-hidden
 									className={cn(
 										"size-1.5 shrink-0 rounded-full",
-										liveScene ? "bg-primary" : "bg-muted-foreground/60",
+										online && liveScene
+											? "bg-primary"
+											: "bg-muted-foreground/60",
 									)}
 								/>
 								<span className="truncate">
-									{liveScene
-										? `Jogadores veem: ${liveScene.name}`
-										: "Nenhuma cena em jogo"}
+									{!online
+										? "Sem conexão"
+										: liveScene
+											? `Jogadores veem: ${liveScene.name}`
+											: "Nenhuma cena em jogo"}
 								</span>
-							</p>
+							</output>
 						</div>
 					</div>
 					<div className="flex shrink-0 items-center gap-2">

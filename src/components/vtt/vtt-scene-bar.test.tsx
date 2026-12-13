@@ -102,6 +102,29 @@ beforeEach(() => {
 	});
 });
 
+it("mostra quando o navegador perde a conexão e volta ao estado da mesa ao reconectar", () => {
+	const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+	try {
+		useVTTStore.setState({
+			scenes: [scene({ id: "cripta", name: "Cripta", isActive: true })],
+			activeSceneId: "cripta",
+		});
+		renderBar();
+		expect(screen.getByText("Jogadores veem: Cripta")).toBeTruthy();
+
+		online.mockReturnValue(false);
+		fireEvent(window, new Event("offline"));
+		expect(screen.getByText("Sem conexão")).toBeTruthy();
+		expect(screen.queryByText("Jogadores veem: Cripta")).toBeNull();
+
+		online.mockReturnValue(true);
+		fireEvent(window, new Event("online"));
+		expect(screen.getByText("Jogadores veem: Cripta")).toBeTruthy();
+	} finally {
+		online.mockRestore();
+	}
+});
+
 describe("acesso ao VTT v2", () => {
 	it("oferece a Beta da mesma campanha no menu para jogadores", async () => {
 		useVTTStore.setState({ isGM: false });
