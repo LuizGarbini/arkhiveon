@@ -1216,7 +1216,7 @@ export function VTTScene3D({
 	function showAttackFeedback(
 		targetId: string,
 		outcome: StudioAttackFeedback["outcome"],
-		projectile?: true,
+		projectile?: StudioAttackFeedback["projectile"],
 	) {
 		const board = useVTTStore.getState();
 		const attacker = board.tokens.find(({ id }) => id === activeToken?.id);

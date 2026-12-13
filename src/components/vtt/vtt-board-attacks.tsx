@@ -108,7 +108,7 @@ type BoardAttackProps = {
 		onResolved?: (
 			targetId: string,
 			outcome: StudioAttackFeedback["outcome"],
-			projectile?: true,
+			projectile?: StudioAttackFeedback["projectile"],
 		) => void;
 	};
 };
@@ -212,17 +212,30 @@ function BoardAttackPanel({
 		label: string,
 		formula: string,
 		kind: "attack" | "damage" | "critical" = "attack",
-		weaponId?: string,
-		reported?: { total: number; outcome?: StudioAttackOutcome },
+		{
+			weaponId,
+			reported,
+			spellProjectile,
+		}: {
+			weaponId?: string;
+			reported?: { total: number; outcome?: StudioAttackOutcome };
+			spellProjectile?: true;
+		} = {},
 	) {
 		if (pending.current || useRollStore.getState().status === "loading") return;
 		const damage = kind !== "attack";
-		const projectile =
-			!damage &&
+		const rangedWeapon =
 			weaponId &&
-			attacks.some(({ attack, ranged }) => attack.itemId === weaponId && ranged)
-				? (true as const)
-				: undefined;
+			attacks.some(
+				({ attack, ranged }) => attack.itemId === weaponId && ranged,
+			);
+		const projectile: StudioAttackFeedback["projectile"] = damage
+			? undefined
+			: spellProjectile
+				? "spell"
+				: rangedWeapon
+					? true
+					: undefined;
 		const board = useVTTStore.getState();
 		const live = board.tokens.find((item) => item.id === token.id);
 		if (
@@ -785,7 +798,7 @@ function BoardAttackPanel({
 												`${attack.name} · Ataque`,
 												canonicalDiceFormula(1, faces, attack.attackBonus),
 												"attack",
-												attack.itemId,
+												{ weaponId: attack.itemId },
 											)
 										}
 									>
@@ -824,6 +837,26 @@ function BoardAttackPanel({
 							>
 								Ataque de magia {formatModifier(spellAttack.total)}
 							</Button>
+							{targetId && (
+								<Button
+									type="button"
+									size="touch"
+									variant="outline"
+									className="mt-2 w-full text-xs tabular-nums"
+									disabled={busy || targetUnavailable}
+									onClick={() =>
+										void roll(
+											"Ataque de magia à distância",
+											canonicalDiceFormula(1, faces, spellAttack.total),
+											"attack",
+											{ spellProjectile: true },
+										)
+									}
+								>
+									Ataque de magia à distância{" "}
+									{formatModifier(spellAttack.total)}
+								</Button>
+							)}
 						</li>
 					)}
 				</ul>
@@ -844,9 +877,11 @@ function BoardAttackPanel({
 								onSubmit={(event) => {
 									event.preventDefault();
 									if (reportedTotal !== null && !busy && !targetUnavailable)
-										void roll("Ataque informado", "1d20", "attack", undefined, {
-											total: reportedTotal,
-											outcome: physicalOutcome,
+										void roll("Ataque informado", "1d20", "attack", {
+											reported: {
+												total: reportedTotal,
+												outcome: physicalOutcome,
+											},
 										});
 								}}
 							>

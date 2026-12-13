@@ -100,6 +100,7 @@ export function mapRollResult(value: unknown): TableRollResult | null {
 	const metadata = asRecord(row.details);
 	const attack = asRecord(metadata?.attack_damage);
 	const check = asRecord(metadata?.attack_check);
+	const projectile = check?.projectile;
 	return {
 		rollId: row.roll_id,
 		total: row.total,
@@ -109,7 +110,9 @@ export function mapRollResult(value: unknown): TableRollResult | null {
 				attackCheck: {
 					attackerId: check.attacker_id,
 					targetId: check.target_id,
-					...(check.projectile === true && { projectile: true as const }),
+					...((projectile === true || projectile === "spell") && {
+						projectile,
+					}),
 				},
 			}),
 		...(typeof attack?.target_id === "string" && {
@@ -387,7 +390,7 @@ export async function rollOnTable(input: {
 		sceneId: string;
 		attackerId: string;
 		targetId: string;
-		projectile?: true;
+		projectile?: NonNullable<TableRollResult["attackCheck"]>["projectile"];
 		resolveLocalOutcome?: (
 			total: number,
 		) => TableRollResult["localAttackOutcome"];
@@ -437,7 +440,9 @@ export async function rollOnTable(input: {
 				sharedAttack ? "roll_vtt_targeted_attack" : "roll_vtt_targeted_damage",
 				{
 					...targetedArgs,
-					...(projectile && { p_projectile: projectile }),
+					...(projectile === "spell"
+						? { p_projectile_kind: projectile }
+						: projectile && { p_projectile: projectile }),
 				},
 			)
 		: await client.rpc("roll_dice", args);

@@ -697,7 +697,12 @@ function mountBoard(
 			attacker,
 			target,
 			started: time,
-			duration: projectile.launch(attacker, target, feedback.outcome),
+			duration: projectile.launch(
+				attacker,
+				target,
+				feedback.outcome,
+				feedback.projectile,
+			),
 		};
 	}
 

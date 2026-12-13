@@ -31,12 +31,18 @@ export interface TableRollDetails {
 	rolls: number[];
 }
 
+export type TableAttackProjectile = true | "spell";
+
 export interface TableRollResult {
 	rollId: string;
 	total: number;
 	details: TableRollDetails;
 	attackDamage?: { targetId: string; applied: boolean };
-	attackCheck?: { attackerId: string; targetId: string; projectile?: true };
+	attackCheck?: {
+		attackerId: string;
+		targetId: string;
+		projectile?: TableAttackProjectile;
+	};
 	/** Observação da CA no cliente do mestre, fora dos dados compartilhados. */
 	localAttackOutcome?: "hit" | "miss";
 }

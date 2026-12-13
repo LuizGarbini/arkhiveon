@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { TableAttackProjectile } from "@/lib/vtt/roll-store";
 
 export type StudioAttackAim = {
 	attackerId: string;
@@ -12,7 +13,7 @@ export type StudioAttackFeedback = {
 	attackerId: string;
 	targetId: string;
 	outcome: StudioAttackOutcome | "targeted";
-	projectile?: true;
+	projectile?: TableAttackProjectile;
 	started: number;
 };
 

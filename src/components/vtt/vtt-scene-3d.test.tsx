@@ -141,7 +141,10 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 			<output data-testid="move-overflow">
 				{movePreview?.overflow ? "excede" : ""}
 			</output>
-			<output data-testid="attack-feedback">
+			<output
+				data-testid="attack-feedback"
+				data-projectile={attackFeedback?.projectile}
+			>
 				{attackFeedback &&
 					`${attackFeedback.targetId}:${attackFeedback.outcome}`}
 			</output>
@@ -1249,6 +1252,12 @@ it("liga atacante e alvo no tabuleiro e atualiza a mira quando a porta abre", as
 			expect(screen.getByTestId("attack-feedback").textContent).toBe(
 				"visitor:critical",
 			);
+			fireEvent.click(
+				screen.getByRole("button", { name: "Ataque de magia à distância +5" }),
+			);
+			expect(
+				screen.getByTestId("attack-feedback").getAttribute("data-projectile"),
+			).toBe("spell");
 
 			rng.mockReturnValue(0);
 			fireEvent.click(rollSpell);

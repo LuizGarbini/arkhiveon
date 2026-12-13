@@ -143,54 +143,57 @@ describe("animação dos dados no feed da campanha", () => {
 		expect(secret[0].attackFeedback).toBeUndefined();
 	});
 
-	it("indica o alvo de um ataque comum aos outros jogadores sem deduzir acerto ou erro", () => {
-		const observer = watchLiveTableDice({ ...scope, viewerId: "spectator" });
-		const author = watchLiveTableDice({ ...scope, viewerId: "player" });
-		observer(snapshot([]), now);
-		author(snapshot([]), now);
-		const formula = "1d20+5";
-		const check = mapRollResult({
-			roll_id: "attack",
-			total: 17,
-			details: {
-				formula,
-				count: 1,
-				faces: 20,
-				modifier: 5,
-				rolls: [12],
-				attack_check: {
-					attacker_id: "scout",
-					target_id: "guardian",
-					projectile: true,
+	it.each([true, "spell"] as const)(
+		"indica o alvo do projétil %s sem deduzir acerto ou erro",
+		(projectile) => {
+			const observer = watchLiveTableDice({ ...scope, viewerId: "spectator" });
+			const author = watchLiveTableDice({ ...scope, viewerId: "player" });
+			observer(snapshot([]), now);
+			author(snapshot([]), now);
+			const formula = "1d20+5";
+			const check = mapRollResult({
+				roll_id: "attack",
+				total: 17,
+				details: {
+					formula,
+					count: 1,
+					faces: 20,
+					modifier: 5,
+					rolls: [12],
+					attack_check: {
+						attacker_id: "scout",
+						target_id: "guardian",
+						projectile,
+					},
 				},
-			},
-		});
-		if (!check) throw new Error("Resultado público ausente");
-		const live = snapshot([entry("attack", { formula })], [check]);
-		expect(observer(live, now)[0]?.attackFeedback).toEqual({
-			sceneId: "scene",
-			attackerId: "scout",
-			targetId: "guardian",
-			outcome: "targeted",
-			projectile: true,
-		});
-		expect(author(live, now)[0]?.attackFeedback).toMatchObject({
-			outcome: "targeted",
-			projectile: true,
-		});
-		expect(observer(live, now)).toEqual([]);
+			});
+			if (!check) throw new Error("Resultado público ausente");
+			const live = snapshot([entry("attack", { formula })], [check]);
+			expect(observer(live, now)[0]?.attackFeedback).toEqual({
+				sceneId: "scene",
+				attackerId: "scout",
+				targetId: "guardian",
+				outcome: "targeted",
+				projectile,
+			});
+			expect(author(live, now)[0]?.attackFeedback).toMatchObject({
+				outcome: "targeted",
+				projectile,
+			});
+			expect(observer(live, now)).toEqual([]);
 
-		const invalid = result("mixed");
-		expect(
-			observer(
-				snapshot(
-					[entry("mixed")],
-					[{ ...invalid, attackCheck: check.attackCheck }],
-				),
-				now,
-			)[0]?.attackFeedback,
-		).toBeUndefined();
-	});
+			const invalid = result("mixed");
+			expect(
+				observer(
+					snapshot(
+						[entry("mixed")],
+						[{ ...invalid, attackCheck: check.attackCheck }],
+					),
+					now,
+				)[0]?.attackFeedback,
+			).toBeUndefined();
+		},
+	);
 
 	it("na desvantagem, marca o menor d20 e resolve empate sem marcar os dois", () => {
 		const observe = watchLiveTableDice(scope);
