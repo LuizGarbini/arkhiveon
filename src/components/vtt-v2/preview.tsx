@@ -2120,12 +2120,14 @@ function MapStudio() {
 				}
 				maps={activeMaps.filter(({ id }) => id !== map.id)}
 				catalogId={map.catalogId}
-				onSubmit={(label, target) => {
+				onSubmit={(label, target, playerVisible) => {
 					if (editingDoor) {
 						change({
 							...map,
 							doors: map.doors?.map((door) =>
-								door.id === editingDoor.id ? { ...door, label, target } : door,
+								door.id === editingDoor.id
+									? { ...door, label, target, playerVisible }
+									: door,
 							),
 						});
 						setEditDoorId(null);
@@ -2136,7 +2138,13 @@ function MapStudio() {
 						...map,
 						doors: [
 							...(map.doors ?? []),
-							{ id: crypto.randomUUID(), label, point: doorPoint, target },
+							{
+								id: crypto.randomUUID(),
+								label,
+								point: doorPoint,
+								target,
+								playerVisible,
+							},
 						],
 					});
 					setDoorPoint(null);

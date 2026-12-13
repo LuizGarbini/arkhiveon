@@ -186,6 +186,7 @@ async function publishLinkedDraft(
 				scene_id: sceneId,
 				destination_scene_id: destinationId,
 				label: door.label.trim().slice(0, 80) || "Passagem",
+				...(door.playerVisible && { player_visible: true }),
 				x_ratio: door.point.x,
 				y_ratio: door.point.y,
 			});

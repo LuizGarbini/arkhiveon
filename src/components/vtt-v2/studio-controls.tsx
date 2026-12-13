@@ -1044,11 +1044,16 @@ export function DoorDialog({
 	maps: StudioMap[];
 	catalogId?: string;
 	onReposition?: () => void;
-	onSubmit: (label: string, target: MapDoor["target"]) => void;
+	onSubmit: (
+		label: string,
+		target: MapDoor["target"],
+		playerVisible: boolean,
+	) => void;
 }) {
 	const destinationLabelId = useId();
 	const destinationTrigger = useRef<HTMLButtonElement>(null);
 	const doorNameId = useId();
+	const visibilityId = useId();
 	const groups = [
 		{
 			label: "Meus mapas",
@@ -1098,13 +1103,16 @@ export function DoorDialog({
 							String(data.get("entrada") ?? "").trim() ||
 							destination?.name ||
 							template?.name;
+						const playerVisible = guided
+							? door?.playerVisible === true
+							: data.has("playerVisible");
 						if (label && destination)
-							onSubmit(label, { mapId: destination.id });
+							onSubmit(label, { mapId: destination.id }, playerVisible);
 						else if (label && template)
-							onSubmit(label, { template: template.id });
+							onSubmit(label, { template: template.id }, playerVisible);
 					}}
 				>
-					<label htmlFor={doorNameId}>
+					<label htmlFor={doorNameId} className="studio-door-field">
 						Nome da entrada (opcional)
 						<Input
 							className="min-h-11"
@@ -1156,6 +1164,22 @@ export function DoorDialog({
 							</SelectContent>
 						</SelectRoot>
 					</div>
+					{!guided && (
+						<label
+							id={`${visibilityId}-label`}
+							htmlFor={visibilityId}
+							className="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm"
+						>
+							<Checkbox
+								id={visibilityId}
+								aria-labelledby={`${visibilityId}-label`}
+								name="playerVisible"
+								defaultChecked={door?.playerVisible}
+							/>
+							Mostrar a passagem aos jogadores próximos
+						</label>
+					)}
+
 					<div className="flex flex-wrap justify-end gap-2">
 						{onReposition && (
 							<Button

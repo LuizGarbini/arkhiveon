@@ -69,6 +69,7 @@ export type MapDoor = {
 	label: string;
 	point: Point;
 	target: { template: string } | { mapId: string };
+	playerVisible?: boolean;
 	anchor?: { propId: string; offset: Point } | null;
 };
 

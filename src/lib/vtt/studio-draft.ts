@@ -13,9 +13,9 @@ import type { TokenFigure } from "./token-figure";
 import type { LightLevel } from "./vision";
 import type { VTTWall } from "./walls";
 
-export type StudioDraftPassage = Required<
-	Database["public"]["Tables"]["vtt_scene_passages"]["Insert"]
->;
+type PassageInsert =
+	Database["public"]["Tables"]["vtt_scene_passages"]["Insert"];
+export type StudioDraftPassage = PassageInsert & { id: string };
 
 export type StudioDraftEnemy = {
 	id: string;

@@ -1744,7 +1744,17 @@ function VTTSession() {
 			throw new Error(
 				"É necessário estar conectado como mestre para ligar as cenas.",
 			);
-		const { error } = await client.from("vtt_scene_passages").upsert(passages, {
+		// Supabase sends bulk rows with a shared set of columns. Older drafts
+		// may omit visibility entirely and use the database default.
+		const rows = passages.some(
+			({ player_visible }) => player_visible !== undefined,
+		)
+			? passages.map((passage) => ({
+					...passage,
+					player_visible: passage.player_visible === true,
+				}))
+			: passages;
+		const { error } = await client.from("vtt_scene_passages").upsert(rows, {
 			onConflict: "id",
 			ignoreDuplicates: true,
 		});
