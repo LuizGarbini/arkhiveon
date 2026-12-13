@@ -74,11 +74,36 @@ describe("animação dos dados no feed da campanha", () => {
 					{ sides: 6, landed: 3 },
 				],
 				total: 22,
+				formula: "1d20+1d6+2",
+				shownCount: 2,
+				rolledCount: 2,
 				seed: expect.any(Number),
 				secret: false,
 			},
 		]);
 		expect(observe(complete, now)).toEqual([]);
+	});
+
+	it("preserva fórmula e total completos quando a rolagem excede o limite simultâneo", () => {
+		const observe = watchLiveTableDice(scope);
+		observe(snapshot([]), now);
+		const formula = "10d6+5";
+		const rolls = [6, 5, 4, 3, 2, 1, 6, 5, 4, 3];
+		const roll = {
+			...result("large", rolls, 44),
+			details: { formula, count: 10, faces: 6, modifier: 5, rolls },
+		};
+		const [visual] = observe(
+			snapshot([entry("large", { formula })], [roll]),
+			now,
+		);
+		expect(visual).toMatchObject({
+			formula,
+			total: 44,
+			rolledCount: 10,
+			shownCount: 8,
+		});
+		expect(visual?.dice.map(({ landed }) => landed)).toEqual(rolls.slice(0, 8));
 	});
 
 	it("usa o d20 mantido e associa o crítico público a um alvo uma única vez", () => {

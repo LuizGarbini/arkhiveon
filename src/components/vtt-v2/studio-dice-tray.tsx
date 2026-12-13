@@ -296,6 +296,7 @@ function mountTray(
 export default function StudioDiceTray({
 	dice,
 	total,
+	context,
 	seed,
 	onClose,
 	onSettle,
@@ -304,6 +305,7 @@ export default function StudioDiceTray({
 }: {
 	dice: TrayDie[];
 	total: number;
+	context?: { formula: string; shownCount: number; rolledCount: number };
 	seed: number;
 	onClose: () => void;
 	onSettle?: () => void;
@@ -312,6 +314,7 @@ export default function StudioDiceTray({
 }) {
 	const host = useRef<HTMLDivElement>(null);
 	const showResult = useRef<(() => void) | null>(null);
+	const [animated, setAnimated] = useState(false);
 	const [phase, setPhase] = useState<"loading" | "rolling" | "result">(
 		"loading",
 	);
@@ -334,7 +337,10 @@ export default function StudioDiceTray({
 			if (tray) tray.settle();
 			else finish();
 		};
-		if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+		if (
+			!dice.length ||
+			matchMedia("(prefers-reduced-motion: reduce)").matches
+		) {
 			finish();
 		} else if (target.clientWidth && target.clientHeight) {
 			const bounds = diceViewportBounds(
@@ -349,6 +355,7 @@ export default function StudioDiceTray({
 						return;
 					}
 					tray = mountTray(target, dice, trajectory, bounds, finish);
+					setAnimated(true);
 					setPhase("rolling");
 				})
 				.catch(finish);
@@ -390,6 +397,14 @@ export default function StudioDiceTray({
 						: phase === "loading"
 							? "Preparando dados…"
 							: "Rolando…"}
+					{context && (
+						<span className="mt-0.5 block break-all text-xs font-medium text-muted-foreground">
+							{context.formula}
+							{animated &&
+								context.shownCount < context.rolledCount &&
+								` · ${context.shownCount} de ${context.rolledCount} dados na animação`}
+						</span>
+					)}
 					{kept && discarded && (
 						<span className="mt-0.5 block text-xs font-medium">
 							<span className="text-primary">{kept.landed} mantido</span>

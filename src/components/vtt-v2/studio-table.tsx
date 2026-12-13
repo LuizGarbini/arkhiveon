@@ -150,6 +150,8 @@ export default function StudioTable({
 	const [rolls, setRolls] = useState<Roll[]>([]);
 	const [animation, setAnimation] = useState<{
 		dice: TrayDie[];
+		shownCount: number;
+		rolledCount: number;
 		seed: number;
 		result: Roll;
 		impact?: ResolvedCue;
@@ -614,15 +616,15 @@ export default function StudioTable({
 		} = {},
 	) {
 		const result = { ...value, id: ++rollId.current, label: options.label };
-		const dice = studioDiceForTray(result);
+		const tray = studioDiceForTray(result);
 		if (
 			options.animate !== false &&
-			dice &&
+			tray.dice.length > 0 &&
 			!matchMedia("(prefers-reduced-motion: reduce)").matches
 		) {
 			const seed = crypto.getRandomValues(new Uint32Array(1))[0];
 			setAnimation({
-				dice,
+				...tray,
 				seed,
 				result,
 				impact: options.impact,
@@ -1443,6 +1445,7 @@ export default function StudioTable({
 						dice={animation.dice}
 						seed={animation.seed}
 						total={animation.result.total}
+						context={{ ...animation, formula: animation.result.formula }}
 						onSettle={recordAnimation}
 						onClose={finishAnimation}
 					/>

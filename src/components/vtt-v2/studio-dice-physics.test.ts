@@ -6,7 +6,7 @@ import { rollStudioDice, studioDiceForTray } from "./studio-table-model";
 describe("bandeja física do Studio", () => {
 	it("projeta fórmulas mistas e centenas sem alterar os números sorteados", () => {
 		const roll = rollStudioDice("2d6+d20+d100+3", (faces) => faces);
-		expect(studioDiceForTray(roll)).toEqual([
+		expect(studioDiceForTray(roll).dice).toEqual([
 			{ sides: 6, landed: 6 },
 			{ sides: 6, landed: 6 },
 			{ sides: 20, landed: 20 },
@@ -14,7 +14,17 @@ describe("bandeja física do Studio", () => {
 			{ sides: 10, landed: 0, tens: false },
 		]);
 		expect(roll.total).toBe(135);
-		expect(studioDiceForTray(rollStudioDice("9d6", () => 6))).toBeNull();
+		const large = studioDiceForTray(rollStudioDice("9d6", () => 6));
+		expect(large).toMatchObject({ rolledCount: 9, shownCount: 8 });
+		expect(large.dice).toHaveLength(8);
+	});
+
+	it("mantém dados percentuais inteiros no limite físico da animação", () => {
+		const roll = studioDiceForTray(
+			rollStudioDice("7d6+d100+d4+d3", (faces) => faces),
+		);
+		expect(roll).toMatchObject({ rolledCount: 10, shownCount: 8 });
+		expect(roll.dice.at(-1)).toEqual({ sides: 4, landed: 4 });
 	});
 
 	it("usa contatos físicos com o piso, as bordas e entre dois dados", async () => {
@@ -57,11 +67,11 @@ describe("bandeja física do Studio", () => {
 	);
 
 	it("mantém uma fórmula mista de oito peças dentro da bandeja", async () => {
-		const dice = studioDiceForTray(
+		const { dice } = studioDiceForTray(
 			rollStudioDice("d4+d6+d8+d10+d12+d20+d100", (faces) => faces),
 		);
 		expect(dice).toHaveLength(8);
-		const trajectory = await simulateDiceTray(dice ?? [], 3523);
+		const trajectory = await simulateDiceTray(dice, 3523);
 		const last = trajectory?.frames.at(-1);
 		expect(last).toHaveLength(8);
 		expect(
@@ -92,10 +102,10 @@ describe("bandeja física do Studio", () => {
 			const vertical = portrait ? bounds.halfLength : bounds.halfWidth;
 			expect(horizontal / vertical).toBeCloseTo(width / height);
 
-			const dice = studioDiceForTray(
+			const { dice } = studioDiceForTray(
 				rollStudioDice("d4+d6+d8+d10+d12+d20+d100", (faces) => faces),
 			);
-			const trajectory = await simulateDiceTray(dice ?? [], 3523, bounds);
+			const trajectory = await simulateDiceTray(dice, 3523, bounds);
 			expect(trajectory?.frames[0][0].position.x).toBeCloseTo(
 				-bounds.halfLength + 0.85,
 			);

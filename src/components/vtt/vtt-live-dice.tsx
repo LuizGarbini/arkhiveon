@@ -92,6 +92,7 @@ export function VTTLiveDice({
 				key={roll.id}
 				dice={roll.dice}
 				total={roll.total}
+				context={roll}
 				seed={roll.seed}
 				onClose={close}
 				onSettle={settle}

@@ -57,8 +57,7 @@ function prepareAnimation(
 			entry.authorId !== viewerId)
 			? { ...result.attackCheck, sceneId: entry.sceneId, outcome }
 			: undefined;
-	const dice = studioDiceForTray({ formula: parsed.formula, values: rolls });
-	if (!dice?.length) return null;
+	const tray = studioDiceForTray({ formula: parsed.formula, values: rolls });
 	// A mesma jogada recebe a mesma semente em todos os navegadores.
 	let seed = 2166136261;
 	for (const character of entry.id)
@@ -66,7 +65,8 @@ function prepareAnimation(
 	return {
 		id: entry.id,
 		total: result.total,
-		dice,
+		...tray,
+		formula: parsed.formula,
 		seed: seed >>> 0,
 		secret: entry.isSecret,
 		...(attackFeedback && { attackFeedback }),

@@ -56,3 +56,20 @@ it("adianta a rolagem em preparação e mantém o total e os d20 visíveis até 
 	expect(close).toHaveBeenCalledOnce();
 	expect(settle).toHaveBeenCalledOnce();
 });
+
+it("mostra a fórmula e o total mesmo sem peças físicas para o dado", () => {
+	const settle = vi.fn();
+	render(
+		<StudioDiceTray
+			dice={[]}
+			total={7}
+			seed={1}
+			context={{ formula: "1d7", shownCount: 0, rolledCount: 1 }}
+			onClose={vi.fn()}
+			onSettle={settle}
+		/>,
+	);
+	expect(screen.getByText("Resultado: 7")).toBeTruthy();
+	expect(screen.getByText("1d7")).toBeTruthy();
+	expect(settle).toHaveBeenCalledOnce();
+});
