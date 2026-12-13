@@ -344,6 +344,37 @@ it("lista apenas pistas visíveis ao alcance e abre a inspeção escolhida", asy
 	expect(api.attempt).not.toHaveBeenCalled();
 });
 
+it("abre um baú destrancado sem mostrar rolagem nem revelar o prêmio antes do clique", async () => {
+	api.player.mockResolvedValue([{ ...entry, directOpen: true }]);
+	api.attempt.mockResolvedValue({
+		total: 0,
+		die: null,
+		card: {
+			title: "Selo de bronze",
+			body: "O brasão pertence à vigia.",
+			kind: "treasure",
+			reward: { name: "Selo de bronze", quantity: 1, status: "available" },
+		},
+	});
+	render(<Board />);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Inspecionar Baú 500,520" }),
+	);
+	expect(screen.queryByRole("button", { name: "Rolar d20" })).toBeNull();
+	expect(screen.queryByText(/O brasão/)).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "Abrir baú" }));
+	expect(
+		await screen.findByRole("dialog", { name: "Selo de bronze" }),
+	).toBeTruthy();
+	expect(screen.queryByText(/Investigação · Total/)).toBeNull();
+	expect(api.attempt).toHaveBeenCalledExactlyOnceWith(
+		scene.id,
+		entry.id,
+		token.id,
+		undefined,
+	);
+});
+
 it("abre apenas a pista retornada para o token e aguarda o dado digital antes de mostrar a carta", async () => {
 	api.player.mockResolvedValue([entry]);
 	api.attempt.mockResolvedValue({

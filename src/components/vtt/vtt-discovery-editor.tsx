@@ -1,6 +1,7 @@
 import { useDeferredValue, useId, useRef, useState } from "react";
 import { EntityLinkManager } from "@/components/entity-links";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
 	Dialog,
 	DialogContent,
@@ -48,6 +49,8 @@ export function DiscoveryEditor({
 }) {
 	const row = editor.current;
 	const [kind, setKind] = useState(() => discoveryKind(row?.kind));
+	const [openWithoutRoll, setOpenWithoutRoll] = useState(row?.difficulty === 0);
+	const directOpen = kind === "treasure" && openWithoutRoll;
 	const [entityLinks, setEntityLinks] = useState(() =>
 		readEntityLinks(row?.entity_links),
 	);
@@ -107,7 +110,9 @@ export function DiscoveryEditor({
 						const fields = {
 							label: value("label"),
 							hint: value("hint"),
-							skill: value("skill"),
+							skill:
+								value("skill") ||
+								(directOpen ? (row?.skill ?? "Investigação") : ""),
 							title:
 								value("title") ||
 								(kind === "treasure" ? value("rewardName") : ""),
@@ -150,7 +155,7 @@ export function DiscoveryEditor({
 								kind === "treasure" ? Number(value("rewardQuantity")) : 1,
 							trap_consequence:
 								kind === "trap" ? value("trapConsequence") : null,
-							difficulty: Number(value("difficulty")),
+							difficulty: directOpen ? 0 : Number(value("difficulty")),
 							radius_cells: Number(value("radius")),
 						});
 					}}
@@ -202,34 +207,64 @@ export function DiscoveryEditor({
 							placeholder="Há um papel dobrado sob a tampa."
 						/>
 					</label>
-					<div className="grid grid-cols-[minmax(0,1fr)_5rem_6.25rem] gap-2">
+					{kind === "treasure" && (
 						<label
-							className="block min-w-0 space-y-1 text-sm font-medium"
+							className="flex min-h-11 cursor-pointer items-center gap-2 text-sm"
+							htmlFor={`${id}-direct-open`}
+						>
+							<Checkbox
+								id={`${id}-direct-open`}
+								aria-labelledby={`${id}-direct-open-label`}
+								checked={openWithoutRoll}
+								onCheckedChange={setOpenWithoutRoll}
+							/>
+							<span id={`${id}-direct-open-label`}>
+								Abrir sem teste ao se aproximar
+							</span>
+						</label>
+					)}
+					<div
+						className={
+							directOpen
+								? "max-w-32"
+								: "grid grid-cols-[minmax(0,1fr)_5rem_6.25rem] gap-2"
+						}
+					>
+						<label
+							className={
+								directOpen
+									? "hidden"
+									: "block min-w-0 space-y-1 text-sm font-medium"
+							}
 							htmlFor={`${id}-skill`}
 						>
 							Teste
 							<Input
 								id={`${id}-skill`}
 								name="skill"
+								disabled={directOpen}
 								defaultValue={row?.skill ?? "Investigação"}
 								required
 								maxLength={60}
 							/>
 						</label>
 						<label
-							className="block space-y-1 text-sm font-medium"
+							className={
+								directOpen ? "hidden" : "block space-y-1 text-sm font-medium"
+							}
 							htmlFor={`${id}-difficulty`}
 						>
 							CD
 							<Input
 								id={`${id}-difficulty`}
 								name="difficulty"
+								disabled={directOpen}
 								type="number"
 								inputMode="numeric"
 								min={1}
 								max={99}
 								required
-								defaultValue={row?.difficulty ?? 12}
+								defaultValue={row?.difficulty || 12}
 							/>
 						</label>
 						<label
@@ -256,7 +291,9 @@ export function DiscoveryEditor({
 					>
 						{kind === "letter"
 							? "Título da carta"
-							: "Título ao passar no teste"}
+							: directOpen
+								? "Título do tesouro"
+								: "Título ao passar no teste"}
 						<Input
 							id={`${id}-title`}
 							name="title"
@@ -274,7 +311,9 @@ export function DiscoveryEditor({
 					>
 						{kind === "letter"
 							? "Texto da carta"
-							: "Descrição ao passar no teste"}
+							: directOpen
+								? "Descrição do tesouro"
+								: "Descrição ao passar no teste"}
 						<Textarea
 							id={`${id}-body`}
 							name="body"

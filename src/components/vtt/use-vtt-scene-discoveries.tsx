@@ -470,7 +470,9 @@ export function useVTTSceneDiscoveries({
 														<span className="truncate">{row.label}</span>
 														<span className="shrink-0 text-xs text-muted-foreground">
 															{DISCOVERY_KIND_LABELS[discoveryKind(row.kind)]} ·
-															CD {row.difficulty}
+															{row.difficulty === 0
+																? "Sem teste"
+																: `CD ${row.difficulty}`}
 															{row.shared_letter && " · Compartilhada"}
 														</span>
 													</Button>

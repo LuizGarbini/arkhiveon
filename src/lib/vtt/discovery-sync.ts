@@ -42,6 +42,7 @@ export type PlayerDiscovery = {
 	} | null;
 	total: number | null;
 	shareStatus?: DiscoveryShareStatus;
+	directOpen?: boolean;
 };
 
 export type DiscoveryAttempt = {
@@ -120,6 +121,7 @@ export function readPlayerDiscoveries(data: Json | null): PlayerDiscovery[] {
 				position,
 				card,
 				total: typeof item.total === "number" ? item.total : null,
+				...(item.direct_open === true && { directOpen: true }),
 				...((item.share_status === "available" ||
 					item.share_status === "shared") && {
 					shareStatus: item.share_status,
@@ -238,16 +240,22 @@ export async function attemptSceneDiscovery(
 	sceneId: string,
 	discoveryId: string,
 	tokenId: string,
-	roll: { total: number } | { modifier: number },
+	roll?: { total: number } | { modifier: number },
 ): Promise<DiscoveryAttempt> {
-	const { data, error } = await connected().rpc("vtt_attempt_discovery", {
+	const client = connected();
+	const args = {
 		p_scene_id: sceneId,
 		p_discovery_id: discoveryId,
 		p_token_id: tokenId,
-		...("total" in roll
-			? { p_total: roll.total }
-			: { p_modifier: roll.modifier }),
-	});
+	};
+	const { data, error } = roll
+		? await client.rpc("vtt_attempt_discovery", {
+				...args,
+				...("total" in roll
+					? { p_total: roll.total }
+					: { p_modifier: roll.modifier }),
+			})
+		: await client.rpc("vtt_open_discovery_chest", args);
 	if (error) throw error;
 	const item = jsonObject(data);
 	if (!item || typeof item.total !== "number")

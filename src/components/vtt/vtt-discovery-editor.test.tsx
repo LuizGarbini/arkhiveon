@@ -54,6 +54,14 @@ it("edita uma descoberta de rascunho e conserva a recompensa do baú", async () 
 	fireEvent.change(screen.getByLabelText("Título ao passar no teste"), {
 		target: { value: "Última vigília" },
 	});
+	fireEvent.click(
+		screen.getByRole("checkbox", { name: "Abrir sem teste ao se aproximar" }),
+	);
+	expect(screen.getByLabelText("CD")).toHaveProperty("disabled", true);
+	fireEvent.click(
+		screen.getByRole("checkbox", { name: "Abrir sem teste ao se aproximar" }),
+	);
+	expect(screen.getByLabelText("CD")).toHaveProperty("disabled", false);
 	fireEvent.change(screen.getByLabelText("CD"), { target: { value: "16" } });
 	fireEvent.click(screen.getByRole("button", { name: "Salvar pista" }));
 	await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
@@ -69,4 +77,44 @@ it("edita uma descoberta de rascunho e conserva a recompensa do baú", async () 
 		}),
 	);
 	expect(persistence.writes).toBe(0);
+});
+
+it("salva um baú destrancado sem exigir CD ou perícia", async () => {
+	const saveDraft = vi.fn();
+	render(
+		<DiscoveryEditor
+			sceneId="rascunho"
+			editor={{
+				id: "bau",
+				x: 0.25,
+				y: 0.8,
+				current: {
+					id: "bau",
+					scene_id: "rascunho",
+					x_ratio: 0.25,
+					y_ratio: 0.8,
+					kind: "treasure",
+					label: "Baú da guarda",
+					skill: "Investigação",
+					difficulty: 12,
+					title: "Retirada",
+					body: "Tesouro encontrado.",
+					reward_name: "Selo de bronze",
+				},
+			}}
+			onClose={vi.fn()}
+			onSaved={vi.fn()}
+			onSaveDraft={saveDraft}
+		/>,
+	);
+	fireEvent.click(
+		screen.getByRole("checkbox", { name: "Abrir sem teste ao se aproximar" }),
+	);
+	expect(screen.getByLabelText("CD")).toHaveProperty("disabled", true);
+	fireEvent.click(screen.getByRole("button", { name: "Salvar pista" }));
+	await waitFor(() =>
+		expect(saveDraft).toHaveBeenCalledExactlyOnceWith(
+			expect.objectContaining({ difficulty: 0, reward_name: "Selo de bronze" }),
+		),
+	);
 });

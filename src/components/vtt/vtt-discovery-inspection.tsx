@@ -127,7 +127,7 @@ export function DiscoveryInspection({
 		onResolved();
 	}, [rolling, onResolved]);
 
-	async function attempt(roll: { total: number } | { modifier: number }) {
+	async function attempt(roll?: { total: number } | { modifier: number }) {
 		if (
 			!tokenId ||
 			!canInspect ||
@@ -238,9 +238,12 @@ export function DiscoveryInspection({
 					<DialogDescription>
 						{letterShared
 							? "Carta compartilhada com a mesa."
-							: total === null
-								? entry.hint || `Teste de ${entry.skill}`
-								: `${entry.skill} · Total ${total}${result?.die ? ` (d20: ${result.die})` : ""}`}
+							: entry.directOpen
+								? entry.hint ||
+									(card ? "Baú aberto." : "Abra o baú para ver o conteúdo.")
+								: total === null
+									? entry.hint || `Teste de ${entry.skill}`
+									: `${entry.skill} · Total ${total}${result?.die ? ` (d20: ${result.die})` : ""}`}
 					</DialogDescription>
 				</DialogHeader>
 				{card ? (
@@ -324,6 +327,26 @@ export function DiscoveryInspection({
 							/>
 						</Suspense>
 					</>
+				) : entry.directOpen ? (
+					<div className="space-y-2">
+						<Button
+							type="button"
+							size="touch"
+							disabled={!canInspect || busy}
+							onClick={() => void attempt()}
+						>
+							{busy ? "Abrindo…" : "Abrir baú"}
+						</Button>
+						{!canInspect && (
+							<output className="block text-sm text-muted-foreground">
+								{hiddenByFog
+									? "Volte a enxergar o baú para abri-lo."
+									: checkingReach
+										? "Conferindo a posição do token…"
+										: "Aproxime seu token do baú."}
+							</output>
+						)}
+					</div>
 				) : (
 					<div className="space-y-4">
 						{!canInspect && (

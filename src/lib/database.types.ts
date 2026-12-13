@@ -2204,6 +2204,14 @@ export type Database = {
 				};
 				Returns: Json;
 			};
+			vtt_open_discovery_chest: {
+				Args: {
+					p_scene_id: string;
+					p_discovery_id: string;
+					p_token_id: string;
+				};
+				Returns: Json;
+			};
 			vtt_attempt_discovery: {
 				Args: {
 					p_scene_id: string;
