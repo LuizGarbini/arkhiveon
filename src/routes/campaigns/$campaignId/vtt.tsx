@@ -284,6 +284,7 @@ function VTTSession() {
 		chooseView3D(null);
 	}
 	const camera3D = useRef<StudioCameraControls | null>(null);
+	const [attackViewAvailable, setAttackViewAvailable] = useState(false);
 	const activeTableTool = useVTTStore((s) => s.activeTool);
 	const lightDrawShape = useVTTStore((s) => s.lightDrawShape);
 	function closeStudioImport() {
@@ -3053,6 +3054,7 @@ function VTTSession() {
 					onBroadcastRuler={handleBroadcastRuler}
 					tokenMenuId={boardTokenMenuId}
 					cameraRef={camera3D}
+					onAttackViewAvailable={setAttackViewAvailable}
 					previewPlayer={previewPlayer}
 					onActivateScene={handleFollowPassage}
 					onReturnToPlan={returnToPlan}
@@ -3202,6 +3204,7 @@ function VTTSession() {
 											});
 									},
 									camera: camera3D,
+									attackViewAvailable,
 									onToggle: () => {
 										if (show3D) {
 											returnToPlan();

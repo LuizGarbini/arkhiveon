@@ -1,4 +1,4 @@
-import { Maximize, Minus, Plus } from "lucide-react";
+import { Maximize, Minus, Plus, Undo2 } from "lucide-react";
 import { type RefObject, useLayoutEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { VTTGraphicsMenu } from "@/components/vtt/vtt-graphics-menu";
@@ -15,6 +15,7 @@ export function VTTZoomControls({
 	view3D?: {
 		active: boolean;
 		previewing?: boolean;
+		attackViewAvailable?: boolean;
 		mode: StudioCameraMode;
 		onToggleAngle: () => void;
 		lowWalls: boolean;
@@ -34,6 +35,10 @@ export function VTTZoomControls({
 	const gridMoreOpen = useVTTStore((s) => s.gridMoreOpen);
 	const orbit = view3D?.active ? view3D.camera : null;
 	const controlsRef = useRef<HTMLDivElement>(null);
+	const restoreRef = useRef<HTMLButtonElement>(null);
+	const hasAttackView = Boolean(
+		orbit && !view3D?.previewing && view3D?.attackViewAvailable,
+	);
 	const hasScene = Boolean(scene);
 	const zoomPosition =
 		gridBarOpen && !view3D?.previewing
@@ -45,7 +50,11 @@ export function VTTZoomControls({
 		const surface = element?.closest<HTMLElement>(".vtt-surface");
 		if (!hasScene || !orbit || !element || !surface) return;
 		const update = () => {
-			const top = element.getBoundingClientRect().top;
+			const top = Math.min(
+				element.getBoundingClientRect().top,
+				restoreRef.current?.getBoundingClientRect().top ??
+					Number.POSITIVE_INFINITY,
+			);
 			const clearance = surface.getBoundingClientRect().bottom - top + 8;
 			surface.style.setProperty("--vtt-zoom-clearance", `${clearance}px`);
 		};
@@ -57,7 +66,7 @@ export function VTTZoomControls({
 			observer.disconnect();
 			surface.style.removeProperty("--vtt-zoom-clearance");
 		};
-	}, [hasScene, orbit, zoomPosition]);
+	}, [hasScene, orbit, zoomPosition, hasAttackView]);
 
 	const zoom = (factor: number) => {
 		if (orbit) {
@@ -111,6 +120,21 @@ export function VTTZoomControls({
 					>
 						<Maximize className="size-4" />
 					</button>
+					{hasAttackView && (
+						<button
+							type="button"
+							ref={restoreRef}
+							className={cn(
+								button,
+								"absolute bottom-full left-0 mb-1 border border-border/70 bg-card/95 shadow-md sm:static sm:mb-0 sm:border-transparent sm:bg-transparent sm:shadow-none",
+							)}
+							title="Voltar ao enquadramento anterior"
+							aria-label="Voltar ao enquadramento anterior"
+							onClick={() => orbit?.current?.restoreAttackView?.()}
+						>
+							<Undo2 className="size-4" />
+						</button>
+					)}
 					<span
 						aria-hidden
 						className={cn(

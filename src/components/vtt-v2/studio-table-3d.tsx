@@ -1,4 +1,4 @@
-import { Maximize, Minus, Plus } from "lucide-react";
+import { Maximize, Minus, Plus, Undo2 } from "lucide-react";
 import {
 	type RefObject,
 	useEffect,
@@ -106,6 +106,7 @@ export type StudioCameraControls = {
 	focus: (point: WallPoint) => void;
 	focusRegion: (from: WallPoint, to: WallPoint) => void;
 	focusTokens: (attackerId: string, targetId: string) => void;
+	restoreAttackView?: () => void;
 	pointOnScreen: (point: WallPoint) => boolean;
 };
 
@@ -143,6 +144,7 @@ type BoardState = {
 	className?: string;
 	cameraRef?: RefObject<StudioCameraControls | null>;
 	showCameraControls?: boolean;
+	onAttackViewAvailable?: (available: boolean) => void;
 	onReturnToPlan?: () => void;
 	panMode?: boolean;
 	cameraMode?: StudioCameraMode;
@@ -188,6 +190,7 @@ function mountBoard(
 	attackLabel: { readonly current: HTMLDivElement | null },
 	marqueeBox: HTMLDivElement,
 	initialGraphics: StudioGraphicsMode,
+	onAttackViewAvailable: (available: boolean) => void,
 	initialFocus?: WallPoint,
 	cameraScope = table.image,
 ) {
@@ -247,6 +250,7 @@ function mountBoard(
 		),
 	);
 	let arrival = !savedPose && initialFocus ? project(initialFocus) : undefined;
+	let attackView: { target: THREE.Vector3; zoom: number } | undefined;
 	camera.position.copy(savedPose?.position ?? defaultOffset);
 	if (savedPose) {
 		controls.target.copy(savedPose.target);
@@ -1581,7 +1585,10 @@ function mountBoard(
 		const turnChanged =
 			nextFocus?.key !== previousFocus?.key ||
 			nextFocus?.tokenId !== previousFocus?.tokenId;
-		if (turnChanged) pendingTurnFocus = Boolean(nextFocus);
+		if (turnChanged) {
+			pendingTurnFocus = Boolean(nextFocus);
+			discardAttackView();
+		}
 		const cameraAvailable =
 			!state.focusHistory &&
 			!state.panMode &&
@@ -1680,6 +1687,7 @@ function mountBoard(
 
 		if (shadowChanged) renderer.shadowMap.needsUpdate = true;
 		if (tacticalChanged) {
+			discardAttackView();
 			if (nextTactical)
 				orbitOffset = camera.position.clone().sub(controls.target);
 			tactical = nextTactical;
@@ -2015,7 +2023,14 @@ function mountBoard(
 		invalidateCutaway();
 	}
 
-	function takeCamera() {
+	function discardAttackView() {
+		if (!attackView) return;
+		attackView = undefined;
+		onAttackViewAvailable(false);
+	}
+
+	function takeCamera(preserveAttackView = false) {
+		if (!preserveAttackView) discardAttackView();
 		inspectedRegion = undefined;
 		overview = false;
 		arrival = undefined;
@@ -2053,15 +2068,28 @@ function mountBoard(
 	}
 	const observer = new ResizeObserver(resize);
 	observer.observe(host);
-	controls.addEventListener("change", invalidateCutaway);
 	let orbiting = false;
+	const gesturePosition = new THREE.Vector3();
+	let gestureZoom = camera.zoom;
 	function startOrbit() {
 		orbiting = true;
-		takeCamera();
+		gesturePosition.copy(camera.position);
+		gestureZoom = camera.zoom;
+		takeCamera(true);
 	}
 	function stopOrbit() {
 		orbiting = false;
 	}
+	function handleCameraChange() {
+		if (
+			orbiting &&
+			(camera.position.distanceToSquared(gesturePosition) >= 1e-8 ||
+				camera.zoom !== gestureZoom)
+		)
+			discardAttackView();
+		invalidateCutaway();
+	}
+	controls.addEventListener("change", handleCameraChange);
 	controls.addEventListener("start", startOrbit);
 	controls.addEventListener("end", stopOrbit);
 	renderer.domElement.addEventListener("webglcontextlost", handleContextLoss);
@@ -2071,6 +2099,7 @@ function mountBoard(
 		frame: THREE.Box3,
 		maxZoom = controls.maxZoom,
 		minimumZoom = 0,
+		rememberAttackView = false,
 	) {
 		if (!host.clientWidth || !host.clientHeight) return;
 		const center = frame.getCenter(new THREE.Vector3());
@@ -2086,7 +2115,16 @@ function mountBoard(
 			maxZoom,
 		);
 		if (zoom < minimumZoom) return false;
-		takeCamera();
+		if (
+			rememberAttackView &&
+			!attackView &&
+			(controls.target.distanceToSquared(center) >= 1e-8 ||
+				camera.zoom !== zoom)
+		) {
+			attackView = { target: controls.target.clone(), zoom: camera.zoom };
+			onAttackViewAvailable(true);
+		}
+		takeCamera(rememberAttackView);
 		cameraPan.focus(center, performance.now(), !reducedMotion, zoom);
 		invalidateCutaway();
 		return true;
@@ -2137,7 +2175,7 @@ function mountBoard(
 			maxZoom = Math.max(camera.zoom, Math.min(3.1, camera.zoom * 1.45));
 		// Uma dupla já legível só merece novo movimento quando a aproximação é perceptível.
 		const minimumZoom = auto && alreadyFramed ? camera.zoom * 1.18 : 0;
-		return focusFrame(frame, maxZoom, minimumZoom);
+		return focusFrame(frame, maxZoom, minimumZoom, true);
 	}
 
 	const cameraControls: StudioCameraControls = {
@@ -2174,6 +2212,18 @@ function mountBoard(
 		},
 		focusTokens(attackerId, targetId) {
 			focusActorPair(attackerId, targetId);
+		},
+		restoreAttackView() {
+			const view = attackView;
+			if (!view) return;
+			takeCamera();
+			cameraPan.focus(
+				view.target,
+				performance.now(),
+				!reducedMotion,
+				view.zoom,
+			);
+			invalidateCutaway();
 		},
 		center(point) {
 			takeCamera();
@@ -2218,7 +2268,7 @@ function mountBoard(
 			document.removeEventListener("visibilitychange", syncVisibility);
 			visibility.disconnect();
 			observer.disconnect();
-			controls.removeEventListener("change", invalidateCutaway);
+			controls.removeEventListener("change", handleCameraChange);
 			controls.removeEventListener("start", startOrbit);
 			controls.removeEventListener("end", stopOrbit);
 			controls.dispose();
@@ -2302,6 +2352,7 @@ export default function StudioTable3D(state: BoardState) {
 		reason: BoardFailure;
 	}>();
 	const [showRoofs, setShowRoofs] = useState(true);
+	const [attackViewAvailable, setAttackViewAvailable] = useState(false);
 	const latestState = useRef(state);
 	const graphicsMode = useStudioGraphics((settings) => settings.mode);
 	const latestGraphics = useRef(graphicsMode);
@@ -2377,6 +2428,10 @@ export default function StudioTable3D(state: BoardState) {
 				attackLabel,
 				marquee.current,
 				latestGraphics.current,
+				(available) => {
+					setAttackViewAvailable(available);
+					latestState.current.onAttackViewAvailable?.(available);
+				},
 				latestState.current.initialFocus,
 				cameraScope,
 			);
@@ -2397,6 +2452,8 @@ export default function StudioTable3D(state: BoardState) {
 			if (cameraRef) cameraRef.current = null;
 			board.current = null;
 			mounted.dispose();
+			setAttackViewAvailable(false);
+			latestState.current.onAttackViewAvailable?.(false);
 		};
 	}, [map, failureReason, cameraRef, cameraScope]);
 	useLayoutEffect(() => {
@@ -2498,6 +2555,20 @@ export default function StudioTable3D(state: BoardState) {
 					>
 						<Plus />
 					</Button>
+					{attackViewAvailable && (
+						<Button
+							type="button"
+							size="icon-touch"
+							variant="ghost"
+							aria-label="Voltar ao enquadramento anterior"
+							title="Voltar ao enquadramento anterior"
+							onClick={() =>
+								board.current?.cameraControls.restoreAttackView?.()
+							}
+						>
+							<Undo2 />
+						</Button>
+					)}
 					<VTTGraphicsMenu />
 				</fieldset>
 			)}

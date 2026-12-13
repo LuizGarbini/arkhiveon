@@ -191,6 +191,7 @@ export function VTTScene3D({
 	onBroadcastRuler,
 	tokenMenuId,
 	cameraRef,
+	onAttackViewAvailable,
 	discoveriesEnabled = false,
 	previewPlayer = false,
 	cameraMode = "orbit",
@@ -213,6 +214,7 @@ export function VTTScene3D({
 	onBroadcastRuler?: (measurement: VTTRulerMeasurement | null) => void;
 	tokenMenuId?: string;
 	cameraRef?: RefObject<StudioCameraControls | null>;
+	onAttackViewAvailable?: (available: boolean) => void;
 	discoveriesEnabled?: boolean;
 	previewPlayer?: boolean;
 	cameraMode?: StudioCameraMode;
@@ -1832,6 +1834,7 @@ export function VTTScene3D({
 					initialFocus={arrivalFocus}
 					onReturnToPlan={onReturnToPlan}
 					cameraRef={cameraRef}
+					onAttackViewAvailable={onAttackViewAvailable}
 					cameraMode={cameraMode}
 					lowWalls={lowWalls}
 					tacticalGrid={tacticalGrid}

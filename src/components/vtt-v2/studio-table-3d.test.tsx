@@ -706,6 +706,76 @@ it.each([
 	},
 );
 
+it("volta ao enquadramento antes de mirar mesmo após o impacto", () => {
+	vi.stubGlobal("matchMedia", (query: string) => ({
+		matches: query === "(prefers-reduced-motion: reduce)",
+	}));
+	vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(390);
+	vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(480);
+	const attacker = { id: "hero", name: "Batedora", point: { x: 70, y: 80 } };
+	const target = { id: "guard", name: "Sentinela", point: { x: 440, y: 260 } };
+	const cameraRef: { current: StudioCameraControls | null } = { current: null };
+	const props = {
+		scene: { ...scene, tokens: [attacker, target] },
+		selected: "",
+		cue: null,
+		cameraRef,
+		focusTurn: { key: "1:hero", tokenId: attacker.id },
+		showCameraControls: true,
+	};
+	const view = render(<StudioTable3D {...props} />);
+	if (!cameraRef.current) throw Error("Câmera ausente");
+	const camera = cameraRef.current;
+	act(() => {
+		camera.center(attacker.point);
+		camera.zoomBy(4);
+		graphics.frame?.(performance.now());
+	});
+	const initialZoom = graphics.zoom;
+	const initialPosition = graphics.camera?.position.clone();
+	const feedback = {
+		attackerId: attacker.id,
+		targetId: target.id,
+		started: performance.now(),
+	};
+	view.rerender(
+		<StudioTable3D
+			{...props}
+			attackFeedback={{ ...feedback, outcome: "targeted" }}
+		/>,
+	);
+	view.rerender(
+		<StudioTable3D
+			{...props}
+			attackFeedback={{ ...feedback, outcome: "hit" }}
+		/>,
+	);
+	expect(camera.pointOnScreen(target.point)).toBe(true);
+
+	const restore = screen.getByRole("button", {
+		name: "Voltar ao enquadramento anterior",
+	});
+	fireEvent.click(restore);
+	act(() => graphics.frame?.(performance.now()));
+	expect(graphics.zoom).toBeCloseTo(initialZoom);
+	expect(
+		graphics.camera?.position.distanceTo(initialPosition ?? new Vector3()),
+	).toBeCloseTo(0);
+	expect(camera.pointOnScreen(target.point)).toBe(false);
+	expect(
+		screen.queryByRole("button", { name: "Voltar ao enquadramento anterior" }),
+	).toBeNull();
+
+	act(() => camera.focusTokens(attacker.id, target.id));
+	expect(
+		screen.getByRole("button", { name: "Voltar ao enquadramento anterior" }),
+	).toBeTruthy();
+	act(() => camera.zoomBy(1.2));
+	expect(
+		screen.queryByRole("button", { name: "Voltar ao enquadramento anterior" }),
+	).toBeNull();
+});
+
 it.each([false, true])(
 	"dispara o impacto ao enquadrar o alvo, respeitando o cancelamento (%s)",
 	(cancel) => {
