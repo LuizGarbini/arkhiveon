@@ -77,6 +77,62 @@ it("agrupa as pedras e abaixa a parede sem mover sua base nem os quadrados", () 
 	expect(scene.children).toHaveLength(0);
 });
 
+it("integra as pilastras ao lote de pedra e abre espaço para arandelas ao vivo", () => {
+	const scene = new THREE.Scene();
+	const mounted = mountStudioBoardWalls(
+		scene,
+		[wall],
+		project,
+		1,
+		false,
+		undefined,
+		true,
+	);
+	const batch = scene.getObjectByName("studio-masonry");
+	if (!(batch instanceof THREE.InstancedMesh)) throw Error("Alvenaria ausente");
+	const batches: string[] = [];
+	scene.traverse((mesh) => {
+		if (mesh instanceof THREE.InstancedMesh) batches.push(mesh.name);
+	});
+	expect(batches).toEqual([
+		"studio-wall-mortar",
+		"studio-masonry",
+		"studio-wall-contact",
+	]);
+
+	const matrix = new THREE.Matrix4();
+	const position = new THREE.Vector3();
+	const size = new THREE.Vector3();
+	function pilasterTop() {
+		const heights: number[] = [];
+		for (let index = 0; index < batch.count; index++) {
+			batch.getMatrixAt(index, matrix);
+			size.setFromMatrixScale(matrix);
+			if (size.z <= 0.3 + 1e-6 || size.y < 0.001) continue;
+			position.setFromMatrixPosition(matrix);
+			expect(position.x).toBeCloseTo(2);
+			expect(position.z).toBeCloseTo(3);
+			heights.push(position.y + size.y / 2);
+		}
+		return heights.length ? Math.max(...heights) : null;
+	}
+
+	expect(pilasterTop()).toBeCloseTo(1.52);
+	mounted.cutawayWalls[0].applyHeight(0.22);
+	expect(pilasterTop()).toBeCloseTo(1.52 * 0.22);
+
+	const sconce = { x: 2.13, y: 3.28 };
+	expect(mounted.updateSconces([sconce])).toBe(true);
+	expect(pilasterTop()).toBeNull();
+	expect(mounted.updateSconces([{ ...sconce }])).toBe(false);
+	expect(mounted.updateSconces([{ x: 3.5, y: 3.28 }])).toBe(true);
+	expect(pilasterTop()).toBeCloseTo(1.52 * 0.22);
+
+	mounted.cutawayWalls[0].applyHeight(1);
+	expect(pilasterTop()).toBeCloseTo(1.52);
+	mounted.dispose();
+});
+
 it("gira apenas a folha da porta ao redor da extremidade do vão", () => {
 	const scene = new THREE.Scene();
 	const mounted = mountStudioBoardWalls(

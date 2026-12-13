@@ -15,6 +15,13 @@ import { studioStoneSurface } from "./studio-stone-material";
 import type { StudioCutawayWall } from "./studio-wall-cutaway";
 
 const courses = 4;
+const pilasterCourses = [
+	{ bottom: 0, top: 0.12, width: 0.57, depth: 2.1 },
+	{ bottom: 0.12, top: 0.21, width: 0.48, depth: 1.87 },
+	{ bottom: 0.21, top: 0.79, width: 0.37, depth: 1.61 },
+	{ bottom: 0.79, top: 0.88, width: 0.47, depth: 1.82 },
+	{ bottom: 0.88, top: 1, width: 0.54, depth: 2 },
+];
 const maxStonesPerCourse = 36;
 
 type WallSegment = {
@@ -48,7 +55,7 @@ export function mountStudioBoardWalls(
 	cellSize: number,
 	rockWalls = false,
 	onMaterialReady?: () => void,
-	cryptDoors = false,
+	cryptStyle = false,
 ) {
 	const root = new THREE.Group();
 	scene.add(root);
@@ -68,7 +75,7 @@ export function mountStudioBoardWalls(
 		roughness: 1,
 	});
 	const oak = new THREE.MeshStandardMaterial({
-		color: cryptDoors ? "hsl(26, 24%, 28%)" : "hsl(28, 39%, 43%)",
+		color: cryptStyle ? "hsl(26, 24%, 28%)" : "hsl(28, 39%, 43%)",
 		map: woodGrain,
 		bumpMap: woodGrain,
 		bumpScale: 0.023,
@@ -83,7 +90,7 @@ export function mountStudioBoardWalls(
 		roughness: 0.91,
 	});
 	const iron = new THREE.MeshStandardMaterial({
-		color: cryptDoors ? "hsl(36, 38%, 42%)" : "hsl(37, 32%, 34%)",
+		color: cryptStyle ? "hsl(36, 38%, 42%)" : "hsl(37, 32%, 34%)",
 		metalness: 0.6,
 		roughness: 0.46,
 	});
@@ -91,6 +98,10 @@ export function mountStudioBoardWalls(
 	const wallHeight = unit * 1.52;
 	const wallDepth = unit * 0.25;
 	const cutawayWalls: StudioCutawayWall[] = [];
+	const decoratedPanels: {
+		pilasters: { point: THREE.Vector3; hidden: boolean }[];
+		refresh: () => void;
+	}[] = [];
 	const cavern = rockWalls ? createStudioCavernWalls(root, stone, unit) : null;
 	const doors = new Map<string, THREE.Group>();
 	const windows = new Map<string, readonly [THREE.Group, THREE.Group]>();
@@ -104,6 +115,7 @@ export function mountStudioBoardWalls(
 		cap: boolean;
 		course: number;
 		depthFactor: number;
+		pilaster?: { hidden: boolean };
 	}> = [];
 	const foundations: WallSegment[] = [];
 	const transform = new THREE.Object3D();
@@ -131,6 +143,28 @@ export function mountStudioBoardWalls(
 		root.add(backing);
 	}
 	let panelCursor = 0;
+
+	function installPilasters(wall: WallSegment) {
+		const count = Math.min(8, Math.floor(wall.length / (unit * 3.4)));
+		return Array.from({ length: count }, (_, index) => {
+			const distance = ((index + 0.5) * wall.length) / count;
+			const point = wall.start.clone().addScaledVector(wall.axis, distance);
+			const pilaster = { point, hidden: false };
+			for (const course of pilasterCourses) {
+				stones.push({
+					point,
+					length: unit * course.width,
+					bottom: wallHeight * course.bottom,
+					top: wallHeight * course.top,
+					cap: false,
+					course: Math.floor(courses * course.bottom),
+					depthFactor: course.depth,
+					pilaster,
+				});
+			}
+			return pilaster;
+		});
+	}
 
 	function installPanel(wall: WallSegment) {
 		const panelIndex = panelCursor++;
@@ -184,14 +218,17 @@ export function mountStudioBoardWalls(
 				course: courses,
 				depthFactor: 1.2,
 			});
+		const pilasters = cryptStyle ? installPilasters(wall) : [];
 		const end = stones.length;
-		cutawayWalls.push({
+		let lastHeight = 1;
+		const panel: StudioCutawayWall = {
 			center: wall.center,
 			angle: wall.angle,
 			width: wall.length,
 			height: wallHeight + unit * 0.11,
-			depth: wallDepth * 1.2,
+			depth: wallDepth * (pilasters.length ? 2.1 : 1.2),
 			applyHeight(factor) {
+				lastHeight = factor;
 				const cut = wallHeight * factor;
 				transform.rotation.y = wall.angle;
 				if (backing) {
@@ -207,11 +244,14 @@ export function mountStudioBoardWalls(
 				}
 				if (!masonry) return;
 				for (let i = first; i < end; i++) {
-					const { point, length, bottom, top, cap, depthFactor } = stones[i];
+					const { point, length, bottom, top, cap, depthFactor, pilaster } =
+						stones[i];
 					const y = cap ? cut : Math.min(cut, bottom);
-					const height = cap
-						? top - bottom
-						: Math.max(0, Math.min(top, cut) - y);
+					const height = pilaster?.hidden
+						? 0
+						: cap
+							? top - bottom
+							: Math.max(0, Math.min(top, cut) - y);
 					transform.position
 						.copy(point)
 						.setY(height > 0 ? y + height / 2 : -unit);
@@ -225,7 +265,13 @@ export function mountStudioBoardWalls(
 				}
 				masonry.instanceMatrix.needsUpdate = true;
 			},
-		});
+		};
+		cutawayWalls.push(panel);
+		if (pilasters.length)
+			decoratedPanels.push({
+				pilasters,
+				refresh: () => panel.applyHeight(lastHeight),
+			});
 	}
 
 	function installDoor(wall: WallSegment, id: string) {
@@ -235,7 +281,7 @@ export function mountStudioBoardWalls(
 		root.add(entrance);
 		const width = wall.length;
 		const height = wallHeight;
-		doorGeometry ??= createStudioDoorGeometry(cryptDoors);
+		doorGeometry ??= createStudioDoorGeometry(cryptStyle);
 		const jamb = width * 0.0935;
 		const inset = width - 2 * jamb;
 		const leafHeight = height * 0.93;
@@ -277,7 +323,7 @@ export function mountStudioBoardWalls(
 			center: wall.center,
 			angle: wall.angle,
 			width,
-			height: leafHeight * (cryptDoors ? 1.137 : 1.075),
+			height: leafHeight * (cryptStyle ? 1.137 : 1.075),
 			depth: wallDepth,
 			kind: "door",
 			applyHeight: (factor) => {
@@ -370,12 +416,13 @@ export function mountStudioBoardWalls(
 		masonry.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 		// The full-height masonry bounds also contain the cutaway poses.
 		const weathering = harborRandom(67143);
-		stones.forEach(({ cap, course }, i) => {
+		stones.forEach(({ cap, course, pilaster }, i) => {
 			const dampBase = course === 0 && weathering() > 0.48;
 			const lightness =
 				(cap ? 0.55 : 0.42 + course * 0.014) +
 				weathering() * 0.13 -
-				(dampBase ? 0.08 : 0);
+				(dampBase ? 0.08 : 0) +
+				(pilaster ? 0.08 : 0);
 			const cool = weathering() > 0.5;
 			masonry?.setColorAt(
 				i,
@@ -421,6 +468,28 @@ export function mountStudioBoardWalls(
 		cutawayWalls,
 		doors,
 		windows,
+		updateSconces(points: readonly WallPoint[]) {
+			if (!decoratedPanels.length) return false;
+			const lightPoints = points.map(project);
+			const clearanceSquared = (unit * 0.66) ** 2;
+			let changed = false;
+			for (const { pilasters, refresh } of decoratedPanels) {
+				let panelChanged = false;
+				for (const pilaster of pilasters) {
+					const hidden = lightPoints.some(
+						(light) =>
+							light.distanceToSquared(pilaster.point) < clearanceSquared,
+					);
+					if (hidden === pilaster.hidden) continue;
+					pilaster.hidden = hidden;
+					panelChanged = true;
+				}
+				if (!panelChanged) continue;
+				refresh();
+				changed = true;
+			}
+			return changed;
+		},
 		hitWindow(ray: THREE.Raycaster) {
 			const hit = ray.intersectObjects(windowMeshes, false)[0];
 			return hit ? windowTargets.get(hit.object) : undefined;

@@ -1346,6 +1346,14 @@ function mountBoard(
 		if (state.pings !== current?.pings) pings.update(state.pings ?? []);
 		if (lightsChanged || wallsChanged)
 			sceneLights.update(state.lights ?? [], state.scene.walls, wallsChanged);
+		if (
+			lightsChanged &&
+			table.cryptFloor &&
+			genericWalls.updateSconces(
+				state.lights?.filter(({ source }) => source === "sconce") ?? [],
+			)
+		)
+			shadowChanged = true;
 		if (wallsChanged) {
 			if (environment && "updateWalls" in environment)
 				environment.updateWalls(state.scene.walls);
