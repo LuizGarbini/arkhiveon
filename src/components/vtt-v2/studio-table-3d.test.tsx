@@ -917,15 +917,28 @@ it.each([false, true])(
 	},
 );
 
-it.each(["hit", "miss", "targeted", "fog", "reduced", "spell"] as const)(
+it.each([
+	"hit",
+	"miss",
+	"targeted",
+	"fog",
+	"reduced",
+	"spell",
+	"spell-toggle",
+] as const)(
 	"mostra o trajeto de um ataque à distância antes do resultado (%s)",
 	(scenario) => {
 		const started = 1_000;
 		vi.spyOn(performance, "now").mockReturnValue(started);
-		vi.stubGlobal("matchMedia", (query: string) => ({
-			matches:
-				scenario === "reduced" && query === "(prefers-reduced-motion: reduce)",
-		}));
+		const motion = Object.assign(new EventTarget(), {
+			matches: scenario === "reduced",
+		});
+		vi.stubGlobal("matchMedia", (query: string) =>
+			query === "(prefers-reduced-motion: reduce)"
+				? motion
+				: { matches: false },
+		);
+		const spell = scenario === "spell" || scenario === "spell-toggle";
 		vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(480);
 		vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(320);
 		const attacker = {
@@ -955,13 +968,12 @@ it.each(["hit", "miss", "targeted", "fog", "reduced", "spell"] as const)(
 				attackFeedback={{
 					attackerId: attacker.id,
 					targetId: target.id,
-					outcome:
-						scenario === "spell"
-							? "hit"
-							: scenario === "hit" || scenario === "miss"
-								? scenario
-								: "targeted",
-					projectile: scenario === "spell" ? "spell" : true,
+					outcome: spell
+						? "hit"
+						: scenario === "hit" || scenario === "miss"
+							? scenario
+							: "targeted",
+					projectile: spell ? "spell" : true,
 					started,
 				}}
 			/>,
@@ -970,11 +982,9 @@ it.each(["hit", "miss", "targeted", "fog", "reduced", "spell"] as const)(
 		act(() => graphics.frame?.(started + 82));
 		act(() => graphics.frame?.(started + 105));
 		const bolt = graphics.scene?.getObjectByName(
-			scenario === "spell"
-				? "studio-spell-projectile"
-				: "studio-attack-projectile",
+			spell ? "studio-spell-projectile" : "studio-attack-projectile",
 		);
-		if (scenario === "spell")
+		if (spell)
 			expect(
 				graphics.scene?.getObjectByName("studio-attack-projectile")?.visible,
 			).toBe(false);
@@ -986,10 +996,31 @@ it.each(["hit", "miss", "targeted", "fog", "reduced", "spell"] as const)(
 		act(() => graphics.frame?.(started + 130));
 		if (canAnimate) expect(bolt?.position.x).toBeGreaterThan(launchX);
 
-		act(() => graphics.frame?.(started + (scenario === "spell" ? 355 : 272)));
+		if (scenario === "spell-toggle") {
+			const map = screen.getByRole("img", { name: /Mapa 3D/ });
+			const cameraPosition = graphics.camera?.position.clone();
+			act(() => {
+				motion.matches = true;
+				motion.dispatchEvent(
+					Object.assign(new Event("change"), { matches: true }),
+				);
+				graphics.frame?.(started + 140);
+			});
+			expect(bolt?.visible).toBe(false);
+			expect(
+				graphics.scene?.getObjectByName("studio-projectile-trail")?.visible,
+			).toBe(false);
+			expect(graphics.scene?.getObjectByName("token-hit")).toBeUndefined();
+			expect(screen.getByRole("img", { name: /Mapa 3D/ })).toBe(map);
+			expect(graphics.camera?.position).toEqual(cameraPosition);
+			expect(graphics.attempts).toBe(1);
+			return;
+		}
+
+		act(() => graphics.frame?.(started + (spell ? 355 : 272)));
 		expect(bolt?.visible ?? false).toBe(false);
 		expect(Boolean(graphics.scene?.getObjectByName("token-hit"))).toBe(
-			scenario === "hit" || scenario === "miss" || scenario === "spell",
+			scenario === "hit" || scenario === "miss" || spell,
 		);
 	},
 );

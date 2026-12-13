@@ -231,6 +231,9 @@ export function mountStudioAtmosphere(
 		setTactical(tactical: boolean) {
 			group.visible = !tactical;
 		},
+		setReducedMotion(reduced: boolean) {
+			motes.visible(!reduced);
+		},
 		update(time: number, pixelRatio: number) {
 			if (!group.visible) return;
 			mist?.update(time);

@@ -516,7 +516,8 @@ function mountBoard(
 		THREE.Group,
 		{ from: number; to: number; started: number }
 	>();
-	const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+	const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
+	let reducedMotion = motionPreference.matches;
 	const atmosphere = table.theme
 		? mountStudioAtmosphere(
 				scene,
@@ -1041,14 +1042,15 @@ function mountBoard(
 		}
 		const moved = motion.size > 0;
 		const cameraMoved = cameraPan.tick(time);
-		const lidsMoved = furniture?.tick(time);
-		if (miniatures.tick(time) || moved || swinging.size || lidsMoved)
+		const poseTime = reducedMotion ? Infinity : time;
+		const lidsMoved = furniture?.tick(poseTime);
+		if (miniatures.tick(poseTime) || moved || swinging.size || lidsMoved)
 			renderer.shadowMap.needsUpdate = true;
 		tickAttackMotion(time);
 		for (const [id, move] of motion) {
 			const progress = Math.min(
 				1,
-				Math.max(0, (time - move.at) / move.duration),
+				Math.max(0, (poseTime - move.at) / move.duration),
 			);
 			const pose = tokens.get(id)?.position;
 			if (pose) {
@@ -1069,7 +1071,7 @@ function mountBoard(
 			if (progress === 1) motion.delete(id);
 		}
 		for (const [gate, { from, to, started }] of swinging) {
-			const progress = Math.min(1, Math.max(0, (time - started) / 180));
+			const progress = Math.min(1, Math.max(0, (poseTime - started) / 180));
 			gate.rotation.y = THREE.MathUtils.lerp(
 				from,
 				to,
@@ -1088,7 +1090,7 @@ function mountBoard(
 		}
 		if (discoveryMotion && environment) {
 			const { from, to, at } = discoveryMotion;
-			const progress = Math.min(1, (time - at) / 480);
+			const progress = Math.min(1, (poseTime - at) / 480);
 			discoveryPose = THREE.MathUtils.lerp(
 				from,
 				to,
@@ -1197,6 +1199,27 @@ function mountBoard(
 		if (!visible) adaptiveResolution.pause();
 		renderLoop.setVisible(visible);
 	}
+	function syncMotionPreference(event: MediaQueryListEvent) {
+		reducedMotion = event.matches;
+		atmosphere?.setReducedMotion(reducedMotion);
+		if (reducedMotion) {
+			cameraPan.cancel();
+			pendingAttackImpact = undefined;
+			stopAttackMotion();
+			flight = undefined;
+			projectile.hide();
+			settleFall(performance.now());
+			attackImpacts.tick(Infinity);
+			areaImpacts.tick(Infinity);
+			areaBurst.tick(Infinity);
+			studioAreas.tick(Infinity);
+			vitals.tick(Infinity);
+			if (showImpact) updateEffect(Infinity);
+			cutawayNeedsAim = true;
+		}
+		renderLoop.invalidate();
+	}
+	motionPreference.addEventListener?.("change", syncMotionPreference);
 	const visibility = new IntersectionObserver(([entry]) => {
 		inViewport = entry.isIntersecting;
 		syncVisibility();
@@ -2319,6 +2342,7 @@ function mountBoard(
 			disposed = true;
 			renderLoop.dispose();
 			document.removeEventListener("visibilitychange", syncVisibility);
+			motionPreference.removeEventListener?.("change", syncMotionPreference);
 			visibility.disconnect();
 			observer.disconnect();
 			controls.removeEventListener("change", handleCameraChange);
