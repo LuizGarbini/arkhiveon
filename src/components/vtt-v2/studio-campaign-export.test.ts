@@ -327,7 +327,7 @@ it("envia os interiores conectados uma vez e preserva passagens de ida e volta",
 	expect(cell.doors).toBeUndefined();
 });
 
-it("exporta a cripta gerada com o ossuário, a bruma e a escada de volta", async () => {
+it("exporta a cripta gerada com o ossuário desenhado, a bruma e a escada de volta", async () => {
 	vi.stubGlobal("window", { location: { assign: vi.fn() } });
 	vi.mocked(renderStaticMap).mockResolvedValue({
 		width: 2080,
@@ -340,6 +340,9 @@ it("exporta a cripta gerada com o ossuário, a bruma e a escada de volta", async
 		["upper", "lower"],
 		"exploration",
 		true,
+		[0, 0],
+		undefined,
+		[9, 5, 4, 0],
 	);
 	const propId = upper.generatedClue?.propId;
 	if (!propId) throw Error("Vestíbulo sem objeto de pista");
@@ -362,7 +365,12 @@ it("exporta a cripta gerada com o ossuário, a bruma e a escada de volta", async
 	};
 	await sendStudioMap("campaign", edited, [
 		edited,
-		{ ...lower, ambientLight: "dark", ambiencePreset: "cave" },
+		{
+			...lower,
+			entryPoint: lower.token,
+			ambientLight: "dark",
+			ambiencePreset: "cave",
+		},
 	]);
 
 	expect(renderStaticMap).toHaveBeenNthCalledWith(
@@ -390,6 +398,7 @@ it("exporta a cripta gerada com o ossuário, a bruma e a escada de volta", async
 		}),
 	);
 	expect(draft.ambientLight).toBe("dim");
+	expect(ossuary.entryPoint).toEqual(lower.token);
 	expect(ossuary.ambientLight).toBe("dark");
 	expect(draft.ambiencePreset).toBe("rain");
 	expect(ossuary.ambiencePreset).toBe("cave");
@@ -440,6 +449,8 @@ it("exporta a cripta gerada com o ossuário, a bruma e a escada de volta", async
 			scene_id: ossuary.id,
 			destination_scene_id: draft.id,
 			label: "Subir para a cripta",
+			x_ratio: lower.token.x,
+			y_ratio: lower.token.y,
 		}),
 	]);
 });

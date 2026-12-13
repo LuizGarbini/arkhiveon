@@ -19,6 +19,7 @@ export type StudioPlant = {
 	size: DungeonRoomCount;
 	layout: DungeonLayout;
 	sketch?: readonly number[];
+	lowerSketch?: readonly number[];
 	weather: CanalWeather;
 	seed: number;
 	includeInteriors: boolean;
@@ -32,10 +33,16 @@ export type StudioPlant = {
 
 const prefix = "Arkhiveon1.";
 const sketchPrefix = "Arkhiveon2.";
+const levelsPrefix = "Arkhiveon3.";
 export const STUDIO_PLANT_CODE_LIMIT = 640;
 
 export function encodeStudioPlant(plant: StudioPlant): string {
-	return (plant.sketch ? sketchPrefix : prefix) + btoa(JSON.stringify(plant));
+	const version = plant.lowerSketch
+		? levelsPrefix
+		: plant.sketch
+			? sketchPrefix
+			: prefix;
+	return version + btoa(JSON.stringify(plant));
 }
 
 function uint32(value: unknown): value is number {
@@ -73,11 +80,20 @@ function floors<T>(
 	return { ground, lower };
 }
 
+function validSketch(value: unknown): value is readonly number[] {
+	return (
+		Array.isArray(value) &&
+		value.length >= 2 &&
+		Boolean(dungeonSketchLayout(value))
+	);
+}
+
 export function decodeStudioPlant(input: string): StudioPlant | undefined {
 	const code = input.trim();
-	const version = code.startsWith(sketchPrefix) ? sketchPrefix : prefix;
-	if (!code.startsWith(version) || code.length > STUDIO_PLANT_CODE_LIMIT)
-		return;
+	const version = [levelsPrefix, sketchPrefix, prefix].find((candidate) =>
+		code.startsWith(candidate),
+	);
+	if (!version || code.length > STUDIO_PLANT_CODE_LIMIT) return;
 	try {
 		const decoded: unknown = JSON.parse(atob(code.slice(version.length)));
 		if (!decoded || typeof decoded !== "object" || Array.isArray(decoded))
@@ -96,14 +112,21 @@ export function decodeStudioPlant(input: string): StudioPlant | undefined {
 			lowerDecor,
 		} = raw;
 		const roomCount = DUNGEON_ROOM_COUNTS.find((option) => option === size);
-		const sketch = raw.sketch;
-		if ((version === sketchPrefix) !== (sketch !== undefined)) return;
+		const { sketch, lowerSketch } = raw;
+		if (
+			(version === levelsPrefix) !== (lowerSketch !== undefined) ||
+			(version === sketchPrefix && sketch === undefined) ||
+			(version === prefix && sketch !== undefined)
+		)
+			return;
 		if (
 			sketch !== undefined &&
-			((theme !== "crypt" && theme !== "keep") ||
-				!Array.isArray(sketch) ||
-				sketch.length < 2 ||
-				!dungeonSketchLayout(sketch))
+			((theme !== "crypt" && theme !== "keep") || !validSketch(sketch))
+		)
+			return;
+		if (
+			lowerSketch !== undefined &&
+			(theme !== "crypt" || twoLevels !== true || !validSketch(lowerSketch))
 		)
 			return;
 		const sceneLights = floors(raw.sceneLights, light);
@@ -127,7 +150,8 @@ export function decodeStudioPlant(input: string): StudioPlant | undefined {
 			theme,
 			size: roomCount,
 			layout,
-			...(sketch && { sketch }),
+			...(sketch !== undefined && { sketch }),
+			...(lowerSketch !== undefined && { lowerSketch }),
 			weather,
 			seed,
 			includeInteriors,

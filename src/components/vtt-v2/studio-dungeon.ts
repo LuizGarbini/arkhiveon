@@ -162,10 +162,17 @@ export function createCryptLevels(
 	withEncounter = false,
 	[upperDecor, lowerDecor]: readonly [number, number] = [0, 0],
 	upperSketch?: readonly number[],
+	lowerSketch?: readonly number[],
 ): [StudioMap, StudioMap] {
 	const lowerSeed = (seed + 0x9e3779b9) >>> 0;
 	const upper = createStoneDungeon("crypt", count, seed, layout, upperSketch);
-	const lower = createStoneDungeon("crypt", count, lowerSeed, layout);
+	const lower = createStoneDungeon(
+		"crypt",
+		count,
+		lowerSeed,
+		layout,
+		lowerSketch,
+	);
 	const upperStair = cryptStair(upper.map, upper.deepRoom, 180);
 	const lowerStair = cryptStair(lower.map, lower.map.token, 0);
 	const upperMap: StudioMap = {
