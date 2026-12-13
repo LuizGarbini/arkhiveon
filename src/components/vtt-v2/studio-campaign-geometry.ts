@@ -30,7 +30,10 @@ export function studioMapAmbientLight(
 
 /** Converte células em segmentos no mesmo sistema de coordenadas da imagem. */
 export function studioMapWalls(
-	map: Pick<StudioMap, "tiles" | "width" | "height" | "layers">,
+	map: Pick<
+		StudioMap,
+		"tiles" | "width" | "height" | "layers" | "initialOpenings"
+	>,
 	width: number,
 	height: number,
 ): Segment[] {
@@ -45,6 +48,7 @@ export function studioMapWalls(
 		const x = col + 0.5;
 		const y = row + 0.5;
 		const kind = tile;
+		const isOpen = kind !== "wall" && map.initialOpenings?.[key] === kind;
 		function line(dx1: number, dy1: number, dx2: number, dy2: number) {
 			segments.push({
 				x1: (x + dx1) * sx,
@@ -52,6 +56,7 @@ export function studioMapWalls(
 				x2: (x + dx2) * sx,
 				y2: (y + dy2) * sy,
 				kind,
+				...(isOpen && { isOpen }),
 			});
 		}
 		if (tile !== "wall" || !neighbors.length) {

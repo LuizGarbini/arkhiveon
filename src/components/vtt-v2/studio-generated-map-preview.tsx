@@ -11,7 +11,11 @@ import { cn } from "@/lib/utils";
 import type { LightLevel } from "@/lib/vtt/vision";
 import { doorIconCenter, isOpenable } from "@/lib/vtt/walls";
 import { prepareStudioMapTable } from "./studio-map-table";
-import { type StudioMap, tileAt } from "./studio-model";
+import {
+	type StudioInitialOpenings,
+	type StudioMap,
+	tileAt,
+} from "./studio-model";
 import { findStudioRoom } from "./studio-room-furnishing";
 import StudioTable3D, { type StudioCameraControls } from "./studio-table-3d";
 import type { StudioTableScene } from "./studio-table-model";
@@ -21,12 +25,14 @@ export default function StudioGeneratedMapPreview({
 	ambientLight,
 	cameraScope,
 	onReturnToPlan,
+	onSaveInitialOpenings,
 	canvasClassName,
 }: {
 	map: StudioMap;
 	ambientLight?: LightLevel;
 	cameraScope: string;
 	onReturnToPlan: () => void;
+	onSaveInitialOpenings?: (openings: StudioInitialOpenings) => void;
 	canvasClassName?: string;
 }) {
 	const camera = useRef<StudioCameraControls>(null);
@@ -85,6 +91,24 @@ export default function StudioGeneratedMapPreview({
 	const entry = preview.entryPoint ?? preview.token;
 	const rooms = preview.roomLabels ?? [];
 	const openings = scene.walls.filter(isOpenable);
+	function openingPoint(wall: (typeof openings)[number]) {
+		const center = doorIconCenter(wall);
+		return { x: center.x / scene.width, y: center.y / scene.height };
+	}
+	const initialOpenings: StudioInitialOpenings = {};
+	if (onSaveInitialOpenings) {
+		for (const wall of openings) {
+			if (!wall.isOpen || (wall.kind !== "door" && wall.kind !== "window"))
+				continue;
+			const { col, row } = tileAt(openingPoint(wall), preview);
+			const key = `${col},${row}`;
+			if (preview.tiles[key] === wall.kind) initialOpenings[key] = wall.kind;
+		}
+	}
+	const saved = Object.entries(preview.initialOpenings ?? {});
+	const initialStateChanged =
+		saved.length !== Object.keys(initialOpenings).length ||
+		saved.some(([key, kind]) => initialOpenings[key] !== kind);
 
 	function changeOpenings(open: boolean | undefined, id?: string) {
 		setResult((current) => {
@@ -179,11 +203,7 @@ export default function StudioGeneratedMapPreview({
 							</DropdownMenuItem>
 							<DropdownMenuSeparator />
 							{openings.map((wall) => {
-								const center = doorIconCenter(wall);
-								const point = {
-									x: center.x / scene.width,
-									y: center.y / scene.height,
-								};
+								const point = openingPoint(wall);
 								const { col, row } = tileAt(point, preview);
 								return (
 									<DropdownMenuItem
@@ -226,6 +246,16 @@ export default function StudioGeneratedMapPreview({
 						))}
 					</DropdownMenuContent>
 				</DropdownMenu>
+				{onSaveInitialOpenings && openings.length > 0 && (
+					<Button
+						type="button"
+						size="touch"
+						disabled={!initialStateChanged || preview !== map}
+						onClick={() => onSaveInitialOpenings(initialOpenings)}
+					>
+						Salvar estado inicial
+					</Button>
+				)}
 			</div>
 			{result.map !== map && (
 				<output className="pointer-events-none absolute top-2 left-2 rounded-md border border-border/70 bg-card/95 px-2 py-1 text-xs text-muted-foreground">

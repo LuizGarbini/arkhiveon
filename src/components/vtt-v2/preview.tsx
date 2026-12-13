@@ -104,12 +104,14 @@ import {
 	paintTiles,
 	readMaps,
 	resizeStudioMap,
+	type StudioInitialOpenings,
 	type StudioMap,
 	saveMaps,
 	TERRAIN,
 	type Tiles,
 	tileAt,
 	validStudioEntry,
+	withStudioTiles,
 } from "./studio-model";
 import {
 	createStudioInterior,
@@ -181,7 +183,13 @@ const StudioGeneratedMapPreview = lazy(
 	() => import("./studio-generated-map-preview"),
 );
 
-function EditorMapPreview({ map }: { map: StudioMap }) {
+function EditorMapPreview({
+	map,
+	onSaveInitialOpenings,
+}: {
+	map: StudioMap;
+	onSaveInitialOpenings: (openings: StudioInitialOpenings) => void;
+}) {
 	const [open, setOpen] = useState(false);
 	return (
 		<Dialog open={open} onOpenChange={setOpen}>
@@ -212,6 +220,10 @@ function EditorMapPreview({ map }: { map: StudioMap }) {
 						cameraScope={map.id}
 						canvasClassName="h-[clamp(12rem,calc(100dvh-13rem),46rem)]"
 						onReturnToPlan={() => setOpen(false)}
+						onSaveInitialOpenings={(openings) => {
+							onSaveInitialOpenings(openings);
+							setOpen(false);
+						}}
 					/>
 				</Suspense>
 			</DialogContent>
@@ -979,10 +991,12 @@ export function MapStudio() {
 		}
 		if (tool.type === "paint") {
 			const cell = tileAt(point, map);
-			change({
-				...map,
-				tiles: paintTiles(map.tiles, cell, cell, tool.brush, map),
-			});
+			change(
+				withStudioTiles(
+					map,
+					paintTiles(map.tiles, cell, cell, tool.brush, map),
+				),
+			);
 		} else if (tool.type === "door") {
 			if (tool.accessId) {
 				change(positionStudioPassage(map, tool.accessId, point));
@@ -1117,7 +1131,7 @@ export function MapStudio() {
 		pointerMove(event);
 		gesture.current = null;
 		if (drag.type === "paint") {
-			change({ ...map, tiles: drag.tiles });
+			change(withStudioTiles(map, drag.tiles));
 			setDraftTiles(null);
 		} else {
 			if (drag.point.x !== drag.origin.x || drag.point.y !== drag.origin.y) {
@@ -1723,7 +1737,20 @@ export function MapStudio() {
 							<span>{currentTitle || "Mesa de desenho"}</span>
 						</div>
 						<div className="studio-stage-actions">
-							{!player && !guide && <EditorMapPreview map={map} />}
+							{!player && !guide && (
+								<EditorMapPreview
+									map={map}
+									onSaveInitialOpenings={(openings) => {
+										change({
+											...map,
+											initialOpenings: Object.keys(openings).length
+												? openings
+												: undefined,
+										});
+										setNotice("Estado inicial de portas e janelas salvo.");
+									}}
+								/>
+							)}
 							{guide && (
 								<IconAction
 									label="Voltar ao tutorial"

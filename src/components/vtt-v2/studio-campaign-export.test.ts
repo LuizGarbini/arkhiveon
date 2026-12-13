@@ -614,6 +614,11 @@ it("publica um bairro com todos os interiores e as entradas de ida e volta", asy
 		toBlob: (save: (image: Blob) => void) => save(new Blob(["map"])),
 	} as HTMLCanvasElement);
 	const { map, interiors } = createCanalDistrict(8, 249, "bairro", "drizzle");
+	const home = interiors.find(({ name }) => name === "Casa da Ponte Velha");
+	const window =
+		home && Object.keys(home.tiles).find((key) => home.tiles[key] === "window");
+	if (!home || !window) throw Error("Casa sem janela.");
+	home.initialOpenings = { [window]: "window" };
 	await sendStudioMap("campaign", map, interiors);
 	const [saved] = storage.save.mock.calls[0];
 	expect(saved.linked.map(({ name }: { name: string }) => name)).toEqual(
@@ -627,6 +632,9 @@ it("publica um bairro com todos os interiores e as entradas de ida e volta", asy
 	expect(house?.cryptFloor?.cells).toEqual(
 		expect.arrayContaining([expect.objectContaining({ wood: true })]),
 	);
+	expect(
+		house?.walls.filter(({ isOpen }: { isOpen?: boolean }) => isOpen),
+	).toEqual([expect.objectContaining({ kind: "window", isOpen: true })]);
 	expect(house?.furniture).toEqual(
 		expect.arrayContaining([
 			expect.objectContaining({ kind: "dining" }),

@@ -21,6 +21,7 @@ export const TERRAIN = {
 export type Surface = keyof typeof TERRAIN;
 export type Cell = { col: number; row: number };
 export type Tiles = Record<string, Surface>;
+export type StudioInitialOpenings = Record<string, "door" | "window">;
 export type Brush = Surface | "erase" | "room";
 
 const wallDirections = [
@@ -107,6 +108,7 @@ export type StudioMap = {
 	background?: string;
 	finish?: MapFinish;
 	rockWalls?: boolean;
+	initialOpenings?: StudioInitialOpenings;
 	tiles: Tiles;
 	effects: SceneEffect[];
 	props: MapProp[];
@@ -207,6 +209,10 @@ export function resizeStudioMap(
 		width,
 		height,
 		tiles: shifted ? translate(map.tiles) : map.tiles,
+		...(shifted &&
+			map.initialOpenings && {
+				initialOpenings: translate(map.initialOpenings),
+			}),
 		finish:
 			shifted && finish
 				? {
@@ -300,6 +306,18 @@ export function strokeCells(a: Cell, b: Cell): Cell[] {
 		col: Math.round(a.col + ((b.col - a.col) * i) / count),
 		row: Math.round(a.row + ((b.row - a.row) * i) / count),
 	}));
+}
+
+export function withStudioTiles(map: StudioMap, tiles: Tiles): StudioMap {
+	if (!map.initialOpenings) return { ...map, tiles };
+	const entries = Object.entries(map.initialOpenings).filter(
+		([key, kind]) => tiles[key] === kind,
+	);
+	return {
+		...map,
+		tiles,
+		initialOpenings: entries.length ? Object.fromEntries(entries) : undefined,
+	};
 }
 
 export function paintTiles(

@@ -9,7 +9,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { MapStudio } from "./preview";
-import type { StudioMap } from "./studio-model";
+import { makeMap, type StudioMap } from "./studio-model";
 import type { StudioTableScene } from "./studio-table-model";
 
 const preparePreview = vi.hoisted(() =>
@@ -21,11 +21,12 @@ const preparePreview = vi.hoisted(() =>
 	>(),
 );
 const store = vi.hoisted(() => ({
+	read: vi.fn<() => Promise<StudioMap[]>>(async () => []),
 	save: vi.fn(async (_maps: StudioMap[], _removed?: readonly string[]) => {}),
 }));
 vi.mock("./studio-model", async (importOriginal) => ({
 	...(await importOriginal<typeof import("./studio-model")>()),
-	readMaps: vi.fn(async () => []),
+	readMaps: store.read,
 	saveMaps: store.save,
 }));
 vi.mock("./map-canvas", () => ({ MapCanvas: () => null }));
@@ -49,6 +50,7 @@ afterEach(() => {
 	localStorage.clear();
 	vi.restoreAllMocks();
 	vi.unstubAllGlobals();
+	store.read.mockReset().mockResolvedValue([]);
 	store.save.mockClear();
 	preparePreview.mockReset();
 });
@@ -281,4 +283,75 @@ it("gera um interior e navega após desfazer e refazer a criação", async () =>
 		screen.getByRole<HTMLInputElement>("textbox", { name: "Nome do mapa" })
 			.value,
 	).toBe(exterior.name);
+});
+
+it("salva o estado inicial com intenção explícita e permite desfazer no editor", async () => {
+	const map: StudioMap = {
+		...makeMap("Estalagem de teste", 8, 6),
+		tiles: { "2,2": "window" },
+	};
+	localStorage.setItem("arkhiveon-map-studio-active", map.id);
+	store.read.mockResolvedValueOnce([map]);
+	preparePreview.mockImplementation(async (value) => ({
+		title: value.name,
+		image: "preview.webp",
+		width: 800,
+		height: 600,
+		cell: 100,
+		top: 0,
+		bottom: 600,
+		walls: [
+			{
+				id: "test-window",
+				sceneId: map.id,
+				kind: "window",
+				isOpen: value.initialOpenings?.["2,2"] === "window",
+				x1: 200,
+				x2: 300,
+				y1: 250,
+				y2: 250,
+			},
+		],
+		tokens: [],
+	}));
+	render(<MapStudio />);
+	await waitFor(() =>
+		expect(
+			screen.getByRole<HTMLInputElement>("textbox", { name: "Nome do mapa" })
+				.value,
+		).toBe(map.name),
+	);
+	const preview = () =>
+		fireEvent.click(screen.getByRole("button", { name: "Prévia 3D" }));
+	const save = () =>
+		screen.getByRole("button", { name: "Salvar estado inicial" });
+	preview();
+	const view = () => screen.findByText("Cena 3D de Estalagem de teste");
+	await view();
+	expect(save().hasAttribute("disabled")).toBe(true);
+	fireEvent.click(screen.getByRole("button", { name: "Portas e janelas" }));
+	fireEvent.click(
+		await screen.findByRole("menuitem", { name: /Abrir janela/ }),
+	);
+	expect(store.save).not.toHaveBeenCalled();
+	fireEvent.click(save());
+	await waitFor(() => expect(store.save).toHaveBeenCalledOnce());
+	expect(store.save.mock.lastCall?.[0][0].initialOpenings).toEqual({
+		"2,2": "window",
+	});
+	await waitFor(() =>
+		expect(screen.queryByRole("dialog", { name: "Prévia 3D" })).toBeNull(),
+	);
+	preview();
+	expect((await view()).getAttribute("data-open")).toBe("true");
+	expect(save().hasAttribute("disabled")).toBe(true);
+	fireEvent.keyDown(screen.getByRole("dialog", { name: "Prévia 3D" }), {
+		key: "Escape",
+	});
+	await waitFor(() =>
+		expect(screen.queryByRole("dialog", { name: "Prévia 3D" })).toBeNull(),
+	);
+	fireEvent.click(screen.getByRole("button", { name: "Desfazer" }));
+	await waitFor(() => expect(store.save).toHaveBeenCalledTimes(2));
+	expect(store.save.mock.lastCall?.[0][0].initialOpenings).toBeUndefined();
 });

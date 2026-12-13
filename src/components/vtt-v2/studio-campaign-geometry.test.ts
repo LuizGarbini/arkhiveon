@@ -8,7 +8,15 @@ import {
 	studioMapWalls,
 	studioSceneGrid,
 } from "./studio-campaign-geometry";
-import { defaultLayers, makeMap, paintTiles, type Tiles } from "./studio-model";
+import {
+	defaultLayers,
+	makeMap,
+	paintTiles,
+	resizeStudioMap,
+	type StudioMap,
+	type Tiles,
+	withStudioTiles,
+} from "./studio-model";
 
 const size = { width: 6, height: 6, layers: defaultLayers };
 
@@ -151,4 +159,27 @@ it("preserva luz plena, penumbra e arandela apagada com seus próprios alcances"
 		400 * 0.91,
 	);
 	expect(canvas.globalAlpha).toBeCloseTo((lantern.intensity / 100) * 0.4);
+});
+
+it("leva uma janela aberta junto ao ampliar o mapa e remove seu estado quando é substituída", () => {
+	const map: StudioMap = {
+		...makeMap("Estalagem", 6, 6),
+		tiles: { "2,2": "window", "3,2": "door" },
+		initialOpenings: { "2,2": "window" },
+	};
+	const larger = resizeStudioMap(map, 9, 9, { col: 2, row: 3 });
+	if (!larger) throw Error("Mapa não ampliado.");
+	expect(larger.initialOpenings).toEqual({ "4,5": "window" });
+	const walls = studioMapWalls(larger, 900, 900);
+	expect(walls.filter(({ isOpen }) => isOpen)).toEqual([
+		{ kind: "window", isOpen: true, x1: 400, x2: 500, y1: 550, y2: 550 },
+	]);
+	const withoutWindow = withStudioTiles(larger, {
+		...larger.tiles,
+		"4,5": "door",
+	});
+	expect(withoutWindow.initialOpenings).toBeUndefined();
+	expect(
+		studioMapWalls(withoutWindow, 900, 900).every(({ isOpen }) => !isOpen),
+	).toBe(true);
 });
