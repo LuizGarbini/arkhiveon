@@ -25,12 +25,7 @@ import {
 	useStudioGraphics,
 } from "@/lib/vtt/studio-graphics";
 import type { LightLevel } from "@/lib/vtt/vision";
-import {
-	doorIconCenter,
-	isOpenable,
-	type VTTWall,
-	type WallPoint,
-} from "@/lib/vtt/walls";
+import { doorIconCenter, isOpenable, type WallPoint } from "@/lib/vtt/walls";
 import { mountStudioArcaneCores } from "./studio-arcane-cores";
 import { mountStudioAreas, type StudioArea } from "./studio-areas";
 import { mountStudioAtmosphere } from "./studio-atmosphere";
@@ -2308,7 +2303,6 @@ export default function StudioTable3D(state: BoardState) {
 	}, [graphicsMode]);
 	const { cameraRef, cameraScope } = state;
 	const {
-		title,
 		theme,
 		rockWalls,
 		cryptFloor,
@@ -2324,49 +2318,41 @@ export default function StudioTable3D(state: BoardState) {
 		surfaceEffects,
 	} = state.scene;
 	const failureReason = failure?.image === image ? failure.reason : undefined;
-	// Uma porta muda de pose sem recriar a câmera, o piso ou o contexto WebGL.
+	// Realtime entrega novas referências mesmo quando os dados do cenário não mudam.
+	// A pose de uma porta também não altera a geometria que sustenta o tabuleiro.
 	const layoutKey = useMemo(
-		() => JSON.stringify(walls.map(({ isOpen: _, ...wall }) => wall)),
-		[walls],
+		() =>
+			JSON.stringify({
+				walls: walls.map(({ isOpen: _, ...wall }) => wall),
+				cryptFloor,
+				furniture,
+				water,
+				surfaceEffects,
+			}),
+		[walls, cryptFloor, furniture, water, surfaceEffects],
 	);
-	const layoutWalls = useMemo(
-		() => JSON.parse(layoutKey) as VTTWall[],
+	const layout = useMemo(
+		() =>
+			JSON.parse(layoutKey) as Pick<
+				StudioTableScene,
+				"walls" | "cryptFloor" | "furniture" | "water" | "surfaceEffects"
+			>,
 		[layoutKey],
 	);
 	const map = useMemo(
 		() => ({
-			title,
+			...layout,
 			theme,
 			rockWalls,
-			cryptFloor,
 			image,
 			width,
 			height,
 			top,
 			bottom,
 			cell,
-			walls: layoutWalls,
-			furniture,
-			water,
-			surfaceEffects,
 			tokens: [],
 		}),
-		[
-			title,
-			theme,
-			rockWalls,
-			cryptFloor,
-			image,
-			width,
-			height,
-			top,
-			bottom,
-			cell,
-			layoutWalls,
-			furniture,
-			water,
-			surfaceEffects,
-		],
+		[layout, theme, rockWalls, image, width, height, top, bottom, cell],
 	);
 	useEffect(() => {
 		if (!host.current || !marquee.current || failureReason) return;
@@ -2376,7 +2362,7 @@ export default function StudioTable3D(state: BoardState) {
 		try {
 			mounted = mountBoard(
 				host.current,
-				map,
+				{ ...map, title: latestState.current.scene.title },
 				reportFailure,
 				cameraPose,
 				discoveryButtons.current,

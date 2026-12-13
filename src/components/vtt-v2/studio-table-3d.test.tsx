@@ -195,6 +195,52 @@ it("mantém o zoom e o centro ao trocar a decoração da mesma planta", () => {
 	expect(cameraRef.current?.pointOnScreen(farCorner)).toBe(true);
 });
 
+it("reaproveita o contexto 3D para metadados ao vivo e recarrega quando muda o piso", () => {
+	const cryptFloor = {
+		columns: 12,
+		rows: 8,
+		cells: [{ col: 4, row: 3, variant: 0.3, shaded: false }],
+	};
+	const props = { cue: null, selected: "" };
+	const view = render(
+		<StudioTable3D {...props} scene={{ ...scene, cryptFloor }} />,
+	);
+	const canvas = screen.getByRole("img", { name: /Mapa 3D/ });
+
+	view.rerender(
+		<StudioTable3D
+			{...props}
+			ambientLight="dim"
+			scene={{
+				...scene,
+				title: "Cripta ao anoitecer",
+				cryptFloor: structuredClone(cryptFloor),
+			}}
+		/>,
+	);
+	expect(screen.getByRole("img", { name: /Mapa 3D/ })).toBe(canvas);
+	expect(graphics.attempts).toBe(1);
+	expect(graphics.disposals).toBe(0);
+
+	view.rerender(
+		<StudioTable3D
+			{...props}
+			ambientLight="dim"
+			scene={{
+				...scene,
+				title: "Cripta ao anoitecer",
+				cryptFloor: {
+					...cryptFloor,
+					cells: [{ col: 5, row: 3, variant: 0.3, shaded: false }],
+				},
+			}}
+		/>,
+	);
+	expect(screen.getByRole("img", { name: /Mapa 3D/ })).not.toBe(canvas);
+	expect(graphics.attempts).toBe(2);
+	expect(graphics.disposals).toBe(1);
+});
+
 it("reenquadra uma nova chegada sem remontar o tabuleiro da mesma cena", () => {
 	vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(390);
 	vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(420);
