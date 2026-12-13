@@ -823,7 +823,10 @@ function FeedBody({ isGM, userId }: { isGM: boolean; userId: string | null }) {
 						!sceneId || entry.sceneId === sceneId || entry.sceneId === null,
 				)
 				.slice()
-				.sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+				.sort(
+					(a, b) =>
+						a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
+				),
 		[entries, sceneId],
 	);
 

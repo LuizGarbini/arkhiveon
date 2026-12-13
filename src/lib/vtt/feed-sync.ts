@@ -192,7 +192,8 @@ export async function loadFeed(
 ): Promise<void> {
 	const requestId = ++loadRequest;
 	const client = getSupabase();
-	const hadReady = useRollStore.getState().status === "ready";
+	const beforeLoad = useRollStore.getState();
+	const hadReady = beforeLoad.status === "ready";
 	if (!client) {
 		if (!hadReady) useRollStore.getState().setStatus("error");
 		return;
@@ -233,11 +234,12 @@ export async function loadFeed(
 			id: row.id,
 			startedAt: row.started_at,
 		}));
-		const entries = (rollRes.data ?? [])
+		const fetchedEntries = (rollRes.data ?? [])
 			.map((row) => mapFeedEntry(row))
 			.filter((row): row is TableFeedEntry => row !== null)
 			.filter((row) => !sessionId || row.sessionId === sessionId);
-		const rollIds = entries
+		const entries = new Map(fetchedEntries.map((entry) => [entry.id, entry]));
+		const rollIds = fetchedEntries
 			.filter((row) => row.kind === "roll")
 			.map((row) => row.id);
 		const results: Record<string, TableRollResult> = {};
@@ -251,13 +253,34 @@ export async function loadFeed(
 				for (const row of resultRes.data ?? []) {
 					const mapped = mapRollResult(row);
 					if (!mapped) continue;
-					const entry = entries.find((item) => item.id === mapped.rollId);
-					if (entry && !viewerMaySeeResult(entry.isSecret)) continue;
+					const entry = entries.get(mapped.rollId);
+					if (!entry || !viewerMaySeeResult(entry.isSecret)) continue;
 					results[mapped.rollId] = mapped;
 				}
 			}
 		}
-		const previous = useRollStore.getState().sessionId;
+		const latest = useRollStore.getState();
+		// A resposta do histórico pode anteceder eventos recebidos durante a consulta.
+		const beforeEntries = new Map(
+			beforeLoad.entries.map((entry) => [entry.id, entry]),
+		);
+		for (const entry of latest.entries) {
+			if (
+				entry.campaignId !== campaignId ||
+				(sessionId && entry.sessionId !== sessionId)
+			)
+				continue;
+			if (entry !== beforeEntries.get(entry.id)) entries.set(entry.id, entry);
+			const result = latest.results[entry.id];
+			if (
+				entries.has(entry.id) &&
+				result &&
+				result !== beforeLoad.results[entry.id] &&
+				viewerMaySeeResult(entry.isSecret) &&
+				(result.details.rolls.length || !results[entry.id])
+			)
+				results[entry.id] = result;
+		}
 		const ordinal = trackSessionOrdinal(
 			readStoredIds(campaignId),
 			sessions,
@@ -265,7 +288,7 @@ export async function loadFeed(
 		);
 		writeStoredIds(campaignId, ordinal.ids);
 		const snapshot: FeedSnapshot = {
-			entries,
+			entries: [...entries.values()],
 			results,
 			sessionId,
 			sessionStartedAt:
@@ -273,8 +296,8 @@ export async function loadFeed(
 			sessionNumber: ordinal.number,
 		};
 		useRollStore.getState().applyFeed(snapshot);
-		absorbRolls(entries, Boolean(options?.quiet));
-		if (previous && sessionId && previous !== sessionId) {
+		absorbRolls(snapshot.entries, Boolean(options?.quiet));
+		if (latest.sessionId && sessionId && latest.sessionId !== sessionId) {
 			notifySession(ordinal.number);
 		}
 	} catch {
