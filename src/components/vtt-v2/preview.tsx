@@ -151,6 +151,20 @@ type Gesture =
 			point: Point;
 	  };
 
+function mergeStudioMaps(
+	previous: StudioMap[],
+	updates: StudioMap[],
+	removed: readonly string[],
+) {
+	const replaced = new Set([...updates.map(({ id }) => id), ...removed]);
+	return [...updates, ...previous.filter(({ id }) => !replaced.has(id))];
+}
+
+type MapHistoryEntry = {
+	map: StudioMap;
+	createdMaps: StudioMap[];
+};
+
 type GuideSession = {
 	index: number;
 	rootId: string;
@@ -303,8 +317,8 @@ export function MapStudio() {
 	const generatedClue = useMemo(() => studioGeneratedClueObject(map), [map]);
 	const [showSize, setShowSize] = useState(false);
 	const [selected, setSelected] = useState<string | null>(null);
-	const [history, setHistory] = useState<StudioMap[]>([]);
-	const [nextHistory, setNextHistory] = useState<StudioMap[]>([]);
+	const [history, setHistory] = useState<MapHistoryEntry[]>([]);
+	const [nextHistory, setNextHistory] = useState<MapHistoryEntry[]>([]);
 	const [draft, setDraft] = useState<Point[]>(emptyPoints);
 	const [draftTiles, setDraftTiles] = useState<Tiles | null>(null);
 	const [moving, setMoving] = useState<{ id: string; point: Point } | null>(
@@ -508,37 +522,36 @@ export function MapStudio() {
 		error: "Falha ao salvar neste navegador",
 	}[saveState];
 
-	function persist(value: StudioMap, related: StudioMap[] = []) {
+	function persist(
+		value: StudioMap,
+		related: StudioMap[] = [],
+		removed: string[] = [],
+	) {
+		const updates = [value, ...related];
 		if (guide) {
 			setGuide(
 				(current) =>
 					current && {
 						...current,
-						drafts: [
-							value,
-							...related,
-							...current.drafts.filter(
-								({ id }) =>
-									id !== value.id && !related.some((item) => item.id === id),
-							),
-						],
+						drafts: mergeStudioMaps(current.drafts, updates, removed),
 					},
 			);
 			return;
 		}
-		persistToBrowser(value, related);
+		persistToBrowser(value, related, removed);
 	}
 
-	function persistToBrowser(value: StudioMap, related: StudioMap[] = []) {
+	function persistToBrowser(
+		value: StudioMap,
+		related: StudioMap[] = [],
+		removed: string[] = [],
+	) {
 		const updates = [value, ...related];
 		edited.current = true;
 		const number = ++saveNumber.current;
 		setSaveState("saving");
-		setMaps((previous) => [
-			...updates,
-			...previous.filter(({ id }) => !updates.some((item) => item.id === id)),
-		]);
-		void saveMaps(updates)
+		setMaps((previous) => mergeStudioMaps(previous, updates, removed));
+		void saveMaps(updates, removed)
 			.then(() => {
 				if (saveNumber.current === number) {
 					localStorage.setItem("arkhiveon-map-studio-active", value.id);
@@ -550,28 +563,36 @@ export function MapStudio() {
 			});
 	}
 
-	function change(next: StudioMap, related: StudioMap[] = []) {
-		setHistory((last) => [...last.slice(-49), map]);
+	function change(next: StudioMap, createdMaps: StudioMap[] = []) {
+		setHistory((last) => [...last.slice(-49), { map, createdMaps }]);
 		setNextHistory([]);
 		setMap(next);
-		persist(next, related);
+		persist(next, createdMaps);
 	}
 
 	function goHistory(redo = false) {
 		const from = redo ? nextHistory : history;
 		const next = from.at(-1);
 		if (!next) return;
+		const { map: snapshot, createdMaps } = next;
+		const previous = { map, createdMaps };
 		if (redo) {
 			setNextHistory(from.slice(0, -1));
-			setHistory([...history, map]);
+			setHistory([...history, previous]);
 		} else {
 			setHistory(from.slice(0, -1));
-			setNextHistory([...nextHistory, map]);
+			setNextHistory([...nextHistory, previous]);
 		}
-		setMap(next);
+		setMap(snapshot);
 		setSelected(null);
 		setNotice("");
-		persist(next);
+		if (redo) persist(snapshot, createdMaps);
+		else
+			persist(
+				snapshot,
+				[],
+				createdMaps.map(({ id }) => id),
+			);
 	}
 
 	function chooseTool(next: Tool) {

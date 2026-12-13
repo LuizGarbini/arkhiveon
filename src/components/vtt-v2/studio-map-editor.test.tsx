@@ -12,7 +12,7 @@ import { MapStudio } from "./preview";
 import type { StudioMap } from "./studio-model";
 
 const store = vi.hoisted(() => ({
-	save: vi.fn(async (_maps: StudioMap[]) => {}),
+	save: vi.fn(async (_maps: StudioMap[], _removed?: readonly string[]) => {}),
 }));
 vi.mock("./studio-model", async (importOriginal) => ({
 	...(await importOriginal<typeof import("./studio-model")>()),
@@ -99,7 +99,7 @@ it("mostra a peça antes de colocar e repete a posição e rotação escolhidas"
 	expect(container.querySelector('[data-tool="asset"]')).toBeNull();
 });
 
-it("gera um interior da porta marcada e grava as duas passagens juntas", async () => {
+it("gera um interior e navega após desfazer e refazer a criação", async () => {
 	render(<MapStudio />);
 	const board = screen.getByRole("button", { name: "Mapa interativo" });
 	vi.spyOn(board, "getBoundingClientRect").mockReturnValue({
@@ -167,6 +167,22 @@ it("gera um interior da porta marcada e grava as duas passagens juntas", async (
 		point: interior.entryPoint,
 		playerVisible: true,
 	});
+
+	fireEvent.click(screen.getByRole("button", { name: "Desfazer" }));
+	await waitFor(() => expect(store.save).toHaveBeenCalledTimes(2));
+	const [afterUndo, removed] = store.save.mock.lastCall ?? [];
+	expect(afterUndo).toHaveLength(1);
+	expect(
+		afterUndo?.[0].doors?.some(({ id }) => id === exterior.doors?.at(-1)?.id),
+	).toBeFalsy();
+	expect(removed).toEqual([interior.id]);
+	expect(
+		screen.queryByRole("button", { name: "Entrar: Casa da boticária" }),
+	).toBeNull();
+
+	fireEvent.click(screen.getByRole("button", { name: "Refazer" }));
+	await waitFor(() => expect(store.save).toHaveBeenCalledTimes(3));
+	expect(store.save.mock.lastCall).toEqual([[exterior, interior], []]);
 
 	const [enter] = screen.getAllByRole("button", {
 		name: "Entrar: Casa da boticária",

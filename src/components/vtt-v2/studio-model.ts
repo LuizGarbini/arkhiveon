@@ -416,11 +416,15 @@ function openStore() {
 	return database;
 }
 
-export async function saveMaps(maps: StudioMap[]) {
+export async function saveMaps(
+	maps: StudioMap[],
+	removed: readonly string[] = [],
+) {
 	const db = await openStore();
 	await new Promise<void>((resolve, reject) => {
 		const transaction = db.transaction("maps", "readwrite");
 		const store = transaction.objectStore("maps");
+		for (const id of removed) store.delete(id);
 		for (const map of maps) store.put(map);
 		transaction.oncomplete = () => resolve();
 		transaction.onerror = () => reject(transaction.error);
