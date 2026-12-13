@@ -623,6 +623,10 @@ it("publica um bairro com todos os interiores e as entradas de ida e volta", asy
 	const house = saved.linked.find(
 		({ name }: { name: string }) => name === "Casa da Ponte Velha",
 	);
+	expect(saved.cryptFloor).toBeUndefined();
+	expect(house?.cryptFloor?.cells).toEqual(
+		expect.arrayContaining([expect.objectContaining({ wood: true })]),
+	);
 	expect(house?.furniture).toEqual(
 		expect.arrayContaining([
 			expect.objectContaining({ kind: "dining" }),

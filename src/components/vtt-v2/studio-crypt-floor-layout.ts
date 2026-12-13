@@ -1,18 +1,28 @@
 import { buildTerrainFinish } from "./studio-finish";
-import type { StudioMap } from "./studio-model";
+import { hasStudioInteriorFootprint, type StudioMap } from "./studio-model";
 
 export type StudioCryptFloor = {
 	columns: number;
 	rows: number;
-	cells: { col: number; row: number; variant: number; shaded: boolean }[];
+	cells: {
+		col: number;
+		row: number;
+		variant: number;
+		shaded: boolean;
+		wood?: true;
+	}[];
 };
 
 export function studioCryptFloor(
 	map: StudioMap,
 	retainedArt: readonly StudioMap["props"][number][],
 ): StudioCryptFloor | undefined {
-	if (map.finish?.style !== "crypt" || map.background || !map.layers.ground)
-		return;
+	if (!map.finish || map.background || !map.layers.ground) return;
+	const stone = map.finish.style === "crypt";
+	const timber =
+		hasStudioInteriorFootprint(map) &&
+		!Object.values(map.tiles).includes("water");
+	if (!stone && !timber) return;
 	const terrain = buildTerrainFinish(map, map.finish);
 	const shaded = new Set(
 		terrain.edges
@@ -46,14 +56,22 @@ export function studioCryptFloor(
 	const cells = terrain.cells
 		.filter(
 			({ col, row, surface }) =>
-				surface === "floor" && !art.has(`${col},${row}`),
+				((stone && surface === "floor") || (timber && surface === "wood")) &&
+				!art.has(`${col},${row}`),
 		)
-		.map(({ col, row, variant }) => ({
-			col,
-			row,
-			variant,
-			shaded: shaded.has(`${col},${row}`),
-		}));
+		.map(({ col, row, variant, surface }) => {
+			const wood = surface === "wood";
+			return {
+				col,
+				row,
+				variant,
+				shaded: wood
+					? map.tiles[`${col - 1},${row}`] === "wall" ||
+						map.tiles[`${col + 1},${row}`] === "wall"
+					: shaded.has(`${col},${row}`),
+				...(wood && { wood: true as const }),
+			};
+		});
 	return cells.length && cells.length <= 2400
 		? { columns: map.width, rows: map.height, cells }
 		: undefined;

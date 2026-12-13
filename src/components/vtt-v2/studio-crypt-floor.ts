@@ -1,18 +1,19 @@
 import * as THREE from "three";
 import type { WallPoint } from "@/lib/vtt/walls";
 import type { StudioCryptFloor } from "./studio-crypt-floor-layout";
+import { studioInteriorGrain } from "./studio-interior-textures";
 import { studioStoneSurface } from "./studio-stone-material";
 
-export function mountStudioCryptFloor(
+type FloorCell = StudioCryptFloor["cells"][number];
+
+function mountStoneSlabs(
 	scene: THREE.Scene,
-	layout: StudioCryptFloor,
-	width: number,
-	height: number,
+	cells: readonly FloorCell[],
+	cellWidth: number,
+	cellDepth: number,
 	project: (point: WallPoint) => THREE.Vector3,
 	onMaterialReady: () => void,
 ) {
-	const cellWidth = width / layout.columns;
-	const cellDepth = height / layout.rows;
 	const origin = project({ x: 0, y: 0 });
 	const corner = project({ x: cellWidth, y: cellDepth });
 	const worldWidth = corner.x - origin.x;
@@ -25,11 +26,7 @@ export function mountStudioCryptFloor(
 		roughnessMap: stone.roughnessMap,
 		bumpScale: 0.028,
 	});
-	const batch = new THREE.InstancedMesh(
-		geometry,
-		material,
-		layout.cells.length * 3,
-	);
+	const batch = new THREE.InstancedMesh(geometry, material, cells.length * 3);
 	batch.name = "studio-crypt-floor";
 	batch.receiveShadow = true;
 	batch.raycast = () => {};
@@ -37,7 +34,7 @@ export function mountStudioCryptFloor(
 	const tint = new THREE.Color();
 	const gap = 0.027;
 	let index = 0;
-	for (const { col, row, variant, shaded } of layout.cells) {
+	for (const { col, row, variant, shaded } of cells) {
 		const split = 0.31 + variant * 0.38;
 		for (const [x, z, length] of [
 			[0.5, row % 2 ? 0.25 : 0.75, 1],
@@ -80,6 +77,121 @@ export function mountStudioCryptFloor(
 			material.dispose();
 			geometry.dispose();
 			stone.dispose();
+		},
+	};
+}
+
+function mountTimberFloor(
+	scene: THREE.Scene,
+	cells: readonly FloorCell[],
+	cellWidth: number,
+	cellDepth: number,
+	project: (point: WallPoint) => THREE.Vector3,
+) {
+	const occupied = new Set(cells.map(({ col, row }) => `${col},${row}`));
+	const boards = cells.flatMap(({ col, row, variant, shaded }) =>
+		[0, 1, 2].flatMap((strip) => {
+			// Keep the grain along the board and stagger end joints across the strips.
+			const offset = col + strip;
+			if (occupied.has(`${col},${row - 1}`) && (row + offset) % 3 !== 0)
+				return [];
+			let end = row + 1;
+			while ((end + offset) % 3 !== 0 && occupied.has(`${col},${end}`)) end++;
+			return [{ col, row, end, strip, variant, shaded }];
+		}),
+	);
+	const origin = project({ x: 0, y: 0 });
+	const size = project({ x: cellWidth, y: cellDepth }).sub(origin);
+	const grain = studioInteriorGrain("wood");
+	const material = new THREE.MeshStandardMaterial({
+		map: grain,
+		roughness: 0.84,
+		bumpScale: 0.018,
+	});
+	const geometry = new THREE.BoxGeometry();
+	const batch = new THREE.InstancedMesh(geometry, material, boards.length);
+	batch.name = "studio-timber-floor";
+	batch.receiveShadow = true;
+	batch.raycast = () => {};
+	const transform = new THREE.Object3D();
+	const tint = new THREE.Color();
+	const plankHeight = Math.min(0.02, Math.min(size.x, size.z) * 0.018);
+	const seam = 0.011;
+	for (const [index, board] of boards.entries()) {
+		const { col, row, end, strip, variant, shaded } = board;
+		transform.position.copy(
+			project({
+				x: (col + (strip + 0.5) / 3) * cellWidth,
+				y: ((row + end) / 2) * cellDepth,
+			}),
+		);
+		transform.position.y = plankHeight * 0.52;
+		transform.scale.set(
+			size.x * (1 / 3 - seam),
+			plankHeight,
+			size.z * (end - row - seam),
+		);
+		transform.updateMatrix();
+		batch.setMatrixAt(index, transform.matrix);
+		const tone = (variant + strip * 0.31) % 1;
+		tint.setHSL(
+			0.073 + tone * 0.018,
+			0.33,
+			(shaded ? 0.27 : 0.34) + tone * 0.14,
+		);
+		batch.setColorAt(index, tint);
+	}
+	scene.add(batch);
+	return {
+		setGraphics(relief: boolean) {
+			const bump = relief ? grain : null;
+			if (material.bumpMap === bump) return;
+			material.bumpMap = bump;
+			material.needsUpdate = true;
+		},
+		dispose() {
+			batch.removeFromParent();
+			batch.dispose();
+			material.dispose();
+			geometry.dispose();
+			grain.dispose();
+		},
+	};
+}
+
+export function mountStudioCryptFloor(
+	scene: THREE.Scene,
+	layout: StudioCryptFloor,
+	width: number,
+	height: number,
+	project: (point: WallPoint) => THREE.Vector3,
+	onMaterialReady: () => void,
+) {
+	const cellWidth = width / layout.columns;
+	const cellDepth = height / layout.rows;
+	const stone = layout.cells.filter(({ wood }) => !wood);
+	const timber = layout.cells.filter(({ wood }) => wood);
+	const slabs = stone.length
+		? mountStoneSlabs(
+				scene,
+				stone,
+				cellWidth,
+				cellDepth,
+				project,
+				onMaterialReady,
+			)
+		: undefined;
+	const planks = timber.length
+		? mountTimberFloor(scene, timber, cellWidth, cellDepth, project)
+		: undefined;
+	return {
+		setGraphics(relief: boolean) {
+			slabs?.setGraphics(relief);
+			planks?.setGraphics(relief);
+		},
+		dispose() {
+			slabs?.dispose();
+			planks?.dispose();
 		},
 	};
 }

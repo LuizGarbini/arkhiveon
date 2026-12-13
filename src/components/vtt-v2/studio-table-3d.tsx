@@ -327,6 +327,7 @@ function mountBoard(
 		renderer.toneMappingExposure = 1.08;
 	}
 	if (!table.theme) scene.add(floor);
+	const carvedMasonry = table.cryptFloor?.cells.some(({ wood }) => !wood);
 	const cryptFloor =
 		!table.theme && table.cryptFloor
 			? mountStudioCryptFloor(
@@ -378,7 +379,7 @@ function mountBoard(
 		table.cell * scale,
 		table.rockWalls,
 		() => renderLoop.invalidate(),
-		Boolean(table.cryptFloor),
+		carvedMasonry,
 	);
 	const boardWalls = environment ?? genericWalls;
 	const pickDoor = createStudioDoorPicker(boardWalls.doors, table.walls);
@@ -1362,7 +1363,7 @@ function mountBoard(
 			sceneLights.update(state.lights ?? [], state.scene.walls, wallsChanged);
 		if (
 			lightsChanged &&
-			table.cryptFloor &&
+			carvedMasonry &&
 			genericWalls.updateSconces(
 				state.lights?.filter(({ source }) => source === "sconce") ?? [],
 			)

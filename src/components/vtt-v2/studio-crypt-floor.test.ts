@@ -1,7 +1,9 @@
 import * as THREE from "three";
 import { expect, it } from "vitest";
+import { readStudioCryptFloor } from "@/lib/vtt/studio-crypt-floor";
 import { mountStudioCryptFloor } from "./studio-crypt-floor";
 import { studioCryptFloor } from "./studio-crypt-floor-layout";
+import { createHouseDraft } from "./studio-house";
 import { makeMap } from "./studio-model";
 
 it("reproduz o acabamento e preserva portas, água e arte da imagem", () => {
@@ -80,5 +82,82 @@ it("desenha as lajes num lote, abaixo da grade e fora do raycast", () => {
 	);
 	expect(ray.intersectObject(batch)).toEqual([]);
 	renderer.dispose();
+	expect(scene.children).toHaveLength(0);
+});
+
+it("envia as tábuas das casas no acabamento publicado e deixa áreas de água no mapa plano", () => {
+	const house = createHouseDraft(4, 23);
+	const floor = studioCryptFloor(house, []);
+	if (!floor) throw Error("Casa sem assoalho");
+	expect(floor.cells).toHaveLength(
+		Object.values(house.tiles).filter((tile) => tile === "wood").length,
+	);
+	expect(
+		floor.cells.every(
+			({ col, row, wood }) => wood && house.tiles[`${col},${row}`] === "wood",
+		),
+	).toBe(true);
+	expect(readStudioCryptFloor(JSON.parse(JSON.stringify(floor)))).toEqual(
+		floor,
+	);
+	expect(
+		readStudioCryptFloor({
+			...floor,
+			cells: [{ ...floor.cells[0], wood: "wood" }],
+		}),
+	).toBeUndefined();
+	expect(
+		studioCryptFloor(
+			{ ...house, tiles: { ...house.tiles, "0,0": "water" } },
+			[],
+		),
+	).toBeUndefined();
+});
+
+it("desenha tábuas com juntas desencontradas em um lote e preserva um vão no piso", () => {
+	const scene = new THREE.Scene();
+	const floor = mountStudioCryptFloor(
+		scene,
+		{
+			columns: 2,
+			rows: 5,
+			cells: [0, 1, 2, 4].map((row) => ({
+				col: 0,
+				row,
+				wood: true,
+				shaded: false,
+				variant: 0.4,
+			})),
+		},
+		2,
+		5,
+		({ x, y }) => new THREE.Vector3(x, 0, y),
+		() => {},
+	);
+	const batch = scene.getObjectByName("studio-timber-floor");
+	if (
+		!(batch instanceof THREE.InstancedMesh) ||
+		!(batch.material instanceof THREE.MeshStandardMaterial)
+	)
+		throw Error("Assoalho sem geometria.");
+	expect(batch.count).toBe(8);
+	expect(batch.receiveShadow).toBe(true);
+	const matrix = new THREE.Matrix4();
+	const pieces = Array.from({ length: batch.count }, (_, index) => {
+		batch.getMatrixAt(index, matrix);
+		const min = new THREE.Vector3(-0.5, -0.5, -0.5).applyMatrix4(matrix);
+		const max = new THREE.Vector3(0.5, 0.5, 0.5).applyMatrix4(matrix);
+		return { min, max };
+	});
+	expect(pieces.every(({ min, max }) => max.z < 3 || min.z > 4)).toBe(true);
+	expect(new Set(pieces.map(({ max }) => Math.round(max.z)))).toEqual(
+		new Set([1, 2, 3, 5]),
+	);
+	expect(pieces.every(({ max }) => max.y > 0 && max.y < 0.04)).toBe(true);
+	floor.setGraphics(true);
+	expect(batch.material.bumpMap).toBe(batch.material.map);
+	floor.setGraphics(false);
+	expect(batch.material.bumpMap).toBeNull();
+	floor.dispose();
 	expect(scene.children).toHaveLength(0);
 });

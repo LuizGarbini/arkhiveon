@@ -32,7 +32,10 @@ export function readStudioCryptFloor(
 	const occupied = new Set<number>();
 	for (const entry of cells) {
 		if (!entry || typeof entry !== "object") return;
-		const { col, row, variant, shaded } = entry as Record<string, unknown>;
+		const { col, row, variant, shaded, wood } = entry as Record<
+			string,
+			unknown
+		>;
 		if (
 			!isGridIndex(col, columns) ||
 			!isGridIndex(row, rows) ||
@@ -40,13 +43,14 @@ export function readStudioCryptFloor(
 			!Number.isFinite(variant) ||
 			variant < 0 ||
 			variant > 1 ||
-			typeof shaded !== "boolean"
+			typeof shaded !== "boolean" ||
+			(wood !== undefined && wood !== true)
 		)
 			return;
 		const index = row * columns + col;
 		if (occupied.has(index)) return;
 		occupied.add(index);
-		validated.push({ col, row, variant, shaded });
+		validated.push({ col, row, variant, shaded, ...(wood && { wood }) });
 	}
 	return { columns, rows, cells: validated };
 }
