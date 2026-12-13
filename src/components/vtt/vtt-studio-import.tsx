@@ -252,7 +252,7 @@ export function VTTStudioImport({
 				}
 			}
 			void removeStudioDraft(draftId).catch(() => {});
-			if (root.adventure && onAdventureReady) {
+			if ((root.adventure || root.linked?.length) && onAdventureReady) {
 				onAdventureReady({
 					sceneId: root.id,
 					sceneName: name.trim() || root.name,

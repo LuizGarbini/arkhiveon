@@ -251,6 +251,7 @@ describe("importação da cena do Studio", () => {
 			.mockRejectedValueOnce(new Error("Falha ao gravar as passagens"))
 			.mockResolvedValue(undefined);
 		const close = vi.fn();
+		const ready = vi.fn();
 		render(
 			<VTTStudioImport
 				draftId={root.id}
@@ -259,6 +260,7 @@ describe("importação da cena do Studio", () => {
 				onCreateFolder={vi.fn()}
 				onCreateLinked={create}
 				onLinkScenes={links}
+				onAdventureReady={ready}
 				onClose={close}
 			/>,
 		);
@@ -283,6 +285,7 @@ describe("importação da cena do Studio", () => {
 			links.mock.invocationCallOrder[0],
 		);
 		expect(fixture.remove).not.toHaveBeenCalled();
+		expect(ready).not.toHaveBeenCalled();
 
 		fireEvent.click(screen.getByRole("button", { name: "Criar cenas" }));
 		await waitFor(() => expect(close).toHaveBeenCalledOnce());
@@ -290,6 +293,15 @@ describe("importação da cena do Studio", () => {
 		expect(links).toHaveBeenNthCalledWith(1, root.id, passages);
 		expect(links).toHaveBeenNthCalledWith(2, root.id, passages);
 		expect(fixture.remove).toHaveBeenCalledWith(root.id);
+		expect(ready).toHaveBeenCalledExactlyOnceWith({
+			sceneId: root.id,
+			sceneName: root.name,
+			title: undefined,
+			guideSaved: false,
+		});
+		expect(links.mock.invocationCallOrder[1]).toBeLessThan(
+			ready.mock.invocationCallOrder[0],
+		);
 	});
 
 	it("leva o ambiente 3D da estalagem para a cena de campanha", async () => {

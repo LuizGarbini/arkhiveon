@@ -11,7 +11,7 @@ import {
 export type VTTImportedAdventure = {
 	sceneId: string;
 	sceneName: string;
-	title: string;
+	title?: string;
 	guideSaved: boolean;
 };
 
@@ -61,11 +61,14 @@ export function VTTAdventureReady({
 			>
 				<DialogHeader>
 					<DialogTitle className="font-display text-xl">
-						Aventura importada
+						{adventure.title
+							? "Aventura importada"
+							: "Cenas conectadas prontas"}
 					</DialogTitle>
 					<DialogDescription>
-						{adventure.title} está na sua lista de cenas. A publicação abre a
-						cena inicial para os jogadores da mesa.
+						{adventure.title
+							? `${adventure.title} está na sua lista de cenas. A publicação abre a cena inicial para os jogadores da mesa.`
+							: "Os mapas e as passagens estão prontos. Publique a cena inicial quando quiser reunir os jogadores."}
 					</DialogDescription>
 				</DialogHeader>
 				<div className="min-w-0 rounded-lg border border-border/70 bg-card p-3">
