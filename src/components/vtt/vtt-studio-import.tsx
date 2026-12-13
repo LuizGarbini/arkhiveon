@@ -23,6 +23,7 @@ import {
 } from "@/components/vtt/vtt-map-dropzone";
 import { objectArt } from "@/components/vtt-v2/studio-assets";
 import type { VTTLightSource } from "@/lib/vtt/light-zones";
+import { SCENE_FOLDER_NAME_MAX } from "@/lib/vtt/scene-folders";
 import {
 	readStudioDraft,
 	removeStudioDraft,
@@ -115,6 +116,7 @@ export function VTTStudioImport({
 	const [state, setState] = useState<LoadState>({ status: "loading" });
 	const [name, setName] = useState("");
 	const [busy, setBusy] = useState(false);
+	const [progress, setProgress] = useState<string>();
 	const [visibilityConfirmed, setVisibilityConfirmed] = useState(false);
 	const [visibilityByScene, setVisibilityByScene] = useState<
 		Partial<Record<string, StudioSceneVisibility>>
@@ -268,11 +270,21 @@ export function VTTStudioImport({
 				? [root, ...destinations]
 				: [...destinations, root];
 			// One folder per imported copy, with the same stable ID on every retry.
-			const folder = root.adventure
-				? { id: root.id, name: root.adventure }
-				: undefined;
+			const folder =
+				root.adventure || destinations.length
+					? {
+							id: root.id,
+							name:
+								root.adventure ||
+								root.name.trim().slice(0, SCENE_FOLDER_NAME_MAX) ||
+								"Cenas do Map Studio",
+						}
+					: undefined;
 			let folderReady = false;
-			for (const original of scenes) {
+			for (const [index, original] of scenes.entries()) {
+				const sceneName = root.id === original.id ? name.trim() : original.name;
+				if (destinations.length)
+					setProgress(`Cena ${index + 1} de ${scenes.length} · ${sceneName}`);
 				let draft = original;
 				if (!draft.uploaded) {
 					uploadingId.current = draft.id;
@@ -296,14 +308,12 @@ export function VTTStudioImport({
 					await onCreateFolder(folder);
 					folderReady = true;
 				}
-				await create(
-					draft,
-					root.id === draft.id ? name : draft.name,
-					createScene,
-					folder?.id,
-				);
+				await create(draft, sceneName, createScene, folder?.id);
 			}
-			if (root.passages?.length) await onLinkScenes?.(root.id, root.passages);
+			if (root.passages?.length) {
+				setProgress("Gravando passagens…");
+				await onLinkScenes?.(root.id, root.passages);
+			}
 			const guide = onSaveGuide && includeGuide ? root.guide : undefined;
 			if (onSaveGuide && guide) {
 				try {
@@ -350,6 +360,7 @@ export function VTTStudioImport({
 		} finally {
 			uploadingId.current = undefined;
 			inFlight.current = false;
+			setProgress(undefined);
 			setBusy(false);
 		}
 	}
@@ -396,7 +407,7 @@ export function VTTStudioImport({
 						{adventure
 							? "As cenas entram como rascunhos na pasta da aventura. Depois da importação, você escolhe quando exibir a cena inicial."
 							: linked?.length
-								? "As cenas entram como rascunhos. As passagens serão criadas nos pontos marcados no Studio."
+								? "As cenas entram como rascunhos na mesma pasta. As passagens serão criadas nos pontos marcados no Studio."
 								: "A cena entra na campanha como rascunho. Você pode publicá-la quando for começar a sessão."}
 					</DialogDescription>
 				</DialogHeader>
@@ -605,6 +616,11 @@ export function VTTStudioImport({
 									</span>
 								</span>
 							</label>
+						)}
+						{progress && (
+							<output className="block text-sm text-muted-foreground tabular-nums">
+								{progress}
+							</output>
 						)}
 						{message && (
 							<p role="alert" className="text-sm text-destructive">

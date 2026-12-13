@@ -129,6 +129,7 @@ export function createCanalDistrict(
 			doors.push({
 				id: [interiorId, "entrar"].join("-"),
 				label: `Entrar: ${name}`,
+				playerVisible: true,
 				point,
 				target: { mapId: interiorId },
 			});
@@ -142,6 +143,7 @@ export function createCanalDistrict(
 					{
 						id: [interiorId, "sair"].join("-"),
 						label: "Voltar ao bairro",
+						playerVisible: true,
 						point: draft.token,
 						target: { mapId: id },
 					},

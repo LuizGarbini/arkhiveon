@@ -613,7 +613,13 @@ it("publica um bairro com todos os interiores e as entradas de ida e volta", asy
 		height: 480,
 		toBlob: (save: (image: Blob) => void) => save(new Blob(["map"])),
 	} as HTMLCanvasElement);
-	const { map, interiors } = createCanalDistrict(8, 249, "bairro", "drizzle");
+	const { map, interiors } = createCanalDistrict(
+		8,
+		249,
+		"bairro",
+		"drizzle",
+		"meander",
+	);
 	const home = interiors.find(({ name }) => name === "Casa da Ponte Velha");
 	const window =
 		home && Object.keys(home.tiles).find((key) => home.tiles[key] === "window");
@@ -625,6 +631,9 @@ it("publica um bairro com todos os interiores e as entradas de ida e volta", asy
 		interiors.map(({ name }) => name),
 	);
 	expect(saved.ambiencePreset).toBe("rain");
+	expect(
+		new Set(saved.water?.map(([left]: number[]) => left)).size,
+	).toBeGreaterThan(3);
 	const house = saved.linked.find(
 		({ name }: { name: string }) => name === "Casa da Ponte Velha",
 	);
@@ -672,6 +681,7 @@ it("publica um bairro com todos os interiores e as entradas de ida e volta", asy
 			expect.objectContaining({
 				scene_id: saved.id,
 				destination_scene_id: saved.linked[index].id,
+				player_visible: true,
 				x_ratio: entry?.point.x,
 				y_ratio: entry?.point.y,
 			}),
@@ -680,6 +690,7 @@ it("publica um bairro com todos os interiores e as entradas de ida e volta", asy
 			expect.objectContaining({
 				scene_id: saved.linked[index].id,
 				destination_scene_id: saved.id,
+				player_visible: true,
 				x_ratio: exit?.point.x,
 				y_ratio: exit?.point.y,
 			}),

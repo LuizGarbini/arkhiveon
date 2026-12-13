@@ -240,6 +240,7 @@ describe("importação da cena do Studio", () => {
 				id: "door",
 				scene_id: root.id,
 				destination_scene_id: linked.id,
+				folderId: root.id,
 				label: "Entrar",
 				x_ratio: 0.25,
 				y_ratio: 0.5,
@@ -253,12 +254,13 @@ describe("importação da cena do Studio", () => {
 			.mockResolvedValue(undefined);
 		const close = vi.fn();
 		const ready = vi.fn();
+		const folder = vi.fn();
 		render(
 			<VTTStudioImport
 				draftId={root.id}
 				campaignId="campaign"
 				onCreate={create}
-				onCreateFolder={vi.fn()}
+				onCreateFolder={folder}
 				onCreateLinked={create}
 				onLinkScenes={links}
 				onAdventureReady={ready}
@@ -293,6 +295,7 @@ describe("importação da cena do Studio", () => {
 			2,
 			expect.objectContaining({
 				id: root.id,
+				folderId: root.id,
 				isActive: false,
 				fogEnabled: true,
 				fogExploration: true,
@@ -316,6 +319,12 @@ describe("importação da cena do Studio", () => {
 		fireEvent.click(screen.getByRole("button", { name: "Criar cenas" }));
 		await waitFor(() => expect(close).toHaveBeenCalledOnce());
 		expect(fixture.upload).toHaveBeenCalledTimes(2);
+		expect(folder).toHaveBeenCalledTimes(2);
+		for (const call of folder.mock.calls)
+			expect(call).toEqual([{ id: root.id, name: root.name }]);
+		expect(folder.mock.invocationCallOrder[0]).toBeLessThan(
+			create.mock.invocationCallOrder[0],
+		);
 		expect(links).toHaveBeenNthCalledWith(1, root.id, passages);
 		expect(links).toHaveBeenNthCalledWith(2, root.id, passages);
 		expect(create.mock.calls.slice(2)).toEqual(create.mock.calls.slice(0, 2));
