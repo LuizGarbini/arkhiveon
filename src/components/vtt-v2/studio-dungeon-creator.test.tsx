@@ -26,7 +26,12 @@ vi.mock("@/lib/vtt/ambience-audio", async (importOriginal) => ({
 }));
 const focusRegion = vi.hoisted(() => vi.fn());
 const prepare = vi.hoisted(() =>
-	vi.fn<(map: StudioMap) => Promise<StudioTableScene>>(),
+	vi.fn<
+		(
+			map: StudioMap,
+			options?: { includePlan?: boolean; signal?: AbortSignal },
+		) => Promise<StudioTableScene>
+	>(),
 );
 vi.mock("./map-canvas", () => ({ MapThumbnail: () => null }));
 vi.mock("./studio-map-table", () => ({ prepareStudioMapTable: prepare }));
@@ -285,6 +290,8 @@ it("carrega a prévia 3D sob demanda e descarta a resposta atrasada do outro and
 	await waitFor(() => expect(pending).toHaveLength(1));
 	fireEvent.click(screen.getByRole("button", { name: "Ossuário" }));
 	await waitFor(() => expect(pending).toHaveLength(2));
+	expect(prepare.mock.calls[0][1]?.signal?.aborted).toBe(true);
+	expect(prepare.mock.calls[1][1]?.signal?.aborted).toBe(false);
 	await act(async () => pending[1].finish());
 	expect(screen.getByText("3D de Ossuário inferior")).toBeTruthy();
 	fireEvent.click(screen.getByRole("button", { name: "Enquadrar local" }));

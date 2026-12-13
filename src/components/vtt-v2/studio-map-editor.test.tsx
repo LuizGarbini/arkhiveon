@@ -13,7 +13,12 @@ import type { StudioMap } from "./studio-model";
 import type { StudioTableScene } from "./studio-table-model";
 
 const preparePreview = vi.hoisted(() =>
-	vi.fn<(map: StudioMap) => Promise<StudioTableScene>>(),
+	vi.fn<
+		(
+			map: StudioMap,
+			options?: { includePlan?: boolean; signal?: AbortSignal },
+		) => Promise<StudioTableScene>
+	>(),
 );
 const store = vi.hoisted(() => ({
 	save: vi.fn(async (_maps: StudioMap[], _removed?: readonly string[]) => {}),
@@ -109,7 +114,10 @@ it("pré-visualiza a edição em 3D e volta a posicionar objetos com a rotação
 	fireEvent.click(screen.getByRole("button", { name: "Prévia 3D" }));
 	const dialog = await screen.findByRole("dialog", { name: "Prévia 3D" });
 	expect(await screen.findByText(`Cena 3D de ${edited.name}`)).toBeTruthy();
-	expect(preparePreview).toHaveBeenCalledExactlyOnceWith(edited);
+	expect(preparePreview).toHaveBeenCalledExactlyOnceWith(edited, {
+		includePlan: false,
+		signal: expect.any(AbortSignal),
+	});
 	fireEvent.keyDown(dialog, { key: "z", ctrlKey: true });
 	expect(store.save).toHaveBeenCalledTimes(1);
 	fireEvent.keyDown(dialog, { key: "Escape" });

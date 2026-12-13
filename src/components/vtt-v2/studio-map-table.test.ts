@@ -87,6 +87,7 @@ it("preserva as artes públicas na planta e alinha paredes, tochas e móveis no 
 	expect(renderStaticMap).toHaveBeenNthCalledWith(
 		1,
 		expect.objectContaining({ props: map.props }),
+		{ signal: undefined },
 	);
 	expect(renderStaticMap).toHaveBeenNthCalledWith(
 		2,
@@ -161,6 +162,7 @@ it("separa os efeitos 3D públicos da imagem usada no tabuleiro", async () => {
 	expect(renderStaticMap).toHaveBeenNthCalledWith(
 		1,
 		expect.objectContaining({ effects: map.effects }),
+		{ signal: undefined },
 	);
 	expect(renderStaticMap).toHaveBeenNthCalledWith(
 		2,
@@ -242,4 +244,44 @@ it("projeta os dois acessos da cripta gerada no mesmo espaço das paredes e dos 
 			other?.doors?.[0].point,
 		);
 	}
+});
+
+it("renderiza e codifica só o piso para a prévia e interrompe um trabalho cancelado", async () => {
+	const bake = vi.mocked(renderStaticMap);
+	bake.mockClear();
+	const map = createDungeonDraft("house", 8, 253);
+	const encode = vi.fn(() => "piso");
+	const canvas = {
+		width: 2048,
+		height: 1536,
+		toDataURL: encode,
+	} as unknown as HTMLCanvasElement;
+	const controller = new AbortController();
+	bake.mockResolvedValueOnce(canvas);
+	const table = await prepareStudioMapTable(map, {
+		includePlan: false,
+		signal: controller.signal,
+	});
+	expect(bake).toHaveBeenCalledExactlyOnceWith(
+		expect.objectContaining({ grid: false }),
+		{ transparentBackground: true, signal: controller.signal },
+	);
+	expect(table.image).toBe("piso");
+	expect(table.planImage).toBeUndefined();
+	expect(table.width).toBe(2048);
+	expect(table.furniture?.length).toBeGreaterThan(0);
+	expect(encode).toHaveBeenCalledExactlyOnceWith("image/webp", 0.93);
+
+	const interrupted = new AbortController();
+	bake.mockImplementationOnce(async () => {
+		interrupted.abort();
+		return canvas;
+	});
+	await expect(
+		prepareStudioMapTable(map, {
+			includePlan: false,
+			signal: interrupted.signal,
+		}),
+	).rejects.toMatchObject({ name: "AbortError" });
+	expect(encode).toHaveBeenCalledTimes(1);
 });

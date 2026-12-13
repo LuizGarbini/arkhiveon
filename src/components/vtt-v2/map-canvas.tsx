@@ -383,13 +383,22 @@ export function MapThumbnail({
 
 export async function renderStaticMap(
 	map: StudioMap,
-	{ transparentBackground = false }: { transparentBackground?: boolean } = {},
+	{
+		transparentBackground = false,
+		signal,
+	}: { transparentBackground?: boolean; signal?: AbortSignal } = {},
 ) {
+	signal?.throwIfAborted();
+	const publicProps = map.props.filter(
+		(prop) =>
+			prop.audience === "everyone" && prop.visible && map.layers[prop.layer],
+	);
 	const [background, images, textures] = await Promise.all([
 		map.background ? loadImage(map.background) : null,
-		loadObjectImages(objectIds(map.props)),
+		loadObjectImages(objectIds(publicProps)),
 		loadImage(textureUrl),
 	]);
+	signal?.throwIfAborted();
 	const canvas = document.createElement("canvas");
 	const ratio = map.aspectRatio ?? map.width / map.height;
 	const sourceWidth =
@@ -423,7 +432,7 @@ export async function renderStaticMap(
 	);
 	const publicMap = {
 		...map,
-		props: map.props.filter((prop) => prop.audience === "everyone"),
+		props: publicProps,
 	};
 	const props = (layer: Layer) =>
 		drawProps(ctx, publicMap, images, layer, width, height, false, null);

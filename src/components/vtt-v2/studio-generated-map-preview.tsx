@@ -36,18 +36,17 @@ export default function StudioGeneratedMapPreview({
 	}>();
 
 	useEffect(() => {
-		let cancelled = false;
-		void prepareStudioMapTable(map).then(
+		const controller = new AbortController();
+		const { signal } = controller;
+		void prepareStudioMapTable(map, { includePlan: false, signal }).then(
 			(scene) => {
-				if (!cancelled) setResult({ map, cameraScope, scene });
+				if (!signal.aborted) setResult({ map, cameraScope, scene });
 			},
 			() => {
-				if (!cancelled) setResult({ map, cameraScope, scene: null });
+				if (!signal.aborted) setResult({ map, cameraScope, scene: null });
 			},
 		);
-		return () => {
-			cancelled = true;
-		};
+		return () => controller.abort();
 	}, [map, cameraScope]);
 
 	if (

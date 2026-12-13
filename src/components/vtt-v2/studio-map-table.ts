@@ -24,7 +24,12 @@ import type { StudioTableScene } from "./studio-table-model";
 
 export async function prepareStudioMapTable(
 	map: StudioMap,
+	{
+		includePlan = true,
+		signal,
+	}: { includePlan?: boolean; signal?: AbortSignal } = {},
 ): Promise<StudioTableScene> {
+	signal?.throwIfAborted();
 	const furnishings = studioFurnitureItems(map);
 	const furnitureIds = new Set(furnishings.map(({ id }) => id));
 	const retainedArt = map.props.filter(({ id }) => !furnitureIds.has(id));
@@ -35,11 +40,17 @@ export async function prepareStudioMapTable(
 	const tiles = studioMapFloorTiles(map.tiles);
 	const hasWindows = Object.values(map.tiles).includes("window");
 	const transparentBackground = hasStudioInteriorFootprint(map);
-	const [plan, bare] = await Promise.all([
-		renderStaticMap({
-			...source,
-			tiles: hasWindows ? studioMapFloorTiles(map.tiles, true) : tiles,
-		}),
+	const plan = includePlan
+		? renderStaticMap(
+				{
+					...source,
+					tiles: hasWindows ? studioMapFloorTiles(map.tiles, true) : tiles,
+				},
+				{ signal },
+			)
+		: null;
+	const bare =
+		!plan ||
 		furnishings.length ||
 		lanterns.length ||
 		surfaces.ids.size ||
@@ -55,11 +66,14 @@ export async function prepareStudioMapTable(
 								!lanternSet.has(effect) && !surfaces.ids.has(effect.id),
 						),
 					},
-					{ transparentBackground },
+					signal
+						? { transparentBackground, signal }
+						: { transparentBackground },
 				)
-			: null,
-	]);
-	const { width, height } = plan;
+			: plan;
+	const [floorCanvas, planCanvas] = await Promise.all([bare, plan]);
+	signal?.throwIfAborted();
+	const { width, height } = floorCanvas;
 	const cell = width / map.width;
 	const walls = studioMapWalls(map, width, height).map((wall, index) => ({
 		...wall,
@@ -73,7 +87,11 @@ export async function prepareStudioMapTable(
 			sceneId: map.id,
 		}),
 	);
-	const planImage = plan.toDataURL("image/webp", 0.93);
+	const image = floorCanvas.toDataURL("image/webp", 0.93);
+	const planImage =
+		planCanvas === floorCanvas
+			? image
+			: planCanvas?.toDataURL("image/webp", 0.93);
 	const clue = studioGeneratedClue(map);
 	const preparedEnemies = studioGeneratedEnemies(map).map(
 		({ id, name, point, figure, hp, combat }) => ({
@@ -113,7 +131,7 @@ export async function prepareStudioMapTable(
 		})),
 		rockWalls: hasStudioRockWalls(map),
 		cryptFloor: studioCryptFloor(map, retainedArt),
-		image: bare?.toDataURL("image/webp", 0.93) ?? planImage,
+		image,
 		planImage,
 		width,
 		height,
