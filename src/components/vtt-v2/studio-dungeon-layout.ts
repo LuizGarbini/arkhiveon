@@ -116,7 +116,14 @@ function sketchNeighbors(a: Cell, b: Cell) {
 	return Math.abs(a.col - b.col) + Math.abs(a.row - b.row) === 1;
 }
 
-export function dungeonSketchLayout(cells: readonly number[]) {
+export function sketchPassageKey(a: number, b: number) {
+	return Math.min(a, b) * DUNGEON_SKETCH_SIDE ** 2 + Math.max(a, b);
+}
+
+export function dungeonSketchLayout(
+	cells: readonly number[],
+	closed: readonly number[] = [],
+) {
 	if (
 		cells.length < 1 ||
 		cells.length > DUNGEON_SKETCH_MAX_ROOMS ||
@@ -130,18 +137,25 @@ export function dungeonSketchLayout(cells: readonly number[]) {
 
 	const slots = cells.map(dungeonSketchCell);
 	const connections: Connection[] = [];
+	const essential: Connection[] = [];
+	const blocked = new Set(closed);
 	const seen = new Set([0]);
 	const queue = [0];
 	for (const here of queue) {
 		for (const [next, slot] of slots.entries()) {
-			if (!sketchNeighbors(slots[here], slot)) continue;
+			if (
+				!sketchNeighbors(slots[here], slot) ||
+				blocked.has(sketchPassageKey(cells[here], cells[next]))
+			)
+				continue;
 			if (here < next) connections.push([here, next]);
 			if (seen.has(next)) continue;
 			seen.add(next);
 			queue.push(next);
+			essential.push([Math.min(here, next), Math.max(here, next)]);
 		}
 	}
-	if (seen.size === slots.length) return { slots, connections };
+	if (seen.size === slots.length) return { slots, connections, essential };
 }
 
 export function farthestRoom(

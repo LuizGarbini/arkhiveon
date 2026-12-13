@@ -476,7 +476,7 @@ it("não publica a pista quando a pia está reservada ao mestre ou quando o cont
 it("usa as salas desenhadas, com a entrada marcada e quatro corredores no circuito", () => {
 	const sketch = [5, 1, 0, 4];
 	const plan = dungeonSketchLayout(sketch);
-	expect(plan).toEqual({
+	expect(plan).toMatchObject({
 		slots: [
 			{ col: 1, row: 1 },
 			{ col: 1, row: 0 },

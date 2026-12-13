@@ -473,3 +473,66 @@ it("desenha a cripta e o ossuário separadamente e recria os dois pelo código",
 	expect(restoredLinked?.[0].props).toEqual(lower.props);
 	expect(restoredLinked?.[0].entryPoint).toEqual(lower.entryPoint);
 });
+
+it("muda as passagens do ossuário sem isolar salas e restaura o percurso pelo código", async () => {
+	const onOpen = vi.fn<(map: StudioMap, related?: StudioMap[]) => void>();
+	const first = render(<DungeonCreator onOpen={onOpen} />);
+	const button = (name: string | RegExp) =>
+		screen.getByRole("button", { name });
+	fireEvent.click(
+		screen.getByRole("checkbox", { name: "Gerar ossuário no andar inferior" }),
+	);
+	fireEvent.click(button("Ossuário"));
+	fireEvent.click(button("Desenhar planta"));
+	for (const name of [
+		"Linha 1, coluna 1",
+		"Linha 1, coluna 2",
+		"Linha 2, coluna 2",
+		"Linha 2, coluna 1",
+	]) {
+		fireEvent.click(button(name));
+	}
+	const countDoors = (map: StudioMap | undefined) =>
+		Object.values(map?.tiles ?? {}).filter((tile) => tile === "door").length;
+	fireEvent.click(button("Abrir os dois andares"));
+	const [originalUpper, originalLinked] = onOpen.mock.lastCall ?? [];
+	expect(countDoors(originalLinked?.[0])).toBe(8);
+	fireEvent.click(screen.getByText("Passagens entre salas"));
+	fireEvent.click(button("Manter só as essenciais"));
+	expect(button("Manter só as essenciais").hasAttribute("disabled")).toBe(true);
+	expect(screen.getAllByText("Fechada")).toHaveLength(1);
+	fireEvent.click(button("Entrada · Sala 2"));
+	expect(
+		screen.getByText("Essa passagem é a única ligação para parte do mapa."),
+	).toBeTruthy();
+	fireEvent.click(button("Abrir todas"));
+	expect(screen.queryByText("Fechada")).toBeNull();
+	fireEvent.click(button("Entrada · Sala 2"));
+	expect(button("Entrada · Sala 2").getAttribute("aria-pressed")).toBe("false");
+	fireEvent.click(button("Abrir os dois andares"));
+	const [upper, linked] = onOpen.mock.lastCall ?? [];
+	const lower = linked?.[0];
+	expect(upper?.tiles).toEqual(originalUpper?.tiles);
+	expect(countDoors(lower)).toBe(6);
+	expect(lower?.roomLabels).toHaveLength(4);
+	fireEvent.click(screen.getByText("Código da planta"));
+	await act(async () => fireEvent.click(button("Copiar código")));
+	const fieldName = "Cole um código para recriar a planta";
+	const code = (screen.getByLabelText(fieldName) as HTMLInputElement).value;
+	expect(code).toMatch(/^Arkhiveon4\./);
+	first.unmount();
+
+	render(<DungeonCreator onOpen={onOpen} />);
+	fireEvent.click(screen.getByText("Código da planta"));
+	fireEvent.change(screen.getByLabelText(fieldName), {
+		target: { value: code },
+	});
+	fireEvent.click(button("Carregar planta"));
+	fireEvent.click(button("Ossuário"));
+	fireEvent.click(screen.getByText("Passagens entre salas"));
+	expect(button("Entrada · Sala 2").getAttribute("aria-pressed")).toBe("false");
+	fireEvent.click(button("Abrir os dois andares"));
+	const [restoredUpper, restoredLinked] = onOpen.mock.lastCall ?? [];
+	expect(restoredUpper?.tiles).toEqual(upper?.tiles);
+	expect(restoredLinked?.[0].tiles).toEqual(lower?.tiles);
+});

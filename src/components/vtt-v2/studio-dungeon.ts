@@ -112,6 +112,7 @@ export function createDungeonDraft(
 	withEncounter = false,
 	decorVariation = 0,
 	sketch?: readonly number[],
+	closedPassages?: readonly number[],
 ): StudioMap {
 	if (theme === "canal") return createCanalDraft(count, seed);
 	if (theme === "fort") return createFortDraft(count, seed);
@@ -126,6 +127,7 @@ export function createDungeonDraft(
 		seed,
 		layout,
 		sketch,
+		closedPassages,
 	);
 	return furnishDungeon(map, rooms, goal, seed, theme, {
 		withEncounter,
@@ -163,15 +165,27 @@ export function createCryptLevels(
 	[upperDecor, lowerDecor]: readonly [number, number] = [0, 0],
 	upperSketch?: readonly number[],
 	lowerSketch?: readonly number[],
+	[upperClosed, lowerClosed]: readonly [
+		upper?: readonly number[],
+		lower?: readonly number[],
+	] = [],
 ): [StudioMap, StudioMap] {
 	const lowerSeed = (seed + 0x9e3779b9) >>> 0;
-	const upper = createStoneDungeon("crypt", count, seed, layout, upperSketch);
+	const upper = createStoneDungeon(
+		"crypt",
+		count,
+		seed,
+		layout,
+		upperSketch,
+		upperClosed,
+	);
 	const lower = createStoneDungeon(
 		"crypt",
 		count,
 		lowerSeed,
 		layout,
 		lowerSketch,
+		lowerClosed,
 	);
 	const upperStair = cryptStair(upper.map, upper.deepRoom, 180);
 	const lowerStair = cryptStair(lower.map, lower.map.token, 0);
@@ -371,11 +385,12 @@ function createStoneDungeon(
 	seed: number,
 	layout: DungeonLayout,
 	sketch?: readonly number[],
+	closedPassages?: readonly number[],
 ) {
 	const random = harborRandom(seed);
 	const range = (limit: number) => Math.floor(random() * limit);
 	const { slots, connections } =
-		(sketch && dungeonSketchLayout(sketch)) ??
+		(sketch && dungeonSketchLayout(sketch, closedPassages)) ??
 		dungeonLayout(count, range, layout);
 	const startCol = Math.min(...slots.map(({ col }) => col));
 	const startRow = Math.min(...slots.map(({ row }) => row));

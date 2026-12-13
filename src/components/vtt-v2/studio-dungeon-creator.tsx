@@ -35,6 +35,7 @@ import {
 	type DungeonLayout,
 	dungeonSketchCell,
 	dungeonSketchLayout,
+	sketchPassageKey,
 } from "./studio-dungeon-layout";
 import { type StudioMap, validStudioEntry } from "./studio-model";
 import {
@@ -143,6 +144,10 @@ export function DungeonCreator({
 		ground?: readonly number[];
 		lower?: readonly number[];
 	}>({});
+	const [sketchClosures, setSketchClosures] = useState<{
+		ground?: readonly number[];
+		lower?: readonly number[];
+	}>({});
 	const [sketchFeedback, setSketchFeedback] = useState("");
 	const [choosingEntry, setChoosingEntry] = useState(false);
 	const [weather, setWeather] = useState<CanalWeather>("drizzle");
@@ -170,6 +175,14 @@ export function DungeonCreator({
 			? (sketchRooms.lower ?? emptySketch)
 			: undefined;
 	const sketch = floor === "lower" ? lowerSketch : groundSketch;
+	const groundClosed = groundSketch?.length ? sketchClosures.ground : undefined;
+	const lowerClosed = lowerSketch?.length ? sketchClosures.lower : undefined;
+	const closed =
+		(floor === "lower" ? lowerClosed : groundClosed) ?? emptySketch;
+	const openPlan = sketch && dungeonSketchLayout(sketch, closed);
+	const possiblePassages = sketch
+		? (dungeonSketchLayout(sketch)?.connections ?? [])
+		: [];
 	const groundReady = groundSketch === undefined || groundSketch.length >= 2;
 	const lowerReady = lowerSketch === undefined || lowerSketch.length >= 2;
 	const sketchReady = floor === "lower" ? lowerReady : groundReady;
@@ -204,6 +217,7 @@ export function DungeonCreator({
 						[groundDecor, lowerDecor],
 						groundReady ? groundSketch : undefined,
 						lowerReady ? lowerSketch : undefined,
+						[groundClosed, lowerClosed],
 					)
 				: [
 						theme === "canal"
@@ -216,6 +230,7 @@ export function DungeonCreator({
 									withEncounter,
 									groundDecor,
 									groundReady ? groundSketch : undefined,
+									groundClosed,
 								),
 					],
 		[
@@ -232,6 +247,8 @@ export function DungeonCreator({
 			groundReady,
 			lowerSketch,
 			lowerReady,
+			groundClosed,
+			lowerClosed,
 		],
 	);
 	const map = levels[floor === "lower" ? 1 : 0];
@@ -251,9 +268,20 @@ export function DungeonCreator({
 		sketch?.join(","),
 	].join(":");
 
-	function editSketch(rooms: readonly number[]) {
-		setSketchRooms((current) => ({ ...current, [floor]: rooms }));
+	function setClosedPassages(keys: readonly number[]) {
+		setSketchClosures((current) => ({
+			...current,
+			[floor]: keys.length ? keys : undefined,
+		}));
 		setSketchFeedback("");
+	}
+
+	function editSketch(rooms: readonly number[]) {
+		const keys = dungeonSketchLayout(rooms)?.connections.map(([a, b]) =>
+			sketchPassageKey(rooms[a], rooms[b]),
+		);
+		setClosedPassages(closed.filter((key) => keys?.includes(key)));
+		setSketchRooms((current) => ({ ...current, [floor]: rooms }));
 	}
 	function viewFloor(lower: boolean) {
 		setLowerPreview(lower);
@@ -279,7 +307,7 @@ export function DungeonCreator({
 			);
 			return;
 		}
-		if (next.length && !dungeonSketchLayout(next)) {
+		if (next.length && !dungeonSketchLayout(next, closed)) {
 			setSketchFeedback(
 				removing
 					? "Essa sala liga outras partes do mapa."
@@ -288,6 +316,32 @@ export function DungeonCreator({
 			return;
 		}
 		editSketch(next);
+	}
+
+	function toggleSketchPassage(key: number) {
+		if (!sketch) return;
+		const next = closed.includes(key)
+			? closed.filter((item) => item !== key)
+			: [...closed, key];
+		if (!dungeonSketchLayout(sketch, next)) {
+			setSketchFeedback("Essa passagem é a única ligação para parte do mapa.");
+			return;
+		}
+		setClosedPassages(next);
+	}
+
+	function keepEssentialPassages() {
+		if (!sketch || !openPlan) return;
+		const essential = new Set(
+			openPlan.essential.map(([a, b]) =>
+				sketchPassageKey(sketch[a], sketch[b]),
+			),
+		);
+		setClosedPassages(
+			possiblePassages
+				.map(([a, b]) => sketchPassageKey(sketch[a], sketch[b]))
+				.filter((key) => !essential.has(key)),
+		);
 	}
 
 	function addVariation(change: (entry: Variation) => Variation) {
@@ -327,6 +381,10 @@ export function DungeonCreator({
 			lower: saved.lowerSketch !== undefined,
 		});
 		setSketchRooms({ ground: saved.sketch, lower: saved.lowerSketch });
+		setSketchClosures({
+			ground: saved.closedPassages,
+			lower: saved.lowerClosedPassages,
+		});
 		setChoosingEntry(false);
 		setSketchFeedback("");
 		setWeather(saved.weather);
@@ -357,6 +415,8 @@ export function DungeonCreator({
 			layout,
 			sketch: groundSketch,
 			lowerSketch,
+			closedPassages: groundClosed,
+			lowerClosedPassages: lowerClosed,
 			weather,
 			seed,
 			includeInteriors,
@@ -414,6 +474,7 @@ export function DungeonCreator({
 			[groundDecor, lowerDecor],
 			groundSketch,
 			lowerSketch,
+			[groundClosed, lowerClosed],
 		);
 		onOpen(
 			finishGeneratedMap(upper, sceneLights.ground, sceneAmbiences.ground),
@@ -600,7 +661,8 @@ export function DungeonCreator({
 					<div className="grid w-full max-w-56 grid-cols-4 gap-1">
 						{sketchCells.map((cell) => {
 							const { col, row } = dungeonSketchCell(cell);
-							const marked = sketch.includes(cell);
+							const roomIndex = sketch.indexOf(cell);
+							const marked = roomIndex !== -1;
 							const entry = cell === sketch[0];
 							const canAdd =
 								!marked &&
@@ -609,11 +671,15 @@ export function DungeonCreator({
 							const joinsRight =
 								marked &&
 								col < DUNGEON_SKETCH_SIDE - 1 &&
-								sketch.includes(cell + 1);
+								sketch.includes(cell + 1) &&
+								!closed.includes(sketchPassageKey(cell, cell + 1));
 							const joinsBelow =
 								marked &&
 								row < DUNGEON_SKETCH_SIDE - 1 &&
-								sketch.includes(cell + DUNGEON_SKETCH_SIDE);
+								sketch.includes(cell + DUNGEON_SKETCH_SIDE) &&
+								!closed.includes(
+									sketchPassageKey(cell, cell + DUNGEON_SKETCH_SIDE),
+								);
 							return (
 								<Button
 									key={cell}
@@ -638,7 +704,7 @@ export function DungeonCreator({
 									disabled={choosingEntry && !marked}
 									onClick={() => toggleSketchRoom(cell)}
 								>
-									{entry ? "Entrada" : marked ? "Sala" : null}
+									{entry ? "Entrada" : marked ? `Sala ${roomIndex + 1}` : null}
 								</Button>
 							);
 						})}
@@ -676,6 +742,67 @@ export function DungeonCreator({
 							Limpar rascunho
 						</Button>
 					</div>
+					{possiblePassages.length > 0 && (
+						<details className="border-t border-border/70 pt-2">
+							<summary className="min-h-11 cursor-pointer content-center text-sm font-medium">
+								Passagens entre salas
+							</summary>
+							<div className="grid gap-2">
+								<p className="text-xs text-muted-foreground">
+									Feche passagens para criar desvios e liberar paredes para
+									mobília.
+								</p>
+								<div className="flex flex-wrap gap-2">
+									<Button
+										type="button"
+										size="touch"
+										variant="outline"
+										disabled={
+											openPlan?.connections.length ===
+											openPlan?.essential.length
+										}
+										onClick={keepEssentialPassages}
+									>
+										Manter só as essenciais
+									</Button>
+									{closed.length > 0 && (
+										<Button
+											type="button"
+											size="touch"
+											variant="ghost"
+											onClick={() => setClosedPassages([])}
+										>
+											Abrir todas
+										</Button>
+									)}
+								</div>
+								{possiblePassages.map(([a, b]) => {
+									const key = sketchPassageKey(sketch[a], sketch[b]);
+									const open = !closed.includes(key);
+									const first = a === 0 ? "Entrada" : `Sala ${a + 1}`;
+									return (
+										<Button
+											key={key}
+											type="button"
+											size="touch"
+											variant="outline"
+											className="min-w-0 justify-between gap-2"
+											aria-pressed={open}
+											aria-label={`${first} · Sala ${b + 1}`}
+											onClick={() => toggleSketchPassage(key)}
+										>
+											<span>
+												{first} · Sala {b + 1}
+											</span>
+											<span className="text-muted-foreground">
+												{open ? "Aberta" : "Fechada"}
+											</span>
+										</Button>
+									);
+								})}
+							</div>
+						</details>
+					)}
 				</fieldset>
 			)}
 			{theme === "canal" && (
