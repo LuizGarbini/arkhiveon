@@ -103,6 +103,7 @@ function PassageBoard({
 }
 
 beforeEach(() => {
+	useVTTStore.getState().setIsGM(true);
 	useVTTStore.getState().setScenes([exterior, interior]);
 	useVTTStore.getState().setActiveSceneId(exterior.id);
 	api.arrivals.mockResolvedValue({ data: [], error: null });
@@ -127,6 +128,7 @@ afterEach(() => {
 	cleanup();
 	useVTTStore.getState().setSelectedTokenIds([]);
 	useVTTStore.getState().setTokens([]);
+	useVTTStore.getState().setIsGM(false);
 	useVTTStore.setState({ activePings: [] });
 	vi.clearAllMocks();
 });
@@ -438,6 +440,94 @@ it.each([true, false])(
 		expect(activate).not.toHaveBeenCalled();
 	},
 );
+
+it("mantém os pedidos após os pings e conserva o mais recente de cada jogador", async () => {
+	const focus = vi.fn();
+	render(<PassageBoard activate={vi.fn()} focus={focus} />);
+	const store = useVTTStore.getState();
+	const now = Date.now();
+	act(() => {
+		const add = (userId: string, x: number, time: number) => {
+			const ping = store.addPing(
+				{
+					x,
+					y: 520,
+					userId,
+					userName: userId,
+					color: "#ffffff",
+					timestamp: time,
+					kind: "passage",
+				},
+				time,
+			);
+			expect(ping).not.toBeNull();
+			if (ping) store.removePing(ping.id);
+		};
+		add("Batedora", 505, now);
+		add("Maga", 510, now + 200);
+		add("Batedora", 515, now + 400);
+	});
+	expect(useVTTStore.getState().activePings).toHaveLength(0);
+	await screen.findByRole("button", { name: "Entrar na taverna 500,520" });
+	fireEvent.click(
+		screen.getByRole("button", { name: "Revisar pedido de passagem (2)" }),
+	);
+	expect(await screen.findByText("Pedido de Maga")).toBeTruthy();
+	expect(focus).toHaveBeenCalledExactlyOnceWith(
+		expect.objectContaining({ x: 510 }),
+	);
+	expect(useVTTStore.getState().passageRequests.map(({ x }) => x)).toEqual([
+		515,
+	]);
+
+	act(() => store.setActiveSceneId(interior.id));
+	expect(useVTTStore.getState().passageRequests).toHaveLength(0);
+});
+
+it("permite tentar novamente após uma falha ao verificar a passagem", async () => {
+	const activate = vi.fn();
+	const focus = vi.fn();
+	const passage = {
+		id: "entrada-retry",
+		scene_id: exterior.id,
+		destination_scene_id: interior.id,
+		label: "Escada",
+		x_ratio: 0.25,
+		y_ratio: 0.52,
+		player_visible: true,
+	};
+	api.review
+		.mockResolvedValueOnce({ data: null, error: new Error("offline") })
+		.mockResolvedValueOnce({ data: passage, error: null });
+	render(<PassageBoard activate={activate} focus={focus} />);
+	await screen.findByRole("button", { name: "Entrar na taverna 500,520" });
+	act(() => {
+		useVTTStore.getState().addPing({
+			x: 500,
+			y: 520,
+			userId: "player-retry",
+			userName: "Batedora",
+			color: "#ffffff",
+			timestamp: Date.now(),
+			kind: "passage",
+			passageId: passage.id,
+		});
+	});
+	fireEvent.click(
+		screen.getByRole("button", { name: "Revisar pedido de passagem" }),
+	);
+	expect((await screen.findByRole("alert")).textContent).toContain(
+		"continua pendente",
+	);
+	expect(useVTTStore.getState().passageRequests).toHaveLength(1);
+	fireEvent.click(screen.getByRole("button", { name: "Close" }));
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Revisar pedido de passagem" }),
+	);
+	expect(await screen.findByRole("dialog", { name: "Escada" })).toBeTruthy();
+	expect(useVTTStore.getState().passageRequests).toHaveLength(0);
+	expect(activate).not.toHaveBeenCalled();
+});
 
 it("salva a entrada em coordenadas proporcionais ao mapa", async () => {
 	api.insert.mockImplementation((fields) => ({

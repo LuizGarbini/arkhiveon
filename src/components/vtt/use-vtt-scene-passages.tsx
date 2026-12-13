@@ -27,6 +27,7 @@ import {
 import type { StudioDiscoveryMarker } from "@/components/vtt-v2/studio-discovery";
 import type { Database } from "@/lib/database.types";
 import { getSupabase } from "@/lib/supabase";
+import type { ActivePing } from "@/lib/vtt/ping-queue";
 import type { VTTScene } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import type { WallPoint } from "@/lib/vtt/walls";
@@ -37,6 +38,7 @@ import {
 	VTTPassageArrival,
 } from "./vtt-passage-arrival";
 
+const NO_PASSAGE_REQUESTS: readonly ActivePing[] = [];
 const NO_MARKERS: readonly StudioDiscoveryMarker[] = [];
 
 function searchKey(value: string) {
@@ -48,7 +50,7 @@ type Panel =
 	| { kind: "list" }
 	| { kind: "create"; point: WallPoint }
 	| { kind: "edit"; passage: Passage }
-	| { kind: "visit"; passage: Passage }
+	| { kind: "visit"; passage: Passage; requestedBy?: string }
 	| { kind: "remove"; passage: Passage };
 
 export function useVTTScenePassages(
@@ -61,11 +63,12 @@ export function useVTTScenePassages(
 	const tokens = useVTTStore((state) => state.tokens);
 	const selected = useVTTStore((state) => state.selectedTokenIds);
 	const enabled = Boolean(activate);
-	const passageRequest = useVTTStore((state) =>
+	const passageRequests = useVTTStore((state) =>
 		enabled && state.activeSceneId === scene.id
-			? state.activePings.find(({ kind }) => kind === "passage")
-			: undefined,
+			? state.passageRequests
+			: NO_PASSAGE_REQUESTS,
 	);
+	const [passageRequest] = passageRequests;
 	const destinations = useMemo(
 		() =>
 			scenes.filter(
@@ -284,8 +287,10 @@ export function useVTTScenePassages(
 					.eq("scene_id", scene.id)
 					.eq("id", passageId)
 					.maybeSingle();
+				const state = useVTTStore.getState();
+				if (!state.passageRequests.includes(passageRequest)) return;
 				if (error) throw error;
-				if (useVTTStore.getState().activeSceneId !== scene.id) return;
+				state.acknowledgePassageRequest(passageRequest);
 				if (!passage?.player_visible) {
 					setError(
 						"A passagem solicitada não está mais disponível para os jogadores.",
@@ -296,8 +301,12 @@ export function useVTTScenePassages(
 					x: passage.x_ratio * width,
 					y: passage.y_ratio * height,
 				});
-				setPanel({ kind: "visit", passage });
-			}, "Não foi possível verificar a passagem solicitada.");
+				setPanel({
+					kind: "visit",
+					passage,
+					requestedBy: passageRequest.userName,
+				});
+			}, "Falha ao verificar a passagem. O pedido continua pendente.");
 			return;
 		}
 		focusPoint?.(passageRequest);
@@ -311,8 +320,17 @@ export function useVTTScenePassages(
 				!best || distance(passage) < distance(best) ? passage : best,
 			undefined,
 		);
-		if (nearest && distance(nearest) <= scene.gridSize)
-			open({ kind: "visit", passage: nearest });
+		useVTTStore.getState().acknowledgePassageRequest(passageRequest);
+		if (nearest && distance(nearest) <= scene.gridSize) {
+			open({
+				kind: "visit",
+				passage: nearest,
+				requestedBy: passageRequest.userName,
+			});
+		} else {
+			open({ kind: "list" });
+			setError("Não foi possível identificar a passagem neste ponto.");
+		}
 	}
 
 	const choice =
@@ -355,9 +373,17 @@ export function useVTTScenePassages(
 						size="touch"
 						className="bg-card"
 						title={passageRequest.userName}
+						aria-label={
+							passageRequests.length > 1
+								? `Revisar pedido de passagem (${passageRequests.length})`
+								: undefined
+						}
 						onClick={reviewPassageRequest}
 					>
 						Revisar pedido de passagem
+						{passageRequests.length > 1 && (
+							<span className="tabular-nums">({passageRequests.length})</span>
+						)}
 					</Button>
 				)}
 			</div>
@@ -393,10 +419,19 @@ export function useVTTScenePassages(
 												: "A cena de destino está indisponível."
 											: "Marque portas, escadas ou outras entradas que levam a uma cena."}
 						</DialogDescription>
+						{panel.kind === "visit" && panel.requestedBy && (
+							<p className="break-words text-muted-foreground text-sm">
+								Pedido de {panel.requestedBy}
+							</p>
+						)}
 					</DialogHeader>
 					{panel.kind === "list" && (
 						<div className="space-y-3">
-							{loadError ? (
+							{busy ? (
+								<output className="text-muted-foreground text-sm">
+									Verificando a passagem…
+								</output>
+							) : loadError ? (
 								<div className="space-y-2">
 									<p role="alert" className="text-sm text-destructive">
 										Não foi possível carregar as passagens.

@@ -23,6 +23,7 @@ import {
 	initialPingAdmission,
 	type PingAdmission,
 } from "./ping-queue";
+
 import { rulerMeasurementForTool } from "./ruler-gesture";
 import { createFolder, deleteFolder } from "./scene-folders";
 import { withSceneGridDefaults } from "./scene-settings";
@@ -198,6 +199,7 @@ interface VTTState {
 	// Overlays & Ephemeral Events
 	activeMeasurement: VTTRulerMeasurement | null;
 	activePings: ActivePing[];
+	passageRequests: ActivePing[];
 	areaImpact: (AreaImpact & { startedAt: number }) | null;
 	attackFeedback: StudioAttackFeedback | null;
 	showAttackFeedback: (
@@ -346,6 +348,7 @@ interface VTTState {
 	setPingPickerHover: (hover: PingKind | null) => void;
 	closePingPicker: () => void;
 	removePing: (id: string) => void;
+	acknowledgePassageRequest: (request: ActivePing) => void;
 
 	setShowGridSettings: (show: boolean) => void;
 	setGridMoreOpen: (open: boolean) => void;
@@ -445,6 +448,8 @@ function applyTokenUpdate(
 	return next;
 }
 
+const MAX_PASSAGE_REQUESTS = 12;
+
 const emptySceneContents = () => ({
 	passageArrival: null,
 	selectedTokenIds: [],
@@ -461,6 +466,7 @@ const emptySceneContents = () => ({
 	draggedTokenIds: [] as string[],
 	activeMeasurement: null,
 	activePings: [],
+	passageRequests: [],
 	pingAdmission: initialPingAdmission(),
 	areaImpact: null,
 	attackFeedback: null,
@@ -537,6 +543,7 @@ export const useVTTStore = create<VTTState>((set, get) => ({
 
 	activeMeasurement: null,
 	activePings: [],
+	passageRequests: [],
 	pingKind: DEFAULT_PING_KIND,
 	pingWheel: null,
 	pingPicker: null,
@@ -1163,8 +1170,19 @@ export const useVTTStore = create<VTTState>((set, get) => ({
 			) {
 				return state;
 			}
+			const request = result.ping;
 			return {
 				activePings: result.state.pings,
+				...(request?.kind === "passage" && state.isGM && state.activeSceneId
+					? {
+							passageRequests: [
+								...state.passageRequests.filter(
+									({ userId }) => userId !== request.userId,
+								),
+								request,
+							].slice(-MAX_PASSAGE_REQUESTS),
+						}
+					: {}),
 				pingAdmission: {
 					lastAcceptedAt: result.state.lastAcceptedAt,
 					seq: result.state.seq,
@@ -1180,6 +1198,17 @@ export const useVTTStore = create<VTTState>((set, get) => ({
 				activePings: state.activePings.filter((ping) => ping.id !== id),
 			};
 		}),
+
+	acknowledgePassageRequest: (request) =>
+		set((state) =>
+			state.passageRequests.includes(request)
+				? {
+						passageRequests: state.passageRequests.filter(
+							(entry) => entry !== request,
+						),
+					}
+				: state,
+		),
 
 	setGridMoreOpen: (open) => set({ gridMoreOpen: open }),
 	setShowGridSettings: (show) =>
@@ -1236,6 +1265,9 @@ export const useVTTStore = create<VTTState>((set, get) => ({
 	setIsGM: (isGM) =>
 		set((state) => ({
 			isGM,
+			...(!isGM && state.passageRequests.length > 0
+				? { passageRequests: [] }
+				: {}),
 			activeLayer:
 				!isGM && state.activeLayer === "gm" ? "token" : state.activeLayer,
 		})),
