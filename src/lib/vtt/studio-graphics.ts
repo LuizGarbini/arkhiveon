@@ -91,3 +91,54 @@ export function studioDrawingRatio(
 		Math.sqrt(profile.maxPixels / (width * height)),
 	);
 }
+
+const adaptiveScales = [1, 0.85, 0.7] as const;
+const slowFrameMs = 35;
+const maxFrameGapMs = 250;
+const fastFrameMs = 20;
+const slowFramesToReduce = 8;
+const fastFramesToRestore = 90;
+
+export function createStudioAdaptiveResolution() {
+	let tier = 0;
+	let previousFrame: number | undefined;
+	let slowFrames = 0;
+	let fastFrames = 0;
+
+	function pause() {
+		previousFrame = undefined;
+		slowFrames = 0;
+		fastFrames = 0;
+	}
+
+	return {
+		get scale() {
+			return adaptiveScales[tier];
+		},
+		pause,
+		reset() {
+			pause();
+			tier = 0;
+		},
+		sample(time: number) {
+			const duration = previousFrame === undefined ? 0 : time - previousFrame;
+			if (duration > maxFrameGapMs) pause();
+			previousFrame = time;
+			slowFrames =
+				duration > slowFrameMs && duration <= maxFrameGapMs
+					? slowFrames + 1
+					: 0;
+			fastFrames = duration > 0 && duration <= fastFrameMs ? fastFrames + 1 : 0;
+			const next =
+				slowFrames >= slowFramesToReduce
+					? Math.min(tier + 1, adaptiveScales.length - 1)
+					: fastFrames >= fastFramesToRestore
+						? Math.max(tier - 1, 0)
+						: tier;
+			if (tier === next) return false;
+			tier = next;
+			pause();
+			return true;
+		},
+	};
+}

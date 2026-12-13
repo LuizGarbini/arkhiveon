@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import {
+	createStudioAdaptiveResolution,
 	studioDrawingRatio,
 	studioGraphicsProfile,
 } from "@/lib/vtt/studio-graphics";
@@ -170,4 +171,53 @@ it("não pede quadros prematuros e deixa entrada do jogador interromper a espera
 	expect(pending.size).toBe(0);
 	frame(160);
 	expect(render.mock.calls).toEqual([[0], [48], [96]]);
+});
+
+it("reduz só sob movimento lento sustentado e recupera a resolução em etapas", () => {
+	const resolution = createStudioAdaptiveResolution();
+	let time = 0;
+	function play(frames: number, interval: number) {
+		for (let frame = 0; frame < frames; frame++) {
+			time += interval;
+			resolution.sample(time);
+		}
+	}
+
+	play(30, 33);
+	expect(resolution.scale).toBe(1);
+	play(7, 49);
+	expect(resolution.scale).toBe(1);
+	play(1, 49);
+	expect(resolution.scale).toBe(0.85);
+	play(9, 49);
+	expect(resolution.scale).toBe(0.7);
+	play(20, 49);
+	expect(resolution.scale).toBe(0.7);
+	play(89, 16);
+	expect(resolution.scale).toBe(0.7);
+	play(1, 16);
+	expect(resolution.scale).toBe(0.85);
+	play(91, 16);
+	expect(resolution.scale).toBe(1);
+});
+
+it("não confunde um intervalo longo entre animações com quadros lentos", () => {
+	const resolution = createStudioAdaptiveResolution();
+	for (let frame = 0; frame < 8; frame++) resolution.sample(frame * 45);
+	expect(resolution.sample(30_000)).toBe(false);
+	expect(resolution.sample(30_045)).toBe(false);
+	expect(resolution.scale).toBe(1);
+});
+
+it("ignora pausas e volta à resolução nominal ao trocar de perfil", () => {
+	const resolution = createStudioAdaptiveResolution();
+	for (let frame = 0; frame < 8; frame++) resolution.sample(frame * 45);
+	resolution.pause();
+	expect(resolution.sample(30_000)).toBe(false);
+	expect(resolution.scale).toBe(1);
+	for (let frame = 1; frame <= 8; frame++)
+		resolution.sample(30_000 + frame * 45);
+	expect(resolution.scale).toBe(0.85);
+	resolution.reset();
+	expect(resolution.scale).toBe(1);
 });

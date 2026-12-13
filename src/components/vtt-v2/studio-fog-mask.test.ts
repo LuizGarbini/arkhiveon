@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import * as THREE from "three";
+import { describe, expect, it, vi } from "vitest";
+import { mountStudioFog } from "./studio-fog";
 import {
 	studioFogTextureSize,
 	studioPaintedFogCoverage,
@@ -48,4 +50,57 @@ describe("máscara 3D da névoa", () => {
 		});
 		expect(studioFogTextureSize(960, 480)).toEqual({ width: 960, height: 480 });
 	});
+});
+
+it("redimensiona o render target sem redimensionar a máscara no espaço do mapa", () => {
+	const canvases: Array<{ width: number; height: number }> = [];
+	vi.stubGlobal("document", {
+		createElement: () => {
+			const canvas = { width: 0, height: 0, getContext: () => ({}) };
+			canvases.push(canvas);
+			return canvas;
+		},
+	});
+	const pixels = new THREE.Vector2(480, 840);
+	const renderer = {
+		extensions: { has: () => false },
+		getDrawingBufferSize: (target: THREE.Vector2) => target.copy(pixels),
+		setRenderTarget: vi.fn(),
+		render: vi.fn(),
+	};
+
+	try {
+		const camera = new THREE.OrthographicCamera();
+		const fog = mountStudioFog(
+			renderer as unknown as THREE.WebGLRenderer,
+			camera,
+			960,
+			480,
+			24,
+			12,
+			new THREE.Color(),
+		);
+		if (!fog) throw new Error("A máscara de névoa não foi criada");
+		const scene = new THREE.Scene();
+		fog.render(scene);
+		expect(renderer.setRenderTarget).toHaveBeenNthCalledWith(
+			1,
+			expect.objectContaining({ width: 480, height: 840 }),
+		);
+		pixels.set(336, 588);
+		renderer.setRenderTarget.mockClear();
+		fog.resize();
+		fog.render(scene);
+		expect(renderer.setRenderTarget.mock.calls).toEqual([
+			[expect.objectContaining({ width: 336, height: 588 })],
+			[null],
+		]);
+		expect(canvases.map(({ width, height }) => [width, height])).toEqual([
+			[960, 480],
+			[960, 480],
+		]);
+		fog.dispose();
+	} finally {
+		vi.unstubAllGlobals();
+	}
 });

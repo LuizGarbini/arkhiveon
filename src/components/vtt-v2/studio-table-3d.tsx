@@ -19,6 +19,7 @@ import type { VTTLightSource } from "@/lib/vtt/light-zones";
 import { playOpeningAudio } from "@/lib/vtt/opening-audio";
 import type { ActivePing } from "@/lib/vtt/ping-queue";
 import {
+	createStudioAdaptiveResolution,
 	type StudioGraphicsMode,
 	studioDrawingRatio,
 	studioGraphicsProfile,
@@ -199,7 +200,9 @@ function mountBoard(
 		powerPreference: "low-power",
 	});
 	const touch = matchMedia("(pointer: coarse)").matches;
-	let graphics = studioGraphicsProfile(initialGraphics, touch);
+	let graphicsMode = initialGraphics;
+	let graphics = studioGraphicsProfile(graphicsMode, touch);
+	const adaptiveResolution = createStudioAdaptiveResolution();
 	renderer.outputColorSpace = THREE.SRGBColorSpace;
 	renderer.shadowMap.enabled = true;
 	renderer.localClippingEnabled = true;
@@ -1015,6 +1018,12 @@ function mountBoard(
 		lavaGlow?.setView(animationView);
 	}
 	function renderFrame(time: number) {
+		if (graphicsMode === "auto") {
+			// Quadros de espera do ambiente são limitados de propósito.
+			if (orbiting || cadence() === "interactive") {
+				if (adaptiveResolution.sample(time)) syncCanvasResolution();
+			} else adaptiveResolution.pause();
+		}
 		const moved = motion.size > 0;
 		const cameraMoved = cameraPan.tick(time);
 		const lidsMoved = furniture?.tick(time);
@@ -1168,6 +1177,7 @@ function mountBoard(
 	});
 	function syncVisibility() {
 		visible = !stopped && inViewport && !document.hidden;
+		if (!visible) adaptiveResolution.pause();
 		renderLoop.setVisible(visible);
 	}
 	const visibility = new IntersectionObserver(([entry]) => {
@@ -2043,12 +2053,13 @@ function mountBoard(
 	function syncCanvasResolution() {
 		const { clientWidth, clientHeight } = host;
 		if (!clientWidth || !clientHeight) return;
-		const ratio = studioDrawingRatio(
-			graphics,
-			clientWidth,
-			clientHeight,
-			window.devicePixelRatio,
-		);
+		const ratio =
+			studioDrawingRatio(
+				graphics,
+				clientWidth,
+				clientHeight,
+				window.devicePixelRatio,
+			) * adaptiveResolution.scale;
 		renderer.setDrawingBufferSize(clientWidth, clientHeight, ratio);
 		surfaceEffects?.setPixelRatio(ratio);
 		fog?.resize();
@@ -2072,6 +2083,7 @@ function mountBoard(
 	const gesturePosition = new THREE.Vector3();
 	let gestureZoom = camera.zoom;
 	function startOrbit() {
+		adaptiveResolution.pause();
 		orbiting = true;
 		gesturePosition.copy(camera.position);
 		gestureZoom = camera.zoom;
@@ -2238,9 +2250,11 @@ function mountBoard(
 		update,
 		cameraControls,
 		setGraphics(mode: StudioGraphicsMode) {
+			if (graphicsMode === mode) return;
+			graphicsMode = mode;
 			const next = studioGraphicsProfile(mode, touch);
-			if (next === graphics) return;
 			graphics = next;
+			adaptiveResolution.reset();
 			applyFloorRelief();
 			cryptFloor?.setGraphics(next.floorRelief);
 			if (key.shadow.mapSize.x !== next.shadowSize) {
