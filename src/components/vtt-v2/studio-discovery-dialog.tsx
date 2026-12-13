@@ -34,7 +34,10 @@ export function StudioDiscoveryDialog({
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
 			{open && (
-				<DialogContent className="max-w-[min(28rem,calc(100vw-1.5rem))]">
+				<DialogContent
+					closeButtonSize="icon-touch"
+					className="max-h-[calc(100dvh-1.5rem)] max-w-[min(28rem,calc(100vw-1.5rem))] overflow-y-auto overscroll-contain"
+				>
 					<DialogHeader className="pr-8">
 						<DialogTitle className="font-display text-xl">
 							{found
@@ -44,14 +47,21 @@ export function StudioDiscoveryDialog({
 									: discovery.label}
 						</DialogTitle>
 						<DialogDescription>
-							{found || consequence
-								? `${found ? "Pista encontrada" : "Teste falhou"} · ${discovery.skill} ${result?.total}`
-								: discovery.hint}
+							{found && discovery.reward && discovery.difficulty === 0
+								? "Tesouro encontrado"
+								: found || consequence
+									? `${found ? "Pista encontrada" : "Teste falhou"} · ${discovery.skill} ${result?.total}`
+									: discovery.hint}
 						</DialogDescription>
 					</DialogHeader>
 					{found || consequence ? (
 						<article className="rounded-xl border border-border/70 bg-card-elevated px-5 py-4 text-sm leading-relaxed text-foreground">
 							{found ? discovery.body : consequence}
+							{consequence && discovery.trapDamage && (
+								<p className="mt-3 font-medium tabular-nums">
+									Dano da armadilha · {discovery.trapDamage} PV
+								</p>
+							)}
 							{found && discovery.reward && (
 								<p className="mt-3 font-medium">
 									Recompensa · {discovery.reward.name} ×

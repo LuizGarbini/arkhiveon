@@ -40,6 +40,7 @@ export type StudioDiscovery = {
 	reach?: number;
 	reward?: { name: string; quantity: number };
 	trapConsequence?: string;
+	trapDamage?: number;
 	modifier: number;
 	title: string;
 	body: string;

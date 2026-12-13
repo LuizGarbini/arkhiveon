@@ -9,8 +9,8 @@ import {
 import { studioCryptFloor } from "./studio-crypt-floor-layout";
 import { studioFurnitureItems } from "./studio-furniture-layout";
 import {
-	studioGeneratedClue,
 	studioGeneratedEnemies,
+	studioMapDiscoveries,
 } from "./studio-generated-play";
 import { studioMapWater } from "./studio-map-water";
 import {
@@ -92,7 +92,6 @@ export async function prepareStudioMapTable(
 		planCanvas === floorCanvas
 			? image
 			: planCanvas?.toDataURL("image/webp", 0.93);
-	const clue = studioGeneratedClue(map);
 	const preparedEnemies = studioGeneratedEnemies(map).map(
 		({ id, name, point, figure, hp, combat }) => ({
 			id,
@@ -107,23 +106,30 @@ export async function prepareStudioMapTable(
 		title: map.name,
 		studioMapId: map.id,
 		preparedEnemies,
-		discovery: clue && {
-			at: [clue.point.x * map.width, (clue.point.y * height) / cell],
-			label: clue.label,
-			hint: clue.hint ?? "",
-			skill: clue.skill,
-			difficulty: clue.difficulty,
-			reach: clue.radius_cells,
-			reward:
-				clue.kind === "treasure" && clue.reward_name
-					? { name: clue.reward_name, quantity: clue.reward_quantity ?? 1 }
-					: undefined,
-			trapConsequence:
-				clue.kind === "trap" ? (clue.trap_consequence ?? undefined) : undefined,
-			title: clue.title,
-			body: clue.body,
-			modifier: 3,
-		},
+		discoveries: studioMapDiscoveries(map).map(
+			({ id, fields: clue, point }) => ({
+				id,
+				at: [point.x * map.width, (point.y * height) / cell],
+				label: clue.label,
+				hint: clue.hint ?? "",
+				skill: clue.skill,
+				difficulty: clue.difficulty,
+				reach: clue.radius_cells,
+				reward:
+					clue.kind === "treasure" && clue.reward_name
+						? { name: clue.reward_name, quantity: clue.reward_quantity ?? 1 }
+						: undefined,
+				trapConsequence:
+					clue.kind === "trap"
+						? (clue.trap_consequence ?? undefined)
+						: undefined,
+				title: clue.title,
+				body: clue.body,
+				modifier: 3,
+				trapDamage:
+					clue.kind === "trap" ? (clue.trap_damage ?? undefined) : undefined,
+			}),
+		),
 		passages: map.doors?.map(({ id, label, point }) => ({
 			id,
 			label,

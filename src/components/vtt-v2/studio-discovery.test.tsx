@@ -49,6 +49,7 @@ vi.mock("./studio-table-3d", () => ({
 		onPoint,
 		discoveries,
 		discoveryOpen,
+		openChests,
 		initialFocus,
 		attackAim,
 		attackFeedback,
@@ -58,6 +59,7 @@ vi.mock("./studio-table-3d", () => ({
 		onPoint: (point: { x: number; y: number }) => void;
 		discoveries?: readonly StudioDiscoveryMarker[];
 		discoveryOpen?: boolean;
+		openChests?: readonly { x: number; y: number }[];
 		initialFocus?: { x: number; y: number };
 		attackAim?: StudioAttackAim;
 		attackFeedback?: StudioAttackFeedback;
@@ -122,6 +124,7 @@ vi.mock("./studio-table-3d", () => ({
 			<output aria-label="Posições na vista 3D">
 				{JSON.stringify({ initialFocus, tokens: scene.tokens })}
 			</output>
+			<output aria-label="Baús abertos">{openChests?.length ?? 0}</output>
 			<output aria-label="Tampa do cenário">
 				{discoveryOpen ? "Aberta" : "Fechada"}
 			</output>
@@ -588,4 +591,108 @@ it("mostra a consequência de uma armadilha no ensaio sem oferecer outra tentati
 	expect(
 		screen.queryByRole("button", { name: /Rolar Investigação/ }),
 	).toBeNull();
+});
+
+it("ensaia um baú e uma armadilha independentes e conserva o resultado ao mudar de andar", async () => {
+	const base = createTavernTable();
+	const point = { x: 6 * base.cell, y: 6 * base.cell };
+	const scout = { ...base.tokens[0], point };
+	const entry = { ...STUDIO_DISCOVERIES.tavern, at: [6, 6] as const };
+	const upper: StudioTableScene = {
+		...base,
+		title: "Arquivo de teste",
+		theme: undefined,
+		studioMapId: "upper-test",
+		planImage: base.image,
+		walls: [],
+		tokens: [scout],
+		passages: [{ id: "down", point, label: "Descer" }],
+		discoveries: [
+			{
+				...entry,
+				at: [5.3, 6],
+				id: "treasure",
+				label: "Baú da intendência",
+				title: "Pérolas da intendência",
+				body: "Duas pérolas dentro de um estojo.",
+				difficulty: 0,
+				reward: { name: "Pérola", quantity: 2 },
+			},
+			{
+				...entry,
+				at: [6.8, 6],
+				id: "trap",
+				label: "Ladrilho solto",
+				trapConsequence: "O alarme dispara.",
+				trapDamage: 4,
+			},
+			{ ...entry, at: [16, 9], id: "far", label: "Pista distante" },
+		],
+	};
+	const lower: StudioTableScene = {
+		...upper,
+		studioMapId: "lower-test",
+		title: "Porão de teste",
+		passages: [{ id: "up", point, label: "Subir" }],
+		discoveries: [],
+	};
+	render(
+		<StudioTable
+			initialScene={upper}
+			loadPassage={async (_from, id) => ({
+				scene: id === "down" ? lower : upper,
+				point,
+			})}
+		/>,
+	);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Abrir Baú da intendência" }),
+	);
+	const treasure = within(
+		screen.getByRole("dialog", { name: "Pérolas da intendência" }),
+	);
+	expect(treasure.getByText("Tesouro encontrado")).toBeTruthy();
+	expect(treasure.queryByLabelText("Total com dado físico")).toBeNull();
+	fireEvent.click(treasure.getByRole("button", { name: "Close" }));
+	expect(screen.getByLabelText("Baús abertos").textContent).toBe("1");
+	expect(screen.queryByRole("button", { name: /Pista distante/ })).toBeNull();
+
+	const results = within(
+		screen.getByRole("region", { name: "Descobertas da cena" }),
+	);
+	fireEvent.click(results.getByRole("button", { name: "Ladrilho solto" }));
+	const check = within(screen.getByRole("dialog", { name: "Ladrilho solto" }));
+	fireEvent.change(check.getByLabelText("Total com dado físico"), {
+		target: { value: "6" },
+	});
+	fireEvent.click(check.getByRole("button", { name: "Confirmar" }));
+	const trap = within(
+		screen.getByRole("dialog", { name: "Armadilha acionada" }),
+	);
+	expect(trap.getByText("O alarme dispara.")).toBeTruthy();
+	expect(trap.getByText("Dano da armadilha · 4 PV")).toBeTruthy();
+	fireEvent.click(trap.getByRole("button", { name: "Close" }));
+	expect(
+		screen.queryByRole("button", { name: "Inspecionar Ladrilho solto" }),
+	).toBeNull();
+
+	const travel = (name: string) =>
+		fireEvent.click(
+			within(screen.getByRole("region", { name: "Passagens" })).getByRole(
+				"button",
+				{ name },
+			),
+		);
+	travel("Descer");
+	await screen.findByRole("heading", { name: "Porão de teste" });
+	expect((await screen.findByLabelText("Baús abertos")).textContent).toBe("0");
+	travel("Subir");
+	await screen.findByRole("heading", { name: "Arquivo de teste" });
+	expect((await screen.findByLabelText("Baús abertos")).textContent).toBe("1");
+	expect(
+		screen.getByRole("button", { name: "Pérolas da intendência" }),
+	).toBeTruthy();
+	expect(
+		screen.getByRole("button", { name: "Armadilha · Ladrilho solto" }),
+	).toBeTruthy();
 });

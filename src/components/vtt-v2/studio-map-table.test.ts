@@ -192,14 +192,14 @@ it("projeta os dois acessos da cripta gerada no mesmo espaço das paredes e dos 
 			.mockResolvedValueOnce(canvas)
 			.mockResolvedValueOnce(canvas);
 		const table = await prepareStudioMapTable(map);
+		const [discovery] = table.discoveries ?? [];
 		expect(table.sampleCard).toBeUndefined();
 		if (map.id === "lower") {
 			const clue = map.props.find(
 				({ id }) => id === map.generatedEncounter?.cluePropId,
 			);
-			if (!table.discovery || !clue)
-				throw Error("Inscrição ausente no ossuário");
-			expect(table.discovery.title).toBe("O último juramento");
+			if (!discovery || !clue) throw Error("Inscrição ausente no ossuário");
+			expect(discovery.title).toBe("O último juramento");
 			expect(
 				table.preparedEnemies?.map(({ name, hp, armorClass }) => ({
 					name,
@@ -217,16 +217,16 @@ it("projeta os dois acessos da cripta gerada no mesmo espaço das paredes e dos 
 					y: y * height,
 				})),
 			);
-			const point = discoveryPoint(table.discovery, table.cell);
+			const point = discoveryPoint(discovery, table.cell);
 			expect(point.x).toBeCloseTo(clue.point.x * width);
 			expect(point.y).toBeCloseTo(clue.point.y * height);
 		} else {
 			const basin = map.props.find(
 				({ id }) => id === map.generatedClue?.propId,
 			);
-			if (!table.discovery || !basin) throw Error("Pista do vestíbulo ausente");
-			expect(table.discovery.title).toBe("Vigília do ossuário");
-			const point = discoveryPoint(table.discovery, table.cell);
+			if (!discovery || !basin) throw Error("Pista do vestíbulo ausente");
+			expect(discovery.title).toBe("Vigília do ossuário");
+			const point = discoveryPoint(discovery, table.cell);
 			expect(point.x).toBeCloseTo(basin.point.x * width);
 			expect(point.y).toBeCloseTo(basin.point.y * height);
 			expect(table.preparedEnemies).toEqual([]);

@@ -313,31 +313,45 @@ export function studioGeneratedEnemies(map: StudioMap) {
 	);
 }
 
-export function prepareStudioGeneratedPlay(
-	map: StudioMap,
-	sceneId: string,
-): StudioDraftPlay | undefined {
-	const discoveries: SceneDiscoveryDraft[] = [];
-	const toDiscovery = (fields: SceneDiscoveryContent, point: Point) => ({
-		...fields,
-		id: crypto.randomUUID(),
-		scene_id: sceneId,
-		x_ratio: point.x,
-		y_ratio: point.y,
-	});
+export function studioMapDiscoveries(map: StudioMap) {
+	const discoveries: {
+		id: string;
+		fields: SceneDiscoveryContent;
+		point: Point;
+	}[] = [];
 	const generated = studioGeneratedClueObject(map);
 	if (generated && canPublishStudioDiscovery(map, generated.prop)) {
-		discoveries.push(toDiscovery(generated.fields, generated.prop.point));
+		discoveries.push({
+			id: generated.prop.id,
+			fields: generated.fields,
+			point: generated.prop.point,
+		});
 	}
 	if (map.objectDiscoveries) {
 		for (const prop of map.props) {
 			if (prop.id === generated?.prop.id) continue;
 			const fields = map.objectDiscoveries[prop.id];
 			if (fields && canPublishStudioDiscovery(map, prop)) {
-				discoveries.push(toDiscovery(fields, prop.point));
+				discoveries.push({ id: prop.id, fields, point: prop.point });
 			}
 		}
 	}
+	return discoveries;
+}
+
+export function prepareStudioGeneratedPlay(
+	map: StudioMap,
+	sceneId: string,
+): StudioDraftPlay | undefined {
+	const discoveries: SceneDiscoveryDraft[] = studioMapDiscoveries(map).map(
+		({ fields, point }) => ({
+			...fields,
+			id: crypto.randomUUID(),
+			scene_id: sceneId,
+			x_ratio: point.x,
+			y_ratio: point.y,
+		}),
+	);
 	const enemies = studioGeneratedEnemies(map).map((enemy) => ({
 		...enemy,
 		id: crypto.randomUUID(),
