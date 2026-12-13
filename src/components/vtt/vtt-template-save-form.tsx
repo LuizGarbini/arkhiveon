@@ -10,17 +10,20 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { getSupabase } from "@/lib/supabase";
+import type { AreaFootprint } from "@/lib/vtt/area-impact";
 import type { VTTToken } from "@/lib/vtt/types";
 
 export function VTTTemplateSaveForm({
 	sceneId,
 	title,
 	tokens,
+	footprint,
 	onRefresh,
 }: {
 	sceneId: string;
 	title: string;
 	tokens: readonly VTTToken[];
+	footprint?: AreaFootprint;
 	onRefresh: () => Promise<void>;
 }) {
 	const [ability, setAbility] =
@@ -41,7 +44,7 @@ export function VTTTemplateSaveForm({
 		const client = getSupabase();
 		if (!client) return;
 		const ids = tokens.map(({ id }) => id).sort();
-		const key = JSON.stringify([sceneId, ability, dc, title, ids]);
+		const key = JSON.stringify([sceneId, ability, dc, title, ids, footprint]);
 		const id =
 			flight.current?.key === key ? flight.current.id : crypto.randomUUID();
 		flight.current = { key, id };
@@ -49,14 +52,20 @@ export function VTTTemplateSaveForm({
 		setSubmitting(true);
 		setMessage(undefined);
 		try {
-			const { error } = await client.rpc("request_vtt_saves", {
+			const args = {
 				p_scene_id: sceneId,
 				p_batch_id: id,
 				p_ids: ids,
 				p_ability: ability,
 				p_dc: dc,
 				p_label: title.slice(0, 80),
+			};
+			let { error } = await client.rpc("request_vtt_saves", {
+				...args,
+				...(footprint && { p_footprint: footprint }),
 			});
+			if (footprint && error?.code === "PGRST202")
+				({ error } = await client.rpc("request_vtt_saves", args));
 			if (error) {
 				setMessage({
 					ok: false,

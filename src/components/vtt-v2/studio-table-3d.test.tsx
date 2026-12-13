@@ -13,6 +13,7 @@ import {
 	MeshStandardMaterial,
 	type Object3D,
 	type Scene,
+	ShaderMaterial,
 	SkinnedMesh,
 	Texture,
 	Vector3,
@@ -1175,3 +1176,56 @@ it("envia o identificador da janela realmente tocada e ignora o chão na prévia
 	touch(canvas, "pointerup", 2, 240, 160);
 	expect(onOpening).toHaveBeenCalledTimes(1);
 });
+
+it.each([false, true])(
+	"mostra a onda do contorno junto dos alvos, respeitando movimento reduzido (%s)",
+	(reduced) => {
+		const startedAt = 1_000;
+		vi.spyOn(performance, "now").mockReturnValue(startedAt);
+		vi.stubGlobal("matchMedia", (query: string) => ({
+			matches: reduced && query === "(prefers-reduced-motion: reduce)",
+		}));
+		const props = {
+			scene: {
+				...scene,
+				tokens: [{ id: "guard", name: "Sentinela", point: { x: 220, y: 155 } }],
+			},
+			cue: null,
+			selected: "",
+		};
+		const view = render(<StudioTable3D {...props} />);
+		view.rerender(
+			<StudioTable3D
+				{...props}
+				areaImpact={{
+					id: "batch",
+					sceneId: "test",
+					startedAt,
+					tokenIds: ["guard"],
+					footprint: {
+						origin: { x: 180, y: 140 },
+						points: [
+							{ x: 180, y: 140 },
+							{ x: 280, y: 140 },
+							{ x: 280, y: 180 },
+						],
+					},
+				}}
+			/>,
+		);
+		act(() => graphics.frame?.(startedAt + 90));
+		const wave = graphics.scene?.getObjectByName("studio-area-impact");
+		if (reduced) {
+			expect(wave).toBeUndefined();
+			return;
+		}
+		if (!(wave instanceof Mesh) || !(wave.material instanceof ShaderMaterial))
+			throw Error("Onda do molde ausente.");
+		expect(wave.material.uniforms.progress.value).toBeGreaterThan(0);
+		expect(graphics.scene?.getObjectByName("token-aura-area")).toBeDefined();
+		act(() => graphics.frame?.(startedAt + 460));
+		expect(
+			graphics.scene?.getObjectByName("studio-area-impact"),
+		).toBeUndefined();
+	},
+);

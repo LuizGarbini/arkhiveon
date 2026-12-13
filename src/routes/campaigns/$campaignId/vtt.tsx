@@ -1,3 +1,4 @@
+import { readAreaFootprint } from "@/lib/vtt/area-impact";
 import { useCampaignTokenSizes } from "@/lib/vtt/campaign-token-sizes";
 import type { WallPoint } from "@/lib/vtt/walls";
 import "@/components/vtt/vtt.css";
@@ -1964,12 +1965,20 @@ function VTTSession() {
 	async function broadcastAreaImpact(sceneId: string, batchId: string) {
 		const client = getSupabase();
 		if (!client) return;
-		const { data, error } = await client
-			.from("vtt_save_requests")
-			.select("token_id")
-			.eq("scene_id", sceneId)
-			.eq("batch_id", batchId)
-			.gt("damage_applied", 0);
+		const [{ data, error }, area] = await Promise.all([
+			client
+				.from("vtt_save_requests")
+				.select("token_id")
+				.eq("scene_id", sceneId)
+				.eq("batch_id", batchId)
+				.gt("damage_applied", 0),
+			client
+				.from("vtt_save_area_footprints")
+				.select("footprint")
+				.eq("scene_id", sceneId)
+				.eq("batch_id", batchId)
+				.maybeSingle(),
+		]);
 		const board = useVTTStore.getState();
 		if (
 			error ||
@@ -1984,10 +1993,12 @@ function VTTSession() {
 			(token) => token.sceneId === sceneId && hitIds.has(token.id),
 		);
 		if (!targets.length) return;
+		const footprint = readAreaFootprint(area.data?.footprint);
 		const local = {
 			id: batchId,
 			sceneId,
 			tokenIds: targets.map(({ id }) => id),
+			...(footprint && { footprint }),
 		};
 		board.showAreaImpact(local);
 

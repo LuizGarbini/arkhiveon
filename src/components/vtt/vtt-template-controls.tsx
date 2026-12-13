@@ -23,6 +23,7 @@ import {
 	listedSpellTemplates,
 	spellTemplateOwnerName,
 	spellTemplateTitle,
+	templatePolygon,
 	tokensInSpellTemplate,
 	type VTTSpellTemplate,
 	type VTTTemplateKind,
@@ -342,6 +343,25 @@ export function VTTTemplateControls({
 										sceneId={activeSceneId}
 										title={spellTemplateTitle(selectedTemplate)}
 										tokens={areaTokens}
+										footprint={{
+											origin: {
+												x: selectedTemplate.originX,
+												y: selectedTemplate.originY,
+											},
+											points: templatePolygon(
+												selectedTemplate.kind,
+												{
+													x: selectedTemplate.originX,
+													y: selectedTemplate.originY,
+												},
+												{
+													x: selectedTemplate.targetX,
+													y: selectedTemplate.targetY,
+												},
+												scene.gridSize,
+												selectedTemplate.sizeCells,
+											),
+										}}
 										onRefresh={onRefreshSaveRequests}
 									/>
 								)}

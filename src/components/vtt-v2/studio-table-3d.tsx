@@ -28,6 +28,7 @@ import {
 import type { LightLevel } from "@/lib/vtt/vision";
 import { doorIconCenter, isOpenable, type WallPoint } from "@/lib/vtt/walls";
 import { mountStudioArcaneCores } from "./studio-arcane-cores";
+import { mountStudioAreaImpact } from "./studio-area-impact";
 import { mountStudioAreas, type StudioArea } from "./studio-areas";
 import { mountStudioAtmosphere } from "./studio-atmosphere";
 import {
@@ -290,6 +291,7 @@ function mountBoard(
 	);
 	const vitals = mountStudioTokenVitals(host, () => renderLoop.invalidate());
 	const areaImpacts = mountStudioTokenAura();
+	const areaBurst = mountStudioAreaImpact(scene, project, table);
 	const attackImpacts = mountStudioTokenHit();
 	const statuses = mountStudioTokenStatus();
 	const attackAim = mountStudioAttackAim(scene, table.cell * scale);
@@ -1112,6 +1114,7 @@ function mountBoard(
 			hearths?.tick(time / 1000);
 			vitals.tick(time);
 			areaImpacts.tick(time);
+			areaBurst.tick(time);
 			if (pendingAttackImpact && !cameraPan.active) {
 				const feedback = pendingAttackImpact;
 				pendingAttackImpact = undefined;
@@ -1141,6 +1144,7 @@ function mountBoard(
 			cameraPan.active ||
 			vitals.impactAnimating ||
 			areaImpacts.animating ||
+			areaBurst.animating ||
 			attackImpacts.animating ||
 			attackMotion ||
 			flight ||
@@ -1333,6 +1337,7 @@ function mountBoard(
 				fog = null;
 			}
 			windowLight?.setFogMask(fog?.maskTexture ?? null);
+			areaBurst.setFogMask(fog?.maskTexture ?? null);
 		}
 		const nextTactical = state.cameraMode === "tactical";
 		const tacticalChanged = nextTactical !== tactical;
@@ -1590,6 +1595,7 @@ function mountBoard(
 			impact.id !== previous?.areaImpact?.id &&
 			animationTime - impact.startedAt < AREA_IMPACT_MS
 		) {
+			if (impact.footprint) areaBurst.burst(impact.footprint, impact.startedAt);
 			const affected = new Set(impact.tokenIds);
 			for (const token of state.scene.tokens) {
 				if (
@@ -2357,6 +2363,7 @@ function mountBoard(
 			fire.dispose();
 			vitals.dispose();
 			areaImpacts.dispose();
+			areaBurst.dispose();
 			attackImpacts.dispose();
 			projectile.dispose();
 			statuses.dispose();

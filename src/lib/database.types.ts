@@ -2099,6 +2099,12 @@ export type Database = {
 				};
 				Relationships: [];
 			};
+			vtt_save_area_footprints: {
+				Row: { scene_id: string; batch_id: string; footprint: Json };
+				Insert: never;
+				Update: never;
+				Relationships: [];
+			};
 			vtt_save_requests: {
 				Row: {
 					id: string;
@@ -2204,6 +2210,7 @@ export type Database = {
 					p_ability: string;
 					p_dc: number;
 					p_label: string;
+					p_footprint?: Json;
 				};
 				Returns: undefined;
 			};

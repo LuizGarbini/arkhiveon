@@ -386,7 +386,19 @@ it("recebe o impacto no canal do mestre e rejeita eventos de jogador ou de outra
 		context,
 		player.topic,
 	);
-	const event = { id: "batch", sceneId: S, tokenIds: ["target", "target"] };
+	const event = {
+		id: "batch",
+		sceneId: S,
+		tokenIds: ["target", "target"],
+		footprint: {
+			origin: { x: 10, y: 10 },
+			points: [
+				{ x: 10, y: 10 },
+				{ x: 70, y: 30 },
+				{ x: 30, y: 70 },
+			],
+		},
+	};
 
 	expect(routeOutbound("area_impact")).toBe("gm");
 	player.handlers.get("broadcast:area_impact")?.({ payload: event });

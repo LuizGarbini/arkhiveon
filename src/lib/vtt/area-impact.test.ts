@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { readAreaImpact } from "./area-impact";
+import { readAreaFootprint, readAreaImpact } from "./area-impact";
 import { useVTTStore } from "./vtt-store";
 
 it("recusa cargas inválidas e limita a quantidade de miniaturas", () => {
@@ -21,4 +21,30 @@ it("reproduz o mesmo lote uma vez por cena e limpa o efeito ao sair dela", () =>
 	expect(useVTTStore.getState().areaImpact).toBe(first);
 	useVTTStore.getState().setActiveSceneId("other");
 	expect(useVTTStore.getState().areaImpact).toBeNull();
+});
+
+it("aceita o contorno original sem expor uma geometria malformada ao renderer", () => {
+	const area = {
+		origin: { x: 0, y: 0 },
+		points: [
+			{ x: 0, y: 0 },
+			{ x: 40, y: 0 },
+			{ x: 0, y: 40 },
+		],
+	};
+	expect(readAreaFootprint(area)).toEqual(area);
+	const base = { id: "batch", sceneId: "scene", tokenIds: ["alvo"] };
+	expect(readAreaImpact({ ...base, footprint: area })).toEqual({
+		...base,
+		footprint: area,
+	});
+	expect(
+		readAreaImpact({
+			...base,
+			footprint: { ...area, origin: { x: Infinity, y: 0 } },
+		}),
+	).toEqual(base);
+	expect(
+		readAreaFootprint({ ...area, points: Array(65).fill({ x: 0, y: 0 }) }),
+	).toBeNull();
 });

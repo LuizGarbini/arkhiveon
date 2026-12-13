@@ -40,6 +40,14 @@ beforeEach(() => {
 afterEach(cleanup);
 
 it("pede uma salvaguarda da área e preserva o lote se o envio precisar ser repetido", async () => {
+	const footprint = {
+		origin: { x: 20, y: 10 },
+		points: [
+			{ x: 20, y: 10 },
+			{ x: 70, y: 10 },
+			{ x: 20, y: 70 },
+		],
+	};
 	api.rpc
 		.mockRejectedValueOnce(new Error("timeout"))
 		.mockResolvedValue({ error: null });
@@ -48,6 +56,7 @@ it("pede uma salvaguarda da área e preserva o lote se o envio precisar ser repe
 			sceneId="scene"
 			title="Bola de fogo"
 			tokens={[token]}
+			footprint={footprint}
 			onRefresh={vi.fn().mockResolvedValue(undefined)}
 		/>,
 	);
@@ -66,6 +75,7 @@ it("pede uma salvaguarda da área e preserva o lote se o envio precisar ser repe
 			p_ability: "dexterity",
 			p_dc: 15,
 			p_label: "Bola de fogo",
+			p_footprint: footprint,
 		}),
 	);
 });
