@@ -160,6 +160,57 @@ it("recria a mesma planta e mobília em outra sessão mantendo a ligação dos n
 	expect(restoredLower.doors[0].target).toEqual({ mapId: restoredUpper.id });
 });
 
+it("volta à planta e à mobília escolhidas antes de abrir os andares no editor", async () => {
+	const onOpen = vi.fn<(map: StudioMap, related?: StudioMap[]) => void>();
+	vi.spyOn(Math, "random").mockReturnValueOnce(0.25);
+	render(<DungeonCreator onOpen={onOpen} />);
+	const button = (name: string) => screen.getByRole("button", { name });
+	const open = () => {
+		fireEvent.click(button("Abrir os dois andares"));
+		const [upper, related] = onOpen.mock.lastCall ?? [];
+		if (!upper || !related?.[0]) throw Error("Andares ausentes");
+		return { upper, lower: related[0] };
+	};
+	fireEvent.click(
+		screen.getByRole("checkbox", { name: "Gerar ossuário no andar inferior" }),
+	);
+	const original = open();
+
+	fireEvent.click(button("Ossuário"));
+	fireEvent.click(button("Variar mobília"));
+	const furnished = open();
+	expect(furnished.upper.props).toEqual(original.upper.props);
+	expect(furnished.lower.tiles).toEqual(original.lower.tiles);
+	expect(furnished.lower.props).not.toEqual(original.lower.props);
+
+	fireEvent.click(button("Outra planta"));
+	const alternative = open();
+	expect(alternative.upper.tiles).not.toEqual(original.upper.tiles);
+	expect(button("Próxima variação")).toHaveProperty("disabled", true);
+
+	await act(async () => {
+		fireEvent.click(screen.getByRole("combobox", { name: "Luz da cena" }));
+	});
+	const darkness = await screen.findByRole("option", { name: "Escuridão" });
+	await act(async () => fireEvent.mouseMove(darkness));
+	await act(async () => fireEvent.click(darkness));
+	fireEvent.click(button("Variação anterior"));
+	const restored = open();
+	expect(restored.lower.ambientLight).toBe("dark");
+	expect(restored.lower.props).toEqual(furnished.lower.props);
+	expect(restored.upper.tiles).toEqual(original.upper.tiles);
+	expect(restored.upper.doors[0].target).toEqual({ mapId: restored.lower.id });
+
+	fireEvent.click(button("Variação anterior"));
+	expect(button("Variação anterior")).toHaveProperty("disabled", true);
+	expect(open().lower.props).toEqual(original.lower.props);
+	fireEvent.click(button("Próxima variação"));
+	expect(open().lower.props).toEqual(furnished.lower.props);
+	fireEvent.click(button("Variar mobília"));
+	expect(button("Próxima variação")).toHaveProperty("disabled", true);
+	expect(open().upper.tiles).toEqual(original.upper.tiles);
+});
+
 it("testa o som sob demanda e salva a ambiência de cada andar, inclusive silêncio", async () => {
 	const onOpen = vi.fn();
 	vi.stubGlobal("AudioContext", class {});

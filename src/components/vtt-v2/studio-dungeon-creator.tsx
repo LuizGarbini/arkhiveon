@@ -82,6 +82,9 @@ const layouts = [
 	description: string;
 }[];
 
+const MAX_VARIATIONS = 12;
+type Variation = { seed: number; groundDecor: number; lowerDecor: number };
+
 function finishGeneratedMap(
 	map: StudioMap,
 	ambientLight?: LightLevel,
@@ -128,16 +131,25 @@ export function DungeonCreator({
 	const [sceneAmbiences, setSceneAmbiences] = useState<
 		Partial<Record<"ground" | "lower", VTTAmbience | null>>
 	>({});
-	const [groundDecor, setGroundDecor] = useState(0);
-	const [lowerDecor, setLowerDecor] = useState(0);
 	const configurableLayout = theme === "crypt" || theme === "keep";
 	const connected = theme === "crypt" && twoLevels;
 	const canalInteriors = theme === "canal" && includeInteriors;
 	const sizes =
 		theme === "canal" ? blockSizes : theme === "house" ? houseSizes : roomSizes;
-	const [seed, setSeed] = useState(() =>
-		Math.floor(Math.random() * 0x100000000),
-	);
+	const [history, setHistory] = useState<{
+		entries: Variation[];
+		index: number;
+	}>(() => ({
+		entries: [
+			{
+				seed: Math.floor(Math.random() * 0x100000000),
+				groundDecor: 0,
+				lowerDecor: 0,
+			},
+		],
+		index: 0,
+	}));
+	const { seed, groundDecor, lowerDecor } = history.entries[history.index];
 	const levels = useMemo(
 		() =>
 			connected
@@ -179,6 +191,26 @@ export function DungeonCreator({
 			: (ambienceOverride ?? undefined);
 	const cameraScope = [theme, seed, size, layout, connected, floor].join(":");
 
+	function addVariation(change: (entry: Variation) => Variation) {
+		setHistory(({ entries, index }) => {
+			const next = [
+				...entries.slice(0, index + 1),
+				change(entries[index]),
+			].slice(-MAX_VARIATIONS);
+			return { entries: next, index: next.length - 1 };
+		});
+	}
+
+	function moveVariation(direction: -1 | 1) {
+		setHistory((current) => ({
+			...current,
+			index: Math.max(
+				0,
+				Math.min(current.index + direction, current.entries.length - 1),
+			),
+		}));
+	}
+
 	function loadPlant() {
 		const saved = decodeStudioPlant(plantCode);
 		if (!saved) {
@@ -192,12 +224,19 @@ export function DungeonCreator({
 		setSize(saved.size);
 		setLayout(saved.layout);
 		setWeather(saved.weather);
-		setSeed(saved.seed);
+		setHistory({
+			entries: [
+				{
+					seed: saved.seed,
+					groundDecor: saved.groundDecor,
+					lowerDecor: saved.lowerDecor,
+				},
+			],
+			index: 0,
+		});
 		setIncludeInteriors(saved.includeInteriors);
 		setTwoLevels(saved.twoLevels);
 		setWithEncounter(saved.withEncounter);
-		setGroundDecor(saved.groundDecor);
-		setLowerDecor(saved.lowerDecor);
 		setSceneLights(saved.sceneLights);
 		setSceneAmbiences(saved.sceneAmbiences);
 		setLowerPreview(false);
@@ -285,12 +324,14 @@ export function DungeonCreator({
 						value={theme}
 						items={themes}
 						onValueChange={(next) => {
-							if (!next) return;
+							if (!next || next === theme) return;
 							setTheme(next);
 							setLowerPreview(false);
 							setSceneLights({});
-							setGroundDecor(0);
-							setLowerDecor(0);
+							setHistory({
+								entries: [{ seed, groundDecor: 0, lowerDecor: 0 }],
+								index: 0,
+							});
 						}}
 					>
 						<SelectTrigger
@@ -596,6 +637,36 @@ export function DungeonCreator({
 					)}
 				</form>
 			</details>
+			{history.entries.length > 1 && (
+				<fieldset className="flex min-w-0 flex-wrap items-center gap-2">
+					<legend className="mb-1 text-xs font-medium text-muted-foreground">
+						Variações desta prévia
+					</legend>
+					<Button
+						type="button"
+						variant="ghost"
+						size="touch"
+						aria-label="Variação anterior"
+						disabled={history.index === 0}
+						onClick={() => moveVariation(-1)}
+					>
+						Anterior
+					</Button>
+					<output className="px-1 text-muted-foreground text-sm tabular-nums">
+						{history.index + 1} de {history.entries.length}
+					</output>
+					<Button
+						type="button"
+						variant="ghost"
+						size="touch"
+						aria-label="Próxima variação"
+						disabled={history.index === history.entries.length - 1}
+						onClick={() => moveVariation(1)}
+					>
+						Próxima
+					</Button>
+				</fieldset>
+			)}
 			<div className="flex flex-wrap justify-end gap-2">
 				{configurableLayout && (
 					<Button
@@ -603,8 +674,11 @@ export function DungeonCreator({
 						variant="outline"
 						size="touch"
 						onClick={() => {
-							const vary = floor === "lower" ? setLowerDecor : setGroundDecor;
-							vary((value) => (value + 1) >>> 0);
+							const decor = floor === "lower" ? "lowerDecor" : "groundDecor";
+							addVariation((entry) => ({
+								...entry,
+								[decor]: (entry[decor] + 1) >>> 0,
+							}));
 						}}
 					>
 						Variar mobília
@@ -614,7 +688,12 @@ export function DungeonCreator({
 					type="button"
 					variant="outline"
 					size="touch"
-					onClick={() => setSeed((value) => (value + 0x9e3779b9) >>> 0)}
+					onClick={() =>
+						addVariation((entry) => ({
+							...entry,
+							seed: (entry.seed + 0x9e3779b9) >>> 0,
+						}))
+					}
 				>
 					{configurableLayout ? "Outra planta" : "Outra variação"}
 				</Button>
