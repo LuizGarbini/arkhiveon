@@ -1,3 +1,4 @@
+import { X } from "lucide-react";
 import {
 	lazy,
 	Suspense,
@@ -6,6 +7,14 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { Button } from "@/components/ui/button";
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogTitle,
+} from "@/components/ui/dialog";
+import { useRPGStore } from "@/lib/store";
 import {
 	type DiceAnimationScope,
 	type LiveTableDice,
@@ -13,7 +22,9 @@ import {
 } from "@/lib/vtt/live-table-dice";
 import { useRollStore } from "@/lib/vtt/roll-store";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
+import { usePendingDamage } from "./use-pending-damage";
 import { VTT_ATTACK_RESULT_MS } from "./vtt-attack-result";
+import { VTTTargetedDamage } from "./vtt-targeted-damage";
 
 const DiceTray = lazy(() => import("@/components/vtt-v2/studio-dice-tray"));
 const MAX_QUEUED_ROLLS = 4;
@@ -126,21 +137,127 @@ export function VTTLiveDice({
 		};
 	}, [campaignId, sceneId, isGM, viewerId]);
 
-	if (!visible || !roll) return null;
+	const previewing = useVTTStore((s) => s.isGM && !isGM);
+	if (!visible || !roll || (roll.secret && !isGM)) return null;
+	return (
+		<LiveRoll
+			key={roll.id}
+			roll={roll}
+			viewerId={viewerId}
+			waiting={queue.length - 1}
+			close={close}
+			settle={settle}
+			allowReview={!previewing}
+		/>
+	);
+}
+
+function LiveRoll({
+	roll,
+	viewerId,
+	waiting,
+	close,
+	settle,
+	allowReview,
+}: {
+	roll: QueuedRoll;
+	viewerId?: string;
+	waiting: number;
+	close: () => void;
+	settle: () => void;
+	allowReview: boolean;
+}) {
+	const [reviewing, setReviewing] = useState(false);
+	const entry = useRollStore((s) => s.entries.find((e) => e.id === roll.id));
+	const result = useRollStore((s) => s.results[roll.id]);
+	const session = useRollStore((s) => s.sessionId);
+	const character = useRPGStore((s) =>
+		entry?.characterId && !roll.secret
+			? s.characters.find((c) => c.id === entry.characterId)?.characterName
+			: undefined,
+	);
+	const player = useVTTStore((s) =>
+		!roll.secret
+			? s.onlineUsers.find((u) => u.userId === entry?.authorId)
+			: undefined,
+	);
+	const author =
+		character ||
+		(entry?.authorId === viewerId
+			? "Você"
+			: player?.isGM
+				? "Mestre"
+				: player?.userName);
+	const pending = usePendingDamage();
+	const canReview =
+		allowReview && pending.has(roll.id) && result?.total === roll.total;
+	const headline = roll.secret
+		? undefined
+		: [author, entry?.label].filter(Boolean).join(" · ");
+	if (reviewing) {
+		const applied =
+			entry?.sessionId === session && result?.attackDamage?.applied;
+		return (
+			<Dialog
+				open
+				onOpenChange={(open) => {
+					if (!open) close();
+				}}
+			>
+				<DialogContent
+					showCloseButton={false}
+					overlayClassName="bg-background/40 backdrop-blur-none"
+					className="vtt-dialog max-h-[calc(100dvh-2rem)] gap-1 overflow-y-auto p-5 sm:max-w-sm"
+				>
+					<DialogTitle className="pr-10 text-base outline-none">
+						Revisar dano
+					</DialogTitle>
+					<DialogDescription className="break-words pr-8 text-xs [overflow-wrap:anywhere]">
+						{roll.secret ? "Rolagem secreta" : headline || "Rolagem da mesa"} ·{" "}
+						{roll.formula}
+					</DialogDescription>
+					<Button
+						type="button"
+						size="icon-touch"
+						variant="ghost"
+						aria-label="Fechar revisão"
+						className="absolute right-2 top-2"
+						onClick={close}
+					>
+						<X aria-hidden="true" />
+					</Button>
+					{canReview ? (
+						<VTTTargetedDamage
+							rollId={roll.id}
+							sceneId={entry?.sceneId ?? null}
+							onCancelReview={close}
+						/>
+					) : (
+						<output className="mt-2 text-sm">
+							{applied
+								? "Dano aplicado"
+								: "Este dano não está mais disponível para revisão."}
+						</output>
+					)}
+				</DialogContent>
+			</Dialog>
+		);
+	}
 	return (
 		<Suspense>
 			<DiceTray
-				key={roll.id}
 				dice={roll.dice}
 				total={roll.total}
 				context={roll}
+				headline={headline}
 				seed={roll.seed}
 				onClose={close}
 				onSettle={settle}
 				viewportControls
-				waiting={queue.length - 1}
+				waiting={waiting}
 				secret={roll.secret}
 				resultOnly={roll.resultOnly}
+				onReviewDamage={canReview ? () => setReviewing(true) : undefined}
 			/>
 		</Suspense>
 	);

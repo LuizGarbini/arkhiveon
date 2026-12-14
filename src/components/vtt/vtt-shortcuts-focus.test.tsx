@@ -38,6 +38,7 @@ const scene = {
 	gridOpacity: 0.2,
 	gridScaleDistance: 1.5,
 	gridScaleUnit: "m",
+	mapScale: 1,
 	width: 2000,
 	height: 1400,
 	fogEnabled: false,

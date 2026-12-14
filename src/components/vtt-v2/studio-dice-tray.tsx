@@ -303,6 +303,8 @@ export default function StudioDiceTray({
 	dice,
 	total,
 	context,
+	headline,
+	onReviewDamage,
 	seed,
 	onClose,
 	onSettle,
@@ -314,6 +316,8 @@ export default function StudioDiceTray({
 	dice: TrayDie[];
 	total: number;
 	context?: { formula: string; shownCount: number; rolledCount: number };
+	headline?: string;
+	onReviewDamage?: () => void;
 	seed: number;
 	onClose: () => void;
 	onSettle?: () => void;
@@ -394,9 +398,13 @@ export default function StudioDiceTray({
 	}, [dice, seed, onSettle, resultOnly]);
 
 	const hasWaiting = waiting > 0;
+	const canReview = Boolean(onReviewDamage);
+	const [interacting, setInteracting] = useState(false);
 	useEffect(() => {
 		if (phase === "result") {
-			const soloHold = resultOnly ? RETURN_RESULT_HOLD_MS : RESULT_HOLD_MS;
+			if (canReview && interacting) return;
+			const soloHold =
+				resultOnly || canReview ? RETURN_RESULT_HOLD_MS : RESULT_HOLD_MS;
 			const hold = hasWaiting ? QUEUED_RESULT_HOLD_MS : soloHold;
 			const timer = window.setTimeout(
 				onClose,
@@ -411,7 +419,7 @@ export default function StudioDiceTray({
 			);
 			return () => window.clearTimeout(timer);
 		}
-	}, [hasWaiting, onClose, phase, resultOnly]);
+	}, [hasWaiting, onClose, phase, resultOnly, canReview, interacting]);
 
 	const kept =
 		phase === "result" ? dice.find(({ keep }) => keep === "kept") : undefined;
@@ -439,8 +447,16 @@ export default function StudioDiceTray({
 				)}
 				<output
 					aria-live="polite"
-					className="rounded-lg bg-background/90 px-3 py-2 text-center text-sm font-semibold tabular-nums text-foreground"
+					className="min-w-0 max-w-full rounded-xl border border-border/70 bg-card/95 px-3 py-2 text-center text-sm font-semibold tabular-nums text-foreground shadow-lg backdrop-blur-md"
 				>
+					{headline && !secret && (
+						<span
+							className="mx-auto mb-0.5 line-clamp-2 max-w-[min(24rem,calc(100vw-4rem))] text-xs font-medium text-muted-foreground [overflow-wrap:anywhere]"
+							title={headline}
+						>
+							{headline}
+						</span>
+					)}
 					{phase === "result"
 						? `${secret ? "Resultado secreto" : "Resultado"}: ${total}`
 						: phase === "loading"
@@ -464,19 +480,39 @@ export default function StudioDiceTray({
 						</span>
 					)}
 				</output>
-				<Button
-					type="button"
-					size="touch"
-					variant="secondary"
-					className="pointer-events-auto"
-					onClick={phase === "result" ? onClose : () => showResult.current?.()}
-				>
-					{phase === "result"
-						? hasWaiting
-							? "Próxima rolagem"
-							: "Fechar rolagem"
-						: "Ver resultado"}
-				</Button>
+				<div className="flex flex-wrap justify-center gap-2">
+					{phase === "result" && onReviewDamage && (
+						<Button
+							type="button"
+							size="touch"
+							className="pointer-events-auto"
+							aria-label="Revisar dano da rolagem"
+							onFocus={() => setInteracting(true)}
+							onBlur={() => setInteracting(false)}
+							onPointerEnter={() => setInteracting(true)}
+							onPointerLeave={() => setInteracting(false)}
+							onPointerCancel={() => setInteracting(false)}
+							onClick={onReviewDamage}
+						>
+							Revisar dano
+						</Button>
+					)}
+					<Button
+						type="button"
+						size="touch"
+						variant="secondary"
+						className="pointer-events-auto"
+						onClick={
+							phase === "result" ? onClose : () => showResult.current?.()
+						}
+					>
+						{phase === "result"
+							? hasWaiting
+								? "Próxima rolagem"
+								: "Fechar rolagem"
+							: "Ver resultado"}
+					</Button>
+				</div>
 			</div>
 		</>
 	);

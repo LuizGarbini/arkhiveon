@@ -589,6 +589,21 @@ describe("feed da mesa", () => {
 			await screen.findByRole("dialog", { name: "Rolagens e chat" }),
 		).toBeTruthy();
 		expect(document.querySelector("[data-slot='dialog-overlay']")).toBeNull();
+		const toggle = await screen.findByRole("button", { name: "Dados" });
+		expect(toggle.getAttribute("aria-expanded")).toBe("false");
+		const input = screen.getByLabelText("Mensagem");
+		fireEvent.change(input, { target: { value: "Minha ação" } });
+		fireEvent.click(toggle);
+		expect(toggle.getAttribute("aria-expanded")).toBe("true");
+		fireEvent.click(screen.getByRole("button", { name: "Combinar dados" }));
+		fireEvent.click(screen.getByRole("button", { name: "Adicionar d8" }));
+		fireEvent.click(toggle);
+		expect((input as HTMLInputElement).value).toBe("Minha ação");
+		fireEvent.click(toggle);
+		expect((screen.getByLabelText("Fórmula") as HTMLInputElement).value).toBe(
+			"1d8",
+		);
+		expect(db.rollsCalls).toBe(0);
 		const map = screen.getByRole("application", { name: "mapa" });
 		fireEvent.pointerDown(map);
 		expect(onMap).toHaveBeenCalled();
@@ -807,5 +822,231 @@ describe("Dano com alvo no histórico", () => {
 		expect(await screen.findByText("Espada → Guardião · Dano")).toBeTruthy();
 		expect(screen.queryByRole("button", { name: "Revisar dano" })).toBeNull();
 		expect(db.damageCalls).toEqual([]);
+	});
+});
+
+describe("Revisão de dano durante a partida", () => {
+	function start(isGM = true, isCoGM = false) {
+		vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+		useRollStore.setState({
+			panelOpen: false,
+			sessionId: "s1",
+			status: "ready",
+		});
+		useVTTStore.setState({
+			isGM,
+			isCoGM,
+			tokens: [
+				{
+					id: "guard",
+					name: "Guardião",
+					sceneId: "scene-1",
+					layer: "token",
+					isHidden: false,
+					hpCurrent: 20,
+					hpMax: 20,
+				},
+				{
+					id: "hidden",
+					name: "Segredo da cripta",
+					sceneId: "scene-1",
+					layer: "gm",
+					isHidden: true,
+					hpCurrent: 30,
+					hpMax: 30,
+				},
+			] as never,
+		});
+		render(
+			<VTTLiveDice
+				campaignId="camp-1"
+				sceneId="scene-1"
+				isGM={isGM}
+				viewerId="user-m"
+			/>,
+		);
+	}
+
+	function damage(id: string, amount: number, secret = false) {
+		const store = useRollStore.getState();
+		store.upsertEntry({
+			id,
+			campaignId: "camp-1",
+			sceneId: "scene-1",
+			sessionId: "s1",
+			authorId: "user-j",
+			kind: "roll",
+			formula: secret ? null : "1d8",
+			characterId: null,
+			message: null,
+			label: secret ? null : "Magia → Guardião · Dano",
+			isSecret: secret,
+			createdAt: new Date().toISOString(),
+		});
+		store.setResult({
+			rollId: id,
+			total: amount,
+			details: {
+				formula: "1d8",
+				count: 1,
+				faces: 8,
+				modifier: 0,
+				rolls: [amount],
+			},
+			attackDamage: { targetId: secret ? "hidden" : "guard", applied: false },
+		});
+	}
+
+	afterEach(() => vi.restoreAllMocks());
+
+	it("mantém a prévia da jogada escolhida quando outros danos chegam e confirma só a primeira", async () => {
+		start();
+		act(() => damage("primeira", 5));
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Revisar dano da rolagem" }),
+		);
+		expect(await screen.findByText("20 → 15")).toBeTruthy();
+		act(() => {
+			damage("segunda", 7);
+			damage("secreta", 4, true);
+		});
+		expect(screen.getByText("20 → 15")).toBeTruthy();
+		expect(screen.queryByText(/Segredo da cripta/)).toBeNull();
+		expect(db.damageCalls).toEqual([]);
+		fireEvent.click(screen.getByRole("button", { name: "Confirmar dano" }));
+		expect(await screen.findByText("Dano aplicado")).toBeTruthy();
+		expect(db.damageCalls).toEqual(["primeira"]);
+		fireEvent.click(screen.getByRole("button", { name: "Fechar revisão" }));
+		expect(await screen.findByText("Resultado: 7")).toBeTruthy();
+	});
+
+	it("mostra o contexto público ao jogador sem revisão, dados secretos ou PV", async () => {
+		start(false);
+		act(() => {
+			damage("secreta", 4, true);
+			damage("aberta", 3);
+		});
+		expect(await screen.findByText("Resultado: 3")).toBeTruthy();
+		expect(screen.getByText(/Magia → Guardião/)).toBeTruthy();
+		expect(
+			screen.queryByRole("button", { name: "Revisar dano da rolagem" }),
+		).toBeNull();
+		expect(screen.queryByLabelText("Prévia de PV")).toBeNull();
+		expect(screen.queryByText(/Segredo da cripta/)).toBeNull();
+	});
+
+	it("tira a confirmação do co-mestre se o alvo sair de sua visão", async () => {
+		start(false, true);
+		act(() => damage("pública", 5));
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Revisar dano da rolagem" }),
+		);
+		expect(await screen.findByText("20 → 15")).toBeTruthy();
+		act(() =>
+			useVTTStore.setState(({ tokens }) => ({
+				tokens: tokens.map((t) => ({ ...t, isHidden: true })),
+			})),
+		);
+		expect(screen.queryByRole("button", { name: "Confirmar dano" })).toBeNull();
+		expect(screen.queryByText("20 → 15")).toBeNull();
+		expect(db.damageCalls).toEqual([]);
+	});
+
+	it("retira a prévia quando muda o papel e não envia um segundo pedido depois de outra confirmação", async () => {
+		start(false, true);
+		act(() => damage("pública", 5));
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Revisar dano da rolagem" }),
+		);
+		expect(await screen.findByText("20 → 15")).toBeTruthy();
+		act(() => useVTTStore.setState({ isCoGM: false }));
+		expect(screen.queryByText("20 → 15")).toBeNull();
+		expect(screen.queryByRole("button", { name: "Confirmar dano" })).toBeNull();
+		act(() => {
+			const store = useRollStore.getState();
+			store.setResult({
+				...store.results.pública,
+				attackDamage: { targetId: "guard", applied: true },
+			});
+		});
+		expect(screen.getByText("Dano aplicado")).toBeTruthy();
+		expect(db.damageCalls).toEqual([]);
+	});
+
+	it("omite ações do mestre e totais secretos na visão de jogador", async () => {
+		start(false);
+		act(() => useVTTStore.setState({ isGM: true }));
+		act(() => {
+			damage("privada", 8, true);
+			damage("pública", 2);
+		});
+		expect(await screen.findByText("Resultado: 2")).toBeTruthy();
+		expect(screen.queryByText(/Resultado secreto/)).toBeNull();
+		expect(
+			screen.queryByRole("button", { name: "Revisar dano da rolagem" }),
+		).toBeNull();
+	});
+
+	it("recupera só os danos pendentes da cena sem perder a mensagem em edição", async () => {
+		db.sessionId = "s1";
+		useVTTStore.setState({
+			isGM: false,
+			isCoGM: true,
+			tokens: [
+				{
+					id: "guard",
+					name: "Guardião",
+					sceneId: "scene-1",
+					layer: "token",
+					isHidden: false,
+					hpCurrent: 20,
+					hpMax: 20,
+				},
+			] as never,
+		});
+		render(<VTTFeedPanel />);
+		const input = await screen.findByLabelText("Mensagem");
+		fireEvent.change(input, { target: { value: "Temos companhia" } });
+		act(() => {
+			damage("aplicada", 1);
+			damage("pendente", 7);
+			damage("secreta", 4, true);
+			damage("outra-cena", 5);
+			damage("outra-sessao", 6);
+			const state = useRollStore.getState();
+			state.setResult({
+				...state.results.aplicada,
+				attackDamage: { targetId: "guard", applied: true },
+			});
+			state.setEntries(
+				state.entries.map((entry) =>
+					entry.id === "outra-cena"
+						? { ...entry, sceneId: "scene-2" }
+						: entry.id === "outra-sessao"
+							? { ...entry, sessionId: "s2" }
+							: entry,
+				),
+			);
+		});
+		fireEvent.click(
+			await screen.findByRole("button", { name: "1 dano pendente" }),
+		);
+		expect(screen.queryByText("Dano aplicado")).toBeNull();
+		expect(screen.queryByText(SECRET_ROLL_TEXT)).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "Revisar dano" }));
+		expect(screen.getByText("20 → 13")).toBeTruthy();
+		fireEvent.click(screen.getByRole("button", { name: "Confirmar dano" }));
+		await waitFor(() =>
+			expect(
+				screen.queryByRole("button", { name: "1 dano pendente" }),
+			).toBeNull(),
+		);
+		expect(db.damageCalls).toEqual(["pendente"]);
+		fireEvent.click(
+			screen.getByRole("button", { name: "Voltar ao histórico" }),
+		);
+		expect((screen.getByLabelText("Mensagem") as HTMLInputElement).value).toBe(
+			"Temos companhia",
+		);
 	});
 });

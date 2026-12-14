@@ -21,6 +21,7 @@ const stateClass: Record<ToolKind, string> = {
 
 export function ToolbarButton({
 	label,
+	badge,
 	tooltip,
 	shortcut,
 	icon: Icon,
@@ -33,6 +34,7 @@ export function ToolbarButton({
 	className,
 }: {
 	label: string;
+	badge?: number;
 	tooltip?: string;
 	shortcut?: string;
 	icon: ComponentType<{ className?: string }>;
@@ -77,6 +79,14 @@ export function ToolbarButton({
 				}
 			>
 				<Icon className="size-[1.125rem]" />
+				{badge !== undefined && badge > 0 && (
+					<span
+						aria-hidden="true"
+						className="pointer-events-none absolute top-0.5 right-0.5 min-w-4 rounded-full bg-primary px-1 text-center text-[10px] leading-4 font-semibold tabular-nums text-primary-foreground ring-1 ring-card"
+					>
+						{badge > 9 ? "9+" : badge}
+					</span>
+				)}
 			</TooltipTrigger>
 			<TooltipContent
 				side="right"

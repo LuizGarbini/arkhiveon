@@ -60,6 +60,7 @@ import {
 	type VTTWallsStatus,
 } from "@/lib/vtt/vtt-store";
 import { handleWallKey } from "@/lib/vtt/wall-sync";
+import { damageCountLabel, usePendingDamage } from "./use-pending-damage";
 
 /** Texto do Tooltip quando a ferramenta Parede está desabilitada. */
 export function wallToolDisabledReason(
@@ -107,6 +108,25 @@ function openLightTool(in3D: boolean) {
 	state.setActiveTool("light");
 }
 
+function FeedButton() {
+	const feedOpen = useRollStore((s) => s.panelOpen);
+	const count = usePendingDamage().size;
+	return (
+		<ToolbarButton
+			label={
+				count
+					? `Rolagens e chat · ${damageCountLabel(count)}`
+					: "Rolagens e chat"
+			}
+			icon={Dices}
+			kind="toggle"
+			badge={count}
+			active={feedOpen}
+			onClick={() => openRightPanel("feed")}
+		/>
+	);
+}
+
 export function VTTToolbar({ in3D = false }: { in3D?: boolean }) {
 	const activeTool = useVTTStore((s) => s.activeTool);
 	const setActiveTool = useVTTStore((s) => s.setActiveTool);
@@ -123,7 +143,6 @@ export function VTTToolbar({ in3D = false }: { in3D?: boolean }) {
 	const wallsStatus = useVTTStore((s) => s.wallsStatus);
 	const combatOpen = useCombatStore((s) => s.panelOpen);
 	const combatStatus = useCombatStore((s) => s.status);
-	const feedOpen = useRollStore((s) => s.panelOpen);
 	const notesOpen = useNotesStore((s) => s.panelOpen);
 	const isMobile = useIsMobile();
 	const sheetOpen = useVTTStore((s) => s.showCharacterSheetId);
@@ -459,13 +478,7 @@ export function VTTToolbar({ in3D = false }: { in3D?: boolean }) {
 						onClick={() => openRightPanel("moves")}
 					/>
 				)}
-				<ToolbarButton
-					label="Rolagens e chat"
-					icon={Dices}
-					kind="toggle"
-					active={feedOpen}
-					onClick={() => openRightPanel("feed")}
-				/>
+				<FeedButton />
 				<ToolbarButton
 					label="Notas"
 					tooltip={

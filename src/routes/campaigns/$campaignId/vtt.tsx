@@ -2969,12 +2969,12 @@ function VTTSession() {
 				<>
 					{!previewPlayer && <VTTToolbar in3D={Boolean(show3D)} />}
 					<VTTCombatPanel in3D={Boolean(show3D)} />
-					<VTTFeedPanel />
+					<VTTFeedPanel previewPlayer={previewPlayer} />
 					<VTTLiveDice
-						key={`${campaignId}:${currentActiveScene.id}:${isGM}`}
+						key={`${campaignId}:${currentActiveScene.id}:${isGM && !previewPlayer}`}
 						campaignId={campaignId}
 						sceneId={currentActiveScene.id}
-						isGM={isGM}
+						isGM={isGM && !previewPlayer}
 						viewerId={user?.id}
 					/>
 					<VTTMoveHistoryPanel

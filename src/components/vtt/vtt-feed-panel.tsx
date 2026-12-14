@@ -62,6 +62,7 @@ import {
 } from "@/lib/vtt/roll-store";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 
+import { damageCountLabel, usePendingDamage } from "./use-pending-damage";
 import { VTTTargetedDamage } from "./vtt-targeted-damage";
 
 const FORMULA_HINT = "Fórmula inválida. Use XdY+Z, por exemplo 2d6+3.";
@@ -100,6 +101,9 @@ function FeedComposer({
 	campaignId: string;
 	sceneId: string;
 }) {
+	const compact = useIsMobile();
+	const [diceOpen, setDiceOpen] = useState(false);
+	const diceId = useId();
 	const formulaId = useId();
 	const messageId = useId();
 	const [formula, setFormula] = useState("");
@@ -182,7 +186,7 @@ function FeedComposer({
 	};
 
 	return (
-		<div className="flex shrink-0 flex-col gap-2 border-t border-border/60 pt-3">
+		<div className="flex min-h-0 max-h-[70%] flex-col gap-2 overflow-y-auto overscroll-contain border-t border-border/60 pt-3">
 			{rollPending && (
 				<p
 					aria-live="polite"
@@ -215,7 +219,11 @@ function FeedComposer({
 				</p>
 			)}
 			<form
-				className="flex flex-col gap-2"
+				id={diceId}
+				className={cn(
+					"flex min-h-0 flex-col gap-2 overflow-y-auto overscroll-contain",
+					compact && !diceOpen && "hidden",
+				)}
 				onSubmit={(event) => {
 					event.preventDefault();
 					if (!parsed || rolling) return;
@@ -243,7 +251,11 @@ function FeedComposer({
 						</Button>
 					)}
 				</div>
-				<div className="flex flex-wrap gap-1">
+				<div
+					className={
+						compact ? "grid grid-cols-4 gap-1" : "flex flex-wrap gap-1"
+					}
+				>
 					{QUICK_DICE_FACES.map((faces) => (
 						<button
 							key={faces}
@@ -306,7 +318,7 @@ function FeedComposer({
 							spellCheck={false}
 							autoComplete="off"
 							aria-invalid={formulaInvalid || undefined}
-							className="h-11 min-h-11 pl-9 font-mono"
+							className="h-11 min-h-[44px] pl-9 font-mono"
 						/>
 					</div>
 					{isGM && (
@@ -365,7 +377,7 @@ function FeedComposer({
 				</p>
 			)}
 			<form
-				className="flex flex-col gap-1.5"
+				className="flex shrink-0 flex-col gap-1.5"
 				onSubmit={(event) => {
 					event.preventDefault();
 					if (!canSubmitMessage) return;
@@ -382,29 +394,47 @@ function FeedComposer({
 				<label htmlFor={messageId} className="sr-only">
 					Mensagem
 				</label>
-				<div className="relative">
-					<Input
-						id={messageId}
-						value={message}
-						onChange={(event) => setMessage(event.target.value)}
-						placeholder="Fale com a mesa · /r 1d20+5 rola"
-						spellCheck={false}
-						autoComplete="off"
-						aria-invalid={chatTooLong || commandInvalid || undefined}
-						className="h-11 min-h-11 pr-12"
-					/>
-					<button
-						type="submit"
-						aria-label="Enviar"
-						disabled={!canSubmitMessage}
-						className="absolute top-0 right-0 flex size-11 items-center justify-center rounded-xl text-primary transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98] disabled:text-muted-foreground disabled:opacity-50 [@media(hover:hover)]:hover:bg-accent"
-					>
-						{command.kind === "roll" ? (
-							<Dices className="size-4" aria-hidden="true" />
-						) : (
-							<SendHorizontal className="size-4" aria-hidden="true" />
-						)}
-					</button>
+				<div className="flex items-center gap-2">
+					{compact && (
+						<Button
+							type="button"
+							size="touch"
+							variant={diceOpen ? "secondary" : "outline"}
+							aria-controls={diceId}
+							aria-expanded={diceOpen}
+							aria-label={secret ? "Dados secretos" : "Dados"}
+							onClick={() => setDiceOpen((open) => !open)}
+						>
+							{secret && <Lock aria-hidden className="size-3.5" />}
+							Dados
+						</Button>
+					)}
+					<div className="relative min-w-0 flex-1">
+						<Input
+							id={messageId}
+							value={message}
+							onChange={(event) => setMessage(event.target.value)}
+							placeholder={
+								compact ? "Mensagem ou /r" : "Fale com a mesa · /r 1d20+5 rola"
+							}
+							spellCheck={false}
+							autoComplete="off"
+							aria-invalid={chatTooLong || commandInvalid || undefined}
+							className="h-11 min-h-[44px] pr-12"
+						/>
+						<button
+							type="submit"
+							aria-label="Enviar"
+							disabled={!canSubmitMessage}
+							className="absolute top-0 right-0 flex size-[44px] items-center justify-center rounded-xl text-primary transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98] disabled:text-muted-foreground disabled:opacity-50 [@media(hover:hover)]:hover:bg-accent"
+						>
+							{command.kind === "roll" ? (
+								<Dices className="size-4" aria-hidden="true" />
+							) : (
+								<SendHorizontal className="size-4" aria-hidden="true" />
+							)}
+						</button>
+					</div>
 				</div>
 				{commandInvalid && message.trim().length > 2 && (
 					<p role="alert" className="text-sm text-destructive">
@@ -456,7 +486,7 @@ function SessionControl({
 			<PopoverTrigger
 				type="button"
 				aria-label="Ações do feed"
-				className="flex size-11 items-center justify-center rounded-lg text-muted-foreground select-none focus-visible:ring-2 focus-visible:ring-primary [@media(hover:hover)]:hover:bg-muted [@media(hover:hover)]:hover:text-foreground"
+				className="flex size-[44px] items-center justify-center rounded-lg text-muted-foreground select-none focus-visible:ring-2 focus-visible:ring-primary [@media(hover:hover)]:hover:bg-muted [@media(hover:hover)]:hover:text-foreground"
 			>
 				<MoreHorizontal className="size-4" />
 			</PopoverTrigger>
@@ -648,7 +678,7 @@ function RollCard({
 				<AuthorLine author={author} time={time} />
 				<div className="mt-1.5 flex items-end gap-3">
 					<div className="min-w-0 flex-1">
-						<p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+						<p className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
 							{view.secret && (
 								<span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-muted px-1.5 py-px text-[10px] font-semibold text-foreground">
 									<Lock className="size-3" aria-hidden="true" />
@@ -656,12 +686,21 @@ function RollCard({
 								</span>
 							)}
 							{label && (
-								<span className="truncate text-sm font-medium text-foreground">
+								<span
+									className={cn(
+										"min-w-0 text-sm font-medium text-foreground",
+										result?.attackDamage
+											? "[overflow-wrap:anywhere]"
+											: "truncate",
+									)}
+								>
 									{label}
 								</span>
 							)}
 							{view.formula && (
-								<span className="shrink-0 font-mono">{view.formula}</span>
+								<span className="min-w-0 font-mono [overflow-wrap:anywhere]">
+									{view.formula}
+								</span>
 							)}
 						</p>
 						{dice.length > 0 && (
@@ -815,24 +854,38 @@ function FeedBody({ isGM, userId }: { isGM: boolean; userId: string | null }) {
 		const players = new Map(onlineUsers.map((user) => [user.userId, user]));
 		return { names, avatars, players };
 	}, [characters, tokens, onlineUsers]);
+	const pending = usePendingDamage();
+	const [filter, setFilter] = useState<{
+		sceneId: string;
+		sessionId: string | null;
+	} | null>(null);
+	const staff = useVTTStore((s) => s.isGM || s.isCoGM);
+	const pendingOnly = Boolean(
+		staff &&
+			filter &&
+			filter.sceneId === sceneId &&
+			filter.sessionId === sessionId,
+	);
+	const filteredIds = pendingOnly ? pending : null;
 	const rows = useMemo(
 		() =>
 			entries
-				.filter(
-					(entry) =>
-						!sceneId || entry.sceneId === sceneId || entry.sceneId === null,
+				.filter((entry) =>
+					filteredIds
+						? filteredIds.has(entry.id)
+						: !sceneId || entry.sceneId === sceneId || entry.sceneId === null,
 				)
 				.slice()
 				.sort(
 					(a, b) =>
 						a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
 				),
-		[entries, sceneId],
+		[entries, sceneId, filteredIds],
 	);
 
 	// Os dados da rolagem chegam depois da linha e aumentam o cartão: rola de
 	// novo quando eles chegam, para o último cartão não ficar cortado.
-	const lastRowId = rows.at(-1)?.id;
+	const lastRowId = pendingOnly ? null : rows.at(-1)?.id;
 	const lastRowKey = lastRowId
 		? `${lastRowId}:${results[lastRowId]?.details.rolls.length ?? -1}`
 		: null;
@@ -913,12 +966,27 @@ function FeedBody({ isGM, userId }: { isGM: boolean; userId: string | null }) {
 
 	return (
 		<div className="flex min-h-0 flex-1 flex-col gap-3">
+			{(pending.size > 0 || pendingOnly) && (
+				<Button
+					type="button"
+					size="touch"
+					variant="outline"
+					aria-pressed={pendingOnly}
+					className="w-full shrink-0 justify-between gap-2 px-3 text-xs font-medium tabular-nums"
+					onClick={() => setFilter(pendingOnly ? null : { sceneId, sessionId })}
+				>
+					{pendingOnly ? "Voltar ao histórico" : damageCountLabel(pending.size)}
+					<span aria-hidden="true" className="text-primary">
+						{pendingOnly ? damageCountLabel(pending.size) : "Filtrar"}
+					</span>
+				</Button>
+			)}
 			<div
 				role="log"
 				aria-label="Rolagens e mensagens"
 				className="flex min-h-0 flex-1 flex-col overflow-y-auto pr-1"
 			>
-				{sessionId && sessionNumber !== null && (
+				{!pendingOnly && sessionId && sessionNumber !== null && (
 					<div className="mb-3 flex items-center gap-3 text-muted-foreground">
 						<span aria-hidden className="h-px flex-1 bg-border" />
 						<div className="text-center leading-tight">
@@ -932,7 +1000,12 @@ function FeedBody({ isGM, userId }: { isGM: boolean; userId: string | null }) {
 						<span aria-hidden className="h-px flex-1 bg-border" />
 					</div>
 				)}
-				{rows.length === 0 && (
+				{pendingOnly && rows.length === 0 && (
+					<output className="m-auto px-2 py-4 text-sm text-muted-foreground">
+						Nenhum dano pendente nesta cena.
+					</output>
+				)}
+				{!pendingOnly && rows.length === 0 && (
 					<div className="m-auto flex flex-col items-center gap-2 py-8 text-center">
 						<span className="flex size-11 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
 							<Dices className="size-5" aria-hidden="true" />
@@ -997,12 +1070,18 @@ function FeedBody({ isGM, userId }: { isGM: boolean; userId: string | null }) {
 				)}
 				<div ref={bottomRef} />
 			</div>
-			<FeedComposer isGM={isGM} campaignId={campaignId} sceneId={sceneId} />
+			<div className={pendingOnly ? "hidden" : "contents"}>
+				<FeedComposer isGM={isGM} campaignId={campaignId} sceneId={sceneId} />
+			</div>
 		</div>
 	);
 }
 
-export function VTTFeedPanel() {
+export function VTTFeedPanel({
+	previewPlayer = false,
+}: {
+	previewPlayer?: boolean;
+} = {}) {
 	const campaignId = useRPGStore((state) => state.activeCampaignId);
 	const sceneId = useVTTStore((state) => state.activeSceneId);
 	const panelOpen = useRollStore((state) => state.panelOpen);
@@ -1030,7 +1109,7 @@ export function VTTFeedPanel() {
 		if (isGM || !isGM) void loadFeed(campaignId, { quiet: true });
 	}, [campaignId, isGM]);
 
-	if (!panelOpen || !sceneId) return null;
+	if (!panelOpen || !sceneId || previewPlayer) return null;
 
 	const header = (
 		<div className="flex shrink-0 items-center gap-2 border-b border-border/60 pb-2">
@@ -1068,14 +1147,15 @@ export function VTTFeedPanel() {
 				}}
 				title="Rolagens e chat"
 				aria-label="Rolagens e chat"
-				className="grid-cols-[minmax(0,1fr)]"
+				className="vtt-dialog h-[min(85dvh,44rem)] grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_minmax(0,1fr)] overflow-hidden"
+				titleClassName="flex h-[44px] items-center pr-12 font-semibold text-foreground"
 			>
 				<div
 					data-testid="feed-panel"
 					className="flex min-h-0 min-w-0 flex-1 flex-col gap-3"
 				>
 					{isGM && status === "ready" && campaignId && (
-						<div className="flex justify-end">
+						<div className="absolute top-11 right-4">
 							<SessionControl
 								campaignId={campaignId}
 								sessionNumber={sessionNumber}

@@ -181,3 +181,36 @@ it("conclui a rolagem em curso ao ativar movimento reduzido", async () => {
 	});
 	expect(settle).toHaveBeenCalledOnce();
 });
+
+it("conserva o atalho de revisão durante o foco e não confirma ao expirar", () => {
+	vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+	const onClose = vi.fn();
+	const review = vi.fn();
+	render(
+		<StudioDiceTray
+			dice={[]}
+			total={5}
+			seed={1}
+			onClose={onClose}
+			onReviewDamage={review}
+		/>,
+	);
+	const shortcut = screen.getByRole("button", {
+		name: "Revisar dano da rolagem",
+	});
+	act(() => {
+		vi.advanceTimersByTime(3500);
+	});
+	expect(onClose).not.toHaveBeenCalled();
+	fireEvent.focus(shortcut);
+	act(() => {
+		vi.advanceTimersByTime(2200);
+	});
+	expect(onClose).not.toHaveBeenCalled();
+	fireEvent.blur(shortcut);
+	act(() => {
+		vi.advanceTimersByTime(10);
+	});
+	expect(onClose).toHaveBeenCalledOnce();
+	expect(review).not.toHaveBeenCalled();
+});

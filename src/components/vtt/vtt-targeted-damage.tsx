@@ -14,10 +14,12 @@ export function VTTTargetedDamage({
 	sceneId,
 	onReviewTarget,
 	showReviewHint = false,
+	onCancelReview,
 }: {
 	rollId: string;
 	sceneId: string | null;
 	showReviewHint?: boolean;
+	onCancelReview?: () => void;
 	onReviewTarget?: (tokenId: string) => void;
 }) {
 	const result = useRollStore((state) => state.results[rollId]);
@@ -43,7 +45,7 @@ export function VTTTargetedDamage({
 			? state.characters.find(({ id }) => id === linkedId)
 			: undefined,
 	);
-	const [reviewing, setReviewing] = useState(false);
+	const [reviewing, setReviewing] = useState(Boolean(onCancelReview));
 	const [saving, setSaving] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const pending = useRef(false);
@@ -86,9 +88,10 @@ export function VTTTargetedDamage({
 			? planHpDelta(-result.total, { current, max, temp, canTemp: true })
 			: undefined;
 	async function confirm() {
-		if (pending.current || !target || !attack) return;
+		if (pending.current || !target || !attack || !result) return;
 		const board = useVTTStore.getState();
 		const feed = useRollStore.getState();
+		const currentRoll = feed.results[rollId];
 		const entry = feed.entries.find(({ id }) => id === rollId);
 		const live = board.tokens.find(({ id }) => id === target.id);
 		if (
@@ -99,6 +102,13 @@ export function VTTTargetedDamage({
 			live.layer === "map" ||
 			(!board.isGM && (live.isHidden || live.layer === "gm")) ||
 			!entry ||
+			feed.status !== "ready" ||
+			entry.kind !== "roll" ||
+			entry.campaignId !== useRPGStore.getState().activeCampaignId ||
+			currentRoll?.rollId !== rollId ||
+			currentRoll.total !== result.total ||
+			currentRoll.attackDamage?.targetId !== live.id ||
+			currentRoll.attackDamage.applied ||
 			entry.sceneId !== sceneId ||
 			entry.sessionId !== feed.sessionId ||
 			(!board.isGM && entry.isSecret)
@@ -127,7 +137,7 @@ export function VTTTargetedDamage({
 		<div className="mt-2 space-y-2">
 			{reviewing ? (
 				<>
-					<p className="break-words text-sm text-foreground">
+					<p className="text-sm text-foreground [overflow-wrap:anywhere]">
 						Aplicar <strong className="tabular-nums">{result.total}</strong> de
 						dano a <strong>{target.name}</strong>?
 					</p>
@@ -168,6 +178,7 @@ export function VTTTargetedDamage({
 							variant="ghost"
 							disabled={saving}
 							onClick={() => {
+								onCancelReview?.();
 								setReviewing(false);
 								setError(null);
 							}}
