@@ -4,6 +4,11 @@ import type { VTTFogPath } from "@/lib/vtt/types";
 import { pointInPolygon } from "@/lib/vtt/vision";
 import type { WallPoint } from "@/lib/vtt/walls";
 
+// A memória escurece o cenário, mas deve ocultar por completo os eventos ao vivo.
+// O mesmo corte em CPU e GPU tolera o antialiasing das bordas da máscara.
+export const LIVE_FOG_CUTOFF = 0.5;
+const MEMORY_ALPHA = 0.55;
+
 export type StudioFog = {
 	paths: readonly VTTFogPath[];
 	exploration: boolean;
@@ -95,7 +100,7 @@ export function paintStudioFogMask(
 		// A penumbra preenche apenas o que deixou de ser opaco. A visão
 		// atual é apagada depois, assim o mapa recordado fica escuro.
 		ctx.globalCompositeOperation = "destination-over";
-		ctx.globalAlpha = 0.55;
+		ctx.globalAlpha = MEMORY_ALPHA;
 		ctx.fillRect(0, 0, width, height);
 		ctx.globalAlpha = 1;
 		ctx.globalCompositeOperation = "destination-out";

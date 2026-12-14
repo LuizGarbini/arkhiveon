@@ -6,6 +6,7 @@ import {
 } from "@/lib/vtt/area-impact";
 import type { WallPoint } from "@/lib/vtt/walls";
 import { createArcaneMotes } from "./studio-arcane-motes";
+import { LIVE_FOG_CUTOFF } from "./studio-fog-mask";
 
 export function mountStudioAreaImpact(
 	scene: THREE.Scene,
@@ -50,7 +51,7 @@ export function mountStudioAreaImpact(
 			void main() {
 				if (any(lessThan(mapUV, vec2(0.0))) || any(greaterThan(mapUV, vec2(1.0)))) discard;
 				float reveal = clipFog ? 1.0 - texture2D(fogMask, mapUV).a : 1.0;
-				if (reveal < 0.01) discard;
+				if (1.0 - reveal >= ${LIVE_FOG_CUTOFF}) discard;
 				vec2 local = (boardPoint - origin) / radius;
 				float distanceFromOrigin = length(local);
 				float wave = progress * 1.22;

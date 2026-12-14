@@ -559,10 +559,13 @@ function mountBoard(
 		if (!fog) return false;
 		if (point.x !== turnFogSample.x || point.z !== turnFogSample.z) {
 			turnFogSample.copy(point);
-			turnCovered = fog.pointCovered({
-				x: (point.x + width / 2) / scale,
-				y: (point.z + depth / 2) / scale,
-			});
+			turnCovered = fog.pointCovered(
+				{
+					x: (point.x + width / 2) / scale,
+					y: (point.z + depth / 2) / scale,
+				},
+				"combat",
+			);
 		}
 		return turnCovered;
 	}
@@ -605,10 +608,13 @@ function mountBoard(
 			reducedMotion,
 			() =>
 				visible &&
-				!fog?.pointCovered({
-					x: token.point.x,
-					y: token.point.y - table.top,
-				}),
+				!fog?.pointCovered(
+					{
+						x: token.point.x,
+						y: token.point.y - table.top,
+					},
+					"combat",
+				),
 			showImpact,
 		);
 	}
@@ -1339,6 +1345,11 @@ function mountBoard(
 					return;
 				}
 				fog.update(state.fog);
+				if (areaImpacts.animating) {
+					for (const [id, group] of tokens) {
+						if (turnPointCovered(group.position)) areaImpacts.stop(id);
+					}
+				}
 			} else {
 				fog?.dispose();
 				fog = null;
@@ -1614,7 +1625,10 @@ function mountBoard(
 			for (const token of state.scene.tokens) {
 				if (
 					!affected.has(token.id) ||
-					fog?.pointCovered({ x: token.point.x, y: token.point.y - table.top })
+					fog?.pointCovered(
+						{ x: token.point.x, y: token.point.y - table.top },
+						"combat",
+					)
 				)
 					continue;
 				const group = tokens.get(token.id);
@@ -2201,13 +2215,7 @@ function mountBoard(
 		if (alreadyFramed && auto === "track") return;
 		const frame = new THREE.Box3();
 		for (const { position, scale: size } of [attacker, target]) {
-			if (
-				fog?.pointCovered({
-					x: (position.x + width / 2) / scale,
-					y: (position.z + depth / 2) / scale,
-				})
-			)
-				return;
+			if (turnPointCovered(position)) return;
 			const radius = size.x * 0.6;
 			frame.expandByPoint(
 				new THREE.Vector3(position.x - radius, position.y, position.z - radius),

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { WallPoint } from "@/lib/vtt/walls";
 import {
+	LIVE_FOG_CUTOFF,
 	paintStudioFogMask,
 	paintStudioPaintedFog,
 	type StudioFog,
@@ -120,7 +121,7 @@ export function mountStudioFog(
 			renderer.setRenderTarget(null);
 			renderer.render(output, outputCamera);
 		},
-		pointCovered(point: WallPoint) {
+		pointCovered(point: WallPoint, purpose: "map" | "combat" = "map") {
 			if (
 				point.x < 0 ||
 				point.y < 0 ||
@@ -136,7 +137,10 @@ export function mountStudioFog(
 				mask.height - 1,
 				Math.floor((point.y * mask.height) / mapHeight),
 			);
-			return maskContext.getImageData(x, y, 1, 1).data[3] === 255;
+			const alpha = maskContext.getImageData(x, y, 1, 1).data[3];
+			return purpose === "combat"
+				? alpha >= LIVE_FOG_CUTOFF * 255
+				: alpha === 255;
 		},
 		dispose() {
 			texture.dispose();

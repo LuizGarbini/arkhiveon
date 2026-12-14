@@ -52,11 +52,18 @@ describe("máscara 3D da névoa", () => {
 	});
 });
 
-it("redimensiona o render target sem redimensionar a máscara no espaço do mapa", () => {
+it("distingue memória e visão atual sem redimensionar a máscara ao mudar o render target", () => {
+	let alpha = 0;
 	const canvases: Array<{ width: number; height: number }> = [];
 	vi.stubGlobal("document", {
 		createElement: () => {
-			const canvas = { width: 0, height: 0, getContext: () => ({}) };
+			const canvas = {
+				width: 0,
+				height: 0,
+				getContext: () => ({
+					getImageData: () => ({ data: [0, 0, 0, alpha] }),
+				}),
+			};
 			canvases.push(canvas);
 			return canvas;
 		},
@@ -81,6 +88,14 @@ it("redimensiona o render target sem redimensionar a máscara no espaço do mapa
 			new THREE.Color(),
 		);
 		if (!fog) throw new Error("A máscara de névoa não foi criada");
+		const point = { x: 380, y: 212 };
+		expect(fog.pointCovered(point, "combat")).toBe(false);
+		alpha = 140;
+		expect(fog.pointCovered(point)).toBe(false);
+		expect(fog.pointCovered(point, "combat")).toBe(true);
+		alpha = 255;
+		expect(fog.pointCovered(point)).toBe(true);
+		expect(fog.pointCovered(point, "combat")).toBe(true);
 		const scene = new THREE.Scene();
 		fog.render(scene);
 		expect(renderer.setRenderTarget).toHaveBeenNthCalledWith(

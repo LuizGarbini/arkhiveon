@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { distanceToSegment } from "@/lib/vtt/walls";
 import { harborRandom } from "./harbor-layout";
+import { LIVE_FOG_CUTOFF } from "./studio-fog-mask";
 
 type WaveUniforms = {
 	color: THREE.IUniform<THREE.Color>;
@@ -151,6 +152,7 @@ export function createArcaneMotes(
 				if (r >= 1.0 || intensity <= 0.0) discard;
 				if (any(lessThan(mapUV, vec2(0.0))) || any(greaterThan(mapUV, vec2(1.0)))) discard;
 				float reveal = clipFog ? 1.0 - max(texture2D(fogMask, anchorUV).a, texture2D(fogMask, mapUV).a) : 1.0;
+				if (1.0 - reveal >= ${LIVE_FOG_CUTOFF}) discard;
 				vec2 p = abs(localPoint);
 				float cut = p.x * 2.5 + p.y;
 				float core = 1.0 - smoothstep(0.13, 0.79, cut);

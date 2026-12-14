@@ -78,13 +78,17 @@ vi.mock("three", async (importOriginal) => {
 });
 
 const fogCoverage = vi.hoisted(() =>
-	vi.fn((_point: { x: number; y: number }) => false),
+	vi.fn(
+		(_point: { x: number; y: number }, _purpose?: "map" | "combat") => false,
+	),
 );
 vi.mock("./studio-fog", () => ({
 	mountStudioFog: () => ({
 		resize() {},
 		update() {},
-		render() {},
+		render(board: Scene) {
+			graphics.scene = board;
+		},
 		pointCovered: fogCoverage,
 		dispose() {},
 	}),
@@ -1275,3 +1279,53 @@ it.each([false, true])(
 		).toBeUndefined();
 	},
 );
+
+it("interrompe a aura da miniatura que saiu de visão durante o impacto e não a repete ao reabrir a porta", () => {
+	const startedAt = 1000;
+	vi.spyOn(performance, "now").mockReturnValue(startedAt);
+	const props = {
+		scene: {
+			...scene,
+			tokens: [{ id: "guard", name: "Sentinela", point: { x: 220, y: 155 } }],
+		},
+		cue: null,
+		selected: "",
+		fog: { paths: [], exploration: true, visible: [], remembered: [] },
+	};
+	const impact = {
+		id: "burst",
+		sceneId: "test",
+		tokenIds: ["guard"],
+		startedAt,
+	};
+	const view = render(<StudioTable3D {...props} />);
+	view.rerender(<StudioTable3D {...props} areaImpact={impact} />);
+	act(() => graphics.frame?.(startedAt + 70));
+	const pulse = () => graphics.scene?.getObjectByName("token-aura-area");
+	expect(pulse()).toBeDefined();
+	fogCoverage.mockImplementation((_, purpose) => purpose === "combat");
+	view.rerender(
+		<StudioTable3D {...props} fog={{ ...props.fog }} areaImpact={impact} />,
+	);
+	act(() => graphics.frame?.(startedAt + 110));
+	expect(pulse()).toBeUndefined();
+	view.rerender(
+		<StudioTable3D
+			{...props}
+			fog={{ ...props.fog }}
+			areaImpact={{ ...impact, id: "oculto" }}
+		/>,
+	);
+	act(() => graphics.frame?.(startedAt + 140));
+	expect(pulse()).toBeUndefined();
+	fogCoverage.mockReturnValue(false);
+	view.rerender(
+		<StudioTable3D
+			{...props}
+			fog={{ ...props.fog }}
+			areaImpact={{ ...impact, id: "oculto" }}
+		/>,
+	);
+	act(() => graphics.frame?.(startedAt + 165));
+	expect(pulse()).toBeUndefined();
+});
