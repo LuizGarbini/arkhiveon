@@ -6,9 +6,10 @@ import { getSupabase } from "@/lib/supabase";
 export function subscribeToInviteChanges(
 	client: NonNullable<ReturnType<typeof getSupabase>>,
 	userId: string,
-	refresh: (fromBroadcast: boolean) => void,
+	refresh: (announceNew: boolean) => void,
 ) {
 	let disposed = false;
+	let fallbackTimer: number | undefined;
 	let channel: ReturnType<typeof client.channel> | undefined;
 
 	function syncOnReturn() {
@@ -19,14 +20,37 @@ export function subscribeToInviteChanges(
 		.setAuth()
 		.then(() => {
 			if (disposed) return;
-			channel = client
+			const current = client
 				.channel(`invites:user:${userId}`, { config: { private: true } })
 				.on("broadcast", { event: "changed" }, () => {
-					if (!disposed) refresh(true);
-				})
-				.subscribe((status) => {
-					if (!disposed && status === "SUBSCRIBED") refresh(false);
+					if (!disposed && channel === current) refresh(true);
 				});
+			channel = current;
+			current.subscribe((status, error) => {
+				if (disposed || channel !== current) return;
+				if (status === "SUBSCRIBED") refresh(false);
+				if (
+					status !== "CHANNEL_ERROR" ||
+					!error?.message.startsWith(
+						"Unauthorized: You do not have permissions to read",
+					)
+				)
+					return;
+
+				// Repetir uma entrada negada bloqueia o socket compartilhado com a mesa.
+				// Falhas de rede seguem a reconexão automática do Supabase.
+				channel = undefined;
+				void client.removeChannel(current);
+				refresh(false);
+				fallbackTimer = window.setInterval(() => {
+					if (
+						!disposed &&
+						document.visibilityState === "visible" &&
+						navigator.onLine
+					)
+						refresh(true);
+				}, 60_000);
+			});
 		})
 		.catch((error: unknown) => {
 			if (!disposed)
@@ -40,6 +64,7 @@ export function subscribeToInviteChanges(
 		disposed = true;
 		window.removeEventListener("online", syncOnReturn);
 		document.removeEventListener("visibilitychange", syncOnReturn);
+		if (fallbackTimer !== undefined) window.clearInterval(fallbackTimer);
 		if (channel) void client.removeChannel(channel);
 	};
 }
@@ -57,7 +82,7 @@ export function useInviteRealtime(userId: string | undefined) {
 		const unsubscribe = subscribeToInviteChanges(
 			client,
 			userId,
-			(fromBroadcast) => {
+			(announceNew) => {
 				const previousIds = new Set(
 					useRPGStore.getState().pendingInvites.map((invite) => invite.id),
 				);
@@ -66,7 +91,7 @@ export function useInviteRealtime(userId: string | undefined) {
 					.getState()
 					.loadInvites()
 					.then(() => {
-						if (disposed || !fromBroadcast) return;
+						if (disposed || !announceNew) return;
 						for (const invite of useRPGStore.getState().pendingInvites) {
 							if (previousIds.has(invite.id) || announced.has(invite.id))
 								continue;
