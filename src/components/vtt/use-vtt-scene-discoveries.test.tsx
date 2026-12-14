@@ -778,6 +778,32 @@ it("recebe uma carta compartilhada pela revisão da cena sem mostrar um marcador
 	expect(api.attempt).not.toHaveBeenCalled();
 });
 
+it("retira a carta que o jogador está lendo na cena quando o mestre apaga a pista", async () => {
+	api.player.mockResolvedValue([
+		{
+			...entry,
+			position: null,
+			total: null,
+			shareStatus: "shared",
+			card: { title: "Da vigia", body: "A ponte caiu." },
+		} satisfies PlayerDiscovery,
+	]);
+	render(<Board />);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Cartas da cena (1)" }),
+	);
+	fireEvent.click(screen.getByRole("button", { name: "Da vigia" }));
+	expect(screen.getByRole("article", { name: "Da vigia" })).toBeTruthy();
+	api.player.mockResolvedValue([]);
+	act(() => api.onRefresh?.());
+	await screen.findByText("Carta indisponível");
+	act(() => api.onRefresh?.());
+	expect(screen.getByText("Carta indisponível")).toBeTruthy();
+	expect(screen.queryByText("A ponte caiu.")).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "Voltar à mesa" }));
+	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
 it("reabre o baú pelo mapa e mantém o relato acessível ao sair do alcance da recompensa", async () => {
 	const actor = { ...token, characterId: "ficha" };
 	const found: PlayerDiscovery = {

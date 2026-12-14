@@ -8,6 +8,7 @@ import {
 	DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { VTTLetter } from "@/components/vtt/vtt-letter";
 import {
 	readDiscoveryTotal,
 	type StudioDiscovery,
@@ -36,7 +37,7 @@ export function StudioDiscoveryDialog({
 			{open && (
 				<DialogContent
 					closeButtonSize="icon-touch"
-					className="max-h-[calc(100dvh-1.5rem)] max-w-[min(28rem,calc(100vw-1.5rem))] overflow-y-auto overscroll-contain"
+					className="grid-cols-[minmax(0,1fr)] [overflow-wrap:anywhere] max-h-[calc(100dvh-1.5rem)] max-w-[min(28rem,calc(100vw-1.5rem))] overflow-y-auto overscroll-contain"
 				>
 					<DialogHeader className="pr-8">
 						<DialogTitle className="font-display text-xl">
@@ -54,7 +55,9 @@ export function StudioDiscoveryDialog({
 									: discovery.hint}
 						</DialogDescription>
 					</DialogHeader>
-					{found || consequence ? (
+					{found && !discovery.trapConsequence && !discovery.reward ? (
+						<VTTLetter title={discovery.title} body={discovery.body} />
+					) : found || consequence ? (
 						<article className="rounded-xl border border-border/70 bg-card-elevated px-5 py-4 text-sm leading-relaxed text-foreground">
 							{found ? discovery.body : consequence}
 							{consequence && discovery.trapDamage && (

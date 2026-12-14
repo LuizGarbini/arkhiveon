@@ -724,6 +724,7 @@ export function useVTTSceneDiscoveries({
 						)}
 						syncedRewardStatus={liveInspection?.card?.reward?.status}
 						shareStatus={liveInspection?.shareStatus ?? inspection.shareStatus}
+						letterRemoved={data?.status === "ready" && !liveInspection}
 						sharedCard={
 							liveInspection?.shareStatus === "shared"
 								? liveInspection.card

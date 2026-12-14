@@ -1849,6 +1849,20 @@ export type Database = {
 					},
 				];
 			};
+			vtt_campaign_letter_revisions: {
+				Row: { id: string; campaign_id: string; revision: number };
+				Insert: { id?: string; campaign_id: string; revision?: number };
+				Update: { id?: string; campaign_id?: string; revision?: number };
+				Relationships: [
+					{
+						foreignKeyName: "vtt_campaign_letter_revisions_campaign_id_fkey";
+						columns: ["campaign_id"];
+						isOneToOne: true;
+						referencedRelation: "campaigns";
+						referencedColumns: ["id"];
+					},
+				];
+			};
 			vtt_scene_discovery_revisions: {
 				Row: {
 					revision: number;
@@ -2290,6 +2304,16 @@ export type Database = {
 			vtt_discoveries_for_player: {
 				Args: { p_scene_id: string; p_token_id?: string };
 				Returns: Json;
+			};
+			vtt_campaign_letters: {
+				Args: { p_campaign_id: string };
+				Returns: {
+					id: string;
+					title: string;
+					body: string;
+					entity_links: Json;
+					shared_at: string | null;
+				}[];
 			};
 			vtt_share_discovery_letter: {
 				Args: {

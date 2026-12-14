@@ -242,3 +242,38 @@ it("registra o dano automático configurado pelo mestre", async () => {
 		),
 	);
 });
+
+it("avisa que remover a pista também retira a carta do Diário do grupo", () => {
+	render(
+		<DiscoveryEditor
+			sceneId="cripta"
+			editor={{
+				id: "carta",
+				x: 0.1,
+				y: 0.2,
+				current: {
+					id: "carta",
+					scene_id: "cripta",
+					x_ratio: 0.1,
+					y_ratio: 0.2,
+					label: "Lacre",
+					skill: "Percepção",
+					difficulty: 12,
+					title: "Carta",
+					body: "Volte amanhã.",
+					shared_letter: { title: "Carta", body: "Volte amanhã." },
+				},
+			}}
+			onSaved={vi.fn()}
+			onClose={vi.fn()}
+		/>,
+	);
+	fireEvent.click(screen.getByRole("button", { name: "Remover pista" }));
+	expect(
+		screen.getByText(
+			"Remover a pista, os resultados e a carta do Diário de todos?",
+		),
+	).toBeTruthy();
+	fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+	expect(screen.queryByText("Confirmar remoção")).toBeNull();
+});

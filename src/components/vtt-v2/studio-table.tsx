@@ -24,6 +24,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { VTTAmbienceControl } from "@/components/vtt/vtt-ambience";
 import { VTT_ATTACK_RESULT_MS } from "@/components/vtt/vtt-attack-result";
+import { VTTLetter } from "@/components/vtt/vtt-letter";
 import { VTTTokenFigureSelect } from "@/components/vtt/vtt-token-figure-select";
 import { AREA_IMPACT_COLOR } from "@/lib/vtt/area-impact";
 import { facingFromMove } from "@/lib/vtt/vision";
@@ -1616,14 +1617,11 @@ export default function StudioTable({
 								{sampleCardOpen ? "Fechar carta" : "Abrir carta da vigia"}
 							</Button>
 							{sampleCardOpen && (
-								<article className="rounded-xl border border-border/70 bg-card-elevated p-3">
-									<h3 className="font-display text-lg">À próxima vigia</h3>
-									<p className="mt-1.5 text-sm leading-relaxed text-foreground">
-										Se a lanterna da torre apagar antes do amanhecer, procure o
-										ferrolho solto na entrada. Passe em silêncio. Alguém ainda
-										responde do lado de dentro.
-									</p>
-								</article>
+								<VTTLetter
+									heading
+									title="À próxima vigia"
+									body="Se a lanterna da torre apagar antes do amanhecer, procure o ferrolho solto na entrada. Passe em silêncio. Alguém ainda responde do lado de dentro."
+								/>
 							)}
 						</section>
 					)}

@@ -28,7 +28,10 @@ import {
 } from "@/lib/vtt/discovery-sync";
 
 import { useActiveCampaignContext } from "@/lib/worldbuilding/hooks";
-import { passesScope } from "@/lib/worldbuilding/visibility";
+import {
+	passesScope,
+	type ScopedContent,
+} from "@/lib/worldbuilding/visibility";
 
 export type EditorState = {
 	id: string;
@@ -67,7 +70,7 @@ export function DiscoveryEditor({
 			campaign && useCatalog
 				? items
 						.filter(
-							(item) =>
+							(item: ScopedContent) =>
 								item.worldId === campaign.worldId &&
 								item.visibility === "public" &&
 								(!item.share ||
@@ -149,7 +152,9 @@ export function DiscoveryEditor({
 							? studio.publishable
 								? "A descoberta acompanha este objeto no mapa."
 								: "Para incluir esta descoberta ao publicar, deixe o objeto visível na camada de objetos e posicione-o em terreno caminhável."
-							: "Defina o que o jogador encontra e como o teste pode mudar o resultado."}
+							: row?.shared_letter
+								? "A mesa já recebeu esta carta. Editar a pista preserva o texto compartilhado no Diário."
+								: "Defina o que o jogador encontra e como o teste pode mudar o resultado."}
 					</DialogDescription>
 				</DialogHeader>
 				<form
@@ -515,7 +520,9 @@ export function DiscoveryEditor({
 							<legend className="px-1 text-sm">
 								{onRemoveDraft
 									? "Remover a descoberta deste objeto?"
-									: "Remover a pista e os resultados desta carta?"}
+									: row?.shared_letter
+										? "Remover a pista, os resultados e a carta do Diário de todos?"
+										: "Remover a pista e os resultados desta carta?"}
 							</legend>
 							<div className="flex flex-wrap gap-2">
 								<Button

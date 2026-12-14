@@ -449,17 +449,15 @@ export function VTTSceneBar({
 								/>
 							</DropdownMenuContent>
 						</DropdownMenu>
-						{isGM && (
-							<Button
-								variant="outline"
-								onClick={onOpenJournal}
-								aria-label="Diário da campanha"
-								className="size-11 rounded-xl px-0 sm:w-auto sm:px-3"
-							>
-								<BookOpen className="size-4" />
-								<span className="hidden sm:inline">Diário</span>
-							</Button>
-						)}
+						<Button
+							variant="outline"
+							onClick={onOpenJournal}
+							aria-label="Diário da campanha"
+							className="size-11 rounded-xl px-0 sm:w-auto sm:px-3"
+						>
+							<BookOpen className="size-4" />
+							<span className="hidden sm:inline">Diário</span>
+						</Button>
 						{activeScene && (
 							<Button
 								variant={showRosterDrawer ? "default" : "outline"}

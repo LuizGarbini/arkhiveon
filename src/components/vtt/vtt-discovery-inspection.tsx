@@ -38,6 +38,8 @@ import {
 
 import { useVTTSheetTarget } from "./use-vtt-sheet-target";
 
+import { VTTLetter } from "./vtt-letter";
+
 const DiceTray = lazy(() => import("@/components/vtt-v2/studio-dice-tray"));
 
 const diceInputClass =
@@ -53,6 +55,7 @@ export function DiscoveryInspection({
 	syncedRewardStatus,
 	shareStatus,
 	sharedCard,
+	letterRemoved,
 	hiddenByFog = false,
 	onClose,
 	onResolved,
@@ -65,6 +68,7 @@ export function DiscoveryInspection({
 	checkingReach: boolean;
 	syncedRewardStatus?: DiscoveryRewardStatus;
 	shareStatus?: DiscoveryShareStatus;
+	letterRemoved?: boolean;
 	sharedCard?: PlayerDiscovery["card"];
 	hiddenByFog?: boolean;
 	onClose: () => void;
@@ -220,6 +224,33 @@ export function DiscoveryInspection({
 		}
 	}
 
+	const isLetter =
+		card?.kind === "letter" ||
+		(card && !card.kind && !card.triggered && !card.reward);
+	if (isLetter && letterRemoved)
+		return (
+			<Dialog
+				open
+				onOpenChange={(open) => {
+					if (!open) onClose();
+				}}
+			>
+				<DialogContent closeButtonSize="icon-touch">
+					<DialogHeader className="pr-10">
+						<DialogTitle>Carta indisponível</DialogTitle>
+						<DialogDescription>
+							{letterShared
+								? "Esta carta saiu do Diário da campanha."
+								: "Esta pista foi retirada da cena."}
+						</DialogDescription>
+					</DialogHeader>
+					<Button type="button" size="touch" onClick={onClose}>
+						Voltar à mesa
+					</Button>
+				</DialogContent>
+			</Dialog>
+		);
+
 	return (
 		<Dialog
 			open
@@ -230,9 +261,12 @@ export function DiscoveryInspection({
 				}
 			}}
 		>
-			<DialogContent className="max-h-[90dvh] overflow-auto overscroll-contain">
-				<DialogHeader>
-					<DialogTitle className="font-display">
+			<DialogContent
+				closeButtonSize="icon-touch"
+				className="vtt-dialog max-h-[90dvh] grid-cols-[minmax(0,1fr)] gap-4 overflow-auto overscroll-contain p-4 [overflow-wrap:anywhere] sm:p-6"
+			>
+				<DialogHeader className="pr-10">
+					<DialogTitle className="font-display text-xl leading-tight">
 						{card?.title ?? entry.label}
 					</DialogTitle>
 					<DialogDescription>
@@ -248,9 +282,13 @@ export function DiscoveryInspection({
 				</DialogHeader>
 				{card ? (
 					<div className="space-y-3">
-						<article className="whitespace-pre-wrap break-words rounded-xl border border-border/70 bg-card p-4 text-sm leading-relaxed">
-							{card.body}
-						</article>
+						{isLetter ? (
+							<VTTLetter title={card.title} body={card.body} />
+						) : (
+							<article className="whitespace-pre-wrap break-words rounded-xl border border-border/70 bg-card p-4 text-sm leading-relaxed">
+								{card.body}
+							</article>
+						)}
 						{card.trapDamage && (
 							<p className="text-sm font-medium text-foreground">
 								{card.trapDamage.applied
@@ -264,6 +302,11 @@ export function DiscoveryInspection({
 								openInNewTab
 								hideMissing
 							/>
+						)}
+						{letterShared && (
+							<p className="text-sm text-muted-foreground">
+								Você pode reler esta carta no Diário da campanha.
+							</p>
 						)}
 						{shareStatus === "available" && !letterShared && (
 							<Button

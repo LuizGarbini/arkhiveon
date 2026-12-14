@@ -2942,13 +2942,14 @@ function VTTSession() {
 					setIsJournalOpen(true);
 				}}
 			/>
-			{isGM && (
-				<VTTJournal
-					campaignId={campaignId}
-					open={isJournalOpen}
-					onOpenChange={setIsJournalOpen}
-				/>
-			)}
+			<VTTJournal
+				campaignId={campaignId}
+				isGM={
+					isGM && !previewPlayer && tableRole(activeCampaign, user?.id).isGM
+				}
+				open={isJournalOpen}
+				onOpenChange={setIsJournalOpen}
+			/>
 
 			{tableAlertBody && !mobileSheetOpen && (
 				<div

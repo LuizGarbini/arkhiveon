@@ -63,6 +63,7 @@ const masmorra: VTTSceneFolder = {
 };
 
 function renderBar(reconnecting = false) {
+	const onOpenJournal = vi.fn();
 	const onMoveScene = vi.fn().mockResolvedValue(undefined);
 	const onEditScene = vi.fn().mockResolvedValue(true);
 	const onCreateFolder = vi.fn().mockResolvedValue(undefined);
@@ -81,10 +82,11 @@ function renderBar(reconnecting = false) {
 			onRenameFolder={onRenameFolder}
 			onDeleteFolder={onDeleteFolder}
 			onMoveScene={onMoveScene}
-			onOpenJournal={vi.fn()}
+			onOpenJournal={onOpenJournal}
 		/>,
 	);
 	return {
+		onOpenJournal,
 		onMoveScene,
 		onCreateFolder,
 		onRenameFolder,
@@ -134,6 +136,13 @@ it("mostra quando o navegador perde a conexão e volta ao estado da mesa ao reco
 	} finally {
 		online.mockRestore();
 	}
+});
+
+it("abre o Diário pelo cabeçalho mesmo sem uma cena publicada para o jogador", () => {
+	useVTTStore.setState({ isGM: false });
+	const { onOpenJournal } = renderBar();
+	fireEvent.click(screen.getByRole("button", { name: "Diário da campanha" }));
+	expect(onOpenJournal).toHaveBeenCalledTimes(1);
 });
 
 describe("acesso ao VTT v2", () => {
