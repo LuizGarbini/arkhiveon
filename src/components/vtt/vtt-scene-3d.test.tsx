@@ -21,6 +21,7 @@ import type { StudioCameraControls } from "@/components/vtt-v2/studio-table-3d";
 import type { StudioTableScene } from "@/components/vtt-v2/studio-table-model";
 import { useRPGStore } from "@/lib/store";
 import { characterDefaults } from "@/lib/store/character-slice";
+import { itemDefaults } from "@/lib/store/collection-slice";
 import { useCombatStore } from "@/lib/vtt/combat-store";
 import type { VTTLightSource } from "@/lib/vtt/light-zones";
 import { useMoveStore } from "@/lib/vtt/move-store";
@@ -77,6 +78,7 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 		rulers,
 		focusHistory,
 		onMeasurePointer,
+		aimMarkers,
 		attackAim,
 		attackFeedback,
 		areaTargetIds,
@@ -99,6 +101,7 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 			to: { x: number; y: number };
 		};
 		onMeasurePointer?: StudioRulerPointer;
+		aimMarkers?: ReadonlyMap<string, string>;
 		attackAim?: StudioAttackAim;
 		attackFeedback?: StudioAttackFeedback;
 		moveRange?: StudioMoveRange | null;
@@ -153,6 +156,9 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 			>
 				{attackFeedback &&
 					`${attackFeedback.targetId}:${attackFeedback.outcome}`}
+			</output>
+			<output data-testid="aim-markers">
+				{JSON.stringify(Object.fromEntries(aimMarkers ?? []))}
 			</output>
 			<output data-testid="attack-aim">
 				{attackAim &&
@@ -1172,6 +1178,154 @@ it("abre uma janela na vista 3D quando o personagem está ao alcance", async () 
 	expect(wallSync.toggle).toHaveBeenCalledExactlyOnceWith(aperture.id, true);
 });
 
+it("atualiza a mira do jogador com o equipamento, o desnível e a névoa sem rolar nem trocar de personagem", async () => {
+	const original = useRPGStore.getState();
+	const actor = { ...token, characterId: "scout-sheet" };
+	const visitor = {
+		...token,
+		id: "visitor",
+		name: "Visitante",
+		x: 450,
+		controlledBy: ["outro"],
+	};
+	const sheet = {
+		...characterDefaults,
+		id: "scout-sheet",
+		createdAt: 0,
+		characterName: "Batedora",
+		system: "dnd2024" as const,
+		inventoryList: [
+			{
+				id: "link",
+				name: "Arco de vidro",
+				campaignItemId: "arc",
+				location: "equipped" as const,
+				quantity: 1,
+				weightLbs: 1,
+				slot: "mainHand" as const,
+			},
+		],
+	};
+	const item = {
+		...itemDefaults,
+		id: "arc",
+		createdAt: 0,
+		worldId: "w",
+		publicationScope: "restricted" as const,
+		visibility: "public" as const,
+		campaignIds: [scene.campaignId],
+		name: "Arco de vidro",
+		type: "Arma",
+		weapon: {
+			damageDice: "1d6",
+			damageType: "piercing" as const,
+			ability: "dexterity" as const,
+			weaponCategory: "simple" as const,
+			range: "3/6 m",
+			properties: [],
+			customProperties: [],
+			extraDamage: [],
+		},
+	};
+	useRPGStore.setState({
+		characters: [sheet],
+		items: [item],
+		activeCampaignId: scene.campaignId,
+		campaigns: [
+			{ id: scene.campaignId, name: "Mesa", worldId: "w", myRole: "viewer" },
+		] as never,
+	});
+	const reveal = {
+		id: "open",
+		type: "rect" as const,
+		x: 0,
+		y: 0,
+		width: 800,
+		height: 800,
+		mode: "reveal" as const,
+	};
+	const hide = { ...reveal, id: "close", mode: "hide" as const, x: 420 };
+	try {
+		useVTTStore.setState({
+			isGM: false,
+			activeTool: "select",
+			activeSceneId: scene.id,
+			selectedTokenIds: [actor.id],
+			walls: [],
+			wallsStatus: "ready",
+			fogPaths: [reveal],
+			tokens: [
+				actor,
+				visitor,
+				{ ...visitor, id: "secret", isHidden: true },
+				{ ...visitor, id: "gm", layer: "gm" },
+				{ ...visitor, id: "prop", layer: "map" },
+			],
+		});
+		render(
+			<VTTScene3D
+				scene={{ ...scene, fogEnabled: true }}
+				userId="player"
+				authorName="Batedora"
+				avatars={new Map()}
+				characterOwners={[]}
+				onUpdateToken={vi.fn()}
+				onBroadcastMove={vi.fn()}
+				onBroadcastTemplate={vi.fn()}
+			/>,
+		);
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Ataques de Batedora" }),
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Escolher no mapa" }));
+		const marks = () =>
+			JSON.parse(screen.getByTestId("aim-markers").textContent ?? "{}");
+		expect(marks()).toEqual({ visitor: "long" });
+		act(() => useVTTStore.getState().updateToken("visitor", { elevation: 6 }));
+		expect(marks()).toEqual({ visitor: "outside" });
+		act(() =>
+			useRPGStore.setState({
+				items: [{ ...item, weapon: { ...item.weapon, range: "9 m" } }],
+			}),
+		);
+		expect(marks()).toEqual({ visitor: "normal" });
+		const candidate = screen.getByRole("button", {
+			name: /Mirar em Visitante/,
+		});
+		fireEvent.focus(candidate);
+		expect(screen.getByTestId("attack-aim").textContent).toBe(
+			"hero:visitor:false",
+		);
+		fireEvent.blur(candidate);
+		expect(screen.getByTestId("attack-aim").textContent).toBe("");
+		fireEvent.pointerEnter(candidate, { pointerType: "mouse" });
+		act(() => useVTTStore.setState({ fogPaths: [reveal, hide] }));
+		expect(marks()).toEqual({});
+		expect(screen.getByTestId("attack-aim").textContent).toBe("");
+		expect(screen.getByText("Nenhum alvo visível.")).toBeTruthy();
+		expect(
+			screen.queryByRole("button", { name: /Mirar em Visitante/ }),
+		).toBeNull();
+		act(() => useVTTStore.setState({ fogPaths: [reveal] }));
+		const button = screen.getByRole("button", {
+			name: "Mirar em Visitante, 7,5 m, Em alcance",
+		});
+		fireEvent.click(button);
+		await screen.findByText("7,5 m com desnível");
+		act(() => useVTTStore.setState({ fogPaths: [reveal, hide] }));
+		expect(screen.getByTestId("attack-aim").textContent).toBe("");
+		expect(
+			screen
+				.getByRole("button", { name: "Rolar acerto de Arco de vidro" })
+				.hasAttribute("disabled"),
+		).toBe(true);
+		expect(useVTTStore.getState().selectedTokenIds).toEqual([actor.id]);
+		expect(useVTTStore.getState().attackFeedback).toBeFalsy();
+	} finally {
+		useRPGStore.setState(original, true);
+	}
+});
+
 it("liga atacante e alvo no tabuleiro e atualiza a mira quando a porta abre", async () => {
 	const door = {
 		id: "gate",
@@ -1237,6 +1391,17 @@ it("liga atacante e alvo no tabuleiro e atualiza a mira quando a porta abre", as
 			await screen.findByRole("button", { name: "Ataques de Batedora" }),
 		);
 		fireEvent.click(screen.getByRole("button", { name: "Escolher no mapa" }));
+		const marks = () =>
+			JSON.parse(screen.getByTestId("aim-markers").textContent ?? "{}");
+		expect(marks()).toEqual({ visitor: "blocked" });
+		expect(
+			screen.getByRole("button", {
+				name: "Mirar em Visitante, 4,5 m, Bloqueado",
+			}),
+		).toBeTruthy();
+		act(() => useVTTStore.setState({ walls: [{ ...door, isOpen: true }] }));
+		expect(marks()).toEqual({ visitor: "unknown" });
+		act(() => useVTTStore.setState({ walls: [door] }));
 		fireEvent.click(
 			screen.getByRole("button", { name: "Miniatura visitante" }),
 		);
@@ -1244,6 +1409,7 @@ it("liga atacante e alvo no tabuleiro e atualiza a mira quando a porta abre", as
 		fireEvent.click(
 			await screen.findByRole("button", { name: "Enquadrar combate" }),
 		);
+		expect(marks()).toEqual({});
 		expect(focusTokens).toHaveBeenCalledExactlyOnceWith(
 			attacker.id,
 			visitor.id,

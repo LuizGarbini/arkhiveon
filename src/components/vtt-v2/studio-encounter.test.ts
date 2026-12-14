@@ -6,6 +6,7 @@ import {
 import {
 	advanceEncounter,
 	createEncounter,
+	encounterAimMarkers,
 	encounterWalkRange,
 	moveEncounterActor,
 	previewEncounterAction,
@@ -64,6 +65,37 @@ it("inicia inimigos gerados com PV e CA próprios", () => {
 });
 
 describe("encontro da cripta", () => {
+	it("marca os alvos conforme a ação e a porta e deixa de marcar um inimigo derrotado", () => {
+		const state = createEncounter();
+		const scene = board();
+		const gate = tableWall(
+			"gate",
+			"door",
+			{ x: 220, y: 150 },
+			{ x: 220, y: 250 },
+		);
+		scene.walls = [gate];
+		expect(encounterAimMarkers(state, scene, "blade")).toEqual(
+			new Map([
+				["warden", "blocked"],
+				["acolyte", "outside"],
+			]),
+		);
+		expect(encounterAimMarkers(state, scene, "flare")).toEqual(
+			new Map([
+				["warden", "blocked"],
+				["acolyte", "blocked"],
+			]),
+		);
+		scene.walls = [{ ...gate, isOpen: true }];
+		state.actors[1].hp = 0;
+		expect(encounterAimMarkers(state, scene, "flare")).toEqual(
+			new Map([["acolyte", "normal"]]),
+		);
+		expect(
+			encounterAimMarkers({ ...state, actionUsed: true }, scene, "flare"),
+		).toBeUndefined();
+	});
 	it("rejeita aliados, alvos fora do alcance ou do tabuleiro e ação repetida", () => {
 		const battle = createEncounter();
 		const map = board();

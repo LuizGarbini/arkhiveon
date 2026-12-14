@@ -49,6 +49,7 @@ import {
 	advanceEncounter,
 	createEncounter,
 	ENCOUNTER_ACTIONS,
+	encounterAimMarkers,
 	encounterWalkRange,
 	moveEncounterActor,
 	previewEncounterAction,
@@ -238,6 +239,13 @@ export default function StudioTable({
 				kind: preview.valid ? "preview" : "invalid",
 			}
 		: impact;
+	const aimMarkers = useMemo(
+		() =>
+			encounter && action && !animation
+				? encounterAimMarkers(encounter, scene, action)
+				: undefined,
+		[encounter, action, scene, animation],
+	);
 	const attackAim: StudioAttackAim | undefined =
 		action === "blade" && encounter?.turnId && preview && target?.tokenId
 			? {
@@ -1261,6 +1269,9 @@ export default function StudioTable({
 											: undefined
 									}
 									lowWalls={lowWalls}
+									aimMarkers={
+										action === "flare" && target ? undefined : aimMarkers
+									}
 									attackAim={attackAim}
 									attackFeedback={resolvedAttack}
 									showAttackResult={false}
@@ -1328,6 +1339,7 @@ export default function StudioTable({
 						mode === "play" &&
 						(visibleEncounter ? (
 							<StudioEncounterPanel
+								aimMarkers={aimMarkers}
 								scene={scene}
 								encounter={visibleEncounter}
 								action={action}

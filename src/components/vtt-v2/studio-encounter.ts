@@ -130,6 +130,55 @@ function inBounds(scene: StudioTableScene, point: WallPoint) {
 	);
 }
 
+function actionWalls(scene: StudioTableScene, action: StudioCombatAction) {
+	return action === "blade"
+		? movementBlockingWalls(scene.walls)
+		: blockingWalls(scene.walls);
+}
+
+function aimIssue(
+	scene: StudioTableScene,
+	action: StudioCombatAction,
+	from: WallPoint,
+	target: WallPoint,
+	walls: ReturnType<typeof actionWalls>,
+): "outside" | "blocked" | undefined {
+	if (distance(from, target) > scene.cell * ENCOUNTER_ACTIONS[action].range)
+		return "outside";
+	const targetInsideWall =
+		action === "flare" &&
+		walls.some((wall) => distanceToSegment(target, wall) < 1);
+	if (targetInsideWall || !hasLineOfSight(from, target, walls))
+		return "blocked";
+}
+
+export function encounterAimMarkers(
+	state: StudioEncounter,
+	scene: StudioTableScene,
+	action: StudioCombatAction,
+) {
+	const actor = currentActor(state);
+	if (
+		!actor ||
+		actor.side !== "party" ||
+		state.actionUsed ||
+		state.outcome !== "active"
+	)
+		return;
+	const points = new Map(scene.tokens.map(({ id, point }) => [id, point]));
+	const from = points.get(actor.id);
+	if (!from) return;
+	const walls = actionWalls(scene, action);
+	const marks = new Map<string, "normal" | "outside" | "blocked">();
+	for (const { id, side, hp } of state.actors) {
+		const point = points.get(id);
+		if (hp <= 0 || side === actor.side || !point || !inBounds(scene, point))
+			continue;
+		marks.set(id, aimIssue(scene, action, from, point, walls) ?? "normal");
+	}
+	return marks;
+}
+
 export function previewEncounterAction(
 	state: StudioEncounter,
 	scene: StudioTableScene,
@@ -137,7 +186,7 @@ export function previewEncounterAction(
 	point: WallPoint,
 	targetId?: string,
 ): ActionPreview {
-	const { range, radius: cells } = ENCOUNTER_ACTIONS[action];
+	const { radius: cells } = ENCOUNTER_ACTIONS[action];
 	const radius = cells * scene.cell;
 	const invalid = (reason: string): ActionPreview => ({
 		valid: false,
@@ -170,17 +219,10 @@ export function previewEncounterAction(
 		target = token.point;
 	}
 	if (!inBounds(scene, target)) return invalid("O alvo está fora do mapa.");
-	if (distance(from, target) > scene.cell * range)
-		return invalid("Alvo fora do alcance.");
-
-	const walls =
-		action === "blade"
-			? movementBlockingWalls(scene.walls)
-			: blockingWalls(scene.walls);
-	const targetInsideWall =
-		action === "flare" &&
-		walls.some((wall) => distanceToSegment(target, wall) < 1);
-	if (targetInsideWall || !hasLineOfSight(from, target, walls))
+	const walls = actionWalls(scene, action);
+	const issue = aimIssue(scene, action, from, target, walls);
+	if (issue === "outside") return invalid("Alvo fora do alcance.");
+	if (issue === "blocked")
 		return invalid("Uma parede ou porta fechada bloqueia o alvo.");
 
 	const affected =

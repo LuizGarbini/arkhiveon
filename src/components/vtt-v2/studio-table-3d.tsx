@@ -27,6 +27,10 @@ import {
 } from "@/lib/vtt/studio-graphics";
 import type { LightLevel } from "@/lib/vtt/vision";
 import { doorIconCenter, isOpenable, type WallPoint } from "@/lib/vtt/walls";
+import {
+	mountStudioAimMarkers,
+	type StudioAimStatus,
+} from "./studio-aim-markers";
 import { mountStudioArcaneCores } from "./studio-arcane-cores";
 import { mountStudioAreaImpact } from "./studio-area-impact";
 import { mountStudioAreas, type StudioArea } from "./studio-areas";
@@ -142,6 +146,7 @@ type BoardState = {
 	lights?: readonly VTTLightSource[];
 	ambientLight?: LightLevel;
 	turnTokenId?: string | null;
+	aimMarkers?: ReadonlyMap<string, StudioAimStatus>;
 	attackAim?: StudioAttackAim;
 	attackFeedback?: StudioAttackFeedback | null;
 	showAttackResult?: boolean;
@@ -299,6 +304,7 @@ function mountBoard(
 	const areaBurst = mountStudioAreaImpact(scene, project, table);
 	const attackImpacts = mountStudioTokenHit();
 	const statuses = mountStudioTokenStatus();
+	const aimMarkers = mountStudioAimMarkers(scene, table.cell * scale);
 	const attackAim = mountStudioAttackAim(scene, table.cell * scale);
 	const projectile = mountStudioAttackProjectile(scene, table.cell * scale);
 	const turnLabel = mountStudioTurnLabel(host, scene);
@@ -1074,6 +1080,12 @@ function mountBoard(
 			}
 			if (progress === 1) motion.delete(id);
 		}
+		if (moved && current?.aimMarkers)
+			aimMarkers.update(
+				current.aimMarkers,
+				tokens,
+				current.attackAim?.targetId,
+			);
 		for (const [gate, { from, to, started }] of swinging) {
 			const progress = Math.min(1, Math.max(0, (poseTime - started) / 180));
 			gate.rotation.y = THREE.MathUtils.lerp(
@@ -1619,6 +1631,11 @@ function mountBoard(
 			);
 			turnLabel?.setActor(actor?.name, actor && tokens.get(actor.id));
 		}
+		if (
+			state.aimMarkers !== previous?.aimMarkers ||
+			(state.aimMarkers && (tokensChanged || tokenAppearanceChanged))
+		)
+			aimMarkers.update(state.aimMarkers, tokens, state.attackAim?.targetId);
 		const impact = state.areaImpact;
 		if (
 			!reducedMotion &&
@@ -1781,6 +1798,7 @@ function mountBoard(
 			tokensChanged ||
 			shadowChanged ||
 			tokenAppearanceChanged ||
+			state.aimMarkers !== previous?.aimMarkers ||
 			state.attackAim?.attackerId !== previous?.attackAim?.attackerId ||
 			state.attackAim?.obstructed !== previous?.attackAim?.obstructed ||
 			state.attackFeedback !== previous?.attackFeedback ||
@@ -2404,6 +2422,7 @@ function mountBoard(
 			turnLabel?.dispose();
 			moveRange.dispose();
 			movePreview.dispose();
+			aimMarkers.dispose();
 			attackAim.dispose();
 			fog?.dispose();
 			for (const id of portraits.keys()) removePortrait(id);

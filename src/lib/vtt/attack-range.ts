@@ -63,7 +63,7 @@ function rangeInMeters(value: string, unit: string | undefined) {
 	return convertDistance(amount, /^(ft|p)/i.test(unit) ? "ft" : "m", "m");
 }
 
-function parseRange(label: string) {
+export function parseAttackRange(label: string) {
 	const [first, second, ...extra] = label.split("/");
 	if (extra.length) return null;
 	const normal = rangePart.exec(first.trim());
@@ -79,7 +79,7 @@ function parseRange(label: string) {
 }
 
 export function weaponRangeStatus(label: string, target: AttackDistance) {
-	const range = parseRange(label);
+	const range = parseAttackRange(label);
 	if (!range) return null;
 	const distance =
 		target.unit === "sq"

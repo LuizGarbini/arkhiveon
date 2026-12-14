@@ -3,6 +3,7 @@ import type { WallPoint } from "@/lib/vtt/walls";
 import {
 	ENCOUNTER_ACTIONS,
 	ENCOUNTER_SPEED,
+	type encounterAimMarkers,
 	type previewEncounterAction,
 	type StudioCombatAction,
 	type StudioEncounter,
@@ -23,6 +24,7 @@ export function StudioEncounterPanel({
 	action,
 	busy,
 	preview,
+	aimMarkers,
 	target,
 	onTarget,
 	onAction,
@@ -34,6 +36,7 @@ export function StudioEncounterPanel({
 	scene: StudioTableScene;
 	action: StudioCombatAction | null;
 	busy: boolean;
+	aimMarkers?: ReturnType<typeof encounterAimMarkers>;
 	preview: ReturnType<typeof previewEncounterAction> | null;
 	target: StudioTarget | null;
 	onTarget: (id: string) => void;
@@ -143,6 +146,12 @@ export function StudioEncounterPanel({
 					))}
 					{action && (
 						<div className="col-span-2 space-y-2">
+							<p className="text-xs tabular-nums text-foreground">
+								Alcance de{" "}
+								{ENCOUNTER_ACTIONS[action].range.toLocaleString("pt-BR")} casas
+								{action === "flare" &&
+									` · Raio de ${ENCOUNTER_ACTIONS.flare.radius.toLocaleString("pt-BR")} casas`}
+							</p>
 							<p aria-live="polite" className="text-xs text-muted-foreground">
 								{preview?.reason ??
 									(target
@@ -157,20 +166,38 @@ export function StudioEncounterPanel({
 								}
 								className="grid gap-1"
 							>
-								{candidates.map(({ id }) => (
-									<Button
-										key={id}
-										type="button"
-										size="touch"
-										variant={target?.tokenId === id ? "secondary" : "ghost"}
-										className="h-auto min-h-11 justify-start whitespace-normal text-left"
-										aria-pressed={target?.tokenId === id}
-										disabled={busy}
-										onClick={() => onTarget(id)}
-									>
-										{name(id)}
-									</Button>
-								))}
+								{candidates.map(({ id }) => {
+									const mark = aimMarkers?.get(id);
+									const label =
+										mark === "blocked"
+											? "Bloqueado"
+											: mark === "outside"
+												? "Fora do alcance"
+												: mark === "normal"
+													? "Em alcance"
+													: undefined;
+									return (
+										<Button
+											key={id}
+											type="button"
+											size="touch"
+											variant={target?.tokenId === id ? "secondary" : "ghost"}
+											className="h-auto min-h-11 flex-wrap justify-between gap-1 whitespace-normal text-left"
+											aria-label={name(id)}
+											aria-description={label}
+											aria-pressed={target?.tokenId === id}
+											disabled={busy}
+											onClick={() => onTarget(id)}
+										>
+											<span className="min-w-0 break-words">{name(id)}</span>
+											{label && (
+												<span className="text-xs font-normal text-muted-foreground">
+													{label}
+												</span>
+											)}
+										</Button>
+									);
+								})}
 							</fieldset>
 							{action === "flare" && preview?.valid && (
 								<div aria-live="polite" className="space-y-1 text-xs">

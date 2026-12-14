@@ -109,6 +109,7 @@ import {
 	type PasteTokens,
 	useVTTTokenClipboard,
 } from "./use-vtt-token-clipboard";
+import { useBoardAim, VTTAimPicker } from "./vtt-aim-picker";
 import { VTTBoardAttacks } from "./vtt-board-attacks";
 import { VTTBoardHp, type WriteBoardToken } from "./vtt-board-hp";
 import { VTTInitiativeStrip } from "./vtt-initiative-strip";
@@ -330,6 +331,11 @@ export function VTTScene3D({
 		attackerId: string;
 		targetId: string | null;
 		phase: "panel" | "map";
+		weaponId?: string;
+	} | null>(null);
+	const [aimPreview, setAimPreview] = useState<{
+		picker: NonNullable<typeof attack>;
+		id: string;
 	} | null>(null);
 	const attackFeedback = useVTTStore((state) => state.attackFeedback);
 	const [origin, setOrigin] = useState<WallPoint | null>(null);
@@ -674,22 +680,33 @@ export function VTTScene3D({
 				</DropdownMenuContent>
 			</DropdownMenu>
 		);
-	const mapObjectIds = new Set(
-		activeAttack
-			? tokens.filter(({ layer }) => layer === "map").map(({ id }) => id)
-			: [],
-	);
-	const attackTargets = activeAttack
-		? displayTokens.filter(
-				({ id, point }) =>
-					id !== activeAttack.attackerId &&
-					!mapObjectIds.has(id) &&
-					(viewerIsGM || !covered?.(point)),
-			)
-		: [];
-	const markedTarget = attackTargets.find(
-		({ id }) => id === activeAttack?.targetId,
-	);
+	const attackingId = activeAttack?.attackerId;
+	const attackTargets = useMemo(() => {
+		if (!attackingId) return [];
+		const scenery = new Set(
+			tokens.filter(({ layer }) => layer === "map").map(({ id }) => id),
+		);
+		return displayTokens.filter(
+			({ id, point }) =>
+				id !== attackingId &&
+				!scenery.has(id) &&
+				(viewerIsGM || canHighlight(point)),
+		);
+	}, [attackingId, displayTokens, tokens, viewerIsGM, canHighlight]);
+	const aimPicker = useBoardAim({
+		attacker: pickingTarget ? active : undefined,
+		candidates: attackTargets,
+		scene,
+		diagonalRule,
+		walls: wallsReady ? layout?.walls : undefined,
+		weaponId: activeAttack?.weaponId,
+	});
+	const aimTargetId = pickingTarget
+		? aimPreview?.picker === activeAttack
+			? aimPreview.id
+			: null
+		: activeAttack?.targetId;
+	const markedTarget = attackTargets.find(({ id }) => id === aimTargetId);
 	const attackAim =
 		markedTarget && active
 			? {
@@ -1088,7 +1105,7 @@ export function VTTScene3D({
 			}
 		});
 		function cancel(event: KeyboardEvent) {
-			if (event.key !== "Escape") return;
+			if (event.key !== "Escape" || event.defaultPrevented) return;
 			const currentTool = useVTTStore.getState().activeTool;
 			if (currentTool === "template") clearDraft();
 			if (currentTool === "select") {
@@ -2055,6 +2072,7 @@ export function VTTScene3D({
 					scene={{ ...layout, tokens: displayTokens }}
 					selected={previewing ? "" : selection}
 					turnTokenId={turnTokenId}
+					aimMarkers={aimPicker?.markers}
 					attackAim={attackAim}
 					attackFeedback={visibleAttackFeedback}
 					areaTargetIds={areaReview?.ids}
@@ -2264,7 +2282,7 @@ export function VTTScene3D({
 					<div
 						className={cn(
 							"min-w-0 flex-1 basis-24 px-1.5",
-							pickingTarget && "basis-44",
+							pickingTarget && "hidden",
 						)}
 					>
 						<p className="truncate text-sm font-semibold">{active.name}</p>
@@ -2320,9 +2338,7 @@ export function VTTScene3D({
 							}
 							className="block max-w-56 text-xs text-muted-foreground"
 						>
-							{pickingTarget ? (
-								"Escolha um alvo visível no mapa."
-							) : movePreview ? (
+							{movePreview ? (
 								<>
 									<span
 										className={cn(
@@ -2350,15 +2366,22 @@ export function VTTScene3D({
 							)}
 						</output>
 					</div>
-					{pickingTarget && activeAttack ? (
-						<Button
-							type="button"
-							variant="outline"
-							size="touch"
-							onClick={() => setAttack({ ...activeAttack, phase: "panel" })}
-						>
-							Voltar aos ataques
-						</Button>
+					{aimPicker && activeAttack ? (
+						<VTTAimPicker
+							aim={aimPicker}
+							onPreview={(id) =>
+								setAimPreview(id ? { picker: activeAttack, id } : null)
+							}
+							onWeapon={(weaponId) => setAttack({ ...activeAttack, weaponId })}
+							onPick={(id) => {
+								const target = attackTargets.find((token) => token.id === id);
+								const camera = cameraRef?.current;
+								if (target && camera && !camera.pointOnScreen(target.point))
+									camera.focusTokens(active.id, id);
+								pickAttackTarget(id);
+							}}
+							onBack={() => setAttack({ ...activeAttack, phase: "panel" })}
+						/>
 					) : touchMove && movePreview ? (
 						<>
 							<Button
@@ -2491,6 +2514,10 @@ export function VTTScene3D({
 											open
 												? {
 														attackerId: activeToken.id,
+														weaponId:
+															current?.attackerId === activeToken.id
+																? current.weaponId
+																: undefined,
 														targetId:
 															current?.attackerId === activeToken.id
 																? current.targetId

@@ -51,6 +51,7 @@ vi.mock("./studio-table-3d", () => ({
 		discoveryOpen,
 		openChests,
 		initialFocus,
+		aimMarkers,
 		attackAim,
 		attackFeedback,
 		moveRange,
@@ -62,6 +63,7 @@ vi.mock("./studio-table-3d", () => ({
 		discoveryOpen?: boolean;
 		openChests?: readonly { x: number; y: number }[];
 		initialFocus?: { x: number; y: number };
+		aimMarkers?: ReadonlyMap<string, string>;
 		attackAim?: StudioAttackAim;
 		attackFeedback?: StudioAttackFeedback;
 		moveRange?: { centers: readonly { x: number; y: number }[] } | null;
@@ -116,7 +118,11 @@ vi.mock("./studio-table-3d", () => ({
 				{JSON.stringify(moveRange?.centers ?? [])}
 			</output>
 			<output aria-label="Mira no tabuleiro">
-				{JSON.stringify({ attackAim, affected: [...(areaTargetIds ?? [])] })}
+				{JSON.stringify({
+					attackAim,
+					markers: Object.fromEntries(aimMarkers ?? []),
+					affected: [...(areaTargetIds ?? [])],
+				})}
 			</output>
 			<output aria-label="Ataque resolvido no tabuleiro">
 				{attackFeedback && JSON.stringify(attackFeedback)}
@@ -496,6 +502,7 @@ it("mira pelo painel e deixa explícito quando a explosão atinge a própria Bat
 	).toBe(true);
 	const aim = () =>
 		JSON.parse(screen.getByLabelText("Mira no tabuleiro").textContent ?? "{}");
+	expect(aim().markers).toEqual({ warden: "outside", acolyte: "outside" });
 	expect(aim().attackAim).toEqual({
 		attackerId: "scout",
 		targetId: "warden",
@@ -506,6 +513,7 @@ it("mira pelo painel e deixa explícito quando a explosão atinge a própria Bat
 	fireEvent.click(screen.getByRole("button", { name: "Abrir entrada 2" }));
 	fireEvent.click(screen.getByRole("button", { name: "Avançar pelo portão" }));
 	fireEvent.click(screen.getByRole("button", { name: "Explosão arcana" }));
+	expect(aim().markers).toEqual({ warden: "normal", acolyte: "normal" });
 	const centers = screen.getByRole("group", { name: "Centro da explosão" });
 	fireEvent.click(within(centers).getByRole("button", { name: "Batedora" }));
 	expect(
