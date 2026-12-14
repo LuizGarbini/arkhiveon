@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { VTTToken } from "./types";
 
 type Handler = (payload: {
+	extension?: string;
+	status?: string;
 	eventType?: string;
 	old?: unknown;
 	new?: unknown;
@@ -37,7 +39,7 @@ vi.mock("@/lib/supabase", () => ({
 					handler: Handler,
 				) => {
 					db.handlers.push({
-						event: opts.event,
+						event: _type === "system" ? "system" : opts.event,
 						table: opts.table,
 						filter: opts.filter,
 						handler,
@@ -58,10 +60,12 @@ vi.mock("@/lib/supabase", () => ({
 		from: () => ({
 			select: () => ({
 				eq: () => ({
-					order: () => {
-						db.selects += 1;
-						return Promise.resolve({ data: db.rows, error: null });
-					},
+					order: () => ({
+						order: () => {
+							db.selects += 1;
+							return Promise.resolve({ data: db.rows, error: null });
+						},
+					}),
 				}),
 			}),
 		}),
@@ -256,6 +260,39 @@ describe("DELETE de área de luz sem filtro", () => {
 			expect(useVTTStore.getState().lightZones[0]?.level).toBe("dim"),
 		);
 		expect(db.selects).toBe(2);
+	});
+
+	it("a leitura de entrada respeita a exclusão ocorrida durante a consulta", async () => {
+		useVTTStore.setState({ lightZones: [zone("aqui", "s1")] });
+		db.rows = [row("aqui"), row("nova")];
+		const { deletes } = listen();
+		db.onStatus?.("SUBSCRIBED");
+		const signal = db.handlers.find((item) => item.event === "system");
+		if (!signal) throw Error("Faltou acompanhar a confirmação do Postgres");
+		const ready = { extension: "postgres_changes", status: "ok" };
+		signal.handler(ready);
+		signal.handler(ready);
+		expect(db.selects).toBe(1);
+		expect(useVTTStore.getState().lightZonesStatus).toBe("ready");
+		deletes.handler({ eventType: "DELETE", old: { id: "aqui" } });
+		await vi.waitFor(() =>
+			expect(useVTTStore.getState().lightZones.map((item) => item.id)).toEqual([
+				"nova",
+			]),
+		);
+		expect(db.selects).toBe(1);
+	});
+
+	it("ignora uma resposta pendente depois de sair do canal", async () => {
+		const original = [zone("aqui", "s1")];
+		useVTTStore.setState({ lightZones: original });
+		db.rows = [row("nova")];
+		const { changes } = listen();
+		changes.handler({ eventType: "UPDATE" });
+		stop?.();
+		stop = null;
+		await Promise.resolve();
+		expect(useVTTStore.getState().lightZones).toBe(original);
 	});
 
 	it("ao voltar de uma queda, recarrega as áreas da cena", async () => {

@@ -9,6 +9,7 @@ import {
 	sessionToastText,
 	trackSessionOrdinal,
 } from "./feed-line";
+import { postgresCatchup } from "./postgres-catchup";
 import {
 	type FeedSnapshot,
 	type TableFeedEntry,
@@ -20,6 +21,9 @@ import { useVTTStore } from "./vtt-store";
 
 const SESSION_KEY = "arkhiveon-feed-sessions";
 const POLL_MS = 1500;
+const FEED_PAGE_SIZE = 500;
+// O filtro "in" com UUIDs vai na URL da consulta.
+const RESULT_BATCH_SIZE = 100;
 
 let loadRequest = 0;
 let primed = false;
@@ -188,7 +192,7 @@ function notifySession(number: number | null) {
 
 export async function loadFeed(
 	campaignId: string,
-	options?: { quiet?: boolean },
+	options?: { quiet?: boolean; recovering?: boolean },
 ): Promise<void> {
 	const requestId = ++loadRequest;
 	const client = getSupabase();
@@ -199,7 +203,7 @@ export async function loadFeed(
 		return;
 	}
 	try {
-		const [campaignRes, sessionRes, rollRes] = await Promise.all([
+		const [campaignRes, sessionRes] = await Promise.all([
 			client
 				.from("campaigns")
 				.select("current_feed_session_id")
@@ -210,22 +214,16 @@ export async function loadFeed(
 				.select("id, started_at")
 				.eq("campaign_id", campaignId)
 				.order("started_at", { ascending: true }),
-			client
-				.from("vtt_rolls")
-				.select("*")
-				.eq("campaign_id", campaignId)
-				.order("created_at", { ascending: true }),
 		]);
 		if (requestId !== loadRequest) return;
 		const missing =
 			isMissingFeedTable(campaignRes.error) ||
-			isMissingFeedTable(sessionRes.error) ||
-			isMissingFeedTable(rollRes.error);
+			isMissingFeedTable(sessionRes.error);
 		if (missing) {
 			useRollStore.getState().setStatus("unavailable");
 			return;
 		}
-		if (campaignRes.error || sessionRes.error || rollRes.error) {
+		if (campaignRes.error || sessionRes.error) {
 			if (!hadReady) useRollStore.getState().setStatus("error");
 			return;
 		}
@@ -234,20 +232,54 @@ export async function loadFeed(
 			id: row.id,
 			startedAt: row.started_at,
 		}));
-		const fetchedEntries = (rollRes.data ?? [])
-			.map((row) => mapFeedEntry(row))
-			.filter((row): row is TableFeedEntry => row !== null)
-			.filter((row) => !sessionId || row.sessionId === sessionId);
-		const entries = new Map(fetchedEntries.map((entry) => [entry.id, entry]));
-		const rollIds = fetchedEntries
-			.filter((row) => row.kind === "roll")
-			.map((row) => row.id);
+		// O mestre pode consultar sessões antigas. Filtrar no servidor evita
+		// que elas ocupem a página inteira e escondam as jogadas da vez.
+		const entries = new Map<string, TableFeedEntry>();
+		if (sessionId) {
+			for (let offset = 0; ; offset += FEED_PAGE_SIZE) {
+				const page = await client
+					.from("vtt_rolls")
+					.select("*")
+					.eq("campaign_id", campaignId)
+					.eq("session_id", sessionId)
+					.order("created_at", { ascending: true })
+					.order("id", { ascending: true })
+					.range(offset, offset + FEED_PAGE_SIZE - 1);
+				if (requestId !== loadRequest) return;
+				if (page.error) {
+					if (isMissingFeedTable(page.error))
+						useRollStore.getState().setStatus("unavailable");
+					else if (!hadReady) useRollStore.getState().setStatus("error");
+					return;
+				}
+				for (const row of page.data) {
+					const entry = mapFeedEntry(row);
+					if (entry?.sessionId === sessionId && entry.campaignId === campaignId)
+						entries.set(entry.id, entry);
+				}
+				if (page.data.length < FEED_PAGE_SIZE) break;
+			}
+		}
 		const results: Record<string, TableRollResult> = {};
-		if (rollIds.length > 0) {
+		const rollIds: string[] = [];
+		for (const entry of entries.values()) {
+			if (entry.kind !== "roll" || !viewerMaySeeResult(entry.isSecret))
+				continue;
+			const known = beforeLoad.results[entry.id];
+			// A aplicação de dano ainda pode ter mudado enquanto a mesa estava fora.
+			if (
+				options?.recovering &&
+				known?.details.rolls.length &&
+				!known.attackDamage
+			)
+				results[entry.id] = known;
+			else rollIds.push(entry.id);
+		}
+		for (let offset = 0; offset < rollIds.length; offset += RESULT_BATCH_SIZE) {
 			const resultRes = await client
 				.from("vtt_roll_results")
 				.select("roll_id, total, details")
-				.in("roll_id", rollIds);
+				.in("roll_id", rollIds.slice(offset, offset + RESULT_BATCH_SIZE));
 			if (requestId !== loadRequest) return;
 			if (!resultRes.error) {
 				for (const row of resultRes.data ?? []) {
@@ -270,16 +302,33 @@ export async function loadFeed(
 				(sessionId && entry.sessionId !== sessionId)
 			)
 				continue;
-			if (entry !== beforeEntries.get(entry.id)) entries.set(entry.id, entry);
+			// A recuperação preenche lacunas. Uma réplica atrasada não deve apagar
+			// uma jogada que já foi confirmada nesta mesma sessão.
+			const sameSession = options?.recovering && sessionId === entry.sessionId;
+			if (
+				entry !== beforeEntries.get(entry.id) ||
+				(sameSession && !entries.has(entry.id))
+			)
+				entries.set(entry.id, entry);
 			const result = latest.results[entry.id];
 			if (
 				entries.has(entry.id) &&
 				result &&
-				result !== beforeLoad.results[entry.id] &&
-				viewerMaySeeResult(entry.isSecret) &&
+				(result !== beforeLoad.results[entry.id] ||
+					(sameSession && !results[entry.id])) &&
+				viewerMaySeeResult(entries.get(entry.id)?.isSecret ?? true) &&
 				(result.details.rolls.length || !results[entry.id])
 			)
 				results[entry.id] = result;
+		}
+		if (options?.recovering) {
+			// Uma jogada recebida ao vivo pode ainda estar esperando as faces.
+			// Só as linhas inéditas desta leitura são passado para o observador.
+			const received = new Set(latest.entries.map((entry) => entry.id));
+			for (const entry of entries.values()) {
+				if (entry.kind === "roll" && !received.has(entry.id))
+					entry.recovered = true;
+			}
 		}
 		const ordinal = trackSessionOrdinal(
 			readStoredIds(campaignId),
@@ -296,7 +345,10 @@ export async function loadFeed(
 			sessionNumber: ordinal.number,
 		};
 		useRollStore.getState().applyFeed(snapshot);
-		absorbRolls(snapshot.entries, Boolean(options?.quiet));
+		absorbRolls(
+			snapshot.entries,
+			Boolean(options?.quiet && !options.recovering),
+		);
 		if (latest.sessionId && sessionId && latest.sessionId !== sessionId) {
 			notifySession(ordinal.number);
 		}
@@ -306,7 +358,10 @@ export async function loadFeed(
 	}
 }
 
-async function refreshIfSessionMoved(campaignId: string) {
+async function refreshIfSessionMoved(
+	campaignId: string,
+	isCurrent: () => boolean,
+) {
 	const client = getSupabase();
 	if (!client) return;
 	const { data, error } = await client
@@ -314,14 +369,18 @@ async function refreshIfSessionMoved(campaignId: string) {
 		.select("current_feed_session_id")
 		.eq("id", campaignId)
 		.maybeSingle();
-	if (error || isMissingFeedTable(error)) return;
+	if (!isCurrent() || error || isMissingFeedTable(error)) return;
 	const next = data?.current_feed_session_id ?? null;
 	if (next !== useRollStore.getState().sessionId) {
 		await loadFeed(campaignId, { quiet: true });
 	}
 }
 
-async function attachResult(rollId: string, isSecret: boolean) {
+async function attachResult(
+	rollId: string,
+	isSecret: boolean,
+	isCurrent?: () => boolean,
+) {
 	if (!viewerMaySeeResult(isSecret)) return;
 	const client = getSupabase();
 	if (!client) return;
@@ -330,20 +389,20 @@ async function attachResult(rollId: string, isSecret: boolean) {
 		.select("roll_id, total, details")
 		.eq("roll_id", rollId)
 		.maybeSingle();
-	if (error || !data) return;
+	if (error || !data || (isCurrent && !isCurrent())) return;
 	const mapped = mapRollResult(data);
 	if (!mapped || !viewerMaySeeResult(isSecret)) return;
 	useRollStore.getState().setResult(mapped);
 }
 
-function acceptEntry(entry: TableFeedEntry) {
+function acceptEntry(entry: TableFeedEntry, isCurrent?: () => boolean) {
 	const sessionId = useRollStore.getState().sessionId;
 	if (sessionId && entry.sessionId !== sessionId) return;
 	useRollStore.getState().upsertEntry(entry);
 	if (entry.kind === "roll") {
 		if (primed && !knownRolls.has(entry.id)) playDiceAudio();
 		knownRolls.add(entry.id);
-		void attachResult(entry.id, entry.isSecret);
+		void attachResult(entry.id, entry.isSecret, isCurrent);
 	}
 }
 
@@ -355,9 +414,13 @@ export function subscribeFeed(campaignId: string): () => void {
 	const client = getSupabase();
 	if (!client) return () => {};
 	let stopped = false;
-	let sawDrop = false;
+	const isCurrent = () => !stopped;
+	const catchup = postgresCatchup(() => {
+		void loadFeed(campaignId, { recovering: true });
+	});
 	const channel = client
 		.channel(`vtt-rolls:${campaignId}`)
+		.on("system", {}, catchup.system)
 		.on(
 			"postgres_changes",
 			{
@@ -371,30 +434,17 @@ export function subscribeFeed(campaignId: string): () => void {
 				if (payload.eventType !== "INSERT" && payload.eventType !== "UPDATE")
 					return;
 				const entry = mapFeedEntry(payload.new);
-				if (entry) acceptEntry(entry);
+				if (entry?.campaignId === campaignId) acceptEntry(entry, isCurrent);
 			},
 		)
-		.subscribe((status) => {
-			if (stopped) return;
-			if (status === "SUBSCRIBED") {
-				if (!sawDrop) return;
-				sawDrop = false;
-				void loadFeed(campaignId, { quiet: true });
-				return;
-			}
-			if (
-				status === "CHANNEL_ERROR" ||
-				status === "TIMED_OUT" ||
-				status === "CLOSED"
-			) {
-				sawDrop = true;
-			}
-		});
+		.subscribe(catchup.status);
 	const poll = window.setInterval(() => {
-		void refreshIfSessionMoved(campaignId);
+		void refreshIfSessionMoved(campaignId, isCurrent);
 	}, POLL_MS);
 	return () => {
 		stopped = true;
+		catchup.stop();
+		loadRequest++;
 		window.clearInterval(poll);
 		void client.removeChannel(channel);
 	};

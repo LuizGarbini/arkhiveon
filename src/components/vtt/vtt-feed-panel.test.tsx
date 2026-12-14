@@ -63,7 +63,8 @@ vi.mock("@/lib/supabase", () => ({
 					return builder;
 				},
 				in: () => payload(),
-				order: () => payload(),
+				order: () => (table === "vtt_rolls" ? builder : payload()),
+				range: () => payload(),
 				maybeSingle: async () => {
 					const response = await payload();
 					if (table === "vtt_roll_results" && Array.isArray(response.data)) {

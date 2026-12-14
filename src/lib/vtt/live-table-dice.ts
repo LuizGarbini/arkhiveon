@@ -102,7 +102,7 @@ export function watchLiveTableDice(scope: DiceAnimationScope) {
 			const createdAt = Date.parse(entry.createdAt);
 			const late =
 				!Number.isFinite(createdAt) || now - createdAt > MAX_LIVE_AGE_MS;
-			if (opening || late) {
+			if (opening || entry.recovered || late) {
 				observed.add(entry.id);
 				continue;
 			}

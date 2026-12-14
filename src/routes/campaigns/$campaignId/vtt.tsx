@@ -115,6 +115,7 @@ import {
 	publishScene,
 } from "@/lib/vtt/persist-publication";
 import { prefersReducedMotion } from "@/lib/vtt/ping-motion";
+import { postgresCatchup } from "@/lib/vtt/postgres-catchup";
 import { useRollStore } from "@/lib/vtt/roll-store";
 import {
 	openPrivateRoom,
@@ -315,6 +316,9 @@ function VTTSession() {
 	const campaigns = useRPGStore((state) => state.campaigns);
 	const activeCampaign = campaigns.find((c) => c.id === campaignId);
 
+	const [reconnectingCampaign, setReconnectingCampaign] = useState<
+		string | null
+	>(null);
 	const scenes = useVTTStore((s) => s.scenes);
 	const setScenes = useVTTStore((s) => s.setScenes);
 	const activeSceneId = useVTTStore((s) => s.activeSceneId);
@@ -757,32 +761,34 @@ function VTTSession() {
 
 	useEffect(() => {
 		if (activeSceneId) {
-			void fetchTokens(activeSceneId);
+			void fetchTokens(activeSceneId, true);
 		}
 		return () => {
 			tokenRequestRef.current++;
 		};
 	}, [activeSceneId, fetchTokens]);
 
-	// 3b. Paredes da cena: carrega para todos os participantes para colisão e visão
+	// Uma mudança de escala invalida também as leituras iniciadas pelo canal.
 	useEffect(() => {
-		if (activeSceneId) {
+		if (!activeSceneId) return;
+		const captureRevision = () => {
 			const revision = sceneSession.getReadGeneration(activeSceneId);
-			void loadWalls(activeSceneId, () =>
-				sceneSession.isReadCurrent(revision, activeSceneId),
-			);
-		}
-	}, [activeSceneId, sceneSession]);
-
-	// 3b'. Áreas de luz da cena: todos carregam, porque a luz do lugar muda a visão
-	// de cada personagem.
-	useEffect(() => {
-		if (activeSceneId) {
-			const revision = sceneSession.getReadGeneration(activeSceneId);
-			void loadLightZones(activeSceneId, () =>
-				sceneSession.isReadCurrent(revision, activeSceneId),
-			);
-		}
+			return () => sceneSession.isReadCurrent(revision, activeSceneId);
+		};
+		let stopped = false;
+		const current = captureRevision();
+		void loadWalls(activeSceneId, () => !stopped && current());
+		void loadLightZones(activeSceneId, () => !stopped && current());
+		const closeWalls = subscribeWallChanges(activeSceneId, captureRevision);
+		const closeLights = subscribeLightZoneChanges(
+			activeSceneId,
+			captureRevision,
+		);
+		return () => {
+			stopped = true;
+			closeWalls();
+			closeLights();
+		};
 	}, [activeSceneId, sceneSession]);
 
 	// O 3D também usa os passos do token controlado para mostrar o saldo.
@@ -887,14 +893,23 @@ function VTTSession() {
 			)
 			.subscribe((status) => {
 				if (cancelled) return;
+				setReconnectingCampaign(status === "SUBSCRIBED" ? null : campaignId);
 				if (status === "SUBSCRIBED") {
 					if (disconnected) refreshPublishedSceneRef.current?.();
 					disconnected = false;
 				} else disconnected = true;
 			});
 
+		// O navegador pode voltar à rede antes do fechamento do socket antigo.
+		const onOnline = () => {
+			if (channel.state === "joined" && client.realtime.isConnected()) return;
+			disconnected = true;
+			setReconnectingCampaign(campaignId);
+		};
+		window.addEventListener("online", onOnline);
 		return () => {
 			cancelled = true;
+			window.removeEventListener("online", onOnline);
 			client.removeChannel(channel);
 		};
 	}, [campaignId, addScene, sceneSession]);
@@ -1037,11 +1052,14 @@ function VTTSession() {
 		const client = getSupabase();
 		if (!client || !activeSceneId) return;
 		let cancelled = false;
-		// Reconcile changes between the first token query and channel subscription.
-		let needsTokenRead = true;
+		const catchup = postgresCatchup(() => {
+			if (!cancelled && useVTTStore.getState().activeSceneId === activeSceneId)
+				void fetchTokens(activeSceneId, true);
+		});
 
 		const channel = client
 			.channel(`vtt-tokens-live:${activeSceneId}`)
+			.on("system", {}, catchup.system)
 			.on(
 				"postgres_changes",
 				{
@@ -1108,38 +1126,14 @@ function VTTSession() {
 					}
 				},
 			)
-			.subscribe((status) => {
-				if (cancelled || useVTTStore.getState().activeSceneId !== activeSceneId)
-					return;
-				if (status === "SUBSCRIBED" && needsTokenRead) {
-					needsTokenRead = false;
-					void fetchTokens(activeSceneId, true);
-				} else if (status !== "SUBSCRIBED") {
-					needsTokenRead = true;
-				}
-			});
+			.subscribe(catchup.status);
 
 		return () => {
 			cancelled = true;
+			catchup.stop();
 			client.removeChannel(channel);
 		};
 	}, [activeSceneId, addToken, updateToken, removeToken, fetchTokens]);
-
-	// 5b. Paredes ao vivo. Este efeito só abre e fecha o canal (fonte externa):
-	// não deriva estado. INSERT/UPDATE seguem filtrados pela cena. DELETE não
-	// leva filtro de coluna — com a identidade padrão o Realtime manda só o id
-	// e descarta o evento filtrado. O tratamento está em subscribeWallChanges.
-	useEffect(() => {
-		if (!activeSceneId) return;
-		return subscribeWallChanges(activeSceneId);
-	}, [activeSceneId]);
-
-	// 5c. Áreas de luz ao vivo. Mesmo efeito de inscrição: DELETE sem filtro, e
-	// só some o id que já está na cena atual (subscribeLightZoneChanges).
-	useEffect(() => {
-		if (!activeSceneId) return;
-		return subscribeLightZoneChanges(activeSceneId);
-	}, [activeSceneId]);
 
 	const templateRoleRef = useRef({
 		ownerId: null as string | null,
@@ -2930,6 +2924,7 @@ function VTTSession() {
 			)}
 			{/* Top Header / Scene Tabs & Presence */}
 			<VTTSceneBar
+				reconnecting={reconnectingCampaign === campaignId}
 				campaignId={campaignId}
 				campaignName={activeCampaign?.name || "Campanha"}
 				combatEffects={Boolean(view3D)}

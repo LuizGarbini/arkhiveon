@@ -209,11 +209,13 @@ vi.mock("@/components/vtt/vtt-roster-drawer", () => ({
 }));
 vi.mock("@/components/vtt/vtt-scene-bar", () => ({
 	VTTSceneBar: ({
+		reconnecting,
 		onEditScene,
 	}: Parameters<
 		typeof import("@/components/vtt/vtt-scene-bar").VTTSceneBar
 	>[0]) => (
 		<>
+			{reconnecting && <span>Reconectando…</span>}
 			<button
 				type="button"
 				onClick={() => void onEditScene("a", { ambiencePreset: "cave" })}
@@ -322,6 +324,7 @@ vi.mock("@/lib/supabase", () => ({
 					return query;
 				},
 				gt: () => query,
+				limit: () => query,
 				update: (value: Record<string, unknown>) => {
 					patch = value;
 					return query;
@@ -1113,6 +1116,7 @@ it("retoma a cena publicada durante a desconexão assim que o canal volta", asyn
 			mock.sceneStatus?.("SUBSCRIBED");
 			mock.sceneStatus?.("CHANNEL_ERROR");
 		});
+		expect(screen.getByText("Reconectando…")).toBeTruthy();
 		mock.remotePublishedScene = {
 			...row("b"),
 			is_active: true,
@@ -1120,6 +1124,7 @@ it("retoma a cena publicada durante a desconexão assim que o canal volta", asyn
 			arrival_y_ratio: 0.6,
 		};
 		await act(async () => mock.sceneStatus?.("SUBSCRIBED"));
+		expect(screen.queryByText("Reconectando…")).toBeNull();
 		const table = useVTTStore.getState();
 		expect(table.activeSceneId).toBe("b");
 		expect(
@@ -1593,7 +1598,9 @@ it("escolhe um alvo visível no mapa e volta para os ataques da miniatura que ag
 	fireEvent.click(
 		screen.getByRole("button", { name: "Miniatura de Arqueira" }),
 	);
-	expect(screen.getByText("Escolha um alvo visível no mapa.")).toBeTruthy();
+	expect(
+		screen.getByRole("button", { name: "Mirar em Guardião, 3 m, Mira livre" }),
+	).toBeTruthy();
 	fireEvent.click(
 		screen.getByRole("button", { name: "Miniatura de Guardião" }),
 	);
@@ -1689,6 +1696,7 @@ it("importa o encontro como rascunho e reaproveita os mesmos IDs quando uma etap
 	);
 	expect(mock.discoveryWrites).toHaveBeenCalledTimes(2);
 	expect(mock.discoveryWrites).toHaveBeenLastCalledWith([clue], {
+		defaultToNull: false,
 		onConflict: "id",
 		ignoreDuplicates: true,
 	});

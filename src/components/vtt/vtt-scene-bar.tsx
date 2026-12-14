@@ -84,6 +84,7 @@ interface VTTSceneBarProps {
 	onDeleteFolder: (folderId: string) => Promise<void>;
 	onMoveScene: (sceneId: string, folderId: string | null) => Promise<void>;
 	onOpenJournal: () => void;
+	reconnecting?: boolean;
 	combatEffects?: boolean;
 	onFocusPoint?: (x: number, y: number) => void;
 }
@@ -91,6 +92,7 @@ interface VTTSceneBarProps {
 export function VTTSceneBar({
 	campaignId,
 	campaignName,
+	reconnecting,
 	combatEffects,
 	onCreateScene,
 	onActivateScene,
@@ -385,7 +387,7 @@ export function VTTSceneBar({
 									aria-hidden
 									className={cn(
 										"size-1.5 shrink-0 rounded-full",
-										online && liveScene
+										online && !reconnecting && liveScene
 											? "bg-primary"
 											: "bg-muted-foreground/60",
 									)}
@@ -393,9 +395,11 @@ export function VTTSceneBar({
 								<span className="truncate">
 									{!online
 										? "Sem conexão"
-										: liveScene
-											? `Jogadores veem: ${liveScene.name}`
-											: "Nenhuma cena em jogo"}
+										: reconnecting
+											? "Reconectando…"
+											: liveScene
+												? `Jogadores veem: ${liveScene.name}`
+												: "Nenhuma cena em jogo"}
 								</span>
 							</output>
 						</div>

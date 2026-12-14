@@ -21,6 +21,8 @@ export interface TableFeedEntry {
 	message: string | null;
 	isSecret: boolean;
 	createdAt: string;
+	/** Recuperada do histórico, sem disparar os efeitos de uma nova jogada. */
+	recovered?: true;
 }
 
 export interface TableRollDetails {

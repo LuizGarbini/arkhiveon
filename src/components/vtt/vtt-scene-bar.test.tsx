@@ -62,7 +62,7 @@ const masmorra: VTTSceneFolder = {
 	orderIndex: 0,
 };
 
-function renderBar() {
+function renderBar(reconnecting = false) {
 	const onMoveScene = vi.fn().mockResolvedValue(undefined);
 	const onEditScene = vi.fn().mockResolvedValue(true);
 	const onCreateFolder = vi.fn().mockResolvedValue(undefined);
@@ -70,6 +70,7 @@ function renderBar() {
 	const onDeleteFolder = vi.fn().mockResolvedValue(undefined);
 	render(
 		<VTTSceneBar
+			reconnecting={reconnecting}
 			campaignId="camp"
 			campaignName="Campanha"
 			onCreateScene={vi.fn().mockResolvedValue(undefined)}
@@ -100,6 +101,16 @@ beforeEach(() => {
 		sceneFolders: [],
 		activeSceneId: null,
 	});
+});
+
+it("aguarda o canal da mesa mesmo quando o navegador já recuperou a rede", () => {
+	useVTTStore.setState({
+		scenes: [scene({ id: "cripta", name: "Cripta", isActive: true })],
+		activeSceneId: "cripta",
+	});
+	renderBar(true);
+	expect(screen.getByText("Reconectando…")).toBeTruthy();
+	expect(screen.queryByText("Jogadores veem: Cripta")).toBeNull();
 });
 
 it("mostra quando o navegador perde a conexão e volta ao estado da mesa ao reconectar", () => {
