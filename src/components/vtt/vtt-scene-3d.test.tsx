@@ -357,7 +357,10 @@ it("localiza e seleciona a própria miniatura ao entrar na cena", async () => {
 	fireEvent.click(
 		await screen.findByRole("button", { name: "Localizar Batedora" }),
 	);
-	expect(focus).toHaveBeenCalledExactlyOnceWith({ x: token.x, y: token.y });
+	expect(focus).toHaveBeenCalledExactlyOnceWith(
+		{ x: token.x, y: token.y },
+		token.id,
+	);
 	expect(useVTTStore.getState().selectedTokenIds).toEqual([token.id]);
 	expect(
 		screen.queryByRole("button", { name: "Localizar Batedora" }),

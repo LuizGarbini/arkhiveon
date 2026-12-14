@@ -155,7 +155,8 @@ it("desenha tábuas com juntas desencontradas em um lote e preserva um vão no p
 	);
 	expect(pieces.every(({ max }) => max.y > 0 && max.y < 0.04)).toBe(true);
 	floor.setGraphics(true);
-	expect(batch.material.bumpMap).toBe(batch.material.map);
+	expect(batch.material.bumpMap?.format).toBe(THREE.RedFormat);
+	expect(batch.material.bumpMap).not.toBe(batch.material.map);
 	floor.setGraphics(false);
 	expect(batch.material.bumpMap).toBeNull();
 	floor.dispose();

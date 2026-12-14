@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { WallPoint } from "@/lib/vtt/walls";
 import type { StudioCryptFloor } from "./studio-crypt-floor-layout";
-import { studioInteriorGrain } from "./studio-interior-textures";
+import { applyOakGrain, createOakMaps } from "./studio-oak-material";
 import {
 	applyStoneWeathering,
 	studioStoneSurface,
@@ -106,12 +106,13 @@ function mountTimberFloor(
 	);
 	const origin = project({ x: 0, y: 0 });
 	const size = project({ x: cellWidth, y: cellDepth }).sub(origin);
-	const grain = studioInteriorGrain("wood");
+	const grain = createOakMaps();
 	const material = new THREE.MeshStandardMaterial({
-		map: grain,
+		map: grain.map,
 		roughness: 0.84,
 		bumpScale: 0.018,
 	});
+	applyOakGrain(material, "z");
 	const geometry = new THREE.BoxGeometry();
 	const batch = new THREE.InstancedMesh(geometry, material, boards.length);
 	batch.name = "studio-timber-floor";
@@ -140,15 +141,15 @@ function mountTimberFloor(
 		const tone = (variant + strip * 0.31) % 1;
 		tint.setHSL(
 			0.073 + tone * 0.018,
-			0.33,
-			(shaded ? 0.27 : 0.34) + tone * 0.14,
+			0.21,
+			(shaded ? 0.32 : 0.4) + tone * 0.13,
 		);
 		batch.setColorAt(index, tint);
 	}
 	scene.add(batch);
 	return {
 		setGraphics(relief: boolean) {
-			const bump = relief ? grain : null;
+			const bump = relief ? grain.bumpMap : null;
 			if (material.bumpMap === bump) return;
 			material.bumpMap = bump;
 			material.needsUpdate = true;

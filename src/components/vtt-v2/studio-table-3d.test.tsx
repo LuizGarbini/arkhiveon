@@ -1101,6 +1101,49 @@ it.each([false, true])(
 	},
 );
 
+it("aproxima a miniatura ao localizar no celular e respeita um zoom maior", () => {
+	vi.stubGlobal("matchMedia", (query: string) => ({
+		matches: query === "(prefers-reduced-motion: reduce)",
+	}));
+	vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(390);
+	vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(844);
+	const cameraRef: { current: StudioCameraControls | null } = { current: null };
+	const actor = { id: "scout", name: "Batedora", point: { x: 80, y: 200 } };
+	render(
+		<StudioTable3D
+			scene={{ ...scene, tokens: [actor] }}
+			cue={null}
+			selected=""
+			cameraRef={cameraRef}
+		/>,
+	);
+	const camera = cameraRef.current;
+	if (!camera) throw Error("Câmera ausente.");
+	const frame = () => act(() => graphics.frame?.(performance.now()));
+	frame();
+	const initial = graphics.zoom;
+	act(() => camera.focus(actor.point, "ausente"));
+	frame();
+	expect(graphics.zoom).toBe(initial);
+	act(() => camera.focus(actor.point));
+	frame();
+	expect(graphics.zoom).toBe(initial);
+	act(() => camera.focus(actor.point, actor.id));
+	frame();
+	expect(graphics.zoom).toBeGreaterThan(initial);
+	expect((graphics.zoom * 844) / 18).toBeCloseTo(58.5);
+	expect(camera.pointOnScreen(actor.point)).toBe(true);
+	act(() => camera.zoomBy(1.4));
+	frame();
+	const manual = graphics.zoom;
+	act(() => camera.focus(actor.point, actor.id));
+	frame();
+	expect(graphics.zoom).toBeCloseTo(manual);
+	act(() => camera.reframe());
+	frame();
+	expect(graphics.zoom).toBeCloseTo(initial);
+});
+
 it("enquadra a região toda em tela vertical e volta ao mapa completo", () => {
 	vi.stubGlobal("matchMedia", (query: string) => ({
 		matches: query === "(prefers-reduced-motion: reduce)",

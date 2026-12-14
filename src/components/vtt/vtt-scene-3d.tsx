@@ -1538,7 +1538,7 @@ export function VTTScene3D({
 	function locateBoardToken(id: string) {
 		const token = displayTokens.find((item) => item.id === id);
 		if (!token || previewing) return;
-		cameraRef?.current?.focus(token.point);
+		cameraRef?.current?.focus(token.point, token.id);
 	}
 
 	function focusBoardToken(id: string) {

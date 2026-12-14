@@ -4,8 +4,19 @@ import type { WallPoint } from "@/lib/vtt/walls";
 import { harborRandom } from "./harbor-layout";
 import { glowTexture, masonryTexture } from "./harbor-materials";
 import { STUDIO_DISCOVERIES } from "./studio-discovery";
+import { studioInteriorGrain } from "./studio-interior-textures";
+import { applyOakGrain, createOakMaps } from "./studio-oak-material";
 import type { StudioTableScene } from "./studio-table-model";
 import tavern from "./studio-tavern-layout.json";
+import {
+	leadedGlass,
+	shadeTavernFloor,
+	tavernFloorLight,
+	tavernGlazing,
+	tavernWallBays,
+} from "./studio-tavern-light";
+import { batchTavernPanels } from "./studio-tavern-panels";
+import { createTavernRugTexture } from "./studio-tavern-textiles";
 import type { StudioTorchFire } from "./studio-torch-fire";
 import type { StudioCutawayWall } from "./studio-wall-cutaway";
 
@@ -22,10 +33,14 @@ export function mountTavernEnvironment(
 	const at = (x: number, y: number) =>
 		project({ x: x * table.cell, y: y * table.cell });
 	const cell = at(1, 0).distanceTo(at(0, 0));
-	const woodTexture = masonryTexture("wood");
+	const woodTexture = studioInteriorGrain("wood");
+	const chalk = studioInteriorGrain("stone");
 	const stoneTexture = masonryTexture("wall");
 	const glow = glowTexture();
-	const box = new RoundedBoxGeometry(1, 1, 1, 2, 0.07);
+	const trim = new THREE.BoxGeometry();
+	const hoop = new THREE.TorusGeometry(0.41, 0.075, 5, 14);
+	const loaf = new THREE.SphereGeometry(0.5, 12, 7);
+	const box = new RoundedBoxGeometry(1, 1, 1, 1, 0.052);
 	const round = new THREE.CylinderGeometry(0.5, 0.48, 1, 14);
 	const bottle = new THREE.LatheGeometry(
 		[
@@ -57,8 +72,12 @@ export function mountTavernEnvironment(
 	const resources: { dispose: () => void }[] = [
 		woodTexture,
 		stoneTexture,
+		chalk,
 		glow,
 		box,
+		trim,
+		hoop,
+		loaf,
 		round,
 		bottle,
 		barrel,
@@ -77,20 +96,42 @@ export function mountTavernEnvironment(
 		return value;
 	}
 
-	const beams = material("hsl(26, 48%, 60%)", woodTexture);
-	const walnut = material("hsl(28, 52%, 79%)", woodTexture);
-	const plaster = material("hsl(36, 36%, 53%)");
+	const beams = material("hsl(23, 27%, 34%)", woodTexture);
+	const walnut = material("hsl(29, 34%, 49%)", woodTexture);
+	const limewash = chalk.clone();
+	limewash.wrapS = THREE.RepeatWrapping;
+	limewash.repeat.x = 4;
+	resources.push(limewash);
+	const plaster = material("hsl(37, 30%, 68%)", limewash);
+	const paneMap = leadedGlass();
+	const paneSurface = material("hsl(0, 0%, 100%)", paneMap);
+	paneSurface.emissiveMap = paneMap;
+	paneSurface.emissive.set("hsl(206, 67%, 81%)");
+	paneSurface.emissiveIntensity = 0.86;
+	paneSurface.bumpScale = 0.005 * cell;
+	resources.push(paneMap);
 	const masonry = material("hsl(33, 15%, 73%)", stoneTexture);
 	const iron = material("hsl(221, 7%, 24%)", undefined, 0.57);
 	const brass = material("hsl(39, 66%, 56%)", undefined, 0.58);
-	const sage = material("hsl(166, 24%, 30%)");
+	const sage = material("hsl(166, 29%, 42%)", chalk);
 	const linen = material("hsl(39, 34%, 74%)");
-	const burgundy = material("hsl(350, 42%, 36%)");
+
 	const wine = material("hsl(345, 45%, 20%)");
 	const glass = material("hsl(154, 36%, 26%)");
 	glass.roughness = 0.29;
 	const wool = material("hsl(163, 22%, 36%)");
-	const cork = material("hsl(30, 34%, 48%)");
+	const cork = material("hsl(30, 44%, 53%)");
+	const amber = material("hsl(32, 83%, 54%)");
+	amber.emissive.set("hsl(32, 95%, 58%)");
+	amber.emissiveIntensity = 2.8;
+	const candleGlow = new THREE.SpriteMaterial({
+		map: glow,
+		blending: THREE.AdditiveBlending,
+		opacity: 0.67,
+		depthWrite: false,
+		toneMapped: false,
+	});
+	resources.push(candleGlow);
 
 	const fixtures: THREE.Group[] = [];
 
@@ -141,7 +182,7 @@ export function mountTavernEnvironment(
 					planks.push({
 						x: (end + startInRoom) / 2,
 						y: top + (row + 0.5) * pitch,
-						length: end - startInRoom - 0.018,
+						length: end - startInRoom - 0.006,
 						pitch,
 						shade: 0.71 + random() * 0.27 - index * 0.042,
 					});
@@ -150,12 +191,22 @@ export function mountTavernEnvironment(
 		}
 		return planks;
 	});
-	const floor = new THREE.InstancedMesh(box, walnut, courses.length);
+	const grain = createOakMaps();
+	const oak = material("hsl(28, 21%, 63%)", grain.map);
+	applyOakGrain(oak);
+	oak.bumpMap = grain.bumpMap;
+	oak.bumpScale = 0.011 * cell;
+	const shade = tavernFloorLight(table.walls, table.cell);
+	shadeTavernFloor(oak, shade, at(0, 0), cell);
+	const plankGeometry = new THREE.BoxGeometry();
+	resources.push(plankGeometry, grain, shade);
+	const floor = new THREE.InstancedMesh(plankGeometry, oak, courses.length);
+	floor.name = "tavern-oak-floor";
 	const plank = new THREE.Object3D();
 	const grainColor = new THREE.Color();
 	courses.forEach(({ x, y, length, pitch, shade }, index) => {
 		plank.position.copy(at(x, y)).setY(-0.047 * cell);
-		plank.scale.set(length * cell, 0.1 * cell, (pitch - 0.014) * cell);
+		plank.scale.set(length * cell, 0.1 * cell, (pitch - 0.005) * cell);
 		plank.updateMatrix();
 		floor.setMatrixAt(index, plank.matrix);
 		floor.setColorAt(index, grainColor.setScalar(shade));
@@ -164,7 +215,12 @@ export function mountTavernEnvironment(
 	root.add(floor);
 	resources.push(floor);
 
+	// A fundação aparece sob as juntas e no corte lateral do tabuleiro.
+	const base = fixture(11, 7.5);
+	piece(base, box, masonry, 0, -0.235, 0, 18.32, 0.36, 11.33);
+	piece(base, box, beams, 0, -0.42, 0, 18.42, 0.12, 11.43);
 	const doors = new Map<string, THREE.Group>();
+	const panels: THREE.Group[] = [];
 	const cutawayWalls: StudioCutawayWall[] = [];
 	for (const wall of table.walls) {
 		if (wall.kind === "window") continue;
@@ -185,7 +241,8 @@ export function mountTavernEnvironment(
 			depth: 0.36 * cell,
 			kind: wall.kind === "door" ? "door" : undefined,
 			applyHeight: (scale) => {
-				panel.scale.y = scale;
+				if (wall.kind === "door") panel.scale.y = scale;
+				else panelBatches.setHeight(panel, scale);
 			},
 		});
 		if (wall.kind === "door") {
@@ -235,6 +292,8 @@ export function mountTavernEnvironment(
 			doors.set(wall.id, leaf);
 			continue;
 		}
+		panels.push(panel);
+		const glazing = tavernGlazing(wall, table.cell);
 		piece(panel, box, plaster, 0, 0.91, 0, length, 1.72, 0.22);
 		piece(panel, box, masonry, 0, 0.27, 0, length, 0.52, 0.31);
 		for (const y of [0.53, 1.65, 1.8])
@@ -249,7 +308,7 @@ export function mountTavernEnvironment(
 				0.13,
 				y === 1.8 ? 0.37 : 0.28,
 			);
-		const bays = Math.ceil(length / 2.25);
+		const bays = tavernWallBays(length);
 		for (let i = 0; i <= bays; i++) {
 			piece(
 				panel,
@@ -263,6 +322,39 @@ export function mountTavernEnvironment(
 				0.3,
 			);
 			if (i === bays || length / bays < 0.9) continue;
+			const pane = glazing.find(
+				({ offset }) =>
+					Math.abs(offset - ((i + 0.5) / bays - 0.5) * length) < 0.01,
+			);
+			if (pane) {
+				const { offset: x, side } = pane;
+				piece(panel, box, beams, x, 1.1, 0.134 * side, 1.36, 1.06, 0.14);
+				piece(
+					panel,
+					box,
+					paneSurface,
+					x,
+					1.12,
+					0.211 * side,
+					1.19,
+					0.89,
+					0.036,
+				);
+				piece(panel, box, walnut, x, 0.646, 0.212 * side, 1.48, 0.105, 0.27);
+				for (const edge of [-1, 1])
+					piece(
+						panel,
+						box,
+						brass,
+						x + edge * 0.65,
+						1.1,
+						0.211 * side,
+						0.049,
+						0.88,
+						0.043,
+					);
+				continue;
+			}
 			const brace = piece(
 				panel,
 				box,
@@ -277,6 +369,9 @@ export function mountTavernEnvironment(
 			brace.rotation.z = (i % 2 ? 1 : -1) * Math.atan2(1.08, length / bays);
 		}
 	}
+
+	const panelBatches = batchTavernPanels(root, panels);
+	resources.push(panelBatches);
 
 	const flames: {
 		visual?: ReturnType<StudioTorchFire["mount"]>;
@@ -397,8 +492,11 @@ export function mountTavernEnvironment(
 	pool.position.set(0, 0.022 * cell, 1.72 * cell);
 	pool.scale.set(4.4 * cell, 1, 3.65 * cell);
 	hearth.add(pool);
-	resources.push(poolGeometry, poolMaterial);
+	const lampPool = poolMaterial.clone();
+	lampPool.opacity = 0.69;
+	resources.push(poolGeometry, poolMaterial, lampPool);
 
+	const detailRandom = harborRandom(871);
 	function crockery(
 		parent: THREE.Group,
 		x: number,
@@ -406,21 +504,132 @@ export function mountTavernEnvironment(
 		z: number,
 		surface: THREE.Material,
 	) {
-		piece(parent, bottle, surface, x, y + 0.18, z, 0.18, 0.36, 0.18);
-		piece(parent, round, cork, x, y + 0.37, z, 0.061, 0.038, 0.061);
+		const height = 0.24 + detailRandom() * 0.13;
+		const size = 0.14 + detailRandom() * 0.066;
+		piece(parent, bottle, surface, x, y + height / 2, z, size, height, size);
+		piece(
+			parent,
+			round,
+			cork,
+			x,
+			y + height + 0.011,
+			z,
+			size * 0.33,
+			0.035,
+			size * 0.33,
+		);
+		piece(
+			parent,
+			round,
+			detailRandom() > 0.3 ? linen : brass,
+			x,
+			y + height * 0.36,
+			z,
+			size * 0.995,
+			height * 0.25,
+			size * 0.995,
+		);
+	}
+	function mug(parent: THREE.Group, x: number, y: number, z: number) {
+		piece(parent, round, beams, x, y + 0.093, z, 0.155, 0.186, 0.155);
+		for (const rim of [0.024, 0.164])
+			piece(parent, round, brass, x, y + rim, z, 0.165, 0.021, 0.165);
+		piece(parent, round, linen, x, y + 0.188, z, 0.14, 0.018, 0.14);
+		piece(parent, hoop, brass, x + 0.077, y + 0.099, z, 0.128, 0.134, 0.124);
+	}
+	function lantern(parent: THREE.Group, x: number, y: number, z: number) {
+		for (const end of [0.036, 0.408]) {
+			piece(parent, round, iron, x, y + end, z, 0.34, 0.072, 0.34);
+			piece(parent, round, brass, x, y + end + 0.033, z, 0.307, 0.027, 0.307);
+		}
+		piece(parent, round, amber, x, y + 0.224, z, 0.208, 0.306, 0.208);
+		for (let i = 0; i < 6; i++) {
+			const angle = (i * Math.PI) / 3;
+			piece(
+				parent,
+				trim,
+				iron,
+				x + Math.cos(angle) * 0.126,
+				y + 0.22,
+				z + Math.sin(angle) * 0.126,
+				0.022,
+				0.35,
+				0.022,
+			);
+		}
+		piece(parent, loaf, brass, x, y + 0.449, z, 0.267, 0.14, 0.267);
+		piece(parent, hoop, iron, x, y + 0.565, z, 0.16, 0.19, 0.16);
+		const halo = new THREE.Sprite(candleGlow);
+		halo.position.set(x * cell, (y + 0.226) * cell, z * cell);
+		halo.scale.setScalar(1.78 * cell);
+		parent.add(halo);
+		const spill = new THREE.Mesh(poolGeometry, lampPool);
+		spill.position.set(x * cell, (y + 0.014) * cell, z * cell);
+		spill.scale.set(1.4 * cell, 1, 0.79 * cell);
+		parent.add(spill);
+	}
+	function ledger(group: THREE.Group, x: number, y: number, z: number) {
+		for (const side of [-1, 1]) {
+			const dx = x + side * 0.143;
+			piece(group, trim, wine, dx, y + 0.02, z, 0.298, 0.04, 0.41);
+			piece(
+				group,
+				trim,
+				linen,
+				dx,
+				y + 0.062,
+				z,
+				0.278,
+				0.046,
+				0.37,
+			).rotation.z = side * 0.075;
+			for (let line = 0; line < 6; line++) {
+				piece(
+					group,
+					trim,
+					beams,
+					dx,
+					y + 0.086,
+					z - 0.127 + line * 0.046,
+					0.095 + detailRandom() * 0.103,
+					0.002,
+					0.009,
+				).rotation.z = side * 0.075;
+			}
+		}
+		piece(group, trim, wine, x + 0.04, y + 0.087, z + 0.09, 0.024, 0.006, 0.32);
 	}
 
 	tavern.tables.forEach(([x, y], index) => {
 		const table = fixture(x, y, index * 0.58);
 		piece(table, round, walnut, 0, 0.81, 0, 1.49, 0.16, 1.49);
+		piece(table, round, brass, 0, 0.792, 0, 1.516, 0.03, 1.516);
+		piece(table, round, beams, 0, 0.662, 0, 0.58, 0.145, 0.58);
+		piece(table, round, brass, 0, 0.24, 0, 0.28, 0.066, 0.28);
 		piece(table, round, beams, 0, 0.38, 0, 0.25, 0.76, 0.27);
 		piece(table, round, beams, 0, 0.11, 0, 0.84, 0.18, 0.84);
 		for (const side of [-1, 1]) {
 			piece(table, round, walnut, side * 1.03, 0.43, 0, 0.52, 0.12, 0.52);
 			piece(table, round, beams, side * 1.03, 0.21, 0, 0.2, 0.42, 0.2);
-			piece(table, round, linen, side * 0.38, 0.91, -0.1, 0.22, 0.04, 0.22);
+			piece(table, round, brass, side * 0.39, 0.902, -0.1, 0.259, 0.025, 0.259);
+			piece(table, round, linen, side * 0.39, 0.916, -0.1, 0.217, 0.012, 0.217);
+			if (index !== 1)
+				piece(
+					table,
+					loaf,
+					cork,
+					side * 0.39,
+					0.953,
+					-0.1,
+					0.183,
+					0.098,
+					0.113,
+				).rotation.y = side * 0.6;
 		}
-		crockery(table, -0.28, 0.89, 0.28, index === 1 ? wine : glass);
+		if (index === 1) ledger(table, -0.063, 0.892, 0.323);
+		else crockery(table, -0.28, 0.89, 0.28, index === 2 ? wine : glass);
+		mug(table, -0.15, 0.89, -0.379);
+		if (index === 0) mug(table, 0.37, 0.89, 0.335);
 		piece(table, round, brass, 0.2, 0.9, 0.04, 0.17, 0.04, 0.17);
 		piece(table, round, linen, 0.2, 1.02, 0.04, 0.064, 0.24, 0.064);
 		flame(table, 0.2, 1.14, 0.04, 0.44, "candle");
@@ -435,21 +644,44 @@ export function mountTavernEnvironment(
 		piece(counter, box, brass, x, 0.27, 0.45, 0.065, 0.065, 0.21);
 	for (let i = 0; i < 10; i++)
 		piece(counter, box, walnut, (i - 4.5) * 0.59, 0.55, 0.36, 0.51, 0.78, 0.06);
-	for (let i = 0; i < 7; i++)
+	for (const y of [0.177, 0.92])
+		piece(counter, trim, brass, 0, y, 0.403, 6.06, 0.031, 0.039);
+	for (const x of [-2.96, -1.18, 1.18, 2.96]) {
+		piece(counter, box, beams, x, 0.55, 0.407, 0.125, 0.787, 0.112);
+		for (const y of [0.26, 0.82])
+			piece(counter, box, brass, x, y, 0.473, 0.069, 0.069, 0.019).rotation.z =
+				Math.PI / 4;
+	}
+	ledger(counter, 1.01, 1.138, 0.07);
+	lantern(counter, 1.69, 1.138, -0.038);
+	for (const x of [-1.43, -1.12, -0.54])
+		mug(counter, x, 1.138, x === -1.12 ? -0.114 : 0.143);
+	for (const x of [-2.77, -2.5, -2.25, 2.53, 2.74]) {
 		crockery(
 			counter,
-			i * 0.41 - 2.3,
-			1.13,
-			(i % 2) * 0.2 - 0.15,
-			i % 3 ? glass : wine,
+			x,
+			1.138,
+			detailRandom() * 0.37 - 0.18,
+			detailRandom() > 0.45 ? glass : wine,
 		);
+	}
 
 	const shelves = fixture(9.5, 2.44);
 	for (const y of [0.56, 1.05, 1.49]) {
 		piece(shelves, box, walnut, 0, y, 0, 4.5, 0.1, 0.48);
 		for (let i = 0; i < 8; i++)
-			if (random() > 0.23)
-				crockery(shelves, (i - 3.5) * 0.53, y + 0.05, 0, i % 3 ? glass : wine);
+			if (random() > 0.23) {
+				const x = (i - 3.5) * 0.53;
+				crockery(
+					shelves,
+					x,
+					y + 0.05,
+					detailRandom() * 0.13 - 0.08,
+					i % 3 ? glass : wine,
+				);
+				if (detailRandom() > 0.48)
+					crockery(shelves, x + 0.214, y + 0.05, 0.067, i % 3 ? wine : glass);
+			}
 	}
 	for (const side of [-1, 1])
 		piece(shelves, box, beams, side * 2.19, 0.79, 0, 0.14, 1.64, 0.52);
@@ -502,7 +734,27 @@ export function mountTavernEnvironment(
 	piece(bed, box, beams, 0, 0.27, 0, 1.37, 0.51, 2.16);
 	piece(bed, box, linen, 0, 0.63, 0, 1.32, 0.26, 2.08);
 	piece(bed, box, sage, 0, 0.77, 0.29, 1.36, 0.13, 1.45);
-	piece(bed, box, linen, 0, 0.83, -0.72, 0.96, 0.17, 0.44);
+	for (const side of [-1, 1]) {
+		piece(
+			bed,
+			loaf,
+			linen,
+			side * 0.304,
+			0.813,
+			-0.73,
+			0.648,
+			0.235,
+			0.483,
+		).rotation.y = side * 0.12;
+	}
+	const nightstand = fixture(tavern.bed[0] - 1.269, tavern.bed[1] - 0.678);
+	piece(nightstand, box, beams, 0, 0.29, 0, 0.638, 0.58, 0.61);
+	piece(nightstand, box, walnut, 0, 0.62, 0, 0.733, 0.081, 0.694);
+	for (const y of [0.186, 0.42]) {
+		piece(nightstand, trim, walnut, 0, y, 0.315, 0.547, 0.208, 0.053);
+		piece(nightstand, round, brass, 0, y, 0.36, 0.053, 0.062, 0.053);
+	}
+	lantern(nightstand, 0, 0.661, 0);
 	piece(bed, box, beams, 0, 0.78, -1.07, 1.48, 1.36, 0.16);
 	piece(bed, box, walnut, 0, 1.45, -1.07, 1.56, 0.1, 0.23);
 	piece(bed, box, beams, 0, 0.56, 1.05, 1.48, 0.72, 0.14);
@@ -511,36 +763,48 @@ export function mountTavernEnvironment(
 		piece(bed, box, sage, side * 0.67, 0.7, 0.29, 0.078, 0.23, 1.37);
 		piece(bed, box, walnut, side * 0.66, 0.89, -1.08, 0.15, 1.41, 0.22);
 		for (const offset of [0.23, 0.48])
-			piece(bed, box, wool, side * offset, 0.838, 0.32, 0.042, 0.023, 1.09);
+			piece(bed, trim, linen, side * offset, 0.838, 0.32, 0.019, 0.009, 1.09);
+		for (const z of [-0.162, 0.106, 0.374, 0.642]) {
+			piece(
+				bed,
+				trim,
+				wool,
+				side * 0.35,
+				0.844,
+				z,
+				0.187,
+				0.014,
+				0.187,
+			).rotation.y = Math.PI / 4;
+		}
 	}
 
-	const rug = fixture(tavern.rug[0], tavern.rug[1]);
-	piece(rug, box, burgundy, 0, 0.035, 0, 2.01, 0.045, 3.63);
-	piece(rug, box, brass, 0, 0.057, 0, 1.78, 0.008, 3.4);
-	piece(rug, box, wine, 0, 0.066, 0, 1.65, 0.009, 3.26);
-	for (let i = -2; i <= 2; i++) {
-		const motif = piece(
-			rug,
-			box,
-			i % 2 ? burgundy : brass,
-			0,
-			0.074,
-			i * 0.58,
-			0.38,
-			0.01,
-			0.38,
-		);
-		motif.rotation.y = Math.PI / 4;
-	}
+	const textile = createTavernRugTexture();
+	const weave = material("hsl(0, 0%, 100%)", textile);
+	weave.alphaTest = 0.35;
+	weave.bumpScale = 0.003 * cell;
+	const rugGeometry = new THREE.PlaneGeometry(2.01 * cell, 3.63 * cell).rotateX(
+		-Math.PI / 2,
+	);
+	const rug = new THREE.Mesh(rugGeometry, weave);
+	rug.name = "tavern-woven-rug";
+	rug.receiveShadow = true;
+	rug.position.copy(at(tavern.rug[0], tavern.rug[1])).setY(0.014 * cell);
+	root.add(rug);
+	resources.push(textile, rugGeometry);
 
 	// A mobília fixa pode compartilhar o desenho por geometria e material.
 	// Folhas de portas, paredes em corte, dobradiça do baú e chamas são móveis.
+	// Uma só superfície para peças foscas sem textura. A cor varia por instância.
+	const matte = material("hsl(0, 0%, 100%)");
+	const dyes = new Set([linen, cork, wool, wine]);
 	const batches = new Map<
 		string,
 		{
 			geometry: THREE.BufferGeometry;
 			material: THREE.Material;
 			matrices: THREE.Matrix4[];
+			tints: THREE.Color[];
 		}
 	>();
 	for (const group of fixtures) {
@@ -553,13 +817,15 @@ export function mountTavernEnvironment(
 				item.material.transparent
 			)
 				continue;
-			const { geometry, material } = item;
+			const { geometry } = item;
+			const material = dyes.has(item.material) ? matte : item.material;
 			const key = `${geometry.id}:${material.id}`;
 			let batch = batches.get(key);
 			if (!batch) {
-				batch = { geometry, material, matrices: [] };
+				batch = { geometry, material, matrices: [], tints: [] };
 				batches.set(key, batch);
 			}
+			if (material === matte) batch.tints.push(item.material.color);
 			item.updateMatrix();
 			batch.matrices.push(
 				new THREE.Matrix4().multiplyMatrices(group.matrix, item.matrix),
@@ -567,12 +833,13 @@ export function mountTavernEnvironment(
 			group.remove(item);
 		}
 	}
-	for (const { geometry, material, matrices } of batches.values()) {
+	for (const { geometry, material, matrices, tints } of batches.values()) {
 		const mesh = new THREE.InstancedMesh(geometry, material, matrices.length);
 		mesh.name = "tavern-fixed-furniture";
 		mesh.castShadow = mesh.receiveShadow = true;
 		for (const [index, matrix] of matrices.entries())
 			mesh.setMatrixAt(index, matrix);
+		for (const [index, tint] of tints.entries()) mesh.setColorAt(index, tint);
 		root.add(mesh);
 		resources.push(mesh);
 	}
@@ -580,10 +847,35 @@ export function mountTavernEnvironment(
 	return {
 		doors,
 		cutawayWalls,
+		setGraphics(relief: boolean) {
+			for (const surface of [
+				oak,
+				weave,
+				plaster,
+				walnut,
+				beams,
+				masonry,
+				paneSurface,
+				charcoal,
+				sage,
+			]) {
+				const next = relief
+					? surface === oak
+						? grain.bumpMap
+						: surface.map
+					: null;
+				if (surface.bumpMap === next) continue;
+				surface.bumpMap = next;
+				surface.needsUpdate = true;
+			}
+		},
 		poseDiscovery(progress: number) {
 			discoveryLid.rotation.x = -progress * 1.24;
 		},
 		update(time: number) {
+			candleGlow.opacity =
+				0.62 + 0.037 * Math.sin(time * 4.1) + 0.021 * Math.sin(time * 7.4);
+			lampPool.opacity = candleGlow.opacity + 0.12;
 			for (const entry of flames) {
 				const heat = entry.visual?.update(time).heat ?? 0;
 				if (entry.light)

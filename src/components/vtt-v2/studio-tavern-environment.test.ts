@@ -2,10 +2,20 @@ import * as THREE from "three";
 import { expect, it, vi } from "vitest";
 import { createTavernTable } from "./studio-table-model";
 import { mountTavernEnvironment } from "./studio-tavern-environment";
+import { tavernGlazing } from "./studio-tavern-light";
 
 vi.mock("./harbor-materials", () => ({
 	glowTexture: () => new THREE.Texture(),
 	masonryTexture: () => new THREE.Texture(),
+}));
+
+vi.mock("./studio-tavern-light", async (original) => ({
+	...(await original<typeof import("./studio-tavern-light")>()),
+	tavernFloorLight: () => new THREE.Texture(),
+	leadedGlass: () => new THREE.Texture(),
+}));
+vi.mock("./studio-tavern-textiles", () => ({
+	createTavernRugTexture: () => new THREE.Texture(),
 }));
 
 it("ilumina o salão a partir da lareira e mantém a luz das velas junto de cada mesa", () => {
@@ -68,4 +78,65 @@ it("ilumina o salão a partir da lareira e mantém a luz das velas junto de cada
 	environment.dispose();
 	expect(dispose).toHaveBeenCalledTimes(6);
 	expect(scene.children).toHaveLength(0);
+});
+
+it("encaixa os vitrais da estalagem no sentido das paredes e preserva aberturas do mestre", () => {
+	const table = createTavernTable();
+	const north = table.walls[0];
+	const panes = tavernGlazing(north, table.cell);
+	expect(panes).toHaveLength(3);
+	const reversed = tavernGlazing(
+		{ ...north, x1: north.x2, x2: north.x1 },
+		table.cell,
+	);
+	expect(reversed.map((p) => p.x).reverse()).toEqual(panes.map((p) => p.x));
+	expect(reversed.every((p) => p.side === -1)).toBe(true);
+	expect(tavernGlazing({ ...north, kind: undefined }, table.cell)).toEqual(
+		panes,
+	);
+	expect(tavernGlazing({ ...north, kind: "window" }, table.cell)).toHaveLength(
+		0,
+	);
+	expect(tavernGlazing({ ...north, kind: "door" }, table.cell)).toHaveLength(0);
+	expect(
+		tavernGlazing({ ...north, y2: table.cell * 6 }, table.cell),
+	).toHaveLength(0);
+	expect(tavernGlazing({ ...north, x2: north.x1 }, table.cell)).toHaveLength(0);
+	expect(
+		table.walls
+			.flatMap((w) => tavernGlazing(w, table.cell))
+			.filter((p) => p.east),
+	).toHaveLength(1);
+});
+
+it("mantém o tapete sob a grade, alterna relevo e libera os mapas ao sair", () => {
+	const scene = new THREE.Scene();
+	const table = createTavernTable();
+	const environment = mountTavernEnvironment(
+		scene,
+		table,
+		({ x, y }) => new THREE.Vector3(x / table.cell, 0, y / table.cell),
+		{ mount: vi.fn(), dispose: vi.fn() },
+	);
+	const floor = scene.getObjectByName("tavern-oak-floor");
+	const rug = scene.getObjectByName("tavern-woven-rug");
+	if (!(floor instanceof THREE.InstancedMesh) || !(rug instanceof THREE.Mesh))
+		throw Error("Piso ausente");
+	expect(floor.geometry.index?.count).toBe(36);
+	expect(floor.count).toBeGreaterThan(200);
+	expect(rug.position.y).toBeGreaterThan(0.003);
+	expect(rug.position.y).toBeLessThan(0.04);
+	const relief = floor.material.bumpMap;
+	expect(relief.format).toBe(THREE.RedFormat);
+	const release = [relief, floor.material.map, rug.material.map].map((tex) =>
+		vi.spyOn(tex, "dispose"),
+	);
+	environment.setGraphics(false);
+	expect(floor.material.bumpMap).toBeNull();
+	expect(rug.material.bumpMap).toBeNull();
+	environment.setGraphics(true);
+	expect(floor.material.bumpMap).toBe(relief);
+	expect(rug.material.bumpMap).toBe(rug.material.map);
+	environment.dispose();
+	for (const spy of release) expect(spy).toHaveBeenCalledOnce();
 });

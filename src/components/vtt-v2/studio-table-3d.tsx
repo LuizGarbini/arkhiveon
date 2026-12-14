@@ -112,7 +112,7 @@ export type StudioCameraControls = {
 	zoomBy: (factor: number) => void;
 	reframe: () => void;
 	center: (point: WallPoint) => void;
-	focus: (point: WallPoint) => void;
+	focus: (point: WallPoint, locateTokenId?: string) => void;
 	focusRegion: (from: WallPoint, to: WallPoint) => void;
 	focusTokens: (attackerId: string, targetId: string) => void;
 	restoreAttackView?: () => void;
@@ -375,7 +375,11 @@ function mountBoard(
 	);
 	scene.add(hemisphere);
 	const key = new THREE.DirectionalLight(
-		table.theme === "crypt" ? "hsl(221, 61%, 83%)" : "hsl(34, 78%, 83%)",
+		table.theme === "crypt"
+			? "hsl(221, 61%, 83%)"
+			: table.theme === "tavern"
+				? "hsl(218, 52%, 84%)"
+				: "hsl(34, 78%, 83%)",
 		table.theme ? 1.15 : 2.2,
 	);
 	key.position.set(-4, 16, 8);
@@ -398,9 +402,7 @@ function mountBoard(
 			: table.theme === "tavern"
 				? mountTavernEnvironment(scene, table, project, fire)
 				: null;
-	const cryptEnvironment =
-		environment && "setGraphics" in environment ? environment : null;
-	cryptEnvironment?.setGraphics(graphics.floorRelief);
+	environment?.setGraphics(graphics.floorRelief);
 	const genericWalls = mountStudioBoardWalls(
 		scene,
 		environment
@@ -969,9 +971,30 @@ function mountBoard(
 		cutawayNeedsAim = true;
 		renderLoop.invalidate();
 	}
-	function focusPoint(point: WallPoint) {
+	function focusPoint(point: WallPoint, locateTokenId?: string) {
+		const destination = project(point);
+		let zoom = camera.zoom;
+		if (locateTokenId !== undefined) {
+			const actor = tokens.get(locateTokenId);
+			if (!actor?.visible || turnPointCovered(actor.position)) return;
+			destination.copy(actor.position);
+			destination.y += actor.scale.y * 0.5;
+			// "Localizar" deve deixar a base legível, mesmo em tela estreita.
+			// O acompanhamento automático do turno mantém a distância escolhida.
+			if (host.clientHeight && host.clientWidth) {
+				const footprint = THREE.MathUtils.clamp(
+					Math.min(host.clientWidth, host.clientHeight) * 0.15,
+					48,
+					72,
+				);
+				const desired =
+					(footprint * (camera.top - camera.bottom)) /
+					(actor.scale.x * host.clientHeight);
+				zoom = Math.max(zoom, Math.min(controls.maxZoom, desired));
+			}
+		}
 		takeCamera();
-		cameraPan.focus(project(point), performance.now(), !reducedMotion);
+		cameraPan.focus(destination, performance.now(), !reducedMotion, zoom);
 		invalidateCutaway();
 	}
 	function removePortrait(id: string) {
@@ -2417,7 +2440,7 @@ function mountBoard(
 			adaptiveResolution.reset();
 			applyFloorRelief();
 			cryptFloor?.setGraphics(next.floorRelief);
-			cryptEnvironment?.setGraphics(next.floorRelief);
+			environment?.setGraphics(next.floorRelief);
 			windowLight?.setGraphics(next.floorRelief);
 			if (key.shadow.mapSize.x !== next.shadowSize) {
 				key.shadow.mapSize.setScalar(next.shadowSize);
