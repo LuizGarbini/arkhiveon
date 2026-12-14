@@ -115,11 +115,31 @@ export function mountStudioAttackProjectile(
 
 	return {
 		setFogMask: magic.setFogMask,
+		charge(
+			point: THREE.Vector3,
+			progress: number,
+			critical: boolean,
+			covered: (point: THREE.Vector3) => boolean,
+		) {
+			if (progress <= 0 || covered(point)) {
+				magic.hide();
+				return;
+			}
+			magic.start(point, 0, critical);
+			magic.paint(
+				point,
+				point,
+				0,
+				0,
+				THREE.MathUtils.smoothstep(progress, 0, 1),
+			);
+		},
 		launch(
 			attacker: THREE.Object3D,
 			target: THREE.Object3D,
 			outcome: StudioAttackFeedback["outcome"],
 			kind: TableAttackProjectile = true,
+			castPoint?: THREE.Vector3,
 		) {
 			hide();
 			origin.copy(attacker.position).y += attacker.scale.y * 0.55;
@@ -127,7 +147,8 @@ export function mountStudioAttackProjectile(
 			const distance = origin.distanceTo(destination);
 			direction.subVectors(destination, origin).setY(0).normalize();
 			const offset = Math.min(cell * 0.28, distance * 0.22);
-			origin.addScaledVector(direction, offset);
+			if (castPoint && kind === "spell") origin.copy(castPoint);
+			else origin.addScaledVector(direction, offset);
 			if (outcome === "miss") {
 				const lateral = target.scale.x * 0.65 + cell * 0.18;
 				destination.x += direction.z * lateral;

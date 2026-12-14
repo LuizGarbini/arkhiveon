@@ -1,7 +1,10 @@
 import * as THREE from "three";
+import type { TableAttackProjectile } from "@/lib/vtt/roll-store";
 import type { TokenFigure } from "@/lib/vtt/token-figure";
+import type { StudioAttackOutcome } from "./studio-attack-aim";
 import {
 	createStudioFigureGeometry,
+	STUDIO_FIGURE_HAND,
 	STUDIO_FIGURE_JOINTS,
 } from "./studio-figure-geometry";
 import { studioTurnGlow } from "./studio-turn-label";
@@ -145,6 +148,10 @@ export function mountStudioTokenMiniatures(host: HTMLElement) {
 	}
 
 	const skeletons = new Set<THREE.Skeleton>();
+	const grip = new THREE.Vector3(...STUDIO_FIGURE_HAND).sub(
+		new THREE.Vector3(...STUDIO_FIGURE_JOINTS[4].position),
+	);
+	const otherHand = new THREE.Vector3();
 
 	function fitFigureBounds(body: THREE.SkinnedMesh) {
 		if (!body.geometry.boundingBox) body.geometry.computeBoundingBox();
@@ -172,8 +179,18 @@ export function mountStudioTokenMiniatures(host: HTMLElement) {
 			bone.position.set(x, y, z);
 			return bone;
 		});
-		const [root, ...limbs] = bones;
-		root.add(...limbs);
+		const [root, leftLeg, rightLeg, leftArm, rightArm, chest] = bones;
+		// A reação é aditiva. Uma esquiva não apaga a caminhada nem altera
+		// a posição de jogo, a orientação escolhida ou a queda da miniatura.
+		const reaction = new THREE.Group();
+		reaction.name = "token-reaction";
+		reaction.position.copy(chest.position);
+		leftArm.position.sub(chest.position);
+		rightArm.position.sub(chest.position);
+		chest.position.set(0, 0, 0);
+		chest.add(leftArm, rightArm);
+		reaction.add(chest);
+		root.add(leftLeg, rightLeg, reaction);
 		body.add(root);
 		const skeleton = new THREE.Skeleton(bones);
 		body.bind(skeleton);
@@ -192,6 +209,7 @@ export function mountStudioTokenMiniatures(host: HTMLElement) {
 			group,
 			body,
 			bones,
+			reaction,
 			figure,
 			selected,
 			turn,
@@ -248,6 +266,7 @@ export function mountStudioTokenMiniatures(host: HTMLElement) {
 			animate: boolean,
 		) {
 			token.portrait = portrait;
+			if (prone || portrait) token.reaction.rotation.set(0, 0, 0);
 			const previous = token.prone;
 			const goal = prone ? 1 : 0;
 			if (!animate) {
@@ -297,30 +316,112 @@ export function mountStudioTokenMiniatures(host: HTMLElement) {
 				? Math.min(1, progress * 5, (1 - progress) * 5) * (1 - token.prone)
 				: 0;
 			const step = Math.sin((time / 340) * Math.PI * 2) * strength;
-			const [, leftLeg, rightLeg, leftArm, rightArm] = token.bones;
+			const [, leftLeg, rightLeg, leftArm, rightArm, chest] = token.bones;
 			leftLeg.rotation.x = step * 0.48;
 			rightLeg.rotation.x = -step * 0.48;
-			leftArm.rotation.x = -step * 0.3;
-			rightArm.rotation.x = step * 0.3;
-			token.body.rotation.x = strength * (0.075 + Math.abs(step) * 0.03);
+			leftArm.rotation.set(-step * 0.3, 0, 0);
+			rightArm.rotation.set(step * 0.3, 0, 0);
+			chest.rotation.set(
+				strength * (0.075 + Math.abs(step) * 0.03),
+				step * 0.1,
+				step * 0.032,
+			);
 		},
 		setAttackPose(
 			token: Miniature,
 			facing: number,
 			windup: number,
 			release: number,
+			projectile?: TableAttackProjectile,
 		) {
-			const strength = 1 - token.prone;
-			const recoil = (release * 0.16 - windup * 0.055) * strength;
-			const swipe = (windup * 0.34 - release * 0.78) * strength;
-			const [, leftLeg, rightLeg, leftArm, rightArm] = token.bones;
-			const leftHanded = token.figure === "scout" || token.figure === "mystic";
-			leftLeg.rotation.x = recoil * 0.68;
-			rightLeg.rotation.x = -recoil * 0.68;
-			leftArm.rotation.x = leftHanded ? swipe : -release * 0.15 * strength;
-			rightArm.rotation.x = leftHanded ? -release * 0.15 * strength : swipe;
-			token.body.rotation.x = recoil;
+			const [, leftLeg, rightLeg, leftArm, rightArm, chest] = token.bones;
+			const raise = windup * (1 - token.prone);
+			const reach = release * (1 - token.prone);
+			const stance = 0.06 * raise + 0.14 * reach;
 			token.body.rotation.y = facing;
+			leftLeg.rotation.x = stance;
+			rightLeg.rotation.x = -stance;
+			if (projectile === "spell") {
+				chest.rotation.set(0.25 * reach - 0.17 * raise, -0.14 * raise, 0);
+				leftArm.rotation.set(
+					-1.18 * raise - 0.88 * reach,
+					0.1 * reach,
+					-0.68 * raise,
+				);
+				rightArm.rotation.set(
+					-0.82 * raise - 1.06 * reach,
+					-0.1 * reach,
+					0.72 * raise,
+				);
+			} else if (projectile) {
+				chest.rotation.set(
+					0.08 * reach - 0.07 * raise,
+					0.45 * raise + 0.24 * reach,
+					0.07 * raise,
+				);
+				leftArm.rotation.set(-0.6 * raise - 0.93 * reach, 0, -0.1 * reach);
+				rightArm.rotation.set(
+					-0.84 * raise + 0.26 * reach,
+					-0.25 * raise,
+					0.56 * reach,
+				);
+			} else {
+				const left = token.figure === "scout" || token.figure === "mystic";
+				const lead = left ? leftArm : rightArm;
+				const support = left ? rightArm : leftArm;
+				const sign = left ? -1 : 1;
+				chest.rotation.set(
+					0.36 * reach - 0.13 * raise,
+					sign * (0.39 * raise - 0.48 * reach),
+					sign * 0.1 * reach,
+				);
+				lead.rotation.set(0.44 * raise - 0.92 * reach, 0, sign * 0.31 * raise);
+				support.rotation.set(
+					-0.31 * raise + 0.28 * reach,
+					0,
+					-sign * 0.18 * reach,
+				);
+			}
+		},
+		castPoint(token: Miniature, point: THREE.Vector3) {
+			// As mãos são simétricas no repouso e seguem os ossos na animação.
+			const [, , , left, right] = token.bones;
+			left.localToWorld(point.set(-grip.x, grip.y, grip.z));
+			right.localToWorld(otherHand.copy(grip));
+			return point.lerp(otherHand, 0.5);
+		},
+		setReactionPose(
+			token: Miniature,
+			outcome: StudioAttackOutcome,
+			angle: number,
+			progress: number,
+		) {
+			const pivot = token.reaction;
+			if (
+				progress >= 1 ||
+				token.prone > 0 ||
+				token.pose?.to === 1 ||
+				!token.body.visible
+			) {
+				pivot.rotation.set(0, 0, 0);
+				return;
+			}
+			const dodge = outcome === "miss";
+			const peak = dodge ? 0.28 : 0.19;
+			const pulse =
+				THREE.MathUtils.smoothstep(progress, 0, peak) *
+				(1 - THREE.MathUtils.smootherstep(progress, peak, 1));
+			// O rastro do erro passa pelo +Z local do impacto. A esquiva vai
+			// para o outro lado, mesmo se a miniatura estiver de costas.
+			const local = angle - token.body.rotation.y;
+			const tilt =
+				pulse * (dodge ? 0.53 : outcome === "critical" ? 0.47 : 0.25);
+			pivot.rotation.set(
+				tilt * (dodge ? -Math.cos(local) : Math.sin(local)),
+				pulse * (dodge ? 0.42 : -0.13),
+				tilt * (dodge ? Math.sin(local) : Math.cos(local)),
+				"ZXY",
+			);
 		},
 		remove(token: Miniature) {
 			moving.delete(token);

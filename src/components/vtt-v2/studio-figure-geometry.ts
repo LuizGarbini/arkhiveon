@@ -11,7 +11,13 @@ export const STUDIO_FIGURE_JOINTS = [
 	{ name: "right-leg", position: [0.071, 0.29, 0] },
 	{ name: "left-arm", position: [-0.143, 0.467, 0.015] },
 	{ name: "right-arm", position: [0.143, 0.467, 0.015] },
+	{ name: "chest", position: [0, 0.31, 0] },
 ] as const;
+const chestIndex = STUDIO_FIGURE_JOINTS.findIndex(
+	({ name }) => name === "chest",
+);
+
+export const STUDIO_FIGURE_HAND = [0.178, 0.331, 0.095] as const;
 
 const palettes = {
 	traveler: ["hsl(219, 43%, 45%)", "hsl(224, 19%, 19%)", "hsl(31, 68%, 57%)"],
@@ -93,8 +99,18 @@ export function createStudioFigureGeometry(figure: TokenFigure) {
 			const edge = Math.max(0, normals.getY(i));
 			const light = shade * (1 + edge * 0.32);
 			colors.set([color.r * light, color.g * light, color.b * light], i * 3);
+			// A roupa acompanha a cintura gradualmente. Braços e pernas mantêm
+			// seus próprios pivôs e os acessórios seguem a mão sem deformar.
+			const chest =
+				joint === 0
+					? THREE.MathUtils.smoothstep(vertices.getY(i), 0.31, 0.445)
+					: 0;
 			joints[i * 4] = joint;
-			weights[i * 4] = 1;
+			weights[i * 4] = 1 - chest;
+			if (chest > 0) {
+				joints[i * 4 + 1] = chestIndex;
+				weights[i * 4 + 1] = chest;
+			}
 		}
 		geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
 		geometry.setAttribute("skinIndex", new THREE.BufferAttribute(joints, 4));
@@ -258,7 +274,11 @@ export function createStudioFigureGeometry(figure: TokenFigure) {
 		);
 		oval(
 			leather,
-			[side * 0.178, 0.331, 0.095],
+			[
+				side * STUDIO_FIGURE_HAND[0],
+				STUDIO_FIGURE_HAND[1],
+				STUDIO_FIGURE_HAND[2],
+			],
 			[0.037, 0.043, 0.036],
 			undefined,
 			arm,

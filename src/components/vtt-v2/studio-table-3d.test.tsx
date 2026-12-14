@@ -34,6 +34,8 @@ const graphics = vi.hoisted(() => ({
 	frame: undefined as FrameRequestCallback | undefined,
 }));
 
+const playCombat = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/vtt/combat-audio", () => ({ playCombatAudio: playCombat }));
 const playOpening = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/vtt/opening-audio", () => ({ playOpeningAudio: playOpening }));
 
@@ -107,6 +109,7 @@ const scene = {
 };
 
 beforeEach(() => {
+	playCombat.mockClear();
 	fogCoverage.mockReset().mockReturnValue(false);
 	graphics.attempts = graphics.disposals = 0;
 	graphics.fail = false;
@@ -1349,7 +1352,13 @@ it("interrompe a aura da miniatura que saiu de visão durante o impacto e não a
 	expect(pulse()).toBeUndefined();
 });
 
-it.each(["junto", "durante", "interrompido", "reduzido"] as const)(
+it.each([
+	"junto",
+	"durante",
+	"interrompido",
+	"reduzido",
+	"aba oculta",
+] as const)(
 	"revela o dano não letal no impacto ou ao interromper o voo (%s)",
 	(when) => {
 		const started = 1000;
@@ -1418,6 +1427,16 @@ it.each(["junto", "durante", "interrompido", "reduzido"] as const)(
 		if (when !== "reduzido") {
 			expect(bars).not.toHaveBeenCalledWith(4, 4, 72, 12);
 			expect(text).not.toHaveBeenCalled();
+			if (when === "aba oculta") {
+				vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+				act(() => {
+					document.dispatchEvent(new Event("visibilitychange"));
+				});
+				expect(bars).toHaveBeenCalledWith(4, 4, 72, 12);
+				expect(text).not.toHaveBeenCalled();
+				expect(playCombat).not.toHaveBeenCalled();
+				return;
+			}
 			if (when === "interrompido")
 				view.rerender(<StudioTable3D {...props(12)} />);
 			else act(() => graphics.frame?.(started + 355));
@@ -1463,4 +1482,208 @@ it("projeta a mira da casa proposta e devolve a origem à miniatura ao cancelar"
 	expect(mesh.scale.y).toBeCloseTo(originalLength);
 	expect(mesh.material.uniforms.segments.value).toBe(0);
 	expect(graphics.attempts).toBe(1);
+});
+
+function attackFixture(fog = false) {
+	const started = 1_000;
+	vi.spyOn(performance, "now").mockReturnValue(started);
+	vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(480);
+	vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(320);
+	const actor = {
+		id: "hero",
+		name: "Batedora",
+		point: { x: 165, y: 160 },
+		facing: 180,
+	};
+	const enemy = { id: "guard", name: "Guardião", point: { x: 240, y: 160 } };
+	const props = {
+		scene: { ...scene, tokens: [actor, enemy] },
+		cue: null,
+		selected: "",
+		fog: fog
+			? { paths: [], exploration: true, visible: [], remembered: [] }
+			: undefined,
+	};
+	const view = render(<StudioTable3D {...props} />);
+	const feedback = {
+		attackerId: actor.id,
+		targetId: enemy.id,
+		started,
+		outcome: "hit",
+	} as const;
+	function frame(ms: number) {
+		act(() => graphics.frame?.(started + ms));
+	}
+	function piece(id: string) {
+		const mesh = graphics.scene?.children
+			.find((child) => child.userData.tokenId === id)
+			?.getObjectByName("token-body");
+		if (!(mesh instanceof SkinnedMesh)) throw new Error("Miniatura ausente");
+		return mesh;
+	}
+	return { props, actor, enemy, frame, feedback, view, piece };
+}
+
+it("respeita o novo giro da mesa após o ataque e limpa o gesto do alvo ao mudar o resultado", () => {
+	const { props, actor, enemy, frame, feedback, view, piece } = attackFixture();
+	view.rerender(<StudioTable3D {...props} attackFeedback={feedback} />);
+	frame(45);
+	const body = piece(actor.id);
+	expect(body.rotation.y).toBeCloseTo(Math.PI / 2);
+	const updated = {
+		...props,
+		scene: { ...scene, tokens: [{ ...actor, facing: 270 }, enemy] },
+	};
+	view.rerender(<StudioTable3D {...updated} attackFeedback={feedback} />);
+	frame(78);
+	frame(116);
+	expect(playCombat).toHaveBeenCalledExactlyOnceWith("hit");
+	const defender = piece(enemy.id).getObjectByName("token-reaction");
+	expect(defender?.quaternion.w).toBeLessThan(0.999);
+	frame(200);
+	expect(body.rotation.y).toBeCloseTo(-Math.PI / 2);
+	view.rerender(<StudioTable3D {...updated} />);
+	frame(211);
+	expect(defender?.quaternion.w).toBe(1);
+	expect(graphics.scene?.getObjectByName("token-hit")).toBeUndefined();
+});
+
+it.each([32, 115])(
+	"não retoma a magia nem o som ao voltar à aba ocultada aos %d ms",
+	(ms) => {
+		const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+		const { props, actor, frame, feedback, view, piece } = attackFixture();
+		view.rerender(
+			<StudioTable3D
+				{...props}
+				attackFeedback={{ ...feedback, projectile: "spell" }}
+			/>,
+		);
+		if (ms > 74) frame(76);
+		frame(ms);
+		const actorBody = piece(actor.id);
+		expect(Math.abs(actorBody.skeleton.bones[4].rotation.x)).toBeGreaterThan(
+			0.1,
+		);
+		hidden.mockReturnValue(true);
+		act(() => {
+			document.dispatchEvent(new Event("visibilitychange"));
+		});
+		expect(actorBody.skeleton.bones[4].rotation.x).toBeCloseTo(0);
+		hidden.mockReturnValue(false);
+		act(() => {
+			document.dispatchEvent(new Event("visibilitychange"));
+		});
+		for (const t of [155, 210, 266, 340]) {
+			frame(t);
+			expect(
+				graphics.scene?.getObjectByName("studio-spell-projectile")?.visible ??
+					false,
+			).toBe(false);
+			expect(graphics.scene?.getObjectByName("token-hit")).toBeUndefined();
+		}
+		expect(playCombat).not.toHaveBeenCalled();
+	},
+);
+
+it("confere a névoa na posição do quadro de impacto antes de tocar o som", () => {
+	fogCoverage.mockImplementation(({ x }) => x >= 268);
+	const { props, actor, enemy, frame, feedback, view, piece } =
+		attackFixture(true);
+	const destination = { ...enemy, point: { x: 320, y: 160 } };
+	view.rerender(
+		<StudioTable3D
+			{...props}
+			scene={{ ...scene, tokens: [actor, destination] }}
+			attackFeedback={feedback}
+		/>,
+	);
+	frame(45);
+	expect(
+		Math.abs(piece(actor.id).skeleton.bones[4].rotation.x),
+	).toBeGreaterThan(0.02);
+	frame(76);
+	frame(123);
+	expect(playCombat).not.toHaveBeenCalled();
+	expect(graphics.scene?.getObjectByName("token-hit")).toBeUndefined();
+	expect(piece(enemy.id).getObjectByName("token-reaction")?.quaternion.w).toBe(
+		1,
+	);
+});
+
+it.each(["névoa", "cancelamento", "movimento reduzido"] as const)(
+	"encerra o preparo da magia sem deixar brilho, rastro ou som em caso de %s",
+	(mode) => {
+		const motion = Object.assign(new EventTarget(), { matches: false });
+		vi.stubGlobal("matchMedia", (query: string) =>
+			query === "(prefers-reduced-motion: reduce)"
+				? motion
+				: { matches: false },
+		);
+		const { props, frame, feedback, view } = attackFixture(true);
+		const spell = { ...feedback, projectile: "spell" } as const;
+		view.rerender(<StudioTable3D {...props} attackFeedback={spell} />);
+		frame(32);
+		const orb = graphics.scene?.getObjectByName("studio-spell-projectile");
+		expect(orb?.visible).toBe(true);
+		const early = orb?.position.clone();
+		frame(59);
+		expect(orb?.position.distanceTo(early ?? new Vector3())).toBeGreaterThan(
+			0.02,
+		);
+		expect(
+			graphics.scene?.getObjectByName("studio-spell-filaments")?.visible,
+		).toBe(false);
+		if (mode === "movimento reduzido") {
+			act(() => {
+				motion.matches = true;
+				motion.dispatchEvent(
+					Object.assign(new Event("change"), { matches: true }),
+				);
+			});
+		} else if (mode === "névoa") {
+			fogCoverage.mockImplementation(({ x }) => x > 215);
+			view.rerender(
+				<StudioTable3D
+					{...props}
+					fog={{ paths: [], exploration: true, visible: [], remembered: [] }}
+					attackFeedback={spell}
+				/>,
+			);
+		} else view.rerender(<StudioTable3D {...props} />);
+		for (const ms of [65, 85, 142, 260, 375]) {
+			frame(ms);
+			expect(orb?.visible).toBe(false);
+			expect(
+				graphics.scene?.getObjectByName("studio-spell-reflection")?.visible,
+			).toBe(false);
+			expect(
+				graphics.scene?.getObjectByName("studio-spell-filaments")?.visible,
+			).toBe(false);
+		}
+		expect(playCombat).not.toHaveBeenCalled();
+	},
+);
+
+it("mantém a passada se o atacante andar durante a preparação e só produz um impacto", () => {
+	const { actor, enemy, view, props, feedback, frame, piece } = attackFixture();
+	view.rerender(<StudioTable3D {...props} attackFeedback={feedback} />);
+	frame(25);
+	const step = { ...actor, point: { x: 165, y: 240 } };
+	view.rerender(
+		<StudioTable3D
+			{...props}
+			scene={{ ...scene, tokens: [step, enemy] }}
+			attackFeedback={feedback}
+		/>,
+	);
+	frame(60);
+	const body = piece(actor.id);
+	expect(body.rotation.y).toBeCloseTo(0);
+	expect(body.skeleton.bones[1].rotation.x).toBeGreaterThan(0.25);
+	expect(body.skeleton.bones[4].rotation.z).toBeCloseTo(0);
+	frame(125);
+	frame(210);
+	expect(playCombat).toHaveBeenCalledExactlyOnceWith("hit");
+	expect(body.skeleton.bones[1].rotation.x).toBeCloseTo(0);
 });

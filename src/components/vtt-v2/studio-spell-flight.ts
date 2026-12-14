@@ -45,6 +45,7 @@ export function mountSpellFlight(
 		destination: { value: new THREE.Vector3() },
 		height: { value: 0 },
 		progress: { value: 0 },
+		phase: { value: 0 },
 		span: { value: 0 },
 		pixel: { value: 0 },
 		strength: { value: 1 },
@@ -82,15 +83,23 @@ export function mountSpellFlight(
 		`,
 			fragmentShader: `
 			${fogClip}
-			uniform vec3 heart;
-			uniform vec3 tint;
+			uniform vec3 heart, tint;
+			uniform float phase;
 			varying vec3 eyeNormal;
 			void main() {
 				clipSpell();
-				float facing = max(0.0, normalize(eyeNormal).z);
-				float hot = smoothstep(0.86, 0.965, facing);
-				vec3 center = mix(heart, vec3(1.0), hot);
-				gl_FragColor = vec4(mix(tint, center, hot), pow(facing, 2.6) * 0.52 + hot * 0.72);
+				vec2 p = normalize(eyeNormal).xy;
+				float r = length(p);
+				float aa = max(0.012, fwidth(r));
+				// O filamento se desfaz quando fica menor que um pixel.
+				float a = sin(phase + p.x * 11.0 + p.y * 6.0);
+				float b = sin(p.y * 14.0 - phase + 1.5 * a);
+				float wave = abs(r - 0.39 - 0.087 * a - 0.05 * b);
+				float line = (1.0 - smoothstep(0.0, aa + 0.028, wave)) * (1.0 - smoothstep(0.05,0.26,aa));
+				float hot = 1.0 - smoothstep(0.055, 0.24 + aa, r);
+				float halo = pow(max(0.0, 1.0 - r*r), 4.0);
+				vec3 color = mix(tint, heart, clamp(0.6 * line + hot, 0.0, 1.0));
+				gl_FragColor = vec4(color, 0.52 * halo + hot * 0.8 + line * (0.42 + 0.2 * b));
 				#include <colorspace_fragment>
 			}
 		`,
@@ -216,14 +225,16 @@ export function mountSpellFlight(
 			destination: THREE.Vector3,
 			progress: number,
 			pixel: number,
+			charge = 1,
 		) {
 			const distance = uniforms.origin.value.distanceTo(destination);
 			const pulse = 1 + Math.sin(progress * Math.PI * 7) * 0.075;
-			const size = cell * uniforms.strength.value * pulse;
+			const size = cell * uniforms.strength.value * pulse * charge;
 			orb.visible = true;
 			orb.position.copy(tip);
 			orb.scale.setScalar(Math.max(size * 0.315, pixel * 2.2));
 			uniforms.progress.value = progress;
+			uniforms.phase.value = (charge - 1) * 2.6 + progress * 10;
 			uniforms.destination.value.copy(destination);
 			uniforms.pixel.value = pixel;
 			uniforms.span.value = Math.min(
@@ -237,7 +248,7 @@ export function mountSpellFlight(
 			reflection.position.set(tip.x, 0.12, tip.z);
 			reflection.scale.setScalar(size * (0.82 + Math.min(altitude, 2) * 0.15));
 			uniforms.poolFade.value =
-				1 - THREE.MathUtils.smoothstep(altitude, 0.45, 3);
+				charge * (1 - THREE.MathUtils.smoothstep(altitude, 0.45, 3));
 		},
 		dispose() {
 			orb.removeFromParent();

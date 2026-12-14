@@ -581,6 +581,7 @@ function mountBoard(
 		return turnCovered;
 	}
 	const attackLabelPoint = new THREE.Vector3();
+	const spellOrigin = new THREE.Vector3();
 	let sharedTargetId: string | undefined;
 	let pendingAttackImpact: StudioAttackFeedback | undefined;
 
@@ -674,13 +675,24 @@ function mountBoard(
 		target: THREE.Group,
 		time: number,
 	) {
-		if (feedback.outcome === "targeted") return;
+		const { outcome, targetId } = feedback;
+		if (outcome === "targeted") return;
 		if (pendingDamage === feedback) settleDamage(time);
-		playCombatAudio(feedback.outcome);
-		attackImpacts.strike(feedback.targetId, target, time, {
-			outcome: feedback.outcome,
+		const onScreen = () =>
+			insideCamera(attackLabelPoint.copy(target.position).project(camera));
+		if (!onScreen()) return;
+		playCombatAudio(outcome);
+		const defender = appearance.get(targetId);
+		attackImpacts.strike(targetId, target, time, {
+			outcome,
 			attacker,
-			canShow: () => canShowAttack(feedback, attacker, target),
+			canShow: () => canShowAttack(feedback, attacker, target) && onScreen(),
+			react: defender?.body.visible
+				? (progress, angle) => {
+						miniatures.setReactionPose(defender, outcome, angle, progress);
+						renderer.shadowMap.needsUpdate = true;
+					}
+				: undefined,
 		});
 	}
 
@@ -689,6 +701,7 @@ function mountBoard(
 		attacker: THREE.Group,
 		target: THREE.Group,
 		time: number,
+		castPoint?: THREE.Vector3,
 	) {
 		if (!feedback.projectile) {
 			playAttackImpact(feedback, attacker, target, time);
@@ -704,6 +717,7 @@ function mountBoard(
 				target,
 				feedback.outcome,
 				feedback.projectile,
+				castPoint,
 			),
 		};
 	}
@@ -733,8 +747,16 @@ function mountBoard(
 
 	function stopAttackMotion() {
 		if (!attackMotion) return;
-		const { miniature, restFacing } = attackMotion;
+		const { miniature, restFacing, feedback } = attackMotion;
+		if (!attackMotion.released && feedback.projectile === "spell")
+			projectile.hide();
 		miniatures.setAttackPose(miniature, restFacing, 0, 0);
+		// A orientação da mesa pode ter mudado durante o gesto.
+		miniatures.setFacing(
+			miniature,
+			current?.scene.tokens.find((token) => token.id === feedback.attackerId)
+				?.facing,
+		);
 		attackMotion = undefined;
 		renderer.shadowMap.needsUpdate = true;
 	}
@@ -794,28 +816,45 @@ function mountBoard(
 			stopAttackMotion();
 			return;
 		}
-		const walking = motion.has(feedback.attackerId);
-		if (!pose.released && (elapsed >= ATTACK_RELEASE_MS || walking)) {
-			pose.released = true;
-			releaseAttack(feedback, attacker, target, time);
-		}
-		if (elapsed >= ATTACK_MOTION_MS || walking) {
-			stopAttackMotion();
-			return;
-		}
-
-		const advance = THREE.MathUtils.smoothstep(elapsed, 0, ATTACK_RELEASE_MS);
+		// A miniatura encara o alvo antes de estender os braços. O preparo
+		// e a extensão têm picos distintos e deixam a posição inicial intacta.
+		const ready = ATTACK_RELEASE_MS * 0.52;
+		const turn = THREE.MathUtils.smoothstep(elapsed, 0, ready);
+		const release = THREE.MathUtils.smoothstep(
+			elapsed,
+			ready,
+			ATTACK_RELEASE_MS,
+		);
 		const settle =
 			1 -
 			THREE.MathUtils.smoothstep(elapsed, ATTACK_RELEASE_MS, ATTACK_MOTION_MS);
-		const windup =
-			elapsed < ATTACK_RELEASE_MS ? Math.sin(Math.PI * advance) : 0;
 		miniatures.setAttackPose(
 			miniature,
-			pose.restFacing + pose.turn * advance * settle,
-			windup,
-			advance * settle,
+			pose.restFacing + pose.turn * turn * settle,
+			turn * (1 - release),
+			release * settle,
+			feedback.projectile,
 		);
+		if (!pose.released) {
+			const castPoint =
+				feedback.projectile === "spell" &&
+				miniature.body.visible &&
+				!miniature.prone
+					? miniatures.castPoint(miniature, spellOrigin)
+					: undefined;
+			if (elapsed >= ATTACK_RELEASE_MS) {
+				pose.released = true;
+				releaseAttack(feedback, attacker, target, time, castPoint);
+			} else if (castPoint && !flight) {
+				projectile.charge(
+					castPoint,
+					elapsed / ATTACK_RELEASE_MS,
+					feedback.outcome === "critical",
+					turnPointCovered,
+				);
+			} else if (feedback.projectile === "spell" && !flight) projectile.hide();
+		}
+		if (elapsed >= ATTACK_MOTION_MS) stopAttackMotion();
 		renderer.shadowMap.needsUpdate = true;
 	}
 
@@ -1052,7 +1091,13 @@ function mountBoard(
 		const lidsMoved = furniture?.tick(poseTime);
 		if (miniatures.tick(poseTime) || moved || swinging.size || lidsMoved)
 			renderer.shadowMap.needsUpdate = true;
-		tickAttackMotion(time);
+		// A caminhada assume os ossos do atacante. Só resolvemos o golpe
+		// depois de posicionar ambos, usando a névoa do quadro atual.
+		const interrupted =
+			attackMotion && motion.has(attackMotion.feedback.attackerId)
+				? attackMotion
+				: undefined;
+		if (interrupted) stopAttackMotion();
 		for (const [id, move] of motion) {
 			const progress = Math.min(
 				1,
@@ -1067,7 +1112,12 @@ function mountBoard(
 				const miniature = appearance.get(id);
 				if (miniature) {
 					const horizontal = Math.hypot(pose.x - x, pose.z - z) > 0.0001;
-					miniatures.setTravelPose(miniature, time, progress, horizontal);
+					miniatures.setTravelPose(
+						miniature,
+						time - move.at,
+						progress,
+						horizontal,
+					);
 					if (progress === 1 && move.facing !== undefined)
 						miniatures.setFacing(miniature, move.facing);
 					else if (horizontal)
@@ -1076,6 +1126,15 @@ function mountBoard(
 			}
 			if (progress === 1) motion.delete(id);
 		}
+		if (interrupted && !interrupted.released && !reducedMotion) {
+			const { feedback, attacker, target, started } = interrupted;
+			if (
+				time - started <= ATTACK_MOTION_MS + STUDIO_TOKEN_HIT_MS &&
+				canShowAttack(feedback, attacker, target)
+			)
+				releaseAttack(feedback, attacker, target, time);
+		}
+		tickAttackMotion(time);
 		if (moved && current?.aimMarkers)
 			aimMarkers.update(
 				current.aimMarkers,
@@ -1206,9 +1265,20 @@ function mountBoard(
 		ambientInterval: () => graphics.ambientInterval,
 		render: renderFrame,
 	});
+	function finishAttack() {
+		pendingAttackImpact = undefined;
+		stopAttackMotion();
+		flight = undefined;
+		projectile.hide();
+		settleDamage(performance.now());
+		attackImpacts.tick(Infinity);
+	}
 	function syncVisibility() {
 		visible = !stopped && inViewport && !document.hidden;
-		if (!visible) adaptiveResolution.pause();
+		if (!visible) {
+			adaptiveResolution.pause();
+			finishAttack();
+		}
 		renderLoop.setVisible(visible);
 	}
 	function syncMotionPreference(event: MediaQueryListEvent) {
@@ -1217,12 +1287,7 @@ function mountBoard(
 		hearths?.setReducedMotion(reducedMotion);
 		if (reducedMotion) {
 			cameraPan.cancel();
-			pendingAttackImpact = undefined;
-			stopAttackMotion();
-			flight = undefined;
-			projectile.hide();
-			settleDamage(performance.now());
-			attackImpacts.tick(Infinity);
+			finishAttack();
 			areaImpacts.tick(Infinity);
 			areaBurst.tick(Infinity);
 			studioAreas.tick(Infinity);

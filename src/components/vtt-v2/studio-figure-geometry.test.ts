@@ -36,9 +36,19 @@ it("preserva a malha única e a ligação dos trajes aos ossos das quatro figura
 		expect(model.groups).toHaveLength(0);
 		const boneIds = new Set<number>();
 		let invalid = false;
+		let blended = 0;
+		const chest = STUDIO_FIGURE_JOINTS.findIndex(
+			({ name }) => name === "chest",
+		);
 		for (let i = 0; i < pos.count; i++) {
 			const id = joints.getX(i);
-			boneIds.add(id);
+			const rootWeight = weights.getX(i);
+			const chestWeight = weights.getY(i);
+			if (rootWeight > 0) boneIds.add(id);
+			if (chestWeight > 0) {
+				boneIds.add(joints.getY(i));
+				if (rootWeight > 0) blended++;
+			}
 			if (
 				!Number.isFinite(
 					pos.getX(i) +
@@ -48,12 +58,20 @@ it("preserva a malha única e a ligação dos trajes aos ossos das quatro figura
 						normal.getY(i) +
 						normal.getZ(i),
 				) ||
-				weights.getX(i) !== 1 ||
-				weights.getY(i) + weights.getZ(i) + weights.getW(i) !== 0
+				!(Math.abs(rootWeight + chestWeight - 1) < 1e-6) ||
+				rootWeight < 0 ||
+				chestWeight < 0 ||
+				(chestWeight > 0 && (id !== 0 || joints.getY(i) !== chest)) ||
+				(id === 0 && pos.getY(i) > 0.445 && chestWeight !== 1) ||
+				(pos.getY(i) < 0.31 && chestWeight !== 0) ||
+				weights.getZ(i) !== 0 ||
+				weights.getW(i) !== 0
 			)
 				invalid = true;
 		}
 		expect(invalid).toBe(false);
+		expect(blended).toBeGreaterThan(0);
+		expect(boneIds.has(chest)).toBe(true);
 		expect(
 			[...boneIds].every((id) => id >= 0 && id < STUDIO_FIGURE_JOINTS.length),
 		).toBe(true);

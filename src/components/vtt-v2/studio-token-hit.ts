@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import type { StudioAttackOutcome } from "./studio-attack-aim";
 
+import { impactRibbon } from "./studio-impact-ribbon";
+
 export const STUDIO_TOKEN_HIT_MS = 190;
 const SPARK_COUNT = 7;
 
@@ -15,6 +17,7 @@ type AttackImpact = {
 	outcome: StudioAttackOutcome;
 	attacker: THREE.Object3D;
 	canShow: () => boolean;
+	react?: (progress: number, angle: number) => void;
 };
 
 type Hit = {
@@ -29,48 +32,20 @@ type Hit = {
 	started: number;
 	kind: keyof typeof impactColors;
 	canShow?: () => boolean;
+	react?: AttackImpact["react"];
 };
-
-function impactArc() {
-	const segments = 22;
-	const points: number[] = [];
-	const indices: number[] = [];
-	for (let index = 0; index <= segments; index++) {
-		const ratio = index / segments;
-		const angle = (ratio - 0.5) * Math.PI * 0.92;
-		const taper = Math.sin(Math.PI * ratio) ** 0.75;
-		for (const radius of [0.57 - taper * 0.14, 0.57 + taper * 0.06]) {
-			const x = Math.cos(angle) * radius;
-			const z = Math.sin(angle) * radius;
-			points.push(x, 0.44 + z * 0.4, z);
-		}
-		if (index < segments) {
-			const start = index * 2;
-			indices.push(
-				start,
-				start + 1,
-				start + 2,
-				start + 1,
-				start + 3,
-				start + 2,
-			);
-		}
-	}
-	return new THREE.BufferGeometry()
-		.setAttribute("position", new THREE.Float32BufferAttribute(points, 3))
-		.setIndex(indices);
-}
 
 export function mountStudioTokenHit() {
 	const active = new Map<string, Hit>();
 	const transform = new THREE.Object3D();
-	let arcGeometry: THREE.BufferGeometry | undefined;
+	const ribbons = new Map<StudioAttackOutcome, THREE.BufferGeometry>();
 	let sparkGeometry: THREE.OctahedronGeometry | undefined;
 
 	function stop(id: string) {
 		const hit = active.get(id);
 		if (!hit) return;
 		for (const { visual, rest } of hit.body) visual.position.copy(rest);
+		hit.react?.(1, hit.angle);
 		hit.effect.removeFromParent();
 		hit.arc.material.dispose();
 		hit.sparks.dispose();
@@ -79,6 +54,7 @@ export function mountStudioTokenHit() {
 	}
 
 	function pose(hit: Hit, progress: number) {
+		hit.react?.(progress, hit.angle);
 		const recoil = 0.14 * (1 - progress) ** 2;
 		for (const { visual, rest } of hit.body) {
 			visual.position.set(
@@ -96,7 +72,9 @@ export function mountStudioTokenHit() {
 			0,
 			missed ? 0.88 : 0,
 		);
-		hit.arc.scale.setScalar((critical ? 1.42 : 1) * (0.86 + 0.41 * progress));
+		hit.arc.scale.setScalar(
+			(critical ? 1.16 : missed ? 1 : 0.91) * (0.86 + 0.41 * progress),
+		);
 		hit.arc.material.opacity = (missed ? 0.62 : 0.94) * (1 - progress) ** 1.25;
 		hit.sparks.material.opacity = 0.98 * (1 - progress);
 		for (let index = 0; index < hit.sparks.count; index++) {
@@ -108,8 +86,14 @@ export function mountStudioTokenHit() {
 				0.36 + progress * (0.33 + (index % 2) * 0.28) - progress ** 2 * 0.13,
 				Math.sin(angle) * radius,
 			);
-			transform.scale.set(0.66 + progress * 0.45, 0.6, 0.54);
-			transform.rotation.set(progress * 2, angle, -0.45);
+			const length = (1 - progress) * (0.85 + (index % 3) * 0.29);
+			transform.scale.set(length, 0.19, 0.22);
+			transform.rotation.set(
+				0,
+				-angle,
+				0.3 + (index % 2) * 0.45 - progress * 0.55,
+				"YXZ",
+			);
 			transform.updateMatrix();
 			hit.sparks.setMatrixAt(index, transform.matrix);
 		}
@@ -122,12 +106,19 @@ export function mountStudioTokenHit() {
 			if (attack && !attack.canShow()) return;
 			const kind = attack?.outcome ?? "damage";
 			const [arcColor, sparkColor] = impactColors[kind];
-			arcGeometry ??= impactArc();
+			const style = kind === "damage" ? "hit" : kind;
+			let arcGeometry = ribbons.get(style);
+			if (!arcGeometry) {
+				arcGeometry = impactRibbon(style === "critical", style === "miss");
+				ribbons.set(style, arcGeometry);
+			}
 			sparkGeometry ??= new THREE.OctahedronGeometry(0.07);
 			const arc = new THREE.Mesh(
 				arcGeometry,
 				new THREE.MeshBasicMaterial({
 					color: arcColor,
+					vertexColors: true,
+					forceSinglePass: true,
 					side: THREE.DoubleSide,
 					depthWrite: false,
 					transparent: true,
@@ -173,6 +164,7 @@ export function mountStudioTokenHit() {
 				kind,
 				started: now,
 				canShow: attack?.canShow,
+				react: attack?.react,
 			};
 			effect.add(arc, sparks);
 			token.add(effect);
@@ -192,7 +184,8 @@ export function mountStudioTokenHit() {
 		},
 		dispose() {
 			for (const id of active.keys()) stop(id);
-			arcGeometry?.dispose();
+			for (const geometry of ribbons.values()) geometry.dispose();
+			ribbons.clear();
 			sparkGeometry?.dispose();
 		},
 	};

@@ -1,5 +1,5 @@
 import { Group, InstancedMesh, Mesh } from "three";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { mountStudioTokenHit, STUDIO_TOKEN_HIT_MS } from "./studio-token-hit";
 
 function encounter() {
@@ -93,4 +93,33 @@ describe("impacto da jogada na miniatura 3D", () => {
 		expect(effects.animating).toBe(false);
 		effects.dispose();
 	});
+});
+
+it("reutiliza os rastros, encerra a reação anterior e descarta cada malha uma vez", () => {
+	const { attacker, target, effects } = encounter();
+	const react = vi.fn();
+	const disposals = new Map();
+	for (const outcome of ["hit", "hit", "critical", "miss", "damage"] as const) {
+		react.mockClear();
+		effects.strike(
+			"target",
+			target,
+			0,
+			outcome === "damage"
+				? undefined
+				: { attacker, outcome, canShow: () => true, react },
+		);
+		if (outcome !== "hit" || disposals.size > 0)
+			expect(react).toHaveBeenCalledWith(1, Math.PI / 2);
+		const arc = target.getObjectByName("token-hit")?.children[0];
+		if (!(arc instanceof Mesh)) throw new Error("Rastro ausente");
+		expect(arc.material.vertexColors).toBe(true);
+		expect(arc.material.forceSinglePass).toBe(true);
+		if (!disposals.has(arc.geometry))
+			disposals.set(arc.geometry, vi.spyOn(arc.geometry, "dispose"));
+		effects.tick(46);
+	}
+	expect(disposals.size).toBe(3);
+	effects.dispose();
+	for (const spy of disposals.values()) expect(spy).toHaveBeenCalledTimes(1);
 });
