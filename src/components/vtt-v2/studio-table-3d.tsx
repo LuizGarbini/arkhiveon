@@ -912,14 +912,11 @@ function mountBoard(
 				);
 		if (inspectedRegion && !lowWalls) targets.push(inspectedRegion);
 		cutaway.aim(towardCamera, targets, lowWalls);
-		if (
-			roofs?.setVisible(
-				current?.showRoofs !== false && !lowWalls,
-				targets,
-				towardCamera,
-			)
-		)
-			renderer.shadowMap.needsUpdate = true;
+		roofs?.aim(
+			current?.showRoofs !== false && !lowWalls,
+			targets,
+			towardCamera,
+		);
 	}
 	function invalidateCutaway() {
 		cutawayNeedsAim = true;
@@ -1089,6 +1086,7 @@ function mountBoard(
 			sceneLights.syncMounts();
 			renderer.shadowMap.needsUpdate = true;
 		}
+		if (roofs?.tick(time, reducedMotion)) renderer.shadowMap.needsUpdate = true;
 		if (discoveryMotion && environment) {
 			const { from, to, at } = discoveryMotion;
 			const progress = Math.min(1, (poseTime - at) / 480);
@@ -1154,6 +1152,7 @@ function mountBoard(
 			miniatures.animating ||
 			swinging.size ||
 			furniture?.animating ||
+			roofs?.animating ||
 			discoveryMotion ||
 			showImpact ||
 			motion.size

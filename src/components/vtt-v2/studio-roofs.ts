@@ -3,6 +3,8 @@ import type { StudioFurniture } from "@/lib/vtt/studio-furniture";
 import type { WallPoint } from "@/lib/vtt/walls";
 import { masonryTexture } from "./harbor-materials";
 
+const transitionMs = 160;
+
 export function mountStudioRoofs(
 	scene: THREE.Scene,
 	placements: readonly StudioFurniture[],
@@ -41,6 +43,8 @@ export function mountStudioRoofs(
 	});
 	const box = new THREE.BoxGeometry();
 	const eave = cell * 1.59;
+	let animating = false;
+	let initialized = false;
 
 	const entries = roofs.map(({ point, size, angle, aspect }, index) => {
 		const width = size * scale;
@@ -55,11 +59,20 @@ export function mountStudioRoofs(
 		group.rotation.y = -THREE.MathUtils.degToRad(angle);
 		root.add(group);
 
+		const materials = new Map(
+			[tiles, mortar, gableMaterial, trim].map((material) => [
+				material,
+				material.clone(),
+			]),
+		);
+		for (const material of materials.values()) material.alphaHash = true;
+		const meshes: THREE.Mesh[] = [];
 		const addMesh = (
 			geometry: THREE.BufferGeometry,
-			material: THREE.Material,
+			material: THREE.MeshStandardMaterial,
 		) => {
-			const mesh = new THREE.Mesh(geometry, material);
+			const mesh = new THREE.Mesh(geometry, materials.get(material));
+			meshes.push(mesh);
 			mesh.castShadow = true;
 			mesh.receiveShadow = true;
 			group.add(mesh);
@@ -158,28 +171,37 @@ export function mountStudioRoofs(
 			[leftFront, rightFront, ridgeFront],
 			[leftBack, rightBack, ridgeBack],
 		] as const;
-		return { group, width, depth, rise, inverse, bounds, faces, surface, end };
+		return {
+			group,
+			meshes,
+			materials,
+			width,
+			depth,
+			rise,
+			inverse,
+			bounds,
+			faces,
+			surface,
+			end,
+			opacity: 1,
+			target: 1,
+			from: 1,
+			started: null as number | null,
+			castsShadow: true,
+		};
 	});
 
 	return {
-		setVisible(
+		aim(
 			show: boolean,
 			actors: readonly THREE.Vector3[],
 			towardCamera: THREE.Vector3,
 		) {
-			let changed = false;
-			for (const {
-				group,
-				width,
-				depth,
-				rise,
-				inverse,
-				bounds,
-				faces,
-			} of entries) {
-				const visible =
+			for (const roof of entries) {
+				const { width, depth, rise, inverse, bounds, faces } = roof;
+				const covered =
 					show &&
-					!actors.some((position) => {
+					actors.some((position) => {
 						ray.set(position, towardCamera);
 						localRay.copy(ray).applyMatrix4(inverse);
 						const { x, y, z } = localRay.origin;
@@ -196,16 +218,56 @@ export function mountStudioRoofs(
 								))
 						);
 					});
-				changed ||= group.visible !== visible;
-				group.visible = visible;
+				const target = show && !covered ? 1 : 0;
+				if (target === roof.target) continue;
+				roof.target = target;
+				roof.from = roof.opacity;
+				roof.started = null;
+				animating = true;
 			}
-			return changed;
+		},
+		tick(time: number, reducedMotion: boolean) {
+			const instant = !initialized || reducedMotion;
+			initialized = true;
+			if (!animating) return false;
+			animating = false;
+			let shadowsChanged = false;
+			for (const roof of entries) {
+				if (roof.opacity === roof.target) continue;
+				roof.started ??= time;
+				const progress = instant
+					? 1
+					: THREE.MathUtils.clamp((time - roof.started) / transitionMs, 0, 1);
+				roof.opacity =
+					progress === 1
+						? roof.target
+						: THREE.MathUtils.lerp(
+								roof.from,
+								roof.target,
+								THREE.MathUtils.smoothstep(progress, 0, 1),
+							);
+				roof.group.visible = roof.opacity > 0;
+				for (const material of roof.materials.values())
+					material.opacity = roof.opacity;
+				const castsShadow = roof.opacity > 0.5;
+				if (roof.castsShadow !== castsShadow) {
+					roof.castsShadow = castsShadow;
+					for (const mesh of roof.meshes) mesh.castShadow = castsShadow;
+					shadowsChanged = true;
+				}
+				animating ||= progress < 1;
+			}
+			return shadowsChanged;
+		},
+		get animating() {
+			return animating;
 		},
 		dispose() {
 			root.removeFromParent();
-			for (const { surface, end } of entries) {
+			for (const { surface, end, materials } of entries) {
 				surface.dispose();
 				end.dispose();
+				for (const material of materials.values()) material.dispose();
 			}
 			for (const resource of [
 				box,
