@@ -99,6 +99,11 @@ export function studioStoneSurface(onReady?: () => void) {
 	if (onReady && typeof Image !== "undefined") {
 		void loadSlate().then((slate) => {
 			if (!slate || disposed) return;
+			// O WebGL já pode ter reservado 128×128 e 1×1 para a primeira pintura.
+			// Libere essas alocações antes de subir a ardósia no tamanho definitivo.
+			// Os materiais continuam apontando para as mesmas texturas do Three.
+			map.dispose();
+			packed.dispose();
 			map.image = { data: slate.color, width: slate.size, height: slate.size };
 			packed.image = {
 				data: slate.detail,

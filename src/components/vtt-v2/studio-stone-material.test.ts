@@ -34,3 +34,51 @@ it("usa o espaço linear para dados, compartilha o mapa de detalhe e libera as t
 	expect(albedoDisposed).toHaveBeenCalledOnce();
 	expect(detailDisposed).toHaveBeenCalledOnce();
 });
+
+it("libera as texturas pequenas antes de enviar os detalhes e ignora uma cena já fechada", async () => {
+	let load: (() => void) | undefined;
+	vi.stubGlobal(
+		"Image",
+		class {
+			set onload(callback: () => void) {
+				load = callback;
+			}
+		},
+	);
+	vi.stubGlobal("document", {
+		createElement: () => ({
+			getContext: () => ({
+				drawImage: vi.fn(),
+				getImageData: (_x: number, _y: number, w: number, h: number) => ({
+					data: new Uint8ClampedArray(w * h * 4),
+				}),
+			}),
+		}),
+	});
+	try {
+		const ready = vi.fn();
+		const closed = vi.fn();
+		const stone = studioStoneSurface(ready);
+		const other = studioStoneSurface(closed);
+		other.dispose();
+		const releases: number[] = [];
+		for (const texture of [stone.map, stone.bumpMap]) {
+			texture.addEventListener("dispose", () =>
+				releases.push(texture.image.width),
+			);
+		}
+		load?.();
+		await Promise.resolve();
+		expect(releases).toEqual([128, 1]);
+		expect(stone.map.image.width).toBe(512);
+		expect(stone.bumpMap.image.width).toBe(512);
+		expect(stone.roughnessMap).toBe(stone.bumpMap);
+		expect(ready).toHaveBeenCalledOnce();
+		expect(closed).not.toHaveBeenCalled();
+		expect(other.bumpMap.image.width).toBe(1);
+		stone.dispose();
+		expect(releases).toEqual([128, 1, 512, 512]);
+	} finally {
+		vi.unstubAllGlobals();
+	}
+});
