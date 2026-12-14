@@ -37,8 +37,9 @@ export function useVTTSaveRequests(sceneId: string | null) {
 		const pull = () => {
 			if (alive && !document.hidden) void refresh().catch(() => {});
 		};
+		// A remoção do canal anterior pode ainda estar em curso ao reabrir a cena.
 		const subscription = client
-			.channel(`vtt-save-requests:${sceneId}`)
+			.channel(`vtt-save-requests:${sceneId}:${crypto.randomUUID()}`)
 			.on(
 				"postgres_changes",
 				{

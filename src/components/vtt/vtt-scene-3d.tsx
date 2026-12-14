@@ -4,11 +4,13 @@ import {
 	Suspense,
 	useCallback,
 	useEffect,
+	useId,
 	useMemo,
 	useRef,
 	useState,
 } from "react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -72,12 +74,13 @@ import {
 import { allowedPingKind } from "@/lib/vtt/ping-kinds";
 import { highlightTarget } from "@/lib/vtt/ping-target";
 import { formatDistance, measureRulerPath } from "@/lib/vtt/ruler-path";
+import { type SpellTerrain, spellTerrain } from "@/lib/vtt/spell-terrain";
 import { StatusIcon } from "@/lib/vtt/status-icons";
 import { isStudioEncounterEnemy } from "@/lib/vtt/studio-enemy-sheet";
 import { hasStudioFurnitureObstacles } from "@/lib/vtt/studio-furniture-obstacles";
 import {
 	listedSpellTemplates,
-	templatePolygon,
+	spellAreaPolygon,
 	tokensInSpellTemplate,
 	type VTTSpellTemplate,
 } from "@/lib/vtt/template-math";
@@ -169,18 +172,13 @@ function toArea(
 	template: VTTSpellTemplate,
 	cell: number,
 	preview: boolean,
+	terrain?: SpellTerrain,
 ): StudioArea {
 	return {
 		id: preview ? `preview-${template.id}` : template.id,
 		color: template.color,
 		preview,
-		points: templatePolygon(
-			template.kind,
-			{ x: template.originX, y: template.originY },
-			{ x: template.targetX, y: template.targetY },
-			cell,
-			template.sizeCells,
-		),
+		points: spellAreaPolygon(template, cell, terrain),
 	};
 }
 
@@ -348,6 +346,8 @@ export function VTTScene3D({
 		id: string;
 	} | null>(null);
 	const attackFeedback = useVTTStore((state) => state.attackFeedback);
+	const respectWallsId = useId();
+	const [respectWalls, setRespectWalls] = useState(true);
 	const [origin, setOrigin] = useState<WallPoint | null>(null);
 	const [aim, setAim] = useState<WallPoint | null>(null);
 	const [target, setTarget] = useState<WallPoint | null>(null);
@@ -1110,16 +1110,20 @@ export function VTTScene3D({
 			description: "Confira de quem é a vez e tente novamente.",
 		});
 	}
+	const terrain = useMemo(
+		() => spellTerrain(scene, walls, wallsReady),
+		[scene, walls, wallsReady],
+	);
 	const placedAreas = useMemo(
 		() => [
 			...listedSpellTemplates(placed, remote).map((template) =>
-				toArea(template, scene.gridSize, false),
+				toArea(template, scene.gridSize, false, terrain),
 			),
 			...Object.values(remotePreviews).map((template) =>
-				toArea(template, scene.gridSize, true),
+				toArea(template, scene.gridSize, true, terrain),
 			),
 		],
-		[placed, remote, remotePreviews, scene.gridSize],
+		[placed, remote, remotePreviews, scene.gridSize, terrain],
 	);
 	const end = target ?? aim ?? origin;
 	const draft = useMemo<VTTSpellTemplate | null>(
@@ -1128,6 +1132,7 @@ export function VTTScene3D({
 				? {
 						id: "local",
 						kind,
+						respectWalls,
 						originX: origin.x,
 						originY: origin.y,
 						targetX: end.x,
@@ -1145,6 +1150,7 @@ export function VTTScene3D({
 			origin,
 			end,
 			kind,
+			respectWalls,
 			color,
 			sizeCells,
 			name,
@@ -1152,6 +1158,16 @@ export function VTTScene3D({
 			authorName,
 		],
 	);
+	const draftArea = useMemo(
+		() => (draft ? toArea(draft, scene.gridSize, true, terrain) : undefined),
+		[draft, scene.gridSize, terrain],
+	);
+	const areaWarning = draft?.respectWalls
+		? (sightWarning ??
+			(draftArea?.points.length === 0
+				? "Marque a origem fora da parede."
+				: undefined))
+		: undefined;
 	const areaReview = useMemo(() => {
 		if (!viewerIsGM) return;
 		const template =
@@ -1165,10 +1181,16 @@ export function VTTScene3D({
 			template,
 			scene.gridSize,
 			tokens.filter(({ sceneId }) => sceneId === scene.id),
+			terrain,
+			draftArea?.points ??
+				placedAreas.find((area) => area.id === template.id)?.points,
 		);
 		return { affected, ids: new Set(affected.map(({ id }) => id)) };
 	}, [
 		viewerIsGM,
+		terrain,
+		draftArea,
+		placedAreas,
 		draft,
 		selectedTemplateId,
 		placed,
@@ -1179,6 +1201,7 @@ export function VTTScene3D({
 	]);
 
 	const clearDraft = useCallback(() => {
+		setRespectWalls(true);
 		setOrigin(null);
 		setAim(null);
 		setTarget(null);
@@ -1253,6 +1276,9 @@ export function VTTScene3D({
 		const state = useVTTStore.getState();
 		if (
 			!draft ||
+			areaWarning ||
+			(draft.respectWalls &&
+				(state.walls !== walls || state.wallsStatus !== "ready")) ||
 			!target ||
 			state.activeTool !== "template" ||
 			state.activeSceneId !== scene.id
@@ -1629,6 +1655,8 @@ export function VTTScene3D({
 		if (view.activeTool === "template") {
 			const snapped = templatePoint(point);
 			if (!snapped) return;
+			// A lista de salvaguardas da área anterior não corresponde à nova mira.
+			if (view.selectedTemplateId) view.setSelectedTemplateId(null);
 			if (view.activeTemplateKind === "sphere" && view.templateSizeCells) {
 				setOrigin(snapped);
 				setTarget(snapped);
@@ -2287,8 +2315,8 @@ export function VTTScene3D({
 							: undefined
 					}
 					areas={
-						draft
-							? [...placedAreas, toArea(draft, scene.gridSize, true)]
+						draftArea
+							? [...placedAreas, draftArea]
 							: !previewing && lightTool.preview
 								? [...placedAreas, lightTool.preview]
 								: placedAreas
@@ -2374,14 +2402,30 @@ export function VTTScene3D({
 			) : tool === "template" ? (
 				<div className="absolute inset-x-12 bottom-[var(--vtt-zoom-clearance,4.25rem)] z-20 mx-auto flex w-fit max-w-[calc(100%-6rem)] flex-wrap items-center justify-center gap-2 rounded-xl border border-border/70 bg-card/95 p-2">
 					<output className="px-1 text-center text-xs text-muted-foreground">
-						{!origin
-							? "Marque a origem da magia."
-							: !target
-								? "Marque o segundo ponto para definir a área."
-								: "Confira a área antes de colocar na mesa."}
+						{areaWarning ??
+							(!origin
+								? "Marque a origem da magia."
+								: !target
+									? "Marque o segundo ponto para definir a área."
+									: "Confira a área antes de colocar na mesa.")}
 					</output>
+					{origin && (
+						<label
+							htmlFor={respectWallsId}
+							className="inline-flex min-h-[44px] cursor-pointer select-none items-center gap-2 rounded-lg px-2 text-sm"
+						>
+							<Checkbox
+								id={respectWallsId}
+								aria-labelledby={`${respectWallsId}-label`}
+								checked={respectWalls}
+								onCheckedChange={setRespectWalls}
+							/>
+							<span id={`${respectWallsId}-label`}>Respeitar paredes</span>
+						</label>
+					)}
 					{target &&
 						draft &&
+						!areaWarning &&
 						areaReview &&
 						(areaReview.affected.length > 0 ? (
 							<details className="w-full min-w-0 rounded-lg border border-border/70 px-2">
@@ -2415,7 +2459,12 @@ export function VTTScene3D({
 						</Button>
 					)}
 					{target && (
-						<Button type="button" size="touch" onClick={confirmArea}>
+						<Button
+							type="button"
+							size="touch"
+							disabled={Boolean(areaWarning)}
+							onClick={confirmArea}
+						>
 							Colocar área
 						</Button>
 					)}

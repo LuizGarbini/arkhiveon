@@ -19,11 +19,12 @@ import {
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import { formatDistance } from "@/lib/vtt/ruler-path";
+import { spellTerrain } from "@/lib/vtt/spell-terrain";
 import {
 	listedSpellTemplates,
+	spellAreaPolygon,
 	spellTemplateOwnerName,
 	spellTemplateTitle,
-	templatePolygon,
 	tokensInSpellTemplate,
 	type VTTSpellTemplate,
 	type VTTTemplateKind,
@@ -123,17 +124,35 @@ export function VTTTemplateControls({
 		[isGM, isCoGM, placedTemplates, remoteTemplates],
 	);
 
-	const selectedTemplate = isGM
-		? listed.find(({ id }) => id === selectedTemplateId)
-		: undefined;
+	const selectedTemplate =
+		isGM && showTemplateControls
+			? listed.find(({ id }) => id === selectedTemplateId)
+			: undefined;
+	const walls = useVTTStore((state) =>
+		selectedTemplate?.respectWalls ? state.walls : undefined,
+	);
+	const wallsReady = useVTTStore((state) => state.wallsStatus === "ready");
+	const terrain = useMemo(
+		() => (walls ? spellTerrain(scene, walls, wallsReady) : undefined),
+		[scene, walls, wallsReady],
+	);
+	const points = useMemo(
+		() =>
+			selectedTemplate && scene
+				? spellAreaPolygon(selectedTemplate, scene.gridSize, terrain)
+				: [],
+		[selectedTemplate, scene, terrain],
+	);
 	const areaTokens = useMemo(
 		() =>
 			tokensInSpellTemplate(
 				selectedTemplate,
 				scene?.gridSize ?? 0,
 				tokens.filter(({ sceneId }) => sceneId === activeSceneId),
+				terrain,
+				points,
 			),
-		[selectedTemplate, scene?.gridSize, tokens, activeSceneId],
+		[selectedTemplate, scene?.gridSize, tokens, activeSceneId, terrain, points],
 	);
 
 	if (!showTemplateControls) return null;
@@ -163,7 +182,7 @@ export function VTTTemplateControls({
 			closeLabel="Fechar moldes de magia"
 			onClose={handleClose}
 			footer={
-				<div className="flex w-full min-w-0 max-w-xl flex-col gap-1.5 sm:w-[32rem]">
+				<div className="pointer-events-auto flex max-h-[max(8rem,calc(100dvh-16rem))] w-full min-w-0 max-w-xl flex-col gap-1.5 overflow-y-auto overscroll-contain sm:w-[32rem] [&>*]:shrink-0">
 					<form
 						className="pointer-events-auto flex min-w-0 items-center gap-1 rounded-2xl border border-border/70 bg-card/95 p-1 shadow-xl backdrop-blur-md"
 						onSubmit={(event) => {
@@ -186,7 +205,7 @@ export function VTTTemplateControls({
 							spellCheck={false}
 							autoComplete="off"
 							aria-label="Nome da magia"
-							className="h-11 min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground md:text-sm"
+							className="h-[44px] min-w-0 flex-1 bg-transparent text-[16px] text-foreground outline-none placeholder:text-muted-foreground md:text-sm"
 						/>
 					</form>
 					<div className="pointer-events-auto flex min-w-0 items-center gap-1 rounded-2xl border border-border/70 bg-card/95 p-1 shadow-xl backdrop-blur-md">
@@ -233,7 +252,7 @@ export function VTTTemplateControls({
 								else clearPlacedTemplates();
 							}}
 							disabled={clearIds.length === 0}
-							className="ml-auto inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-muted-foreground transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 [@media(hover:hover)]:hover:bg-accent [@media(hover:hover)]:hover:text-foreground"
+							className="ml-auto inline-flex h-[44px] shrink-0 items-center gap-1.5 rounded-xl px-3 text-xs font-medium text-muted-foreground transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40 [@media(hover:hover)]:hover:bg-accent [@media(hover:hover)]:hover:text-foreground"
 						>
 							<Eraser className="size-4" />
 							Limpar
@@ -243,7 +262,7 @@ export function VTTTemplateControls({
 					{listed.length > 0 ? (
 						<ul
 							aria-label="Moldes na mesa"
-							className="pointer-events-auto flex max-h-48 w-full min-w-0 flex-col gap-1 overflow-y-auto rounded-2xl border border-border/70 bg-card/95 p-1 shadow-xl backdrop-blur-md"
+							className="pointer-events-auto flex max-h-28 sm:max-h-48 w-full min-w-0 flex-col gap-1 overflow-y-auto rounded-2xl border border-border/70 bg-card/95 p-1 shadow-xl backdrop-blur-md"
 						>
 							{listed.map((template) => {
 								const title = spellTemplateTitle(template);
@@ -264,7 +283,7 @@ export function VTTTemplateControls({
 											aria-pressed={selected}
 											onClick={() => setSelectedTemplateId(template.id)}
 											className={cn(
-												"flex min-h-11 min-w-0 flex-1 flex-col items-start justify-center rounded-xl px-2.5 text-left transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.99]",
+												"flex min-h-[44px] min-w-0 flex-1 flex-col items-start justify-center rounded-xl px-2.5 text-left transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.99]",
 												selected
 													? "bg-primary/15 text-foreground"
 													: "text-foreground [@media(hover:hover)]:hover:bg-accent",
@@ -280,7 +299,7 @@ export function VTTTemplateControls({
 										<Button
 											type="button"
 											variant="ghost"
-											size="icon-lg"
+											size="icon-touch"
 											aria-label={`Excluir ${title} de ${owner}`}
 											title={
 												allowed
@@ -289,10 +308,7 @@ export function VTTTemplateControls({
 											}
 											disabled={!allowed}
 											onClick={() => removeOne(template)}
-											className={cn(
-												"size-11 min-h-11 min-w-11 shrink-0",
-												allowed && "text-destructive",
-											)}
+											className={cn("shrink-0", allowed && "text-destructive")}
 										>
 											<Trash2 />
 										</Button>
@@ -307,10 +323,19 @@ export function VTTTemplateControls({
 							className="pointer-events-auto min-w-0 rounded-2xl border border-border/70 bg-card/95 p-2 shadow-xl backdrop-blur-md"
 						>
 							<p className="px-1 text-xs font-medium text-muted-foreground">
-								{areaTokens.length === 0
-									? "Nenhuma miniatura na área"
-									: `${areaTokens.length} ${areaTokens.length === 1 ? "miniatura" : "miniaturas"} na área do mapa`}
+								{selectedTemplate.respectWalls && !terrain
+									? "Aguardando a confirmação das paredes."
+									: selectedTemplate.respectWalls && !points.length
+										? "A origem está sobre uma parede."
+										: areaTokens.length === 0
+											? "Nenhuma miniatura na área"
+											: `${areaTokens.length} ${areaTokens.length === 1 ? "miniatura" : "miniaturas"} na área do mapa`}
 							</p>
+							{selectedTemplate.respectWalls && points.length > 0 && (
+								<p className="px-1 text-xs text-muted-foreground">
+									Paredes, portas e janelas fechadas bloqueiam a magia.
+								</p>
+							)}
 							{areaTokens.length > 0 && (
 								<ul className="mt-1 flex max-h-24 flex-wrap gap-1 overflow-y-auto">
 									{areaTokens.map((token) => (
@@ -334,37 +359,32 @@ export function VTTTemplateControls({
 									))}
 								</ul>
 							)}
-							{activeSceneId &&
-								scene?.isActive &&
-								onRefreshSaveRequests &&
-								areaTokens.length > 0 && (
-									<VTTTemplateSaveForm
-										key={selectedTemplate.id}
-										sceneId={activeSceneId}
-										title={spellTemplateTitle(selectedTemplate)}
-										tokens={areaTokens}
-										footprint={{
-											origin: {
-												x: selectedTemplate.originX,
-												y: selectedTemplate.originY,
-											},
-											points: templatePolygon(
-												selectedTemplate.kind,
-												{
-													x: selectedTemplate.originX,
-													y: selectedTemplate.originY,
-												},
-												{
-													x: selectedTemplate.targetX,
-													y: selectedTemplate.targetY,
-												},
-												scene.gridSize,
-												selectedTemplate.sizeCells,
-											),
-										}}
-										onRefresh={onRefreshSaveRequests}
-									/>
-								)}
+							{points.length > 64 && areaTokens.length > 0 && (
+								<p className="px-1 text-xs text-muted-foreground">
+									O contorno é complexo demais para a onda de impacto. O teste
+									mantém os alvos listados.
+								</p>
+							)}
+							{activeSceneId && scene?.isActive && onRefreshSaveRequests && (
+								<VTTTemplateSaveForm
+									key={selectedTemplate.id}
+									sceneId={activeSceneId}
+									title={spellTemplateTitle(selectedTemplate)}
+									tokens={areaTokens}
+									footprint={
+										points.length <= 64
+											? {
+													origin: {
+														x: selectedTemplate.originX,
+														y: selectedTemplate.originY,
+													},
+													points,
+												}
+											: undefined
+									}
+									onRefresh={onRefreshSaveRequests}
+								/>
+							)}
 						</section>
 					)}
 				</div>

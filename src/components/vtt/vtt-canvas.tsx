@@ -129,6 +129,7 @@ import {
 	isEditableElement,
 	isVttShortcutBlocked,
 } from "@/lib/vtt/shortcut-guard";
+import { spellTerrain } from "@/lib/vtt/spell-terrain";
 import {
 	clearStatusIconTextures,
 	cssVarColor,
@@ -839,6 +840,11 @@ export function VTTCanvas({
 	// bloqueiam. A lista só é lida pelos efeitos via ref; o que dispara refazer a
 	// névoa é a assinatura (visionSig), não qualquer token da mesa se mexer.
 	const walls = useVTTStore((s) => s.walls);
+	const spellWallsReady = useVTTStore((s) => s.wallsStatus === "ready");
+	const terrain = useMemo(
+		() => spellTerrain(scene ?? undefined, walls, spellWallsReady),
+		[scene, walls, spellWallsReady],
+	);
 	// Só o que bloqueia agora: parede e porta fechada. Porta aberta deixa ver e passar.
 	const blockers = useMemo(() => blockingWalls(walls), [walls]);
 	// Luz padrão da cena e áreas de luz: o alcance de cada personagem depende da
@@ -2467,11 +2473,13 @@ export function VTTCanvas({
 			template,
 			sceneGridSize,
 			tokens.filter((token) => token.sceneId === sceneId),
+			terrain,
 		)) {
 			layer.circle(token.x, token.y, (token.sizeCells * sceneGridSize) / 2 + 4);
 		}
 		layer.stroke({ color, width: 2.5, alpha: 0.95 });
 	}, [
+		terrain,
 		rendererReady,
 		isGM,
 		selectedTemplateId,
@@ -2664,6 +2672,7 @@ export function VTTCanvas({
 
 		for (const template of allTemplates) {
 			drawSpellTemplate(layer, template, sceneGridSize, labels, {
+				terrain,
 				viewScale,
 				scaleDistance: sceneScaleDistance,
 				unit: sceneScaleUnit,
@@ -2674,6 +2683,7 @@ export function VTTCanvas({
 		placedTemplates,
 		remoteTemplates,
 		remoteTemplatePreviews,
+		terrain,
 		previewTemplate,
 		selectedTemplateId,
 		sceneGridSize,
@@ -3032,6 +3042,14 @@ export function VTTCanvas({
 			? { x: scene.gridOffsetX ?? 0, y: scene.gridOffsetY ?? 0 }
 			: ZERO_ORIGIN;
 
+		const currentSpellTerrain = () => {
+			const state = useVTTStore.getState();
+			return spellTerrain(
+				scene ?? undefined,
+				state.walls,
+				state.wallsStatus === "ready",
+			);
+		};
 		const committedSpellTemplates = () => {
 			const state = useVTTStore.getState();
 			return [
@@ -3716,6 +3734,7 @@ export function VTTCanvas({
 							committedSpellTemplates(),
 							worldPoint,
 							scene.gridSize,
+							currentSpellTerrain(),
 						)
 					: null;
 				if (hit) {
@@ -3765,6 +3784,7 @@ export function VTTCanvas({
 								committedSpellTemplates(),
 								worldPoint,
 								scene.gridSize,
+								currentSpellTerrain(),
 							)
 						: null,
 					e.shiftKey,

@@ -52,8 +52,9 @@ export function subscribePassageRequests(
 		table: "vtt_passage_requests",
 		filter: `scene_id=eq.${sceneId}`,
 	} as const;
+	// A remoção do canal anterior pode ainda estar em curso ao reabrir a cena.
 	const channel = client
-		.channel(`vtt-passage-requests:${sceneId}`)
+		.channel(`vtt-passage-requests:${sceneId}:${crypto.randomUUID()}`)
 		.on(
 			"postgres_changes",
 			{ ...changes, event: "INSERT" },

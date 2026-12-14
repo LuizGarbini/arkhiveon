@@ -1,4 +1,6 @@
 import type { Point } from "./grid-math";
+import { clipSpellArea, type SpellTerrain } from "./spell-terrain";
+import { visionRayHit } from "./vision";
 
 export type VTTTemplateKind = "cone15" | "cone60" | "sphere" | "line" | "cube";
 
@@ -14,6 +16,8 @@ export interface VTTSpellTemplate {
 	userName?: string;
 	/** Nome da magia. Sem ele, a lista usa o nome da forma. */
 	spellName?: string;
+	/** Moldes antigos e áreas livres ignoram o relevo. */
+	respectWalls?: boolean;
 	/** Alcance fixo em casas; sem ele, o arrasto define o alcance. */
 	sizeCells?: number;
 }
@@ -215,23 +219,35 @@ export function templateToolPress(
 	return { kind: "create" };
 }
 
+export function spellAreaPolygon(
+	template: VTTSpellTemplate,
+	gridSize: number,
+	terrain?: SpellTerrain,
+): Point[] {
+	const origin = { x: template.originX, y: template.originY };
+	const polygon = templatePolygon(
+		template.kind,
+		origin,
+		{ x: template.targetX, y: template.targetY },
+		gridSize,
+		template.sizeCells,
+	);
+	if (!template.respectWalls) return polygon;
+	return terrain ? clipSpellArea(origin, polygon, terrain) : [];
+}
+
 /** O molde de cima (o último desenhado) que contém o ponto. */
 export function spellTemplateIdAtPoint(
 	templates: readonly VTTSpellTemplate[],
 	point: Point,
 	gridSize: number,
+	terrain?: SpellTerrain,
 ): string | null {
 	if (!(gridSize > 0)) return null;
 	for (let index = templates.length - 1; index >= 0; index--) {
 		const template = templates[index];
 		if (!template) continue;
-		const polygon = templatePolygon(
-			template.kind,
-			{ x: template.originX, y: template.originY },
-			{ x: template.targetX, y: template.targetY },
-			gridSize,
-			templateReach(template, gridSize),
-		);
+		const polygon = spellAreaPolygon(template, gridSize, terrain);
 		if (pointInPolygon(point, polygon)) return template.id;
 	}
 	return null;
@@ -287,14 +303,19 @@ export function templateReachPoint(
 
 function isOnSegment(point: Point, a: Point, b: Point): boolean {
 	const cross = (point.y - a.y) * (b.x - a.x) - (point.x - a.x) * (b.y - a.y);
-	if (Math.abs(cross) > 0.5) return false;
+	if (Math.abs(cross) > Math.min(0.5, 1e-6 * Math.hypot(b.x - a.x, b.y - a.y)))
+		return false;
 	const dot = (point.x - a.x) * (b.x - a.x) + (point.y - a.y) * (b.y - a.y);
 	if (dot < 0) return false;
 	const lenSq = (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
+	if (lenSq === 0) return point.x === a.x && point.y === a.y;
 	return dot <= lenSq;
 }
 
-export function pointInPolygon(point: Point, polygon: Point[]): boolean {
+export function pointInPolygon(
+	point: Point,
+	polygon: readonly Point[],
+): boolean {
 	if (polygon.length < 3) return false;
 
 	for (let i = 0, j = polygon.length - 1; i < polygon.length; j = i++) {
@@ -322,17 +343,40 @@ export function tokensInSpellTemplate<
 	template: VTTSpellTemplate | undefined,
 	gridSize: number,
 	tokens: readonly T[],
+	terrain?: SpellTerrain,
+	outline?: readonly Point[],
 ): T[] {
-	if (!template || !Number.isFinite(gridSize) || gridSize <= 0) return [];
-	const polygon = templatePolygon(
-		template.kind,
-		{ x: template.originX, y: template.originY },
-		{ x: template.targetX, y: template.targetY },
-		gridSize,
-		templateReach(template, gridSize),
-	);
+	if (
+		!template ||
+		!Number.isFinite(gridSize) ||
+		gridSize <= 0 ||
+		(template.respectWalls && !terrain)
+	)
+		return [];
+	const polygon = outline ?? spellAreaPolygon(template, gridSize, terrain);
+	if (polygon.length < 3) return [];
 	return tokens.filter((token) => {
 		if (token.layer === "map" || !(token.sizeCells > 0)) return false;
+		// Um círculo grande pode cruzar a parede mesmo com o centro protegido.
+		if (
+			template.respectWalls &&
+			terrain &&
+			(token.x < 0 ||
+				token.y < 0 ||
+				token.x > terrain.width ||
+				token.y > terrain.height ||
+				terrain.walls.some((wall) => {
+					const t = visionRayHit(
+						template.originX,
+						template.originY,
+						token.x - template.originX,
+						token.y - template.originY,
+						wall,
+					);
+					return t !== null && t < 1;
+				}))
+		)
+			return false;
 		const radius = (token.sizeCells * gridSize) / 2;
 		if (pointInPolygon(token, polygon)) return true;
 		return polygon.some((start, index) => {

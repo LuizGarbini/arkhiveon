@@ -68,6 +68,7 @@ export const ROOM_BROADCAST_EVENTS = [
 	"ping",
 	"fog_update",
 	"template_move",
+	"template_sync",
 	"area_impact",
 	"token_visibility_changed",
 ] as const;
@@ -211,6 +212,7 @@ export interface RoomInboundContext {
 	};
 	readScreen: () => { width: number; height: number };
 	refreshTokens?: () => void;
+	replayTemplates?: () => void;
 	pointOnScreen?: (point: { x: number; y: number }) => boolean | undefined;
 	playPing: (now: number, kind: PingKind | undefined) => void;
 	pullCamera: (
@@ -431,13 +433,26 @@ export const roomBroadcastHandlers: {
 		const impact = readAreaImpact(envelope.payload);
 		if (impact?.sceneId === ctx.sceneId) ctx.vtt().showAreaImpact(impact);
 	},
+	template_sync(ctx, envelope) {
+		if (stale(ctx)) return;
+		const data = (envelope as Envelope<{ userId?: string; sceneId?: string }>)
+			.payload;
+		if (
+			data?.sceneId === ctx.sceneId &&
+			data.userId &&
+			data.userId !== ctx.selfUserId
+		)
+			ctx.replayTemplates?.();
+	},
 	template_move(ctx, envelope) {
+		if (stale(ctx)) return;
 		const data = (
 			envelope as Envelope<{
 				userId?: string;
 				template?: VTTSpellTemplate | null;
 				sceneId?: string;
 				placed?: boolean;
+				replay?: boolean;
 				removedIds?: string[];
 			}>
 		).payload;
@@ -464,8 +479,14 @@ export const roomBroadcastHandlers: {
 				if (removed.length > 0) store.removeTemplatesByIds(removed);
 				store.setRemoteTemplatePreview(data.userId, null);
 			} else if (data.placed && data.template) {
+				if (
+					data.replay &&
+					(store.remoteTemplates[data.template.id] ||
+						store.placedTemplates.some((t) => t.id === data.template?.id))
+				)
+					return;
 				ctx.actions.setRemoteTemplate(data.userId, data.template);
-				store.setRemoteTemplatePreview(data.userId, null);
+				if (!data.replay) store.setRemoteTemplatePreview(data.userId, null);
 			} else store.setRemoteTemplatePreview(data.userId, data.template || null);
 		}
 	},
@@ -525,6 +546,7 @@ export function attachRoomHandlers(
 				ctx.recordDiscard?.(decision.reason);
 				return;
 			}
+			if (event === "template_sync" && !decision.senderUserId) return;
 			roomBroadcastHandlers[event](
 				ctx,
 				withTopicSender(body, decision.senderUserId),
@@ -609,12 +631,47 @@ export async function openPrivateRoom(input: {
 		isGmOrCoGm: input.isGmOrCoGm,
 	});
 	const channels: RealtimeChannel[] = [];
+	// O mapa pode aceitar a primeira magia antes de os canais privados entrarem.
+	// Agrupa a abertura dos canais dos colegas e recupera só os moldes confirmados
+	// de cada autor. Uma resposta não dispara outro pedido.
+	let closed = false;
+	let ownReady = false;
+	let requestPending = false;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const peers = new Set<RealtimeChannel>();
+	const scheduleSync = (request: boolean) => {
+		if (closed || !ownReady || !peers.size || stale(input.ctx)) return;
+		requestPending ||= request;
+		if (timer !== undefined) return;
+		timer = setTimeout(() => {
+			timer = undefined;
+			if (closed || !ownReady || !peers.size || stale(input.ctx)) return;
+			const { sceneId, selfUserId: userId } = input;
+			if (requestPending) {
+				requestPending = false;
+				void own.send(message("template_sync", { sceneId, userId }));
+			}
+			for (const template of input.ctx.vtt().placedTemplates) {
+				if (template.userId && template.userId !== userId) continue;
+				void own.send(
+					message("template_move", {
+						sceneId,
+						userId,
+						template,
+						placed: true,
+						replay: true,
+					}),
+				);
+			}
+		}, 120);
+	};
+	const ctx = { ...input.ctx, replayTemplates: () => scheduleSync(false) };
 	const open = (name: string, withPresence: boolean) => {
 		const channel = input.client.channel(
 			name,
 			privateChannelOptions(withPresence ? input.selfUserId : undefined),
 		);
-		attachRoomHandlers(channel, input.ctx, name);
+		attachRoomHandlers(channel, ctx, name);
 		channels.push(channel);
 		return channel;
 	};
@@ -638,15 +695,31 @@ export async function openPrivateRoom(input: {
 
 	// Subscribe só depois do setAuth. A presença é ligada no próprio.
 	own.subscribe(async (status: string) => {
-		if (status === "SUBSCRIBED") await input.onOwnSubscribed?.(transport);
+		ownReady = status === "SUBSCRIBED";
+		if (ownReady && !closed) {
+			scheduleSync(true);
+			await input.onOwnSubscribed?.(transport);
+		}
 	});
 	for (const channel of channels) {
-		if (channel !== own) channel.subscribe();
+		if (channel === own) continue;
+		if (channel === gm || channel === gmonly) {
+			channel.subscribe();
+			continue;
+		}
+		channel.subscribe((status) => {
+			if (status === "SUBSCRIBED") {
+				peers.add(channel);
+				scheduleSync(true);
+			} else peers.delete(channel);
+		});
 	}
 
 	return {
 		transport,
 		close: () => {
+			closed = true;
+			if (timer !== undefined) clearTimeout(timer);
 			for (const channel of channels) {
 				input.client.removeChannel(channel);
 			}

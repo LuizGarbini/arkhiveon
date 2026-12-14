@@ -167,6 +167,11 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 				{attackAim &&
 					`${attackAim.attackerId}:${attackAim.targetId}:${attackAim.obstructed}`}
 			</output>
+			<output data-testid="area-limit">
+				{areas.at(-1)?.points.length
+					? Math.max(...(areas.at(-1)?.points ?? []).map((point) => point.x))
+					: "sem área"}
+			</output>
 			<output data-testid="area-targets">
 				{[...(areaTargetIds ?? [])].join(",")}
 			</output>
@@ -597,6 +602,7 @@ it("mostra o saldo do token no próprio turno e sinaliza se a rota custa mais", 
 it("mostra a mira antes de incluir a área no mesmo feed de moldes da mesa", async () => {
 	useVTTStore.setState({
 		activeTool: "template",
+		wallsStatus: "ready",
 		activeSceneId: scene.id,
 		activeTemplateKind: "line",
 		templateSizeCells: 3,
@@ -633,6 +639,7 @@ it("mostra a mira antes de incluir a área no mesmo feed de moldes da mesa", asy
 		targetX: 450,
 		targetY: 150,
 		spellName: "Relâmpago",
+		respectWalls: true,
 		sizeCells: 3,
 	});
 	expect(broadcast).toHaveBeenCalledWith(
@@ -649,6 +656,7 @@ it("mostra a mira antes de incluir a área no mesmo feed de moldes da mesa", asy
 it("deixa confirmar um raio fixo assim que o centro é escolhido", async () => {
 	useVTTStore.setState({
 		activeTool: "template",
+		wallsStatus: "ready",
 		activeSceneId: scene.id,
 		activeTemplateKind: "sphere",
 		templateSizeCells: 3,
@@ -2465,6 +2473,7 @@ it("destaca as miniaturas no molde 3D e oculta a revisão na prévia de jogador"
 it("revisa os alvos do molde antes de publicar sem expor os ocultos na visão de jogador", async () => {
 	useVTTStore.setState({
 		activeTool: "template",
+		wallsStatus: "ready",
 		activeSceneId: scene.id,
 		activeTemplateKind: "sphere",
 		templateSizeCells: 2,
@@ -2510,4 +2519,96 @@ it("revisa os alvos do molde antes de publicar sem expor os ocultos na visão de
 	expect(screen.queryByText("2 tokens na área")).toBeNull();
 	expect(screen.queryByText("Sentinela oculta")).toBeNull();
 	expect(screen.getByTestId("area-targets").textContent).toBe("");
+});
+
+it("recalcula o alcance e os destaques ao abrir a porta, sem mudar a mira", async () => {
+	const door = {
+		id: "porta",
+		sceneId: scene.id,
+		x1: 250,
+		y1: 0,
+		x2: 250,
+		y2: 1000,
+		kind: "door" as const,
+	};
+	useVTTStore.setState({
+		isGM: true,
+		activeSceneId: scene.id,
+		activeTool: "template",
+		activeTemplateKind: "sphere",
+		templateSizeCells: 3,
+		wallsStatus: "ready",
+		walls: [door],
+		tokens: [token, { ...token, id: "mage", name: "Maga", x: 350 }],
+	});
+	const broadcast = vi.fn();
+	render(
+		<VTTScene3D
+			scene={scene}
+			authorName={null}
+			avatars={new Map()}
+			characterOwners={[]}
+			onUpdateToken={vi.fn()}
+			onBroadcastMove={vi.fn()}
+			onBroadcastTemplate={broadcast}
+		/>,
+	);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Célula de origem" }),
+	);
+	expect(screen.getByTestId("area-targets").textContent).toBe(token.id);
+	expect(screen.getByTestId("area-limit").textContent).toBe("250");
+	act(() => useVTTStore.setState({ walls: [{ ...door, isOpen: true }] }));
+	expect(screen.getByTestId("area-targets").textContent).toBe("hero,mage");
+	expect(screen.getByTestId("area-limit").textContent).toBe("450");
+	act(() => useVTTStore.setState({ walls: [door] }));
+	expect(screen.getByTestId("area-limit").textContent).toBe("250");
+	expect(broadcast).not.toHaveBeenCalled();
+});
+
+it("aguarda as paredes, deixa escolher uma área livre e restaura a proteção no molde seguinte", async () => {
+	useVTTStore.setState({
+		isGM: true,
+		activeSceneId: scene.id,
+		activeTool: "template",
+		activeTemplateKind: "sphere",
+		templateSizeCells: 2,
+		wallsStatus: "loading",
+		tokens: [token],
+	});
+	const broadcast = vi.fn();
+	render(
+		<VTTScene3D
+			scene={scene}
+			authorName={null}
+			avatars={new Map()}
+			characterOwners={[]}
+			onUpdateToken={vi.fn()}
+			onBroadcastMove={vi.fn()}
+			onBroadcastTemplate={broadcast}
+		/>,
+	);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Célula de origem" }),
+	);
+	expect(screen.getByTestId("area-limit").textContent).toBe("sem área");
+	const confirm = screen.getByRole("button", {
+		name: "Colocar área",
+	}) as HTMLButtonElement;
+	expect(confirm.disabled).toBe(true);
+	fireEvent.click(
+		screen.getByRole("checkbox", { name: "Respeitar paredes", checked: true }),
+	);
+	expect(confirm.disabled).toBe(false);
+	fireEvent.click(confirm);
+	expect(broadcast).toHaveBeenCalledWith(
+		expect.objectContaining({ respectWalls: false }),
+		true,
+	);
+	expect(useVTTStore.getState().selectedTemplateId).toBeTruthy();
+	fireEvent.click(screen.getByRole("button", { name: "Célula de origem" }));
+	expect(useVTTStore.getState().selectedTemplateId).toBeNull();
+	expect(
+		screen.getByRole("checkbox", { name: "Respeitar paredes", checked: true }),
+	).toBeTruthy();
 });

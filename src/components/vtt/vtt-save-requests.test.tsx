@@ -142,3 +142,60 @@ it("revisa dano integral e metade arredondada antes de chamar o banco", async ()
 		},
 	);
 });
+
+it("exige revisar a troca de alvo mesmo com a mesma quantidade, preservando a CD", async () => {
+	api.rpc.mockResolvedValue({ error: null });
+	const form = (tokens: VTTToken[]) => (
+		<VTTTemplateSaveForm
+			tokens={tokens}
+			sceneId="scene"
+			title="Luz"
+			onRefresh={vi.fn().mockResolvedValue(undefined)}
+		/>
+	);
+	const { rerender } = render(form([token]));
+	fireEvent.click(screen.getByText("Pedir salvaguardas"));
+	fireEvent.change(screen.getByLabelText("CD"), { target: { value: "16" } });
+	rerender(form([]));
+	expect(screen.queryByText("Pedir salvaguardas")).toBeNull();
+	rerender(form([{ ...token, id: "mage", name: "Maga" }]));
+	fireEvent.click(screen.getByText("Pedir salvaguardas"));
+	expect(screen.getByRole("alert").textContent).toContain("Os alvos mudaram");
+	const input = screen.getByLabelText("CD") as HTMLInputElement;
+	expect(input.value).toBe("16");
+	expect(input.form).toBeTruthy();
+	if (input.form) fireEvent.submit(input.form);
+	expect(api.rpc).not.toHaveBeenCalled();
+	fireEvent.click(screen.getByRole("button", { name: "Confirmar 1 alvo" }));
+	expect(api.rpc).not.toHaveBeenCalled();
+	fireEvent.click(screen.getByRole("button", { name: "Pedir teste" }));
+	await screen.findByText(/Pedido enviado/);
+	expect(api.rpc).toHaveBeenCalledWith(
+		"request_vtt_saves",
+		expect.objectContaining({ p_ids: ["mage"], p_dc: 16 }),
+	);
+});
+
+it("permite enviar sem reconfirmar quando só muda a ordem dos mesmos alvos", async () => {
+	api.rpc.mockResolvedValue({ error: null });
+	const ally = { ...token, id: "ally" };
+	const form = (tokens: VTTToken[]) => (
+		<VTTTemplateSaveForm
+			tokens={tokens}
+			sceneId="scene"
+			title="Luz"
+			onRefresh={vi.fn().mockResolvedValue(undefined)}
+		/>
+	);
+	const { rerender } = render(form([ally, token]));
+	fireEvent.click(screen.getByText("Pedir salvaguardas"));
+	fireEvent.change(screen.getByLabelText("CD"), { target: { value: "14" } });
+	rerender(form([token, ally]));
+	expect(screen.queryByRole("alert")).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "Pedir teste" }));
+	await screen.findByText(/Pedido enviado/);
+	expect(api.rpc).toHaveBeenCalledWith(
+		"request_vtt_saves",
+		expect.objectContaining({ p_ids: ["ally", "scout"], p_dc: 14 }),
+	);
+});

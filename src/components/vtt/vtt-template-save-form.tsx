@@ -29,6 +29,7 @@ export function VTTTemplateSaveForm({
 	const [ability, setAbility] =
 		useState<(typeof SAVING_THROWS_LIST)[number]["key"]>("dexterity");
 	const [dcDraft, setDcDraft] = useState("");
+	const [reviewedTargets, setReviewedTargets] = useState<string | null>(null);
 	const [submitting, setSubmitting] = useState(false);
 	const [message, setMessage] = useState<{ ok: boolean; text: string }>();
 	const flight = useRef<{ key: string; id: string } | null>(null);
@@ -39,11 +40,20 @@ export function VTTTemplateSaveForm({
 	const validDc = Number.isInteger(dc) && dc > 0 && dc <= 2147483647;
 	const validTokens = tokens.length > 0 && tokens.length <= 50;
 
+	const ids = tokens.map(({ id }) => id).sort();
+	const targetKey = JSON.stringify(ids);
+	const targetsChanged =
+		reviewedTargets !== null && reviewedTargets !== targetKey;
+
+	function startReview() {
+		setMessage(undefined);
+		setReviewedTargets((previous) => previous ?? targetKey);
+	}
+
 	async function send() {
-		if (pending.current || !validTokens || !validDc) return;
+		if (pending.current || targetsChanged || !validTokens || !validDc) return;
 		const client = getSupabase();
 		if (!client) return;
-		const ids = tokens.map(({ id }) => id).sort();
 		const key = JSON.stringify([sceneId, ability, dc, title, ids, footprint]);
 		const id =
 			flight.current?.key === key ? flight.current.id : crypto.randomUUID();
@@ -93,9 +103,11 @@ export function VTTTemplateSaveForm({
 		}
 	}
 
+	if (!tokens.length) return null;
+
 	return (
 		<details className="mt-1 border-t border-border/70 px-1">
-			<summary className="flex min-h-11 cursor-pointer select-none items-center text-xs font-medium focus-visible:ring-2 focus-visible:ring-primary">
+			<summary className="flex min-h-[44px] cursor-pointer select-none items-center text-xs font-medium focus-visible:ring-2 focus-visible:ring-primary">
 				Pedir salvaguardas
 			</summary>
 			<form
@@ -117,11 +129,14 @@ export function VTTTemplateSaveForm({
 								label,
 							}))}
 							onValueChange={(next) => {
-								if (next) setAbility(next);
+								if (next) {
+									startReview();
+									setAbility(next);
+								}
 							}}
 						>
 							<SelectTrigger
-								className="min-h-11 w-full"
+								className="min-h-[44px] w-full"
 								aria-labelledby={abilityId}
 							>
 								<SelectValue />
@@ -139,21 +154,41 @@ export function VTTTemplateSaveForm({
 						CD
 						<Input
 							id={dcId}
-							className="min-h-11 text-base"
+							className="min-h-[44px] text-[16px]"
 							inputMode="numeric"
 							value={dcDraft}
 							required
-							onChange={(event) =>
-								setDcDraft(event.target.value.replace(/\D/g, ""))
-							}
+							onChange={(event) => {
+								startReview();
+								setDcDraft(event.target.value.replace(/\D/g, ""));
+							}}
 						/>
 					</label>
 				</div>
+				{targetsChanged && !submitting && (
+					<div className="space-y-1">
+						<p role="alert" className="text-xs text-foreground">
+							Os alvos mudaram. Confira a lista antes de pedir o teste.
+						</p>
+						<Button
+							type="button"
+							variant="secondary"
+							size="touch"
+							className="tabular-nums"
+							onClick={() => {
+								setReviewedTargets(targetKey);
+								setMessage(undefined);
+							}}
+						>
+							Confirmar {tokens.length} {tokens.length === 1 ? "alvo" : "alvos"}
+						</Button>
+					</div>
+				)}
 				<Button
 					type="submit"
 					size="touch"
 					variant="secondary"
-					disabled={!validTokens || !validDc || submitting}
+					disabled={targetsChanged || !validTokens || !validDc || submitting}
 				>
 					{submitting ? "Enviando…" : "Pedir teste"}
 				</Button>
@@ -162,7 +197,7 @@ export function VTTTemplateSaveForm({
 						A área deve ter até 50 miniaturas.
 					</p>
 				)}
-				{message && (
+				{message && !targetsChanged && (
 					<p
 						role={message.ok ? "status" : "alert"}
 						className="text-xs text-muted-foreground"

@@ -68,7 +68,7 @@ export function VTTOptionsBar({
 					onClick={onClose}
 					aria-label={closeLabel}
 					className={cn(
-						"flex size-11 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98] sm:ml-auto [@media(hover:hover)]:hover:bg-accent [@media(hover:hover)]:hover:text-foreground",
+						"flex size-[44px] shrink-0 items-center justify-center rounded-xl text-muted-foreground transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98] sm:ml-auto [@media(hover:hover)]:hover:bg-accent [@media(hover:hover)]:hover:text-foreground",
 						pinClose && "sm:self-start",
 					)}
 				>
@@ -113,7 +113,7 @@ export function VTTSegmented({
 
 export function segmentClass(active: boolean) {
 	return cn(
-		"inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-[0.65rem] px-3 text-xs font-medium whitespace-nowrap transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98] touch-manipulation",
+		"inline-flex h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-[0.65rem] px-3 text-xs font-medium whitespace-nowrap transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98] touch-manipulation",
 		active
 			? "bg-primary/15 text-foreground ring-1 ring-inset ring-primary/40"
 			: "text-muted-foreground [@media(hover:hover)]:hover:bg-accent [@media(hover:hover)]:hover:text-foreground",

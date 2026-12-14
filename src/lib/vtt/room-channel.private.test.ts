@@ -417,3 +417,116 @@ it("recebe o impacto no canal do mestre e rejeita eventos de jogador ou de outra
 		tokenIds: ["target"],
 	});
 });
+
+describe("recuperação de moldes ao entrar na sala", () => {
+	const template = {
+		id: "area",
+		kind: "line" as const,
+		color: "white",
+		userId: A,
+		originX: 80,
+		originY: 50,
+		targetX: 230,
+		targetY: 50,
+		respectWalls: true,
+	};
+	async function connect() {
+		const client = fakeClient();
+		const { ctx: context } = ctx();
+		const store = {
+			...context.vtt(),
+			placedTemplates: [template],
+			previewTemplate: { ...template, id: "rascunho" },
+			remoteTemplates: { remoto: { ...template, id: "remoto", userId: B } },
+			setRemoteTemplatePreview: vi.fn(),
+		};
+		context.vtt = () => store;
+		context.actions.setRemoteTemplate = vi.fn();
+		const opened = await openPrivateRoom({
+			client,
+			campaignId: C,
+			sceneId: S,
+			selfUserId: A,
+			memberUserIds: [A, B],
+			isGmOrCoGm: true,
+			ctx: context,
+		});
+		const own = client.channels.find((c) => c.topic === vttUserTopic(C, S, A));
+		const peer = client.channels.find((c) => c.topic === vttUserTopic(C, S, B));
+		if (!own || !peer) throw new Error("Canais não encontrados");
+		return { own, peer, opened, context, store };
+	}
+
+	it.each([true, false])(
+		"recupera a magia de quem chegou antes dos canais, próprio primeiro = %s",
+		async (ownFirst) => {
+			vi.useFakeTimers();
+			try {
+				const { own, peer, opened, store, context } = await connect();
+				const [first, second] = ownFirst ? [own, peer] : [peer, own];
+				first.statusCb?.("SUBSCRIBED");
+				vi.advanceTimersByTime(200);
+				expect(own.sent).toEqual([]);
+				second.statusCb?.("SUBSCRIBED");
+				vi.advanceTimersByTime(200);
+				expect(own.sent).toEqual([
+					{
+						type: "broadcast",
+						event: "template_sync",
+						payload: { userId: A, sceneId: S },
+					},
+					{
+						type: "broadcast",
+						event: "template_move",
+						payload: {
+							userId: A,
+							sceneId: S,
+							placed: true,
+							replay: true,
+							template,
+						},
+					},
+				]);
+				expect(peer.sent).toEqual([]);
+				const ask = peer.handlers.get("broadcast:template_sync");
+				ask?.({ payload: { userId: A, sceneId: S } });
+				ask?.({ payload: { userId: B, sceneId: "outra" } });
+				vi.advanceTimersByTime(200);
+				expect(own.sent).toHaveLength(2);
+				ask?.({ payload: { userId: B, sceneId: S } });
+				ask?.({ payload: { userId: B, sceneId: S } });
+				vi.advanceTimersByTime(200);
+				expect(own.sent.slice(2)).toEqual([own.sent[1]]);
+				const restored = { ...template, id: "novo", userId: B };
+				const receive = peer.handlers.get("broadcast:template_move");
+				for (const item of [store.remoteTemplates.remoto, template, restored]) {
+					receive?.({
+						payload: {
+							userId: B,
+							sceneId: S,
+							template: item,
+							placed: true,
+							replay: true,
+						},
+					});
+				}
+				expect(context.actions.setRemoteTemplate).toHaveBeenCalledTimes(1);
+				expect(context.actions.setRemoteTemplate).toHaveBeenCalledWith(
+					B,
+					restored,
+				);
+				expect(store.setRemoteTemplatePreview).not.toHaveBeenCalled();
+				ask?.({ payload: { userId: B, sceneId: S } });
+				store.placedTemplates = [];
+				vi.advanceTimersByTime(200);
+				expect(own.sent).toHaveLength(3);
+				peer.statusCb?.("SUBSCRIBED");
+				opened.close();
+				vi.advanceTimersByTime(200);
+				expect(own.sent).toHaveLength(3);
+			} finally {
+				vi.useRealTimers();
+			}
+		},
+	);
+});
