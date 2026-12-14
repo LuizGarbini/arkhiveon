@@ -2,7 +2,10 @@ import { useMemo } from "react";
 import { useCampaignItems } from "@/components/character-sheet/use-linked-items";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
-import type { StudioAimStatus } from "@/components/vtt-v2/studio-aim-markers";
+import {
+	aimStatusLabels,
+	type StudioAimStatus,
+} from "@/components/vtt-v2/studio-aim-status";
 import type { StudioToken } from "@/components/vtt-v2/studio-table-model";
 import { computeEffectiveStats } from "@/core/rules";
 import { cn } from "@/lib/utils";
@@ -14,17 +17,10 @@ import {
 import { hasLineOfSight } from "@/lib/vtt/line-of-sight";
 import { formatDistance } from "@/lib/vtt/ruler-path";
 import type { VTTDiagonalRule, VTTScene } from "@/lib/vtt/types";
+import type { VTTWallsStatus } from "@/lib/vtt/vtt-store";
 import { blocksSight, type VTTWall } from "@/lib/vtt/walls";
 import { sheetWeaponAttacks } from "./sheet/use-sheet-weapon-attacks";
 import { useVTTSheetTarget } from "./use-vtt-sheet-target";
-
-const statusLabels: Record<StudioAimStatus, string> = {
-	normal: "Em alcance",
-	long: "Longo alcance",
-	outside: "Fora do alcance",
-	blocked: "Bloqueado",
-	unknown: "Mira livre",
-};
 
 export function useBoardAim({
 	attacker,
@@ -32,6 +28,7 @@ export function useBoardAim({
 	scene,
 	diagonalRule,
 	walls,
+	wallsStatus,
 	weaponId,
 }: {
 	attacker?: StudioToken;
@@ -39,6 +36,7 @@ export function useBoardAim({
 	scene: VTTScene;
 	diagonalRule: VTTDiagonalRule;
 	walls?: readonly VTTWall[];
+	wallsStatus: VTTWallsStatus;
 	weaponId?: string;
 }) {
 	const { character } = useVTTSheetTarget(attacker?.id ?? null);
@@ -84,14 +82,27 @@ export function useBoardAim({
 				id: candidate.id,
 				name: candidate.name,
 				status,
-				label: !blockers ? "Aguardando paredes" : statusLabels[status],
+				label: blockers
+					? aimStatusLabels[status]
+					: wallsStatus === "error" || wallsStatus === "missing"
+						? "Mira não conferida"
+						: "Aguardando paredes",
 				distance: distance
 					? formatDistance(distance.distance, distance.unit)
 					: "",
 			};
 		});
 		return { choices, markers, weapons, weapon };
-	}, [attacker, candidates, scene, diagonalRule, walls, weapons, weapon]);
+	}, [
+		attacker,
+		candidates,
+		scene,
+		diagonalRule,
+		walls,
+		wallsStatus,
+		weapons,
+		weapon,
+	]);
 }
 
 export function VTTAimPicker({

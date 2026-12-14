@@ -92,6 +92,7 @@ function publicAttackLabel(label: string, target?: string) {
 type BoardAttackProps = {
 	scene: Pick<VTTScene, "campaignId" | "id">;
 	token: VTTToken;
+	manualSystem?: "dnd5e" | "dnd2024";
 	userId?: string;
 	characterOwners: readonly VTTCharacterOwner[];
 	targeting?: {
@@ -100,6 +101,7 @@ type BoardAttackProps = {
 		candidates: readonly StudioToken[];
 		targetDistance?: AttackDistance;
 		obstructed?: boolean;
+		sightWarning?: string;
 		onOpenChange: (open: boolean) => void;
 		onPickOnBoard: () => void;
 		onTargetChange: (id: string | null) => void;
@@ -115,9 +117,37 @@ type BoardAttackProps = {
 
 export function VTTBoardAttacks(props: BoardAttackProps) {
 	const { character } = useVTTSheetTarget(props.token.id);
-	return character ? (
-		<BoardAttackPanel {...props} character={character} />
-	) : null;
+	if (character) return <EquippedAttacks {...props} character={character} />;
+	const { token, manualSystem } = props;
+	if (
+		!manualSystem ||
+		token.characterId ||
+		token.hasIndependentSheet ||
+		token.layer === "map"
+	)
+		return null;
+	return <BoardAttackPanel {...props} system={manualSystem} attacks={[]} />;
+}
+
+function EquippedAttacks({
+	character,
+	...props
+}: BoardAttackProps & { character: Character }) {
+	const stats = useCombatStats(character);
+	const attacks = useSheetWeaponAttacks(character, stats, stats.itemsById);
+	const { spellAttack } = stats;
+	return (
+		<BoardAttackPanel
+			{...props}
+			system={character.system}
+			attacks={attacks}
+			spellBonus={
+				spellAttack.total !== 0 || spellAttack.parts.length
+					? spellAttack.total
+					: undefined
+			}
+		/>
+	);
 }
 
 function BoardAttackPanel({
@@ -125,17 +155,17 @@ function BoardAttackPanel({
 	token,
 	userId,
 	characterOwners,
-	character,
+	system,
+	attacks,
+	spellBonus,
 	targeting,
-}: BoardAttackProps & { character: Character }) {
-	const stats = useCombatStats(character);
-	const attacks = useSheetWeaponAttacks(character, stats, stats.itemsById);
-	const spellAttack = stats.spellAttack;
-	const hasSpellAttack =
-		spellAttack.total !== 0 || spellAttack.parts.length > 0;
-	const faces = Number(
-		(SYSTEM_CONFIG[character.system]?.defaultDice ?? "d20").slice(1),
-	);
+}: BoardAttackProps & {
+	system: Character["system"];
+	attacks: ReturnType<typeof useSheetWeaponAttacks>;
+	spellBonus?: number;
+}) {
+	const faces = Number((SYSTEM_CONFIG[system]?.defaultDice ?? "d20").slice(1));
+	const clearSight = !targeting?.obstructed && !targeting?.sightWarning;
 	const loading = useRollStore((state) => state.status === "loading");
 	const [rolling, setRolling] = useState(false);
 	const [attackMode, setAttackMode] = useState<D20RollMode>("normal");
@@ -183,8 +213,7 @@ function BoardAttackPanel({
 		(candidate) => candidate.id === targetId,
 	);
 	const targetUnavailable = Boolean(targetId && !target);
-	const usesD20Crits =
-		character.system === "dnd2024" || character.system === "dnd5e";
+	const usesD20Crits = system === "dnd2024" || system === "dnd5e";
 	const { character: defender } = useVTTSheetTarget(
 		staff && usesD20Crits ? (target?.id ?? null) : null,
 	);
@@ -201,7 +230,7 @@ function BoardAttackPanel({
 		canRollCritical && nextCritical?.target === criticalScope
 			? nextCritical
 			: null;
-	const needsManualAttack = attacks.length === 0 && !hasSpellAttack;
+	const needsManualAttack = attacks.length === 0 && spellBonus === undefined;
 	if (needsManualAttack && !usesD20Crits) return null;
 	const modifier = manualModifier.trim();
 	const manualFormula = /^[+-]?\d{1,6}$/.test(modifier)
@@ -317,10 +346,7 @@ function BoardAttackPanel({
 			}
 			const armorClass = baseArmorClass + coverBonus;
 			const assessed =
-				target &&
-				natural !== undefined &&
-				baseArmorClass > 0 &&
-				!targeting?.obstructed
+				target && natural !== undefined && baseArmorClass > 0 && clearSight
 					? {
 							targetId: target.id,
 							armorClass,
@@ -334,9 +360,9 @@ function BoardAttackPanel({
 											: "Acertou pela CA",
 						}
 					: undefined;
-			if (liveTarget && reported?.outcome && !targeting?.obstructed)
+			if (liveTarget && reported?.outcome && clearSight)
 				targeting?.onResolved?.(liveTarget.id, reported.outcome);
-			if (liveTarget && natural !== undefined && !targeting?.obstructed) {
+			if (liveTarget && natural !== undefined && clearSight) {
 				const outcome =
 					natural === 20
 						? "critical"
@@ -446,7 +472,7 @@ function BoardAttackPanel({
 				...(!damage &&
 				usesD20Crits &&
 				!secret &&
-				!targeting?.obstructed &&
+				clearSight &&
 				liveTarget &&
 				parsed.faces === 20 &&
 				(parsed.count === 1 || parsed.keep)
@@ -497,7 +523,7 @@ function BoardAttackPanel({
 		result?.attack?.targetId === target?.id &&
 		result?.attack &&
 		!result.attack.missed &&
-		!targeting?.obstructed
+		clearSight
 			? attacks.find(({ attack }) => attack.itemId === result.attack?.weaponId)
 					?.attack
 			: undefined;
@@ -570,7 +596,7 @@ function BoardAttackPanel({
 								</option>
 							))}
 						</Select>
-						{staff && target && baseArmorClass > 0 && !targeting.obstructed && (
+						{staff && target && baseArmorClass > 0 && clearSight && (
 							<fieldset className="min-w-0 space-y-1">
 								<legend className="text-xs font-medium">
 									Cobertura do alvo
@@ -602,6 +628,11 @@ function BoardAttackPanel({
 								{targeting.targetDistance.elevated
 									? " com desnível"
 									: " no plano"}
+							</output>
+						)}
+						{target && targeting.sightWarning && (
+							<output className="block text-xs text-muted-foreground">
+								{targeting.sightWarning}
 							</output>
 						)}
 						{target && targeting.obstructed && (
@@ -820,7 +851,7 @@ function BoardAttackPanel({
 							</li>
 						);
 					})}
-					{hasSpellAttack && (
+					{spellBonus !== undefined && (
 						<li className="py-2 first:pt-0">
 							<Button
 								type="button"
@@ -831,11 +862,11 @@ function BoardAttackPanel({
 								onClick={() =>
 									void roll(
 										"Ataque de magia",
-										canonicalDiceFormula(1, faces, spellAttack.total),
+										canonicalDiceFormula(1, faces, spellBonus),
 									)
 								}
 							>
-								Ataque de magia {formatModifier(spellAttack.total)}
+								Ataque de magia {formatModifier(spellBonus)}
 							</Button>
 							{targetId && (
 								<Button
@@ -847,14 +878,13 @@ function BoardAttackPanel({
 									onClick={() =>
 										void roll(
 											"Ataque de magia à distância",
-											canonicalDiceFormula(1, faces, spellAttack.total),
+											canonicalDiceFormula(1, faces, spellBonus),
 											"attack",
 											{ spellProjectile: true },
 										)
 									}
 								>
-									Ataque de magia à distância{" "}
-									{formatModifier(spellAttack.total)}
+									Ataque de magia à distância {formatModifier(spellBonus)}
 								</Button>
 							)}
 						</li>

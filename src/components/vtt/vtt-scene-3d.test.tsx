@@ -1178,6 +1178,82 @@ it("abre uma janela na vista 3D quando o personagem está ao alcance", async () 
 	expect(wallSync.toggle).toHaveBeenCalledExactlyOnceWith(aperture.id, true);
 });
 
+it("a miniatura avulsa pode mirar e rolar manualmente sem ficha, aguardando as paredes para mostrar a linha", async () => {
+	const original = useRPGStore.getState();
+	const visitor = {
+		...token,
+		id: "visitor",
+		name: "Visitante",
+		x: 450,
+		controlledBy: [],
+	};
+	try {
+		useRPGStore.setState({
+			campaigns: [{ id: scene.campaignId, system: "dnd5e" }] as never,
+		});
+		useVTTStore.setState({
+			isGM: false,
+			activeTool: "select",
+			activeSceneId: scene.id,
+			selectedTokenIds: [token.id],
+			walls: [],
+			wallsStatus: "loading",
+			tokens: [{ ...token, hpCurrent: 9, hpMax: 9 }, visitor],
+		});
+		render(
+			<VTTScene3D
+				scene={scene}
+				userId="player"
+				authorName="Batedora"
+				avatars={new Map()}
+				characterOwners={[]}
+				onUpdateToken={vi.fn()}
+				onBroadcastMove={vi.fn()}
+				onBroadcastTemplate={vi.fn()}
+			/>,
+		);
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Ataques de Batedora" }),
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Escolher no mapa" }));
+		const target = screen.getByRole("button", {
+			name: /Mirar em Visitante, 4,5 m, Aguardando paredes/,
+		});
+		fireEvent.focus(target);
+		expect(screen.getByTestId("attack-aim").textContent).toBe("");
+		fireEvent.click(target);
+		await screen.findByText("Aguardando paredes para conferir a mira.");
+		act(() => useVTTStore.setState({ wallsStatus: "error" }));
+		expect(
+			screen.getByText("Não foi possível conferir as paredes."),
+		).toBeTruthy();
+		expect(screen.getByTestId("attack-aim").textContent).toBe("");
+		act(() => useVTTStore.setState({ wallsStatus: "ready" }));
+		expect(screen.getByTestId("attack-aim").textContent).toBe(
+			"hero:visitor:false",
+		);
+		expect(
+			screen.getByRole("button", { name: "Usar dado físico" }),
+		).toBeTruthy();
+		fireEvent.change(screen.getByLabelText("Bônus de ataque"), {
+			target: { value: "3" },
+		});
+		const random = vi.spyOn(Math, "random").mockReturnValue(0.99);
+		try {
+			fireEvent.click(
+				screen.getByRole("button", { name: "Rolar ataque manual" }),
+			);
+			await screen.findByText("Ataque manual: 23");
+		} finally {
+			random.mockRestore();
+		}
+		expect(useRPGStore.getState().characters).toBe(original.characters);
+		expect(useVTTStore.getState().tokens[0].hpCurrent).toBe(9);
+	} finally {
+		useRPGStore.setState(original, true);
+	}
+});
+
 it("atualiza a mira do jogador com o equipamento, o desnível e a névoa sem rolar nem trocar de personagem", async () => {
 	const original = useRPGStore.getState();
 	const actor = { ...token, characterId: "scout-sheet" };

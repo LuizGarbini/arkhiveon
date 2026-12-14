@@ -6,10 +6,8 @@ import {
 	type ShaderMaterial,
 } from "three";
 import { expect, it, vi } from "vitest";
-import {
-	mountStudioAimMarkers,
-	type StudioAimStatus,
-} from "./studio-aim-markers";
+import { mountStudioAimMarkers } from "./studio-aim-markers";
+import type { StudioAimStatus } from "./studio-aim-status";
 
 function setup() {
 	const scene = new Scene();

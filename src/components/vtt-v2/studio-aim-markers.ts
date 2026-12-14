@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { StudioAimStatus } from "./studio-aim-status";
 
 const statusId = {
 	normal: 0,
@@ -6,9 +7,7 @@ const statusId = {
 	outside: 2,
 	blocked: 3,
 	unknown: 4,
-} as const;
-
-export type StudioAimStatus = keyof typeof statusId;
+} as const satisfies Record<StudioAimStatus, number>;
 
 function markerGeometry(capacity: number) {
 	const geometry = new THREE.InstancedBufferGeometry();

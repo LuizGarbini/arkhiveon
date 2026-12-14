@@ -1,5 +1,6 @@
 import { Button } from "@/components/ui/button";
 import type { WallPoint } from "@/lib/vtt/walls";
+import { aimStatusLabels } from "./studio-aim-status";
 import {
 	ENCOUNTER_ACTIONS,
 	ENCOUNTER_SPEED,
@@ -136,7 +137,7 @@ export function StudioEncounterPanel({
 							type="button"
 							variant={action === id ? "secondary" : "outline"}
 							size="touch"
-							className="h-auto min-h-11 whitespace-normal px-2 leading-tight"
+							className="h-auto min-h-[44px] whitespace-normal px-2 leading-tight"
 							aria-pressed={action === id}
 							disabled={busy || encounter.actionUsed}
 							onClick={() => onAction(action === id ? null : id)}
@@ -168,21 +169,14 @@ export function StudioEncounterPanel({
 							>
 								{candidates.map(({ id }) => {
 									const mark = aimMarkers?.get(id);
-									const label =
-										mark === "blocked"
-											? "Bloqueado"
-											: mark === "outside"
-												? "Fora do alcance"
-												: mark === "normal"
-													? "Em alcance"
-													: undefined;
+									const label = mark ? aimStatusLabels[mark] : undefined;
 									return (
 										<Button
 											key={id}
 											type="button"
 											size="touch"
 											variant={target?.tokenId === id ? "secondary" : "ghost"}
-											className="h-auto min-h-11 flex-wrap justify-between gap-1 whitespace-normal text-left"
+											className="h-auto min-h-[44px] flex-wrap justify-between gap-1 whitespace-normal text-left"
 											aria-label={name(id)}
 											aria-description={label}
 											aria-pressed={target?.tokenId === id}

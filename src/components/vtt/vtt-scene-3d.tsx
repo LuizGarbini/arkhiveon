@@ -234,7 +234,13 @@ export function VTTScene3D({
 	const pings = useVTTStore((state) => state.activePings);
 	const walls = useVTTStore((state) => state.walls);
 	const lightZones = useVTTStore((state) => state.lightZones);
-	const wallsReady = useVTTStore((state) => state.wallsStatus === "ready");
+	const wallsStatus = useVTTStore((state) => state.wallsStatus);
+	const wallsReady = wallsStatus === "ready";
+	const sightWarning = wallsReady
+		? undefined
+		: wallsStatus === "missing" || wallsStatus === "error"
+			? "Não foi possível conferir as paredes."
+			: "Aguardando paredes para conferir a mira.";
 	const diagonalRule = useVTTStore((state) => state.diagonalRule);
 	const tokens = useVTTStore((state) => state.tokens);
 	const linkedCharacterIds = useMemo(
@@ -440,6 +446,11 @@ export function VTTScene3D({
 			vision,
 			covered,
 		],
+	);
+	const system = useRPGStore(
+		(state) =>
+			state.campaigns?.find((campaign) => campaign.id === scene.campaignId)
+				?.system ?? "dnd5e",
 	);
 	const active = previewing
 		? undefined
@@ -699,6 +710,7 @@ export function VTTScene3D({
 		scene,
 		diagonalRule,
 		walls: wallsReady ? layout?.walls : undefined,
+		wallsStatus,
 		weaponId: activeAttack?.weaponId,
 	});
 	const aimTargetId = pickingTarget
@@ -708,17 +720,15 @@ export function VTTScene3D({
 		: activeAttack?.targetId;
 	const markedTarget = attackTargets.find(({ id }) => id === aimTargetId);
 	const attackAim =
-		markedTarget && active
+		wallsReady && markedTarget && active
 			? {
 					attackerId: active.id,
 					targetId: markedTarget.id,
-					obstructed:
-						wallsReady &&
-						(layout?.walls ?? []).some(
-							(wall) =>
-								blocksSight(wall) &&
-								wallBlocksRay(active.point, markedTarget.point, wall),
-						),
+					obstructed: (layout?.walls ?? []).some(
+						(wall) =>
+							blocksSight(wall) &&
+							wallBlocksRay(active.point, markedTarget.point, wall),
+					),
 				}
 			: undefined;
 	const feedbackAttacker =
@@ -1264,6 +1274,13 @@ export function VTTScene3D({
 		setMoveDraft(null);
 		setAttack(null);
 		setMessage("");
+	}
+
+	function frameOffscreenTarget(id: string) {
+		const target = attackTargets.find((token) => token.id === id);
+		const camera = cameraRef?.current;
+		if (active && target && camera && !camera.pointOnScreen(target.point))
+			camera.focusTokens(active.id, id);
 	}
 
 	function pickAttackTarget(id: string) {
@@ -2374,10 +2391,7 @@ export function VTTScene3D({
 							}
 							onWeapon={(weaponId) => setAttack({ ...activeAttack, weaponId })}
 							onPick={(id) => {
-								const target = attackTargets.find((token) => token.id === id);
-								const camera = cameraRef?.current;
-								if (target && camera && !camera.pointOnScreen(target.point))
-									camera.focusTokens(active.id, id);
+								frameOffscreenTarget(id);
 								pickAttackTarget(id);
 							}}
 							onBack={() => setAttack({ ...activeAttack, phase: "panel" })}
@@ -2488,6 +2502,11 @@ export function VTTScene3D({
 					{canAct && activeToken && (!touchMove || pickingTarget) && (
 						<div className={pickingTarget ? "hidden" : "contents"}>
 							<VTTBoardAttacks
+								manualSystem={
+									system === "dnd2024" || system === "dnd5e"
+										? system
+										: undefined
+								}
 								key={activeToken.id}
 								scene={scene}
 								token={activeToken}
@@ -2499,16 +2518,12 @@ export function VTTScene3D({
 									candidates: attackTargets,
 									targetDistance,
 									obstructed: attackAim?.obstructed,
+									sightWarning: markedTarget ? sightWarning : undefined,
 									onResolved: showAttackFeedback,
 									onFrameTarget: cameraRef
 										? (id) => cameraRef.current?.focusTokens(activeToken.id, id)
 										: undefined,
-									onReviewTarget: (id) => {
-										const camera = cameraRef?.current;
-										const target = attackTargets.find((item) => item.id === id);
-										if (camera && target && !camera.pointOnScreen(target.point))
-											camera.focusTokens(activeToken.id, id);
-									},
+									onReviewTarget: frameOffscreenTarget,
 									onOpenChange: (open) =>
 										setAttack((current) =>
 											open

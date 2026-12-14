@@ -27,10 +27,8 @@ import {
 } from "@/lib/vtt/studio-graphics";
 import type { LightLevel } from "@/lib/vtt/vision";
 import { doorIconCenter, isOpenable, type WallPoint } from "@/lib/vtt/walls";
-import {
-	mountStudioAimMarkers,
-	type StudioAimStatus,
-} from "./studio-aim-markers";
+import { mountStudioAimMarkers } from "./studio-aim-markers";
+import type { StudioAimStatus } from "./studio-aim-status";
 import { mountStudioArcaneCores } from "./studio-arcane-cores";
 import { mountStudioAreaImpact } from "./studio-area-impact";
 import { mountStudioAreas, type StudioArea } from "./studio-areas";
