@@ -770,3 +770,55 @@ it("o contorno da cripta segue o portão e o saldo da Batedora e dá lugar à mi
 			.tokens[0].point,
 	).toEqual(destination);
 });
+
+it("mantém o alvo ao avançar e só lança o Raio arcano depois da confirmação e do dado", async () => {
+	render(<StudioTable />);
+	await screen.findByRole("button", { name: "Avançar pelo portão" });
+	const click = (name: string) =>
+		fireEvent.click(screen.getByRole("button", { name }));
+	click("Iniciar encontro");
+	click("Raio arcano");
+	const targets = screen.getByRole("group", { name: "Alvos do ataque" });
+	expect(
+		within(targets).queryByRole("button", { name: "Batedora" }),
+	).toBeNull();
+	fireEvent.click(
+		within(targets).getByRole("button", { name: "Guardião da cripta" }),
+	);
+	expect(screen.queryByRole("button", { name: "Avançar 1 casa" })).toBeNull();
+	click("Abrir entrada 2");
+	expect(screen.getByText("Alvo fora do alcance.")).toBeTruthy();
+	click("Avançar 1 casa");
+	expect(
+		screen.getByText(/5 quadrados disponíveis · 1 ação disponível/),
+	).toBeTruthy();
+	expect(screen.getByText("Alvo em alcance.")).toBeTruthy();
+	const aim = () =>
+		JSON.parse(screen.getByLabelText("Mira no tabuleiro").textContent ?? "{}");
+	expect(aim().attackAim).toEqual({
+		attackerId: "scout",
+		targetId: "warden",
+		obstructed: false,
+	});
+	expect(aim().areas).toBeUndefined();
+	const feedback = screen.getByLabelText("Ataque resolvido no tabuleiro");
+	expect(feedback.textContent).toBe("");
+	click("Confirmar ação");
+	const settle = await screen.findByRole("button", { name: "Assentar o dado" });
+	expect(feedback.textContent).toBe("");
+	fireEvent.click(settle);
+	expect(JSON.parse(feedback.textContent ?? "")).toMatchObject({
+		attackerId: "scout",
+		targetId: "warden",
+		outcome: "critical",
+		projectile: "spell",
+	});
+	expect(
+		screen.getByText(/Raio arcano · 25 contra CA 13 · Crítico/),
+	).toBeTruthy();
+	const history = within(screen.getByLabelText("Resultados recentes"));
+	expect(history.getByText("Batedora · Raio arcano")).toBeTruthy();
+	expect(history.getByText("Batedora · Dano")).toBeTruthy();
+	expect(history.getByText("2d10")).toBeTruthy();
+	expect(screen.getByText("9/9 PV")).toBeTruthy();
+});

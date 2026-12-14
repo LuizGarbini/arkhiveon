@@ -16,7 +16,7 @@ export type StudioTarget = { point: WallPoint; tokenId?: string };
 export type StudioBoardCue = {
 	point: WallPoint;
 	radius: number;
-	kind: "preview" | "invalid" | "blade" | "flare";
+	kind: "preview" | "invalid" | StudioCombatAction;
 	key?: number;
 	footprint?: AreaFootprint;
 };
@@ -29,6 +29,7 @@ export function StudioEncounterPanel({
 	preview,
 	aimMarkers,
 	target,
+	approach,
 	onTarget,
 	onAction,
 	onConfirm,
@@ -42,6 +43,7 @@ export function StudioEncounterPanel({
 	aimMarkers?: ReturnType<typeof encounterAimMarkers>;
 	preview: ReturnType<typeof previewEncounterAction> | null;
 	target: StudioTarget | null;
+	approach: { cost: number; onMove: () => void } | null;
 	onTarget: (id: string) => void;
 	onAction: (action: StudioCombatAction | null) => void;
 	onConfirm: () => void;
@@ -52,6 +54,10 @@ export function StudioEncounterPanel({
 	const name = (id: string) =>
 		scene.tokens.find((token) => token.id === id)?.name ?? id;
 	const last = encounter.lastAction;
+	const opponent =
+		last && last.action !== "flare"
+			? encounter.actors.find((actor) => actor.id === last.targetIds[0])
+			: undefined;
 	const ended = encounter.outcome !== "active";
 	const playerTurn = !ended && current?.side === "party";
 	const candidates = encounter.actors.filter(
@@ -146,31 +152,39 @@ export function StudioEncounterPanel({
 						})}
 					</div>
 				) : (
-					last && (
-						<p className="text-xs text-muted-foreground">
-							{last.damage
-								.map(({ targetId, amount }) =>
-									amount
-										? `${name(targetId)} sofreu ${amount} de dano`
-										: `${name(targetId)} escapou do ataque`,
-								)
-								.join(" · ")}
-						</p>
+					last &&
+					opponent && (
+						<div className="space-y-1 text-xs tabular-nums">
+							<p className="font-medium">
+								{ENCOUNTER_ACTIONS[last.action].label} · {last.rolls[0].total}{" "}
+								contra CA {opponent.armorClass}
+								{last.rolls[0].values[0] === 20 && " · Crítico"}
+							</p>
+							<p className="text-muted-foreground">
+								{last.damage
+									.map(({ targetId, amount }) =>
+										amount
+											? `${name(targetId)} sofreu ${amount} de dano`
+											: `${name(targetId)} escapou do ataque`,
+									)
+									.join(" · ")}
+							</p>
+						</div>
 					)
 				)}
 			</div>
 			{playerTurn && (
 				<fieldset
 					aria-label="Ações de combate"
-					className="grid grid-cols-2 gap-2"
+					className="flex min-w-0 flex-wrap gap-1.5"
 				>
-					{(["blade", "flare"] as const).map((id) => (
+					{(["blade", "bolt", "flare"] as const).map((id) => (
 						<Button
 							key={id}
 							type="button"
 							variant={action === id ? "secondary" : "outline"}
 							size="touch"
-							className="h-auto min-h-[44px] whitespace-normal px-2 leading-tight"
+							className="h-auto min-h-[44px] flex-auto whitespace-normal px-2 leading-tight"
 							aria-pressed={action === id}
 							disabled={busy || encounter.actionUsed}
 							onClick={() => onAction(action === id ? null : id)}
@@ -179,10 +193,11 @@ export function StudioEncounterPanel({
 						</Button>
 					))}
 					{action && (
-						<div className="col-span-2 space-y-2">
+						<div className="min-w-0 basis-full space-y-2">
 							<p className="text-xs tabular-nums text-foreground">
 								Alcance de{" "}
 								{ENCOUNTER_ACTIONS[action].range.toLocaleString("pt-BR")} casas
+								{action === "bolt" && " · Ataque +5 · Dano 1d10"}
 								{action === "flare" &&
 									` · Raio de ${ENCOUNTER_ACTIONS.flare.radius.toLocaleString("pt-BR")} casas · Resistência CD ${ENCOUNTER_ACTIONS.flare.saveDC}`}
 							</p>
@@ -190,13 +205,13 @@ export function StudioEncounterPanel({
 								{preview?.reason ??
 									(target
 										? "Alvo em alcance."
-										: action === "blade"
+										: action !== "flare"
 											? "Escolha um inimigo."
 											: "Marque um ponto no mapa ou use um token como centro.")}
 							</p>
 							<fieldset
 								aria-label={
-									action === "blade" ? "Alvos do ataque" : "Centro da explosão"
+									action !== "flare" ? "Alvos do ataque" : "Centro da explosão"
 								}
 								className="grid gap-1"
 							>
@@ -240,16 +255,33 @@ export function StudioEncounterPanel({
 									)}
 								</div>
 							)}
-							{target && (
+							{approach ? (
 								<Button
 									type="button"
 									size="touch"
-									className="w-full"
-									onClick={onConfirm}
-									disabled={busy || !preview?.valid}
+									variant="secondary"
+									className="w-full h-auto min-h-[44px] whitespace-normal tabular-nums"
+									disabled={busy}
+									onClick={approach.onMove}
 								>
-									Confirmar ação
+									Avançar{" "}
+									{approach.cost.toLocaleString("pt-BR", {
+										maximumFractionDigits: 1,
+									})}{" "}
+									{approach.cost === 1 ? "casa" : "casas"}
 								</Button>
+							) : (
+								target && (
+									<Button
+										type="button"
+										size="touch"
+										className="w-full"
+										onClick={onConfirm}
+										disabled={busy || !preview?.valid}
+									>
+										Confirmar ação
+									</Button>
+								)
 							)}
 						</div>
 					)}

@@ -7,6 +7,7 @@ import {
 	advanceEncounter,
 	createEncounter,
 	encounterAimMarkers,
+	encounterAttackApproach,
 	encounterWalkRange,
 	moveEncounterActor,
 	previewEncounterAction,
@@ -62,6 +63,96 @@ it("inicia inimigos gerados com PV e CA próprios", () => {
 		dice(10),
 	);
 	expect(result.result?.damage).toEqual([{ targetId: "warden", amount: 0 }]);
+});
+
+describe("Raio arcano", () => {
+	it("verifica a linha de visão até o token e inclui a oitava casa no alcance", () => {
+		const state = createEncounter();
+		const scene = board();
+		const from = scene.tokens[0].point;
+		scene.tokens[1].point = { x: from.x + scene.cell * 8, y: from.y };
+		scene.tokens[2].point = { x: from.x + scene.cell * 9, y: from.y };
+		scene.walls = [
+			tableWall("norte", "wall", { x: 300, y: 100 }, { x: 300, y: 200 }),
+			tableWall("sul", "wall", { x: 300, y: 200 }, { x: 300, y: 300 }),
+		];
+		expect(encounterAimMarkers(state, scene, "bolt")).toEqual(
+			new Map([
+				["warden", "blocked"],
+				["acolyte", "outside"],
+			]),
+		);
+		expect(
+			resolveEncounterAction(state, scene, "bolt", from, "warden").state,
+		).toBe(state);
+		scene.walls = [];
+		expect(encounterAimMarkers(state, scene, "bolt")?.get("warden")).toBe(
+			"normal",
+		);
+		expect(
+			previewEncounterAction(state, scene, "bolt", from, "warden"),
+		).toMatchObject({
+			valid: true,
+			target: scene.tokens[1].point,
+			affected: ["warden"],
+			radius: 0,
+		});
+		expect(
+			previewEncounterAction(state, scene, "bolt", from, "acolyte").reason,
+		).toBe("Alvo fora do alcance.");
+	});
+
+	it("exige um aliado ativo e um inimigo vivo selecionado", () => {
+		const state = createEncounter();
+		const scene = board();
+		const point = scene.tokens[1].point;
+		state.actors[1].hp = 0;
+		for (const id of [undefined, "scout", "warden"]) {
+			expect(
+				previewEncounterAction(state, scene, "bolt", point, id).valid,
+			).toBe(false);
+		}
+		expect(encounterAimMarkers(state, scene, "bolt")).toEqual(
+			new Map([["acolyte", "normal"]]),
+		);
+		const enemyTurn = { ...state, turnId: "acolyte" };
+		expect(
+			previewEncounterAction(enemyTurn, scene, "bolt", point, "scout").valid,
+		).toBe(false);
+	});
+
+	it.each([
+		{ face: 7, amount: 0, formulas: ["d20+5"] },
+		{ face: 8, amount: 6, formulas: ["d20+5", "1d10"] },
+		{ face: 20, amount: 12, formulas: ["d20+5", "2d10"] },
+	])(
+		"consome a ação com $face no d20 e aplica $amount de dano só ao alvo",
+		({ face, amount, formulas }) => {
+			const scene = board();
+			const point = scene.tokens[1].point;
+			const rolled: string[] = [];
+			const { state, result } = resolveEncounterAction(
+				createEncounter(),
+				scene,
+				"bolt",
+				point,
+				"warden",
+				(formula) => {
+					rolled.push(formula);
+					return rollStudioDice(formula, (sides) => (sides === 20 ? face : 6));
+				},
+			);
+			expect(rolled).toEqual(formulas);
+			expect(result?.footprint).toBeUndefined();
+			expect(result?.damage).toEqual([{ targetId: "warden", amount }]);
+			expect(state.actors.map(({ hp }) => hp)).toEqual([30, 14 - amount, 9]);
+			expect(state.actionUsed).toBe(true);
+			expect(encounterAimMarkers(state, scene, "bolt")).toBeUndefined();
+			expect(
+				resolveEncounterAction(state, scene, "bolt", point, "warden").result,
+			).toBeNull();
+		},
+	);
 });
 
 describe("encontro da cripta", () => {
@@ -429,4 +520,38 @@ it("o ensaio 3D desconta o caminho real ao contornar um inimigo e preserva o rec
 	).toMatch(/ocupa/);
 	expect(encounterWalkRange(advanceEncounter(actor), scene)).toBeNull();
 	expect(encounterWalkRange({ ...actor, moved: 6 }, scene)).toBeNull();
+});
+
+it("propõe a menor caminhada legal sem gastar o movimento nem abrir portas", () => {
+	const scene = board();
+	scene.tokens[1].point = { x: 540, y: 200 };
+	// O acólito ocupa a casa em frente ao herói.
+	scene.tokens[2].point = { x: 240, y: 200 };
+	const state = createEncounter();
+	const approach = encounterAttackApproach(state, scene, "bolt", "warden");
+	expect(approach?.cost).toBeCloseTo(Math.SQRT2);
+	expect(approach?.path[0]).toEqual(scene.tokens[0].point);
+	expect(approach?.destination.x).toBe(240);
+	expect(approach?.destination.y).not.toBe(200);
+	expect(state.moved).toBe(0);
+	expect(state.actionUsed).toBe(false);
+	expect(encounterAttackApproach(state, scene, "bolt", "acolyte")).toBeNull();
+	expect(encounterAttackApproach(state, scene, "bolt", "scout")).toBeNull();
+	expect(encounterAttackApproach(state, scene, "blade", "warden")).toBeNull();
+	expect(
+		encounterAttackApproach({ ...state, moved: 5 }, scene, "bolt", "warden"),
+	).toBeNull();
+	expect(
+		encounterAttackApproach(
+			{ ...state, actionUsed: true },
+			scene,
+			"bolt",
+			"warden",
+		),
+	).toBeNull();
+	scene.walls = [
+		tableWall("gate", "door", { x: 300, y: 0 }, { x: 300, y: 640 }),
+	];
+	expect(encounterAttackApproach(state, scene, "bolt", "warden")).toBeNull();
+	expect(scene.walls[0].isOpen).toBeFalsy();
 });

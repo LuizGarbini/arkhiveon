@@ -309,7 +309,10 @@ function mountBoard(
 	const statuses = mountStudioTokenStatus();
 	const aimMarkers = mountStudioAimMarkers(scene, table.cell * scale);
 	const attackAim = mountStudioAttackAim(scene, table.cell * scale);
-	const projectile = mountStudioAttackProjectile(scene, table.cell * scale);
+	const projectile = mountStudioAttackProjectile(scene, table.cell * scale, {
+		width,
+		depth,
+	});
 	const turnLabel = mountStudioTurnLabel(host, scene);
 	const moveRange = mountStudioMoveRange(scene, project);
 	const movePreview = mountStudioMovePreview(
@@ -619,16 +622,17 @@ function mountBoard(
 		);
 	}
 
-	let pendingFall: StudioAttackFeedback | undefined;
+	let pendingDamage: StudioAttackFeedback | undefined;
 
-	function settleFall(time: number) {
-		if (!pendingFall) return;
-		const { targetId } = pendingFall;
-		pendingFall = undefined;
+	function settleDamage(time: number) {
+		if (!pendingDamage) return;
+		const { targetId } = pendingDamage;
+		pendingDamage = undefined;
 		const miniature = appearance.get(targetId);
-		if (!miniature || !current?.defeated?.includes(targetId)) return;
+		if (!miniature || !current) return;
 		const token = current.scene.tokens.find(({ id }) => id === targetId);
 		if (token) updateTokenVitals(token, miniature.group, false);
+		if (!current.defeated?.includes(targetId)) return;
 		miniatures.setProne(
 			miniature,
 			true,
@@ -663,7 +667,7 @@ function mountBoard(
 		time: number,
 	) {
 		if (feedback.outcome === "targeted") return;
-		if (pendingFall === feedback) settleFall(time);
+		if (pendingDamage === feedback) settleDamage(time);
 		playCombatAudio(feedback.outcome);
 		attackImpacts.strike(feedback.targetId, target, time, {
 			outcome: feedback.outcome,
@@ -713,6 +717,8 @@ function mountBoard(
 				Math.max(0, elapsed / duration),
 				target,
 				turnPointCovered,
+				(camera.top - camera.bottom) /
+					(camera.zoom * Math.max(1, host.clientHeight)),
 			);
 		}
 	}
@@ -805,6 +811,14 @@ function mountBoard(
 		renderer.shadowMap.needsUpdate = true;
 	}
 
+	function attackInProgress(feedback: StudioAttackFeedback) {
+		return (
+			pendingAttackImpact === feedback ||
+			flight?.feedback === feedback ||
+			(attackMotion?.feedback === feedback && !attackMotion.released)
+		);
+	}
+
 	function paintAttackFeedback() {
 		if (sharedTargetId) {
 			const marker = appearance.get(sharedTargetId)?.target;
@@ -821,12 +835,9 @@ function mountBoard(
 			label.style.visibility = "hidden";
 			return;
 		}
-		const attackInProgress =
-			pendingAttackImpact === feedback ||
-			flight?.feedback === feedback ||
-			(attackMotion?.feedback === feedback && !attackMotion.released);
-		label.style.visibility = attackInProgress ? "hidden" : "visible";
-		if (attackInProgress) return;
+		const inProgress = attackInProgress(feedback);
+		label.style.visibility = inProgress ? "hidden" : "visible";
+		if (inProgress) return;
 
 		attackLabelPoint.copy(token.position).project(camera);
 		const offscreen = !insideCamera(attackLabelPoint);
@@ -1117,14 +1128,14 @@ function mountBoard(
 					beginAttackMotion(feedback, time);
 			}
 			tickProjectile(time);
-			// Cancelar a apresentação do ataque ainda precisa mostrar a derrota aplicada.
+			// Ao interromper o ataque, revele os PV que já foram aplicados.
 			if (
-				pendingFall &&
-				pendingAttackImpact !== pendingFall &&
-				attackMotion?.feedback !== pendingFall &&
-				flight?.feedback !== pendingFall
+				pendingDamage &&
+				pendingAttackImpact !== pendingDamage &&
+				attackMotion?.feedback !== pendingDamage &&
+				flight?.feedback !== pendingDamage
 			)
-				settleFall(time);
+				settleDamage(time);
 			attackImpacts.tick(time);
 		}
 		paint();
@@ -1199,7 +1210,7 @@ function mountBoard(
 			stopAttackMotion();
 			flight = undefined;
 			projectile.hide();
-			settleFall(performance.now());
+			settleDamage(performance.now());
 			attackImpacts.tick(Infinity);
 			areaImpacts.tick(Infinity);
 			areaBurst.tick(Infinity);
@@ -1302,16 +1313,29 @@ function mountBoard(
 			feedback &&
 			feedback !== previous?.attackFeedback &&
 			animationTime - feedback.started < STUDIO_TOKEN_HIT_MS;
-		if (pendingFall && feedback !== pendingFall) settleFall(animationTime);
+		if (pendingDamage && feedback !== pendingDamage)
+			settleDamage(animationTime);
 		if (
 			!reducedMotion &&
 			visible &&
-			newAttack &&
-			feedback.outcome !== "targeted" &&
-			state.defeated?.includes(feedback.targetId) &&
-			!previous?.defeated?.includes(feedback.targetId)
-		)
-			pendingFall = feedback;
+			feedback &&
+			(newAttack || attackInProgress(feedback)) &&
+			(feedback.outcome === "hit" || feedback.outcome === "critical")
+		) {
+			// O primeiro quadro do impacto também revela os PV e, se for o caso, a queda.
+			const before = previous?.scene.tokens.find(
+				(token) => token.id === feedback.targetId,
+			)?.vitals;
+			const after = state.scene.tokens.find(
+				(token) => token.id === feedback.targetId,
+			)?.vitals;
+			if (
+				(state.defeated?.includes(feedback.targetId) &&
+					!previous?.defeated?.includes(feedback.targetId)) ||
+				(before && after && after.current < before.current)
+			)
+				pendingDamage = feedback;
+		}
 
 		if (
 			(previousFocus && !nextFocus) ||
@@ -1356,6 +1380,7 @@ function mountBoard(
 			}
 			windowLight?.setFogMask(fog?.maskTexture ?? null);
 			areaBurst.setFogMask(fog?.maskTexture ?? null);
+			projectile.setFogMask(fog?.maskTexture ?? null);
 		}
 		const nextTactical = state.cameraMode === "tactical";
 		const tacticalChanged = nextTactical !== tactical;
@@ -1454,7 +1479,8 @@ function mountBoard(
 				if (
 					visible &&
 					!openingSoundPlayed &&
-					prior?.kind === wall.kind &&
+					prior &&
+					prior.kind === wall.kind &&
 					Boolean(prior.isOpen) !== Boolean(wall.isOpen)
 				) {
 					const point = doorIconCenter(wall);
@@ -1568,7 +1594,7 @@ function mountBoard(
 					shadowChanged =
 						miniatures.setProne(
 							miniature,
-							(defeated && pendingFall?.targetId !== token.id) ||
+							(defeated && pendingDamage?.targetId !== token.id) ||
 								token.conditions?.includes("caido") === true,
 							portraits.get(token.id)?.sprite,
 							animationTime,
@@ -1598,7 +1624,8 @@ function mountBoard(
 				}
 				statuses.updateConditions(token.id, group, token.conditions);
 				if (destination.y > 0) statuses.ensureElevationGuide(token.id, group);
-				if (pendingFall?.targetId !== token.id) updateTokenVitals(token, group);
+				if (pendingDamage?.targetId !== token.id)
+					updateTokenVitals(token, group);
 			}
 		}
 		if (tokensChanged || tokenAppearanceChanged) {
@@ -1687,8 +1714,8 @@ function mountBoard(
 			if (framedAttack && cameraPan.active) pendingAttackImpact = feedback;
 			else {
 				beginAttackMotion(feedback, animationTime);
-				if (pendingFall === feedback && !attackMotion && !flight)
-					settleFall(animationTime);
+				if (pendingDamage === feedback && !attackMotion && !flight)
+					settleDamage(animationTime);
 			}
 		}
 

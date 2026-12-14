@@ -928,6 +928,7 @@ it.each([
 	"fog",
 	"reduced",
 	"spell",
+	"spell-fog",
 	"spell-toggle",
 ] as const)(
 	"mostra o trajeto de um ataque à distância antes do resultado (%s)",
@@ -942,7 +943,8 @@ it.each([
 				? motion
 				: { matches: false },
 		);
-		const spell = scenario === "spell" || scenario === "spell-toggle";
+		const spell = scenario.startsWith("spell");
+		const inFog = scenario === "fog" || scenario === "spell-fog";
 		vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(480);
 		vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(320);
 		const attacker = {
@@ -959,12 +961,11 @@ it.each([
 			scene: { ...scene, tokens: [attacker, target] },
 			cue: null,
 			selected: "",
-			fog:
-				scenario === "fog"
-					? { paths: [], exploration: false, visible: [], remembered: [] }
-					: undefined,
+			fog: inFog
+				? { paths: [], exploration: false, visible: [], remembered: [] }
+				: undefined,
 		};
-		if (scenario === "fog") fogCoverage.mockImplementation(({ x }) => x > 304);
+		if (inFog) fogCoverage.mockImplementation(({ x }) => x > 304);
 		const view = render(<StudioTable3D {...props} />);
 		view.rerender(
 			<StudioTable3D
@@ -992,7 +993,11 @@ it.each([
 			expect(
 				graphics.scene?.getObjectByName("studio-attack-projectile")?.visible,
 			).toBe(false);
-		const canAnimate = scenario !== "fog" && scenario !== "reduced";
+		const canAnimate = !inFog && scenario !== "reduced";
+		const filaments = graphics.scene?.getObjectByName("studio-spell-filaments");
+		const pool = graphics.scene?.getObjectByName("studio-spell-reflection");
+		expect(filaments?.visible).toBe(canAnimate && spell);
+		expect(pool?.visible).toBe(canAnimate && spell);
 		expect(bolt?.visible ?? false).toBe(canAnimate);
 		const launchX = bolt?.position.x ?? 0;
 		expect(graphics.scene?.getObjectByName("token-hit")).toBeUndefined();
@@ -1011,6 +1016,8 @@ it.each([
 				graphics.frame?.(started + 140);
 			});
 			expect(bolt?.visible).toBe(false);
+			expect(filaments?.visible).toBe(false);
+			expect(pool?.visible).toBe(false);
 			expect(
 				graphics.scene?.getObjectByName("studio-projectile-trail")?.visible,
 			).toBe(false);
@@ -1023,8 +1030,10 @@ it.each([
 
 		act(() => graphics.frame?.(started + (spell ? 355 : 272)));
 		expect(bolt?.visible ?? false).toBe(false);
+		expect(filaments?.visible).toBe(false);
+		expect(pool?.visible).toBe(false);
 		expect(Boolean(graphics.scene?.getObjectByName("token-hit"))).toBe(
-			scenario === "hit" || scenario === "miss" || spell,
+			scenario === "hit" || scenario === "miss" || (spell && !inFog),
 		);
 	},
 );
@@ -1329,3 +1338,82 @@ it("interrompe a aura da miniatura que saiu de visão durante o impacto e não a
 	act(() => graphics.frame?.(startedAt + 165));
 	expect(pulse()).toBeUndefined();
 });
+
+it.each(["junto", "durante", "interrompido", "reduzido"] as const)(
+	"revela o dano não letal no impacto ou ao interromper o voo (%s)",
+	(when) => {
+		const started = 1000;
+		vi.spyOn(performance, "now").mockReturnValue(started);
+		vi.stubGlobal("matchMedia", (query: string) => ({
+			matches:
+				when === "reduzido" && query === "(prefers-reduced-motion: reduce)",
+		}));
+		const canvas: { getContext(key: "2d"): CanvasRenderingContext2D | null } =
+			HTMLCanvasElement.prototype;
+		const text = vi.fn();
+		const bars = vi.fn();
+		vi.spyOn(canvas, "getContext").mockImplementation(function (
+			this: HTMLCanvasElement,
+		) {
+			if (this.width !== 128 && this.width !== 384) return null;
+			return {
+				canvas: this,
+				measureText: () => ({ width: 53 }),
+				fillText: text,
+				fillRect: bars,
+				beginPath: vi.fn(),
+				roundRect: vi.fn(),
+				clearRect: vi.fn(),
+				fill: vi.fn(),
+				stroke: vi.fn(),
+				save: vi.fn(),
+				restore: vi.fn(),
+				clip: vi.fn(),
+			} as unknown as CanvasRenderingContext2D;
+		});
+		vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(480);
+		vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(320);
+		const scout = { id: "scout", name: "Batedora", point: { x: 165, y: 160 } };
+		const guard = { id: "guard", name: "Guardião", point: { x: 305, y: 160 } };
+		const attack = {
+			attackerId: scout.id,
+			targetId: guard.id,
+			outcome: "hit",
+			projectile: "spell",
+			started,
+		} as const;
+		const props = (current: number) => ({
+			scene: {
+				...scene,
+				tokens: [
+					scout,
+					{ ...guard, vitals: { current, max: 20, temporary: 0 } },
+				],
+			},
+			cue: null,
+			selected: "",
+		});
+		const view = render(<StudioTable3D {...props(20)} />);
+		expect(bars).toHaveBeenCalledWith(4, 4, 120, 12);
+		view.rerender(
+			<StudioTable3D
+				{...props(when === "durante" ? 20 : 12)}
+				attackFeedback={attack}
+			/>,
+		);
+		act(() => graphics.frame?.(started + 82));
+		if (when === "durante")
+			view.rerender(<StudioTable3D {...props(12)} attackFeedback={attack} />);
+		act(() => graphics.frame?.(started + 130));
+		if (when !== "reduzido") {
+			expect(bars).not.toHaveBeenCalledWith(4, 4, 72, 12);
+			expect(text).not.toHaveBeenCalled();
+			if (when === "interrompido")
+				view.rerender(<StudioTable3D {...props(12)} />);
+			else act(() => graphics.frame?.(started + 355));
+		}
+		expect(bars).toHaveBeenCalledWith(4, 4, 72, 12);
+		expect(text).toHaveBeenCalledTimes(1);
+		expect(text.mock.calls[0][0]).toBe("−8");
+	},
+);

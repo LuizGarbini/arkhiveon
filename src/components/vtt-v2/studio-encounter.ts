@@ -20,6 +20,7 @@ import {
 export const ENCOUNTER_SPEED = 6;
 export const ENCOUNTER_ACTIONS = {
 	blade: { label: "Atacar", range: 1.5, radius: 0 },
+	bolt: { label: "Raio arcano", range: 8, radius: 0 },
 	flare: { label: "Explosão arcana", range: 8, radius: 2.5, saveDC: 12 },
 } as const;
 
@@ -183,7 +184,7 @@ function aimIssue(
 ): "outside" | "blocked" | undefined {
 	if (distance(from, target) > scene.cell * ENCOUNTER_ACTIONS[action].range)
 		return "outside";
-	if (action === "flare") {
+	if (action !== "blade") {
 		if (
 			walls.some((wall) => distanceToSegment(target, wall) < 1) ||
 			!arcanePathClear(from, target, walls)
@@ -239,22 +240,17 @@ export function previewEncounterAction(
 	if (state.outcome !== "active" || !actor)
 		return invalid("O encontro terminou.");
 	if (state.actionUsed) return invalid("A ação deste turno já foi usada.");
-	if (actor.side === "enemy" && action === "flare")
+	if (actor.side === "enemy" && action !== "blade")
 		return invalid("Este inimigo só pode atacar de perto.");
 
 	const from = scene.tokens.find(({ id }) => id === actor.id)?.point;
 	if (!from) return invalid("O personagem ativo está fora da cena.");
 
 	let target = point;
-	if (action === "blade") {
+	if (action !== "flare") {
 		const opponent = state.actors.find(({ id }) => id === targetId);
 		const token = scene.tokens.find(({ id }) => id === targetId);
-		if (
-			!opponent ||
-			!token ||
-			opponent.hp === 0 ||
-			opponent.side === actor.side
-		)
+		if (!opponent || !token || opponent.hp <= 0 || opponent.side === actor.side)
 			return invalid("Selecione um inimigo em combate.");
 		target = token.point;
 	}
@@ -266,7 +262,7 @@ export function previewEncounterAction(
 		return invalid("Uma parede ou porta fechada bloqueia o alvo.");
 
 	const affected =
-		action === "blade" && targetId
+		action !== "flare" && targetId !== undefined
 			? [targetId]
 			: scene.tokens
 					.filter(
@@ -327,7 +323,7 @@ export function resolveEncounterAction(
 		return result;
 	}
 	const damage: StudioCombatResult["damage"] = [];
-	if (action === "blade") {
+	if (action !== "flare") {
 		const opponent = state.actors.find(({ id }) => id === preview.affected[0]);
 		if (!opponent) return { state, reason: "Alvo fora da cena.", result: null };
 
@@ -336,7 +332,9 @@ export function resolveEncounterAction(
 		const hit =
 			face === 20 || (face !== 1 && attack.total >= opponent.armorClass);
 		let amount = 0;
-		if (hit) {
+		if (hit && action === "bolt") {
+			amount = rollAction(face === 20 ? "2d10" : "1d10").total;
+		} else if (hit) {
 			const dice = face === 20 ? "2d6" : "1d6";
 			amount = rollAction(
 				actor.side === "party" ? `${dice}+3` : `${dice}+1`,
@@ -527,6 +525,44 @@ export function moveEncounterActor(
 		reason: null,
 		path,
 	};
+}
+
+// Propõe apenas o deslocamento. O jogador ainda escolhe se quer atacar.
+export function encounterAttackApproach(
+	state: StudioEncounter,
+	scene: StudioTableScene,
+	action: Exclude<StudioCombatAction, "flare">,
+	targetId: string,
+) {
+	const actor = currentActor(state);
+	if (!actor || actor.side !== "party" || state.actionUsed) return null;
+	const from = scene.tokens.find((token) => token.id === actor.id)?.point;
+	const to = scene.tokens.find((token) => token.id === targetId)?.point;
+	if (
+		!from ||
+		!to ||
+		!state.actors.some(
+			(entry) =>
+				entry.id === targetId && entry.side === "enemy" && entry.hp > 0,
+		)
+	)
+		return null;
+	const walls = actionWalls(scene, action);
+	if (!aimIssue(scene, action, from, to, walls)) return null;
+	const range = encounterWalkRange(state, scene);
+	if (!range) return null;
+	let best: { path: WallPoint[]; cost: number; destination: WallPoint } | null =
+		null;
+	for (const point of range.centers) {
+		if (best && distance(from, point) / scene.cell >= best.cost) continue;
+		if (aimIssue(scene, action, point, to, walls)) continue;
+		const move = moveEncounterActor(state, scene, actor.id, point, range);
+		if (move.reason || !move.path?.length) continue;
+		const cost = move.state.moved - state.moved;
+		if (cost > 0 && (!best || cost < best.cost))
+			best = { path: move.path, cost, destination: point };
+	}
+	return best && { ...best, range, tokenId: actor.id };
 }
 
 function enemyApproach(

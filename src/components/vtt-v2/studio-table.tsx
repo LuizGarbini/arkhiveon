@@ -23,6 +23,7 @@ import {
 } from "react";
 import { Button } from "@/components/ui/button";
 import { VTTAmbienceControl } from "@/components/vtt/vtt-ambience";
+import { VTT_ATTACK_RESULT_MS } from "@/components/vtt/vtt-attack-result";
 import { VTTTokenFigureSelect } from "@/components/vtt/vtt-token-figure-select";
 import { AREA_IMPACT_COLOR } from "@/lib/vtt/area-impact";
 import { facingFromMove } from "@/lib/vtt/vision";
@@ -51,6 +52,7 @@ import {
 	createEncounter,
 	ENCOUNTER_ACTIONS,
 	encounterAimMarkers,
+	encounterAttackApproach,
 	encounterWalkRange,
 	moveEncounterActor,
 	previewEncounterAction,
@@ -218,7 +220,16 @@ export default function StudioTable({
 		range: NonNullable<typeof range>;
 		path: WallPoint[];
 	} | null>(null);
-	const route = range && hoverRoute?.range === range ? hoverRoute.path : null;
+	const approach = useMemo(
+		() =>
+			encounter && action && action !== "flare" && target?.tokenId && !animation
+				? encounterAttackApproach(encounter, scene, action, target.tokenId)
+				: null,
+		[encounter, scene, action, target, animation],
+	);
+	const route =
+		approach?.path ??
+		(range && hoverRoute?.range === range ? hoverRoute.path : null);
 	function previewMove(point: WallPoint | null) {
 		const path =
 			point &&
@@ -278,7 +289,11 @@ export default function StudioTable({
 		[encounter, action, scene, animation],
 	);
 	const attackAim: StudioAttackAim | undefined =
-		action === "blade" && encounter?.turnId && preview && target?.tokenId
+		action &&
+		action !== "flare" &&
+		encounter?.turnId &&
+		preview &&
+		target?.tokenId
 			? {
 					attackerId: encounter.turnId,
 					targetId: target.tokenId,
@@ -483,7 +498,11 @@ export default function StudioTable({
 		setNotice("");
 	}
 
-	function moveToken(id: string, point: WallPoint) {
+	function moveToken(
+		id: string,
+		point: WallPoint,
+		walkRange = view === "three" ? range : undefined,
+	) {
 		if (animation && (encounter || animation.afterReveal)) return;
 		const item = scene.tokens.find((entry) => entry.id === id);
 		if (!item) return;
@@ -493,13 +512,7 @@ export default function StudioTable({
 				setNotice("Use Resolver turno inimigo para avançar.");
 				return;
 			}
-			const move = moveEncounterActor(
-				encounter,
-				scene,
-				id,
-				point,
-				view === "three" ? range : undefined,
-			);
+			const move = moveEncounterActor(encounter, scene, id, point, walkRange);
 			if (move.reason) {
 				setNotice(move.reason);
 				return;
@@ -690,6 +703,11 @@ export default function StudioTable({
 		setImpact((current) =>
 			current?.key === cue.key ? current : { ...cue, started },
 		);
+		if (cue.attack) {
+			window.setTimeout(() => {
+				setImpact((current) => (current?.key === cue.key ? null : current));
+			}, VTT_ATTACK_RESULT_MS);
+		}
 	}, []);
 
 	const recordRolls = useCallback((result: Roll, additional: Roll[]) => {
@@ -810,22 +828,23 @@ export default function StudioTable({
 	function presentImpact(result: StudioCombatResult | null) {
 		chooseAction(null);
 		if (!result) return;
-		const blade = result.action === "blade" ? result.damage[0] : undefined;
+		const strike = result.action !== "flare" ? result.damage[0] : undefined;
 		const impact: ResolvedCue = {
 			point: result.target,
 			radius: result.radius,
 			footprint: result.footprint,
 			tokenIds: result.targetIds,
-			kind: result.action === "flare" ? "flare" : "blade",
+			kind: result.action,
 			key: ++impactId.current,
-			...(blade && {
+			...(strike && {
 				attack: {
 					attackerId: result.actorId,
-					targetId: blade.targetId,
+					targetId: strike.targetId,
+					...(result.action === "bolt" && { projectile: "spell" as const }),
 					outcome:
 						result.rolls[0]?.values[0] === 20
 							? "critical"
-							: blade.amount > 0
+							: strike.amount > 0
 								? "hit"
 								: "miss",
 				},
@@ -1327,7 +1346,6 @@ export default function StudioTable({
 									}
 									attackAim={attackAim}
 									attackFeedback={resolvedAttack}
-									showAttackResult={false}
 									areaTargetIds={areaTargetIds}
 									lights={scene.lights}
 									ambientLight={scene.ambientLight}
@@ -1401,6 +1419,17 @@ export default function StudioTable({
 								busy={Boolean(animation)}
 								preview={preview}
 								target={target}
+								approach={
+									approach && {
+										cost: approach.cost,
+										onMove: () =>
+											moveToken(
+												approach.tokenId,
+												approach.destination,
+												approach.range,
+											),
+									}
+								}
 								onTarget={chooseToken}
 								onAction={chooseAction}
 								onAdvance={nextCombatTurn}

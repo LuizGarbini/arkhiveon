@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { TableAttackProjectile } from "@/lib/vtt/roll-store";
 import type { StudioAttackFeedback } from "./studio-attack-aim";
+import { mountSpellFlight } from "./studio-spell-flight";
 
 function projectileGeometry() {
 	const parts: THREE.BufferGeometry[] = [];
@@ -55,7 +56,11 @@ function projectileGeometry() {
 	return geometry;
 }
 
-export function mountStudioAttackProjectile(scene: THREE.Scene, cell: number) {
+export function mountStudioAttackProjectile(
+	scene: THREE.Scene,
+	cell: number,
+	size?: { width: number; depth: number },
+) {
 	const arrowGeometry = projectileGeometry();
 	const arrowMaterial = new THREE.MeshStandardMaterial({
 		vertexColors: true,
@@ -70,43 +75,7 @@ export function mountStudioAttackProjectile(scene: THREE.Scene, cell: number) {
 	const arrowLength = cell * 0.68;
 	arrow.scale.setScalar(arrowLength);
 
-	const orb = new THREE.Group();
-	orb.name = "studio-spell-projectile";
-	orb.visible = false;
-	const energyGeometry = new THREE.IcosahedronGeometry(1, 1);
-	const energy = new THREE.MeshBasicMaterial({ toneMapped: false });
-	const halo = new THREE.ShaderMaterial({
-		transparent: true,
-		blending: THREE.AdditiveBlending,
-		depthWrite: false,
-		toneMapped: false,
-		uniforms: { tint: { value: new THREE.Color() } },
-		vertexShader: `
-			varying vec3 direction;
-			varying vec3 surfaceNormal;
-			void main() {
-				vec4 at = modelViewMatrix * vec4(position, 1.0);
-				direction = -at.xyz;
-				surfaceNormal = normalMatrix * normal;
-				gl_Position = projectionMatrix * at;
-			}
-		`,
-		fragmentShader: `
-			uniform vec3 tint;
-			varying vec3 direction;
-			varying vec3 surfaceNormal;
-			void main() {
-				float facing = max(0.0, dot(normalize(surfaceNormal), normalize(direction)));
-				gl_FragColor = vec4(tint, pow(facing, 2.6) * 0.48);
-				#include <colorspace_fragment>
-			}
-		`,
-	});
-	const heart = new THREE.Mesh(energyGeometry, energy);
-	const aura = new THREE.Mesh(energyGeometry, halo);
-	heart.scale.setScalar(0.48);
-	heart.raycast = aura.raycast = () => {};
-	orb.add(heart, aura);
+	const magic = mountSpellFlight(scene, cell, size);
 
 	const trailGeometry = new THREE.ConeGeometry(1, 1, 8);
 	const trailMaterial = new THREE.MeshBasicMaterial({
@@ -119,7 +88,7 @@ export function mountStudioAttackProjectile(scene: THREE.Scene, cell: number) {
 	trail.name = "studio-projectile-trail";
 	trail.visible = false;
 	trail.raycast = () => {};
-	scene.add(arrow, orb, trail);
+	scene.add(arrow, trail);
 
 	const origin = new THREE.Vector3();
 	const destination = new THREE.Vector3();
@@ -140,11 +109,12 @@ export function mountStudioAttackProjectile(scene: THREE.Scene, cell: number) {
 	}
 	function hide() {
 		arrow.visible = false;
-		orb.visible = false;
+		magic.hide();
 		trail.visible = false;
 	}
 
 	return {
+		setFogMask: magic.setFogMask,
 		launch(
 			attacker: THREE.Object3D,
 			target: THREE.Object3D,
@@ -178,13 +148,7 @@ export function mountStudioAttackProjectile(scene: THREE.Scene, cell: number) {
 			);
 			critical = outcome === "critical";
 			if (spell) {
-				energy.color.set(
-					critical ? "hsl(280, 100%, 89%)" : "hsl(196, 100%, 89%)",
-				);
-				halo.uniforms.tint.value.set(
-					critical ? "hsl(282, 90%, 62%)" : "hsl(202, 94%, 61%)",
-				);
-				trailMaterial.color.copy(halo.uniforms.tint.value);
+				magic.start(origin, height, critical);
 				return THREE.MathUtils.clamp(180 + (distance / cell) * 15, 200, 430);
 			}
 			trailMaterial.color.set(
@@ -196,6 +160,7 @@ export function mountStudioAttackProjectile(scene: THREE.Scene, cell: number) {
 			progress: number,
 			target: THREE.Object3D,
 			covered: (point: THREE.Vector3) => boolean,
+			pixel = 0,
 		) {
 			destination.copy(target.position).add(targetOffset);
 			pointAt(tip, progress);
@@ -212,12 +177,10 @@ export function mountStudioAttackProjectile(scene: THREE.Scene, cell: number) {
 			center.lerpVectors(tip, nock, 0.5);
 			const visible = !covered(tip) && !covered(nock) && !covered(center);
 			arrow.visible = !spell && visible;
-			orb.visible = spell && visible;
-			if (orb.visible) {
-				orb.position.copy(tip);
-				orb.rotation.set(progress * 5, progress * 8, progress * 3);
-				const pulse = 1 + Math.sin(progress * Math.PI * 7) * 0.075;
-				orb.scale.setScalar(cell * (critical ? 0.31 : 0.25) * pulse);
+			if (spell) {
+				if (visible) magic.paint(tip, destination, progress, pixel);
+				else magic.hide();
+				return;
 			}
 			if (arrow.visible) {
 				arrow.position.copy(tip);
@@ -225,7 +188,7 @@ export function mountStudioAttackProjectile(scene: THREE.Scene, cell: number) {
 				arrow.scale.set(arrowLength, tip.distanceTo(nock), arrowLength);
 			}
 
-			pointAt(tail, Math.max(0, progress - (spell ? 0.29 : 0.22)));
+			pointAt(tail, Math.max(0, progress - 0.22));
 			trail.position.lerpVectors(tail, tip, 0.5);
 			direction.subVectors(tip, tail);
 			const length = direction.length();
@@ -234,17 +197,14 @@ export function mountStudioAttackProjectile(scene: THREE.Scene, cell: number) {
 			if (!trail.visible) return;
 			trailMaterial.opacity = (critical ? 0.48 : 0.26) * (1 - progress * 0.56);
 			trail.quaternion.setFromUnitVectors(up, direction.normalize());
-			const radius = cell * (spell ? 0.071 : critical ? 0.048 : 0.028);
+			const radius = cell * (critical ? 0.048 : 0.028);
 			trail.scale.set(radius, length, radius);
 		},
 		hide,
 		dispose() {
 			arrow.removeFromParent();
 			trail.removeFromParent();
-			orb.removeFromParent();
-			energyGeometry.dispose();
-			energy.dispose();
-			halo.dispose();
+			magic.dispose();
 			arrowGeometry.dispose();
 			arrowMaterial.dispose();
 			trailGeometry.dispose();

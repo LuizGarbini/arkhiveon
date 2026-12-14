@@ -47,3 +47,82 @@ it("orienta a flecha pelo arco e recorta a flecha e o rastro pela névoa", () =>
 	control.dispose();
 	expect(scene.children).toHaveLength(0);
 });
+
+it("reutiliza o rastro e o reflexo ao longo do arco e respeita a máscara da mesa", () => {
+	const scene = new THREE.Scene();
+	const attacker = new THREE.Group();
+	const target = new THREE.Group();
+	target.position.set(8, 0, 0);
+	const control = mountStudioAttackProjectile(scene, 1, {
+		width: 14,
+		depth: 8,
+	});
+	const orb = scene.getObjectByName("studio-spell-projectile");
+	const wake = scene.getObjectByName("studio-spell-filaments");
+	const reflection = scene.getObjectByName("studio-spell-reflection");
+	const shell = orb?.children[0];
+	if (
+		!orb ||
+		!(shell instanceof THREE.Mesh) ||
+		!(wake instanceof THREE.Mesh) ||
+		!(reflection instanceof THREE.Mesh)
+	)
+		throw new Error("Efeito incompleto.");
+	const fog = new THREE.Texture();
+	const materials = [shell.material, wake.material, reflection.material];
+	const uniforms = wake.material.uniforms;
+	control.setFogMask(fog);
+	for (const material of materials) {
+		expect(material.uniforms.fogMask.value).toBe(fog);
+		expect(material.uniforms.clipFog.value).toBe(true);
+		expect(material.uniforms.boardSize.value.toArray()).toEqual([14, 8]);
+	}
+	const ribbons = wake.geometry;
+	const parts = [orb, wake, reflection];
+	const visible = () => parts.map((part) => part.visible);
+	const hidden = [false, false, false];
+	expect(visible()).toEqual(hidden);
+	control.launch(attacker, target, "hit", "spell");
+	control.paint(0.15, target, () => false, 0.03);
+	expect(visible()).toEqual([true, true, true]);
+	expect(uniforms.span.value).toBe(0.15);
+	expect(uniforms.pixel.value).toBe(0.03);
+	const launch = orb.position.clone();
+	const initialLight = uniforms.poolFade.value;
+	target.position.z = 1;
+	control.paint(0.5, target, () => false, 0.03);
+	expect(orb.position.y).toBeGreaterThan(launch.y);
+	expect(orb.position.x).toBeGreaterThan(launch.x);
+	expect(reflection.position.x).toBeCloseTo(orb.position.x);
+	expect(reflection.position.z).toBeCloseTo(0.5);
+	expect(uniforms.poolFade.value).toBeLessThan(initialLight);
+	expect(uniforms.destination.value.z).toBe(1);
+	expect(uniforms.span.value).toBeLessThan(0.5);
+	control.paint(0.6, target, () => true);
+	expect(visible()).toEqual(hidden);
+	control.setFogMask(null);
+	control.launch(attacker, target, "critical", "spell");
+	control.paint(0.7, target, () => false);
+	expect(wake.geometry).toBe(ribbons);
+	expect(uniforms.clipFog.value).toBe(false);
+	expect(uniforms.fogMask.value).toBeNull();
+	expect(uniforms.strength.value).toBeGreaterThan(1);
+	control.launch(attacker, target, "targeted");
+	control.paint(0.4, target, () => false);
+	expect(visible()).toEqual(hidden);
+	expect(scene.getObjectByName("studio-attack-projectile")?.visible).toBe(true);
+	const disposed: string[] = [];
+	for (const resource of [
+		...materials,
+		shell.geometry,
+		ribbons,
+		reflection.geometry,
+		fog,
+	])
+		resource.addEventListener("dispose", () => disposed.push(resource.uuid));
+	control.dispose();
+	expect(new Set(disposed).size).toBe(6);
+	expect(disposed).not.toContain(fog.uuid);
+	expect(scene.children).toHaveLength(0);
+	fog.dispose();
+});
