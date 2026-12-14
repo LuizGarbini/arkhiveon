@@ -1,6 +1,8 @@
 import { showToast } from "@/components/ui/toast";
 import { useRPGStore } from "@/lib/store";
 import { getSupabase } from "@/lib/supabase";
+import type { VTTToken } from "./types";
+import type { TokenVitals } from "./vital-feedback";
 
 /** Postgres `insufficient_privilege` — a RPC usa este código só para permissão. */
 const HP_PERMISSION_CODE = "42501";
@@ -136,6 +138,40 @@ export function selectLinkedSheetHpStamp(
 		stamp += `${id}:${health}:${selectSheetHealthMax(state, id) ?? ""}:${temp ?? ""};`;
 	}
 	return stamp;
+}
+
+/** A mesma fonte de PV alimenta as barras e os eventos visuais nas duas vistas. */
+export function getTokenVitals(
+	token: Pick<
+		VTTToken,
+		| "layer"
+		| "hasIndependentSheet"
+		| "characterId"
+		| "hpCurrent"
+		| "hpMax"
+		| "tempHp"
+	>,
+	stamp: string,
+): TokenVitals | undefined {
+	if (token.layer === "gm") return;
+	const linked = token.hasIndependentSheet
+		? undefined
+		: readLinkedSheetHp(stamp, token.characterId);
+	const hp = resolveTokenHp({
+		tokenHpCurrent: token.hpCurrent,
+		tokenHpMax: token.hpMax,
+		sheetHealth: linked?.health,
+		sheetHealthMax: linked?.healthMax,
+	});
+	if (!(hp.max > 0)) return;
+	return {
+		current: Math.max(0, hp.current),
+		max: hp.max,
+		temporary: Math.max(0, linked?.tempHealth ?? token.tempHp ?? 0),
+		...(hp.fromSheet
+			? { fromSheet: true as const, sheetId: token.characterId ?? undefined }
+			: {}),
+	};
 }
 
 export function resolveTokenHp(input: {

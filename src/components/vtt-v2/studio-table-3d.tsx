@@ -928,7 +928,7 @@ function mountBoard(
 					: undefined,
 			);
 			statuses.syncElevation();
-			vitals.layoutFeedback(camera);
+			vitals.layoutFeedback(camera, turnPointCovered);
 			turnLabel?.paint(
 				(camera.top - camera.bottom) /
 					(camera.zoom * Math.max(1, host.clientHeight)),

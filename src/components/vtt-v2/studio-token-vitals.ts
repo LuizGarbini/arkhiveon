@@ -1,13 +1,16 @@
 import * as THREE from "three";
+import {
+	feedbackDurationMs,
+	layoutVitalLabels,
+	type TokenVitals as StudioTokenVitals,
+	sameVitalsSource,
+	signedVitalAmount,
+	vitalChanges as studioVitalChanges,
+	type VitalChange,
+} from "@/lib/vtt/vital-feedback";
 import { mountStudioTokenAura } from "./studio-token-aura";
 import { mountStudioTokenHit } from "./studio-token-hit";
-
-export type StudioTokenVitals = {
-	current: number;
-	max: number;
-	temporary: number;
-	fromSheet?: true;
-};
+export { type StudioTokenVitals, studioVitalChanges };
 
 const impactColors = {
 	damage: "hsl(357, 91%, 65%)",
@@ -15,46 +18,6 @@ const impactColors = {
 	temporary: "hsl(182, 67%, 61%)",
 };
 const impactDurationMs = 180;
-const feedbackDurationMs = 1250;
-const feedbackGap = 0.015;
-
-type VitalChange = {
-	kind: keyof typeof impactColors;
-	amount: number;
-	temporary?: boolean;
-};
-
-export function studioVitalChanges(
-	previous: StudioTokenVitals | undefined,
-	next: StudioTokenVitals | undefined,
-): VitalChange[] {
-	if (!previous || !next || !sameVitalsSource(previous, next)) return [];
-	const health = next.current - previous.current;
-	const temporary = next.temporary - previous.temporary;
-	if (health < 0 && temporary < 0)
-		return [{ kind: "damage", amount: health + temporary }];
-	const changes: VitalChange[] = [];
-	if (health !== 0)
-		changes.push({ kind: health < 0 ? "damage" : "heal", amount: health });
-	if (temporary !== 0)
-		changes.push({
-			kind: temporary < 0 ? "damage" : "temporary",
-			amount: temporary,
-			temporary: true,
-		});
-	return changes;
-}
-
-function sameVitalsSource(
-	previous: StudioTokenVitals,
-	next: StudioTokenVitals,
-) {
-	return previous.max === next.max && previous.fromSheet === next.fromSheet;
-}
-
-const numberFormat = new Intl.NumberFormat("pt-BR", {
-	maximumFractionDigits: 2,
-});
 
 function createFeedback(group: THREE.Group) {
 	const canvas = document.createElement("canvas");
@@ -76,7 +39,8 @@ function createFeedback(group: THREE.Group) {
 	sprite.scale.set(1.9, (1.9 * canvas.height) / canvas.width, 1);
 	sprite.center.set(0.5, 0);
 	group.add(sprite);
-	return { sprite, context, texture };
+	sprite.frustumCulled = false;
+	return { sprite, context, texture, paintedWidth: canvas.width };
 }
 
 function paintFeedback(
@@ -93,7 +57,7 @@ function paintFeedback(
 	context.textBaseline = "middle";
 	const cell = (width - 12) / changes.length;
 	for (const [index, change] of changes.entries()) {
-		const signed = `${change.amount > 0 ? "+" : "−"}${numberFormat.format(Math.abs(change.amount))}`;
+		const signed = signedVitalAmount(change.amount);
 		const x = 6 + cell * (index + 0.5);
 		context.font = "700 56px system-ui, sans-serif";
 		const boxWidth = Math.min(
@@ -103,6 +67,7 @@ function paintFeedback(
 				change.temporary ? 112 : 0,
 			),
 		);
+		feedback.paintedWidth = changes.length === 1 ? boxWidth : width;
 		context.beginPath();
 		context.roundRect(
 			x - boxWidth / 2,
@@ -224,7 +189,7 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 			const previous = entries.get(id);
 			if (
 				previous &&
-				(previous.feedback?.sprite.visible || pulsing.has(id)) &&
+				(activeFeedback.has(id) || pulsing.has(id)) &&
 				canShowFeedback?.() === false
 			)
 				hideFeedback(id, previous);
@@ -282,7 +247,7 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 				paintFeedback(feedback, changes, getComputedStyle(host));
 				feedback.sprite.position.y = reducedMotion ? 1.62 : 1.42;
 				feedback.sprite.visible = true;
-				feedback.sprite.center.y = 0;
+				feedback.sprite.center.set(0.5, 0);
 				activeFeedback.add(id);
 				clearTimeout(entry.timer);
 				entry.timer = setTimeout(() => {
@@ -325,72 +290,83 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 					0,
 					1,
 				);
-				if (entry.feedback?.sprite.visible)
+				if (entry.feedback && activeFeedback.has(id))
 					entry.feedback.sprite.position.y =
 						1.42 + 0.2 * THREE.MathUtils.smoothstep(progress, 0, 1);
 				if (progress === 1) pulsing.delete(id);
 			}
 		},
-		layoutFeedback(camera: THREE.OrthographicCamera) {
-			if (activeFeedback.size < 2) {
-				for (const id of activeFeedback) {
-					const sprite = entries.get(id)?.feedback?.sprite;
-					if (sprite) sprite.center.y = 0;
-				}
-				return;
-			}
-
+		layoutFeedback(
+			camera: THREE.OrthographicCamera,
+			covered?: (point: THREE.Vector3) => boolean,
+		) {
+			if (!activeFeedback.size) return;
 			camera.updateMatrixWorld();
-			const scaleX = (2 * camera.zoom) / (camera.right - camera.left);
-			const scaleY = (2 * camera.zoom) / (camera.top - camera.bottom);
+			const span = (camera.top - camera.bottom) / camera.zoom;
+			const height = host.clientHeight || span * 64;
+			const width =
+				host.clientWidth ||
+				((camera.right - camera.left) * height) / (camera.zoom * span);
+			const pixelsPerUnit = height / span;
 			const labels = [];
 			for (const id of activeFeedback) {
-				const sprite = entries.get(id)?.feedback?.sprite;
-				if (!sprite?.visible || !sprite.parent?.visible) continue;
-				sprite.center.y = 0;
-				sprite.getWorldPosition(anchor).project(camera);
-				if (
-					Math.abs(anchor.x) > 1 ||
-					Math.abs(anchor.y) > 1 ||
-					Math.abs(anchor.z) > 1
-				)
+				const entry = entries.get(id);
+				const feedback = entry?.feedback;
+				if (!entry || !feedback) continue;
+				const { sprite, paintedWidth, context } = feedback;
+				const parent = sprite.parent;
+				if (!parent?.visible || covered?.(parent.getWorldPosition(anchor))) {
+					hideFeedback(id, entry);
 					continue;
+				}
+				parent.getWorldPosition(anchor).project(camera);
+				sprite.visible =
+					Math.abs(anchor.x) <= 1 &&
+					Math.abs(anchor.y) <= 1 &&
+					Math.abs(anchor.z) <= 1;
+				if (!sprite.visible) continue;
 
-				sprite.getWorldScale(size);
-				const halfWidth = (size.x * scaleX) / 2;
+				parent.getWorldScale(size);
+				const { width: texWidth, height: texHeight } = context.canvas;
+				// O tamanho aparente independe da escala da miniatura e do zoom.
+				const labelHeight = THREE.MathUtils.clamp(
+					((1.9 * texHeight) / texWidth) * size.y * pixelsPerUnit,
+					32,
+					42,
+				);
+				const spriteWidth = (labelHeight * texWidth) / texHeight;
+				sprite.scale.set(
+					spriteWidth / (pixelsPerUnit * size.x),
+					labelHeight / (pixelsPerUnit * size.y),
+					1,
+				);
+				sprite.getWorldPosition(anchor).project(camera);
 				labels.push({
 					sprite,
-					bottom: anchor.y,
-					height: size.y * scaleY,
-					left: anchor.x - halfWidth,
-					right: anchor.x + halfWidth,
+					spriteWidth,
+					x: ((1 + anchor.x) * width) / 2,
+					bottom: ((1 - anchor.y) * height) / 2,
+					height: labelHeight,
+					width: (paintedWidth * labelHeight) / texHeight,
 				});
 			}
-			// Empilha de baixo para cima e mantém cada número ligado à sua miniatura.
-			labels.sort((a, b) => a.bottom - b.bottom || a.left - b.left);
-			const placed: {
-				left: number;
-				right: number;
-				bottom: number;
-				top: number;
-			}[] = [];
-			for (const label of labels) {
-				const { bottom, height, left, right } = label;
-				let row = bottom;
-				for (const other of placed) {
-					if (
-						left >= other.right ||
-						right <= other.left ||
-						row >= other.top + feedbackGap ||
-						row + height + feedbackGap <= other.bottom
-					)
-						continue;
-					const lifted = other.top + feedbackGap;
-					if (lifted + height <= 1) row = lifted;
-				}
-				label.sprite.center.y = (bottom - row) / height;
-				placed.push({ left, right, bottom: row, top: row + height });
-				placed.sort((a, b) => a.bottom - b.bottom);
+			for (const { label, left, top } of layoutVitalLabels(
+				labels,
+				width,
+				height,
+			)) {
+				const {
+					sprite,
+					x,
+					bottom,
+					width: painted,
+					height,
+					spriteWidth,
+				} = label;
+				sprite.center.set(
+					0.5 + (x - left - painted / 2) / spriteWidth,
+					(top - (bottom - height)) / height,
+				);
 			}
 		},
 		get animating() {

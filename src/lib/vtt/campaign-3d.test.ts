@@ -284,7 +284,7 @@ describe("vista 3D da campanha", () => {
 			"sheet:11:20;",
 		);
 		expect(result.map(({ vitals }) => vitals)).toEqual([
-			{ current: 11, max: 20, temporary: 4, fromSheet: true },
+			{ current: 11, max: 20, temporary: 4, fromSheet: true, sheetId: "sheet" },
 			{ current: 0, max: 12, temporary: 0 },
 			undefined,
 		]);

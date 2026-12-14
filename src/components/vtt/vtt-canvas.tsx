@@ -20,8 +20,7 @@ import { areaWave } from "@/lib/vtt/area-impact";
 import { playPingAudio } from "@/lib/vtt/audio";
 import { cameraAt, cameraCenteredOn } from "@/lib/vtt/camera-pull";
 import {
-	readLinkedSheetHp,
-	resolveTokenHp,
+	getTokenVitals,
 	selectLinkedSheetHpStamp,
 } from "@/lib/vtt/character-hp";
 import { currentTurnRingTokenId, useCombatStore } from "@/lib/vtt/combat-store";
@@ -237,6 +236,7 @@ import {
 	parseVisionStamp,
 	selectLinkedVisionStamp,
 } from "@/lib/vtt/vision-sheet";
+import type { TokenVitals } from "@/lib/vtt/vital-feedback";
 import {
 	clearLabels,
 	drawDoors,
@@ -278,6 +278,7 @@ import {
 	type VTTWall,
 	type WallPoint,
 } from "@/lib/vtt/walls";
+import { mountPlanVitalFeedback } from "./plan-vital-feedback";
 import {
 	type PasteTokens,
 	useVTTTokenClipboard,
@@ -592,6 +593,10 @@ export function VTTCanvas({
 	const areaTargetsLayerRef = useRef<Graphics | null>(null);
 	const areaImpactLayerRef = useRef<Graphics | null>(null);
 	const attackLabelRef = useRef<HTMLDivElement>(null);
+	const vitalLayerRef = useRef<HTMLDivElement>(null);
+	const vitality = useRef<ReturnType<typeof mountPlanVitalFeedback> | null>(
+		null,
+	);
 	const templateLabelsRef = useRef<Container | null>(null);
 	const moveTrailLayerRef = useRef<Graphics | null>(null);
 	const moveTrailLabelsRef = useRef<Container | null>(null);
@@ -1189,6 +1194,20 @@ export function VTTCanvas({
 			// 60FPS pose. The pointer owns a dragged token. A remote target eases.
 			// Anything else sits on x/y. Rebuilding the sprite here is what made
 			// the token jump back and forth.
+			if (vitalLayerRef.current) {
+				vitality.current = mountPlanVitalFeedback(vitalLayerRef.current, () => {
+					const state = useVTTStore.getState();
+					return {
+						scene: sceneRef.current,
+						state,
+						screen: app.screen,
+						sprites: tokenDisplayObjectsRef.current,
+						visionReady: sceneVisionReady(state),
+						sees: (p) =>
+							isSeenByAny(p, visionListRef.current, wallsRef.current),
+					};
+				});
+			}
 			tickerCallback = () => {
 				const state = useVTTStore.getState();
 				let moved = false;
@@ -1241,6 +1260,7 @@ export function VTTCanvas({
 					}
 				}
 				if (moved) paintAurasRef.current();
+				vitality.current?.paint();
 			};
 
 			app.ticker.add(tickerCallback);
@@ -1279,6 +1299,8 @@ export function VTTCanvas({
 
 		return () => {
 			isMounted = false;
+			vitality.current?.dispose();
+			vitality.current = null;
 			stopPingLoop?.();
 			stopPingLoop = null;
 			stopRemoteCursors?.();
@@ -1628,6 +1650,7 @@ export function VTTCanvas({
 			window.matchMedia?.("(max-width: 639px), (pointer: coarse)").matches ===
 				true;
 
+		const nextVitals = new Map<string, TokenVitals>();
 		for (const token of liveTokens) {
 			// Security filter: GM layer tokens are NEVER added to player view
 			if (token.layer === "gm" && !isGM) continue;
@@ -1810,16 +1833,11 @@ export function VTTCanvas({
 				tokenContainer.addChild(gmText);
 			}
 
-			// HP Bar (Above token / status ring). Ficha ligada: PV vem do carimbo da ficha, não de hp_*.
-			const linkedHp = readLinkedSheetHp(linkedSheetHp, token.characterId);
-			const hp = resolveTokenHp({
-				tokenHpCurrent: token.hpCurrent,
-				tokenHpMax: token.hpMax,
-				sheetHealth: linkedHp?.health,
-				sheetHealthMax: linkedHp?.healthMax,
-			});
-			if (hp.max > 0 && !isGMLayer) {
-				const currentHp = Math.max(0, hp.current);
+			const hp = getTokenVitals(token, linkedSheetHp);
+			if (hp) {
+				if (token.layer === "token" && token.sceneId === scene.id)
+					nextVitals.set(token.id, hp);
+				const currentHp = hp.current;
 				const maxHp = Math.max(1, hp.max);
 				const hpRatio = Math.max(0, Math.min(1, currentHp / maxHp));
 
@@ -1844,18 +1862,13 @@ export function VTTCanvas({
 					hpBar.fill({ color: hpFill });
 				}
 
-				const tokenTempHp = token.tempHp ?? 0;
-				if (tokenTempHp > 0) {
-					const tempRatio = Math.min(1, tokenTempHp / maxHp);
-					const currentWidth = Math.max(0, barWidth * hpRatio);
+				if (hp.temporary > 0) {
+					const tempRatio = Math.min(1, hp.temporary / maxHp);
 					hpBar.roundRect(
-						-barWidth / 2 + currentWidth,
+						-barWidth / 2,
 						barY,
-						Math.max(
-							2 * tokenScale,
-							Math.min(barWidth - currentWidth, barWidth * tempRatio),
-						),
-						barHeight,
+						Math.max(2 * tokenScale, barWidth * tempRatio),
+						barHeight * 0.4,
 						barCorner,
 					);
 					hpBar.fill({ color: 0x22d3ee });
@@ -2111,6 +2124,7 @@ export function VTTCanvas({
 				tokensLayer.addChild(tokenContainer);
 			}
 		}
+		vitality.current?.sync(scene.id, isGM, nextVitals);
 		// Containers novos: o anel antigo ficou no container descartado.
 		// A alça acabou de ser desenhada em px de tela; o zoom atual ainda não
 		// passou por este rebuild, então a escala/posição/hit entram aqui.
@@ -4771,6 +4785,12 @@ export function VTTCanvas({
 				/>
 			)}
 
+			<div
+				ref={vitalLayerRef}
+				aria-hidden="true"
+				data-vtt-vitals=""
+				className="pointer-events-none absolute inset-0 z-20 overflow-hidden"
+			/>
 			{attackFeedback && (
 				<VTTAttackResult
 					key={attackFeedback.started}

@@ -3,7 +3,7 @@ import type {
 	StudioToken,
 } from "@/components/vtt-v2/studio-table-model";
 import { convertDistance, METERS_PER_SQUARE } from "@/core/rules/units";
-import { readLinkedSheetHp, resolveTokenHp } from "./character-hp";
+import { getTokenVitals } from "./character-hp";
 import { MAX_TOKEN_ROUTE_POINTS } from "./drag-broadcast";
 import { snapToGrid } from "./grid-math";
 import {
@@ -114,24 +114,7 @@ export function campaign3DTokens(
 					token.controlledBy.length > 0),
 		)
 		.map((token) => {
-			const linked = token.hasIndependentSheet
-				? undefined
-				: readLinkedSheetHp(linkedSheetHp, token.characterId);
-			const hp = resolveTokenHp({
-				tokenHpCurrent: token.hpCurrent,
-				tokenHpMax: token.hpMax,
-				sheetHealth: linked?.health,
-				sheetHealthMax: linked?.healthMax,
-			});
-			const vitals =
-				hp.max > 0 && token.layer !== "gm"
-					? {
-							current: Math.max(0, hp.current),
-							max: hp.max,
-							temporary: Math.max(0, linked?.tempHealth ?? token.tempHp ?? 0),
-							...(hp.fromSheet ? { fromSheet: true as const } : {}),
-						}
-					: undefined;
+			const vitals = getTokenVitals(token, linkedSheetHp);
 			return {
 				id: token.id,
 				name: token.name,

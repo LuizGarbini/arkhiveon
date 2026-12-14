@@ -91,7 +91,12 @@ describe("resposta visual dos PV", () => {
 			} as unknown as CanvasRenderingContext2D;
 		});
 		const paint = vi.fn();
-		const vitals = mountStudioTokenVitals(document.createElement("div"), paint);
+		const host = document.createElement("div");
+		Object.defineProperties(host, {
+			clientWidth: { value: 390 },
+			clientHeight: { value: 390 },
+		});
+		const vitals = mountStudioTokenVitals(host, paint);
 		const token = new Group();
 		const body = new Object3D();
 		body.name = "token-body";
@@ -123,6 +128,30 @@ describe("resposta visual dos PV", () => {
 		vitals.layoutFeedback(camera);
 		expect(nearbyLabel.center.y).toBe(0);
 		vitals.remove("neighbor");
+		if (!(feedback instanceof Sprite)) throw new Error("Marcador ausente");
+		for (const zoom of [0.2, 1, 4]) {
+			camera.zoom = zoom;
+			camera.updateProjectionMatrix();
+			token.position.set(3.99 / zoom, 3.99 / zoom, 0);
+			vitals.layoutFeedback(camera);
+			const pixelsPerUnit = (390 * zoom) / 8;
+			const h = feedback.scale.y * pixelsPerUnit;
+			expect(h).toBeGreaterThanOrEqual(31.99);
+			expect(h).toBeLessThanOrEqual(42.01);
+			const anchor = feedback.getWorldPosition(new Vector3()).project(camera);
+			const top = (1 - anchor.y) * 195 + (feedback.center.y - 1) * h;
+			const centerX =
+				(1 + anchor.x) * 195 +
+				(0.5 - feedback.center.x) * feedback.scale.x * pixelsPerUnit;
+			expect(top).toBeCloseTo(5);
+			expect(centerX + (79 * h) / 224).toBeCloseTo(385);
+		}
+		token.position.x = 6;
+		vitals.layoutFeedback(camera);
+		expect(feedback.visible).toBe(false);
+		token.position.set(0, 0, 0);
+		vitals.layoutFeedback(camera);
+		expect(feedback.visible).toBe(true);
 
 		expect(vitals.animating).toBe(false);
 		expect(vitals.impactAnimating).toBe(false);
@@ -161,6 +190,10 @@ describe("resposta visual dos PV", () => {
 
 		vitals.update("hero", token, { ...full, current: 12 }, false);
 		expect(vitals.impactAnimating).toBe(true);
+		vitals.layoutFeedback(camera, () => true);
+		vitals.layoutFeedback(camera, () => false);
+		expect(feedback.visible).toBe(false);
+		expect(vitals.impactAnimating).toBe(false);
 		vitals.update("hero", token, { ...full, current: 10 }, false, () => false);
 		expect(vitals.impactAnimating).toBe(false);
 		expect(feedback?.visible).toBe(false);

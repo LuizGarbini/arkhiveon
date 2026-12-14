@@ -55,6 +55,12 @@ describe("token appearance", () => {
 	});
 
 	it("changes when the drawing changes", () => {
+		expect(tokenAppearanceKey(token({ tempHp: 4 }))).not.toBe(
+			tokenAppearanceKey(token()),
+		);
+		expect(tokenAppearanceKey(token({ hasIndependentSheet: true }))).not.toBe(
+			tokenAppearanceKey(token()),
+		);
 		expect(tokenAppearanceKey(token({ name: "Outro" }))).not.toBe(
 			tokenAppearanceKey(token()),
 		);

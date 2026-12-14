@@ -9,6 +9,7 @@ import type { Character } from "@/lib/store/types";
 import {
 	characterSheetOwnsHp,
 	commitCharacterHp,
+	getTokenVitals,
 	readLinkedSheetHp,
 	resolveTokenHp,
 	saveLinkedCharacterHp,
@@ -374,4 +375,29 @@ describe("saveLinkedCharacterHp", () => {
 		);
 		expect(useRPGStore.getState().characters[0]?.health).toBe(33);
 	});
+});
+
+it("usa os PV temporários da ficha, inclusive zero, e preserva os de um clone independente", () => {
+	const token = {
+		characterId: "lyra",
+		layer: "token" as const,
+		hpCurrent: 9,
+		hpMax: 12,
+		tempHp: 7,
+	};
+	const hp = "lyra:15:19:0;";
+	expect(getTokenVitals(token, hp)).toEqual({
+		current: 15,
+		max: 19,
+		temporary: 0,
+		fromSheet: true,
+		sheetId: "lyra",
+	});
+	expect(getTokenVitals(token, "lyra:17:19:5;")?.temporary).toBe(5);
+	expect(getTokenVitals({ ...token, hasIndependentSheet: true }, hp)).toEqual({
+		current: 9,
+		max: 12,
+		temporary: 7,
+	});
+	expect(getTokenVitals({ ...token, layer: "gm" }, hp)).toBeUndefined();
 });
