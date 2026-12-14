@@ -1,5 +1,13 @@
 // @vitest-environment jsdom
-import { Group, Object3D, OrthographicCamera, Sprite } from "three";
+import {
+	Group,
+	Mesh,
+	Object3D,
+	OrthographicCamera,
+	Raycaster,
+	Sprite,
+	Vector3,
+} from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AREA_IMPACT_MS } from "@/lib/vtt/area-impact";
 import { mountStudioTokenAura } from "./studio-token-aura";
@@ -250,4 +258,75 @@ it("só exibe a aura quando a onda chega e cancela a espera se o alvo some", () 
 	aura.tick(1100);
 	expect(pawn.children).toHaveLength(0);
 	aura.dispose();
+});
+
+it("distingue turno, alvo e área pela forma e mantém os marcadores fora da seleção", () => {
+	vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+	const models = mountStudioTokenMiniatures(document.createElement("div"));
+	const first = models.create("a", "mystic");
+	const next = models.create("b", "scout");
+	let previousRadius = 0.378;
+	for (const [key, sectors] of [
+		["selected", 1],
+		["turn", 1],
+		["target", 4],
+		["area", 16],
+	] as const) {
+		const mesh = first[key];
+		expect(mesh.geometry).toBe(next[key].geometry);
+		const vertices = mesh.geometry.getAttribute("position");
+		const radii = Array.from({ length: vertices.count }, (_, i) =>
+			Math.hypot(vertices.getX(i), vertices.getZ(i)),
+		);
+		expect(Math.min(...radii)).toBeGreaterThan(previousRadius);
+		previousRadius = Math.max(...radii);
+		const radius = (previousRadius + Math.min(...radii)) / 2;
+		const ray = new Raycaster(new Vector3(0, 1, 0), new Vector3(0, -1, 0));
+		const probe = new Mesh(mesh.geometry, mesh.material);
+		const covered = Array.from({ length: 256 }, (_, i) => {
+			const angle = ((i + 0.5) * Math.PI * 2) / 256;
+			ray.ray.origin.set(radius * Math.cos(angle), 1, radius * Math.sin(angle));
+			expect(ray.intersectObject(mesh)).toHaveLength(0);
+			return ray.intersectObject(probe).length > 0;
+		});
+		if (sectors === 1) expect(covered.every(Boolean)).toBe(true);
+		else
+			expect(
+				covered.filter((hit, i) => hit && !covered[(i + 255) % 256]),
+			).toHaveLength(sectors);
+	}
+	models.dispose();
+});
+
+it("mantém o corpo caído sobre a própria base ao girar, mudar de figura e levantar", () => {
+	vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+	const models = mountStudioTokenMiniatures(document.createElement("div"));
+	const token = models.create("fall", "guard");
+	models.setProne(token, true, undefined, 0, false);
+	for (const figure of ["guard", "mystic", "traveler", "scout"] as const) {
+		models.setFigure(token, figure);
+		for (const facing of [0, 90, 218]) {
+			models.setFacing(token, facing);
+			token.group.updateMatrixWorld(true);
+			const vertex = new Vector3();
+			let lowest = Infinity;
+			let radius = 0;
+			const count = token.body.geometry.getAttribute("position").count;
+			for (let i = 0; i < count; i++) {
+				token.body
+					.getVertexPosition(i, vertex)
+					.applyMatrix4(token.body.matrixWorld);
+				radius = Math.max(radius, Math.hypot(vertex.x, vertex.z));
+				lowest = Math.min(lowest, vertex.y);
+			}
+			expect(radius).toBeLessThanOrEqual(0.32);
+			expect(lowest).toBeCloseTo(0.172, 2);
+		}
+	}
+	models.setProne(token, false, undefined, 0, true);
+	models.tick(180);
+	expect(token.bones[0].position.toArray()).toEqual([0, 0, 0]);
+	expect(token.bones[0].scale.toArray()).toEqual([1, 1, 1]);
+	expect(token.body.rotation.z).toBeCloseTo(0);
+	models.dispose();
 });

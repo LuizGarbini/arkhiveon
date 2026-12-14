@@ -564,6 +564,7 @@ export function mountCryptEnvironment(
 	}
 	wallBatch = laySlabs(wallBlocks, true);
 
+	const pillars: THREE.Group[] = [];
 	const footprints: { item: THREE.Group; width: number; depth: number }[] = [];
 
 	for (const [column, row] of [
@@ -573,6 +574,7 @@ export function mountCryptEnvironment(
 		[19, 11],
 	]) {
 		const pillar = feature(column, row);
+		pillars.push(pillar);
 		footprints.push({ item: pillar, width: 1.94, depth: 1.94 });
 		for (const [size, y, h] of [
 			[0.88, 0.09, 0.16],
@@ -1102,7 +1104,23 @@ export function mountCryptEnvironment(
 	altar.add(accent);
 
 	updateWalls(table.walls);
-	resources.push(batchCryptFixtures(environment, fixtures));
+	const furniture = batchCryptFixtures(environment, fixtures, pillars);
+	resources.push(furniture);
+	for (const pillar of pillars) {
+		cutawayWalls.push({
+			kind: "pillar",
+			center: pillar.position.clone(),
+			angle: 0,
+			// A câmera acompanha o centro da peça. Reserve a meia-largura
+			// do pedestal ao redor do pilar para também liberar a seleção.
+			width: 1.68 * cellSize,
+			depth: 1.68 * cellSize,
+			height: 2.01 * cellSize,
+			applyHeight(factor) {
+				furniture.setPillarHeight(pillar, factor);
+			},
+		});
+	}
 	// Sombra de contato logo acima da laje mais alta, abaixo da luz das tochas.
 	const shadow = studioContactShadow("furniture");
 	const contacts = new THREE.InstancedMesh(

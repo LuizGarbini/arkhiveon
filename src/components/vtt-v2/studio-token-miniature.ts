@@ -7,6 +7,8 @@ import {
 import { studioTurnGlow } from "./studio-turn-label";
 
 const proneDuration = 180;
+const baseTop = 0.172;
+const bodyHeight = 0.159;
 
 function solidProfile(points: readonly (readonly [number, number])[]) {
 	return new THREE.LatheGeometry(
@@ -15,8 +17,28 @@ function solidProfile(points: readonly (readonly [number, number])[]) {
 	);
 }
 
-function lightBand(inner: number, outer: number) {
-	return new THREE.RingGeometry(inner, outer, 40).rotateX(-Math.PI / 2);
+// Mira em quatro arcos e área tracejada se distinguem do turno contínuo
+// mesmo sem cor. Todos os setores de cada marcador usam um único desenho.
+function lightBand(inner: number, outer: number, sectors = 1, coverage = 1) {
+	const positions: number[] = [];
+	const indices: number[] = [];
+	const pitch = (Math.PI * 2) / sectors;
+	const steps = Math.ceil(64 / sectors);
+	for (let i = 0; i < sectors; i++) {
+		const center = i * pitch;
+		for (let j = 0; j <= steps; j++) {
+			const angle = center + (j / steps - 0.5) * pitch * coverage;
+			const x = Math.cos(angle),
+				z = -Math.sin(angle);
+			const start = positions.length / 3;
+			positions.push(inner * x, 0, inner * z, outer * x, 0, outer * z);
+			if (j > 0)
+				indices.push(start - 2, start - 1, start, start, start - 1, start + 1);
+		}
+	}
+	return new THREE.BufferGeometry()
+		.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3))
+		.setIndex(indices);
 }
 
 function boardAccent(host: HTMLElement) {
@@ -48,8 +70,8 @@ export function mountStudioTokenMiniatures(host: HTMLElement) {
 		[0.29, 0.113],
 		[0.302, 0.124],
 		[0.299, 0.146],
-		[0.268, 0.172],
-		[0, 0.172],
+		[0.268, baseTop],
+		[0, baseTop],
 	]);
 	const vertices = baseGeometry.getAttribute("position");
 	const iron = new THREE.Color("hsl(222, 16%, 26%)");
@@ -77,9 +99,9 @@ export function mountStudioTokenMiniatures(host: HTMLElement) {
 		metalness: 0.06,
 	});
 	const selectionGeometry = lightBand(0.388, 0.427);
-	const turnGeometry = lightBand(0.444, 0.476);
-	const targetGeometry = lightBand(0.503, 0.541);
-	const areaGeometry = lightBand(0.556, 0.584);
+	const turnGeometry = lightBand(0.444, 0.481);
+	const targetGeometry = lightBand(0.502, 0.55, 4, 0.59);
+	const areaGeometry = lightBand(0.57, 0.605, 16, 0.6);
 	const selectionMaterial = new THREE.MeshBasicMaterial({
 		color: boardAccent(host),
 		depthWrite: false,
@@ -103,7 +125,7 @@ export function mountStudioTokenMiniatures(host: HTMLElement) {
 	});
 
 	function ring(
-		geometry: THREE.RingGeometry,
+		geometry: THREE.BufferGeometry,
 		material: THREE.MeshBasicMaterial,
 	) {
 		const mesh = new THREE.Mesh(geometry, material);
@@ -125,11 +147,16 @@ export function mountStudioTokenMiniatures(host: HTMLElement) {
 	const skeletons = new Set<THREE.Skeleton>();
 
 	function fitFigureBounds(body: THREE.SkinnedMesh) {
+		if (!body.geometry.boundingBox) body.geometry.computeBoundingBox();
 		if (!body.geometry.boundingSphere) body.geometry.computeBoundingSphere();
 		const restBounds = body.geometry.boundingSphere;
 		if (!restBounds) return;
 		body.boundingSphere = restBounds.clone();
 		body.boundingSphere.radius += 0.2;
+		// Inclui a pose deitada no volume usado para visibilidade e cliques.
+		body.boundingSphere.union(
+			new THREE.Sphere(new THREE.Vector3(-0.18, 0, 0), 0.39),
+		);
 	}
 
 	function create(id: string, figure: TokenFigure = "traveler") {
@@ -153,7 +180,7 @@ export function mountStudioTokenMiniatures(host: HTMLElement) {
 		skeletons.add(skeleton);
 		fitFigureBounds(body);
 		body.name = "token-body";
-		body.position.y = 0.159;
+		body.position.y = bodyHeight;
 		body.rotation.y = -0.23;
 		body.castShadow = body.receiveShadow = true;
 		const selected = ring(selectionGeometry, selectionMaterial);
@@ -179,7 +206,32 @@ export function mountStudioTokenMiniatures(host: HTMLElement) {
 	type Miniature = ReturnType<typeof create>;
 	const moving = new Set<Miniature>();
 	function applyPose(token: Miniature) {
-		token.body.rotation.z = -token.prone * Math.PI * 0.46;
+		const root = token.bones[0];
+		const angle = (token.prone * Math.PI) / 2;
+		token.body.rotation.z = -angle;
+		const box = token.body.geometry.boundingBox;
+		if (!box || token.prone === 0) {
+			root.position.set(0, 0, 0);
+			root.scale.setScalar(1);
+		} else {
+			// Deitada, a extensão da figura no tabuleiro vem da altura e
+			// profundidade do traje. Gire o esqueleto sobre o centro da base,
+			// sem deslocar o token ou disputar o recuo do impacto no corpo.
+			const { min, max } = box;
+			const diagonal = Math.hypot(max.y - min.y, max.z - min.z);
+			const fit = Math.min(1, 0.61 / diagonal);
+			const roll = Math.sin(angle);
+			const size = THREE.MathUtils.lerp(1, fit, roll);
+			const center = -(min.y + max.y) * 0.5 * size * roll;
+			const lift = (max.x * size * roll + baseTop - bodyHeight) * roll;
+			const cos = Math.cos(angle);
+			root.scale.setScalar(size);
+			root.position.set(
+				center * cos - lift * roll,
+				center * roll + lift * cos,
+				-(min.z + max.z) * 0.5 * size * roll,
+			);
+		}
 		if (token.portrait) {
 			token.portrait.center.y = 0.5 + token.prone * 0.3;
 			token.portrait.material.rotation = -token.prone * Math.PI * 0.16;
@@ -281,6 +333,7 @@ export function mountStudioTokenMiniatures(host: HTMLElement) {
 			token.body.geometry = geometry;
 			token.figure = figure;
 			fitFigureBounds(token.body);
+			applyPose(token);
 			return true;
 		},
 		setFacing(token: Miniature, degrees: number | undefined) {

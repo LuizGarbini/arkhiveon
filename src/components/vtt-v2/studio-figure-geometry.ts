@@ -14,11 +14,48 @@ export const STUDIO_FIGURE_JOINTS = [
 ] as const;
 
 const palettes = {
-	traveler: ["hsl(225, 24%, 32%)", "hsl(224, 19%, 19%)", "hsl(30, 30%, 38%)"],
-	scout: ["hsl(164, 36%, 32%)", "hsl(166, 28%, 20%)", "hsl(24, 62%, 44%)"],
-	guard: ["hsl(215, 18%, 45%)", "hsl(218, 19%, 24%)", "hsl(11, 58%, 38%)"],
-	mystic: ["hsl(276, 31%, 35%)", "hsl(278, 25%, 22%)", "hsl(169, 58%, 56%)"],
+	traveler: ["hsl(219, 43%, 45%)", "hsl(224, 19%, 19%)", "hsl(31, 68%, 57%)"],
+	scout: ["hsl(157, 45%, 39%)", "hsl(166, 28%, 20%)", "hsl(24, 70%, 53%)"],
+	guard: ["hsl(215, 18%, 45%)", "hsl(218, 19%, 24%)", "hsl(6, 68%, 47%)"],
+	mystic: ["hsl(276, 40%, 45%)", "hsl(278, 25%, 22%)", "hsl(169, 58%, 56%)"],
 } satisfies Record<TokenFigure, readonly [string, string, string]>;
+
+// O perfil varia ao redor do corpo para que as dobras tenham volume
+// também quando a câmera está diretamente sobre o tabuleiro.
+function vestment(figure: TokenFigure) {
+	const robe = figure === "mystic",
+		mantle = figure === "traveler";
+	const segments = 32;
+	const shape = new THREE.CylinderGeometry(1, 1, 1, segments, 4, true);
+	const positions = shape.getAttribute("position");
+	for (let i = 0; i < positions.count; i++) {
+		const x = positions.getX(i),
+			z = positions.getZ(i);
+		const t = 0.5 - positions.getY(i);
+		const angle = Math.atan2(x, z);
+		const pleat =
+			1 + t * (Math.cos(angle * 8) * 0.075 + Math.cos(angle * 4) * 0.025);
+		const radius = robe
+			? 0.103 + 0.092 * t
+			: mantle
+				? 0.105 + 0.127 * Math.sqrt(t)
+				: 0.092 + 0.09 * t;
+		const hem = robe
+			? 0.042
+			: mantle
+				? 0.345 + 0.064 * Math.abs(x)
+				: 0.29 - 0.074 * x + 0.05 * z;
+		const y = THREE.MathUtils.lerp(robe ? 0.312 : 0.565, hem, t);
+		positions.setXYZ(
+			i,
+			x * radius * pleat,
+			y,
+			z * radius * 0.83 * pleat - 0.018 * t,
+		);
+	}
+	shape.computeVertexNormals();
+	return shape;
+}
 
 export function createStudioFigureGeometry(figure: TokenFigure) {
 	const [cloth, folds, accent] = palettes[figure];
@@ -27,6 +64,8 @@ export function createStudioFigureGeometry(figure: TokenFigure) {
 	const leather = "hsl(25, 32%, 22%)";
 	const face = "hsl(26, 32%, 57%)";
 	const parts: THREE.BufferGeometry[] = [];
+	const bright = "hsl(46, 63%, 76%)";
+	const shadow = "hsl(221, 24%, 10%)";
 
 	function part(
 		geometry: THREE.BufferGeometry,
@@ -40,6 +79,7 @@ export function createStudioFigureGeometry(figure: TokenFigure) {
 		geometry.rotateX(rotation[0]).rotateY(rotation[1]).rotateZ(rotation[2]);
 		geometry.translate(...position);
 		const vertices = geometry.getAttribute("position");
+		const normals = geometry.getAttribute("normal");
 		const color = new THREE.Color(tint);
 		const colors = new Float32Array(vertices.count * 3);
 		const joints = new Uint16Array(vertices.count * 4);
@@ -50,7 +90,9 @@ export function createStudioFigureGeometry(figure: TokenFigure) {
 				1.04,
 				THREE.MathUtils.clamp(vertices.getY(i) / 0.78, 0, 1),
 			);
-			colors.set([color.r * shade, color.g * shade, color.b * shade], i * 3);
+			const edge = Math.max(0, normals.getY(i));
+			const light = shade * (1 + edge * 0.32);
+			colors.set([color.r * light, color.g * light, color.b * light], i * 3);
 			joints[i * 4] = joint;
 			weights[i * 4] = 1;
 		}
@@ -77,7 +119,7 @@ export function createStudioFigureGeometry(figure: TokenFigure) {
 		joint?: number,
 	) =>
 		part(
-			new THREE.SphereGeometry(1, 10, 7),
+			new THREE.SphereGeometry(1, 9, 6),
 			tint,
 			position,
 			scale,
@@ -102,6 +144,40 @@ export function createStudioFigureGeometry(figure: TokenFigure) {
 			joint,
 		);
 
+	const gem = (
+		color: string,
+		x: number,
+		y: number,
+		z: number,
+		r: number,
+		joint = 0,
+	) => {
+		part(
+			new THREE.OctahedronGeometry(1),
+			color,
+			[x, y, z],
+			[r, r * 1.36, r * 0.7],
+			[0, Math.PI / 4, 0],
+			joint,
+		);
+	};
+	const band = (
+		color: string,
+		position: Point,
+		width: number,
+		height: number,
+		depth: number,
+		joint = 0,
+	) => {
+		part(
+			new THREE.CylinderGeometry(0.96, 1, 1, 12, 1, true),
+			color,
+			position,
+			[width, height, depth],
+			undefined,
+			joint,
+		);
+	};
 	for (const side of [-1, 1]) {
 		const leg = side < 0 ? 1 : 2;
 		const robed = figure === "mystic";
@@ -122,6 +198,14 @@ export function createStudioFigureGeometry(figure: TokenFigure) {
 				undefined,
 				leg,
 			);
+			band(
+				figure === "guard" ? brass : leather,
+				[side * 0.071, 0.11, 0],
+				0.069,
+				0.027,
+				0.072,
+				leg,
+			);
 			if (figure === "guard")
 				oval(
 					steel,
@@ -132,25 +216,24 @@ export function createStudioFigureGeometry(figure: TokenFigure) {
 				);
 		}
 	}
-	if (figure === "mystic") {
-		cylinder(cloth, [0, 0.181, -0.01], [0.181, 0.29, 0.142], 0.56);
-		cylinder(accent, [0, 0.054, -0.01], [0.183, 0.014, 0.145], 0.97);
-	} else if (figure !== "guard") {
-		cylinder(folds, [0, 0.326, -0.044], [0.185, 0.41, 0.15], 0.67, Math.PI, [
-			0,
-			Math.PI / 2,
-			0,
-		]);
+	if (figure !== "guard") {
+		const fabric = vestment(figure);
+		part(fabric, cloth, [0, 0, 0], [1, 1, 1]);
+	} else {
+		cylinder(folds, [0, 0.286, 0.003], [0.154, 0.081, 0.126], 0.8);
+		band(brass, [0, 0.259, 0.003], 0.157, 0.014, 0.128);
+		box(accent, [0, 0.234, 0.124], [0.094, 0.162, 0.013]);
+		gem(bright, 0, 0.201, 0.135, 0.018);
 	}
 	cylinder(cloth, [0, 0.397, 0.005], [0.116, 0.235, 0.102], 1.36);
-	cylinder(leather, [0, 0.32, 0.008], [0.122, 0.038, 0.105], 0.96);
-	box(brass, [0.018, 0.32, 0.115], [0.038, 0.032, 0.019]);
+	cylinder(leather, [0, 0.32, 0.008], [0.135, 0.038, 0.118], 0.96);
+	box(brass, [0, 0.32, 0.13], [0.038, 0.032, 0.019]);
 	for (const side of [-1, 1]) {
 		const arm = side < 0 ? 3 : 4;
 		oval(
 			figure === "guard" ? steel : cloth,
 			[side * 0.143, 0.467, 0.015],
-			[0.069, 0.066, 0.066],
+			figure === "guard" ? [0.095, 0.079, 0.098] : [0.069, 0.066, 0.066],
 			undefined,
 			arm,
 		);
@@ -159,6 +242,18 @@ export function createStudioFigureGeometry(figure: TokenFigure) {
 			[side * 0.163, 0.377, 0.051],
 			[0.047, 0.1, 0.054],
 			[0.36, 0, side * 0.2],
+			arm,
+		);
+		if (figure === "guard") {
+			band(brass, [side * 0.147, 0.455, 0.015], 0.098, 0.018, 0.101, arm);
+			band(folds, [side * 0.147, 0.431, 0.015], 0.091, 0.029, 0.095, arm);
+		}
+		band(
+			figure === "guard" ? steel : brass,
+			[side * 0.166, 0.376, 0.06],
+			0.05,
+			0.026,
+			0.057,
 			arm,
 		);
 		oval(
@@ -174,7 +269,21 @@ export function createStudioFigureGeometry(figure: TokenFigure) {
 		oval(steel, [0, 0.621, 0.008], [0.103, 0.128, 0.092]);
 		box(folds, [0, 0.626, 0.086], [0.137, 0.027, 0.033]);
 		box(steel, [0, 0.614, 0.112], [0.019, 0.063, 0.026]);
-		box(accent, [0, 0.734, -0.026], [0.037, 0.048, 0.09]);
+		band(brass, [0, 0.66, 0.007], 0.105, 0.015, 0.097);
+		band(folds, [0, 0.553, 0.004], 0.102, 0.027, 0.094);
+		cylinder(steel, [0, 0.46, 0], [0.139, 0.11, 0.122], 1.18);
+		band(brass, [0, 0.419, 0.003], 0.147, 0.018, 0.129);
+		box(accent, [0, 0.466, 0.138], [0.063, 0.109, 0.015]);
+		gem(bright, 0, 0.47, 0.15, 0.022);
+		oval(brass, [0, 0.713, 0.002], [0.036, 0.055, 0.083]);
+		oval(accent, [0, 0.767, -0.034], [0.035, 0.046, 0.129], [0.13, 0, 0]);
+		oval(accent, [0, 0.724, -0.14], [0.03, 0.085, 0.044], [-0.48, 0, 0]);
+		oval(
+			"hsl(10, 74%, 61%)",
+			[0, 0.794, -0.038],
+			[0.019, 0.024, 0.112],
+			[0.16, 0, 0],
+		);
 		const profile = new THREE.Shape();
 		profile.moveTo(-0.112, 0.11);
 		profile.lineTo(0.112, 0.11);
@@ -219,10 +328,37 @@ export function createStudioFigureGeometry(figure: TokenFigure) {
 		oval(folds, [0, 0.623, -0.014], [0.104, 0.129, 0.098]);
 		oval(leather, [0, 0.612, 0.061], [0.071, 0.076, 0.045]);
 		oval(face, [0, 0.612, 0.093], [0.055, 0.057, 0.028]);
-		oval(cloth, [0, 0.687, 0.02], [0.097, 0.058, 0.093], [-0.33, 0, 0]);
+		if (figure === "scout")
+			oval(cloth, [0, 0.687, 0.02], [0.097, 0.058, 0.093], [-0.33, 0, 0]);
 		oval(accent, [0, 0.543, 0.047], [0.112, 0.029, 0.081]);
+		for (const side of [-1, 1]) {
+			box(
+				shadow,
+				[0.026 * side, 0.62, 0.118],
+				[0.017, 0.012, 0.006],
+				[0, side * 0.27, 0],
+			);
+			box(
+				leather,
+				[0.026 * side, 0.637, 0.116],
+				[0.032, 0.009, 0.006],
+				[0, side * 0.27, side * 0.09],
+			);
+		}
+		gem(brass, 0, 0.505, 0.146, 0.032);
+		gem(accent, 0, 0.506, 0.163, 0.017);
 	}
 	if (figure === "scout") {
+		oval(folds, [0, 0.58, 0.101], [0.071, 0.033, 0.032]);
+		oval(cloth, [0.026, 0.72, -0.079], [0.07, 0.056, 0.119], [-0.48, -0.23, 0]);
+		oval(
+			accent,
+			[0.076, 0.731, -0.132],
+			[0.017, 0.096, 0.044],
+			[0.74, -0.18, -0.48],
+		);
+		box(leather, [0.003, 0.419, 0.15], [0.029, 0.269, 0.017], [0.15, 0, -0.77]);
+		box(brass, [0.06, 0.48, 0.166], [0.046, 0.026, 0.02], [0, 0, -0.77]);
 		const bow = new THREE.CatmullRomCurve3([
 			new THREE.Vector3(-0.213, 0.165, 0.114),
 			new THREE.Vector3(-0.239, 0.234, 0.181),
@@ -249,6 +385,33 @@ export function createStudioFigureGeometry(figure: TokenFigure) {
 		);
 		box(brass, [0.129, 0.565, -0.088], [0.047, 0.076, 0.017], [0, 0, -0.29]);
 	} else if (figure === "mystic") {
+		// O capuz curva para trás só no topo para manter o diadema contínuo.
+		const hood = new THREE.CylinderGeometry(0.025, 1, 1, 16, 4);
+		const hoodVertices = hood.getAttribute("position");
+		for (let i = 0; i < hoodVertices.count; i++) {
+			const height = hoodVertices.getY(i) + 0.5;
+			hoodVertices.setZ(i, hoodVertices.getZ(i) - 0.94 * height * height);
+		}
+		hood.computeVertexNormals();
+		part(hood, cloth, [0, 0.754, -0.006], [0.12, 0.158, 0.117]);
+		band(brass, [0, 0.681, -0.005], 0.126, 0.024, 0.124);
+		gem(accent, 0, 0.678, 0.123, 0.026);
+		band(accent, [0, 0.074, -0.017], 0.205, 0.021, 0.17);
+		for (const side of [-1, 1]) {
+			box(
+				brass,
+				[side * 0.051, 0.194, 0.121],
+				[0.012, 0.268, 0.014],
+				[-0.18, 0, side * 0.109],
+			);
+			box(
+				accent,
+				[side * 0.033, 0.411, 0.133],
+				[0.014, 0.162, 0.013],
+				[0.1, 0, -side * 0.17],
+			);
+		}
+		gem(bright, 0, 0.193, 0.141, 0.032);
 		cylinder(
 			leather,
 			[-0.205, 0.369, 0.096],
@@ -275,15 +438,53 @@ export function createStudioFigureGeometry(figure: TokenFigure) {
 			[0, 0.25, 0.1],
 			3,
 		);
-		box(
-			brass,
-			[0.154, 0.348, 0.128],
-			[0.099, 0.117, 0.036],
-			[-0.25, 0.24, -0.2],
-			4,
-		);
+		const angle: Point = [-0.25, 0.24, -0.2];
+		box(bright, [0.154, 0.348, 0.128], [0.108, 0.135, 0.031], angle, 4);
+		box(brass, [0.159, 0.351, 0.146], [0.121, 0.144, 0.014], angle, 4);
+		box(folds, [0.161, 0.353, 0.154], [0.097, 0.119, 0.012], angle, 4);
+		gem(accent, 0.165, 0.355, 0.164, 0.021, 4);
 	} else if (figure === "traveler") {
-		oval(leather, [0, 0.389, -0.105], [0.116, 0.112, 0.053]);
+		cylinder(
+			folds,
+			[0, 0.68, -0.004],
+			[0.205, 0.026, 0.177],
+			0.97,
+			Math.PI * 2,
+			[-0.07, 0, 0.12],
+		);
+		cylinder(
+			cloth,
+			[0, 0.736, -0.003],
+			[0.12, 0.106, 0.112],
+			0.65,
+			Math.PI * 2,
+			[-0.06, 0, 0.12],
+		);
+		band(accent, [0, 0.712, -0.003], 0.118, 0.022, 0.11);
+		oval(
+			bright,
+			[0.139, 0.764, -0.01],
+			[0.022, 0.086, 0.03],
+			[-0.2, 0.12, -0.6],
+		);
+		gem(brass, 0.107, 0.704, 0.049, 0.027);
+		box(
+			leather,
+			[-0.029, 0.462, 0.149],
+			[0.044, 0.244, 0.02],
+			[-0.24, 0, 0.68],
+		);
+		box(leather, [-0.12, 0.299, 0.104], [0.114, 0.124, 0.075], [0, -0.48, 0.1]);
+		gem(brass, -0.138, 0.312, 0.141, 0.017);
+		oval(leather, [0, 0.389, -0.15], [0.119, 0.124, 0.084]);
+		cylinder(
+			accent,
+			[0, 0.465, -0.196],
+			[0.042, 0.253, 0.041],
+			1,
+			Math.PI * 2,
+			[0, 0, Math.PI / 2],
+		);
 	}
 	const result = mergeGeometries(parts);
 	for (const geometry of parts) geometry.dispose();

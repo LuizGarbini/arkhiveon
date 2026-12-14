@@ -14,7 +14,7 @@ export type StudioCutawayWall = {
 	width: number;
 	height: number;
 	depth: number;
-	kind?: "door" | "window";
+	kind?: "door" | "window" | "pillar";
 	applyHeight: (scale: number) => void;
 	isVisible?: () => boolean;
 };
@@ -75,7 +75,7 @@ export function createStudioWallCutaway(walls: readonly StudioCutawayWall[]) {
 				const blocked =
 					panel.wall.isVisible?.() !== false &&
 					(lowWalls
-						? !panel.wall.kind
+						? !panel.wall.kind || panel.wall.kind === "pillar"
 						: targets.some((point) => {
 								ray.set(point, towardCamera);
 								return localRay
@@ -83,7 +83,9 @@ export function createStudioWallCutaway(walls: readonly StudioCutawayWall[]) {
 									.applyMatrix4(panel.inverse)
 									.intersectsBox(panel.bounds);
 							}));
-				const target = blocked ? loweredHeight : 1;
+				// Um pilar pode coincidir com o centro da miniatura na vista alta.
+				const floor = panel.wall.kind === "pillar" ? 0.05 : loweredHeight;
+				const target = blocked ? floor : 1;
 				if (target === panel.target) continue;
 				panel.target = target;
 				panel.from = panel.current;

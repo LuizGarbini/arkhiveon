@@ -34,6 +34,7 @@ function localTransform(environment: THREE.Group, item: THREE.Mesh) {
 export function batchCryptFixtures(
 	environment: THREE.Group,
 	fixtures: readonly THREE.Mesh[],
+	pillars: readonly THREE.Group[] = [],
 ) {
 	const groups = new Map<
 		string,
@@ -57,6 +58,15 @@ export function batchCryptFixtures(
 		else groups.set(key, [{ item, matrix }]);
 	}
 
+	const groupedPillars = new Map<
+		THREE.Object3D,
+		{
+			batch: THREE.InstancedMesh;
+			index: number;
+			matrix: THREE.Matrix4;
+		}[]
+	>();
+	for (const pillar of pillars) groupedPillars.set(pillar, []);
 	const batches: THREE.InstancedMesh[] = [];
 	for (const group of groups.values()) {
 		if (group.length < 2) continue;
@@ -74,14 +84,38 @@ export function batchCryptFixtures(
 		batch.frustumCulled = source.frustumCulled;
 		group.forEach(({ item, matrix }, index) => {
 			batch.setMatrixAt(index, matrix);
+			const pillar = item.parent && groupedPillars.get(item.parent);
+			if (pillar) {
+				pillar.push({ batch, index, matrix });
+				batch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+			}
 			item.removeFromParent();
 		});
+		// Preserve os limites da altura original mesmo se o primeiro quadro
+		// da câmera já começar com um pilar recolhido.
+		if (batch.instanceMatrix.usage === THREE.DynamicDrawUsage)
+			batch.computeBoundingSphere();
 		environment.add(batch);
 		batches.push(batch);
 	}
 
+	const scaled = new THREE.Matrix4();
 	return {
+		setPillarHeight(pillar: THREE.Group, factor: number) {
+			const pieces = groupedPillars.get(pillar);
+			if (!pieces) return;
+			// As peças únicas permanecem no grupo. As instâncias ficam no
+			// sistema de coordenadas da sala e encolhem a partir da base.
+			pillar.scale.y = factor;
+			for (const { batch, index, matrix } of pieces) {
+				scaled.makeScale(1, factor, 1).multiply(matrix);
+				scaled.elements[13] += pillar.position.y * (1 - factor);
+				batch.setMatrixAt(index, scaled);
+				batch.instanceMatrix.needsUpdate = true;
+			}
+		},
 		dispose() {
+			groupedPillars.clear();
 			for (const batch of batches) {
 				batch.removeFromParent();
 				// O cenário conserva a propriedade da geometria e do material.

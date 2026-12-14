@@ -8,6 +8,7 @@ import { studioCryptFloor } from "./studio-crypt-floor-layout";
 import { mountCryptReliefs, stoneInterior } from "./studio-crypt-relief";
 import { createDungeonDraft } from "./studio-dungeon";
 import { createCryptTable } from "./studio-table-model";
+import { createStudioWallCutaway } from "./studio-wall-cutaway";
 
 vi.mock("./harbor-materials", () => ({
 	glowTexture: () => new THREE.Texture(),
@@ -235,4 +236,53 @@ it("mantém o mosaico no modo leve, desligando o relevo sem reconstruir o piso",
 	expect(mosaic.geometry).toBe(geometry);
 	environment.dispose();
 	expect(release).toHaveBeenCalledOnce();
+});
+
+it("baixa apenas os pilares que encobrem miniaturas e restaura os lotes ao girar", () => {
+	const { scene, environment } = crypt();
+	const controller = createStudioWallCutaway(environment.cutawayWalls);
+	const columns = environment.cutawayWalls.filter(
+		(panel) => panel.kind === "pillar",
+	);
+	expect(columns).toHaveLength(4);
+	const groups = scene.getObjectsByProperty("name", "crypt-fixtures");
+	const heights = () => {
+		scene.updateMatrixWorld(true);
+		return columns.map(({ center }) => {
+			const ray = new THREE.Raycaster(
+				center.clone().setY(4),
+				new THREE.Vector3(0, -1, 0),
+			);
+			return ray.intersectObjects(groups, false)[0].point.y;
+		});
+	};
+	const reference = heights();
+	for (const y of reference) expect(y).toBeCloseTo(2, 1);
+	expect(controller.wallMount(columns[0].center, 0.3)).toBeUndefined();
+	// O centro passa ao lado do pilar, mas a borda do pedestal fica atrás.
+	const visible = [new THREE.Vector3(15.72, 0.195, 8)];
+	controller.aim(new THREE.Vector3(0, 0.33, 1).normalize(), visible);
+	controller.tick(0, false);
+	controller.tick(90, false);
+	expect(heights()[1]).toBeCloseTo(1.05, 1);
+	controller.tick(180, false);
+	const south = heights();
+	expect(south[1]).toBeLessThan(0.12);
+	expect(south[0]).toBe(reference[0]);
+	expect(south.slice(2)).toEqual(reference.slice(2));
+	controller.aim(new THREE.Vector3(0, 0.33, -1).normalize(), visible);
+	controller.tick(210, true);
+	const north = heights();
+	expect(north[0]).toBeLessThan(0.12);
+	expect(north[1]).toBe(reference[1]);
+	controller.aim(new THREE.Vector3(0, 1, 0), [], true);
+	controller.tick(240, true);
+	for (const y of heights()) expect(y).toBeLessThan(0.12);
+	controller.aim(new THREE.Vector3(0, 1, 0), []);
+	controller.tick(260, true);
+	expect(heights()).toEqual(reference);
+	expect(
+		scene.getObjectsByProperty("name", "crypt-fixtures").map((o) => o.id),
+	).toEqual(groups.map((o) => o.id));
+	environment.dispose();
 });
