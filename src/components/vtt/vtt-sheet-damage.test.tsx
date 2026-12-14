@@ -126,7 +126,7 @@ beforeEach(() => {
 			{ id: "sc1", name: "Cripta", gridScaleUnit: "m", isActive: true },
 		] as never,
 	});
-	useRollStore.setState({ status: "idle" });
+	useRollStore.setState({ status: "idle", results: {} });
 });
 
 afterEach(cleanup);
@@ -294,6 +294,230 @@ describe("Ataques no tabuleiro", () => {
 		if (!defender)
 			fireEvent.click(screen.getByRole("button", { name: "Ataques de Dante" }));
 	}
+
+	function openSpellPanel(
+		total: number,
+		options: {
+			player?: boolean;
+			hidden?: boolean;
+			blocked?: boolean;
+			empty?: boolean;
+		} = {},
+	) {
+		useRPGStore.setState({
+			characters: [
+				{
+					...dante,
+					spellAttackBonus: 5,
+					inventoryList: options.empty ? [] : dante.inventoryList,
+				},
+			],
+		});
+		useVTTStore.setState({ isGM: !options.player, isCoGM: false });
+		useRollStore.setState({ status: "ready" });
+		h.rollOnTable
+			.mockResolvedValueOnce({ ok: true, total, secret: options.hidden })
+			.mockResolvedValue({ ok: true, total: 8, rollId: "spell-roll" });
+		openBoardAttacks(false, {
+			hidden: !!options.hidden,
+			visibleOnBoard: true,
+			obstructed: options.blocked,
+		});
+	}
+
+	it.each(["Ataque de magia +5", "Ataque de magia à distância +5"])(
+		"liga o dano ao mesmo alvo depois de %s",
+		async (attack) => {
+			openSpellPanel(21, { empty: true });
+			fireEvent.click(screen.getByRole("button", { name: attack }));
+			const input = await screen.findByRole("textbox", {
+				name: "Fórmula de dano",
+			});
+			expect(
+				screen
+					.getByRole("button", { name: "Rolar dano da magia" })
+					.hasAttribute("disabled"),
+			).toBe(true);
+			fireEvent.click(screen.getByRole("button", { name: "Adicionar d6" }));
+			fireEvent.click(screen.getByRole("button", { name: "Adicionar d6" }));
+			expect((input as HTMLInputElement).value).toBe("2d6");
+			fireEvent.change(input, { target: { value: "2d6+3" } });
+			fireEvent.submit(screen.getByRole("form", { name: "Dano da magia" }));
+			await screen.findByText("Magia · Dano: 8");
+			expect(h.rollOnTable).toHaveBeenCalledTimes(2);
+			expect(h.rollOnTable).toHaveBeenLastCalledWith({
+				campaignId: "c1",
+				sceneId: "sc1",
+				secret: false,
+				characterId: "dante",
+				formula: "2d6+3",
+				label: "Magia → Guardião · Dano",
+				targetedDamage: {
+					sceneId: "sc1",
+					attackerId: "tok-1",
+					targetId: "guard",
+				},
+			});
+			expect(
+				screen.queryByRole("textbox", { name: "Fórmula de dano" }),
+			).toBeNull();
+			expect(useVTTStore.getState().tokens[1].hpCurrent).toBe(10);
+		},
+	);
+
+	it("faz a prévia do crítico com dados mistos, mantém o bônus e não muda o dano dos outros ataques", async () => {
+		openSpellPanel(25);
+		fireEvent.click(
+			screen.getByRole("button", { name: "Ataque de magia à distância +5" }),
+		);
+		const input = await screen.findByRole("textbox", {
+			name: "Fórmula de dano",
+		});
+		expect(
+			screen.getByRole("button", { name: "Rolar dano de Cajado do Pacto +1" })
+				.textContent,
+		).toContain("1d6");
+		const submit = screen.getByRole("button", {
+			name: "Rolar dano crítico da magia",
+		});
+		for (const value of ["2d20kh1", "d0", "51d8", "2d6++2"]) {
+			fireEvent.change(input, { target: { value } });
+			expect(submit.hasAttribute("disabled")).toBe(true);
+		}
+		fireEvent.change(input, { target: { value: "1d6 + 2D8 - 2" } });
+		expect(screen.getByText(/4d8\+2d6-2/)).toBeTruthy();
+		fireEvent.click(submit);
+		await screen.findByText("Magia (crítico) · Dano: 8");
+		expect(h.rollOnTable).toHaveBeenLastCalledWith(
+			expect.objectContaining({
+				formula: "4d8+2d6-2",
+				label: "Magia → Guardião (crítico) · Dano",
+			}),
+		);
+		expect(
+			screen
+				.getByRole("button", { name: "Próximo dano crítico" })
+				.getAttribute("aria-pressed"),
+		).toBe("false");
+	});
+
+	it.each([
+		[6, false],
+		[13, false],
+		[23, true],
+	] as const)(
+		"não oferece dano mágico ao errar ou com a mira obstruída (%d, %s)",
+		async (total, blocked) => {
+			openSpellPanel(total, { blocked });
+			fireEvent.click(
+				screen.getByRole("button", { name: "Ataque de magia +5" }),
+			);
+			await screen.findByText(`Ataque de magia: ${total}`);
+			expect(screen.queryByRole("form", { name: "Dano da magia" })).toBeNull();
+		},
+	);
+
+	it("não deduz a CA para o jogador e zera os dados quando ele faz outro ataque", async () => {
+		openSpellPanel(10, { player: true });
+		fireEvent.click(screen.getByRole("button", { name: "Ataque de magia +5" }));
+		await screen.findByText(
+			"Role o dano depois de confirmar o acerto com a mesa.",
+		);
+		expect(screen.queryByText(/CA 18/)).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "Adicionar d10" }));
+		fireEvent.click(
+			screen.getByRole("button", { name: "Ataque de magia à distância +5" }),
+		);
+		await screen.findByText("Ataque de magia à distância: 8");
+		expect(
+			(
+				screen.getByRole("textbox", {
+					name: "Fórmula de dano",
+				}) as HTMLInputElement
+			).value,
+		).toBe("");
+	});
+
+	it("mostra ao jogador quem revisa o dano e recebe a confirmação sem expor os PV", async () => {
+		openSpellPanel(21, { player: true });
+		fireEvent.click(screen.getByRole("button", { name: "Ataque de magia +5" }));
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Adicionar d8" }),
+		);
+		fireEvent.click(
+			screen.getByRole("button", { name: "Rolar dano da magia" }),
+		);
+		await screen.findByText("Magia · Dano: 8");
+		const update = (applied: boolean) =>
+			act(() => {
+				useRollStore.getState().setResult({
+					rollId: "spell-roll",
+					total: 8,
+					details: {
+						formula: "1d8",
+						count: 1,
+						faces: 8,
+						modifier: 0,
+						rolls: [8],
+					},
+					attackDamage: { targetId: "guard", applied },
+				});
+			});
+		update(false);
+		expect(screen.getByText(/O mestre pode revisar o dano/)).toBeTruthy();
+		expect(screen.queryByRole("button", { name: "Revisar dano" })).toBeNull();
+		expect(screen.queryByLabelText("Prévia de PV")).toBeNull();
+		update(true);
+		expect(screen.getByText("Dano aplicado")).toBeTruthy();
+		expect(screen.queryByText(/O mestre pode revisar o dano/)).toBeNull();
+	});
+
+	it("preserva a fórmula e o bônus quando a mesa não confirma o dano", async () => {
+		openSpellPanel(21);
+		h.rollOnTable.mockRejectedValueOnce(new Error("offline"));
+		fireEvent.click(screen.getByRole("button", { name: "Ataque de magia +5" }));
+		const input = await screen.findByRole("textbox", {
+			name: "Fórmula de dano",
+		});
+		fireEvent.change(input, { target: { value: "1d6+3" } });
+		fireEvent.click(screen.getByRole("button", { name: "Adicionar d6" }));
+		fireEvent.click(
+			screen.getByRole("button", { name: "Rolar dano da magia" }),
+		);
+		expect((await screen.findByRole("alert")).textContent).toContain(
+			"Confira o histórico",
+		);
+		expect(
+			(
+				screen.getByRole("textbox", {
+					name: "Fórmula de dano",
+				}) as HTMLInputElement
+			).value,
+		).toBe("2d6+3");
+		expect(h.rollOnTable).toHaveBeenCalledTimes(2);
+		expect(useVTTStore.getState().tokens[1].hpCurrent).toBe(10);
+	});
+
+	it("mantém ocultos o nome do alvo secreto e a ficha de origem no dano da magia", async () => {
+		openSpellPanel(22, { hidden: true });
+		fireEvent.click(screen.getByRole("button", { name: "Ataque de magia +5" }));
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Adicionar d8" }),
+		);
+		fireEvent.click(
+			screen.getByRole("button", { name: "Rolar dano da magia" }),
+		);
+		await screen.findByText("Magia · Dano: 8");
+		expect(h.rollOnTable).toHaveBeenLastCalledWith(
+			expect.objectContaining({
+				secret: true,
+				characterId: null,
+				label: undefined,
+				formula: "1d8",
+				targetedDamage: expect.objectContaining({ targetId: "guard" }),
+			}),
+		);
+	});
 
 	it.each([false, true])(
 		"registra dado físico sem criar uma rolagem digital, alvo oculto: %s",

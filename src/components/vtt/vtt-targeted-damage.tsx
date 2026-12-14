@@ -13,9 +13,11 @@ export function VTTTargetedDamage({
 	rollId,
 	sceneId,
 	onReviewTarget,
+	showReviewHint = false,
 }: {
 	rollId: string;
 	sceneId: string | null;
+	showReviewHint?: boolean;
 	onReviewTarget?: (tokenId: string) => void;
 }) {
 	const result = useRollStore((state) => state.results[rollId]);
@@ -60,7 +62,13 @@ export function VTTTargetedDamage({
 				Dano aplicado
 			</output>
 		);
-	if (!canApply || sceneId !== activeScene || !target) return null;
+	if (sceneId !== activeScene || !target) return null;
+	if (!canApply)
+		return showReviewHint ? (
+			<p className="mt-2 text-xs text-muted-foreground">
+				O mestre pode revisar o dano em <strong>Rolagens e chat</strong>.
+			</p>
+		) : null;
 
 	const sheet = characterSheetOwnsHp(linked) ? linked : undefined;
 	const current = sheet?.health ?? target.hpCurrent;

@@ -38,7 +38,34 @@ import type { VTTScene, VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { useSheetWeaponAttacks } from "./sheet/use-sheet-weapon-attacks";
 import { useVTTSheetTarget } from "./use-vtt-sheet-target";
+import { VTTSpellDamage } from "./vtt-spell-damage";
 import { VTTTargetedDamage } from "./vtt-targeted-damage";
+
+type CriticalSource =
+	| { kind: "manual" | "spell" }
+	| { kind: "weapon"; weaponId: string };
+
+function revealResult(node: HTMLDivElement | null) {
+	if (!node || typeof ResizeObserver === "undefined") return;
+	// No celular a folha rola por inteiro. No desktop, só o corpo do painel.
+	// A revisão muda de altura quando abre a prévia de PV.
+	const viewport =
+		node.closest<HTMLElement>('[data-slot="dialog-content"]') ??
+		node.parentElement;
+	if (!viewport) return;
+	const observer = new ResizeObserver(() => {
+		const panel = viewport.getBoundingClientRect();
+		const card = node.getBoundingClientRect();
+		if (card.bottom > panel.bottom && card.top > panel.top)
+			viewport.scrollTop += Math.min(
+				card.bottom - panel.bottom + 8,
+				card.top - panel.top,
+			);
+	});
+	observer.observe(node);
+	observer.observe(viewport);
+	return () => observer.disconnect();
+}
 
 type BoardWeapon = ReturnType<typeof useSheetWeaponAttacks>[number]["attack"];
 
@@ -172,15 +199,19 @@ function BoardAttackPanel({
 	const [rolling, setRolling] = useState(false);
 	const [attackMode, setAttackMode] = useState<D20RollMode>("normal");
 	const pending = useRef(false);
-	const [nextCritical, setNextCritical] = useState<{
-		target: string;
-		weapon: string | null;
-	} | null>(null);
+	const [nextCritical, setNextCritical] = useState<
+		({ target: string } & CriticalSource) | null
+	>(null);
+	const [spellFormula, setSpellFormula] = useState("");
 	const [result, setResult] = useState<{
 		text: string;
 		scope: string;
 		rollId?: string;
-		attack?: { weaponId: string; targetId: string; missed: boolean };
+		attack?: {
+			source: { kind: "weapon"; weaponId: string } | { kind: "spell" };
+			targetId: string;
+			missed: boolean;
+		};
 		natural?: number;
 		reportedOutcome?: StudioAttackOutcome;
 		defense?: { targetId: string; outcome: string; armorClass: number };
@@ -226,12 +257,17 @@ function BoardAttackPanel({
 	);
 	const baseArmorClass = defense?.armorClass ?? 0;
 	const coverBonus = cover && cover.targetId === target?.id ? cover.bonus : 0;
-	const canRollCritical = usesD20Crits && attacks.length > 0;
+	const canRollCritical =
+		usesD20Crits &&
+		(attacks.length > 0 || (spellBonus !== undefined && !!targetId));
 	const criticalScope = targetId ?? "";
 	const critical =
 		canRollCritical && nextCritical?.target === criticalScope
 			? nextCritical
 			: null;
+	const weaponIsCritical = (id: string) =>
+		critical?.kind === "manual" ||
+		(critical?.kind === "weapon" && critical.weaponId === id);
 	const needsManualAttack = attacks.length === 0 && spellBonus === undefined;
 	if (needsManualAttack && !usesD20Crits) return null;
 	const modifier = manualModifier.trim();
@@ -246,11 +282,11 @@ function BoardAttackPanel({
 		{
 			weaponId,
 			reported,
-			spellProjectile,
+			spell,
 		}: {
 			weaponId?: string;
 			reported?: { total: number; outcome?: StudioAttackOutcome };
-			spellProjectile?: true;
+			spell?: "direct" | "ranged";
 		} = {},
 	) {
 		if (pending.current || useRollStore.getState().status === "loading") return;
@@ -262,7 +298,7 @@ function BoardAttackPanel({
 			);
 		const projectile: StudioAttackFeedback["projectile"] = damage
 			? undefined
-			: spellProjectile
+			: spell === "ranged"
 				? "spell"
 				: rangedWeapon
 					? true
@@ -320,7 +356,7 @@ function BoardAttackPanel({
 		}
 
 		setError(null);
-		setResult(null);
+		if (!damage || result?.attack?.source.kind !== "spell") setResult(null);
 		const show = (
 			total: number,
 			scope: string,
@@ -340,10 +376,13 @@ function BoardAttackPanel({
 				setNextCritical(null);
 			} else if (kind === "attack") {
 				setAttackMode("normal");
+				setSpellFormula("");
 				setNextCritical((prepared) => {
+					if (natural === 20 && liveTarget && spell && clearSight)
+						return { target: criticalScope, kind: "spell" };
 					if (natural === 20 && weaponId)
-						return { target: criticalScope, weapon: weaponId };
-					return prepared?.weapon ? null : prepared;
+						return { target: criticalScope, kind: "weapon", weaponId };
+					return prepared?.kind === "manual" ? prepared : null;
 				});
 			}
 			const armorClass = baseArmorClass + coverBonus;
@@ -385,9 +424,11 @@ function BoardAttackPanel({
 			setResult({
 				defense: assessed,
 				attack:
-					kind === "attack" && weaponId && liveTarget
+					kind === "attack" && (weaponId || spell) && liveTarget && clearSight
 						? {
-								weaponId,
+								source: weaponId
+									? { kind: "weapon", weaponId }
+									: { kind: "spell" },
 								targetId: liveTarget.id,
 								missed:
 									natural === 1 ||
@@ -521,19 +562,22 @@ function BoardAttackPanel({
 	}
 
 	const busy = loading || rolling;
-	const followUp =
-		result?.attack?.targetId === target?.id &&
+	const source =
 		result?.attack &&
+		result.attack.targetId === target?.id &&
 		!result.attack.missed &&
 		clearSight
-			? attacks.find(({ attack }) => attack.itemId === result.attack?.weaponId)
-					?.attack
+			? result.attack.source
+			: undefined;
+	const followUp =
+		source?.kind === "weapon"
+			? attacks.find(({ attack }) => attack.itemId === source.weaponId)?.attack
 			: undefined;
 	const followUpCritical = Boolean(
-		followUp &&
-			critical &&
-			(critical.weapon === null || critical.weapon === followUp.itemId),
+		followUp && weaponIsCritical(followUp.itemId),
 	);
+	const spellCritical =
+		critical?.kind === "manual" || critical?.kind === "spell";
 	function rollDamage(attack: BoardWeapon, isCritical: boolean) {
 		const { label, formula, kind } = weaponDamage(attack, isCritical);
 		void roll(label, formula, kind);
@@ -564,7 +608,7 @@ function BoardAttackPanel({
 			}
 		>
 			<div
-				className="min-w-0 space-y-2"
+				className="min-w-0 space-y-2 sm:max-h-[min(72dvh,calc(100dvh-8rem))] sm:overflow-y-auto sm:overscroll-contain sm:px-0.5"
 				data-vtt-focus-scope="board-attacks"
 				aria-busy={busy}
 			>
@@ -585,7 +629,6 @@ function BoardAttackPanel({
 								setError(null);
 								setNextCritical(null);
 								setCover(null);
-								setResult((current) => (current?.attack ? null : current));
 								targeting.onTargetChange(event.target.value || null);
 							}}
 						>
@@ -679,7 +722,6 @@ function BoardAttackPanel({
 									setResult((current) => (current?.attack ? null : current));
 									setNextCritical(null);
 									setCover(null);
-									setResult((current) => (current?.attack ? null : current));
 									targeting.onPickOnBoard();
 								}}
 							>
@@ -721,7 +763,7 @@ function BoardAttackPanel({
 							className="px-2.5 text-xs"
 							onClick={() =>
 								setNextCritical(
-									critical ? null : { target: criticalScope, weapon: null },
+									critical ? null : { target: criticalScope, kind: "manual" },
 								)
 							}
 						>
@@ -774,9 +816,7 @@ function BoardAttackPanel({
 								? weaponRangeStatus(range, targeting.targetDistance)
 								: null;
 						const approach = targeting?.approaches?.get(attack.itemId);
-						const weaponCritical =
-							critical &&
-							(critical.weapon === null || critical.weapon === attack.itemId);
+						const weaponCritical = weaponIsCritical(attack.itemId);
 						const { formula } = weaponDamage(attack, Boolean(weaponCritical));
 						const action = weaponCritical
 							? `${attack.name} (crítico)`
@@ -896,6 +936,8 @@ function BoardAttackPanel({
 									void roll(
 										"Ataque de magia",
 										canonicalDiceFormula(1, faces, spellBonus),
+										"attack",
+										{ spell: "direct" },
 									)
 								}
 							>
@@ -913,7 +955,7 @@ function BoardAttackPanel({
 											"Ataque de magia à distância",
 											canonicalDiceFormula(1, faces, spellBonus),
 											"attack",
-											{ spellProjectile: true },
+											{ spell: "ranged" },
 										)
 									}
 								>
@@ -1011,7 +1053,10 @@ function BoardAttackPanel({
 					</p>
 				)}
 				{result && (
-					<div className="rounded-lg border border-border bg-card px-3 py-2">
+					<div
+						ref={revealResult}
+						className="min-w-0 rounded-lg border border-border bg-card px-3 py-2 [overflow-wrap:anywhere] sm:px-1.5"
+					>
 						<output className="block">
 							<span className="block text-sm font-semibold tabular-nums">
 								{result.text}
@@ -1037,30 +1082,49 @@ function BoardAttackPanel({
 								{result.scope}
 							</span>
 						</output>
-						{followUp && (
+						{(followUp || source?.kind === "spell") && (
 							<div className="mt-2 space-y-1">
 								{!result.defense && result.natural !== 20 && (
 									<p className="text-xs text-muted-foreground">
 										Role o dano depois de confirmar o acerto com a mesa.
 									</p>
 								)}
-								<Button
-									type="button"
-									size="touch"
-									className="w-full"
-									disabled={busy || targetUnavailable}
-									onClick={() => rollDamage(followUp, followUpCritical)}
-								>
-									{followUpCritical
-										? "Rolar dano crítico do ataque"
-										: "Rolar dano do ataque"}
-								</Button>
+								{followUp ? (
+									<Button
+										type="button"
+										size="touch"
+										className="w-full"
+										disabled={busy || targetUnavailable}
+										onClick={() => rollDamage(followUp, followUpCritical)}
+									>
+										{followUpCritical
+											? "Rolar dano crítico do ataque"
+											: "Rolar dano do ataque"}
+									</Button>
+								) : (
+									<VTTSpellDamage
+										value={spellFormula}
+										onChange={setSpellFormula}
+										critical={spellCritical}
+										busy={busy || targetUnavailable}
+										onRoll={(formula) =>
+											void roll(
+												spellCritical
+													? "Magia (crítico) · Dano"
+													: "Magia · Dano",
+												formula,
+												spellCritical ? "critical" : "damage",
+											)
+										}
+									/>
+								)}
 							</div>
 						)}
 						{result.rollId && (
 							<VTTTargetedDamage
 								key={result.rollId}
 								rollId={result.rollId}
+								showReviewHint
 								sceneId={scene.id}
 								onReviewTarget={targeting?.onReviewTarget}
 							/>
