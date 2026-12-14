@@ -8,7 +8,7 @@ import {
 	waitFor,
 	within,
 } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StudioArea } from "@/components/vtt-v2/studio-areas";
 import type {
 	StudioAttackAim,
@@ -146,6 +146,9 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 			)}
 			<output data-testid="move-range">
 				{JSON.stringify(moveRange?.centers ?? [])}
+			</output>
+			<output data-testid="move-preview">
+				{JSON.stringify(movePreview ?? null)}
 			</output>
 			<output data-testid="move-overflow">
 				{movePreview?.overflow ? "excede" : ""}
@@ -1254,8 +1257,7 @@ it("a miniatura avulsa pode mirar e rolar manualmente sem ficha, aguardando as p
 	}
 });
 
-it("atualiza a mira do jogador com o equipamento, o desnível e a névoa sem rolar nem trocar de personagem", async () => {
-	const original = useRPGStore.getState();
+function equipScout() {
 	const actor = { ...token, characterId: "scout-sheet" };
 	const visitor = {
 		...token,
@@ -1270,6 +1272,8 @@ it("atualiza a mira do jogador com o equipamento, o desnível e a névoa sem rol
 		createdAt: 0,
 		characterName: "Batedora",
 		system: "dnd2024" as const,
+		speed: 30,
+		speedUnit: "ft" as const,
 		inventoryList: [
 			{
 				id: "link",
@@ -1321,6 +1325,12 @@ it("atualiza a mira do jogador com o equipamento, o desnível e a névoa sem rol
 		mode: "reveal" as const,
 	};
 	const hide = { ...reveal, id: "close", mode: "hide" as const, x: 420 };
+	return { actor, visitor, item, reveal, hide };
+}
+
+it("atualiza a mira do jogador com o equipamento, o desnível e a névoa sem rolar nem trocar de personagem", async () => {
+	const original = useRPGStore.getState();
+	const { actor, visitor, item, reveal, hide } = equipScout();
 	try {
 		useVTTStore.setState({
 			isGM: false,
@@ -1400,6 +1410,259 @@ it("atualiza a mira do jogador com o equipamento, o desnível e a névoa sem rol
 	} finally {
 		useRPGStore.setState(original, true);
 	}
+});
+
+describe("aproximação no turno do jogador", () => {
+	beforeEach(() => {
+		const characterState = useRPGStore.getState();
+		const moves = useMoveStore.getState();
+		return () => {
+			cleanup();
+			useMoveStore.setState(moves, true);
+			useRPGStore.setState(characterState, true);
+		};
+	});
+
+	const preview = () =>
+		JSON.parse(screen.getByTestId("move-preview").textContent ?? "null");
+	const reviewButton = "Ver caminho para Arco de vidro";
+
+	async function previewApproach() {
+		const { actor, visitor, reveal, hide } = equipScout();
+		const door = {
+			id: "gate",
+			sceneId: scene.id,
+			kind: "door" as const,
+			x1: 300,
+			y1: 0,
+			x2: 300,
+			y2: 1000,
+			isOpen: true,
+		};
+		useVTTStore.setState({
+			isGM: false,
+			activeTool: "select",
+			activeSceneId: scene.id,
+			selectedTokenIds: [actor.id],
+			tokens: [actor, { ...visitor, x: 550 }],
+			walls: [door],
+			wallsStatus: "ready",
+			fogPaths: [reveal],
+		});
+		useCombatStore.setState({
+			sceneId: scene.id,
+			combatId: "encontro",
+			round: 1,
+			turnId: "vez",
+			status: "ready",
+			combatants: [
+				{ id: "vez", tokenId: actor.id, initiative: 12, dex: 10, sortKey: 0 },
+			],
+		});
+		useMoveStore.setState({ status: "ready", moves: [] });
+		let save = (_ok: boolean) => {};
+		const update = vi.fn(
+			() =>
+				new Promise<boolean>((resolve) => {
+					save = resolve;
+				}),
+		);
+		const broadcast = vi.fn();
+		render(
+			<VTTScene3D
+				scene={{ ...scene, fogEnabled: true }}
+				userId="player"
+				authorName="Batedora"
+				avatars={new Map()}
+				characterOwners={[]}
+				onUpdateToken={update}
+				onBroadcastMove={broadcast}
+				onBroadcastTemplate={vi.fn()}
+			/>,
+		);
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Ataques de Batedora" }),
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Escolher no mapa" }));
+		fireEvent.click(screen.getByRole("button", { name: /Mirar em Visitante/ }));
+		fireEvent.click(await screen.findByRole("button", { name: reviewButton }));
+		const controls = within(await screen.findByLabelText("Aproximação"));
+		expect(preview()).toMatchObject({
+			from: { x: 150, y: 150 },
+			to: { x: 350, y: 150 },
+			blocked: false,
+		});
+		expect(update).not.toHaveBeenCalled();
+		expect(broadcast).not.toHaveBeenCalled();
+		expect(useVTTStore.getState().attackFeedback).toBeFalsy();
+		return {
+			controls,
+			update,
+			broadcast,
+			complete: (ok: boolean) => save(ok),
+			door,
+			reveal,
+			hide,
+		};
+	}
+
+	it("envia a rota exibida uma vez e volta ao mesmo alvo após salvar, sem rolar", async () => {
+		const { controls, update, broadcast, complete } = await previewApproach();
+		const path = preview().path;
+		expect(path[0]).toEqual({ x: 150, y: 150 });
+		expect(path.at(-1)).toEqual({ x: 350, y: 150 });
+		const advance = controls.getByRole("button", { name: "Avançar" });
+		fireEvent.click(advance);
+		fireEvent.click(advance);
+		expect(update).toHaveBeenCalledExactlyOnceWith(
+			token.id,
+			expect.objectContaining({ x: 350, y: 150 }),
+		);
+		expect(broadcast).toHaveBeenCalledExactlyOnceWith([
+			{ tokenId: token.id, x: 350, y: 150, path },
+		]);
+		expect(
+			screen.queryByRole("button", { name: "Rolar acerto de Arco de vidro" }),
+		).toBeNull();
+		await act(async () => complete(true));
+		expect(await screen.findByText("3 m no plano")).toBeTruthy();
+		expect(screen.getByTestId("attack-aim").textContent).toBe(
+			"hero:visitor:false",
+		);
+		expect(useVTTStore.getState().selectedTokenIds).toEqual([token.id]);
+		expect(useVTTStore.getState().attackFeedback).toBeFalsy();
+		expect(useRollStore.getState().entries).toHaveLength(0);
+		expect(preview()).toBeNull();
+		expect(screen.queryByRole("button", { name: reviewButton })).toBeNull();
+	});
+
+	it("explica a falta de movimento sem impedir uma rolagem manual", async () => {
+		const { controls, update, broadcast } = await previewApproach();
+		act(() =>
+			useMoveStore.setState({
+				moves: [
+					{
+						id: "before",
+						sceneId: scene.id,
+						tokenId: token.id,
+						tokenName: token.name,
+						from: { x: 100, y: 150 },
+						to: { x: 150, y: 150 },
+						distance: 9,
+						unit: "m",
+						combatId: useCombatStore.getState().combatId,
+						round: 1,
+						kind: "move",
+						authorId: "player",
+						authorName: "Batedora",
+						createdAt: new Date().toISOString(),
+					},
+				],
+			}),
+		);
+		expect(preview()).toBeNull();
+		fireEvent.click(controls.getByRole("button", { name: "Voltar" }));
+		expect(
+			await screen.findByText(
+				"Sem caminho visível até o alcance normal neste turno.",
+			),
+		).toBeTruthy();
+		expect(screen.queryByRole("button", { name: reviewButton })).toBeNull();
+		expect(
+			screen.getByRole<HTMLButtonElement>("button", {
+				name: "Rolar acerto de Arco de vidro",
+			}).disabled,
+		).toBe(false);
+		expect(update).not.toHaveBeenCalled();
+		expect(broadcast).not.toHaveBeenCalled();
+	});
+
+	it("exige a revisão da rota se o alvo se mover antes da confirmação", async () => {
+		const { controls, update, broadcast, complete } = await previewApproach();
+		act(() => useVTTStore.getState().updateToken("visitor", { x: 650 }));
+		expect(preview()?.to).toEqual({ x: 450, y: 150 });
+		expect(controls.queryByRole("button", { name: "Avançar" })).toBeNull();
+		fireEvent.click(controls.getByRole("button", { name: "Rever rota" }));
+		expect(update).not.toHaveBeenCalled();
+		expect(broadcast).not.toHaveBeenCalled();
+		fireEvent.click(controls.getByRole("button", { name: "Avançar" }));
+		expect(update).toHaveBeenCalledExactlyOnceWith(
+			token.id,
+			expect.objectContaining({ x: 450, y: 150 }),
+		);
+		await act(async () => complete(true));
+	});
+
+	it("devolve a miniatura ao ponto inicial se a mesa rejeitar o movimento", async () => {
+		const { controls, update, broadcast, complete } = await previewApproach();
+		fireEvent.click(controls.getByRole("button", { name: "Avançar" }));
+		expect(update).toHaveBeenCalledTimes(1);
+		await act(async () => complete(false));
+		expect(controls.getByText("O movimento não foi salvo.")).toBeTruthy();
+		expect(useVTTStore.getState().tokens[0]).toMatchObject({
+			id: token.id,
+			x: 150,
+			y: 150,
+		});
+		expect(broadcast).toHaveBeenLastCalledWith([
+			{ tokenId: token.id, x: 150, y: 150 },
+		]);
+		expect(useRollStore.getState().entries).toHaveLength(0);
+	});
+
+	it.each(["Voltar", "Escape"])(
+		"descarta a rota por %s e conserva a seleção",
+		async (method) => {
+			const { controls, update, broadcast } = await previewApproach();
+			if (method === "Voltar")
+				fireEvent.click(controls.getByRole("button", { name: method }));
+			else fireEvent.keyDown(window, { key: "Escape" });
+			expect(
+				await screen.findByRole("button", { name: reviewButton }),
+			).toBeTruthy();
+			expect(preview()).toBeNull();
+			expect(useVTTStore.getState().selectedTokenIds).toEqual([token.id]);
+			expect(update).not.toHaveBeenCalled();
+			expect(broadcast).not.toHaveBeenCalled();
+		},
+	);
+
+	it.each([
+		"fim do turno",
+		"porta fechada",
+		"alvo removido",
+		"alvo na névoa",
+	] as const)("invalida o trajeto antes do avanço por %s", async (change) => {
+		const { controls, update, broadcast, door, reveal, hide } =
+			await previewApproach();
+		const advance = controls.getByRole("button", { name: "Avançar" });
+		act(() => {
+			switch (change) {
+				case "fim do turno":
+					useCombatStore.setState({ turnId: null });
+					break;
+				case "porta fechada":
+					useVTTStore.setState({ walls: [{ ...door, isOpen: false }] });
+					break;
+				case "alvo removido":
+					useVTTStore.setState(({ tokens }) => ({
+						tokens: tokens.filter(({ id }) => id !== "visitor"),
+					}));
+					break;
+				case "alvo na névoa":
+					useVTTStore.setState({ fogPaths: [reveal, hide] });
+					break;
+			}
+		});
+		expect(preview()).toBeNull();
+		const button = screen.queryByRole<HTMLButtonElement>("button", {
+			name: "Avançar",
+		});
+		expect(button === null || button.disabled).toBe(true);
+		fireEvent.click(advance);
+		expect(update).not.toHaveBeenCalled();
+		expect(broadcast).not.toHaveBeenCalled();
+	});
 });
 
 it("liga atacante e alvo no tabuleiro e atualiza a mira quando a porta abre", async () => {

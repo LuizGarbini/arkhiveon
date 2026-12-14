@@ -297,7 +297,8 @@ export default function StudioTable({
 			? {
 					attackerId: encounter.turnId,
 					targetId: target.tokenId,
-					obstructed: !preview.valid,
+					obstructed: !preview.valid && !approach,
+					previewFrom: approach?.destination,
 				}
 			: undefined;
 	const areaTargetIds = useMemo(

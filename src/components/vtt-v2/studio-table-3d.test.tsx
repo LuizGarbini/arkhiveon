@@ -1417,3 +1417,40 @@ it.each(["junto", "durante", "interrompido", "reduzido"] as const)(
 		expect(text.mock.calls[0][0]).toBe("−8");
 	},
 );
+
+it("projeta a mira da casa proposta e devolve a origem à miniatura ao cancelar", () => {
+	vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(480);
+	vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(320);
+	const scout = { id: "scout", name: "Batedora", point: { x: 80, y: 120 } };
+	const guard = { id: "guard", name: "Guardião", point: { x: 320, y: 120 } };
+	const props = {
+		scene: { ...scene, tokens: [scout, guard] },
+		cue: null,
+		selected: scout.id,
+	};
+	const aim = { attackerId: scout.id, targetId: guard.id, obstructed: false };
+	const view = render(<StudioTable3D {...props} attackAim={aim} />);
+	act(() => graphics.frame?.(10));
+	const mesh = graphics.scene?.getObjectByName("studio-attack-aim");
+	if (!(mesh instanceof Mesh) || !(mesh.material instanceof ShaderMaterial))
+		throw Error("Mira ausente");
+	const start = mesh.position.clone();
+	const originalLength = mesh.scale.y;
+	expect(mesh.material.uniforms.segments.value).toBe(0);
+	view.rerender(
+		<StudioTable3D
+			{...props}
+			attackAim={{ ...aim, previewFrom: { x: 200, y: 120 } }}
+		/>,
+	);
+	act(() => graphics.frame?.(30));
+	expect(mesh.position.x).toBeGreaterThan(start.x);
+	expect(mesh.scale.y).toBeCloseTo(originalLength / 2);
+	expect(mesh.material.uniforms.segments.value).toBeGreaterThan(0);
+	view.rerender(<StudioTable3D {...props} attackAim={aim} />);
+	act(() => graphics.frame?.(60));
+	expect(mesh.position).toEqual(start);
+	expect(mesh.scale.y).toBeCloseTo(originalLength);
+	expect(mesh.material.uniforms.segments.value).toBe(0);
+	expect(graphics.attempts).toBe(1);
+});

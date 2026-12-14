@@ -788,13 +788,14 @@ it("mantém o alvo ao avançar e só lança o Raio arcano depois da confirmaçã
 	expect(screen.queryByRole("button", { name: "Avançar 1 casa" })).toBeNull();
 	click("Abrir entrada 2");
 	expect(screen.getByText("Alvo fora do alcance.")).toBeTruthy();
+	const aim = () =>
+		JSON.parse(screen.getByLabelText("Mira no tabuleiro").textContent ?? "{}");
+	expect(aim().attackAim.previewFrom).toEqual({ x: 300, y: 320 });
 	click("Avançar 1 casa");
 	expect(
 		screen.getByText(/5 quadrados disponíveis · 1 ação disponível/),
 	).toBeTruthy();
 	expect(screen.getByText("Alvo em alcance.")).toBeTruthy();
-	const aim = () =>
-		JSON.parse(screen.getByLabelText("Mira no tabuleiro").textContent ?? "{}");
 	expect(aim().attackAim).toEqual({
 		attackerId: "scout",
 		targetId: "warden",

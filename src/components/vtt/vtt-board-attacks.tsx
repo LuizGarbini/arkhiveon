@@ -105,6 +105,8 @@ type BoardAttackProps = {
 		onOpenChange: (open: boolean) => void;
 		onPickOnBoard: () => void;
 		onTargetChange: (id: string | null) => void;
+		approaches?: ReadonlyMap<string, { cost: number }> | null;
+		onApproach?: (itemId: string) => void;
 		onReviewTarget?: (id: string) => void;
 		onFrameTarget?: (id: string) => void;
 		onResolved?: (
@@ -771,6 +773,7 @@ function BoardAttackPanel({
 							range && target && targeting?.targetDistance && usesD20Crits
 								? weaponRangeStatus(range, targeting.targetDistance)
 								: null;
+						const approach = targeting?.approaches?.get(attack.itemId);
 						const weaponCritical =
 							critical &&
 							(critical.weapon === null || critical.weapon === attack.itemId);
@@ -816,6 +819,36 @@ function BoardAttackPanel({
 										)}
 									</div>
 								)}
+								{targeting?.approaches &&
+									!approach &&
+									rangeStatus &&
+									(rangeStatus !== "normal" || targeting.obstructed) && (
+										<p className="mt-1 text-xs text-muted-foreground">
+											Sem caminho visível até o alcance normal neste turno.
+										</p>
+									)}
+								{approach &&
+									targeting?.onApproach &&
+									targeting.targetDistance && (
+										<Button
+											type="button"
+											size="touch"
+											variant="secondary"
+											className="mt-2 w-full justify-between px-2.5 text-xs tabular-nums"
+											disabled={busy || targetUnavailable}
+											aria-label={`Ver caminho para ${attack.name}`}
+											aria-description={`Entrar em alcance normal custa ${formatDistance(approach.cost, targeting.targetDistance.unit)} de movimento.`}
+											onClick={() => targeting.onApproach?.(attack.itemId)}
+										>
+											Ver caminho
+											<span className="text-muted-foreground">
+												{formatDistance(
+													approach.cost,
+													targeting.targetDistance.unit,
+												)}
+											</span>
+										</Button>
+									)}
 								<div className="mt-2 grid grid-cols-2 gap-2">
 									<Button
 										type="button"

@@ -47,6 +47,7 @@ import {
 	planCampaign3DRulerMove,
 	planCampaign3DWalk,
 } from "@/lib/vtt/campaign-3d";
+import { planCampaignApproaches } from "@/lib/vtt/campaign-approach";
 import { selectLinkedSheetHpStamp } from "@/lib/vtt/character-hp";
 import { turnRingTokenId } from "@/lib/vtt/combat";
 import {
@@ -110,6 +111,7 @@ import {
 	useVTTTokenClipboard,
 } from "./use-vtt-token-clipboard";
 import { useBoardAim, VTTAimPicker } from "./vtt-aim-picker";
+import { type ApproachDraft, sameApproach, VTTApproach } from "./vtt-approach";
 import { VTTBoardAttacks } from "./vtt-board-attacks";
 import { VTTBoardHp, type WriteBoardToken } from "./vtt-board-hp";
 import { VTTInitiativeStrip } from "./vtt-initiative-strip";
@@ -120,6 +122,7 @@ import { useVTTScene3DLightTool } from "./vtt-scene-3d-light-tool";
 
 const Board = lazy(() => import("@/components/vtt-v2/studio-table-3d"));
 
+const NO_AIM_CANDIDATES = [] as const;
 const MOVEMENT_WARNING = "Rota acima do deslocamento restante";
 
 function measureMovementPreview(
@@ -336,7 +339,8 @@ export function VTTScene3D({
 	const [attack, setAttack] = useState<{
 		attackerId: string;
 		targetId: string | null;
-		phase: "panel" | "map";
+		phase: "panel" | "map" | "approach";
+		approach?: ApproachDraft;
 		weaponId?: string;
 	} | null>(null);
 	const [aimPreview, setAimPreview] = useState<{
@@ -612,6 +616,8 @@ export function VTTScene3D({
 			? attack
 			: null;
 	const pickingTarget = activeAttack?.phase === "map";
+	const reviewing = activeAttack?.phase === "approach";
+	const onAttackMap = pickingTarget || reviewing;
 	const clipboard = useVTTTokenClipboard({
 		scene,
 		userId,
@@ -620,7 +626,7 @@ export function VTTScene3D({
 		listen: true,
 		enabled:
 			!previewing &&
-			!pickingTarget &&
+			!onAttackMap &&
 			!addingToGroup &&
 			!discoveries.isPlacing &&
 			!passages.isPlacing,
@@ -705,8 +711,8 @@ export function VTTScene3D({
 		);
 	}, [attackingId, displayTokens, tokens, viewerIsGM, canHighlight]);
 	const aimPicker = useBoardAim({
-		attacker: pickingTarget ? active : undefined,
-		candidates: attackTargets,
+		attacker: pickingTarget || activeAttack?.targetId ? active : undefined,
+		candidates: pickingTarget ? attackTargets : NO_AIM_CANDIDATES,
 		scene,
 		diagonalRule,
 		walls: wallsReady ? layout?.walls : undefined,
@@ -755,11 +761,87 @@ export function VTTScene3D({
 		markedTarget && active
 			? measureAttackDistance(active, markedTarget, scene, diagonalRule)
 			: undefined;
+	// Reutiliza a mesma busca para todos os alcances da ficha.
+	const weapons = aimPicker?.weapons;
+	const approaches = useMemo(() => {
+		if (
+			!activeAttack ||
+			pickingTarget ||
+			!initiativeReady ||
+			!movement ||
+			!activeToken ||
+			!markedTarget ||
+			!wallsReady ||
+			activeToken.isLocked ||
+			!weapons?.length ||
+			scene.gridType !== "square" ||
+			discoveries.isPlacing ||
+			passages.isPlacing ||
+			activeAttack.approach?.saving
+		)
+			return null;
+		return planCampaignApproaches(
+			{
+				scene,
+				token: activeToken,
+				walls,
+				wallsReady,
+				userId,
+				isGM,
+				isCoGM,
+				characterOwners,
+				remaining: movement.remaining,
+				rule: diagonalRule,
+				canHighlight,
+				canSee: canHighlight,
+				target: markedTarget,
+				visibleTokens: attackTargets,
+			},
+			reviewing
+				? weapons.filter((item) => item.id === activeAttack.approach?.itemId)
+				: weapons,
+		);
+	}, [
+		activeAttack,
+		pickingTarget,
+		reviewing,
+		initiativeReady,
+		movement,
+		activeToken,
+		markedTarget,
+		weapons,
+		scene,
+		discoveries.isPlacing,
+		passages.isPlacing,
+		walls,
+		wallsReady,
+		userId,
+		isGM,
+		isCoGM,
+		characterOwners,
+		diagonalRule,
+		canHighlight,
+		attackTargets,
+	]);
+	const proposal = reviewing ? activeAttack?.approach : undefined;
+	const approachPlan = proposal ? approaches?.get(proposal.itemId) : undefined;
+	const approachPreview = useMemo<StudioMovePreview | null>(
+		() =>
+			approachPlan
+				? {
+						from: approachPlan.path[0],
+						to: approachPlan.position,
+						path: approachPlan.path,
+						blocked: false,
+					}
+				: null,
+		[approachPlan],
+	);
 	const movableToken =
 		tool === "select" &&
 		activeToken &&
 		canAct &&
-		!pickingTarget &&
+		!onAttackMap &&
 		!addingToGroup &&
 		!activeToken.isLocked
 			? activeToken
@@ -1114,6 +1196,16 @@ export function VTTScene3D({
 				if (state.activeTokenIdForMenu) state.setActiveTokenIdForMenu(null);
 			}
 		});
+		const unsubscribeTurn = useCombatStore.subscribe((state, previous) => {
+			if (
+				state.turnId !== previous.turnId ||
+				state.round !== previous.round ||
+				state.combatId !== previous.combatId
+			)
+				setAttack((current) =>
+					current?.phase === "approach" ? null : current,
+				);
+		});
 		function cancel(event: KeyboardEvent) {
 			if (event.key !== "Escape" || event.defaultPrevented) return;
 			const currentTool = useVTTStore.getState().activeTool;
@@ -1121,13 +1213,16 @@ export function VTTScene3D({
 			if (currentTool === "select") {
 				setMoveDraft(null);
 				setAttack((current) =>
-					current?.phase === "map" ? { ...current, phase: "panel" } : current,
+					current && current.phase !== "panel" && !current.approach?.saving
+						? { ...current, phase: "panel", approach: undefined }
+						: current,
 				);
 			}
 		}
 		window.addEventListener("keydown", cancel);
 		return () => {
 			unsubscribe();
+			unsubscribeTurn();
 			window.removeEventListener("keydown", cancel);
 		};
 	}, [clearDraft]);
@@ -1304,6 +1399,85 @@ export function VTTScene3D({
 		});
 	}
 
+	function previewApproach(itemId: string) {
+		const plan = approaches?.get(itemId);
+		if (!plan || !activeAttack || !markedTarget) return;
+		setMoveDraft(null);
+		setMessage("");
+		setAttack({
+			...activeAttack,
+			phase: "approach",
+			approach: { itemId, plan },
+		});
+		cameraRef?.current?.focusTokens(activeAttack.attackerId, markedTarget.id);
+	}
+
+	function advanceToTarget() {
+		if (
+			!proposal ||
+			proposal.saving ||
+			!approachPlan ||
+			!activeAttack ||
+			!activeToken ||
+			!markedTarget ||
+			!sameApproach(proposal.plan, approachPlan)
+		)
+			return;
+		const view = useVTTStore.getState();
+		const combat = useCombatStore.getState();
+		const log = useMoveStore.getState();
+		// Se um evento chegou entre a pintura e o clique, espere a prévia atualizada.
+		if (
+			view.activeSceneId !== scene.id ||
+			view.activeTool !== "select" ||
+			view.selectedTokenIds.length !== 1 ||
+			view.selectedTokenIds[0] !== activeToken.id ||
+			view.tokens !== tokens ||
+			view.walls !== walls ||
+			view.wallsStatus !== "ready" ||
+			view.diagonalRule !== diagonalRule ||
+			view.isGM !== isGM ||
+			view.isCoGM !== isCoGM ||
+			view.lightZones !== lightZones ||
+			(fog && view.fogPaths !== fog.paths) ||
+			(activeToken.hasIndependentSheet &&
+				view.tokenSheets?.[activeToken.id] !== independentSheet) ||
+			isTokenDragged(view, markedTarget.id) ||
+			isTokenDragged(view, activeToken.id) ||
+			pendingMoves.current.has(activeToken.id) ||
+			combat.sceneId !== scene.id ||
+			combat.status !== "ready" ||
+			combat.busy ||
+			combat.combatId !== combatId ||
+			combat.round !== round ||
+			combat.turnId !== turnId ||
+			log.status !== "ready" ||
+			log.moves !== moveLog
+		) {
+			setAttack({
+				...activeAttack,
+				approach: {
+					...proposal,
+					message: "A mesa mudou. Confira a rota antes de avançar.",
+				},
+			});
+			return;
+		}
+		const saving = { ...activeAttack, approach: { ...proposal, saving: true } };
+		setAttack(saving);
+		commitMoves([{ token: activeToken, ...approachPlan }], undefined, (ok) => {
+			setAttack((current) => {
+				if (current !== saving) return current;
+				return ok
+					? { ...current, phase: "panel", approach: undefined }
+					: {
+							...current,
+							approach: { ...proposal, message: "O movimento não foi salvo." },
+						};
+			});
+		});
+	}
+
 	function showAttackFeedback(
 		targetId: string,
 		outcome: StudioAttackFeedback["outcome"],
@@ -1344,6 +1518,7 @@ export function VTTScene3D({
 	function focusBoardToken(id: string) {
 		if (previewing) return;
 		locateBoardToken(id);
+		if (reviewing) return;
 		if (pickingTarget) pickAttackTarget(id);
 		else selectToken(id);
 	}
@@ -1605,6 +1780,7 @@ export function VTTScene3D({
 	function commitMoves(
 		plan: readonly (Campaign3DMovePlan & { token: VTTToken })[],
 		ruler?: VTTRulerMeasurement,
+		onSaved?: (ok: boolean) => void,
 	) {
 		const moves = plan.filter(
 			({ token, position }) => token.x !== position.x || token.y !== position.y,
@@ -1658,6 +1834,7 @@ export function VTTScene3D({
 		} of writeAttempts) {
 			void persistMove(token, position, rotation, path).then((ok) => {
 				const view = useVTTStore.getState();
+				onSaved?.(ok);
 				if (pendingMoves.current.get(token.id) !== pending) return;
 				const latest = pending.revision === revision;
 				if (ok) pending.confirmed = { ...position, rotation };
@@ -1812,7 +1989,7 @@ export function VTTScene3D({
 		!isCoGM &&
 		!previewing &&
 		!group &&
-		!pickingTarget &&
+		!onAttackMap &&
 		!discoveries.isPlacing &&
 		tool === "select" &&
 		scene.isActive &&
@@ -1864,7 +2041,7 @@ export function VTTScene3D({
 		!viewerIsGM &&
 		!isCoGM &&
 		!group &&
-		!pickingTarget &&
+		!onAttackMap &&
 		!discoveries.isPlacing &&
 		!passages.isPlacing &&
 		tool === "select" &&
@@ -2089,8 +2266,18 @@ export function VTTScene3D({
 					scene={{ ...layout, tokens: displayTokens }}
 					selected={previewing ? "" : selection}
 					turnTokenId={turnTokenId}
-					aimMarkers={aimPicker?.markers}
-					attackAim={attackAim}
+					aimMarkers={pickingTarget ? aimPicker?.markers : undefined}
+					attackAim={
+						reviewing
+							? approachPlan && attackAim
+								? {
+										...attackAim,
+										obstructed: false,
+										previewFrom: approachPlan.position,
+									}
+								: undefined
+							: attackAim
+					}
 					attackFeedback={visibleAttackFeedback}
 					areaTargetIds={areaReview?.ids}
 					areaImpact={areaImpact?.sceneId === scene.id ? areaImpact : null}
@@ -2108,14 +2295,18 @@ export function VTTScene3D({
 					}
 					cue={null}
 					moveRange={routePlan ? null : moveRange}
-					movePreview={movePreview ?? (showPinnedOverflow ? pinnedRoute : null)}
+					movePreview={
+						reviewing
+							? approachPreview
+							: (movePreview ?? (showPinnedOverflow ? pinnedRoute : null))
+					}
 					lights={lights}
 					ambientLight={toLightLevel(scene.lightLevel)}
-					onPoint={previewing || pickingTarget ? undefined : choosePoint}
+					onPoint={previewing || onAttackMap ? undefined : choosePoint}
 					pickOpenings={
 						!previewing &&
 						tool === "select" &&
-						!pickingTarget &&
+						!onAttackMap &&
 						!addingToGroup &&
 						!discoveries.isPlacing &&
 						!passages.isPlacing
@@ -2132,14 +2323,14 @@ export function VTTScene3D({
 						userId &&
 						tool === "select" &&
 						!previewing &&
-						!pickingTarget &&
+						!onAttackMap &&
 						!discoveries.isPlacing &&
 						!passages.isPlacing
 							? selectByMarquee
 							: undefined
 					}
 					onToken={
-						previewing
+						previewing || reviewing
 							? undefined
 							: (id, additive) => {
 									if (pickingTarget) {
@@ -2299,11 +2490,11 @@ export function VTTScene3D({
 					<div
 						className={cn(
 							"min-w-0 flex-1 basis-24 px-1.5",
-							pickingTarget && "hidden",
+							onAttackMap && "hidden",
 						)}
 					>
 						<p className="truncate text-sm font-semibold">{active.name}</p>
-						{movement && !pickingTarget && (
+						{movement && !onAttackMap && (
 							<p className="text-xs tabular-nums text-muted-foreground">
 								{formatDistance(movement.spent, scene.gridScaleUnit)}{" "}
 								percorridos ·{" "}
@@ -2383,7 +2574,24 @@ export function VTTScene3D({
 							)}
 						</output>
 					</div>
-					{aimPicker && activeAttack ? (
+					{proposal && activeAttack ? (
+						<VTTApproach
+							draft={proposal}
+							plan={approachPlan}
+							name={markedTarget?.name}
+							unit={scene.gridScaleUnit}
+							remaining={movement?.remaining ?? 0}
+							onBack={() =>
+								setAttack({
+									...activeAttack,
+									phase: "panel",
+									approach: undefined,
+								})
+							}
+							onAdvance={advanceToTarget}
+							onReview={() => previewApproach(proposal.itemId)}
+						/>
+					) : pickingTarget && aimPicker && activeAttack ? (
 						<VTTAimPicker
 							aim={aimPicker}
 							onPreview={(id) =>
@@ -2499,8 +2707,8 @@ export function VTTScene3D({
 							</Button>
 						</>
 					) : null}
-					{canAct && activeToken && (!touchMove || pickingTarget) && (
-						<div className={pickingTarget ? "hidden" : "contents"}>
+					{canAct && activeToken && (!touchMove || onAttackMap) && (
+						<div className={onAttackMap ? "hidden" : "contents"}>
 							<VTTBoardAttacks
 								manualSystem={
 									system === "dnd2024" || system === "dnd5e"
@@ -2519,6 +2727,8 @@ export function VTTScene3D({
 									targetDistance,
 									obstructed: attackAim?.obstructed,
 									sightWarning: markedTarget ? sightWarning : undefined,
+									approaches,
+									onApproach: previewApproach,
 									onResolved: showAttackFeedback,
 									onFrameTarget: cameraRef
 										? (id) => cameraRef.current?.focusTokens(activeToken.id, id)
@@ -2539,7 +2749,8 @@ export function VTTScene3D({
 																: null,
 														phase: "panel",
 													}
-												: current?.phase === "map"
+												: current?.phase === "map" ||
+														current?.phase === "approach"
 													? current
 													: null,
 										),

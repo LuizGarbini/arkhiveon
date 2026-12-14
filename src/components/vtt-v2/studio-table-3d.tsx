@@ -309,6 +309,7 @@ function mountBoard(
 	const statuses = mountStudioTokenStatus();
 	const aimMarkers = mountStudioAimMarkers(scene, table.cell * scale);
 	const attackAim = mountStudioAttackAim(scene, table.cell * scale);
+	const aimOrigin = new THREE.Vector3();
 	const projectile = mountStudioAttackProjectile(scene, table.cell * scale, {
 		width,
 		depth,
@@ -876,6 +877,9 @@ function mountBoard(
 				aim && tokens.get(aim.attackerId),
 				aim && tokens.get(aim.targetId),
 				aim?.obstructed ?? false,
+				aim?.previewFrom
+					? aimOrigin.set(x(aim.previewFrom.x), 0, z(aim.previewFrom.y))
+					: undefined,
 			);
 			statuses.syncElevation();
 			vitals.layoutFeedback(camera);
@@ -1791,6 +1795,7 @@ function mountBoard(
 			state.aimMarkers !== previous?.aimMarkers ||
 			state.attackAim?.attackerId !== previous?.attackAim?.attackerId ||
 			state.attackAim?.obstructed !== previous?.attackAim?.obstructed ||
+			state.attackAim?.previewFrom !== previous?.attackAim?.previewFrom ||
 			state.attackFeedback !== previous?.attackFeedback ||
 			discoveryPoseChanged ||
 			chestStateChanged ||
