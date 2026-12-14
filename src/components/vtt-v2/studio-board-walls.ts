@@ -3,6 +3,8 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import type { VTTWall, WallPoint } from "@/lib/vtt/walls";
 import { harborRandom } from "./harbor-layout";
 import { createStudioCavernWalls } from "./studio-cavern-wall";
+import { createCryptAshlar } from "./studio-crypt-ashlar";
+import { cryptPilasterCount, mountCryptReliefs } from "./studio-crypt-relief";
 import {
 	createStudioDoorGeometry,
 	createStudioWindowGeometry,
@@ -11,7 +13,10 @@ import {
 	studioContactShadow,
 	studioInteriorGrain,
 } from "./studio-interior-textures";
-import { studioStoneSurface } from "./studio-stone-material";
+import {
+	applyStoneWeathering,
+	studioStoneSurface,
+} from "./studio-stone-material";
 import { createStudioTimberWalls } from "./studio-timber-walls";
 import type { StudioCutawayWall } from "./studio-wall-cutaway";
 
@@ -57,6 +62,7 @@ export function mountStudioBoardWalls(
 	rockWalls = false,
 	onMaterialReady?: () => void,
 	style?: "crypt" | "timber",
+	interior?: (x: number, z: number) => boolean,
 ) {
 	const cryptStyle = style === "crypt";
 	const timberStyle = style === "timber" && !rockWalls;
@@ -98,6 +104,7 @@ export function mountStudioBoardWalls(
 		roughness: 0.46,
 	});
 	const unit = THREE.MathUtils.clamp(cellSize || 1, 0.35, 1.55);
+	if (cryptStyle && !rockWalls) applyStoneWeathering(stone, unit, "wall");
 	const wallHeight = unit * 1.52;
 	const wallDepth = unit * 0.25;
 	const timber = timberStyle
@@ -131,7 +138,7 @@ export function mountStudioBoardWalls(
 	const transform = new THREE.Object3D();
 	const scratch = new THREE.Color();
 	let masonry: THREE.InstancedMesh | undefined;
-	let bevel: RoundedBoxGeometry | undefined;
+	let bevel: THREE.BufferGeometry | undefined;
 	let doorGeometry: ReturnType<typeof createStudioDoorGeometry> | undefined;
 	let windowGeometry: ReturnType<typeof createStudioWindowGeometry> | undefined;
 	let foundation:
@@ -156,7 +163,7 @@ export function mountStudioBoardWalls(
 	let panelCursor = 0;
 
 	function installPilasters(wall: WallSegment) {
-		const count = Math.min(8, Math.floor(wall.length / (unit * 3.4)));
+		const count = cryptPilasterCount(wall.length, unit);
 		return Array.from({ length: count }, (_, index) => {
 			const distance = ((index + 0.5) * wall.length) / count;
 			const point = wall.start.clone().addScaledVector(wall.axis, distance);
@@ -426,7 +433,9 @@ export function mountStudioBoardWalls(
 	if (stones.length) {
 		// High-detail edges on modest scenes. Large maps retain the same material on boxes.
 		if (stones.length <= 1_600)
-			bevel = new RoundedBoxGeometry(1, 1, 1, 1, 0.09);
+			bevel = cryptStyle
+				? createCryptAshlar(0.09)
+				: new RoundedBoxGeometry(1, 1, 1, 1, 0.09);
 		masonry = new THREE.InstancedMesh(bevel ?? box, stone, stones.length);
 		masonry.name = "studio-masonry";
 		masonry.castShadow = masonry.receiveShadow = true;
@@ -483,15 +492,22 @@ export function mountStudioBoardWalls(
 	backing?.computeBoundingSphere();
 	masonry?.computeBoundingSphere();
 	if (masonry?.boundingSphere) masonry.boundingSphere.radius += unit;
+	const reliefs =
+		cryptStyle && !rockWalls && interior
+			? mountCryptReliefs(root, cutawayWalls, unit, slate.map, {
+					cell: cellSize,
+					interior,
+				})
+			: null;
 	return {
-		cutawayWalls,
+		cutawayWalls: reliefs?.cutawayWalls ?? cutawayWalls,
 		doors,
 		windows,
 		updateSconces(points: readonly WallPoint[]) {
-			if (!decoratedPanels.length) return false;
+			if (!decoratedPanels.length && !reliefs) return false;
 			const lightPoints = points.map(project);
 			const clearanceSquared = (unit * 0.66) ** 2;
-			let changed = false;
+			let changed = reliefs?.updateSconces(lightPoints) ?? false;
 			for (const { pilasters, refresh } of decoratedPanels) {
 				let panelChanged = false;
 				for (const pilaster of pilasters) {
@@ -518,6 +534,7 @@ export function mountStudioBoardWalls(
 		},
 		dispose() {
 			root.removeFromParent();
+			reliefs?.dispose();
 			backing?.dispose();
 			masonry?.dispose();
 			cavern?.dispose();

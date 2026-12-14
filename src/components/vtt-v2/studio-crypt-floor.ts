@@ -2,7 +2,10 @@ import * as THREE from "three";
 import type { WallPoint } from "@/lib/vtt/walls";
 import type { StudioCryptFloor } from "./studio-crypt-floor-layout";
 import { studioInteriorGrain } from "./studio-interior-textures";
-import { studioStoneSurface } from "./studio-stone-material";
+import {
+	applyStoneWeathering,
+	studioStoneSurface,
+} from "./studio-stone-material";
 
 type FloorCell = StudioCryptFloor["cells"][number];
 
@@ -26,6 +29,7 @@ function mountStoneSlabs(
 		roughnessMap: stone.roughnessMap,
 		bumpScale: 0.028,
 	});
+	applyStoneWeathering(material, Math.min(worldWidth, worldDepth), "floor");
 	const batch = new THREE.InstancedMesh(geometry, material, cells.length * 3);
 	batch.name = "studio-crypt-floor";
 	batch.receiveShadow = true;

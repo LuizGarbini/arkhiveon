@@ -1,6 +1,16 @@
-import { NoColorSpace, SRGBColorSpace } from "three";
+import {
+	MeshStandardMaterial,
+	NoColorSpace,
+	ShaderLib,
+	SRGBColorSpace,
+	type WebGLRenderer,
+} from "three";
 import { expect, it, vi } from "vitest";
-import { buildStoneSample, studioStoneSurface } from "./studio-stone-material";
+import {
+	applyStoneWeathering,
+	buildStoneSample,
+	studioStoneSurface,
+} from "./studio-stone-material";
 
 it("deriva relevo e rugosidade em canais separados e mantém as fissuras no albedo", () => {
 	const size = 9;
@@ -81,4 +91,47 @@ it("libera as texturas pequenas antes de enviar os detalhes e ignora uma cena j�
 	} finally {
 		vi.unstubAllGlobals();
 	}
+});
+
+function compileStone(surface: "wall" | "floor", cellSize: number) {
+	const material = new MeshStandardMaterial();
+	applyStoneWeathering(material, cellSize, surface);
+	const shader = {
+		...ShaderLib.standard,
+		uniforms: {},
+	} as Parameters<typeof material.onBeforeCompile>[0];
+	material.onBeforeCompile(shader, {} as WebGLRenderer);
+	const key = material.customProgramCacheKey();
+	material.dispose();
+	return { shader, key };
+}
+
+it("mantém o recorte da ardósia alinhado nos três mapas sem novas amostras no fragmento", () => {
+	const { shader } = compileStone("wall", 1);
+	for (const uv of ["vMapUv", "vBumpMapUv", "vRoughnessMapUv"])
+		expect(shader.vertexShader).toContain(`${uv} = offset + extent * ${uv}`);
+	expect(shader.vertexShader).toContain("instanceMatrix * stonePosition");
+	expect(shader.vertexShader).toContain("gl_InstanceID");
+	expect(shader.fragmentShader).toContain("texelRoughness.r");
+	expect(shader.fragmentShader).toContain("#include <roughnessmap_fragment>");
+	expect(shader.fragmentShader).not.toContain("texture2D(");
+	expect(shader.fragmentShader).toContain(
+		"#include <lights_physical_fragment>",
+	);
+});
+
+it("separa programas de piso e parede e reaproveita o programa ao mudar a escala", () => {
+	const floor = compileStone("floor", 0.4);
+	const other = compileStone("floor", 1.25);
+	const wall = compileStone("wall", 0.4);
+	expect(floor.key).not.toBe(wall.key);
+	expect(floor.key).toBe(other.key);
+	expect(floor.shader.uniforms.stoneCellsPerUnit.value).toBe(2.5);
+	expect(other.shader.uniforms.stoneCellsPerUnit.value).toBe(0.8);
+	expect(floor.shader.fragmentShader).toContain("float damp");
+	expect(floor.shader.fragmentShader).not.toContain("float moss");
+	expect(wall.shader.fragmentShader).toContain("float moss");
+	expect(compileStone("wall", 0).shader.uniforms.stoneCellsPerUnit.value).toBe(
+		1,
+	);
 });

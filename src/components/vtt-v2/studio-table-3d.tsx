@@ -57,6 +57,7 @@ import {
 import { mountStudioMapBells } from "./studio-crypt-bell";
 import { mountCryptEnvironment } from "./studio-crypt-environment";
 import { mountStudioCryptFloor } from "./studio-crypt-floor";
+import { stoneInterior } from "./studio-crypt-relief";
 import type { StudioDiscoveryMarker } from "./studio-discovery";
 import { createStudioDoorPicker } from "./studio-door-picker";
 import type { StudioBoardCue } from "./studio-encounter-panel";
@@ -397,6 +398,9 @@ function mountBoard(
 			: table.theme === "tavern"
 				? mountTavernEnvironment(scene, table, project, fire)
 				: null;
+	const cryptEnvironment =
+		environment && "setGraphics" in environment ? environment : null;
+	cryptEnvironment?.setGraphics(graphics.floorRelief);
 	const genericWalls = mountStudioBoardWalls(
 		scene,
 		environment
@@ -407,6 +411,9 @@ function mountBoard(
 		table.rockWalls,
 		() => renderLoop.invalidate(),
 		wallStyle,
+		carvedMasonry && table.cryptFloor
+			? stoneInterior(table.cryptFloor, table.width, table.height, project)
+			: undefined,
 	);
 	const boardWalls = environment ?? genericWalls;
 	const pickDoor = createStudioDoorPicker(boardWalls.doors, table.walls);
@@ -1426,14 +1433,17 @@ function mountBoard(
 		if (state.pings !== current?.pings) pings.update(state.pings ?? []);
 		if (lightsChanged || wallsChanged)
 			sceneLights.update(state.lights ?? [], state.scene.walls, wallsChanged);
-		if (
-			lightsChanged &&
-			carvedMasonry &&
-			genericWalls.updateSconces(
-				state.lights?.filter(({ source }) => source === "sconce") ?? [],
+		if (lightsChanged && (carvedMasonry || table.theme === "crypt")) {
+			const sconces =
+				state.lights?.filter(({ source }) => source === "sconce") ?? [];
+			if (genericWalls.updateSconces(sconces)) shadowChanged = true;
+			if (
+				environment &&
+				"updateSconces" in environment &&
+				environment.updateSconces(sconces)
 			)
-		)
-			shadowChanged = true;
+				shadowChanged = true;
+		}
 		if (wallsChanged) {
 			if (environment && "updateWalls" in environment)
 				environment.updateWalls(state.scene.walls);
@@ -2342,6 +2352,7 @@ function mountBoard(
 			adaptiveResolution.reset();
 			applyFloorRelief();
 			cryptFloor?.setGraphics(next.floorRelief);
+			cryptEnvironment?.setGraphics(next.floorRelief);
 			windowLight?.setGraphics(next.floorRelief);
 			if (key.shadow.mapSize.x !== next.shadowSize) {
 				key.shadow.mapSize.setScalar(next.shadowSize);

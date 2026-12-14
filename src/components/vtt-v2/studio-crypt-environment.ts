@@ -3,14 +3,24 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import { hitTestWall, type VTTWall, type WallPoint } from "@/lib/vtt/walls";
 import { harborRandom } from "./harbor-layout";
 import { glowTexture } from "./harbor-materials";
+import { CRYPT_SLAB_BEVEL, createCryptAshlar } from "./studio-crypt-ashlar";
+import { batchCryptFixtures } from "./studio-crypt-batch";
 import { mountStudioCryptBell } from "./studio-crypt-bell";
+import { cryptInlay } from "./studio-crypt-inlay";
+import { mountCryptReliefs } from "./studio-crypt-relief";
 import { STUDIO_DISCOVERIES } from "./studio-discovery";
-import { studioInteriorGrain } from "./studio-interior-textures";
+import {
+	studioContactShadow,
+	studioInteriorGrain,
+} from "./studio-interior-textures";
 import {
 	clipStudioLightPool,
 	createStudioLightPool,
 } from "./studio-light-pool";
-import { studioStoneSurface } from "./studio-stone-material";
+import {
+	applyStoneWeathering,
+	studioStoneSurface,
+} from "./studio-stone-material";
 import type { StudioTableScene } from "./studio-table-model";
 import type { StudioTorchFire } from "./studio-torch-fire";
 import type { StudioCutawayWall } from "./studio-wall-cutaway";
@@ -40,6 +50,11 @@ export function mountCryptEnvironment(
 		bumpScale: 0.061,
 		roughness: 0.93,
 	});
+	const floorStone = stone.clone();
+	floorStone.name = "crypt-floor-slate";
+	applyStoneWeathering(stone, cellSize, "wall");
+	applyStoneWeathering(floorStone, cellSize, "floor");
+	resources.push(floorStone);
 	const carvedStone = new THREE.MeshStandardMaterial({
 		color: "hsl(35, 10%, 49%)",
 		map: slate.map,
@@ -97,12 +112,14 @@ export function mountCryptEnvironment(
 	);
 	const cube = new THREE.BoxGeometry();
 	const bevel = new RoundedBoxGeometry(1, 1, 1, 2, 0.085);
-	const slabGeometry = new RoundedBoxGeometry(1, 1, 1, 1, 0.06);
+	const slabGeometry = createCryptAshlar(CRYPT_SLAB_BEVEL);
 	const round = new THREE.CylinderGeometry(0.5, 0.5, 1, 10);
 	const tapered = new THREE.CylinderGeometry(0.48, 0.29, 1, 10);
 	const coal = new THREE.IcosahedronGeometry(0.55, 0);
 	resources.push(cube, bevel, slabGeometry, round, tapered, coal);
 
+	const fixedRoots = new Set<THREE.Group>();
+	const fixtures: THREE.Mesh[] = [];
 	function mesh(
 		parent: THREE.Group,
 		geometry: THREE.BufferGeometry,
@@ -121,16 +138,18 @@ export function mountCryptEnvironment(
 		item.castShadow = castShadow;
 		item.receiveShadow = castShadow;
 		parent.add(item);
+		if (fixedRoots.has(parent)) fixtures.push(item);
 		return item;
 	}
 
-	function feature(column: number, row: number, angle = 0) {
+	function feature(column: number, row: number, angle = 0, fixed = true) {
 		const item = new THREE.Group();
 		item.position.copy(
 			project({ x: column * table.cell, y: row * table.cell }),
 		);
 		item.rotation.y = angle;
 		environment.add(item);
+		if (fixed) fixedRoots.add(item);
 		return item;
 	}
 
@@ -171,7 +190,11 @@ export function mountCryptEnvironment(
 
 	function laySlabs(slabs: Slab[], castShadow: boolean) {
 		if (!slabs.length) return;
-		const batch = new THREE.InstancedMesh(slabGeometry, stone, slabs.length);
+		const batch = new THREE.InstancedMesh(
+			slabGeometry,
+			castShadow ? stone : floorStone,
+			slabs.length,
+		);
 		const transform = new THREE.Object3D();
 		slabs.forEach(({ point, size, angle, color }, index) => {
 			transform.position.copy(point);
@@ -231,6 +254,26 @@ export function mountCryptEnvironment(
 		}
 	}
 	laySlabs(floorSlabs, false);
+	const inlay = new THREE.Mesh(
+		cryptInlay(
+			floorSlabs,
+			project({ x: 17 * table.cell, y: 8 * table.cell }),
+			cellSize,
+		),
+		new THREE.MeshStandardMaterial({
+			map: slate.map,
+			vertexColors: true,
+			roughness: 0.71,
+			polygonOffset: true,
+			polygonOffsetFactor: -1,
+			polygonOffsetUnits: -1,
+		}),
+	);
+	inlay.name = "crypt-inlay";
+	inlay.receiveShadow = true;
+	inlay.raycast = () => {};
+	environment.add(inlay);
+	resources.push(inlay.geometry, inlay.material);
 
 	const doors = new Map<string, THREE.Group>();
 
@@ -521,6 +564,8 @@ export function mountCryptEnvironment(
 	}
 	wallBatch = laySlabs(wallBlocks, true);
 
+	const footprints: { item: THREE.Group; width: number; depth: number }[] = [];
+
 	for (const [column, row] of [
 		[15, 5],
 		[15, 11],
@@ -528,6 +573,7 @@ export function mountCryptEnvironment(
 		[19, 11],
 	]) {
 		const pillar = feature(column, row);
+		footprints.push({ item: pillar, width: 1.94, depth: 1.94 });
 		for (const [size, y, h] of [
 			[0.88, 0.09, 0.16],
 			[0.73, 0.22, 0.13],
@@ -585,6 +631,7 @@ export function mountCryptEnvironment(
 		[17.8, 12, Math.PI],
 	]) {
 		const tomb = feature(column, row, angle);
+		footprints.push({ item: tomb, width: 3.32, depth: 1.89 });
 		mesh(
 			tomb,
 			bevel,
@@ -622,6 +669,7 @@ export function mountCryptEnvironment(
 		tomb.add(lid);
 		if (column === watchTomb[0] && row === watchTomb[1]) {
 			discoverySlab = lid;
+			lid.name = "crypt-discovery-lid";
 			mesh(
 				tomb,
 				bevel,
@@ -645,7 +693,7 @@ export function mountCryptEnvironment(
 				0.19 * cellSize,
 			);
 			paper.rotation.y = 0.16;
-		}
+		} else fixedRoots.add(lid);
 		mesh(
 			lid,
 			bevel,
@@ -715,6 +763,7 @@ export function mountCryptEnvironment(
 	}
 
 	const altar = feature(21.25, 8, -Math.PI / 2);
+	footprints.push({ item: altar, width: 2.88, depth: 1.5 });
 	altar.name = "crypt-sanctuary";
 	const bell = mountStudioCryptBell(altar, cellSize);
 	resources.push(bell);
@@ -934,7 +983,7 @@ export function mountCryptEnvironment(
 		{ x: 21.8, y: 6.1, angle: -Math.PI / 2, bright: true },
 		{ x: 21.8, y: 10.2, angle: -Math.PI / 2, bright: false },
 	]) {
-		const torch = feature(x, y, angle);
+		const torch = feature(x, y, angle, false);
 		mesh(
 			torch,
 			bevel,
@@ -1053,10 +1102,72 @@ export function mountCryptEnvironment(
 	altar.add(accent);
 
 	updateWalls(table.walls);
+	resources.push(batchCryptFixtures(environment, fixtures));
+	// Sombra de contato logo acima da laje mais alta, abaixo da luz das tochas.
+	const shadow = studioContactShadow("furniture");
+	const contacts = new THREE.InstancedMesh(
+		new THREE.PlaneGeometry().rotateX(-Math.PI / 2),
+		new THREE.MeshBasicMaterial({
+			map: shadow,
+			color: "hsl(224, 23%, 5%)",
+			transparent: true,
+			depthWrite: false,
+			opacity: 0.76,
+			toneMapped: false,
+		}),
+		footprints.length,
+	);
+	contacts.name = "crypt-contact";
+	contacts.raycast = () => {};
+	const footprint = new THREE.Object3D();
+	footprints.forEach(({ item, width, depth }, index) => {
+		footprint.position.copy(item.position).setY(0.064);
+		footprint.rotation.y = item.rotation.y;
+		footprint.scale.set(width * cellSize, 1, depth * cellSize);
+		footprint.updateMatrix();
+		contacts.setMatrixAt(index, footprint.matrix);
+	});
+	environment.add(contacts);
+	resources.push(contacts, contacts.geometry, contacts.material, shadow);
+	const corner = project({ x: 0, y: 0 });
+	const reliefs = mountCryptReliefs(
+		environment,
+		cutawayWalls,
+		cellSize,
+		slate.map,
+		{
+			cell: cellSize,
+			roseCenter: project({ x: 17.2 * table.cell, y: 3 * table.cell }),
+			fixedSconces: Array.from(wallLights.values())
+				.flat()
+				.map((torch) => torch.position),
+			interior(x, z) {
+				const col = (x - corner.x) / cellSize;
+				const row = (z - corner.z) / cellSize;
+				return rooms.some(
+					(room) =>
+						col >= room.left &&
+						col <= room.right &&
+						row >= room.top &&
+						row <= room.bottom,
+				);
+			},
+		},
+	);
+	if (reliefs) resources.push(reliefs);
 
 	return {
 		doors,
-		cutawayWalls,
+		cutawayWalls: reliefs?.cutawayWalls ?? cutawayWalls,
+		setGraphics(relief: boolean) {
+			const bump = relief ? slate.bumpMap : null;
+			if (floorStone.bumpMap === bump) return;
+			floorStone.bumpMap = bump;
+			floorStone.needsUpdate = true;
+		},
+		updateSconces(points: readonly WallPoint[]) {
+			return reliefs?.updateSconces(points.map(project)) ?? false;
+		},
 		updateWalls,
 		poseDiscovery(progress: number) {
 			if (!discoverySlab) return;

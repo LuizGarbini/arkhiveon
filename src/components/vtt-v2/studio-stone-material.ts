@@ -125,3 +125,99 @@ export function studioStoneSurface(onReady?: () => void) {
 		},
 	};
 }
+
+type StoneFace = "floor" | "wall";
+
+// O recorte fica dentro da fotografia. O espelhamento acompanha o mesmo bloco
+// mesmo quando a câmera gira ou a parede baixa para revelar uma miniatura.
+const stoneVertex = /* glsl */ `
+	#include <uv_vertex>
+	vec4 stonePosition = vec4(position, 1.0);
+	#ifdef USE_INSTANCING
+		stonePosition = instanceMatrix * stonePosition;
+		vec2 seed = fract((float(gl_InstanceID) + 1.0) * vec2(0.754878, 0.569840));
+		vec2 flip = step(vec2(0.5), seed);
+		vec2 extent = (1.0 - 2.0 * flip) * (0.55 + 0.35 * fract(seed.x + seed.y));
+		vec2 offset = fract(seed * 2.0) * (1.0 - abs(extent)) + flip * abs(extent);
+		#ifdef USE_MAP
+			vMapUv = offset + extent * vMapUv;
+		#endif
+		#ifdef USE_BUMPMAP
+			vBumpMapUv = offset + extent * vBumpMapUv;
+		#endif
+		#ifdef USE_ROUGHNESSMAP
+			vRoughnessMapUv = offset + extent * vRoughnessMapUv;
+		#endif
+	#endif
+	vStoneCell = (modelMatrix * stonePosition).xyz * stoneCellsPerUnit;
+`;
+
+// A umidade atravessa as juntas. O relevo do próprio mapa de rugosidade
+// recorta as bordas das manchas sem uma nova leitura de textura.
+const stoneNoise = /* glsl */ `
+	varying vec3 vStoneCell;
+	float stoneHash(vec2 p) {
+		vec3 v = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973));
+		v += dot(v, v.yzx + 33.33);
+		return fract((v.x + v.y) * v.z);
+	}
+	float stoneField(vec2 p) {
+		vec2 i = floor(p);
+		vec2 f = fract(p);
+		f = f * f * (3.0 - 2.0 * f);
+		return mix(
+			mix(stoneHash(i), stoneHash(i + vec2(1.0, 0.0)), f.x),
+			mix(stoneHash(i + vec2(0.0, 1.0)), stoneHash(i + vec2(1.0)), f.x),
+			f.y
+		);
+	}
+`;
+
+const weathering = {
+	wall: /* glsl */ `
+		float base = 1.0 - smoothstep(0.05, 0.25 + 0.72 * stain, vStoneCell.y);
+		float moss = base * smoothstep(0.48, 0.75, stain);
+		diffuseColor.rgb *= (1.0 - 0.17 * base) * mix(vec3(1.0), vec3(0.62, 1.08, 0.48), moss);
+		roughnessFactor *= 1.0 - 0.22 * stain * base;
+	`,
+	floor: /* glsl */ `
+		float damp = smoothstep(0.52, 0.77, stain);
+		diffuseColor.rgb *= mix(vec3(1.0), vec3(0.78, 0.86, 0.92), damp);
+		roughnessFactor = mix(roughnessFactor, max(0.26, roughnessFactor * 0.51), damp);
+	`,
+};
+
+/** Personaliza a ardósia instanciada no passe PBR da própria mesa. */
+export function applyStoneWeathering(
+	material: THREE.MeshStandardMaterial,
+	cellSize: number,
+	surface: StoneFace,
+) {
+	material.customProgramCacheKey = () => `studio-stone-${surface}`;
+	material.onBeforeCompile = (shader) => {
+		shader.uniforms.stoneCellsPerUnit = {
+			value: Number.isFinite(cellSize) && cellSize > 0 ? 1 / cellSize : 1,
+		};
+		shader.vertexShader = `
+			uniform float stoneCellsPerUnit;
+			varying vec3 vStoneCell;
+			${shader.vertexShader.replace("#include <uv_vertex>", stoneVertex)}
+		`;
+		shader.fragmentShader =
+			stoneNoise +
+			shader.fragmentShader.replace(
+				"#include <roughnessmap_fragment>",
+				/* glsl */ `
+				#include <roughnessmap_fragment>
+				vec2 ground = vStoneCell.xz + vStoneCell.y * vec2(0.58, -0.71);
+				float stain = 0.68 * stoneField(ground * 0.73 + 3.72)
+					+ 0.32 * stoneField(ground * 3.61);
+				#ifdef USE_ROUGHNESSMAP
+					stain += (0.51 - texelRoughness.r) * 0.35;
+				#endif
+				${weathering[surface]}
+			`,
+			);
+	};
+	material.needsUpdate = true;
+}
