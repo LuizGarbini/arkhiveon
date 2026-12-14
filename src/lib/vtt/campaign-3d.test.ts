@@ -3,12 +3,14 @@ import {
 	campaign3DBoard,
 	campaign3DLights,
 	campaign3DTokens,
+	campaign3DWalkRange,
 	canViewCampaign3D,
 	planCampaign3DGroupMove,
 	planCampaign3DMove,
 	planCampaign3DRulerMove,
 	planCampaign3DWalk,
 } from "./campaign-3d";
+import { measureTokenMove } from "./move-history";
 import type { VTTScene, VTTToken } from "./types";
 import { visionSources } from "./vision";
 import type { VTTWall } from "./walls";
@@ -535,5 +537,148 @@ describe("rota assistida no tabuleiro 3D", () => {
 				point: { x: 240, y: 80 },
 			}),
 		).toMatch(/Sem rota livre/);
+	});
+});
+
+describe("alcance por turno em 3D", () => {
+	const visible = {
+		...input,
+		canSee: () => true,
+		remaining: 3,
+		rule: "5105" as const,
+	};
+
+	it("recalcula a passagem entre a escolha e a confirmação, sem retomar uma rota escondida", () => {
+		const open = { ...visible, walls: [{ ...door, isOpen: true }] };
+		const range = campaign3DWalkRange(open);
+		expect(range?.centers).toContainEqual({ x: 120, y: 40 });
+		expect(campaign3DWalkRange(visible)?.centers).not.toContainEqual({
+			x: 120,
+			y: 40,
+		});
+		expect(planCampaign3DWalk({ ...visible, range })).toMatchObject({
+			path: [
+				{ x: 40, y: 40 },
+				{ x: 40, y: 200 },
+				{ x: 120, y: 200 },
+				{ x: 120, y: 40 },
+			],
+		});
+		const memory = { ...open, canHighlight: ({ x }: { x: number }) => x < 80 };
+		const currentVision = campaign3DWalkRange(memory);
+		expect(currentVision?.centers).not.toContainEqual({ x: 120, y: 40 });
+		expect(
+			planCampaign3DWalk({ ...memory, range: currentVision }),
+		).toMatchObject({ position: { x: 120, y: 40 } });
+		const dark = { ...open, canSee: ({ x }: { x: number }) => x !== 80 };
+		expect(campaign3DWalkRange(dark)?.centers.every(({ x }) => x < 80)).toBe(
+			true,
+		);
+		expect(planCampaign3DWalk({ ...dark, range })).toMatch(/Sem rota/);
+		expect(campaign3DWalkRange({ ...visible, wallsReady: false })).toBeNull();
+		expect(
+			campaign3DWalkRange({ ...visible, userId: "sem controle" }),
+		).toBeNull();
+		expect(campaign3DWalkRange({ ...visible, remaining: 0 })).toBeNull();
+		expect(
+			campaign3DWalkRange({
+				...visible,
+				scene: { ...scene, gridType: "none" },
+			}),
+		).toBeNull();
+	});
+	it.each(["5105", "chebyshev", "euclidean"] as const)(
+		"confere cada casa com o movimento registrado em %s inclusive ao desviar de um móvel girado",
+		(rule) => {
+			const context = {
+				...visible,
+				rule,
+				walls: [],
+				remaining: 9,
+				scene: {
+					...scene,
+					gridOffsetX: 7,
+					gridOffsetY: 3,
+					studioFurniture: [
+						{
+							kind: "altar" as const,
+							point: { x: 207 / scene.width, y: 123 / scene.height },
+							size: 95 / scene.width,
+							angle: 45,
+						},
+					],
+				},
+				token: { ...token, x: 47, y: 123 },
+			};
+			const range = campaign3DWalkRange(context);
+			if (!range) throw Error("Sem área");
+			expect(range.centers).not.toContainEqual({ x: 207, y: 123 });
+			expect(range.centers).toContainEqual({ x: 47, y: 203 });
+			for (const point of range.centers) {
+				const plan = planCampaign3DWalk({ ...context, point, range });
+				if (typeof plan === "string") throw Error(plan);
+				expect(plan.position).toEqual(point);
+				expect(
+					measureTokenMove(
+						context.token,
+						point,
+						context.scene,
+						rule,
+						plan.path,
+					),
+				).toBeLessThanOrEqual(context.remaining);
+			}
+		},
+	);
+	it("cobra a segunda diagonal após uma curva e considera o tamanho da peça", () => {
+		const base = { ...visible, walls: [] };
+		const far = { x: 200, y: 200 };
+		expect(campaign3DWalkRange(base)?.centers).not.toContainEqual(far);
+		expect(
+			campaign3DWalkRange({ ...base, remaining: 4.5 })?.centers,
+		).toContainEqual(far);
+		expect(
+			campaign3DWalkRange({ ...base, rule: "chebyshev" })?.centers,
+		).toContainEqual(far);
+		// Só há duas diagonais em direções diferentes e uma casa reta.
+		const corridor = {
+			...base,
+			canSee: ({ x, y }: { x: number; y: number }) => {
+				const offset = Math.min(x - 40, 280 - x, 80);
+				return x <= 280 && y === 40 + offset;
+			},
+		};
+		const end = { x: 280, y: 40 };
+		expect(
+			campaign3DWalkRange({ ...corridor, remaining: 4.5 })?.centers,
+		).not.toContainEqual(end);
+		const bent = campaign3DWalkRange({ ...corridor, remaining: 6 });
+		expect(bent?.route(corridor, end)).toEqual([
+			{ x: 40, y: 40 },
+			{ x: 120, y: 120 },
+			{ x: 200, y: 120 },
+			end,
+		]);
+		const big = campaign3DWalkRange({
+			...base,
+			token: { ...token, sizeCells: 2, x: 80, y: 80 },
+		});
+		expect(big?.centers).toContainEqual({ x: 160, y: 160 });
+		expect(big?.centers.every(({ x, y }) => x >= 80 && y >= 80)).toBe(true);
+	});
+});
+
+it("mantém a prévia individual em deslocamentos extremos sem desenhar um alcance incompleto", () => {
+	const context = {
+		...input,
+		scene: { ...scene, width: 4000, height: 4000 },
+		walls: [],
+		canSee: () => true,
+		remaining: 3000,
+		rule: "chebyshev" as const,
+	};
+	expect(campaign3DWalkRange(context)).toBeNull();
+	expect(planCampaign3DWalk(context)).toMatchObject({
+		position: { x: 120, y: 40 },
 	});
 });

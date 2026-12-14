@@ -1,5 +1,5 @@
 import { hasLineOfSight } from "@/lib/vtt/line-of-sight";
-import { findSquareWalk } from "@/lib/vtt/square-walk";
+import { findSquareWalk, findSquareWalkRange } from "@/lib/vtt/square-walk";
 import { studioFurnitureObstacles } from "@/lib/vtt/studio-furniture-obstacles";
 import {
 	blockingWalls,
@@ -314,45 +314,10 @@ export function advanceEncounter(state: StudioEncounter): StudioEncounter {
 	return state;
 }
 
-export function moveEncounterActor(
+function encounterBoard(
 	state: StudioEncounter,
 	scene: StudioTableScene,
-	tokenId: string,
-	to: WallPoint,
-) {
-	const token = scene.tokens.find(({ id }) => id === tokenId);
-	if (
-		state.outcome !== "active" ||
-		state.turnId !== tokenId ||
-		!currentActor(state) ||
-		!token
-	)
-		return { state, reason: "Só o personagem ativo pode se mover." };
-	const issue = tableMoveIssue(scene, token.point, to);
-	if (issue) return { state, reason: issue };
-	const moved = state.moved + distance(token.point, to) / scene.cell;
-	if (moved > ENCOUNTER_SPEED + 1e-8)
-		return { state, reason: "Deslocamento restante insuficiente." };
-	const occupied = scene.tokens.some(
-		({ id, point }) =>
-			id !== tokenId &&
-			state.actors.some((entry) => entry.id === id && entry.hp > 0) &&
-			distance(to, point) < scene.cell * 0.65,
-	);
-	return occupied
-		? { state, reason: "Outro combatente ocupa esse espaço." }
-		: {
-				state: { ...state, moved: Math.min(ENCOUNTER_SPEED, moved) },
-				reason: null,
-			};
-}
-
-function enemyApproach(
-	state: StudioEncounter,
-	scene: StudioTableScene,
-	from: WallPoint,
 	actorId: string,
-	heroes: readonly { id: string; point: WallPoint }[],
 ) {
 	const { cell, top, bottom, width } = scene;
 	const walls = movementBlockingWalls(scene.walls);
@@ -371,11 +336,116 @@ function enemyApproach(
 			point: local(item.point),
 		})),
 	);
-	const localWalls = walls.map((wall) => ({
-		...wall,
-		y1: wall.y1 - top,
-		y2: wall.y2 - top,
-	}));
+	return {
+		local,
+		world,
+		walls,
+		open,
+		board: {
+			cell,
+			sizeCells: 1,
+			width,
+			height: bottom - top,
+			obstacles,
+			walls: walls.map((wall) => ({
+				...wall,
+				y1: wall.y1 - top,
+				y2: wall.y2 - top,
+			})),
+			canSee: (point: WallPoint) => open(world(point)),
+		},
+	};
+}
+
+export function encounterWalkRange(
+	state: StudioEncounter,
+	scene: StudioTableScene,
+) {
+	const actor = currentActor(state);
+	if (
+		state.outcome !== "active" ||
+		actor?.side !== "party" ||
+		state.moved >= ENCOUNTER_SPEED
+	)
+		return null;
+	const token = scene.tokens.find(({ id }) => id === actor.id);
+	if (!token) return null;
+	const { local, world, board } = encounterBoard(state, scene, actor.id);
+	// A mesa de ensaio também admite mapas recortados e posições livres.
+	// A malha parte da miniatura, sem deslocá-la para a origem da imagem.
+	const from = local(token.point);
+	const range = findSquareWalkRange({
+		...board,
+		from,
+		origin: from,
+		rule: "euclidean",
+		withinBudget: (cells) => state.moved + cells <= ENCOUNTER_SPEED + 1e-8,
+	});
+	if (!range) return null;
+	return {
+		cell: scene.cell,
+		centers: range.centers.map(world),
+		pathTo: (point: WallPoint) => range.pathTo(local(point))?.map(world),
+	};
+}
+
+export function moveEncounterActor(
+	state: StudioEncounter,
+	scene: StudioTableScene,
+	tokenId: string,
+	to: WallPoint,
+	range?: ReturnType<typeof encounterWalkRange>,
+) {
+	const token = scene.tokens.find(({ id }) => id === tokenId);
+	if (
+		state.outcome !== "active" ||
+		state.turnId !== tokenId ||
+		!currentActor(state) ||
+		!token
+	)
+		return { state, reason: "Só o personagem ativo pode se mover." };
+	const path = range?.pathTo(to);
+	const destination = path?.at(-1) ?? to;
+	const steps = path ?? [token.point, to];
+	let moved = state.moved;
+	for (let i = 1; i < steps.length; i++) {
+		const issue = tableMoveIssue(scene, steps[i - 1], steps[i]);
+		if (issue) return { state, reason: issue };
+		moved += distance(steps[i - 1], steps[i]) / scene.cell;
+	}
+	if (moved > ENCOUNTER_SPEED + 1e-8)
+		return { state, reason: "Deslocamento restante insuficiente." };
+	const occupied = scene.tokens.some(
+		({ id, point }) =>
+			id !== tokenId &&
+			state.actors.some((entry) => entry.id === id && entry.hp > 0) &&
+			distance(destination, point) < scene.cell * 0.65,
+	);
+	if (occupied) return { state, reason: "Outro combatente ocupa esse espaço." };
+	if (range === null)
+		return { state, reason: "Não há outra casa livre ao alcance neste turno." };
+	if (range && !path)
+		return { state, reason: "Escolha uma casa livre dentro do alcance." };
+	return {
+		state: { ...state, moved: Math.min(ENCOUNTER_SPEED, moved) },
+		reason: null,
+		path,
+	};
+}
+
+function enemyApproach(
+	state: StudioEncounter,
+	scene: StudioTableScene,
+	from: WallPoint,
+	actorId: string,
+	heroes: readonly { id: string; point: WallPoint }[],
+) {
+	const { cell } = scene;
+	const { local, world, board, open, walls } = encounterBoard(
+		state,
+		scene,
+		actorId,
+	);
 	let best: WallPoint[] | null = null;
 	let bestLength = Infinity;
 	for (const hero of heroes) {
@@ -393,15 +463,9 @@ function enemyApproach(
 			)
 				continue;
 			const path = findSquareWalk({
+				...board,
 				from: local(from),
 				to: local(to),
-				cell,
-				sizeCells: 1,
-				width,
-				height: bottom - top,
-				walls: localWalls,
-				obstacles,
-				canSee: (point) => open(world(point)),
 			})?.map(world);
 			if (
 				!path ||

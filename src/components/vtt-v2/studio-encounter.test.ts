@@ -6,6 +6,7 @@ import {
 import {
 	advanceEncounter,
 	createEncounter,
+	encounterWalkRange,
 	moveEncounterActor,
 	previewEncounterAction,
 	resolveEncounterAction,
@@ -312,4 +313,22 @@ describe("encontro da cripta", () => {
 		expect(result.result?.damage).toEqual([{ targetId: "scout", amount: 6 }]);
 		expect(result.state).toMatchObject({ outcome: "defeat", turnId: null });
 	});
+});
+
+it("o ensaio 3D desconta o caminho real ao contornar um inimigo e preserva o recorte da cena", () => {
+	const scene = { ...board(), top: 120 };
+	const actor = createEncounter();
+	const range = encounterWalkRange(actor, scene);
+	expect(range?.centers).not.toContainEqual({ x: 240, y: 200 });
+	expect(range?.centers.every(({ y }) => y > scene.top)).toBe(true);
+	const target = { x: 320, y: 200 };
+	const move = moveEncounterActor(actor, scene, "scout", target, range);
+	expect(move.reason).toBeNull();
+	expect(move.path?.at(-1)).toEqual(target);
+	expect(move.state.moved).toBeCloseTo(1 + 2 * Math.SQRT2);
+	expect(
+		moveEncounterActor(actor, scene, "scout", { x: 240, y: 200 }, range).reason,
+	).toMatch(/ocupa/);
+	expect(encounterWalkRange(advanceEncounter(actor), scene)).toBeNull();
+	expect(encounterWalkRange({ ...actor, moved: 6 }, scene)).toBeNull();
 });

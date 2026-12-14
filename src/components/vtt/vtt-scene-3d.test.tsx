@@ -15,6 +15,7 @@ import type {
 	StudioAttackFeedback,
 } from "@/components/vtt-v2/studio-attack-aim";
 import type { StudioMovePreview } from "@/components/vtt-v2/studio-move-preview";
+import type { StudioMoveRange } from "@/components/vtt-v2/studio-move-range";
 import type { StudioRuler } from "@/components/vtt-v2/studio-rulers";
 import type { StudioCameraControls } from "@/components/vtt-v2/studio-table-3d";
 import type { StudioTableScene } from "@/components/vtt-v2/studio-table-model";
@@ -79,6 +80,7 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 		attackAim,
 		attackFeedback,
 		areaTargetIds,
+		moveRange,
 		movePreview,
 	}: {
 		scene: StudioTableScene;
@@ -99,6 +101,7 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 		onMeasurePointer?: StudioRulerPointer;
 		attackAim?: StudioAttackAim;
 		attackFeedback?: StudioAttackFeedback;
+		moveRange?: StudioMoveRange | null;
 		movePreview?: StudioMovePreview | null;
 		areaTargetIds?: ReadonlySet<string>;
 	}) => (
@@ -138,6 +141,9 @@ vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 					Arrastar régua
 				</button>
 			)}
+			<output data-testid="move-range">
+				{JSON.stringify(moveRange?.centers ?? [])}
+			</output>
 			<output data-testid="move-overflow">
 				{movePreview?.overflow ? "excede" : ""}
 			</output>
@@ -514,6 +520,15 @@ it("mostra o saldo do token no próprio turno e sinaliza se a rota custa mais", 
 		expect(
 			await screen.findByText("6 m percorridos · 3 m restantes"),
 		).toBeTruthy();
+		const centers = () =>
+			JSON.parse(screen.getByTestId("move-range").textContent ?? "[]");
+		expect(centers()).toContainEqual({ x: 350, y: 150 });
+		expect(centers()).not.toContainEqual({ x: 450, y: 150 });
+		const toggle = screen.getByRole("button", { name: "Contornar obstáculos" });
+		fireEvent.click(toggle);
+		expect(centers()).toHaveLength(0);
+		fireEvent.click(toggle);
+		expect(centers()).toContainEqual({ x: 350, y: 150 });
 		fireEvent.click(
 			await screen.findByRole("button", { name: "Toque no destino" }),
 		);
@@ -558,6 +573,11 @@ it("mostra o saldo do token no próprio turno e sinaliza se a rota custa mais", 
 			screen.queryByText("Rota acima do deslocamento restante"),
 		).toBeNull();
 		expect(screen.getByTestId("board-rulers").textContent).toBe("local:7.5");
+		expect(centers()).toHaveLength(0);
+		act(() => useVTTStore.setState({ activeMeasurement: null }));
+		expect(centers()).toContainEqual({ x: 450, y: 150 });
+		act(() => useCombatStore.setState({ turnId: null }));
+		expect(centers()).toHaveLength(0);
 	} finally {
 		cleanup();
 		useMoveStore.getState().reset();

@@ -67,6 +67,10 @@ import {
 	mountStudioMovePreview,
 	type StudioMovePreview,
 } from "./studio-move-preview";
+import {
+	mountStudioMoveRange,
+	type StudioMoveRange,
+} from "./studio-move-range";
 import { insideCamera, mountStudioPings } from "./studio-pings";
 import {
 	createStudioRenderLoop,
@@ -133,6 +137,7 @@ type BoardState = {
 	pickOpenings?: boolean;
 	areas?: readonly StudioArea[];
 	fog?: StudioFog | null;
+	moveRange?: StudioMoveRange | null;
 	movePreview?: StudioMovePreview | null;
 	lights?: readonly VTTLightSource[];
 	ambientLight?: LightLevel;
@@ -297,6 +302,7 @@ function mountBoard(
 	const attackAim = mountStudioAttackAim(scene, table.cell * scale);
 	const projectile = mountStudioAttackProjectile(scene, table.cell * scale);
 	const turnLabel = mountStudioTurnLabel(host, scene);
+	const moveRange = mountStudioMoveRange(scene, project);
 	const movePreview = mountStudioMovePreview(
 		scene,
 		project,
@@ -1429,6 +1435,8 @@ function mountBoard(
 			hemisphere.intensity = baseFill * glow;
 			key.intensity = baseKey * glow;
 		}
+		if (state.moveRange !== current?.moveRange)
+			moveRange.update(state.moveRange ?? null);
 		if (state.movePreview !== current?.movePreview)
 			movePreview.update(state.movePreview ?? null);
 		current = state;
@@ -1784,6 +1792,7 @@ function mountBoard(
 			state.rulers !== previous?.rulers ||
 			state.pings !== previous?.pings ||
 			state.areas !== previous?.areas ||
+			state.moveRange !== previous?.moveRange ||
 			state.movePreview !== previous?.movePreview ||
 			state.discoveries !== previous?.discoveries ||
 			state.tacticalGrid !== previous?.tacticalGrid
@@ -2393,6 +2402,7 @@ function mountBoard(
 			projectile.dispose();
 			statuses.dispose();
 			turnLabel?.dispose();
+			moveRange.dispose();
 			movePreview.dispose();
 			attackAim.dispose();
 			fog?.dispose();

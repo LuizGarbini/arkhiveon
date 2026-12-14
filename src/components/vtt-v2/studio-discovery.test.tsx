@@ -53,6 +53,7 @@ vi.mock("./studio-table-3d", () => ({
 		initialFocus,
 		attackAim,
 		attackFeedback,
+		moveRange,
 		areaTargetIds,
 	}: {
 		scene: StudioTableScene;
@@ -63,6 +64,7 @@ vi.mock("./studio-table-3d", () => ({
 		initialFocus?: { x: number; y: number };
 		attackAim?: StudioAttackAim;
 		attackFeedback?: StudioAttackFeedback;
+		moveRange?: { centers: readonly { x: number; y: number }[] } | null;
 		areaTargetIds?: ReadonlySet<string>;
 	}) => (
 		<>
@@ -110,6 +112,9 @@ vi.mock("./studio-table-3d", () => ({
 					</button>
 				</>
 			)}
+			<output aria-label="Alcance">
+				{JSON.stringify(moveRange?.centers ?? [])}
+			</output>
 			<output aria-label="Mira no tabuleiro">
 				{JSON.stringify({ attackAim, affected: [...(areaTargetIds ?? [])] })}
 			</output>
@@ -695,4 +700,27 @@ it("ensaia um baú e uma armadilha independentes e conserva o resultado ao mudar
 	expect(
 		screen.getByRole("button", { name: "Armadilha · Ladrilho solto" }),
 	).toBeTruthy();
+});
+
+it("o contorno da cripta segue o portão e o saldo da Batedora e dá lugar à mira", async () => {
+	render(<StudioTable />);
+	await screen.findByRole("button", { name: "Avançar pelo portão" });
+	const centers = () =>
+		JSON.parse(screen.getByLabelText("Alcance").textContent ?? "[]");
+	expect(centers()).toEqual([]);
+	fireEvent.click(screen.getByRole("button", { name: "Iniciar encontro" }));
+	const destination = { x: 500, y: 320 };
+	expect(centers()).toContainEqual({ x: 380, y: 320 });
+	expect(centers()).not.toContainEqual(destination);
+	fireEvent.click(screen.getByRole("button", { name: "Abrir entrada 2" }));
+	expect(centers()).toContainEqual(destination);
+	fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+	expect(centers()).toEqual([]);
+	fireEvent.click(screen.getByRole("button", { name: "Atacar" }));
+	fireEvent.click(screen.getByRole("button", { name: "Avançar pelo portão" }));
+	expect(centers()).toEqual([]);
+	expect(
+		JSON.parse(screen.getByLabelText("Posições na vista 3D").textContent ?? "")
+			.tokens[0].point,
+	).toEqual(destination);
 });

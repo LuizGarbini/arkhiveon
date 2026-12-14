@@ -367,7 +367,7 @@ it("revela inimigos e adiciona à iniciativa apenas a seleção que ficou visív
 	]);
 	expect(addTokens).toHaveBeenCalledExactlyOnceWith(["hero", "guard"], "roll");
 	expect(
-		screen.getByText("Algumas miniaturas continuaram ocultas."),
+		await screen.findByText("Algumas miniaturas ainda não foram reveladas."),
 	).toBeTruthy();
 	expect(useVTTStore.getState().selectedTokenIds).toEqual([
 		"hero",

@@ -57,10 +57,10 @@ export function VTTInitiativeStrip({
 	return (
 		<section
 			aria-label="Iniciativa no tabuleiro"
-			className="absolute inset-x-3 top-32 z-20 mx-auto flex w-fit max-w-[min(36rem,calc(100%-1.5rem))] min-w-0 flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-border/70 bg-card/95 p-2 shadow-lg backdrop-blur-md"
+			className="absolute top-32 right-3 left-[4.75rem] z-20 mx-auto flex w-fit max-w-[min(36rem,calc(100%-5.5rem))] min-w-0 flex-wrap items-center gap-x-2 gap-y-1 md:left-3 md:gap-x-4 md:gap-y-2 rounded-xl border border-border/70 bg-card/95 p-2 shadow-lg backdrop-blur-md"
 		>
-			<div className="flex min-w-0 max-w-full flex-1 flex-wrap items-center gap-x-4 gap-y-2">
-				<div className="min-w-0 flex-1 basis-28 px-1">
+			<div className="contents md:flex md:min-w-0 md:max-w-full md:flex-1 md:flex-wrap md:items-center md:gap-x-4 md:gap-y-2">
+				<div className="min-w-0 flex-1 basis-24 px-1 md:basis-28">
 					<p className="text-xs tabular-nums text-muted-foreground">
 						Rodada {round}
 					</p>
@@ -86,7 +86,7 @@ export function VTTInitiativeStrip({
 					</div>
 				</div>
 				{(!disableSelection || isGM) && (
-					<div className="ms-auto flex max-w-full flex-wrap items-center justify-end gap-2">
+					<div className="order-last ms-auto flex max-w-full basis-full flex-wrap items-center justify-end gap-1 max-md:[&_button]:px-2 max-md:[&_button]:text-xs md:order-none md:basis-auto md:gap-2">
 						{!disableSelection && <VTTFollowTurnsButton />}
 						{playerTurn && (
 							<Button
@@ -115,7 +115,7 @@ export function VTTInitiativeStrip({
 			{rows.length > 0 && (
 				<ol
 					ref={strip}
-					className="flex min-w-0 max-w-full basis-full gap-1 overflow-x-auto overscroll-contain"
+					className="flex min-w-0 max-w-[55%] gap-1 overflow-x-auto overscroll-contain md:max-w-full md:basis-full"
 				>
 					{rows.map((row) => {
 						const token = byId.get(row.tokenId);

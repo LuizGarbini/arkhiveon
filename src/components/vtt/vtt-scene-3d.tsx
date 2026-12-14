@@ -41,6 +41,7 @@ import {
 	campaign3DMoveCell,
 	campaign3DRulerStartsAt,
 	campaign3DTokens,
+	campaign3DWalkRange,
 	planCampaign3DGroupMove,
 	planCampaign3DMove,
 	planCampaign3DRulerMove,
@@ -335,9 +336,6 @@ export function VTTScene3D({
 	const [aim, setAim] = useState<WallPoint | null>(null);
 	const [target, setTarget] = useState<WallPoint | null>(null);
 	const [walkingRouteChoice, setWalkingRouteChoice] = useState<boolean>();
-	const walkingRoute =
-		walkingRouteChoice ??
-		(!scene.fogEnabled && hasStudioFurnitureObstacles(scene.studioFurniture));
 	const [moveDraft, setMoveDraft] = useState<{
 		tokenId: string;
 		point: WallPoint;
@@ -396,18 +394,24 @@ export function VTTScene3D({
 		() => (fog ? studioPaintedFogCoverage(fog.paths) : undefined),
 		[fog],
 	);
-	const canSeeRoutePoint = useMemo(() => {
+	// O jogador ainda pode traçar uma rota até um cômodo que conhece.
+	// O destaque automático não denuncia alterações fora da visão atual.
+	const canHighlight = useMemo(() => {
 		if (!fog || !fogCoversLight) return () => true;
-		if (!fog.exploration) return (point: WallPoint) => !fogCoversLight(point);
 		return (point: WallPoint) =>
 			!fogCoversLight(point) ||
+			(fog.exploration &&
+				fog.visible.some((polygon) => pointInPolygon(point, polygon)));
+	}, [fog, fogCoversLight]);
+	const canSeeRoutePoint = useMemo(() => {
+		if (!fog?.exploration) return canHighlight;
+		return (point: WallPoint) =>
+			canHighlight(point) ||
 			fog.remembered.some(
 				({ x, y, w, h }) =>
 					point.x >= x && point.x < x + w && point.y >= y && point.y < y + h,
-			) ||
-			fog.visible.some((polygon) => pointInPolygon(point, polygon));
-	}, [fog, fogCoversLight]);
-	const planRoute = walkingRoute && !group && gridType === "square";
+			);
+	}, [fog, canHighlight]);
 
 	const displayTokens = useMemo(
 		() =>
@@ -733,6 +737,54 @@ export function VTTScene3D({
 		!activeToken.isLocked
 			? activeToken
 			: null;
+	const walkingRoute =
+		walkingRouteChoice ??
+		(Boolean(movement) ||
+			(!scene.fogEnabled &&
+				hasStudioFurnitureObstacles(scene.studioFurniture)));
+	const planRoute = walkingRoute && !group && gridType === "square";
+	const moveRange = useMemo(() => {
+		if (
+			!planRoute ||
+			!movement ||
+			!movableToken ||
+			activeAttack ||
+			discoveries.isPlacing ||
+			passages.isPlacing
+		)
+			return null;
+		return campaign3DWalkRange({
+			scene,
+			token: movableToken,
+			walls,
+			wallsReady,
+			userId,
+			isGM,
+			isCoGM,
+			characterOwners,
+			remaining: movement.remaining,
+			rule: diagonalRule,
+			canHighlight,
+			canSee: canSeeRoutePoint,
+		});
+	}, [
+		planRoute,
+		movement,
+		movableToken,
+		activeAttack,
+		discoveries.isPlacing,
+		passages.isPlacing,
+		scene,
+		walls,
+		wallsReady,
+		userId,
+		isGM,
+		isCoGM,
+		characterOwners,
+		diagonalRule,
+		canHighlight,
+		canSeeRoutePoint,
+	]);
 	const moveCell =
 		movableToken && moveDraft?.tokenId === movableToken.id
 			? moveDraft.point
@@ -781,6 +833,7 @@ export function VTTScene3D({
 						token: activeToken,
 						point: moveCell,
 						canSee: canSeeRoutePoint,
+						range: moveRange,
 					})
 				: planCampaign3DMove({
 						...context,
@@ -813,6 +866,7 @@ export function VTTScene3D({
 		};
 	}, [
 		moveCell,
+		moveRange,
 		movement,
 		activeToken,
 		canSeeRoutePoint,
@@ -1475,7 +1529,12 @@ export function VTTScene3D({
 			return;
 		}
 		const plan = planRoute
-			? planCampaign3DWalk({ ...context, token, canSee: canSeeRoutePoint })
+			? planCampaign3DWalk({
+					...context,
+					token,
+					canSee: canSeeRoutePoint,
+					range: moveRange,
+				})
 			: planCampaign3DMove({ ...context, token });
 		if (typeof plan === "string") {
 			setMessage(plan);
@@ -1875,7 +1934,7 @@ export function VTTScene3D({
 				!addingToGroup &&
 				!discoveries.isPlacing &&
 				!passages.isPlacing && (
-					<div className="absolute bottom-[var(--vtt-zoom-clearance,4.25rem)] left-3 z-20 flex max-w-[calc(100%-1.5rem)] flex-wrap gap-2">
+					<div className="absolute bottom-[var(--vtt-zoom-clearance,4.25rem)] left-[4.75rem] z-20 flex max-w-[calc(100%-5.5rem)] flex-wrap gap-2">
 						{preparedEnemies.length > 0 && (
 							<Button
 								size="touch"
@@ -2013,6 +2072,7 @@ export function VTTScene3D({
 								: placedAreas
 					}
 					cue={null}
+					moveRange={routePlan ? null : moveRange}
 					movePreview={movePreview ?? (showPinnedOverflow ? pinnedRoute : null)}
 					lights={lights}
 					ambientLight={toLightLevel(scene.lightLevel)}
@@ -2135,7 +2195,7 @@ export function VTTScene3D({
 					)}
 				</div>
 			) : tool === "select" && (addingToGroup || group) ? (
-				<div className="absolute inset-x-3 bottom-[var(--vtt-zoom-clearance,4.25rem)] z-20 mx-auto flex w-fit max-w-full flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card/95 p-2 shadow-md backdrop-blur-md">
+				<div className="absolute right-3 left-[4.75rem] bottom-[var(--vtt-zoom-clearance,4.25rem)] z-20 mx-auto flex w-fit max-w-[calc(100%-5.5rem)] lg:left-3 lg:max-w-[calc(100%-9.5rem)] flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card/95 p-2 shadow-md backdrop-blur-md">
 					<div className="min-w-0 flex-1 px-1">
 						<p className="text-sm font-semibold tabular-nums">
 							{selection.length}{" "}
@@ -2200,7 +2260,7 @@ export function VTTScene3D({
 					{!touchMove && tokenActions}
 				</div>
 			) : tool === "select" && active ? (
-				<div className="absolute inset-x-3 bottom-[var(--vtt-zoom-clearance,4.25rem)] z-20 mx-auto flex w-fit max-w-full min-w-0 flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card/95 p-1.5 shadow-md backdrop-blur-md sm:gap-3">
+				<div className="absolute right-3 left-[4.75rem] bottom-[var(--vtt-zoom-clearance,4.25rem)] z-20 mx-auto flex w-fit max-w-[calc(100%-5.5rem)] lg:left-3 lg:max-w-[calc(100%-9.5rem)] min-w-0 flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card/95 p-1.5 shadow-md backdrop-blur-md sm:gap-3">
 					<div
 						className={cn(
 							"min-w-0 flex-1 basis-24 px-1.5",
@@ -2456,7 +2516,7 @@ export function VTTScene3D({
 					)}
 				</div>
 			) : showPlayerEntry ? (
-				<div className="absolute inset-x-3 bottom-[var(--vtt-zoom-clearance,4.25rem)] z-20 mx-auto flex w-fit max-w-full flex-wrap items-center justify-center gap-2 rounded-xl border border-border/70 bg-card/95 p-1.5 shadow-md backdrop-blur-md">
+				<div className="absolute right-3 left-[4.75rem] bottom-[var(--vtt-zoom-clearance,4.25rem)] z-20 mx-auto flex w-fit max-w-[calc(100%-5.5rem)] lg:left-3 lg:max-w-[calc(100%-9.5rem)] flex-wrap items-center justify-center gap-2 rounded-xl border border-border/70 bg-card/95 p-1.5 shadow-md backdrop-blur-md">
 					{nearbyOpeningAction}
 					{nearbyLightAction}
 					{message && (

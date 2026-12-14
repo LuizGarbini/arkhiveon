@@ -13,14 +13,19 @@ import {
 } from "./light-zones";
 import { canControlVTTToken, type VTTCharacterOwner } from "./permissions";
 import { rulerPathPoints } from "./ruler-path";
-import { findSquareWalk } from "./square-walk";
+import { findSquareWalk, findSquareWalkRange } from "./square-walk";
 import { studioEnvironmentLayout } from "./studio-environment";
 import { projectStudioFurniture } from "./studio-furniture";
 import { studioFurnitureObstacles } from "./studio-furniture-obstacles";
 import { shownTokenAvatarUrl } from "./token-avatar";
 import { visibleTokenIds } from "./token-motion";
 import { moveBlocked } from "./token-step";
-import type { VTTRulerMeasurement, VTTScene, VTTToken } from "./types";
+import type {
+	VTTDiagonalRule,
+	VTTRulerMeasurement,
+	VTTScene,
+	VTTToken,
+} from "./types";
 import { facingFromMove } from "./vision";
 import { movementBlockingWalls, type VTTWall, type WallPoint } from "./walls";
 
@@ -230,10 +235,82 @@ export function planCampaign3DMove(
 	};
 }
 
+type WalkContext = Campaign3DMoveContext & {
+	canSee: (point: WallPoint) => boolean;
+};
+
+function walkBoard(input: WalkContext) {
+	const { scene, token, canSee } = input;
+	const width = scene.width * scene.mapScale;
+	const height = scene.height * scene.mapScale;
+	const obstacles = studioFurnitureObstacles(
+		projectStudioFurniture(scene.studioFurniture ?? [], width, height),
+		token.elevation * elevationScale(scene),
+	);
+	return {
+		from: { x: token.x, y: token.y },
+		cell: scene.gridSize,
+		sizeCells: token.sizeCells,
+		width,
+		height,
+		walls: campaign3DBlockers(scene, input.walls),
+		obstacles,
+		canSee,
+	};
+}
+
+export function campaign3DWalkRange(
+	input: WalkContext & {
+		remaining: number;
+		rule: VTTDiagonalRule;
+		canHighlight?: (point: WallPoint) => boolean;
+	},
+) {
+	const { scene, token, remaining, rule } = input;
+	const scale = scene.gridScaleDistance;
+	if (
+		scene.gridType !== "square" ||
+		!input.wallsReady ||
+		campaign3DMoveIssue(input) ||
+		!Number.isFinite(remaining) ||
+		remaining <= 0 ||
+		!Number.isFinite(scale) ||
+		scale <= 0
+	)
+		return null;
+	const origin = campaign3DMoveCell(scene, token, token);
+	if (!origin) return null;
+	const range = findSquareWalkRange({
+		...walkBoard(input),
+		canSee: input.canHighlight ?? input.canSee,
+		origin,
+		rule,
+		withinBudget: (cells) =>
+			Number((cells * scale).toFixed(1)) <= remaining + 0.001,
+	});
+	if (!range) return null;
+	return {
+		centers: range.centers,
+		cell: range.cell,
+		// Eventos Realtime podem trocar uma porta ou mover a miniatura
+		// entre a prévia e a confirmação. Só reutilize o mesmo tabuleiro.
+		route(context: WalkContext, to: WallPoint) {
+			if (
+				context.scene !== scene ||
+				context.token !== token ||
+				context.walls !== input.walls ||
+				context.canSee !== input.canSee
+			)
+				return undefined;
+			return range.pathTo(to);
+		},
+	};
+}
+
 export function planCampaign3DWalk(
-	input: Campaign3DMoveContext & {
+	input: WalkContext & {
 		point: WallPoint;
-		canSee: (point: WallPoint) => boolean;
+		range?: ReturnType<typeof campaign3DWalkRange>;
 	},
 ): Campaign3DMovePlan | string {
 	const issue = campaign3DMoveIssue(input);
@@ -245,23 +322,9 @@ export function planCampaign3DWalk(
 	if (token.x === position.x && token.y === position.y)
 		return { position, rotation: token.rotation };
 	if (!canSee(position)) return "Marque um destino em uma área revelada.";
-	const width = scene.width * scene.mapScale;
-	const height = scene.height * scene.mapScale;
-	const obstacles = studioFurnitureObstacles(
-		projectStudioFurniture(scene.studioFurniture ?? [], width, height),
-		token.elevation * elevationScale(scene),
-	);
-	const path = findSquareWalk({
-		from: { x: token.x, y: token.y },
-		to: position,
-		cell: scene.gridSize,
-		sizeCells: token.sizeCells,
-		width,
-		height,
-		walls: campaign3DBlockers(scene, input.walls),
-		obstacles,
-		canSee,
-	});
+	const path =
+		input.range?.route(input, position) ??
+		findSquareWalk({ ...walkBoard(input), to: position });
 	if (!path || path.length < 2)
 		return "Sem rota livre até esse ponto. Escolha um espaço desocupado ou abra a passagem.";
 	return {

@@ -4,6 +4,7 @@ import {
 	type StudioFurnitureObstacle,
 	studioFurnitureBlocksStep,
 } from "./studio-furniture-obstacles";
+import type { VTTDiagonalRule } from "./types";
 import { distanceToSegment, type VTTWall, type WallPoint } from "./walls";
 
 const steps = [
@@ -17,6 +18,9 @@ const steps = [
 	[1, 1],
 ] as const;
 const maxVisited = 384;
+// Evite travar o mapa em deslocamentos ou escalas excepcionais. Ao
+// atingir o teto, mantém a prévia individual sem exibir uma borda falsa.
+const maxRangeVisited = 1200;
 
 function cellKey(col: number, row: number) {
 	return `${col},${row}`;
@@ -27,23 +31,13 @@ type Cell = {
 	row: number;
 	point: WallPoint;
 	cost: number;
+	length: number;
 	remaining: number;
 	parent?: Cell;
 };
 
-export function findSquareWalk({
-	from,
-	to,
-	cell,
-	sizeCells,
-	width,
-	height,
-	walls,
-	obstacles = [],
-	canSee,
-}: {
+type WalkBoard = {
 	from: WallPoint;
-	to: WallPoint;
 	cell: number;
 	sizeCells: number;
 	width: number;
@@ -51,26 +45,23 @@ export function findSquareWalk({
 	walls: readonly VTTWall[];
 	obstacles?: readonly StudioFurnitureObstacle[];
 	canSee: (point: WallPoint) => boolean;
-}): WallPoint[] | null {
-	if (!Number.isFinite(cell) || cell <= 0) return null;
+};
+
+function walkRules({
+	cell,
+	sizeCells,
+	width,
+	height,
+	walls,
+	obstacles = [],
+	canSee,
+}: WalkBoard) {
 	const radius = cell * Math.max(1, sizeCells) * 0.36;
 	const fits = (p: WallPoint) =>
 		p.x >= radius &&
 		p.x <= width - radius &&
 		p.y >= radius &&
 		p.y <= height - radius;
-	if (
-		!fits(to) ||
-		!canSee(to) ||
-		studioFurnitureBlocksStep(obstacles, to, to, radius)
-	)
-		return null;
-	const col = Math.round((from.x - to.x) / cell);
-	const row = Math.round((from.y - to.y) / cell);
-	const pointAt = (col: number, row: number) => ({
-		x: to.x + col * cell,
-		y: to.y + row * cell,
-	});
 	const blockers = walls.filter(({ x1, x2, y1, y2 }) => x1 !== x2 || y1 !== y2);
 
 	function canStep(a: WallPoint, b: WallPoint) {
@@ -104,16 +95,57 @@ export function findSquareWalk({
 		});
 	}
 
+	return {
+		canStep,
+		canStop: (point: WallPoint) =>
+			fits(point) &&
+			canSee(point) &&
+			!studioFurnitureBlocksStep(obstacles, point, point, radius),
+	};
+}
+
+function pathTo(node: Cell) {
+	const walk: WallPoint[] = [];
+	for (let next: Cell | undefined = node; next; next = next.parent)
+		walk.push(next.point);
+	walk.reverse();
+	const path = walk.filter((p, i) => {
+		if (i === 0 || i === walk.length - 1) return true;
+		const a = walk[i - 1],
+			b = walk[i + 1];
+		return (
+			Math.abs((p.x - a.x) * (b.y - p.y) - (p.y - a.y) * (b.x - p.x)) > 1e-6
+		);
+	});
+	return path.length <= MAX_TOKEN_ROUTE_POINTS ? path : null;
+}
+
+// Uma busca para o destino (A*) ou para toda a área do turno (Dijkstra).
+// No 5-10-5, cada diagonal vale 1,5 internamente. Arredondar para baixo
+// só ao consultar o saldo preserva a meia casa mesmo ao dobrar uma esquina.
+function search(board: WalkBoard, anchor: WallPoint, range?: RangeBudget) {
+	const rule = range?.rule ?? "euclidean";
+	const { from, cell } = board;
+	const { canStep, canStop } = walkRules(board);
+	if (!range && !canStop(anchor)) return null;
+	const pointAt = (col: number, row: number) => ({
+		x: anchor.x + col * cell,
+		y: anchor.y + row * cell,
+	});
+	const col = Math.round((from.x - anchor.x) / cell);
+	const row = Math.round((from.y - anchor.y) / cell);
+	let visited = 0;
 	const start: Cell = {
 		col,
 		row,
 		point: from,
 		cost: 0,
-		remaining: Math.hypot(col, row),
+		length: 0,
+		remaining: range ? 0 : Math.hypot(col, row),
 	};
 	const queue = [start];
 	const best = new Map([[cellKey(col, row), start]]);
-	for (let count = 0; queue.length && count < maxVisited; count++) {
+	while (queue.length) {
 		let index = 0;
 		for (let i = 1; i < queue.length; i++) {
 			const candidate = queue[i];
@@ -130,32 +162,34 @@ export function findSquareWalk({
 		queue[index] = queue[queue.length - 1];
 		queue.pop();
 		if (best.get(cellKey(node.col, node.row)) !== node) continue;
-		if (node.col === 0 && node.row === 0) {
-			if (node === start) return canStep(from, to) ? [from, to] : null;
-			const walk: WallPoint[] = [];
-			for (let next: Cell | undefined = node; next; next = next.parent)
-				walk.push(next.point);
-			walk.reverse();
-			const path = walk.filter((p, i) => {
-				if (i === 0 || i === walk.length - 1) return true;
-				const a = walk[i - 1],
-					b = walk[i + 1];
-				return (
-					Math.abs((p.x - a.x) * (b.y - p.y) - (p.y - a.y) * (b.x - p.x)) > 1e-6
-				);
-			});
-			return path.length <= MAX_TOKEN_ROUTE_POINTS ? path : null;
+		if (++visited > (range ? maxRangeVisited : maxVisited)) return null;
+		if (!range && node.col === 0 && node.row === 0) {
+			if (node === start && !canStep(from, anchor)) return null;
+			return best;
 		}
 		for (const [dx, dy] of steps) {
 			const col = node.col + dx;
 			const row = node.row + dy;
 			const key = cellKey(col, row);
 			const point = pointAt(col, row);
+			const x = Math.abs(point.x - node.point.x) / cell;
+			const y = Math.abs(point.y - node.point.y) / cell;
+			const length = node.length + Math.hypot(x, y);
 			const cost =
-				node.cost +
-				Math.hypot(point.x - node.point.x, point.y - node.point.y) / cell;
+				rule === "euclidean"
+					? length
+					: node.cost +
+						(Math.max(Math.round(x), Math.round(y)) +
+							(rule === "5105"
+								? Math.min(Math.round(x), Math.round(y)) / 2
+								: 0));
+			const previous = best.get(key);
 			if (
-				cost >= (best.get(key)?.cost ?? Infinity) ||
+				(previous &&
+					(cost > previous.cost ||
+						(cost === previous.cost && length >= previous.length))) ||
+				(range &&
+					!range.withinBudget(rule === "5105" ? Math.floor(cost) : cost)) ||
 				!canStep(node.point, point)
 			)
 				continue;
@@ -164,12 +198,62 @@ export function findSquareWalk({
 				row,
 				point,
 				cost,
-				remaining: Math.hypot(col, row),
+				length,
+				remaining: range ? 0 : Math.hypot(col, row),
 				parent: node,
 			};
 			best.set(key, next);
 			queue.push(next);
 		}
 	}
-	return null;
+	// No caso de uma peça que começa sobre um móvel, pode sair dele,
+	// mas uma casa ainda ocupada pelo móvel não vale como destino.
+	if (!range) return null;
+	for (const [key, node] of best)
+		if (node !== start && !canStop(node.point)) best.delete(key);
+	return best;
+}
+
+export function findSquareWalk(
+	input: WalkBoard & { to: WallPoint },
+): WallPoint[] | null {
+	if (!Number.isFinite(input.cell) || input.cell <= 0) return null;
+	const end = search(input, input.to)?.get(cellKey(0, 0));
+	if (!end) return null;
+	return end.parent ? pathTo(end) : [input.from, input.to];
+}
+
+type RangeBudget = {
+	rule: VTTDiagonalRule;
+	withinBudget: (cells: number) => boolean;
+};
+export function findSquareWalkRange(
+	input: WalkBoard & RangeBudget & { origin: WallPoint },
+) {
+	const { cell, origin, from } = input;
+	if (!Number.isFinite(cell) || cell <= 0 || !input.canSee(from)) return null;
+	const reached = search(input, origin, input);
+	if (!reached) return null;
+	const centers: WallPoint[] = [];
+	const routes = new Map<string, WallPoint[]>();
+	for (const [key, node] of reached) {
+		if (!node.parent) continue;
+		const path = pathTo(node);
+		if (!path) continue;
+		centers.push(node.point);
+		routes.set(key, path);
+	}
+	if (!centers.length) return null;
+	if (input.canSee(origin)) centers.push(origin);
+	return {
+		centers,
+		cell,
+		pathTo(point: WallPoint) {
+			const key = cellKey(
+				Math.round((point.x - origin.x) / cell),
+				Math.round((point.y - origin.y) / cell),
+			);
+			return routes.get(key);
+		},
+	};
 }

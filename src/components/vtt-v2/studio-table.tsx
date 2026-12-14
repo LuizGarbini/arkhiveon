@@ -49,6 +49,7 @@ import {
 	advanceEncounter,
 	createEncounter,
 	ENCOUNTER_ACTIONS,
+	encounterWalkRange,
 	moveEncounterActor,
 	previewEncounterAction,
 	resolveEncounterAction,
@@ -184,6 +185,39 @@ export default function StudioTable({
 	const importVersion = useRef(0);
 	const rollId = useRef(0);
 	const token = scene.tokens.find(({ id }) => id === selected);
+	const range = useMemo(
+		() =>
+			view === "three" &&
+			mode === "play" &&
+			encounter &&
+			!action &&
+			!animation &&
+			selected === encounter.turnId
+				? encounterWalkRange(encounter, scene)
+				: null,
+		[view, mode, encounter, action, animation, selected, scene],
+	);
+	const [hoverRoute, setHoverRoute] = useState<{
+		range: NonNullable<typeof range>;
+		path: WallPoint[];
+	} | null>(null);
+	const route = range && hoverRoute?.range === range ? hoverRoute.path : null;
+	function previewMove(point: WallPoint | null) {
+		const path =
+			point &&
+			range &&
+			!hitTestDoorIcon(scene.walls, point, doorIconRadius(scene.cell))
+				? range.pathTo(point)
+				: undefined;
+		setHoverRoute((previous) => {
+			if (!range || !path) return null;
+			const last = previous?.path.at(-1);
+			const to = path[path.length - 1];
+			if (previous?.range === range && last?.x === to.x && last.y === to.y)
+				return previous;
+			return { range, path };
+		});
+	}
 	const preview = useMemo(
 		() =>
 			encounter && action && target
@@ -414,23 +448,31 @@ export default function StudioTable({
 		if (animation && (encounter || animation.afterReveal)) return;
 		const item = scene.tokens.find((entry) => entry.id === id);
 		if (!item) return;
-		const issue = tableMoveIssue(scene, item.point, point);
-		setNotice(issue ?? "");
-		if (issue) return;
 		if (encounter?.outcome === "active") {
 			const actor = encounter.actors.find(({ id }) => id === encounter.turnId);
 			if (actor?.side === "enemy") {
 				setNotice("Use Resolver turno inimigo para avançar.");
 				return;
 			}
-			const move = moveEncounterActor(encounter, scene, id, point);
+			const move = moveEncounterActor(
+				encounter,
+				scene,
+				id,
+				point,
+				view === "three" ? range : undefined,
+			);
 			if (move.reason) {
 				setNotice(move.reason);
 				return;
 			}
 			setEncounter(move.state);
+			setNotice("");
+			applyMovement(id, move.path?.at(-1) ?? point, move.path);
+			return;
 		}
-		applyMovement(id, point);
+		const issue = tableMoveIssue(scene, item.point, point);
+		setNotice(issue ?? "");
+		if (!issue) applyMovement(id, point);
 	}
 
 	function applyMovement(
@@ -1234,6 +1276,18 @@ export default function StudioTable({
 										scene.theme &&
 											discoveryResults.get(scene.theme)?.outcome === "found",
 									)}
+									moveRange={range}
+									movePreview={
+										route
+											? {
+													from: route[0],
+													to: route[route.length - 1],
+													path: route,
+													blocked: false,
+												}
+											: null
+									}
+									onHover={range ? previewMove : undefined}
 									onPoint={mapPoint}
 									pickOpenings={mode === "play" && !action}
 									onToken={chooseToken}
@@ -1245,6 +1299,8 @@ export default function StudioTable({
 					<div className="min-h-6 px-0.5 text-sm text-muted-foreground">
 						{notice ? (
 							<output>{notice}</output>
+						) : range ? (
+							<p>Toque dentro do contorno para mover a miniatura.</p>
 						) : view === "three" ? (
 							<p>
 								Arraste para girar. Aproxime com a roda do mouse ou a pinça.
