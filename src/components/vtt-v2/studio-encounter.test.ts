@@ -155,6 +155,72 @@ describe("encontro da cripta", () => {
 		).toEqual(["warden"]);
 	});
 
+	it("mostra o recorte da explosão na porta, inclusive na emenda entre segmentos", () => {
+		const map = board();
+		const battle = createEncounter();
+		const origin = { x: 240, y: 200 };
+		const wall = tableWall(
+			"parede",
+			"wall",
+			{ x: 260, y: 50 },
+			{ x: 260, y: 200 },
+		);
+		const door = tableWall(
+			"porta",
+			"door",
+			{ x: 260, y: 200 },
+			{ x: 260, y: 350 },
+		);
+		const closed = { ...map, walls: [wall, door] };
+		const cast = previewEncounterAction(battle, closed, "flare", origin);
+		expect(cast.affected).toEqual(["scout", "warden"]);
+		expect(cast.footprint?.points.length).toBeGreaterThan(16);
+		expect(cast.footprint?.points.every((p) => p.x <= 260.0001)).toBe(true);
+		expect(
+			resolveEncounterAction(
+				battle,
+				closed,
+				"flare",
+				origin,
+				undefined,
+				dice(3),
+			).result?.footprint,
+		).toEqual(cast.footprint);
+		const open = {
+			...map,
+			walls: [{ ...door, isOpen: true }],
+			tokens: map.tokens.map((token) =>
+				token.id === "acolyte"
+					? { ...token, point: { x: 280, y: 220 } }
+					: token,
+			),
+		};
+		const after = previewEncounterAction(battle, open, "flare", origin);
+		expect(after.affected).toContain("acolyte");
+		expect(after.footprint?.points.some((p) => p.x > 280)).toBe(true);
+		expect(
+			previewEncounterAction(battle, closed, "flare", { x: 280, y: 200 })
+				.footprint,
+		).toBeUndefined();
+		expect(
+			previewEncounterAction(battle, map, "blade", origin, "warden").footprint,
+		).toBeUndefined();
+	});
+
+	it("recorta a explosão nos limites da planta mesmo quando começa no canto da imagem recortada", () => {
+		const scene = { ...board(), top: 150 };
+		const cast = previewEncounterAction(createEncounter(), scene, "flare", {
+			x: 0,
+			y: 150,
+		});
+		expect(cast.footprint?.points.every((p) => p.x >= 0 && p.y >= 150)).toBe(
+			true,
+		);
+		expect(cast.footprint?.points.some((p) => p.x > 50 && p.y > 170)).toBe(
+			true,
+		);
+	});
+
 	it("resolve a explosão com um dano compartilhado, resistência individual e proteção por parede", () => {
 		const battle = createEncounter();
 		const map = board();

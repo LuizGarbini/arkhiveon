@@ -1246,15 +1246,30 @@ it.each([false, true])(
 		);
 		act(() => graphics.frame?.(startedAt + 90));
 		const wave = graphics.scene?.getObjectByName("studio-area-impact");
+		const motes = graphics.scene?.getObjectByName("studio-arcane-motes");
 		if (reduced) {
+			expect(motes).toBeUndefined();
 			expect(wave).toBeUndefined();
 			return;
 		}
 		if (!(wave instanceof Mesh) || !(wave.material instanceof ShaderMaterial))
 			throw Error("Onda do molde ausente.");
 		expect(wave.material.uniforms.progress.value).toBeGreaterThan(0);
+		if (!(motes instanceof Mesh) || !(motes.material instanceof ShaderMaterial))
+			throw Error("Faíscas ausentes.");
+		expect(motes.material.uniforms.progress).toBe(
+			wave.material.uniforms.progress,
+		);
+		expect(motes.material.uniforms.fogMask).toBe(
+			wave.material.uniforms.fogMask,
+		);
+		const disposeMotes = vi.spyOn(motes.geometry, "dispose");
 		expect(graphics.scene?.getObjectByName("token-aura-area")).toBeDefined();
 		act(() => graphics.frame?.(startedAt + 460));
+		expect(disposeMotes).toHaveBeenCalledOnce();
+		expect(
+			graphics.scene?.getObjectByName("studio-arcane-motes"),
+		).toBeUndefined();
 		expect(
 			graphics.scene?.getObjectByName("studio-area-impact"),
 		).toBeUndefined();

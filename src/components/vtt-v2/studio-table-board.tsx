@@ -193,13 +193,13 @@ export function StudioTableBoard({
 	}
 
 	return (
-		<div className="max-h-[52dvh] overflow-auto rounded-xl border border-border/70 bg-background">
+		<div className="max-h-[var(--studio-combat-height,52dvh)] overflow-auto rounded-xl border border-border/70 bg-background">
 			<div
 				ref={board}
 				className="relative isolate mx-auto overflow-hidden"
 				style={{
 					aspectRatio: scene.width / height,
-					width: `calc(min(100%, ${(52 * scene.width) / height}dvh - ${(2 * scene.width) / height}px) * ${zoom})`,
+					width: `calc(min(100%, (var(--studio-combat-height, 52dvh) - 2px) * ${scene.width / height}) * ${zoom})`,
 				}}
 			>
 				<svg
@@ -289,15 +289,31 @@ export function StudioTableBoard({
 							}
 						/>
 					)}
-					{cue && (
-						<circle
+					{cue?.footprint ? (
+						<polygon
 							key={cue.key}
-							cx={cue.point.x}
-							cy={cue.point.y}
-							r={cue.radius || scene.cell * 0.42}
+							points={cue.footprint.points
+								.map(({ x, y }) => [x, y].join(","))
+								.join(" ")}
 							strokeWidth={2}
-							className={`pointer-events-none ${cue.kind === "invalid" ? "fill-destructive/15 stroke-destructive" : cue.kind === "preview" ? "fill-primary/20 stroke-primary" : "studio-combat-impact fill-amber-300/30 stroke-amber-200"}`}
+							strokeLinejoin="round"
+							className={
+								cue.kind === "preview"
+									? "pointer-events-none fill-primary/20 stroke-primary"
+									: "pointer-events-none studio-combat-impact fill-primary/40 stroke-primary"
+							}
 						/>
+					) : (
+						cue && (
+							<circle
+								key={cue.key}
+								cx={cue.point.x}
+								cy={cue.point.y}
+								r={cue.radius || scene.cell * 0.42}
+								strokeWidth={2}
+								className={`pointer-events-none ${cue.kind === "invalid" ? "fill-destructive/15 stroke-destructive" : cue.kind === "preview" ? "fill-primary/20 stroke-primary" : "studio-combat-impact fill-amber-300/30 stroke-amber-200"}`}
+							/>
+						)
 					)}
 				</svg>
 				<button

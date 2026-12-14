@@ -24,6 +24,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { VTTAmbienceControl } from "@/components/vtt/vtt-ambience";
 import { VTTTokenFigureSelect } from "@/components/vtt/vtt-token-figure-select";
+import { AREA_IMPACT_COLOR } from "@/lib/vtt/area-impact";
 import { facingFromMove } from "@/lib/vtt/vision";
 import {
 	doorIconRadius,
@@ -94,6 +95,7 @@ type Tool = (typeof tools)[number]["id"];
 type Roll = ReturnType<typeof rollStudioDice> & { id: number; label?: string };
 type ResolvedCue = StudioBoardCue & {
 	attack?: Omit<StudioAttackFeedback, "started">;
+	tokenIds?: string[];
 };
 
 function readMap(file: File) {
@@ -156,6 +158,7 @@ export default function StudioTable({
 		rolledCount: number;
 		seed: number;
 		result: Roll;
+		additional: Roll[];
 		impact?: ResolvedCue;
 		before?: StudioEncounter;
 		afterReveal?: () => void;
@@ -180,6 +183,19 @@ export default function StudioTable({
 	const resolvedAttack = useMemo(
 		() => impact?.attack && { ...impact.attack, started: impact.started },
 		[impact],
+	);
+	const resolvedArea = useMemo(
+		() =>
+			impact?.footprint
+				? {
+						id: `flare-${impact.key}`,
+						sceneId: scene.studioMapId ?? "studio",
+						tokenIds: impact.tokenIds ?? [],
+						footprint: impact.footprint,
+						startedAt: impact.started,
+					}
+				: null,
+		[impact, scene.studioMapId],
 	);
 	const impactId = useRef(0);
 	const upload = useRef<HTMLInputElement>(null);
@@ -232,10 +248,25 @@ export default function StudioTable({
 				: null,
 		[encounter, scene, action, target],
 	);
+	const previewAreas = useMemo(
+		() =>
+			preview?.footprint
+				? [
+						{
+							id: "flare-preview",
+							points: preview.footprint.points,
+							color: AREA_IMPACT_COLOR,
+							preview: true,
+						},
+					]
+				: undefined,
+		[preview],
+	);
 	const cue: StudioBoardCue | null = preview
 		? {
 				point: preview.target,
 				radius: preview.radius,
+				footprint: preview.footprint,
 				kind: preview.valid ? "preview" : "invalid",
 			}
 		: impact;
@@ -506,6 +537,7 @@ export default function StudioTable({
 	}
 
 	function flipDoor(id: string) {
+		if (animation?.impact) return;
 		setScene((current) => ({
 			...current,
 			walls: current.walls.map((wall) =>
@@ -660,21 +692,27 @@ export default function StudioTable({
 		);
 	}, []);
 
+	const recordRolls = useCallback((result: Roll, additional: Roll[]) => {
+		setRolls((current) =>
+			current.some(({ id }) => id === result.id)
+				? current
+				: [result, ...additional, ...current]
+						.sort((a, b) => b.id - a.id)
+						.slice(0, 8),
+		);
+	}, []);
+
 	const recordAnimation = useCallback(() => {
 		if (!animation) return;
 		const result = animation.result;
 		setRevealedRoll(result.id);
-		setRolls((current) =>
-			current.some(({ id }) => id === result.id)
-				? current
-				: [result, ...current].sort((a, b) => b.id - a.id).slice(0, 8),
-		);
+		recordRolls(result, animation.additional);
 		if (animation.impact) revealImpact(animation.impact);
 		if (animation.afterReveal && recordedDiscoveryRoll.current !== result.id) {
 			recordedDiscoveryRoll.current = result.id;
 			animation.afterReveal();
 		}
-	}, [animation, revealImpact]);
+	}, [animation, revealImpact, recordRolls]);
 
 	const finishAnimation = useCallback(() => {
 		recordAnimation();
@@ -684,16 +722,20 @@ export default function StudioTable({
 	function showRoll(
 		value: ReturnType<typeof rollStudioDice>,
 		options: {
-			animate?: boolean;
+			additional?: Omit<Roll, "id">[];
 			impact?: ResolvedCue;
 			label?: string;
 			afterReveal?: () => void;
 		} = {},
 	) {
 		const result = { ...value, id: ++rollId.current, label: options.label };
+		const additional = (options.additional ?? []).map((entry) => ({
+			...entry,
+			id: ++rollId.current,
+		}));
 		const tray = studioDiceForTray(result);
 		if (
-			options.animate !== false &&
+			!animation &&
 			tray.dice.length > 0 &&
 			!matchMedia("(prefers-reduced-motion: reduce)").matches
 		) {
@@ -702,12 +744,13 @@ export default function StudioTable({
 				...tray,
 				seed,
 				result,
+				additional,
 				impact: options.impact,
 				before: options.impact ? (encounter ?? undefined) : undefined,
 				afterReveal: options.afterReveal,
 			});
 		} else {
-			setRolls((current) => [result, ...current].slice(0, 8));
+			recordRolls(result, additional);
 			if (options.impact) revealImpact(options.impact);
 			options.afterReveal?.();
 		}
@@ -771,6 +814,8 @@ export default function StudioTable({
 		const impact: ResolvedCue = {
 			point: result.target,
 			radius: result.radius,
+			footprint: result.footprint,
+			tokenIds: result.targetIds,
 			kind: result.action === "flare" ? "flare" : "blade",
 			key: ++impactId.current,
 			...(blade && {
@@ -786,16 +831,22 @@ export default function StudioTable({
 				},
 			}),
 		};
-		if (!result.rolls.length) revealImpact(impact);
-		const actor = scene.tokens.find(({ id }) => id === result.actorId);
-		const label = `${actor?.name ?? "Combate"} · ${ENCOUNTER_ACTIONS[result.action].label}`;
-		// Exibe o primeiro lançamento; todos os dados ficam disponíveis no histórico.
-		result.rolls.forEach((entry, index) => {
-			showRoll(entry, {
-				animate: index === 0 && !animation,
-				impact: index === 0 ? impact : undefined,
-				label,
-			});
+		const [first, ...rest] = result.rolls;
+		if (!first) return revealImpact(impact);
+		const name = (id: string) =>
+			scene.tokens.find((token) => token.id === id)?.name ?? "Combate";
+		const label = `${name(result.actorId)} · ${ENCOUNTER_ACTIONS[result.action].label}`;
+		// As resistências e o dano acompanham a revelação do lançamento principal.
+		showRoll(first, {
+			impact,
+			label,
+			additional: rest.map((entry, index) => ({
+				...entry,
+				label:
+					result.action === "flare"
+						? `${name(result.targetIds[index])} · Resistência CD ${ENCOUNTER_ACTIONS.flare.saveDC}`
+						: `${name(result.actorId)} · Dano`,
+			})),
 		});
 	}
 
@@ -951,7 +1002,8 @@ export default function StudioTable({
 			)}
 			<div
 				inert={crossing}
-				className="grid min-h-0 items-start gap-4 overflow-y-auto overscroll-contain px-0.5 pb-0.5 lg:grid-cols-[minmax(0,1fr)_17.5rem]"
+				data-encounter={Boolean(visibleEncounter && mode === "play")}
+				className="studio-table-session relative grid min-h-0 items-start gap-4 overflow-y-auto overscroll-contain px-0.5 pb-0.5 lg:grid-cols-[minmax(0,1fr)_17.5rem]"
 			>
 				<section aria-label="Editor e tabuleiro" className="min-w-0 space-y-3">
 					{showSamples && (
@@ -1225,7 +1277,7 @@ export default function StudioTable({
 						</div>
 					)}
 
-					<div>
+					<div className="studio-table-stage">
 						{view === "plan" ? (
 							<StudioTableBoard
 								scene={scene}
@@ -1254,6 +1306,7 @@ export default function StudioTable({
 								}
 							>
 								<StudioTable3D
+									className="max-h-[var(--studio-combat-height,35rem)]"
 									key={scene.studioMapId}
 									initialFocus={arrival}
 									onReturnToPlan={() => setView("plan")}
@@ -1279,7 +1332,9 @@ export default function StudioTable({
 									lights={scene.lights}
 									ambientLight={scene.ambientLight}
 									selected={selected}
-									cue={resolvedAttack && cue === impact ? null : cue}
+									areas={previewAreas}
+									areaImpact={resolvedArea}
+									cue={preview && !preview.footprint ? cue : null}
 									defeated={defeated}
 									discoveries={markers}
 									openChests={openChests}
@@ -1437,6 +1492,7 @@ export default function StudioTable({
 										type="button"
 										size="touch"
 										variant="ghost"
+										disabled={Boolean(animation?.impact)}
 										onClick={() => flipDoor(door.id)}
 									>
 										{door.kind === "door" && <DoorOpen />}{" "}

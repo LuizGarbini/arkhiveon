@@ -299,7 +299,12 @@ function mountBoard(
 	);
 	const vitals = mountStudioTokenVitals(host, () => renderLoop.invalidate());
 	const areaImpacts = mountStudioTokenAura();
-	const areaBurst = mountStudioAreaImpact(scene, project, table);
+	const areaBurst = mountStudioAreaImpact(
+		scene,
+		project,
+		table,
+		table.cell * scale,
+	);
 	const attackImpacts = mountStudioTokenHit();
 	const statuses = mountStudioTokenStatus();
 	const aimMarkers = mountStudioAimMarkers(scene, table.cell * scale);
@@ -498,25 +503,12 @@ function mountBoard(
 	);
 	rim.rotation.x = -Math.PI / 2;
 	rim.position.y = 0.015;
-	const spark = new THREE.Mesh(
-		new THREE.SphereGeometry(1, 16, 12),
-		new THREE.MeshBasicMaterial({
-			color: "hsl(38, 100%, 72%)",
-			transparent: true,
-			depthWrite: false,
-			blending: THREE.AdditiveBlending,
-		}),
-	);
-	const flash = new THREE.PointLight("hsl(30, 96%, 59%)", 0, 7);
-	flash.position.y = 0.7;
-	effects.add(area, rim, spark, flash);
+	effects.add(area, rim);
 	effects.visible = false;
 	scene.add(effects);
 	let disposed = false;
 	let current: BoardState | undefined;
 	let fog: ReturnType<typeof mountStudioFog> = null;
-	let effectStarted = 0;
-	let showImpact = false;
 	let visible = true;
 	let inViewport = true;
 	let cutawayNeedsAim = true;
@@ -538,28 +530,6 @@ function mountBoard(
 				reducedMotion,
 			)
 		: null;
-	function updateEffect(time: number) {
-		const cue = current?.cue;
-		if (!cue || !showImpact) return;
-		const progress = Math.min(1, (time - effectStarted) / 650);
-		const radius = (cue.radius || table.cell * 0.43) * scale;
-		area.scale.setScalar(radius * (0.22 + 0.78 * progress));
-		rim.scale.copy(area.scale);
-		area.material.opacity = (1 - progress) * 0.46;
-		rim.material.opacity = 1 - progress;
-		spark.visible = cue.kind === "flare";
-		spark.scale.setScalar(
-			Math.max(0.05, Math.sin(Math.PI * progress) * Math.min(radius, 1.5)),
-		);
-		spark.position.y = 0.35 + progress * 0.71;
-		spark.material.opacity = (1 - progress) * 0.72;
-		flash.intensity = (1 - progress) ** 3 * (cue.kind === "flare" ? 100 : 18);
-		if (progress === 1) {
-			showImpact = false;
-			effects.visible = false;
-			flash.intensity = 0;
-		}
-	}
 	const pings = mountStudioPings(host, camera, (ping) => {
 		if (ping.kind !== "highlight") return project(ping).setY(0.12);
 		const group = ping.tokenId ? tokens.get(ping.tokenId) : undefined;
@@ -1125,7 +1095,6 @@ function mountBoard(
 			boats?.tick(time / 1000);
 			surfaceEffects?.tick(time / 1000);
 			lavaGlow?.tick(time / 1000);
-			updateEffect(time);
 			studioAreas.tick(time);
 			sceneLights.tick(time / 1000);
 			hearths?.tick(time / 1000);
@@ -1170,7 +1139,6 @@ function mountBoard(
 			furniture?.animating ||
 			roofs?.animating ||
 			discoveryMotion ||
-			showImpact ||
 			motion.size
 		)
 			return "interactive";
@@ -1231,7 +1199,6 @@ function mountBoard(
 			areaBurst.tick(Infinity);
 			studioAreas.tick(Infinity);
 			vitals.tick(Infinity);
-			if (showImpact) updateEffect(Infinity);
 			cutawayNeedsAim = true;
 		}
 		renderLoop.invalidate();
@@ -1724,13 +1691,8 @@ function mountBoard(
 		}
 
 		const cue = state.cue;
-		if (!cue) {
-			effects.visible = false;
-			showImpact = false;
-			flash.intensity = 0;
-		} else if (cue.kind === "preview" || cue.kind === "invalid") {
-			showImpact = false;
-			effects.visible = true;
+		effects.visible = Boolean(cue);
+		if (cue) {
 			const radius = (cue.radius || table.cell * 0.44) * scale;
 			effects.position.copy(project(cue.point));
 			effects.position.y = 0.12;
@@ -1742,17 +1704,6 @@ function mountBoard(
 			rim.material.color.copy(area.material.color);
 			area.material.opacity = 0.28;
 			rim.material.opacity = 0.9;
-			spark.visible = false;
-			flash.intensity = 0;
-		} else if (cue.key !== oldCue?.key) {
-			showImpact = !reducedMotion;
-			effects.visible = showImpact;
-			effects.position.copy(project(cue.point));
-			effects.position.y = 0.12;
-			area.material.color.set("hsl(23, 91%, 55%)");
-			rim.material.color.set("hsl(45, 100%, 76%)");
-			effectStarted = performance.now();
-			updateEffect(effectStarted);
 		}
 		const history = state.focusHistory;
 		if (history && history.id !== previous?.focusHistory?.id) {
@@ -2432,8 +2383,6 @@ function mountBoard(
 				area.material,
 				rim.geometry,
 				rim.material,
-				spark.geometry,
-				spark.material,
 				image,
 			].forEach((asset) => {
 				asset?.dispose();

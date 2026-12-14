@@ -1,6 +1,8 @@
+import type { AreaFootprint } from "@/lib/vtt/area-impact";
 import { hasLineOfSight } from "@/lib/vtt/line-of-sight";
 import { findSquareWalk, findSquareWalkRange } from "@/lib/vtt/square-walk";
 import { studioFurnitureObstacles } from "@/lib/vtt/studio-furniture-obstacles";
+import { visibilityPolygon, visionRayHit } from "@/lib/vtt/vision";
 import {
 	blockingWalls,
 	distanceToSegment,
@@ -18,7 +20,7 @@ import {
 export const ENCOUNTER_SPEED = 6;
 export const ENCOUNTER_ACTIONS = {
 	blade: { label: "Atacar", range: 1.5, radius: 0 },
-	flare: { label: "Explosão arcana", range: 8, radius: 2.5 },
+	flare: { label: "Explosão arcana", range: 8, radius: 2.5, saveDC: 12 },
 } as const;
 
 export type StudioCombatAction = keyof typeof ENCOUNTER_ACTIONS;
@@ -39,6 +41,7 @@ export type StudioCombatResult = {
 	rolls: StudioDiceRoll[];
 	damage: { targetId: string; amount: number }[];
 	radius: number;
+	footprint?: AreaFootprint;
 };
 
 export type StudioEncounter = {
@@ -57,6 +60,7 @@ type ActionPreview = {
 	target: WallPoint;
 	affected: string[];
 	radius: number;
+	footprint?: AreaFootprint;
 };
 
 type Resolution = {
@@ -136,6 +140,40 @@ function actionWalls(scene: StudioTableScene, action: StudioCombatAction) {
 		: blockingWalls(scene.walls);
 }
 
+// Os raios do molde e da resolução incluem as pontas de segmentos.
+// Assim, uma emenda entre duas paredes não abre uma fresta para a magia.
+function arcanePathClear(
+	from: WallPoint,
+	to: WallPoint,
+	walls: ReturnType<typeof actionWalls>,
+) {
+	return !walls.some((wall) => {
+		const t = visionRayHit(from.x, from.y, to.x - from.x, to.y - from.y, wall);
+		return t !== null && t < 1;
+	});
+}
+
+function flareFootprint(
+	{ width, top, bottom }: StudioTableScene,
+	origin: WallPoint,
+	radius: number,
+	walls: ReturnType<typeof actionWalls>,
+): AreaFootprint {
+	const points = visibilityPolygon(origin, radius, [
+		...walls,
+		{ x1: 0, y1: top, x2: width, y2: top },
+		{ x1: width, y1: top, x2: width, y2: bottom },
+		{ x1: width, y1: bottom, x2: 0, y2: bottom },
+		{ x1: 0, y1: bottom, x2: 0, y2: top },
+	]);
+	// Quando a origem fica na própria borda, o raio ignora o segmento inicial.
+	for (const point of points) {
+		point.x = Math.min(width, Math.max(0, point.x));
+		point.y = Math.min(bottom, Math.max(top, point.y));
+	}
+	return { origin, points };
+}
+
 function aimIssue(
 	scene: StudioTableScene,
 	action: StudioCombatAction,
@@ -145,11 +183,13 @@ function aimIssue(
 ): "outside" | "blocked" | undefined {
 	if (distance(from, target) > scene.cell * ENCOUNTER_ACTIONS[action].range)
 		return "outside";
-	const targetInsideWall =
-		action === "flare" &&
-		walls.some((wall) => distanceToSegment(target, wall) < 1);
-	if (targetInsideWall || !hasLineOfSight(from, target, walls))
-		return "blocked";
+	if (action === "flare") {
+		if (
+			walls.some((wall) => distanceToSegment(target, wall) < 1) ||
+			!arcanePathClear(from, target, walls)
+		)
+			return "blocked";
+	} else if (!hasLineOfSight(from, target, walls)) return "blocked";
 }
 
 export function encounterAimMarkers(
@@ -233,10 +273,20 @@ export function previewEncounterAction(
 						({ id, point: tokenPoint }) =>
 							state.actors.some((entry) => entry.id === id && entry.hp > 0) &&
 							distance(target, tokenPoint) <= radius &&
-							hasLineOfSight(target, tokenPoint, walls),
+							arcanePathClear(target, tokenPoint, walls),
 					)
 					.map(({ id }) => id);
-	return { valid: true, reason: null, target, affected, radius };
+	return {
+		valid: true,
+		reason: null,
+		target,
+		affected,
+		radius,
+		footprint:
+			action === "flare"
+				? flareFootprint(scene, target, radius, walls)
+				: undefined,
+	};
 }
 
 function opponentInMelee(
@@ -301,7 +351,10 @@ export function resolveEncounterAction(
 			const save = rollAction("d20");
 			damage.push({
 				targetId: id,
-				amount: save.total >= 12 ? Math.floor(pool / 2) : pool,
+				amount:
+					save.total >= ENCOUNTER_ACTIONS.flare.saveDC
+						? Math.floor(pool / 2)
+						: pool,
 			});
 		}
 	}
@@ -318,6 +371,7 @@ export function resolveEncounterAction(
 		rolls,
 		damage,
 		radius: preview.radius,
+		footprint: preview.footprint,
 	};
 	const outcome = !actors.some(({ side, hp }) => side === "party" && hp > 0)
 		? "defeat"

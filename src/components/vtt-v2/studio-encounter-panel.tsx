@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import type { AreaFootprint } from "@/lib/vtt/area-impact";
 import type { WallPoint } from "@/lib/vtt/walls";
 import { aimStatusLabels } from "./studio-aim-status";
 import {
@@ -17,6 +18,7 @@ export type StudioBoardCue = {
 	radius: number;
 	kind: "preview" | "invalid" | "blade" | "flare";
 	key?: number;
+	footprint?: AreaFootprint;
 };
 
 export function StudioEncounterPanel({
@@ -49,6 +51,7 @@ export function StudioEncounterPanel({
 	const current = encounter.actors.find(({ id }) => id === encounter.turnId);
 	const name = (id: string) =>
 		scene.tokens.find((token) => token.id === id)?.name ?? id;
+	const last = encounter.lastAction;
 	const ended = encounter.outcome !== "active";
 	const playerTurn = !ended && current?.side === "party";
 	const candidates = encounter.actors.filter(
@@ -114,16 +117,46 @@ export function StudioEncounterPanel({
 						{encounter.actionUsed ? "Ação usada" : "1 ação disponível"}
 					</p>
 				)}
-				{encounter.lastAction && (
-					<p className="text-xs text-muted-foreground">
-						{encounter.lastAction.damage
-							.map(({ targetId, amount }) =>
-								amount
-									? `${name(targetId)} sofreu ${amount} de dano`
-									: `${name(targetId)} escapou do ataque`,
-							)
-							.join(" · ")}
-					</p>
+				{last?.action === "flare" ? (
+					<div className="space-y-1 text-xs tabular-nums">
+						<p className="font-medium">
+							Explosão arcana ·{" "}
+							{last.rolls.length
+								? `${last.rolls[0].total} de dano · CD ${ENCOUNTER_ACTIONS.flare.saveDC}`
+								: "Nenhum alvo atingido"}
+						</p>
+						{last.damage.map(({ targetId, amount }, index) => {
+							const total = last.rolls[index + 1].total;
+							return (
+								<p
+									key={targetId}
+									className="flex flex-wrap justify-between gap-x-2 text-muted-foreground"
+								>
+									<span className="min-w-0 break-words">
+										{name(targetId)} · {total} ·{" "}
+										{total >= ENCOUNTER_ACTIONS.flare.saveDC
+											? "Resistiu"
+											: "Falhou"}
+									</span>
+									<span className="shrink-0 text-foreground">
+										{amount} de dano
+									</span>
+								</p>
+							);
+						})}
+					</div>
+				) : (
+					last && (
+						<p className="text-xs text-muted-foreground">
+							{last.damage
+								.map(({ targetId, amount }) =>
+									amount
+										? `${name(targetId)} sofreu ${amount} de dano`
+										: `${name(targetId)} escapou do ataque`,
+								)
+								.join(" · ")}
+						</p>
+					)
 				)}
 			</div>
 			{playerTurn && (
@@ -151,7 +184,7 @@ export function StudioEncounterPanel({
 								Alcance de{" "}
 								{ENCOUNTER_ACTIONS[action].range.toLocaleString("pt-BR")} casas
 								{action === "flare" &&
-									` · Raio de ${ENCOUNTER_ACTIONS.flare.radius.toLocaleString("pt-BR")} casas`}
+									` · Raio de ${ENCOUNTER_ACTIONS.flare.radius.toLocaleString("pt-BR")} casas · Resistência CD ${ENCOUNTER_ACTIONS.flare.saveDC}`}
 							</p>
 							<p aria-live="polite" className="text-xs text-muted-foreground">
 								{preview?.reason ??

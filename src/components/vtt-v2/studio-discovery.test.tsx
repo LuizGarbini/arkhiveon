@@ -56,6 +56,8 @@ vi.mock("./studio-table-3d", () => ({
 		attackFeedback,
 		moveRange,
 		areaTargetIds,
+		areas,
+		areaImpact,
 	}: {
 		scene: StudioTableScene;
 		onPoint: (point: { x: number; y: number }) => void;
@@ -68,6 +70,8 @@ vi.mock("./studio-table-3d", () => ({
 		attackFeedback?: StudioAttackFeedback;
 		moveRange?: { centers: readonly { x: number; y: number }[] } | null;
 		areaTargetIds?: ReadonlySet<string>;
+		areas?: readonly import("./studio-areas").StudioArea[];
+		areaImpact?: import("@/lib/vtt/area-impact").AreaImpact | null;
 	}) => (
 		<>
 			<button
@@ -122,6 +126,8 @@ vi.mock("./studio-table-3d", () => ({
 					attackAim,
 					markers: Object.fromEntries(aimMarkers ?? []),
 					affected: [...(areaTargetIds ?? [])],
+					areas,
+					areaImpact,
 				})}
 			</output>
 			<output aria-label="Ataque resolvido no tabuleiro">
@@ -529,6 +535,38 @@ it("mira pelo painel e deixa explícito quando a explosão atinge a própria Bat
 		screen.queryByText("A explosão também atinge o seu grupo."),
 	).toBeNull();
 	expect(aim().affected).toEqual(["warden", "acolyte"]);
+	const points = aim().areas[0].points;
+	expect(points.length).toBeGreaterThan(16);
+	fireEvent.click(screen.getByRole("button", { name: "Confirmar ação" }));
+	const settle = await screen.findByRole("button", { name: "Assentar o dado" });
+	expect(aim().areaImpact).toBeNull();
+	expect(screen.queryByLabelText("Resultados recentes")).toBeNull();
+	expect(screen.queryByText(/Resistiu/)).toBeNull();
+	expect(
+		(
+			screen.getByRole("button", {
+				name: "Fechar entrada 2",
+			}) as HTMLButtonElement
+		).disabled,
+	).toBe(true);
+	fireEvent.click(settle);
+	const impact = aim().areaImpact;
+	expect(impact.tokenIds).toEqual(["warden", "acolyte"]);
+	expect(impact.footprint.points).toEqual(points);
+	expect(aim().areas).toBeUndefined();
+	expect(screen.getByText(/Guardião da cripta · 20 · Resistiu/)).toBeTruthy();
+	expect(screen.getAllByText("6 de dano")).toHaveLength(2);
+	const history = screen.getByLabelText("Resultados recentes");
+	expect(
+		within(history).getByText("Acólita das marés · Resistência CD 12"),
+	).toBeTruthy();
+	expect(
+		within(history).getByText("Guardião da cripta · Resistência CD 12"),
+	).toBeTruthy();
+	expect(within(history).getByText("Batedora · Explosão arcana")).toBeTruthy();
+	fireEvent.click(settle);
+	expect(aim().areaImpact.id).toEqual(impact.id);
+	expect(within(history).getAllByRole("listitem")).toHaveLength(3);
 });
 
 it("joga a aventura, leva a Batedora pelo alçapão e volta à carta encontrada", async () => {

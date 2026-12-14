@@ -1236,6 +1236,41 @@
 		padding-bottom: 220px;
 	}
 }
+
+/* Ao rolar até a confirmação, o mapa continua no enquadramento. */
+.studio-table-session[data-encounter="true"] .studio-table-stage {
+	position: sticky;
+	top: 0;
+	z-index: 30;
+	background: var(--background);
+}
+
+.studio-table-session[data-encounter="true"] > section {
+	align-self: stretch;
+}
+
+@media (width < 40rem), (width < 64rem) and (height >= 32rem) {
+	.studio-table-session[data-encounter="true"] {
+		--studio-combat-height: min(32dvh, 22rem);
+		display: block;
+		scroll-padding-top: calc(var(--studio-combat-height) + 0.75rem);
+	}
+	.studio-table-session[data-encounter="true"] > section {
+		display: contents;
+	}
+	.studio-table-session[data-encounter="true"] > aside {
+		margin-top: 1rem;
+	}
+}
+
+/* No celular horizontal, as ações cabem ao lado do tabuleiro. */
+@media (40rem <= width < 64rem) and (height < 32rem) {
+	.studio-table-session[data-encounter="true"] {
+		grid-template-columns: minmax(0, 1fr) 17rem;
+		--studio-combat-height: min(54dvh, 100dvh - 10rem);
+	}
+}
+
 @keyframes studio-combat-impact {
 	from {
 		opacity: 1;
