@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+
 import {
 	act,
 	cleanup,
@@ -10,6 +11,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { AREA_EFFECTS } from "@/lib/vtt/area-impact";
 import StudioAdventureDialog from "./studio-adventure-dialog";
 import type {
 	StudioAttackAim,
@@ -520,6 +522,7 @@ it("mira pelo painel e deixa explícito quando a explosão atinge a própria Bat
 	fireEvent.click(screen.getByRole("button", { name: "Avançar pelo portão" }));
 	fireEvent.click(screen.getByRole("button", { name: "Explosão arcana" }));
 	expect(aim().markers).toEqual({ warden: "normal", acolyte: "normal" });
+	fireEvent.click(screen.getByRole("button", { name: "Raio" }));
 	const centers = screen.getByRole("group", { name: "Centro da explosão" });
 	fireEvent.click(within(centers).getByRole("button", { name: "Batedora" }));
 	expect(
@@ -535,6 +538,7 @@ it("mira pelo painel e deixa explícito quando a explosão atinge a própria Bat
 		screen.queryByText("A explosão também atinge o seu grupo."),
 	).toBeNull();
 	expect(aim().affected).toEqual(["warden", "acolyte"]);
+	expect(aim().areas[0].color).toBe(AREA_EFFECTS.lightning.color);
 	const points = aim().areas[0].points;
 	expect(points.length).toBeGreaterThan(16);
 	fireEvent.click(screen.getByRole("button", { name: "Confirmar ação" }));
@@ -551,6 +555,7 @@ it("mira pelo painel e deixa explícito quando a explosão atinge a própria Bat
 	).toBe(true);
 	fireEvent.click(settle);
 	const impact = aim().areaImpact;
+	expect(impact.effect).toBe("lightning");
 	expect(impact.tokenIds).toEqual(["warden", "acolyte"]);
 	expect(impact.footprint.points).toEqual(points);
 	expect(aim().areas).toBeUndefined();

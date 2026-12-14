@@ -427,6 +427,7 @@ export default function StudioDiceTray({
 				document.body,
 			)}
 			<div
+				data-vtt-roll-controls={viewportControls || undefined}
 				className={`pointer-events-none inset-x-3 flex flex-wrap items-center justify-center gap-1.5 ${viewportControls ? "fixed bottom-20 z-[61]" : "absolute bottom-3 z-10"}`}
 			>
 				{hasWaiting && (

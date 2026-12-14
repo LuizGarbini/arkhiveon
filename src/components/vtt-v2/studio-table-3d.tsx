@@ -13,7 +13,7 @@ import type { StudioRulerPointer } from "@/components/vtt/use-vtt-scene-3d-ruler
 import { VTTAttackResult } from "@/components/vtt/vtt-attack-result";
 import { VTTGraphicsMenu } from "@/components/vtt/vtt-graphics-menu";
 import { cn } from "@/lib/utils";
-import { AREA_IMPACT_MS, type AreaImpact } from "@/lib/vtt/area-impact";
+import { type AreaImpact, areaWave } from "@/lib/vtt/area-impact";
 import { playCombatAudio } from "@/lib/vtt/combat-audio";
 import type { VTTLightSource } from "@/lib/vtt/light-zones";
 import { playOpeningAudio } from "@/lib/vtt/opening-audio";
@@ -1648,26 +1648,33 @@ function mountBoard(
 			!reducedMotion &&
 			visible &&
 			impact &&
-			impact.id !== previous?.areaImpact?.id &&
-			animationTime - impact.startedAt < AREA_IMPACT_MS
+			impact.id !== previous?.areaImpact?.id
 		) {
-			if (impact.footprint) areaBurst.burst(impact.footprint, impact.startedAt);
-			const affected = new Set(impact.tokenIds);
-			for (const token of state.scene.tokens) {
-				if (
-					!affected.has(token.id) ||
-					fog?.pointCovered(
-						{ x: token.point.x, y: token.point.y - table.top },
-						"combat",
+			const wave = areaWave(impact.footprint, impact.effect);
+			if (animationTime - impact.startedAt < wave.duration) {
+				if (impact.footprint)
+					areaBurst.burst(impact.footprint, impact.startedAt, impact.effect);
+				const affected = new Set(impact.tokenIds);
+				for (const token of state.scene.tokens) {
+					if (
+						!affected.has(token.id) ||
+						fog?.pointCovered(
+							{ x: token.point.x, y: token.point.y - table.top },
+							"combat",
+						)
 					)
-				)
-					continue;
-				const group = tokens.get(token.id);
-				if (
-					group?.visible &&
-					insideCamera(project(token.point).project(camera))
-				)
-					areaImpacts.pulse(token.id, group, "area", impact.startedAt);
+						continue;
+					const group = tokens.get(token.id);
+					if (
+						group?.visible &&
+						insideCamera(project(token.point).project(camera))
+					)
+						areaImpacts.pulse(token.id, group, "area", impact.startedAt, {
+							color: wave.color,
+							delay: wave.delayAt(token.point),
+							duration: wave.duration,
+						});
+				}
 			}
 		}
 

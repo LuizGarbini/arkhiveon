@@ -1,11 +1,13 @@
 import * as THREE from "three";
 import {
+	AREA_EFFECTS,
 	AREA_IMPACT_COLOR,
-	AREA_IMPACT_MS,
+	type AreaEffect,
 	type AreaFootprint,
 } from "@/lib/vtt/area-impact";
 import type { WallPoint } from "@/lib/vtt/walls";
 import { createArcaneMotes } from "./studio-arcane-motes";
+import { ELEMENTAL_WAVE } from "./studio-elemental-wave";
 import { LIVE_FOG_CUTOFF } from "./studio-fog-mask";
 
 export function mountStudioAreaImpact(
@@ -19,6 +21,9 @@ export function mountStudioAreaImpact(
 		origin: { value: new THREE.Vector2() },
 		radius: { value: 1 },
 		progress: { value: 0 },
+		element: { value: 0 },
+		waveSpeed: { value: AREA_EFFECTS.arcane.speed as number },
+		cellSize: { value: cellSize },
 		fogMask: { value: null as THREE.Texture | null },
 		clipFog: { value: false },
 	};
@@ -44,6 +49,7 @@ export function mountStudioAreaImpact(
 			uniform vec2 origin;
 			uniform float radius;
 			uniform float progress;
+			${ELEMENTAL_WAVE}
 			uniform sampler2D fogMask;
 			uniform bool clipFog;
 			varying vec2 mapUV;
@@ -53,19 +59,8 @@ export function mountStudioAreaImpact(
 				float reveal = clipFog ? 1.0 - texture2D(fogMask, mapUV).a : 1.0;
 				if (1.0 - reveal >= ${LIVE_FOG_CUTOFF}) discard;
 				vec2 local = (boardPoint - origin) / radius;
-				float distanceFromOrigin = length(local);
-				float wave = progress * 1.22;
-				float crest = exp(-abs(distanceFromOrigin - wave) * 16.0);
-				float echo = exp(-abs(distanceFromOrigin - wave + 0.17) * 23.0);
-				float fade = 1.0 - smoothstep(0.51, 1.0, progress);
-				// A frente nítida dá a distância. O rastro se quebra em arcos finos atrás dela.
-				float swirl = sin(local.x * 22.0 + progress * 5.0) * cos(local.y * 17.0 - progress * 4.0);
-				float threads = pow(0.5 + 0.5 * cos((wave - distanceFromOrigin) * 61.0 + swirl * 3.0), 4.0);
-				float wake = smoothstep(0.0, 0.08, wave - distanceFromOrigin)
-					* (1.0 - smoothstep(0.08, 0.43, wave - distanceFromOrigin));
-				float flash = exp(-distanceFromOrigin * 5.0) * (1.0 - smoothstep(0.04, 0.36, progress));
-				float intensity = (crest * 0.81 + echo * 0.32 + flash + wake * (0.10 + 0.28 * threads)) * fade;
-				gl_FragColor = vec4(mix(color, vec3(1.0), min(0.85, crest * 0.55 + flash)), intensity * reveal);
+				gl_FragColor = elementalWave(local);
+				gl_FragColor.a *= reveal;
 				#include <colorspace_fragment>
 			}
 		`,
@@ -75,6 +70,7 @@ export function mountStudioAreaImpact(
 				mesh: THREE.Mesh;
 				motes: ReturnType<typeof createArcaneMotes>;
 				started: number;
+				duration: number;
 		  }
 		| undefined;
 
@@ -92,7 +88,11 @@ export function mountStudioAreaImpact(
 			uniforms.fogMask.value = texture;
 			uniforms.clipFog.value = texture !== null;
 		},
-		burst(footprint: AreaFootprint, started: number) {
+		burst(
+			footprint: AreaFootprint,
+			started: number,
+			effect: AreaEffect = "arcane",
+		) {
 			stop();
 			const origin = project(footprint.origin);
 			const projected = footprint.points.map(project);
@@ -124,6 +124,10 @@ export function mountStudioAreaImpact(
 			uniforms.origin.value.set(origin.x, origin.z);
 			uniforms.radius.value = maxDistance;
 			uniforms.progress.value = 0;
+			const style = AREA_EFFECTS[effect];
+			uniforms.color.value.set(style.color);
+			uniforms.element.value = style.shader;
+			uniforms.waveSpeed.value = style.speed;
 			const mesh = new THREE.Mesh(geometry, material);
 			mesh.name = "studio-area-impact";
 			mesh.position.y = 0.16;
@@ -131,11 +135,11 @@ export function mountStudioAreaImpact(
 			const motes = createArcaneMotes(geometry, uniforms, cellSize);
 			mesh.add(motes);
 			scene.add(mesh);
-			current = { mesh, motes, started };
+			current = { mesh, motes, started, duration: style.duration };
 		},
 		tick(now: number) {
 			if (!current) return;
-			const progress = (now - current.started) / AREA_IMPACT_MS;
+			const progress = (now - current.started) / current.duration;
 			if (progress >= 1) stop();
 			else uniforms.progress.value = Math.max(0, progress);
 		},

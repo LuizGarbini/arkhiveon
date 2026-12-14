@@ -26,7 +26,7 @@ import { VTTAmbienceControl } from "@/components/vtt/vtt-ambience";
 import { VTT_ATTACK_RESULT_MS } from "@/components/vtt/vtt-attack-result";
 import { VTTLetter } from "@/components/vtt/vtt-letter";
 import { VTTTokenFigureSelect } from "@/components/vtt/vtt-token-figure-select";
-import { AREA_IMPACT_COLOR } from "@/lib/vtt/area-impact";
+import { AREA_EFFECTS, type AreaEffect } from "@/lib/vtt/area-impact";
 import { facingFromMove } from "@/lib/vtt/vision";
 import {
 	doorIconRadius,
@@ -178,6 +178,7 @@ export default function StudioTable({
 	const imported = scene.planImage !== undefined;
 	const [sendingScene, setSendingScene] = useState(false);
 	const [encounter, setEncounter] = useState<StudioEncounter | null>(null);
+	const [areaEffect, setAreaEffect] = useState<AreaEffect>("arcane");
 	const [action, setAction] = useState<StudioCombatAction | null>(null);
 	const [target, setTarget] = useState<StudioTarget | null>(null);
 	const [impact, setImpact] = useState<
@@ -195,6 +196,7 @@ export default function StudioTable({
 						sceneId: scene.studioMapId ?? "studio",
 						tokenIds: impact.tokenIds ?? [],
 						footprint: impact.footprint,
+						effect: impact.effect,
 						startedAt: impact.started,
 					}
 				: null,
@@ -267,18 +269,19 @@ export default function StudioTable({
 						{
 							id: "flare-preview",
 							points: preview.footprint.points,
-							color: AREA_IMPACT_COLOR,
+							color: AREA_EFFECTS[areaEffect].color,
 							preview: true,
 						},
 					]
 				: undefined,
-		[preview],
+		[preview, areaEffect],
 	);
 	const cue: StudioBoardCue | null = preview
 		? {
 				point: preview.target,
 				radius: preview.radius,
 				footprint: preview.footprint,
+				effect: areaEffect,
 				kind: preview.valid ? "preview" : "invalid",
 			}
 		: impact;
@@ -835,6 +838,7 @@ export default function StudioTable({
 			point: result.target,
 			radius: result.radius,
 			footprint: result.footprint,
+			effect: result.action === "flare" ? areaEffect : undefined,
 			tokenIds: result.targetIds,
 			kind: result.action,
 			key: ++impactId.current,
@@ -1414,6 +1418,8 @@ export default function StudioTable({
 						mode === "play" &&
 						(visibleEncounter ? (
 							<StudioEncounterPanel
+								effect={areaEffect}
+								onEffect={setAreaEffect}
 								aimMarkers={aimMarkers}
 								scene={scene}
 								encounter={visibleEncounter}

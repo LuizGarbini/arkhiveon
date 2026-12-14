@@ -1,6 +1,7 @@
 import { DoorClosed, DoorOpen, Grid2X2, Shield } from "lucide-react";
 import { type PointerEvent, useId, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { AREA_EFFECTS } from "@/lib/vtt/area-impact";
 import { LIGHT_LEVEL_SHADE, lightFootprint } from "@/lib/vtt/light-zones";
 import { doorIconCenter, isOpenable, type WallPoint } from "@/lib/vtt/walls";
 import type { StudioAttackAim } from "./studio-attack-aim";
@@ -292,6 +293,15 @@ export function StudioTableBoard({
 					{cue?.footprint ? (
 						<polygon
 							key={cue.key}
+							style={
+								cue.effect && cue.kind !== "invalid"
+									? {
+											fill: AREA_EFFECTS[cue.effect].color,
+											fillOpacity: cue.kind === "preview" ? 0.2 : 0.4,
+											stroke: AREA_EFFECTS[cue.effect].color,
+										}
+									: undefined
+							}
 							points={cue.footprint.points
 								.map(({ x, y }) => [x, y].join(","))
 								.join(" ")}

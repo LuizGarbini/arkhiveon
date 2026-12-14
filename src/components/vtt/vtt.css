@@ -17,6 +17,25 @@
 	outline-offset: 2px;
 }
 
+/* As ações dos dados ficam ao lado das salvaguardas ou acima delas.
+   Os dados em si continuam livres para rolar na tela inteira. */
+.vtt-surface:has(> [data-vtt-saves]) [data-vtt-roll-controls] {
+	right: 25rem;
+}
+
+@media (max-width: 52rem) {
+	.vtt-surface {
+		--vtt-saves-height: min(38dvh, max(7rem, 100dvh - 18rem));
+	}
+	.vtt-surface:has(> [data-vtt-saves]) [data-vtt-roll-controls] {
+		right: 0.75rem;
+		bottom: calc(6rem + 56px);
+	}
+	.vtt-surface:has(> [data-vtt-saves][open]) [data-vtt-roll-controls] {
+		bottom: calc(6rem + 56px + var(--vtt-saves-height));
+	}
+}
+
 /* Keep a generous interactive area around the thin slider track. */
 .vtt-range {
 	appearance: none;

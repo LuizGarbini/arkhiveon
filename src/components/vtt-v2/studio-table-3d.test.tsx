@@ -1242,6 +1242,7 @@ it.each([false, true])(
 			<StudioTable3D
 				{...props}
 				areaImpact={{
+					effect: "frost",
 					id: "batch",
 					sceneId: "test",
 					startedAt,
@@ -1276,9 +1277,18 @@ it.each([false, true])(
 		expect(motes.material.uniforms.fogMask).toBe(
 			wave.material.uniforms.fogMask,
 		);
+		expect(wave.material.uniforms.element.value).toBe(2);
+		expect(motes.material.uniforms.element).toBe(
+			wave.material.uniforms.element,
+		);
+		expect(motes.material.uniforms.waveSpeed).toBe(
+			wave.material.uniforms.waveSpeed,
+		);
 		const disposeMotes = vi.spyOn(motes.geometry, "dispose");
 		expect(graphics.scene?.getObjectByName("token-aura-area")).toBeDefined();
 		act(() => graphics.frame?.(startedAt + 460));
+		expect(disposeMotes).not.toHaveBeenCalled();
+		act(() => graphics.frame?.(startedAt + 770));
 		expect(disposeMotes).toHaveBeenCalledOnce();
 		expect(
 			graphics.scene?.getObjectByName("studio-arcane-motes"),

@@ -390,6 +390,7 @@ it("recebe o impacto no canal do mestre e rejeita eventos de jogador ou de outra
 		id: "batch",
 		sceneId: S,
 		tokenIds: ["target", "target"],
+		effect: "frost",
 		footprint: {
 			origin: { x: 10, y: 10 },
 			points: [

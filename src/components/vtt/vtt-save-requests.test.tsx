@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+	cleanup,
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
@@ -7,8 +13,8 @@ import type { VTTSaveRequest } from "./use-vtt-save-requests";
 import { VTTSaveRequests } from "./vtt-save-requests";
 import { VTTTemplateSaveForm } from "./vtt-template-save-form";
 
-const api = vi.hoisted(() => ({ rpc: vi.fn() }));
-vi.mock("@/lib/supabase", () => ({ getSupabase: () => ({ rpc: api.rpc }) }));
+const api = vi.hoisted(() => ({ rpc: vi.fn(), from: vi.fn() }));
+vi.mock("@/lib/supabase", () => ({ getSupabase: () => api }));
 const initial = useVTTStore.getState();
 const token = {
 	id: "scout",
@@ -34,6 +40,7 @@ const request: VTTSaveRequest = {
 
 beforeEach(() => {
 	api.rpc.mockReset();
+	api.from.mockReset();
 	useVTTStore.setState(initial, true);
 	useVTTStore.setState({ activeSceneId: "scene", tokens: [token] });
 });
@@ -107,7 +114,12 @@ it("resolve a solicitação com desvantagem e mostra o resultado do banco", asyn
 
 it("revisa dano integral e metade arredondada antes de chamar o banco", async () => {
 	const second = { ...token, name: "Vigia", id: "watch" };
-	useVTTStore.setState({ isGM: true, tokens: [token, second] });
+	useVTTStore.setState({
+		isGM: true,
+		tokens: [token, second],
+		selectedTemplateId: "placed",
+	});
+	useVTTStore.getState().setActiveTool("template");
 	api.rpc.mockResolvedValue({ data: 2, error: null });
 	const impact = vi.fn();
 	render(
@@ -122,6 +134,41 @@ it("revisa dano integral e metade arredondada antes de chamar o banco", async ()
 		/>,
 	);
 	fireEvent.click(screen.getByText("Resolver dano de área"));
+	await waitFor(() => expect(useVTTStore.getState().activeTool).toBe("select"));
+	expect(useVTTStore.getState().showTemplateControls).toBe(false);
+	expect(useVTTStore.getState().selectedTemplateId).toBe("placed");
+	expect(
+		screen.getByRole("button", { name: "Fogo" }).getAttribute("aria-pressed"),
+	).toBe("true");
+	fireEvent.click(screen.getByRole("button", { name: "Gelo" }));
+	const footprint = {
+		origin: { x: 0, y: 0 },
+		points: [
+			{ x: 0, y: 0 },
+			{ x: 5, y: 0 },
+			{ x: 0, y: 5 },
+		],
+	};
+	api.from.mockReturnValue({
+		select: vi.fn().mockReturnThis(),
+		eq: vi.fn().mockReturnThis(),
+		maybeSingle: async () => ({ data: { footprint } }),
+	});
+	fireEvent.click(screen.getByRole("button", { name: "Prévia só para mim" }));
+	await waitFor(() =>
+		expect(useVTTStore.getState().areaImpact).toMatchObject({
+			effect: "frost",
+			footprint,
+			tokenIds: ["scout", "watch"],
+		}),
+	);
+	expect(impact).not.toHaveBeenCalled();
+	expect(useVTTStore.getState().seenAreaImpacts).toHaveLength(0);
+	fireEvent.click(screen.getByRole("button", { name: "Raio" }));
+	fireEvent.click(screen.getByRole("button", { name: "Prévia só para mim" }));
+	expect(useVTTStore.getState().areaImpact?.effect).toBe("lightning");
+	expect(api.from).toHaveBeenCalledTimes(1);
+	fireEvent.click(screen.getByRole("button", { name: "Gelo" }));
 	fireEvent.change(screen.getByLabelText("Dano total"), {
 		target: { value: "21" },
 	});
@@ -131,7 +178,7 @@ it("revisa dano integral e metade arredondada antes de chamar o banco", async ()
 	expect(api.rpc).not.toHaveBeenCalled();
 	fireEvent.click(screen.getByRole("button", { name: "Confirmar dano" }));
 	expect(await screen.findByText("Dano de área aplicado")).toBeTruthy();
-	expect(impact).toHaveBeenCalledExactlyOnceWith("scene", "batch");
+	expect(impact).toHaveBeenCalledExactlyOnceWith("scene", "batch", "frost");
 	expect(api.rpc).toHaveBeenCalledExactlyOnceWith(
 		"apply_vtt_save_area_damage",
 		{
@@ -198,4 +245,57 @@ it("permite enviar sem reconfirmar quando só muda a ordem dos mesmos alvos", as
 		"request_vtt_saves",
 		expect.objectContaining({ p_ids: ["ally", "scout"], p_dc: 14 }),
 	);
+});
+
+it("respeita movimento reduzido na prévia e mantém a revisão de dano disponível", () => {
+	vi.stubGlobal("matchMedia", () => ({ matches: true }));
+	try {
+		useVTTStore.setState({ isGM: true });
+		render(
+			<VTTSaveRequests
+				requests={[{ ...request, total: 9 }]}
+				onRefresh={vi.fn()}
+				canCancel
+			/>,
+		);
+		fireEvent.click(screen.getByText("Resolver dano de área"));
+		fireEvent.click(screen.getByRole("button", { name: "Prévia só para mim" }));
+		expect(screen.getByRole("alert").textContent).toContain(
+			"movimento reduzido",
+		);
+		expect(api.from).not.toHaveBeenCalled();
+		expect(useVTTStore.getState().areaImpact).toBeNull();
+		fireEvent.change(screen.getByLabelText("Dano total"), {
+			target: { value: "12" },
+		});
+		fireEvent.click(screen.getByRole("button", { name: "Revisar dano" }));
+		expect(screen.getByText("12 de dano")).toBeTruthy();
+		expect(api.rpc).not.toHaveBeenCalled();
+	} finally {
+		vi.unstubAllGlobals();
+	}
+});
+
+it("ignora a prévia pendente quando o mestre recolhe o formulário", async () => {
+	useVTTStore.setState({ isGM: true });
+	api.from.mockReturnValue({
+		select: vi.fn().mockReturnThis(),
+		eq: vi.fn().mockReturnThis(),
+		maybeSingle: async () => ({ data: null }),
+	});
+	render(
+		<VTTSaveRequests
+			requests={[{ ...request, total: 9 }]}
+			onRefresh={vi.fn()}
+			canCancel
+		/>,
+	);
+	const review = screen.getByText("Resolver dano de área");
+	fireEvent.click(review);
+	const button = screen.getByRole("button", { name: "Prévia só para mim" });
+	fireEvent.click(button);
+	fireEvent.click(review);
+	await waitFor(() => expect(button.getAttribute("aria-busy")).toBe("false"));
+	expect(useVTTStore.getState().areaImpact).toBeNull();
+	expect(api.rpc).not.toHaveBeenCalled();
 });

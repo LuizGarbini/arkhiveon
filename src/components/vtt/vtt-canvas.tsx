@@ -16,7 +16,7 @@ import { objectArt } from "@/components/vtt-v2/studio-assets";
 import { studioPaintedFogCoverage } from "@/components/vtt-v2/studio-fog-mask";
 import { useAuth } from "@/lib/auth";
 import { useRPGStore } from "@/lib/store";
-import { AREA_IMPACT_COLOR, AREA_IMPACT_MS } from "@/lib/vtt/area-impact";
+import { areaWave } from "@/lib/vtt/area-impact";
 import { playPingAudio } from "@/lib/vtt/audio";
 import { cameraAt, cameraCenteredOn } from "@/lib/vtt/camera-pull";
 import {
@@ -2587,6 +2587,7 @@ export function VTTCanvas({
 	useEffect(() => {
 		const app = appRef.current;
 		const layer = areaImpactLayerRef.current;
+		const motion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
 		if (
 			!rendererReady ||
 			!app ||
@@ -2595,18 +2596,22 @@ export function VTTCanvas({
 			!areaImpact ||
 			areaImpact.sceneId !== sceneId ||
 			document.hidden ||
-			window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+			motion?.matches
 		)
 			return;
 
 		const affected = new Set(areaImpact.tokenIds);
+		const wave = areaWave(areaImpact.footprint, areaImpact.effect);
+		const delays = new Map<string, number>();
+		for (const token of useVTTStore.getState().tokens)
+			if (affected.has(token.id)) delays.set(token.id, wave.delayAt(token));
 		const startedAt = areaImpact.startedAt;
 		const cell = sceneGridSize;
 		function paintImpact() {
 			if (!layer || !app) return;
 			layer.clear();
-			const progress = (performance.now() - startedAt) / AREA_IMPACT_MS;
-			if (document.hidden || progress >= 1) {
+			const elapsed = performance.now() - startedAt;
+			if (document.hidden || elapsed >= wave.duration || motion?.matches) {
 				app.ticker.remove(paintImpact);
 				return;
 			}
@@ -2614,12 +2619,15 @@ export function VTTCanvas({
 			for (const token of state.tokens) {
 				if (
 					token.sceneId !== sceneId ||
-					!affected.has(token.id) ||
+					!delays.has(token.id) ||
 					(!state.isGM && (token.isHidden || token.layer === "gm"))
 				)
 					continue;
 				const display = tokenDisplayObjectsRef.current.get(token.id);
 				if (!display?.visible) continue;
+				const delay = delays.get(token.id) ?? 0;
+				if (elapsed < delay) continue;
+				const progress = (elapsed - delay) / (wave.duration - delay);
 				const radius =
 					((token.sizeCells * cell) / 2) * (0.94 + progress * 0.85);
 				const { x, y, scale } = state.viewport;
@@ -2634,18 +2642,18 @@ export function VTTCanvas({
 				)
 					continue;
 				layer.circle(display.x, display.y, radius).stroke({
-					color: AREA_IMPACT_COLOR,
+					color: wave.color,
 					alpha: (1 - progress) * 0.92,
 					width: 4 - progress * 2,
 				});
 				layer.circle(display.x, display.y, radius * 0.78).stroke({
-					color: AREA_IMPACT_COLOR,
+					color: wave.color,
 					alpha: (1 - progress) * 0.44,
 					width: 1.5,
 				});
 			}
 		}
-		if (performance.now() - startedAt >= AREA_IMPACT_MS) return;
+		if (performance.now() - startedAt >= wave.duration) return;
 		app.ticker.add(paintImpact);
 		return () => {
 			if (layer.destroyed) return;

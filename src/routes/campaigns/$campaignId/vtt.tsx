@@ -1,4 +1,4 @@
-import { readAreaFootprint } from "@/lib/vtt/area-impact";
+import { type AreaEffect, readAreaFootprint } from "@/lib/vtt/area-impact";
 import { useCampaignTokenSizes } from "@/lib/vtt/campaign-token-sizes";
 import type { WallPoint } from "@/lib/vtt/walls";
 import "@/components/vtt/vtt.css";
@@ -1958,7 +1958,11 @@ function VTTSession() {
 		});
 	};
 
-	async function broadcastAreaImpact(sceneId: string, batchId: string) {
+	async function broadcastAreaImpact(
+		sceneId: string,
+		batchId: string,
+		effect: AreaEffect,
+	) {
 		const client = getSupabase();
 		if (!client) return;
 		const [{ data, error }, area] = await Promise.all([
@@ -1992,6 +1996,7 @@ function VTTSession() {
 		const footprint = readAreaFootprint(area.data?.footprint);
 		const local = {
 			id: batchId,
+			effect,
 			sceneId,
 			tokenIds: targets.map(({ id }) => id),
 			...(footprint && { footprint }),
@@ -3209,8 +3214,10 @@ function VTTSession() {
 						key={activeSceneId}
 						requests={saveRequests.requests}
 						onRefresh={saveRequests.refresh}
-						onImpact={(sceneId, batchId) => {
-							void broadcastAreaImpact(sceneId, batchId).catch(() => {});
+						onImpact={(sceneId, batchId, effect) => {
+							void broadcastAreaImpact(sceneId, batchId, effect).catch(
+								() => {},
+							);
 						}}
 						canCancel={isGM}
 					/>

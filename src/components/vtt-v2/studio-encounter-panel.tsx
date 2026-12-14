@@ -1,5 +1,6 @@
 import { Button } from "@/components/ui/button";
-import type { AreaFootprint } from "@/lib/vtt/area-impact";
+import { AreaEffectPicker } from "@/components/vtt/area-effect-picker";
+import type { AreaEffect, AreaFootprint } from "@/lib/vtt/area-impact";
 import type { WallPoint } from "@/lib/vtt/walls";
 import { aimStatusLabels } from "./studio-aim-status";
 import {
@@ -19,12 +20,15 @@ export type StudioBoardCue = {
 	kind: "preview" | "invalid" | StudioCombatAction;
 	key?: number;
 	footprint?: AreaFootprint;
+	effect?: AreaEffect;
 };
 
 export function StudioEncounterPanel({
 	encounter,
 	scene,
 	action,
+	effect,
+	onEffect,
 	busy,
 	preview,
 	aimMarkers,
@@ -40,6 +44,8 @@ export function StudioEncounterPanel({
 	scene: StudioTableScene;
 	action: StudioCombatAction | null;
 	busy: boolean;
+	effect: AreaEffect;
+	onEffect: (effect: AreaEffect) => void;
 	aimMarkers?: ReturnType<typeof encounterAimMarkers>;
 	preview: ReturnType<typeof previewEncounterAction> | null;
 	target: StudioTarget | null;
@@ -209,6 +215,13 @@ export function StudioEncounterPanel({
 											? "Escolha um inimigo."
 											: "Marque um ponto no mapa ou use um token como centro.")}
 							</p>
+							{action === "flare" && (
+								<AreaEffectPicker
+									value={effect}
+									onChange={onEffect}
+									disabled={busy}
+								/>
+							)}
 							<fieldset
 								aria-label={
 									action !== "flare" ? "Alvos do ataque" : "Centro da explosão"

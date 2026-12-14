@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { formatModifier } from "@/core/rules";
 import type { Character, WeaponAbility } from "@/lib/store/types";
 import { getSupabase } from "@/lib/supabase";
+import type { ImpactHandler } from "@/lib/vtt/area-impact";
 import { D20_ROLL_MODES, type D20RollMode } from "@/lib/vtt/dice";
 import { sheetSavingThrow } from "@/lib/vtt/sheet-saving-throws";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
@@ -153,7 +154,7 @@ function SaveReply({
 					<Input
 						id={modifierId}
 						inputMode="decimal"
-						className="min-h-11 w-20 text-base"
+						className="min-h-[44px] w-20 text-[16px]"
 						placeholder="+0"
 						value={manual}
 						onChange={(event) => setManual(event.target.value.trim())}
@@ -205,7 +206,7 @@ export function VTTSaveRequests({
 	requests: readonly VTTSaveRequest[];
 	onRefresh: () => Promise<void>;
 	canCancel: boolean;
-	onImpact?: (sceneId: string, batchId: string) => void;
+	onImpact?: ImpactHandler;
 }) {
 	const tokens = useVTTStore((state) => state.tokens);
 	const isGM = useVTTStore((state) => state.isGM);
@@ -227,10 +228,11 @@ export function VTTSaveRequests({
 
 	return (
 		<details
+			data-vtt-saves=""
 			open={canCancel || unanswered > 0}
 			className="pointer-events-auto absolute right-3 bottom-24 z-[35] w-[min(23rem,calc(100%-1.5rem))] rounded-2xl border border-border/70 bg-card/95 shadow-xl backdrop-blur-md"
 		>
-			<summary className="min-h-11 cursor-pointer select-none rounded-2xl px-3 py-3 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-primary">
+			<summary className="min-h-[44px] cursor-pointer select-none rounded-2xl px-3 py-3 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-primary">
 				Salvaguardas da cena{" "}
 				{unanswered > 0 && (
 					<span className="ml-1 text-xs text-muted-foreground">
@@ -238,7 +240,7 @@ export function VTTSaveRequests({
 					</span>
 				)}
 			</summary>
-			<div className="max-h-[38dvh] space-y-2 overflow-auto overscroll-contain px-2 pb-2">
+			<div className="max-h-[var(--vtt-saves-height,38dvh)] space-y-2 overflow-auto overscroll-contain px-2 pb-2">
 				{[...batches.values()].map((batch) => (
 					<SaveBatch
 						key={batch[0].batch_id}
@@ -262,7 +264,7 @@ function SaveBatch({
 	batch: VTTSaveRequest[];
 	onRefresh: () => Promise<void>;
 	canCancel: boolean;
-	onImpact?: (sceneId: string, batchId: string) => void;
+	onImpact?: ImpactHandler;
 }) {
 	const anyPending = batch.some(({ total }) => total === null);
 	const [cancelError, setCancelError] = useState(false);

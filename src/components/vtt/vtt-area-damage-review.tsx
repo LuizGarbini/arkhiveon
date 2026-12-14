@@ -2,7 +2,16 @@ import { useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { getSupabase } from "@/lib/supabase";
+import {
+	AREA_EFFECTS,
+	type AreaEffect,
+	type AreaFootprint,
+	type ImpactHandler,
+	readAreaFootprint,
+	suggestAreaEffect,
+} from "@/lib/vtt/area-impact";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
+import { AreaEffectPicker } from "./area-effect-picker";
 import type { VTTSaveRequest } from "./use-vtt-save-requests";
 
 const successOptions = [
@@ -17,7 +26,7 @@ export function VTTAreaDamageReview({
 }: {
 	batch: readonly VTTSaveRequest[];
 	onRefresh: () => Promise<void>;
-	onImpact?: (sceneId: string, batchId: string) => void;
+	onImpact?: ImpactHandler;
 }) {
 	const [draft, setDraft] = useState("");
 	const [onSuccess, setOnSuccess] = useState<"half" | "none">("half");
@@ -31,6 +40,12 @@ export function VTTAreaDamageReview({
 	const damage = Number(draft);
 	const valid = Number.isInteger(damage) && damage >= 1 && damage <= 9999;
 	const first = batch[0];
+	const [effect, setEffect] = useState<AreaEffect>(() =>
+		suggestAreaEffect(first.label),
+	);
+	const [previewing, setPreviewing] = useState(false);
+	// SaveBatch é montado por lote e cena. O contorno salvo é imutável.
+	const previewFootprint = useRef<AreaFootprint | null>(null);
 	const poolIds = batch.flatMap((request) => {
 		const token = tokens.find(({ id }) => id === request.token_id);
 		return token?.characterId && !token.hasIndependentSheet
@@ -38,6 +53,55 @@ export function VTTAreaDamageReview({
 			: [];
 	});
 	const sharesHp = new Set(poolIds).size !== poolIds.length;
+
+	async function preview(button: HTMLButtonElement) {
+		if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+			setError(
+				"A prévia está desativada pela preferência de movimento reduzido.",
+			);
+			return;
+		}
+		const client = getSupabase();
+		if (!client || pending.current) return;
+		setPreviewing(true);
+		setError("");
+		try {
+			if (!previewFootprint.current) {
+				const { data, error } = await client
+					.from("vtt_save_area_footprints")
+					.select("footprint")
+					.eq("scene_id", first.scene_id)
+					.eq("batch_id", first.batch_id)
+					.maybeSingle();
+				if (error) throw error;
+				previewFootprint.current = readAreaFootprint(data?.footprint);
+			}
+			const board = useVTTStore.getState();
+			if (
+				!button.isConnected ||
+				!board.isGM ||
+				board.activeSceneId !== first.scene_id ||
+				!button.closest("details")?.open
+			)
+				return;
+			const footprint = previewFootprint.current;
+			// Prévia local, sem consumir a janela de deduplicação dos eventos da sala.
+			useVTTStore.setState({
+				areaImpact: {
+					startedAt: performance.now(),
+					id: crypto.randomUUID(),
+					sceneId: first.scene_id,
+					tokenIds: batch.map(({ token_id }) => token_id),
+					effect,
+					...(footprint && { footprint }),
+				},
+			});
+		} catch {
+			setError("Não foi possível exibir a prévia no mapa.");
+		} finally {
+			setPreviewing(false);
+		}
+	}
 
 	async function confirm() {
 		const client = getSupabase();
@@ -69,7 +133,7 @@ export function VTTAreaDamageReview({
 				return;
 			}
 			setApplied(true);
-			onImpact?.(first.scene_id, first.batch_id);
+			onImpact?.(first.scene_id, first.batch_id, effect);
 			void onRefresh().catch(() => {});
 		} catch {
 			setError("A mesa não confirmou o dano. Tente novamente.");
@@ -85,8 +149,18 @@ export function VTTAreaDamageReview({
 		);
 
 	return (
-		<details className="mt-1 border-t border-border/70 px-1">
-			<summary className="min-h-11 cursor-pointer select-none rounded-lg px-1 py-3 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-primary">
+		<details
+			className="mt-1 border-t border-border/70 px-1"
+			onToggle={(event) => {
+				if (!event.currentTarget.open) return;
+				// Libera a vista ao trocar da mira para a resolução. Os moldes colocados permanecem.
+				const board = useVTTStore.getState();
+				if (board.activeTool === "template") board.setActiveTool("select");
+				else if (board.showTemplateControls)
+					board.setShowTemplateControls(false);
+			}}
+		>
+			<summary className="min-h-[44px] cursor-pointer select-none rounded-lg px-1 py-3 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-primary">
 				Resolver dano de área
 			</summary>
 			<form
@@ -94,11 +168,17 @@ export function VTTAreaDamageReview({
 				onSubmit={(event) => {
 					event.preventDefault();
 					if (review) void confirm();
-					else if (valid) setReview(true);
+					else if (valid) {
+						setError("");
+						setReview(true);
+					}
 				}}
 			>
 				{review ? (
 					<>
+						<p className="text-xs text-muted-foreground">
+							Efeito visual · {AREA_EFFECTS[effect].label}
+						</p>
 						<ul
 							className="space-y-1 rounded-lg border border-border/70 bg-background/50 p-2"
 							aria-label="Prévia do dano"
@@ -164,7 +244,7 @@ export function VTTAreaDamageReview({
 							Dano total
 							<Input
 								id={damageId}
-								className="min-h-11 max-w-24 text-base tabular-nums"
+								className="min-h-[44px] max-w-24 text-[16px] tabular-nums"
 								inputMode="numeric"
 								required
 								value={draft}
@@ -188,14 +268,31 @@ export function VTTAreaDamageReview({
 								</Button>
 							))}
 						</fieldset>
-						<Button
-							type="submit"
-							size="touch"
-							variant="outline"
-							disabled={!valid}
-						>
-							Revisar dano
-						</Button>
+						<AreaEffectPicker
+							value={effect}
+							onChange={setEffect}
+							disabled={previewing}
+						/>
+						<div className="flex flex-wrap gap-1">
+							<Button
+								type="button"
+								size="touch"
+								variant="ghost"
+								disabled={previewing}
+								aria-busy={previewing}
+								onClick={(event) => void preview(event.currentTarget)}
+							>
+								Prévia só para mim
+							</Button>
+							<Button
+								type="submit"
+								size="touch"
+								variant="outline"
+								disabled={!valid}
+							>
+								Revisar dano
+							</Button>
+						</div>
 					</>
 				)}
 				{error && (

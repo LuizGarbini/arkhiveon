@@ -232,3 +232,22 @@ it("mantém o pulso de área na miniatura e libera os objetos ao terminar", () =
 	expect(token.children).toHaveLength(0);
 	aura.dispose();
 });
+
+it("só exibe a aura quando a onda chega e cancela a espera se o alvo some", () => {
+	const pawn = new Group();
+	const aura = mountStudioTokenAura();
+	const wave = { color: "hsl(24, 100%, 57%)", delay: 200, duration: 670 };
+	aura.pulse("a", pawn, "area", 100, wave);
+	const ring = pawn.getObjectByName("token-aura-area");
+	aura.tick(299);
+	expect(ring?.visible).toBe(false);
+	aura.tick(300);
+	expect(ring?.visible).toBe(true);
+	aura.tick(770);
+	expect(pawn.children).toHaveLength(0);
+	aura.pulse("b", pawn, "area", 800, wave);
+	aura.stop("b");
+	aura.tick(1100);
+	expect(pawn.children).toHaveLength(0);
+	aura.dispose();
+});

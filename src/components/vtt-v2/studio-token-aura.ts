@@ -18,6 +18,7 @@ export function mountStudioTokenAura() {
 			rings: THREE.Mesh<THREE.TorusGeometry, THREE.MeshBasicMaterial>[];
 			kind: AuraKind;
 			started: number;
+			duration: number;
 		}
 	>();
 	let geometry: THREE.TorusGeometry | undefined;
@@ -58,7 +59,13 @@ export function mountStudioTokenAura() {
 	}
 
 	return {
-		pulse(id: string, token: THREE.Group, kind: AuraKind, now: number) {
+		pulse(
+			id: string,
+			token: THREE.Group,
+			kind: AuraKind,
+			now: number,
+			wave?: { color: string; delay: number; duration: number },
+		) {
 			stop(id);
 			geometry ??= new THREE.TorusGeometry(0.53, 0.018, 5, 32);
 			const style = styles[kind];
@@ -68,7 +75,7 @@ export function mountStudioTokenAura() {
 				const ring = new THREE.Mesh(
 					geometry,
 					new THREE.MeshBasicMaterial({
-						color: style.color,
+						color: wave?.color ?? style.color,
 						transparent: true,
 						depthWrite: false,
 						toneMapped: false,
@@ -79,18 +86,23 @@ export function mountStudioTokenAura() {
 				return ring;
 			});
 			token.add(root);
-			const aura = { root, kind, rings, started: now };
+			const delay = wave?.delay ?? 0;
+			root.visible = delay === 0;
+			const duration = wave
+				? wave.duration - delay
+				: kind === "area"
+					? AREA_IMPACT_MS
+					: STUDIO_TOKEN_PULSE_MS;
+			const aura = { root, kind, rings, started: now + delay, duration };
 			active.set(id, aura);
 			update(aura, 0);
 		},
 		stop,
 		tick(now: number) {
 			for (const [id, aura] of active) {
-				const progress = Math.max(
-					0,
-					(now - aura.started) /
-						(aura.kind === "area" ? AREA_IMPACT_MS : STUDIO_TOKEN_PULSE_MS),
-				);
+				if (now < aura.started) continue;
+				aura.root.visible = true;
+				const progress = (now - aura.started) / aura.duration;
 				if (progress >= 1) stop(id);
 				else update(aura, progress);
 			}
