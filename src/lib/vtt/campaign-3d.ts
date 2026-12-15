@@ -115,14 +115,14 @@ export function campaign3DTokens(
 		)
 		.map((token) => {
 			const vitals = getTokenVitals(token, linkedSheetHp);
+			const portrait = shownTokenAvatarUrl(token, avatars) ?? undefined;
 			return {
 				id: token.id,
 				name: token.name,
 				travelPath: token.travelPath,
 				point: { x: token.targetX ?? token.x, y: token.targetY ?? token.y },
-				portrait: token.figure
-					? undefined
-					: (shownTokenAvatarUrl(token, avatars) ?? undefined),
+				portrait: token.figure ? undefined : portrait,
+				...(token.figure && portrait ? { identityPortrait: portrait } : {}),
 				figure: token.figure ?? undefined,
 				sizeCells: token.sizeCells,
 				viewerHidden: token.isHidden || token.layer === "gm",

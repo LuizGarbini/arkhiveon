@@ -1,11 +1,215 @@
-import { MapPin } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { ChevronLeft, ChevronRight, EyeOff } from "lucide-react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import type { StudioToken } from "@/components/vtt-v2/studio-table-model";
+import { cn } from "@/lib/utils";
 import { type Combatant, visibleCombatants } from "@/lib/vtt/combat";
 import { useCombatStore } from "@/lib/vtt/combat-store";
 import { VTTFollowTurnsButton } from "./vtt-follow-turns-button";
+import { FigurePreview } from "./vtt-token-figure-select";
+
+function TurnPortrait({
+	token,
+	initiative,
+	current,
+	selected,
+	disabled,
+	onSelect,
+}: {
+	token: StudioToken;
+	initiative: number | null;
+	current: boolean;
+	selected: boolean;
+	disabled: boolean;
+	onSelect: (id: string) => void;
+}) {
+	const photo = token.identityPortrait ?? token.portrait;
+	const label = `${token.name}${initiative !== null ? `, iniciativa ${initiative}` : ""}${token.viewerHidden ? ", oculto para jogadores" : ""}`;
+	return (
+		<li
+			className="flex w-[52px] shrink-0 snap-start justify-center"
+			aria-current={current ? "step" : undefined}
+		>
+			<Button
+				type="button"
+				size="icon-touch"
+				variant="ghost"
+				className="relative rounded-full disabled:opacity-100 data-disabled:opacity-100"
+				aria-label={`Enquadrar ${label}`}
+				aria-pressed={disabled ? undefined : selected}
+				title={label}
+				disabled={disabled}
+				onKeyDown={(event) => {
+					if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+					const row = event.currentTarget.parentElement;
+					const sibling =
+						event.key === "ArrowRight"
+							? row?.nextElementSibling
+							: row?.previousElementSibling;
+					event.preventDefault();
+					event.stopPropagation();
+					sibling?.querySelector("button")?.focus();
+				}}
+				onClick={() => onSelect(token.id)}
+			>
+				<Avatar
+					key={photo}
+					aria-hidden="true"
+					className={cn(
+						"size-[40px] bg-card-elevated ring-1 ring-border transition-shadow duration-150 group-hover/button:ring-primary",
+						current && "ring-2 ring-amber-300",
+						selected && "outline-2 outline-offset-3 outline-primary",
+					)}
+				>
+					{photo && <AvatarImage src={photo} alt="" />}
+					<AvatarFallback className="overflow-hidden bg-muted text-xs text-foreground">
+						{token.figure ? (
+							<FigurePreview compact figure={token.figure} />
+						) : (
+							token.name.slice(0, 2).toLocaleUpperCase("pt-BR")
+						)}
+					</AvatarFallback>
+				</Avatar>
+				<span
+					aria-hidden="true"
+					className={cn(
+						"absolute -right-1 -bottom-0.5 min-w-5 rounded-md px-1 text-xs font-bold leading-5 tabular-nums ring-1 ring-background",
+						current
+							? "bg-amber-300 text-amber-950"
+							: "bg-background text-foreground",
+					)}
+				>
+					{initiative ?? "–"}
+				</span>
+				{token.viewerHidden && (
+					<span
+						aria-hidden="true"
+						className="absolute -top-0.5 -left-0.5 rounded-full bg-background p-0.5 text-muted-foreground"
+					>
+						<EyeOff className="size-3.5" />
+					</span>
+				)}
+			</Button>
+		</li>
+	);
+}
+
+// Rola somente a fila. Uma atualização remota nunca deve mover o foco do jogador.
+function revealTurn(list: HTMLOListElement | null) {
+	const viewport = list?.parentElement;
+	const active = list?.querySelector<HTMLElement>('[aria-current="step"]');
+	if (!viewport || !active) return;
+	const bounds = viewport.getBoundingClientRect();
+	const item = active.getBoundingClientRect();
+	if (item.left >= bounds.left - 1 && item.right <= bounds.right + 1) return;
+	viewport.scrollBy?.({
+		left: item.left - bounds.left + (item.width - bounds.width) / 2,
+	});
+}
+
+function TurnQueue({
+	activeIndex,
+	count,
+	children,
+	list,
+}: {
+	list: React.RefObject<HTMLOListElement | null>;
+	activeIndex: number;
+	count: number;
+	children: React.ReactNode;
+}) {
+	const box = useRef<HTMLDivElement>(null);
+	const [edges, setEdges] = useState({
+		overflow: false,
+		left: false,
+		right: false,
+	});
+	const measure = useCallback(() => {
+		const track = list.current;
+		const viewport = track?.parentElement;
+		if (!track || !box.current || !viewport) return;
+		const overflow = track.offsetWidth > box.current.clientWidth;
+		const left = viewport.scrollLeft > 1;
+		const right =
+			viewport.scrollLeft + viewport.clientWidth < viewport.scrollWidth - 1;
+		setEdges((prev) =>
+			prev.overflow === overflow && prev.left === left && prev.right === right
+				? prev
+				: { overflow, left, right },
+		);
+	}, [list]);
+	useLayoutEffect(() => {
+		const track = list.current;
+		const viewport = track?.parentElement;
+		const outer = box.current;
+		if (!track || !viewport || !outer || typeof ResizeObserver === "undefined")
+			return;
+		const observer = new ResizeObserver(() => {
+			measure();
+			revealTurn(track);
+		});
+		observer.observe(outer);
+		observer.observe(track);
+		observer.observe(viewport);
+		return () => observer.disconnect();
+	}, [list, measure]);
+	useLayoutEffect(() => {
+		if (activeIndex >= 0 && activeIndex < count) revealTurn(list.current);
+	}, [activeIndex, count, list]);
+	function page(direction: number) {
+		const viewport = list.current?.parentElement;
+		if (viewport)
+			viewport.scrollBy({
+				left: direction * Math.max(52, viewport.clientWidth - 52),
+			});
+	}
+	return (
+		<div
+			ref={box}
+			className={cn(
+				"order-last grid min-w-0 max-w-full items-center justify-items-center max-lg:w-full lg:order-none",
+				edges.overflow && "grid-cols-[44px_minmax(0,1fr)_44px]",
+			)}
+		>
+			{edges.overflow && (
+				<Button
+					size="icon-touch"
+					variant="ghost"
+					aria-label="Ver combatentes anteriores"
+					disabled={!edges.left}
+					onClick={() => page(-1)}
+				>
+					<ChevronLeft />
+				</Button>
+			)}
+			<div
+				className="min-w-0 max-w-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain scroll-smooth motion-reduce:scroll-auto [scrollbar-width:none]"
+				style={{ maxWidth: "round(down, 100%, 52px)" }}
+				onScroll={measure}
+			>
+				<ol
+					ref={list}
+					aria-label="Ordem de iniciativa"
+					className="flex w-max py-1.5"
+				>
+					{children}
+				</ol>
+			</div>
+			{edges.overflow && (
+				<Button
+					size="icon-touch"
+					variant="ghost"
+					aria-label="Ver próximos combatentes"
+					disabled={!edges.right}
+					onClick={() => page(1)}
+				>
+					<ChevronRight />
+				</Button>
+			)}
+		</div>
+	);
+}
 
 export function VTTInitiativeStrip({
 	round,
@@ -15,6 +219,7 @@ export function VTTInitiativeStrip({
 	isGM,
 	onSelect,
 	onLocate,
+	selection = [],
 	disableSelection = false,
 	playerTurn,
 }: {
@@ -25,132 +230,127 @@ export function VTTInitiativeStrip({
 	isGM: boolean;
 	onSelect: (id: string) => void;
 	onLocate: (id: string) => void;
+	selection?: readonly string[];
 	disableSelection?: boolean;
 	playerTurn?: { pending: boolean; finish: () => void };
 }) {
+	const list = useRef<HTMLOListElement>(null);
 	const busy = useCombatStore((state) => state.busy);
-	const byId = new Map(tokens.map((token) => [token.id, token]));
+	const byId = new Map(
+		tokens
+			.filter((token) => isGM || !token.viewerHidden)
+			.map((token) => [token.id, token]),
+	);
 	const rows = visibleCombatants(combatants, new Set(byId.keys()));
-	const active = tokenId ? byId.get(tokenId) : null;
 	const activeIndex = rows.findIndex((row) => row.tokenId === tokenId);
-	const strip = useRef<HTMLOListElement>(null);
-	const activePortrait = useRef<HTMLLIElement>(null);
-	useEffect(() => {
-		const list = strip.current;
-		const portrait = activePortrait.current;
-		if (!list || !portrait || !tokenId || activeIndex < 0) return;
-		const row = portrait.getBoundingClientRect();
-		const viewport = list.getBoundingClientRect();
-		if (row.left >= viewport.left && row.right <= viewport.right) return;
-		const delta =
-			row.left < viewport.left
-				? row.left - viewport.left
-				: row.right - viewport.right;
-		list.scrollBy({
-			left: delta,
-			behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
-				? "instant"
-				: "smooth",
-		});
-	}, [tokenId, activeIndex]);
-
+	const active = tokenId && activeIndex >= 0 ? byId.get(tokenId) : undefined;
+	const title = active ? `Vez de ${active.name}` : "Vez do mestre";
+	const heading = (
+		<>
+			<span className="text-[12px] font-medium tabular-nums text-muted-foreground">
+				<span className={playerTurn ? "max-[382px]:sr-only" : undefined}>
+					Rodada {round}
+				</span>
+				{playerTurn && (
+					<span className="font-semibold text-amber-300">
+						<span aria-hidden="true" className="max-[382px]:hidden">
+							{" "}
+							·{" "}
+						</span>
+						Sua vez
+					</span>
+				)}
+			</span>
+			<span className="block max-w-full truncate text-sm font-semibold text-foreground">
+				{playerTurn ? (
+					<>
+						<span className="sm:hidden">{active?.name}</span>
+						<span className="max-sm:hidden">{title}</span>
+					</>
+				) : (
+					title
+				)}
+			</span>
+		</>
+	);
 	return (
 		<section
 			data-slot="vtt-initiative"
 			aria-label="Iniciativa no tabuleiro"
-			className="absolute top-32 right-3 left-[4.75rem] z-20 mx-auto flex w-fit max-w-[min(36rem,calc(100%-5.5rem))] min-w-0 flex-wrap items-center gap-x-2 gap-y-1 md:left-3 md:gap-x-4 md:gap-y-2 rounded-xl border border-border/70 bg-card/95 p-2 shadow-lg backdrop-blur-md"
+			className="absolute top-32 right-3 left-[4.75rem] z-20 mx-auto flex min-w-0 max-w-[min(66rem,calc(100%-5.5rem))] flex-wrap items-center gap-x-1 gap-y-0.5 rounded-2xl border border-border/70 bg-card/95 p-1.5 shadow-lg backdrop-blur-md md:left-3 md:max-w-[min(44rem,calc(100%-11rem))] lg:w-fit lg:max-w-[min(66rem,calc(100%-12rem))] lg:flex-nowrap lg:gap-x-2"
 		>
-			<div className="contents md:flex md:min-w-0 md:max-w-full md:flex-1 md:flex-wrap md:items-center md:gap-x-4 md:gap-y-2">
-				<div className="min-w-0 flex-1 basis-24 px-1 md:basis-28">
-					<p className="text-xs tabular-nums text-muted-foreground">
-						Rodada {round}
-					</p>
-					<div aria-live="polite" className="min-w-0 text-sm font-semibold">
-						{active && !disableSelection ? (
-							<Button
-								type="button"
-								size="touch"
-								variant="ghost"
-								className="-ms-2 max-w-full justify-start gap-1.5 px-2"
-								aria-label={`Vez de ${active.name}. Localizar no mapa`}
-								title="Localizar no mapa"
-								onClick={() => onLocate(active.id)}
-							>
-								<MapPin className="size-3.5 shrink-0 text-primary" />
-								<span className="truncate">Vez de {active.name}</span>
-							</Button>
-						) : (
-							<p className="truncate py-3">
-								{active ? `Vez de ${active.name}` : "Vez do mestre"}
-							</p>
-						)}
-					</div>
-				</div>
-				{(!disableSelection || isGM) && (
-					<div className="order-last ms-auto flex max-w-full basis-full flex-wrap items-center justify-end gap-1 max-md:[&_button]:px-2 max-md:[&_button]:text-xs md:order-none md:basis-auto md:gap-2">
-						{!disableSelection && <VTTFollowTurnsButton />}
-						{playerTurn && (
-							<Button
-								type="button"
-								size="touch"
-								disabled={playerTurn.pending}
-								onClick={playerTurn.finish}
-							>
-								{playerTurn.pending ? "Encerrando…" : "Encerrar meu turno"}
-							</Button>
-						)}
-						{isGM && (
-							<Button
-								type="button"
-								variant="secondary"
-								size="touch"
-								disabled={busy}
-								onClick={() => void useCombatStore.getState().next()}
-							>
-								Próximo turno
-							</Button>
-						)}
+			<div
+				aria-live="polite"
+				aria-atomic="true"
+				className="min-w-0 flex-1 lg:w-40 lg:flex-none"
+			>
+				{active && !disableSelection ? (
+					<Button
+						type="button"
+						size="touch"
+						variant="ghost"
+						className="w-full flex-col items-start gap-0 px-1 sm:px-2"
+						aria-label={`${title}. Localizar no mapa`}
+						aria-description={`Rodada ${round}${playerTurn ? ", sua vez" : ""}`}
+						title={`${title}. Localizar no mapa`}
+						onClick={() => {
+							revealTurn(list.current);
+							onLocate(active.id);
+						}}
+					>
+						{heading}
+					</Button>
+				) : (
+					<div className="flex h-[44px] flex-col items-start justify-center px-2">
+						{heading}
 					</div>
 				)}
 			</div>
 			{rows.length > 0 && (
-				<ol
-					ref={strip}
-					className="flex min-w-0 max-w-[55%] gap-1 overflow-x-auto overscroll-contain md:max-w-full md:basis-full"
-				>
+				<TurnQueue list={list} activeIndex={activeIndex} count={rows.length}>
 					{rows.map((row) => {
 						const token = byId.get(row.tokenId);
-						if (!token) return null;
-						const current = token.id === tokenId;
 						return (
-							<li
-								key={row.id}
-								ref={current ? activePortrait : undefined}
-								className="shrink-0"
-								aria-current={current ? "step" : undefined}
-							>
-								<Button
-									type="button"
-									size="icon-touch"
-									variant={current ? "outline" : "ghost"}
-									aria-label={`Enquadrar ${token.name}${row.initiative !== null ? `, iniciativa ${row.initiative}` : ""}`}
-									title={token.name}
+							token && (
+								<TurnPortrait
+									key={row.id}
+									token={token}
+									current={token.id === tokenId}
+									selected={selection.includes(token.id)}
 									disabled={disableSelection}
-									onClick={() => onSelect(token.id)}
-								>
-									<Avatar aria-hidden="true" className="size-7">
-										{token.portrait && (
-											<AvatarImage src={token.portrait} alt="" />
-										)}
-										<AvatarFallback className="text-[10px]">
-											{token.name.slice(0, 2).toLocaleUpperCase("pt-BR")}
-										</AvatarFallback>
-									</Avatar>
-								</Button>
-							</li>
+									initiative={row.initiative}
+									onSelect={onSelect}
+								/>
+							)
 						);
 					})}
-				</ol>
+				</TurnQueue>
+			)}
+			{!disableSelection && <VTTFollowTurnsButton compact />}
+			{playerTurn && (
+				<Button
+					type="button"
+					size="touch"
+					className="max-sm:px-2 max-sm:text-[12px]"
+					disabled={playerTurn.pending}
+					onClick={playerTurn.finish}
+					aria-label={playerTurn.pending ? "Encerrando…" : "Encerrar meu turno"}
+				>
+					{playerTurn.pending ? "Encerrando…" : "Encerrar turno"}
+				</Button>
+			)}
+			{isGM && (
+				<Button
+					type="button"
+					variant="secondary"
+					className="max-sm:px-2 max-sm:text-[12px]"
+					size="touch"
+					disabled={busy}
+					aria-label="Próximo turno"
+					onClick={() => void useCombatStore.getState().next()}
+				>
+					Próximo turno
+				</Button>
 			)}
 		</section>
 	);

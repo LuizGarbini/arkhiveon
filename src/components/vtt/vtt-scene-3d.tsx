@@ -1070,10 +1070,41 @@ export function VTTScene3D({
 			},
 		];
 	}, [historyMove, rulers, showPinnedOverflow]);
+	// O tabuleiro mantém fichas vinculadas sob a névoa. A iniciativa e
+	// a câmera só podem destacar quem está à vista ou sob seu controle.
+	const turnTokens = useMemo(() => {
+		if (viewerIsGM || !fog) return displayTokens;
+		const controlled = new Set(
+			previewing
+				? []
+				: tokens
+						.filter(
+							(token) =>
+								token.sceneId === scene.id &&
+								canControlVTTToken(token, userId, false, characterOwners),
+						)
+						.map((token) => token.id),
+		);
+		return displayTokens.filter(
+			(token) =>
+				!token.viewerHidden &&
+				(controlled.has(token.id) || canHighlight(token.point)),
+		);
+	}, [
+		viewerIsGM,
+		fog,
+		displayTokens,
+		previewing,
+		tokens,
+		scene.id,
+		userId,
+		characterOwners,
+		canHighlight,
+	]);
 	const turnTokenId = turnRingTokenId(
 		{ round, turnId },
 		combatants,
-		new Set(displayTokens.map(({ id }) => id)),
+		new Set(turnTokens.map(({ id }) => id)),
 		viewerIsGM,
 	);
 	const currentTurnToken = tokens.find(({ id }) => id === turnTokenId);
@@ -2275,7 +2306,8 @@ export function VTTScene3D({
 					round={round}
 					tokenId={turnTokenId}
 					combatants={combatants}
-					tokens={displayTokens}
+					tokens={turnTokens}
+					selection={selection}
 					isGM={viewerIsGM}
 					disableSelection={previewing}
 					onSelect={focusBoardToken}

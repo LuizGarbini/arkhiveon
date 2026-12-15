@@ -733,6 +733,74 @@ it("sincroniza o retrato e o anel do turno sem revelar combatentes ocultos", asy
 	expect(screen.getByTestId("turn").textContent).toBe("hero");
 });
 
+it("não segue o turno de outra ficha sob névoa, mas mantém o turno da própria ficha", async () => {
+	const guest = {
+		...token,
+		id: "guest",
+		name: "Visitante",
+		x: 450,
+		controlledBy: ["outro"],
+	};
+	const reveal = {
+		id: "open",
+		type: "rect" as const,
+		x: 0,
+		y: 0,
+		width: 800,
+		height: 800,
+		mode: "reveal" as const,
+	};
+	const hide = { ...reveal, id: "close", mode: "hide" as const };
+	useVTTStore.setState({
+		activeTool: "select",
+		activeSceneId: scene.id,
+		isGM: false,
+		fogPaths: [reveal],
+		tokens: [token, guest],
+	});
+	useCombatStore.getState().prepareScene(scene.id);
+	useCombatStore.getState().applyLoaded(
+		scene.id,
+		[
+			{ id: "c1", tokenId: "hero", initiative: 16, dex: null, sortKey: 0 },
+			{ id: "c2", tokenId: "guest", initiative: 12, dex: null, sortKey: 1 },
+		],
+		2,
+		"c2",
+		"encontro",
+	);
+	render(
+		<VTTScene3D
+			scene={{ ...scene, fogEnabled: true }}
+			userId="player"
+			authorName="Batedora"
+			avatars={new Map()}
+			characterOwners={[]}
+			onUpdateToken={vi.fn()}
+			onBroadcastMove={vi.fn()}
+			onBroadcastTemplate={vi.fn()}
+		/>,
+	);
+	expect(await screen.findByText("Vez de Visitante")).toBeTruthy();
+	act(() => useVTTStore.setState({ fogPaths: [reveal, hide] }));
+	expect(
+		screen.queryByRole("button", { name: /Enquadrar Visitante/ }),
+	).toBeNull();
+	expect(screen.getByText("Vez do mestre")).toBeTruthy();
+	expect(screen.getByTestId("turn").textContent).toBe("");
+	act(() =>
+		useCombatStore.getState().applyRemoteTurn(scene.id, 2, "c1", "encontro"),
+	);
+	expect(screen.getByTestId("turn").textContent).toBe("hero");
+	expect(
+		screen.getByRole("button", { name: "Encerrar meu turno" }),
+	).toBeTruthy();
+	act(() => useVTTStore.setState({ fogPaths: [reveal] }));
+	expect(
+		screen.getByRole("button", { name: /Enquadrar Visitante/ }),
+	).toBeTruthy();
+});
+
 it("abre as ações do personagem controlado sem mover o token e fecha ao trocar de seleção", async () => {
 	useVTTStore.setState({
 		activeTool: "select",

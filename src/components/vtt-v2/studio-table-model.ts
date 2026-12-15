@@ -31,6 +31,8 @@ export type StudioToken = {
 	point: WallPoint;
 	travelPath?: readonly WallPoint[];
 	portrait?: string;
+	/** Retrato da interface quando a miniatura 3D ocupa o tabuleiro. */
+	identityPortrait?: string;
 	sizeCells?: number;
 	viewerHidden?: boolean;
 	vitals?: StudioTokenVitals;

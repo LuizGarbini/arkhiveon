@@ -187,7 +187,11 @@ describe("vista 3D da campanha", () => {
 			true,
 			new Map(),
 		);
-		expect(projected).toMatchObject({ figure: "guard", portrait: undefined });
+		expect(projected).toMatchObject({
+			figure: "guard",
+			portrait: undefined,
+			identityPortrait: avatarUrl,
+		});
 		const [portrait] = campaign3DTokens(
 			scene,
 			[{ ...token, avatarUrl, figure: null }],
@@ -195,7 +199,78 @@ describe("vista 3D da campanha", () => {
 			new Map(),
 		);
 		expect(portrait).toMatchObject({ figure: undefined, portrait: avatarUrl });
+		expect(portrait.identityPortrait).toBeUndefined();
 	});
+
+	it("usa a foto atual da ficha na interface e preserva a foto da cópia independente", () => {
+		const original: VTTToken = {
+			...token,
+			characterId: "character",
+			avatarUrl: "stored.png",
+			figure: "guard",
+		};
+		const copy = {
+			...original,
+			id: "copy",
+			hasIndependentSheet: true,
+			characterId: null,
+			avatarUrl: "copy.png",
+		};
+		const [linked, independent] = campaign3DTokens(
+			scene,
+			[original, copy],
+			false,
+			new Map([["hero", "current.png"]]),
+		);
+		expect(linked).toMatchObject({
+			figure: "guard",
+			portrait: undefined,
+			identityPortrait: "current.png",
+		});
+		expect(independent.identityPortrait).toBe("copy.png");
+	});
+
+	it("respeita foto negada e só usa a foto salva quando a ficha não foi resolvida", () => {
+		const linked: VTTToken = {
+			...token,
+			characterId: "character",
+			avatarUrl: "stored.png",
+			figure: "guard",
+		};
+		const [denied, missing, empty] = campaign3DTokens(
+			scene,
+			[
+				linked,
+				{ ...linked, id: "missing" },
+				{ ...linked, id: "empty", avatarUrl: null },
+			],
+			false,
+			new Map([["hero", null]]),
+		);
+		expect(denied.identityPortrait).toBeUndefined();
+		expect(denied.portrait).toBeUndefined();
+		expect(missing.identityPortrait).toBe("stored.png");
+		expect(empty.identityPortrait).toBeUndefined();
+	});
+
+	it("só mostra ao mestre os retratos de miniaturas ocultas ou da camada secreta", () => {
+		const secret: VTTToken = {
+			...token,
+			figure: "guard",
+			avatarUrl: "secret.png",
+		};
+		const tokens: VTTToken[] = [
+			{ ...secret, isHidden: true },
+			{ ...secret, id: "gm", layer: "gm" },
+			{ ...secret, id: "other", sceneId: "other" },
+		];
+		expect(campaign3DTokens(scene, tokens, false, new Map())).toEqual([]);
+		expect(campaign3DTokens(scene, tokens, true, new Map())).toMatchObject([
+			{ id: "hero", viewerHidden: true, identityPortrait: "secret.png" },
+			{ id: "gm", viewerHidden: true, identityPortrait: "secret.png" },
+		]);
+	});
+
 	it("leva as tochas, arandelas e luzes fixas da cena ativa, mantendo também os suportes apagados", () => {
 		const light = {
 			id: "torch",
