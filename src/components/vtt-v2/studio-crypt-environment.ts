@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { hitTestWall, type VTTWall, type WallPoint } from "@/lib/vtt/walls";
 import { harborRandom } from "./harbor-layout";
 import { glowTexture } from "./harbor-materials";
@@ -52,6 +53,7 @@ export function mountCryptEnvironment(
 	});
 	const floorStone = stone.clone();
 	floorStone.name = "crypt-floor-slate";
+	floorStone.bumpScale = 0.1;
 	applyStoneWeathering(stone, cellSize, "wall");
 	applyStoneWeathering(floorStone, cellSize, "floor");
 	resources.push(floorStone);
@@ -64,7 +66,7 @@ export function mountCryptEnvironment(
 		roughness: 0.95,
 	});
 	const darkStone = new THREE.MeshStandardMaterial({
-		color: "hsl(225, 11%, 26%)",
+		color: "hsl(215, 6%, 30%)",
 		map: slate.map,
 		roughnessMap: slate.roughnessMap,
 		roughness: 0.88,
@@ -91,7 +93,7 @@ export function mountCryptEnvironment(
 	const ritual = new THREE.MeshStandardMaterial({
 		color: "hsl(178, 35%, 40%)",
 		emissive: "hsl(176, 70%, 34%)",
-		emissiveIntensity: 0.62,
+		emissiveIntensity: 1.15,
 		metalness: 0.57,
 		roughness: 0.45,
 	});
@@ -158,6 +160,7 @@ export function mountCryptEnvironment(
 		size: THREE.Vector3;
 		angle: number;
 		color: THREE.Color;
+		tilt?: number;
 	};
 
 	const wallBlocks: Slab[] = [];
@@ -196,14 +199,15 @@ export function mountCryptEnvironment(
 			slabs.length,
 		);
 		const transform = new THREE.Object3D();
-		slabs.forEach(({ point, size, angle, color }, index) => {
+		slabs.forEach(({ point, size, angle, color, tilt }, index) => {
 			transform.position.copy(point);
-			transform.rotation.y = angle;
+			transform.rotation.set(tilt ?? 0, angle, (tilt ?? 0) * -0.7);
 			transform.scale.copy(size);
 			transform.updateMatrix();
 			batch.setMatrixAt(index, transform.matrix);
 			batch.setColorAt(index, color);
 		});
+		batch.name = castShadow ? "crypt-walls" : "crypt-floor";
 		batch.castShadow = castShadow;
 		batch.receiveShadow = true;
 		environment.add(batch);
@@ -212,10 +216,11 @@ export function mountCryptEnvironment(
 	}
 
 	const rooms = [
-		{ left: 2, top: 5, right: 8, bottom: 11, hue: 35, warmth: 16 },
+		{ left: 2, top: 5, right: 8, bottom: 11, hue: 35, warmth: 13 },
 		{ left: 8, top: 7, right: 12, bottom: 9, hue: 38, warmth: 12 },
-		{ left: 12, top: 3, right: 22, bottom: 13, hue: 219, warmth: 9 },
+		{ left: 12, top: 3, right: 22, bottom: 13, hue: 205, warmth: 6 },
 	];
+	const mosaic = project({ x: 17 * table.cell, y: 8 * table.cell });
 	for (const room of rooms) {
 		const pitch = 0.53;
 		const rows = Math.ceil((room.bottom - room.top) / pitch);
@@ -235,12 +240,18 @@ export function mountCryptEnvironment(
 					(column + 1) * slabWidth + offset,
 				);
 				if (right - left < 0.075) continue;
+				// Algumas lajes cederam. Elas afundam e tombam um pouco nas juntas.
+				// As do mosaico ficam firmes para sustentar as pastilhas.
+				const z = start.z + (row + 0.5) * course;
+				const level =
+					room.right === 22 && Math.abs(z - mosaic.z) < 2.3 * cellSize;
+				const sunken = !level && random() < 0.11;
 				addSlab(
 					floorSlabs,
 					new THREE.Vector3(
 						start.x + (left + right) / 2,
-						0.014 + random() * 0.016,
-						start.z + (row + 0.5) * course,
+						sunken ? 0.002 : 0.014 + random() * 0.016,
+						z,
 					),
 					right - left - 0.026,
 					0.065,
@@ -248,18 +259,17 @@ export function mountCryptEnvironment(
 					0,
 					room.hue + (random() - 0.5) * 19,
 					room.warmth,
-					39 + random() * 14,
+					(sunken ? 37 : 44) + random() * 17,
 				);
+				if (!level)
+					floorSlabs[floorSlabs.length - 1].tilt =
+						(random() - 0.5) * (sunken ? 0.05 : 0.014);
 			}
 		}
 	}
 	laySlabs(floorSlabs, false);
 	const inlay = new THREE.Mesh(
-		cryptInlay(
-			floorSlabs,
-			project({ x: 17 * table.cell, y: 8 * table.cell }),
-			cellSize,
-		),
+		cryptInlay(floorSlabs, mosaic, cellSize),
 		new THREE.MeshStandardMaterial({
 			map: slate.map,
 			vertexColors: true,
@@ -277,7 +287,36 @@ export function mountCryptEnvironment(
 
 	const doors = new Map<string, THREE.Group>();
 
-	function gate(arch: THREE.Group, length: number) {
+	// Uma arcada tem quinze pedras e a folha do portão, mais de vinte peças.
+	// Cada conjunto se move inteiro, então basta um desenho por material.
+	function fuse(group: THREE.Group) {
+		const sets = new Map<THREE.Material, THREE.BufferGeometry[]>();
+		for (const item of [...group.children]) {
+			if (
+				!(item instanceof THREE.Mesh) ||
+				!item.castShadow ||
+				Array.isArray(item.material)
+			)
+				continue;
+			item.updateMatrix();
+			const part = item.geometry.index
+				? item.geometry.toNonIndexed()
+				: item.geometry.clone();
+			part.applyMatrix4(item.matrix);
+			const parts = sets.get(item.material) ?? [];
+			parts.push(part);
+			sets.set(item.material, parts);
+			item.removeFromParent();
+		}
+		for (const [material, parts] of sets) {
+			const merged = mergeGeometries(parts);
+			for (const part of parts) part.dispose();
+			resources.push(merged);
+			mesh(group, merged, material, 0, 0, 0, 1, 1, 1);
+		}
+	}
+
+	function archway(arch: THREE.Group, length: number) {
 		const jamb = Math.min(0.24 * cellSize, length * 0.2);
 		const height = 1.48 * cellSize;
 		const opening = length - jamb * 2;
@@ -361,6 +400,12 @@ export function mountCryptEnvironment(
 				1,
 			);
 		}
+		fuse(arch);
+		return { opening, height, radiusX, radiusY };
+	}
+
+	function gate(arch: THREE.Group, length: number) {
+		const { opening, height } = archway(arch, length);
 		const door = new THREE.Group();
 		door.position.x = -opening / 2;
 		arch.add(door);
@@ -434,6 +479,7 @@ export function mountCryptEnvironment(
 			0.22 * cellSize,
 			0.044 * cellSize,
 		);
+		fuse(door);
 		return door;
 	}
 
@@ -441,6 +487,18 @@ export function mountCryptEnvironment(
 		if (wall.kind === "window") continue;
 		const start = project({ x: wall.x1, y: wall.y1 });
 		const end = project({ x: wall.x2, y: wall.y2 });
+		if (
+			wall.kind !== "door" &&
+			Math.abs(end.x - start.x) > Math.abs(end.z - start.z)
+		) {
+			// Uma das paredes do canto avança meia espessura e fecha a fenda da quina.
+			const corner = end
+				.clone()
+				.sub(start)
+				.setLength(0.16 * cellSize);
+			start.sub(corner);
+			end.add(corner);
+		}
 		const length = start.distanceTo(end);
 		if (length < 0.1) continue;
 		const midpoint = start.clone().lerp(end, 0.5);
@@ -880,20 +938,68 @@ export function mountCryptEnvironment(
 		glyph.rotation.y = -angle;
 	}
 
-	for (let step = 0; step < 4; step++) {
-		const stair = feature(2.38 + step * 0.29, 8);
+	// A saída: arcada na parede oeste, degraus gastos e a noite do lado de fora.
+	const threshold = { x: 2.1, y: 8 };
+	const portal = feature(threshold.x, threshold.y, Math.PI / 2, false);
+	portal.name = "crypt-exit";
+	const vault = archway(portal, 1.96 * cellSize);
+	const sky = new THREE.Shape();
+	sky.moveTo(-vault.radiusX, 0.02 * cellSize);
+	sky.lineTo(-vault.radiusX, vault.height);
+	sky.absellipse(
+		0,
+		vault.height,
+		vault.radiusX,
+		vault.radiusY,
+		Math.PI,
+		0,
+		true,
+	);
+	sky.lineTo(vault.radiusX, 0.02 * cellSize);
+	const outside = new THREE.ShapeGeometry(sky, 14);
+	const skyline = outside.getAttribute("position");
+	const night = new THREE.Color();
+	const tones: number[] = [];
+	for (let index = 0; index < skyline.count; index++) {
+		const rise = skyline.getY(index) / (vault.height + vault.radiusY);
+		night.setHSL(0.565, 0.5, 0.5 + 0.27 * rise, THREE.SRGBColorSpace);
+		tones.push(night.r, night.g, night.b);
+	}
+	outside.setAttribute("color", new THREE.Float32BufferAttribute(tones, 3));
+	const moonlight = new THREE.MeshBasicMaterial({
+		vertexColors: true,
+		side: THREE.DoubleSide,
+	});
+	resources.push(outside, moonlight);
+	mesh(portal, outside, moonlight, 0, 0, 0.13 * cellSize, 1, 1, 1, false);
+	const moonlitStone = carvedStone.clone();
+	moonlitStone.color.set("hsl(200, 18%, 66%)");
+	moonlitStone.emissive.set("hsl(203, 52%, 20%)");
+	resources.push(moonlitStone);
+	for (let step = 0; step < 4; step++)
 		mesh(
-			stair,
+			portal,
 			bevel,
-			carvedStone,
+			moonlitStone,
 			0,
 			(0.18 - step * 0.042) * cellSize,
-			0,
-			0.34 * cellSize,
+			(0.28 + step * 0.29) * cellSize,
+			1.6 * cellSize,
 			0.19 * cellSize,
-			1.83 * cellSize,
+			0.27 * cellSize,
 		);
-	}
+	fuse(portal);
+	cutawayWalls.push({
+		center: portal.position.clone(),
+		angle: Math.PI / 2,
+		width: 1.96 * cellSize,
+		height: 2.3 * cellSize,
+		depth: 0.57 * cellSize,
+		kind: "door",
+		applyHeight: (scale) => {
+			portal.scale.y = scale;
+		},
+	});
 
 	type FloorLight = {
 		source: WallPoint & { radius: number };
@@ -953,7 +1059,7 @@ export function mountCryptEnvironment(
 		root.add(sprite);
 
 		const light = source
-			? new THREE.PointLight("hsl(34, 100%, 60%)", 7.6, 2.5 * cellSize, 2)
+			? new THREE.PointLight("hsl(30, 100%, 58%)", 9, 3.5 * cellSize, 2)
 			: undefined;
 		let pool: Flame["pool"];
 		if (light && source) {
@@ -961,7 +1067,7 @@ export function mountCryptEnvironment(
 			root.add(light);
 			const footprint = createStudioLightPool(
 				project(source),
-				new THREE.Color("hsl(29, 94%, 57%)"),
+				new THREE.Color("hsl(25, 96%, 50%)"),
 				(source.radius / table.cell) * cellSize,
 				0.68,
 			);
@@ -1094,6 +1200,41 @@ export function mountCryptEnvironment(
 			0.095 * cellSize,
 		);
 	}
+	const exitSource = {
+		x: (threshold.x + 0.4) * table.cell,
+		y: threshold.y * table.cell,
+		radius: 3.1 * table.cell,
+	};
+	const exitPool = createStudioLightPool(
+		project(exitSource),
+		new THREE.Color("hsl(202, 82%, 62%)"),
+		3.1 * cellSize,
+		0.95,
+	);
+	exitPool.name = "crypt-exit-light";
+	environment.add(exitPool);
+	floorLights.push({ source: exitSource, mesh: exitPool });
+	resources.push(exitPool.material, {
+		dispose: () => exitPool.geometry.dispose(),
+	});
+	// O perigo também se lê no chão: o brilho do altar alcança quem chega perto.
+	const ritualSource = {
+		x: 19.9 * table.cell,
+		y: 8 * table.cell,
+		radius: 3.4 * table.cell,
+	};
+	const ritualPool = createStudioLightPool(
+		project(ritualSource),
+		new THREE.Color("hsl(172, 88%, 40%)"),
+		3.4 * cellSize,
+		0.62,
+	);
+	ritualPool.name = "crypt-ritual-light";
+	environment.add(ritualPool);
+	floorLights.push({ source: ritualSource, mesh: ritualPool });
+	resources.push(ritualPool.material, {
+		dispose: () => ritualPool.geometry.dispose(),
+	});
 	const accent = new THREE.PointLight(
 		"hsl(174, 66%, 52%)",
 		4.6,
@@ -1200,7 +1341,7 @@ export function mountCryptEnvironment(
 				const heat = pose?.heat ?? 0;
 				glow.opacity = 0.46 + heat * 0.08;
 				if (light) {
-					light.intensity = 7.6 + heat * 1.3;
+					light.intensity = 9 + heat * 1.5;
 					light.position.y = size * (0.64 + heat * 0.095);
 				}
 				if (pool)

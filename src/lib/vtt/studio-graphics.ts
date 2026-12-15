@@ -63,7 +63,7 @@ const profiles = {
 	},
 	mobile: {
 		floorRelief: false,
-		maxRatio: 1.25,
+		maxRatio: 1.75,
 		maxPixels: 1_450_000,
 		shadowSize: 768,
 		ambientInterval: 42,

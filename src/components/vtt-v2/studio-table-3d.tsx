@@ -44,6 +44,7 @@ import {
 	type StudioAttackFeedback,
 } from "./studio-attack-aim";
 import { mountStudioAttackProjectile } from "./studio-attack-projectile";
+import { mountStudioBedrock } from "./studio-bedrock";
 import { mountStudioBoardWalls } from "./studio-board-walls";
 import { mountStudioBoats } from "./studio-boats";
 import { mountStudioBridges } from "./studio-bridges";
@@ -69,6 +70,7 @@ import type { StudioBoardCue } from "./studio-encounter-panel";
 import { mountStudioFog } from "./studio-fog";
 import type { StudioFog } from "./studio-fog-mask";
 import { mountStudioFurniture } from "./studio-furniture";
+import { createStudioGroundField } from "./studio-ground-field";
 import { mountStudioHearths } from "./studio-hearths";
 import { mountStudioLavaGlow } from "./studio-lava-glow";
 import { createStudioLightMap } from "./studio-light-map";
@@ -139,6 +141,8 @@ type BoardState = {
 	selected: string | readonly string[];
 	cue: StudioBoardCue | null;
 	defeated?: readonly string[];
+	/** Quem já está declarado como inimigo no encontro visível desta pessoa. */
+	enemyIds?: ReadonlySet<string>;
 	onPoint?: (
 		point: WallPoint,
 		pointerType?: string,
@@ -514,6 +518,26 @@ function mountBoard(
 				lightMap,
 			)
 		: null;
+	// O recinto sai das paredes, então vale para a demonstração e para qualquer
+	// planta gerada. Cavernas e mapas abertos já têm o próprio terreno.
+	const groundField =
+		(table.theme || table.cryptFloor?.cells.length) && !table.rockWalls
+			? createStudioGroundField(table.walls, table, project, table.cell)
+			: undefined;
+	groundField?.bindScene(scene);
+	if (table.theme && groundField) {
+		// Enquadre as salas, não a margem vazia do mapa.
+		const { min, max } = groundField.enclosure;
+		bounds.min.set(min.x - 0.3, 0, min.z - 0.3);
+		bounds.max.set(max.x + 0.3, bounds.max.y, max.z + 0.3);
+	}
+	const bedrock = groundField
+		? mountStudioBedrock(
+				scene,
+				groundField,
+				table.theme === "tavern" || wallStyle === "timber" ? "earth" : "rock",
+			)
+		: undefined;
 	lightMap?.bindScene(scene);
 	const miniatures = mountStudioTokenMiniatures(host, lightMap);
 	const appearance = new Map<string, ReturnType<typeof miniatures.create>>();
@@ -1490,6 +1514,7 @@ function mountBoard(
 		const tokensChanged = state.scene.tokens !== previous?.scene.tokens;
 		const tokenAppearanceChanged =
 			state.immersive !== previous?.immersive ||
+			state.enemyIds !== previous?.enemyIds ||
 			state.defeated !== previous?.defeated ||
 			state.selected !== previous?.selected ||
 			state.turnTokenId !== previous?.turnTokenId ||
@@ -1839,6 +1864,10 @@ function mountBoard(
 						(typeof state.selected === "string"
 							? token.id === state.selected
 							: state.selected.includes(token.id));
+					miniatures.setEnemy(
+						miniature,
+						state.enemyIds?.has(token.id) ?? false,
+					);
 					miniature.turn.visible = !defeated && token.id === state.turnTokenId;
 					miniature.target.visible =
 						!defeated && token.id === state.attackAim?.targetId;
@@ -2739,6 +2768,8 @@ function mountBoard(
 			water?.dispose();
 			hearths?.dispose();
 			lightMap?.dispose();
+			groundField?.dispose();
+			bedrock?.dispose();
 			bells?.dispose();
 			fire.dispose();
 			vitals.dispose();

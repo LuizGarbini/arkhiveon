@@ -1434,6 +1434,7 @@ export default function StudioTable({
 									areaImpact={resolvedArea}
 									cue={preview && !preview.footprint ? cue : null}
 									defeated={defeated}
+									enemyIds={enemyIds}
 									discoveries={markers}
 									openChests={openChests}
 									discoveryOpen={Boolean(
