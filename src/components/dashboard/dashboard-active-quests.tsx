@@ -8,11 +8,11 @@ import { DashboardSectionUnavailable } from "./dashboard-load-error";
 function QuestsTitle() {
 	return (
 		<div className="flex items-center gap-2.5">
-			<div className="flex h-8 w-8 items-center justify-center rounded-lg border border-amber-500/20 bg-amber-500/10 text-amber-400">
+			<div className="dashboard-heading-icon flex h-8 w-8 items-center justify-center rounded-lg border border-amber-500/20 bg-amber-500/10 text-amber-400">
 				<Scroll className="h-4 w-4" />
 			</div>
 			<div>
-				<h2 className="text-sm font-bold uppercase tracking-wider text-foreground">
+				<h2 className="dashboard-heading text-sm font-bold uppercase tracking-wider text-foreground">
 					Missões em Andamento
 				</h2>
 			</div>
@@ -61,7 +61,7 @@ export function DashboardActiveQuests({
 				<QuestsTitle />
 
 				<div className="flex flex-wrap items-center gap-2">
-					<span className="shrink-0 whitespace-nowrap rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 font-mono text-[10px] font-bold tabular-nums text-amber-400">
+					<span className="dashboard-count-label shrink-0 whitespace-nowrap rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 font-mono text-[10px] font-bold tabular-nums text-amber-400">
 						{activeQuests.length} Ativa{activeQuests.length === 1 ? "" : "s"}
 					</span>
 					<Link
@@ -94,7 +94,7 @@ export function DashboardActiveQuests({
 					{activeQuests.slice(0, 3).map((quest) => (
 						<div
 							key={quest.id}
-							className="group t-hover-lift rounded-xl border border-border/60 bg-background/40 p-4 hover:border-primary/40 hover:bg-background/60"
+							className="group t-hover-lift relative rounded-xl border border-border/60 bg-background/40 p-4 hover:border-primary/40 hover:bg-background/60"
 						>
 							<div className="flex items-start justify-between gap-2">
 								<div className="flex flex-wrap items-center gap-2">
@@ -109,17 +109,15 @@ export function DashboardActiveQuests({
 									</span>
 									<Link
 										to="/quests"
-										className="font-bold text-sm text-foreground hover:text-primary transition-colors"
+										className="font-bold text-sm text-foreground [overflow-wrap:anywhere] hover:text-primary transition-colors after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
 									>
 										{quest.title}
 									</Link>
 								</div>
-								<Link
-									to="/quests"
-									className="text-muted-foreground hover:text-primary transition-colors"
-								>
-									<ArrowUpRight className="t-arrow-reveal h-4 w-4" />
-								</Link>
+								<ArrowUpRight
+									aria-hidden="true"
+									className="t-arrow-reveal h-4 w-4 shrink-0 text-muted-foreground"
+								/>
 							</div>
 
 							{quest.description && (
@@ -167,8 +165,8 @@ export function DashboardActiveQuests({
 					)}
 				</div>
 			) : (
-				<div className="mt-4 flex flex-col items-center justify-center rounded-xl border border-dashed border-border/70 p-6 text-center bg-background/30">
-					<div className="flex h-10 w-10 items-center justify-center rounded-full bg-amber-500/10 text-amber-400 mb-2">
+				<div className="mt-4 flex flex-col items-center justify-center rounded-xl border border-dashed border-border/70 p-6 text-center bg-background/30 suave:border-transparent suave:bg-transparent suave:py-4">
+					<div className="flex h-10 w-10 items-center justify-center rounded-full bg-amber-500/10 text-amber-400 mb-2 suave:hidden">
 						<Scroll className="h-5 w-5" />
 					</div>
 					<p className="text-sm font-bold text-foreground">

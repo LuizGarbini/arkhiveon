@@ -109,7 +109,7 @@ function DashboardMeshGradientComponent() {
 		<div
 			ref={containerRef}
 			aria-hidden
-			className="pointer-events-none absolute inset-0 z-0 overflow-hidden"
+			className="scene-gradient pointer-events-none absolute inset-0 z-0 overflow-hidden"
 		>
 			<MeshGradient
 				colors={DASHBOARD_MESH_COLORS}

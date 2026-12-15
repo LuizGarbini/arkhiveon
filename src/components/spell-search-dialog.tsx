@@ -586,7 +586,7 @@ export function SpellSearchDialog({
 								type="button"
 								variant={showHomebrewForm ? "default" : "outline"}
 								size="sm"
-								className="gap-1.5 text-xs font-semibold h-8 rounded-xl shrink-0 mr-4 transition-all hover:scale-[1.02] active:scale-[0.98]"
+								className="gap-1.5 text-xs font-semibold h-8 rounded-xl shrink-0 mr-4 transition-all hover:ring-1 hover:ring-inset hover:ring-border-hover active:scale-[0.98]"
 								onClick={() => setShowHomebrewForm(!showHomebrewForm)}
 							>
 								<Sparkles className="h-3.5 w-3.5" />
@@ -967,8 +967,8 @@ export function SpellSearchDialog({
 															"relative w-full text-left p-2.5 sm:p-3 rounded-xl border border-l-4 transition-all duration-150 ease-out flex items-center justify-between group cursor-pointer select-none",
 															theme.border,
 															isSelected
-																? "bg-primary/15 border-primary/70 shadow-xs translate-x-0.5"
-																: "bg-background/40 border-border/50 hover:bg-background/80 hover:border-border/80 hover:translate-x-0.5",
+																? "bg-primary/15 border-primary/70 shadow-xs"
+																: "bg-background/40 border-border/50 hover:bg-background/80 hover:border-border/80 hover:ring-1 hover:ring-inset hover:ring-border-hover",
 														)}
 													>
 														<button
@@ -1206,7 +1206,7 @@ export function SpellSearchDialog({
 												) : (
 													<Button
 														type="button"
-														className="w-full gap-2 font-bold h-10 rounded-xl text-xs shadow-md shadow-primary/10 transition-all hover:scale-[1.01] active:scale-[0.99]"
+														className="w-full gap-2 font-bold h-10 rounded-xl text-xs shadow-md shadow-primary/10 transition-all hover:ring-1 hover:ring-inset hover:ring-border-hover active:scale-[0.99]"
 														onClick={() => onSelectSpell?.(activeSpell)}
 													>
 														<Plus className="h-3.5 w-3.5" />

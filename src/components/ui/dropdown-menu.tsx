@@ -42,7 +42,7 @@ function DropdownMenuContent({
 				<MenuPrimitive.Popup
 					data-slot="dropdown-menu-content"
 					className={cn(
-						"t-dropdown z-50 max-h-(--available-height) w-(--anchor-width) min-w-32 overflow-x-hidden overflow-y-auto rounded-xl border border-border/70 bg-popover p-1.5 text-popover-foreground shadow-xl shadow-black/15 ring-1 ring-foreground/10 outline-none",
+						"t-dropdown z-50 max-h-(--available-height) w-(--anchor-width) min-w-32 overflow-x-hidden overflow-y-auto overscroll-contain rounded-xl border border-border/70 bg-popover p-1.5 text-popover-foreground shadow-xl shadow-black/15 ring-1 ring-foreground/10 outline-none",
 						className,
 					)}
 					{...props}

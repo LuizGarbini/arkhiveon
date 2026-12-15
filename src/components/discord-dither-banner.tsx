@@ -143,7 +143,7 @@ export function DiscordDitherBanner() {
 					href="https://discord.gg/64jBCNfzvd"
 					target="_blank"
 					rel="noopener noreferrer"
-					className="inline-flex w-full shrink-0 select-none items-center justify-center gap-1.5 rounded-xl bg-[#5865F2] px-4 py-2 text-xs font-bold text-white shadow-md shadow-[#5865F2]/30 transition-colors duration-150 hover:bg-[#4752C4] focus-visible:ring-2 focus-visible:ring-ring sm:w-auto"
+					className="inline-flex w-full shrink-0 select-none items-center justify-center gap-1.5 rounded-xl bg-[#5865F2] px-4 py-2 text-xs font-bold text-white shadow-md shadow-[#5865F2]/30 transition-colors duration-150 hover:bg-[#4752C4] focus-visible:ring-2 focus-visible:ring-ring sm:w-auto pointer-coarse:min-h-[44px]"
 				>
 					<span>Entrar no Discord</span>
 					<ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0" />

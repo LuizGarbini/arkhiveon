@@ -96,7 +96,7 @@ export function CharacterCard({ character, isLoading }: CharacterCardProps) {
 
 	return (
 		<>
-			<div className="group relative flex min-h-[340px] flex-col justify-between overflow-hidden rounded-2xl border border-border/70 bg-black/40 shadow-sm shadow-black/5 transition-all duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 hover:border-primary/35 hover:shadow-lg hover:shadow-black/5 active:scale-[0.985] active:translate-y-0">
+			<div className="group relative flex min-h-[340px] flex-col justify-between overflow-hidden rounded-2xl border border-border/70 bg-black/40 shadow-sm shadow-black/5 transition-all duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] hover:ring-1 hover:ring-inset hover:ring-border-hover hover:border-primary/35 hover:shadow-lg hover:shadow-black/5 active:scale-[0.985] active:translate-y-0">
 				{/* Accessible anchor covering the entire card background */}
 				<Link
 					to="/sheets/$characterId"
@@ -126,7 +126,7 @@ export function CharacterCard({ character, isLoading }: CharacterCardProps) {
 							className="h-full w-full object-cover object-center opacity-70 transition-transform duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-105"
 						/>
 					)}
-					<div className="absolute inset-x-0 top-0 h-24 bg-linear-to-b from-black/80 via-black/40 to-transparent" />
+					<div className="absolute inset-x-0 top-0 h-24 bg-linear-to-b from-black/80 via-black/40 suave:via-black/60 to-transparent" />
 					<div className="absolute inset-x-0 bottom-0 h-48 bg-linear-to-t from-black via-black/70 to-transparent" />
 				</div>
 

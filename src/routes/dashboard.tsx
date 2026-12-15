@@ -169,7 +169,7 @@ function Dashboard() {
 			{/* Bento Operational Workspace Layout */}
 			<div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
 				{/* Primary Column (Left) */}
-				<div className="flex flex-col gap-6 lg:col-span-8">
+				<div className="flex min-w-0 flex-col gap-6 lg:col-span-8">
 					<DashboardLatestSession
 						lastSession={lastSession}
 						sessionCount={sessions.length}
@@ -207,7 +207,7 @@ function Dashboard() {
 				</div>
 
 				{/* Secondary Column (Right / Sidebar) */}
-				<div className="flex flex-col gap-6 lg:col-span-4">
+				<div className="flex min-w-0 flex-col gap-6 lg:col-span-4">
 					<DashboardQuickActions
 						activeCampaign={activeCampaign}
 						campaignRole={activeCampaignRole}

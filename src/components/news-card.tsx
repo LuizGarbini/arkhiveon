@@ -160,7 +160,7 @@ export function NewsCard({ news }: NewsCardProps) {
 	}
 
 	return (
-		<article className="rounded-2xl border border-border/70 bg-card-elevated/40 p-4">
+		<article className="rounded-2xl border border-border/70 bg-card-elevated/40 p-4 suave:bg-card suave:border-transparent">
 			<div className="flex items-start justify-between gap-3">
 				<div className="min-w-0 flex-1">
 					<div className="flex flex-wrap items-center gap-2">
@@ -179,7 +179,9 @@ export function NewsCard({ news }: NewsCardProps) {
 							</span>
 						)}
 					</div>
-					<h3 className="font-display mt-2 text-lg font-bold">{news.title}</h3>
+					<h3 className="font-display mt-2 text-lg font-bold [overflow-wrap:anywhere] suave:font-sans">
+						{news.title}
+					</h3>
 					<p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">
 						{news.body}
 					</p>

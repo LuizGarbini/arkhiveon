@@ -30,7 +30,7 @@ export function DiscordDitherShader() {
 		<div
 			ref={container}
 			aria-hidden="true"
-			className="pointer-events-none absolute inset-0 z-0 overflow-hidden"
+			className="scene-gradient pointer-events-none absolute inset-0 z-0 overflow-hidden"
 		>
 			<Dithering
 				colorBack="#0e051c"

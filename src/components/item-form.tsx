@@ -371,8 +371,10 @@ function ItemFormContent({
 					ammo={watched.ammo}
 				/>
 				<div className="flex min-w-0 flex-1 flex-col">
-					<DialogHeader className="relative shrink-0 gap-1 border-b border-border/60 max-sm:sr-only sm:px-6 sm:pt-5 sm:pb-4">
-						<DialogTitle className="font-display text-lg">{title}</DialogTitle>
+					<DialogHeader className="relative shrink-0 gap-1 border-b border-border/60 max-sm:sr-only sm:ps-6 sm:pe-16 sm:pt-5 sm:pb-4">
+						<DialogTitle className="font-display text-lg [overflow-wrap:anywhere] suave:font-sans suave:font-semibold">
+							{title}
+						</DialogTitle>
 						<DialogDescription className="text-[13px]">
 							{subtitle}
 						</DialogDescription>
@@ -382,7 +384,7 @@ function ItemFormContent({
 									type="button"
 									variant="ghost"
 									size="icon-sm"
-									className="absolute top-4 right-4 hidden text-muted-foreground/80 hover:bg-muted/50 hover:text-foreground sm:inline-flex"
+									className="absolute top-4 end-4 hidden text-muted-foreground hover:bg-muted/50 hover:text-foreground sm:inline-flex"
 								/>
 							}
 						>

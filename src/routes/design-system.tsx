@@ -551,7 +551,7 @@ function DesignSystem() {
 
 				<div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
 					{/* 1. NPC Card Mockup */}
-					<div className="group relative flex cursor-pointer flex-col rounded-2xl border border-border/70 bg-card-elevated p-4.5 shadow-sm shadow-black/5 transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-1 hover:border-primary/45 hover:shadow-lg hover:shadow-primary/5 active:scale-[0.985]">
+					<div className="group relative flex cursor-pointer flex-col rounded-2xl border border-border/70 bg-card-elevated p-4.5 shadow-sm shadow-black/5 transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:ring-1 hover:ring-inset hover:ring-border-hover hover:border-primary/45 hover:shadow-lg hover:shadow-primary/5 active:scale-[0.985]">
 						<div className="flex items-start gap-4">
 							<div className="relative h-15 w-15 shrink-0 overflow-hidden rounded-xl bg-linear-to-br from-fuchsia-500/10 to-transparent ring-1 ring-fuchsia-500/25">
 								{showMockImages ? (
@@ -600,7 +600,7 @@ function DesignSystem() {
 					</div>
 
 					{/* 2. Session Card Mockup */}
-					<div className="group relative flex cursor-pointer flex-col rounded-2xl border border-border/70 bg-card-elevated p-5 shadow-sm shadow-black/5 transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-1 hover:border-primary/45 hover:shadow-lg hover:shadow-primary/5 active:scale-[0.985]">
+					<div className="group relative flex cursor-pointer flex-col rounded-2xl border border-border/70 bg-card-elevated p-5 shadow-sm shadow-black/5 transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:ring-1 hover:ring-inset hover:ring-border-hover hover:border-primary/45 hover:shadow-lg hover:shadow-primary/5 active:scale-[0.985]">
 						<div className="flex items-start justify-between gap-4">
 							<div className="min-w-0 flex-1">
 								<div className="flex items-center gap-2">
@@ -657,7 +657,7 @@ function DesignSystem() {
 					</div>
 
 					{/* 3. Item Card Mockup */}
-					<div className="group relative flex cursor-pointer flex-col rounded-2xl border border-amber-500/35 bg-card-elevated p-4.5 shadow-sm shadow-black/5 transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-1 hover:border-amber-500/60 hover:shadow-lg hover:shadow-amber-500/5 active:scale-[0.985]">
+					<div className="group relative flex cursor-pointer flex-col rounded-2xl border border-amber-500/35 bg-card-elevated p-4.5 shadow-sm shadow-black/5 transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:ring-1 hover:ring-inset hover:ring-border-hover hover:border-amber-500/60 hover:shadow-lg hover:shadow-amber-500/5 active:scale-[0.985]">
 						<div className="flex items-start gap-4">
 							<div className="relative flex h-14 w-14 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-linear-to-br from-amber-500/15 to-transparent ring-1 ring-amber-500/30 text-amber-300">
 								{showMockImages ? (
@@ -732,7 +732,7 @@ function DesignSystem() {
 					</div>
 
 					{/* 4. Location Card Mockup */}
-					<div className="group relative flex cursor-pointer flex-col overflow-hidden rounded-2xl border border-border/70 bg-card-elevated shadow-sm shadow-black/5 transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-1 hover:border-primary/45 hover:shadow-lg hover:shadow-primary/5 active:scale-[0.985]">
+					<div className="group relative flex cursor-pointer flex-col overflow-hidden rounded-2xl border border-border/70 bg-card-elevated shadow-sm shadow-black/5 transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:ring-1 hover:ring-inset hover:ring-border-hover hover:border-primary/45 hover:shadow-lg hover:shadow-primary/5 active:scale-[0.985]">
 						<div className="relative h-28 w-full shrink-0 overflow-hidden bg-linear-to-br from-emerald-500/15 to-transparent transition-all duration-500">
 							{showMockImages ? (
 								<img
@@ -794,7 +794,7 @@ function DesignSystem() {
 					</div>
 
 					{/* 5. Lore Card Mockup */}
-					<div className="group relative flex cursor-pointer flex-col rounded-2xl border border-amber-500/30 bg-card-elevated p-4.5 shadow-sm shadow-black/5 transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-1 hover:border-amber-500/45 hover:shadow-lg hover:shadow-amber-500/5 active:scale-[0.985]">
+					<div className="group relative flex cursor-pointer flex-col rounded-2xl border border-amber-500/30 bg-card-elevated p-4.5 shadow-sm shadow-black/5 transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:ring-1 hover:ring-inset hover:ring-border-hover hover:border-amber-500/45 hover:shadow-lg hover:shadow-amber-500/5 active:scale-[0.985]">
 						<div className="pointer-events-none absolute inset-y-3.5 left-0 w-[2px] rounded-full bg-linear-to-b from-transparent via-amber-500/45 to-transparent" />
 						<div className="flex items-start gap-4 pl-1.5">
 							<div className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-background/45 ring-1 ring-amber-500/25 text-amber-300">
@@ -891,7 +891,7 @@ function DesignSystem() {
 						</div>
 						<div className="grid gap-4 md:grid-cols-2">
 							{/* Faction Card 1 */}
-							<div className="group relative flex min-h-[340px] flex-col justify-between overflow-hidden rounded-2xl border border-emerald-500/35 bg-black/40 shadow-sm transition-all duration-150 hover:-translate-y-0.5 hover:border-primary/45 hover:shadow-lg active:scale-[0.985]">
+							<div className="group relative flex min-h-[340px] flex-col justify-between overflow-hidden rounded-2xl border border-emerald-500/35 bg-black/40 shadow-sm transition-all duration-150 hover:ring-1 hover:ring-inset hover:ring-border-hover hover:border-primary/45 hover:shadow-lg active:scale-[0.985]">
 								{/* Image Background / Fallback */}
 								<div className="absolute inset-0 -z-10 h-full w-full overflow-hidden bg-linear-to-br from-emerald-500/10 to-transparent">
 									{showMockImages ? (
@@ -981,7 +981,7 @@ function DesignSystem() {
 							</div>
 
 							{/* Faction Card 2 */}
-							<div className="group relative flex min-h-[340px] flex-col justify-between overflow-hidden rounded-2xl border border-fuchsia-500/35 bg-black/40 shadow-sm transition-all duration-150 hover:-translate-y-0.5 hover:border-primary/45 hover:shadow-lg active:scale-[0.985]">
+							<div className="group relative flex min-h-[340px] flex-col justify-between overflow-hidden rounded-2xl border border-fuchsia-500/35 bg-black/40 shadow-sm transition-all duration-150 hover:ring-1 hover:ring-inset hover:ring-border-hover hover:border-primary/45 hover:shadow-lg active:scale-[0.985]">
 								{/* Image Background / Fallback */}
 								<div className="absolute inset-0 -z-10 h-full w-full overflow-hidden bg-linear-to-br from-fuchsia-500/10 to-transparent">
 									{showMockImages ? (
@@ -1264,7 +1264,7 @@ function SpecPanel({
 
 function EntityCard({ title, meta }: { title: string; meta: string }) {
 	return (
-		<div className="group rounded-2xl border border-border/70 bg-card-elevated p-4 shadow-sm shadow-black/5 transition-all duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 hover:border-primary/35 hover:shadow-lg hover:shadow-black/5">
+		<div className="group rounded-2xl border border-border/70 bg-card-elevated p-4 shadow-sm shadow-black/5 transition-all duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] hover:ring-1 hover:ring-inset hover:ring-border-hover hover:border-primary/35 hover:shadow-lg hover:shadow-black/5">
 			<div className="flex items-start justify-between gap-3">
 				<div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-primary/15 bg-primary/10 text-primary">
 					<BookOpen className="h-4 w-4" />

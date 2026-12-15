@@ -27,7 +27,7 @@ export function EntityCardMedia({
 	return (
 		<div
 			className={cn(
-				"absolute inset-0 -z-10 h-full w-full overflow-hidden bg-linear-to-br to-transparent",
+				"absolute inset-0 -z-10 h-full w-full overflow-hidden bg-linear-to-br to-transparent suave:from-card suave:via-card",
 				accentClassName,
 			)}
 		>
@@ -66,8 +66,8 @@ export function EntityCardMedia({
 					)}
 				</div>
 			)}
-			<div className="absolute inset-x-0 top-0 h-20 bg-linear-to-b from-black/80 via-black/30 to-transparent" />
-			<div className="absolute inset-x-0 bottom-0 h-44 bg-linear-to-t from-black via-black/75 to-transparent" />
+			<div className="absolute inset-x-0 top-0 h-20 bg-linear-to-b from-black/80 via-black/30 suave:via-black/55 to-transparent" />
+			<div className="absolute inset-x-0 bottom-0 h-44 bg-linear-to-t from-black via-black/75 suave:via-black/85 to-transparent" />
 		</div>
 	);
 }

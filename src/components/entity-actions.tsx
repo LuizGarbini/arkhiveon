@@ -42,9 +42,7 @@ export function EntityActions({
 	const isWorldStaff = useIsWorldStaff();
 	const canManage =
 		canManageProp ??
-		(worldStaffOnly
-			? isWorldStaff
-			: role === "owner" || role === "editor");
+		(worldStaffOnly ? isWorldStaff : role === "owner" || role === "editor");
 
 	function handleConfirmDelete() {
 		onDelete();
@@ -53,7 +51,7 @@ export function EntityActions({
 
 	return (
 		<>
-			<div className="absolute right-2.5 top-2.5 z-20 flex items-center gap-1.5 opacity-100 md:opacity-0 transition-opacity duration-200 md:group-hover:opacity-100 focus-within:opacity-100">
+			<div className="absolute right-2.5 top-2.5 z-20 flex items-center gap-1.5">
 				{extraActions}
 				{!canManage ? (
 					<div className="group/tooltip relative">
