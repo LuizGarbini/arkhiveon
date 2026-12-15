@@ -34,6 +34,10 @@ import type { StudioRulerPointer } from "./use-vtt-scene-3d-ruler";
 import { VTTRulerControls } from "./vtt-ruler-controls";
 import { VTTScene3D } from "./vtt-scene-3d";
 
+// Cada caso monta a cena 3D inteira. Sozinhos passam rápido; com a suíte
+// completa em paralelo, alguns passam de 5 s.
+vi.setConfig({ testTimeout: 15_000 });
+
 vi.mock("@/lib/vtt/move-sync", () => ({ recordMove: vi.fn() }));
 
 const discoverySync = vi.hoisted(() => ({ loadPlayer: vi.fn(async () => []) }));
@@ -1330,7 +1334,9 @@ it("a miniatura avulsa pode mirar e rolar manualmente sem ficha, aguardando as p
 		fireEvent.click(
 			await screen.findByRole("button", { name: "Ataques de Batedora" }),
 		);
-		fireEvent.click(screen.getByRole("button", { name: "Escolher no mapa" }));
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Escolher no mapa" }),
+		);
 		const target = screen.getByRole("button", {
 			name: /Mirar em Visitante, 4,5 m, Aguardando paredes/,
 		});
@@ -1475,7 +1481,9 @@ it("atualiza a mira do jogador com o equipamento, o desnível e a névoa sem rol
 		fireEvent.click(
 			await screen.findByRole("button", { name: "Ataques de Batedora" }),
 		);
-		fireEvent.click(screen.getByRole("button", { name: "Escolher no mapa" }));
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Escolher no mapa" }),
+		);
 		const marks = () =>
 			JSON.parse(screen.getByTestId("aim-markers").textContent ?? "{}");
 		expect(marks()).toEqual({ visitor: "long" });
@@ -1595,7 +1603,9 @@ describe("aproximação no turno do jogador", () => {
 		fireEvent.click(
 			await screen.findByRole("button", { name: "Ataques de Batedora" }),
 		);
-		fireEvent.click(screen.getByRole("button", { name: "Escolher no mapa" }));
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Escolher no mapa" }),
+		);
 		fireEvent.click(screen.getByRole("button", { name: /Mirar em Visitante/ }));
 		fireEvent.click(await screen.findByRole("button", { name: reviewButton }));
 		const controls = within(await screen.findByLabelText("Aproximação"));
@@ -1841,7 +1851,9 @@ it("liga atacante e alvo no tabuleiro e atualiza a mira quando a porta abre", as
 		fireEvent.click(
 			await screen.findByRole("button", { name: "Ataques de Batedora" }),
 		);
-		fireEvent.click(screen.getByRole("button", { name: "Escolher no mapa" }));
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Escolher no mapa" }),
+		);
 		const marks = () =>
 			JSON.parse(screen.getByTestId("aim-markers").textContent ?? "{}");
 		expect(marks()).toEqual({ visitor: "blocked" });
