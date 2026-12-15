@@ -154,7 +154,7 @@ function mountTimberFloor(
 		tint.setHSL(
 			0.073 + tone * 0.018,
 			0.21,
-			(shaded ? 0.32 : 0.4) + tone * 0.13,
+			(shaded ? 0.18 : 0.235) + tone * 0.115,
 		);
 		batch.setColorAt(index, tint);
 	}

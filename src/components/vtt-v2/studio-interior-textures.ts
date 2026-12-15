@@ -84,6 +84,56 @@ export function studioInteriorGrain(kind: GrainKind) {
 	return result;
 }
 
+// Uma faixa por vão. As marcas junto aos montantes e a madeira pintada
+// acompanham a altura da parede sem uma segunda passagem de renderização.
+let panelPixels: Uint8Array | undefined;
+function timberPanelPixels() {
+	if (panelPixels) return panelPixels;
+	const plaster = sampleGrain("stone");
+	const timber = sampleGrain("wood");
+	const pixels = new Uint8Array(plaster.length);
+	const { smoothstep, clamp } = THREE.MathUtils;
+	for (let row = 0; row < grainSize; row++) {
+		for (let col = 0; col < grainSize; col++) {
+			const offset = 4 * (row * grainSize + col);
+			const edge = Math.min(col, grainSize - 1 - col);
+			const coarse = plaster[offset] / 215;
+			const grain = timber[offset] / 215;
+			const age = 1.8 * (coarse - 1) + 0.7 * (grain - 1);
+			const side = 0.55 + 0.45 * smoothstep(edge + age, 3, 17);
+			const above = 0.5 + 0.5 * smoothstep(grainSize - row + age, 11, 31);
+			const below = 0.63 + 0.37 * smoothstep(row + age, 40, 69);
+			if (row < 39) {
+				// Rodapé de tábuas tingidas. A fresta e o ressalto têm larguras diferentes.
+				const seam = col % 16;
+				const strip = seam === 0 ? 0.4 : seam === 1 ? 1.17 : 1;
+				const rail = row < 13 || row > 33 ? 0.64 : 1;
+				const value = side * strip * rail * grain;
+				pixels.set([65 * value, 84 * value, 78 * value, 255], offset);
+			} else {
+				const value = coarse * side * above * below;
+				pixels.set(
+					[
+						clamp(198 * value, 0, 255),
+						clamp(171 * value, 0, 255),
+						clamp(133 * value, 0, 255),
+						255,
+					],
+					offset,
+				);
+			}
+		}
+	}
+	panelPixels = pixels;
+	return pixels;
+}
+
+export function studioTimberPanel() {
+	const panel = texture(timberPanelPixels(), grainSize);
+	panel.anisotropy = 4;
+	return panel;
+}
+
 export function studioContactShadow(kind: "wall" | "furniture") {
 	const size = 64;
 	const pixels = new Uint8Array(size * size * 4);

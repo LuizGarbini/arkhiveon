@@ -309,7 +309,11 @@ export function mountStudioBoardWalls(
 		sill.name = "studio-door-sill";
 		sill.position.copy(wall.center).setY(sillHeight / 2);
 		sill.rotation.y = wall.angle;
-		sill.scale.set(width, sillHeight, wallDepth * 1.65);
+		sill.scale.set(
+			width,
+			sillHeight,
+			timberStyle ? Math.min(unit, cellSize) : wallDepth * 1.65,
+		);
 		sill.receiveShadow = true;
 		root.add(sill);
 
@@ -463,6 +467,31 @@ export function mountStudioBoardWalls(
 		});
 		root.add(masonry);
 	}
+	// A planta reserva uma célula de largura para a parede. A soleira
+	// cobre as faixas entre esse recorte e a viga de cada lado, com uma
+	// soleira própria nas portas. Ela permanece no chão durante o corte da câmera.
+	const sills =
+		timber && foundations.length
+			? new THREE.InstancedMesh(box, oak, foundations.length)
+			: null;
+	if (sills) {
+		sills.name = "studio-timber-sills";
+		sills.receiveShadow = true;
+		sills.raycast = () => {};
+		const depth = Math.min(unit, cellSize);
+		foundations.forEach(({ center, angle, length }, index) => {
+			const height =
+				Math.min(0.019, depth * 0.017) *
+				(Math.abs(Math.sin(angle)) > 0.5 ? 0.9 : 1);
+			transform.position.copy(center).setY(height / 2);
+			transform.rotation.y = angle;
+			transform.scale.set(length, height, depth);
+			transform.updateMatrix();
+			sills.setMatrixAt(index, transform.matrix);
+		});
+		root.add(sills);
+	}
+
 	if (foundations.length) {
 		foundation = new THREE.InstancedMesh(
 			new THREE.PlaneGeometry().rotateX(-Math.PI / 2),
@@ -478,7 +507,8 @@ export function mountStudioBoardWalls(
 		);
 		foundation.name = "studio-wall-contact";
 		foundations.forEach(({ center, angle, length }, index) => {
-			transform.position.copy(center).setY(0.012);
+			// A sombra do rodapé deve ficar acima da face superior das tábuas.
+			transform.position.copy(center).setY(timber ? 0.023 : 0.012);
 			transform.rotation.y = angle;
 			transform.scale.set(length + unit * 0.14, 1, wallDepth * 3.9);
 			transform.updateMatrix();
@@ -537,6 +567,7 @@ export function mountStudioBoardWalls(
 			root.removeFromParent();
 			reliefs?.dispose();
 			backing?.dispose();
+			sills?.dispose();
 			masonry?.dispose();
 			cavern?.dispose();
 			timber?.dispose();

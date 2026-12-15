@@ -9,6 +9,7 @@ import {
 	studioContactShadow,
 	studioInteriorGrain,
 } from "./studio-interior-textures";
+import { createStudioRunnerTexture } from "./studio-tavern-textiles";
 
 type Form = "awning" | "slab" | "drum" | "rock" | "ring" | "glass-shape";
 type Finish =
@@ -118,6 +119,10 @@ const barrel = (x: number, z: number, size: number) => [
 		),
 	),
 ];
+
+export const TABLE_CANDLES = [
+	{ x: 0, z: -0.123, base: 0.548, height: 0.062 },
+] as const;
 
 export const DINING_CANDLES = [
 	{ x: -0.09, z: 0.04, base: 0.53, height: 0.075 },
@@ -539,59 +544,138 @@ const models: Record<
 			piece("wood", x - (i - 1) * 0.037, 0.566, 0.08, 0.035, 0.11, 0.04),
 		]),
 	],
-	rug: [
-		piece("cloth", 0, 0.011, 0, 0.5, 0.022, 1),
-		...[-0.221, 0.221].map((x) =>
-			piece("brass", x, 0.026, 0, 0.012, 0.007, 0.935),
-		),
-		...[-0.463, 0.463].map((z) =>
-			piece("brass", 0, 0.026, z, 0.446, 0.007, 0.012),
-		),
-		...[-0.24, 0, 0.24].map((z) =>
-			piece("linen", 0, 0.026, z, 0.095, 0.008, 0.095),
-		),
-	],
+	rug: [],
 	table: [
-		piece("wood", 0, 0.24, 0, 0.115, 0.46, 0.115, "drum"),
-		piece("wood", 0, 0.045, 0, 0.42, 0.09, 0.42, "drum"),
-		piece("oak", 0, 0.49, 0, 0.71, 0.09, 0.71, "drum"),
-		...[-0.39, 0.39].flatMap((x) => [
-			piece("wood", x, 0.114, 0, 0.09, 0.23, 0.09, "drum"),
-			piece("oak", x, 0.249, 0, 0.22, 0.055, 0.22, "drum"),
+		piece("wood", 0, 0.235, 0, 0.128, 0.42, 0.128, "drum"),
+		piece("oak", 0, 0.031, 0, 0.419, 0.062, 0.419, "drum"),
+		piece("wood", 0, 0.081, 0, 0.232, 0.052, 0.232, "drum"),
+		piece("brass", 0, 0.115, 0, 0.151, 0.021, 0.151, "drum"),
+		piece("wood", 0, 0.429, 0, 0.66, 0.072, 0.66, "drum"),
+		piece("brass", 0, 0.458, 0, 0.721, 0.019, 0.721, "drum"),
+		piece("oak", 0, 0.494, 0, 0.74, 0.071, 0.74, "drum"),
+		...[-1, 1].flatMap((side) => {
+			const x = side * 0.35;
+			const z = side * 0.065;
+			return [
+				// Três pés de madeira sob cada banco, recolhidos sob a borda da mesa.
+				piece("wood", x, 0.116, z - 0.065, 0.035, 0.232, 0.035, "drum"),
+				...[-0.056, 0.056].map((offset) =>
+					piece(
+						"wood",
+						x + offset,
+						0.116,
+						z + 0.038,
+						0.035,
+						0.232,
+						0.035,
+						"drum",
+					),
+				),
+				piece("wood", x, 0.224, z, 0.181, 0.031, 0.181, "drum"),
+				piece("oak", x, 0.253, z, 0.22, 0.041, 0.22, "drum"),
+				piece("wood", 0, 0.529, side * 0.119, 0.638, 0.004, 0.006),
+				piece("blue-cloth", side * 0.193, 0.533, z, 0.16, 0.012, 0.252),
+				piece("brass", side * 0.193, 0.543, z, 0.149, 0.012, 0.149, "drum"),
+				piece("linen", side * 0.193, 0.549, z, 0.129, 0.012, 0.129, "drum"),
+				piece(
+					"wood",
+					side * 0.088,
+					0.565,
+					side * 0.172,
+					0.074,
+					0.072,
+					0.074,
+					"drum",
+				),
+				piece(
+					"brass",
+					side * 0.088,
+					0.594,
+					side * 0.172,
+					0.076,
+					0.01,
+					0.076,
+					"drum",
+				),
+			];
+		}),
+		...TABLE_CANDLES.flatMap(({ x, z, base, height }) => [
+			piece("brass", x, base - 0.009, z, 0.092, 0.021, 0.092, "drum"),
+			piece("linen", x, base + height / 2, z, 0.039, height, 0.039, "drum"),
 		]),
-		...[-0.14, 0.14].map((x) =>
-			piece("linen", x, 0.548, 0.05, 0.105, 0.015, 0.105, "drum"),
-		),
-		piece("brass", 0, 0.575, -0.12, 0.069, 0.067, 0.069, "drum"),
 	],
 	dining: [
 		...[-0.41, 0.41].flatMap((x) =>
-			[-0.28, 0.28].map((z) => piece("wood", x, 0.22, z, 0.08, 0.44, 0.08)),
+			[-0.189, 0.189].map((z) => piece("wood", x, 0.22, z, 0.08, 0.44, 0.08)),
 		),
-		...[-0.29, 0.29].map((z) => piece("wood", 0, 0.4, z, 0.88, 0.09, 0.049)),
-		piece("oak", 0, 0.46, 0, 0.99, 0.088, 0.73),
+		...[-0.19, 0.19].map((z) => piece("wood", 0, 0.4, z, 0.88, 0.09, 0.049)),
+		// Dois bancos corridos, recolhidos até a borda de colisão da mesa.
+		...[-0.292, 0.292].flatMap((z) => [
+			...[-0.281, 0.281].map((x) =>
+				piece("wood", x, 0.11, z, 0.052, 0.22, 0.12),
+			),
+			piece("wood", 0, 0.1, z, 0.56, 0.043, 0.035),
+			piece("oak", 0, 0.239, z, 0.876, 0.046, 0.144),
+			...[-0.281, 0.281].map((x) =>
+				piece("brass", x, 0.262, z, 0.022, 0.004, 0.022, "drum"),
+			),
+		]),
+		piece("oak", 0, 0.46, 0, 0.99, 0.088, 0.552),
 		...[-0.31, 0.31].flatMap((x) => [
-			piece("cloth", x, 0.507, 0, 0.1, 0.012, 0.73),
-			...[-0.23, 0.23].flatMap((z) => [
+			piece("cloth", x, 0.507, 0, 0.124, 0.012, 0.554),
+			...[-0.262, 0.262].map((z) =>
+				piece("embroidery", x, 0.514, z, 0.125, 0.004, 0.01),
+			),
+			...[-0.177, 0.177].flatMap((z) => [
 				piece("carved", x, 0.524, z, 0.16, 0.025, 0.16, "drum"),
 				piece("linen", x, 0.539, z, 0.117, 0.01, 0.117, "drum"),
-				piece("blue-stone", x * 0.61, 0.553, z, 0.069, 0.085, 0.069, "drum"),
+				piece("blue-stone", x * 0.61, 0.547, z, 0.069, 0.085, 0.069, "drum"),
 			]),
 		]),
 		piece("blue-stone", 0.2, 0.548, 0.016, 0.13, 0.075, 0.13, "drum"),
 		piece("brass", 0.2, 0.585, 0.016, 0.132, 0.015, 0.132, "drum"),
 		...DINING_CANDLES.flatMap(({ x, z, base, height }) => [
-			piece("brass", x, base, z, 0.059, 0.033, 0.059, "drum"),
+			piece("brass", x, base - 0.013, z, 0.059, 0.026, 0.059, "drum"),
 			piece("linen", x, base + height / 2, z, 0.031, height, 0.031, "drum"),
 		]),
 	],
 	bed: [
-		piece("wood", 0, 0.173, 0, 0.59, 0.18, 0.96),
-		piece("oak", 0, 0.32, -0.45, 0.63, 0.48, 0.095),
-		piece("linen", 0, 0.28, 0.01, 0.55, 0.099, 0.86),
-		piece("linen", 0, 0.365, -0.29, 0.37, 0.095, 0.18),
-		piece("cloth", 0, 0.336, 0.13, 0.57, 0.048, 0.57),
-		piece("cloth", 0, 0.273, 0.414, 0.58, 0.15, 0.037),
+		...[-0.268, 0.268].flatMap((x) => [
+			piece("wood", x, 0.257, -0.449, 0.074, 0.514, 0.077),
+			piece("oak", x, 0.535, -0.449, 0.094, 0.05, 0.092),
+			piece("wood", x, 0.139, 0.445, 0.077, 0.278, 0.078),
+			piece("oak", x, 0.282, 0.445, 0.092, 0.041, 0.094),
+		]),
+		piece("wood", 0, 0.185, 0, 0.603, 0.111, 0.944),
+		piece("oak", 0, 0.329, -0.45, 0.515, 0.291, 0.069),
+		piece("wood", 0, 0.392, -0.411, 0.426, 0.096, 0.017),
+		piece("brass", 0, 0.393, -0.399, 0.05, 0.05, 0.01, "slab", Math.PI / 4),
+		piece("oak", 0, 0.488, -0.45, 0.529, 0.04, 0.085),
+		piece("oak", 0, 0.218, 0.446, 0.514, 0.159, 0.069),
+		piece("linen", 0, 0.274, 0, 0.545, 0.094, 0.829),
+		piece(
+			"linen",
+			0,
+			0.345,
+			-0.287,
+			0.428,
+			0.132,
+			0.207,
+			"glass-shape",
+			0,
+			0.14,
+		),
+		piece("cloth", 0, 0.335, 0.129, 0.582, 0.05, 0.578),
+		piece("linen", 0, 0.365, -0.121, 0.584, 0.029, 0.096),
+		...[-0.282, 0.282].map((x) =>
+			piece("cloth", x, 0.292, 0.129, 0.026, 0.123, 0.572),
+		),
+		...[0.199, 0.359].map((z) =>
+			piece("embroidery", 0, 0.361, z, 0.571, 0.007, 0.011),
+		),
+		...[-0.159, 0, 0.159].map((x) =>
+			diamondInlay("embroidery", x, 0.362, 0.279, x === 0 ? 0.076 : 0.043),
+		),
 	],
 	"double-bed": [
 		...[-0.38, 0.38].flatMap((x) => [
@@ -617,16 +701,49 @@ const models: Record<
 		),
 	],
 	hearth: [
-		piece("stone", 0, 0.059, 0.05, 0.97, 0.118, 0.67),
-		piece("stone", 0, 0.377, -0.245, 0.84, 0.65, 0.15),
-		...[-0.34, 0.34].map((x) =>
-			piece("carved", x, 0.308, -0.04, 0.17, 0.49, 0.39),
+		piece("stone", 0, 0.049, 0.05, 0.97, 0.098, 0.67),
+		...[-1, 0, 1].map((i) =>
+			piece("carved", i * 0.323, 0.102, 0.267, 0.317, 0.044, 0.23),
 		),
-		piece("carved", 0, 0.57, -0.075, 0.94, 0.13, 0.49),
-		piece("oak", 0, 0.666, -0.071, 0.99, 0.065, 0.52),
+		piece("stone", 0, 0.377, -0.235, 0.84, 0.646, 0.15),
+		...[-1, 1].flatMap((side) => [
+			piece("stone", side * 0.345, 0.302, -0.038, 0.157, 0.45, 0.363),
+			...[0, 1, 2, 3].map((i) =>
+				piece(
+					i % 2 === 0 ? "stone" : "carved",
+					side * 0.345,
+					0.156 + i * 0.101,
+					-0.039,
+					i % 2 === 0 ? 0.185 : 0.169,
+					0.097,
+					0.39,
+				),
+			),
+			piece("carved", side * 0.345, 0.127, -0.041, 0.216, 0.061, 0.44),
+			piece("carved", side * 0.345, 0.498, -0.041, 0.211, 0.048, 0.42),
+			piece("iron", side * 0.178, 0.192, 0.225, 0.018, 0.129, 0.025),
+			piece("brass", side * 0.178, 0.264, 0.225, 0.032, 0.023, 0.032, "drum"),
+		]),
+		piece("stone", 0, 0.565, -0.066, 0.935, 0.112, 0.467),
+		...[-2, -1, 0, 1, 2].map((i) =>
+			piece("carved", i * 0.185, 0.567, 0.156, 0.181, 0.119, 0.052),
+		),
+		piece("wood", 0, 0.631, -0.053, 0.954, 0.041, 0.472),
+		piece("oak", 0, 0.666, -0.046, 0.99, 0.065, 0.52),
 		piece("iron", 0, 0.144, 0.054, 0.49, 0.048, 0.3),
 		...[-0.13, 0, 0.13].map((x) =>
-			piece("wood", x, 0.173, 0.065, 0.09, 0.072, 0.31),
+			piece(
+				"wood",
+				x,
+				0.18,
+				0.069,
+				0.079,
+				0.297,
+				0.079,
+				"drum",
+				0,
+				Math.PI / 2,
+			),
 		),
 	],
 	"spell-lectern": [
@@ -849,6 +966,25 @@ export function mountStudioFurniture(
 	);
 	contact.name = "studio-furniture-contact";
 	scene.add(contact);
+	const rugCount = staticItems.filter(({ kind }) => kind === "rug").length;
+	const rugs = rugCount
+		? new THREE.InstancedMesh(
+				new THREE.PlaneGeometry(0.5, 1).rotateX(-Math.PI / 2),
+				new THREE.MeshStandardMaterial({
+					map: createStudioRunnerTexture(),
+					alphaTest: 0.45,
+					roughness: 1,
+				}),
+				rugCount,
+			)
+		: undefined;
+	if (rugs) {
+		rugs.name = "studio-woven-rugs";
+		rugs.receiveShadow = true;
+		rugs.raycast = () => {};
+		scene.add(rugs);
+	}
+	let rugIndex = 0;
 	const batches = new Map<string, FurnitureBatch>();
 	const chests: Chest[] = [];
 	const movingLids = new Map<
@@ -906,15 +1042,27 @@ export function mountStudioFurniture(
 		anchor.scale.setScalar(item.size * worldScale);
 		anchor.updateMatrix();
 		const footprint = item.size * worldScale;
-		part.position.copy(anchor.position).setY(0.017);
+		part.position.copy(anchor.position).setY(0.022);
 		part.rotation.set(0, anchor.rotation.y, 0);
 		part.scale.set(
-			footprint * (item.kind === "sarcophagus" ? 0.85 : 1.28),
+			footprint *
+				(item.kind === "rug"
+					? 0.66
+					: item.kind === "sarcophagus"
+						? 0.85
+						: 1.28),
 			1,
 			footprint * (item.kind === "sarcophagus" ? 1.34 : 1.02),
 		);
 		part.updateMatrix();
 		contact.setMatrixAt(index, part.matrix);
+		if (item.kind === "rug" && rugs) {
+			part.position.y = 0.024;
+			part.scale.setScalar(footprint);
+			part.updateMatrix();
+			rugs.setMatrixAt(rugIndex++, part.matrix);
+			continue;
+		}
 		part.rotation.y = 0;
 		for (const shape of models[item.kind]) addPart(shape, false);
 		if (item.kind === "chest") {
@@ -1006,6 +1154,11 @@ export function mountStudioFurniture(
 			return movingLids.size > 0;
 		},
 		dispose() {
+			rugs?.removeFromParent();
+			rugs?.material.map?.dispose();
+			rugs?.material.dispose();
+			rugs?.geometry.dispose();
+			rugs?.dispose();
 			contact.removeFromParent();
 			contact.geometry.dispose();
 			contact.material.map?.dispose();

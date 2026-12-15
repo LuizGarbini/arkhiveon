@@ -226,3 +226,32 @@ it("mantém as velas do altar independentes da luz contínua e limpa o reflexo a
 	expect(context.fill).toHaveBeenCalledTimes(3);
 	lightMap.dispose();
 });
+
+it.each(["table", "dining"] as const)(
+	"recorta a luz de %s na porta e só repinta ao abrir",
+	(kind) => {
+		const { lightMap, path, context } = setup();
+		const candles = mountStudioHearths(
+			new THREE.Scene(),
+			[{ kind, point: { x: 100, y: 100 }, size: 40, angle: 0 }],
+			bounds,
+			project,
+			1,
+			{ mount: () => undefined, dispose: vi.fn() },
+			lightMap,
+		);
+		if (!candles) throw new Error("Mesa sem vela");
+		candles.updateWalls([door]);
+		lightMap.paint();
+		expect(Math.max(...path)).toBeCloseTo(door.x1);
+		candles.tick(0.3);
+		lightMap.paint();
+		expect(context.fill).toHaveBeenCalledOnce();
+		candles.updateWalls([{ ...door, isOpen: true }]);
+		lightMap.paint();
+		expect(Math.max(...path)).toBeGreaterThan(door.x1);
+		expect(context.fill).toHaveBeenCalledTimes(2);
+		candles.dispose();
+		lightMap.dispose();
+	},
+);

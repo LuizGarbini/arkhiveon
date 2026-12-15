@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { studioInteriorGrain } from "./studio-interior-textures";
+import { studioTimberPanel } from "./studio-interior-textures";
 import type { StudioCutawayWall } from "./studio-wall-cutaway";
 
 type WallSpan = Pick<StudioCutawayWall, "center" | "angle"> & {
@@ -22,9 +22,8 @@ export function createStudioTimberWalls(
 	wallHeight: number,
 	wallDepth: number,
 ) {
-	const plasterGrain = studioInteriorGrain("stone");
+	const plasterGrain = studioTimberPanel();
 	const lime = new THREE.MeshStandardMaterial({
-		color: "hsl(40, 26%, 67%)",
 		map: plasterGrain,
 		bumpMap: plasterGrain,
 		bumpScale: 0.018,
@@ -48,9 +47,10 @@ export function createStudioTimberWalls(
 
 	return {
 		add(wall: WallSpan): StudioCutawayWall {
-			const panelIndex = wallCount++;
+			const panelIndex = wallCount;
 			const beamStart = beamCount;
 			const bayCount = Math.min(18, Math.ceil(wall.length / (unit * 2.2)));
+			wallCount += bayCount;
 			const bayWidth = wall.length / bayCount;
 			const beamWidth = Math.min(unit * 0.139, bayWidth * 0.23);
 			const depth = wallDepth * 1.22;
@@ -80,13 +80,21 @@ export function createStudioTimberWalls(
 					angle: 0,
 				});
 			}
+			const rail = wallHeight * 0.296;
+			parts.push({
+				x: 0,
+				y: rail,
+				width: wall.length,
+				height: beamWidth * 0.53,
+				angle: 0,
+			});
 			if (bayWidth >= unit * 1.3) {
 				for (let bay = 0; bay < bayCount; bay++) {
 					const braceWidth = bayWidth - beamWidth * 0.72;
-					const braceHeight = wallHeight * 0.75;
+					const braceHeight = wallHeight - rail - beamWidth * 1.2;
 					parts.push({
 						x: (bay + 0.5) * bayWidth - wall.length / 2,
-						y: wallHeight / 2,
+						y: (rail + wallHeight - beamWidth * 0.48) / 2,
 						width: Math.hypot(braceWidth, braceHeight),
 						height: beamWidth * 0.74,
 						angle: Math.atan2(braceHeight, braceWidth) * (bay % 2 ? -1 : 1),
@@ -105,17 +113,21 @@ export function createStudioTimberWalls(
 					wallMatrix.makeRotationY(wall.angle).setPosition(wall.center);
 					heightScale.makeScale(1, factor, 1);
 					transform.rotation.set(0, 0, 0);
-					transform.position.set(0, wallHeight / 2, 0);
-					transform.scale.set(
-						wall.length + unit * 0.009,
-						wallHeight,
-						wallDepth,
-					);
-					transform.updateMatrix();
-					local
-						.multiplyMatrices(wallMatrix, heightScale)
-						.multiply(transform.matrix);
-					infill.setMatrixAt(panelIndex, local);
+					// O frechal cobre o topo do painel, inclusive com as paredes baixas.
+					transform.scale.set(bayWidth, wallHeight - beamWidth, wallDepth);
+					// Cada vão mantém a escala da textura mesmo em paredes longas.
+					for (let i = 0; i < bayCount; i++) {
+						transform.position.set(
+							(i + 0.5) * bayWidth - wall.length / 2,
+							wallHeight / 2,
+							0,
+						);
+						transform.updateMatrix();
+						local
+							.multiplyMatrices(wallMatrix, heightScale)
+							.multiply(transform.matrix);
+						infill.setMatrixAt(panelIndex + i, local);
+					}
 					for (const [index, part] of parts.entries()) {
 						transform.position.set(part.x, part.y, 0);
 						transform.rotation.z = part.angle;

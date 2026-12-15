@@ -202,7 +202,7 @@ function EditorMapPreview({
 			</DialogTrigger>
 			<DialogContent
 				closeButtonSize="icon-touch"
-				className="max-h-[calc(100dvh-1.5rem)] w-[min(72rem,calc(100%-1.5rem))] max-w-none gap-4 overflow-y-auto p-4 sm:max-w-none sm:p-6"
+				className="h-[min(58rem,calc(100dvh-1.5rem))] w-[min(72rem,calc(100%-1.5rem))] max-w-none grid-rows-[auto_minmax(0,1fr)] gap-4 overflow-y-auto p-4 sm:max-w-none sm:p-6 [@media(max-height:30rem)]:gap-2 [@media(max-height:30rem)]:p-3"
 			>
 				<div className="min-w-0 pr-12">
 					<DialogTitle className="font-display text-2xl">Prévia 3D</DialogTitle>
@@ -220,7 +220,7 @@ function EditorMapPreview({
 					<StudioGeneratedMapPreview
 						map={map}
 						cameraScope={map.id}
-						canvasClassName="h-[clamp(12rem,calc(100dvh-13rem),46rem)]"
+						fillDialog
 						onReturnToPlan={() => setOpen(false)}
 						onSaveInitialOpenings={(openings) => {
 							onSaveInitialOpenings(openings);

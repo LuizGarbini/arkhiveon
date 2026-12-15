@@ -26,14 +26,14 @@ export default function StudioGeneratedMapPreview({
 	cameraScope,
 	onReturnToPlan,
 	onSaveInitialOpenings,
-	canvasClassName,
+	fillDialog,
 }: {
 	map: StudioMap;
 	ambientLight?: LightLevel;
 	cameraScope: string;
 	onReturnToPlan: () => void;
 	onSaveInitialOpenings?: (openings: StudioInitialOpenings) => void;
-	canvasClassName?: string;
+	fillDialog?: boolean;
 }) {
 	const camera = useRef<StudioCameraControls>(null);
 	const [topView, setTopView] = useState(false);
@@ -153,12 +153,19 @@ export default function StudioGeneratedMapPreview({
 	}
 
 	return (
-		<div className="relative w-full min-w-0 space-y-2">
+		<div
+			className={cn(
+				"@container relative grid w-full min-w-0 gap-2",
+				fillDialog && "grid-rows-[minmax(10rem,1fr)_auto]",
+			)}
+		>
 			<StudioTable3D
 				cameraScope={cameraScope}
 				cameraRef={camera}
 				cameraMode={topView ? "tactical" : "orbit"}
-				className={cn("h-[clamp(15rem,45dvh,26rem)] w-full", canvasClassName)}
+				className={
+					fillDialog ? "h-full w-full" : "h-[clamp(15rem,45dvh,26rem)] w-full"
+				}
 				scene={scene}
 				cue={null}
 				selected=""
@@ -171,7 +178,7 @@ export default function StudioGeneratedMapPreview({
 				showCameraControls
 				onReturnToPlan={onReturnToPlan}
 			/>
-			<div className="flex flex-wrap justify-end gap-2">
+			<div className="grid grid-cols-2 gap-2 @xl:flex @xl:flex-wrap @xl:justify-end @max-xl:[&>button]:whitespace-normal @max-xl:[&>button]:px-1 @max-xl:[&>button]:leading-tight">
 				<Button
 					type="button"
 					size="touch"

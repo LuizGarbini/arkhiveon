@@ -5,8 +5,10 @@ export function mountStudioForgeEmbers(
 	mouth: THREE.Group,
 	size: number,
 	seed: number,
+	fixture: "forge" | "hearth" = "forge",
 ) {
 	const random = harborRandom(seed);
+	const hearth = fixture === "hearth";
 	const positions: number[] = [];
 	const particles: number[] = [];
 	for (const { kind, count, spread, depth, y, z } of [
@@ -14,13 +16,16 @@ export function mountStudioForgeEmbers(
 		{ kind: 1, count: 12, spread: 0.2, depth: 0.08, y: 0.04, z: 0 },
 		{ kind: 2, count: 7, spread: 0.095, depth: 0.055, y: 0.59, z: -0.36 },
 	]) {
+		// No fogão fechado a fumaça sobe pela chaminé. Só as brasas e as
+		// fagulhas baixas ficam visíveis sob a verga.
+		if (hearth && kind === 2) continue;
 		for (let i = 0; i < count; i++) {
 			const angle = random() * 2 * Math.PI;
 			const radius = Math.sqrt(random());
 			positions.push(
 				Math.cos(angle) * radius * spread,
 				y + random() * 0.018,
-				z + Math.sin(angle) * radius * depth,
+				z + Math.sin(angle) * radius * depth + (hearth ? 0.048 : 0),
 			);
 			particles.push(kind, random(), random(), random());
 		}
@@ -102,7 +107,9 @@ export function mountStudioForgeEmbers(
 		`,
 	});
 	const cloud = new THREE.Points(geometry, material);
-	cloud.name = "Brasas, fagulhas e fumaça da forja";
+	cloud.name = hearth
+		? "Brasas e fagulhas da lareira"
+		: "Brasas, fagulhas e fumaça da forja";
 	// The hearth uses its light radius to cull the whole effect together.
 	cloud.frustumCulled = false;
 	const drawingSize = new THREE.Vector2();

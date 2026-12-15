@@ -57,11 +57,25 @@ export const ROOM_FURNISHINGS = {
 	},
 	innHall: {
 		label: "Salão de estalagem",
-		assets: ["hearth", "table", "table", "workbench", "table"],
+		assets: [
+			"hearth",
+			"table",
+			"dining",
+			"workbench",
+			"table",
+			"table",
+			"barrels",
+			"bookcase",
+			"barrels",
+			"dining",
+			"table",
+			"table",
+			"table",
+		],
 	},
 	innBedroom: {
 		label: "Quarto de hóspedes",
-		assets: ["bed", "chest"],
+		assets: ["bed", "chest", "bookcase"],
 	},
 	innPantry: {
 		label: "Despensa",
@@ -381,6 +395,40 @@ export function nameStudioRoom(
 	return { ...map, roomLabels };
 }
 
+const hallSeats = [
+	[0.25, 0.42],
+	[0.75, 0.58],
+	[0.75, 0.25],
+	[0.25, 0.75],
+	[0.25, 0.18],
+	[0.75, 0.8],
+	[0.25, 0.58],
+	[0.75, 0.42],
+] as const;
+
+function hallObjectLimit(cells: number) {
+	if (cells >= 275) return 13;
+	if (cells >= 200) return 11;
+	if (cells >= 92) return 9;
+	return 5;
+}
+
+function hallObjectSize(kind: AssetId) {
+	if (kind === "hearth") return 2.6;
+	if (kind === "dining") return 2.35;
+	return 1.95;
+}
+
+/** A distância orienta a escolha das mesas. Toda posição ainda precisa
+ * passar pela verificação de área livre e de acesso às portas. */
+function hallDistance(room: Room, cell: Cell, index: number) {
+	const [across, along] = hallSeats[index % hallSeats.length];
+	return Math.hypot(
+		cell.col - room.left - (room.right - room.left) * across,
+		cell.row - room.top - (room.bottom - room.top) * along,
+	);
+}
+
 export function furnishStudioRoom(
 	map: StudioMap,
 	room: Room,
@@ -433,6 +481,12 @@ export function furnishStudioRoom(
 		y: y / map.height,
 	});
 
+	const furnishingLimit =
+		theme === "innHall" ? hallObjectLimit(room.cells.length) : Infinity;
+	const broadHall = theme === "innHall" && spacious && furnishingLimit > 5;
+	const hearthScore = ({ cell }: (typeof edges)[number]) =>
+		cell.row + Math.abs(cell.col - (room.right + room.left) / 2);
+	let seat = 0;
 	const sanctum = theme === "cryptSanctum";
 	const entrance = sanctum ? sanctumEntrance(map, room) : undefined;
 	function altarPositionScore({ cell, side }: (typeof edges)[number]) {
@@ -455,12 +509,14 @@ export function furnishStudioRoom(
 				? `${slotId}-replacement`
 				: slotId;
 		if (!anchor || propsById.has(id)) continue;
-		if (index >= 2 && !spacious) break;
+		if (index >= furnishingLimit || (index >= 2 && !spacious)) break;
 		const asset = ASSETS.find(({ id: candidate }) => candidate === kind);
 		if (!asset) continue;
+		const standardSize =
+			room.cells.length < 16 ? 1.2 : index === 0 ? 1.8 : 1.55;
 		const size = Math.min(
 			asset.size,
-			room.cells.length < 16 ? 1.2 : index === 0 ? 1.8 : 1.55,
+			broadHall ? hallObjectSize(kind) : standardSize,
 		);
 		const freestanding =
 			kind === "table" || kind === "anvil" || kind === "dining";
@@ -487,17 +543,22 @@ export function furnishStudioRoom(
 					.map((cell) => ({
 						cell,
 						side: Math.floor(random() * directions.length),
-						order: random(),
+						order:
+							random() +
+							(broadHall ? hallDistance(room, cell, seat) * 0.95 : 0),
 					}))
 					.sort((first, second) => first.order - second.order)
-			: altar
-				? [...edges].sort((a, b) => altarEdgeScore(a) - altarEdgeScore(b))
-				: sanctum && kind === "altar" && entrance
-					? [...edges].sort(
-							(a, b) => altarPositionScore(a) - altarPositionScore(b),
-						)
-					: edges;
+			: broadHall && kind === "hearth"
+				? [...edges].sort((a, b) => hearthScore(a) - hearthScore(b))
+				: altar
+					? [...edges].sort((a, b) => altarEdgeScore(a) - altarEdgeScore(b))
+					: sanctum && kind === "altar" && entrance
+						? [...edges].sort(
+								(a, b) => altarPositionScore(a) - altarPositionScore(b),
+							)
+						: edges;
 
+		if (freestanding) seat++;
 		for (const { cell, side } of candidates) {
 			const direction = directions[side];
 			const offset = freestanding ? 0 : Math.max(0, size / 2 - 0.48);
@@ -560,15 +621,20 @@ export function furnishStudioRoom(
 					asset === "altar" && room.inside.has(keyOf(tileAt(point, map))),
 			)
 		: undefined;
+	const lampCount = broadHall
+		? Math.min(8, Math.ceil(room.cells.length / 48))
+		: spacious
+			? 2
+			: 1;
 	let firstLamp: (typeof lightCandidates)[number] | undefined;
-	for (let index = 0; index < (spacious ? 2 : 1); index++) {
+	for (let index = 0; index < lampCount; index++) {
 		const id = `${prefix}-light-${index}`;
 		if (map.effects.some((effect) => effect.id === id)) break;
 		let best: (typeof lightCandidates)[number] | undefined;
 		let bestScore = -Infinity;
 		for (const candidate of lightCandidates) {
 			const { position, side, cell } = candidate;
-			if (side === firstLamp?.side) continue;
+			if (index < 2 && side === firstLamp?.side) continue;
 			if (
 				lamps.some(
 					(lamp) =>
@@ -581,17 +647,25 @@ export function furnishStudioRoom(
 				continue;
 			const distance = ({ x, y }: FloorPoint) =>
 				Math.hypot(x - position.x, y - position.y);
-			const score =
-				((firstLamp || !spacious) && focalAltar
-					? -distance({
-							x: focalAltar.point.x * map.width,
-							y: focalAltar.point.y * map.height,
-						})
-					: firstLamp
-						? distance(firstLamp.position) +
-							((side + 2) % 4 === firstLamp.side ? 1 : 0)
-						: -Math.min(...reference.map(distance))) -
-				(occupied.has(keyOf(cell)) ? 0.75 : 0);
+			let score: number;
+			if (index >= 2) {
+				// Preencha o trecho menos iluminado entre as arandelas já colocadas.
+				score = Math.min(
+					...lamps.map((lamp) =>
+						distance({ x: lamp.x * map.width, y: lamp.y * map.height }),
+					),
+				);
+			} else if ((firstLamp || !spacious) && focalAltar) {
+				score = -distance({
+					x: focalAltar.point.x * map.width,
+					y: focalAltar.point.y * map.height,
+				});
+			} else if (firstLamp) {
+				score =
+					distance(firstLamp.position) +
+					((side + 2) % 4 === firstLamp.side ? 1 : 0);
+			} else score = -Math.min(...reference.map(distance));
+			if (occupied.has(keyOf(cell))) score -= 0.75;
 			if (score > bestScore) {
 				best = candidate;
 				bestScore = score;

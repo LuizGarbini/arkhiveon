@@ -1,5 +1,11 @@
 import { expect, it } from "vitest";
 import { wallBlocksRay } from "@/lib/vtt/line-of-sight";
+import { projectStudioFurniture } from "@/lib/vtt/studio-furniture";
+import {
+	studioFurnitureBlocksStep,
+	studioFurnitureObstacles,
+	studioFurnitureOccupiesSquare,
+} from "@/lib/vtt/studio-furniture-obstacles";
 import {
 	exportableLanterns,
 	studioMapLights,
@@ -96,3 +102,63 @@ it("conecta o salão e cada cômodo, com móveis 3D e arandelas publicáveis par
 		}
 	}
 });
+
+it.each(DUNGEON_ROOM_COUNTS)(
+	"deixa as %i portas acessíveis a um token de uma casa mesmo com os móveis",
+	(count) => {
+		for (let seed = 0; seed < 30; seed++) {
+			const map = createDungeonDraft("inn", count, seed);
+			const furniture = projectStudioFurniture(
+				studioFurnitureItems(map),
+				map.width,
+				map.height,
+			);
+			const obstacles = studioFurnitureObstacles(furniture);
+			const start = tileAt(map.token, map);
+			const queue = [start];
+			const seen = new Set([`${start.col},${start.row}`]);
+			const context = `Estalagem de ${count} salas, semente ${seed}`;
+			for (const { col, row } of queue) {
+				for (const [x, y] of [
+					[col - 1, row],
+					[col + 1, row],
+					[col, row - 1],
+					[col, row + 1],
+				]) {
+					const key = `${x},${y}`;
+					const tile = map.tiles[key];
+					if (seen.has(key) || (tile !== "wood" && tile !== "door")) continue;
+					if (
+						studioFurnitureBlocksStep(
+							obstacles,
+							{ x: col + 0.5, y: row + 0.5 },
+							{ x: x + 0.5, y: y + 0.5 },
+							0.5,
+						)
+					)
+						continue;
+					seen.add(key);
+					queue.push({ col: x, row: y });
+				}
+			}
+			expect(
+				queue.filter(({ col, row }) => map.tiles[`${col},${row}`] === "door"),
+				context,
+			).toHaveLength(count);
+			expect(map.ambiencePreset).toBe("hearth");
+			const runner = furniture.find(({ kind }) => kind === "rug");
+			if (!runner) throw new Error("Entrada sem tapete");
+			expect(
+				studioFurnitureOccupiesSquare(obstacles, runner.point, 1.05),
+				context,
+			).toBe(false);
+			expect(
+				furniture.map(({ kind }) => kind),
+				context,
+			).toEqual(expect.arrayContaining(["dining", "table", "bookcase"]));
+			const hearth = furniture.find(({ kind }) => kind === "hearth");
+			expect(hearth?.angle, context).toBe(0);
+			expect(hearth?.point.y, context).toBeLessThan(4);
+		}
+	},
+);

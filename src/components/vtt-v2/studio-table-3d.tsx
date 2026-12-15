@@ -371,7 +371,7 @@ function mountBoard(
 	}
 	const carvedMasonry = table.cryptFloor?.cells.some(({ wood }) => !wood);
 	const lightMap =
-		!table.theme && carvedMasonry
+		!table.theme && table.cryptFloor?.cells.length
 			? createStudioLightMap(table, project, table.cell)
 			: undefined;
 	const wallStyle = carvedMasonry

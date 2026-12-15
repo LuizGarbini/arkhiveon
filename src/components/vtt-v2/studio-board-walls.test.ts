@@ -393,8 +393,8 @@ it("mantém o reboco e as vigas alinhados durante o recorte e usa verga reta na 
 	)
 		throw Error("Parede em enxaimel ausente.");
 	expect(scene.getObjectByName("studio-masonry")).toBeUndefined();
-	expect(plaster.count).toBe(1);
-	expect(timber.count).toBe(7);
+	expect(plaster.count).toBe(2);
+	expect(timber.count).toBe(8);
 	expect(timber.castShadow).toBe(true);
 	expect(plaster.receiveShadow).toBe(true);
 
@@ -405,10 +405,28 @@ it("mantém o reboco e as vigas alinhados durante o recorte e usa verga reta na 
 	const panel = mounted.cutawayWalls[0];
 	panel.applyHeight(0.22);
 	plaster.getMatrixAt(0, matrix);
-	expect(ground.set(0, -0.5, 0).applyMatrix4(matrix).y).toBeCloseTo(0);
-	expect(top.set(0, 0.5, 0).applyMatrix4(matrix).y).toBeCloseTo(
+	expect(ground.set(0, -0.5, 0).applyMatrix4(matrix).y).toBeGreaterThan(0);
+	expect(top.set(0, 0.5, 0).applyMatrix4(matrix).y).toBeLessThan(
 		panel.height * 0.22,
 	);
+	const sills = scene.getObjectByName("studio-timber-sills");
+	const threshold = scene.getObjectByName("studio-door-sill");
+	if (
+		!(sills instanceof THREE.InstancedMesh) ||
+		!(threshold instanceof THREE.Mesh)
+	)
+		throw new Error("Base de parede ou porta ausente");
+	sills.getMatrixAt(0, matrix);
+	const base = new THREE.Box3(
+		new THREE.Vector3(-0.5, -0.5, -0.5),
+		new THREE.Vector3(0.5, 0.5, 0.5),
+	).applyMatrix4(matrix);
+	expect(base.min.y).toBeCloseTo(0);
+	expect(base.max.y).toBeLessThan(0.022);
+	expect(base.min.z).toBeCloseTo(2.5);
+	expect(base.max.z).toBeCloseTo(3.5);
+	expect(threshold.scale.z).toBeCloseTo(1);
+	expect(sills.receiveShadow).toBe(true);
 	for (let index = 0; index < timber.count; index++) {
 		timber.getMatrixAt(index, matrix);
 		timberBounds.union(

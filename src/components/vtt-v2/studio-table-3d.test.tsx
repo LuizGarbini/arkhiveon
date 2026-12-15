@@ -1255,6 +1255,43 @@ it("enquadra a região toda em tela vertical e volta ao mapa completo", () => {
 	expect(camera.pointOnScreen({ x: 0, y: 320 })).toBe(true);
 });
 
+it("aplica a luz compartilhada também às plantas feitas só de madeira", () => {
+	vi.mocked(HTMLCanvasElement.prototype.getContext).mockImplementation(
+		function (this: HTMLCanvasElement) {
+			// O mapa de iluminação tem 16 amostras por casa nesta planta.
+			if (this.width !== 192 || this.height !== 128) return null;
+			return {
+				createRadialGradient: vi.fn(),
+				setTransform: vi.fn(),
+				fillRect: vi.fn(),
+			} as unknown as ReturnType<HTMLCanvasElement["getContext"]>;
+		},
+	);
+	render(
+		<StudioTable3D
+			scene={{
+				...scene,
+				cryptFloor: {
+					columns: 12,
+					rows: 8,
+					cells: [{ col: 1, row: 2, wood: true, variant: 0.5, shaded: false }],
+				},
+			}}
+			cue={null}
+			selected=""
+		/>,
+	);
+	act(() => graphics.frame?.(performance.now()));
+	const boards = graphics.scene?.getObjectByName("studio-timber-floor");
+	if (
+		!(boards instanceof Mesh && boards.material instanceof MeshStandardMaterial)
+	)
+		throw new Error("Assoalho ausente");
+	expect(boards.material.customProgramCacheKey()).toContain(
+		"studio-light-surface",
+	);
+});
+
 it("monta as paredes de madeira e reboco na mesa da campanha com assoalho publicado", () => {
 	render(
 		<StudioTable3D

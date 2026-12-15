@@ -141,7 +141,7 @@ function pattern(x: number, y: number) {
 	return indigo;
 }
 
-function weave(image: ImageData) {
+function weave(data: Uint8ClampedArray, dyes = inks) {
 	const random = harborRandom(7463);
 	// O desenho é simétrico. Os fios, a franja e o desgaste são únicos.
 	const quarter = new Uint8Array((width * height) / 4);
@@ -151,7 +151,6 @@ function weave(image: ImageData) {
 		}
 	}
 
-	const { data } = image;
 	// Interpolação entre manchas largas, independente da direção das fibras.
 	const patchSize = 42;
 	const stride = Math.ceil(width / patchSize) + 1;
@@ -191,7 +190,7 @@ function weave(image: ImageData) {
 			const wear = a * (1 - overlap) + b * overlap;
 			const shade =
 				weft * warp[col] * stitch * (0.8 + random() * 0.4 + wear * 0.42);
-			const dye = inks[ink];
+			const dye = dyes[ink];
 			const i = (row * width + col) * 4;
 			data[i] = dye[0] * shade;
 			data[i + 1] = dye[1] * shade;
@@ -212,7 +211,7 @@ export function createTavernRugTexture(): THREE.CanvasTexture {
 	if (context) {
 		if (!woven) {
 			woven = context.createImageData(width, height);
-			weave(woven);
+			weave(woven.data);
 		}
 		context.putImageData(woven, 0, 0);
 	}
@@ -220,4 +219,30 @@ export function createTavernRugTexture(): THREE.CanvasTexture {
 	texture.colorSpace = THREE.SRGBColorSpace;
 	texture.anisotropy = 4;
 	return texture;
+}
+
+let runner: Uint8Array | undefined;
+
+export function createStudioRunnerTexture() {
+	if (!runner) {
+		const data = new Uint8ClampedArray(width * height * 4);
+		// O mesmo tear da Lanterna Baixa com lã tingida de vinho e fios de ouro.
+		weave(data, [
+			[34, 16, 28],
+			[76, 22, 40],
+			[119, 34, 49],
+			[151, 57, 55],
+			[198, 116, 75],
+			...inks.slice(5),
+		]);
+		runner = new Uint8Array(data.buffer);
+	}
+	const map = new THREE.DataTexture(runner, width, height);
+	map.colorSpace = THREE.SRGBColorSpace;
+	map.generateMipmaps = true;
+	map.magFilter = THREE.LinearFilter;
+	map.minFilter = THREE.LinearMipmapLinearFilter;
+	map.anisotropy = 4;
+	map.needsUpdate = true;
+	return map;
 }

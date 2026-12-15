@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { expect, it, vi } from "vitest";
 import type { VTTWall } from "@/lib/vtt/walls";
+import { mountStudioFurniture } from "./studio-furniture";
 import { mountStudioHearths } from "./studio-hearths";
 
 it("ancora a chama na boca da lareira, atualiza o brilho e recorta a porta", () => {
@@ -40,6 +41,19 @@ it("ancora a chama na boca da lareira, atualiza o brilho e recorta a porta", () 
 		!(cloud.material instanceof THREE.ShaderMaterial)
 	)
 		throw new Error("Partículas da forja ausentes.");
+	const coals = scene.getObjectByName("Brasas e fagulhas da lareira");
+	if (
+		!(
+			coals instanceof THREE.Points &&
+			coals.material instanceof THREE.ShaderMaterial
+		)
+	)
+		throw Error("Lareira sem brasas");
+	const fire = coals.geometry.getAttribute("particle");
+	expect(fire.count).toBe(39);
+	expect(
+		new Set(Array.from({ length: fire.count }, (_, i) => fire.getX(i))),
+	).toEqual(new Set([0, 1]));
 	const sources = cloud.geometry.getAttribute("particle");
 	expect(sources.count).toBe(46);
 	expect(
@@ -85,6 +99,7 @@ it("ancora a chama na boca da lareira, atualiza o brilho e recorta a porta", () 
 	expect(cloud.material.uniforms.time.value).toBe(1);
 	hearths.setReducedMotion(true);
 	expect(cloud.material.uniforms.motion.value).toBe(0);
+	expect(coals.material.uniforms.motion.value).toBe(0);
 	expect(pool.geometry).toBe(clippedGeometry);
 
 	hearths.updateWalls([{ ...door, isOpen: true }]);
@@ -110,6 +125,7 @@ it("ancora a chama na boca da lareira, atualiza o brilho e recorta a porta", () 
 	hearths.tick(2);
 	expect(update).not.toHaveBeenCalled();
 	expect(cloud.visible).toBe(false);
+	expect(coals.visible).toBe(false);
 	expect(cloud.material.uniforms.time.value).toBe(1);
 	aim(13);
 	expect(hearths.animating).toBe(true);
@@ -168,3 +184,55 @@ it.each([
 		expect(scene.children).toHaveLength(0);
 	},
 );
+
+it("alinha o pavio da mesa redonda à cera e ao reflexo mesmo com rotação e escala", () => {
+	const scene = new THREE.Scene();
+	const mount = vi.fn((_wick: THREE.Group, _height: number) => ({
+		update: () => ({ heat: 0.5, drift: 0, stretch: 0 }),
+		dispose: vi.fn(),
+	}));
+	const items = [
+		{
+			kind: "table" as const,
+			point: { x: 400, y: 600 },
+			size: 200,
+			angle: 123,
+		},
+	];
+	const project = ({ x, y }: { x: number; y: number }) =>
+		new THREE.Vector3(x / 100, 0, y / 100);
+	const furniture = mountStudioFurniture(scene, items, project, 0.01);
+	const hearths = mountStudioHearths(
+		scene,
+		items,
+		{ width: 1200, top: 0, bottom: 1200 },
+		project,
+		0.01,
+		{ mount, dispose: vi.fn() },
+	);
+	const pool = scene.getObjectByName("Luz das velas");
+	if (!hearths || !(pool instanceof THREE.Mesh))
+		throw new Error("Mesa sem vela");
+	expect(mount).toHaveBeenCalledOnce();
+	const [wick, height] = mount.mock.calls[0];
+	const tip = wick.getWorldPosition(new THREE.Vector3());
+	const ray = new THREE.Raycaster(
+		new THREE.Vector3(tip.x, 2, tip.z),
+		new THREE.Vector3(0, -1, 0),
+	);
+	const solids = scene.children.filter((mesh) => mesh.castShadow);
+	expect(ray.intersectObjects(solids)[0].point.y).toBeCloseTo(tip.y, 5);
+	expect(tip.y).toBeCloseTo(1.22);
+	expect(height).toBeCloseTo(0.21);
+	const { center, brightness } = pool.material.uniforms;
+	expect(center.value.x).toBeCloseTo(tip.x);
+	expect(center.value.z).toBeCloseTo(tip.z);
+	expect(center.value.x).not.toBeCloseTo(4);
+	const initial = brightness.value;
+	hearths.tick(0.24);
+	expect(brightness.value).toBeGreaterThan(initial);
+	expect(brightness.value).toBeLessThan(0.34);
+	hearths.dispose();
+	furniture.dispose();
+	expect(scene.children).toHaveLength(0);
+});

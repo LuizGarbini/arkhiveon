@@ -72,10 +72,23 @@ export function createInnDraft(
 		props: [],
 		effects: [],
 		finish: { style: "harbor", seed },
+		ambiencePreset: "hearth",
 		grid: true,
 		layers: defaultLayers,
 		token: { x: (entrance + 0.5) / width, y: (bottom - 0.5) / height },
 	};
+	// Um tapete no caminho da porta ajuda a marcar a entrada sem ocupar a passagem.
+	map.props.push({
+		id: "inn-entry-rug",
+		asset: "rug",
+		name: "Tapete bordado",
+		point: { x: (entrance + 0.5) / width, y: (bottom - 2.5) / height },
+		size: 4.2,
+		angle: 0,
+		layer: "objects",
+		audience: "everyone",
+		visible: true,
+	});
 	map.roomLabels = [];
 	for (const [index, { preset, ...center }] of centers.entries()) {
 		const enclosed = findStudioRoom(map, center);
@@ -90,18 +103,6 @@ export function createInnDraft(
 		map.props.push(...furnishing.props);
 		map.effects.push(...furnishing.effects);
 	}
-	// Um tapete no caminho da porta ajuda a marcar a entrada sem ocupar a passagem.
-	map.props.unshift({
-		id: "inn-entry-rug",
-		asset: "rug",
-		name: "Tapete bordado",
-		point: { x: (entrance + 0.5) / width, y: (bottom - 2.5) / height },
-		size: 4.2,
-		angle: 0,
-		layer: "objects",
-		audience: "everyone",
-		visible: true,
-	});
 
 	return map;
 }

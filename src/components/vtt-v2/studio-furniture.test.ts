@@ -1,6 +1,7 @@
 import * as THREE from "three";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import type { StudioFurniture } from "@/lib/vtt/studio-furniture";
+import { studioFurnitureObstacles } from "@/lib/vtt/studio-furniture-obstacles";
 import { mountStudioArcaneCores } from "./studio-arcane-cores";
 import { ALTAR_CANDLES, mountStudioFurniture } from "./studio-furniture";
 
@@ -222,5 +223,128 @@ it("desenha as faixas de dois toldos curvos em um único lote", () => {
 	mesh.getColorAt(1, second);
 	expect(first.equals(second)).toBe(false);
 	mounted.dispose();
+	expect(scene.children).toHaveLength(0);
+});
+
+it("apoia a cama e os bancos no chão e mantém os móveis dentro das colisões da estalagem", () => {
+	for (const kind of ["bed", "table", "dining"] as const) {
+		const scene = new THREE.Scene();
+		const item = { kind, point: { x: 0, y: 0 }, size: 1, angle: 0 };
+		const [footprint] = studioFurnitureObstacles([item]);
+		const height = { bed: 0.56, table: 0.61, dining: 0.64 }[kind];
+		const model = mountStudioFurniture(
+			scene,
+			[item],
+			() => new THREE.Vector3(),
+			1,
+		);
+		const solid = scene.children.filter((mesh) => mesh.castShadow);
+		const bounds = new THREE.Box3();
+		for (const mesh of solid) bounds.expandByObject(mesh);
+		expect(bounds.min.y).toBeCloseTo(0);
+		expect(bounds.max.y).toBeCloseTo(height);
+		expect(Math.max(-bounds.min.x, bounds.max.x)).toBeLessThanOrEqual(
+			footprint.halfWidth + 0.0001,
+		);
+		expect(Math.max(-bounds.min.z, bounds.max.z)).toBeLessThanOrEqual(
+			footprint.halfDepth + 0.0001,
+		);
+
+		const topAt = (x: number, z: number) => {
+			const ray = new THREE.Raycaster(
+				new THREE.Vector3(x, 1, z),
+				new THREE.Vector3(0, -1, 0),
+			);
+			return ray.intersectObjects(solid)[0]?.point.y;
+		};
+		if (kind === "bed") {
+			expect(topAt(0, -0.45)).toBeGreaterThan(topAt(0, -0.287));
+			expect(topAt(0, -0.287)).toBeGreaterThan(topAt(0, 0.1));
+			expect(topAt(0, 0.279)).toBeGreaterThan(topAt(0, 0.1));
+		} else if (kind === "dining") {
+			for (const side of [-1, 1])
+				expect(topAt(0, side * 0.33)).toBeCloseTo(0.262);
+		} else {
+			for (const side of [-1, 1])
+				expect(topAt(side * 0.4, side * 0.065)).toBeCloseTo(0.274);
+		}
+		model.dispose();
+		expect(scene.children).toHaveLength(0);
+	}
+});
+
+it("agrupa as camas e mesas da estalagem em lotes compartilhados", () => {
+	const scene = new THREE.Scene();
+	const copies = 6;
+	const items = Array.from({ length: copies }, (_, index) =>
+		(["bed", "table"] as const).map((kind, x) => ({
+			kind,
+			point: { x, y: index },
+			size: 1,
+			angle: index * 90,
+		})),
+	).flat();
+	const model = mountStudioFurniture(
+		scene,
+		items,
+		({ x, y }) => new THREE.Vector3(x, 0, y),
+		1,
+	);
+	let triangles = 0;
+	for (const mesh of scene.children) {
+		if (!(mesh instanceof THREE.InstancedMesh))
+			throw new Error("Mobília sem instâncias");
+		const vertices =
+			mesh.geometry.index ?? mesh.geometry.getAttribute("position");
+		triangles += (vertices.count / 3) * mesh.count;
+	}
+	expect(scene.children.length).toBeLessThanOrEqual(8);
+	expect(triangles).toBeLessThanOrEqual(5200 * copies);
+	model.dispose();
+	expect(scene.children).toHaveLength(0);
+});
+
+it("compartilha a trama dos tapetes, segue a rotação e deixa o caminho livre", () => {
+	const scene = new THREE.Scene();
+	const items = [0, 90].map((angle, index) => ({
+		kind: "rug" as const,
+		size: 4,
+		angle,
+		point: { x: 2 + index * 5, y: 3 },
+	}));
+	const mounted = mountStudioFurniture(
+		scene,
+		items,
+		({ x, y }) => new THREE.Vector3(x, 0, y),
+		1,
+	);
+	const mesh = scene.getObjectByName("studio-woven-rugs");
+	if (
+		!(mesh instanceof THREE.InstancedMesh) ||
+		!(mesh.material instanceof THREE.MeshStandardMaterial)
+	)
+		throw Error("Tapetes ausentes");
+	expect(mesh.count).toBe(2);
+	expect(mesh.receiveShadow).toBe(true);
+	expect(mesh.castShadow).toBe(false);
+	expect(studioFurnitureObstacles(items)).toEqual([]);
+	const matrix = new THREE.Matrix4();
+	for (const index of [0, 1]) {
+		mesh.getMatrixAt(index, matrix);
+		const bounds = new THREE.Box3()
+			.setFromBufferAttribute(mesh.geometry.attributes.position)
+			.applyMatrix4(matrix);
+		const size = bounds.getSize(new THREE.Vector3());
+		expect(size.x).toBeCloseTo(index ? 4 : 2);
+		expect(size.z).toBeCloseTo(index ? 2 : 4);
+		expect(bounds.min.y).toBeGreaterThan(0.0204);
+	}
+	const texture = mesh.material.map;
+	if (!(texture instanceof THREE.DataTexture)) throw Error("Trama ausente");
+	expect(texture.colorSpace).toBe(THREE.SRGBColorSpace);
+	const dispose = vi.fn();
+	texture.addEventListener("dispose", dispose);
+	mounted.dispose();
+	expect(dispose).toHaveBeenCalledOnce();
 	expect(scene.children).toHaveLength(0);
 });

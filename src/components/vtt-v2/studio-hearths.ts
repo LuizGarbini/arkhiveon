@@ -2,7 +2,11 @@ import * as THREE from "three";
 import type { StudioFurniture } from "@/lib/vtt/studio-furniture";
 import type { VTTWall, WallPoint } from "@/lib/vtt/walls";
 import { mountStudioForgeEmbers } from "./studio-forge-embers";
-import { ALTAR_CANDLES, DINING_CANDLES } from "./studio-furniture";
+import {
+	ALTAR_CANDLES,
+	DINING_CANDLES,
+	TABLE_CANDLES,
+} from "./studio-furniture";
 import type { StudioLightMap } from "./studio-light-map";
 import {
 	clipStudioLightPool,
@@ -10,6 +14,17 @@ import {
 	type StudioLightBounds,
 } from "./studio-light-pool";
 import type { StudioTorchFire } from "./studio-torch-fire";
+
+function candlesFor(kind: StudioFurniture["kind"]) {
+	switch (kind) {
+		case "table":
+			return TABLE_CANDLES;
+		case "dining":
+			return DINING_CANDLES;
+		case "altar":
+			return ALTAR_CANDLES;
+	}
+}
 
 export function mountStudioHearths(
 	scene: THREE.Scene,
@@ -22,10 +37,7 @@ export function mountStudioHearths(
 ) {
 	const fixtures = furniture.filter(
 		({ kind }) =>
-			kind === "hearth" ||
-			kind === "blacksmith-forge" ||
-			kind === "dining" ||
-			kind === "altar",
+			kind === "hearth" || kind === "blacksmith-forge" || candlesFor(kind),
 	);
 	if (!fixtures.length) return null;
 	const root = new THREE.Group();
@@ -33,20 +45,17 @@ export function mountStudioHearths(
 	const warmth = new THREE.Color("hsl(24, 95%, 61%)");
 	const entries = fixtures.map(({ kind, point, size, angle }, index) => {
 		const forge = kind === "blacksmith-forge";
-		const candles =
-			kind === "altar"
-				? ALTAR_CANDLES
-				: kind === "dining"
-					? DINING_CANDLES
-					: null;
-		const floorBrightness = candles ? 0.34 : 0.72;
+		const candles = candlesFor(kind);
+		const single = candles?.length === 1;
+		const floorBrightness = single ? 0.26 : candles ? 0.34 : 0.72;
 		const direction = THREE.MathUtils.degToRad(-angle);
 		const forward = { x: Math.sin(direction), y: Math.cos(direction) };
-		const spill = candles ? 0 : size * 0.35;
+		// A vela da mesa redonda fica fora do centro, entre as canecas.
+		const spill = size * (single ? candles[0].z : candles ? 0 : 0.35);
 		const source = {
 			x: point.x + forward.x * spill,
 			y: point.y + forward.y * spill,
-			radius: size * (candles ? 1.35 : forge ? 2.85 : 2.4),
+			radius: size * (single ? 1.28 : candles ? 1.35 : forge ? 2.85 : 2.4),
 		};
 		const mouth = new THREE.Group();
 		const mouthOffset = candles ? 0 : size * 0.12;
@@ -80,9 +89,14 @@ export function mountStudioHearths(
 			mouth.add(wick);
 			return fire.mount(wick, height * worldSize, index * 19 + side * 11);
 		});
-		const embers = forge
-			? mountStudioForgeEmbers(mouth, worldSize, index + 31)
-			: null;
+		const embers = candles
+			? null
+			: mountStudioForgeEmbers(
+					mouth,
+					worldSize,
+					index + 31,
+					forge ? "forge" : "hearth",
+				);
 		const floor = createStudioLightPool(
 			project(source),
 			warmth,
@@ -100,7 +114,21 @@ export function mountStudioHearths(
 			project(source),
 			source.radius * scale,
 		);
-		return { source, floor, floorBrightness, tongues, effectBounds, embers };
+		// O tampo escuro absorve parte da luz. O mapa ilumina também o móvel.
+		const radiance = single
+			? 0.74
+			: kind === "dining"
+				? 0.82
+				: floorBrightness * 0.95;
+		return {
+			source,
+			floor,
+			floorBrightness,
+			radiance,
+			tongues,
+			effectBounds,
+			embers,
+		};
 	});
 	let visible = entries;
 
@@ -116,9 +144,8 @@ export function mountStudioHearths(
 			return visible.length > 0;
 		},
 		updateWalls(walls: readonly VTTWall[]) {
-			for (const { source, floor, floorBrightness } of entries) {
-				if (lightMap)
-					lightMap.set(floor, source, walls, "hearth", floorBrightness * 0.95);
+			for (const { source, floor, radiance } of entries) {
+				if (lightMap) lightMap.set(floor, source, walls, "hearth", radiance);
 				else clipStudioLightPool(floor, source, walls, bounds, project);
 			}
 		},
