@@ -127,7 +127,7 @@ export function StudioEncounterPanel({
 							"pt-BR",
 							{ maximumFractionDigits: 1 },
 						)}{" "}
-						quadrados disponíveis ·{" "}
+						casas disponíveis ·{" "}
 						{encounter.actionUsed ? "Ação usada" : "1 ação disponível"}
 					</p>
 				)}

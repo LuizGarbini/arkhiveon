@@ -813,7 +813,7 @@ it("mantém o alvo ao avançar e só lança o Raio arcano depois da confirmaçã
 	expect(aim().attackAim.previewFrom).toEqual({ x: 300, y: 320 });
 	click("Avançar 1 casa");
 	expect(
-		screen.getByText(/5 quadrados disponíveis · 1 ação disponível/),
+		screen.getByText(/5 casas disponíveis · 1 ação disponível/),
 	).toBeTruthy();
 	expect(screen.getByText("Alvo em alcance.")).toBeTruthy();
 	expect(aim().attackAim).toEqual({
