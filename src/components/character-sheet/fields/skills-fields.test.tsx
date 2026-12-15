@@ -2,7 +2,8 @@
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SkillsFieldsView } from "./skills-fields";
+import type { Character } from "@/lib/store/types";
+import { SkillsFieldsReadOnly, SkillsFieldsView } from "./skills-fields";
 
 const diceOverlaySpy = vi.fn();
 
@@ -51,6 +52,21 @@ const baseProps = {
 };
 
 describe("SkillsFieldsView", () => {
+	it("abre a ficha em leitura com bônus de itens sem depender de ações do editor", () => {
+		render(
+			<SkillsFieldsReadOnly
+				character={{ strength: 16 } as Character}
+				savesBonus={1}
+			/>,
+		);
+		expect(
+			screen.getByRole("button", { name: "Rolar salvaguarda de Força (+4)" }),
+		).toBeTruthy();
+		expect(
+			screen.queryByRole("button", { name: /Alternar proficiência/i }),
+		).toBeNull();
+	});
+
 	it("exibe bônus de proficiência e sentidos passivos calculados corretamente", () => {
 		render(<SkillsFieldsView {...baseProps} />);
 

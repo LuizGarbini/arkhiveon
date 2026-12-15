@@ -845,8 +845,6 @@ export function SkillsFieldsReadOnly({
 			savingThrowBonuses={character.savingThrowBonuses}
 			savingThrowActions={savingThrowActions}
 			savesBonus={savesBonus}
-			onToggleSavingThrow={onToggleSavingThrow}
-			onCycleSkillProficiency={onCycleSkillProficiency}
 		/>
 	);
 }

@@ -129,6 +129,14 @@ export function InfoRow({
 	);
 }
 
+const EMPTY_PLACEHOLDERS = new Set([
+	"Não informado",
+	"Não informada",
+	"Não informados",
+	"Sem anotações",
+	"-",
+]);
+
 export function TextBlock({
 	title,
 	value,

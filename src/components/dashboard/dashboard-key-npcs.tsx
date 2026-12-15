@@ -200,6 +200,7 @@ export function DashboardKeyNpcs({
 												<Link
 													to="/npcs/$npcId"
 													params={{ npcId: npc.id }}
+													search={{ edit: false }}
 													className="font-bold text-sm text-foreground [overflow-wrap:anywhere] hover:text-primary transition-colors after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
 												>
 													{npc.name}

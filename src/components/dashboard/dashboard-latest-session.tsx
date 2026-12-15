@@ -134,6 +134,7 @@ export function DashboardLatestSession({
 							<Link
 								to="/sessions/$sessionId"
 								params={{ sessionId: lastSession.id }}
+								search={{ edit: false }}
 								className="hover:text-primary transition-colors"
 							>
 								{lastSession.title || `Sessão #${lastSession.number || 1}`}
@@ -186,6 +187,7 @@ export function DashboardLatestSession({
 						<Link
 							to="/sessions/$sessionId"
 							params={{ sessionId: lastSession.id }}
+							search={{ edit: false }}
 							className="font-bold text-primary hover:underline inline-flex items-center gap-1"
 						>
 							Ler diário completo da sessão
