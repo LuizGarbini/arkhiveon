@@ -34,7 +34,7 @@ export function StudioAmbientLightSelect({
 					if (next !== null) onChange(next === "auto" ? undefined : next);
 				}}
 			>
-				<SelectTrigger aria-labelledby={labelId} className="min-h-11">
+				<SelectTrigger aria-labelledby={labelId} className="min-h-[44px]">
 					<SelectValue />
 				</SelectTrigger>
 				<SelectContent>

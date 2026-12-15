@@ -97,7 +97,7 @@ export default function StudioAdventureDialog({
 			)}
 			{!testing && (
 				<details className="rounded-xl border border-border/70 bg-card px-4">
-					<summary className="min-h-11 cursor-pointer select-none py-3 text-sm font-medium focus-visible:ring-2 focus-visible:ring-primary">
+					<summary className="min-h-[44px] cursor-pointer select-none py-3 text-sm font-medium focus-visible:ring-2 focus-visible:ring-primary">
 						Ler roteiro do mestre
 					</summary>
 					<div className="grid gap-4 pb-4 sm:grid-cols-2">

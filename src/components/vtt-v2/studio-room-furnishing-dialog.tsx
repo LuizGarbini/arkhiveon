@@ -213,7 +213,7 @@ export function StudioRoomFurnishingDialog({
 										setTheme(next as RoomFurnishing);
 								}}
 							>
-								<SelectTrigger id={themeId} className="min-h-11">
+								<SelectTrigger id={themeId} className="min-h-[44px]">
 									<SelectValue>{ROOM_FURNISHINGS[theme].label}</SelectValue>
 								</SelectTrigger>
 								<SelectContent>
@@ -348,7 +348,7 @@ export function StudioRoomFurnishingDialog({
 						{canReplace && (
 							<label
 								htmlFor={replaceId}
-								className="flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border border-border/70 bg-background/40 px-3 py-2.5"
+								className="flex min-h-[44px] cursor-pointer items-start gap-3 rounded-xl border border-border/70 bg-background/40 px-3 py-2.5"
 							>
 								<Checkbox
 									id={replaceId}

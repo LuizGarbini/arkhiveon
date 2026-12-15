@@ -112,7 +112,7 @@ export function FinishDialog({
 							key={style}
 							type="button"
 							variant={style === finish?.style ? "secondary" : "outline"}
-							className="h-auto min-h-11 justify-start gap-3 px-3 py-2.5 text-left"
+							className="h-auto min-h-[44px] justify-start gap-3 px-3 py-2.5 text-left"
 							onClick={() =>
 								onApply({ style, seed: ((finish?.seed ?? 0) + 1) >>> 0 })
 							}
@@ -235,7 +235,7 @@ function MapExpansionForm({
 								const value = event.currentTarget.value;
 								setExpansion((current) => ({ ...current, [side]: value }));
 							}}
-							className="min-h-11 text-base tabular-nums"
+							className="min-h-[44px] text-base tabular-nums"
 						/>
 					</label>
 				))}
@@ -414,7 +414,7 @@ export function NewMapDialog({
 						<div className="studio-catalog-search">
 							<Search size={17} aria-hidden="true" />
 							<Input
-								className="min-h-11 ps-10"
+								className="min-h-[44px] ps-10"
 								type="search"
 								aria-label="Buscar mapas"
 								placeholder="Busque por casa, porto, floresta…"
@@ -628,7 +628,7 @@ export function AssetLibrary({
 				<div className="studio-catalog-search">
 					<Search size={17} aria-hidden="true" />
 					<Input
-						className="min-h-11 ps-10"
+						className="min-h-[44px] ps-10"
 						type="search"
 						aria-label="Buscar objetos"
 						data-guide-highlight={
@@ -974,7 +974,7 @@ function ElementControls({
 								>
 									<SelectTrigger
 										aria-labelledby={lightLevelLabelId}
-										className="min-h-11 w-full"
+										className="min-h-[44px] w-full"
 									>
 										<SelectValue />
 									</SelectTrigger>
@@ -998,7 +998,7 @@ function ElementControls({
 							/>
 							<label
 								htmlFor={`${playerToggleLabelId}-control`}
-								className="flex min-h-11 cursor-pointer items-center gap-2 text-sm"
+								className="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm"
 							>
 								<Checkbox
 									id={`${playerToggleLabelId}-control`}
@@ -1077,7 +1077,10 @@ function ElementControls({
 							if (layer) update(element.id, { layer });
 						}}
 					>
-						<SelectTrigger aria-labelledby={layerLabelId} className="min-h-11">
+						<SelectTrigger
+							aria-labelledby={layerLabelId}
+							className="min-h-[44px]"
+						>
 							<SelectValue />
 						</SelectTrigger>
 						<SelectContent>
@@ -1328,7 +1331,7 @@ export function DoorDialog({
 							? "Nome do interior (opcional)"
 							: "Nome da entrada (opcional)"}
 						<Input
-							className="min-h-11"
+							className="min-h-[44px]"
 							name="entrada"
 							id={doorNameId}
 							maxLength={80}
@@ -1353,7 +1356,7 @@ export function DoorDialog({
 								aria-labelledby={destinationLabelId}
 								data-guide-destination
 								ref={destinationTrigger}
-								className="min-h-11"
+								className="min-h-[44px]"
 							>
 								<SelectValue>
 									{(value: string | null) =>

@@ -613,7 +613,7 @@ export function DungeonCreator({
 					>
 						<SelectTrigger
 							aria-labelledby={themeId}
-							className="min-h-11 w-full"
+							className="min-h-[44px] w-full"
 						>
 							<SelectValue />
 						</SelectTrigger>
@@ -649,7 +649,7 @@ export function DungeonCreator({
 						>
 							<SelectTrigger
 								aria-labelledby={sizeId}
-								className="min-h-11 w-full"
+								className="min-h-[44px] w-full"
 							>
 								<SelectValue />
 							</SelectTrigger>
@@ -669,7 +669,7 @@ export function DungeonCreator({
 				<label
 					id={`${levelsId}-label`}
 					htmlFor={levelsId}
-					className="flex min-h-11 cursor-pointer items-center gap-3 text-sm"
+					className="flex min-h-[44px] cursor-pointer items-center gap-3 text-sm"
 				>
 					<Checkbox
 						id={levelsId}
@@ -891,7 +891,7 @@ export function DungeonCreator({
 					</div>
 					{possiblePassages.length > 0 && (
 						<details className="border-t border-border/70 pt-2">
-							<summary className="min-h-11 cursor-pointer content-center text-sm font-medium">
+							<summary className="min-h-[44px] cursor-pointer content-center text-sm font-medium">
 								Passagens entre salas
 							</summary>
 							<div className="grid gap-2">
@@ -952,7 +952,7 @@ export function DungeonCreator({
 					)}
 					{roomsToDecorate.length > 0 && (
 						<details className="border-t border-border/70 pt-2">
-							<summary className="min-h-11 cursor-pointer content-center text-sm font-medium">
+							<summary className="min-h-[44px] cursor-pointer content-center text-sm font-medium">
 								Decoração das salas
 							</summary>
 							<div className="grid gap-2 sm:grid-cols-2">
@@ -972,7 +972,7 @@ export function DungeonCreator({
 											>
 												<SelectTrigger
 													aria-label={`Decoração da ${label.toLowerCase()}`}
-													className="min-h-11 w-full"
+													className="min-h-[44px] w-full"
 												>
 													<SelectValue />
 												</SelectTrigger>
@@ -1009,7 +1009,7 @@ export function DungeonCreator({
 					>
 						<SelectTrigger
 							aria-labelledby={courseId}
-							className="min-h-11 w-full"
+							className="min-h-[44px] w-full"
 						>
 							<SelectValue />
 						</SelectTrigger>
@@ -1040,7 +1040,7 @@ export function DungeonCreator({
 					>
 						<SelectTrigger
 							aria-labelledby={weatherId}
-							className="min-h-11 w-full"
+							className="min-h-[44px] w-full"
 						>
 							<SelectValue />
 						</SelectTrigger>
@@ -1058,7 +1058,7 @@ export function DungeonCreator({
 				<label
 					id={`${interiorsId}-label`}
 					htmlFor={interiorsId}
-					className="flex min-h-11 cursor-pointer items-center gap-3 text-sm"
+					className="flex min-h-[44px] cursor-pointer items-center gap-3 text-sm"
 				>
 					<Checkbox
 						id={interiorsId}
@@ -1074,7 +1074,7 @@ export function DungeonCreator({
 				<label
 					id={`${encounterId}-label`}
 					htmlFor={encounterId}
-					className="flex min-h-11 cursor-pointer items-center gap-3 text-sm"
+					className="flex min-h-[44px] cursor-pointer items-center gap-3 text-sm"
 				>
 					<Checkbox
 						id={encounterId}
