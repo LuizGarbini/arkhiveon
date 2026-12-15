@@ -20,7 +20,11 @@ export function StudioAmbienceSelect({
 	const id = useId();
 	return (
 		<div className="flex flex-wrap items-end gap-2 py-2">
-			<div className="grid min-w-0 max-w-40 gap-1 px-1">
+			{/* Na barra do editor o seletor é compacto. Com a prévia, o botão
+			    desce de linha antes de cortar o nome do som. */}
+			<div
+				className={`grid gap-1 px-1 ${withPreview ? "min-w-48 flex-1 sm:max-w-64" : "min-w-0 max-w-40"}`}
+			>
 				<label htmlFor={id} className="text-xs text-muted-foreground">
 					Som da cena
 				</label>

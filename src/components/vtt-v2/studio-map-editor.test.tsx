@@ -13,6 +13,10 @@ import { ASSETS } from "./studio-assets";
 import { makeMap, makeProp, type StudioMap } from "./studio-model";
 import type { StudioTableScene } from "./studio-table-model";
 
+// Cada caso monta o editor inteiro. Sozinhos levam até 2 s; com a suíte
+// em paralelo passam de 5 s.
+vi.setConfig({ testTimeout: 15_000 });
+
 const preparePreview = vi.hoisted(() =>
 	vi.fn<
 		(
@@ -56,7 +60,6 @@ afterEach(() => {
 	preparePreview.mockReset();
 });
 
-// Monta o editor e a prévia 3D. Sozinho leva cerca de 2 s; com a suíte em paralelo passa de 5 s.
 it("pré-visualiza a edição em 3D e volta a posicionar objetos com a rotação escolhida", async () => {
 	preparePreview.mockImplementation(async (map) => ({
 		title: map.name,
@@ -184,7 +187,7 @@ it("pré-visualiza a edição em 3D e volta a posicionar objetos com a rotação
 	fireEvent.keyDown(map, { key: "Escape" });
 	expect(map.querySelector("img")).toBeNull();
 	expect(container.querySelector('[data-tool="asset"]')).toBeNull();
-}, 15_000);
+});
 
 it("gera um interior e navega após desfazer e refazer a criação", async () => {
 	render(<MapStudio />);
