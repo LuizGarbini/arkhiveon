@@ -1464,7 +1464,14 @@ export default function StudioTable({
 							<p>Toque dentro do contorno para mover a miniatura.</p>
 						) : view === "three" ? (
 							<p>
-								Arraste para girar. Aproxime com a roda do mouse ou a pinça.
+								Arraste para girar.{" "}
+								{/* Em tela de toque não há roda do mouse para citar. */}
+								<span className="[@media(pointer:coarse)]:hidden">
+									Aproxime com a roda do mouse ou a pinça.
+								</span>
+								<span className="hidden [@media(pointer:coarse)]:inline">
+									Aproxime com a pinça.
+								</span>
 							</p>
 						) : mode === "build" ? (
 							<p>
