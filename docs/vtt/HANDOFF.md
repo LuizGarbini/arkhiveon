@@ -115,7 +115,8 @@ A branch acrescenta 49 migrações em relação à `main`, de `20261211003000_vt
 
 - Só duas alteram dados existentes ao aplicar. `20261212130000_vtt_combat_movement.sql` regrava `combat_round` com o mesmo valor nas cenas em combate para o gatilho atribuir `combat_id`. `20261214210000_vtt_second_gm.sql` habilita o segundo mestre apenas na Rise of Tiamat, sem delegado.
 - Os `delete` encontrados ficam dentro de funções chamadas em jogo, como encerrar combate ou limpar a exploração da cena.
-- Antes de aplicar, faça um backup e rode os testes de `supabase/tests/` em uma base local com as 49 migrações. A decisão e a aplicação em produção cabem ao Luiz.
+- No Supabase local `arkhiveon-vtt-pilot`, os objetos das 49 migrações existem, embora 25 delas, de `20261212124000` em diante, tenham sido aplicadas pelo `psql` e não constem em `supabase_migrations.schema_migrations`. Os 18 testes `supabase/tests/202612*.test.sql` rodaram em transações desfeitas. Passaram 17. `20261211042000_vtt_scene_discoveries.test.sql` exige um banco sem campanhas e recusou a execução nesse ambiente.
+- Antes de aplicar, faça um backup e rode o teste de descobertas em um banco descartável vazio. A decisão e a aplicação em produção cabem ao Luiz.
 
 ## Orquestração entre contas
 
