@@ -5,6 +5,7 @@ import type { FloorChoice } from "./studio-floor-inlays";
 import {
 	type Cell,
 	isStudioRoomFloor,
+	type MapProp,
 	type StudioMap,
 	type Tiles,
 	tileAt,
@@ -201,6 +202,16 @@ function footprint(point: FloorPoint, radius: number) {
 	return cells;
 }
 
+/** Meia largura da área que a peça ocupa na grade, também quando está girada
+ * fora dos ângulos retos. */
+function propReach({ size, angle }: Pick<MapProp, "size" | "angle">) {
+	if (!Number.isFinite(angle) || angle % 90 === 0) return size * 0.5;
+	const radians = (angle * Math.PI) / 180;
+	return (
+		size * 0.5 * (Math.abs(Math.cos(radians)) + Math.abs(Math.sin(radians)))
+	);
+}
+
 function walk(room: Room, blocked: ReadonlySet<string>, start: Cell) {
 	if (blocked.has(keyOf(start))) return new Set<string>();
 	const seen = new Set([keyOf(start)]);
@@ -279,53 +290,84 @@ function linkedFurnishingIds(map: StudioMap) {
 	]);
 }
 
-export function withoutStudioRoomFurnishing(map: StudioMap, room: Room) {
+function isInStudioRoom(map: StudioMap, room: Room, { x, y }: FloorPoint) {
+	return room.inside.has(
+		keyOf({ col: Math.floor(x * map.width), row: Math.floor(y * map.height) }),
+	);
+}
+
+// `makeProp` e `makeEffect` dão um UUID ao que a pessoa coloca. As peças fixas
+// das plantas, como a escada e o tapete da entrada, têm ids com nome.
+const placedByHand = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
+
+function furnishingOrigin({
+	id,
+	preserveFurnishing,
+}: {
+	id: string;
+	preserveFurnishing?: true;
+}) {
+	if (preserveFurnishing || placedByHand.test(id)) return "manual";
+	return generatedFurnishing.test(id) ? "generated" : "fixed";
+}
+
+/** Separa os móveis e as arandelas da sala entre os que o gerador criou e os
+ * que a pessoa colocou ou ajustou. Peças fixas da planta e objetos ligados a
+ * pistas ou passagens ficam fora das duas listas, porque nunca são trocados. */
+export function studioRoomFurnishings(map: StudioMap, room: Room) {
 	const linkedObjects = linkedFurnishingIds(map);
-	const inside = ({ x, y }: FloorPoint) =>
-		room.inside.has(keyOf({ col: Math.floor(x), row: Math.floor(y) }));
 	const lightAnchors = new Set(
 		room.edges.map(({ cell, wall }) => {
 			const { x, y } = wallLightPoint(cell, wall);
 			return keyOf({ col: x * 2, row: y * 2 });
 		}),
 	);
-	const props = map.props.filter(({ id, point, layer, preserveFurnishing }) => {
-		if (
-			layer !== "objects" ||
-			preserveFurnishing ||
-			linkedObjects.has(id) ||
-			!generatedFurnishing.test(id)
-		)
-			return true;
-		return !inside({ x: point.x * map.width, y: point.y * map.height });
-	});
-	const effects = map.effects.filter(
-		({ id, kind, points, layer, preserveFurnishing }) => {
-			if (
-				kind !== "lantern" ||
-				layer !== "objects" ||
-				preserveFurnishing ||
-				!generatedFurnishing.test(id) ||
-				points.length !== 1
-			)
-				return true;
-			const x = points[0].x * map.width;
-			const y = points[0].y * map.height;
-			return (
-				!inside({ x, y }) &&
-				!lightAnchors.has(
-					keyOf({
-						col: Number((x * 2).toFixed(8)),
-						row: Number((y * 2).toFixed(8)),
-					}),
-				)
-			);
-		},
+	const onWall = ({ x, y }: FloorPoint) =>
+		lightAnchors.has(
+			keyOf({
+				col: Number((x * map.width * 2).toFixed(8)),
+				row: Number((y * map.height * 2).toFixed(8)),
+			}),
+		);
+	const props = map.props.filter(
+		({ id, layer, point }) =>
+			layer === "objects" &&
+			!linkedObjects.has(id) &&
+			isInStudioRoom(map, room, point),
 	);
-	return props.length === map.props.length &&
-		effects.length === map.effects.length
+	const effects = map.effects.filter(
+		({ kind, layer, points }) =>
+			kind === "lantern" &&
+			layer === "objects" &&
+			points.length === 1 &&
+			(isInStudioRoom(map, room, points[0]) || onWall(points[0])),
+	);
+	const from = (origin: ReturnType<typeof furnishingOrigin>) => ({
+		props: props.filter((item) => furnishingOrigin(item) === origin),
+		effects: effects.filter((item) => furnishingOrigin(item) === origin),
+	});
+	return { generated: from("generated"), manual: from("manual") };
+}
+
+export function withoutStudioRoomFurnishing(
+	map: StudioMap,
+	room: Room,
+	replaceManual = false,
+) {
+	const { generated, manual } = studioRoomFurnishings(map, room);
+	const props = new Set(generated.props);
+	const effects = new Set(generated.effects);
+	if (replaceManual) {
+		for (const item of manual.props) props.add(item);
+		for (const item of manual.effects) effects.add(item);
+	}
+	return props.size + effects.size === 0
 		? map
-		: { ...map, props, effects };
+		: {
+				...map,
+				props: map.props.filter((item) => !props.has(item)),
+				effects: map.effects.filter((item) => !effects.has(item)),
+			};
 }
 
 export function studioRoomLabel(
@@ -435,6 +477,7 @@ export function furnishStudioRoom(
 	theme: RoomFurnishing,
 	seed: number,
 	density: RoomFurnishingDensity = "full",
+	rearranging?: { keepFree: readonly Cell[] },
 ) {
 	const random = harborRandom(seed);
 	const prefix = furnishingPrefix(room);
@@ -451,14 +494,18 @@ export function furnishStudioRoom(
 					Number.isFinite(size) &&
 					size > 0,
 			)
-			.flatMap(({ point, size }) =>
+			.flatMap((prop) =>
 				footprint(
-					{ x: point.x * map.width, y: point.y * map.height },
-					Math.min(size * 0.5, Math.max(map.width, map.height)),
+					{ x: prop.point.x * map.width, y: prop.point.y * map.height },
+					Math.min(propReach(prop), Math.max(map.width, map.height)),
 				),
 			),
 	);
-	const reserved = new Set([...room.entrances, keyOf(tileAt(map.token, map))]);
+	const reserved = new Set([
+		...room.entrances,
+		keyOf(tileAt(map.token, map)),
+		...(rearranging?.keepFree ?? []).map(keyOf),
+	]);
 	for (const door of map.doors ?? [])
 		reserved.add(keyOf(tileAt(door.point, map)));
 	for (const point of map.generatedEncounter?.enemyPoints ?? [])
@@ -468,7 +515,21 @@ export function furnishStudioRoom(
 			(cell) => room.entrances.has(keyOf(cell)) && !occupied.has(keyOf(cell)),
 		) ?? room.cells.find((cell) => !occupied.has(keyOf(cell)));
 	if (anchor) reserved.add(keyOf(anchor));
-	const open = anchor ? walk(room, occupied, anchor) : new Set<string>();
+	// Peças mantidas podem dividir a sala. Cada trecho livre continua inteiro.
+	const areas: Set<string>[] = [];
+	for (const cell of room.cells) {
+		const key = keyOf(cell);
+		if (!occupied.has(key) && !areas.some((area) => area.has(key)))
+			areas.push(walk(room, occupied, cell));
+	}
+	const splitsFloor = (blocked: ReadonlySet<string>) =>
+		areas.some((area) => {
+			const free = room.cells.filter((cell) => {
+				const key = keyOf(cell);
+				return area.has(key) && !blocked.has(key);
+			});
+			return free.length > 0 && walk(room, blocked, free[0]).size < free.length;
+		});
 	const edges = [...room.edges]
 		.sort(
 			(a, b) =>
@@ -498,16 +559,31 @@ export function furnishStudioRoom(
 		const lateral = Math.abs(dx * outward.row - dy * outward.col);
 		return lateral * 2 - across - (side === (entrance.side + 2) % 4 ? 8 : 0);
 	}
+	// O santuário tem um lugar ideal para o altar e o sino. Ao rearrumar, os
+	// outros bons lugares também entram, ou a sala sairia sempre igual.
+	function byScore(
+		score: (edge: (typeof edges)[number]) => number,
+		looseness: number,
+	) {
+		if (!rearranging) return [...edges].sort((a, b) => score(a) - score(b));
+		return edges
+			.map((edge) => ({ edge, order: score(edge) + random() * looseness }))
+			.sort((a, b) => a.order - b.order)
+			.map(({ edge }) => edge);
+	}
 
 	const linkedObjects = linkedFurnishingIds(map);
 	const propsById = new Map(map.props.map((prop) => [prop.id, prop]));
 	for (const [index, kind] of ROOM_FURNISHINGS[theme].assets.entries()) {
 		const slotId = `${prefix}-object-${index}`;
 		const existing = propsById.get(slotId);
-		const id =
-			existing && existing.asset !== kind && linkedObjects.has(slotId)
-				? `${slotId}-replacement`
-				: slotId;
+		// Uma peça mantida guarda o próprio id. O móvel novo usa outro quando ela é
+		// de outro tipo ou foi levada para fora da sala.
+		const keptElsewhere =
+			existing &&
+			(linkedObjects.has(slotId) || existing.preserveFurnishing) &&
+			(existing.asset !== kind || !isInStudioRoom(map, room, existing.point));
+		const id = keptElsewhere ? `${slotId}-replacement` : slotId;
 		if (!anchor || propsById.has(id)) continue;
 		if (index >= furnishingLimit || (index >= 2 && !spacious)) break;
 		const asset = ASSETS.find(({ id: candidate }) => candidate === kind);
@@ -551,11 +627,9 @@ export function furnishStudioRoom(
 			: broadHall && kind === "hearth"
 				? [...edges].sort((a, b) => hearthScore(a) - hearthScore(b))
 				: altar
-					? [...edges].sort((a, b) => altarEdgeScore(a) - altarEdgeScore(b))
+					? byScore(altarEdgeScore, 4)
 					: sanctum && kind === "altar" && entrance
-						? [...edges].sort(
-								(a, b) => altarPositionScore(a) - altarPositionScore(b),
-							)
+						? byScore(altarPositionScore, 12)
 						: edges;
 
 		if (freestanding) seat++;
@@ -575,9 +649,7 @@ export function furnishStudioRoom(
 			)
 				continue;
 			const blocked = new Set([...occupied, ...cover]);
-			const accessible = walk(room, blocked, anchor);
-			if ([...open].some((key) => !blocked.has(key) && !accessible.has(key)))
-				continue;
+			if (splitsFloor(blocked)) continue;
 			for (const key of cover) occupied.add(key);
 			props.push({
 				id,
@@ -629,7 +701,18 @@ export function furnishStudioRoom(
 	let firstLamp: (typeof lightCandidates)[number] | undefined;
 	for (let index = 0; index < lampCount; index++) {
 		const id = `${prefix}-light-${index}`;
-		if (map.effects.some((effect) => effect.id === id)) break;
+		const existing = map.effects.find((effect) => effect.id === id);
+		if (existing) {
+			// Uma arandela mantida conta como a deste lugar; as outras seguem dela.
+			firstLamp ??= lightCandidates.find(
+				({ position }) =>
+					Math.hypot(
+						existing.points[0].x * map.width - position.x,
+						existing.points[0].y * map.height - position.y,
+					) < 0.01,
+			);
+			continue;
+		}
 		let best: (typeof lightCandidates)[number] | undefined;
 		let bestScore = -Infinity;
 		for (const candidate of lightCandidates) {
@@ -689,6 +772,177 @@ export function furnishStudioRoom(
 	}
 
 	return { props, effects };
+}
+
+export type RoomArrangement = {
+	theme: RoomFurnishing;
+	variation: number;
+	density?: RoomFurnishingDensity;
+	/** Troca também o que a pessoa colocou ou ajustou na sala. */
+	replaceManual?: boolean;
+};
+
+function arrangementSeed(map: StudioMap, room: Room, variation: number) {
+	const place = [room.left, room.top, room.right, room.bottom].reduce(
+		(seed, value) => Math.imul(seed ^ value, 0x01000193),
+		(map.finish?.seed ?? 0) ^ 0x811c9dc5,
+	);
+	return (place + Math.imul(variation, 0x9e3779b9)) >>> 0;
+}
+
+/** Os dois lados de cada escada e a chegada marcada pela pessoa. */
+function arrivalCells(map: StudioMap) {
+	const cells = map.entryPoint ? [tileAt(map.entryPoint, map)] : [];
+	for (const { asset, point, size, angle } of map.props) {
+		if (asset !== "stone-stair") continue;
+		const radians = (angle * Math.PI) / 180;
+		for (const end of [-1, 1])
+			for (const side of [-0.25, 0.25]) {
+				const along = end * (size / 2 + 0.5);
+				const across = side * size;
+				cells.push({
+					col: Math.floor(
+						point.x * map.width +
+							across * Math.cos(radians) -
+							along * Math.sin(radians),
+					),
+					row: Math.floor(
+						point.y * map.height +
+							across * Math.sin(radians) +
+							along * Math.cos(radians),
+					),
+				});
+			}
+	}
+	return cells;
+}
+
+/** Os itens novos entram onde estava o primeiro trocado, para não mudar a
+ * ordem de desenho do resto do mapa. */
+function swapItems<T>(
+	before: readonly T[],
+	kept: readonly T[],
+	added: readonly T[],
+) {
+	const first = before.findIndex((item, index) => item !== kept[index]);
+	const at = first < 0 ? kept.length : first;
+	return [...kept.slice(0, at), ...added, ...kept.slice(at)];
+}
+
+/** Refaz a arrumação de uma sala. O mesmo mapa, a mesma variação e as mesmas
+ * opções dão sempre o mesmo resultado. Nada fora da sala muda. */
+export function rearrangeStudioRoom(
+	map: StudioMap,
+	room: Room,
+	{
+		theme,
+		variation,
+		density = "full",
+		replaceManual = false,
+	}: RoomArrangement,
+): StudioMap {
+	const base = withoutStudioRoomFurnishing(map, room, replaceManual);
+	const { props, effects } = furnishStudioRoom(
+		base,
+		room,
+		theme,
+		arrangementSeed(map, room, variation),
+		density,
+		{ keepFree: arrivalCells(base) },
+	);
+	// O gerador regula a luz de cada sala; a arrumação nova mantém esse ajuste.
+	const lamp = studioRoomFurnishings(map, room).generated.effects[0];
+	return {
+		...map,
+		props: swapItems(map.props, base.props, props),
+		effects: swapItems(
+			map.effects,
+			base.effects,
+			effects.map((effect) => ({
+				...effect,
+				intensity: lamp?.intensity ?? effect.intensity,
+				speed: lamp?.speed ?? effect.speed,
+			})),
+		),
+		layers: map.layers.objects ? map.layers : { ...map.layers, objects: true },
+	};
+}
+
+const ARRANGEMENT_ATTEMPTS = 12;
+
+const arrangementShape = ({ props }: StudioMap) =>
+	JSON.stringify(
+		props.map(({ asset, point, size, angle }) => [asset, point, size, angle]),
+	);
+
+/** Procura a próxima variação que muda os móveis de verdade em relação ao mapa
+ * e à arrumação já mostrada. Entre as tentativas, prefere a que não perde
+ * móveis. Devolve `null` quando nenhuma serve. */
+export function nextStudioRoomVariation(
+	map: StudioMap,
+	room: Room,
+	options: Omit<RoomArrangement, "variation">,
+	after = 0,
+) {
+	const seen = new Set([arrangementShape(map)]);
+	if (after > 0)
+		seen.add(
+			arrangementShape(
+				rearrangeStudioRoom(map, room, { ...options, variation: after }),
+			),
+		);
+	const emptied = withoutStudioRoomFurnishing(map, room, options.replaceManual)
+		.props.length;
+	let best: { variation: number; objects: number } | null = null;
+	for (let step = 1; step <= ARRANGEMENT_ATTEMPTS; step++) {
+		const variation = after + step;
+		const next = rearrangeStudioRoom(map, room, { ...options, variation });
+		const objects = next.props.length - emptied;
+		if (objects === 0 || seen.has(arrangementShape(next))) continue;
+		if (next.props.length >= map.props.length) return variation;
+		if (!best || objects > best.objects) best = { variation, objects };
+	}
+	return best?.variation ?? null;
+}
+
+/** Reconhece a função e a quantidade de móveis pelos ids gerados. Serve aos
+ * mapas sem nome de sala e aos que foram mobiliados só com o essencial. */
+export function detectRoomFurnishing(map: StudioMap, room: Room) {
+	const slots = map.props.flatMap(({ id, asset, point }) => {
+		const slot = /-object-(\d+)(?:-replacement)?$/.exec(id)?.[1];
+		return slot &&
+			generatedFurnishing.test(id) &&
+			isInStudioRoom(map, room, point)
+			? [{ index: Number(slot), asset }]
+			: [];
+	});
+	let theme: RoomFurnishing | undefined;
+	let matches = 0;
+	for (const key of Object.keys(ROOM_FURNISHINGS) as RoomFurnishing[]) {
+		const assets: readonly AssetId[] = ROOM_FURNISHINGS[key].assets;
+		const score = slots.filter(
+			({ index, asset }) => assets[index] === asset,
+		).length;
+		// No empate, vale a função que pede menos móveis além dos que estão lá.
+		const simpler =
+			theme && assets.length < ROOM_FURNISHINGS[theme].assets.length;
+		if (score > matches || (score > 0 && score === matches && simpler)) {
+			theme = key;
+			matches = score;
+		}
+	}
+	// Uma sala completa e apertada também pode ter só dois móveis, mas recebe
+	// a segunda arandela.
+	const { generated, manual } = studioRoomFurnishings(map, room);
+	const secondLamp = [...generated.effects, ...manual.effects].some(
+		({ id }) =>
+			generatedFurnishing.test(id) && !/-light-0(?:-replacement)?$/.test(id),
+	);
+	const density: RoomFurnishingDensity =
+		slots.length > 0 && !secondLamp && slots.every(({ index }) => index < 2)
+			? "essential"
+			: "full";
+	return { generated: slots.length > 0, theme, density };
 }
 
 export function roomFurnishingPreview(map: StudioMap, room: Room): StudioMap {
