@@ -836,3 +836,25 @@ it("mantém o alvo ao avançar e só lança o Raio arcano depois da confirmaçã
 	expect(history.getByText("2d10")).toBeTruthy();
 	expect(screen.getByText("9/9 PV")).toBeTruthy();
 });
+
+it("marca na planta apenas os adversários do encontro", async () => {
+	render(<StudioTable />);
+	await screen.findByRole("button", { name: "Avançar pelo portão" });
+	fireEvent.click(screen.getByRole("button", { name: "Planta" }));
+	const token = (name: string) =>
+		screen.getByRole("button", { name: `Token de ${name}` });
+	expect(token("Guardião da cripta").getAttribute("aria-description")).toBe(
+		null,
+	);
+
+	fireEvent.click(screen.getByRole("button", { name: "Iniciar encontro" }));
+	fireEvent.click(screen.getByRole("button", { name: "Planta" }));
+	expect(token("Guardião da cripta").getAttribute("aria-description")).toBe(
+		"Inimigo",
+	);
+	expect(token("Acólita das marés").getAttribute("aria-description")).toBe(
+		"Inimigo",
+	);
+	expect(token("Batedora").getAttribute("aria-description")).toBe(null);
+	expect(token("Guardião da cripta").textContent).toBe("G");
+});

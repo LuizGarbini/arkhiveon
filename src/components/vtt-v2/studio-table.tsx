@@ -348,6 +348,17 @@ export default function StudioTable({
 	const defeated = visibleEncounter?.actors
 		.filter(({ hp }) => hp === 0)
 		.map(({ id }) => id);
+	const enemyIds = useMemo(
+		() =>
+			visibleEncounter
+				? new Set(
+						visibleEncounter.actors
+							.filter(({ side }) => side === "enemy")
+							.map(({ id }) => id),
+					)
+				: undefined,
+		[visibleEncounter],
+	);
 
 	const discoveries = useMemo(
 		() =>
@@ -1357,6 +1368,7 @@ export default function StudioTable({
 								areaTargetIds={areaTargetIds}
 								cue={cue}
 								defeated={defeated}
+								enemyIds={enemyIds}
 								markers={markers}
 								zoom={zoom}
 								onMapPoint={mapPoint}

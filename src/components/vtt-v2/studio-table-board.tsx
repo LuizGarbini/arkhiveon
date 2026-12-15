@@ -109,6 +109,7 @@ export function StudioTableBoard({
 	areaTargetIds,
 	cue,
 	defeated,
+	enemyIds,
 	markers,
 	zoom,
 	onMapPoint,
@@ -126,6 +127,8 @@ export function StudioTableBoard({
 	areaTargetIds?: ReadonlySet<string>;
 	cue: StudioBoardCue | null;
 	defeated?: readonly string[];
+	/** Peças adversárias no encontro. Fora de um encontro, todas ficam neutras. */
+	enemyIds?: ReadonlySet<string>;
 	markers?: readonly StudioDiscoveryMarker[];
 	zoom: number;
 	onMapPoint: (point: WallPoint) => void;
@@ -383,6 +386,7 @@ export function StudioTableBoard({
 								scene,
 							)}
 							aria-label={`Token de ${token.name}`}
+							aria-description={enemyIds?.has(token.id) ? "Inimigo" : undefined}
 							aria-pressed={
 								targeting
 									? attackAim?.targetId === token.id
@@ -414,7 +418,7 @@ export function StudioTableBoard({
 								{token.name.trim() ? (
 									<span
 										aria-hidden
-										className="text-sm font-semibold leading-none"
+										className={`text-sm font-semibold leading-none ${enemyIds?.has(token.id) ? "text-destructive" : ""}`}
 									>
 										{token.name.trim().charAt(0).toLocaleUpperCase("pt-BR")}
 									</span>
