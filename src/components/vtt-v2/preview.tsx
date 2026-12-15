@@ -557,7 +557,7 @@ export function MapStudio() {
 		: tool.type === "entry"
 			? "Marque um piso livre onde o grupo deve começar."
 			: tool.type === "furnish"
-				? "Escolha o piso de uma sala delimitada por paredes e portas."
+				? "Toque no piso de uma sala fechada para mobiliar ou rearrumar só ela."
 				: tool.type === "finish-area"
 					? draft.length === 0
 						? "Marque o primeiro canto da área."

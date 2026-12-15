@@ -21,15 +21,18 @@ import { paintFloorInlays } from "./studio-floor-art";
 import { type FloorChoice, studioFloorInlays } from "./studio-floor-inlays";
 import type { StudioMap } from "./studio-model";
 import {
+	detectRoomFurnishing,
 	type findStudioRoom,
 	furnishStudioRoom,
 	labelsForStudioRoom,
 	nameStudioRoom,
+	nextStudioRoomVariation,
 	ROOM_FURNISHINGS,
 	type RoomFurnishing,
 	type RoomFurnishingDensity,
+	rearrangeStudioRoom,
 	roomFurnishingPreview,
-	withoutStudioRoomFurnishing,
+	studioRoomFurnishings,
 } from "./studio-room-furnishing";
 
 const themes = Object.entries(ROOM_FURNISHINGS);
@@ -41,6 +44,20 @@ const floorChoices = {
 	vigil: "Ampulheta",
 	sun: "Sol dourado",
 } satisfies Record<FloorChoice, string>;
+
+function countLabel(count: number, one: string, many: string) {
+	return count ? `${count} ${count === 1 ? one : many}` : "";
+}
+
+/** "Mesa, Baú e mais 2" */
+function namesOf(items: readonly { name: string }[]) {
+	const names = [...new Set(items.map(({ name }) => name))];
+	const rest = names.length - 3;
+	if (rest > 0) return `${names.slice(0, 3).join(", ")} e mais ${rest}`;
+	return names.length > 1
+		? `${names.slice(0, -1).join(", ")} e ${names.at(-1)}`
+		: (names[0] ?? "");
+}
 
 function FloorOption({ choice }: { choice: FloorChoice }) {
 	return (
@@ -85,13 +102,18 @@ export function StudioRoomFurnishingDialog({
 	const replaceId = useId();
 	const nameId = useId();
 	const floorId = useId();
-	const [replace, setReplace] = useState(false);
-	const emptyRoom = useMemo(
-		() => withoutStudioRoomFurnishing(map, room),
-		[map, room],
+	const [replaceManual, setReplaceManual] = useState(false);
+	const detected = useMemo(() => detectRoomFurnishing(map, room), [map, room]);
+	const contents = useMemo(() => studioRoomFurnishings(map, room), [map, room]);
+	const manualItems = [...contents.manual.props, ...contents.manual.effects];
+	// Uma sala que já veio mobiliada abre como está. Só muda quando a pessoa pede.
+	const furnishedRoom = detected.generated;
+	const [view, setView] = useState<"current" | "complete" | "arrangement">(
+		furnishedRoom ? "current" : "complete",
 	);
-	const canReplace = emptyRoom !== map;
-	const base = replace ? emptyRoom : map;
+	const [variation, setVariation] = useState(0);
+	const [exhausted, setExhausted] = useState(false);
+	const rearranging = view === "arrangement";
 	const currentLabel = labelsForStudioRoom(map, room)[0];
 	const currentName = currentLabel?.name;
 	const [theme, setTheme] = useState<RoomFurnishing>(
@@ -100,13 +122,16 @@ export function StudioRoomFurnishingDialog({
 			(themes.find(([, { label }]) => label === currentName)?.[0] as
 				| RoomFurnishing
 				| undefined) ??
+			detected.theme ??
 			"crypt",
 	);
-	const [customName, setCustomName] = useState<string | undefined>(
-		currentName && ROOM_FURNISHINGS[theme].label !== currentName
-			? currentName
-			: undefined,
-	);
+	const [customName, setCustomName] = useState<string | undefined>(() => {
+		// Rearrumar uma sala gerada sem nome não deve dar um nome a ela.
+		if (!currentName) return furnishedRoom ? "" : undefined;
+		return ROOM_FURNISHINGS[theme].label === currentName
+			? undefined
+			: currentName;
+	});
 	const roomName = customName ?? ROOM_FURNISHINGS[theme].label;
 	const showFloor =
 		map.finish?.style === "crypt" && !map.background && map.layers.ground;
@@ -126,31 +151,81 @@ export function StudioRoomFurnishingDialog({
 		choice,
 	);
 	const [seed, setSeed] = useState(1);
-	const [density, setDensity] = useState<RoomFurnishingDensity>("full");
-	const draft = useMemo(() => {
+	const [density, setDensity] = useState<RoomFurnishingDensity>(
+		detected.density,
+	);
+	const addition = useMemo(() => {
 		const { props, effects } = furnishStudioRoom(
-			base,
+			map,
 			room,
 			theme,
 			seed,
 			density,
 		);
-		const next = {
-			...base,
-			props: [...base.props, ...props],
-			effects: [...base.effects, ...effects],
-			layers: { ...base.layers, objects: true },
-		};
 		return {
-			next,
+			map: {
+				...map,
+				props: [...map.props, ...props],
+				effects: [...map.effects, ...effects],
+				layers: { ...map.layers, objects: true },
+			},
 			objects: props.length,
 			lights: effects.length,
 		};
-	}, [base, room, theme, seed, density]);
+	}, [map, room, theme, seed, density]);
+	const arrangement = useMemo(() => {
+		if (!rearranging) return null;
+		const next = rearrangeStudioRoom(map, room, {
+			theme,
+			density,
+			variation,
+			replaceManual,
+		});
+		const before = new Set<unknown>([...map.props, ...map.effects]);
+		return {
+			map: next,
+			objects: next.props.filter((item) => !before.has(item)).length,
+			lights: next.effects.filter((item) => !before.has(item)).length,
+		};
+	}, [rearranging, map, room, theme, density, variation, replaceManual]);
+	const draft = arrangement ?? addition;
+	const shown = view === "current" ? map : draft.map;
 	const furnished = useMemo(
-		() => nameStudioRoom(draft.next, room, roomName, theme, choice),
-		[draft.next, room, roomName, theme, choice],
+		() => nameStudioRoom(shown, room, roomName, theme, choice),
+		[shown, room, roomName, theme, choice],
 	);
+
+	function rearrange(
+		options: {
+			theme?: RoomFurnishing;
+			density?: RoomFurnishingDensity;
+			replaceManual?: boolean;
+		} = {},
+	) {
+		const changed = Object.keys(options).length > 0;
+		const next = nextStudioRoomVariation(
+			map,
+			room,
+			{ theme, density, replaceManual, ...options },
+			changed ? 0 : variation,
+		);
+		setExhausted(next === null);
+		if (next !== null) {
+			setVariation(next);
+			setView("arrangement");
+		} else if (changed) showCurrent();
+	}
+
+	function chooseDensity(next: RoomFurnishingDensity) {
+		if (next === density) return;
+		setDensity(next);
+		if (furnishedRoom) rearrange({ density: next });
+	}
+
+	function showCurrent() {
+		setView("current");
+		setVariation(0);
+	}
 	const preview = useMemo(
 		() => roomFurnishingPreview(furnished, room),
 		[furnished, room],
@@ -163,22 +238,31 @@ export function StudioRoomFurnishingDialog({
 			room.inside.has(`${col},${row}`),
 		);
 	const invalidChoice = showFloor && floorChanged && (!hasName || noSpace);
-	const hasChanges = draft.objects + draft.lights > 0;
-	const canFurnish =
-		hasChanges &&
-		(!replace || map.props.length === base.props.length || draft.objects > 0);
+	const canComplete = addition.objects + addition.lights > 0;
+	const canFurnish = view !== "current" && draft.objects + draft.lights > 0;
 	const canApply = canFurnish && !invalidChoice;
 	const saveDetails = renamed !== map;
+	const keptCount = replaceManual ? 0 : manualItems.length;
 	const summary = [
-		draft.objects
-			? `${draft.objects} ${draft.objects === 1 ? "móvel" : "móveis"}`
-			: "",
-		draft.lights
-			? `${draft.lights} ${draft.lights === 1 ? "arandela" : "arandelas"}`
+		countLabel(
+			draft.objects,
+			furnishedRoom ? "móvel novo" : "móvel",
+			furnishedRoom ? "móveis novos" : "móveis",
+		),
+		countLabel(draft.lights, "arandela", "arandelas"),
+		rearranging
+			? countLabel(keptCount, "peça sua mantida", "peças suas mantidas")
 			: "",
 	]
 		.filter(Boolean)
 		.join(" · ");
+	const caption = exhausted
+		? "Não há outra arrumação que caiba nesta sala."
+		: view === "current"
+			? "Como a sala está agora"
+			: canFurnish
+				? summary
+				: "Sem espaço para os móveis desta variação.";
 
 	return (
 		<Dialog
@@ -192,9 +276,13 @@ export function StudioRoomFurnishingDialog({
 				className="max-h-[calc(100dvh-1.5rem)] grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:max-w-lg md:max-w-[min(56rem,calc(100vw-2rem))]"
 			>
 				<DialogHeader className="gap-1 px-4 pt-5 pr-16 pb-3 sm:px-6 sm:pr-16">
-					<DialogTitle>Mobiliar sala</DialogTitle>
+					<DialogTitle>
+						{furnishedRoom ? "Rearrumar sala" : "Mobiliar sala"}
+					</DialogTitle>
 					<DialogDescription className="text-pretty">
-						Escolha a função da sala e confira a prévia.
+						{furnishedRoom
+							? "Peça uma nova arrumação e confira a prévia. Só esta sala muda."
+							: "Escolha a função da sala e confira a prévia."}
 					</DialogDescription>
 				</DialogHeader>
 				<div className="grid min-w-0 gap-4 overflow-y-auto overscroll-contain px-4 max-md:auto-rows-max pt-1 pb-4 sm:px-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1.08fr)] md:gap-x-6">
@@ -209,8 +297,11 @@ export function StudioRoomFurnishingDialog({
 									if (
 										typeof next === "string" &&
 										Object.hasOwn(ROOM_FURNISHINGS, next)
-									)
+									) {
 										setTheme(next as RoomFurnishing);
+										if (furnishedRoom)
+											rearrange({ theme: next as RoomFurnishing });
+									}
 								}}
 							>
 								<SelectTrigger id={themeId} className="min-h-[44px]">
@@ -312,11 +403,7 @@ export function StudioRoomFurnishingDialog({
 							aria-live="polite"
 							className="px-1 pb-1 text-center text-xs text-muted-foreground"
 						>
-							{canFurnish
-								? summary
-								: canReplace && !replace
-									? "Mobília atual"
-									: "Sem espaço para os móveis desta variação."}
+							{caption}
 						</figcaption>
 					</figure>
 					<div className="grid min-w-0 content-start gap-3 md:col-start-1">
@@ -330,7 +417,7 @@ export function StudioRoomFurnishingDialog({
 									size="touch"
 									variant={density === "essential" ? "secondary" : "outline"}
 									aria-pressed={density === "essential"}
-									onClick={() => setDensity("essential")}
+									onClick={() => chooseDensity("essential")}
 								>
 									Essencial
 								</Button>
@@ -339,13 +426,13 @@ export function StudioRoomFurnishingDialog({
 									size="touch"
 									variant={density === "full" ? "secondary" : "outline"}
 									aria-pressed={density === "full"}
-									onClick={() => setDensity("full")}
+									onClick={() => chooseDensity("full")}
 								>
 									Completo
 								</Button>
 							</fieldset>
 						)}
-						{canReplace && (
+						{furnishedRoom && manualItems.length > 0 && (
 							<label
 								htmlFor={replaceId}
 								className="flex min-h-[44px] cursor-pointer items-start gap-3 rounded-xl border border-border/70 bg-background/40 px-3 py-2.5"
@@ -354,8 +441,11 @@ export function StudioRoomFurnishingDialog({
 									id={replaceId}
 									aria-labelledby={`${replaceId}-label`}
 									aria-describedby={`${replaceId}-hint`}
-									checked={replace}
-									onCheckedChange={setReplace}
+									checked={replaceManual}
+									onCheckedChange={(checked) => {
+										setReplaceManual(checked);
+										rearrange({ replaceManual: checked });
+									}}
 									className="mt-0.5"
 								/>
 								<span className="grid min-w-0 gap-0.5">
@@ -363,18 +453,63 @@ export function StudioRoomFurnishingDialog({
 										id={`${replaceId}-label`}
 										className="text-sm font-medium"
 									>
-										Substituir mobília gerada
+										Trocar também o que eu coloquei ou ajustei
 									</span>
 									<span
 										id={`${replaceId}-hint`}
 										className="text-xs text-muted-foreground"
 									>
-										Mantém pistas, passagens e peças ajustadas à mão.
+										{replaceManual ? "Sai da sala: " : "Fica no lugar: "}
+										{namesOf(manualItems)}.
 									</span>
 								</span>
 							</label>
 						)}
-						{(!canReplace || replace || hasChanges) && (
+						{furnishedRoom ? (
+							<>
+								<div className="grid grid-cols-2 gap-2">
+									<Button
+										type="button"
+										size="touch"
+										variant={rearranging ? "outline" : "default"}
+										className={rearranging ? undefined : "col-span-2"}
+										onClick={() => rearrange()}
+									>
+										{rearranging ? "Outra arrumação" : "Nova arrumação"}
+									</Button>
+									{view !== "current" && (
+										<Button
+											type="button"
+											size="touch"
+											variant="ghost"
+											onClick={() => {
+												setExhausted(false);
+												showCurrent();
+											}}
+										>
+											Ver como está
+										</Button>
+									)}
+									{view === "current" && canComplete && (
+										<Button
+											type="button"
+											size="touch"
+											variant="outline"
+											className="col-span-2"
+											onClick={() => {
+												setExhausted(false);
+												setView("complete");
+											}}
+										>
+											Só completar o que falta
+										</Button>
+									)}
+								</div>
+								<p className="text-xs leading-relaxed text-muted-foreground">
+									Portas, escadas, pistas e o resto do mapa ficam como estão.
+								</p>
+							</>
+						) : (
 							<Button
 								type="button"
 								size="touch"
@@ -418,9 +553,16 @@ export function StudioRoomFurnishingDialog({
 							type="button"
 							size="touch"
 							disabled={!canApply}
-							onClick={() => onApply(furnished)}
+							onClick={() =>
+								onApply(
+									furnished,
+									rearranging
+										? "Sala rearrumada. O resto do mapa não mudou. Use Desfazer para voltar."
+										: undefined,
+								)
+							}
 						>
-							{replace ? "Substituir na sala" : "Aplicar à sala"}
+							{rearranging ? "Usar esta arrumação" : "Aplicar à sala"}
 						</Button>
 					)}
 				</div>
