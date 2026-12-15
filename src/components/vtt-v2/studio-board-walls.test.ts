@@ -77,7 +77,7 @@ it("agrupa as pedras e abaixa a parede sem mover sua base nem os quadrados", () 
 	expect(scene.children).toHaveLength(0);
 });
 
-it("integra as pilastras ao lote de pedra e abre espaço para arandelas ao vivo", () => {
+function mountCryptWall() {
 	const scene = new THREE.Scene();
 	const mounted = mountStudioBoardWalls(
 		scene,
@@ -90,6 +90,11 @@ it("integra as pilastras ao lote de pedra e abre espaço para arandelas ao vivo"
 	);
 	const batch = scene.getObjectByName("studio-masonry");
 	if (!(batch instanceof THREE.InstancedMesh)) throw Error("Alvenaria ausente");
+	return { scene, mounted, batch };
+}
+
+it("integra as pilastras ao lote de pedra e abre espaço para arandelas ao vivo", () => {
+	const { scene, mounted, batch } = mountCryptWall();
 	const batches: string[] = [];
 	scene.traverse((mesh) => {
 		if (mesh instanceof THREE.InstancedMesh) batches.push(mesh.name);
@@ -130,6 +135,36 @@ it("integra as pilastras ao lote de pedra e abre espaço para arandelas ao vivo"
 
 	mounted.cutawayWalls[0].applyHeight(1);
 	expect(pilasterTop()).toBeCloseTo(1.52);
+	mounted.dispose();
+});
+
+it("não deixa pedras sob o piso transparente quando a parede baixa ou recebe uma arandela", () => {
+	const { mounted, batch } = mountCryptWall();
+	const transform = new THREE.Matrix4();
+	const bottom = new THREE.Vector3();
+	const size = new THREE.Vector3();
+	function validate() {
+		let collapsed = 0;
+		for (let i = 0; i < batch.count; i++) {
+			batch.getMatrixAt(i, transform);
+			expect(
+				bottom.set(0, -0.5, 0).applyMatrix4(transform).y,
+			).toBeGreaterThanOrEqual(-0.00001);
+			size.setFromMatrixScale(transform);
+			if (size.y < 0.001) {
+				expect(Math.max(size.x, size.z)).toBeLessThan(0.001);
+				collapsed++;
+			}
+		}
+		return collapsed;
+	}
+	expect(validate()).toBe(0);
+	mounted.cutawayWalls[0].applyHeight(0.22);
+	expect(validate()).toBeGreaterThan(0);
+	mounted.cutawayWalls[0].applyHeight(1);
+	expect(validate()).toBe(0);
+	mounted.updateSconces([{ x: 2.13, y: 3.28 }]);
+	expect(validate()).toBeGreaterThan(0);
 	mounted.dispose();
 });
 

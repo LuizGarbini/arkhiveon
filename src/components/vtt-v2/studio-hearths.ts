@@ -3,6 +3,7 @@ import type { StudioFurniture } from "@/lib/vtt/studio-furniture";
 import type { VTTWall, WallPoint } from "@/lib/vtt/walls";
 import { mountStudioForgeEmbers } from "./studio-forge-embers";
 import { ALTAR_CANDLES, DINING_CANDLES } from "./studio-furniture";
+import type { StudioLightMap } from "./studio-light-map";
 import {
 	clipStudioLightPool,
 	createStudioLightPool,
@@ -17,6 +18,7 @@ export function mountStudioHearths(
 	project: (point: WallPoint) => THREE.Vector3,
 	scale: number,
 	fire: StudioTorchFire,
+	lightMap?: StudioLightMap,
 ) {
 	const fixtures = furniture.filter(
 		({ kind }) =>
@@ -92,6 +94,7 @@ export function mountStudioHearths(
 			: forge
 				? "Luz da forja"
 				: "Luz da lareira";
+		floor.visible = !lightMap;
 		root.add(floor);
 		const effectBounds = new THREE.Sphere(
 			project(source),
@@ -113,13 +116,17 @@ export function mountStudioHearths(
 			return visible.length > 0;
 		},
 		updateWalls(walls: readonly VTTWall[]) {
-			for (const { source, floor } of entries)
-				clipStudioLightPool(floor, source, walls, bounds, project);
+			for (const { source, floor, floorBrightness } of entries) {
+				if (lightMap)
+					lightMap.set(floor, source, walls, "hearth", floorBrightness * 0.95);
+				else clipStudioLightPool(floor, source, walls, bounds, project);
+			}
 		},
 		setReducedMotion(reduced: boolean) {
 			for (const { embers } of entries) embers?.setReducedMotion(reduced);
 		},
 		tick(time: number) {
+			let totalHeat = 0;
 			for (const { floor, floorBrightness, tongues, embers } of visible) {
 				const heat =
 					tongues.reduce(
@@ -129,12 +136,15 @@ export function mountStudioHearths(
 				floor.material.uniforms.brightness.value =
 					floorBrightness * (1 + heat * 0.24);
 				embers?.tick(time, heat);
+				totalHeat += heat;
 			}
+			lightMap?.setHeat("hearth", totalHeat / Math.max(1, visible.length));
 		},
 		dispose() {
 			for (const { floor, tongues, embers } of entries) {
 				embers?.dispose();
 				for (const flame of tongues) flame?.dispose();
+				lightMap?.remove(floor);
 				floor.geometry.dispose();
 				floor.material.dispose();
 			}

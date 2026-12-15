@@ -68,6 +68,7 @@ import type { StudioFog } from "./studio-fog-mask";
 import { mountStudioFurniture } from "./studio-furniture";
 import { mountStudioHearths } from "./studio-hearths";
 import { mountStudioLavaGlow } from "./studio-lava-glow";
+import { createStudioLightMap } from "./studio-light-map";
 import {
 	mountStudioMovePreview,
 	type StudioMovePreview,
@@ -362,6 +363,10 @@ function mountBoard(
 	}
 	if (!table.theme) scene.add(floor);
 	const carvedMasonry = table.cryptFloor?.cells.some(({ wood }) => !wood);
+	const lightMap =
+		!table.theme && carvedMasonry
+			? createStudioLightMap(table, project, table.cell)
+			: undefined;
 	const wallStyle = carvedMasonry
 		? "crypt"
 		: !table.rockWalls && table.cryptFloor?.cells.some(({ wood }) => wood)
@@ -454,6 +459,7 @@ function mountBoard(
 		table.cell * scale,
 		fire,
 		cutaway.wallMount,
+		lightMap,
 	);
 	const furniture = table.furniture?.length
 		? mountStudioFurniture(scene, table.furniture, project, scale)
@@ -491,9 +497,18 @@ function mountBoard(
 		renderer.getPixelRatio(),
 	);
 	const hearths = table.furniture?.length
-		? mountStudioHearths(scene, table.furniture, table, project, scale, fire)
+		? mountStudioHearths(
+				scene,
+				table.furniture,
+				table,
+				project,
+				scale,
+				fire,
+				lightMap,
+			)
 		: null;
-	const miniatures = mountStudioTokenMiniatures(host);
+	lightMap?.bindScene(scene);
+	const miniatures = mountStudioTokenMiniatures(host, lightMap);
 	const appearance = new Map<string, ReturnType<typeof miniatures.create>>();
 	const tokens = new Map<string, THREE.Group>();
 	const portraits = new Map<string, { url: string; sprite: THREE.Sprite }>();
@@ -950,6 +965,7 @@ function mountBoard(
 
 	function paint() {
 		if (!disposed && current) {
+			lightMap?.paint();
 			windowLight?.paint();
 			const aim = current.attackAim;
 			attackAim.update(
@@ -1605,8 +1621,15 @@ function mountBoard(
 					: state.ambientLight === "dim"
 						? 0.54
 						: 1;
-			hemisphere.intensity = baseFill * glow;
-			key.intensity = baseKey * glow;
+			const night = lightMap && glow < 1;
+			if (lightMap) {
+				hemisphere.color.set(
+					night ? "hsl(216, 42%, 87%)" : "hsl(220, 34%, 93%)",
+				);
+				key.color.set(night ? "hsl(221, 55%, 82%)" : "hsl(34, 78%, 83%)");
+			}
+			hemisphere.intensity = baseFill * glow * (night ? 0.78 : 1);
+			key.intensity = baseKey * glow * (night ? 0.82 : 1);
 		}
 		if (state.moveRange !== current?.moveRange)
 			moveRange.update(state.moveRange ?? null);
@@ -2657,6 +2680,7 @@ function mountBoard(
 			windowLight?.dispose();
 			water?.dispose();
 			hearths?.dispose();
+			lightMap?.dispose();
 			bells?.dispose();
 			fire.dispose();
 			vitals.dispose();

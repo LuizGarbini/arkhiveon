@@ -100,6 +100,8 @@ export function findSconceMount(
 				}
 			: scaleOrPlacement;
 	let nearest = placement.maxDistance;
+	const tolerance = placement.maxDistance * 1e-6;
+	let alignment = -1;
 	let mount: SconceMount | null = null;
 	for (const wall of walls) {
 		if (isOpenable(wall)) continue;
@@ -109,13 +111,23 @@ export function findSconceMount(
 		if (length === 0) continue;
 		const anchor = pointOnWall(point, wall);
 		const distance = Math.hypot(point.x - anchor.x, point.y - anchor.y);
-		if (distance > nearest || (mount && distance === nearest)) continue;
+		if (distance > placement.maxDistance || distance > nearest + tolerance)
+			continue;
 
 		// Orient the bracket toward the clicked side of the wall.
 		const nx = -dy / length;
 		const ny = dx / length;
-		const side =
-			(point.x - anchor.x) * nx + (point.y - anchor.y) * ny < 0 ? -1 : 1;
+		const projection = (point.x - anchor.x) * nx + (point.y - anchor.y) * ny;
+		// Num canto, prefira a face voltada para o toque à ponta da parede vizinha.
+		const nextAlignment = distance > 0 ? Math.abs(projection) / distance : 1;
+		if (
+			mount &&
+			Math.abs(nearest - distance) <= tolerance &&
+			nextAlignment <= alignment
+		)
+			continue;
+		alignment = nextAlignment;
+		const side = projection < 0 ? -1 : 1;
 		mount = {
 			x: anchor.x + nx * side * placement.offset,
 			y: anchor.y + ny * side * placement.offset,

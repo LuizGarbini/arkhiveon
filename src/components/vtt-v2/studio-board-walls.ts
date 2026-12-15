@@ -270,14 +270,15 @@ export function mountStudioBoardWalls(
 						: cap
 							? top - bottom
 							: Math.max(0, Math.min(top, cut) - y);
-					transform.position
-						.copy(point)
-						.setY(height > 0 ? y + height / 2 : -unit);
-					transform.scale.set(
-						length,
-						Math.max(0.0001, height),
-						wallDepth * depthFactor,
-					);
+					if (height > 0) {
+						transform.position.copy(point).setY(y + height / 2);
+						transform.scale.set(length, height, wallDepth * depthFactor);
+					} else {
+						// A base do mapa pode ser transparente. Recolha o bloco dentro
+						// da argamassa, mantendo a matriz inversível para as normais.
+						transform.position.copy(wall.center).setY(cut / 2);
+						transform.scale.setScalar(0.0001);
+					}
 					transform.updateMatrix();
 					masonry.setMatrixAt(i, transform.matrix);
 				}

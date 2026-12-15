@@ -8,6 +8,7 @@ import {
 	studioMapWalls,
 	studioSceneGrid,
 } from "./studio-campaign-geometry";
+import { createDungeonDraft } from "./studio-dungeon";
 import {
 	defaultLayers,
 	makeMap,
@@ -182,4 +183,27 @@ it("leva uma janela aberta junto ao ampliar o mapa e remove seu estado quando é
 	expect(
 		studioMapWalls(withoutWindow, 900, 900).every(({ isOpen }) => !isOpen),
 	).toBe(true);
+});
+
+it("mantém a arandela da entrada do santuário dentro da sala mesmo com altura arredondada", () => {
+	const map = createDungeonDraft("crypt", 6, 187);
+	const lanterns = exportableLanterns(map);
+	const source = lanterns.find(
+		(l) =>
+			Math.abs(l.points[0].x * map.width - 7.5) < 0.01 &&
+			Math.abs(l.points[0].y * map.height - 9) < 0.01,
+	);
+	if (!source) throw Error("Falta a arandela da entrada");
+	for (const [width, height] of [
+		[2048, 1365],
+		[1170, 780],
+	]) {
+		const walls = studioMapWalls(map, width, height);
+		const cell = width / map.width;
+		const [light] = studioMapLights([source], walls, width, height, cell);
+		expect(light.source).toBe("sconce");
+		expect(light.x / cell).toBeCloseTo(7.5);
+		expect(light.y / (height / map.height)).toBeCloseTo(9.25);
+		expect(light.mountAngle).toBeCloseTo(-Math.PI / 2);
+	}
 });

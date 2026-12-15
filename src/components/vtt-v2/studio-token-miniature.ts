@@ -13,6 +13,7 @@ import {
 	STUDIO_FIGURE_HAND,
 	STUDIO_FIGURE_JOINTS,
 } from "./studio-figure-rig";
+import type { StudioLightMap } from "./studio-light-map";
 import { studioTurnGlow } from "./studio-turn-label";
 
 const proneDuration = 180;
@@ -87,7 +88,10 @@ function boardAccent(host: HTMLElement) {
 	);
 }
 
-export function mountStudioTokenMiniatures(host: HTMLElement) {
+export function mountStudioTokenMiniatures(
+	host: HTMLElement,
+	lightMap?: StudioLightMap,
+) {
 	const baseGeometry = solidProfile([
 		[0, 0.018],
 		[0.254, 0.018],
@@ -146,6 +150,8 @@ export function mountStudioTokenMiniatures(host: HTMLElement) {
 		roughness: 0.72,
 		metalness: 0.06,
 	});
+	lightMap?.bind(baseMaterial);
+	lightMap?.bind(figureMaterial, true);
 	const selectionGeometry = lightBand(0.388, 0.427);
 	const turnGeometry = lightBand(0.444, 0.481);
 	const targetGeometry = lightBand(0.502, 0.55, 4, 0.59);

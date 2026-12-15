@@ -3,6 +3,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { VTTLightSource } from "@/lib/vtt/light-zones";
 import { blockingWalls, type VTTWall, type WallPoint } from "@/lib/vtt/walls";
 import { glowTexture } from "./harbor-materials";
+import type { StudioLightMap } from "./studio-light-map";
 import {
 	clipStudioLightPool,
 	createStudioLightPool,
@@ -95,6 +96,7 @@ export function mountStudioSceneLights(
 		point: THREE.Vector3,
 		reach: number,
 	) => (() => number) | undefined,
+	lightMap?: StudioLightMap,
 ) {
 	const root = new THREE.Group();
 	scene.add(root);
@@ -116,6 +118,9 @@ export function mountStudioSceneLights(
 		metalness: 0.58,
 		roughness: 0.52,
 	});
+	lightMap?.bind(sconceIron);
+	lightMap?.bind(iron);
+	lightMap?.bind(oak);
 	const wick = new THREE.MeshBasicMaterial({
 		color: "hsl(36, 91%, 62%)",
 		toneMapped: false,
@@ -251,23 +256,45 @@ export function mountStudioSceneLights(
 		return changed;
 	}
 
+	let focusWeight = 1;
+	function keyIntensity(entry: Fixture) {
+		return (
+			entry.base *
+			(lightMap
+				? Math.min(18, cell * cell * 6.5) * focusWeight
+				: Math.min(18, 2 + entry.maxRadius * 1.65))
+		);
+	}
+
 	function syncVisibleLights() {
 		animated = [];
 		let strongest: Fixture | undefined;
 		let bestScore = 0;
+		let first = 0;
+		let second = 0;
 		for (const entry of entries.values()) {
 			const visible = !view || view.intersectsSphere(entry.effectBounds);
 			entry.support.visible = visible;
-			entry.floor.visible = visible && entry.base > 0;
-			if (!entry.floor.visible) continue;
+			const lit = visible && entry.base > 0;
+			entry.floor.visible = lit && !lightMap;
+			if (!lit) continue;
 			if (entry.floorDirty) {
-				clipStudioLightPool(
-					entry.floor,
-					entry.source,
-					blockers,
-					bounds,
-					project,
-				);
+				if (lightMap)
+					lightMap.set(
+						entry.floor,
+						entry.source,
+						blockers,
+						entry.source.source === "steady" ? "steady" : "fire",
+						entry.base * 0.9,
+					);
+				else
+					clipStudioLightPool(
+						entry.floor,
+						entry.source,
+						blockers,
+						bounds,
+						project,
+					);
 				entry.floorDirty = false;
 			}
 			if (entry.flame) animated.push(entry);
@@ -279,13 +306,25 @@ export function mountStudioSceneLights(
 				: 0;
 			// Keep one shadow-casting source and avoid switching back and forth
 			// when the camera rests near the boundary between two pools.
-			const score =
-				(entry.maxRadius * entry.base * (entry === focused ? 1.12 : 1)) /
+			const raw =
+				(entry.maxRadius * entry.base) /
 				(1 + distance / Math.max(cell, entry.maxRadius * 0.5));
+			second = Math.max(second, Math.min(first, raw));
+			first = Math.max(first, raw);
+			const score = raw * (entry === focused ? 1.12 : 1);
 			if (score > bestScore) {
 				strongest = entry;
 				bestScore = score;
 			}
+		}
+		if (lightMap && strongest) {
+			// A luz difusa permanece estável. Atenue a sombra antes de trocar de fonte.
+			focusWeight = THREE.MathUtils.smoothstep(
+				(first - second) / first,
+				0.12,
+				0.45,
+			);
+			keyLight.intensity = keyIntensity(strongest);
 		}
 		if (strongest === focused) return false;
 		focused = strongest;
@@ -293,8 +332,7 @@ export function mountStudioSceneLights(
 		if (focused) {
 			keyLight.color.copy(focused.color);
 			keyLight.distance = focused.maxRadius;
-			keyLight.intensity =
-				focused.base * Math.min(18, 2 + focused.maxRadius * 1.65);
+			keyLight.intensity = keyIntensity(focused);
 			syncMounts();
 		}
 		return true;
@@ -303,6 +341,7 @@ export function mountStudioSceneLights(
 	function remove(id: string) {
 		const entry = entries.get(id);
 		if (!entry) return;
+		lightMap?.remove(entry.floor);
 		entry.flame?.dispose();
 		entry.support.removeFromParent();
 		entry.floor.removeFromParent();
@@ -342,7 +381,17 @@ export function mountStudioSceneLights(
 			for (const id of entries.keys()) if (!live.has(id)) remove(id);
 			for (const source of sources) {
 				const existing = entries.get(source.id);
-				if (existing?.source !== source) {
+				const before = existing?.source;
+				if (
+					!existing ||
+					!before ||
+					before.x !== source.x ||
+					before.y !== source.y ||
+					before.level !== source.level ||
+					before.mountAngle !== source.mountAngle ||
+					before.radius !== source.radius ||
+					before.source !== source.source
+				) {
 					remove(source.id);
 					entries.set(source.id, makeFixture(source));
 					continue;
@@ -357,22 +406,23 @@ export function mountStudioSceneLights(
 						Math.max(wall.y1, wall.y2) >= y - radius &&
 						Math.min(wall.y1, wall.y2) <= y + radius,
 				);
+				if (existing.floorDirty) lightMap?.remove(existing.floor);
 			}
 			syncVisibleLights();
 			syncMounts();
 		},
 		tick(time: number) {
+			let totalHeat = 0;
 			for (const entry of animated) {
 				if (!entry.flame) continue;
 				const { heat } = entry.flame.update(time);
 				entry.floor.material.uniforms.brightness.value =
 					entry.base * (0.46 + heat * 0.08);
+				totalHeat += heat;
 				if (entry === focused)
-					keyLight.intensity =
-						entry.base *
-						Math.min(18, 2 + entry.maxRadius * 1.65) *
-						(1 + heat * 0.1);
+					keyLight.intensity = keyIntensity(entry) * (1 + heat * 0.1);
 			}
+			lightMap?.setHeat("fire", totalHeat / Math.max(1, animated.length));
 		},
 		hit(ray: THREE.Raycaster) {
 			const fixtures = [...entries.values()].flatMap(({ support }) =>
