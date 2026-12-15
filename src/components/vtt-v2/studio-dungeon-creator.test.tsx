@@ -15,6 +15,10 @@ import type { StudioMap } from "./studio-model";
 import type { StudioCameraControls } from "./studio-table-3d";
 import type { StudioTableScene } from "./studio-table-model";
 
+// Cada caso monta a mesa inteira. Sozinhos passam rápido; com a suíte
+// completa em paralelo, alguns passam de 5 s.
+vi.setConfig({ testTimeout: 15_000 });
+
 const audio = vi.hoisted(() => ({
 	play: vi.fn(async () => true),
 	dispose: vi.fn(),

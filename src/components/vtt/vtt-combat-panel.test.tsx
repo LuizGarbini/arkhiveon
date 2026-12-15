@@ -927,7 +927,7 @@ describe("painel de combate", () => {
 		render(<VTTCombatPanel />);
 		expect(await screen.findByTestId("bottom-sheet-handle")).toBeTruthy();
 		expect(screen.getByRole("dialog", { name: "Combate" })).toBeTruthy();
-		expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+		expect(screen.queryByRole("button", { name: "Fechar" })).toBeNull();
 		expect(
 			screen.getByRole("button", { name: "Adicionar selecionados" }),
 		).toBeTruthy();
@@ -966,7 +966,7 @@ describe("painel de combate", () => {
 		fireEvent.wheel(map);
 		expect(onMap).toHaveBeenCalled();
 		expect(screen.getByRole("dialog", { name: "Combate" })).toBeTruthy();
-		expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+		expect(screen.queryByRole("button", { name: "Fechar" })).toBeNull();
 	});
 
 	it("mostra a foto, só o nome sem foto, e esconde foto oculta do jogador", async () => {

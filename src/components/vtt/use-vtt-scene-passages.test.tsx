@@ -598,7 +598,7 @@ it("permite tentar novamente após uma falha ao verificar a passagem", async () 
 		"continua pendente",
 	);
 	expect(useVTTStore.getState().passageRequests).toHaveLength(1);
-	fireEvent.click(screen.getByRole("button", { name: "Close" }));
+	fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
 	fireEvent.click(
 		await screen.findByRole("button", { name: "Revisar pedido de passagem" }),
 	);

@@ -515,7 +515,7 @@ it("uma falha com dado físico é mostrada e remove a pista ao atualizar a mesa"
 	expect(api.attempt).toHaveBeenCalledWith(scene.id, entry.id, token.id, {
 		total: 6,
 	});
-	fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+	fireEvent.click(within(dialog).getByRole("button", { name: "Fechar" }));
 	await waitFor(() =>
 		expect(
 			screen.queryByRole("button", { name: /Inspecionar Baú/ }),

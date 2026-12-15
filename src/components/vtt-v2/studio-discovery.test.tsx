@@ -33,6 +33,10 @@ import {
 	tableWall,
 } from "./studio-table-model";
 
+// Cada caso monta a mesa inteira. Sozinhos passam rápido; com a suíte
+// completa em paralelo, alguns passam de 5 s.
+vi.setConfig({ testTimeout: 15_000 });
+
 const audio = vi.hoisted(() => ({
 	unlock: vi.fn(async () => {}),
 	play: vi.fn(async (_preset: string) => true),
@@ -605,7 +609,7 @@ it("joga a aventura, leva a Batedora pelo alçapão e volta à carta encontrada"
 	const revealed = within(
 		await screen.findByRole("dialog", { name: "A última entrega" }),
 	);
-	fireEvent.click(revealed.getByRole("button", { name: "Close" }));
+	fireEvent.click(revealed.getByRole("button", { name: "Fechar" }));
 
 	fireEvent.click(
 		within(screen.getByRole("region", { name: "Passagens" })).getByRole(
@@ -713,7 +717,7 @@ it("ensaia um baú e uma armadilha independentes e conserva o resultado ao mudar
 	);
 	expect(treasure.getByText("Tesouro encontrado")).toBeTruthy();
 	expect(treasure.queryByLabelText("Total com dado físico")).toBeNull();
-	fireEvent.click(treasure.getByRole("button", { name: "Close" }));
+	fireEvent.click(treasure.getByRole("button", { name: "Fechar" }));
 	expect(screen.getByLabelText("Baús abertos").textContent).toBe("1");
 	expect(screen.queryByRole("button", { name: /Pista distante/ })).toBeNull();
 
@@ -731,7 +735,7 @@ it("ensaia um baú e uma armadilha independentes e conserva o resultado ao mudar
 	);
 	expect(trap.getByText("O alarme dispara.")).toBeTruthy();
 	expect(trap.getByText("Dano da armadilha · 4 PV")).toBeTruthy();
-	fireEvent.click(trap.getByRole("button", { name: "Close" }));
+	fireEvent.click(trap.getByRole("button", { name: "Fechar" }));
 	expect(
 		screen.queryByRole("button", { name: "Inspecionar Ladrilho solto" }),
 	).toBeNull();

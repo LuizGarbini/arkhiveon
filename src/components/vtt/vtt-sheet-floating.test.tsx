@@ -390,7 +390,7 @@ describe("Ficha no celular (390): Sheet de baixo", () => {
 		const dialog = await screen.findByRole("dialog", { name: "Ficha de Lyra" });
 		expect(panels()).toHaveLength(0);
 		expect(screen.queryByRole("button", { name: "Fechar ficha" })).toBeNull();
-		expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+		expect(screen.queryByRole("button", { name: "Fechar" })).toBeNull();
 		expect(dialog.className).not.toContain("left-[4.75rem]");
 		expect(dialog.className).toContain("left-0");
 		expect(dialog.className).toContain("w-full");
