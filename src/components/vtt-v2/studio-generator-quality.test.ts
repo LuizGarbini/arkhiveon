@@ -168,3 +168,22 @@ it("encosta a escada da cripta fora do eixo das portas em qualquer semente", () 
 				}
 			}
 });
+
+it.each(seeds)("cripta %i: cada corredor tem luz na parede", (seed) => {
+	const map = createDungeonDraft("crypt", 6, seed);
+	const lights = map.effects.filter(({ id }) =>
+		id.startsWith("passage-light-"),
+	);
+	const { reached } = survey(map);
+	expect(lights.length).toBeGreaterThanOrEqual(5);
+	for (const { points } of lights) {
+		const x = points[0].x * map.width;
+		const y = points[0].y * map.height;
+		// A arandela fica na divisa entre uma parede e uma casa alcançável.
+		const sides = Number.isInteger(y)
+			? [`${Math.floor(x)},${y - 1}`, `${Math.floor(x)},${y}`]
+			: [`${x - 1},${Math.floor(y)}`, `${x},${Math.floor(y)}`];
+		expect(map.tiles[sides[0]]).toBe("wall");
+		expect(reached.has(sides[1])).toBe(true);
+	}
+});

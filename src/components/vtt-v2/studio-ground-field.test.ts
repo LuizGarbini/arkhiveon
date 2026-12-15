@@ -130,3 +130,11 @@ it("trata como exterior o vão cercado por um circuito sem piso", () => {
 	expect(read(known, 6, 5).inside).toBe(0);
 	expect(read(known, 2, 5).inside).toBe(1);
 });
+
+it("ilumina como recinto o calçamento diante da porta, fora das paredes", () => {
+	const floor = [{ col: 2, row: 5 }];
+	const known = buildStudioGroundGrid(room, bounds, cell, floor);
+	if (!known) throw new Error("Grade ausente");
+	expect(read(known, 2.5, 5.5).inside).toBe(1);
+	expect(read(known, 1.5, 5.5).inside).toBe(0);
+});

@@ -286,7 +286,10 @@ it("modela a capela, as câmaras funerárias e o santuário da cripta para a vis
 		expect(
 			new Set(
 				draft.effects
-					.filter(({ kind }) => kind === "lantern")
+					.filter(
+						({ id, kind }) =>
+							kind === "lantern" && !id.startsWith("passage-light-"),
+					)
 					.map(({ intensity }) => intensity),
 			),
 		).toEqual(new Set([46, 61, 75]));

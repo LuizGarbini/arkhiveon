@@ -27,6 +27,8 @@ export function mountStudioBedrock(
 	field: StudioGroundField,
 	surroundings: Surroundings,
 	exposure = 1,
+	/** Altura, em casas, da rocha junto à parede. Grutas são escavadas no maciço. */
+	rise = 0,
 ) {
 	const { grid, unit, origin } = field;
 	const columns = Math.floor((grid.columns / grid.density) * step);
@@ -69,7 +71,13 @@ export function mountStudioBedrock(
 			const ledge = Math.round(away * 3 + grit * 0.8) / 3;
 			const height = grid.inside[sample]
 				? -0.14
-				: -0.045 - drop * ledge * away - grit * 0.07;
+				: -0.045 -
+					drop * ledge * away -
+					grit * 0.07 +
+					rise *
+						THREE.MathUtils.smoothstep(gap, 0.1, 0.55) *
+						(1 - away * 0.6) *
+						(0.72 + grit * 0.5);
 			const jitter = gap > 0.45 && border > 0.2 ? 0.62 / step : 0;
 			positions.push(
 				origin.x + (col / step + (grit - 0.5) * jitter) * unit,
@@ -148,7 +156,8 @@ export function mountStudioBedrock(
 		const size = (0.1 + random() ** 2.4 * 0.36) * (1.25 - gap * 0.45) * unit;
 		pose.position.set(
 			origin.x + (col / grid.density) * unit,
-			(-0.05 - gap * 0.12) * unit + size * 0.2,
+			(-0.05 - gap * 0.12 + rise * 0.8 * Math.min(1, gap * 1.6)) * unit +
+				size * 0.2,
 			origin.z + (row / grid.density) * unit,
 		);
 		pose.rotation.set(random() * 3, random() * 6, random() * 3);

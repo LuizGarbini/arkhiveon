@@ -21,7 +21,7 @@ export type StudioGroundGrid = {
  * Lê o recinto direto das paredes da cena. Uma enchente parte da borda do mapa
  * e para nas paredes, portas e janelas. O que ela não alcança é interior.
  * Corredores em circuito cercam um vão sem piso. Quando a cena informa o piso,
- * esse vão volta a ser exterior.
+ * esse vão volta a ser exterior, e pátio ou rua com piso contam como recinto.
  */
 export function buildStudioGroundGrid(
 	walls: readonly VTTWall[],
@@ -118,6 +118,12 @@ export function buildStudioGroundGrid(
 			}
 			if (!hasFloor) for (const index of pocket) inside[index] = 0;
 		}
+		for (let index = 0; index < inside.length; index++) {
+			if (inside[index] || barrier[index]) continue;
+			const col = Math.floor(((index % columns) + 0.5) / density);
+			const row = Math.floor((Math.floor(index / columns) + 0.5) / density);
+			if (paved.has(`${col},${row}`)) inside[index] = 1;
+		}
 	}
 	return {
 		columns,
@@ -141,9 +147,10 @@ const walls3D = new Set([
 	"crypt-walls",
 	"studio-masonry",
 	"studio-wall-mortar",
+	"studio-cavern-rock",
 ]);
 
-type FieldRole = "floor" | "wall" | "object" | "terrain";
+type FieldRole = "plan" | "floor" | "wall" | "object" | "terrain";
 
 const fieldVertex = /* glsl */ `
 	#include <project_vertex>
@@ -166,13 +173,21 @@ const sampleField = /* glsl */ `
 	float groundUp = abs(inverseTransformDirection(groundFace, viewMatrix).y);
 `;
 
+// O encontro com a parede escurece e esfria. O centro, por onde se anda,
+// fica mais claro e conduz o olhar entre as portas.
+const floorShading = /* glsl */ `
+	float seam = exp(-max(0.0, groundGap - 0.13) * 4.4);
+	float tread = smoothstep(0.35, 1.7, groundGap);
+	diffuseColor.rgb *= (0.86 + 0.24 * tread) * mix(vec3(1.0), vec3(0.25, 0.27, 0.32), seam);
+`;
+
 const shading: Record<FieldRole, string> = {
-	// O encontro com a parede escurece e esfria. O centro, por onde se anda,
-	// fica mais claro e conduz o olhar entre as portas.
-	floor: /* glsl */ `
-		float seam = exp(-max(0.0, groundGap - 0.13) * 4.4);
-		float tread = smoothstep(0.35, 1.7, groundGap);
-		diffuseColor.rgb *= (0.86 + 0.24 * tread) * mix(vec3(1.0), vec3(0.25, 0.27, 0.32), seam);
+	floor: floorShading,
+	// O piso pintado na planta é quase preto. Levante as sombras do desenho para a
+	// tocha ter o que iluminar, sem estourar o calçamento claro.
+	plan: /* glsl */ `
+		diffuseColor.rgb = 1.3 * pow(diffuseColor.rgb, vec3(0.66));
+		${floorShading}
 	`,
 	// A face interna prende a sombra no pé. A externa some na rocha e deixa a
 	// atenção na sala. A capa clara desenha o contorno do recinto.
@@ -210,6 +225,25 @@ export function enclosePointLights(chunk: string) {
 		pointLightCall,
 		`${pointLightCall}\n\t\tdirectLight.color *= groundInside;`,
 	);
+}
+
+export type StudioSceneryMesh = THREE.Mesh<
+	THREE.BufferGeometry,
+	THREE.MeshStandardMaterial
+>;
+
+/** Peças opacas já montadas. Chame antes das miniaturas, que ficam de fora. */
+export function studioScenery(scene: THREE.Scene) {
+	const scenery: StudioSceneryMesh[] = [];
+	scene.traverse((node) => {
+		if (
+			node instanceof THREE.Mesh &&
+			node.material instanceof THREE.MeshStandardMaterial &&
+			!node.material.transparent
+		)
+			scenery.push(node);
+	});
+	return scenery;
 }
 
 export function createStudioGroundField(
@@ -333,24 +367,18 @@ export function createStudioGroundField(
 			};
 			material.needsUpdate = true;
 		},
-		/** Liga os materiais já montados. As miniaturas entram depois e ficam de fora. */
-		bindScene(scene: THREE.Scene) {
-			scene.traverse((node) => {
-				if (
-					!(node instanceof THREE.Mesh) ||
-					!(node.material instanceof THREE.MeshStandardMaterial) ||
-					node.material.transparent
-				)
-					return;
+		bindScenery(scenery: readonly StudioSceneryMesh[]) {
+			for (const node of scenery)
 				this.bind(
 					node.material,
-					floors.has(node.name)
-						? "floor"
-						: walls3D.has(node.name)
-							? "wall"
-							: "object",
+					node.name === "studio-floor"
+						? "plan"
+						: floors.has(node.name)
+							? "floor"
+							: walls3D.has(node.name)
+								? "wall"
+								: "object",
 				);
-			});
 		},
 		dispose() {
 			texture.dispose();

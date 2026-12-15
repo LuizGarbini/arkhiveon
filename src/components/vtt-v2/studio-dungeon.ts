@@ -466,7 +466,54 @@ function furnishDungeon(
 			};
 		}
 	}
+	map.effects.push(...passageLights(map, rooms));
 	return map;
+}
+
+/** Uma arandela no meio de cada corredor conduz o olhar de uma sala à outra. */
+function passageLights(map: StudioMap, rooms: readonly Room[]) {
+	const passage = (col: number, row: number) =>
+		map.tiles[`${col},${row}`] === "floor" &&
+		!rooms.some(
+			({ left, right, top, bottom }) =>
+				col >= left && col <= right && row >= top && row <= bottom,
+		);
+	const lights: StudioMap["effects"] = [];
+	for (let row = 0; row < map.height; row++)
+		for (let col = 0; col < map.width; col++) {
+			if (!passage(col, row)) continue;
+			for (const [dx, dy] of [
+				[1, 0],
+				[0, 1],
+			]) {
+				// Comece na ponta do corredor, logo depois da porta.
+				if (map.tiles[`${col - dx},${row - dy}`] !== "door") continue;
+				let length = 1;
+				while (passage(col + dx * length, row + dy * length)) length++;
+				const middle = Math.floor(length / 2);
+				const cell = { col: col + dx * middle, row: row + dy * middle };
+				const wall = { col: cell.col - dy, row: cell.row - dx };
+				if (length < 3 || map.tiles[`${wall.col},${wall.row}`] !== "wall")
+					continue;
+				lights.push({
+					id: `passage-light-${lights.length}`,
+					kind: "lantern",
+					name: EFFECTS.lantern.label,
+					points: [
+						{
+							x: ((cell.col + wall.col) / 2 + 0.5) / map.width,
+							y: ((cell.row + wall.row) / 2 + 0.5) / map.height,
+						},
+					],
+					layer: EFFECTS.lantern.layer,
+					visible: true,
+					audience: "everyone",
+					intensity: 38,
+					speed: 42,
+				});
+			}
+		}
+	return lights;
 }
 
 function createStoneDungeon(

@@ -196,7 +196,7 @@ async function main() {
  await chapter("Permissões recarregadas sem sair da cena", 2000);
  console.log("PASS: falha de autoria visível e consulta repetida");
  await chapter("02 / Selecionar a mesma cena preserva o personagem", 1800);
-		await page.getByRole("button", { name: /Observatório esquecido/ }).click();
+		await page.locator('button[data-scene-id="scene-1"]').click();
 		const count = await page.evaluate(
 			() => window.__vtt_store__.getState().tokens.length,
 		);
@@ -213,7 +213,7 @@ async function main() {
 		});
 		assert.equal(
 			await page
-				.getByRole("button", { name: /Observatório esquecido/ })
+				.locator('button[data-scene-id="scene-1"]')
 				.count(),
 			1,
 			"Evento repetido não duplica cena",

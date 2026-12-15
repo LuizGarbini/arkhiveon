@@ -103,14 +103,14 @@ export function createCavernDraft(
 			const cx = room.col + dx * 3;
 			const cy = room.row + dy * 3;
 			const pool = [];
-			for (let row = cy - 2; row <= cy + 2; row++)
-				for (let col = cx - 2; col <= cx + 2; col++) {
+			for (let row = cy - 3; row <= cy + 3; row++)
+				for (let col = cx - 3; col <= cx + 3; col++) {
 					const key = `${col},${row}`;
 					if (
 						tiles[key] === "floor" &&
 						!trails.has(key) &&
 						Math.hypot(col - room.col, row - room.row) > 2 &&
-						Math.hypot((col - cx) / 2.2, (row - cy) / 1.9) <= 1
+						Math.hypot((col - cx) / 3.2, (row - cy) / 2.7) <= 1
 					)
 						pool.push(key);
 				}

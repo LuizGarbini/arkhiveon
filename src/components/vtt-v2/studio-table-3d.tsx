@@ -56,9 +56,11 @@ import {
 	studioTacticalOffset,
 } from "./studio-camera-angle";
 import {
+	overviewControls,
 	studioFloorBounds,
 	studioOverviewHeight,
 	studioOverviewPose,
+	studioPavedCells,
 } from "./studio-camera-overview";
 import { mountStudioMapBells } from "./studio-crypt-bell";
 import { mountCryptEnvironment } from "./studio-crypt-environment";
@@ -70,7 +72,11 @@ import type { StudioBoardCue } from "./studio-encounter-panel";
 import { mountStudioFog } from "./studio-fog";
 import type { StudioFog } from "./studio-fog-mask";
 import { mountStudioFurniture } from "./studio-furniture";
-import { createStudioGroundField } from "./studio-ground-field";
+import {
+	createStudioGroundField,
+	type StudioGroundField,
+	studioScenery,
+} from "./studio-ground-field";
 import { mountStudioHearths } from "./studio-hearths";
 import { mountStudioLandmarks } from "./studio-landmark-lights";
 import { mountStudioLavaGlow } from "./studio-lava-glow";
@@ -84,6 +90,7 @@ import {
 	type StudioMoveRange,
 } from "./studio-move-range";
 import { insideCamera, mountStudioPings } from "./studio-pings";
+import { mountStudioPool } from "./studio-pool";
 import {
 	createStudioRenderLoop,
 	type StudioCadence,
@@ -381,12 +388,14 @@ function mountBoard(
 	}
 	const carvedMasonry = table.cryptFloor?.cells.some(({ wood }) => !wood);
 	const lightMap =
-		!table.theme && table.cryptFloor?.cells.length
+		!table.theme &&
+		(table.cryptFloor?.cells.length ||
+			(supportsFloorRelief && table.walls.length))
 			? createStudioLightMap(
 					table,
 					project,
 					table.cell,
-					carvedMasonry ? 1.75 : 1,
+					table.cryptFloor && !carvedMasonry ? 1 : 1.75,
 				)
 			: undefined;
 	const wallStyle = carvedMasonry
@@ -509,7 +518,10 @@ function mountBoard(
 		scale,
 		table.cell * scale,
 	);
-	const water = mountStudioWater(scene, table, project);
+	const water =
+		table.rockWalls && table.water?.length
+			? mountStudioPool(scene, table, project)
+			: mountStudioWater(scene, table, project);
 	const boats = mountStudioBoats(scene, table, project, scale);
 	const lavaGlow = mountStudioLavaGlow(scene, table, project);
 	const surfaceEffects = mountStudioSurfaceEffects(
@@ -529,28 +541,30 @@ function mountBoard(
 				lightMap,
 			)
 		: null;
+	const scenery = studioScenery(scene);
+	let groundField: StudioGroundField | undefined;
+	let overviewOutline: THREE.Vector3[] | undefined;
+	let bedrock: ReturnType<typeof mountStudioBedrock>;
+	let landmarks: ReturnType<typeof mountStudioLandmarks> | undefined;
 	// O recinto sai das paredes, então vale para a demonstração e para qualquer
-	// planta gerada. Cavernas e mapas abertos já têm o próprio terreno.
-	const groundField =
-		(table.theme || table.cryptFloor?.cells.length) && !table.rockWalls
-			? createStudioGroundField(
-					table.walls,
-					table,
-					project,
-					table.cell,
-					// Só o piso da cripta lista todas as casas, corredores incluídos.
-					carvedMasonry ? table.cryptFloor?.cells : undefined,
-				)
-			: undefined;
-	groundField?.bindScene(scene);
-	if (groundField) {
+	// planta gerada. `paved` lista as casas com piso, corredores incluídos.
+	function encloseRooms(paved?: readonly { col: number; row: number }[]) {
+		groundField = createStudioGroundField(
+			table.walls,
+			table,
+			project,
+			table.cell,
+			paved,
+		);
+		if (!groundField) return;
+		groundField.bindScenery(scenery);
 		// Enquadre as salas, não a margem vazia do mapa.
 		const { min, max } = groundField.enclosure;
 		bounds.min.set(min.x - 0.3, 0, min.z - 0.3);
 		bounds.max.set(max.x + 0.3, bounds.max.y, max.z + 0.3);
 		// Quintal, poço e carroça de uma planta editada também entram no quadro.
-		for (const { point } of table.furniture ?? []) {
-			const { x, z } = project(point);
+		const objects = (table.furniture ?? []).map(({ point }) => project(point));
+		for (const { x, z } of objects) {
 			bounds.min.set(Math.min(bounds.min.x, x), 0, Math.min(bounds.min.z, z));
 			bounds.max.set(
 				Math.max(bounds.max.x, x),
@@ -558,27 +572,27 @@ function mountBoard(
 				Math.max(bounds.max.z, z),
 			);
 		}
+		bedrock = mountStudioBedrock(
+			scene,
+			groundField,
+			table.theme === "tavern" || wallStyle === "timber" ? "earth" : "rock",
+			// As plantas geradas usam a penumbra da cena, mais escura que a da demonstração.
+			table.theme ? 1 : 2.4,
+			table.rockWalls ? 0.78 : 0,
+		);
+		if (table.theme) return;
+		overviewOutline = [...groundField.outline(1.9), ...objects];
+		landmarks = mountStudioLandmarks(
+			scene,
+			table,
+			groundField,
+			project,
+			carvedMasonry,
+		);
 	}
-	const overviewOutline =
-		groundField && !table.theme
-			? [
-					...groundField.outline(1.9),
-					...(table.furniture ?? []).map(({ point }) => project(point)),
-				]
-			: undefined;
-	const bedrock = groundField
-		? mountStudioBedrock(
-				scene,
-				groundField,
-				table.theme === "tavern" || wallStyle === "timber" ? "earth" : "rock",
-				// As plantas geradas usam a penumbra da cena, mais escura que a da demonstração.
-				table.theme ? 1 : 2.4,
-			)
-		: undefined;
-	const landmarks =
-		groundField && !table.theme
-			? mountStudioLandmarks(scene, table, groundField, project, carvedMasonry)
-			: undefined;
+	// Nas demais plantas o piso só é conhecido quando a imagem chega.
+	if (table.theme || table.cryptFloor?.cells.length)
+		encloseRooms(carvedMasonry ? table.cryptFloor?.cells : undefined);
 	lightMap?.bindScene(scene);
 	const miniatures = mountStudioTokenMiniatures(host, lightMap);
 	const appearance = new Map<string, ReturnType<typeof miniatures.create>>();
@@ -1533,8 +1547,17 @@ function mountBoard(
 						bounds.max.z = z(
 							table.top + footprint.bottom * (table.bottom - table.top),
 						);
-						if (overview || arrival) fitScene();
 					}
+					const paved =
+						!groundField && table.walls.length
+							? studioPavedCells(texture.image, table)
+							: undefined;
+					if (paved) {
+						encloseRooms(paved);
+						landmarks?.updateWalls(current?.scene.walls ?? table.walls);
+						renderer.shadowMap.needsUpdate = true;
+					}
+					if ((footprint || paved) && (overview || arrival)) fitScene();
 					renderLoop.invalidate();
 				},
 				undefined,
@@ -2502,6 +2525,7 @@ function mountBoard(
 			{ width: host.clientWidth, height: host.clientHeight },
 			campaignOverviewInsets(host),
 			overviewOutline,
+			overviewControls(host),
 		);
 		controls.target.copy(target);
 		camera.position.copy(controls.target).add(offset);
@@ -3087,6 +3111,7 @@ export default function StudioTable3D(state: BoardState) {
 			{state.showCameraControls && (
 				<fieldset
 					aria-label="Enquadramento do mapa 3D"
+					data-slot="studio-camera-controls"
 					className="absolute right-2 bottom-2 z-20 flex select-none rounded-xl border border-border/70 bg-background/90 p-0.5 shadow-md backdrop-blur-md"
 				>
 					<Button
