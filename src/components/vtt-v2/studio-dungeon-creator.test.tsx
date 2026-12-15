@@ -204,7 +204,9 @@ it("volta à planta e à mobília escolhidas antes de abrir os andares no editor
 	expect(restored.lower.ambientLight).toBe("dark");
 	expect(restored.lower.props).toEqual(furnished.lower.props);
 	expect(restored.upper.tiles).toEqual(original.upper.tiles);
-	expect(restored.upper.doors[0].target).toEqual({ mapId: restored.lower.id });
+	expect(restored.upper.doors?.[0]?.target).toEqual({
+		mapId: restored.lower.id,
+	});
 
 	fireEvent.click(button("Variação anterior"));
 	expect(button("Variação anterior")).toHaveProperty("disabled", true);

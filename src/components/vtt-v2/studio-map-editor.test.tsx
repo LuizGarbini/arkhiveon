@@ -212,10 +212,7 @@ it("gera um interior e navega após desfazer e refazer a criação", async () =>
 	await act(async () =>
 		fireEvent.click(screen.getByRole("combobox", { name: "Mapa de destino" })),
 	);
-	const house = await screen.findByRole("option", {
-		name: "Casa",
-		exact: true,
-	});
+	const house = await screen.findByRole("option", { name: "Casa" });
 	await act(async () => fireEvent.mouseMove(house));
 	await act(async () => fireEvent.click(house));
 	fireEvent.change(
