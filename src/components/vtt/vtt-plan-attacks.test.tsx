@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ComponentProps } from "react";
-import { expect, it, vi } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import type { VTTScene, VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import type { VTTBoardAttacks } from "./vtt-board-attacks";
@@ -18,6 +18,17 @@ vi.mock("./vtt-board-attacks", () => ({
 					<button type="button" onClick={targeting.onPickOnBoard}>
 						Escolher no mapa
 					</button>
+					{targeting.targetId && (
+						<button
+							type="button"
+							onClick={() =>
+								targeting.targetId &&
+								targeting.onFrameTarget?.(targeting.targetId)
+							}
+						>
+							Enquadrar combate
+						</button>
+					)}
 					<output data-testid="target">
 						{targeting.candidates.find(({ id }) => id === targeting.targetId)
 							?.name ?? "Sem alvo"}
@@ -33,6 +44,8 @@ vi.mock("./vtt-board-attacks", () => ({
 		</>
 	),
 }));
+
+afterEach(cleanup);
 
 const scene: VTTScene = {
 	id: "crypt",
@@ -111,4 +124,51 @@ it("escolhe o alvo visível no mapa, preserva o atacante e mostra distância e b
 		<VTTPlanAttacks {...props} canSee={(token) => token.id !== target.id} />,
 	);
 	expect(screen.getByTestId("target").textContent).toBe("Sem alvo");
+});
+
+it("enquadra as bases dos tokens grandes acima das ações e do zoom na planta", () => {
+	const surface = document.createElement("div");
+	surface.className = "vtt-surface";
+	const header = document.createElement("header");
+	const board = document.createElement("div");
+	const controls = document.createElement("div");
+	controls.dataset.slot = "vtt-zoom-controls";
+	surface.append(header, board, controls);
+	Object.defineProperties(board, {
+		clientWidth: { value: 320 },
+		clientHeight: { value: 568 },
+	});
+	header.getBoundingClientRect = () => new DOMRect(0, 0, 320, 105);
+	controls.getBoundingClientRect = () => new DOMRect(0, 458, 320, 110);
+	board.getBoundingClientRect = () => new DOMRect(0, 0, 320, 568);
+	const giant = { ...target, x: 120, y: 300, sizeCells: 3 };
+	useVTTStore.setState({
+		viewport: { x: 0, y: 0, scale: 1.2 },
+		selectedTokenIds: [attacker.id],
+	});
+	render(
+		<VTTPlanAttacks
+			scene={scene}
+			attacker={attacker}
+			tokens={[attacker, giant]}
+			canSee={() => true}
+			walls={[]}
+			boardRef={{ current: board }}
+			pickingTargetRef={{ current: false }}
+			userId="player"
+			characterOwners={[]}
+		/>,
+	);
+	for (const name of [
+		"Ataques",
+		"Escolher no mapa",
+		"Mirar em Guardião",
+		"Enquadrar combate",
+	]) {
+		fireEvent.click(screen.getByRole("button", { name }));
+	}
+	const { x, y, scale } = useVTTStore.getState().viewport;
+	expect(x + giant.x * scale).toBeCloseTo(160);
+	expect(y + (attacker.y - 30) * scale).toBeGreaterThan(105);
+	expect(y + (giant.y + 90) * scale).toBeLessThan(386);
 });

@@ -233,6 +233,7 @@ describe("Ataques no tabuleiro", () => {
 		defender?: {
 			hidden: boolean;
 			visibleOnBoard: boolean;
+			onFrameTarget?: (id: string) => void;
 			onResolved?: NonNullable<
 				React.ComponentProps<typeof VTTBoardAttacks>["targeting"]
 			>["onResolved"];
@@ -259,7 +260,7 @@ describe("Ataques no tabuleiro", () => {
 			selectedTokenIds: [token.id],
 			activeTool: "select",
 		});
-		render(
+		const panel = (visible = defender?.visibleOnBoard) => (
 			<VTTBoardAttacks
 				token={token}
 				scene={{ id: "sc1", campaignId: "c1" }}
@@ -272,7 +273,7 @@ describe("Ataques no tabuleiro", () => {
 								targetId: enemy.id,
 								targetDistance: { distance: 4.5, unit: "m", elevated: false },
 								obstructed: defender.obstructed,
-								candidates: defender.visibleOnBoard
+								candidates: visible
 									? [
 											{
 												id: enemy.id,
@@ -285,14 +286,17 @@ describe("Ataques no tabuleiro", () => {
 								onOpenChange: vi.fn(),
 								onPickOnBoard: vi.fn(),
 								onTargetChange: vi.fn(),
+								onFrameTarget: defender.onFrameTarget,
 								onResolved: defender.onResolved,
 							}
 						: undefined
 				}
-			/>,
+			/>
 		);
+		const view = render(panel());
 		if (!defender)
 			fireEvent.click(screen.getByRole("button", { name: "Ataques de Dante" }));
+		return () => view.rerender(panel(false));
 	}
 
 	function openSpellPanel(
@@ -325,6 +329,155 @@ describe("Ataques no tabuleiro", () => {
 		});
 	}
 
+	describe("ataque com o mapa à vista no celular", () => {
+		beforeEach(() => {
+			vi.stubGlobal("matchMedia", (media: string) => ({
+				media,
+				matches: media === "(max-width: 639px)",
+				addEventListener: () => {},
+				removeEventListener: () => {},
+			}));
+		});
+		afterEach(() => vi.unstubAllGlobals());
+
+		const click = (name: string) =>
+			fireEvent.click(screen.getByRole("button", { name }));
+		const cast = "Ataque de magia à distância +5";
+		it("mostra a cena durante o ataque, prepara sem rolar novamente e preserva alvo e fórmula no retorno", async () => {
+			openSpellPanel(21, { player: true });
+			h.rollOnTable.mockResolvedValue({
+				ok: true,
+				total: 6,
+				rollId: "spell-roll",
+			});
+			click(cast);
+			expect(screen.queryByRole("dialog")).toBeNull();
+			await screen.findByText("Ataque 21");
+			expect(screen.queryByText(/Acertou pela CA|CA 18/)).toBeNull();
+			click("Preparar dano");
+			expect(
+				screen.getByRole("dialog", { name: "Preparar dano" }),
+			).toBeTruthy();
+			expect(screen.getByText(/confirmar o acerto com a mesa/)).toBeTruthy();
+			click("Adicionar d6");
+			click("Voltar ao mapa");
+			expect(screen.queryByRole("dialog")).toBeNull();
+			click("Preparar dano");
+			expect(
+				(screen.getByLabelText("Fórmula de dano") as HTMLInputElement).value,
+			).toBe("1d6");
+			expect(h.rollOnTable).toHaveBeenCalledTimes(1);
+			click("Rolar dano da magia");
+			await screen.findByText("Dano 6");
+			expect(screen.queryByRole("dialog")).toBeNull();
+			expect(h.rollOnTable).toHaveBeenCalledTimes(2);
+			expect(h.rollOnTable).toHaveBeenLastCalledWith(
+				expect.objectContaining({
+					formula: "1d6",
+					targetedDamage: {
+						sceneId: "sc1",
+						attackerId: "tok-1",
+						targetId: "guard",
+					},
+				}),
+			);
+			act(() =>
+				useRollStore.getState().setResult({
+					rollId: "spell-roll",
+					total: 6,
+					details: {
+						formula: "1d6",
+						count: 1,
+						faces: 6,
+						modifier: 0,
+						rolls: [6],
+					},
+					attackDamage: { targetId: "guard", applied: true },
+				}),
+			);
+			expect(screen.getByText("Dano aplicado")).toBeTruthy();
+		});
+		it("volta da mira sem fazer jogada e bloqueia dano no erro natural", async () => {
+			h.rollOnTable.mockResolvedValue({
+				ok: true,
+				total: 12,
+				rollId: "natural",
+			});
+			useRollStore.setState({ status: "ready" });
+			const frame = vi.fn();
+			openBoardAttacks(false, {
+				hidden: false,
+				visibleOnBoard: true,
+				onFrameTarget: frame,
+			});
+			click("Enquadrar combate");
+			expect(frame).toHaveBeenCalledWith("guard");
+			expect(screen.queryByRole("dialog")).toBeNull();
+			click("Ataques");
+			expect(h.rollOnTable).not.toHaveBeenCalled();
+			click("Rolar acerto de Cajado do Pacto +1");
+			await screen.findByRole("button", { name: "Detalhes" });
+			expect(
+				screen.queryByRole("button", { name: "Preparar dano" }),
+			).toBeNull();
+			click("Detalhes");
+			expect(screen.getByText("1 natural")).toBeTruthy();
+		});
+		it("retira a ação e os detalhes do alvo quando sai da visão", async () => {
+			useRollStore.setState({ status: "ready" });
+			h.rollOnTable.mockResolvedValueOnce({ ok: true, total: 24 });
+			const hideTarget = openBoardAttacks(false, {
+				hidden: false,
+				visibleOnBoard: true,
+			});
+			click("Rolar acerto de Cajado do Pacto +1");
+			await screen.findByText("Acerto 24");
+			click("Preparar dano");
+			expect(screen.getByText(/Alvo: Guardião/)).toBeTruthy();
+			hideTarget();
+			expect(screen.getByText("Troque de alvo")).toBeTruthy();
+			expect(screen.queryByRole("dialog")).toBeNull();
+			click("Ataques");
+			expect(screen.queryByText(/Guardião/)).toBeNull();
+			expect(h.rollOnTable).toHaveBeenCalledTimes(1);
+		});
+		it("preserva o crítico e a fórmula se a mesa não confirmar o dano", async () => {
+			openSpellPanel(25, { empty: true });
+			h.rollOnTable.mockResolvedValue({ ok: false });
+			click(cast);
+			await screen.findByText("Crítico 25");
+			click("Preparar dano");
+			click("Adicionar d6");
+			click("Rolar dano crítico da magia");
+			expect((await screen.findByRole("alert")).textContent).toContain(
+				"não confirmou",
+			);
+			expect(
+				(screen.getByLabelText("Fórmula de dano") as HTMLInputElement).value,
+			).toBe("1d6");
+			expect(h.rollOnTable).toHaveBeenLastCalledWith(
+				expect.objectContaining({ formula: "2d6" }),
+			);
+			expect(h.rollOnTable).toHaveBeenCalledTimes(2);
+		});
+		it("descarta retorno tardio depois de fechar sem repetir o envio", async () => {
+			openSpellPanel(21);
+			let finish!: () => void;
+			h.rollOnTable.mockReset().mockImplementation(
+				() =>
+					new Promise((resolve) => {
+						finish = () => resolve({ ok: true, total: 21 });
+					}),
+			);
+			click(cast);
+			expect(screen.getByText("Rolando…")).toBeTruthy();
+			click("Fechar ataques");
+			await act(async () => finish());
+			expect(screen.queryByText(/Ataque de magia à distância: 21/)).toBeNull();
+			expect(screen.queryByLabelText("Fórmula de dano")).toBeNull();
+			expect(h.rollOnTable).toHaveBeenCalledTimes(1);
+		});
+	});
 	it.each(["Ataque de magia +5", "Ataque de magia à distância +5"])(
 		"liga o dano ao mesmo alvo depois de %s",
 		async (attack) => {

@@ -9,6 +9,7 @@ import type { VTTScene, VTTToken } from "@/lib/vtt/types";
 import { clampPlanZoom } from "@/lib/vtt/viewport";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import type { VTTWall } from "@/lib/vtt/walls";
+import { mobileAttackViewport } from "./vtt-attack-viewport";
 import { VTTBoardAttacks } from "./vtt-board-attacks";
 
 export function VTTPlanAttacks({
@@ -98,14 +99,22 @@ export function VTTPlanAttacks({
 			x: (attacker.x + token.x) / 2,
 			y: (attacker.y + token.y) / 2,
 		};
+		const visible = mobileAttackViewport(board, false);
+		const space = visible?.height ?? screen.height;
+		const span = visible
+			? ((attacker.sizeCells + token.sizeCells) * scene.gridSize) / 2
+			: 0;
 		const zoom = Math.min(
-			view.viewport.scale,
+			visible
+				? Math.max(view.viewport.scale, (screen.width * 0.18) / scene.gridSize)
+				: view.viewport.scale,
 			(screen.width * 0.72) /
-				Math.max(Math.abs(attacker.x - token.x), scene.gridSize),
-			(screen.height * 0.64) /
-				Math.max(Math.abs(attacker.y - token.y), scene.gridSize),
+				Math.max(Math.abs(attacker.x - token.x) + span, scene.gridSize),
+			(space * 0.64) /
+				Math.max(Math.abs(attacker.y - token.y) + span, scene.gridSize),
 		);
-		view.setViewport(cameraCenteredOn(center, clampPlanZoom(zoom), screen));
+		const next = cameraCenteredOn(center, clampPlanZoom(zoom), screen);
+		view.setViewport({ ...next, y: next.y + (visible?.offsetY ?? 0) });
 	}
 
 	return (
@@ -160,6 +169,7 @@ export function VTTPlanAttacks({
 				</div>
 			)}
 			<div
+				data-vtt-action-bar=""
 				className={cn(
 					"absolute inset-x-3 bottom-[4.25rem] z-20 mx-auto flex w-fit max-w-full flex-wrap items-center justify-center gap-2",
 					phase !== "closed" &&
@@ -181,7 +191,10 @@ export function VTTPlanAttacks({
 						</button>
 					</>
 				)}
-				<div className={phase === "map" ? "hidden" : "contents"}>
+				<div
+					data-vtt-attack-slot=""
+					className={phase === "map" ? "hidden" : "contents"}
+				>
 					<VTTBoardAttacks
 						scene={scene}
 						token={attacker}

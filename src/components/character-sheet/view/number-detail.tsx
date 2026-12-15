@@ -1,5 +1,6 @@
 import { Info } from "lucide-react";
 import {
+	type ComponentProps,
 	Fragment,
 	type ReactNode,
 	useState,
@@ -49,6 +50,7 @@ export function NumberDetail({
 	subtitle,
 	trigger,
 	triggerClassName,
+	mobileSheetProps,
 	children,
 	open: openProp,
 	onOpenChange,
@@ -59,6 +61,10 @@ export function NumberDetail({
 	subtitle: string;
 	trigger?: ReactNode;
 	triggerClassName?: string;
+	mobileSheetProps?: Pick<
+		ComponentProps<typeof BottomSheet>,
+		"className" | "overlayClassName"
+	>;
 	children: ReactNode;
 	/** Opcional: controla abrir/fechar por fora (ex.: fechar ao enviar um formulário). */
 	open?: boolean;
@@ -102,6 +108,7 @@ export function NumberDetail({
 				{triggerBody}
 			</button>
 			<BottomSheet
+				{...mobileSheetProps}
 				open={open}
 				onOpenChange={setOpen}
 				title={title}

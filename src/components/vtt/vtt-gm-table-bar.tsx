@@ -59,6 +59,7 @@ export function VTTGMTableBar({
 	return (
 		<div
 			role="toolbar"
+			data-slot="vtt-gm-tools"
 			aria-label="Ferramentas do mestre na mesa"
 			className={cn(
 				"absolute left-3 z-30 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-0.5 rounded-2xl border border-border/70 bg-card/90 p-1 shadow-lg backdrop-blur-md sm:bottom-4 sm:left-20",

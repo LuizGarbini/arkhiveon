@@ -715,6 +715,60 @@ it.each([
 	},
 );
 
+it("mantém os dois combatentes entre o cabeçalho e os botões no celular", () => {
+	vi.stubGlobal("matchMedia", (query: string) => ({
+		matches: query === "(prefers-reduced-motion: reduce)",
+	}));
+	vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(320);
+	vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(568);
+	vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+		function (this: HTMLElement) {
+			if (this.tagName === "HEADER") return new DOMRect(0, 0, 320, 105);
+			if (this.dataset.slot === "vtt-zoom-controls")
+				return new DOMRect(0, 458, 320, 110);
+			return new DOMRect(0, 0, 320, 568);
+		},
+	);
+	const tokens = [
+		{ id: "hero", name: "Maga", point: { x: 240, y: 40 } },
+		{ id: "guard", name: "Guarda", point: { x: 240, y: 280 } },
+	];
+	const cameraRef: { current: StudioCameraControls | null } = { current: null };
+	render(
+		<div className="vtt-surface">
+			<header />
+			<StudioTable3D
+				scene={{ ...scene, tokens }}
+				selected=""
+				cue={null}
+				cameraRef={cameraRef}
+			/>
+			<div data-slot="vtt-zoom-controls" />
+		</div>,
+	);
+	act(() => {
+		cameraRef.current?.focusTokens("hero", "guard");
+		graphics.frame?.(performance.now());
+	});
+	const camera = graphics.camera;
+	if (!camera) throw Error("Câmera ausente");
+	camera.updateMatrixWorld();
+	const scale = 24 / scene.width;
+	for (const { point } of tokens) {
+		for (const h of [0, scene.cell * 1.85]) {
+			const projected = new Vector3(
+				0,
+				h * scale,
+				(point.y - scene.height / 2) * scale,
+			).project(camera);
+			const y = ((1 - projected.y) * 568) / 2;
+			expect(y).toBeGreaterThan(105);
+			expect(y).toBeLessThan(347);
+			expect(Math.abs(projected.x)).toBeLessThan(1);
+		}
+	}
+});
+
 it("volta ao enquadramento antes de mirar mesmo após o impacto", () => {
 	vi.stubGlobal("matchMedia", (query: string) => ({
 		matches: query === "(prefers-reduced-motion: reduce)",

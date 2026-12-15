@@ -3,7 +3,10 @@ import {
 	useCombatStats,
 	useCombatSummary,
 } from "@/components/character-sheet/use-linked-items";
-import { NumberDetail } from "@/components/character-sheet/view/number-detail";
+import {
+	NumberDetail,
+	useIsMobile,
+} from "@/components/character-sheet/view/number-detail";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
@@ -38,6 +41,7 @@ import type { VTTScene, VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { useSheetWeaponAttacks } from "./sheet/use-sheet-weapon-attacks";
 import { useVTTSheetTarget } from "./use-vtt-sheet-target";
+import { attackSheet, type BattleView, VTTAttackDock } from "./vtt-attack-dock";
 import { VTTSpellDamage } from "./vtt-spell-damage";
 import { VTTTargetedDamage } from "./vtt-targeted-damage";
 
@@ -199,12 +203,19 @@ function BoardAttackPanel({
 	const [rolling, setRolling] = useState(false);
 	const [attackMode, setAttackMode] = useState<D20RollMode>("normal");
 	const pending = useRef(false);
+	const mobile = useIsMobile();
+	const [view, setView] = useState<BattleView>("attacks");
+	const dismissal = useRef(0);
+
 	const [nextCritical, setNextCritical] = useState<
 		({ target: string } & CriticalSource) | null
 	>(null);
 	const [spellFormula, setSpellFormula] = useState("");
-	const [result, setResult] = useState<{
+	const [lastResult, setResult] = useState<{
+		targetId?: string;
 		text: string;
+		total: number;
+		damage: boolean;
 		scope: string;
 		rollId?: string;
 		attack?: {
@@ -246,6 +257,7 @@ function BoardAttackPanel({
 		(candidate) => candidate.id === targetId,
 	);
 	const targetUnavailable = Boolean(targetId && !target);
+	const result = lastResult?.targetId === target?.id ? lastResult : null;
 	const usesD20Crits = system === "dnd2024" || system === "dnd5e";
 	const { character: defender } = useVTTSheetTarget(
 		staff && usesD20Crits ? (target?.id ?? null) : null,
@@ -356,6 +368,17 @@ function BoardAttackPanel({
 		}
 
 		setError(null);
+		const version = dismissal.current;
+		const watch = mobile && targeting?.open && liveTarget && target;
+		if (watch) {
+			setView("map");
+			if (!damage) targeting.onFrameTarget?.(watch.id);
+		}
+		function failed(message: string) {
+			if (version !== dismissal.current) return;
+			setError(message);
+			setView("attacks");
+		}
 		if (!damage || result?.attack?.source.kind !== "spell") setResult(null);
 		const show = (
 			total: number,
@@ -364,6 +387,7 @@ function BoardAttackPanel({
 			sharedAttack = false,
 			sharedProjectile = false,
 		) => {
+			if (version !== dismissal.current) return;
 			const natural =
 				reported === undefined &&
 				kind === "attack" &&
@@ -422,6 +446,9 @@ function BoardAttackPanel({
 				}
 			}
 			setResult({
+				targetId: liveTarget?.id,
+				total,
+				damage,
 				defense: assessed,
 				attack:
 					kind === "attack" && (weaponId || spell) && liveTarget && clearSight
@@ -473,9 +500,9 @@ function BoardAttackPanel({
 					show(reported.total, "No histórico da mesa");
 					setPhysicalTotal("");
 					setReportedOutcome(undefined);
-				} else setError("O total informado não foi registrado no histórico.");
+				} else failed("O total informado não foi registrado no histórico.");
 			} catch {
-				setError("Confira o histórico antes de enviar esse total novamente.");
+				failed("Confira o histórico antes de enviar esse total novamente.");
 			} finally {
 				pending.current = false;
 				setRolling(false);
@@ -486,6 +513,7 @@ function BoardAttackPanel({
 		if (useRollStore.getState().status !== "ready") {
 			const local = rollDiceLocally(parsed.formula);
 			if (local) show(local.total, "Só nesta tela");
+			else failed("Confira a fórmula antes de rolar de novo.");
 			return;
 		}
 		pending.current = true;
@@ -552,9 +580,9 @@ function BoardAttackPanel({
 					rolled.sharedAttack,
 					rolled.sharedProjectile,
 				);
-			else setError(unconfirmedRoll);
+			else failed(unconfirmedRoll);
 		} catch {
-			setError(unconfirmedRoll);
+			failed(unconfirmedRoll);
 		} finally {
 			pending.current = false;
 			setRolling(false);
@@ -582,8 +610,124 @@ function BoardAttackPanel({
 		const { label, formula, kind } = weaponDamage(attack, isCritical);
 		void roll(label, formula, kind);
 	}
+	function changeOpen(open: boolean) {
+		if (!open) {
+			dismissal.current++;
+			setNextCritical(null);
+			setCover(null);
+			setResult(null);
+			setView("attacks");
+		}
+		targeting?.onOpenChange(open);
+	}
+	const resultCard = result && (
+		<div
+			ref={revealResult}
+			className="min-w-0 rounded-lg border border-border bg-card px-3 py-2 [overflow-wrap:anywhere] sm:px-1.5"
+		>
+			<output className="block">
+				<span className="block text-sm font-semibold tabular-nums">
+					{result.text}
+				</span>
+				{result.natural && (
+					<span className="block text-xs font-semibold text-foreground">
+						{result.natural} natural
+					</span>
+				)}
+				{result.reportedOutcome && (
+					<span className="block text-xs font-semibold text-foreground">
+						{reportedOutcomes[result.reportedOutcome]}
+					</span>
+				)}
+				{staff && result.defense?.targetId === target?.id && result.defense && (
+					<span className="block text-xs font-semibold text-primary tabular-nums">
+						{result.defense.outcome} · CA {result.defense.armorClass}
+					</span>
+				)}
+				<span className="block text-xs text-muted-foreground">
+					{result.scope}
+				</span>
+			</output>
+			{(followUp || source?.kind === "spell") && (
+				<div className="mt-2 space-y-1">
+					{!result.defense && result.natural !== 20 && (
+						<p className="text-xs text-muted-foreground">
+							Role o dano depois de confirmar o acerto com a mesa.
+						</p>
+					)}
+					{followUp ? (
+						<Button
+							type="button"
+							size="touch"
+							className="w-full"
+							disabled={busy || targetUnavailable}
+							onClick={() => rollDamage(followUp, followUpCritical)}
+						>
+							{followUpCritical
+								? "Rolar dano crítico do ataque"
+								: "Rolar dano do ataque"}
+						</Button>
+					) : (
+						<VTTSpellDamage
+							value={spellFormula}
+							onChange={setSpellFormula}
+							critical={spellCritical}
+							busy={busy || targetUnavailable}
+							onRoll={(formula) =>
+								void roll(
+									spellCritical ? "Magia (crítico) · Dano" : "Magia · Dano",
+									formula,
+									spellCritical ? "critical" : "damage",
+								)
+							}
+						/>
+					)}
+				</div>
+			)}
+			{result.rollId && (
+				<VTTTargetedDamage
+					key={result.rollId}
+					rollId={result.rollId}
+					showReviewHint
+					sceneId={scene.id}
+					onReviewTarget={targeting?.onReviewTarget}
+				/>
+			)}
+		</div>
+	);
+	if (mobile && targeting?.open && view !== "attacks") {
+		const outcome = result?.reportedOutcome
+			? reportedOutcomes[result.reportedOutcome]
+			: result?.natural === 20
+				? "Crítico"
+				: result?.natural === 1
+					? "Erro"
+					: staff && result?.defense
+						? result.total < result.defense.armorClass
+							? "Erro"
+							: "Acerto"
+						: undefined;
+		const status = result
+			? `${result.damage ? "Dano" : (outcome ?? "Ataque")} ${result.total}`
+			: "Na mira";
+		return (
+			<VTTAttackDock
+				name={target?.name}
+				busy={busy}
+				status={status}
+				damageRollId={result?.rollId}
+				canPrepare={Boolean(followUp || source?.kind === "spell")}
+				details={view === "details"}
+				onView={setView}
+				onClose={() => changeOpen(false)}
+			>
+				{resultCard}
+			</VTTAttackDock>
+		);
+	}
 	return (
 		<NumberDetail
+			mobileSheetProps={attackSheet}
 			triggerText="Ataques"
 			triggerLabel={`Ataques de ${token.name}`}
 			triggerClassName={buttonVariants({
@@ -592,14 +736,7 @@ function BoardAttackPanel({
 				className: "rounded-xl px-2.5 text-xs",
 			})}
 			open={targeting?.open}
-			onOpenChange={(open) => {
-				if (!open) {
-					setNextCritical(null);
-					setCover(null);
-					setResult((current) => (current?.attack ? null : current));
-				}
-				targeting?.onOpenChange(open);
-			}}
+			onOpenChange={changeOpen}
 			title="Ataques"
 			subtitle={
 				privateToken || target?.viewerHidden
@@ -625,7 +762,7 @@ function BoardAttackPanel({
 							value={target?.id ?? ""}
 							disabled={busy}
 							onChange={(event) => {
-								setResult((current) => (current?.attack ? null : current));
+								setResult(null);
 								setError(null);
 								setNextCritical(null);
 								setCover(null);
@@ -691,7 +828,10 @@ function BoardAttackPanel({
 								variant="ghost"
 								size="touch"
 								className="w-full"
-								onClick={() => targeting.onFrameTarget?.(target.id)}
+								onClick={() => {
+									targeting.onFrameTarget?.(target.id);
+									if (mobile) setView("map");
+								}}
 							>
 								Enquadrar combate
 							</Button>
@@ -703,7 +843,7 @@ function BoardAttackPanel({
 								size="touch"
 								onClick={() => {
 									setNextCritical(null);
-									setResult((current) => (current?.attack ? null : current));
+									setResult(null);
 									targeting.onTargetChange(null);
 								}}
 							>
@@ -719,7 +859,7 @@ function BoardAttackPanel({
 								className="w-full"
 								onClick={() => {
 									setError(null);
-									setResult((current) => (current?.attack ? null : current));
+									setResult(null);
 									setNextCritical(null);
 									setCover(null);
 									targeting.onPickOnBoard();
@@ -1052,85 +1192,7 @@ function BoardAttackPanel({
 						{error}
 					</p>
 				)}
-				{result && (
-					<div
-						ref={revealResult}
-						className="min-w-0 rounded-lg border border-border bg-card px-3 py-2 [overflow-wrap:anywhere] sm:px-1.5"
-					>
-						<output className="block">
-							<span className="block text-sm font-semibold tabular-nums">
-								{result.text}
-							</span>
-							{result.natural && (
-								<span className="block text-xs font-semibold text-foreground">
-									{result.natural} natural
-								</span>
-							)}
-							{result.reportedOutcome && (
-								<span className="block text-xs font-semibold text-foreground">
-									{reportedOutcomes[result.reportedOutcome]}
-								</span>
-							)}
-							{staff &&
-								result.defense?.targetId === target?.id &&
-								result.defense && (
-									<span className="block text-xs font-semibold text-primary tabular-nums">
-										{result.defense.outcome} · CA {result.defense.armorClass}
-									</span>
-								)}
-							<span className="block text-xs text-muted-foreground">
-								{result.scope}
-							</span>
-						</output>
-						{(followUp || source?.kind === "spell") && (
-							<div className="mt-2 space-y-1">
-								{!result.defense && result.natural !== 20 && (
-									<p className="text-xs text-muted-foreground">
-										Role o dano depois de confirmar o acerto com a mesa.
-									</p>
-								)}
-								{followUp ? (
-									<Button
-										type="button"
-										size="touch"
-										className="w-full"
-										disabled={busy || targetUnavailable}
-										onClick={() => rollDamage(followUp, followUpCritical)}
-									>
-										{followUpCritical
-											? "Rolar dano crítico do ataque"
-											: "Rolar dano do ataque"}
-									</Button>
-								) : (
-									<VTTSpellDamage
-										value={spellFormula}
-										onChange={setSpellFormula}
-										critical={spellCritical}
-										busy={busy || targetUnavailable}
-										onRoll={(formula) =>
-											void roll(
-												spellCritical
-													? "Magia (crítico) · Dano"
-													: "Magia · Dano",
-												formula,
-												spellCritical ? "critical" : "damage",
-											)
-										}
-									/>
-								)}
-							</div>
-						)}
-						{result.rollId && (
-							<VTTTargetedDamage
-								key={result.rollId}
-								rollId={result.rollId}
-								showReviewHint
-								sceneId={scene.id}
-								onReviewTarget={targeting?.onReviewTarget}
-							/>
-						)}
-					</div>
-				)}
+				{resultCard}
 				{busy && (
 					<output className="text-xs text-muted-foreground">
 						{rolling ? "Rolando…" : "Sincronizando histórico…"}

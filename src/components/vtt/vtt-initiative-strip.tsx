@@ -56,6 +56,7 @@ export function VTTInitiativeStrip({
 
 	return (
 		<section
+			data-slot="vtt-initiative"
 			aria-label="Iniciativa no tabuleiro"
 			className="absolute top-32 right-3 left-[4.75rem] z-20 mx-auto flex w-fit max-w-[min(36rem,calc(100%-5.5rem))] min-w-0 flex-wrap items-center gap-x-2 gap-y-1 md:left-3 md:gap-x-4 md:gap-y-2 rounded-xl border border-border/70 bg-card/95 p-2 shadow-lg backdrop-blur-md"
 		>

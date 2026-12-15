@@ -11,6 +11,7 @@ import * as THREE from "three";
 import { Button } from "@/components/ui/button";
 import type { StudioRulerPointer } from "@/components/vtt/use-vtt-scene-3d-ruler";
 import { VTTAttackResult } from "@/components/vtt/vtt-attack-result";
+import { mobileAttackViewport } from "@/components/vtt/vtt-attack-viewport";
 import { VTTGraphicsMenu } from "@/components/vtt/vtt-graphics-menu";
 import { cn } from "@/lib/utils";
 import { type AreaImpact, areaWave } from "@/lib/vtt/area-impact";
@@ -2305,22 +2306,37 @@ function mountBoard(
 		frame: THREE.Box3,
 		maxZoom = controls.maxZoom,
 		minimumZoom = 0,
-		rememberAttackView = false,
+		attack?: "manual" | "track" | "approach",
 	) {
 		if (!host.clientWidth || !host.clientHeight) return;
 		const center = frame.getCenter(new THREE.Vector3());
-		const requiredHeight = studioOverviewHeight(
-			frame,
-			center,
-			camera.position.clone().sub(controls.target),
-			host.clientWidth / host.clientHeight,
-		);
+		const rememberAttackView = Boolean(attack);
+		const visible =
+			attack === "manual" ? mobileAttackViewport(host, true) : null;
+		const height = visible?.height ?? host.clientHeight;
+		const requiredHeight =
+			(studioOverviewHeight(
+				frame,
+				center,
+				camera.position.clone().sub(controls.target),
+				host.clientWidth / height,
+			) *
+				host.clientHeight) /
+			height;
 		const zoom = THREE.MathUtils.clamp(
 			frustumHeight / requiredHeight,
 			controls.minZoom,
 			maxZoom,
 		);
 		if (zoom < minimumZoom) return false;
+		if (visible) {
+			// O eixo vertical da tela depende da órbita, mesmo na vista de cima.
+			const up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+			center.addScaledVector(
+				up,
+				(visible.offsetY * 2 * frustumHeight) / (zoom * host.clientHeight),
+			);
+		}
 		if (
 			rememberAttackView &&
 			!attackView &&
@@ -2375,7 +2391,7 @@ function mountBoard(
 			maxZoom = Math.max(camera.zoom, Math.min(3.1, camera.zoom * 1.45));
 		// Uma dupla já legível só merece novo movimento quando a aproximação é perceptível.
 		const minimumZoom = auto && alreadyFramed ? camera.zoom * 1.18 : 0;
-		return focusFrame(frame, maxZoom, minimumZoom, true);
+		return focusFrame(frame, maxZoom, minimumZoom, auto ?? "manual");
 	}
 
 	const cameraControls: StudioCameraControls = {

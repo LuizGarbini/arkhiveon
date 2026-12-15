@@ -2535,7 +2535,10 @@ export function VTTScene3D({
 					{!touchMove && tokenActions}
 				</div>
 			) : tool === "select" && active ? (
-				<div className="absolute right-3 left-[4.75rem] bottom-[var(--vtt-zoom-clearance,4.25rem)] z-20 mx-auto flex w-fit max-w-[calc(100%-5.5rem)] lg:left-3 lg:max-w-[calc(100%-9.5rem)] min-w-0 flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card/95 p-1.5 shadow-md backdrop-blur-md sm:gap-3">
+				<div
+					data-vtt-action-bar=""
+					className="absolute right-3 left-[4.75rem] bottom-[var(--vtt-zoom-clearance,4.25rem)] z-20 mx-auto flex w-fit max-w-[calc(100%-5.5rem)] lg:left-3 lg:max-w-[calc(100%-9.5rem)] min-w-0 flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card/95 p-1.5 shadow-md backdrop-blur-md sm:gap-3"
+				>
 					<div
 						className={cn(
 							"min-w-0 flex-1 basis-24 px-1.5",
@@ -2757,7 +2760,10 @@ export function VTTScene3D({
 						</>
 					) : null}
 					{canAct && activeToken && (!touchMove || onAttackMap) && (
-						<div className={onAttackMap ? "hidden" : "contents"}>
+						<div
+							data-vtt-attack-slot=""
+							className={onAttackMap ? "hidden" : "contents"}
+						>
 							<VTTBoardAttacks
 								manualSystem={
 									system === "dnd2024" || system === "dnd5e"

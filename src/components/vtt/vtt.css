@@ -17,6 +17,36 @@
 	outline-offset: 2px;
 }
 
+/* A câmera do ataque usa a largura inteira. O resumo ocupa a mesma
+   faixa dos dados assim que a bandeja libera o espaço. */
+.vtt-surface [data-vtt-action-bar]:has([data-vtt-attack-dock]) {
+	left: 0.75rem;
+	right: 0.75rem;
+	width: auto;
+	max-width: 28rem;
+}
+.vtt-surface
+	[data-vtt-action-bar]:has([data-vtt-attack-dock])
+	> :not([data-vtt-attack-slot]),
+.vtt-surface:has([data-vtt-attack-dock])
+	:is(
+		[data-slot="vtt-toolbar"],
+		[data-slot="vtt-gm-tools"],
+		[data-slot="vtt-initiative"]
+	),
+.vtt-surface:has([data-vtt-roll-controls])
+	[data-vtt-action-bar]:has([data-vtt-attack-dock]) {
+	display: none;
+}
+/* O zoom conserva suas medidas para a câmera e volta ao fim dos dados. */
+.vtt-surface:has([data-vtt-attack-dock]):has([data-vtt-roll-controls])
+[data-slot="vtt-zoom-controls"] {
+	visibility: hidden;
+}
+.vtt-surface:has([data-vtt-attack-dock]) [data-vtt-roll-controls] {
+	bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
 /* As ações dos dados ficam ao lado das salvaguardas ou acima delas.
    Os dados em si continuam livres para rolar na tela inteira. */
 .vtt-surface:has(> [data-vtt-saves]) [data-vtt-roll-controls] {
@@ -32,6 +62,17 @@
 		bottom: calc(6rem + 56px);
 	}
 	.vtt-surface:has(> [data-vtt-saves][open]) [data-vtt-roll-controls] {
+		bottom: calc(6rem + 56px + var(--vtt-saves-height));
+	}
+}
+
+@media (max-width: 639px) {
+	.vtt-surface:has(> [data-vtt-saves])
+		[data-vtt-action-bar]:has([data-vtt-attack-dock]) {
+		bottom: max(var(--vtt-zoom-clearance, 0px), calc(6rem + 56px));
+	}
+	.vtt-surface:has(> [data-vtt-saves][open])
+		[data-vtt-action-bar]:has([data-vtt-attack-dock]) {
 		bottom: calc(6rem + 56px + var(--vtt-saves-height));
 	}
 }
