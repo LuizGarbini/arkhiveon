@@ -171,6 +171,56 @@ it("para a renderização ao perder o contexto e remonta a mesma cena sem recarr
 	expect(cameraRef.current).toBeTruthy();
 });
 
+it("preserva o tamanho do ponto focado quando o painel do encontro encolhe o mapa", () => {
+	let height = 320;
+	let resizeBoard: (() => void) | undefined;
+	vi.stubGlobal(
+		"ResizeObserver",
+		class {
+			constructor(callback: () => void) {
+				resizeBoard = callback;
+			}
+			observe() {}
+			disconnect() {}
+		},
+	);
+	vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(480);
+	vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockImplementation(
+		() => height,
+	);
+	const cameraRef: { current: StudioCameraControls | null } = { current: null };
+	render(
+		<StudioTable3D
+			scene={scene}
+			cue={null}
+			selected=""
+			cameraRef={cameraRef}
+		/>,
+	);
+	const detail = { x: 40, y: 80 };
+	act(() => {
+		cameraRef.current?.center(detail);
+		cameraRef.current?.zoomBy(2);
+		graphics.frame?.(performance.now());
+	});
+	const zoomed = graphics.zoom;
+
+	height = 160;
+	act(() => {
+		resizeBoard?.();
+		graphics.frame?.(performance.now());
+	});
+	expect(graphics.zoom).toBeCloseTo(zoomed * 2);
+	expect(cameraRef.current?.pointOnScreen(detail)).toBe(true);
+
+	height = 320;
+	act(() => {
+		resizeBoard?.();
+		graphics.frame?.(performance.now());
+	});
+	expect(graphics.zoom).toBeCloseTo(zoomed);
+});
+
 it("mantém o zoom e o centro ao trocar a decoração da mesma planta", () => {
 	vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(480);
 	vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(320);

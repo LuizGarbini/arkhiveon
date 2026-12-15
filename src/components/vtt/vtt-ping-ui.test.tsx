@@ -106,7 +106,7 @@ describe("painel da ferramenta Ping", () => {
 			screen.getByRole("group", { name: "Tipo do ping" }),
 		).getAllByRole("button")) {
 			expect(b.className).toContain("min-w-11");
-			expect(b.className).toContain("h-11");
+			expect(b.className).toMatch(/(^|\s)h-(11|\[44px\])(\s|$)/);
 		}
 	});
 });

@@ -154,8 +154,25 @@ it("seleciona várias miniaturas por toque e envia uma movimentação conjunta a
 	fireEvent.click(screen.getByRole("button", { name: "Mover grupo" }));
 
 	expect(broadcast).toHaveBeenCalledExactlyOnceWith([
-		{ tokenId: "hero", x: 280, y: 120 },
-		{ tokenId: "guard", x: 360, y: 200 },
+		{
+			tokenId: "hero",
+			x: 280,
+			y: 120,
+			// Mesmo em linha reta, a rota evita que quem observa corte a curva anterior.
+			path: [
+				{ x: 120, y: 120 },
+				{ x: 280, y: 120 },
+			],
+		},
+		{
+			tokenId: "guard",
+			x: 360,
+			y: 200,
+			path: [
+				{ x: 200, y: 200 },
+				{ x: 360, y: 200 },
+			],
+		},
 	]);
 	expect(write.mock.calls.map(([id]) => id)).toEqual(["hero", "guard"]);
 	expect(useVTTStore.getState().tokens.map(({ x, y }) => [x, y])).toEqual([
@@ -194,8 +211,25 @@ it("devolve e retransmite apenas o token cujo movimento foi recusado", async () 
 		[200, 200],
 	]);
 	expect(broadcast).toHaveBeenNthCalledWith(1, [
-		{ tokenId: "hero", x: 280, y: 120 },
-		{ tokenId: "guard", x: 360, y: 200 },
+		{
+			tokenId: "hero",
+			x: 280,
+			y: 120,
+			// Mesmo em linha reta, a rota evita que quem observa corte a curva anterior.
+			path: [
+				{ x: 120, y: 120 },
+				{ x: 280, y: 120 },
+			],
+		},
+		{
+			tokenId: "guard",
+			x: 360,
+			y: 200,
+			path: [
+				{ x: 200, y: 200 },
+				{ x: 360, y: 200 },
+			],
+		},
 	]);
 	expect(broadcast).toHaveBeenNthCalledWith(2, [
 		{ tokenId: "guard", x: 200, y: 200 },

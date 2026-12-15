@@ -2456,15 +2456,28 @@ function mountBoard(
 		fog?.resize();
 	}
 
+	let drawnHeight = 0;
 	function resize() {
 		restoreActionCamera();
-		if (!host.clientWidth || !host.clientHeight) return;
-		const ratio = host.clientWidth / host.clientHeight;
+		const { clientWidth, clientHeight } = host;
+		if (!clientWidth || !clientHeight) return;
+		const ratio = clientWidth / clientHeight;
 		camera.left = -frustumHeight * ratio;
 		camera.right = frustumHeight * ratio;
 		camera.top = frustumHeight;
 		camera.bottom = -frustumHeight;
 		if (overview || arrival) fitScene();
+		else if (drawnHeight && drawnHeight !== clientHeight) {
+			// A câmera ortográfica mantém a altura do mundo. Quando o painel do
+			// encontro ou o giro do aparelho encolhe o mapa, o ponto focado
+			// manteria o centro e perderia tamanho. Preserve a escala em pixels.
+			camera.zoom = THREE.MathUtils.clamp(
+				(camera.zoom * drawnHeight) / clientHeight,
+				controls.minZoom,
+				controls.maxZoom,
+			);
+		}
+		drawnHeight = clientHeight;
 		camera.updateProjectionMatrix();
 		syncCanvasResolution();
 		invalidateCutaway();
