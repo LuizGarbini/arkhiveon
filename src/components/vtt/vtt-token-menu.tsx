@@ -120,7 +120,9 @@ export function VTTTokenMenu({
 
 	const isMobile = useIsMobile();
 	const sheetOpen = useVTTStore((s) => s.showCharacterSheetId);
-	const characterId = token?.characterId ?? null;
+	const characterId = token?.hasIndependentSheet
+		? null
+		: (token?.characterId ?? null);
 	const { user } = useAuth();
 	const character = useRPGStore((s) =>
 		characterId
@@ -224,7 +226,7 @@ export function VTTTokenMenu({
 		(isGM || (!token.isHidden && token.layer !== "gm")) &&
 		canControlVTTToken(token, user?.id, canManage, characterOwners ?? []);
 	const tokenTempHp =
-		character?.tempHealth !== undefined
+		hp.fromSheet && character?.tempHealth !== undefined
 			? character.tempHealth
 			: (token.tempHp ?? 0);
 
@@ -233,7 +235,7 @@ export function VTTTokenMenu({
 	};
 
 	const handleUpdateMax = async (nextMax: number) => {
-		if (character) {
+		if (character && hp.fromSheet) {
 			await useRPGStore.getState().updateCharacter(character.id, {
 				healthMax: nextMax,
 			});
@@ -250,7 +252,7 @@ export function VTTTokenMenu({
 		current?: number;
 		max?: number;
 	}) => {
-		if (character) {
+		if (character && hp.fromSheet) {
 			const charPatch: Partial<Character> = {};
 			if (current !== undefined) charPatch.health = current;
 			if (max !== undefined) charPatch.healthMax = max;
@@ -268,7 +270,7 @@ export function VTTTokenMenu({
 
 	const handleUpdateTempHp = async (nextTemp: number) => {
 		const sanitized = Math.max(0, nextTemp);
-		if (character) {
+		if (character && hp.fromSheet) {
 			await useRPGStore.getState().updateCharacter(character.id, {
 				tempHealth: sanitized,
 			});
@@ -552,6 +554,15 @@ export function VTTTokenMenu({
 					</div>
 				)}
 				<div className="space-y-2.5">
+					{canManage && (
+						<p className="text-xs font-medium text-muted-foreground">
+							{token.hasIndependentSheet
+								? "PV da cópia independente"
+								: hp.fromSheet
+									? "PV da ficha oficial"
+									: "PV deste token"}
+						</p>
+					)}
 					<VttHpAdjust
 						hpCurrent={hp.current}
 						hpMax={hp.max}

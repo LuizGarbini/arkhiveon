@@ -38,7 +38,10 @@ export function canPlaceTokenAsPlayer(
 
 /** `canManage`: mestre ou co-mestre (ver `tableRole`). */
 export function canControlVTTToken(
-	token: Pick<VTTToken, "characterId" | "controlledBy" | "isLocked">,
+	token: Pick<
+		VTTToken,
+		"characterId" | "controlledBy" | "isLocked" | "hasIndependentSheet"
+	>,
 	userId: string | null | undefined,
 	canManage: boolean,
 	characterOwners: readonly VTTCharacterOwner[],
@@ -47,6 +50,7 @@ export function canControlVTTToken(
 	if (canManage) return true;
 	if (token.isLocked) return false;
 	if (token.controlledBy.includes(userId)) return true;
+	if (token.hasIndependentSheet) return false;
 	return characterOwners.some(
 		(character) =>
 			character.id === token.characterId &&

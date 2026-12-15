@@ -37,6 +37,21 @@ describe("VTT token control", () => {
 		).toBe(false);
 	});
 
+	it("requires explicit control of a clone even with a stale character reference", () => {
+		const clone = { ...token, hasIndependentSheet: true };
+		const owners = [{ id: "hero", userId: "player", createdBy: "author" }];
+		expect(canControlVTTToken(clone, "player", false, owners)).toBe(false);
+		expect(canControlVTTToken(clone, "author", false, owners)).toBe(false);
+		expect(
+			canControlVTTToken(
+				{ ...clone, controlledBy: ["player"] },
+				"player",
+				false,
+				owners,
+			),
+		).toBe(true);
+		expect(canControlVTTToken(clone, "owner", true, owners)).toBe(true);
+	});
 	it("recognizes the linked character user or creator, not an unrelated character", () => {
 		expect(
 			canControlVTTToken(token, "player", false, [

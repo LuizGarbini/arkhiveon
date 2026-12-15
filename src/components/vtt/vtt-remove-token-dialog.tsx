@@ -8,7 +8,7 @@ import {
 	DialogTitle,
 } from "@/components/ui/dialog";
 
-export type TokenRemovalKind = "character" | "npc" | "token";
+export type TokenRemovalKind = "character" | "npc" | "token" | "independent";
 
 export interface TokenRemovalRequest {
 	name: string;
@@ -17,9 +17,11 @@ export interface TokenRemovalRequest {
 }
 
 export function tokenRemovalKind(token: {
+	hasIndependentSheet?: boolean;
 	characterId?: string | null;
 	npcId?: string | null;
 }): TokenRemovalKind {
+	if (token.hasIndependentSheet) return "independent";
 	if (token.characterId) return "character";
 	if (token.npcId) return "npc";
 	return "token";
@@ -33,6 +35,10 @@ export function tokenRemovalDetail(
 		count === 1
 			? "O token sai desta cena."
 			: `Os ${count} tokens saem desta cena.`;
+	if (kind === "independent")
+		return count === 1
+			? `${leaving} A ficha independente será apagada junto com o token. Não dá para desfazer.`
+			: `${leaving} As fichas independentes serão apagadas. Não dá para desfazer.`;
 	if (kind === "character") return `${leaving} A ficha continua na campanha.`;
 	if (kind === "npc") return `${leaving} O NPC continua na campanha.`;
 	return `${leaving} Não dá para desfazer.`;

@@ -33,17 +33,19 @@ function tokenHealth(state: HealthState, token: VTTToken) {
 		? state.characters?.find(({ id: characterId }) => characterId === id)
 		: undefined;
 	const sheets = { characters: state.characters ?? [] };
+	const hp = resolveTokenHp({
+		tokenHpCurrent: token.hpCurrent,
+		tokenHpMax: token.hpMax,
+		sheetHealth: selectSheetHealth(sheets, id),
+		sheetHealthMax: selectSheetHealthMax(sheets, id),
+		characterHealth: character?.health,
+		characterHealthMax: character?.healthMax,
+	});
+	const sheet = hp.fromSheet ? character : undefined;
 	return {
-		...resolveTokenHp({
-			tokenHpCurrent: token.hpCurrent,
-			tokenHpMax: token.hpMax,
-			sheetHealth: selectSheetHealth(sheets, id),
-			sheetHealthMax: selectSheetHealthMax(sheets, id),
-			characterHealth: character?.health,
-			characterHealthMax: character?.healthMax,
-		}),
-		temp: character?.tempHealth ?? token.tempHp ?? 0,
-		characterId: character?.id,
+		...hp,
+		temp: sheet?.tempHealth ?? token.tempHp ?? 0,
+		characterId: sheet?.id,
 	};
 }
 
@@ -145,7 +147,7 @@ export function VTTBoardHp({
 					: undefined
 			}
 			onWriteValues={
-				token.characterId && !token.hasIndependentSheet
+				health.fromSheet
 					? undefined
 					: (patch, options) =>
 							save(

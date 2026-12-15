@@ -38,6 +38,10 @@ import { VTTPingControls } from "@/components/vtt/vtt-ping-controls";
 import { VTTPingPicker } from "@/components/vtt/vtt-ping-picker";
 import { VTTPingWheel } from "@/components/vtt/vtt-ping-wheel";
 import { VTTPinnedRuler } from "@/components/vtt/vtt-pinned-ruler";
+import {
+	type TokenRemovalKind,
+	tokenRemovalKind,
+} from "@/components/vtt/vtt-remove-token-dialog";
 import { VTTRosterDrawer } from "@/components/vtt/vtt-roster-drawer";
 import { VTTRulerControls } from "@/components/vtt/vtt-ruler-controls";
 import { VTTSaveRequests } from "@/components/vtt/vtt-save-requests";
@@ -2523,9 +2527,12 @@ function VTTSession({
 			updates.hpCurrent !== undefined || updates.hpMax !== undefined;
 		if (touchesHp) {
 			const token = useVTTStore.getState().tokens.find((t) => t.id === tokenId);
-			const character = token?.characterId
-				? readCampaignCharacters().find((item) => item.id === token.characterId)
-				: undefined;
+			const character =
+				token?.characterId && !token.hasIndependentSheet
+					? readCampaignCharacters().find(
+							(item) => item.id === token.characterId,
+						)
+					: undefined;
 			if (token?.characterId && character && characterSheetOwnsHp(character)) {
 				const current =
 					updates.hpCurrent ??
@@ -2750,18 +2757,24 @@ function VTTSession({
 
 	const [deleteSelection, setDeleteSelection] = useState<{
 		sceneId: string;
-		tokens: { id: string; name: string }[];
+		tokens: { id: string; name: string; kind: TokenRemovalKind }[];
 	} | null>(null);
 	const [deletingSelection, setDeletingSelection] = useState(false);
 	const requestDeleteTokens = () => {
 		const state = useVTTStore.getState();
 		if (!canManageTokens || !state.activeSceneId) return;
 		const ids = new Set(state.selectedTokenIds);
-		const selected = state.tokens.filter((token) => ids.has(token.id));
+		const selected = state.tokens.filter(
+			(token) => token.sceneId === state.activeSceneId && ids.has(token.id),
+		);
 		if (selected.length)
 			setDeleteSelection({
 				sceneId: state.activeSceneId,
-				tokens: selected.map(({ id, name }) => ({ id, name })),
+				tokens: selected.map((token) => ({
+					id: token.id,
+					name: token.name,
+					kind: tokenRemovalKind(token),
+				})),
 			});
 	};
 	const confirmDeleteTokens = async () => {

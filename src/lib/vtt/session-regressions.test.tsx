@@ -703,7 +703,13 @@ it("pede confirmação dos tokens selecionados e cancela sem gravar", async () =
 	act(() => {
 		state.setTokens([
 			token,
-			{ ...token, id: "clone", name: "Eco" },
+			{
+				...token,
+				id: "clone",
+				name: "Eco",
+				characterId: null,
+				hasIndependentSheet: true,
+			},
 			{ ...token, id: "other", name: "Guarda" },
 		]);
 		state.setSelectedTokenIds([token.id, "clone"]);
@@ -713,6 +719,8 @@ it("pede confirmação dos tokens selecionados e cancela sem gravar", async () =
 		screen.getByRole("dialog", { name: "Excluir 2 tokens?" }),
 	).toBeTruthy();
 	expect(screen.getByText("Eco")).toBeTruthy();
+	expect(screen.getByText("Ficha independente será apagada")).toBeTruthy();
+	expect(screen.getByText("Ficha oficial preservada")).toBeTruthy();
 	expect(screen.queryByText("Guarda")).toBeNull();
 	fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
 	expect(mock.deleted).toEqual([]);

@@ -18,9 +18,7 @@ export function ownsPlayableToken(
 			currentTurnToken.sceneId === sceneId &&
 			!currentTurnToken.isHidden &&
 			currentTurnToken.layer === "token" &&
-			canControlVTTToken(currentTurnToken, userId, false, characterOwners) &&
-			(!currentTurnToken.hasIndependentSheet ||
-				(userId && currentTurnToken.controlledBy.includes(userId))),
+			canControlVTTToken(currentTurnToken, userId, false, characterOwners),
 	);
 }
 export function usePlayerTurn({
