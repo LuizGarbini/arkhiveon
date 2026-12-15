@@ -42,7 +42,6 @@ import { handleLightKey } from "@/lib/vtt/light-zone-sync";
 import { isLightSourceMode } from "@/lib/vtt/light-zones";
 import { useMoveStore } from "@/lib/vtt/move-store";
 import { useNotesStore } from "@/lib/vtt/notes-store";
-import { flushAllNotes } from "@/lib/vtt/notes-sync";
 import { pingKindsFor } from "@/lib/vtt/ping-kinds";
 import {
 	PICKER_HOLD_MS,
@@ -51,6 +50,7 @@ import {
 	pickerIndexAt,
 } from "@/lib/vtt/ping-picker";
 import { paintPickerHover } from "@/lib/vtt/ping-wheel-dom";
+import { openRightPanel } from "@/lib/vtt/right-panel";
 import { useRollStore } from "@/lib/vtt/roll-store";
 import {
 	hasOpenVttDialog,
@@ -76,27 +76,6 @@ export function wallToolDisabledReason(
 	if (status === "error") return "Não foi possível carregar as paredes";
 	if (isMobile) return "Desenhe paredes no computador";
 	return null;
-}
-
-/** Combate, chat, movimentos e notas ocupam o mesmo lado: abrir um fecha os outros. */
-function openRightPanel(panel: "combat" | "feed" | "moves" | "notes") {
-	const combat = useCombatStore.getState();
-	const feed = useRollStore.getState();
-	const moves = useMoveStore.getState();
-	const notes = useNotesStore.getState();
-	const open = {
-		combat: combat.panelOpen,
-		feed: feed.panelOpen,
-		moves: moves.panelOpen,
-		notes: notes.panelOpen,
-	}[panel];
-	// Trocar de painel não pode perder o que acabou de ser digitado numa nota.
-	void flushAllNotes();
-	combat.setPanelOpen(panel === "combat" && !open);
-	feed.setPanelOpen(panel === "feed" && !open);
-	moves.setPanelOpen(panel === "moves" && !open);
-	notes.setPanelOpen(panel === "notes" && !open);
-	if (panel !== "moves" || open) moves.focusMove(null);
 }
 
 function openLightTool(in3D: boolean) {

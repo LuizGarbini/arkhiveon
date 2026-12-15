@@ -228,6 +228,7 @@ import {
 	useCombatStore,
 } from "@/lib/vtt/combat-store";
 import { VTTCombatPanel } from "./vtt-combat-panel";
+import { VTTPlanTurn } from "./vtt-plan-turn";
 import { VTTToolbar } from "./vtt-toolbar";
 
 const token = (
@@ -348,6 +349,46 @@ afterEach(() => {
 });
 
 describe("painel de combate", () => {
+	it("localiza a peça sem passar a vez e abre o painel sem duplicar o aviso", () => {
+		useCombatStore.setState({ panelOpen: false });
+		const onLocate = vi.fn();
+		const lia = token({ id: "lia", name: "Lia", characterId: "ficha" });
+		const props = {
+			token: lia,
+			userId: "jogador",
+			round: 2,
+			characterOwners: [{ id: "ficha", userId: "jogador" }],
+			sceneId: "scene-1",
+			onLocate,
+		};
+		const { rerender } = render(<VTTPlanTurn {...props} />);
+		expect(onLocate).not.toHaveBeenCalled();
+		fireEvent.click(
+			screen.getByRole("button", { name: "Localizar Lia na planta" }),
+		);
+		expect(onLocate).toHaveBeenCalledTimes(1);
+		expect(useCombatStore.getState().followTurns).toBe(false);
+		for (const patch of [
+			{ isHidden: true },
+			{ isLocked: true },
+			{ sceneId: "outra" },
+			{ hasIndependentSheet: true },
+			{ characterId: "outra" },
+		]) {
+			rerender(<VTTPlanTurn {...props} token={{ ...lia, ...patch }} />);
+			expect(screen.queryByText("Lia")).toBeNull();
+		}
+		rerender(
+			<VTTPlanTurn
+				{...props}
+				token={{ ...lia, hasIndependentSheet: true, controlledBy: ["jogador"] }}
+			/>,
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Combate" }));
+		expect(useCombatStore.getState().panelOpen).toBe(true);
+		expect(screen.queryByText("Lia")).toBeNull();
+		expect(finish).not.toHaveBeenCalled();
+	});
 	it("encerra só o próprio turno na planta e não revela o próximo inimigo oculto", async () => {
 		db.round = 2;
 		db.turnId = "c-lia";

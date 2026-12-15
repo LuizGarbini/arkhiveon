@@ -288,6 +288,7 @@ import {
 	type VTTPlanCommands,
 	VTTPlanDiscoveries,
 } from "./vtt-plan-discoveries";
+import { VTTPlanTurn } from "./vtt-plan-turn";
 
 function readFullName(metadata: unknown): string {
 	if (!metadata || typeof metadata !== "object") return "";
@@ -2520,7 +2521,7 @@ function PlanCanvas({
 	const followRound = useCombatStore((state) => state.round);
 	const followCombatId = useCombatStore((state) => state.combatId);
 	const followTokenId = useCombatStore((state) =>
-		state.followTurns &&
+		(state.followTurns || !canManageTokens) &&
 		state.status === "ready" &&
 		state.sceneId === sceneId &&
 		state.round !== null
@@ -4786,6 +4787,33 @@ function PlanCanvas({
 					Preparando o mapa…
 				</output>
 			)}
+			{rendererReady &&
+				!canManageTokens &&
+				scene?.isActive &&
+				activeTool === "select" &&
+				canFocusTurn &&
+				turnToken &&
+				followRound !== null &&
+				followCombatId && (
+					<VTTPlanTurn
+						token={turnToken}
+						sceneId={scene.id}
+						round={followRound}
+						userId={user?.id}
+						characterOwners={characterOwners}
+						onLocate={() => {
+							const app = appRef.current;
+							if (!app || !app.screen.width || !app.screen.height) return;
+							setViewport(
+								cameraCenteredOn(
+									turnToken,
+									useVTTStore.getState().viewport.scale,
+									app.screen,
+								),
+							);
+						}}
+					/>
+				)}
 			{rendererReady && canAttack && scene && selectedAttacker && user?.id && (
 				<VTTPlanAttacks
 					key={`${scene.id}:${selectedAttacker.id}`}

@@ -7,6 +7,22 @@ import {
 } from "@/lib/vtt/permissions";
 import type { VTTToken } from "@/lib/vtt/types";
 
+export function ownsPlayableToken(
+	currentTurnToken: VTTToken | undefined,
+	sceneId: string,
+	userId: string | undefined,
+	characterOwners: readonly VTTCharacterOwner[],
+) {
+	return Boolean(
+		currentTurnToken &&
+			currentTurnToken.sceneId === sceneId &&
+			!currentTurnToken.isHidden &&
+			currentTurnToken.layer === "token" &&
+			canControlVTTToken(currentTurnToken, userId, false, characterOwners) &&
+			(!currentTurnToken.hasIndependentSheet ||
+				(userId && currentTurnToken.controlledBy.includes(userId))),
+	);
+}
 export function usePlayerTurn({
 	enabled,
 	sceneId,
@@ -30,17 +46,9 @@ export function usePlayerTurn({
 		enabled &&
 		sceneId &&
 		round !== null &&
-		Boolean(
-			combatId &&
-				turnId &&
-				currentTurnToken &&
-				currentTurnToken.sceneId === sceneId &&
-				!currentTurnToken.isHidden &&
-				currentTurnToken.layer === "token" &&
-				canControlVTTToken(currentTurnToken, userId, false, characterOwners) &&
-				(!currentTurnToken.hasIndependentSheet ||
-					(userId && currentTurnToken.controlledBy.includes(userId))),
-		);
+		combatId &&
+		turnId &&
+		ownsPlayableToken(currentTurnToken, sceneId, userId, characterOwners);
 	const finishingTurn = useRef(false);
 	const [endingTurn, setEndingTurn] = useState(false);
 	async function endTurn() {
