@@ -101,6 +101,18 @@ type ResolvedCue = StudioBoardCue & {
 	tokenIds?: string[];
 };
 
+// No celular as cenas cabem numa faixa rolável. Ao abrir a mesa, a cena
+// escolhida precisa aparecer sem que a pessoa procure por ela.
+function revealPressedScene(strip: HTMLFieldSetElement | null) {
+	const pressed = strip?.querySelector<HTMLElement>('[aria-pressed="true"]');
+	if (!strip || !pressed || strip.scrollWidth <= strip.clientWidth) return;
+	const start = pressed.offsetLeft - strip.offsetLeft;
+	const end = start + pressed.offsetWidth;
+	if (start >= strip.scrollLeft && end <= strip.scrollLeft + strip.clientWidth)
+		return;
+	strip.scrollLeft = Math.max(0, end - strip.clientWidth);
+}
+
 function readMap(file: File) {
 	return new Promise<string>((resolve, reject) => {
 		const reader = new FileReader();
@@ -1033,8 +1045,9 @@ export default function StudioTable({
 				<section aria-label="Editor e tabuleiro" className="min-w-0 space-y-3">
 					{showSamples && (
 						<fieldset
+							ref={revealPressedScene}
 							aria-label="Cenas de teste"
-							className="flex flex-wrap gap-2"
+							className="-mx-0.5 flex min-w-0 snap-x gap-2 overflow-x-auto px-0.5 [scrollbar-width:none] *:shrink-0 [&::-webkit-scrollbar]:hidden *:snap-start sm:flex-wrap sm:overflow-visible"
 						>
 							<Button
 								type="button"
@@ -1078,10 +1091,10 @@ export default function StudioTable({
 							)}
 						</fieldset>
 					)}
-					<div className="flex flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card p-2">
+					<div className="flex items-center gap-2 overflow-x-auto rounded-xl border border-border/70 bg-card p-2 [scrollbar-width:none] *:shrink-0 [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:overflow-visible">
 						<fieldset
 							aria-label="Modo da mesa"
-							className="flex flex-wrap gap-1"
+							className="flex min-w-0 gap-1 *:shrink-0 sm:flex-wrap"
 						>
 							<Button
 								type="button"
@@ -1104,7 +1117,7 @@ export default function StudioTable({
 						</fieldset>
 						<fieldset
 							aria-label="Vista do mapa"
-							className="ml-auto flex flex-wrap gap-1"
+							className="flex min-w-0 gap-1 *:shrink-0 sm:ml-auto sm:flex-wrap"
 						>
 							<Button
 								type="button"
