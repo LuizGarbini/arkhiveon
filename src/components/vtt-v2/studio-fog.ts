@@ -16,6 +16,7 @@ export function mountStudioFog(
 	worldWidth: number,
 	worldDepth: number,
 	background: THREE.Color,
+	cell: number,
 ) {
 	const size = studioFogTextureSize(mapWidth, mapHeight);
 	const painted = document.createElement("canvas");
@@ -40,6 +41,8 @@ export function mountStudioFog(
 		depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType),
 		minFilter: THREE.NearestFilter,
 		magFilter: THREE.NearestFilter,
+		// O quadro passa por esta textura, sem o antialiasing da tela.
+		samples: 4,
 	});
 	const material = new THREE.ShaderMaterial({
 		depthTest: false,
@@ -52,6 +55,9 @@ export function mountStudioFog(
 			cameraWorld: { value: camera.matrixWorld },
 			worldSize: { value: new THREE.Vector2(worldWidth, worldDepth) },
 			fogColor: { value: background },
+			feather: {
+				value: new THREE.Vector2(cell / mapWidth, cell / mapHeight),
+			},
 		},
 		vertexShader: `
 			varying vec2 screenUV;
@@ -69,6 +75,20 @@ export function mountStudioFog(
 			uniform mat4 cameraWorld;
 			uniform vec2 worldSize;
 			uniform vec3 fogColor;
+			uniform vec2 feather;
+
+			// A borda se desfaz só para dentro da área visível. O lado coberto
+			// nunca clareia, para não denunciar o que está sob a névoa.
+			float softCover(vec2 at) {
+				float center = texture2D(fogMask, at).a;
+				float sum = 0.0;
+				for (int i = 0; i < 12; i++) {
+					float turn = float(i) * 2.399963;
+					float reach = sqrt((float(i) + 0.5) / 12.0) * 0.28;
+					sum += texture2D(fogMask, at + vec2(cos(turn), sin(turn)) * reach * feather).a;
+				}
+				return clamp(max(center, sum / 6.0 - center), 0.0, 1.0);
+			}
 
 			void main() {
 				// Reconstrói a posição no mapa para a cobertura acompanhar a rotação.
@@ -79,7 +99,7 @@ export function mountStudioFog(
 					vec4 world = cameraWorld * vec4(viewPos.xyz / viewPos.w, 1.0);
 					vec2 mapUV = world.xz / worldSize + 0.5;
 					if (all(greaterThanEqual(mapUV, vec2(0.0))) && all(lessThanEqual(mapUV, vec2(1.0)))) {
-						float cover = texture2D(fogMask, mapUV).a;
+						float cover = softCover(mapUV);
 						color = mix(texture2D(boardColor, screenUV).rgb, fogColor, cover);
 					}
 				}

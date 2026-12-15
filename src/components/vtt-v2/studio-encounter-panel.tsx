@@ -58,6 +58,7 @@ export function StudioEncounterPanel({
 	onReset,
 	onLeave,
 	doorCost,
+	unseen,
 }: {
 	encounter: StudioEncounter;
 	scene: StudioTableScene;
@@ -77,12 +78,16 @@ export function StudioEncounterPanel({
 	onOpenDoor: (id: string) => void;
 	onReset: () => void;
 	onLeave: () => void;
+	/** Peças que o grupo não vê agora. O painel não as nomeia nem mostra PV. */
+	unseen: ReadonlySet<string>;
 	/** Casas até a porta. Sem valor, ela não é alcançada neste turno. */
 	doorCost: (id: string) => number | undefined;
 }) {
 	const current = encounter.actors.find(({ id }) => id === encounter.turnId);
 	const name = (id: string) =>
-		scene.tokens.find((token) => token.id === id)?.name ?? id;
+		unseen.has(id)
+			? "Inimigo oculto"
+			: (scene.tokens.find((token) => token.id === id)?.name ?? id);
 	const last = encounter.lastAction;
 	const opponent =
 		last && last.action !== "flare"
@@ -91,7 +96,10 @@ export function StudioEncounterPanel({
 	const ended = encounter.outcome !== "active";
 	const playerTurn = !ended && current?.side === "party";
 	const candidates = encounter.actors.filter(
-		(actor) => actor.hp > 0 && (action === "flare" || actor.side === "enemy"),
+		(actor) =>
+			actor.hp > 0 &&
+			!unseen.has(actor.id) &&
+			(action === "flare" || actor.side === "enemy"),
 	);
 	const openingCost = preview?.doorId ? doorCost(preview.doorId) : undefined;
 	const affectsParty = preview?.affected.some((id) =>
@@ -165,7 +173,9 @@ export function StudioEncounterPanel({
 						<span className="line-clamp-1 font-medium">{name(actor.id)}</span>
 						<span className="flex justify-between gap-2 tabular-nums">
 							<span>
-								{actor.hp}/{actor.maxHp} PV
+								{unseen.has(actor.id)
+									? "Fora de vista"
+									: `${actor.hp}/${actor.maxHp} PV`}
 							</span>
 							<span title="Iniciativa">
 								<span className="sr-only">Iniciativa </span>
@@ -178,7 +188,9 @@ export function StudioEncounterPanel({
 						>
 							<span
 								className={`block h-full origin-left rounded-full transition-transform duration-300 ease-out motion-reduce:transition-none ${actor.side === "party" ? "bg-primary" : "bg-destructive"}`}
-								style={{ transform: `scaleX(${actor.hp / actor.maxHp})` }}
+								style={{
+									transform: `scaleX(${unseen.has(actor.id) ? 0 : actor.hp / actor.maxHp})`,
+								}}
 							/>
 						</span>
 					</li>
@@ -226,6 +238,11 @@ export function StudioEncounterPanel({
 									onChange={onEffect}
 									disabled={busy}
 								/>
+							)}
+							{!candidates.length && (
+								<p className="text-xs text-muted-foreground">
+									Nenhum inimigo à vista. Explore ou abra uma porta.
+								</p>
 							)}
 							<fieldset
 								aria-label={

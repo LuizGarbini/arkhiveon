@@ -3,6 +3,7 @@ import {
 	BrickWall,
 	DoorOpen,
 	Eraser,
+	Eye,
 	FileUp,
 	Grid2X2,
 	Layers3,
@@ -29,7 +30,8 @@ import { VTT_ATTACK_RESULT_MS } from "@/components/vtt/vtt-attack-result";
 import { VTTLetter } from "@/components/vtt/vtt-letter";
 import { VTTTokenFigureSelect } from "@/components/vtt/vtt-token-figure-select";
 import { AREA_EFFECTS, type AreaEffect } from "@/lib/vtt/area-impact";
-import { facingFromMove } from "@/lib/vtt/vision";
+import { doorRevealed } from "@/lib/vtt/explored";
+import { facingFromMove, pointInPolygon } from "@/lib/vtt/vision";
 import {
 	doorIconRadius,
 	doorWithinReach,
@@ -87,6 +89,12 @@ import {
 	tableMoveIssue,
 	tableWall,
 } from "./studio-table-model";
+import {
+	rememberSight,
+	sightOutline,
+	type TableMemory,
+	tableSight,
+} from "./studio-table-sight";
 
 const StudioTable3D = lazy(() => import("./studio-table-3d"));
 const StudioDiceTray = lazy(() => import("./studio-dice-tray"));
@@ -143,12 +151,16 @@ export type StudioTableSnapshot = {
 	visitedProgress: ReadonlyMap<string, TableProgress>;
 	rolls: Roll[];
 	view: "plan" | "three";
+	groupView: boolean;
 };
+
+const NO_FOG_PATHS: readonly never[] = [];
 
 type TableProgress = {
 	encounter: StudioEncounter | null;
 	encounterStart: StudioTableScene | null;
 	discoveryResults: ReadonlyMap<string, StudioDiscoveryResult>;
+	explored: TableMemory | null;
 };
 
 /** Plantas importadas sem mapa salvo não têm identidade para voltar depois. */
@@ -232,6 +244,11 @@ export default function StudioTable({
 		resume?.progress.encounterStart ?? null,
 	);
 	const [encounterRun, setEncounterRun] = useState(0);
+	const [groupView, setGroupView] = useState(resume?.groupView ?? false);
+	const [explored, setExplored] = useState<{
+		sight: unknown;
+		memory: TableMemory | null;
+	}>({ sight: null, memory: resume?.progress.explored ?? null });
 	const [areaEffect, setAreaEffect] = useState<AreaEffect>("arcane");
 	const [action, setAction] = useState<StudioCombatAction | null>(null);
 	const [target, setTarget] = useState<StudioTarget | null>(null);
@@ -262,17 +279,76 @@ export default function StudioTable({
 	const rollId = useRef(Math.max(0, ...rolls.map(({ id }) => id)));
 	const token = scene.tokens.find(({ id }) => id === selected);
 	const fighting = mode === "play" && encounter?.outcome === "active";
+	const { walls, cell, top } = scene;
+	const eyes = scene.tokens.find(({ id }) => id === "scout");
+	const eyePoint = eyes?.point;
+	const eyePath = eyes?.travelPath;
+	// Na visão do grupo, a mesa mostra só o que a Batedora vê e o que ela já viu.
+	const sight = useMemo(() => {
+		if (!groupView || mode !== "play" || !eyePoint) return null;
+		const at = (point: WallPoint) => {
+			const polygon = tableSight({ walls, cell }, point);
+			return {
+				polygon,
+				outline: sightOutline({ cell, top }, point, polygon),
+			};
+		};
+		// O caminho andado também conta como explorado.
+		const walked = (eyePath ?? []).slice(0, -1).map((p) => at(p).outline);
+		return { ...at(eyePoint), walked };
+	}, [groupView, mode, eyePoint, eyePath, walls, cell, top]);
+	if (sight && explored.sight !== sight)
+		setExplored({
+			sight,
+			memory: rememberSight(scene, explored.memory, [
+				...sight.walked,
+				sight.outline,
+			]),
+		});
+	const remembered = explored.memory?.rects;
+	const fog = useMemo(
+		() =>
+			sight
+				? {
+						paths: NO_FOG_PATHS,
+						exploration: true,
+						visible: [sight.outline],
+						remembered: remembered ?? [],
+					}
+				: null,
+		[sight, remembered],
+	);
+	const unseen = useMemo(
+		() =>
+			new Set(
+				sight
+					? scene.tokens
+							.filter(
+								({ id, point }) =>
+									id !== "scout" && !pointInPolygon(point, sight.polygon),
+							)
+							.map(({ id }) => id)
+					: [],
+			),
+		[sight, scene.tokens],
+	);
 	useImperativeHandle(ref, () => ({
 		snapshot: () => ({
 			scene,
 			location: studioLocation,
-			progress: { encounter, encounterStart, discoveryResults },
+			progress: {
+				encounter,
+				encounterStart,
+				discoveryResults,
+				explored: explored.memory,
+			},
 			visitedScenes: visitedScenes.current,
 			visitedProgress: visitedProgress.current,
 			rolls: animation
 				? [animation.result, ...animation.additional, ...rolls]
 				: rolls,
 			view,
+			groupView,
 		}),
 	}));
 	const range = useMemo(
@@ -400,6 +476,33 @@ export default function StudioTable({
 	// disso, a câmera largaria o alvo no instante do impacto.
 	const boardTurn =
 		animation?.impact && animation.before ? animation.before : visibleEncounter;
+	const inSight = boardTurn?.actors
+		.filter(({ id, hp }) => hp > 0 && !unseen.has(id))
+		.map(({ id }) => id);
+	function cameraFocus() {
+		if (!followTurns || mode !== "play") return;
+		if (boardTurn?.turnId && inSight) {
+			const seen = scene.tokens
+				.filter(({ id }) => !unseen.has(id))
+				.map(({ id }) => id)
+				.join();
+			return {
+				key: `${encounterRun}:${boardTurn.round}:${boardTurn.turnId}:${seen}`,
+				tokenId: unseen.has(boardTurn.turnId) ? "scout" : boardTurn.turnId,
+				frameIds: inSight,
+				encounter: `${encounterRun}:${seen}`,
+			};
+		}
+		// Ao explorar no escuro, a câmera só acompanha quem saiu do quadro.
+		if (fog && eyePoint)
+			return {
+				key: `sight:${eyePoint.x}:${eyePoint.y}`,
+				tokenId: "scout",
+				frameIds: ["scout"],
+				encounter: "sight",
+			};
+	}
+	const boardFocus = cameraFocus();
 	const defeated = visibleEncounter?.actors
 		.filter(({ hp }) => hp === 0)
 		.map(({ id }) => id);
@@ -461,11 +564,21 @@ export default function StudioTable({
 		[discoveries, discoveryResults, scene.cell],
 	);
 
+	const seenScene = useMemo(
+		() =>
+			unseen.size
+				? {
+						...scene,
+						tokens: scene.tokens.filter(({ id }) => !unseen.has(id)),
+					}
+				: scene,
+		[scene, unseen],
+	);
 	const sceneWithVitals = useMemo(() => {
-		if (!visibleEncounter) return scene;
+		if (!visibleEncounter) return seenScene;
 		return {
-			...scene,
-			tokens: scene.tokens.map((token) => {
+			...seenScene,
+			tokens: seenScene.tokens.map((token) => {
 				const actor = visibleEncounter.actors.find(({ id }) => id === token.id);
 				return actor
 					? {
@@ -475,7 +588,7 @@ export default function StudioTable({
 					: token;
 			}),
 		};
-	}, [scene, visibleEncounter]);
+	}, [seenScene, visibleEncounter]);
 
 	function chooseAction(next: StudioCombatAction | null) {
 		setImpact(null);
@@ -492,6 +605,7 @@ export default function StudioTable({
 			encounter,
 			encounterStart,
 			discoveryResults,
+			explored: explored.memory,
 		});
 	}
 
@@ -510,6 +624,7 @@ export default function StudioTable({
 		const progress = key ? visitedProgress.current.get(key) : undefined;
 		setEncounter(progress?.encounter ?? null);
 		setEncounterStart(progress?.encounterStart ?? null);
+		setExplored({ sight: null, memory: progress?.explored ?? null });
 		chooseAction(null);
 		setSelected(progress?.encounter?.turnId ?? next.tokens[0]?.id ?? "");
 		setArrival(undefined);
@@ -792,10 +907,12 @@ export default function StudioTable({
 				encounter,
 				encounterStart,
 				discoveryResults,
+				explored: explored.memory,
 			});
 			const progress = visitedProgress.current.get(mapId);
 			setEncounter(progress?.encounter ?? null);
 			setEncounterStart(progress?.encounterStart ?? null);
+			setExplored({ sight: null, memory: progress?.explored ?? null });
 			setDiscoveryResults(progress?.discoveryResults ?? new Map());
 			setActiveDiscoveryId(null);
 			setSampleCardOpen(false);
@@ -1078,7 +1195,11 @@ export default function StudioTable({
 					turn.movement.path,
 				);
 			presentImpact(turn.result);
-			setNotice(turn.reason ?? "");
+			setNotice(
+				turn.reason && unseen.has(current.id)
+					? "Um inimigo fora de vista encerrou o turno."
+					: (turn.reason ?? ""),
+			);
 			if (turn.state.turnId) setSelected(turn.state.turnId);
 		} else {
 			const next = advanceEncounter(encounter);
@@ -1092,6 +1213,7 @@ export default function StudioTable({
 		rememberVisit();
 		setEncounter(null);
 		setEncounterStart(null);
+		setExplored({ sight: null, memory: null });
 		setScene(next);
 		setArrival(undefined);
 		setZoom(1);
@@ -1160,7 +1282,16 @@ export default function StudioTable({
 
 	const openings = scene.walls
 		.filter(isOpenable)
-		.map((door, index) => ({ door, number: index + 1 }));
+		.map((door, index) => ({ door, number: index + 1 }))
+		.filter(
+			({ door }) =>
+				!sight ||
+				!explored.memory ||
+				doorRevealed(
+					{ ...door, y1: door.y1 - top, y2: door.y2 - top },
+					explored.memory.grid,
+				),
+		);
 	const listedOpenings =
 		openings.length > DOOR_LIST_LIMIT
 			? openings.filter(
@@ -1329,6 +1460,20 @@ export default function StudioTable({
 							>
 								<Box /> Vista 3D
 							</Button>
+							{mode === "play" && eyes && (
+								<Button
+									type="button"
+									size="touch"
+									variant={groupView ? "secondary" : "ghost"}
+									aria-pressed={groupView}
+									onClick={() => {
+										setGroupView((enabled) => !enabled);
+										setTarget(null);
+									}}
+								>
+									<Eye /> Visão do grupo
+								</Button>
+							)}
 							{view === "three" && (
 								<Button
 									type="button"
@@ -1506,7 +1651,11 @@ export default function StudioTable({
 					<div className="studio-table-stage">
 						{view === "plan" ? (
 							<StudioTableBoard
-								scene={scene}
+								scene={seenScene}
+								fog={fog}
+								knownDoors={
+									fog ? new Set(openings.map(({ door }) => door.id)) : undefined
+								}
 								tool={mode === "build" ? tool : null}
 								selected={selected}
 								marker={start}
@@ -1539,19 +1688,9 @@ export default function StudioTable({
 									onReturnToPlan={() => setView("plan")}
 									showCameraControls
 									scene={sceneWithVitals}
+									fog={fog}
 									turnTokenId={boardTurn?.turnId}
-									focusTurn={
-										followTurns && mode === "play" && boardTurn?.turnId
-											? {
-													key: `${encounterRun}:${boardTurn.round}:${boardTurn.turnId}`,
-													encounter: encounterRun,
-													tokenId: boardTurn.turnId,
-													frameIds: boardTurn.actors
-														.filter(({ hp }) => hp > 0)
-														.map(({ id }) => id),
-												}
-											: undefined
-									}
+									focusTurn={boardFocus}
 									lowWalls={lowWalls}
 									aimMarkers={
 										action === "flare" && target ? undefined : aimMarkers
@@ -1640,6 +1779,7 @@ export default function StudioTable({
 								aimMarkers={aimMarkers}
 								approachCosts={approachCosts}
 								scene={scene}
+								unseen={unseen}
 								encounter={visibleEncounter}
 								action={action}
 								busy={Boolean(animation)}
@@ -1725,7 +1865,7 @@ export default function StudioTable({
 							</Button>
 						</div>
 						<div className="flex flex-wrap gap-1.5">
-							{scene.tokens.map(({ id, name }) => (
+							{seenScene.tokens.map(({ id, name }) => (
 								<Button
 									key={id}
 									type="button"

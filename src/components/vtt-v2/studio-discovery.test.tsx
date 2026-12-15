@@ -930,3 +930,30 @@ it("guarda o combate ao preparar o mapa, trocar de cena e fechar a mesa", async 
 	render(<StudioTable resume={snapshot} />);
 	expect(turn().textContent).toBe("Turno de Acólita das marés");
 });
+
+it("a visão do grupo esconde os inimigos até o portão abrir", async () => {
+	render(<StudioTable />);
+	const click = (name: string) =>
+		fireEvent.click(screen.getByRole("button", { name }));
+	await screen.findByRole("button", { name: "Ir ao corredor" });
+	const onBoard = () =>
+		JSON.parse(
+			screen.getByLabelText("Posições na vista 3D").textContent ?? "",
+		).tokens.map(({ id }: { id: string }) => id);
+	click("Visão do grupo");
+	expect(onBoard()).toEqual(["scout"]);
+	expect(screen.queryByText("Guardião da cripta")).toBeNull();
+
+	click("Iniciar encontro");
+	expect(screen.getAllByText("Inimigo oculto")).toHaveLength(2);
+	expect(screen.queryByText(/14\/14 PV/)).toBeNull();
+	click("Raio arcano");
+	expect(screen.getByText(/Nenhum inimigo à vista/)).toBeTruthy();
+	click("Raio arcano");
+
+	click("Abrir entrada 2");
+	expect(onBoard()).toContain("warden");
+	expect(screen.getByText(/14\/14 PV/)).toBeTruthy();
+	click("Visão do grupo");
+	expect(onBoard()).toHaveLength(3);
+});

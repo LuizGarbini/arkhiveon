@@ -86,6 +86,7 @@ it("distingue memória e visão atual sem redimensionar a máscara ao mudar o re
 			24,
 			12,
 			new THREE.Color(),
+			40,
 		);
 		if (!fog) throw new Error("A máscara de névoa não foi criada");
 		const point = { x: 380, y: 212 };

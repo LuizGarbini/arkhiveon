@@ -185,8 +185,9 @@ type BoardState = {
 		key: string;
 		tokenId: string;
 		frameIds?: readonly string[];
-		/** Muda a cada encontro iniciado, para enquadrar o grupo outra vez. */
-		encounter?: number;
+		/** Muda quando o encontro começa ou alguém entra em vista, para enquadrar
+		 * o grupo outra vez. */
+		encounter?: string;
 	};
 	focusHistory?: { id: string; from: WallPoint; to: WallPoint };
 	className?: string;
@@ -1670,6 +1671,7 @@ function mountBoard(
 					width,
 					depth,
 					background,
+					table.cell,
 				);
 				if (!fog) {
 					stopBoard("setup");

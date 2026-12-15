@@ -7,6 +7,7 @@ import { doorIconCenter, isOpenable, type WallPoint } from "@/lib/vtt/walls";
 import type { StudioAttackAim } from "./studio-attack-aim";
 import type { StudioDiscoveryMarker } from "./studio-discovery";
 import type { StudioBoardCue } from "./studio-encounter-panel";
+import type { StudioFog } from "./studio-fog-mask";
 import type { StudioTableScene, StudioToken } from "./studio-table-model";
 
 type Tool = "wall" | "door" | "erase";
@@ -98,6 +99,43 @@ function StudioPlanLight({ scene }: { scene: StudioTableScene }) {
 	);
 }
 
+/** O desconhecido some, e o que já foi visto fica na penumbra, como no 3D. */
+function StudioPlanFog({
+	scene: { width, top, bottom },
+	fog,
+}: {
+	scene: StudioTableScene;
+	fog: StudioFog;
+}) {
+	const maskId = useId();
+	const area = { x: 0, y: 0, width, height: bottom - top };
+	return (
+		<g pointerEvents="none" transform={`translate(0 ${top})`}>
+			<mask id={maskId} maskUnits="userSpaceOnUse" {...area}>
+				<rect {...area} fill="white" />
+				{fog.remembered.map(({ x, y, w, h }) => (
+					<rect
+						key={`${x}:${y}`}
+						x={x}
+						y={y}
+						width={w}
+						height={h}
+						fill="#8c8c8c"
+					/>
+				))}
+				{fog.visible.map((outline) => (
+					<polygon
+						key={`${outline[0]?.x}:${outline[0]?.y}`}
+						points={outline.map(({ x, y }) => `${x},${y}`).join(" ")}
+						fill="black"
+					/>
+				))}
+			</mask>
+			<rect {...area} className="fill-background" mask={`url(#${maskId})`} />
+		</g>
+	);
+}
+
 export function StudioTableBoard({
 	scene,
 	tool,
@@ -116,7 +154,12 @@ export function StudioTableBoard({
 	onToken,
 	onMove,
 	onDoor,
+	fog,
+	knownDoors,
 }: {
+	fog?: StudioFog | null;
+	/** Portas que o grupo já conhece. Sem valor, todas aparecem. */
+	knownDoors?: ReadonlySet<string>;
 	scene: StudioTableScene;
 	tool: Tool | null;
 	selected: string;
@@ -270,6 +313,7 @@ export function StudioTableBoard({
 							/>
 						);
 					})}
+					{fog && <StudioPlanFog scene={scene} fog={fog} />}
 					{marker && (
 						<circle
 							cx={marker.x}
@@ -348,6 +392,7 @@ export function StudioTableBoard({
 				/>
 				{!tool &&
 					scene.walls.filter(isOpenable).map((door, index) => {
+						if (knownDoors && !knownDoors.has(door.id)) return null;
 						const Icon =
 							door.kind === "window"
 								? Grid2X2
