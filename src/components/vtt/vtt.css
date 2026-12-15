@@ -112,23 +112,30 @@
 	.vtt-surface {
 		--vtt-saves-height: min(38dvh, max(7rem, 100dvh - 18rem));
 	}
+	.vtt-surface:has(> [data-vtt-saves]) {
+		--vtt-saves-bottom: max(6rem, var(--vtt-zoom-clearance, 0px));
+		--vtt-saves-clearance: calc(
+			var(--vtt-saves-bottom) +
+			8px +
+			var(--vtt-saves-panel-height, 48px)
+		);
+	}
+	.vtt-surface > [data-vtt-saves] {
+		bottom: var(--vtt-saves-bottom);
+	}
 	.vtt-surface:has(> [data-vtt-saves]) [data-vtt-roll-controls] {
 		right: 0.75rem;
-		bottom: calc(6rem + 56px);
+		bottom: var(--vtt-saves-clearance);
 	}
-	.vtt-surface:has(> [data-vtt-saves][open]) [data-vtt-roll-controls] {
-		bottom: calc(6rem + 56px + var(--vtt-saves-height));
+	/* A rolagem ocupa a mesma faixa por alguns segundos. */
+	.vtt-surface:has(> [data-vtt-saves]):has([data-vtt-roll-controls])
+	:is([data-vtt-player-entry], [data-vtt-action-bar]) {
+		visibility: hidden;
 	}
-}
-
-@media (max-width: 639px) {
+	/* A barra de PV e as ações da miniatura também ocupam o rodapé no celular. */
 	.vtt-surface:has(> [data-vtt-saves])
-		[data-vtt-action-bar]:has([data-vtt-attack-dock]) {
-		bottom: max(var(--vtt-zoom-clearance, 0px), calc(6rem + 56px));
-	}
-	.vtt-surface:has(> [data-vtt-saves][open])
-		[data-vtt-action-bar]:has([data-vtt-attack-dock]) {
-		bottom: calc(6rem + 56px + var(--vtt-saves-height));
+	:is([data-vtt-player-entry], [data-vtt-action-bar]) {
+		bottom: var(--vtt-saves-clearance);
 	}
 }
 

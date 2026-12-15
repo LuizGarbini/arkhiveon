@@ -2185,6 +2185,8 @@ export type Database = {
 					roll_id: string | null;
 					total: number | null;
 					damage_applied: number | null;
+					concentration_damage: number | null;
+					physical: boolean;
 					cancelled: boolean;
 					created_at: string;
 				};
@@ -2286,6 +2288,10 @@ export type Database = {
 					p_footprint?: Json;
 				};
 				Returns: undefined;
+			};
+			answer_vtt_physical_save: {
+				Args: { p_request_id: string; p_total: number };
+				Returns: Json;
 			};
 			answer_vtt_save: {
 				Args: { p_request_id: string; p_modifier: number; p_mode?: string };

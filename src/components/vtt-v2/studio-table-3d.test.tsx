@@ -312,6 +312,18 @@ it("dá prioridade à chegada nova se a geometria também for recarregada", () =
 	expect(cameraRef.current?.pointOnScreen(easternDoor)).toBe(true);
 });
 
+it("não exibe uma placa branca enquanto o mapa 3D carrega", () => {
+	render(<StudioTable3D scene={scene} cue={null} selected="" />);
+	act(() => graphics.frame?.(performance.now()));
+	const floor = graphics.scene?.getObjectByName("studio-floor");
+	expect(floor?.visible).toBe(false);
+	act(() => {
+		graphics.imageReady?.(new Texture());
+		graphics.frame?.(performance.now());
+	});
+	expect(floor?.visible).toBe(true);
+});
+
 it("ilumina o relevo do piso 3D reaproveitando a textura e desativa o efeito no modo leve", () => {
 	const mode = useStudioGraphics.getState().mode;
 	useStudioGraphics.setState({ mode: "high" });

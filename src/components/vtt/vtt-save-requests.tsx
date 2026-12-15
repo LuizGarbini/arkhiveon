@@ -4,7 +4,7 @@ import { useCombatStats } from "@/components/character-sheet/use-linked-items";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatModifier } from "@/core/rules";
-import type { Character, WeaponAbility } from "@/lib/store/types";
+import type { Character } from "@/lib/store/types";
 import { getSupabase } from "@/lib/supabase";
 import type { ImpactHandler } from "@/lib/vtt/area-impact";
 import { D20_ROLL_MODES, type D20RollMode } from "@/lib/vtt/dice";
@@ -17,87 +17,137 @@ import { VTTAreaDamageReview } from "./vtt-area-damage-review";
 type RequestProps = {
 	request: VTTSaveRequest;
 	onRefresh: () => Promise<void>;
+	onAnswer: (id: string) => void;
 };
 
-function SaveRequest({ request, onRefresh }: RequestProps) {
+type CardProps = RequestProps & {
+	name: string;
+	ability: (typeof SAVING_THROWS_LIST)[number];
+};
+
+function SaveRequest(props: RequestProps) {
+	const { request } = props;
 	const { token, character } = useVTTSheetTarget(request.token_id);
 	const ability = SAVING_THROWS_LIST.find(({ key }) => key === request.ability);
 	if (!token || token.sceneId !== request.scene_id || !ability) return null;
+	const card = { ...props, name: token.name, ability };
+	if (
+		request.total === null &&
+		(character?.system === "dnd5e" || character?.system === "dnd2024")
+	) {
+		return <SheetRequest {...card} character={character} />;
+	}
+	return <SaveCard {...card} />;
+}
+
+function SheetRequest({
+	character,
+	...props
+}: CardProps & { character: Character }) {
+	const stats = useCombatStats(character);
 	return (
-		<li className="rounded-xl border border-border/70 bg-background/55 p-2">
-			<p className="break-words text-sm font-medium">{token.name}</p>
-			<p className="text-xs text-muted-foreground">
-				{ability.label} · CD {request.dc}
-			</p>
+		<SaveCard
+			{...props}
+			modifier={sheetSavingThrow(character, stats, props.ability.key)}
+		/>
+	);
+}
+
+function SaveCard({
+	name,
+	ability,
+	modifier,
+	...props
+}: CardProps & { modifier?: number }) {
+	const { request } = props;
+	return (
+		<li className="min-w-0 rounded-xl border border-border/70 bg-background/55 p-2.5 tabular-nums">
+			<div className="flex items-start justify-between gap-2">
+				<div className="min-w-0">
+					<p className="break-words text-sm font-semibold leading-5">{name}</p>
+					<p className="flex flex-wrap gap-x-1.5 text-xs leading-4 text-muted-foreground">
+						<span>{ability.label}</span>
+						{modifier !== undefined && (
+							<span className="font-medium text-primary">
+								{formatModifier(modifier)} da ficha
+							</span>
+						)}
+					</p>
+				</div>
+				<span className="shrink-0 rounded-md bg-card-elevated px-2 py-1 text-sm font-semibold ring-1 ring-inset ring-border/70">
+					CD {request.dc}
+				</span>
+			</div>
 			{request.total !== null ? (
 				<SaveOutcome
-					total={request.total}
-					dc={request.dc}
-					damage={request.damage_applied}
-				/>
-			) : character &&
-				(character.system === "dnd5e" || character.system === "dnd2024") ? (
-				<SheetReply
 					request={request}
-					character={character}
-					ability={ability.key}
-					onRefresh={onRefresh}
+					total={request.total}
+					physical={request.physical}
 				/>
 			) : (
-				<SaveReply request={request} onRefresh={onRefresh} />
+				<SaveReply {...props} sheetModifier={modifier} />
 			)}
 		</li>
 	);
 }
 
-function SaveOutcome({
-	total,
-	dc,
-	damage,
-}: {
-	total: number;
-	dc: number;
-	damage?: number | null;
-}) {
-	return (
-		<output className="mt-1 block text-xs font-medium tabular-nums">
-			{total >= dc ? "Passou" : "Falhou"} · {total}
-			{damage != null && ` · ${damage} de dano na resolução`}
-		</output>
-	);
+function outcomeLabel(request: VTTSaveRequest, total: number) {
+	const passed = total >= request.dc;
+	if (request.concentration_damage != null)
+		return passed ? "Concentração mantida" : "Concentração perdida";
+	return passed ? "Passou" : "Falhou";
 }
 
-function SheetReply({
+function SaveOutcome({
 	request,
-	onRefresh,
-	character,
-	ability,
-}: RequestProps & { character: Character; ability: WeaponAbility }) {
-	const stats = useCombatStats(character);
+	total,
+	physical,
+}: {
+	request: VTTSaveRequest;
+	total: number;
+	physical?: boolean;
+}) {
 	return (
-		<SaveReply
-			request={request}
-			onRefresh={onRefresh}
-			sheetModifier={sheetSavingThrow(character, stats, ability)}
-		/>
+		<output className="mt-1.5 block text-xs font-medium tabular-nums">
+			{outcomeLabel(request, total)} · {total}
+			{physical && " · Dado físico"}
+			{request.damage_applied != null &&
+				` · ${request.damage_applied} de dano na resolução`}
+		</output>
 	);
 }
 
 function SaveReply({
 	request,
 	onRefresh,
+	onAnswer,
 	sheetModifier,
 }: RequestProps & { sheetModifier?: number }) {
 	const [manual, setManual] = useState("");
+	const [physical, setPhysical] = useState(false);
+	const [reported, setReported] = useState("");
 	const [mode, setMode] = useState<D20RollMode>("normal");
-	const [total, setTotal] = useState<number>();
+	const [outcome, setOutcome] = useState<{
+		total: number;
+		physical: boolean;
+	}>();
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState(false);
 	const pending = useRef(false);
-	const modifierId = useId();
-	const modifier =
-		sheetModifier ?? (/^[+-]?\d+$/.test(manual) ? Number(manual) : Number.NaN);
-	const valid = Number.isInteger(modifier) && Math.abs(modifier) <= 1000000;
+	const inputId = useId();
+	const warningId = useId();
+	const concentration = request.concentration_damage != null;
+	const draft = physical ? reported : manual;
+	const numeric = /^[+-]?\d+$/.test(draft) ? Number(draft) : Number.NaN;
+	const value = physical ? numeric : (sheetModifier ?? numeric);
+	const valid = Number.isSafeInteger(value) && Math.abs(value) <= 1000000;
+	const showField = physical || sheetModifier === undefined;
+	const invalid = showField && !!draft && !valid;
+	const action = physical
+		? "Confirmar total"
+		: valid
+			? `Rolar ${formatModifier(value)}`
+			: "Rolar";
 
 	async function answer() {
 		const client = getSupabase();
@@ -109,14 +159,20 @@ function SaveReply({
 		)
 			return;
 		pending.current = true;
+		onAnswer(request.id);
 		setBusy(true);
 		setError(false);
 		try {
-			const { data, error } = await client.rpc("answer_vtt_save", {
-				p_request_id: request.id,
-				p_mode: mode,
-				p_modifier: modifier,
-			});
+			const { data, error } = physical
+				? await client.rpc("answer_vtt_physical_save", {
+						p_request_id: request.id,
+						p_total: value,
+					})
+				: await client.rpc("answer_vtt_save", {
+						p_request_id: request.id,
+						p_mode: mode,
+						p_modifier: value,
+					});
 			if (
 				error ||
 				!data ||
@@ -125,7 +181,8 @@ function SaveReply({
 				typeof data.total !== "number"
 			)
 				throw new Error();
-			setTotal(data.total);
+			// Outra pessoa pode ter respondido primeiro, até por outro método.
+			setOutcome({ total: data.total, physical: data.physical === true });
 			void onRefresh().catch(() => {});
 		} catch {
 			setError(true);
@@ -134,60 +191,89 @@ function SaveReply({
 			setBusy(false);
 		}
 	}
-
-	if (total !== undefined) return <SaveOutcome total={total} dc={request.dc} />;
+	if (outcome) return <SaveOutcome request={request} {...outcome} />;
 
 	return (
 		<form
-			className="mt-2 space-y-1"
+			className="mt-1.5 space-y-1.5"
 			onSubmit={(event) => {
 				event.preventDefault();
 				void answer();
 			}}
 		>
-			{sheetModifier === undefined && (
+			{concentration && (
+				<p id={warningId} className="text-xs leading-4 text-foreground">
+					Se falhar, a concentração termina.
+				</p>
+			)}
+			{showField && (
 				<label
-					htmlFor={modifierId}
-					className="flex items-center gap-2 text-xs text-muted-foreground"
+					htmlFor={inputId}
+					className="flex items-center justify-between gap-2 text-xs text-muted-foreground"
 				>
-					Modificador
+					{physical ? "Total com bônus" : "Modificador"}
 					<Input
-						id={modifierId}
-						inputMode="decimal"
-						className="min-h-[44px] w-20 text-[16px]"
-						placeholder="+0"
-						value={manual}
-						onChange={(event) => setManual(event.target.value.trim())}
+						id={inputId}
+						className="min-h-11 w-28 text-base tabular-nums md:text-base"
+						placeholder={physical ? "Ex. 15" : "+0"}
+						autoComplete="off"
+						disabled={busy}
+						aria-invalid={invalid}
+						value={draft}
+						onChange={(event) =>
+							(physical ? setReported : setManual)(event.target.value.trim())
+						}
 					/>
 				</label>
 			)}
-			<fieldset className="flex flex-wrap gap-0.5">
-				<legend className="sr-only">Modo da rolagem</legend>
-				{D20_ROLL_MODES.map(({ value, label }) => (
-					<Button
-						key={value}
-						type="button"
-						size="touch"
-						className="px-1.5 text-xs"
-						variant={mode === value ? "secondary" : "ghost"}
-						aria-pressed={mode === value}
-						disabled={busy}
-						onClick={() => setMode(value)}
-					>
-						{label}
-					</Button>
-				))}
-			</fieldset>
-			<Button
-				type="submit"
-				size="touch"
-				variant="secondary"
-				disabled={!valid || busy}
-			>
-				{busy
-					? "Rolando…"
-					: `Rolar ${valid ? formatModifier(modifier) : ""}`.trim()}
-			</Button>
+			{invalid && (
+				<p role="alert" className="text-xs text-destructive">
+					Use um inteiro entre −1.000.000 e 1.000.000.
+				</p>
+			)}
+			{!physical && (
+				<fieldset className="flex min-w-0 flex-wrap gap-0.5 rounded-lg bg-card">
+					<legend className="sr-only">Modo da rolagem</legend>
+					{D20_ROLL_MODES.map(({ value, label }) => (
+						<Button
+							key={value}
+							type="button"
+							size="touch"
+							className="grow px-1 text-xs active:scale-[0.98]"
+							variant={mode === value ? "secondary" : "ghost"}
+							aria-pressed={mode === value}
+							disabled={busy}
+							onClick={() => setMode(value)}
+						>
+							{label}
+						</Button>
+					))}
+				</fieldset>
+			)}
+			<div className="flex flex-wrap gap-1.5">
+				<Button
+					type="button"
+					size="touch"
+					variant="outline"
+					className="grow px-2 text-xs active:scale-[0.98]"
+					disabled={busy}
+					onClick={() => {
+						setPhysical(!physical);
+						setError(false);
+					}}
+				>
+					{physical ? "Dado virtual" : "Dado físico"}
+				</Button>
+				<Button
+					type="submit"
+					size="touch"
+					className="grow-[2] px-2 text-xs active:scale-[0.98]"
+					aria-describedby={concentration ? warningId : undefined}
+					disabled={!valid || busy}
+				>
+					{busy ? (physical ? "Enviando…" : "Rolando…") : action}
+				</Button>
+			</div>
 			{error && (
 				<p role="alert" className="text-xs text-destructive">
 					A mesa não confirmou a resposta. Tente novamente.
@@ -195,6 +281,30 @@ function SaveReply({
 			)}
 		</form>
 	);
+}
+
+function hasPending(batch: readonly VTTSaveRequest[]) {
+	return batch.some(({ total }) => total === null);
+}
+
+// O tamanho muda ao responder, recolher o histórico ou usar um dado físico.
+// Mantém os controles da ficha junto ao painel sem ocupar o centro do mapa.
+function reserveSaveSpace(panel: HTMLDetailsElement | null) {
+	const surface = panel?.closest<HTMLElement>(".vtt-surface");
+	if (!panel || !surface || typeof ResizeObserver === "undefined") return;
+	const measure = () => {
+		surface.style.setProperty(
+			"--vtt-saves-panel-height",
+			`${panel.offsetHeight}px`,
+		);
+	};
+	measure();
+	const observer = new ResizeObserver(measure);
+	observer.observe(panel);
+	return () => {
+		observer.disconnect();
+		surface.style.removeProperty("--vtt-saves-panel-height");
+	};
 }
 
 export function VTTSaveRequests({
@@ -210,43 +320,76 @@ export function VTTSaveRequests({
 }) {
 	const tokens = useVTTStore((state) => state.tokens);
 	const isGM = useVTTStore((state) => state.isGM);
+	const sceneId = useVTTStore((state) => state.activeSceneId);
+	const [submitted, setSubmitted] = useState<string>();
 	const visibleIds = new Set(
 		tokens
-			.filter((token) => isGM || (!token.isHidden && token.layer !== "gm"))
+			.filter(
+				(token) =>
+					token.sceneId === sceneId &&
+					token.layer !== "map" &&
+					(isGM || (!token.isHidden && token.layer !== "gm")),
+			)
 			.map(({ id }) => id),
 	);
 	const batches = new Map<string, VTTSaveRequest[]>();
 	let unanswered = 0;
+	let recent: string | undefined;
 	for (const request of requests) {
-		if (!visibleIds.has(request.token_id)) continue;
+		if (
+			request.cancelled ||
+			request.scene_id !== sceneId ||
+			!visibleIds.has(request.token_id)
+		)
+			continue;
 		if (request.total === null) unanswered++;
+		else if (request.id === submitted)
+			recent = `${outcomeLabel(request, request.total)} · ${request.total}${request.physical ? " · Dado físico" : ""}`;
 		const batch = batches.get(request.batch_id);
 		if (batch) batch.push(request);
 		else batches.set(request.batch_id, [request]);
 	}
-	if (batches.size === 0) return null;
+	if (!batches.size) return null;
+	const ordered = [...batches.values()].sort(
+		(a, b) => Number(hasPending(b)) - Number(hasPending(a)),
+	);
+	const summary = !canCancel && unanswered === 0 ? recent : undefined;
 
 	return (
 		<details
+			ref={reserveSaveSpace}
 			data-vtt-saves=""
 			open={canCancel || unanswered > 0}
-			className="pointer-events-auto absolute right-3 bottom-24 z-[35] w-[min(23rem,calc(100%-1.5rem))] rounded-2xl border border-border/70 bg-card/95 shadow-xl backdrop-blur-md"
+			className="group/saves pointer-events-auto absolute right-3 bottom-24 z-[35] w-[min(23rem,calc(100%-1.5rem))] rounded-2xl border border-border/70 bg-card/95 shadow-xl backdrop-blur-md"
 		>
 			<summary className="min-h-[44px] cursor-pointer select-none rounded-2xl px-3 py-3 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-primary">
-				Salvaguardas da cena{" "}
+				<span
+					className={summary ? "hidden group-open/saves:inline" : undefined}
+				>
+					Salvaguardas da cena
+				</span>
+				{summary && (
+					<span
+						aria-live="polite"
+						className="text-xs tabular-nums group-open/saves:hidden"
+					>
+						{summary}
+					</span>
+				)}
 				{unanswered > 0 && (
-					<span className="ml-1 text-xs text-muted-foreground">
+					<span className="ml-1 text-xs tabular-nums text-muted-foreground">
 						{unanswered} {unanswered === 1 ? "pendente" : "pendentes"}
 					</span>
 				)}
 			</summary>
 			<div className="max-h-[var(--vtt-saves-height,38dvh)] space-y-2 overflow-auto overscroll-contain px-2 pb-2">
-				{[...batches.values()].map((batch) => (
+				{ordered.map((batch) => (
 					<SaveBatch
 						key={batch[0].batch_id}
 						batch={batch}
 						canCancel={canCancel}
 						onRefresh={onRefresh}
+						onAnswer={setSubmitted}
 						onImpact={onImpact}
 					/>
 				))}
@@ -257,16 +400,18 @@ export function VTTSaveRequests({
 
 function SaveBatch({
 	batch,
+	onAnswer,
 	onRefresh,
 	onImpact,
 	canCancel,
 }: {
 	batch: VTTSaveRequest[];
+	onAnswer: RequestProps["onAnswer"];
 	onRefresh: () => Promise<void>;
 	canCancel: boolean;
 	onImpact?: ImpactHandler;
 }) {
-	const anyPending = batch.some(({ total }) => total === null);
+	const anyPending = hasPending(batch);
 	const [cancelError, setCancelError] = useState(false);
 	const [cancelling, setCancelling] = useState(false);
 	const first = batch[0];
@@ -293,9 +438,16 @@ function SaveBatch({
 	return (
 		<section className="space-y-1">
 			<header className="flex items-center justify-between gap-1 px-1">
-				<h3 className="min-w-0 truncate text-xs font-medium text-muted-foreground">
-					{first.label}
-				</h3>
+				<div className="min-w-0 flex flex-wrap items-baseline gap-x-2 text-xs">
+					<h3 className="min-w-0 truncate font-medium text-muted-foreground">
+						{first.label}
+					</h3>
+					{first.concentration_damage != null && (
+						<span className="font-semibold tabular-nums">
+							{first.concentration_damage} de dano
+						</span>
+					)}
+				</div>
 				{canCancel && anyPending && (
 					<Button
 						type="button"
@@ -305,7 +457,9 @@ function SaveBatch({
 						disabled={cancelling}
 						onClick={() => void cancel()}
 					>
-						Cancelar pendentes
+						{first.concentration_damage != null
+							? "Cancelar"
+							: "Cancelar pendentes"}
 					</Button>
 				)}
 			</header>
@@ -315,17 +469,23 @@ function SaveBatch({
 				</p>
 			)}
 			<ul className="space-y-1">
-				{batch.map((request) => (
-					<SaveRequest
-						key={request.id}
-						request={request}
-						onRefresh={onRefresh}
-					/>
-				))}
+				{[...batch]
+					.sort((a, b) => Number(a.total !== null) - Number(b.total !== null))
+					.map((request) => (
+						<SaveRequest
+							key={request.id}
+							request={request}
+							onAnswer={onAnswer}
+							onRefresh={onRefresh}
+						/>
+					))}
 			</ul>
 			{canCancel &&
 				!anyPending &&
-				batch.every(({ damage_applied }) => damage_applied == null) && (
+				batch.every(
+					({ damage_applied, concentration_damage }) =>
+						damage_applied == null && concentration_damage == null,
+				) && (
 					<VTTAreaDamageReview
 						batch={batch}
 						onRefresh={onRefresh}

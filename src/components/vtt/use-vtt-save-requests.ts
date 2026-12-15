@@ -2,9 +2,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Database } from "@/lib/database.types";
 import { getSupabase } from "@/lib/supabase";
 
-export type VTTSaveRequest =
-	Database["public"]["Tables"]["vtt_save_requests"]["Row"];
+type SaveRow = Database["public"]["Tables"]["vtt_save_requests"]["Row"];
+// Compatibilidade com a mesa durante a transição da migração.
+type SaveDetails = "concentration_damage" | "physical";
+export type VTTSaveRequest = Omit<SaveRow, SaveDetails> &
+	Partial<Pick<SaveRow, SaveDetails>>;
 
+const HISTORY_LIMIT = 100;
 const EMPTY_REQUESTS: VTTSaveRequest[] = [];
 
 export function useVTTSaveRequests(sceneId: string | null) {
@@ -19,15 +23,28 @@ export function useVTTSaveRequests(sceneId: string | null) {
 		const client = getSupabase();
 		if (!client || !sceneId || activeScene.current !== sceneId) return;
 		const request = ++version.current;
-		const { data, error } = await client
-			.from("vtt_save_requests")
-			.select("*")
-			.eq("scene_id", sceneId)
-			.eq("cancelled", false)
-			.order("created_at", { ascending: false })
-			.limit(100);
-		if (!error && request === version.current && data)
-			setSnapshot({ sceneId, requests: data });
+		const forScene = () =>
+			client
+				.from("vtt_save_requests")
+				.select("*")
+				.eq("scene_id", sceneId)
+				.eq("cancelled", false)
+				.order("created_at", { ascending: false })
+				.order("id", { ascending: false });
+		const { data, error } = await forScene().limit(HISTORY_LIMIT);
+		if (error || !data || request !== version.current) return;
+		// A rolagem de muitos testes de área não deve esconder uma resposta
+		// pendente. Um mesmo lote pode atravessar o corte com a mesma data.
+		if (data.length === HISTORY_LIMIT) {
+			const older = await forScene()
+				.is("total", null)
+				.lte("created_at", data[HISTORY_LIMIT - 1].created_at)
+				.limit(HISTORY_LIMIT);
+			if (older.error || !older.data || request !== version.current) return;
+			const recent = new Set(data.map(({ id }) => id));
+			data.push(...older.data.filter(({ id }) => !recent.has(id)));
+		}
+		setSnapshot({ sceneId, requests: data });
 	}, [sceneId]);
 
 	useEffect(() => {

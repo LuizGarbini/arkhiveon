@@ -7,6 +7,9 @@ import {
 	waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { useRPGStore } from "@/lib/store";
+import { characterDefaults } from "@/lib/store/character-slice";
+import type { Character } from "@/lib/store/types";
 import type { VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import type { VTTSaveRequest } from "./use-vtt-save-requests";
@@ -298,4 +301,194 @@ it("ignora a prévia pendente quando o mestre recolhe o formulário", async () =
 	await waitFor(() => expect(button.getAttribute("aria-busy")).toBe("false"));
 	expect(useVTTStore.getState().areaImpact).toBeNull();
 	expect(api.rpc).not.toHaveBeenCalled();
+});
+
+const concentration: VTTSaveRequest = {
+	...request,
+	id: "concentration",
+	batch_id: "focus",
+	ability: "constitution",
+	label: "Concentração",
+	dc: 13,
+	concentration_damage: 26,
+};
+
+it("avisa sobre o fim da concentração e usa a Constituição efetiva da ficha na rolagem", async () => {
+	const original = useRPGStore.getState().characters;
+	const character: Character = {
+		...characterDefaults,
+		id: "mage",
+		createdAt: 0,
+		characterName: "Maga",
+		system: "dnd2024",
+		constitution: 14,
+		savingThrowProficiencies: { constitution: true },
+		proficiencyBonus: 2,
+		savingThrowBonuses: { constitution: 1 },
+	};
+	useRPGStore.setState({ characters: [character] });
+	useVTTStore.setState({ tokens: [{ ...token, characterId: character.id }] });
+	const refresh = vi.fn().mockResolvedValue(undefined);
+	const panel = (save: VTTSaveRequest) => (
+		<VTTSaveRequests requests={[save]} onRefresh={refresh} canCancel={false} />
+	);
+	api.rpc.mockResolvedValue({
+		data: { total: 13, physical: false },
+		error: null,
+	});
+	try {
+		const { rerender, container, unmount } = render(panel(concentration));
+		expect(screen.getByText("26 de dano")).toBeTruthy();
+		expect(screen.getByText("Constituição")).toBeTruthy();
+		expect(screen.getByText("CD 13")).toBeTruthy();
+		expect(screen.getByText("+5 da ficha")).toBeTruthy();
+		const roll = screen.getByRole("button", { name: "Rolar +5" });
+		expect(
+			document.getElementById(roll.getAttribute("aria-describedby") ?? "")
+				?.textContent,
+		).toContain("Se falhar, a concentração termina.");
+		fireEvent.click(roll);
+		await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+		expect(api.rpc).toHaveBeenCalledExactlyOnceWith("answer_vtt_save", {
+			p_request_id: concentration.id,
+			p_modifier: 5,
+			p_mode: "normal",
+		});
+		rerender(panel({ ...concentration, total: 13, physical: false }));
+		expect(container.querySelector("details")?.open).toBe(false);
+		expect(container.querySelector("summary")?.textContent).toContain(
+			"Concentração mantida · 13",
+		);
+		unmount();
+	} finally {
+		useRPGStore.setState({ characters: original });
+	}
+});
+
+it("mantém o dado físico separado do modificador e aceita um total negativo uma única vez", async () => {
+	const refresh = vi.fn().mockResolvedValue(undefined);
+	api.rpc.mockResolvedValue({
+		data: { total: -2, physical: true },
+		error: null,
+	});
+	render(
+		<VTTSaveRequests
+			requests={[concentration]}
+			onRefresh={refresh}
+			canCancel
+		/>,
+	);
+	fireEvent.change(screen.getByLabelText("Modificador"), {
+		target: { value: "+4" },
+	});
+	fireEvent.click(screen.getByRole("button", { name: "Dado físico" }));
+	const total = screen.getByLabelText("Total com bônus") as HTMLInputElement;
+	expect(total.value).toBe("");
+	expect(screen.queryByRole("button", { name: "Vantagem" })).toBeNull();
+	for (const value of ["", "1.5", "1e3", "1000001", "-1000001"]) {
+		fireEvent.change(total, { target: { value } });
+		if (total.form) fireEvent.submit(total.form);
+	}
+	expect(api.rpc).not.toHaveBeenCalled();
+	fireEvent.change(total, { target: { value: "-2" } });
+	fireEvent.click(screen.getByRole("button", { name: "Dado virtual" }));
+	expect((screen.getByLabelText("Modificador") as HTMLInputElement).value).toBe(
+		"+4",
+	);
+	fireEvent.click(screen.getByRole("button", { name: "Dado físico" }));
+	const submit = screen.getByRole("button", { name: "Confirmar total" });
+	fireEvent.click(submit);
+	fireEvent.click(submit);
+	await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+	expect(api.rpc).toHaveBeenCalledExactlyOnceWith("answer_vtt_physical_save", {
+		p_request_id: concentration.id,
+		p_total: -2,
+	});
+	expect(screen.getByRole("status").textContent).toContain(
+		"Concentração perdida · -2 · Dado físico",
+	);
+});
+
+it("prioriza pendências e não oferece aplicar dano novamente ao resolver concentração", () => {
+	const answered = { ...concentration, total: 12, physical: true };
+	const panel = (requests: VTTSaveRequest[]) => (
+		<VTTSaveRequests requests={requests} onRefresh={vi.fn()} canCancel />
+	);
+	const { container, rerender } = render(panel([answered, request]));
+	expect(container.querySelector("h3")?.textContent).toBe("Bola de fogo");
+	expect(screen.getByRole("status").textContent).toContain(
+		"Concentração perdida · 12 · Dado físico",
+	);
+	expect(screen.queryByText("Resolver dano de área")).toBeNull();
+	rerender(panel([answered, { ...request, total: 17, physical: true }]));
+	expect(screen.getAllByText("Resolver dano de área")).toHaveLength(1);
+	expect(screen.getByText("Passou · 17 · Dado físico")).toBeTruthy();
+});
+
+it("aceita o total físico zero e exibe a origem confirmada na disputa entre dois clientes", async () => {
+	api.rpc.mockResolvedValue({
+		data: { total: 18, physical: false },
+		error: null,
+	});
+	render(
+		<VTTSaveRequests
+			requests={[request]}
+			onRefresh={vi.fn().mockResolvedValue(undefined)}
+			canCancel={false}
+		/>,
+	);
+	fireEvent.click(screen.getByRole("button", { name: "Dado físico" }));
+	fireEvent.change(screen.getByLabelText("Total com bônus"), {
+		target: { value: "0" },
+	});
+	fireEvent.click(screen.getByRole("button", { name: "Confirmar total" }));
+	expect(await screen.findByText("Passou · 18")).toBeTruthy();
+	expect(api.rpc).toHaveBeenCalledExactlyOnceWith("answer_vtt_physical_save", {
+		p_request_id: request.id,
+		p_total: 0,
+	});
+});
+
+it("reserva apenas a altura atual das salvaguardas e libera o espaço ao sair", () => {
+	let measure = () => {};
+	const stop = vi.fn();
+	vi.stubGlobal(
+		"ResizeObserver",
+		class {
+			constructor(callback: () => void) {
+				measure = callback;
+			}
+			observe() {}
+			disconnect = stop;
+		},
+	);
+	try {
+		const view = render(
+			<div className="vtt-surface">
+				<VTTSaveRequests
+					requests={[request]}
+					canCancel={false}
+					onRefresh={vi.fn()}
+				/>
+			</div>,
+		);
+		const panel = view.container.querySelector("details");
+		const surface = view.container.querySelector<HTMLElement>(".vtt-surface");
+		const height = () =>
+			surface?.style.getPropertyValue("--vtt-saves-panel-height");
+		Object.defineProperty(panel, "offsetHeight", {
+			value: 243,
+			configurable: true,
+		});
+		measure();
+		expect(height()).toBe("243px");
+		Object.defineProperty(panel, "offsetHeight", { value: 46 });
+		measure();
+		expect(height()).toBe("46px");
+		view.unmount();
+		expect(height()).toBe("");
+		expect(stop).toHaveBeenCalled();
+	} finally {
+		vi.unstubAllGlobals();
+	}
 });

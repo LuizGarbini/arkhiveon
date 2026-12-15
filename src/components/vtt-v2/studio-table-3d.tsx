@@ -361,7 +361,11 @@ function mountBoard(
 		ground.color.set("hsl(224, 19%, 12%)");
 		renderer.toneMappingExposure = 1.08;
 	}
-	if (!table.theme) scene.add(floor);
+	if (!table.theme) {
+		// Antes de a imagem chegar, o material sem textura cria um clarão branco.
+		floor.visible = false;
+		scene.add(floor);
+	}
 	const carvedMasonry = table.cryptFloor?.cells.some(({ wood }) => !wood);
 	const lightMap =
 		!table.theme && carvedMasonry
@@ -1416,6 +1420,7 @@ function mountBoard(
 					texture.repeat.y = (table.bottom - table.top) / table.height;
 					texture.offset.y = 1 - table.bottom / table.height;
 					ground.map = texture;
+					floor.visible = true;
 					applyFloorRelief();
 					windowLight?.setFloor(texture);
 					ground.needsUpdate = true;
