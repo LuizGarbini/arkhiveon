@@ -791,8 +791,15 @@ it("mantém o alvo ao avançar e só lança o Raio arcano depois da confirmaçã
 		within(targets).getByRole("button", { name: "Guardião da cripta" }),
 	);
 	expect(screen.queryByRole("button", { name: "Avançar 1 casa" })).toBeNull();
+	const reach = () =>
+		within(targets)
+			.getAllByRole("button")
+			.map((button) => button.getAttribute("aria-description"));
+	expect(reach()).toEqual(["Fora do alcance", "Fora do alcance"]);
 	click("Abrir entrada 2");
 	expect(screen.getByText("Alvo fora do alcance.")).toBeTruthy();
+	// Com o portão aberto, os dois ficam a uma caminhada da Batedora neste turno.
+	expect(reach()).toEqual(["Avançar 1 casa", "Avançar 3 casas"]);
 	const aim = () =>
 		JSON.parse(screen.getByLabelText("Mira no tabuleiro").textContent ?? "{}");
 	expect(aim().attackAim.previewFrom).toEqual({ x: 300, y: 320 });

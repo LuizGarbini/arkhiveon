@@ -309,6 +309,18 @@ export default function StudioTable({
 				: undefined,
 		[encounter, action, scene, animation],
 	);
+	// Um alvo além do alcance que a peça da vez alcança andando neste turno
+	// não deve aparecer como inatingível na lista de alvos.
+	const approachCosts = useMemo(() => {
+		if (!encounter || !action || action === "flare" || !aimMarkers) return;
+		const costs = new Map<string, number>();
+		for (const [id, mark] of aimMarkers) {
+			if (mark !== "outside") continue;
+			const reach = encounterAttackApproach(encounter, scene, action, id);
+			if (reach) costs.set(id, reach.cost);
+		}
+		return costs;
+	}, [encounter, action, scene, aimMarkers]);
 	const attackAim: StudioAttackAim | undefined =
 		action &&
 		action !== "flare" &&
@@ -1451,6 +1463,7 @@ export default function StudioTable({
 								effect={areaEffect}
 								onEffect={setAreaEffect}
 								aimMarkers={aimMarkers}
+								approachCosts={approachCosts}
 								scene={scene}
 								encounter={visibleEncounter}
 								action={action}

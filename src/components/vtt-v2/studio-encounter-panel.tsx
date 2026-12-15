@@ -32,6 +32,7 @@ export function StudioEncounterPanel({
 	busy,
 	preview,
 	aimMarkers,
+	approachCosts,
 	target,
 	approach,
 	onTarget,
@@ -47,6 +48,7 @@ export function StudioEncounterPanel({
 	effect: AreaEffect;
 	onEffect: (effect: AreaEffect) => void;
 	aimMarkers?: ReturnType<typeof encounterAimMarkers>;
+	approachCosts?: ReadonlyMap<string, number>;
 	preview: ReturnType<typeof previewEncounterAction> | null;
 	target: StudioTarget | null;
 	approach: { cost: number; onMove: () => void } | null;
@@ -230,7 +232,13 @@ export function StudioEncounterPanel({
 							>
 								{candidates.map(({ id }) => {
 									const mark = aimMarkers?.get(id);
-									const label = mark ? aimStatusLabels[mark] : undefined;
+									const cost = approachCosts?.get(id);
+									const label =
+										cost !== undefined
+											? `Avançar ${cost.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} ${cost === 1 ? "casa" : "casas"}`
+											: mark
+												? aimStatusLabels[mark]
+												: undefined;
 									return (
 										<Button
 											key={id}

@@ -56,6 +56,7 @@ afterEach(() => {
 	preparePreview.mockReset();
 });
 
+// Monta o editor e a prévia 3D. Sozinho leva cerca de 2 s; com a suíte em paralelo passa de 5 s.
 it("pré-visualiza a edição em 3D e volta a posicionar objetos com a rotação escolhida", async () => {
 	preparePreview.mockImplementation(async (map) => ({
 		title: map.name,
@@ -183,7 +184,7 @@ it("pré-visualiza a edição em 3D e volta a posicionar objetos com a rotação
 	fireEvent.keyDown(map, { key: "Escape" });
 	expect(map.querySelector("img")).toBeNull();
 	expect(container.querySelector('[data-tool="asset"]')).toBeNull();
-});
+}, 15_000);
 
 it("gera um interior e navega após desfazer e refazer a criação", async () => {
 	render(<MapStudio />);
