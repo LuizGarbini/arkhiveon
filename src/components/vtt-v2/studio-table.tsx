@@ -113,6 +113,11 @@ function revealPressedScene(strip: HTMLFieldSetElement | null) {
 	strip.scrollLeft = Math.max(0, end - strip.clientWidth);
 }
 
+// Uma cena tocada pela metade na borda da faixa termina de aparecer.
+function revealTappedScene(button: HTMLElement) {
+	button.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+}
+
 function readMap(file: File) {
 	return new Promise<string>((resolve, reject) => {
 		const reader = new FileReader();
@@ -1054,7 +1059,10 @@ export default function StudioTable({
 								size="touch"
 								variant={scene.theme === "crypt" ? "secondary" : "ghost"}
 								aria-pressed={scene.theme === "crypt"}
-								onClick={() => switchToSample(createCryptTable())}
+								onClick={(event) => {
+									revealTappedScene(event.currentTarget);
+									switchToSample(createCryptTable());
+								}}
 							>
 								Cripta de Salmoura
 							</Button>
@@ -1063,7 +1071,10 @@ export default function StudioTable({
 								size="touch"
 								variant={scene.theme === "tavern" ? "secondary" : "ghost"}
 								aria-pressed={scene.theme === "tavern"}
-								onClick={() => switchToSample(createTavernTable())}
+								onClick={(event) => {
+									revealTappedScene(event.currentTarget);
+									switchToSample(createTavernTable());
+								}}
 							>
 								Estalagem da Lanterna Baixa
 							</Button>
@@ -1072,7 +1083,10 @@ export default function StudioTable({
 								size="touch"
 								variant={!imported && !scene.theme ? "secondary" : "ghost"}
 								aria-pressed={!imported && !scene.theme}
-								onClick={() => switchToSample(createTowerTable())}
+								onClick={(event) => {
+									revealTappedScene(event.currentTarget);
+									switchToSample(createTowerTable());
+								}}
 							>
 								Torre da Tocha
 							</Button>
@@ -1084,7 +1098,10 @@ export default function StudioTable({
 									variant={scene.studioMapId ? "secondary" : "ghost"}
 									aria-pressed={Boolean(scene.studioMapId)}
 									title={studioLocation.title}
-									onClick={returnToStudioMap}
+									onClick={(event) => {
+										revealTappedScene(event.currentTarget);
+										returnToStudioMap();
+									}}
 								>
 									<span className="truncate">{studioLocation.title}</span>
 								</Button>
