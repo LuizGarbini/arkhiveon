@@ -116,7 +116,11 @@ export type StudioCameraControls = {
 	zoomBy: (factor: number) => void;
 	reframe: () => void;
 	center: (point: WallPoint) => void;
-	focus: (point: WallPoint, locateTokenId?: string) => void;
+	focus: (
+		point: WallPoint,
+		locateTokenId?: string,
+		framing?: "immersive",
+	) => void;
 	focusRegion: (from: WallPoint, to: WallPoint) => void;
 	focusTokens: (attackerId: string, targetId: string) => void;
 	restoreAttackView?: () => void;
@@ -126,6 +130,7 @@ export type StudioCameraControls = {
 type BoardState = {
 	cameraScope?: string;
 	initialFocus?: WallPoint;
+	immersive?: boolean;
 	scene: StudioTableScene;
 	selected: string | readonly string[];
 	cue: StudioBoardCue | null;
@@ -637,6 +642,17 @@ function mountBoard(
 				),
 			showImpact,
 		);
+		const miniature = appearance.get(token.id);
+		vitals.setCompact(
+			token.id,
+			Boolean(
+				current?.immersive &&
+					!miniature?.selected.visible &&
+					!miniature?.turn.visible &&
+					!miniature?.target.visible &&
+					!miniature?.area.visible,
+			),
+		);
 	}
 
 	let pendingDamage: StudioAttackFeedback | undefined;
@@ -998,7 +1014,11 @@ function mountBoard(
 		cutawayNeedsAim = true;
 		renderLoop.invalidate();
 	}
-	function focusPoint(point: WallPoint, locateTokenId?: string) {
+	function focusPoint(
+		point: WallPoint,
+		locateTokenId?: string,
+		framing?: "immersive",
+	) {
 		const destination = project(point);
 		let zoom = camera.zoom;
 		if (locateTokenId !== undefined) {
@@ -1009,11 +1029,11 @@ function mountBoard(
 			// "Localizar" deve deixar a base legível, mesmo em tela estreita.
 			// O acompanhamento automático do turno mantém a distância escolhida.
 			if (host.clientHeight && host.clientWidth) {
-				const footprint = THREE.MathUtils.clamp(
-					Math.min(host.clientWidth, host.clientHeight) * 0.15,
-					48,
-					72,
-				);
+				const shortSide = Math.min(host.clientWidth, host.clientHeight);
+				const footprint =
+					framing === "immersive"
+						? THREE.MathUtils.clamp(shortSide * 0.21, 64, 124)
+						: THREE.MathUtils.clamp(shortSide * 0.15, 48, 72);
 				const desired =
 					(footprint * (camera.top - camera.bottom)) /
 					(actor.scale.x * host.clientHeight);
@@ -1431,6 +1451,7 @@ function mountBoard(
 			Boolean(state.discoveryOpen) !== Boolean(previous?.discoveryOpen);
 		const tokensChanged = state.scene.tokens !== previous?.scene.tokens;
 		const tokenAppearanceChanged =
+			state.immersive !== previous?.immersive ||
 			state.defeated !== previous?.defeated ||
 			state.selected !== previous?.selected ||
 			state.turnTokenId !== previous?.turnTokenId ||

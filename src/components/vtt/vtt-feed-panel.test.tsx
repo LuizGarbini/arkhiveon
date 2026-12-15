@@ -610,6 +610,13 @@ describe("feed da mesa", () => {
 		expect(
 			screen.getByRole("dialog", { name: "Rolagens e chat" }),
 		).toBeTruthy();
+		fireEvent.click(
+			screen.getByRole("button", { name: "Fechar rolagens e chat" }),
+		);
+		expect(
+			screen.queryByRole("dialog", { name: "Rolagens e chat" }),
+		).toBeNull();
+		expect(db.rollsCalls).toBe(0);
 	});
 
 	it("a linha secreta chega 5 vezes e continua sem valor depois de reconectar", async () => {

@@ -1196,6 +1196,18 @@ it("aproxima a miniatura ao localizar no celular e respeita um zoom maior", () =
 	act(() => camera.reframe());
 	frame();
 	expect(graphics.zoom).toBeCloseTo(initial);
+	act(() => camera.focus(actor.point, actor.id, "immersive"));
+	frame();
+	expect((graphics.zoom * 844) / 18).toBeCloseTo(81.9);
+	act(() => camera.zoomBy(1.25));
+	frame();
+	const zoomed = graphics.zoom;
+	act(() => camera.focus(actor.point, actor.id, "immersive"));
+	frame();
+	expect(graphics.zoom).toBeCloseTo(zoomed);
+	act(() => camera.reframe());
+	frame();
+	expect(graphics.zoom).toBeCloseTo(initial);
 });
 
 it("enquadra a região toda em tela vertical e volta ao mapa completo", () => {

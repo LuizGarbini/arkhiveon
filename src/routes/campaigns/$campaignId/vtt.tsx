@@ -308,7 +308,26 @@ function VTTSession({ secondGMId }: { secondGMId: string | null }) {
 	const [playerPreviewSceneId, setPlayerPreviewSceneId] = useState<
 		string | null
 	>(null);
+	const [immersiveScene, setImmersiveScene] = useState<string | null>(null);
+	const leaveImmersion = useCallback(() => {
+		setImmersiveScene(null);
+		requestAnimationFrame(() => {
+			const button = document.querySelector<HTMLElement>(
+				'[data-slot="vtt-enter-immersion"]',
+			);
+			if (button?.getClientRects().length)
+				button.focus({ preventScroll: true });
+			else
+				document
+					.querySelector<HTMLElement>(
+						'[data-slot="vtt-scene-header"] [aria-label="Mais opções da mesa"]',
+					)
+					?.focus({ preventScroll: true });
+		});
+	}, []);
+	const frameImmersion = useRef<(() => void) | null>(null);
 	function returnToPlan() {
+		setImmersiveScene(null);
 		useVTTStore.getState().setActiveTokenIdForMenu(null);
 		setPlayerPreviewSceneId(null);
 		chooseView3D(null);
@@ -2875,6 +2894,18 @@ function VTTSession({ secondGMId }: { secondGMId: string | null }) {
 	const previewPlayer = Boolean(
 		show3D && isGM && playerPreviewSceneId === currentActiveScene?.id,
 	);
+	const canImmerse =
+		show3D &&
+		!previewPlayer &&
+		currentActiveScene.isActive &&
+		activeTableTool === "select" &&
+		!waitingForFog &&
+		!loadError;
+	const immersive = Boolean(
+		canImmerse && immersiveScene === currentActiveScene?.id,
+	);
+	// A escolha pertence à visita atual. Atalhos de edição devolvem a interface.
+	if (immersiveScene && !immersive) setImmersiveScene(null);
 	const activeTokenForMenu =
 		(!previewPlayer &&
 			tokens.find(
@@ -2898,6 +2929,7 @@ function VTTSession({ secondGMId }: { secondGMId: string | null }) {
 							previewing: previewPlayer,
 							onToggle: () => {
 								useVTTStore.getState().setActiveTokenIdForMenu(null);
+								setImmersiveScene(null);
 								setPlayerPreviewSceneId(
 									previewPlayer ? null : currentActiveScene.id,
 								);
@@ -2908,7 +2940,10 @@ function VTTSession({ secondGMId }: { secondGMId: string | null }) {
 		/>
 	);
 	return (
-		<div className="vtt-surface relative h-dvh w-full overflow-clip bg-background text-foreground select-none">
+		<div
+			data-vtt-immersive={immersive || undefined}
+			className="vtt-surface relative h-dvh w-full overflow-clip bg-background text-foreground select-none"
+		>
 			{studioImportId && activeCampaign?.id === campaignId && role.isGM && (
 				<VTTStudioImport
 					key={studioImportId}
@@ -2948,6 +2983,21 @@ function VTTSession({ secondGMId }: { secondGMId: string | null }) {
 			)}
 			{/* Top Header / Scene Tabs & Presence */}
 			<VTTSceneBar
+				onImmerse={
+					canImmerse && !mobileSheetOpen
+						? () => {
+								frameImmersion.current?.();
+								setImmersiveScene(currentActiveScene.id);
+								requestAnimationFrame(() =>
+									document
+										.querySelector<HTMLElement>(
+											'[data-slot="vtt-immersive-tools"] button',
+										)
+										?.focus({ preventScroll: true }),
+								);
+							}
+						: undefined
+				}
 				reconnecting={reconnectingCampaign === campaignId}
 				campaignId={campaignId}
 				campaignName={activeCampaign?.name || "Campanha"}
@@ -3080,7 +3130,23 @@ function VTTSession({ secondGMId }: { secondGMId: string | null }) {
 			) : currentActiveScene && show3D ? (
 				<VTTScene3D
 					gmTools={gmTools}
-					renderToolbar={(commands) => <VTTToolbar in3D>{commands}</VTTToolbar>}
+					immersive={immersive}
+					frameImmersion={frameImmersion}
+					renderToolbar={(commands) => (
+						<VTTToolbar
+							in3D
+							immersion={
+								immersive
+									? {
+											exit: leaveImmersion,
+											reframe: () => camera3D.current?.reframe(),
+										}
+									: undefined
+							}
+						>
+							{commands}
+						</VTTToolbar>
+					)}
 					key={currentActiveScene.id}
 					scene={currentActiveScene}
 					userId={user?.id}
@@ -3227,7 +3293,7 @@ function VTTSession({ secondGMId }: { secondGMId: string | null }) {
 				)}
 
 			{/* Bottom-Center Zoom & Distance HUD */}
-			{(!show3D || !mobileSheetOpen) && (
+			{(!show3D || !mobileSheetOpen) && (!immersive || attackViewAvailable) && (
 				<VTTZoomControls
 					view3D={
 						canUse3D && currentActiveScene && !loadError && !mobileSheetOpen

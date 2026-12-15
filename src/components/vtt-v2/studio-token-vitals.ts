@@ -175,6 +175,12 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 	}
 
 	return {
+		setCompact(id: string, compact: boolean) {
+			const entry = entries.get(id);
+			if (!entry) return;
+			const { current, max, temporary } = entry.vitals;
+			entry.strip.visible = !compact || current !== max || temporary > 0;
+		},
 		update(
 			id: string,
 			group: THREE.Group,

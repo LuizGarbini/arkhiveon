@@ -79,6 +79,37 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("atalhos do VTT respeitam o foco", () => {
+	it("preserva a imersão durante diálogos e ações pendentes e permite sair com Esc ou toque", () => {
+		useVTTStore.setState({ showRosterDrawer: false });
+		const exit = vi.fn();
+		const reframe = vi.fn();
+		const toolbar = <VTTToolbar in3D immersion={{ exit, reframe }} />;
+		const { rerender } = render(
+			<>
+				{toolbar}
+				<dialog open aria-label="Ficha" />
+			</>,
+		);
+		press(document.body, "Escape");
+		rerender(
+			<>
+				{toolbar}
+				<div data-vtt-cancel-first="" />
+			</>,
+		);
+		press(document.body, "Escape");
+		expect(exit).not.toHaveBeenCalled();
+		rerender(toolbar);
+		fireEvent.click(screen.getByRole("button", { name: "Enquadrar cena 3D" }));
+		expect(reframe).toHaveBeenCalledOnce();
+		press(document.body, "Escape");
+		expect(exit).toHaveBeenCalledOnce();
+		fireEvent.click(
+			screen.getByRole("button", { name: "Sair do modo imersivo" }),
+		);
+		expect(exit).toHaveBeenCalledTimes(2);
+	});
+
 	it("digitar G/V/R/F na busca da Biblioteca não troca a ferramenta", () => {
 		renderMesa();
 		useVTTStore.setState({ activeTool: "pan" });

@@ -209,6 +209,7 @@ vi.mock("@/components/vtt/vtt-roster-drawer", () => ({
 }));
 vi.mock("@/components/vtt/vtt-scene-bar", () => ({
 	VTTSceneBar: ({
+		onImmerse,
 		reconnecting,
 		onEditScene,
 	}: Parameters<
@@ -216,6 +217,11 @@ vi.mock("@/components/vtt/vtt-scene-bar", () => ({
 	>[0]) => (
 		<>
 			{reconnecting && <span>Reconectando…</span>}
+			{onImmerse && (
+				<button type="button" onClick={onImmerse}>
+					Modo imersivo
+				</button>
+			)}
 			<button
 				type="button"
 				onClick={() => void onEditScene("a", { ambiencePreset: "cave" })}
@@ -502,6 +508,7 @@ beforeEach(() => {
 	mock.camera.pointOnScreen.mockReset();
 	useVTTStore.setState({
 		isGM: false,
+		activeTool: "select",
 		scenes: [],
 		activeSceneId: null,
 		tokens: [],
@@ -767,6 +774,32 @@ it("lembra a vista escolhida na campanha ao recarregar e respeita a volta à pla
 	render(page);
 	expect(await screen.findByRole("button", { name: "Vista 3D" })).toBeTruthy();
 	expect(screen.queryByText("Tabuleiro 3D de campanha")).toBeNull();
+});
+
+it("mantém a cena ao entrar na imersão e restaura os comandos ao editar sem reentrar sozinho", async () => {
+	mock.mapImage = "https://example.com/map.webp";
+	render(
+		<ToastProvider>
+			<Page />
+		</ToastProvider>,
+	);
+	const enter = () => screen.queryByRole("button", { name: "Modo imersivo" });
+	const view = await screen.findByRole("button", { name: "Vista 3D" });
+	expect(enter()).toBeNull();
+	fireEvent.click(view);
+	const board = await screen.findByText("Tabuleiro 3D de campanha");
+	const surface = board.closest(".vtt-surface");
+	fireEvent.click(await screen.findByRole("button", { name: "Modo imersivo" }));
+	expect(surface?.hasAttribute("data-vtt-immersive")).toBe(true);
+	expect(screen.queryByRole("button", { name: "Aumentar zoom 3D" })).toBeNull();
+	act(() => useVTTStore.getState().setActiveTool("ruler"));
+	expect(enter()).toBeNull();
+	expect(surface?.hasAttribute("data-vtt-immersive")).toBe(false);
+	act(() => useVTTStore.getState().setActiveTool("select"));
+	expect(enter()).toBeTruthy();
+	expect(surface?.hasAttribute("data-vtt-immersive")).toBe(false);
+	expect(screen.getByText("Tabuleiro 3D de campanha")).toBe(board);
+	expect(screen.getByRole("button", { name: "Aumentar zoom 3D" })).toBeTruthy();
 });
 
 it("enquadra, aproxima, afasta e localiza miniaturas na câmera ativa", async () => {

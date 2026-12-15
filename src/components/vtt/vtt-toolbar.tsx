@@ -7,6 +7,8 @@ import {
 	Hand,
 	Hexagon,
 	Map as MapIcon,
+	Maximize,
+	Minimize2,
 	MousePointer2,
 	NotebookPen,
 	Radio,
@@ -130,9 +132,11 @@ function FeedButton() {
 
 export function VTTToolbar({
 	in3D = false,
+	immersion,
 	children,
 }: {
 	in3D?: boolean;
+	immersion?: { exit: () => void; reframe: () => void };
 	children?: ReactNode;
 }) {
 	const activeTool = useVTTStore((s) => s.activeTool);
@@ -237,6 +241,7 @@ export function VTTToolbar({
 		window.addEventListener("pointercancel", finish);
 	};
 
+	const exitImmersion = immersion?.exit;
 	// Global Keyboard Shortcuts
 	useEffect(() => {
 		const handleKeyDown = (e: KeyboardEvent) => {
@@ -267,6 +272,23 @@ export function VTTToolbar({
 				const { showRosterDrawer, setShowRosterDrawer } =
 					useVTTStore.getState();
 				if (showRosterDrawer) setShowRosterDrawer(false);
+				else if (
+					exitImmersion &&
+					!e.repeat &&
+					!isVttShortcutBlocked(e) &&
+					!useVTTStore.getState().showCharacterSheetId &&
+					!useVTTStore.getState().activeTokenIdForMenu &&
+					!useCombatStore.getState().panelOpen &&
+					!useRollStore.getState().panelOpen &&
+					!useMoveStore.getState().panelOpen &&
+					!useNotesStore.getState().panelOpen &&
+					!document.querySelector(
+						"[data-vtt-cancel-first], [data-vtt-attack-dock]",
+					)
+				) {
+					e.preventDefault();
+					exitImmersion();
+				}
 				return;
 			}
 			if (isVttShortcutBlocked(e)) return;
@@ -313,7 +335,14 @@ export function VTTToolbar({
 
 		window.addEventListener("keydown", handleKeyDown);
 		return () => window.removeEventListener("keydown", handleKeyDown);
-	}, [in3D, isGM, setActiveTool, setShowFogControls, wallDisabledReason]);
+	}, [
+		exitImmersion,
+		in3D,
+		isGM,
+		setActiveTool,
+		setShowFogControls,
+		wallDisabledReason,
+	]);
 
 	const tools: {
 		id: VTTTool;
@@ -376,6 +405,30 @@ export function VTTToolbar({
 	];
 
 	if (isMobile && sheetOpen) return null;
+	if (immersion)
+		return (
+			<nav
+				data-slot="vtt-immersive-tools"
+				aria-label="Controles do modo imersivo"
+				className="absolute left-3 z-30 flex max-h-[60dvh] flex-col items-center gap-1 overflow-y-auto rounded-2xl border border-border/70 bg-card/90 p-1 shadow-lg backdrop-blur-md [scrollbar-width:none]"
+			>
+				<ToolbarButton
+					label="Sair do modo imersivo"
+					shortcut="Escape"
+					icon={Minimize2}
+					active={false}
+					onClick={immersion.exit}
+				/>
+				<FeedButton />
+				<ToolbarButton
+					label="Enquadrar cena 3D"
+					icon={Maximize}
+					active={false}
+					onClick={immersion.reframe}
+				/>
+				{children}
+			</nav>
+		);
 
 	return (
 		<nav

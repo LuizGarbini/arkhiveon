@@ -6,6 +6,7 @@ import {
 	useCallback,
 	useEffect,
 	useId,
+	useImperativeHandle,
 	useMemo,
 	useRef,
 	useState,
@@ -122,6 +123,7 @@ import { VTTBoardHp, type WriteBoardToken } from "./vtt-board-hp";
 import { VTTInitiativeStrip } from "./vtt-initiative-strip";
 import type { PassageActivate } from "./vtt-passage-arrival";
 import { VTTPinnedRuler } from "./vtt-pinned-ruler";
+import { VTTPlayerCard } from "./vtt-player-card";
 import { VTTPreparedEncounterDialog } from "./vtt-prepared-encounter-dialog";
 import { useVTTScene3DLightTool } from "./vtt-scene-3d-light-tool";
 import { VTTSceneCommands } from "./vtt-scene-commands";
@@ -203,6 +205,8 @@ export function VTTScene3D({
 	onAttackViewAvailable,
 	gmTools,
 	renderToolbar,
+	immersive = false,
+	frameImmersion,
 	discoveriesEnabled = false,
 	previewPlayer = false,
 	cameraMode = "orbit",
@@ -227,6 +231,8 @@ export function VTTScene3D({
 	cameraRef?: RefObject<StudioCameraControls | null>;
 	onAttackViewAvailable?: (available: boolean) => void;
 	gmTools?: ReactNode;
+	immersive?: boolean;
+	frameImmersion?: RefObject<(() => void) | null>;
 	renderToolbar?: (commands: ReactNode) => ReactNode;
 	discoveriesEnabled?: boolean;
 	previewPlayer?: boolean;
@@ -491,6 +497,10 @@ export function VTTScene3D({
 					canControlVTTToken(token, userId, false, characterOwners),
 			)
 		: [];
+	const playerActor =
+		playerActors.length === 1
+			? displayTokens.find(({ id }) => id === playerActors[0].id)
+			: undefined;
 	const conditions = summarizeConditions(active?.conditions, 2);
 	const activeToken = active && tokens.find((token) => token.id === active.id);
 	const discoveryToken =
@@ -859,6 +869,9 @@ export function VTTScene3D({
 		(Boolean(movement) ||
 			(!scene.fogEnabled &&
 				hasStudioFurnitureObstacles(scene.studioFurniture)));
+	const walkedLabel = movement
+		? `${formatDistance(movement.spent, scene.gridScaleUnit)} percorridos · `
+		: "";
 	const planRoute = walkingRoute && !group && gridType === "square";
 	const moveRange = useMemo(() => {
 		if (
@@ -1107,6 +1120,19 @@ export function VTTScene3D({
 		new Set(turnTokens.map(({ id }) => id)),
 		viewerIsGM,
 	);
+	// Enquadra uma única vez ao entrar. Atualizações remotas não devem
+	// interromper a câmera manual nem ativar o acompanhamento de turnos.
+	useImperativeHandle(frameImmersion, () => () => {
+		if (previewing || group || onAttackMap || touchMove) return;
+		const subject =
+			active ?? playerActor ?? turnTokens.find(({ id }) => id === turnTokenId);
+		if (
+			!subject ||
+			(!viewerIsGM && (subject.viewerHidden || !canHighlight(subject.point)))
+		)
+			return;
+		cameraRef?.current?.focus(subject.point, subject.id, "immersive");
+	});
 	const currentTurnToken = tokens.find(({ id }) => id === turnTokenId);
 	const canFinishTurn =
 		!isGM &&
@@ -1577,7 +1603,9 @@ export function VTTScene3D({
 	function locateBoardToken(id: string) {
 		const token = displayTokens.find((item) => item.id === id);
 		if (!token || previewing) return;
-		cameraRef?.current?.focus(token.point, token.id);
+		if (immersive)
+			cameraRef?.current?.focus(token.point, token.id, "immersive");
+		else cameraRef?.current?.focus(token.point, token.id);
 	}
 
 	function focusBoardToken(id: string) {
@@ -2205,7 +2233,7 @@ export function VTTScene3D({
 	);
 
 	const compactTools =
-		mobile &&
+		(mobile || immersive) &&
 		!!renderToolbar &&
 		!previewing &&
 		(isGM || isCoGM) &&
@@ -2331,6 +2359,7 @@ export function VTTScene3D({
 			>
 				<Board
 					initialFocus={arrivalFocus}
+					immersive={immersive}
 					onReturnToPlan={onReturnToPlan}
 					cameraRef={cameraRef}
 					onAttackViewAvailable={onAttackViewAvailable}
@@ -2593,6 +2622,16 @@ export function VTTScene3D({
 			) : tool === "select" && active ? (
 				<div
 					data-vtt-action-bar=""
+					data-vtt-play-actions={
+						(immersive &&
+							canAct &&
+							!isGM &&
+							!isCoGM &&
+							!touchMove &&
+							!onAttackMap) ||
+						undefined
+					}
+					data-vtt-cancel-first={onAttackMap || !!touchMove || undefined}
 					className="absolute right-3 left-[4.75rem] bottom-[var(--vtt-zoom-clearance,4.25rem)] z-20 mx-auto flex w-fit max-w-[calc(100%-5.5rem)] lg:left-3 lg:max-w-[calc(100%-9.5rem)] min-w-0 flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card/95 p-1.5 shadow-md backdrop-blur-md sm:gap-3"
 				>
 					<div
@@ -2604,8 +2643,11 @@ export function VTTScene3D({
 						<p className="truncate text-sm font-semibold">{active.name}</p>
 						{movement && !onAttackMap && (
 							<p className="text-xs tabular-nums text-muted-foreground">
-								{formatDistance(movement.spent, scene.gridScaleUnit)}{" "}
-								percorridos ·{" "}
+								{immersive ? (
+									<span className="max-sm:sr-only">{walkedLabel}</span>
+								) : (
+									walkedLabel
+								)}
 								{formatDistance(movement.remaining, scene.gridScaleUnit)}{" "}
 								restantes
 							</p>
@@ -2746,6 +2788,7 @@ export function VTTScene3D({
 									type="button"
 									size="touch"
 									variant={planRoute ? "secondary" : "ghost"}
+									data-vtt-route=""
 									aria-pressed={planRoute}
 									onClick={() => {
 										setWalkingRouteChoice(!walkingRoute);
@@ -2880,7 +2923,10 @@ export function VTTScene3D({
 					)}
 				</div>
 			) : showPlayerEntry ? (
-				<div className="absolute right-3 left-[4.75rem] bottom-[var(--vtt-zoom-clearance,4.25rem)] z-20 mx-auto flex w-fit max-w-[calc(100%-5.5rem)] lg:left-3 lg:max-w-[calc(100%-9.5rem)] flex-wrap items-center justify-center gap-2 rounded-xl border border-border/70 bg-card/95 p-1.5 shadow-md backdrop-blur-md">
+				<div
+					data-vtt-player-entry=""
+					className="absolute right-3 left-[4.75rem] bottom-[var(--vtt-zoom-clearance,4.25rem)] z-20 mx-auto flex w-fit max-w-[calc(100%-5.5rem)] lg:left-3 lg:max-w-[calc(100%-9.5rem)] flex-wrap items-center justify-center gap-2 rounded-xl border border-border/70 bg-card/95 p-1.5 shadow-md backdrop-blur-md"
+				>
 					{nearbyOpeningAction}
 					{nearbyLightAction}
 					{message && (
@@ -2904,16 +2950,14 @@ export function VTTScene3D({
 								Abrir biblioteca
 							</Button>
 						</>
-					) : playerActors.length === 1 ? (
-						<Button
-							type="button"
-							variant="secondary"
-							size="touch"
-							className="h-auto min-h-11 min-w-0 whitespace-normal py-1"
-							onClick={() => focusBoardToken(playerActors[0].id)}
-						>
-							Localizar {playerActors[0].name}
-						</Button>
+					) : playerActor ? (
+						<VTTPlayerCard
+							token={playerActor}
+							onLocate={() => focusBoardToken(playerActor.id)}
+							onSheet={() =>
+								useVTTStore.getState().setShowCharacterSheetId(playerActor.id)
+							}
+						/>
 					) : (
 						<DropdownMenu>
 							<DropdownMenuTrigger
@@ -2921,7 +2965,10 @@ export function VTTScene3D({
 							>
 								Escolher miniatura
 							</DropdownMenuTrigger>
-							<DropdownMenuContent side="top" className="min-w-44">
+							<DropdownMenuContent
+								side="top"
+								className="min-w-44 max-w-[calc(100vw-1.5rem)]"
+							>
 								{playerActors.map(({ id, name }) => (
 									<DropdownMenuItem
 										key={id}
@@ -2936,6 +2983,7 @@ export function VTTScene3D({
 					)}
 				</div>
 			) : (
+				(!immersive || message) &&
 				tool !== "ping" &&
 				tool !== "ruler" && (
 					<output className="pointer-events-none absolute inset-x-12 bottom-[var(--vtt-zoom-clearance,4.25rem)] z-10 mx-auto w-fit max-w-[calc(100%-6rem)] rounded-lg bg-background/90 px-3 py-2 text-center text-xs text-muted-foreground">

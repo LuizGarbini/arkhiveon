@@ -114,6 +114,24 @@ describe("resposta visual dos PV", () => {
 			expect.any(Number),
 			expect.any(Number),
 		);
+		const resting = new Group();
+		const normal = { ...full, temporary: 0 };
+		vitals.update("resting", resting, normal, true);
+		const bar = resting.getObjectByName("token-vitals");
+		vitals.setCompact("resting", true);
+		expect(bar?.visible).toBe(false);
+		vitals.setCompact("resting", false);
+		expect(bar?.visible).toBe(true);
+		for (const value of [
+			full,
+			{ ...normal, current: 1 },
+			{ ...normal, current: 0 },
+		]) {
+			vitals.update("resting", resting, value, true);
+			vitals.setCompact("resting", true);
+			expect(bar?.visible).toBe(true);
+		}
+		vitals.remove("resting");
 		const neighbor = new Group();
 		neighbor.position.x = 0.25;
 		vitals.update("neighbor", neighbor, full, true);

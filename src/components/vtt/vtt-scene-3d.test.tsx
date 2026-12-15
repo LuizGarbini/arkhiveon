@@ -322,7 +322,7 @@ it("mostra o movimento escolhido em 3D apenas na cena ativa e na visão do mestr
 	}
 });
 
-it("localiza e seleciona a própria miniatura ao entrar na cena", async () => {
+function immersionCamera() {
 	const focus = vi.fn();
 	const cameraRef = {
 		current: {
@@ -335,6 +335,12 @@ it("localiza e seleciona a própria miniatura ao entrar na cena", async () => {
 			reframe: vi.fn(),
 		} satisfies StudioCameraControls,
 	};
+	const frameImmersion: { current: (() => void) | null } = { current: null };
+	return { focus, cameraRef, frameImmersion };
+}
+
+it("localiza e seleciona a própria miniatura ao entrar na cena", async () => {
+	const { focus, cameraRef, frameImmersion } = immersionCamera();
 	useVTTStore.setState({
 		activeSceneId: scene.id,
 		tokens: [
@@ -353,7 +359,22 @@ it("localiza e seleciona a própria miniatura ao entrar na cena", async () => {
 		onBroadcastMove: vi.fn(),
 		onBroadcastTemplate: vi.fn(),
 	};
-	render(<VTTScene3D {...props} userId="player" />);
+	render(
+		<VTTScene3D {...props} userId="player" frameImmersion={frameImmersion} />,
+	);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Abrir ficha de Batedora" }),
+	);
+	expect(useVTTStore.getState().showCharacterSheetId).toBe(token.id);
+	act(() => useVTTStore.getState().setShowCharacterSheetId(null));
+	frameImmersion.current?.();
+	expect(focus).toHaveBeenCalledExactlyOnceWith(
+		{ x: token.x, y: token.y },
+		token.id,
+		"immersive",
+	);
+	expect(useVTTStore.getState().selectedTokenIds).toEqual([]);
+	focus.mockClear();
 	fireEvent.click(
 		await screen.findByRole("button", { name: "Localizar Batedora" }),
 	);
@@ -769,8 +790,11 @@ it("não segue o turno de outra ficha sob névoa, mas mantém o turno da própri
 		"c2",
 		"encontro",
 	);
+	const { focus, cameraRef, frameImmersion } = immersionCamera();
 	render(
 		<VTTScene3D
+			cameraRef={cameraRef}
+			frameImmersion={frameImmersion}
 			scene={{ ...scene, fogEnabled: true }}
 			userId="player"
 			authorName="Batedora"
@@ -783,6 +807,8 @@ it("não segue o turno de outra ficha sob névoa, mas mantém o turno da própri
 	);
 	expect(await screen.findByText("Vez de Visitante")).toBeTruthy();
 	act(() => useVTTStore.setState({ fogPaths: [reveal, hide] }));
+	frameImmersion.current?.();
+	expect(focus).not.toHaveBeenCalled();
 	expect(
 		screen.queryByRole("button", { name: /Enquadrar Visitante/ }),
 	).toBeNull();

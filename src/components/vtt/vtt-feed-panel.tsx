@@ -1148,21 +1148,30 @@ export function VTTFeedPanel({
 				title="Rolagens e chat"
 				aria-label="Rolagens e chat"
 				className="vtt-dialog h-[min(85dvh,44rem)] grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_minmax(0,1fr)] overflow-hidden"
-				titleClassName="flex h-[44px] items-center pr-12 font-semibold text-foreground"
+				titleClassName="flex h-[44px] items-center pr-32 font-semibold text-foreground"
 			>
 				<div
 					data-testid="feed-panel"
 					className="flex min-h-0 min-w-0 flex-1 flex-col gap-3"
 				>
-					{isGM && status === "ready" && campaignId && (
-						<div className="absolute top-11 right-4">
+					<div className="absolute top-11 right-4 flex items-center gap-1">
+						{isGM && status === "ready" && campaignId && (
 							<SessionControl
 								campaignId={campaignId}
 								sessionNumber={sessionNumber}
 								compact
 							/>
-						</div>
-					)}
+						)}
+						<Button
+							type="button"
+							size="touch"
+							variant="ghost"
+							aria-label="Fechar rolagens e chat"
+							onClick={() => useRollStore.getState().setPanelOpen(false)}
+						>
+							Fechar
+						</Button>
+					</div>
 					{body}
 				</div>
 			</BottomSheet>

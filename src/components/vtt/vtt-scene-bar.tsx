@@ -5,6 +5,7 @@ import {
 	BookOpen,
 	Compass,
 	Ellipsis,
+	Expand,
 	Eye,
 	FolderPlus,
 	Pencil,
@@ -84,6 +85,7 @@ interface VTTSceneBarProps {
 	onDeleteFolder: (folderId: string) => Promise<void>;
 	onMoveScene: (sceneId: string, folderId: string | null) => Promise<void>;
 	onOpenJournal: () => void;
+	onImmerse?: () => void;
 	reconnecting?: boolean;
 	combatEffects?: boolean;
 	onFocusPoint?: (x: number, y: number) => void;
@@ -104,6 +106,7 @@ export function VTTSceneBar({
 	onMoveScene,
 	onFocusPoint,
 	onOpenJournal,
+	onImmerse,
 }: VTTSceneBarProps) {
 	const online = useSyncExternalStore(
 		subscribeConnection,
@@ -368,7 +371,10 @@ export function VTTSceneBar({
 
 	return (
 		<>
-			<header className="absolute inset-x-0 top-0 z-30 border-b border-border/70 bg-card/95 backdrop-blur-md select-none">
+			<header
+				data-slot="vtt-scene-header"
+				className="absolute inset-x-0 top-0 z-30 border-b border-border/70 bg-card/95 backdrop-blur-md select-none"
+			>
 				<div className="flex h-16 items-center justify-between gap-2 px-3 sm:px-5">
 					<div className="flex min-w-0 items-center gap-3">
 						<Link
@@ -382,7 +388,12 @@ export function VTTSceneBar({
 							<h1 className="truncate font-display text-base font-semibold sm:text-lg">
 								{campaignName}
 							</h1>
-							<output className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+							<output
+								data-slot={
+									!online || reconnecting ? "vtt-connection-warning" : undefined
+								}
+								className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"
+							>
 								<span
 									aria-hidden
 									className={cn(
@@ -431,6 +442,14 @@ export function VTTSceneBar({
 								<Ellipsis />
 							</DropdownMenuTrigger>
 							<DropdownMenuContent align="end" className="w-52">
+								{isGM && onImmerse && (
+									<DropdownMenuItem
+										className="min-h-[44px] lg:hidden"
+										onClick={onImmerse}
+									>
+										Modo imersivo
+									</DropdownMenuItem>
+								)}
 								<DropdownMenuItem
 									render={
 										<a
@@ -510,6 +529,20 @@ export function VTTSceneBar({
 								</span>
 							)}
 						</nav>
+						{onImmerse && (
+							<Button
+								type="button"
+								variant="outline"
+								size="touch"
+								data-slot="vtt-enter-immersion"
+								className={cn("shrink-0 max-sm:px-2", isGM && "max-lg:hidden")}
+								onClick={onImmerse}
+								title="Aproximar a ação e recolher ferramentas"
+							>
+								<Expand aria-hidden="true" className="size-4 max-sm:hidden" />
+								Modo imersivo
+							</Button>
+						)}
 					</div>
 					{isGM && (
 						<div
