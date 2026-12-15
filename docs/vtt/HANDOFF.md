@@ -1,5 +1,7 @@
 # Retomada do VTT Beta
 
+> Trabalho em curso no VTT 3D: veja [NEXT-GENERATION.md](NEXT-GENERATION.md).
+
 O objetivo é construir um VTT original do Arkhiveon com qualidade visual e de jogo pelo menos no nível das referências do VVD e do vídeo de combate. A proposta inclui cenas 3D detalhadas, especialmente dungeons e interiores, criação e ajuste de mapas acessíveis ao mestre, combate legível, dados físicos, ambiência, exploração e multiplayer. Preserve o VTT Clássico e a opção de voltar. O trabalho continua depois de validar uma dungeon completa.
 
 ## Por onde retomar

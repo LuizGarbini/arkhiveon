@@ -10,7 +10,9 @@ async function main() {
 		const scenario = process.env.VTT_PREVIEW_SCENARIO;
 		const isP2b = ["p2b", "p2b-retry"].includes(scenario ?? "");
 		const scripts =
-			scenario === "ficha-mobile"
+			scenario === "studio-table"
+				? ["scripts/preview-studio-table.cjs"]
+				: scenario === "ficha-mobile"
 				? ["scripts/preview-ficha-mobile.cjs"]
 				: isP2b
 					? ["scripts/test-vtt-p2b.cjs"]
@@ -49,7 +51,9 @@ async function main() {
 		const fichaOut =
 			process.env.FICHA_PREVIEW_OUT || "docs/previews/ficha-mobile/f1-cabecalho";
 		console.log(
-			scenario === "ficha-mobile"
+			scenario === "studio-table"
+				? "Preview da mesa do Studio: docs/previews/latest-preview.webm e studio-mobile-preview.webm"
+				: scenario === "ficha-mobile"
 				? `Preview da ficha validado: ${fichaOut}`
 				: isP2b
 					? "Preview P2b validado: docs/previews/vtt-82-p2b"
