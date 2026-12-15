@@ -1,6 +1,6 @@
 import * as THREE from "three";
 
-import type { CreatureSculpt } from "./studio-creature-sculpt";
+import type { SculptTools } from "./studio-sculpt";
 
 type Point = [number, number, number];
 
@@ -63,7 +63,7 @@ function web(origin: Point, ...rim: Point[]) {
 	return shape;
 }
 
-export function sculptDrake({ part, oval, gem, limb }: CreatureSculpt) {
+export function sculptDrake({ part, oval, gem, limb }: SculptTools) {
 	const hide = "hsl(4, 74%, 44%)";
 	const scarlet = "hsl(9, 85%, 55%)";
 	const oxblood = "hsl(351, 66%, 28%)";

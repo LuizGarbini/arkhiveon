@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { CreatureSculpt } from "./studio-creature-sculpt";
+import type { SculptTools } from "./studio-sculpt";
 
 type Point = [number, number, number];
 
@@ -29,7 +29,7 @@ const abdomen = [
 	[-0.012, 0.216, 0, 0, 0.04],
 ] as const;
 
-function sculptAbdomen(part: CreatureSculpt["part"]) {
+function sculptAbdomen(part: SculptTools["part"]) {
 	// As bordas da marca acompanham os anéis da carapaça sem sobrepor superfícies.
 	function strip(
 		tint: string,
@@ -97,7 +97,7 @@ const legs: [Point, Point, Point, Point, Point][] = [
 	],
 ];
 
-export function sculptSpider({ part, oval, gem, limb }: CreatureSculpt) {
+export function sculptSpider({ part, oval, gem, limb }: SculptTools) {
 	sculptAbdomen(part);
 	oval(ink, [0, 0.205, 0.049], [0.126, 0.089, 0.137]);
 	oval(shell, [0, 0.251, 0.045], [0.117, 0.071, 0.13]);

@@ -4,16 +4,39 @@ import type { TokenFigure } from "@/lib/vtt/token-figure";
 import type { StudioAttackOutcome } from "./studio-attack-aim";
 import { strikeCreature, travelCreature } from "./studio-creature-pose";
 import { creatureRig, isCreature } from "./studio-creature-sculpt";
+import { createStudioFigureGeometry } from "./studio-figure-geometry";
 import {
-	createStudioFigureGeometry,
+	BOOT_DEPTH,
+	bootCenter,
+	CLOAK_JOINT,
+	SOLE_HEIGHT,
 	STUDIO_FIGURE_HAND,
 	STUDIO_FIGURE_JOINTS,
-} from "./studio-figure-geometry";
+} from "./studio-figure-rig";
 import { studioTurnGlow } from "./studio-turn-label";
 
 const proneDuration = 180;
 const baseTop = 0.172;
 const bodyHeight = 0.159;
+
+// A ponta ou o calcanhar da bota apoia sobre o disco. Compensar no
+// próprio osso mantém o quadril estável e dispensa ler a malha por quadro.
+function setFoot(
+	bone: THREE.Bone,
+	figure: TokenFigure,
+	side: -1 | 1,
+	angle: number,
+	lift: number,
+) {
+	const hip = STUDIO_FIGURE_JOINTS[1].position[1];
+	const edge = bootCenter(figure, side) + Math.sign(angle) * BOOT_DEPTH;
+	bone.rotation.x = angle;
+	bone.position.y =
+		hip +
+		lift +
+		(hip - SOLE_HEIGHT) * (Math.cos(angle) - 1) +
+		Math.sin(angle) * edge;
+}
 
 function solidProfile(points: readonly (readonly [number, number])[]) {
 	return new THREE.LatheGeometry(
@@ -70,23 +93,43 @@ export function mountStudioTokenMiniatures(host: HTMLElement) {
 		[0.254, 0.018],
 		[0.302, 0.03],
 		[0.319, 0.055],
-		[0.319, 0.081],
-		[0.293, 0.095],
-		[0.29, 0.113],
-		[0.302, 0.124],
-		[0.299, 0.146],
-		[0.268, baseTop],
+		[0.319, 0.066],
+		[0.31, 0.073],
+		[0.294, 0.077],
+		[0.29, 0.093],
+		[0.29, 0.122],
+		[0.309, 0.129],
+		[0.308, 0.142],
+		[0.284, 0.159],
+		[0.273, baseTop],
+		[0.255, baseTop],
+		[0.248, baseTop - 0.004],
+		[0.219, baseTop - 0.002],
 		[0, baseTop],
 	]);
 	const vertices = baseGeometry.getAttribute("position");
 	const iron = new THREE.Color("hsl(222, 16%, 26%)");
-	const edge = new THREE.Color("hsl(32, 24%, 59%)");
+	const edge = new THREE.Color("hsl(35, 26%, 62%)");
+	const brass = new THREE.Color("hsl(29, 23%, 33%)");
+	const stone = new THREE.Color("hsl(222, 14%, 23%)");
 	const inset = new THREE.Color("hsl(224, 15%, 14%)");
 	const shades = [];
 	for (let vertex = 0; vertex < vertices.count; vertex++) {
 		const y = vertices.getY(vertex);
-		const color = y > 0.107 && y < 0.15 ? edge : y < 0.043 ? inset : iron;
-		shades.push(color.r, color.g, color.b);
+		const r = Math.hypot(vertices.getX(vertex), vertices.getZ(vertex));
+		const rim = y > 0.17 && r > 0.25;
+		const stripe = y > 0.064 && y < 0.076;
+		const color = rim
+			? edge
+			: stripe
+				? brass
+				: y > 0.15
+					? stone
+					: y < 0.055
+						? iron
+						: inset;
+		const light = THREE.MathUtils.lerp(0.45, 1, Math.min(1, r / 0.21));
+		shades.push(color.r * light, color.g * light, color.b * light);
 	}
 	baseGeometry.setAttribute(
 		"color",
@@ -194,7 +237,7 @@ export function mountStudioTokenMiniatures(host: HTMLElement) {
 		}
 		chest.position.set(0, 0, 0);
 		reaction.add(chest);
-		root.add(leftLeg, rightLeg, reaction);
+		root.add(leftLeg, rightLeg, reaction, bones[CLOAK_JOINT]);
 		return rig;
 	}
 
@@ -289,7 +332,10 @@ export function mountStudioTokenMiniatures(host: HTMLElement) {
 			animate: boolean,
 		) {
 			token.portrait = portrait;
-			if (prone || portrait) token.reaction.rotation.set(0, 0, 0);
+			if (prone || portrait) {
+				token.reaction.rotation.set(0, 0, 0);
+				token.bones[CLOAK_JOINT].rotation.set(0, 0, 0);
+			}
 			const previous = token.prone;
 			const goal = prone ? 1 : 0;
 			if (!animate) {
@@ -338,14 +384,35 @@ export function mountStudioTokenMiniatures(host: HTMLElement) {
 			const strength = horizontal
 				? Math.min(1, progress * 5, (1 - progress) * 5) * (1 - token.prone)
 				: 0;
-			const step = Math.sin((time / 340) * Math.PI * 2) * strength;
+			const cycle = (time / 340) * Math.PI * 2;
+			const step = Math.sin(cycle) * strength;
 			if (isCreature(token.figure)) {
 				travelCreature(token.figure, token.bones, step, Math.abs(step));
 				return;
 			}
 			const [, leftLeg, rightLeg, leftArm, rightArm, chest] = token.bones;
-			leftLeg.rotation.x = step * 0.48;
-			rightLeg.rotation.x = -step * 0.48;
+			// O tecido fica atrás do passo. A bainha retorna com a passada,
+			// sem abrir outro ciclo de renderização quando o token para.
+			token.bones[CLOAK_JOINT].rotation.set(
+				strength * 0.325 + 0.104 * Math.abs(step),
+				-0.174 * step,
+				0.125 * step,
+			);
+			const swing = Math.cos(cycle) * strength;
+			setFoot(
+				leftLeg,
+				token.figure,
+				-1,
+				step * 0.48,
+				Math.max(0, -swing) * 0.038,
+			);
+			setFoot(
+				rightLeg,
+				token.figure,
+				1,
+				-step * 0.48,
+				Math.max(0, swing) * 0.038,
+			);
 			leftArm.rotation.set(-step * 0.3, 0, 0);
 			rightArm.rotation.set(step * 0.3, 0, 0);
 			chest.rotation.set(
@@ -376,8 +443,13 @@ export function mountStudioTokenMiniatures(host: HTMLElement) {
 				);
 				return;
 			}
-			leftLeg.rotation.x = stance;
-			rightLeg.rotation.x = -stance;
+			token.bones[CLOAK_JOINT].rotation.set(
+				0.08 * raise + 0.35 * reach,
+				-0.12 * raise + 0.22 * reach,
+				0.08 * reach,
+			);
+			setFoot(leftLeg, token.figure, -1, stance, 0);
+			setFoot(rightLeg, token.figure, 1, -stance, 0);
 			if (projectile === "spell") {
 				chest.rotation.set(0.25 * reach - 0.17 * raise, -0.14 * raise, 0);
 				leftArm.rotation.set(

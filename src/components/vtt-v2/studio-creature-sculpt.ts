@@ -4,28 +4,7 @@ import { sculptDrake } from "./studio-figure-drake";
 import { sculptSpider } from "./studio-figure-spider";
 import { sculptWolf } from "./studio-figure-wolf";
 
-type Point = [number, number, number];
-type Solid = (
-	tint: string,
-	position: Point,
-	radii: Point,
-	rotation?: Point,
-	joint?: number,
-) => void;
-export type CreatureSculpt = {
-	part: (geometry: THREE.BufferGeometry, ...finish: Parameters<Solid>) => void;
-	oval: Solid;
-	gem: Solid;
-	limb: (
-		tint: string,
-		start: Point,
-		end: Point,
-		startRadius: number,
-		endRadius: number,
-		joint?: number,
-		sides?: number,
-	) => void;
-};
+import type { Point, SculptTools } from "./studio-sculpt";
 
 const creatures = {
 	wolf: {
@@ -75,38 +54,6 @@ export function creatureRig(figure: CreatureFigure) {
 	};
 }
 
-export function sculptCreature(
-	figure: CreatureFigure,
-	part: CreatureSculpt["part"],
-) {
-	creatures[figure].sculpt({
-		part,
-		oval: (...args) => part(new THREE.SphereGeometry(1, 8, 5), ...args),
-		gem: (...args) => part(new THREE.OctahedronGeometry(1), ...args),
-		limb(tint, start, end, startRadius, endRadius, joint, sides = 7) {
-			const from = new THREE.Vector3(...start);
-			const to = new THREE.Vector3(...end);
-			const axis = to.clone().sub(from);
-			const geometry = new THREE.CylinderGeometry(
-				endRadius,
-				startRadius,
-				axis.length(),
-				sides,
-			);
-			geometry.applyQuaternion(
-				new THREE.Quaternion().setFromUnitVectors(
-					new THREE.Vector3(0, 1, 0),
-					axis.normalize(),
-				),
-			);
-			part(
-				geometry,
-				tint,
-				from.lerp(to, 0.5).toArray(),
-				[1, 1, 1],
-				undefined,
-				joint,
-			);
-		},
-	});
+export function sculptCreature(figure: CreatureFigure, tools: SculptTools) {
+	creatures[figure].sculpt(tools);
 }

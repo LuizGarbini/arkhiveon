@@ -1,10 +1,10 @@
 import * as THREE from "three";
 
-import type { CreatureSculpt } from "./studio-creature-sculpt";
+import type { SculptTools } from "./studio-sculpt";
 
 type Section = [x: number, y: number, z: number, width: number, depth: number];
 
-export function sculptWolf({ part, oval, gem, limb }: CreatureSculpt) {
+export function sculptWolf({ part, oval, gem, limb }: SculptTools) {
 	const shadow = "hsl(221, 45%, 13%)";
 	const slate = "hsl(216, 39%, 33%)";
 	const blue = "hsl(208, 36%, 52%)";

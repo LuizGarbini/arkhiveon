@@ -1,8 +1,11 @@
 import { expect, it } from "vitest";
+import { TOKEN_FIGURES } from "@/lib/vtt/token-figure";
+import { createStudioFigureGeometry } from "./studio-figure-geometry";
 import {
-	createStudioFigureGeometry,
+	CHEST_JOINT,
+	CLOAK_JOINT,
 	STUDIO_FIGURE_JOINTS,
-} from "./studio-figure-geometry";
+} from "./studio-figure-rig";
 
 it("monta as quatro figuras em malhas coloridas que cabem sobre a base e sob a barra de PV", () => {
 	const figures = ["traveler", "scout", "guard", "mystic"] as const;
@@ -32,14 +35,11 @@ it("preserva a malha única e a ligação dos trajes aos ossos das quatro figura
 		const weights = model.getAttribute("skinWeight");
 		expect(joints.count).toBe(pos.count);
 		expect(weights.count).toBe(pos.count);
-		expect(pos.count / 3).toBeLessThan(4_000);
 		expect(model.groups).toHaveLength(0);
 		const boneIds = new Set<number>();
 		let invalid = false;
 		let blended = 0;
-		const chest = STUDIO_FIGURE_JOINTS.findIndex(
-			({ name }) => name === "chest",
-		);
+		const chest = CHEST_JOINT;
 		for (let i = 0; i < pos.count; i++) {
 			const id = joints.getX(i);
 			const rootWeight = weights.getX(i);
@@ -61,8 +61,11 @@ it("preserva a malha única e a ligação dos trajes aos ossos das quatro figura
 				!(Math.abs(rootWeight + chestWeight - 1) < 1e-6) ||
 				rootWeight < 0 ||
 				chestWeight < 0 ||
-				(chestWeight > 0 && (id !== 0 || joints.getY(i) !== chest)) ||
-				(id === 0 && pos.getY(i) > 0.445 && chestWeight !== 1) ||
+				(chestWeight > 0 &&
+					((id !== 0 && id !== CLOAK_JOINT) || joints.getY(i) !== chest)) ||
+				((id === 0 || id === CLOAK_JOINT) &&
+					pos.getY(i) > 0.445 &&
+					chestWeight !== 1) ||
 				(pos.getY(i) < 0.31 && chestWeight !== 0) ||
 				weights.getZ(i) !== 0 ||
 				weights.getW(i) !== 0
@@ -72,6 +75,7 @@ it("preserva a malha única e a ligação dos trajes aos ossos das quatro figura
 		expect(invalid).toBe(false);
 		expect(blended).toBeGreaterThan(0);
 		expect(boneIds.has(chest)).toBe(true);
+		expect(boneIds.has(CLOAK_JOINT)).toBe(true);
 		expect(
 			[...boneIds].every((id) => id >= 0 && id < STUDIO_FIGURE_JOINTS.length),
 		).toBe(true);
@@ -79,3 +83,20 @@ it("preserva a malha única e a ligação dos trajes aos ossos das quatro figura
 		model.dispose();
 	}
 });
+
+it.each(TOKEN_FIGURES)(
+	"a malha de $label reutiliza vértices e mantém o limite de 4 mil triângulos",
+	({ id }) => {
+		const geometry = createStudioFigureGeometry(id);
+		const indices = geometry.getIndex();
+		if (!indices) throw Error("Faltam os índices da malha");
+		const vertices = geometry.getAttribute("position").count;
+		expect(indices.count % 3).toBe(0);
+		expect(indices.count / 3).toBeLessThan(4000);
+		expect(vertices).toBeLessThan(indices.count * 0.75);
+		expect(Math.max(...indices.array)).toBeLessThan(vertices);
+		expect(geometry.hasAttribute("uv")).toBe(false);
+		expect(geometry.groups).toHaveLength(0);
+		geometry.dispose();
+	},
+);

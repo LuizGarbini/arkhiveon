@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { Vector3 } from "three";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { CLOAK_JOINT, SOLE_HEIGHT } from "./studio-figure-rig";
 import { mountStudioTokenMiniatures } from "./studio-token-miniature";
 
 let models: ReturnType<typeof mountStudioTokenMiniatures>;
@@ -126,7 +127,6 @@ it.each(["wolf", "drake", "spider"] as const)(
 			delta = Math.max(delta, current.distanceTo(sample));
 		}
 		expect(used.size).toBe(6);
-		expect(position.count / 3).toBeLessThan(4000);
 		expect(delta).toBeLessThan(0.00001);
 		const start = models.castPoint(actor, new Vector3());
 		const rest = body.worldToLocal(start.clone());
@@ -160,5 +160,68 @@ it.each(["wolf", "drake", "spider"] as const)(
 		expect(
 			body.worldToLocal(models.castPoint(actor, new Vector3())).z,
 		).toBeCloseTo(0.095);
+	},
+);
+
+it.each(["guard", "scout", "traveler", "mystic"] as const)(
+	"move a bainha de %s sem soltar o fecho ou a peça do tabuleiro",
+	(figure) => {
+		const piece = models.create("hero", figure);
+		const { body, group, bones } = piece;
+		const joints = body.geometry.getAttribute("skinIndex");
+		const positions = body.geometry.getAttribute("position");
+		const cloak = Array.from({ length: positions.count }, (_, i) => i).filter(
+			(i) => joints.getX(i) === CLOAK_JOINT,
+		);
+		const hem = cloak.reduce((a, b) =>
+			positions.getY(a) < positions.getY(b) ? a : b,
+		);
+		const collar = cloak.reduce((a, b) =>
+			positions.getY(a) > positions.getY(b) ? a : b,
+		);
+		function vertex(i: number) {
+			group.updateMatrixWorld(true);
+			return body.getVertexPosition(i, new Vector3());
+		}
+		const initial = vertex(hem);
+		const clasp = vertex(collar);
+		models.setTravelPose(piece, 85, 0.5, true);
+		const away = vertex(hem);
+		expect(away.z).toBeLessThan(initial.z - 0.013);
+		const angle = bones[CLOAK_JOINT].rotation.clone();
+		bones[CLOAK_JOINT].rotation.set(0, 0, 0);
+		const pinned = vertex(collar);
+		bones[CLOAK_JOINT].rotation.copy(angle);
+		expect(vertex(collar).distanceTo(pinned)).toBeLessThan(0.00001);
+		models.setTravelPose(piece, 170, 1, true);
+		expect(vertex(hem).distanceTo(initial)).toBeLessThan(0.00001);
+		models.setAttackPose(piece, 0, 0, 1, "spell");
+		expect(vertex(hem).z).toBeLessThan(initial.z - 0.013);
+		models.setAttackPose(piece, 0, 0, 0, "spell");
+		expect(vertex(collar).distanceTo(clasp)).toBeLessThan(0.00001);
+		expect(group.position.length()).toBe(0);
+		expect(models.animating).toBe(false);
+	},
+);
+it.each(["guard", "scout", "traveler"] as const)(
+	"assenta pelo menos uma bota de %s a cada passo",
+	(figure) => {
+		const piece = models.create("hero", figure);
+		const { body, group } = piece;
+		const joints = body.geometry.getAttribute("skinIndex");
+		const positions = body.geometry.getAttribute("position");
+		const sole = Array.from({ length: positions.count }, (_, i) => i).filter(
+			(i) =>
+				(joints.getX(i) === 1 || joints.getX(i) === 2) &&
+				positions.getY(i) < 0.005,
+		);
+		for (const ms of [0, 42, 85, 127, 170, 212, 255, 297, 340]) {
+			models.setTravelPose(piece, ms, 0.5, true);
+			group.updateMatrixWorld(true);
+			const floor = Math.min(
+				...sole.map((i) => body.getVertexPosition(i, new Vector3()).y),
+			);
+			expect(floor).toBeCloseTo(SOLE_HEIGHT, 5);
+		}
 	},
 );

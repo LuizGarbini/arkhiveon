@@ -14,11 +14,16 @@ export function mountStudioTurnLabel(host: HTMLElement, scene: THREE.Scene) {
 	if (!context) return null;
 
 	const material = new THREE.SpriteMaterial({
+		// A visibilidade da peça e a névoa controlam a identificação em paint.
+		// O relevo pode cobrir parte da placa mesmo com a peça à vista.
+		depthTest: false,
+		depthWrite: false,
 		alphaTest: 0.55,
 		toneMapped: false,
 	});
 	const label = new THREE.Sprite(material);
 	label.name = "studio-active-turn-label";
+	label.renderOrder = 4;
 	label.center.set(0.5, 0);
 	label.visible = false;
 	label.raycast = () => undefined;
