@@ -829,7 +829,7 @@ export function CharacterInventoryModule({
 					</p>
 				)
 			) : (
-				<ul className="divide-y divide-border/50 overflow-hidden rounded-xl border border-border/60 bg-background/40">
+				<ul className="@container divide-y divide-border/50 overflow-hidden rounded-xl border border-border/60 bg-background/40">
 					{filteredList.map((item) => {
 						if (item.campaignItemId) {
 							return (
@@ -855,7 +855,7 @@ export function CharacterInventoryModule({
 						return (
 							<li
 								key={item.id}
-								className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-3.5 py-2.5 transition-colors hover:bg-background/60"
+								className="flex flex-col @min-[42rem]:flex-row @min-[42rem]:items-center justify-between gap-3 px-3.5 py-2.5 transition-colors hover:bg-background/60"
 							>
 								<div className="space-y-0.5 flex-1 min-w-0">
 									<div className="flex flex-wrap items-center gap-2">
@@ -883,9 +883,15 @@ export function CharacterInventoryModule({
 									</div>
 
 									{item.description && (
-										<p className="whitespace-pre-wrap text-xs leading-relaxed text-muted-foreground">
-											{item.description}
-										</p>
+										<details>
+											<summary className="w-fit min-h-[44px] cursor-pointer select-none rounded-md py-3 text-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+												Descrição
+												<span className="sr-only"> de {item.name}</span>
+											</summary>
+											<p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-sm leading-relaxed text-muted-foreground">
+												{item.description}
+											</p>
+										</details>
 									)}
 								</div>
 

@@ -38,7 +38,7 @@ export function SessionCard({ session, isLoading }: SessionCardProps) {
 	}
 
 	return (
-		<div className="group relative flex flex-col rounded-2xl border border-border/70 bg-card-elevated p-6 shadow-sm shadow-black/5 transition-all duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 hover:border-primary/35 hover:shadow-lg hover:shadow-black/5 active:scale-[0.985] active:translate-y-0">
+		<div className="group relative flex flex-col rounded-2xl border border-border/70 bg-card-elevated p-6 shadow-sm shadow-black/5 transition-all duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] hover:ring-1 hover:ring-inset hover:ring-border-hover hover:border-primary/35 hover:shadow-lg hover:shadow-black/5 active:scale-[0.985] active:translate-y-0">
 			{/* Accessible anchor covering the entire card background */}
 			<Link
 				to="/sessions/$sessionId"
@@ -134,9 +134,7 @@ export function SessionCard({ session, isLoading }: SessionCardProps) {
 							{session.entityLinks.length} conex
 							{session.entityLinks.length === 1 ? "ão" : "ões"}
 						</span>
-						<span className="transition-transform group-hover:translate-x-0.5">
-							→
-						</span>
+						<span className="transition-transform">→</span>
 					</div>
 				)}
 

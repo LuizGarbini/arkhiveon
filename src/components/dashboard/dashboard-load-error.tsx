@@ -109,10 +109,10 @@ export function DashboardSectionUnavailable({
 			className="rounded-2xl border border-border/70 bg-card p-6 shadow-sm"
 		>
 			<div className="flex items-center gap-2.5 border-b border-border/50 pb-4">
-				<div className="flex h-8 w-8 items-center justify-center rounded-lg border border-border/60 bg-background/40 text-muted-foreground">
+				<div className="dashboard-heading-icon flex h-8 w-8 items-center justify-center rounded-lg border border-border/60 bg-background/40 text-muted-foreground">
 					{icon}
 				</div>
-				<h2 className="text-sm font-bold uppercase tracking-wider text-foreground">
+				<h2 className="dashboard-heading text-sm font-bold uppercase tracking-wider text-foreground">
 					{title}
 				</h2>
 			</div>

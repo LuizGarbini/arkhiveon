@@ -296,7 +296,7 @@ export function FeatSearchDialog({
 							type="button"
 							variant={showHomebrewForm ? "default" : "outline"}
 							size="sm"
-							className="gap-1.5 text-xs font-semibold h-8 rounded-xl shrink-0 mr-4 transition-all hover:scale-[1.02] active:scale-[0.98]"
+							className="gap-1.5 text-xs font-semibold h-8 rounded-xl shrink-0 mr-4 transition-all hover:ring-1 hover:ring-inset hover:ring-border-hover active:scale-[0.98]"
 							onClick={() => setShowHomebrewForm(!showHomebrewForm)}
 						>
 							<Sparkles className="h-3.5 w-3.5" />
@@ -534,26 +534,23 @@ export function FeatSearchDialog({
 											return (
 												<div
 													key={feat.id}
-													role="button"
-													tabIndex={0}
 													className={cn(
-														"w-full text-left p-2.5 sm:p-3 rounded-xl border transition-all duration-150 ease-out flex items-center justify-between group cursor-pointer select-none",
+														"relative flex min-h-[44px] w-full items-center justify-between rounded-xl border p-2.5 sm:p-3 text-left transition-colors duration-150 group select-none",
 														isSelected
-															? "bg-primary/15 border-primary/70 shadow-xs translate-x-0.5"
-															: "bg-background/40 border-border/50 hover:bg-background/80 hover:border-border/80 hover:translate-x-0.5",
+															? "bg-primary/15 border-primary/70 shadow-xs"
+															: "bg-background/40 border-border/50 hover:bg-background/80 hover:border-border-hover",
 													)}
-													onClick={() => {
-														setSelectedFeat(feat);
-														setMobileView("detail");
-													}}
-													onKeyDown={(e) => {
-														if (e.key === "Enter" || e.key === " ") {
-															e.preventDefault();
+												>
+													<button
+														type="button"
+														aria-label={feat.name}
+														aria-pressed={isSelected}
+														className="absolute inset-0 cursor-pointer rounded-xl focus-visible:ring-2 focus-visible:ring-primary"
+														onClick={() => {
 															setSelectedFeat(feat);
 															setMobileView("detail");
-														}
-													}}
-												>
+														}}
+													/>
 													<div className="min-w-0 pr-2 flex-1">
 														<div className="flex items-center gap-1.5 flex-wrap">
 															<span
@@ -607,11 +604,9 @@ export function FeatSearchDialog({
 															<button
 																type="button"
 																title="Adicionar à Ficha"
-																className="flex items-center gap-1 px-2.5 py-1 rounded-lg border border-primary/40 bg-primary/10 text-primary hover:bg-primary hover:text-primary-foreground transition-all text-xs font-bold active:scale-95"
-																onClick={(e) => {
-																	e.stopPropagation();
-																	onSelectFeat(feat);
-																}}
+																aria-label={`Adicionar ${feat.name} à ficha`}
+																className="relative flex items-center gap-1 px-2.5 py-1 rounded-lg border border-primary/40 bg-primary/10 text-primary hover:bg-primary hover:text-primary-foreground transition-colors text-xs font-bold active:scale-[0.98] pointer-coarse:min-h-[44px] pointer-coarse:min-w-[44px] focus-visible:ring-2 focus-visible:ring-primary"
+																onClick={() => onSelectFeat(feat)}
 															>
 																<Plus className="h-3.5 w-3.5" />
 																<span className="hidden sm:inline">
@@ -725,7 +720,7 @@ export function FeatSearchDialog({
 											) : (
 												<Button
 													type="button"
-													className="w-full gap-2 font-bold h-10 rounded-xl text-xs shadow-md shadow-primary/10 transition-all hover:scale-[1.01] active:scale-[0.99]"
+													className="w-full gap-2 font-bold h-10 rounded-xl text-xs shadow-md shadow-primary/10 transition-all hover:ring-1 hover:ring-inset hover:ring-border-hover active:scale-[0.99]"
 													onClick={() => onSelectFeat(selectedFeat)}
 												>
 													<Plus className="h-3.5 w-3.5" />

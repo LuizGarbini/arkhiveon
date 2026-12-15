@@ -55,7 +55,7 @@ export function ItemCard({ item, isLoading }: ItemCardProps) {
 
 	return (
 		<div
-			className={`group relative flex min-h-[300px] flex-col justify-between overflow-hidden rounded-2xl border bg-card/65 backdrop-blur-md shadow-sm shadow-black/5 transition-all duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 hover:shadow-lg hover:shadow-black/10 active:scale-[0.985] active:translate-y-0 ${rarity.border} hover:border-primary/45`}
+			className={`group relative flex min-h-[300px] flex-col justify-between overflow-hidden rounded-2xl border bg-card/65 backdrop-blur-md shadow-sm shadow-black/5 transition-all duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] hover:ring-1 hover:ring-inset hover:ring-border-hover hover:shadow-lg hover:shadow-black/10 active:scale-[0.985] active:translate-y-0 ${rarity.border} hover:border-primary/45`}
 		>
 			{/* Accessible anchor covering the entire card background */}
 			<Link

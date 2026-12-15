@@ -1,7 +1,8 @@
-import { Dices, Search, X } from "lucide-react";
+import { Search, X } from "lucide-react";
 import { useDeferredValue, useMemo, useState } from "react";
 import { useWatch } from "react-hook-form";
 import { DiceRollOverlay } from "@/components/dice-roll-overlay";
+import { FormSection } from "@/components/ui/form-tabs";
 import { Input } from "@/components/ui/input";
 import {
 	calculatePassiveSkillScore,
@@ -285,7 +286,7 @@ export interface SkillsFieldsViewProps {
 	savingThrowBonuses?: Character["savingThrowBonuses"];
 	savingThrowActions?: React.ReactNode;
 	/** Bônus geral de salvaguardas vindo de itens equipados (só leitura). */
-	savesBonus?: number;
+	savesBonus?: number | SavesBonusDetail;
 	onToggleSavingThrow?: (key: string) => void;
 	onCycleSkillProficiency?: (skillId: string) => void;
 }
@@ -429,7 +430,29 @@ export function SkillsFieldsView({
 				/>
 			)}
 
+			<div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+				{[
+					["Proficiência", formatModifier(proficiencyBonus)],
+					["Percepção passiva", passives.perception],
+					["Investigação passiva", passives.investigation],
+					["Intuição passiva", passives.insight],
+				].map(([label, value]) => (
+					<div key={label}>
+						<span className="text-xs text-muted-foreground">{label}</span>
+						<p className="text-lg font-semibold tabular-nums">{value}</p>
+					</div>
+				))}
+			</div>
 			<FormSection title="Testes de Resistência (Salvaguardas)">
+				<div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums">
+					<span>
+						Proficiência em {proficientSavesCount} de{" "}
+						{SAVING_THROWS_LIST.length}
+					</span>
+					{savesItemBonus !== 0 && (
+						<span>Itens {formatModifier(savesItemBonus)}</span>
+					)}
+				</div>
 				{savingThrowActions && (
 					<div className="mb-2 flex justify-end">{savingThrowActions}</div>
 				)}
@@ -441,7 +464,7 @@ export function SkillsFieldsView({
 							abilityScore: attrScore,
 							proficiencyBonus,
 							isProficient,
-							miscBonus: savesBonus,
+							miscBonus: savesItemBonus,
 							customBonus: savingThrowBonuses?.[st.key],
 						});
 
@@ -537,7 +560,7 @@ export function SkillsFieldsView({
 						))}
 					</div>
 				)}
-			</section>
+			</FormSection>
 
 			<section className="space-y-3 border-t border-border/40 pt-4">
 				<div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -802,7 +825,7 @@ export function SkillsFieldsReadOnly({
 	proficiencyBonus?: number;
 	/** Atributos com itens equipados; sem eles vale o que está salvo na ficha. */
 	scores?: Record<WeaponAbility, number>;
-	savesBonus?: number;
+	savesBonus?: number | SavesBonusDetail;
 	savingThrowActions?: React.ReactNode;
 }) {
 	const skillProficiencies = character.skillProficiencies || {};
@@ -822,8 +845,6 @@ export function SkillsFieldsReadOnly({
 			savingThrowBonuses={character.savingThrowBonuses}
 			savingThrowActions={savingThrowActions}
 			savesBonus={savesBonus}
-			onToggleSavingThrow={onToggleSavingThrow}
-			onCycleSkillProficiency={onCycleSkillProficiency}
 		/>
 	);
 }

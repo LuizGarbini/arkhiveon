@@ -17,15 +17,21 @@ const storeState: { characters: Character[] } = { characters: [] };
 
 vi.mock("@tanstack/react-router", () => ({
 	Link: ({
+		to,
+		params,
+		"aria-label": ariaLabel,
 		children,
 		className,
 	}: {
+		to?: string;
+		params?: Record<string, string>;
+		"aria-label"?: string;
 		children?: ReactNode;
 		className?: string;
 	}) => (
-		// biome-ignore lint/a11y/useValidAnchor: stub do Link do router
 		<a
-			href="#link"
+			href={to?.replace(/\$(\w+)/g, (_, key) => params?.[key] ?? "") ?? "#link"}
+			aria-label={ariaLabel}
 			className={className}
 			onClick={(event) => {
 				event.preventDefault();
@@ -45,7 +51,8 @@ vi.mock("@/lib/character-images", () => ({
 	resolveItemImageUrl: (item: Item) => resolveItem(item),
 }));
 
-vi.mock("@/lib/store", () => ({
+vi.mock("@/lib/store", async () => ({
+	RPG_SYSTEMS: (await import("@/lib/store/types")).RPG_SYSTEMS,
 	useRPGStore: (selector: (s: typeof storeState) => unknown) =>
 		selector(storeState),
 	useActiveCampaign: () => null,
@@ -131,6 +138,52 @@ async function openAndClose(label: string, title: string, src?: string) {
 }
 
 describe("tela cheia no painel da campanha (1c-2)", () => {
+	it("mantém a unidade com deslocamento zero e abre a ficha específica", () => {
+		const { container } = render(
+			<DashboardPartyRoster
+				characters={[character({ speed: 0, speedUnit: "m" })]}
+				isViewer={false}
+			/>,
+		);
+		expect(
+			screen.getByText("Deslocamento").parentElement?.textContent,
+		).toContain("0 m");
+		const link = container.querySelector('a[aria-label="Abrir ficha de Lyra"]');
+		expect(link?.getAttribute("href")).toBe("/sheets/c1");
+		expect(link?.className).toContain("after:inset-0");
+	});
+
+	it("mantém o nome completo e a unidade em pés na coluna estreita", () => {
+		const characterName = "Elbereth dos Portões de Salmoura";
+		render(
+			<DashboardPartyRoster
+				characters={[character({ characterName, speed: 30, speedUnit: "ft" })]}
+				isViewer={false}
+			/>,
+		);
+		expect(screen.getByText(characterName).className).toContain(
+			"[overflow-wrap:anywhere]",
+		);
+		expect(
+			screen.getByText("Deslocamento").parentElement?.textContent,
+		).toContain("30 ft");
+	});
+	it("abre o registro do NPC e do item pelo cartão inteiro", () => {
+		render(
+			<>
+				<DashboardKeyNpcs npcs={[npc({})]} isViewer={false} />
+				<DashboardQuickVault items={[item({})]} isViewer={false} />
+			</>,
+		);
+		for (const [name, path] of [
+			["Borin", "/npcs/n1"],
+			["Espada Solar", "/items/i1"],
+		]) {
+			const link = screen.getByText(name).closest("a");
+			expect(link?.getAttribute("href")).toBe(path);
+			expect(link?.className).toContain("after:inset-0");
+		}
+	});
 	it("NPCs-chave: avatar abre a imagem, não navega nem propaga, Esc devolve o foco", async () => {
 		render(
 			// biome-ignore lint/a11y/useKeyWithClickEvents lint/a11y/noStaticElementInteractions: simula um card que abre a ficha no clique

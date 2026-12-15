@@ -72,7 +72,7 @@ export function LoreCard({ lore, isLoading }: LoreCardProps) {
 
 	return (
 		<div
-			className={`group relative flex min-h-[340px] flex-col justify-between overflow-hidden rounded-2xl border bg-black/40 shadow-sm shadow-black/5 transition-all duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 hover:shadow-lg hover:shadow-black/5 active:scale-[0.985] active:translate-y-0 ${importance.border} hover:border-primary/45`}
+			className={`group relative flex min-h-[340px] flex-col justify-between overflow-hidden rounded-2xl border bg-black/40 shadow-sm shadow-black/5 transition-all duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] hover:ring-1 hover:ring-inset hover:ring-border-hover hover:shadow-lg hover:shadow-black/5 active:scale-[0.985] active:translate-y-0 ${importance.border} hover:border-primary/45`}
 		>
 			{/* Accessible anchor covering the entire card background */}
 			<Link

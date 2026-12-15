@@ -82,51 +82,40 @@ export function Sidebar({ isOpen, onItemClick }: SidebarProps) {
 
 	return (
 		<aside
-			className={`flex h-full shrink-0 flex-col overflow-hidden bg-transparent transition-[width] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+			className={`flex h-full shrink-0 flex-col overflow-hidden bg-transparent motion-reduce:transition-none transition-[width] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
 				isOpen ? "w-[256px]" : "w-[72px]"
 			}`}
 		>
 			<div className="flex h-full flex-col">
 				{/* Brand & Switcher */}
-				<div className="px-4 py-5">
+				<div className={cn("py-3", isCollapsed ? "px-3" : "px-4")}>
 					<Link
 						to="/dashboard"
 						onClick={onItemClick}
 						aria-label="Ir para a visão inicial (Dashboard)"
 						className={cn(
-							"group mb-7 flex items-center gap-3 rounded-2xl transition-all duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 active:scale-[0.98]",
-							isCollapsed ? "justify-center" : "justify-start",
+							"mb-3 flex min-h-[44px] select-none items-center rounded-lg transition-colors duration-150 hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98] motion-reduce:transition-none motion-reduce:active:scale-100",
+							isCollapsed ? "justify-center" : "gap-2.5 px-2",
 						)}
 					>
-						<div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-primary/25 bg-primary/10 shadow-[0_12px_28px_-22px_var(--primary)] transition-all duration-200 group-hover:scale-105 group-hover:border-primary/50 group-hover:bg-primary/20">
-							<img
-								src="/favicon.svg"
-								alt="Arkhiveon"
-								className="h-6 w-6"
-								draggable={false}
-							/>
-						</div>
-						<div
-							className={`min-w-0 overflow-hidden transition-[max-width,opacity,transform] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-								isCollapsed
-									? "max-w-0 -translate-x-2 opacity-0"
-									: "max-w-40 translate-x-0 opacity-100"
-							}`}
-						>
-							<span className="font-display block whitespace-nowrap text-[13px] font-bold tracking-[0.2em] text-foreground transition-colors group-hover:text-primary">
-								ARKHIVEON
-							</span>
-							<span className="mt-0.5 block whitespace-nowrap text-[9px] uppercase tracking-[0.28em] text-muted-foreground transition-colors group-hover:text-foreground/80">
+						<img
+							src="/favicon.svg"
+							alt=""
+							className="size-7 shrink-0"
+							draggable={false}
+						/>
+						{!isCollapsed && (
+							<span className="font-display text-base font-bold tracking-wide text-foreground">
 								Arkhiveon
 							</span>
-						</div>
+						)}
 					</Link>
 
 					<CampaignSwitcher isCollapsed={isCollapsed} />
 				</div>
 
 				{/* Nav Sections */}
-				<div className="flex-1 space-y-7 overflow-y-auto px-4 py-2 scrollbar-none">
+				<div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-3 py-2">
 					<SidebarNav
 						title="Mesa"
 						isCollapsed={isCollapsed}

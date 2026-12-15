@@ -16,7 +16,7 @@ function DashboardGradientFallback() {
 	return (
 		<div
 			aria-hidden
-			className="pointer-events-none absolute inset-0 z-0 overflow-hidden"
+			className="scene-gradient pointer-events-none absolute inset-0 z-0 overflow-hidden"
 			style={{
 				background: `
 					radial-gradient(ellipse 80% 70% at 20% 30%, ${DASHBOARD_FALLBACK_COLORS.topBlob} 0%, transparent 55%),

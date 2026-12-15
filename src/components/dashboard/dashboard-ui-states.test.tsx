@@ -277,11 +277,15 @@ describe("Painel: estados dos números", () => {
 		expect(nav.querySelector("button")?.className).toContain("min-h-[44px]");
 	});
 
-	it("rótulos do Grimório quebram em até 2 linhas em vez de cortar", () => {
+	it("Grimório usa o espaço do painel e permite que todo o nome quebre em telas estreitas", () => {
 		setDashboardState({});
 		render(<Dashboard />);
 		const label = screen.getByText("Sessões & Diários");
-		expect(label.className).toContain("line-clamp-2");
+		expect(label.className).toContain("[overflow-wrap:anywhere]");
+		expect(label.className).not.toContain("line-clamp");
+		const list = label.closest(".quick-list");
+		expect(list?.className).toContain("grid-cols-1");
+		expect(list?.className).toContain("@min-[30rem]:grid-cols-2");
 		expect(label.className).not.toContain("truncate");
 	});
 
@@ -1077,7 +1081,7 @@ describe("Skeleton do painel com a forma real", () => {
 		).toBeTruthy();
 	});
 
-	it("Grimório: grade 2×N com rótulos reais e barra só na contagem", () => {
+	it("Grimório: grade responsiva com rótulos reais e barra só na contagem", () => {
 		setDashboardState({ isLoadingRemote: true });
 		render(<Dashboard />);
 		const nav = section("quick-nav");

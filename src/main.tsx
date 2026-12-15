@@ -6,7 +6,10 @@ import ReactDOM from "react-dom/client";
 import { routeTree } from "./routeTree.gen";
 
 import "./styles.css";
+import { applyVisualPreview } from "./lib/visual-preview";
 import reportWebVitals from "./reportWebVitals.ts";
+
+applyVisualPreview();
 
 // Create a new router instance
 const router = createRouter({

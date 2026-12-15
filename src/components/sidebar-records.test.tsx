@@ -80,6 +80,21 @@ function baseStore() {
 	});
 }
 
+describe("Marca da barra lateral", () => {
+	afterEach(cleanup);
+	it("mostra o nome uma única vez e preserva a navegação pelo logotipo", () => {
+		baseStore();
+		const view = render(<Sidebar isOpen />);
+		const name = "Ir para a visão inicial (Dashboard)";
+		const brand = screen.getByRole("link", { name });
+		expect(brand.textContent?.toLowerCase()).toBe("arkhiveon");
+		view.rerender(<Sidebar isOpen={false} />);
+		const compact = screen.getByRole("link", { name });
+		expect(compact.textContent).toBe("");
+		expect(compact.getAttribute("href")).toBe("/dashboard");
+	});
+});
+
 describe("Sidebar: card de cota (U1)", () => {
 	afterEach(cleanup);
 
