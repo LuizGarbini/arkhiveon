@@ -1,5 +1,6 @@
 import {
 	lazy,
+	type ReactNode,
 	type RefObject,
 	Suspense,
 	useCallback,
@@ -9,6 +10,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { useIsMobile } from "@/components/character-sheet/view/number-detail";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -122,6 +124,7 @@ import type { PassageActivate } from "./vtt-passage-arrival";
 import { VTTPinnedRuler } from "./vtt-pinned-ruler";
 import { VTTPreparedEncounterDialog } from "./vtt-prepared-encounter-dialog";
 import { useVTTScene3DLightTool } from "./vtt-scene-3d-light-tool";
+import { VTTSceneCommands } from "./vtt-scene-commands";
 
 const Board = lazy(() => import("@/components/vtt-v2/studio-table-3d"));
 
@@ -198,6 +201,8 @@ export function VTTScene3D({
 	tokenMenuId,
 	cameraRef,
 	onAttackViewAvailable,
+	gmTools,
+	renderToolbar,
 	discoveriesEnabled = false,
 	previewPlayer = false,
 	cameraMode = "orbit",
@@ -221,6 +226,8 @@ export function VTTScene3D({
 	tokenMenuId?: string;
 	cameraRef?: RefObject<StudioCameraControls | null>;
 	onAttackViewAvailable?: (available: boolean) => void;
+	gmTools?: ReactNode;
+	renderToolbar?: (commands: ReactNode) => ReactNode;
 	discoveriesEnabled?: boolean;
 	previewPlayer?: boolean;
 	cameraMode?: StudioCameraMode;
@@ -229,6 +236,7 @@ export function VTTScene3D({
 	onReturnToPlan?: () => void;
 	arrivalFocus?: WallPoint;
 }) {
+	const mobile = useIsMobile();
 	const measurePointer = useVTTScene3DRuler(scene, onBroadcastRuler);
 	const localRuler = useVTTStore((state) => state.activeMeasurement);
 	const remoteRulers = useVTTStore((state) => state.remoteMeasurements);
@@ -2165,44 +2173,60 @@ export function VTTScene3D({
 		</DropdownMenu>
 	);
 
+	const compactTools =
+		mobile &&
+		!!renderToolbar &&
+		!previewing &&
+		(isGM || isCoGM) &&
+		tool === "select" &&
+		!discoveries.isPlacing &&
+		!passages.isPlacing;
+	const shortcuts = tool === "select" &&
+		!active &&
+		!group &&
+		!previewing &&
+		!addingToGroup &&
+		!discoveries.isPlacing &&
+		!passages.isPlacing && (
+			<div className="absolute bottom-[var(--vtt-zoom-clearance,4.25rem)] left-[4.75rem] z-20 flex max-w-[calc(100%-5.5rem)] flex-wrap gap-2">
+				{preparedEnemies.length > 0 && (
+					<Button
+						size="touch"
+						variant="secondary"
+						onClick={() => setEncounterOpen(true)}
+					>
+						Encontro preparado
+					</Button>
+				)}
+				{userId && (isGM || isCoGM) && displayTokens.length > 0 && (
+					<Button
+						size="touch"
+						variant="secondary"
+						onClick={() => setAddingToGroup(true)}
+					>
+						Selecionar grupo
+					</Button>
+				)}
+				{clipboard.canPaste && (
+					<Button size="touch" variant="secondary" onClick={clipboard.paste}>
+						Colar tokens
+					</Button>
+				)}
+			</div>
+		);
+	const sceneCommands = compactTools ? (
+		<VTTSceneCommands requests={passages.requestCount}>
+			{gmTools}
+			{passages.controls}
+			{discoveries.controls}
+			{shortcuts}
+		</VTTSceneCommands>
+	) : null;
 	return (
 		<>
-			{tool === "select" &&
-				!active &&
-				!previewing &&
-				!addingToGroup &&
-				!discoveries.isPlacing &&
-				!passages.isPlacing && (
-					<div className="absolute bottom-[var(--vtt-zoom-clearance,4.25rem)] left-[4.75rem] z-20 flex max-w-[calc(100%-5.5rem)] flex-wrap gap-2">
-						{preparedEnemies.length > 0 && (
-							<Button
-								size="touch"
-								variant="secondary"
-								onClick={() => setEncounterOpen(true)}
-							>
-								Encontro preparado
-							</Button>
-						)}
-						{userId && (isGM || isCoGM) && displayTokens.length > 0 && (
-							<Button
-								size="touch"
-								variant="secondary"
-								onClick={() => setAddingToGroup(true)}
-							>
-								Selecionar grupo
-							</Button>
-						)}
-						{clipboard.canPaste && (
-							<Button
-								size="touch"
-								variant="secondary"
-								onClick={clipboard.paste}
-							>
-								Colar tokens
-							</Button>
-						)}
-					</div>
-				)}
+			{!previewing && renderToolbar?.(sceneCommands)}
+			{!compactTools && gmTools}
+			{!compactTools && shortcuts}
 			{viewerIsGM && encounterOpen && (
 				<VTTPreparedEncounterDialog
 					enemies={preparedEnemies}
@@ -2228,8 +2252,8 @@ export function VTTScene3D({
 					onClose={() => setEncounterOpen(false)}
 				/>
 			)}
-			{discoveries.ui}
-			{!discoveries.isPlacing && passages.controls}
+			{compactTools ? discoveries.dialogs : discoveries.ui}
+			{!compactTools && !discoveries.isPlacing && passages.controls}
 			{passages.dialog}
 			{!previewing && (
 				<VTTPinnedRuler
@@ -2392,7 +2416,7 @@ export function VTTScene3D({
 				/>
 			</Suspense>
 			{previewing ? (
-				<output className="pointer-events-none absolute inset-x-12 bottom-[var(--vtt-zoom-clearance,4.25rem)] z-10 mx-auto w-fit max-w-[calc(100%-6rem)] rounded-lg bg-background/90 px-3 py-2 text-center text-xs text-muted-foreground">
+				<output className="hidden sm:block pointer-events-none absolute inset-x-12 bottom-[var(--vtt-zoom-clearance,4.25rem)] z-10 mx-auto w-fit max-w-[calc(100%-6rem)] rounded-lg bg-background/90 px-3 py-2 text-center text-xs text-muted-foreground">
 					{cameraMode === "tactical"
 						? "Prévia local do mapa. Arraste para deslocar a câmera."
 						: "Prévia local do mapa. Arraste para girar a câmera."}

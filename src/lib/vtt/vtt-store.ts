@@ -1265,8 +1265,22 @@ export const useVTTStore = create<VTTState>((set, get) => ({
 	setIsGM: (isGM) =>
 		set((state) => ({
 			isGM,
-			...(!isGM && state.passageRequests.length > 0
-				? { passageRequests: [] }
+			...(!isGM && state.isGM
+				? {
+						...emptySceneContents(),
+						scenes: [],
+						sceneFolders: [],
+						activeSceneId: null,
+						activeTool: "select" as const,
+						showSceneManager: false,
+						showFogControls: false,
+						showPlayerExploration: false,
+						showAllVisionCones: false,
+						showGridSettings: false,
+						showRosterDrawer: false,
+						openSheetIds: [],
+						showCharacterSheetId: null,
+					}
 				: {}),
 			activeLayer:
 				!isGM && state.activeLayer === "gm" ? "token" : state.activeLayer,

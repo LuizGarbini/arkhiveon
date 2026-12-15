@@ -149,6 +149,7 @@ import {
 	mapTokenRow,
 } from "@/lib/vtt/scene-row";
 import { createSceneSession } from "@/lib/vtt/scene-session";
+import { useSecondGM } from "@/lib/vtt/second-gm";
 import {
 	forgetStudioDraft,
 	pendingStudioDraft,
@@ -233,7 +234,18 @@ export const Route = createFileRoute("/campaigns/$campaignId/vtt")({
 function VTTPage() {
 	const { campaignId } = useParams({ from: "/campaigns/$campaignId/vtt" });
 	const { user } = useAuth();
-	return <VTTSession key={`${campaignId}:${user?.id ?? "signed-out"}`} />;
+	const editor = useRPGStore(
+		(s) => s.campaigns.find((c) => c.id === campaignId)?.myRole === "editor",
+	);
+	const { userId } = useSecondGM(editor && user?.id ? campaignId : null);
+	const delegated = !!userId && userId === user?.id;
+	// Desmontar também fecha painéis e cancela leituras da sessão privilegiada.
+	return (
+		<VTTSession
+			key={`${campaignId}:${user?.id ?? "signed-out"}:${delegated}`}
+			secondGMId={delegated ? userId : null}
+		/>
+	);
 }
 type VTTView3D = { mode: StudioCameraMode; lowWalls: boolean };
 
@@ -251,7 +263,7 @@ function readVTTView3D(key: string): VTTView3D | null {
 	return null;
 }
 
-function VTTSession() {
+function VTTSession({ secondGMId }: { secondGMId: string | null }) {
 	const boardTokenMenuId = useId();
 	const { campaignId } = useParams({ from: "/campaigns/$campaignId/vtt" });
 	const { user } = useAuth();
@@ -521,13 +533,12 @@ function VTTSession() {
 		}
 	}, []);
 
-	// 1. Papel na mesa: mestre vê tudo; co-mestre vê como jogador, mas
-	// gerencia tokens e fichas (ver tableRole).
-	useEffect(() => {
-		const role = tableRole(activeCampaign, user?.id);
+	// Revogar antes de pintar o próximo quadro, inclusive com a camada do mestre aberta.
+	const role = tableRole(activeCampaign, user?.id, secondGMId);
+	useLayoutEffect(() => {
 		setIsGM(role.isGM);
 		setIsCoGM(role.isCoGM);
-	}, [activeCampaign, user, setIsGM, setIsCoGM]);
+	}, [role.isGM, role.isCoGM, setIsGM, setIsCoGM]);
 
 	// Assistente da mesa (piloto): só aparece se a campanha estiver na allowlist
 	// `ia_mesa_pilot_campaigns` do Supabase. Fora dela: nenhuma UI.
@@ -646,10 +657,9 @@ function VTTSession() {
 
 			// Automatically select active scene or first scene
 			const active = mapped.find((s) => s.isActive);
-			const owner =
-				activeCampaign?.ownerId === user?.id ||
-				activeCampaign?.myRole === "owner";
-			setActiveSceneId(active?.id ?? (owner ? mapped[0]?.id : null) ?? null);
+			setActiveSceneId(
+				active?.id ?? (role.isGM ? mapped[0]?.id : null) ?? null,
+			);
 		} catch (err) {
 			if (requestId !== sceneRequestRef.current) return;
 			console.error("Erro ao carregar cenas do VTT:", err);
@@ -659,15 +669,7 @@ function VTTSession() {
 		} finally {
 			if (requestId === sceneRequestRef.current) setIsLoading(false);
 		}
-	}, [
-		campaignId,
-		activeCampaign?.ownerId,
-		activeCampaign?.myRole,
-		user?.id,
-		setScenes,
-		setActiveSceneId,
-		sceneSession,
-	]);
+	}, [campaignId, role.isGM, setScenes, setActiveSceneId, sceneSession]);
 
 	useEffect(() => {
 		setScenes([]);
@@ -2886,28 +2888,45 @@ function VTTSession() {
 			)) ||
 		null;
 
+	const gmTools = (
+		<VTTGMTableBar
+			scene={currentActiveScene}
+			onClearTemplates={broadcastTemplateRemoval}
+			view3D={
+				show3D && !loadError && !mobileSheetOpen
+					? {
+							previewing: previewPlayer,
+							onToggle: () => {
+								useVTTStore.getState().setActiveTokenIdForMenu(null);
+								setPlayerPreviewSceneId(
+									previewPlayer ? null : currentActiveScene.id,
+								);
+							},
+						}
+					: undefined
+			}
+		/>
+	);
 	return (
 		<div className="vtt-surface relative h-dvh w-full overflow-clip bg-background text-foreground select-none">
-			{studioImportId &&
-				activeCampaign?.id === campaignId &&
-				tableRole(activeCampaign, user?.id).isGM && (
-					<VTTStudioImport
-						key={studioImportId}
-						draftId={studioImportId}
-						campaignId={campaignId}
-						onCreate={(scene, walls, lights, play) =>
-							createScene(scene, walls, lights, true, play)
-						}
-						onCreateLinked={(scene, walls, lights, play) =>
-							createScene(scene, walls, lights, false, play)
-						}
-						onCreateFolder={handleCreateFolder}
-						onLinkScenes={linkStudioScenes}
-						onSaveGuide={(guide) => saveImportedNote(campaignId, guide)}
-						onAdventureReady={setImportedAdventure}
-						onClose={closeStudioImport}
-					/>
-				)}
+			{studioImportId && activeCampaign?.id === campaignId && role.isGM && (
+				<VTTStudioImport
+					key={studioImportId}
+					draftId={studioImportId}
+					campaignId={campaignId}
+					onCreate={(scene, walls, lights, play) =>
+						createScene(scene, walls, lights, true, play)
+					}
+					onCreateLinked={(scene, walls, lights, play) =>
+						createScene(scene, walls, lights, false, play)
+					}
+					onCreateFolder={handleCreateFolder}
+					onLinkScenes={linkStudioScenes}
+					onSaveGuide={(guide) => saveImportedNote(campaignId, guide)}
+					onAdventureReady={setImportedAdventure}
+					onClose={closeStudioImport}
+				/>
+			)}
 			{isGM && importedAdventure && (
 				<VTTAdventureReady
 					adventure={importedAdventure}
@@ -2949,9 +2968,7 @@ function VTTSession() {
 			/>
 			<VTTJournal
 				campaignId={campaignId}
-				isGM={
-					isGM && !previewPlayer && tableRole(activeCampaign, user?.id).isGM
-				}
+				isGM={isGM && !previewPlayer && role.isGM}
 				open={isJournalOpen}
 				onOpenChange={setIsJournalOpen}
 			/>
@@ -2967,7 +2984,7 @@ function VTTSession() {
 			{/* Left Floating Toolbar */}
 			{currentActiveScene && (
 				<>
-					{!previewPlayer && <VTTToolbar in3D={Boolean(show3D)} />}
+					{!show3D && <VTTToolbar />}
 					<VTTCombatPanel in3D={Boolean(show3D)} />
 					<VTTFeedPanel previewPlayer={previewPlayer} />
 					<VTTLiveDice
@@ -2985,23 +3002,7 @@ function VTTSession() {
 				</>
 			)}
 
-			<VTTGMTableBar
-				scene={currentActiveScene}
-				onClearTemplates={broadcastTemplateRemoval}
-				view3D={
-					show3D && !loadError && !mobileSheetOpen
-						? {
-								previewing: previewPlayer,
-								onToggle: () => {
-									useVTTStore.getState().setActiveTokenIdForMenu(null);
-									setPlayerPreviewSceneId(
-										previewPlayer ? null : currentActiveScene.id,
-									);
-								},
-							}
-						: undefined
-				}
-			/>
+			{!show3D && gmTools}
 
 			{!previewPlayer && (
 				<>
@@ -3078,6 +3079,8 @@ function VTTSession() {
 				</div>
 			) : currentActiveScene && show3D ? (
 				<VTTScene3D
+					gmTools={gmTools}
+					renderToolbar={(commands) => <VTTToolbar in3D>{commands}</VTTToolbar>}
 					key={currentActiveScene.id}
 					scene={currentActiveScene}
 					userId={user?.id}

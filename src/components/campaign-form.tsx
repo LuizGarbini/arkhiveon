@@ -24,6 +24,7 @@ import {
 	AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useToast } from "@/components/ui/toast";
+import { VTTSecondGMSetting } from "@/components/vtt/vtt-second-gm-setting";
 import { useAuth } from "@/lib/auth";
 import { isTransferCampaignOwnershipEnabled } from "@/lib/feature-flags";
 import { useRPGStore } from "@/lib/store";
@@ -770,6 +771,20 @@ export function CampaignForm({
 											</Button>
 										</div>
 									)}
+									{open &&
+										isCampaignOwner &&
+										!isLoadingMembers &&
+										(!liveRole || liveRole === "owner") &&
+										members.some(
+											(member) =>
+												member.userId === userId && member.role === "owner",
+										) && (
+											<VTTSecondGMSetting
+												key={campaign.id}
+												campaign={campaign}
+												members={members}
+											/>
+										)}
 									{/* Link de Convite Direto */}
 									{campaign ? (
 										<div className="p-3.5 rounded-xl border border-sky-500/30 bg-sky-500/5 space-y-2">

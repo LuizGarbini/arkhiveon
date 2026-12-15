@@ -19,6 +19,7 @@ import {
 import {
 	type ComponentType,
 	Fragment,
+	type ReactNode,
 	type PointerEvent as ReactPointerEvent,
 	useEffect,
 	useRef,
@@ -127,7 +128,13 @@ function FeedButton() {
 	);
 }
 
-export function VTTToolbar({ in3D = false }: { in3D?: boolean }) {
+export function VTTToolbar({
+	in3D = false,
+	children,
+}: {
+	in3D?: boolean;
+	children?: ReactNode;
+}) {
 	const activeTool = useVTTStore((s) => s.activeTool);
 	const setActiveTool = useVTTStore((s) => s.setActiveTool);
 	const activeLayer = useVTTStore((s) => s.activeLayer);
@@ -382,6 +389,7 @@ export function VTTToolbar({ in3D = false }: { in3D?: boolean }) {
 					TOOLBAR_WITH_GRID_BAR_CLASS[gridMoreOpen ? "open" : "closed"],
 			)}
 		>
+			{children}
 			{tools.map((group, index) => (
 				<Fragment key={group[0].id}>
 					{index > 0 && <ToolbarDivider />}

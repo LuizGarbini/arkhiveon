@@ -412,6 +412,7 @@ export function useVTTScenePassages(
 		place,
 		isPlacing,
 		markers,
+		requestCount,
 		controls: enabled && selecting && (
 			<div className="absolute right-3 bottom-[13rem] z-30 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-2">
 				{isPlacing ? (

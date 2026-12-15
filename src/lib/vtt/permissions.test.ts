@@ -128,6 +128,24 @@ describe("papel na mesa", () => {
 		});
 	});
 
+	it("só habilita o editor delegado, preservando o titular e a revogação", () => {
+		const campaign = { ownerId: "dono", myRole: "editor" };
+		expect(tableRole(campaign, "co", "co")).toEqual({
+			isGM: true,
+			isCoGM: false,
+		});
+		expect(tableRole(campaign, "dono", "co").isGM).toBe(true);
+		expect(tableRole(campaign, "outro", "co").isGM).toBe(false);
+		expect(tableRole(campaign, "co", null)).toEqual({
+			isGM: false,
+			isCoGM: true,
+		});
+		expect(tableRole({ ...campaign, myRole: "viewer" }, "co", "co").isGM).toBe(
+			false,
+		);
+		expect(tableRole(undefined, "co", "co").isGM).toBe(false);
+	});
+
 	it("co-mestre controla token de monstro e de outro jogador", () => {
 		const { isGM, isCoGM } = tableRole(
 			{ ownerId: "dono", myRole: "editor" },

@@ -376,3 +376,61 @@ it("revela inimigos e adiciona à iniciativa apenas a seleção que ficou visív
 		"scenery",
 	]);
 });
+
+it("reúne os atalhos de cena no celular e libera a seleção ao sair do menu", async () => {
+	vi.stubGlobal("matchMedia", (query: string) => ({
+		matches: query.includes("639px"),
+		media: query,
+		addEventListener: vi.fn(),
+		removeEventListener: vi.fn(),
+	}));
+	try {
+		const store = useVTTStore.getState();
+		store.setActiveSceneId(scene.id);
+		store.setIsGM(true);
+		store.setTokens([hero, guard]);
+		const preview = vi.fn();
+		render(
+			<VTTScene3D
+				scene={scene}
+				userId="gm"
+				authorName={null}
+				characterOwners={[]}
+				avatars={new Map()}
+				onUpdateToken={vi.fn()}
+				onBroadcastMove={vi.fn()}
+				onBroadcastTemplate={vi.fn()}
+				gmTools={
+					<button type="button" onClick={preview}>
+						Prévia do jogador
+					</button>
+				}
+				renderToolbar={(commands) => <nav>{commands}</nav>}
+			/>,
+		);
+		const trigger = await screen.findByRole("button", { name: "Cena" });
+		expect(
+			screen.queryByRole("button", { name: "Prévia do jogador" }),
+		).toBeNull();
+		expect(
+			screen.queryByRole("button", { name: "Selecionar grupo" }),
+		).toBeNull();
+		fireEvent.click(trigger);
+		expect(
+			await screen.findByRole("button", { name: "Selecionar grupo" }),
+		).toBeTruthy();
+		fireEvent.click(screen.getByRole("button", { name: "Prévia do jogador" }));
+		expect(preview).toHaveBeenCalledOnce();
+		await waitFor(() =>
+			expect(
+				screen.queryByRole("button", { name: "Prévia do jogador" }),
+			).toBeNull(),
+		);
+		fireEvent.click(
+			screen.getByRole("button", { name: "Selecionar batedora" }),
+		);
+		expect(useVTTStore.getState().selectedTokenIds).toEqual(["hero"]);
+	} finally {
+		vi.unstubAllGlobals();
+	}
+});

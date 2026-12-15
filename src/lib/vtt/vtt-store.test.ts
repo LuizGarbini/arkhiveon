@@ -44,6 +44,27 @@ const token: VTTToken = {
 beforeEach(() => useVTTStore.setState(initial, true));
 
 describe("VTT scene lifecycle", () => {
+	it("descarta a cena privada, os painéis e a seleção ao perder a visão de mestre", () => {
+		const st = useVTTStore.getState();
+		st.setIsGM(true);
+		st.setScenes([scene("privada", false)]);
+		st.setActiveSceneId("privada");
+		st.setTokens([{ ...token, layer: "gm", isHidden: true }]);
+		st.setActiveLayer("gm");
+		st.setShowFogControls(true);
+		st.setShowCharacterSheetId("segredo");
+		st.setIsGM(false);
+		expect(useVTTStore.getState()).toMatchObject({
+			activeLayer: "token",
+			activeSceneId: null,
+			tokens: [],
+			scenes: [],
+			selectedTokenIds: [],
+			showFogControls: false,
+			showCharacterSheetId: null,
+			openSheetIds: [],
+		});
+	});
 	it("selects an unseen scene published to a connected player", () => {
 		useVTTStore.getState().setScenes([scene("a")]);
 		useVTTStore.getState().setActiveSceneId("a");

@@ -1731,6 +1731,20 @@ export type Database = {
 					},
 				];
 			};
+			vtt_second_gms: {
+				Row: { campaign_id: string; user_id: string | null };
+				Insert: { campaign_id: string; user_id?: string | null };
+				Update: { campaign_id?: string; user_id?: string | null };
+				Relationships: [
+					{
+						foreignKeyName: "vtt_second_gms_campaign_id_fkey";
+						columns: ["campaign_id"];
+						isOneToOne: true;
+						referencedRelation: "campaigns";
+						referencedColumns: ["id"];
+					},
+				];
+			};
 			vtt_scene_passages: {
 				Row: {
 					id: string;
@@ -2246,6 +2260,12 @@ export type Database = {
 			[_ in never]: never;
 		};
 		Functions: {
+			set_vtt_second_gm: {
+				Args: { p_campaign_id: string; p_user_id: string | null };
+				Returns: undefined;
+			};
+			is_vtt_gm: { Args: { p_campaign_id: string }; Returns: boolean };
+			vtt_limited_editor: { Args: { p_campaign_id: string }; Returns: boolean };
 			apply_vtt_save_area_damage: {
 				Args: {
 					p_scene_id: string;

@@ -8,16 +8,20 @@ export interface VTTCharacterOwner {
 }
 
 /**
- * Papel na mesa. Mestre (owner) vê tudo (névoa, camada do mestre, paredes).
+ * Titular e editor com delegação ativa nesta mesa conduzem o VTT.
  * Co-mestre (editor) vê a mesa como jogador, mas move os tokens, abre fichas
  * e mexe nos PV, como a RLS de `vtt_tokens` e `set_character_hp` já deixam.
  */
 export function tableRole(
 	campaign: { ownerId?: string | null; myRole?: string | null } | undefined,
 	userId: string | null | undefined,
+	secondGMId?: string | null,
 ): { isGM: boolean; isCoGM: boolean } {
 	if (!campaign || !userId) return { isGM: false, isCoGM: false };
-	const isGM = campaign.ownerId === userId || campaign.myRole === "owner";
+	const isGM =
+		campaign.ownerId === userId ||
+		campaign.myRole === "owner" ||
+		(campaign.myRole === "editor" && secondGMId === userId);
 	return { isGM, isCoGM: !isGM && campaign.myRole === "editor" };
 }
 
