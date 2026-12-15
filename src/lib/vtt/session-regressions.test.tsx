@@ -322,6 +322,30 @@ it("does not rewind the token while another drag is active", async () => {
 	expect(useVTTStore.getState().tokens[0].x).toBe(200);
 });
 
+it("descarta um passo enfileirado se a sessão foi encerrada antes do envio", async () => {
+	const old = await open();
+	const moves: Promise<void>[] = [];
+	act(() => {
+		moves.push(canvas().onUpdateToken("token", { x: 70 }));
+		moves.push(canvas().onUpdateToken("token", { x: 140 }));
+	});
+	expect(mock.writes).toHaveLength(1);
+	old.unmount();
+	mock.canvas = null;
+	await open();
+	await act(async () => {
+		mock.writes[0]({ data: { id: "token" }, error: null });
+		await moves[0];
+	});
+	const settled = vi.fn();
+	void moves[1].then(settled);
+	await waitFor(() => {
+		expect(mock.writes).toHaveLength(1);
+		expect(settled).toHaveBeenCalledWith(false);
+	});
+	expect(useVTTStore.getState().tokens[0].x).toBe(0);
+});
+
 it("a resposta de um passo não volta o token quando há um passo mais novo esperando na fila", async () => {
 	await open();
 	let first: Promise<void>;

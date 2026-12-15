@@ -62,7 +62,12 @@ const masmorra: VTTSceneFolder = {
 	orderIndex: 0,
 };
 
-function renderBar(reconnecting = false) {
+function renderBar(
+	reconnecting = false,
+	access?: Parameters<typeof VTTSceneBar>[0]["staffAccess"],
+	onMasterLayer?: () => void,
+	loadingScenes = false,
+) {
 	const onOpenJournal = vi.fn();
 	const onMoveScene = vi.fn().mockResolvedValue(undefined);
 	const onEditScene = vi.fn().mockResolvedValue(true);
@@ -72,6 +77,9 @@ function renderBar(reconnecting = false) {
 	render(
 		<VTTSceneBar
 			reconnecting={reconnecting}
+			staffAccess={access}
+			loadingScenes={loadingScenes}
+			onMasterLayer={onMasterLayer}
 			campaignId="camp"
 			campaignName="Campanha"
 			onCreateScene={vi.fn().mockResolvedValue(undefined)}
@@ -146,6 +154,50 @@ it("abre o Diário pelo cabeçalho mesmo sem uma cena publicada para o jogador",
 });
 
 describe("acesso ao VTT v2", () => {
+	it("aguarda a cena ao trocar de função antes de sugerir a criação de uma nova", () => {
+		renderBar(false, undefined, undefined, true);
+		expect(screen.getByText("Conectando à cena…")).toBeTruthy();
+		expect(screen.queryByText("Nenhuma cena em jogo")).toBeNull();
+		expect(screen.queryByText(/Sua história começa com uma cena/)).toBeNull();
+		expect(screen.queryByRole("button", { name: "Nova cena" })).toBeNull();
+	});
+	it("explica ao co-mestre como pedir acesso sem oferecer controles do titular", async () => {
+		useVTTStore.setState({ isGM: false, isCoGM: true });
+		renderBar(false, { role: "editor" }, vi.fn());
+		fireEvent.click(
+			screen.getByRole("button", { name: "Mais opções da mesa" }),
+		);
+		fireEvent.click(
+			await screen.findByRole("menuitem", { name: /Meu acesso ao VTT/ }),
+		);
+		const modal = within(
+			await screen.findByRole("dialog", { name: "Você é co-mestre" }),
+		);
+		expect(modal.getByText(/Peça ao titular/)).toBeTruthy();
+		expect(modal.queryByRole("combobox")).toBeNull();
+		expect(modal.queryByRole("button", { name: /Abrir camada/ })).toBeNull();
+	});
+	it("identifica a delegação e abre a camada sem permitir outra delegação", async () => {
+		const onLayer = vi.fn();
+		renderBar(false, { role: "delegate" }, onLayer);
+		expect(screen.getByText("Segundo mestre")).toBeTruthy();
+		fireEvent.click(
+			screen.getByRole("button", { name: "Mais opções da mesa" }),
+		);
+		fireEvent.click(
+			await screen.findByRole("menuitem", { name: /Meu acesso ao VTT/ }),
+		);
+		const modal = within(
+			await screen.findByRole("dialog", { name: "Você é o segundo mestre" }),
+		);
+		expect(modal.queryByRole("combobox")).toBeNull();
+		fireEvent.click(
+			modal.getByRole("button", { name: "Abrir camada do mestre em 2D" }),
+		);
+		expect(onLayer).toHaveBeenCalledOnce();
+		expect(screen.queryByRole("dialog")).toBeNull();
+	});
+
 	it("oferece a Beta da mesma campanha no menu para jogadores", async () => {
 		useVTTStore.setState({ isGM: false });
 		renderBar();
@@ -158,6 +210,9 @@ describe("acesso ao VTT v2", () => {
 		});
 		expect(link.getAttribute("href")).toBe("/vtt-v2.html?campanha=camp");
 		expect(link.getAttribute("target")).toBe("_blank");
+		expect(
+			screen.queryByRole("menuitem", { name: /Meu acesso|Segundo mestre/ }),
+		).toBeNull();
 		expect(screen.getByRole("heading", { name: "Campanha" })).toBeDefined();
 	});
 });

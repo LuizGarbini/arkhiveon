@@ -3,7 +3,7 @@ import { useCampaignTokenSizes } from "@/lib/vtt/campaign-token-sizes";
 import type { WallPoint } from "@/lib/vtt/walls";
 import "@/components/vtt/vtt.css";
 import { createFileRoute, useParams } from "@tanstack/react-router";
-import { Compass, Sparkles } from "lucide-react";
+import { Compass } from "lucide-react";
 import {
 	useCallback,
 	useEffect,
@@ -44,6 +44,7 @@ import { VTTSaveRequests } from "@/components/vtt/vtt-save-requests";
 import { VTTScene3D } from "@/components/vtt/vtt-scene-3d";
 import { VTTSceneBar } from "@/components/vtt/vtt-scene-bar";
 import { VTTSheetDrawer } from "@/components/vtt/vtt-sheet-drawer";
+import type { VTTStaffAccess } from "@/components/vtt/vtt-staff-access-dialog";
 import { VTTStudioImport } from "@/components/vtt/vtt-studio-import";
 import { VTTTemplateControls } from "@/components/vtt/vtt-template-controls";
 import {
@@ -234,16 +235,34 @@ export const Route = createFileRoute("/campaigns/$campaignId/vtt")({
 function VTTPage() {
 	const { campaignId } = useParams({ from: "/campaigns/$campaignId/vtt" });
 	const { user } = useAuth();
-	const editor = useRPGStore(
-		(s) => s.campaigns.find((c) => c.id === campaignId)?.myRole === "editor",
+	const campaign = useRPGStore((s) =>
+		s.campaigns.find((c) => c.id === campaignId),
 	);
-	const { userId } = useSecondGM(editor && user?.id ? campaignId : null);
-	const delegated = !!userId && userId === user?.id;
+	const owner = !!user?.id && campaign?.ownerId === user.id;
+	const editor = !!user?.id && !owner && campaign?.myRole === "editor";
+	const assignment = useSecondGM(owner || editor ? campaignId : null);
+	let staffAccess: VTTStaffAccess | undefined;
+	if (assignment.ready && !assignment.error) {
+		if (owner) {
+			staffAccess = {
+				role: "owner",
+				ownerId: user.id,
+				assignedId: assignment.userId,
+				refresh: assignment.refresh,
+			};
+		} else if (editor) {
+			staffAccess = {
+				role: assignment.userId === user.id ? "delegate" : "editor",
+			};
+		}
+	}
+	const delegated = staffAccess?.role === "delegate";
 	// Desmontar também fecha painéis e cancela leituras da sessão privilegiada.
 	return (
 		<VTTSession
 			key={`${campaignId}:${user?.id ?? "signed-out"}:${delegated}`}
-			secondGMId={delegated ? userId : null}
+			secondGMId={delegated ? assignment.userId : null}
+			staffAccess={staffAccess}
 		/>
 	);
 }
@@ -263,7 +282,13 @@ function readVTTView3D(key: string): VTTView3D | null {
 	return null;
 }
 
-function VTTSession({ secondGMId }: { secondGMId: string | null }) {
+function VTTSession({
+	secondGMId,
+	staffAccess,
+}: {
+	secondGMId: string | null;
+	staffAccess?: VTTStaffAccess;
+}) {
 	const boardTokenMenuId = useId();
 	const { campaignId } = useParams({ from: "/campaigns/$campaignId/vtt" });
 	const { user } = useAuth();
@@ -352,7 +377,12 @@ function VTTSession({ secondGMId }: { secondGMId: string | null }) {
 	>(null);
 	const scenes = useVTTStore((s) => s.scenes);
 	const setScenes = useVTTStore((s) => s.setScenes);
-	const activeSceneId = useVTTStore((s) => s.activeSceneId);
+	// Ao trocar de acesso, o store ainda contém a cena da sessão anterior.
+	// Aguarde a nova leitura antes de montar o tabuleiro e assinar a cena.
+	const [isLoading, setIsLoading] = useState(true);
+	const activeSceneId = useVTTStore((s) =>
+		isLoading ? null : s.activeSceneId,
+	);
 	const saveRequests = useVTTSaveRequests(activeSceneId);
 	const passageArrival = useVTTStore((s) => s.passageArrival);
 	const sheetOpenId = useVTTStore((s) => s.showCharacterSheetId);
@@ -511,7 +541,6 @@ function VTTSession({ secondGMId }: { secondGMId: string | null }) {
 		tokenMoveQueueRef.current = queue;
 		devExposeWritesBusy(queue.busyCount);
 	}
-	const [isLoading, setIsLoading] = useState(true);
 	const [loadError, setLoadError] = useState<string | null>(null);
 	const [isJournalOpen, setIsJournalOpen] = useState(false);
 
@@ -2441,6 +2470,8 @@ function VTTSession({ secondGMId }: { secondGMId: string | null }) {
 		updates: Partial<VTTToken>,
 		options?: TokenWriteOptions,
 	): Promise<boolean> => {
+		// A fila pode liberar o próximo movimento depois da troca de acesso.
+		if (!sceneSession.isLive()) return false;
 		// `quiet`: quem chamou (o painel de PV) mostra o próprio erro com
 		// “Tentar de novo”; o banner da mesa não repete nem é limpo por ele.
 		const quiet = options?.quiet === true;
@@ -2480,6 +2511,7 @@ function VTTSession({ secondGMId }: { secondGMId: string | null }) {
 				delete rest.hpCurrent;
 				delete rest.hpMax;
 				if (Object.keys(rest).length === 0) return saved;
+				if (sessionGenerationRef.current !== sessionGeneration) return false;
 				pendingUpdates = rest;
 			}
 		}
@@ -2983,6 +3015,26 @@ function VTTSession({ secondGMId }: { secondGMId: string | null }) {
 			)}
 			{/* Top Header / Scene Tabs & Presence */}
 			<VTTSceneBar
+				staffAccess={staffAccess}
+				loadingScenes={isLoading}
+				onMasterLayer={
+					role.isGM && isGM && currentActiveScene
+						? () => {
+								const table = useVTTStore.getState();
+								if (
+									!table.isGM ||
+									table.activeSceneId !== currentActiveScene.id
+								)
+									return;
+								returnToPlan();
+								table.setActiveTool("select");
+								table.setActiveLayer("gm");
+								table.setSelectedTokenIds([]);
+								table.setShowGridSettings(false);
+								table.setShowRosterDrawer(false);
+							}
+						: undefined
+				}
 				onImmerse={
 					canImmerse && !mobileSheetOpen
 						? () => {
@@ -3217,14 +3269,13 @@ function VTTSession({ secondGMId }: { secondGMId: string | null }) {
 							}}
 							className="h-11 gap-2 rounded-xl px-5 text-sm font-semibold"
 						>
-							<Sparkles className="h-4 w-4" />
 							Criar primeira cena
 						</Button>
 					)}
 				</div>
 			) : (
 				<div className="absolute inset-0 flex items-center justify-center text-muted-foreground">
-					<Sparkles className="h-8 w-8 text-primary animate-spin" />
+					<output className="text-sm">Carregando a mesa…</output>
 				</div>
 			)}
 

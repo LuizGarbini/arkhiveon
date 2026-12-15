@@ -32,11 +32,28 @@ export function VTTSecondGMSetting({
 	members,
 }: SecondGMSettingProps) {
 	const { ready, userId, error, refresh } = useSecondGM(campaign.id);
+	if (!ready || error) return null;
+	return (
+		<SecondGMControl
+			campaign={campaign}
+			members={members}
+			userId={userId}
+			refresh={refresh}
+		/>
+	);
+}
+
+export function SecondGMControl({
+	campaign,
+	members,
+	userId,
+	refresh,
+}: SecondGMSettingProps & { userId: string | null; refresh: () => void }) {
 	const editors = members.filter(
 		(member) => member.role === "editor" && member.userId !== campaign.ownerId,
 	);
 	const current = editors.find((member) => member.userId === userId);
-	if (!ready || error || !editors.length || (userId && !current)) return null;
+	if (!editors.length || (userId && !current)) return null;
 
 	return (
 		<SecondGMSelect

@@ -60,6 +60,10 @@ import type {
 	VTTSceneFolder,
 } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
+import {
+	type VTTStaffAccess,
+	VTTStaffAccessDialog,
+} from "./vtt-staff-access-dialog";
 
 function subscribeConnection(refresh: () => void) {
 	window.addEventListener("online", refresh);
@@ -71,6 +75,9 @@ function subscribeConnection(refresh: () => void) {
 }
 
 interface VTTSceneBarProps {
+	loadingScenes?: boolean;
+	staffAccess?: VTTStaffAccess;
+	onMasterLayer?: () => void;
 	campaignId: string;
 	campaignName: string;
 	onCreateScene: (sceneData: Partial<VTTScene>) => Promise<void>;
@@ -92,6 +99,9 @@ interface VTTSceneBarProps {
 }
 
 export function VTTSceneBar({
+	loadingScenes = false,
+	staffAccess,
+	onMasterLayer,
 	campaignId,
 	campaignName,
 	reconnecting,
@@ -108,6 +118,7 @@ export function VTTSceneBar({
 	onOpenJournal,
 	onImmerse,
 }: VTTSceneBarProps) {
+	const [accessOpen, setAccessOpen] = useState(false);
 	const online = useSyncExternalStore(
 		subscribeConnection,
 		() => navigator.onLine,
@@ -375,8 +386,8 @@ export function VTTSceneBar({
 				data-slot="vtt-scene-header"
 				className="absolute inset-x-0 top-0 z-30 border-b border-border/70 bg-card/95 backdrop-blur-md select-none"
 			>
-				<div className="flex h-16 items-center justify-between gap-2 px-3 sm:px-5">
-					<div className="flex min-w-0 items-center gap-3">
+				<div className="flex h-16 items-center justify-between gap-2 px-3 max-[360px]:gap-1 max-[360px]:px-1.5 sm:px-5">
+					<div className="flex min-w-0 items-center gap-3 max-[360px]:gap-1">
 						<Link
 							to="/dashboard"
 							aria-label="Voltar à campanha"
@@ -403,19 +414,42 @@ export function VTTSceneBar({
 											: "bg-muted-foreground/60",
 									)}
 								/>
-								<span className="truncate">
+								{staffAccess?.role === "delegate" &&
+									online &&
+									!reconnecting && (
+										<span className="min-w-0 truncate font-medium text-primary sm:shrink-0">
+											<span className="max-sm:sr-only">Segundo mestre</span>
+											<span aria-hidden className="sm:hidden">
+												2º mestre
+											</span>
+											<span aria-hidden className="ml-1.5 max-sm:hidden">
+												·
+											</span>
+										</span>
+									)}
+								<span
+									className={cn(
+										"truncate",
+										staffAccess?.role === "delegate" &&
+											online &&
+											!reconnecting &&
+											"max-sm:sr-only",
+									)}
+								>
 									{!online
 										? "Sem conexão"
 										: reconnecting
 											? "Reconectando…"
-											: liveScene
-												? `Jogadores veem: ${liveScene.name}`
-												: "Nenhuma cena em jogo"}
+											: loadingScenes
+												? "Conectando à cena…"
+												: liveScene
+													? `Jogadores veem: ${liveScene.name}`
+													: "Nenhuma cena em jogo"}
 								</span>
 							</output>
 						</div>
 					</div>
-					<div className="flex shrink-0 items-center gap-2">
+					<div className="flex shrink-0 items-center gap-2 max-[360px]:gap-1">
 						<div className="hidden lg:block">
 							<VTTPresenceBar onFocusPoint={onFocusPoint} />
 						</div>
@@ -441,7 +475,26 @@ export function VTTSceneBar({
 							>
 								<Ellipsis />
 							</DropdownMenuTrigger>
-							<DropdownMenuContent align="end" className="w-52">
+							<DropdownMenuContent align="end" className="w-56">
+								{staffAccess && (
+									<DropdownMenuItem
+										className="min-h-[44px] flex-col items-start gap-0.5"
+										onClick={() => setAccessOpen(true)}
+									>
+										{staffAccess.role === "owner"
+											? "Segundo mestre do VTT"
+											: "Meu acesso ao VTT"}
+										<span className="text-xs text-muted-foreground">
+											{staffAccess.role === "owner"
+												? staffAccess.assignedId
+													? "Acesso concedido"
+													: "Somente eu"
+												: staffAccess.role === "delegate"
+													? "Segundo mestre"
+													: "Co-mestre"}
+										</span>
+									</DropdownMenuItem>
+								)}
 								{isGM && onImmerse && (
 									<DropdownMenuItem
 										className="min-h-[44px] lg:hidden"
@@ -521,11 +574,11 @@ export function VTTSceneBar({
 									setFolderToDelete(folder);
 								}}
 							/>
-							{sceneBar.entries.length === 0 && (
+							{!loadingScenes && sceneBar.entries.length === 0 && (
 								<span className="truncate text-xs text-muted-foreground">
 									{canManageScenes
 										? "Sua história começa com uma cena. Crie uma pasta para a barra não crescer."
-										: "Sua história começa com uma cena"}
+										: "Aguardando o mestre publicar a cena."}
 								</span>
 							)}
 						</nav>
@@ -544,7 +597,7 @@ export function VTTSceneBar({
 							</Button>
 						)}
 					</div>
-					{isGM && (
+					{isGM && !loadingScenes && (
 						<div
 							data-scene-actions
 							className="flex shrink-0 items-center gap-2"
@@ -644,6 +697,15 @@ export function VTTSceneBar({
 				)}
 			</header>
 
+			{staffAccess && accessOpen && (
+				<VTTStaffAccessDialog
+					access={staffAccess}
+					campaignId={campaignId}
+					campaignName={campaignName}
+					onClose={() => setAccessOpen(false)}
+					onMasterLayer={onMasterLayer}
+				/>
+			)}
 			{isGM && sceneToEdit && (
 				<VTTSceneEditDialog
 					scene={sceneToEdit}

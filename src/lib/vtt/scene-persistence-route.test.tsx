@@ -29,6 +29,7 @@ const mock = vi.hoisted(() => ({
 	}[],
 	rpc: [] as { args: unknown; resolve: (v: unknown) => void }[],
 	remoteScale: 1,
+	canvas: vi.fn((_props: { scene: { id: string } }) => null),
 	studioDraft: vi.fn(),
 	sceneInserts: new Map<string, Record<string, unknown>>(),
 	studioFolders: new Map<string, Record<string, unknown>>(),
@@ -91,7 +92,7 @@ vi.mock("./studio-draft", async (importOriginal) => ({
 	saveStudioDraft: async () => {},
 	removeStudioDraft: async () => {},
 }));
-vi.mock("@/components/vtt/vtt-canvas", () => ({ VTTCanvas: () => null }));
+vi.mock("@/components/vtt/vtt-canvas", () => ({ VTTCanvas: mock.canvas }));
 vi.mock("@/components/vtt-v2/studio-table-3d", () => ({
 	default: ({
 		scene,
@@ -209,6 +210,7 @@ vi.mock("@/components/vtt/vtt-roster-drawer", () => ({
 }));
 vi.mock("@/components/vtt/vtt-scene-bar", () => ({
 	VTTSceneBar: ({
+		onMasterLayer,
 		onImmerse,
 		reconnecting,
 		onEditScene,
@@ -217,6 +219,11 @@ vi.mock("@/components/vtt/vtt-scene-bar", () => ({
 	>[0]) => (
 		<>
 			{reconnecting && <span>Reconectando…</span>}
+			{onMasterLayer && (
+				<button type="button" onClick={onMasterLayer}>
+					Abrir camada do mestre em 2D
+				</button>
+			)}
 			{onImmerse && (
 				<button type="button" onClick={onImmerse}>
 					Modo imersivo
@@ -466,6 +473,7 @@ beforeEach(() => {
 	mock.writes = [];
 	mock.rpc = [];
 	mock.remoteScale = 1;
+	mock.canvas.mockClear();
 	mock.studioDraft.mockReset();
 	mock.sceneInserts.clear();
 	mock.studioFolders.clear();
@@ -738,6 +746,60 @@ it("mantém a vista 3D ao editar fontes e abre a planta para formas de área", a
 	expect(screen.queryByText("Tabuleiro 3D de campanha")).toBeNull();
 	act(() => useVTTStore.getState().setLightDrawShape("steady"));
 	await screen.findByText("Tabuleiro 3D de campanha");
+});
+
+it("aguarda a nova sessão antes de montar o tabuleiro da mesma campanha", async () => {
+	const first = render(
+		<ToastProvider>
+			<Page />
+		</ToastProvider>,
+	);
+	await waitFor(() => expect(mock.canvas).toHaveBeenCalled());
+	const previous = useVTTStore.getState().scenes[0];
+	first.unmount();
+	useVTTStore.setState({
+		activeSceneId: "anterior",
+		scenes: [{ ...previous, id: "anterior" }],
+	});
+	mock.canvas.mockClear();
+	render(
+		<ToastProvider>
+			<Page />
+		</ToastProvider>,
+	);
+	await waitFor(() => expect(mock.canvas).toHaveBeenCalled());
+	expect(mock.canvas.mock.calls.map(([{ scene }]) => scene.id)).not.toContain(
+		"anterior",
+	);
+});
+
+it("abre a camada do mestre na planta sem levar a seleção do 3D, mesmo com a ferramenta de parede", async () => {
+	mock.mapImage = "https://example.com/map.webp";
+	render(
+		<ToastProvider>
+			<Page />
+		</ToastProvider>,
+	);
+	fireEvent.click(await screen.findByRole("button", { name: "Vista 3D" }));
+	await screen.findByText("Tabuleiro 3D de campanha");
+	act(() => {
+		const table = useVTTStore.getState();
+		table.setActiveTool("wall");
+		table.setSelectedTokenIds(["outro"]);
+		table.setShowGridSettings(true);
+	});
+	fireEvent.click(
+		screen.getByRole("button", { name: "Abrir camada do mestre em 2D" }),
+	);
+	expect(useVTTStore.getState()).toMatchObject({
+		activeLayer: "gm",
+		activeTool: "select",
+		selectedTokenIds: [],
+		showGridSettings: false,
+		showRosterDrawer: false,
+	});
+	expect(screen.queryByText("Tabuleiro 3D de campanha")).toBeNull();
+	expect(screen.getByRole("button", { name: "Vista 3D" })).toBeTruthy();
 });
 
 it("lembra a vista escolhida na campanha ao recarregar e respeita a volta à planta", async () => {
