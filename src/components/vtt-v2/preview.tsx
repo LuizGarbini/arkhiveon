@@ -553,7 +553,7 @@ export function MapStudio() {
 								? activeAsset.name
 								: "";
 	const toolInstruction = player
-		? "Toque ou use as setas para mover o token de teste."
+		? "Toque no mapa para mover o token de teste."
 		: tool.type === "entry"
 			? "Marque um piso livre onde o grupo deve começar."
 			: tool.type === "furnish"
@@ -575,7 +575,7 @@ export function MapStudio() {
 										? "Marque a nova posição do acesso no mapa."
 										: "Marque a entrada no mapa e escolha o destino."
 									: activeAsset
-										? "Posicione a peça no mapa. Use R para girar ou Esc para concluir."
+										? "Posicione a peça no mapa."
 										: "";
 	const currentTitle =
 		tool.type === "encounter"
@@ -585,6 +585,16 @@ export function MapStudio() {
 		tool.type === "encounter"
 			? "Marque uma casa de piso livre para a miniatura."
 			: toolInstruction;
+	// Atalhos de teclado ficam fora da dica em telas de toque, onde Girar 90° e
+	// Concluir aparecem como botões.
+	const keyboardTip =
+		tool.type === "encounter"
+			? ""
+			: player
+				? "Ou use as setas."
+				: activeAsset
+					? "Use R para girar ou Esc para concluir."
+					: "";
 	const saveText = {
 		idle: "Rascunho de exemplo",
 		saving: "Salvando…",
@@ -1882,7 +1892,7 @@ export function MapStudio() {
 												: guideStep === "doors"
 													? "Marque na grade o ponto que vai funcionar como entrada."
 													: guideStep === "player"
-														? "Toque na grade ou use as setas para mover o token de teste."
+														? "Toque na grade para mover o token de teste."
 														: isRegion
 															? "Marque três ou mais pontos na grade para delimitar o efeito."
 															: "Escolha um ponto na grade para instalar a arandela."
@@ -2076,7 +2086,17 @@ export function MapStudio() {
 					)}
 					<div className="studio-stage-footer">
 						<div className="studio-instructions">
-							{instruction && <p>{instruction}</p>}
+							{instruction && (
+								<p>
+									{instruction}
+									{keyboardTip && (
+										<span className="[@media(pointer:coarse)]:hidden">
+											{" "}
+											{keyboardTip}
+										</span>
+									)}
+								</p>
+							)}
 							{!instruction && (
 								<p>Selecione uma ferramenta ou toque em um item do mapa.</p>
 							)}
