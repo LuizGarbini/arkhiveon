@@ -345,6 +345,10 @@ export default function StudioTable({
 		animation?.before && animation.result.id > revealedRoll
 			? animation.before
 			: encounter;
+	// O tabuleiro só passa ao próximo turno quando a rolagem sai de cena. Antes
+	// disso, a câmera largaria o alvo no instante do impacto.
+	const boardTurn =
+		animation?.impact && animation.before ? animation.before : visibleEncounter;
 	const defeated = visibleEncounter?.actors
 		.filter(({ hp }) => hp === 0)
 		.map(({ id }) => id);
@@ -1405,18 +1409,21 @@ export default function StudioTable({
 								}
 							>
 								<StudioTable3D
-									className="max-h-[var(--studio-combat-height,35rem)]"
+									className="max-h-[var(--studio-combat-height,40rem)] lg:h-[clamp(15rem,62dvh,40rem)]"
 									key={scene.studioMapId}
 									initialFocus={arrival}
 									onReturnToPlan={() => setView("plan")}
 									showCameraControls
 									scene={sceneWithVitals}
-									turnTokenId={visibleEncounter?.turnId}
+									turnTokenId={boardTurn?.turnId}
 									focusTurn={
-										followTurns && mode === "play" && visibleEncounter?.turnId
+										followTurns && mode === "play" && boardTurn?.turnId
 											? {
-													key: `${visibleEncounter.round}:${visibleEncounter.turnId}`,
-													tokenId: visibleEncounter.turnId,
+													key: `${boardTurn.round}:${boardTurn.turnId}`,
+													tokenId: boardTurn.turnId,
+													frameIds: boardTurn.actors
+														.filter(({ hp }) => hp > 0)
+														.map(({ id }) => id),
 												}
 											: undefined
 									}
@@ -1527,6 +1534,7 @@ export default function StudioTable({
 								onTarget={chooseToken}
 								onAction={chooseAction}
 								onAdvance={nextCombatTurn}
+								onOpenDoor={flipDoor}
 								onConfirm={confirmAttack}
 								onReset={resetEncounter}
 							/>

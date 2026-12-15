@@ -20,6 +20,7 @@ const impactColors = {
 };
 const impactDurationMs = 180;
 const stripHeight = 1.02;
+const turnLabelClearance = 36;
 
 function createFeedback(group: THREE.Group) {
 	const canvas = document.createElement("canvas");
@@ -101,6 +102,7 @@ function paintFeedback(
 export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 	type VitalEntry = {
 		vitals: StudioTokenVitals;
+		enemy: boolean;
 		context: CanvasRenderingContext2D;
 		texture: THREE.CanvasTexture;
 		strip: THREE.Sprite;
@@ -136,6 +138,7 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 		group.add(strip);
 		return {
 			vitals,
+			enemy: false,
 			context,
 			texture,
 			strip,
@@ -144,7 +147,41 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 		};
 	}
 
+	function paintStrip({ context, texture, vitals: next, enemy }: VitalEntry) {
+		const ratio = THREE.MathUtils.clamp(next.current / next.max, 0, 1);
+		const temporary = THREE.MathUtils.clamp(next.temporary / next.max, 0, 1);
+		context.clearRect(0, 0, 128, 20);
+		context.beginPath();
+		context.roundRect(1, 1, 126, 18, 9);
+		context.fillStyle = "hsl(229, 24%, 9%)";
+		context.fill();
+		context.strokeStyle = "hsl(244, 21%, 59%)";
+		context.lineWidth = 2;
+		context.stroke();
+		context.save();
+		context.beginPath();
+		context.roundRect(4, 4, 120, 12, 6);
+		context.clip();
+		context.fillStyle = enemy ? "hsl(2, 82%, 63%)" : "hsl(264, 86%, 70%)";
+		context.fillRect(4, 4, ratio * 120, 12);
+		context.fillStyle = "hsl(182, 67%, 61%)";
+		context.fillRect(4, 4, temporary * 120, 4);
+		context.restore();
+		if (next.current <= 0) {
+			context.fillStyle = impactColors.damage;
+			context.fillRect(4, 5, 3, 10);
+			context.fillRect(121, 5, 3, 10);
+			context.font = "700 13px system-ui, sans-serif";
+			context.fillStyle = "hsl(0, 0%, 100%)";
+			context.textAlign = "center";
+			context.textBaseline = "middle";
+			context.fillText("0 PV", 64, 10, 68);
+		}
+		texture.needsUpdate = true;
+	}
+
 	const entries = new Map<string, VitalEntry>();
+	const enemies = new Set<string>();
 	const pulsing = new Set<string>();
 	const activeFeedback = new Set<string>();
 	const anchor = new THREE.Vector3();
@@ -178,6 +215,14 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 	}
 
 	return {
+		setEnemy(id: string, enemy: boolean) {
+			if (enemy) enemies.add(id);
+			else enemies.delete(id);
+			const entry = entries.get(id);
+			if (!entry || entry.enemy === enemy) return;
+			entry.enemy = enemy;
+			paintStrip(entry);
+		},
 		setCompact(id: string, compact: boolean) {
 			const entry = entries.get(id);
 			if (!entry) return;
@@ -214,42 +259,13 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 			const entry = previous ?? createEntry(group, next);
 			if (!entry) return;
 			entries.set(id, entry);
+			entry.enemy = enemies.has(id);
 
 			const changes = studioVitalChanges(previous?.vitals, next);
 			if (previous && !sameVitalsSource(previous.vitals, next))
 				hideFeedback(id, entry);
 			entry.vitals = next;
-			const { context, texture } = entry;
-			const ratio = THREE.MathUtils.clamp(next.current / next.max, 0, 1);
-			const temporary = THREE.MathUtils.clamp(next.temporary / next.max, 0, 1);
-			context.clearRect(0, 0, 128, 20);
-			context.beginPath();
-			context.roundRect(1, 1, 126, 18, 9);
-			context.fillStyle = "hsl(229, 24%, 9%)";
-			context.fill();
-			context.strokeStyle = "hsl(244, 21%, 59%)";
-			context.lineWidth = 2;
-			context.stroke();
-			context.save();
-			context.beginPath();
-			context.roundRect(4, 4, 120, 12, 6);
-			context.clip();
-			context.fillStyle = "hsl(264, 86%, 70%)";
-			context.fillRect(4, 4, ratio * 120, 12);
-			context.fillStyle = "hsl(182, 67%, 61%)";
-			context.fillRect(4, 4, temporary * 120, 4);
-			context.restore();
-			if (next.current <= 0) {
-				context.fillStyle = impactColors.damage;
-				context.fillRect(4, 5, 3, 10);
-				context.fillRect(121, 5, 3, 10);
-				context.font = "700 13px system-ui, sans-serif";
-				context.fillStyle = "hsl(0, 0%, 100%)";
-				context.textAlign = "center";
-				context.textBaseline = "middle";
-				context.fillText("0 PV", 64, 10, 68);
-			}
-			texture.needsUpdate = true;
+			paintStrip(entry);
 
 			if (!changes.length || canShowFeedback?.() === false) return;
 			entry.feedback ??= createFeedback(group);
@@ -313,6 +329,7 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 			attackTarget?: string,
 			actor?: THREE.Object3D,
 			target?: THREE.Object3D,
+			namedId?: string | null,
 		) {
 			if (!entries.size) return;
 			camera.updateMatrixWorld();
@@ -427,6 +444,8 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 					1,
 				);
 				sprite.getWorldPosition(anchor).project(camera);
+				// Quem age tem o nome logo acima da barra. O número fica sobre ele.
+				const nameplate = id === namedId ? turnLabelClearance : 0;
 				labels.push({
 					id,
 					sprite,
@@ -435,6 +454,7 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 					anchorBottom: ((1 - anchor.y) * height) / 2,
 					bottom:
 						((1 - anchor.y) * height) / 2 -
+						nameplate -
 						Math.max(
 							0,
 							stripHeight * up +

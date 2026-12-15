@@ -16,6 +16,8 @@ import {
 	simulateDiceInWorker,
 } from "./studio-dice-worker-client";
 
+const PARKED_DICE_PX = 56;
+const PARK_MS = 200;
 const RESULT_HOLD_MS = 2200;
 const RETURN_RESULT_HOLD_MS = 4000;
 const QUEUED_RESULT_HOLD_MS = 900;
@@ -56,6 +58,7 @@ function mountTray(
 	{ halfLength, halfWidth, portrait }: ReturnType<typeof diceViewportBounds>,
 	onSettle: () => void,
 	rolledAt?: number,
+	dock?: () => DOMRect | undefined,
 ) {
 	const renderer = new THREE.WebGLRenderer({
 		alpha: true,
@@ -254,8 +257,48 @@ function mountTray(
 			}
 		}
 		renderer.render(scene, camera);
-		if (justSettled) onSettle();
+		if (justSettled) {
+			onSettle();
+			parkBesideResult();
+		}
 		if (!settled) frame = requestAnimationFrame(render);
+	}
+	// Depois de parar, os dados saem de cima das peças e formam uma fila junto
+	// do total.
+	function parkBesideResult() {
+		const chip = dock?.();
+		if (!chip?.width || !host.clientHeight) return;
+		const pixelsPerUnit = host.clientHeight / (camera.top - camera.bottom);
+		const slot = Math.min(PARKED_DICE_PX, (chip.left - 16) / meshes.length);
+		if (slot < 12) return;
+		const size = (slot * 0.9) / (radius * 2 * pixelsPerUnit);
+		const point = new THREE.Vector3();
+		const moves = meshes.map(({ mesh }, index) => {
+			const from = mesh.position.clone();
+			point.set(
+				((chip.left - 8 - slot * (index + 0.5)) / host.clientWidth) * 2 - 1,
+				1 - ((chip.top + chip.height / 2) / host.clientHeight) * 2,
+				from.clone().project(camera).z,
+			);
+			return { mesh, from, to: point.unproject(camera).clone() };
+		});
+		const parked = performance.now();
+		function step(time: number) {
+			const progress = THREE.MathUtils.smoothstep(
+				(time - parked) / PARK_MS,
+				0,
+				1,
+			);
+			for (const { mesh, from, to } of moves) {
+				mesh.position.lerpVectors(from, to, progress);
+				mesh.scale.setScalar(
+					THREE.MathUtils.lerp(1, Math.min(1, size), progress),
+				);
+			}
+			renderer.render(scene, camera);
+			if (progress < 1) frame = requestAnimationFrame(step);
+		}
+		frame = requestAnimationFrame(step);
 	}
 	function resize() {
 		if (!host.clientWidth || !host.clientHeight) return;
@@ -332,6 +375,7 @@ export default function StudioDiceTray({
 	rolledAt?: number;
 }) {
 	const host = useRef<HTMLDivElement>(null);
+	const result = useRef<HTMLOutputElement>(null);
 	const showResult = useRef<(() => void) | null>(null);
 	const resultAt = useRef(0);
 	const [animated, setAnimated] = useState(false);
@@ -396,6 +440,9 @@ export default function StudioDiceTray({
 							bounds,
 							finish,
 							rolledAt,
+							viewportControls
+								? undefined
+								: () => result.current?.getBoundingClientRect(),
 						);
 						setAnimated(true);
 						setPhase("rolling");
@@ -417,7 +464,15 @@ export default function StudioDiceTray({
 			motion?.removeEventListener?.("change", reduceMotion);
 			tray?.dispose();
 		};
-	}, [dice, seed, onSettle, resultOnly, rolledAt, workerCache]);
+	}, [
+		dice,
+		seed,
+		onSettle,
+		resultOnly,
+		rolledAt,
+		viewportControls,
+		workerCache,
+	]);
 
 	const hasWaiting = waiting > 0;
 	const canReview = Boolean(onReviewDamage);
@@ -468,6 +523,7 @@ export default function StudioDiceTray({
 					</span>
 				)}
 				<output
+					ref={result}
 					aria-live="polite"
 					className="min-w-0 max-w-full rounded-xl border border-border/70 bg-card/95 px-3 py-2 text-center text-sm font-semibold tabular-nums text-foreground shadow-lg backdrop-blur-md"
 				>

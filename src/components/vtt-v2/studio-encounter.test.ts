@@ -555,3 +555,53 @@ it("propõe a menor caminhada legal sem gastar o movimento nem abrir portas", ()
 	expect(encounterAttackApproach(state, scene, "bolt", "warden")).toBeNull();
 	expect(scene.walls[0].isOpen).toBeFalsy();
 });
+
+it("aponta a porta fechada antes do alcance e não atravessa a porta aberta", () => {
+	const scene = board();
+	scene.tokens[1].point = { x: 640, y: 200 };
+	const gate = tableWall("gate", "door", { x: 320, y: 0 }, { x: 320, y: 640 });
+	scene.walls = [
+		tableWall("far", "door", { x: 480, y: 0 }, { x: 480, y: 640 }),
+		gate,
+	];
+	const encounter = createEncounter({ hero: "scout", enemies: ["warden"] });
+	const aim = () =>
+		previewEncounterAction(
+			encounter,
+			scene,
+			"bolt",
+			{ x: 640, y: 200 },
+			"warden",
+		);
+	expect(aim()).toMatchObject({ valid: false, doorId: "gate" });
+	scene.walls = scene.walls.map((wall) => ({ ...wall, isOpen: true }));
+	expect(aim().doorId).toBeUndefined();
+	expect(aim().reason).toBe("Alvo fora do alcance.");
+});
+
+it("registra o PV antes e depois e desconta o dano uma única vez", () => {
+	const encounter = createEncounter({ hero: "scout", enemies: ["warden"] });
+	const before = encounter.actors[1].hp;
+	const { state, result } = resolveEncounterAction(
+		encounter,
+		board(),
+		"bolt",
+		{ x: 240, y: 200 },
+		"warden",
+		dice(8),
+	);
+	const amount = result?.damage[0].amount ?? 0;
+	expect(amount).toBeGreaterThan(0);
+	expect(result?.hp.warden).toEqual({ from: before, to: before - amount });
+	expect(state.actors[1].hp).toBe(before - amount);
+	const again = resolveEncounterAction(
+		state,
+		board(),
+		"bolt",
+		{ x: 240, y: 200 },
+		"warden",
+		dice(8),
+	);
+	expect(again.result).toBeNull();
+	expect(again.state.actors[1].hp).toBe(before - amount);
+});

@@ -508,7 +508,10 @@ it("mira pelo painel e deixa explícito quando a explosão atinge a própria Bat
 	fireEvent.click(
 		within(enemies).getByRole("button", { name: "Guardião da cripta" }),
 	);
-	expect(screen.getByText("Alvo fora do alcance.")).toBeTruthy();
+	expect(
+		screen.getByText("Uma passagem fechada separa você do alvo."),
+	).toBeTruthy();
+	expect(screen.getByRole("button", { name: "Abrir portão" })).toBeTruthy();
 	expect(
 		(
 			screen.getByRole("button", {

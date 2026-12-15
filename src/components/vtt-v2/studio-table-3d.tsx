@@ -112,6 +112,7 @@ import { mountStudioTorchFire } from "./studio-torch-fire";
 import { mountStudioTurnLabel } from "./studio-turn-label";
 import {
 	createStudioWallCutaway,
+	studioActorTargets,
 	studioCutawayTargets,
 	studioDuelTargets,
 } from "./studio-wall-cutaway";
@@ -168,7 +169,11 @@ type BoardState = {
 	showAttackResult?: boolean;
 	areaTargetIds?: ReadonlySet<string>;
 	areaImpact?: (AreaImpact & { startedAt: number }) | null;
-	focusTurn?: { key: string; tokenId: string };
+	/**
+	 * `frameIds` abre o encontro com todos os combatentes à vista. Nos turnos
+	 * seguintes, a câmera só anda se quem age estiver fora do quadro.
+	 */
+	focusTurn?: { key: string; tokenId: string; frameIds?: readonly string[] };
 	focusHistory?: { id: string; from: WallPoint; to: WallPoint };
 	className?: string;
 	cameraRef?: RefObject<StudioCameraControls | null>;
@@ -1018,6 +1023,7 @@ function mountBoard(
 				current.attackFeedback?.targetId,
 				actorId ? tokens.get(actorId) : undefined,
 				duel ? tokens.get(duel.targetId) : undefined,
+				current.turnTokenId,
 			);
 			turnLabel?.paint(
 				(camera.top - camera.bottom) /
@@ -1049,13 +1055,24 @@ function mountBoard(
 					),
 				);
 		if (inspectedRegion && !lowWalls) targets.push(inspectedRegion);
-		const shot = actionCamera.feedback;
-		const source = shot && tokens.get(shot.attackerId);
-		const destination = shot && tokens.get(shot.targetId);
+		// Quem age, quem será atingido e o trajeto entre os dois ficam à vista
+		// da mira até o fim do impacto, mesmo sem a câmera de ação.
+		const inView = (id?: string | null) => {
+			const actor = id ? tokens.get(id) : undefined;
+			return actor?.visible && !turnPointCovered(actor.position)
+				? actor
+				: undefined;
+		};
+		const shot = current?.attackFeedback ?? current?.attackAim;
+		const source = inView(shot?.attackerId);
+		const destination = inView(shot?.targetId);
 		const duel =
-			shot && source && destination && canShowAttack(shot, source, destination)
+			source && destination
 				? studioDuelTargets(source, destination, towardCamera)
 				: undefined;
+		const acting = inView(current?.turnTokenId);
+		if (acting && !lowWalls)
+			targets.push(...studioActorTargets(acting, towardCamera));
 		cutaway.aim(towardCamera, targets, lowWalls, duel);
 		roofs?.aim(
 			current?.showRoofs !== false && !lowWalls,
@@ -1864,10 +1881,9 @@ function mountBoard(
 						(typeof state.selected === "string"
 							? token.id === state.selected
 							: state.selected.includes(token.id));
-					miniatures.setEnemy(
-						miniature,
-						state.enemyIds?.has(token.id) ?? false,
-					);
+					const enemy = state.enemyIds?.has(token.id) ?? false;
+					miniatures.setEnemy(miniature, enemy);
+					vitals.setEnemy(token.id, enemy);
 					miniature.turn.visible = !defeated && token.id === state.turnTokenId;
 					miniature.target.visible =
 						!defeated && token.id === state.attackAim?.targetId;
@@ -2018,7 +2034,12 @@ function mountBoard(
 			);
 			if (nextToken && !openingCovered(nextToken.point)) {
 				pendingTurnFocus = false;
-				if (cameraAvailable && !actionFramed) focusPoint(nextToken.point);
+				if (cameraAvailable && !actionFramed) {
+					const { frameIds, tokenId } = nextFocus;
+					if (frameIds && !previousFocus) frameCombatants(frameIds);
+					else if (!frameIds || !comfortablyInView(tokenId))
+						focusPoint(nextToken.point);
+				}
 			}
 		}
 
@@ -2117,6 +2138,9 @@ function mountBoard(
 			aimChanged ||
 			fogChanged ||
 			tacticalChanged ||
+			state.turnTokenId !== previous?.turnTokenId ||
+			state.attackAim?.attackerId !== previous?.attackAim?.attackerId ||
+			state.attackFeedback !== previous?.attackFeedback ||
 			state.lowWalls !== previous?.lowWalls ||
 			state.showRoofs !== previous?.showRoofs
 		)
@@ -2126,10 +2150,8 @@ function mountBoard(
 			shadowChanged ||
 			tokenAppearanceChanged ||
 			state.aimMarkers !== previous?.aimMarkers ||
-			state.attackAim?.attackerId !== previous?.attackAim?.attackerId ||
 			state.attackAim?.obstructed !== previous?.attackAim?.obstructed ||
 			state.attackAim?.previewFrom !== previous?.attackAim?.previewFrom ||
-			state.attackFeedback !== previous?.attackFeedback ||
 			discoveryPoseChanged ||
 			chestStateChanged ||
 			state.cue !== oldCue ||
@@ -2631,6 +2653,40 @@ function mountBoard(
 		// Uma dupla já legível só merece novo movimento quando a aproximação é perceptível.
 		const minimumZoom = auto && alreadyFramed ? camera.zoom * 1.18 : 0;
 		return focusFrame(frame, maxZoom, minimumZoom, auto ?? "manual");
+	}
+
+	function comfortablyInView(id: string) {
+		const actor = tokens.get(id);
+		if (!actor?.visible) return false;
+		camera.updateMatrixWorld();
+		attackLabelPoint.copy(actor.position).project(camera);
+		return (
+			Math.abs(attackLabelPoint.x) < 0.8 &&
+			attackLabelPoint.y > -0.72 &&
+			attackLabelPoint.y < 0.6
+		);
+	}
+
+	function frameCombatants(ids: readonly string[]) {
+		const frame = new THREE.Box3();
+		for (const id of ids) {
+			const actor = tokens.get(id);
+			// Uma peça sob a névoa não entra no quadro, para não se denunciar.
+			if (!actor?.visible || turnPointCovered(actor.position)) continue;
+			frame.expandByPoint(actor.position);
+			frame.expandByPoint(
+				attackLabelPoint
+					.copy(actor.position)
+					.setY(actor.position.y + actor.scale.y * 1.6),
+			);
+		}
+		if (frame.isEmpty()) return;
+		const margin = table.cell * scale;
+		frame.min.x -= margin;
+		frame.min.z -= margin;
+		frame.max.x += margin;
+		frame.max.z += margin;
+		focusFrame(frame, 3.1);
 	}
 
 	const cameraControls: StudioCameraControls = {

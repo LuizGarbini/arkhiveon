@@ -41,6 +41,8 @@ export type StudioCombatResult = {
 	targetIds: string[];
 	rolls: StudioDiceRoll[];
 	damage: { targetId: string; amount: number }[];
+	/** PV de cada alvo antes e depois desta ação. */
+	hp: Record<string, { from: number; to: number }>;
 	radius: number;
 	footprint?: AreaFootprint;
 };
@@ -58,6 +60,8 @@ export type StudioEncounter = {
 type ActionPreview = {
 	valid: boolean;
 	reason: string | null;
+	/** Passagem fechada que impede a ação. */
+	doorId?: string;
 	target: WallPoint;
 	affected: string[];
 	radius: number;
@@ -67,6 +71,8 @@ type ActionPreview = {
 type Resolution = {
 	state: StudioEncounter;
 	reason: string | null;
+	/** Passagem fechada que impede a ação. */
+	doorId?: string;
 	result: StudioCombatResult | null;
 };
 
@@ -193,6 +199,28 @@ function aimIssue(
 	} else if (!hasLineOfSight(from, target, walls)) return "blocked";
 }
 
+/** A primeira passagem fechada no caminho reto até o alvo. */
+function closedDoorBetween(
+	scene: StudioTableScene,
+	from: WallPoint,
+	target: WallPoint,
+) {
+	let nearest: { id: string; at: number } | undefined;
+	for (const wall of scene.walls) {
+		if (wall.kind !== "door" || wall.isOpen) continue;
+		const at = visionRayHit(
+			from.x,
+			from.y,
+			target.x - from.x,
+			target.y - from.y,
+			wall,
+		);
+		if (at !== null && at < 1 && (!nearest || at < nearest.at))
+			nearest = { id: wall.id, at };
+	}
+	return nearest;
+}
+
 export function encounterAimMarkers(
 	state: StudioEncounter,
 	scene: StudioTableScene,
@@ -257,6 +285,12 @@ export function previewEncounterAction(
 	if (!inBounds(scene, target)) return invalid("O alvo está fora do mapa.");
 	const walls = actionWalls(scene, action);
 	const issue = aimIssue(scene, action, from, target, walls);
+	const door = issue && closedDoorBetween(scene, from, target);
+	if (door)
+		return {
+			...invalid("Uma passagem fechada separa você do alvo."),
+			doorId: door.id,
+		};
 	if (issue === "outside") return invalid("Alvo fora do alcance.");
 	if (issue === "blocked")
 		return invalid("Uma parede ou porta fechada bloqueia o alvo.");
@@ -357,9 +391,13 @@ export function resolveEncounterAction(
 		}
 	}
 
+	const hp: StudioCombatResult["hp"] = {};
 	const actors = state.actors.map((entry) => {
 		const hit = damage.find(({ targetId }) => targetId === entry.id);
-		return hit ? { ...entry, hp: Math.max(0, entry.hp - hit.amount) } : entry;
+		if (!hit) return entry;
+		const to = Math.max(0, entry.hp - hit.amount);
+		hp[entry.id] = { from: entry.hp, to };
+		return { ...entry, hp: to };
 	});
 	const result = {
 		action,
@@ -368,6 +406,7 @@ export function resolveEncounterAction(
 		targetIds: preview.affected,
 		rolls,
 		damage,
+		hp,
 		radius: preview.radius,
 		footprint: preview.footprint,
 	};

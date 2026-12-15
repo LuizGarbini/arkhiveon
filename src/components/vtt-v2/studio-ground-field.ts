@@ -260,7 +260,14 @@ export function createStudioGroundField(
 						)
 						.replace(
 							"#include <lights_fragment_begin>",
-							enclosePointLights(THREE.ShaderChunk.lights_fragment_begin),
+							// Lá fora nenhuma luz de sala chega. Pular o cálculo inteiro
+							// paga a área extra que a rocha ocupa na tela.
+							role === "terrain"
+								? THREE.ShaderChunk.lights_fragment_begin.replace(
+										"#if ( NUM_POINT_LIGHTS > 0 ) && defined( RE_Direct )",
+										"#if 0",
+									)
+								: enclosePointLights(THREE.ShaderChunk.lights_fragment_begin),
 						)}
 				`;
 			};

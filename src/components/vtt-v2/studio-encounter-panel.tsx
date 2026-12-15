@@ -1,3 +1,4 @@
+import { DoorOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AreaEffectPicker } from "@/components/vtt/area-effect-picker";
 import type { AreaEffect, AreaFootprint } from "@/lib/vtt/area-impact";
@@ -23,6 +24,14 @@ export type StudioBoardCue = {
 	effect?: AreaEffect;
 };
 
+function HpChange({ from, to }: { from: number; to: number }) {
+	return (
+		<span className="block basis-full text-right font-semibold tabular-nums text-foreground">
+			{from} → {to} PV
+		</span>
+	);
+}
+
 export function StudioEncounterPanel({
 	encounter,
 	scene,
@@ -39,6 +48,7 @@ export function StudioEncounterPanel({
 	onAction,
 	onConfirm,
 	onAdvance,
+	onOpenDoor,
 	onReset,
 }: {
 	encounter: StudioEncounter;
@@ -56,6 +66,7 @@ export function StudioEncounterPanel({
 	onAction: (action: StudioCombatAction | null) => void;
 	onConfirm: () => void;
 	onAdvance: () => void;
+	onOpenDoor: (id: string) => void;
 	onReset: () => void;
 }) {
 	const current = encounter.actors.find(({ id }) => id === encounter.turnId);
@@ -152,9 +163,10 @@ export function StudioEncounterPanel({
 											? "Resistiu"
 											: "Falhou"}
 									</span>
-									<span className="shrink-0 text-foreground">
+									<span className="ml-auto shrink-0 text-foreground">
 										{amount} de dano
 									</span>
+									{last.hp[targetId] && <HpChange {...last.hp[targetId]} />}
 								</p>
 							);
 						})}
@@ -177,6 +189,13 @@ export function StudioEncounterPanel({
 									)
 									.join(" · ")}
 							</p>
+							{last.damage.map(
+								({ targetId, amount }) =>
+									amount > 0 &&
+									last.hp[targetId] && (
+										<HpChange key={targetId} {...last.hp[targetId]} />
+									),
+							)}
 						</div>
 					)
 				)}
@@ -275,6 +294,19 @@ export function StudioEncounterPanel({
 										</p>
 									)}
 								</div>
+							)}
+							{preview?.doorId && (
+								<Button
+									type="button"
+									size="touch"
+									variant="secondary"
+									className="w-full"
+									disabled={busy}
+									onClick={() => preview.doorId && onOpenDoor(preview.doorId)}
+								>
+									<DoorOpen />{" "}
+									{scene.theme === "tavern" ? "Abrir porta" : "Abrir portão"}
+								</Button>
 							)}
 							{approach ? (
 								<Button

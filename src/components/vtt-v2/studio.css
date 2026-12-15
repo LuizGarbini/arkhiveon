@@ -1251,7 +1251,7 @@
 
 @media (width < 40rem), (width < 64rem) and (height >= 32rem) {
 	.studio-table-session[data-encounter="true"] {
-		--studio-combat-height: min(32dvh, 22rem);
+		--studio-combat-height: min(39dvh, 24rem);
 		display: block;
 		scroll-padding-top: calc(var(--studio-combat-height) + 0.75rem);
 	}
