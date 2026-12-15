@@ -58,7 +58,6 @@ import {
 	selectOrderedCombatants,
 	useCombatStore,
 } from "@/lib/vtt/combat-store";
-import { finishPlayerTurn } from "@/lib/vtt/combat-sync";
 import { summarizeConditions } from "@/lib/vtt/conditions";
 import type { DragMove } from "@/lib/vtt/drag-broadcast";
 import { snapToGrid } from "@/lib/vtt/grid-math";
@@ -107,6 +106,7 @@ import {
 	isOpenable,
 	type WallPoint,
 } from "@/lib/vtt/walls";
+import { usePlayerTurn } from "./use-player-turn";
 import { useVTTScene3DFog } from "./use-vtt-scene-3d-fog";
 import { useVTTScene3DRuler } from "./use-vtt-scene-3d-ruler";
 import { useVTTSceneDiscoveries } from "./use-vtt-scene-discoveries";
@@ -1135,48 +1135,16 @@ export function VTTScene3D({
 			return;
 		cameraRef?.current?.focus(subject.point, subject.id, "immersive");
 	});
-	const currentTurnToken = tokens.find(({ id }) => id === turnTokenId);
-	const canFinishTurn =
-		!isGM &&
-		!isCoGM &&
-		!previewing &&
-		scene.isActive &&
-		Boolean(
-			combatId &&
-				turnId &&
-				currentTurnToken &&
-				!currentTurnToken.isHidden &&
-				currentTurnToken.layer === "token" &&
-				canControlVTTToken(currentTurnToken, userId, false, characterOwners) &&
-				(!currentTurnToken.hasIndependentSheet ||
-					(userId && currentTurnToken.controlledBy.includes(userId))),
-		);
-	const finishingTurn = useRef(false);
-	const [endingTurn, setEndingTurn] = useState(false);
-	async function endTurn() {
-		if (
-			!canFinishTurn ||
-			finishingTurn.current ||
-			!combatId ||
-			!turnId ||
-			round === null
-		)
-			return;
-		finishingTurn.current = true;
-		setEndingTurn(true);
-		try {
-			if (await finishPlayerTurn(scene.id, combatId, round, turnId)) return;
-		} catch {
-			// O estado permanece no servidor até a próxima atualização da mesa.
-		} finally {
-			finishingTurn.current = false;
-			setEndingTurn(false);
-		}
-		showToast("error", {
-			title: "Não foi possível encerrar o turno",
-			description: "Confira de quem é a vez e tente novamente.",
-		});
-	}
+	const playerTurn = usePlayerTurn({
+		enabled: !isGM && !isCoGM && !previewing && scene.isActive,
+		sceneId: scene.id,
+		combatId,
+		round,
+		turnId,
+		currentTurnToken: tokens.find(({ id }) => id === turnTokenId),
+		userId,
+		characterOwners,
+	});
 	const terrain = useMemo(
 		() => spellTerrain(scene, walls, wallsReady),
 		[scene, walls, wallsReady],
@@ -2344,14 +2312,7 @@ export function VTTScene3D({
 					disableSelection={previewing}
 					onSelect={focusBoardToken}
 					onLocate={locateBoardToken}
-					playerTurn={
-						canFinishTurn
-							? {
-									pending: endingTurn,
-									finish: () => void endTurn(),
-								}
-							: undefined
-					}
+					playerTurn={playerTurn}
 				/>
 			)}
 			<Suspense

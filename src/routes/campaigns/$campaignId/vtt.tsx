@@ -3143,7 +3143,12 @@ function VTTSession({
 							)}
 						</VTTToolbar>
 					)}
-					<VTTCombatPanel in3D={Boolean(show3D)} />
+					<VTTCombatPanel
+						in3D={Boolean(show3D)}
+						sceneActive={currentActiveScene.isActive && !previewPlayer}
+						userId={user?.id}
+						characterOwners={characterOwners}
+					/>
 					<VTTFeedPanel previewPlayer={previewPlayer} />
 					<VTTLiveDice
 						in3D={Boolean(show3D)}

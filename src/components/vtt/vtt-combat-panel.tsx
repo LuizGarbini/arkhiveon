@@ -39,9 +39,11 @@ import {
 	useCombatStore,
 } from "@/lib/vtt/combat-store";
 import { loadCombat, subscribeCombat } from "@/lib/vtt/combat-sync";
+import type { VTTCharacterOwner } from "@/lib/vtt/permissions";
 import type { VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { InitiativePortrait } from "./initiative-portrait";
+import { usePlayerTurn } from "./use-player-turn";
 import { VTTFollowTurnsButton } from "./vtt-follow-turns-button";
 
 function InitiativeField({
@@ -109,7 +111,18 @@ function InitiativeField({
 	);
 }
 
-function CombatPanelContent({ in3D }: { in3D: boolean }) {
+type CombatPanelProps = {
+	in3D?: boolean;
+	sceneActive?: boolean;
+	userId?: string;
+	characterOwners?: readonly VTTCharacterOwner[];
+};
+function CombatPanelContent({
+	in3D,
+	sceneActive,
+	userId,
+	characterOwners = [],
+}: CombatPanelProps) {
 	const status = useCombatStore((s) => s.status);
 	const busy = useCombatStore((s) => s.busy);
 	const round = useCombatStore((s) => s.round);
@@ -156,6 +169,21 @@ function CombatPanelContent({ in3D }: { in3D: boolean }) {
 		: turnView.kind === "turn"
 			? turnView.combatantId
 			: null;
+	const isCoGM = useVTTStore((s) => s.isCoGM);
+	const combatId = useCombatStore((s) =>
+		s.sceneId === sceneId ? s.combatId : null,
+	);
+	const playerTurn = usePlayerTurn({
+		enabled: !!sceneActive && !in3D && !isGM && !isCoGM,
+		sceneId,
+		combatId,
+		round,
+		turnId,
+		userId,
+		characterOwners,
+		currentTurnToken:
+			turnView.kind === "turn" ? tokenById.get(turnView.tokenId) : undefined,
+	});
 	const previousSame =
 		round === null ||
 		(() => {
@@ -240,6 +268,17 @@ function CombatPanelContent({ in3D }: { in3D: boolean }) {
 					</p>
 					{!in3D && <VTTFollowTurnsButton />}
 				</div>
+			)}
+			{playerTurn && (
+				<Button
+					type="button"
+					size="touch"
+					className="shrink-0"
+					disabled={playerTurn.pending}
+					onClick={playerTurn.finish}
+				>
+					{playerTurn.pending ? "Encerrando…" : "Encerrar meu turno"}
+				</Button>
 			)}
 			{!isGM && turnView.kind === "gm-turn" && (
 				<p className="text-sm text-muted-foreground">Vez do mestre</p>
@@ -538,7 +577,7 @@ function CombatPanelContent({ in3D }: { in3D: boolean }) {
 	);
 }
 
-export function VTTCombatPanel({ in3D = false }: { in3D?: boolean }) {
+export function VTTCombatPanel(props: CombatPanelProps) {
 	const sceneId = useVTTStore((s) => s.activeSceneId);
 	const panelOpen = useCombatStore((s) => s.panelOpen);
 	const isMobile = useIsMobile();
@@ -565,7 +604,7 @@ export function VTTCombatPanel({ in3D = false }: { in3D?: boolean }) {
 				title="Combate"
 				aria-label="Combate"
 			>
-				<CombatPanelContent in3D={in3D} />
+				<CombatPanelContent {...props} />
 			</BottomSheet>
 		);
 	}
@@ -578,7 +617,7 @@ export function VTTCombatPanel({ in3D = false }: { in3D?: boolean }) {
 			<h2 className="font-display text-base font-semibold text-foreground">
 				Combate
 			</h2>
-			<CombatPanelContent in3D={in3D} />
+			<CombatPanelContent {...props} />
 		</aside>
 	);
 }
