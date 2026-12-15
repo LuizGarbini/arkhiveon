@@ -110,3 +110,23 @@ it("apoia as salas em rocha que fica abaixo do piso, fora das casas e é descart
 	field.dispose();
 	expect(scene.children).toHaveLength(0);
 });
+
+it("trata como exterior o vão cercado por um circuito sem piso", () => {
+	const outer = [
+		tableWall("on", "wall", p(1, 1), p(11, 1)),
+		tableWall("oe", "wall", p(11, 1), p(11, 9)),
+		tableWall("os", "wall", p(11, 9), p(1, 9)),
+		tableWall("ow", "wall", p(1, 9), p(1, 1)),
+	];
+	const floor = [];
+	for (let row = 1; row < 9; row++)
+		for (let col = 1; col < 11; col++)
+			if (col < 3 || col >= 9 || row < 3 || row >= 7) floor.push({ col, row });
+	const walls = [...outer, ...room];
+	const closed = buildStudioGroundGrid(walls, bounds, cell);
+	const known = buildStudioGroundGrid(walls, bounds, cell, floor);
+	if (!closed || !known) throw new Error("Grade ausente");
+	expect(read(closed, 6, 5).inside).toBe(1);
+	expect(read(known, 6, 5).inside).toBe(0);
+	expect(read(known, 2, 5).inside).toBe(1);
+});

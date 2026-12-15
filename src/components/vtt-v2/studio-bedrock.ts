@@ -26,6 +26,7 @@ export function mountStudioBedrock(
 	scene: THREE.Scene,
 	field: StudioGroundField,
 	surroundings: Surroundings,
+	exposure = 1,
 ) {
 	const { grid, unit, origin } = field;
 	const columns = Math.floor((grid.columns / grid.density) * step);
@@ -122,6 +123,7 @@ export function mountStudioBedrock(
 		flatShading: true,
 		roughness: 1,
 	});
+	material.color.setScalar(exposure);
 	field.bind(material, "terrain");
 	const rock = new THREE.Mesh(geometry, material);
 	rock.name = "studio-bedrock";
@@ -166,6 +168,7 @@ export function mountStudioBedrock(
 		flatShading: true,
 		roughness: 1,
 	});
+	debris.color.multiplyScalar(exposure);
 	field.bind(debris, "terrain");
 	const stones = new THREE.InstancedMesh(boulder, debris, rubble.length);
 	stones.name = "studio-rubble";

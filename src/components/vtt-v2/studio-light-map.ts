@@ -57,6 +57,7 @@ export function createStudioLightMap(
 	bounds: StudioLightBounds,
 	project: (p: WallPoint) => THREE.Vector3,
 	cell: number,
+	warmthGain = 1,
 ) {
 	const { width, top, bottom } = bounds;
 	const depth = bottom - top;
@@ -83,7 +84,7 @@ export function createStudioLightMap(
 		1 / extent.x,
 		1 / extent.z,
 	);
-	const pulse = new THREE.Vector2(1, 1);
+	const pulse = new THREE.Vector2(warmthGain, warmthGain);
 	const patches = new Map<
 		object,
 		{ edge: WallPoint[]; source: Source; channel: Channel; intensity: number }
@@ -155,8 +156,8 @@ export function createStudioLightMap(
 			if (patches.delete(key)) dirty = true;
 		},
 		setHeat(channel: "fire" | "hearth", heat: number) {
-			if (channel === "fire") pulse.x = 1 + heat * 0.14;
-			else pulse.y = 1 + heat * 0.21;
+			if (channel === "fire") pulse.x = warmthGain * (1 + heat * 0.14);
+			else pulse.y = warmthGain * (1 + heat * 0.21);
 		},
 		paint() {
 			if (!dirty) return;

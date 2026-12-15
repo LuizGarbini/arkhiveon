@@ -72,6 +72,7 @@ import type { StudioFog } from "./studio-fog-mask";
 import { mountStudioFurniture } from "./studio-furniture";
 import { createStudioGroundField } from "./studio-ground-field";
 import { mountStudioHearths } from "./studio-hearths";
+import { mountStudioLandmarks } from "./studio-landmark-lights";
 import { mountStudioLavaGlow } from "./studio-lava-glow";
 import { createStudioLightMap } from "./studio-light-map";
 import {
@@ -381,7 +382,12 @@ function mountBoard(
 	const carvedMasonry = table.cryptFloor?.cells.some(({ wood }) => !wood);
 	const lightMap =
 		!table.theme && table.cryptFloor?.cells.length
-			? createStudioLightMap(table, project, table.cell)
+			? createStudioLightMap(
+					table,
+					project,
+					table.cell,
+					carvedMasonry ? 1.75 : 1,
+				)
 			: undefined;
 	const wallStyle = carvedMasonry
 		? "crypt"
@@ -527,22 +533,52 @@ function mountBoard(
 	// planta gerada. Cavernas e mapas abertos já têm o próprio terreno.
 	const groundField =
 		(table.theme || table.cryptFloor?.cells.length) && !table.rockWalls
-			? createStudioGroundField(table.walls, table, project, table.cell)
+			? createStudioGroundField(
+					table.walls,
+					table,
+					project,
+					table.cell,
+					// Só o piso da cripta lista todas as casas, corredores incluídos.
+					carvedMasonry ? table.cryptFloor?.cells : undefined,
+				)
 			: undefined;
 	groundField?.bindScene(scene);
-	if (table.theme && groundField) {
+	if (groundField) {
 		// Enquadre as salas, não a margem vazia do mapa.
 		const { min, max } = groundField.enclosure;
 		bounds.min.set(min.x - 0.3, 0, min.z - 0.3);
 		bounds.max.set(max.x + 0.3, bounds.max.y, max.z + 0.3);
+		// Quintal, poço e carroça de uma planta editada também entram no quadro.
+		for (const { point } of table.furniture ?? []) {
+			const { x, z } = project(point);
+			bounds.min.set(Math.min(bounds.min.x, x), 0, Math.min(bounds.min.z, z));
+			bounds.max.set(
+				Math.max(bounds.max.x, x),
+				bounds.max.y,
+				Math.max(bounds.max.z, z),
+			);
+		}
 	}
+	const overviewOutline =
+		groundField && !table.theme
+			? [
+					...groundField.outline(1.9),
+					...(table.furniture ?? []).map(({ point }) => project(point)),
+				]
+			: undefined;
 	const bedrock = groundField
 		? mountStudioBedrock(
 				scene,
 				groundField,
 				table.theme === "tavern" || wallStyle === "timber" ? "earth" : "rock",
+				// As plantas geradas usam a penumbra da cena, mais escura que a da demonstração.
+				table.theme ? 1 : 2.4,
 			)
 		: undefined;
+	const landmarks =
+		groundField && !table.theme
+			? mountStudioLandmarks(scene, table, groundField, project, carvedMasonry)
+			: undefined;
 	lightMap?.bindScene(scene);
 	const miniatures = mountStudioTokenMiniatures(host, lightMap);
 	const appearance = new Map<string, ReturnType<typeof miniatures.create>>();
@@ -1674,6 +1710,7 @@ function mountBoard(
 			if (environment && "updateWalls" in environment)
 				environment.updateWalls(state.scene.walls);
 			hearths?.updateWalls(state.scene.walls);
+			landmarks?.updateWalls(state.scene.walls);
 			windowLight?.updateWalls(state.scene.walls);
 		}
 		if (state.ambientLight !== current?.ambientLight) {
@@ -1692,8 +1729,11 @@ function mountBoard(
 				);
 				key.color.set(night ? "hsl(221, 55%, 82%)" : "hsl(34, 78%, 83%)");
 			}
-			hemisphere.intensity = baseFill * glow * (night ? 0.78 : 1);
-			key.intensity = baseKey * glow * (night ? 0.82 : 1);
+			// Na cripta o preenchimento é baixo e neutro: a tocha desenha a sala.
+			const gloom = night && carvedMasonry ? 0.66 : 1;
+			if (night && carvedMasonry) hemisphere.color.set("hsl(222, 22%, 82%)");
+			hemisphere.intensity = baseFill * glow * (night ? 0.78 : 1) * gloom;
+			key.intensity = baseKey * glow * (night ? 0.82 : 1) * gloom;
 		}
 		if (state.moveRange !== current?.moveRange)
 			moveRange.update(state.moveRange ?? null);
@@ -2461,6 +2501,7 @@ function mountBoard(
 			arrival,
 			{ width: host.clientWidth, height: host.clientHeight },
 			campaignOverviewInsets(host),
+			overviewOutline,
 		);
 		controls.target.copy(target);
 		camera.position.copy(controls.target).add(offset);
@@ -2805,6 +2846,7 @@ function mountBoard(
 			);
 			stopMarquee();
 			environment?.dispose();
+			landmarks?.dispose();
 			cryptFloor?.dispose();
 			genericWalls.dispose();
 			furniture?.dispose();

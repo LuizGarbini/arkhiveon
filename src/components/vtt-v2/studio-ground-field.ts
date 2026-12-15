@@ -20,11 +20,14 @@ export type StudioGroundGrid = {
 /**
  * Lê o recinto direto das paredes da cena. Uma enchente parte da borda do mapa
  * e para nas paredes, portas e janelas. O que ela não alcança é interior.
+ * Corredores em circuito cercam um vão sem piso. Quando a cena informa o piso,
+ * esse vão volta a ser exterior.
  */
 export function buildStudioGroundGrid(
 	walls: readonly VTTWall[],
 	{ width, top, bottom }: StudioLightBounds,
 	cell: number,
+	floor?: readonly { col: number; row: number }[],
 ): StudioGroundGrid | undefined {
 	const depth = bottom - top;
 	if (!(width > 0 && depth > 0 && cell > 0)) return;
@@ -86,6 +89,35 @@ export function buildStudioGroundGrid(
 		visit(col + 1, row);
 		visit(col, row - 1);
 		visit(col, row + 1);
+	}
+	if (floor?.length) {
+		const paved = new Set(floor.map(({ col, row }) => `${col},${row}`));
+		const seen = new Uint8Array(inside.length);
+		for (let start = 0; start < inside.length; start++) {
+			if (!inside[start] || barrier[start] || seen[start]) continue;
+			const pocket = [start];
+			seen[start] = 1;
+			let hasFloor = false;
+			for (const index of pocket) {
+				const col = index % columns;
+				const row = Math.floor(index / columns);
+				hasFloor ||= paved.has(
+					`${Math.floor((col + 0.5) / density)},${Math.floor((row + 0.5) / density)}`,
+				);
+				for (const next of [
+					col > 0 ? index - 1 : -1,
+					col < columns - 1 ? index + 1 : -1,
+					index - columns,
+					index + columns,
+				]) {
+					if (next < 0 || next >= inside.length) continue;
+					if (!inside[next] || barrier[next] || seen[next]) continue;
+					seen[next] = 1;
+					pocket.push(next);
+				}
+			}
+			if (!hasFloor) for (const index of pocket) inside[index] = 0;
+		}
 	}
 	return {
 		columns,
@@ -177,8 +209,9 @@ export function createStudioGroundField(
 	bounds: StudioLightBounds,
 	project: (point: WallPoint) => THREE.Vector3,
 	cell: number,
+	floor?: readonly { col: number; row: number }[],
 ) {
-	const grid = buildStudioGroundGrid(walls, bounds, cell);
+	const grid = buildStudioGroundGrid(walls, bounds, cell, floor);
 	if (!grid?.enclosed) return;
 	const { columns, rows, distance, inside } = grid;
 	const pixels = new Uint8Array(columns * rows * 4);
@@ -233,6 +266,25 @@ export function createStudioGroundField(
 		origin,
 		/** Retângulo do mundo que contém todas as salas fechadas. */
 		enclosure: new THREE.Box3(world(left, near), world(right, far)),
+		/** Pontos de piso e de topo de parede que cercam as salas. */
+		outline(wallHeight: number) {
+			const points: THREE.Vector3[] = [];
+			const stride = Math.max(1, Math.round(grid.density));
+			for (let row = 0; row < rows; row += stride)
+				for (let col = 0; col < columns; col += stride) {
+					if (!inside[row * columns + col]) continue;
+					for (const [dx, dz] of [
+						[0, 0],
+						[stride, 0],
+						[0, stride],
+						[stride, stride],
+					]) {
+						const point = world(col + dx, row + dz);
+						points.push(point, point.clone().setY(wallHeight * unit));
+					}
+				}
+			return points;
+		},
 		bind(material: THREE.MeshStandardMaterial, role: FieldRole) {
 			if (materials.has(material)) return;
 			materials.add(material);

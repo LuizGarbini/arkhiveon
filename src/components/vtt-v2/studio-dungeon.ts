@@ -151,6 +151,7 @@ export function createDungeonDraft(
 		closedPassages,
 		destinationCell,
 	);
+	if (theme === "crypt") map.props.push(surfaceStair(map, rooms[0]));
 	return furnishDungeon(map, rooms, goal, seed, theme, {
 		withEncounter,
 		decorVariation,
@@ -170,6 +171,49 @@ function cryptStair(
 		point: { x: landing.x, y: landing.y - 1.55 / map.height },
 		size: 2.05,
 		angle,
+		layer: "objects",
+		audience: "everyone",
+		visible: true,
+	};
+}
+
+/**
+ * A escada da superfície encosta numa parede sem porta da sala de entrada. Se os
+ * quatro lados tiverem porta, ela ocupa um canto fora do eixo das passagens.
+ */
+function surfaceStair(
+	map: StudioMap,
+	{ center, left, right, top, bottom }: Room,
+): MapProp {
+	const size = 1.9;
+	const inset = size / 2;
+	const x = center.col + 0.5;
+	const y = center.row + 0.5;
+	const sides = [
+		{ door: [center.col, top - 1], point: [x, top + inset], angle: 0 },
+		{ door: [left - 1, center.row], point: [left + inset, y], angle: 270 },
+		{
+			door: [right + 1, center.row],
+			point: [right + 1 - inset, y],
+			angle: 90,
+		},
+		{
+			door: [center.col, bottom + 1],
+			point: [x, bottom + 1 - inset],
+			angle: 180,
+		},
+	];
+	const free = sides.find(
+		({ door: [col, row] }) => map.tiles[`${col},${row}`] !== "door",
+	);
+	const [stairX, stairY] = free?.point ?? [left + inset, top + inset];
+	return {
+		id: "crypt-surface-stair",
+		name: "Escada para a superfície",
+		asset: "stone-stair",
+		point: { x: stairX / map.width, y: stairY / map.height },
+		size,
+		angle: free?.angle ?? 0,
 		layer: "objects",
 		audience: "everyone",
 		visible: true,
@@ -226,7 +270,7 @@ export function createCryptLevels(
 		...upper.map,
 		id: upperId,
 		locationGroup: upperId,
-		props: [upperStair],
+		props: [upperStair, surfaceStair(upper.map, upper.rooms[0])],
 		doors: [
 			attachStudioPassage(
 				upper.map,

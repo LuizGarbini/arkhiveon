@@ -41,6 +41,32 @@ export function studioArrivalTarget(
 	return center.clone().addScaledVector(shift, Math.min(0.55, 0.12 / extent));
 }
 
+/** Centraliza `center` no contorno e devolve a meia altura que o contém. */
+function fitOutline(
+	outline: readonly Vector3[],
+	center: Vector3,
+	offset: Vector3,
+	aspect: number,
+) {
+	const right = new Vector3(offset.z, 0, -offset.x).normalize();
+	const up = offset.clone().cross(right).normalize();
+	let left = Infinity;
+	let far = -Infinity;
+	let low = Infinity;
+	let high = -Infinity;
+	for (const point of outline) {
+		const x = point.dot(right);
+		const y = point.dot(up);
+		left = Math.min(left, x);
+		far = Math.max(far, x);
+		low = Math.min(low, y);
+		high = Math.max(high, y);
+	}
+	center.addScaledVector(right, (left + far) / 2 - center.dot(right));
+	center.addScaledVector(up, (low + high) / 2 - center.dot(up));
+	return Math.max(2, (far - left) / 2 / aspect, (high - low) / 2);
+}
+
 // A janela útil fica entre os controles. Na câmera ortográfica, um pixel
 // ocupa a mesma distância no mapa em qualquer profundidade.
 export function studioOverviewPose(
@@ -49,6 +75,7 @@ export function studioOverviewPose(
 	arrival: Vector3 | undefined,
 	screen: { width: number; height: number },
 	insets?: { left: number; right: number; top: number; bottom: number },
+	outline?: readonly Vector3[],
 ) {
 	const frame = arrival ? bounds.clone().expandByPoint(arrival) : bounds;
 	const center = frame.getCenter(new Vector3());
@@ -56,13 +83,13 @@ export function studioOverviewPose(
 	const height = screen.height - (insets ? insets.top + insets.bottom : 0);
 	const aspect = width / height;
 	// Sem entrada para destacar, a folga já está nos recuos dos controles.
-	const h = studioOverviewHeight(
-		frame,
-		center,
-		offset,
-		aspect,
-		insets && !arrival ? 0.98 : 0.87,
-	);
+	const fill = insets && !arrival ? 0.98 : 0.87;
+	// Uma planta em L deixa cantos vazios no retângulo do mapa. O contorno das
+	// salas aproxima a câmera até onde há algo para ver.
+	const h =
+		outline?.length && !arrival
+			? fitOutline(outline, center, offset, aspect) / fill
+			: studioOverviewHeight(frame, center, offset, aspect, fill);
 	const target = arrival
 		? studioArrivalTarget(center, arrival, offset, aspect, h)
 		: center;
