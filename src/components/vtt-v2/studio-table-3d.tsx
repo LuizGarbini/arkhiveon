@@ -2738,6 +2738,8 @@ function mountBoard(
 	}
 
 	function comfortablyInView(id: string) {
+		// Em plena viagem, o quadro de agora não diz onde a câmera vai parar.
+		if (cameraPan.active) return false;
 		const actor = tokens.get(id);
 		if (!actor?.visible) return false;
 		camera.updateMatrixWorld();

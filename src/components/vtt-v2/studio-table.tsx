@@ -55,6 +55,7 @@ import {
 import { StudioDiscoveryDialog } from "./studio-discovery-dialog";
 import {
 	advanceEncounter,
+	canTakeSecondWind,
 	createEncounter,
 	ENCOUNTER_ACTIONS,
 	encounterAimMarkers,
@@ -65,9 +66,11 @@ import {
 	previewEncounterAction,
 	resolveEncounterAction,
 	runEnemyTurn,
+	SECOND_WIND,
 	type StudioCombatAction,
 	type StudioCombatResult,
 	type StudioEncounter,
+	takeSecondWind,
 } from "./studio-encounter";
 import {
 	type StudioBoardCue,
@@ -1182,6 +1185,19 @@ export default function StudioTable({
 		if (resolved.result) presentImpact(resolved.result);
 	}
 
+	function catchBreath() {
+		if (animation || !encounter || !canTakeSecondWind(encounter)) return;
+		const result = rollStudioDice(SECOND_WIND);
+		chooseAction(null);
+		showRoll(result, {
+			label: "Batedora · Retomar fôlego",
+			afterReveal: () =>
+				setEncounter(
+					(current) => current && takeSecondWind(current, result.total),
+				),
+		});
+	}
+
 	function nextCombatTurn() {
 		if (animation || !encounter) return;
 		const current = encounter.actors.find(({ id }) => id === encounter.turnId);
@@ -1803,6 +1819,9 @@ export default function StudioTable({
 								onConfirm={confirmAttack}
 								onReset={resetEncounter}
 								onLeave={leaveEncounter}
+								onRest={
+									canTakeSecondWind(visibleEncounter) ? catchBreath : undefined
+								}
 								doorCost={(id) => doorAccess(id)?.cost}
 							/>
 						) : (

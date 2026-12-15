@@ -1,4 +1,4 @@
-import { DoorOpen, Ellipsis } from "lucide-react";
+import { DoorOpen, Ellipsis, HeartPulse } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
 	DropdownMenu,
@@ -15,6 +15,7 @@ import {
 	ENCOUNTER_SPEED,
 	type encounterAimMarkers,
 	type previewEncounterAction,
+	SECOND_WIND,
 	type StudioCombatAction,
 	type StudioEncounter,
 } from "./studio-encounter";
@@ -57,6 +58,7 @@ export function StudioEncounterPanel({
 	onOpenDoor,
 	onReset,
 	onLeave,
+	onRest,
 	doorCost,
 	unseen,
 }: {
@@ -78,6 +80,8 @@ export function StudioEncounterPanel({
 	onOpenDoor: (id: string) => void;
 	onReset: () => void;
 	onLeave: () => void;
+	/** Presente só quando a cura do encontro ainda pode ser usada. */
+	onRest?: () => void;
 	/** Peças que o grupo não vê agora. O painel não as nomeia nem mostra PV. */
 	unseen: ReadonlySet<string>;
 	/** Casas até a porta. Sem valor, ela não é alcançada neste turno. */
@@ -215,6 +219,24 @@ export function StudioEncounterPanel({
 							{ENCOUNTER_ACTIONS[id].label}
 						</Button>
 					))}
+					{onRest && (
+						<Button
+							type="button"
+							variant="ghost"
+							size="touch"
+							className="basis-full justify-between"
+							aria-description="Cura uma vez por encontro, sem gastar a ação"
+							disabled={busy}
+							onClick={onRest}
+						>
+							<span className="flex items-center gap-2">
+								<HeartPulse /> Retomar fôlego
+							</span>
+							<span className="text-xs font-normal tabular-nums text-muted-foreground">
+								+{SECOND_WIND.replace("+", " + ")} PV
+							</span>
+						</Button>
+					)}
 					{action && (
 						<div className="min-w-0 basis-full space-y-2">
 							<p className="text-xs tabular-nums text-foreground">

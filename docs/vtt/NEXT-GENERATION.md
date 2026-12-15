@@ -37,11 +37,28 @@ salvo dos mapas não mudaram.
 - Visão de jogador do editor para nas paredes e portas fechadas.
 - No celular, mapa, iniciativa e ações cabem na tela durante o turno.
 
+**Ciclo 4: visão do grupo**
+
+- O botão "Visão do grupo" mostra só o que a Batedora vê (12 casas, recortado
+  por paredes e portas) e deixa na penumbra o que ela já viu, no 3D e na planta.
+- Inimigo fora de vista some do mapa, da lista de alvos e da iniciativa.
+- A câmera reenquadra quando alguém entra em vista.
+- Borda da névoa suave e contornos com antialiasing, também na campanha. A
+  transição só escurece o lado visível.
+
+**Ciclo 5: cura na mesa de teste**
+
+- "Retomar fôlego" cura 1d10 + 3 uma vez por encontro, sem gastar a ação.
+- A câmera não fica mais no inimigo quando o turno seguinte começa durante a
+  viagem dela.
+
 ## Objetivos pendentes
 
-- Névoa e exploração na mesa de teste: o mapa inteiro aparece desde o início.
-- Cura, condições e dano de armadilha na mesa de teste. A campanha já tem cura
-  e condições.
+- Condições e dano de armadilha na mesa de teste. A campanha já tem condições.
+- A etiqueta de nome pode ser cortada pela névoa quando fica à frente de uma
+  área escondida.
+- A explosão arcana em "Visão do grupo" pode atingir quem está fora de vista. O
+  painel diz "Inimigo oculto", mas revela que há alguém ali.
 - Rearrumação de salas em templo, gruta e forja, cuja mobília não usa os ids
   `furnished-…`.
 - Piso de gruta menos parecido com calçamento.
@@ -74,7 +91,7 @@ salvo dos mapas não mudaram.
 ## Métricas de performance
 
 Mediana de quatro rodadas alternadas, M3 Pro, Chromium sem janela, semente 37.
-Base: `a106d411`. Novo: `3d2fecd1`. Os ciclos 2 e 3 não mudaram o que é
+Base: `a106d411`. Novo: `3d2fecd1`. Os ciclos 2, 3 e 5 não mudaram o que é
 desenhado por quadro.
 
 | Cena | Tela | p95 antes (ms) | p95 depois (ms) | Chamadas |
@@ -86,13 +103,17 @@ desenhado por quadro.
 | Templo | desktop | 4,60 | 5,00 | 116 → 105 |
 | Templo | 390 px | 4,05 | 4,20 | 116 → 105 |
 
+Visão do grupo na Cripta de Salmoura, no mesmo computador: p50 de 4,3 para 6,0 ms
+no desktop e de 2,9 para 4,7 ms em 390 px; p95 de 6,5 para 9,2 ms e de 5,2 para
+7,1 ms. A suavização da borda não mudou o tempo além da variação entre rodadas.
+
 O limite para 60 FPS é 16,7 ms. Os números são de um computador rápido e não
 provam o desempenho em celular intermediário. Memória não foi medida.
 
 ## Próximas tarefas priorizadas
 
-1. Névoa de exploração na mesa de teste, com a visão da personagem.
-2. Cura, condições e armadilha que desconta PV.
+1. Condições e armadilha que desconta PV.
+2. Etiquetas desenhadas por cima da névoa.
 3. Rearrumação em templo, gruta e forja.
 4. Piso próprio de gruta.
 5. Atualizar ou aposentar `scripts/test-vtt.cjs`.

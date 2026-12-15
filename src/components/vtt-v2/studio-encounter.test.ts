@@ -5,6 +5,7 @@ import {
 } from "@/lib/vtt/studio-furniture-obstacles";
 import {
 	advanceEncounter,
+	canTakeSecondWind,
 	createEncounter,
 	encounterAimMarkers,
 	encounterAttackApproach,
@@ -13,6 +14,7 @@ import {
 	previewEncounterAction,
 	resolveEncounterAction,
 	runEnemyTurn,
+	takeSecondWind,
 } from "./studio-encounter";
 import {
 	rollStudioDice,
@@ -604,4 +606,21 @@ it("registra o PV antes e depois e desconta o dano uma única vez", () => {
 	);
 	expect(again.result).toBeNull();
 	expect(again.state.actors[1].hp).toBe(before - amount);
+});
+
+it("retomar fôlego cura uma vez por encontro, sem passar do máximo nem gastar a ação", () => {
+	const start = createEncounter();
+	expect(canTakeSecondWind(start)).toBe(false);
+	const hurt = {
+		...start,
+		actors: start.actors.map((actor) =>
+			actor.id === "scout" ? { ...actor, hp: 25 } : actor,
+		),
+	};
+	const healed = takeSecondWind(hurt, 13);
+	expect(healed.actors[0].hp).toBe(30);
+	expect(healed.actionUsed).toBe(false);
+	const again = { ...healed, actors: hurt.actors };
+	expect(takeSecondWind(again, 13)).toBe(again);
+	expect(canTakeSecondWind(advanceEncounter(hurt))).toBe(false);
 });

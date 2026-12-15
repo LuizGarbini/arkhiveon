@@ -56,6 +56,8 @@ export type StudioEncounter = {
 	moved: number;
 	outcome: "active" | "victory" | "defeat";
 	lastAction: StudioCombatResult | null;
+	/** Quem já retomou o fôlego neste encontro. */
+	rested?: readonly string[];
 };
 
 type ActionPreview = {
@@ -427,6 +429,36 @@ export function resolveEncounterAction(
 		},
 		reason: null,
 		result,
+	};
+}
+
+/** Cura de uma vez por encontro, na própria vez, sem gastar a ação. */
+export const SECOND_WIND = "1d10+3";
+
+export function canTakeSecondWind(state: StudioEncounter) {
+	const actor = currentActor(state);
+	return (
+		state.outcome === "active" &&
+		actor?.side === "party" &&
+		actor.hp < actor.maxHp &&
+		!state.rested?.includes(actor.id)
+	);
+}
+
+export function takeSecondWind(
+	state: StudioEncounter,
+	amount: number,
+): StudioEncounter {
+	const actor = currentActor(state);
+	if (!actor || !canTakeSecondWind(state)) return state;
+	return {
+		...state,
+		rested: [...(state.rested ?? []), actor.id],
+		actors: state.actors.map((entry) =>
+			entry.id === actor.id
+				? { ...entry, hp: Math.min(entry.maxHp, entry.hp + amount) }
+				: entry,
+		),
 	};
 }
 
