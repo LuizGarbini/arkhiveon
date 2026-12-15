@@ -122,7 +122,11 @@ describe("resposta visual dos PV", () => {
 		if (!(nearbyLabel instanceof Sprite)) throw new Error("PV label missing");
 		const camera = new OrthographicCamera(-4, 4, 4, -4, 0.1, 20);
 		camera.position.z = 8;
-		vitals.layoutFeedback(camera);
+		const top = vitals.layoutFeedback(camera, undefined, "neighbor");
+		expect(top).toBeGreaterThanOrEqual(5);
+		expect(
+			vitals.layoutFeedback(camera, undefined, "unrelated"),
+		).toBeUndefined();
 		expect(nearbyLabel.center.y).toBeLessThan(-1);
 		neighbor.position.x = 3.5;
 		vitals.layoutFeedback(camera);

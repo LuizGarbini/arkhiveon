@@ -18,7 +18,7 @@ import {
 	Texture,
 	Vector3,
 } from "three";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useStudioGraphics } from "@/lib/vtt/studio-graphics";
 import StudioTable3D, { type StudioCameraControls } from "./studio-table-3d";
 
@@ -1783,4 +1783,192 @@ it("mantém a passada se o atacante andar durante a preparação e só produz um
 	frame(210);
 	expect(playCombat).toHaveBeenCalledExactlyOnceWith("hit");
 	expect(body.skeleton.bones[1].rotation.x).toBeCloseTo(0);
+});
+
+describe("câmera de ação", () => {
+	afterEach(() => {
+		useStudioGraphics.setState({ actionCamera: false });
+	});
+	function encounter() {
+		vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(800);
+		vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(420);
+		const clock = vi.spyOn(performance, "now").mockReturnValue(1000);
+		useStudioGraphics.setState({ actionCamera: true });
+		const cameraRef: { current: StudioCameraControls | null } = {
+			current: null,
+		};
+		const props = {
+			scene: {
+				...scene,
+				tokens: [
+					{ id: "hero", name: "Batedora", point: { x: 225, y: 170 } },
+					{ id: "guard", name: "Guardião", point: { x: 275, y: 170 } },
+					{ id: "mage", name: "Acólita", point: { x: 360, y: 80 } },
+				],
+			},
+			cue: null,
+			selected: "",
+			cameraRef,
+			focusTurn: { key: "1:hero", tokenId: "hero" },
+		};
+		const { rerender } = render(<StudioTable3D {...props} />);
+		function tick(time: number) {
+			clock.mockReturnValue(time);
+			act(() => graphics.frame?.(time));
+		}
+		tick(1250);
+		const controls = cameraRef.current;
+		const camera = graphics.camera;
+		if (!controls || !camera) throw Error("Câmera ausente");
+		const initial = {
+			position: camera.position.clone(),
+			rotation: camera.quaternion.clone(),
+			zoom: graphics.zoom,
+		};
+		const restored = () => {
+			expect(camera.position.distanceTo(initial.position)).toBeLessThan(1e-6);
+			expect(camera.quaternion.angleTo(initial.rotation)).toBeLessThan(1e-6);
+			// Com a névoa ativa o render passa por outro compositor.
+			expect(camera).toHaveProperty("zoom", expect.closeTo(initial.zoom));
+		};
+		const attackFeedback = {
+			attackerId: "hero",
+			targetId: "guard",
+			outcome: "hit" as const,
+			started: 1250,
+		};
+		return {
+			props,
+			rerender,
+			controls,
+			camera,
+			initial,
+			tick,
+			restored,
+			attackFeedback,
+		};
+	}
+	it("mantém os dois em cena até o impacto e retorna ao zoom e à órbita do usuário", () => {
+		const {
+			props,
+			rerender,
+			controls,
+			camera,
+			initial,
+			tick,
+			restored,
+			attackFeedback,
+		} = encounter();
+		rerender(<StudioTable3D {...props} attackFeedback={attackFeedback} />);
+		tick(1450);
+		expect(graphics.zoom).toBeGreaterThan(initial.zoom * 2);
+		expect(camera.quaternion.angleTo(initial.rotation)).toBeGreaterThan(0.1);
+		for (const token of props.scene.tokens.slice(0, 2))
+			expect(controls.pointOnScreen(token.point)).toBe(true);
+		tick(1540);
+		expect(playCombat).toHaveBeenCalledOnce();
+		tick(2020);
+		expect(graphics.zoom).toBeGreaterThan(initial.zoom * 2);
+		tick(2930);
+		restored();
+		expect(playCombat).toHaveBeenCalledOnce();
+	});
+	it("mostra o ataque anterior quando o próximo turno chega no mesmo quadro", () => {
+		const { props, rerender, camera, initial, tick, attackFeedback } =
+			encounter();
+		rerender(
+			<StudioTable3D
+				{...props}
+				focusTurn={{ key: "1:mage", tokenId: "mage" }}
+				attackFeedback={attackFeedback}
+			/>,
+		);
+		tick(1450);
+		expect(graphics.zoom).toBeGreaterThan(initial.zoom * 2);
+		tick(2930);
+		expect(graphics.zoom).toBeCloseTo(initial.zoom);
+		const next = new Vector3(6, 0, -4).project(camera);
+		expect(Math.hypot(next.x, next.y)).toBeLessThan(1e-6);
+	});
+	it("não leva a câmera ao próximo personagem se a névoa o esconde durante o golpe", () => {
+		const { props, rerender, tick, restored, attackFeedback } = encounter();
+		const update = {
+			...props,
+			focusTurn: { key: "1:mage", tokenId: "mage" },
+			attackFeedback,
+		};
+		rerender(<StudioTable3D {...update} />);
+		tick(1450);
+		fogCoverage.mockImplementation(({ x }) => x > 330);
+		rerender(
+			<StudioTable3D
+				{...update}
+				fog={{ paths: [], exploration: true, visible: [], remembered: [] }}
+			/>,
+		);
+		tick(2930);
+		restored();
+	});
+	it("interrompe a aproximação se a névoa cobre a outra miniatura e não repete o golpe", () => {
+		const { props, rerender, tick, restored, attackFeedback } = encounter();
+		const fog = { paths: [], exploration: true, visible: [], remembered: [] };
+		rerender(
+			<StudioTable3D {...props} fog={fog} attackFeedback={attackFeedback} />,
+		);
+		tick(1360);
+		fogCoverage.mockImplementation(({ x }) => x > 260);
+		rerender(
+			<StudioTable3D
+				{...props}
+				fog={{ ...fog }}
+				attackFeedback={attackFeedback}
+			/>,
+		);
+		// O alvo reaparece antes de o próximo quadro ser desenhado.
+		restored();
+		fogCoverage.mockReturnValue(false);
+		rerender(
+			<StudioTable3D
+				{...props}
+				fog={{ ...fog }}
+				attackFeedback={attackFeedback}
+			/>,
+		);
+		tick(1500);
+		tick(1650);
+		tick(3000);
+		restored();
+		expect(playCombat).not.toHaveBeenCalled();
+	});
+	it("preserva o zoom manual mesmo depois que termina o efeito", () => {
+		const { props, rerender, controls, camera, tick, initial, attackFeedback } =
+			encounter();
+		rerender(<StudioTable3D {...props} attackFeedback={attackFeedback} />);
+		tick(1460);
+		act(() => controls.zoomBy(0.81));
+		tick(1500);
+		const manual = camera.position.clone(),
+			zoom = graphics.zoom;
+		expect(zoom).toBeGreaterThan(initial.zoom);
+		tick(3100);
+		expect(camera.position.equals(manual)).toBe(true);
+		expect(graphics.zoom).toBe(zoom);
+	});
+	it("restaura a vista quando a aba perde visibilidade e não recomeça na volta", () => {
+		const { props, rerender, tick, restored, attackFeedback } = encounter();
+		const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+		rerender(<StudioTable3D {...props} attackFeedback={attackFeedback} />);
+		tick(1360);
+		hidden.mockReturnValue(true);
+		act(() => {
+			document.dispatchEvent(new Event("visibilitychange"));
+		});
+		hidden.mockReturnValue(false);
+		act(() => {
+			document.dispatchEvent(new Event("visibilitychange"));
+		});
+		tick(1550);
+		restored();
+		expect(playCombat).not.toHaveBeenCalled();
+	});
 });

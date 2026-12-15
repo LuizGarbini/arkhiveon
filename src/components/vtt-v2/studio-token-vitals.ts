@@ -301,6 +301,7 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 		layoutFeedback(
 			camera: THREE.OrthographicCamera,
 			covered?: (point: THREE.Vector3) => boolean,
+			attackTarget?: string,
 		) {
 			if (!entries.size) return;
 			camera.updateMatrixWorld();
@@ -322,6 +323,7 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 				strip.center.y = (strip.position.y * up - bottom) / strip.scale.y;
 			}
 			if (!activeFeedback.size) return;
+			let attackTop: number | undefined;
 			const labels = [];
 			for (const id of activeFeedback) {
 				const entry = entries.get(id);
@@ -356,6 +358,7 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 				);
 				sprite.getWorldPosition(anchor).project(camera);
 				labels.push({
+					id,
 					sprite,
 					spriteWidth,
 					x: ((1 + anchor.x) * width) / 2,
@@ -380,6 +383,7 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 				width,
 				height,
 			)) {
+				if (label.id === attackTarget) attackTop = top;
 				const {
 					sprite,
 					x,
@@ -393,6 +397,7 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 					(top - (anchorBottom - height)) / height,
 				);
 			}
+			return attackTop;
 		},
 		get animating() {
 			return pulsing.size > 0 || hits.animating || auras.animating;

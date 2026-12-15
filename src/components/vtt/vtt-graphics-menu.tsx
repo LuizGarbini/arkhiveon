@@ -1,4 +1,5 @@
 import { SlidersHorizontal } from "lucide-react";
+import { useId } from "react";
 import { Button } from "@/components/ui/button";
 import {
 	DropdownMenu,
@@ -23,6 +24,10 @@ export function VTTGraphicsMenu({
 }) {
 	const mode = useStudioGraphics((state) => state.mode);
 	const setMode = useStudioGraphics((state) => state.setMode);
+	const actionCamera = useStudioGraphics((state) => state.actionCamera);
+	const setActionCamera = useStudioGraphics((state) => state.setActionCamera);
+	const cameraLabel = useId();
+	const cameraHint = useId();
 	return (
 		<DropdownMenu>
 			<DropdownMenuTrigger
@@ -32,7 +37,11 @@ export function VTTGraphicsMenu({
 			>
 				<SlidersHorizontal />
 			</DropdownMenuTrigger>
-			<DropdownMenuContent side="top" align="end" className="w-56">
+			<DropdownMenuContent
+				side="top"
+				align="end"
+				className="w-64 max-w-(--available-width)"
+			>
 				<DropdownMenuGroup>
 					<DropdownMenuLabel>Qualidade gráfica 3D</DropdownMenuLabel>
 					<DropdownMenuRadioGroup value={mode} onValueChange={setMode}>
@@ -43,16 +52,28 @@ export function VTTGraphicsMenu({
 						))}
 					</DropdownMenuRadioGroup>
 				</DropdownMenuGroup>
+				<DropdownMenuSeparator />
+				<DropdownMenuCheckboxItem
+					checked={actionCamera}
+					onCheckedChange={setActionCamera}
+					aria-labelledby={cameraLabel}
+					aria-describedby={cameraHint}
+				>
+					<span className="flex min-w-0 flex-col gap-1 whitespace-normal">
+						<span id={cameraLabel}>Câmera de ação</span>
+						<span id={cameraHint} className="text-xs text-muted-foreground">
+							Com “Seguir turnos” ativo, a câmera se aproxima no ataque e volta
+							à vista anterior.
+						</span>
+					</span>
+				</DropdownMenuCheckboxItem>
 				{cameraPings && (
-					<>
-						<DropdownMenuSeparator />
-						<DropdownMenuCheckboxItem
-							checked={cameraPings.follow}
-							onCheckedChange={cameraPings.onChange}
-						>
-							Seguir pings do mestre
-						</DropdownMenuCheckboxItem>
-					</>
+					<DropdownMenuCheckboxItem
+						checked={cameraPings.follow}
+						onCheckedChange={cameraPings.onChange}
+					>
+						Seguir pings do mestre
+					</DropdownMenuCheckboxItem>
 				)}
 			</DropdownMenuContent>
 		</DropdownMenu>

@@ -1537,7 +1537,7 @@ it("permite enquadrar retratos e seguir turnos visíveis sem enquadrar inimigos 
 	fireEvent.click(
 		screen.getByRole("button", { name: "Enquadrar Batedora, iniciativa 18" }),
 	);
-	expect(mock.camera.focus).toHaveBeenCalledWith({ x: 120, y: 230 });
+	expect(mock.camera.focus).toHaveBeenCalledWith({ x: 120, y: 230 }, "hero");
 	const follow = screen.getByRole("button", { name: "Seguir turnos" });
 	fireEvent.click(follow);
 	expect(follow.getAttribute("aria-pressed")).toBe("true");

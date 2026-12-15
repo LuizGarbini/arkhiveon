@@ -4,6 +4,7 @@ import {
 	createStudioWallCutaway,
 	type StudioCutawayWall,
 	studioCutawayTargets,
+	studioDuelTargets,
 } from "./studio-wall-cutaway";
 
 function wall(z: number, height = 2, x = 0) {
@@ -145,4 +146,29 @@ describe("corte de paredes com a câmera em perspectiva ortográfica", () => {
 		expect(applyHeight).toHaveBeenLastCalledWith(0.22);
 		expect(cutaway.animating).toBe(false);
 	});
+});
+
+it("abre a linha de ataque pelo batente, mesmo com paredes baixas, e restaura a porta", () => {
+	const hero = new Object3D(),
+		guard = new Object3D();
+	hero.position.x = -3;
+	guard.position.x = 3;
+	const door = wall(1);
+	door.panel.kind = "door";
+	const jamb = wall(1, 2, -5.19);
+	const far = wall(-2);
+	const cutaway = createStudioWallCutaway([door.panel, jamb.panel, far.panel]);
+	const duel = studioDuelTargets(hero, guard, camera);
+	cutaway.aim(camera, [], false, duel);
+	cutaway.tick(0, true);
+	expect(door.applyHeight).toHaveBeenLastCalledWith(0.05);
+	expect(jamb.applyHeight).toHaveBeenLastCalledWith(0.05);
+	expect(far.applyHeight).not.toHaveBeenCalled();
+	cutaway.aim(camera, [], true, duel);
+	cutaway.tick(200, true);
+	expect(door.applyHeight).toHaveBeenLastCalledWith(0.05);
+	cutaway.aim(camera, [], true);
+	cutaway.tick(400, true);
+	expect(door.applyHeight).toHaveBeenLastCalledWith(1);
+	expect(jamb.applyHeight).toHaveBeenLastCalledWith(0.22);
 });

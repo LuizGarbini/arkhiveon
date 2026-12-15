@@ -28,6 +28,7 @@ import {
 } from "@/lib/vtt/studio-graphics";
 import type { LightLevel } from "@/lib/vtt/vision";
 import { doorIconCenter, isOpenable, type WallPoint } from "@/lib/vtt/walls";
+import { createStudioActionCamera } from "./studio-action-camera";
 import { mountStudioAimMarkers } from "./studio-aim-markers";
 import type { StudioAimStatus } from "./studio-aim-status";
 import { mountStudioArcaneCores } from "./studio-arcane-cores";
@@ -106,6 +107,7 @@ import { mountStudioTurnLabel } from "./studio-turn-label";
 import {
 	createStudioWallCutaway,
 	studioCutawayTargets,
+	studioDuelTargets,
 } from "./studio-wall-cutaway";
 import { mountStudioWater } from "./studio-water";
 import { mountStudioWindowLight } from "./studio-window-light";
@@ -161,6 +163,7 @@ type BoardState = {
 	onAttackViewAvailable?: (available: boolean) => void;
 	onReturnToPlan?: () => void;
 	panMode?: boolean;
+	actionCamera?: boolean;
 	cameraMode?: StudioCameraMode;
 	lowWalls?: boolean;
 	showRoofs?: boolean;
@@ -276,6 +279,7 @@ function mountBoard(
 		controls.target.copy(arrival);
 	}
 	controls.update();
+	const actionCamera = createStudioActionCamera(camera, controls.target, host);
 	const cameraPan = createStudioCameraPan(camera.position, controls.target, {
 		read: () => camera.zoom,
 		write: (zoom) => {
@@ -870,7 +874,7 @@ function mountBoard(
 		);
 	}
 
-	function paintAttackFeedback() {
+	function paintAttackFeedback(damageTop?: number) {
 		if (sharedTargetId) {
 			const marker = appearance.get(sharedTargetId)?.target;
 			if (marker)
@@ -918,8 +922,14 @@ function mountBoard(
 				sharedTargetId = feedback.targetId;
 			}
 		}
-		label.style.left = `clamp(3.5rem, ${(attackLabelPoint.x + 1) * 50}%, calc(100% - 3.5rem))`;
-		label.style.top = `clamp(2.5rem, ${(1 - attackLabelPoint.y) * 50}%, 100%)`;
+		const base = ((1 - attackLabelPoint.y) * host.clientHeight) / 2;
+		const top = damageTop === undefined ? base : Math.min(base, damageTop - 3);
+		let left = ((1 + attackLabelPoint.x) * host.clientWidth) / 2;
+		// Perto do topo não há espaço para empilhar resultado e PV.
+		if (damageTop !== undefined && damageTop < 43)
+			left += left < host.clientWidth / 2 ? 116 : -116;
+		label.style.left = `clamp(3.5rem, ${left}px, calc(100% - 3.5rem))`;
+		label.style.top = `clamp(2.5rem, ${top}px, 100%)`;
 	}
 
 	function paint() {
@@ -935,14 +945,18 @@ function mountBoard(
 					: undefined,
 			);
 			statuses.syncElevation();
-			vitals.layoutFeedback(camera, turnPointCovered);
+			const damageTop = vitals.layoutFeedback(
+				camera,
+				turnPointCovered,
+				current.attackFeedback?.targetId,
+			);
 			turnLabel?.paint(
 				(camera.top - camera.bottom) /
 					(camera.zoom * Math.max(1, host.clientHeight)),
 				turnPointCovered,
 				camera,
 			);
-			paintAttackFeedback();
+			paintAttackFeedback(damageTop);
 			if (fog) fog.render(scene);
 			else renderer.render(scene, camera);
 			pings.paint();
@@ -966,7 +980,14 @@ function mountBoard(
 					),
 				);
 		if (inspectedRegion && !lowWalls) targets.push(inspectedRegion);
-		cutaway.aim(towardCamera, targets, lowWalls);
+		const shot = actionCamera.feedback;
+		const source = shot && tokens.get(shot.attackerId);
+		const destination = shot && tokens.get(shot.targetId);
+		const duel =
+			shot && source && destination && canShowAttack(shot, source, destination)
+				? studioDuelTargets(source, destination, towardCamera)
+				: undefined;
+		cutaway.aim(towardCamera, targets, lowWalls, duel);
 		roofs?.aim(
 			current?.showRoofs !== false && !lowWalls,
 			targets,
@@ -1115,7 +1136,7 @@ function mountBoard(
 			} else adaptiveResolution.pause();
 		}
 		const moved = motion.size > 0;
-		const cameraMoved = cameraPan.tick(time);
+		const cameraMoved = actionCamera.tick(time) || cameraPan.tick(time);
 		const poseTime = reducedMotion ? Infinity : time;
 		const lidsMoved = furniture?.tick(poseTime);
 		if (miniatures.tick(poseTime) || moved || swinging.size || lidsMoved)
@@ -1217,7 +1238,7 @@ function mountBoard(
 			vitals.tick(time);
 			areaImpacts.tick(time);
 			areaBurst.tick(time);
-			if (pendingAttackImpact && !cameraPan.active) {
+			if (pendingAttackImpact && !cameraPan.active && !actionCamera.moving) {
 				const feedback = pendingAttackImpact;
 				pendingAttackImpact = undefined;
 				if (
@@ -1243,6 +1264,7 @@ function mountBoard(
 	function cadence(): StudioCadence {
 		if (reducedMotion) return "idle";
 		if (
+			actionCamera.moving ||
 			cameraPan.active ||
 			vitals.impactAnimating ||
 			areaImpacts.animating ||
@@ -1258,7 +1280,8 @@ function mountBoard(
 			motion.size
 		)
 			return "interactive";
-		return environment ||
+		return actionCamera.feedback ||
+			environment ||
 			arcaneCores ||
 			water?.visible ||
 			boats?.animating ||
@@ -1294,7 +1317,15 @@ function mountBoard(
 		ambientInterval: () => graphics.ambientInterval,
 		render: renderFrame,
 	});
+	function restoreActionCamera() {
+		if (!actionCamera.feedback) return;
+		actionCamera.stop(true);
+		cutawayNeedsAim = true;
+		renderLoop.invalidate();
+	}
+
 	function finishAttack() {
+		restoreActionCamera();
 		pendingAttackImpact = undefined;
 		stopAttackMotion();
 		flight = undefined;
@@ -1785,6 +1816,28 @@ function mountBoard(
 		const turnChanged =
 			nextFocus?.key !== previousFocus?.key ||
 			nextFocus?.tokenId !== previousFocus?.tokenId;
+		const shot = actionCamera.feedback;
+		if (shot) {
+			const source = tokens.get(shot.attackerId);
+			const destination = tokens.get(shot.targetId);
+			const follow = nextFocus && tokens.get(nextFocus.tokenId);
+			if (turnChanged || !follow?.visible || turnPointCovered(follow.position))
+				actionCamera.cancelNextFocus();
+			const hidden =
+				!source || !destination || !canShowAttack(shot, source, destination);
+			if (hidden && pendingAttackImpact === shot)
+				pendingAttackImpact = undefined;
+			if (
+				!state.actionCamera ||
+				turnChanged ||
+				nextTactical ||
+				state.panMode ||
+				state.onMeasurePointer ||
+				state.focusHistory ||
+				hidden
+			)
+				restoreActionCamera();
+		}
 		if (turnChanged) {
 			pendingTurnFocus = Boolean(nextFocus);
 			discardAttackView();
@@ -1795,6 +1848,53 @@ function mountBoard(
 			!down &&
 			measuringPointer === null &&
 			!orbiting;
+		// Na mesa de teste o resultado do inimigo e o turno seguinte podem
+		// chegar juntos. O foco do próximo turno aguarda o fim do gesto.
+		let actionFramed = false;
+		if (
+			newAttack &&
+			feedback.outcome !== "targeted" &&
+			state.actionCamera &&
+			visible &&
+			!reducedMotion &&
+			!nextTactical &&
+			!tactical &&
+			cameraAvailable &&
+			!state.onMeasurePointer &&
+			!marquee &&
+			nextFocus &&
+			(nextFocus.tokenId === feedback.attackerId ||
+				previousFocus?.tokenId === feedback.attackerId)
+		) {
+			const source = tokens.get(feedback.attackerId);
+			const destination = tokens.get(feedback.targetId);
+			const nextActor = turnChanged ? tokens.get(nextFocus.tokenId) : undefined;
+			const nextPoint =
+				nextActor?.visible && !turnPointCovered(nextActor.position)
+					? nextActor.position
+					: undefined;
+			if (
+				source &&
+				destination &&
+				canShowAttack(feedback, source, destination) &&
+				!motion.has(feedback.attackerId) &&
+				!motion.has(feedback.targetId)
+			) {
+				actionFramed = actionCamera.start(
+					feedback,
+					source,
+					destination,
+					animationTime,
+					controls.maxZoom,
+					nextPoint,
+				);
+				if (actionFramed) {
+					cameraPan.cancel();
+					if (nextPoint) pendingTurnFocus = false;
+					invalidateCutaway();
+				}
+			}
+		}
 		if (
 			nextFocus &&
 			pendingTurnFocus &&
@@ -1805,20 +1905,22 @@ function mountBoard(
 			);
 			if (nextToken && !openingCovered(nextToken.point)) {
 				pendingTurnFocus = false;
-				if (cameraAvailable) focusPoint(nextToken.point);
+				if (cameraAvailable && !actionFramed) focusPoint(nextToken.point);
 			}
 		}
 
-		const framedAttack = Boolean(
-			newAttack &&
-				cameraAvailable &&
-				nextFocus?.tokenId === feedback.attackerId &&
-				focusActorPair(
-					feedback.attackerId,
-					feedback.targetId,
-					feedback.outcome === "targeted" || tactical ? "track" : "approach",
-				),
-		);
+		const framedAttack =
+			actionFramed ||
+			Boolean(
+				newAttack &&
+					cameraAvailable &&
+					nextFocus?.tokenId === feedback.attackerId &&
+					focusActorPair(
+						feedback.attackerId,
+						feedback.targetId,
+						feedback.outcome === "targeted" || tactical ? "track" : "approach",
+					),
+			);
 		if (
 			!reducedMotion &&
 			visible &&
@@ -1826,7 +1928,8 @@ function mountBoard(
 			(feedback.outcome !== "targeted" || feedback.projectile)
 		) {
 			// O efeito tem sua duração inteira depois que a câmera aproxima o alvo.
-			if (framedAttack && cameraPan.active) pendingAttackImpact = feedback;
+			if (framedAttack && (cameraPan.active || actionCamera.moving))
+				pendingAttackImpact = feedback;
 			else {
 				beginAttackMotion(feedback, animationTime);
 				if (pendingDamage === feedback && !attackMotion && !flight)
@@ -2235,6 +2338,10 @@ function mountBoard(
 	}
 
 	function takeCamera(preserveAttackView = false) {
+		if (actionCamera.feedback) {
+			actionCamera.stop(false);
+			invalidateCutaway();
+		}
 		if (!preserveAttackView) discardAttackView();
 		inspectedRegion = undefined;
 		overview = false;
@@ -2261,6 +2368,7 @@ function mountBoard(
 	}
 
 	function resize() {
+		restoreActionCamera();
 		if (!host.clientWidth || !host.clientHeight) return;
 		const ratio = host.clientWidth / host.clientHeight;
 		camera.left = -frustumHeight * ratio;
@@ -2473,6 +2581,7 @@ function mountBoard(
 			renderLoop.invalidate();
 		},
 		dispose() {
+			actionCamera.stop(true);
 			cameraPose.current = {
 				scope: cameraScope,
 				initialFocus: current?.initialFocus,
@@ -2577,6 +2686,7 @@ export default function StudioTable3D(state: BoardState) {
 	const [attackViewAvailable, setAttackViewAvailable] = useState(false);
 	const latestState = useRef(state);
 	const graphicsMode = useStudioGraphics((settings) => settings.mode);
+	const actionCamera = useStudioGraphics((settings) => settings.actionCamera);
 	const latestGraphics = useRef(graphicsMode);
 	useLayoutEffect(() => {
 		latestGraphics.current = graphicsMode;
@@ -2679,9 +2789,9 @@ export default function StudioTable3D(state: BoardState) {
 		};
 	}, [map, failureReason, cameraRef, cameraScope]);
 	useLayoutEffect(() => {
-		latestState.current = { ...state, showRoofs };
+		latestState.current = { ...state, showRoofs, actionCamera };
 		board.current?.update(latestState.current);
-	}, [state, showRoofs]);
+	}, [state, showRoofs, actionCamera]);
 	return failureReason ? (
 		<div
 			className={cn(

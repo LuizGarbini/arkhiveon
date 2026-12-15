@@ -48,6 +48,38 @@ export function studioCutawayTargets(
 	return targets;
 }
 
+// O raio no centro da base não detecta o batente sobre o ombro, nem
+// a parede entre os dois combatentes por onde passa o projétil.
+export function studioDuelTargets(
+	source: Object3D,
+	destination: Object3D,
+	towardCamera: Vector3,
+) {
+	const edge = new Vector3(towardCamera.z, 0, -towardCamera.x).normalize();
+	const points: Vector3[] = [];
+	for (const actor of [source, destination]) {
+		for (const side of [-1, 1]) {
+			const point = actor.position
+				.clone()
+				.addScaledVector(edge, side * actor.scale.x * 0.48);
+			point.y += 0.12 * actor.scale.y;
+			points.push(point);
+		}
+	}
+	const steps = MathUtils.clamp(
+		Math.ceil(source.position.distanceTo(destination.position) / 0.32),
+		2,
+		24,
+	);
+	for (let i = 0; i <= steps; i++) {
+		const point = source.position.clone().lerp(destination.position, i / steps);
+		point.y +=
+			0.16 * MathUtils.lerp(source.scale.y, destination.scale.y, i / steps);
+		points.push(point);
+	}
+	return points;
+}
+
 export function createStudioWallCutaway(walls: readonly StudioCutawayWall[]) {
 	const panels = walls.map((wall) => {
 		const { center, angle, width, height, depth } = wall;
@@ -70,22 +102,29 @@ export function createStudioWallCutaway(walls: readonly StudioCutawayWall[]) {
 	let animating = false;
 
 	return {
-		aim(towardCamera: Vector3, targets: readonly Vector3[], lowWalls = false) {
+		aim(
+			towardCamera: Vector3,
+			targets: readonly Vector3[],
+			lowWalls = false,
+			duel?: readonly Vector3[],
+		) {
 			for (const panel of panels) {
+				const inSight = (point: Vector3) => {
+					ray.set(point, towardCamera);
+					return localRay
+						.copy(ray)
+						.applyMatrix4(panel.inverse)
+						.intersectsBox(panel.bounds);
+				};
+				const visible = panel.wall.isVisible?.() !== false;
+				const inDuel = visible && duel?.some(inSight);
 				const blocked =
-					panel.wall.isVisible?.() !== false &&
+					visible &&
 					(lowWalls
 						? !panel.wall.kind || panel.wall.kind === "pillar"
-						: targets.some((point) => {
-								ray.set(point, towardCamera);
-								return localRay
-									.copy(ray)
-									.applyMatrix4(panel.inverse)
-									.intersectsBox(panel.bounds);
-							}));
-				// Um pilar pode coincidir com o centro da miniatura na vista alta.
+						: targets.some(inSight));
 				const floor = panel.wall.kind === "pillar" ? 0.05 : loweredHeight;
-				const target = blocked ? floor : 1;
+				const target = inDuel ? 0.05 : blocked ? floor : 1;
 				if (target === panel.target) continue;
 				panel.target = target;
 				panel.from = panel.current;

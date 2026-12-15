@@ -7,7 +7,8 @@ export const STUDIO_GRAPHICS_LABELS = {
 } as const;
 export type StudioGraphicsMode = keyof typeof STUDIO_GRAPHICS_LABELS;
 
-const key = "arkhiveon:vtt-3d-graphics";
+const modeKey = "arkhiveon:vtt-3d-graphics";
+const actionCameraKey = "arkhiveon:vtt-3d-action-camera";
 
 function isMode(value: unknown): value is StudioGraphicsMode {
 	return (
@@ -15,29 +16,40 @@ function isMode(value: unknown): value is StudioGraphicsMode {
 	);
 }
 
-function readMode(): StudioGraphicsMode {
+function readPreference(key: string) {
 	try {
-		const saved = globalThis.localStorage?.getItem(key);
-		if (isMode(saved)) return saved;
+		return globalThis.localStorage?.getItem(key);
 	} catch {
-		// Use the default if local storage is unavailable.
+		return null;
 	}
-	return "auto";
 }
+
+function savePreference(key: string, value: string) {
+	try {
+		globalThis.localStorage?.setItem(key, value);
+	} catch {
+		// Sem armazenamento, a escolha continua valendo nesta sessão.
+	}
+}
+
+const savedMode = readPreference(modeKey);
 
 export const useStudioGraphics = create<{
 	mode: StudioGraphicsMode;
 	setMode: (value: string) => void;
+	actionCamera: boolean;
+	setActionCamera: (enabled: boolean) => void;
 }>((set) => ({
-	mode: readMode(),
+	mode: isMode(savedMode) ? savedMode : "auto",
 	setMode(value) {
 		if (!isMode(value)) return;
 		set({ mode: value });
-		try {
-			globalThis.localStorage?.setItem(key, value);
-		} catch {
-			// The current session can still use the selected mode.
-		}
+		savePreference(modeKey, value);
+	},
+	actionCamera: readPreference(actionCameraKey) === "1",
+	setActionCamera(enabled) {
+		set({ actionCamera: enabled });
+		savePreference(actionCameraKey, enabled ? "1" : "0");
 	},
 }));
 
