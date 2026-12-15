@@ -41,6 +41,11 @@ export default defineConfig(({ command, mode }) => {
 
   return {
     plugins,
+    // O worker importa Rapier só na primeira rolagem. Descobri-lo nesse
+    // momento faz o Vite recarregar a página e perder o encontro em curso.
+    optimizeDeps: {
+      include: ['@dimforge/rapier3d-compat'],
+    },
     define: {
       'import.meta.env.VITE_APP_BUILD_ID': JSON.stringify(buildId),
     },
