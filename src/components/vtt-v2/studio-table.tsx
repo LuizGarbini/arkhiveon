@@ -500,10 +500,13 @@ export default function StudioTable({
 			setNotice("");
 			return;
 		}
+		const keptView = view;
 		openSample(
 			scene.theme === "tavern" ? createTavernTable() : createCryptTable(),
 			true,
 		);
+		// Iniciar ou reiniciar o encontro não deve tirar a pessoa da planta.
+		if (keptView === "plan") setView("plan");
 	}
 
 	function chooseMode(next: "play" | "build") {

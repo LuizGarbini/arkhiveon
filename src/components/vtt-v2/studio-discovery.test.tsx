@@ -851,7 +851,10 @@ it("marca na planta apenas os adversários do encontro", async () => {
 	);
 
 	fireEvent.click(screen.getByRole("button", { name: "Iniciar encontro" }));
-	fireEvent.click(screen.getByRole("button", { name: "Planta" }));
+	// A planta continua escolhida depois de iniciar o encontro.
+	expect(
+		screen.getByRole("button", { name: "Planta" }).getAttribute("aria-pressed"),
+	).toBe("true");
 	expect(token("Guardião da cripta").getAttribute("aria-description")).toBe(
 		"Inimigo",
 	);
