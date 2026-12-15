@@ -138,8 +138,10 @@ describe("SkillsFieldsView", () => {
 		const onCycleSkillProficiency = vi.fn();
 
 		render(
-			<SkillsFieldsView
-				{...baseProps}
+			<SkillsFieldsReadOnly
+				character={
+					{ skillProficiencies: { stealth: "expertise" } } as Character
+				}
 				onToggleSavingThrow={onToggleSavingThrow}
 				onCycleSkillProficiency={onCycleSkillProficiency}
 			/>,
