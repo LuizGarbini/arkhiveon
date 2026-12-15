@@ -186,10 +186,12 @@ const weathering = {
 		roughnessFactor = mix(roughnessFactor, max(0.26, roughnessFactor * 0.51), damp);
 		// Rachaduras finas atravessam várias lajes, só onde a pedra já cedeu.
 		float broken = smoothstep(0.5, 0.68, stoneField(ground * 0.41 + 11.3));
-		float vein = abs(stoneField(ground * 1.37 + 5.1) - 0.5)
-			+ 0.16 * abs(stoneField(ground * 4.9) - 0.5);
-		float crack = (1.0 - smoothstep(0.012, 0.045, vein)) * broken;
-		diffuseColor.rgb *= 1.0 - 0.62 * crack;
+		if (broken > 0.0) {
+			float vein = abs(stoneField(ground * 1.37 + 5.1) - 0.5)
+				+ 0.16 * abs(stoneField(ground * 4.9) - 0.5);
+			float crack = (1.0 - smoothstep(0.012, 0.045, vein)) * broken;
+			diffuseColor.rgb *= 1.0 - 0.62 * crack;
+		}
 	`,
 };
 

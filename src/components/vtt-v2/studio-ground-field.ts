@@ -196,9 +196,17 @@ const shading: Record<FieldRole, string> = {
 const pointLightCall =
 	"getPointLightInfo( pointLight, geometryPosition, directLight );";
 
-/** As tochas não têm mapa de sombra. O recinto impede que iluminem o lado de fora. */
+const shade = "RE_Direct( directLight,";
+
+/**
+ * As tochas não têm mapa de sombra. O recinto impede que iluminem o lado de fora.
+ * Uma luz que não alcança o ponto também não passa pelo cálculo do material.
+ */
 export function enclosePointLights(chunk: string) {
-	return chunk.replace(
+	const call = chunk.indexOf(pointLightCall);
+	const use = chunk.indexOf(shade, call);
+	if (call < 0 || use < 0) return chunk;
+	return `${chunk.slice(0, use)}if ( directLight.visible && groundInside > 0.0 ) ${chunk.slice(use)}`.replace(
 		pointLightCall,
 		`${pointLightCall}\n\t\tdirectLight.color *= groundInside;`,
 	);
