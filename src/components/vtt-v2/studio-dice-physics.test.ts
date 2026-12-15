@@ -1,9 +1,38 @@
 import { describe, expect, it } from "vitest";
+import { dicePlaybackMs } from "./studio-dice-model";
 import { simulateDiceTray } from "./studio-dice-physics";
 import { diceViewportBounds } from "./studio-dice-shape";
 import { rollStudioDice, studioDiceForTray } from "./studio-table-model";
 
 describe("bandeja física do Studio", () => {
+	it("termina o d20 na mesma hora em telas e tempos de preparo diferentes", async () => {
+		const dice = studioDiceForTray(rollStudioDice("1d20", () => 17)).dice;
+		const ends = await Promise.all(
+			[
+				[390, 844, 415],
+				[1216, 822, 125],
+			].map(async ([width, height, delay]) => {
+				const path = await simulateDiceTray(
+					dice,
+					87,
+					diceViewportBounds(width, height),
+				);
+				if (!path) throw Error("Simulação ausente");
+				expect(path.faces[0].label).toBe("17");
+				return delay + dicePlaybackMs(path.frames.length, 10000, 10000 + delay);
+			}),
+		);
+		expect(ends).toEqual([2600, 2600]);
+	});
+	it("conserva o tempo físico para jogadas locais, atrasadas ou com relógios divergentes", () => {
+		for (const at of [undefined, 5000, 10_300, Number.NaN]) {
+			expect(dicePlaybackMs(121, at, 10000)).toBeCloseTo(2000);
+			expect(dicePlaybackMs(300, at, 10000)).toBe(3300);
+		}
+		expect(dicePlaybackMs(75, 8600, 10000)).toBe(1200);
+		expect(dicePlaybackMs(90, 7500, 10000)).toBe(1200);
+		expect(dicePlaybackMs(121, 7400, 10000)).toBeCloseTo(2000);
+	});
 	it("projeta fórmulas mistas e centenas sem alterar os números sorteados", () => {
 		const roll = rollStudioDice("2d6+d20+d100+3", (faces) => faces);
 		expect(studioDiceForTray(roll).dice).toEqual([

@@ -115,12 +115,19 @@ export function campaign3DTokens(
 		)
 		.map((token) => {
 			const vitals = getTokenVitals(token, linkedSheetHp);
+			const point = {
+				x: token.targetX ?? token.x,
+				y: token.targetY ?? token.y,
+			};
+			// A animação acompanha a marcha antes do eco. Visão e regras usam a rotação persistida.
+			const from = token.travelPath?.at(-2);
+			const advancing = point.x !== token.x || point.y !== token.y;
 			const portrait = shownTokenAvatarUrl(token, avatars) ?? undefined;
 			return {
 				id: token.id,
 				name: token.name,
 				travelPath: token.travelPath,
-				point: { x: token.targetX ?? token.x, y: token.targetY ?? token.y },
+				point,
 				portrait: token.figure ? undefined : portrait,
 				...(token.figure && portrait ? { identityPortrait: portrait } : {}),
 				figure: token.figure ?? undefined,
@@ -129,7 +136,10 @@ export function campaign3DTokens(
 				vitals,
 				conditions: token.conditions,
 				elevation: token.elevation,
-				facing: token.rotation,
+				facing:
+					advancing && from
+						? (facingFromMove(from, point) ?? token.rotation)
+						: token.rotation,
 			};
 		});
 }

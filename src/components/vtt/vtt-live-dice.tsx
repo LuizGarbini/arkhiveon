@@ -14,6 +14,10 @@ import {
 	DialogDescription,
 	DialogTitle,
 } from "@/components/ui/dialog";
+import {
+	createDiceWorkerCache,
+	type DiceWorkerCache,
+} from "@/components/vtt-v2/studio-dice-worker-client";
 import { useRPGStore } from "@/lib/store";
 import {
 	type DiceAnimationScope,
@@ -40,11 +44,31 @@ export function VTTLiveDice({
 	sceneId,
 	isGM,
 	viewerId,
-}: DiceAnimationScope) {
+	in3D = false,
+}: DiceAnimationScope & { in3D?: boolean }) {
 	const [queue, setQueue] = useState<QueuedRoll[]>([]);
 	const [visible, setVisible] = useState(
 		() => typeof document === "undefined" || !document.hidden,
 	);
+	const [workerCache] = useState(createDiceWorkerCache);
+	useEffect(() => {
+		if (!in3D || !visible || typeof matchMedia === "undefined") return;
+		const motion = matchMedia("(prefers-reduced-motion: reduce)");
+		// Evita disputar a primeira renderização da cena e o carregamento do mapa.
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		function prepare() {
+			clearTimeout(timer);
+			if (motion.matches) workerCache.deactivate();
+			else timer = setTimeout(workerCache.activate, 400);
+		}
+		prepare();
+		motion.addEventListener?.("change", prepare);
+		return () => {
+			clearTimeout(timer);
+			motion.removeEventListener?.("change", prepare);
+			workerCache.deactivate();
+		};
+	}, [in3D, visible, workerCache]);
 	const settled = useRef<string | null>(null);
 	const roll = queue[0];
 	const settle = useCallback(() => {
@@ -144,6 +168,8 @@ export function VTTLiveDice({
 			key={roll.id}
 			roll={roll}
 			viewerId={viewerId}
+			in3D={in3D}
+			workerCache={workerCache}
 			waiting={queue.length - 1}
 			close={close}
 			settle={settle}
@@ -153,6 +179,8 @@ export function VTTLiveDice({
 }
 
 function LiveRoll({
+	workerCache,
+	in3D,
 	roll,
 	viewerId,
 	waiting,
@@ -160,6 +188,8 @@ function LiveRoll({
 	settle,
 	allowReview,
 }: {
+	in3D: boolean;
+	workerCache: DiceWorkerCache;
 	roll: QueuedRoll;
 	viewerId?: string;
 	waiting: number;
@@ -171,6 +201,17 @@ function LiveRoll({
 	const entry = useRollStore((s) => s.entries.find((e) => e.id === roll.id));
 	const result = useRollStore((s) => s.results[roll.id]);
 	const session = useRollStore((s) => s.sessionId);
+	// LiveRoll é montado por ID. Trocar a vista no meio da rolagem não
+	// deve reiniciar o dado nem alterar o instante que já foi combinado.
+	const [rolledAt] = useState(() =>
+		in3D &&
+		entry &&
+		!roll.secret &&
+		!roll.resultOnly &&
+		(result?.attackCheck || result?.attackDamage)
+			? Date.parse(entry.createdAt)
+			: undefined,
+	);
 	const character = useRPGStore((s) =>
 		entry?.characterId && !roll.secret
 			? s.characters.find((c) => c.id === entry.characterId)?.characterName
@@ -251,6 +292,8 @@ function LiveRoll({
 				context={roll}
 				headline={headline}
 				seed={roll.seed}
+				rolledAt={rolledAt}
+				workerCache={workerCache}
 				onClose={close}
 				onSettle={settle}
 				viewportControls

@@ -343,3 +343,27 @@ describe("moldes", () => {
 		expect(state.removeTemplatesByIds).toHaveBeenCalledWith(["m1"]);
 	});
 });
+
+it("informa o autor e a rota validada depois que a posição foi entregue à mesa", () => {
+	const { ctx, state, cancel } = makeCtx();
+	const observe = vi.fn();
+	ctx.observeWalks = observe;
+	const step = {
+		tokenId: "maga",
+		x: 40,
+		y: 60,
+		path: [
+			{ x: 20, y: 60 },
+			{ x: 40, y: 60 },
+		],
+	};
+	const event = roomMessages.tokenDragBatch([step], "jogador");
+	roomBroadcastHandlers.token_drag_batch(ctx, event);
+	expect(observe).toHaveBeenCalledExactlyOnceWith([step], "jogador");
+	expect(
+		state.setTokenTargetPositions.mock.invocationCallOrder[0],
+	).toBeLessThan(observe.mock.invocationCallOrder[0]);
+	cancel();
+	roomBroadcastHandlers.token_drag_batch(ctx, event);
+	expect(observe).toHaveBeenCalledTimes(1);
+});

@@ -77,6 +77,25 @@ const input = {
 };
 
 describe("vista 3D da campanha", () => {
+	it("gira para o destino anunciado sem antecipar a visão nem sobrescrever a direção confirmada", () => {
+		const from = { x: 40, y: 40 },
+			turn = { x: 120, y: 120 },
+			to = { x: 200, y: 120 };
+		const remote = {
+			...token,
+			...from,
+			rotation: 110,
+			targetX: to.x,
+			targetY: to.y,
+			travelPath: [from, turn, to],
+		};
+		const show = (entry: VTTToken) =>
+			campaign3DTokens(scene, [entry], true, new Map())[0].facing;
+		expect(show(remote)).toBe(90);
+		expect(remote.rotation).toBe(110);
+		expect(show({ ...remote, ...to, rotation: 210 })).toBe(210);
+		expect(show({ ...remote, travelPath: undefined })).toBe(110);
+	});
 	it("mantém coordenadas e escala quando a cena é ampliada", () => {
 		const scaled = { ...scene, mapScale: 2 };
 		const board = campaign3DBoard(

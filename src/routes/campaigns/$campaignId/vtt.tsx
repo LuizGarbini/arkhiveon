@@ -118,6 +118,7 @@ import {
 } from "@/lib/vtt/persist-publication";
 import { prefersReducedMotion } from "@/lib/vtt/ping-motion";
 import { postgresCatchup } from "@/lib/vtt/postgres-catchup";
+import { createRemoteWalks } from "@/lib/vtt/remote-walks";
 import { useRollStore } from "@/lib/vtt/roll-store";
 import {
 	openPrivateRoom,
@@ -534,6 +535,9 @@ function VTTSession({
 	// Posição/direção dos tokens grava por esta fila (uma gravação em voo por token,
 	// passos rápidos fundidos, a última sempre enviada): veja token-write-queue.ts.
 	const tokenMoveQueueRef = useRef<TokenWriteQueue | null>(null);
+	const remoteWalksRef = useRef<ReturnType<typeof createRemoteWalks> | null>(
+		null,
+	);
 	const writeTokenUpdatesRef = useRef<
 		(tokenId: string, updates: Partial<VTTToken>) => Promise<boolean>
 	>(async () => false);
@@ -1106,6 +1110,8 @@ function VTTSession({
 		const client = getSupabase();
 		if (!client || !activeSceneId) return;
 		let cancelled = false;
+		const walks = createRemoteWalks(activeSceneId);
+		remoteWalksRef.current = walks;
 		const catchup = postgresCatchup(() => {
 			if (!cancelled && useVTTStore.getState().activeSceneId === activeSceneId)
 				void fetchTokens(activeSceneId, true);
@@ -1164,10 +1170,13 @@ function VTTSession({
 							(local.x === rowX &&
 								local.y === rowY &&
 								local.rotation === rowRotation);
-						const patch = remoteTokenPatch(
-							row,
-							isTokenDragged(useVTTStore.getState(), row.id),
-							ownEcho,
+						const patch = walks.reconcile(
+							local,
+							remoteTokenPatch(
+								row,
+								isTokenDragged(useVTTStore.getState(), row.id),
+								ownEcho,
+							),
 						);
 						if (!tokenPatchIsNoop(local, patch)) {
 							updateToken(row.id, patch);
@@ -1175,6 +1184,7 @@ function VTTSession({
 					} else if (payload.eventType === "DELETE") {
 						const oldRow = payload.old as { id?: string };
 						if (oldRow?.id) {
+							walks.clear(oldRow.id);
 							removeToken(oldRow.id);
 						}
 					}
@@ -1185,6 +1195,8 @@ function VTTSession({
 		return () => {
 			cancelled = true;
 			catchup.stop();
+			remoteWalksRef.current = null;
+			walks.dispose();
 			client.removeChannel(channel);
 		};
 	}, [activeSceneId, addToken, updateToken, removeToken, fetchTokens]);
@@ -1283,6 +1295,8 @@ function VTTSession({
 			roleSource: () => templateRoleRef.current,
 			readScreen: readVttCanvasScreen,
 			refreshTokens: () => void fetchTokens(activeSceneId, true),
+			observeWalks: (moves: readonly DragMove[], author: string) =>
+				remoteWalksRef.current?.observe(moves, author),
 			pointOnScreen: (point: { x: number; y: number }) =>
 				camera3D.current?.pointOnScreen(point),
 			playPing: playPingAudio,
@@ -3119,6 +3133,7 @@ function VTTSession({
 					<VTTCombatPanel in3D={Boolean(show3D)} />
 					<VTTFeedPanel previewPlayer={previewPlayer} />
 					<VTTLiveDice
+						in3D={Boolean(show3D)}
 						key={`${campaignId}:${currentActiveScene.id}:${isGM && !previewPlayer}`}
 						campaignId={campaignId}
 						sceneId={currentActiveScene.id}

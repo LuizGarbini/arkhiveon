@@ -1190,7 +1190,14 @@ it("mostra o desvio em uma cena mobiliada e permite voltar ao movimento direto",
 	fireEvent.click(screen.getByRole("button", { name: "Toque no destino" }));
 	expect(screen.getByText("4,5 m")).toBeTruthy();
 	fireEvent.click(screen.getByRole("button", { name: "Confirmar movimento" }));
-	expect(broadcast).toHaveBeenCalledWith([{ tokenId: "hero", x: 450, y: 150 }]);
+	const direct = [
+		{ x: 150, y: 150 },
+		{ x: 450, y: 150 },
+	];
+	expect(broadcast).toHaveBeenCalledWith([
+		{ tokenId: "hero", x: 450, y: 150, path: direct },
+	]);
+	expect(useVTTStore.getState().tokens[0].travelPath).toEqual(direct);
 });
 
 it("oferece um controle para a única porta visível ao alcance do jogador", async () => {

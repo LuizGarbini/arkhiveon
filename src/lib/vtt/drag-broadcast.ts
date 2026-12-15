@@ -44,7 +44,7 @@ export function controllableMoves(
 function readRoute(value: unknown, x: number, y: number): Point[] | undefined {
 	if (
 		!Array.isArray(value) ||
-		value.length < 3 ||
+		value.length < 2 ||
 		value.length > MAX_TOKEN_ROUTE_POINTS
 	)
 		return undefined;

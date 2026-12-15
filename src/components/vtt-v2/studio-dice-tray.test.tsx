@@ -6,8 +6,10 @@ import {
 	render,
 	screen,
 } from "@testing-library/react";
+import { StrictMode } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import StudioDiceTray from "./studio-dice-tray";
+import { createDiceWorkerCache } from "./studio-dice-worker-client";
 
 afterEach(() => {
 	cleanup();
@@ -213,4 +215,43 @@ it("conserva o atalho de revisão durante o foco e não confirma ao expirar", ()
 	});
 	expect(onClose).toHaveBeenCalledOnce();
 	expect(review).not.toHaveBeenCalled();
+});
+
+it("preserva a física preparada na remontagem imediata da bandeja ao vivo", async () => {
+	vi.stubGlobal("matchMedia", () => ({ matches: false }));
+	vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(390);
+	vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(844);
+	const postMessage = vi.fn();
+	const terminate = vi.fn();
+	vi.stubGlobal(
+		"Worker",
+		class {
+			postMessage = postMessage;
+			terminate = terminate;
+		},
+	);
+	const cache = createDiceWorkerCache();
+	cache.activate();
+	const view = render(
+		<StrictMode>
+			<StudioDiceTray
+				dice={[{ sides: 20, landed: 17 }]}
+				total={17}
+				seed={2}
+				workerCache={cache}
+				onClose={vi.fn()}
+			/>
+		</StrictMode>,
+	);
+	await act(async () => {
+		await Promise.resolve();
+	});
+	expect(postMessage).toHaveBeenCalledOnce();
+	expect(terminate).not.toHaveBeenCalled();
+	view.unmount();
+	cache.deactivate();
+	await act(async () => {
+		await Promise.resolve();
+	});
+	expect(terminate).toHaveBeenCalledOnce();
 });

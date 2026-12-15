@@ -212,6 +212,7 @@ export interface RoomInboundContext {
 	};
 	readScreen: () => { width: number; height: number };
 	refreshTokens?: () => void;
+	observeWalks?: (moves: readonly DragMove[], author: string) => void;
 	replayTemplates?: () => void;
 	pointOnScreen?: (point: { x: number; y: number }) => boolean | undefined;
 	playPing: (now: number, kind: PingKind | undefined) => void;
@@ -314,6 +315,8 @@ export const roomBroadcastHandlers: {
 		const moves = readDragBatch((envelope as Envelope).payload);
 		if (moves.length > 0) {
 			ctx.vtt().setTokenTargetPositions(moves);
+			const author = (envelope.payload as { userId?: unknown }).userId;
+			ctx.observeWalks?.(moves, typeof author === "string" ? author : "");
 		}
 	},
 	explored_cells(ctx, envelope) {

@@ -1895,6 +1895,7 @@ export function VTTScene3D({
 				position,
 				rotation,
 				path,
+				travelPath: path ?? [{ x: token.x, y: token.y }, position],
 				pending,
 				revision: pending.revision,
 			};
@@ -1902,22 +1903,22 @@ export function VTTScene3D({
 
 		setMessage("");
 		useVTTStore.getState().updateTokens(
-			moves.map(({ token, position, rotation, path }) => ({
+			writeAttempts.map(({ token, position, rotation, travelPath }) => ({
 				tokenId: token.id,
 				updates: {
 					...position,
 					rotation,
 					targetX: undefined,
 					targetY: undefined,
-					travelPath: path,
+					travelPath,
 				},
 			})),
 		);
 		onBroadcastMove(
-			moves.map(({ token, position, path }) => ({
+			writeAttempts.map(({ token, position, travelPath }) => ({
 				tokenId: token.id,
 				...position,
-				...(path && { path }),
+				path: travelPath,
 			})),
 		);
 
@@ -1926,6 +1927,7 @@ export function VTTScene3D({
 			position,
 			rotation,
 			path,
+			travelPath,
 			pending,
 			revision,
 		} of writeAttempts) {
@@ -1960,7 +1962,7 @@ export function VTTScene3D({
 					current.x === position.x &&
 					current.y === position.y &&
 					current.rotation === rotation &&
-					current.travelPath === path
+					current.travelPath === travelPath
 				) {
 					view.updateToken(token.id, {
 						...pending.confirmed,

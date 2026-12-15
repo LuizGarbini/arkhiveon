@@ -44,14 +44,14 @@ export function studioTokenTravel(
 	previous?: { travel: StudioTravel; progress: number },
 ): StudioTravel | null {
 	if (!(cell > 0)) return null;
-	// A campanha omite os vértices em trechos retos. Quando a peça ainda
+	// Clientes antigos omitem a rota em trechos retos. Se a peça ainda
 	// está fazendo uma curva, esse trecho começa no destino anterior.
 	const resume =
 		previous && previousDestination && previousDestination.y === destination.y;
 	const points =
 		path?.map((point) => project(point).setY(destination.y)) ??
 		(resume ? [previousDestination, destination] : []);
-	if (points.length < 2 || (points.length === 2 && !resume)) return null;
+	if (points.length < 2) return null;
 	const start = points[0];
 	const end = points[points.length - 1];
 	if (!end.equals(destination)) return null;
@@ -88,7 +88,10 @@ export function studioTokenTravel(
 	if (!(length > 0) || !Number.isFinite(length)) return null;
 	return {
 		curve,
-		duration: Math.min(1300, Math.max(320, (length / cell) * 150)),
+		duration: Math.min(
+			1300,
+			Math.max(points.length === 2 ? 160 : 320, (length / cell) * 150),
+		),
 		remaining(progress) {
 			return ends.filter((_, i) => distances[i] > progress * length);
 		},

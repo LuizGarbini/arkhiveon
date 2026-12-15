@@ -94,3 +94,24 @@ it("o giro pela fronteira de 180 graus percorre o arco curto", () => {
 	expect(travelFacing(0, 0, 90, 160, 160)).toBeCloseTo(Math.PI / 2);
 	expect(travelFacing(0, 0, NaN, 160, 160)).toBe(0);
 });
+
+it("uma caminhada reta também leva em conta o comprimento e não se repete na chegada", () => {
+	const path = [
+		{ x: 0, y: 0 },
+		{ x: 4, y: 0 },
+	];
+	const destination = project(path[1]);
+	const travel = studioTokenTravel(
+		path,
+		project(path[0]),
+		destination,
+		undefined,
+		project,
+		1,
+	);
+	expect(travel?.duration).toBe(600);
+	expect(travel?.curve.getPoint(0.5).x).toBeCloseTo(2);
+	expect(
+		studioTokenTravel(path, destination, destination, undefined, project, 1),
+	).toBeNull();
+});

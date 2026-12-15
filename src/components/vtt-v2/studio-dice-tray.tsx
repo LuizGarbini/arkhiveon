@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import * as THREE from "three";
 import { Button } from "@/components/ui/button";
-import type { TrayDie } from "./studio-dice-model";
+import { dicePlaybackMs, type TrayDie } from "./studio-dice-model";
 import type { TrayTrajectory } from "./studio-dice-physics";
 import {
 	diceGeometry,
@@ -11,7 +11,10 @@ import {
 	diceViewportBounds,
 	physicalFaces,
 } from "./studio-dice-shape";
-import { simulateDiceInWorker } from "./studio-dice-worker-client";
+import {
+	type DiceWorkerCache,
+	simulateDiceInWorker,
+} from "./studio-dice-worker-client";
 
 const RESULT_HOLD_MS = 2200;
 const RETURN_RESULT_HOLD_MS = 4000;
@@ -52,6 +55,7 @@ function mountTray(
 	trajectory: TrayTrajectory,
 	{ halfLength, halfWidth, portrait }: ReturnType<typeof diceViewportBounds>,
 	onSettle: () => void,
+	rolledAt?: number,
 ) {
 	const renderer = new THREE.WebGLRenderer({
 		alpha: true,
@@ -207,10 +211,7 @@ function mountTray(
 
 	const frames = trajectory.frames;
 	const targetQuaternion = new THREE.Quaternion();
-	const duration = Math.max(
-		1,
-		Math.min(3300, (frames.length - 1) * (1000 / 60)),
-	);
+	const duration = dicePlaybackMs(frames.length, rolledAt, Date.now());
 	const started = performance.now();
 	let frame = 0;
 	let settled = false;
@@ -312,6 +313,8 @@ export default function StudioDiceTray({
 	waiting = 0,
 	secret = false,
 	resultOnly = false,
+	workerCache,
+	rolledAt,
 }: {
 	dice: TrayDie[];
 	total: number;
@@ -325,6 +328,8 @@ export default function StudioDiceTray({
 	waiting?: number;
 	secret?: boolean;
 	resultOnly?: boolean;
+	workerCache?: DiceWorkerCache;
+	rolledAt?: number;
 }) {
 	const host = useRef<HTMLDivElement>(null);
 	const showResult = useRef<(() => void) | null>(null);
@@ -372,18 +377,35 @@ export default function StudioDiceTray({
 				target.clientWidth,
 				target.clientHeight,
 			);
-			void simulateDiceInWorker({ dice, seed, bounds }, simulation.signal)
-				.then((trajectory) => {
-					if (cancelled || finished) return;
-					if (!trajectory) {
-						finish();
-						return;
-					}
-					tray = mountTray(target, dice, trajectory, bounds, finish);
-					setAnimated(true);
-					setPhase("rolling");
-				})
-				.catch(finish);
+			const start = () => {
+				void simulateDiceInWorker(
+					{ dice, seed, bounds },
+					simulation.signal,
+					workerCache,
+				)
+					.then((trajectory) => {
+						if (cancelled || finished) return;
+						if (!trajectory) {
+							finish();
+							return;
+						}
+						tray = mountTray(
+							target,
+							dice,
+							trajectory,
+							bounds,
+							finish,
+							rolledAt,
+						);
+						setAnimated(true);
+						setPhase("rolling");
+					})
+					.catch(finish);
+			};
+			// A remontagem imediata do React cancela a primeira tentativa. Só
+			// retire o worker da reserva quando a bandeja continuar montada.
+			if (workerCache) queueMicrotask(start);
+			else start();
 		} else {
 			finish();
 		}
@@ -395,7 +417,7 @@ export default function StudioDiceTray({
 			motion?.removeEventListener?.("change", reduceMotion);
 			tray?.dispose();
 		};
-	}, [dice, seed, onSettle, resultOnly]);
+	}, [dice, seed, onSettle, resultOnly, rolledAt, workerCache]);
 
 	const hasWaiting = waiting > 0;
 	const canReview = Boolean(onReviewDamage);
