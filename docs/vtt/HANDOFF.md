@@ -109,6 +109,14 @@ O objetivo é construir um VTT original do Arkhiveon com qualidade visual e de j
 - A avaliação visual de cenas completas e a medição de fluidez em celular físico seguem pendentes. Use a mesma campanha de teste e compare a câmera alta e a inclinada antes de avaliar o acabamento geral.
 - Rode testes focados e Biome durante a implementação. A política de previews, branches e PR está no `AGENTS.md`. A branch Beta pode receber commits de feature, com revisão antes de qualquer merge ou deploy.
 
+## Liberação no Supabase de produção
+
+A branch acrescenta 49 migrações em relação à `main`, de `20261211003000_vtt_studio_environment.sql` a `20261215121745_vtt_concentration_saves.sql`. Aplique em ordem de nome, de uma vez, antes de publicar o front desta branch. `20261203235509_private_invite_notifications.sql` já está na `main`. Nenhuma remove ou renomeia coluna ou troca tipo. Quase tudo cria tabelas, colunas com padrão, políticas e funções.
+
+- Só duas alteram dados existentes ao aplicar. `20261212130000_vtt_combat_movement.sql` regrava `combat_round` com o mesmo valor nas cenas em combate para o gatilho atribuir `combat_id`. `20261214210000_vtt_second_gm.sql` habilita o segundo mestre apenas na Rise of Tiamat, sem delegado.
+- Os `delete` encontrados ficam dentro de funções chamadas em jogo, como encerrar combate ou limpar a exploração da cena.
+- Antes de aplicar, faça um backup e rode os testes de `supabase/tests/` em uma base local com as 49 migrações. A decisão e a aplicação em produção cabem ao Luiz.
+
 ## Orquestração entre contas
 
 O GPT ativo coordena e integra. Abra trabalhos paralelos em worktrees e branches diferentes, com arquivos ou módulos de responsabilidade explícita. Aponte cada trabalho para esta branch de integração e para um commit base. Peça evidência reproduzível e revise o diff e os testes antes de trazer qualquer mudança. Para pareceres independentes, passe um recorte curto na entrada e peça uma resposta curta. Use uma issue ou checklist do GitHub por entrega para guardar o responsável, modelo, commit-base, escopo, critério de aceite, status e evidência. Mantenha um coordenador ativo e inicie trabalhos em paralelo quando puderem ser integrados sem depender um do outro.
