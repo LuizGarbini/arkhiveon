@@ -98,7 +98,7 @@ export function FinishDialog({
 }) {
 	return (
 		<Dialog open={open} onOpenChange={setOpen}>
-			<DialogContent className="sm:max-w-md">
+			<DialogContent className="sm:max-w-md" closeButtonSize="icon-touch">
 				<DialogHeader>
 					<DialogTitle>Acabamento do terreno</DialogTitle>
 					<DialogDescription>
@@ -175,7 +175,7 @@ export function MapSizeDialog({
 }) {
 	return (
 		<Dialog open={open} onOpenChange={setOpen}>
-			<DialogContent className="sm:max-w-md">
+			<DialogContent className="sm:max-w-md" closeButtonSize="icon-touch">
 				<DialogHeader>
 					<DialogTitle>Ampliar mapa</DialogTitle>
 					<DialogDescription>
@@ -343,7 +343,10 @@ export function NewMapDialog({
 	const currentPage = Math.min(page, lastPage);
 	return (
 		<Dialog open={open} onOpenChange={setOpen}>
-			<DialogContent className="studio-new-dialog sm:max-w-4xl">
+			<DialogContent
+				className="studio-new-dialog sm:max-w-4xl"
+				closeButtonSize="icon-touch"
+			>
 				<DialogHeader>
 					<DialogTitle>Novo mapa</DialogTitle>
 					<DialogDescription>
@@ -1164,6 +1167,7 @@ export function EffectsDialog({
 		<Dialog open={open} onOpenChange={setOpen}>
 			<DialogContent
 				className="studio-effect-dialog sm:max-w-xl"
+				closeButtonSize="icon-touch"
 				initialFocus={guided ? suggestedEffect : undefined}
 			>
 				<DialogHeader>
@@ -1280,6 +1284,7 @@ export function DoorDialog({
 		>
 			<DialogContent
 				className="studio-door-dialog"
+				closeButtonSize="icon-touch"
 				data-guide-door={guided || undefined}
 				initialFocus={guided ? destinationTrigger : undefined}
 			>
