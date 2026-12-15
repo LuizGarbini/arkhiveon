@@ -273,9 +273,10 @@ it("abre passagem para a luz da tocha na planta sem escurecer os controles", () 
 	).toBe("none");
 	expect(map.querySelectorAll("mask polygon")).toHaveLength(1);
 	expect(Math.max(...litXs())).toBeLessThanOrEqual(100.001);
-	expect(
-		screen.getByRole("button", { name: "Token de Batedora" }).closest("svg"),
-	).toBeNull();
+	const scoutToken = screen.getByRole("button", { name: "Token de Batedora" });
+	expect(scoutToken.closest("svg")).toBeNull();
+	// Na planta, a inicial distingue a Batedora das demais peças.
+	expect(scoutToken.textContent).toBe("B");
 
 	fireEvent.click(screen.getByRole("button", { name: "Abrir porta 1" }));
 

@@ -410,7 +410,17 @@ export function StudioTableBoard({
 							<span
 								className={`grid size-8 place-items-center rounded-full border-2 bg-card text-foreground shadow-lg ${areaTargetIds?.has(token.id) ? "border-destructive ring-2 ring-background" : selected === token.id || attackAim?.targetId === token.id ? "border-primary ring-2 ring-background" : "border-border"}`}
 							>
-								<Shield />
+								{/* A inicial distingue as peças na planta, onde todas têm o mesmo tamanho. */}
+								{token.name.trim() ? (
+									<span
+										aria-hidden
+										className="text-sm font-semibold leading-none"
+									>
+										{token.name.trim().charAt(0).toLocaleUpperCase("pt-BR")}
+									</span>
+								) : (
+									<Shield />
+								)}
 							</span>
 						</Button>
 					))}
