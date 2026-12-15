@@ -1,5 +1,6 @@
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+	canPrewarmDiceWorker,
 	createDiceWorkerCache,
 	simulateDiceInWorker,
 } from "./studio-dice-worker-client";
@@ -83,4 +84,19 @@ it("descarta erros de preparação e de execução e preserva o uso avulso", asy
 	workers[2].done();
 	await single;
 	expect(workers[2].terminate).toHaveBeenCalledOnce();
+});
+
+describe("canPrewarmDiceWorker", () => {
+	it("aquece o worker sem informação de rede ou em rede rápida", () => {
+		expect(canPrewarmDiceWorker(undefined)).toBe(true);
+		expect(canPrewarmDiceWorker({ effectiveType: "4g" })).toBe(true);
+	});
+
+	it("deixa o download para a primeira rolagem em rede lenta ou com economia de dados", () => {
+		expect(canPrewarmDiceWorker({ effectiveType: "3g" })).toBe(false);
+		expect(canPrewarmDiceWorker({ effectiveType: "slow-2g" })).toBe(false);
+		expect(canPrewarmDiceWorker({ effectiveType: "4g", saveData: true })).toBe(
+			false,
+		);
+	});
 });

@@ -15,6 +15,7 @@ import {
 	DialogTitle,
 } from "@/components/ui/dialog";
 import {
+	canPrewarmDiceWorker,
 	createDiceWorkerCache,
 	type DiceWorkerCache,
 } from "@/components/vtt-v2/studio-dice-worker-client";
@@ -58,7 +59,7 @@ export function VTTLiveDice({
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		function prepare() {
 			clearTimeout(timer);
-			if (motion.matches) workerCache.deactivate();
+			if (motion.matches || !canPrewarmDiceWorker()) workerCache.deactivate();
 			else timer = setTimeout(workerCache.activate, 400);
 		}
 		prepare();

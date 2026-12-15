@@ -15,6 +15,23 @@ function createWorker() {
 	});
 }
 
+type NetworkHint = { saveData?: boolean; effectiveType?: string };
+
+/**
+ * O worker leva o motor de física inteiro (cerca de 780 kB compactados). Em
+ * rede lenta ou com economia de dados, ele só é baixado na primeira rolagem,
+ * para não disputar banda com o mapa e as miniaturas.
+ */
+export function canPrewarmDiceWorker(
+	network: NetworkHint | undefined = typeof navigator === "undefined"
+		? undefined
+		: (navigator as Navigator & { connection?: NetworkHint }).connection,
+) {
+	if (!network) return true;
+	if (network.saveData) return false;
+	return !["slow-2g", "2g", "3g"].includes(network.effectiveType ?? "");
+}
+
 // Uma única reserva por mesa. Cada cálculo tem uso exclusivo do worker.
 // Cancelamentos, falhas e cálculos paralelos não contaminam a próxima jogada.
 export function createDiceWorkerCache() {

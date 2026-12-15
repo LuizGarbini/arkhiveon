@@ -117,6 +117,15 @@ O objetivo é construir um VTT original do Arkhiveon com qualidade visual e de j
 - A avaliação visual de cenas completas e a medição de fluidez em celular físico seguem pendentes. Use a mesma campanha de teste e compare a câmera alta e a inclinada antes de avaliar o acabamento geral.
 - Rode testes focados e Biome durante a implementação. A política de previews, branches e PR está no `AGENTS.md`. A branch Beta pode receber commits de feature, com revisão antes de qualquer merge ou deploy.
 
+## Peso de rede (build de produção, 15/12/2026)
+
+Medido com `pnpm run build` nesta branch, tamanhos compactados (gzip):
+
+- Rota `vtt` da campanha: 340 kB, mais `index` (314 kB) e os pacotes que ela importa direto, como `form-tabs`. Fica para uma rodada própria, porque `src/routes/campaigns/$campaignId/vtt.tsx` também está alterado em `garbini/ficha-refino-editorial`.
+- `three` (151 kB) e `studio-table-3d` (107 kB) só chegam quando a vista 3D abre.
+- Worker dos dados físicos: 783 kB, quase todo o WebAssembly do Rapier embutido. Ele era pré-carregado 400 ms depois de abrir a vista 3D. Agora o pré-carregamento é pulado com economia de dados ou rede `slow-2g`, `2g` ou `3g` (`navigator.connection`); nesses casos o worker só é baixado na primeira rolagem. Safari e Firefox não expõem essa informação e continuam pré-carregando.
+- No aparelho físico, vale medir a primeira rolagem em 3G com e sem o pré-carregamento.
+
 ## Liberação no Supabase de produção
 
 A branch acrescenta 49 migrações em relação à `main`, de `20261211003000_vtt_studio_environment.sql` a `20261215121745_vtt_concentration_saves.sql`. Aplique em ordem de nome, de uma vez, antes de publicar o front desta branch. `20261203235509_private_invite_notifications.sql` já está na `main`. Nenhuma remove ou renomeia coluna ou troca tipo. Quase tudo cria tabelas, colunas com padrão, políticas e funções.
