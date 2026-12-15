@@ -553,7 +553,7 @@ export function MapStudio() {
 								? activeAsset.name
 								: "";
 	const toolInstruction = player
-		? "Clique ou use as setas para mover o token de teste."
+		? "Toque ou use as setas para mover o token de teste."
 		: tool.type === "entry"
 			? "Marque um piso livre onde o grupo deve começar."
 			: tool.type === "furnish"
@@ -565,11 +565,11 @@ export function MapStudio() {
 					: tool.type === "paint"
 						? tool.brush === "room"
 							? "Arraste para desenhar a sala. Um toque cria uma sala pequena."
-							: "Clique ou arraste para pintar as casas."
+							: "Toque ou arraste para pintar as casas."
 						: isRegion
 							? "Marque pelo menos três pontos para delimitar a área do efeito."
 							: tool.type === "effect"
-								? "Clique no ponto do mapa onde quer instalar a arandela."
+								? "Toque no ponto do mapa onde quer instalar a arandela."
 								: tool.type === "door"
 									? tool.accessId
 										? "Marque a nova posição do acesso no mapa."
@@ -1876,13 +1876,13 @@ export function MapStudio() {
 									guideStep === "room"
 										? "Arraste na grade para construir a sala. Um toque também funciona."
 										: guideStep === "terrain"
-											? "Clique ou arraste na grade para pintar perto da sala."
+											? "Toque ou arraste na grade para pintar perto da sala."
 											: guideStep === "objects"
-												? "Clique na grade onde quiser colocar o objeto."
+												? "Toque na grade onde quiser colocar o objeto."
 												: guideStep === "doors"
 													? "Marque na grade o ponto que vai funcionar como entrada."
 													: guideStep === "player"
-														? "Clique na grade ou use as setas para mover o token de teste."
+														? "Toque na grade ou use as setas para mover o token de teste."
 														: isRegion
 															? "Marque três ou mais pontos na grade para delimitar o efeito."
 															: "Escolha um ponto na grade para instalar a arandela."
@@ -2007,8 +2007,8 @@ export function MapStudio() {
 										aria-label={door.label}
 										data-guide-cue={
 											map.id === guide?.rootId
-												? "Clique na entrada para visitar o outro mapa."
-												: "Clique na saída para voltar ao mapa de treino."
+												? "Toque na entrada para visitar o outro mapa."
+												: "Toque na saída para voltar ao mapa de treino."
 										}
 										onClick={() => followDoor(door)}
 									>
@@ -2078,7 +2078,7 @@ export function MapStudio() {
 						<div className="studio-instructions">
 							{instruction && <p>{instruction}</p>}
 							{!instruction && (
-								<p>Selecione uma ferramenta ou clique em um item do mapa.</p>
+								<p>Selecione uma ferramenta ou toque em um item do mapa.</p>
 							)}
 							{!player && activeAsset && (
 								<Button

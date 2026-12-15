@@ -71,7 +71,7 @@ export const GUIDE_STEPS = [
 		Icon: DoorOpen,
 		title: "Conecte outro local",
 		instruction:
-			"Marque uma entrada no mapa e escolha um destino. Quando a porta estiver pronta, clique nela para visitar o local e use a saída para voltar.",
+			"Marque uma entrada no mapa e escolha um destino. Quando a porta estiver pronta, toque nela para visitar o local e use a saída para voltar.",
 		tip: "Você pode ligar uma rua ao interior de uma casa, uma taverna à adega ou criar passagens entre seus próprios mapas.",
 		action: "Marcar entrada",
 	},
@@ -80,7 +80,7 @@ export const GUIDE_STEPS = [
 		Icon: Eye,
 		title: "Veja como jogador",
 		instruction:
-			"Abra a Visão de jogador e clique no mapa ou use as setas para mover o token de teste. Compare o que aparece com o modo Editor.",
+			"Abra a Visão de jogador e toque no mapa ou use as setas para mover o token de teste. Compare o que aparece com o modo Editor.",
 		tip: "Use os controles da mesa para ajustar o zoom e a grade enquanto analisa a cena.",
 		action: "Abrir visão de jogador",
 	},
