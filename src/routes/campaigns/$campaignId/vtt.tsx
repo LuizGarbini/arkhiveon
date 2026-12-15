@@ -2722,7 +2722,7 @@ function VTTSession({
 
 	const handleDeleteToken = async (tokenId: string): Promise<boolean> => {
 		const sessionGeneration = sessionGenerationRef.current;
-		if (!canEditToken(tokenId)) {
+		if (!activeSceneId || !canEditToken(tokenId)) {
 			setMutationError("Você não controla este token.");
 			return false;
 		}
@@ -2737,6 +2737,7 @@ function VTTSession({
 				.from("vtt_tokens")
 				.delete()
 				.eq("id", tokenId)
+				.eq("scene_id", activeSceneId)
 				.select("id");
 			if (error || !data?.length)
 				throw error || new Error("Token não removido");
@@ -2793,21 +2794,40 @@ function VTTSession({
 			return;
 		}
 		const { sceneId, tokens: targets } = deleteSelection;
-		const selected = new Set(targets.map((token) => token.id));
-		const ids = state.tokens
-			.filter((token) => selected.has(token.id))
-			.map((token) => token.id);
+		const selected = new Set(state.selectedTokenIds);
+		const live = new Map(state.tokens.map((token) => [token.id, token]));
+		if (
+			selected.size !== targets.length ||
+			targets.some((target) => {
+				const token = live.get(target.id);
+				return (
+					!selected.has(target.id) ||
+					!token ||
+					token.sceneId !== sceneId ||
+					token.name !== target.name ||
+					tokenRemovalKind(token) !== target.kind
+				);
+			})
+		) {
+			setDeleteSelection(null);
+			setMutationError("A seleção mudou. Confira os tokens antes de excluir.");
+			return;
+		}
+		const ids = targets.map((token) => token.id);
+		const generation = sessionGenerationRef.current;
+		const stillHere = () =>
+			sessionGenerationRef.current === generation &&
+			useVTTStore.getState().activeSceneId === sceneId;
 		setDeletingSelection(true);
 		setMutationError(null);
 		try {
-			if (ids.length === 0) return;
 			const { data, error } = await client
 				.from("vtt_tokens")
 				.delete()
 				.eq("scene_id", sceneId)
 				.in("id", ids)
 				.select("id");
-			if (useVTTStore.getState().activeSceneId !== sceneId) return;
+			if (!stillHere()) return;
 			for (const row of data ?? []) removeToken(row.id);
 			if (
 				error ||
@@ -2819,11 +2839,13 @@ function VTTSession({
 					"Não foi possível excluir todos os tokens selecionados.",
 				);
 		} catch {
-			if (useVTTStore.getState().activeSceneId === sceneId)
+			if (stillHere())
 				setMutationError("Não foi possível excluir os tokens selecionados.");
 		} finally {
 			setDeletingSelection(false);
-			setDeleteSelection(null);
+			setDeleteSelection((current) =>
+				current === deleteSelection ? null : current,
+			);
 		}
 	};
 
