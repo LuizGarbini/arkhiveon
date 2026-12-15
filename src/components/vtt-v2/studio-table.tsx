@@ -605,6 +605,23 @@ export default function StudioTable({
 		setNotice("");
 	}
 
+	// Mesmas regras de crossPassage, mostradas antes do toque.
+	function passageReach(passage: StudioTablePassage) {
+		if (!token || scene.preparedEnemies?.some(({ id }) => id === token.id))
+			return;
+		const distance = Math.hypot(
+			token.point.x - passage.point.x,
+			token.point.y - passage.point.y,
+		);
+		if (distance > scene.cell * PASSAGE_REACH) {
+			const cells = Math.max(2, Math.round(distance / scene.cell));
+			return `A ${cells.toLocaleString("pt-BR")} casas`;
+		}
+		return tableMoveIssue(scene, token.point, passage.point)
+			? "Bloqueada"
+			: "Ao alcance";
+	}
+
 	async function crossPassage(passage: StudioTablePassage) {
 		if (!loadPassage || !scene.studioMapId || crossingRef.current || animation)
 			return;
@@ -1516,19 +1533,31 @@ export default function StudioTable({
 							<h3 className="text-sm font-semibold text-foreground">
 								Passagens
 							</h3>
-							{passages.map((passage) => (
-								<Button
-									key={passage.id}
-									type="button"
-									size="touch"
-									variant="outline"
-									className="w-full justify-start"
-									onClick={() => void crossPassage(passage)}
-								>
-									<DoorOpen aria-hidden="true" />
-									<span className="truncate">{passage.label}</span>
-								</Button>
-							))}
+							{passages.map((passage) => {
+								const reach = passageReach(passage);
+								return (
+									<Button
+										key={passage.id}
+										type="button"
+										size="touch"
+										variant="outline"
+										className="w-full justify-start"
+										aria-description={reach}
+										onClick={() => void crossPassage(passage)}
+									>
+										<DoorOpen aria-hidden="true" />
+										<span className="truncate">{passage.label}</span>
+										{reach && (
+											<span
+												aria-hidden="true"
+												className="ml-auto shrink-0 text-xs font-normal text-muted-foreground"
+											>
+												{reach}
+											</span>
+										)}
+									</Button>
+								);
+							})}
 						</section>
 					)}
 					<section className="space-y-2" aria-label="Tokens da cena">

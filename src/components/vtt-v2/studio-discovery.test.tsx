@@ -333,10 +333,13 @@ it("atravessa com o token selecionado, enquadra a chegada e preserva os tokens d
 			"button",
 			{ name },
 		);
+	// O botão avisa antes do toque se a passagem está bloqueada.
+	expect(pass("Descer").getAttribute("aria-description")).toBe("Bloqueada");
 	fireEvent.click(pass("Descer"));
 	expect(loadPassage).not.toHaveBeenCalled();
 	expect(screen.getByText(/parede ou porta fechada entre/)).toBeTruthy();
 	fireEvent.click(screen.getByRole("button", { name: "Abrir entrada 1" }));
+	expect(pass("Descer").getAttribute("aria-description")).toBe("Ao alcance");
 	fireEvent.click(pass("Descer"));
 	await screen.findByRole("heading", { name: lower.title });
 	expect(loadPassage).toHaveBeenCalledWith("upper", "down");
