@@ -1484,8 +1484,11 @@ export default function StudioTable({
 							</p>
 						) : (
 							<p>
-								Arraste o token ou toque no destino. Use as setas com o token em
-								foco.
+								Arraste o token ou toque no destino.{" "}
+								{/* As setas só servem para quem tem teclado. */}
+								<span className="[@media(pointer:coarse)]:hidden">
+									Use as setas com o token em foco.
+								</span>
 							</p>
 						)}
 					</div>
