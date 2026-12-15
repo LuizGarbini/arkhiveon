@@ -33,6 +33,7 @@ import {
 	type KeyboardEvent,
 	lazy,
 	type PointerEvent,
+	type Ref,
 	Suspense,
 	use,
 	useEffect,
@@ -52,6 +53,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { DiscoveryEditor } from "@/components/vtt/vtt-discovery-editor";
+import type { StudioTableSnapshot } from "./studio-table";
 import "@/styles.css";
 import { GuideSpotlight } from "./guide-spotlight";
 import { exportStaticMap, MapCanvas } from "./map-canvas";
@@ -244,7 +246,11 @@ function StudioTablePreview({
 	session,
 	retry,
 	campaign,
+	resume,
+	table,
 }: {
+	resume: StudioTableSnapshot | null;
+	table: Ref<{ snapshot: () => StudioTableSnapshot }>;
 	session: ReturnType<typeof prepareTableSession>;
 	retry: () => void;
 	campaign?: string;
@@ -253,6 +259,8 @@ function StudioTablePreview({
 	if (scene) {
 		return (
 			<StudioTable
+				ref={table}
+				resume={resume}
 				initialScene={scene}
 				loadPassage={async (from, id) => {
 					const origin = session.maps.get(from);
@@ -397,6 +405,12 @@ export function MapStudio() {
 	const [cursor, setCursor] = useState<Point | null>(null);
 	const assetPreview = useRef<HTMLImageElement>(null);
 	const [showNew, setShowNew] = useState(false);
+	const table = useRef<{ snapshot: () => StudioTableSnapshot }>(null);
+	const [pausedTable, setPausedTable] = useState<{
+		map: StudioMap;
+		session: ReturnType<typeof prepareTableSession>;
+		snapshot: StudioTableSnapshot;
+	} | null>(null);
 	const [tablePreparation, setTablePreparation] = useState<ReturnType<
 		typeof prepareTableSession
 	> | null>(null);
@@ -1544,8 +1558,22 @@ export function MapStudio() {
 				{!player && !guide && (
 					<Dialog
 						onOpenChange={(open) => {
-							if (open)
+							if (!open) {
+								const snapshot = table.current?.snapshot();
+								setPausedTable(
+									snapshot && tablePreparation
+										? { map, session: tablePreparation, snapshot }
+										: null,
+								);
+								return;
+							}
+							// Uma edição no mapa pede uma mesa nova. Sem ela, a partida segue.
+							if (pausedTable?.map === map)
+								setTablePreparation(pausedTable.session);
+							else {
+								setPausedTable(null);
 								setTablePreparation(prepareTableSession(map, activeMaps));
+							}
 						}}
 						onOpenChangeComplete={(open) => {
 							if (!open) setTablePreparation(null);
@@ -1575,6 +1603,8 @@ export function MapStudio() {
 							>
 								{tablePreparation && (
 									<StudioTablePreview
+										table={table}
+										resume={pausedTable?.snapshot ?? null}
 										session={tablePreparation}
 										retry={() =>
 											setTablePreparation(prepareTableSession(map, activeMaps))

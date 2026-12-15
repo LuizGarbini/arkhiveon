@@ -6,6 +6,7 @@ import { visibilityPolygon, visionRayHit } from "@/lib/vtt/vision";
 import {
 	blockingWalls,
 	distanceToSegment,
+	doorWithinReach,
 	movementBlockingWalls,
 	type WallPoint,
 } from "@/lib/vtt/walls";
@@ -566,6 +567,43 @@ export function moveEncounterActor(
 	};
 }
 
+/** Caminho mais curto até uma porta para quem está na vez. Nulo quando não é
+ * a vez do grupo ou a porta está fora do deslocamento que resta. */
+export function encounterDoorApproach(
+	state: StudioEncounter,
+	scene: StudioTableScene,
+	doorId: string,
+) {
+	const actor = currentActor(state);
+	const token = scene.tokens.find(({ id }) => id === actor?.id);
+	const door = scene.walls.find(({ id }) => id === doorId);
+	if (state.outcome !== "active" || actor?.side !== "party" || !token || !door)
+		return null;
+	if (doorWithinReach(door, [token.point], scene.cell)) return { cost: 0 };
+	const range = encounterWalkRange(state, scene);
+	let best: { cost: number; path: WallPoint[] } | undefined;
+	for (const center of range?.centers ?? []) {
+		if (!doorWithinReach(door, [center], scene.cell)) continue;
+		const path = range?.pathTo(center);
+		if (!path) continue;
+		let cost = 0;
+		for (let i = 1; i < path.length; i++)
+			cost += distance(path[i - 1], path[i]) / scene.cell;
+		if (!best || cost < best.cost) best = { cost, path };
+	}
+	const destination = best?.path.at(-1);
+	if (!best || !destination) return null;
+	const move = moveEncounterActor(state, scene, token.id, destination, range);
+	if (move.reason) return null;
+	return {
+		cost: best.cost,
+		path: best.path,
+		destination,
+		tokenId: token.id,
+		state: move.state,
+	};
+}
+
 // Propõe apenas o deslocamento. O jogador ainda escolhe se quer atacar.
 export function encounterAttackApproach(
 	state: StudioEncounter,
@@ -738,5 +776,13 @@ export function runEnemyTurn(
 				roll,
 			)
 		: { state, reason: null, result: null };
-	return { ...resolution, state: advanceEncounter(resolution.state), movement };
+	return {
+		...resolution,
+		reason:
+			target || movement
+				? resolution.reason
+				: `${token.name} não encontrou caminho e encerrou o turno.`,
+		state: advanceEncounter(resolution.state),
+		movement,
+	};
 }

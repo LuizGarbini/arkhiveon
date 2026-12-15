@@ -1255,6 +1255,11 @@
 		display: block;
 		scroll-padding-top: calc(var(--studio-combat-height) + 0.75rem);
 	}
+	/* No celular, a luta fica com a altura da tela. As cenas e o título voltam
+	   quando o combate termina. */
+	.studio-table-session[data-fighting] :is(.studio-table-samples, .studio-table-heading) {
+		display: none;
+	}
 	.studio-table-session[data-encounter="true"] > section {
 		display: contents;
 	}

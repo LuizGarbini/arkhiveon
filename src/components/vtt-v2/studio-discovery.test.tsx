@@ -9,6 +9,7 @@ import {
 	waitFor,
 	within,
 } from "@testing-library/react";
+import { createRef } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { AREA_EFFECTS } from "@/lib/vtt/area-impact";
@@ -26,7 +27,7 @@ import {
 	type StudioDiscoveryMarker,
 } from "./studio-discovery";
 import { StudioDiscoveryDialog } from "./studio-discovery-dialog";
-import StudioTable from "./studio-table";
+import StudioTable, { type StudioTableSnapshot } from "./studio-table";
 import {
 	createTavernTable,
 	type StudioTableScene,
@@ -511,7 +512,7 @@ it("mira pelo painel e deixa explícito quando a explosão atinge a própria Bat
 	expect(
 		screen.getByText("Uma passagem fechada separa você do alvo."),
 	).toBeTruthy();
-	expect(screen.getByRole("button", { name: "Abrir portão" })).toBeTruthy();
+	expect(screen.getByRole("button", { name: /Abrir portão/ })).toBeTruthy();
 	expect(
 		(
 			screen.getByRole("button", {
@@ -792,6 +793,8 @@ it("mantém o alvo ao avançar e só lança o Raio arcano depois da confirmaçã
 	await screen.findByRole("button", { name: "Avançar pelo portão" });
 	const click = (name: string) =>
 		fireEvent.click(screen.getByRole("button", { name }));
+	// A porta aberta na exploração continua aberta quando o combate começa.
+	click("Abrir entrada 2");
 	click("Iniciar encontro");
 	click("Raio arcano");
 	const targets = screen.getByRole("group", { name: "Alvos do ataque" });
@@ -801,13 +804,10 @@ it("mantém o alvo ao avançar e só lança o Raio arcano depois da confirmaçã
 	fireEvent.click(
 		within(targets).getByRole("button", { name: "Guardião da cripta" }),
 	);
-	expect(screen.queryByRole("button", { name: "Avançar 1 casa" })).toBeNull();
 	const reach = () =>
 		within(targets)
 			.getAllByRole("button")
 			.map((button) => button.getAttribute("aria-description"));
-	expect(reach()).toEqual(["Fora do alcance", "Fora do alcance"]);
-	click("Abrir entrada 2");
 	expect(screen.getByText("Alvo fora do alcance.")).toBeTruthy();
 	// Com o portão aberto, os dois ficam a uma caminhada da Batedora neste turno.
 	expect(reach()).toEqual(["Avançar 1 casa", "Avançar 3 casas"]);
@@ -870,4 +870,63 @@ it("marca na planta apenas os adversários do encontro", async () => {
 	);
 	expect(token("Batedora").getAttribute("aria-description")).toBe(null);
 	expect(token("Guardião da cripta").textContent).toBe("G");
+});
+
+it("começa o combate onde a exploração parou e reinicia do mesmo ponto", async () => {
+	render(<StudioTable />);
+	const click = (name: string) =>
+		fireEvent.click(screen.getByRole("button", { name }));
+	await screen.findByRole("button", { name: "Ir ao corredor" });
+	const scout = () =>
+		JSON.parse(screen.getByLabelText("Posições na vista 3D").textContent ?? "")
+			.tokens[0].point;
+	click("Ir ao corredor");
+	const explored = scout();
+	click("Iniciar encontro");
+	expect(scout()).toEqual(explored);
+
+	// Tocar na porta leva a personagem até ela e gasta o deslocamento.
+	click("Abrir entrada 2");
+	expect(scout()).not.toEqual(explored);
+	expect(screen.getByRole("button", { name: "Fechar entrada 2" })).toBeTruthy();
+
+	click("Opções do encontro");
+	fireEvent.click(
+		await screen.findByRole("menuitem", { name: "Reiniciar encontro" }),
+	);
+	expect(scout()).toEqual(explored);
+	// O menu esconde o resto da página até terminar de fechar.
+	expect(
+		await screen.findByRole("button", { name: "Abrir entrada 2" }),
+	).toBeTruthy();
+});
+
+it("guarda o combate ao preparar o mapa, trocar de cena e fechar a mesa", async () => {
+	const table = createRef<{ snapshot: () => StudioTableSnapshot }>();
+	const first = render(<StudioTable ref={table} />);
+	const click = (name: string) =>
+		fireEvent.click(screen.getByRole("button", { name }));
+	await screen.findByRole("button", { name: "Ir ao corredor" });
+	click("Iniciar encontro");
+	click("Encerrar turno");
+	const turn = () => screen.getByRole("heading", { name: /^Turno de/ });
+	expect(turn().textContent).toBe("Turno de Guardião da cripta");
+
+	click("Preparar");
+	click("Jogar");
+	expect(turn().textContent).toBe("Turno de Guardião da cripta");
+
+	// Com o portão fechado, o inimigo avisa por que não agiu.
+	click("Resolver turno inimigo");
+	expect(
+		screen.getByText(/Guardião da cripta não encontrou caminho/),
+	).toBeTruthy();
+	// Só o grupo mexe nas portas, e na própria vez.
+	click("Abrir entrada 2");
+	expect(screen.getByText(/Espere a vez do grupo/)).toBeTruthy();
+
+	const snapshot = table.current?.snapshot();
+	first.unmount();
+	render(<StudioTable resume={snapshot} />);
+	expect(turn().textContent).toBe("Turno de Acólita das marés");
 });

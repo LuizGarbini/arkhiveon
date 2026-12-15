@@ -1,5 +1,11 @@
-import { DoorOpen } from "lucide-react";
+import { DoorOpen, Ellipsis } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { AreaEffectPicker } from "@/components/vtt/area-effect-picker";
 import type { AreaEffect, AreaFootprint } from "@/lib/vtt/area-impact";
 import type { WallPoint } from "@/lib/vtt/walls";
@@ -50,6 +56,8 @@ export function StudioEncounterPanel({
 	onAdvance,
 	onOpenDoor,
 	onReset,
+	onLeave,
+	doorCost,
 }: {
 	encounter: StudioEncounter;
 	scene: StudioTableScene;
@@ -68,6 +76,9 @@ export function StudioEncounterPanel({
 	onAdvance: () => void;
 	onOpenDoor: (id: string) => void;
 	onReset: () => void;
+	onLeave: () => void;
+	/** Casas até a porta. Sem valor, ela não é alcançada neste turno. */
+	doorCost: (id: string) => number | undefined;
 }) {
 	const current = encounter.actors.find(({ id }) => id === encounter.turnId);
 	const name = (id: string) =>
@@ -82,124 +93,97 @@ export function StudioEncounterPanel({
 	const candidates = encounter.actors.filter(
 		(actor) => actor.hp > 0 && (action === "flare" || actor.side === "enemy"),
 	);
+	const openingCost = preview?.doorId ? doorCost(preview.doorId) : undefined;
 	const affectsParty = preview?.affected.some((id) =>
 		encounter.actors.some((actor) => actor.id === id && actor.side === "party"),
 	);
 
 	return (
-		<section
-			aria-label="Combate da mesa de teste"
-			className="space-y-3 rounded-xl border border-border/70 bg-card-elevated p-3 sm:p-4"
-		>
-			<div className="flex flex-wrap items-center justify-between gap-2">
-				<div>
-					<h3 className="font-semibold">
-						{scene.theme === "tavern"
-							? "Encontro na estalagem"
-							: "Encontro na cripta"}
+		<section aria-label="Combate da mesa de teste" className="space-y-2.5">
+			<div className="flex items-center justify-between gap-2">
+				<div className="min-w-0">
+					<h3 className="text-sm font-semibold">
+						{encounter.outcome === "victory"
+							? "Vitória"
+							: encounter.outcome === "defeat"
+								? "O grupo foi derrotado"
+								: current
+									? `Turno de ${name(current.id)}`
+									: "Fim do combate"}
 					</h3>
-					<p className="text-xs text-muted-foreground">
-						Rodada {encounter.round} · Mesa de teste
+					<p className="text-xs tabular-nums text-muted-foreground">
+						Rodada {encounter.round}
+						{playerTurn && (
+							<>
+								{" · "}
+								{Math.max(0, ENCOUNTER_SPEED - encounter.moved).toLocaleString(
+									"pt-BR",
+									{ maximumFractionDigits: 1 },
+								)}{" "}
+								casas disponíveis ·{" "}
+								{encounter.actionUsed ? "Ação usada" : "1 ação disponível"}
+							</>
+						)}
 					</p>
 				</div>
-				<Button type="button" size="touch" variant="ghost" onClick={onReset}>
-					Reiniciar
-				</Button>
+				{!ended && (
+					<DropdownMenu>
+						<DropdownMenuTrigger
+							render={
+								<Button
+									type="button"
+									size="icon-touch"
+									variant="ghost"
+									aria-label="Opções do encontro"
+								/>
+							}
+						>
+							<Ellipsis />
+						</DropdownMenuTrigger>
+						<DropdownMenuContent align="end">
+							<DropdownMenuItem className="min-h-[44px]" onClick={onReset}>
+								Reiniciar encontro
+							</DropdownMenuItem>
+							<DropdownMenuItem className="min-h-[44px]" onClick={onLeave}>
+								Sair do combate
+							</DropdownMenuItem>
+						</DropdownMenuContent>
+					</DropdownMenu>
+				)}
 			</div>
-			<ol className="divide-y divide-border/65">
+			<ol
+				aria-label="Ordem de iniciativa"
+				className="-mx-1 flex gap-1 overflow-x-auto px-1 [scrollbar-width:none] lg:flex-col [&::-webkit-scrollbar]:hidden"
+			>
 				{encounter.actors.map((actor) => (
 					<li
 						key={actor.id}
 						aria-current={actor.id === encounter.turnId ? "step" : undefined}
-						className="flex min-w-0 items-center justify-between gap-2 py-2 text-sm aria-[current=step]:font-semibold aria-[current=step]:text-primary"
+						data-down={actor.hp === 0 || undefined}
+						className="grid min-w-[5.25rem] flex-1 rounded-lg px-2 py-1.5 text-xs lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-x-3 text-muted-foreground aria-[current=step]:bg-primary/12 aria-[current=step]:text-foreground data-[down]:opacity-45"
 					>
-						<span className="min-w-0 break-words">
-							{actor.initiative} · {name(actor.id)}
+						<span className="line-clamp-1 font-medium">{name(actor.id)}</span>
+						<span className="flex justify-between gap-2 tabular-nums">
+							<span>
+								{actor.hp}/{actor.maxHp} PV
+							</span>
+							<span title="Iniciativa">
+								<span className="sr-only">Iniciativa </span>
+								{actor.initiative}
+							</span>
 						</span>
-						<span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-							{actor.hp}/{actor.maxHp} PV
+						<span
+							aria-hidden="true"
+							className="mt-1 block h-1 overflow-hidden rounded-full bg-border/60 lg:col-span-2"
+						>
+							<span
+								className={`block h-full origin-left rounded-full transition-transform duration-300 ease-out motion-reduce:transition-none ${actor.side === "party" ? "bg-primary" : "bg-destructive"}`}
+								style={{ transform: `scaleX(${actor.hp / actor.maxHp})` }}
+							/>
 						</span>
 					</li>
 				))}
 			</ol>
-			<div aria-live="polite" className="space-y-1 text-sm">
-				<p className="font-semibold">
-					{encounter.outcome === "victory"
-						? "Vitória"
-						: encounter.outcome === "defeat"
-							? "O grupo foi derrotado"
-							: current
-								? `Turno de ${name(current.id)}`
-								: "Fim do combate"}
-				</p>
-				{playerTurn && (
-					<p className="text-xs tabular-nums text-muted-foreground">
-						{Math.max(0, ENCOUNTER_SPEED - encounter.moved).toLocaleString(
-							"pt-BR",
-							{ maximumFractionDigits: 1 },
-						)}{" "}
-						casas disponíveis ·{" "}
-						{encounter.actionUsed ? "Ação usada" : "1 ação disponível"}
-					</p>
-				)}
-				{last?.action === "flare" ? (
-					<div className="space-y-1 text-xs tabular-nums">
-						<p className="font-medium">
-							Explosão arcana ·{" "}
-							{last.rolls.length
-								? `${last.rolls[0].total} de dano · CD ${ENCOUNTER_ACTIONS.flare.saveDC}`
-								: "Nenhum alvo atingido"}
-						</p>
-						{last.damage.map(({ targetId, amount }, index) => {
-							const total = last.rolls[index + 1].total;
-							return (
-								<p
-									key={targetId}
-									className="flex flex-wrap justify-between gap-x-2 text-muted-foreground"
-								>
-									<span className="min-w-0 break-words">
-										{name(targetId)} · {total} ·{" "}
-										{total >= ENCOUNTER_ACTIONS.flare.saveDC
-											? "Resistiu"
-											: "Falhou"}
-									</span>
-									<span className="ml-auto shrink-0 text-foreground">
-										{amount} de dano
-									</span>
-									{last.hp[targetId] && <HpChange {...last.hp[targetId]} />}
-								</p>
-							);
-						})}
-					</div>
-				) : (
-					last &&
-					opponent && (
-						<div className="space-y-1 text-xs tabular-nums">
-							<p className="font-medium">
-								{ENCOUNTER_ACTIONS[last.action].label} · {last.rolls[0].total}{" "}
-								contra CA {opponent.armorClass}
-								{last.rolls[0].values[0] === 20 && " · Crítico"}
-							</p>
-							<p className="text-muted-foreground">
-								{last.damage
-									.map(({ targetId, amount }) =>
-										amount
-											? `${name(targetId)} sofreu ${amount} de dano`
-											: `${name(targetId)} escapou do ataque`,
-									)
-									.join(" · ")}
-							</p>
-							{last.damage.map(
-								({ targetId, amount }) =>
-									amount > 0 &&
-									last.hp[targetId] && (
-										<HpChange key={targetId} {...last.hp[targetId]} />
-									),
-							)}
-						</div>
-					)
-				)}
-			</div>
 			{playerTurn && (
 				<fieldset
 					aria-label="Ações de combate"
@@ -295,7 +279,14 @@ export function StudioEncounterPanel({
 									)}
 								</div>
 							)}
-							{preview?.doorId && (
+							{preview?.doorId && openingCost === undefined && (
+								<p className="text-xs text-muted-foreground">
+									{scene.theme === "tavern"
+										? "A porta está longe demais para este turno."
+										: "O portão está longe demais para este turno."}
+								</p>
+							)}
+							{preview?.doorId && openingCost !== undefined && (
 								<Button
 									type="button"
 									size="touch"
@@ -306,6 +297,14 @@ export function StudioEncounterPanel({
 								>
 									<DoorOpen />{" "}
 									{scene.theme === "tavern" ? "Abrir porta" : "Abrir portão"}
+									{openingCost > 0 && (
+										<span className="text-xs font-normal tabular-nums text-muted-foreground">
+											{openingCost.toLocaleString("pt-BR", {
+												maximumFractionDigits: 1,
+											})}{" "}
+											{openingCost === 1 ? "casa" : "casas"}
+										</span>
+									)}
 								</Button>
 							)}
 							{approach ? (
@@ -329,7 +328,15 @@ export function StudioEncounterPanel({
 										type="button"
 										size="touch"
 										className="w-full"
-										onClick={onConfirm}
+										onClick={(event) => {
+											// A lista de alvos some ao confirmar. No celular, o painel
+											// ficaria rolado para além das próprias ações.
+											const panel = event.currentTarget.closest("section");
+											onConfirm();
+											requestAnimationFrame(() =>
+												panel?.scrollIntoView?.({ block: "nearest" }),
+											);
+										}}
 										disabled={busy || !preview?.valid}
 									>
 										Confirmar ação
@@ -352,6 +359,95 @@ export function StudioEncounterPanel({
 					{playerTurn ? "Encerrar turno" : "Resolver turno inimigo"}
 				</Button>
 			)}
+			{ended && (
+				<div className="space-y-2">
+					<p className="text-sm text-muted-foreground">
+						{encounter.outcome === "victory"
+							? "O caminho está livre para explorar."
+							: "Volte ao começo do encontro e tente outra estratégia."}
+					</p>
+					<div className="flex flex-wrap gap-1.5">
+						{encounter.outcome === "victory" && (
+							<Button
+								type="button"
+								size="touch"
+								className="flex-auto"
+								onClick={onLeave}
+							>
+								Continuar explorando
+							</Button>
+						)}
+						<Button
+							type="button"
+							size="touch"
+							className="flex-auto"
+							variant={encounter.outcome === "victory" ? "outline" : "default"}
+							onClick={onReset}
+						>
+							Tentar de novo
+						</Button>
+					</div>
+				</div>
+			)}
+			<div aria-live="polite" className="space-y-1 text-sm empty:hidden">
+				{last?.action === "flare" ? (
+					<div className="space-y-1 text-xs tabular-nums">
+						<p className="font-medium">
+							Explosão arcana ·{" "}
+							{last.rolls.length
+								? `${last.rolls[0].total} de dano · CD ${ENCOUNTER_ACTIONS.flare.saveDC}`
+								: "Nenhum alvo atingido"}
+						</p>
+						{last.damage.map(({ targetId, amount }, index) => {
+							const total = last.rolls[index + 1].total;
+							return (
+								<p
+									key={targetId}
+									className="flex flex-wrap justify-between gap-x-2 text-muted-foreground"
+								>
+									<span className="min-w-0 break-words">
+										{name(targetId)} · {total} ·{" "}
+										{total >= ENCOUNTER_ACTIONS.flare.saveDC
+											? "Resistiu"
+											: "Falhou"}
+									</span>
+									<span className="ml-auto shrink-0 text-foreground">
+										{amount} de dano
+									</span>
+									{last.hp[targetId] && <HpChange {...last.hp[targetId]} />}
+								</p>
+							);
+						})}
+					</div>
+				) : (
+					last &&
+					opponent && (
+						<div className="space-y-1 text-xs tabular-nums">
+							<p className="font-medium">
+								{ENCOUNTER_ACTIONS[last.action].label} · {last.rolls[0].total}{" "}
+								contra CA {opponent.armorClass}
+								{last.rolls[0].values[0] === 20 && " · Crítico"}
+							</p>
+							<p className="text-muted-foreground">
+								{last.damage
+									.map(({ targetId, amount }) =>
+										amount
+											? `${name(targetId)} sofreu ${amount} de dano`
+											: `${name(targetId)} escapou do ataque`,
+									)
+									.join(" · ")}
+							</p>
+							{last.damage.map(
+								({ targetId, amount }) =>
+									amount > 0 &&
+									last.hp[targetId] && (
+										<HpChange key={targetId} {...last.hp[targetId]} />
+									),
+							)}
+						</div>
+					)
+				)}
+			</div>
 		</section>
 	);
 }

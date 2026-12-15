@@ -181,7 +181,13 @@ type BoardState = {
 	 * `frameIds` abre o encontro com todos os combatentes à vista. Nos turnos
 	 * seguintes, a câmera só anda se quem age estiver fora do quadro.
 	 */
-	focusTurn?: { key: string; tokenId: string; frameIds?: readonly string[] };
+	focusTurn?: {
+		key: string;
+		tokenId: string;
+		frameIds?: readonly string[];
+		/** Muda a cada encontro iniciado, para enquadrar o grupo outra vez. */
+		encounter?: number;
+	};
 	focusHistory?: { id: string; from: WallPoint; to: WallPoint };
 	className?: string;
 	cameraRef?: RefObject<StudioCameraControls | null>;
@@ -675,8 +681,13 @@ function mountBoard(
 			const visible = insideCamera(point);
 			marker.style.visibility = visible ? "visible" : "hidden";
 			if (!visible) continue;
-			marker.style.left = `${(point.x + 1) * 50}%`;
-			marker.style.top = `${(1 - point.y) * 50}%`;
+			// O rótulo inteiro fica dentro do mapa, mesmo com o objeto na borda.
+			const left = `${(point.x + 1) * 50}%`;
+			const top = `${(1 - point.y) * 50}%`;
+			const halfWidth = marker.offsetWidth / 2 + 8;
+			const halfHeight = marker.offsetHeight / 2 + 8;
+			marker.style.left = `clamp(${halfWidth}px, ${left}, calc(100% - ${halfWidth}px))`;
+			marker.style.top = `clamp(${halfHeight}px, ${top}, calc(100% - ${halfHeight}px))`;
 		}
 	}
 	const turnFogSample = new THREE.Vector3(Number.NaN, 0, Number.NaN);
@@ -2099,7 +2110,11 @@ function mountBoard(
 				pendingTurnFocus = false;
 				if (cameraAvailable && !actionFramed) {
 					const { frameIds, tokenId } = nextFocus;
-					if (frameIds && !previousFocus) frameCombatants(frameIds);
+					if (
+						frameIds &&
+						(!previousFocus || previousFocus.encounter !== nextFocus.encounter)
+					)
+						frameCombatants(frameIds, state.scene.tokens);
 					else if (!frameIds || !comfortablyInView(tokenId))
 						focusPoint(nextToken.point);
 				}
@@ -2732,17 +2747,21 @@ function mountBoard(
 		);
 	}
 
-	function frameCombatants(ids: readonly string[]) {
+	function frameCombatants(
+		ids: readonly string[],
+		placed: readonly { id: string; point: WallPoint }[],
+	) {
 		const frame = new THREE.Box3();
-		for (const id of ids) {
+		for (const { id, point } of placed) {
+			if (!ids.includes(id)) continue;
 			const actor = tokens.get(id);
+			// A miniatura pode ainda estar a caminho: vale a casa de destino.
+			const place = project(point);
 			// Uma peça sob a névoa não entra no quadro, para não se denunciar.
-			if (!actor?.visible || turnPointCovered(actor.position)) continue;
-			frame.expandByPoint(actor.position);
+			if (!actor?.visible || turnPointCovered(place)) continue;
+			frame.expandByPoint(place);
 			frame.expandByPoint(
-				attackLabelPoint
-					.copy(actor.position)
-					.setY(actor.position.y + actor.scale.y * 1.6),
+				attackLabelPoint.copy(place).setY(place.y + actor.scale.y * 1.6),
 			);
 		}
 		if (frame.isEmpty()) return;

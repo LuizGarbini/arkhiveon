@@ -265,7 +265,12 @@ export type OverlayFrame = {
 	paintGround?: () => void;
 	lanternMask?: { path: Path2D; cols: number; rows: number };
 	mapGrid?: { width: number; height: number };
+	/** O que o personagem enxerga, de 0 a 1 no mapa. Sem ele, não há paredes. */
+	sight?: readonly Point[];
 };
+
+/** Alcance da visão de jogador, em fração da altura do mapa. */
+export const PLAYER_SIGHT = 0.42;
 
 export function paintOverlay(
 	ctx: CanvasRenderingContext2D,
@@ -334,10 +339,21 @@ export function paintOverlay(
 	if (player && token) {
 		const tx = token.x * w;
 		const ty = token.y * h;
-		const radius = h * 0.33;
+		const radius = h * PLAYER_SIGHT;
+		if (frame.sight?.length) {
+			ctx.beginPath();
+			ctx.rect(0, 0, w, h);
+			for (const [index, point] of frame.sight.entries()) {
+				if (index) ctx.lineTo(point.x * w, point.y * h);
+				else ctx.moveTo(point.x * w, point.y * h);
+			}
+			ctx.closePath();
+			ctx.fillStyle = "rgb(8, 5, 17)";
+			ctx.fill("evenodd");
+		}
 		const fog = ctx.createRadialGradient(tx, ty, radius * 0.71, tx, ty, radius);
 		fog.addColorStop(0, "rgba(8, 5, 17, 0)");
-		fog.addColorStop(1, "rgba(8, 5, 17, .96)");
+		fog.addColorStop(1, "rgb(8, 5, 17)");
 		ctx.fillStyle = fog;
 		ctx.fillRect(0, 0, w, h);
 		return;

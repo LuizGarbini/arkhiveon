@@ -15,8 +15,10 @@ import {
 import {
 	type ChangeEvent,
 	lazy,
+	type Ref,
 	Suspense,
 	useCallback,
+	useImperativeHandle,
 	useMemo,
 	useRef,
 	useState,
@@ -30,6 +32,7 @@ import { AREA_EFFECTS, type AreaEffect } from "@/lib/vtt/area-impact";
 import { facingFromMove } from "@/lib/vtt/vision";
 import {
 	doorIconRadius,
+	doorWithinReach,
 	hitTestDoorIcon,
 	hitTestWall,
 	isOpenable,
@@ -54,6 +57,7 @@ import {
 	ENCOUNTER_ACTIONS,
 	encounterAimMarkers,
 	encounterAttackApproach,
+	encounterDoorApproach,
 	encounterWalkRange,
 	moveEncounterActor,
 	previewEncounterAction,
@@ -130,12 +134,41 @@ function readMap(file: File) {
 	});
 }
 
+/** Uma partida em andamento, para continuar depois de fechar a mesa. */
+export type StudioTableSnapshot = {
+	scene: StudioTableScene;
+	location: StudioTableScene | undefined;
+	progress: TableProgress;
+	visitedScenes: ReadonlyMap<string, StudioTableScene>;
+	visitedProgress: ReadonlyMap<string, TableProgress>;
+	rolls: Roll[];
+	view: "plan" | "three";
+};
+
+type TableProgress = {
+	encounter: StudioEncounter | null;
+	encounterStart: StudioTableScene | null;
+	discoveryResults: ReadonlyMap<string, StudioDiscoveryResult>;
+};
+
+/** Plantas importadas sem mapa salvo não têm identidade para voltar depois. */
+function visitKey({ studioMapId, theme, planImage, title }: StudioTableScene) {
+	return studioMapId ?? theme ?? (planImage === undefined ? title : undefined);
+}
+
+/** Acima disto, a lista mostra só as portas perto da peça. */
+const DOOR_LIST_LIMIT = 4;
+
 export default function StudioTable({
 	initialScene,
+	resume,
+	ref,
 	loadPassage,
 	showSamples = true,
 	onSendScene,
 }: {
+	resume?: StudioTableSnapshot | null;
+	ref?: Ref<{ snapshot: () => StudioTableSnapshot }>;
 	onSendScene?: (scene: StudioTableScene) => Promise<void>;
 	initialScene?: StudioTableScene;
 	showSamples?: boolean;
@@ -144,23 +177,19 @@ export default function StudioTable({
 		id: string,
 	) => Promise<{ scene: StudioTableScene; point: WallPoint } | null>;
 }) {
-	const [scene, setScene] = useState(() => initialScene ?? createCryptTable());
-	const [studioLocation, setStudioLocation] = useState(initialScene);
-	const visitedScenes = useRef(new Map<string, StudioTableScene>());
-	const visitedProgress = useRef(
-		new Map<
-			string,
-			{
-				encounter: StudioEncounter | null;
-				discoveryResults: ReadonlyMap<string, StudioDiscoveryResult>;
-			}
-		>(),
+	const [scene, setScene] = useState(
+		() => resume?.scene ?? initialScene ?? createCryptTable(),
 	);
+	const [studioLocation, setStudioLocation] = useState(
+		resume?.location ?? initialScene,
+	);
+	const visitedScenes = useRef(new Map(resume?.visitedScenes));
+	const visitedProgress = useRef(new Map(resume?.visitedProgress));
 	const [arrival, setArrival] = useState<WallPoint>();
 	const [crossing, setCrossing] = useState(false);
 	const crossingRef = useRef(false);
 	const [mode, setMode] = useState<"play" | "build">("play");
-	const [view, setView] = useState<"plan" | "three">("three");
+	const [view, setView] = useState<"plan" | "three">(resume?.view ?? "three");
 	const [lowWalls, setLowWalls] = useState(false);
 	const [followTurns, setFollowTurns] = useState(true);
 	const [tool, setTool] = useState<Tool>("wall");
@@ -171,7 +200,7 @@ export default function StudioTable({
 	const [notice, setNotice] = useState("");
 	const [formula, setFormula] = useState("");
 	const [rollError, setRollError] = useState("");
-	const [rolls, setRolls] = useState<Roll[]>([]);
+	const [rolls, setRolls] = useState<Roll[]>(resume?.rolls ?? []);
 	const [animation, setAnimation] = useState<{
 		dice: TrayDie[];
 		shownCount: number;
@@ -190,11 +219,19 @@ export default function StudioTable({
 	);
 	const [discoveryResults, setDiscoveryResults] = useState<
 		ReadonlyMap<string, StudioDiscoveryResult>
-	>(() => new Map());
+	>(() => resume?.progress.discoveryResults ?? new Map());
 	const recordedDiscoveryRoll = useRef(0);
 	const imported = scene.planImage !== undefined;
 	const [sendingScene, setSendingScene] = useState(false);
-	const [encounter, setEncounter] = useState<StudioEncounter | null>(null);
+	const [encounter, setEncounter] = useState<StudioEncounter | null>(
+		resume?.progress.encounter ?? null,
+	);
+	// A cena no começo do combate. Reiniciar volta para ela, e não para a
+	// entrada do mapa, para não desfazer a exploração.
+	const [encounterStart, setEncounterStart] = useState<StudioTableScene | null>(
+		resume?.progress.encounterStart ?? null,
+	);
+	const [encounterRun, setEncounterRun] = useState(0);
 	const [areaEffect, setAreaEffect] = useState<AreaEffect>("arcane");
 	const [action, setAction] = useState<StudioCombatAction | null>(null);
 	const [target, setTarget] = useState<StudioTarget | null>(null);
@@ -222,8 +259,22 @@ export default function StudioTable({
 	const impactId = useRef(0);
 	const upload = useRef<HTMLInputElement>(null);
 	const importVersion = useRef(0);
-	const rollId = useRef(0);
+	const rollId = useRef(Math.max(0, ...rolls.map(({ id }) => id)));
 	const token = scene.tokens.find(({ id }) => id === selected);
+	const fighting = mode === "play" && encounter?.outcome === "active";
+	useImperativeHandle(ref, () => ({
+		snapshot: () => ({
+			scene,
+			location: studioLocation,
+			progress: { encounter, encounterStart, discoveryResults },
+			visitedScenes: visitedScenes.current,
+			visitedProgress: visitedProgress.current,
+			rolls: animation
+				? [animation.result, ...animation.additional, ...rolls]
+				: rolls,
+			view,
+		}),
+	}));
 	const range = useMemo(
 		() =>
 			view === "three" &&
@@ -432,29 +483,35 @@ export default function StudioTable({
 		setAction(next);
 	}
 
-	function switchToSample(next: StudioTableScene) {
-		if (scene.studioMapId) {
-			visitedScenes.current.set(scene.studioMapId, scene);
-			visitedProgress.current.set(scene.studioMapId, {
-				encounter,
-				discoveryResults,
-			});
-		}
-		openSample(next);
+	/** Guarda a cena atual com o combate e as descobertas dela. */
+	function rememberVisit() {
+		const key = visitKey(scene);
+		if (!key) return;
+		visitedScenes.current.set(key, scene);
+		visitedProgress.current.set(key, {
+			encounter,
+			encounterStart,
+			discoveryResults,
+		});
 	}
 
-	function openSample(next: StudioTableScene, startEncounter = false) {
+	function switchToSample(sample: StudioTableScene) {
+		const key = visitKey(sample);
+		if (key === visitKey(scene)) return;
+		rememberVisit();
+		openSample((key && visitedScenes.current.get(key)) || sample);
+	}
+
+	function openSample(next: StudioTableScene) {
 		finishAnimation();
 		importVersion.current++;
 		setScene(next);
-		const progress = next.studioMapId
-			? visitedProgress.current.get(next.studioMapId)
-			: undefined;
-		setEncounter(
-			startEncounter ? createEncounter() : (progress?.encounter ?? null),
-		);
+		const key = visitKey(next);
+		const progress = key ? visitedProgress.current.get(key) : undefined;
+		setEncounter(progress?.encounter ?? null);
+		setEncounterStart(progress?.encounterStart ?? null);
 		chooseAction(null);
-		setSelected(next.tokens[0]?.id ?? "");
+		setSelected(progress?.encounter?.turnId ?? next.tokens[0]?.id ?? "");
 		setArrival(undefined);
 		setStart(null);
 		setGrid(false);
@@ -464,53 +521,91 @@ export default function StudioTable({
 		setDiscoveryResults(progress?.discoveryResults ?? new Map());
 		setMode("play");
 		setView(next.theme || next.planImage ? "three" : "plan");
-		setNotice(
-			startEncounter && next.theme === "crypt"
-				? "Abra o portão para entrar na cripta."
-				: "",
-		);
+		setNotice("");
 	}
 
-	function resetEncounter() {
-		const prepared = scene.preparedEnemies;
-		if (prepared?.length) {
-			const hero = scene.tokens.find(({ id }) => id === "scout");
-			if (!hero) return;
-			const enemies = new Map(prepared.map((enemy) => [enemy.id, enemy]));
-			finishAnimation();
-			setScene({
-				...scene,
-				tokens: [
-					...scene.tokens.filter(({ id }) => !enemies.has(id)),
-					...prepared,
-				],
-			});
-			setEncounter(
-				createEncounter(
-					{ hero: hero.id, enemies: [...enemies.keys()] },
-					enemies,
-				),
-			);
-			setSelected(hero.id);
-			chooseAction(null);
-			setNotice("");
-			return;
-		}
-		if (scene.studioMapId && scene.theme) {
-			finishAnimation();
-			setEncounter(createEncounter());
-			setSelected("scout");
-			chooseAction(null);
-			setNotice("");
-			return;
-		}
-		const keptView = view;
-		openSample(
-			scene.theme === "tavern" ? createTavernTable() : createCryptTable(),
-			true,
+	function beginEncounter(start: StudioTableScene) {
+		const prepared = start.preparedEnemies;
+		finishAnimation();
+		setEncounterStart(start);
+		setScene(start);
+		setEncounterRun((run) => run + 1);
+		setEncounter(
+			prepared?.length
+				? createEncounter(
+						{ hero: "scout", enemies: prepared.map(({ id }) => id) },
+						new Map(prepared.map((enemy) => [enemy.id, enemy])),
+					)
+				: createEncounter(),
 		);
-		// Iniciar ou reiniciar o encontro não deve tirar a pessoa da planta.
-		if (keptView === "plan") setView("plan");
+		setSelected("scout");
+		chooseAction(null);
+		setNotice("");
+	}
+
+	function startEncounter() {
+		if (!scene.tokens.some(({ id }) => id === "scout")) {
+			setNotice("Traga a Batedora para esta cena antes de começar.");
+			return;
+		}
+		const prepared = scene.preparedEnemies ?? [];
+		const enemies = new Set(prepared.map(({ id }) => id));
+		beginEncounter({
+			...scene,
+			tokens: [
+				...scene.tokens
+					.filter(({ id }) => !enemies.has(id))
+					.map((token) => ({ ...token, travelPath: undefined })),
+				...prepared,
+			],
+		});
+	}
+
+	// As peças e as portas voltam ao começo do combate. O que foi construído em
+	// Preparar durante a luta continua no mapa.
+	function resetEncounter() {
+		if (!encounterStart) return startEncounter();
+		const tokens = new Map(
+			encounterStart.tokens.map((token) => [token.id, token]),
+		);
+		const walls = new Map(encounterStart.walls.map((wall) => [wall.id, wall]));
+		const present = new Set(scene.tokens.map(({ id }) => id));
+		beginEncounter({
+			...scene,
+			tokens: [
+				...scene.tokens.map((token) => ({
+					...token,
+					...tokens.get(token.id),
+					figure: token.figure,
+				})),
+				...encounterStart.tokens.filter(({ id }) => !present.has(id)),
+			],
+			walls: scene.walls.map((wall) => {
+				const before = walls.get(wall.id);
+				return before ? { ...wall, isOpen: before.isOpen } : wall;
+			}),
+		});
+	}
+
+	function leaveEncounter() {
+		finishAnimation();
+		// Os inimigos do mapa gerado só existem em combate. Nos exemplos, saem os
+		// que caíram, para não aparecerem de pé.
+		const gone = new Set(
+			scene.preparedEnemies?.length
+				? scene.preparedEnemies.map(({ id }) => id)
+				: encounter?.actors
+						.filter(({ side, hp }) => side === "enemy" && hp === 0)
+						.map(({ id }) => id),
+		);
+		setScene((current) => ({
+			...current,
+			tokens: current.tokens.filter(({ id }) => !gone.has(id)),
+		}));
+		setEncounter(null);
+		setSelected("scout");
+		chooseAction(null);
+		setNotice("");
 	}
 
 	function chooseMode(next: "play" | "build") {
@@ -518,20 +613,10 @@ export default function StudioTable({
 		if (next === "build") {
 			finishAnimation();
 			setView("plan");
-			setEncounter(null);
-			setScene((current) => {
-				const ids = new Set(current.preparedEnemies?.map(({ id }) => id));
-				return ids.size
-					? {
-							...current,
-							tokens: current.tokens.filter(({ id }) => !ids.has(id)),
-						}
-					: current;
-			});
 			setActiveDiscoveryId(null);
 			setSampleCardOpen(false);
 			chooseAction(null);
-		}
+		} else if (encounter?.turnId) setSelected(encounter.turnId);
 		setStart(null);
 		setNotice("");
 	}
@@ -542,7 +627,7 @@ export default function StudioTable({
 			setTarget({ point: item.point, tokenId: id });
 			return;
 		}
-		if (encounter?.outcome === "active" && encounter.turnId !== id) {
+		if (fighting && encounter.turnId !== id) {
 			setNotice("Mova o personagem que está no turno.");
 			return;
 		}
@@ -558,7 +643,11 @@ export default function StudioTable({
 		if (animation && (encounter || animation.afterReveal)) return;
 		const item = scene.tokens.find((entry) => entry.id === id);
 		if (!item) return;
-		if (encounter?.outcome === "active") {
+		if (mode === "play" && defeated?.includes(id)) {
+			setNotice(`${item.name} está fora de combate.`);
+			return;
+		}
+		if (fighting) {
 			const actor = encounter.actors.find(({ id }) => id === encounter.turnId);
 			if (actor?.side === "enemy") {
 				setNotice("Use Resolver turno inimigo para avançar.");
@@ -601,8 +690,28 @@ export default function StudioTable({
 		}));
 	}
 
+	// Em combate, quem está na vez vai até a porta, gastando o deslocamento, e
+	// mexe nela. Fora dele, a porta abre de onde a pessoa estiver.
+	function doorAccess(id: string) {
+		return fighting ? encounterDoorApproach(encounter, scene, id) : { cost: 0 };
+	}
+
 	function flipDoor(id: string) {
 		if (animation?.impact) return;
+		const access = doorAccess(id);
+		if (!access) {
+			setNotice(
+				encounter?.actors.find(({ id }) => id === encounter.turnId)?.side ===
+					"party"
+					? "A porta está longe demais para este turno."
+					: "Espere a vez do grupo para mexer nas portas.",
+			);
+			return;
+		}
+		if ("path" in access && access.path) {
+			setEncounter(access.state);
+			applyMovement(access.tokenId, access.destination, access.path);
+		}
 		setScene((current) => ({
 			...current,
 			walls: current.walls.map((wall) =>
@@ -681,10 +790,12 @@ export default function StudioTable({
 			});
 			visitedProgress.current.set(scene.studioMapId, {
 				encounter,
+				encounterStart,
 				discoveryResults,
 			});
 			const progress = visitedProgress.current.get(mapId);
 			setEncounter(progress?.encounter ?? null);
+			setEncounterStart(progress?.encounterStart ?? null);
 			setDiscoveryResults(progress?.discoveryResults ?? new Map());
 			setActiveDiscoveryId(null);
 			setSampleCardOpen(false);
@@ -978,7 +1089,9 @@ export default function StudioTable({
 	}
 
 	function activatePlan(next: ReturnType<typeof createImportedTable>) {
-		if (scene.studioMapId) visitedScenes.current.set(scene.studioMapId, scene);
+		rememberVisit();
+		setEncounter(null);
+		setEncounterStart(null);
 		setScene(next);
 		setArrival(undefined);
 		setZoom(1);
@@ -1045,6 +1158,16 @@ export default function StudioTable({
 		}
 	}
 
+	const openings = scene.walls
+		.filter(isOpenable)
+		.map((door, index) => ({ door, number: index + 1 }));
+	const listedOpenings =
+		openings.length > DOOR_LIST_LIMIT
+			? openings.filter(
+					({ door }) =>
+						token && doorWithinReach(door, [token.point], scene.cell, 3),
+				)
+			: openings;
 	const passages = mode === "play" && loadPassage && scene.passages;
 	const markers = [
 		...nearbyDiscoveries.map(
@@ -1092,6 +1215,7 @@ export default function StudioTable({
 			<div
 				inert={crossing}
 				data-encounter={Boolean(visibleEncounter && mode === "play")}
+				data-fighting={fighting || undefined}
 				className="studio-table-session relative grid min-h-0 items-start gap-4 overflow-y-auto overscroll-contain px-0.5 pb-0.5 lg:grid-cols-[minmax(0,1fr)_17.5rem]"
 			>
 				<section aria-label="Editor e tabuleiro" className="min-w-0 space-y-3">
@@ -1099,7 +1223,7 @@ export default function StudioTable({
 						<fieldset
 							ref={revealPressedScene}
 							aria-label="Cenas de teste"
-							className="-mx-0.5 flex min-w-0 snap-x gap-2 overflow-x-auto px-0.5 [scrollbar-width:none] *:shrink-0 [&::-webkit-scrollbar]:hidden *:snap-start sm:flex-wrap sm:overflow-visible"
+							className="studio-table-samples -mx-0.5 flex min-w-0 snap-x gap-2 overflow-x-auto px-0.5 [scrollbar-width:none] *:shrink-0 [&::-webkit-scrollbar]:hidden *:snap-start sm:flex-wrap sm:overflow-visible"
 						>
 							<Button
 								type="button"
@@ -1270,7 +1394,7 @@ export default function StudioTable({
 						/>
 					</div>
 
-					<header className="flex flex-wrap items-end justify-between gap-2 px-0.5">
+					<header className="studio-table-heading flex flex-wrap items-end justify-between gap-2 px-0.5">
 						<div className="min-w-0">
 							<h3
 								ref={focusArrivalHeading}
@@ -1419,7 +1543,8 @@ export default function StudioTable({
 									focusTurn={
 										followTurns && mode === "play" && boardTurn?.turnId
 											? {
-													key: `${boardTurn.round}:${boardTurn.turnId}`,
+													key: `${encounterRun}:${boardTurn.round}:${boardTurn.turnId}`,
+													encounter: encounterRun,
 													tokenId: boardTurn.turnId,
 													frameIds: boardTurn.actors
 														.filter(({ hp }) => hp > 0)
@@ -1537,13 +1662,15 @@ export default function StudioTable({
 								onOpenDoor={flipDoor}
 								onConfirm={confirmAttack}
 								onReset={resetEncounter}
+								onLeave={leaveEncounter}
+								doorCost={(id) => doorAccess(id)?.cost}
 							/>
 						) : (
 							<Button
 								type="button"
 								size="touch"
 								className="w-full"
-								onClick={resetEncounter}
+								onClick={startEncounter}
 							>
 								{scene.preparedEnemies?.length
 									? "Testar encontro gerado"
@@ -1627,9 +1754,9 @@ export default function StudioTable({
 								}
 							/>
 						)}
-						{mode === "play" && scene.walls.some(isOpenable) && (
-							<div className="flex max-h-40 flex-wrap gap-1 overflow-y-auto">
-								{scene.walls.filter(isOpenable).map((door, index) => (
+						{mode === "play" && openings.length > 0 && (
+							<div className="flex flex-wrap gap-1">
+								{listedOpenings.map(({ door, number }) => (
 									<Button
 										key={door.id}
 										type="button"
@@ -1645,10 +1772,17 @@ export default function StudioTable({
 											: scene.theme === "tavern" && door.id === "tavern-guest"
 												? "quarto"
 												: door.kind === "window"
-													? `janela ${index + 1}`
-													: `entrada ${index + 1}`}
+													? `janela ${number}`
+													: `entrada ${number}`}
 									</Button>
 								))}
+								{listedOpenings.length < openings.length && (
+									<p className="text-xs text-muted-foreground">
+										{listedOpenings.length
+											? "As outras portas aparecem aqui quando a peça chega perto."
+											: "Aproxime a peça de uma porta para abri-la por aqui."}
+									</p>
+								)}
 							</div>
 						)}
 					</section>
@@ -1781,7 +1915,7 @@ export default function StudioTable({
 			{animation && (
 				<Suspense
 					fallback={
-						<div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex justify-center">
+						<div className="pointer-events-none absolute inset-x-3 bottom-3 z-40 flex justify-center">
 							<Button
 								type="button"
 								className="pointer-events-auto"
