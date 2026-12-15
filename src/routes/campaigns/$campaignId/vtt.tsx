@@ -918,6 +918,16 @@ function VTTSession({
 
 		const channel = client
 			.channel(`vtt-scenes-live:${campaignId}`)
+			.on("system", {}, (message) => {
+				// O socket pode reconectar antes da assinatura das mudanças no banco.
+				if (
+					!cancelled &&
+					message.extension === "postgres_changes" &&
+					message.status === "ok"
+				) {
+					refreshPublishedSceneRef.current?.();
+				}
+			})
 			.on(
 				"postgres_changes",
 				{
@@ -979,15 +989,14 @@ function VTTSession({
 		if (!client || !campaignId || !user?.id || isGM || isLoading) return;
 		let cancelled = false;
 		let inFlight = false;
+		let refreshQueued = false;
 
 		const refreshPublishedScene = async () => {
-			if (
-				inFlight ||
-				cancelled ||
-				document.hidden ||
-				navigator.onLine === false
-			)
+			if (inFlight) {
+				refreshQueued = true;
 				return;
+			}
+			if (cancelled || document.hidden || navigator.onLine === false) return;
 			inFlight = true;
 			try {
 				const before = useVTTStore.getState();
@@ -1042,6 +1051,10 @@ function VTTSession({
 				}
 			} finally {
 				inFlight = false;
+				if (refreshQueued && !cancelled) {
+					refreshQueued = false;
+					refresh();
+				}
 			}
 		};
 
