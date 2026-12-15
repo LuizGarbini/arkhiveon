@@ -9,6 +9,10 @@ import {
 	BOOT_DEPTH,
 	bootCenter,
 	CLOAK_JOINT,
+	LEFT_ELBOW,
+	LEFT_KNEE,
+	RIGHT_ELBOW,
+	RIGHT_KNEE,
 	SOLE_HEIGHT,
 	STUDIO_FIGURE_HAND,
 	STUDIO_FIGURE_JOINTS,
@@ -18,25 +22,34 @@ import { studioTurnGlow } from "./studio-turn-label";
 
 const proneDuration = 180;
 const baseTop = 0.172;
-const bodyHeight = 0.159;
+const bodyHeight = baseTop - SOLE_HEIGHT;
+const footSides = [-1, 1] as const;
 
-// A ponta ou o calcanhar da bota apoia sobre o disco. Compensar no
-// próprio osso mantém o quadril estável e dispensa ler a malha por quadro.
+// Soma a altura da coxa e da canela já giradas. O canto mais baixo
+// da sola (calcanhar ou ponta) dá o apoio, sem percorrer vértices.
 function setFoot(
-	bone: THREE.Bone,
+	bones: THREE.Bone[],
 	figure: TokenFigure,
 	side: -1 | 1,
 	angle: number,
+	bend: number,
 	lift: number,
 ) {
+	const thigh = bones[side === -1 ? 1 : 2];
+	const knee = bones[side === -1 ? LEFT_KNEE : RIGHT_KNEE];
 	const hip = STUDIO_FIGURE_JOINTS[1].position[1];
-	const edge = bootCenter(figure, side) + Math.sign(angle) * BOOT_DEPTH;
-	bone.rotation.x = angle;
-	bone.position.y =
+	const shin = hip + knee.position.y - SOLE_HEIGHT;
+	const slope = angle + bend;
+	const edge = bootCenter(figure, side) + Math.sign(slope) * BOOT_DEPTH;
+	thigh.rotation.x = angle;
+	knee.rotation.x = bend;
+	thigh.position.y =
 		hip +
-		lift +
-		(hip - SOLE_HEIGHT) * (Math.cos(angle) - 1) +
-		Math.sin(angle) * edge;
+		lift -
+		knee.position.y * (Math.cos(angle) - 1) +
+		knee.position.z * Math.sin(angle) +
+		shin * (Math.cos(slope) - 1) +
+		(edge - knee.position.z) * Math.sin(slope);
 }
 
 function solidProfile(points: readonly (readonly [number, number])[]) {
@@ -200,7 +213,7 @@ export function mountStudioTokenMiniatures(
 
 	const skeletons = new Set<THREE.Skeleton>();
 	const grip = new THREE.Vector3(...STUDIO_FIGURE_HAND).sub(
-		new THREE.Vector3(...STUDIO_FIGURE_JOINTS[4].position),
+		new THREE.Vector3(...STUDIO_FIGURE_JOINTS[RIGHT_ELBOW].position),
 	);
 	const otherHand = new THREE.Vector3();
 
@@ -233,6 +246,17 @@ export function mountStudioTokenMiniatures(
 			bone.position.set(x, y, z);
 			boneInverses[i].makeTranslation(-x, -y, -z);
 		});
+		// A malha foi criada no espaço do corpo. Nos quatro filhos, converta
+		// o pivô antes de tornar os ombros relativos ao peito.
+		function hinge(parent: THREE.Bone, index: number) {
+			const child = bones[index];
+			child.position.sub(parent.position);
+			parent.add(child);
+		}
+		hinge(leftLeg, LEFT_KNEE);
+		hinge(rightLeg, RIGHT_KNEE);
+		hinge(leftArm, LEFT_ELBOW);
+		hinge(rightArm, RIGHT_ELBOW);
 		reaction.rotation.set(0, 0, 0);
 		reaction.position.copy(chest.position);
 		if (rig) root.add(leftArm, rightArm);
@@ -396,7 +420,9 @@ export function mountStudioTokenMiniatures(
 				travelCreature(token.figure, token.bones, step, Math.abs(step));
 				return;
 			}
-			const [, leftLeg, rightLeg, leftArm, rightArm, chest] = token.bones;
+			const [, , , leftArm, rightArm, chest] = token.bones;
+			const leftElbow = token.bones[LEFT_ELBOW];
+			const rightElbow = token.bones[RIGHT_ELBOW];
 			// O tecido fica atrás do passo. A bainha retorna com a passada,
 			// sem abrir outro ciclo de renderização quando o token para.
 			token.bones[CLOAK_JOINT].rotation.set(
@@ -404,23 +430,25 @@ export function mountStudioTokenMiniatures(
 				-0.174 * step,
 				0.125 * step,
 			);
-			const swing = Math.cos(cycle) * strength;
-			setFoot(
-				leftLeg,
-				token.figure,
-				-1,
-				step * 0.48,
-				Math.max(0, -swing) * 0.038,
-			);
-			setFoot(
-				rightLeg,
-				token.figure,
-				1,
-				-step * 0.48,
-				Math.max(0, swing) * 0.038,
-			);
-			leftArm.rotation.set(-step * 0.3, 0, 0);
-			rightArm.rotation.set(step * 0.3, 0, 0);
+			// A perna livre dobra ao passar pela de apoio e estende antes
+			// do contato. A transferência de peso tem os dois pés no chão.
+			const swing = Math.cos(cycle);
+			for (const side of footSides) {
+				const passing =
+					THREE.MathUtils.smoothstep(side * swing, 0.12, 1) * strength;
+				setFoot(
+					token.bones,
+					token.figure,
+					side,
+					-side * step * 0.46 - passing * 0.43,
+					passing * 0.87,
+					passing * 0.042,
+				);
+			}
+			leftArm.rotation.set(-step * 0.37, 0, 0);
+			rightArm.rotation.set(step * 0.37, 0, 0);
+			leftElbow.rotation.set(0.18 * step - strength * 0.054, 0, 0);
+			rightElbow.rotation.set(-0.18 * step - strength * 0.054, 0, 0);
 			chest.rotation.set(
 				strength * (0.075 + Math.abs(step) * 0.03),
 				step * 0.1,
@@ -434,7 +462,9 @@ export function mountStudioTokenMiniatures(
 			release: number,
 			projectile?: TableAttackProjectile,
 		) {
-			const [, leftLeg, rightLeg, leftArm, rightArm, chest] = token.bones;
+			const [, , , leftArm, rightArm, chest] = token.bones;
+			const leftElbow = token.bones[LEFT_ELBOW];
+			const rightElbow = token.bones[RIGHT_ELBOW];
 			const raise = windup * (1 - token.prone);
 			const reach = release * (1 - token.prone);
 			const stance = 0.06 * raise + 0.14 * reach;
@@ -454,32 +484,31 @@ export function mountStudioTokenMiniatures(
 				-0.12 * raise + 0.22 * reach,
 				0.08 * reach,
 			);
-			setFoot(leftLeg, token.figure, -1, stance, 0);
-			setFoot(rightLeg, token.figure, 1, -stance, 0);
+			const brace = 0.19 * raise + 0.12 * reach;
+			setFoot(token.bones, token.figure, -1, stance - brace, 2 * brace, 0);
+			setFoot(token.bones, token.figure, 1, -stance - brace, 2 * brace, 0);
 			if (projectile === "spell") {
 				chest.rotation.set(0.25 * reach - 0.17 * raise, -0.14 * raise, 0);
-				leftArm.rotation.set(
-					-1.18 * raise - 0.88 * reach,
-					0.1 * reach,
-					-0.68 * raise,
-				);
-				rightArm.rotation.set(
-					-0.82 * raise - 1.06 * reach,
-					-0.1 * reach,
-					0.72 * raise,
-				);
+				const extend = 0.92 * raise + 1.39 * reach;
+				const gather = 0.44 * raise + 0.29 * reach;
+				leftArm.rotation.set(-extend, gather, -0.13 * raise);
+				rightArm.rotation.set(-extend, -gather, 0.13 * raise);
+				leftElbow.rotation.set(-0.1 * raise + 0.64 * reach, 0.16 * raise, 0);
+				rightElbow.rotation.set(-0.1 * raise + 0.64 * reach, -0.16 * raise, 0);
 			} else if (projectile) {
 				chest.rotation.set(
 					0.08 * reach - 0.07 * raise,
 					0.45 * raise + 0.24 * reach,
 					0.07 * raise,
 				);
-				leftArm.rotation.set(-0.6 * raise - 0.93 * reach, 0, -0.1 * reach);
+				leftArm.rotation.set(-1.05 * raise - 1.41 * reach, 0, -0.1 * reach);
 				rightArm.rotation.set(
-					-0.84 * raise + 0.26 * reach,
+					-0.59 * raise + 0.26 * reach,
 					-0.25 * raise,
 					0.56 * reach,
 				);
+				leftElbow.rotation.set(0.54 * raise + 0.92 * reach, 0, 0);
+				rightElbow.rotation.set(-0.42 * raise, -0.29 * raise, 0);
 			} else {
 				const left = token.figure === "scout" || token.figure === "mystic";
 				const lead = left ? leftArm : rightArm;
@@ -490,7 +519,11 @@ export function mountStudioTokenMiniatures(
 					sign * (0.39 * raise - 0.48 * reach),
 					sign * 0.1 * reach,
 				);
-				lead.rotation.set(0.44 * raise - 0.92 * reach, 0, sign * 0.31 * raise);
+				const elbow = left ? leftElbow : rightElbow;
+				const other = left ? rightElbow : leftElbow;
+				lead.rotation.set(0.34 * raise - 1.32 * reach, 0, sign * 0.31 * raise);
+				elbow.rotation.set(-0.64 * raise + 0.73 * reach, 0, 0);
+				other.rotation.set(0.21 * raise - 0.17 * reach, 0, 0);
 				support.rotation.set(
 					-0.31 * raise + 0.28 * reach,
 					0,
@@ -502,9 +535,8 @@ export function mountStudioTokenMiniatures(
 			if (token.rig)
 				return token.bones[5].localToWorld(point.copy(token.rig.muzzle));
 			// As mãos são simétricas no repouso e seguem os ossos na animação.
-			const [, , , left, right] = token.bones;
-			left.localToWorld(point.set(-grip.x, grip.y, grip.z));
-			right.localToWorld(otherHand.copy(grip));
+			token.bones[LEFT_ELBOW].localToWorld(point.set(-grip.x, grip.y, grip.z));
+			token.bones[RIGHT_ELBOW].localToWorld(otherHand.copy(grip));
 			return point.lerp(otherHand, 0.5);
 		},
 		setReactionPose(

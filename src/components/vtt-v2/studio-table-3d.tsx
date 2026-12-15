@@ -104,7 +104,7 @@ import {
 	mountStudioTokenStatus,
 	studioElevationInWorld,
 } from "./studio-token-status";
-import { studioTokenTravel } from "./studio-token-travel";
+import { studioTokenTravel, travelFacing } from "./studio-token-travel";
 import { mountStudioTokenVitals } from "./studio-token-vitals";
 import { mountStudioTorchFire } from "./studio-torch-fire";
 import { mountStudioTurnLabel } from "./studio-turn-label";
@@ -527,7 +527,9 @@ function mountBoard(
 			end: THREE.Vector3;
 			at: number;
 			duration: number;
-			curve?: THREE.CurvePath<THREE.Vector3>;
+			travel: ReturnType<typeof studioTokenTravel>;
+			progress: number;
+			initialHeading: number;
 			route?: readonly WallPoint[];
 			facing?: number;
 		}
@@ -984,10 +986,14 @@ function mountBoard(
 					: undefined,
 			);
 			statuses.syncElevation();
+			const duel = current.attackFeedback ?? current.attackAim;
+			const actorId = duel?.attackerId ?? current.turnTokenId;
 			const damageTop = vitals.layoutFeedback(
 				camera,
 				turnPointCovered,
 				current.attackFeedback?.targetId,
+				actorId ? tokens.get(actorId) : undefined,
+				duel ? tokens.get(duel.targetId) : undefined,
 			);
 			turnLabel?.paint(
 				(camera.top - camera.bottom) /
@@ -1199,12 +1205,14 @@ function mountBoard(
 			const pose = tokens.get(id)?.position;
 			if (pose) {
 				const eased = THREE.MathUtils.smoothstep(progress, 0, 1);
-				const { x, z } = pose;
-				if (move.curve) pose.copy(move.curve.getPoint(eased));
+				move.progress = eased;
+				if (move.travel) move.travel.curve.getPoint(eased, pose);
 				else pose.lerpVectors(move.start, move.end, eased);
 				const miniature = appearance.get(id);
 				if (miniature) {
-					const horizontal = Math.hypot(pose.x - x, pose.z - z) > 0.0001;
+					const dx = move.end.x - move.start.x;
+					const dz = move.end.z - move.start.z;
+					const horizontal = !!move.travel || Math.hypot(dx, dz) > 0.0001;
 					miniatures.setTravelPose(
 						miniature,
 						time - move.at,
@@ -1214,7 +1222,13 @@ function mountBoard(
 					if (progress === 1 && move.facing !== undefined)
 						miniatures.setFacing(miniature, move.facing);
 					else if (horizontal)
-						miniature.body.rotation.y = Math.atan2(pose.x - x, pose.z - z);
+						miniature.body.rotation.y = travelFacing(
+							move.initialHeading,
+							move.travel?.heading(eased) ?? Math.atan2(dx, dz),
+							move.facing,
+							progress * move.duration,
+							move.duration,
+						);
 				}
 			}
 			if (progress === 1) motion.delete(id);
@@ -1734,8 +1748,9 @@ function mountBoard(
 					scene.add(group);
 				} else {
 					const running = motion.get(token.id);
-					const newRoute =
-						token.travelPath && token.travelPath !== running?.route;
+					const newRoute = token.travelPath
+						? token.travelPath !== running?.route
+						: running?.travel && !destination.equals(running.end);
 					const travel =
 						!reducedMotion && newRoute
 							? studioTokenTravel(
@@ -1745,10 +1760,22 @@ function mountBoard(
 									running?.end,
 									project,
 									table.cell * scale,
+									running?.travel
+										? { travel: running.travel, progress: running.progress }
+										: undefined,
 								)
 							: null;
-					if (travel || !destination.equals(running?.end ?? group.position)) {
+					if (running) running.facing = token.facing;
+					if (
+						(reducedMotion && running) ||
+						travel ||
+						!destination.equals(running?.end ?? group.position)
+					) {
 						if (reducedMotion) {
+							if (motion.delete(token.id)) {
+								const piece = appearance.get(token.id);
+								if (piece) miniatures.setTravelPose(piece, 0, 1, false);
+							}
 							group.position.copy(destination);
 							aimChanged = true;
 							shadowChanged = true;
@@ -1758,7 +1785,12 @@ function mountBoard(
 								end: destination,
 								at: performance.now(),
 								duration: travel?.duration ?? 160,
-								curve: travel?.curve,
+								travel,
+								progress: 0,
+								initialHeading:
+									attackMotion?.feedback.attackerId === token.id
+										? attackMotion.restFacing
+										: (appearance.get(token.id)?.body.rotation.y ?? 0),
 								route: travel ? token.travelPath : undefined,
 								facing: token.facing,
 							});

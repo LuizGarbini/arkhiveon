@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { LEFT_ELBOW, RIGHT_ELBOW } from "./studio-figure-rig";
 import type { HeroFigure, HeroPaint } from "./studio-hero-sculpt";
 import type { SculptTools } from "./studio-sculpt";
 
@@ -37,7 +38,7 @@ export function equipHero(
 				[-0.162, 0.339, 0.166 + (1 - k) * 0.111],
 				[k, k, 1],
 				[0, -0.19, -0.09],
-				3,
+				LEFT_ELBOW,
 			);
 		}
 		gem(
@@ -45,38 +46,50 @@ export function equipHero(
 			[-0.168, 0.347, 0.213],
 			[0.022, 0.104, 0.017],
 			[0, -0.21, -0.09],
-			3,
+			LEFT_ELBOW,
 		);
 		gem(
 			pale,
 			[-0.168, 0.354, 0.216],
 			[0.065, 0.019, 0.014],
 			[0, -0.21, -0.09],
-			3,
+			LEFT_ELBOW,
 		);
 		gem(
 			steel,
 			[-0.169, 0.354, 0.225],
 			[0.027, 0.036, 0.02],
 			[0, -0.21, -0.09],
-			3,
+			LEFT_ELBOW,
 		);
 		gem(
 			steel,
 			[0.213, 0.517, 0.119],
 			[0.029, 0.193, 0.019],
 			[0.11, 0, -0.176],
-			4,
+			RIGHT_ELBOW,
 		);
 		gem(
 			pale,
 			[0.214, 0.517, 0.129],
 			[0.007, 0.19, 0.011],
 			[0.11, 0, -0.176],
-			4,
+			RIGHT_ELBOW,
 		);
-		gem(trim, [0.184, 0.365, 0.1], [0.087, 0.021, 0.031], [0, 0, -0.176], 4);
-		gem(trim, [0.165, 0.269, 0.087], [0.023, 0.03, 0.024], undefined, 4);
+		gem(
+			trim,
+			[0.184, 0.365, 0.1],
+			[0.087, 0.021, 0.031],
+			[0, 0, -0.176],
+			RIGHT_ELBOW,
+		);
+		gem(
+			trim,
+			[0.165, 0.269, 0.087],
+			[0.023, 0.03, 0.024],
+			undefined,
+			RIGHT_ELBOW,
+		);
 	} else if (figure === "scout") {
 		const arch = new THREE.CatmullRomCurve3([
 			new THREE.Vector3(-0.146, 0.112, 0.093),
@@ -91,7 +104,7 @@ export function equipHero(
 			[0, 0, 0],
 			[1, 1, 1],
 			undefined,
-			3,
+			LEFT_ELBOW,
 		);
 		limb(
 			pale,
@@ -99,7 +112,7 @@ export function equipHero(
 			[-0.21, 0.57, 0.074],
 			0.002,
 			0.002,
-			3,
+			LEFT_ELBOW,
 			4,
 		);
 		for (const t of [0.12, 0.34, 0.66, 0.87]) {
@@ -109,7 +122,7 @@ export function equipHero(
 				arch.getPoint(t + 0.026).toArray(),
 				0.013,
 				0.013,
-				3,
+				LEFT_ELBOW,
 				6,
 			);
 		}
@@ -153,7 +166,7 @@ export function equipHero(
 			[-0.148, 0.706, 0.091],
 			0.013,
 			0.02,
-			3,
+			LEFT_ELBOW,
 			8,
 		);
 		for (const h of [0.034, 0.275, 0.393, 0.649, 0.691]) {
@@ -163,7 +176,7 @@ export function equipHero(
 				[-0.222 + h * 0.11, h + 0.015, 0.098],
 				0.023,
 				0.021,
-				3,
+				LEFT_ELBOW,
 			);
 		}
 		for (const side of [-1, 1]) {
@@ -173,14 +186,14 @@ export function equipHero(
 				[-0.144 + side * 0.055, 0.741, 0.096],
 				0.016,
 				0.012,
-				3,
+				LEFT_ELBOW,
 			);
 			gem(
 				pale,
 				[-0.141 + side * 0.055, 0.764, 0.096],
 				[0.013, 0.045, 0.013],
 				[0, 0, side * 0.32],
-				3,
+				LEFT_ELBOW,
 			);
 		}
 		gem(
@@ -188,9 +201,15 @@ export function equipHero(
 			[-0.139, 0.754, 0.098],
 			[0.04, 0.066, 0.042],
 			[0, 0.31, 0.13],
-			3,
+			LEFT_ELBOW,
 		);
-		gem(pale, [-0.132, 0.757, 0.13], [0.011, 0.031, 0.012], [0, 0.3, 0.12], 3);
+		gem(
+			pale,
+			[-0.132, 0.757, 0.13],
+			[0.011, 0.031, 0.012],
+			[0, 0.3, 0.12],
+			LEFT_ELBOW,
+		);
 		const rot: [number, number, number] = [-0.33, 0.29, -0.27];
 		part(
 			new THREE.BoxGeometry(),
@@ -198,7 +217,7 @@ export function equipHero(
 			[0.165, 0.362, 0.135],
 			[0.141, 0.162, 0.049],
 			rot,
-			4,
+			RIGHT_ELBOW,
 		);
 		part(
 			new THREE.BoxGeometry(),
@@ -206,7 +225,7 @@ export function equipHero(
 			[0.173, 0.371, 0.161],
 			[0.154, 0.178, 0.013],
 			rot,
-			4,
+			RIGHT_ELBOW,
 		);
 		part(
 			new THREE.BoxGeometry(),
@@ -214,10 +233,10 @@ export function equipHero(
 			[0.176, 0.374, 0.17],
 			[0.134, 0.157, 0.014],
 			rot,
-			4,
+			RIGHT_ELBOW,
 		);
-		gem(trim, [0.18, 0.378, 0.181], [0.047, 0.065, 0.014], rot, 4);
-		gem(accent, [0.182, 0.381, 0.19], [0.025, 0.039, 0.013], rot, 4);
+		gem(trim, [0.18, 0.378, 0.181], [0.047, 0.065, 0.014], rot, RIGHT_ELBOW);
+		gem(accent, [0.182, 0.381, 0.19], [0.025, 0.039, 0.013], rot, RIGHT_ELBOW);
 	} else {
 		part(
 			new THREE.BoxGeometry(),

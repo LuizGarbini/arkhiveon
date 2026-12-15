@@ -1,7 +1,16 @@
 // @vitest-environment jsdom
 import { Vector3 } from "three";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { CLOAK_JOINT, SOLE_HEIGHT } from "./studio-figure-rig";
+import {
+	CLOAK_JOINT,
+	LEFT_ELBOW,
+	LEFT_KNEE,
+	RIGHT_ELBOW,
+	RIGHT_KNEE,
+	SOLE_HEIGHT,
+	STUDIO_FIGURE_HAND,
+	STUDIO_FIGURE_JOINTS,
+} from "./studio-figure-rig";
 import { mountStudioTokenMiniatures } from "./studio-token-miniature";
 
 let models: ReturnType<typeof mountStudioTokenMiniatures>;
@@ -212,16 +221,113 @@ it.each(["guard", "scout", "traveler"] as const)(
 		const positions = body.geometry.getAttribute("position");
 		const sole = Array.from({ length: positions.count }, (_, i) => i).filter(
 			(i) =>
-				(joints.getX(i) === 1 || joints.getX(i) === 2) &&
-				positions.getY(i) < 0.005,
+				(joints.getX(i) === LEFT_KNEE || joints.getX(i) === RIGHT_KNEE) &&
+				Math.abs(positions.getY(i) - SOLE_HEIGHT) < 1e-6,
 		);
-		for (const ms of [0, 42, 85, 127, 170, 212, 255, 297, 340]) {
+		expect(sole.length).toBeGreaterThan(0);
+		for (let ms = 0; ms <= 340; ms += 5) {
 			models.setTravelPose(piece, ms, 0.5, true);
 			group.updateMatrixWorld(true);
 			const floor = Math.min(
 				...sole.map((i) => body.getVertexPosition(i, new Vector3()).y),
 			);
 			expect(floor).toBeCloseTo(SOLE_HEIGHT, 5);
+		}
+	},
+);
+
+it.each(["scout", "traveler", "guard", "mystic"] as const)(
+	"mantém a magia entre as palmas de %s com escala, rotação e troca de corpo",
+	(figure) => {
+		const piece = models.create("hero", figure);
+		const { body, bones, group } = piece;
+		group.position.set(4, 1.5, -7);
+		group.scale.setScalar(2.7);
+		const initial = models.castPoint(piece, new Vector3());
+		const rest = body.worldToLocal(initial.clone());
+		const [x, y, z] = STUDIO_FIGURE_HAND;
+		function palm(index: number, side: number) {
+			const offset = new Vector3(x * side, y, z).sub(
+				new Vector3(...STUDIO_FIGURE_JOINTS[index].position),
+			);
+			return bones[index].localToWorld(offset);
+		}
+		const gap: number[] = [];
+		for (const [charge, cast] of [
+			[0, 0],
+			[1, 0],
+			[0.5, 0.5],
+			[0, 1],
+		]) {
+			models.setAttackPose(piece, 1.23, charge, cast, "spell");
+			const from = models.castPoint(piece, new Vector3());
+			const left = palm(LEFT_ELBOW, -1);
+			const right = palm(RIGHT_ELBOW, 1);
+			gap.push(left.distanceTo(right) / group.scale.x);
+			expect(from.distanceTo(left.clone().lerp(right, 0.5))).toBeLessThan(1e-6);
+			const local = body.worldToLocal(from);
+			expect(local.z).toBeGreaterThanOrEqual(rest.z - 1e-6);
+			if (cast === 1) expect(local.z).toBeGreaterThan(rest.z + 0.1);
+		}
+		expect(gap[1]).toBeLessThan(gap[0]);
+		expect(Math.min(...gap)).toBeGreaterThan(0.08);
+		expect(bones[LEFT_ELBOW].rotation.x).toBeGreaterThan(0.5);
+		models.setFigure(piece, "wolf");
+		models.setFigure(piece, figure);
+		const after = body.worldToLocal(models.castPoint(piece, new Vector3()));
+		expect(rest.distanceTo(after)).toBeLessThan(1e-6);
+		expect(bones[LEFT_ELBOW].parent).toBe(bones[3]);
+		expect(bones[LEFT_KNEE].parent).toBe(bones[1]);
+		for (const bone of bones) expect(bone.quaternion.w).toBeCloseTo(1);
+	},
+);
+
+it.each(["guard", "scout", "traveler"] as const)(
+	"flexiona uma perna de %s por vez, com a outra apoiada no topo da base",
+	(figure) => {
+		const token = models.create("hero", figure);
+		const { group, body, bones } = token;
+		const pos = body.geometry.getAttribute("position"),
+			joints = body.geometry.getAttribute("skinIndex");
+		const soles = [LEFT_KNEE, RIGHT_KNEE].map((joint) =>
+			Array.from({ length: pos.count }, (_, i) => i).filter(
+				(i) =>
+					joints.getX(i) === joint &&
+					Math.abs(pos.getY(i) - SOLE_HEIGHT) < 1e-6,
+			),
+		);
+		const floor = () => {
+			group.updateMatrixWorld(true);
+			return soles.map((indices) =>
+				Math.min(
+					...indices.map(
+						(i) => body.getVertexPosition(i, new Vector3()).y + body.position.y,
+					),
+				),
+			);
+		};
+		for (const [ms, free] of [
+			[0, 1],
+			[170, 0],
+		]) {
+			models.setTravelPose(token, ms, 0.5, true);
+			const min = floor();
+			expect(min[free]).toBeGreaterThan(0.2);
+			expect(min[1 - free]).toBeCloseTo(0.172, 5);
+			expect(
+				bones[free === 0 ? LEFT_KNEE : RIGHT_KNEE].rotation.x,
+			).toBeGreaterThan(0.75);
+		}
+		for (const outcome of [undefined, true, "spell"] as const) {
+			for (const [ready, reach] of [
+				[1, 0],
+				[0.5, 0.5],
+				[0, 1],
+				[0, 0],
+			]) {
+				models.setAttackPose(token, 0, ready, reach, outcome);
+				for (const height of floor()) expect(height).toBeCloseTo(0.172, 5);
+			}
 		}
 	},
 );

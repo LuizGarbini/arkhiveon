@@ -1,6 +1,14 @@
 import * as THREE from "three";
 import type { HERO_FIGURES } from "@/lib/vtt/token-figure";
-import { BOOT_DEPTH, bootCenter, SOLE_HEIGHT } from "./studio-figure-rig";
+import {
+	BOOT_DEPTH,
+	bootCenter,
+	LEFT_ELBOW,
+	LEFT_KNEE,
+	RIGHT_ELBOW,
+	RIGHT_KNEE,
+	SOLE_HEIGHT,
+} from "./studio-figure-rig";
 import { tailor } from "./studio-hero-cloth";
 import { equipHero } from "./studio-hero-gear";
 import { sculptHeroHead } from "./studio-hero-head";
@@ -35,6 +43,7 @@ export function sculptHero(figure: HeroFigure, tools: SculptTools) {
 	// Uma perna de apoio e outra avançada, com a sola tocando a base.
 	for (const sign of [-1, 1]) {
 		const leg = sign < 0 ? 1 : 2;
+		const knee = sign < 0 ? LEFT_KNEE : RIGHT_KNEE;
 		const foot = sign * (guard ? 0.102 : 0.087);
 		const x = sign * 0.073,
 			z = bootCenter(figure, sign) - 0.03;
@@ -59,7 +68,7 @@ export function sculptHero(figure: HeroFigure, tools: SculptTools) {
 				[0.088, 0.038, 0.041, foot, z],
 				[0.15, 0.055, 0.05, sign * 0.086, z + 0.005],
 			],
-			leg,
+			knee,
 			8,
 		);
 		limb(
@@ -68,7 +77,7 @@ export function sculptHero(figure: HeroFigure, tools: SculptTools) {
 			[sign * 0.086, 0.158, z],
 			0.054,
 			0.058,
-			leg,
+			knee,
 			8,
 		);
 		if (!guard)
@@ -78,7 +87,7 @@ export function sculptHero(figure: HeroFigure, tools: SculptTools) {
 				[foot, 0.058, z],
 				0.046,
 				0.045,
-				leg,
+				knee,
 				8,
 			);
 		if (guard)
@@ -87,7 +96,7 @@ export function sculptHero(figure: HeroFigure, tools: SculptTools) {
 				[sign * 0.086, 0.16, z + 0.038],
 				[0.055, 0.068, 0.037],
 				[0.22, 0.2, 0],
-				leg,
+				knee,
 			);
 	}
 
@@ -242,6 +251,7 @@ export function sculptHero(figure: HeroFigure, tools: SculptTools) {
 	// O cotovelo recua para manter as mãos no ponto de lançamento.
 	for (const side of [-1, 1]) {
 		const arm = side < 0 ? 3 : 4;
+		const elbow = side < 0 ? LEFT_ELBOW : RIGHT_ELBOW;
 		const x = side * 0.151;
 		const shoulder = guard ? 0.082 : mage ? 0.067 : 0.059;
 		limb(
@@ -258,7 +268,7 @@ export function sculptHero(figure: HeroFigure, tools: SculptTools) {
 			[side * 0.178, 0.332, 0.089],
 			mage ? 0.039 : 0.05,
 			mage ? 0.074 : 0.032,
-			arm,
+			elbow,
 			9,
 		);
 		limb(
@@ -267,7 +277,7 @@ export function sculptHero(figure: HeroFigure, tools: SculptTools) {
 			[side * 0.178, 0.338, 0.076],
 			mage ? 0.068 : 0.041,
 			mage ? 0.072 : 0.04,
-			arm,
+			elbow,
 		);
 		profile(
 			leather,
@@ -277,7 +287,7 @@ export function sculptHero(figure: HeroFigure, tools: SculptTools) {
 				[0.35, 0.036, 0.037, side * 0.178, 0.095],
 				[0.36, 0.022, 0.023, side * 0.178, 0.091],
 			],
-			arm,
+			elbow,
 			7,
 		);
 		profile(

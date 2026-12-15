@@ -1682,6 +1682,108 @@ function attackFixture(fog = false) {
 	return { props, actor, enemy, frame, feedback, view, piece };
 }
 
+it("troca para movimento reduzido no meio da rota e respeita uma posição mais recente", () => {
+	const motion = Object.assign(new EventTarget(), { matches: false });
+	vi.stubGlobal("matchMedia", (query: string) =>
+		query === "(prefers-reduced-motion: reduce)" ? motion : { matches: false },
+	);
+	const { actor, enemy, view, props, frame, piece } = attackFixture();
+	frame(0);
+	const body = piece(actor.id);
+	const group = body.parent;
+	if (!group) throw new Error("Peça ausente");
+	const initial = group.position.clone();
+	const path = [actor.point, { x: 165, y: 240 }, { x: 245, y: 240 }];
+	view.rerender(
+		<StudioTable3D
+			{...props}
+			scene={{
+				...scene,
+				tokens: [
+					{ ...actor, point: path[2], travelPath: path, facing: 90 },
+					enemy,
+				],
+			}}
+		/>,
+	);
+	frame(150);
+	expect(group.position.distanceTo(initial)).toBeGreaterThan(0.1);
+	act(() => {
+		motion.matches = true;
+		motion.dispatchEvent(Object.assign(new Event("change"), { matches: true }));
+	});
+	view.rerender(
+		<StudioTable3D
+			{...props}
+			scene={{
+				...scene,
+				tokens: [{ ...actor, point: { x: 85, y: 160 }, facing: 270 }, enemy],
+			}}
+		/>,
+	);
+	frame(166);
+	frame(900);
+	expect(group.position.x).toBeCloseTo(initial.x - 4);
+	expect(group.position.z).toBeCloseTo(initial.z);
+	expect(body.rotation.y).toBeCloseTo(-Math.PI / 2);
+	for (const bone of body.skeleton.bones)
+		expect(bone.quaternion.w).toBeCloseTo(1);
+});
+
+it.each(["com curva", "em linha reta"] as const)(
+	"preserva a curva e o giro se a segunda ordem chegar %s",
+	(kind) => {
+		const { actor, enemy, view, props, piece, frame } = attackFixture();
+		function move(travelPath: { x: number; y: number }[], facing: number) {
+			view.rerender(
+				<StudioTable3D
+					{...props}
+					scene={{
+						...scene,
+						tokens: [
+							{
+								...actor,
+								point: travelPath[travelPath.length - 1],
+								travelPath: travelPath.length > 2 ? travelPath : undefined,
+								facing,
+							},
+							enemy,
+						],
+					}}
+				/>,
+			);
+		}
+		frame(0);
+		const initial = piece(actor.id).parent?.position.clone();
+		if (!initial) throw Error("Peça ausente");
+		const first = [actor.point, { x: 165, y: 240 }, { x: 245, y: 240 }];
+		move(first, 90);
+		frame(165);
+		const body = piece(actor.id);
+		const pos = body.parent?.position;
+		if (!pos) throw Error("Posição ausente");
+		expect(pos.x).toBeCloseTo(initial.x);
+		expect(pos.z).toBeGreaterThan(initial.z);
+		const before = pos.clone();
+		const second =
+			kind === "com curva"
+				? [first[2], { x: 245, y: 280 }, { x: 285, y: 280 }]
+				: [first[2], { x: 285, y: 280 }];
+		vi.mocked(performance.now).mockReturnValue(1165);
+		move(second, 90);
+		frame(166);
+		expect(pos.distanceTo(before)).toBeLessThan(0.001);
+		frame(245);
+		expect(pos.x).toBeCloseTo(initial.x);
+		move(second, 270);
+		frame(1600);
+		expect(pos.x).toBeCloseTo(initial.x + 6);
+		expect(pos.z).toBeCloseTo(initial.z + 6);
+		expect(body.rotation.y).toBeCloseTo(-Math.PI / 2);
+		for (const b of body.skeleton.bones) expect(b.quaternion.w).toBeCloseTo(1);
+	},
+);
+
 it("respeita o novo giro da mesa após o ataque e limpa o gesto do alvo ao mudar o resultado", () => {
 	const { props, actor, enemy, frame, feedback, view, piece } = attackFixture();
 	view.rerender(<StudioTable3D {...props} attackFeedback={feedback} />);

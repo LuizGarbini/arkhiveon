@@ -4,6 +4,10 @@ import { createStudioFigureGeometry } from "./studio-figure-geometry";
 import {
 	CHEST_JOINT,
 	CLOAK_JOINT,
+	LEFT_ELBOW,
+	LEFT_KNEE,
+	RIGHT_ELBOW,
+	RIGHT_KNEE,
 	STUDIO_FIGURE_JOINTS,
 } from "./studio-figure-rig";
 
@@ -14,7 +18,7 @@ it("monta as quatro figuras em malhas coloridas que cabem sobre a base e sob a b
 		const geometry = createStudioFigureGeometry(figure);
 		geometry.computeBoundingBox();
 		const { min, max } = geometry.boundingBox ?? {};
-		expect(max?.y).toBeLessThan(0.86); // Mais 0,159 da base, abaixo dos PV.
+		expect(max?.y).toBeLessThan(0.86); // O corpo parte do topo da base.
 		expect(min?.x).toBeGreaterThan(-0.319);
 		expect(max?.x).toBeLessThan(0.319);
 		const positions = geometry.getAttribute("position");
@@ -43,9 +47,10 @@ it("preserva a malha única e a ligação dos trajes aos ossos das quatro figura
 		for (let i = 0; i < pos.count; i++) {
 			const id = joints.getX(i);
 			const rootWeight = weights.getX(i);
-			const chestWeight = weights.getY(i);
+			const blend = weights.getY(i);
+			const knee = id === 1 ? LEFT_KNEE : id === 2 ? RIGHT_KNEE : undefined;
 			if (rootWeight > 0) boneIds.add(id);
-			if (chestWeight > 0) {
+			if (blend > 0) {
 				boneIds.add(joints.getY(i));
 				if (rootWeight > 0) blended++;
 			}
@@ -58,15 +63,17 @@ it("preserva a malha única e a ligação dos trajes aos ossos das quatro figura
 						normal.getY(i) +
 						normal.getZ(i),
 				) ||
-				!(Math.abs(rootWeight + chestWeight - 1) < 1e-6) ||
+				!(Math.abs(rootWeight + blend - 1) < 1e-6) ||
 				rootWeight < 0 ||
-				chestWeight < 0 ||
-				(chestWeight > 0 &&
-					((id !== 0 && id !== CLOAK_JOINT) || joints.getY(i) !== chest)) ||
+				blend < 0 ||
+				(blend > 0 &&
+					(knee !== undefined
+						? joints.getY(i) !== knee || pos.getY(i) >= 0.216
+						: (id !== 0 && id !== CLOAK_JOINT) || joints.getY(i) !== chest)) ||
 				((id === 0 || id === CLOAK_JOINT) &&
 					pos.getY(i) > 0.445 &&
-					chestWeight !== 1) ||
-				(pos.getY(i) < 0.31 && chestWeight !== 0) ||
+					blend !== 1) ||
+				(knee === undefined && pos.getY(i) < 0.31 && blend !== 0) ||
 				weights.getZ(i) !== 0 ||
 				weights.getW(i) !== 0
 			)
@@ -75,6 +82,9 @@ it("preserva a malha única e a ligação dos trajes aos ossos das quatro figura
 		expect(invalid).toBe(false);
 		expect(blended).toBeGreaterThan(0);
 		expect(boneIds.has(chest)).toBe(true);
+		expect(boneIds.has(LEFT_ELBOW) && boneIds.has(RIGHT_ELBOW)).toBe(true);
+		if (figure !== "mystic")
+			expect(boneIds.has(LEFT_KNEE) && boneIds.has(RIGHT_KNEE)).toBe(true);
 		expect(boneIds.has(CLOAK_JOINT)).toBe(true);
 		expect(
 			[...boneIds].every((id) => id >= 0 && id < STUDIO_FIGURE_JOINTS.length),

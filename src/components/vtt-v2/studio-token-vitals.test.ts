@@ -407,3 +407,77 @@ it("mantém o corpo caído sobre a própria base ao girar, mudar de figura e lev
 	expect(token.body.rotation.z).toBeCloseTo(0);
 	models.dispose();
 });
+
+it("desvia a barra da peça em ação, mantém a barra no quadro e respeita a névoa", () => {
+	const context = {
+		clearRect: vi.fn(),
+		beginPath: vi.fn(),
+		roundRect: vi.fn(),
+		fill: vi.fn(),
+		stroke: vi.fn(),
+		save: vi.fn(),
+		restore: vi.fn(),
+		clip: vi.fn(),
+		fillRect: vi.fn(),
+	};
+	vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
+		context as unknown as ReturnType<HTMLCanvasElement["getContext"]>,
+	);
+	const host = document.createElement("div");
+	Object.defineProperties(host, {
+		clientWidth: { value: 400 },
+		clientHeight: { value: 400 },
+	});
+	const scene = mountStudioTokenVitals(host, vi.fn());
+	const front = new Group(),
+		actor = new Group();
+	const camera = new OrthographicCamera(-4, 4, 4, -4, 0.1, 20);
+	camera.position.z = 8;
+	actor.position.set(0, 0.94, -1);
+	scene.update("lobo", front, full, true);
+	const strip = front.getObjectByName("token-vitals");
+	if (!(strip instanceof Sprite)) throw Error("Barra ausente");
+	scene.layoutFeedback(camera);
+	const top = strip.center.y;
+	expect(top).toBeLessThan(0);
+	scene.layoutFeedback(camera, undefined, undefined, actor, front);
+	expect(strip.center.y).toBeGreaterThan(1);
+	expect(strip.position.z).toBeGreaterThan(0);
+	expect(strip.material.depthTest).toBe(true);
+	scene.layoutFeedback(camera, () => true, undefined, actor, front);
+	expect(strip.center.y).toBeCloseTo(top);
+	expect(strip.position.z).toBeCloseTo(0);
+	scene.layoutFeedback(camera, undefined, undefined, front, actor);
+	expect(strip.center.y).toBeGreaterThan(1);
+	actor.visible = false;
+	scene.layoutFeedback(camera, undefined, undefined, actor);
+	expect(strip.center.y).toBeCloseTo(top);
+	actor.visible = true;
+	actor.position.x = 2;
+	scene.layoutFeedback(camera, undefined, undefined, actor);
+	expect(strip.center.y).toBeCloseTo(top);
+	front.position.y = -3.95;
+	actor.position.set(0, -3, -1);
+	scene.layoutFeedback(camera, undefined, undefined, actor, front);
+	expect(strip.center.y).toBeCloseTo(top);
+
+	// No ângulo da estalagem, a borda inferior precisa passar acima do piso
+	// mesmo quando a peça é grande e está girada.
+	front.position.y = 0;
+	front.scale.setScalar(1.35);
+	front.rotation.y = Math.PI / 3;
+	actor.position.set(0, 0, -1.6);
+	camera.position.y = 3.7;
+	camera.lookAt(0, 0, 0);
+	scene.layoutFeedback(camera, undefined, undefined, actor, front);
+	expect(strip.center.y).toBeGreaterThan(1);
+	const lowerEdge = strip
+		.getWorldPosition(new Vector3())
+		.addScaledVector(
+			new Vector3().setFromMatrixColumn(camera.matrixWorld, 1),
+			-strip.center.y * strip.scale.y * front.scale.y,
+		);
+	expect(lowerEdge.y).toBeGreaterThan(0);
+	expect(lowerEdge.project(camera).x).toBeCloseTo(0);
+	scene.dispose();
+});

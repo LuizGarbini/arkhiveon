@@ -19,6 +19,7 @@ const impactColors = {
 	temporary: "hsl(182, 67%, 61%)",
 };
 const impactDurationMs = 180;
+const stripHeight = 1.02;
 
 function createFeedback(group: THREE.Group) {
 	const canvas = document.createElement("canvas");
@@ -127,7 +128,8 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 			}),
 		);
 		strip.name = "token-vitals";
-		strip.position.y = 1.02;
+		strip.frustumCulled = false;
+		strip.position.y = stripHeight;
 		strip.scale.set(1.08, 0.17, 1);
 		strip.raycast = () => undefined;
 
@@ -147,6 +149,7 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 	const activeFeedback = new Set<string>();
 	const anchor = new THREE.Vector3();
 	const size = new THREE.Vector3();
+	const towardCamera = new THREE.Vector3();
 	const hits = mountStudioTokenHit();
 	const auras = mountStudioTokenAura();
 
@@ -308,6 +311,8 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 			camera: THREE.OrthographicCamera,
 			covered?: (point: THREE.Vector3) => boolean,
 			attackTarget?: string,
+			actor?: THREE.Object3D,
+			target?: THREE.Object3D,
 		) {
 			if (!entries.size) return;
 			camera.updateMatrixWorld();
@@ -318,15 +323,74 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 				((camera.right - camera.left) * height) / (camera.zoom * span);
 			const pixelsPerUnit = height / span;
 			const up = Math.abs(camera.matrixWorld.elements[5]);
+			const tilt = Math.sqrt(Math.max(0, 1 - up * up));
+			// Proteja as duas silhuetas em ação. Uma peça coberta não pode
+			// denunciar sua presença mudando o lugar das barras vizinhas.
+			function silhouette(group?: THREE.Object3D) {
+				if (!group?.visible) return;
+				group.getWorldPosition(anchor);
+				if (covered?.(anchor)) return;
+				anchor.project(camera);
+				if (Math.abs(anchor.x) > 1 || Math.abs(anchor.y) > 1) return;
+				const unit = group.scale.y * pixelsPerUnit;
+				const y = ((1 - anchor.y) * height) / 2;
+				return {
+					group,
+					x: ((1 + anchor.x) * width) / 2,
+					top: y - tokenClearance(group, camera) * unit,
+					bottom: y + 0.32 * tilt * unit,
+					radius: 0.32 * unit + 2,
+				};
+			}
+			towardCamera.setFromMatrixColumn(camera.matrixWorld, 2);
+			const primary = silhouette(actor);
+			const secondary = silhouette(target);
 			for (const { strip } of entries.values()) {
 				const parent = strip.parent;
-				if (!parent?.visible) continue;
+				if (!parent?.visible || !strip.visible) continue;
 				const unit = Math.max(1, parent.scale.y * pixelsPerUnit);
-				const width = Math.min(0.91, 72 / unit);
-				strip.scale.set(width, width * 0.117, 1);
-				const bottom =
-					tokenClearance(parent, camera) + Math.min(0.09, 3 / unit);
+				const barWidth = Math.min(0.91, 72 / unit);
+				strip.scale.set(barWidth, barWidth * 0.117, 1);
+				let bottom = tokenClearance(parent, camera) + Math.min(0.09, 3 / unit);
+				if (primary || secondary) {
+					parent.getWorldPosition(anchor).project(camera);
+					const x = ((1 + anchor.x) * width) / 2;
+					const y = ((1 - anchor.y) * height) / 2;
+					const barHeight = strip.scale.y * unit;
+					const half = (barWidth * unit) / 2;
+					// Pequena folga ao voltar para cima para evitar alternância nas bordas.
+					const margin = strip.center.y > 1 ? 4 : 0;
+					const overlaps = (focus: typeof primary, edge: number, pad: number) =>
+						focus &&
+						focus.group !== parent &&
+						Math.abs(x - focus.x) < focus.radius + half + pad &&
+						edge > focus.top - pad &&
+						edge - barHeight < focus.bottom + pad;
+					const above = y - bottom * unit;
+					const below = -(0.5 * tilt + 0.055 + strip.scale.y);
+					const edge = y - below * unit;
+					if (
+						(overlaps(primary, above, margin) ||
+							overlaps(secondary, above, margin)) &&
+						edge < height - 3 &&
+						!overlaps(primary, edge, 0) &&
+						!overlaps(secondary, edge, 0)
+					)
+						bottom = below;
+				}
+				strip.position.set(0, stripHeight, 0);
 				strip.center.y = (strip.position.y * up - bottom) / strip.scale.y;
+				if (bottom < 0) {
+					// Abaixo da base, o piso pode interceptar a faixa. Aproxime a
+					// âncora pelo eixo da câmera sem alterar a projeção nem desligar o teste de profundidade.
+					const lift =
+						(0.05 - bottom * up) / Math.max(0.15, tilt) - stripHeight * tilt;
+					if (lift > 0) {
+						parent.localToWorld(strip.position);
+						strip.position.addScaledVector(towardCamera, lift * parent.scale.y);
+						parent.worldToLocal(strip.position);
+					}
+				}
 			}
 			if (!activeFeedback.size) return;
 			let attackTop: number | undefined;
@@ -373,7 +437,7 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 						((1 - anchor.y) * height) / 2 -
 						Math.max(
 							0,
-							entry.strip.position.y * up +
+							stripHeight * up +
 								(1 - entry.strip.center.y) * entry.strip.scale.y +
 								0.06 -
 								sprite.position.y * up,

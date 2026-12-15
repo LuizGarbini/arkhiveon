@@ -4,7 +4,12 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { TokenFigure } from "@/lib/vtt/token-figure";
 
 import { isCreature, sculptCreature } from "./studio-creature-sculpt";
-import { CHEST_JOINT, CLOAK_JOINT } from "./studio-figure-rig";
+import {
+	CHEST_JOINT,
+	CLOAK_JOINT,
+	LEFT_KNEE,
+	RIGHT_KNEE,
+} from "./studio-figure-rig";
 import { sculptHero } from "./studio-hero-sculpt";
 import { type Point, sculptTools } from "./studio-sculpt";
 
@@ -49,16 +54,18 @@ export function createStudioFigureGeometry(figure: TokenFigure) {
 			colors[i * 3 + 2] = color.b * light * (paint?.getZ(i) ?? 1);
 			// A roupa acompanha a cintura gradualmente. Braços e pernas mantêm
 			// seus próprios pivôs e os acessórios seguem a mão sem deformar.
-			const chest =
-				!creature && (joint === 0 || joint === CLOAK_JOINT)
-					? THREE.MathUtils.smoothstep(vertices.getY(i), 0.31, 0.445)
-					: 0;
 			joints[i * 4] = joint;
-			weights[i * 4] = 1 - chest;
-			if (chest > 0) {
+			let blend = 0;
+			if (!creature && (joint === 0 || joint === CLOAK_JOINT)) {
+				blend = THREE.MathUtils.smoothstep(vertices.getY(i), 0.31, 0.445);
 				joints[i * 4 + 1] = CHEST_JOINT;
-				weights[i * 4 + 1] = chest;
+			} else if (!creature && (joint === 1 || joint === 2)) {
+				// Só a calça dobra no joelho. A bota inteira acompanha a canela.
+				blend = 1 - THREE.MathUtils.smoothstep(vertices.getY(i), 0.14, 0.216);
+				joints[i * 4 + 1] = joint === 1 ? LEFT_KNEE : RIGHT_KNEE;
 			}
+			weights[i * 4] = 1 - blend;
+			weights[i * 4 + 1] = blend;
 		}
 		geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
 		geometry.setAttribute("skinIndex", new THREE.BufferAttribute(joints, 4));
