@@ -1,5 +1,7 @@
 import * as THREE from "three";
 
+import { tokenClearance } from "./studio-token-clearance";
+
 export const studioTurnGlow = "hsl(43, 96%, 73%)";
 
 const labelHeight = 25;
@@ -88,12 +90,23 @@ export function mountStudioTurnLabel(host: HTMLElement, scene: THREE.Scene) {
 			current.name = name;
 			draw(name);
 		},
-		paint(worldPerPixel: number, covered: (point: THREE.Vector3) => boolean) {
+		paint(
+			worldPerPixel: number,
+			covered: (point: THREE.Vector3) => boolean,
+			camera?: THREE.OrthographicCamera,
+		) {
 			const group = current.group;
 			label.visible = Boolean(group?.visible && !covered(group.position));
 			if (!label.visible || !group) return;
 			label.position.copy(group.position);
 			label.position.y += group.scale.y * 1.04;
+			if (camera) {
+				const up = Math.abs(camera.matrixWorld.elements[5]);
+				const top = tokenClearance(group, camera) + 0.2;
+				label.center.y =
+					((1.04 * up - top) * group.scale.y) /
+					((labelHeight + 5) * worldPerPixel);
+			}
 			label.scale.set(
 				current.width * worldPerPixel,
 				(labelHeight + 5) * worldPerPixel,

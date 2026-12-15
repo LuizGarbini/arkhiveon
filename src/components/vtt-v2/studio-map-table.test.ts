@@ -1,9 +1,15 @@
 import { expect, it, vi } from "vitest";
+import { studioEnemySheet } from "@/lib/vtt/studio-enemy-sheet";
 import { renderStaticMap } from "./map-canvas";
 import { makeEffect } from "./scene-preview";
 import { ASSETS } from "./studio-assets";
 import { discoveryPoint } from "./studio-discovery";
 import { createCryptLevels, createDungeonDraft } from "./studio-dungeon";
+import {
+	changeStudioOpponent,
+	prepareStudioGeneratedPlay,
+	studioEncounterPositions,
+} from "./studio-generated-play";
 import { prepareStudioMapTable } from "./studio-map-table";
 import { hasStudioInteriorFootprint, makeMap, makeProp } from "./studio-model";
 import { resolveStudioPassage } from "./studio-passage-destination";
@@ -285,3 +291,70 @@ it("renderiza e codifica só o piso para a prévia e interrompe um trabalho canc
 	).rejects.toMatchObject({ name: "AbortError" });
 	expect(encode).toHaveBeenCalledTimes(1);
 });
+
+it.each(["crypt", "keep"] as const)(
+	"escolhe criaturas em %s e conserva as posições, a pista e o perfil na mesa e na campanha",
+	async (theme) => {
+		const original = createDungeonDraft(theme, 4, 159, "loop", true);
+		const slots = studioEncounterPositions(original);
+		const first = changeStudioOpponent(original, 0, "drake");
+		const map = changeStudioOpponent(first, 1, "spider");
+		expect(original.generatedEncounter?.creatures).toBeUndefined();
+		expect(first.generatedEncounter?.creatures).toEqual({ 0: "drake" });
+		expect(changeStudioOpponent(map, 1, "spider")).toBe(map);
+		expect(changeStudioOpponent(map, 8, "wolf")).toBe(map);
+		expect(studioEncounterPositions(map).map(({ point }) => point)).toEqual(
+			slots.map(({ point }) => point),
+		);
+		const restored = changeStudioOpponent(map, 0, null);
+		expect(studioEncounterPositions(restored)[0]).toEqual(slots[0]);
+		expect(studioEncounterPositions(restored)[1]).toMatchObject({
+			figure: "spider",
+			hp: 11,
+		});
+		expect(changeStudioOpponent(restored, 1, null)).toEqual(original);
+		const canvas = {
+			width: map.width * 48,
+			height: map.height * 48,
+			toDataURL: () => "mapa",
+		} as HTMLCanvasElement;
+		vi.mocked(renderStaticMap)
+			.mockResolvedValueOnce(canvas)
+			.mockResolvedValueOnce(canvas);
+		const table = await prepareStudioMapTable(map);
+		expect(table.tokens.map(({ id }) => id)).toEqual(["scout"]);
+		expect(table.preparedEnemies).toMatchObject([
+			{ name: "Draco de brasas", figure: "drake", hp: 19, armorClass: 14 },
+			{ name: "Aranha da cripta", figure: "spider", hp: 11, armorClass: 12 },
+		]);
+		const draft = prepareStudioGeneratedPlay(map, "sample");
+		if (!draft) throw Error("Encontro ausente");
+		expect(draft.discoveries).toHaveLength(1);
+		expect(draft.discoveries[0].title).toBe(
+			prepareStudioGeneratedPlay(original, "sample")?.discoveries[0].title,
+		);
+		expect(draft.enemies[0]).toMatchObject({
+			figure: "drake",
+			point: slots[0].point,
+		});
+		expect(studioEnemySheet(draft.enemies[0], 123)).toMatchObject({
+			characterName: "Draco de brasas",
+			health: 19,
+			healthMax: 19,
+			armorClass: 14,
+			inventoryList: [
+				{ name: "Garras em brasa", weapon: { damageType: "fire" } },
+			],
+		});
+		const pack = prepareStudioGeneratedPlay(
+			changeStudioOpponent(changeStudioOpponent(map, 0, "wolf"), 1, "wolf"),
+			"wolves",
+		);
+		if (!pack) throw Error("Alcateia ausente");
+		expect(pack.enemies[0].id).not.toBe(pack.enemies[1].id);
+		expect(pack.enemies.map(({ hp, figure }) => [hp, figure])).toEqual([
+			[13, "wolf"],
+			[13, "wolf"],
+		]);
+	},
+);

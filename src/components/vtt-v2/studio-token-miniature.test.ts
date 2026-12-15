@@ -95,3 +95,70 @@ it("a reação se soma à passada e cede à queda ou à troca por retrato", () =
 	models.setReactionPose(piece, "hit", 0, 0.19);
 	expect(piece.reaction.quaternion.w).toBe(1);
 });
+
+it.each(["wolf", "drake", "spider"] as const)(
+	"articula o corpo de %s e lança magia pela boca mesmo após troca com zoom e rotação",
+	(figure) => {
+		const actor = models.create("teste", "guard");
+		actor.group.position.set(9, 3, -12);
+		actor.group.scale.setScalar(2.5);
+		actor.body.rotation.y = 1.42;
+		models.setAttackPose(actor, 1.42, 1, 0);
+		actor.group.updateMatrixWorld(true);
+		expect(models.setFigure(actor, figure)).toBe(true);
+		const { body, bones } = actor;
+		const original = actor.group.position.clone();
+		const other = models.create("outra", figure);
+		expect(other.body.geometry).toBe(body.geometry);
+		expect(other.body.skeleton).not.toBe(body.skeleton);
+		expect(body.bindMatrix.equals(other.body.bindMatrix)).toBe(true);
+		actor.group.updateMatrixWorld(true);
+		const position = body.geometry.getAttribute("position");
+		const sample = new Vector3();
+		const current = new Vector3();
+		let delta = 0;
+		const used = new Set<number>();
+		const joints = body.geometry.getAttribute("skinIndex");
+		for (let i = 0; i < position.count; i++) {
+			used.add(joints.getX(i));
+			sample.fromBufferAttribute(position, i);
+			body.getVertexPosition(i, current);
+			delta = Math.max(delta, current.distanceTo(sample));
+		}
+		expect(used.size).toBe(6);
+		expect(position.count / 3).toBeLessThan(4000);
+		expect(delta).toBeLessThan(0.00001);
+		const start = models.castPoint(actor, new Vector3());
+		const rest = body.worldToLocal(start.clone());
+		expect(rest.z).toBeGreaterThan(0.3);
+		models.setTravelPose(actor, 85, 0.5, true);
+		expect(bones[1].quaternion.angleTo(bones[2].quaternion)).toBeGreaterThan(
+			0.1,
+		);
+		expect(bones[3].quaternion.angleTo(bones[4].quaternion)).toBeGreaterThan(
+			0.1,
+		);
+		models.setAttackPose(actor, 1.42, 1, 0, "spell");
+		const charge = models.castPoint(actor, new Vector3());
+		expect(charge.y).toBeGreaterThan(start.y);
+		models.setAttackPose(actor, 1.42, 0, 1, "spell");
+		const cast = models.castPoint(actor, new Vector3());
+		expect(cast.distanceTo(charge)).toBeGreaterThan(0.08);
+		models.setAttackPose(actor, 1.42, 0, 0, "spell");
+		expect(
+			models.castPoint(actor, new Vector3()).distanceTo(start),
+		).toBeCloseTo(0);
+		expect(actor.group.position.equals(original)).toBe(true);
+		expect(
+			other.bones.every(
+				(b) => b.rotation.x === 0 && b.rotation.y === 0 && b.rotation.z === 0,
+			),
+		).toBe(true);
+		models.setFigure(actor, "scout");
+		expect(actor.bones[3].parent).toBe(actor.bones[5]);
+		expect(actor.rig).toBeNull();
+		expect(
+			body.worldToLocal(models.castPoint(actor, new Vector3())).z,
+		).toBeCloseTo(0.095);
+	},
+);

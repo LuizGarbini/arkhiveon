@@ -129,6 +129,20 @@ describe("resposta visual dos PV", () => {
 		expect(nearbyLabel.center.y).toBe(0);
 		vitals.remove("neighbor");
 		if (!(feedback instanceof Sprite)) throw new Error("Marcador ausente");
+		const strip = token.getObjectByName("token-vitals");
+		if (!(strip instanceof Sprite)) throw new Error("Barra ausente");
+		camera.position.set(0, 8, 0);
+		camera.up.set(0, 0, -1);
+		camera.lookAt(0, 0, 0);
+		vitals.layoutFeedback(camera);
+		const bottom = -strip.center.y * strip.scale.y;
+		expect(bottom).toBeGreaterThan(0.38);
+		expect(-feedback.center.y * feedback.scale.y).toBeGreaterThan(
+			bottom + strip.scale.y,
+		);
+		camera.position.set(0, 0, 8);
+		camera.up.set(0, 1, 0);
+		camera.lookAt(0, 0, 0);
 		for (const zoom of [0.2, 1, 4]) {
 			camera.zoom = zoom;
 			camera.updateProjectionMatrix();
@@ -336,7 +350,15 @@ it("mantém o corpo caído sobre a própria base ao girar, mudar de figura e lev
 	const models = mountStudioTokenMiniatures(document.createElement("div"));
 	const token = models.create("fall", "guard");
 	models.setProne(token, true, undefined, 0, false);
-	for (const figure of ["guard", "mystic", "traveler", "scout"] as const) {
+	for (const figure of [
+		"guard",
+		"mystic",
+		"traveler",
+		"scout",
+		"wolf",
+		"drake",
+		"spider",
+	] as const) {
 		models.setFigure(token, figure);
 		for (const facing of [0, 90, 218]) {
 			models.setFacing(token, facing);

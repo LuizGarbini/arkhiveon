@@ -82,6 +82,7 @@ import { varyTerrainArea } from "./studio-finish";
 import { createFinishDraft } from "./studio-finish-drafts";
 import {
 	canPublishStudioDiscovery,
+	changeStudioOpponent,
 	positionStudioEncounterEnemy,
 	studioEncounterPositions,
 	studioGeneratedClueObject,
@@ -1835,6 +1836,12 @@ export function MapStudio() {
 					{editingEncounter && (
 						<StudioEncounterPositions
 							slots={enemyPositions}
+							onChoose={(index, figure) => {
+								const next = changeStudioOpponent(map, index, figure);
+								if (next === map) return;
+								change(next);
+								setNotice("");
+							}}
 							moving={tool.type === "encounter" ? tool.index : undefined}
 							onMove={(index) => {
 								const active =

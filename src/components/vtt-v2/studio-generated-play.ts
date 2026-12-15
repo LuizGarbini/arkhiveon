@@ -3,6 +3,7 @@ import type {
 	SceneDiscoveryDraft,
 } from "@/lib/vtt/discovery-sync";
 import type { StudioDraftEnemy, StudioDraftPlay } from "@/lib/vtt/studio-draft";
+import { CREATURE_FIGURES, type CreatureFigure } from "@/lib/vtt/token-figure";
 import { STUDIO_DISCOVERY_REACH } from "./studio-discovery";
 import {
 	type Cell,
@@ -232,12 +233,81 @@ function roomAt(map: StudioMap, point: Point | undefined) {
 	return findStudioRoom(map, tileAt(point, map));
 }
 
+// Adversários originais de exemplo. O mesmo perfil alimenta a mesa de
+// teste e a ficha independente que o mestre recebe na campanha.
+const creatureStats = {
+	wolf: {
+		hp: 13,
+		combat: {
+			armorClass: 12,
+			weaponName: "Mordida gélida",
+			damageType: "cold",
+		},
+	},
+	spider: {
+		hp: 11,
+		combat: {
+			armorClass: 12,
+			weaponName: "Presas venenosas",
+			damageType: "poison",
+		},
+	},
+	drake: {
+		hp: 19,
+		combat: {
+			armorClass: 14,
+			weaponName: "Garras em brasa",
+			damageType: "fire",
+		},
+	},
+} as const satisfies Record<
+	CreatureFigure,
+	Pick<StudioDraftEnemy, "hp" | "combat">
+>;
+
+export const encounterCreatures = CREATURE_FIGURES.map(({ id, label }) => ({
+	name: label,
+	figure: id,
+	...creatureStats[id],
+}));
+
+export function changeStudioOpponent(
+	map: StudioMap,
+	index: number,
+	figure: CreatureFigure | null,
+): StudioMap {
+	const encounter = map.generatedEncounter;
+	if (
+		!encounter ||
+		!map.layers.ground ||
+		!preparedContent[encounter.theme].enemies[index] ||
+		!Number.isInteger(index)
+	)
+		return map;
+	if ((encounter.creatures?.[index] ?? null) === figure) return map;
+	const creatures = { ...encounter.creatures };
+	if (figure) creatures[index] = figure;
+	else delete creatures[index];
+	return {
+		...map,
+		generatedEncounter: {
+			...encounter,
+			creatures: Object.keys(creatures).length ? creatures : undefined,
+		},
+	};
+}
+
 export function studioEncounterPositions(map: StudioMap) {
 	const encounter = map.generatedEncounter;
 	if (!encounter || !map.layers.ground) return [];
 	const templates = preparedContent[encounter.theme].enemies;
 	const occupied = new Set<string>();
-	const slots = templates.map((enemy, index) => {
+	const slots = templates.map((original, index) => {
+		const override = encounter.creatures?.[index];
+		const creature = encounterCreatures.find(
+			(entry) => entry.figure === override,
+		);
+		const enemy = creature ?? original;
 		const saved = encounter.enemyPoints[index];
 		const valid =
 			saved &&
@@ -246,6 +316,8 @@ export function studioEncounterPositions(map: StudioMap) {
 		if (valid) occupied.add(floorKey(map, saved));
 		return {
 			...enemy,
+			original,
+			creature: creature?.figure,
 			id: `generated-enemy-${index}`,
 			index,
 			saved,

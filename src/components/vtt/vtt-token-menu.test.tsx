@@ -144,6 +144,33 @@ it("grava a miniatura para o controlador e permite voltar ao retrato no mesmo me
 	expect(screen.getByRole("button", { name: portraitName })).toBeTruthy();
 });
 
+it("mostra os sete modelos por grupo e salva só a aparência da criatura escolhida", async () => {
+	const { onUpdateToken } = setup({ figure: "scout" });
+	fireEvent.click(
+		screen.getByRole("combobox", { name: "Aparência na vista 3D" }),
+	);
+	const drake = await screen.findByRole("option", { name: "Draco de brasas" });
+	expect(
+		screen
+			.getByRole("group", { name: "Aventureiros" })
+			.querySelectorAll('[role="option"]'),
+	).toHaveLength(4);
+	expect(
+		screen
+			.getByRole("group", { name: "Criaturas" })
+			.querySelectorAll('[role="option"]'),
+	).toHaveLength(3);
+	expect(screen.getAllByRole("option")).toHaveLength(8);
+	expect(
+		drake.querySelector("[aria-hidden=true]")?.getAttribute("style"),
+	).toContain("background-image");
+	await act(async () => fireEvent.mouseMove(drake));
+	await act(async () => fireEvent.click(drake));
+	expect(onUpdateToken).toHaveBeenCalledExactlyOnceWith("tok-1", {
+		figure: "drake",
+	});
+});
+
 it("não oferece a seleção da miniatura a quem não controla o token", () => {
 	setup({}, false);
 	expect(

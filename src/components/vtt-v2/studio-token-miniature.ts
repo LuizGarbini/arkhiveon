@@ -2,6 +2,8 @@ import * as THREE from "three";
 import type { TableAttackProjectile } from "@/lib/vtt/roll-store";
 import type { TokenFigure } from "@/lib/vtt/token-figure";
 import type { StudioAttackOutcome } from "./studio-attack-aim";
+import { strikeCreature, travelCreature } from "./studio-creature-pose";
+import { creatureRig, isCreature } from "./studio-creature-sculpt";
 import {
 	createStudioFigureGeometry,
 	STUDIO_FIGURE_HAND,
@@ -166,6 +168,36 @@ export function mountStudioTokenMiniatures(host: HTMLElement) {
 		);
 	}
 
+	// As inversas pertencem ao espaço local da escultura. O token pode estar
+	// girado, deitado ou ampliado quando a edição chega pela rede.
+	function bindRig(
+		figure: TokenFigure,
+		skeleton: THREE.Skeleton,
+		reaction: THREE.Group,
+	) {
+		const rig = isCreature(figure) ? creatureRig(figure) : null;
+		const { bones, boneInverses } = skeleton;
+		const [root, leftLeg, rightLeg, leftArm, rightArm, chest] = bones;
+		bones.forEach((bone, i) => {
+			const [x, y, z] = rig?.pivots[i] ?? STUDIO_FIGURE_JOINTS[i].position;
+			bone.rotation.set(0, 0, 0);
+			bone.position.set(x, y, z);
+			boneInverses[i].makeTranslation(-x, -y, -z);
+		});
+		reaction.rotation.set(0, 0, 0);
+		reaction.position.copy(chest.position);
+		if (rig) root.add(leftArm, rightArm);
+		else {
+			leftArm.position.sub(chest.position);
+			rightArm.position.sub(chest.position);
+			chest.add(leftArm, rightArm);
+		}
+		chest.position.set(0, 0, 0);
+		reaction.add(chest);
+		root.add(leftLeg, rightLeg, reaction);
+		return rig;
+	}
+
 	function create(id: string, figure: TokenFigure = "traveler") {
 		const group = new THREE.Group();
 		group.userData.tokenId = id;
@@ -173,27 +205,17 @@ export function mountStudioTokenMiniatures(host: HTMLElement) {
 		base.name = "token-base";
 		base.castShadow = base.receiveShadow = true;
 		const body = new THREE.SkinnedMesh(geometryFor(figure), figureMaterial);
-		const bones = STUDIO_FIGURE_JOINTS.map(({ name, position: [x, y, z] }) => {
+		const bones = STUDIO_FIGURE_JOINTS.map(({ name }) => {
 			const bone = new THREE.Bone();
 			bone.name = name;
-			bone.position.set(x, y, z);
 			return bone;
 		});
-		const [root, leftLeg, rightLeg, leftArm, rightArm, chest] = bones;
-		// A reação é aditiva. Uma esquiva não apaga a caminhada nem altera
-		// a posição de jogo, a orientação escolhida ou a queda da miniatura.
 		const reaction = new THREE.Group();
 		reaction.name = "token-reaction";
-		reaction.position.copy(chest.position);
-		leftArm.position.sub(chest.position);
-		rightArm.position.sub(chest.position);
-		chest.position.set(0, 0, 0);
-		chest.add(leftArm, rightArm);
-		reaction.add(chest);
-		root.add(leftLeg, rightLeg, reaction);
-		body.add(root);
+		body.add(bones[0]);
 		const skeleton = new THREE.Skeleton(bones);
-		body.bind(skeleton);
+		body.bind(skeleton, new THREE.Matrix4());
+		const rig = bindRig(figure, skeleton, reaction);
 		skeletons.add(skeleton);
 		fitFigureBounds(body);
 		body.name = "token-body";
@@ -210,6 +232,7 @@ export function mountStudioTokenMiniatures(host: HTMLElement) {
 			body,
 			bones,
 			reaction,
+			rig,
 			figure,
 			selected,
 			turn,
@@ -316,6 +339,10 @@ export function mountStudioTokenMiniatures(host: HTMLElement) {
 				? Math.min(1, progress * 5, (1 - progress) * 5) * (1 - token.prone)
 				: 0;
 			const step = Math.sin((time / 340) * Math.PI * 2) * strength;
+			if (isCreature(token.figure)) {
+				travelCreature(token.figure, token.bones, step, Math.abs(step));
+				return;
+			}
 			const [, leftLeg, rightLeg, leftArm, rightArm, chest] = token.bones;
 			leftLeg.rotation.x = step * 0.48;
 			rightLeg.rotation.x = -step * 0.48;
@@ -339,6 +366,16 @@ export function mountStudioTokenMiniatures(host: HTMLElement) {
 			const reach = release * (1 - token.prone);
 			const stance = 0.06 * raise + 0.14 * reach;
 			token.body.rotation.y = facing;
+			if (isCreature(token.figure)) {
+				strikeCreature(
+					token.figure,
+					token.bones,
+					raise,
+					reach,
+					Boolean(projectile),
+				);
+				return;
+			}
 			leftLeg.rotation.x = stance;
 			rightLeg.rotation.x = -stance;
 			if (projectile === "spell") {
@@ -384,6 +421,8 @@ export function mountStudioTokenMiniatures(host: HTMLElement) {
 			}
 		},
 		castPoint(token: Miniature, point: THREE.Vector3) {
+			if (token.rig)
+				return token.bones[5].localToWorld(point.copy(token.rig.muzzle));
 			// As mãos são simétricas no repouso e seguem os ossos na animação.
 			const [, , , left, right] = token.bones;
 			left.localToWorld(point.set(-grip.x, grip.y, grip.z));
@@ -433,6 +472,7 @@ export function mountStudioTokenMiniatures(host: HTMLElement) {
 			if (token.body.geometry === geometry) return false;
 			token.body.geometry = geometry;
 			token.figure = figure;
+			token.rig = bindRig(figure, token.body.skeleton, token.reaction);
 			fitFigureBounds(token.body);
 			applyPose(token);
 			return true;

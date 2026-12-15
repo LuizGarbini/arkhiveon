@@ -3,6 +3,12 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
 import type { TokenFigure } from "@/lib/vtt/token-figure";
 
+import {
+	type CreatureFigure,
+	isCreature,
+	sculptCreature,
+} from "./studio-creature-sculpt";
+
 type Point = [number, number, number];
 
 export const STUDIO_FIGURE_JOINTS = [
@@ -24,7 +30,10 @@ const palettes = {
 	scout: ["hsl(157, 45%, 39%)", "hsl(166, 28%, 20%)", "hsl(24, 70%, 53%)"],
 	guard: ["hsl(215, 18%, 45%)", "hsl(218, 19%, 24%)", "hsl(6, 68%, 47%)"],
 	mystic: ["hsl(276, 40%, 45%)", "hsl(278, 25%, 22%)", "hsl(169, 58%, 56%)"],
-} satisfies Record<TokenFigure, readonly [string, string, string]>;
+} satisfies Record<
+	Exclude<TokenFigure, CreatureFigure>,
+	readonly [string, string, string]
+>;
 
 // O perfil varia ao redor do corpo para que as dobras tenham volume
 // também quando a câmera está diretamente sobre o tabuleiro.
@@ -64,7 +73,7 @@ function vestment(figure: TokenFigure) {
 }
 
 export function createStudioFigureGeometry(figure: TokenFigure) {
-	const [cloth, folds, accent] = palettes[figure];
+	const creature = isCreature(figure);
 	const steel = "hsl(210, 17%, 65%)";
 	const brass = "hsl(37, 59%, 58%)";
 	const leather = "hsl(25, 32%, 22%)";
@@ -102,7 +111,7 @@ export function createStudioFigureGeometry(figure: TokenFigure) {
 			// A roupa acompanha a cintura gradualmente. Braços e pernas mantêm
 			// seus próprios pivôs e os acessórios seguem a mão sem deformar.
 			const chest =
-				joint === 0
+				!creature && joint === 0
 					? THREE.MathUtils.smoothstep(vertices.getY(i), 0.31, 0.445)
 					: 0;
 			joints[i * 4] = joint;
@@ -120,6 +129,11 @@ export function createStudioFigureGeometry(figure: TokenFigure) {
 		parts.push(plain);
 	}
 
+	if (creature) {
+		sculptCreature(figure, part);
+		return finishFigure(parts);
+	}
+	const [cloth, folds, accent] = palettes[figure];
 	const box = (
 		tint: string,
 		position: Point,
@@ -506,6 +520,10 @@ export function createStudioFigureGeometry(figure: TokenFigure) {
 			[0, 0, Math.PI / 2],
 		);
 	}
+	return finishFigure(parts);
+}
+
+function finishFigure(parts: THREE.BufferGeometry[]) {
 	const result = mergeGeometries(parts);
 	for (const geometry of parts) geometry.dispose();
 	if (!result) throw new Error("Não foi possível montar a miniatura.");

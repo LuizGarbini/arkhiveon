@@ -90,6 +90,7 @@ import {
 } from "./studio-tactical-grid";
 import { mountTavernEnvironment } from "./studio-tavern-environment";
 import { mountStudioTokenAura } from "./studio-token-aura";
+import { tokenClearance } from "./studio-token-clearance";
 import { mountStudioTokenHit, STUDIO_TOKEN_HIT_MS } from "./studio-token-hit";
 import { studioMarqueeHits } from "./studio-token-marquee";
 import { mountStudioTokenMiniatures } from "./studio-token-miniature";
@@ -903,9 +904,12 @@ function mountBoard(
 			return;
 		}
 
-		attackLabelPoint.copy(token.position);
-		attackLabelPoint.y += token.scale.y * 1.85;
-		attackLabelPoint.project(camera);
+		const offset = Math.max(
+			1.85 * Math.abs(camera.matrixWorld.elements[5]),
+			tokenClearance(token, camera) + 0.3,
+		);
+		attackLabelPoint.y +=
+			(2 * offset * token.scale.y * camera.zoom) / (camera.top - camera.bottom);
 		if (feedback.outcome === "targeted") {
 			const marker = appearance.get(feedback.targetId)?.target;
 			if (marker) {
@@ -935,6 +939,7 @@ function mountBoard(
 				(camera.top - camera.bottom) /
 					(camera.zoom * Math.max(1, host.clientHeight)),
 				turnPointCovered,
+				camera,
 			);
 			paintAttackFeedback();
 			if (fog) fog.render(scene);

@@ -9,6 +9,7 @@ import {
 	type VitalChange,
 } from "@/lib/vtt/vital-feedback";
 import { mountStudioTokenAura } from "./studio-token-aura";
+import { tokenClearance } from "./studio-token-clearance";
 import { mountStudioTokenHit } from "./studio-token-hit";
 export { type StudioTokenVitals, studioVitalChanges };
 
@@ -125,6 +126,7 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 				toneMapped: false,
 			}),
 		);
+		strip.name = "token-vitals";
 		strip.position.y = 1.02;
 		strip.scale.set(1.08, 0.17, 1);
 		strip.raycast = () => undefined;
@@ -300,7 +302,7 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 			camera: THREE.OrthographicCamera,
 			covered?: (point: THREE.Vector3) => boolean,
 		) {
-			if (!activeFeedback.size) return;
+			if (!entries.size) return;
 			camera.updateMatrixWorld();
 			const span = (camera.top - camera.bottom) / camera.zoom;
 			const height = host.clientHeight || span * 64;
@@ -308,6 +310,18 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 				host.clientWidth ||
 				((camera.right - camera.left) * height) / (camera.zoom * span);
 			const pixelsPerUnit = height / span;
+			const up = Math.abs(camera.matrixWorld.elements[5]);
+			for (const { strip } of entries.values()) {
+				const parent = strip.parent;
+				if (!parent?.visible) continue;
+				const unit = Math.max(1, parent.scale.y * pixelsPerUnit);
+				const width = Math.min(0.91, 72 / unit);
+				strip.scale.set(width, width * 0.117, 1);
+				const bottom =
+					tokenClearance(parent, camera) + Math.min(0.09, 3 / unit);
+				strip.center.y = (strip.position.y * up - bottom) / strip.scale.y;
+			}
+			if (!activeFeedback.size) return;
 			const labels = [];
 			for (const id of activeFeedback) {
 				const entry = entries.get(id);
@@ -345,7 +359,18 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 					sprite,
 					spriteWidth,
 					x: ((1 + anchor.x) * width) / 2,
-					bottom: ((1 - anchor.y) * height) / 2,
+					anchorBottom: ((1 - anchor.y) * height) / 2,
+					bottom:
+						((1 - anchor.y) * height) / 2 -
+						Math.max(
+							0,
+							entry.strip.position.y * up +
+								(1 - entry.strip.center.y) * entry.strip.scale.y +
+								0.06 -
+								sprite.position.y * up,
+						) *
+							size.y *
+							pixelsPerUnit,
 					height: labelHeight,
 					width: (paintedWidth * labelHeight) / texHeight,
 				});
@@ -358,14 +383,14 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 				const {
 					sprite,
 					x,
-					bottom,
+					anchorBottom,
 					width: painted,
 					height,
 					spriteWidth,
 				} = label;
 				sprite.center.set(
 					0.5 + (x - left - painted / 2) / spriteWidth,
-					(top - (bottom - height)) / height,
+					(top - (anchorBottom - height)) / height,
 				);
 			}
 		},

@@ -1,5 +1,6 @@
 import type { VTTAmbience } from "@/lib/vtt/ambience-audio";
 import type { SceneDiscoveryContent } from "@/lib/vtt/discovery-sync";
+import type { CreatureFigure } from "@/lib/vtt/token-figure";
 import type { LightLevel } from "@/lib/vtt/vision";
 import type { Layer, Point, SceneEffect } from "./scene-preview";
 import { ASSETS, type AssetId } from "./studio-assets";
@@ -86,6 +87,7 @@ export type StudioGeneratedEncounter = {
 	cluePropId?: string;
 	roomAnchor?: Point;
 	enemyPoints: Point[];
+	creatures?: Partial<Record<number, CreatureFigure>>;
 };
 
 export type StudioMap = {
