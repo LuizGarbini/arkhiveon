@@ -268,7 +268,7 @@ function LandingPage() {
 							{pillars.map(({ Icon, eyebrow, title, description, meta }) => (
 								<article
 									key={eyebrow}
-									className="group panel corner-mark flex flex-col justify-between rounded-2xl border border-border/80 bg-card-elevated p-7 transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-xl hover:shadow-black/20"
+									className="group panel corner-mark flex flex-col justify-between rounded-2xl border border-border/80 bg-card-elevated p-7 transition-all duration-200 ease-out hover:ring-1 hover:ring-inset hover:ring-border-hover hover:border-primary/40 hover:shadow-xl hover:shadow-black/20"
 								>
 									<div>
 										<div className="flex items-center justify-between gap-3">

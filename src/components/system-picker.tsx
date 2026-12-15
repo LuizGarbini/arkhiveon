@@ -111,7 +111,7 @@ export function SystemPicker({
 										: { type: "system", system: option.system },
 								)
 							}
-							className={`group relative flex min-h-28 items-start gap-3 rounded-2xl border p-4 text-left shadow-sm shadow-black/5 transition-all duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 ${
+							className={`group relative flex min-h-28 items-start gap-3 rounded-2xl border p-4 text-left shadow-sm shadow-black/5 transition-all duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] hover:ring-1 hover:ring-inset hover:ring-border-hover ${
 								active
 									? "border-primary/60 bg-primary/10 ring-1 ring-primary/30"
 									: "border-border/70 bg-card-elevated/60 hover:border-primary/35 hover:bg-card-elevated"
@@ -131,7 +131,7 @@ export function SystemPicker({
 										className={`h-3 w-3 shrink-0 transition-all ${
 											active
 												? "translate-x-0.5 text-primary"
-												: "text-muted-foreground/50 group-hover:translate-x-0.5 group-hover:text-foreground"
+												: "text-muted-foreground/50 group-hover:text-foreground"
 										}`}
 									/>
 								</div>

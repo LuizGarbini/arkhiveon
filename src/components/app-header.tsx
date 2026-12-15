@@ -397,8 +397,8 @@ export function AppHeader({ isSidebarOpen, onToggleSidebar }: AppHeaderProps) {
 						</DropdownMenuTrigger>
 						<DropdownMenuContent className="w-56" align="end">
 							<DropdownMenuGroup>
-								<DropdownMenuLabel className="font-normal">
-									<div className="flex items-center gap-3 px-1 py-1.5">
+								<DropdownMenuLabel className="px-2.5 font-normal">
+									<div className="flex items-center gap-3 py-1.5">
 										<Avatar className="h-9 w-9 border border-border/60">
 											<AvatarImage src={userImage} />
 											<AvatarFallback className="bg-primary/10 text-xs font-bold text-primary">

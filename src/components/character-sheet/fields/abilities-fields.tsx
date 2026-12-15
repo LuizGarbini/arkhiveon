@@ -220,7 +220,7 @@ function AbilityInputField({
 	const extraInfo = getAttributeExtraInfo(numeric, config.value);
 
 	return (
-		<div className="group/tooltip relative flex flex-col items-center gap-2 rounded-2xl border border-border bg-card/50 hover:bg-card p-3 shadow-xs transition-all duration-200 hover:border-primary/35 hover:-translate-y-[2px] hover:shadow-md hover:shadow-primary/5">
+		<div className="group/tooltip relative flex flex-col items-center gap-2 rounded-2xl border border-border bg-card/50 hover:bg-card p-3 shadow-xs transition-all duration-200 hover:border-primary/35 hover:ring-1 hover:ring-inset hover:ring-border-hoverpx] hover:shadow-md hover:shadow-primary/5">
 			{/* Tooltip */}
 			<div className="pointer-events-none absolute -top-8 left-1/2 z-30 -translate-x-1/2 scale-75 rounded-lg border border-border bg-card-elevated px-2 py-1 text-[10px] font-bold text-foreground opacity-0 shadow-md backdrop-blur-md transition-all duration-150 group-hover/tooltip:-top-10 group-hover/tooltip:scale-100 group-hover/tooltip:opacity-100 whitespace-nowrap">
 				{fullName}
@@ -232,7 +232,7 @@ function AbilityInputField({
 				variant="ghost"
 				size="icon-xs"
 				onClick={handleRollSingle}
-				className="absolute -top-1 -right-1 min-h-[44px] min-w-[44px] text-muted-foreground/60 hover:text-primary hover:bg-primary/10 rounded-md shrink-0 md:opacity-40 group-hover/tooltip:opacity-100 hover:!opacity-100 transition-opacity cursor-pointer flex items-center justify-center"
+				className="absolute -top-1 -right-1 min-h-[44px] min-w-[44px] text-muted-foreground hover:text-primary hover:bg-primary/10 rounded-md shrink-0 md:opacity-40 group-hover/tooltip:opacity-100 hover:!opacity-100 transition-opacity cursor-pointer flex items-center justify-center"
 				title="Rolar este atributo"
 				aria-label={`Rolar dado para ${fullName}`}
 			>
@@ -302,7 +302,7 @@ function AbilityInputField({
 			</div>
 
 			{extraInfo ? (
-				<span className="font-mono text-[11.5px] font-extrabold tabular-nums text-primary/80 transition-colors group-hover/tooltip:text-primary">
+				<span className="font-mono text-[11.5px] font-extrabold tabular-nums text-primary transition-colors group-hover/tooltip:text-primary">
 					{extraInfo}
 				</span>
 			) : (

@@ -2,6 +2,7 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/inter";
+@import "./visual-preview.css";
 
 @font-face {
   font-family: "Arkhive";
@@ -9,6 +10,7 @@
   font-display: swap;
 }
 
+@custom-variant suave (&:where([data-visual="suave"], [data-visual="suave"] *));
 @custom-variant dark (&:is(.dark *));
 
 :root {
@@ -1050,41 +1052,36 @@
   will-change: transform;
 }
 
-.t-hover-lift {
-  transition: transform var(--avatar-dur, 260ms) cubic-bezier(0.22, 1, 0.36, 1),
-              border-color 180ms ease,
-              box-shadow 220ms ease,
-              background-color 180ms ease;
-  will-change: transform;
-}
-.t-hover-lift:hover {
-  transform: translateY(var(--avatar-lift, -3px)) scale(var(--avatar-scale, 1.02));
-}
-.t-hover-lift:active {
-  transform: translateY(0px) scale(0.985);
-  transition-duration: 100ms;
-}
-
-.t-icon-spring {
-  transition: transform 240ms cubic-bezier(0.34, 1.45, 0.64, 1),
-              background-color 180ms ease,
-              color 180ms ease,
-              border-color 180ms ease;
-  will-change: transform;
-}
-.group:hover .t-icon-spring {
-  transform: scale(1.1) translateY(-1px);
-}
-
+/* Keep the hit area stable, including the arrow and the icon. */
+.t-hover-lift,
+.t-icon-spring,
 .t-arrow-reveal {
-  transform: translate(-3px, 3px);
-  opacity: 0;
-  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
-  will-change: transform, opacity;
+  transition: background-color 150ms ease, border-color 150ms ease,
+    color 150ms ease, box-shadow 150ms ease;
 }
-.group:hover .t-arrow-reveal {
-  transform: translate(0, 0);
-  opacity: 1;
+
+@media (hover: hover) {
+  .t-hover-lift:hover:not(:has([data-avatar-viewer]:hover)) {
+    outline: 1px solid var(--border-hover);
+    outline-offset: -1px;
+  }
+}
+
+@layer components {
+  [data-slot="button"]:not([data-size^="icon"]) {
+    line-height: 1.15;
+    padding-block-start: 1px;
+  }
+}
+
+@media (pointer: coarse) {
+  [data-slot="button"] {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  :is(input, textarea, select):not([type="checkbox"], [type="radio"]) {
+    font-size: max(16px, 1rem);
+  }
 }
 
 /* Prefers Reduced Motion (Global Guard) */

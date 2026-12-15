@@ -67,7 +67,7 @@ export function ListLayout({
 		Boolean(filterGroups && filterGroups.length > 0) || Boolean(children);
 
 	return (
-		<div className="@container rounded-2xl border border-border/70 bg-card/80 p-3 shadow-sm shadow-black/5 backdrop-blur-sm">
+		<div className="@container rounded-2xl border border-border/70 bg-card/80 p-3 shadow-sm shadow-black/5 backdrop-blur-sm suave:border-transparent suave:bg-transparent suave:p-0 suave:shadow-none suave:backdrop-blur-none">
 			<div className="flex flex-col items-start gap-2 @min-[26rem]:flex-row @min-[26rem]:items-center">
 				<div className="group relative w-full min-w-0 flex-1">
 					<Search
@@ -85,7 +85,7 @@ export function ListLayout({
 						value={searchValue}
 						onChange={(e) => onSearch?.(e.target.value)}
 						className={cn(
-							"h-11 w-full rounded-xl border border-border/70 bg-background/55 ps-9 text-[16px] text-foreground transition-colors placeholder:text-muted-foreground/70 focus:border-primary/45 focus:outline-none focus:ring-2 focus:ring-primary/15",
+							"h-[44px] w-full rounded-xl border border-border/70 bg-background/55 ps-9 text-[16px] text-foreground transition-colors placeholder:text-muted-foreground/70 focus:border-primary/45 focus:outline-none focus:ring-2 focus:ring-primary/15",
 							searchValue ? "pe-12" : "pe-3",
 							!searchValue && supportsShortcuts && "@min-[26rem]:pe-12",
 							searchValue !== undefined &&
@@ -114,7 +114,7 @@ export function ListLayout({
 					<Popover>
 						<PopoverTrigger
 							className={cn(
-								"flex h-11 shrink-0 cursor-pointer select-none items-center gap-2 rounded-xl border px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
+								"flex h-[44px] shrink-0 cursor-pointer select-none items-center gap-2 rounded-xl border px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
 								activeCount > 0
 									? "border-primary/40 bg-primary/10 text-primary"
 									: "border-border/70 bg-background/55 text-foreground hover:bg-muted/50 data-popup-open:bg-muted/50",
@@ -151,7 +151,7 @@ export function ListLayout({
 								<button
 									type="button"
 									onClick={onClearFilters}
-									className="flex min-h-11 cursor-pointer select-none items-center gap-2 self-start rounded-lg px-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+									className="flex min-h-[44px] cursor-pointer select-none items-center gap-2 self-start rounded-lg px-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
 								>
 									<RotateCcw aria-hidden className="size-4" />
 									Limpar filtros

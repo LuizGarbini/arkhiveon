@@ -96,13 +96,13 @@ export function DashboardQuickVault({
 			className="rounded-2xl border border-border/70 bg-card p-6 shadow-sm transition-all hover:border-border"
 		>
 			{/* Section Header */}
-			<div className="flex items-center justify-between gap-3 border-b border-border/50 pb-4">
+			<div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/50 pb-4">
 				<div className="flex items-center gap-2.5">
-					<div className="flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-500/20 bg-emerald-500/10 text-emerald-400">
+					<div className="dashboard-heading-icon flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-500/20 bg-emerald-500/10 text-emerald-400">
 						<Package className="h-4 w-4" />
 					</div>
 					<div>
-						<h2 className="text-sm font-bold uppercase tracking-wider text-foreground">
+						<h2 className="dashboard-heading text-sm font-bold uppercase tracking-wider text-foreground">
 							Itens & Tesouros Relevantes
 						</h2>
 					</div>
@@ -142,12 +142,12 @@ export function DashboardQuickVault({
 							<div
 								key={item.id}
 								className={cn(
-									"group t-hover-lift rounded-xl border border-border/60 bg-background/40 p-3.5 hover:border-emerald-500/30 hover:bg-background/60",
+									"group t-hover-lift relative rounded-xl border border-border/60 bg-background/40 p-3.5 hover:border-emerald-500/30 hover:bg-background/60",
 									CARD_IGNORES_AVATAR_HOVER,
 								)}
 							>
 								<div className="flex items-start gap-3">
-									<div className="relative shrink-0">
+									<div className="relative shrink-0 has-[[data-avatar-viewer]]:z-10">
 										<div className="h-9 w-9 overflow-hidden rounded-lg border border-border/70 bg-card">
 											{item.imageUrl ? (
 												<img
@@ -176,8 +176,10 @@ export function DashboardQuickVault({
 									<div className="min-w-0 flex-1">
 										<div className="flex items-center justify-between gap-1">
 											<Link
-												to="/items"
-												className="font-bold text-sm text-foreground truncate hover:text-primary transition-colors"
+												to="/items/$itemId"
+												params={{ itemId: item.id }}
+												search={{ edit: false }}
+												className="font-bold text-sm text-foreground [overflow-wrap:anywhere] hover:text-primary transition-colors after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
 											>
 												{item.name}
 											</Link>
@@ -216,8 +218,8 @@ export function DashboardQuickVault({
 					})}
 				</div>
 			) : (
-				<div className="mt-4 flex flex-col items-center justify-center rounded-xl border border-dashed border-border/70 p-6 text-center bg-background/30">
-					<div className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-400 mb-2">
+				<div className="mt-4 flex flex-col items-center justify-center rounded-xl border border-dashed border-border/70 p-6 text-center bg-background/30 suave:border-transparent suave:bg-transparent suave:py-4">
+					<div className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-400 mb-2 suave:hidden">
 						<Package className="h-5 w-5" />
 					</div>
 					<p className="text-sm font-bold text-foreground">

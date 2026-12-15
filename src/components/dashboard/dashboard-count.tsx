@@ -5,7 +5,6 @@ import {
 	PopoverTitle,
 	PopoverTrigger,
 } from "@/components/ui/popover";
-import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
 export type DashboardCountStatus = "loading" | "ready" | "error";
@@ -35,14 +34,14 @@ export function DashboardCount({
 }: DashboardCountProps) {
 	if (status === "loading") {
 		return (
-			<Skeleton
-				role="status"
+			<output
+				data-slot="skeleton"
 				aria-label={`Carregando ${label}`}
 				// Barra baixa do tamanho de 2 dígitos, mais clara que o card, na
 				// linha de base do número (não muda a altura da linha). Pulse único
 				// com atraso de 300 ms via `.dashboard-skeleton`.
 				className={cn(
-					"dashboard-skeleton inline-block h-[0.5em] w-[2ch] rounded-sm bg-muted-foreground/20 align-baseline",
+					"dashboard-skeleton animate-pulse inline-block h-[0.5em] w-[2ch] rounded-sm bg-muted-foreground/20 align-baseline",
 					skeletonClassName,
 				)}
 			/>

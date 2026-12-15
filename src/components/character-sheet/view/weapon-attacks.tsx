@@ -425,8 +425,7 @@ export function WeaponAttacksSection({
 										</Select>
 										<Button
 											type="button"
-											size="sm"
-											className="min-h-11 select-none sm:min-h-9"
+											size="touch"
 											disabled={fireDisabled}
 											title={
 												!canFire

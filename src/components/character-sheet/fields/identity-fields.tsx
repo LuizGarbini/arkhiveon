@@ -427,7 +427,7 @@ export function IdentityFields({
 										setValue("imageAssetId", "", { shouldDirty: true });
 									}}
 									className={cn(
-										"h-12 w-12 rounded-xl overflow-hidden border transition-all duration-150 hover:scale-105 active:scale-95 cursor-pointer relative",
+										"h-12 w-12 rounded-xl overflow-hidden border transition-all duration-150 hover:ring-1 hover:ring-inset hover:ring-border-hover active:scale-95 cursor-pointer relative",
 										selected
 											? "border-primary ring-2 ring-primary/20 scale-105"
 											: "border-border/60 hover:border-primary/40",

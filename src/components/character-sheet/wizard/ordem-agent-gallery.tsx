@@ -236,7 +236,7 @@ export function OrdemAgentGallery({
 				{ORDEM_AGENTS.map((agent) => (
 					<div
 						key={agent.id}
-						className={`group relative overflow-hidden rounded-xl border bg-gradient-to-b ${agent.color} p-3 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-black/40 flex flex-col justify-between`}
+						className={`group relative overflow-hidden rounded-xl border bg-gradient-to-b ${agent.color} p-3 transition-all duration-300 hover:ring-1 hover:ring-inset hover:ring-border-hover hover:shadow-lg hover:shadow-black/40 flex flex-col justify-between`}
 					>
 						{/* Portrait Header */}
 						<div className="relative mb-2 aspect-[4/3] w-full overflow-hidden rounded-lg bg-black/40 border border-white/10">
