@@ -22,6 +22,14 @@ describe("parseApkManifest", () => {
 	it("ignora sha256 malformado", () => {
 		expect(parseApkManifest({ ...ok, sha256: "abc" })?.sha256).toBeUndefined();
 	});
+	it("respeita a URL de distribuição exigida pelo aplicativo", () => {
+		const url = "https://exemplo.test/Arkhiveon.apk";
+		const isDistributionUrl = (value: string) => value === url;
+		expect(parseApkManifest(ok, isDistributionUrl)).toBeNull();
+		expect(
+			parseApkManifest({ ...ok, apkUrl: url }, isDistributionUrl)?.apkUrl,
+		).toBe(url);
+	});
 });
 
 describe("shouldOfferUpdate", () => {
