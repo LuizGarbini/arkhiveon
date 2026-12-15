@@ -763,6 +763,8 @@ it("não segue o turno de outra ficha sob névoa, mas mantém o turno da própri
 		...token,
 		id: "guest",
 		name: "Visitante",
+		characterId: "original",
+		hasIndependentSheet: true,
 		x: 450,
 		controlledBy: ["outro"],
 	};
@@ -794,6 +796,7 @@ it("não segue o turno de outra ficha sob névoa, mas mantém o turno da própri
 		"c2",
 		"encontro",
 	);
+	useCombatStore.setState({ panelOpen: true });
 	const { focus, cameraRef, frameImmersion } = immersionCamera();
 	render(
 		<VTTScene3D
@@ -803,20 +806,22 @@ it("não segue o turno de outra ficha sob névoa, mas mantém o turno da própri
 			userId="player"
 			authorName="Batedora"
 			avatars={new Map()}
-			characterOwners={[]}
+			characterOwners={[{ id: "original", userId: "player" }]}
 			onUpdateToken={vi.fn()}
 			onBroadcastMove={vi.fn()}
 			onBroadcastTemplate={vi.fn()}
 		/>,
 	);
 	expect(await screen.findByText("Vez de Visitante")).toBeTruthy();
+	expect(screen.getByRole("listitem", { name: "Visitante" })).toBeTruthy();
 	act(() => useVTTStore.setState({ fogPaths: [reveal, hide] }));
+	expect(screen.queryByRole("listitem", { name: "Visitante" })).toBeNull();
 	frameImmersion.current?.();
 	expect(focus).not.toHaveBeenCalled();
 	expect(
 		screen.queryByRole("button", { name: /Enquadrar Visitante/ }),
 	).toBeNull();
-	expect(screen.getByText("Vez do mestre")).toBeTruthy();
+	expect(screen.getAllByText("Vez do mestre")).toHaveLength(2);
 	expect(screen.getByTestId("turn").textContent).toBe("");
 	act(() =>
 		useCombatStore.getState().applyRemoteTurn(scene.id, 2, "c1", "encontro"),
@@ -826,6 +831,7 @@ it("não segue o turno de outra ficha sob névoa, mas mantém o turno da própri
 		screen.getByRole("button", { name: "Encerrar meu turno" }),
 	).toBeTruthy();
 	act(() => useVTTStore.setState({ fogPaths: [reveal] }));
+	expect(screen.getByRole("listitem", { name: "Visitante" })).toBeTruthy();
 	expect(
 		screen.getByRole("button", { name: /Enquadrar Visitante/ }),
 	).toBeTruthy();
@@ -2407,6 +2413,11 @@ it("percorre a régua com um único movimento e recupera a rota se o salvamento 
 });
 
 it("prévia em mapa sem névoa oculta a camada do mestre e desativa o movimento", async () => {
+	useCombatStore.setState({
+		sceneId: scene.id,
+		status: "ready",
+		panelOpen: true,
+	});
 	const hidden = { ...token, id: "secret", layer: "gm" as const };
 	useVTTStore.setState({
 		isGM: true,
@@ -2430,11 +2441,13 @@ it("prévia em mapa sem névoa oculta a camada do mestre e desativa o movimento"
 	};
 	const { rerender } = render(<VTTScene3D {...props} previewPlayer />);
 	expect((await screen.findByTestId("vitals")).textContent).toBe("hero");
+	expect(screen.queryByTestId("combat-panel")).toBeNull();
 	fireEvent.click(screen.getByRole("button", { name: "Célula de destino" }));
 	expect(update).not.toHaveBeenCalled();
 	expect(broadcast).not.toHaveBeenCalled();
 	expect(useVTTStore.getState().selectedTokenIds).toEqual([token.id]);
 	rerender(<VTTScene3D {...props} />);
+	expect(screen.getByTestId("combat-panel")).toBeTruthy();
 	expect(screen.getByTestId("vitals").textContent).toBe("hero,secret");
 	fireEvent.click(screen.getByRole("button", { name: "Célula de destino" }));
 	expect(update).toHaveBeenCalledTimes(1);

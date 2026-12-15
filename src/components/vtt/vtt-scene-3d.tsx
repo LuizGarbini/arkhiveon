@@ -106,7 +106,7 @@ import {
 	isOpenable,
 	type WallPoint,
 } from "@/lib/vtt/walls";
-import { usePlayerTurn } from "./use-player-turn";
+import { ownsPlayableToken, usePlayerTurn } from "./use-player-turn";
 import { useVTTScene3DFog } from "./use-vtt-scene-3d-fog";
 import { useVTTScene3DRuler } from "./use-vtt-scene-3d-ruler";
 import { useVTTSceneDiscoveries } from "./use-vtt-scene-discoveries";
@@ -119,6 +119,7 @@ import { useBoardAim, VTTAimPicker } from "./vtt-aim-picker";
 import { type ApproachDraft, sameApproach, VTTApproach } from "./vtt-approach";
 import { VTTBoardAttacks } from "./vtt-board-attacks";
 import { VTTBoardHp, type WriteBoardToken } from "./vtt-board-hp";
+import { VTTCombatPanel } from "./vtt-combat-panel";
 import { VTTInitiativeStrip } from "./vtt-initiative-strip";
 import type { PassageActivate } from "./vtt-passage-arrival";
 import { VTTPinnedRuler } from "./vtt-pinned-ruler";
@@ -496,7 +497,7 @@ export function VTTScene3D({
 					token.sceneId === scene.id &&
 					token.layer === "token" &&
 					selectableIds.has(token.id) &&
-					canControlVTTToken(token, userId, false, characterOwners),
+					ownsPlayableToken(token, scene.id, userId, characterOwners),
 			)
 		: [];
 	const playerActor =
@@ -1093,10 +1094,8 @@ export function VTTScene3D({
 			previewing
 				? []
 				: tokens
-						.filter(
-							(token) =>
-								token.sceneId === scene.id &&
-								canControlVTTToken(token, userId, false, characterOwners),
+						.filter((token) =>
+							ownsPlayableToken(token, scene.id, userId, characterOwners),
 						)
 						.map((token) => token.id),
 		);
@@ -1116,10 +1115,14 @@ export function VTTScene3D({
 		characterOwners,
 		canHighlight,
 	]);
+	const turnTokenIds = useMemo(
+		() => new Set(turnTokens.map(({ id }) => id)),
+		[turnTokens],
+	);
 	const turnTokenId = turnRingTokenId(
 		{ round, turnId },
 		combatants,
-		new Set(turnTokens.map(({ id }) => id)),
+		turnTokenIds,
 		viewerIsGM,
 	);
 	// Enquadra uma única vez ao entrar. Atualizações remotas não devem
@@ -2255,6 +2258,12 @@ export function VTTScene3D({
 	) : null;
 	return (
 		<>
+			{!previewing && (
+				<VTTCombatPanel
+					in3D
+					canSeeToken={(token) => turnTokenIds.has(token.id)}
+				/>
+			)}
 			{!previewing && renderToolbar?.(sceneCommands)}
 			{!compactTools && gmTools}
 			{!compactTools && shortcuts}

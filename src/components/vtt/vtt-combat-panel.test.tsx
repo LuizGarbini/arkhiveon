@@ -227,10 +227,22 @@ import {
 	selectOrderedCombatants,
 	useCombatStore,
 } from "@/lib/vtt/combat-store";
-import { VTTCombatPanel } from "./vtt-combat-panel";
+import {
+	type CombatPanelProps,
+	VTTCombatPanel as Panel,
+	VTTCombatSync,
+} from "./vtt-combat-panel";
 import { VTTPlanTurn } from "./vtt-plan-turn";
 import { VTTToolbar } from "./vtt-toolbar";
 
+function VTTCombatPanel(props: Partial<CombatPanelProps>) {
+	return (
+		<>
+			<VTTCombatSync />
+			<Panel canSeeToken={() => true} {...props} />
+		</>
+	);
+}
 const token = (
 	partial: Partial<VTTToken> & Pick<VTTToken, "id" | "name">,
 ): VTTToken => ({
@@ -551,6 +563,24 @@ describe("painel de combate", () => {
 		]);
 	});
 
+	it("retira o nome, a iniciativa e o retrato sob névoa e os restitui ao revelar", async () => {
+		db.round = 3;
+		db.turnId = "c-vigia";
+		db.combatants = [row("c-vigia", "vigia", 19, 12, 0)];
+		useVTTStore.setState({
+			isGM: false,
+			tokens: [token({ id: "vigia", name: "Vigia", avatarUrl: "/vigia.png" })],
+		});
+		const view = render(<VTTCombatPanel canSeeToken={() => true} />);
+		await screen.findByRole("listitem", { name: "Vigia" });
+		view.rerender(<VTTCombatPanel canSeeToken={() => false} />);
+		expect(screen.queryByRole("listitem", { name: "Vigia" })).toBeNull();
+		expect(screen.queryByText("19")).toBeNull();
+		expect(screen.getByText("Vez do mestre")).toBeTruthy();
+		expect(screen.queryByText("Ninguém na ordem.")).toBeNull();
+		view.rerender(<VTTCombatPanel canSeeToken={() => true} />);
+		expect(screen.getByRole("listitem", { name: "Vigia" })).toBeTruthy();
+	});
 	it("jogador vê a ordem e a vez do mestre, sem botões de escrita", async () => {
 		db.combatants = [
 			row("c-lia", "tok-lia", 15, 14, 0),

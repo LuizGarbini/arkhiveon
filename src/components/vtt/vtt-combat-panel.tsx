@@ -111,24 +111,28 @@ function InitiativeField({
 	);
 }
 
-type CombatPanelProps = {
+export type CombatPanelProps = {
+	canSeeToken: (token: VTTToken) => boolean;
 	in3D?: boolean;
 	sceneActive?: boolean;
 	userId?: string;
 	characterOwners?: readonly VTTCharacterOwner[];
 };
 function CombatPanelContent({
+	canSeeToken,
 	in3D,
 	sceneActive,
 	userId,
 	characterOwners = [],
 }: CombatPanelProps) {
-	const status = useCombatStore((s) => s.status);
+	const sceneId = useVTTStore((s) => s.activeSceneId);
+	const status = useCombatStore((s) =>
+		s.sceneId === sceneId ? s.status : "loading",
+	);
 	const busy = useCombatStore((s) => s.busy);
 	const round = useCombatStore((s) => s.round);
 	const turnId = useCombatStore((s) => s.turnId);
 	const ordered = useCombatStore(selectOrderedCombatants);
-	const sceneId = useVTTStore((s) => s.activeSceneId);
 	const tokens = useVTTStore((s) => s.tokens);
 	const isGM = useVTTStore((s) => s.isGM);
 	const selectedTokenIds = useVTTStore((s) => s.selectedTokenIds);
@@ -138,10 +142,15 @@ function CombatPanelContent({
 	const visibleIds = useMemo(() => {
 		const ids = new Set<string>();
 		for (const token of tokens) {
-			if (isGM || (token.layer !== "gm" && !token.isHidden)) ids.add(token.id);
+			if (
+				token.sceneId === sceneId &&
+				(isGM ||
+					(token.layer === "token" && !token.isHidden && canSeeToken(token)))
+			)
+				ids.add(token.id);
 		}
 		return ids;
-	}, [tokens, isGM]);
+	}, [tokens, isGM, sceneId, canSeeToken]);
 	const rows = useMemo(
 		() => (isGM ? ordered : visibleCombatants(ordered, visibleIds)),
 		[isGM, ordered, visibleIds],
@@ -319,7 +328,11 @@ function CombatPanelContent({
 			)}
 			{rows.length === 0 ? (
 				<div className="flex flex-1 flex-col items-center justify-center gap-2 px-3 py-8 text-center">
-					<p className="text-sm text-foreground">Ninguém na ordem.</p>
+					<p className="text-sm text-foreground">
+						{!isGM && turnView.kind === "gm-turn"
+							? "Nenhum combatente à vista."
+							: "Ninguém na ordem."}
+					</p>
 					{isGM && (
 						<p className="text-sm text-muted-foreground">
 							Selecione tokens no mapa e traga para a ordem.
@@ -577,11 +590,9 @@ function CombatPanelContent({
 	);
 }
 
-export function VTTCombatPanel(props: CombatPanelProps) {
+// Mantém um só canal ao trocar entre a planta e a vista 3D.
+export function VTTCombatSync() {
 	const sceneId = useVTTStore((s) => s.activeSceneId);
-	const panelOpen = useCombatStore((s) => s.panelOpen);
-	const isMobile = useIsMobile();
-
 	useEffect(() => {
 		// Único efeito do combate: assinar o canal realtime. A ordem, a vez
 		// do jogador e o texto "Vez do mestre" são calculados no render. Sem
@@ -590,6 +601,12 @@ export function VTTCombatPanel(props: CombatPanelProps) {
 		if (!sceneId) return;
 		return subscribeCombat(sceneId);
 	}, [sceneId]);
+
+	return null;
+}
+export function VTTCombatPanel(props: CombatPanelProps) {
+	const panelOpen = useCombatStore((s) => s.panelOpen);
+	const isMobile = useIsMobile();
 
 	if (!panelOpen) return null;
 

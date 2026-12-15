@@ -277,11 +277,13 @@ import {
 	type WallPoint,
 } from "@/lib/vtt/walls";
 import { mountPlanVitalFeedback } from "./plan-vital-feedback";
+import { ownsPlayableToken } from "./use-player-turn";
 import {
 	type PasteTokens,
 	useVTTTokenClipboard,
 } from "./use-vtt-token-clipboard";
 import { VTTAttackResult } from "./vtt-attack-result";
+import { VTTCombatPanel } from "./vtt-combat-panel";
 import type { PassageActivate } from "./vtt-passage-arrival";
 import { VTTPlanAttacks } from "./vtt-plan-attacks";
 import {
@@ -2528,10 +2530,14 @@ function PlanCanvas({
 			? state.combatants.find(({ id }) => id === state.turnId)?.tokenId
 			: undefined,
 	);
+	const combatPanelOpen = useCombatStore((state) => state.panelOpen);
 	const combatFogPaths =
 		!isGM &&
 		sceneFogEnabled &&
-		(attackFeedback || followTokenId || selectedTokenIds.length === 1)
+		(combatPanelOpen ||
+			attackFeedback ||
+			followTokenId ||
+			selectedTokenIds.length === 1)
 			? fogPaths
 			: null;
 	const planAttackFog = useMemo(
@@ -4782,6 +4788,19 @@ function PlanCanvas({
 				data-vtt-canvas=""
 				className="absolute inset-0 h-full w-full touch-none select-none overflow-hidden bg-background"
 			/>
+			{scene && combatPanelOpen && (
+				<VTTCombatPanel
+					sceneActive={scene.isActive}
+					userId={user?.id}
+					characterOwners={characterOwners}
+					canSeeToken={(token) =>
+						ownsPlayableToken(token, scene.id, user?.id, characterOwners) ||
+						((!sceneFogEnabled ||
+							(combatFogReady && (!scene.fogExploration || visionReady))) &&
+							canSeeAttackToken(token))
+					}
+				/>
+			)}
 			{!rendererReady && (
 				<output className="pointer-events-none absolute inset-0 grid place-items-center text-sm text-muted-foreground">
 					Preparando o mapa…

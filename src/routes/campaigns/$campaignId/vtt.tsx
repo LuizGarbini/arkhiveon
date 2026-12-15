@@ -23,7 +23,7 @@ import {
 } from "@/components/vtt/vtt-adventure-ready";
 import { VTTAiChat } from "@/components/vtt/vtt-ai-chat";
 import { VTTCanvas } from "@/components/vtt/vtt-canvas";
-import { VTTCombatPanel } from "@/components/vtt/vtt-combat-panel";
+import { VTTCombatSync } from "@/components/vtt/vtt-combat-panel";
 import { VTTFeedPanel } from "@/components/vtt/vtt-feed-panel";
 import { VTTFogControls } from "@/components/vtt/vtt-fog-controls";
 import { VTTGMTableBar } from "@/components/vtt/vtt-gm-table-bar";
@@ -3143,12 +3143,7 @@ function VTTSession({
 							)}
 						</VTTToolbar>
 					)}
-					<VTTCombatPanel
-						in3D={Boolean(show3D)}
-						sceneActive={currentActiveScene.isActive && !previewPlayer}
-						userId={user?.id}
-						characterOwners={characterOwners}
-					/>
+					<VTTCombatSync />
 					<VTTFeedPanel previewPlayer={previewPlayer} />
 					<VTTLiveDice
 						in3D={Boolean(show3D)}
