@@ -124,6 +124,7 @@ Medido com `pnpm run build` nesta branch, tamanhos compactados (gzip):
 - Rota `vtt` da campanha: 340 kB, mais `index` (314 kB) e os pacotes que ela importa direto, como `form-tabs`. Fica para uma rodada própria, porque `src/routes/campaigns/$campaignId/vtt.tsx` também está alterado em `garbini/ficha-refino-editorial`.
 - `three` (151 kB) e `studio-table-3d` (107 kB) só chegam quando a vista 3D abre.
 - Worker dos dados físicos: 783 kB, quase todo o WebAssembly do Rapier embutido. Ele era pré-carregado 400 ms depois de abrir a vista 3D. Agora o pré-carregamento é pulado com economia de dados ou rede `slow-2g`, `2g` ou `3g` (`navigator.connection`); nesses casos o worker só é baixado na primeira rolagem. Safari e Firefox não expõem essa informação e continuam pré-carregando.
+- O Rapier entra só no worker: `studio-dice-tray` e `studio-dice-worker-client` importam apenas tipos de `studio-dice-physics`, e nenhum pacote da página principal o contém. `vtt-live-dice` é o único lugar que pré-carrega o worker.
 - No aparelho físico, vale medir a primeira rolagem em 3G com e sem o pré-carregamento.
 
 ## Liberação no Supabase de produção
