@@ -7,13 +7,14 @@ import {
 	screen,
 	waitFor,
 } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PassageRequest } from "@/lib/vtt/passage-requests";
 import type { VTTScene } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { useVTTScenePassages } from "./use-vtt-scene-passages";
 import type { PassageActivate } from "./vtt-passage-arrival";
 import { VTTPlanDiscoveries } from "./vtt-plan-discoveries";
+import { VTTPlanCommandSlot } from "./vtt-scene-commands";
 
 const api = vi.hoisted(() => ({
 	list: vi.fn(),
@@ -957,6 +958,112 @@ it("permite marcar e seguir passagens na planta, sem selecionar um token", async
 		useVTTStore.setState(original);
 		vi.unstubAllGlobals();
 	}
+});
+
+describe("comandos de cena na barra lateral da planta", () => {
+	const target = document.createElement("div");
+	const tools = <button type="button">Explorado</button>;
+	const planCommands = { target, tools };
+	const original = useVTTStore.getState();
+
+	beforeEach(() => {
+		document.body.appendChild(target);
+		vi.stubGlobal(
+			"ResizeObserver",
+			class {
+				observe() {}
+				disconnect() {}
+			},
+		);
+		useVTTStore.setState({ activeTool: "select", passageRequests: [] });
+	});
+	afterEach(() => {
+		target.remove();
+		vi.unstubAllGlobals();
+		useVTTStore.setState(original);
+	});
+
+	it("devolve o espaço da barra ao sair do modo compacto", () => {
+		const media = Object.assign(new EventTarget(), { matches: true });
+		vi.stubGlobal("matchMedia", () => media);
+		const slot: { current: HTMLDivElement | null } = { current: null };
+		render(<VTTPlanCommandSlot targetRef={slot} />);
+		expect(slot.current).toBeInstanceOf(HTMLDivElement);
+		media.matches = false;
+		act(() => {
+			media.dispatchEvent(new Event("change"));
+		});
+		expect(slot.current).toBeNull();
+	});
+
+	it("mantém o aviso de pedido na barra e a marcação de passagem no mapa", async () => {
+		const placeRef = { current: null };
+		render(
+			<VTTPlanDiscoveries
+				scene={exterior}
+				onActivateScene={vi.fn()}
+				placeRef={placeRef}
+				planCommands={planCommands}
+			/>,
+		);
+		act(() => {
+			useVTTStore.getState().addPing({
+				x: 515,
+				y: 525,
+				userId: "pedido",
+				userName: "Batedora",
+				color: "var(--primary)",
+				timestamp: Date.now(),
+				kind: "passage",
+			});
+		});
+		const trigger = await screen.findByRole("button", {
+			name: /Cena.*1.*pedido de passagem/,
+		});
+		expect(target.contains(trigger)).toBe(true);
+		for (const name of ["Passagens", "Pistas da cena", "Explorado"]) {
+			expect(screen.queryByRole("button", { name })).toBeNull();
+		}
+		fireEvent.click(trigger);
+		expect(
+			await screen.findByRole("button", { name: "Revisar pedido de passagem" }),
+		).toBeTruthy();
+		expect(screen.getByRole("button", { name: "Explorado" })).toBeTruthy();
+		expect(screen.getByRole("button", { name: "Pistas da cena" })).toBeTruthy();
+		fireEvent.click(screen.getByRole("button", { name: "Passagens" }));
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Marcar passagem" }),
+		);
+		expect(await screen.findByText("Marque a entrada no mapa.")).toBeTruthy();
+		expect(placeRef.current).toBeTypeOf("function");
+		expect(target.childElementCount).toBe(0);
+		fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+		expect(placeRef.current).toBeNull();
+		expect(await screen.findByRole("button", { name: /^Cena/ })).toBeTruthy();
+	});
+
+	it("abre as pistas do co-mestre sem oferecer a troca de cena", async () => {
+		useVTTStore.setState({ isGM: false, isCoGM: true });
+		const view = (compact: boolean) => (
+			<VTTPlanDiscoveries
+				scene={exterior}
+				onActivateScene={vi.fn()}
+				placeRef={{ current: null }}
+				planCommands={compact ? { target, tools: null } : undefined}
+			/>
+		);
+		const { rerender } = render(view(true));
+		fireEvent.click(await screen.findByRole("button", { name: "Cena" }));
+		const clues = await screen.findByRole("button", { name: "Pistas da cena" });
+		expect(screen.queryByRole("button", { name: "Passagens" })).toBeNull();
+		fireEvent.click(clues);
+		const dialog = await screen.findByRole("dialog", {
+			name: "Pistas da cena",
+		});
+		rerender(view(false));
+		expect(screen.getByRole("dialog", { name: "Pistas da cena" })).toBe(dialog);
+		expect(target.childElementCount).toBe(0);
+	});
 });
 
 it("recupera um pedido já gravado e revisa a passagem exata", async () => {

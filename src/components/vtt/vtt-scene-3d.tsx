@@ -11,7 +11,6 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { useIsMobile } from "@/components/character-sheet/view/number-detail";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -126,7 +125,10 @@ import { VTTPinnedRuler } from "./vtt-pinned-ruler";
 import { VTTPlayerCard } from "./vtt-player-card";
 import { VTTPreparedEncounterDialog } from "./vtt-prepared-encounter-dialog";
 import { useVTTScene3DLightTool } from "./vtt-scene-3d-light-tool";
-import { VTTSceneCommands } from "./vtt-scene-commands";
+import {
+	useCompactSceneCommands,
+	VTTSceneCommands,
+} from "./vtt-scene-commands";
 
 const Board = lazy(() => import("@/components/vtt-v2/studio-table-3d"));
 
@@ -242,7 +244,7 @@ export function VTTScene3D({
 	onReturnToPlan?: () => void;
 	arrivalFocus?: WallPoint;
 }) {
-	const mobile = useIsMobile();
+	const mobile = useCompactSceneCommands();
 	const measurePointer = useVTTScene3DRuler(scene, onBroadcastRuler);
 	const localRuler = useVTTStore((state) => state.activeMeasurement);
 	const remoteRulers = useVTTStore((state) => state.remoteMeasurements);
@@ -2986,7 +2988,12 @@ export function VTTScene3D({
 				(!immersive || message) &&
 				tool !== "ping" &&
 				tool !== "ruler" && (
-					<output className="pointer-events-none absolute inset-x-12 bottom-[var(--vtt-zoom-clearance,4.25rem)] z-10 mx-auto w-fit max-w-[calc(100%-6rem)] rounded-lg bg-background/90 px-3 py-2 text-center text-xs text-muted-foreground">
+					<output
+						className={cn(
+							"pointer-events-none absolute inset-x-12 bottom-[var(--vtt-zoom-clearance,4.25rem)] z-10 mx-auto w-fit max-w-[calc(100%-6rem)] rounded-lg bg-background/90 px-3 py-2 text-center text-xs text-muted-foreground max-sm:right-3 max-sm:left-20",
+							!message && "[@media(max-height:500px)]:hidden",
+						)}
+					>
 						{message ||
 							(tool === "pan" || cameraMode === "tactical"
 								? "Arraste para mover a câmera."

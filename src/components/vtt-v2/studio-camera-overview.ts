@@ -5,6 +5,7 @@ export function studioOverviewHeight(
 	target: Vector3,
 	offset: Vector3,
 	aspect: number,
+	fill = 0.87,
 ) {
 	const right = new Vector3(offset.z, 0, -offset.x).normalize();
 	const up = offset.clone().cross(right).normalize();
@@ -18,7 +19,7 @@ export function studioOverviewHeight(
 				horizontal = Math.max(horizontal, Math.abs(point.dot(right)));
 				vertical = Math.max(vertical, Math.abs(point.dot(up)));
 			}
-	return Math.max(2, horizontal / aspect, vertical) / 0.87;
+	return Math.max(2, horizontal / aspect, vertical) / fill;
 }
 
 export function studioArrivalTarget(
@@ -38,6 +39,40 @@ export function studioArrivalTarget(
 	// A visão geral ocupa até 87% do quadro. Use parte da margem para
 	// favorecer a entrada, mantendo o mapa dentro da janela.
 	return center.clone().addScaledVector(shift, Math.min(0.55, 0.12 / extent));
+}
+
+// A janela útil fica entre os controles. Na câmera ortográfica, um pixel
+// ocupa a mesma distância no mapa em qualquer profundidade.
+export function studioOverviewPose(
+	bounds: Box3,
+	offset: Vector3,
+	arrival: Vector3 | undefined,
+	screen: { width: number; height: number },
+	insets?: { left: number; right: number; top: number; bottom: number },
+) {
+	const frame = arrival ? bounds.clone().expandByPoint(arrival) : bounds;
+	const center = frame.getCenter(new Vector3());
+	const width = screen.width - (insets ? insets.left + insets.right : 0);
+	const height = screen.height - (insets ? insets.top + insets.bottom : 0);
+	const aspect = width / height;
+	// Sem entrada para destacar, a folga já está nos recuos dos controles.
+	const h = studioOverviewHeight(
+		frame,
+		center,
+		offset,
+		aspect,
+		insets && !arrival ? 0.98 : 0.87,
+	);
+	const target = arrival
+		? studioArrivalTarget(center, arrival, offset, aspect, h)
+		: center;
+	if (insets) {
+		const right = new Vector3(offset.z, 0, -offset.x).normalize();
+		const up = offset.clone().cross(right).normalize();
+		target.addScaledVector(right, ((insets.right - insets.left) * h) / height);
+		target.addScaledVector(up, ((insets.top - insets.bottom) * h) / height);
+	}
+	return { target, halfHeight: (h * screen.height) / height };
 }
 
 /** Pixel bounds with one sample of padding for coverage at the downsampled edges. */

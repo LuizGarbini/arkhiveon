@@ -1,5 +1,5 @@
 import {
-	Application,
+	type Application,
 	Assets,
 	Circle,
 	Container,
@@ -11,6 +11,7 @@ import {
 	Texture,
 } from "pixi.js";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { showToast } from "@/components/ui/toast";
 import { objectArt } from "@/components/vtt-v2/studio-assets";
 import { studioPaintedFogCoverage } from "@/components/vtt-v2/studio-fog-mask";
@@ -93,11 +94,7 @@ import {
 	pingKindsFor,
 } from "@/lib/vtt/ping-kinds";
 import { syncPingLabels } from "@/lib/vtt/ping-labels";
-import {
-	notePingPaint,
-	notePixiBoot,
-	noteVisionPass,
-} from "@/lib/vtt/ping-latency";
+import { notePingPaint, noteVisionPass } from "@/lib/vtt/ping-latency";
 import type { PingLabelSpec } from "@/lib/vtt/ping-motion";
 import {
 	type ActivePing,
@@ -111,6 +108,7 @@ import {
 	revealWheelDom,
 	showPingWheelFrame,
 } from "@/lib/vtt/ping-wheel-dom";
+import { startPlanRenderer } from "@/lib/vtt/plan-renderer";
 import { attachRemoteCursors } from "@/lib/vtt/remote-cursor-layer";
 import { subscribeRulerBroadcast } from "@/lib/vtt/ruler-broadcast";
 import {
@@ -286,7 +284,10 @@ import {
 import { VTTAttackResult } from "./vtt-attack-result";
 import type { PassageActivate } from "./vtt-passage-arrival";
 import { VTTPlanAttacks } from "./vtt-plan-attacks";
-import { VTTPlanDiscoveries } from "./vtt-plan-discoveries";
+import {
+	type VTTPlanCommands,
+	VTTPlanDiscoveries,
+} from "./vtt-plan-discoveries";
 
 function readFullName(metadata: unknown): string {
 	if (!metadata || typeof metadata !== "object") return "";
@@ -384,6 +385,7 @@ function auraPoseSignature(
 }
 
 interface VTTCanvasProps {
+	planCommands?: VTTPlanCommands;
 	scene: VTTScene | null;
 	characterOwners?: readonly VTTCharacterOwner[];
 	/** Foto atual da ficha, por token. Sem a entrada, vale o avatar gravado. */
@@ -514,7 +516,32 @@ function countFogRender() {
 	w.__fog_renders__ = (w.__fog_renders__ ?? 0) + 1;
 }
 
-export function VTTCanvas({
+export function VTTCanvas(props: VTTCanvasProps) {
+	const [failed, setFailed] = useState(false);
+	if (!failed) return <PlanCanvas {...props} onFailure={setFailed} />;
+
+	return (
+		<div className="absolute inset-x-4 top-32 bottom-20 grid place-items-center overflow-y-auto pl-16">
+			<div className="max-w-sm space-y-3 rounded-2xl border border-border/70 bg-card/95 p-4 text-center backdrop-blur-md">
+				<div role="alert" className="space-y-1">
+					<h2 className="text-base font-semibold">
+						Não foi possível exibir o mapa
+					</h2>
+					<p className="text-sm text-muted-foreground">
+						Tente abrir a planta novamente sem sair da mesa.
+					</p>
+				</div>
+				<Button type="button" size="touch" onClick={() => setFailed(false)}>
+					Tentar novamente
+				</Button>
+			</div>
+		</div>
+	);
+}
+
+function PlanCanvas({
+	onFailure,
+	planCommands,
 	scene,
 	characterOwners = EMPTY_CHARACTER_OWNERS,
 	tokenAvatars = EMPTY_TOKEN_AVATARS,
@@ -531,7 +558,7 @@ export function VTTCanvas({
 	onRemoveTemplates,
 	onPersistFog,
 	onActivateScene,
-}: VTTCanvasProps) {
+}: VTTCanvasProps & { onFailure: (failed: true) => void }) {
 	const { user } = useAuth();
 	const containerRef = useRef<HTMLDivElement | null>(null);
 	const appRef = useRef<Application | null>(null);
@@ -929,31 +956,12 @@ export function VTTCanvas({
 	useEffect(() => {
 		if (!containerRef.current) return;
 
-		let isMounted = true;
-		const app = new Application();
 		let tickerCallback: (() => void) | null = null;
 		let stopPingLoop: (() => void) | null = null;
 		let stopRemoteCursors: (() => void) | null = null;
 
-		async function initPixi() {
-			if (!containerRef.current) return;
-
-			await app.init({
-				resizeTo: containerRef.current,
-				backgroundAlpha: 0,
-				antialias: true,
-				resolution: window.devicePixelRatio || 1,
-				autoDensity: true,
-			});
-			notePixiBoot();
-
-			if (!isMounted) {
-				app.destroy(true, { children: true });
-				return;
-			}
-
+		function mount(app: Application) {
 			appRef.current = app;
-			containerRef.current.appendChild(app.canvas);
 
 			// Setup hierarchical containers
 			const world = new Container();
@@ -1295,10 +1303,13 @@ export function VTTCanvas({
 			setRendererReady(true);
 		}
 
-		void initPixi();
+		const stopRenderer = startPlanRenderer(
+			containerRef.current,
+			mount,
+			onFailure,
+		);
 
 		return () => {
-			isMounted = false;
 			vitality.current?.dispose();
 			vitality.current = null;
 			stopPingLoop?.();
@@ -1311,14 +1322,14 @@ export function VTTCanvas({
 				if (tickerCallback) {
 					appRef.current.ticker.remove(tickerCallback);
 				}
-				appRef.current.destroy(true, { children: true });
 				fogTextureRef.current?.destroy(true);
 				fogTextureRef.current = null;
 				clearStatusIconTextures();
 				appRef.current = null;
 			}
+			stopRenderer();
 		};
-	}, []);
+	}, [onFailure]);
 
 	// 2. Sync Viewport transformations to PixiJS world container.
 	// A alça é desenhada uma vez em px de tela. O zoom do mundo mudaria o
@@ -4770,6 +4781,11 @@ export function VTTCanvas({
 				data-vtt-canvas=""
 				className="absolute inset-0 h-full w-full touch-none select-none overflow-hidden bg-background"
 			/>
+			{!rendererReady && (
+				<output className="pointer-events-none absolute inset-0 grid place-items-center text-sm text-muted-foreground">
+					Preparando o mapa…
+				</output>
+			)}
 			{rendererReady && canAttack && scene && selectedAttacker && user?.id && (
 				<VTTPlanAttacks
 					key={`${scene.id}:${selectedAttacker.id}`}
@@ -4800,6 +4816,7 @@ export function VTTCanvas({
 			)}
 			{scene && user?.id && rendererReady && (
 				<VTTPlanDiscoveries
+					planCommands={planCommands}
 					key={`${scene.id}:${user.id}`}
 					scene={scene}
 					placeRef={placeMapMarkerRef}

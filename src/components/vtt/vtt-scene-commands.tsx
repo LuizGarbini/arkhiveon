@@ -1,4 +1,9 @@
-import { type ReactNode, useState } from "react";
+import {
+	type ReactNode,
+	type Ref,
+	useState,
+	useSyncExternalStore,
+} from "react";
 import { Button } from "@/components/ui/button";
 import {
 	Popover,
@@ -6,6 +11,35 @@ import {
 	PopoverTitle,
 	PopoverTrigger,
 } from "@/components/ui/popover";
+
+function compactPlanQuery() {
+	return window.matchMedia?.(
+		"(max-width: 639px), (pointer: coarse) and (max-height: 500px)",
+	);
+}
+
+function watchPlanSize(notify: () => void) {
+	const query = compactPlanQuery();
+	query?.addEventListener?.("change", notify);
+	return () => query?.removeEventListener?.("change", notify);
+}
+
+export function useCompactSceneCommands() {
+	return useSyncExternalStore(
+		watchPlanSize,
+		() => compactPlanQuery()?.matches ?? false,
+		() => false,
+	);
+}
+
+export function VTTPlanCommandSlot({
+	targetRef,
+}: {
+	targetRef: Ref<HTMLDivElement>;
+}) {
+	const compact = useCompactSceneCommands();
+	return compact ? <div ref={targetRef} className="contents" /> : null;
+}
 
 export function VTTSceneCommands({
 	children,
@@ -30,7 +64,9 @@ export function VTTSceneCommands({
 				{requests > 0 && (
 					<span className="absolute -top-1 -right-1 rounded-full bg-primary px-1.5 text-[11px] tabular-nums text-primary-foreground">
 						{requests}
-						<span className="sr-only"> pedidos de passagem</span>
+						<span className="sr-only">
+							{requests === 1 ? " pedido de passagem" : " pedidos de passagem"}
+						</span>
 					</span>
 				)}
 			</PopoverTrigger>

@@ -5,6 +5,7 @@ import {
 	studioArrivalTarget,
 	studioOpaqueBounds,
 	studioOverviewHeight,
+	studioOverviewPose,
 } from "./studio-camera-overview";
 
 it("mantém o tabuleiro inteiro na tela em retrato, paisagem e planta tática", () => {
@@ -76,3 +77,48 @@ it("aproxima um interior com margem transparente e preserva uma imagem opaca", (
 	});
 	expect(studioOpaqueBounds(pixels.fill(0), size, size)).toBeUndefined();
 });
+
+it.each([
+	{ width: 320, height: 665 },
+	{ width: 844, height: 390 },
+])(
+	"mantém os oito cantos livres das barras na visão geral de $width × $height",
+	(screen) => {
+		const bounds = new Box3(new Vector3(-12, 0, -8), new Vector3(12, 2.6, 8));
+		const insets = { left: 70, top: 118, right: 8, bottom: 74 };
+		const aspect = screen.width / screen.height;
+		for (const offset of [new Vector3(3.5, 24, 17), studioTacticalOffset(24)]) {
+			for (const arrival of [undefined, new Vector3(12, 0, 8)]) {
+				const { target, halfHeight: h } = studioOverviewPose(
+					bounds,
+					offset,
+					arrival,
+					screen,
+					insets,
+				);
+				const camera = new OrthographicCamera(
+					-h * aspect,
+					h * aspect,
+					h,
+					-h,
+					0.1,
+					100,
+				);
+				camera.position.copy(target).add(offset);
+				camera.lookAt(target);
+				camera.updateMatrixWorld();
+				for (const x of [-12, 12])
+					for (const y of [0, 2.6])
+						for (const z of [-8, 8]) {
+							const point = new Vector3(x, y, z).project(camera);
+							const px = ((1 + point.x) * screen.width) / 2;
+							const py = ((1 - point.y) * screen.height) / 2;
+							expect(px).toBeGreaterThanOrEqual(insets.left);
+							expect(px).toBeLessThanOrEqual(screen.width - insets.right);
+							expect(py).toBeGreaterThanOrEqual(insets.top);
+							expect(py).toBeLessThanOrEqual(screen.height - insets.bottom);
+						}
+			}
+		}
+	},
+);

@@ -23,3 +23,29 @@ export function mobileAttackViewport(
 	if (available < height * 0.3) return null;
 	return { height: available, offsetY: (top - bottom) / 2 };
 }
+
+// A vista geral da campanha usa o espaço livre do celular. O editor do
+// Studio tem controles externos ao canvas e mantém seu quadro completo.
+export function campaignOverviewInsets(board: HTMLElement) {
+	const width = board.clientWidth;
+	const height = board.clientHeight;
+	if (width >= 640 && height > 500) return;
+	const surface = board.closest(".vtt-surface");
+	if (!surface) return;
+	const rect = board.getBoundingClientRect();
+	const measure = (selector: string) => {
+		const box = surface.querySelector(selector)?.getBoundingClientRect();
+		return box?.width && box.height ? box : undefined;
+	};
+	const bar = measure(
+		'[data-slot="vtt-toolbar"], [data-slot="vtt-immersive-tools"]',
+	);
+	const header = measure('[data-slot="vtt-scene-header"]');
+	const zoom = measure('[data-slot="vtt-zoom-controls"]');
+	const left = Math.max(0, (bar?.right ?? rect.left) - rect.left) + 8;
+	const top = Math.max(0, (header?.bottom ?? rect.top) - rect.top) + 8;
+	const bottom = Math.max(0, rect.bottom - (zoom?.top ?? rect.bottom)) + 8;
+	if (width - left - 8 < width * 0.5 || height - top - bottom < height * 0.3)
+		return;
+	return { left, top, bottom, right: 8 };
+}

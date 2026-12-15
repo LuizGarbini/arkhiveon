@@ -693,6 +693,40 @@ it("enquadra um mapa novo para o jogador e preserva a câmera em edições da me
 	expect(useVTTStore.getState().viewport).toEqual(framed);
 });
 
+it("preserva o foco da planta quando o jogador gira o celular durante a vista 3D", async () => {
+	mock.viewer = true;
+	mock.mapImage = "https://example.com/map.webp";
+	vi.stubGlobal("innerWidth", 390);
+	vi.stubGlobal("innerHeight", 844);
+	render(
+		<ToastProvider>
+			<Page />
+		</ToastProvider>,
+	);
+	const toggle = await screen.findByRole("button", { name: "Vista 3D" });
+	const manual = { x: -107, y: -483, scale: 2 };
+	act(() => useVTTStore.getState().setViewport(manual));
+	fireEvent.click(toggle);
+	await screen.findByText("Tabuleiro 3D de campanha");
+
+	vi.stubGlobal("innerWidth", 844);
+	vi.stubGlobal("innerHeight", 390);
+	fireEvent(window, new Event("resize"));
+	expect(useVTTStore.getState().viewport).toEqual(manual);
+
+	fireEvent.click(screen.getByRole("button", { name: "Voltar à planta" }));
+	expect(useVTTStore.getState().viewport).toEqual({
+		x: 120,
+		y: -710,
+		scale: 2,
+	});
+
+	vi.stubGlobal("innerWidth", 390);
+	vi.stubGlobal("innerHeight", 844);
+	fireEvent(window, new Event("resize"));
+	expect(useVTTStore.getState().viewport).toEqual(manual);
+});
+
 it("leva a câmera do jogador ao ponto de chegada publicado pelo mestre", async () => {
 	mock.viewer = true;
 	mock.mapImage = "https://example.com/map.webp";

@@ -31,7 +31,6 @@ export function VTTZoomControls({
 	const activeSceneId = useVTTStore((s) => s.activeSceneId);
 	const scene = scenes.find((s) => s.id === activeSceneId);
 	// 390 px: com a barra do grid aberta, o zoom sobe para ficar acima dela.
-	const isGM = useVTTStore((s) => s.isGM);
 	const gridBarOpen = useVTTStore((s) => s.isGM && s.showGridSettings);
 	const gridMoreOpen = useVTTStore((s) => s.gridMoreOpen);
 	const orbit = view3D?.active ? view3D.camera : null;
@@ -95,7 +94,7 @@ export function VTTZoomControls({
 		const fit = sceneOverviewViewport(
 			scene,
 			{ width: window.innerWidth, height: window.innerHeight },
-			isGM,
+			true,
 		);
 		if (fit) setViewport(fit);
 	};

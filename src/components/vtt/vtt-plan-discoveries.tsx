@@ -1,4 +1,11 @@
-import { type RefObject, useLayoutEffect, useRef, useState } from "react";
+import {
+	type ReactNode,
+	type RefObject,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
+import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { cameraCenteredOn } from "@/lib/vtt/camera-pull";
 import type { VTTScene } from "@/lib/vtt/types";
@@ -8,13 +15,21 @@ import type { WallPoint } from "@/lib/vtt/walls";
 import { useVTTSceneDiscoveries } from "./use-vtt-scene-discoveries";
 import { useVTTScenePassages } from "./use-vtt-scene-passages";
 import type { PassageActivate } from "./vtt-passage-arrival";
+import { VTTSceneCommands } from "./vtt-scene-commands";
+
+export type VTTPlanCommands = {
+	target: HTMLElement;
+	tools: ReactNode;
+};
 
 export function VTTPlanDiscoveries({
+	planCommands,
 	scene,
 	placeRef,
 	visionSource,
 	onActivateScene,
 }: {
+	planCommands?: VTTPlanCommands;
 	scene: VTTScene;
 	visionSource?: VisionSource;
 	onActivateScene?: PassageActivate;
@@ -80,6 +95,16 @@ export function VTTPlanDiscoveries({
 		return () => observer.disconnect();
 	}, []);
 
+	// Só os comandos migram para a barra. Os diálogos e a marcação sobrevivem
+	// ao fechamento do menu e à rotação do celular.
+	const compact =
+		(isGM || isCoGM) &&
+		selectTool &&
+		!isPlacing &&
+		(passage.controls || discovery.controls)
+			? planCommands
+			: undefined;
+
 	return (
 		<>
 			<div
@@ -113,9 +138,24 @@ export function VTTPlanDiscoveries({
 					},
 				)}
 			</div>
-			{!discovery.isPlacing && passage.controls}
+			{compact ? (
+				createPortal(
+					<VTTSceneCommands requests={passage.requestCount}>
+						{compact.tools}
+						{passage.controls}
+						{discovery.controls}
+					</VTTSceneCommands>,
+					compact.target,
+				)
+			) : (
+				<>
+					{!isPlacing && planCommands?.tools}
+					{!discovery.isPlacing && passage.controls}
+					{!passage.isPlacing && discovery.controls}
+				</>
+			)}
 			{passage.dialog}
-			{!passage.isPlacing && discovery.ui}
+			{!passage.isPlacing && discovery.dialogs}
 		</>
 	);
 }

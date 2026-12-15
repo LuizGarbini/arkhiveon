@@ -43,6 +43,7 @@ import { VTTRulerControls } from "@/components/vtt/vtt-ruler-controls";
 import { VTTSaveRequests } from "@/components/vtt/vtt-save-requests";
 import { VTTScene3D } from "@/components/vtt/vtt-scene-3d";
 import { VTTSceneBar } from "@/components/vtt/vtt-scene-bar";
+import { VTTPlanCommandSlot } from "@/components/vtt/vtt-scene-commands";
 import { VTTSheetDrawer } from "@/components/vtt/vtt-sheet-drawer";
 import type { VTTStaffAccess } from "@/components/vtt/vtt-staff-access-dialog";
 import { VTTStudioImport } from "@/components/vtt/vtt-studio-import";
@@ -196,6 +197,7 @@ import type {
 	VTTToken,
 } from "@/lib/vtt/types";
 import {
+	resizePlanViewport,
 	sceneOverviewViewport,
 	VTT_TOOLBAR_INSET_PX,
 } from "@/lib/vtt/viewport";
@@ -387,6 +389,8 @@ function VTTSession({
 	const passageArrival = useVTTStore((s) => s.passageArrival);
 	const sheetOpenId = useVTTStore((s) => s.showCharacterSheetId);
 	const isMobile = useIsMobile();
+	const [planCommandTarget, setPlanCommandTarget] =
+		useState<HTMLDivElement | null>(null);
 	const setActiveSceneId = useVTTStore((s) => s.setActiveSceneId);
 	const addScene = useVTTStore((s) => s.addScene);
 	const updateScene = useVTTStore((s) => s.updateScene);
@@ -2867,7 +2871,11 @@ function VTTSession({
 	const frameScale = currentActiveScene?.mapScale;
 	const hasMapImage = Boolean(currentActiveScene?.mapImageUrl);
 	const arrivalKey = arrival ? `${arrival.x},${arrival.y}` : null;
-	const planFrame = useRef<{ id: string; arrival: string | null } | null>(null);
+	const planFrame = useRef<{
+		id: string;
+		arrival: string | null;
+		screen: ReturnType<typeof readPullScreen>;
+	} | null>(null);
 	useLayoutEffect(() => {
 		if (!frameId) {
 			planFrame.current = null;
@@ -2875,41 +2883,53 @@ function VTTSession({
 		}
 		if (show3D) return;
 
-		const previous = planFrame.current;
-		planFrame.current = { id: frameId, arrival: arrivalKey };
-		const changedScene = previous?.id !== frameId;
-		const changedArrival =
-			arrivalKey !== null && previous?.arrival !== arrivalKey;
-		if (!changedScene && !changedArrival) return;
-		if (cameraAnimationRef.current !== null) {
-			cancelAnimationFrame(cameraAnimationRef.current);
-			cameraAnimationRef.current = null;
+		const map =
+			hasMapImage && frameWidth && frameHeight && frameScale
+				? { width: frameWidth, height: frameHeight, mapScale: frameScale }
+				: null;
+		function reframe() {
+			if (!frameId) return;
+			const screen = readPullScreen();
+			if (!(screen.width > 0 && screen.height > 0)) return;
+			const previous = planFrame.current;
+			planFrame.current = { id: frameId, arrival: arrivalKey, screen };
+			const state = useVTTStore.getState();
+			if (
+				previous?.id === frameId &&
+				(!arrivalKey || previous.arrival === arrivalKey)
+			) {
+				const resized = resizePlanViewport(
+					state.viewport,
+					previous.screen,
+					screen,
+					map,
+				);
+				if (resized) state.setViewport(resized);
+				return;
+			}
+			if (cameraAnimationRef.current !== null) {
+				cancelAnimationFrame(cameraAnimationRef.current);
+				cameraAnimationRef.current = null;
+			}
+			if (arrivalX !== undefined && arrivalY !== undefined) {
+				state.setViewport(
+					cameraCenteredOn(
+						{ x: arrivalX, y: arrivalY },
+						state.viewport.scale,
+						screen,
+					),
+				);
+			} else if (map) {
+				const framed = sceneOverviewViewport(map, screen, true);
+				if (framed) state.setViewport(framed);
+			} else {
+				state.setViewport({ x: VTT_TOOLBAR_INSET_PX, y: 132, scale: 1 });
+			}
 		}
 
-		const state = useVTTStore.getState();
-		const screen = readPullScreen();
-		if (arrivalX !== undefined && arrivalY !== undefined) {
-			state.setViewport(
-				cameraCenteredOn(
-					{ x: arrivalX, y: arrivalY },
-					state.viewport.scale,
-					screen,
-				),
-			);
-		} else if (hasMapImage && frameWidth && frameHeight && frameScale) {
-			const framed = sceneOverviewViewport(
-				{ width: frameWidth, height: frameHeight, mapScale: frameScale },
-				screen,
-				isGM,
-			);
-			if (framed) state.setViewport(framed);
-		} else {
-			state.setViewport({
-				x: isGM ? VTT_TOOLBAR_INSET_PX : 16,
-				y: 132,
-				scale: 1,
-			});
-		}
+		reframe();
+		window.addEventListener("resize", reframe);
+		return () => window.removeEventListener("resize", reframe);
 	}, [
 		frameId,
 		frameWidth,
@@ -2919,7 +2939,6 @@ function VTTSession({
 		arrivalKey,
 		arrivalX,
 		arrivalY,
-		isGM,
 		show3D,
 	]);
 
@@ -2971,6 +2990,10 @@ function VTTSession({
 			}
 		/>
 	);
+	const planCommands =
+		!show3D && !loadError && activeTableTool === "select" && planCommandTarget
+			? { target: planCommandTarget, tools: gmTools }
+			: undefined;
 	return (
 		<div
 			data-vtt-immersive={immersive || undefined}
@@ -3086,7 +3109,13 @@ function VTTSession({
 			{/* Left Floating Toolbar */}
 			{currentActiveScene && (
 				<>
-					{!show3D && <VTTToolbar />}
+					{!show3D && (
+						<VTTToolbar>
+							{canManageTokens && (
+								<VTTPlanCommandSlot targetRef={setPlanCommandTarget} />
+							)}
+						</VTTToolbar>
+					)}
 					<VTTCombatPanel in3D={Boolean(show3D)} />
 					<VTTFeedPanel previewPlayer={previewPlayer} />
 					<VTTLiveDice
@@ -3104,7 +3133,7 @@ function VTTSession({
 				</>
 			)}
 
-			{!show3D && gmTools}
+			{!show3D && !planCommands && gmTools}
 
 			{!previewPlayer && (
 				<>
@@ -3229,6 +3258,7 @@ function VTTSession({
 				/>
 			) : currentActiveScene ? (
 				<VTTCanvas
+					planCommands={planCommands}
 					characterOwners={characterOwners}
 					tokenAvatars={tokenAvatars}
 					scene={currentActiveScene}

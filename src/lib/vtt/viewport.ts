@@ -32,3 +32,44 @@ export function sceneOverviewViewport(
 		scale,
 	};
 }
+
+// Os recuos da barra e do zoom são fixos. Ao redimensionar, o centro da
+// área jogável se desloca pela metade da variação de cada dimensão.
+export function resizePlanViewport(
+	current: Viewport,
+	before: ScreenSize,
+	after: ScreenSize,
+	scene: Parameters<typeof sceneOverviewViewport>[0] | null,
+): Viewport | null {
+	if (
+		!(
+			before.width > 0 &&
+			before.height > 0 &&
+			after.width > 0 &&
+			after.height > 0
+		) ||
+		(before.width === after.width && before.height === after.height)
+	)
+		return null;
+	if (scene) {
+		const fit = sceneOverviewViewport(scene, before, true);
+		if (
+			fit &&
+			fit.x === current.x &&
+			fit.y === current.y &&
+			fit.scale === current.scale
+		)
+			return sceneOverviewViewport(scene, after, true);
+	} else if (
+		current.x === VTT_TOOLBAR_INSET_PX &&
+		current.y === 132 &&
+		current.scale === 1
+	) {
+		return null;
+	}
+	return {
+		x: current.x + (after.width - before.width) / 2,
+		y: current.y + (after.height - before.height) / 2,
+		scale: current.scale,
+	};
+}

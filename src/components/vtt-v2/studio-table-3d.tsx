@@ -11,7 +11,10 @@ import * as THREE from "three";
 import { Button } from "@/components/ui/button";
 import type { StudioRulerPointer } from "@/components/vtt/use-vtt-scene-3d-ruler";
 import { VTTAttackResult } from "@/components/vtt/vtt-attack-result";
-import { mobileAttackViewport } from "@/components/vtt/vtt-attack-viewport";
+import {
+	campaignOverviewInsets,
+	mobileAttackViewport,
+} from "@/components/vtt/vtt-attack-viewport";
 import { VTTGraphicsMenu } from "@/components/vtt/vtt-graphics-menu";
 import { cn } from "@/lib/utils";
 import { type AreaImpact, areaWave } from "@/lib/vtt/area-impact";
@@ -52,9 +55,9 @@ import {
 	studioTacticalOffset,
 } from "./studio-camera-angle";
 import {
-	studioArrivalTarget,
 	studioFloorBounds,
 	studioOverviewHeight,
+	studioOverviewPose,
 } from "./studio-camera-overview";
 import { mountStudioMapBells } from "./studio-crypt-bell";
 import { mountCryptEnvironment } from "./studio-crypt-environment";
@@ -2037,6 +2040,12 @@ function mountBoard(
 			if (overview || arrival) fitScene();
 			else controls.update();
 		}
+		if (
+			previous &&
+			previous.immersive !== state.immersive &&
+			(overview || arrival)
+		)
+			fitScene();
 		if (previous && !sameFocus(state.initialFocus, previous.initialFocus)) {
 			takeCamera();
 			overview = !state.initialFocus;
@@ -2360,18 +2369,17 @@ function mountBoard(
 
 	function fitScene() {
 		if (!host.clientWidth || !host.clientHeight) return;
-		const frame = arrival ? bounds.clone().expandByPoint(arrival) : bounds;
-		const center = frame.getCenter(new THREE.Vector3());
 		const offset = tactical
 			? studioTacticalOffset(orbitOffset.length())
 			: orbitOffset;
-		const aspect = host.clientWidth / host.clientHeight;
-		const halfHeight = studioOverviewHeight(frame, center, offset, aspect);
-		controls.target.copy(
-			arrival
-				? studioArrivalTarget(center, arrival, offset, aspect, halfHeight)
-				: center,
+		const { target, halfHeight } = studioOverviewPose(
+			bounds,
+			offset,
+			arrival,
+			{ width: host.clientWidth, height: host.clientHeight },
+			campaignOverviewInsets(host),
 		);
+		controls.target.copy(target);
 		camera.position.copy(controls.target).add(offset);
 		camera.zoom = frustumHeight / halfHeight;
 		controls.minZoom = Math.min(0.12, camera.zoom);
