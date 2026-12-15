@@ -115,7 +115,7 @@ export function mountStudioAreas(
 				new THREE.MeshBasicMaterial({
 					color,
 					transparent: true,
-					opacity: area.preview ? 0.13 : 0.23,
+					opacity: area.preview ? 0.18 : 0.23,
 					depthWrite: false,
 					side: THREE.DoubleSide,
 					toneMapped: false,
@@ -125,7 +125,9 @@ export function mountStudioAreas(
 			const outline = new THREE.Mesh(
 				outlineGeometry(
 					coordinates,
-					THREE.MathUtils.clamp(cell * 0.035, 0.012, 0.06),
+					// Largo o bastante para continuar visível na câmera geral do celular,
+					// onde uma casa ocupa uns 10 px.
+					THREE.MathUtils.clamp(cell * 0.06, 0.02, 0.1),
 				),
 				new THREE.ShaderMaterial({
 					transparent: true,
