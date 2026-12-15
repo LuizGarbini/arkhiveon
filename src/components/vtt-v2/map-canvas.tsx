@@ -3,6 +3,7 @@ import { drawGround, drawProps } from "./map-painter";
 import { type Layer, type Point, paintOverlay } from "./scene-preview";
 import { objectArt } from "./studio-assets";
 import { buildTerrainFinish } from "./studio-finish";
+import { type FloorInlay, studioFloorInlays } from "./studio-floor-inlays";
 import {
 	hasStudioInteriorFootprint,
 	type MapProp,
@@ -137,7 +138,20 @@ export function MapCanvas({
 	const images = useObjectImages(map.props);
 	const textures = useImage(textureUrl);
 	const showGround = map.layers.ground;
-	const { width: cols, height: rows, tiles, grid, finish } = map;
+	const { width: cols, height: rows, tiles, grid, finish, roomLabels } = map;
+	const inlays = useMemo(
+		() =>
+			studioFloorInlays({
+				width: cols,
+				height: rows,
+				tiles,
+				roomLabels,
+				finish,
+				background,
+				layers: { ground: showGround },
+			}),
+		[cols, rows, tiles, roomLabels, finish, background, showGround],
+	);
 	const terrain = useMemo(
 		() =>
 			finish && showGround
@@ -170,13 +184,24 @@ export function MapCanvas({
 				textures,
 				Boolean(background),
 				terrain,
+				inlays,
 			);
 		}
 		const observer = new ResizeObserver(draw);
 		observer.observe(canvas);
 		draw();
 		return () => observer.disconnect();
-	}, [cols, rows, tiles, grid, background, textures, showGround, terrain]);
+	}, [
+		cols,
+		rows,
+		tiles,
+		grid,
+		background,
+		textures,
+		showGround,
+		terrain,
+		inlays,
+	]);
 
 	useEffect(() => {
 		const canvas = overlay.current;
@@ -340,6 +365,7 @@ export function MapThumbnail({
 			textures,
 			false,
 			terrain,
+			studioFloorInlays(map),
 		);
 		if (detailed) {
 			paintOverlay(
@@ -385,8 +411,13 @@ export async function renderStaticMap(
 	map: StudioMap,
 	{
 		transparentBackground = false,
+		inlays = studioFloorInlays(map),
 		signal,
-	}: { transparentBackground?: boolean; signal?: AbortSignal } = {},
+	}: {
+		transparentBackground?: boolean;
+		signal?: AbortSignal;
+		inlays?: readonly FloorInlay[];
+	} = {},
 ) {
 	signal?.throwIfAborted();
 	const publicProps = map.props.filter(
@@ -426,6 +457,7 @@ export async function renderStaticMap(
 		textures,
 		transparentBackground,
 		terrain,
+		inlays,
 	);
 	const effects = map.effects.filter(
 		(effect) => effect.audience === "everyone",

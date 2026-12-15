@@ -7,6 +7,7 @@ import {
 	studioMapWalls,
 } from "./studio-campaign-geometry";
 import { studioCryptFloor } from "./studio-crypt-floor-layout";
+import { studioFloorInlays } from "./studio-floor-inlays";
 import { studioFurnitureItems } from "./studio-furniture-layout";
 import {
 	studioGeneratedEnemies,
@@ -37,6 +38,9 @@ export async function prepareStudioMapTable(
 	const lanternSet = new Set(lanterns);
 	const surfaces = studioSurfaceEffectLayout(map);
 	const source = { ...map, grid: false };
+	// Dimensione os desenhos antes de substituir portas e janelas por piso.
+	const paint =
+		map.finish?.style === "crypt" ? { inlays: studioFloorInlays(map) } : {};
 	const tiles = studioMapFloorTiles(map.tiles);
 	const hasWindows = Object.values(map.tiles).includes("window");
 	const transparentBackground = hasStudioInteriorFootprint(map);
@@ -46,7 +50,7 @@ export async function prepareStudioMapTable(
 					...source,
 					tiles: hasWindows ? studioMapFloorTiles(map.tiles, true) : tiles,
 				},
-				{ signal },
+				{ signal, ...paint },
 			)
 		: null;
 	const bare =
@@ -66,9 +70,7 @@ export async function prepareStudioMapTable(
 								!lanternSet.has(effect) && !surfaces.ids.has(effect.id),
 						),
 					},
-					signal
-						? { transparentBackground, signal }
-						: { transparentBackground },
+					{ transparentBackground, ...paint, signal },
 				)
 			: plan;
 	const [floorCanvas, planCanvas] = await Promise.all([bare, plan]);
@@ -136,7 +138,7 @@ export async function prepareStudioMapTable(
 			point: { x: point.x * width, y: point.y * height },
 		})),
 		rockWalls: hasStudioRockWalls(map),
-		cryptFloor: studioCryptFloor(map, retainedArt),
+		cryptFloor: studioCryptFloor(map, retainedArt, paint.inlays),
 		image,
 		planImage,
 		width,

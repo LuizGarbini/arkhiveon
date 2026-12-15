@@ -30,6 +30,7 @@ import {
 	STUDIO_DISCOVERY_REACH,
 } from "./studio-discovery";
 import { createEncounter } from "./studio-encounter";
+import { studioFloorInlays } from "./studio-floor-inlays";
 import { studioFurnitureItems } from "./studio-furniture-layout";
 import { prepareStudioGeneratedPlay } from "./studio-generated-play";
 import { studioMapWater } from "./studio-map-water";
@@ -253,6 +254,7 @@ async function prepareMapDraft(
 	const objects = studioFurnitureItems(map);
 	const furnitureIds = new Set(objects.map(({ id }) => id));
 	const retainedArt = map.props.filter(({ id }) => !furnitureIds.has(id));
+	const inlays = studioFloorInlays(map);
 	const canvas = await renderStaticMap(
 		{
 			...map,
@@ -263,7 +265,10 @@ async function prepareMapDraft(
 				(effect) => !imported.has(effect) && !surfaces.ids.has(effect.id),
 			),
 		},
-		{ transparentBackground: hasStudioInteriorFootprint(map) },
+		{
+			transparentBackground: hasStudioInteriorFootprint(map),
+			...(map.finish?.style === "crypt" && { inlays }),
+		},
 	);
 	const { width, height } = canvas;
 	const grid = studioSceneGrid(width, height, map.width, map.height);
@@ -273,7 +278,7 @@ async function prepareMapDraft(
 		{
 			name,
 			environment: hasStudioRockWalls(map) ? "cavern" : undefined,
-			cryptFloor: studioCryptFloor(map, retainedArt),
+			cryptFloor: studioCryptFloor(map, retainedArt, inlays),
 			ambientLight: studioMapAmbientLight(
 				map,
 				lanterns.filter(({ lightLevel }) => lightLevel !== "dark").length,

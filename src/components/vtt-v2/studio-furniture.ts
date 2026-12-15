@@ -14,11 +14,15 @@ type Form = "awning" | "slab" | "drum" | "rock" | "ring" | "glass-shape";
 type Finish =
 	| "stone"
 	| "carved"
+	| "slate"
+	| "jade"
+	| "ivory"
 	| "oak"
 	| "wood"
 	| "iron"
 	| "brass"
 	| "cloth"
+	| "embroidery"
 	| "blue-cloth"
 	| "linen"
 	| "moss"
@@ -61,11 +65,15 @@ function piece(
 const palette: Record<Finish, string> = {
 	stone: "hsl(32, 12%, 36%)",
 	carved: "hsl(37, 14%, 53%)",
+	slate: "hsl(214, 14%, 33%)",
+	jade: "hsl(168, 46%, 45%)",
+	ivory: "hsl(40, 24%, 83%)",
 	oak: "hsl(28, 33%, 30%)",
 	wood: "hsl(27, 38%, 21%)",
 	iron: "hsl(218, 12%, 32%)",
 	brass: "hsl(38, 48%, 50%)",
 	cloth: "hsl(354, 49%, 32%)",
+	embroidery: "hsl(39, 71%, 65%)",
 	"blue-cloth": "hsl(218, 33%, 32%)",
 	linen: "hsl(40, 29%, 75%)",
 	moss: "hsl(67, 26%, 30%)",
@@ -75,6 +83,15 @@ const palette: Record<Finish, string> = {
 	"teal-glass": "hsl(164, 57%, 37%)",
 	"amber-glass": "hsl(28, 82%, 53%)",
 };
+
+const stoneFinishes = new Set<Finish>([
+	"stone",
+	"carved",
+	"slate",
+	"jade",
+	"ivory",
+	"marble",
+]);
 
 const barrel = (x: number, z: number, size: number) => [
 	piece("oak", x, size * 0.38, z, size, size * 0.76, size, "drum"),
@@ -106,6 +123,88 @@ export const DINING_CANDLES = [
 	{ x: -0.09, z: 0.04, base: 0.53, height: 0.075 },
 	{ x: 0.06, z: -0.055, base: 0.53, height: 0.11 },
 ] as const;
+
+export const ALTAR_CANDLES = [
+	{ x: -0.31, z: -0.14, base: 0.5, height: 0.06 },
+	{ x: 0.31, z: -0.14, base: 0.5, height: 0.06 },
+] as const;
+
+function diamondInlay(
+	finish: Finish,
+	x: number,
+	y: number,
+	z: number,
+	side: number,
+	thickness = 0.006,
+) {
+	return piece(
+		finish,
+		x,
+		y,
+		z,
+		side,
+		side,
+		thickness,
+		"slab",
+		Math.PI / 4,
+		Math.PI / 2,
+	);
+}
+
+// A dobra fica na borda voltada para a sala (+Z). Os dois galões seguem
+// o pano da mesa até a bainha, com o mesmo losango nas duas faces.
+function altarCloth(top: number, front: number, depth: number, width: number) {
+	const z = front - depth / 2;
+	const drop = width * 0.9;
+	const center = top - drop / 2;
+	const thread = width * 0.058;
+	const diamond = width * 0.36;
+	return [
+		piece("cloth", 0, top + 0.005, z, width, 0.012, depth),
+		piece("cloth", 0, center + 0.005, front + 0.005, width, drop + 0.01, 0.012),
+		...[-0.4, 0.4].flatMap((side) => [
+			piece(
+				"embroidery",
+				side * width,
+				top + 0.013,
+				z + 0.008,
+				thread,
+				0.006,
+				depth + 0.016,
+			),
+			piece(
+				"embroidery",
+				side * width,
+				center + 0.0075,
+				front + 0.013,
+				thread,
+				drop + 0.015,
+				0.006,
+			),
+		]),
+		piece(
+			"embroidery",
+			0,
+			top - drop * 0.9,
+			front + 0.014,
+			width * 0.78,
+			thread,
+			0.006,
+		),
+		piece(
+			"embroidery",
+			0,
+			top - drop * 0.46,
+			front + 0.013,
+			diamond,
+			diamond,
+			0.006,
+			"slab",
+			Math.PI / 4,
+		),
+		diamondInlay("embroidery", 0, top + 0.013, z, diamond),
+	];
+}
 
 const models: Record<
 	Exclude<
@@ -194,28 +293,70 @@ const models: Record<
 		piece("blue-stone", 0, 0.47, 0, 0.52, 0.008, 0.52, "drum"),
 	],
 	"marble-shrine": [
-		...[
-			[0.99, 0.86, 0.035],
-			[0.87, 0.72, 0.105],
-			[0.74, 0.59, 0.175],
-		].map(([width, depth, y]) => piece("marble", 0, y, 0, width, 0.07, depth)),
-		piece("stone", 0, 0.405, -0.207, 0.53, 0.41, 0.13),
-		piece("marble", 0, 0.63, -0.212, 0.66, 0.085, 0.22),
-		piece("marble", 0, 0.38, 0.07, 0.61, 0.075, 0.31),
-		piece("cloth", 0, 0.424, 0.081, 0.148, 0.012, 0.29),
-		piece("cloth", 0, 0.347, 0.234, 0.148, 0.14, 0.012),
-		...[-0.235, 0.235].flatMap((x) => [
-			piece("marble", x, 0.316, 0.066, 0.1, 0.19, 0.13),
-			piece("brass", x, 0.452, 0.055, 0.05, 0.056, 0.05, "drum"),
+		piece("marble", 0, 0.035, 0, 0.99, 0.07, 0.86),
+		piece("carved", 0, 0.105, 0, 0.87, 0.07, 0.72),
+		piece("ivory", 0, 0.175, 0, 0.74, 0.07, 0.59),
+		// Frontão sobre colunetas, com um óculo de jade no nicho.
+		piece("slate", 0, 0.38, -0.214, 0.52, 0.35, 0.14),
+		piece("slate", 0, 0.525, -0.214, 0.21, 0.21, 0.139, "slab", Math.PI / 4),
+		piece(
+			"brass",
+			0,
+			0.524,
+			-0.141,
+			0.202,
+			0.026,
+			0.202,
+			"drum",
+			0,
+			Math.PI / 2,
+		),
+		piece("jade", 0, 0.524, -0.125, 0.135, 0.135, 0.072, "rock"),
+		piece("brass", 0, 0.67, -0.21, 0.083, 0.234, 0.094, "drum", 0, Math.PI / 2),
+		piece("marble", 0, 0.38, 0.072, 0.64, 0.076, 0.32),
+		...[-1, 1].flatMap((side) => [
+			piece(
+				"ivory",
+				side * 0.154,
+				0.6,
+				-0.21,
+				0.366,
+				0.066,
+				0.208,
+				"slab",
+				-side * 0.395,
+			),
+			piece("marble", side * 0.24, 0.381, -0.142, 0.091, 0.348, 0.091, "drum"),
+			piece("brass", side * 0.24, 0.54, -0.142, 0.116, 0.04, 0.116, "drum"),
+			piece("carved", side * 0.22, 0.277, 0.07, 0.112, 0.136, 0.18),
+			piece("brass", side * 0.22, 0.429, 0.07, 0.115, 0.025, 0.115, "drum"),
+			piece("jade", side * 0.22, 0.443, 0.07, 0.079, 0.046, 0.079, "rock"),
 		]),
+		...altarCloth(0.418, 0.232, 0.312, 0.188),
 	],
 	altar: [
-		piece("stone", 0, 0.045, 0, 0.98, 0.09, 0.64),
-		piece("stone", 0, 0.235, 0, 0.71, 0.3, 0.44),
-		piece("carved", 0, 0.415, 0, 0.97, 0.13, 0.62),
-		piece("cloth", 0, 0.486, -0.082, 0.22, 0.014, 0.45),
-		piece("cloth", 0, 0.35, -0.313, 0.22, 0.27, 0.02),
-		piece("brass", 0.26, 0.515, -0.12, 0.07, 0.08, 0.07, "drum"),
+		piece("slate", 0, 0.04, 0, 0.98, 0.08, 0.64),
+		piece("carved", 0, 0.1, 0, 0.87, 0.04, 0.54),
+		piece("slate", 0, 0.23, 0, 0.72, 0.23, 0.408),
+		piece("carved", 0, 0.355, 0, 0.84, 0.06, 0.51),
+		piece("slate", 0, 0.39, 0, 0.91, 0.03, 0.55),
+		piece("marble", 0, 0.44, 0, 0.97, 0.08, 0.604),
+		...[-0.31, 0.31].flatMap((x) => [
+			piece("marble", x, 0.224, 0.19, 0.101, 0.22, 0.101, "drum"),
+			piece("brass", x, 0.309, 0.19, 0.126, 0.038, 0.126, "drum"),
+			diamondInlay("slate", x, 0.483, 0.077, 0.153, 0.012),
+			piece("brass", x, 0.495, 0.077, 0.123, 0.02, 0.123, "drum"),
+			piece("jade", x, 0.505, 0.077, 0.076, 0.057, 0.096, "rock"),
+		]),
+		...altarCloth(0.48, 0.302, 0.596, 0.265),
+		...[-0.158, 0.166].map((z) =>
+			diamondInlay("embroidery", 0, 0.493, z, 0.052),
+		),
+		piece("jade", 0, 0.498, 0.004, 0.071, 0.052, 0.082, "rock"),
+		...ALTAR_CANDLES.flatMap(({ x, z, base, height }) => [
+			piece("brass", x, base - 0.01, z, 0.106, 0.022, 0.106, "drum"),
+			piece("linen", x, base + height / 2, z, 0.047, height, 0.047, "drum"),
+		]),
 	],
 	"stone-stair": [
 		...Array.from({ length: 6 }, (_, index) => {
@@ -246,11 +387,55 @@ const models: Record<
 		),
 	],
 	sarcophagus: [
-		piece("stone", 0, 0.06, 0, 0.52, 0.12, 1),
-		piece("stone", 0, 0.201, 0, 0.46, 0.18, 0.91),
-		piece("carved", 0, 0.33, 0, 0.5, 0.1, 0.965),
-		piece("stone", 0, 0.402, 0.07, 0.21, 0.065, 0.52),
-		piece("carved", 0, 0.414, -0.253, 0.16, 0.077, 0.15, "drum"),
+		piece("slate", 0, 0.034, 0, 0.52, 0.068, 1),
+		piece("carved", 0, 0.084, 0, 0.483, 0.036, 0.947),
+		piece("slate", 0, 0.177, 0, 0.43, 0.158, 0.9),
+		...[-0.355, 0.355].map((z) =>
+			piece("carved", 0, 0.177, z, 0.468, 0.156, 0.086),
+		),
+		piece("marble", 0, 0.275, 0, 0.506, 0.052, 0.978),
+		piece("jade", 0, 0.304, 0, 0.457, 0.015, 0.93),
+		piece("slate", 0, 0.316, 0, 0.423, 0.016, 0.892),
+		// Auréola, capuz e rosto. O fundo escuro recorta o perfil visto de cima.
+		piece("brass", 0, 0.329, -0.303, 0.245, 0.018, 0.245, "drum"),
+		piece("jade", 0, 0.339, -0.303, 0.204, 0.016, 0.204, "drum"),
+		piece("carved", 0, 0.369, -0.29, 0.144, 0.108, 0.156, "rock"),
+		piece("ivory", 0, 0.41, -0.29, 0.093, 0.079, 0.112, "rock"),
+		piece("ivory", 0, 0.452, -0.282, 0.018, 0.012, 0.032, "rock"),
+		piece("marble", 0, 0.367, -0.104, 0.198, 0.103, 0.257, "rock"),
+		piece("carved", 0, 0.348, 0.167, 0.177, 0.091, 0.352, "rock"),
+		piece("brass", 0, 0.351, 0.018, 0.18, 0.025, 0.114, "drum", 0, Math.PI / 2),
+		// As mangas dobram dos cotovelos para as mãos unidas sobre o peito.
+		...[-1, 1].flatMap((side) => [
+			piece("marble", side * 0.103, 0.37, -0.173, 0.082, 0.092, 0.093, "rock"),
+			piece(
+				"marble",
+				side * 0.118,
+				0.37,
+				-0.106,
+				0.058,
+				0.139,
+				0.059,
+				"drum",
+				0,
+				Math.PI / 2,
+			),
+			piece(
+				"ivory",
+				side * 0.066,
+				0.401,
+				-0.078,
+				0.044,
+				0.147,
+				0.044,
+				"drum",
+				side * 0.858,
+				-1.053,
+			),
+			piece("ivory", side * 0.014, 0.427, -0.115, 0.03, 0.043, 0.058, "rock"),
+			piece("marble", side * 0.045, 0.371, 0.174, 0.071, 0.076, 0.285, "rock"),
+			piece("ivory", side * 0.043, 0.368, 0.348, 0.064, 0.112, 0.078, "rock"),
+		]),
 	],
 	pillar: [
 		piece("stone", 0, 0.055, 0, 0.79, 0.11, 0.79),
@@ -683,7 +868,7 @@ export function mountStudioFurniture(
 		const material =
 			finish === "iron" || finish === "brass"
 				? "metal"
-				: finish === "stone" || finish === "carved" || finish === "marble"
+				: stoneFinishes.has(finish)
 					? "stone"
 					: finish === "oak" || finish === "wood"
 						? "wood"

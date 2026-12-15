@@ -1,6 +1,7 @@
 import { harborRandom } from "./harbor-layout";
 import { EFFECTS } from "./scene-preview";
 import { ASSETS, type AssetId } from "./studio-assets";
+import type { FloorChoice } from "./studio-floor-inlays";
 import {
 	type Cell,
 	isStudioRoomFloor,
@@ -337,12 +338,15 @@ export function nameStudioRoom(
 	room: Room,
 	name: string,
 	purpose?: RoomFurnishing,
+	choice?: FloorChoice,
 ) {
 	const labels = labelsForStudioRoom(map, room);
 	const value = name.trim();
+	const motif = choice === "auto" ? undefined : (choice ?? labels[0]?.motif);
 	if (
 		labels.length === 1 &&
 		labels[0].name === value &&
+		labels[0].motif === motif &&
 		(!purpose || labels[0].purpose === purpose)
 	)
 		return map;
@@ -360,8 +364,13 @@ export function nameStudioRoom(
 		const cell = room.cells.reduce((best, item) =>
 			distance(item) < distance(best) ? item : best,
 		);
-		roomLabels.push({
+		// Um novo nome não deve trocar a prioridade dos pisos que dividem lajes.
+		const index = labels.length
+			? (map.roomLabels?.indexOf(labels[0]) ?? roomLabels.length)
+			: roomLabels.length;
+		roomLabels.splice(index, 0, {
 			name: value,
+			...(motif && { motif }),
 			purpose: purpose ?? labels[0]?.purpose,
 			point: labels[0]?.point ?? {
 				x: (cell.col + 0.5) / map.width,
@@ -632,7 +641,14 @@ export function roomFurnishingPreview(map: StudioMap, room: Room): StudioMap {
 		height,
 		tiles,
 		background: undefined,
-		finish: undefined,
+		finish:
+			!map.background && map.layers.ground && map.finish?.style === "crypt"
+				? map.finish
+				: undefined,
+		roomLabels: labelsForStudioRoom(map, room).map((label) => ({
+			...label,
+			point: project(label.point),
+		})),
 		grid: false,
 		layers: { ground: true, objects: true, overhead: map.layers.overhead },
 		props: map.props

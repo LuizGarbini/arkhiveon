@@ -1,4 +1,10 @@
 import type { StudioCryptFloor } from "@/components/vtt-v2/studio-crypt-floor-layout";
+import {
+	type FloorInlay,
+	floorMotifs,
+	maxFloorInlays,
+	sharesFloorCell,
+} from "@/components/vtt-v2/studio-floor-inlays";
 
 const maxGridSize = 120;
 const maxCells = 2400;
@@ -16,7 +22,7 @@ export function readStudioCryptFloor(
 	value: unknown,
 ): StudioCryptFloor | undefined {
 	if (!value || typeof value !== "object") return;
-	const { columns, rows, cells } = value as Record<string, unknown>;
+	const { columns, rows, cells, inlays } = value as Record<string, unknown>;
 	if (
 		!isGridIndex(columns, maxGridSize + 1) ||
 		columns < 1 ||
@@ -52,5 +58,30 @@ export function readStudioCryptFloor(
 		occupied.add(index);
 		validated.push({ col, row, variant, shaded, ...(wood && { wood }) });
 	}
-	return { columns, rows, cells: validated };
+	// O piso continua legível se uma versão futura trouxer outro ornamento.
+	const ornaments: FloorInlay[] = [];
+	if (Array.isArray(inlays) && inlays.length <= maxFloorInlays) {
+		for (const record of inlays) {
+			if (!record || typeof record !== "object") continue;
+			const { col, row, radius, motif } = record;
+			if (
+				!isGridIndex(col, columns) ||
+				!isGridIndex(row, rows) ||
+				typeof radius !== "number" ||
+				!Number.isFinite(radius) ||
+				radius < 1 ||
+				radius > 2.5 ||
+				!floorMotifs.includes(motif)
+			)
+				continue;
+			const mark = { col, row, radius, motif };
+			if (!sharesFloorCell(mark, ornaments)) ornaments.push(mark);
+		}
+	}
+	return {
+		columns,
+		rows,
+		cells: validated,
+		...(ornaments.length && { inlays: ornaments }),
+	};
 }

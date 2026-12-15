@@ -5,6 +5,7 @@ import type { LightLevel } from "@/lib/vtt/vision";
 import type { Layer, Point, SceneEffect } from "./scene-preview";
 import { ASSETS, type AssetId } from "./studio-assets";
 import type { MapFinish } from "./studio-finish";
+import type { FloorMotif } from "./studio-floor-inlays";
 import type { RoomFurnishing } from "./studio-room-furnishing";
 
 export const COLS = 30;
@@ -103,7 +104,12 @@ export type StudioMap = {
 	generatedClue?: { kind: "crypt-descent"; propId: string };
 	generatedClueOverride?: { propId: string; content: SceneDiscoveryContent };
 	objectDiscoveries?: Readonly<Record<string, SceneDiscoveryContent>>;
-	roomLabels?: { name: string; point: Point; purpose?: RoomFurnishing }[];
+	roomLabels?: {
+		name: string;
+		point: Point;
+		purpose?: RoomFurnishing;
+		motif?: FloorMotif | "none";
+	}[];
 	locationGroup?: string;
 	doors?: MapDoor[];
 	roofs?: BuildingPlacement[];

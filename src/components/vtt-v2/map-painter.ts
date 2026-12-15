@@ -1,5 +1,7 @@
 import type { Layer } from "./scene-preview";
 import type { TerrainFinish } from "./studio-finish";
+import { paintFloorInlays } from "./studio-floor-art";
+import type { FloorInlay } from "./studio-floor-inlays";
 import {
 	type StudioMap,
 	type Surface,
@@ -99,6 +101,7 @@ export function drawGround(
 	textures?: HTMLImageElement | null,
 	transparent = false,
 	finish?: TerrainFinish,
+	inlays?: readonly FloorInlay[],
 ) {
 	if (background) ctx.drawImage(background, 0, 0, width, height);
 	else if (!transparent) {
@@ -207,6 +210,7 @@ export function drawGround(
 		}
 	}
 	if (finish) paintTerrainFinish(ctx, finish, w, h);
+	if (inlays) paintFloorInlays(ctx, inlays, w, h);
 	if (!grid) return;
 	ctx.strokeStyle = "rgba(222, 206, 245, .16)";
 	ctx.lineWidth = 1;

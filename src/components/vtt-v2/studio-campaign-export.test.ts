@@ -935,3 +935,37 @@ it("publica descobertas vinculadas à posição dos objetos visíveis após a ex
 		}),
 	]);
 });
+
+it("publica no piso 3D o mesmo mosaico da planta, sem passar pela porta nem enviar o nome da sala", async () => {
+	vi.stubGlobal("window", { location: { assign: vi.fn() } });
+	vi.mocked(renderStaticMap).mockResolvedValueOnce({
+		width: 500,
+		height: 500,
+		toBlob: (save: (image: Blob) => void) => save(new Blob(["planta"])),
+	} as HTMLCanvasElement);
+	const map = makeMap("Cripta", 5, 5);
+	map.finish = { style: "crypt", seed: 187 };
+	for (let x = 0; x < 5; x++)
+		for (let y = 0; y < 5; y++) map.tiles[`${x},${y}`] = "floor";
+	map.tiles["4,2"] = "door";
+	map.roomLabels = [
+		{
+			name: "A tumba do conselheiro",
+			purpose: "chapel",
+			point: { x: 0.5, y: 0.5 },
+			motif: "sun",
+		},
+	];
+	await sendStudioMap("campaign", map);
+	const marks = [{ col: 2, row: 2, motif: "sun", radius: 1.38 }];
+	expect(renderStaticMap).toHaveBeenCalledWith(
+		expect.objectContaining({
+			tiles: expect.objectContaining({ "4,2": "floor" }),
+		}),
+		expect.objectContaining({ inlays: marks }),
+	);
+	expect(storage.save.mock.calls[0][0].cryptFloor.inlays).toEqual(marks);
+	expect(JSON.stringify(storage.save.mock.calls[0][0])).not.toContain(
+		"A tumba do conselheiro",
+	);
+});

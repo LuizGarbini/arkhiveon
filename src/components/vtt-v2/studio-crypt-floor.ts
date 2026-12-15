@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { WallPoint } from "@/lib/vtt/walls";
 import type { StudioCryptFloor } from "./studio-crypt-floor-layout";
+import { cutSlate, setSlateInlays } from "./studio-floor-material";
 import { applyOakGrain, createOakMaps } from "./studio-oak-material";
 import {
 	applyStoneWeathering,
@@ -11,7 +12,8 @@ type FloorCell = StudioCryptFloor["cells"][number];
 
 function mountStoneSlabs(
 	scene: THREE.Scene,
-	cells: readonly FloorCell[],
+	cells: FloorCell[],
+	inlays: StudioCryptFloor["inlays"],
 	cellWidth: number,
 	cellDepth: number,
 	project: (point: WallPoint) => THREE.Vector3,
@@ -22,7 +24,7 @@ function mountStoneSlabs(
 	const worldWidth = corner.x - origin.x;
 	const worldDepth = corner.z - origin.z;
 	const stone = studioStoneSurface(onMaterialReady);
-	const geometry = new THREE.BoxGeometry();
+	const geometry = cutSlate();
 	const material = new THREE.MeshStandardMaterial({
 		map: stone.map,
 		roughness: 0.94,
@@ -30,13 +32,22 @@ function mountStoneSlabs(
 		bumpScale: 0.028,
 	});
 	applyStoneWeathering(material, Math.min(worldWidth, worldDepth), "floor");
+	const atlas = setSlateInlays(
+		geometry,
+		material,
+		cells,
+		inlays ?? [],
+		origin,
+		worldWidth,
+		worldDepth,
+	);
 	const batch = new THREE.InstancedMesh(geometry, material, cells.length * 3);
 	batch.name = "studio-crypt-floor";
 	batch.receiveShadow = true;
 	batch.raycast = () => {};
 	const transform = new THREE.Object3D();
 	const tint = new THREE.Color();
-	const gap = 0.027;
+	const gap = 0.013;
 	let index = 0;
 	for (const { col, row, variant, shaded } of cells) {
 		const split = 0.31 + variant * 0.38;
@@ -61,9 +72,9 @@ function mountStoneSlabs(
 			transform.updateMatrix();
 			batch.setMatrixAt(index, transform.matrix);
 			tint.setHSL(
-				0.6 + variant * 0.025,
-				0.08,
-				(shaded ? 0.39 : 0.49) + variant * 0.17,
+				0.575 + variant * 0.055,
+				0.13,
+				(shaded ? 0.28 : 0.414) + variant * 0.19,
 			);
 			batch.setColorAt(index++, tint);
 		}
@@ -80,6 +91,7 @@ function mountStoneSlabs(
 			batch.dispose();
 			material.dispose();
 			geometry.dispose();
+			atlas?.dispose();
 			stone.dispose();
 		},
 	};
@@ -180,6 +192,7 @@ export function mountStudioCryptFloor(
 		? mountStoneSlabs(
 				scene,
 				stone,
+				layout.inlays,
 				cellWidth,
 				cellDepth,
 				project,

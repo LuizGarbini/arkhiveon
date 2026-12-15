@@ -1,8 +1,10 @@
 import { buildTerrainFinish } from "./studio-finish";
+import { type FloorInlay, studioFloorInlays } from "./studio-floor-inlays";
 import { hasStudioInteriorFootprint, type StudioMap } from "./studio-model";
 
 export type StudioCryptFloor = {
 	columns: number;
+	inlays?: FloorInlay[];
 	rows: number;
 	cells: {
 		col: number;
@@ -16,6 +18,7 @@ export type StudioCryptFloor = {
 export function studioCryptFloor(
 	map: StudioMap,
 	retainedArt: readonly StudioMap["props"][number][],
+	inlays = studioFloorInlays(map),
 ): StudioCryptFloor | undefined {
 	if (!map.finish || map.background || !map.layers.ground) return;
 	const stone = map.finish.style === "crypt";
@@ -73,6 +76,11 @@ export function studioCryptFloor(
 			};
 		});
 	return cells.length && cells.length <= 2400
-		? { columns: map.width, rows: map.height, cells }
+		? {
+				columns: map.width,
+				rows: map.height,
+				cells,
+				...(inlays.length && { inlays }),
+			}
 		: undefined;
 }

@@ -2,7 +2,7 @@ import * as THREE from "three";
 import type { StudioFurniture } from "@/lib/vtt/studio-furniture";
 import type { VTTWall, WallPoint } from "@/lib/vtt/walls";
 import { mountStudioForgeEmbers } from "./studio-forge-embers";
-import { DINING_CANDLES } from "./studio-furniture";
+import { ALTAR_CANDLES, DINING_CANDLES } from "./studio-furniture";
 import {
 	clipStudioLightPool,
 	createStudioLightPool,
@@ -20,7 +20,10 @@ export function mountStudioHearths(
 ) {
 	const fixtures = furniture.filter(
 		({ kind }) =>
-			kind === "hearth" || kind === "blacksmith-forge" || kind === "dining",
+			kind === "hearth" ||
+			kind === "blacksmith-forge" ||
+			kind === "dining" ||
+			kind === "altar",
 	);
 	if (!fixtures.length) return null;
 	const root = new THREE.Group();
@@ -28,18 +31,23 @@ export function mountStudioHearths(
 	const warmth = new THREE.Color("hsl(24, 95%, 61%)");
 	const entries = fixtures.map(({ kind, point, size, angle }, index) => {
 		const forge = kind === "blacksmith-forge";
-		const dining = kind === "dining";
-		const floorBrightness = dining ? 0.34 : 0.72;
+		const candles =
+			kind === "altar"
+				? ALTAR_CANDLES
+				: kind === "dining"
+					? DINING_CANDLES
+					: null;
+		const floorBrightness = candles ? 0.34 : 0.72;
 		const direction = THREE.MathUtils.degToRad(-angle);
 		const forward = { x: Math.sin(direction), y: Math.cos(direction) };
-		const spill = dining ? 0 : size * 0.35;
+		const spill = candles ? 0 : size * 0.35;
 		const source = {
 			x: point.x + forward.x * spill,
 			y: point.y + forward.y * spill,
-			radius: size * (dining ? 1.35 : forge ? 2.85 : 2.4),
+			radius: size * (candles ? 1.35 : forge ? 2.85 : 2.4),
 		};
 		const mouth = new THREE.Group();
-		const mouthOffset = dining ? 0 : size * 0.12;
+		const mouthOffset = candles ? 0 : size * 0.12;
 		const worldSize = size * scale;
 		mouth.position
 			.copy(
@@ -48,15 +56,15 @@ export function mountStudioHearths(
 					y: point.y + forward.y * mouthOffset,
 				}),
 			)
-			.setY(dining ? 0 : worldSize * (forge ? 0.29 : 0.185));
+			.setY(candles ? 0 : worldSize * (forge ? 0.29 : 0.185));
 		mouth.rotation.y = direction;
 		root.add(mouth);
-		const wicks = dining
-			? DINING_CANDLES.map(({ x, z, base, height }) => ({
+		const wicks = candles
+			? candles.map(({ x, z, base, height }) => ({
 					x,
 					z,
 					y: base + height,
-					height: 0.105,
+					height: kind === "altar" ? 0.14 : 0.105,
 				}))
 			: [-0.115, 0.11].map((x, side) => ({
 					x,
@@ -79,7 +87,7 @@ export function mountStudioHearths(
 			source.radius * scale,
 			floorBrightness,
 		);
-		floor.name = dining
+		floor.name = candles
 			? "Luz das velas"
 			: forge
 				? "Luz da forja"

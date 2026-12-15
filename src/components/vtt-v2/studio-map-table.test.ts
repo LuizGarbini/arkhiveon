@@ -93,7 +93,7 @@ it("preserva as artes públicas na planta e alinha paredes, tochas e móveis no 
 	expect(renderStaticMap).toHaveBeenNthCalledWith(
 		1,
 		expect.objectContaining({ props: map.props }),
-		{ signal: undefined },
+		{ signal: undefined, inlays: result.cryptFloor?.inlays },
 	);
 	expect(renderStaticMap).toHaveBeenNthCalledWith(
 		2,
@@ -102,7 +102,7 @@ it("preserva as artes públicas na planta e alinha paredes, tochas e móveis no 
 			effects: [secret],
 			tiles: expect.objectContaining({ "0,0": "pavers" }),
 		}),
-		{ transparentBackground: true },
+		{ transparentBackground: true, inlays: result.cryptFloor?.inlays },
 	);
 });
 

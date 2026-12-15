@@ -2,7 +2,89 @@ import * as THREE from "three";
 import { expect, it } from "vitest";
 import type { StudioFurniture } from "@/lib/vtt/studio-furniture";
 import { mountStudioArcaneCores } from "./studio-arcane-cores";
-import { mountStudioFurniture } from "./studio-furniture";
+import { ALTAR_CANDLES, mountStudioFurniture } from "./studio-furniture";
+
+const cryptFurnishings = [
+	{ kind: "sarcophagus", width: 0.52, depth: 1, height: 0.46 },
+	{ kind: "altar", width: 0.98, depth: 0.64, height: 0.56 },
+	{ kind: "marble-shrine", width: 0.99, depth: 0.86, height: 0.72 },
+] as const;
+
+it.each(cryptFurnishings)(
+	"mantém o relevo de $kind dentro da base e da altura reservadas",
+	({ kind, width, depth, height }) => {
+		const scene = new THREE.Scene();
+		const model = mountStudioFurniture(
+			scene,
+			[{ kind, point: { x: 0, y: 0 }, size: 1, angle: 0 }],
+			() => new THREE.Vector3(),
+			1,
+		);
+		const solid = scene.children.filter((mesh) => mesh.castShadow);
+		const bounds = new THREE.Box3();
+		for (const mesh of solid) bounds.expandByObject(mesh);
+		expect(bounds.min.y).toBeCloseTo(0);
+		expect(bounds.max.y).toBeLessThanOrEqual(height + 0.0001);
+		expect(bounds.max.x - bounds.min.x).toBeCloseTo(width);
+		expect(bounds.max.z - bounds.min.z).toBeCloseTo(depth);
+
+		const ray = new THREE.Raycaster();
+		const topAt = (x: number, z: number) => {
+			ray.set(new THREE.Vector3(x, 1, z), new THREE.Vector3(0, -1, 0));
+			return ray.intersectObjects(solid)[0]?.point.y;
+		};
+		if (kind === "sarcophagus") {
+			expect(topAt(0, -0.3)).toBeGreaterThan(0.43);
+			expect(topAt(0, -0.1)).toBeGreaterThan(0.42);
+			expect(topAt(0.17, -0.1)).toBeLessThan(0.36);
+		}
+		if (kind === "altar") {
+			expect(ALTAR_CANDLES).toHaveLength(2);
+			for (const { x, z, base, height } of ALTAR_CANDLES)
+				expect(topAt(x, z)).toBeCloseTo(base + height);
+		}
+		if (kind === "marble-shrine")
+			expect(topAt(0, -0.21)).toBeGreaterThan(topAt(0.26, -0.21));
+		model.dispose();
+		expect(scene.children).toHaveLength(0);
+	},
+);
+
+it("reaproveita os lotes de toda a cripta sem criar luzes por peça", () => {
+	const scene = new THREE.Scene();
+	const copies = 6;
+	const items = Array.from({ length: copies }, (_, index) =>
+		cryptFurnishings.map(({ kind }, x) => ({
+			kind,
+			point: { x, y: index },
+			size: 1,
+			angle: index * 90,
+		})),
+	).flat();
+	const furniture = mountStudioFurniture(
+		scene,
+		items,
+		({ x, y }) => new THREE.Vector3(x, 0, y),
+		1,
+	);
+	let parts = 0;
+	let triangles = 0;
+	for (const mesh of scene.children) {
+		if (!(mesh instanceof THREE.InstancedMesh))
+			throw new Error("Peça fora dos lotes de mobiliário");
+		if (!mesh.castShadow) continue;
+		parts += mesh.count;
+		const geometry = mesh.geometry;
+		const vertices = geometry.index ?? geometry.getAttribute("position");
+		triangles += (vertices.count / 3) * mesh.count;
+	}
+	// Seis combinações de material e geometria, mais a sombra de contato.
+	expect(scene.children.length).toBeLessThanOrEqual(7);
+	expect(parts).toBeLessThanOrEqual(90 * copies);
+	expect(triangles).toBeLessThanOrEqual(7200 * copies);
+	furniture.dispose();
+	expect(scene.children).toHaveLength(0);
+});
 
 it("abre apenas a tampa do baú indicado e mantém o resto do mobiliário imóvel", () => {
 	const scene = new THREE.Scene();
