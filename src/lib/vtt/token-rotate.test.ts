@@ -252,6 +252,13 @@ describe("alça em px de tela", () => {
 		}
 	});
 
+	it("numa peça minúscula, o dedo perto do centro move em vez de girar", () => {
+		const hits = (up: number) =>
+			pointerHitsRotateHandleScreen(0, -up / 0.15, 0, 32, 0.15, "touch");
+		expect(hits(8)).toBe(false);
+		expect(hits(20)).toBe(true);
+	});
+
 	it("mouse acerta 32px e toque acerta 44px, nos três zooms", () => {
 		expect(rotateHandleHitRadiusPx("mouse") * 2).toBe(32);
 		expect(rotateHandleHitRadiusPx("touch") * 2).toBe(44);
