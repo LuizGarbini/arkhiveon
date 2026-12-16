@@ -423,6 +423,8 @@ export interface Spell {
 	duration: string;
 	description: string;
 	is_homebrew?: boolean;
+	/** Chave estável do catálogo. Falta em fichas antigas e em magias próprias. */
+	catalog_key?: string | null;
 }
 
 export interface Feat {
