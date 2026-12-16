@@ -2438,6 +2438,7 @@ export function VTTScene3D({
 			) : tool === "template" ? (
 				<div
 					{...stage("bar")}
+					data-vtt-area-bar=""
 					className="absolute z-20 flex w-fit flex-wrap items-center justify-center gap-2 rounded-xl border border-border/70 bg-card/95 p-2"
 				>
 					<output className="px-1 text-center text-xs text-muted-foreground">

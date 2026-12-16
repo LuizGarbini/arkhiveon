@@ -261,9 +261,13 @@ export function VTTTemplateControls({
 	if (aim && activeTool === "template" && aim.name === templateSpellName)
 		return (
 			<SpellAimBar
+				// Cada magia começa do zero, mesmo com outra ainda rolando o dano.
+				key={aim.olderTemplates.join()}
 				aim={aim}
 				placed={Boolean(templateOfSpell(aim.name, aim.olderTemplates, listed))}
 				onClose={() => {
+					// O dano leva segundos: se outra magia já está na mira, ela fica.
+					if (useSpellFollow.getState().aim !== aim) return;
 					clearSpellAim();
 					handleClose();
 				}}

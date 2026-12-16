@@ -109,6 +109,7 @@ function watchBack() {
 	const path = window.location.pathname;
 	let armed = guarded(window.history.state);
 	let tries = { same: 0, open: 0 };
+	let closing = false;
 	const arm = () => {
 		if (window.location.pathname !== path) return;
 		armed = guarded(window.history.state);
@@ -132,11 +133,16 @@ function watchBack() {
 			`${CLOSED_BY_ESCAPE}, ${CLOSE_BUTTON}`,
 		).length;
 		tries = { same: open === tries.open ? tries.same + 1 : 0, open };
-		if (tries.same < 3 && closeTopmost()) arm();
+		closing = true;
+		const closed = tries.same < 3 && closeTopmost();
+		closing = false;
+		if (closed) arm();
 		else window.history.back();
 	};
 	// Só depois de um toque: o navegador ignora passos criados sem a pessoa.
 	const onTouch = () => {
+		// O clique que o próprio Voltar dá no botão de fechar não conta como toque.
+		if (closing) return;
 		tries = { same: 0, open: 0 };
 		arm();
 	};

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { closeTopmost, keyboardHeight, phoneTable } from "./phone-table";
 
@@ -62,6 +63,20 @@ describe("botão Voltar", () => {
 		expect(under).toHaveBeenCalledOnce();
 	});
 
+	it("não prende a pessoa quando o que está aberto não fecha", () => {
+		const back = vi.spyOn(window.history, "back").mockReturnValue();
+		const stuck = document.createElement("button");
+		stuck.dataset.vttBack = "";
+		const root = document.createElement("div");
+		document.body.append(stuck, root);
+		const leave = phoneTable(root);
+		document.body.click();
+		for (let press = 0; press < 4; press++)
+			window.dispatchEvent(new PopStateEvent("popstate", { state: null }));
+		expect(back).toHaveBeenCalledOnce();
+		leave?.();
+	});
+
 	it("com algo aberto fecha e fica; sem nada aberto sai", () => {
 		const back = vi.spyOn(window.history, "back").mockReturnValue();
 		const root = document.createElement("div");
@@ -86,4 +101,16 @@ describe("botão Voltar", () => {
 		leave?.();
 		expect(document.documentElement.hasAttribute("data-vtt-table")).toBe(false);
 	});
+});
+
+it('mirando a magia com o celular deitado, "Colocar área" do 3D continua à vista', () => {
+	const css = readFileSync("src/components/vtt/vtt.css", "utf8");
+	const hidden = /has\(\[data-vtt-spell-aim\]\)\s*(:is\([\s\S]*?\))\s*\{/.exec(
+		css,
+	)?.[1];
+	const bar = document.createElement("div");
+	bar.dataset.vttStage = "bar";
+	expect(bar.matches(hidden as string)).toBe(true);
+	bar.dataset.vttAreaBar = "";
+	expect(bar.matches(hidden as string)).toBe(false);
 });

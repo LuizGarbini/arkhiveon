@@ -9,6 +9,10 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { VTTTemplateControls } from "@/components/vtt/vtt-template-controls";
+import { useRPGStore } from "@/lib/store";
+import { rollOnTable } from "@/lib/vtt/feed-sync";
+import { useRollStore } from "@/lib/vtt/roll-store";
+import { useSpellFollow } from "@/lib/vtt/spell-follow";
 import type { VTTSpellTemplate } from "@/lib/vtt/template-math";
 import type { VTTScene, VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
@@ -17,6 +21,15 @@ vi.mock("@/lib/auth", () => ({
 	useAuth: () => ({
 		user: { id: "lia", user_metadata: { full_name: "Lia" } },
 	}),
+}));
+
+vi.mock("@/lib/vtt/feed-sync", async (original) => ({
+	...(await original<typeof import("@/lib/vtt/feed-sync")>()),
+	rollOnTable: vi.fn(),
+}));
+vi.mock("@/lib/vtt/roll-reveal", async (original) => ({
+	...(await original<typeof import("@/lib/vtt/roll-reveal")>()),
+	rollStopped: async () => {},
 }));
 
 function mold(
@@ -165,4 +178,54 @@ it("lista e localiza as miniaturas do molde apenas na visão do mestre", () => {
 	expect(
 		screen.queryByRole("region", { name: "Miniaturas no molde" }),
 	).toBeNull();
+});
+
+it("o dano que termina de rolar fecha só a própria mira", async () => {
+	type Rolled = Awaited<ReturnType<typeof rollOnTable>>;
+	const aim = (name: string, olderTemplates: string[]) => ({
+		name,
+		size: "Raio de 6 m",
+		olderTemplates,
+		damage: { formula: "8d6", characterId: null },
+	});
+	let finish: (rolled: Rolled) => void = () => {};
+	vi.mocked(rollOnTable).mockImplementation(
+		() =>
+			new Promise<Rolled>((resolve) => {
+				finish = resolve;
+			}),
+	);
+	useRPGStore.setState({ activeCampaignId: "camp" });
+	useRollStore.setState({ status: "ready" });
+	useVTTStore.setState({
+		activeSceneId: "cena",
+		activeTool: "template",
+		templateSpellName: "Bola de Fogo",
+		placedTemplates: [mold("bola", "lia", "Lia", "Bola de Fogo")],
+	});
+	useSpellFollow.setState({ aim: aim("Bola de Fogo", []) });
+	render(<VTTTemplateControls onClearTemplates={vi.fn()} />);
+	const roll = () =>
+		fireEvent.click(screen.getByRole("button", { name: "Rolar dano 8d6" }));
+	const done = () =>
+		act(async () => finish({ ok: true, rollId: "r1" } as Rolled));
+
+	roll();
+	const next = aim("Bola de Fogo", ["bola"]);
+	act(() => useSpellFollow.setState({ aim: next }));
+	await done();
+	expect(useSpellFollow.getState().aim).toBe(next);
+	expect(screen.getByText("Toque no mapa")).toBeTruthy();
+
+	act(() =>
+		useVTTStore.setState((state) => ({
+			placedTemplates: [
+				...state.placedTemplates,
+				mold("outra", "lia", "Lia", "Bola de Fogo"),
+			],
+		})),
+	);
+	roll();
+	await done();
+	expect(useSpellFollow.getState().aim).toBeNull();
 });

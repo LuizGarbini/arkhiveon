@@ -316,9 +316,13 @@ body:has(.vtt-surface) [data-slot="toaster"] {
 		border-radius: 1rem 0 0 1rem;
 		padding-right: max(1rem, env(safe-area-inset-right));
 	}
-	/* Marcando a área da magia, o mapa é o que importa: a vez e a faixa esperam. */
+	/* Marcando a área da magia, o mapa é o que importa: a vez e a faixa esperam.
+	   No 3D, a faixa da área fica: é nela que está "Colocar área". */
 	.vtt-surface:has([data-vtt-spell-aim])
-	:is([data-vtt-stage="turn"], [data-vtt-stage="bar"]) {
+	:is(
+		[data-vtt-stage="turn"],
+		[data-vtt-stage="bar"]:not([data-vtt-area-bar])
+	) {
 		display: none;
 	}
 	.vtt-sheet-side [data-vtt-attack-body] {
