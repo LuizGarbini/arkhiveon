@@ -20,9 +20,16 @@ import {
 	sketchPassageKey,
 } from "./studio-dungeon-layout";
 
+import {
+	relevantGeneratorOptions,
+	STUDIO_ARCHITECTURES,
+	STUDIO_DENSITIES,
+	type StudioGeneratorOptions,
+} from "./studio-generator-options";
+
 type Floors<T> = Partial<Record<"ground" | "lower", T>>;
 
-export type StudioPlant = {
+export type StudioPlant = StudioGeneratorOptions & {
 	theme: DungeonTheme;
 	size: DungeonRoomCount;
 	layout: DungeonLayout;
@@ -53,41 +60,71 @@ const passagesPrefix = "Arkhiveon4.";
 const destinationPrefix = "Arkhiveon5.";
 const decorationPrefix = "Arkhiveon6.";
 const canalCoursePrefix = "Arkhiveon7.";
+const optionsPrefix = "Arkhiveon8.";
 const legacyCodeLimit = 768;
 export const STUDIO_PLANT_CODE_LIMIT = 1280;
 
+type VersionFields = Partial<
+	Record<
+		| "theme"
+		| "canalCourse"
+		| "roomDecorations"
+		| "lowerRoomDecorations"
+		| "destinationCell"
+		| "lowerDestinationCell"
+		| "closedPassages"
+		| "lowerClosedPassages"
+		| "lowerSketch"
+		| "sketch",
+		unknown
+	>
+>;
+
+function planVersion(plant: VersionFields) {
+	if (
+		plant.theme === "canal" &&
+		plant.canalCourse !== undefined &&
+		plant.canalCourse !== "straight"
+	)
+		return canalCoursePrefix;
+	if (plant.roomDecorations || plant.lowerRoomDecorations)
+		return decorationPrefix;
+	if (
+		plant.destinationCell !== undefined ||
+		plant.lowerDestinationCell !== undefined
+	)
+		return destinationPrefix;
+	if (
+		plant.closedPassages !== undefined ||
+		plant.lowerClosedPassages !== undefined
+	)
+		return passagesPrefix;
+	if (plant.lowerSketch) return levelsPrefix;
+	return plant.sketch ? sketchPrefix : prefix;
+}
+
 export function encodeStudioPlant({
 	canalCourse,
+	density,
+	architecture,
 	...plant
 }: StudioPlant): string {
 	const curvedCourse =
 		plant.theme === "canal" && canalCourse !== "straight"
 			? canalCourse
 			: undefined;
-	const version =
-		curvedCourse !== undefined
-			? canalCoursePrefix
-			: plant.roomDecorations || plant.lowerRoomDecorations
-				? decorationPrefix
-				: plant.destinationCell !== undefined ||
-						plant.lowerDestinationCell !== undefined
-					? destinationPrefix
-					: plant.closedPassages !== undefined ||
-							plant.lowerClosedPassages !== undefined
-						? passagesPrefix
-						: plant.lowerSketch
-							? levelsPrefix
-							: plant.sketch
-								? sketchPrefix
-								: prefix;
+	const options = relevantGeneratorOptions(plant.theme, {
+		density,
+		architecture,
+	});
+	const saved = {
+		...plant,
+		...(curvedCourse && { canalCourse: curvedCourse }),
+		...options,
+	};
 	return (
-		version +
-		btoa(
-			JSON.stringify({
-				...plant,
-				...(curvedCourse && { canalCourse: curvedCourse }),
-			}),
-		)
+		(Object.keys(options).length ? optionsPrefix : planVersion(saved)) +
+		btoa(JSON.stringify(saved))
 	);
 }
 
@@ -182,7 +219,8 @@ function validClosedPassages(
 
 export function decodeStudioPlant(input: string): StudioPlant | undefined {
 	const code = input.trim();
-	const version = [
+	const written = [
+		optionsPrefix,
 		canalCoursePrefix,
 		decorationPrefix,
 		destinationPrefix,
@@ -192,16 +230,29 @@ export function decodeStudioPlant(input: string): StudioPlant | undefined {
 		prefix,
 	].find((candidate) => code.startsWith(candidate));
 	if (
-		!version ||
+		!written ||
 		code.length >
-			(version === decorationPrefix ? STUDIO_PLANT_CODE_LIMIT : legacyCodeLimit)
+			(written === decorationPrefix || written === optionsPrefix
+				? STUDIO_PLANT_CODE_LIMIT
+				: legacyCodeLimit)
 	)
 		return;
 	try {
-		const decoded: unknown = JSON.parse(atob(code.slice(version.length)));
+		const decoded: unknown = JSON.parse(atob(code.slice(written.length)));
 		if (!decoded || typeof decoded !== "object" || Array.isArray(decoded))
 			return;
 		const raw = decoded as Record<string, unknown>;
+		const { density, architecture } = raw;
+		if (
+			(written === optionsPrefix) !==
+				(density !== undefined || architecture !== undefined) ||
+			(density !== undefined && !choice(density, STUDIO_DENSITIES)) ||
+			(architecture !== undefined &&
+				!choice(architecture, STUDIO_ARCHITECTURES))
+		)
+			return;
+		// As opções novas somam a qualquer planta: o resto segue a regra dela.
+		const version = written === optionsPrefix ? planVersion(raw) : written;
 		const {
 			theme,
 			size,
@@ -323,6 +374,8 @@ export function decodeStudioPlant(input: string): StudioPlant | undefined {
 			lowerDecor,
 			sceneLights,
 			sceneAmbiences,
+			...(choice(density, STUDIO_DENSITIES) && { density }),
+			...(choice(architecture, STUDIO_ARCHITECTURES) && { architecture }),
 		};
 	} catch {
 		return undefined;

@@ -2,6 +2,10 @@ import { harborRandom } from "./harbor-layout";
 import { EFFECTS, type SceneEffect } from "./scene-preview";
 import { ASSETS, type AssetId } from "./studio-assets";
 import type { DungeonRoomCount } from "./studio-dungeon";
+import {
+	furnishingDensity,
+	type StudioDensity,
+} from "./studio-generator-options";
 import { createHouseDraft, type HouseRoomPlan } from "./studio-house";
 import { createInnDraft } from "./studio-inn";
 import {
@@ -107,8 +111,9 @@ export function createCanalDraft(
 	seed: number,
 	weather: CanalWeather = "clear",
 	course: CanalCourse = "straight",
+	density?: StudioDensity,
 ): StudioMap {
-	return createCanalPlan(count, seed, weather, course).map;
+	return createCanalPlan(count, seed, weather, course, density).map;
 }
 
 export function createCanalDistrict(
@@ -117,15 +122,22 @@ export function createCanalDistrict(
 	id: string,
 	weather: CanalWeather = "clear",
 	course: CanalCourse = "straight",
+	density?: StudioDensity,
 ) {
-	const { map, entries } = createCanalPlan(count, seed, weather, course);
+	const { map, entries } = createCanalPlan(
+		count,
+		seed,
+		weather,
+		course,
+		density,
+	);
 	const doors: NonNullable<StudioMap["doors"]> = [];
 	const interiors = entries.map(
 		({ point, building: { name, inn, rooms } }, index) => {
 			const variation = (seed + Math.imul(index + 1, 0x9e3779b9)) >>> 0;
 			const draft = inn
-				? createInnDraft(4, variation)
-				: createHouseDraft(4, variation, rooms);
+				? createInnDraft(4, variation, density)
+				: createHouseDraft(4, variation, rooms, density);
 			const interiorId = [id, "interior", index].join("-");
 			doors.push({
 				id: [interiorId, "entrar"].join("-"),
@@ -160,6 +172,7 @@ function createCanalPlan(
 	seed: number,
 	weather: CanalWeather,
 	course: CanalCourse,
+	density: StudioDensity | undefined,
 ) {
 	const random = harborRandom(seed);
 	const range = (limit: number) => Math.floor(random() * limit);
@@ -309,6 +322,7 @@ function createCanalPlan(
 			room,
 			building.purpose,
 			seed + index * 977,
+			furnishingDensity(density),
 		);
 		map.props.push(...interior.props);
 		map.effects.push(...interior.effects);
@@ -351,17 +365,40 @@ function createCanalPlan(
 		345,
 	);
 	for (const margin of [-1, 1]) {
-		const row = mooring + (margin < 0 ? -0.35 : 1.35);
+		const spot = mooring + (margin < 0 ? -0.35 : 1.35);
+		const row = density ? Math.round(spot) : spot;
 		const offset = offsetAt(row);
 		if (margin * offset > 1) continue;
 		const bank = margin < 0 ? leftBank : rightBank;
-		place(
-			"barrels",
-			bank + offset + margin * 1.8,
-			row,
-			1.7,
-			margin < 0 ? 45 : 245,
-		);
+		// Girados e soltos da borda, os barris prendiam uma casa do cais. Só os
+		// códigos antigos ainda os montam assim.
+		if (density) {
+			// Na curva do canal, a mureta do cais toma mais de uma casa.
+			const step = [1, 2, 3].find((near) =>
+				[near, near + 1].every((distance) =>
+					[-1, 0, 1].every(
+						(delta) =>
+							tiles[`${bank + offset + margin * distance},${row + delta}`] ===
+							"pavers",
+					),
+				),
+			);
+			if (step)
+				place(
+					"barrels",
+					bank + offset + margin * (step + 0.4),
+					row,
+					1.7,
+					margin < 0 ? 90 : 270,
+				);
+		} else
+			place(
+				"barrels",
+				bank + offset + margin * 1.8,
+				row,
+				1.7,
+				margin < 0 ? 45 : 245,
+			);
 	}
 	// Reserve the strip next to the water and leave doors and bridge approaches open.
 	for (const margin of [-1, 1]) {
@@ -372,7 +409,10 @@ function createCanalPlan(
 			(_, index) => index + 2,
 		);
 		const frontage = entries.map(({ point }) => tileAt(point, map));
-		const used = map.props.map(({ point }) => tileAt(point, map));
+		const used = [
+			...map.props.map(({ point }) => point),
+			...(density ? [map.token] : []),
+		].map((point) => tileAt(point, map));
 		const placement = marketRows.find(
 			(row) =>
 				bridges.every((bridge) => Math.abs(bridge - row) > 2) &&

@@ -1,6 +1,10 @@
 import { harborRandom } from "./harbor-layout";
 import type { DungeonRoomCount } from "./studio-dungeon";
 import {
+	furnishingDensity,
+	type StudioDensity,
+} from "./studio-generator-options";
+import {
 	type Cell,
 	defaultLayers,
 	type StudioMap,
@@ -33,6 +37,7 @@ export function createHouseDraft(
 	count: DungeonRoomCount,
 	seed: number,
 	plan = familyHouse,
+	density?: StudioDensity,
 ): StudioMap {
 	const random = harborRandom(seed);
 	const range = (size: number) => Math.floor(random() * size);
@@ -165,6 +170,7 @@ export function createHouseDraft(
 			enclosed,
 			preset,
 			seed + index * 977,
+			furnishingDensity(density),
 		);
 		map.props.push(...furnished.props);
 		map.effects.push(...furnished.effects);

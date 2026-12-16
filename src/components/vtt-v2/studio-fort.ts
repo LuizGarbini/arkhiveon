@@ -3,6 +3,11 @@ import { EFFECTS } from "./scene-preview";
 import { ASSETS, type AssetId } from "./studio-assets";
 import type { DungeonRoomCount } from "./studio-dungeon";
 import {
+	furnishingDensity,
+	furnishPlannedRooms,
+	type StudioGeneratorOptions,
+} from "./studio-generator-options";
+import {
 	type Cell,
 	defaultLayers,
 	type StudioMap,
@@ -18,6 +23,7 @@ import {
 export function createFortDraft(
 	count: DungeonRoomCount,
 	seed: number,
+	{ density, architecture }: StudioGeneratorOptions = {},
 ): StudioMap {
 	const random = harborRandom(seed);
 	const left = 2;
@@ -109,6 +115,39 @@ export function createFortDraft(
 		}
 	}
 
+	if (architecture) {
+		// Cada quina ganha um baluarte de cinco casas, aberto para a sala dela.
+		for (const side of [-1, 1])
+			for (const end of [-1, 1]) {
+				const col = side === -1 ? left + 1 : right - 1;
+				const row = end === -1 ? north + 1 : south - 1;
+				const bastion: Cell[] = [];
+				for (let dy = -2; dy <= 2; dy++)
+					for (let dx = -2; dx <= 2; dx++)
+						if (dx * side + dy * end < 4)
+							bastion.push({ col: col + dx, row: row + dy });
+				for (const cell of bastion) tiles[`${cell.col},${cell.row}`] = "floor";
+				for (const cell of bastion)
+					for (let dy = -1; dy <= 1; dy++)
+						for (let dx = -1; dx <= 1; dx++)
+							tiles[`${cell.col + dx},${cell.row + dy}`] ??= "wall";
+				// A janela ao lado do baluarte daria para a parede dele.
+				const window = `${side === -1 ? left : right},${north + roomSpan - 2}`;
+				if (end === -1 && tiles[window] === "window") tiles[window] = "wall";
+			}
+		// Uma arcada acompanha as alas, livre na frente de cada porta.
+		for (const side of [-1, 1]) {
+			const wall = side === -1 ? leftCourt : rightCourt;
+			const col = wall - side * 2;
+			for (let row = north + 2; row <= south - 2; row += 3)
+				if (
+					[-1, 0, 1].every((dy) => tiles[`${wall},${row + dy}`] !== "door") &&
+					Math.abs(row - courtMiddle) > 2
+				)
+					tiles[`${col},${row}`] = "wall";
+		}
+	}
+
 	map.roomLabels = [];
 	for (const [index, { center, purpose }] of rooms.entries()) {
 		const room = findStudioRoom(map, center);
@@ -119,6 +158,7 @@ export function createFortDraft(
 			room,
 			purpose,
 			seed + index * 977,
+			furnishingDensity(density),
 		);
 		map.props.push(...furnishing.props);
 		map.effects.push(...furnishing.effects);
@@ -142,8 +182,10 @@ export function createFortDraft(
 
 	place("holy-basin", axis, courtMiddle, 3.15);
 	for (const side of [-1, 1]) {
-		place("barrels", axis + side * 3, courtMiddle - 3, 1.8);
-		place("pillar", axis + side * 3, courtMiddle + 3, 1.55);
+		if (density !== "sparse") {
+			place("barrels", axis + side * 3, courtMiddle - 3, 1.8);
+			place("pillar", axis + side * 3, courtMiddle + 3, 1.55);
+		}
 		for (const gate of [north, south]) {
 			const towardCourt = gate === north ? 1 : -1;
 			map.effects.push({
@@ -160,5 +202,17 @@ export function createFortDraft(
 		}
 	}
 
+	if (density === "rich")
+		furnishPlannedRooms(
+			map,
+			[
+				{
+					center: { col: axis, row: north + 1 },
+					theme: "fortYard",
+				},
+			],
+			seed,
+			density,
+		);
 	return map;
 }

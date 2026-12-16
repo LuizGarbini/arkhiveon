@@ -15,6 +15,10 @@ import {
 	initialStudioEncounterPoints,
 	studioEncounterClueAsset,
 } from "./studio-generated-play";
+import {
+	furnishingDensity,
+	type StudioGeneratorOptions,
+} from "./studio-generator-options";
 import { createHouseDraft } from "./studio-house";
 import { createInnDraft } from "./studio-inn";
 import {
@@ -134,14 +138,18 @@ export function createDungeonDraft(
 	closedPassages?: readonly number[],
 	destinationCell?: number,
 	roomDecorations?: DungeonRoomDecorations,
+	options: StudioGeneratorOptions = {},
 ): StudioMap {
-	if (theme === "canal") return createCanalDraft(count, seed);
-	if (theme === "fort") return createFortDraft(count, seed);
-	if (theme === "inn") return createInnDraft(count, seed);
-	if (theme === "house") return createHouseDraft(count, seed);
-	if (theme === "temple") return createTempleDraft(count, seed);
-	if (theme === "cavern") return createCavernDraft(count, seed);
-	if (theme === "volcano") return createVolcanoDraft(count, seed);
+	const { density } = options;
+	if (theme === "canal")
+		return createCanalDraft(count, seed, undefined, undefined, density);
+	if (theme === "fort") return createFortDraft(count, seed, options);
+	if (theme === "inn") return createInnDraft(count, seed, density);
+	if (theme === "house")
+		return createHouseDraft(count, seed, undefined, density);
+	if (theme === "temple") return createTempleDraft(count, seed, options);
+	if (theme === "cavern") return createCavernDraft(count, seed, options);
+	if (theme === "volcano") return createVolcanoDraft(count, seed, options);
 	const { map, rooms, goal } = createStoneDungeon(
 		theme,
 		count,
@@ -156,6 +164,7 @@ export function createDungeonDraft(
 		withEncounter,
 		decorVariation,
 		roomDecorations,
+		density,
 	});
 }
 
@@ -244,6 +253,7 @@ export function createCryptLevels(
 		upper?: DungeonRoomDecorations,
 		lower?: DungeonRoomDecorations,
 	] = [],
+	{ density }: StudioGeneratorOptions = {},
 ): [StudioMap, StudioMap] {
 	const lowerSeed = (seed + 0x9e3779b9) >>> 0;
 	const upper = createStoneDungeon(
@@ -308,12 +318,14 @@ export function createCryptLevels(
 			withDescentClue: withEncounter,
 			decorVariation: upperDecor,
 			roomDecorations: upperRooms,
+			density,
 		}),
 		furnishDungeon(lowerMap, lower.rooms, lower.goal, lowerSeed, "crypt", {
 			ossuary: true,
 			withEncounter,
 			decorVariation: lowerDecor,
 			roomDecorations: lowerRooms,
+			density,
 		}),
 	];
 }
@@ -343,7 +355,9 @@ function furnishDungeon(
 		withDescentClue = false,
 		decorVariation = 0,
 		roomDecorations,
+		density,
 	}: {
+		density?: StudioGeneratorOptions["density"];
 		ossuary?: boolean;
 		withEncounter?: boolean;
 		withDescentClue?: boolean;
@@ -398,6 +412,7 @@ function furnishDungeon(
 			room,
 			purpose,
 			decorSeed >>> 0,
+			furnishingDensity(density),
 		);
 		const intensity = keep
 			? purpose === "vault" || purpose === "command"
