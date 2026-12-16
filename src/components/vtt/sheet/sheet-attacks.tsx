@@ -18,6 +18,7 @@ import type {
 	SpellSlotsState,
 } from "@/lib/store/types";
 import { cn } from "@/lib/utils";
+import { planHasNext, type SpellPlan, spellPlan } from "@/lib/vtt/spell-plan";
 import {
 	ArcaneShieldGlyph,
 	BowTargetGlyph,
@@ -31,6 +32,7 @@ import {
 	newCastDraft,
 	SpellCastPanel,
 } from "./spell-cast-panel";
+import { SpellNextPanel } from "./spell-next-panel";
 import type { SheetResourceApi } from "./use-sheet-resources";
 import { useSheetWeaponAttacks } from "./use-sheet-weapon-attacks";
 
@@ -153,12 +155,16 @@ export function AttacksTab({
 		spellId: string;
 		draft: CastDraft;
 	} | null>(null);
+	const [next, setNext] = useState<{ spellId: string; plan: SpellPlan } | null>(
+		null,
+	);
 	const [announcement, setAnnouncement] = useState("");
 	const castButtons = useRef(new Map<string, HTMLButtonElement>());
 	const draftKey = (spell: Spell) =>
 		`${resources.independent ? resources.casterTokenId : character.id}:${spell.id}`;
 	const openCast = (spell: Spell) => {
 		setAnnouncement("");
+		setNext(null);
 		setCasting({
 			spellId: spell.id,
 			draft:
@@ -183,6 +189,16 @@ export function AttacksTab({
 		});
 		const result = await resources.cast(spell, request);
 		if (result.ok || !result.uncertain) unanswered.delete(key);
+		if (result.ok) {
+			const plan = spellPlan({
+				spell,
+				slotLevel: request.slotLevel,
+				character,
+				dc: spellDc,
+				attack: spellAttack,
+			});
+			if (planHasNext(plan)) setNext({ spellId: spell.id, plan });
+		}
 		return result;
 	};
 	const closeCast = (spell: Spell) => {
@@ -397,6 +413,12 @@ export function AttacksTab({
 																closeCast(spell);
 															}}
 															onClose={() => closeCast(spell)}
+														/>
+													) : next?.spellId === spell.id ? (
+														<SpellNextPanel
+															plan={next.plan}
+															rolls={rolls}
+															onClose={() => setNext(null)}
 														/>
 													) : null}
 												</li>

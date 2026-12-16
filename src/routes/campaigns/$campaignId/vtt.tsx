@@ -26,10 +26,11 @@ import {
 } from "@/components/vtt/vtt-adventure-ready";
 import { VTTAiChat } from "@/components/vtt/vtt-ai-chat";
 import { VTTArrivalNotice } from "@/components/vtt/vtt-arrival-notice";
+import { VTTBattleOverlay } from "@/components/vtt/vtt-battle-overlay";
 import { VTTCanvas } from "@/components/vtt/vtt-canvas";
 import { VTTCombatSync } from "@/components/vtt/vtt-combat-panel";
-import { VTTEmptyTable, VTTNotMember } from "@/components/vtt/vtt-empty-table";
 import { VTTConnectionNotice } from "@/components/vtt/vtt-connection-notice";
+import { VTTEmptyTable, VTTNotMember } from "@/components/vtt/vtt-empty-table";
 import { VTTFeedNotice } from "@/components/vtt/vtt-feed-notice";
 import { VTTFeedPanel } from "@/components/vtt/vtt-feed-panel";
 import { VTTFogControls } from "@/components/vtt/vtt-fog-controls";
@@ -3631,6 +3632,13 @@ function VTTSession({
 						canCancel={isGM}
 					/>
 				)}
+
+			<VTTBattleOverlay
+				quiet={previewPlayer || mobileSheetOpen}
+				characterOwners={characterOwners}
+				onUpdateToken={handleUpdateToken}
+				onRefreshSaves={saveRequests.refresh}
+			/>
 
 			{/* Bottom-Center Zoom & Distance HUD */}
 			{(!show3D || !mobileSheetOpen) && (!immersive || attackViewAvailable) && (

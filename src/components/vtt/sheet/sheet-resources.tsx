@@ -1,10 +1,12 @@
 import { Skull } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import {
 	hasSpellSlots,
 	hitDiceTotal,
 	slotsRemaining,
 	spellSlotsOf,
 } from "@/core/rules";
+import { useRPGStore } from "@/lib/store";
 import type { Character } from "@/lib/store/types";
 import {
 	bonusDiceDetail,
@@ -18,6 +20,10 @@ import {
 	TABLE_INSPIRATION_MAX,
 } from "@/lib/table-resources";
 import { cn } from "@/lib/utils";
+import { saveLinkedCharacterHp } from "@/lib/vtt/character-hp";
+import { deathState, usesDeathSaves } from "@/lib/vtt/death-save";
+import { useVTTStore } from "@/lib/vtt/vtt-store";
+import { useDeathRoll } from "../use-death-roll";
 import { LongRestButton } from "./long-rest-button";
 import { SunburstGlyph } from "./sheet-icons";
 import type { SheetResourceApi } from "./use-sheet-resources";
@@ -346,7 +352,36 @@ export function DeathSaves({
 	character: Character;
 	resources: SheetResourceApi;
 }) {
-	const saves = character.deathSaves ?? { successes: 0, failures: 0 };
+	const recorded = character.deathSaves ?? { successes: 0, failures: 0 };
+	const campaignId = useRPGStore((state) => state.activeCampaignId);
+	const sceneId = useVTTStore((state) => state.activeSceneId);
+	const death = useDeathRoll({
+		campaignId,
+		sceneId,
+		characterId: resources.independent ? null : character.id,
+		saves: recorded,
+		mark: (deathSaves) => resources.save({ deathSaves }),
+		revive: async () => {
+			if (!resources.independent)
+				return saveLinkedCharacterHp({
+					characterId: character.id,
+					current: 1,
+					canEditMax: false,
+				});
+			try {
+				await resources.saveIndependent?.({ health: 1 });
+				return Boolean(resources.saveIndependent);
+			} catch {
+				return false;
+			}
+		},
+	});
+	const saves = death.shown;
+	const canRoll =
+		resources.canEdit &&
+		Boolean(campaignId && sceneId) &&
+		usesDeathSaves(character.system) &&
+		deathState(saves) === "dying";
 	const set = (kind: "successes" | "failures", index: number) => {
 		const current = saves[kind];
 		// Tocar na bolinha N marca até N; tocar na última marcada desmarca uma.
@@ -356,13 +391,13 @@ export function DeathSaves({
 	return (
 		<section
 			aria-label="Salvaguardas contra a morte"
-			className="flex items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/8 px-3 py-2.5"
+			className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border border-destructive/30 bg-destructive/8 px-3 py-2.5"
 		>
 			<span className="flex items-center gap-2 whitespace-nowrap text-xs font-medium text-destructive">
 				<Skull className="size-3.5" aria-hidden />
 				Morte
 			</span>
-			<div className="flex gap-4">
+			<div className="flex flex-wrap gap-x-4">
 				{(["successes", "failures"] as const).map((kind) => (
 					<div key={kind} className="flex items-center gap-1.5">
 						<span className="text-[11px] text-muted-foreground">
@@ -402,6 +437,25 @@ export function DeathSaves({
 					</div>
 				))}
 			</div>
+			{canRoll && (
+				<Button
+					type="button"
+					size="touch"
+					className="w-full"
+					disabled={death.rolling}
+					onClick={() => death.roll("ficha")}
+				>
+					{death.rolling ? "Rolando…" : "Rolar contra a morte"}
+				</Button>
+			)}
+			{(death.last || death.error) && (
+				<p
+					role={death.error ? "alert" : "status"}
+					className="w-full text-xs text-muted-foreground"
+				>
+					{death.error ?? `${death.last?.text} (${death.last?.natural}).`}
+				</p>
+			)}
 		</section>
 	);
 }

@@ -139,7 +139,7 @@ export async function changeTokenHp({
 		max: hp.max,
 		canTemp: canWriteTemp,
 	});
-	if ((await write(plan)) === false)
+	if ((await write(plan, before)) === false)
 		throw toCharacterHpSaveError(new Error("Não foi possível salvar os PV"));
 	return { before, after: { ...before, ...plan }, legacy: true };
 }
@@ -161,7 +161,10 @@ export async function undoTokenHp(
 	return true;
 }
 
-type WriteHp = (patch: Partial<HpValues>) => Promise<unknown> | unknown;
+type WriteHp = (
+	patch: Partial<HpValues>,
+	before: HpValues,
+) => Promise<unknown> | unknown;
 
 export interface HpDeltaActions {
 	/** `write`: como gravar o valor final se o banco ainda não faz a conta. */

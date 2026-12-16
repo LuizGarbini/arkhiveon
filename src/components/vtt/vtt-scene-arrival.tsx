@@ -63,6 +63,7 @@ function ArrivalCard({
 		<div className="pointer-events-none absolute inset-x-0 top-32 z-30 flex justify-center pr-3 pl-[4.75rem] sm:top-36 sm:px-24">
 			<output
 				data-testid="scene-arrival"
+				data-vtt-scene-arrival=""
 				className={cn(
 					"block max-w-xl rounded-2xl border border-border/70 bg-background/90 px-6 py-4 text-center shadow-xl backdrop-blur-md sm:px-8 sm:py-5",
 					"motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-2 motion-safe:duration-700",

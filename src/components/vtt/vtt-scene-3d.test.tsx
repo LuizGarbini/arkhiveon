@@ -1894,28 +1894,30 @@ it("liga atacante e alvo no tabuleiro e atualiza a mira quando a porta abre", as
 				.hasAttribute("disabled"),
 		).toBe(false);
 
-		const rollSpell = screen.getByRole("button", {
-			name: "Ataque de magia +5",
-		});
+		// Depois de cada jogada a lista de ataques volta por um toque.
+		const roll = (name: string) => {
+			const list = screen.queryByRole("button", { name: "Ataques" });
+			if (list) fireEvent.click(list);
+			fireEvent.click(screen.getByRole("button", { name }));
+		};
+		const rollSpell = () => roll("Ataque de magia +5");
 		const rng = vi.spyOn(Math, "random").mockReturnValue(0.99);
 		try {
-			fireEvent.click(rollSpell);
+			rollSpell();
 			expect(screen.getByTestId("attack-feedback").textContent).toBe("");
 
 			act(() => useVTTStore.setState({ walls: [{ ...door, isOpen: true }] }));
-			fireEvent.click(rollSpell);
+			rollSpell();
 			expect(screen.getByTestId("attack-feedback").textContent).toBe(
 				"visitor:critical",
 			);
-			fireEvent.click(
-				screen.getByRole("button", { name: "Ataque de magia à distância +5" }),
-			);
+			roll("Ataque de magia à distância +5");
 			expect(
 				screen.getByTestId("attack-feedback").getAttribute("data-projectile"),
 			).toBe("spell");
 
 			rng.mockReturnValue(0);
-			fireEvent.click(rollSpell);
+			rollSpell();
 			expect(screen.getByTestId("attack-feedback").textContent).toBe(
 				"visitor:miss",
 			);
@@ -1939,7 +1941,7 @@ it("liga atacante e alvo no tabuleiro e atualiza a mira quando a porta abre", as
 					.updateToken(visitor.id, { characterId: "visitor-sheet" });
 			});
 			rng.mockReturnValue(0.65);
-			fireEvent.click(rollSpell);
+			rollSpell();
 			expect(screen.getByTestId("attack-feedback").textContent).toBe(
 				"visitor:hit",
 			);
@@ -1951,6 +1953,7 @@ it("liga atacante e alvo no tabuleiro e atualiza a mira quando a porta abre", as
 			"hero:visitor:false",
 		);
 
+		fireEvent.click(screen.getByRole("button", { name: "Ataques" }));
 		expect(screen.getByText("4,5 m no plano")).toBeTruthy();
 		act(() =>
 			useVTTStore

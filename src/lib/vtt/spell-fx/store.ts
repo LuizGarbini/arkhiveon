@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { getSupabase } from "@/lib/supabase";
+import { followCast } from "../spell-follow";
 import { loadSpellCatalog, projectilesFor, resolveSpellFx } from "./registry";
 import type { SpellFx, SpellTone } from "./types";
 
@@ -15,6 +16,8 @@ export type ActiveSpell = SpellNotice & {
 	fx: SpellFx;
 	tone: SpellTone;
 	projectiles?: number;
+	/** Nome do catálogo. Magia própria não tem chave e fica sem nome na mesa. */
+	spellName: string | null;
 	startedAt: number;
 };
 
@@ -49,10 +52,13 @@ export async function playSpell(notice: SpellNotice) {
 			...notice,
 			fx,
 			tone,
+			spellName:
+				(notice.spellKey && catalog?.rows.get(notice.spellKey)?.[4]) || null,
 			projectiles: projectilesFor(notice.spellKey, notice.slotLevel),
 			startedAt: performance.now(),
 		},
 	});
+	if (catalog) followCast(notice, catalog);
 }
 
 /**

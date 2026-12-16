@@ -72,7 +72,8 @@ export function VTTRecapCard({
 	return (
 		<section
 			aria-label="Onde paramos"
-			className="absolute top-32 right-3 left-[4.75rem] z-30 sm:top-36 sm:right-auto sm:left-1/2 sm:w-[min(30rem,calc(100%-11rem))] sm:-translate-x-1/2 rounded-2xl border border-border/70 bg-card/95 p-4 shadow-xl backdrop-blur-md animate-in fade-in slide-in-from-top-2 motion-reduce:animate-none sm:p-5"
+			// O nome do lugar aparece primeiro, no mesmo espaço; este cartão espera.
+			className="[body:has([data-vtt-scene-arrival])_&]:invisible absolute top-32 right-3 left-[4.75rem] z-30 sm:top-36 sm:right-auto sm:left-1/2 sm:w-[min(30rem,calc(100%-11rem))] sm:-translate-x-1/2 rounded-2xl border border-border/70 bg-card/95 p-4 shadow-xl backdrop-blur-md animate-in fade-in slide-in-from-top-2 motion-reduce:animate-none sm:p-5"
 		>
 			<div className="flex items-start justify-between gap-3">
 				<div className="min-w-0">

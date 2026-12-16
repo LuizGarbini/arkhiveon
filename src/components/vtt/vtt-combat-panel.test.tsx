@@ -361,46 +361,73 @@ afterEach(() => {
 });
 
 describe("painel de combate", () => {
-	it("localiza a peça sem passar a vez e abre o painel sem duplicar o aviso", () => {
-		useCombatStore.setState({ panelOpen: false });
-		const onLocate = vi.fn();
-		const lia = token({ id: "lia", name: "Lia", characterId: "ficha" });
-		const props = {
-			token: lia,
-			userId: "jogador",
-			round: 2,
-			characterOwners: [{ id: "ficha", userId: "jogador" }],
+	it("mostra a todos de quem é a vez, sem revelar quem está escondido", () => {
+		const lia = token({
+			id: "lia",
+			name: "Lia",
+			characterId: "ficha",
+			hpCurrent: 8,
+			hpMax: 10,
+		});
+		const goblin = token({
+			id: "goblin",
+			name: "Goblin",
+			hpCurrent: 0,
+			hpMax: 7,
+		});
+		const lobo = token({ id: "lobo", name: "Lobo", hpCurrent: 5, hpMax: 5 });
+		const rows = [lia, goblin, lobo].map(({ id }, index) => ({
+			id: `c-${id}`,
+			tokenId: id,
+			initiative: 20 - index,
+			dex: null,
+			sortKey: index,
+		}));
+		useVTTStore.setState({
+			isGM: false,
+			activeSceneId: "scene-1",
+			tokens: [lia, goblin, lobo],
+		});
+		useCombatStore.setState({
 			sceneId: "scene-1",
+			status: "ready",
+			combatants: rows,
+			round: 2,
+			turnId: "c-lia",
+			combatId: "luta",
+			panelOpen: false,
+		});
+		const onLocate = vi.fn();
+		const props = {
+			scene: { id: "scene-1", isActive: true },
+			tokens: [lia, goblin, lobo],
+			stamp: "",
+			userId: "outro",
+			characterOwners: [{ id: "ficha", userId: "jogador" }],
 			onLocate,
 		};
-		const { rerender } = render(<VTTPlanTurn {...props} />);
-		expect(onLocate).not.toHaveBeenCalled();
+		const all = new Set(["lia", "goblin", "lobo"]);
+		const { rerender } = render(<VTTPlanTurn {...props} visibleIds={all} />);
+		expect(screen.getByText("Vez de Lia")).toBeTruthy();
+		// O goblin caiu: quem vem depois é o lobo.
+		expect(screen.getByText("Rodada 2 · depois Lobo")).toBeTruthy();
+		expect(screen.queryByText("Encerrar turno")).toBeNull();
 		fireEvent.click(
 			screen.getByRole("button", { name: "Localizar Lia na planta" }),
 		);
-		expect(onLocate).toHaveBeenCalledTimes(1);
-		expect(useCombatStore.getState().followTurns).toBe(false);
-		for (const patch of [
-			{ isHidden: true },
-			{ isLocked: true },
-			{ sceneId: "outra" },
-			{ hasIndependentSheet: true },
-			{ characterId: "outra" },
-		]) {
-			rerender(<VTTPlanTurn {...props} token={{ ...lia, ...patch }} />);
-			expect(screen.queryByText("Lia")).toBeNull();
-		}
-		rerender(
-			<VTTPlanTurn
-				{...props}
-				token={{ ...lia, hasIndependentSheet: true, controlledBy: ["jogador"] }}
-			/>,
-		);
-		fireEvent.click(screen.getByRole("button", { name: "Combate" }));
+		expect(onLocate).toHaveBeenCalledWith(lia);
+
+		rerender(<VTTPlanTurn {...props} visibleIds={all} userId="jogador" />);
+		expect(screen.getByText("Sua vez")).toBeTruthy();
+
+		rerender(<VTTPlanTurn {...props} visibleIds={new Set(["goblin"])} />);
+		expect(screen.getByText("Vez do mestre")).toBeTruthy();
+		expect(screen.queryByText(/Lia|Lobo/)).toBeNull();
+
+		fireEvent.click(screen.getByRole("button", { name: "Ordem" }));
 		expect(useCombatStore.getState().panelOpen).toBe(true);
-		expect(screen.queryByText("Lia")).toBeNull();
-		expect(finish).not.toHaveBeenCalled();
 	});
+
 	it("encerra só o próprio turno na planta e não revela o próximo inimigo oculto", async () => {
 		db.round = 2;
 		db.turnId = "c-lia";

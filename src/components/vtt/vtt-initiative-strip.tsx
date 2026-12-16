@@ -17,6 +17,7 @@ import {
 	visibleCombatants,
 } from "@/lib/vtt/combat";
 import { useCombatStore } from "@/lib/vtt/combat-store";
+import { defeatedCombatant } from "@/lib/vtt/fallen";
 import { VTTFollowTurnsButton } from "./vtt-follow-turns-button";
 import { FigurePreview } from "./vtt-token-figure-select";
 
@@ -36,7 +37,8 @@ function TurnPortrait({
 	onSelect: (id: string) => void;
 }) {
 	const photo = token.identityPortrait ?? token.portrait;
-	const label = `${token.name}${initiative !== null ? `, iniciativa ${initiative}` : ""}${token.viewerHidden ? ", oculto para jogadores" : ""}`;
+	const fallen = token.vitals?.current === 0;
+	const label = `${token.name}${initiative !== null ? `, iniciativa ${initiative}` : ""}${fallen ? ", com 0 PV" : ""}${token.viewerHidden ? ", oculto para jogadores" : ""}`;
 	return (
 		<li
 			className="flex w-[52px] shrink-0 snap-start justify-center"
@@ -70,6 +72,7 @@ function TurnPortrait({
 					className={cn(
 						"size-[40px] bg-card-elevated ring-1 ring-border transition-shadow duration-150 group-hover/button:ring-primary",
 						current && "ring-2 ring-amber-300",
+						fallen && "opacity-40 grayscale",
 						selected && "outline-2 outline-offset-3 outline-primary",
 					)}
 				>
@@ -222,7 +225,7 @@ function TurnQueue({
 	);
 }
 
-function MasterTurnControls({
+export function MasterTurnControls({
 	round,
 	tokenId,
 	combatants,
@@ -231,15 +234,18 @@ function MasterTurnControls({
 	round: number;
 	tokenId: string | null;
 	combatants: readonly Combatant[];
-	byId: ReadonlyMap<string, StudioToken>;
+	byId: ReadonlyMap<string, { name: string }>;
 }) {
 	const busy = useCombatStore((state) => state.busy);
+	const skip = useCombatStore((state) => state.skipDefeated)
+		? defeatedCombatant
+		: undefined;
 	const current = {
 		round,
 		turnId: combatants.find((row) => row.tokenId === tokenId)?.id ?? null,
 	};
-	const back = previousTurn(current, combatants);
-	const forward = nextTurn(current, combatants);
+	const back = previousTurn(current, combatants, skip);
+	const forward = nextTurn(current, combatants, skip);
 	function nameOf(id: string | null) {
 		const row = combatants.find((entry) => entry.id === id);
 		return row && byId.get(row.tokenId)?.name;

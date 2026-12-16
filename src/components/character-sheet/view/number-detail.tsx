@@ -38,6 +38,11 @@ export function useIsMobile() {
 	);
 }
 
+const mapEdge = {
+	getBoundingClientRect: () =>
+		new DOMRect(window.innerWidth - 12, window.innerHeight - 12, 0, 0),
+};
+
 /**
  * Detalhe do número: Popover do DS no desktop; no mobile, Dialog do DS ancorado
  * embaixo (sheet), sem X. Fecha tocando fora (overlay), arrastando para baixo ou Esc.
@@ -54,6 +59,7 @@ export function NumberDetail({
 	children,
 	open: openProp,
 	onOpenChange,
+	besideMap = false,
 }: {
 	triggerText: string;
 	triggerLabel: string;
@@ -69,6 +75,8 @@ export function NumberDetail({
 	/** Opcional: controla abrir/fechar por fora (ex.: fechar ao enviar um formulário). */
 	open?: boolean;
 	onOpenChange?: (open: boolean) => void;
+	/** No computador encosta na lateral direita, para a cena continuar à vista. */
+	besideMap?: boolean;
 }) {
 	const isMobile = useIsMobile();
 	const [innerOpen, setInnerOpen] = useState(false);
@@ -86,7 +94,12 @@ export function NumberDetail({
 				<PopoverTrigger className={triggerClass} aria-label={triggerLabel}>
 					{triggerBody}
 				</PopoverTrigger>
-				<PopoverContent align="start" className="w-80 gap-3">
+				<PopoverContent
+					{...(besideMap
+						? { align: "end", side: "top", anchor: mapEdge }
+						: { align: "start" })}
+					className="w-80 gap-3"
+				>
 					<div>
 						<p className="font-semibold text-foreground">{title}</p>
 						<p className="text-xs text-muted-foreground">{subtitle}</p>

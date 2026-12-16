@@ -19,13 +19,15 @@ import {
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import { formatDistance } from "@/lib/vtt/ruler-path";
-import { spellTerrain } from "@/lib/vtt/spell-terrain";
+import {
+	clearSpellAim,
+	templateOfSpell,
+	useSpellFollow,
+} from "@/lib/vtt/spell-follow";
 import {
 	listedSpellTemplates,
-	spellAreaPolygon,
 	spellTemplateOwnerName,
 	spellTemplateTitle,
-	tokensInSpellTemplate,
 	type VTTSpellTemplate,
 	type VTTTemplateKind,
 } from "@/lib/vtt/template-math";
@@ -33,9 +35,9 @@ import {
 	canRemoveSpellTemplate,
 	templateIdsToClear,
 } from "@/lib/vtt/template-permissions";
-import type { VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 
+import { useTemplateTargets } from "./use-template-targets";
 import { VTTTemplateSaveForm } from "./vtt-template-save-form";
 
 const KINDS: {
@@ -65,7 +67,53 @@ const KINDS: {
 
 /** Alcances comuns em casas (1,5 m: 3 · 4,5 · 6 · 9 · 18 m). */
 const SIZE_CELLS = [2, 3, 4, 6, 12];
-const EMPTY_TOKENS: readonly VTTToken[] = [];
+
+/** Só o que falta para marcar a área de uma magia lançada, sem cobrir a luta. */
+function SpellAimBar({
+	aim,
+	placed,
+	onClose,
+}: {
+	aim: { name: string; size: string };
+	placed: boolean;
+	onClose: () => void;
+}) {
+	return (
+		<section
+			aria-label={`Marcar a área de ${aim.name}`}
+			className="absolute top-32 right-3 left-[4.75rem] z-20 mx-auto flex w-fit max-w-[calc(100%-5.5rem)] items-center gap-1 rounded-2xl border border-primary/55 bg-card/95 p-1 pl-3 shadow-lg backdrop-blur-md select-none sm:left-3 sm:max-w-lg motion-safe:animate-in motion-safe:fade-in motion-safe:duration-150"
+		>
+			<Hexagon aria-hidden="true" className="size-4 shrink-0 text-primary" />
+			<span className="min-w-0 px-1.5" aria-live="polite">
+				<span className="block truncate text-sm leading-5 font-semibold text-foreground">
+					{placed ? "Área marcada" : "Toque no mapa"}
+				</span>
+				<span className="block truncate text-xs leading-4 text-muted-foreground tabular-nums">
+					<span className="max-sm:hidden">{aim.name} · </span>
+					{aim.size}
+				</span>
+			</span>
+			<Button
+				type="button"
+				size="touch"
+				variant="ghost"
+				className="shrink-0 px-2.5"
+				onClick={clearSpellAim}
+			>
+				Ajustar
+			</Button>
+			<Button
+				type="button"
+				size="touch"
+				variant={placed ? "default" : "secondary"}
+				className="shrink-0 px-3"
+				onClick={onClose}
+			>
+				{placed ? "Pronto" : "Cancelar"}
+			</Button>
+		</section>
+	);
+}
 
 export function VTTTemplateControls({
 	onClearTemplates,
@@ -97,11 +145,6 @@ export function VTTTemplateControls({
 	const selectedTemplateId = useVTTStore((s) => s.selectedTemplateId);
 	const setSelectedTemplateId = useVTTStore((s) => s.setSelectedTemplateId);
 	const isGM = useVTTStore((s) => s.isGM);
-	const tokens = useVTTStore((s) =>
-		s.isGM && s.showTemplateControls && s.selectedTemplateId
-			? s.tokens
-			: EMPTY_TOKENS,
-	);
 	const isCoGM = useVTTStore((s) => s.isCoGM);
 	const scenes = useVTTStore((s) => s.scenes);
 	const activeSceneId = useVTTStore((s) => s.activeSceneId);
@@ -128,32 +171,13 @@ export function VTTTemplateControls({
 		isGM && showTemplateControls
 			? listed.find(({ id }) => id === selectedTemplateId)
 			: undefined;
-	const walls = useVTTStore((state) =>
-		selectedTemplate?.respectWalls ? state.walls : undefined,
-	);
-	const wallsReady = useVTTStore((state) => state.wallsStatus === "ready");
-	const terrain = useMemo(
-		() => (walls ? spellTerrain(scene, walls, wallsReady) : undefined),
-		[scene, walls, wallsReady],
-	);
-	const points = useMemo(
-		() =>
-			selectedTemplate && scene
-				? spellAreaPolygon(selectedTemplate, scene.gridSize, terrain)
-				: [],
-		[selectedTemplate, scene, terrain],
-	);
-	const areaTokens = useMemo(
-		() =>
-			tokensInSpellTemplate(
-				selectedTemplate,
-				scene?.gridSize ?? 0,
-				tokens.filter(({ sceneId }) => sceneId === activeSceneId),
-				terrain,
-				points,
-			),
-		[selectedTemplate, scene?.gridSize, tokens, activeSceneId, terrain, points],
-	);
+	const {
+		tokens: areaTokens,
+		points,
+		terrain,
+		footprint,
+	} = useTemplateTargets(selectedTemplate);
+	const aim = useSpellFollow((state) => state.aim);
 
 	if (!showTemplateControls) return null;
 
@@ -174,6 +198,18 @@ export function VTTTemplateControls({
 		onRemoveTemplates?.([template.id]);
 		removeTemplatesByIds([template.id]);
 	};
+
+	if (aim && activeTool === "template" && aim.name === templateSpellName)
+		return (
+			<SpellAimBar
+				aim={aim}
+				placed={Boolean(templateOfSpell(aim.name, aim.olderTemplates, listed))}
+				onClose={() => {
+					clearSpellAim();
+					handleClose();
+				}}
+			/>
+		);
 
 	return (
 		<VTTOptionsBar
@@ -371,17 +407,7 @@ export function VTTTemplateControls({
 									sceneId={activeSceneId}
 									title={spellTemplateTitle(selectedTemplate)}
 									tokens={areaTokens}
-									footprint={
-										points.length <= 64
-											? {
-													origin: {
-														x: selectedTemplate.originX,
-														y: selectedTemplate.originY,
-													},
-													points,
-												}
-											: undefined
-									}
+									footprint={footprint}
 									onRefresh={onRefreshSaveRequests}
 								/>
 							)}

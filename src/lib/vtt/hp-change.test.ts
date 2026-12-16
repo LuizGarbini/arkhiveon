@@ -87,7 +87,7 @@ it("sem a migração, grava o valor final pelo caminho antigo", async () => {
 	server.rpc.mockResolvedValue({ data: null, error: { code: "PGRST202" } });
 	const write = vi.fn().mockResolvedValue(true);
 	expect(await ask(write)).toMatchObject({ legacy: true });
-	expect(write).toHaveBeenCalledWith({ current: 19 });
+	expect(write).toHaveBeenCalledWith({ current: 19 }, expect.anything());
 });
 
 it("recusa do banco não muda a tela", async () => {

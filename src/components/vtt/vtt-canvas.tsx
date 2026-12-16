@@ -54,6 +54,7 @@ import { doorRevealed, exploredMeta, exploredRuns } from "@/lib/vtt/explored";
 import { uncoverExploredUnder } from "@/lib/vtt/explored-fog";
 import { useExploredStore } from "@/lib/vtt/explored-store";
 import { exploredSync } from "@/lib/vtt/explored-sync";
+import { fallenKind } from "@/lib/vtt/fallen";
 import {
 	buildFogComposite,
 	drawFogGeometry,
@@ -293,6 +294,7 @@ import {
 	type VTTWall,
 	type WallPoint,
 } from "@/lib/vtt/walls";
+import { fallenMark } from "./fallen-mark";
 import { dashedRing, hiddenBadge, stackPlanTokens } from "./plan-token-layers";
 import { mountPlanVitalFeedback } from "./plan-vital-feedback";
 import type { SpawnToken } from "./use-own-character-entry";
@@ -304,6 +306,7 @@ import {
 	useVTTTokenClipboard,
 } from "./use-vtt-token-clipboard";
 import { VTTAttackResult } from "./vtt-attack-result";
+import { VTTBattleWatch } from "./vtt-battle-watch";
 import { VTTCombatPanel } from "./vtt-combat-panel";
 import type { PassageActivate } from "./vtt-passage-arrival";
 import {
@@ -1902,6 +1905,9 @@ function PlanCanvas({
 				tokenContainer.addChild(gmText);
 			}
 
+			const fallen = fallenKind(token, linkedSheetHp);
+			if (fallen) tokenContainer.addChild(fallenMark(tokenRadius, fallen));
+
 			const hp = getTokenVitals(token, linkedSheetHp);
 			if (hp) {
 				if (token.layer === "token" && token.sceneId === scene.id)
@@ -2596,24 +2602,13 @@ function PlanCanvas({
 			? state.combatants.find(({ id }) => id === state.turnId)?.tokenId
 			: undefined,
 	);
-	const rosterOpen = useVTTStore((s) => s.showRosterDrawer);
 	const combatPanelOpen = useCombatStore((state) => state.panelOpen);
-	const pickingSpellTargets = useSpellFxStore((state) => state.picking);
 	const cast = useSpellFxStore((state) =>
 		state.cast?.sceneId === sceneId ? state.cast : null,
 	);
-	const combatFogPaths =
-		!isGM &&
-		sceneFogEnabled &&
-		(combatPanelOpen ||
-			pickingSpellTargets ||
-			cast ||
-			rosterOpen ||
-			attackFeedback ||
-			followTokenId ||
-			selectedTokenIds.length === 1)
-			? fogPaths
-			: null;
+	// O jogador sempre confere a névoa: a faixa da vez e o registro da luta só
+	// podem citar quem está à vista.
+	const combatFogPaths = !isGM && sceneFogEnabled ? fogPaths : null;
 	const planAttackFog = useMemo(
 		() => (combatFogPaths ? studioPaintedFogCoverage(combatFogPaths) : null),
 		[combatFogPaths],
@@ -4919,17 +4914,33 @@ function PlanCanvas({
 			((!sceneFogEnabled ||
 				(combatFogReady && (!scene.fogExploration || visionReady))) &&
 				canSeeAttackToken(token)));
+	// biome-ignore lint/correctness/useExhaustiveDependencies: canSeeOnBoard nasce a cada render; o que ela lê está na lista
+	const boardIds = useMemo(
+		() => new Set(tokens.filter(canSeeOnBoard).map(({ id }) => id)),
+		[
+			tokens,
+			scene,
+			user?.id,
+			characterOwners,
+			isGM,
+			sceneFogEnabled,
+			combatFogReady,
+			visionReady,
+			visibleCombatants,
+			planAttackFog,
+			visionList,
+			blockers,
+		],
+	);
 	useSpellSight(tokens, canSeeOnBoard);
+	const seenCast = useFrozenCast(cast, (id) => boardIds.has(id));
 	usePlanSpellFx({
 		ready: rendererReady,
 		appRef,
 		layerRef: spellLayerRef,
 		tokensRef: tokenDisplayObjectsRef,
 		cell: sceneGridSize,
-		cast: useFrozenCast(cast, (id) => {
-			const token = tokens.find((item) => item.id === id);
-			return Boolean(token && canSeeOnBoard(token));
-		}),
+		cast: seenCast,
 	});
 	return (
 		<div className="absolute inset-0 h-full w-full">
@@ -4952,23 +4963,26 @@ function PlanCanvas({
 					Preparando o mapa…
 				</output>
 			)}
-			{rendererReady &&
-				!canManageTokens &&
-				scene?.isActive &&
-				activeTool === "select" &&
-				canFocusTurn &&
-				turnToken &&
-				followRound !== null &&
-				followCombatId && (
-					<VTTPlanTurn
-						token={turnToken}
-						sceneId={scene.id}
-						round={followRound}
-						userId={user?.id}
-						characterOwners={characterOwners}
-						onLocate={() => locateToken(turnToken)}
-					/>
-				)}
+			{scene && (
+				<VTTBattleWatch
+					sceneId={scene.id}
+					tokens={tokens}
+					visibleIds={boardIds}
+					stamp={linkedSheetHp}
+					cast={seenCast}
+				/>
+			)}
+			{rendererReady && scene && activeTool === "select" && (
+				<VTTPlanTurn
+					scene={scene}
+					tokens={tokens}
+					visibleIds={boardIds}
+					stamp={linkedSheetHp}
+					userId={user?.id}
+					characterOwners={characterOwners}
+					onLocate={locateToken}
+				/>
+			)}
 			{rendererReady && scene && user?.id && (
 				<VTTPlanPlay
 					scene={scene}
