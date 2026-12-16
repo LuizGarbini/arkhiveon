@@ -64,7 +64,11 @@ export function LevelReviewNotice({
 						O nível não muda sozinho. Quando o grupo combinar a subida, mude o
 						nível e a ficha mostra o que conferir.
 					</p>
-					<SheetEditButton character={character} label="Editar o nível" />
+					<SheetEditButton
+						character={character}
+						label="Editar o nível"
+						focusField="level"
+					/>
 				</>
 			)}
 		</section>
