@@ -89,6 +89,7 @@ import {
 import { useCombatStore } from "@/lib/vtt/combat-store";
 import { devExposeWritesBusy } from "@/lib/vtt/dev-probe";
 import { controllableMoves, type DragMove } from "@/lib/vtt/drag-broadcast";
+import { senderMayDrag } from "@/lib/vtt/drag-permission";
 import { useExploredStore } from "@/lib/vtt/explored-store";
 import { exploredSync } from "@/lib/vtt/explored-sync";
 import {
@@ -543,6 +544,8 @@ function VTTSession({
 	// Posição/direção dos tokens grava por esta fila (uma gravação em voo por token,
 	// passos rápidos fundidos, a última sempre enviada): veja token-write-queue.ts.
 	const tokenMoveQueueRef = useRef<TokenWriteQueue | null>(null);
+	const characterOwnersRef = useRef(characterOwners);
+	characterOwnersRef.current = characterOwners;
 	const remoteWalksRef = useRef<ReturnType<typeof createRemoteWalks> | null>(
 		null,
 	);
@@ -1316,6 +1319,15 @@ function VTTSession({
 			roleSource: () => templateRoleRef.current,
 			readScreen: readVttCanvasScreen,
 			refreshTokens: () => void fetchTokens(activeSceneId, true),
+			mayDrag: (sender: string, tokenId: string) =>
+				senderMayDrag(sender, tokenId, {
+					tokens: useVTTStore.getState().tokens,
+					owners: characterOwnersRef.current,
+					roles: {
+						campaignOwnerId: templateRoleRef.current.ownerId,
+						memberships: templateRoleRef.current.memberships,
+					},
+				}),
 			observeWalks: (moves: readonly DragMove[], author: string) =>
 				remoteWalksRef.current?.observe(moves, author),
 			pointOnScreen: (point: { x: number; y: number }) =>

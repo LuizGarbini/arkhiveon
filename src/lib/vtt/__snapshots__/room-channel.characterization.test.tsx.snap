@@ -1771,6 +1771,10 @@ exports[`canal da sala: tópico, config, handlers, presença e o que é enviado 
       "type": "presence",
     },
     {
+      "event": "join",
+      "type": "presence",
+    },
+    {
       "event": "leave",
       "type": "presence",
     },

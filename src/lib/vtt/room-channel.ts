@@ -10,7 +10,7 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { type AreaImpact, readAreaImpact } from "./area-impact";
 import type { DragMove } from "./drag-broadcast";
-import { readDragBatch } from "./drag-broadcast";
+import { controllableMoves, readDragBatch } from "./drag-broadcast";
 import type { useExploredStore } from "./explored-store";
 import { readExploredCells, readExploredReset } from "./explored-sync";
 import type { PingKind } from "./ping-kinds";
@@ -22,6 +22,7 @@ import {
 	privateChannelOptions,
 	roomTopicsFor,
 } from "./private-topics";
+import { createPresenceRoster } from "./room-presence";
 import { applyRemoteRuler } from "./ruler-gesture";
 import type { VTTSpellTemplate } from "./template-math";
 import {
@@ -212,6 +213,8 @@ export interface RoomInboundContext {
 	};
 	readScreen: () => { width: number; height: number };
 	refreshTokens?: () => void;
+	/** O remetente conduz esta peça? Sem a regra, o arrasto é aceito. */
+	mayDrag?: (senderUserId: string, tokenId: string) => boolean;
 	observeWalks?: (moves: readonly DragMove[], author: string) => void;
 	replayTemplates?: () => void;
 	pointOnScreen?: (point: { x: number; y: number }) => boolean | undefined;
@@ -295,6 +298,23 @@ export function handlePresenceLeave(
 
 type Envelope<T = unknown> = { payload: T };
 
+/** Só os movimentos de peças que o remetente do canal conduz. */
+function allowedMoves(
+	ctx: RoomInboundContext,
+	envelope: Envelope,
+	moves: DragMove[],
+): DragMove[] {
+	const { mayDrag } = ctx;
+	if (!mayDrag) return moves;
+	const sender = payloadUserId(envelope.payload);
+	const allowed = controllableMoves(
+		moves,
+		(tokenId) => typeof sender === "string" && mayDrag(sender, tokenId),
+	);
+	if (allowed.length < moves.length) ctx.recordDiscard?.("drag-not-allowed");
+	return allowed;
+}
+
 export const roomBroadcastHandlers: {
 	[E in RoomBroadcastEvent]: (
 		ctx: RoomInboundContext,
@@ -307,12 +327,19 @@ export const roomBroadcastHandlers: {
 			envelope as Envelope<{ tokenId?: string; x?: number; y?: number }>
 		).payload;
 		if (data?.tokenId && data.x !== undefined && data.y !== undefined) {
-			ctx.actions.setTokenTargetPosition(data.tokenId, data.x, data.y);
+			const move = { tokenId: data.tokenId, x: data.x, y: data.y };
+			if (allowedMoves(ctx, envelope, [move]).length === 0) return;
+			ctx.actions.setTokenTargetPosition(move.tokenId, move.x, move.y);
+			ctx.observeWalks?.([move], "");
 		}
 	},
 	token_drag_batch(ctx, envelope) {
 		if (stale(ctx)) return;
-		const moves = readDragBatch((envelope as Envelope).payload);
+		const moves = allowedMoves(
+			ctx,
+			envelope,
+			readDragBatch((envelope as Envelope).payload),
+		);
 		if (moves.length > 0) {
 			ctx.vtt().setTokenTargetPositions(moves);
 			const author = (envelope.payload as { userId?: unknown }).userId;
@@ -525,16 +552,21 @@ export function attachRoomHandlers(
 	ctx: RoomInboundContext,
 	topic: string = (channel as unknown as { topic?: string }).topic ?? "",
 ): RealtimeChannel {
+	const roster = createPresenceRoster();
 	channel
 		.on("presence", { event: "sync" }, () =>
-			handlePresenceSync(ctx, channel.presenceState(), topic),
+			handlePresenceSync(ctx, roster.sync(channel.presenceState()), topic),
 		)
-		.on("presence", { event: "leave" }, (payload) =>
+		.on("presence", { event: "join" }, (payload) =>
+			roster.join(payload.newPresences),
+		)
+		.on("presence", { event: "leave" }, (payload) => {
+			roster.leave(payload.leftPresences);
 			handlePresenceLeave(
 				ctx,
 				payload as unknown as { leftPresences: Array<{ userId?: string }> },
-			),
-		);
+			);
+		});
 	for (const event of ROOM_BROADCAST_EVENTS) {
 		channel.on("broadcast", { event }, (envelope) => {
 			const body = envelope as unknown as Envelope;
