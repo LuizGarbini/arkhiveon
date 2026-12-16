@@ -25,6 +25,7 @@ import { VTTAiChat } from "@/components/vtt/vtt-ai-chat";
 import { VTTArrivalNotice } from "@/components/vtt/vtt-arrival-notice";
 import { VTTCanvas } from "@/components/vtt/vtt-canvas";
 import { VTTCombatSync } from "@/components/vtt/vtt-combat-panel";
+import { VTTEmptyTable, VTTNotMember } from "@/components/vtt/vtt-empty-table";
 import { VTTFeedPanel } from "@/components/vtt/vtt-feed-panel";
 import { VTTFogControls } from "@/components/vtt/vtt-fog-controls";
 import { VTTGMTableBar } from "@/components/vtt/vtt-gm-table-bar";
@@ -73,6 +74,7 @@ import { useAuth } from "@/lib/auth";
 import type { Database, Json } from "@/lib/database.types";
 import { useRPGStore } from "@/lib/store";
 import { getSupabase } from "@/lib/supabase";
+import { useTeamRevision } from "@/lib/team-revision";
 import { playPingAudio } from "@/lib/vtt/audio";
 import {
 	CAMERA_PULL_MS,
@@ -249,6 +251,12 @@ function VTTPage() {
 	const campaign = useRPGStore((s) =>
 		s.campaigns.find((c) => c.id === campaignId),
 	);
+	const leftCampaign = useRPGStore(
+		(s) =>
+			s.hasLoadedCampaigns === true &&
+			s.campaignLoadStatus === "ready" &&
+			!s.campaigns.some((c) => c.id === campaignId),
+	);
 	const owner = !!user?.id && campaign?.ownerId === user.id;
 	const editor = !!user?.id && !owner && campaign?.myRole === "editor";
 	const assignment = useSecondGM(owner || editor ? campaignId : null);
@@ -268,6 +276,7 @@ function VTTPage() {
 		}
 	}
 	const delegated = staffAccess?.role === "delegate";
+	if (user && leftCampaign) return <VTTNotMember />;
 	// Desmontar também fecha painéis e cancela leituras da sessão privilegiada.
 	return (
 		<VTTSession
@@ -1295,9 +1304,12 @@ function VTTSession({
 		);
 	};
 
+	// Quem entra depois precisa de um canal novo: a sala reabre com a equipe atual.
+	const teamRevision = useTeamRevision((s) => s.revisions[campaignId] ?? 0);
 	// 6. Canais privados da sala (0066): setAuth, u:<id>, gm, gmonly.
 	// Efeito externo real: assina o Realtime e carrega os memberships da campanha
 	// (lista de tópicos e papel do remetente). Não é estado derivado.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: teamRevision reabre a sala
 	useEffect(() => {
 		const client = getSupabase();
 		if (!client || !campaignId || !user || !activeSceneId) return;
@@ -1429,6 +1441,7 @@ function VTTSession({
 		setFogPaths,
 		setRemoteTemplate,
 		fetchTokens,
+		teamRevision,
 	]);
 
 	// Update user presence when color changes without tearing down the room channel
@@ -3355,32 +3368,15 @@ function VTTSession({
 					onActivateScene={handleFollowPassage}
 				/>
 			) : !isLoading ? (
-				<div className="absolute inset-0 flex flex-col items-center justify-center text-center p-6 text-muted-foreground">
-					<div className="mb-4 rounded-2xl border border-border/70 bg-card-elevated p-4">
-						<Compass className="h-8 w-8 text-primary" />
-					</div>
-					<h3 className="font-display text-xl font-bold text-foreground">
-						{isGM ? "Nenhuma cena criada ainda" : "Aguardando a cena do mestre"}
-					</h3>
-					<p className="text-xs text-muted-foreground max-w-sm mt-1 mb-5">
-						{isGM
-							? "Crie a primeira cena de combate ou exploração da mesa para carregar o mapa e posicionar os tokens."
-							: "Aguardando o Mestre ativar uma cena para a sessão de hoje..."}
-					</p>
-					{isGM && (
-						<Button
-							type="button"
-							onClick={() => {
-								void handleCreateScene({ name: "Cena Inicial 1" }).catch(
-									(error) => setLoadError(error.message),
-								);
-							}}
-							className="h-11 gap-2 rounded-xl px-5 text-sm font-semibold"
-						>
-							Criar primeira cena
-						</Button>
-					)}
-				</div>
+				<VTTEmptyTable
+					campaignId={campaignId}
+					isGM={isGM}
+					onCreateScene={() => {
+						void handleCreateScene({ name: "Cena Inicial 1" }).catch((error) =>
+							setLoadError(error.message),
+						);
+					}}
+				/>
 			) : (
 				<div className="absolute inset-0 flex items-center justify-center text-muted-foreground">
 					<output className="text-sm">Carregando a mesa…</output>

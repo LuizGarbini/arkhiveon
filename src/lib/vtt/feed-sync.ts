@@ -1,6 +1,7 @@
 import { showToast } from "@/components/ui/toast";
 import type { Json } from "@/lib/database.types";
 import { getSupabase } from "@/lib/supabase";
+import { useTeamRevision } from "@/lib/team-revision";
 import { playDiceAudio } from "./audio";
 import { tryParseDiceFormula } from "./dice";
 import {
@@ -445,10 +446,7 @@ async function loadMembers(campaignId: string, isCurrent: () => boolean) {
 			members.push({
 				userId: row.user_id,
 				role: typeof row.role === "string" ? row.role : "viewer",
-				handle:
-					typeof row.email === "string"
-						? row.email.split("@")[0] || null
-						: null,
+				handle: typeof row.display_name === "string" ? row.display_name : null,
 			});
 		}
 		useRollStore.getState().setMembers(members);
@@ -573,6 +571,10 @@ export function subscribeFeed(campaignId: string): () => void {
 	};
 	const unwatchWhispers = useRollStore.subscribe(listenWhispers);
 	void loadMembers(campaignId, isCurrent);
+	const unwatchTeam = useTeamRevision.subscribe((now, before) => {
+		if (now.revisions[campaignId] !== before.revisions[campaignId])
+			void loadMembers(campaignId, isCurrent);
+	});
 	const poll = window.setInterval(() => {
 		void refreshIfSessionMoved(campaignId, isCurrent);
 	}, POLL_MS);
@@ -581,6 +583,7 @@ export function subscribeFeed(campaignId: string): () => void {
 		catchup.stop();
 		whisperCatchup.stop();
 		unwatchWhispers();
+		unwatchTeam();
 		loadRequest++;
 		window.clearInterval(poll);
 		void client.removeChannel(channel);

@@ -507,11 +507,11 @@ export function VTTSceneBar({
 									render={
 										<a
 											href={`/vtt-v2.html?campanha=${encodeURIComponent(campaignId)}`}
-											aria-label="Testar VTT v2 Beta em nova aba"
+											aria-label="Aventuras e editor de mapas, Beta, em nova aba"
 											target="_blank"
 											rel="noopener noreferrer"
 										>
-											<span>Testar VTT v2</span>
+											<span>Aventuras e editor de mapas</span>
 											<span className="rounded bg-primary/10 px-1 py-0.5 text-xs text-primary">
 												Beta
 											</span>

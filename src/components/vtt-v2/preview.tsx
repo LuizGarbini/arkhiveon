@@ -393,7 +393,12 @@ export function MapStudio() {
 	const [demo, setDemo] = useState(() =>
 		new URLSearchParams(window.location.search).has("demonstracao"),
 	);
-	const [showAdventures, setShowAdventures] = useState(demo);
+	// A mesa vazia manda o mestre direto para a lista de aventuras.
+	const [showAdventures, setShowAdventures] = useState(
+		() =>
+			demo ||
+			new URLSearchParams(window.location.search).get("abrir") === "aventuras",
+	);
 	const [adventureVisits, setAdventureVisits] = useState(0);
 	const playingAdventure = useRef(Boolean(demo));
 	const [pausedAdventures] = useState(() => new Map<string, PausedAdventure>());

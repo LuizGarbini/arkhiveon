@@ -16,6 +16,7 @@ import {
 } from "@/lib/invite-realtime";
 import { useRPGStore } from "@/lib/store";
 import { getSupabase } from "@/lib/supabase";
+import { useTeamRevision } from "@/lib/team-revision";
 
 const adapter = vi.hoisted(() => {
 	const row = {
@@ -33,6 +34,8 @@ const adapter = vi.hoisted(() => {
 		row,
 		current: null as typeof row | null,
 		broadcast: () => {},
+		left: () => {},
+		team: (_message: { payload: unknown }) => {},
 		connection: (_status: string, _error?: Error) => {},
 		removeChannel: vi.fn(),
 		channel: vi.fn(),
@@ -42,8 +45,10 @@ const adapter = vi.hoisted(() => {
 vi.mock("@/lib/supabase", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("@/lib/supabase")>();
 	const channel = {
-		on: (_type: string, _filter: unknown, callback: () => void) => {
-			adapter.broadcast = callback;
+		on: (_type: string, filter: { event: string }, callback: () => void) => {
+			if (filter.event === "left") adapter.left = callback;
+			else if (filter.event === "team") adapter.team = callback;
+			else adapter.broadcast = callback;
 			return channel;
 		},
 		subscribe: (callback: (status: string, error?: Error) => void) => {
@@ -198,4 +203,36 @@ it("preserva a reconexão normal do canal após uma falha temporária", async ()
 		stop();
 	}
 	expect(adapter.removeChannel).toHaveBeenCalledTimes(1);
+});
+
+it("sair de uma campanha recarrega a lista e abre a que sobrou", async () => {
+	const switchCampaign = vi.fn(async () => undefined);
+	const clearActiveCampaignEntities = vi.fn();
+	const before = useRPGStore.getState();
+	useRPGStore.setState({
+		activeCampaignId: "campaign-1",
+		loadInvites: vi.fn(async () => undefined),
+		loadCampaigns: vi.fn(async () => {
+			useRPGStore.setState({ activeCampaignId: "campaign-2" });
+		}),
+		switchCampaign,
+		clearActiveCampaignEntities,
+	});
+	function Listener() {
+		useInviteRealtime("player");
+		return null;
+	}
+	render(
+		<ToastProvider>
+			<Listener />
+		</ToastProvider>,
+	);
+	await act(async () => {});
+	act(() => adapter.team({ payload: { campaign_id: "campaign-1" } }));
+	act(() => adapter.team({ payload: {} }));
+	expect(useTeamRevision.getState().revisions).toEqual({ "campaign-1": 1 });
+	await act(async () => adapter.left());
+	expect(clearActiveCampaignEntities).toHaveBeenCalledOnce();
+	expect(switchCampaign).toHaveBeenCalledWith("campaign-2");
+	useRPGStore.setState(before, true);
 });

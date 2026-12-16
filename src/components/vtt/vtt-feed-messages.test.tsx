@@ -112,7 +112,8 @@ vi.mock("@/lib/supabase", () => {
 				].map(([id, role]) => ({
 					user_id: id,
 					role,
-					email: `${id}@example.invalid`,
+					email: null,
+					display_name: id,
 				})),
 				error: null,
 			};
