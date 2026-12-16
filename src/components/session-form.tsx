@@ -133,7 +133,7 @@ function SessionFormDialog({
 		reset,
 		control,
 		setValue,
-		formState: { isSubmitting },
+		formState: { isSubmitting, dirtyFields },
 	} = useForm<SessionFormValues>({
 		defaultValues: { ...sessionDefaults, ...(session ?? {}) },
 	});
@@ -167,8 +167,12 @@ function SessionFormDialog({
 		setSaveError(null);
 		let createdId: string | null = null;
 		try {
-			if (session) await updateSession(session.id, data);
-			else createdId = (await addSession(data)).id;
+			if (session) {
+				// Só vai a nota que foi editada aqui: a janela pode ter aberto antes de
+				// ela chegar, ou outro mestre pode tê-la mudado enquanto isso.
+				const { dmNotes, ...rest } = data;
+				await updateSession(session.id, dirtyFields.dmNotes ? data : rest);
+			} else createdId = (await addSession(data)).id;
 		} catch (error) {
 			// A janela fica aberta: o texto só sai da tela depois de salvo.
 			setSaveError((error as Error).message);
