@@ -9,9 +9,9 @@ export type ImportedExtras = {
 const list = (value: unknown) => (Array.isArray(value) ? value : []);
 
 /**
- * Missões e espólios do grupo não têm tabela: o app guarda os dois só na
- * memória. Os que vieram num arquivo ficam no registro da importação, que só o
- * mestre lê, e voltam à tela quando a campanha abre.
+ * Só para servidores sem a tabela de missões e saques. Neles, o que veio num
+ * arquivo fica no registro da importação, que só o mestre lê, e volta à tela
+ * quando a campanha abre. Com a tabela, o próprio servidor faz a passagem.
  */
 export async function loadImportedExtras(
 	campaignId: string,

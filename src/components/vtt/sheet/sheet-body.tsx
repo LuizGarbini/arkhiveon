@@ -7,6 +7,7 @@ import {
 	useState,
 } from "react";
 import { EquipmentDialog } from "@/components/character-sheet/equipment/equipment-dialog";
+import { LevelReviewNotice } from "@/components/level-review-notice";
 import { Button } from "@/components/ui/button";
 import { type EffectiveStats, speedUnitOf } from "@/core/rules";
 import type { Character, Item } from "@/lib/store/types";
@@ -177,15 +178,18 @@ export function SheetBody({
 		if (active === "equipamento")
 			return <EquipmentTab stats={stats} onOpenEquipment={openEquipment} />;
 		return (
-			<SummaryTab
-				character={character}
-				config={config}
-				stats={stats}
-				sceneUnit={sceneUnit}
-				showPassive={showPassive}
-				rolls={rolls}
-				resources={resources}
-			/>
+			<>
+				<LevelReviewNotice character={character} className="mb-3" />
+				<SummaryTab
+					character={character}
+					config={config}
+					stats={stats}
+					sceneUnit={sceneUnit}
+					showPassive={showPassive}
+					rolls={rolls}
+					resources={resources}
+				/>
+			</>
 		);
 	})();
 

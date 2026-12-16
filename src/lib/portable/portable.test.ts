@@ -4,6 +4,7 @@ import {
 	type CampaignManifest,
 	CONTENT_PATH,
 	MANIFEST_PATH,
+	type PortableRow,
 	sha256Hex,
 } from "./format";
 import { importCampaign, listImports, undoImport } from "./import";
@@ -19,6 +20,7 @@ import {
 	openPack,
 	PLAYER,
 	PLAYER_EMAIL,
+	QUEST,
 	seedRows,
 	uid,
 	webp,
@@ -130,6 +132,29 @@ describe("exportação", () => {
 		expect(reasons).toContain(
 			"Vínculos com registros que não estão nesta campanha",
 		);
+	});
+
+	it("usa as missões e os saques do servidor quando ele os guarda", async () => {
+		const rows = seedRows();
+		rows.campaign_quests = [1, 2].map((n) => ({
+			id: uid(900 + n),
+			campaign_id: CAMPAIGN_ID,
+			data: { ...QUEST, id: uid(900 + n), title: `Missão ${n}` },
+		}));
+		rows.campaign_loot = [];
+		const [session] = rows.sessions ?? [];
+		Object.assign(session.data as PortableRow, { feedSessionId: uid(990) });
+		const { file, manifest } = await exportFrom(
+			fakeBackend(rows).client,
+			imageStore(),
+		);
+		// O saque apagado no servidor não volta pela memória desta aba.
+		expect(manifest.counts).toMatchObject({ quests: 2 });
+		expect(manifest.counts.loot ?? 0).toBe(0);
+		const text = JSON.stringify((await unpack(file)).content);
+		expect(text).toContain("Missão 2");
+		expect(text).not.toContain(uid(902));
+		expect(text).not.toContain("feedSessionId");
 	});
 
 	it("repete as mesmas marcas a cada exportação", async () => {

@@ -56,7 +56,7 @@ export function CharacterExportDialog({
 			window.alert(
 				error instanceof Error
 					? error.message
-					: "Nao foi possivel exportar a ficha em PDF.",
+					: "Não foi possível exportar a ficha em PDF.",
 			);
 		} finally {
 			setIsExporting(false);
@@ -113,7 +113,7 @@ export function CharacterExportDialog({
 							<span className="mt-1 block text-muted-foreground">
 								{hasImage
 									? "A imagem aparece no cabecalho da ficha."
-									: "Este personagem ainda nao tem imagem cadastrada."}
+									: "Este personagem ainda não tem imagem cadastrada."}
 							</span>
 						</span>
 					</label>

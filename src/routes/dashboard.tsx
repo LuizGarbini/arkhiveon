@@ -19,6 +19,7 @@ import {
 	isCampaignLoadPending,
 	needsAppOnboarding,
 } from "@/lib/campaign-bootstrap";
+import { latestSession } from "@/lib/sessions";
 import { useActiveCampaignRole, useRPGStore } from "@/lib/store";
 import { useVisibleWorldEntities } from "@/lib/worldbuilding/hooks";
 
@@ -88,15 +89,7 @@ function Dashboard() {
 	const isLoadingActivity = useRPGStore((s) => s.isLoadingActivity);
 	const retryActivity = useRPGStore((s) => s.retryActivity);
 
-	const lastSession = useMemo(
-		() =>
-			sessions.reduce<(typeof sessions)[number] | undefined>(
-				(latest, session) =>
-					!latest || session.createdAt > latest.createdAt ? session : latest,
-				undefined,
-			),
-		[sessions],
-	);
+	const lastSession = useMemo(() => latestSession(sessions), [sessions]);
 
 	// Campanhas ainda chegando: o próprio painel em skeleton (sem tela de
 	// texto "Carregando grimório..."); só decide onboarding com dado real.

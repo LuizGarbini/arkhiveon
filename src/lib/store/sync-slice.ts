@@ -20,6 +20,7 @@ import {
 	locationDefaults,
 	loreDefaults,
 } from "./collection-slice";
+import { mergeGroupRecords, uploadLocalGroupRecords } from "./group-records";
 import { BASE_LOAD_ERROR_MESSAGE, remoteErrorMessage } from "./helpers";
 import { npcDefaults } from "./npc-slice";
 import { sessionDefaults } from "./session-slice";
@@ -164,7 +165,10 @@ const ENTITY_KIND_LABELS: Record<string, string> = {
 	locations: "Local",
 	lores: "Lore",
 	image_assets: "Imagem",
+	campaign_quests: "Missão",
+	campaign_loot: "Tesouro",
 };
+const FEMININE_LABELS = new Set(["Sessão", "Imagem", "Missão"]);
 
 function extractEntityName(row: SupabasePayloadRow | null): string {
 	if (!row) return "Registro";
@@ -195,24 +199,25 @@ function buildEntityNotification(
 	label: string,
 	entityName: string,
 ): Omit<AppNotification, "id" | "createdAt" | "read"> | null {
+	const o = FEMININE_LABELS.has(label) ? "a" : "o";
 	if (eventType === "INSERT") {
 		return {
 			variant: "info",
-			title: `Novo ${label}`,
-			description: `"${entityName}" foi criado na campanha compartilhada.`,
+			title: `${o === "a" ? "Nova" : "Novo"} ${label}`,
+			description: `"${entityName}" foi criad${o} na campanha compartilhada.`,
 		};
 	}
 	if (eventType === "UPDATE") {
 		return {
 			variant: "info",
-			title: `${label} Atualizado`,
+			title: `${label} Atualizad${o}`,
 			description: `"${entityName}" teve alterações salvas.`,
 		};
 	}
 	if (eventType === "DELETE") {
 		return {
 			variant: "error",
-			title: `${label} Removido`,
+			title: `${label} Removid${o}`,
 			description: `Um registro de ${label.toLowerCase()} foi deletado.`,
 		};
 	}
@@ -573,6 +578,7 @@ export const createSyncSlice: StateCreator<RPGState, [], [], SyncSlice> = (
 				customTemplates: ensureArray(
 					remote.customTemplates,
 				) as CustomTemplate[],
+				...mergeGroupRecords(startCampaignId, remote),
 				imageAssets: ensureArray(remote.imageAssets) as ImageAsset[],
 				activityLog: ensureArray(remote.activityLog) as ActivityEntry[],
 				activityLoadError: remote.activityLoadError ?? null,
@@ -597,10 +603,13 @@ export const createSyncSlice: StateCreator<RPGState, [], [], SyncSlice> = (
 				remoteLoadError: null,
 				syncError: null,
 			});
-			const isOwner = get().campaigns.some(
-				({ id, myRole }) => id === startCampaignId && myRole === "owner",
-			);
-			if (isOwner)
+			const role = get().campaigns.find(
+				({ id }) => id === startCampaignId,
+			)?.myRole;
+			if (get().groupRecordsStatus === "ready") {
+				if (role !== "viewer")
+					void uploadLocalGroupRecords(get, set, startCampaignId);
+			} else if (role === "owner")
 				void loadImportedExtras(startCampaignId).then(
 					(extras) => {
 						if (get().activeCampaignId === startCampaignId)
@@ -668,6 +677,8 @@ export const createSyncSlice: StateCreator<RPGState, [], [], SyncSlice> = (
 						locations: "locations",
 						lores: "lores",
 						custom_templates: "customTemplates",
+						campaign_quests: "quests",
+						campaign_loot: "partyLoot",
 						image_assets: "imageAssets",
 						activity_log: "activityLog",
 						factions: "factions",
@@ -773,7 +784,17 @@ export const createSyncSlice: StateCreator<RPGState, [], [], SyncSlice> = (
 					const belongsToOwnerCampaigns =
 						rowCampaignId && ownerCampaignIds.includes(rowCampaignId);
 
+					// Com RLS, a remoção chega só com o id: vale se o registro está aqui.
+					const removedFromHere =
+						eventType === "DELETE" &&
+						rowCampaignId === null &&
+						rowWorldId === null &&
+						(get()[storeKey] as Array<{ id: string }>).some(
+							(item) => item.id === oldRow.id,
+						);
+
 					const isRelevant =
+						removedFromHere ||
 						belongsToActiveCampaign ||
 						belongsToActiveWorld ||
 						belongsToActiveWorldNews ||
@@ -1036,6 +1057,9 @@ export const createSyncSlice: StateCreator<RPGState, [], [], SyncSlice> = (
 			locations: [],
 			lores: [],
 			customTemplates: [],
+			quests: [],
+			partyLoot: [],
+			groupRecordsStatus: "loading",
 			imageAssets: [],
 			activityLog: [],
 			factions: [],
@@ -1064,6 +1088,9 @@ export const createSyncSlice: StateCreator<RPGState, [], [], SyncSlice> = (
 			locations: [],
 			lores: [],
 			customTemplates: [],
+			quests: [],
+			partyLoot: [],
+			groupRecordsStatus: "loading",
 			imageAssets: [],
 			activityLog: [],
 			factions: [],

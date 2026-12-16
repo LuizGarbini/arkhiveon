@@ -72,10 +72,10 @@ function LocationDetailPage() {
 				<MapIcon className="h-16 w-16 text-muted-foreground/30" />
 				<div>
 					<h2 className="font-display text-lg font-bold text-foreground">
-						Local nao encontrado
+						Local não encontrado
 					</h2>
 					<p className="mt-1 text-[13px] text-muted-foreground">
-						Esse registro pode ter sido removido ou ainda nao sincronizou.
+						Esse registro pode ter sido removido ou ainda não sincronizou.
 					</p>
 				</div>
 				<Link to="/locations">
@@ -207,7 +207,7 @@ function LocationDetailPage() {
 					<DetailQuickStat
 						Icon={Eye}
 						label="Visitado"
-						value={currentLocation.visited ? "Sim" : "Nao"}
+						value={currentLocation.visited ? "Sim" : "Não"}
 						color={
 							currentLocation.visited ? "text-primary" : "text-muted-foreground"
 						}
@@ -220,7 +220,7 @@ function LocationDetailPage() {
 					/>
 					<DetailQuickStat
 						Icon={Users}
-						label="Populacao"
+						label="População"
 						value={currentLocation.population || "-"}
 						color="text-emerald-300"
 					/>
@@ -243,7 +243,7 @@ function LocationDetailPage() {
 					>
 						<div className="grid gap-3 sm:grid-cols-2">
 							<DetailInfo label="Tipo" value={currentLocation.type} />
-							<DetailInfo label="Regiao" value={currentLocation.region} />
+							<DetailInfo label="Região" value={currentLocation.region} />
 							<DetailInfo
 								label="Local pai"
 								value={currentLocation.parentLocation}
@@ -257,7 +257,7 @@ function LocationDetailPage() {
 					</DetailSection>
 
 					<DetailSection
-						eyebrow="Descricao"
+						eyebrow="Descrição"
 						title="Primeira vista"
 						onEdit={
 							isEditing
@@ -304,7 +304,7 @@ function LocationDetailPage() {
 					</DetailSection>
 
 					<DetailSection
-						eyebrow="Historia"
+						eyebrow="História"
 						title="Passado do local"
 						onEdit={
 							isEditing
@@ -345,10 +345,10 @@ function LocationDetailPage() {
 						</div>
 					</DetailSection>
 
-					<DetailSection eyebrow="Conexoes" title="Vinculos">
+					<DetailSection eyebrow="Conexões" title="Vínculos">
 						<EntityLinkChips
 							links={currentLocation.entityLinks}
-							emptyText="Nenhuma conexao registrada."
+							emptyText="Nenhuma conexão registrada."
 						/>
 					</DetailSection>
 				</aside>

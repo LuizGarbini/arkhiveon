@@ -12,6 +12,7 @@ import {
 } from "@/components/character-sheet/view";
 import { CharacterTransferDialog } from "@/components/character-transfer-dialog";
 import { EntityImageDialog } from "@/components/entity-image-dialog";
+import { LevelReviewNotice } from "@/components/level-review-notice";
 import { SaveSheetLayoutPanel } from "@/components/save-sheet-layout-panel";
 import { SheetModuleEditor } from "@/components/sheet-module-editor";
 import { Button } from "@/components/ui/button";
@@ -239,6 +240,8 @@ function CharacterSheetPage() {
 					updateCharacter(currentCharacter.id, { tableResources })
 				}
 			/>
+
+			<LevelReviewNotice character={currentCharacter} />
 
 			{isEditingLayout ? (
 				<section className="space-y-6 rounded-2xl border border-primary/20 bg-card p-6 shadow-sm">

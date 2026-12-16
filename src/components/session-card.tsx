@@ -70,7 +70,7 @@ export function SessionCard({ session, isLoading }: SessionCardProps) {
 					}
 					onDelete={() => removeSession(session.id)}
 					entityName={session.title || `Sessão #${session.number}`}
-					entityKindLabel="sessao"
+					entityKindLabel="sessão"
 				/>
 			</div>
 

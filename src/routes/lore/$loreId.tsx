@@ -84,10 +84,10 @@ function LoreDetailPage() {
 				<BookOpen className="h-16 w-16 text-muted-foreground/30" />
 				<div>
 					<h2 className="font-display text-lg font-bold text-foreground">
-						Lore nao encontrado
+						Lore não encontrado
 					</h2>
 					<p className="mt-1 text-[13px] text-muted-foreground">
-						Esse registro pode ter sido removido ou ainda nao sincronizou.
+						Esse registro pode ter sido removido ou ainda não sincronizou.
 					</p>
 				</div>
 				<Link to="/lore">
@@ -228,7 +228,7 @@ function LoreDetailPage() {
 					<DetailQuickStat
 						Icon={currentLore.isSecret ? Lock : EyeOff}
 						label="Segredo"
-						value={currentLore.isSecret ? "Sim" : "Nao"}
+						value={currentLore.isSecret ? "Sim" : "Não"}
 						color={
 							currentLore.isSecret ? "text-rose-300" : "text-muted-foreground"
 						}
@@ -287,10 +287,10 @@ function LoreDetailPage() {
 				</main>
 
 				<aside className="grid content-start gap-5">
-					<DetailSection eyebrow="Conexoes" title="Vinculos">
+					<DetailSection eyebrow="Conexões" title="Vínculos">
 						<EntityLinkChips
 							links={currentLore.entityLinks}
-							emptyText="Nenhuma conexao registrada."
+							emptyText="Nenhuma conexão registrada."
 						/>
 					</DetailSection>
 					<DetailSection

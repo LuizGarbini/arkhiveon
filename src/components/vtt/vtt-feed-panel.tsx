@@ -26,8 +26,9 @@ import {
 import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/lib/auth";
-import { useRPGStore } from "@/lib/store";
+import { useActiveCampaignRole, useRPGStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { useCloseSession } from "@/lib/vtt/close-session-store";
 import {
 	changeDiceCount,
 	DICE_COUNT_MAX,
@@ -51,9 +52,8 @@ import {
 	rollHighlight,
 	SECRET_ROLL_TEXT,
 	SESSION_DIALOG_BODY,
-	sessionConfirmLabel,
-	sessionDialogTitle,
-	sessionStartedText,
+	SESSION_DIALOG_TITLE,
+	SESSION_STARTED_TEXT,
 	WHISPER_UNAVAILABLE_TEXT,
 } from "@/lib/vtt/feed-line";
 import {
@@ -390,18 +390,18 @@ function FeedComposer({
 
 function SessionControl({
 	campaignId,
-	sessionNumber,
 	compact,
 }: {
 	campaignId: string;
-	sessionNumber: number | null;
 	compact: boolean;
 }) {
 	const [open, setOpen] = useState(false);
 	const [menuOpen, setMenuOpen] = useState(false);
 	const [starting, setStarting] = useState(false);
 	const [error, setError] = useState<string | null>(null);
-	const next = (sessionNumber ?? 0) + 1;
+	const role = useActiveCampaignRole();
+	// O segundo mestre conduz a mesa, mas a crônica é de quem cuida da campanha.
+	const canRecord = role === "owner" || role === "editor";
 
 	const start = () => {
 		if (starting) return;
@@ -418,40 +418,54 @@ function SessionControl({
 		});
 	};
 
-	const trigger = compact ? (
-		<Popover open={menuOpen} onOpenChange={setMenuOpen}>
-			<PopoverTrigger
-				type="button"
-				aria-label="Ações do feed"
-				className="flex size-[44px] items-center justify-center rounded-lg text-muted-foreground select-none focus-visible:ring-2 focus-visible:ring-primary [@media(hover:hover)]:hover:bg-muted [@media(hover:hover)]:hover:text-foreground"
-			>
-				<MoreHorizontal className="size-4" />
-			</PopoverTrigger>
-			<PopoverContent align="end" className="w-64 gap-2 p-2">
-				<Button
+	const trigger =
+		compact || canRecord ? (
+			<Popover open={menuOpen} onOpenChange={setMenuOpen}>
+				<PopoverTrigger
 					type="button"
-					variant="ghost"
-					className="h-11 min-h-11 w-full justify-start px-3"
-					onClick={() => {
-						setMenuOpen(false);
-						setOpen(true);
-					}}
+					aria-label="Ações do feed"
+					className="flex size-[44px] items-center justify-center rounded-lg text-muted-foreground select-none focus-visible:ring-2 focus-visible:ring-primary [@media(hover:hover)]:hover:bg-muted [@media(hover:hover)]:hover:text-foreground"
 				>
-					Iniciar nova sessão
-				</Button>
-			</PopoverContent>
-		</Popover>
-	) : (
-		<Button
-			type="button"
-			variant="outline"
-			aria-label="Iniciar nova sessão"
-			className="h-11 min-h-11 shrink-0 px-3"
-			onClick={() => setOpen(true)}
-		>
-			Nova sessão
-		</Button>
-	);
+					<MoreHorizontal className="size-4" />
+				</PopoverTrigger>
+				<PopoverContent align="end" className="w-64 gap-2 p-2">
+					{canRecord && (
+						<Button
+							type="button"
+							variant="ghost"
+							className="h-11 min-h-11 w-full justify-start px-3"
+							onClick={() => {
+								setMenuOpen(false);
+								void useCloseSession.getState().open(campaignId);
+							}}
+						>
+							Encerrar a sessão
+						</Button>
+					)}
+					<Button
+						type="button"
+						variant="ghost"
+						className="h-11 min-h-11 w-full justify-start px-3"
+						onClick={() => {
+							setMenuOpen(false);
+							setOpen(true);
+						}}
+					>
+						{canRecord ? "Só limpar o chat" : "Limpar o chat"}
+					</Button>
+				</PopoverContent>
+			</Popover>
+		) : (
+			<Button
+				type="button"
+				variant="outline"
+				aria-label="Limpar o chat da mesa"
+				className="h-11 min-h-11 shrink-0 px-3"
+				onClick={() => setOpen(true)}
+			>
+				Limpar o chat
+			</Button>
+		);
 
 	return (
 		<>
@@ -467,7 +481,7 @@ function SessionControl({
 			>
 				<DialogContent className="max-sm:max-w-[calc(100%-1rem)]">
 					<DialogTitle className="font-display text-lg font-semibold text-foreground">
-						{sessionDialogTitle(next)}
+						{SESSION_DIALOG_TITLE}
 					</DialogTitle>
 					<DialogDescription>{SESSION_DIALOG_BODY}</DialogDescription>
 					{error && (
@@ -497,10 +511,10 @@ function SessionControl({
 							onClick={start}
 						>
 							{starting
-								? "Iniciando…"
+								? "Limpando…"
 								: error
 									? "Tentar de novo"
-									: sessionConfirmLabel(next)}
+									: "Limpar o chat"}
 						</Button>
 					</div>
 				</DialogContent>
@@ -1084,9 +1098,7 @@ function FeedBody({ isGM, userId }: { isGM: boolean; userId: string | null }) {
 							<div className="mb-3 flex items-center gap-3 text-muted-foreground">
 								<span aria-hidden className="h-px flex-1 bg-border" />
 								<div className="text-center leading-tight">
-									<p className="text-[11px]">
-										{sessionStartedText(sessionNumber)}
-									</p>
+									<p className="text-[11px]">{SESSION_STARTED_TEXT}</p>
 									{sessionStartedAt && (
 										<p className="text-[11px] tabular-nums">
 											{formatFeedTime(sessionStartedAt)}
@@ -1237,7 +1249,6 @@ export function VTTFeedPanel({
 	const isMobile = useIsMobile();
 	const { user } = useAuth();
 	const userId = user?.id ?? null;
-	const sessionNumber = useRollStore((state) => state.sessionNumber);
 	const status = useRollStore((state) => state.status);
 
 	const sawRole = useRef(false);
@@ -1268,11 +1279,7 @@ export function VTTFeedPanel({
 				Rolagens e chat
 			</h2>
 			{isGM && status === "ready" && campaignId && (
-				<SessionControl
-					campaignId={campaignId}
-					sessionNumber={sessionNumber}
-					compact={isMobile}
-				/>
+				<SessionControl campaignId={campaignId} compact={isMobile} />
 			)}
 			<button
 				type="button"
@@ -1306,11 +1313,7 @@ export function VTTFeedPanel({
 				>
 					<div className="absolute top-11 right-4 flex items-center gap-1">
 						{isGM && status === "ready" && campaignId && (
-							<SessionControl
-								campaignId={campaignId}
-								sessionNumber={sessionNumber}
-								compact
-							/>
+							<SessionControl campaignId={campaignId} compact />
 						)}
 						<Button
 							type="button"

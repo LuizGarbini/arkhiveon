@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRight, Flag } from "lucide-react";
+import { ArrowUpRight, BookCheck, Flag } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -9,11 +9,22 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
-import { useRPGStore } from "@/lib/store";
+import { latestSession } from "@/lib/sessions";
+import { useActiveCampaignRole, useRPGStore } from "@/lib/store";
+import { useCloseSession } from "@/lib/vtt/close-session-store";
 import { canViewScopedContent } from "@/lib/worldbuilding/visibility";
+import { VTTCloseSession } from "./vtt-close-session";
 import { JournalLetters } from "./vtt-journal-letters";
+import { VTTRecapCard } from "./vtt-recap-card";
 
-function JournalSummary({ campaignId }: { campaignId: string }) {
+function JournalSummary({
+	campaignId,
+	onCloseSession,
+}: {
+	campaignId: string;
+	/** Só para quem conduz a mesa. */
+	onCloseSession?: () => void;
+}) {
 	const sessions = useRPGStore((s) => s.sessions);
 	const quests = useRPGStore((s) => s.quests);
 	const campaigns = useRPGStore((s) => s.campaigns);
@@ -21,9 +32,7 @@ function JournalSummary({ campaignId }: { campaignId: string }) {
 	const campaign = campaigns.find((c) => c.id === campaignId);
 	const latest = useMemo(
 		() =>
-			activeCampaignId === campaignId
-				? [...sessions].sort((a, b) => b.number - a.number)[0]
-				: undefined,
+			activeCampaignId === campaignId ? latestSession(sessions) : undefined,
 		[sessions, activeCampaignId, campaignId],
 	);
 	const activeQuests = useMemo(
@@ -46,7 +55,9 @@ function JournalSummary({ campaignId }: { campaignId: string }) {
 				</h3>
 				<p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">
 					{latest?.summary ||
-						"Registre a sessão na campanha para consultar o resumo durante o jogo."}
+						(onCloseSession
+							? "Encerre a sessão ao fim do jogo: o resumo aparece aqui para todos."
+							: "Quando o mestre encerrar uma sessão, o resumo aparece aqui.")}
 				</p>
 				{latest?.cliffhanger && (
 					<p className="mt-4 border-l-2 border-primary pl-3 text-sm leading-relaxed">
@@ -62,6 +73,18 @@ function JournalSummary({ campaignId }: { campaignId: string }) {
 					Abrir sessões em outra aba
 					<ArrowUpRight className="size-4" />
 				</Link>
+				{onCloseSession && (
+					<Button
+						type="button"
+						size="touch"
+						variant="outline"
+						className="mt-1 w-full"
+						onClick={onCloseSession}
+					>
+						<BookCheck className="size-4" />
+						Encerrar a sessão de hoje
+					</Button>
+				)}
 			</section>
 			<section className="space-y-3">
 				<h3 className="flex items-center gap-2 text-sm font-semibold">
@@ -117,25 +140,38 @@ export function VTTJournal({
 	onOpenChange: (open: boolean) => void;
 	isGM: boolean;
 }) {
-	const [showLetters, setShowLetters] = useState(false);
-	const letters = !isGM || showLetters;
+	const [letters, setShowLetters] = useState(false);
+	const role = useActiveCampaignRole();
+	const canClose = isGM && (role === "owner" || role === "editor");
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent
-				closeButtonSize="icon-touch"
-				className="vtt-dialog max-h-[90dvh] grid-cols-[minmax(0,1fr)] gap-4 overflow-y-auto overscroll-contain p-4 sm:max-w-lg sm:p-6"
-			>
-				<DialogHeader className="pr-10">
-					<DialogTitle className="font-display text-xl leading-tight">
-						Diário da campanha
-					</DialogTitle>
-					<DialogDescription>
-						{letters
-							? "Releia as cartas da mesa mesmo depois de mudar de cena."
-							: "Retome a história sem perder o lugar na mesa."}
-					</DialogDescription>
-				</DialogHeader>
-				{isGM && (
+		<>
+			{!open && (
+				<VTTRecapCard
+					key={campaignId}
+					campaignId={campaignId}
+					isGM={isGM}
+					onOpenJournal={() => {
+						setShowLetters(false);
+						onOpenChange(true);
+					}}
+				/>
+			)}
+			{canClose && <VTTCloseSession campaignId={campaignId} />}
+			<Dialog open={open} onOpenChange={onOpenChange}>
+				<DialogContent
+					closeButtonSize="icon-touch"
+					className="vtt-dialog max-h-[90dvh] grid-cols-[minmax(0,1fr)] gap-4 overflow-y-auto overscroll-contain p-4 sm:max-w-lg sm:p-6"
+				>
+					<DialogHeader className="pr-10">
+						<DialogTitle className="font-display text-xl leading-tight">
+							Diário da campanha
+						</DialogTitle>
+						<DialogDescription>
+							{letters
+								? "Releia as cartas da mesa mesmo depois de mudar de cena."
+								: "Retome a história sem perder o lugar na mesa."}
+						</DialogDescription>
+					</DialogHeader>
 					<fieldset className="grid min-w-0 grid-cols-2 gap-1 rounded-xl border border-border/70 bg-card p-1">
 						<legend className="sr-only">Seção do Diário</legend>
 						<Button
@@ -157,14 +193,24 @@ export function VTTJournal({
 							Cartas
 						</Button>
 					</fieldset>
-				)}
-				{open &&
-					(letters ? (
-						<JournalLetters key={campaignId} campaignId={campaignId} />
-					) : (
-						<JournalSummary campaignId={campaignId} />
-					))}
-			</DialogContent>
-		</Dialog>
+					{open &&
+						(letters ? (
+							<JournalLetters key={campaignId} campaignId={campaignId} />
+						) : (
+							<JournalSummary
+								campaignId={campaignId}
+								onCloseSession={
+									canClose
+										? () => {
+												onOpenChange(false);
+												void useCloseSession.getState().open(campaignId);
+											}
+										: undefined
+								}
+							/>
+						))}
+				</DialogContent>
+			</Dialog>
+		</>
 	);
 }

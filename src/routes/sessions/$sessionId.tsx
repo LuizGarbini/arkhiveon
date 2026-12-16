@@ -22,6 +22,7 @@ import {
 	SessionEditButton,
 	useCanEditSessions,
 } from "@/components/session-form";
+import { SessionTableChat } from "@/components/session-table-chat";
 import { Button } from "@/components/ui/button";
 import { useRPGStore } from "@/lib/store";
 
@@ -101,7 +102,7 @@ function SessionDetailPage() {
 					<div className="min-w-0">
 						<Link
 							to="/sessions"
-							className="inline-flex items-center gap-1.5 text-[12px] font-bold text-muted-foreground transition-colors hover:text-primary"
+							className="inline-flex min-h-11 items-center gap-1.5 text-[12px] font-bold text-muted-foreground transition-colors hover:text-primary"
 						>
 							<ArrowLeft className="h-3.5 w-3.5" />
 							Voltar para sessões
@@ -158,7 +159,7 @@ function SessionDetailPage() {
 					/>
 					<DetailQuickStat
 						Icon={Sparkles}
-						label="Data in-game"
+						label="Data no jogo"
 						value={currentSession.inGameDate || "-"}
 						color="text-violet-300"
 					/>
@@ -240,12 +241,12 @@ function SessionDetailPage() {
 					>
 						<div className="grid gap-3">
 							<DetailText
-								title="Eventos chave"
+								title="Eventos-chave"
 								value={currentSession.keyEvents}
 							/>
 							<DetailText title="Combates" value={currentSession.combatLog} />
 							<DetailText
-								title="Cliffhanger"
+								title="Gancho final"
 								value={currentSession.cliffhanger}
 							/>
 						</div>
@@ -253,7 +254,7 @@ function SessionDetailPage() {
 
 					<DetailSection
 						eyebrow="Recompensas"
-						title="Loot & XP"
+						title="Tesouro e XP"
 						onEdit={
 							isEditing
 								? () => {
@@ -264,7 +265,7 @@ function SessionDetailPage() {
 						}
 					>
 						<div className="grid gap-3">
-							<DetailText title="Loot" value={currentSession.loot} />
+							<DetailText title="Tesouro" value={currentSession.loot} />
 							<DetailInfo
 								label="XP concedido"
 								value={currentSession.xpAwarded}
@@ -274,6 +275,12 @@ function SessionDetailPage() {
 				</main>
 
 				<aside className="grid content-start gap-5">
+					{isStaff && currentSession.feedSessionId && (
+						<SessionTableChat
+							key={currentSession.feedSessionId}
+							feedSessionId={currentSession.feedSessionId}
+						/>
+					)}
 					<DetailSection eyebrow="Conexões" title="Vínculos">
 						<EntityLinkChips
 							links={currentSession.entityLinks}

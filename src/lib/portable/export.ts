@@ -74,6 +74,8 @@ const PRIVATE_KEYS = new Set([
 	"controlledBy",
 	"controlled_by",
 	"sharedWith",
+	// A conversa da mesa não vai no arquivo.
+	"feedSessionId",
 	"visibleUserIds",
 	"visible_user_ids",
 	"actorName",
@@ -147,7 +149,11 @@ const ORDER: Partial<Record<PortableTable | "session_dm_notes", string>> = {
 /** Lê tudo, página por página: o servidor corta cada resposta em mil linhas. */
 async function readRows(
 	client: Client,
-	table: PortableTable | "session_dm_notes",
+	table:
+		| PortableTable
+		| "session_dm_notes"
+		| "campaign_quests"
+		| "campaign_loot",
 	column: "world_id" | "campaign_id" | "scene_id" | "session_id",
 	values: readonly string[],
 	signal?: AbortSignal,
@@ -161,7 +167,7 @@ async function readRows(
 				.from(table as "npcs")
 				.select("*")
 				.in(column as "world_id", some)
-				.order((ORDER[table] ?? "id") as "id")
+				.order((ORDER[table as PortableTable] ?? "id") as "id")
 				.range(from, from + PAGE - 1);
 			if (error) throw error;
 			rows.push(...(data as unknown as PortableRow[]));
@@ -403,11 +409,28 @@ export async function exportCampaign({
 		if (!isMissingRelation(error)) throw error;
 	}
 
-	// Missões e espólios ainda vivem só neste aparelho ou na importação anterior.
+	// Servidor sem as tabelas: missões e espólios vivem neste aparelho ou na
+	// importação anterior.
 	const extras = (imported.data?.extras ?? {}) as Partial<
 		Record<"quests" | "loot", PortableRow[]>
 	>;
-	const merge = (live: readonly object[], stored: unknown) => {
+	const readGroup = async (
+		name: "campaign_quests" | "campaign_loot",
+		live: readonly object[],
+		stored: unknown,
+	): Promise<PortableRow[]> => {
+		try {
+			const rows = await readRows(
+				client,
+				name,
+				"campaign_id",
+				[campaignId],
+				signal,
+			);
+			return rows.map(({ id, data }) => ({ ...(data as PortableRow), id }));
+		} catch (error) {
+			if (!isMissingRelation(error)) throw error;
+		}
 		const rows = live as readonly PortableRow[];
 		const ids = new Set(rows.map(({ id }) => id));
 		return [
@@ -415,11 +438,14 @@ export async function exportCampaign({
 			...(asArray(stored) as PortableRow[]).filter(({ id }) => !ids.has(id)),
 		];
 	};
-	const questRows = merge(
-		quests.filter(({ campaignIds }) => campaignIds.includes(campaignId)),
-		extras.quests,
-	);
-	const lootRows = merge(loot, extras.loot);
+	const [questRows, lootRows] = await Promise.all([
+		readGroup(
+			"campaign_quests",
+			quests.filter(({ campaignIds }) => campaignIds.includes(campaignId)),
+			extras.quests,
+		),
+		readGroup("campaign_loot", loot, extras.loot),
+	]);
 
 	// Marcas: id do banco → marca local estável, sem caminho de volta.
 	const everything = JSON.stringify([[...raw.values()], questRows, lootRows]);

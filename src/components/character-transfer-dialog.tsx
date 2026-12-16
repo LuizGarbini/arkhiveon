@@ -110,7 +110,7 @@ export function CharacterTransferDialog({
 						</p>
 						<p className="mt-2">
 							Dados basicos, atributos, combate, magia, inventario, notas,
-							layout da ficha e imagem do personagem. Vinculos familiares e
+							layout da ficha e imagem do personagem. Vínculos familiares e
 							links com entidades da campanha atual ficam de fora para evitar
 							referencias quebradas.
 						</p>
@@ -129,7 +129,7 @@ export function CharacterTransferDialog({
 					)}
 					{transferStatus === "error" && (
 						<div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-[13px] text-rose-200">
-							Nao foi possivel transferir agora. Verifique a sincronizacao e
+							Não foi possível transferir agora. Verifique a sincronização e
 							tente novamente.
 						</div>
 					)}
