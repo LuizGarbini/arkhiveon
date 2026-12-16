@@ -57,11 +57,13 @@ import {
 	advanceEncounter,
 	canTakeSecondWind,
 	createEncounter,
+	damageEncounterActor,
 	ENCOUNTER_ACTIONS,
 	encounterAimMarkers,
 	encounterAttackApproach,
 	encounterDoorApproach,
 	encounterWalkRange,
+	HERO_MAX_HP,
 	moveEncounterActor,
 	previewEncounterAction,
 	resolveEncounterAction,
@@ -155,6 +157,7 @@ export type StudioTableSnapshot = {
 	rolls: Roll[];
 	view: "plan" | "three";
 	groupView: boolean;
+	heroHp: number;
 };
 
 const NO_FOG_PATHS: readonly never[] = [];
@@ -247,6 +250,8 @@ export default function StudioTable({
 		resume?.progress.encounterStart ?? null,
 	);
 	const [encounterRun, setEncounterRun] = useState(0);
+	// PV da Batedora fora de combate. Um encontro começa com o que ela tiver.
+	const [heroHp, setHeroHp] = useState(resume?.heroHp ?? HERO_MAX_HP);
 	const [groupView, setGroupView] = useState(resume?.groupView ?? false);
 	const [explored, setExplored] = useState<{
 		sight: unknown;
@@ -352,6 +357,7 @@ export default function StudioTable({
 				: rolls,
 			view,
 			groupView,
+			heroHp,
 		}),
 	}));
 	const range = useMemo(
@@ -467,9 +473,9 @@ export default function StudioTable({
 	const areaTargetIds = useMemo(
 		() =>
 			action === "flare" && preview?.valid
-				? new Set(preview.affected)
+				? new Set(preview.affected.filter((id) => !unseen.has(id)))
 				: undefined,
-		[action, preview],
+		[action, preview, unseen],
 	);
 	const visibleEncounter =
 		animation?.before && animation.result.id > revealedRoll
@@ -506,9 +512,11 @@ export default function StudioTable({
 			};
 	}
 	const boardFocus = cameraFocus();
-	const defeated = visibleEncounter?.actors
-		.filter(({ hp }) => hp === 0)
-		.map(({ id }) => id);
+	const defeated = visibleEncounter
+		? visibleEncounter.actors.filter(({ hp }) => hp === 0).map(({ id }) => id)
+		: heroHp === 0
+			? ["scout"]
+			: undefined;
 	const enemyIds = useMemo(
 		() =>
 			visibleEncounter
@@ -578,7 +586,21 @@ export default function StudioTable({
 		[scene, unseen],
 	);
 	const sceneWithVitals = useMemo(() => {
-		if (!visibleEncounter) return seenScene;
+		if (!visibleEncounter) {
+			// Fora de combate, os PV só aparecem quando há o que perder ou curar.
+			if (
+				heroHp === HERO_MAX_HP &&
+				!discoveries.some(({ trapDamage }) => trapDamage)
+			)
+				return seenScene;
+			const vitals = { current: heroHp, max: HERO_MAX_HP, temporary: 0 };
+			return {
+				...seenScene,
+				tokens: seenScene.tokens.map((token) =>
+					token.id === "scout" ? { ...token, vitals } : token,
+				),
+			};
+		}
 		return {
 			...seenScene,
 			tokens: seenScene.tokens.map((token) => {
@@ -587,11 +609,12 @@ export default function StudioTable({
 					? {
 							...token,
 							vitals: { current: actor.hp, max: actor.maxHp, temporary: 0 },
+							conditions: actor.conditions?.map(({ id }) => id),
 						}
 					: token;
 			}),
 		};
-	}, [seenScene, visibleEncounter]);
+	}, [seenScene, visibleEncounter, heroHp, discoveries]);
 
 	function chooseAction(next: StudioCombatAction | null) {
 		setImpact(null);
@@ -653,8 +676,9 @@ export default function StudioTable({
 				? createEncounter(
 						{ hero: "scout", enemies: prepared.map(({ id }) => id) },
 						new Map(prepared.map((enemy) => [enemy.id, enemy])),
+						heroHp,
 					)
-				: createEncounter(),
+				: createEncounter(undefined, undefined, heroHp),
 		);
 		setSelected("scout");
 		chooseAction(null);
@@ -664,6 +688,10 @@ export default function StudioTable({
 	function startEncounter() {
 		if (!scene.tokens.some(({ id }) => id === "scout")) {
 			setNotice("Traga a Batedora para esta cena antes de começar.");
+			return;
+		}
+		if (heroHp === 0) {
+			setNotice("A Batedora caiu. Descanse antes de começar o encontro.");
 			return;
 		}
 		const prepared = scene.preparedEnemies ?? [];
@@ -720,6 +748,8 @@ export default function StudioTable({
 			...current,
 			tokens: current.tokens.filter(({ id }) => !gone.has(id)),
 		}));
+		const hero = encounter?.actors.find(({ id }) => id === "scout");
+		if (hero) setHeroHp(Math.max(1, hero.hp));
 		setEncounter(null);
 		setSelected("scout");
 		chooseAction(null);
@@ -1096,6 +1126,14 @@ export default function StudioTable({
 		setNotice(
 			next.outcome === "missed" && !trap ? "A busca não revelou a pista." : "",
 		);
+		if (!trap || !entry?.trapDamage) return;
+		const { trapDamage } = entry;
+		if (encounter)
+			setEncounter(
+				(current) =>
+					current && damageEncounterActor(current, "scout", trapDamage),
+			);
+		else setHeroHp((current) => Math.max(0, current - trapDamage));
 	}
 
 	function inspectDiscovery(entry: (typeof discoveries)[number]) {
@@ -1125,7 +1163,10 @@ export default function StudioTable({
 		});
 	}
 
-	function presentImpact(result: StudioCombatResult | null) {
+	function presentImpact(
+		result: StudioCombatResult | null,
+		hidden: ReadonlySet<string> = unseen,
+	) {
 		chooseAction(null);
 		if (!result) return;
 		const strike = result.action !== "flare" ? result.damage[0] : undefined;
@@ -1134,7 +1175,7 @@ export default function StudioTable({
 			radius: result.radius,
 			footprint: result.footprint,
 			effect: result.action === "flare" ? areaEffect : undefined,
-			tokenIds: result.targetIds,
+			tokenIds: result.targetIds.filter((id) => !hidden.has(id)),
 			kind: result.action,
 			key: ++impactId.current,
 			...(strike && {
@@ -1154,19 +1195,28 @@ export default function StudioTable({
 		const [first, ...rest] = result.rolls;
 		if (!first) return revealImpact(impact);
 		const name = (id: string) =>
-			scene.tokens.find((token) => token.id === id)?.name ?? "Combate";
+			hidden.has(id)
+				? "Inimigo oculto"
+				: (scene.tokens.find((token) => token.id === id)?.name ?? "Combate");
 		const label = `${name(result.actorId)} · ${ENCOUNTER_ACTIONS[result.action].label}`;
 		// As resistências e o dano acompanham a revelação do lançamento principal.
 		showRoll(first, {
 			impact,
 			label,
-			additional: rest.map((entry, index) => ({
-				...entry,
-				label:
-					result.action === "flare"
-						? `${name(result.targetIds[index])} · Resistência CD ${ENCOUNTER_ACTIONS.flare.saveDC}`
-						: `${name(result.actorId)} · Dano`,
-			})),
+			// A resistência de quem está fora de vista não entra no histórico.
+			additional: rest.flatMap((entry, index) => {
+				if (result.action !== "flare")
+					return [{ ...entry, label: `${name(result.actorId)} · Dano` }];
+				const id = result.targetIds[index];
+				return hidden.has(id)
+					? []
+					: [
+							{
+								...entry,
+								label: `${name(id)} · Resistência CD ${ENCOUNTER_ACTIONS.flare.saveDC}`,
+							},
+						];
+			}),
 		});
 	}
 
@@ -1179,8 +1229,18 @@ export default function StudioTable({
 			action,
 			target.point,
 			target.tokenId,
+			rollStudioDice,
+			areaEffect,
 		);
-		setEncounter(resolved.state);
+		const { lastAction } = resolved.state;
+		setEncounter(
+			resolved.result && lastAction
+				? {
+						...resolved.state,
+						lastAction: { ...lastAction, concealed: unseen },
+					}
+				: resolved.state,
+		);
 		setNotice(resolved.reason ?? "");
 		if (resolved.result) presentImpact(resolved.result);
 	}
@@ -1198,6 +1258,11 @@ export default function StudioTable({
 		});
 	}
 
+	function rest() {
+		setHeroHp(HERO_MAX_HP);
+		setNotice("A Batedora descansou e recuperou todos os PV.");
+	}
+
 	function nextCombatTurn() {
 		if (animation || !encounter) return;
 		const current = encounter.actors.find(({ id }) => id === encounter.turnId);
@@ -1210,7 +1275,13 @@ export default function StudioTable({
 					turn.movement.point,
 					turn.movement.path,
 				);
-			presentImpact(turn.result);
+			// Quem sai das sombras para atacar é visto no golpe.
+			const arrivedAt = turn.movement?.point;
+			const hidden =
+				arrivedAt && sight && pointInPolygon(arrivedAt, sight.polygon)
+					? new Set([...unseen].filter((id) => id !== current.id))
+					: unseen;
+			presentImpact(turn.result, hidden);
 			setNotice(
 				turn.reason && unseen.has(current.id)
 					? "Um inimigo fora de vista encerrou o turno."
@@ -1829,6 +1900,7 @@ export default function StudioTable({
 								type="button"
 								size="touch"
 								className="w-full"
+								disabled={heroHp === 0}
 								onClick={startEncounter}
 							>
 								{scene.preparedEnemies?.length
@@ -1836,6 +1908,26 @@ export default function StudioTable({
 									: "Iniciar encontro"}
 							</Button>
 						))}
+					{!visibleEncounter && mode === "play" && heroHp < HERO_MAX_HP && (
+						<section
+							aria-label="Estado da Batedora"
+							className="flex items-center justify-between gap-3"
+						>
+							<p className="text-sm tabular-nums" aria-live="polite">
+								{heroHp === 0 ? "A Batedora caiu" : "Batedora"} · {heroHp}/
+								{HERO_MAX_HP} PV
+							</p>
+							<Button
+								type="button"
+								size="touch"
+								variant="secondary"
+								disabled={Boolean(animation)}
+								onClick={rest}
+							>
+								Descansar
+							</Button>
+						</section>
+					)}
 					{passages && passages.length > 0 && (
 						<section aria-label="Passagens" className="space-y-2">
 							<h3 className="text-sm font-semibold text-foreground">

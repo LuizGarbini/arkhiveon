@@ -7,6 +7,7 @@ import {
 	advanceEncounter,
 	canTakeSecondWind,
 	createEncounter,
+	damageEncounterActor,
 	encounterAimMarkers,
 	encounterAttackApproach,
 	encounterWalkRange,
@@ -623,4 +624,83 @@ it("retomar fôlego cura uma vez por encontro, sem passar do máximo nem gastar 
 	const again = { ...healed, actors: hurt.actors };
 	expect(takeSecondWind(again, 13)).toBe(again);
 	expect(canTakeSecondWind(advanceEncounter(hurt))).toBe(false);
+});
+
+describe("condições do encontro", () => {
+	const burst = (effect: "fire" | "frost" | "lightning" | "arcane", face = 2) =>
+		resolveEncounterAction(
+			createEncounter({ hero: "scout", enemies: ["warden"] }),
+			{
+				...board(),
+				tokens: board().tokens.map((token) =>
+					token.id === "warden"
+						? { ...token, point: { x: 400, y: 200 } }
+						: token,
+				),
+			},
+			"flare",
+			{ x: 400, y: 200 },
+			undefined,
+			dice(face),
+			effect,
+		);
+
+	it("cada elemento deixa a própria marca em quem falha na resistência", () => {
+		expect(burst("fire").state.actors[1].conditions?.[0].id).toBe("chamas");
+		expect(burst("frost").state.actors[1].conditions?.[0].id).toBe("caido");
+		expect(burst("lightning").state.actors[1].conditions?.[0].id).toBe(
+			"atordoado",
+		);
+		expect(burst("arcane").state.actors[1].conditions).toBeUndefined();
+		expect(burst("fire").state.actors[0].conditions).toBeUndefined();
+	});
+
+	it("queima no começo de dois turnos e apaga sozinho", () => {
+		const { state } = burst("fire");
+		const hp = state.actors[1].hp;
+		const first = advanceEncounter(state, dice(3));
+		expect(first.burn).toMatchObject({ actorId: "warden", amount: 3 });
+		expect(first.actors[1].hp).toBe(hp - 3);
+		const second = advanceEncounter(advanceEncounter(first, dice(3)), dice(3));
+		expect(second.actors[1].hp).toBe(hp - 6);
+		const third = advanceEncounter(advanceEncounter(second, dice(3)), dice(3));
+		expect(third.burn).toBeNull();
+		expect(third.actors[1]).toMatchObject({ hp: hp - 6, conditions: [] });
+	});
+
+	it("encerra o combate quando as chamas derrubam o último inimigo", () => {
+		const { state } = burst("fire");
+		const weak = {
+			...state,
+			actors: state.actors.map((actor) =>
+				actor.side === "enemy" ? { ...actor, hp: 1 } : actor,
+			),
+		};
+		expect(advanceEncounter(weak, dice(4))).toMatchObject({
+			outcome: "victory",
+			turnId: null,
+		});
+	});
+
+	it("atordoado perde o turno e caído anda a metade", () => {
+		const stunned = advanceEncounter(burst("lightning").state);
+		const lost = runEnemyTurn(stunned, board());
+		expect(lost.movement).toBeNull();
+		expect(lost.reason).toContain("atordoado");
+		expect(lost.state.actors[1].conditions).toEqual([]);
+		expect(advanceEncounter(burst("frost").state).moved).toBe(3);
+	});
+
+	it("a armadilha fere em combate e pode encerrar o encontro", () => {
+		const encounter = createEncounter(undefined, undefined, 7);
+		expect(encounter.actors[0]).toMatchObject({ hp: 7, maxHp: 30 });
+		expect(damageEncounterActor(encounter, "scout", 4)).toMatchObject({
+			outcome: "active",
+			turnId: "scout",
+		});
+		expect(damageEncounterActor(encounter, "scout", 9)).toMatchObject({
+			outcome: "defeat",
+			turnId: null,
+		});
+	});
 });

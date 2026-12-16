@@ -8,11 +8,14 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { AreaEffectPicker } from "@/components/vtt/area-effect-picker";
 import type { AreaEffect, AreaFootprint } from "@/lib/vtt/area-impact";
+import { conditionDef } from "@/lib/vtt/conditions";
 import type { WallPoint } from "@/lib/vtt/walls";
 import { aimStatusLabels } from "./studio-aim-status";
 import {
 	ENCOUNTER_ACTIONS,
+	ENCOUNTER_CONDITIONS,
 	ENCOUNTER_SPEED,
+	elementConditions,
 	type encounterAimMarkers,
 	type previewEncounterAction,
 	SECOND_WIND,
@@ -106,6 +109,10 @@ export function StudioEncounterPanel({
 			(action === "flare" || actor.side === "enemy"),
 	);
 	const openingCost = preview?.doorId ? doorCost(preview.doorId) : undefined;
+	// Só o que o grupo vê. O molde não denuncia quem está nas sombras.
+	const affected = preview?.affected.filter((id) => !unseen.has(id)) ?? [];
+	const burn = encounter.burn && !unseen.has(encounter.burn.actorId);
+	const elementCondition = elementConditions[effect];
 	const affectsParty = preview?.affected.some((id) =>
 		encounter.actors.some((actor) => actor.id === id && actor.side === "party"),
 	);
@@ -171,7 +178,7 @@ export function StudioEncounterPanel({
 					<li
 						key={actor.id}
 						aria-current={actor.id === encounter.turnId ? "step" : undefined}
-						data-down={actor.hp === 0 || undefined}
+						data-down={(actor.hp === 0 && !unseen.has(actor.id)) || undefined}
 						className="grid min-w-[5.25rem] flex-1 rounded-lg px-2 py-1.5 text-xs lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-x-3 text-muted-foreground aria-[current=step]:bg-primary/12 aria-[current=step]:text-foreground data-[down]:opacity-45"
 					>
 						<span className="line-clamp-1 font-medium">{name(actor.id)}</span>
@@ -197,6 +204,19 @@ export function StudioEncounterPanel({
 								}}
 							/>
 						</span>
+						{!unseen.has(actor.id) &&
+							actor.conditions?.map(({ id }) => (
+								<span
+									key={id}
+									title={ENCOUNTER_CONDITIONS[id].hint}
+									className={`mt-1 w-fit rounded-md border px-1.5 py-0.5 text-[0.6875rem] font-medium leading-tight lg:col-span-2 ${conditionDef(id).color}`}
+								>
+									{ENCOUNTER_CONDITIONS[id].label}
+									<span className="sr-only">
+										. {ENCOUNTER_CONDITIONS[id].hint}
+									</span>
+								</span>
+							))}
 					</li>
 				))}
 			</ol>
@@ -255,11 +275,22 @@ export function StudioEncounterPanel({
 											: "Marque um ponto no mapa ou use um token como centro.")}
 							</p>
 							{action === "flare" && (
-								<AreaEffectPicker
-									value={effect}
-									onChange={onEffect}
-									disabled={busy}
-								/>
+								<>
+									<AreaEffectPicker
+										value={effect}
+										onChange={onEffect}
+										disabled={busy}
+									/>
+									{elementCondition && (
+										<p className="text-xs text-muted-foreground">
+											Quem falha fica{" "}
+											{ENCOUNTER_CONDITIONS[
+												elementCondition
+											].label.toLowerCase()}
+											. {ENCOUNTER_CONDITIONS[elementCondition].hint}.
+										</p>
+									)}
+								</>
 							)}
 							{!candidates.length && (
 								<p className="text-xs text-muted-foreground">
@@ -307,9 +338,11 @@ export function StudioEncounterPanel({
 							{action === "flare" && preview?.valid && (
 								<div aria-live="polite" className="space-y-1 text-xs">
 									<p className="text-foreground">
-										{preview.affected.length
-											? `Na área: ${preview.affected.map(name).join(", ")}.`
-											: "Nenhum personagem será atingido."}
+										{affected.length
+											? `Na área: ${affected.map(name).join(", ")}.`
+											: unseen.size
+												? "Ninguém à vista será atingido."
+												: "Nenhum personagem será atingido."}
 									</p>
 									{affectsParty && (
 										<p className="font-medium text-destructive">
@@ -429,15 +462,24 @@ export function StudioEncounterPanel({
 				</div>
 			)}
 			<div aria-live="polite" className="space-y-1 text-sm empty:hidden">
+				{burn && encounter.burn && (
+					<p className="text-xs tabular-nums text-destructive">
+						{name(encounter.burn.actorId)} perde {encounter.burn.amount} PV para
+						as chamas.
+					</p>
+				)}
 				{last?.action === "flare" ? (
 					<div className="space-y-1 text-xs tabular-nums">
 						<p className="font-medium">
 							Explosão arcana ·{" "}
-							{last.rolls.length
+							{last.targetIds.some((id) => !last.concealed?.has(id))
 								? `${last.rolls[0].total} de dano · CD ${ENCOUNTER_ACTIONS.flare.saveDC}`
-								: "Nenhum alvo atingido"}
+								: last.concealed?.size
+									? "Ninguém à vista foi atingido"
+									: "Nenhum alvo atingido"}
 						</p>
 						{last.damage.map(({ targetId, amount }, index) => {
+							if (last.concealed?.has(targetId)) return null;
 							const total = last.rolls[index + 1].total;
 							return (
 								<p

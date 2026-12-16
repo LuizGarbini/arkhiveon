@@ -1,4 +1,4 @@
-import type { AreaFootprint } from "@/lib/vtt/area-impact";
+import type { AreaEffect, AreaFootprint } from "@/lib/vtt/area-impact";
 import { hasLineOfSight } from "@/lib/vtt/line-of-sight";
 import { findSquareWalk, findSquareWalkRange } from "@/lib/vtt/square-walk";
 import { studioFurnitureObstacles } from "@/lib/vtt/studio-furniture-obstacles";
@@ -26,6 +26,23 @@ export const ENCOUNTER_ACTIONS = {
 } as const;
 
 export type StudioCombatAction = keyof typeof ENCOUNTER_ACTIONS;
+export const ENCOUNTER_CONDITIONS = {
+	chamas: { label: "Em chamas", hint: "Perde 1d4 PV no começo do turno" },
+	caido: { label: "Caído", hint: "Anda a metade no próximo turno" },
+	atordoado: { label: "Atordoado", hint: "Perde o próximo turno" },
+} as const;
+
+export type StudioEncounterCondition = {
+	id: keyof typeof ENCOUNTER_CONDITIONS;
+	/** Turnos da própria criatura que ainda faltam. */
+	turns: number;
+};
+
+// O elemento da explosão decide o que sofre quem falha na resistência.
+export const elementConditions: Partial<
+	Record<AreaEffect, StudioEncounterCondition["id"]>
+> = { fire: "chamas", frost: "caido", lightning: "atordoado" };
+
 export type StudioCombatActor = {
 	id: string;
 	side: "party" | "enemy";
@@ -33,6 +50,7 @@ export type StudioCombatActor = {
 	maxHp: number;
 	armorClass: number;
 	initiative: number;
+	conditions?: readonly StudioEncounterCondition[];
 };
 
 export type StudioCombatResult = {
@@ -42,10 +60,14 @@ export type StudioCombatResult = {
 	targetIds: string[];
 	rolls: StudioDiceRoll[];
 	damage: { targetId: string; amount: number }[];
+	/** Condições que esta ação causou. */
+	inflicted: { targetId: string; condition: StudioEncounterCondition["id"] }[];
 	/** PV de cada alvo antes e depois desta ação. */
 	hp: Record<string, { from: number; to: number }>;
 	radius: number;
 	footprint?: AreaFootprint;
+	/** Atingidos que o grupo não via. A mesa não conta nada sobre eles. */
+	concealed?: ReadonlySet<string>;
 };
 
 export type StudioEncounter = {
@@ -58,6 +80,8 @@ export type StudioEncounter = {
 	lastAction: StudioCombatResult | null;
 	/** Quem já retomou o fôlego neste encontro. */
 	rested?: readonly string[];
+	/** Dano das chamas no começo do turno mais recente. */
+	burn?: { actorId: string; amount: number; roll: StudioDiceRoll } | null;
 };
 
 type ActionPreview = {
@@ -81,6 +105,8 @@ type Resolution = {
 
 type Roll = (formula: string) => StudioDiceRoll;
 
+export const HERO_MAX_HP = 30;
+
 export function createEncounter(
 	ids: { hero: string; enemies: readonly string[] } = {
 		hero: "scout",
@@ -90,14 +116,15 @@ export function createEncounter(
 		string,
 		Pick<StudioCombatActor, "hp" | "armorClass">
 	>,
+	heroHp = HERO_MAX_HP,
 ): StudioEncounter {
 	const enemies = [...new Set(ids.enemies)].filter((id) => id !== ids.hero);
 	const actors: StudioCombatActor[] = [
 		{
 			id: ids.hero,
 			side: "party",
-			hp: 30,
-			maxHp: 30,
+			hp: Math.min(HERO_MAX_HP, Math.max(1, heroHp)),
+			maxHp: HERO_MAX_HP,
 			armorClass: 15,
 			initiative: 18,
 		},
@@ -334,6 +361,36 @@ function opponentInMelee(
 	);
 }
 
+function encounterOutcome(
+	actors: readonly StudioCombatActor[],
+): StudioEncounter["outcome"] {
+	if (!actors.some(({ side, hp }) => side === "party" && hp > 0))
+		return "defeat";
+	return actors.some(({ side, hp }) => side === "enemy" && hp > 0)
+		? "active"
+		: "victory";
+}
+
+/** Dano que não vem de um ataque, como o de uma armadilha. */
+export function damageEncounterActor(
+	state: StudioEncounter,
+	actorId: string,
+	amount: number,
+): StudioEncounter {
+	const actors = state.actors.map((actor) =>
+		actor.id === actorId
+			? { ...actor, hp: Math.max(0, actor.hp - amount) }
+			: actor,
+	);
+	const outcome = encounterOutcome(actors);
+	return {
+		...state,
+		actors,
+		outcome,
+		turnId: outcome === "active" ? state.turnId : null,
+	};
+}
+
 export function resolveEncounterAction(
 	state: StudioEncounter,
 	scene: StudioTableScene,
@@ -341,6 +398,7 @@ export function resolveEncounterAction(
 	target: WallPoint,
 	targetId?: string,
 	roll: Roll = rollStudioDice,
+	effect: AreaEffect = "arcane",
 ): Resolution {
 	const preview = previewEncounterAction(
 		state,
@@ -360,6 +418,7 @@ export function resolveEncounterAction(
 		return result;
 	}
 	const damage: StudioCombatResult["damage"] = [];
+	const inflicted: StudioCombatResult["inflicted"] = [];
 	if (action !== "flare") {
 		const opponent = state.actors.find(({ id }) => id === preview.affected[0]);
 		if (!opponent) return { state, reason: "Alvo fora da cena.", result: null };
@@ -378,19 +437,21 @@ export function resolveEncounterAction(
 			).total;
 		}
 		damage.push({ targetId: opponent.id, amount });
+		if (face === 20 && action === "blade")
+			inflicted.push({ targetId: opponent.id, condition: "caido" });
 	} else if (preview.affected.length) {
 		// Uma rolagem de dano e um teste de resistência para cada criatura exposta,
 		// incluindo o próprio conjurador quando ele estiver na área.
 		const pool = rollAction("2d6").total;
 		for (const id of preview.affected) {
 			const save = rollAction("d20");
+			const resisted = save.total >= ENCOUNTER_ACTIONS.flare.saveDC;
 			damage.push({
 				targetId: id,
-				amount:
-					save.total >= ENCOUNTER_ACTIONS.flare.saveDC
-						? Math.floor(pool / 2)
-						: pool,
+				amount: resisted ? Math.floor(pool / 2) : pool,
 			});
+			const condition = elementConditions[effect];
+			if (!resisted && condition) inflicted.push({ targetId: id, condition });
 		}
 	}
 
@@ -400,7 +461,18 @@ export function resolveEncounterAction(
 		if (!hit) return entry;
 		const to = Math.max(0, entry.hp - hit.amount);
 		hp[entry.id] = { from: entry.hp, to };
-		return { ...entry, hp: to };
+		if (to === 0) return { ...entry, hp: to, conditions: [] };
+		const gained = inflicted.find(({ targetId }) => targetId === entry.id);
+		if (!gained) return { ...entry, hp: to };
+		const turns = gained.condition === "chamas" ? 2 : 1;
+		return {
+			...entry,
+			hp: to,
+			conditions: [
+				...(entry.conditions ?? []).filter(({ id }) => id !== gained.condition),
+				{ id: gained.condition, turns },
+			],
+		};
 	});
 	const result = {
 		action,
@@ -409,15 +481,12 @@ export function resolveEncounterAction(
 		targetIds: preview.affected,
 		rolls,
 		damage,
+		inflicted: inflicted.filter(({ targetId }) => hp[targetId]?.to),
 		hp,
 		radius: preview.radius,
 		footprint: preview.footprint,
 	};
-	const outcome = !actors.some(({ side, hp }) => side === "party" && hp > 0)
-		? "defeat"
-		: !actors.some(({ side, hp }) => side === "enemy" && hp > 0)
-			? "victory"
-			: "active";
+	const outcome = encounterOutcome(actors);
 	return {
 		state: {
 			...state,
@@ -462,19 +531,59 @@ export function takeSecondWind(
 	};
 }
 
-export function advanceEncounter(state: StudioEncounter): StudioEncounter {
+function suffers(actor: StudioCombatActor, id: StudioEncounterCondition["id"]) {
+	return actor.conditions?.some((condition) => condition.id === id) ?? false;
+}
+
+/**
+ * Passa a vez. Quem encerra o turno conta um turno a menos nas próprias
+ * condições, e quem começa sofre o efeito das que ainda tem.
+ */
+export function advanceEncounter(
+	state: StudioEncounter,
+	roll: Roll = rollStudioDice,
+): StudioEncounter {
 	if (state.outcome !== "active") return state;
 	const turn = state.actors.findIndex(({ id }) => id === state.turnId);
-	for (let offset = 1; offset <= state.actors.length; offset++) {
+	let actors = state.actors.map((actor, index) =>
+		index === turn && actor.conditions?.length
+			? {
+					...actor,
+					conditions: actor.conditions
+						.map((condition) => ({ ...condition, turns: condition.turns - 1 }))
+						.filter(({ turns }) => turns > 0),
+				}
+			: actor,
+	);
+	let burn: StudioEncounter["burn"] = null;
+	for (let offset = 1; offset <= actors.length; offset++) {
 		const cursor = turn + offset;
-		const actor = state.actors[cursor % state.actors.length];
+		let actor = actors[cursor % actors.length];
 		if (actor.hp <= 0) continue;
+		if (suffers(actor, "chamas")) {
+			const flames = roll("1d4");
+			burn = { actorId: actor.id, amount: flames.total, roll: flames };
+			actor = { ...actor, hp: Math.max(0, actor.hp - flames.total) };
+			if (actor.hp === 0) actor.conditions = [];
+			actors = actors.map((entry) => (entry.id === actor.id ? actor : entry));
+			const outcome = encounterOutcome(actors);
+			if (outcome !== "active")
+				return { ...state, actors, burn, outcome, turnId: null };
+			if (actor.hp === 0) continue;
+		}
+		const stunned = suffers(actor, "atordoado");
 		return {
 			...state,
+			actors,
+			burn,
 			turnId: actor.id,
-			round: state.round + Math.floor(cursor / state.actors.length),
-			actionUsed: false,
-			moved: 0,
+			round: state.round + Math.floor(cursor / actors.length),
+			actionUsed: stunned,
+			moved: stunned
+				? ENCOUNTER_SPEED
+				: suffers(actor, "caido")
+					? ENCOUNTER_SPEED / 2
+					: 0,
 		};
 	}
 	return state;
@@ -773,8 +882,11 @@ export function runEnemyTurn(
 	);
 	if (!token || !heroes.length || state.actionUsed)
 		return {
-			state: advanceEncounter(state),
-			reason: null,
+			state: advanceEncounter(state, roll),
+			reason:
+				token && suffers(actor, "atordoado")
+					? `${token.name} está atordoado e perde o turno.`
+					: null,
 			result: null,
 			movement: null,
 		};
@@ -814,7 +926,7 @@ export function runEnemyTurn(
 			target || movement
 				? resolution.reason
 				: `${token.name} não encontrou caminho e encerrou o turno.`,
-		state: advanceEncounter(resolution.state),
+		state: advanceEncounter(resolution.state, roll),
 		movement,
 	};
 }

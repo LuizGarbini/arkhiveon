@@ -740,6 +740,14 @@ it("ensaia um baú e uma armadilha independentes e conserva o resultado ao mudar
 	expect(trap.getByText("O alarme dispara.")).toBeTruthy();
 	expect(trap.getByText("Dano da armadilha · 4 PV")).toBeTruthy();
 	fireEvent.click(trap.getByRole("button", { name: "Fechar" }));
+	// O dano vale na exploração, aparece na miniatura e some com o descanso.
+	const hurt = JSON.parse(
+		screen.getByLabelText("Posições na vista 3D").textContent ?? "",
+	).tokens[0].vitals;
+	expect(hurt).toMatchObject({ current: 26, max: 30 });
+	expect(screen.getByText("Batedora · 26/30 PV")).toBeTruthy();
+	fireEvent.click(screen.getByRole("button", { name: "Descansar" }));
+	expect(screen.queryByText(/26\/30 PV/)).toBeNull();
 	expect(
 		screen.queryByRole("button", { name: "Inspecionar Ladrilho solto" }),
 	).toBeNull();
