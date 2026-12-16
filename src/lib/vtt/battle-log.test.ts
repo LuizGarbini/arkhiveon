@@ -57,6 +57,19 @@ describe("registro da luta", () => {
 		]);
 	});
 
+	it("não deixa contar quantas criaturas ocultas jogaram em seguida", () => {
+		const at = (key: string, name: string | null) =>
+			snapshot({ round: 1, turn: { key, name } });
+		recordBattle(battleEvents(at("a", "Lia"), at("oculta-1", null)), 1_000);
+		recordBattle(
+			battleEvents(at("oculta-1", null), at("oculta-2", null)),
+			9_000,
+		);
+		// A mesma criatura que aparece no meio da vez não passou a vez.
+		recordBattle(battleEvents(at("oculta-2", null), at("oculta-2", "Aranha")));
+		expect(text()).toEqual(["Vez do mestre."]);
+	});
+
 	it("dano, queda e volta", () => {
 		const down = snapshot({
 			tokens: new Map([

@@ -120,7 +120,12 @@ export function battleEvents(
 	if (before.round === null) {
 		if (now.round !== null) events.push({ kind: "start", turn: now.turn });
 	} else if (now.round === null) events.push({ kind: "end" });
-	else if (before.round !== now.round || before.turn?.key !== now.turn?.key)
+	else if (
+		before.round !== now.round ||
+		// De uma criatura oculta para outra, quem joga só lê "Vez do mestre".
+		(before.turn?.key !== now.turn?.key &&
+			Boolean(before.turn?.name || now.turn?.name))
+	)
 		events.push({
 			kind: "turn",
 			round: now.round,
