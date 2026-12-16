@@ -10,6 +10,8 @@ import {
 import {
 	buildNewCharacter,
 	PlayerCannotCreateSheet,
+	type ReadyCharacter,
+	readyCharacterValues,
 	type SheetDraftStatus,
 	useSheetDraftAutosave,
 	WIZARD_STEPS,
@@ -266,6 +268,21 @@ function SheetWizard({
 		setValue("sheetLayout", nextLayout, { shouldDirty: true });
 	};
 
+	function handlePickReady(ready: ReadyCharacter) {
+		const layout = createDefaultSheetLayout("dnd5e");
+		setSelectedLayoutTemplateId(undefined);
+		setModules(layout.modules);
+		form.reset({
+			...buildCharacterFormDefaults(
+				{ system: "dnd5e", sheetLayout: layout },
+				{ forCreation: true },
+			),
+			...readyCharacterValues(ready),
+		});
+		setStepError(null);
+		goToStep("review");
+	}
+
 	const handleAddCustomModule = (kind: "customText" | "customStats") => {
 		const title = window.prompt(
 			kind === "customText"
@@ -418,6 +435,8 @@ function SheetWizard({
 							system={system}
 							selectedLayoutTemplateId={selectedLayoutTemplateId}
 							onSelectSystem={handleSelectSystem}
+							onPickReady={handlePickReady}
+							replacesSheet={Boolean(form.getValues("characterName")?.trim())}
 							onImportSuccess={(characterId) => {
 								void navigate({
 									to: "/sheets/$characterId",

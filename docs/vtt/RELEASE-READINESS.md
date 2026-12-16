@@ -88,5 +88,4 @@ Tocaram sem login, sem som, em velocidade reduzida. Nada foi baixado.
   para este aparelho; um arquivo de aventura aberto à mão não é guardado.
 - Mensagens: testes SQL locais e Realtime com quatro contas fictícias.
 - Criação de ficha: rede simulada. **Não** testada com Postgres real.
-- A página inicial não foi vista: o botão "Jogar uma demonstração" em `/` segue
-  sem conferência visual.
+- Página inicial: "Jogar uma demonstração" visto em 1440 e 390 px.

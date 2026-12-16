@@ -184,6 +184,25 @@ describe("criar ficha", () => {
 		vi.restoreAllMocks();
 	});
 
+	it("um personagem pronto vai direto à revisão e grava a ficha completa", async () => {
+		open();
+		const now = Date.now();
+		const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+		step(/Marta Cordame/);
+		await screen.findByText("Confira antes de criar");
+		expect(screen.getByText("12 / 12")).toBeTruthy();
+		clock.mockReturnValue(now + 5_000);
+		fireEvent.click(screen.getByRole("button", { name: "Criar ficha" }));
+		await screen.findByText("Marta Cordame está na campanha");
+		const [saved] = useRPGStore.getState().characters;
+		expect(saved).toMatchObject({
+			class: "Guerreiro",
+			armorClass: 18,
+			skillProficiencies: { athletics: "proficient" },
+		});
+		expect(saved.inventoryList?.[0].name).toBe("Espada longa");
+	});
+
 	it("dois cliques criam uma ficha, e os próximos passos só vêm com a confirmação", async () => {
 		let release = () => {};
 		db.hold = new Promise((resolve) => {
