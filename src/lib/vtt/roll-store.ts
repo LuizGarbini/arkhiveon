@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { readSavedOutbox, syncSavedOutbox } from "./outbox-storage";
 
 /**
  * Feed da mesa no cliente. A linha pública não carrega total nem details:
@@ -170,7 +171,7 @@ function preserveRollDetails(
 export const useRollStore = create<RollState>((set) => ({
 	entries: [],
 	results: emptyResults,
-	outbox: [],
+	outbox: readSavedOutbox(),
 	members: [],
 	whispers: "unknown",
 	status: "idle",
@@ -254,6 +255,10 @@ export const useRollStore = create<RollState>((set) => ({
 			sessionNumber: null,
 		}),
 }));
+
+useRollStore.subscribe((state, previous) =>
+	syncSavedOutbox(state.outbox, previous.outbox),
+);
 
 export const selectRollEntries = (state: RollState) => state.entries;
 

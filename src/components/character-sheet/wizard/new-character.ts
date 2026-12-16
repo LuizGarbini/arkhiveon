@@ -1,3 +1,4 @@
+import { calculateAbilityModifier } from "@/core/rules";
 import { normalizeModuleOrders } from "@/lib/sheet-modules";
 import type { RpgSystem, SheetModuleConfig } from "@/lib/store";
 import { resolveSheetHealth, sanitizeCharacterFormValues } from "../helpers";
@@ -16,8 +17,14 @@ export function buildNewCharacter(
 		layoutTemplateId?: string;
 	},
 ): CharacterFormValues {
+	const saved = sanitizeCharacterFormValues(values, { emptyToZero: true });
 	return {
-		...sanitizeCharacterFormValues(values, { emptyToZero: true }),
+		...saved,
+		// CA vazia não vira 0: sem armadura, o D&D conta 10 mais a Destreza.
+		...((system === "dnd5e" || system === "dnd2024") &&
+			!Number.isFinite(values.armorClass) && {
+				armorClass: 10 + calculateAbilityModifier(saved.dexterity || 10),
+			}),
 		// Campo de PV vazio não pode virar 0/0 nem 0/máximo (bug 05).
 		...resolveSheetHealth(values),
 		sheetLayout: {

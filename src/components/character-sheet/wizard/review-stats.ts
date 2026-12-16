@@ -123,13 +123,19 @@ function armorStat(
 				: "Digitada em Combate. O Arkhiveon não calcula a defesa neste sistema.",
 		};
 	}
+	if (isDnd(config)) {
+		return {
+			...base,
+			value: String(stats.ac.total),
+			source: "calculated",
+			origin: `Sem armadura: 10 mais a Destreza (${formatModifier(stats.ac.unarmored - 10)}). Se mudar a Destreza depois, ajuste em Combate.`,
+		};
+	}
 	return {
 		...base,
 		value: EMPTY_VALUE,
 		source: "missing",
-		origin: isDnd(config)
-			? `A ficha será salva com CA 0. Sem armadura seria ${stats.ac.unarmored}: 10 mais a Destreza (${formatModifier(stats.ac.unarmored - 10)}).`
-			: "A ficha será salva com 0 até você preencher em Combate.",
+		origin: "A ficha será salva com 0 até você preencher em Combate.",
 	};
 }
 

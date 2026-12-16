@@ -96,8 +96,14 @@ describe("números da revisão", () => {
 			value: "10 / 10",
 			source: "default",
 		});
-		expect(row("armorClass")).toMatchObject({ value: "—", source: "missing" });
-		expect(row("armorClass")?.origin).toContain("Sem armadura seria 12");
+		expect(row("armorClass")).toMatchObject({
+			value: "12",
+			source: "calculated",
+		});
+		expect(row("armorClass")?.origin).toContain("10 mais a Destreza (+2)");
+		expect(review({}).row("armorClass")?.value).toBe("10");
+		expect(review({ armorClass: 0 }).row("armorClass")?.value).toBe("0");
+		expect(review({ system: "ordem" }).row("armorClass")?.value).toBe("—");
 	});
 
 	it("talento Robusto e armadura equipada entram pela conta da ficha", () => {

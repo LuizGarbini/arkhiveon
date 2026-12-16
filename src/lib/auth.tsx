@@ -9,6 +9,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { clearSavedOutbox } from "@/lib/vtt/outbox-storage";
 import {
 	isNativePlatform,
 	listenNativeOAuth,
@@ -350,6 +351,7 @@ function AuthContextProvider({ children }: { children: ReactNode }) {
 				if (!supabase) return "Supabase não está configurado.";
 				suppressAutoSignInRef.current = true;
 				const { error } = await supabase.auth.signOut();
+				if (!error) clearSavedOutbox();
 				return error?.message ?? null;
 			},
 			resetPassword: async (email) => {
