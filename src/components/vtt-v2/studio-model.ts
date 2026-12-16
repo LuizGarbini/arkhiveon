@@ -6,7 +6,8 @@ import type { Layer, Point, SceneEffect } from "./scene-preview";
 import { ASSETS, type AssetId } from "./studio-assets";
 import type { MapFinish } from "./studio-finish";
 import type { FloorMotif } from "./studio-floor-inlays";
-import type { RoomFurnishing } from "./studio-room-furnishing";
+import type { ClassicFurnishing } from "./studio-room-furnishing";
+import type { ThemedFurnishing } from "./studio-themed-furnishing";
 
 export const COLS = 30;
 export const TERRAIN = {
@@ -107,7 +108,10 @@ export type StudioMap = {
 	roomLabels?: {
 		name: string;
 		point: Point;
-		purpose?: RoomFurnishing;
+		purpose?: ClassicFurnishing;
+		/** A função das salas de templo, gruta e forja. Fica fora de `purpose`
+		 * porque versões antigas do editor só conhecem as funções de lá. */
+		chamber?: ThemedFurnishing;
 		motif?: FloorMotif | "none";
 	}[];
 	locationGroup?: string;
@@ -121,6 +125,13 @@ export type StudioMap = {
 	tiles: Tiles;
 	effects: SceneEffect[];
 	props: MapProp[];
+	/** Peças geradas que a pessoa apagou. Versões antigas do editor ignoram e
+	 * conservam o campo. */
+	removedFurnishings?: {
+		id: string;
+		asset: AssetId | "lantern";
+		point: Point;
+	}[];
 	layers: Record<Layer, boolean>;
 	grid: boolean;
 	token: Point;
@@ -256,6 +267,12 @@ export function resizeStudioMap(
 		}),
 		...(map.entryPoint && { entryPoint: project(map.entryPoint) }),
 		props: map.props.map((prop) => ({ ...prop, point: project(prop.point) })),
+		...(map.removedFurnishings && {
+			removedFurnishings: map.removedFurnishings.map((item) => ({
+				...item,
+				point: project(item.point),
+			})),
+		}),
 		roofs: map.roofs?.map((roof) => ({ ...roof, point: project(roof.point) })),
 		bridges: map.bridges?.map((bridge) => ({
 			...bridge,

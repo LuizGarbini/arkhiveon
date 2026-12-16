@@ -82,6 +82,7 @@ import {
 import { StudioEncounterPositions } from "./studio-encounter-positions";
 import { varyTerrainArea } from "./studio-finish";
 import { createFinishDraft } from "./studio-finish-drafts";
+import { removeStudioItem } from "./studio-furnishing-slots";
 import {
 	canPublishStudioDiscovery,
 	changeStudioOpponent,
@@ -101,6 +102,7 @@ import { prepareStudioMapTable } from "./studio-map-table";
 import {
 	type Brush,
 	type Cell,
+	hasStudioRockWalls,
 	isStudioRoomFloor,
 	type MapDoor,
 	makeMap,
@@ -125,7 +127,10 @@ import {
 	positionStudioPassage,
 	studioPassagesWithProp,
 } from "./studio-passages";
-import { findStudioRoom, keepStudioFurnishing } from "./studio-room-furnishing";
+import {
+	findStudioSpace,
+	keepStudioFurnishing,
+} from "./studio-room-furnishing";
 import { StudioRoomFurnishingDialog } from "./studio-room-furnishing-dialog";
 import "./studio.css";
 
@@ -375,7 +380,7 @@ export function MapStudio() {
 	const [panel, setPanel] = useState<"layers" | "assets">("layers");
 	const [showFinish, setShowFinish] = useState(false);
 	const [roomToFurnish, setRoomToFurnish] =
-		useState<ReturnType<typeof findStudioRoom>>(null);
+		useState<ReturnType<typeof findStudioSpace>>(null);
 	const [editingClueId, setEditingClueId] = useState<string | null>(null);
 	const generatedClue = useMemo(() => studioGeneratedClueObject(map), [map]);
 	const [showSize, setShowSize] = useState(false);
@@ -571,7 +576,9 @@ export function MapStudio() {
 		: tool.type === "entry"
 			? "Marque um piso livre onde o grupo deve começar."
 			: tool.type === "furnish"
-				? "Toque no piso de uma sala fechada para mobiliar ou rearrumar só ela."
+				? hasStudioRockWalls(map)
+					? "Toque no piso de uma câmara para mobiliar ou rearrumar só ela."
+					: "Toque no piso de uma sala fechada para mobiliar ou rearrumar só ela."
 				: tool.type === "finish-area"
 					? draft.length === 0
 						? "Marque o primeiro canto da área."
@@ -999,10 +1006,12 @@ export function MapStudio() {
 			return;
 		}
 		if (tool.type === "furnish") {
-			const room = findStudioRoom(map, tileAt(point, map));
+			const room = findStudioSpace(map, tileAt(point, map));
 			if (!room) {
 				setNotice(
-					"Escolha uma sala com piso de pedra ou madeira, pelo menos 3 × 3 casas e contorno de paredes ou portas.",
+					hasStudioRockWalls(map)
+						? "Toque no piso de uma câmara da gruta. Túneis e água não recebem mobília."
+						: "Escolha uma sala com piso de pedra ou madeira, pelo menos 3 × 3 casas e contorno de paredes ou portas.",
 				);
 				return;
 			}
@@ -1176,7 +1185,13 @@ export function MapStudio() {
 			change(withStudioTiles(map, drag.tiles));
 			setDraftTiles(null);
 		} else {
-			if (drag.point.x !== drag.origin.x || drag.point.y !== drag.origin.y) {
+			// O toque que só seleciona refaz a conta da posição e muda o último
+			// decimal. Isso não é mover.
+			const shifted = Math.hypot(
+				(drag.point.x - drag.origin.x) * map.width,
+				(drag.point.y - drag.origin.y) * map.height,
+			);
+			if (shifted > 0.001) {
 				const prop = map.props.find(({ id }) => id === drag.id);
 				if (prop) {
 					const moved = keepStudioFurnishing({ ...prop, point: drag.point });
@@ -2247,9 +2262,7 @@ export function MapStudio() {
 							const objectDiscoveries = { ...map.objectDiscoveries };
 							delete objectDiscoveries[id];
 							change({
-								...map,
-								effects: map.effects.filter((item) => item.id !== id),
-								props: map.props.filter((item) => item.id !== id),
+								...removeStudioItem(map, id),
 								objectDiscoveries: Object.keys(objectDiscoveries).length
 									? objectDiscoveries
 									: undefined,

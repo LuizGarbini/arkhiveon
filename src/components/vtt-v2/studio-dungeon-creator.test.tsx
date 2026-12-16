@@ -10,6 +10,7 @@ import {
 import { type RefObject, useLayoutEffect } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { LightLevel } from "@/lib/vtt/vision";
+import { createDungeonDraft } from "./studio-dungeon";
 import { DungeonCreator } from "./studio-dungeon-creator";
 import type { StudioMap } from "./studio-model";
 import type { StudioCameraControls } from "./studio-table-3d";
@@ -714,7 +715,7 @@ it("recria o traçado do bairro e suas passagens pelo código da planta", async 
 	await act(async () => fireEvent.click(button("Copiar código")));
 	const codeLabel = "Cole um código para recriar a planta";
 	const code = screen.getByLabelText<HTMLInputElement>(codeLabel).value;
-	expect(code).toMatch(/^Arkhiveon7\./);
+	expect(code).toMatch(/^Arkhiveon8\./);
 	fireEvent.click(button("Abrir bairro e interiores"));
 	const [original, originalInteriors] = onOpen.mock.lastCall ?? [];
 	first.unmount();
@@ -738,4 +739,58 @@ it("recria o traçado do bairro e suas passagens pelo código da planta", async 
 	expect(restoredInteriors?.map(({ name }) => name)).toEqual(
 		originalInteriors?.map(({ name }) => name),
 	);
+});
+
+it("escolhe mobília e arquitetura, e um código antigo mantém a mobília original", async () => {
+	const onOpen = vi.fn<(map: StudioMap, related?: StudioMap[]) => void>();
+	render(<DungeonCreator onOpen={onOpen} />);
+	const button = (name: string | RegExp) =>
+		screen.getByRole("button", { name });
+	const open = () => {
+		fireEvent.click(button(/Abrir no editor/));
+		const [map] = onOpen.mock.lastCall ?? [];
+		if (!map) throw Error("Mapa não abriu");
+		return map;
+	};
+	const load = (code: string) => {
+		fireEvent.change(
+			screen.getByLabelText("Cole um código para recriar a planta"),
+			{ target: { value: code } },
+		);
+		fireEvent.click(button("Carregar planta"));
+	};
+	const pressed = (name: string) => button(name).getAttribute("aria-pressed");
+	fireEvent.click(screen.getByText("Código da planta"));
+	load(
+		`Arkhiveon1.${btoa(
+			JSON.stringify({
+				theme: "temple",
+				size: 6,
+				layout: "exploration",
+				weather: "clear",
+				seed: 731,
+				includeInteriors: false,
+				twoLevels: false,
+				withEncounter: false,
+				groundDecor: 0,
+				lowerDecor: 0,
+				sceneLights: {},
+				sceneAmbiences: {},
+			}),
+		)}`,
+	);
+	expect(screen.getByText(/Este código usa a mobília original/)).toBeTruthy();
+	expect(pressed("Normal")).toBe("false");
+	const original = open();
+	expect(original.props).toEqual(createDungeonDraft("temple", 6, 731).props);
+
+	fireEvent.click(button("Pouca"));
+	const few = open().props.length;
+	fireEvent.click(button("Rica"));
+	expect(open().props.length).toBeGreaterThan(few * 1.5);
+	const simple = open().tiles;
+	fireEvent.click(button("Elaborada"));
+	expect(pressed("Elaborada")).toBe("true");
+	expect(pressed("Rica")).toBe("true");
+	expect(open().tiles).not.toEqual(simple);
 });

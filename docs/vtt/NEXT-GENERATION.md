@@ -52,6 +52,16 @@ salvo dos mapas não mudaram.
 - A câmera não fica mais no inimigo quando o turno seguinte começa durante a
   viagem dela.
 
+**Ciclo 6: gerador procedural**
+
+- "Mobiliar sala" também rearruma templo, gruta e forja. Na rocha, a sala é a
+  câmara tocada; túnel não conta como sala.
+- Peça gerada e apagada à mão não volta ao rearrumar. O diálogo mostra o que
+  ficou fora e oferece trazer de volta.
+- O criador tem Mobília (Pouca, Normal, Rica) em todos os temas e Arquitetura
+  (Simples, Elaborada) em templo, gruta e fortim.
+- Selecionar uma peça com um toque não a marca mais como movida.
+
 ## Objetivos pendentes
 
 - Condições e dano de armadilha na mesa de teste. A campanha já tem condições.
@@ -59,8 +69,6 @@ salvo dos mapas não mudaram.
   área escondida.
 - A explosão arcana em "Visão do grupo" pode atingir quem está fora de vista. O
   painel diz "Inimigo oculto", mas revela que há alguém ali.
-- Rearrumação de salas em templo, gruta e forja, cuja mobília não usa os ids
-  `furnished-…`.
 - Piso de gruta menos parecido com calçamento.
 - Teste em celular físico. Só houve emulação em 390 px.
 - Conferência na mesa de campanha, que exige conta.
@@ -73,8 +81,9 @@ salvo dos mapas não mudaram.
 - Quatro testes falham também no commit `f2f3fce1`: dois em
   `auth-login-v2.test.tsx`, um em `routes.test.tsx` e um em
   `ia-mesa-sheet-batch.test.ts`.
-- Peças geradas e apagadas à mão podem voltar ao rearrumar a sala. O mapa não
-  registra remoções, e registrar exigiria um campo novo.
+- Mapas antigos de templo, gruta, forja e canal podem ter casas presas ou peças
+  sobrepostas. Os códigos antigos refazem esses mapas iguais. Nos três
+  primeiros, rearrumar a sala corrige.
 
 ## Decisões arquiteturais
 
@@ -82,6 +91,14 @@ salvo dos mapas não mudaram.
   saem das paredes e da transparência do piso. Nada novo é salvo.
 - **Gerado ou manual** se distingue pelos ids `furnished-…`, pela marca
   `preserveFurnishing` e pelo UUID das peças colocadas à mão.
+- **Remoções ficam em `removedFurnishings`**, campo opcional do mapa com id, tipo
+  e posição da peça. Versões antigas do editor ignoram e conservam o campo. Como
+  o histórico guarda o mapa inteiro, o Desfazer também o restaura.
+- **Funções novas de sala ficam em `roomLabels[].chamber`**, e não em `purpose`,
+  porque versões antigas quebram com um `purpose` que não conhecem.
+- **Opção nova do gerador pede versão 8 do código da planta.** Códigos 1 a 7 não
+  têm densidade nem arquitetura e refazem o mapa original, o que
+  `studio-plant-compat.test.ts` confere.
 - **Poça própria só para grutas** (`studio-pool.ts`). Canais e cais seguem com
   `studio-water.ts`.
 - **A mesa guarda a partida em memória**, por `snapshot()`, enquanto o editor
@@ -114,9 +131,8 @@ provam o desempenho em celular intermediário. Memória não foi medida.
 
 1. Condições e armadilha que desconta PV.
 2. Etiquetas desenhadas por cima da névoa.
-3. Rearrumação em templo, gruta e forja.
-4. Piso próprio de gruta.
-5. Atualizar ou aposentar `scripts/test-vtt.cjs`.
+3. Piso próprio de gruta.
+4. Atualizar ou aposentar `scripts/test-vtt.cjs`.
 
 ## Como retomar
 

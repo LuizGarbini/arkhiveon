@@ -43,6 +43,13 @@ import {
 	farthestRoom,
 	sketchPassageKey,
 } from "./studio-dungeon-layout";
+import {
+	hasElaborateArchitecture,
+	hasRevisedFurnishing,
+	STUDIO_DENSITIES,
+	type StudioArchitecture,
+	type StudioDensity,
+} from "./studio-generator-options";
 import { type StudioMap, validStudioEntry } from "./studio-model";
 import {
 	decodeStudioPlant,
@@ -54,6 +61,8 @@ import { ROOM_FURNISHINGS } from "./studio-room-furnishing";
 const StudioGeneratedMapPreview = lazy(
 	() => import("./studio-generated-map-preview"),
 );
+
+const densities = Object.keys(STUDIO_DENSITIES) as StudioDensity[];
 
 const courseOptions = (Object.keys(CANAL_COURSES) as CanalCourse[]).map(
 	(value) => ({ value, label: CANAL_COURSES[value] }),
@@ -105,6 +114,18 @@ const layouts = [
 	description: string;
 }[];
 
+const densityHints: Record<StudioDensity, string> = {
+	sparse: "Só as peças que mostram a função de cada sala.",
+	normal: "Salas completas, com espaço para o combate.",
+	rich: "Salas cheias de detalhes e com menos piso livre.",
+};
+
+const architectureHints: Partial<Record<DungeonTheme, string>> = {
+	temple: "Nave com colunatas, abside redonda e capelas de formas diferentes.",
+	cavern: "Câmaras grandes e apertadas, gargantas e colunas de rocha.",
+	fort: "Baluartes nas quinas e arcadas em volta do pátio.",
+};
+
 const decorationOptions = [
 	{ value: "auto" as const, label: "Automática" },
 	...DUNGEON_ROOM_DECORATIONS.map((value) => ({
@@ -147,6 +168,8 @@ export function DungeonCreator({
 	const interiorsId = useId();
 	const weatherId = useId();
 	const courseId = useId();
+	const densityHintId = useId();
+	const architectureHintId = useId();
 	const plantCodeId = useId();
 	const [plantCode, setPlantCode] = useState("");
 	const [codeFeedback, setCodeFeedback] = useState<{
@@ -178,6 +201,9 @@ export function DungeonCreator({
 	const [roomDecorations, setRoomDecorations] = useState<
 		Partial<Record<"ground" | "lower", DungeonRoomDecorations>>
 	>({});
+	// Sem valor, vale a mobília original de um código antigo.
+	const [density, setDensity] = useState<StudioDensity | undefined>("normal");
+	const [architecture, setArchitecture] = useState<StudioArchitecture>();
 	const [canalCourse, setCanalCourse] = useState<CanalCourse>("straight");
 	const [weather, setWeather] = useState<CanalWeather>("drizzle");
 	const [includeInteriors, setIncludeInteriors] = useState(true);
@@ -264,10 +290,11 @@ export function DungeonCreator({
 						[groundClosed, lowerClosed],
 						[groundDestination, lowerDestination],
 						[groundRooms, lowerRooms],
+						{ density },
 					)
 				: [
 						theme === "canal"
-							? createCanalDraft(size, seed, weather, canalCourse)
+							? createCanalDraft(size, seed, weather, canalCourse, density)
 							: createDungeonDraft(
 									theme,
 									size,
@@ -279,6 +306,7 @@ export function DungeonCreator({
 									groundClosed,
 									groundDestination,
 									groundRooms,
+									{ density, architecture },
 								),
 					],
 		[
@@ -289,6 +317,8 @@ export function DungeonCreator({
 			layout,
 			weather,
 			canalCourse,
+			density,
+			architecture,
 			withEncounter,
 			groundDecor,
 			lowerDecor,
@@ -319,6 +349,7 @@ export function DungeonCreator({
 		connected,
 		floor,
 		sketch?.join(","),
+		architecture,
 	].join(":");
 
 	function setClosedPassages(keys: readonly number[]) {
@@ -483,6 +514,11 @@ export function DungeonCreator({
 		setSketchFeedback("");
 		setWeather(saved.weather);
 		setCanalCourse(saved.canalCourse ?? "straight");
+		setDensity(
+			saved.density ??
+				(hasRevisedFurnishing(saved.theme) ? undefined : "normal"),
+		);
+		setArchitecture(saved.architecture);
 		setHistory({
 			entries: [
 				{
@@ -518,6 +554,8 @@ export function DungeonCreator({
 			lowerRoomDecorations: lowerRooms,
 			weather,
 			...(theme === "canal" && canalCourse !== "straight" && { canalCourse }),
+			density,
+			architecture,
 			seed,
 			includeInteriors,
 			twoLevels,
@@ -545,6 +583,7 @@ export function DungeonCreator({
 				crypto.randomUUID(),
 				weather,
 				canalCourse,
+				density,
 			);
 			onOpen(
 				finishGeneratedMap(
@@ -578,6 +617,7 @@ export function DungeonCreator({
 			[groundClosed, lowerClosed],
 			[groundDestination, lowerDestination],
 			[groundRooms, lowerRooms],
+			{ density },
 		);
 		onOpen(
 			finishGeneratedMap(upper, sceneLights.ground, sceneAmbiences.ground),
@@ -601,6 +641,7 @@ export function DungeonCreator({
 						onValueChange={(next) => {
 							if (!next || next === theme) return;
 							setTheme(next);
+							setDensity((current) => current ?? "normal");
 							if (next !== "crypt" && next !== "keep") setDrawPlan({});
 							setSketchFeedback("");
 							setLowerPreview(false);
@@ -1068,6 +1109,63 @@ export function DungeonCreator({
 					/>
 					Incluir interiores conectados
 				</label>
+			)}
+
+			<fieldset aria-describedby={densityHintId} className="grid gap-1.5">
+				<legend className="mb-1.5 text-xs font-medium text-muted-foreground">
+					Mobília
+				</legend>
+				<div className="grid grid-cols-3 gap-2">
+					{densities.map((value) => (
+						<Button
+							key={value}
+							type="button"
+							size="touch"
+							variant={value === density ? "secondary" : "outline"}
+							aria-pressed={value === density}
+							onClick={() => setDensity(value)}
+						>
+							{STUDIO_DENSITIES[value]}
+						</Button>
+					))}
+				</div>
+				<p id={densityHintId} className="text-xs text-muted-foreground">
+					{density
+						? densityHints[density]
+						: "Este código usa a mobília original. Escolha uma opção para trocar."}
+				</p>
+			</fieldset>
+			{hasElaborateArchitecture(theme) && (
+				<fieldset
+					aria-describedby={architectureHintId}
+					className="grid gap-1.5"
+				>
+					<legend className="mb-1.5 text-xs font-medium text-muted-foreground">
+						Arquitetura
+					</legend>
+					<div className="grid grid-cols-2 gap-2">
+						{([undefined, "elaborate"] as const).map((value) => (
+							<Button
+								key={value ?? "simple"}
+								type="button"
+								size="touch"
+								variant={value === architecture ? "secondary" : "outline"}
+								aria-pressed={value === architecture}
+								onClick={() => {
+									setArchitecture(value);
+									if (value) setDensity((current) => current ?? "normal");
+								}}
+							>
+								{value ? "Elaborada" : "Simples"}
+							</Button>
+						))}
+					</div>
+					<p id={architectureHintId} className="text-xs text-muted-foreground">
+						{architecture
+							? architectureHints[theme]
+							: "Salas de formato regular, com a planta de sempre."}
+					</p>
+				</fieldset>
 			)}
 
 			{configurableLayout && (
