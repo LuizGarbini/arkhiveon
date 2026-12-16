@@ -87,6 +87,17 @@ it("escolher troca a ferramenta e o botão diz qual está em uso", async () => {
 	).toBeTruthy();
 });
 
+it("com o painel aberto, o toque que o fecha não chega ao mapa", async () => {
+	phone(true);
+	render(<VTTToolbar />);
+	expect(document.querySelector("[data-base-ui-inert]")).toBeNull();
+	open();
+	await screen.findByRole("button", { name: "Notas" });
+	expect(
+		document.querySelector('[role="presentation"][data-base-ui-inert]'),
+	).toBeTruthy();
+});
+
 it("o jogador não vê no painel o que é do mestre", async () => {
 	phone(true);
 	useVTTStore.setState({ isGM: false });

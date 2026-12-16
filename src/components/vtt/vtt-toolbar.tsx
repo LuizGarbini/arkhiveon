@@ -500,7 +500,9 @@ export function VTTToolbar({
 							: ZOOM_ABOVE_GRID_BAR_CLASS.closed),
 				)}
 			>
-				<Popover open={toolsOpen} onOpenChange={setToolsOpen}>
+				{/* Modal: o toque no mapa que fecha o painel não pode marcar destino,
+				    mandar ping nem mexer na névoa. */}
+				<Popover modal open={toolsOpen} onOpenChange={setToolsOpen}>
 					<PopoverTrigger
 						render={
 							<button

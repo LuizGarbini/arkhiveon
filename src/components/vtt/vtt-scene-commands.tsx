@@ -27,7 +27,8 @@ export function VTTSceneCommands({
 	const [open, setOpen] = useState(false);
 	const compact = useCompactTable();
 	return (
-		<Popover open={open} onOpenChange={setOpen}>
+		// Modal: o toque que fecha a lista não chega ao mapa.
+		<Popover modal open={open} onOpenChange={setOpen}>
 			<PopoverTrigger
 				render={
 					<Button
