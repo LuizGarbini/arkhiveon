@@ -141,3 +141,27 @@ test("o arrasto avisa quando passa do deslocamento e quando não é a vez", () =
 	);
 	expect(label()).toBe("6 m");
 });
+
+test("peça travada pelo mestre continua na faixa e não vira outra cópia", () => {
+	render(
+		view({ tokens: [{ ...hero, isLocked: true }], onSpawnToken: vi.fn() }),
+	);
+	expect(screen.getByRole("button", { name: "Localizar Odila" })).toBeTruthy();
+	expect(
+		screen.queryByRole("button", { name: /Colocar|Escolher personagem/ }),
+	).toBeNull();
+});
+
+test("o pedido feito na tela escura vale também para a faixa da mesa", () => {
+	sessionStorage.clear();
+	useRPGStore.setState({ characters: [] });
+	const { rerender } = render(view({ tokens: [] }));
+	expect(
+		screen.getByRole("button", { name: "Pedir personagem ao mestre" }),
+	).toBeTruthy();
+	sessionStorage.setItem("vtt:pedido-personagem:mesa:odila", "1");
+	rerender(view({ tokens: [] }));
+	expect(screen.queryByRole("button")).toBeNull();
+	expect(screen.getByText(/Pedido enviado ao mestre/)).toBeTruthy();
+	sessionStorage.clear();
+});

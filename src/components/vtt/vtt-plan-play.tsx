@@ -79,7 +79,14 @@ export function VTTPlanPlay({
 	const player = !canManage && scene.isActive && selecting;
 	const own = player
 		? tokens.filter((token) =>
-				ownsPlayableToken(token, scene.id, userId, characterOwners),
+				// Travada pelo mestre, a peça continua sendo da pessoa: a faixa a
+				// mostra, em vez de oferecer colocar outra igual.
+				ownsPlayableToken(
+					{ ...token, isLocked: false },
+					scene.id,
+					userId,
+					characterOwners,
+				),
 			)
 		: [];
 	const card = (token: VTTToken) => {

@@ -60,6 +60,7 @@ export function useOwnCharacterEntry(scene: VTTScene, onSpawn?: SpawnToken) {
 	const campaign = useRPGStore((state) =>
 		state.campaigns?.find(({ id }) => id === scene.campaignId),
 	);
+	// Quem abre o endereço de outra mesa ainda tem as fichas da campanha anterior.
 	const current = useRPGStore(
 		(state) => state.activeCampaignId === scene.campaignId,
 	);
@@ -70,9 +71,10 @@ export function useOwnCharacterEntry(scene: VTTScene, onSpawn?: SpawnToken) {
 	);
 	const character = useRPGStore((state) => state.characters?.find(mine));
 	const requestKey = `vtt:pedido-personagem:${scene.campaignId}:${userId}`;
-	const [asked, setAsked] = useState(() =>
-		remembered("sessionStorage", requestKey),
-	);
+	const [justAsked, setJustAsked] = useState(false);
+	// O aviso da tela escura e a faixa da mesa fazem o mesmo pedido: lido a cada
+	// render, o que um deles registra vale para o outro.
+	const asked = justAsked || remembered("sessionStorage", requestKey);
 	const [pending, setPending] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 
@@ -114,7 +116,7 @@ export function useOwnCharacterEntry(scene: VTTScene, onSpawn?: SpawnToken) {
 			});
 			if (!sent.ok) throw new Error(sent.message);
 			remember("sessionStorage", requestKey);
-			setAsked(true);
+			setJustAsked(true);
 		});
 
 	const place = () =>
@@ -140,6 +142,8 @@ export function useOwnCharacterEntry(scene: VTTScene, onSpawn?: SpawnToken) {
 		});
 
 	const browse = () => useVTTStore.getState().setShowRosterDrawer(true);
+	const openCampaign = () =>
+		run(() => useRPGStore.getState().switchCampaign(scene.campaignId));
 	const marked = useMemo(() => Boolean(sceneArrival(scene)), [scene]);
 	const placeable =
 		count === 1 &&
@@ -151,15 +155,16 @@ export function useOwnCharacterEntry(scene: VTTScene, onSpawn?: SpawnToken) {
 
 	return {
 		/** Ninguém sabe ainda se há ficha: não peça nem prometa nada. */
-		unknown: loading || !userId || !current,
+		unknown: loading || !userId,
 		pending,
 		error,
 		name: count === 1 ? character?.characterName : undefined,
 		arrived: asked && count > 0,
-		waiting: asked && count === 0,
-		needsCharacter: count === 0,
-		action:
-			count === 0
+		waiting: current && asked && count === 0,
+		needsCharacter: current && count === 0,
+		action: !current
+			? { label: "Carregar meus personagens", run: openCampaign }
+			: count === 0
 				? { label: "Pedir personagem ao mestre", run: ask }
 				: placeable
 					? { label: "Colocar no mapa", run: place }

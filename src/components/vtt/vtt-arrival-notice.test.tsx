@@ -145,3 +145,20 @@ test("sem ficha, pede uma só ao mestre e avisa quando ela chega", async () => {
 	act(() => useRPGStore.setState({ characters: [sheet("a")] }));
 	expect(screen.getByText("Seu personagem chegou: Ficha a")).toBeTruthy();
 });
+
+test("com outra campanha aberta, carrega a desta mesa em vez de calar", async () => {
+	const switchCampaign = vi.fn(async (id: string) => {
+		useRPGStore.setState({ activeCampaignId: id, characters: [sheet("a")] });
+	});
+	useRPGStore.setState({ activeCampaignId: "outra", switchCampaign });
+	render(<VTTArrivalNotice scene={scene} onSpawnToken={vi.fn()} />);
+	// As fichas de outra campanha não contam: nada de colocar nem de pedir.
+	expect(screen.queryByRole("button", { name: /Pedir|Colocar/ })).toBeNull();
+	await act(async () => {
+		fireEvent.click(
+			screen.getByRole("button", { name: "Carregar meus personagens" }),
+		);
+	});
+	expect(switchCampaign).toHaveBeenCalledWith("mesa");
+	expect(button()).not.toBeNull();
+});
