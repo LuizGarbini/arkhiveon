@@ -5,6 +5,7 @@ import {
 	Eraser,
 	Eye,
 	FileUp,
+	Flame,
 	Grid2X2,
 	Layers3,
 	Minus,
@@ -47,6 +48,7 @@ import type {
 import {
 	canInspectDiscovery,
 	discoveryPoint,
+	opensFreely,
 	resolveDiscovery,
 	STUDIO_DISCOVERIES,
 	type StudioDiscoveryMarker,
@@ -100,11 +102,15 @@ import {
 	type TableMemory,
 	tableSight,
 } from "./studio-table-sight";
+import { walkNear, walkToPoint } from "./studio-table-walk";
 
 const StudioTable3D = lazy(() => import("./studio-table-3d"));
 const StudioDiceTray = lazy(() => import("./studio-dice-tray"));
 
 const PASSAGE_REACH = 1.65;
+const LIGHT_REACH = 2.5;
+const CLOSED_WAY =
+	"Não há caminho livre até lá. Abra uma porta ou dê a volta por outra passagem.";
 
 const tools = [
 	{ id: "wall", Icon: BrickWall, label: "Parede" },
@@ -537,6 +543,10 @@ export default function StudioTable({
 				: []),
 		[scene.discoveries, scene.theme],
 	);
+	// Quem conversa pode ter mudado de lugar. A conversa vai junto.
+	const spotOf = (entry: (typeof discoveries)[number]) =>
+		(entry.spoken && scene.tokens.find(({ id }) => id === entry.id)?.point) ||
+		discoveryPoint(entry, scene.cell);
 	const discovery = discoveries.find(({ id }) => id === activeDiscoveryId);
 	const discoveryResult = discovery
 		? (discoveryResults.get(discovery.id) ?? null)
@@ -549,8 +559,11 @@ export default function StudioTable({
 		!defeated?.includes("scout");
 	const nearbyDiscoveries = canInspect
 		? discoveries.flatMap((entry) => {
-				if (discoveryResults.has(entry.id)) return [];
-				const point = discoveryPoint(entry, scene.cell);
+				const result = discoveryResults.get(entry.id);
+				// Quem não achou ainda pode voltar e procurar com calma.
+				if (result?.outcome === "found" || (result && entry.trapConsequence))
+					return [];
+				const point = spotOf(entry);
 				return canInspectDiscovery(
 					token.point,
 					point,
@@ -783,6 +796,43 @@ export default function StudioTable({
 		setNotice("");
 	}
 
+	/** Leva a Batedora até onde dá para conversar e já começa a conversa. */
+	function touchToken(id: string) {
+		const talk =
+			mode === "play" &&
+			!action &&
+			!fighting &&
+			!defeated?.includes("scout") &&
+			discoveries.find((entry) => entry.spoken && entry.id === id);
+		if (!talk || !eyePoint) {
+			chooseToken(id);
+			return;
+		}
+		if (animation) return;
+		setSelected("scout");
+		setNotice("");
+		if (discoveryResults.has(talk.id)) {
+			setActiveDiscoveryId(talk.id);
+			return;
+		}
+		const spot = spotOf(talk);
+		const path = walkNear(scene, eyePoint, spot, talk.reach ?? 1, (point) =>
+			canInspectDiscovery(point, spot, scene.cell, scene.walls, talk.reach),
+		);
+		if (!path) {
+			setNotice(CLOSED_WAY);
+			return;
+		}
+		walkAlong("scout", path);
+		inspectDiscovery(talk);
+	}
+
+	function walkAlong(id: string, path: WallPoint[]) {
+		const destination = path.at(-1);
+		if (destination && path.length > 1)
+			applyMovement(id, destination, path.length > 2 ? path : undefined);
+	}
+
 	function moveToken(
 		id: string,
 		point: WallPoint,
@@ -886,6 +936,34 @@ export default function StudioTable({
 			: "Ao alcance";
 	}
 
+	function flipLight(id: string) {
+		const light = scene.lights?.find((entry) => entry.id === id);
+		if (!light || !eyePoint || animation) return;
+		const reach = (point: WallPoint) =>
+			Math.hypot(point.x - light.x, point.y - light.y) <=
+			scene.cell * LIGHT_REACH;
+		if (!reach(eyePoint)) {
+			const path =
+				!fighting && walkNear(scene, eyePoint, light, LIGHT_REACH, reach);
+			if (!path) {
+				setNotice(
+					fighting ? "Aproxime a Batedora da luz para mexer nela." : CLOSED_WAY,
+				);
+				return;
+			}
+			walkAlong("scout", path);
+		}
+		setNotice("");
+		setScene((current) => ({
+			...current,
+			lights: current.lights?.map((entry) =>
+				entry.id === id
+					? { ...entry, level: entry.level === "dark" ? "bright" : "dark" }
+					: entry,
+			),
+		}));
+	}
+
 	async function crossPassage(passage: StudioTablePassage) {
 		if (!loadPassage || !scene.studioMapId || crossingRef.current || animation)
 			return;
@@ -905,7 +983,27 @@ export default function StudioTable({
 			) >
 			scene.cell * PASSAGE_REACH
 		) {
-			setNotice("Aproxime o token da passagem para atravessar.");
+			const path =
+				!fighting &&
+				walkNear(
+					scene,
+					token.point,
+					passage.point,
+					PASSAGE_REACH,
+					(point) =>
+						Math.hypot(point.x - passage.point.x, point.y - passage.point.y) <=
+							scene.cell * PASSAGE_REACH &&
+						!tableMoveIssue(scene, point, passage.point),
+				);
+			if (path) {
+				walkAlong(token.id, path);
+				setNotice(`${token.name} chegou. Toque de novo para atravessar.`);
+			} else
+				setNotice(
+					fighting
+						? "Aproxime o token da passagem para atravessar."
+						: CLOSED_WAY,
+				);
 			return;
 		}
 		if (tableMoveIssue(scene, token.point, passage.point)) {
@@ -983,7 +1081,11 @@ export default function StudioTable({
 				doorIconRadius(scene.cell),
 			);
 			if (opening) flipDoor(opening.id);
-			else moveToken(selected, point);
+			else if (token && !fighting && !animation) {
+				const path = walkToPoint(scene, token.point, point);
+				setNotice(path ? "" : CLOSED_WAY);
+				if (path) walkAlong(token.id, path);
+			} else moveToken(selected, point);
 			return;
 		}
 		if (tool === "erase") {
@@ -1122,10 +1224,8 @@ export default function StudioTable({
 		const entry = discoveries.find((candidate) => candidate.id === id);
 		setDiscoveryResults((current) => new Map(current).set(id, next));
 		const trap = next.outcome === "missed" && entry?.trapConsequence;
-		setActiveDiscoveryId(next.outcome === "found" || trap ? id : null);
-		setNotice(
-			next.outcome === "missed" && !trap ? "A busca não revelou a pista." : "",
-		);
+		setActiveDiscoveryId(id);
+		setNotice("");
 		if (!trap || !entry?.trapDamage) return;
 		const { trapDamage } = entry;
 		if (encounter)
@@ -1138,11 +1238,20 @@ export default function StudioTable({
 
 	function inspectDiscovery(entry: (typeof discoveries)[number]) {
 		setSampleCardOpen(false);
-		if (entry.reward && entry.difficulty === 0) {
+		if (opensFreely(entry)) {
 			revealDiscovery(entry.id, { outcome: "found", total: 0 });
 			return;
 		}
 		setActiveDiscoveryId(entry.id);
+	}
+
+	function searchSlowly() {
+		if (discovery && discoveryResult?.outcome === "missed")
+			revealDiscovery(discovery.id, {
+				...discoveryResult,
+				outcome: "found",
+				slow: true,
+			});
 	}
 
 	function submitDiscovery(total: number) {
@@ -1392,8 +1501,9 @@ export default function StudioTable({
 			({ entry, point }): StudioDiscoveryMarker => ({
 				id: entry.id,
 				point,
-				label:
-					entry.reward && entry.difficulty === 0
+				label: entry.spoken
+					? entry.label
+					: opensFreely(entry)
 						? `Abrir ${entry.label}`
 						: scene.theme && !scene.discoveries
 							? "Inspecionar"
@@ -1757,7 +1867,7 @@ export default function StudioTable({
 								zoom={zoom}
 								onMapPoint={mapPoint}
 								onDoor={flipDoor}
-								onToken={chooseToken}
+								onToken={touchToken}
 								onMove={moveToken}
 							/>
 						) : (
@@ -1813,7 +1923,7 @@ export default function StudioTable({
 									onHover={range ? previewMove : undefined}
 									onPoint={mapPoint}
 									pickOpenings={mode === "play" && !action}
-									onToken={chooseToken}
+									onToken={touchToken}
 								/>
 							</Suspense>
 						)}
@@ -1826,7 +1936,7 @@ export default function StudioTable({
 							<p>Toque dentro do contorno para mover a miniatura.</p>
 						) : view === "three" ? (
 							<p>
-								Arraste para girar.{" "}
+								Toque no chão para andar. Arraste para girar.{" "}
 								{/* Em tela de toque não há roda do mouse para citar. */}
 								<span className="[@media(pointer:coarse)]:hidden">
 									Aproxime com a roda do mouse ou a pinça.
@@ -1903,7 +2013,7 @@ export default function StudioTable({
 								disabled={heroHp === 0}
 								onClick={startEncounter}
 							>
-								{scene.preparedEnemies?.length
+								{showSamples && scene.preparedEnemies?.length
 									? "Testar encontro gerado"
 									: "Iniciar encontro"}
 							</Button>
@@ -1941,12 +2051,14 @@ export default function StudioTable({
 										type="button"
 										size="touch"
 										variant="outline"
-										className="w-full justify-start"
+										className="h-auto min-h-[44px] w-full justify-start"
 										aria-description={reach}
 										onClick={() => void crossPassage(passage)}
 									>
 										<DoorOpen aria-hidden="true" />
-										<span className="truncate">{passage.label}</span>
+										<span className="py-1 text-left whitespace-normal">
+											{passage.label}
+										</span>
 										{reach && (
 											<span
 												aria-hidden="true"
@@ -2038,6 +2150,32 @@ export default function StudioTable({
 						)}
 					</section>
 
+					{mode === "play" && Boolean(scene.lightSwitches?.length) && (
+						<section
+							aria-label="Luzes da cena"
+							className="space-y-2 border-t border-border/70 pt-4"
+						>
+							{scene.lightSwitches?.map(({ id, label }) => {
+								const lit =
+									scene.lights?.find((light) => light.id === id)?.level !==
+									"dark";
+								return (
+									<Button
+										key={id}
+										type="button"
+										size="touch"
+										variant="outline"
+										className="h-auto min-h-[44px] w-full justify-start py-1 text-left whitespace-normal"
+										onClick={() => flipLight(id)}
+									>
+										<Flame aria-hidden="true" />
+										{lit ? "Apagar" : "Acender"}: {label}
+									</Button>
+								);
+							})}
+						</section>
+					)}
+
 					{discoveries.length > 0 && mode === "play" && (
 						<section
 							className="space-y-2 border-t border-border/70 pt-4"
@@ -2091,7 +2229,8 @@ export default function StudioTable({
 									discoveryResults.get(id)?.outcome === "missed",
 							) && (
 								<p className="text-sm text-muted-foreground">
-									Busca concluída sem encontrar a pista.
+									Ainda há algo por achar. Volte ao lugar para procurar com
+									calma.
 								</p>
 							)}
 						</section>
@@ -2161,6 +2300,7 @@ export default function StudioTable({
 					}}
 					onRoll={rollDiscovery}
 					onSubmitTotal={submitDiscovery}
+					onSearchSlowly={searchSlowly}
 				/>
 			)}
 			{animation && (

@@ -10,6 +10,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { VTTLetter } from "@/components/vtt/vtt-letter";
 import {
+	opensFreely,
 	readDiscoveryTotal,
 	type StudioDiscovery,
 	type StudioDiscoveryResult,
@@ -22,6 +23,7 @@ export function StudioDiscoveryDialog({
 	onOpenChange,
 	onRoll,
 	onSubmitTotal,
+	onSearchSlowly,
 }: {
 	discovery: StudioDiscovery;
 	result: StudioDiscoveryResult | null;
@@ -29,6 +31,7 @@ export function StudioDiscoveryDialog({
 	onOpenChange: (open: boolean) => void;
 	onRoll: () => void;
 	onSubmitTotal: (total: number) => void;
+	onSearchSlowly: () => void;
 }) {
 	const found = result?.outcome === "found";
 	const consequence = result?.outcome === "missed" && discovery.trapConsequence;
@@ -48,11 +51,15 @@ export function StudioDiscoveryDialog({
 									: discovery.label}
 						</DialogTitle>
 						<DialogDescription>
-							{found && discovery.reward && discovery.difficulty === 0
-								? "Tesouro encontrado"
-								: found || consequence
-									? `${found ? "Pista encontrada" : "Teste falhou"} · ${discovery.skill} ${result?.total}`
-									: discovery.hint}
+							{found && opensFreely(discovery)
+								? discovery.reward
+									? "Tesouro encontrado"
+									: discovery.hint
+								: found && result?.slow
+									? "Encontrado depois de dez minutos"
+									: result
+										? `${found ? "Pista encontrada" : "Teste falhou"} · ${discovery.skill} ${result?.total}`
+										: discovery.hint}
 						</DialogDescription>
 					</DialogHeader>
 					{found && !discovery.trapConsequence && !discovery.reward ? (
@@ -72,6 +79,26 @@ export function StudioDiscoveryDialog({
 								</p>
 							)}
 						</article>
+					) : result ? (
+						<div className="space-y-4 text-sm leading-relaxed">
+							<p>
+								{discovery.spoken
+									? "A conversa não rendeu. Com mais tempo e paciência, a pessoa acaba falando."
+									: "Nada à primeira vista. Com mais tempo, o grupo acaba achando o que procura."}
+							</p>
+							<Button
+								type="button"
+								size="touch"
+								className="w-full"
+								onClick={onSearchSlowly}
+							>
+								{discovery.spoken ? "Insistir" : "Procurar"} por dez minutos
+							</Button>
+							<p className="text-muted-foreground">
+								O tempo passa na história. O mestre decide o que muda enquanto
+								isso.
+							</p>
+						</div>
 					) : (
 						<DiscoveryCheck
 							discovery={discovery}

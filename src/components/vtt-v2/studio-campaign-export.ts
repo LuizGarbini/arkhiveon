@@ -130,10 +130,29 @@ export async function sendStudioMap(
 	campaignId: string,
 	root: StudioMap,
 	maps: readonly StudioMap[] = [],
+	adventure?: {
+		title: string;
+		guide: readonly { title: string; text: string }[];
+	},
 ) {
-	await publishLinkedDraft(campaignId, root, maps, (id) =>
-		prepareMapDraft(campaignId, root, id),
-	);
+	await publishLinkedDraft(campaignId, root, maps, async (id) => ({
+		...(await prepareMapDraft(campaignId, root, id)),
+		...(adventure && {
+			adventure: adventure.title,
+			guide: adventureNote(adventure.title, adventure.guide),
+		}),
+	}));
+}
+
+function adventureNote(
+	title: string,
+	guide: readonly { title: string; text: string }[],
+) {
+	return {
+		id: crypto.randomUUID(),
+		title,
+		body: guide.map(({ title, text }) => `${title}\n${text}`).join("\n\n"),
+	};
 }
 
 async function publishLinkedDraft(
@@ -226,13 +245,7 @@ export async function sendStudioAdventure(campaignId: string) {
 	await publishDraft({
 		...root,
 		adventure: STUDIO_ADVENTURE_NAME,
-		guide: {
-			id: crypto.randomUUID(),
-			title: STUDIO_ADVENTURE_NAME,
-			body: STUDIO_ADVENTURE_GUIDE.map(
-				({ title, text }) => `${title}\n${text}`,
-			).join("\n\n"),
-		},
+		guide: adventureNote(STUDIO_ADVENTURE_NAME, STUDIO_ADVENTURE_GUIDE),
 		linked: [{ ...lower, initialVisibility: "exploration" }],
 		passages: [
 			passage(tavern, root.id, lower.id),

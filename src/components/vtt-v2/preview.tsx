@@ -66,6 +66,7 @@ import {
 	type Point,
 	studioLanternRadiusInCells,
 } from "./scene-preview";
+import type { PausedAdventure } from "./studio-adventure-dialog";
 import { StudioAmbienceSelect } from "./studio-ambience-select";
 import { StudioAmbientLightSelect } from "./studio-ambient-light-select";
 import { ASSETS, type AssetId, objectArt } from "./studio-assets";
@@ -98,7 +99,6 @@ import {
 	type GuideStep,
 	hasPracticed,
 } from "./studio-guide";
-import { prepareStudioMapTable } from "./studio-map-table";
 import {
 	type Brush,
 	type Cell,
@@ -132,6 +132,11 @@ import {
 	keepStudioFurnishing,
 } from "./studio-room-furnishing";
 import { StudioRoomFurnishingDialog } from "./studio-room-furnishing-dialog";
+import {
+	crossTablePassage,
+	prepareTableSession,
+	type StudioTableSession,
+} from "./studio-table-session";
 import "./studio.css";
 
 type Tool =
@@ -240,13 +245,6 @@ function EditorMapPreview({
 	);
 }
 
-function prepareTableSession(map: StudioMap, activeMaps: readonly StudioMap[]) {
-	const maps = new Map(activeMaps.map((map) => [map.id, map]));
-	maps.set(map.id, map);
-	const initial = prepareStudioMapTable(map).catch(() => null);
-	return { maps, initial, prepared: new Map([[map.id, initial]]) };
-}
-
 function StudioTablePreview({
 	session,
 	retry,
@@ -256,7 +254,7 @@ function StudioTablePreview({
 }: {
 	resume: StudioTableSnapshot | null;
 	table: Ref<{ snapshot: () => StudioTableSnapshot }>;
-	session: ReturnType<typeof prepareTableSession>;
+	session: StudioTableSession;
 	retry: () => void;
 	campaign?: string;
 }) {
@@ -267,26 +265,7 @@ function StudioTablePreview({
 				ref={table}
 				resume={resume}
 				initialScene={scene}
-				loadPassage={async (from, id) => {
-					const origin = session.maps.get(from);
-					const door = origin?.doors?.find((door) => door.id === id);
-					const connection =
-						origin && door
-							? resolveStudioPassage(origin, door, [...session.maps.values()])
-							: null;
-					if (!connection) return null;
-					const { destination, entrance } = connection;
-					const cached = connection.changed
-						? null
-						: await session.prepared.get(destination.id);
-					const next = cached ?? (await prepareStudioMapTable(destination));
-					session.prepared.set(destination.id, Promise.resolve(next));
-					session.maps.set(destination.id, destination);
-					return {
-						scene: next,
-						point: { x: entrance.x * next.width, y: entrance.y * next.height },
-					};
-				}}
+				loadPassage={(from, id) => crossTablePassage(session, from, id)}
 				onSendScene={
 					campaign
 						? (scene) =>
@@ -410,15 +389,16 @@ export function MapStudio() {
 	const [cursor, setCursor] = useState<Point | null>(null);
 	const assetPreview = useRef<HTMLImageElement>(null);
 	const [showNew, setShowNew] = useState(false);
+	const [showAdventures, setShowAdventures] = useState(false);
+	const [pausedAdventures] = useState(() => new Map<string, PausedAdventure>());
 	const table = useRef<{ snapshot: () => StudioTableSnapshot }>(null);
 	const [pausedTable, setPausedTable] = useState<{
 		map: StudioMap;
-		session: ReturnType<typeof prepareTableSession>;
+		session: StudioTableSession;
 		snapshot: StudioTableSnapshot;
 	} | null>(null);
-	const [tablePreparation, setTablePreparation] = useState<ReturnType<
-		typeof prepareTableSession
-	> | null>(null);
+	const [tablePreparation, setTablePreparation] =
+		useState<StudioTableSession | null>(null);
 	const [showEffects, setShowEffects] = useState(false);
 	const [doorPoint, setDoorPoint] = useState<Point | null>(null);
 	const [editDoorId, setEditDoorId] = useState<string | null>(null);
@@ -737,6 +717,18 @@ export function MapStudio() {
 			localStorage.setItem("arkhiveon-map-studio-active", next.id);
 			setSaveState("saved");
 		}
+	}
+
+	/** As cenas chegam com ids novos, então nenhum mapa salvo é substituído. */
+	function openAdventure(scenes: StudioMap[]) {
+		const [first, ...linked] = scenes;
+		if (!first) return;
+		openMap(first, false, false, true);
+		persistToBrowser(first, linked);
+		setShowAdventures(false);
+		setNotice(
+			`${scenes.length} cenas copiadas para Meus mapas. As alterações ficam só na sua cópia.`,
+		);
 	}
 
 	function dismissGuide() {
@@ -1449,7 +1441,7 @@ export function MapStudio() {
 						</DialogContent>
 					</Dialog>
 					{!player && !guide && (
-						<Dialog>
+						<Dialog open={showAdventures} onOpenChange={setShowAdventures}>
 							<DialogTrigger
 								render={<Button type="button" variant="outline" size="touch" />}
 							>
@@ -1462,7 +1454,13 @@ export function MapStudio() {
 								<Suspense
 									fallback={<DialogTitle>Carregando aventura…</DialogTitle>}
 								>
-									<StudioAdventureDialog campaign={campaign ?? undefined} />
+									<StudioAdventureDialog
+										campaign={campaign ?? undefined}
+										current={map}
+										maps={activeMaps}
+										onOpenMaps={openAdventure}
+										paused={pausedAdventures}
+									/>
 								</Suspense>
 							</DialogContent>
 						</Dialog>

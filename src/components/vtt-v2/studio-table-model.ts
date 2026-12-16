@@ -61,6 +61,8 @@ export type StudioTableScene = {
 	image: string;
 	planImage?: string;
 	lights?: VTTLightSource[];
+	/** Luzes que a mesa acende e apaga durante a partida. */
+	lightSwitches?: { id: string; label: string }[];
 	ambientLight?: LightLevel;
 	ambiencePreset?: VTTAmbience;
 	furniture?: StudioFurniture[];

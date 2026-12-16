@@ -44,10 +44,14 @@ export type StudioDiscovery = {
 	modifier: number;
 	title: string;
 	body: string;
+	/** Uma conversa já diz o que fazer no próprio nome. */
+	spoken?: boolean;
 };
 export type StudioDiscoveryResult = {
 	outcome: "found" | "missed";
 	total: number;
+	/** O teste falhou, mas o grupo gastou tempo e achou mesmo assim. */
+	slow?: boolean;
 };
 export type StudioDiscoveryMarker = {
 	id: string;
@@ -75,6 +79,13 @@ export function canInspectDiscovery(
 			Math.hypot(from.x - point.x, from.y - point.y) <= cell * reach &&
 			hasLineOfSight(from, point, movementBlockingWalls(walls)),
 	);
+}
+
+/** Conversas e baús abertos não pedem dado: o teste não teria como falhar. */
+export function opensFreely(
+	discovery: Pick<StudioDiscovery, "difficulty" | "trapConsequence">,
+) {
+	return discovery.difficulty <= 1 && !discovery.trapConsequence;
 }
 
 export function readDiscoveryTotal(value: string): number | null {

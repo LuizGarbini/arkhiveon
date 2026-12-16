@@ -9,6 +9,7 @@ import {
 	type Cell,
 	isStudioRoomFloor,
 	type MapProp,
+	type StudioCastMember,
 	type StudioMap,
 	tileAt,
 	validStudioEntry,
@@ -379,10 +380,23 @@ export function positionStudioEncounterEnemy(
 }
 
 export function studioGeneratedEnemies(map: StudioMap) {
-	return studioEncounterPositions(map).flatMap(
+	const generated = studioEncounterPositions(map).flatMap(
 		({ id, point, name, figure, hp, combat }) =>
 			point ? [{ id, point, name, figure, hp, combat }] : [],
 	);
+	const cast = studioMapCast(map, "enemy").flatMap(
+		({ id, point, name, figure, hp, combat }) =>
+			combat ? [{ id, point, name, figure, hp, combat }] : [],
+	);
+	return [...generated, ...cast];
+}
+
+export function studioMapCast(map: StudioMap, side: StudioCastMember["side"]) {
+	return map.layers.ground
+		? (map.cast ?? []).filter(
+				(member) => member.side === side && validStudioEntry(map, member.point),
+			)
+		: [];
 }
 
 export function studioMapDiscoveries(map: StudioMap) {
@@ -390,6 +404,7 @@ export function studioMapDiscoveries(map: StudioMap) {
 		id: string;
 		fields: SceneDiscoveryContent;
 		point: Point;
+		spoken?: boolean;
 	}[] = [];
 	const generated = studioGeneratedClueObject(map);
 	if (generated && canPublishStudioDiscovery(map, generated.prop)) {
@@ -408,6 +423,8 @@ export function studioMapDiscoveries(map: StudioMap) {
 			}
 		}
 	}
+	for (const { id, talk, point } of studioMapCast(map, "npc"))
+		if (talk) discoveries.push({ id, fields: talk, point, spoken: true });
 	return discoveries;
 }
 
@@ -424,7 +441,16 @@ export function prepareStudioGeneratedPlay(
 			y_ratio: point.y,
 		}),
 	);
-	const enemies = studioGeneratedEnemies(map).map((enemy) => ({
+	const people = studioMapCast(map, "npc").map(
+		({ name, point, figure, hp, combat }) => ({
+			name,
+			point,
+			figure,
+			hp,
+			combat,
+		}),
+	);
+	const enemies = [...studioGeneratedEnemies(map), ...people].map((enemy) => ({
 		...enemy,
 		id: crypto.randomUUID(),
 	}));
