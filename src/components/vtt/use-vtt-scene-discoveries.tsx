@@ -10,6 +10,7 @@ import {
 import { ASSETS } from "@/components/vtt-v2/studio-assets";
 import type { StudioDiscoveryMarker } from "@/components/vtt-v2/studio-discovery";
 import { studioPaintedFogCoverage } from "@/components/vtt-v2/studio-fog-mask";
+import { cn } from "@/lib/utils";
 import { DISCOVERY_KIND_LABELS, discoveryKind } from "@/lib/vtt/discovery-kind";
 import {
 	type DiscoveryActivity,
@@ -27,6 +28,7 @@ import {
 import type { VTTFogPath, VTTScene, VTTToken } from "@/lib/vtt/types";
 import { isSeenByAny, type VisionSource, visionKey } from "@/lib/vtt/vision";
 import { blockingWalls, type VTTWall, type WallPoint } from "@/lib/vtt/walls";
+import { useSceneControlsPlace } from "./use-scene-controls-place";
 import { DiscoveryEditor, type EditorState } from "./vtt-discovery-editor";
 import { DiscoveryInspection } from "./vtt-discovery-inspection";
 
@@ -88,6 +90,7 @@ export function useVTTSceneDiscoveries({
 	selectTool: boolean;
 	onRequestPassage?: (point: WallPoint, passageId: string) => void;
 }) {
+	const controlsPlace = useSceneControlsPlace();
 	const [version, setVersion] = useState(0);
 	const [chestVersion, setChestVersion] = useState(0);
 	const [chests, setChests] = useState<{
@@ -405,7 +408,12 @@ export function useVTTSceneDiscoveries({
 		(staff || found.length > 0 || nearby.length > 0) &&
 		selectTool &&
 		!isPlacing && (
-			<div className="absolute right-3 bottom-[9.75rem] z-30 flex max-w-[calc(100%-1.5rem)] flex-wrap justify-end gap-2">
+			<div
+				className={cn(
+					"absolute bottom-[9.75rem] z-30 flex flex-wrap justify-end gap-2",
+					controlsPlace,
+				)}
+			>
 				{staff && showStaffMarkers && (
 					<Button
 						type="button"

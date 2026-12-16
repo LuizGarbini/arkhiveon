@@ -27,6 +27,7 @@ import {
 import type { StudioDiscoveryMarker } from "@/components/vtt-v2/studio-discovery";
 import type { Database } from "@/lib/database.types";
 import { getSupabase } from "@/lib/supabase";
+import { cn } from "@/lib/utils";
 import {
 	dismissPassageRequest,
 	type PassageRequest,
@@ -37,6 +38,7 @@ import type { VTTScene } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import type { WallPoint } from "@/lib/vtt/walls";
 
+import { useSceneControlsPlace } from "./use-scene-controls-place";
 import {
 	type PassageActivate,
 	PassagePointPicker,
@@ -64,6 +66,7 @@ export function useVTTScenePassages(
 	selecting: boolean,
 	focusPoint?: (point: WallPoint) => void,
 ) {
+	const controlsPlace = useSceneControlsPlace();
 	const scenes = useVTTStore((state) => state.scenes);
 	const tokens = useVTTStore((state) => state.tokens);
 	const selected = useVTTStore((state) => state.selectedTokenIds);
@@ -414,7 +417,12 @@ export function useVTTScenePassages(
 		markers,
 		requestCount,
 		controls: enabled && selecting && (
-			<div className="absolute right-3 bottom-[13rem] z-30 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-2">
+			<div
+				className={cn(
+					"absolute bottom-[13rem] z-30 flex flex-wrap items-center gap-2",
+					controlsPlace,
+				)}
+			>
 				{isPlacing ? (
 					<div className="flex flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card p-2">
 						<output className="px-2 text-sm">Marque a entrada no mapa.</output>
