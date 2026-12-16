@@ -11,7 +11,7 @@ import {
 	finishFollow,
 	type SpellFollow,
 	spellRollLabel,
-	templateOfSpell,
+	templateOfCast,
 	useSpellFollow,
 	useSpellRoll,
 } from "@/lib/vtt/spell-follow";
@@ -69,6 +69,7 @@ function FollowCard({
 	const placed = useVTTStore((state) => state.placedTemplates);
 	const remote = useVTTStore((state) => state.remoteTemplates);
 	const campaignId = useRPGStore((state) => state.activeCampaignId);
+	const casts = useSpellFollow((state) => state.casts);
 	const amountKind = plan.heal ? "Cura" : "Dano";
 	const formula = plan.heal ?? plan.damage?.formula;
 	const label = spellRollLabel(plan.name, amountKind);
@@ -80,11 +81,7 @@ function FollowCard({
 	const events = useRef(new Map<string, string>());
 
 	const template = plan.area
-		? templateOfSpell(
-				plan.name,
-				cast.olderTemplates,
-				listedSpellTemplates(placed, remote),
-			)
+		? templateOfCast(cast, casts, listedSpellTemplates(placed, remote))
 		: undefined;
 	const ids = cast.targetTokenIds.length ? cast.targetTokenIds : selection;
 	const area = useTemplateTargets(template);

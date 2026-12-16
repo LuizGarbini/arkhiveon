@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, expect, it } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import type { TableFeedEntry } from "./roll-store";
 import {
 	claimSpellRoll,
@@ -8,8 +8,12 @@ import {
 	type SpellFollow,
 	selectFollowOfBatch,
 	spellRollId,
+	templateOfCast,
+	templatesBefore,
 	useSpellFollow,
 } from "./spell-follow";
+import type { VTTSpellTemplate } from "./template-math";
+import { useVTTStore } from "./vtt-store";
 
 const at = (minute: number) =>
 	new Date(Date.UTC(2026, 11, 16, 20, minute)).toISOString();
@@ -103,4 +107,61 @@ it("recarregar devolve a magia que esperava o mestre", () => {
 	]);
 	openSpellFollow("outra-conta");
 	expect(useSpellFollow.getState().casts).toEqual([]);
+});
+
+it("pedido sem vínculo não toma a magia que já tem o pedido dela", () => {
+	finishFollow("dois", "b");
+	expect(
+		selectFollowOfBatch(batch("outra tela", 12))(useSpellFollow.getState())?.id,
+	).toBe("um");
+	finishFollow("um", "a");
+	expect(
+		selectFollowOfBatch(batch("outra tela", 12))(useSpellFollow.getState()),
+	).toBeUndefined();
+});
+
+it("a magia que ainda espera não usa a área marcada pela seguinte", () => {
+	const area = (id: string) =>
+		({ id, spellName: "Bola de Fogo" }) as VTTSpellTemplate;
+	const first = cast("um", 1);
+	const second = cast("dois", 10, { olderTemplates: ["a"] });
+	const casts = [first, second];
+	const both = [area("a"), area("b")];
+	expect(templateOfCast(first, casts, both)?.id).toBe("a");
+	expect(templateOfCast(second, casts, both)?.id).toBe("b");
+	// Sem área própria, a primeira pede a marcação em vez de ferir outro grupo.
+	expect(
+		templateOfCast(
+			first,
+			[first, cast("dois", 10, { olderTemplates: [] })],
+			[area("b")],
+		),
+	).toBeUndefined();
+});
+
+it("a área marcada antes de o aviso da magia chegar ainda é dela", () => {
+	const area = (id: string, spellName = "Bola de Fogo") =>
+		({ id, spellName }) as VTTSpellTemplate;
+	const list = [area("antiga"), area("teia", "Teia"), area("nova")];
+	const arrive = (...templates: VTTSpellTemplate[]) =>
+		useVTTStore.setState({
+			remoteTemplates: Object.fromEntries(templates.map((t) => [t.id, t])),
+		});
+	vi.useFakeTimers();
+	arrive(list[0], list[1]);
+	vi.advanceTimersByTime(60_000);
+	arrive(...list);
+	vi.advanceTimersByTime(3_000);
+	expect(templatesBefore("cripta", "Bola de Fogo", [], list)).toEqual([
+		"antiga",
+		"teia",
+	]);
+	// Se outra magia igual ainda esperava a área, ela é dessa outra.
+	const waiting = cast("um", 1, { olderTemplates: ["antiga", "teia"] });
+	expect(templatesBefore("cripta", "Bola de Fogo", [waiting], list)).toEqual([
+		"antiga",
+		"teia",
+		"nova",
+	]);
+	vi.useRealTimers();
 });

@@ -74,7 +74,7 @@ const KINDS: {
 /** Alcances comuns em casas (1,5 m: 3 · 4,5 · 6 · 9 · 18 m). */
 const SIZE_CELLS = [2, 3, 4, 6, 12];
 
-/** Só o que falta para marcar a área de uma magia lançada, sem cobrir a luta. */
+/** Quem lançou rola o dano ali mesmo, com a área marcada. */
 function AimDamageButton({
 	name,
 	damage,
@@ -121,6 +121,7 @@ function AimDamageButton({
 	);
 }
 
+/** Só o que falta para marcar a área de uma magia lançada, sem cobrir a luta. */
 function SpellAimBar({
 	aim,
 	placed,

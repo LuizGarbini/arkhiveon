@@ -125,10 +125,16 @@ export function followCast(notice: SpellNotice, catalog: Catalog) {
 				: (token.characterId ?? null),
 			castAt: new Date().toISOString(),
 			rollsAfter:
+				notice.createdAt ??
 				useRollStore.getState().entries.at(-1)?.createdAt ??
 				new Date(Date.now() - CLOCK_SLACK_MS).toISOString(),
 			batchIds: [],
-			olderTemplates: templateIds(),
+			olderTemplates: templatesBefore(
+				notice.sceneId,
+				spell.name,
+				casts,
+				listedTemplates(),
+			),
 			done: false,
 		},
 	]);
@@ -187,7 +193,9 @@ export const selectFollowOfBatch =
 			casts.find(({ batchIds }) => batchIds.includes(batch.batch_id)) ??
 			casts
 				.filter(
-					({ castAt }) =>
+					({ castAt, batchIds }) =>
+						// Com pedido próprio, a magia não responde por outro.
+						!batchIds.length &&
 						Date.parse(castAt) <= Date.parse(batch.created_at) + CLOCK_SLACK_MS,
 				)
 				.at(-1)
@@ -251,12 +259,57 @@ export function useSpellRoll(
 	return { total: rolling ? undefined : total, rolling };
 }
 
-const templateIds = () => {
+const listedTemplates = () => {
 	const { placedTemplates, remoteTemplates } = useVTTStore.getState();
-	return listedSpellTemplates(placedTemplates, remoteTemplates).map(
-		({ id }) => id,
-	);
+	return listedSpellTemplates(placedTemplates, remoteTemplates);
 };
+const templateIds = () => listedTemplates().map(({ id }) => id);
+
+/** Quando cada área apareceu nesta tela. */
+const arrivals = new Map<string, number>();
+/** O aviso da magia pode vir bem depois da área, por outro canal. */
+const EARLY_AREA_MS = 15_000;
+
+useVTTStore.subscribe((state, previous) => {
+	if (
+		state.placedTemplates === previous.placedTemplates &&
+		state.remoteTemplates === previous.remoteTemplates
+	)
+		return;
+	const ids = new Set(templateIds());
+	for (const id of arrivals.keys()) if (!ids.has(id)) arrivals.delete(id);
+	for (const id of ids) if (!arrivals.has(id)) arrivals.set(id, Date.now());
+});
+
+/**
+ * As áreas que não são da magia que acabou de sair. Quem lança pode marcar a
+ * sua antes de o aviso chegar aqui: a recém-chegada com o mesmo nome fica de
+ * fora, se não for a de outra magia igual.
+ */
+export function templatesBefore(
+	sceneId: string,
+	name: string,
+	casts: readonly SpellFollow[],
+	templates: readonly VTTSpellTemplate[],
+	now = Date.now(),
+): string[] {
+	const others = named({ casts }, sceneId, name);
+	const taken = others.map(
+		({ olderTemplates }) =>
+			templates.find(
+				({ id, spellName }) =>
+					same(spellName ?? "", name) && !olderTemplates.includes(id),
+			)?.id,
+	);
+	return templates
+		.filter(
+			({ id, spellName }) =>
+				!same(spellName ?? "", name) ||
+				taken.includes(id) ||
+				now - (arrivals.get(id) ?? 0) > EARLY_AREA_MS,
+		)
+		.map(({ id }) => id);
+}
 
 /** O molde já posto na mesa para esta magia. */
 export function templateOfSpell(
@@ -270,6 +323,24 @@ export function templateOfSpell(
 				!olderTemplates.includes(id) && same(spellName ?? "", name),
 		)
 		.at(-1);
+}
+
+/** A área desta magia: a marcada depois que a próxima igual saiu é da próxima. */
+export function templateOfCast(
+	cast: SpellFollow,
+	casts: readonly SpellFollow[],
+	templates: readonly VTTSpellTemplate[],
+) {
+	const following = named({ casts }, cast.sceneId, cast.plan.name).find(
+		({ id, castAt }) => id !== cast.id && castAt > cast.castAt,
+	);
+	return templateOfSpell(
+		cast.plan.name,
+		cast.olderTemplates,
+		following
+			? templates.filter(({ id }) => following.olderTemplates.includes(id))
+			: templates,
+	);
 }
 
 const AREA_NAME: Record<VTTTemplateKind, string> = {

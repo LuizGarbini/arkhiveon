@@ -11,6 +11,8 @@ export type SpellNotice = {
 	targetTokenIds: readonly string[];
 	spellKey: string | null;
 	slotLevel: number | null;
+	/** Hora do servidor: o aviso pode chegar depois do dano e da área. */
+	createdAt?: string;
 };
 export type ActiveSpell = SpellNotice & {
 	fx: SpellFx;
@@ -97,6 +99,7 @@ export function subscribeSpells(sceneId: string): () => void {
 					targetTokenIds: row.target_token_ids ?? [],
 					spellKey: row.spell_key,
 					slotLevel: row.slot_level,
+					createdAt: row.created_at,
 				});
 			},
 		)
