@@ -14,7 +14,7 @@ export interface TableFeedEntry {
 	sessionId: string;
 	authorId: string;
 	characterId: string | null;
-	kind: "roll" | "chat";
+	kind: "roll" | "chat" | "whisper";
 	/** Nula quando a rolagem é secreta. */
 	formula: string | null;
 	label: string | null;
@@ -23,6 +23,32 @@ export interface TableFeedEntry {
 	createdAt: string;
 	/** Recuperada do histórico, sem disparar os efeitos de uma nova jogada. */
 	recovered?: true;
+	/** Chave sorteada por quem enviou. Reconhece o próprio envio na volta. */
+	clientKey?: string;
+	/** Só no sussurro: quem mais lê, além do autor. */
+	recipientIds?: readonly string[];
+}
+
+/** Envio desta conta que a mesa ainda não confirmou. */
+export interface OutboxItem {
+	clientKey: string;
+	campaignId: string;
+	sceneId: string;
+	authorId: string;
+	characterId: string | null;
+	content:
+		| { kind: "chat"; message: string }
+		| { kind: "whisper"; message: string; recipientIds: readonly string[] }
+		| { kind: "roll"; formula: string; secret: boolean };
+	status: "sending" | "error";
+	error?: string;
+}
+
+export interface FeedMember {
+	userId: string;
+	role: string;
+	/** Parte do e-mail antes da arroba, para quem está fora da mesa agora. */
+	handle: string | null;
 }
 
 export interface TableRollDetails {
@@ -39,6 +65,9 @@ export interface TableRollResult {
 	rollId: string;
 	total: number;
 	details: TableRollDetails;
+	/** Rótulo e ficha da rolagem secreta. A linha pública não os carrega. */
+	label?: string;
+	characterId?: string;
 	attackDamage?: { targetId: string; applied: boolean };
 	attackCheck?: {
 		attackerId: string;
@@ -59,7 +88,35 @@ export interface FeedSnapshot {
 	sessionNumber: number | null;
 }
 
+/** Se o banco já tem a tabela de sussurros. */
+export type WhisperSupport = "unknown" | "ready" | "unavailable";
+
+/** Ordem da mesa: pelo horário do servidor, não pela ordem de chegada. */
+export function compareFeedEntries(
+	a: Pick<TableFeedEntry, "createdAt">,
+	b: Pick<TableFeedEntry, "createdAt">,
+): number {
+	if (a.createdAt === b.createdAt) return 0;
+	return (
+		Date.parse(a.createdAt) - Date.parse(b.createdAt) ||
+		a.createdAt.localeCompare(b.createdAt)
+	);
+}
+
+function withoutArrived(
+	outbox: OutboxItem[],
+	entries: readonly TableFeedEntry[],
+): OutboxItem[] {
+	if (!outbox.length) return outbox;
+	const arrived = new Set(entries.map((entry) => entry.clientKey));
+	const waiting = outbox.filter((item) => !arrived.has(item.clientKey));
+	return waiting.length === outbox.length ? outbox : waiting;
+}
+
 interface RollState {
+	outbox: OutboxItem[];
+	members: FeedMember[];
+	whispers: WhisperSupport;
 	entries: TableFeedEntry[];
 	results: Record<string, TableRollResult>;
 	status: FeedStatus;
@@ -70,6 +127,12 @@ interface RollState {
 	setEntries: (entries: TableFeedEntry[]) => void;
 	upsertEntry: (entry: TableFeedEntry) => void;
 	setResult: (result: TableRollResult) => void;
+	putOutbox: (item: OutboxItem) => void;
+	removeOutbox: (clientKey: string) => void;
+	setMembers: (members: FeedMember[]) => void;
+	setWhispers: (whispers: WhisperSupport) => void;
+	/** Esquece o que é da conta anterior. Envios não confirmados ficam. */
+	openFeed: () => void;
 	setStatus: (status: FeedStatus) => void;
 	setPanelOpen: (open: boolean) => void;
 	togglePanel: () => void;
@@ -90,9 +153,15 @@ function preserveRollDetails(
 		current.attackDamage.targetId === attack.targetId;
 	const localAttackOutcome =
 		incoming.localAttackOutcome ?? current?.localAttackOutcome;
-	if (!damageApplied && !localAttackOutcome) return incoming;
+	// Um banco antigo não guarda estes campos: quem rolou ainda os conhece.
+	const label = incoming.label ?? current?.label;
+	const characterId = incoming.characterId ?? current?.characterId;
+	if (!damageApplied && !localAttackOutcome && !label && !characterId)
+		return incoming;
 	return {
 		...incoming,
+		...(label && { label }),
+		...(characterId && { characterId }),
 		...(localAttackOutcome && { localAttackOutcome }),
 		...(damageApplied && { attackDamage: { ...attack, applied: true } }),
 	};
@@ -101,6 +170,9 @@ function preserveRollDetails(
 export const useRollStore = create<RollState>((set) => ({
 	entries: [],
 	results: emptyResults,
+	outbox: [],
+	members: [],
+	whispers: "unknown",
 	status: "idle",
 	panelOpen: false,
 	sessionId: null,
@@ -110,11 +182,36 @@ export const useRollStore = create<RollState>((set) => ({
 	upsertEntry: (entry) =>
 		set((state) => {
 			const index = state.entries.findIndex((item) => item.id === entry.id);
-			if (index === -1) return { entries: [...state.entries, entry] };
 			const entries = state.entries.slice();
-			entries[index] = entry;
-			return { entries };
+			if (index === -1) entries.push(entry);
+			else entries[index] = entry;
+			return {
+				entries: entries.sort(compareFeedEntries),
+				outbox: withoutArrived(state.outbox, [entry]),
+			};
 		}),
+	putOutbox: (item) =>
+		set((state) => {
+			const known = state.outbox.some((i) => i.clientKey === item.clientKey);
+			return {
+				outbox: known
+					? state.outbox.map((i) => (i.clientKey === item.clientKey ? item : i))
+					: [...state.outbox, item],
+			};
+		}),
+	removeOutbox: (clientKey) =>
+		set((state) => ({
+			outbox: state.outbox.filter((item) => item.clientKey !== clientKey),
+		})),
+	setMembers: (members) => set({ members }),
+	setWhispers: (whispers) => set({ whispers }),
+	openFeed: () =>
+		set((state) => ({
+			status: "loading",
+			members: [],
+			whispers: "unknown",
+			entries: state.entries.filter((entry) => entry.kind !== "whisper"),
+		})),
 	setResult: (result) =>
 		set((state) => ({
 			results: {
@@ -130,7 +227,8 @@ export const useRollStore = create<RollState>((set) => ({
 	togglePanel: () => set((state) => ({ panelOpen: !state.panelOpen })),
 	applyFeed: (snapshot) =>
 		set((state) => ({
-			entries: snapshot.entries,
+			entries: snapshot.entries.slice().sort(compareFeedEntries),
+			outbox: withoutArrived(state.outbox, snapshot.entries),
 			results: Object.fromEntries(
 				Object.entries(snapshot.results).map(([id, result]) => [
 					id,
@@ -146,6 +244,9 @@ export const useRollStore = create<RollState>((set) => ({
 		set({
 			entries: [],
 			results: emptyResults,
+			outbox: [],
+			members: [],
+			whispers: "unknown",
 			status: "idle",
 			panelOpen: false,
 			sessionId: null,
@@ -155,6 +256,10 @@ export const useRollStore = create<RollState>((set) => ({
 }));
 
 export const selectRollEntries = (state: RollState) => state.entries;
+
+export const selectOutbox = (state: RollState) => state.outbox;
+
+export const selectFeedMembers = (state: RollState) => state.members;
 
 export const selectRollResults = (state: RollState) => state.results;
 

@@ -83,7 +83,8 @@ vi.mock("@/lib/supabase", () => ({
 			args?: { p_formula?: string; p_roll_id?: string },
 		) => {
 			if (db.gate) await db.gate;
-			if (name === "roll_dice") {
+			if (name === "get_campaign_members") return { data: [], error: null };
+			if (name === "roll_dice_once" || name === "roll_dice") {
 				db.rollsCalls += 1;
 				db.lastFormula = args?.p_formula ?? null;
 				if (db.rollError) return { data: null, error: db.rollError };
@@ -101,7 +102,7 @@ vi.mock("@/lib/supabase", () => ({
 				db.damageCalls.push(args?.p_roll_id ?? "");
 				return { data: { applied: true }, error: null };
 			}
-			if (name === "post_table_message") {
+			if (name === "post_table_message_once") {
 				db.chatCalls += 1;
 				return { data: "chat-1", error: null };
 			}
