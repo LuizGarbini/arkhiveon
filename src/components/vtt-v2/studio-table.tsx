@@ -1931,7 +1931,17 @@ export default function StudioTable({
 						</div>
 					)}
 
-					<div className="studio-table-stage">
+					<div className="studio-table-stage relative">
+						{visibleEncounter?.outcome === "active" && (
+							// O painel já anuncia a rodada a leitores de tela.
+							<p
+								key={visibleEncounter.round}
+								aria-hidden="true"
+								className="studio-round-call pointer-events-none absolute inset-x-0 top-[18%] z-20 text-center text-3xl font-semibold tracking-tight text-foreground sm:text-5xl"
+							>
+								Rodada {visibleEncounter.round}
+							</p>
+						)}
 						{view === "plan" ? (
 							<StudioTableBoard
 								scene={seenScene}

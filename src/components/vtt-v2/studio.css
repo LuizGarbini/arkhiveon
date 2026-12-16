@@ -1320,7 +1320,8 @@
 	}
 	/* No celular, a luta fica com a altura da tela. As cenas e o título voltam
 	   quando o combate termina. */
-	.studio-table-session[data-fighting] :is(.studio-table-samples, .studio-table-heading) {
+	.studio-table-session[data-fighting]
+	:is(.studio-table-samples, .studio-table-heading) {
 		display: none;
 	}
 	.studio-table-session[data-encounter="true"] > section {
@@ -1355,5 +1356,46 @@
 @media (prefers-reduced-motion: reduce) {
 	.studio-combat-impact {
 		animation-duration: 1ms;
+	}
+}
+
+/* Anúncio de rodada sobre o mapa: aparece, é lido e sai sem tampar a jogada. */
+@keyframes studio-round-call {
+	0% {
+		opacity: 0;
+		transform: scale(1.12);
+	}
+	18%,
+	62% {
+		opacity: 1;
+		transform: scale(1);
+	}
+	100% {
+		opacity: 0;
+		transform: translateY(-10px);
+	}
+}
+
+.studio-round-call {
+	opacity: 0;
+	text-shadow:
+		0 2px 18px var(--background),
+		0 0 4px var(--background);
+	animation: studio-round-call 1500ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.studio-round-call {
+		animation-name: studio-round-call-still;
+	}
+}
+
+@keyframes studio-round-call-still {
+	0%,
+	75% {
+		opacity: 1;
+	}
+	100% {
+		opacity: 0;
 	}
 }
