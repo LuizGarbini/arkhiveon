@@ -119,7 +119,10 @@ export function Sidebar({ isOpen, onItemClick }: SidebarProps) {
 						)}
 					</Link>
 
-					<CampaignSwitcher isCollapsed={isCollapsed} />
+					<CampaignSwitcher
+						isCollapsed={isCollapsed}
+						onOpenForm={onItemClick}
+					/>
 				</div>
 
 				{/* Nav Sections */}

@@ -189,18 +189,7 @@ export class CloudflareR2ImageStorage implements ImageStorage {
 		// O tipo declarado vem dos bytes: sem WebP no navegador o canvas devolve PNG.
 		const encodedFile = await encodedImageFile(blob, file.name);
 
-		if (!supabase) {
-			throw new Error(
-				"Supabase nao configurado. Impossivel fazer upload da imagem.",
-			);
-		}
-
-		const data = await uploadThroughFunction(supabase, encodedFile, options);
-		if (!data.key) {
-			throw new Error(data.error || "Falha ao enviar imagem para o R2.");
-		}
-
-		return publicR2Url(data.key);
+		return uploadImageAsIs(encodedFile, options);
 	}
 
 	async delete(url: string): Promise<void> {
@@ -212,6 +201,23 @@ export class CloudflareR2ImageStorage implements ImageStorage {
 		});
 		if (error) throw new Error("Não foi possível apagar o arquivo da imagem.");
 	}
+}
+
+/** Envia os bytes como estão, sem redimensionar nem recomprimir. */
+export async function uploadImageAsIs(
+	file: File,
+	options: Pick<UploadOptions, "campaignId" | "folder" | "signal"> = {},
+): Promise<string> {
+	if (!supabase) {
+		throw new Error(
+			"Supabase nao configurado. Impossivel fazer upload da imagem.",
+		);
+	}
+	const data = await uploadThroughFunction(supabase, file, options);
+	if (!data.key) {
+		throw new Error(data.error || "Falha ao enviar imagem para o R2.");
+	}
+	return publicR2Url(data.key);
 }
 
 async function uploadThroughFunction(

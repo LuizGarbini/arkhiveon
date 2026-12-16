@@ -1,4 +1,5 @@
 import {
+	FileUp,
 	Link as LinkIcon,
 	Loader2,
 	Shield,
@@ -14,6 +15,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { CampaignExportCard } from "@/components/portable/campaign-export-card";
 import {
 	AlertDialog,
 	AlertDialogCancel,
@@ -27,6 +29,7 @@ import { useToast } from "@/components/ui/toast";
 import { VTTSecondGMSetting } from "@/components/vtt/vtt-second-gm-setting";
 import { useAuth } from "@/lib/auth";
 import { isTransferCampaignOwnershipEnabled } from "@/lib/feature-flags";
+import { useImportSession } from "@/lib/portable/import-session";
 import { useRPGStore } from "@/lib/store";
 import type {
 	Campaign,
@@ -443,6 +446,7 @@ export function CampaignForm({
 	const ownerIdNow = liveOwnerId ?? campaign?.ownerId ?? null;
 	const isCampaignOwner = selfRole === "owner" && ownerIdNow === user?.id;
 	const transferEnabled = isTransferCampaignOwnershipEnabled();
+	const showImport = useImportSession((state) => state.show);
 
 	function closeTransferDialog() {
 		if (transferLock.current) return;
@@ -733,6 +737,12 @@ export function CampaignForm({
 											{campaign ? "Salvar Alterações" : "Criar Campanha"}
 										</Button>
 									</DialogFooter>
+									{isCampaignOwner ? (
+										<CampaignExportCard
+											campaignId={campaign.id}
+											className="border-t border-border/40 pt-4"
+										/>
+									) : null}
 								</form>
 							) : (
 								<div className="space-y-4">
@@ -1054,6 +1064,24 @@ export function CampaignForm({
 						</div>
 					) : (
 						<div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+							<button
+								type="button"
+								onClick={() => {
+									onOpenChange(false);
+									showImport();
+								}}
+								className="mb-4 flex min-h-[44px] w-full items-center gap-3 rounded-xl border border-border/70 bg-card/55 px-3 py-2.5 text-left outline-none transition-colors hover:border-primary/35 hover:bg-primary/8 focus-visible:ring-2 focus-visible:ring-primary/50"
+							>
+								<FileUp aria-hidden className="size-4 shrink-0 text-primary" />
+								<span className="min-w-0">
+									<span className="block text-[13px] font-semibold text-foreground">
+										Importar de um arquivo
+									</span>
+									<span className="block text-[12px] text-muted-foreground">
+										Traga uma campanha exportada do Arkhiveon.
+									</span>
+								</span>
+							</button>
 							<form onSubmit={handleSubmit} className="space-y-4">
 								<div className="space-y-2">
 									<label

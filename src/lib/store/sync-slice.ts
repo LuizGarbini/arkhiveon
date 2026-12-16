@@ -2,6 +2,10 @@ import type { StateCreator } from "zustand";
 import { normalizeItemWeapon } from "@/core/rules/item-mechanics";
 import { audienceFromRow } from "../image-visibility";
 import {
+	loadImportedExtras,
+	mergeImportedExtras,
+} from "../portable/imported-extras";
+import {
 	fetchGlobalTotalCount,
 	loadRemoteActivity,
 	loadRemoteState,
@@ -591,6 +595,17 @@ export const createSyncSlice: StateCreator<RPGState, [], [], SyncSlice> = (
 				remoteLoadError: null,
 				syncError: null,
 			});
+			const isOwner = get().campaigns.some(
+				({ id, myRole }) => id === startCampaignId && myRole === "owner",
+			);
+			if (isOwner)
+				void loadImportedExtras(startCampaignId).then(
+					(extras) => {
+						if (get().activeCampaignId === startCampaignId)
+							set((s) => mergeImportedExtras(s, startCampaignId, extras));
+					},
+					() => {},
+				);
 		} catch {
 			if (
 				loadToken !== remoteLoadToken ||

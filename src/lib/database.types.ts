@@ -106,6 +106,60 @@ export type Database = {
 					},
 				];
 			};
+			campaign_imports: {
+				Row: {
+					assets: Json;
+					campaign_id: string;
+					created_at: string;
+					expected: Json;
+					extras: Json;
+					finished_at: string | null;
+					id: string;
+					owner_id: string;
+					pack_sha256: string;
+					status: string;
+					title: string;
+					updated_at: string;
+					world_created: boolean;
+					world_id: string;
+					world_rows: string[];
+				};
+				Insert: {
+					assets?: Json;
+					campaign_id: string;
+					created_at?: string;
+					expected?: Json;
+					extras?: Json;
+					finished_at?: string | null;
+					id: string;
+					owner_id?: string;
+					pack_sha256: string;
+					status?: string;
+					title: string;
+					updated_at?: string;
+					world_created: boolean;
+					world_id: string;
+					world_rows?: string[];
+				};
+				Update: {
+					assets?: Json;
+					campaign_id?: string;
+					created_at?: string;
+					expected?: Json;
+					extras?: Json;
+					finished_at?: string | null;
+					id?: string;
+					owner_id?: string;
+					pack_sha256?: string;
+					status?: string;
+					title?: string;
+					updated_at?: string;
+					world_created?: boolean;
+					world_id?: string;
+					world_rows?: string[];
+				};
+				Relationships: [];
+			};
 			campaign_library_files: {
 				Row: {
 					campaign_id: string;
@@ -2765,6 +2819,38 @@ export type Database = {
 					new_owner_id: string;
 					previous_owner_id: string;
 				}[];
+			};
+			campaign_import_asset: {
+				Args: { p_id: string; p_sha256: string; p_url: string };
+				Returns: string;
+			};
+			campaign_import_finish: {
+				Args: { p_id: string };
+				Returns: Database["public"]["Tables"]["campaign_imports"]["Row"];
+			};
+			campaign_import_start: {
+				Args: {
+					p_campaign_id: string;
+					p_description: string;
+					p_expected: Json;
+					p_extras: Json;
+					p_id: string;
+					p_new_world_name: string | null;
+					p_pack_sha256: string;
+					p_system: string;
+					p_title: string;
+					p_world_id: string;
+					p_world_rows: string[];
+				};
+				Returns: Database["public"]["Tables"]["campaign_imports"]["Row"];
+			};
+			campaign_import_undo: {
+				Args: { p_id: string };
+				Returns: Database["public"]["Tables"]["campaign_imports"]["Row"];
+			};
+			campaign_import_write: {
+				Args: { p_id: string; p_rows: Json; p_table: string };
+				Returns: number;
 			};
 			campaign_storage_summary: {
 				Args: { p_campaign_id: string };
