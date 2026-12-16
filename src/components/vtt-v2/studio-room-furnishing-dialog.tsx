@@ -17,13 +17,20 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { MapThumbnail } from "./map-canvas";
+import { ASSETS } from "./studio-assets";
 import { paintFloorInlays } from "./studio-floor-art";
 import { type FloorChoice, studioFloorInlays } from "./studio-floor-inlays";
-import type { StudioMap } from "./studio-model";
+import {
+	forgetRemovedFurnishings,
+	removedFurnishings,
+} from "./studio-furnishing-slots";
+import { markLegacyEdits } from "./studio-legacy-edits";
+import { hasStudioRockWalls, type StudioMap } from "./studio-model";
 import {
 	detectRoomFurnishing,
 	type findStudioRoom,
 	furnishStudioRoom,
+	labelFurnishing,
 	labelsForStudioRoom,
 	nameStudioRoom,
 	nextStudioRoomVariation,
@@ -35,7 +42,26 @@ import {
 	studioRoomFurnishings,
 } from "./studio-room-furnishing";
 
-const themes = Object.entries(ROOM_FURNISHINGS);
+const themes = Object.entries(ROOM_FURNISHINGS) as [
+	RoomFurnishing,
+	(typeof ROOM_FURNISHINGS)[RoomFurnishing],
+][];
+const densities = {
+	essential: "Pouca",
+	full: "Normal",
+	rich: "Rica",
+} satisfies Record<RoomFurnishingDensity, string>;
+
+/** As funções de rocha ou de construção, com as próprias do lugar na frente. */
+function themesFor(rock: boolean, current: RoomFurnishing) {
+	const fits = ([key, { setting }]: (typeof themes)[number]) =>
+		key === current ||
+		!setting ||
+		(setting === "cave" || setting === "forge") === rock;
+	const special = (entry: (typeof themes)[number]) =>
+		rock && entry[1].setting ? 0 : 1;
+	return themes.filter(fits).sort((a, b) => special(a) - special(b));
+}
 const floorChoices = {
 	auto: "Automático",
 	none: "Sem mosaico",
@@ -87,7 +113,7 @@ function FloorOption({ choice }: { choice: FloorChoice }) {
 }
 
 export function StudioRoomFurnishingDialog({
-	map,
+	map: saved,
 	room,
 	onClose,
 	onApply,
@@ -97,17 +123,32 @@ export function StudioRoomFurnishingDialog({
 	onClose: () => void;
 	onApply: (map: StudioMap, notice?: string) => void;
 }) {
+	const map = useMemo(() => markLegacyEdits(saved), [saved]);
 	const themeId = useId();
 	const formId = useId();
 	const replaceId = useId();
+	const restoreId = useId();
 	const nameId = useId();
 	const floorId = useId();
 	const [replaceManual, setReplaceManual] = useState(false);
 	const detected = useMemo(() => detectRoomFurnishing(map, room), [map, room]);
 	const contents = useMemo(() => studioRoomFurnishings(map, room), [map, room]);
 	const manualItems = [...contents.manual.props, ...contents.manual.effects];
+	// O que a pessoa apagou continua fora, até ela pedir de volta.
+	const [restoreRemoved, setRestoreRemoved] = useState(false);
+	const removed = useMemo(
+		() =>
+			removedFurnishings(map, room).map(({ asset }) => ({
+				name: ASSETS.find(({ id }) => id === asset)?.name ?? "Arandela",
+			})),
+		[map, room],
+	);
+	const source = useMemo(
+		() => (restoreRemoved ? forgetRemovedFurnishings(map, room) : map),
+		[map, room, restoreRemoved],
+	);
 	// Uma sala que já veio mobiliada abre como está. Só muda quando a pessoa pede.
-	const furnishedRoom = detected.generated;
+	const furnishedRoom = detected.generated || removed.length > 0;
 	const [view, setView] = useState<"current" | "complete" | "arrangement">(
 		furnishedRoom ? "current" : "complete",
 	);
@@ -118,10 +159,8 @@ export function StudioRoomFurnishingDialog({
 	const currentName = currentLabel?.name;
 	const [theme, setTheme] = useState<RoomFurnishing>(
 		() =>
-			currentLabel?.purpose ??
-			(themes.find(([, { label }]) => label === currentName)?.[0] as
-				| RoomFurnishing
-				| undefined) ??
+			labelFurnishing(currentLabel) ??
+			themes.find(([, { label }]) => label === currentName)?.[0] ??
 			detected.theme ??
 			"crypt",
 	);
@@ -132,6 +171,7 @@ export function StudioRoomFurnishingDialog({
 			? undefined
 			: currentName;
 	});
+	const options = themesFor(hasStudioRockWalls(map), theme);
 	const roomName = customName ?? ROOM_FURNISHINGS[theme].label;
 	const showFloor =
 		map.finish?.style === "crypt" && !map.background && map.layers.ground;
@@ -156,7 +196,7 @@ export function StudioRoomFurnishingDialog({
 	);
 	const addition = useMemo(() => {
 		const { props, effects } = furnishStudioRoom(
-			map,
+			source,
 			room,
 			theme,
 			seed,
@@ -164,30 +204,30 @@ export function StudioRoomFurnishingDialog({
 		);
 		return {
 			map: {
-				...map,
-				props: [...map.props, ...props],
-				effects: [...map.effects, ...effects],
-				layers: { ...map.layers, objects: true },
+				...source,
+				props: [...source.props, ...props],
+				effects: [...source.effects, ...effects],
+				layers: { ...source.layers, objects: true },
 			},
 			objects: props.length,
 			lights: effects.length,
 		};
-	}, [map, room, theme, seed, density]);
+	}, [source, room, theme, seed, density]);
 	const arrangement = useMemo(() => {
 		if (!rearranging) return null;
-		const next = rearrangeStudioRoom(map, room, {
+		const next = rearrangeStudioRoom(source, room, {
 			theme,
 			density,
 			variation,
 			replaceManual,
 		});
-		const before = new Set<unknown>([...map.props, ...map.effects]);
+		const before = new Set<unknown>([...source.props, ...source.effects]);
 		return {
 			map: next,
 			objects: next.props.filter((item) => !before.has(item)).length,
 			lights: next.effects.filter((item) => !before.has(item)).length,
 		};
-	}, [rearranging, map, room, theme, density, variation, replaceManual]);
+	}, [rearranging, source, room, theme, density, variation, replaceManual]);
 	const draft = arrangement ?? addition;
 	const shown = view === "current" ? map : draft.map;
 	const furnished = useMemo(
@@ -201,10 +241,11 @@ export function StudioRoomFurnishingDialog({
 			density?: RoomFurnishingDensity;
 			replaceManual?: boolean;
 		} = {},
+		from = source,
 	) {
-		const changed = Object.keys(options).length > 0;
+		const changed = Object.keys(options).length > 0 || from !== source;
 		const next = nextStudioRoomVariation(
-			map,
+			from,
 			room,
 			{ theme, density, replaceManual, ...options },
 			changed ? 0 : variation,
@@ -308,7 +349,7 @@ export function StudioRoomFurnishingDialog({
 									<SelectValue>{ROOM_FURNISHINGS[theme].label}</SelectValue>
 								</SelectTrigger>
 								<SelectContent>
-									{themes.map(([value, { label }]) => (
+									{options.map(([value, { label }]) => (
 										<SelectItem key={value} value={value}>
 											{label}
 										</SelectItem>
@@ -408,28 +449,22 @@ export function StudioRoomFurnishingDialog({
 					</figure>
 					<div className="grid min-w-0 content-start gap-3 md:col-start-1">
 						{room.cells.length >= 25 && (
-							<fieldset className="grid grid-cols-2 gap-2">
-								<legend className="mb-1.5 text-sm font-medium">
-									Mobiliário
-								</legend>
-								<Button
-									type="button"
-									size="touch"
-									variant={density === "essential" ? "secondary" : "outline"}
-									aria-pressed={density === "essential"}
-									onClick={() => chooseDensity("essential")}
-								>
-									Essencial
-								</Button>
-								<Button
-									type="button"
-									size="touch"
-									variant={density === "full" ? "secondary" : "outline"}
-									aria-pressed={density === "full"}
-									onClick={() => chooseDensity("full")}
-								>
-									Completo
-								</Button>
+							<fieldset className="grid grid-cols-3 gap-2">
+								<legend className="mb-1.5 text-sm font-medium">Mobília</legend>
+								{(Object.keys(densities) as RoomFurnishingDensity[]).map(
+									(value) => (
+										<Button
+											key={value}
+											type="button"
+											size="touch"
+											variant={density === value ? "secondary" : "outline"}
+											aria-pressed={density === value}
+											onClick={() => chooseDensity(value)}
+										>
+											{densities[value]}
+										</Button>
+									),
+								)}
 							</fieldset>
 						)}
 						{furnishedRoom && manualItems.length > 0 && (
@@ -461,6 +496,42 @@ export function StudioRoomFurnishingDialog({
 									>
 										{replaceManual ? "Sai da sala: " : "Fica no lugar: "}
 										{namesOf(manualItems)}.
+									</span>
+								</span>
+							</label>
+						)}
+						{removed.length > 0 && (
+							<label
+								htmlFor={restoreId}
+								className="flex min-h-[44px] cursor-pointer items-start gap-3 rounded-xl border border-border/70 bg-background/40 px-3 py-2.5"
+							>
+								<Checkbox
+									id={restoreId}
+									aria-labelledby={`${restoreId}-label`}
+									aria-describedby={`${restoreId}-hint`}
+									checked={restoreRemoved}
+									onCheckedChange={(checked) => {
+										setRestoreRemoved(checked);
+										rearrange(
+											{},
+											checked ? forgetRemovedFurnishings(map, room) : map,
+										);
+									}}
+									className="mt-0.5"
+								/>
+								<span className="grid min-w-0 gap-0.5">
+									<span
+										id={`${restoreId}-label`}
+										className="text-sm font-medium"
+									>
+										Trazer de volta o que eu apaguei
+									</span>
+									<span
+										id={`${restoreId}-hint`}
+										className="text-xs text-muted-foreground"
+									>
+										{restoreRemoved ? "Pode voltar: " : "Continua fora: "}
+										{namesOf(removed)}.
 									</span>
 								</span>
 							</label>

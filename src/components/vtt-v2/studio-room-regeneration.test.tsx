@@ -9,6 +9,7 @@ import {
 import { afterEach, expect, it, vi } from "vitest";
 import { MapStudio } from "./preview";
 import { createDungeonDraft } from "./studio-dungeon";
+import { removeStudioItem } from "./studio-furnishing-slots";
 import { type StudioMap, tileAt } from "./studio-model";
 import {
 	findStudioRoom,
@@ -138,4 +139,92 @@ it("troca a peça ajustada só quando a pessoa pede", async () => {
 	fireEvent.click(screen.getByRole("button", { name: "Usar esta arrumação" }));
 	await waitFor(() => expect(store.save).toHaveBeenCalledOnce());
 	expect(store.save.mock.lastCall?.[0][0].props).not.toContain(kept);
+});
+
+it("mantém fora o que foi apagado até a pessoa pedir de volta", async () => {
+	const map = createDungeonDraft(
+		"temple",
+		4,
+		37,
+		undefined,
+		undefined,
+		undefined,
+		undefined,
+		undefined,
+		undefined,
+		undefined,
+		{ density: "normal" },
+	);
+	const label = map.roomLabels?.find(({ name }) => /apela/.test(name));
+	const room = label && findStudioRoom(map, tileAt(label.point, map));
+	if (!room) throw Error("Capela ausente");
+	const [gone] = studioRoomFurnishings(map, room).generated.props;
+	const edited = removeStudioItem(map, gone.id);
+	await openRoom(edited, label.name);
+	expect(screen.getByText(`Continua fora: ${gone.name}.`)).toBeTruthy();
+	fireEvent.click(screen.getByRole("button", { name: "Nova arrumação" }));
+	fireEvent.click(screen.getByRole("button", { name: "Usar esta arrumação" }));
+	await waitFor(() => expect(store.save).toHaveBeenCalledOnce());
+	const kept = store.save.mock.lastCall?.[0][0];
+	if (!kept) throw Error("Nada salvo");
+	const pieces = (from: StudioMap) =>
+		studioRoomFurnishings(from, room).generated.props.filter(
+			({ asset }) => asset === gone.asset,
+		).length;
+	expect(pieces(kept)).toBe(pieces(map) - 1);
+	expect(kept.removedFurnishings).toEqual(edited.removedFurnishings);
+
+	fireEvent.click(screen.getByRole("button", { name: "Desfazer" }));
+	await waitFor(() => expect(store.save).toHaveBeenCalledTimes(2));
+	expect(store.save.mock.lastCall?.[0][0]).toEqual(edited);
+
+	const board = screen.getByRole("button", { name: "Mapa interativo" });
+	if (!screen.queryByRole("button", { name: "Mobiliar sala", pressed: true }))
+		fireEvent.click(screen.getByRole("button", { name: "Mobiliar sala" }));
+	fireEvent.pointerUp(board, {
+		isPrimary: true,
+		button: 0,
+		clientX: label.point.x * 1000,
+		clientY: label.point.y * 1000,
+	});
+	await screen.findByRole("dialog", { name: "Rearrumar sala" });
+	fireEvent.click(
+		screen.getByRole("checkbox", { name: "Trazer de volta o que eu apaguei" }),
+	);
+	fireEvent.click(screen.getByRole("button", { name: "Usar esta arrumação" }));
+	await waitFor(() => expect(store.save).toHaveBeenCalledTimes(3));
+	const restored = store.save.mock.lastCall?.[0][0];
+	if (!restored) throw Error("Nada salvo");
+	expect(pieces(restored)).toBeGreaterThan(pieces(kept));
+	expect(restored.removedFurnishings).toBeUndefined();
+});
+
+it("selecionar uma peça não a marca como ajustada", async () => {
+	const map = createDungeonDraft("inn", 4, 37);
+	await openRoom(map, map.roomLabels?.[0].name ?? "");
+	fireEvent.click(screen.getAllByRole("button", { name: "Fechar" })[0]);
+	fireEvent.click(screen.getByRole("button", { name: "Selecionar" }));
+	const board = screen.getByRole("button", { name: "Mapa interativo" });
+	board.setPointerCapture ??= () => {};
+	for (const { name, point } of map.props) {
+		const at = {
+			isPrimary: true,
+			button: 0,
+			clientX: point.x * 1000,
+			clientY: point.y * 1000,
+		};
+		fireEvent.pointerDown(board, at);
+		fireEvent.pointerUp(board, at);
+		expect(
+			screen.getByRole("button", { name: "Desfazer" }).hasAttribute("disabled"),
+			name,
+		).toBe(true);
+	}
+	const [{ point }] = map.props;
+	const at = { isPrimary: true, button: 0, clientY: point.y * 1000 };
+	fireEvent.pointerDown(board, { ...at, clientX: point.x * 1000 });
+	fireEvent.pointerUp(board, { ...at, clientX: point.x * 1000 + 60 });
+	expect(
+		screen.getByRole("button", { name: "Desfazer" }).hasAttribute("disabled"),
+	).toBe(false);
 });
