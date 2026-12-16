@@ -13,7 +13,7 @@ import {
 	PopoverTrigger,
 } from "@/components/ui/popover";
 import type { Explanation } from "@/core/rules";
-import { stageRight } from "@/lib/vtt/stage";
+import { besideMapEnd } from "@/lib/vtt/stage";
 
 export const numberTrigger =
 	"rounded-lg px-1 -mx-1 text-left font-display text-xl font-bold tabular-nums text-foreground underline decoration-dotted decoration-muted-foreground/60 underline-offset-4 transition-colors select-none active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring min-h-11 sm:min-h-0 hover:text-primary";
@@ -39,11 +39,19 @@ export function useIsMobile() {
 	);
 }
 
-/** Canto livre do mapa: com um painel aberto à direita, fica ao lado dele. */
+/** Largura do painel (`w-80`). */
+const PANEL_REM = 20;
+
+/** Canto livre do mapa: ao lado do painel aberto, sem cobrir a vez. */
 const mapEdge = {
 	getBoundingClientRect: () =>
 		new DOMRect(
-			window.innerWidth - Math.max(12, stageRight()),
+			besideMapEnd(
+				PANEL_REM *
+					(Number.parseFloat(
+						getComputedStyle(document.documentElement).fontSize,
+					) || 16),
+			),
 			window.innerHeight - 12,
 			0,
 			0,

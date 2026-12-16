@@ -57,6 +57,8 @@ const SCENE_BUTTONS = new Set<string>([
 const GAP = 8;
 /** Celular deitado: só cabem três linhas entre o cabeçalho e o zoom. */
 const SHORT = 500;
+/** Mais estreito que isto é um celular em pé, encolhido pelo teclado aberto. */
+const LYING_WIDTH = 540;
 /** Abaixo disto o painel cobre quase tudo: não há lado para onde desviar. */
 const SIDE_BY_SIDE = 768;
 /** As salvaguardas saem do canto e entram na pilha (o mesmo corte do CSS). */
@@ -129,6 +131,11 @@ export function crowdedOut(
 	return total(buttons) <= space ? buttons : [...buttons, "bar"];
 }
 
+/** Celular deitado: o mesmo corte de "CELULAR DEITADO" em `vtt.css`. */
+export function isLying(width: number, height: number) {
+	return height <= SHORT && width >= LYING_WIDTH && width < LEFT_TOOL;
+}
+
 /** Onde cada peça começa, dada a altura das que vêm antes dela. */
 export function stackOffsets(
 	order: readonly string[],
@@ -172,7 +179,7 @@ function arrange() {
 	const width = window.innerWidth;
 	const heights = new Map<string, number>();
 	// Celular deitado: as duas linhas descritas no alto deste arquivo.
-	const lying = height <= SHORT && width < LEFT_TOOL;
+	const lying = isLying(width, height);
 	const limits = lying ? LYING : undefined;
 	const corner = (name: string) => {
 		for (const piece of pieces)
@@ -341,11 +348,23 @@ function arrange() {
 }
 
 /** Margem direita ocupada por um painel, para quem é desenhado fora da mesa. */
-export function stageRight() {
+function stageRight() {
 	const value = document.documentElement.style.getPropertyValue(
 		"--vtt-stage-top-right",
 	);
 	return Number.parseFloat(value) || 0;
+}
+
+/**
+ * Onde termina um painel aberto ao lado do mapa. Fica à direita; no celular
+ * deitado ali está "Encerrar turno", então ele vai para a esquerda.
+ */
+export function besideMapEnd(panelWidth: number) {
+	const { innerWidth: width, innerHeight: height } = window;
+	if (!isLying(width, height)) return width - Math.max(12, stageRight());
+	// O cabeçalho já desconta o entalhe.
+	const head = document.querySelector('[data-slot="vtt-scene-header"]');
+	return Math.max(GAP, head?.getBoundingClientRect().left ?? 0) + panelWidth;
 }
 
 function enter(piece: HTMLElement | null) {

@@ -67,8 +67,9 @@ export function VTTOptionsBar({
 					onClick={onClose}
 					aria-label={closeLabel}
 					className={cn(
-						// Preso à direita: a faixa rola, o X continua à vista.
-						"sticky right-0 flex size-[44px] shrink-0 items-center justify-center rounded-xl bg-card text-muted-foreground transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98] sm:ml-auto [@media(hover:hover)]:hover:bg-accent [@media(hover:hover)]:hover:text-foreground",
+						// Preso à direita: a faixa rola, o X continua à vista. A sombra tapa a
+						// folga da borda, onde os botões rolados apareceriam.
+						"sticky right-0 shadow-[0.25rem_0_0_var(--card)] flex size-[44px] shrink-0 items-center justify-center rounded-xl bg-card text-muted-foreground transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98] ml-auto [@media(hover:hover)]:hover:bg-accent [@media(hover:hover)]:hover:text-foreground",
 						pinClose && "sm:self-start",
 					)}
 				>

@@ -102,6 +102,15 @@
 [data-slot="vtt-zoom-controls"] {
 	visibility: hidden;
 }
+/* Enquanto o dado do ataque rola, os botões da cena não ficam sob o resultado. */
+.vtt-surface:has([data-vtt-attack-dock]):has([data-vtt-roll-controls])
+:is(
+	[data-vtt-stage="corner"],
+	[data-vtt-stage="tools"],
+	[data-vtt-stage="passages"]
+) {
+	visibility: hidden;
+}
 .vtt-surface:has([data-vtt-attack-dock]) [data-vtt-roll-controls] {
 	bottom: max(0.75rem, env(safe-area-inset-bottom));
 }
@@ -376,8 +385,9 @@ body:has(.vtt-surface) [data-slot="toaster"] {
 }
 
 /* CELULAR DEITADO: o cabeçalho vira um canto e divide a linha com a vez; a
-   faixa do personagem divide a linha de baixo com ferramentas e câmera. */
-@media (max-width: 1023px) and (max-height: 500px) {
+   faixa do personagem divide a linha de baixo com ferramentas e câmera. A
+   largura mínima deixa de fora o celular em pé que o teclado aberto encolheu. */
+@media (min-width: 540px) and (max-width: 1023px) and (max-height: 500px) {
 	[data-slot="vtt-scene-header"][data-vtt-compact] {
 		top: max(0.5rem, env(safe-area-inset-top));
 		right: auto;
@@ -465,6 +475,9 @@ body:has(.vtt-surface) [data-slot="toaster"] {
 	/* O pedido do jogador cabe inteiro, sem rolar até "Rolar". */
 	.vtt-surface > [data-vtt-saves="player"][open] > summary {
 		display: none;
+	}
+	.vtt-surface > [data-vtt-saves="player"][open] > summary + div {
+		padding-top: 0.5rem;
 	}
 	.vtt-surface [data-vtt-stage="tool"] > * {
 		max-width: 100%;
