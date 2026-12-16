@@ -147,9 +147,6 @@ export function CharacterCard({ character, isLoading }: CharacterCardProps) {
 										⚠️ Sistema diferente
 									</span>
 								)}
-								<span className="text-[10px] text-white/70 font-semibold">
-									Nv. {character.level}
-								</span>
 							</div>
 
 							<EntityActions
@@ -193,7 +190,7 @@ export function CharacterCard({ character, isLoading }: CharacterCardProps) {
 						</div>
 
 						<div className="mt-2.5">
-							<h3 className="pr-28 font-display truncate text-xl font-bold tracking-tight text-white drop-shadow-md">
+							<h3 className="font-display line-clamp-2 text-xl leading-tight [overflow-wrap:anywhere] font-bold tracking-tight text-white drop-shadow-md">
 								{characterName}
 							</h3>
 							<div className="mt-0.5 flex items-center gap-1.5 text-xs text-white/80 drop-shadow-sm">
@@ -204,6 +201,10 @@ export function CharacterCard({ character, isLoading }: CharacterCardProps) {
 										<span className="truncate">{character.class}</span>
 									</>
 								) : null}
+								<span className="opacity-50">·</span>
+								<span className="shrink-0 tabular-nums">
+									Nv. {character.level}
+								</span>
 							</div>
 						</div>
 					</div>
