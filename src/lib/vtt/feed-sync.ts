@@ -133,6 +133,9 @@ export function mapRollResult(value: unknown): TableRollResult | null {
 		total: row.total,
 		details,
 		...(typeof metadata?.label === "string" && { label: metadata.label }),
+		...(typeof metadata?.character_id === "string" && {
+			characterId: metadata.character_id,
+		}),
 		...(typeof check?.attacker_id === "string" &&
 			typeof check.target_id === "string" && {
 				attackCheck: {
@@ -630,12 +633,16 @@ export async function rollOnTable(input: {
 		p_label: input.label?.trim().slice(0, 80) || null,
 		p_character_id: input.characterId,
 	};
-	// Bancos antigos gravam o rótulo na linha que a mesa inteira lê. Por eles,
-	// a rolagem secreta segue sem rótulo.
-	const legacyArgs = input.secret ? { ...args, p_label: null } : args;
+	// Bancos antigos gravam o rótulo e a ficha na linha que a mesa inteira lê.
+	// Por eles, a rolagem secreta segue sem os dois.
+	const legacyArgs = input.secret
+		? { ...args, p_label: null, p_character_id: null }
+		: args;
 	const clientKey =
 		input.clientKey ??
-		(input.secret && args.p_label ? crypto.randomUUID() : null);
+		(input.secret && (args.p_label || args.p_character_id)
+			? crypto.randomUUID()
+			: null);
 	const rollOpen = async () => {
 		if (!clientKey) return client.rpc("roll_dice", legacyArgs);
 		const once = await client.rpc("roll_dice_once", {
@@ -694,6 +701,10 @@ export async function rollOnTable(input: {
 		const result = store.results[rolled.id] ?? {
 			rollId: rolled.id,
 			total: rolled.total,
+			...(rolled.isSecret && {
+				label: args.p_label ?? undefined,
+				characterId: args.p_character_id ?? undefined,
+			}),
 			...(input.targetedDamage && {
 				attackDamage: {
 					targetId: input.targetedDamage.targetId,

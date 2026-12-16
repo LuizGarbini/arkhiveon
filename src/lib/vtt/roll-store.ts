@@ -65,8 +65,9 @@ export interface TableRollResult {
 	rollId: string;
 	total: number;
 	details: TableRollDetails;
-	/** Rótulo da rolagem secreta. A linha pública não o carrega. */
+	/** Rótulo e ficha da rolagem secreta. A linha pública não os carrega. */
 	label?: string;
+	characterId?: string;
 	attackDamage?: { targetId: string; applied: boolean };
 	attackCheck?: {
 		attackerId: string;
@@ -152,9 +153,15 @@ function preserveRollDetails(
 		current.attackDamage.targetId === attack.targetId;
 	const localAttackOutcome =
 		incoming.localAttackOutcome ?? current?.localAttackOutcome;
-	if (!damageApplied && !localAttackOutcome) return incoming;
+	// Um banco antigo não guarda estes campos: quem rolou ainda os conhece.
+	const label = incoming.label ?? current?.label;
+	const characterId = incoming.characterId ?? current?.characterId;
+	if (!damageApplied && !localAttackOutcome && !label && !characterId)
+		return incoming;
 	return {
 		...incoming,
+		...(label && { label }),
+		...(characterId && { characterId }),
 		...(localAttackOutcome && { localAttackOutcome }),
 		...(damageApplied && { attackDamage: { ...attack, applied: true } }),
 	};

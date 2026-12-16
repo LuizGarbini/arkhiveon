@@ -21,10 +21,16 @@ set details = o.details || jsonb_build_object('label', r.label)
 from public.vtt_rolls r
 where r.id = o.roll_id and r.is_secret and r.label is not null;
 
+-- A tabela tem identidade FULL: o Realtime mandaria a linha antiga, com o segredo,
+-- a quem estiver na mesa. Só durante esta mudança, o evento leva apenas o id.
+alter table public.vtt_rolls replica identity default;
+
 update public.vtt_rolls r
 set label = null
 where r.is_secret and r.label is not null
 	and exists (select 1 from public.vtt_roll_results o where o.roll_id = r.id);
+
+alter table public.vtt_rolls replica identity full;
 
 -- Devolve a linha já gravada com esta chave, ou nulo. A trava dura até o fim
 -- da transação: dois envios simultâneos da mesma chave não passam juntos.

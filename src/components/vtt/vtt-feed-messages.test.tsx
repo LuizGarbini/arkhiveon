@@ -10,6 +10,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useRPGStore } from "@/lib/store";
+import type { Character } from "@/lib/store/types";
 import { rollOnTable } from "@/lib/vtt/feed-sync";
 import { useRollStore } from "@/lib/vtt/roll-store";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
@@ -515,25 +516,36 @@ it("a fala do mestre sem personagem é narração, mesmo com ele ausente", async
 	expect(screen.getByText("rui")).toBeTruthy();
 });
 
-it("o rótulo secreto só vai para a função que o protege", async () => {
+it("o rótulo e a ficha secretos só vão para a função que os protege", async () => {
 	useVTTStore.setState({ isGM: true });
 	const secret = {
 		campaignId: "mesa",
 		sceneId: "cena",
 		formula: "1d20",
 		secret: true,
-		characterId: null,
-		label: "Lich escondido",
+		characterId: "lich",
+		label: "Emboscada",
 	};
 	await rollOnTable(secret);
-	expect(called("roll_dice_once")[0].args.p_label).toBe("Lich escondido");
+	expect(called("roll_dice_once")[0].args).toMatchObject({
+		p_label: "Emboscada",
+		p_character_id: "lich",
+	});
 	server.migrated = false;
 	await rollOnTable(secret);
 	expect(called("roll_dice")).toHaveLength(1);
-	expect(called("roll_dice")[0].args.p_label).toBeNull();
+	expect(called("roll_dice")[0].args).toMatchObject({
+		p_label: null,
+		p_character_id: null,
+	});
+	// O banco antigo não guarda, mas quem rolou continua vendo nesta tela.
+	expect(Object.values(useRollStore.getState().results).at(-1)).toMatchObject({
+		label: "Emboscada",
+		characterId: "lich",
+	});
 });
 
-it("o mestre lê o rótulo secreto pelo resultado", async () => {
+it("o mestre lê o rótulo e a ficha secretos pelo resultado", async () => {
 	server.rolls = [
 		{
 			...line("r", "mestre", ""),
@@ -546,12 +558,22 @@ it("o mestre lê o rótulo secreto pelo resultado", async () => {
 		{
 			roll_id: "r",
 			total: 18,
-			details: { formula: "1d20+3", rolls: [15], label: "Lich escondido" },
+			details: {
+				formula: "1d20+3",
+				rolls: [15],
+				label: "Emboscada",
+				character_id: "lich",
+			},
 		},
 	];
+	useRPGStore.setState({
+		characters: [{ id: "lich", characterName: "Acererak" } as Character],
+	});
 	await openAs("mestre");
-	expect(await screen.findByText("Lich escondido")).toBeTruthy();
+	expect(await screen.findByText("Acererak")).toBeTruthy();
+	expect(await screen.findByText("Emboscada")).toBeTruthy();
 	await openAs("ana");
 	expect(await screen.findByText("Mestre rolou em segredo")).toBeTruthy();
-	expect(screen.queryByText("Lich escondido")).toBeNull();
+	expect(screen.queryByText("Emboscada")).toBeNull();
+	expect(screen.queryByText("Acererak")).toBeNull();
 });

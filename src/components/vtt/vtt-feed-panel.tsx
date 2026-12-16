@@ -1020,8 +1020,10 @@ function FeedBody({ isGM, userId }: { isGM: boolean; userId: string | null }) {
 		const mine = Boolean(userId && entry.authorId === userId);
 		const player = people.players.get(entry.authorId);
 		const master = isMasterEntry(entry);
-		const characterName = entry.characterId
-			? people.names.get(entry.characterId)
+		// Na rolagem secreta, a ficha só vem no resultado que o mestre lê.
+		const characterId = entry.characterId ?? results[entry.id]?.characterId;
+		const characterName = characterId
+			? people.names.get(characterId)
 			: undefined;
 		const known = people.table.find((p) => p.userId === entry.authorId);
 		const name = characterName ?? (mine ? "Você" : (known?.name ?? "Jogador"));
@@ -1029,7 +1031,7 @@ function FeedBody({ isGM, userId }: { isGM: boolean; userId: string | null }) {
 			name,
 			initialsOf: characterName ?? player?.userName ?? name,
 			avatar:
-				(entry.characterId && people.avatars.get(entry.characterId)) ||
+				(characterId && people.avatars.get(characterId)) ||
 				player?.avatarUrl ||
 				null,
 			color: player?.color,
