@@ -410,8 +410,9 @@ export function useVTTScenePassages(
 		showToast("info", {
 			title: `${requesterName(stored.requester_id)} quer atravessar`,
 			description:
-				[passage?.label, to && `leva a ${to}`].filter(Boolean).join(" · ") ||
-				undefined,
+				[passage?.label, to && !passage?.label.includes(to) && `leva a ${to}`]
+					.filter(Boolean)
+					.join(" · ") || undefined,
 			action: { label: "Revisar", onClick: () => reviewStored(stored) },
 			durationMs: 15_000,
 			closeTouch: true,
@@ -425,7 +426,10 @@ export function useVTTScenePassages(
 				const sent = await sendWhisper({
 					campaignId: scene.campaignId,
 					sceneId: scene.id,
-					message: `Passagem "${passage.label}": agora não.`,
+					// O mapa pode ter achado uma passagem que só o mestre vê.
+					message: passage.player_visible
+						? `Passagem "${passage.label}": agora não.`
+						: "Pedido de passagem: agora não.",
 					characterId: null,
 					recipientIds: [userId],
 					clientKey: crypto.randomUUID(),

@@ -1223,3 +1223,29 @@ it("lê de novo quando a importação termina de ligar as cenas", async () => {
 		await screen.findByRole("button", { name: "Descer 500,520" }),
 	).toBeTruthy();
 });
+
+it("não conta ao jogador o nome de uma passagem que só o mestre vê", async () => {
+	table.whisper.mockReset().mockResolvedValue({ ok: true });
+	render(<PassageBoard activate={vi.fn()} focus={vi.fn()} />);
+	act(() => {
+		useVTTStore.getState().addPing({
+			x: 515,
+			y: 525,
+			userId: "jogador-sinal",
+			userName: "Batedora",
+			color: "#ffffff",
+			timestamp: Date.now(),
+			kind: "passage",
+		});
+	});
+	await screen.findByRole("button", { name: "Entrar na taverna 500,520" });
+	fireEvent.click(
+		screen.getByRole("button", { name: "Revisar pedido de passagem" }),
+	);
+	fireEvent.click(await screen.findByRole("button", { name: "Agora não" }));
+	await waitFor(() => expect(table.whisper).toHaveBeenCalledOnce());
+	expect(table.whisper.mock.calls[0][0]).toMatchObject({
+		recipientIds: ["jogador-sinal"],
+		message: "Pedido de passagem: agora não.",
+	});
+});
