@@ -591,6 +591,7 @@ describe("Biblioteca: NPCs e fichas (Rise of Tiamat / busca Dar)", () => {
 						x: 75,
 						y: 75,
 						sizeCells: 1,
+						controlledBy: [] as string[],
 					} as VTTToken,
 				],
 			}),
@@ -856,5 +857,83 @@ describe("Biblioteca: remover token da mesa", () => {
 		await waitFor(() => expect(onRemoveToken).toHaveBeenCalledTimes(2));
 		expect(onRemoveToken).toHaveBeenNthCalledWith(1, "t1");
 		expect(onRemoveToken).toHaveBeenNthCalledWith(2, "t2");
+	});
+});
+
+describe("PV na lista da cena", () => {
+	const piece = (over: Partial<VTTToken>) =>
+		({
+			id: over.name,
+			sceneId: "scene-1",
+			layer: "token",
+			x: 0,
+			y: 0,
+			sizeCells: 1,
+			controlledBy: [],
+			conditions: [],
+			auras: [],
+			...over,
+		}) as VTTToken;
+	const sheet = (id: string, createdBy: string) => ({
+		...characterDefaults,
+		id,
+		createdAt: 0,
+		createdBy,
+		system: "dnd5e" as const,
+		characterName: id,
+		health: 15,
+		healthMax: 21,
+	});
+	const show = (myRole: "owner" | "viewer") => {
+		useRPGStore.setState({
+			activeCampaignId: "camp-1",
+			campaigns: [
+				{ id: "camp-1", name: "Mesa", ownerId: "mestra", myRole } as Campaign,
+			],
+			characters: [sheet("bento", "outro"), sheet("chefe", "mestra")],
+		});
+		useVTTStore.setState({
+			isGM: myRole === "owner",
+			showRosterDrawer: true,
+			tokens: [
+				piece({ name: "Traidor", hpCurrent: 5, hpMax: 20 }),
+				piece({
+					name: "Lobo",
+					hpCurrent: 9,
+					hpMax: 11,
+					controlledBy: ["gm-1"],
+				}),
+				piece({ name: "Baú" }),
+				piece({ name: "Bento", characterId: "bento" }),
+				piece({ name: "Chefe", characterId: "chefe" }),
+			],
+		});
+		render(
+			<VTTRosterDrawer
+				canSeeToken={() => true}
+				scene={scene}
+				onSpawnToken={vi.fn()}
+				onFocusPoint={vi.fn()}
+				onSetSceneMap={onSetSceneMap}
+				onRemoveToken={vi.fn()}
+			/>,
+		);
+		return (name: string) =>
+			screen.getByRole("button", { name: `Localizar ${name}` }).textContent;
+	};
+
+	it("jogador vê o estado do inimigo, e números só do que é do grupo", () => {
+		const line = show("viewer");
+		expect(line("Traidor")).toMatch(/Por um fio$/);
+		expect(line("Chefe")).toMatch(/Ferido$/);
+		expect(line("Baú")).not.toMatch(/PV|Ileso/);
+		expect(line("Lobo")).toMatch(/9 \/ 11 PV$/);
+		expect(line("Bento")).toMatch(/15 PV$/);
+	});
+
+	it("mestre continua vendo tudo", () => {
+		const line = show("owner");
+		expect(line("Traidor")).toMatch(/5 \/ 20 PV$/);
+		expect(line("Chefe")).toMatch(/15 \/ 21 PV$/);
 	});
 });

@@ -47,6 +47,7 @@ import { resolveCharacterImageUrl } from "@/lib/character-images";
 import { canViewCharacter } from "@/lib/content-audience";
 import { resolveEntityImageUrl } from "@/lib/entity-images";
 import { useImageAssetLookup, useRPGStore } from "@/lib/store";
+import type { Character } from "@/lib/store/types";
 import { cn } from "@/lib/utils";
 import type { CampaignTokenSizes } from "@/lib/vtt/campaign-token-sizes";
 import {
@@ -59,7 +60,10 @@ import {
 import { findFreeCell } from "@/lib/vtt/grid-math";
 import { dragHasFiles } from "@/lib/vtt/map-upload";
 import { playerLandingOptions } from "@/lib/vtt/passage-formation";
-import { canPlaceTokenAsPlayer } from "@/lib/vtt/permissions";
+import {
+	canControlVTTToken,
+	canPlaceTokenAsPlayer,
+} from "@/lib/vtt/permissions";
 import { studioEntrance } from "@/lib/vtt/studio-environment";
 import {
 	DEFAULT_TOKEN_SIZES,
@@ -550,10 +554,16 @@ export function VTTRosterDrawer({
 												{token.name}
 											</span>
 											<span className="text-xs tabular-nums text-muted-foreground">
-												{rosterHpText(token, characters, isGM)}
-												{token.layer === "gm" || token.isHidden
-													? " · Oculto"
-													: ""}
+												{[
+													rosterHpText(token, characters, {
+														userId: session?.user.id,
+														canManage: isGM || campaign?.myRole === "editor",
+														ownerId: campaign?.ownerId,
+													}),
+													(token.layer === "gm" || token.isHidden) && "Oculto",
+												]
+													.filter(Boolean)
+													.join(" · ")}
 											</span>
 										</span>
 										<Crosshair className="ml-auto size-4 shrink-0 text-muted-foreground" />
@@ -1067,10 +1077,21 @@ function RemoveFromTableButton({
 	);
 }
 
+function hpState(current: number, max: number): string {
+	if (!(max > 0)) return "";
+	if (current <= 0) return "Caído";
+	if (current >= max) return "Ileso";
+	return current <= max / 4 ? "Por um fio" : "Ferido";
+}
+
 function rosterHpText(
 	token: VTTToken,
-	characters: Parameters<typeof selectSheetHealth>[0]["characters"],
-	isGM: boolean,
+	characters: readonly Character[],
+	viewer: {
+		userId: string | undefined;
+		canManage: boolean;
+		ownerId: string | undefined;
+	},
 ): string {
 	const id = token.hasIndependentSheet ? undefined : token.characterId;
 	const hp = resolveTokenHp({
@@ -1079,10 +1100,18 @@ function rosterHpText(
 		sheetHealth: selectSheetHealth({ characters }, id),
 		sheetHealthMax: selectSheetHealthMax({ characters }, id),
 	});
-	if (!hp.fromSheet && token.hpCurrent == null && token.hpMax == null) {
-		return "— / — PV";
-	}
-	return `${visibleHpLabel(hp.current, hp.max, isGM || !hp.fromSheet)} PV`;
+	const empty = !hp.fromSheet && token.hpCurrent == null && token.hpMax == null;
+	const sheetAuthor = characters.find((item) => item.id === id)?.createdBy;
+	const ally =
+		hp.fromSheet && Boolean(sheetAuthor) && sheetAuthor !== viewer.ownerId;
+	// Dos inimigos o jogador sabe o estado, nunca a conta que o mestre guarda.
+	if (
+		!ally &&
+		!canControlVTTToken(token, viewer.userId, viewer.canManage, characters)
+	)
+		return empty ? "" : hpState(hp.current, hp.max);
+	if (empty) return "— / — PV";
+	return `${visibleHpLabel(hp.current, hp.max, viewer.canManage || !hp.fromSheet)} PV`;
 }
 
 /**
