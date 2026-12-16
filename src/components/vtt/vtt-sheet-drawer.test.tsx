@@ -331,14 +331,14 @@ describe("VTTSheetDrawer · atributos", () => {
 describe("VTTSheetDrawer · abas", () => {
 	const tab = (name: string) => screen.getByRole("tab", { name });
 
-	it("D&D 5e tem Resumo, Ataques, Perícias e Equipamento; Resumo abre primeiro", () => {
+	it("D&D 5e tem Resumo, Ataques, Perícias e Itens; Resumo abre primeiro", () => {
 		setCharacter({ dexterity: 14 });
 		render(<VTTSheetDrawer onUpdateToken={async () => {}} />);
 		expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual([
 			"Resumo",
 			"Ataques",
 			"Perícias",
-			"Equipamento",
+			"Itens",
 		]);
 		expect(tab("Resumo").getAttribute("aria-selected")).toBe("true");
 		expect(screen.getByRole("region", { name: "Atributos" })).toBeTruthy();
@@ -362,7 +362,7 @@ describe("VTTSheetDrawer · abas", () => {
 		);
 		fireEvent.click(tab("Ataques"));
 		expect(screen.getByText("Nenhuma arma equipada")).toBeTruthy();
-		fireEvent.click(tab("Equipamento"));
+		fireEvent.click(tab("Itens"));
 		expect(screen.getByText("Nada equipado")).toBeTruthy();
 	});
 

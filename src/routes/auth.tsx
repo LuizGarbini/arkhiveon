@@ -76,6 +76,10 @@ type RegisterValues = z.infer<typeof registerSchema>;
 type ForgotPasswordValues = z.infer<typeof forgotPasswordSchema>;
 type ResetPasswordValues = z.infer<typeof resetPasswordSchema>;
 
+/** O olho fica onde estava; a área de toque ocupa a ponta do campo. */
+const REVEAL_BUTTON =
+	"absolute right-0 top-1/2 flex size-[44px] -translate-y-1/2 items-center justify-center text-muted-foreground transition-colors hover:text-foreground";
+
 const AUTH_PARTICLES = [0, 1, 2, 3, 4];
 
 function firstFormError<T extends Record<string, unknown>>(
@@ -202,7 +206,7 @@ function AuthPage() {
 			{/* Back to landing */}
 			<Link
 				to="/"
-				className="fixed left-5 top-5 z-50 flex items-center gap-1.5 text-[12px] font-medium text-muted-foreground transition-colors hover:text-foreground"
+				className="fixed left-3 top-2 z-50 flex min-h-[44px] items-center px-2 gap-1.5 text-[12px] font-medium text-muted-foreground transition-colors hover:text-foreground"
 			>
 				<ArrowLeft className="h-3.5 w-3.5" />
 				Voltar
@@ -286,7 +290,7 @@ function AuthPage() {
 							<button
 								type="button"
 								onClick={() => setMode("login")}
-								className={`flex-1 rounded-[5px] py-2 text-[13px] font-medium transition-all ${
+								className={`min-h-[44px] flex-1 rounded-[5px] text-[13px] font-medium transition-all ${
 									mode === "login"
 										? "bg-card text-foreground shadow-sm"
 										: "text-muted-foreground hover:text-foreground"
@@ -297,7 +301,7 @@ function AuthPage() {
 							<button
 								type="button"
 								onClick={() => setMode("register")}
-								className={`flex-1 rounded-[5px] py-2 text-[13px] font-medium transition-all ${
+								className={`min-h-[44px] flex-1 rounded-[5px] text-[13px] font-medium transition-all ${
 									mode === "register"
 										? "bg-card text-foreground shadow-sm"
 										: "text-muted-foreground hover:text-foreground"
@@ -311,7 +315,7 @@ function AuthPage() {
 							<button
 								type="button"
 								onClick={() => setMode("login")}
-								className="flex items-center gap-2 text-[12px] font-medium text-muted-foreground hover:text-foreground"
+								className="flex min-h-[44px] items-center gap-2 text-[12px] font-medium text-muted-foreground hover:text-foreground"
 							>
 								<ArrowLeft className="h-3 w-3" />
 								Voltar para o login
@@ -482,14 +486,14 @@ function LoginForm({ onForgot }: { onForgot: () => void }) {
 						placeholder="••••••••"
 						autoComplete="current-password"
 						spellCheck={false}
-						className="pr-10"
+						className="pr-11"
 						{...register("password")}
 						aria-invalid={!!errors.password}
 					/>
 					<button
 						type="button"
 						onClick={() => setShowPw(!showPw)}
-						className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+						className={REVEAL_BUTTON}
 						tabIndex={-1}
 						aria-label={showPw ? "Ocultar senha" : "Revelar senha"}
 					>
@@ -510,7 +514,7 @@ function LoginForm({ onForgot }: { onForgot: () => void }) {
 				<button
 					type="button"
 					onClick={onForgot}
-					className="text-[12px] text-primary hover:underline underline-offset-4"
+					className="min-h-[44px] text-[12px] text-primary hover:underline underline-offset-4"
 				>
 					Esqueceu a senha?
 				</button>
@@ -623,6 +627,8 @@ function RegisterForm({
 			setConfirmEmail(data.email);
 			return;
 		}
+		// Quem veio de um convite vai direto para a mesa, sem aviso por cima.
+		if (invited) return;
 		toast.success({
 			title: "Conta criada",
 			description: `Boas-vindas ao Arkhiveon, ${data.name.trim()}.`,
@@ -762,14 +768,14 @@ function RegisterForm({
 						placeholder="Mínimo 8 caracteres"
 						autoComplete="new-password"
 						spellCheck={false}
-						className="pr-10"
+						className="pr-11"
 						{...register("password")}
 						aria-invalid={!!errors.password}
 					/>
 					<button
 						type="button"
 						onClick={() => setShowPw(!showPw)}
-						className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+						className={REVEAL_BUTTON}
 						tabIndex={-1}
 						aria-label={showPw ? "Ocultar senha" : "Revelar senha"}
 					>
@@ -796,14 +802,14 @@ function RegisterForm({
 						placeholder="Repita a senha"
 						autoComplete="new-password"
 						spellCheck={false}
-						className="pr-10"
+						className="pr-11"
 						{...register("confirmPassword")}
 						aria-invalid={!!errors.confirmPassword}
 					/>
 					<button
 						type="button"
 						onClick={() => setShowConfirm(!showConfirm)}
-						className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+						className={REVEAL_BUTTON}
 						tabIndex={-1}
 						aria-label={
 							showConfirm
@@ -1089,14 +1095,14 @@ function ResetPasswordForm() {
 						placeholder="••••••••"
 						autoComplete="new-password"
 						spellCheck={false}
-						className="pr-10"
+						className="pr-11"
 						{...register("password")}
 						aria-invalid={!!errors.password}
 					/>
 					<button
 						type="button"
 						onClick={() => setShowPw(!showPw)}
-						className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+						className={REVEAL_BUTTON}
 						tabIndex={-1}
 						aria-label={showPw ? "Ocultar senha" : "Revelar senha"}
 					>
@@ -1123,14 +1129,14 @@ function ResetPasswordForm() {
 						placeholder="Repita a nova senha"
 						autoComplete="new-password"
 						spellCheck={false}
-						className="pr-10"
+						className="pr-11"
 						{...register("confirmPassword")}
 						aria-invalid={!!errors.confirmPassword}
 					/>
 					<button
 						type="button"
 						onClick={() => setShowConfirm(!showConfirm)}
-						className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+						className={REVEAL_BUTTON}
 						tabIndex={-1}
 						aria-label={
 							showConfirm

@@ -59,7 +59,7 @@ const TABS: readonly (SheetTab & { id: TabId })[] = [
 	},
 	{
 		id: "equipamento",
-		label: "Equipamento",
+		label: "Itens",
 		icon: <ArcaneShieldGlyph className="t-icon-spring size-3.5" />,
 	},
 ];
