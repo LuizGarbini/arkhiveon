@@ -19,6 +19,7 @@ import {
 import { useCombatStore } from "@/lib/vtt/combat-store";
 import { defeatedCombatant } from "@/lib/vtt/fallen";
 import { stage } from "@/lib/vtt/stage";
+import { tokenInitials } from "@/lib/vtt/token-initials";
 import { useCompactTable } from "./use-compact-table";
 import { VTTFollowTurnsButton } from "./vtt-follow-turns-button";
 import { FigurePreview } from "./vtt-token-figure-select";
@@ -83,7 +84,7 @@ function TurnPortrait({
 						{token.figure ? (
 							<FigurePreview compact figure={token.figure} />
 						) : (
-							token.name.slice(0, 2).toLocaleUpperCase("pt-BR")
+							tokenInitials(token.name)
 						)}
 					</AvatarFallback>
 				</Avatar>

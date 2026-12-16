@@ -381,6 +381,8 @@ export function CampaignForm({
 				title: "Convite pronto",
 				description: `Agora envie o link da mesa para ${email}.`,
 				action: { label: "Copiar link", onClick: () => void copyInviteLink() },
+				// O link continua nesta janela: o aviso não pode cobrir a mesa para sempre.
+				durationMs: 12_000,
 			});
 			await fetchMembersAndInvites();
 		} catch (error: unknown) {

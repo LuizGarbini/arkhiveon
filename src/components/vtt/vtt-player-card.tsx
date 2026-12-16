@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import type { StudioToken } from "@/components/vtt-v2/studio-table-model";
 import { cn } from "@/lib/utils";
 import { visibleHpLabel } from "@/lib/vtt/character-hp";
+import { tokenInitials } from "@/lib/vtt/token-initials";
 import { FigurePreview } from "./vtt-token-figure-select";
 
 export function VTTPlayerCard({
@@ -56,7 +57,7 @@ export function VTTPlayerCard({
 						{token.figure ? (
 							<FigurePreview compact figure={token.figure} />
 						) : (
-							token.name.slice(0, 2).toLocaleUpperCase("pt-BR")
+							tokenInitials(token.name)
 						)}
 					</AvatarFallback>
 				</Avatar>

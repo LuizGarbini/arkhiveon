@@ -187,6 +187,7 @@ import {
 } from "@/lib/vtt/token-avatar";
 import {
 	dragGhostShowsInitials,
+	tokenInitials,
 	tokenInitialsFontSize,
 } from "@/lib/vtt/token-initials";
 import {
@@ -516,7 +517,7 @@ function syncDragGhost(
 		// Com foto, não desenha iniciais: elas cobriam o rosto durante o arrasto.
 		if (dragGhostShowsInitials(token.avatarUrl)) {
 			const initials = new Text({
-				text: token.name.slice(0, 2).toUpperCase(),
+				text: tokenInitials(token.name),
 				resolution: 4,
 				style: new TextStyle({
 					fill: 0xa855f7,
@@ -1870,7 +1871,7 @@ function PlanCanvas({
 						tokenContainer.addChildAt(sprite, 2);
 					})
 					.catch(() => {
-						const initials = token.name.slice(0, 2).toUpperCase();
+						const initials = tokenInitials(token.name);
 						const text = new Text({
 							text: initials,
 							resolution: 4,
@@ -1885,7 +1886,7 @@ function PlanCanvas({
 						tokenContainer.addChild(text);
 					});
 			} else {
-				const initials = token.name.slice(0, 2).toUpperCase();
+				const initials = tokenInitials(token.name);
 				const text = new Text({
 					text: initials,
 					resolution: 4,

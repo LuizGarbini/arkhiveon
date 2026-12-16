@@ -80,6 +80,7 @@ import {
 	useRollStore,
 } from "@/lib/vtt/roll-store";
 import { stage } from "@/lib/vtt/stage";
+import { tokenInitials } from "@/lib/vtt/token-initials";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { BattleLines } from "./battle-lines";
 import { useFeedScroll } from "./use-feed-scroll";
@@ -534,13 +535,6 @@ function SessionControl({
 	);
 }
 
-function initials(name: string): string {
-	const words = name.trim().split(/\s+/).filter(Boolean);
-	const letters =
-		words.length > 1 ? `${words[0][0]}${words[1][0]}` : name.slice(0, 2);
-	return letters.toUpperCase();
-}
-
 function FeedAvatar({
 	name,
 	src,
@@ -557,7 +551,7 @@ function FeedAvatar({
 				className="text-[11px] font-semibold text-foreground"
 				style={color ? { backgroundColor: `${color}33`, color } : undefined}
 			>
-				{initials(name)}
+				{tokenInitials(name)}
 			</AvatarFallback>
 		</Avatar>
 	);

@@ -74,6 +74,7 @@ import {
 	staffLanding,
 } from "@/lib/vtt/player-landing";
 import { stage } from "@/lib/vtt/stage";
+import { tokenInitials } from "@/lib/vtt/token-initials";
 import {
 	DEFAULT_TOKEN_SIZES,
 	formatTokenSize,
@@ -627,7 +628,7 @@ export function VTTRosterDrawer({
 													className="size-full object-cover"
 												/>
 											) : (
-												token.name.slice(0, 2).toUpperCase()
+												tokenInitials(token.name)
 											)}
 										</span>
 										<span className="min-w-0">
@@ -747,7 +748,7 @@ export function VTTRosterDrawer({
 													className="size-full object-cover"
 												/>
 											) : char.characterName ? (
-												char.characterName.slice(0, 2).toUpperCase()
+												tokenInitials(char.characterName)
 											) : (
 												<Users className="size-5 text-primary" />
 											)}
@@ -881,7 +882,7 @@ export function VTTRosterDrawer({
 												className="size-full object-cover"
 											/>
 										) : npc.name ? (
-											npc.name.slice(0, 2).toUpperCase()
+											tokenInitials(npc.name)
 										) : (
 											<FallbackIcon className="size-5 text-primary" />
 										)}

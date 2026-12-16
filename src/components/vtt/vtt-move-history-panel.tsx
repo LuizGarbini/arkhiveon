@@ -26,6 +26,7 @@ import { useMoveStore } from "@/lib/vtt/move-store";
 import { clearMoves, loadMoves, recordMove } from "@/lib/vtt/move-sync";
 import { formatDistance } from "@/lib/vtt/ruler-path";
 import { stage } from "@/lib/vtt/stage";
+import { tokenInitials } from "@/lib/vtt/token-initials";
 import type { VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 
@@ -35,13 +36,6 @@ const UNSAVED_TEXT =
 	"Alguns movimentos não foram salvos no servidor e valem só nesta tela. Recarregar a página pode fazê-los sumir.";
 const SESSION_ONLY_TEXT =
 	"O histórico está valendo só nesta sessão do navegador. Ele passa a ficar salvo quando o banco receber a atualização.";
-
-function initials(name: string): string {
-	const words = name.trim().split(/\s+/).filter(Boolean);
-	const letters =
-		words.length > 1 ? `${words[0][0]}${words[1][0]}` : name.slice(0, 2);
-	return letters.toUpperCase();
-}
 
 interface PanelProps {
 	in3D?: boolean;
@@ -89,7 +83,7 @@ function MoveRow({
 				<Avatar className="size-8">
 					{avatar ? <AvatarImage src={avatar} alt="" /> : null}
 					<AvatarFallback className="text-[11px] font-semibold text-foreground">
-						{initials(move.tokenName)}
+						{tokenInitials(move.tokenName)}
 					</AvatarFallback>
 				</Avatar>
 				<span className="min-w-0 flex-1">
