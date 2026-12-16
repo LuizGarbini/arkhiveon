@@ -62,25 +62,44 @@ salvo dos mapas não mudaram.
   (Simples, Elaborada) em templo, gruta e fortim.
 - Selecionar uma peça com um toque não a marca mais como movida.
 
+**Ciclo 7: materiais e atmosfera**
+
+- Gruta e forja têm chão de terra e rocha própria; templo e cripta, lajes;
+  ruas, calçada de pedra. Poças e lava se movem.
+- Cada ambiente tem o próprio ar (poeira, brasas, umidade), em
+  `studio-room-atmosphere.ts`.
+- Cenas ao ar livre têm Dia, Entardecer e Noite. Uma bruma baixa dissolve a borda
+  do mapa no lugar do corte reto.
+
+**Ciclo 8: condições, armadilhas e segredos**
+
+- A mesa de teste tem Em chamas, Caído e Atordoado, e armadilhas que descontam PV
+  dentro e fora do combate. "Descansar" recupera a personagem.
+- Nomes ficam por cima da névoa.
+- Área de efeito não conta nem cita quem está escondido.
+
+**Ciclo 9: primeira tela e roteiro de preview**
+
+- "Gerar planta" é a primeira opção de mapa novo. No celular, mapa e ferramentas
+  cabem na primeira tela.
+- `pnpm preview:record` sem cenário voltou a passar.
+- Toda cripta com ossuário traz a pista da descida. Antes, 42 de 1.200 saíam sem.
+
 ## Objetivos pendentes
 
-- Condições e dano de armadilha na mesa de teste. A campanha já tem condições.
-- A etiqueta de nome pode ser cortada pela névoa quando fica à frente de uma
-  área escondida.
-- A explosão arcana em "Visão do grupo" pode atingir quem está fora de vista. O
-  painel diz "Inimigo oculto", mas revela que há alguém ali.
-- Piso de gruta menos parecido com calçamento.
 - Teste em celular físico. Só houve emulação em 390 px.
 - Conferência na mesa de campanha, que exige conta.
+- Clima (neblina, garoa) só existe no bairro do canal.
+- A partida da mesa de teste se perde ao recarregar a página.
 
 ## Problemas encontrados
 
-- `pnpm preview:record` sem cenário falha em `scripts/test-vtt.cjs`: o roteiro
-  procura botões "Tamanho N por N células", que o menu de token não tem mais.
-  É anterior a esta branch. Use o cenário `studio-table`.
-- Quatro testes falham também no commit `f2f3fce1`: dois em
-  `auth-login-v2.test.tsx`, um em `routes.test.tsx` e um em
-  `ia-mesa-sheet-batch.test.ts`.
+- `scripts/test-vtt-review.cjs` (cenário `vtt-review`) descreve uma interface que
+  não existe mais. Está marcado como desatualizado.
+- Abrir e fechar a prévia 3D deixa cerca de 0,3 MB por vez na memória do
+  navegador. Já era assim em `0a5b43a5`. A memória de vídeo é liberada.
+- Dois servidores Vite com o mesmo `node_modules` disputam o cache e a página
+  quebra com "Invalid hook call". Para comparar versões, sirva os builds.
 - Mapas antigos de templo, gruta, forja e canal podem ter casas presas ou peças
   sobrepostas. Os códigos antigos refazem esses mapas iguais. Nos três
   primeiros, rearrumar a sala corrige.
@@ -98,7 +117,8 @@ salvo dos mapas não mudaram.
   porque versões antigas quebram com um `purpose` que não conhecem.
 - **Opção nova do gerador pede versão 8 do código da planta.** Códigos 1 a 7 não
   têm densidade nem arquitetura e refazem o mapa original, o que
-  `studio-plant-compat.test.ts` confere.
+  `studio-plant-compat.test.ts` confere. Única exceção: a pia com a pista entra
+  nas criptas em que faltava.
 - **Poça própria só para grutas** (`studio-pool.ts`). Canais e cais seguem com
   `studio-water.ts`.
 - **A mesa guarda a partida em memória**, por `snapshot()`, enquanto o editor
@@ -107,32 +127,27 @@ salvo dos mapas não mudaram.
 
 ## Métricas de performance
 
-Mediana de quatro rodadas alternadas, M3 Pro, Chromium sem janela, semente 37.
-Base: `a106d411`. Novo: `3d2fecd1`. Os ciclos 2, 3 e 5 não mudaram o que é
-desenhado por quadro.
+Mediana de três rodadas alternadas, builds de produção, M3 Pro, Chromium sem
+janela. Base: `0a5b43a5`. O limite para 60 FPS é 16,7 ms.
 
-| Cena | Tela | p95 antes (ms) | p95 depois (ms) | Chamadas |
+| Cena (salas) | p95 desktop (ms) | p95 390 px (ms) | Abrir a 3D, desktop (ms) | Chamadas |
 | --- | --- | --- | --- | --- |
-| Cripta | desktop | 5,05 | 5,00 | 141 → 161 |
-| Cripta | 390 px | 4,35 | 4,25 | 141 → 161 |
-| Gruta | desktop | 4,60 | 4,80 | 55 → 51 |
-| Gruta | 390 px | 4,00 | 4,10 | 55 → 51 |
-| Templo | desktop | 4,60 | 5,00 | 116 → 105 |
-| Templo | 390 px | 4,05 | 4,20 | 116 → 105 |
+| Cripta (4) | 3,6 → 3,6 | 3,1 → 3,7 | 959 → 989 | 107 → 108 |
+| Cripta (8) | 4,0 → 4,0 | 3,4 → 3,9 | 1.033 → 1.050 | 211 → 212 |
+| Gruta (8) | 3,5 → 3,5 | 3,1 → 3,6 | 1.067 → 1.204 | 63 → 64 |
+| Forja (8) | 3,3 → 3,4 | 3,0 → 3,6 | 1.363 → 1.398 | 85 → 85 |
+| Canal (6) | 4,1 → 4,1 | 3,7 → 4,0 | 1.503 → 1.453 | 249 → 250 |
 
-Visão do grupo na Cripta de Salmoura, no mesmo computador: p50 de 4,3 para 6,0 ms
-no desktop e de 2,9 para 4,7 ms em 390 px; p95 de 6,5 para 9,2 ms e de 5,2 para
-7,1 ms. A suavização da borda não mudou o tempo além da variação entre rodadas.
+Memória do navegador após 18 aberturas da 3D: 16,2 → 16,6 MB, com coleta forçada.
 
-O limite para 60 FPS é 16,7 ms. Os números são de um computador rápido e não
-provam o desempenho em celular intermediário. Memória não foi medida.
+Os números são de um computador rápido e não provam o desempenho em celular
+intermediário. Quando os quadros atrasam, a resolução da cena cai sozinha.
 
 ## Próximas tarefas priorizadas
 
-1. Condições e armadilha que desconta PV.
-2. Etiquetas desenhadas por cima da névoa.
-3. Piso próprio de gruta.
-4. Atualizar ou aposentar `scripts/test-vtt.cjs`.
+1. Medir em celular físico intermediário.
+2. Clima nos outros temas ao ar livre.
+3. Guardar a partida da mesa de teste ao recarregar.
 
 ## Como retomar
 
@@ -142,5 +157,5 @@ provam o desempenho em celular intermediário. Memória não foi medida.
    Com o computador carregado, some `--testTimeout=60000 --maxWorkers=3`.
 4. Vídeo e captura, depois de `pnpm run build`:
    `VTT_PREVIEW_SCENARIO=studio-table pnpm preview:record`. O build precisa de
-   `VITE_SUPABASE_URL` e `VITE_SUPABASE_KEY`; valores locais fictícios bastam.
+   `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY`; valores locais fictícios bastam.
 5. Não faça merge na `main` nem toque em produção sem aprovação.
