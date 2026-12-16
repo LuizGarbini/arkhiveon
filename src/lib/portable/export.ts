@@ -105,7 +105,7 @@ const ALWAYS_OMITTED: readonly Omitted[] = [
 	{
 		what: "Jogadores, convites e permissões",
 		reason:
-			"São contas de outras pessoas. Os personagens vão junto e ficam com quem importar, até você entregar cada ficha.",
+			"São contas de outras pessoas. Os personagens vão junto e ficam na conta de quem importar.",
 	},
 	{
 		what: "Conversa, sussurros e rolagens da mesa",
@@ -656,7 +656,7 @@ export async function exportCampaign({
 	]);
 	return {
 		file,
-		name: fileName(manifest.title, manifest.exportedAt),
+		name: fileName(manifest.title, now.toLocaleDateString("sv-SE")),
 		manifest,
 	};
 }

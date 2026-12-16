@@ -20,6 +20,7 @@ import { selectDashboardDataStatus } from "@/components/dashboard/dashboard-coun
 import { GlobalError } from "@/components/global-error";
 import { LegacyWorldNamingGate } from "@/components/legacy-world-naming-gate";
 import { NotFound } from "@/components/not-found";
+import { CampaignImportDialog } from "@/components/portable/campaign-import-dialog";
 import { Sidebar } from "@/components/sidebar";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ToastProvider } from "@/components/ui/toast";
@@ -358,6 +359,7 @@ function ProtectedLayout() {
 			<LegacyWorldNamingGate />
 			{/* Assistente da mesa (piloto): mesma UX do VTT, só campanha ativa na allowlist + mestre/editor */}
 			<ShellAiChat />
+			<CampaignImportDialog />
 			{showLimitDialog && (
 				<UpgradeLimitDialog
 					onDismiss={() => {
