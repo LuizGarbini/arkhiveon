@@ -121,12 +121,18 @@ describe("remoteTokenPatch · o que chega de outro usuário", () => {
 			remoteTokenPatch(row({ miniature_style: null }), true),
 		).toMatchObject({ figure: null });
 	});
-	it("não troca identidade (nome, avatar, vínculo, quem controla)", () => {
+	it("quem perdeu o personagem perde a peça na hora, sem recarregar", () => {
+		const mine = { ...base, controlledBy: ["bento"] };
+		const patch = remoteTokenPatch(row({ controlled_by: [] }), false, true);
+		expect(patch.controlledBy).toEqual([]);
+		expect(tokenPatchIsNoop(mine, patch)).toBe(false);
+	});
+	it("não troca identidade (nome, avatar, vínculo)", () => {
 		const patch = remoteTokenPatch(
 			row({ name: "Outro", avatar_url: "x", controlled_by: ["u"] as never }),
 			false,
 		);
-		for (const k of ["id", "name", "avatarUrl", "controlledBy", "sceneId"]) {
+		for (const k of ["id", "name", "avatarUrl", "sceneId"]) {
 			expect(patch).not.toHaveProperty(k);
 		}
 	});
