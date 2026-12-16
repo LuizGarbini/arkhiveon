@@ -288,8 +288,9 @@ export function DashboardPartyRoster({
 						Nenhum personagem cadastrado
 					</p>
 					<p className="mt-1 max-w-xs text-xs text-muted-foreground">
-						Crie as fichas dos jogadores da mesa para monitorar pontos de vida,
-						estatísticas e recursos.
+						{isViewer
+							? "Só o mestre e o co-mestre criam fichas nesta campanha. Peça a sua a eles e ela aparece aqui."
+							: "Crie as fichas dos jogadores da mesa para monitorar pontos de vida, estatísticas e recursos."}
 					</p>
 					{!isViewer && (
 						<Link to="/sheets/new" className="mt-3">
