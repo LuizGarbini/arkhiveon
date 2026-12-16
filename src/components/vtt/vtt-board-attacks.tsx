@@ -36,7 +36,7 @@ import {
 	canControlVTTToken,
 	type VTTCharacterOwner,
 } from "@/lib/vtt/permissions";
-import { offerNextStep } from "@/lib/vtt/roll-next-step";
+import { offerNextStep, useRollNextStep } from "@/lib/vtt/roll-next-step";
 import { rollStopped } from "@/lib/vtt/roll-reveal";
 import { useRollStore } from "@/lib/vtt/roll-store";
 import { formatDistance } from "@/lib/vtt/ruler-path";
@@ -649,6 +649,8 @@ function BoardAttackPanel({
 	function changeOpen(open: boolean) {
 		if (!open) {
 			dismissal.current++;
+			// Sem o painel, a bandeja não tem mais dano para rolar.
+			useRollNextStep.setState({ step: null });
 			setNextCritical(null);
 			setCover(null);
 			setResult(null);
