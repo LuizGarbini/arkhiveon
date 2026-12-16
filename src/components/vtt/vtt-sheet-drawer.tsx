@@ -73,6 +73,7 @@ import {
 	saveSheetRect,
 	sheetStorageKey,
 } from "@/lib/vtt/floating-sheet";
+import { tokenHpDelta } from "@/lib/vtt/hp-change";
 import { useRollStore } from "@/lib/vtt/roll-store";
 import { hasOpenVttDialog } from "@/lib/vtt/shortcut-guard";
 import { saveTokenSheet } from "@/lib/vtt/token-sheet";
@@ -887,6 +888,7 @@ function SheetContent({
 				showMax,
 				temp: original?.tempHealth ?? token.tempHp ?? 0,
 				name: character?.characterName || token.name,
+				delta: tokenHpDelta(token, canManage),
 				onChange: (next, options) =>
 					onUpdateToken(token.id, { hpCurrent: next }, options),
 				// Vida temporária só para mestre/co-mestre: o jogador não grava

@@ -2747,6 +2747,28 @@ export type Database = {
 				};
 				Returns: Json;
 			};
+			can_read_vtt_scene: { Args: { p_scene_id: string }; Returns: boolean };
+			change_hp: {
+				Args: {
+					p_event_id: string;
+					p_delta: number;
+					p_character_id?: string;
+					p_token_id?: string;
+				};
+				Returns: Json;
+			};
+			undo_hp_change: { Args: { p_event_id: string }; Returns: Json };
+			take_long_rest: {
+				Args: {
+					p_event_id: string;
+					p_character_id?: string;
+					p_token_id?: string;
+					p_initial_slots?: Json;
+					p_hit_dice_recovered?: number;
+				};
+				Returns: Json;
+			};
+			undo_long_rest: { Args: { p_event_id: string }; Returns: Json };
 			change_spell_slots: {
 				Args: {
 					p_event_id: string;

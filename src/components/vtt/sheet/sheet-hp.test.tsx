@@ -641,3 +641,60 @@ it("na mesa retoma o mesmo dano quando a vida temporária já foi gravada", asyn
 	expect(onChangeTempHp).toHaveBeenCalledTimes(1);
 	expect(onChange).toHaveBeenLastCalledWith(15, QUIET);
 });
+
+describe("SheetHp · por diferença", () => {
+	const change = (before: number, after: number) => ({
+		before: { current: before, temp: 0 },
+		after: { current: after, temp: 0 },
+	});
+	const openWith = (delta: Props["delta"]) => {
+		const onChange = vi.fn();
+		render(
+			<SheetHp
+				current={27}
+				max={32}
+				temp={4}
+				showMax
+				delta={delta}
+				onChange={onChange}
+			/>,
+		);
+		openPanel();
+		return onChange;
+	};
+
+	it("manda −5, mostra o resultado do banco e desfaz pelo mesmo pedido", async () => {
+		const apply = vi.fn().mockResolvedValue(change(20, 15));
+		const undo = vi.fn().mockResolvedValue(true);
+		const onChange = openWith({ apply, undo });
+		// A temporária entra na conta de qualquer pessoa: o aviso antigo sai.
+		expect(screen.queryByText(/só o mestre muda/)).toBeNull();
+		await act(async () =>
+			fireEvent.click(screen.getByRole("button", { name: "Tirar 5 PV" })),
+		);
+		expect(apply.mock.calls[0][0]).toBe(-5);
+		expect(onChange).not.toHaveBeenCalled();
+		expect(screen.getByText(/PV 20 → 15/)).toBeTruthy();
+		await act(async () =>
+			fireEvent.click(screen.getByRole("button", { name: /Desfazer/ })),
+		);
+		expect(undo).toHaveBeenCalledWith(apply.mock.calls[0][1]);
+	});
+
+	it("tentar de novo repete o mesmo id", async () => {
+		const apply = vi
+			.fn()
+			.mockRejectedValueOnce(new Error("rede"))
+			.mockResolvedValue(change(27, 26));
+		openWith({ apply, undo: vi.fn() });
+		await act(async () =>
+			fireEvent.click(screen.getByRole("button", { name: "Tirar 1 PV" })),
+		);
+		await act(async () =>
+			fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" })),
+		);
+		expect(apply.mock.calls[1].slice(0, 2)).toEqual(
+			apply.mock.calls[0].slice(0, 2),
+		);
+	});
+});

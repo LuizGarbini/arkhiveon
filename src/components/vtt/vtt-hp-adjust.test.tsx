@@ -7,6 +7,7 @@ import {
 	screen,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { HpChange } from "@/lib/vtt/hp-change";
 import { VttHpAdjust } from "./vtt-hp-adjust";
 
 afterEach(() => {
@@ -110,5 +111,60 @@ describe("VttHpAdjust — foco depois da gravação", () => {
 
 	it("depois de uma reversão o botão −5 não continua focado", async () => {
 		await settleFailedSave(false);
+	});
+});
+
+describe("VttHpAdjust — cliques rápidos por diferença", () => {
+	it("todo toque conta: o primeiro vai, os seguintes se somam", async () => {
+		const answers: ((after: number) => void)[] = [];
+		const onDelta = vi.fn(
+			(_delta: number) =>
+				new Promise<HpChange>((resolve) => {
+					answers.push((current) =>
+						resolve({
+							before: { current: 0, temp: 0 },
+							after: { current, temp: 0 },
+						}),
+					);
+				}),
+		);
+		render(
+			<VttHpAdjust
+				hpCurrent={33}
+				hpMax={38}
+				showMax
+				onDelta={onDelta}
+				onChange={() => undefined}
+			/>,
+		);
+		const minusFive = screen.getByRole("button", { name: "-5" });
+		fireEvent.click(minusFive);
+		fireEvent.click(minusFive);
+		fireEvent.click(minusFive);
+		expect(onDelta.mock.calls).toEqual([[-5]]);
+		expect(screen.getByText("18 / 38")).toBeTruthy();
+
+		// Outra pessoa tirou 1 no meio: a conta parte do valor do banco.
+		await act(async () => answers[0](27));
+		expect(onDelta.mock.calls).toEqual([[-5], [-10]]);
+		expect(screen.getByText("17 / 38")).toBeTruthy();
+		await act(async () => answers[1](17));
+		expect(minusFive.hasAttribute("disabled")).toBe(false);
+	});
+
+	it("falha solta a fila e volta ao valor de verdade", async () => {
+		render(
+			<VttHpAdjust
+				hpCurrent={33}
+				hpMax={38}
+				showMax
+				onDelta={() => Promise.reject(new Error("rede"))}
+				onChange={() => undefined}
+			/>,
+		);
+		await act(async () => {
+			fireEvent.click(screen.getByRole("button", { name: "-5" }));
+		});
+		expect(screen.getByText("33 / 38")).toBeTruthy();
 	});
 });
