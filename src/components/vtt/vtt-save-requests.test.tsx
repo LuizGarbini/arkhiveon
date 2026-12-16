@@ -24,6 +24,7 @@ const token = {
 	name: "Batedora",
 	sceneId: "scene",
 	layer: "token",
+	controlledBy: [] as string[],
 } as VTTToken;
 const request: VTTSaveRequest = {
 	id: "request",
@@ -416,9 +417,8 @@ it("prioriza pendências e não oferece aplicar dano novamente ao resolver conce
 	);
 	const { container, rerender } = render(panel([answered, request]));
 	expect(container.querySelector("h3")?.textContent).toBe("Bola de fogo");
-	expect(screen.getByRole("status").textContent).toContain(
-		"Concentração perdida · 12 · Dado físico",
-	);
+	// O teste de concentração já respondido sai da frente do mestre.
+	expect(container.textContent).not.toContain("Concentração perdida");
 	expect(screen.queryByText("Resolver dano de área")).toBeNull();
 	rerender(panel([answered, { ...request, total: 17, physical: true }]));
 	expect(screen.getAllByText("Resolver dano de área")).toHaveLength(1);
@@ -491,4 +491,34 @@ it("reserva apenas a altura atual das salvaguardas e libera o espaço ao sair", 
 	} finally {
 		vi.unstubAllGlobals();
 	}
+});
+
+it("o pedido resolvido sai da tela do mestre e Concluir guarda a escolha", () => {
+	localStorage.clear();
+	const onRefresh = vi.fn();
+	const fresh = {
+		...request,
+		total: 17,
+		created_at: new Date().toISOString(),
+	};
+	const { container } = render(
+		<VTTSaveRequests requests={[fresh]} onRefresh={onRefresh} canCancel />,
+	);
+	fireEvent.click(screen.getByRole("button", { name: "Concluir" }));
+	expect(container.innerHTML).toBe("");
+	cleanup();
+	const { rerender } = render(
+		<VTTSaveRequests requests={[fresh]} onRefresh={onRefresh} canCancel />,
+	);
+	expect(screen.queryByText("Bola de fogo")).toBeNull();
+	for (const done of [
+		{ ...fresh, batch_id: "aplicado", damage_applied: 8 },
+		{ ...fresh, batch_id: "antigo", created_at: "2026-01-01T00:00:00Z" },
+	]) {
+		rerender(
+			<VTTSaveRequests requests={[done]} onRefresh={onRefresh} canCancel />,
+		);
+		expect(screen.queryByText("Bola de fogo")).toBeNull();
+	}
+	localStorage.clear();
 });

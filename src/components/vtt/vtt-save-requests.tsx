@@ -6,11 +6,16 @@ import { Input } from "@/components/ui/input";
 import { formatModifier } from "@/core/rules";
 import type { Character } from "@/lib/store/types";
 import { getSupabase } from "@/lib/supabase";
+import { cn } from "@/lib/utils";
 import type { ImpactHandler } from "@/lib/vtt/area-impact";
 import { D20_ROLL_MODES, type D20RollMode } from "@/lib/vtt/dice";
+import { isHeroToken } from "@/lib/vtt/fallen";
 import { answeredHere, revealSaveRow } from "@/lib/vtt/reveal-outcomes";
 import { sheetSavingThrow } from "@/lib/vtt/sheet-saving-throws";
+import { selectFollowByName, useSpellFollow } from "@/lib/vtt/spell-follow";
+import { characterStats, tokenCharacter } from "@/lib/vtt/token-character";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
+import { useSavesPlace } from "./use-scene-controls-place";
 import type { VTTSaveRequest } from "./use-vtt-save-requests";
 import { useVTTSheetTarget } from "./use-vtt-sheet-target";
 import { VTTAreaDamageReview } from "./vtt-area-damage-review";
@@ -290,6 +295,132 @@ function SaveReply({
 	);
 }
 
+/** Depois disso, um teste respondido é história, não tarefa. */
+const ANSWERED_MS = 6 * 60 * 60 * 1000;
+
+/** Falta responder, ou falta o mestre decidir o dano. */
+function needsAction(
+	batch: readonly VTTSaveRequest[],
+	staff: boolean,
+	noDamage: (label: string) => boolean,
+) {
+	if (hasPending(batch)) return true;
+	return (
+		staff &&
+		batch.every(
+			({ damage_applied, concentration_damage }) =>
+				damage_applied == null && concentration_damage == null,
+		) &&
+		!(Date.now() - Date.parse(batch[0].created_at) > ANSWERED_MS) &&
+		!noDamage(batch[0].label)
+	);
+}
+
+const CLOSED_KEY = "arkhiveon-vtt-closed-saves";
+function readClosed(): string[] {
+	try {
+		const stored: unknown = JSON.parse(
+			localStorage.getItem(CLOSED_KEY) ?? "[]",
+		);
+		return Array.isArray(stored)
+			? stored.filter((id) => typeof id === "string")
+			: [];
+	} catch {
+		return [];
+	}
+}
+
+/** Responde de uma vez pelas criaturas do mestre, com o bônus de cada ficha. */
+function EnemySaves({
+	batch,
+	onAnswer,
+	onRefresh,
+}: {
+	batch: readonly VTTSaveRequest[];
+	onAnswer: RequestProps["onAnswer"];
+	onRefresh: () => Promise<void>;
+}) {
+	const tokens = useVTTStore((state) => state.tokens);
+	const [busy, setBusy] = useState(false);
+	const [error, setError] = useState(false);
+	const enemies = batch.filter((request) => {
+		const token = tokens.find(({ id }) => id === request.token_id);
+		return (
+			request.total === null &&
+			request.concentration_damage == null &&
+			token &&
+			!isHeroToken(token)
+		);
+	});
+	if (enemies.length < 2 && !busy && !error) return null;
+	const bare = enemies.some(({ token_id }) => !tokenCharacter(token_id));
+	async function rollAll() {
+		const client = getSupabase();
+		if (!client || busy) return;
+		setBusy(true);
+		setError(false);
+		let failed = false;
+		for (const request of enemies) {
+			const character = tokenCharacter(request.token_id);
+			const ability = SAVING_THROWS_LIST.find(
+				({ key }) => key === request.ability,
+			);
+			const modifier =
+				character && ability
+					? sheetSavingThrow(character, characterStats(character), ability.key)
+					: 0;
+			onAnswer(request.id);
+			answeredHere(request.id);
+			try {
+				const { data, error } = await client.rpc("answer_vtt_save", {
+					p_request_id: request.id,
+					p_mode: "normal",
+					p_modifier: modifier,
+				});
+				const total = (data as { total?: unknown } | null)?.total;
+				if (error || typeof total !== "number") throw new Error();
+				revealSaveRow({
+					...request,
+					total,
+					roll_id: (data as { roll_id?: unknown }).roll_id ?? null,
+				});
+			} catch {
+				failed = true;
+			}
+		}
+		setError(failed);
+		setBusy(false);
+		void onRefresh().catch(() => {});
+	}
+	return (
+		<div className="space-y-1">
+			{enemies.length > 0 && (
+				<Button
+					type="button"
+					size="touch"
+					className="w-full tabular-nums"
+					disabled={busy}
+					onClick={() => void rollAll()}
+				>
+					{busy
+						? "Rolando…"
+						: `Rolar pelas ${enemies.length} criaturas do mestre`}
+				</Button>
+			)}
+			{bare && !busy && (
+				<p className="px-1 text-xs text-muted-foreground">
+					Criatura sem ficha rola com +0.
+				</p>
+			)}
+			{error && (
+				<p role="alert" className="px-1 text-xs text-destructive">
+					Parte dos testes não foi confirmada. Os que faltam continuam aqui.
+				</p>
+			)}
+		</div>
+	);
+}
+
 function hasPending(batch: readonly VTTSaveRequest[]) {
 	return batch.some(({ total }) => total === null);
 }
@@ -329,6 +460,22 @@ export function VTTSaveRequests({
 	const isGM = useVTTStore((state) => state.isGM);
 	const sceneId = useVTTStore((state) => state.activeSceneId);
 	const [submitted, setSubmitted] = useState<string>();
+	const [closed, setClosed] = useState(readClosed);
+	const follows = useSpellFollow((state) => state.casts);
+	const noDamage = (label: string) => {
+		const plan = selectFollowByName(sceneId, label)({ casts: follows })?.plan;
+		return Boolean(plan && !plan.damage);
+	};
+	const place = useSavesPlace();
+	function close(batchId: string) {
+		const next = [...closed, batchId].slice(-100);
+		setClosed(next);
+		try {
+			localStorage.setItem(CLOSED_KEY, JSON.stringify(next));
+		} catch {
+			// Sem armazenamento, vale até recarregar.
+		}
+	}
 	const visibleIds = new Set(
 		tokens
 			.filter(
@@ -357,9 +504,21 @@ export function VTTSaveRequests({
 		else batches.set(request.batch_id, [request]);
 	}
 	if (!batches.size) return null;
-	const ordered = [...batches.values()].sort(
-		(a, b) => Number(hasPending(b)) - Number(hasPending(a)),
-	);
+	// O resolvido continua no histórico da mesa. Aqui fica só o que espera
+	// alguém, e para o jogador a resposta que ele acabou de dar.
+	const ordered = [...batches.values()]
+		.filter(
+			(batch) =>
+				(!closed.includes(batch[0].batch_id) || hasPending(batch)) &&
+				(needsAction(batch, canCancel, noDamage) ||
+					(!canCancel &&
+						batch.some(
+							({ id, damage_applied }) =>
+								id === submitted && damage_applied == null,
+						))),
+		)
+		.sort((a, b) => Number(hasPending(b)) - Number(hasPending(a)));
+	if (!ordered.length) return null;
 	const summary = !canCancel && unanswered === 0 ? recent : undefined;
 
 	return (
@@ -367,7 +526,10 @@ export function VTTSaveRequests({
 			ref={reserveSaveSpace}
 			data-vtt-saves=""
 			open={canCancel || unanswered > 0}
-			className="group/saves pointer-events-auto absolute right-3 bottom-24 z-[35] w-[min(23rem,calc(100%-1.5rem))] rounded-2xl border border-border/70 bg-card/95 shadow-xl backdrop-blur-md"
+			className={cn(
+				"group/saves pointer-events-auto absolute bottom-24 z-[35] w-[min(23rem,calc(100%-1.5rem))] rounded-2xl border border-border/70 bg-card/95 shadow-xl backdrop-blur-md",
+				place,
+			)}
 		>
 			<summary className="min-h-[44px] cursor-pointer select-none rounded-2xl px-3 py-3 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-primary">
 				<span
@@ -398,6 +560,7 @@ export function VTTSaveRequests({
 						onRefresh={onRefresh}
 						onAnswer={setSubmitted}
 						onImpact={onImpact}
+						onClose={close}
 					/>
 				))}
 			</div>
@@ -411,12 +574,14 @@ function SaveBatch({
 	onRefresh,
 	onImpact,
 	canCancel,
+	onClose,
 }: {
 	batch: VTTSaveRequest[];
 	onAnswer: RequestProps["onAnswer"];
 	onRefresh: () => Promise<void>;
 	canCancel: boolean;
 	onImpact?: ImpactHandler;
+	onClose: (batchId: string) => void;
 }) {
 	const anyPending = hasPending(batch);
 	const [cancelError, setCancelError] = useState(false);
@@ -469,24 +634,27 @@ function SaveBatch({
 							: "Cancelar pendentes"}
 					</Button>
 				)}
+				{!anyPending && (
+					<Button
+						type="button"
+						variant="ghost"
+						size="touch"
+						className="px-1.5 text-xs"
+						title="Tirar da tela. O resultado continua no histórico."
+						onClick={() => onClose(first.batch_id)}
+					>
+						Concluir
+					</Button>
+				)}
 			</header>
 			{cancelError && (
 				<p role="alert" className="text-xs text-destructive">
 					Não foi possível cancelar os pedidos.
 				</p>
 			)}
-			<ul className="space-y-1">
-				{[...batch]
-					.sort((a, b) => Number(a.total !== null) - Number(b.total !== null))
-					.map((request) => (
-						<SaveRequest
-							key={request.id}
-							request={request}
-							onAnswer={onAnswer}
-							onRefresh={onRefresh}
-						/>
-					))}
-			</ul>
+			{canCancel && (
+				<EnemySaves batch={batch} onAnswer={onAnswer} onRefresh={onRefresh} />
+			)}
 			{canCancel &&
 				!anyPending &&
 				batch.every(
@@ -499,6 +667,18 @@ function SaveBatch({
 						onImpact={onImpact}
 					/>
 				)}
+			<ul className="space-y-1">
+				{[...batch]
+					.sort((a, b) => Number(a.total !== null) - Number(b.total !== null))
+					.map((request) => (
+						<SaveRequest
+							key={request.id}
+							request={request}
+							onAnswer={onAnswer}
+							onRefresh={onRefresh}
+						/>
+					))}
+			</ul>
 		</section>
 	);
 }
