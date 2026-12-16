@@ -8,7 +8,8 @@ import { stage } from "@/lib/vtt/stage";
 export type BattleView = "attacks" | "map" | "details";
 
 export const attackSheet = {
-	className: "vtt-dialog overscroll-contain [overflow-wrap:anywhere]",
+	className:
+		"vtt-dialog vtt-sheet-side overscroll-contain [overflow-wrap:anywhere]",
 	overlayClassName: "bg-background/25 backdrop-blur-none",
 };
 
@@ -17,6 +18,8 @@ type Props = {
 	busy: boolean;
 	status: string;
 	canPrepare: boolean;
+	/** Dano de arma: rola direto, sem abrir a folha antes. */
+	rollDamage?: { label: string; run: () => void };
 	damageRollId?: string;
 	details: boolean;
 	/** No computador o detalhe abre logo acima da barra, sem folha. */
@@ -33,6 +36,7 @@ export function VTTAttackDock({
 	busy,
 	status,
 	canPrepare,
+	rollDamage,
 	damageRollId,
 	details,
 	inline = false,
@@ -44,7 +48,15 @@ export function VTTAttackDock({
 		damageRollId ? s.results[damageRollId]?.attackDamage?.applied : false,
 	);
 	const review = Boolean(name && children);
-	const action = canPrepare ? "Preparar dano" : review ? "Detalhes" : "Ataques";
+	// No computador o detalhe já está aberto, com o botão dentro.
+	const direct = !inline && review ? rollDamage : undefined;
+	const action = direct
+		? "Detalhes"
+		: canPrepare
+			? "Preparar dano"
+			: review
+				? "Detalhes"
+				: "Ataques";
 	return (
 		<div
 			className="flex w-full min-w-0 items-center gap-1"
@@ -65,10 +77,21 @@ export function VTTAttackDock({
 								: status}
 				</span>
 			</output>
+			{direct && (
+				<Button
+					type="button"
+					size="touch"
+					className="px-3 text-xs tabular-nums focus-visible:ring-2 active:scale-[0.98]"
+					disabled={busy}
+					onClick={direct.run}
+				>
+					{direct.label}
+				</Button>
+			)}
 			<Button
 				type="button"
 				size="touch"
-				variant={canPrepare ? "default" : "secondary"}
+				variant={canPrepare && !direct ? "default" : "secondary"}
 				className="px-2.5 text-xs focus-visible:ring-2 active:scale-[0.98]"
 				disabled={busy}
 				onClick={() =>
@@ -82,6 +105,7 @@ export function VTTAttackDock({
 				size="icon-touch"
 				variant="ghost"
 				aria-label="Fechar ataques"
+				data-vtt-back=""
 				onClick={onClose}
 			>
 				<X aria-hidden="true" />
