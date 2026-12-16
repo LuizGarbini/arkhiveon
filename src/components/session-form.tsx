@@ -118,7 +118,7 @@ function SessionFormDialog({
 		reset,
 		control,
 		setValue,
-		formState: { isSubmitting },
+		formState: { isSubmitting, dirtyFields },
 	} = useForm<SessionFormValues>({
 		defaultValues: { ...sessionDefaults, ...(session ?? {}) },
 	});
@@ -150,8 +150,12 @@ function SessionFormDialog({
 
 	function onSubmit(data: SessionFormValues) {
 		let createdId: string | null = null;
-		if (isEdit && session) updateSession(session.id, data);
-		else {
+		if (isEdit && session) {
+			// Só vai a nota que foi editada aqui: a janela pode ter aberto antes de
+			// ela chegar, ou outro mestre pode tê-la mudado enquanto isso.
+			const { dmNotes, ...rest } = data;
+			updateSession(session.id, dirtyFields.dmNotes ? data : rest);
+		} else {
 			const created = addSession(data);
 			if (created.id) createdId = created.id;
 		}
@@ -330,7 +334,7 @@ function SessionFormDialog({
 							{tab === "dm" && (
 								<FormSection
 									title="Notas Privadas do Mestre"
-									description="Visíveis apenas para você — planos futuros, segredos."
+									description="Só mestre e co-mestres leem. Os jogadores não recebem este texto."
 								>
 									<Field label="Notas do Mestre">
 										<Textarea
