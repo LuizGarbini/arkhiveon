@@ -10,7 +10,14 @@ import {
 	TextStyle,
 	Texture,
 } from "pixi.js";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+	type ReactNode,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { Button } from "@/components/ui/button";
 import { showToast } from "@/components/ui/toast";
 import { objectArt } from "@/components/vtt-v2/studio-assets";
@@ -277,17 +284,20 @@ import {
 	type WallPoint,
 } from "@/lib/vtt/walls";
 import { mountPlanVitalFeedback } from "./plan-vital-feedback";
+import { ownsPlayableToken } from "./use-player-turn";
 import {
 	type PasteTokens,
 	useVTTTokenClipboard,
 } from "./use-vtt-token-clipboard";
 import { VTTAttackResult } from "./vtt-attack-result";
+import { VTTCombatPanel } from "./vtt-combat-panel";
 import type { PassageActivate } from "./vtt-passage-arrival";
 import { VTTPlanAttacks } from "./vtt-plan-attacks";
 import {
 	type VTTPlanCommands,
 	VTTPlanDiscoveries,
 } from "./vtt-plan-discoveries";
+import { VTTPlanTurn } from "./vtt-plan-turn";
 
 function readFullName(metadata: unknown): string {
 	if (!metadata || typeof metadata !== "object") return "";
@@ -398,6 +408,7 @@ interface VTTCanvasProps {
 	) => Promise<unknown>;
 	/** Cola os tokens já deslocados. A persistência é o insert do spawn. */
 	onPasteTokens?: PasteTokens;
+	renderRoster?: (canSee: (token: VTTToken) => boolean) => ReactNode;
 	onRequestDeleteTokens?: () => void;
 	onBroadcastDrag?: (tokenId: string, x: number, y: number) => void;
 	onBroadcastCursor?: (x: number, y: number) => void;
@@ -548,6 +559,7 @@ function PlanCanvas({
 	onBroadcastDragBatch,
 	onUpdateToken,
 	onPasteTokens,
+	renderRoster,
 	onRequestDeleteTokens,
 	onBroadcastDrag,
 	onBroadcastCursor,
@@ -2520,17 +2532,23 @@ function PlanCanvas({
 	const followRound = useCombatStore((state) => state.round);
 	const followCombatId = useCombatStore((state) => state.combatId);
 	const followTokenId = useCombatStore((state) =>
-		state.followTurns &&
+		(state.followTurns || !canManageTokens) &&
 		state.status === "ready" &&
 		state.sceneId === sceneId &&
 		state.round !== null
 			? state.combatants.find(({ id }) => id === state.turnId)?.tokenId
 			: undefined,
 	);
+	const rosterOpen = useVTTStore((s) => s.showRosterDrawer);
+	const combatPanelOpen = useCombatStore((state) => state.panelOpen);
 	const combatFogPaths =
 		!isGM &&
 		sceneFogEnabled &&
-		(attackFeedback || followTokenId || selectedTokenIds.length === 1)
+		(combatPanelOpen ||
+			rosterOpen ||
+			attackFeedback ||
+			followTokenId ||
+			selectedTokenIds.length === 1)
 			? fogPaths
 			: null;
 	const planAttackFog = useMemo(
@@ -4774,6 +4792,12 @@ function PlanCanvas({
 			characterOwners,
 		);
 
+	const canSeeOnBoard = (token: VTTToken) =>
+		!!scene &&
+		(ownsPlayableToken(token, scene.id, user?.id, characterOwners) ||
+			((!sceneFogEnabled ||
+				(combatFogReady && (!scene.fogExploration || visionReady))) &&
+				canSeeAttackToken(token)));
 	return (
 		<div className="absolute inset-0 h-full w-full">
 			<div
@@ -4781,11 +4805,47 @@ function PlanCanvas({
 				data-vtt-canvas=""
 				className="absolute inset-0 h-full w-full touch-none select-none overflow-hidden bg-background"
 			/>
+			{scene && renderRoster?.(canSeeOnBoard)}
+			{scene && combatPanelOpen && (
+				<VTTCombatPanel
+					sceneActive={scene.isActive}
+					userId={user?.id}
+					characterOwners={characterOwners}
+					canSeeToken={canSeeOnBoard}
+				/>
+			)}
 			{!rendererReady && (
 				<output className="pointer-events-none absolute inset-0 grid place-items-center text-sm text-muted-foreground">
 					Preparando o mapa…
 				</output>
 			)}
+			{rendererReady &&
+				!canManageTokens &&
+				scene?.isActive &&
+				activeTool === "select" &&
+				canFocusTurn &&
+				turnToken &&
+				followRound !== null &&
+				followCombatId && (
+					<VTTPlanTurn
+						token={turnToken}
+						sceneId={scene.id}
+						round={followRound}
+						userId={user?.id}
+						characterOwners={characterOwners}
+						onLocate={() => {
+							const app = appRef.current;
+							if (!app || !app.screen.width || !app.screen.height) return;
+							setViewport(
+								cameraCenteredOn(
+									turnToken,
+									useVTTStore.getState().viewport.scale,
+									app.screen,
+								),
+							);
+						}}
+					/>
+				)}
 			{rendererReady && canAttack && scene && selectedAttacker && user?.id && (
 				<VTTPlanAttacks
 					key={`${scene.id}:${selectedAttacker.id}`}

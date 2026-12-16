@@ -63,6 +63,7 @@ const mock = vi.hoisted(() => ({
 	fogAnswers: [] as Array<{ sceneId: string; answer: (v: unknown) => void }>,
 	receiveMasterPing: null as ((payload: unknown) => void) | null,
 	receiveScene: null as ((payload: unknown) => void) | null,
+	sceneSystem: null as ((message: unknown) => void) | null,
 	sceneStatus: null as ((status: string) => void) | null,
 	remotePublishedScene: null as Record<string, unknown> | null,
 	receiveToken: null as ((payload: unknown) => void) | null,
@@ -431,6 +432,8 @@ vi.mock("@/lib/supabase", () => ({
 						name?.endsWith(":gm")
 					)
 						mock.tokenVisibility = receive;
+					if (event === "system" && name?.startsWith("vtt-scenes-live:"))
+						mock.sceneSystem = receive;
 					if (event === "postgres_changes" && filter.table === "vtt_scenes")
 						mock.receiveScene = receive;
 					if (event === "postgres_changes" && filter.table === "vtt_tokens")
@@ -498,6 +501,7 @@ beforeEach(() => {
 	mock.fogAnswers = [];
 	mock.receiveScene = null;
 	mock.sceneStatus = null;
+	mock.sceneSystem = null;
 	mock.remotePublishedScene = null;
 	mock.receiveToken = null;
 	mock.tokenStatus = null;
@@ -1182,6 +1186,30 @@ it("aplica o ajuste do mestre assim que o evento chega ao jogador", async () => 
 		gridSize: 82,
 		fogEnabled: true,
 	});
+});
+it("recupera o grid alterado durante a leitura de reconexão sem aguardar o próximo intervalo", async () => {
+	mock.viewer = true;
+	const visibility = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+	try {
+		await act(async () => {
+			render(
+				<ToastProvider>
+					<Page />
+				</ToastProvider>,
+			);
+		});
+		const viewport = useVTTStore.getState().viewport;
+		await act(async () => {
+			mock.sceneStatus?.("CHANNEL_ERROR");
+			mock.sceneStatus?.("SUBSCRIBED");
+			mock.remoteGrid = 90;
+			mock.sceneSystem?.({ extension: "postgres_changes", status: "ok" });
+		});
+		expect(useVTTStore.getState().scenes[0].gridSize).toBe(90);
+		expect(useVTTStore.getState().viewport).toBe(viewport);
+	} finally {
+		visibility.mockRestore();
+	}
 });
 it("atualiza grid e névoa para o jogador quando os eventos ao vivo não chegam", async () => {
 	mock.viewer = true;

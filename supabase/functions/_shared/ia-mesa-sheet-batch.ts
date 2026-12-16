@@ -40,6 +40,7 @@ export const SHEET_SKILLS = [
 	{ id: "athletics", label: "Atletismo" },
 	{ id: "performance", label: "Atuação" },
 	{ id: "deception", label: "Enganação" },
+	{ id: "stealth", label: "Furtividade" },
 	{ id: "history", label: "História" },
 	{ id: "intimidation", label: "Intimidação" },
 	{ id: "insight", label: "Intuição" },
@@ -50,7 +51,6 @@ export const SHEET_SKILLS = [
 	{ id: "persuasion", label: "Persuasão" },
 	{ id: "sleightOfHand", label: "Prestidigitação" },
 	{ id: "religion", label: "Religião" },
-	{ id: "stealth", label: "Furtividade" },
 	{ id: "survival", label: "Sobrevivência" },
 ] as const;
 

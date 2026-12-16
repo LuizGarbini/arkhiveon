@@ -60,18 +60,18 @@ export function DashboardSectionHeaderSkeleton({
 	actionClassName?: string;
 }) {
 	return (
-		<div className="flex items-center justify-between gap-3 border-b border-border/50 pb-4">
+		<div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/50 pb-4">
 			<div className="flex items-center gap-2.5">
 				<div
 					className={cn(
-						"flex h-8 w-8 items-center justify-center rounded-lg border",
+						"dashboard-heading-icon flex h-8 w-8 items-center justify-center rounded-lg border",
 						iconClassName,
 					)}
 				>
 					{icon}
 				</div>
 				<div>
-					<h2 className="text-sm font-bold uppercase tracking-wider text-foreground">
+					<h2 className="dashboard-heading text-sm font-bold uppercase tracking-wider text-foreground">
 						{title}
 					</h2>
 				</div>

@@ -198,6 +198,14 @@ export function subscribeCombat(sceneId: string): () => void {
 		if (refreshing || combat.busy || combat.status !== "ready") refresh();
 	}
 
+	// A aba pode ser suspensa sem que o canal emita outro SUBSCRIBED.
+	function resume() {
+		if (document.hidden || navigator.onLine === false) return;
+		refresh();
+	}
+	window.addEventListener("online", resume);
+	document.addEventListener("visibilitychange", resume);
+
 	const stopCombat = useCombatStore.subscribe((now, previous) => {
 		if (needsRefresh && previous.busy && !now.busy) refresh();
 	});
@@ -276,6 +284,8 @@ export function subscribeCombat(sceneId: string): () => void {
 		});
 	return () => {
 		stopped = true;
+		window.removeEventListener("online", resume);
+		document.removeEventListener("visibilitychange", resume);
 		stopBoard();
 		stopCombat();
 		void client.removeChannel(channel);

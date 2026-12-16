@@ -205,6 +205,31 @@ describe("Biblioteca: busca sem resultado", () => {
 		);
 	}
 
+	it("a busca acompanha a névoa e nunca revela a camada do mestre", async () => {
+		useVTTStore.setState({
+			isGM: false,
+			showRosterDrawer: true,
+			tokens: [lyra, { ...lyra, id: "segredo", name: "Segredo", layer: "gm" }],
+		});
+		const props = {
+			scene: { ...scene, fogEnabled: true },
+			onSpawnToken: vi.fn(async () => {}),
+			onFocusPoint: vi.fn(),
+			onSetSceneMap,
+			onRemoveToken: vi.fn(async () => true),
+		};
+		const { rerender } = render(<VTTRosterDrawer {...props} />);
+		expect(screen.queryByText("Lyra")).toBeNull();
+		rerender(<VTTRosterDrawer {...props} canSeeToken={() => true} />);
+		expect(screen.getByText("Lyra")).toBeTruthy();
+		expect(screen.queryByText("Segredo")).toBeNull();
+		fireEvent.change(screen.getByLabelText("Buscar na biblioteca"), {
+			target: { value: "Lyra" },
+		});
+		rerender(<VTTRosterDrawer {...props} canSeeToken={() => false} />);
+		expect(await screen.findByText('Nada encontrado para "Lyra"')).toBeTruthy();
+		expect(screen.queryByText("Lyra")).toBeNull();
+	});
 	it('com termo: "Nada encontrado para" + Limpar busca devolve a lista e o foco', async () => {
 		renderDrawer([lyra]);
 		const input = screen.getByLabelText(
@@ -761,6 +786,22 @@ describe("Biblioteca: remover token da mesa", () => {
 		expect(dialog.textContent).toContain("Não dá para desfazer.");
 	});
 
+	it("bloqueia a remoção se a ficha do token mudar com a confirmação aberta", async () => {
+		const { onRemoveToken } = renderDrawer([
+			{ ...lyra, characterId: "char-1" },
+		]);
+		fireEvent.click(
+			screen.getByRole("button", { name: "Remover Lyra da mesa" }),
+		);
+		act(() =>
+			useVTTStore.setState({ tokens: [{ ...lyra, characterId: "char-2" }] }),
+		);
+		const button = screen.getByRole("button", { name: "Remover da mesa" });
+		fireEvent.click(button);
+		expect(onRemoveToken).not.toHaveBeenCalled();
+		expect(button.hasAttribute("disabled")).toBe(true);
+		expect(screen.getByRole("alert").textContent).toContain("Revise");
+	});
 	it("falha do servidor mantém a confirmação aberta", async () => {
 		const { onRemoveToken } = renderDrawer(
 			[lyra],
@@ -798,6 +839,7 @@ describe("Biblioteca: remover token da mesa", () => {
 		const { onRemoveToken } = renderDrawer([
 			{ ...lyra, id: "t1", characterId: "char-1" },
 			{ ...lyra, id: "t2", characterId: "char-1" },
+			{ ...lyra, id: "eco", characterId: "char-1", hasIndependentSheet: true },
 		]);
 		fireEvent.click(screen.getByRole("button", { name: "Fichas" }));
 		expect(screen.getByText("2 na mesa")).toBeTruthy();

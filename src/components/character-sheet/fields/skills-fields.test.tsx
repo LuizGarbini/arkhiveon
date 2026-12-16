@@ -2,7 +2,8 @@
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SkillsFieldsView } from "./skills-fields";
+import { characterDefaults } from "@/lib/store/character-slice";
+import { SkillsFieldsReadOnly, SkillsFieldsView } from "./skills-fields";
 
 const diceOverlaySpy = vi.fn();
 
@@ -50,7 +51,24 @@ const baseProps = {
 	},
 };
 
+const character = { ...characterDefaults, id: "rogue", createdAt: 0 };
+
 describe("SkillsFieldsView", () => {
+	it("abre a ficha em leitura com bônus de itens sem depender de ações do editor", () => {
+		render(
+			<SkillsFieldsReadOnly
+				character={{ ...character, strength: 16 }}
+				savesBonus={1}
+			/>,
+		);
+		expect(
+			screen.getByRole("button", { name: "Rolar salvaguarda de Força (+4)" }),
+		).toBeTruthy();
+		expect(
+			screen.queryByRole("button", { name: /Alternar proficiência/i }),
+		).toBeNull();
+	});
+
 	it("exibe bônus de proficiência e sentidos passivos calculados corretamente", () => {
 		render(<SkillsFieldsView {...baseProps} />);
 
@@ -122,8 +140,11 @@ describe("SkillsFieldsView", () => {
 		const onCycleSkillProficiency = vi.fn();
 
 		render(
-			<SkillsFieldsView
-				{...baseProps}
+			<SkillsFieldsReadOnly
+				character={{
+					...character,
+					skillProficiencies: { stealth: "expertise" },
+				}}
 				onToggleSavingThrow={onToggleSavingThrow}
 				onCycleSkillProficiency={onCycleSkillProficiency}
 			/>,

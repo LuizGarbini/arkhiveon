@@ -138,7 +138,7 @@ describe("Routes smoke tests", () => {
 		fireEvent.change(within(form).getByLabelText("Nome"), {
 			target: { value: "Gabriel" },
 		});
-		fireEvent.change(within(form).getByLabelText("Email"), {
+		fireEvent.change(within(form).getByLabelText("E-mail"), {
 			target: { value: "gabriel@example.com" },
 		});
 		fireEvent.change(within(form).getByLabelText("Senha", { exact: true }), {
@@ -147,7 +147,7 @@ describe("Routes smoke tests", () => {
 		fireEvent.change(within(form).getByLabelText("Confirmar Senha"), {
 			target: { value: "example-password" },
 		});
-		fireEvent.click(within(form).getByRole("button", { name: "Criar Conta" }));
+		fireEvent.click(within(form).getByRole("button", { name: "Criar conta" }));
 
 		const alert = await within(form).findByRole("alert");
 		expect(alert.textContent).toContain("Este e-mail já está cadastrado.");

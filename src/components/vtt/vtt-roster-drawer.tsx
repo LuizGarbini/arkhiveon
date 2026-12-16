@@ -35,8 +35,10 @@ import {
 	type VTTMapImage,
 } from "@/components/vtt/vtt-map-dropzone";
 import {
+	matchesRemovalTarget,
 	type TokenRemovalRequest,
 	tokenRemovalKind,
+	tokenRemovalTarget,
 	VTTRemoveTokenDialog,
 } from "@/components/vtt/vtt-remove-token-dialog";
 import { VTTTokenSizeSettings } from "@/components/vtt/vtt-token-size-settings";
@@ -82,6 +84,7 @@ const SpellSearchDialog = lazy(() =>
 );
 
 interface Props {
+	canSeeToken?: (token: VTTToken) => boolean;
 	scene: VTTScene | null;
 	sizeSettings?: CampaignTokenSizes;
 	onSpawnToken: (
@@ -94,6 +97,7 @@ interface Props {
 	onRemoveToken: (tokenId: string) => Promise<boolean | undefined>;
 }
 export function VTTRosterDrawer({
+	canSeeToken,
 	sizeSettings,
 	scene,
 	onSpawnToken,
@@ -104,7 +108,21 @@ export function VTTRosterDrawer({
 	const open = useVTTStore((s) => s.showRosterDrawer);
 	const close = useVTTStore((s) => s.setShowRosterDrawer);
 	const isGM = useVTTStore((s) => s.isGM);
-	const tokens = useVTTStore((s) => s.tokens);
+	const allTokens = useVTTStore((s) => s.tokens);
+	const tokens = useMemo(
+		() =>
+			!open
+				? []
+				: allTokens.filter(
+						(t) =>
+							t.sceneId === scene?.id &&
+							(isGM ||
+								(!t.isHidden &&
+									t.layer !== "gm" &&
+									(canSeeToken?.(t) ?? !scene.fogEnabled))),
+					),
+		[open, allTokens, isGM, scene, canSeeToken],
+	);
 	const characters = useRPGStore((s) => s.characters);
 	const { session } = useAuth();
 	const npcs = useRPGStore((s) => s.npcs);
@@ -182,13 +200,8 @@ export function VTTRosterDrawer({
 		[npcs, campaign, campaigns, search, session?.user.id],
 	);
 	const visibleTokens = useMemo(
-		() =>
-			tokens.filter(
-				(t) =>
-					(isGM || (!t.isHidden && t.layer !== "gm")) &&
-					t.name.toLocaleLowerCase().includes(search),
-			),
-		[tokens, isGM, search],
+		() => tokens.filter((t) => t.name.toLocaleLowerCase().includes(search)),
+		[tokens, search],
 	);
 	if (!open || !scene) return null;
 	// Mestre coloca direto; jogador só na cena publicada, pela RPC da 0081.
@@ -280,18 +293,41 @@ export function VTTRosterDrawer({
 	}
 
 	function askRemove(request: TokenRemovalRequest) {
-		if (removing || request.tokenIds.length === 0) return;
+		if (removing || request.targets.length === 0) return;
 		setRemoveError(null);
 		setRemoval(request);
 	}
 
+	const staleRemoval =
+		!!removal &&
+		(!isGM ||
+			removal.targets.some(
+				(target) =>
+					target.sceneId !== scene?.id ||
+					!matchesRemovalTarget(
+						target,
+						tokens.find((t) => t.id === target.id),
+					),
+			));
 	async function confirmRemoval() {
-		if (!removal || removing) return;
+		if (!removal || removing || staleRemoval) return;
 		setRemoving(true);
 		setRemoveError(null);
 		const failed = "Não foi possível remover o token. Ele foi mantido na mesa.";
 		try {
-			for (const id of removal.tokenIds) {
+			for (const target of removal.targets) {
+				const state = useVTTStore.getState();
+				const id = target.id;
+				if (
+					!state.isGM ||
+					!matchesRemovalTarget(
+						target,
+						state.tokens.find((t) => t.id === id),
+					)
+				) {
+					setRemoveError("A mesa mudou. Revise os tokens restantes.");
+					return;
+				}
 				const ok = await onRemoveToken(id);
 				if (ok === false) {
 					setRemoveError(failed);
@@ -443,33 +479,37 @@ export function VTTRosterDrawer({
 						{visibleTokens.map((token) => {
 							const tokenAvatarUrl =
 								token.avatarUrl ||
-								(token.characterId
-									? (() => {
-											const c = characters.find(
-												(char) => char.id === token.characterId,
-											);
-											return c
-												? resolveCharacterImageUrl(
-														c,
-														imageAssetLookup,
-														campaign?.myRole,
-														session?.user.id,
-													) || c.imageUrl
-												: null;
-										})()
-									: token.npcId
+								(token.hasIndependentSheet
+									? null
+									: token.characterId
 										? (() => {
-												const n = npcs.find((item) => item.id === token.npcId);
-												return n
-													? resolveEntityImageUrl(
-															n,
+												const c = characters.find(
+													(char) => char.id === token.characterId,
+												);
+												return c
+													? resolveCharacterImageUrl(
+															c,
 															imageAssetLookup,
 															campaign?.myRole,
 															session?.user.id,
-														) || n.imageUrl
+														) || c.imageUrl
 													: null;
 											})()
-										: null);
+										: token.npcId
+											? (() => {
+													const n = npcs.find(
+														(item) => item.id === token.npcId,
+													);
+													return n
+														? resolveEntityImageUrl(
+																n,
+																imageAssetLookup,
+																campaign?.myRole,
+																session?.user.id,
+															) || n.imageUrl
+														: null;
+												})()
+											: null);
 							return (
 								<div
 									key={token.id}
@@ -509,7 +549,7 @@ export function VTTRosterDrawer({
 										</span>
 										<Crosshair className="ml-auto size-4 shrink-0 text-muted-foreground" />
 									</button>
-									{token.characterId && (
+									{!token.hasIndependentSheet && token.characterId && (
 										<Link
 											to="/sheets/$characterId"
 											params={{ characterId: token.characterId }}
@@ -528,7 +568,7 @@ export function VTTRosterDrawer({
 											onClick={() =>
 												askRemove({
 													name: token.name,
-													tokenIds: [token.id],
+													targets: [tokenRemovalTarget(token)],
 													kind: tokenRemovalKind(token),
 												})
 											}
@@ -566,7 +606,8 @@ export function VTTRosterDrawer({
 					<>
 						{visibleCharacters.map((char) => {
 							const placed = tokens.filter(
-								(token) => token.characterId === char.id,
+								(token) =>
+									!token.hasIndependentSheet && token.characterId === char.id,
 							);
 							const charImageUrl =
 								resolveCharacterImageUrl(
@@ -630,7 +671,7 @@ export function VTTRosterDrawer({
 												onClick={() =>
 													askRemove({
 														name: char.characterName,
-														tokenIds: placed.map((token) => token.id),
+														targets: placed.map(tokenRemovalTarget),
 														kind: "character",
 													})
 												}
@@ -671,7 +712,9 @@ export function VTTRosterDrawer({
 				{tab === "npcs" && canPlace && (
 					<>
 						{visibleNpcs.map((npc) => {
-							const placed = tokens.filter((token) => token.npcId === npc.id);
+							const placed = tokens.filter(
+								(token) => !token.hasIndependentSheet && token.npcId === npc.id,
+							);
 							const npcImageUrl =
 								resolveEntityImageUrl(
 									npc,
@@ -722,7 +765,7 @@ export function VTTRosterDrawer({
 											onClick={() =>
 												askRemove({
 													name: npc.name,
-													tokenIds: placed.map((token) => token.id),
+													targets: placed.map(tokenRemovalTarget),
 													kind: "npc",
 												})
 											}
@@ -897,6 +940,7 @@ export function VTTRosterDrawer({
 			)}
 			<VTTRemoveTokenDialog
 				request={removal}
+				stale={staleRemoval}
 				pending={removing}
 				error={removeError}
 				onOpenChange={(open) => {
@@ -1019,11 +1063,12 @@ function rosterHpText(
 	characters: Parameters<typeof selectSheetHealth>[0]["characters"],
 	isGM: boolean,
 ): string {
+	const id = token.hasIndependentSheet ? undefined : token.characterId;
 	const hp = resolveTokenHp({
 		tokenHpCurrent: token.hpCurrent,
 		tokenHpMax: token.hpMax,
-		sheetHealth: selectSheetHealth({ characters }, token.characterId),
-		sheetHealthMax: selectSheetHealthMax({ characters }, token.characterId),
+		sheetHealth: selectSheetHealth({ characters }, id),
+		sheetHealthMax: selectSheetHealthMax({ characters }, id),
 	});
 	if (!hp.fromSheet && token.hpCurrent == null && token.hpMax == null) {
 		return "— / — PV";

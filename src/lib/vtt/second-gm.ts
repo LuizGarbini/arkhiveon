@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { getSupabase } from "@/lib/supabase";
+import { postgresCatchup } from "./postgres-catchup";
 
 export async function setSecondGM(campaignId: string, userId: string | null) {
 	const client = getSupabase();
@@ -79,9 +80,11 @@ export function useSecondGM(campaignId: string | null) {
 		const client = getSupabase();
 		if (!client) return;
 		// Os eventos apenas invalidam a leitura. Só a resposta sob RLS autoriza.
+		const catchup = postgresCatchup(refresh);
 		const channel = ready
 			? client
 					.channel(`vtt-second-gm-${campaignId}-${channelId}`)
+					.on("system", {}, catchup.system)
 					.on(
 						"postgres_changes",
 						{
@@ -92,9 +95,7 @@ export function useSecondGM(campaignId: string | null) {
 						},
 						refresh,
 					)
-					.subscribe((status) => {
-						if (status === "SUBSCRIBED") refresh();
-					})
+					.subscribe(catchup.status)
 			: null;
 		// Reconcilia ao retornar e se a remoção da equipe impedir a entrega via RLS.
 		const recheck = () => {
@@ -104,6 +105,7 @@ export function useSecondGM(campaignId: string | null) {
 		window.addEventListener("online", refresh);
 		document.addEventListener("visibilitychange", recheck);
 		return () => {
+			catchup.stop();
 			window.clearInterval(timer);
 			window.removeEventListener("online", refresh);
 			document.removeEventListener("visibilitychange", recheck);

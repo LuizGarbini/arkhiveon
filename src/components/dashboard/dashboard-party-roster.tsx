@@ -16,8 +16,10 @@ import {
 } from "@/components/images/entity-image-viewer";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { speedUnitOf } from "@/core/rules";
 import { formatModifier } from "@/lib/store/helpers";
 import type { Character } from "@/lib/store/types";
+import { SYSTEM_CONFIG } from "@/lib/systems";
 import { cn } from "@/lib/utils";
 import { DashboardSectionUnavailable } from "./dashboard-load-error";
 import {
@@ -56,14 +58,14 @@ export function DashboardPartyRoster({
 		return (
 			<div
 				data-dash-section="party-roster"
-				className="rounded-2xl border border-border/70 bg-card p-6 shadow-sm"
+				className="@container rounded-2xl border border-border/70 bg-card p-4 sm:p-6 shadow-sm"
 			>
 				<DashboardSectionHeaderSkeleton
 					icon={<Users className="h-4 w-4" />}
 					iconClassName="border-primary/20 bg-primary/10 text-primary"
 					title="Grupo de Aventureiros"
 				/>
-				<DashboardSkeletonGroup className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+				<DashboardSkeletonGroup className="mt-4 grid grid-cols-1 gap-3 @min-[34rem]:grid-cols-2">
 					{SKELETON_CARDS_4.map((key) => (
 						<Skeleton key={key} className="h-[150px] w-full rounded-xl" />
 					))}
@@ -77,23 +79,23 @@ export function DashboardPartyRoster({
 	return (
 		<div
 			data-dash-section="party-roster"
-			className="rounded-2xl border border-border/70 bg-card p-6 shadow-sm transition-all hover:border-border"
+			className="@container rounded-2xl border border-border/70 bg-card p-4 sm:p-6 shadow-sm transition-all hover:border-border"
 		>
 			{/* Section Header */}
-			<div className="flex items-center justify-between gap-3 border-b border-border/50 pb-4">
+			<div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/50 pb-4">
 				<div className="flex items-center gap-2.5">
-					<div className="flex h-8 w-8 items-center justify-center rounded-lg border border-primary/20 bg-primary/10 text-primary">
+					<div className="dashboard-heading-icon flex h-8 w-8 items-center justify-center rounded-lg border border-primary/20 bg-primary/10 text-primary">
 						<Users className="h-4 w-4" />
 					</div>
 					<div>
-						<h2 className="text-sm font-bold uppercase tracking-wider text-foreground">
+						<h2 className="dashboard-heading text-sm font-bold uppercase tracking-wider text-foreground">
 							Grupo de Aventureiros
 						</h2>
 					</div>
 				</div>
 
 				<div className="flex items-center gap-2 select-none">
-					<span className="shrink-0 whitespace-nowrap rounded-full border border-primary/20 bg-primary/10 px-2.5 py-0.5 font-mono text-[10px] font-bold text-primary tabular-nums">
+					<span className="dashboard-count-label shrink-0 whitespace-nowrap rounded-full border border-primary/20 bg-primary/10 px-2.5 py-0.5 font-mono text-[10px] font-bold text-primary tabular-nums">
 						{characters.length} Herói{characters.length === 1 ? "" : "s"}
 					</span>
 					<Link
@@ -109,8 +111,9 @@ export function DashboardPartyRoster({
 			{/* Character Roster Cards */}
 			{characters.length > 0 ? (
 				<div className="mt-4 space-y-3">
-					<div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+					<div className="grid grid-cols-1 @min-[34rem]:grid-cols-2 gap-3">
 						{displayCharacters.map((char) => {
+							const speed = combat.get(char.id)?.speed ?? char.speed;
 							const currentHp =
 								typeof char.health === "number" ? char.health : 10;
 							const maxHp =
@@ -133,13 +136,18 @@ export function DashboardPartyRoster({
 								>
 									<div>
 										<div className="flex items-start gap-3">
-											<div className="relative shrink-0">
+											<div
+												className={cn(
+													"relative shrink-0",
+													char.imageUrl && "z-10",
+												)}
+											>
 												<div className="h-10 w-10 overflow-hidden rounded-xl border border-border/70 bg-card">
 													{char.imageUrl ? (
 														<img
 															src={char.imageUrl}
 															alt={char.characterName}
-															className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-200"
+															className="h-full w-full object-cover"
 														/>
 													) : (
 														<div className="flex h-full w-full items-center justify-center font-bold text-muted-foreground text-xs select-none group-hover:text-primary transition-colors">
@@ -156,22 +164,19 @@ export function DashboardPartyRoster({
 											</div>
 
 											<div className="min-w-0 flex-1">
-												<div className="flex items-center justify-between gap-1">
-													<Link
-														to="/characters"
-														className="font-bold text-sm text-foreground truncate hover:text-primary transition-colors"
-													>
+												<div className="flex items-start justify-between gap-1">
+													<span className="min-w-0 text-sm font-bold leading-snug text-foreground [overflow-wrap:anywhere]">
 														{char.characterName || "Sem nome"}
-													</Link>
+													</span>
 													<span className="rounded-md border border-border/60 bg-card px-1.5 py-0.5 text-[10px] font-bold text-muted-foreground shrink-0 select-none">
 														Nv. {char.level || 1}
 													</span>
 												</div>
-												<p className="text-[11px] text-muted-foreground truncate">
+												<p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
 													{char.class || "Aventureiro"} • {char.race || "Comum"}
 												</p>
 												{char.playerName && (
-													<p className="text-[10px] text-muted-foreground/80 truncate">
+													<p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
 														Jogador: {char.playerName}
 													</p>
 												)}
@@ -207,10 +212,10 @@ export function DashboardPartyRoster({
 									</div>
 
 									{/* Quick Vital Badges - CA, Inic, Desl */}
-									<div className="mt-3 flex items-center justify-between border-t border-border/40 pt-2 text-[11px] select-none">
+									<div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border/40 pt-2 text-[11px] select-none">
 										<div className="flex flex-wrap items-center gap-2.5">
 											<span className="inline-flex items-center gap-1 font-semibold text-muted-foreground">
-												<Shield className="h-3 w-3 text-primary" />
+												<Shield className="h-3 w-3 text-primary suave:text-muted-foreground" />
 												CA:{" "}
 												<strong className="text-foreground tabular-nums">
 													{combat.get(char.id)?.armorClass ||
@@ -219,7 +224,7 @@ export function DashboardPartyRoster({
 												</strong>
 											</span>
 											<span className="inline-flex items-center gap-1 font-semibold text-muted-foreground">
-												<Zap className="h-3 w-3 text-amber-400" />
+												<Zap className="h-3 w-3 text-amber-400 suave:text-muted-foreground" />
 												Inic:{" "}
 												<strong className="text-foreground font-mono tabular-nums">
 													{formatModifier(
@@ -230,19 +235,26 @@ export function DashboardPartyRoster({
 													)}
 												</strong>
 											</span>
-											{(combat.get(char.id)?.speed || char.speed) && (
+											{typeof speed === "number" && Number.isFinite(speed) && (
 												<span className="inline-flex items-center gap-1 font-semibold text-muted-foreground">
-													<Footprints className="h-3 w-3 text-sky-400" />
+													<Footprints className="h-3 w-3 text-sky-400 suave:text-muted-foreground" />
 													<strong className="text-foreground tabular-nums">
-														{combat.get(char.id)?.speed || char.speed}m
+														<span className="sr-only">Deslocamento </span>
+														{speed}{" "}
+														{speedUnitOf(
+															char,
+															SYSTEM_CONFIG[char.system]?.speedUnit ?? "m",
+														)}
 													</strong>
 												</span>
 											)}
 										</div>
 
 										<Link
-											to="/characters"
-											className="text-[10px] font-bold text-primary hover:underline inline-flex items-center gap-0.5"
+											to="/sheets/$characterId"
+											params={{ characterId: char.id }}
+											aria-label={`Abrir ficha de ${char.characterName || "Sem nome"}`}
+											className="shrink-0 text-xs font-semibold text-primary inline-flex items-center gap-0.5 after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
 										>
 											Ficha
 											<ArrowUpRight className="t-arrow-reveal h-3 w-3" />
@@ -268,8 +280,8 @@ export function DashboardPartyRoster({
 					)}
 				</div>
 			) : (
-				<div className="mt-4 flex flex-col items-center justify-center rounded-xl border border-dashed border-border/70 p-6 text-center bg-background/30">
-					<div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-primary mb-2">
+				<div className="mt-4 flex flex-col items-center justify-center rounded-xl border border-dashed border-border/70 p-6 text-center bg-background/30 suave:border-transparent suave:bg-transparent suave:py-4">
+					<div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-primary mb-2 suave:hidden">
 						<User className="h-5 w-5" />
 					</div>
 					<p className="text-sm font-bold text-foreground">

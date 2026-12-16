@@ -61,6 +61,7 @@ const db = vi.hoisted(() => ({
 	gate: null as null | Promise<void>,
 }));
 
+const finish = vi.hoisted(() => vi.fn());
 const toast = vi.hoisted(() => vi.fn());
 
 vi.mock("@/components/ui/toast", () => ({ showToast: toast }));
@@ -74,6 +75,7 @@ vi.mock("@/lib/supabase", () => ({
 				p_tokens: typeof db.initiativeRolls;
 			},
 		) => {
+			if (name === "vtt_player_end_turn") return finish(args);
 			if (name === "vtt_roll_initiative" && args.p_scene_id === "scene-1") {
 				db.initiativeRolls = args.p_tokens;
 				return {
@@ -225,9 +227,22 @@ import {
 	selectOrderedCombatants,
 	useCombatStore,
 } from "@/lib/vtt/combat-store";
-import { VTTCombatPanel } from "./vtt-combat-panel";
+import {
+	type CombatPanelProps,
+	VTTCombatPanel as Panel,
+	VTTCombatSync,
+} from "./vtt-combat-panel";
+import { VTTPlanTurn } from "./vtt-plan-turn";
 import { VTTToolbar } from "./vtt-toolbar";
 
+function VTTCombatPanel(props: Partial<CombatPanelProps>) {
+	return (
+		<>
+			<VTTCombatSync />
+			<Panel canSeeToken={() => true} {...props} />
+		</>
+	);
+}
 const token = (
 	partial: Partial<VTTToken> & Pick<VTTToken, "id" | "name">,
 ): VTTToken => ({
@@ -308,6 +323,7 @@ function settle() {
 beforeEach(() => {
 	resetDb();
 	toast.mockReset();
+	finish.mockReset();
 	useCombatStore.setState({
 		sceneId: null,
 		combatants: [],
@@ -345,6 +361,89 @@ afterEach(() => {
 });
 
 describe("painel de combate", () => {
+	it("localiza a peça sem passar a vez e abre o painel sem duplicar o aviso", () => {
+		useCombatStore.setState({ panelOpen: false });
+		const onLocate = vi.fn();
+		const lia = token({ id: "lia", name: "Lia", characterId: "ficha" });
+		const props = {
+			token: lia,
+			userId: "jogador",
+			round: 2,
+			characterOwners: [{ id: "ficha", userId: "jogador" }],
+			sceneId: "scene-1",
+			onLocate,
+		};
+		const { rerender } = render(<VTTPlanTurn {...props} />);
+		expect(onLocate).not.toHaveBeenCalled();
+		fireEvent.click(
+			screen.getByRole("button", { name: "Localizar Lia na planta" }),
+		);
+		expect(onLocate).toHaveBeenCalledTimes(1);
+		expect(useCombatStore.getState().followTurns).toBe(false);
+		for (const patch of [
+			{ isHidden: true },
+			{ isLocked: true },
+			{ sceneId: "outra" },
+			{ hasIndependentSheet: true },
+			{ characterId: "outra" },
+		]) {
+			rerender(<VTTPlanTurn {...props} token={{ ...lia, ...patch }} />);
+			expect(screen.queryByText("Lia")).toBeNull();
+		}
+		rerender(
+			<VTTPlanTurn
+				{...props}
+				token={{ ...lia, hasIndependentSheet: true, controlledBy: ["jogador"] }}
+			/>,
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Combate" }));
+		expect(useCombatStore.getState().panelOpen).toBe(true);
+		expect(screen.queryByText("Lia")).toBeNull();
+		expect(finish).not.toHaveBeenCalled();
+	});
+	it("encerra só o próprio turno na planta e não revela o próximo inimigo oculto", async () => {
+		db.round = 2;
+		db.turnId = "c-lia";
+		db.combatants = [
+			row("c-lia", "lia", 18, 14, 0),
+			row("c-secreto", "secreto", 12, 10, 1),
+		];
+		const lia = token({ id: "lia", name: "Lia", controlledBy: ["jogador"] });
+		useVTTStore.setState({
+			isGM: false,
+			isCoGM: false,
+			tokens: [lia, token({ id: "secreto", name: "Espectro", isHidden: true })],
+		});
+		const props = { userId: "jogador", sceneActive: true };
+		const { rerender } = render(<VTTCombatPanel {...props} />);
+		await screen.findByText("Lia");
+		const button = () =>
+			screen.queryByRole("button", { name: "Encerrar meu turno" });
+		expect(button()).toBeNull();
+		act(() => useCombatStore.setState({ combatId: "combate" }));
+		expect(button()).toBeTruthy();
+		rerender(<VTTCombatPanel {...props} in3D />);
+		expect(button()).toBeNull();
+		rerender(<VTTCombatPanel {...props} sceneActive={false} />);
+		expect(button()).toBeNull();
+		rerender(<VTTCombatPanel {...props} userId="outro" />);
+		expect(button()).toBeNull();
+		rerender(<VTTCombatPanel {...props} />);
+		finish.mockImplementationOnce(async () => {
+			db.turnId = "c-secreto";
+			return { data: true, error: null };
+		});
+		fireEvent.click(screen.getByRole("button", { name: "Encerrar meu turno" }));
+		expect(await screen.findByText("Vez do mestre")).toBeTruthy();
+		expect(finish).toHaveBeenCalledWith({
+			p_scene_id: "scene-1",
+			p_combat_id: "combate",
+			p_turn_id: "c-lia",
+			p_round: 2,
+		});
+		expect(button()).toBeNull();
+		expect(screen.queryByText("Espectro")).toBeNull();
+	});
 	it("permite seguir turnos na planta sem duplicar o controle da vista 3D", async () => {
 		db.round = 1;
 		const { rerender } = render(<VTTCombatPanel />);
@@ -464,6 +563,24 @@ describe("painel de combate", () => {
 		]);
 	});
 
+	it("retira o nome, a iniciativa e o retrato sob névoa e os restitui ao revelar", async () => {
+		db.round = 3;
+		db.turnId = "c-vigia";
+		db.combatants = [row("c-vigia", "vigia", 19, 12, 0)];
+		useVTTStore.setState({
+			isGM: false,
+			tokens: [token({ id: "vigia", name: "Vigia", avatarUrl: "/vigia.png" })],
+		});
+		const view = render(<VTTCombatPanel canSeeToken={() => true} />);
+		await screen.findByRole("listitem", { name: "Vigia" });
+		view.rerender(<VTTCombatPanel canSeeToken={() => false} />);
+		expect(screen.queryByRole("listitem", { name: "Vigia" })).toBeNull();
+		expect(screen.queryByText("19")).toBeNull();
+		expect(screen.getByText("Vez do mestre")).toBeTruthy();
+		expect(screen.queryByText("Ninguém na ordem.")).toBeNull();
+		view.rerender(<VTTCombatPanel canSeeToken={() => true} />);
+		expect(screen.getByRole("listitem", { name: "Vigia" })).toBeTruthy();
+	});
 	it("jogador vê a ordem e a vez do mestre, sem botões de escrita", async () => {
 		db.combatants = [
 			row("c-lia", "tok-lia", 15, 14, 0),
@@ -817,6 +934,37 @@ describe("painel de combate", () => {
 		db.round = 1;
 		act(() => db.onStatus?.("SUBSCRIBED"));
 		await waitFor(() => expect(useCombatStore.getState().turnId).toBe("c-lia"));
+	});
+
+	it("recupera a vez ao retornar à aba ou à rede sem um novo evento do canal", async () => {
+		db.round = 1;
+		db.turnId = "c-lia";
+		db.combatants = [row("c-lia", "lia", 18, 12, 0)];
+		useVTTStore.setState({
+			isGM: false,
+			tokens: [token({ id: "lia", name: "Lia" })],
+		});
+		const { unmount } = render(<VTTCombatPanel />);
+		await screen.findByText("Lia");
+		await settle();
+		db.turnId = "oculto";
+		await act(async () => {
+			document.dispatchEvent(new Event("visibilitychange"));
+		});
+		expect(screen.getByText("Vez do mestre")).toBeTruthy();
+		db.turnId = "c-lia";
+		db.round = 2;
+		await act(async () => {
+			window.dispatchEvent(new Event("online"));
+		});
+		expect(screen.queryByText("Vez do mestre")).toBeNull();
+		expect(useCombatStore.getState().round).toBe(2);
+		unmount();
+		const reads = db.selects;
+		document.dispatchEvent(new Event("visibilitychange"));
+		window.dispatchEvent(new Event("online"));
+		await settle();
+		expect(db.selects).toBe(reads);
 	});
 
 	it("carrega com esqueleto e, ao reconectar, busca de novo", async () => {

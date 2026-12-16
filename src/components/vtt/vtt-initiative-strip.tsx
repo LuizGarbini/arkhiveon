@@ -1,10 +1,21 @@
-import { ChevronLeft, ChevronRight, EyeOff } from "lucide-react";
+import {
+	ChevronLeft,
+	ChevronRight,
+	EyeOff,
+	StepBack,
+	StepForward,
+} from "lucide-react";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import type { StudioToken } from "@/components/vtt-v2/studio-table-model";
 import { cn } from "@/lib/utils";
-import { type Combatant, visibleCombatants } from "@/lib/vtt/combat";
+import {
+	type Combatant,
+	nextTurn,
+	previousTurn,
+	visibleCombatants,
+} from "@/lib/vtt/combat";
 import { useCombatStore } from "@/lib/vtt/combat-store";
 import { VTTFollowTurnsButton } from "./vtt-follow-turns-button";
 import { FigurePreview } from "./vtt-token-figure-select";
@@ -211,6 +222,81 @@ function TurnQueue({
 	);
 }
 
+function MasterTurnControls({
+	round,
+	tokenId,
+	combatants,
+	byId,
+}: {
+	round: number;
+	tokenId: string | null;
+	combatants: readonly Combatant[];
+	byId: ReadonlyMap<string, StudioToken>;
+}) {
+	const busy = useCombatStore((state) => state.busy);
+	const current = {
+		round,
+		turnId: combatants.find((row) => row.tokenId === tokenId)?.id ?? null,
+	};
+	const back = previousTurn(current, combatants);
+	const forward = nextTurn(current, combatants);
+	function nameOf(id: string | null) {
+		const row = combatants.find((entry) => entry.id === id);
+		return row && byId.get(row.tokenId)?.name;
+	}
+	const backName = nameOf(back.turnId);
+	const nextName = nameOf(forward.turnId);
+	const canGoBack =
+		!!current.turnId &&
+		(back.round !== round || back.turnId !== current.turnId);
+	const nextLabel =
+		forward.round !== round ? `Rodada ${forward.round}` : "Próximo turno";
+	const previousDescription =
+		canGoBack && backName
+			? `Voltar para ${backName} · Rodada ${back.round}`
+			: "Turno anterior";
+	const nextDescription = nextName ? `${nextLabel} · ${nextName}` : nextLabel;
+	return (
+		<div className="flex shrink-0 items-center gap-1">
+			<Button
+				type="button"
+				variant="outline"
+				size="icon-touch"
+				aria-label="Turno anterior"
+				aria-description={previousDescription}
+				title={previousDescription}
+				disabled={busy || !canGoBack}
+				onClick={() => void useCombatStore.getState().previous()}
+			>
+				<StepBack aria-hidden="true" />
+			</Button>
+			<Button
+				type="button"
+				variant="secondary"
+				size="touch"
+				className="w-[44px] px-0 sm:w-52 sm:justify-between sm:px-3"
+				disabled={busy || !combatants.length}
+				aria-label="Próximo turno"
+				aria-description={nextDescription}
+				title={nextDescription}
+				onClick={() => void useCombatStore.getState().next()}
+			>
+				<span className="hidden min-w-0 flex-1 text-left sm:block">
+					<span className="block text-xs font-medium text-muted-foreground tabular-nums">
+						{nextLabel}
+					</span>
+					{nextName && (
+						<span className="block truncate text-sm font-semibold">
+							{nextName}
+						</span>
+					)}
+				</span>
+				<StepForward aria-hidden="true" />
+			</Button>
+		</div>
+	);
+}
+
 export function VTTInitiativeStrip({
 	round,
 	tokenId,
@@ -235,7 +321,6 @@ export function VTTInitiativeStrip({
 	playerTurn?: { pending: boolean; finish: () => void };
 }) {
 	const list = useRef<HTMLOListElement>(null);
-	const busy = useCombatStore((state) => state.busy);
 	const byId = new Map(
 		tokens
 			.filter((token) => isGM || !token.viewerHidden)
@@ -247,7 +332,7 @@ export function VTTInitiativeStrip({
 	const title = active ? `Vez de ${active.name}` : "Vez do mestre";
 	const heading = (
 		<>
-			<span className="text-[12px] font-medium tabular-nums text-muted-foreground">
+			<span className="text-[12px] font-medium leading-[16px] tabular-nums text-muted-foreground">
 				<span className={playerTurn ? "max-[382px]:sr-only" : undefined}>
 					Rodada {round}
 				</span>
@@ -261,10 +346,12 @@ export function VTTInitiativeStrip({
 					</span>
 				)}
 			</span>
-			<span className="block max-w-full truncate text-sm font-semibold text-foreground">
-				{playerTurn ? (
+			<span className="block max-w-full shrink-0 truncate text-sm font-semibold text-foreground">
+				{active ? (
 					<>
-						<span className="sm:hidden">{active?.name}</span>
+						<span className="line-clamp-2 whitespace-normal break-words text-left leading-[14px] sm:hidden">
+							{active.name}
+						</span>
 						<span className="max-sm:hidden">{title}</span>
 					</>
 				) : (
@@ -282,7 +369,7 @@ export function VTTInitiativeStrip({
 			<div
 				aria-live="polite"
 				aria-atomic="true"
-				className="min-w-0 flex-1 lg:w-40 lg:flex-none"
+				className="min-w-0 flex-1 lg:w-48 lg:flex-none"
 			>
 				{active && !disableSelection ? (
 					<Button
@@ -339,18 +426,13 @@ export function VTTInitiativeStrip({
 					{playerTurn.pending ? "Encerrando…" : "Encerrar turno"}
 				</Button>
 			)}
-			{isGM && (
-				<Button
-					type="button"
-					variant="secondary"
-					className="max-sm:px-2 max-sm:text-[12px]"
-					size="touch"
-					disabled={busy}
-					aria-label="Próximo turno"
-					onClick={() => void useCombatStore.getState().next()}
-				>
-					Próximo turno
-				</Button>
+			{isGM && !disableSelection && (
+				<MasterTurnControls
+					round={round}
+					tokenId={tokenId}
+					combatants={combatants}
+					byId={byId}
+				/>
 			)}
 		</section>
 	);

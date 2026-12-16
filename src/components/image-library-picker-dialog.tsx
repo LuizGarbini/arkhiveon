@@ -5,7 +5,7 @@ import {
 	LockKeyhole,
 	Search,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -46,18 +46,15 @@ export function ImageLibraryPickerDialog({
 		}
 	}, [open]);
 
-	// Reseta a página para a primeira ao realizar uma nova busca
-	useEffect(() => {
-		setPage(0);
-	}, [query]);
+	const deferredQuery = useDeferredValue(query);
 
 	const filteredAssets = useMemo(() => {
-		const normalized = query.trim().toLowerCase();
+		const normalized = deferredQuery.trim().toLowerCase();
 		if (!normalized) return assets;
 		return assets.filter((asset) =>
 			asset.name.toLowerCase().includes(normalized),
 		);
-	}, [assets, query]);
+	}, [assets, deferredQuery]);
 
 	const totalPages = Math.max(1, Math.ceil(filteredAssets.length / PAGE_SIZE));
 	const safePage = Math.min(page, totalPages - 1);
@@ -87,9 +84,12 @@ export function ImageLibraryPickerDialog({
 						<Input
 							type="search"
 							value={query}
-							onChange={(event) => setQuery(event.target.value)}
+							onChange={(event) => {
+								setQuery(event.target.value);
+								setPage(0);
+							}}
 							placeholder="Buscar por nome..."
-							className="h-10 rounded-2xl bg-background/55 pl-9 text-[13px]"
+							className="rounded-xl bg-background/55 pl-9"
 							autoFocus
 						/>
 					</div>
@@ -107,7 +107,7 @@ export function ImageLibraryPickerDialog({
 											onOpenChange(false);
 										}}
 										className={cn(
-											"group overflow-hidden rounded-xl border bg-card-elevated text-left shadow-sm transition-[border-color,transform] hover:-translate-y-0.5 hover:border-primary/35",
+											"group overflow-hidden rounded-xl border bg-card-elevated text-left shadow-sm transition-[border-color,transform] hover:ring-1 hover:ring-inset hover:ring-border-hover hover:border-primary/35",
 											isSelected
 												? "border-primary/50 ring-2 ring-primary/20"
 												: "border-border/70",

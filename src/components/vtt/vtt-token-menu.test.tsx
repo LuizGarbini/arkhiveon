@@ -309,6 +309,7 @@ describe("VTTTokenMenu — PV da ficha", () => {
 			hpMax: 2,
 		});
 		expect(screen.getByText("33 / 38")).toBeTruthy();
+		expect(screen.getByText("PV da ficha oficial")).toBeTruthy();
 		expect(screen.queryByText("1 / 2")).toBeNull();
 		const damage = screen.getByRole("button", { name: "-5" });
 		expect(damage.getAttribute("data-slot")).toBe("button");
@@ -318,6 +319,33 @@ describe("VTTTokenMenu — PV da ficha", () => {
 		expect(onUpdateToken).toHaveBeenCalledWith("tok-1", { hpCurrent: 28 });
 	});
 
+	it("usa somente os PV do clone e avisa antes de apagar a ficha independente", async () => {
+		sheet("dnd5e");
+		const { onUpdateToken, onDeleteToken } = setup({
+			characterId: "char-1",
+			hasIndependentSheet: true,
+			hpCurrent: 8,
+			hpMax: 12,
+		});
+		expect(screen.getByText("8 / 12")).toBeTruthy();
+		expect(screen.getByText("PV da cópia independente")).toBeTruthy();
+		expect(screen.queryByTestId("token-character-resources")).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "-5" }));
+		expect(onUpdateToken).toHaveBeenCalledWith("tok-1", { hpCurrent: 3 });
+		await waitFor(() =>
+			expect(
+				screen
+					.getByRole("button", { name: "Remover Elbereth da mesa" })
+					.hasAttribute("disabled"),
+			).toBe(false),
+		);
+		fireEvent.click(
+			screen.getByRole("button", { name: "Remover Elbereth da mesa" }),
+		);
+		const dialog = await screen.findByRole("dialog");
+		expect(dialog.textContent).toContain("A ficha independente será apagada");
+		expect(onDeleteToken).not.toHaveBeenCalled();
+	});
 	it("hides the maximum from a player and still changes the current HP", () => {
 		sheet("dnd5e");
 		const { onUpdateToken } = setup(
@@ -407,6 +435,37 @@ describe("VTTTokenMenu — Tooltip do DS no lugar de title nativo", () => {
 		expect(Object.keys(patch ?? {})).toEqual(["rotation"]);
 	});
 
+	it("pede nova confirmação se a ficha passar a ser independente", async () => {
+		useVTTStore.setState({ isGM: true, activeTokenIdForMenu: baseToken.id });
+		const onDeleteToken = vi.fn(async () => true);
+		const props = { onDeleteToken, onUpdateToken: vi.fn(async () => {}) };
+		const { rerender } = render(
+			<VTTTokenMenu
+				{...props}
+				token={{ ...baseToken, characterId: "char-1" }}
+			/>,
+		);
+		fireEvent.click(
+			screen.getByRole("button", { name: "Remover Elbereth da mesa" }),
+		);
+		rerender(
+			<VTTTokenMenu
+				{...props}
+				token={{ ...baseToken, hasIndependentSheet: true }}
+			/>,
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Remover da mesa" }));
+		expect(onDeleteToken).not.toHaveBeenCalled();
+		expect(screen.getByRole("alert").textContent).toContain("Revise");
+		fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		fireEvent.click(
+			screen.getByRole("button", { name: "Remover Elbereth da mesa" }),
+		);
+		expect(screen.getByRole("dialog").textContent).toContain(
+			"A ficha independente será apagada",
+		);
+	});
 	it("Remover da mesa pede confirmação e só então apaga o token", async () => {
 		const { onDeleteToken } = setup({ characterId: "char-1" });
 		fireEvent.click(
@@ -535,6 +594,27 @@ describe("VTTTokenMenu — Sincronização da Ficha, Vida Temporária e Recursos
 		});
 	});
 
+	it("mantém o PV máximo e o temporário de Ordem no token", async () => {
+		setupCharacter({ system: "ordem" });
+		const { onUpdateToken } = setup({
+			characterId: "char-sync-1",
+			hpCurrent: 8,
+			hpMax: 12,
+			tempHp: 2,
+		});
+		expect(screen.getByText("+2 temp")).toBeTruthy();
+		fireEvent.change(screen.getByRole("spinbutton", { name: "PV máximo" }), {
+			target: { value: "17" },
+		});
+		fireEvent.click(screen.getByRole("button", { name: "Aplicar" }));
+		await waitFor(() =>
+			expect(onUpdateToken).toHaveBeenCalledWith(
+				"tok-1",
+				expect.objectContaining({ hpMax: 17 }),
+			),
+		);
+		expect(useRPGStore.getState().characters[0].healthMax).toBe(25);
+	});
 	it("sincroniza a alteração de vida máxima na ficha do personagem", async () => {
 		setupCharacter({ health: 20, healthMax: 25 });
 		setup({ characterId: "char-sync-1" });

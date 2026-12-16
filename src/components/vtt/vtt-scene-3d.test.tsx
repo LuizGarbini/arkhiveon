@@ -763,6 +763,8 @@ it("não segue o turno de outra ficha sob névoa, mas mantém o turno da própri
 		...token,
 		id: "guest",
 		name: "Visitante",
+		characterId: "original",
+		hasIndependentSheet: true,
 		x: 450,
 		controlledBy: ["outro"],
 	};
@@ -794,6 +796,7 @@ it("não segue o turno de outra ficha sob névoa, mas mantém o turno da própri
 		"c2",
 		"encontro",
 	);
+	useCombatStore.setState({ panelOpen: true });
 	const { focus, cameraRef, frameImmersion } = immersionCamera();
 	render(
 		<VTTScene3D
@@ -803,20 +806,22 @@ it("não segue o turno de outra ficha sob névoa, mas mantém o turno da própri
 			userId="player"
 			authorName="Batedora"
 			avatars={new Map()}
-			characterOwners={[]}
+			characterOwners={[{ id: "original", userId: "player" }]}
 			onUpdateToken={vi.fn()}
 			onBroadcastMove={vi.fn()}
 			onBroadcastTemplate={vi.fn()}
 		/>,
 	);
 	expect(await screen.findByText("Vez de Visitante")).toBeTruthy();
+	expect(screen.getByRole("listitem", { name: "Visitante" })).toBeTruthy();
 	act(() => useVTTStore.setState({ fogPaths: [reveal, hide] }));
+	expect(screen.queryByRole("listitem", { name: "Visitante" })).toBeNull();
 	frameImmersion.current?.();
 	expect(focus).not.toHaveBeenCalled();
 	expect(
 		screen.queryByRole("button", { name: /Enquadrar Visitante/ }),
 	).toBeNull();
-	expect(screen.getByText("Vez do mestre")).toBeTruthy();
+	expect(screen.getAllByText("Vez do mestre")).toHaveLength(2);
 	expect(screen.getByTestId("turn").textContent).toBe("");
 	act(() =>
 		useCombatStore.getState().applyRemoteTurn(scene.id, 2, "c1", "encontro"),
@@ -826,6 +831,7 @@ it("não segue o turno de outra ficha sob névoa, mas mantém o turno da própri
 		screen.getByRole("button", { name: "Encerrar meu turno" }),
 	).toBeTruthy();
 	act(() => useVTTStore.setState({ fogPaths: [reveal] }));
+	expect(screen.getByRole("listitem", { name: "Visitante" })).toBeTruthy();
 	expect(
 		screen.getByRole("button", { name: /Enquadrar Visitante/ }),
 	).toBeTruthy();
@@ -2407,6 +2413,11 @@ it("percorre a régua com um único movimento e recupera a rota se o salvamento 
 });
 
 it("prévia em mapa sem névoa oculta a camada do mestre e desativa o movimento", async () => {
+	useCombatStore.setState({
+		sceneId: scene.id,
+		status: "ready",
+		panelOpen: true,
+	});
 	const hidden = { ...token, id: "secret", layer: "gm" as const };
 	useVTTStore.setState({
 		isGM: true,
@@ -2430,121 +2441,154 @@ it("prévia em mapa sem névoa oculta a camada do mestre e desativa o movimento"
 	};
 	const { rerender } = render(<VTTScene3D {...props} previewPlayer />);
 	expect((await screen.findByTestId("vitals")).textContent).toBe("hero");
+	expect(screen.queryByTestId("combat-panel")).toBeNull();
 	fireEvent.click(screen.getByRole("button", { name: "Célula de destino" }));
 	expect(update).not.toHaveBeenCalled();
 	expect(broadcast).not.toHaveBeenCalled();
 	expect(useVTTStore.getState().selectedTokenIds).toEqual([token.id]);
 	rerender(<VTTScene3D {...props} />);
+	expect(screen.getByTestId("combat-panel")).toBeTruthy();
 	expect(screen.getByTestId("vitals").textContent).toBe("hero,secret");
 	fireEvent.click(screen.getByRole("button", { name: "Célula de destino" }));
 	expect(update).toHaveBeenCalledTimes(1);
 });
 
-it("confirma o dano do histórico no clone atual e permite desfazer", async () => {
-	const clone: VTTToken = {
-		...token,
-		hasIndependentSheet: true,
-		hpCurrent: 20,
-		hpMax: 24,
-		tempHp: 4,
-	};
-	useVTTStore.setState({
-		isGM: true,
-		activeSceneId: scene.id,
-		activeTool: "select",
-		tokens: [clone],
-		selectedTokenIds: [clone.id],
-	});
-	const entry: TableFeedEntry = {
-		id: "roll-1",
-		campaignId: scene.campaignId,
-		sceneId: scene.id,
-		sessionId: "turno",
-		authorId: "other",
-		characterId: null,
-		kind: "roll",
-		formula: "1d12+1",
-		label: "Espada · Dano",
-		message: null,
-		isSecret: false,
-		createdAt: "2026-12-11T10:00:00Z",
-	};
-	useRollStore.setState({
-		status: "ready",
-		sessionId: entry.sessionId,
-		entries: [entry],
-		results: {
-			[entry.id]: {
-				rollId: entry.id,
-				total: 9,
-				details: {
-					formula: "1d12+1",
-					count: 1,
-					faces: 12,
-					modifier: 1,
-					rolls: [8],
+it.each(["clone", "ordem"] as const)(
+	"confirma o dano do histórico e permite desfazer no token de %s",
+	async (kind) => {
+		const characters = useRPGStore.getState().characters;
+		try {
+			useRPGStore.setState({
+				characters: [
+					{
+						...characterDefaults,
+						id: "batedora-sheet",
+						createdAt: 0,
+						characterName: "Batedora",
+						system: kind === "clone" ? "dnd5e" : "ordem",
+						health: 42,
+						healthMax: 60,
+						tempHealth: 11,
+					},
+				],
+			});
+			const clone: VTTToken = {
+				...token,
+				characterId: "batedora-sheet",
+				hasIndependentSheet: kind === "clone",
+				hpCurrent: 20,
+				hpMax: 24,
+				tempHp: 4,
+			};
+			useVTTStore.setState({
+				isGM: true,
+				activeSceneId: scene.id,
+				activeTool: "select",
+				tokens: [clone],
+				selectedTokenIds: [clone.id],
+			});
+			const entry: TableFeedEntry = {
+				id: "roll-1",
+				campaignId: scene.campaignId,
+				sceneId: scene.id,
+				sessionId: "turno",
+				authorId: "other",
+				characterId: null,
+				kind: "roll",
+				formula: "1d12+1",
+				label: "Espada · Dano",
+				message: null,
+				isSecret: false,
+				createdAt: "2026-12-11T10:00:00Z",
+			};
+			useRollStore.setState({
+				status: "ready",
+				sessionId: entry.sessionId,
+				entries: [entry],
+				results: {
+					[entry.id]: {
+						rollId: entry.id,
+						total: 9,
+						details: {
+							formula: "1d12+1",
+							count: 1,
+							faces: 12,
+							modifier: 1,
+							rolls: [8],
+						},
+					},
 				},
-			},
-		},
-	});
+			});
 
-	const update = vi.fn(async (id: string, patch: Partial<VTTToken>) => {
-		useVTTStore.getState().updateToken(id, patch);
-		return true;
-	});
-	render(
-		<VTTScene3D
-			scene={scene}
-			userId="gm"
-			authorName="Mestre"
-			avatars={new Map()}
-			characterOwners={[]}
-			onUpdateToken={update}
-			onBroadcastMove={vi.fn()}
-			onBroadcastTemplate={vi.fn()}
-		/>,
-	);
-	fireEvent.click(
-		await screen.findByRole("button", { name: "Ajustar PV de Batedora" }),
-	);
-	const pick = () => {
-		fireEvent.click(screen.getByRole("button", { name: "Dano do histórico" }));
-		fireEvent.click(
-			screen.getByRole("button", { name: "Espada · Dano, 9 pontos" }),
-		);
-	};
-	const applyDamage = () =>
-		fireEvent.click(screen.getByRole("button", { name: "Aplicar 9 de dano" }));
-	pick();
-	expect(update).not.toHaveBeenCalled();
-	act(() => useRollStore.setState({ sessionId: "outra sessão" }));
-	applyDamage();
-	expect(
-		screen.getByText("Essa rolagem saiu do histórico desta sessão."),
-	).toBeTruthy();
-	expect(update).not.toHaveBeenCalled();
-	act(() => useRollStore.setState({ sessionId: entry.sessionId }));
-	pick();
-	applyDamage();
-	await waitFor(() =>
-		expect(screen.getByTestId("vitals").textContent).toBe("hero:15/24"),
-	);
-	expect(update).toHaveBeenCalledTimes(1);
-	expect(update).toHaveBeenLastCalledWith(
-		"hero",
-		{ hpCurrent: 15, tempHp: 0 },
-		{ quiet: true },
-	);
-	fireEvent.click(await screen.findByRole("button", { name: "Desfazer" }));
-	await waitFor(() =>
-		expect(screen.getByTestId("vitals").textContent).toBe("hero:20/24"),
-	);
-	expect(update).toHaveBeenLastCalledWith(
-		"hero",
-		{ hpCurrent: 20, tempHp: 4 },
-		{ quiet: true },
-	);
-});
+			const update = vi.fn(async (id: string, patch: Partial<VTTToken>) => {
+				useVTTStore.getState().updateToken(id, patch);
+				return true;
+			});
+			render(
+				<VTTScene3D
+					scene={scene}
+					userId="gm"
+					authorName="Mestre"
+					avatars={new Map()}
+					characterOwners={[]}
+					onUpdateToken={update}
+					onBroadcastMove={vi.fn()}
+					onBroadcastTemplate={vi.fn()}
+				/>,
+			);
+			fireEvent.click(
+				await screen.findByRole("button", { name: "Ajustar PV de Batedora" }),
+			);
+			const pick = () => {
+				fireEvent.click(
+					screen.getByRole("button", { name: "Dano do histórico" }),
+				);
+				fireEvent.click(
+					screen.getByRole("button", { name: "Espada · Dano, 9 pontos" }),
+				);
+			};
+			const applyDamage = () =>
+				fireEvent.click(
+					screen.getByRole("button", { name: "Aplicar 9 de dano" }),
+				);
+			pick();
+			expect(update).not.toHaveBeenCalled();
+			act(() => useRollStore.setState({ sessionId: "outra sessão" }));
+			applyDamage();
+			expect(
+				screen.getByText("Essa rolagem saiu do histórico desta sessão."),
+			).toBeTruthy();
+			expect(update).not.toHaveBeenCalled();
+			act(() => useRollStore.setState({ sessionId: entry.sessionId }));
+			pick();
+			applyDamage();
+			await waitFor(() =>
+				expect(screen.getByTestId("vitals").textContent).toBe("hero:15/24"),
+			);
+			expect(update).toHaveBeenCalledTimes(1);
+			expect(update).toHaveBeenLastCalledWith(
+				"hero",
+				{ hpCurrent: 15, tempHp: 0 },
+				{ quiet: true },
+			);
+			fireEvent.click(await screen.findByRole("button", { name: "Desfazer" }));
+			await waitFor(() =>
+				expect(screen.getByTestId("vitals").textContent).toBe("hero:20/24"),
+			);
+			expect(update).toHaveBeenLastCalledWith(
+				"hero",
+				{ hpCurrent: 20, tempHp: 4 },
+				{ quiet: true },
+			);
+			expect(useRPGStore.getState().characters[0]).toMatchObject({
+				health: 42,
+				tempHealth: 11,
+			});
+		} finally {
+			useRPGStore.setState({ characters });
+		}
+	},
+);
 
 it("destaca as miniaturas no molde 3D e oculta a revisão na prévia de jogador", async () => {
 	useVTTStore.setState({

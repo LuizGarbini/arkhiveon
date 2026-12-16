@@ -6,6 +6,7 @@ import {
 	render,
 	screen,
 } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LoginV2 } from "./auth-login-v2";
 
@@ -23,6 +24,9 @@ vi.mock("@/lib/auth", () => ({
 }));
 vi.mock("@tanstack/react-router", () => ({
 	useNavigate: () => mocks.navigate,
+	Link: ({ to, children }: { to: string; children: ReactNode }) => (
+		<a href={to}>{children}</a>
+	),
 }));
 
 const login = () => <LoginV2 onForgot={vi.fn()} onRegister={vi.fn()} />;
@@ -56,7 +60,7 @@ describe("login V2", () => {
 		const error = await screen.findByRole("alert");
 		expect(error.textContent).toBe("E-mail ou senha incorretos.");
 		expect(field.getAttribute("aria-describedby")).toBe(error.id);
-		expect(field.parentElement?.parentElement?.contains(error)).toBe(true);
+		expect(error.previousElementSibling?.contains(field)).toBe(true);
 		const failedRoll = screen.getByText("1");
 		expect(failedRoll.parentElement?.classList.contains("is-shaking")).toBe(
 			true,

@@ -703,7 +703,13 @@ it("pede confirmação dos tokens selecionados e cancela sem gravar", async () =
 	act(() => {
 		state.setTokens([
 			token,
-			{ ...token, id: "clone", name: "Eco" },
+			{
+				...token,
+				id: "clone",
+				name: "Eco",
+				characterId: null,
+				hasIndependentSheet: true,
+			},
 			{ ...token, id: "other", name: "Guarda" },
 		]);
 		state.setSelectedTokenIds([token.id, "clone"]);
@@ -713,6 +719,8 @@ it("pede confirmação dos tokens selecionados e cancela sem gravar", async () =
 		screen.getByRole("dialog", { name: "Excluir 2 tokens?" }),
 	).toBeTruthy();
 	expect(screen.getByText("Eco")).toBeTruthy();
+	expect(screen.getByText("Ficha independente será apagada")).toBeTruthy();
+	expect(screen.getByText("Ficha oficial preservada")).toBeTruthy();
 	expect(screen.queryByText("Guarda")).toBeNull();
 	fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
 	expect(mock.deleted).toEqual([]);
@@ -726,6 +734,51 @@ it("pede confirmação dos tokens selecionados e cancela sem gravar", async () =
 	);
 	expect(mock.deleted).toEqual([[token.id, "clone"]]);
 });
+
+it.each([
+	"renomeado",
+	"removido",
+	"desvinculado",
+	"outra ficha",
+	"seleção alterada",
+])(
+	"interrompe a exclusão em grupo após atualização da mesa (%s)",
+	async (change) => {
+		mock.role = "owner";
+		mock.deleted = [];
+		await open();
+		const state = useVTTStore.getState();
+		const second = { ...token, id: "second", name: "Guarda" };
+		act(() => {
+			state.setTokens([token, second]);
+			state.setSelectedTokenIds([token.id, second.id]);
+			canvas().onRequestDeleteTokens();
+		});
+		act(() => {
+			if (change === "outra ficha")
+				state.addToken({ ...second, characterId: "outra" });
+			if (change === "removido") state.removeToken(second.id);
+			if (change === "renomeado")
+				state.addToken({ ...second, name: "Outra criatura" });
+			if (change === "desvinculado")
+				state.addToken({
+					...second,
+					characterId: null,
+					hasIndependentSheet: true,
+				});
+			if (change === "seleção alterada") state.setSelectedTokenIds([token.id]);
+		});
+		fireEvent.click(screen.getByRole("button", { name: "Excluir tokens" }));
+		expect(mock.deleted).toEqual([]);
+		expect(
+			screen.queryByRole("dialog", { name: "Excluir 2 tokens?" }),
+		).toBeNull();
+		expect(screen.getByText(/A seleção mudou/)).toBeTruthy();
+		expect(useVTTStore.getState().tokens.some((t) => t.id === token.id)).toBe(
+			true,
+		);
+	},
+);
 
 it("só cria o clone depois da escolha e o dano é gravado no token", async () => {
 	mock.role = "owner";

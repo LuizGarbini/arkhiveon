@@ -200,7 +200,7 @@ function SettingsPage() {
 											key={title}
 											type="button"
 											onClick={() => togglePreference(title)}
-											className="flex items-center gap-4 rounded-2xl border border-border/70 bg-background/45 p-4 text-left shadow-sm shadow-black/5 transition-all duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 hover:border-primary/30 hover:bg-primary/8 active:scale-[0.99]"
+											className="flex items-center gap-4 rounded-2xl border border-border/70 bg-background/45 p-4 text-left shadow-sm shadow-black/5 transition-all duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] hover:ring-1 hover:ring-inset hover:ring-border-hover hover:border-primary/30 hover:bg-primary/8 active:scale-[0.99]"
 										>
 											<div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-primary/20 bg-primary/10 text-primary">
 												<Icon className="h-4 w-4" />

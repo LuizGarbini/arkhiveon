@@ -23,7 +23,7 @@ import {
 } from "@/components/vtt/vtt-adventure-ready";
 import { VTTAiChat } from "@/components/vtt/vtt-ai-chat";
 import { VTTCanvas } from "@/components/vtt/vtt-canvas";
-import { VTTCombatPanel } from "@/components/vtt/vtt-combat-panel";
+import { VTTCombatSync } from "@/components/vtt/vtt-combat-panel";
 import { VTTFeedPanel } from "@/components/vtt/vtt-feed-panel";
 import { VTTFogControls } from "@/components/vtt/vtt-fog-controls";
 import { VTTGMTableBar } from "@/components/vtt/vtt-gm-table-bar";
@@ -38,6 +38,11 @@ import { VTTPingControls } from "@/components/vtt/vtt-ping-controls";
 import { VTTPingPicker } from "@/components/vtt/vtt-ping-picker";
 import { VTTPingWheel } from "@/components/vtt/vtt-ping-wheel";
 import { VTTPinnedRuler } from "@/components/vtt/vtt-pinned-ruler";
+import {
+	matchesRemovalTarget,
+	type TokenRemovalTarget,
+	tokenRemovalTarget,
+} from "@/components/vtt/vtt-remove-token-dialog";
 import { VTTRosterDrawer } from "@/components/vtt/vtt-roster-drawer";
 import { VTTRulerControls } from "@/components/vtt/vtt-ruler-controls";
 import { VTTSaveRequests } from "@/components/vtt/vtt-save-requests";
@@ -918,6 +923,16 @@ function VTTSession({
 
 		const channel = client
 			.channel(`vtt-scenes-live:${campaignId}`)
+			.on("system", {}, (message) => {
+				// O socket pode reconectar antes da assinatura das mudanças no banco.
+				if (
+					!cancelled &&
+					message.extension === "postgres_changes" &&
+					message.status === "ok"
+				) {
+					refreshPublishedSceneRef.current?.();
+				}
+			})
 			.on(
 				"postgres_changes",
 				{
@@ -979,15 +994,14 @@ function VTTSession({
 		if (!client || !campaignId || !user?.id || isGM || isLoading) return;
 		let cancelled = false;
 		let inFlight = false;
+		let refreshQueued = false;
 
 		const refreshPublishedScene = async () => {
-			if (
-				inFlight ||
-				cancelled ||
-				document.hidden ||
-				navigator.onLine === false
-			)
+			if (inFlight) {
+				refreshQueued = true;
 				return;
+			}
+			if (cancelled || document.hidden || navigator.onLine === false) return;
 			inFlight = true;
 			try {
 				const before = useVTTStore.getState();
@@ -1042,6 +1056,10 @@ function VTTSession({
 				}
 			} finally {
 				inFlight = false;
+				if (refreshQueued && !cancelled) {
+					refreshQueued = false;
+					refresh();
+				}
 			}
 		};
 
@@ -2510,9 +2528,12 @@ function VTTSession({
 			updates.hpCurrent !== undefined || updates.hpMax !== undefined;
 		if (touchesHp) {
 			const token = useVTTStore.getState().tokens.find((t) => t.id === tokenId);
-			const character = token?.characterId
-				? readCampaignCharacters().find((item) => item.id === token.characterId)
-				: undefined;
+			const character =
+				token?.characterId && !token.hasIndependentSheet
+					? readCampaignCharacters().find(
+							(item) => item.id === token.characterId,
+						)
+					: undefined;
 			if (token?.characterId && character && characterSheetOwnsHp(character)) {
 				const current =
 					updates.hpCurrent ??
@@ -2702,7 +2723,7 @@ function VTTSession({
 
 	const handleDeleteToken = async (tokenId: string): Promise<boolean> => {
 		const sessionGeneration = sessionGenerationRef.current;
-		if (!canEditToken(tokenId)) {
+		if (!activeSceneId || !canEditToken(tokenId)) {
 			setMutationError("Você não controla este token.");
 			return false;
 		}
@@ -2717,6 +2738,7 @@ function VTTSession({
 				.from("vtt_tokens")
 				.delete()
 				.eq("id", tokenId)
+				.eq("scene_id", activeSceneId)
 				.select("id");
 			if (error || !data?.length)
 				throw error || new Error("Token não removido");
@@ -2737,18 +2759,20 @@ function VTTSession({
 
 	const [deleteSelection, setDeleteSelection] = useState<{
 		sceneId: string;
-		tokens: { id: string; name: string }[];
+		tokens: TokenRemovalTarget[];
 	} | null>(null);
 	const [deletingSelection, setDeletingSelection] = useState(false);
 	const requestDeleteTokens = () => {
 		const state = useVTTStore.getState();
 		if (!canManageTokens || !state.activeSceneId) return;
 		const ids = new Set(state.selectedTokenIds);
-		const selected = state.tokens.filter((token) => ids.has(token.id));
+		const selected = state.tokens.filter(
+			(token) => token.sceneId === state.activeSceneId && ids.has(token.id),
+		);
 		if (selected.length)
 			setDeleteSelection({
 				sceneId: state.activeSceneId,
-				tokens: selected.map(({ id, name }) => ({ id, name })),
+				tokens: selected.map(tokenRemovalTarget),
 			});
 	};
 	const confirmDeleteTokens = async () => {
@@ -2767,21 +2791,35 @@ function VTTSession({
 			return;
 		}
 		const { sceneId, tokens: targets } = deleteSelection;
-		const selected = new Set(targets.map((token) => token.id));
-		const ids = state.tokens
-			.filter((token) => selected.has(token.id))
-			.map((token) => token.id);
+		const selected = new Set(state.selectedTokenIds);
+		const live = new Map(state.tokens.map((token) => [token.id, token]));
+		if (
+			selected.size !== targets.length ||
+			targets.some(
+				(target) =>
+					!selected.has(target.id) ||
+					!matchesRemovalTarget(target, live.get(target.id)),
+			)
+		) {
+			setDeleteSelection(null);
+			setMutationError("A seleção mudou. Confira os tokens antes de excluir.");
+			return;
+		}
+		const ids = targets.map((token) => token.id);
+		const generation = sessionGenerationRef.current;
+		const stillHere = () =>
+			sessionGenerationRef.current === generation &&
+			useVTTStore.getState().activeSceneId === sceneId;
 		setDeletingSelection(true);
 		setMutationError(null);
 		try {
-			if (ids.length === 0) return;
 			const { data, error } = await client
 				.from("vtt_tokens")
 				.delete()
 				.eq("scene_id", sceneId)
 				.in("id", ids)
 				.select("id");
-			if (useVTTStore.getState().activeSceneId !== sceneId) return;
+			if (!stillHere()) return;
 			for (const row of data ?? []) removeToken(row.id);
 			if (
 				error ||
@@ -2793,11 +2831,13 @@ function VTTSession({
 					"Não foi possível excluir todos os tokens selecionados.",
 				);
 		} catch {
-			if (useVTTStore.getState().activeSceneId === sceneId)
+			if (stillHere())
 				setMutationError("Não foi possível excluir os tokens selecionados.");
 		} finally {
 			setDeletingSelection(false);
-			setDeleteSelection(null);
+			setDeleteSelection((current) =>
+				current === deleteSelection ? null : current,
+			);
 		}
 	};
 
@@ -3004,6 +3044,18 @@ function VTTSession({
 			}
 		/>
 	);
+	const renderRoster = (canSeeToken?: (token: VTTToken) => boolean) => (
+		<VTTRosterDrawer
+			canSeeToken={canSeeToken}
+			sizeSettings={tokenSizes}
+			scene={currentActiveScene}
+			onSpawnToken={handleSpawnToken}
+			onFocusPoint={handleFocusPoint}
+			onSetSceneMap={handleSetSceneMap}
+			onRemoveToken={handleDeleteToken}
+		/>
+	);
+	const playerRoster = isGM || previewPlayer ? undefined : renderRoster;
 	const planCommands =
 		!show3D && !loadError && activeTableTool === "select" && planCommandTarget
 			? { target: planCommandTarget, tools: gmTools }
@@ -3130,7 +3182,7 @@ function VTTSession({
 							)}
 						</VTTToolbar>
 					)}
-					<VTTCombatPanel in3D={Boolean(show3D)} />
+					<VTTCombatSync />
 					<VTTFeedPanel previewPlayer={previewPlayer} />
 					<VTTLiveDice
 						in3D={Boolean(show3D)}
@@ -3251,6 +3303,7 @@ function VTTSession({
 					avatars={tokenAvatars}
 					onUpdateToken={handleUpdateToken}
 					onPasteTokens={handlePasteTokens}
+					renderRoster={playerRoster}
 					onRequestDeleteTokens={requestDeleteTokens}
 					onBroadcastMove={handleBroadcastDragBatch}
 					onBroadcastTemplate={handleBroadcastTemplate}
@@ -3279,6 +3332,7 @@ function VTTSession({
 					scene={currentActiveScene}
 					onUpdateToken={handleUpdateToken}
 					onPasteTokens={handlePasteTokens}
+					renderRoster={playerRoster}
 					onRequestDeleteTokens={requestDeleteTokens}
 					onBroadcastDrag={handleBroadcastDrag}
 					onBroadcastDragBatch={handleBroadcastDragBatch}
@@ -3326,16 +3380,7 @@ function VTTSession({
 
 			{!previewPlayer && (
 				<>
-					{/* Right Campaign Roster Drawer (Characters & Bestiary) */}
-					<VTTRosterDrawer
-						sizeSettings={tokenSizes}
-						scene={currentActiveScene}
-						onSpawnToken={handleSpawnToken}
-						onFocusPoint={handleFocusPoint}
-						onSetSceneMap={handleSetSceneMap}
-						onRemoveToken={handleDeleteToken}
-					/>
-
+					{isGM && renderRoster()}
 					<VTTSheetDrawer
 						onUpdateToken={handleUpdateToken}
 						tableAlert={mobileSheetOpen ? tableAlertBody : null}

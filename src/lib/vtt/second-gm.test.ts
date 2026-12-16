@@ -27,12 +27,22 @@ vi.mock("@/lib/supabase", () => ({
 const granted = { data: { user_id: "co" }, error: null };
 const revoked = { data: { user_id: null }, error: null };
 let onChange: () => void;
+let onSystem: (message: { extension: string; status: string }) => void;
+let onStatus: (status: string) => void;
 beforeEach(() => {
 	vi.clearAllMocks();
 	api.read.mockResolvedValue(granted);
-	api.on.mockImplementation((_event, _filter, listener) => {
-		onChange = listener;
-		return { subscribe: () => ({}) };
+	onSystem = () => {};
+	api.on.mockImplementation((event, _filter, listener) => {
+		if (event === "system") onSystem = listener;
+		else onChange = listener;
+		return {
+			on: api.on,
+			subscribe: (callback: typeof onStatus) => {
+				onStatus = callback;
+				return {};
+			},
+		};
 	});
 });
 afterEach(cleanup);
@@ -54,6 +64,22 @@ describe("Segundo mestre na sessão do VTT", () => {
 		expect(result.current).toMatchObject({ ready: true, userId: null });
 		unmount();
 		expect(api.removeChannel).toHaveBeenCalledOnce();
+	});
+	it("revalida uma revogação entre a reconexão e a confirmação do Postgres", async () => {
+		const { result, unmount } = renderHook(() => useSecondGM("piloto"));
+		await waitFor(() => expect(result.current.userId).toBe("co"));
+		const confirmed = { extension: "postgres_changes", status: "ok" };
+		await act(async () => onSystem(confirmed));
+		await act(async () => onStatus("CHANNEL_ERROR"));
+		await act(async () => onStatus("SUBSCRIBED"));
+		api.read.mockResolvedValue(revoked);
+		await act(async () => onSystem(confirmed));
+		expect(result.current).toMatchObject({ ready: true, userId: null });
+		unmount();
+		const reads = api.read.mock.calls.length;
+		onStatus("SUBSCRIBED");
+		onSystem(confirmed);
+		expect(api.read).toHaveBeenCalledTimes(reads);
 	});
 	it("descarta uma resposta atrasada ao mudar de campanha ou revogar", async () => {
 		const { result, rerender } = renderHook((id: string) => useSecondGM(id), {

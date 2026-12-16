@@ -298,7 +298,7 @@ export function EfferdStickyFooter() {
 														link={link}
 														className="group inline-flex items-center gap-2 text-[13px] font-semibold text-foreground transition-colors hover:text-primary"
 													>
-														<span className="h-px w-3 bg-border-hover transition-all group-hover:w-5 group-hover:bg-primary" />
+														<span className="h-px w-3 bg-border-hover transition-colors group-hover:bg-primary" />
 														{link.label}
 													</FooterSpaLink>
 												</li>

@@ -98,7 +98,7 @@ export function CharacterImageDialog({
 										onChange({ imageUrl: "", imageAssetId: asset.id })
 									}
 									className={cn(
-										"group relative overflow-hidden rounded-2xl border bg-card-elevated text-left shadow-sm shadow-black/5 transition-[border-color,box-shadow,transform] hover:-translate-y-0.5 hover:border-primary/35",
+										"group relative overflow-hidden rounded-2xl border bg-card-elevated text-left shadow-sm shadow-black/5 transition-[border-color,box-shadow,transform] hover:ring-1 hover:ring-inset hover:ring-border-hover hover:border-primary/35",
 										isSelected
 											? "border-primary/50 ring-2 ring-primary/20"
 											: "border-border/70",

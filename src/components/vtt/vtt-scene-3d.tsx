@@ -58,7 +58,6 @@ import {
 	selectOrderedCombatants,
 	useCombatStore,
 } from "@/lib/vtt/combat-store";
-import { finishPlayerTurn } from "@/lib/vtt/combat-sync";
 import { summarizeConditions } from "@/lib/vtt/conditions";
 import type { DragMove } from "@/lib/vtt/drag-broadcast";
 import { snapToGrid } from "@/lib/vtt/grid-math";
@@ -107,6 +106,7 @@ import {
 	isOpenable,
 	type WallPoint,
 } from "@/lib/vtt/walls";
+import { ownsPlayableToken, usePlayerTurn } from "./use-player-turn";
 import { useVTTScene3DFog } from "./use-vtt-scene-3d-fog";
 import { useVTTScene3DRuler } from "./use-vtt-scene-3d-ruler";
 import { useVTTSceneDiscoveries } from "./use-vtt-scene-discoveries";
@@ -119,6 +119,7 @@ import { useBoardAim, VTTAimPicker } from "./vtt-aim-picker";
 import { type ApproachDraft, sameApproach, VTTApproach } from "./vtt-approach";
 import { VTTBoardAttacks } from "./vtt-board-attacks";
 import { VTTBoardHp, type WriteBoardToken } from "./vtt-board-hp";
+import { VTTCombatPanel } from "./vtt-combat-panel";
 import { VTTInitiativeStrip } from "./vtt-initiative-strip";
 import type { PassageActivate } from "./vtt-passage-arrival";
 import { VTTPinnedRuler } from "./vtt-pinned-ruler";
@@ -206,6 +207,7 @@ export function VTTScene3D({
 	cameraRef,
 	onAttackViewAvailable,
 	gmTools,
+	renderRoster,
 	renderToolbar,
 	immersive = false,
 	frameImmersion,
@@ -236,6 +238,7 @@ export function VTTScene3D({
 	immersive?: boolean;
 	frameImmersion?: RefObject<(() => void) | null>;
 	renderToolbar?: (commands: ReactNode) => ReactNode;
+	renderRoster?: (canSee: (token: VTTToken) => boolean) => ReactNode;
 	discoveriesEnabled?: boolean;
 	previewPlayer?: boolean;
 	cameraMode?: StudioCameraMode;
@@ -496,7 +499,7 @@ export function VTTScene3D({
 					token.sceneId === scene.id &&
 					token.layer === "token" &&
 					selectableIds.has(token.id) &&
-					canControlVTTToken(token, userId, false, characterOwners),
+					ownsPlayableToken(token, scene.id, userId, characterOwners),
 			)
 		: [];
 	const playerActor =
@@ -1093,10 +1096,8 @@ export function VTTScene3D({
 			previewing
 				? []
 				: tokens
-						.filter(
-							(token) =>
-								token.sceneId === scene.id &&
-								canControlVTTToken(token, userId, false, characterOwners),
+						.filter((token) =>
+							ownsPlayableToken(token, scene.id, userId, characterOwners),
 						)
 						.map((token) => token.id),
 		);
@@ -1116,10 +1117,14 @@ export function VTTScene3D({
 		characterOwners,
 		canHighlight,
 	]);
+	const turnTokenIds = useMemo(
+		() => new Set(turnTokens.map(({ id }) => id)),
+		[turnTokens],
+	);
 	const turnTokenId = turnRingTokenId(
 		{ round, turnId },
 		combatants,
-		new Set(turnTokens.map(({ id }) => id)),
+		turnTokenIds,
 		viewerIsGM,
 	);
 	// Enquadra uma única vez ao entrar. Atualizações remotas não devem
@@ -1135,48 +1140,16 @@ export function VTTScene3D({
 			return;
 		cameraRef?.current?.focus(subject.point, subject.id, "immersive");
 	});
-	const currentTurnToken = tokens.find(({ id }) => id === turnTokenId);
-	const canFinishTurn =
-		!isGM &&
-		!isCoGM &&
-		!previewing &&
-		scene.isActive &&
-		Boolean(
-			combatId &&
-				turnId &&
-				currentTurnToken &&
-				!currentTurnToken.isHidden &&
-				currentTurnToken.layer === "token" &&
-				canControlVTTToken(currentTurnToken, userId, false, characterOwners) &&
-				(!currentTurnToken.hasIndependentSheet ||
-					(userId && currentTurnToken.controlledBy.includes(userId))),
-		);
-	const finishingTurn = useRef(false);
-	const [endingTurn, setEndingTurn] = useState(false);
-	async function endTurn() {
-		if (
-			!canFinishTurn ||
-			finishingTurn.current ||
-			!combatId ||
-			!turnId ||
-			round === null
-		)
-			return;
-		finishingTurn.current = true;
-		setEndingTurn(true);
-		try {
-			if (await finishPlayerTurn(scene.id, combatId, round, turnId)) return;
-		} catch {
-			// O estado permanece no servidor até a próxima atualização da mesa.
-		} finally {
-			finishingTurn.current = false;
-			setEndingTurn(false);
-		}
-		showToast("error", {
-			title: "Não foi possível encerrar o turno",
-			description: "Confira de quem é a vez e tente novamente.",
-		});
-	}
+	const playerTurn = usePlayerTurn({
+		enabled: !isGM && !isCoGM && !previewing && scene.isActive,
+		sceneId: scene.id,
+		combatId,
+		round,
+		turnId,
+		currentTurnToken: tokens.find(({ id }) => id === turnTokenId),
+		userId,
+		characterOwners,
+	});
 	const terrain = useMemo(
 		() => spellTerrain(scene, walls, wallsReady),
 		[scene, walls, wallsReady],
@@ -2287,6 +2260,13 @@ export function VTTScene3D({
 	) : null;
 	return (
 		<>
+			{!previewing && (
+				<VTTCombatPanel
+					in3D
+					canSeeToken={(token) => turnTokenIds.has(token.id)}
+				/>
+			)}
+			{!previewing && renderRoster?.((token) => turnTokenIds.has(token.id))}
 			{!previewing && renderToolbar?.(sceneCommands)}
 			{!compactTools && gmTools}
 			{!compactTools && shortcuts}
@@ -2344,14 +2324,7 @@ export function VTTScene3D({
 					disableSelection={previewing}
 					onSelect={focusBoardToken}
 					onLocate={locateBoardToken}
-					playerTurn={
-						canFinishTurn
-							? {
-									pending: endingTurn,
-									finish: () => void endTurn(),
-								}
-							: undefined
-					}
+					playerTurn={playerTurn}
 				/>
 			)}
 			<Suspense
