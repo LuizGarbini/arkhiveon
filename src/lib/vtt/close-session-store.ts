@@ -9,11 +9,13 @@ import {
 } from "@/lib/store/sync-slice";
 import type { LootDelivery } from "@/lib/store/types";
 import { closeSession, loadSessionFindings } from "./close-session";
+import { useCombatStore } from "./combat-store";
 import { useRollStore } from "./roll-store";
 import {
 	describeRewards,
 	draftSession,
 	planDeliveries,
+	seatedCharacters,
 	tonight,
 	type XpAward,
 } from "./session-draft";
@@ -37,6 +39,8 @@ export interface CloseSessionForm {
 	summary: string;
 	cliffhanger: string;
 	events: string;
+	/** Só mestre e co-mestre leem. Rascunho antigo não tem o campo. */
+	dmNotes?: string;
 	xp: string;
 	/** XP próprio de uma ficha; sem entrada, vale o `xp` de todos. */
 	xpBy: Record<string, string>;
@@ -50,6 +54,8 @@ interface CloseSessionState {
 	resumed: boolean;
 	saving: boolean;
 	error: string | null;
+	/** Crônica que já encerrou esta sessão, se o servidor recusou por isso. */
+	closedId: string | null;
 	savedNumber: number | null;
 	/** A última gravação levou XP ou tesouro para alguma ficha. */
 	rewarded: boolean;
@@ -89,7 +95,10 @@ export function rewardsOf(form: CloseSessionForm): {
 async function newForm(): Promise<CloseSessionForm> {
 	const { characters, quests, sessions } = useRPGStore.getState();
 	const { entries, results, members, sessionId } = useRollStore.getState();
-	const { tokens, scenes } = useVTTStore.getState();
+	const { tokens, scenes, onlineUsers } = useVTTStore.getState();
+	const staffIds = new Set(
+		members.filter(({ role }) => role !== "viewer").map(({ userId }) => userId),
+	);
 	const since = tonight(entries)[0]?.createdAt;
 	const findings = since
 		? await Promise.race([
@@ -119,11 +128,16 @@ async function newForm(): Promise<CloseSessionForm> {
 			tokens,
 			quests,
 			findings,
-			staffIds: new Set(
-				members
-					.filter(({ role }) => role !== "viewer")
-					.map(({ userId }) => userId),
-			),
+			staffIds,
+			seated: seatedCharacters({
+				characters,
+				tokens,
+				staffIds,
+				onlineIds: new Set(onlineUsers.map(({ userId }) => userId)),
+				fightingTokenIds: new Set(
+					useCombatStore.getState().combatants.map(({ tokenId }) => tokenId),
+				),
+			}),
 			now: new Date(),
 		}),
 	};
@@ -134,6 +148,7 @@ const idle = {
 	resumed: false,
 	saving: false,
 	error: null,
+	closedId: null,
 	savedNumber: null,
 	rewarded: false,
 };
@@ -186,7 +201,7 @@ export const useCloseSession = create<CloseSessionState>((set, get) => ({
 			});
 			return;
 		}
-		set({ saving: true, error: null });
+		set({ saving: true, error: null, closedId: null });
 		const nameOf = (id: string) =>
 			store.characters.find((character) => character.id === id)
 				?.characterName || "Personagem";
@@ -216,6 +231,8 @@ export const useCloseSession = create<CloseSessionState>((set, get) => ({
 				summary: form.summary.trim(),
 				cliffhanger: form.cliffhanger.trim(),
 				keyEvents: form.events.trim(),
+				dmNotes: form.dmNotes?.trim() ?? "",
+				feedSessionId: form.feedSessionId,
 				xpAwarded,
 				loot,
 			},
@@ -226,7 +243,12 @@ export const useCloseSession = create<CloseSessionState>((set, get) => ({
 			message: "Não foi possível encerrar agora. Tente de novo.",
 		}));
 		if (!result.ok) {
-			set({ saving: false, error: result.message });
+			const { closedId = null, feedSessionId } =
+				"closedId" in result || "feedSessionId" in result ? result : {};
+			const next =
+				feedSessionId === undefined ? form : { ...form, feedSessionId };
+			writeDraft(FORM_ID, campaignId, next);
+			set({ saving: false, error: result.message, closedId, form: next });
 			return;
 		}
 		clearDraft(FORM_ID, campaignId);

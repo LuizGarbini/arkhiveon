@@ -16,6 +16,7 @@ import { canViewScopedContent } from "@/lib/worldbuilding/visibility";
 import { VTTCloseSession } from "./vtt-close-session";
 import { JournalLetters } from "./vtt-journal-letters";
 import { VTTRecapCard } from "./vtt-recap-card";
+import { VTTSessionEndCard } from "./vtt-session-end-card";
 
 function JournalSummary({
 	campaignId,
@@ -143,18 +144,26 @@ export function VTTJournal({
 	const [letters, setShowLetters] = useState(false);
 	const role = useActiveCampaignRole();
 	const canClose = isGM && (role === "owner" || role === "editor");
+	const openDiary = () => {
+		setShowLetters(false);
+		onOpenChange(true);
+	};
 	return (
 		<>
 			{!open && (
-				<VTTRecapCard
-					key={campaignId}
-					campaignId={campaignId}
-					isGM={isGM}
-					onOpenJournal={() => {
-						setShowLetters(false);
-						onOpenChange(true);
-					}}
-				/>
+				<>
+					<VTTRecapCard
+						key={campaignId}
+						campaignId={campaignId}
+						isGM={isGM}
+						onOpenJournal={openDiary}
+					/>
+					<VTTSessionEndCard
+						key={`fim:${campaignId}`}
+						campaignId={campaignId}
+						onOpenJournal={openDiary}
+					/>
+				</>
 			)}
 			{canClose && <VTTCloseSession campaignId={campaignId} />}
 			<Dialog open={open} onOpenChange={onOpenChange}>

@@ -211,13 +211,22 @@ function viewerMaySeeResult(isSecret: boolean): boolean {
 	return useVTTStore.getState().isGM || !isSecret;
 }
 
-function notifySession(number: number | null) {
+/** Tempo para a crônica do encerramento chegar pelo tempo real. */
+const CHRONICLE_MS = 2000;
+
+function notifySession(number: number | null, previousId: string) {
 	if (ignoreSessionToast || number === null) return;
 	if (useRollStore.getState().panelOpen) return;
 	if (typeof window === "undefined" || typeof window.matchMedia !== "function")
 		return;
 	if (!window.matchMedia("(max-width: 639px)").matches) return;
-	showToast("info", { title: SESSION_TOAST_TEXT });
+	setTimeout(() => {
+		// Sessão encerrada: o cartão do fim da sessão já conta o que houve.
+		const closed = useRPGStore
+			.getState()
+			.sessions.some(({ feedSessionId }) => feedSessionId === previousId);
+		if (!closed) showToast("info", { title: SESSION_TOAST_TEXT });
+	}, CHRONICLE_MS);
 }
 
 export async function loadFeed(
@@ -382,7 +391,7 @@ export async function loadFeed(
 			Boolean(options?.quiet && !options.recovering),
 		);
 		if (latest.sessionId && sessionId && latest.sessionId !== sessionId) {
-			notifySession(ordinal.number);
+			notifySession(ordinal.number, latest.sessionId);
 		}
 		void syncWhispers(campaignId);
 	} catch {

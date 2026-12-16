@@ -12,6 +12,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useRPGStore } from "@/lib/store";
 import type { Character, PartyLootItem, Session } from "@/lib/store/types";
 import { useCloseSession } from "@/lib/vtt/close-session-store";
+import { useRollStore } from "@/lib/vtt/roll-store";
 import { VTTCloseSession } from "./vtt-close-session";
 
 const api = vi.hoisted(() => ({ close: vi.fn() }));
@@ -143,4 +144,60 @@ it("sem a atualização do servidor, avisa e grava só a crônica", async () => 
 	await act(() => useCloseSession.getState().submit());
 	expect(api.close.mock.calls[0][2]).toEqual([]);
 	expect(api.close.mock.calls[0][3]).toEqual([]);
+});
+
+it("se outra aba já encerrou, mostra a crônica e não deixa gravar de novo", async () => {
+	useRollStore.setState({ sessionId: "conversa" });
+	api.close.mockResolvedValue({
+		ok: false,
+		message: "Esta sessão já foi encerrada. Nada foi gravado.",
+		closedId: "s8",
+	});
+	await reachReview();
+	act(() =>
+		useRPGStore.setState((state) => ({
+			sessions: [
+				{ id: "s8", number: 8, title: "Da outra aba", createdAt: 2 } as Session,
+				...state.sessions,
+			],
+		})),
+	);
+	fireEvent.click(button("Encerrar e gravar"));
+	await waitFor(() =>
+		expect(screen.getByRole("alert").textContent).toContain(
+			"Esta sessão já foi encerrada: crônica nº 8, “Da outra aba”",
+		),
+	);
+	expect(api.close.mock.calls[0][1].feedSessionId).toBe("conversa");
+	expect(button("Encerrar e gravar")).toHaveProperty("disabled", true);
+	expect(useCloseSession.getState().form?.title).toBe("A noite no farol");
+	useRollStore.setState({ sessionId: null });
+});
+
+it("se só o chat recomeçou, a próxima tentativa vale para o novo", async () => {
+	api.close.mockResolvedValueOnce({
+		ok: false,
+		message: "O chat da mesa recomeçou.",
+		feedSessionId: "novo",
+	});
+	await reachReview();
+	fireEvent.click(button("Encerrar e gravar"));
+	await screen.findByRole("alert");
+	api.close.mockResolvedValueOnce({ ok: true, number: 8 });
+	fireEvent.click(button("Encerrar e gravar"));
+	await screen.findByText(/A crônica nº 8 foi gravada/);
+	expect(api.close.mock.calls[1][1].feedSessionId).toBe("novo");
+	expect(api.close.mock.calls[1][1].id).toBe(api.close.mock.calls[0][1].id);
+});
+
+it("quem não foi marcado presente continua a um toque das recompensas", async () => {
+	render(<VTTCloseSession campaignId="mesa" />);
+	await act(() => useCloseSession.getState().open("mesa"));
+	act(() =>
+		useCloseSession.getState().patch({ title: "X", attendees: ["lia"] }),
+	);
+	fireEvent.click(button("Continuar"));
+	expect(screen.queryByLabelText("XP de Bento")).toBeNull();
+	fireEvent.click(button("Incluir Bento"));
+	expect(screen.getByLabelText("XP de Bento")).toBeTruthy();
 });

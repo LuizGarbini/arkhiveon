@@ -1,5 +1,12 @@
 import { Link } from "@tanstack/react-router";
-import { Check, Coins, Package, RotateCcw, TrendingUp } from "lucide-react";
+import {
+	Check,
+	Coins,
+	Package,
+	Plus,
+	RotateCcw,
+	TrendingUp,
+} from "lucide-react";
 import { type ReactNode, useId, useMemo, useState } from "react";
 import { GroupRecordsNotice } from "@/components/group-records-notice";
 import { PartyLootForm } from "@/components/party-loot-form";
@@ -35,7 +42,12 @@ type StepProps = {
 	characters: readonly Character[];
 };
 
-function StoryStep({ form, patch, characters }: StepProps) {
+function StoryStep({
+	form,
+	patch,
+	characters,
+	privateNotes,
+}: StepProps & { privateNotes: boolean }) {
 	const id = useId();
 	return (
 		<div className="space-y-5">
@@ -139,6 +151,21 @@ function StoryStep({ form, patch, characters }: StepProps) {
 					</div>
 				</fieldset>
 			)}
+			{privateNotes && (
+				<Field>
+					<FieldLabel htmlFor={`${id}-9`}>Notas só do mestre</FieldLabel>
+					<Textarea
+						id={`${id}-9`}
+						rows={3}
+						value={form.dmNotes ?? ""}
+						placeholder="O que preparar para a próxima vez."
+						onChange={(event) => patch({ dmNotes: event.target.value })}
+					/>
+					<FieldDescription>
+						Os jogadores não recebem este texto.
+					</FieldDescription>
+				</Field>
+			)}
 			<div className="grid grid-cols-2 gap-4">
 				<Field>
 					<FieldLabel htmlFor={`${id}-6`}>Data</FieldLabel>
@@ -173,6 +200,7 @@ function RewardsStep({
 	const id = useId();
 	const [adding, setAdding] = useState(false);
 	const present = characters.filter(({ id }) => form.attendees.includes(id));
+	const absent = characters.filter(({ id }) => !form.attendees.includes(id));
 	if (!present.length)
 		return (
 			<p className="rounded-xl border border-dashed border-border/70 p-5 text-center text-sm text-muted-foreground">
@@ -239,6 +267,26 @@ function RewardsStep({
 						);
 					})}
 				</ul>
+				{absent.length > 0 && (
+					<div className="flex flex-wrap items-center gap-2">
+						<p className="text-sm text-muted-foreground">
+							Não marcados como presentes:
+						</p>
+						{absent.map(({ id, characterName }) => (
+							<Button
+								key={id}
+								type="button"
+								size="touch"
+								variant="outline"
+								className="max-w-full text-muted-foreground"
+								onClick={() => patch({ attendees: [...form.attendees, id] })}
+							>
+								<Plus className="size-4" aria-hidden />
+								<span className="truncate">Incluir {characterName}</span>
+							</Button>
+						))}
+					</div>
+				)}
 			</section>
 			<section className="space-y-3">
 				<div className="flex min-h-11 items-center justify-between gap-3">
@@ -410,8 +458,9 @@ function ReviewStep({
 				</section>
 			)}
 			<p className="text-sm text-muted-foreground">
-				A crônica fica visível para o grupo e o chat da mesa começa em branco. A
-				conversa de hoje continua na página da sessão.
+				A crônica fica visível para o grupo e o chat da mesa começa em branco.
+				Só o mestre e o co-mestre poderão reler a conversa de hoje, na página da
+				sessão.
 			</p>
 		</div>
 	);
@@ -463,6 +512,16 @@ function Wizard({ form }: { form: CloseSessionForm }) {
 		() => partyLoot.filter(({ isClaimed }) => !isClaimed),
 		[partyLoot],
 	);
+	const closedId = useCloseSession((s) => s.closedId);
+	// Outra aba ou o co-mestre encerrou enquanto esta tela estava aberta.
+	const closed = useRPGStore((s) =>
+		s.sessions.find(
+			({ id, feedSessionId }) =>
+				id !== form.sessionId &&
+				(id === closedId ||
+					(form.feedSessionId && feedSessionId === form.feedSessionId)),
+		),
+	);
 	const canReward = status === "ready";
 	const last = step === STEPS.length - 1;
 	const common = { form, patch, characters: allCharacters };
@@ -508,7 +567,7 @@ function Wizard({ form }: { form: CloseSessionForm }) {
 						</Button>
 					</div>
 				)}
-				{step === 0 && <StoryStep {...common} />}
+				{step === 0 && <StoryStep {...common} privateNotes={canReward} />}
 				{step === 1 &&
 					(canReward ? (
 						<RewardsStep {...common} loot={loot} />
@@ -525,10 +584,32 @@ function Wizard({ form }: { form: CloseSessionForm }) {
 					<ReviewStep {...common} loot={loot} canReward={canReward} />
 				)}
 			</div>
-			{error && (
-				<p role="alert" className="shrink-0 text-sm text-destructive">
-					{error}
-				</p>
+			{closed ? (
+				<div
+					role="alert"
+					className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 rounded-xl border border-primary/30 bg-primary/5 px-3.5 py-2 text-sm"
+				>
+					<p className="py-1 [overflow-wrap:anywhere]">
+						Esta sessão já foi encerrada: crônica nº {closed.number}, “
+						{closed.title}”. O que está aqui não foi gravado.
+					</p>
+					<Link
+						to="/sessions/$sessionId"
+						params={{ sessionId: closed.id }}
+						search={{ edit: false }}
+						target="_blank"
+						rel="noopener noreferrer"
+						className="inline-flex min-h-11 items-center font-medium text-primary focus-visible:ring-2"
+					>
+						Abrir a crônica
+					</Link>
+				</div>
+			) : (
+				error && (
+					<p role="alert" className="shrink-0 text-sm text-destructive">
+						{error}
+					</p>
+				)
 			)}
 			<div className="flex shrink-0 justify-between gap-2 border-t border-border/50 pt-4">
 				<Button
@@ -546,7 +627,9 @@ function Wizard({ form }: { form: CloseSessionForm }) {
 					size="touch"
 					onClick={() => (last ? void submit() : setStep(step + 1))}
 					disabled={
-						saving || status === "loading" || (last && !form.title.trim())
+						saving ||
+						status === "loading" ||
+						(last && (!form.title.trim() || Boolean(closed)))
 					}
 				>
 					{saving ? "Gravando…" : last ? "Encerrar e gravar" : "Continuar"}

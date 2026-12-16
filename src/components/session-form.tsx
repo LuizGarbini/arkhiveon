@@ -344,7 +344,10 @@ function SessionFormDialog({
 							)}
 
 							{tab === "rewards" && (
-								<FormSection title="Recompensas">
+								<FormSection
+									title="Recompensas"
+									description="Só registra o texto. Para pôr XP e tesouro nas fichas, use Encerrar a sessão em Mais opções, na mesa."
+								>
 									<Field label="Tesouro conquistado">
 										<Textarea
 											rows={4}
