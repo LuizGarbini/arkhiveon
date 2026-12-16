@@ -2026,7 +2026,7 @@ function PlanCanvas({
 						useVTTStore.getState().activeTool === "select" &&
 						userIdRef.current
 					)
-						explainRefusedToken(token);
+						explainRefusedToken(token, userIdRef.current);
 					return;
 				}
 				if (e.button === 2) {

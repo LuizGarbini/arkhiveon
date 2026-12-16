@@ -1406,6 +1406,7 @@ export function VTTScene3D({
 		const picked = state.tokens.find((entry) => entry.id === id);
 		if (
 			picked &&
+			userId &&
 			!canControlVTTToken(
 				picked,
 				userId,
@@ -1413,7 +1414,7 @@ export function VTTScene3D({
 				characterOwners,
 			)
 		)
-			explainRefusedToken(picked);
+			explainRefusedToken(picked, userId);
 		state.toggleSelectTokenId(id, additive);
 		setAttack(null);
 		setMoveDraft(null);
