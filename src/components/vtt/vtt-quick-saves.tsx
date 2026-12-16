@@ -19,6 +19,7 @@ import {
 	type VTTCharacterOwner,
 } from "@/lib/vtt/permissions";
 import { revealQuickSave } from "@/lib/vtt/reveal-outcomes";
+import { rollStopped } from "@/lib/vtt/roll-reveal";
 import { useRollStore } from "@/lib/vtt/roll-store";
 import { sheetSavingThrow } from "@/lib/vtt/sheet-saving-throws";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
@@ -157,8 +158,10 @@ function QuickSavesPanel({
 						? label
 						: `${label} · ${token.name}`,
 			});
-			if (rolled.ok) show(rolled.total, true, rolled.rollId);
-			else setError(unconfirmed);
+			if (rolled.ok) {
+				await rollStopped(rolled.rollId);
+				show(rolled.total, true, rolled.rollId);
+			} else setError(unconfirmed);
 		} catch {
 			setError(unconfirmed);
 		} finally {

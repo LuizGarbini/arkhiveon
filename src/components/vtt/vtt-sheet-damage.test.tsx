@@ -15,23 +15,29 @@ vi.mock("@/lib/vtt/feed-sync", async (importOriginal) => ({
 	rollOnTable: h.rollOnTable,
 	postChat: h.postChat,
 }));
+// A espera do dado é conferida em roll-reveal.test.tsx; aqui ele já parou.
+vi.mock("@/lib/vtt/roll-reveal", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/lib/vtt/roll-reveal")>()),
+	rollStopped: () => Promise.resolve(),
+	useRollInAir: () => false,
+	useAnyRollInAir: () => false,
+}));
+
 vi.mock("@/components/dice-roll-overlay", () => ({
 	DiceRollOverlay: ({
 		open,
 		modifier,
-		result,
 		onComplete,
 	}: {
 		open: boolean;
 		modifier: number;
-		result?: number;
 		onComplete: (n: number) => void;
 	}) =>
 		open ? (
 			<button
 				type="button"
 				data-modifier={modifier}
-				onClick={() => onComplete(result ?? 12)}
+				onClick={() => onComplete(12)}
 			>
 				terminar rolagem
 			</button>
@@ -220,7 +226,7 @@ describe("Ficha da mesa · dano da arma", () => {
 				characterId: "dante",
 			}),
 		);
-		fireEvent.click(screen.getByText("terminar rolagem"));
+		expect(screen.queryByText("terminar rolagem")).toBeNull();
 		expect(
 			screen.getByText("Cajado do Pacto +1 · Ataque: 12 + 11 = 23"),
 		).toBeTruthy();

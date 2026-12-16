@@ -36,6 +36,8 @@ import {
 	canControlVTTToken,
 	type VTTCharacterOwner,
 } from "@/lib/vtt/permissions";
+import { offerNextStep } from "@/lib/vtt/roll-next-step";
+import { rollStopped } from "@/lib/vtt/roll-reveal";
 import { useRollStore } from "@/lib/vtt/roll-store";
 import { formatDistance } from "@/lib/vtt/ruler-path";
 import type { VTTScene, VTTToken } from "@/lib/vtt/types";
@@ -205,6 +207,7 @@ function BoardAttackPanel({
 	const [rolling, setRolling] = useState(false);
 	const [attackMode, setAttackMode] = useState<D20RollMode>("normal");
 	const pending = useRef(false);
+	const nextDamage = useRef<(() => void) | null>(null);
 	const mobile = useIsMobile();
 	const [view, setView] = useState<BattleView>("attacks");
 	const dismissal = useRef(0);
@@ -577,7 +580,9 @@ function BoardAttackPanel({
 							liveTarget?.name,
 						),
 			});
-			if (rolled.ok)
+			if (rolled.ok) {
+				// O dado decide na mesa: nada aparece aqui antes de ele parar.
+				await rollStopped(rolled.rollId);
 				show(
 					rolled.total,
 					rolled.secret ? "Segredo do mestre" : "No histórico da mesa",
@@ -585,7 +590,29 @@ function BoardAttackPanel({
 					rolled.sharedAttack,
 					rolled.sharedProjectile,
 				);
-			else failed(unconfirmedRoll);
+				const missed =
+					staff && baseArmorClass > 0
+						? rolled.total < baseArmorClass + coverBonus
+						: false;
+				const natural = usesD20Crits ? rolled.total - parsed.modifier : 0;
+				if (
+					!damage &&
+					weaponId &&
+					liveTarget &&
+					clearSight &&
+					version === dismissal.current &&
+					natural !== 1 &&
+					(natural === 20 || !missed)
+				)
+					offerNextStep({
+						rollId: rolled.rollId,
+						label:
+							natural === 20 || critical?.kind === "manual"
+								? "Rolar dano crítico"
+								: "Rolar dano",
+						run: () => nextDamage.current?.(),
+					});
+			} else failed(unconfirmedRoll);
 		} catch {
 			failed(unconfirmedRoll);
 		} finally {
@@ -615,6 +642,10 @@ function BoardAttackPanel({
 		const { label, formula, kind } = weaponDamage(attack, isCritical);
 		void roll(label, formula, kind);
 	}
+	nextDamage.current =
+		followUp && !busy && !targetUnavailable
+			? () => rollDamage(followUp, followUpCritical)
+			: null;
 	function changeOpen(open: boolean) {
 		if (!open) {
 			dismissal.current++;
