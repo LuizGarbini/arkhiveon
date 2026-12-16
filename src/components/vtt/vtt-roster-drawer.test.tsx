@@ -761,7 +761,7 @@ describe("Biblioteca: remover token da mesa", () => {
 		const { onRemoveToken } = renderDrawer([
 			{ ...lyra, characterId: "char-1" },
 		]);
-		expect(screen.getByText(/remova da mesa/)).toBeTruthy();
+		expect(screen.getByText(/Toque no nome para achar a peça/)).toBeTruthy();
 		fireEvent.click(
 			screen.getByRole("button", { name: "Remover Lyra da mesa" }),
 		);

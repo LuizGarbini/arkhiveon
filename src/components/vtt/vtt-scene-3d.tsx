@@ -74,6 +74,7 @@ import {
 } from "@/lib/vtt/permissions";
 import { allowedPingKind } from "@/lib/vtt/ping-kinds";
 import { highlightTarget } from "@/lib/vtt/ping-target";
+import { explainRefusedToken } from "@/lib/vtt/refused-token";
 import { formatDistance, measureRulerPath } from "@/lib/vtt/ruler-path";
 import { useSpellFxStore } from "@/lib/vtt/spell-fx/store";
 import { type SpellTerrain, spellTerrain } from "@/lib/vtt/spell-terrain";
@@ -1402,6 +1403,17 @@ export function VTTScene3D({
 		} else {
 			setAddingToGroup(false);
 		}
+		const picked = state.tokens.find((entry) => entry.id === id);
+		if (
+			picked &&
+			!canControlVTTToken(
+				picked,
+				userId,
+				state.isGM || state.isCoGM,
+				characterOwners,
+			)
+		)
+			explainRefusedToken(picked);
 		state.toggleSelectTokenId(id, additive);
 		setAttack(null);
 		setMoveDraft(null);

@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { CheckCircle2, FileText, Map as MapIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import { CharacterPlayerSelect } from "@/components/character-player-select";
 import { Button, buttonVariants } from "@/components/ui/button";
 import type { CharacterCreateOutcome } from "@/lib/remote-store";
 import type { SheetDraft } from "@/lib/sheet-draft";
@@ -169,13 +170,20 @@ export function WizardCreated({
 				</p>
 			)}
 			{role === "owner" ? (
-				<p>
-					Para pôr o personagem no mapa, abra a Biblioteca da mesa, entre em
-					Fichas e toque em Colocar. O token fica ligado a esta ficha
-					{characterSheetOwnsHp(character)
-						? ": os PV são os mesmos nos dois lugares."
-						: "."}
-				</p>
+				<>
+					<CharacterPlayerSelect
+						characterId={character.id}
+						campaignId={campaignId}
+						className="max-w-md"
+					/>
+					<p>
+						Para pôr o personagem no mapa, abra a Biblioteca da mesa, entre em
+						Fichas e toque em Colocar. O token fica ligado a esta ficha
+						{characterSheetOwnsHp(character)
+							? ": os PV são os mesmos nos dois lugares."
+							: "."}
+					</p>
+				</>
 			) : (
 				<p>
 					Na mesa, a ficha aparece na Biblioteca, em Fichas. Quem põe o token no

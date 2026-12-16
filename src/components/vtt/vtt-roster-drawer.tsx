@@ -1,6 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import {
 	Crosshair,
+	Eye,
+	EyeOff,
 	FileText,
 	Maximize2,
 	Plus,
@@ -19,6 +21,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { CharacterPlayerSelect } from "@/components/character-player-select";
 import { ImageViewer } from "@/components/images/image-viewer";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -95,7 +98,18 @@ interface Props {
 	onSetSceneMap: (sceneId: string, map: VTTMapImage) => Promise<void>;
 	/** `false` quando o servidor recusou a remoção. */
 	onRemoveToken: (tokenId: string) => Promise<boolean | undefined>;
+	/** Só o mestre: mostrar ou ocultar uma peça direto da lista. */
+	onUpdateToken?: (
+		tokenId: string,
+		updates: Partial<VTTToken>,
+	) => Promise<unknown>;
+	initialTab?: RosterTab;
 }
+
+export type RosterTab = "scene" | "characters" | "npcs" | "custom" | "map";
+
+const isConcealed = (token: VTTToken) => token.isHidden || token.layer === "gm";
+
 export function VTTRosterDrawer({
 	canSeeToken,
 	sizeSettings,
@@ -104,6 +118,8 @@ export function VTTRosterDrawer({
 	onFocusPoint,
 	onSetSceneMap,
 	onRemoveToken,
+	onUpdateToken,
+	initialTab,
 }: Props) {
 	const open = useVTTStore((s) => s.showRosterDrawer);
 	const close = useVTTStore((s) => s.setShowRosterDrawer);
@@ -130,9 +146,9 @@ export function VTTRosterDrawer({
 	const campaignId = useRPGStore((s) => s.activeCampaignId);
 	const campaign = campaigns.find((c) => c.id === scene?.campaignId);
 	const imageAssetLookup = useImageAssetLookup();
-	const [chosenTab, setTab] = useState<
-		"scene" | "characters" | "npcs" | "custom" | "map" | null
-	>(null);
+	const [chosenTab, setTab] = useState<RosterTab | null>(initialTab ?? null);
+	const concealed = tokens.filter(isConcealed).length;
+	const [revealing, setRevealing] = useState<string | null>(null);
 	// Sem peça à vista, o jogador veio colocar o personagem.
 	const tab = chosenTab ?? (isGM || tokens.length ? "scene" : "characters");
 	const [query, setQuery] = useState("");
@@ -298,6 +314,25 @@ export function VTTRosterDrawer({
 			);
 		} finally {
 			setPending(null);
+		}
+	}
+
+	async function toggleConcealed(token: VTTToken) {
+		if (!onUpdateToken || revealing) return;
+		setRevealing(token.id);
+		try {
+			await onUpdateToken(
+				token.id,
+				isConcealed(token)
+					? // Na camada do mestre, só revelar não bastaria.
+						{
+							isHidden: false,
+							...(token.layer === "gm" && { layer: "token" }),
+						}
+					: { isHidden: true },
+			);
+		} finally {
+			setRevealing(null);
 		}
 	}
 
@@ -476,15 +511,27 @@ export function VTTRosterDrawer({
 					<>
 						<p className="mb-3 text-xs leading-relaxed text-muted-foreground">
 							{isGM
-								? "Encontre um token no mapa, abra a ficha ou remova da mesa. "
+								? "Toque no nome para achar a peça no mapa. "
 								: "Encontre um token no mapa ou abra sua ficha. "}
-							<span className="sm:hidden">
-								Toque no token para selecionar e editar.
-							</span>
-							<span className="hidden sm:inline">
-								Clique duas vezes ou use o botão direito no token para editar.
-							</span>
+							{isGM && (
+								<>
+									<span className="sm:hidden">
+										Para editar, toque duas vezes na peça.
+									</span>
+									<span className="hidden sm:inline">
+										No mapa, dois cliques abrem a ficha e o botão direito abre o
+										menu da peça.
+									</span>
+								</>
+							)}
 						</p>
+						{isGM && concealed > 0 && (
+							<p className="mb-3 text-sm">
+								{concealed === 1
+									? "1 peça oculta: só você vê."
+									: `${concealed} peças ocultas: só você vê.`}
+							</p>
+						)}
 						{visibleTokens.map((token) => {
 							const tokenAvatarUrl =
 								token.avatarUrl ||
@@ -522,7 +569,11 @@ export function VTTRosterDrawer({
 							return (
 								<div
 									key={token.id}
-									className="flex items-center gap-2 rounded-xl border border-border/70 bg-card-elevated p-2"
+									className={cn(
+										"flex items-center gap-2 rounded-xl border border-border/70 bg-card-elevated p-2",
+										// Com as ações do mestre, o nome fica com a linha toda.
+										isGM && "flex-wrap gap-x-1 gap-y-0",
+									)}
 								>
 									<button
 										type="button"
@@ -531,7 +582,10 @@ export function VTTRosterDrawer({
 											close(false);
 										}}
 										aria-label={`Localizar ${token.name}`}
-										className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-lg text-left focus-visible:ring-2 focus-visible:ring-primary"
+										className={cn(
+											"flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-lg text-left focus-visible:ring-2 focus-visible:ring-primary",
+											isGM && "basis-full",
+										)}
 									>
 										<span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border/70 bg-primary/10 font-display text-xs font-bold text-primary select-none">
 											{tokenAvatarUrl ? (
@@ -558,6 +612,23 @@ export function VTTRosterDrawer({
 										</span>
 										<Crosshair className="ml-auto size-4 shrink-0 text-muted-foreground" />
 									</button>
+									{isGM && onUpdateToken && token.layer !== "map" && (
+										<Button
+											type="button"
+											variant={isConcealed(token) ? "secondary" : "ghost"}
+											className="mr-auto ml-[2.625rem] h-11 shrink-0 gap-2 px-2.5 text-xs"
+											aria-label={`${isConcealed(token) ? "Mostrar" : "Ocultar"} ${token.name} ${isConcealed(token) ? "aos" : "dos"} jogadores`}
+											disabled={busy || revealing === token.id}
+											onClick={() => void toggleConcealed(token)}
+										>
+											{isConcealed(token) ? (
+												<EyeOff className="size-4" aria-hidden />
+											) : (
+												<Eye className="size-4" aria-hidden />
+											)}
+											{isConcealed(token) ? "Mostrar" : "Ocultar"}
+										</Button>
+									)}
 									{!token.hasIndependentSheet && token.characterId && (
 										<Link
 											to="/sheets/$characterId"
@@ -572,6 +643,7 @@ export function VTTRosterDrawer({
 									)}
 									{isGM && (
 										<RemoveFromTableButton
+											subtle
 											label={removeLabel(token.name, 1)}
 											disabled={busy}
 											onClick={() =>
@@ -662,6 +734,13 @@ export function VTTRosterDrawer({
 											)}
 										</div>
 									</div>
+									{isGM && (
+										<CharacterPlayerSelect
+											characterId={char.id}
+											campaignId={scene.campaignId}
+											className="mt-3"
+										/>
+									)}
 									<div className="mt-3 flex flex-wrap gap-2">
 										<Link
 											to="/sheets/$characterId"
@@ -1046,19 +1125,24 @@ function removeLabel(name: string, count: number): string {
 function RemoveFromTableButton({
 	label,
 	disabled,
+	subtle = false,
 	onClick,
 }: {
 	label: string;
 	disabled: boolean;
+	subtle?: boolean;
 	onClick: () => void;
 }) {
 	return (
 		<Button
 			type="button"
-			variant="destructive"
+			variant={subtle ? "ghost" : "destructive"}
 			aria-label={label}
 			disabled={disabled}
-			className="h-11 shrink-0 px-3"
+			className={cn(
+				"h-11 shrink-0 px-3",
+				subtle && "gap-2 px-2.5 text-xs text-muted-foreground",
+			)}
 			onClick={onClick}
 		>
 			<Trash2 className="size-4" />
