@@ -26,7 +26,10 @@ export function VTTPlayerCard({
 	const locate = `Localizar ${token.name}`;
 
 	return (
-		<div className="@container flex w-[330px] min-w-0 max-w-full items-center gap-1.5">
+		<div
+			data-vtt-player-card=""
+			className="@container flex w-[330px] min-w-0 max-w-full items-center gap-1.5"
+		>
 			<Button
 				type="button"
 				size="touch"
@@ -98,6 +101,7 @@ export function VTTPlayerCard({
 				</span>
 				<span
 					aria-hidden="true"
+					data-vtt-locate=""
 					className="flex shrink-0 items-center gap-1.5 text-xs text-primary"
 				>
 					<Locate className="size-4" />

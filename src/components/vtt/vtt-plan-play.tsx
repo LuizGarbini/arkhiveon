@@ -334,7 +334,7 @@ function DragDistance({
 				)}
 				style={{
 					left: `clamp(5.5rem, ${label.x}px, calc(100% - 5.5rem))`,
-					top: `max(14rem, ${label.y - radius - 14}px)`,
+					top: `max(calc(var(--vtt-stage-head) + var(--vtt-stage-turn, 0px) + 3.5rem), ${label.y - radius - 14}px)`,
 				}}
 			>
 				<span className="text-sm font-semibold tabular-nums whitespace-nowrap">
