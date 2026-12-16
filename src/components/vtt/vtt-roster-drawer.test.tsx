@@ -313,6 +313,7 @@ describe("Biblioteca: criar token com imagem (R2 + Biblioteca de imagens)", () =
 				url: "https://cdn.test/vtt-tokens/guardiao.webp",
 				width: 512,
 				height: 512,
+				isPrivate: true,
 			}),
 			expect.any(Object),
 		);
