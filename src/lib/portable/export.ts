@@ -136,7 +136,8 @@ function abortIfNeeded(signal?: AbortSignal) {
 	if (signal?.aborted) throw new DOMException("Cancelado.", "AbortError");
 }
 
-const ORDER: Partial<Record<PortableTable, string>> = {
+const ORDER: Partial<Record<PortableTable | "session_dm_notes", string>> = {
+	session_dm_notes: "session_id",
 	faction_reputations: "faction_id",
 	vtt_fog_states: "scene_id",
 	vtt_token_sheets: "token_id",
@@ -146,8 +147,8 @@ const ORDER: Partial<Record<PortableTable, string>> = {
 /** Lê tudo, página por página: o servidor corta cada resposta em mil linhas. */
 async function readRows(
 	client: Client,
-	table: PortableTable,
-	column: "world_id" | "campaign_id" | "scene_id",
+	table: PortableTable | "session_dm_notes",
+	column: "world_id" | "campaign_id" | "scene_id" | "session_id",
 	values: readonly string[],
 	signal?: AbortSignal,
 ) {
@@ -367,6 +368,39 @@ export async function exportCampaign({
 				reason: "Este servidor ainda não guarda esta parte.",
 			});
 		}
+	}
+
+	// As notas do mestre moram fora da sessão; no arquivo elas voltam para dentro.
+	const sessionRows = raw.get("sessions") ?? [];
+	try {
+		const notes = new Map(
+			(
+				await readRows(
+					client,
+					"session_dm_notes",
+					"session_id",
+					sessionRows.map(({ id }) => String(id)),
+					signal,
+				)
+			).map((row) => [row.session_id, row.notes]),
+		);
+		raw.set(
+			"sessions",
+			sessionRows.map((row) =>
+				notes.has(row.id)
+					? {
+							...row,
+							data: {
+								...(row.data as Record<string, unknown>),
+								dmNotes: notes.get(row.id),
+							},
+						}
+					: row,
+			),
+		);
+	} catch (error) {
+		// Sem a tabela, as notas ainda estão em `data` e já entraram.
+		if (!isMissingRelation(error)) throw error;
 	}
 
 	// Missões e espólios ainda vivem só neste aparelho ou na importação anterior.

@@ -7,17 +7,21 @@ import {
 } from "@/components/vtt/sheet/sheet-icons";
 import { cn } from "@/lib/utils";
 import { visibleHpLabel } from "@/lib/vtt/character-hp";
+import type { HpChange } from "@/lib/vtt/hp-change";
 import { planHpDelta } from "@/lib/vtt/hp-delta";
+import type { HpValues } from "@/lib/vtt/hp-quick";
 
 /**
  * PV do menu do token e da ficha na mesa: os mesmos botões, a mesma barra
  * (`bg-primary`), vida temporária e o mesmo travamento enquanto a gravação não termina.
+ * Com `onDelta`, os botões −5…+5 não travam: cada toque entra na fila e conta.
  */
 export function VttHpAdjust({
-	hpCurrent,
+	hpCurrent: liveCurrent,
 	hpMax,
 	showMax,
-	tempHp = 0,
+	tempHp: liveTemp = 0,
+	onDelta,
 	onChange,
 	onChangeMax,
 	onChangeHp,
@@ -27,6 +31,7 @@ export function VttHpAdjust({
 	hpMax: number;
 	showMax: boolean;
 	tempHp?: number;
+	onDelta?: (delta: number) => Promise<HpChange>;
 	onChange?: (next: number) => Promise<unknown> | unknown;
 	onChangeMax?: (next: number) => Promise<unknown> | unknown;
 	onChangeHp?: (patch: {
@@ -43,13 +48,26 @@ export function VttHpAdjust({
 	const [tempDraft, setTempDraft] = useState<string | null>(null);
 	const [saving, setSaving] = useState(false);
 	const pendingRef = useRef(false);
+	const queueRef = useRef<number[]>([]);
+	// Enquanto a fila grava, a tela já mostra a conta com todos os toques.
+	const [projected, setProjected] = useState<HpValues | null>(null);
+	const hpCurrent = projected?.current ?? liveCurrent;
+	const tempHp = projected?.temp ?? liveTemp;
+	const project = (from: HpValues, deltas: readonly number[]): HpValues => {
+		let { current, temp } = from;
+		for (const delta of deltas) {
+			const state = { current, temp, max: hpMax, canTemp: true };
+			({ current = current, temp = temp } = planHpDelta(delta, state));
+		}
+		return { current, temp };
+	};
 	const ratio = hpMax > 0 ? Math.max(0, Math.min(1, hpCurrent / hpMax)) : 0;
 
 	const run = (
 		operation: () => Promise<unknown> | unknown,
 		trigger?: HTMLElement | null,
 	) => {
-		if (pendingRef.current) return;
+		if (pendingRef.current || queueRef.current.length > 0) return;
 		pendingRef.current = true;
 		setSaving(true);
 		let pending: Promise<unknown>;
@@ -69,9 +87,38 @@ export function VttHpAdjust({
 			});
 	};
 
+	const drain = async (save: (delta: number) => Promise<HpChange>) => {
+		const queue = queueRef.current;
+		setSaving(true);
+		try {
+			while (queue.length > 0) {
+				const { after } = await save(queue[0]);
+				queue.shift();
+				setProjected(queue.length > 0 ? project(after, queue) : null);
+			}
+		} catch {
+			// Quem grava já avisou. O que faltava sai junto, para a tela não mentir.
+			queue.length = 0;
+			setProjected(null);
+		} finally {
+			setSaving(false);
+		}
+	};
+
 	const handleDelta = (delta: number, button: HTMLElement) => {
 		if (!onChange) return;
 		button.blur();
+		if (onDelta) {
+			if (pendingRef.current) return;
+			const queue = queueRef.current;
+			const last = queue.length - 1;
+			// O primeiro da fila já está a caminho; os toques seguintes se somam.
+			if (last > 0 && queue[last] < 0 === delta < 0) queue[last] += delta;
+			else queue.push(delta);
+			setProjected(project({ current: hpCurrent, temp: tempHp }, [delta]));
+			if (queue.length === 1) void drain(onDelta);
+			return;
+		}
 		run(async () => {
 			const plan = planHpDelta(delta, {
 				current: hpCurrent,
@@ -145,7 +192,7 @@ export function VttHpAdjust({
 							key={delta}
 							variant="ghost"
 							size="sm"
-							disabled={saving}
+							disabled={saving && !projected}
 							className={cn(
 								"h-9 rounded-none border-0 bg-linear-to-b from-white/[0.03] to-transparent font-mono text-xs font-medium tabular-nums focus-visible:z-10 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary [@media(pointer:coarse)]:min-h-11",
 								delta < 0
@@ -165,7 +212,7 @@ export function VttHpAdjust({
 					className="flex items-stretch divide-x divide-white/[0.07] overflow-hidden rounded-lg border border-white/[0.08] bg-black/30 shadow-[inset_0_1px_0_oklch(1_0_0/0.03)] transition-all focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/15"
 					onSubmit={(event) => {
 						event.preventDefault();
-						if (pendingRef.current) return;
+						if (pendingRef.current || queueRef.current.length > 0) return;
 						const nextTemp = Number.parseInt(tempDraft ?? String(tempHp), 10);
 						if (!Number.isFinite(nextTemp) || nextTemp < 0) return;
 						const submitter = event.currentTarget.querySelector(
@@ -233,7 +280,7 @@ export function VttHpAdjust({
 					className="flex items-stretch divide-x divide-white/[0.07] overflow-hidden rounded-lg border border-white/[0.08] bg-black/30 shadow-[inset_0_1px_0_oklch(1_0_0/0.03)] transition-all focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/15"
 					onSubmit={(event) => {
 						event.preventDefault();
-						if (pendingRef.current) return;
+						if (pendingRef.current || queueRef.current.length > 0) return;
 						const submitter = event.currentTarget.querySelector(
 							"button[type='submit']",
 						);

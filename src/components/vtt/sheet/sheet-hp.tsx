@@ -29,6 +29,7 @@ import { showToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { visibleHpLabel } from "@/lib/vtt/character-hp";
 import type { HistoryDamage } from "@/lib/vtt/history-damage";
+import type { HpDeltaActions } from "@/lib/vtt/hp-change";
 import {
 	bareNumberHint,
 	canUndoHp,
@@ -48,6 +49,8 @@ interface AppliedHp {
 	plan: HpActionPlan;
 	label: string;
 	at: number;
+	/** Ajuste feito por diferença: é o banco quem confere o desfazer. */
+	eventId?: string;
 }
 
 interface FailedHp {
@@ -56,6 +59,7 @@ interface FailedHp {
 	label: string;
 	before: number;
 	plan?: HpActionPlan;
+	eventId?: string;
 }
 
 const STEPS = [-5, -1, 1, 5] as const;
@@ -258,6 +262,8 @@ function PanelBar({
  * com Shift+Enter. Dano come a vida temporária primeiro só para quem pode
  * gravá-la (`onChangeTempHp`); cura não passa do máximo. Um ajuste por vez, e
  * cada um pode ser desfeito por 10 s se o PV ainda for o que ele deixou.
+ * Com `delta`, dano e cura vão como diferença e o banco faz a conta; definir um
+ * valor continua absoluto.
  */
 export function SheetHp({
 	current,
@@ -270,6 +276,7 @@ export function SheetHp({
 	validateHistoryDamage,
 	readLive,
 	onWriteValues,
+	delta,
 	onChange,
 	onChangeMax,
 	onChangeHp,
@@ -288,6 +295,7 @@ export function SheetHp({
 	readLive?: () => HpValues | null;
 	/** Atualiza PV atuais e temporários juntos quando ambos estão no token. */
 	onWriteValues?: (patch: Partial<HpValues>, options?: HpSaveOptions) => Save;
+	delta?: HpDeltaActions;
 	onChange?: (next: number, options?: HpSaveOptions) => Save;
 	onChangeMax?: (next: number, options?: HpSaveOptions) => Save;
 	onChangeHp?: (
@@ -327,7 +335,9 @@ export function SheetHp({
 	const ratio = max > 0 ? Math.max(0, Math.min(1, current / max)) : 0;
 	const low = max > 0 && current / max <= 0.25;
 	const busy = saving !== null;
-	const state = { current, max, temp, canTemp };
+	// Por diferença, a vida temporária entra na conta de qualquer pessoa.
+	const damageUsesTemp = canTemp || Boolean(delta);
+	const state = { current, max, temp, canTemp: damageUsesTemp };
 
 	const parsed = parseHpInput(raw);
 	const invalid = parsed.kind === "invalid";
@@ -393,13 +403,17 @@ export function SheetHp({
 		label: string,
 		fromField: boolean,
 		original = plan,
+		eventId: string = crypto.randomUUID(),
 	) => {
 		if (pendingRef.current || plan.noop || !canEditCurrent) return;
+		const byDelta = plan.action === "set" ? undefined : delta;
 		if (readLive) {
 			const live = readLive();
 			if (
-				live?.current !== plan.before.current ||
-				live.temp !== plan.before.temp
+				!live ||
+				(!byDelta &&
+					(live.current !== plan.before.current ||
+						live.temp !== plan.before.temp))
 			) {
 				setNotice("Os PV mudaram. Confira o valor e tente de novo.");
 				return;
@@ -409,9 +423,29 @@ export function SheetHp({
 		setSaving(kind);
 		setFailed(null);
 		setNotice(null);
-		void writeValues(plan.after, plan.before)
-			.then(() => {
-				rememberApplied({ plan: original, label, at: Date.now() });
+		const save = async (): Promise<AppliedHp> => {
+			if (!byDelta) {
+				await writeValues(plan.after, plan.before);
+				return { plan: original, label, at: Date.now() };
+			}
+			const change = await byDelta.apply(
+				plan.action === "damage" ? -plan.amount : plan.amount,
+				eventId,
+				(patch) =>
+					writeValues({ ...plan.before, ...patch }, plan.before).then(
+						() => true,
+					),
+			);
+			return {
+				plan: { ...original, before: change.before, after: change.after },
+				label,
+				at: Date.now(),
+				eventId: change.legacy ? undefined : eventId,
+			};
+		};
+		void save()
+			.then((entry) => {
+				rememberApplied(entry);
 				setLast(label);
 				if (fromField) {
 					setRaw("");
@@ -425,6 +459,7 @@ export function SheetHp({
 					label,
 					before: original.before.current,
 					plan: original,
+					eventId: byDelta ? eventId : undefined,
 				});
 			})
 			.finally(() => {
@@ -454,20 +489,15 @@ export function SheetHp({
 	const undo = () => {
 		const entry = appliedRef.current;
 		if (!entry || pendingRef.current) return;
+		const inWindow = Date.now() - entry.at <= HP_UNDO_MS;
+		const byDelta = inWindow && entry.eventId ? delta : undefined;
 		const live = readLive ? readLive() : liveRef.current;
 		const resumed =
 			readLive &&
 			failed?.action === "undo" &&
 			live?.current === entry.plan.after.current &&
 			live.temp === entry.plan.before.temp;
-		if (
-			!live ||
-			!canUndoHp(
-				entry.plan,
-				resumed ? entry.plan.after : live,
-				Date.now() - entry.at,
-			)
-		) {
+		const changedSince = () => {
 			rememberApplied(null);
 			setNotice("O PV mudou depois; nada foi desfeito.");
 			showToast("info", {
@@ -475,14 +505,33 @@ export function SheetHp({
 				description: "O PV mudou depois do ajuste.",
 				noBlur: true,
 			});
+		};
+		if (
+			!live ||
+			(!byDelta &&
+				!canUndoHp(
+					entry.plan,
+					resumed ? entry.plan.after : live,
+					Date.now() - entry.at,
+				))
+		) {
+			changedSince();
 			return;
 		}
 		pendingRef.current = true;
 		setSaving("undo");
 		setFailed(null);
 		setNotice(null);
-		void writeValues(entry.plan.before, live)
-			.then(() => {
+		const restore =
+			byDelta && entry.eventId
+				? byDelta.undo(entry.eventId)
+				: writeValues(entry.plan.before, live).then(() => true);
+		void restore
+			.then((undone) => {
+				if (!undone) {
+					changedSince();
+					return;
+				}
 				rememberApplied(null);
 				setLast(`${entry.label} desfeito`);
 			})
@@ -509,6 +558,11 @@ export function SheetHp({
 			return;
 		}
 		const plan = failed.plan;
+		if (failed.eventId && plan) {
+			// O mesmo id: se a primeira resposta se perdeu, não fere duas vezes.
+			run(failed.action, plan, failed.label, true, plan, failed.eventId);
+			return;
+		}
 		if (!readLive || !plan) {
 			applyAction(failed.action, failed.amount, true);
 			return;
@@ -965,7 +1019,7 @@ export function SheetHp({
 							</span>
 						)}
 					</div>
-					{!canTemp && temp > 0 ? (
+					{!damageUsesTemp && temp > 0 ? (
 						<p className="mt-1 flex items-start gap-1.5 text-xs text-muted-foreground">
 							<Shield aria-hidden className="mt-0.5 size-3.5 shrink-0" />
 							<span>

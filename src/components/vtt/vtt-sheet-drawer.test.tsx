@@ -29,7 +29,10 @@ vi.mock("@/lib/store", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("@/lib/store")>();
 	return {
 		...actual,
-		useRPGStore: (selector: (s: typeof h.rpg) => unknown) => selector(h.rpg),
+		useRPGStore: Object.assign(
+			(selector: (s: typeof h.rpg) => unknown) => selector(h.rpg),
+			{ getState: () => h.rpg },
+		),
 	};
 });
 vi.mock("@/lib/vtt/vtt-store", () => ({

@@ -26,6 +26,7 @@ import { VTTArrivalNotice } from "@/components/vtt/vtt-arrival-notice";
 import { VTTCanvas } from "@/components/vtt/vtt-canvas";
 import { VTTCombatSync } from "@/components/vtt/vtt-combat-panel";
 import { VTTEmptyTable, VTTNotMember } from "@/components/vtt/vtt-empty-table";
+import { VTTConnectionNotice } from "@/components/vtt/vtt-connection-notice";
 import { VTTFeedPanel } from "@/components/vtt/vtt-feed-panel";
 import { VTTFogControls } from "@/components/vtt/vtt-fog-controls";
 import { VTTGMTableBar } from "@/components/vtt/vtt-gm-table-bar";
@@ -74,6 +75,7 @@ import { canUseMesaAssistant } from "@/lib/ai-mesa/gate";
 import { useAuth } from "@/lib/auth";
 import type { Database, Json } from "@/lib/database.types";
 import { useRPGStore } from "@/lib/store";
+import { isNetworkError } from "@/lib/store/helpers";
 import { getSupabase } from "@/lib/supabase";
 import { useTeamRevision } from "@/lib/team-revision";
 import { playPingAudio } from "@/lib/vtt/audio";
@@ -92,6 +94,7 @@ import {
 import { useCombatStore } from "@/lib/vtt/combat-store";
 import { devExposeWritesBusy } from "@/lib/vtt/dev-probe";
 import { controllableMoves, type DragMove } from "@/lib/vtt/drag-broadcast";
+import { senderMayDrag } from "@/lib/vtt/drag-permission";
 import { useExploredStore } from "@/lib/vtt/explored-store";
 import { exploredSync } from "@/lib/vtt/explored-sync";
 import {
@@ -174,6 +177,7 @@ import {
 } from "@/lib/vtt/studio-draft";
 import { studioEnemySheet } from "@/lib/vtt/studio-enemy-sheet";
 import { studioEntrance } from "@/lib/vtt/studio-environment";
+import { useTableConnection } from "@/lib/vtt/table-connection";
 import type { VTTSpellTemplate } from "@/lib/vtt/template-math";
 import {
 	prepareTokenPaste,
@@ -555,6 +559,8 @@ function VTTSession({
 	// Posição/direção dos tokens grava por esta fila (uma gravação em voo por token,
 	// passos rápidos fundidos, a última sempre enviada): veja token-write-queue.ts.
 	const tokenMoveQueueRef = useRef<TokenWriteQueue | null>(null);
+	const characterOwnersRef = useRef(characterOwners);
+	characterOwnersRef.current = characterOwners;
 	const remoteWalksRef = useRef<ReturnType<typeof createRemoteWalks> | null>(
 		null,
 	);
@@ -1337,6 +1343,15 @@ function VTTSession({
 			roleSource: () => templateRoleRef.current,
 			readScreen: readVttCanvasScreen,
 			refreshTokens: () => void fetchTokens(activeSceneId, true),
+			mayDrag: (sender: string, tokenId: string) =>
+				senderMayDrag(sender, tokenId, {
+					tokens: useVTTStore.getState().tokens,
+					owners: characterOwnersRef.current,
+					roles: {
+						campaignOwnerId: templateRoleRef.current.ownerId,
+						memberships: templateRoleRef.current.memberships,
+					},
+				}),
 			observeWalks: (moves: readonly DragMove[], author: string) =>
 				remoteWalksRef.current?.observe(moves, author),
 			pointOnScreen: (point: { x: number; y: number }) =>
@@ -2698,7 +2713,7 @@ function VTTSession({
 				}
 			}
 			return true;
-		} catch {
+		} catch (error) {
 			if (
 				sessionGenerationRef.current !== sessionGeneration ||
 				tokenMutationRef.current.get(tokenId) !== mutationId ||
@@ -2711,7 +2726,9 @@ function VTTSession({
 			const onlyConditions = Object.keys(pendingUpdates).every(
 				(k) => k === "conditions",
 			);
-			if (!onlyConditions && !quiet)
+			if (isMoveOnlyUpdate(pendingUpdates) && isNetworkError(error))
+				useTableConnection.getState().markMoveUndone();
+			else if (!onlyConditions && !quiet)
 				setMutationError(
 					"Não foi possível salvar o token. Restaurando os dados do servidor.",
 				);
@@ -2874,11 +2891,14 @@ function VTTSession({
 	// Aviso da mesa (gravação, cenas, permissões). No celular a ficha é um sheet
 	// modal: o aviso vai para dentro dela (alcançável e fechável) em vez de
 	// ficar por baixo/por cima do sheet. Derivado no render, sem efeito.
+	// Sem rede, a faixa do topo já explica: a leitura que falhou volta sozinha.
+	const connectionLost = useTableConnection((s) => s.lost);
+	const shownSceneError = connectionLost ? null : sceneDataError;
 	const tableAlertBody =
-		mutationError || sceneDataError || ownershipError ? (
+		mutationError || shownSceneError || ownershipError ? (
 			<>
 				<p className="min-w-40 flex-1 text-sm">
-					{mutationError || sceneDataError || ownershipError}
+					{mutationError || shownSceneError || ownershipError}
 				</p>
 				{ownershipError && (
 					<Button
@@ -2889,7 +2909,7 @@ function VTTSession({
 						Recarregar permissões
 					</Button>
 				)}
-				{sceneDataError && (
+				{shownSceneError && (
 					<Button
 						size="touch"
 						onClick={() => activeSceneId && void fetchTokens(activeSceneId)}
@@ -2897,7 +2917,7 @@ function VTTSession({
 						Tentar novamente
 					</Button>
 				)}
-				{(mutationError || sceneDataError) && (
+				{(mutationError || shownSceneError) && (
 					<Button
 						aria-label="Fechar aviso da mesa"
 						variant="ghost"
@@ -3282,6 +3302,11 @@ function VTTSession({
 				onOpenChange={setIsJournalOpen}
 			/>
 
+			<VTTConnectionNotice
+				reconnecting={reconnectingCampaign === campaignId}
+				selfId={user?.id}
+				isGM={role.isGM}
+			/>
 			{tableAlertBody && !mobileSheetOpen && (
 				<div
 					role="alert"

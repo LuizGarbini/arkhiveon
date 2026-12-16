@@ -13,6 +13,7 @@ import {
 	fetchCampaignWorldId,
 	loadWorldbuildingState,
 } from "./remote-worldbuilding";
+import { attachSessionDmNotes } from "./session-dm-notes";
 import { getSupabase, SUPABASE_TABLES } from "./supabase";
 
 export type RemoteEntityKind =
@@ -415,11 +416,15 @@ async function updateEntityRow(
 			return;
 		}
 		case "session": {
-			const { error } = await supabase
+			const { data, error } = await supabase
 				.from(SUPABASE_TABLES.sessions)
 				.update(row as TablesUpdate<"sessions">)
-				.eq("id", id);
+				.eq("id", id)
+				.select("id");
 			if (error) throw error;
+			// Sem permissão, o banco não acusa erro: só não muda nenhuma linha.
+			if (!data || data.length === 0)
+				throw { code: "42501", message: "Sessão não atualizada." };
 			return;
 		}
 		case "item": {
@@ -614,6 +619,10 @@ export async function loadRemoteActivity(
 	return ((data ?? []) as ActivityRow[]).map(fromActivityRow);
 }
 
+export function loadRemoteCharacters(campaignId: string) {
+	return selectEntities(SUPABASE_TABLES.characters, campaignId);
+}
+
 export async function loadRemoteState(
 	campaignId: string,
 ): Promise<RemoteStateSnapshot> {
@@ -634,7 +643,9 @@ export async function loadRemoteState(
 		worldbuilding,
 	] = await Promise.all([
 		selectEntities(SUPABASE_TABLES.characters, campaignId),
-		selectEntities(SUPABASE_TABLES.sessions, campaignId),
+		selectEntities(SUPABASE_TABLES.sessions, campaignId).then(
+			attachSessionDmNotes,
+		),
 		selectEntities(SUPABASE_TABLES.customTemplates, campaignId),
 		loadRemoteImageAssets(campaignId, worldId),
 		activityQuery,

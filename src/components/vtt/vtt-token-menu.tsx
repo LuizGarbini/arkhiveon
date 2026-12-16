@@ -70,6 +70,7 @@ import {
 	toggleCondition,
 	VTT_CONDITIONS,
 } from "@/lib/vtt/conditions";
+import { tokenHpDelta } from "@/lib/vtt/hp-change";
 import {
 	canControlVTTToken,
 	tokenImageForViewer,
@@ -236,6 +237,36 @@ export function VTTTokenMenu({
 
 	const handleUpdateHp = (next: number) => {
 		void onUpdateToken(token.id, { hpCurrent: next });
+	};
+
+	// Só para o banco que ainda não faz a conta por diferença.
+	const writeHp = async (patch: { current?: number; temp?: number }) => {
+		if (patch.temp !== undefined) await handleUpdateTempHp(patch.temp);
+		if (patch.current === undefined) return true;
+		return onUpdateToken(token.id, { hpCurrent: patch.current });
+	};
+	const handleHpDelta = async (
+		delta: number,
+		eventId = crypto.randomUUID(),
+	) => {
+		try {
+			return await tokenHpDelta(token, canManage).apply(
+				delta,
+				eventId,
+				writeHp,
+			);
+		} catch (error) {
+			if ((error as { code?: string }).code !== "42501")
+				showToast("error", {
+					title: "Não foi possível salvar os PV",
+					action: {
+						label: "Tentar de novo",
+						onClick: () =>
+							void handleHpDelta(delta, eventId).catch(() => undefined),
+					},
+				});
+			throw error;
+		}
 	};
 
 	const handleUpdateMax = async (nextMax: number) => {
@@ -544,10 +575,12 @@ export function VTTTokenMenu({
 						</p>
 					)}
 					<VttHpAdjust
+						key={token.id}
 						hpCurrent={hp.current}
 						hpMax={hp.max}
 						showMax={showMax}
 						tempHp={tokenTempHp}
+						onDelta={(delta) => handleHpDelta(delta)}
 						onChange={character || canEdit ? handleUpdateHp : undefined}
 						onChangeMax={canEdit ? handleUpdateMax : undefined}
 						onChangeHp={canEdit ? handleUpdateHpValues : undefined}

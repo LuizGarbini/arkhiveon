@@ -171,9 +171,18 @@ export function hitDiceTotal(hitDice: string | undefined): number {
 	return total;
 }
 
-/** Descanso longo devolve metade dos dados de vida (mínimo 1), como no livro. */
-export function longRestHitDiceUsed(used: number, total: number): number {
-	if (total <= 0) return 0;
+/** Em D&D 5e (2014 e 2024) o descanso longo recupera todo o PV. */
+export function longRestHeals(system: string | undefined): boolean {
+	return system === "dnd5e" || system === "dnd2024";
+}
+
+/** Descanso longo devolve metade dos dados de vida (mínimo 1); em 2024, todos. */
+export function longRestHitDiceUsed(
+	used: number,
+	total: number,
+	system?: string,
+): number {
+	if (total <= 0 || system === "dnd2024") return 0;
 	return Math.max(0, used - Math.max(1, Math.floor(total / 2)));
 }
 

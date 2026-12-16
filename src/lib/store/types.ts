@@ -1113,8 +1113,11 @@ export interface RPGState {
 	removeNpc: (id: string) => void;
 
 	sessions: Session[];
-	addSession: (session: Partial<Omit<Session, "id" | "createdAt">>) => Session;
-	updateSession: (id: string, session: Partial<Session>) => void;
+	/** Resolvem só depois do banco. Rejeitam com o motivo, já em português. */
+	addSession: (
+		session: Partial<Omit<Session, "id" | "createdAt">>,
+	) => Promise<Session>;
+	updateSession: (id: string, session: Partial<Session>) => Promise<void>;
 	removeSession: (id: string) => void;
 
 	items: Item[];

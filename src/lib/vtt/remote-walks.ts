@@ -19,6 +19,17 @@ type Walk = {
 // A posição de regras, direção, PV e condições continuam seguindo o banco.
 export function createRemoteWalks(sceneId: string) {
 	const walks = new Map<string, Walk>();
+	// Arrasto livre, sem rota: se quem arrastou sumir ou não gravar, a peça volta.
+	const drags = new Map<string, ReturnType<typeof setTimeout>>();
+	function settle(id: string) {
+		drags.delete(id);
+		const current = useVTTStore.getState();
+		if (current.activeSceneId !== sceneId || isTokenDragged(current, id))
+			return;
+		const piece = current.tokens.find((t) => t.id === id);
+		if (piece && !piece.travelPath)
+			current.setTokenTargetPosition(id, piece.x, piece.y);
+	}
 	function clear(id: string) {
 		const walk = walks.get(id);
 		if (!walk) return;
@@ -31,9 +42,18 @@ export function createRemoteWalks(sceneId: string) {
 			if (board.activeSceneId !== sceneId) return;
 			for (const { tokenId: id, path, x, y } of batch) {
 				const previous = walks.get(id);
-				if (!path && !previous) continue;
+				clearTimeout(drags.get(id));
+				drags.delete(id);
+				if (!path) {
+					clear(id);
+					drags.set(
+						id,
+						setTimeout(() => settle(id), WALK_TIMEOUT_MS),
+					);
+					continue;
+				}
 				clear(id);
-				if (!author || !path || path.length < 2) continue;
+				if (!author || path.length < 2) continue;
 				const token = board.tokens.find((t) => t.id === id);
 				if (
 					!token ||
@@ -99,6 +119,8 @@ export function createRemoteWalks(sceneId: string) {
 		clear,
 		dispose() {
 			for (const id of walks.keys()) clear(id);
+			for (const timer of drags.values()) clearTimeout(timer);
+			drags.clear();
 		},
 	};
 }

@@ -10,8 +10,10 @@ import {
 	loadRemoteActivity,
 	loadRemoteState,
 } from "../remote-store";
+import { loadSessionDmNotes } from "../session-dm-notes";
 import { getSupabase } from "../supabase";
 import type { UserPlan } from "../user-plan";
+import { characterCatchup } from "./character-catchup";
 import { characterDefaults } from "./character-slice";
 import {
 	itemDefaults,
@@ -645,6 +647,7 @@ export const createSyncSlice: StateCreator<RPGState, [], [], SyncSlice> = (
 		const channelName = `db-changes-${campaignId || "global"}-${uniqueSuffix}`;
 
 		let isCleanedUp = false;
+		const catchup = characterCatchup(get, set);
 		let channel: ReturnType<typeof supabase.channel> | null = null;
 
 		void supabase.auth.getUser().then(({ data }) => {
@@ -653,6 +656,7 @@ export const createSyncSlice: StateCreator<RPGState, [], [], SyncSlice> = (
 
 			channel = supabase
 				.channel(channelName)
+				.on("system", {}, catchup.system)
 				.on("postgres_changes", { event: "*", schema: "public" }, (payload) => {
 					const { eventType, table, new: newRow, old: oldRow } = payload;
 
@@ -814,6 +818,29 @@ export const createSyncSlice: StateCreator<RPGState, [], [], SyncSlice> = (
 
 					if (isCountTable && belongsToOwnerCampaigns) {
 						applyGlobalRecordsCountChange(set, eventType);
+					}
+
+					if (
+						table === "sessions" &&
+						eventType !== "DELETE" &&
+						(activeCamp?.myRole === "owner" || activeCamp?.myRole === "editor")
+					) {
+						// A linha ao vivo vem sem a nota do mestre, que não é transmitida.
+						const id = newRow.id as string;
+						void loadSessionDmNotes([id]).then(
+							(notes) => {
+								if (!notes) return;
+								set((state) => ({
+									sessions: state.sessions.map((session) =>
+										session.id === id
+											? { ...session, dmNotes: notes.get(id) ?? "" }
+											: session,
+									),
+								}));
+							},
+							// Sem resposta, a tela mantém a nota que já tinha.
+							() => {},
+						);
 					}
 
 					set((state) => {
@@ -985,6 +1012,7 @@ export const createSyncSlice: StateCreator<RPGState, [], [], SyncSlice> = (
 
 			channel.subscribe((status, err) => {
 				console.log("[Realtime subscription status]", status, err);
+				catchup.status(status);
 				if (status === "CHANNEL_ERROR") {
 					console.error("Realtime channel error:", err);
 				}
@@ -993,6 +1021,7 @@ export const createSyncSlice: StateCreator<RPGState, [], [], SyncSlice> = (
 
 		return () => {
 			isCleanedUp = true;
+			catchup.stop();
 			if (channel) {
 				void supabase.removeChannel(channel);
 			}

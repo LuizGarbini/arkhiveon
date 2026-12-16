@@ -9,6 +9,7 @@ import {
 	historyDamageIsCurrent,
 	recentHistoryDamage,
 } from "@/lib/vtt/history-damage";
+import { tokenHpDelta } from "@/lib/vtt/hp-change";
 import {
 	canControlVTTToken,
 	type VTTCharacterOwner,
@@ -131,6 +132,7 @@ export function VTTBoardHp({
 				const live = currentTarget();
 				return live ? tokenHealth(useRPGStore.getState(), live) : null;
 			}}
+			delta={tokenHpDelta(token, canManage)}
 			onChange={(next, options) => save(token.id, { hpCurrent: next }, options)}
 			onChangeTempHp={
 				canManage

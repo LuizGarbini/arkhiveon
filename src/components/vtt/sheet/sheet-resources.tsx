@@ -2,7 +2,6 @@ import { Skull } from "lucide-react";
 import {
 	hasSpellSlots,
 	hitDiceTotal,
-	longRestHitDiceUsed,
 	slotsRemaining,
 	spellSlotsOf,
 } from "@/core/rules";
@@ -19,7 +18,8 @@ import {
 	TABLE_INSPIRATION_MAX,
 } from "@/lib/table-resources";
 import { cn } from "@/lib/utils";
-import { CrescentMoonGlyph, SunburstGlyph } from "./sheet-icons";
+import { LongRestButton } from "./long-rest-button";
+import { SunburstGlyph } from "./sheet-icons";
 import type { SheetResourceApi } from "./use-sheet-resources";
 
 const stepper =
@@ -171,15 +171,10 @@ export function SheetResources({
 	const diceHint = bonusDiceDetail(table);
 
 	const shortRest = () => resources.changeSlots({ action: "short_rest" });
-	const longRest = () =>
-		resources.changeSlots({
-			action: "long_rest",
-			hitDiceRecovered: diceUsed - longRestHitDiceUsed(diceUsed, diceTotal),
-		});
 	const levels = Object.keys(slots.slots).sort((a, b) => Number(a) - Number(b));
 
 	const rest =
-		"group flex min-h-9 cursor-pointer select-none items-center justify-center gap-1.5 bg-linear-to-b from-white/[0.025] to-transparent text-xs font-medium text-muted-foreground transition-[background-color,color,transform] duration-150 active:scale-[0.98] focus-visible:z-10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary [@media(hover:hover)]:hover:bg-white/[0.05] [@media(hover:hover)]:hover:text-foreground [@media(pointer:coarse)]:min-h-11";
+		"group flex min-h-11 cursor-pointer select-none items-center justify-center gap-1.5 rounded-lg border border-border/70 bg-linear-to-b from-white/[0.025] to-transparent text-xs font-medium text-muted-foreground transition-[background-color,color,transform] duration-150 active:scale-[0.98] focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary [@media(hover:hover)]:hover:bg-white/[0.05] [@media(hover:hover)]:hover:text-foreground";
 
 	return (
 		<section aria-label="Recursos" className="space-y-2">
@@ -326,15 +321,16 @@ export function SheetResources({
 				/>
 
 				{resources.canEdit && (showSlots || diceTotal > 0) ? (
-					<div className="grid grid-cols-2 divide-x divide-white/[0.06]">
+					<div className="grid grid-cols-2 gap-2 p-2">
 						<button type="button" onClick={shortRest} className={rest}>
 							<SunburstGlyph className="t-icon-spring size-3.5 text-amber-300/80" />
 							Descanso curto
 						</button>
-						<button type="button" onClick={longRest} className={rest}>
-							<CrescentMoonGlyph className="t-icon-spring size-3.5 text-primary/85" />
-							Descanso longo
-						</button>
+						<LongRestButton
+							character={character}
+							resources={resources}
+							className={rest}
+						/>
 					</div>
 				) : null}
 			</div>

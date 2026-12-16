@@ -131,7 +131,7 @@ const token: VTTToken = {
 	visionRange: 6,
 	isLocked: false,
 	isHidden: false,
-	controlledBy: [],
+	controlledBy: ["lia"],
 	hpCurrent: 12,
 };
 

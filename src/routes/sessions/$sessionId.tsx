@@ -18,7 +18,10 @@ import {
 	DetailText,
 } from "@/components/entity-detail";
 import { EntityLinkChips } from "@/components/entity-links";
-import { SessionEditButton } from "@/components/session-form";
+import {
+	SessionEditButton,
+	useCanEditSessions,
+} from "@/components/session-form";
 import { Button } from "@/components/ui/button";
 import { useRPGStore } from "@/lib/store";
 
@@ -36,8 +39,10 @@ function SessionDetailPage() {
 	const session = useRPGStore((state) =>
 		state.sessions.find((item) => item.id === sessionId),
 	);
+	const isStaff = useCanEditSessions();
 	const isLoading = useRPGStore((state) => state.isLoadingRemote);
-	const [isEditing, setIsEditing] = useState(edit || false);
+	const [editing, setIsEditing] = useState(edit || false);
+	const isEditing = editing && isStaff;
 	const [dialogOpen, setDialogOpen] = useState(false);
 	const [activeTab, setActiveTab] = useState<string | undefined>(undefined);
 
@@ -49,16 +54,16 @@ function SessionDetailPage() {
 				<ScrollText className="h-16 w-16 text-muted-foreground/30" />
 				<div>
 					<h2 className="font-display text-lg font-bold text-foreground">
-						Sessao nao encontrada
+						Sessão não encontrada
 					</h2>
 					<p className="mt-1 text-[13px] text-muted-foreground">
-						Esse registro pode ter sido removido ou ainda nao sincronizou.
+						Esse registro pode ter sido removido ou ainda não sincronizou.
 					</p>
 				</div>
 				<Link to="/sessions">
 					<Button variant="outline" size="sm">
 						<ArrowLeft className="h-3.5 w-3.5" />
-						Voltar para sessoes
+						Voltar para sessões
 					</Button>
 				</Link>
 			</div>
@@ -67,7 +72,7 @@ function SessionDetailPage() {
 
 	const currentSession = session;
 	const title =
-		currentSession.title || `Sessao #${currentSession.number || "?"}`;
+		currentSession.title || `Sessão #${currentSession.number || "?"}`;
 	const subtitle = [
 		currentSession.date,
 		currentSession.inGameDate,
@@ -99,12 +104,12 @@ function SessionDetailPage() {
 							className="inline-flex items-center gap-1.5 text-[12px] font-bold text-muted-foreground transition-colors hover:text-primary"
 						>
 							<ArrowLeft className="h-3.5 w-3.5" />
-							Voltar para sessoes
+							Voltar para sessões
 						</Link>
 						<div className="mt-4 flex items-start gap-4">
 							<div className="flex h-16 w-16 shrink-0 flex-col items-center justify-center rounded-2xl bg-amber-500/10 text-amber-300 ring-1 ring-amber-500/20">
 								<span className="text-[9px] font-bold uppercase tracking-wider opacity-70">
-									Sessao
+									Sessão
 								</span>
 								<span className="font-mono text-[18px] font-bold leading-none">
 									#{currentSession.number || "?"}
@@ -113,7 +118,7 @@ function SessionDetailPage() {
 							<div className="min-w-0">
 								<div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.22em] text-primary">
 									<ScrollText className="h-3.5 w-3.5" />
-									Cronica
+									Crônica
 								</div>
 								<h1 className="font-display mt-3 truncate text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
 									{title}
@@ -125,20 +130,23 @@ function SessionDetailPage() {
 						</div>
 					</div>
 
-					<Button
-						type="button"
-						onClick={() => setIsEditing((current) => !current)}
-						className="gap-2"
-					>
-						<Pencil className="h-4 w-4" />
-						{isEditing ? "Concluir edição" : "Editar"}
-					</Button>
+					{isStaff ? (
+						<Button
+							type="button"
+							size="touch"
+							onClick={() => setIsEditing((current) => !current)}
+							className="gap-2"
+						>
+							<Pencil className="h-4 w-4" />
+							{isEditing ? "Concluir edição" : "Editar"}
+						</Button>
+					) : null}
 				</div>
 
 				<div className="relative mt-6 grid grid-cols-2 gap-2 sm:grid-cols-4">
 					<DetailQuickStat
 						Icon={FileText}
-						label="Sessao"
+						label="Sessão"
 						value={`#${currentSession.number || "?"}`}
 						color="text-amber-300"
 					/>
@@ -156,7 +164,7 @@ function SessionDetailPage() {
 					/>
 					<DetailQuickStat
 						Icon={Clock}
-						label="Duracao"
+						label="Duração"
 						value={currentSession.duration || "-"}
 						color="text-emerald-300"
 					/>
@@ -167,7 +175,7 @@ function SessionDetailPage() {
 				<main className="grid content-start gap-5">
 					<DetailSection
 						eyebrow="Resumo"
-						title="Visao geral"
+						title="Visão geral"
 						onEdit={
 							isEditing
 								? () => {
@@ -266,36 +274,40 @@ function SessionDetailPage() {
 				</main>
 
 				<aside className="grid content-start gap-5">
-					<DetailSection eyebrow="Conexoes" title="Vinculos">
+					<DetailSection eyebrow="Conexões" title="Vínculos">
 						<EntityLinkChips
 							links={currentSession.entityLinks}
-							emptyText="Nenhuma conexao registrada."
+							emptyText="Nenhuma conexão registrada."
 						/>
 					</DetailSection>
-					<DetailSection
-						eyebrow="Mestre"
-						title="Notas privadas"
-						onEdit={
-							isEditing
-								? () => {
-										setActiveTab("dm");
-										setDialogOpen(true);
-									}
-								: undefined
-						}
-					>
-						<DetailText value={currentSession.dmNotes} />
-					</DetailSection>
+					{isStaff ? (
+						<DetailSection
+							eyebrow="Mestre"
+							title="Notas privadas"
+							onEdit={
+								isEditing
+									? () => {
+											setActiveTab("dm");
+											setDialogOpen(true);
+										}
+									: undefined
+							}
+						>
+							<DetailText value={currentSession.dmNotes} />
+						</DetailSection>
+					) : null}
 				</aside>
 			</div>
 
-			<SessionEditButton
-				session={currentSession}
-				open={dialogOpen}
-				onOpenChange={handleDialogOpenChange}
-				defaultTab={activeTab}
-				trigger={null}
-			/>
+			{isStaff ? (
+				<SessionEditButton
+					session={currentSession}
+					open={dialogOpen}
+					onOpenChange={handleDialogOpenChange}
+					defaultTab={activeTab}
+					trigger={null}
+				/>
+			) : null}
 		</div>
 	);
 }
