@@ -46,6 +46,8 @@ function mina(): StudioMap {
 	return map.build({
 		start: [6, 17],
 		ambiencePreset: "cave",
+		arrivalText:
+			"Poeira de ferro no ar. O martelo bate na pedra e não faz som.",
 		ambientLight: "dark",
 		rockWalls: true,
 		locationGroup: MINA,
@@ -63,6 +65,7 @@ function mina(): StudioMap {
 				id: "forja-dorna",
 				name: "Dorna, a aprendiz",
 				side: "npc",
+				visible: true,
 				figure: "traveler",
 				hp: 9,
 				point: map.at([8, 16]),
@@ -166,6 +169,7 @@ function fornalha(): StudioMap {
 	return map.build({
 		start: [14.5, 19],
 		ambiencePreset: "tension",
+		arrivalText: "O calor encosta no rosto. Algo respira junto da fornalha.",
 		ambientLight: "dim",
 		rockWalls: true,
 		locationGroup: MINA,
@@ -183,6 +187,7 @@ function fornalha(): StudioMap {
 				id: "forja-ilka",
 				name: "Mestra Ilka",
 				side: "npc",
+				visible: true,
 				figure: "mystic",
 				hp: 9,
 				point: map.at([23, 12]),

@@ -106,6 +106,8 @@ function cais(): StudioMap {
 			wetArea: { left: 0, top: 0, right: 38, bottom: 26 },
 		},
 		ambiencePreset: "rain",
+		arrivalText:
+			"Chove de lado. O farol está apagado, e uma mulher encharcada acena do fim do píer.",
 		ambientLight: "dim",
 		locationGroup: CAIS,
 		doors: [
@@ -136,6 +138,7 @@ function cais(): StudioMap {
 				id: "farol-tessa",
 				name: "Tessa, a mensageira",
 				side: "npc",
+				visible: true,
 				figure: "traveler",
 				hp: 9,
 				point: map.at([14, 14]),
@@ -154,6 +157,7 @@ function cais(): StudioMap {
 				id: "farol-bento",
 				name: "Bento, o peixeiro",
 				side: "npc",
+				visible: true,
 				figure: "traveler",
 				hp: 9,
 				point: map.at([17, 6]),
@@ -246,7 +250,9 @@ function estalagem(): StudioMap {
 	return map.build({
 		start: [8, 14.5],
 		ambiencePreset: "hearth",
-		ambientLight: "dim",
+		arrivalText:
+			"Calor, cheiro de sopa e vozes que baixam quando a porta se abre.",
+		ambientLight: "bright",
 		locationGroup: CAIS,
 		doors: [
 			{
@@ -262,6 +268,7 @@ function estalagem(): StudioMap {
 				id: "farol-quiteria",
 				name: "Quitéria, a estalajadeira",
 				side: "npc",
+				visible: true,
 				figure: "mystic",
 				hp: 9,
 				point: map.at([8, 5]),
@@ -280,6 +287,7 @@ function estalagem(): StudioMap {
 				id: "farol-brandt",
 				name: "Capitão Osório Brandt",
 				side: "npc",
+				visible: true,
 				figure: "guard",
 				hp: 18,
 				point: map.at([13, 9]),
@@ -387,6 +395,7 @@ function galerias(): StudioMap {
 		bridges: [{ point: map.at([18, 8]), width: 10.4, depth: 1.7, angle: 0 }],
 		rockWalls: true,
 		ambiencePreset: "cave",
+		arrivalText: "A maré respira entre as pedras. A névoa cobre os tornozelos.",
 		ambientLight: "dark",
 		locationGroup: CAIS,
 		doors: [
@@ -562,6 +571,8 @@ function torre(): StudioMap {
 			wetArea: { left: 0, top: 0, right: 32, bottom: 30 },
 		},
 		ambiencePreset: "tension",
+		arrivalText:
+			"O vento assobia nas frestas da torre. Lá no alto, nenhuma luz.",
 		ambientLight: "dim",
 		locationGroup: CAIS,
 		doors: [
@@ -585,6 +596,7 @@ function torre(): StudioMap {
 				id: "farol-abel",
 				name: "Abel Moura, o faroleiro",
 				side: "npc",
+				visible: true,
 				figure: "traveler",
 				hp: 9,
 				point: map.at([12, 21]),

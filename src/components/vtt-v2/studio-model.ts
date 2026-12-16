@@ -107,6 +107,8 @@ export type StudioMap = {
 	height: number;
 	aspectRatio?: number;
 	ambiencePreset?: VTTAmbience;
+	/** Frase que a mesa lê ao chegar. Não pode entregar segredos. */
+	arrivalText?: string;
 	ambientLight?: LightLevel;
 	catalogId?: string;
 	generatedEncounter?: StudioGeneratedEncounter;

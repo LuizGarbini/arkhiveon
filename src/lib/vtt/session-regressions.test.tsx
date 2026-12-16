@@ -52,7 +52,8 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user }) }));
 vi.mock("@/lib/store", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/lib/store")>()),
-	useRPGStore: (selector: (s: unknown) => unknown) => selector({ campaigns }),
+	useRPGStore: (selector: (s: unknown) => unknown) =>
+		selector({ campaigns, characters: [] }),
 }));
 vi.mock("@/components/vtt/vtt-canvas", () => ({
 	VTTCanvas: (props: typeof mock.canvas) => {

@@ -56,6 +56,7 @@ type DraftContent = Pick<
 	| "surfaceEffects"
 	| "ambientLight"
 	| "ambiencePreset"
+	| "arrivalText"
 > & {
 	canvas: HTMLCanvasElement;
 	walls: Omit<StudioDraft["walls"][number], "id" | "sceneId">[];
@@ -72,6 +73,7 @@ async function prepareDraft(
 		lights,
 		ambientLight,
 		ambiencePreset,
+		arrivalText,
 		environment,
 		cryptFloor,
 		furniture,
@@ -97,6 +99,7 @@ async function prepareDraft(
 		grid,
 		ambientLight,
 		ambiencePreset,
+		...(arrivalText && { arrivalText }),
 		environment,
 		cryptFloor,
 		furniture,
@@ -297,6 +300,7 @@ async function prepareMapDraft(
 				lanterns.filter(({ lightLevel }) => lightLevel !== "dark").length,
 			),
 			ambiencePreset: map.ambiencePreset,
+			arrivalText: map.arrivalText,
 			canvas,
 			grid,
 			walls,

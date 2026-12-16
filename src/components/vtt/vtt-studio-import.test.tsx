@@ -452,6 +452,11 @@ it.each([true, false])(
 				ready && (
 					<VTTAdventureReady
 						adventure={ready}
+						onChange={setReady}
+						onOpenGuide={() => {}}
+						onInvite={() => {}}
+						onOpenCharacters={() => {}}
+						onOpenCast={() => {}}
 						onPublish={publish}
 						onClose={() => {
 							close();
@@ -473,9 +478,11 @@ it.each([true, false])(
 		if (!includeGuide) fireEvent.click(checkbox);
 		fireEvent.click(screen.getByRole("button", { name: "Criar cenas" }));
 		expect(
-			await screen.findByRole("heading", { name: "Aventura importada" }),
+			await screen.findByRole("heading", { name: "Pronto para jogar" }),
 		).toBeTruthy();
-		expect(screen.getByText(root.name)).toBeTruthy();
+		expect(
+			screen.getByText(`Conferir quem aparece em ${root.name}`),
+		).toBeTruthy();
 		expect(publish).not.toHaveBeenCalled();
 		expect(link).toHaveBeenCalledWith(root.id, passages);
 		expect(createFolder).toHaveBeenCalledExactlyOnceWith({
@@ -500,7 +507,7 @@ it.each([true, false])(
 				saveGuide.mock.invocationCallOrder[0],
 			);
 			expect(
-				screen.getByText("O roteiro está nas suas Notas do mestre."),
+				screen.getByText("Está nas suas Notas do mestre. Só você lê."),
 			).toBeTruthy();
 			fireEvent.click(
 				screen.getByRole("button", { name: "Publicar para jogadores" }),
@@ -519,10 +526,10 @@ it.each([true, false])(
 		} else {
 			expect(saveGuide).not.toHaveBeenCalled();
 			expect(
-				screen.queryByText("O roteiro está nas suas Notas do mestre."),
+				screen.queryByText("Está nas suas Notas do mestre. Só você lê."),
 			).toBeNull();
 			fireEvent.click(
-				screen.getByRole("button", { name: "Continuar preparando" }),
+				screen.getByRole("button", { name: "Dispensar a lista" }),
 			);
 			expect(close).toHaveBeenCalledOnce();
 			expect(publish).not.toHaveBeenCalled();

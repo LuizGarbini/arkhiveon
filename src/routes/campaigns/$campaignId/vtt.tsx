@@ -1,5 +1,6 @@
 import { type AreaEffect, readAreaFootprint } from "@/lib/vtt/area-impact";
 import { useCampaignTokenSizes } from "@/lib/vtt/campaign-token-sizes";
+import { passagesLinked } from "@/lib/vtt/passage-links";
 import type { WallPoint } from "@/lib/vtt/walls";
 import "@/components/vtt/vtt.css";
 import { createFileRoute, useParams } from "@tanstack/react-router";
@@ -18,6 +19,8 @@ import { Button } from "@/components/ui/button";
 import { showToast } from "@/components/ui/toast";
 import { useVTTSaveRequests } from "@/components/vtt/use-vtt-save-requests";
 import {
+	readImportedAdventure,
+	saveImportedAdventure,
 	VTTAdventureReady,
 	type VTTImportedAdventure,
 } from "@/components/vtt/vtt-adventure-ready";
@@ -25,6 +28,7 @@ import { VTTAiChat } from "@/components/vtt/vtt-ai-chat";
 import { VTTArrivalNotice } from "@/components/vtt/vtt-arrival-notice";
 import { VTTCanvas } from "@/components/vtt/vtt-canvas";
 import { VTTCombatSync } from "@/components/vtt/vtt-combat-panel";
+import { VTTFeedNotice } from "@/components/vtt/vtt-feed-notice";
 import { VTTFeedPanel } from "@/components/vtt/vtt-feed-panel";
 import { VTTFogControls } from "@/components/vtt/vtt-fog-controls";
 import { VTTGMTableBar } from "@/components/vtt/vtt-gm-table-bar";
@@ -45,10 +49,14 @@ import {
 	type TokenRemovalTarget,
 	tokenRemovalTarget,
 } from "@/components/vtt/vtt-remove-token-dialog";
-import { VTTRosterDrawer } from "@/components/vtt/vtt-roster-drawer";
+import {
+	type RosterTab,
+	VTTRosterDrawer,
+} from "@/components/vtt/vtt-roster-drawer";
 import { VTTRulerControls } from "@/components/vtt/vtt-ruler-controls";
 import { VTTSaveRequests } from "@/components/vtt/vtt-save-requests";
 import { VTTScene3D } from "@/components/vtt/vtt-scene-3d";
+import { VTTSceneArrival } from "@/components/vtt/vtt-scene-arrival";
 import { VTTSceneBar } from "@/components/vtt/vtt-scene-bar";
 import { VTTPlanCommandSlot } from "@/components/vtt/vtt-scene-commands";
 import { VTTSheetDrawer } from "@/components/vtt/vtt-sheet-drawer";
@@ -126,6 +134,7 @@ import {
 import { prefersReducedMotion } from "@/lib/vtt/ping-motion";
 import { postgresCatchup } from "@/lib/vtt/postgres-catchup";
 import { createRemoteWalks } from "@/lib/vtt/remote-walks";
+import { openRightPanel } from "@/lib/vtt/right-panel";
 import { useRollStore } from "@/lib/vtt/roll-store";
 import {
 	openPrivateRoom,
@@ -205,6 +214,7 @@ import type {
 	VTTSceneSettingsPatch,
 	VTTToken,
 } from "@/lib/vtt/types";
+import { useLiveCharacterOwners } from "@/lib/vtt/use-live-character-owners";
 import {
 	resizePlanViewport,
 	sceneOverviewViewport,
@@ -310,7 +320,30 @@ function VTTSession({
 				pendingStudioDraft(campaignId)),
 	);
 	const [importedAdventure, setImportedAdventure] =
-		useState<VTTImportedAdventure | null>(null);
+		useState<VTTImportedAdventure | null>(() =>
+			readImportedAdventure(campaignId),
+		);
+	const [restoredAdventureId] = useState(importedAdventure?.sceneId);
+	function keepImportedAdventure(adventure: VTTImportedAdventure | null) {
+		setImportedAdventure(adventure);
+		saveImportedAdventure(campaignId, adventure);
+	}
+	const [rosterTab, setRosterTab] = useState<RosterTab>();
+	function openRosterAt(tab: RosterTab) {
+		const table = useVTTStore.getState();
+		if (
+			importedAdventure &&
+			table.scenes.some(({ id }) => id === importedAdventure.sceneId)
+		)
+			table.setActiveSceneId(importedAdventure.sceneId);
+		setRosterTab(tab);
+		table.setShowRosterDrawer(true);
+	}
+	function openAdventureGuide() {
+		if (!useNotesStore.getState().panelOpen) openRightPanel("notes");
+		if (importedAdventure?.guideId)
+			useNotesStore.getState().openNote(importedAdventure.guideId);
+	}
 	const viewKey = `arkhiveon:vtt:view3d:${user?.id ?? "signed-out"}:${campaignId}`;
 	const [view3D, setView3D] = useState<VTTView3D | null>(() =>
 		user ? readVTTView3D(viewKey) : null,
@@ -516,9 +549,8 @@ function VTTSession({
 	);
 	const [mutationError, setMutationError] = useState<string | null>(null);
 	const [sceneDataError, setSceneDataError] = useState<string | null>(null);
-	const [characterOwners, setCharacterOwners] = useState<VTTCharacterOwner[]>(
-		[],
-	);
+	const [fetchedOwners, setCharacterOwners] = useState<VTTCharacterOwner[]>([]);
+	const characterOwners = useLiveCharacterOwners(fetchedOwners);
 	const [ownershipError, setOwnershipError] = useState<string | null>(null);
 	const [ownershipLoading, setOwnershipLoading] = useState(false);
 	const ownershipRequestRef = useRef(0);
@@ -1696,6 +1728,7 @@ function VTTSession({
 			...(sceneData.ambiencePreset && {
 				ambience_preset: sceneData.ambiencePreset,
 			}),
+			...(sceneData.arrivalText && { arrival_text: sceneData.arrivalText }),
 			grid_type: sceneData.gridType || "square",
 			grid_size: sceneData.gridSize || 70,
 			grid_scale_distance: sceneData.gridScaleDistance || 1.5,
@@ -1711,6 +1744,15 @@ function VTTSession({
 			.insert(insertData)
 			.select()
 			.single();
+		// Banco ainda sem a frase de chegada: a cena nasce igual, só sem ela.
+		if (error?.code === "PGRST204" && insertData.arrival_text) {
+			const { arrival_text: _later, ...withoutPhrase } = insertData;
+			({ data, error } = await client
+				.from("vtt_scenes")
+				.insert(withoutPhrase)
+				.select()
+				.single());
+		}
 		if (isRepeatedCreate(error)) {
 			({ data, error } = await client
 				.from("vtt_scenes")
@@ -1807,7 +1849,7 @@ function VTTSession({
 							{
 								name,
 								figure,
-								isHidden: true,
+								isHidden: !enemy.visible,
 								x: point.x * data.width * data.map_scale,
 								y: point.y * data.height * data.map_scale,
 							},
@@ -1872,6 +1914,7 @@ function VTTSession({
 			throw new Error(
 				"As cenas foram criadas. Tente novamente para gravar as passagens.",
 			);
+		passagesLinked();
 		setActiveSceneId(rootId);
 	}
 
@@ -2255,6 +2298,8 @@ function VTTSession({
 			metadata.ambience_preset = updates.ambiencePreset;
 		if (updates.combatAmbiencePreset !== undefined)
 			metadata.combat_ambience_preset = updates.combatAmbiencePreset;
+		if (updates.arrivalText !== undefined)
+			metadata.arrival_text = updates.arrivalText;
 		if (updates.mapImageUrl !== undefined)
 			metadata.map_image_url = updates.mapImageUrl;
 		if (updates.width !== undefined) metadata.width = updates.width;
@@ -2273,6 +2318,10 @@ function VTTSession({
 			.eq("id", sceneId)
 			.eq("campaign_id", campaignId)
 			.select("id");
+		if (error?.code === "PGRST204")
+			throw new Error(
+				"A frase de chegada depende de uma atualização do banco que ainda não foi feita. Apague a frase para salvar o resto.",
+			);
 		if (error || !data?.length)
 			throw new Error("Não foi possível salvar a cena.");
 		if (!sceneSession.isLive()) return false;
@@ -3061,6 +3110,9 @@ function VTTSession({
 			onFocusPoint={handleFocusPoint}
 			onSetSceneMap={handleSetSceneMap}
 			onRemoveToken={handleDeleteToken}
+			onUpdateToken={isGM ? handleUpdateToken : undefined}
+			key={rosterTab}
+			initialTab={rosterTab}
 		/>
 	);
 	const playerRoster = isGM || previewPlayer ? undefined : renderRoster;
@@ -3087,13 +3139,20 @@ function VTTSession({
 					onCreateFolder={handleCreateFolder}
 					onLinkScenes={linkStudioScenes}
 					onSaveGuide={(guide) => saveImportedNote(campaignId, guide)}
-					onAdventureReady={setImportedAdventure}
+					onAdventureReady={keepImportedAdventure}
 					onClose={closeStudioImport}
 				/>
 			)}
-			{isGM && importedAdventure && (
+			{isGM && !previewPlayer && importedAdventure && (
 				<VTTAdventureReady
 					adventure={importedAdventure}
+					key={importedAdventure.sceneId}
+					startMinimized={importedAdventure.sceneId === restoredAdventureId}
+					onChange={keepImportedAdventure}
+					onOpenGuide={openAdventureGuide}
+					onInvite={() => window.open("/dashboard", "_blank", "noopener")}
+					onOpenCharacters={() => openRosterAt("characters")}
+					onOpenCast={() => openRosterAt("scene")}
 					onPublish={async (sceneId) => {
 						await handleActivateScene(sceneId);
 						const table = useVTTStore.getState();
@@ -3107,7 +3166,7 @@ function VTTSession({
 							);
 						table.setActiveSceneId(sceneId);
 					}}
-					onClose={() => setImportedAdventure(null)}
+					onClose={() => keepImportedAdventure(null)}
 				/>
 			)}
 			{/* Top Header / Scene Tabs & Presence */}
@@ -3192,6 +3251,7 @@ function VTTSession({
 					)}
 					<VTTCombatSync />
 					<VTTFeedPanel previewPlayer={previewPlayer} />
+					{!previewPlayer && <VTTFeedNotice in3D={Boolean(show3D)} />}
 					<VTTLiveDice
 						in3D={Boolean(show3D)}
 						key={`${campaignId}:${currentActiveScene.id}:${isGM && !previewPlayer}`}
@@ -3389,6 +3449,9 @@ function VTTSession({
 
 			{currentActiveScene && !loadError && !previewPlayer && (
 				<VTTArrivalNotice scene={currentActiveScene} />
+			)}
+			{currentActiveScene && !loadError && !waitingForFog && !previewPlayer && (
+				<VTTSceneArrival scene={currentActiveScene} isGM={isGM} />
 			)}
 
 			{!previewPlayer && (

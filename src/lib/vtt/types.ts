@@ -16,6 +16,8 @@ export interface VTTScene {
 	id: string;
 	campaignId: string;
 	name: string;
+	/** Frase curta que todos leem ao chegar à cena. */
+	arrivalText?: string | null;
 	mapImageUrl?: string | null;
 	ambiencePreset?: VTTAmbience | null;
 	combatAmbiencePreset?: VTTAmbience | null;
