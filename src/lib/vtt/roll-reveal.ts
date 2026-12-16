@@ -1,10 +1,16 @@
 import { useSyncExternalStore } from "react";
+import { useRollStore } from "./roll-store";
 
 /**
  * O resultado sobre a peça espera os dados pararem. A linha da salvaguarda e a
  * rolagem chegam por canais diferentes, em qualquer ordem.
  */
 const GRACE_MS = 1200;
+/**
+ * Numa conexão lenta o veredito chega bem antes do dado. Com a bandeja na tela,
+ * ele espera a rolagem até aqui.
+ */
+const ARRIVAL_MS = 8000;
 /** Se a bandeja travar, ou a fila for longa, o número aparece mesmo assim. */
 const LIMIT_MS = 20_000;
 
@@ -63,6 +69,28 @@ export function useAnyRollInAir(
 	);
 }
 
+let trays = 0;
+/** A bandeja está na tela: as rolagens que ainda vão chegar serão animadas. */
+export function openDiceTray() {
+	trays++;
+	return () => {
+		trays--;
+	};
+}
+
+/** O dado ainda não chegou, mas a bandeja o espera. */
+function onTheWay(rollId: string) {
+	const { status, entries, results } = useRollStore.getState();
+	return (
+		trays > 0 &&
+		status === "ready" &&
+		!(
+			results[rollId]?.details.rolls.length &&
+			entries.some(({ id }) => id === rollId)
+		)
+	);
+}
+
 /** A bandeja vai animar esta rolagem. */
 export function expectRoll(rollId: string) {
 	if (settled.has(rollId)) return;
@@ -106,10 +134,14 @@ export function afterRoll(
 		return;
 	}
 	const id = rollId;
-	let timer = setTimeout(() => {
-		if (!rolling.has(rollId)) finish();
-		else timer = setTimeout(finish, LIMIT_MS);
-	}, GRACE_MS);
+	const since = Date.now();
+	let timer = setTimeout(check, GRACE_MS);
+	function check() {
+		if (rolling.has(id)) timer = setTimeout(finish, LIMIT_MS);
+		else if (onTheWay(id) && Date.now() - since < ARRIVAL_MS)
+			timer = setTimeout(check, 200);
+		else finish();
+	}
 	const reveals = [reveal];
 	function finish() {
 		clearTimeout(timer);
@@ -120,6 +152,9 @@ export function afterRoll(
 	waiting.set(rollId, { reveals, finish });
 	notify();
 }
+
+/** O veredito desta rolagem já chegou: nenhuma tela o mostra antes do dado. */
+export const holdRoll = (rollId: string) => afterRoll(rollId, () => {});
 
 /** Resolve quando os dados pararem: quem rolou segue "Rolando…" até lá. */
 export const rollStopped = (rollId: string | null | undefined) =>

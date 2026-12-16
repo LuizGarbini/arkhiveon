@@ -27,7 +27,12 @@ import {
 } from "@/lib/vtt/live-table-dice";
 import { announceOutcome } from "@/lib/vtt/outcome-announcer";
 import { clearNextStep, useRollNextStep } from "@/lib/vtt/roll-next-step";
-import { expectRoll, settleAllRolls, settleRoll } from "@/lib/vtt/roll-reveal";
+import {
+	expectRoll,
+	openDiceTray,
+	settleAllRolls,
+	settleRoll,
+} from "@/lib/vtt/roll-reveal";
 import { useRollStore } from "@/lib/vtt/roll-store";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { outcomeMarks } from "./outcome-marks";
@@ -130,6 +135,7 @@ export function VTTLiveDice({
 	useEffect(() => {
 		const observe = watchLiveTableDice({ campaignId, sceneId, isGM, viewerId });
 		observe(useRollStore.getState(), Date.now());
+		const closeTray = openDiceTray();
 		const updateVisibility = () => {
 			const hidden = document.hidden;
 			const now = Date.now();
@@ -178,6 +184,7 @@ export function VTTLiveDice({
 		});
 		return () => {
 			unsubscribe();
+			closeTray();
 			settleAllRolls();
 			document.removeEventListener("visibilitychange", updateVisibility);
 		};

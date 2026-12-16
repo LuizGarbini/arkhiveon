@@ -1,7 +1,14 @@
 // @vitest-environment jsdom
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { afterRoll, expectRoll, settleRoll, useRollInAir } from "./roll-reveal";
+import {
+	afterRoll,
+	expectRoll,
+	openDiceTray,
+	settleRoll,
+	useRollInAir,
+} from "./roll-reveal";
+import { useRollStore } from "./roll-store";
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
@@ -50,4 +57,26 @@ it("sem animação, o número não fica preso", () => {
 	act(() => vi.advanceTimersByTime(1200));
 	expect(reveal).toHaveBeenCalledOnce();
 	expect(result.current).toBe(false);
+});
+
+it("com a bandeja na tela, o resultado espera um dado que demora a chegar", () => {
+	useRollStore.setState({ status: "ready", entries: [], results: {} });
+	const close = openDiceTray();
+	const reveal = vi.fn();
+	const { result } = renderHook(() => useRollInAir("lento"));
+	act(() => afterRoll("lento", reveal));
+	act(() => vi.advanceTimersByTime(3000));
+	expect(reveal).not.toHaveBeenCalled();
+	act(() => expectRoll("lento"));
+	act(() => vi.advanceTimersByTime(6000));
+	expect(result.current).toBe(true);
+	act(() => settleRoll("lento"));
+	expect(reveal).toHaveBeenCalledOnce();
+
+	// O dado que nunca chega não prende o resultado.
+	const lost = vi.fn();
+	act(() => afterRoll("perdido", lost));
+	act(() => vi.advanceTimersByTime(8200));
+	expect(lost).toHaveBeenCalledOnce();
+	close();
 });
