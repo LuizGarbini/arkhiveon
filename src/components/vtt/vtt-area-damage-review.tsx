@@ -12,12 +12,13 @@ import {
 	suggestAreaEffect,
 } from "@/lib/vtt/area-impact";
 import { rollOnTable } from "@/lib/vtt/feed-sync";
-import { useRollStore } from "@/lib/vtt/roll-store";
+import { rollStopped } from "@/lib/vtt/roll-reveal";
 import {
-	selectFollowByName,
-	selectSpellRoll,
+	claimSpellRoll,
+	selectFollowOfBatch,
 	spellRollLabel,
 	useSpellFollow,
+	useSpellRoll,
 } from "@/lib/vtt/spell-follow";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { AreaEffectPicker } from "./area-effect-picker";
@@ -37,14 +38,13 @@ export function VTTAreaDamageReview({
 	onRefresh: () => Promise<void>;
 	onImpact?: ImpactHandler;
 }) {
-	const follow = useSpellFollow(
-		selectFollowByName(batch[0].scene_id, batch[0].label),
-	);
+	const follow = useSpellFollow(selectFollowOfBatch(batch[0]));
 	const planned = follow?.plan.damage;
 	const rollLabel = spellRollLabel(batch[0].label, "Dano");
-	const rolled = useRollStore(selectSpellRoll(rollLabel, follow?.castAt));
+	const { total: rolled, rolling: inAir } = useSpellRoll(follow, rollLabel);
 	const campaignId = useRPGStore((state) => state.activeCampaignId);
-	const [rolling, setRolling] = useState(false);
+	const [sending, setRolling] = useState(false);
+	const rolling = sending || inAir;
 	const [typed, setDraft] = useState<string | null>(null);
 	// A rolagem do dano já na mesa preenche o total; digitar por cima vale mais.
 	const draft = typed ?? (rolled === undefined ? "" : String(rolled));
@@ -135,6 +135,10 @@ export function VTTAreaDamageReview({
 			characterId: null,
 			label: rollLabel,
 		}).catch(() => ({ ok: false as const, message: "" }));
+		if (result.ok) {
+			if (follow) claimSpellRoll(follow.id, result.rollId);
+			await rollStopped(result.rollId);
+		}
 		setRolling(false);
 		if (result.ok) setDraft(String(result.total));
 		else setError(result.message || "Não foi possível rolar o dano.");
