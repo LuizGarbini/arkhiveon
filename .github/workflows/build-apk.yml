@@ -1,137 +1,176 @@
 name: Build Android APK (Arkhiveon)
 
+# Gera o app React Native (apps/mobile). Na main, publica em `apk-latest`, o canal
+# que os aparelhos instalados consultam. Mudança só no site não gera APK novo.
 on:
   push:
-    branches: [ main, garbini/* ]
+    branches: [main]
+    paths:
+      - "apps/mobile/**"
+      - "src/core/**"
+      - ".github/workflows/build-apk.yml"
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: build-apk-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
+
+env:
+  BUILD_TOOLS: 36.0.0
 
 jobs:
-  build-apk:
+  build:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: apps/mobile
     env:
-      # versionCode sempre crescente (o updater do app compara isso)
-      ARKHIVEON_VERSION_CODE: ${{ github.run_number }}
+      ARKHIVEON_ANDROID_APK: "1"
+      # Sempre crescente: o atualizador do app compara este número.
+      ARKHIVEON_ANDROID_VERSION_CODE: ${{ github.run_number }}
+      EXPO_PUBLIC_ARKHIVEON_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+      EXPO_PUBLIC_ARKHIVEON_SUPABASE_KEY: ${{ secrets.VITE_SUPABASE_KEY }}
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v3
-        with:
-          version: 10
-
-      - name: Install dependencies
-        run: pnpm install --no-frozen-lockfile
-
-      - name: Check Supabase env (set/missing, no values)
+      - name: Conferir os segredos (só se existem, sem mostrar valores)
+        working-directory: .
         env:
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_KEY: ${{ secrets.VITE_SUPABASE_KEY }}
+          ARKHIVEON_KEYSTORE_B64: ${{ secrets.ARKHIVEON_KEYSTORE_B64 }}
+          ARKHIVEON_KEYSTORE_PASSWORD: ${{ secrets.ARKHIVEON_KEYSTORE_PASSWORD }}
+          ARKHIVEON_KEY_ALIAS: ${{ secrets.ARKHIVEON_KEY_ALIAS }}
+          ARKHIVEON_KEY_PASSWORD: ${{ secrets.ARKHIVEON_KEY_PASSWORD }}
         run: |
           missing=0
-          for name in VITE_SUPABASE_URL VITE_SUPABASE_KEY; do
-            if [ -n "${!name}" ]; then
-              echo "$name: set"
-            else
-              echo "::error::$name: missing (crie em Settings > Secrets and variables > Actions)"
+          for name in EXPO_PUBLIC_ARKHIVEON_SUPABASE_URL EXPO_PUBLIC_ARKHIVEON_SUPABASE_KEY \
+            ARKHIVEON_KEYSTORE_B64 ARKHIVEON_KEYSTORE_PASSWORD ARKHIVEON_KEY_ALIAS ARKHIVEON_KEY_PASSWORD; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::$name está vazio (Settings > Secrets and variables > Actions)"
               missing=1
             fi
           done
           exit $missing
 
-      - name: Build Web Application
-        env:
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_KEY: ${{ secrets.VITE_SUPABASE_KEY }}
-        run: pnpm run build
-
-      - name: Sync Capacitor Android
-        run: pnpm exec cap sync android
-
-      - name: Setup Java JDK 21
-        uses: actions/setup-java@v4
+      - uses: pnpm/action-setup@v6
         with:
-          distribution: 'zulu'
-          java-version: '21'
-
-      - name: Cache Gradle
-        uses: actions/cache@v4
+          version: 10
+      - uses: actions/setup-node@v7
         with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-            android/.gradle
-          key: ${{ runner.os }}-gradle-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties', 'android/build.gradle', 'android/app/build.gradle', 'android/settings.gradle', 'android/variables.gradle', 'android/gradle.properties') }}
-          restore-keys: |
-            ${{ runner.os }}-gradle-
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/mobile/pnpm-lock.yaml
+      - uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version: 17
+          cache: gradle
+          cache-dependency-path: apps/mobile/pnpm-lock.yaml
 
-      - name: Restore signing keystore (assinatura fixa p/ atualizar por cima)
-        env:
-          KS_B64: ${{ secrets.ARKHIVEON_KEYSTORE_B64 }}
-        run: |
-          if [ -n "$KS_B64" ]; then
-            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/arkhiveon.keystore"
-            echo "ARKHIVEON_KEYSTORE_PATH=$RUNNER_TEMP/arkhiveon.keystore" >> "$GITHUB_ENV"
-            echo "keystore: set"
-          else
-            echo "::warning::ARKHIVEON_KEYSTORE_B64 missing — APK assinado com debug key aleatória (não atualiza por cima)"
-          fi
+      - name: Instalar dependências
+        run: pnpm install --frozen-lockfile
 
-      - name: Build Android APK with Gradle
-        env:
-          ARKHIVEON_KEYSTORE_PASSWORD: ${{ secrets.ARKHIVEON_KEYSTORE_PASSWORD }}
-          ARKHIVEON_KEY_ALIAS: ${{ secrets.ARKHIVEON_KEY_ALIAS }}
-          ARKHIVEON_KEY_PASSWORD: ${{ secrets.ARKHIVEON_KEY_PASSWORD }}
+      - name: Tipos
+        run: pnpm run typecheck
+
+      - name: Gerar o projeto Android
+        run: pnpm exec expo prebuild --platform android --no-install
+
+      - name: Compilar
         run: |
           cd android
-          chmod +x gradlew
-          ./gradlew assembleDebug
+          # Só processadores de celular: emuladores x86 não precisam deste APK.
+          ./gradlew :app:assembleRelease --no-daemon \
+            -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
 
-      - name: Upload APK Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: Arkhiveon-Debug-APK
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-
-      - name: Publish release apk-latest (só main + keystore fixa)
-        if: github.ref == 'refs/heads/main' && env.ARKHIVEON_KEYSTORE_PATH != ''
+      - name: Assinar e gerar o manifesto de atualização
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KEYSTORE_BASE64: ${{ secrets.ARKHIVEON_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ARKHIVEON_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ARKHIVEON_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ARKHIVEON_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          mkdir -p out
-          cp android/app/build/outputs/apk/debug/app-debug.apk out/Arkhiveon.apk
-          SHA=$(sha256sum out/Arkhiveon.apk | cut -d' ' -f1)
-          REPO="${{ github.repository }}"
-          cat > out/latest.json <<JSON
-          {
-            "versionCode": ${ARKHIVEON_VERSION_CODE},
-            "versionName": "1.0.${ARKHIVEON_VERSION_CODE}",
-            "apkUrl": "https://github.com/${REPO}/releases/download/apk-latest/Arkhiveon.apk",
-            "sha256": "${SHA}",
-            "releasedAt": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
-            "commit": "${GITHUB_SHA}"
+          umask 077
+          keystore=$(mktemp)
+          trap 'rm -f "$keystore"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;$BUILD_TOOLS" > /dev/null
+          tools="$ANDROID_HOME/build-tools/$BUILD_TOOLS"
+          mkdir -p apk-dist
+          "$tools/apksigner" sign --ks "$keystore" --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD \
+            --out apk-dist/Arkhiveon.apk android/app/build/outputs/apk/release/app-release.apk
+          "$tools/apksigner" verify --print-certs apk-dist/Arkhiveon.apk
+          version_name="1.0.$ARKHIVEON_ANDROID_VERSION_CODE"
+          "$tools/aapt" dump badging apk-dist/Arkhiveon.apk > "$RUNNER_TEMP/apk-info"
+          grep -F "package: name='com.arkhiveon.app' versionCode='$ARKHIVEON_ANDROID_VERSION_CODE' versionName='$version_name'" \
+            "$RUNNER_TEMP/apk-info"
+          jq -n --argjson versionCode "$ARKHIVEON_ANDROID_VERSION_CODE" --arg versionName "$version_name" \
+            --arg apkUrl "https://github.com/$GITHUB_REPOSITORY/releases/download/apk-latest/Arkhiveon.apk" \
+            --arg sha256 "$(sha256sum apk-dist/Arkhiveon.apk | cut -d' ' -f1)" \
+            --arg releasedAt "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg commit "$GITHUB_SHA" \
+            '{versionCode: $versionCode, versionName: $versionName, apkUrl: $apkUrl, sha256: $sha256, releasedAt: $releasedAt, commit: $commit}' \
+            > apk-dist/latest.json
+          ls -lh apk-dist
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Arkhiveon-APK
+          path: apps/mobile/apk-dist/
+          if-no-files-found: error
+          # Guardar por pouco tempo: a cota de armazenamento já derrubou este build.
+          retention-days: 3
+
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/setup-java@v6
+        with:
+          distribution: zulu
+          java-version: 17
+      - uses: actions/download-artifact@v8
+        with:
+          name: Arkhiveon-APK
+          path: apk-dist
+      - name: Conferir a assinatura e publicar
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;$BUILD_TOOLS" > /dev/null
+          tool="$ANDROID_HOME/build-tools/$BUILD_TOOLS/apksigner"
+          signer() {
+            "$tool" verify --print-certs "$1" | grep -F 'certificate SHA-256 digest:' | sort
           }
-          JSON
-          cat out/latest.json
-          if ! gh release view apk-latest >/dev/null 2>&1; then
+          if gh release view apk-latest >/dev/null 2>&1; then
+            gh release download apk-latest -p latest.json -p Arkhiveon.apk -D published
+            version=$(jq -er .versionCode apk-dist/latest.json)
+            installed=$(jq -er .versionCode published/latest.json)
+            if (( version <= installed )); then
+              echo "::error::A versão $version não é maior que a publicada ($installed)."
+              exit 1
+            fi
+            # Assinatura diferente impediria os aparelhos de atualizar por cima.
+            if [[ -z "$(signer apk-dist/Arkhiveon.apk)" || "$(signer apk-dist/Arkhiveon.apk)" != "$(signer published/Arkhiveon.apk)" ]]; then
+              echo "::error::O APK novo não tem a mesma assinatura do publicado."
+              exit 1
+            fi
+          else
             gh release create apk-latest --title "Arkhiveon Android (último build)" \
-              --notes "Atualizado automaticamente pelo workflow build-apk." --target "$GITHUB_SHA" --latest
+              --notes "Atualizado pelo workflow build-apk." --target "$GITHUB_SHA" --latest
           fi
-          git tag -f apk-latest "$GITHUB_SHA" && git push -f origin refs/tags/apk-latest
-          # APK primeiro, JSON por último: o app só vê a versão nova quando o APK já está lá
-          gh release upload apk-latest out/Arkhiveon.apk --clobber
-          gh release upload apk-latest out/latest.json --clobber
-          gh release edit apk-latest --notes "versionCode ${ARKHIVEON_VERSION_CODE} · ${GITHUB_SHA::7}"
+          # O APK vai antes: o app só vê a versão nova quando ela já pode ser baixada.
+          gh release upload apk-latest apk-dist/Arkhiveon.apk --clobber
+          gh release upload apk-latest apk-dist/latest.json --clobber
+          gh release edit apk-latest \
+            --notes "versionCode $(jq -r .versionCode apk-dist/latest.json) · ${GITHUB_SHA::7}"

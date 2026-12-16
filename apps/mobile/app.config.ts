@@ -20,9 +20,23 @@ const config: ExpoConfig = {
 	slug: "arkhiveon-mobile",
 	version: distributeApk ? `1.0.${androidVersionCode}` : "1.0.0",
 	userInterfaceStyle: "dark",
+	backgroundColor: "#0b0a0f",
 	icon: "./assets/app-icon.png",
-	scheme: "arkhiveon-preview",
-	plugins: [["expo-build-properties", { ios: { enableSceneSupport: true } }]],
+	// Volta do login com Google; o endereço já é aceito pelo Supabase.
+	scheme: distributeApk ? "com.arkhiveon.app" : "arkhiveon-preview",
+	plugins: [
+		["expo-build-properties", { ios: { enableSceneSupport: true } }],
+		"expo-font",
+		"expo-image",
+		[
+			"expo-splash-screen",
+			{
+				image: "./assets/app-icon.png",
+				imageWidth: 120,
+				backgroundColor: "#0b0a0f",
+			},
+		],
+	],
 	ios: {
 		bundleIdentifier: "com.arkhiveon.app.expopreview",
 		supportsTablet: true,

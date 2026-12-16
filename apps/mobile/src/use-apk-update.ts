@@ -7,7 +7,7 @@ import {
 	type ApkManifest,
 	parseApkManifest,
 	shouldOfferUpdate,
-} from "../../src/lib/apk-release";
+} from "@/lib/apk-release";
 
 type InstallResult =
 	| "opened"
@@ -46,7 +46,7 @@ const installer =
 		: null;
 
 const apkRelease =
-	"https://github.com/LuizGarbini/arkhiveon/releases/download/apk-expo/";
+	"https://github.com/LuizGarbini/arkhiveon/releases/download/apk-latest/";
 const testUrl = __DEV__
 	? process.env.EXPO_PUBLIC_ARKHIVEON_APK_TEST_URL
 	: undefined;

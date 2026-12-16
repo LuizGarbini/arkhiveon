@@ -13,6 +13,7 @@ import {
 	nextSkillProficiencyLevel,
 	type SkillProficiencyLevel,
 } from "@/core/rules";
+import { DND5E_SKILLS } from "@/core/rules/dnd5e-skills";
 import type { Character, WeaponAbility } from "@/lib/store";
 import type { SystemConfig } from "@/lib/systems";
 import { cn } from "@/lib/utils";
@@ -30,140 +31,7 @@ export type AbilityKey =
 	| "wisdom"
 	| "charisma";
 
-export const DND5E_SKILLS: Array<{
-	id: string;
-	name: string;
-	attributeKey: AbilityKey;
-	attributeName: string;
-	attributeShort: string;
-}> = [
-	{
-		id: "acrobatics",
-		name: "Acrobacia",
-		attributeKey: "dexterity",
-		attributeName: "Destreza",
-		attributeShort: "DES",
-	},
-	{
-		id: "animalHandling",
-		name: "Adestrar Animais",
-		attributeKey: "wisdom",
-		attributeName: "Sabedoria",
-		attributeShort: "SAB",
-	},
-	{
-		id: "arcana",
-		name: "Arcanismo",
-		attributeKey: "intelligence",
-		attributeName: "Inteligência",
-		attributeShort: "INT",
-	},
-	{
-		id: "athletics",
-		name: "Atletismo",
-		attributeKey: "strength",
-		attributeName: "Força",
-		attributeShort: "FOR",
-	},
-	{
-		id: "performance",
-		name: "Atuação",
-		attributeKey: "charisma",
-		attributeName: "Carisma",
-		attributeShort: "CAR",
-	},
-	{
-		id: "deception",
-		name: "Enganação",
-		attributeKey: "charisma",
-		attributeName: "Carisma",
-		attributeShort: "CAR",
-	},
-	{
-		id: "stealth",
-		name: "Furtividade",
-		attributeKey: "dexterity",
-		attributeName: "Destreza",
-		attributeShort: "DES",
-	},
-	{
-		id: "history",
-		name: "História",
-		attributeKey: "intelligence",
-		attributeName: "Inteligência",
-		attributeShort: "INT",
-	},
-	{
-		id: "intimidation",
-		name: "Intimidação",
-		attributeKey: "charisma",
-		attributeName: "Carisma",
-		attributeShort: "CAR",
-	},
-	{
-		id: "insight",
-		name: "Intuição",
-		attributeKey: "wisdom",
-		attributeName: "Sabedoria",
-		attributeShort: "SAB",
-	},
-	{
-		id: "investigation",
-		name: "Investigação",
-		attributeKey: "intelligence",
-		attributeName: "Inteligência",
-		attributeShort: "INT",
-	},
-	{
-		id: "medicine",
-		name: "Medicina",
-		attributeKey: "wisdom",
-		attributeName: "Sabedoria",
-		attributeShort: "SAB",
-	},
-	{
-		id: "nature",
-		name: "Natureza",
-		attributeKey: "intelligence",
-		attributeName: "Inteligência",
-		attributeShort: "INT",
-	},
-	{
-		id: "perception",
-		name: "Percepção",
-		attributeKey: "wisdom",
-		attributeName: "Sabedoria",
-		attributeShort: "SAB",
-	},
-	{
-		id: "persuasion",
-		name: "Persuasão",
-		attributeKey: "charisma",
-		attributeName: "Carisma",
-		attributeShort: "CAR",
-	},
-	{
-		id: "sleightOfHand",
-		name: "Prestidigitação",
-		attributeKey: "dexterity",
-		attributeName: "Destreza",
-		attributeShort: "DES",
-	},
-	{
-		id: "religion",
-		name: "Religião",
-		attributeKey: "intelligence",
-		attributeName: "Inteligência",
-		attributeShort: "INT",
-	},
-	{
-		id: "survival",
-		name: "Sobrevivência",
-		attributeKey: "wisdom",
-		attributeName: "Sabedoria",
-		attributeShort: "SAB",
-	},
-];
+export { DND5E_SKILLS };
 
 export const SAVING_THROWS_LIST: Array<{
 	key: AbilityKey;

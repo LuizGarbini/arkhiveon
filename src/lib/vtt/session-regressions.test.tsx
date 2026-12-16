@@ -15,6 +15,7 @@ import {
 	type PastedToken,
 	planTokenPaste,
 } from "./token-clipboard";
+import { TOKEN_WRITE_MIN_INTERVAL_MS } from "./token-write-queue";
 import type { VTTScene, VTTToken } from "./types";
 import { useVTTStore } from "./vtt-store";
 
@@ -265,7 +266,14 @@ beforeEach(() => {
 	mock.canvas = null;
 	useVTTStore.setState(initial, true);
 });
-afterEach(cleanup);
+afterEach(async () => {
+	cleanup();
+	// A fila de movimentos pode gravar logo depois de a mesa fechar. Sem esperar,
+	// essa gravação cai no teste seguinte, que fica preso.
+	await new Promise((resolve) =>
+		setTimeout(resolve, TOKEN_WRITE_MIN_INTERVAL_MS + 10),
+	);
+});
 async function open() {
 	const view = render(<Page />);
 	await waitFor(() => expect(mock.canvas?.characterOwners.length).toBe(1));
