@@ -329,21 +329,31 @@ begin
 			and not exists (select 1 from public.world_news t where t.world_id = w.id);
 	end if;
 
-	-- Uma imagem copiada para outro lugar continua no ar.
+	-- Uma imagem copiada para outro lugar continua no ar. Vale a linha inteira:
+	-- além dos campos de imagem, um endereço pode estar colado em qualquer texto.
 	with used as materialized (
 		select distinct m[1] as file
 		from (
-			select t.url as content from public.image_assets t
-			union all select t.data::text from public.characters t
-			union all select t.data::text from public.npcs t
-			union all select t.data::text from public.items t
-			union all select t.data::text from public.locations t
-			union all select t.data::text from public.lores t
-			union all select t.data::text from public.sessions t
-			union all select t.image_url from public.factions t
-			union all select t.map_image_url from public.vtt_scenes t
-			union all select t.avatar_url from public.vtt_tokens t
-			union all select t.data::text from public.vtt_token_sheets t
+			select t::text as content from public.image_assets t
+			union all select t::text from public.characters t
+			union all select t::text from public.npcs t
+			union all select t::text from public.items t
+			union all select t::text from public.locations t
+			union all select t::text from public.lores t
+			union all select t::text from public.sessions t
+			union all select t::text from public.factions t
+			union all select t::text from public.world_news t
+			union all select t::text from public.news_comments t
+			union all select t::text from public.custom_templates t
+			union all select t::text from public.vtt_notes t
+			union all select t::text from public.vtt_scenes t
+			union all select t::text from public.vtt_scene_discoveries t
+			union all select t::text from public.vtt_tokens t
+			union all select t::text from public.vtt_token_sheets t
+			union all select t::text from public.campaign_library_form_values t
+			union all select t::text from public.campaigns t
+			union all select t.message from public.vtt_rolls t where t.message like '%http%'
+			union all select t.extras::text from public.campaign_imports t where t.id <> p_id
 		) kept,
 		regexp_matches(kept.content, '([0-9]{10,16}-[0-9a-f-]{36}\.[a-z]{3,4})', 'g') m
 	)

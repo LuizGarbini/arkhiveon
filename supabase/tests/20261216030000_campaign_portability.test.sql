@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 grant usage on schema extensions to authenticated, anon;
-select plan(38);
+select plan(39);
 
 insert into auth.users (id, email) values
 	('20000000-0000-0000-0000-000000000001', 'mestre-importa@example.invalid'),
@@ -96,7 +96,32 @@ select throws_ok($$select campaign_import_start(
 set local request.jwt.claim.sub = '20000000-0000-0000-0000-000000000001';
 select is(campaign_import_write('20000000-0000-0000-0000-0000000000b0', 'npcs',
 	'[{"id":"20000000-0000-0000-0000-0000000000b3","world_id":"20000000-0000-0000-0000-000000000010","campaign_id":"20000000-0000-0000-0000-0000000000b1","name":"Cópia","data":{}}]'), 1, 'NPC no mundo antigo');
+-- Imagens desta importação reaproveitadas fora dela, uma em cada lugar
+reset role;
+create function pg_temp.img(n int) returns text language sql as
+	$$select format('https://img.test/u/1700000000000-%s-1111-4111-8111-111111111111.webp', repeat(n::text, 8))$$;
+update campaign_imports
+set assets = (select jsonb_object_agg(repeat(n::text, 64), pg_temp.img(n)) from generate_series(1, 7) n)
+where id = '20000000-0000-0000-0000-0000000000b0';
+insert into world_news (world_id, author_id, title, body) values
+	('20000000-0000-0000-0000-000000000010', '20000000-0000-0000-0000-000000000001', 'Aviso', 'Veja ' || pg_temp.img(2));
+insert into custom_templates (id, user_id, created_by, campaign_id, name, data) values
+	('20000000-0000-0000-0000-000000000014', '20000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000011',
+		'Ficha', jsonb_build_object('imageUrl', pg_temp.img(3)));
+insert into vtt_notes (campaign_id, author_id, title, body) values
+	('20000000-0000-0000-0000-000000000011', '20000000-0000-0000-0000-000000000001', 'Nota', pg_temp.img(4));
+insert into vtt_scenes (id, campaign_id, name) values
+	('20000000-0000-0000-0000-000000000013', '20000000-0000-0000-0000-000000000011', 'Cais');
+insert into vtt_scene_discoveries (scene_id, kind, x_ratio, y_ratio, label, skill, difficulty, title, body) values
+	('20000000-0000-0000-0000-000000000013', 'letter', 0.5, 0.5, 'Carta', 'Percepção', 10, 'Carta', pg_temp.img(5));
+update campaign_imports set extras = jsonb_build_object('quests', jsonb_build_array(jsonb_build_object('imageUrl', pg_temp.img(6))))
+where id = '20000000-0000-0000-0000-0000000000a0';
+update factions set description = pg_temp.img(7) where id = '20000000-0000-0000-0000-0000000000a3';
+set local role authenticated;
 select is((campaign_import_undo('20000000-0000-0000-0000-0000000000b0')).status, 'undone', 'desfaz pela metade');
+select is(
+	(select array_agg(left(k, 1) order by k) from campaign_imports i, jsonb_object_keys(i.assets) k where i.id = '20000000-0000-0000-0000-0000000000b0'),
+	array['1'], 'só libera a imagem que ninguém reaproveitou: mural, modelo, nota, descoberta, missão importada e texto seguram a delas');
 select results_eq($$select name from npcs order by name$$, array['Faroleira', 'Guardiã antiga'], 'sobra só o que não era dela');
 select results_eq($$select name from campaigns order by name$$, array['Maré', 'Mesa antiga'], 'as outras campanhas ficam');
 select throws_ok($$select campaign_import_write('20000000-0000-0000-0000-0000000000b0', 'npcs',
