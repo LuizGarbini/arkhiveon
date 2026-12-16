@@ -1352,7 +1352,8 @@ export const createCampaignSlice: StateCreator<
 			members: (membersData ?? []).map((m) => ({
 				id: m.membership_id,
 				userId: m.user_id,
-				email: m.email,
+				// O e-mail só vem para o mestre e para a própria pessoa.
+				email: m.email ?? m.display_name ?? "Participante",
 				role: m.role as MembershipRole,
 			})),
 			invites: (invitesData ?? []).map((i) => ({

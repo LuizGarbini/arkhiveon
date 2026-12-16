@@ -305,7 +305,9 @@ do $$ begin
 end $$;
 
 do $$ begin
- if not exists(select 1 from _accepted_recipient a join public.invites i on i.id='30000000-0000-0000-0000-000000000001' where a.role='viewer' and a.user_id='00000000-0000-0000-0000-0000000000c1' and i.status='accepted') then raise exception 'ERRTESTASSERT: recipient C not viewer/accepted'; end if;
+ if not exists(select 1 from _accepted_recipient a where a.role='viewer' and a.user_id='00000000-0000-0000-0000-0000000000c1') then raise exception 'ERRTESTASSERT: recipient C not viewer'; end if;
+ -- Desde 20261217010000, sair da campanha apaga o convite usado.
+ if exists(select 1 from public.invites where id='30000000-0000-0000-0000-000000000001') then raise exception 'ERRTESTASSERT: invite of C survived self-leave'; end if;
  if (select role from public.memberships where campaign_id='20000000-0000-0000-0000-0000000000a1' and user_id='00000000-0000-0000-0000-0000000000a1')<>'editor' then raise exception 'ERRTESTASSERT: prior owner acceptance demoted'; end if;
  if (select role from public.memberships where campaign_id='20000000-0000-0000-0000-0000000000b1' and user_id='00000000-0000-0000-0000-0000000000b1')<>'owner'
   or (select owner_id from public.campaigns where id='20000000-0000-0000-0000-0000000000b1')<>'00000000-0000-0000-0000-0000000000b1'
