@@ -3,12 +3,7 @@ import { useRef, useState } from "react";
 import { SAVING_THROWS_LIST } from "@/components/character-sheet/fields/skills-fields";
 import { Button } from "@/components/ui/button";
 import { useRPGStore } from "@/lib/store";
-import {
-	getTokenVitals,
-	selectLinkedSheetHpStamp,
-} from "@/lib/vtt/character-hp";
 import { rollOnTable } from "@/lib/vtt/feed-sync";
-import { planHpDelta } from "@/lib/vtt/hp-delta";
 import { requestVttSaves } from "@/lib/vtt/request-saves";
 import { useRollStore } from "@/lib/vtt/roll-store";
 import {
@@ -24,7 +19,7 @@ import { planHasNext } from "@/lib/vtt/spell-plan";
 import { listedSpellTemplates } from "@/lib/vtt/template-math";
 import type { VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
-import { saveVTTTokenTempHp } from "./save-vtt-token-temp-hp";
+import { applySpellAmount } from "./apply-spell-amount";
 import { useTemplateTargets } from "./use-template-targets";
 
 type WriteToken = (id: string, patch: Partial<VTTToken>) => Promise<boolean>;
@@ -81,7 +76,7 @@ function FollowCard({
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const batchId = useRef(crypto.randomUUID());
-	const applied = useRef(new Set<string>());
+	const left = useRef(new Map<string, number>());
 
 	const template = plan.area
 		? templateOfSpell(
@@ -150,40 +145,13 @@ function FollowCard({
 	const apply = () =>
 		run(async () => {
 			if (total === undefined) return null;
-			for (const token of targets) {
-				// Repetir depois de uma falha não aplica de novo em quem já recebeu.
-				if (applied.current.has(token.id)) continue;
-				const linked = token.hasIndependentSheet
-					? undefined
-					: (token.characterId ?? undefined);
-				const stamp = linked
-					? selectLinkedSheetHpStamp(
-							useRPGStore.getState().characters ?? [],
-							linked,
-						)
-					: "";
-				const vitals = getTokenVitals(token, stamp);
-				if (!vitals) continue;
-				const next = planHpDelta(plan.heal ? total : -total, {
-					current: vitals.current,
-					max: vitals.max,
-					temp: vitals.temporary,
-					canTemp: true,
-				});
-				if (next.temp !== undefined)
-					await saveVTTTokenTempHp(
-						token.id,
-						vitals.fromSheet ? linked : undefined,
-						next.temp,
-						onUpdateToken,
-					);
-				if (
-					next.current !== undefined &&
-					!(await onUpdateToken(token.id, { hpCurrent: next.current }))
-				)
-					return `Não foi possível salvar os PV de ${token.name}.`;
-				applied.current.add(token.id);
-			}
+			const failure = await applySpellAmount({
+				delta: plan.heal ? total : -total,
+				targets,
+				left: left.current,
+				write: onUpdateToken,
+			});
+			if (failure) return failure;
 			finishFollow(cast.id);
 			return null;
 		});
