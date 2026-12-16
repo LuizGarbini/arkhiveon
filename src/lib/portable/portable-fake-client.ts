@@ -42,6 +42,12 @@ export function fakeBackend(
 		let descending = false;
 		let remove = false;
 		const run = () => {
+			// Sem linhas nos dados do teste, o servidor é anterior a estas tabelas.
+			if (
+				(name === "campaign_quests" || name === "campaign_loot") &&
+				!tables.has(name)
+			)
+				return { data: null, error: missing, count: null };
 			if (name === "campaign_imports" && !migrated)
 				return { data: null, error: missing, count: null };
 			const found = table(name).filter((row) => filters.every((f) => f(row)));

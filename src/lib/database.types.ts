@@ -1023,6 +1023,76 @@ export type Database = {
 					},
 				];
 			};
+			campaign_loot: {
+				Row: {
+					campaign_id: string;
+					created_at: string;
+					created_by: string | null;
+					data: Json;
+					id: string;
+					updated_at: string;
+				};
+				Insert: {
+					campaign_id: string;
+					created_at?: string;
+					created_by?: string | null;
+					data?: Json;
+					id?: string;
+					updated_at?: string;
+				};
+				Update: {
+					campaign_id?: string;
+					created_at?: string;
+					created_by?: string | null;
+					data?: Json;
+					id?: string;
+					updated_at?: string;
+				};
+				Relationships: [
+					{
+						foreignKeyName: "campaign_loot_campaign_id_fkey";
+						columns: ["campaign_id"];
+						isOneToOne: false;
+						referencedRelation: "campaigns";
+						referencedColumns: ["id"];
+					},
+				];
+			};
+			campaign_quests: {
+				Row: {
+					campaign_id: string;
+					created_at: string;
+					created_by: string | null;
+					data: Json;
+					id: string;
+					updated_at: string;
+				};
+				Insert: {
+					campaign_id: string;
+					created_at?: string;
+					created_by?: string | null;
+					data?: Json;
+					id?: string;
+					updated_at?: string;
+				};
+				Update: {
+					campaign_id?: string;
+					created_at?: string;
+					created_by?: string | null;
+					data?: Json;
+					id?: string;
+					updated_at?: string;
+				};
+				Relationships: [
+					{
+						foreignKeyName: "campaign_quests_campaign_id_fkey";
+						columns: ["campaign_id"];
+						isOneToOne: false;
+						referencedRelation: "campaigns";
+						referencedColumns: ["id"];
+					},
+				];
+			};
 			sessions: {
 				Row: {
 					campaign_id: string;
@@ -2421,6 +2491,20 @@ export type Database = {
 			vtt_discoveries_for_player: {
 				Args: { p_scene_id: string; p_token_id?: string };
 				Returns: Json;
+			};
+			close_campaign_session: {
+				Args: {
+					p_session_id: string;
+					p_campaign_id: string;
+					p_session: Json;
+					p_xp: Json;
+					p_deliveries: Json;
+				};
+				Returns: Json;
+			};
+			deliver_campaign_loot: {
+				Args: { p_campaign_id: string; p_deliveries: Json };
+				Returns: number;
 			};
 			vtt_campaign_letters: {
 				Args: { p_campaign_id: string };

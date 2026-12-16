@@ -206,6 +206,8 @@ export interface Character {
 	alignment: string;
 	level: number;
 	xp: number;
+	/** O nível mudou e alguém ainda precisa conferir o resto da ficha. */
+	levelReview?: { from: number; to: number } | null;
 	age: string;
 	height: string;
 	weight: string;
@@ -562,6 +564,8 @@ export interface Session {
 	dmNotes: string;
 	mood: string;
 	entityLinks: EntityLink[];
+	/** Conversa da mesa encerrada junto com esta crônica. */
+	feedSessionId?: string | null;
 }
 
 export interface Item extends WorldEntityFields {
@@ -801,6 +805,18 @@ export interface Quest extends WorldEntityFields {
 	notes?: string;
 }
 
+export type CoinKind = "PC" | "PP" | "PE" | "PO" | "PL";
+
+/** Parte de um saque que vai para uma ficha. */
+export interface LootDelivery {
+	lootId: string;
+	characterId: string;
+	quantity: number;
+}
+
+/** Onde ficam missões e saques: no servidor ou só neste aparelho. */
+export type GroupRecordsStatus = "loading" | "ready" | "local";
+
 export interface PartyLootItem {
 	id: string;
 	createdAt: number;
@@ -812,6 +828,8 @@ export interface PartyLootItem {
 	isClaimed?: boolean;
 	claimedByCharacterId?: string;
 	claimedByCharacterName?: string;
+	/** Moeda do tesouro. Entregue, soma no campo de moedas da ficha. */
+	coin?: CoinKind;
 }
 export type MembershipRole = "owner" | "editor" | "viewer";
 
@@ -1160,11 +1178,10 @@ export interface RPGState {
 	) => PartyLootItem;
 	updatePartyLootItem: (id: string, item: Partial<PartyLootItem>) => void;
 	removePartyLootItem: (id: string) => void;
-	claimPartyLootItem: (
-		id: string,
-		characterId: string,
-		characterName: string,
-	) => void;
+	/** Passa saques para as fichas. Rejeita com mensagem pronta para a tela. */
+	deliverPartyLoot: (deliveries: readonly LootDelivery[]) => Promise<void>;
+	refreshDelivered: () => Promise<void>;
+	groupRecordsStatus: GroupRecordsStatus;
 
 	worldNews: WorldNews[];
 	newsComments: NewsComment[];

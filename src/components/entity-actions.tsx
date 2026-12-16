@@ -139,7 +139,7 @@ interface ConfirmDeleteDialogProps {
 	onConfirm: () => void;
 }
 
-function ConfirmDeleteDialog({
+export function ConfirmDeleteDialog({
 	open,
 	onOpenChange,
 	title,
