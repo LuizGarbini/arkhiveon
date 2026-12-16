@@ -1019,6 +1019,7 @@ export type Database = {
 			spells: {
 				Row: {
 					casting_time: string;
+					catalog_key: string | null;
 					components: string;
 					created_at: string;
 					description: string;
@@ -1035,6 +1036,7 @@ export type Database = {
 				};
 				Insert: {
 					casting_time?: string;
+					catalog_key?: string | null;
 					components?: string;
 					created_at?: string;
 					description?: string;
@@ -1051,6 +1053,7 @@ export type Database = {
 				};
 				Update: {
 					casting_time?: string;
+					catalog_key?: string | null;
 					components?: string;
 					created_at?: string;
 					description?: string;
@@ -1494,6 +1497,20 @@ export type Database = {
 						referencedColumns: ["id"];
 					},
 				];
+			};
+			vtt_spell_events: {
+				Row: {
+					id: string;
+					scene_id: string;
+					caster_token_id: string;
+					target_token_ids: string[];
+					spell_key: string | null;
+					slot_level: number | null;
+					created_at: string;
+				};
+				Insert: never;
+				Update: never;
+				Relationships: [];
 			};
 			vtt_token_sheets: {
 				Row: {
@@ -2594,6 +2611,35 @@ export type Database = {
 					p_campaign_id: string;
 					p_changes: Json;
 					p_removed_keys: string[];
+				};
+				Returns: Json;
+			};
+			change_spell_slots: {
+				Args: {
+					p_event_id: string;
+					p_action: string;
+					p_character_id?: string;
+					p_token_id?: string;
+					p_slot?: string;
+					p_spell_level?: number;
+					p_initial_slots?: Json;
+					p_hit_dice_recovered?: number;
+				};
+				Returns: Json;
+			};
+			cast_vtt_spell: {
+				Args: {
+					p_event_id: string;
+					p_spell_level: number;
+					p_slot?: string;
+					p_character_id?: string;
+					p_token_id?: string;
+					p_initial_slots?: Json;
+					p_scene_id?: string;
+					p_caster_token_id?: string;
+					p_target_token_ids?: string[];
+					p_spell_key?: string;
+					p_share?: boolean;
 				};
 				Returns: Json;
 			};
