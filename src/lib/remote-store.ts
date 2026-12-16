@@ -416,11 +416,15 @@ async function updateEntityRow(
 			return;
 		}
 		case "session": {
-			const { error } = await supabase
+			const { data, error } = await supabase
 				.from(SUPABASE_TABLES.sessions)
 				.update(row as TablesUpdate<"sessions">)
-				.eq("id", id);
+				.eq("id", id)
+				.select("id");
 			if (error) throw error;
+			// Sem permissão, o banco não acusa erro: só não muda nenhuma linha.
+			if (!data || data.length === 0)
+				throw { code: "42501", message: "Sessão não atualizada." };
 			return;
 		}
 		case "item": {
@@ -613,6 +617,10 @@ export async function loadRemoteActivity(
 	const { data, error } = await activityLogQuery(campaignId);
 	if (error) throw error;
 	return ((data ?? []) as ActivityRow[]).map(fromActivityRow);
+}
+
+export function loadRemoteCharacters(campaignId: string) {
+	return selectEntities(SUPABASE_TABLES.characters, campaignId);
 }
 
 export async function loadRemoteState(

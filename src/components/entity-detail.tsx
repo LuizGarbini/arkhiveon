@@ -165,5 +165,5 @@ function formatDetailValue(
 ) {
 	if (typeof value === "boolean") return value ? "Sim" : "Nao";
 	if (value === 0) return "0";
-	return value || "Nao informado";
+	return value || "Não informado";
 }
