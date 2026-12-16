@@ -128,8 +128,12 @@ export const createSessionSlice: StateCreator<
 				"session",
 				{
 					...updated,
-					// O banco só troca a nota do mestre quando foi ela que mudou.
-					dmNotesChanged: updated.dmNotes !== existing.dmNotes,
+					// O banco só troca a nota do mestre quando foi ela que mudou. Se a
+					// nota ainda não chegou aqui, vai sem a marca: o banco nunca apaga.
+					dmNotesChanged:
+						existing.dmNotes === undefined
+							? undefined
+							: updated.dmNotes !== existing.dmNotes,
 				},
 				campaignId,
 			);
