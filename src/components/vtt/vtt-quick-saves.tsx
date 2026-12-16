@@ -16,6 +16,7 @@ import {
 	canControlVTTToken,
 	type VTTCharacterOwner,
 } from "@/lib/vtt/permissions";
+import { revealQuickSave } from "@/lib/vtt/reveal-outcomes";
 import { useRollStore } from "@/lib/vtt/roll-store";
 import { sheetSavingThrow } from "@/lib/vtt/sheet-saving-throws";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
@@ -85,8 +86,11 @@ function QuickSavesPanel({
 
 		const formula = d20CheckFormula(modifier, mode);
 		const label = `Salvaguarda de ${ability}`;
-		const show = (total: number, shared: boolean) => {
+		const show = (total: number, shared: boolean, rollId?: string) => {
 			setResult({ label, total, shared, dc });
+			// A CD digitada aqui não vai para a mesa: o aviso fica nesta tela.
+			if (dc !== undefined)
+				revealQuickSave({ sceneId, tokenId, dc, total, rollId });
 			setMode("normal");
 		};
 		setError(undefined);
@@ -124,7 +128,7 @@ function QuickSavesPanel({
 						? label
 						: `${label} · ${token.name}`,
 			});
-			if (rolled.ok) show(rolled.total, true);
+			if (rolled.ok) show(rolled.total, true, rolled.rollId);
 			else setError("A mesa não confirmou a salvaguarda. Confira o histórico.");
 		} catch {
 			setError("A mesa não confirmou a salvaguarda. Confira o histórico.");

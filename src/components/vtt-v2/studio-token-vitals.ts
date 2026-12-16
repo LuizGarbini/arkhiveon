@@ -1,6 +1,8 @@
 import * as THREE from "three";
+import type { ActiveTokenOutcome } from "@/lib/vtt/token-outcomes";
 import {
 	feedbackDurationMs,
+	fitVitalLabels,
 	layoutVitalLabels,
 	type TokenVitals as StudioTokenVitals,
 	sameVitalsSource,
@@ -11,6 +13,10 @@ import {
 import { mountStudioTokenAura } from "./studio-token-aura";
 import { tokenClearance } from "./studio-token-clearance";
 import { mountStudioTokenHit } from "./studio-token-hit";
+import {
+	announceTokenResult,
+	mountStudioTokenOutcomes,
+} from "./studio-token-outcomes";
 export { type StudioTokenVitals, studioVitalChanges };
 
 const impactColors = {
@@ -108,6 +114,7 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 		strip: THREE.Sprite;
 		started: number;
 		feedback: ReturnType<typeof createFeedback>;
+		changes?: readonly VitalChange[];
 		timer?: ReturnType<typeof setTimeout>;
 	};
 
@@ -189,6 +196,7 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 	const towardCamera = new THREE.Vector3();
 	const hits = mountStudioTokenHit();
 	const auras = mountStudioTokenAura();
+	const outcomes = mountStudioTokenOutcomes(host, repaint);
 
 	function hideFeedback(id: string, entry: VitalEntry) {
 		clearTimeout(entry.timer);
@@ -268,8 +276,18 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 			paintStrip(entry);
 
 			if (!changes.length || canShowFeedback?.() === false) return;
-			entry.feedback ??= createFeedback(group);
-			if (entry.feedback) {
+			entry.changes = changes;
+			// Com um resultado na peça, o número entra no mesmo rótulo.
+			if (outcomes.has(id)) outcomes.show(id, group, { changes }, true);
+			else entry.feedback ??= createFeedback(group);
+			if (entry.feedback && !outcomes.has(id)) {
+				announceTokenResult(
+					id,
+					changes.map(
+						({ amount, temporary }) =>
+							`${signedVitalAmount(amount)} PV${temporary ? " temporários" : ""}`,
+					),
+				);
 				const feedback = entry.feedback;
 				paintFeedback(feedback, changes, getComputedStyle(host));
 				feedback.sprite.position.y = reducedMotion ? 1.62 : 1.42;
@@ -305,7 +323,19 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 				}
 			}
 		},
-		remove,
+		remove(id: string) {
+			remove(id);
+			outcomes.drop(id);
+		},
+		showOutcome(id: string, group: THREE.Group, outcome: ActiveTokenOutcome) {
+			const entry = entries.get(id);
+			const standing = activeFeedback.has(id) ? entry?.changes : undefined;
+			outcomes.show(id, group, { outcome, standing }, Boolean(entry));
+			if (!entry?.feedback || !outcomes.has(id)) return;
+			clearTimeout(entry.timer);
+			entry.feedback.sprite.visible = false;
+			activeFeedback.delete(id);
+		},
 		tick(now: number) {
 			hits.tick(now);
 			auras.tick(now);
@@ -331,7 +361,7 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 			target?: THREE.Object3D,
 			namedId?: string | null,
 		) {
-			if (!entries.size) return;
+			if (!entries.size && !outcomes.size) return;
 			camera.updateMatrixWorld();
 			const span = (camera.top - camera.bottom) / camera.zoom;
 			const height = host.clientHeight || span * 64;
@@ -409,7 +439,7 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 					}
 				}
 			}
-			if (!activeFeedback.size) return;
+			if (!activeFeedback.size && !outcomes.size) return;
 			let attackTop: number | undefined;
 			const labels = [];
 			for (const id of activeFeedback) {
@@ -446,10 +476,15 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 				sprite.getWorldPosition(anchor).project(camera);
 				// Quem age tem o nome logo acima da barra. O número fica sobre ele.
 				const nameplate = id === namedId ? turnLabelClearance : 0;
+				const painted = {
+					width: (paintedWidth * labelHeight) / texHeight,
+					height: labelHeight,
+				};
 				labels.push({
 					id,
 					sprite,
 					spriteWidth,
+					result: undefined,
 					x: ((1 + anchor.x) * width) / 2,
 					anchorBottom: ((1 - anchor.y) * height) / 2,
 					bottom:
@@ -464,16 +499,42 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 						) *
 							size.y *
 							pixelsPerUnit,
-					height: labelHeight,
-					width: (paintedWidth * labelHeight) / texHeight,
+					full: painted,
+					compact: painted,
 				});
 			}
+			const results = outcomes.anchors(
+				camera,
+				width,
+				height,
+				covered,
+				(id, group) => {
+					const strip = entries.get(id)?.strip;
+					const bar = strip?.visible ? Math.max(0.08, strip.scale.y) + 0.06 : 0;
+					return (
+						(tokenClearance(group, camera) + 0.08 + bar) *
+							group.scale.y *
+							pixelsPerUnit +
+						(id === namedId ? turnLabelClearance : 4)
+					);
+				},
+			);
 			for (const { label, left, top } of layoutVitalLabels(
-				labels,
+				fitVitalLabels([...labels, ...results]),
 				width,
 				height,
 			)) {
 				if (label.id === attackTarget) attackTop = top;
+				if (label.result) {
+					label.result.place(
+						left,
+						top,
+						label.short,
+						label.x,
+						label.bottom - top - label.height,
+					);
+					continue;
+				}
 				const {
 					sprite,
 					x,
@@ -497,6 +558,7 @@ export function mountStudioTokenVitals(host: HTMLElement, repaint: () => void) {
 		},
 		dispose() {
 			for (const id of entries.keys()) remove(id);
+			outcomes.dispose();
 			hits.dispose();
 			auras.dispose();
 		},

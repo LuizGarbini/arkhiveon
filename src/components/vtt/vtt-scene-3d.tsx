@@ -367,6 +367,7 @@ export function VTTScene3D({
 		id: string;
 	} | null>(null);
 	const attackFeedback = useVTTStore((state) => state.attackFeedback);
+	const tokenOutcomes = useVTTStore((state) => state.tokenOutcomes);
 	const respectWallsId = useId();
 	const [respectWalls, setRespectWalls] = useState(true);
 	const [origin, setOrigin] = useState<WallPoint | null>(null);
@@ -2379,6 +2380,7 @@ export function VTTScene3D({
 							: attackAim
 					}
 					attackFeedback={visibleAttackFeedback}
+					outcomes={previewing ? undefined : tokenOutcomes}
 					areaTargetIds={areaReview?.ids}
 					spellCast={spellCast}
 					areaImpact={areaImpact?.sceneId === scene.id ? areaImpact : null}

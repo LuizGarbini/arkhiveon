@@ -2,6 +2,7 @@
 import { cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { subscribePassageRequests } from "@/lib/vtt/passage-requests";
+import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { useVTTSaveRequests } from "./use-vtt-save-requests";
 
 const client = vi.hoisted(() => ({
@@ -71,4 +72,54 @@ it("mantém a concentração pendente fora do histórico sem repetir pedidos do 
 	expect(query.is).toHaveBeenCalledWith("total", null);
 	expect(query.lte).toHaveBeenCalledWith("created_at", latest[99].created_at);
 	expect(result.current.requests.at(-1)?.id).toBe("concentracao");
+});
+
+it("só o evento ao vivo vira aviso: releitura e reconexão ficam em silêncio", async () => {
+	const answered = {
+		id: "pedido",
+		scene_id: "cripta",
+		token_id: "goblin",
+		dc: 14,
+		total: 9,
+		roll_id: null,
+		cancelled: false,
+		created_at: "2026-12-15T10:00:00Z",
+	};
+	useVTTStore.setState({
+		activeSceneId: "cripta",
+		tokenOutcomes: [],
+		seenTokenOutcomes: [],
+	});
+	let rows = [{ ...answered, total: null as number | null }];
+	client.from.mockImplementation(() => ({
+		select: vi.fn().mockReturnThis(),
+		eq: vi.fn().mockReturnThis(),
+		order: vi.fn().mockReturnThis(),
+		limit: vi.fn(async () => ({ data: rows })),
+	}));
+	let receive: (payload: unknown) => void = () => {};
+	let status: () => void = () => {};
+	const channel = {
+		on: vi.fn((_type, _filter, next) => {
+			receive = next;
+			return channel;
+		}),
+		subscribe: vi.fn((next) => {
+			status = next;
+			return channel;
+		}),
+	};
+	client.channel.mockReturnValue(channel);
+	const { result } = renderHook(() => useVTTSaveRequests("cripta"));
+	await waitFor(() => expect(result.current.requests).toHaveLength(1));
+
+	rows = [answered];
+	status();
+	await waitFor(() => expect(result.current.requests[0].total).toBe(9));
+	expect(useVTTStore.getState().tokenOutcomes).toEqual([]);
+
+	receive({ eventType: "UPDATE", new: { ...answered, id: "outro" } });
+	expect(useVTTStore.getState().tokenOutcomes).toMatchObject([
+		{ tokenId: "goblin", verdict: "failed" },
+	]);
 });

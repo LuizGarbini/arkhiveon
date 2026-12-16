@@ -8,6 +8,7 @@ import type { Character } from "@/lib/store/types";
 import { getSupabase } from "@/lib/supabase";
 import type { ImpactHandler } from "@/lib/vtt/area-impact";
 import { D20_ROLL_MODES, type D20RollMode } from "@/lib/vtt/dice";
+import { answeredHere, revealSaveRow } from "@/lib/vtt/reveal-outcomes";
 import { sheetSavingThrow } from "@/lib/vtt/sheet-saving-throws";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import type { VTTSaveRequest } from "./use-vtt-save-requests";
@@ -160,6 +161,7 @@ function SaveReply({
 			return;
 		pending.current = true;
 		onAnswer(request.id);
+		answeredHere(request.id);
 		setBusy(true);
 		setError(false);
 		try {
@@ -183,6 +185,11 @@ function SaveReply({
 				throw new Error();
 			// Outra pessoa pode ter respondido primeiro, até por outro método.
 			setOutcome({ total: data.total, physical: data.physical === true });
+			revealSaveRow({
+				...request,
+				total: data.total,
+				roll_id: data.roll_id ?? null,
+			});
 			void onRefresh().catch(() => {});
 		} catch {
 			setError(true);
