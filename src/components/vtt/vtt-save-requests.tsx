@@ -522,7 +522,7 @@ export function VTTSaveRequests({
 	return (
 		<details
 			{...stage("saves")}
-			data-vtt-saves=""
+			data-vtt-saves={canCancel ? "staff" : "player"}
 			open={canCancel || unanswered > 0}
 			className="group/saves pointer-events-auto absolute z-[35] w-[min(23rem,calc(100%-1.5rem))] rounded-2xl border border-border/70 bg-card/95 shadow-xl backdrop-blur-md"
 		>

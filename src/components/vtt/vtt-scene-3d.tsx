@@ -103,6 +103,7 @@ import {
 	isOpenable,
 	type WallPoint,
 } from "@/lib/vtt/walls";
+import { useCompactTable } from "./use-compact-table";
 import { ownsPlayableToken, usePlayerTurn } from "./use-player-turn";
 import { useFrozenCast, useSpellSight } from "./use-spell-sight";
 import { useTurnMovement } from "./use-turn-movement";
@@ -127,10 +128,7 @@ import { VTTPinnedRuler } from "./vtt-pinned-ruler";
 import { VTTPlayerCard } from "./vtt-player-card";
 import { VTTPreparedEncounterDialog } from "./vtt-prepared-encounter-dialog";
 import { useVTTScene3DLightTool } from "./vtt-scene-3d-light-tool";
-import {
-	useCompactSceneCommands,
-	VTTSceneCommands,
-} from "./vtt-scene-commands";
+import { VTTSceneCommands } from "./vtt-scene-commands";
 
 const Board = lazy(() => import("@/components/vtt-v2/studio-table-3d"));
 
@@ -248,7 +246,7 @@ export function VTTScene3D({
 	onReturnToPlan?: () => void;
 	arrivalFocus?: WallPoint;
 }) {
-	const mobile = useCompactSceneCommands();
+	const mobile = useCompactTable();
 	const measurePointer = useVTTScene3DRuler(scene, onBroadcastRuler);
 	const localRuler = useVTTStore((state) => state.activeMeasurement);
 	const remoteRulers = useVTTStore((state) => state.remoteMeasurements);
@@ -2578,15 +2576,17 @@ export function VTTScene3D({
 				>
 					<div
 						className={cn(
-							"min-w-0 flex-1 basis-24 px-1.5",
+							"min-w-24 flex-1 basis-24 px-1.5",
 							onAttackMap && "hidden",
 						)}
 					>
 						<p className="truncate text-sm font-semibold">{active.name}</p>
 						{movement && !onAttackMap && (
 							<p className="text-xs tabular-nums text-muted-foreground">
-								{immersive ? (
-									<span className="max-sm:sr-only">{walkedLabel}</span>
+								{immersive || mobile ? (
+									<span className={mobile ? "sr-only" : "max-sm:sr-only"}>
+										{walkedLabel}
+									</span>
 								) : (
 									walkedLabel
 								)}
@@ -2662,7 +2662,13 @@ export function VTTScene3D({
 									</span>
 								</>
 							) : (
-								message || (movableToken ? "Toque no destino para mover" : "")
+								message ||
+								(movableToken && (
+									// Na luta, o alcance aceso no chão já diz onde tocar.
+									<span className={mobile && moveRange ? "sr-only" : undefined}>
+										Toque no destino para mover
+									</span>
+								))
 							)}
 						</output>
 					</div>
@@ -2731,6 +2737,7 @@ export function VTTScene3D({
 									size="touch"
 									variant={planRoute ? "secondary" : "ghost"}
 									data-vtt-route=""
+									aria-label="Contornar obstáculos"
 									aria-pressed={planRoute}
 									onClick={() => {
 										setWalkingRouteChoice(!walkingRoute);
@@ -2738,7 +2745,7 @@ export function VTTScene3D({
 										setMessage("");
 									}}
 								>
-									Contornar obstáculos
+									{mobile ? "Contornar" : "Contornar obstáculos"}
 								</Button>
 							)}
 							{(isGM || isCoGM) &&
@@ -2944,7 +2951,7 @@ export function VTTScene3D({
 						{...stage("bar")}
 						className={cn(
 							"pointer-events-none absolute z-10 w-fit rounded-lg bg-background/90 px-3 py-2 text-center text-xs text-muted-foreground",
-							!message && "[@media(max-height:500px)]:hidden",
+							!message && "max-sm:hidden [@media(max-height:500px)]:hidden",
 						)}
 					>
 						{message ||

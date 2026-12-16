@@ -37,9 +37,11 @@ export function campaignOverviewInsets(board: HTMLElement) {
 		const box = surface.querySelector(selector)?.getBoundingClientRect();
 		return box?.width && box.height ? box : undefined;
 	};
-	const bar = measure(
+	// No celular a barra de ferramentas é deitada: fica na linha do zoom.
+	const tools = measure(
 		'[data-slot="vtt-toolbar"], [data-slot="vtt-immersive-tools"]',
 	);
+	const bar = tools && tools.height > tools.width ? tools : undefined;
 	const header = measure('[data-slot="vtt-scene-header"]');
 	const zoom = measure('[data-slot="vtt-zoom-controls"]');
 	const left = Math.max(0, (bar?.right ?? rect.left) - rect.left) + 8;

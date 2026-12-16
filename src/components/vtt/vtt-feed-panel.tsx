@@ -1359,7 +1359,7 @@ export function VTTFeedPanel({
 				}}
 				title="Rolagens e chat"
 				aria-label="Rolagens e chat"
-				className="vtt-dialog h-[min(85dvh,44rem)] grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_minmax(0,1fr)] overflow-hidden"
+				className="vtt-dialog h-[min(85dvh,44rem,max(30rem,64dvh))] grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_minmax(0,1fr)] overflow-hidden"
 				titleClassName="flex h-[44px] items-center pr-32 font-semibold text-foreground"
 			>
 				<div

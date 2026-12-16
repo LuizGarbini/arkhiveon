@@ -17,6 +17,8 @@ export const SHEET_DEFAULT_H = 680;
 export const SHEET_EDGE = 8;
 /** Topo livre para o cabeçalho da mesa. */
 export const SHEET_TOP = 128;
+/** Daqui para baixo não cabe cabeçalho, ficha e botões um sobre o outro. */
+const SHEET_LYING_H = 500;
 const CASCADE = 28;
 /** A cascata recomeça depois destas janelas, para não se acumular no canto. */
 const CASCADE_STEPS = 8;
@@ -47,6 +49,13 @@ export function defaultSheetRect(
 	viewW: number,
 	viewH: number,
 ): SheetRect {
+	// Celular deitado: a altura toda, no canto oposto ao da vez.
+	if (viewH <= SHEET_LYING_H)
+		return clampSheetRect(
+			{ x: SHEET_EDGE, y: SHEET_EDGE, w: SHEET_MIN_W, h: viewH },
+			viewW,
+			viewH,
+		);
 	return clampSheetRect(
 		{
 			w: SHEET_DEFAULT_W,

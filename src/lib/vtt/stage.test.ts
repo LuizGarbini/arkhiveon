@@ -1,8 +1,12 @@
 // @vitest-environment jsdom
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+	besideMapEnd,
 	bottomOrder,
 	boxesCross,
+	crowdedOut,
+	isLying,
 	type StagePiece,
 	stackOffsets,
 	stage,
@@ -85,6 +89,49 @@ describe("palco da mesa", () => {
 		expect(place(390, "follow")).toBeLessThan(place(390, "tools"));
 		expect(place(844, "follow")).toBeGreaterThan(place(844, "tools"));
 		expect(new Set(bottomOrder(390))).toEqual(new Set(bottomOrder(844)));
+	});
+
+	it("celular em pé encolhido pelo teclado não vira celular deitado", () => {
+		expect(isLying(844, 390)).toBe(true);
+		expect(isLying(568, 320)).toBe(true);
+		expect(isLying(390, 480)).toBe(false);
+		expect(isLying(360, 420)).toBe(false);
+		expect(isLying(1440, 480)).toBe(false);
+	});
+
+	it("o painel ao lado do mapa não cobre a vez no celular deitado", () => {
+		const view = (width: number, height: number) => {
+			vi.stubGlobal("innerWidth", width);
+			vi.stubGlobal("innerHeight", height);
+		};
+		view(667, 375);
+		expect(besideMapEnd(290)).toBe(298);
+		view(1440, 900);
+		expect(besideMapEnd(290)).toBe(1428);
+		vi.unstubAllGlobals();
+	});
+
+	it("o CSS do celular deitado usa o mesmo corte", () => {
+		const css = readFileSync("src/components/vtt/vtt.css", "utf8");
+		const [, query] = css.match(/CELULAR DEITADO:[^@]*@media ([^{]+) \{/) ?? [];
+		expect(query).toBe(
+			"(min-width: 540px) and (max-width: 1023px) and (max-height: 500px)",
+		);
+	});
+
+	it("sem altura, os botões esperam antes da faixa, e os testes nunca", () => {
+		const heights = new Map([
+			["saves", 206],
+			["bar", 56],
+			["corner", 44],
+			["follow", 112],
+		]);
+		expect(crowdedOut(heights, 500)).toEqual([]);
+		expect(crowdedOut(heights, 400)).not.toContain("bar");
+		expect(crowdedOut(heights, 400)).toContain("corner");
+		expect(crowdedOut(heights, 340)).toContain("bar");
+		expect(crowdedOut(heights, 100)).not.toContain("follow");
+		expect(crowdedOut(new Map([["bar", 56]]), 10)).toEqual([]);
 	});
 
 	it("só há cruzamento quando as caixas dividem área, não ao encostar", () => {

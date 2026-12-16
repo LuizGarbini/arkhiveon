@@ -19,6 +19,7 @@ import {
 import { useCombatStore } from "@/lib/vtt/combat-store";
 import { defeatedCombatant } from "@/lib/vtt/fallen";
 import { stage } from "@/lib/vtt/stage";
+import { useCompactTable } from "./use-compact-table";
 import { VTTFollowTurnsButton } from "./vtt-follow-turns-button";
 import { FigurePreview } from "./vtt-token-figure-select";
 
@@ -238,6 +239,7 @@ export function MasterTurnControls({
 	combatants: readonly Combatant[];
 	byId: ReadonlyMap<string, { name: string }>;
 }) {
+	const phone = useCompactTable();
 	const busy = useCombatStore((state) => state.busy);
 	const skip = useCombatStore((state) => state.skipDefeated)
 		? defeatedCombatant
@@ -282,14 +284,22 @@ export function MasterTurnControls({
 				type="button"
 				variant="secondary"
 				size="touch"
-				className="w-[44px] px-0 sm:w-52 sm:justify-between sm:px-3"
+				className={cn(
+					"w-[44px] px-0",
+					!phone && "sm:w-52 sm:justify-between sm:px-3",
+				)}
 				disabled={busy || !combatants.length}
 				aria-label="Próximo turno"
 				aria-description={nextDescription}
 				title={nextDescription}
 				onClick={() => void useCombatStore.getState().next()}
 			>
-				<span className="hidden min-w-0 flex-1 text-left sm:block">
+				<span
+					className={cn(
+						"hidden min-w-0 flex-1 text-left",
+						!phone && "sm:block",
+					)}
+				>
 					<span className="block text-xs font-medium text-muted-foreground tabular-nums">
 						{nextLabel}
 					</span>

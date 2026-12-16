@@ -53,11 +53,15 @@ export function planInsets(board: HTMLElement): ScreenInsets {
 		'[data-slot="vtt-scene-header"], [data-vtt-stage="turn"]',
 	))
 		insets.top = Math.max(insets.top, box.bottom - rect.top);
-	for (const box of boxes('[data-slot="vtt-toolbar"]'))
-		insets.left = Math.max(insets.left, box.right - rect.left);
-	for (const box of boxes(
-		'[data-slot="vtt-zoom-controls"], [data-vtt-action-bar]',
-	))
+	// No celular a barra de ferramentas é deitada e só ocupa a borda de baixo.
+	const tools = boxes('[data-slot="vtt-toolbar"]');
+	for (const box of tools)
+		if (box.height > box.width)
+			insets.left = Math.max(insets.left, box.right - rect.left);
+	for (const box of [
+		...tools.filter(({ width, height }) => width >= height),
+		...boxes('[data-slot="vtt-zoom-controls"], [data-vtt-action-bar]'),
+	])
 		insets.bottom = Math.max(insets.bottom, rect.bottom - box.top);
 	// Só painel lateral: um que tome a tela toda não deixa área útil para medir.
 	for (const box of boxes("[data-vtt-overlay], aside"))

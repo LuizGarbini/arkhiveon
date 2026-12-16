@@ -73,7 +73,7 @@ export function VTTSessionEndCard({
 		<section
 			aria-label="Fim da sessão"
 			aria-live="polite"
-			className="absolute top-32 right-3 left-[4.75rem] z-40 max-h-[calc(100dvh-13rem)] overflow-y-auto overscroll-contain rounded-2xl border border-primary/30 bg-card/95 p-4 shadow-xl backdrop-blur-md animate-in fade-in slide-in-from-top-2 motion-reduce:animate-none sm:top-36 sm:right-auto sm:left-1/2 sm:w-[min(30rem,calc(100%-11rem))] sm:-translate-x-1/2 sm:p-5"
+			className="absolute top-[var(--vtt-stage-head)] right-3 left-[var(--vtt-stage-edge)] z-40 max-h-[calc(100dvh-var(--vtt-stage-head)-5rem)] overflow-y-auto overscroll-contain rounded-2xl border border-primary/30 bg-card/95 p-4 shadow-xl backdrop-blur-md animate-in fade-in slide-in-from-top-2 motion-reduce:animate-none sm:top-36 [@media(max-height:500px)]:sm:top-16 sm:right-auto sm:left-1/2 sm:w-[min(30rem,calc(100%-11rem))] sm:-translate-x-1/2 sm:p-5"
 		>
 			<div className="flex items-start justify-between gap-3">
 				<div className="min-w-0">
