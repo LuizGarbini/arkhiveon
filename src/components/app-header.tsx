@@ -476,5 +476,6 @@ function getPageTitle(pathname: string) {
 	if (pathname.startsWith("/locations")) return "Locais";
 	if (pathname.startsWith("/lore")) return "Lore";
 	if (pathname.startsWith("/design-system")) return "Design System";
+	if (pathname.startsWith("/efeitos-de-magia")) return "Efeitos de magia";
 	return "Arkhiveon";
 }

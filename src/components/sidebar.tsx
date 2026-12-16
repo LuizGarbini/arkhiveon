@@ -14,6 +14,7 @@ import {
 	ScrollText,
 	User,
 	Users,
+	WandSparkles,
 } from "lucide-react";
 import { isDesignSystemEnabled } from "@/lib/feature-flags";
 import { useLibraryPilot } from "@/lib/library/use-library-pilot";
@@ -34,7 +35,14 @@ const mesaItems = [
 ];
 
 const systemItems = isDesignSystemEnabled()
-	? [{ to: "/design-system", label: "Design System", Icon: Palette }]
+	? [
+			{ to: "/design-system", label: "Design System", Icon: Palette },
+			{
+				to: "/efeitos-de-magia",
+				label: "Efeitos de magia",
+				Icon: WandSparkles,
+			},
+		]
 	: [];
 
 interface SidebarProps {

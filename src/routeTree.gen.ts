@@ -18,6 +18,7 @@ import { Route as OnboardingRouteImport } from './routes/onboarding'
 import { Route as ImagesRouteImport } from './routes/images'
 import { Route as FamilyTreeRouteImport } from './routes/family-tree'
 import { Route as ErrorPreviewRouteImport } from './routes/error-preview'
+import { Route as EfeitosDeMagiaRouteImport } from './routes/efeitos-de-magia'
 import { Route as DesignSystemRouteImport } from './routes/design-system'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as ConsumoRouteImport } from './routes/consumo'
@@ -92,6 +93,11 @@ const FamilyTreeRoute = FamilyTreeRouteImport.update({
 const ErrorPreviewRoute = ErrorPreviewRouteImport.update({
   id: '/error-preview',
   path: '/error-preview',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EfeitosDeMagiaRoute = EfeitosDeMagiaRouteImport.update({
+  id: '/efeitos-de-magia',
+  path: '/efeitos-de-magia',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DesignSystemRoute = DesignSystemRouteImport.update({
@@ -254,6 +260,7 @@ export interface FileRoutesByFullPath {
   '/consumo': typeof ConsumoRoute
   '/dashboard': typeof DashboardRoute
   '/design-system': typeof DesignSystemRoute
+  '/efeitos-de-magia': typeof EfeitosDeMagiaRoute
   '/error-preview': typeof ErrorPreviewRoute
   '/family-tree': typeof FamilyTreeRoute
   '/images': typeof ImagesRoute
@@ -295,6 +302,7 @@ export interface FileRoutesByTo {
   '/consumo': typeof ConsumoRoute
   '/dashboard': typeof DashboardRoute
   '/design-system': typeof DesignSystemRoute
+  '/efeitos-de-magia': typeof EfeitosDeMagiaRoute
   '/error-preview': typeof ErrorPreviewRoute
   '/family-tree': typeof FamilyTreeRoute
   '/images': typeof ImagesRoute
@@ -337,6 +345,7 @@ export interface FileRoutesById {
   '/consumo': typeof ConsumoRoute
   '/dashboard': typeof DashboardRoute
   '/design-system': typeof DesignSystemRoute
+  '/efeitos-de-magia': typeof EfeitosDeMagiaRoute
   '/error-preview': typeof ErrorPreviewRoute
   '/family-tree': typeof FamilyTreeRoute
   '/images': typeof ImagesRoute
@@ -380,6 +389,7 @@ export interface FileRouteTypes {
     | '/consumo'
     | '/dashboard'
     | '/design-system'
+    | '/efeitos-de-magia'
     | '/error-preview'
     | '/family-tree'
     | '/images'
@@ -421,6 +431,7 @@ export interface FileRouteTypes {
     | '/consumo'
     | '/dashboard'
     | '/design-system'
+    | '/efeitos-de-magia'
     | '/error-preview'
     | '/family-tree'
     | '/images'
@@ -462,6 +473,7 @@ export interface FileRouteTypes {
     | '/consumo'
     | '/dashboard'
     | '/design-system'
+    | '/efeitos-de-magia'
     | '/error-preview'
     | '/family-tree'
     | '/images'
@@ -504,6 +516,7 @@ export interface RootRouteChildren {
   ConsumoRoute: typeof ConsumoRoute
   DashboardRoute: typeof DashboardRoute
   DesignSystemRoute: typeof DesignSystemRoute
+  EfeitosDeMagiaRoute: typeof EfeitosDeMagiaRoute
   ErrorPreviewRoute: typeof ErrorPreviewRoute
   FamilyTreeRoute: typeof FamilyTreeRoute
   ImagesRoute: typeof ImagesRoute
@@ -600,6 +613,13 @@ declare module '@tanstack/react-router' {
       path: '/error-preview'
       fullPath: '/error-preview'
       preLoaderRoute: typeof ErrorPreviewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/efeitos-de-magia': {
+      id: '/efeitos-de-magia'
+      path: '/efeitos-de-magia'
+      fullPath: '/efeitos-de-magia'
+      preLoaderRoute: typeof EfeitosDeMagiaRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/design-system': {
@@ -824,6 +844,7 @@ const rootRouteChildren: RootRouteChildren = {
   ConsumoRoute: ConsumoRoute,
   DashboardRoute: DashboardRoute,
   DesignSystemRoute: DesignSystemRoute,
+  EfeitosDeMagiaRoute: EfeitosDeMagiaRoute,
   ErrorPreviewRoute: ErrorPreviewRoute,
   FamilyTreeRoute: FamilyTreeRoute,
   ImagesRoute: ImagesRoute,
