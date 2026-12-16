@@ -322,7 +322,7 @@ export function DashboardHeader({
 								className="absolute inset-0 z-[1] rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
 							/>
 							<div className="flex items-center justify-between gap-2 w-full">
-								<p className="text-[11px] font-semibold uppercase tracking-wider text-white/90 [overflow-wrap:anywhere]">
+								<p className="text-[11px] font-semibold uppercase tracking-normal text-white/90">
 									Personagens
 								</p>
 								<div className="t-icon-spring hidden sm:flex h-7.5 w-7.5 min-h-[30px] min-w-[30px] max-h-[30px] max-w-[30px] shrink-0 aspect-square items-center justify-center rounded-lg border border-white/10 bg-white/10 text-white/80 group-hover:border-purple-500/40 group-hover:bg-purple-500/20 group-hover:text-purple-300">
