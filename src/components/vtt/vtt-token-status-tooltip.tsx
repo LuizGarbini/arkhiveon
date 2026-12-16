@@ -50,7 +50,8 @@ export function VTTTokenStatusTooltip({
 	const top = token.y * scale + vy - radius;
 
 	return (
-		<Tooltip open>
+		// O nome só informa: o toque passa para a peça ou o botão que está atrás.
+		<Tooltip open disableHoverablePopup>
 			<TooltipTrigger
 				render={
 					<span
@@ -61,7 +62,7 @@ export function VTTTokenStatusTooltip({
 					/>
 				}
 			/>
-			<TooltipContent side="top" sideOffset={8}>
+			<TooltipContent side="top" sideOffset={8} className="pointer-events-none">
 				<span className={cn("text-xs", defs.length > 0 && "mr-1.5")}>
 					{token.name}
 				</span>

@@ -80,6 +80,12 @@ describe("Tooltip de status sobre o token", () => {
 		);
 		act(() => useVTTStore.getState().setHoveredStatusTokenId("tok-1"));
 		await screen.findByText("Goblin");
+		// Sobre a peça vizinha ou "Mirar em ...", o nome não segura o toque.
+		const popup = document.querySelector<HTMLElement>(
+			"[data-slot=tooltip-content]",
+		);
+		expect(popup?.parentElement?.style.pointerEvents).toBe("none");
+		expect(popup?.className).toContain("pointer-events-none");
 		rerender(<VTTTokenStatusTooltip visibleIds={new Set()} />);
 		expect(screen.queryByTestId("token-status-anchor")).toBeNull();
 	});
