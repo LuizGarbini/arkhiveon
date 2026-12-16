@@ -6,7 +6,7 @@ import {
 	SendHorizontal,
 	X,
 } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import { BottomSheet } from "@/components/bottom-sheet";
 import { useIsMobile } from "@/components/character-sheet/view/number-detail";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -28,6 +28,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/lib/auth";
 import { useRPGStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { useBattleLog } from "@/lib/vtt/battle-log";
+import { DEATH_SAVE_LABEL, deathRollText } from "@/lib/vtt/death-save";
 import {
 	changeDiceCount,
 	DICE_COUNT_MAX,
@@ -42,6 +44,7 @@ import {
 	type FeedLineView,
 	feedLineView,
 	formatFeedTime,
+	isAttackRoll,
 	isNarration,
 	joinNames,
 	parseChatCommand,
@@ -74,6 +77,7 @@ import {
 } from "@/lib/vtt/roll-store";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 
+import { BattleLines } from "./battle-lines";
 import { useFeedScroll } from "./use-feed-scroll";
 import { damageCountLabel, usePendingDamage } from "./use-pending-damage";
 import { type FeedPerson, FeedRecipients } from "./vtt-feed-recipients";
@@ -596,8 +600,12 @@ function RollCard({
 	const visible = view.total !== null && result;
 	const dice = visible ? rolledDice(result.details) : [];
 	const highlight =
-		visible && !label?.startsWith("Salvaguarda de ")
+		visible && isAttackRoll(label, result)
 			? rollHighlight(result.details)
+			: null;
+	const note =
+		visible && label === DEATH_SAVE_LABEL && result.details.rolls.length
+			? deathRollText(result.total)
 			: null;
 	return (
 		<li className="flex gap-2.5">
@@ -692,6 +700,9 @@ function RollCard({
 						</div>
 					)}
 				</div>
+				{note && (
+					<p className="mt-1 text-sm font-medium text-foreground">{note}</p>
+				)}
 				{view.total !== null && result?.attackDamage && (
 					<VTTTargetedDamage rollId={result.rollId} sceneId={sceneId} />
 				)}
@@ -955,6 +966,33 @@ function FeedBody({ isGM, userId }: { isGM: boolean; userId: string | null }) {
 		[entries, sceneId, filteredIds, userId],
 	);
 
+	const battleKey = useBattleLog((state) => state.key);
+	const battleAll = useBattleLog((state) => state.lines);
+	// Linhas da luta entram entre as rolagens, pela hora em que esta tela viu.
+	const battle = useMemo(() => {
+		if (pendingOnly || battleKey !== `${userId ?? "visita"}:${sceneId}`)
+			return [];
+		return battleAll.filter(
+			(line) =>
+				!sessionStartedAt ||
+				Date.parse(line.at) >= Date.parse(sessionStartedAt),
+		);
+	}, [battleAll, battleKey, userId, sceneId, sessionStartedAt, pendingOnly]);
+	const battleBetween = (index: number) => {
+		if (!battle.length) return null;
+		const from = index > 0 ? Date.parse(rows[index - 1].createdAt) : -Infinity;
+		const to =
+			index < rows.length ? Date.parse(rows[index].createdAt) : Infinity;
+		return (
+			<BattleLines
+				lines={battle.filter(({ at }) => {
+					const time = Date.parse(at);
+					return time >= from && time < to;
+				})}
+			/>
+		);
+	};
+
 	const scope = `${sceneId}:${sessionId}:${pendingOnly}`;
 	const { attach, onScroll, toEnd, unseen } = useFeedScroll(
 		scope,
@@ -1101,87 +1139,97 @@ function FeedBody({ isGM, userId }: { isGM: boolean; userId: string | null }) {
 								Nenhum dano pendente nesta cena.
 							</output>
 						)}
-						{!pendingOnly && rows.length === 0 && !outbox.length && (
-							<div className="m-auto flex flex-col items-center gap-2 py-8 text-center">
-								<span className="flex size-11 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
-									<Dices className="size-5" aria-hidden="true" />
-								</span>
-								{!sessionId && (
-									<p className="text-sm text-muted-foreground">
-										{FEED_EMPTY_TEXT}
+						{!pendingOnly &&
+							rows.length === 0 &&
+							!outbox.length &&
+							!battle.length && (
+								<div className="m-auto flex flex-col items-center gap-2 py-8 text-center">
+									<span className="flex size-11 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
+										<Dices className="size-5" aria-hidden="true" />
+									</span>
+									{!sessionId && (
+										<p className="text-sm text-muted-foreground">
+											{FEED_EMPTY_TEXT}
+										</p>
+									)}
+									<p className="max-w-56 text-xs text-muted-foreground">
+										Role um dado abaixo ou escreva para a mesa. Rolagens da
+										ficha também aparecem aqui.
 									</p>
-								)}
-								<p className="max-w-56 text-xs text-muted-foreground">
-									Role um dado abaixo ou escreva para a mesa. Rolagens da ficha
-									também aparecem aqui.
-								</p>
-							</div>
-						)}
-						{(rows.length > 0 || outbox.length > 0) && (
+								</div>
+							)}
+						{(rows.length > 0 || outbox.length > 0 || battle.length > 0) && (
 							<ul className="flex flex-col gap-3.5">
-								{rows.map((entry, index) => {
-									const view = feedLineView(entry, results[entry.id], isGM);
-									const time = formatFeedTime(entry.createdAt);
-									if (view.kind === "secret") {
-										return (
-											<li key={entry.id} className="flex items-center gap-2">
-												<Lock
-													className="size-4 shrink-0 text-muted-foreground"
-													aria-hidden="true"
-												/>
-												<span className="text-sm text-muted-foreground">
-													{SECRET_ROLL_TEXT}
-												</span>
-												<span className="ml-auto text-[11px] text-muted-foreground tabular-nums">
-													{time}
-												</span>
-											</li>
-										);
-									}
-									const continued = continuesPrevious(rows[index - 1], entry);
-									if (view.kind === "whisper") {
-										return (
-											<WhisperLine
-												key={entry.id}
-												route={whisperRoute(entry)}
-												time={time}
-												message={view.message}
-												continued={continued}
-											/>
-										);
-									}
-									if (view.kind === "chat") {
-										if (isNarration(entry, isMasterEntry(entry)))
+								{rows.map((entry, index) => (
+									<Fragment key={entry.id}>
+										{battleBetween(index)}
+										{(() => {
+											const view = feedLineView(entry, results[entry.id], isGM);
+											const time = formatFeedTime(entry.createdAt);
+											if (view.kind === "secret") {
+												return (
+													<li className="flex items-center gap-2">
+														<Lock
+															className="size-4 shrink-0 text-muted-foreground"
+															aria-hidden="true"
+														/>
+														<span className="text-sm text-muted-foreground">
+															{SECRET_ROLL_TEXT}
+														</span>
+														<span className="ml-auto text-[11px] text-muted-foreground tabular-nums">
+															{time}
+														</span>
+													</li>
+												);
+											}
+											const continued = continuesPrevious(
+												rows[index - 1],
+												entry,
+											);
+											if (view.kind === "whisper") {
+												return (
+													<WhisperLine
+														route={whisperRoute(entry)}
+														time={time}
+														message={view.message}
+														continued={continued}
+													/>
+												);
+											}
+											if (view.kind === "chat") {
+												if (isNarration(entry, isMasterEntry(entry)))
+													return (
+														<NarrationLine
+															time={time}
+															message={view.message}
+															continued={continued}
+														/>
+													);
+												return (
+													<ChatLine
+														author={authorOf(entry)}
+														time={time}
+														message={view.message}
+														continued={continued}
+													/>
+												);
+											}
 											return (
-												<NarrationLine
-													key={entry.id}
+												<RollCard
+													author={authorOf(entry)}
 													time={time}
-													message={view.message}
-													continued={continued}
+													label={
+														entry.label ?? results[entry.id]?.label ?? null
+													}
+													view={view}
+													result={results[entry.id]}
+													sceneId={entry.sceneId}
 												/>
 											);
-										return (
-											<ChatLine
-												key={entry.id}
-												author={authorOf(entry)}
-												time={time}
-												message={view.message}
-												continued={continued}
-											/>
-										);
-									}
-									return (
-										<RollCard
-											key={entry.id}
-											author={authorOf(entry)}
-											time={time}
-											label={entry.label ?? results[entry.id]?.label ?? null}
-											view={view}
-											result={results[entry.id]}
-											sceneId={entry.sceneId}
-										/>
-									);
-								})}
+										})()}
+									</Fragment>
+								))}
+								{battleBetween(rows.length)}
 								{!pendingOnly &&
 									outbox.map((item) => (
 										<OutboxLine

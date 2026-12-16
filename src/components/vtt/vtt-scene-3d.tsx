@@ -119,6 +119,7 @@ import {
 } from "./use-vtt-token-clipboard";
 import { useBoardAim, VTTAimPicker } from "./vtt-aim-picker";
 import { type ApproachDraft, sameApproach, VTTApproach } from "./vtt-approach";
+import { VTTBattleWatch } from "./vtt-battle-watch";
 import { VTTBoardAttacks } from "./vtt-board-attacks";
 import { VTTBoardHp, type WriteBoardToken } from "./vtt-board-hp";
 import { VTTCombatPanel } from "./vtt-combat-panel";
@@ -2270,6 +2271,15 @@ export function VTTScene3D({
 	) : null;
 	return (
 		<>
+			{!previewing && (
+				<VTTBattleWatch
+					sceneId={scene.id}
+					tokens={tokens}
+					visibleIds={turnTokenIds}
+					stamp={linkedSheetHp}
+					cast={spellCast}
+				/>
+			)}
 			{!previewing && (
 				<VTTCombatPanel
 					in3D

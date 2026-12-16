@@ -158,6 +158,20 @@ export function rolledDice(
 	});
 }
 
+/**
+ * Só ataque tem crítico. Iniciativa, teste e d20 solto com 20 são apenas um
+ * número alto.
+ */
+export function isAttackRoll(
+	label: string | null | undefined,
+	result: Pick<TableRollResult, "attackCheck"> | undefined,
+): boolean {
+	return Boolean(
+		result?.attackCheck ||
+			(label && /(^| · )ataque/i.test(label) && !/ · dano$/i.test(label)),
+	);
+}
+
 /** Crítico ou falha crítica quando o resultado vem de um único d20. */
 export function rollHighlight(
 	details: Pick<TableRollDetails, "formula" | "faces" | "rolls">,

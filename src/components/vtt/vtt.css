@@ -83,15 +83,19 @@
 .vtt-surface
 	[data-vtt-action-bar]:has([data-vtt-attack-dock])
 	> :not([data-vtt-attack-slot]),
-.vtt-surface:has([data-vtt-attack-dock])
-	:is(
-		[data-slot="vtt-toolbar"],
-		[data-slot="vtt-gm-tools"],
-		[data-slot="vtt-initiative"]
-	),
 .vtt-surface:has([data-vtt-roll-controls])
 	[data-vtt-action-bar]:has([data-vtt-attack-dock]) {
 	display: none;
+}
+@media (max-width: 767px) {
+	.vtt-surface:has([data-vtt-attack-dock])
+		:is(
+			[data-slot="vtt-toolbar"],
+			[data-slot="vtt-gm-tools"],
+			[data-slot="vtt-initiative"]
+		) {
+		display: none;
+	}
 }
 /* O zoom conserva suas medidas para a câmera e volta ao fim dos dados. */
 .vtt-surface:has([data-vtt-attack-dock]):has([data-vtt-roll-controls])
@@ -100,6 +104,22 @@
 }
 .vtt-surface:has([data-vtt-attack-dock]) [data-vtt-roll-controls] {
 	bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+/* A faixa de retratos da vista 3D é mais alta que a da planta. */
+.vtt-surface:has([data-slot="vtt-initiative"]) [data-vtt-battle-moment] {
+	top: 13.25rem;
+}
+@media (max-width: 1023px) {
+	.vtt-surface:has([data-slot="vtt-initiative"]) [data-vtt-battle-moment] {
+		top: 16.5rem;
+	}
+}
+
+/* Enquanto os dados rolam, o próximo passo da luta sobe e não os cobre. */
+.vtt-surface:has([data-vtt-roll-controls])
+:is([data-vtt-death-save], [data-vtt-spell-follow]) {
+	bottom: max(11.5rem, calc(var(--vtt-saves-clearance, 0px) + 6rem));
 }
 
 /* As ações dos dados ficam ao lado das salvaguardas ou acima delas.
