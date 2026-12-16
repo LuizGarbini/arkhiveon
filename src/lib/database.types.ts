@@ -1023,6 +1023,32 @@ export type Database = {
 					},
 				];
 			};
+			session_dm_notes: {
+				Row: {
+					notes: string;
+					session_id: string;
+					updated_at: string;
+				};
+				Insert: {
+					notes: string;
+					session_id: string;
+					updated_at?: string;
+				};
+				Update: {
+					notes?: string;
+					session_id?: string;
+					updated_at?: string;
+				};
+				Relationships: [
+					{
+						foreignKeyName: "session_dm_notes_session_id_fkey";
+						columns: ["session_id"];
+						isOneToOne: true;
+						referencedRelation: "sessions";
+						referencedColumns: ["id"];
+					},
+				];
+			};
 			sessions: {
 				Row: {
 					campaign_id: string;

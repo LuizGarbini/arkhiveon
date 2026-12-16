@@ -20,7 +20,7 @@ import {
 import { EntityLinkChips } from "@/components/entity-links";
 import { SessionEditButton } from "@/components/session-form";
 import { Button } from "@/components/ui/button";
-import { useRPGStore } from "@/lib/store";
+import { useActiveCampaignRole, useRPGStore } from "@/lib/store";
 
 export const Route = createFileRoute("/sessions/$sessionId")({
 	validateSearch: (search: Record<string, unknown>) => ({
@@ -36,6 +36,8 @@ function SessionDetailPage() {
 	const session = useRPGStore((state) =>
 		state.sessions.find((item) => item.id === sessionId),
 	);
+	const role = useActiveCampaignRole();
+	const isStaff = role === "owner" || role === "editor";
 	const isLoading = useRPGStore((state) => state.isLoadingRemote);
 	const [isEditing, setIsEditing] = useState(edit || false);
 	const [dialogOpen, setDialogOpen] = useState(false);
@@ -272,20 +274,22 @@ function SessionDetailPage() {
 							emptyText="Nenhuma conexao registrada."
 						/>
 					</DetailSection>
-					<DetailSection
-						eyebrow="Mestre"
-						title="Notas privadas"
-						onEdit={
-							isEditing
-								? () => {
-										setActiveTab("dm");
-										setDialogOpen(true);
-									}
-								: undefined
-						}
-					>
-						<DetailText value={currentSession.dmNotes} />
-					</DetailSection>
+					{isStaff ? (
+						<DetailSection
+							eyebrow="Mestre"
+							title="Notas privadas"
+							onEdit={
+								isEditing
+									? () => {
+											setActiveTab("dm");
+											setDialogOpen(true);
+										}
+									: undefined
+							}
+						>
+							<DetailText value={currentSession.dmNotes} />
+						</DetailSection>
+					) : null}
 				</aside>
 			</div>
 
