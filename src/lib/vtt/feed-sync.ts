@@ -1,5 +1,6 @@
 import { showToast } from "@/components/ui/toast";
 import type { Json } from "@/lib/database.types";
+import { useRPGStore } from "@/lib/store";
 import { getSupabase } from "@/lib/supabase";
 import { playDiceAudio } from "./audio";
 import { tryParseDiceFormula } from "./dice";
@@ -455,6 +456,14 @@ async function loadMembers(campaignId: string, isCurrent: () => boolean) {
 	} catch {
 		// Sem a lista, a presença ainda mostra quem está na mesa.
 	}
+}
+
+/** Relê quem está na campanha, para quem acabou de convidar alguém. */
+export function refreshFeedMembers(campaignId: string) {
+	return loadMembers(
+		campaignId,
+		() => useRPGStore.getState().activeCampaignId === campaignId,
+	);
 }
 
 async function refreshIfSessionMoved(

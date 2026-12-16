@@ -328,7 +328,10 @@ function VTTSession({
 		setImportedAdventure(adventure);
 		saveImportedAdventure(campaignId, adventure);
 	}
-	const [rosterTab, setRosterTab] = useState<RosterTab>();
+	// `visit` remonta a Biblioteca: pedir a mesma aba de novo volta a ela.
+	const [roster, setRoster] = useState<{ tab?: RosterTab; visit: number }>({
+		visit: 0,
+	});
 	function openRosterAt(tab: RosterTab) {
 		const table = useVTTStore.getState();
 		if (
@@ -336,7 +339,7 @@ function VTTSession({
 			table.scenes.some(({ id }) => id === importedAdventure.sceneId)
 		)
 			table.setActiveSceneId(importedAdventure.sceneId);
-		setRosterTab(tab);
+		setRoster(({ visit }) => ({ tab, visit: visit + 1 }));
 		table.setShowRosterDrawer(true);
 	}
 	function openAdventureGuide() {
@@ -3111,8 +3114,8 @@ function VTTSession({
 			onSetSceneMap={handleSetSceneMap}
 			onRemoveToken={handleDeleteToken}
 			onUpdateToken={isGM ? handleUpdateToken : undefined}
-			key={rosterTab}
-			initialTab={rosterTab}
+			key={roster.visit}
+			initialTab={roster.tab}
 		/>
 	);
 	const playerRoster = isGM || previewPlayer ? undefined : renderRoster;

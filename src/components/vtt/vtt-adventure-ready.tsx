@@ -18,6 +18,7 @@ import {
 import { useRPGStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { joinNames } from "@/lib/vtt/feed-line";
+import { refreshFeedMembers } from "@/lib/vtt/feed-sync";
 import { useRollStore } from "@/lib/vtt/roll-store";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 
@@ -112,6 +113,10 @@ export function VTTAdventureReady({
 	const members = useRollStore((state) => state.members);
 	const characters = useRPGStore((state) => state.characters);
 	const tokens = useVTTStore((state) => state.tokens);
+	// As peças na memória são só as da cena aberta.
+	const onScene = useVTTStore(
+		(state) => state.activeSceneId === adventure.sceneId,
+	);
 
 	const steps = useMemo<Step[]>(() => {
 		const players = new Set(
@@ -174,15 +179,17 @@ export function VTTAdventureReady({
 				id: "cast",
 				icon: Eye,
 				title: `Conferir quem aparece em ${adventure.sceneName}`,
-				detail: [
-					heroes.length
-						? `${joinNames(heroes.map(({ name }) => name))} em cena`
-						: "O grupo ainda não está na cena",
-					others > 0 && `${others} à vista`,
-					hidden > 0 && `${hidden} ${hidden === 1 ? "oculto" : "ocultos"}`,
-				]
-					.filter(Boolean)
-					.join(" · "),
+				detail: !onScene
+					? "Toque para abrir a cena e ver quem está nela."
+					: [
+							heroes.length
+								? `${joinNames(heroes.map(({ name }) => name))} em cena`
+								: "O grupo ainda não está na cena",
+							others > 0 && `${others} à vista`,
+							hidden > 0 && `${hidden} ${hidden === 1 ? "oculto" : "ocultos"}`,
+						]
+							.filter(Boolean)
+							.join(" · "),
 				done: heroes.length > 0 && adventure.castChecked === true,
 				onOpen: onOpenCast,
 			},
@@ -192,6 +199,7 @@ export function VTTAdventureReady({
 		members,
 		characters,
 		tokens,
+		onScene,
 		onOpenGuide,
 		onInvite,
 		onOpenCharacters,
@@ -227,7 +235,12 @@ export function VTTAdventureReady({
 					size="touch"
 					variant="outline"
 					className="pointer-events-auto gap-2 rounded-full bg-card-elevated/95 px-4 shadow-lg backdrop-blur-md"
-					onClick={() => setMinimized(false)}
+					onClick={() => {
+						// Alguém pode ter aceitado o convite desde a última leitura.
+						const campaignId = useRPGStore.getState().activeCampaignId;
+						if (campaignId) void refreshFeedMembers(campaignId);
+						setMinimized(false);
+					}}
 				>
 					Pronto para jogar
 					<span className="text-muted-foreground tabular-nums">
