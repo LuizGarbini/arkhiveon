@@ -9,6 +9,11 @@ const LIFT = 96;
 const MAGNIFY = 1.25;
 const LABEL_HEIGHT = 48;
 
+/** Amplia a peça pequena e reduz a grande: a casa e a volta cabem na lupa. */
+export function loupeZoom(size: number) {
+	return Math.min(MAGNIFY, (RADIUS * 1.1) / Math.max(size, 1));
+}
+
 /** Onde a lupa e a distância ficam sem sair da tela nem cair sob o dedo. */
 export function loupePlace(piece: Point, width: number, top: number) {
 	const above = piece.y - LIFT - RADIUS >= top + 4;
@@ -59,7 +64,8 @@ export function attachDragLoupe(
 		}
 		const place = loupePlace(drag.piece, app.screen.width, drag.top);
 		canvas.style.transform = `translate(${place.x - RADIUS}px, ${place.y - RADIUS}px)`;
-		const seen = side / MAGNIFY;
+		const zoom = loupeZoom(drag.size);
+		const seen = side / zoom;
 		context.setTransform(1, 0, 0, 1, 0, 0);
 		context.clearRect(0, 0, canvas.width, canvas.height);
 		context.drawImage(
@@ -74,13 +80,13 @@ export function attachDragLoupe(
 			canvas.height,
 		);
 		context.setTransform(density, 0, 0, density, 0, 0);
-		const box = drag.size * MAGNIFY;
+		const box = drag.size * zoom;
 		const color = cssVarColor("--primary", 0xa855f7);
 		context.strokeStyle = `#${color.toString(16).padStart(6, "0")}`;
 		context.lineWidth = 2.5;
 		context.strokeRect(
-			RADIUS + (drag.landing.x - drag.piece.x) * MAGNIFY - box / 2,
-			RADIUS + (drag.landing.y - drag.piece.y) * MAGNIFY - box / 2,
+			RADIUS + (drag.landing.x - drag.piece.x) * zoom - box / 2,
+			RADIUS + (drag.landing.y - drag.piece.y) * zoom - box / 2,
 			box,
 			box,
 		);
