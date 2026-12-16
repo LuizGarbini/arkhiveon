@@ -2525,7 +2525,8 @@ export type Database = {
 				Args: { p_campaign_id: string };
 				Returns: {
 					created_at: string;
-					email: string;
+					display_name: string | null;
+					email: string | null;
 					membership_id: string;
 					role: string;
 					user_id: string;
