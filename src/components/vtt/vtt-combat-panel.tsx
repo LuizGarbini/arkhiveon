@@ -42,10 +42,11 @@ import {
 	useCombatStore,
 } from "@/lib/vtt/combat-store";
 import { loadCombat, subscribeCombat } from "@/lib/vtt/combat-sync";
-import { defeatedCombatant, FALLEN_LABEL, fallenKind } from "@/lib/vtt/fallen";
+import { defeatedCombatant, fallenKind } from "@/lib/vtt/fallen";
 import type { VTTCharacterOwner } from "@/lib/vtt/permissions";
 import type { VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
+import { FallenNote } from "./fallen-note";
 import { InitiativePortrait } from "./initiative-portrait";
 import { usePlayerTurn } from "./use-player-turn";
 import { VTTFollowTurnsButton } from "./vtt-follow-turns-button";
@@ -378,17 +379,13 @@ function CombatPanelContent({
 						);
 						const active = combatant.id === activeId;
 						const fallen = token && fallenKind(token, linkedHp);
-						const note = fallen && (
-							<span
-								className={cn(
-									"block shrink-0 text-xs font-medium",
-									fallen === "down"
-										? "text-destructive"
-										: "text-muted-foreground",
-								)}
-							>
-								{FALLEN_LABEL[fallen]}
-							</span>
+						const note = token && fallen && (
+							<FallenNote
+								token={token}
+								kind={fallen}
+								marks={isGM}
+								className="block shrink-0"
+							/>
 						);
 						const before = isGM ? rows[index - 1] : undefined;
 						const after = isGM ? rows[index + 1] : undefined;

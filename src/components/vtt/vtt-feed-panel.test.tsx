@@ -920,9 +920,8 @@ describe("Revisão de dano durante a partida", () => {
 		expect(screen.queryByText(/Segredo da cripta/)).toBeNull();
 		expect(db.damageCalls).toEqual([]);
 		fireEvent.click(screen.getByRole("button", { name: "Confirmar dano" }));
-		expect(await screen.findByText("Dano aplicado")).toBeTruthy();
-		expect(db.damageCalls).toEqual(["primeira"]);
-		fireEvent.click(screen.getByRole("button", { name: "Fechar revisão" }));
+		// Aplicado, a revisão se fecha sozinha e a próxima rolagem aparece.
+		await waitFor(() => expect(db.damageCalls).toEqual(["primeira"]));
 		expect(await screen.findByText("Resultado: 7")).toBeTruthy();
 	});
 

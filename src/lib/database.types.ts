@@ -2566,6 +2566,14 @@ export type Database = {
 				};
 				Returns: Json;
 			};
+			vtt_allow_discovery_retry: {
+				Args: {
+					p_scene_id: string;
+					p_discovery_id: string;
+					p_user_id: string;
+				};
+				Returns: boolean;
+			};
 			vtt_talk_discovery: {
 				Args: {
 					p_scene_id: string;

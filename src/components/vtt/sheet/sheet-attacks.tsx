@@ -18,7 +18,8 @@ import type {
 	SpellSlotsState,
 } from "@/lib/store/types";
 import { cn } from "@/lib/utils";
-import { planHasNext, type SpellPlan, spellPlan } from "@/lib/vtt/spell-plan";
+import { setSpellNext, useSpellNext } from "@/lib/vtt/spell-next";
+import { planHasNext, spellPlan } from "@/lib/vtt/spell-plan";
 import {
 	ArcaneShieldGlyph,
 	BowTargetGlyph,
@@ -155,16 +156,15 @@ export function AttacksTab({
 		spellId: string;
 		draft: CastDraft;
 	} | null>(null);
-	const [next, setNext] = useState<{ spellId: string; plan: SpellPlan } | null>(
-		null,
-	);
+	const sheetKey =
+		(resources.independent && resources.casterTokenId) || character.id;
+	const next = useSpellNext((state) => state.byOwner[sheetKey]);
 	const [announcement, setAnnouncement] = useState("");
 	const castButtons = useRef(new Map<string, HTMLButtonElement>());
-	const draftKey = (spell: Spell) =>
-		`${resources.independent ? resources.casterTokenId : character.id}:${spell.id}`;
+	const draftKey = (spell: Spell) => `${sheetKey}:${spell.id}`;
 	const openCast = (spell: Spell) => {
 		setAnnouncement("");
-		setNext(null);
+		setSpellNext(sheetKey, null);
 		setCasting({
 			spellId: spell.id,
 			draft:
@@ -197,7 +197,8 @@ export function AttacksTab({
 				dc: spellDc,
 				attack: spellAttack,
 			});
-			if (planHasNext(plan)) setNext({ spellId: spell.id, plan });
+			if (planHasNext(plan))
+				setSpellNext(sheetKey, { spellId: spell.id, plan });
 		}
 		return result;
 	};
@@ -418,7 +419,10 @@ export function AttacksTab({
 														<SpellNextPanel
 															plan={next.plan}
 															rolls={rolls}
-															onClose={() => setNext(null)}
+															characterId={
+																resources.independent ? null : character.id
+															}
+															onClose={() => setSpellNext(sheetKey, null)}
 														/>
 													) : null}
 												</li>

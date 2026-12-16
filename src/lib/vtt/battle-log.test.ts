@@ -57,6 +57,19 @@ describe("registro da luta", () => {
 		]);
 	});
 
+	it("não deixa contar quantas criaturas ocultas jogaram em seguida", () => {
+		const at = (key: string, name: string | null) =>
+			snapshot({ round: 1, turn: { key, name } });
+		recordBattle(battleEvents(at("a", "Lia"), at("oculta-1", null)), 1_000);
+		recordBattle(
+			battleEvents(at("oculta-1", null), at("oculta-2", null)),
+			9_000,
+		);
+		// A mesma criatura que aparece no meio da vez não passou a vez.
+		recordBattle(battleEvents(at("oculta-2", null), at("oculta-2", "Aranha")));
+		expect(text()).toEqual(["Vez do mestre."]);
+	});
+
 	it("dano, queda e volta", () => {
 		const down = snapshot({
 			tokens: new Map([
@@ -79,6 +92,43 @@ describe("registro da luta", () => {
 		recordBattle(battleEvents(at("a", "Lia"), at("g", "Goblin")), 1_000);
 		recordBattle(battleEvents(at("g", "Goblin"), at("b", "Rui")), 1_400);
 		expect(text()).toEqual(["Vez de Rui."]);
+	});
+
+	it("a faixa da rodada acompanha a vez e nunca anuncia o derrotado", () => {
+		const maga = snapshot({ round: 1, turn: { key: "m", name: "Lia" } });
+		const passing = snapshot({
+			round: 2,
+			turn: { key: "g", name: "Goblin", passing: true },
+		});
+		const mine = snapshot({
+			round: 2,
+			turn: { key: "b", name: "Rui", mine: true },
+		});
+		recordBattle(battleEvents(maga, passing), 1_000);
+		expect(useBattleLog.getState().moments).toMatchObject([
+			{ title: "Rodada 2", detail: undefined },
+		]);
+		recordBattle(battleEvents(passing, mine), 1_300);
+		expect(useBattleLog.getState().moments).toMatchObject([
+			{ title: "Rodada 2", detail: "Sua vez" },
+		]);
+		expect(text()).toEqual(["Rodada 2.", "Vez de Rui."]);
+	});
+
+	it("avisa quando alguém estabiliza ou falha três vezes", () => {
+		const at = (death: "dying" | "stable" | "dead") =>
+			snapshot({
+				tokens: new Map([
+					["a", { name: "Lia", vitals: hp(0), fallen: "down", death }],
+				]),
+			});
+		recordBattle(battleEvents(at("dying"), at("stable")));
+		recordBattle(battleEvents(at("dying"), at("dead")));
+		expect(battleEvents(at("stable"), at("stable"))).toEqual([]);
+		expect(useBattleLog.getState().moments.map(({ title }) => title)).toEqual([
+			"Lia está estável",
+			"Lia: três falhas",
+		]);
 	});
 
 	it("quem cai no mesmo golpe divide um aviso só", () => {

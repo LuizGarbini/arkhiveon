@@ -194,7 +194,11 @@ it("conserva o atalho de revisão durante o foco e não confirma ao expirar", ()
 			total={5}
 			seed={1}
 			onClose={onClose}
-			onReviewDamage={review}
+			action={{
+				label: "Revisar dano",
+				name: "Revisar dano da rolagem",
+				run: review,
+			}}
 		/>,
 	);
 	const shortcut = screen.getByRole("button", {

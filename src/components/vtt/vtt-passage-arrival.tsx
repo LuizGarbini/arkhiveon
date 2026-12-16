@@ -142,6 +142,7 @@ export function VTTPassageArrival({
 	lockedNames = NO_TOKENS,
 	onEdit,
 	onRemove,
+	onDecline,
 	onConfirm,
 }: {
 	sourceId: string;
@@ -155,6 +156,8 @@ export function VTTPassageArrival({
 	lockedNames?: readonly string[];
 	onEdit: () => void;
 	onRemove: () => void;
+	/** Aberto por um pedido: responder vale mais que editar o mapa. */
+	onDecline?: () => void;
 	onConfirm: (point?: WallPoint, tokenIds?: readonly string[]) => void;
 }) {
 	const [lookup, setLookup] = useState<{
@@ -549,17 +552,35 @@ export function VTTPassageArrival({
 				</div>
 			)}
 			<div className="flex flex-wrap justify-end gap-2">
-				<Button size="touch" variant="ghost" disabled={busy} onClick={onRemove}>
-					Remover
-				</Button>
-				<Button
-					size="touch"
-					variant="secondary"
-					disabled={busy}
-					onClick={onEdit}
-				>
-					Editar passagem
-				</Button>
+				{onDecline ? (
+					<Button
+						size="touch"
+						variant="secondary"
+						disabled={busy}
+						onClick={onDecline}
+					>
+						Agora não
+					</Button>
+				) : (
+					<>
+						<Button
+							size="touch"
+							variant="ghost"
+							disabled={busy}
+							onClick={onRemove}
+						>
+							Remover
+						</Button>
+						<Button
+							size="touch"
+							variant="secondary"
+							disabled={busy}
+							onClick={onEdit}
+						>
+							Editar passagem
+						</Button>
+					</>
+				)}
 				{hasGroup && carrying && (
 					<Button
 						size="touch"

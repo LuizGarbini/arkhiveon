@@ -1,5 +1,7 @@
 import type { Character } from "@/lib/store/types";
 import { rollOnTable } from "./feed-sync";
+import { useRollInAir } from "./roll-reveal";
+import { useRollStore } from "./roll-store";
 
 export const DEATH_SAVE_LABEL = "Teste contra a morte";
 
@@ -20,6 +22,23 @@ export function usesDeathSaves(system: string | undefined): boolean {
 export function deathState(saves: DeathSaves | undefined): DeathState {
 	if ((saves?.failures ?? 0) >= 3) return "dead";
 	return (saves?.successes ?? 0) >= 3 ? "stable" : "dying";
+}
+
+/** O último teste contra a morte desta ficha ainda está no ar. */
+export function useDeathRollInAir(characterId: string | null): boolean {
+	const rollId = useRollStore(
+		(state) =>
+			state.entries
+				.filter(
+					(entry) =>
+						entry.label === DEATH_SAVE_LABEL &&
+						(!characterId ||
+							!entry.characterId ||
+							entry.characterId === characterId),
+				)
+				.at(-1)?.id,
+	);
+	return useRollInAir(rollId);
 }
 
 /** O que o d20 diz. É também o texto que a mesa lê no histórico. */

@@ -32,14 +32,29 @@ export function activityOutcome(
 	}
 }
 
+const hasNoTest = (clue: SceneDiscoveryRow | undefined) =>
+	clue?.difficulty === 0 || isFreeTalk(clue);
+
 export function activityRoll(
 	attempt: DiscoveryActivity[number],
 	clue: SceneDiscoveryRow | undefined,
 ): string {
-	return clue?.difficulty === 0 || isFreeTalk(clue)
-		? "Sem teste"
+	if (hasNoTest(clue)) return "Sem teste";
+	// Sem o dado da mesa, quem informou o total foi a própria pessoa.
+	return attempt.die === null
+		? `Total ${attempt.total} · dado físico, informado`
 		: `Total ${attempt.total}`;
 }
+
+/** Busca comum sem resultado: o mestre pode liberar outra. */
+export const canRetry = (attempt: DiscoveryActivity[number]) =>
+	!attempt.found && !attempt.triggered_body && attempt.trap_damage === null;
+
+export const attemptKey = (row: DiscoveryActivity[number]) =>
+	`${row.discovery_id}:${row.user_id}:${row.attempted_at}`;
+
+/** O dado gira só na tela de quem examina; este é o tempo dele até parar. */
+export const DISCOVERY_ROLL_MS = 4000;
 
 type Seen = { sceneId: string; keys: ReadonlySet<string> };
 
@@ -66,22 +81,41 @@ export function createDiscoveryNotices() {
 			sceneId: string,
 			rows: DiscoveryActivity,
 			clues: readonly SceneDiscoveryRow[],
+			/** Testes com o dado ainda girando: o resultado espera por ele. */
+			onRolling?: (key: string, rolling: boolean) => void,
 		) {
 			const next = since(
 				attempts,
 				sceneId,
 				rows,
-				(row) =>
-					`${row.discovery_id}:${row.user_id}:${row.attempted_at}:${row.found}:${row.reward_claimed}`,
+				(row) => `${attemptKey(row)}:${row.found}:${row.reward_claimed}`,
 			);
 			attempts = next.seen;
 			for (const row of next.fresh.slice(0, 3).reverse()) {
 				const clue = clues.find(({ id }) => id === row.discovery_id);
+				const title = `${row.actor_name || "Aventureiro"} · ${clue?.label ?? "Descoberta"}`;
+				const tell = () =>
+					showToast("info", {
+						title,
+						description: `${activityOutcome(row, clue)} · ${activityRoll(row, clue)}`,
+						durationMs: 7000,
+					});
+				// Recolher o tesouro depois não é um teste novo.
+				if (row.die === null || row.reward_claimed || hasNoTest(clue)) {
+					tell();
+					continue;
+				}
+				const key = attemptKey(row);
+				onRolling?.(key, true);
 				showToast("info", {
-					title: `${row.actor_name || "Aventureiro"} · ${clue?.label ?? "Descoberta"}`,
-					description: `${activityOutcome(row, clue)} · ${activityRoll(row, clue)}`,
-					durationMs: 7000,
+					title,
+					description: "Está examinando. O dado está rolando.",
+					durationMs: DISCOVERY_ROLL_MS,
 				});
+				setTimeout(() => {
+					onRolling?.(key, false);
+					tell();
+				}, DISCOVERY_ROLL_MS);
 			}
 		},
 		staffShares(sceneId: string, rows: readonly SceneDiscoveryRow[]) {

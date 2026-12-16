@@ -15,9 +15,12 @@ import type { SheetRolls } from "./sheet-types";
 export function SpellNextPanel({
 	plan,
 	rolls,
+	characterId,
 	onClose,
 }: {
 	plan: SpellPlan;
+	/** Ficha da campanha que assina as rolagens. Cópia de ficha não assina. */
+	characterId: string | null;
 	rolls: SheetRolls;
 	onClose: () => void;
 }) {
@@ -46,7 +49,10 @@ export function SpellNextPanel({
 						size="touch"
 						className="grow"
 						onClick={() => {
-							aimSpellArea(plan);
+							aimSpellArea(
+								plan,
+								damage && { formula: damage.formula, characterId },
+							);
 							// No celular a ficha cobre o mapa inteiro.
 							if (isMobile)
 								useVTTStore.getState().setShowCharacterSheetId(null);

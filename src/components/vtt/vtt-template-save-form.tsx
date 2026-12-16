@@ -88,7 +88,7 @@ export function VTTTemplateSaveForm({
 		}
 		flight.current = null;
 		if (follow) {
-			finishFollow(follow.id);
+			finishFollow(follow.id, id);
 			// Daqui em diante a resposta aparece nas salvaguardas e sobre as peças.
 			useVTTStore.getState().setShowTemplateControls(false);
 		}

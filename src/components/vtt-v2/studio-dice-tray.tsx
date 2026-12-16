@@ -348,7 +348,7 @@ export default function StudioDiceTray({
 	total,
 	context,
 	headline,
-	onReviewDamage,
+	action,
 	seed,
 	onClose,
 	onSettle,
@@ -363,7 +363,8 @@ export default function StudioDiceTray({
 	total: number;
 	context?: { formula: string; shownCount: number; rolledCount: number };
 	headline?: string;
-	onReviewDamage?: () => void;
+	/** Próximo passo desta rolagem, oferecido quando os dados param. */
+	action?: { label: string; name?: string; run: () => void };
 	seed: number;
 	onClose: () => void;
 	onSettle?: () => void;
@@ -475,13 +476,13 @@ export default function StudioDiceTray({
 	]);
 
 	const hasWaiting = waiting > 0;
-	const canReview = Boolean(onReviewDamage);
+	const hasAction = Boolean(action);
 	const [interacting, setInteracting] = useState(false);
 	useEffect(() => {
 		if (phase === "result") {
-			if (canReview && interacting) return;
+			if (hasAction && interacting) return;
 			const soloHold =
-				resultOnly || canReview ? RETURN_RESULT_HOLD_MS : RESULT_HOLD_MS;
+				resultOnly || hasAction ? RETURN_RESULT_HOLD_MS : RESULT_HOLD_MS;
 			const hold = hasWaiting ? QUEUED_RESULT_HOLD_MS : soloHold;
 			const timer = window.setTimeout(
 				onClose,
@@ -496,7 +497,7 @@ export default function StudioDiceTray({
 			);
 			return () => window.clearTimeout(timer);
 		}
-	}, [hasWaiting, onClose, phase, resultOnly, canReview, interacting]);
+	}, [hasWaiting, onClose, phase, resultOnly, hasAction, interacting]);
 
 	const kept =
 		phase === "result" ? dice.find(({ keep }) => keep === "kept") : undefined;
@@ -559,20 +560,20 @@ export default function StudioDiceTray({
 					)}
 				</output>
 				<div className="flex flex-wrap justify-center gap-2">
-					{phase === "result" && onReviewDamage && (
+					{phase === "result" && action && (
 						<Button
 							type="button"
 							size="touch"
 							className="pointer-events-auto"
-							aria-label="Revisar dano da rolagem"
+							aria-label={action.name}
 							onFocus={() => setInteracting(true)}
 							onBlur={() => setInteracting(false)}
 							onPointerEnter={() => setInteracting(true)}
 							onPointerLeave={() => setInteracting(false)}
 							onPointerCancel={() => setInteracting(false)}
-							onClick={onReviewDamage}
+							onClick={action.run}
 						>
-							Revisar dano
+							{action.label}
 						</Button>
 					)}
 					<Button

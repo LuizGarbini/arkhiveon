@@ -26,7 +26,13 @@ import {
 	watchLiveTableDice,
 } from "@/lib/vtt/live-table-dice";
 import { announceOutcome } from "@/lib/vtt/outcome-announcer";
-import { expectRoll, settleAllRolls, settleRoll } from "@/lib/vtt/roll-reveal";
+import { clearNextStep, useRollNextStep } from "@/lib/vtt/roll-next-step";
+import {
+	expectRoll,
+	openDiceTray,
+	settleAllRolls,
+	settleRoll,
+} from "@/lib/vtt/roll-reveal";
 import { useRollStore } from "@/lib/vtt/roll-store";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { outcomeMarks } from "./outcome-marks";
@@ -129,6 +135,7 @@ export function VTTLiveDice({
 	useEffect(() => {
 		const observe = watchLiveTableDice({ campaignId, sceneId, isGM, viewerId });
 		observe(useRollStore.getState(), Date.now());
+		const closeTray = openDiceTray();
 		const updateVisibility = () => {
 			const hidden = document.hidden;
 			const now = Date.now();
@@ -177,6 +184,7 @@ export function VTTLiveDice({
 		});
 		return () => {
 			unsubscribe();
+			closeTray();
 			settleAllRolls();
 			document.removeEventListener("visibilitychange", updateVisibility);
 		};
@@ -251,6 +259,9 @@ function LiveRoll({
 				? "Mestre"
 				: player?.userName);
 	const pending = usePendingDamage();
+	const next = useRollNextStep((s) =>
+		s.step?.rollId === roll.id ? s.step : null,
+	);
 	const canReview =
 		allowReview && pending.has(roll.id) && result?.total === roll.total;
 	const headline = roll.secret
@@ -293,6 +304,7 @@ function LiveRoll({
 							rollId={roll.id}
 							sceneId={entry?.sceneId ?? null}
 							onCancelReview={close}
+							onApplied={close}
 						/>
 					) : (
 						<output className="mt-2 text-sm">
@@ -321,7 +333,24 @@ function LiveRoll({
 				waiting={waiting}
 				secret={roll.secret}
 				resultOnly={roll.resultOnly}
-				onReviewDamage={canReview ? () => setReviewing(true) : undefined}
+				action={
+					canReview
+						? {
+								label: "Revisar dano",
+								name: "Revisar dano da rolagem",
+								run: () => setReviewing(true),
+							}
+						: next
+							? {
+									label: next.label,
+									run: () => {
+										clearNextStep(roll.id);
+										next.run();
+										close();
+									},
+								}
+							: undefined
+				}
 			/>
 		</Suspense>
 	);

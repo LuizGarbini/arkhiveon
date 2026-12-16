@@ -1,5 +1,10 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { createDiscoveryNotices } from "./discovery-notice";
+import {
+	attemptKey,
+	canRetry,
+	createDiscoveryNotices,
+	DISCOVERY_ROLL_MS,
+} from "./discovery-notice";
 import type {
 	DiscoveryActivity,
 	PlayerDiscovery,
@@ -78,4 +83,35 @@ it("avisa a mesa da carta mostrada, menos quem a mostrou", () => {
 	expect(toast.mock.calls[0][1].title).toBe("Odila mostrou uma carta");
 	toast.mock.calls[0][1].action.onClick();
 	expect(read).toHaveBeenCalledWith(shared);
+});
+
+it("espera o dado parar e separa o dado da mesa do total informado", () => {
+	vi.useFakeTimers();
+	const notices = createDiscoveryNotices();
+	const tested = { ...clue, kind: "reading", difficulty: 12 };
+	const rolling = vi.fn();
+	const rolled = attempt({ found: false, total: 3, die: 1 });
+	const told = attempt({ user_id: "bento", total: 19, die: null });
+	notices.attempts("cais", [], [tested], rolling);
+	notices.attempts("cais", [rolled], [tested], rolling);
+	expect(rolling).toHaveBeenLastCalledWith(attemptKey(rolled), true);
+	expect(JSON.stringify(toast.mock.calls)).not.toMatch(/sem resultado|Total/);
+	vi.advanceTimersByTime(DISCOVERY_ROLL_MS);
+	expect(rolling).toHaveBeenLastCalledWith(attemptKey(rolled), false);
+	expect(toast.mock.lastCall?.[1].description).toBe(
+		"Busca sem resultado · Total 3",
+	);
+	notices.attempts("cais", [told, rolled], [tested], rolling);
+	expect(toast.mock.lastCall?.[1].description).toBe(
+		"Carta encontrada · Total 19 · dado físico, informado",
+	);
+	vi.useRealTimers();
+});
+
+it("só a busca sem resultado aceita nova tentativa", () => {
+	expect(canRetry(attempt({ found: false }))).toBe(true);
+	expect(canRetry(attempt())).toBe(false);
+	expect(canRetry(attempt({ found: false, triggered_body: "Dardos." }))).toBe(
+		false,
+	);
 });

@@ -11,8 +11,9 @@ import type { ImpactHandler } from "@/lib/vtt/area-impact";
 import { D20_ROLL_MODES, type D20RollMode } from "@/lib/vtt/dice";
 import { isHeroToken } from "@/lib/vtt/fallen";
 import { answeredHere, revealSaveRow } from "@/lib/vtt/reveal-outcomes";
+import { useAnyRollInAir, useRollInAir } from "@/lib/vtt/roll-reveal";
 import { sheetSavingThrow } from "@/lib/vtt/sheet-saving-throws";
-import { selectFollowByName, useSpellFollow } from "@/lib/vtt/spell-follow";
+import { selectFollowOfBatch, useSpellFollow } from "@/lib/vtt/spell-follow";
 import { characterStats, tokenCharacter } from "@/lib/vtt/token-character";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { useSavesPlace } from "./use-scene-controls-place";
@@ -108,11 +109,21 @@ function SaveOutcome({
 	request,
 	total,
 	physical,
+	rollId,
 }: {
 	request: VTTSaveRequest;
 	total: number;
 	physical?: boolean;
+	/** A resposta desta tela chega antes da releitura do pedido. */
+	rollId?: string | null;
 }) {
+	const rolling = useRollInAir(rollId ?? request.roll_id);
+	if (rolling)
+		return (
+			<output className="mt-1.5 block text-xs font-medium text-muted-foreground">
+				Rolando…
+			</output>
+		);
 	return (
 		<output className="mt-1.5 block text-xs font-medium tabular-nums">
 			{outcomeLabel(request, total)} · {total}
@@ -136,6 +147,7 @@ function SaveReply({
 	const [outcome, setOutcome] = useState<{
 		total: number;
 		physical: boolean;
+		rollId: string | null;
 	}>();
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState(false);
@@ -189,7 +201,11 @@ function SaveReply({
 			)
 				throw new Error();
 			// Outra pessoa pode ter respondido primeiro, até por outro método.
-			setOutcome({ total: data.total, physical: data.physical === true });
+			setOutcome({
+				total: data.total,
+				physical: data.physical === true,
+				rollId: typeof data.roll_id === "string" ? data.roll_id : null,
+			});
 			revealSaveRow({
 				...request,
 				total: data.total,
@@ -302,7 +318,7 @@ const ANSWERED_MS = 6 * 60 * 60 * 1000;
 function needsAction(
 	batch: readonly VTTSaveRequest[],
 	staff: boolean,
-	noDamage: (label: string) => boolean,
+	noDamage: (batch: VTTSaveRequest) => boolean,
 ) {
 	if (hasPending(batch)) return true;
 	return (
@@ -312,7 +328,7 @@ function needsAction(
 				damage_applied == null && concentration_damage == null,
 		) &&
 		!(Date.now() - Date.parse(batch[0].created_at) > ANSWERED_MS) &&
-		!noDamage(batch[0].label)
+		!noDamage(batch[0])
 	);
 }
 
@@ -462,11 +478,13 @@ export function VTTSaveRequests({
 	const [submitted, setSubmitted] = useState<string>();
 	const [closed, setClosed] = useState(readClosed);
 	const follows = useSpellFollow((state) => state.casts);
-	const noDamage = (label: string) => {
-		const plan = selectFollowByName(sceneId, label)({ casts: follows })?.plan;
+	const noDamage = (request: VTTSaveRequest) => {
+		const plan = selectFollowOfBatch(request)({ casts: follows })?.plan;
 		return Boolean(plan && !plan.damage);
 	};
 	const place = useSavesPlace();
+	const answer = requests.find(({ id }) => id === submitted);
+	const answerInAir = useRollInAir(answer?.roll_id);
 	function close(batchId: string) {
 		const next = [...closed, batchId].slice(-100);
 		setClosed(next);
@@ -498,7 +516,9 @@ export function VTTSaveRequests({
 			continue;
 		if (request.total === null) unanswered++;
 		else if (request.id === submitted)
-			recent = `${outcomeLabel(request, request.total)} · ${request.total}${request.physical ? " · Dado físico" : ""}`;
+			recent = answerInAir
+				? "Rolando…"
+				: `${outcomeLabel(request, request.total)} · ${request.total}${request.physical ? " · Dado físico" : ""}`;
 		const batch = batches.get(request.batch_id);
 		if (batch) batch.push(request);
 		else batches.set(request.batch_id, [request]);
@@ -552,10 +572,11 @@ export function VTTSaveRequests({
 				)}
 			</summary>
 			<div className="max-h-[var(--vtt-saves-height,38dvh)] space-y-2 overflow-auto overscroll-contain px-2 pb-2">
-				{ordered.map((batch) => (
+				{ordered.map((batch, index) => (
 					<SaveBatch
 						key={batch[0].batch_id}
 						batch={batch}
+						older={index > 0 && !hasPending(batch)}
 						canCancel={canCancel}
 						onRefresh={onRefresh}
 						onAnswer={setSubmitted}
@@ -568,8 +589,14 @@ export function VTTSaveRequests({
 	);
 }
 
+const clock = new Intl.DateTimeFormat("pt-BR", {
+	hour: "2-digit",
+	minute: "2-digit",
+});
+
 function SaveBatch({
 	batch,
+	older,
 	onAnswer,
 	onRefresh,
 	onImpact,
@@ -577,6 +604,8 @@ function SaveBatch({
 	onClose,
 }: {
 	batch: VTTSaveRequest[];
+	/** Pedido anterior já respondido: fica em uma linha até alguém abrir. */
+	older: boolean;
 	onAnswer: RequestProps["onAnswer"];
 	onRefresh: () => Promise<void>;
 	canCancel: boolean;
@@ -587,6 +616,20 @@ function SaveBatch({
 	const [cancelError, setCancelError] = useState(false);
 	const [cancelling, setCancelling] = useState(false);
 	const first = batch[0];
+	const [opened, setOpened] = useState(false);
+	const folded = older && !opened;
+	const inAir = useAnyRollInAir(batch.map(({ roll_id }) => roll_id));
+	const names = useVTTStore((state) =>
+		batch
+			.slice(0, 2)
+			.map(
+				({ token_id }) =>
+					state.tokens.find(({ id }) => id === token_id)?.name ?? "Miniatura",
+			)
+			.join(", "),
+	);
+	const date = new Date(first.created_at);
+	const askedAt = Number.isNaN(date.getTime()) ? "" : clock.format(date);
 
 	async function cancel() {
 		const client = getSupabase();
@@ -611,9 +654,23 @@ function SaveBatch({
 		<section className="space-y-1">
 			<header className="flex items-center justify-between gap-1 px-1">
 				<div className="min-w-0 flex flex-wrap items-baseline gap-x-2 text-xs">
-					<h3 className="min-w-0 truncate font-medium text-muted-foreground">
+					<h3 className="min-w-0 truncate font-semibold text-foreground">
 						{first.label}
 					</h3>
+					{askedAt && (
+						<time
+							dateTime={first.created_at}
+							className="tabular-nums text-muted-foreground"
+						>
+							{askedAt}
+						</time>
+					)}
+					{folded && (
+						<span className="basis-full truncate text-muted-foreground">
+							{names}
+							{batch.length > 2 && ` e mais ${batch.length - 2}`}
+						</span>
+					)}
 					{first.concentration_damage != null && (
 						<span className="font-semibold tabular-nums">
 							{first.concentration_damage} de dano
@@ -632,6 +689,18 @@ function SaveBatch({
 						{first.concentration_damage != null
 							? "Cancelar"
 							: "Cancelar pendentes"}
+					</Button>
+				)}
+				{folded && (
+					<Button
+						type="button"
+						variant="ghost"
+						size="touch"
+						className="ml-auto px-1.5 text-xs"
+						aria-label={`Abrir ${first.label} de ${askedAt}`}
+						onClick={() => setOpened(true)}
+					>
+						Abrir
 					</Button>
 				)}
 				{!anyPending && (
@@ -657,6 +726,8 @@ function SaveBatch({
 			)}
 			{canCancel &&
 				!anyPending &&
+				!folded &&
+				!inAir &&
 				batch.every(
 					({ damage_applied, concentration_damage }) =>
 						damage_applied == null && concentration_damage == null,
@@ -667,18 +738,20 @@ function SaveBatch({
 						onImpact={onImpact}
 					/>
 				)}
-			<ul className="space-y-1">
-				{[...batch]
-					.sort((a, b) => Number(a.total !== null) - Number(b.total !== null))
-					.map((request) => (
-						<SaveRequest
-							key={request.id}
-							request={request}
-							onAnswer={onAnswer}
-							onRefresh={onRefresh}
-						/>
-					))}
-			</ul>
+			{!folded && (
+				<ul className="space-y-1">
+					{[...batch]
+						.sort((a, b) => Number(a.total !== null) - Number(b.total !== null))
+						.map((request) => (
+							<SaveRequest
+								key={request.id}
+								request={request}
+								onAnswer={onAnswer}
+								onRefresh={onRefresh}
+							/>
+						))}
+				</ul>
+			)}
 		</section>
 	);
 }

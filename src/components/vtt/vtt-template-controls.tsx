@@ -8,7 +8,7 @@ import {
 	Zap,
 } from "lucide-react";
 import type { ComponentType } from "react";
-import { useId, useMemo } from "react";
+import { useId, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
 	segmentClass,
@@ -17,10 +17,16 @@ import {
 	VTTSegmented,
 } from "@/components/vtt/vtt-options-bar";
 import { useAuth } from "@/lib/auth";
+import { useRPGStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { rollOnTable } from "@/lib/vtt/feed-sync";
+import { rollStopped } from "@/lib/vtt/roll-reveal";
+import { useRollStore } from "@/lib/vtt/roll-store";
 import { formatDistance } from "@/lib/vtt/ruler-path";
 import {
+	type AimDamage,
 	clearSpellAim,
+	spellRollLabel,
 	templateOfSpell,
 	useSpellFollow,
 } from "@/lib/vtt/spell-follow";
@@ -68,23 +74,70 @@ const KINDS: {
 /** Alcances comuns em casas (1,5 m: 3 · 4,5 · 6 · 9 · 18 m). */
 const SIZE_CELLS = [2, 3, 4, 6, 12];
 
+/** Quem lançou rola o dano ali mesmo, com a área marcada. */
+function AimDamageButton({
+	name,
+	damage,
+}: {
+	name: string;
+	damage: AimDamage;
+}) {
+	const [state, setState] = useState<"idle" | "rolling" | "done" | "failed">(
+		"idle",
+	);
+	const campaignId = useRPGStore((s) => s.activeCampaignId);
+	const sceneId = useVTTStore((s) => s.activeSceneId);
+	const ready = useRollStore((s) => s.status === "ready");
+	if (!campaignId || !sceneId || !ready) return null;
+	async function roll() {
+		setState("rolling");
+		const rolled = await rollOnTable({
+			campaignId: campaignId as string,
+			sceneId: sceneId as string,
+			formula: damage.formula,
+			secret: false,
+			characterId: damage.characterId,
+			label: spellRollLabel(name, "Dano"),
+		}).catch(() => ({ ok: false as const }));
+		if (rolled.ok) await rollStopped(rolled.rollId);
+		setState(rolled.ok ? "done" : "failed");
+	}
+	return (
+		<Button
+			type="button"
+			size="touch"
+			className="order-last w-full px-3 tabular-nums sm:order-none sm:w-auto"
+			disabled={state === "rolling" || state === "done"}
+			onClick={() => void roll()}
+		>
+			{state === "rolling"
+				? "Rolando…"
+				: state === "done"
+					? "Dano rolado"
+					: state === "failed"
+						? "Tentar de novo"
+						: `Rolar dano ${damage.formula}`}
+		</Button>
+	);
+}
+
 /** Só o que falta para marcar a área de uma magia lançada, sem cobrir a luta. */
 function SpellAimBar({
 	aim,
 	placed,
 	onClose,
 }: {
-	aim: { name: string; size: string };
+	aim: { name: string; size: string; damage?: AimDamage };
 	placed: boolean;
 	onClose: () => void;
 }) {
 	return (
 		<section
 			aria-label={`Marcar a área de ${aim.name}`}
-			className="absolute top-32 right-3 left-[4.75rem] z-20 mx-auto flex w-fit max-w-[calc(100%-5.5rem)] items-center gap-1 rounded-2xl border border-primary/55 bg-card/95 p-1 pl-3 shadow-lg backdrop-blur-md select-none sm:left-3 sm:max-w-lg motion-safe:animate-in motion-safe:fade-in motion-safe:duration-150"
+			className="absolute top-32 right-3 left-[4.75rem] z-20 mx-auto flex w-fit max-w-[calc(100%-5.5rem)] flex-wrap items-center gap-1 rounded-2xl border border-primary/55 bg-card/95 p-1 pl-3 shadow-lg backdrop-blur-md select-none sm:left-3 sm:max-w-lg motion-safe:animate-in motion-safe:fade-in motion-safe:duration-150"
 		>
 			<Hexagon aria-hidden="true" className="size-4 shrink-0 text-primary" />
-			<span className="min-w-0 px-1.5" aria-live="polite">
+			<span className="min-w-0 flex-1 px-1.5" aria-live="polite">
 				<span className="block truncate text-sm leading-5 font-semibold text-foreground">
 					{placed ? "Área marcada" : "Toque no mapa"}
 				</span>
@@ -102,10 +155,13 @@ function SpellAimBar({
 			>
 				Ajustar
 			</Button>
+			{placed && aim.damage && (
+				<AimDamageButton name={aim.name} damage={aim.damage} />
+			)}
 			<Button
 				type="button"
 				size="touch"
-				variant={placed ? "default" : "secondary"}
+				variant={placed && !aim.damage ? "default" : "secondary"}
 				className="shrink-0 px-3"
 				onClick={onClose}
 			>

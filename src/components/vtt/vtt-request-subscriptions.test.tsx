@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, renderHook, waitFor } from "@testing-library/react";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { subscribePassageRequests } from "@/lib/vtt/passage-requests";
+import { useRollInAir } from "@/lib/vtt/roll-reveal";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { useVTTSaveRequests } from "./use-vtt-save-requests";
 
@@ -122,4 +123,37 @@ it("só o evento ao vivo vira aviso: releitura e reconexão ficam em silêncio",
 	expect(useVTTStore.getState().tokenOutcomes).toMatchObject([
 		{ tokenId: "goblin", verdict: "failed" },
 	]);
+});
+
+it("a resposta que chega na releitura espera o dado, e a antiga não", async () => {
+	const row = (id: string, total: number | null) => ({
+		id,
+		total,
+		roll_id: total === null ? null : `dado-${id}`,
+		created_at: "2026-12-16T20:00:00Z",
+	});
+	let rows = [row("nova", null), row("velha", 12)];
+	client.from.mockImplementation(() => ({
+		select: vi.fn().mockReturnThis(),
+		eq: vi.fn().mockReturnThis(),
+		order: vi.fn().mockReturnThis(),
+		limit: vi.fn(async () => ({ data: rows })),
+	}));
+	client.channel.mockReturnValue({
+		on: vi.fn().mockReturnThis(),
+		subscribe: vi.fn().mockReturnThis(),
+	});
+	const { result } = renderHook(() => ({
+		saves: useVTTSaveRequests("cripta"),
+		nova: useRollInAir("dado-nova"),
+		velha: useRollInAir("dado-velha"),
+	}));
+	await waitFor(() => expect(result.current.saves.requests).toHaveLength(2));
+	expect(result.current.velha).toBe(false);
+
+	rows = [row("nova", 19), row("velha", 12)];
+	await act(() => result.current.saves.refresh());
+	expect(result.current.saves.requests[0].total).toBe(19);
+	expect(result.current.nova).toBe(true);
+	expect(result.current.velha).toBe(false);
 });

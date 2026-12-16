@@ -5,15 +5,15 @@ import { Button } from "@/components/ui/button";
 import { useRPGStore } from "@/lib/store";
 import { rollOnTable } from "@/lib/vtt/feed-sync";
 import { requestVttSaves } from "@/lib/vtt/request-saves";
-import { useRollStore } from "@/lib/vtt/roll-store";
 import {
 	aimSpellArea,
+	claimSpellRoll,
 	finishFollow,
 	type SpellFollow,
-	selectSpellRoll,
 	spellRollLabel,
-	templateOfSpell,
+	templateOfCast,
 	useSpellFollow,
+	useSpellRoll,
 } from "@/lib/vtt/spell-follow";
 import { planHasNext } from "@/lib/vtt/spell-plan";
 import { listedSpellTemplates } from "@/lib/vtt/template-math";
@@ -69,10 +69,11 @@ function FollowCard({
 	const placed = useVTTStore((state) => state.placedTemplates);
 	const remote = useVTTStore((state) => state.remoteTemplates);
 	const campaignId = useRPGStore((state) => state.activeCampaignId);
+	const casts = useSpellFollow((state) => state.casts);
 	const amountKind = plan.heal ? "Cura" : "Dano";
 	const formula = plan.heal ?? plan.damage?.formula;
 	const label = spellRollLabel(plan.name, amountKind);
-	const total = useRollStore(selectSpellRoll(label, cast.castAt));
+	const { total, rolling } = useSpellRoll(cast, label);
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const batchId = useRef(crypto.randomUUID());
@@ -80,11 +81,7 @@ function FollowCard({
 	const events = useRef(new Map<string, string>());
 
 	const template = plan.area
-		? templateOfSpell(
-				plan.name,
-				cast.olderTemplates,
-				listedSpellTemplates(placed, remote),
-			)
+		? templateOfCast(cast, casts, listedSpellTemplates(placed, remote))
 		: undefined;
 	const ids = cast.targetTokenIds.length ? cast.targetTokenIds : selection;
 	const area = useTemplateTargets(template);
@@ -126,7 +123,7 @@ function FollowCard({
 				footprint: template && area.footprint,
 			});
 			if (!sent.ok) return sent.message;
-			finishFollow(cast.id);
+			finishFollow(cast.id, batchId.current);
 			void onRefreshSaves().catch(() => {});
 			return null;
 		});
@@ -141,7 +138,9 @@ function FollowCard({
 				characterId: null,
 				label,
 			});
-			return rolled.ok ? null : rolled.message;
+			if (!rolled.ok) return rolled.message;
+			claimSpellRoll(cast.id, rolled.rollId);
+			return null;
 		});
 	const apply = () =>
 		run(async () => {
@@ -177,6 +176,9 @@ function FollowCard({
 			run: () => void askSaves(),
 			off: !targets.length || targets.length > 50,
 		};
+	} else if (rolling) {
+		hint = plan.heal ? "A cura está rolando." : "O dano está rolando.";
+		action = { label: "Rolando…", run: () => {}, off: true };
 	} else if (formula && total === undefined) {
 		hint = plan.heal
 			? "A cura ainda não foi rolada."

@@ -108,7 +108,11 @@ it("resolve a solicitação com desvantagem e mostra o resultado do banco", asyn
 	});
 	fireEvent.click(screen.getByRole("button", { name: "Desvantagem" }));
 	fireEvent.click(screen.getByRole("button", { name: "Rolar +3" }));
-	expect(await screen.findByText("Falhou · 14")).toBeTruthy();
+	expect(await screen.findByText("Rolando…")).toBeTruthy();
+	// O resultado espera o dado parar.
+	expect(
+		await screen.findByText("Falhou · 14", undefined, { timeout: 3000 }),
+	).toBeTruthy();
 	expect(api.rpc).toHaveBeenCalledExactlyOnceWith("answer_vtt_save", {
 		p_request_id: "request",
 		p_modifier: 3,

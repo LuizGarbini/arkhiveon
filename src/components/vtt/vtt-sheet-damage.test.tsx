@@ -5,6 +5,7 @@ import {
 	fireEvent,
 	render,
 	screen,
+	waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -15,23 +16,29 @@ vi.mock("@/lib/vtt/feed-sync", async (importOriginal) => ({
 	rollOnTable: h.rollOnTable,
 	postChat: h.postChat,
 }));
+// A espera do dado é conferida em roll-reveal.test.tsx; aqui ele já parou.
+vi.mock("@/lib/vtt/roll-reveal", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/lib/vtt/roll-reveal")>()),
+	rollStopped: () => Promise.resolve(),
+	useRollInAir: () => false,
+	useAnyRollInAir: () => false,
+}));
+
 vi.mock("@/components/dice-roll-overlay", () => ({
 	DiceRollOverlay: ({
 		open,
 		modifier,
-		result,
 		onComplete,
 	}: {
 		open: boolean;
 		modifier: number;
-		result?: number;
 		onComplete: (n: number) => void;
 	}) =>
 		open ? (
 			<button
 				type="button"
 				data-modifier={modifier}
-				onClick={() => onComplete(result ?? 12)}
+				onClick={() => onComplete(12)}
 			>
 				terminar rolagem
 			</button>
@@ -40,6 +47,7 @@ vi.mock("@/components/dice-roll-overlay", () => ({
 
 import { useRPGStore } from "@/lib/store";
 import type { Character, InventoryItem, Item } from "@/lib/store/types";
+import { useRollNextStep } from "@/lib/vtt/roll-next-step";
 import { useRollStore } from "@/lib/vtt/roll-store";
 import type { VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
@@ -220,7 +228,7 @@ describe("Ficha da mesa · dano da arma", () => {
 				characterId: "dante",
 			}),
 		);
-		fireEvent.click(screen.getByText("terminar rolagem"));
+		expect(screen.queryByText("terminar rolagem")).toBeNull();
 		expect(
 			screen.getByText("Cajado do Pacto +1 · Ataque: 12 + 11 = 23"),
 		).toBeTruthy();
@@ -1007,6 +1015,32 @@ describe("Ataques no tabuleiro", () => {
 			2,
 			expect.objectContaining({ formula: "1d6+6" }),
 		);
+	});
+
+	it("oferece o dano na bandeja e o retira quando o painel fecha", async () => {
+		useRollStore.setState({ status: "ready" });
+		h.rollOnTable
+			.mockResolvedValueOnce({ ok: true, total: 25, rollId: "golpe" })
+			.mockResolvedValueOnce({ ok: true, total: 9, rollId: "dano" })
+			.mockResolvedValueOnce({ ok: true, total: 25, rollId: "golpe-2" });
+		openBoardAttacks(false, { hidden: false, visibleOnBoard: true });
+		const step = () => useRollNextStep.getState().step;
+		const hit = { name: "Rolar acerto de Cajado do Pacto +1" };
+		fireEvent.click(screen.getByRole("button", hit));
+		expect(
+			await screen.findByText("Cajado do Pacto +1 · Ataque: 25"),
+		).toBeTruthy();
+		expect(step()?.rollId).toBe("golpe");
+		await act(async () => step()?.run());
+		expect(h.rollOnTable).toHaveBeenNthCalledWith(
+			2,
+			expect.objectContaining({ formula: "1d6+6" }),
+		);
+		backToAttacks();
+		fireEvent.click(screen.getByRole("button", hit));
+		await waitFor(() => expect(step()?.rollId).toBe("golpe-2"));
+		fireEvent.click(screen.getByRole("button", { name: "Fechar ataques" }));
+		expect(step()).toBeNull();
 	});
 
 	it("prepara o crítico natural só para a arma que rolou e o consome no dano", async () => {

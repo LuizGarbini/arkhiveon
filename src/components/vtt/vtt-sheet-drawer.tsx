@@ -74,6 +74,7 @@ import {
 	sheetStorageKey,
 } from "@/lib/vtt/floating-sheet";
 import { tokenHpDelta } from "@/lib/vtt/hp-change";
+import { rollStopped } from "@/lib/vtt/roll-reveal";
 import { useRollStore } from "@/lib/vtt/roll-store";
 import { hasOpenVttDialog } from "@/lib/vtt/shortcut-guard";
 import { saveTokenSheet } from "@/lib/vtt/token-sheet";
@@ -127,6 +128,12 @@ type StartFormulaRoll = (
 	table?: RollForTable,
 ) => void;
 
+function checkText(label: string, natural: number, modifier: number) {
+	const signed =
+		modifier === 0 ? "" : ` ${modifier > 0 ? "+" : "−"} ${Math.abs(modifier)}`;
+	return `${label}: ${natural}${signed} = ${natural + modifier}`;
+}
+
 interface LastRoll {
 	text: string;
 	/** Foi rolada pelo servidor e está no chat da mesa. */
@@ -156,34 +163,26 @@ export function VTTSheetDrawer({
 		label: string;
 		modifier: number;
 		diceType: DiceType;
-		result?: number;
-		shared: boolean;
 	}>({
 		open: false,
 		tokenId: "",
 		label: "",
 		modifier: 0,
 		diceType: "d20",
-		shared: false,
 	});
 	const [lastRolls, setLastRolls] = useState<Record<string, LastRoll>>({});
 	// Rolagem esperando o servidor: os botões de rolar ficam desabilitados.
 	const [pendingRoll, setPendingRoll] = useState(false);
 
-	// Com o feed da mesa no ar, o servidor rola e o cartão vai para o chat com
-	// o rótulo; o dado 3D mostra a mesma face. Sem feed, rola só nesta tela.
+	const writeRoll = (tokenId: string, text: string, shared: boolean) =>
+		setLastRolls((prev) => ({ ...prev, [tokenId]: { text, shared } }));
+
+	// Com o feed da mesa no ar, quem rola é o servidor e o dado é um só: o da
+	// bandeja, que a mesa inteira vê. Sem feed, rola só nesta tela.
 	const startRoll: StartRoll = (tokenId, label, modifier, diceType, table) => {
 		if (pendingRoll) return;
-		const open = (result?: number, shared = false) =>
-			setRollState({
-				open: true,
-				tokenId,
-				label,
-				modifier,
-				diceType,
-				result,
-				shared,
-			});
+		const open = () =>
+			setRollState({ open: true, tokenId, label, modifier, diceType });
 		if (feedStatus !== "ready" || !campaignId || !sceneId) {
 			open();
 			return;
@@ -196,13 +195,19 @@ export function VTTSheetDrawer({
 			secret: false,
 			characterId: table?.characterId ?? null,
 			label: table?.label ?? label,
-		}).then((rolled) => {
+		}).then(async (rolled) => {
+			if (rolled.ok) await rollStopped(rolled.rollId);
 			setPendingRoll(false);
-			if (rolled.ok) open(rolled.total - modifier, true);
+			if (rolled.ok)
+				writeRoll(
+					tokenId,
+					checkText(label, rolled.total - modifier, modifier),
+					true,
+				);
 			else open();
 		});
 	};
-	// Dano e outras fórmulas: sem dado 3D, o resultado vai para o chat da mesa.
+	// Dano e outras fórmulas: o resultado também vai para o chat da mesa.
 	// Sem o feed no ar, rola aqui mesmo e só mostra na ficha.
 	const startFormulaRoll: StartFormulaRoll = (
 		tokenId,
@@ -212,10 +217,7 @@ export function VTTSheetDrawer({
 	) => {
 		if (pendingRoll) return;
 		const show = (total: number, shared: boolean) =>
-			setLastRolls((prev) => ({
-				...prev,
-				[tokenId]: { text: `${label}: ${total} (${formula})`, shared },
-			}));
+			writeRoll(tokenId, `${label}: ${total} (${formula})`, shared);
 		const local = () => {
 			const rolled = rollDiceLocally(formula);
 			if (rolled) show(rolled.total, false);
@@ -232,7 +234,8 @@ export function VTTSheetDrawer({
 			secret: false,
 			characterId: table?.characterId ?? null,
 			label: table?.label ?? label,
-		}).then((rolled) => {
+		}).then(async (rolled) => {
+			if (rolled.ok) await rollStopped(rolled.rollId);
 			setPendingRoll(false);
 			if (rolled.ok) show(rolled.total, true);
 			else local();
@@ -242,23 +245,17 @@ export function VTTSheetDrawer({
 		tokenId: rollTokenId,
 		label: rollLabel,
 		modifier: rollModifier,
-		shared: rollShared,
 	} = rollState;
 	const handleRollComplete = useCallback(
-		(natural: number) => {
-			const signed =
-				rollModifier === 0
-					? ""
-					: ` ${rollModifier > 0 ? "+" : "−"} ${Math.abs(rollModifier)}`;
+		(natural: number) =>
 			setLastRolls((prev) => ({
 				...prev,
 				[rollTokenId]: {
-					text: `${rollLabel}: ${natural}${signed} = ${natural + rollModifier}`,
-					shared: rollShared,
+					text: checkText(rollLabel, natural, rollModifier),
+					shared: false,
 				},
-			}));
-		},
-		[rollTokenId, rollLabel, rollModifier, rollShared],
+			})),
+		[rollTokenId, rollLabel, rollModifier],
 	);
 	const handleRollClose = useCallback(
 		() =>
@@ -268,7 +265,6 @@ export function VTTSheetDrawer({
 				label: "",
 				modifier: 0,
 				diceType: "d20",
-				shared: false,
 			}),
 		[],
 	);
@@ -305,7 +301,6 @@ export function VTTSheetDrawer({
 				attributeLabel={rollState.label}
 				diceType={rollState.diceType}
 				modifier={rollState.modifier}
-				result={rollState.result}
 				onComplete={handleRollComplete}
 				onClose={handleRollClose}
 			/>

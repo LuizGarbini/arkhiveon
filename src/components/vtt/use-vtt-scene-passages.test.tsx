@@ -51,6 +51,10 @@ const requests = vi.hoisted(() => ({
 	subscribe: vi.fn(),
 	dismiss: vi.fn(),
 }));
+const table = vi.hoisted(() => ({ toast: vi.fn(), whisper: vi.fn() }));
+vi.mock("@/components/ui/toast", () => ({ showToast: table.toast }));
+vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: { id: "mestra" } }) }));
+vi.mock("@/lib/vtt/feed-sync", () => ({ sendWhisper: table.whisper }));
 vi.mock("@/lib/vtt/passage-requests", () => ({
 	subscribePassageRequests: requests.subscribe,
 	dismissPassageRequest: requests.dismiss,
@@ -1107,6 +1111,55 @@ it("recupera um pedido já gravado e revisa a passagem exata", async () => {
 	).toBeNull();
 });
 
+it("avisa do pedido novo e responde a quem pediu com Agora não", async () => {
+	table.toast.mockClear();
+	table.whisper.mockReset().mockResolvedValue({ ok: true });
+	const pending: PassageRequest = {
+		id: "novo",
+		scene_id: exterior.id,
+		passage_id: "porta",
+		requester_id: "jogador",
+		requested_at: new Date().toISOString(),
+	};
+	let arrive: (requests: PassageRequest[]) => void = () => {};
+	requests.subscribe.mockImplementation((_, onRequests) => {
+		arrive = onRequests;
+		onRequests([]);
+		return () => {};
+	});
+	api.review.mockResolvedValue({
+		data: {
+			id: "porta",
+			scene_id: exterior.id,
+			destination_scene_id: interior.id,
+			label: "Entrar na taverna",
+			player_visible: true,
+			x_ratio: 0.25,
+			y_ratio: 0.52,
+		},
+		error: null,
+	});
+	render(<PassageBoard activate={vi.fn()} focus={vi.fn()} />);
+	await screen.findByRole("button", { name: "Entrar na taverna 500,520" });
+	expect(table.toast).not.toHaveBeenCalled();
+	act(() => arrive([pending]));
+	act(() => arrive([pending]));
+	expect(table.toast).toHaveBeenCalledOnce();
+	const [, notice] = table.toast.mock.calls[0];
+	expect(notice.title).toBe("Jogador quer atravessar");
+	act(() => notice.action.onClick());
+	fireEvent.click(await screen.findByRole("button", { name: "Agora não" }));
+	await waitFor(() =>
+		expect(table.whisper).toHaveBeenCalledExactlyOnceWith(
+			expect.objectContaining({
+				recipientIds: ["jogador"],
+				message: 'Passagem "Entrar na taverna": agora não.',
+			}),
+		),
+	);
+	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});
+
 it("leva o grupo por padrão, mesmo sem entrada marcada no destino", async () => {
 	const activate = vi.fn().mockResolvedValue(undefined);
 	const hero = {
@@ -1169,4 +1222,30 @@ it("lê de novo quando a importação termina de ligar as cenas", async () => {
 	expect(
 		await screen.findByRole("button", { name: "Descer 500,520" }),
 	).toBeTruthy();
+});
+
+it("não conta ao jogador o nome de uma passagem que só o mestre vê", async () => {
+	table.whisper.mockReset().mockResolvedValue({ ok: true });
+	render(<PassageBoard activate={vi.fn()} focus={vi.fn()} />);
+	act(() => {
+		useVTTStore.getState().addPing({
+			x: 515,
+			y: 525,
+			userId: "jogador-sinal",
+			userName: "Batedora",
+			color: "#ffffff",
+			timestamp: Date.now(),
+			kind: "passage",
+		});
+	});
+	await screen.findByRole("button", { name: "Entrar na taverna 500,520" });
+	fireEvent.click(
+		screen.getByRole("button", { name: "Revisar pedido de passagem" }),
+	);
+	fireEvent.click(await screen.findByRole("button", { name: "Agora não" }));
+	await waitFor(() => expect(table.whisper).toHaveBeenCalledOnce());
+	expect(table.whisper.mock.calls[0][0]).toMatchObject({
+		recipientIds: ["jogador-sinal"],
+		message: "Pedido de passagem: agora não.",
+	});
 });

@@ -7,11 +7,12 @@ import {
 	selectOrderedCombatants,
 	useCombatStore,
 } from "@/lib/vtt/combat-store";
-import { FALLEN_LABEL, fallenKind } from "@/lib/vtt/fallen";
+import { fallenKind } from "@/lib/vtt/fallen";
 import type { VTTCharacterOwner } from "@/lib/vtt/permissions";
 import { openRightPanel } from "@/lib/vtt/right-panel";
 import type { VTTScene, VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
+import { FallenNote } from "./fallen-note";
 import { InitiativePortrait } from "./initiative-portrait";
 import { usePlayerTurn } from "./use-player-turn";
 import { MasterTurnControls } from "./vtt-initiative-strip";
@@ -84,10 +85,19 @@ export function VTTPlanTurn({
 	const next =
 		nextRow && nextRow.id !== turnId ? byId.get(nextRow.tokenId) : undefined;
 	const fallen = fallenOf(token);
-	const title = playerTurn ? "Sua vez" : turnText(token?.name ?? null);
+	// O banco passa pelo derrotado e a mesa do mestre segue adiante: para quem
+	// joga, quem importa é quem vem agora.
+	const passing = !isGM && skipDefeated && fallen === "defeated";
+	const title = playerTurn
+		? "Sua vez"
+		: passing
+			? next
+				? `A seguir: ${next.name}`
+				: "Passando a vez"
+			: turnText(token?.name ?? null);
 	const body = (
 		<>
-			{token && (
+			{token && !passing && (
 				<span className="hidden shrink-0 sm:contents">
 					<InitiativePortrait token={token} name={token.name} isGM={isGM} />
 				</span>
@@ -100,15 +110,13 @@ export function VTTPlanTurn({
 					)}
 				>
 					{title}
-					{fallen && (
-						<span className="ml-1.5 text-xs font-medium text-destructive">
-							{FALLEN_LABEL[fallen]}
-						</span>
+					{token && fallen && !passing && (
+						<FallenNote token={token} kind={fallen} className="ml-1.5" />
 					)}
 				</span>
 				<span className="block truncate text-xs leading-4 text-muted-foreground tabular-nums">
 					Rodada {round}
-					{next && ` · depois ${next.name}`}
+					{next && !passing && ` · depois ${next.name}`}
 				</span>
 			</span>
 		</>
@@ -122,7 +130,7 @@ export function VTTPlanTurn({
 				playerTurn ? "border-primary/55" : "border-border/70",
 			)}
 		>
-			{token ? (
+			{token && !passing ? (
 				<Button
 					type="button"
 					size="touch"

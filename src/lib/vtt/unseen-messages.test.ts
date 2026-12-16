@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
 import {
 	type TableFeedEntry,
@@ -97,5 +98,33 @@ describe("mensagens não vistas", () => {
 		table.applyFeed(snapshot([line("a", 1)]));
 		table.applyFeed(snapshot([line("a", 1), line("perdida", 2)]));
 		expect(unseen()).toEqual(["perdida"]);
+	});
+
+	it("recarregar não transforma mensagem nova em passado", () => {
+		localStorage.clear();
+		const table = useRollStore.getState();
+		table.openFeed("mesa:odila");
+		table.applyFeed(snapshot([line("antiga", 1)]));
+		table.setWhispers("ready");
+		const whisper = { kind: "whisper" as const, recipientIds: ["odila"] };
+		const all = [line("antiga", 1), line("nova", 2)];
+		table.upsertEntry(all[1]);
+		useRollStore.setState(initial, true);
+		table.openFeed("mesa:odila");
+		table.applyFeed(snapshot(all));
+		table.upsertEntry(line("segredo", 3, whisper));
+		table.setWhispers("ready");
+		expect(unseen()).toEqual(["nova", "segredo"]);
+
+		// Lida com o painel aberto, continua lida depois de recarregar.
+		table.setPanelOpen(true);
+		table.upsertEntry(line("lida", 4));
+		useRollStore.setState(initial, true);
+		table.openFeed("mesa:odila");
+		table.applyFeed(snapshot([...all, line("lida", 4)]));
+		expect(unseen()).toEqual([]);
+		// Outra conta no mesmo aparelho começa do zero.
+		table.openFeed("mesa:bento");
+		expect(useRollStore.getState().seenAt).toBeNull();
 	});
 });

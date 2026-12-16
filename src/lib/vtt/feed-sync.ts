@@ -12,6 +12,7 @@ import {
 	trackSessionOrdinal,
 	WHISPER_UNAVAILABLE_TEXT,
 } from "./feed-line";
+import { feedSeenKey } from "./feed-seen";
 import { postgresCatchup } from "./postgres-catchup";
 import { revealAppliedDamage } from "./reveal-outcomes";
 import {
@@ -545,10 +546,15 @@ function acceptEntry(entry: TableFeedEntry, isCurrent?: () => boolean) {
 	}
 }
 
-export function subscribeFeed(campaignId: string): () => void {
+export function subscribeFeed(
+	campaignId: string,
+	userId?: string | null,
+): () => void {
 	knownRolls.clear();
 	primed = false;
-	useRollStore.getState().openFeed();
+	useRollStore
+		.getState()
+		.openFeed(userId ? feedSeenKey(campaignId, userId) : null);
 	void loadFeed(campaignId);
 	const client = getSupabase();
 	if (!client) return () => {};
