@@ -15,7 +15,8 @@ function texture(pixels: Uint8Array, size: number) {
 	return result;
 }
 
-function noise(random: () => number, count: number) {
+/** Ruído que se repete sem emenda. `count` é o número de ondulações por volta. */
+export function tileNoise(random: () => number, count: number) {
 	const values = Float32Array.from({ length: count * count }, random);
 	return (u: number, v: number) => {
 		const x = u * count;
@@ -44,9 +45,9 @@ function sampleGrain(kind: GrainKind) {
 	const cached = grainSamples.get(kind);
 	if (cached) return cached;
 	const random = harborRandom(kind === "stone" ? 31819 : 21037);
-	const base = noise(random, 5);
-	const middling = noise(random, 17);
-	const fine = noise(random, 59);
+	const base = tileNoise(random, 5);
+	const middling = tileNoise(random, 17);
+	const fine = tileNoise(random, 59);
 	const pixels = new Uint8Array(grainSize * grainSize * 4);
 
 	for (let row = 0; row < grainSize; row++) {

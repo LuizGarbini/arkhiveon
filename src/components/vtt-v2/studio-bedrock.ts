@@ -1,16 +1,18 @@
 import * as THREE from "three";
 import { harborRandom } from "./harbor-layout";
+import { rockNoise } from "./studio-cavern-wall";
 import type { StudioGroundField } from "./studio-ground-field";
 import { studioInteriorGrain } from "./studio-interior-textures";
+import type { StudioCutawayWall } from "./studio-wall-cutaway";
 
-const step = 2;
 const shoulder = 2.1;
 const rubbleLimit = 260;
 
-type Surroundings = "rock" | "earth";
+type Surroundings = "rock" | "earth" | "cavern";
 
 const palette = {
 	rock: { hue: 0.58, saturation: 0.05, near: 0.4, far: 0.21 },
+	cavern: { hue: 0.1, saturation: 0.06, near: 0.36, far: 0.16 },
 	earth: { hue: 0.085, saturation: 0.17, near: 0.33, far: 0.17 },
 } satisfies Record<
 	Surroundings,
@@ -31,6 +33,9 @@ export function mountStudioBedrock(
 	rise = 0,
 ) {
 	const { grid, unit, origin } = field;
+	// O maciço das grutas fica à altura da parede e precisa de mais recorte.
+	const step = rise ? 3 : 2;
+	const reach = rise ? 2.8 : shoulder;
 	const columns = Math.floor((grid.columns / grid.density) * step);
 	const rows = Math.floor((grid.rows / grid.density) * step);
 	const random = harborRandom(columns * 7919 + rows * 104729 + 17);
@@ -46,7 +51,7 @@ export function mountStudioBedrock(
 	const buried = new Uint8Array(visible.length);
 	const color = new THREE.Color();
 	const tone = palette[surroundings];
-	const drop = surroundings === "rock" ? 0.95 : 0.22;
+	const drop = surroundings === "earth" ? 0.22 : 0.95;
 	for (let row = 0; row <= rows; row++) {
 		for (let col = 0; col <= columns; col++) {
 			const index = at(col, row);
@@ -63,21 +68,33 @@ export function mountStudioBedrock(
 			buried[index] = grid.inside[sample] && gap > 0.5 ? 1 : 0;
 			const border = Math.min(col, row, columns - col, rows - row) / step;
 			const grit = noise[index];
-			const away = THREE.MathUtils.smoothstep(gap + grit * 0.35, 0.3, shoulder);
+			const away = THREE.MathUtils.smoothstep(gap + grit * 0.35, 0.3, reach);
 			visible[index] =
-				(1 - THREE.MathUtils.smoothstep(gap + grit * 0.4, 1.15, shoulder)) *
+				(1 -
+					THREE.MathUtils.smoothstep(
+						gap + grit * 0.4,
+						rise ? 1.5 : 1.15,
+						reach,
+					)) *
 				THREE.MathUtils.smoothstep(border, 0, 0.7);
 			// Degraus irregulares dão silhueta de rocha cortada, sem ultrapassar o piso.
 			const ledge = Math.round(away * 3 + grit * 0.8) / 3;
+			const u = col / step;
+			const v = row / step;
+			const crag = rise
+				? rockNoise(u * 0.6, 7, v * 0.6) + rockNoise(u * 1.9, 13, v * 1.9) * 0.6
+				: 0;
 			const height = grid.inside[sample]
 				? -0.14
-				: -0.045 -
-					drop * ledge * away -
-					grit * 0.07 +
-					rise *
-						THREE.MathUtils.smoothstep(gap, 0.1, 0.55) *
-						(1 - away * 0.6) *
-						(0.72 + grit * 0.5);
+				: rise
+					? rise *
+							THREE.MathUtils.smoothstep(gap, 0.05, 0.4) *
+							(1 + crag * 0.62 + (grit - 0.5) * 0.14) -
+						Math.round(
+							THREE.MathUtils.smoothstep(gap + crag * 0.5, 1.1, reach) * 4,
+						) *
+							0.45
+					: -0.045 - drop * ledge * away - grit * 0.07;
 			const jitter = gap > 0.45 && border > 0.2 ? 0.62 / step : 0;
 			positions.push(
 				origin.x + (col / step + (grit - 0.5) * jitter) * unit,
@@ -90,7 +107,8 @@ export function mountStudioBedrock(
 			color.setHSL(
 				tone.hue + (grit - 0.5) * 0.04,
 				tone.saturation,
-				THREE.MathUtils.lerp(tone.near, tone.far, away) * (0.82 + grit * 0.36),
+				THREE.MathUtils.lerp(tone.near, tone.far, away) *
+					(0.82 + grit * 0.36 + crag * 0.3),
 				THREE.SRGBColorSpace,
 			);
 			colors.push(color.r, color.g, color.b, visible[index]);
@@ -145,7 +163,12 @@ export function mountStudioBedrock(
 	const rubble: THREE.Matrix4[] = [];
 	const pose = new THREE.Object3D();
 	const attempts = Math.min(6000, columns * rows);
-	const limit = surroundings === "rock" ? rubbleLimit : rubbleLimit / 3;
+	// No maciço alto o entulho ficaria enterrado.
+	const limit = rise
+		? 0
+		: surroundings === "rock"
+			? rubbleLimit
+			: rubbleLimit / 3;
 	for (let attempt = 0; attempt < attempts; attempt++) {
 		if (rubble.length >= limit) break;
 		const col = random() * (grid.columns - 1);
@@ -156,8 +179,7 @@ export function mountStudioBedrock(
 		const size = (0.1 + random() ** 2.4 * 0.36) * (1.25 - gap * 0.45) * unit;
 		pose.position.set(
 			origin.x + (col / grid.density) * unit,
-			(-0.05 - gap * 0.12 + rise * 0.8 * Math.min(1, gap * 1.6)) * unit +
-				size * 0.2,
+			(-0.05 - gap * 0.12) * unit + size * 0.2,
 			origin.z + (row / grid.density) * unit,
 		);
 		pose.rotation.set(random() * 3, random() * 6, random() * 3);
@@ -186,7 +208,41 @@ export function mountStudioBedrock(
 	stones.castShadow = stones.receiveShadow = true;
 	stones.raycast = () => {};
 	if (rubble.length) scene.add(stones);
+	const position = geometry.getAttribute("position");
 	return {
+		/** A rocha em volta baixa junto com a parede que esconderia alguém. */
+		follow(walls: readonly StudioCutawayWall[]) {
+			if (!rise) return;
+			const factors = new Float32Array(position.count).fill(1);
+			const local = new THREE.Vector3();
+			for (const wall of walls) {
+				if (wall.kind) continue;
+				const near: number[] = [];
+				for (let index = 0; index < position.count; index++) {
+					if (positions[index * 3 + 1] <= 0) continue;
+					local
+						.fromArray(positions, index * 3)
+						.sub(wall.center)
+						.applyAxisAngle(THREE.Object3D.DEFAULT_UP, -wall.angle);
+					const beyond = Math.max(0, Math.abs(local.x) - wall.width / 2);
+					if (Math.hypot(beyond, local.z) < unit * reach) near.push(index);
+				}
+				const apply = wall.applyHeight.bind(wall);
+				let previous = 1;
+				wall.applyHeight = (factor) => {
+					apply(factor);
+					for (const index of near) {
+						factors[index] *= factor / previous;
+						position.setY(
+							index,
+							positions[index * 3 + 1] * Math.max(0.05, factors[index]),
+						);
+					}
+					previous = factor;
+					position.needsUpdate = true;
+				};
+			}
+		},
 		dispose() {
 			rock.removeFromParent();
 			stones.removeFromParent();

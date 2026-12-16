@@ -61,6 +61,9 @@ export function paintTerrainFinish(
 	ctx.save();
 	ctx.globalCompositeOperation = "multiply";
 	for (const { surface, col, row, variant, wetness } of finish.cells) {
+		// A rocha natural já traz as próprias variações. Um tom por casa a quadricula.
+		if (surface === "pavers" && !wetness) continue;
+		if (finish.style !== "crypt" && surface === "floor" && !wetness) continue;
 		ctx.globalAlpha =
 			(finish.style === "cavern" ? 0.33 : 0.18) + variant * 0.12;
 		ctx.fillStyle = palette[surface === "window" ? "wall" : surface];
@@ -215,12 +218,10 @@ export function paintTerrainFinish(
 
 	// Irregular low-contrast detail gives large uninterrupted surfaces local variation.
 	for (const { surface, col, row, variant } of finish.cells) {
-		if ((surface !== "floor" && surface !== "grass") || variant < 0.61)
-			continue;
+		if (surface !== "grass" || variant < 0.61) continue;
 		const x = (col + 0.27 + variant * 0.4) * w;
 		const y = (row + 0.18 + (1 - variant) * 0.6) * h;
-		ctx.fillStyle =
-			surface === "floor" ? palette.light : "rgba(122, 148, 67, .23)";
+		ctx.fillStyle = "rgba(122, 148, 67, .23)";
 		ctx.beginPath();
 		ctx.ellipse(
 			x,

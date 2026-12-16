@@ -325,21 +325,17 @@ it("agrupa as rochas da gruta em uma malha e preserva o corte das paredes", () =
 	const mounted = mountStudioBoardWalls(scene, [wall], project, 1, true);
 	expect(scene.getObjectByName("studio-masonry")).toBeUndefined();
 	const rocks = scene.getObjectByName("studio-cavern-rock");
-	if (!(rocks instanceof THREE.InstancedMesh))
-		throw new Error("Rochas não montadas");
-	expect(rocks.count).toBeGreaterThan(5);
-	const first = new THREE.Matrix4();
-	const lowered = new THREE.Matrix4();
-	const scale = new THREE.Vector3();
-	rocks.getMatrixAt(0, first);
+	if (!(rocks instanceof THREE.Mesh)) throw new Error("Rochas não montadas");
+	const ridge = () => {
+		rocks.geometry.computeBoundingBox();
+		return rocks.geometry.boundingBox?.max.y ?? 0;
+	};
+	const full = ridge();
+	expect(full).toBeGreaterThan(1);
 	mounted.cutawayWalls[0].applyHeight(0.22);
-	rocks.getMatrixAt(0, lowered);
-	expect(scale.setFromMatrixScale(lowered).y).toBeCloseTo(
-		new THREE.Vector3().setFromMatrixScale(first).y * 0.22,
-	);
-	expect(new THREE.Vector3().setFromMatrixPosition(lowered)).toEqual(
-		new THREE.Vector3().setFromMatrixPosition(first),
-	);
+	expect(ridge()).toBeCloseTo(full * 0.22);
+	mounted.cutawayWalls[0].applyHeight(1);
+	expect(ridge()).toBeCloseTo(full);
 	mounted.dispose();
 	expect(scene.children).toHaveLength(0);
 });

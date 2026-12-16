@@ -562,6 +562,7 @@ function mountBoard(
 			project,
 			table.cell,
 			paved,
+			table.rockWalls,
 		);
 		if (!groundField) return;
 		groundField.bindScenery(scenery);
@@ -582,11 +583,16 @@ function mountBoard(
 		bedrock = mountStudioBedrock(
 			scene,
 			groundField,
-			table.theme === "tavern" || wallStyle === "timber" ? "earth" : "rock",
+			table.rockWalls
+				? "cavern"
+				: table.theme === "tavern" || wallStyle === "timber"
+					? "earth"
+					: "rock",
 			// As plantas geradas usam a penumbra da cena, mais escura que a da demonstração.
 			table.theme ? 1 : 2.4,
-			table.rockWalls ? 0.78 : 0,
+			table.rockWalls ? 1.12 : 0,
 		);
+		if (!environment) bedrock?.follow(genericWalls.cutawayWalls);
 		if (table.theme) return;
 		overviewOutline = [...groundField.outline(1.9), ...objects];
 		landmarks = mountStudioLandmarks(

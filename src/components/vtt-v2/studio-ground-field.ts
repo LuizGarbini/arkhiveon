@@ -28,6 +28,8 @@ export function buildStudioGroundGrid(
 	{ width, top, bottom }: StudioLightBounds,
 	cell: number,
 	floor?: readonly { col: number; row: number }[],
+	/** Numa gruta, a casa de parede pintada atrás do paredão é rocha, não piso. */
+	carved = false,
 ): StudioGroundGrid | undefined {
 	const depth = bottom - top;
 	if (!(width > 0 && depth > 0 && cell > 0)) return;
@@ -97,13 +99,21 @@ export function buildStudioGroundGrid(
 			if (!inside[start] || barrier[start] || seen[start]) continue;
 			const pocket = [start];
 			seen[start] = 1;
-			let hasFloor = false;
+			let floored = 0;
+			let deep = 0;
 			for (const index of pocket) {
 				const col = index % columns;
 				const row = Math.floor(index / columns);
-				hasFloor ||= paved.has(
-					`${Math.floor((col + 0.5) / density)},${Math.floor((row + 0.5) / density)}`,
-				);
+				// Junto ao paredão a casa pintada pode ser parede. Vale o miolo.
+				if (!carved || distance[index] >= 1.1) {
+					deep++;
+					if (
+						paved.has(
+							`${Math.floor((col + 0.5) / density)},${Math.floor((row + 0.5) / density)}`,
+						)
+					)
+						floored++;
+				}
 				for (const next of [
 					col > 0 ? index - 1 : -1,
 					col < columns - 1 ? index + 1 : -1,
@@ -116,10 +126,12 @@ export function buildStudioGroundGrid(
 					pocket.push(next);
 				}
 			}
-			if (!hasFloor) for (const index of pocket) inside[index] = 0;
+			if (deep > 0 && floored <= (carved ? deep / 2 : 0))
+				for (const index of pocket) inside[index] = 0;
 		}
 		for (let index = 0; index < inside.length; index++) {
 			if (inside[index] || barrier[index]) continue;
+			if (carved && distance[index] < 1.1) continue;
 			const col = Math.floor(((index % columns) + 0.5) / density);
 			const row = Math.floor((Math.floor(index / columns) + 0.5) / density);
 			if (paved.has(`${col},${row}`)) inside[index] = 1;
@@ -147,10 +159,10 @@ const walls3D = new Set([
 	"crypt-walls",
 	"studio-masonry",
 	"studio-wall-mortar",
-	"studio-cavern-rock",
 ]);
+const cliffs = new Set(["studio-cavern-rock", "studio-cavern-boulders"]);
 
-type FieldRole = "plan" | "floor" | "wall" | "object" | "terrain";
+type FieldRole = "plan" | "floor" | "wall" | "cliff" | "object" | "terrain";
 
 const fieldVertex = /* glsl */ `
 	#include <project_vertex>
@@ -197,6 +209,11 @@ const shading: Record<FieldRole, string> = {
 		float inner = 1.0 - 0.56 * foot * foot;
 		float outer = mix(0.2, 0.52, smoothstep(0.0, 1.6, vGround.z));
 		diffuseColor.rgb *= mix(mix(outer, inner, groundInside), 1.24, cap);
+	`,
+	// O paredão se confunde com o maciço. Só o pé, do lado de dentro, prende sombra.
+	cliff: /* glsl */ `
+		float foot = 1.0 - smoothstep(0.0, 0.75, vGround.z);
+		diffuseColor.rgb *= mix(1.0 - 0.62 * foot * foot * groundInside, 1.18, smoothstep(0.6, 0.95, groundUp) * step(0.5, vGround.z));
 	`,
 	// A rocha só escurece no encontro com a parede. O recinto corta a luz interna.
 	terrain: /* glsl */ `
@@ -252,8 +269,9 @@ export function createStudioGroundField(
 	project: (point: WallPoint) => THREE.Vector3,
 	cell: number,
 	floor?: readonly { col: number; row: number }[],
+	carved = false,
 ) {
-	const grid = buildStudioGroundGrid(walls, bounds, cell, floor);
+	const grid = buildStudioGroundGrid(walls, bounds, cell, floor, carved);
 	if (!grid?.enclosed) return;
 	const { columns, rows, distance, inside } = grid;
 	const pixels = new Uint8Array(columns * rows * 4);
@@ -377,7 +395,9 @@ export function createStudioGroundField(
 							? "floor"
 							: walls3D.has(node.name)
 								? "wall"
-								: "object",
+								: cliffs.has(node.name)
+									? "cliff"
+									: "object",
 				);
 		},
 		dispose() {
