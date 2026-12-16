@@ -6,7 +6,7 @@ import {
 } from "@/components/character-sheet/use-linked-items";
 import {
 	NumberDetail,
-	useIsMobile,
+	useIsPhone,
 } from "@/components/character-sheet/view/number-detail";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -208,7 +208,7 @@ function BoardAttackPanel({
 	const [attackMode, setAttackMode] = useState<D20RollMode>("normal");
 	const pending = useRef(false);
 	const nextDamage = useRef<(() => void) | null>(null);
-	const mobile = useIsMobile();
+	const mobile = useIsPhone();
 	const [view, setView] = useState<BattleView>("attacks");
 	const dismissal = useRef(0);
 
@@ -753,6 +753,12 @@ function BoardAttackPanel({
 				name={target?.name}
 				busy={busy}
 				status={status}
+				rollDamage={
+					followUp && {
+						label: followUpCritical ? "Dano crítico" : "Rolar dano",
+						run: () => rollDamage(followUp, followUpCritical),
+					}
+				}
 				damageRollId={result?.rollId}
 				canPrepare={Boolean(followUp || source?.kind === "spell")}
 				details={view === "details"}
@@ -787,6 +793,7 @@ function BoardAttackPanel({
 			<div
 				className="min-w-0 space-y-2 sm:max-h-[min(72dvh,calc(100dvh-8rem))] sm:overflow-y-auto sm:overscroll-contain sm:px-0.5"
 				data-vtt-focus-scope="board-attacks"
+				data-vtt-attack-body=""
 				aria-busy={busy}
 			>
 				{offTurn && (
@@ -878,98 +885,102 @@ function BoardAttackPanel({
 								Uma barreira fechada cruza a mira no plano.
 							</output>
 						)}
-						{target && targeting.onFrameTarget && (
-							<Button
-								type="button"
-								variant="ghost"
-								size="touch"
-								className="w-full"
-								onClick={() => {
-									targeting.onFrameTarget?.(target.id);
-									if (mobile) setView("map");
-								}}
-							>
-								Enquadrar combate
-							</Button>
-						)}
-						{targetUnavailable && (
-							<Button
-								type="button"
-								variant="outline"
-								size="touch"
-								onClick={() => {
-									setNextCritical(null);
-									setResult(null);
-									targeting.onTargetChange(null);
-								}}
-							>
-								Limpar alvo
-							</Button>
-						)}
-						{targeting.candidates.length > 0 && (
-							<Button
-								type="button"
-								variant="ghost"
-								size="touch"
-								disabled={busy}
-								className="w-full"
-								onClick={() => {
-									setError(null);
-									setResult(null);
-									setNextCritical(null);
-									setCover(null);
-									targeting.onPickOnBoard();
-								}}
-							>
-								Escolher no mapa
-							</Button>
-						)}
-					</div>
-				)}
-				{usesD20Crits && (
-					<fieldset className="min-w-0 space-y-1">
-						<legend className="text-xs font-medium">Próximo ataque</legend>
-						<div className="flex flex-wrap gap-1">
-							{D20_ROLL_MODES.map(({ value, label }) => (
+						<div className="flex flex-wrap gap-1 empty:hidden">
+							{target && targeting.onFrameTarget && (
 								<Button
-									key={value}
 									type="button"
+									variant="ghost"
 									size="touch"
-									variant={attackMode === value ? "secondary" : "ghost"}
-									aria-pressed={attackMode === value}
-									disabled={busy}
-									className="px-2 text-xs"
-									onClick={() => setAttackMode(value)}
+									className="grow px-2 text-xs"
+									onClick={() => {
+										targeting.onFrameTarget?.(target.id);
+										if (mobile) setView("map");
+									}}
 								>
-									{label}
+									Enquadrar combate
 								</Button>
-							))}
+							)}
+							{targetUnavailable && (
+								<Button
+									type="button"
+									variant="outline"
+									size="touch"
+									onClick={() => {
+										setNextCritical(null);
+										setResult(null);
+										targeting.onTargetChange(null);
+									}}
+								>
+									Limpar alvo
+								</Button>
+							)}
+							{targeting.candidates.length > 0 && (
+								<Button
+									type="button"
+									variant="ghost"
+									size="touch"
+									disabled={busy}
+									className="grow px-2 text-xs"
+									onClick={() => {
+										setError(null);
+										setResult(null);
+										setNextCritical(null);
+										setCover(null);
+										targeting.onPickOnBoard();
+									}}
+								>
+									Escolher no mapa
+								</Button>
+							)}
 						</div>
-					</fieldset>
-				)}
-
-				{canRollCritical && (
-					<div className="flex flex-wrap items-center gap-x-2">
-						<Button
-							type="button"
-							size="touch"
-							variant={critical ? "secondary" : "outline"}
-							aria-pressed={Boolean(critical)}
-							disabled={busy || targetUnavailable}
-							className="px-2.5 text-xs"
-							onClick={() =>
-								setNextCritical(
-									critical ? null : { target: criticalScope, kind: "manual" },
-								)
-							}
-						>
-							Próximo dano crítico
-						</Button>
-						{critical && (
-							<span className="text-xs text-muted-foreground">Dados ×2</span>
-						)}
 					</div>
 				)}
+				<div className="flex flex-wrap items-end gap-2 empty:hidden">
+					{usesD20Crits && (
+						<fieldset className="min-w-0 space-y-1">
+							<legend className="text-xs font-medium">Próximo ataque</legend>
+							<div className="flex flex-wrap gap-1">
+								{D20_ROLL_MODES.map(({ value, label }) => (
+									<Button
+										key={value}
+										type="button"
+										size="touch"
+										variant={attackMode === value ? "secondary" : "ghost"}
+										aria-pressed={attackMode === value}
+										disabled={busy}
+										className="px-2 text-xs"
+										onClick={() => setAttackMode(value)}
+									>
+										{label}
+									</Button>
+								))}
+							</div>
+						</fieldset>
+					)}
+
+					{canRollCritical && (
+						<div className="flex flex-wrap items-center gap-x-2">
+							<Button
+								type="button"
+								size="touch"
+								variant={critical ? "secondary" : "outline"}
+								aria-pressed={Boolean(critical)}
+								disabled={busy || targetUnavailable}
+								className="px-2.5 text-xs"
+								onClick={() =>
+									setNextCritical(
+										critical ? null : { target: criticalScope, kind: "manual" },
+									)
+								}
+							>
+								Próximo dano crítico
+							</Button>
+							{critical && (
+								<span className="text-xs text-muted-foreground">Dados ×2</span>
+							)}
+						</div>
+					)}
+				</div>
 				{needsManualAttack && (
 					<form
 						className="flex flex-wrap items-end gap-2"
@@ -1206,6 +1217,8 @@ function BoardAttackPanel({
 									<Input
 										id={physicalTotalId}
 										value={physicalTotal}
+										inputMode="numeric"
+										enterKeyHint="done"
 										maxLength={5}
 										className="min-h-11 tabular-nums"
 										disabled={busy}

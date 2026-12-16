@@ -3,7 +3,9 @@ import type { ReactNode, RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import { loupePlace } from "@/components/vtt/drag-loupe";
 import { cn } from "@/lib/utils";
+import { askAttack } from "@/lib/vtt/attack-target";
 import { getTokenVitals } from "@/lib/vtt/character-hp";
+import { useCombatStore } from "@/lib/vtt/combat-store";
 import { snapToGrid } from "@/lib/vtt/grid-math";
 import { moveDistance } from "@/lib/vtt/move-history";
 import type { VTTCharacterOwner } from "@/lib/vtt/permissions";
@@ -25,6 +27,7 @@ import { useLastOwnToken, VTTSwitchToken } from "./vtt-own-tokens";
 import { VTTPlanAttacks } from "./vtt-plan-attacks";
 import { VTTPlayerCard } from "./vtt-player-card";
 import { VTTQuickTests } from "./vtt-quick-saves";
+import { VTTSpellsButton, VTTTurnAction } from "./vtt-turn-action";
 
 /** Meio centímetro de arredondamento não vira aviso. */
 const over = ({ spent, total }: TurnMovement) => spent > total + 0.001;
@@ -87,6 +90,12 @@ export function VTTPlanPlay({
 			)
 		: [];
 	const current = useLastOwnToken(own, attacker?.id);
+	const turnTokenId = useCombatStore((state) =>
+		state.sceneId === scene.id && state.round !== null
+			? state.combatants.find(({ id }) => id === state.turnId)?.tokenId
+			: undefined,
+	);
+	const myTurn = Boolean(current && turnTokenId === current.id);
 	const choose = (id: string) => {
 		const token = own.find((item) => item.id === id);
 		if (!token) return;
@@ -150,6 +159,7 @@ export function VTTPlanPlay({
 					tail={
 						own.includes(attacker) && (
 							<>
+								<VTTSpellsButton tokenId={attacker.id} />
 								<VTTQuickTests
 									campaignId={scene.campaignId}
 									tokenId={attacker.id}
@@ -180,7 +190,18 @@ export function VTTPlanPlay({
 				/>
 			) : current ? (
 				<PlayerBar>
-					{card(current)}
+					<div className="flex min-w-0 grow basis-0 max-sm:min-w-[16.25rem] [&>*]:max-sm:w-full">
+						{card(current)}
+					</div>
+					{myTurn && (
+						<VTTTurnAction
+							token={current}
+							onAttack={() => {
+								askAttack(current.id);
+								choose(current.id);
+							}}
+						/>
+					)}
 					<VTTSwitchToken
 						tokens={own}
 						currentId={current.id}
@@ -264,7 +285,8 @@ function MovementSpent({
 			)}
 		>
 			{beyond && <TriangleAlert aria-hidden="true" className="size-3.5" />}
-			Andou {formatDistance(movement.spent, unit)} de{" "}
+			<span className="max-sm:sr-only">Andou</span>{" "}
+			{formatDistance(movement.spent, unit)} de{" "}
 			{formatDistance(movement.total, unit)}
 		</output>
 	);

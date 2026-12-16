@@ -15,7 +15,7 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { useIsMobile } from "@/components/character-sheet/view/number-detail";
+import { useIsPhone } from "@/components/character-sheet/view/number-detail";
 import { Button } from "@/components/ui/button";
 import { showToast } from "@/components/ui/toast";
 import { useVTTSaveRequests } from "@/components/vtt/use-vtt-save-requests";
@@ -137,6 +137,7 @@ import {
 	type PublishSceneRpc,
 	publishScene,
 } from "@/lib/vtt/persist-publication";
+import { phoneTable } from "@/lib/vtt/phone-table";
 import { prefersReducedMotion } from "@/lib/vtt/ping-motion";
 import {
 	glidePlanCamera,
@@ -462,7 +463,7 @@ function VTTSession({
 	const saveRequests = useVTTSaveRequests(activeSceneId);
 	const passageArrival = useVTTStore((s) => s.passageArrival);
 	const sheetOpenId = useVTTStore((s) => s.showCharacterSheetId);
-	const isMobile = useIsMobile();
+	const isMobile = useIsPhone();
 	const [planCommandTarget, setPlanCommandTarget] =
 		useState<HTMLDivElement | null>(null);
 	const setActiveSceneId = useVTTStore((s) => s.setActiveSceneId);
@@ -3344,6 +3345,7 @@ function VTTSession({
 			: undefined;
 	return (
 		<div
+			ref={phoneTable}
 			data-vtt-immersive={immersive || undefined}
 			className="vtt-surface relative h-dvh w-full overflow-clip bg-background text-foreground select-none"
 		>

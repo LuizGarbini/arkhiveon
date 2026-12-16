@@ -8,6 +8,7 @@ import {
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { measureAttackDistance } from "@/lib/vtt/attack-range";
+import { attackAsked, suggestAttackTarget } from "@/lib/vtt/attack-target";
 import { cameraCenteredOn } from "@/lib/vtt/camera-pull";
 import { wallBlocksRay } from "@/lib/vtt/line-of-sight";
 import type { VTTCharacterOwner } from "@/lib/vtt/permissions";
@@ -45,8 +46,14 @@ export function VTTPlanAttacks({
 	lead?: ReactNode;
 	tail?: ReactNode;
 }) {
-	const [phase, setPhase] = useState<"closed" | "panel" | "map">("closed");
-	const [targetId, setTargetId] = useState<string | null>(null);
+	const suggest = (lastId?: string | null) =>
+		suggestAttackTarget(attacker, tokens.filter(canSee), lastId);
+	const [phase, setPhase] = useState<"closed" | "panel" | "map">(() =>
+		attackAsked(attacker.id) ? "panel" : "closed",
+	);
+	const [targetId, setTargetId] = useState<string | null>(() =>
+		attackAsked(attacker.id) ? suggest() : null,
+	);
 	const backButton = useRef<HTMLButtonElement>(null);
 	const viewport = useVTTStore((state) => state.viewport);
 	const diagonalRule = useVTTStore((state) => state.diagonalRule);
@@ -199,6 +206,7 @@ export function VTTPlanAttacks({
 						<button
 							ref={backButton}
 							type="button"
+							data-vtt-back=""
 							className={buttonVariants({ variant: "outline", size: "touch" })}
 							onClick={() => setPhase("panel")}
 						>
@@ -229,7 +237,7 @@ export function VTTPlanAttacks({
 							targetDistance: distance,
 							obstructed,
 							onOpenChange: (open) => {
-								if (open && phase === "closed") setTargetId(null);
+								if (open && phase === "closed") setTargetId(suggest(targetId));
 								setPhase((current) =>
 									open ? "panel" : current === "map" ? current : "closed",
 								);

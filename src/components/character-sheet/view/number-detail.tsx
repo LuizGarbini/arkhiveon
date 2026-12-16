@@ -19,24 +19,35 @@ export const numberTrigger =
 	"rounded-lg px-1 -mx-1 text-left font-display text-xl font-bold tabular-nums text-foreground underline decoration-dotted decoration-muted-foreground/60 underline-offset-4 transition-colors select-none active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring min-h-11 sm:min-h-0 hover:text-primary";
 
 const MOBILE_QUERY = "(max-width: 639px)";
+/** Deitado, o celular é largo mas não tem altura para janelas flutuantes. */
+const PHONE_QUERY = `${MOBILE_QUERY}, (pointer: coarse) and (max-height: 499px)`;
 
 // Sem matchMedia (ex.: jsdom): trata como desktop.
 const hasMatchMedia = () =>
 	typeof window !== "undefined" && typeof window.matchMedia === "function";
 
-function subscribeMobile(onChange: () => void) {
+const subscribeTo = (query: string) => (onChange: () => void) => {
 	if (!hasMatchMedia()) return () => {};
-	const mql = window.matchMedia(MOBILE_QUERY);
+	const mql = window.matchMedia(query);
 	mql.addEventListener("change", onChange);
 	return () => mql.removeEventListener("change", onChange);
+};
+const matches = (query: string) => () =>
+	hasMatchMedia() && window.matchMedia(query).matches;
+const never = () => false;
+
+const subscribeMobile = subscribeTo(MOBILE_QUERY);
+const readMobile = matches(MOBILE_QUERY);
+/** Tela estreita. */
+export function useIsMobile() {
+	return useSyncExternalStore(subscribeMobile, readMobile, never);
 }
 
-export function useIsMobile() {
-	return useSyncExternalStore(
-		subscribeMobile,
-		() => hasMatchMedia() && window.matchMedia(MOBILE_QUERY).matches,
-		() => false,
-	);
+const subscribePhone = subscribeTo(PHONE_QUERY);
+const readPhone = matches(PHONE_QUERY);
+/** Celular em pé ou deitado: detalhes abrem em folha. */
+export function useIsPhone() {
+	return useSyncExternalStore(subscribePhone, readPhone, never);
 }
 
 /** Largura do painel (`w-80`). */
@@ -93,7 +104,7 @@ export function NumberDetail({
 	/** No computador encosta na lateral direita, para a cena continuar à vista. */
 	besideMap?: boolean;
 }) {
-	const isMobile = useIsMobile();
+	const isMobile = useIsPhone();
 	const [innerOpen, setInnerOpen] = useState(false);
 	const open = openProp ?? innerOpen;
 	const setOpen = (next: boolean) => {

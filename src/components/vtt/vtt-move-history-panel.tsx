@@ -483,6 +483,7 @@ export function VTTMoveHistoryPanel({ onUpdateToken, in3D }: PanelProps) {
 				<button
 					type="button"
 					aria-label="Fechar movimentos"
+					data-vtt-back=""
 					onClick={close}
 					className="flex size-11 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98] [@media(hover:hover)]:hover:bg-accent [@media(hover:hover)]:hover:text-foreground"
 				>

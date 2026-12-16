@@ -32,6 +32,7 @@ import type { StudioTacticalGrid } from "@/components/vtt-v2/studio-tactical-gri
 import { useRPGStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { measureAttackDistance } from "@/lib/vtt/attack-range";
+import { suggestAttackTarget } from "@/lib/vtt/attack-target";
 import { playPingAudio } from "@/lib/vtt/audio";
 import {
 	type Campaign3DMovePlan,
@@ -129,6 +130,7 @@ import { VTTPlayerCard } from "./vtt-player-card";
 import { VTTPreparedEncounterDialog } from "./vtt-prepared-encounter-dialog";
 import { useVTTScene3DLightTool } from "./vtt-scene-3d-light-tool";
 import { VTTSceneCommands } from "./vtt-scene-commands";
+import { VTTTurnAction } from "./vtt-turn-action";
 
 const Board = lazy(() => import("@/components/vtt-v2/studio-table-3d"));
 
@@ -668,6 +670,21 @@ export function VTTScene3D({
 				(viewerIsGM || canHighlight(point)),
 		);
 	}, [attackingId, displayTokens, tokens, viewerIsGM, canHighlight]);
+	/** O alvo já vem marcado, só entre as peças que esta tela mostra. */
+	function suggestTarget(attackerId: string, lastId?: string | null) {
+		const attacker = tokens.find(({ id }) => id === attackerId);
+		if (!attacker) return null;
+		const seen = new Set(
+			displayTokens
+				.filter(({ point }) => viewerIsGM || canHighlight(point))
+				.map(({ id }) => id),
+		);
+		return suggestAttackTarget(
+			attacker,
+			tokens.filter(({ id }) => seen.has(id)),
+			lastId,
+		);
+	}
 	const aimPicker = useBoardAim({
 		attacker: pickingTarget || activeAttack?.targetId ? active : undefined,
 		candidates: pickingTarget ? attackTargets : NO_AIM_CANDIDATES,
@@ -2419,6 +2436,7 @@ export function VTTScene3D({
 			) : tool === "template" ? (
 				<div
 					{...stage("bar")}
+					data-vtt-area-bar=""
 					className="absolute z-20 flex w-fit flex-wrap items-center justify-center gap-2 rounded-xl border border-border/70 bg-card/95 p-2"
 				>
 					<output className="px-1 text-center text-xs text-muted-foreground">
@@ -2868,9 +2886,9 @@ export function VTTScene3D({
 																? current.weaponId
 																: undefined,
 														targetId:
-															current?.attackerId === activeToken.id
-																? current.targetId
-																: null,
+															(current?.attackerId === activeToken.id &&
+																current.targetId) ||
+															suggestTarget(activeToken.id),
 														phase: "panel",
 													}
 												: current?.phase === "map" ||
@@ -2925,20 +2943,35 @@ export function VTTScene3D({
 					) : (
 						playerActor && (
 							<>
-								<VTTPlayerCard
-									token={playerActor}
-									onLocate={() => focusBoardToken(playerActor.id)}
-									onSheet={() =>
-										useVTTStore
-											.getState()
-											.setShowCharacterSheetId(playerActor.id)
-									}
-								/>
+								<div className="flex min-w-0 grow basis-0 max-sm:min-w-[16.25rem] [&>*]:max-sm:w-full">
+									<VTTPlayerCard
+										token={playerActor}
+										onLocate={() => focusBoardToken(playerActor.id)}
+										onSheet={() =>
+											useVTTStore
+												.getState()
+												.setShowCharacterSheetId(playerActor.id)
+										}
+									/>
+								</div>
 								<VTTSwitchToken
 									tokens={playerActors}
 									currentId={playerActor.id}
 									onChoose={focusBoardToken}
 								/>
+								{turnTokenId === playerActor.id && (
+									<VTTTurnAction
+										token={playerActor}
+										onAttack={() => {
+											focusBoardToken(playerActor.id);
+											setAttack({
+												attackerId: playerActor.id,
+												targetId: suggestTarget(playerActor.id),
+												phase: "panel",
+											});
+										}}
+									/>
+								)}
 							</>
 						)
 					)}

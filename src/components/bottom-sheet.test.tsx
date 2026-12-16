@@ -2,6 +2,7 @@
 import {
 	act,
 	cleanup,
+	createEvent,
 	fireEvent,
 	render,
 	screen,
@@ -15,10 +16,19 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-function drag(handle: HTMLElement, deltaY: number) {
-	fireEvent.pointerDown(handle, { clientY: 40, pointerId: 1 });
-	fireEvent.pointerMove(handle, { clientY: 40 + deltaY, pointerId: 1 });
-	fireEvent.pointerUp(handle, { clientY: 40 + deltaY, pointerId: 1 });
+function drag(handle: HTMLElement, deltaY: number, ms = 1000) {
+	const send = (
+		kind: "pointerDown" | "pointerMove" | "pointerUp" | "pointerCancel",
+		clientY: number,
+		at: number,
+	) => {
+		const event = createEvent[kind](handle, { clientY, pointerId: 1 });
+		Object.defineProperty(event, "timeStamp", { value: at });
+		fireEvent(handle, event);
+	};
+	send("pointerDown", 40, 100);
+	send("pointerMove", 40 + deltaY, 100 + ms);
+	send("pointerUp", 40 + deltaY, 100 + ms);
 }
 
 describe("BottomSheet onDismissSave", () => {
@@ -84,5 +94,21 @@ describe("BottomSheet onDismissSave", () => {
 		drag(screen.getByTestId("bottom-sheet-handle"), BOTTOM_SHEET_DRAG_CLOSE_PX);
 		expect(onDismissSave).not.toHaveBeenCalled();
 		expect(onOpenChange).not.toHaveBeenCalled();
+	});
+
+	it("um puxão curto e rápido fecha, um toque tremido não", () => {
+		const onOpenChange = vi.fn();
+		render(
+			<BottomSheet open title="Ficha" onOpenChange={onOpenChange}>
+				<input aria-label="Campo" />
+			</BottomSheet>,
+		);
+		// O campo não ganha foco sozinho: levantaria o teclado do telefone.
+		expect(document.activeElement).not.toBe(screen.getByLabelText("Campo"));
+		const handle = screen.getByTestId("bottom-sheet-handle");
+		drag(handle, 10, 5);
+		expect(onOpenChange).not.toHaveBeenCalled();
+		drag(handle, 48, 60);
+		expect(onOpenChange).toHaveBeenCalledWith(false);
 	});
 });

@@ -537,3 +537,103 @@ body:has(.vtt-surface) [data-slot="toaster"] {
 		);
 	}
 }
+
+/* A mesa no telefone. `data-vtt-table` e `data-vtt-keyboard` vêm de
+   src/lib/vtt/phone-table.ts, porque as folhas são desenhadas fora da mesa. */
+@media (pointer: coarse) {
+	/* Abaixo de 16 px o iPhone aproxima a página ao tocar no campo. */
+	html[data-vtt-table]
+	:is(input:not([type="range"]), select, textarea, [contenteditable="true"]) {
+		font-size: 16px;
+	}
+}
+
+/* Celular deitado: folhas e painéis usam a altura toda. */
+@media (pointer: coarse) and (max-height: 499px) {
+	[data-slot="dialog-content"][data-sheet="bottom"] {
+		max-height: calc(100dvh - 0.5rem);
+	}
+	/* O ataque ocupa um lado e deixa a luta à vista no outro. */
+	[data-slot="dialog-content"][data-sheet="bottom"].vtt-sheet-side {
+		right: 0;
+		left: auto;
+		width: min(30rem, 62vw);
+		height: 100dvh;
+		max-height: 100dvh;
+		align-content: start;
+		border-radius: 1rem 0 0 1rem;
+		padding-right: max(1rem, env(safe-area-inset-right));
+	}
+	/* Marcando a área da magia, o mapa é o que importa: a vez e a faixa esperam.
+	   No 3D, a faixa da área fica: é nela que está "Colocar área". */
+	.vtt-surface:has([data-vtt-spell-aim])
+	:is(
+		[data-vtt-stage="turn"],
+		[data-vtt-stage="bar"]:not([data-vtt-area-bar])
+	) {
+		display: none;
+	}
+	.vtt-sheet-side [data-vtt-attack-body] {
+		max-height: none;
+		overflow: visible;
+	}
+	/* A ficha usa as duas colunas: quem é de um lado, o resto do outro. */
+	[data-slot="dialog-content"][data-sheet="bottom"].vtt-sheet-full {
+		width: 100%;
+		max-width: 100%;
+		height: calc(100dvh - 0.5rem);
+		padding-inline: max(0.75rem, env(safe-area-inset-left))
+			max(0.75rem, env(safe-area-inset-right));
+		padding-bottom: 0.5rem;
+	}
+}
+
+/* Com o teclado aberto, o que tem campo fica acima dele e cabe no que sobra. */
+html[data-vtt-keyboard] [data-slot="dialog-content"] {
+	top: calc((100dvh - var(--vtt-keyboard)) / 2);
+	max-height: calc(100dvh - var(--vtt-keyboard) - 1rem);
+	overflow-y: auto;
+}
+html[data-vtt-keyboard] [data-slot="dialog-content"][data-sheet="bottom"] {
+	top: auto;
+	bottom: var(--vtt-keyboard);
+	max-height: calc(100dvh - var(--vtt-keyboard) - 0.5rem);
+	padding-bottom: 0.75rem;
+}
+html[data-vtt-keyboard] .vtt-surface {
+	--vtt-stage-floor: calc(var(--vtt-keyboard) + 0.5rem);
+}
+html[data-vtt-keyboard] .vtt-surface [data-vtt-stage="panel"]:focus-within {
+	top: 0.5rem;
+	bottom: calc(var(--vtt-keyboard) + 0.5rem);
+	z-index: 45;
+	max-height: none;
+}
+html[data-vtt-keyboard] .vtt-surface [data-vtt-token-menu]:focus-within {
+	top: 0.5rem !important;
+	max-height: calc(100dvh - var(--vtt-keyboard) - 1rem) !important;
+}
+/* O zoom não serve para quem está digitando e ficaria atrás do campo. */
+html[data-vtt-keyboard] .vtt-surface > [data-slot="vtt-zoom-controls"],
+html[data-vtt-keyboard]
+	.vtt-surface
+	:is(
+		[data-vtt-stage="bar"],
+		[data-vtt-stage="corner"],
+		[data-vtt-stage="tools"],
+		[data-vtt-stage="passages"]
+	):not(:focus-within) {
+	visibility: hidden;
+}
+/* Deitado sobram uns 180 px acima do teclado: só a última fala e o campo. */
+@media (pointer: coarse) and (max-height: 499px) {
+	html[data-vtt-keyboard] [data-vtt-stage="panel"]:focus-within {
+		[data-vtt-cede] {
+			display: none;
+		}
+		[data-vtt-composer] {
+			flex-shrink: 0;
+			max-height: none;
+		}
+	}
+}

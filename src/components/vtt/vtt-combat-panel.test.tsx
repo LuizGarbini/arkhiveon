@@ -444,6 +444,9 @@ describe("painel de combate", () => {
 		const props = { userId: "jogador", sceneActive: true };
 		const { rerender } = render(<VTTCombatPanel {...props} />);
 		await screen.findByText("Lia");
+		expect(
+			screen.getByRole("button", { name: "Fechar combate" }).dataset.vttBack,
+		).toBe("");
 		const button = () =>
 			screen.queryByRole("button", { name: "Encerrar meu turno" });
 		expect(button()).toBeNull();

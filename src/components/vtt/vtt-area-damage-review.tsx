@@ -254,7 +254,7 @@ export function VTTAreaDamageReview({
 								nos PV em comum.
 							</p>
 						)}
-						<div className="flex flex-wrap gap-1">
+						<div className="sticky bottom-0 -mx-1 flex flex-wrap gap-1 bg-card px-1 py-1">
 							<Button type="submit" size="touch" disabled={saving}>
 								{saving ? "Aplicando…" : "Confirmar dano"}
 							</Button>
@@ -274,22 +274,33 @@ export function VTTAreaDamageReview({
 					</>
 				) : (
 					<>
-						<label
-							htmlFor={damageId}
-							className="flex items-center gap-2 text-xs"
-						>
-							Dano total
-							<Input
-								id={damageId}
-								className="min-h-[44px] max-w-24 text-[16px] tabular-nums"
-								inputMode="numeric"
-								required
-								value={draft}
-								onChange={(event) =>
-									setDraft(event.target.value.replace(/\D/g, ""))
-								}
-							/>
-						</label>
+						<div className="flex items-center gap-2">
+							<label
+								htmlFor={damageId}
+								className="flex min-w-0 items-center gap-2 text-xs"
+							>
+								Dano total
+								<Input
+									id={damageId}
+									className="min-h-[44px] w-20 text-[16px] tabular-nums"
+									inputMode="numeric"
+									required
+									value={draft}
+									onChange={(event) =>
+										setDraft(event.target.value.replace(/\D/g, ""))
+									}
+								/>
+							</label>
+							<Button
+								type="submit"
+								size="touch"
+								className="grow"
+								variant={planned ? "default" : "outline"}
+								disabled={!valid}
+							>
+								Revisar dano
+							</Button>
+						</div>
 						{planned && (
 							<Button
 								type="button"
@@ -334,14 +345,6 @@ export function VTTAreaDamageReview({
 								onClick={(event) => void preview(event.currentTarget)}
 							>
 								Prévia só para mim
-							</Button>
-							<Button
-								type="submit"
-								size="touch"
-								variant={planned ? "default" : "outline"}
-								disabled={!valid}
-							>
-								Revisar dano
 							</Button>
 						</div>
 					</>

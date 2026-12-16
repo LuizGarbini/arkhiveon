@@ -57,15 +57,19 @@ export function fallenKind(
 	return isHeroToken(token) ? "down" : "defeated";
 }
 
-/** Usado ao avançar a vez, fora de um componente. */
-export function defeatedCombatant({ tokenId }: Combatant): boolean {
-	const token = useVTTStore.getState().tokens.find(({ id }) => id === tokenId);
-	if (!token) return false;
+/** A queda da peça agora, para quem decide fora de um componente. */
+export function tokenFallenNow(token: VTTToken): FallenKind | undefined {
 	const stamp = token.characterId
 		? selectLinkedSheetHpStamp(
 				useRPGStore.getState().characters ?? [],
 				token.characterId,
 			)
 		: "";
-	return fallenKind(token, stamp) === "defeated";
+	return fallenKind(token, stamp);
+}
+
+/** Usado ao avançar a vez, fora de um componente. */
+export function defeatedCombatant({ tokenId }: Combatant): boolean {
+	const token = useVTTStore.getState().tokens.find(({ id }) => id === tokenId);
+	return Boolean(token && tokenFallenNow(token) === "defeated");
 }

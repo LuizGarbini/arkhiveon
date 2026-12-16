@@ -1,12 +1,29 @@
 import { Hexagon } from "lucide-react";
 import { SAVING_THROWS_LIST } from "@/components/character-sheet/fields/skills-fields";
-import { useIsMobile } from "@/components/character-sheet/view/number-detail";
+import { useIsPhone } from "@/components/character-sheet/view/number-detail";
 import { Button } from "@/components/ui/button";
 import { formatModifier } from "@/core/rules";
+import { frameCaster } from "@/lib/vtt/phone-sheet";
 import { aimSpellArea, spellRollLabel } from "@/lib/vtt/spell-follow";
 import type { SpellPlan } from "@/lib/vtt/spell-plan";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import type { SheetRolls } from "./sheet-types";
+
+/** Vai ao mapa marcar a área. No celular a ficha cobre tudo e sai da frente. */
+export function markSpellArea(
+	plan: SpellPlan,
+	characterId: string | null,
+	casterTokenId: string | undefined,
+	phone: boolean,
+) {
+	aimSpellArea(
+		plan,
+		plan.damage && { formula: plan.damage.formula, characterId },
+	);
+	if (!phone) return;
+	useVTTStore.getState().setShowCharacterSheetId(null);
+	frameCaster(casterTokenId);
+}
 
 /**
  * O que falta depois de lançar, com os números da ficha já escritos em cada
@@ -16,15 +33,17 @@ export function SpellNextPanel({
 	plan,
 	rolls,
 	characterId,
+	casterTokenId,
 	onClose,
 }: {
 	plan: SpellPlan;
 	/** Ficha da campanha que assina as rolagens. Cópia de ficha não assina. */
 	characterId: string | null;
+	casterTokenId?: string;
 	rolls: SheetRolls;
 	onClose: () => void;
 }) {
-	const isMobile = useIsMobile();
+	const isMobile = useIsPhone();
 	const { area, save, attack, damage, heal } = plan;
 	const ability = SAVING_THROWS_LIST.find(
 		({ key }) => key === save?.ability,
@@ -48,15 +67,9 @@ export function SpellNextPanel({
 						type="button"
 						size="touch"
 						className="grow"
-						onClick={() => {
-							aimSpellArea(
-								plan,
-								damage && { formula: damage.formula, characterId },
-							);
-							// No celular a ficha cobre o mapa inteiro.
-							if (isMobile)
-								useVTTStore.getState().setShowCharacterSheetId(null);
-						}}
+						onClick={() =>
+							markSpellArea(plan, characterId, casterTokenId, isMobile)
+						}
 					>
 						<Hexagon aria-hidden="true" />
 						Marcar a área no mapa

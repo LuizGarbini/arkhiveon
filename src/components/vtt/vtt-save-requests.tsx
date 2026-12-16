@@ -244,6 +244,9 @@ function SaveReply({
 						className="min-h-11 w-28 text-base tabular-nums md:text-base"
 						placeholder={physical ? "Ex. 15" : "+0"}
 						autoComplete="off"
+						// O total é sempre positivo; o modificador precisa do sinal.
+						inputMode={physical ? "numeric" : undefined}
+						enterKeyHint="done"
 						disabled={busy}
 						aria-invalid={invalid}
 						value={draft}

@@ -52,6 +52,7 @@ import { VTTSceneEditDialog } from "@/components/vtt/vtt-scene-edit-dialog";
 import { useActiveCampaignRole } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { useCloseSession } from "@/lib/vtt/close-session-store";
+import { clearRightPanelForLibrary } from "@/lib/vtt/right-panel";
 import { nearestScrollLeft } from "@/lib/vtt/scene-bar-scroll";
 import { newSceneId } from "@/lib/vtt/scene-create";
 import { checkSceneDelete } from "@/lib/vtt/scene-delete";
@@ -633,7 +634,10 @@ export function VTTSceneBar({
 						{activeScene && (
 							<Button
 								variant={showRosterDrawer ? "default" : "outline"}
-								onClick={() => setShowRosterDrawer(!showRosterDrawer)}
+								onClick={() => {
+									if (!showRosterDrawer) clearRightPanelForLibrary();
+									setShowRosterDrawer(!showRosterDrawer);
+								}}
 								aria-label="Biblioteca de personagens e NPCs"
 								aria-expanded={showRosterDrawer}
 								className={cn(

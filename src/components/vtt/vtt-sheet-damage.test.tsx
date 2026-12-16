@@ -345,7 +345,7 @@ describe("Ataques no tabuleiro", () => {
 		beforeEach(() => {
 			vi.stubGlobal("matchMedia", (media: string) => ({
 				media,
-				matches: media === "(max-width: 639px)",
+				matches: media.includes("(max-width: 639px)"),
 				addEventListener: () => {},
 				removeEventListener: () => {},
 			}));
@@ -444,7 +444,9 @@ describe("Ataques no tabuleiro", () => {
 			});
 			click("Rolar acerto de Cajado do Pacto +1");
 			await screen.findByText("Acerto 24");
-			click("Preparar dano");
+			// Arma já sabe o dano: rola dali mesmo, e a folha fica para os detalhes.
+			expect(screen.getByRole("button", { name: "Rolar dano" })).toBeTruthy();
+			click("Detalhes");
 			expect(screen.getByText(/Alvo: Guardião/)).toBeTruthy();
 			hideTarget();
 			expect(screen.getByText("Troque de alvo")).toBeTruthy();

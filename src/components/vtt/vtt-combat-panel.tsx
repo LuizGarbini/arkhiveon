@@ -1,5 +1,5 @@
 import { AlertDialog } from "@base-ui/react/alert-dialog";
-import { GripVertical, UserMinus } from "lucide-react";
+import { GripVertical, UserMinus, X } from "lucide-react";
 import {
 	type ReactNode,
 	useEffect,
@@ -684,9 +684,23 @@ export function VTTCombatPanel(props: CombatPanelProps) {
 			{...stage("panel")}
 			className="pointer-events-auto absolute top-32 right-3 z-30 flex max-h-[min(32rem,calc(100dvh-14rem))] w-80 flex-col gap-3 overflow-hidden rounded-2xl border border-border/70 bg-card/95 p-3 shadow-2xl backdrop-blur-md select-none"
 		>
-			<h2 className="font-display text-base font-semibold text-foreground">
-				Combate
-			</h2>
+			<div className="flex shrink-0 items-center justify-between gap-2">
+				<h2 className="font-display text-base font-semibold text-foreground">
+					Combate
+				</h2>
+				{/* Sem isto, o Voltar do telefone deitado sairia da mesa. */}
+				<Button
+					type="button"
+					variant="ghost"
+					size="icon-touch"
+					className="-my-1.5 -mr-1.5"
+					aria-label="Fechar combate"
+					data-vtt-back=""
+					onClick={() => useCombatStore.getState().setPanelOpen(false)}
+				>
+					<X aria-hidden="true" />
+				</Button>
+			</div>
 			<CombatPanelContent {...props} />
 		</aside>
 	);

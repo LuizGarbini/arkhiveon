@@ -15,6 +15,7 @@ import type { SystemConfig } from "@/lib/systems";
 import { normalizeTableResources } from "@/lib/table-resources";
 import { cn } from "@/lib/utils";
 import { visibleHpLabel } from "@/lib/vtt/character-hp";
+import { spellsAsked, useSpellsRequest } from "@/lib/vtt/phone-sheet";
 import { nextHeroCollapsed } from "./hero-collapse";
 import { AttacksTab } from "./sheet-attacks";
 import { EquipmentTab } from "./sheet-equipment";
@@ -117,10 +118,24 @@ export function SheetBody({
 	notice?: ReactNode;
 }) {
 	const idPrefix = useId();
-	const [tab, setTab] = useState<TabId>("resumo");
+	const spellsAt = useSpellsRequest((state) =>
+		state.tokenId === resources.casterTokenId ? state.at : null,
+	);
+	const [seenSpells, setSeenSpells] = useState(spellsAt);
+	const [tab, setTab] = useState<TabId>(() =>
+		spellsAsked(spellsAt) ? "ataques" : "resumo",
+	);
 	const [slideDir, setSlideDir] = useState<"left" | "right" | null>(null);
 	const [equipmentOpen, setEquipmentOpen] = useState(false);
-	const [collapsed, setCollapsed] = useState(false);
+	// Pelo atalho Magias, a lista já começa no alto.
+	const [collapsed, setCollapsed] = useState(() => spellsAsked(spellsAt));
+	if (spellsAt !== seenSpells) {
+		setSeenSpells(spellsAt);
+		if (spellsAsked(spellsAt)) {
+			setTab("ataques");
+			setCollapsed(true);
+		}
+	}
 	const lastToggle = useRef(0);
 	// Ataques, perícias e equipamento vêm dos itens vinculados: só o D&D 5e.
 	const tabbed = character?.system === "dnd5e" && stats !== null;
@@ -176,7 +191,14 @@ export function SheetBody({
 		if (active === "pericias")
 			return <SkillsTab character={character} stats={stats} rolls={rolls} />;
 		if (active === "equipamento")
-			return <EquipmentTab stats={stats} onOpenEquipment={openEquipment} />;
+			return (
+				<EquipmentTab
+					stats={stats}
+					inventory={character.inventoryList}
+					itemsById={itemsById}
+					onOpenEquipment={openEquipment}
+				/>
+			);
 		return (
 			<>
 				<LevelReviewNotice character={character} className="mb-3" />
@@ -256,7 +278,7 @@ export function SheetBody({
 	);
 
 	return (
-		<div className="@container flex h-full min-h-[30rem] flex-col">
+		<div className="@container flex h-full min-h-[30rem] flex-col [@media(max-height:499px)]:min-h-0">
 			<div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] gap-3 @[44rem]:grid-cols-[16.25rem_minmax(0,1fr)] @[44rem]:grid-rows-1 @[44rem]:gap-5">
 				<aside className="flex min-w-0 flex-col gap-3 overflow-x-hidden @[44rem]:min-h-0 @[44rem]:overflow-y-auto @[44rem]:border-r @[44rem]:border-white/[0.06] @[44rem]:pr-5">
 					{asideContent}
