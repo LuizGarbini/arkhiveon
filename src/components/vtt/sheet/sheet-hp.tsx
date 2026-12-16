@@ -17,7 +17,7 @@ import {
 	useState,
 } from "react";
 import { BottomSheet } from "@/components/bottom-sheet";
-import { useIsMobile } from "@/components/character-sheet/view/number-detail";
+import { useIsPhone } from "@/components/character-sheet/view/number-detail";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -305,7 +305,7 @@ export function SheetHp({
 	onChangeTempHp?: (next: number, options?: HpSaveOptions) => Save;
 }) {
 	const ids = useId();
-	const isMobile = useIsMobile();
+	const isMobile = useIsPhone();
 	const [open, setOpen] = useState(false);
 	const [mode, setMode] = useState<"quick" | "edit">("quick");
 	const [raw, setRaw] = useState("");

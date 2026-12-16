@@ -18,7 +18,7 @@ import {
 } from "react";
 import { BottomSheet } from "@/components/bottom-sheet";
 import { useCampaignItems } from "@/components/character-sheet/use-linked-items";
-import { useIsMobile } from "@/components/character-sheet/view/number-detail";
+import { useIsPhone } from "@/components/character-sheet/view/number-detail";
 import { DiceRollOverlay } from "@/components/dice-roll-overlay";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -150,7 +150,7 @@ export function VTTSheetDrawer({
 	onUpdateToken,
 	tableAlert,
 }: VTTSheetDrawerProps) {
-	const isMobile = useIsMobile();
+	const isMobile = useIsPhone();
 	const openSheetIds = useVTTStore((s) => s.openSheetIds);
 	const topId = useVTTStore((s) => s.showCharacterSheetId);
 	const ids = openSheetIds.length > 0 ? openSheetIds : topId ? [topId] : [];
@@ -742,7 +742,7 @@ function MobileSheet({
 			title={<span className="sr-only">Ficha de {name}</span>}
 			aria-label={`Ficha de ${name}`}
 			data-vtt-focus-scope="sheet"
-			className="max-h-[78dvh] bg-card-elevated backdrop-blur-none"
+			className="vtt-sheet-full flex gap-1 h-[min(88dvh,46rem)] flex-col overscroll-contain bg-card-elevated backdrop-blur-none [&>:last-child]:min-h-0 [&>:last-child]:flex-1"
 			overlayClassName="bg-black/60 backdrop-blur-none"
 		>
 			{tableAlert ? (
@@ -1057,6 +1057,7 @@ function CloseSheetButton({
 							className,
 						)}
 						aria-label="Fechar ficha"
+						data-vtt-back=""
 					/>
 				}
 			>
