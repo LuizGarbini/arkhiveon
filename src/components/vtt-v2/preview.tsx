@@ -1741,6 +1741,7 @@ export function MapStudio() {
 						</Button>
 						{!guide && (
 							<StudioAmbientLightSelect
+								outdoors={Boolean(map.roofs?.length)}
 								value={map.ambientLight}
 								onChange={(ambientLight) => {
 									if (ambientLight !== map.ambientLight)
