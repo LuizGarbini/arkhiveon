@@ -6,7 +6,8 @@ import type { StudioCameraMode } from "@/components/vtt-v2/studio-camera-angle";
 import type { StudioCameraControls } from "@/components/vtt-v2/studio-table-3d";
 import { cn } from "@/lib/utils";
 import { ZOOM_ABOVE_GRID_BAR_CLASS } from "@/lib/vtt/grid-bar-layout";
-import { clampPlanZoom, sceneOverviewViewport } from "@/lib/vtt/viewport";
+import { readPlanInsets } from "@/lib/vtt/plan-camera";
+import { sceneOverviewViewport, zoomFreeCenter } from "@/lib/vtt/viewport";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 
 export function VTTZoomControls({
@@ -25,7 +26,8 @@ export function VTTZoomControls({
 		onToggle: () => void;
 	};
 }) {
-	const viewport = useVTTStore((s) => s.viewport);
+	// Só o número: arrastar o mapa não muda nada aqui.
+	const percent = useVTTStore((s) => Math.round(s.viewport.scale * 100));
 	const setViewport = useVTTStore((s) => s.setViewport);
 	const scenes = useVTTStore((s) => s.scenes);
 	const activeSceneId = useVTTStore((s) => s.activeSceneId);
@@ -73,17 +75,18 @@ export function VTTZoomControls({
 			orbit.current?.zoomBy(factor);
 			return;
 		}
-		zoomTo(viewport.scale * factor);
+		zoomTo(useVTTStore.getState().viewport.scale * factor);
 	};
 	const zoomTo = (scale: number) => {
-		const x = window.innerWidth / 2;
-		const y = window.innerHeight / 2;
-		const next = clampPlanZoom(scale);
-		setViewport({
-			scale: next,
-			x: x - ((x - viewport.x) / viewport.scale) * next,
-			y: y - ((y - viewport.y) / viewport.scale) * next,
-		});
+		const { viewport } = useVTTStore.getState();
+		setViewport(
+			zoomFreeCenter(
+				viewport,
+				scale,
+				{ width: window.innerWidth, height: window.innerHeight },
+				readPlanInsets(),
+			),
+		);
 	};
 	const fit = () => {
 		if (orbit) {
@@ -94,7 +97,7 @@ export function VTTZoomControls({
 		const fit = sceneOverviewViewport(
 			scene,
 			{ width: window.innerWidth, height: window.innerHeight },
-			true,
+			readPlanInsets(),
 		);
 		if (fit) setViewport(fit);
 	};
@@ -158,7 +161,7 @@ export function VTTZoomControls({
 							onClick={() => zoomTo(1)}
 							title="Redefinir Zoom para 100%"
 						>
-							{Math.round(viewport.scale * 100)}%
+							{percent}%
 						</button>
 					)}
 					<button

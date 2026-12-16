@@ -92,7 +92,6 @@ import { arrivingSheet, takeArrivingSheet } from "@/lib/vtt/arriving-sheet";
 import { playPingAudio } from "@/lib/vtt/audio";
 import {
 	CAMERA_PULL_MS,
-	cameraCenteredOn,
 	resolveCameraPull,
 } from "@/lib/vtt/camera-pull";
 import { canViewCampaign3D } from "@/lib/vtt/campaign-3d";
@@ -142,7 +141,13 @@ import {
 	publishScene,
 } from "@/lib/vtt/persist-publication";
 import { prefersReducedMotion } from "@/lib/vtt/ping-motion";
-import { glidePlanCamera } from "@/lib/vtt/plan-camera";
+import {
+	glidePlanCamera,
+	keepPlanView,
+	keptPlanView,
+	readPlanInsets,
+	viewportKeeping,
+} from "@/lib/vtt/plan-camera";
 import { planOpeningFocus } from "@/lib/vtt/plan-opening";
 import { postgresCatchup } from "@/lib/vtt/postgres-catchup";
 import { createRemoteWalks } from "@/lib/vtt/remote-walks";
@@ -229,9 +234,12 @@ import type {
 } from "@/lib/vtt/types";
 import { useLiveCharacterOwners } from "@/lib/vtt/use-live-character-owners";
 import {
+	planOpeningViewport,
 	resizePlanViewport,
-	sceneOverviewViewport,
+	sameInsets,
+	sameViewport,
 	VTT_TOOLBAR_INSET_PX,
+	viewportCenteredOn,
 } from "@/lib/vtt/viewport";
 import { isTokenDragged, useVTTStore } from "@/lib/vtt/vtt-store";
 import { loadWalls, subscribeWallChanges } from "@/lib/vtt/wall-sync";
@@ -503,7 +511,6 @@ function VTTSession({
 	const addFogPath = useVTTStore((s) => s.addFogPath);
 	const fogLoadStatus = useVTTStore((s) => s.fogLoadStatus);
 	const clearFog = useVTTStore((s) => s.clearFog);
-	const viewport = useVTTStore((s) => s.viewport);
 	const setViewport = useVTTStore((s) => s.setViewport);
 	const setIsGM = useVTTStore((s) => s.setIsGM);
 	const setIsCoGM = useVTTStore((s) => s.setIsCoGM);
@@ -1707,12 +1714,13 @@ function VTTSession({
 			}
 			const screenCenterX = window.innerWidth / 2;
 			const screenCenterY = window.innerHeight / 2;
+			const { scale } = useVTTStore.getState().viewport;
 			setViewport({
-				x: screenCenterX - worldX * viewport.scale,
-				y: screenCenterY - worldY * viewport.scale,
+				x: screenCenterX - worldX * scale,
+				y: screenCenterY - worldY * scale,
 			});
 		},
-		[viewport.scale, setViewport],
+		[setViewport],
 	);
 
 	// Scene Management Handlers
@@ -3092,11 +3100,15 @@ function VTTSession({
 					: undefined),
 		};
 	const tokensReady = tokensLoadedFor === frameId;
+	const frameCell = currentActiveScene?.gridSize;
 	const planFrame = useRef<{
 		id: string;
 		arrival: string | null;
 		rank: number;
 		screen: ReturnType<typeof readPullScreen>;
+		insets: ReturnType<typeof readPlanInsets>;
+		/** O último enquadramento automático: enquanto vale, ninguém mexeu. */
+		view: { x: number; y: number; scale: number };
 	} | null>(null);
 	useLayoutEffect(() => {
 		if (!frameId) {
@@ -3113,8 +3125,10 @@ function VTTSession({
 			if (!frameId) return;
 			const screen = readPullScreen();
 			if (!(screen.width > 0 && screen.height > 0)) return;
+			const insets = readPlanInsets();
 			const previous = planFrame.current;
 			const focus = openingRef.current;
+			const state = useVTTStore.getState();
 			const sameArrival =
 				previous?.id === frameId &&
 				(!arrivalKey || previous.arrival === arrivalKey);
@@ -3125,29 +3139,90 @@ function VTTSession({
 				focus !== null &&
 				openingRank > previous.rank &&
 				(!canManageTokens || previous.rank < 0);
-			planFrame.current = {
-				id: frameId,
-				arrival: arrivalKey,
-				screen,
-				rank: Math.max(
-					sameArrival ? previous.rank : -1,
-					tokensReady ? openingRank : -1,
-				),
-			};
-			const state = useVTTStore.getState();
-			if (nearer && previous.rank >= 0) {
-				glidePlanCamera(
-					cameraCenteredOn(focus.point, state.viewport.scale, screen),
-				);
-				return;
-			}
-			if (sameArrival && !nearer) {
-				const resized = resizePlanViewport(
-					state.viewport,
-					previous.screen,
+			const opens = nearer || previous?.id !== frameId ? focus : null;
+			const arrivalPoint =
+				arrivalX !== undefined && arrivalY !== undefined
+					? { x: arrivalX, y: arrivalY }
+					: null;
+			const frame = (view: { x: number; y: number; scale: number }) => {
+				planFrame.current = {
+					id: frameId,
+					arrival: arrivalKey,
 					screen,
+					insets,
+					view,
+					rank: Math.max(
+						sameArrival ? previous.rank : -1,
+						tokensReady ? openingRank : -1,
+					),
+				};
+			};
+			const automatic = () =>
+				// Uma chegada nova na mesma cena é uma passagem: as peças ainda estão
+				// a caminho, e vale o ponto para onde o grupo vai.
+				planOpeningViewport({
 					map,
-				);
+					cell: frameCell ?? 70,
+					screen,
+					insets,
+					focus: (sameArrival ? focus : opens)?.point ?? arrivalPoint,
+					pieces:
+						canManageTokens && (sameArrival ? focus : opens)
+							? state.tokens.filter(
+									(token) => token.sceneId === frameId && token.layer !== "map",
+								)
+							: [],
+				}) ?? { x: VTT_TOOLBAR_INSET_PX, y: 132, scale: 1 };
+
+			if (sameArrival) {
+				const untouched = sameViewport(state.viewport, previous.view);
+				if (untouched) {
+					// Ninguém mexeu: a abertura se refaz com a tela, as barras e as
+					// peças de agora. Sem nada disso novo, o resultado é o mesmo.
+					const next = automatic();
+					const moved =
+						nearer ||
+						previous.screen.width !== screen.width ||
+						previous.screen.height !== screen.height ||
+						!sameInsets(previous.insets, insets);
+					frame(moved ? next : previous.view);
+					if (moved && !sameViewport(next, state.viewport)) {
+						const sameScreen =
+							previous.screen.width === screen.width &&
+							previous.screen.height === screen.height;
+						if (sameScreen && (!nearer || previous.rank >= 0))
+							glidePlanCamera(next);
+						else state.setViewport(next);
+					}
+					return;
+				}
+				frame(previous.view);
+				// O zoom que a pessoa escolheu fica; a câmera só vai até a peça dela.
+				if (nearer) {
+					if (
+						!canManageTokens &&
+						viewportKeeping(
+							focus.point,
+							state.viewport,
+							screen,
+							insets ?? { top: 0, right: 0, bottom: 0, left: 0 },
+							0,
+						)
+					)
+						glidePlanCamera(
+							viewportCenteredOn(
+								focus.point,
+								state.viewport.scale,
+								screen,
+								insets,
+							),
+						);
+					return;
+				}
+				const resized = resizePlanViewport(state.viewport, previous, {
+					screen,
+					insets,
+				});
 				if (resized) state.setViewport(resized);
 				return;
 			}
@@ -3155,34 +3230,40 @@ function VTTSession({
 				cancelAnimationFrame(cameraAnimationRef.current);
 				cameraAnimationRef.current = null;
 			}
-			// Uma chegada nova na mesma cena é uma passagem: as peças ainda estão
-			// a caminho, e vale o ponto para onde o grupo vai.
-			const opens = nearer || previous?.id !== frameId ? focus : null;
-			if (opens) {
-				state.setViewport(
-					cameraCenteredOn(opens.point, state.viewport.scale, screen),
-				);
-			} else if (arrivalX !== undefined && arrivalY !== undefined) {
-				state.setViewport(
-					cameraCenteredOn(
-						{ x: arrivalX, y: arrivalY },
-						state.viewport.scale,
-						screen,
-					),
-				);
-			} else if (map) {
-				const framed = sceneOverviewViewport(map, screen, true);
-				if (framed) state.setViewport(framed);
-			} else {
-				state.setViewport({ x: VTT_TOOLBAR_INSET_PX, y: 132, scale: 1 });
-			}
+			const next = automatic();
+			frame(next);
+			const kept =
+				previous?.id === frameId
+					? undefined
+					: keptPlanView(frameId, arrivalKey);
+			state.setViewport(
+				kept
+					? (resizePlanViewport(kept.view, kept, { screen, insets }) ??
+							kept.view)
+					: next,
+			);
 		}
 
 		reframe();
+		// A faixa do personagem e os botões entram depois do mapa.
+		const settled = window.setTimeout(reframe, 600);
 		window.addEventListener("resize", reframe);
-		return () => window.removeEventListener("resize", reframe);
+		return () => {
+			window.clearTimeout(settled);
+			window.removeEventListener("resize", reframe);
+			const framed = planFrame.current;
+			const { viewport } = useVTTStore.getState();
+			if (framed)
+				keepPlanView(
+					framed.id,
+					sameViewport(viewport, framed.view)
+						? null
+						: { ...framed, view: viewport },
+				);
+		};
 	}, [
 		frameId,
+		frameCell,
 		frameWidth,
 		frameHeight,
 		frameScale,
