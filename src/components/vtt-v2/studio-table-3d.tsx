@@ -118,6 +118,7 @@ import { tokenClearance } from "./studio-token-clearance";
 import { mountStudioTokenHit, STUDIO_TOKEN_HIT_MS } from "./studio-token-hit";
 import { studioMarqueeHits } from "./studio-token-marquee";
 import { mountStudioTokenMiniatures } from "./studio-token-miniature";
+import { mountStudioTokenSilhouettes } from "./studio-token-silhouette";
 import {
 	mountStudioTokenStatus,
 	studioElevationInWorld,
@@ -306,6 +307,7 @@ function mountBoard(
 ) {
 	const renderer = new THREE.WebGLRenderer({
 		antialias: true,
+		stencil: true,
 		powerPreference: "low-power",
 	});
 	const touch = matchMedia("(pointer: coarse)").matches;
@@ -685,6 +687,12 @@ function mountBoard(
 		encloseRooms(carvedMasonry ? table.cryptFloor?.cells : undefined);
 	lightMap?.bindScene(scene);
 	const miniatures = mountStudioTokenMiniatures(host, lightMap);
+	const silhouettes = mountStudioTokenSilhouettes(miniatures.accent, camera);
+	const hinged = new Set<THREE.Object3D>([
+		...boardWalls.doors.values(),
+		...[...genericWalls.windows.values()].flat(),
+	]);
+	silhouettes.occluders.scan(scene, hinged);
 	const appearance = new Map<string, ReturnType<typeof miniatures.create>>();
 	const tokens = new Map<string, THREE.Group>();
 	const portraits = new Map<string, { url: string; sprite: THREE.Sprite }>();
@@ -1227,6 +1235,7 @@ function mountBoard(
 			targets,
 			towardCamera,
 		);
+		silhouettes.aim(towardCamera, turnPointCovered);
 	}
 	function invalidateCutaway() {
 		cutawayNeedsAim = true;
@@ -1266,6 +1275,7 @@ function mountBoard(
 		const portrait = portraits.get(id);
 		if (!portrait) return;
 		const { sprite } = portrait;
+		silhouettes.setPortrait(id);
 		sprite.removeFromParent();
 		sprite.material.map?.dispose();
 		sprite.material.dispose();
@@ -1342,6 +1352,7 @@ function mountBoard(
 					miniature.body.visible = false;
 					renderer.shadowMap.needsUpdate = true;
 				}
+				silhouettes.setPortrait(id, sprite);
 				renderLoop.invalidate();
 			}
 			source.dispose();
@@ -1668,6 +1679,7 @@ function mountBoard(
 						);
 					if (paved) {
 						encloseRooms(paved);
+						silhouettes.occluders.scan(scene, hinged);
 						syncRoomAir();
 						landmarks?.updateWalls(current?.scene.walls ?? table.walls);
 						renderer.shadowMap.needsUpdate = true;
@@ -1765,6 +1777,7 @@ function mountBoard(
 		}
 		if (fogChanged) {
 			turnFogSample.x = Number.NaN;
+			silhouettes.forgetFog();
 			if (state.fog) {
 				fog ??= mountStudioFog(
 					renderer,
@@ -1960,6 +1973,7 @@ function mountBoard(
 				statuses.remove(id);
 				tokens.delete(id);
 				const miniature = appearance.get(id);
+				silhouettes.remove(id);
 				if (miniature) miniatures.remove(miniature);
 				appearance.delete(id);
 				motion.delete(id);
@@ -1977,6 +1991,7 @@ function mountBoard(
 					shadowChanged = true;
 					const miniature = miniatures.create(token.id, token.figure);
 					appearance.set(token.id, miniature);
+					silhouettes.add(token.id, miniature);
 					group = miniature.group;
 					tokens.set(token.id, group);
 					group.position.copy(destination);
@@ -2082,6 +2097,16 @@ function mountBoard(
 						!defeated && token.id === state.attackAim?.targetId;
 					miniature.area.visible =
 						!defeated && (state.areaTargetIds?.has(token.id) ?? false);
+					silhouettes.update(
+						token.id,
+						miniature.selected.visible
+							? "selected"
+							: miniature.turn.visible
+								? "turn"
+								: enemy || miniature.target.visible
+									? "enemy"
+									: "neutral",
+					);
 				}
 				statuses.updateConditions(token.id, group, token.conditions);
 				if (destination.y > 0) statuses.ensureElevationGuide(token.id, group);
@@ -2662,6 +2687,24 @@ function mountBoard(
 			);
 			return;
 		}
+		if (!hit && current.onToken) {
+			const rect = renderer.domElement.getBoundingClientRect();
+			const concealed = silhouettes.pick(
+				{ x: event.clientX - rect.left, y: event.clientY - rect.top },
+				event.pointerType === "touch",
+				// Quem já está escolhido não rouba o toque que o move para o lado.
+				(id) =>
+					!current?.defeated?.includes(id) &&
+					!appearance.get(id)?.selected.visible,
+			);
+			if (concealed) {
+				current.onToken(
+					concealed,
+					event.shiftKey || event.ctrlKey || event.metaKey,
+				);
+				return;
+			}
+		}
 		if (marqueeTap) return;
 		const point = visibleWindow()?.point ?? projectedPoint();
 		if (point)
@@ -2757,6 +2800,7 @@ function mountBoard(
 			) * adaptiveResolution.scale;
 		renderer.setDrawingBufferSize(clientWidth, clientHeight, ratio);
 		surfaceEffects?.setPixelRatio(ratio);
+		silhouettes.resize(clientWidth, clientHeight);
 		fog?.resize();
 	}
 
@@ -3104,6 +3148,7 @@ function mountBoard(
 			attackAim.dispose();
 			fog?.dispose();
 			for (const id of portraits.keys()) removePortrait(id);
+			silhouettes.dispose();
 			miniatures.dispose();
 			[
 				mapGeometry,

@@ -629,6 +629,46 @@ it("interpreta o toque na madeira acima do piso como um toque no vão da porta",
 	);
 });
 
+it("mostra a silhueta atrás da porta e a apaga quando a névoa cobre a peça", () => {
+	const fog = { paths: [], exploration: false, visible: [], remembered: [] };
+	const props = {
+		scene: {
+			...scene,
+			walls: [
+				{
+					id: "door",
+					sceneId: "crypt",
+					kind: "door" as const,
+					x1: 200,
+					x2: 240,
+					y1: 160,
+					y2: 160,
+				},
+			],
+			tokens: [{ id: "espreita", name: "Espreita", point: { x: 220, y: 145 } }],
+		},
+		cue: null,
+		selected: "",
+	};
+	const view = render(<StudioTable3D {...props} fog={{ ...fog }} />);
+	const silhouette = () => {
+		act(() => graphics.frame?.(performance.now()));
+		const parts: Object3D[] = [];
+		graphics.scene?.traverse((node) => {
+			if (node.name === "token-silhouette") parts.push(node);
+		});
+		expect(parts).toHaveLength(3);
+		return parts.some(({ visible }) => visible);
+	};
+	expect(silhouette()).toBe(true);
+
+	// Fichas vinculadas continuam na cena sob a névoa. A silhueta, não.
+	fogCoverage.mockReturnValue(true);
+	view.rerender(<StudioTable3D {...props} fog={{ ...fog }} />);
+	expect(silhouette()).toBe(false);
+	expect(fogCoverage).toHaveBeenCalledWith({ x: 220, y: 145 }, "combat");
+});
+
 it.each([
 	{ scenario: "acompanha o turno do atacante", follows: true, framed: true },
 	{ scenario: "prefere controlar a câmera", follows: false, framed: false },
