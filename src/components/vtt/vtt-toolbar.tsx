@@ -64,6 +64,7 @@ import {
 } from "@/lib/vtt/vtt-store";
 import { handleWallKey } from "@/lib/vtt/wall-sync";
 import { damageCountLabel, usePendingDamage } from "./use-pending-damage";
+import { unseenLabel, useUnseenMessages } from "./use-unseen-messages";
 
 /** Texto do Tooltip quando a ferramenta Parede está desabilitada. */
 export function wallToolDisabledReason(
@@ -92,14 +93,19 @@ function openLightTool(in3D: boolean) {
 
 function FeedButton() {
 	const feedOpen = useRollStore((s) => s.panelOpen);
-	const count = usePendingDamage().size;
+	const damage = usePendingDamage().size;
+	const unseen = useUnseenMessages();
+	const whispers = unseen.filter(({ kind }) => kind === "whisper").length;
+	const count = damage + unseen.length;
 	return (
 		<ToolbarButton
-			label={
-				count
-					? `Rolagens e chat · ${damageCountLabel(count)}`
-					: "Rolagens e chat"
-			}
+			label={[
+				"Rolagens e chat",
+				unseen.length && unseenLabel(unseen.length, whispers),
+				damage && damageCountLabel(damage),
+			]
+				.filter(Boolean)
+				.join(" · ")}
 			icon={Dices}
 			kind="toggle"
 			badge={count}

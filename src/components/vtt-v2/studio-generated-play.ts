@@ -442,12 +442,13 @@ export function prepareStudioGeneratedPlay(
 		}),
 	);
 	const people = studioMapCast(map, "npc").map(
-		({ name, point, figure, hp, combat }) => ({
+		({ name, point, figure, hp, combat, visible }) => ({
 			name,
 			point,
 			figure,
 			hp,
 			combat,
+			...(visible && { visible }),
 		}),
 	);
 	const enemies = [...studioGeneratedEnemies(map), ...people].map((enemy) => ({

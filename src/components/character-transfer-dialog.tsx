@@ -74,10 +74,10 @@ export function CharacterTransferDialog({
 			<DialogContent className="sm:max-w-lg">
 				<DialogHeader>
 					<DialogTitle className="font-display text-lg">
-						Transferir personagem
+						Copiar para outra campanha
 					</DialogTitle>
 					<DialogDescription>
-						Cria uma copia completa da ficha em outra campanha. A ficha atual
+						Cria uma cópia completa da ficha em outra campanha. A ficha atual
 						continua intacta.
 					</DialogDescription>
 				</DialogHeader>
@@ -93,7 +93,7 @@ export function CharacterTransferDialog({
 							disabled={targetCampaigns.length === 0 || isTransferring}
 						>
 							{targetCampaigns.length === 0 ? (
-								<option value="">Nenhuma outra campanha disponivel</option>
+								<option value="">Nenhuma outra campanha disponível</option>
 							) : (
 								targetCampaigns.map((campaign) => (
 									<option key={campaign.id} value={campaign.id}>
@@ -106,17 +106,17 @@ export function CharacterTransferDialog({
 
 					<div className="rounded-xl border border-border/70 bg-card/60 p-4 text-[13px] leading-relaxed text-muted-foreground">
 						<p className="font-semibold text-foreground">
-							O que sera levado para {selectedCampaign?.name ?? "a campanha"}:
+							O que será levado para {selectedCampaign?.name ?? "a campanha"}:
 						</p>
 						<p className="mt-2">
-							Dados basicos, atributos, combate, magia, inventario, notas,
+							Dados básicos, atributos, combate, magia, inventário, notas,
 							layout da ficha e imagem do personagem. Vínculos familiares e
-							links com entidades da campanha atual ficam de fora para evitar
-							referencias quebradas.
+							links com outros itens desta campanha ficam de fora, porque não
+							existem na outra.
 						</p>
 						<p className="mt-2">
 							Se a campanha de destino usar outro conjunto de regras no futuro,
-							a copia mantem o sistema original da ficha e pode ser ajustada
+							a cópia mantém o sistema original da ficha e pode ser ajustada
 							depois sem alterar a original.
 						</p>
 					</div>
@@ -124,13 +124,12 @@ export function CharacterTransferDialog({
 					{transferStatus === "success" && (
 						<div className="flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-[13px] text-emerald-200">
 							<CheckCircle2 className="h-4 w-4" />
-							Personagem transferido com sucesso.
+							Cópia criada na outra campanha.
 						</div>
 					)}
 					{transferStatus === "error" && (
 						<div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-[13px] text-rose-200">
-							Não foi possível transferir agora. Verifique a sincronização e
-							tente novamente.
+							Não foi possível copiar agora. Confira a conexão e tente de novo.
 						</div>
 					)}
 				</div>
@@ -151,7 +150,7 @@ export function CharacterTransferDialog({
 						className="gap-2"
 					>
 						<ArrowRightLeft className="h-4 w-4" />
-						{isTransferring ? "Transferindo..." : "Transferir"}
+						{isTransferring ? "Copiando…" : "Criar a cópia"}
 					</Button>
 				</DialogFooter>
 			</DialogContent>

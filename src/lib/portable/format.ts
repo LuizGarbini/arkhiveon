@@ -216,6 +216,8 @@ const schemas = {
 			order_index: int,
 			ambience_preset: ambience,
 			combat_ambience_preset: ambience,
+			// Arquivos feitos antes da frase de chegada não a trazem.
+			arrival_text: text(240, 1).nullish(),
 			arrival_x_ratio: ratio.nullable(),
 			arrival_y_ratio: ratio.nullable(),
 			studio_entry_x_ratio: ratio.nullable(),
@@ -353,6 +355,7 @@ const schemas = {
 					title: text(120),
 					body: text(6000),
 					entity_links: list(32).optional(),
+					shared_by: text(120).optional(),
 				})
 				.nullable(),
 			created_at: date,

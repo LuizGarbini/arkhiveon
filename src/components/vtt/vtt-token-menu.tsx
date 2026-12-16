@@ -12,6 +12,7 @@ import {
 	X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { CharacterPlayerSelect } from "@/components/character-player-select";
 import { useIsMobile } from "@/components/character-sheet/view/number-detail";
 import { AddBonusDieForm } from "@/components/character-sheet/view/table-resources-strip";
 import { ImageViewer } from "@/components/images/image-viewer";
@@ -565,6 +566,12 @@ export function VTTTokenMenu({
 				className="min-w-0 space-y-2.5 disabled:opacity-60"
 			>
 				<div className="space-y-2.5">
+					{isGM && campaignId && character && (
+						<CharacterPlayerSelect
+							characterId={character.id}
+							campaignId={campaignId}
+						/>
+					)}
 					{canManage && (
 						<p className="text-xs font-medium text-muted-foreground">
 							{token.hasIndependentSheet

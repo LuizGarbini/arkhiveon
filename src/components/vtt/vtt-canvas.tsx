@@ -123,6 +123,7 @@ import {
 	viewportKeeping,
 } from "@/lib/vtt/plan-camera";
 import { startPlanRenderer } from "@/lib/vtt/plan-renderer";
+import { explainRefusedToken } from "@/lib/vtt/refused-token";
 import { attachRemoteCursors } from "@/lib/vtt/remote-cursor-layer";
 import { subscribeRulerBroadcast } from "@/lib/vtt/ruler-broadcast";
 import {
@@ -2052,7 +2053,15 @@ function PlanCanvas({
 				if (hasStatusRow && e.pointerType !== "mouse") {
 					statusLongPressRef.current.start(token.id, e.clientX, e.clientY);
 				}
-				if (!canControl) return;
+				if (!canControl) {
+					if (
+						e.button === 0 &&
+						useVTTStore.getState().activeTool === "select" &&
+						userIdRef.current
+					)
+						explainRefusedToken(token, userIdRef.current);
+					return;
+				}
 				if (e.button === 2) {
 					e.stopPropagation();
 					rightPressRef.current = beginRightPress(

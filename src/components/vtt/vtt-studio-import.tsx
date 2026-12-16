@@ -172,6 +172,7 @@ export function VTTStudioImport({
 				mapImageUrl: map.url,
 				...(draft.entryPoint && { studioEntryPoint: draft.entryPoint }),
 				...(draft.ambiencePreset && { ambiencePreset: draft.ambiencePreset }),
+				...(draft.arrivalText && { arrivalText: draft.arrivalText }),
 				...(draft.environment ? { studioEnvironment: draft.environment } : {}),
 				...(draft.cryptFloor && { studioCryptFloor: draft.cryptFloor }),
 				...(draft.water?.length ? { studioWater: draft.water } : {}),
@@ -338,6 +339,7 @@ export function VTTStudioImport({
 					sceneName: name.trim() || root.name,
 					title: root.adventure,
 					guideSaved: Boolean(guide),
+					guideId: guide?.id,
 				});
 			} else {
 				toast.success({
@@ -372,12 +374,11 @@ export function VTTStudioImport({
 	const adventure =
 		state.status === "ready" ? state.draft.adventure : undefined;
 	const play = state.status === "ready" ? state.draft.play : undefined;
-	const enemyCount =
-		(play?.enemies.length ?? 0) +
-		(linked?.reduce(
-			(total, draft) => total + (draft.play?.enemies.length ?? 0),
-			0,
-		) ?? 0);
+	const cast = [play, ...(linked ?? []).map((draft) => draft.play)].flatMap(
+		(scenePlay) => scenePlay?.enemies ?? [],
+	);
+	const visibleCount = cast.filter(({ visible }) => visible).length;
+	const hiddenCount = cast.length - visibleCount;
 	const clueCount =
 		(play?.discoveries.length ?? 0) +
 		(linked?.reduce(
@@ -575,15 +576,17 @@ export function VTTStudioImport({
 								</p>
 							)}
 						</fieldset>
-						{(enemyCount > 0 || clueCount > 0) && (
+						{(cast.length > 0 || clueCount > 0) && (
 							<section className="space-y-1 rounded-lg border border-border/70 bg-card px-3 py-2 text-sm">
 								<h3 className="font-medium">
 									{adventure ? "Conteúdo da aventura" : "Encontro incluído"}
 								</h3>
 								<p className="text-muted-foreground">
 									{[
-										enemyCount > 0 &&
-											`${enemyCount} ${enemyCount === 1 ? "inimigo oculto" : "inimigos ocultos"}`,
+										visibleCount > 0 &&
+											`${visibleCount} ${visibleCount === 1 ? "aliado à vista" : "aliados à vista"}`,
+										hiddenCount > 0 &&
+											`${hiddenCount} ${hiddenCount === 1 ? "inimigo oculto" : "inimigos ocultos"}`,
 										clueCount > 0 &&
 											`${clueCount} ${clueCount === 1 ? "pista privada" : "pistas privadas"}`,
 									]

@@ -8,6 +8,7 @@ import {
 	waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { passagesLinked } from "@/lib/vtt/passage-links";
 import type { PassageRequest } from "@/lib/vtt/passage-requests";
 import type { VTTScene } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
@@ -154,7 +155,7 @@ it("projeta a passagem na escala da cena e pede confirmação antes de publicar"
 		await screen.findByRole("button", { name: "Entrar na taverna 500,520" }),
 	);
 	expect(
-		screen.getByText("A mesa inteira passará para Taverna por dentro."),
+		screen.getByText("Todos na mesa passam a ver Taverna por dentro."),
 	).toBeTruthy();
 	expect(activate).not.toHaveBeenCalled();
 
@@ -816,7 +817,7 @@ it("edita nome e destino sem mover o marcador nem trocar a cena", async () => {
 	expect(
 		await screen.findByRole("dialog", { name: "Escada secreta" }),
 	).toBeTruthy();
-	expect(screen.getByText("A mesa inteira passará para Caverna.")).toBeTruthy();
+	expect(screen.getByText("Todos na mesa passam a ver Caverna.")).toBeTruthy();
 	expect(activate).not.toHaveBeenCalled();
 	fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
 	expect(
@@ -1104,4 +1105,68 @@ it("recupera um pedido já gravado e revisa a passagem exata", async () => {
 	expect(
 		screen.queryByRole("button", { name: "Revisar pedido de passagem" }),
 	).toBeNull();
+});
+
+it("leva o grupo por padrão, mesmo sem entrada marcada no destino", async () => {
+	const activate = vi.fn().mockResolvedValue(undefined);
+	const hero = {
+		id: "odila",
+		name: "Odila",
+		characterId: "ficha-odila",
+		sceneId: exterior.id,
+		layer: "token" as const,
+		x: 400,
+		y: 400,
+		sizeCells: 1,
+		rotation: 0,
+		elevation: 0,
+		conditions: [],
+		auras: [],
+		visionRange: 4,
+		isLocked: false,
+		isHidden: false,
+		controlledBy: [],
+	};
+	useVTTStore
+		.getState()
+		.setTokens([
+			hero,
+			{ ...hero, id: "bento", name: "Bento", characterId: "ficha-bento" },
+			{ ...hero, id: "tessa", name: "Tessa", characterId: undefined },
+		]);
+	render(<PassageBoard activate={activate} />);
+	const open = async () =>
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Entrar na taverna 500,520" }),
+		);
+	await open();
+	expect(screen.getByText("Odila e Bento")).toBeTruthy();
+	const carry = screen.getByRole("button", { name: "Levar o grupo (2)" });
+	await waitFor(() => expect(carry.hasAttribute("disabled")).toBe(false));
+	fireEvent.click(carry);
+	expect(activate).toHaveBeenCalledExactlyOnceWith(
+		interior.id,
+		{ x: 0.5, y: 0.5 },
+		["odila", "bento"],
+	);
+	await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+	await open();
+	const stay = screen.getByRole("button", { name: "Só mudar a cena" });
+	await waitFor(() => expect(stay.hasAttribute("disabled")).toBe(false));
+	fireEvent.click(stay);
+	expect(activate).toHaveBeenLastCalledWith(interior.id, undefined);
+});
+
+it("lê de novo quando a importação termina de ligar as cenas", async () => {
+	render(<PassageBoard activate={vi.fn()} />);
+	await screen.findByRole("button", { name: "Entrar na taverna 500,520" });
+	const [row] = (await api.list.mock.results[0].value).data;
+	api.list.mockResolvedValue({
+		data: [row, { ...row, id: "nova", label: "Descer" }],
+		error: null,
+	});
+	act(() => passagesLinked());
+	expect(
+		await screen.findByRole("button", { name: "Descer 500,520" }),
+	).toBeTruthy();
 });

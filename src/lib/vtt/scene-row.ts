@@ -38,6 +38,7 @@ export function mapSceneRow(
 		id: row.id,
 		campaignId: row.campaign_id,
 		name: row.name,
+		...(row.arrival_text && { arrivalText: row.arrival_text }),
 		mapImageUrl: row.map_image_url,
 		ambiencePreset: readAmbiencePreset(row.ambience_preset),
 		combatAmbiencePreset: readAmbiencePreset(row.combat_ambience_preset),

@@ -126,6 +126,7 @@ const map = z
 		height: z.number().int().min(1).max(MAX_STUDIO_GRID_SIZE),
 		aspectRatio: number.min(0.05).max(20).optional(),
 		ambiencePreset: z.enum(idsOf(VTT_AMBIENCES)).optional(),
+		arrivalText: text(240).optional(),
 		ambientLight: light.optional(),
 		catalogId: id.optional(),
 		generatedEncounter: z
@@ -148,6 +149,7 @@ const map = z
 					point,
 					figure: z.enum(idsOf(TOKEN_FIGURES)).optional(),
 					hp: z.number().int().min(1).max(9999),
+					visible: z.literal(true).optional(),
 					combat: combat.optional(),
 					talk: discovery.optional(),
 				}),

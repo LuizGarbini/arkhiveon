@@ -1476,6 +1476,7 @@ export type Database = {
 				Row: {
 					ambience_preset: string | null;
 					combat_ambience_preset: string | null;
+					arrival_text: string | null;
 					arrival_x_ratio: number | null;
 					arrival_y_ratio: number | null;
 					studio_entry_x_ratio: number | null;
@@ -1515,6 +1516,7 @@ export type Database = {
 				Insert: {
 					ambience_preset?: string | null;
 					combat_ambience_preset?: string | null;
+					arrival_text?: string | null;
 					arrival_x_ratio?: number | null;
 					arrival_y_ratio?: number | null;
 					studio_entry_x_ratio?: number | null;
@@ -1554,6 +1556,7 @@ export type Database = {
 				Update: {
 					ambience_preset?: string | null;
 					combat_ambience_preset?: string | null;
+					arrival_text?: string | null;
 					arrival_x_ratio?: number | null;
 					arrival_y_ratio?: number | null;
 					studio_entry_x_ratio?: number | null;
@@ -2552,6 +2555,14 @@ export type Database = {
 				Returns: boolean;
 			};
 			vtt_claim_discovery_reward: {
+				Args: {
+					p_scene_id: string;
+					p_discovery_id: string;
+					p_token_id: string;
+				};
+				Returns: Json;
+			};
+			vtt_talk_discovery: {
 				Args: {
 					p_scene_id: string;
 					p_discovery_id: string;

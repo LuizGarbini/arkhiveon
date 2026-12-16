@@ -23,6 +23,8 @@ export type StudioDraftEnemy = {
 	point: { x: number; y: number };
 	figure?: TokenFigure;
 	hp: number;
+	/** Aliado que já começa à vista. Ausente: começa oculto. */
+	visible?: true;
 	combat?: { armorClass: number; weaponName: string; damageType: DamageType };
 };
 
@@ -48,6 +50,7 @@ export type StudioDraft = {
 	initialVisibility?: StudioSceneVisibility;
 	visibilityConfirmed?: true;
 	ambiencePreset?: VTTAmbience;
+	arrivalText?: string;
 	play?: StudioDraftPlay;
 	walls: VTTWall[];
 	lights?: VTTLightSource[];
