@@ -31,7 +31,7 @@ const ROLE_SEAL_FALLBACK = "Mestre da Mesa";
 function roleSealLabel(role: MembershipRole | undefined): string {
 	if (role === "owner") return "Mestre da Mesa";
 	if (role === "editor") return "Co-Mestre";
-	return "Jogador (Visualizador)";
+	return "Jogador";
 }
 
 function SealSizer({

@@ -106,7 +106,7 @@ describe("Dashboard Components", () => {
 				/>,
 			);
 
-			expect(screen.getByText("Jogador (Visualizador)")).toBeDefined();
+			expect(screen.getByText("Jogador")).toBeDefined();
 			expect(screen.queryByText("Registrar Sessão")).toBeNull();
 		});
 	});

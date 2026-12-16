@@ -12,6 +12,7 @@ import { DashboardPartyRoster } from "@/components/dashboard/dashboard-party-ros
 import { DashboardQuickActions } from "@/components/dashboard/dashboard-quick-actions";
 import { DashboardQuickNav } from "@/components/dashboard/dashboard-quick-nav";
 import { DashboardQuickVault } from "@/components/dashboard/dashboard-quick-vault";
+import { DashboardTableEntry } from "@/components/dashboard/dashboard-table-entry";
 import { DiscordDitherBanner } from "@/components/discord-dither-banner";
 import { Button } from "@/components/ui/button";
 import {
@@ -116,8 +117,7 @@ function Dashboard() {
 
 	return (
 		<div className="relative mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-			{/* Discord Community Dithering Banner */}
-			<DiscordDitherBanner />
+			<DashboardTableEntry campaignId={activeCampaignId} isViewer={isViewer} />
 
 			{/* Operational Header */}
 			<DashboardHeader
@@ -130,6 +130,9 @@ function Dashboard() {
 				isBaseLoadSlow={isBaseLoadSlow}
 				onRetryBaseLoad={() => void retryBaseLoad()}
 			/>
+
+			{/* Discord Community Dithering Banner */}
+			<DiscordDitherBanner />
 
 			{/* Special Ordem Paranormal Banner if applicable */}
 			{activeCampaign?.system === "ordem" && (

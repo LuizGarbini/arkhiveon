@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import {
 	BookOpen,
+	Compass,
 	GitFork,
 	Globe2,
 	House,
@@ -130,7 +131,19 @@ export function Sidebar({ isOpen, onItemClick }: SidebarProps) {
 					<SidebarNav
 						title="Mesa"
 						isCollapsed={isCollapsed}
-						items={mesaItems}
+						items={
+							activeCampaignId
+								? [
+										mesaItems[0],
+										{
+											to: `/campaigns/${activeCampaignId}/vtt`,
+											label: "Mesa de jogo",
+											Icon: Compass,
+										},
+										...mesaItems.slice(1),
+									]
+								: mesaItems
+						}
 						onItemClick={onItemClick}
 					/>
 					<SidebarNav
