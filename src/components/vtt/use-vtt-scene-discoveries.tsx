@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -12,6 +12,12 @@ import type { StudioDiscoveryMarker } from "@/components/vtt-v2/studio-discovery
 import { studioPaintedFogCoverage } from "@/components/vtt-v2/studio-fog-mask";
 import { cn } from "@/lib/utils";
 import { DISCOVERY_KIND_LABELS, discoveryKind } from "@/lib/vtt/discovery-kind";
+import {
+	activityOutcome,
+	activityRoll,
+	createDiscoveryNotices,
+	isFreeTalk,
+} from "@/lib/vtt/discovery-notice";
 import {
 	type DiscoveryActivity,
 	isMissingDiscoveries,
@@ -49,23 +55,6 @@ const activityClock = new Intl.DateTimeFormat("pt-BR", {
 	hour: "2-digit",
 	minute: "2-digit",
 });
-
-function activityOutcome(
-	attempt: DiscoveryActivity[number],
-	clue: SceneDiscoveryRow | undefined,
-) {
-	if (attempt.triggered_body) return "Armadilha acionada";
-	if (!attempt.found) return "Busca sem resultado";
-	if (attempt.reward_claimed) return "Tesouro recolhido";
-	switch (discoveryKind(clue?.kind)) {
-		case "treasure":
-			return "Tesouro encontrado";
-		case "trap":
-			return "Armadilha identificada";
-		default:
-			return "Carta encontrada";
-	}
-}
 
 export function useVTTSceneDiscoveries({
 	enabled,
@@ -120,6 +109,9 @@ export function useVTTSceneDiscoveries({
 	);
 	const [editor, setEditor] = useState<EditorState | null>(null);
 	const [inspection, setInspection] = useState<PlayerDiscovery | null>(null);
+	const [notices] = useState(createDiscoveryNotices);
+	const openClue = useRef<string | null>(null);
+	const clues = useRef<readonly SceneDiscoveryRow[]>([]);
 	const tokenId = staff ? undefined : token?.id;
 	const showPlayerPassages = Boolean(onRequestPassage);
 	const tokenKey = tokenId
@@ -165,14 +157,17 @@ export function useVTTSceneDiscoveries({
 		refreshActivity,
 	]);
 
+	const activityShown = libraryOpen && libraryTab === "activity";
+	// Cada mudança é lida mesmo com a lista fechada: o mestre recebe o aviso.
 	useEffect(() => {
-		if (!enabled || !staff || !libraryOpen || libraryTab !== "activity") return;
+		if (!enabled || !staff || !(activityShown || activityVersion)) return;
 		const controller = new AbortController();
 		const { signal } = controller;
 		void loadDiscoveryActivity(sceneId, signal)
 			.then((rows) => {
-				if (!signal.aborted)
-					setActivity({ sceneId, rows, version: activityVersion });
+				if (signal.aborted) return;
+				setActivity({ sceneId, rows, version: activityVersion });
+				notices.attempts(sceneId, rows, clues.current);
 			})
 			.catch(() => {
 				if (!signal.aborted)
@@ -184,7 +179,7 @@ export function useVTTSceneDiscoveries({
 					});
 			});
 		return () => controller.abort();
-	}, [enabled, staff, libraryOpen, libraryTab, sceneId, activityVersion]);
+	}, [enabled, staff, activityShown, sceneId, activityVersion, notices]);
 
 	useEffect(() => {
 		if (!enabled || !showChests) return;
@@ -200,6 +195,7 @@ export function useVTTSceneDiscoveries({
 
 	function inspect(entry: PlayerDiscovery) {
 		setHeldChestPoints(chests?.points);
+		openClue.current = entry.id;
 		setInspection(entry);
 	}
 
@@ -217,19 +213,31 @@ export function useVTTSceneDiscoveries({
 							? loadPlayerPassages(sceneId, tokenId, signal).catch(() => [])
 							: [],
 					]);
-					if (!signal.aborted)
-						setData({
-							staff: staffRows,
-							player: playerRows,
-							passages,
-							status: "ready",
-							version,
-							tokenKey,
-							walls: relevantWalls,
-							fogPaths: relevantFog,
-							fogEnabled,
-							visionSignature,
-						});
+					if (signal.aborted) return;
+					clues.current = staffRows;
+					if (staff) notices.staffShares(sceneId, staffRows);
+					else
+						notices.playerShares(
+							sceneId,
+							playerRows,
+							openClue.current,
+							(entry) => {
+								openClue.current = entry.id;
+								setInspection(entry);
+							},
+						);
+					setData({
+						staff: staffRows,
+						player: playerRows,
+						passages,
+						status: "ready",
+						version,
+						tokenKey,
+						walls: relevantWalls,
+						fogPaths: relevantFog,
+						fogEnabled,
+						visionSignature,
+					});
 				}
 				void load().catch((error) => {
 					if (!signal.aborted)
@@ -265,6 +273,7 @@ export function useVTTSceneDiscoveries({
 		visionSignature,
 		version,
 		showPlayerPassages,
+		notices,
 	]);
 
 	useEffect(() => {
@@ -321,7 +330,9 @@ export function useVTTSceneDiscoveries({
 			point,
 			label: entry.card
 				? `Reabrir ${entry.card.title}`
-				: `Inspecionar ${entry.label}`,
+				: entry.noTest
+					? entry.label
+					: `Inspecionar ${entry.label}`,
 			onInspect: () => inspect(entry),
 		}),
 	);
@@ -601,9 +612,7 @@ export function useVTTSceneDiscoveries({
 															{activityOutcome(attempt, clue)}
 														</p>
 														<p className="text-xs text-muted-foreground tabular-nums">
-															{clue?.difficulty === 0
-																? "Sem teste"
-																: `Total ${attempt.total}`}
+															{activityRoll(attempt, clue)}
 															{attempt.trap_damage != null &&
 																` · ${attempt.trap_damage} de dano ${attempt.trap_damage_applied ? "aplicado" : "pendente"}`}
 														</p>
@@ -641,8 +650,13 @@ export function useVTTSceneDiscoveries({
 													>
 														<span className="truncate">{row.label}</span>
 														<span className="shrink-0 text-xs text-muted-foreground">
-															{DISCOVERY_KIND_LABELS[discoveryKind(row.kind)]} ·
-															{row.difficulty === 0
+															{isFreeTalk(row)
+																? "Conversa"
+																: DISCOVERY_KIND_LABELS[
+																		discoveryKind(row.kind)
+																	]}{" "}
+															·{" "}
+															{row.difficulty === 0 || isFreeTalk(row)
 																? "Sem teste"
 																: `CD ${row.difficulty}`}
 															{row.shared_letter && " · Compartilhada"}
@@ -741,7 +755,10 @@ export function useVTTSceneDiscoveries({
 						}
 						hiddenByFog={inspectionHidden}
 						entry={inspection}
-						onClose={() => setInspection(null)}
+						onClose={() => {
+							openClue.current = null;
+							setInspection(null);
+						}}
 						onResolved={() => {
 							refresh();
 							if (showChests) refreshChests();
