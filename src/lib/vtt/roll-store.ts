@@ -114,6 +114,16 @@ function withoutArrived(
 	return waiting.length === outbox.length ? outbox : waiting;
 }
 
+function lastSeen({ entries }: { entries: readonly TableFeedEntry[] }) {
+	return entries.reduce(
+		(last, entry) =>
+			compareFeedEntries({ createdAt: last }, entry) < 0
+				? entry.createdAt
+				: last,
+		"1970-01-01T00:00:00Z",
+	);
+}
+
 interface RollState {
 	outbox: OutboxItem[];
 	members: FeedMember[];
@@ -122,6 +132,13 @@ interface RollState {
 	results: Record<string, TableRollResult>;
 	status: FeedStatus;
 	panelOpen: boolean;
+	/** Até onde esta pessoa já viu a conversa. Nulo antes do histórico chegar. */
+	seenAt: string | null;
+	/**
+	 * O mesmo para sussurros, que chegam numa segunda consulta. Nulo enquanto
+	 * não se sabe quais já existiam ao entrar na mesa.
+	 */
+	seenWhisperAt: string | null;
 	sessionId: string | null;
 	sessionStartedAt: string | null;
 	sessionNumber: number | null;
@@ -176,6 +193,8 @@ export const useRollStore = create<RollState>((set) => ({
 	whispers: "unknown",
 	status: "idle",
 	panelOpen: false,
+	seenAt: null,
+	seenWhisperAt: null,
 	sessionId: null,
 	sessionStartedAt: null,
 	sessionNumber: null,
@@ -205,12 +224,24 @@ export const useRollStore = create<RollState>((set) => ({
 			outbox: state.outbox.filter((item) => item.clientKey !== clientKey),
 		})),
 	setMembers: (members) => set({ members }),
-	setWhispers: (whispers) => set({ whispers }),
+	setWhispers: (whispers) =>
+		set((state) => ({
+			whispers,
+			// Os que vieram na primeira leitura são passado.
+			...(whispers === "ready" &&
+				state.seenWhisperAt === null && {
+					seenWhisperAt: lastSeen({
+						entries: state.entries.filter(({ kind }) => kind === "whisper"),
+					}),
+				}),
+		})),
 	openFeed: () =>
 		set((state) => ({
 			status: "loading",
 			members: [],
 			whispers: "unknown",
+			seenAt: null,
+			seenWhisperAt: null,
 			entries: state.entries.filter((entry) => entry.kind !== "whisper"),
 		})),
 	setResult: (result) =>
@@ -224,8 +255,17 @@ export const useRollStore = create<RollState>((set) => ({
 			},
 		})),
 	setStatus: (status) => set({ status }),
-	setPanelOpen: (open) => set({ panelOpen: open }),
-	togglePanel: () => set((state) => ({ panelOpen: !state.panelOpen })),
+	setPanelOpen: (open) =>
+		set((state) => ({
+			panelOpen: open,
+			// Abrir e fechar marcam como visto; repetir o estado atual não marca.
+			...(open !== state.panelOpen &&
+				state.seenAt !== null && { seenAt: lastSeen(state) }),
+		})),
+	togglePanel: () => {
+		const { panelOpen, setPanelOpen } = useRollStore.getState();
+		setPanelOpen(!panelOpen);
+	},
 	applyFeed: (snapshot) =>
 		set((state) => ({
 			entries: snapshot.entries.slice().sort(compareFeedEntries),
@@ -240,6 +280,11 @@ export const useRollStore = create<RollState>((set) => ({
 			sessionStartedAt: snapshot.sessionStartedAt,
 			sessionNumber: snapshot.sessionNumber,
 			status: "ready",
+			seenAt: state.seenAt ?? lastSeen(snapshot),
+			// Entrou antes de a sessão existir: todo sussurro dela é novo.
+			seenWhisperAt:
+				state.seenWhisperAt ??
+				(snapshot.sessionId === null ? lastSeen(snapshot) : null),
 		})),
 	reset: () =>
 		set({
@@ -250,6 +295,8 @@ export const useRollStore = create<RollState>((set) => ({
 			whispers: "unknown",
 			status: "idle",
 			panelOpen: false,
+			seenAt: null,
+			seenWhisperAt: null,
 			sessionId: null,
 			sessionStartedAt: null,
 			sessionNumber: null,
@@ -270,3 +317,28 @@ export const selectRollResults = (state: RollState) => state.results;
 
 export const selectRollResult = (rollId: string) => (state: RollState) =>
 	state.results[rollId];
+
+/**
+ * Falas que chegaram com a conversa fechada. Rolagem não entra: ela já aparece
+ * na bandeja de dados. O histórico lido ao entrar na mesa não conta.
+ */
+export function unseenMessages(
+	state: Pick<RollState, "entries" | "seenAt" | "seenWhisperAt" | "panelOpen">,
+	userId: string | null | undefined,
+	sceneId: string | null,
+): TableFeedEntry[] {
+	const { seenAt, seenWhisperAt } = state;
+	if (state.panelOpen || seenAt === null || !userId) return [];
+	return state.entries.filter(
+		(entry) =>
+			entry.kind !== "roll" &&
+			entry.authorId !== userId &&
+			Boolean(entry.message) &&
+			compareFeedEntries({ createdAt: seenAt }, entry) < 0 &&
+			(entry.kind !== "whisper" ||
+				(seenWhisperAt !== null &&
+					compareFeedEntries({ createdAt: seenWhisperAt }, entry) < 0 &&
+					Boolean(entry.recipientIds?.includes(userId)))) &&
+			(!sceneId || entry.sceneId === sceneId || entry.sceneId === null),
+	);
+}

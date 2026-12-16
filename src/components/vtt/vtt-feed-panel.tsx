@@ -62,6 +62,7 @@ import {
 	loadFeed,
 	subscribeFeed,
 } from "@/lib/vtt/feed-sync";
+import { useRollInAir } from "@/lib/vtt/roll-reveal";
 import {
 	type OutboxItem,
 	selectFeedMembers,
@@ -593,7 +594,9 @@ function RollCard({
 	result: TableRollResult | undefined;
 	sceneId: string | null;
 }) {
-	const visible = view.total !== null && result;
+	const inAir = useRollInAir(result?.rollId ?? "");
+	const total = inAir ? null : view.total;
+	const visible = total !== null && result;
 	const dice = visible ? rolledDice(result.details) : [];
 	const highlight =
 		visible && !label?.startsWith("Salvaguarda de ")
@@ -663,7 +666,12 @@ function RollCard({
 							</ul>
 						)}
 					</div>
-					{view.total !== null && (
+					{inAir && (
+						<output className="shrink-0 text-xs text-muted-foreground motion-safe:animate-pulse">
+							Rolando…
+						</output>
+					)}
+					{total !== null && (
 						<div className="flex shrink-0 flex-col items-end">
 							<p
 								className={cn(
@@ -675,7 +683,7 @@ function RollCard({
 											: "text-foreground",
 								)}
 							>
-								{view.total}
+								{total}
 							</p>
 							{highlight && (
 								<span
@@ -692,7 +700,7 @@ function RollCard({
 						</div>
 					)}
 				</div>
-				{view.total !== null && result?.attackDamage && (
+				{total !== null && result?.attackDamage && (
 					<VTTTargetedDamage rollId={result.rollId} sceneId={sceneId} />
 				)}
 			</div>
