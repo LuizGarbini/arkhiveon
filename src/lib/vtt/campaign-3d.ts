@@ -5,6 +5,7 @@ import type {
 import { convertDistance, METERS_PER_SQUARE } from "@/core/rules/units";
 import { getTokenVitals } from "./character-hp";
 import { MAX_TOKEN_ROUTE_POINTS } from "./drag-broadcast";
+import { fallenKind } from "./fallen";
 import { snapToGrid } from "./grid-math";
 import {
 	isLightSource,
@@ -134,6 +135,7 @@ export function campaign3DTokens(
 				sizeCells: token.sizeCells,
 				viewerHidden: token.isHidden || token.layer === "gm",
 				vitals,
+				fallen: fallenKind(token, linkedSheetHp),
 				conditions: token.conditions,
 				elevation: token.elevation,
 				facing:

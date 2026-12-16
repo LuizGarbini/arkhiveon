@@ -29,7 +29,6 @@ import type { StudioDiscoveryMarker } from "@/components/vtt-v2/studio-discovery
 import { useAuth } from "@/lib/auth";
 import type { Database } from "@/lib/database.types";
 import { getSupabase } from "@/lib/supabase";
-import { cn } from "@/lib/utils";
 import { sendWhisper } from "@/lib/vtt/feed-sync";
 import { usePassageLinks } from "@/lib/vtt/passage-links";
 import { passageParty } from "@/lib/vtt/passage-party";
@@ -39,12 +38,11 @@ import {
 	subscribePassageRequests,
 } from "@/lib/vtt/passage-requests";
 import type { ActivePing } from "@/lib/vtt/ping-queue";
+import { stage } from "@/lib/vtt/stage";
 import { tokenCharacter } from "@/lib/vtt/token-character";
 import type { VTTScene } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import type { WallPoint } from "@/lib/vtt/walls";
-
-import { useSceneControlsPlace } from "./use-scene-controls-place";
 import {
 	type PassageActivate,
 	PassagePointPicker,
@@ -77,7 +75,6 @@ export function useVTTScenePassages(
 	selecting: boolean,
 	focusPoint?: (point: WallPoint) => void,
 ) {
-	const controlsPlace = useSceneControlsPlace();
 	const scenes = useVTTStore((state) => state.scenes);
 	const tokens = useVTTStore((state) => state.tokens);
 	const selected = useVTTStore((state) => state.selectedTokenIds);
@@ -512,10 +509,8 @@ export function useVTTScenePassages(
 		requestCount,
 		controls: enabled && selecting && (
 			<div
-				className={cn(
-					"absolute bottom-[13rem] z-30 flex flex-wrap items-center gap-2",
-					controlsPlace,
-				)}
+				{...stage("passages")}
+				className="absolute z-30 flex flex-wrap items-center gap-2"
 			>
 				{isPlacing ? (
 					<div className="flex flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card p-2">

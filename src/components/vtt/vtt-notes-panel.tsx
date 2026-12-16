@@ -35,6 +35,7 @@ import {
 	loadNotes,
 	removeNoteById,
 } from "@/lib/vtt/notes-sync";
+import { stage } from "@/lib/vtt/stage";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 
 /** Fecha a aba ou o navegador vai para o fundo: grava o que estiver pendente. */
@@ -402,6 +403,7 @@ export function VTTNotesPanel() {
 		<aside
 			aria-label={title}
 			data-testid="notes-panel"
+			{...stage("panel")}
 			className="pointer-events-auto absolute top-32 right-3 bottom-20 z-30 flex min-h-0 w-80 flex-col gap-3 overflow-hidden rounded-2xl border border-border/70 bg-card/95 p-3 shadow-2xl backdrop-blur-md animate-in fade-in slide-in-from-right-2 duration-200"
 		>
 			<div className="flex shrink-0 items-center gap-2 border-b border-border/60 pb-2">

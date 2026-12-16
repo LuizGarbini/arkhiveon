@@ -10,6 +10,7 @@ import {
 import { fallenKind } from "@/lib/vtt/fallen";
 import type { VTTCharacterOwner } from "@/lib/vtt/permissions";
 import { openRightPanel } from "@/lib/vtt/right-panel";
+import { stage } from "@/lib/vtt/stage";
 import type { VTTScene, VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { FallenNote } from "./fallen-note";
@@ -125,8 +126,9 @@ export function VTTPlanTurn({
 		<section
 			aria-label="Vez na planta"
 			data-vtt-plan-turn=""
+			{...stage("turn")}
 			className={cn(
-				"absolute top-32 right-3 left-[4.75rem] z-20 mx-auto flex w-fit max-w-[calc(100%-5.5rem)] items-center gap-1 rounded-2xl border bg-card/95 p-1 shadow-lg backdrop-blur-md transition-colors duration-200 select-none sm:left-3 sm:max-w-lg motion-safe:animate-in motion-safe:fade-in motion-safe:duration-150",
+				"absolute z-20 flex w-fit items-center gap-1 rounded-2xl border bg-card/95 p-1 shadow-lg backdrop-blur-md transition-colors duration-200 select-none sm:max-w-lg motion-safe:animate-in motion-safe:fade-in motion-safe:duration-150",
 				playerTurn ? "border-primary/55" : "border-border/70",
 			)}
 		>

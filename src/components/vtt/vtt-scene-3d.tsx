@@ -1,3 +1,4 @@
+import { Locate } from "lucide-react";
 import {
 	lazy,
 	type ReactNode,
@@ -72,6 +73,7 @@ import { formatDistance, measureRulerPath } from "@/lib/vtt/ruler-path";
 import { sendPassageRequest } from "@/lib/vtt/send-passage-request";
 import { useSpellFxStore } from "@/lib/vtt/spell-fx/store";
 import { type SpellTerrain, spellTerrain } from "@/lib/vtt/spell-terrain";
+import { stage } from "@/lib/vtt/stage";
 import { StatusIcon } from "@/lib/vtt/status-icons";
 import { isStudioEncounterEnemy } from "@/lib/vtt/studio-enemy-sheet";
 import { hasStudioFurnitureObstacles } from "@/lib/vtt/studio-furniture-obstacles";
@@ -119,6 +121,7 @@ import { VTTBoardAttacks } from "./vtt-board-attacks";
 import { VTTBoardHp, type WriteBoardToken } from "./vtt-board-hp";
 import { VTTCombatPanel } from "./vtt-combat-panel";
 import { VTTInitiativeStrip } from "./vtt-initiative-strip";
+import { useLastOwnToken, VTTSwitchToken } from "./vtt-own-tokens";
 import type { PassageActivate } from "./vtt-passage-arrival";
 import { VTTPinnedRuler } from "./vtt-pinned-ruler";
 import { VTTPlayerCard } from "./vtt-player-card";
@@ -477,15 +480,13 @@ export function VTTScene3D({
 	const active = previewing
 		? undefined
 		: displayTokens.find((token) => token.id === selected);
+	const ownsHere = Boolean(userId) && scene.isActive && !isGM && !isCoGM;
 	const showPlayerEntry =
-		Boolean(userId) &&
-		scene.isActive &&
-		!isGM &&
-		!isCoGM &&
-		tool === "select" &&
-		!active &&
-		!group;
-	const selectableIds = showPlayerEntry
+		ownsHere &&
+		// Com a Mão ou a Régua, a faixa curta continua: é quando mais se usa
+		// "Localizar".
+		(tool !== "select" || (!active && !group));
+	const selectableIds = ownsHere
 		? new Set(
 				displayTokens
 					.filter(({ viewerHidden }) => !viewerHidden)
@@ -501,10 +502,8 @@ export function VTTScene3D({
 					ownsPlayableToken(token, scene.id, userId, characterOwners),
 			)
 		: [];
-	const playerActor =
-		playerActors.length === 1
-			? displayTokens.find(({ id }) => id === playerActors[0].id)
-			: undefined;
+	const lastOwn = useLastOwnToken(playerActors, selected);
+	const playerActor = displayTokens.find(({ id }) => id === lastOwn?.id);
 	const conditions = summarizeConditions(active?.conditions, 2);
 	const activeToken = active && tokens.find((token) => token.id === active.id);
 	const discoveryToken =
@@ -1810,6 +1809,11 @@ export function VTTScene3D({
 		});
 
 		setMessage("");
+		// Quem anda continua à vista, com espaço para o próximo passo.
+		const mine = writeAttempts.find(({ token }) =>
+			playerActors.some(({ id }) => id === token.id),
+		);
+		if (mine) cameraRef?.current?.keepInView?.(mine.position);
 		useVTTStore.getState().updateTokens(
 			writeAttempts.map(({ token, position, rotation, travelPath }) => ({
 				tokenId: token.id,
@@ -2159,7 +2163,11 @@ export function VTTScene3D({
 		!addingToGroup &&
 		!discoveries.isPlacing &&
 		!passages.isPlacing && (
-			<div className="absolute bottom-[var(--vtt-zoom-clearance,4.25rem)] left-[4.75rem] z-20 flex max-w-[calc(100%-5.5rem)] flex-wrap gap-2">
+			<div
+				{...stage("corner")}
+				data-vtt-left=""
+				className="absolute z-20 flex w-fit flex-wrap gap-2"
+			>
 				{preparedEnemies.length > 0 && (
 					<Button
 						size="touch"
@@ -2244,7 +2252,6 @@ export function VTTScene3D({
 			{passages.dialog}
 			{!previewing && (
 				<VTTPinnedRuler
-					in3D
 					follow={
 						routePlan
 							? {
@@ -2401,7 +2408,10 @@ export function VTTScene3D({
 				/>
 			</Suspense>
 			{previewing ? (
-				<output className="hidden sm:block pointer-events-none absolute inset-x-12 bottom-[var(--vtt-zoom-clearance,4.25rem)] z-10 mx-auto w-fit max-w-[calc(100%-6rem)] rounded-lg bg-background/90 px-3 py-2 text-center text-xs text-muted-foreground">
+				<output
+					{...stage("bar")}
+					className="hidden sm:block pointer-events-none absolute z-10 w-fit rounded-lg bg-background/90 px-3 py-2 text-center text-xs text-muted-foreground"
+				>
 					{cameraMode === "tactical"
 						? "Prévia local do mapa. Arraste para deslocar a câmera."
 						: "Prévia local do mapa. Arraste para girar a câmera."}
@@ -2409,7 +2419,10 @@ export function VTTScene3D({
 			) : tool === "light" ? (
 				lightTool.panel
 			) : tool === "template" ? (
-				<div className="absolute inset-x-12 bottom-[var(--vtt-zoom-clearance,4.25rem)] z-20 mx-auto flex w-fit max-w-[calc(100%-6rem)] flex-wrap items-center justify-center gap-2 rounded-xl border border-border/70 bg-card/95 p-2">
+				<div
+					{...stage("bar")}
+					className="absolute z-20 flex w-fit flex-wrap items-center justify-center gap-2 rounded-xl border border-border/70 bg-card/95 p-2"
+				>
 					<output className="px-1 text-center text-xs text-muted-foreground">
 						{areaWarning ??
 							(!origin
@@ -2479,7 +2492,10 @@ export function VTTScene3D({
 					)}
 				</div>
 			) : tool === "select" && (addingToGroup || group) ? (
-				<div className="absolute right-3 left-[4.75rem] bottom-[var(--vtt-zoom-clearance,4.25rem)] z-20 mx-auto flex w-fit max-w-[calc(100%-5.5rem)] lg:left-3 lg:max-w-[calc(100%-9.5rem)] flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card/95 p-2 shadow-md backdrop-blur-md">
+				<div
+					{...stage("bar")}
+					className="absolute z-20 flex w-fit lg:max-w-[calc(100%-9.5rem)] flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card/95 p-2 shadow-md backdrop-blur-md"
+				>
 					<div className="min-w-0 flex-1 px-1">
 						<p className="text-sm font-semibold tabular-nums">
 							{selection.length}{" "}
@@ -2556,7 +2572,9 @@ export function VTTScene3D({
 						undefined
 					}
 					data-vtt-cancel-first={onAttackMap || !!touchMove || undefined}
-					className="absolute right-3 left-[4.75rem] bottom-[var(--vtt-zoom-clearance,4.25rem)] z-20 mx-auto flex w-fit max-w-[calc(100%-5.5rem)] lg:left-3 lg:max-w-[calc(100%-9.5rem)] min-w-0 flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card/95 p-1.5 shadow-md backdrop-blur-md sm:gap-3"
+					data-vtt-bar-wide={ownsHere || undefined}
+					{...stage("bar")}
+					className="absolute z-20 flex w-fit lg:max-w-[calc(100%-9.5rem)] min-w-0 flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card/95 p-1.5 shadow-md backdrop-blur-md sm:gap-3"
 				>
 					<div
 						className={cn(
@@ -2748,6 +2766,27 @@ export function VTTScene3D({
 								characterOwners={characterOwners}
 								onUpdateToken={onUpdateToken}
 							/>
+							{playerActors.some(({ id }) => id === active.id) && (
+								<>
+									<Button
+										type="button"
+										size="icon-touch"
+										variant="ghost"
+										className="shrink-0"
+										aria-label={`Localizar ${active.name}`}
+										title={`Localizar ${active.name}`}
+										onClick={() => locateBoardToken(active.id)}
+									>
+										<Locate aria-hidden="true" className="size-4" />
+									</Button>
+									<VTTSwitchToken
+										compact
+										tokens={playerActors}
+										currentId={active.id}
+										onChoose={focusBoardToken}
+									/>
+								</>
+							)}
 							<Button
 								type="button"
 								size="touch"
@@ -2849,7 +2888,9 @@ export function VTTScene3D({
 			) : showPlayerEntry ? (
 				<div
 					data-vtt-player-entry=""
-					className="absolute right-3 left-[4.75rem] bottom-[var(--vtt-zoom-clearance,4.25rem)] z-20 mx-auto flex w-fit max-w-[calc(100%-5.5rem)] lg:left-3 lg:max-w-[calc(100%-9.5rem)] flex-wrap items-center justify-center gap-2 rounded-xl border border-border/70 bg-card/95 p-1.5 shadow-md backdrop-blur-md"
+					data-vtt-bar-wide=""
+					{...stage("bar")}
+					className="absolute z-20 flex w-fit lg:max-w-[calc(100%-9.5rem)] flex-wrap items-center justify-center gap-2 rounded-xl border border-border/70 bg-card/95 p-1.5 shadow-md backdrop-blur-md"
 				>
 					{nearbyOpeningAction}
 					{nearbyLightAction}
@@ -2874,36 +2915,25 @@ export function VTTScene3D({
 								Abrir biblioteca
 							</Button>
 						</>
-					) : playerActor ? (
-						<VTTPlayerCard
-							token={playerActor}
-							onLocate={() => focusBoardToken(playerActor.id)}
-							onSheet={() =>
-								useVTTStore.getState().setShowCharacterSheetId(playerActor.id)
-							}
-						/>
 					) : (
-						<DropdownMenu>
-							<DropdownMenuTrigger
-								render={<Button variant="secondary" size="touch" />}
-							>
-								Escolher miniatura
-							</DropdownMenuTrigger>
-							<DropdownMenuContent
-								side="top"
-								className="min-w-44 max-w-[calc(100vw-1.5rem)]"
-							>
-								{playerActors.map(({ id, name }) => (
-									<DropdownMenuItem
-										key={id}
-										className="min-h-11"
-										onClick={() => focusBoardToken(id)}
-									>
-										{name}
-									</DropdownMenuItem>
-								))}
-							</DropdownMenuContent>
-						</DropdownMenu>
+						playerActor && (
+							<>
+								<VTTPlayerCard
+									token={playerActor}
+									onLocate={() => focusBoardToken(playerActor.id)}
+									onSheet={() =>
+										useVTTStore
+											.getState()
+											.setShowCharacterSheetId(playerActor.id)
+									}
+								/>
+								<VTTSwitchToken
+									tokens={playerActors}
+									currentId={playerActor.id}
+									onChoose={focusBoardToken}
+								/>
+							</>
+						)
 					)}
 				</div>
 			) : (
@@ -2911,8 +2941,9 @@ export function VTTScene3D({
 				tool !== "ping" &&
 				tool !== "ruler" && (
 					<output
+						{...stage("bar")}
 						className={cn(
-							"pointer-events-none absolute inset-x-12 bottom-[var(--vtt-zoom-clearance,4.25rem)] z-10 mx-auto w-fit max-w-[calc(100%-6rem)] rounded-lg bg-background/90 px-3 py-2 text-center text-xs text-muted-foreground max-sm:right-3 max-sm:left-20",
+							"pointer-events-none absolute z-10 w-fit rounded-lg bg-background/90 px-3 py-2 text-center text-xs text-muted-foreground",
 							!message && "[@media(max-height:500px)]:hidden",
 						)}
 					>

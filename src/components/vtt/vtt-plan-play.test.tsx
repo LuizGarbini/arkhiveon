@@ -54,7 +54,6 @@ const view = (props: Partial<Parameters<typeof VTTPlanPlay>[0]> = {}) => (
 		userId="odila"
 		characterOwners={[{ id: "ficha", createdBy: "odila" }]}
 		canManage={false}
-		selecting
 		linkedSheetHp=""
 		tokenAvatars={new Map()}
 		onLocate={onLocate}
@@ -164,4 +163,20 @@ test("o pedido feito na tela escura vale também para a faixa da mesa", () => {
 	expect(screen.queryByRole("button")).toBeNull();
 	expect(screen.getByText(/Pedido enviado ao mestre/)).toBeTruthy();
 	sessionStorage.clear();
+});
+
+test("com duas peças, a faixa fica com a última usada e troca pelo menu", async () => {
+	const wolf = { ...hero, id: "lobo", name: "Lobo", controlledBy: ["odila"] };
+	const tokens = [hero, wolf];
+	useVTTStore.setState({ tokens });
+	const { rerender } = render(view({ tokens }));
+	screen.getByRole("button", { name: "Localizar Odila" });
+	rerender(view({ tokens, attacker: wolf }));
+	screen.getByRole("button", { name: "Trocar personagem" });
+	rerender(view({ tokens }));
+	screen.getByRole("button", { name: "Localizar Lobo" });
+	fireEvent.click(screen.getByRole("button", { name: "Trocar personagem" }));
+	fireEvent.click(await screen.findByRole("menuitem", { name: "Odila" }));
+	expect(useVTTStore.getState().selectedTokenIds).toEqual(["peca"]);
+	expect(onLocate).toHaveBeenCalledWith(hero);
 });

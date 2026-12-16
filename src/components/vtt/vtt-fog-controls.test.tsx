@@ -58,6 +58,16 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+it("entra na pilha do palco, abaixo de quem tem a vez", () => {
+	setup(false);
+	expect(
+		screen
+			.getByText("Névoa de Guerra")
+			.closest("[data-vtt-stage]")
+			?.getAttribute("data-vtt-stage"),
+	).toBe("tool");
+});
+
 describe("VTTFogControls — Cobrir/Revelar Tudo", () => {
 	it.each([
 		["Cobrir Tudo", "all_hidden", "Névoa ativada e mapa coberto"],

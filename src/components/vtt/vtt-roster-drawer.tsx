@@ -73,6 +73,7 @@ import {
 	NO_LANDING_SPACE,
 	staffLanding,
 } from "@/lib/vtt/player-landing";
+import { stage } from "@/lib/vtt/stage";
 import {
 	DEFAULT_TOKEN_SIZES,
 	formatTokenSize,
@@ -430,6 +431,7 @@ export function VTTRosterDrawer({
 		<aside
 			aria-label="Biblioteca da mesa"
 			data-vtt-overlay="open"
+			{...stage("panel")}
 			onDragEnter={(event) => {
 				// A file dragged over the library opens the map tab, unless the GM is
 				// already on the custom token tab where the token dropzone receives it.

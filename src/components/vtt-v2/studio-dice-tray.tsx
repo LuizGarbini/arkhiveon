@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import * as THREE from "three";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { stage } from "@/lib/vtt/stage";
 import { dicePlaybackMs, type TrayDie } from "./studio-dice-model";
 import type { TrayTrajectory } from "./studio-dice-physics";
 import {
@@ -352,7 +354,7 @@ export default function StudioDiceTray({
 	seed,
 	onClose,
 	onSettle,
-	viewportControls = false,
+	controls = "board",
 	waiting = 0,
 	secret = false,
 	resultOnly = false,
@@ -368,7 +370,11 @@ export default function StudioDiceTray({
 	seed: number;
 	onClose: () => void;
 	onSettle?: () => void;
-	viewportControls?: boolean;
+	/**
+	 * Onde ficam o resultado e os botões: no pé do tabuleiro, no palco da mesa
+	 * ou dentro do conteúdo, como na janela de um teste.
+	 */
+	controls?: "board" | "stage" | "inline";
 	waiting?: number;
 	secret?: boolean;
 	resultOnly?: boolean;
@@ -441,9 +447,9 @@ export default function StudioDiceTray({
 							bounds,
 							finish,
 							rolledAt,
-							viewportControls
-								? undefined
-								: () => result.current?.getBoundingClientRect(),
+							controls === "board"
+								? () => result.current?.getBoundingClientRect()
+								: undefined,
 						);
 						setAnimated(true);
 						setPhase("rolling");
@@ -465,15 +471,7 @@ export default function StudioDiceTray({
 			motion?.removeEventListener?.("change", reduceMotion);
 			tray?.dispose();
 		};
-	}, [
-		dice,
-		seed,
-		onSettle,
-		resultOnly,
-		rolledAt,
-		viewportControls,
-		workerCache,
-	]);
+	}, [dice, seed, onSettle, resultOnly, rolledAt, controls, workerCache]);
 
 	const hasWaiting = waiting > 0;
 	const hasAction = Boolean(action);
@@ -513,8 +511,15 @@ export default function StudioDiceTray({
 				document.body,
 			)}
 			<div
-				data-vtt-roll-controls={viewportControls || undefined}
-				className={`pointer-events-none inset-x-3 flex flex-wrap items-center justify-center gap-1.5 ${viewportControls ? "fixed bottom-20 z-[61]" : "absolute bottom-3 z-40"}`}
+				{...(controls === "stage" && {
+					...stage("dice"),
+					"data-vtt-roll-controls": true,
+				})}
+				className={cn(
+					"pointer-events-none flex flex-wrap items-center justify-center gap-1.5",
+					controls === "stage" && "fixed z-[61]",
+					controls === "board" && "absolute inset-x-3 bottom-3 z-40",
+				)}
 			>
 				{hasWaiting && (
 					<span className="basis-full text-center">

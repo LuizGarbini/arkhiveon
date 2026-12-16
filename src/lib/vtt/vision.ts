@@ -212,7 +212,9 @@ export function isSeenByAny(
 		const dist = Math.hypot(source.x - target.x, source.y - target.y);
 		if (dist > source.range) return false;
 		const cone = source.cone ?? 360;
-		if (cone < 360 && dist > (source.near ?? 0)) {
+		// A casa vizinha vale nas quatro direções: a posição lida do banco passa
+		// dela por milésimos.
+		if (cone < 360 && dist > (source.near ?? 0) * 1.01) {
 			const bearing =
 				(Math.atan2(target.x - source.x, -(target.y - source.y)) * 180) /
 				Math.PI;

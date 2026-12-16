@@ -6,7 +6,6 @@ import { Input } from "@/components/ui/input";
 import { formatModifier } from "@/core/rules";
 import type { Character } from "@/lib/store/types";
 import { getSupabase } from "@/lib/supabase";
-import { cn } from "@/lib/utils";
 import type { ImpactHandler } from "@/lib/vtt/area-impact";
 import { D20_ROLL_MODES, type D20RollMode } from "@/lib/vtt/dice";
 import { isHeroToken } from "@/lib/vtt/fallen";
@@ -14,9 +13,9 @@ import { answeredHere, revealSaveRow } from "@/lib/vtt/reveal-outcomes";
 import { useAnyRollInAir, useRollInAir } from "@/lib/vtt/roll-reveal";
 import { sheetSavingThrow } from "@/lib/vtt/sheet-saving-throws";
 import { selectFollowOfBatch, useSpellFollow } from "@/lib/vtt/spell-follow";
+import { stage } from "@/lib/vtt/stage";
 import { characterStats, tokenCharacter } from "@/lib/vtt/token-character";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
-import { useSavesPlace } from "./use-scene-controls-place";
 import type { VTTSaveRequest } from "./use-vtt-save-requests";
 import { useVTTSheetTarget } from "./use-vtt-sheet-target";
 import { VTTAreaDamageReview } from "./vtt-area-damage-review";
@@ -441,26 +440,6 @@ function hasPending(batch: readonly VTTSaveRequest[]) {
 	return batch.some(({ total }) => total === null);
 }
 
-// O tamanho muda ao responder, recolher o histórico ou usar um dado físico.
-// Mantém os controles da ficha junto ao painel sem ocupar o centro do mapa.
-function reserveSaveSpace(panel: HTMLDetailsElement | null) {
-	const surface = panel?.closest<HTMLElement>(".vtt-surface");
-	if (!panel || !surface || typeof ResizeObserver === "undefined") return;
-	const measure = () => {
-		surface.style.setProperty(
-			"--vtt-saves-panel-height",
-			`${panel.offsetHeight}px`,
-		);
-	};
-	measure();
-	const observer = new ResizeObserver(measure);
-	observer.observe(panel);
-	return () => {
-		observer.disconnect();
-		surface.style.removeProperty("--vtt-saves-panel-height");
-	};
-}
-
 export function VTTSaveRequests({
 	requests,
 	onRefresh,
@@ -482,7 +461,6 @@ export function VTTSaveRequests({
 		const plan = selectFollowOfBatch(request)({ casts: follows })?.plan;
 		return Boolean(plan && !plan.damage);
 	};
-	const place = useSavesPlace();
 	const answer = requests.find(({ id }) => id === submitted);
 	const answerInAir = useRollInAir(answer?.roll_id);
 	function close(batchId: string) {
@@ -543,13 +521,10 @@ export function VTTSaveRequests({
 
 	return (
 		<details
-			ref={reserveSaveSpace}
+			{...stage("saves")}
 			data-vtt-saves=""
 			open={canCancel || unanswered > 0}
-			className={cn(
-				"group/saves pointer-events-auto absolute bottom-24 z-[35] w-[min(23rem,calc(100%-1.5rem))] rounded-2xl border border-border/70 bg-card/95 shadow-xl backdrop-blur-md",
-				place,
-			)}
+			className="group/saves pointer-events-auto absolute z-[35] w-[min(23rem,calc(100%-1.5rem))] rounded-2xl border border-border/70 bg-card/95 shadow-xl backdrop-blur-md"
 		>
 			<summary className="min-h-[44px] cursor-pointer select-none rounded-2xl px-3 py-3 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-primary">
 				<span

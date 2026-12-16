@@ -57,6 +57,10 @@ export type StudioDiscoveryMarker = {
 	id: string;
 	point: WallPoint;
 	label: string;
+	/** Texto curto no mapa, quando o rótulo completo fica só para leitor de tela. */
+	short?: string;
+	/** Pista já lida: só o ícone, para a peça ao lado continuar à vista. */
+	read?: boolean;
 	onInspect: () => void;
 };
 

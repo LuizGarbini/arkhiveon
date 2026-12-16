@@ -30,6 +30,7 @@ import {
 	templateOfSpell,
 	useSpellFollow,
 } from "@/lib/vtt/spell-follow";
+import { stage } from "@/lib/vtt/stage";
 import {
 	listedSpellTemplates,
 	spellTemplateOwnerName,
@@ -42,7 +43,6 @@ import {
 	templateIdsToClear,
 } from "@/lib/vtt/template-permissions";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
-
 import { useTemplateTargets } from "./use-template-targets";
 import { VTTTemplateSaveForm } from "./vtt-template-save-form";
 
@@ -134,7 +134,8 @@ function SpellAimBar({
 	return (
 		<section
 			aria-label={`Marcar a área de ${aim.name}`}
-			className="absolute top-32 right-3 left-[4.75rem] z-20 mx-auto flex w-fit max-w-[calc(100%-5.5rem)] flex-wrap items-center gap-1 rounded-2xl border border-primary/55 bg-card/95 p-1 pl-3 shadow-lg backdrop-blur-md select-none sm:left-3 sm:max-w-lg motion-safe:animate-in motion-safe:fade-in motion-safe:duration-150"
+			{...stage("tool")}
+			className="absolute z-20 flex w-fit flex-wrap items-center gap-1 rounded-2xl border border-primary/55 bg-card/95 p-1 pl-3 shadow-lg backdrop-blur-md select-none sm:max-w-lg motion-safe:animate-in motion-safe:fade-in motion-safe:duration-150"
 		>
 			<Hexagon aria-hidden="true" className="size-4 shrink-0 text-primary" />
 			<span className="min-w-0 flex-1 px-1.5" aria-live="polite">

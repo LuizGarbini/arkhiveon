@@ -941,7 +941,7 @@ it("permite marcar e seguir passagens na planta, sem selecionar um token", async
 		const marker = await screen.findByRole("button", {
 			name: "Entrar na taverna",
 		});
-		expect(marker.style.top).toBe("280px");
+		expect(marker.style.top).toBe("262.5px");
 		fireEvent.click(marker);
 		const confirm = screen.getByRole("button", { name: "Levar a mesa" });
 		await waitFor(() => expect(confirm.hasAttribute("disabled")).toBe(false));

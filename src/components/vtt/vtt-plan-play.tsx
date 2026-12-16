@@ -1,18 +1,13 @@
 import { TriangleAlert } from "lucide-react";
 import type { ReactNode, RefObject } from "react";
 import { Button } from "@/components/ui/button";
-import {
-	DropdownMenu,
-	DropdownMenuContent,
-	DropdownMenuItem,
-	DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { getTokenVitals } from "@/lib/vtt/character-hp";
 import { snapToGrid } from "@/lib/vtt/grid-math";
 import { moveDistance } from "@/lib/vtt/move-history";
 import type { VTTCharacterOwner } from "@/lib/vtt/permissions";
 import { formatDistance } from "@/lib/vtt/ruler-path";
+import { stage } from "@/lib/vtt/stage";
 import { shownTokenAvatarUrl } from "@/lib/vtt/token-avatar";
 import type { VTTScene, VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
@@ -25,6 +20,7 @@ import {
 import { ownsPlayableToken } from "./use-player-turn";
 import { type TurnMovement, useTurnMovement } from "./use-turn-movement";
 import { useArrivalNotice } from "./vtt-arrival-notice";
+import { useLastOwnToken, VTTSwitchToken } from "./vtt-own-tokens";
 import { VTTPlanAttacks } from "./vtt-plan-attacks";
 import { VTTPlayerCard } from "./vtt-player-card";
 import { VTTQuickTests } from "./vtt-quick-saves";
@@ -48,7 +44,6 @@ export function VTTPlanPlay({
 	userId,
 	characterOwners,
 	canManage,
-	selecting,
 	dragFrom,
 	linkedSheetHp,
 	tokenAvatars,
@@ -65,8 +60,6 @@ export function VTTPlanPlay({
 	userId: string;
 	characterOwners: readonly VTTCharacterOwner[];
 	canManage: boolean;
-	/** Ferramenta de seleção, sem um grupo marcado. */
-	selecting: boolean;
 	/** Onde estava a peça que está sendo arrastada agora. */
 	dragFrom?: { id: string; x: number; y: number };
 	linkedSheetHp: string;
@@ -76,7 +69,7 @@ export function VTTPlanPlay({
 }) {
 	const { movement } = useTurnMovement(scene, attacker);
 	const offTurn = useOffTurn(scene.id, attacker?.id);
-	const player = !canManage && scene.isActive && selecting;
+	const player = !canManage && scene.isActive;
 	const own = player
 		? tokens.filter((token) =>
 				// Travada pelo mestre, a peça continua sendo da pessoa: a faixa a
@@ -89,6 +82,13 @@ export function VTTPlanPlay({
 				),
 			)
 		: [];
+	const current = useLastOwnToken(own, attacker?.id);
+	const choose = (id: string) => {
+		const token = own.find((item) => item.id === id);
+		if (!token) return;
+		useVTTStore.getState().setSelectedTokenIds([id]);
+		onLocate(token);
+	};
 	const card = (token: VTTToken) => {
 		const portrait = shownTokenAvatarUrl(token, tokenAvatars) ?? undefined;
 		return (
@@ -99,10 +99,7 @@ export function VTTPlanPlay({
 					figure: portrait ? undefined : (token.figure ?? undefined),
 					vitals: getTokenVitals(token, linkedSheetHp) ?? undefined,
 				}}
-				onLocate={() => {
-					useVTTStore.getState().setSelectedTokenIds([token.id]);
-					onLocate(token);
-				}}
+				onLocate={() => choose(token.id)}
 				onSheet={() => useVTTStore.getState().setShowCharacterSheetId(token.id)}
 			/>
 		);
@@ -166,38 +163,24 @@ export function VTTPlanPlay({
 								>
 									Mais
 								</Button>
+								<VTTSwitchToken
+									compact
+									tokens={own}
+									currentId={attacker.id}
+									onChoose={choose}
+								/>
 							</>
 						)
 					}
 				/>
-			) : own.length === 1 ? (
-				<PlayerBar>{card(own[0])}</PlayerBar>
-			) : own.length > 1 ? (
+			) : current ? (
 				<PlayerBar>
-					<DropdownMenu>
-						<DropdownMenuTrigger
-							render={<Button variant="secondary" size="touch" />}
-						>
-							Escolher miniatura
-						</DropdownMenuTrigger>
-						<DropdownMenuContent
-							side="top"
-							className="min-w-44 max-w-[calc(100vw-1.5rem)]"
-						>
-							{own.map((token) => (
-								<DropdownMenuItem
-									key={token.id}
-									className="min-h-11"
-									onClick={() => {
-										useVTTStore.getState().setSelectedTokenIds([token.id]);
-										onLocate(token);
-									}}
-								>
-									{token.name}
-								</DropdownMenuItem>
-							))}
-						</DropdownMenuContent>
-					</DropdownMenu>
+					{card(current)}
+					<VTTSwitchToken
+						tokens={own}
+						currentId={current.id}
+						onChoose={choose}
+					/>
 				</PlayerBar>
 			) : player ? (
 				<MissingCharacter scene={scene} onSpawnToken={onSpawnToken} />
@@ -211,7 +194,9 @@ function PlayerBar({ children }: { children: ReactNode }) {
 		<div
 			data-vtt-action-bar=""
 			data-vtt-player-entry=""
-			className="absolute inset-x-3 bottom-[4.75rem] z-20 mx-auto flex w-fit max-w-[calc(100%-1.5rem)] flex-wrap items-center justify-center gap-2 rounded-xl border border-border/70 bg-card/95 p-1.5 shadow-md backdrop-blur-md"
+			data-vtt-bar-wide=""
+			{...stage("bar")}
+			className="absolute z-20 flex w-fit max-w-[calc(100%-1.5rem)] flex-wrap items-center justify-center gap-2 rounded-xl border border-border/70 bg-card/95 p-1.5 shadow-md backdrop-blur-md"
 		>
 			{children}
 		</div>

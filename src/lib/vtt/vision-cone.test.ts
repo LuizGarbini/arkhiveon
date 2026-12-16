@@ -303,6 +303,16 @@ describe("isSeenByAny · cone e percepção em volta", () => {
 		expect(seen(0, 100)).toBe(false); // atrás, passou da 1 casa
 	});
 
+	it("a casa vizinha vale nas quatro direções, com a sobra do arredondamento", () => {
+		for (const [x, y] of [
+			[0, 70.0004],
+			[70.0004, 0],
+			[-70.0004, 0],
+			[0, -70.0004],
+		])
+			expect(seen(x, y)).toBe(true);
+	});
+
 	it("o alcance continua valendo no cone", () => {
 		expect(seen(0, -299)).toBe(true);
 		expect(seen(0, -301)).toBe(false);

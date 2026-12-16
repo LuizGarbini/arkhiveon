@@ -329,7 +329,7 @@ function LiveRoll({
 				workerCache={workerCache}
 				onClose={close}
 				onSettle={settle}
-				viewportControls
+				controls="stage"
 				waiting={waiting}
 				secret={roll.secret}
 				resultOnly={roll.resultOnly}

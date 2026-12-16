@@ -6,7 +6,7 @@ import {
 	useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { Button } from "@/components/ui/button";
+import type { StudioDiscoveryMarker } from "@/components/vtt-v2/studio-discovery";
 import { cameraCenteredOn } from "@/lib/vtt/camera-pull";
 import { sendPassageRequest } from "@/lib/vtt/send-passage-request";
 import type { VTTScene, VTTToken } from "@/lib/vtt/types";
@@ -15,6 +15,7 @@ import { useVTTStore } from "@/lib/vtt/vtt-store";
 import type { WallPoint } from "@/lib/vtt/walls";
 import { useVTTSceneDiscoveries } from "./use-vtt-scene-discoveries";
 import { useVTTScenePassages } from "./use-vtt-scene-passages";
+import { markerEdge, VTTMapMarker } from "./vtt-map-marker";
 import type { PassageActivate } from "./vtt-passage-arrival";
 import { VTTSceneCommands } from "./vtt-scene-commands";
 
@@ -121,38 +122,43 @@ export function VTTPlanDiscoveries({
 			? planCommands
 			: undefined;
 
+	const markers: readonly StudioDiscoveryMarker[] = isPlacing
+		? []
+		: [...passage.markers, ...discovery.markers];
+
 	return (
 		<>
 			<div
 				ref={markerLayer}
-				className="pointer-events-none absolute inset-0 z-20 overflow-hidden"
+				className="pointer-events-none absolute inset-0 z-10 overflow-hidden"
 			>
-				{(isPlacing ? [] : [...passage.markers, ...discovery.markers]).map(
-					({ id, point, label, onInspect }) => {
-						const x = point.x * viewport.scale + viewport.x;
-						const y = point.y * viewport.scale + viewport.y;
-						if (x < 0 || y < 0 || x > bounds.width || y > bounds.height)
-							return null;
-						return (
-							<Button
-								key={id}
-								type="button"
-								size="touch"
-								variant="secondary"
-								className="absolute pointer-events-auto max-w-64 -translate-x-1/2 border-primary/50 bg-card/95 shadow-lg"
-								title={label}
-								style={{
-									left: `clamp(5.5rem, ${x}px, calc(100% - 5.5rem))`,
-									top: y,
-									translate: y < 48 ? "0 0" : "0 -100%",
-								}}
-								onClick={onInspect}
-							>
-								<span className="truncate">{label}</span>
-							</Button>
-						);
-					},
-				)}
+				{markers.map((marker) => {
+					const { id, point } = marker;
+					const x = point.x * viewport.scale + viewport.x;
+					const y = point.y * viewport.scale + viewport.y;
+					if (x < 0 || y < 0 || x > bounds.width || y > bounds.height)
+						return null;
+					// Meia casa acima do ponto: quem está em cima dele continua livre
+					// para ser clicado e arrastado.
+					const lift = (scene.gridSize * viewport.scale) / 2;
+					const above = y - lift >= 48;
+					// O rótulo se centraliza no ponto, sem entrar na barra de
+					// ferramentas nem sair da tela.
+					const free = markerEdge();
+					const slide = `clamp(${free - x}px, -50%, calc(${bounds.width - 12 - x}px - 100%))`;
+					return (
+						<VTTMapMarker
+							key={id}
+							marker={marker}
+							className="absolute"
+							style={{
+								left: x,
+								top: above ? y - lift : y + lift,
+								translate: `${slide} ${above ? "-100%" : "0"}`,
+							}}
+						/>
+					);
+				})}
 			</div>
 			{compact ? (
 				createPortal(

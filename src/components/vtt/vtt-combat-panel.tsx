@@ -44,6 +44,7 @@ import {
 import { loadCombat, subscribeCombat } from "@/lib/vtt/combat-sync";
 import { defeatedCombatant, fallenKind } from "@/lib/vtt/fallen";
 import type { VTTCharacterOwner } from "@/lib/vtt/permissions";
+import { stage } from "@/lib/vtt/stage";
 import type { VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { FallenNote } from "./fallen-note";
@@ -680,6 +681,7 @@ export function VTTCombatPanel(props: CombatPanelProps) {
 	return (
 		<aside
 			aria-label="Combate"
+			{...stage("panel")}
 			className="pointer-events-auto absolute top-32 right-3 z-30 flex max-h-[min(32rem,calc(100dvh-14rem))] w-80 flex-col gap-3 overflow-hidden rounded-2xl border border-border/70 bg-card/95 p-3 shadow-2xl backdrop-blur-md select-none"
 		>
 			<h2 className="font-display text-base font-semibold text-foreground">

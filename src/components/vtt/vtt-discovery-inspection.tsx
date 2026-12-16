@@ -373,25 +373,23 @@ export function DiscoveryInspection({
 						</span>
 					</output>
 				) : rolling ? (
-					<>
-						<output>Resolvendo o teste de {entry.skill}…</output>
-						<Suspense
-							fallback={
-								<Button type="button" variant="secondary" onClick={finishRoll}>
-									Mostrar resultado
-								</Button>
-							}
-						>
-							<DiceTray
-								dice={rolling.dice}
-								seed={rolling.seed}
-								total={rolling.result.total}
-								onSettle={finishRoll}
-								onClose={finishRoll}
-								viewportControls
-							/>
-						</Suspense>
-					</>
+					<Suspense
+						fallback={
+							<Button type="button" variant="secondary" onClick={finishRoll}>
+								Mostrar resultado
+							</Button>
+						}
+					>
+						<DiceTray
+							dice={rolling.dice}
+							seed={rolling.seed}
+							total={rolling.result.total}
+							onSettle={finishRoll}
+							onClose={finishRoll}
+							headline={`Teste de ${entry.skill}`}
+							controls="inline"
+						/>
+					</Suspense>
 				) : entry.directOpen ? (
 					<div className="space-y-2">
 						<Button

@@ -12,6 +12,7 @@ import { useCombatStore } from "@/lib/vtt/combat-store";
 import { deathState, usesDeathSaves } from "@/lib/vtt/death-save";
 import { fallenKind } from "@/lib/vtt/fallen";
 import type { VTTCharacterOwner } from "@/lib/vtt/permissions";
+import { stage } from "@/lib/vtt/stage";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { DeathSaveMarks } from "./death-save-marks";
 import { useDeathRoll } from "./use-death-roll";
@@ -110,7 +111,8 @@ function DeathSaveCard({
 		<section
 			aria-label={`${name} está caído`}
 			data-vtt-death-save=""
-			className="pointer-events-auto absolute inset-x-3 bottom-[max(9.25rem,var(--vtt-saves-clearance,0px))] z-[25] mx-auto flex w-fit max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-destructive/55 bg-card/95 px-3.5 py-2.5 shadow-2xl backdrop-blur-md sm:max-w-2xl motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-200"
+			{...stage("follow")}
+			className="pointer-events-auto absolute z-[25] flex w-fit flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl border border-destructive/55 bg-card/95 px-3.5 py-2.5 shadow-2xl backdrop-blur-md sm:max-w-2xl motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-200"
 		>
 			<div className="flex min-w-0 flex-1 basis-44 items-start gap-2.5">
 				<HeartCrack

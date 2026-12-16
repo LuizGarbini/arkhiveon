@@ -817,7 +817,12 @@ export const createSyncSlice: StateCreator<RPGState, [], [], SyncSlice> = (
 						isRelevant &&
 						!isOwnAction &&
 						currentUserId != null &&
-						table in ENTITY_KIND_LABELS
+						table in ENTITY_KIND_LABELS &&
+						// Com a Mochila aberta, a própria lista já mostra a mudança.
+						!(
+							table === "campaign_loot" &&
+							document.querySelector("[data-party-loot]")
+						)
 					) {
 						const entityName = extractEntityName(newRowCasted ?? oldRowCasted);
 						const label = ENTITY_KIND_LABELS[table] || "Registro";

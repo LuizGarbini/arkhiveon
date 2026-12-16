@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { isNarration } from "@/lib/vtt/feed-line";
 import { openRightPanel } from "@/lib/vtt/right-panel";
 import { type TableFeedEntry, useRollStore } from "@/lib/vtt/roll-store";
+import { stage } from "@/lib/vtt/stage";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { useUnseenMessages } from "./use-unseen-messages";
 
@@ -17,7 +18,7 @@ function readingTime(message: string) {
  * A última fala sobre o mapa para quem está com a conversa fechada. Some sozinha
  * e continua contada no botão até a conversa ser aberta.
  */
-export function VTTFeedNotice({ in3D }: { in3D: boolean }) {
+export function VTTFeedNotice() {
 	const unseen = useUnseenMessages();
 	const [done, setDone] = useState<string | null>(null);
 	const entry = unseen.at(-1);
@@ -26,7 +27,6 @@ export function VTTFeedNotice({ in3D }: { in3D: boolean }) {
 		<Notice
 			key={entry.id}
 			entry={entry}
-			in3D={in3D}
 			waiting={unseen.length - 1}
 			onDone={setDone}
 		/>
@@ -35,12 +35,10 @@ export function VTTFeedNotice({ in3D }: { in3D: boolean }) {
 
 function Notice({
 	entry,
-	in3D,
 	waiting,
 	onDone,
 }: {
 	entry: TableFeedEntry;
-	in3D: boolean;
 	waiting: number;
 	onDone: (id: string) => void;
 }) {
@@ -76,11 +74,8 @@ function Notice({
 
 	return (
 		<div
-			className={cn(
-				"pointer-events-none absolute inset-x-0 z-[32] flex justify-center pr-3 pl-[4.75rem] lg:pl-3",
-				// No 3D, a faixa do personagem ocupa o lugar logo acima da câmera.
-				in3D ? "bottom-[10rem]" : "bottom-[8.5rem]",
-			)}
+			{...stage("notice")}
+			className="pointer-events-none absolute z-[32] max-w-lg"
 		>
 			<output
 				data-testid="feed-notice"
@@ -89,7 +84,7 @@ function Notice({
 				onFocus={() => setHeld(true)}
 				onBlur={() => setHeld(false)}
 				className={cn(
-					"pointer-events-auto flex w-full max-w-lg items-start gap-1 rounded-2xl border bg-background/90 p-1 shadow-xl backdrop-blur-md",
+					"pointer-events-auto flex w-full items-start gap-1 rounded-2xl border bg-background/90 p-1 shadow-xl backdrop-blur-md",
 					"motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-300",
 					whisper ? "border-dashed border-primary/60" : "border-border/70",
 				)}

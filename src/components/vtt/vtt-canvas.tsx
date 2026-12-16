@@ -315,6 +315,7 @@ import {
 } from "./vtt-plan-discoveries";
 import { VTTPlanPlay } from "./vtt-plan-play";
 import { VTTPlanTurn } from "./vtt-plan-turn";
+import { VTTTokenStatusTooltip } from "./vtt-token-status-tooltip";
 
 function paintPings(
 	layer: Graphics,
@@ -429,6 +430,8 @@ interface VTTCanvasProps {
 
 /** Quanto a visão espera sem mudar antes de ser recalculada (rajada de setas). */
 const VISION_SETTLE_MS = 120;
+/** Zoom mínimo ao localizar uma peça: abaixo disso ela vira um ponto. */
+const LOCATE_ZOOM = 0.8;
 
 const EMPTY_CHARACTER_OWNERS: readonly VTTCharacterOwner[] = [];
 const EMPTY_TOKEN_AVATARS: ReadonlyMap<string, string | null> = new Map();
@@ -2039,14 +2042,16 @@ function PlanCanvas({
 
 			// Tooltip do DS com os status (DOM, fora do canvas): só marca qual
 			// token está sob o ponteiro; nada no ticker.
-			if (hasStatusRow) {
+			if (hasStatusRow || !canControl) {
 				// Hover só com mouse; no toque a lista vem no toque longo.
 				tokenContainer.on("pointerover", (e) => {
 					if (e.pointerType !== "mouse") return;
 					if (useVTTStore.getState().draggedTokenId) return;
 					useVTTStore.getState().setHoveredStatusTokenId(token.id);
 				});
-				tokenContainer.on("pointerout", () => {
+				tokenContainer.on("pointerout", (e) => {
+					// No toque, o nome fica até o próximo toque.
+					if (!canControl && e.pointerType !== "mouse") return;
 					const s = useVTTStore.getState();
 					if (s.hoveredStatusTokenId === token.id)
 						s.setHoveredStatusTokenId(null);
@@ -2066,6 +2071,15 @@ function PlanCanvas({
 						userIdRef.current
 					)
 						explainRefusedToken(token, userIdRef.current);
+					// Um toque diz quem é: só as iniciais não bastam. Espera o quadro
+					// porque o mesmo toque fecha o nome aberto antes.
+					if (
+						e.pointerType !== "mouse" &&
+						useVTTStore.getState().activeTool === "select"
+					)
+						requestAnimationFrame(() =>
+							useVTTStore.getState().setHoveredStatusTokenId(token.id),
+						);
 					return;
 				}
 				if (e.button === 2) {
@@ -4877,7 +4891,8 @@ function PlanCanvas({
 		glidePlanCamera(
 			cameraCenteredOn(
 				token,
-				useVTTStore.getState().viewport.scale,
+				// De longe, a peça volta em tamanho de jogo.
+				Math.max(useVTTStore.getState().viewport.scale, LOCATE_ZOOM),
 				app.screen,
 			),
 			() => isDraggingViewportRef.current,
@@ -4949,6 +4964,7 @@ function PlanCanvas({
 				data-vtt-canvas=""
 				className="absolute inset-0 h-full w-full touch-none select-none overflow-hidden bg-background"
 			/>
+			<VTTTokenStatusTooltip visibleIds={boardIds} />
 			{scene && renderRoster?.(canSeeOnBoard)}
 			{scene && combatPanelOpen && (
 				<VTTCombatPanel
@@ -4972,7 +4988,7 @@ function PlanCanvas({
 					cast={seenCast}
 				/>
 			)}
-			{rendererReady && scene && activeTool === "select" && (
+			{rendererReady && scene && (
 				<VTTPlanTurn
 					scene={scene}
 					tokens={tokens}
@@ -4995,7 +5011,6 @@ function PlanCanvas({
 					userId={user.id}
 					characterOwners={characterOwners}
 					canManage={canManageTokens}
-					selecting={activeTool === "select" && selectedTokenIds.length < 2}
 					dragFrom={
 						draggedForVision.length > 0
 							? dragGroupRef.current?.members.find(

@@ -1,6 +1,7 @@
 import { Flag, HeartCrack, HeartPulse, Skull, Swords } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { type BattleMoment, useBattleLog } from "@/lib/vtt/battle-log";
+import { stage } from "@/lib/vtt/stage";
 
 const looks: Record<
 	BattleMoment["tone"],
@@ -46,7 +47,8 @@ export function VTTBattleMoment() {
 		<output
 			aria-live="polite"
 			data-vtt-battle-moment=""
-			className="pointer-events-none absolute inset-x-3 top-48 z-[32] flex flex-col items-center gap-2"
+			{...stage("moment")}
+			className="pointer-events-none absolute z-[32] flex flex-col items-center gap-2"
 		>
 			{moments.map(({ id, tone, title, detail }) => {
 				const { icon: Icon, frame, ink } = looks[tone];
