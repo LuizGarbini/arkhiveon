@@ -2217,6 +2217,7 @@ export type Database = {
 					author_id: string;
 					campaign_id: string;
 					character_id: string | null;
+					client_key: string | null;
 					created_at: string;
 					formula: string | null;
 					id: string;
@@ -2231,6 +2232,7 @@ export type Database = {
 					author_id: string;
 					campaign_id: string;
 					character_id?: string | null;
+					client_key?: string | null;
 					created_at?: string;
 					formula?: string | null;
 					id?: string;
@@ -2245,6 +2247,7 @@ export type Database = {
 					author_id?: string;
 					campaign_id?: string;
 					character_id?: string | null;
+					client_key?: string | null;
 					created_at?: string;
 					formula?: string | null;
 					id?: string;
@@ -2255,6 +2258,23 @@ export type Database = {
 					scene_id?: string | null;
 					session_id?: string;
 				};
+				Relationships: [];
+			};
+			vtt_whispers: {
+				Row: {
+					author_id: string;
+					campaign_id: string;
+					character_id: string | null;
+					client_key: string;
+					created_at: string;
+					id: string;
+					message: string;
+					recipient_ids: string[];
+					scene_id: string | null;
+					session_id: string;
+				};
+				Insert: never;
+				Update: never;
 				Relationships: [];
 			};
 		};
@@ -2477,6 +2497,27 @@ export type Database = {
 				Args: { p_campaign_id: string; p_world_id: string };
 				Returns: undefined;
 			};
+			post_table_message_once: {
+				Args: {
+					p_client_key: string;
+					p_campaign_id: string;
+					p_character_id?: string | null;
+					p_message: string;
+					p_scene_id: string | null;
+				};
+				Returns: string;
+			};
+			send_table_whisper: {
+				Args: {
+					p_client_key: string;
+					p_campaign_id: string;
+					p_character_id?: string | null;
+					p_message: string;
+					p_recipient_ids: string[];
+					p_scene_id: string | null;
+				};
+				Returns: string;
+			};
 			post_table_message: {
 				Args: {
 					p_campaign_id: string;
@@ -2532,6 +2573,18 @@ export type Database = {
 			scale_scene_geometry: {
 				Args: { p_factor: number; p_scene_id: string };
 				Returns: undefined;
+			};
+			roll_dice_once: {
+				Args: {
+					p_client_key: string;
+					p_campaign_id: string;
+					p_character_id?: string | null;
+					p_formula: string;
+					p_label: string | null;
+					p_scene_id: string | null;
+					p_secret: boolean;
+				};
+				Returns: Json;
 			};
 			roll_dice: {
 				Args: {

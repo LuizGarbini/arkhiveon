@@ -1,4 +1,11 @@
-import { Dices, Lock, MoreHorizontal, SendHorizontal, X } from "lucide-react";
+import {
+	ArrowDown,
+	Dices,
+	Lock,
+	MoreHorizontal,
+	SendHorizontal,
+	X,
+} from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { BottomSheet } from "@/components/bottom-sheet";
 import { useIsMobile } from "@/components/character-sheet/view/number-detail";
@@ -35,6 +42,8 @@ import {
 	type FeedLineView,
 	feedLineView,
 	formatFeedTime,
+	isNarration,
+	joinNames,
 	parseChatCommand,
 	QUICK_DICE_FACES,
 	type RolledDie,
@@ -45,15 +54,18 @@ import {
 	sessionConfirmLabel,
 	sessionDialogTitle,
 	sessionStartedText,
+	WHISPER_UNAVAILABLE_TEXT,
 } from "@/lib/vtt/feed-line";
 import {
 	beginFeedSession,
+	deliver,
 	loadFeed,
-	postChat,
-	rollOnTable,
 	subscribeFeed,
 } from "@/lib/vtt/feed-sync";
 import {
+	type OutboxItem,
+	selectFeedMembers,
+	selectOutbox,
 	selectRollEntries,
 	selectRollResults,
 	type TableFeedEntry,
@@ -62,26 +74,16 @@ import {
 } from "@/lib/vtt/roll-store";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 
+import { useFeedScroll } from "./use-feed-scroll";
 import { damageCountLabel, usePendingDamage } from "./use-pending-damage";
+import { type FeedPerson, FeedRecipients } from "./vtt-feed-recipients";
 import { VTTTargetedDamage } from "./vtt-targeted-damage";
 
 const FORMULA_HINT = "Fórmula inválida. Use XdY+Z, por exemplo 2d6+3.";
 const CHAT_LIMIT_HINT = "A mensagem pode ter até 2000 caracteres.";
 
-type PendingRoll = {
-	localId: string;
-	formula: string;
-	secret: boolean;
-	status: "sending" | "error";
-	message?: string;
-};
-
-type PendingChat = {
-	localId: string;
-	text: string;
-	status: "sending" | "error";
-	message?: string;
-};
+const WHISPER_ROLL_HINT =
+	"Rolagens não vão em sussurro. Volte para toda a mesa para rolar.";
 
 function characterIdForRoll(): string | null {
 	const { selectedTokenIds, tokens } = useVTTStore.getState();
@@ -96,11 +98,21 @@ function FeedComposer({
 	isGM,
 	campaignId,
 	sceneId,
+	userId,
+	people,
+	outbox,
+	onSend,
 }: {
 	isGM: boolean;
 	campaignId: string;
 	sceneId: string;
+	userId: string | null;
+	people: readonly FeedPerson[];
+	outbox: readonly OutboxItem[];
+	onSend: () => void;
 }) {
+	const support = useRollStore((state) => state.whispers);
+	const [recipients, setRecipients] = useState<string[]>([]);
 	const compact = useIsMobile();
 	const [diceOpen, setDiceOpen] = useState(false);
 	const diceId = useId();
@@ -110,8 +122,6 @@ function FeedComposer({
 	const [combine, setCombine] = useState(false);
 	const [mode, setMode] = useState("public");
 	const [message, setMessage] = useState("");
-	const [rollPending, setRollPending] = useState<PendingRoll | null>(null);
-	const [chatPending, setChatPending] = useState<PendingChat | null>(null);
 	const parsed = formula.trim() ? tryParseDiceFormula(formula) : null;
 	const formulaInvalid = formula.trim().length > 0 && !parsed;
 	const selection = new Map<number, number>();
@@ -120,104 +130,37 @@ function FeedComposer({
 	const command = parseChatCommand(message);
 	const commandInvalid = command.kind === "invalid-roll";
 	const chatTooLong = message.trim().length > CHAT_MESSAGE_MAX;
-	const rolling = rollPending?.status === "sending";
-	const chatting = chatPending?.status === "sending";
+	const rolling = outbox.some(
+		(item) => item.content.kind === "roll" && item.status === "sending",
+	);
 	const secret = isGM && mode === "secret";
-	const canSubmitMessage =
-		command.kind === "roll"
+	const whispering = recipients.length > 0;
+	const whisperRoll = whispering && command.kind !== "chat";
+	const canSubmitMessage = whispering
+		? command.kind === "chat" &&
+			canSendChat(message) &&
+			support !== "unavailable"
+		: command.kind === "roll"
 			? !rolling
-			: command.kind === "chat" && canSendChat(message) && !chatting;
+			: command.kind === "chat" && canSendChat(message);
 
-	const sendRoll = (
-		raw: string,
-		secretRoll: boolean,
-		localId: string = crypto.randomUUID(),
-		onDone?: () => void,
-	) => {
-		setRollPending({
-			localId,
-			formula: raw,
-			secret: secretRoll,
-			status: "sending",
-		});
-		void rollOnTable({
+	const send = (content: OutboxItem["content"]) => {
+		onSend();
+		void deliver({
+			clientKey: crypto.randomUUID(),
 			campaignId,
 			sceneId,
-			formula: raw,
-			secret: secretRoll,
+			authorId: userId ?? "",
 			characterId: characterIdForRoll(),
-		}).then((result) => {
-			if (result.ok) {
-				setRollPending((current) =>
-					current?.localId === localId ? null : current,
-				);
-				onDone?.();
-				return;
-			}
-			setRollPending((current) =>
-				current?.localId === localId
-					? { ...current, status: "error", message: result.message }
-					: current,
-			);
+			content,
+			status: "error",
 		});
 	};
-
-	const sendChat = (text: string, localId: string = crypto.randomUUID()) => {
-		setChatPending({ localId, text, status: "sending" });
-		void postChat({
-			campaignId,
-			sceneId,
-			message: text,
-			characterId: characterIdForRoll(),
-		}).then((result) => {
-			if (result.ok) {
-				setChatPending((current) =>
-					current?.localId === localId ? null : current,
-				);
-				setMessage((current) => (current === text ? "" : current));
-				return;
-			}
-			setChatPending((current) =>
-				current?.localId === localId
-					? { ...current, status: "error", message: result.message }
-					: current,
-			);
-		});
-	};
+	const sendRoll = (raw: string) =>
+		send({ kind: "roll", formula: raw, secret });
 
 	return (
-		<div className="flex min-h-0 max-h-[70%] flex-col gap-2 overflow-y-auto overscroll-contain border-t border-border/60 pt-3">
-			{rollPending && (
-				<p
-					aria-live="polite"
-					className={cn(
-						"text-sm",
-						rollPending.status === "sending"
-							? "text-muted-foreground"
-							: "text-destructive",
-					)}
-				>
-					{rollPending.status === "sending"
-						? "Rolando…"
-						: (rollPending.message ?? "Não foi possível rolar.")}
-					{rollPending.status === "error" && (
-						<Button
-							type="button"
-							variant="ghost"
-							className="ml-2 h-11 min-h-11 px-3"
-							onClick={() =>
-								sendRoll(
-									rollPending.formula,
-									rollPending.secret,
-									rollPending.localId,
-								)
-							}
-						>
-							Tentar de novo
-						</Button>
-					)}
-				</p>
-			)}
+		<div className="-mx-1 flex min-h-0 max-h-[70%] flex-col gap-2 overflow-y-auto overscroll-contain border-t border-border/60 px-1 pt-2 pb-1">
 			<form
 				id={diceId}
 				className={cn(
@@ -227,7 +170,7 @@ function FeedComposer({
 				onSubmit={(event) => {
 					event.preventDefault();
 					if (!parsed || rolling) return;
-					sendRoll(parsed.formula, secret);
+					sendRoll(parsed.formula);
 				}}
 			>
 				<div className="flex flex-wrap items-center justify-between gap-1">
@@ -276,7 +219,7 @@ function FeedComposer({
 							onClick={() => {
 								if (combine)
 									setFormula((current) => changeDiceCount(current, faces, 1));
-								else sendRoll(`1d${faces}`, secret);
+								else sendRoll(`1d${faces}`);
 							}}
 						>
 							d{faces}
@@ -351,46 +294,26 @@ function FeedComposer({
 					</p>
 				)}
 			</form>
-			{chatPending && (
-				<p
-					aria-live="polite"
-					className={cn(
-						"text-sm",
-						chatPending.status === "sending"
-							? "text-muted-foreground"
-							: "text-destructive",
-					)}
-				>
-					{chatPending.status === "sending"
-						? "Enviando…"
-						: (chatPending.message ?? "Não foi possível enviar.")}
-					{chatPending.status === "error" && (
-						<Button
-							type="button"
-							variant="ghost"
-							className="ml-2 h-11 min-h-11 px-3"
-							onClick={() => sendChat(chatPending.text, chatPending.localId)}
-						>
-							Tentar de novo
-						</Button>
-					)}
-				</p>
-			)}
 			<form
 				className="flex shrink-0 flex-col gap-1.5"
 				onSubmit={(event) => {
 					event.preventDefault();
 					if (!canSubmitMessage) return;
-					if (command.kind === "roll") {
-						const sent = message;
-						sendRoll(command.formula, secret, undefined, () =>
-							setMessage((current) => (current === sent ? "" : current)),
-						);
-						return;
-					}
-					sendChat(message);
+					// A fila guarda o texto daqui em diante, inclusive se falhar.
+					setMessage("");
+					if (command.kind === "roll") sendRoll(command.formula);
+					else if (whispering)
+						send({ kind: "whisper", message, recipientIds: recipients });
+					else send({ kind: "chat", message });
 				}}
 			>
+				<FeedRecipients
+					people={people}
+					value={recipients}
+					onChange={setRecipients}
+					isGM={isGM}
+					support={support}
+				/>
 				<label htmlFor={messageId} className="sr-only">
 					Mensagem
 				</label>
@@ -415,7 +338,11 @@ function FeedComposer({
 							value={message}
 							onChange={(event) => setMessage(event.target.value)}
 							placeholder={
-								compact ? "Mensagem ou /r" : "Fale com a mesa · /r 1d20+5 rola"
+								whispering
+									? "Escreva o sussurro"
+									: compact
+										? "Mensagem ou /r"
+										: "Fale com a mesa · /r 1d20+5 rola"
 							}
 							spellCheck={false}
 							autoComplete="off"
@@ -436,7 +363,17 @@ function FeedComposer({
 						</button>
 					</div>
 				</div>
-				{commandInvalid && message.trim().length > 2 && (
+				{whisperRoll && (
+					<p role="alert" className="text-sm text-destructive">
+						{WHISPER_ROLL_HINT}
+					</p>
+				)}
+				{whispering && support === "unavailable" && (
+					<p role="alert" className="text-sm text-destructive">
+						{WHISPER_UNAVAILABLE_TEXT}
+					</p>
+				)}
+				{!whispering && commandInvalid && message.trim().length > 2 && (
 					<p role="alert" className="text-sm text-destructive">
 						{FORMULA_HINT}
 					</p>
@@ -608,7 +545,8 @@ interface FeedAuthor {
 	avatar: string | null;
 	color?: string;
 	isGM: boolean;
-	mine: boolean;
+	/** Quem joga, quando a fala sai pelo personagem. */
+	player: string | null;
 }
 
 function AuthorLine({ author, time }: { author: FeedAuthor; time: string }) {
@@ -617,6 +555,11 @@ function AuthorLine({ author, time }: { author: FeedAuthor; time: string }) {
 			<span className="truncate text-sm font-semibold text-foreground">
 				{author.name}
 			</span>
+			{author.player && (
+				<span className="truncate text-xs text-muted-foreground">
+					{author.player}
+				</span>
+			)}
 			{author.isGM && (
 				<span className="shrink-0 rounded-md bg-primary/15 px-1.5 py-px text-[10px] font-semibold text-primary">
 					Mestre
@@ -657,18 +600,7 @@ function RollCard({
 			? rollHighlight(result.details)
 			: null;
 	return (
-		<li
-			className={cn(
-				"flex gap-2.5 rounded-2xl border p-3",
-				highlight === "critical"
-					? "border-primary/40 bg-primary/[0.07]"
-					: highlight === "fumble"
-						? "border-destructive/40 bg-destructive/[0.06]"
-						: view.secret
-							? "border-dashed border-border bg-card-elevated/60"
-							: "border-border/60 bg-card-elevated/80",
-			)}
-		>
+		<li className="flex gap-2.5">
 			<FeedAvatar
 				name={author.initialsOf}
 				src={author.avatar}
@@ -676,7 +608,7 @@ function RollCard({
 			/>
 			<div className="min-w-0 flex-1">
 				<AuthorLine author={author} time={time} />
-				<div className="mt-1.5 flex items-end gap-3">
+				<div className="mt-0.5 flex items-end gap-3">
 					<div className="min-w-0 flex-1">
 						<p className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
 							{view.secret && (
@@ -779,27 +711,8 @@ function ChatLine({
 	message: string;
 	continued: boolean;
 }) {
-	if (author.mine) {
-		return (
-			<li
-				className={cn(
-					"flex flex-col items-end",
-					continued ? "-mt-1.5" : "mt-1",
-				)}
-			>
-				{!continued && (
-					<span className="mb-1 text-[11px] text-muted-foreground tabular-nums">
-						Você · {time}
-					</span>
-				)}
-				<p className="max-w-[85%] rounded-2xl rounded-tr-md bg-primary/15 px-3 py-2 text-sm text-foreground ring-1 ring-inset ring-primary/20">
-					{message}
-				</p>
-			</li>
-		);
-	}
 	return (
-		<li className={cn("flex gap-2.5", continued ? "-mt-1.5" : "mt-1")}>
+		<li className={cn("flex gap-2.5", continued && "-mt-2")}>
 			{continued ? (
 				<span aria-hidden className="w-8 shrink-0" />
 			) : (
@@ -809,17 +722,128 @@ function ChatLine({
 					color={author.color}
 				/>
 			)}
-			<div className="min-w-0 max-w-[85%]">
+			<div className="min-w-0 flex-1">
 				{!continued && <AuthorLine author={author} time={time} />}
-				<p
-					className={cn(
-						"rounded-2xl rounded-tl-md bg-muted/70 px-3 py-2 text-sm text-foreground",
-						!continued && "mt-1",
-					)}
-				>
-					{message}
-				</p>
+				<p className={messageClass}>{message}</p>
 			</div>
+		</li>
+	);
+}
+
+const messageClass =
+	"text-sm leading-relaxed whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]";
+
+function NarrationLine({
+	time,
+	message,
+	continued,
+}: {
+	time: string;
+	message: string;
+	continued: boolean;
+}) {
+	return (
+		<li className={cn(continued && "-mt-2")}>
+			{!continued && (
+				<p className="flex items-baseline justify-between gap-2 text-[11px] text-muted-foreground">
+					<span>Narração do mestre</span>
+					<span className="tabular-nums">{time}</span>
+				</p>
+			)}
+			<p className="text-[15px] leading-relaxed whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]">
+				{message}
+			</p>
+		</li>
+	);
+}
+
+/** O traço à esquerda e a linha "Sussurro" separam o que nem todos leem. */
+function WhisperLine({
+	route,
+	time,
+	message,
+	continued,
+}: {
+	route: string;
+	time: string;
+	message: string;
+	continued: boolean;
+}) {
+	return (
+		<li
+			className={cn(
+				"ml-4 border-l border-dashed border-primary/60 pl-5",
+				continued && "-mt-2.5 pt-1",
+			)}
+		>
+			{!continued && (
+				<p className="flex items-baseline gap-1.5 text-xs text-muted-foreground">
+					<Lock className="size-3 shrink-0 self-center" aria-hidden />
+					<span className="min-w-0 [overflow-wrap:anywhere]">
+						Sussurro · {route}
+					</span>
+					<span className="ml-auto shrink-0 text-[11px] tabular-nums">
+						{time}
+					</span>
+				</p>
+			)}
+			<p className={cn(messageClass, "italic")}>{message}</p>
+		</li>
+	);
+}
+
+/** Envio que a mesa ainda não confirmou: o texto fica aqui até confirmar. */
+function OutboxLine({
+	item,
+	recipients,
+}: {
+	item: OutboxItem;
+	recipients: string;
+}) {
+	const { content } = item;
+	const failed = item.status === "error";
+	return (
+		<li className="pl-[2.625rem]">
+			{content.kind === "whisper" && (
+				<p className="text-xs text-muted-foreground">
+					Sussurro para {recipients}
+				</p>
+			)}
+			<p className={cn(messageClass, "text-muted-foreground")}>
+				{content.kind === "roll"
+					? `${content.secret ? "Rolagem secreta" : "Rolagem"} de ${content.formula}`
+					: content.message}
+			</p>
+			{failed ? (
+				<div className="flex flex-wrap items-center gap-x-1">
+					<p role="alert" className="w-full text-xs text-destructive">
+						{content.kind === "roll" ? "Sem confirmação. " : "Não enviada. "}
+						{item.error}
+					</p>
+					<Button
+						type="button"
+						variant="ghost"
+						size="touch"
+						className="-ml-3 px-3 text-primary"
+						onClick={() => void deliver(item)}
+					>
+						Tentar de novo
+					</Button>
+					<Button
+						type="button"
+						variant="ghost"
+						size="touch"
+						className="px-3 text-muted-foreground"
+						onClick={() => useRollStore.getState().removeOutbox(item.clientKey)}
+					>
+						Descartar
+					</Button>
+				</div>
+			) : (
+				<p className="text-xs text-muted-foreground">
+					{content.kind === "roll" ? "Rolando…" : "Enviando…"}
+				</p>
+			)}
 		</li>
 	);
 }
@@ -836,7 +860,16 @@ function FeedBody({ isGM, userId }: { isGM: boolean; userId: string | null }) {
 	const sessionId = useRollStore((state) => state.sessionId);
 	const sessionStartedAt = useRollStore((state) => state.sessionStartedAt);
 	const sessionNumber = useRollStore((state) => state.sessionNumber);
-	const bottomRef = useRef<HTMLDivElement>(null);
+	const members = useRollStore(selectFeedMembers);
+	const allOutbox = useRollStore(selectOutbox);
+	const outbox = useMemo(
+		() =>
+			allOutbox.filter(
+				(item) =>
+					item.campaignId === campaignId && item.authorId === (userId ?? ""),
+			),
+		[allOutbox, campaignId, userId],
+	);
 	const people = useMemo(() => {
 		const names = new Map<string, string>();
 		const avatars = new Map<string, string>();
@@ -852,8 +885,41 @@ function FeedBody({ isGM, userId }: { isGM: boolean; userId: string | null }) {
 				avatars.set(token.characterId, token.avatarUrl);
 		}
 		const players = new Map(onlineUsers.map((user) => [user.userId, user]));
-		return { names, avatars, players };
-	}, [characters, tokens, onlineUsers]);
+		const roles = new Map(
+			members.map((member) => [member.userId, member.role]),
+		);
+		const owns = new Map<string, string>();
+		for (const character of characters) {
+			if (character.createdBy && character.characterName)
+				owns.set(character.createdBy, character.characterName);
+		}
+		const handles = new Map(members.map((m) => [m.userId, m.handle]));
+		const isMaster = (id: string) =>
+			roles.has(id)
+				? roles.get(id) === "owner"
+				: Boolean(players.get(id)?.isGM);
+		const table: FeedPerson[] = [
+			...new Set([...roles.keys(), ...players.keys()]),
+		]
+			.filter((id) => id !== userId)
+			.map((id) => {
+				const isMasterHere = isMaster(id);
+				const character = isMasterHere ? null : (owns.get(id) ?? null);
+				const person = players.get(id)?.userName ?? handles.get(id) ?? null;
+				return {
+					userId: id,
+					name: isMasterHere ? "Mestre" : (person ?? character ?? "Jogador"),
+					detail: isMasterHere ? person : person ? character : null,
+					isGM: isMasterHere,
+					online: players.has(id),
+				};
+			})
+			.sort(
+				(a, b) =>
+					Number(b.isGM) - Number(a.isGM) || a.name.localeCompare(b.name),
+			);
+		return { names, avatars, players, isMaster, table };
+	}, [characters, tokens, onlineUsers, members, userId]);
 	const pending = usePendingDamage();
 	const [filter, setFilter] = useState<{
 		sceneId: string;
@@ -870,6 +936,12 @@ function FeedBody({ isGM, userId }: { isGM: boolean; userId: string | null }) {
 	const rows = useMemo(
 		() =>
 			entries
+				.filter(
+					(entry) =>
+						!entry.recipientIds ||
+						entry.authorId === userId ||
+						entry.recipientIds.some((id) => id === userId),
+				)
 				.filter((entry) =>
 					filteredIds
 						? filteredIds.has(entry.id)
@@ -880,19 +952,15 @@ function FeedBody({ isGM, userId }: { isGM: boolean; userId: string | null }) {
 					(a, b) =>
 						a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
 				),
-		[entries, sceneId, filteredIds],
+		[entries, sceneId, filteredIds, userId],
 	);
 
-	// Os dados da rolagem chegam depois da linha e aumentam o cartão: rola de
-	// novo quando eles chegam, para o último cartão não ficar cortado.
-	const lastRowId = pendingOnly ? null : rows.at(-1)?.id;
-	const lastRowKey = lastRowId
-		? `${lastRowId}:${results[lastRowId]?.details.rolls.length ?? -1}`
-		: null;
-	useEffect(() => {
-		if (!lastRowKey) return;
-		bottomRef.current?.scrollIntoView?.({ block: "nearest" });
-	}, [lastRowKey]);
+	const scope = `${sceneId}:${sessionId}:${pendingOnly}`;
+	const { attach, onScroll, toEnd, unseen } = useFeedScroll(
+		scope,
+		rows,
+		userId,
+	);
 
 	if (!campaignId || !sceneId) return null;
 
@@ -941,16 +1009,22 @@ function FeedBody({ isGM, userId }: { isGM: boolean; userId: string | null }) {
 		);
 	}
 
+	const nameOf = (id: string) =>
+		id === userId
+			? "você"
+			: (people.table.find((person) => person.userId === id)?.name ??
+				"alguém que saiu da mesa");
+	const isMasterEntry = (entry: TableFeedEntry) =>
+		entry.authorId === userId ? isGM : people.isMaster(entry.authorId);
 	const authorOf = (entry: TableFeedEntry): FeedAuthor => {
 		const mine = Boolean(userId && entry.authorId === userId);
 		const player = people.players.get(entry.authorId);
-		const playerIsGM = mine ? isGM : Boolean(player?.isGM);
+		const master = isMasterEntry(entry);
 		const characterName = entry.characterId
 			? people.names.get(entry.characterId)
 			: undefined;
-		const name =
-			characterName ??
-			(mine ? "Você" : playerIsGM ? "Mestre" : (player?.userName ?? "Jogador"));
+		const known = people.table.find((p) => p.userId === entry.authorId);
+		const name = characterName ?? (mine ? "Você" : (known?.name ?? "Jogador"));
 		return {
 			name,
 			initialsOf: characterName ?? player?.userName ?? name,
@@ -959,9 +1033,22 @@ function FeedBody({ isGM, userId }: { isGM: boolean; userId: string | null }) {
 				player?.avatarUrl ||
 				null,
 			color: player?.color,
-			isGM: playerIsGM && Boolean(characterName || mine),
-			mine,
+			isGM: master && Boolean(characterName || mine),
+			player:
+				characterName && !master
+					? mine
+						? "Você"
+						: (player?.userName ?? null)
+					: null,
 		};
+	};
+	const whisperRoute = (entry: TableFeedEntry) => {
+		const from = nameOf(entry.authorId);
+		const character = entry.characterId
+			? people.names.get(entry.characterId)
+			: undefined;
+		const sender = from[0].toUpperCase() + from.slice(1);
+		return `${character ? `${character} (${from})` : sender} para ${joinNames((entry.recipientIds ?? []).map(nameOf))}`;
 	};
 
 	return (
@@ -981,97 +1068,156 @@ function FeedBody({ isGM, userId }: { isGM: boolean; userId: string | null }) {
 					</span>
 				</Button>
 			)}
-			<div
-				role="log"
-				aria-label="Rolagens e mensagens"
-				className="flex min-h-0 flex-1 flex-col overflow-y-auto pr-1"
-			>
-				{!pendingOnly && sessionId && sessionNumber !== null && (
-					<div className="mb-3 flex items-center gap-3 text-muted-foreground">
-						<span aria-hidden className="h-px flex-1 bg-border" />
-						<div className="text-center leading-tight">
-							<p className="text-[11px]">{sessionStartedText(sessionNumber)}</p>
-							{sessionStartedAt && (
-								<p className="text-[11px] tabular-nums">
-									{formatFeedTime(sessionStartedAt)}
-								</p>
-							)}
-						</div>
-						<span aria-hidden className="h-px flex-1 bg-border" />
-					</div>
-				)}
-				{pendingOnly && rows.length === 0 && (
-					<output className="m-auto px-2 py-4 text-sm text-muted-foreground">
-						Nenhum dano pendente nesta cena.
-					</output>
-				)}
-				{!pendingOnly && rows.length === 0 && (
-					<div className="m-auto flex flex-col items-center gap-2 py-8 text-center">
-						<span className="flex size-11 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
-							<Dices className="size-5" aria-hidden="true" />
-						</span>
-						{!sessionId && (
-							<p className="text-sm text-muted-foreground">{FEED_EMPTY_TEXT}</p>
+			<div className="relative flex min-h-0 flex-1 flex-col">
+				<div
+					key={scope}
+					ref={pendingOnly ? undefined : attach}
+					onScroll={pendingOnly ? undefined : onScroll}
+					role="log"
+					aria-label="Rolagens e mensagens"
+					className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain pr-1"
+				>
+					<div className="flex shrink-0 grow flex-col">
+						{!pendingOnly && sessionId && sessionNumber !== null && (
+							<div className="mb-3 flex items-center gap-3 text-muted-foreground">
+								<span aria-hidden className="h-px flex-1 bg-border" />
+								<div className="text-center leading-tight">
+									<p className="text-[11px]">
+										{sessionStartedText(sessionNumber)}
+									</p>
+									{sessionStartedAt && (
+										<p className="text-[11px] tabular-nums">
+											{formatFeedTime(sessionStartedAt)}
+										</p>
+									)}
+								</div>
+								<span aria-hidden className="h-px flex-1 bg-border" />
+							</div>
 						)}
-						<p className="max-w-56 text-xs text-muted-foreground">
-							Role um dado abaixo ou escreva para a mesa. Rolagens da ficha
-							também aparecem aqui.
-						</p>
-					</div>
-				)}
-				{rows.length > 0 && (
-					<ul className="flex flex-col gap-2.5">
-						{rows.map((entry, index) => {
-							const view = feedLineView(entry, results[entry.id], isGM);
-							const time = formatFeedTime(entry.createdAt);
-							if (view.kind === "secret") {
-								return (
-									<li
-										key={entry.id}
-										className="flex min-h-11 items-center gap-2 rounded-2xl border border-dashed border-border px-3 py-2"
-									>
-										<Lock
-											className="size-4 shrink-0 text-muted-foreground"
-											aria-hidden="true"
+						{pendingOnly && rows.length === 0 && (
+							<output className="m-auto px-2 py-4 text-sm text-muted-foreground">
+								Nenhum dano pendente nesta cena.
+							</output>
+						)}
+						{!pendingOnly && rows.length === 0 && !outbox.length && (
+							<div className="m-auto flex flex-col items-center gap-2 py-8 text-center">
+								<span className="flex size-11 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
+									<Dices className="size-5" aria-hidden="true" />
+								</span>
+								{!sessionId && (
+									<p className="text-sm text-muted-foreground">
+										{FEED_EMPTY_TEXT}
+									</p>
+								)}
+								<p className="max-w-56 text-xs text-muted-foreground">
+									Role um dado abaixo ou escreva para a mesa. Rolagens da ficha
+									também aparecem aqui.
+								</p>
+							</div>
+						)}
+						{(rows.length > 0 || outbox.length > 0) && (
+							<ul className="flex flex-col gap-3.5">
+								{rows.map((entry, index) => {
+									const view = feedLineView(entry, results[entry.id], isGM);
+									const time = formatFeedTime(entry.createdAt);
+									if (view.kind === "secret") {
+										return (
+											<li key={entry.id} className="flex items-center gap-2">
+												<Lock
+													className="size-4 shrink-0 text-muted-foreground"
+													aria-hidden="true"
+												/>
+												<span className="text-sm text-muted-foreground">
+													{SECRET_ROLL_TEXT}
+												</span>
+												<span className="ml-auto text-[11px] text-muted-foreground tabular-nums">
+													{time}
+												</span>
+											</li>
+										);
+									}
+									const continued = continuesPrevious(rows[index - 1], entry);
+									if (view.kind === "whisper") {
+										return (
+											<WhisperLine
+												key={entry.id}
+												route={whisperRoute(entry)}
+												time={time}
+												message={view.message}
+												continued={continued}
+											/>
+										);
+									}
+									if (view.kind === "chat") {
+										if (isNarration(entry, isMasterEntry(entry)))
+											return (
+												<NarrationLine
+													key={entry.id}
+													time={time}
+													message={view.message}
+													continued={continued}
+												/>
+											);
+										return (
+											<ChatLine
+												key={entry.id}
+												author={authorOf(entry)}
+												time={time}
+												message={view.message}
+												continued={continued}
+											/>
+										);
+									}
+									return (
+										<RollCard
+											key={entry.id}
+											author={authorOf(entry)}
+											time={time}
+											label={entry.label ?? results[entry.id]?.label ?? null}
+											view={view}
+											result={results[entry.id]}
+											sceneId={entry.sceneId}
 										/>
-										<span className="text-sm text-muted-foreground">
-											{SECRET_ROLL_TEXT}
-										</span>
-										<span className="ml-auto text-[11px] text-muted-foreground tabular-nums">
-											{time}
-										</span>
-									</li>
-								);
-							}
-							if (view.kind === "chat") {
-								return (
-									<ChatLine
-										key={entry.id}
-										author={authorOf(entry)}
-										time={time}
-										message={view.message}
-										continued={continuesPrevious(rows[index - 1], entry)}
-									/>
-								);
-							}
-							return (
-								<RollCard
-									key={entry.id}
-									author={authorOf(entry)}
-									time={time}
-									label={entry.label}
-									view={view}
-									result={results[entry.id]}
-									sceneId={entry.sceneId}
-								/>
-							);
-						})}
-					</ul>
+									);
+								})}
+								{!pendingOnly &&
+									outbox.map((item) => (
+										<OutboxLine
+											key={item.clientKey}
+											item={item}
+											recipients={
+												item.content.kind === "whisper"
+													? joinNames(item.content.recipientIds.map(nameOf))
+													: ""
+											}
+										/>
+									))}
+							</ul>
+						)}
+					</div>
+				</div>
+				{unseen > 0 && (
+					<Button
+						type="button"
+						size="touch"
+						className="absolute bottom-1 left-1/2 -translate-x-1/2 gap-1.5 rounded-full px-4 tabular-nums shadow-lg"
+						onClick={toEnd}
+					>
+						{unseen === 1 ? "1 nova" : `${unseen} novas`}
+						<ArrowDown className="size-4" aria-hidden="true" />
+					</Button>
 				)}
-				<div ref={bottomRef} />
 			</div>
 			<div className={pendingOnly ? "hidden" : "contents"}>
-				<FeedComposer isGM={isGM} campaignId={campaignId} sceneId={sceneId} />
+				<FeedComposer
+					isGM={isGM}
+					campaignId={campaignId}
+					sceneId={sceneId}
+					userId={userId}
+					people={people.table}
+					outbox={outbox}
+					onSend={toEnd}
+				/>
 			</div>
 		</div>
 	);
@@ -1088,15 +1234,17 @@ export function VTTFeedPanel({
 	const isGM = useVTTStore((state) => state.isGM);
 	const isMobile = useIsMobile();
 	const { user } = useAuth();
+	const userId = user?.id ?? null;
 	const sessionNumber = useRollStore((state) => state.sessionNumber);
 	const status = useRollStore((state) => state.status);
 
 	const sawRole = useRef(false);
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: outra conta no mesmo navegador recarrega o feed e não herda os sussurros da anterior
 	useEffect(() => {
 		if (!campaignId) return;
 		return subscribeFeed(campaignId);
-	}, [campaignId]);
+	}, [campaignId, userId]);
 
 	// A primeira leitura pode acontecer antes da mesa saber quem é o mestre.
 	// Quando o papel chega, busca de novo: a policy entrega o valor só ao mestre.
@@ -1135,7 +1283,7 @@ export function VTTFeedPanel({
 		</div>
 	);
 
-	const body = <FeedBody isGM={isGM} userId={user?.id ?? null} />;
+	const body = <FeedBody isGM={isGM} userId={userId} />;
 
 	if (isMobile) {
 		return (
