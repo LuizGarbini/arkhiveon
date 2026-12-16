@@ -90,10 +90,7 @@ import { getSupabase } from "@/lib/supabase";
 import { useTeamRevision } from "@/lib/team-revision";
 import { arrivingSheet, takeArrivingSheet } from "@/lib/vtt/arriving-sheet";
 import { playPingAudio } from "@/lib/vtt/audio";
-import {
-	CAMERA_PULL_MS,
-	resolveCameraPull,
-} from "@/lib/vtt/camera-pull";
+import { CAMERA_PULL_MS, resolveCameraPull } from "@/lib/vtt/camera-pull";
 import { canViewCampaign3D } from "@/lib/vtt/campaign-3d";
 import {
 	characterSheetOwnsHp,
