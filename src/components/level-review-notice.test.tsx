@@ -26,7 +26,7 @@ it("'Editar o nível' abre a ficha já no campo do nível", async () => {
 					system: "dnd5e",
 					level: 1,
 					xp: 300,
-				} as Character
+				} as Partial<Character> as Character
 			}
 		/>,
 	);
