@@ -11,6 +11,10 @@
 -- 5. Dados de cobrança de user_plans deixam de ser legíveis pelo cliente. Plano
 --    e uso continuam, porque o convidado precisa do plano do mestre.
 --
+-- 6. Uma campanha aparece uma vez em "minhas campanhas", com o papel da equipe.
+--    O convite aceito repetia a linha e podia mostrar um papel antigo.
+-- 7. Co-mestres veem convites pendentes, não os já usados: eles guardam e-mails.
+--
 -- Idempotente. Teste: supabase/tests/20261217010000_invite_entry_and_team_privacy.test.sql
 
 begin;
@@ -248,6 +252,64 @@ where i.status = 'pending'
 		join auth.users u on u.id = m.user_id
 		where m.campaign_id = i.campaign_id
 			and lower(btrim(u.email)) = lower(btrim(i.email))
+	);
+
+-- Entrar pelo link agora deixa um convite aceito. Ele só vale como acesso quando a
+-- pessoa não está na equipe: o papel da equipe manda, mesmo depois de trocado.
+create or replace function public.get_user_accessible_campaigns()
+returns table (
+	id uuid,
+	name text,
+	description text,
+	owner_id uuid,
+	world_id uuid,
+	system text,
+	member_limit integer,
+	my_role text,
+	created_at timestamptz,
+	updated_at timestamptz
+)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+	with access as (
+		select c.id as campaign_id, 'owner'::text as role, 1 as priority
+		from public.campaigns c
+		where c.owner_id = (select auth.uid())
+		union all
+		select m.campaign_id, m.role, 2
+		from public.memberships m
+		where m.user_id = (select auth.uid())
+		union all
+		select i.campaign_id, i.role, 3
+		from public.invites i
+		where i.status = 'accepted'
+			and lower(btrim(i.email)) = lower(btrim((select auth.jwt()) ->> 'email'))
+	), one as (
+		select distinct on (access.campaign_id) access.campaign_id, access.role
+		from access
+		order by access.campaign_id, access.priority
+	)
+	select
+		c.id, c.name, c.description, c.owner_id, c.world_id, c.system, c.member_limit,
+		one.role, c.created_at, c.updated_at
+	from one
+	join public.campaigns c on c.id = one.campaign_id
+	order by c.created_at;
+$$;
+revoke all on function public.get_user_accessible_campaigns() from public, anon;
+grant execute on function public.get_user_accessible_campaigns() to authenticated, service_role;
+
+drop policy if exists "Campaign members or invitee can view invites" on public.invites;
+create policy "Campaign members or invitee can view invites"
+	on public.invites
+	for select
+	using (
+		public.user_campaign_role(campaign_id) = 'owner'
+		or (status = 'pending' and public.user_campaign_role(campaign_id) = 'editor')
+		or lower(email) = lower((select auth.jwt()) ->> 'email')
 	);
 
 -- Incluir uma coluna no retorno exige recriar a função.

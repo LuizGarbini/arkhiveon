@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(31);
+select plan(35);
 
 insert into auth.users (id, email, raw_user_meta_data) values
 	('75000000-0000-0000-0000-000000000001', 'mestra@exemplo.test', '{"name":"Mestra Ana"}'),
@@ -119,6 +119,29 @@ select pg_temp.entrar_como(5, 'estranho@exemplo.test');
 select is_empty(
 	$$ select * from public.get_campaign_members('75200000-0000-0000-0000-000000000001') $$,
 	'quem está fora não vê ninguém'
+);
+
+-- Papel e convites usados --------------------------------------------------
+select pg_temp.entrar_como(3, 'Bento@exemplo.test');
+select is(
+	(select count(*)::int from public.invites where status = 'accepted'
+		and lower(email) <> 'bento@exemplo.test'),
+	0, 'o co-mestre não lê o e-mail de quem já usou o convite'
+);
+select is(
+	(select count(*)::int from public.invites where status = 'pending'),
+	1, 'mas vê quem ainda não entrou'
+);
+select pg_temp.entrar_como(1, 'mestra@exemplo.test');
+select lives_ok(
+	$$ update public.memberships set role = 'viewer' where campaign_id = '75200000-0000-0000-0000-000000000001'
+		and user_id = '75000000-0000-0000-0000-000000000003' $$,
+	'a mestra tira o papel de co-mestre'
+);
+select pg_temp.entrar_como(3, 'Bento@exemplo.test');
+select results_eq(
+	$$ select my_role from public.get_user_accessible_campaigns() $$, $$ values ('viewer') $$,
+	'a campanha aparece uma vez, com o papel atual e não o do convite'
 );
 
 -- Assinatura ---------------------------------------------------------------
