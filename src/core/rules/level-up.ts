@@ -1,5 +1,8 @@
 import type { Character } from "@/lib/store/types";
-import { calculateProficiencyBonus } from "./modifier-engine";
+import {
+	calculateAbilityModifier,
+	calculateProficiencyBonus,
+} from "./modifier-engine";
 import { hasSpellSlots, spellSlotsOf } from "./spell-slots";
 
 /** XP total para cada nível no D&D 5e (livro do jogador). */
@@ -42,11 +45,31 @@ export function levelReviewItems(
 	review: { from: number; to: number },
 ): { label: string; now: string }[] {
 	const dnd = usesDndXp(character.system);
-	const items = [{ label: "PV máximo", now: `está em ${character.healthMax}` }];
+	// Com duas classes ("2d8+1d6") a ficha não diz qual delas subiu.
+	const die = dnd
+		? Number(/^\d*d(\d+)$/i.exec(character.hitDice?.trim() ?? "")?.[1])
+		: 0;
+	const gained = review.to - review.from;
+	const constitution = calculateAbilityModifier(character.constitution || 10);
+	const average = gained * Math.max(1, die / 2 + 1 + constitution);
+	const items = [
+		{
+			label: "PV máximo",
+			now: `está em ${character.healthMax}${
+				die && gained > 0
+					? `; ${gained === 1 ? "este nível soma" : `estes ${gained} níveis somam`} ${average} pela média do d${die}, já com Constituição`
+					: ""
+			}`,
+		},
+	];
 	if (character.hitDice?.trim())
 		items.push({
 			label: "Dados de vida",
-			now: `estão em ${character.hitDice}`,
+			now: `estão em ${character.hitDice}${
+				die && character.hitDice.trim().toLowerCase() !== `${review.to}d${die}`
+					? `; no nível ${review.to} são ${review.to}d${die}`
+					: ""
+			}`,
 		});
 	const slots = spellSlotsOf(character);
 	if (hasSpellSlots(slots)) {
