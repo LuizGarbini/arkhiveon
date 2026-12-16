@@ -182,3 +182,19 @@
 		transition: none;
 	}
 }
+
+/* O aviso de conexão desce para não cobrir de quem é a vez (planta e 3D). */
+.vtt-surface:has(section[aria-label$="na planta"])
+[data-slot="vtt-connection-notice"] {
+	top: calc(11.75rem + env(safe-area-inset-top));
+}
+.vtt-surface:has([data-slot="vtt-initiative"])
+	[data-slot="vtt-connection-notice"] {
+	top: calc(13.25rem + env(safe-area-inset-top));
+}
+@media (max-width: 1023px) {
+	.vtt-surface:has([data-slot="vtt-initiative"])
+		[data-slot="vtt-connection-notice"] {
+		top: calc(16.5rem + env(safe-area-inset-top));
+	}
+}
