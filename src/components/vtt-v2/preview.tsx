@@ -1504,7 +1504,9 @@ export function MapStudio() {
 					)}
 				</GuideSpotlight>
 			) : (
-				!guideSeen && (
+				// Quem já tem um mapa próprio não precisa mais do convite.
+				!guideSeen &&
+				saveState === "idle" && (
 					<GuideInvitation
 						ready={ready}
 						onStart={beginGuide}
@@ -1790,7 +1792,7 @@ export function MapStudio() {
 
 				<section className="studio-stage" aria-label="Área de edição">
 					<div className="studio-stage-top">
-						<div className="studio-stage-context">
+						<div className="studio-stage-context" data-idle={!currentTitle}>
 							{player ? <Eye size={16} /> : <Layers3 size={16} />}
 							<span>{currentTitle || "Mesa de desenho"}</span>
 						</div>
