@@ -111,7 +111,15 @@ export const createSessionSlice: StateCreator<
 			syncError: null,
 		}));
 		void Promise.all([
-			updateRemoteEntity("session", updated, campaignId),
+			updateRemoteEntity(
+				"session",
+				{
+					...updated,
+					// O banco só troca a nota do mestre quando foi ela que mudou.
+					dmNotesChanged: updated.dmNotes !== existing.dmNotes,
+				},
+				campaignId,
+			),
 			createRemoteActivity(log, campaignId),
 		]).catch((error) => {
 			set((state) => ({

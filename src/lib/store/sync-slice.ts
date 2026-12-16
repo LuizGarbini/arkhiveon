@@ -6,6 +6,7 @@ import {
 	loadRemoteActivity,
 	loadRemoteState,
 } from "../remote-store";
+import { loadSessionDmNotes } from "../session-dm-notes";
 import { getSupabase } from "../supabase";
 import type { UserPlan } from "../user-plan";
 import { characterDefaults } from "./character-slice";
@@ -799,6 +800,29 @@ export const createSyncSlice: StateCreator<RPGState, [], [], SyncSlice> = (
 
 					if (isCountTable && belongsToOwnerCampaigns) {
 						applyGlobalRecordsCountChange(set, eventType);
+					}
+
+					if (
+						table === "sessions" &&
+						eventType !== "DELETE" &&
+						(activeCamp?.myRole === "owner" || activeCamp?.myRole === "editor")
+					) {
+						// A linha ao vivo vem sem a nota do mestre, que não é transmitida.
+						const id = newRow.id as string;
+						void loadSessionDmNotes([id]).then(
+							(notes) => {
+								if (!notes) return;
+								set((state) => ({
+									sessions: state.sessions.map((session) =>
+										session.id === id
+											? { ...session, dmNotes: notes.get(id) ?? "" }
+											: session,
+									),
+								}));
+							},
+							// Sem resposta, a tela mantém a nota que já tinha.
+							() => {},
+						);
 					}
 
 					set((state) => {

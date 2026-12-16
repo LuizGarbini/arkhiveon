@@ -330,7 +330,7 @@ function SessionFormDialog({
 							{tab === "dm" && (
 								<FormSection
 									title="Notas Privadas do Mestre"
-									description="Visíveis apenas para você — planos futuros, segredos."
+									description="Só mestre e co-mestres leem. Os jogadores não recebem este texto."
 								>
 									<Field label="Notas do Mestre">
 										<Textarea

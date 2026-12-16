@@ -13,6 +13,7 @@ import {
 	fetchCampaignWorldId,
 	loadWorldbuildingState,
 } from "./remote-worldbuilding";
+import { attachSessionDmNotes } from "./session-dm-notes";
 import { getSupabase, SUPABASE_TABLES } from "./supabase";
 
 export type RemoteEntityKind =
@@ -634,7 +635,9 @@ export async function loadRemoteState(
 		worldbuilding,
 	] = await Promise.all([
 		selectEntities(SUPABASE_TABLES.characters, campaignId),
-		selectEntities(SUPABASE_TABLES.sessions, campaignId),
+		selectEntities(SUPABASE_TABLES.sessions, campaignId).then(
+			attachSessionDmNotes,
+		),
 		selectEntities(SUPABASE_TABLES.customTemplates, campaignId),
 		loadRemoteImageAssets(campaignId, worldId),
 		activityQuery,
