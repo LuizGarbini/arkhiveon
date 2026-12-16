@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useAuth } from "@/lib/auth";
+import { useRPGStore } from "@/lib/store";
 import {
 	type BattleSnapshot,
 	battleEvents,
@@ -14,8 +15,11 @@ import {
 	selectOrderedCombatants,
 	useCombatStore,
 } from "@/lib/vtt/combat-store";
-import { fallenKind } from "@/lib/vtt/fallen";
+import { deathState, useDeathRollInAir } from "@/lib/vtt/death-save";
+import { fallenKind, tokenDeathSaves } from "@/lib/vtt/fallen";
+import { openSpellFollow } from "@/lib/vtt/spell-follow";
 import type { ActiveSpell } from "@/lib/vtt/spell-fx/store";
+import { tokenCharacter } from "@/lib/vtt/token-character";
 import type { VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 
@@ -29,6 +33,14 @@ function first(id: string) {
 		if (oldest) told.delete(oldest);
 	}
 	return true;
+}
+
+function ownsToken(token: VTTToken, userId: string | undefined) {
+	if (!userId) return false;
+	if (token.controlledBy.includes(userId)) return true;
+	return (
+		!token.hasIndependentSheet && tokenCharacter(token.id)?.createdBy === userId
+	);
 }
 
 /**
@@ -58,18 +70,28 @@ export function VTTBattleWatch({
 	const status = useCombatStore((state) => state.status);
 	const round = useCombatStore((state) => state.round);
 	const turnId = useCombatStore((state) => state.turnId);
+	const skipDefeated = useCombatStore((state) => state.skipDefeated);
+	const characters = useRPGStore((state) => state.characters);
+	const deathRolling = useDeathRollInAir(null);
 	const previous = useRef<BattleSnapshot | null>(null);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: as marcas contra a morte são lidas da ficha, que muda em `characters`
 	useEffect(() => {
 		if (!sceneId) {
 			previous.current = null;
 			return;
 		}
 		openBattleLog(`${user?.id ?? "visita"}:${sceneId}`);
+		if (staff && user?.id) openSpellFollow(user.id);
 		const visible = tokens.filter(
 			(token) => token.sceneId === sceneId && visibleIds.has(token.id),
 		);
 		const names = new Map(visible.map((token) => [token.id, token.name]));
-		const ready = combatScene === sceneId && status === "ready";
+		const current = combatants.find(({ id }) => id === turnId);
+		const holder = current && tokens.find(({ id }) => id === current.tokenId);
+		// Ao abrir a mesa a ordem chega antes das peças. Sem a peça da vez, ainda
+		// não dá para dizer de quem ela é.
+		const ready =
+			combatScene === sceneId && status === "ready" && !(current && !holder);
 		const view = playerTurnView(
 			{ round, turnId },
 			combatants,
@@ -82,18 +104,33 @@ export function VTTBattleWatch({
 			turn:
 				view.kind === "none"
 					? null
-					: view.kind === "turn"
-						? { key: view.combatantId, name: names.get(view.tokenId) ?? null }
-						: { key: "mestre", name: null },
+					: view.kind === "turn" && holder
+						? {
+								key: view.combatantId,
+								name: names.get(view.tokenId) ?? null,
+								mine: !staff && ownsToken(holder, user?.id),
+								passing:
+									skipDefeated && fallenKind(holder, stamp) === "defeated",
+							}
+						: // A peça que só apareceu agora não passou a vez a ninguém.
+							{ key: turnId ?? "mestre", name: null },
 			tokens: new Map(
-				visible.map((token) => [
-					token.id,
-					{
-						name: token.name,
-						vitals: getTokenVitals(token, stamp),
-						fallen: fallenKind(token, stamp),
-					},
-				]),
+				visible.map((token) => {
+					const fallen = fallenKind(token, stamp);
+					// Com o dado no ar, o estado novo ainda não é notícia.
+					const before = previous.current?.tokens.get(token.id);
+					const saves =
+						fallen === "down" ? tokenDeathSaves(token.id) : undefined;
+					return [
+						token.id,
+						{
+							name: token.name,
+							vitals: getTokenVitals(token, stamp),
+							fallen,
+							death: deathRolling ? before?.death : saves && deathState(saves),
+						},
+					];
+				}),
 			),
 		};
 		if (cast?.sceneId === sceneId && first(`cast:${cast.id}`)) {
@@ -132,6 +169,9 @@ export function VTTBattleWatch({
 		status,
 		round,
 		turnId,
+		skipDefeated,
+		characters,
+		deathRolling,
 	]);
 	return null;
 }

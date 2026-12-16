@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { DeathState } from "./death-save";
 import type { FallenKind } from "./fallen";
 import type { SaveVerdict } from "./token-outcomes";
 import {
@@ -17,14 +18,24 @@ export type BattleWatchToken = {
 	name: string;
 	vitals?: TokenVitals;
 	fallen?: FallenKind;
+	/** Só de quem está caído e tem a ficha à vista deste aparelho. */
+	death?: DeathState;
+};
+export type BattleTurn = {
+	key: string;
+	name: string | null;
+	/** Personagem de quem está olhando. */
+	mine?: boolean;
+	/** Derrotado que a mesa vai pular: não é notícia. */
+	passing?: boolean;
 };
 export type BattleSnapshot = {
 	sceneId: string;
 	staff: boolean;
 	/** undefined: o combate ainda não foi lido. null: não há combate. */
 	round: number | null | undefined;
-	/** Vez atual. `name` nulo: quem joga não está à vista. */
-	turn: { key: string; name: string | null } | null;
+	/** Vez atual. Quem joga fora da vista vem com o nome nulo. */
+	turn: BattleTurn | null;
 	tokens: ReadonlyMap<string, BattleWatchToken>;
 };
 
@@ -48,7 +59,15 @@ export type BattleLine = {
 };
 export type BattleMoment = {
 	id: string;
-	tone: "start" | "round" | "end" | "fall" | "defeat" | "back";
+	tone:
+		| "start"
+		| "round"
+		| "end"
+		| "fall"
+		| "defeat"
+		| "back"
+		| "stable"
+		| "dead";
 	title: string;
 	detail?: string;
 	/** Queda e derrota juntam num aviso só quem caiu no mesmo golpe. */
@@ -56,12 +75,18 @@ export type BattleMoment = {
 };
 
 export type BattleEvent =
-	| { kind: "start"; turn: string | null }
-	| { kind: "turn"; round: number; newRound: boolean; turn: string | null }
+	| { kind: "start"; turn: BattleTurn | null }
+	| {
+			kind: "turn";
+			round: number;
+			newRound: boolean;
+			turn: BattleTurn | null;
+	  }
 	| { kind: "end" }
 	| { kind: "vitals"; id: string; name: string; delta: number }
 	| { kind: "fall"; id: string; name: string; fallen: FallenKind }
-	| { kind: "back"; id: string; name: string };
+	| { kind: "back"; id: string; name: string }
+	| { kind: "death"; id: string; name: string; state: "stable" | "dead" };
 
 /** O que mudou entre dois instantes da mesma vista. Estado inicial não é notícia. */
 export function battleEvents(
@@ -85,24 +110,31 @@ export function battleEvents(
 			events.push({ kind: "fall", id, name, fallen: token.fallen });
 		else if (last.fallen && !token.fallen)
 			events.push({ kind: "back", id, name });
+		else if (
+			last.death === "dying" &&
+			(token.death === "stable" || token.death === "dead")
+		)
+			events.push({ kind: "death", id, name, state: token.death });
 	}
 	if (before.round === undefined || now.round === undefined) return events;
 	if (before.round === null) {
-		if (now.round !== null)
-			events.push({ kind: "start", turn: now.turn?.name ?? null });
+		if (now.round !== null) events.push({ kind: "start", turn: now.turn });
 	} else if (now.round === null) events.push({ kind: "end" });
 	else if (before.round !== now.round || before.turn?.key !== now.turn?.key)
 		events.push({
 			kind: "turn",
 			round: now.round,
 			newRound: now.round > before.round,
-			turn: now.turn?.name ?? null,
+			turn: now.turn,
 		});
 	return events;
 }
 
 export const turnText = (name: string | null) =>
 	name ? `Vez de ${name}` : "Vez do mestre";
+
+const ownTurnText = (turn: BattleTurn | null) =>
+	turn?.mine ? "Sua vez" : turnText(turn?.name ?? null);
 
 const verdictText: Record<SaveVerdict, string> = {
 	passed: "passou",
@@ -273,27 +305,58 @@ function showMoment(moment: Omit<BattleMoment, "id">) {
 	);
 }
 
+/** A vez andou com o aviso da rodada ainda na tela: ele acompanha. */
+function followTurn(detail: string) {
+	useBattleLog.setState((state) =>
+		state.moments.some(({ tone }) => tone === "round" || tone === "start")
+			? {
+					moments: state.moments.map((moment) =>
+						moment.tone === "round" || moment.tone === "start"
+							? { ...moment, detail }
+							: moment,
+					),
+				}
+			: state,
+	);
+}
+
 export function recordBattle(events: readonly BattleEvent[], now = Date.now()) {
 	for (const event of events) {
 		const id = crypto.randomUUID();
 		switch (event.kind) {
 			case "start": {
-				const detail = turnText(event.turn);
-				addLine(id, "combat", `O combate começou. ${detail}.`, now);
-				showMoment({ tone: "start", title: "O combate começou", detail });
+				addLine(
+					id,
+					"combat",
+					`O combate começou. ${turnText(event.turn?.name ?? null)}.`,
+					now,
+				);
+				showMoment({
+					tone: "start",
+					title: "O combate começou",
+					detail: ownTurnText(event.turn),
+				});
 				break;
 			}
 			case "turn": {
-				const detail = turnText(event.turn);
+				const passing = event.turn?.passing;
+				const line = turnText(event.turn?.name ?? null);
+				const detail = passing ? undefined : ownTurnText(event.turn);
 				dropPassingTurn(now);
-				addLine(
-					event.newRound ? id : `${TURN}${id}`,
-					"combat",
-					event.newRound ? `Rodada ${event.round}. ${detail}.` : `${detail}.`,
-					now,
-				);
-				if (event.newRound)
+				if (event.newRound) {
+					addLine(
+						id,
+						"combat",
+						passing
+							? `Rodada ${event.round}.`
+							: `Rodada ${event.round}. ${line}.`,
+						now,
+					);
 					showMoment({ tone: "round", title: `Rodada ${event.round}`, detail });
+				} else if (detail) {
+					addLine(`${TURN}${id}`, "combat", `${line}.`, now);
+					followTurn(detail);
+				}
 				break;
 			}
 			case "end":
@@ -321,6 +384,27 @@ export function recordBattle(events: readonly BattleEvent[], now = Date.now()) {
 			case "back":
 				addLine(id, "heal", `${event.name} voltou à luta.`, now);
 				showMoment({ tone: "back", title: `${event.name} voltou à luta` });
+				break;
+			case "death": {
+				const stable = event.state === "stable";
+				addLine(
+					id,
+					stable ? "heal" : "fall",
+					stable
+						? `${event.name} está estável, com 0 PV.`
+						: `${event.name} falhou três vezes contra a morte.`,
+					now,
+				);
+				showMoment({
+					tone: event.state,
+					title: stable
+						? `${event.name} está estável`
+						: `${event.name}: três falhas`,
+					detail: stable
+						? "Três sucessos contra a morte"
+						: "O mestre decide o que acontece",
+				});
+			}
 		}
 	}
 }

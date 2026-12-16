@@ -1,6 +1,8 @@
 import { useRPGStore } from "@/lib/store";
 import { getTokenVitals, selectLinkedSheetHpStamp } from "./character-hp";
 import type { Combatant } from "./combat";
+import { type DeathSaves, deathState, usesDeathSaves } from "./death-save";
+import { tokenCharacter } from "./token-character";
 import type { VTTToken } from "./types";
 import { useVTTStore } from "./vtt-store";
 
@@ -10,10 +12,24 @@ import { useVTTStore } from "./vtt-store";
  */
 export type FallenKind = "down" | "defeated";
 
-export const FALLEN_LABEL: Record<FallenKind, string> = {
-	down: "Caído",
-	defeated: "Derrotado",
-};
+/** Com as marcas à vista, a mesa lê em que ponto a pessoa está. */
+export function fallenLabel(kind: FallenKind, saves?: DeathSaves): string {
+	if (kind === "defeated") return "Derrotado";
+	const state = deathState(saves);
+	return state === "dead"
+		? "Três falhas"
+		: state === "stable"
+			? "Estável"
+			: "Caído";
+}
+
+/** Marcas contra a morte, se este aparelho lê a ficha e o sistema as usa. */
+export function tokenDeathSaves(tokenId: string): DeathSaves | undefined {
+	const character = tokenCharacter(tokenId);
+	return character && usesDeathSaves(character.system)
+		? character.deathSaves
+		: undefined;
+}
 
 /**
  * Personagem de jogador: a ficha oficial da campanha ou uma peça entregue a

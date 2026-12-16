@@ -19,6 +19,16 @@ const looks: Record<
 		frame: "border-border/70",
 		ink: "text-muted-foreground",
 	},
+	stable: {
+		icon: HeartPulse,
+		frame: "border-emerald-400/50",
+		ink: "text-emerald-400",
+	},
+	dead: {
+		icon: HeartCrack,
+		frame: "border-destructive/60",
+		ink: "text-destructive",
+	},
 	back: {
 		icon: HeartPulse,
 		frame: "border-emerald-400/50",
