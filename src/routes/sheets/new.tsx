@@ -1,16 +1,20 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight, Check } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import {
 	buildCharacterFormDefaults,
 	CHARACTER_NAME_REQUIRED_MESSAGE,
 	type CharacterFormValues,
-	resolveSheetHealth,
-	sanitizeCharacterFormValues,
 } from "@/components/character-sheet/fields";
 import {
+	buildNewCharacter,
+	PlayerCannotCreateSheet,
+	type SheetDraftStatus,
+	useSheetDraftAutosave,
 	WIZARD_STEPS,
+	WizardCreated,
+	WizardDraftPrompt,
 	WizardProgressHeader,
 	type WizardStep,
 	WizardStepDetails,
@@ -21,7 +25,16 @@ import {
 } from "@/components/character-sheet/wizard";
 import type { SystemPickerSelection } from "@/components/system-picker";
 import { Button } from "@/components/ui/button";
+import { useAuth } from "@/lib/auth";
 import { shouldShowEmptyCampaignOnboarding } from "@/lib/campaign-bootstrap";
+import {
+	clearSheetDraft,
+	dropOtherAccountsSheetDrafts,
+	readSheetDraft,
+	type SheetDraft,
+	type SheetDraftOwner,
+	sheetDraftSignature,
+} from "@/lib/sheet-draft";
 import {
 	cloneSheetLayout,
 	createCustomSheetModule,
@@ -29,8 +42,9 @@ import {
 	isLayoutTemplate,
 	normalizeModuleOrders,
 } from "@/lib/sheet-modules";
-import type { RpgSystem, SheetModuleConfig } from "@/lib/store";
-import { useRPGStore } from "@/lib/store";
+import type { CustomTemplate, RpgSystem, SheetModuleConfig } from "@/lib/store";
+import { useActiveCampaignRole, useRPGStore } from "@/lib/store";
+import type { CreateCharacterResult } from "@/lib/store/character-slice";
 import { SYSTEM_CONFIG } from "@/lib/systems";
 
 export const Route = createFileRoute("/sheets/new")({
@@ -48,46 +62,163 @@ function scrollToTop() {
 	}, 50);
 }
 
+const EMPTY_TEMPLATES: CustomTemplate[] = [];
+
+/** Toque duplo em "Avançar" cai no botão de criar, que surge no mesmo lugar. */
+const REVIEW_GUARD_MS = 600;
+
 function NewSheetPage() {
 	const navigate = useNavigate();
-	const addCharacter = useRPGStore((state) => state.addCharacter);
-	const customTemplates = useRPGStore((state) => state.customTemplates || []);
-	const campaigns = useRPGStore((state) => state.campaigns);
+	const { session } = useAuth();
+	const userId = session?.user.id ?? "";
+	const role = useActiveCampaignRole();
+	const campaignCount = useRPGStore((state) => state.campaigns.length);
 	const activeCampaignId = useRPGStore((state) => state.activeCampaignId);
 	const campaignLoadStatus = useRPGStore((state) => state.campaignLoadStatus);
-	const activeCampaign = campaigns.find((c) => c.id === activeCampaignId);
-
-	const [activeStep, setActiveStep] = useState<WizardStep>("system");
-	const [stepError, setStepError] = useState<string | null>(null);
-	const [selectedLayoutTemplateId, setSelectedLayoutTemplateId] = useState<
-		string | undefined
-	>();
 
 	useEffect(() => {
 		if (
 			shouldShowEmptyCampaignOnboarding({
 				campaignLoadStatus,
-				campaignCount: campaigns.length,
+				campaignCount,
 			})
 		) {
 			void navigate({ to: "/dashboard" });
 		}
-	}, [campaignLoadStatus, campaigns.length, navigate]);
+	}, [campaignLoadStatus, campaignCount, navigate]);
 
-	const [modules, setModules] = useState<SheetModuleConfig[]>(
-		() => createDefaultSheetLayout(activeCampaign?.system || "dnd5e").modules,
+	return (
+		<div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+			<div className="flex items-center justify-between">
+				<Link
+					to="/characters"
+					className="inline-flex min-h-[44px] items-center gap-1.5 text-xs font-semibold text-muted-foreground transition-colors hover:text-primary"
+				>
+					<ArrowLeft className="h-4 w-4" />
+					Voltar para Personagens
+				</Link>
+			</div>
+			{role === "viewer" ? (
+				<PlayerCannotCreateSheet />
+			) : (
+				// Trocar de conta ou de campanha recomeça com o rascunho certo.
+				<NewSheetFlow
+					key={`${userId}:${activeCampaignId ?? ""}`}
+					owner={{ userId, campaignId: activeCampaignId ?? "" }}
+				/>
+			)}
+		</div>
+	);
+}
+
+/** Rascunho guardado → assistente → ficha confirmada. */
+function NewSheetFlow({ owner }: { owner: SheetDraftOwner }) {
+	const role = useActiveCampaignRole();
+	const [stored, setStored] = useState<SheetDraft | null>(() => {
+		dropOtherAccountsSheetDrafts(owner.userId);
+		return readSheetDraft(owner);
+	});
+	const [resumed, setResumed] = useState<SheetDraft | null>(null);
+	const [result, setResult] = useState<CreateCharacterResult | null>(null);
+	const storedId = stored?.characterId;
+	const alreadyCreated = useRPGStore((state) =>
+		state.characters.some((character) => character.id === storedId),
 	);
 
-	const form = useForm<CharacterFormValues>({
-		defaultValues: buildCharacterFormDefaults(
-			{
-				system: activeCampaign?.system || "dnd5e",
-				sheetLayout: createDefaultSheetLayout(
-					activeCampaign?.system || "dnd5e",
-				),
-			},
+	if (result) {
+		return (
+			<WizardCreated
+				character={result.character}
+				outcome={result.outcome}
+				campaignId={owner.campaignId}
+				role={role}
+			/>
+		);
+	}
+
+	if (stored) {
+		return (
+			<WizardDraftPrompt
+				draft={stored}
+				alreadyCreated={alreadyCreated}
+				onResume={() => {
+					setResumed(stored);
+					setStored(null);
+				}}
+				onDiscard={() => {
+					clearSheetDraft(owner, stored.characterId);
+					setStored(null);
+				}}
+			/>
+		);
+	}
+
+	return (
+		<SheetWizard
+			owner={owner}
+			draft={resumed}
+			onCreated={(created) => {
+				setResult(created);
+				scrollToTop();
+			}}
+		/>
+	);
+}
+
+function SheetWizard({
+	owner,
+	draft,
+	onCreated,
+}: {
+	owner: SheetDraftOwner;
+	draft: SheetDraft | null;
+	onCreated: (result: CreateCharacterResult) => void;
+}) {
+	const navigate = useNavigate();
+	const createCharacter = useRPGStore((state) => state.createCharacter);
+	const customTemplates = useRPGStore(
+		(state) => state.customTemplates ?? EMPTY_TEMPLATES,
+	);
+	const campaignSystem = useRPGStore(
+		(state) =>
+			state.campaigns.find((c) => c.id === state.activeCampaignId)?.system,
+	);
+
+	const [initial] = useState(() => {
+		const startSystem = campaignSystem || "dnd5e";
+		const layout = createDefaultSheetLayout(startSystem);
+		const values = buildCharacterFormDefaults(
+			{ system: startSystem, sheetLayout: layout },
 			{ forCreation: true },
-		),
+		);
+		return {
+			// Um id por rascunho: reenviar a mesma ficha nunca cria outra.
+			characterId: draft?.characterId ?? crypto.randomUUID(),
+			step: WIZARD_STEPS.find((s) => s.id === draft?.step)?.id ?? "system",
+			modules: draft?.modules ?? layout.modules,
+			values: draft ? { ...values, ...draft.values } : values,
+			pristine: sheetDraftSignature({ values, modules: layout.modules }),
+		};
+	});
+
+	const [activeStep, setActiveStep] = useState<WizardStep>(initial.step);
+	const [stepError, setStepError] = useState<string | null>(null);
+	const [saveError, setSaveError] = useState<string | null>(null);
+	const reviewOpenedAt = useRef(0);
+	const [selectedLayoutTemplateId, setSelectedLayoutTemplateId] = useState<
+		string | undefined
+	>(draft?.layoutTemplateId);
+	const [modules, setModules] = useState<SheetModuleConfig[]>(initial.modules);
+
+	const form = useForm<CharacterFormValues>({ defaultValues: initial.values });
+	const autosave = useSheetDraftAutosave({
+		owner,
+		form,
+		pristine: initial.pristine,
+		characterId: initial.characterId,
+		step: activeStep,
+		modules,
+		layoutTemplateId: selectedLayoutTemplateId,
 	});
 
 	const {
@@ -100,14 +231,9 @@ function NewSheetPage() {
 	} = form;
 
 	const system = (useWatch({ control, name: "system" }) ||
-		activeCampaign?.system ||
+		campaignSystem ||
 		"dnd5e") as RpgSystem;
 	const config = SYSTEM_CONFIG[system] ?? SYSTEM_CONFIG.dnd5e;
-	const characterName = useWatch({ control, name: "characterName" });
-	const characterClass = useWatch({ control, name: "class" });
-	const characterRace = useWatch({ control, name: "race" });
-	const characterLevel = useWatch({ control, name: "level" });
-	const characterBackground = useWatch({ control, name: "background" });
 
 	const selectedLayoutTemplate = customTemplates.find(
 		(template) => template.id === selectedLayoutTemplateId,
@@ -177,6 +303,13 @@ function NewSheetPage() {
 		);
 	};
 
+	function goToStep(step: WizardStep) {
+		if (step === "review") reviewOpenedAt.current = Date.now();
+		setSaveError(null);
+		setActiveStep(step);
+		scrollToTop();
+	}
+
 	async function validateStep(step: WizardStep): Promise<boolean> {
 		if (step === "system") {
 			return Boolean(system);
@@ -202,8 +335,7 @@ function NewSheetPage() {
 			const nextStep = WIZARD_STEPS[currentIndex + 1];
 			if (nextStep) {
 				setStepError(null);
-				setActiveStep(nextStep.id);
-				scrollToTop();
+				goToStep(nextStep.id);
 			}
 		}
 	}
@@ -214,13 +346,13 @@ function NewSheetPage() {
 		if (currentIndex > 0) {
 			const prevStep = WIZARD_STEPS[currentIndex - 1];
 			if (prevStep) {
-				setActiveStep(prevStep.id);
-				scrollToTop();
+				goToStep(prevStep.id);
 			}
 		}
 	}
 
-	async function handleStepSelect(targetStep: WizardStep) {
+	function handleStepSelect(targetStep: WizardStep) {
+		if (isSubmitting) return;
 		const targetIndex = WIZARD_STEPS.findIndex((s) => s.id === targetStep);
 		const essentialIndex = WIZARD_STEPS.findIndex((s) => s.id === "essential");
 
@@ -229,67 +361,49 @@ function NewSheetPage() {
 			const nameVal = form.getValues("characterName");
 			if (!nameVal?.trim()) {
 				setStepError(CHARACTER_NAME_REQUIRED_MESSAGE);
-				setActiveStep("essential");
-				scrollToTop();
+				goToStep("essential");
 				return;
 			}
 		}
 
 		setStepError(null);
-		setActiveStep(targetStep);
-		scrollToTop();
+		goToStep(targetStep);
 	}
 
 	const onSubmit = async (data: CharacterFormValues) => {
+		if (activeStep !== "review") return;
+		if (Date.now() - reviewOpenedAt.current < REVIEW_GUARD_MS) return;
 		if (!data.characterName?.trim()) {
 			setStepError(CHARACTER_NAME_REQUIRED_MESSAGE);
-			setActiveStep("essential");
-			scrollToTop();
+			goToStep("essential");
 			return;
 		}
 
-		const sanitized = sanitizeCharacterFormValues(data, {
-			emptyToZero: true,
-		});
-
-		const newCharacter = addCharacter({
-			...sanitized,
-			// Empty HP fields must not become 0/0 or 0/max (bug 05).
-			...resolveSheetHealth(data),
-			sheetLayout: {
-				version: 1,
-				template: system,
-				modules: normalizeModuleOrders(modules),
-			},
-			customTemplateId: selectedLayoutTemplateId,
-		});
-
-		if (newCharacter?.id) {
-			void navigate({
-				to: "/sheets/$characterId",
-				params: { characterId: newCharacter.id },
+		setSaveError(null);
+		// Antes do envio: se a resposta se perder, o rascunho já leva o mesmo id.
+		autosave.saveNow();
+		try {
+			const result = await createCharacter(initial.characterId, {
+				...buildNewCharacter(data, {
+					system,
+					modules,
+					layoutTemplateId: selectedLayoutTemplateId,
+				}),
+				createdBy: owner.userId || undefined,
 			});
+			autosave.finish();
+			onCreated(result);
+		} catch (error) {
+			setSaveError(
+				error instanceof Error ? error.message : "A ficha não foi salva.",
+			);
 		}
 	};
 
 	const isLastStep = activeStep === "review";
 
 	return (
-		<div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-			{/* Top Header */}
-			<div className="flex items-center justify-between">
-				<Link
-					to="/characters"
-					className="inline-flex min-h-[44px] items-center gap-1.5 text-xs font-semibold text-muted-foreground transition-colors hover:text-primary"
-				>
-					<ArrowLeft className="h-4 w-4" />
-					Voltar para Personagens
-				</Link>
-				<span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
-					Assistente de Criação
-				</span>
-			</div>
-
+		<>
 			<WizardProgressHeader
 				activeStep={activeStep}
 				onSelectStep={handleStepSelect}
@@ -345,20 +459,26 @@ function NewSheetPage() {
 					{activeStep === "review" && (
 						<WizardStepReview
 							config={config}
-							characterName={characterName}
-							characterClass={characterClass}
-							characterRace={characterRace}
-							characterLevel={characterLevel}
-							characterBackground={characterBackground}
+							values={form.getValues()}
 							modules={modules}
 							selectedTemplateName={selectedLayoutTemplate?.name}
-							onBackToDetails={() => {
-								setActiveStep("details");
-								scrollToTop();
-							}}
+							onBackToDetails={() => goToStep("details")}
 						/>
 					)}
 				</div>
+
+				{saveError && (
+					<div
+						role="alert"
+						className="rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm leading-relaxed text-foreground"
+					>
+						<p className="font-semibold">{saveError}</p>
+						<p className="mt-1 text-muted-foreground">
+							O que você preencheu continua aqui. Pode tentar de novo: o envio
+							repetido não cria outra ficha.
+						</p>
+					</div>
+				)}
 
 				{/* Bottom Navigation Buttons (Accessible touch targets >= 44px) */}
 				<div className="flex items-center justify-between gap-3 border-t border-border/50 pt-4">
@@ -380,11 +500,11 @@ function NewSheetPage() {
 							className="min-h-[44px] gap-2 bg-primary text-white font-bold px-6 shadow-md shadow-primary/20 cursor-pointer"
 						>
 							{isSubmitting ? (
-								"Criando Ficha..."
+								"Salvando ficha..."
 							) : (
 								<>
 									<Check className="h-4 w-4" />
-									Criar Ficha de Personagem
+									{saveError ? "Tentar de novo" : "Criar ficha"}
 								</>
 							)}
 						</Button>
@@ -399,7 +519,22 @@ function NewSheetPage() {
 						</Button>
 					)}
 				</div>
+				<DraftStatus status={autosave.status} />
 			</form>
-		</div>
+		</>
+	);
+}
+
+function DraftStatus({ status }: { status: SheetDraftStatus }) {
+	return (
+		<p
+			aria-live="polite"
+			className="min-h-5 text-center text-xs text-muted-foreground sm:text-right"
+		>
+			{status === "saved" &&
+				"Rascunho guardado neste aparelho. Pode sair e continuar depois."}
+			{status === "failed" &&
+				"Não deu para guardar o rascunho neste aparelho. Termine antes de sair."}
+		</p>
 	);
 }
