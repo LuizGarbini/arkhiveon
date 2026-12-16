@@ -161,6 +161,23 @@ describe("exportação", () => {
 		expect(await issuesOf(file)).toEqual([]);
 	});
 
+	it("leva as notas do mestre que ficam fora da sessão", async () => {
+		const rows = seedRows();
+		const [session] = rows.sessions ?? [];
+		const { dmNotes, ...data } = session.data as Json;
+		session.data = data;
+		const backend = fakeBackend({
+			...rows,
+			session_dm_notes: [{ session_id: session.id, notes: dmNotes }],
+		});
+		const { content } = await unpack(
+			(await exportFrom(backend.client, imageStore())).file,
+		);
+		expect((content.tables.sessions?.[0] as Json).data).toMatchObject({
+			dmNotes: "Sino às 3h.",
+		});
+	});
+
 	it("lê além da página de mil linhas", async () => {
 		const rows = seedRows();
 		rows.vtt_walls = Array.from({ length: 2345 }, (_, index) => ({
