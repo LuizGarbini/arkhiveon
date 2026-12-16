@@ -48,13 +48,16 @@ export function VTTArrivalNotice({
 	if (!shown || entry.unknown) return null;
 
 	return (
-		<div className="pointer-events-none absolute inset-x-0 top-1/2 z-20 flex -translate-y-1/2 justify-center pl-20 pr-4 sm:px-20">
+		<div className="pointer-events-none absolute inset-x-0 top-1/2 z-20 flex -translate-y-1/2 justify-center px-4 sm:px-20 [@media(max-height:500px)]:top-16 [@media(max-height:500px)]:translate-y-0">
 			<section
 				aria-label="Ninguém do grupo está nesta cena"
 				// A espera evita piscar enquanto as peças ainda chegam.
-				className="pointer-events-auto flex w-full max-w-sm flex-col items-center gap-3 rounded-2xl border border-border/70 bg-card-elevated/95 p-5 text-center shadow-xl backdrop-blur-md animate-in fade-in fill-mode-backwards delay-700"
+				className="pointer-events-auto flex w-full max-w-sm flex-col items-center gap-3 rounded-2xl border border-border/70 bg-card-elevated/95 p-5 text-center shadow-xl backdrop-blur-md animate-in fade-in fill-mode-backwards delay-700 [@media(max-height:500px)]:max-w-md [@media(max-height:500px)]:gap-2 [@media(max-height:500px)]:p-3"
 			>
-				<Footprints aria-hidden="true" className="size-7 text-primary" />
+				<Footprints
+					aria-hidden="true"
+					className="size-7 text-primary [@media(max-height:500px)]:hidden"
+				/>
 				<h2 className="text-balance font-display text-lg font-semibold">
 					{entry.arrived
 						? `Seu personagem chegou${entry.name ? `: ${entry.name}` : ""}`

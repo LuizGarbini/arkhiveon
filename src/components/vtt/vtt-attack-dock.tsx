@@ -1,7 +1,7 @@
 import { X } from "lucide-react";
 import type { ReactNode } from "react";
 import { BottomSheet } from "@/components/bottom-sheet";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { useRollStore } from "@/lib/vtt/roll-store";
 import { stage } from "@/lib/vtt/stage";
 
@@ -28,6 +28,15 @@ type Props = {
 	onClose: () => void;
 	children: ReactNode;
 };
+
+const READ_MS = 5000;
+
+/** Com o dano aplicado não há mais o que fazer aqui: as ferramentas voltam. */
+function closeAfterReading(button: HTMLButtonElement | null) {
+	if (!button) return;
+	const timer = window.setTimeout(() => button.click(), READ_MS);
+	return () => window.clearTimeout(timer);
+}
 
 // Continua montado entre o envio da jogada, a bandeja de dados e o impacto.
 // Só a ação explícita do jogador volta a abrir a folha sobre a cena.
@@ -100,16 +109,16 @@ export function VTTAttackDock({
 			>
 				{inline && details ? "Recolher" : action}
 			</Button>
-			<Button
+			<button
 				type="button"
-				size="icon-touch"
-				variant="ghost"
+				className={buttonVariants({ variant: "ghost", size: "icon-touch" })}
 				aria-label="Fechar ataques"
 				data-vtt-back=""
+				ref={applied && !details ? closeAfterReading : undefined}
 				onClick={onClose}
 			>
 				<X aria-hidden="true" />
-			</Button>
+			</button>
 			{inline && details && review && (
 				<section
 					{...stage("over")}
