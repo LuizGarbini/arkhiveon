@@ -1,5 +1,5 @@
 import { FileUp, Upload } from "lucide-react";
-import { type ChangeEvent, useState } from "react";
+import { type ChangeEvent, useRef, useState } from "react";
 import { useToast } from "@/components/ui/toast";
 import { parseCrisCharacterJson } from "@/lib/ordem/cris-importer";
 import { useRPGStore } from "@/lib/store";
@@ -27,7 +27,9 @@ export function CrisImportDialog({
 	const [jsonText, setJsonText] = useState("");
 	const [loading, setLoading] = useState(false);
 	const toast = useToast();
-	const addCharacter = useRPGStore((state) => state.addCharacter);
+	const createCharacter = useRPGStore((state) => state.createCharacter);
+	// Um id por conteúdo: importar de novo após uma falha não duplica o agente.
+	const importId = useRef<{ text: string; id: string } | null>(null);
 
 	function handleFileUpload(e: ChangeEvent<HTMLInputElement>) {
 		const file = e.target.files?.[0];
@@ -38,38 +40,44 @@ export function CrisImportDialog({
 			const text = event.target?.result as string;
 			if (text) {
 				setJsonText(text);
-				processImport(text);
+				void processImport(text);
 			}
 		};
 		reader.readAsText(file);
 	}
 
-	function processImport(textToParse: string) {
+	async function processImport(textToParse: string) {
+		if (loading) return;
+		let payload: ReturnType<typeof parseCrisCharacterJson>;
 		try {
-			setLoading(true);
-			const parsedData = JSON.parse(textToParse);
-			const characterPayload = parseCrisCharacterJson(parsedData);
-
-			const created = addCharacter(characterPayload);
-			if (created?.id) {
-				toast.success({
-					title: "Ficha do C.R.I.S. importada!",
-					description: `O agente "${created.characterName}" foi adicionado com sucesso.`,
-				});
-				setOpen(false);
-				setJsonText("");
-				if (onImportSuccess) onImportSuccess(created.id);
-			} else {
-				toast.error({
-					title: "Erro ao salvar agente",
-					description: "Não foi possível registrar a ficha no banco.",
-				});
-			}
-		} catch (_error) {
+			payload = parseCrisCharacterJson(JSON.parse(textToParse));
+		} catch {
 			toast.error({
 				title: "JSON inválido",
 				description:
 					"Não foi possível ler o arquivo do C.R.I.S. Verifique a formatação.",
+			});
+			return;
+		}
+		if (importId.current?.text !== textToParse) {
+			importId.current = { text: textToParse, id: crypto.randomUUID() };
+		}
+		setLoading(true);
+		try {
+			const { character } = await createCharacter(importId.current.id, payload);
+			importId.current = null;
+			toast.success({
+				title: "Ficha do C.R.I.S. importada!",
+				description: `O agente "${character.characterName}" foi adicionado com sucesso.`,
+			});
+			setOpen(false);
+			setJsonText("");
+			onImportSuccess?.(character.id);
+		} catch (error) {
+			toast.error({
+				title: "A ficha não foi salva",
+				description:
+					error instanceof Error ? error.message : "Tente importar de novo.",
 			});
 		} finally {
 			setLoading(false);
@@ -147,7 +155,7 @@ export function CrisImportDialog({
 						<Button
 							size="sm"
 							disabled={!jsonText.trim() || loading}
-							onClick={() => processImport(jsonText)}
+							onClick={() => void processImport(jsonText)}
 						>
 							{loading ? "Importando..." : "Converter e Importar"}
 						</Button>
