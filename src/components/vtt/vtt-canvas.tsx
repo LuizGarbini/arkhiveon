@@ -149,6 +149,7 @@ import {
 	stepTweenDuration,
 	tweenTargets,
 } from "@/lib/vtt/step-tween";
+import { isStudioStructure } from "@/lib/vtt/studio-furniture";
 import { attachStudioSurfaceLayer } from "@/lib/vtt/studio-surface-layer";
 import {
 	spellTemplateIdAtPoint,
@@ -1469,6 +1470,7 @@ function PlanCanvas({
 			const height = sceneHeight * sceneMapScale;
 			void Promise.all(
 				studioFurniture.map(async ({ kind, point, size, angle }) => {
+					if (isStudioStructure(kind)) return null;
 					try {
 						const texture = await Assets.load<Texture>(objectArt(kind));
 						return { texture, point, size, angle };

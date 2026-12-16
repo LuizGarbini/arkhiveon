@@ -53,6 +53,11 @@ export function hasStudioFurnitureModel(
 	);
 }
 
+/** Telhado e ponte só existem em relevo: não têm desenho solto para a planta. */
+export function isStudioStructure(kind: unknown) {
+	return kind === "slate-roof" || kind === "stone-bridge";
+}
+
 function isUnit(value: unknown): value is number {
 	return typeof value === "number" && value >= 0 && value <= 1;
 }
@@ -66,7 +71,7 @@ export function readStudioFurniture(
 	for (const item of value.slice(0, MAX_STUDIO_FURNITURE)) {
 		const { kind, point, size, angle, aspect } = item ?? {};
 		const { x, y } = point ?? {};
-		const structure = kind === "slate-roof" || kind === "stone-bridge";
+		const structure = isStudioStructure(kind);
 		if (
 			hasStudioFurnitureModel(kind) &&
 			isUnit(x) &&

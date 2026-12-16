@@ -33,6 +33,7 @@ import {
 	type StudioSceneVisibility,
 	saveStudioDraft,
 } from "@/lib/vtt/studio-draft";
+import { isStudioStructure } from "@/lib/vtt/studio-furniture";
 import type { VTTScene } from "@/lib/vtt/types";
 import { toLightLevel } from "@/lib/vtt/vision";
 import type { VTTWall } from "@/lib/vtt/walls";
@@ -458,6 +459,7 @@ export function VTTStudioImport({
 							)}
 							{state.draft.furniture?.map(
 								({ kind, point, size, angle }, index) => {
+									if (isStudioStructure(kind)) return null;
 									const x = point.x * state.draft.width;
 									const y = point.y * state.draft.height;
 									const length = size * state.draft.width;
