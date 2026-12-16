@@ -29,6 +29,9 @@ const BREATH = 8;
 const CELL_LEGIBLE = 28;
 /** Para quem joga: a própria peça grande e umas oito casas do lado curto. */
 const CELL_PLAY = { min: 36, max: 46, across: 8 };
+/** No tablete e no computador sobra tela: a peça encolhe e a sala aparece. */
+const CELL_WIDE = { min: 32, max: 46, across: 20 };
+const WIDE_AREA_PX = 480;
 /** Folga em volta das peças quando a câmera abraça todas, em casas. */
 const AROUND_CELLS = 1.5;
 
@@ -194,20 +197,23 @@ export function planOpeningViewport({
 			x: (box.left + box.right) / 2,
 			y: (box.top + box.bottom) / 2,
 		};
+		// Todas cabem, ainda que sem folga? Então nenhuma fica de fora.
+		const fits =
+			(box.right - box.left + size) * scale <= area.width &&
+			(box.bottom - box.top + size) * scale <= area.height;
 		return viewportCenteredOn(
-			fit >= scale || !focus ? middle : focus,
+			fits || !focus ? middle : focus,
 			scale,
 			screen,
 			insets,
 		);
 	}
 	if (!focus) return overview;
+	const short = Math.min(area.width, area.height);
+	const cells = short >= WIDE_AREA_PX ? CELL_WIDE : CELL_PLAY;
 	const onScreen = Math.min(
-		Math.max(
-			Math.min(area.width, area.height) / CELL_PLAY.across,
-			CELL_PLAY.min,
-		),
-		CELL_PLAY.max,
+		Math.max(short / cells.across, cells.min),
+		cells.max,
 	);
 	const scale = clampPlanZoom(onScreen / size);
 	return overview && overview.scale >= scale

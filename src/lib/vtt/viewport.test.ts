@@ -59,6 +59,18 @@ describe("abertura da planta", () => {
 		},
 	);
 
+	it.each([
+		{ width: 1440, height: 900 },
+		{ width: 768, height: 1024 },
+	])("em $width px a sala aparece em volta da peça", (screen) => {
+		const insets = { top: 108, right: 0, bottom: 140, left: 62 };
+		const view = planOpeningViewport({ ...base, screen, insets });
+		assert(view);
+		expect(64 * view.scale).toBeGreaterThanOrEqual(32);
+		// Uma peça a nove casas, na mesma sala, continua na tela.
+		expect(at(view, { x: 928, y: 416 }).y).toBeGreaterThan(insets.top);
+	});
+
 	it("quem conduz vê todas as peças, com a menor casa ainda legível", () => {
 		const pieces = [own, { x: 1120, y: 864 }, { x: 800, y: 1376 }];
 		const opens = { ...base, screen: phone, insets: phoneBars, pieces };
@@ -79,6 +91,23 @@ describe("abertura da planta", () => {
 		assert(far);
 		expect(64 * far.scale).toBeCloseTo(28);
 		expect(at(far, own).x).toBeCloseTo((phoneBars.left + phone.width) / 2);
+	});
+
+	it("se todas as peças cabem sem folga, nenhuma some atrás das barras", () => {
+		const small = { width: 375, height: 667 };
+		const insets = { top: 110, right: 0, bottom: 66, left: 62 };
+		const pieces = [own, { x: 928, y: 416 }, { x: 800, y: 1376 }];
+		const view = planOpeningViewport({
+			...base,
+			screen: small,
+			insets,
+			pieces,
+		});
+		assert(view);
+		for (const piece of pieces) {
+			expect(at(view, piece).y - 14).toBeGreaterThanOrEqual(insets.top);
+			expect(at(view, piece).y + 14).toBeLessThanOrEqual(601);
+		}
 	});
 
 	it("mostra inteiro o mapa pequeno que já cabe legível", () => {
