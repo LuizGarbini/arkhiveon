@@ -223,7 +223,7 @@ async function main() {
 		);
 		await chapter("03 / Biblioteca: localizar um personagem", 1800);
 		await page
-			.getByRole("button", { name: "Personagens e NPCs", exact: true })
+			.getByRole("button", { name: "Biblioteca de personagens e NPCs", exact: true })
 			.click();
 		await page
 			.getByRole("complementary", { name: "Biblioteca da mesa" })
@@ -348,7 +348,7 @@ async function main() {
 			await chapter("Mobile / Mesa pronta - dados de teste", 3000);
 		}
 		await page
-			.getByRole("button", { name: "Personagens e NPCs", exact: true })
+			.getByRole("button", { name: "Biblioteca de personagens e NPCs", exact: true })
 			.click();
 		const panel = await page
 			.getByRole("complementary", { name: "Biblioteca da mesa" })

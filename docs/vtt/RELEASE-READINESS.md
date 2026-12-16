@@ -9,8 +9,8 @@ só foi simulado está dito.
 | --- | --- | --- |
 | `main` | Em produção, com deploy automático | `82865402` |
 | `garbini/map-studio-cais-3d` (PR #267) | Rascunho, sem merge | `b867f42c` |
-| `garbini/vtt-fantasia-3d` (PR #269) | Enviada, sem merge | `dae8126e` |
-| `garbini/aventuras-vtt` | **Só local.** Base `dae8126e`. Reúne aventuras, guia, mensagens, criação de ficha e magias | ver `git log` |
+| `garbini/vtt-fantasia-3d` (PR #269) | Enviada, sem merge | `77b0333b` |
+| `garbini/aventuras-vtt` | **Só local.** Base `dae8126e`. Reúne aventuras, guia, mensagens, criação de ficha, magias e campanha portátil | ver `git log` |
 
 ## Classificação
 
@@ -28,10 +28,11 @@ só foi simulado está dito.
 | Direito de distribuir as magias | Migrações `0011` a `0015` e `0022`: 1.252 textos de quatro sistemas. Busca em `src` não achou atribuição visível nem registro de origem e licença | Bloqueio para vender | Luiz | Conferência jurídica | Ver "Conteúdo e licenças" |
 | Jogador convidado cria a própria ficha | `0003_collaborative_campaigns.sql:310-315`: só `owner` e `editor` inserem personagens | Alta | Luiz decide, Claude implementa | Política ou RPC nova | Escolher: jogador cria a sua, ou mestre cria e transfere |
 | Aplicar as três migrações do feed juntas | `20261216010000`, `010500` e `011000`. Só com a primeira, a ficha ligada à rolagem secreta ainda vaza | Alta | Luiz | Autorização de migração | Aplicar no mesmo lote |
-| Importar campanha | Não existia importação; `campaign-backup.ts` só exportava parte em JSON | Alta | Claude | Migração nova | Em andamento em `garbini/campanha-portatil` |
+| Importar e exportar campanha | Ida e volta no banco local com a aventura inteira: 4 cenas, 206 paredes, 35 luzes, 11 tokens, 12 pistas, 2 fichas e 4 imagens iguais nos dois lados | Média | Luiz | Migração `20261216030000` | Autorizar a migração. Faltam PDFs, conversa e notas de outras pessoas, e o arquivo diz isso |
 | Gasto de espaços de magia | Corrigido em `20261216020000`: trava, saldo conferido e id que vale uma vez. Provado com duas conexões no banco local; aviso entre aparelhos só com rede simulada | Alta | Luiz | Autorização de migração | Aplicar o lote `2026121602*` e testar em dois aparelhos |
 | Magias com efeito próprio | [SPELL-COVERAGE.md](SPELL-COVERAGE.md): 24 com direção própria, 155 por família, 1.073 genéricas | Média | Claude | Nenhuma | Próximas famílias: muralhas, invocações, controle |
-| Mestre e dois jogadores reais | Aventuras e guia só rodaram na mesa de teste, sem conta | Alta | Claude e Luiz | Banco local | Roteiro com três sessões distintas |
+| Mestre e dois jogadores reais | Ensaio com três sessões e contas fictícias no Supabase local: a aventura entra, os dois colocam a própria peça e os segredos não aparecem no tráfego deles | Média | Claude e Luiz | Nenhuma | Falta uma sessão com pessoas e telefone físico |
+| Excluir campanha com ficha na mesa | A guarda de `0081`, que também está na `main`, recusa a limpeza da ficha e trava a exclusão. Corrigida em `20261216040000`, com 6 testes | Alta | Luiz | Migração | Autorizar a migração |
 | Mensagem pendente após recarregar | Uma mensagem ainda não enviada se perde | Média | Claude | Nenhuma | Fila local |
 | CA vazia na ficha | É gravada como 0; a revisão avisa | Média | Claude | Nenhuma | Calcular a CA sem armadura |
 
@@ -81,30 +82,36 @@ Tocaram sem login, sem som, em velocidade reduzida. Nada foi baixado.
 
 ## O que foi verificado
 
-- Branch integrada, com magias: 4.647 testes do front e tipos. Biome limpo nos
-  arquivos alterados; arquivos antigos ainda têm avisos.
+- Branch integrada, com campanha portátil: 4.701 testes do front e tipos. Biome
+  limpo em todos os arquivos alterados. Cinco testes só rodam com um banco
+  descartável e ficam de fora da suíte comum.
+- Banco local com 150 migrações aplicadas do zero, mais as da campanha portátil
+  e da exclusão: 39 e 6 testes SQL passam.
+- Mestre e dois jogadores em sessões separadas, com Postgres e Realtime locais.
+  Nas respostas recebidas por cada jogador: 0 de 9 peças ocultas, 0 de 24 textos
+  de pista, 0 de 1 roteiro e 0 de 3 ids de cena fechada. O armazenamento de
+  imagens foi simulado. Uma mudança importante: imagens enviadas pela mesa agora
+  nascem privadas; as antigas continuam como estavam.
+- Desfechos: quatro no Farol e dois na Forja, escolhidos pelo que o grupo fez.
+  Regras cobertas por teste; "Um barco a salvo" jogado no navegador em 1440 px.
+  Os outros não foram jogados até o fim na tela.
+- Caminho até tudo que se investiga nas duas aventuras, com as paredes e os
+  móveis reais de cada cena.
 - Quatro personagens prontos: números conferidos por teste contra as regras e
   ficha criada no navegador com rede simulada, em 1440 e 390 px.
-- Farol e Forja jogados do início ao combate no navegador, sem erro de página.
 - Guia completo em 1440 e 390 px.
 - Partida retomada depois de recarregar a página, na cena em que parou. Vale
   para este aparelho; um arquivo de aventura aberto à mão não é guardado.
 - Mensagens: testes SQL locais e Realtime com quatro contas fictícias.
-- Criação de ficha: rede simulada. **Não** testada com Postgres real.
-- Página inicial: "Jogar uma demonstração" visto em 1440 e 390 px.
 - Convite aberto sem conta: volta sozinho depois do login, por até uma hora.
   Conferido no navegador com rede simulada.
 - Dez trocas de cena no Farol (M3 Pro, 1440 px): 0,33 a 0,40 s cada, depois da
   primeira, de 0,75 s. Memória de 15,7 para 19,0 MB, cerca de 0,35 MB por troca.
 
-## Ponto de retomada (pausa em 15/12/2026, à noite)
+## Próxima sessão
 
-1. `garbini/campanha-portatil`: parou no meio. O formato está em `25763e31`; a
-   tela e a importação estão **sem commit** na pasta `arkhiveon-portatil`.
-   Retomar, revisar e só então integrar.
-2. Avaliação independente do Farol: interrompida, sem relatório. Refazer sobre a
-   versão atual. Capturas parciais em `docs/previews/qa-farol/`.
-3. Rodar a suíte inteira de novo: a última completa (4.647 testes) é anterior
-   aos personagens prontos com grimório e ao convite guardado.
-4. Campanha local com mestre e dois jogadores em sessões separadas.
-5. Vídeos e relatório final.
+1. Decisões do Luiz: migrações da PR #267, ficha criada por jogador, licenças
+   das magias e envio da branch local.
+2. Uma sessão com pessoas de verdade, uma delas em telefone físico.
+3. Peça escondida atrás de móvel na vista 3D, apontada pela avaliação do Farol.
+4. Mensagem pendente após recarregar e CA vazia gravada como 0.
