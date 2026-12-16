@@ -26,17 +26,19 @@ function LootRow({
 	item,
 	characters,
 	isStaff,
+	onError,
 }: {
 	item: PartyLootItem;
 	/** Fichas que esta conta pode receber: todas para o mestre. */
 	characters: readonly Character[];
 	isStaff: boolean;
+	/** Quem perde a disputa vê a linha sair da lista: o motivo fica acima dela. */
+	onError: (message: string | null) => void;
 }) {
 	const deliver = useRPGStore((state) => state.deliverPartyLoot);
 	const remove = useRPGStore((state) => state.removePartyLootItem);
 	const [picked, setPicked] = useState("");
 	const [busy, setBusy] = useState(false);
-	const [error, setError] = useState<string | null>(null);
 	const [confirming, setConfirming] = useState(false);
 	const characterId =
 		picked || (characters.length === 1 ? characters[0].id : "");
@@ -44,13 +46,13 @@ function LootRow({
 
 	const send = async () => {
 		setBusy(true);
-		setError(null);
+		onError(null);
 		try {
 			await deliver([
 				{ lootId: item.id, characterId, quantity: item.quantity },
 			]);
 		} catch (reason) {
-			setError(
+			onError(
 				reason instanceof Error ? reason.message : "Não foi possível entregar.",
 			);
 		} finally {
@@ -124,11 +126,6 @@ function LootRow({
 					</Button>
 				</div>
 			)}
-			{error && (
-				<p role="alert" className="text-sm text-destructive">
-					{error}
-				</p>
-			)}
 			<ConfirmDeleteDialog
 				open={confirming}
 				onOpenChange={setConfirming}
@@ -145,6 +142,7 @@ function LootRow({
 
 function PartyLoot() {
 	const [isAdding, setIsAdding] = useState(false);
+	const [error, setError] = useState<string | null>(null);
 	const partyLoot = useRPGStore((state) => state.partyLoot);
 	const allCharacters = useRPGStore((state) => state.characters);
 	const role = useActiveCampaignRole();
@@ -188,6 +186,14 @@ function PartyLoot() {
 					)}
 				</div>
 				{isStaff && isAdding && <PartyLootForm />}
+				{error && (
+					<p
+						role="alert"
+						className="rounded-xl border border-destructive/40 bg-destructive/10 px-3.5 py-3 text-sm text-foreground [overflow-wrap:anywhere]"
+					>
+						{error}
+					</p>
+				)}
 				{pending.length === 0 ? (
 					<p className="rounded-xl border border-dashed border-border/70 p-5 text-center text-sm text-muted-foreground">
 						{isStaff
@@ -202,6 +208,7 @@ function PartyLoot() {
 								item={item}
 								characters={characters}
 								isStaff={isStaff}
+								onError={setError}
 							/>
 						))}
 					</ul>
