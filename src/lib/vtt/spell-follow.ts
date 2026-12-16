@@ -71,6 +71,7 @@ const storageKey = (userId: string) => `arkhiveon-spell-follow:${userId}`;
 
 /** Recarregar a aba devolve as magias que ainda esperam o mestre. */
 export function openSpellFollow(userId: string) {
+	watchArrivals();
 	if (useSpellFollow.getState().userId === userId) return;
 	const stored = readTab(storageKey(userId));
 	const casts = Array.isArray(stored)
@@ -270,16 +271,21 @@ const arrivals = new Map<string, number>();
 /** O aviso da magia pode vir bem depois da área, por outro canal. */
 const EARLY_AREA_MS = 15_000;
 
-useVTTStore.subscribe((state, previous) => {
-	if (
-		state.placedTemplates === previous.placedTemplates &&
-		state.remoteTemplates === previous.remoteTemplates
-	)
-		return;
-	const ids = new Set(templateIds());
-	for (const id of arrivals.keys()) if (!ids.has(id)) arrivals.delete(id);
-	for (const id of ids) if (!arrivals.has(id)) arrivals.set(id, Date.now());
-});
+let watching = false;
+function watchArrivals() {
+	if (watching) return;
+	watching = true;
+	useVTTStore.subscribe((state, previous) => {
+		if (
+			state.placedTemplates === previous.placedTemplates &&
+			state.remoteTemplates === previous.remoteTemplates
+		)
+			return;
+		const ids = new Set(templateIds());
+		for (const id of arrivals.keys()) if (!ids.has(id)) arrivals.delete(id);
+		for (const id of ids) if (!arrivals.has(id)) arrivals.set(id, Date.now());
+	});
+}
 
 /**
  * As áreas que não são da magia que acabou de sair. Quem lança pode marcar a

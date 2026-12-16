@@ -148,6 +148,7 @@ it("a área marcada antes de o aviso da magia chegar ainda é dela", () => {
 			remoteTemplates: Object.fromEntries(templates.map((t) => [t.id, t])),
 		});
 	vi.useFakeTimers();
+	openSpellFollow("mestra");
 	arrive(list[0], list[1]);
 	vi.advanceTimersByTime(60_000);
 	arrive(...list);
