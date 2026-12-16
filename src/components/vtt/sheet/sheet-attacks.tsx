@@ -1,4 +1,5 @@
 import { type CSSProperties, useMemo, useRef, useState } from "react";
+import { useIsPhone } from "@/components/character-sheet/view/number-detail";
 import { OriginChipItem } from "@/components/character-sheet/view/ui-primitives";
 import { Button } from "@/components/ui/button";
 import {
@@ -33,7 +34,7 @@ import {
 	newCastDraft,
 	SpellCastPanel,
 } from "./spell-cast-panel";
-import { SpellNextPanel } from "./spell-next-panel";
+import { markSpellArea, SpellNextPanel } from "./spell-next-panel";
 import type { SheetResourceApi } from "./use-sheet-resources";
 import { useSheetWeaponAttacks } from "./use-sheet-weapon-attacks";
 
@@ -68,7 +69,31 @@ function levelHint(level: number, slots: SpellSlotsState): string {
 	return hasSpellSlots(slots) ? "sem espaços" : "";
 }
 
-function EmptyWeapons({ onOpenEquipment }: { onOpenEquipment?: () => void }) {
+function EmptyWeapons({
+	compact,
+	onOpenEquipment,
+}: {
+	/** Quem vive de magia não pode rolar a tela por causa de um aviso. */
+	compact: boolean;
+	onOpenEquipment?: () => void;
+}) {
+	if (compact)
+		return (
+			<div className="flex items-center justify-between gap-2 pl-1 text-xs text-muted-foreground">
+				Nenhuma arma equipada
+				{onOpenEquipment && (
+					<Button
+						type="button"
+						size="touch"
+						variant="ghost"
+						className="px-2.5 text-xs"
+						onClick={onOpenEquipment}
+					>
+						Abrir equipamento
+					</Button>
+				)}
+			</div>
+		);
 	return (
 		<div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-white/[0.1] bg-black/25 px-5 py-7 text-center shadow-[inset_0_1px_0_oklch(1_0_0/0.03)]">
 			<span className="flex size-10 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.03] text-primary/85 shadow-[inset_0_1px_0_oklch(1_0_0/0.06)]">
@@ -160,6 +185,17 @@ export function AttacksTab({
 		(resources.independent && resources.casterTokenId) || character.id;
 	const next = useSpellNext((state) => state.byOwner[sheetKey]);
 	const [announcement, setAnnouncement] = useState("");
+	const isPhone = useIsPhone();
+	/** Ficha da campanha assina as rolagens; a cópia de ficha não. */
+	const signs = resources.independent ? null : character.id;
+	const planOf = (spell: Spell, slotLevel: number | null) =>
+		spellPlan({
+			spell,
+			slotLevel,
+			character,
+			dc: spellDc,
+			attack: spellAttack,
+		});
 	const castButtons = useRef(new Map<string, HTMLButtonElement>());
 	const draftKey = (spell: Spell) => `${sheetKey}:${spell.id}`;
 	const openCast = (spell: Spell) => {
@@ -190,15 +226,11 @@ export function AttacksTab({
 		const result = await resources.cast(spell, request);
 		if (result.ok || !result.uncertain) unanswered.delete(key);
 		if (result.ok) {
-			const plan = spellPlan({
-				spell,
-				slotLevel: request.slotLevel,
-				character,
-				dc: spellDc,
-				attack: spellAttack,
-			});
+			const plan = planOf(spell, request.slotLevel);
 			if (planHasNext(plan))
 				setSpellNext(sheetKey, { spellId: spell.id, plan });
+			if (isPhone && plan.area)
+				markSpellArea(plan, signs, resources.casterTokenId, true);
 		}
 		return result;
 	};
@@ -208,10 +240,16 @@ export function AttacksTab({
 	};
 
 	return (
-		<div className="space-y-5">
-			<section aria-label="Armas">
+		<div className="flex flex-col gap-5">
+			<section
+				aria-label="Armas"
+				className={cn(!attacks.length && spells.length > 0 && "order-last")}
+			>
 				{attacks.length === 0 ? (
-					<EmptyWeapons onOpenEquipment={onOpenEquipment} />
+					<EmptyWeapons
+						compact={spells.length > 0}
+						onOpenEquipment={onOpenEquipment}
+					/>
 				) : (
 					<div>
 						<ul className="divide-y divide-white/[0.06] overflow-hidden rounded-xl border border-white/[0.07] bg-linear-to-b from-white/[0.025] to-black/25 px-3 shadow-[inset_0_1px_0_oklch(1_0_0/0.04)]">
@@ -403,6 +441,9 @@ export function AttacksTab({
 															draft={casting.draft}
 															casterTokenId={resources.casterTokenId}
 															isStaff={resources.isStaff}
+															marksArea={
+																isPhone && Boolean(planOf(spell, null).area)
+															}
 															onChange={(draft) =>
 																setCasting({ spellId: spell.id, draft })
 															}
@@ -419,9 +460,8 @@ export function AttacksTab({
 														<SpellNextPanel
 															plan={next.plan}
 															rolls={rolls}
-															characterId={
-																resources.independent ? null : character.id
-															}
+															characterId={signs}
+															casterTokenId={resources.casterTokenId}
 															onClose={() => setSpellNext(sheetKey, null)}
 														/>
 													) : null}

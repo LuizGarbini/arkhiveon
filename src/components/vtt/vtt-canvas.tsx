@@ -4682,6 +4682,8 @@ function PlanCanvas({
 			if (templateStartRef.current && scene && activeTool === "template") {
 				const start = templateStartRef.current;
 				templateStartRef.current = null;
+				// A faixa da magia cresce ao marcar: o mesmo toque não aperta "Pronto".
+				swallowTapClickRef.current = e.pointerType === "touch";
 				const end = snapToGrid(
 					screenToWorld(e.clientX, e.clientY),
 					scene.gridType,

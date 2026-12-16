@@ -78,13 +78,14 @@ const SIZE_CELLS = [2, 3, 4, 6, 12];
 function AimDamageButton({
 	name,
 	damage,
+	onDone,
 }: {
 	name: string;
 	damage: AimDamage;
+	/** Área marcada e dano rolado: não falta nada, a mira se fecha. */
+	onDone: () => void;
 }) {
-	const [state, setState] = useState<"idle" | "rolling" | "done" | "failed">(
-		"idle",
-	);
+	const [state, setState] = useState<"idle" | "rolling" | "failed">("idle");
 	const campaignId = useRPGStore((s) => s.activeCampaignId);
 	const sceneId = useVTTStore((s) => s.activeSceneId);
 	const ready = useRollStore((s) => s.status === "ready");
@@ -100,23 +101,22 @@ function AimDamageButton({
 			label: spellRollLabel(name, "Dano"),
 		}).catch(() => ({ ok: false as const }));
 		if (rolled.ok) await rollStopped(rolled.rollId);
-		setState(rolled.ok ? "done" : "failed");
+		if (rolled.ok) onDone();
+		else setState("failed");
 	}
 	return (
 		<Button
 			type="button"
 			size="touch"
 			className="order-last w-full px-3 tabular-nums sm:order-none sm:w-auto"
-			disabled={state === "rolling" || state === "done"}
+			disabled={state === "rolling"}
 			onClick={() => void roll()}
 		>
 			{state === "rolling"
 				? "Rolando…"
-				: state === "done"
-					? "Dano rolado"
-					: state === "failed"
-						? "Tentar de novo"
-						: `Rolar dano ${damage.formula}`}
+				: state === "failed"
+					? "Tentar de novo"
+					: `Rolar dano ${damage.formula}`}
 		</Button>
 	);
 }
@@ -134,6 +134,7 @@ function SpellAimBar({
 	return (
 		<section
 			aria-label={`Marcar a área de ${aim.name}`}
+			data-vtt-spell-aim=""
 			{...stage("tool")}
 			className="absolute z-20 flex w-fit flex-wrap items-center gap-1 rounded-2xl border border-primary/55 bg-card/95 p-1 pl-3 shadow-lg backdrop-blur-md select-none sm:max-w-lg motion-safe:animate-in motion-safe:fade-in motion-safe:duration-150"
 		>
@@ -157,11 +158,12 @@ function SpellAimBar({
 				Ajustar
 			</Button>
 			{placed && aim.damage && (
-				<AimDamageButton name={aim.name} damage={aim.damage} />
+				<AimDamageButton name={aim.name} damage={aim.damage} onDone={onClose} />
 			)}
 			<Button
 				type="button"
 				size="touch"
+				data-vtt-back=""
 				variant={placed && !aim.damage ? "default" : "secondary"}
 				className="shrink-0 px-3"
 				onClick={onClose}

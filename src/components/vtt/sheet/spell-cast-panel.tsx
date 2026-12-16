@@ -103,6 +103,7 @@ export function SpellCastPanel({
 	draft,
 	casterTokenId,
 	isStaff,
+	marksArea = false,
 	onChange,
 	onCast,
 	onDone,
@@ -114,6 +115,8 @@ export function SpellCastPanel({
 	draft: CastDraft;
 	casterTokenId?: string;
 	isStaff: boolean;
+	/** No celular, lançar já leva ao mapa para marcar a área. */
+	marksArea?: boolean;
 	onChange: (draft: CastDraft) => void;
 	onCast: (request: CastRequest) => Promise<SlotResult>;
 	onDone: (message: string) => void;
@@ -229,7 +232,7 @@ export function SpellCastPanel({
 				</fieldset>
 			) : null}
 
-			{targets.length > 0 ? (
+			{targets.length > 0 && !marksArea ? (
 				<fieldset className="m-0 min-w-0 border-0 p-0" disabled={locked}>
 					<legend className="mb-1.5 text-[11px] font-medium text-muted-foreground">
 						Alvos na mesa (opcional)
@@ -306,7 +309,9 @@ export function SpellCastPanel({
 						? "Lançando…"
 						: draft.error
 							? "Tentar de novo"
-							: "Lançar agora"}
+							: marksArea
+								? "Lançar e marcar a área"
+								: "Lançar agora"}
 				</Button>
 			</div>
 		</section>
