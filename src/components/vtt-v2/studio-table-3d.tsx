@@ -22,6 +22,8 @@ import { playCombatAudio } from "@/lib/vtt/combat-audio";
 import type { VTTLightSource } from "@/lib/vtt/light-zones";
 import { playOpeningAudio } from "@/lib/vtt/opening-audio";
 import type { ActivePing } from "@/lib/vtt/ping-queue";
+import { seedOf } from "@/lib/vtt/spell-fx/math";
+import type { FxPoint } from "@/lib/vtt/spell-fx/types";
 import {
 	createStudioAdaptiveResolution,
 	type StudioGraphicsMode,
@@ -103,6 +105,7 @@ import {
 } from "./studio-room-atmosphere";
 import { mountStudioRulers, type StudioRuler } from "./studio-rulers";
 import { mountStudioSceneLights } from "./studio-scene-lights";
+import { mountStudioSpellFx, type StudioSpellCast } from "./studio-spell-fx";
 import { mountStudioSurfaceEffects } from "./studio-surface-effects";
 import type { StudioTableScene } from "./studio-table-model";
 import {
@@ -185,6 +188,8 @@ type BoardState = {
 	showAttackResult?: boolean;
 	areaTargetIds?: ReadonlySet<string>;
 	areaImpact?: (AreaImpact & { startedAt: number }) | null;
+	/** Já filtrada por quem está à vista: não traz ids ocultos. */
+	spellCast?: StudioSpellCast | null;
 	/**
 	 * `frameIds` abre o encontro com todos os combatentes à vista. Nos turnos
 	 * seguintes, a câmera só anda se quem age estiver fora do quadro.
@@ -393,6 +398,10 @@ function mountBoard(
 		table,
 		table.cell * scale,
 	);
+	const spellFx = mountStudioSpellFx(scene, table.cell * scale, {
+		width,
+		depth,
+	});
 	const attackImpacts = mountStudioTokenHit();
 	const statuses = mountStudioTokenStatus();
 	const aimMarkers = mountStudioAimMarkers(scene, table.cell * scale);
@@ -1451,6 +1460,8 @@ function mountBoard(
 			renderer.shadowMap.needsUpdate = true;
 			if (progress === 1) discoveryMotion = null;
 		}
+		// Com movimento reduzido o efeito aparece parado, por isso roda nos dois casos.
+		spellFx.tick(time, reducedMotion);
 		if (!reducedMotion) {
 			const wallTime = Date.now() / 1000;
 			environment?.update(time / 1000, wallTime);
@@ -1493,6 +1504,7 @@ function mountBoard(
 	}
 
 	function cadence(): StudioCadence {
+		if (spellFx.animating) return "interactive";
 		if (reducedMotion) return "idle";
 		if (
 			actionCamera.moving ||
@@ -1570,6 +1582,7 @@ function mountBoard(
 		if (!visible) {
 			adaptiveResolution.pause();
 			finishAttack();
+			spellFx.stop();
 		}
 		renderLoop.setVisible(visible);
 	}
@@ -1771,6 +1784,7 @@ function mountBoard(
 			}
 			windowLight?.setFogMask(fog?.maskTexture ?? null);
 			areaBurst.setFogMask(fog?.maskTexture ?? null);
+			spellFx.setFogMask(fog?.maskTexture ?? null);
 			projectile.setFogMask(fog?.maskTexture ?? null);
 		}
 		const nextTactical = state.cameraMode === "tactical";
@@ -2078,6 +2092,40 @@ function mountBoard(
 			(state.aimMarkers && (tokensChanged || tokenAppearanceChanged))
 		)
 			aimMarkers.update(state.aimMarkers, tokens, state.attackAim?.targetId);
+		const cast = state.spellCast;
+		if (cast?.id !== previous?.spellCast?.id) {
+			if (!cast) spellFx.stop();
+			else if (visible) {
+				// Os alvos já vêm filtrados. Peça fora da cena montada também não entra.
+				const spot = (id: string): FxPoint | null => {
+					const group = tokens.get(id);
+					if (!group?.visible) return null;
+					const cell = table.cell * scale;
+					return [
+						group.position.x / cell,
+						group.position.y / cell + 0.75,
+						group.position.z / cell,
+					];
+				};
+				const origin = spot(cast.casterTokenId);
+				const targets = cast.targetTokenIds
+					.map(spot)
+					.filter((point) => point !== null);
+				if (origin && (targets.length || !cast.targetTokenIds.length))
+					spellFx.play({
+						id: cast.id,
+						fx: cast.fx,
+						startedAt: cast.startedAt,
+						scene: {
+							origin,
+							targets,
+							seed: seedOf(cast.id),
+							projectiles: cast.projectiles,
+							tone: cast.tone,
+						},
+					});
+			}
+		}
 		const impact = state.areaImpact;
 		if (
 			!reducedMotion &&
@@ -2331,6 +2379,7 @@ function mountBoard(
 			chestStateChanged ||
 			state.cue !== oldCue ||
 			state.areaImpact !== previous?.areaImpact ||
+			state.spellCast !== previous?.spellCast ||
 			state.ambientLight !== previous?.ambientLight ||
 			state.rulers !== previous?.rulers ||
 			state.pings !== previous?.pings ||
@@ -3017,6 +3066,7 @@ function mountBoard(
 			vitals.dispose();
 			areaImpacts.dispose();
 			areaBurst.dispose();
+			spellFx.dispose();
 			attackImpacts.dispose();
 			projectile.dispose();
 			statuses.dispose();

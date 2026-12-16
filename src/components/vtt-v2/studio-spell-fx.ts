@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { drawSpellFx, fxDuration } from "@/lib/vtt/spell-fx/registry";
+import type { ActiveSpell } from "@/lib/vtt/spell-fx/store";
 import type {
 	FxBlobLook,
 	FxPen,
@@ -9,6 +10,16 @@ import type {
 } from "@/lib/vtt/spell-fx/types";
 import { fogClip } from "./studio-spell-flight";
 
+export type StudioSpellCast = Pick<
+	ActiveSpell,
+	| "id"
+	| "casterTokenId"
+	| "targetTokenIds"
+	| "fx"
+	| "tone"
+	| "projectiles"
+	| "startedAt"
+>;
 export type StudioSpellFx = {
 	id: string;
 	fx: SpellFx;
@@ -35,6 +46,14 @@ const noiseChunk = `
 		return mix(mix(hash(i), hash(i + vec2(1,0)), f.x), mix(hash(i + vec2(0,1)), hash(i + vec2(1,1)), f.x), f.y);
 	}
 	float billow(vec2 p) { return grain(p) * 0.55 + grain(p * 2.1 + 7.0) * 0.3 + grain(p * 4.3 + 3.0) * 0.15; }
+`;
+// As cores do registro são as da tela. Com névoa a mesa desenha antes num alvo
+// linear: sem esta volta a magia sairia lavada.
+const inkChunk = `
+	vec3 linearInk(vec3 c) {
+		c = clamp(c, 0.0, 1.0);
+		return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
+	}
 `;
 const worldVertex = `
 	varying vec2 boardPoint;
@@ -123,6 +142,7 @@ export function mountStudioSpellFx(
 		`,
 		fragmentShader: `
 			${fogClip}
+			${inkChunk}
 			${noiseChunk}
 			varying vec2 local;
 			varying vec4 ink;
@@ -158,7 +178,9 @@ export function mountStudioSpellFx(
 					a = smoothstep(0.1, 0.85, billow(p) + 0.62 * (1.0 - r) - 0.15) * pow(1.0 - r, 0.85) * ink.a;
 					cover = 0.9;
 				}
-				gl_FragColor = vec4(color * a, a * cover);
+				gl_FragColor = vec4(linearInk(color), 1.0);
+				#include <colorspace_fragment>
+				gl_FragColor = vec4(gl_FragColor.rgb * a, a * cover);
 			}
 		`,
 	});
@@ -195,6 +217,7 @@ export function mountStudioSpellFx(
 		`,
 		fragmentShader: `
 			${fogClip}
+			${inkChunk}
 			${noiseChunk}
 			varying vec2 local;
 			varying vec4 ink;
@@ -228,7 +251,9 @@ export function mountStudioSpellFx(
 				}
 				a *= sweep * ink.a;
 				if (a < 0.003) discard;
-				gl_FragColor = vec4(ink.rgb * a, a * (shade ? 1.0 : 0.3));
+				gl_FragColor = vec4(linearInk(ink.rgb), 1.0);
+				#include <colorspace_fragment>
+				gl_FragColor = vec4(gl_FragColor.rgb * a, a * (shade ? 1.0 : 0.3));
 			}
 		`,
 	});
@@ -268,6 +293,7 @@ export function mountStudioSpellFx(
 		`,
 		fragmentShader: `
 			${fogClip}
+			${inkChunk}
 			varying float across;
 			varying vec4 ink;
 			void main() {
@@ -276,7 +302,9 @@ export function mountStudioSpellFx(
 				float core = 1.0 - smoothstep(0.0, 0.55, d);
 				float a = (1.0 - smoothstep(0.35, 1.0, d)) * ink.a;
 				vec3 color = mix(ink.rgb, vec3(1.0), core * 0.34);
-				gl_FragColor = vec4(color * a, a * 0.42);
+				gl_FragColor = vec4(linearInk(color), 1.0);
+				#include <colorspace_fragment>
+				gl_FragColor = vec4(gl_FragColor.rgb * a, a * 0.42);
 			}
 		`,
 	});
@@ -304,6 +332,7 @@ export function mountStudioSpellFx(
 		`,
 		fragmentShader: `
 			${fogClip}
+			${inkChunk}
 			varying vec4 ink;
 			varying vec2 border;
 			void main() {
@@ -311,7 +340,9 @@ export function mountStudioSpellFx(
 				float line = 1.0 - smoothstep(0.0, max(0.1, fwidth(border.x) * 1.6), border.x);
 				float a = min(1.0, ink.a * (1.0 + line * border.y * 0.9));
 				vec3 color = mix(ink.rgb * (0.72 + 0.28 * border.x), vec3(1.0), line * border.y * 0.6);
-				gl_FragColor = vec4(color * a, a * 0.78);
+				gl_FragColor = vec4(linearInk(color), 1.0);
+				#include <colorspace_fragment>
+				gl_FragColor = vec4(gl_FragColor.rgb * a, a * 0.78);
 			}
 		`,
 	});

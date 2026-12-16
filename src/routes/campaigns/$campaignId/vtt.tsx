@@ -158,6 +158,7 @@ import {
 } from "@/lib/vtt/scene-row";
 import { createSceneSession } from "@/lib/vtt/scene-session";
 import { useSecondGM } from "@/lib/vtt/second-gm";
+import { subscribeSpells } from "@/lib/vtt/spell-fx/store";
 import {
 	forgetStudioDraft,
 	pendingStudioDraft,
@@ -2420,6 +2421,11 @@ function VTTSession({
 		setPasteChoice(null);
 		resolve?.(mode);
 	};
+
+	useEffect(
+		() => (activeSceneId ? subscribeSpells(activeSceneId) : undefined),
+		[activeSceneId],
+	);
 
 	useEffect(() => {
 		if (!activeSceneId || !canManageTokens) return;

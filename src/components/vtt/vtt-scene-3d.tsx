@@ -75,6 +75,7 @@ import {
 import { allowedPingKind } from "@/lib/vtt/ping-kinds";
 import { highlightTarget } from "@/lib/vtt/ping-target";
 import { formatDistance, measureRulerPath } from "@/lib/vtt/ruler-path";
+import { useSpellFxStore } from "@/lib/vtt/spell-fx/store";
 import { type SpellTerrain, spellTerrain } from "@/lib/vtt/spell-terrain";
 import { StatusIcon } from "@/lib/vtt/status-icons";
 import { isStudioEncounterEnemy } from "@/lib/vtt/studio-enemy-sheet";
@@ -107,6 +108,7 @@ import {
 	type WallPoint,
 } from "@/lib/vtt/walls";
 import { ownsPlayableToken, usePlayerTurn } from "./use-player-turn";
+import { useFrozenCast, useSpellSight } from "./use-spell-sight";
 import { useVTTScene3DFog } from "./use-vtt-scene-3d-fog";
 import { useVTTScene3DRuler } from "./use-vtt-scene-3d-ruler";
 import { useVTTSceneDiscoveries } from "./use-vtt-scene-discoveries";
@@ -1120,6 +1122,13 @@ export function VTTScene3D({
 	const turnTokenIds = useMemo(
 		() => new Set(turnTokens.map(({ id }) => id)),
 		[turnTokens],
+	);
+	useSpellSight(tokens, (token) => turnTokenIds.has(token.id));
+	const cast = useSpellFxStore((state) => state.cast);
+	// Decidido quando a magia sai. Quem entrar na vista depois não herda a trilha.
+	const spellCast = useFrozenCast(
+		previewing || cast?.sceneId !== scene.id ? null : cast,
+		(id) => turnTokenIds.has(id),
 	);
 	const turnTokenId = turnRingTokenId(
 		{ round, turnId },
@@ -2370,6 +2379,7 @@ export function VTTScene3D({
 					}
 					attackFeedback={visibleAttackFeedback}
 					areaTargetIds={areaReview?.ids}
+					spellCast={spellCast}
 					areaImpact={areaImpact?.sceneId === scene.id ? areaImpact : null}
 					focusTurn={
 						followTurns && !previewing && turnTokenId
