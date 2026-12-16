@@ -24,10 +24,13 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
+import { showToast } from "@/components/ui/toast";
 import type { StudioDiscoveryMarker } from "@/components/vtt-v2/studio-discovery";
+import { useAuth } from "@/lib/auth";
 import type { Database } from "@/lib/database.types";
 import { getSupabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
+import { sendWhisper } from "@/lib/vtt/feed-sync";
 import { usePassageLinks } from "@/lib/vtt/passage-links";
 import { passageParty } from "@/lib/vtt/passage-party";
 import {
@@ -36,6 +39,7 @@ import {
 	subscribePassageRequests,
 } from "@/lib/vtt/passage-requests";
 import type { ActivePing } from "@/lib/vtt/ping-queue";
+import { tokenCharacter } from "@/lib/vtt/token-character";
 import type { VTTScene } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import type { WallPoint } from "@/lib/vtt/walls";
@@ -95,11 +99,24 @@ export function useVTTScenePassages(
 	const [storedRequest] = pending;
 	const requestCount = pending.length + passageRequests.length;
 
+	const { user } = useAuth();
+	const told = useRef<{ sceneId: string; ids: ReadonlySet<string> }>(null);
+	const announce = useRef<(request: PassageRequest) => void>(() => {});
 	useEffect(() => {
 		if (!enabled) return;
-		return subscribePassageRequests(scene.id, (requests) =>
-			setStoredRequests({ sceneId: scene.id, requests }),
-		);
+		return subscribePassageRequests(scene.id, (requests) => {
+			setStoredRequests({ sceneId: scene.id, requests });
+			// A primeira leitura é o que já esperava; o botão conta quantos são.
+			const known =
+				told.current?.sceneId === scene.id ? told.current.ids : null;
+			told.current = {
+				sceneId: scene.id,
+				ids: new Set(requests.map(({ id }) => id)),
+			};
+			if (known)
+				for (const request of requests)
+					if (!known.has(request.id)) announce.current(request);
+		});
 	}, [enabled, scene.id]);
 	const destinations = useMemo(
 		() =>
@@ -347,33 +364,88 @@ export function useVTTScenePassages(
 		}, "Falha ao verificar a passagem. O pedido continua pendente.");
 	}
 
+	/** A peça que a pessoa controla na cena diz mais que o nome da conta. */
+	function requesterName(userId: string) {
+		const board = useVTTStore.getState();
+		return (
+			board.tokens.find(
+				(token) =>
+					token.sceneId === scene.id &&
+					token.layer === "token" &&
+					(token.controlledBy?.includes(userId) ||
+						(!token.hasIndependentSheet &&
+							tokenCharacter(token.id)?.createdBy === userId)),
+			)?.name ??
+			board.onlineUsers.find((online) => online.userId === userId)?.userName ??
+			"Jogador"
+		);
+	}
+
+	function reviewStored(stored: PassageRequest) {
+		if (request.current) return;
+		reviewVisiblePassage(
+			stored.passage_id,
+			requesterName(stored.requester_id),
+			async () => {
+				await dismissPassageRequest(scene.id, stored.id);
+				setStoredRequests((current) =>
+					current?.sceneId === scene.id
+						? {
+								sceneId: scene.id,
+								requests: current.requests.filter(({ id }) => id !== stored.id),
+							}
+						: current,
+				);
+				return true;
+			},
+			stored.requester_id,
+		);
+	}
+
+	announce.current = (stored) => {
+		const passage = passages?.find(({ id }) => id === stored.passage_id);
+		const to = destinations.find(
+			({ id }) => id === passage?.destination_scene_id,
+		)?.name;
+		showToast("info", {
+			title: `${requesterName(stored.requester_id)} quer atravessar`,
+			description:
+				[passage?.label, to && `leva a ${to}`].filter(Boolean).join(" · ") ||
+				undefined,
+			action: { label: "Revisar", onClick: () => reviewStored(stored) },
+			durationMs: 15_000,
+			closeTouch: true,
+		});
+	};
+
+	/** A resposta vai em sussurro: só quem pediu lê, e fica na conversa. */
+	function decline(passage: Passage, name: string, userId: string) {
+		void run(async () => {
+			if (user) {
+				const sent = await sendWhisper({
+					campaignId: scene.campaignId,
+					sceneId: scene.id,
+					message: `Passagem "${passage.label}": agora não.`,
+					characterId: null,
+					recipientIds: [userId],
+					clientKey: crypto.randomUUID(),
+					authorId: user.id,
+				});
+				showToast(sent.ok ? "success" : "info", {
+					title: sent.ok ? `${name} recebeu a resposta` : "Pedido recusado",
+					description: sent.ok
+						? "Agora não."
+						: "A mesa não enviou a resposta. Avise em voz alta.",
+				});
+			}
+			setPanel(undefined);
+		}, "Não foi possível responder ao pedido.");
+	}
+
 	function reviewPassageRequest() {
 		if (request.current) return;
 		if (storedRequest) {
-			const requester = useVTTStore
-				.getState()
-				.onlineUsers.find(
-					({ userId }) => userId === storedRequest.requester_id,
-				)?.userName;
-			reviewVisiblePassage(
-				storedRequest.passage_id,
-				requester ?? "Jogador",
-				async () => {
-					await dismissPassageRequest(scene.id, storedRequest.id);
-					setStoredRequests((current) =>
-						current?.sceneId === scene.id
-							? {
-									sceneId: scene.id,
-									requests: current.requests.filter(
-										({ id }) => id !== storedRequest.id,
-									),
-								}
-							: current,
-					);
-					return true;
-				},
-				storedRequest.requester_id,
-			);
+			reviewStored(storedRequest);
 			return;
 		}
 		if (!passageRequest) return;
@@ -387,6 +459,7 @@ export function useVTTScenePassages(
 					state.acknowledgePassageRequest(passageRequest);
 					return true;
 				},
+				passageRequest.userId,
 			);
 			return;
 		}
@@ -407,6 +480,7 @@ export function useVTTScenePassages(
 				kind: "visit",
 				passage: nearest,
 				requestedBy: passageRequest.userName,
+				requesterId: passageRequest.userId,
 			});
 		} else {
 			open({ kind: "list" });
@@ -462,9 +536,8 @@ export function useVTTScenePassages(
 				{!isPlacing && requestCount > 0 && (
 					<Button
 						type="button"
-						variant="outline"
 						size="touch"
-						className="bg-card"
+						className="shadow-lg"
 						title={storedRequest ? undefined : passageRequest?.userName}
 						aria-label={
 							requestCount > 1
@@ -780,6 +853,16 @@ export function useVTTScenePassages(
 								open({ kind: "edit", passage: panel.passage });
 							}}
 							onRemove={() => open({ kind: "remove", passage: panel.passage })}
+							onDecline={
+								panel.requestedBy && panel.requesterId
+									? () =>
+											decline(
+												panel.passage,
+												panel.requestedBy ?? "Jogador",
+												panel.requesterId ?? "",
+											)
+									: undefined
+							}
 							onConfirm={(point, tokenIds) => {
 								if (target && activate)
 									void run(
