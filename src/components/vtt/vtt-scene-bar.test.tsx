@@ -11,6 +11,7 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { VTTScene, VTTSceneFolder } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
+import { COMPACT_TABLE } from "./use-compact-table";
 import { VTTSceneBar } from "./vtt-scene-bar";
 
 vi.mock("@tanstack/react-router", () => ({
@@ -458,4 +459,42 @@ describe("barra de cenas em pastas", () => {
 		expect(screen.queryByRole("button", { name: /Mover / })).toBeNull();
 		expect(screen.getByRole("button", { name: /Sala/ })).toBeTruthy();
 	});
+});
+
+it("no celular, o nome da cena abre as cenas e o Diário vai para o menu", async () => {
+	vi.stubGlobal("matchMedia", (query: string) => ({
+		matches: query === COMPACT_TABLE,
+		addEventListener: vi.fn(),
+		removeEventListener: vi.fn(),
+	}));
+	try {
+		useVTTStore.setState({
+			scenes: [
+				scene({ id: "cripta", name: "Cripta", isActive: true }),
+				scene({ id: "cais", name: "Cais" }),
+			],
+			activeSceneId: "cais",
+		});
+		const { onOpenJournal } = renderBar();
+		// Preparando outra cena, o mestre ainda lê o que a mesa está vendo.
+		expect(screen.getByText("Jogadores veem: Cripta")).toBeTruthy();
+		expect(screen.queryByRole("button", { name: "Nova cena" })).toBeNull();
+		const title = screen.getByRole("button", {
+			name: /^Cenas da mesa:\s*Cais/,
+		});
+		fireEvent.click(title);
+		expect(screen.getByRole("button", { name: "Nova cena" })).toBeTruthy();
+		fireEvent.click(screen.getByRole("button", { name: /^Cripta/ }));
+		expect(useVTTStore.getState().activeSceneId).toBe("cripta");
+		expect(title.getAttribute("aria-expanded")).toBe("false");
+		fireEvent.click(
+			screen.getByRole("button", { name: "Mais opções da mesa" }),
+		);
+		fireEvent.click(
+			await screen.findByRole("menuitem", { name: "Diário da campanha" }),
+		);
+		expect(onOpenJournal).toHaveBeenCalledOnce();
+	} finally {
+		vi.unstubAllGlobals();
+	}
 });
