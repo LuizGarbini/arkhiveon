@@ -85,6 +85,8 @@ function cais(): StudioMap {
 		[29, 22.6],
 	] as const)
 		map.effect("lantern", [spot], { intensity: 62 });
+	// A chegada é a primeira imagem de quem joga: o grupo todo fica na luz forte.
+	map.effect("lantern", [[13.2, 18.8]], { intensity: 84 });
 	map.effect(
 		"rain",
 		[
