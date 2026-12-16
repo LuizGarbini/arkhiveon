@@ -403,7 +403,7 @@ describe("Ficha no celular (390): Sheet de baixo", () => {
 		const handle = screen.getByTestId("bottom-sheet-handle");
 		fireEvent.pointerDown(handle, { clientY: 100, pointerId: 1 });
 		fireEvent.pointerMove(handle, { clientY: 260, pointerId: 1 });
-		fireEvent.pointerUp(handle, { pointerId: 1 });
+		fireEvent.pointerUp(handle, { clientY: 260, pointerId: 1 });
 		await waitFor(() =>
 			expect(useVTTStore.getState().showCharacterSheetId).toBeNull(),
 		);

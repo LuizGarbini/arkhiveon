@@ -110,6 +110,7 @@ function DialogContent({
 	closeButtonSize = "icon-sm",
 	...props
 }: DialogPrimitive.Popup.Props & {
+	ref?: React.Ref<HTMLDivElement>;
 	showCloseButton?: boolean;
 	/** `false` não desenha o overlay. O padrão continua com overlay. */
 	showOverlay?: boolean;
