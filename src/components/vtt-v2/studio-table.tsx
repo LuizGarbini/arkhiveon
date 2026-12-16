@@ -1075,7 +1075,7 @@ export default function StudioTable({
 			setScene(arrived);
 			setStudioLocation(arrived);
 			lesson.complete(`passage:${passage.id}`);
-			setNotice(`${token.name} chegou a ${arrived.title}.`);
+			setNotice(`${token.name} chegou: ${arrived.title}.`);
 		} catch {
 			setNotice(
 				"Não foi possível abrir o destino. Tente atravessar novamente.",

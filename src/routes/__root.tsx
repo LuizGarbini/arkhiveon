@@ -30,6 +30,7 @@ import {
 	isCampaignLoadPending,
 	needsAppOnboarding,
 } from "@/lib/campaign-bootstrap";
+import { keepPendingInvite, takePendingInvite } from "@/lib/invite-link";
 import { useInviteRealtime } from "@/lib/invite-realtime";
 import {
 	isFullscreenTabletopPath,
@@ -170,8 +171,19 @@ function ProtectedLayout() {
 		if (!authenticatedUserId) {
 			bootstrappedUserIdRef.current = null;
 			clearLocalData();
+			// Esta guarda pode agir antes de a página do convite abrir.
+			keepPendingInvite(window.location.pathname);
 			void navigate({ to: "/auth", search: { mode: "login" }, replace: true });
 			return;
+		}
+		// Quem abriu um convite antes de entrar volta para ele agora.
+		const invitedTo = takePendingInvite();
+		if (invitedTo) {
+			void navigate({
+				to: "/join/$campaignId",
+				params: { campaignId: invitedTo },
+				replace: true,
+			});
 		}
 		if (
 			typeof window !== "undefined" &&

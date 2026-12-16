@@ -33,7 +33,6 @@ só foi simulado está dito.
 | Magias com efeito próprio | [SPELL-COVERAGE.md](SPELL-COVERAGE.md): 24 com direção própria, 155 por família, 1.073 genéricas | Média | Claude | Nenhuma | Próximas famílias: muralhas, invocações, controle |
 | Mestre e dois jogadores reais | Aventuras e guia só rodaram na mesa de teste, sem conta | Alta | Claude e Luiz | Banco local | Roteiro com três sessões distintas |
 | Mensagem pendente após recarregar | Uma mensagem ainda não enviada se perde | Média | Claude | Nenhuma | Fila local |
-| `/join` sem login | O convite se perde ao entrar | Média | Claude | Nenhuma | Guardar o destino antes do login |
 | CA vazia na ficha | É gravada como 0; a revisão avisa | Média | Claude | Nenhuma | Calcular a CA sem armadura |
 
 ## Conteúdo e licenças
@@ -93,3 +92,19 @@ Tocaram sem login, sem som, em velocidade reduzida. Nada foi baixado.
 - Mensagens: testes SQL locais e Realtime com quatro contas fictícias.
 - Criação de ficha: rede simulada. **Não** testada com Postgres real.
 - Página inicial: "Jogar uma demonstração" visto em 1440 e 390 px.
+- Convite aberto sem conta: volta sozinho depois do login, por até uma hora.
+  Conferido no navegador com rede simulada.
+- Dez trocas de cena no Farol (M3 Pro, 1440 px): 0,33 a 0,40 s cada, depois da
+  primeira, de 0,75 s. Memória de 15,7 para 19,0 MB, cerca de 0,35 MB por troca.
+
+## Ponto de retomada (pausa em 15/12/2026, à noite)
+
+1. `garbini/campanha-portatil`: parou no meio. O formato está em `25763e31`; a
+   tela e a importação estão **sem commit** na pasta `arkhiveon-portatil`.
+   Retomar, revisar e só então integrar.
+2. Avaliação independente do Farol: interrompida, sem relatório. Refazer sobre a
+   versão atual. Capturas parciais em `docs/previews/qa-farol/`.
+3. Rodar a suíte inteira de novo: a última completa (4.647 testes) é anterior
+   aos personagens prontos com grimório e ao convite guardado.
+4. Campanha local com mestre e dois jogadores em sessões separadas.
+5. Vídeos e relatório final.

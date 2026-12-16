@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { useAuth } from "@/lib/auth";
+import { keepPendingInvite } from "@/lib/invite-link";
 import { useRPGStore } from "@/lib/store";
 import { getSupabase } from "@/lib/supabase";
 
@@ -27,7 +28,7 @@ function JoinCampaignPage() {
 		if (authLoading) return;
 
 		if (!user) {
-			// Redirecionar para login mantendo o redirecionamento pós-login
+			keepPendingInvite(campaignId);
 			void navigate({
 				to: "/auth",
 				search: { mode: "login" },

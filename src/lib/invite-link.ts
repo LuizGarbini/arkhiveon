@@ -12,3 +12,34 @@ export function campaignIdFromInvite(text: string): string | null {
 	if (BARE_CODE.test(value)) return value.toLowerCase();
 	return JOIN_PATH.exec(value)?.[1]?.toLowerCase() ?? null;
 }
+
+const PENDING_KEY = "arkhiveon:convite-pendente";
+/** Tempo de criar a conta. Depois disso, o aparelho pode estar com outra pessoa. */
+const PENDING_MS = 60 * 60 * 1000;
+
+/** Guarda o convite de quem ainda precisa entrar na conta. */
+export function keepPendingInvite(campaignId: string) {
+	const id = campaignIdFromInvite(campaignId);
+	if (!id) return;
+	try {
+		localStorage.setItem(PENDING_KEY, JSON.stringify({ id, at: Date.now() }));
+	} catch {
+		// Sem armazenamento, a pessoa abre o link de novo depois de entrar.
+	}
+}
+
+/** Devolve o convite guardado, uma única vez. */
+export function takePendingInvite(): string | null {
+	try {
+		const saved = localStorage.getItem(PENDING_KEY);
+		if (!saved) return null;
+		localStorage.removeItem(PENDING_KEY);
+		const { id, at } = JSON.parse(saved) as { id?: unknown; at?: unknown };
+		const age = Date.now() - Number(at);
+		return typeof id === "string" && age >= 0 && age < PENDING_MS
+			? campaignIdFromInvite(id)
+			: null;
+	} catch {
+		return null;
+	}
+}
