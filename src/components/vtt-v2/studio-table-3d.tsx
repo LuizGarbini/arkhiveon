@@ -89,6 +89,7 @@ import {
 	mountStudioMoveRange,
 	type StudioMoveRange,
 } from "./studio-move-range";
+import { mountStudioOpenEdge } from "./studio-open-edge";
 import { insideCamera, mountStudioPings } from "./studio-pings";
 import { mountStudioPool } from "./studio-pool";
 import {
@@ -604,6 +605,7 @@ function mountBoard(
 	let bedrock: ReturnType<typeof mountStudioBedrock>;
 	let landmarks: ReturnType<typeof mountStudioLandmarks> | undefined;
 	let roomAir: ReturnType<typeof mountStudioRoomAtmosphere> | undefined;
+	let openEdge: ReturnType<typeof mountStudioOpenEdge> | undefined;
 	// O recinto sai das paredes, então vale para a demonstração e para qualquer
 	// planta gerada. `paved` lista as casas com piso, corredores incluídos.
 	function encloseRooms(paved?: readonly { col: number; row: number }[]) {
@@ -1460,6 +1462,7 @@ function mountBoard(
 			surfaceEffects?.tick(time / 1000);
 			lavaGlow?.tick(time / 1000);
 			roomAir?.tick(time / 1000, renderer.getPixelRatio());
+			openEdge?.tick(time / 1000);
 			studioAreas.tick(time);
 			sceneLights.tick(time / 1000);
 			hearths?.tick(time / 1000);
@@ -1634,6 +1637,14 @@ function mountBoard(
 						!groundField && table.walls.length
 							? studioPavedCells(texture.image, table)
 							: undefined;
+					if (paved && openSky)
+						openEdge = mountStudioOpenEdge(
+							scene,
+							table,
+							paved,
+							{ width, depth },
+							background,
+						);
 					if (paved) {
 						encloseRooms(paved);
 						syncRoomAir();
@@ -2989,6 +3000,7 @@ function mountBoard(
 			lavaGlow?.dispose();
 			atmosphere?.dispose();
 			roomAir?.dispose();
+			openEdge?.dispose();
 			tacticalGrid.dispose();
 			studioAreas.dispose();
 			pings.dispose();

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { WallPoint } from "@/lib/vtt/walls";
 import { harborRandom } from "./harbor-layout";
 import type { StudioGroundField } from "./studio-ground-field";
+import { studioHaze } from "./studio-haze";
 import type { StudioTableScene } from "./studio-table-model";
 
 type Mood = {
@@ -264,26 +265,13 @@ export function mountStudioRoomAtmosphere(
 			uniform float elapsed, strength;
 			varying vec2 vField;
 			varying vec2 vPlace;
-			float hash(vec2 p) {
-				vec3 v = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973));
-				v += dot(v, v.yzx + 33.33);
-				return fract((v.x + v.y) * v.z);
-			}
-			float noise(vec2 p) {
-				vec2 i = floor(p);
-				vec2 f = fract(p);
-				f = f * f * (3.0 - 2.0 * f);
-				return mix(
-					mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
-					mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0)), f.x), f.y
-				);
-			}
+			${studioHaze}
 			void main() {
 				vec2 place = texture2D(ground, vField).rg;
 				if (place.g < 0.5) discard;
 				vec2 wind = vec2(elapsed * 0.09, elapsed * 0.03);
-				float swell = noise(vPlace * 0.24 - wind * 0.5);
-				float wisp = noise((vPlace + swell * 1.6) * vec2(0.55, 0.95) - wind);
+				float swell = haze(vPlace * 0.24 - wind * 0.5);
+				float wisp = haze((vPlace + swell * 1.6) * vec2(0.55, 0.95) - wind);
 				float density = smoothstep(0.42, 0.86, swell * 0.6 + wisp * 0.4);
 				gl_FragColor = vec4(tint, density * strength * smoothstep(0.02, 0.3, place.r));
 				#include <tonemapping_fragment>
