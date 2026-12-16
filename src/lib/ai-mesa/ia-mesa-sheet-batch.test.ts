@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, type Mock, vi } from "vitest";
 import {
 	DND5E_SKILLS,
 	SAVING_THROWS_LIST,
@@ -25,6 +25,8 @@ import {
 	type MesaContextInput,
 } from "../../../supabase/functions/ia-mesa-chat/logic";
 import { classifyHttpFailure, normalizeResponse } from "./proposal";
+
+type CallModel = Parameters<typeof handleIaMesaTurn>[1]["callModel"];
 
 const CAMPAIGN = "11111111-2222-4333-8444-555555555555";
 
@@ -115,7 +117,7 @@ function modelBatch(changes: { field: string; value: string }[]) {
 
 function turnDeps(input: {
 	message: string;
-	callModel?: ReturnType<typeof vi.fn>;
+	callModel?: Mock<CallModel>;
 	canEditSheet?: () => Promise<boolean>;
 	loadSheet?: () => Promise<SheetSnapshot | null>;
 }) {
