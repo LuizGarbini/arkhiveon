@@ -128,6 +128,7 @@ import {
 	createFrameWriter,
 	createPlanFingers,
 	edgePush,
+	edgeRest,
 	TOUCH_REACH_PX,
 	touchedPiece,
 } from "@/lib/vtt/plan-gesture";
@@ -801,6 +802,8 @@ function PlanCanvas({
 	// Peça arrastada por um dedo: onde ele está e o que as barras cobrem.
 	const touchDragRef = useRef<{
 		at: { x: number; y: number };
+		/** Último ponto fora da faixa da borda (ou onde o arrasto começou). */
+		rest: { x: number; y: number };
 		insets: ReturnType<typeof planInsets>;
 		time: number;
 	} | null>(null);
@@ -2157,9 +2160,10 @@ function PlanCanvas({
 						e.pointerType !== "mouse" &&
 						useVTTStore.getState().activeTool === "select"
 					)
-						requestAnimationFrame(() =>
-							useVTTStore.getState().setHoveredStatusTokenId(token.id),
-						);
+						requestAnimationFrame(() => {
+							if (!fingers.camera)
+								useVTTStore.getState().setHoveredStatusTokenId(token.id);
+						});
 					return;
 				}
 				if (e.button === 2) {
@@ -3594,6 +3598,8 @@ function PlanCanvas({
 			const mouseY = e.clientY - rect.top;
 
 			const zoomFactor = e.deltaY < 0 ? 1.15 : 0.85;
+			// Um arrasto à espera do quadro desfaria este passo de zoom.
+			camera.flush();
 			const current = view();
 			setViewport(
 				zoomAround(
@@ -3699,7 +3705,12 @@ function PlanCanvas({
 			pointerTypeRef.current = event.pointerType;
 			if (event.pointerType !== "touch") return;
 			const live = useVTTStore.getState();
-			if (event.isPrimary)
+			const { camera: already } = fingers;
+			camera.flush();
+			if (
+				fingers.down(event.pointerId, local(event), event.isPrimary, view()) ===
+				"first"
+			) {
 				beforeTouchRef.current = {
 					selectedTokenIds: live.selectedTokenIds,
 					activeTokenIdForMenu: live.activeTokenIdForMenu,
@@ -3708,19 +3719,16 @@ function PlanCanvas({
 					selectedWallIds: live.selectedWallIds,
 					selectedLightZoneId: live.selectedLightZoneId,
 				};
-			const { camera: already } = fingers;
-			camera.flush();
-			if (
-				fingers.down(event.pointerId, local(event), event.isPrimary, view()) ===
-				"first"
-			)
 				return;
+			}
 			event.preventDefault();
 			event.stopImmediatePropagation();
 			if (already) return;
 			cancelPress();
 			const before = beforeTouchRef.current;
 			if (before) useVTTStore.setState(before);
+			// O nome que o primeiro dedo abriu: ele não queria saber quem era.
+			live.setHoveredStatusTokenId(null);
 			// Segura as câmeras automáticas enquanto os dedos mandam.
 			isDraggingViewportRef.current = true;
 		};
@@ -4305,16 +4313,14 @@ function PlanCanvas({
 			if (!drag || !dragGroupRef.current || !appRef.current) return;
 			const now = performance.now();
 			const { width, height } = appRef.current.screen;
-			const push = edgePush(
-				drag.at,
-				{
-					left: drag.insets.left,
-					top: drag.insets.top,
-					right: width - drag.insets.right,
-					bottom: height - drag.insets.bottom,
-				},
-				now - drag.time,
-			);
+			const area = {
+				left: drag.insets.left,
+				top: drag.insets.top,
+				right: width - drag.insets.right,
+				bottom: height - drag.insets.bottom,
+			};
+			drag.rest = edgeRest(drag.rest, drag.at, area);
+			const push = edgePush(drag.at, drag.rest, area, now - drag.time);
 			drag.time = now;
 			if (push.x || push.y) {
 				const from = view();
@@ -4330,6 +4336,8 @@ function PlanCanvas({
 
 		const handlePointerMove = (e: PointerEvent) => {
 			if (e.pointerType === "touch") {
+				// Um dedo numa barra não arrasta a peça que outro segura no mapa.
+				if (!fingers.has(e.pointerId)) return;
 				const { camera: pinching } = fingers;
 				const next = fingers.move(
 					e.pointerId,
@@ -4613,6 +4621,7 @@ function PlanCanvas({
 							e.pointerType === "touch"
 								? {
 										at: local(e),
+										rest: local(e),
 										insets: planInsets(container),
 										time: performance.now(),
 									}
@@ -4771,6 +4780,8 @@ function PlanCanvas({
 		};
 
 		const handlePointerUp = (e: PointerEvent) => {
+			// Nem a solta: gravaria a peça onde está o dedo da barra.
+			if (e.pointerType === "touch" && !fingers.has(e.pointerId)) return;
 			camera.flush();
 			if (e.pointerType === "touch" && fingers.up(e.pointerId, view())) {
 				if (!fingers.camera) isDraggingViewportRef.current = false;
@@ -5143,6 +5154,11 @@ function PlanCanvas({
 		window.addEventListener("pointermove", handlePointerMove);
 		window.addEventListener("pointerup", handlePointerUp);
 		window.addEventListener("pointercancel", handlePointerUp);
+		// A cena pode mudar com a peça parada na borda: o mapa segue andando.
+		if (touchDragRef.current && dragGroupRef.current) {
+			touchDragRef.current.time = performance.now();
+			edgeFrameRef.current = requestAnimationFrame(followEdge);
+		}
 
 		return () => {
 			camera.flush();

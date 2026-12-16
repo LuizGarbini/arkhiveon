@@ -42,6 +42,10 @@ export function createPlanFingers() {
 		get camera() {
 			return camera;
 		},
+		/** Este dedo pousou no mapa? O que pousou numa barra não é da mesa. */
+		has(id: number) {
+			return fingers.has(id);
+		},
 		/** `primary`: o navegador garante que não há outro dedo na tela. */
 		down(id: number, at: Point, primary: boolean, view: View): FingerDown {
 			if (primary) {
@@ -133,6 +137,23 @@ export function touchedPiece<
 /** Faixa da borda que puxa a câmera enquanto um dedo arrasta uma peça. */
 const EDGE_PX = 28;
 const EDGE_SPEED = 0.55;
+/** Tremor do dedo que não conta como ir mais para fora. */
+const EDGE_SLOP_PX = 6;
+
+type Area = { left: number; right: number; top: number; bottom: number };
+
+/**
+ * De onde se conta o empurrão da borda. Quem pega a peça já encostada na borda
+ * não quer que o mapa fuja: ele só anda depois que o dedo vai mais para fora.
+ */
+export function edgeRest(rest: Point, at: Point, area: Area): Point {
+	const axis = (from: number, value: number, start: number, end: number) =>
+		value >= start + EDGE_PX && value <= end - EDGE_PX ? value : from;
+	return {
+		x: axis(rest.x, at.x, area.left, area.right),
+		y: axis(rest.y, at.y, area.top, area.bottom),
+	};
+}
 
 /**
  * Quanto a câmera anda, em px, com a peça segurada perto da borda da área livre.
@@ -140,20 +161,21 @@ const EDGE_SPEED = 0.55;
  */
 export function edgePush(
 	at: Point,
-	area: { left: number; right: number; top: number; bottom: number },
+	rest: Point,
+	area: Area,
 	elapsedMs: number,
 ): Point {
-	const push = (value: number, start: number, end: number) => {
+	const push = (value: number, from: number, start: number, end: number) => {
 		if (end - start < EDGE_PX * 4) return 0;
-		const before = Math.min(
-			1,
-			Math.max(0, (start + EDGE_PX - value) / EDGE_PX),
-		);
-		const after = Math.min(1, Math.max(0, (value - end + EDGE_PX) / EDGE_PX));
-		return (before - after) * EDGE_SPEED * Math.min(elapsedMs, 50);
+		const before =
+			value < from - EDGE_SLOP_PX ? (start + EDGE_PX - value) / EDGE_PX : 0;
+		const after =
+			value > from + EDGE_SLOP_PX ? (value - end + EDGE_PX) / EDGE_PX : 0;
+		const pull = (amount: number) => Math.min(1, Math.max(0, amount));
+		return (pull(before) - pull(after)) * EDGE_SPEED * Math.min(elapsedMs, 50);
 	};
 	return {
-		x: push(at.x, area.left, area.right),
-		y: push(at.y, area.top, area.bottom),
+		x: push(at.x, rest.x, area.left, area.right),
+		y: push(at.y, rest.y, area.top, area.bottom),
 	};
 }

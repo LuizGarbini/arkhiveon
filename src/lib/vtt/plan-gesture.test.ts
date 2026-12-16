@@ -4,6 +4,7 @@ import {
 	createFrameWriter,
 	createPlanFingers,
 	edgePush,
+	edgeRest,
 	touchedPiece,
 } from "./plan-gesture";
 
@@ -21,6 +22,15 @@ function pinching() {
 }
 
 describe("dedos sobre a planta", () => {
+	it("o dedo que pousou numa barra não é da mesa", () => {
+		const fingers = createPlanFingers();
+		fingers.down(1, { x: 100, y: 200 }, true, view);
+		expect(fingers.has(1)).toBe(true);
+		expect(fingers.has(2)).toBe(false);
+		fingers.up(1, view);
+		expect(fingers.has(1)).toBe(false);
+	});
+
 	it("um dedo só não mexe na câmera", () => {
 		const fingers = createPlanFingers();
 		fingers.down(1, { x: 100, y: 200 }, true, view);
@@ -125,16 +135,30 @@ describe("toque nas peças", () => {
 
 describe("peça na borda", () => {
 	const area = { left: 60, right: 390, top: 110, bottom: 700 };
+	const inside = { x: 200, y: 400 };
 	it("a câmera só anda perto da borda, e mais quanto mais perto", () => {
-		expect(edgePush({ x: 200, y: 400 }, area, 16)).toEqual({ x: 0, y: 0 });
-		const near = edgePush({ x: 370, y: 400 }, area, 16);
-		const past = edgePush({ x: 390, y: 400 }, area, 16);
+		expect(edgePush(inside, inside, area, 16)).toEqual({ x: 0, y: 0 });
+		const near = edgePush({ x: 370, y: 400 }, inside, area, 16);
+		const past = edgePush({ x: 390, y: 400 }, inside, area, 16);
 		expect(near.x).toBeLessThan(0);
 		expect(past.x).toBeLessThan(near.x);
-		expect(edgePush({ x: 200, y: 112 }, area, 16).y).toBeGreaterThan(0);
+		expect(edgePush({ x: 200, y: 112 }, inside, area, 16).y).toBeGreaterThan(0);
+	});
+	it("pegar a peça já na borda não faz o mapa fugir", () => {
+		const start = { x: 375, y: 400 };
+		const along = { x: 377, y: 360 };
+		const rest = edgeRest(start, along, area);
+		expect(rest).toEqual({ x: 375, y: 360 });
+		expect(edgePush(along, rest, area, 16)).toEqual({ x: 0, y: 0 });
+		expect(edgePush({ x: 365, y: 360 }, rest, area, 16).x).toBe(0);
+		// Ir mais para fora ainda leva o mapa junto.
+		expect(edgePush({ x: 385, y: 360 }, rest, area, 16).x).toBeLessThan(0);
+		// Entrou no mapa e voltou: vale a borda inteira de novo.
+		const back = edgeRest(rest, { x: 300, y: 360 }, area);
+		expect(edgePush({ x: 372, y: 360 }, back, area, 16).x).toBeLessThan(0);
 	});
 	it("numa faixa estreita demais, fica parada", () => {
 		const strip = { ...area, top: 110, bottom: 200 };
-		expect(edgePush({ x: 200, y: 112 }, strip, 16).y).toBe(0);
+		expect(edgePush({ x: 200, y: 112 }, inside, strip, 16).y).toBe(0);
 	});
 });
