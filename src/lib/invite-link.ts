@@ -28,12 +28,26 @@ export function keepPendingInvite(campaignId: string) {
 	}
 }
 
+/** Há um convite esperando esta pessoa entrar na conta? */
+export function hasPendingInvite(): boolean {
+	return readPendingInvite() !== null;
+}
+
 /** Devolve o convite guardado, uma única vez. */
 export function takePendingInvite(): string | null {
+	const id = readPendingInvite();
+	try {
+		localStorage.removeItem(PENDING_KEY);
+	} catch {
+		// Sem armazenamento, não há o que limpar.
+	}
+	return id;
+}
+
+function readPendingInvite(): string | null {
 	try {
 		const saved = localStorage.getItem(PENDING_KEY);
 		if (!saved) return null;
-		localStorage.removeItem(PENDING_KEY);
 		const { id, at } = JSON.parse(saved) as { id?: unknown; at?: unknown };
 		const age = Date.now() - Number(at);
 		return typeof id === "string" && age >= 0 && age < PENDING_MS

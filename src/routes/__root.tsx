@@ -88,8 +88,17 @@ function RootContent() {
 	const isErrorPreview = pathname === "/error-preview";
 	const isPrivacy = pathname === "/privacy";
 	const isTerms = pathname === "/terms";
+	// A carta do convite também abre para quem ainda não tem conta.
+	const isInvite = pathname.startsWith("/join/");
 
-	if (isLanding || isAuth || isErrorPreview || isPrivacy || isTerms) {
+	if (
+		isLanding ||
+		isAuth ||
+		isErrorPreview ||
+		isPrivacy ||
+		isTerms ||
+		isInvite
+	) {
 		return <Outlet />;
 	}
 

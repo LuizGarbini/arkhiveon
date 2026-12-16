@@ -118,7 +118,10 @@ describe("Routes smoke tests", () => {
 	);
 	it("shows an existing account error beside the registration email", async () => {
 		const defaults = auth.useAuth();
-		const signUp = vi.fn().mockResolvedValue("User already registered");
+		const signUp = vi.fn().mockResolvedValue({
+			error: "User already registered",
+			signedIn: false,
+		});
 		vi.spyOn(auth, "useAuth").mockReturnValue({
 			...defaults,
 			session: null,

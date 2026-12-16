@@ -18,12 +18,14 @@ import {
 	LoginV2,
 	loginSchema,
 } from "@/components/auth-login-v2";
+import { InviteReminder } from "@/components/invite-letter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/components/ui/toast";
 import { useDocumentMetadata } from "@/hooks/use-document-metadata";
 import { useAuth } from "@/lib/auth";
+import { hasPendingInvite } from "@/lib/invite-link";
 import { cn } from "@/lib/utils";
 
 const AUTH_MODES = ["login", "register", "forgot", "reset"] as const;
@@ -97,6 +99,7 @@ function AuthPage() {
 		"left",
 	);
 	const { session, loading } = useAuth();
+	const [invited] = useState(hasPendingInvite);
 	const navigate = useNavigate();
 
 	const titleMap: Record<AuthMode, string> = {
@@ -134,6 +137,7 @@ function AuthPage() {
 	if (layout === "v2") {
 		return (
 			<AuthV2Layout>
+				{invited && <InviteReminder />}
 				{mode === "login" ? (
 					<LoginV2
 						onForgot={() => setMode("forgot")}
@@ -142,7 +146,11 @@ function AuthPage() {
 				) : (
 					<>
 						{mode === "register" && (
-							<RegisterForm layout="v2" onLogin={() => setMode("login")} />
+							<RegisterForm
+								layout="v2"
+								invited={invited}
+								onLogin={() => setMode("login")}
+							/>
 						)}
 						{mode === "forgot" && <ForgotPasswordForm />}
 						{mode === "reset" && <ResetPasswordForm />}
@@ -271,6 +279,7 @@ function AuthPage() {
 				</Link>
 
 				<div className="panel corner-mark p-6 sm:p-8">
+					{invited && <InviteReminder />}
 					{/* Tabs */}
 					{mode !== "forgot" && mode !== "reset" ? (
 						<div className="mb-6 flex rounded-md border border-border bg-muted/50 p-0.5">
@@ -321,7 +330,7 @@ function AuthPage() {
 						{mode === "login" && (
 							<LoginForm onForgot={() => setMode("forgot")} />
 						)}
-						{mode === "register" && <RegisterForm />}
+						{mode === "register" && <RegisterForm invited={invited} />}
 						{mode === "forgot" && <ForgotPasswordForm />}
 						{mode === "reset" && <ResetPasswordForm />}
 					</div>
@@ -565,7 +574,9 @@ function LoginForm({ onForgot }: { onForgot: () => void }) {
 function RegisterForm({
 	onLogin,
 	layout,
+	invited,
 }: {
+	invited: boolean;
 	onLogin?: () => void;
 	layout?: "v2";
 }) {
@@ -573,7 +584,7 @@ function RegisterForm({
 	const toast = useToast();
 	const [showPw, setShowPw] = useState(false);
 	const [showConfirm, setShowConfirm] = useState(false);
-	const [success, setSuccess] = useState(false);
+	const [confirmEmail, setConfirmEmail] = useState<string | null>(null);
 	const [registrationError, setRegistrationError] = useState<{
 		existingAccount: boolean;
 		message: string;
@@ -593,7 +604,11 @@ function RegisterForm({
 
 	async function onSubmit(data: RegisterValues) {
 		setRegistrationError(null);
-		const error = await signUp(data.name, data.email, data.password);
+		const { error, signedIn } = await signUp(
+			data.name.trim(),
+			data.email,
+			data.password,
+		);
 		if (error) {
 			const existingAccount = /already registered|already exists/i.test(error);
 			setRegistrationError({
@@ -604,14 +619,17 @@ function RegisterForm({
 			});
 			return;
 		}
+		if (!signedIn) {
+			setConfirmEmail(data.email);
+			return;
+		}
 		toast.success({
 			title: "Conta criada",
-			description: "Agora entre com seu email e senha para acessar.",
+			description: `Boas-vindas ao Arkhiveon, ${data.name.trim()}.`,
 		});
-		setSuccess(true);
 	}
 
-	if (success) {
+	if (confirmEmail) {
 		return (
 			<div className="text-center space-y-4">
 				<div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500/10 ring-1 ring-emerald-500/20">
@@ -619,11 +637,12 @@ function RegisterForm({
 				</div>
 				<div>
 					<h2 className="font-display text-lg font-bold text-foreground">
-						Conta criada
+						Confirme seu e-mail
 					</h2>
-					<p className="mt-2 text-[13px] text-muted-foreground leading-relaxed">
-						Sua conta foi criada. Por segurança, faça login com seu email e
-						senha para acessar o Arkhiveon.
+					<p className="mt-2 text-sm leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
+						Enviamos uma mensagem para <strong>{confirmEmail}</strong>. Toque no
+						link dela para ativar a conta.
+						{invited && " Depois, abra de novo o link do convite."}
 					</p>
 				</div>
 				<Button
@@ -633,7 +652,7 @@ function RegisterForm({
 						onLogin ?? (() => window.location.assign("/auth?mode=login"))
 					}
 				>
-					Ir para o login
+					Já confirmei, entrar
 				</Button>
 			</div>
 		);
@@ -648,10 +667,12 @@ function RegisterForm({
 				/>
 				{layout === "v2" && <AuthMobileWordmark />}
 				<h2 className="font-display text-lg font-bold text-foreground">
-					Crie seu arquivo
+					{invited ? "Crie sua conta" : "Crie seu arquivo"}
 				</h2>
 				<p className="mt-1 text-[12px] text-muted-foreground">
-					Registre-se e organize suas campanhas
+					{invited
+						? "É grátis e leva um minuto"
+						: "Registre-se e organize suas campanhas"}
 				</p>
 			</div>
 
