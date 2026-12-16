@@ -6,7 +6,12 @@ vi.mock("@/lib/supabase", async (original) => ({
 	getSupabase: () => ({ rpc }),
 }));
 
-import { castSpell, changeSpellSlots } from "./spell-slot-changes";
+import {
+	castSpell,
+	changeSpellSlots,
+	takeLongRest,
+	undoLongRest,
+} from "./spell-slot-changes";
 import { useRPGStore } from "./store";
 import type { Character } from "./store/types";
 
@@ -141,5 +146,82 @@ describe("espaços de magia pelo servidor", () => {
 			deathSaves: { successes: 0, failures: 0 },
 			spellSlotsState: slots(0),
 		});
+	});
+});
+
+describe("descanso longo", () => {
+	const sheet = () => useRPGStore.getState().characters[0];
+	beforeEach(() =>
+		useRPGStore.setState({
+			characters: [
+				{ ...sheet(), system: "dnd5e", health: 15, healthMax: 21 } as Character,
+			],
+		}),
+	);
+	const rested = {
+		replayed: false,
+		spellSlotsState: slots(0),
+		health: 21,
+		tempHealth: 0,
+	};
+
+	it("PV e espaços voltam juntos, e dá para desfazer", async () => {
+		rpc.mockResolvedValue({ data: rested, error: null });
+		expect(await takeLongRest("d-1", owner, 1, false)).toEqual({
+			ok: true,
+			canUndo: true,
+			healed: true,
+		});
+		expect(sheet()).toMatchObject({ health: 21, spellSlotsState: slots(0) });
+		rpc.mockResolvedValue({
+			data: { spellSlotsState: slots(1), health: 15 },
+			error: null,
+		});
+		expect(await undoLongRest("d-1", owner)).toMatchObject({ ok: true });
+		expect(sheet()).toMatchObject({ health: 15, spellSlotsState: slots(1) });
+	});
+
+	it("resposta perdida repete o mesmo id uma vez", async () => {
+		rpc
+			.mockResolvedValueOnce({ data: null, error: { code: "" } })
+			.mockResolvedValueOnce({ data: rested, error: null });
+		expect(await takeLongRest("d-2", owner, 1, false)).toMatchObject({
+			ok: true,
+		});
+		expect(rpc.mock.calls.map(([, args]) => args.p_event_id)).toEqual([
+			"d-2",
+			"d-2",
+		]);
+	});
+
+	it("banco sem a migração: descansa como antes, recupera o PV e não promete desfazer", async () => {
+		rpc.mockImplementation(async (name: string) =>
+			name === "take_long_rest"
+				? { data: null, error: { code: "PGRST202" } }
+				: name === "set_character_hp"
+					? { data: { health: 21, healthMax: 21 }, error: null }
+					: {
+							data: { replayed: false, spellSlotsState: slots(0) },
+							error: null,
+						},
+		);
+		expect(await takeLongRest("d-3", owner, 1, false)).toEqual({
+			ok: true,
+			canUndo: false,
+			healed: true,
+		});
+		expect(sheet().health).toBe(21);
+	});
+
+	it("ficha que mudou depois não é desfeita", async () => {
+		rpc.mockResolvedValue({
+			data: null,
+			error: { code: "23514", message: "A ficha mudou depois do descanso." },
+		});
+		expect(await undoLongRest("d-1", owner)).toMatchObject({
+			ok: false,
+			message: "A ficha mudou depois do descanso.",
+		});
+		expect(sheet().health).toBe(15);
 	});
 });

@@ -1,5 +1,6 @@
 import { useCanLinkOnSheet } from "@/components/character-sheet/use-linked-items";
 import { useToast } from "@/components/ui/toast";
+import { longRestHeals } from "@/core/rules";
 import { useAuth } from "@/lib/auth";
 import {
 	canEditCharacterResources,
@@ -15,8 +16,11 @@ import {
 	type SlotChange,
 	type SlotOwner,
 	type SlotResult,
+	takeLongRest,
+	undoLongRest,
 } from "@/lib/spell-slot-changes";
 import type { Character, Spell } from "@/lib/store/types";
+import type { HpValues } from "@/lib/vtt/hp-quick";
 import { loadSpellCatalog, spellKeyOf } from "@/lib/vtt/spell-fx/registry";
 import { playSpell } from "@/lib/vtt/spell-fx/store";
 import { saveTokenSheet, tokenSheetCharacter } from "@/lib/vtt/token-sheet";
@@ -34,6 +38,10 @@ export interface SheetResourceApi {
 	save: (changes: ResourceChanges) => Promise<boolean>;
 	/** Gasta, devolve ou descansa. O banco decide; a tela espera a resposta. */
 	changeSlots: (change: SlotChange) => Promise<boolean>;
+	/** PV que o descanso vai mudar, lido na hora de confirmar. */
+	readHp?: () => HpValues & { max: number };
+	/** Aplica o descanso longo e oferece desfazer. */
+	longRest: (hitDiceRecovered: number) => Promise<boolean>;
 	/** Quem aparece conjurando na mesa. Sem token, a magia só gasta o espaço. */
 	casterTokenId?: string;
 	/** Lança a magia. Quem chama mostra a falha e repete com o mesmo id. */
@@ -82,6 +90,58 @@ export function useSheetResources(
 				result = await changeSpellSlots(id, owner, change, isStaff);
 			if (!result.ok) toast.error({ title: result.message });
 			return result.ok;
+		},
+		readHp: character
+			? () => {
+					const piece = cloneTokenId
+						? useVTTStore
+								.getState()
+								.tokens.find((token) => token.id === cloneTokenId)
+						: undefined;
+					return piece
+						? {
+								current: piece.hpCurrent ?? 0,
+								max: piece.hpMax ?? 0,
+								temp: piece.tempHp ?? 0,
+							}
+						: {
+								current: character.health,
+								max: character.healthMax,
+								temp: character.tempHealth ?? 0,
+							};
+				}
+			: undefined,
+		longRest: async (hitDiceRecovered) => {
+			if (!owner || !canEdit) return false;
+			const id = crypto.randomUUID();
+			const result = await takeLongRest(id, owner, hitDiceRecovered, isStaff);
+			if (!result.ok) {
+				toast.error({ title: result.message });
+				return false;
+			}
+			const name = character?.characterName || "A ficha";
+			toast.success({
+				title: `${name} descansou`,
+				description:
+					!result.healed && longRestHeals(character?.system)
+						? "O PV não mudou sozinho. Ajuste pela barra de PV."
+						: undefined,
+				durationMs: result.canUndo ? 10_000 : undefined,
+				noBlur: true,
+				closeTouch: true,
+				action: result.canUndo
+					? {
+							label: "Desfazer",
+							onClick: () =>
+								void undoLongRest(id, owner).then((undone) =>
+									undone.ok
+										? toast.info({ title: "Descanso desfeito", noBlur: true })
+										: toast.error({ title: undone.message }),
+								),
+						}
+					: undefined,
+			});
+			return true;
 		},
 		cast: async (spell, { eventId, slot, slotLevel, targetIds, share }) => {
 			if (!owner || !canEdit)

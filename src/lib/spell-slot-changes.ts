@@ -6,6 +6,7 @@
  * Nada muda na tela antes da resposta: um gasto recusado não aparece e some.
  */
 import {
+	longRestHeals,
 	longRestSlots,
 	restoreSlot,
 	shortRestSlots,
@@ -16,6 +17,7 @@ import type { Json } from "@/lib/database.types";
 import { useRPGStore } from "@/lib/store";
 import type { Character, SpellSlotsState } from "@/lib/store/types";
 import { getSupabase } from "@/lib/supabase";
+import { saveLinkedCharacterHp } from "@/lib/vtt/character-hp";
 import { saveTokenSheet, tokenSheetCharacter } from "@/lib/vtt/token-sheet";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import {
@@ -58,6 +60,8 @@ type ServerSlots = {
 	spellSlotsState: SpellSlotsState;
 	hitDiceUsed?: number;
 	deathSaves?: Character["deathSaves"];
+	health?: number;
+	tempHealth?: number;
 };
 
 function ownerSheet(owner: SlotOwner): Character | undefined {
@@ -70,11 +74,14 @@ function ownerSheet(owner: SlotOwner): Character | undefined {
 }
 
 function accept(owner: SlotOwner, result: ServerSlots) {
-	const { spellSlotsState, hitDiceUsed, deathSaves } = result;
+	const { spellSlotsState, hitDiceUsed, deathSaves, health, tempHealth } =
+		result;
 	const patch: Partial<Character> = {
 		spellSlotsState,
 		...(hitDiceUsed === undefined ? {} : { hitDiceUsed }),
 		...(deathSaves === undefined ? {} : { deathSaves }),
+		...(health === undefined ? {} : { health }),
+		...(tempHealth === undefined ? {} : { tempHealth }),
 	};
 	if (owner.characterId) {
 		useRPGStore.setState((state) => ({
@@ -271,4 +278,87 @@ export function castSpell(
 			}),
 		cast.slot ? { action: "spend", slot: cast.slot } : null,
 	);
+}
+
+export type LongRestResult =
+	| { ok: true; canUndo: boolean; healed: boolean }
+	| Extract<SlotResult, { ok: false }>;
+
+/** Espaços, dados de vida, salvaguardas e PV voltam juntos, numa transação. */
+export async function takeLongRest(
+	eventId: string,
+	owner: SlotOwner,
+	hitDiceRecovered: number,
+	isStaff: boolean,
+): Promise<LongRestResult> {
+	const before = ownerSheet(owner);
+	const client = getSupabase();
+	if (!before || !client)
+		return {
+			ok: false,
+			message: "Sem conexão: o descanso não foi aplicado.",
+			uncertain: false,
+		};
+	const attempt = () =>
+		inOrder(async () =>
+			client.rpc("take_long_rest", {
+				p_event_id: eventId,
+				...ownerArgs(owner),
+				p_initial_slots: initialSlots(before),
+				p_hit_dice_recovered: hitDiceRecovered,
+			}),
+		);
+	let { data, error } = await attempt();
+	// O mesmo id: se a primeira resposta se perdeu, o descanso não repete.
+	if (error && failure(error).uncertain) ({ data, error } = await attempt());
+	const heals = longRestHeals(before.system);
+	if (!error) {
+		accept(owner, data as unknown as ServerSlots);
+		return { ok: true, canUndo: true, healed: heals };
+	}
+	if (!isMissing(error)) return restFailure(error);
+
+	// Banco sem a migração: descansa como antes e recupera o PV da ficha à parte.
+	const rested = await changeSpellSlots(
+		eventId,
+		owner,
+		{ action: "long_rest", hitDiceRecovered },
+		isStaff,
+	);
+	if (!rested.ok) return rested;
+	const healed =
+		heals &&
+		Boolean(owner.characterId) &&
+		before.healthMax > 0 &&
+		(await saveLinkedCharacterHp({
+			characterId: before.id,
+			current: Math.max(before.health, before.healthMax),
+			canEditMax: false,
+			quiet: true,
+		}));
+	return { ok: true, canUndo: false, healed };
+}
+
+/** Só desfaz se a ficha continua como o descanso deixou. */
+export async function undoLongRest(
+	eventId: string,
+	owner: SlotOwner,
+): Promise<SlotResult> {
+	const client = getSupabase();
+	if (!client) return restFailure({});
+	const attempt = () =>
+		inOrder(async () => client.rpc("undo_long_rest", { p_event_id: eventId }));
+	let { data, error } = await attempt();
+	if (error && failure(error).uncertain) ({ data, error } = await attempt());
+	if (error) return restFailure(error);
+	// O clone guarda o PV na peça: o tempo real traz os dois de volta.
+	if (owner.characterId) accept(owner, data as unknown as ServerSlots);
+	return { ok: true, replayed: false };
+}
+
+function restFailure(error: unknown): Extract<SlotResult, { ok: false }> {
+	const result = failure(error);
+	return result.uncertain
+		? { ...result, message: "O servidor não respondeu. Tente de novo." }
+		: result;
 }

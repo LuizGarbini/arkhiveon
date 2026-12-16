@@ -128,6 +128,7 @@ const api = (over: Partial<SheetResourceApi> = {}) => ({
 	isStaff: false,
 	save: vi.fn(),
 	changeSlots: vi.fn(async () => true),
+	longRest: vi.fn(async () => true),
 	cast: vi.fn(async () => ({ ok: true as const, replayed: false })),
 	saveVision: vi.fn(),
 	...over,
@@ -282,15 +283,36 @@ describe("SheetResources · descansos e dados de vida", () => {
 		expect(r.save).not.toHaveBeenCalled();
 	});
 
-	it("descanso longo devolve tudo, metade dos dados de vida e zera as salvaguardas", () => {
-		const r = api();
+	it("descanso longo mostra o que muda e só aplica depois de confirmar", async () => {
+		const r = api({ readHp: () => ({ current: 15, max: 21, temp: 3 }) });
 		render(<SheetResources character={gasto} resources={r} />);
 		fireEvent.click(screen.getByRole("button", { name: "Descanso longo" }));
-		expect(r.changeSlots).toHaveBeenCalledWith({
-			action: "long_rest",
-			hitDiceRecovered: 5,
+		expect(r.longRest).not.toHaveBeenCalled();
+		const dialog = within(screen.getByRole("alertdialog"));
+		const line = (label: string) =>
+			dialog.getByText(label).parentElement?.textContent;
+		expect(line("PV")).toBe("PV1521");
+		expect(line("PV temporário")).toBe("PV temporário30");
+		expect(line("Dados de vida")).toBe("Dados de vida49");
+		await act(async () => {
+			fireEvent.click(dialog.getByRole("button", { name: "Descansar" }));
 		});
+		expect(r.longRest).toHaveBeenCalledWith(5);
 		expect(r.save).not.toHaveBeenCalled();
+	});
+
+	it("fora do D&D o descanso não promete PV", () => {
+		const r = api({ readHp: () => ({ current: 15, max: 21, temp: 0 }) });
+		render(
+			<SheetResources
+				character={{ ...gasto, system: "ordem" } as Character}
+				resources={r}
+			/>,
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Descanso longo" }));
+		const dialog = within(screen.getByRole("alertdialog"));
+		expect(dialog.queryByText("PV")).toBeNull();
+		expect(dialog.getByText(/o PV não muda sozinho/)).toBeTruthy();
 	});
 
 	it("mostra quantos dados de vida restam e gasta/recupera um", () => {
