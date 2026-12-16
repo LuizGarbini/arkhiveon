@@ -10,7 +10,14 @@ import {
 	TextStyle,
 	Texture,
 } from "pixi.js";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+	type ReactNode,
+	useEffect,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { Button } from "@/components/ui/button";
 import { showToast } from "@/components/ui/toast";
 import { objectArt } from "@/components/vtt-v2/studio-assets";
@@ -401,6 +408,7 @@ interface VTTCanvasProps {
 	) => Promise<unknown>;
 	/** Cola os tokens já deslocados. A persistência é o insert do spawn. */
 	onPasteTokens?: PasteTokens;
+	renderRoster?: (canSee: (token: VTTToken) => boolean) => ReactNode;
 	onRequestDeleteTokens?: () => void;
 	onBroadcastDrag?: (tokenId: string, x: number, y: number) => void;
 	onBroadcastCursor?: (x: number, y: number) => void;
@@ -551,6 +559,7 @@ function PlanCanvas({
 	onBroadcastDragBatch,
 	onUpdateToken,
 	onPasteTokens,
+	renderRoster,
 	onRequestDeleteTokens,
 	onBroadcastDrag,
 	onBroadcastCursor,
@@ -2530,11 +2539,13 @@ function PlanCanvas({
 			? state.combatants.find(({ id }) => id === state.turnId)?.tokenId
 			: undefined,
 	);
+	const rosterOpen = useVTTStore((s) => s.showRosterDrawer);
 	const combatPanelOpen = useCombatStore((state) => state.panelOpen);
 	const combatFogPaths =
 		!isGM &&
 		sceneFogEnabled &&
 		(combatPanelOpen ||
+			rosterOpen ||
 			attackFeedback ||
 			followTokenId ||
 			selectedTokenIds.length === 1)
@@ -4781,6 +4792,12 @@ function PlanCanvas({
 			characterOwners,
 		);
 
+	const canSeeOnBoard = (token: VTTToken) =>
+		!!scene &&
+		(ownsPlayableToken(token, scene.id, user?.id, characterOwners) ||
+			((!sceneFogEnabled ||
+				(combatFogReady && (!scene.fogExploration || visionReady))) &&
+				canSeeAttackToken(token)));
 	return (
 		<div className="absolute inset-0 h-full w-full">
 			<div
@@ -4788,17 +4805,13 @@ function PlanCanvas({
 				data-vtt-canvas=""
 				className="absolute inset-0 h-full w-full touch-none select-none overflow-hidden bg-background"
 			/>
+			{scene && renderRoster?.(canSeeOnBoard)}
 			{scene && combatPanelOpen && (
 				<VTTCombatPanel
 					sceneActive={scene.isActive}
 					userId={user?.id}
 					characterOwners={characterOwners}
-					canSeeToken={(token) =>
-						ownsPlayableToken(token, scene.id, user?.id, characterOwners) ||
-						((!sceneFogEnabled ||
-							(combatFogReady && (!scene.fogExploration || visionReady))) &&
-							canSeeAttackToken(token))
-					}
+					canSeeToken={canSeeOnBoard}
 				/>
 			)}
 			{!rendererReady && (

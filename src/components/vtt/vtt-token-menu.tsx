@@ -39,7 +39,9 @@ import {
 import { VttHpAdjust } from "@/components/vtt/vtt-hp-adjust";
 import { VTTQuickSaves } from "@/components/vtt/vtt-quick-saves";
 import {
-	tokenRemovalKind,
+	matchesRemovalTarget,
+	type TokenRemovalRequest,
+	tokenRemovalTarget,
 	VTTRemoveTokenDialog,
 } from "@/components/vtt/vtt-remove-token-dialog";
 import { VTTTokenFigureSelect } from "@/components/vtt/vtt-token-figure-select";
@@ -137,7 +139,9 @@ export function VTTTokenMenu({
 	const [customSize, setCustomSize] = useState<string | null>(null);
 	const [chosenSizeKey, setChosenSizeKey] = useState<string | null>(null);
 	const [viewerOpen, setViewerOpen] = useState(false);
-	const [removeOpen, setRemoveOpen] = useState(false);
+	const [removal, setRemoval] = useState<TokenRemovalRequest | null>(null);
+	const staleRemoval =
+		!!removal && !matchesRemovalTarget(removal.targets[0], token ?? undefined);
 	const [removeError, setRemoveError] = useState<string | null>(null);
 	// Quem abriu o visualizador (retrato ou item do menu) recebe o foco de volta.
 	const viewerOpenerRef = useRef<HTMLElement | null>(null);
@@ -160,7 +164,7 @@ export function VTTTokenMenu({
 			await saveToken(id, updates);
 		});
 	const confirmRemove = () => {
-		if (!token) return;
+		if (!token || !removal || staleRemoval) return;
 		setRemoveError(null);
 		void runMutation(async () => {
 			const failed =
@@ -171,7 +175,7 @@ export function VTTTokenMenu({
 					setRemoveError(failed);
 					return;
 				}
-				setRemoveOpen(false);
+				setRemoval(null);
 			} catch (cause) {
 				setRemoveError(cause instanceof Error ? cause.message : failed);
 			}
@@ -941,7 +945,12 @@ export function VTTTokenMenu({
 						variant="outline"
 						onClick={() => {
 							setRemoveError(null);
-							setRemoveOpen(true);
+							const target = tokenRemovalTarget(token);
+							setRemoval({
+								name: target.name,
+								kind: target.kind,
+								targets: [target],
+							});
 						}}
 						aria-label={`Remover ${token.name} da mesa`}
 						className="h-9 [@media(pointer:coarse)]:h-11 w-full gap-1.5 rounded-lg border-white/[0.07] bg-black/20 text-xs font-medium text-muted-foreground hover:border-destructive/35 hover:bg-destructive/12 hover:text-destructive"
@@ -952,19 +961,12 @@ export function VTTTokenMenu({
 				</div>
 			</fieldset>
 			<VTTRemoveTokenDialog
-				request={
-					removeOpen
-						? {
-								name: token.name,
-								tokenIds: [token.id],
-								kind: tokenRemovalKind(token),
-							}
-						: null
-				}
+				request={removal}
+				stale={staleRemoval}
 				pending={saving}
 				error={removeError}
 				onOpenChange={(open) => {
-					if (!open) setRemoveOpen(false);
+					if (!open) setRemoval(null);
 				}}
 				onConfirm={confirmRemove}
 			/>

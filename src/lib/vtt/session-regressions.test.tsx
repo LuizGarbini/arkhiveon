@@ -735,7 +735,13 @@ it("pede confirmação dos tokens selecionados e cancela sem gravar", async () =
 	expect(mock.deleted).toEqual([[token.id, "clone"]]);
 });
 
-it.each(["renomeado", "removido", "desvinculado", "seleção alterada"])(
+it.each([
+	"renomeado",
+	"removido",
+	"desvinculado",
+	"outra ficha",
+	"seleção alterada",
+])(
 	"interrompe a exclusão em grupo após atualização da mesa (%s)",
 	async (change) => {
 		mock.role = "owner";
@@ -749,6 +755,8 @@ it.each(["renomeado", "removido", "desvinculado", "seleção alterada"])(
 			canvas().onRequestDeleteTokens();
 		});
 		act(() => {
+			if (change === "outra ficha")
+				state.addToken({ ...second, characterId: "outra" });
 			if (change === "removido") state.removeToken(second.id);
 			if (change === "renomeado")
 				state.addToken({ ...second, name: "Outra criatura" });

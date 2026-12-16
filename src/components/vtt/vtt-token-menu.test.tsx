@@ -435,6 +435,37 @@ describe("VTTTokenMenu — Tooltip do DS no lugar de title nativo", () => {
 		expect(Object.keys(patch ?? {})).toEqual(["rotation"]);
 	});
 
+	it("pede nova confirmação se a ficha passar a ser independente", async () => {
+		useVTTStore.setState({ isGM: true, activeTokenIdForMenu: baseToken.id });
+		const onDeleteToken = vi.fn(async () => true);
+		const props = { onDeleteToken, onUpdateToken: vi.fn(async () => {}) };
+		const { rerender } = render(
+			<VTTTokenMenu
+				{...props}
+				token={{ ...baseToken, characterId: "char-1" }}
+			/>,
+		);
+		fireEvent.click(
+			screen.getByRole("button", { name: "Remover Elbereth da mesa" }),
+		);
+		rerender(
+			<VTTTokenMenu
+				{...props}
+				token={{ ...baseToken, hasIndependentSheet: true }}
+			/>,
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Remover da mesa" }));
+		expect(onDeleteToken).not.toHaveBeenCalled();
+		expect(screen.getByRole("alert").textContent).toContain("Revise");
+		fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		fireEvent.click(
+			screen.getByRole("button", { name: "Remover Elbereth da mesa" }),
+		);
+		expect(screen.getByRole("dialog").textContent).toContain(
+			"A ficha independente será apagada",
+		);
+	});
 	it("Remover da mesa pede confirmação e só então apaga o token", async () => {
 		const { onDeleteToken } = setup({ characterId: "char-1" });
 		fireEvent.click(

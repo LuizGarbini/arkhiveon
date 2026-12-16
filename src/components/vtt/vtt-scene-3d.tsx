@@ -207,6 +207,7 @@ export function VTTScene3D({
 	cameraRef,
 	onAttackViewAvailable,
 	gmTools,
+	renderRoster,
 	renderToolbar,
 	immersive = false,
 	frameImmersion,
@@ -237,6 +238,7 @@ export function VTTScene3D({
 	immersive?: boolean;
 	frameImmersion?: RefObject<(() => void) | null>;
 	renderToolbar?: (commands: ReactNode) => ReactNode;
+	renderRoster?: (canSee: (token: VTTToken) => boolean) => ReactNode;
 	discoveriesEnabled?: boolean;
 	previewPlayer?: boolean;
 	cameraMode?: StudioCameraMode;
@@ -2264,6 +2266,7 @@ export function VTTScene3D({
 					canSeeToken={(token) => turnTokenIds.has(token.id)}
 				/>
 			)}
+			{!previewing && renderRoster?.((token) => turnTokenIds.has(token.id))}
 			{!previewing && renderToolbar?.(sceneCommands)}
 			{!compactTools && gmTools}
 			{!compactTools && shortcuts}

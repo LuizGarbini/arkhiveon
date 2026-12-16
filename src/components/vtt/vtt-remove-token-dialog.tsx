@@ -7,12 +7,13 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
+import type { VTTToken } from "@/lib/vtt/types";
 
 export type TokenRemovalKind = "character" | "npc" | "token" | "independent";
 
 export interface TokenRemovalRequest {
 	name: string;
-	tokenIds: string[];
+	targets: TokenRemovalTarget[];
 	kind: TokenRemovalKind;
 }
 
@@ -25,6 +26,33 @@ export function tokenRemovalKind(token: {
 	if (token.characterId) return "character";
 	if (token.npcId) return "npc";
 	return "token";
+}
+
+export function tokenRemovalTarget(token: VTTToken) {
+	return {
+		id: token.id,
+		name: token.name,
+		sceneId: token.sceneId,
+		kind: tokenRemovalKind(token),
+		characterId: token.characterId ?? null,
+		npcId: token.npcId ?? null,
+	};
+}
+export type TokenRemovalTarget = ReturnType<typeof tokenRemovalTarget>;
+
+export function matchesRemovalTarget(
+	target: TokenRemovalTarget,
+	token: VTTToken | undefined,
+) {
+	return (
+		!!token &&
+		token.id === target.id &&
+		token.sceneId === target.sceneId &&
+		token.name === target.name &&
+		tokenRemovalKind(token) === target.kind &&
+		(token.characterId ?? null) === target.characterId &&
+		(token.npcId ?? null) === target.npcId
+	);
 }
 
 export function tokenRemovalDetail(
@@ -47,17 +75,23 @@ export function tokenRemovalDetail(
 export function VTTRemoveTokenDialog({
 	request,
 	pending,
+	stale,
 	error,
 	onOpenChange,
 	onConfirm,
 }: {
 	request: TokenRemovalRequest | null;
 	pending: boolean;
+	stale: boolean;
 	error: string | null;
 	onOpenChange: (open: boolean) => void;
 	onConfirm: () => void;
 }) {
-	const count = request?.tokenIds.length ?? 0;
+	const warning =
+		stale && !pending
+			? "A mesa mudou. Revise os tokens e abra a confirmação novamente."
+			: error;
+	const count = request?.targets.length ?? 0;
 	return (
 		<Dialog
 			open={request !== null}
@@ -77,9 +111,9 @@ export function VTTRemoveTokenDialog({
 						{request ? tokenRemovalDetail(request.kind, count) : ""}
 					</DialogDescription>
 				</DialogHeader>
-				{error && (
+				{warning && (
 					<p role="alert" className="text-sm text-destructive">
-						{error}
+						{warning}
 					</p>
 				)}
 				<div className="flex items-center justify-end gap-2 border-t border-border/40 pt-3">
@@ -96,7 +130,7 @@ export function VTTRemoveTokenDialog({
 						type="button"
 						variant="destructive"
 						className="h-11 gap-1.5 px-4"
-						disabled={pending || count === 0}
+						disabled={pending || stale || count === 0}
 						onClick={onConfirm}
 					>
 						<Trash2 className="size-3.5" />
