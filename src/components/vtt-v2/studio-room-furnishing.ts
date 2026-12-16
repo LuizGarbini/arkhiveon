@@ -429,6 +429,9 @@ function hallDistance(room: Room, cell: Cell, index: number) {
 	);
 }
 
+// Cabe inteira em uma casa.
+const REQUIRED_COMPACT_SIZE = 0.95;
+
 export function furnishStudioRoom(
 	map: StudioMap,
 	room: Room,
@@ -436,6 +439,7 @@ export function furnishStudioRoom(
 	seed: number,
 	density: RoomFurnishingDensity = "full",
 	rearranging?: { keepFree: readonly Cell[] },
+	required?: AssetId,
 ) {
 	const random = harborRandom(seed);
 	const prefix = furnishingPrefix(room);
@@ -756,6 +760,44 @@ export function furnishStudioRoom(
 		});
 		lamps.push(point);
 		firstLamp ??= best;
+	}
+
+	// A peça que guarda uma pista não pode faltar. Sem lugar para o tamanho
+	// normal, ela entra menor e depois das luzes:
+	// o resto da sala fica como estava.
+	const missing = ASSETS.find(
+		({ id }) =>
+			id === required && !props.some(({ asset }) => asset === required),
+	);
+	if (missing) {
+		const spot = edges.find(({ cell }) => {
+			const key = keyOf(cell);
+			return (
+				!reserved.has(key) &&
+				!occupied.has(key) &&
+				!splitsFloor(new Set([...occupied, key]))
+			);
+		});
+		const id = furnishingSlotId(
+			map,
+			room,
+			listed.indexOf(missing.id),
+			missing.id,
+		);
+		if (spot && id) {
+			occupied.add(keyOf(spot.cell));
+			props.push({
+				id,
+				name: missing.name,
+				asset: missing.id,
+				point: pointOf({ x: spot.cell.col + 0.5, y: spot.cell.row + 0.5 }),
+				size: REQUIRED_COMPACT_SIZE,
+				angle: ((spot.side + 1) * 90) % 360,
+				layer: "objects",
+				audience: "everyone",
+				visible: true,
+			});
+		}
 	}
 
 	return { props, effects };

@@ -413,6 +413,12 @@ function furnishDungeon(
 			purpose,
 			decorSeed >>> 0,
 			furnishingDensity(density),
+			undefined,
+			withDescentClue && index === 0
+				? cryptDescentClue.asset
+				: withEncounter && index === goal
+					? studioEncounterClueAsset(theme)
+					: undefined,
 		);
 		const intensity = keep
 			? purpose === "vault" || purpose === "command"

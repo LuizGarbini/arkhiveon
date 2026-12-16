@@ -8,6 +8,8 @@ import {
 	DUNGEON_THEMES,
 	type DungeonTheme,
 } from "./studio-dungeon";
+import { studioGeneratedClue } from "./studio-generated-play";
+import type { StudioMap } from "./studio-model";
 
 // Um código de planta sem as opções novas recria o mapa de quando foi copiado.
 // Estes resumos foram tirados antes da densidade e da arquitetura existirem: se
@@ -43,11 +45,36 @@ it.each(Object.keys(DUNGEON_THEMES) as DungeonTheme[])(
 	},
 );
 
+/** Algumas criptas antigas saíam sem a pia que guarda a pista. Hoje ela entra
+ * menor; sem ela, o mapa tem de ser o mesmo de antes. */
+function withoutAddedClue(map: StudioMap): StudioMap {
+	const added = map.props.find(
+		({ id, size }) => id === map.generatedClue?.propId && size === 0.95,
+	);
+	if (!added) return map;
+	const { generatedClue: _, ...rest } = map;
+	return { ...rest, props: map.props.filter((prop) => prop !== added) };
+}
+
+it("toda cripta com ossuário traz a pista da descida", () => {
+	for (const count of DUNGEON_ROOM_COUNTS)
+		for (const layout of ["loop", "linear"] as const)
+			for (const seed of [...seeds, 1048229618, 1892361588, 2518525221]) {
+				const [upper] = createCryptLevels(count, seed, undefined, layout, true);
+				expect(
+					studioGeneratedClue(upper),
+					`${count} ${layout} ${seed}`,
+				).toBeTruthy();
+			}
+});
+
 it("códigos antigos recriam a cripta com ossuário, o posto com encontro e o bairro", () => {
 	expect(
 		digest(
 			seeds.flatMap((seed) => [
-				createCryptLevels(6, seed, undefined, "loop", true, [1, 2]),
+				createCryptLevels(6, seed, undefined, "loop", true, [1, 2]).map(
+					withoutAddedClue,
+				),
 				createDungeonDraft("keep", 8, seed, "linear", true, 3),
 				createCanalDistrict(8, seed, "bairro", "drizzle", "meander"),
 			]),
