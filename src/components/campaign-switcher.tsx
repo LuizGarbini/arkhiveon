@@ -63,6 +63,8 @@ function RoleBadge({ role }: { role: MembershipRole | undefined }) {
 }
 
 interface CampaignSwitcherProps {
+	/** No celular, o menu lateral fica por cima das janelas: feche-o. */
+	onOpenForm?: () => void;
 	isCollapsed: boolean;
 }
 
@@ -88,7 +90,10 @@ function colorForIndex(index: number): string {
 	return CAMPAIGN_COLORS[index % CAMPAIGN_COLORS.length];
 }
 
-export function CampaignSwitcher({ isCollapsed }: CampaignSwitcherProps) {
+export function CampaignSwitcher({
+	isCollapsed,
+	onOpenForm,
+}: CampaignSwitcherProps) {
 	const { user } = useAuth();
 	const campaigns = useRPGStore((state) => state.campaigns);
 	const worlds = useRPGStore((state) => state.worlds);
@@ -157,6 +162,7 @@ export function CampaignSwitcher({ isCollapsed }: CampaignSwitcherProps) {
 		setCampaignWorldPreset(worldId);
 		setCampaignFormSession((session) => session + 1);
 		setIsOpen(false);
+		onOpenForm?.();
 		setShowCampaignForm(true);
 	}
 
@@ -485,7 +491,9 @@ export function CampaignSwitcher({ isCollapsed }: CampaignSwitcherProps) {
 													onClick={(event) => {
 														event.preventDefault();
 														event.stopPropagation();
+														setIsOpen(false);
 														setCampaignToEdit(campaign);
+														onOpenForm?.();
 														setCampaignEditTab("members");
 													}}
 													aria-label={`Gerenciar jogadores de ${campaign.name}`}
@@ -498,7 +506,9 @@ export function CampaignSwitcher({ isCollapsed }: CampaignSwitcherProps) {
 													onClick={(event) => {
 														event.preventDefault();
 														event.stopPropagation();
+														setIsOpen(false);
 														setCampaignToEdit(campaign);
+														onOpenForm?.();
 														setCampaignEditTab("general");
 													}}
 													aria-label={`Editar campanha ${campaign.name}`}
