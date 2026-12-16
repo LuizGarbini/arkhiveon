@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -116,6 +117,7 @@ export function VTTStudioImport({
 	const toast = useToast();
 	const [state, setState] = useState<LoadState>({ status: "loading" });
 	const [name, setName] = useState("");
+	const [adjusting, setAdjusting] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const [progress, setProgress] = useState<string>();
 	const [visibilityConfirmed, setVisibilityConfirmed] = useState(false);
@@ -385,6 +387,107 @@ export function VTTStudioImport({
 			(total, draft) => total + (draft.play?.discoveries.length ?? 0),
 			0,
 		) ?? 0);
+	const sceneSettings = state.status === "ready" && (
+		<>
+			<div className="space-y-1.5">
+				<label htmlFor={fieldId} className="text-sm font-medium">
+					Nome da cena
+				</label>
+				<Input
+					id={fieldId}
+					value={name}
+					onChange={(event) => setName(event.target.value)}
+					className="h-11 text-base"
+					disabled={busy}
+					maxLength={120}
+					required
+					// Campo obrigatório dentro da parte recolhida: abre para mostrar.
+					onInvalid={() => setAdjusting(true)}
+				/>
+			</div>
+			<fieldset className="grid gap-3 rounded-lg border border-border/70 bg-card px-3 py-2">
+				<legend className="px-1 text-sm font-medium">
+					Visibilidade ao publicar
+				</legend>
+				{[state.draft, ...(linked ?? [])].map((draft) => {
+					const value =
+						visibilityByScene[draft.id] ?? draft.initialVisibility ?? "open";
+					const sceneName =
+						draft.id === state.draft.id
+							? name.trim() || draft.name
+							: draft.name;
+					return (
+						<div key={draft.id} className="grid min-w-0 gap-1.5">
+							{Boolean(linked?.length) && (
+								<span className="truncate text-sm font-medium">
+									{sceneName}
+								</span>
+							)}
+							<SelectRoot<StudioSceneVisibility>
+								items={visibilityOptions}
+								value={value}
+								disabled={busy || visibilityConfirmed}
+								onValueChange={(next) => {
+									if (next)
+										setVisibilityByScene((current) => ({
+											...current,
+											[draft.id]: next,
+										}));
+								}}
+							>
+								<SelectTrigger
+									aria-label={
+										linked?.length
+											? `Visibilidade de ${sceneName}`
+											: "Visibilidade inicial"
+									}
+									aria-describedby={`${fieldId}-visibility`}
+									className="min-h-11 w-full"
+								>
+									<SelectValue />
+								</SelectTrigger>
+								<SelectContent>
+									{visibilityOptions.map((option) => (
+										<SelectItem key={option.value} value={option.value}>
+											{option.label}
+										</SelectItem>
+									))}
+								</SelectContent>
+							</SelectRoot>
+						</div>
+					);
+				})}
+				<div
+					id={`${fieldId}-visibility`}
+					className="space-y-1 text-xs text-muted-foreground"
+				>
+					{visibilityOptions
+						.filter(({ value }) =>
+							[state.draft, ...(linked ?? [])].some(
+								(draft) =>
+									(visibilityByScene[draft.id] ??
+										draft.initialVisibility ??
+										"open") === value,
+							),
+						)
+						.map(({ value, label, description }) => (
+							<p key={value}>
+								{Boolean(linked?.length) && (
+									<span className="font-medium text-foreground">{label}: </span>
+								)}
+								{description}
+							</p>
+						))}
+				</div>
+				{visibilityConfirmed && (
+					<p className="text-xs text-muted-foreground">
+						A visibilidade foi guardada para retomar a importação. Você pode
+						alterá-la nas configurações da cena.
+					</p>
+				)}
+			</fieldset>
+		</>
+	);
 	const message =
 		error ?? (upload.state.status === "error" ? upload.state.message : null);
 	return (
@@ -479,103 +582,40 @@ export function VTTStudioImport({
 								},
 							)}
 						</svg>
-						<p className="text-xs text-muted-foreground">
-							{state.draft.walls.filter(({ kind }) => kind !== "door").length}{" "}
-							segmentos de parede ·{" "}
-							{state.draft.walls.filter(({ kind }) => kind === "door").length}{" "}
-							portas
-							{lightCount > 0 &&
-								` · ${lightCount} ${lightCount === 1 ? "fonte" : "fontes"} de luz`}
-							{state.draft.grid.visible
-								? " · Grade quadrada"
-								: " · Grade livre"}
-						</p>
-						<div className="space-y-1.5">
-							<label htmlFor={fieldId} className="text-sm font-medium">
-								Nome da cena
-							</label>
-							<Input
-								id={fieldId}
-								value={name}
-								onChange={(event) => setName(event.target.value)}
-								className="h-11 text-base"
-								disabled={busy}
-								maxLength={120}
-								required
-							/>
-						</div>
-						<fieldset className="grid gap-3 rounded-lg border border-border/70 bg-card px-3 py-2">
-							<legend className="px-1 text-sm font-medium">
-								Visibilidade ao publicar
-							</legend>
-							{[state.draft, ...(linked ?? [])].map((draft) => {
-								const value =
-									visibilityByScene[draft.id] ??
-									draft.initialVisibility ??
-									"open";
-								const sceneName =
-									draft.id === state.draft.id
-										? name.trim() || draft.name
-										: draft.name;
-								const descriptionId = `${fieldId}-visibility-${draft.id}`;
-								return (
-									<div key={draft.id} className="grid min-w-0 gap-1.5">
-										{Boolean(linked?.length) && (
-											<span className="truncate text-sm font-medium">
-												{sceneName}
-											</span>
-										)}
-										<SelectRoot<StudioSceneVisibility>
-											items={visibilityOptions}
-											value={value}
-											disabled={busy || visibilityConfirmed}
-											onValueChange={(next) => {
-												if (next)
-													setVisibilityByScene((current) => ({
-														...current,
-														[draft.id]: next,
-													}));
-											}}
-										>
-											<SelectTrigger
-												aria-label={
-													linked?.length
-														? `Visibilidade de ${sceneName}`
-														: "Visibilidade inicial"
-												}
-												aria-describedby={descriptionId}
-												className="min-h-11 w-full"
-											>
-												<SelectValue />
-											</SelectTrigger>
-											<SelectContent>
-												{visibilityOptions.map((option) => (
-													<SelectItem key={option.value} value={option.value}>
-														{option.label}
-													</SelectItem>
-												))}
-											</SelectContent>
-										</SelectRoot>
-										<p
-											id={descriptionId}
-											className="text-xs text-muted-foreground"
-										>
-											{
-												visibilityOptions.find(
-													(option) => option.value === value,
-												)?.description
-											}
-										</p>
-									</div>
-								);
-							})}
-							{visibilityConfirmed && (
-								<p className="text-xs text-muted-foreground">
-									A visibilidade foi guardada para retomar a importação. Você
-									pode alterá-la nas configurações da cena.
-								</p>
-							)}
-						</fieldset>
+						{!adventure && (
+							<p className="text-xs text-muted-foreground">
+								{state.draft.walls.filter(({ kind }) => kind !== "door").length}{" "}
+								segmentos de parede ·{" "}
+								{state.draft.walls.filter(({ kind }) => kind === "door").length}{" "}
+								portas
+								{lightCount > 0 &&
+									` · ${lightCount} ${lightCount === 1 ? "fonte" : "fontes"} de luz`}
+								{state.draft.grid.visible
+									? " · Grade quadrada"
+									: " · Grade livre"}
+							</p>
+						)}
+						{adventure ? (
+							<details
+								open={adjusting}
+								onToggle={(event) => setAdjusting(event.currentTarget.open)}
+								className="group rounded-lg border border-border/70 bg-card px-3"
+							>
+								<summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 rounded-lg text-sm outline-none focus-visible:ring-2 focus-visible:ring-primary [&::-webkit-details-marker]:hidden">
+									<span className="min-w-0 flex-1 py-2">
+										<span className="block font-medium">Ajustar cenas</span>
+										<span className="block text-muted-foreground">{`${1 + (linked?.length ?? 0)} ${linked?.length ? "cenas prontas" : "cena pronta"} para jogar. Mude o nome e a visibilidade se quiser.`}</span>
+									</span>
+									<ChevronDown
+										className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none"
+										aria-hidden
+									/>
+								</summary>
+								<div className="space-y-4 pb-3">{sceneSettings}</div>
+							</details>
+						) : (
+							sceneSettings
+						)}
 						{(cast.length > 0 || clueCount > 0) && (
 							<section className="space-y-1 rounded-lg border border-border/70 bg-card px-3 py-2 text-sm">
 								<h3 className="font-medium">

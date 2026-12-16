@@ -201,20 +201,45 @@ describe("acesso ao VTT v2", () => {
 	it("oferece a Beta da mesma campanha no menu para jogadores", async () => {
 		useVTTStore.setState({ isGM: false });
 		renderBar();
-		expect(screen.queryByText("Aventuras e editor de mapas")).toBeNull();
+		expect(screen.queryByText("Editor de mapas")).toBeNull();
 		fireEvent.click(
 			screen.getByRole("button", { name: "Mais opções da mesa" }),
 		);
 		const link = await screen.findByRole("menuitem", {
-			name: "Aventuras e editor de mapas, Beta, em nova aba",
+			name: "Editor de mapas, Beta, em nova aba",
 		});
 		expect(link.getAttribute("href")).toBe("/vtt-v2.html?campanha=camp");
 		expect(link.getAttribute("target")).toBe("_blank");
 		expect(
-			screen.queryByRole("menuitem", { name: /Meu acesso|Segundo mestre/ }),
+			screen.queryByRole("menuitem", {
+				name: /Meu acesso|Segundo mestre|Aventuras prontas/,
+			}),
 		).toBeNull();
 		expect(screen.getByRole("heading", { name: "Campanha" })).toBeDefined();
 	});
+});
+
+it("leva o mestre direto às aventuras prontas", async () => {
+	useVTTStore.setState({ isGM: true });
+	renderBar();
+	fireEvent.click(screen.getByRole("button", { name: "Mais opções da mesa" }));
+	const link = await screen.findByRole("menuitem", {
+		name: /Aventuras prontas/,
+	});
+	expect(link.getAttribute("href")).toBe(
+		"/vtt-v2.html?campanha=camp&abrir=aventuras",
+	);
+});
+
+it("para o jogador, a barra diz a cena em jogo, não o que ele mesmo vê", () => {
+	useVTTStore.setState({
+		isGM: false,
+		scenes: [scene({ id: "cripta", name: "Cripta", isActive: true })],
+		activeSceneId: "cripta",
+	});
+	renderBar();
+	expect(screen.getByText("Em jogo: Cripta")).toBeTruthy();
+	expect(screen.queryByText(/Jogadores veem/)).toBeNull();
 });
 
 describe("barra de cenas em pastas", () => {

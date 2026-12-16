@@ -553,20 +553,11 @@ export default function StudioAdventureDialog({
 							</Button>
 						</>
 					)}
-					{campaign && (
-						<Button
-							type="button"
-							size="touch"
-							variant="outline"
-							disabled={sending}
-							onClick={() => void send(entry)}
-						>
-							{sending ? "Preparando aventura…" : "Levar para a campanha"}
-						</Button>
-					)}
 					<Button
 						type="button"
 						size="touch"
+						// Quem veio da campanha veio buscar a aventura, não testá-la.
+						variant={campaign ? "outline" : "default"}
 						disabled={sending}
 						onClick={() => {
 							setTesting(true);
@@ -575,6 +566,16 @@ export default function StudioAdventureDialog({
 					>
 						{paused.has(entry.id) ? "Continuar partida" : "Jogar agora"}
 					</Button>
+					{campaign && (
+						<Button
+							type="button"
+							size="touch"
+							disabled={sending}
+							onClick={() => void send(entry)}
+						>
+							{sending ? "Preparando aventura…" : "Levar para a campanha"}
+						</Button>
+					)}
 				</div>
 			)}
 		</>

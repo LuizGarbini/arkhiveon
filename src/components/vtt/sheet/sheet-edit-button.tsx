@@ -1,6 +1,9 @@
 import { Pencil } from "lucide-react";
 import { useState } from "react";
-import { buildModuleSaveUpdate } from "@/components/character-sheet/fields";
+import {
+	buildModuleSaveUpdate,
+	type CharacterFormValues,
+} from "@/components/character-sheet/fields";
 import { useCanEditSheet } from "@/components/character-sheet/use-can-edit-sheet";
 import { ModuleEditorDialog } from "@/components/character-sheet/view/module-editor-dialog";
 import { Button } from "@/components/ui/button";
@@ -10,9 +13,15 @@ import type { Character } from "@/lib/store/types";
 
 export function SheetEditButton({
 	character,
+	label,
+	focusField,
 	onSave,
 }: {
 	character: Character;
+	/** Botão com texto, para avisos que levam à edição. */
+	label?: string;
+	/** Campo que a edição abre já pronto para mudar. */
+	focusField?: keyof CharacterFormValues;
 	onSave?: (patch: Partial<Character>) => Promise<void>;
 }) {
 	const canEdit = useCanEditSheet(character);
@@ -30,13 +39,18 @@ export function SheetEditButton({
 			<Button
 				type="button"
 				variant="outline"
-				aria-label="Editar ficha"
+				size={label ? "touch" : undefined}
+				aria-label={label ?? "Editar ficha"}
 				aria-haspopup="dialog"
-				title="Editar ficha"
-				className="size-11 shrink-0 rounded-lg border-border/70 bg-card px-0"
+				title={label ? undefined : "Editar ficha"}
+				className={
+					label
+						? "mt-3"
+						: "size-11 shrink-0 rounded-lg border-border/70 bg-card px-0"
+				}
 				onClick={() => setOpen(true)}
 			>
-				<Pencil className="size-4" />
+				{label ?? <Pencil className="size-4" />}
 			</Button>
 			{layout && (
 				<ModuleEditorDialog
@@ -44,6 +58,7 @@ export function SheetEditButton({
 					module={module}
 					layout={layout}
 					open={open}
+					focusField={focusField}
 					onOpenChange={setOpen}
 					onSave={(_patch, changes) => {
 						const patch = buildModuleSaveUpdate(changes, character);

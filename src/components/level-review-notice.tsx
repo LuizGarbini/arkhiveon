@@ -1,6 +1,7 @@
 import { TrendingUp } from "lucide-react";
 import { useCanEditSheet } from "@/components/character-sheet/use-can-edit-sheet";
 import { Button } from "@/components/ui/button";
+import { SheetEditButton } from "@/components/vtt/sheet/sheet-edit-button";
 import { levelReachedByXp, levelReviewItems } from "@/core/rules/level-up";
 import { useRPGStore } from "@/lib/store";
 import type { Character } from "@/lib/store/types";
@@ -58,10 +59,17 @@ export function LevelReviewNotice({
 					</Button>
 				</>
 			) : (
-				<p className="mt-1 text-sm text-muted-foreground">
-					O nível não muda sozinho. Edite a ficha quando o grupo combinar a
-					subida.
-				</p>
+				<>
+					<p className="mt-1 text-sm text-muted-foreground">
+						O nível não muda sozinho. Quando o grupo combinar a subida, mude o
+						nível e a ficha mostra o que conferir.
+					</p>
+					<SheetEditButton
+						character={character}
+						label="Editar o nível"
+						focusField="level"
+					/>
+				</>
 			)}
 		</section>
 	);

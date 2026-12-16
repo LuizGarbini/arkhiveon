@@ -6,6 +6,8 @@ import {
 	draftSession,
 	formatDuration,
 	planDeliveries,
+	rewardsInChronicle,
+	seatedCharacters,
 	tonight,
 } from "./session-draft";
 import type { VTTToken } from "./types";
@@ -101,7 +103,7 @@ it("monta o rascunho sem contar segredos do mestre", () => {
 	});
 	expect(draft.duration).toBe("3h");
 	expect(draft.events.split("\n")).toEqual([
-		"• Bento encontrou: Alçapão",
+		"• Bento descobriu: Alçapão",
 		"• Caíram em combate: 2x Goblin",
 		"• Vinte natural: Lia",
 		"• Missão concluída: Farol",
@@ -140,4 +142,60 @@ it("divide o saque entre os presentes e descreve a entrega", () => {
 	);
 	expect(same.xpAwarded).toBe("1.200 XP para Lia, Bento");
 	expect(same.loot).toBe("Lia: 20 PO, Manopla\nBento: 20 PO");
+});
+
+it("conta como presente quem está na mesa, mesmo sem falar nem rolar", () => {
+	const seated = (more: Partial<Parameters<typeof seatedCharacters>[0]>) => [
+		...seatedCharacters({
+			characters: [
+				...people,
+				{ id: "lia2", characterName: "Outra", createdBy: "u1" } as Character,
+			],
+			tokens: [
+				token({ id: "t1", characterId: "lia" }),
+				token({ id: "t2", characterId: "bento" }),
+				token({ id: "t3", characterId: "vigia" }),
+			],
+			staffIds: new Set(["mestre"]),
+			onlineIds: new Set<string>(),
+			fightingTokenIds: new Set<string>(),
+			...more,
+		}),
+	];
+	expect(seated({})).toEqual([]);
+	// Com duas fichas, conta a que está em cena. O mestre nunca entra.
+	expect(seated({ onlineIds: new Set(["u1", "mestre"]) })).toEqual(["lia"]);
+	expect(seated({ fightingTokenIds: new Set(["t2", "t3"]) })).toEqual([
+		"bento",
+	]);
+});
+
+it("cada jogador lê na crônica só o que a própria ficha ganhou", () => {
+	const loot = [
+		{ id: "po", name: "Peças de ouro", quantity: 41, coin: "PO" },
+	] as PartyLootItem[];
+	const deliveries = planDeliveries(loot, { po: "dividir" }, ["lia", "bento"]);
+	for (const awards of [
+		[
+			{ characterId: "lia", xp: 100 },
+			{ characterId: "bento", xp: 100 },
+		],
+		[
+			{ characterId: "lia", xp: 100 },
+			{ characterId: "bento", xp: 1250 },
+		],
+	]) {
+		const told = describeRewards(
+			awards,
+			deliveries,
+			loot,
+			(id) => people.find((sheet) => sheet.id === id)?.characterName ?? "",
+		);
+		expect(rewardsInChronicle(told, "Lia")).toEqual(["+100 XP", "20 PO"]);
+		expect(rewardsInChronicle(told, "Bento")[0]).toMatch(
+			awards[1].xp === 100 ? /^\+100 XP$/ : /^\+1\.?250 XP$/,
+		);
+		expect(rewardsInChronicle(told, "Vigia")).toEqual([]);
+	}
+	expect(rewardsInChronicle({}, "Lia")).toEqual([]);
 });

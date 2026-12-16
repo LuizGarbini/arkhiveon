@@ -447,7 +447,7 @@ export function VTTSceneBar({
 											: loadingScenes
 												? "Conectando à cena…"
 												: liveScene
-													? `Jogadores veem: ${liveScene.name}`
+													? `${isGM ? "Jogadores veem" : "Em jogo"}: ${liveScene.name}`
 													: "Nenhuma cena em jogo"}
 								</span>
 							</output>
@@ -517,15 +517,32 @@ export function VTTSceneBar({
 										Modo imersivo
 									</DropdownMenuItem>
 								)}
+								{isGM && (
+									<DropdownMenuItem
+										className="min-h-[44px]"
+										render={
+											<a
+												href={`/vtt-v2.html?campanha=${encodeURIComponent(campaignId)}&abrir=aventuras`}
+												aria-label="Aventuras prontas, em nova aba"
+												target="_blank"
+												rel="noopener noreferrer"
+											>
+												<span>Aventuras prontas</span>
+												<ArrowUpRight className="ml-auto" aria-hidden />
+											</a>
+										}
+									/>
+								)}
 								<DropdownMenuItem
+									className="min-h-[44px]"
 									render={
 										<a
 											href={`/vtt-v2.html?campanha=${encodeURIComponent(campaignId)}`}
-											aria-label="Aventuras e editor de mapas, Beta, em nova aba"
+											aria-label="Editor de mapas, Beta, em nova aba"
 											target="_blank"
 											rel="noopener noreferrer"
 										>
-											<span>Aventuras e editor de mapas</span>
+											<span>Editor de mapas</span>
 											<span className="rounded bg-primary/10 px-1 py-0.5 text-xs text-primary">
 												Beta
 											</span>

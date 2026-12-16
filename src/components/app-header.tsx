@@ -258,7 +258,7 @@ export function AppHeader({ isSidebarOpen, onToggleSidebar }: AppHeaderProps) {
 							isSidebarOpen ? "Fechar menu lateral" : "Abrir menu lateral"
 						}
 						onClick={onToggleSidebar}
-						className="h-9 w-9 rounded-xl text-muted-foreground hover:bg-muted/60 hover:text-foreground md:hidden"
+						className="size-9 pointer-coarse:size-[44px] rounded-xl text-muted-foreground hover:bg-muted/60 hover:text-foreground md:hidden"
 					>
 						{isSidebarOpen ? (
 							<PanelLeftClose className="h-4 w-4" />
@@ -310,7 +310,7 @@ export function AppHeader({ isSidebarOpen, onToggleSidebar }: AppHeaderProps) {
 							aria-keyshortcuts={SHORTCUT_HELP_SHORTCUT_ARIA}
 							title={`Atalhos de teclado (${primaryModifierLabel}+/)`}
 							onClick={() => setIsShortcutsOpen(true)}
-							className="h-9 w-9 rounded-xl text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+							className="size-9 pointer-coarse:size-[44px] rounded-xl text-muted-foreground hover:bg-muted/60 hover:text-foreground"
 						>
 							<Keyboard className="h-4 w-4" />
 						</Button>
@@ -331,7 +331,7 @@ export function AppHeader({ isSidebarOpen, onToggleSidebar }: AppHeaderProps) {
 							}
 							setHasUnreadUpdates(false);
 						}}
-						className="relative h-9 w-9 rounded-xl text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+						className="relative size-9 pointer-coarse:size-[44px] rounded-xl text-muted-foreground hover:bg-muted/60 hover:text-foreground"
 					>
 						<Sparkles className="h-4 w-4" />
 						{hasUnreadUpdates && (
@@ -344,7 +344,7 @@ export function AppHeader({ isSidebarOpen, onToggleSidebar }: AppHeaderProps) {
 						<PopoverTrigger
 							className={cn(
 								buttonVariants({ variant: "ghost", size: "icon" }),
-								"relative h-9 w-9 rounded-xl text-muted-foreground hover:bg-emerald-500/10 hover:text-emerald-400",
+								"relative size-9 pointer-coarse:size-[44px] rounded-xl text-muted-foreground hover:bg-emerald-500/10 hover:text-emerald-400",
 							)}
 							aria-label="Abrir Spotify Jam"
 							title="Spotify Jam"
@@ -380,7 +380,7 @@ export function AppHeader({ isSidebarOpen, onToggleSidebar }: AppHeaderProps) {
 					<DropdownMenu>
 						<DropdownMenuTrigger
 							className={cn(
-								"flex h-9 w-9 items-center justify-center overflow-hidden rounded-full border border-border/70 transition-[opacity,transform,box-shadow] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] hover:opacity-90 hover:shadow-md active:scale-[0.97] focus:outline-none",
+								"flex size-9 pointer-coarse:size-[44px] items-center justify-center overflow-hidden rounded-full border border-border/70 transition-[opacity,transform,box-shadow] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] hover:opacity-90 hover:shadow-md active:scale-[0.97] focus:outline-none",
 							)}
 							aria-label="Abrir menu da conta"
 						>

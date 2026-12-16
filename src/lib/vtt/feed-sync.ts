@@ -17,6 +17,7 @@ import { revealAppliedDamage } from "./reveal-outcomes";
 import {
 	type FeedMember,
 	type FeedSnapshot,
+	isFeedMember,
 	type OutboxItem,
 	type TableFeedEntry,
 	type TableRollDetails,
@@ -211,13 +212,22 @@ function viewerMaySeeResult(isSecret: boolean): boolean {
 	return useVTTStore.getState().isGM || !isSecret;
 }
 
-function notifySession(number: number | null) {
+/** Tempo para a crônica do encerramento chegar pelo tempo real. */
+const CHRONICLE_MS = 2000;
+
+function notifySession(number: number | null, previousId: string) {
 	if (ignoreSessionToast || number === null) return;
 	if (useRollStore.getState().panelOpen) return;
 	if (typeof window === "undefined" || typeof window.matchMedia !== "function")
 		return;
 	if (!window.matchMedia("(max-width: 639px)").matches) return;
-	showToast("info", { title: SESSION_TOAST_TEXT });
+	setTimeout(() => {
+		// Sessão encerrada: o cartão do fim da sessão já conta o que houve.
+		const closed = useRPGStore
+			.getState()
+			.sessions.some(({ feedSessionId }) => feedSessionId === previousId);
+		if (!closed) showToast("info", { title: SESSION_TOAST_TEXT });
+	}, CHRONICLE_MS);
 }
 
 export async function loadFeed(
@@ -382,7 +392,7 @@ export async function loadFeed(
 			Boolean(options?.quiet && !options.recovering),
 		);
 		if (latest.sessionId && sessionId && latest.sessionId !== sessionId) {
-			notifySession(ordinal.number);
+			notifySession(ordinal.number, latest.sessionId);
 		}
 		void syncWhispers(campaignId);
 	} catch {
@@ -462,6 +472,24 @@ export function refreshFeedMembers(campaignId: string) {
 		campaignId,
 		() => useRPGStore.getState().activeCampaignId === campaignId,
 	);
+}
+
+const MEMBER_RECHECK_MS = 10_000;
+let memberRecheckAt = 0;
+
+/**
+ * Esta pessoa ainda é da campanha? Um nome fora da lista também pode ser de quem
+ * acabou de entrar e o aviso se perdeu: a equipe é relida, sem repetir a cada
+ * mensagem, e a próxima já passa.
+ */
+export function hearsMember(campaignId: string, userId: string): boolean {
+	if (isFeedMember(userId)) return true;
+	const now = Date.now();
+	if (now - memberRecheckAt >= MEMBER_RECHECK_MS) {
+		memberRecheckAt = now;
+		void refreshFeedMembers(campaignId);
+	}
+	return false;
 }
 
 async function refreshIfSessionMoved(

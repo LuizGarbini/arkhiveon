@@ -58,21 +58,13 @@ export function DashboardTableEntry({
 						{scene ?? "Mesa de jogo"}
 					</h2>
 					<p className="flex min-h-5 items-center gap-1.5 text-sm text-muted-foreground">
-						{scene ? (
-							<>
-								<span
-									aria-hidden="true"
-									className="size-2 shrink-0 rounded-full bg-emerald-400"
-								/>
-								Em jogo agora
-							</>
-						) : !known ? (
-							"Mapas, fichas e dados da sessão"
-						) : isViewer ? (
-							"O mestre ainda não mostrou uma cena"
-						) : (
-							"Nenhuma cena em jogo"
-						)}
+						{scene
+							? "Cena atual da mesa"
+							: !known
+								? "Mapas, fichas e dados da sessão"
+								: isViewer
+									? "O mestre ainda não mostrou uma cena"
+									: "Nenhuma cena em jogo"}
 					</p>
 				</div>
 			</div>

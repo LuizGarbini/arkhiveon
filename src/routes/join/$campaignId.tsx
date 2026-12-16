@@ -47,12 +47,7 @@ function JoinCampaignPage() {
 					.then(() => useRPGStore.getState().switchCampaign(campaignId)),
 			]);
 			if (left) return;
-			toast.success({
-				title: "Você está na mesa",
-				description: scene
-					? `${result.campaignName} · ${scene} em jogo.`
-					: result.campaignName,
-			});
+			// A carta já disse "Você está na mesa": nada cobre a chegada.
 			if (scene)
 				void navigate({
 					to: "/campaigns/$campaignId/vtt",
@@ -65,7 +60,7 @@ function JoinCampaignPage() {
 		return () => {
 			left = true;
 		};
-	}, [loading, userId, campaignId, attempt, navigate, toast]);
+	}, [loading, userId, campaignId, attempt, navigate]);
 
 	function goToAuth(mode: "register" | "login") {
 		keepPendingInvite(campaignId);

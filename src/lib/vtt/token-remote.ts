@@ -16,7 +16,8 @@ type TokenRow = Database["public"]["Tables"]["vtt_tokens"]["Row"];
  * até ela e fica.
  *
  * Com o token sob o ponteiro local, posição e alvo não mudam: o ponteiro manda.
- * Identidade (nome, avatar, vínculo, quem controla) não é trocada por aqui.
+ * Identidade (nome, avatar, vínculo) não é trocada por aqui. Quem controla é:
+ * o mestre passa o personagem a outra pessoa com os dois olhando a mesa.
  *
  * `ownEcho`: o Realtime também devolve para QUEM GRAVOU o eco da própria gravação
  * (com atraso). Num passo rápido o eco de um passo antigo chegava depois de o token
@@ -44,6 +45,7 @@ export function remoteTokenPatch(
 		isLocked: t.isLocked,
 		isHidden: t.isHidden,
 		layer: t.layer,
+		controlledBy: t.controlledBy,
 	};
 	if (ownEcho) delete patch.rotation;
 	if (!locallyDragged && !ownEcho) {

@@ -151,6 +151,7 @@ export function WizardCreated({
 					<Link
 						to="/campaigns/$campaignId/vtt"
 						params={{ campaignId }}
+						search={{ ficha: character.id }}
 						className={cn(buttonVariants({ variant: "outline" }), ACTION)}
 					>
 						<MapIcon className="h-4 w-4" />
@@ -177,8 +178,8 @@ export function WizardCreated({
 						className="max-w-md"
 					/>
 					<p>
-						Para pôr o personagem no mapa, abra a Biblioteca da mesa, entre em
-						Fichas e toque em Colocar. O token fica ligado a esta ficha
+						Na mesa, a Biblioteca abre com este personagem no topo. Toque em
+						Colocar para pôr no mapa. O token fica ligado a esta ficha
 						{characterSheetOwnsHp(character)
 							? ": os PV são os mesmos nos dois lugares."
 							: "."}

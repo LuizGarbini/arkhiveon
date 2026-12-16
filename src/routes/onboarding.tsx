@@ -126,10 +126,6 @@ function OnboardingPage() {
 			);
 			await switchCampaign(created.id);
 			await loadRemoteData();
-			toast.success({
-				title: "Tudo pronto!",
-				description: `"${created.name}" está no ar em ${ownedWorld.name}. Bom jogo!`,
-			});
 			void navigate({ to: "/dashboard", replace: true });
 		} catch (err) {
 			setError(remoteErrorMessage(err) || "Erro ao criar a campanha.");

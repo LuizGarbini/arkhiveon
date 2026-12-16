@@ -57,6 +57,7 @@ export function draftSession({
 	quests,
 	findings,
 	staffIds,
+	seated = new Set(),
 	now,
 }: {
 	entries: readonly TableFeedEntry[];
@@ -66,6 +67,8 @@ export function draftSession({
 	quests: readonly Quest[];
 	findings: readonly SessionFindings[];
 	staffIds: ReadonlySet<string>;
+	/** Fichas de jogador na mesa agora, mesmo de quem não escreveu nem rolou. */
+	seated?: ReadonlySet<string>;
 	now: Date;
 }): SessionDraft {
 	const night = tonight(entries);
@@ -74,7 +77,7 @@ export function draftSession({
 		characters.map(({ id, characterName }) => [id, characterName]),
 	);
 
-	const played = new Set<string>();
+	const played = new Set(seated);
 	const naturals = new Map<string, number>();
 	let best: { total: number; who?: string; target?: string } | null = null;
 	for (const entry of night) {
@@ -122,7 +125,7 @@ export function draftSession({
 
 	const lines: string[] = [];
 	for (const { label, who } of findings)
-		lines.push(who ? `${who} encontrou: ${label}` : `Encontrado: ${label}`);
+		lines.push(who ? `${who} descobriu: ${label}` : `Descoberta: ${label}`);
 	if (fallen.size)
 		lines.push(
 			`Caíram em combate: ${[...fallen]
@@ -162,6 +165,46 @@ export function draftSession({
 			.map(({ id }) => id),
 		events: lines.map((line) => `• ${line}`).join("\n"),
 	};
+}
+
+/** Fichas de jogador com dono online ou na ordem do combate. */
+export function seatedCharacters({
+	characters,
+	tokens,
+	staffIds,
+	onlineIds,
+	fightingTokenIds,
+}: {
+	characters: readonly Character[];
+	tokens: readonly VTTToken[];
+	staffIds: ReadonlySet<string>;
+	onlineIds: ReadonlySet<string>;
+	fightingTokenIds: ReadonlySet<string>;
+}): Set<string> {
+	const onBoard = new Set<string>();
+	const fighting = new Set<string>();
+	for (const { id, characterId, hasIndependentSheet } of tokens) {
+		if (!characterId || hasIndependentSheet) continue;
+		onBoard.add(characterId);
+		if (fightingTokenIds.has(id)) fighting.add(characterId);
+	}
+	const players = characters.filter(
+		({ createdBy }) => createdBy && !staffIds.has(createdBy),
+	);
+	return new Set(
+		players
+			.filter(
+				({ id, createdBy }) =>
+					fighting.has(id) ||
+					(createdBy &&
+						onlineIds.has(createdBy) &&
+						// Com várias fichas, conta a que está em cena.
+						(onBoard.has(id) ||
+							players.filter((other) => other.createdBy === createdBy)
+								.length === 1)),
+			)
+			.map(({ id }) => id),
+	);
 }
 
 export const SPLIT = "dividir";
@@ -231,4 +274,24 @@ export function describeRewards(
 			.map(([id, items]) => `${nameOf(id)}: ${items.join(", ")}`)
 			.join("\n"),
 	};
+}
+
+/** O que a crônica diz que esta ficha ganhou: o inverso de `describeRewards`. */
+export function rewardsInChronicle(
+	{ xpAwarded, loot }: { xpAwarded?: string; loot?: string },
+	characterName: string,
+): string[] {
+	const own = `${characterName}: `;
+	const shared = /^([\d.]+) XP para (.+)$/.exec(xpAwarded ?? "");
+	const xp = shared
+		? shared[2].split(", ").includes(characterName) && `${shared[1]} XP`
+		: xpAwarded
+				?.split("; ")
+				.find((part) => part.startsWith(own))
+				?.slice(own.length);
+	const items = loot
+		?.split("\n")
+		.find((line) => line.startsWith(own))
+		?.slice(own.length);
+	return [xp && `+${xp}`, items].filter((line) => typeof line === "string");
 }

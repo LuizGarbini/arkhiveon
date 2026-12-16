@@ -10,6 +10,7 @@ import {
 	loadRemoteActivity,
 	loadRemoteState,
 } from "../remote-store";
+import { sameJson } from "../same-json";
 import { loadSessionDmNotes } from "../session-dm-notes";
 import { getSupabase } from "../supabase";
 import type { UserPlan } from "../user-plan";
@@ -244,8 +245,8 @@ function isRealtimeEchoOfLocalMutation(
 		const localItem = currentArray.find((item) => item.id === newRow.id);
 		if (!localItem) return false;
 		const incoming = newRow.data as Record<string, unknown>;
-		return Object.keys(incoming).every(
-			(key) => localItem[key] === incoming[key],
+		return Object.keys(incoming).every((key) =>
+			sameJson(localItem[key], incoming[key]),
 		);
 	}
 	if (eventType === "DELETE" && oldRow?.id) {

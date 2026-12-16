@@ -215,6 +215,8 @@ export interface RoomInboundContext {
 	refreshTokens?: () => void;
 	/** O remetente conduz esta peça? Sem a regra, o arrasto é aceito. */
 	mayDrag?: (senderUserId: string, tokenId: string) => boolean;
+	/** Falso para quem saiu da campanha e segue com a conexão aberta. */
+	isMember?: (senderUserId: string) => boolean;
 	observeWalks?: (moves: readonly DragMove[], author: string) => void;
 	replayTemplates?: () => void;
 	pointOnScreen?: (point: { x: number; y: number }) => boolean | undefined;
@@ -579,6 +581,13 @@ export function attachRoomHandlers(
 			});
 			if (!decision.accept) {
 				ctx.recordDiscard?.(decision.reason);
+				return;
+			}
+			if (
+				decision.senderUserId &&
+				ctx.isMember?.(decision.senderUserId) === false
+			) {
+				ctx.recordDiscard?.("not_a_member");
 				return;
 			}
 			if (event === "template_sync" && !decision.senderUserId) return;

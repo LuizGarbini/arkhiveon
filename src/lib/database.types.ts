@@ -2521,6 +2521,10 @@ export type Database = {
 				Args: { p_scene_id: string; p_token_id?: string };
 				Returns: Json;
 			};
+			assign_character_player: {
+				Args: { p_character_id: string; p_player_id?: string };
+				Returns: string;
+			};
 			close_campaign_session: {
 				Args: {
 					p_session_id: string;
