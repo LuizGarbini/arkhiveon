@@ -28,13 +28,7 @@ import type { StudioMovePreview } from "@/components/vtt-v2/studio-move-preview"
 import type { StudioRuler } from "@/components/vtt-v2/studio-rulers";
 import type { StudioCameraControls } from "@/components/vtt-v2/studio-table-3d";
 import type { StudioTacticalGrid } from "@/components/vtt-v2/studio-tactical-grid";
-import {
-	computeEffectiveStats,
-	convertDistance,
-	speedUnitOf,
-} from "@/core/rules";
 import { useRPGStore } from "@/lib/store";
-import { SYSTEM_CONFIG } from "@/lib/systems";
 import { cn } from "@/lib/utils";
 import { measureAttackDistance } from "@/lib/vtt/attack-range";
 import { playPingAudio } from "@/lib/vtt/audio";
@@ -64,10 +58,9 @@ import { snapToGrid } from "@/lib/vtt/grid-math";
 import { setPlayerSceneLight } from "@/lib/vtt/light-zone-sync";
 import type { VTTLightSource } from "@/lib/vtt/light-zones";
 import { wallBlocksRay } from "@/lib/vtt/line-of-sight";
-import { distanceThisTurn, measureTokenMove } from "@/lib/vtt/move-history";
+import { measureTokenMove } from "@/lib/vtt/move-history";
 import { useMoveStore } from "@/lib/vtt/move-store";
 import { recordMove } from "@/lib/vtt/move-sync";
-import { requestPassage } from "@/lib/vtt/passage-requests";
 import {
 	canControlVTTToken,
 	type VTTCharacterOwner,
@@ -75,6 +68,7 @@ import {
 import { allowedPingKind } from "@/lib/vtt/ping-kinds";
 import { highlightTarget } from "@/lib/vtt/ping-target";
 import { formatDistance, measureRulerPath } from "@/lib/vtt/ruler-path";
+import { sendPassageRequest } from "@/lib/vtt/send-passage-request";
 import { useSpellFxStore } from "@/lib/vtt/spell-fx/store";
 import { type SpellTerrain, spellTerrain } from "@/lib/vtt/spell-terrain";
 import { StatusIcon } from "@/lib/vtt/status-icons";
@@ -87,7 +81,6 @@ import {
 	type VTTSpellTemplate,
 } from "@/lib/vtt/template-math";
 import { selectionFromMarquee } from "@/lib/vtt/token-selection";
-import { tokenSheetCharacter } from "@/lib/vtt/token-sheet";
 import type {
 	VTTDiagonalRule,
 	VTTPingEvent,
@@ -109,6 +102,7 @@ import {
 } from "@/lib/vtt/walls";
 import { ownsPlayableToken, usePlayerTurn } from "./use-player-turn";
 import { useFrozenCast, useSpellSight } from "./use-spell-sight";
+import { useTurnMovement } from "./use-turn-movement";
 import { useVTTScene3DFog } from "./use-vtt-scene-3d-fog";
 import { useVTTScene3DRuler } from "./use-vtt-scene-3d-ruler";
 import { useVTTSceneDiscoveries } from "./use-vtt-scene-discoveries";
@@ -534,7 +528,14 @@ export function VTTScene3D({
 		onRequestPassage:
 			!isGM && !isCoGM && discoveryToken
 				? (point, passageId) => {
-						void sendPassageRequest(point, discoveryToken.id, passageId);
+						void sendPassageRequest({
+							sceneId: scene.id,
+							tokenId: discoveryToken.id,
+							passageId,
+							onUnavailable: onBroadcastPing
+								? () => pingPoint(point, undefined, passageId)
+								: undefined,
+						});
 					}
 				: undefined,
 	});
@@ -560,78 +561,10 @@ export function VTTScene3D({
 	const canAct =
 		activeToken &&
 		canControlVTTToken(activeToken, userId, isGM || isCoGM, characterOwners);
-	const takesTurn = Boolean(
-		canAct &&
-			!group &&
-			activeToken &&
-			combatId &&
-			round !== null &&
-			combatants.some(
-				({ id, tokenId }) => id === turnId && tokenId === activeToken.id,
-			),
+	const { movement, moveLog, independentSheet } = useTurnMovement(
+		scene,
+		canAct && !group ? activeToken : undefined,
 	);
-	const linkedCharacter = useRPGStore((state) =>
-		takesTurn && !activeToken?.hasIndependentSheet
-			? state.characters.find(({ id }) => id === activeToken?.characterId)
-			: undefined,
-	);
-	const independentSheet = useVTTStore((state) =>
-		takesTurn && activeToken?.hasIndependentSheet
-			? state.tokenSheets?.[activeToken.id]
-			: undefined,
-	);
-	const items = useRPGStore((state) => (takesTurn ? state.items : undefined));
-	const totalMovement = useMemo(() => {
-		const sheet = independentSheet
-			? tokenSheetCharacter(independentSheet)
-			: linkedCharacter;
-		if (
-			!sheet ||
-			typeof sheet.speed !== "number" ||
-			!Number.isFinite(sheet.speed)
-		)
-			return null;
-		const unit = speedUnitOf(
-			sheet,
-			SYSTEM_CONFIG[sheet.system]?.speedUnit ?? "",
-		);
-		const effective = computeEffectiveStats(
-			sheet,
-			new Map(items?.map((item) => [item.id, item])),
-		);
-		return convertDistance(effective.speed.total, unit, scene.gridScaleUnit);
-	}, [independentSheet, items, linkedCharacter, scene.gridScaleUnit]);
-	const moveLog = useMoveStore((state) =>
-		takesTurn ? state.moves : undefined,
-	);
-	const moveLogReady = useMoveStore((state) => state.status === "ready");
-	const movement = useMemo(() => {
-		if (
-			!combatId ||
-			round === null ||
-			!activeToken ||
-			!moveLog ||
-			totalMovement === null ||
-			!moveLogReady
-		)
-			return null;
-		const spent = distanceThisTurn(
-			moveLog,
-			combatId,
-			round,
-			activeToken.id,
-			scene.gridScaleUnit,
-		);
-		return { spent, remaining: Math.max(0, totalMovement - spent) };
-	}, [
-		activeToken,
-		combatId,
-		moveLog,
-		moveLogReady,
-		round,
-		scene.gridScaleUnit,
-		totalMovement,
-	]);
 	const activeAttack =
 		!previewing &&
 		tool === "select" &&
@@ -1599,28 +1532,6 @@ export function VTTScene3D({
 		if (reviewing) return;
 		if (pickingTarget) pickAttackTarget(id);
 		else selectToken(id);
-	}
-
-	async function sendPassageRequest(
-		point: WallPoint,
-		tokenId: string,
-		passageId: string,
-	) {
-		const outcome = await requestPassage(scene.id, tokenId, passageId).catch(
-			() => "rejected" as const,
-		);
-		if (useVTTStore.getState().activeSceneId !== scene.id) return;
-		if (outcome === "unavailable" && onBroadcastPing) {
-			pingPoint(point, undefined, passageId);
-		} else if (outcome === "sent") {
-			showToast("info", { title: "Pedido de passagem enviado" });
-		} else {
-			showToast("error", {
-				title: "Não foi possível pedir a passagem",
-				description:
-					"Confira a conexão e se a miniatura ainda está perto da entrada.",
-			});
-		}
 	}
 
 	function pingPoint(

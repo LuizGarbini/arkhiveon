@@ -1,4 +1,10 @@
-import { type RefObject, useLayoutEffect, useRef, useState } from "react";
+import {
+	type ReactNode,
+	type RefObject,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { measureAttackDistance } from "@/lib/vtt/attack-range";
@@ -22,6 +28,8 @@ export function VTTPlanAttacks({
 	pickingTargetRef,
 	userId,
 	characterOwners,
+	lead,
+	tail,
 }: {
 	scene: VTTScene;
 	attacker: VTTToken;
@@ -32,6 +40,9 @@ export function VTTPlanAttacks({
 	pickingTargetRef: RefObject<boolean>;
 	userId: string;
 	characterOwners: readonly VTTCharacterOwner[];
+	/** Antes e depois de Ataques, enquanto ninguém está mirando. */
+	lead?: ReactNode;
+	tail?: ReactNode;
 }) {
 	const [phase, setPhase] = useState<"closed" | "panel" | "map">("closed");
 	const [targetId, setTargetId] = useState<string | null>(null);
@@ -171,11 +182,12 @@ export function VTTPlanAttacks({
 			<div
 				data-vtt-action-bar=""
 				className={cn(
-					"absolute inset-x-3 bottom-[4.25rem] z-20 mx-auto flex w-fit max-w-full flex-wrap items-center justify-center gap-2",
-					phase !== "closed" &&
+					"absolute inset-x-3 bottom-[4.75rem] z-20 mx-auto flex w-fit max-w-full flex-wrap items-center justify-center gap-2",
+					(phase !== "closed" || lead) &&
 						"rounded-xl border border-border/70 bg-card/95 p-1.5 shadow-md backdrop-blur-md",
 				)}
 			>
+				{phase !== "map" && lead}
 				{phase === "map" && (
 					<>
 						<output className="px-2 text-center text-xs text-muted-foreground">
@@ -232,6 +244,7 @@ export function VTTPlanAttacks({
 						}}
 					/>
 				</div>
+				{phase !== "map" && tail}
 			</div>
 		</>
 	);

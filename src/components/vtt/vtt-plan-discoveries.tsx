@@ -8,7 +8,8 @@ import {
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { cameraCenteredOn } from "@/lib/vtt/camera-pull";
-import type { VTTScene } from "@/lib/vtt/types";
+import { sendPassageRequest } from "@/lib/vtt/send-passage-request";
+import type { VTTScene, VTTToken } from "@/lib/vtt/types";
 import type { VisionSource } from "@/lib/vtt/vision";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import type { WallPoint } from "@/lib/vtt/walls";
@@ -26,13 +27,19 @@ export function VTTPlanDiscoveries({
 	planCommands,
 	scene,
 	placeRef,
+	token,
 	visionSource,
 	onActivateScene,
+	onPassagePing,
 }: {
 	planCommands?: VTTPlanCommands;
 	scene: VTTScene;
+	/** Peça que examina e pede passagem: a escolhida ou a única da pessoa. */
+	token?: VTTToken;
 	visionSource?: VisionSource;
 	onActivateScene?: PassageActivate;
+	/** Aviso ao mestre nas mesas cujo banco ainda não guarda pedidos. */
+	onPassagePing?: (point: WallPoint, passageId: string) => void;
 	placeRef: RefObject<((point: WallPoint) => boolean) | null>;
 }) {
 	const isGM = useVTTStore((view) => view.isGM);
@@ -41,9 +48,6 @@ export function VTTPlanDiscoveries({
 	const walls = useVTTStore((view) => view.walls);
 	const fogPaths = useVTTStore((view) => view.fogPaths);
 	const selectTool = useVTTStore((view) => view.activeTool === "select");
-	const token = useVTTStore((view) =>
-		view.tokens.find(({ id }) => id === view.selectedTokenIds[0]),
-	);
 	const discovery = useVTTSceneDiscoveries({
 		enabled: true,
 		scene,
@@ -53,6 +57,18 @@ export function VTTPlanDiscoveries({
 		fogPaths,
 		visionSource,
 		selectTool,
+		onRequestPassage:
+			!isGM && !isCoGM && token
+				? (point, passageId) =>
+						void sendPassageRequest({
+							sceneId: scene.id,
+							tokenId: token.id,
+							passageId,
+							onUnavailable: onPassagePing
+								? () => onPassagePing(point, passageId)
+								: undefined,
+						})
+				: undefined,
 	});
 	const markerLayer = useRef<HTMLDivElement>(null);
 	const [bounds, setBounds] = useState({ width: 0, height: 0 });
@@ -123,7 +139,7 @@ export function VTTPlanDiscoveries({
 								type="button"
 								size="touch"
 								variant="secondary"
-								className="absolute pointer-events-auto max-w-44 -translate-x-1/2 border-primary/50 bg-card/95 shadow-lg"
+								className="absolute pointer-events-auto max-w-64 -translate-x-1/2 border-primary/50 bg-card/95 shadow-lg"
 								title={label}
 								style={{
 									left: `clamp(5.5rem, ${x}px, calc(100% - 5.5rem))`,

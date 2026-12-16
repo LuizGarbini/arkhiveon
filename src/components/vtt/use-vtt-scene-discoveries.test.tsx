@@ -577,6 +577,9 @@ it("projeta a pista do jogador na planta e esconde o marcador que sai da tela", 
 		},
 	);
 	api.player.mockResolvedValue([entry]);
+	api.passages.mockResolvedValue([
+		{ id: "escada", label: "Descer", x_ratio: 0.25, y_ratio: 0.52 },
+	]);
 	useVTTStore.setState({
 		isGM: false,
 		isCoGM: false,
@@ -587,11 +590,20 @@ it("projeta a pista do jogador na planta e esconde o marcador que sai da tela", 
 		viewport: { x: 30, y: 20, scale: 0.5 },
 	});
 	try {
-		render(<VTTPlanDiscoveries scene={scene} placeRef={{ current: null }} />);
+		render(
+			<VTTPlanDiscoveries
+				scene={scene}
+				token={token}
+				placeRef={{ current: null }}
+			/>,
+		);
 		const button = await screen.findByRole("button", {
 			name: "Inspecionar Baú",
 		});
 		expect(button.style.top).toBe("280px");
+		expect(
+			screen.getByRole("button", { name: "Pedir passagem · Descer" }),
+		).toBeTruthy();
 		act(() => useVTTStore.getState().setViewport({ x: -600 }));
 		expect(
 			screen.queryByRole("button", { name: "Inspecionar Baú" }),

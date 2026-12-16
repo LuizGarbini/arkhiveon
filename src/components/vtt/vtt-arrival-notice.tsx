@@ -4,16 +4,16 @@ import { Button } from "@/components/ui/button";
 import type { VTTScene } from "@/lib/vtt/types";
 import { isVisionToken } from "@/lib/vtt/vision";
 import { sceneVisionReady, useVTTStore } from "@/lib/vtt/vtt-store";
+import {
+	type SpawnToken,
+	useOwnCharacterEntry,
+} from "./use-own-character-entry";
 
-/**
- * Sem ninguém do grupo na cena não há visão, e o jogador veria só preto.
- * Diz o motivo e leva à lista de personagens.
- */
-export function VTTArrivalNotice({ scene }: { scene: VTTScene }) {
+/** Sem ninguém do grupo na cena não há visão, e o jogador veria só preto. */
+export function useArrivalNotice(scene: VTTScene) {
 	const isGM = useVTTStore((s) => s.isGM);
 	const ready = useVTTStore(sceneVisionReady);
 	const rosterOpen = useVTTStore((s) => s.showRosterDrawer);
-	const setRosterOpen = useVTTStore((s) => s.setShowRosterDrawer);
 	const tokens = useVTTStore((s) => s.tokens);
 	const someoneSees = useMemo(
 		() =>
@@ -22,15 +22,30 @@ export function VTTArrivalNotice({ scene }: { scene: VTTScene }) {
 			),
 		[tokens, scene.id],
 	);
-	if (
-		isGM ||
-		!ready ||
-		rosterOpen ||
-		someoneSees ||
-		!scene.fogEnabled ||
-		!scene.fogExploration
-	)
-		return null;
+	return (
+		!isGM &&
+		ready &&
+		!rosterOpen &&
+		!someoneSees &&
+		scene.fogEnabled &&
+		scene.fogExploration
+	);
+}
+
+/**
+ * Diz por que a tela está escura e o próximo passo: colocar o personagem ou,
+ * sem ficha, pedir uma ao mestre.
+ */
+export function VTTArrivalNotice({
+	scene,
+	onSpawnToken,
+}: {
+	scene: VTTScene;
+	onSpawnToken?: SpawnToken;
+}) {
+	const shown = useArrivalNotice(scene);
+	const entry = useOwnCharacterEntry(scene, onSpawnToken);
+	if (!shown || entry.unknown) return null;
 
 	return (
 		<div className="pointer-events-none absolute inset-x-0 top-1/2 z-20 flex -translate-y-1/2 justify-center pl-20 pr-4 sm:px-20">
@@ -41,15 +56,34 @@ export function VTTArrivalNotice({ scene }: { scene: VTTScene }) {
 			>
 				<Footprints aria-hidden="true" className="size-7 text-primary" />
 				<h2 className="text-balance font-display text-lg font-semibold">
-					Ninguém do grupo está em cena
+					{entry.arrived
+						? `Seu personagem chegou${entry.name ? `: ${entry.name}` : ""}`
+						: "Ninguém do grupo está em cena"}
 				</h2>
 				<p className="text-pretty text-sm text-muted-foreground">
-					O mapa aparece quando um personagem entra. Coloque o seu ou espere o
-					mestre.
+					{entry.waiting
+						? "Pedido enviado ao mestre. Pode ficar aqui: a tela avisa quando o personagem chegar."
+						: entry.needsCharacter
+							? "O mapa aparece quando um personagem entra, e quem cria o seu é o mestre."
+							: entry.arrived
+								? "Coloque no mapa para começar a jogar."
+								: "O mapa aparece quando um personagem entra. Coloque o seu ou espere o mestre."}
 				</p>
-				<Button type="button" size="touch" onClick={() => setRosterOpen(true)}>
-					Escolher personagem
-				</Button>
+				{!entry.waiting && (
+					<Button
+						type="button"
+						size="touch"
+						disabled={entry.pending}
+						onClick={() => void entry.action.run()}
+					>
+						{entry.action.label}
+					</Button>
+				)}
+				{entry.error && (
+					<p role="alert" className="text-sm text-destructive">
+						{entry.error}
+					</p>
+				)}
 			</section>
 		</div>
 	);

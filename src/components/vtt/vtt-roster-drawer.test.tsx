@@ -27,7 +27,7 @@ const mockUpload = vi.fn(
 const mockReadDimensions = vi.fn(async () => ({ width: 512, height: 512 }));
 
 vi.mock("@/lib/auth", () => ({
-	useAuth: () => ({ session: { user: { id: "gm-1" } } }),
+	useAuth: () => ({ session: { user: { id: "gm-1" } }, user: { id: "gm-1" } }),
 }));
 vi.mock("@/lib/image-storage", () => ({
 	imageStorage: {
@@ -41,6 +41,7 @@ vi.mock("@/lib/image-metadata", () => ({
 }));
 vi.mock("@/components/ui/toast", () => ({
 	useToast: () => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }),
+	showToast: vi.fn(),
 }));
 vi.mock("@tanstack/react-router", () => ({
 	Link: ({ children }: { children: ReactNode }) => <a href="/">{children}</a>,
@@ -219,6 +220,7 @@ describe("Biblioteca: busca sem resultado", () => {
 			onRemoveToken: vi.fn(async () => true),
 		};
 		const { rerender } = render(<VTTRosterDrawer {...props} />);
+		fireEvent.click(screen.getByRole("button", { name: "Na cena" }));
 		expect(screen.queryByText("Lyra")).toBeNull();
 		rerender(<VTTRosterDrawer {...props} canSeeToken={() => true} />);
 		expect(screen.getByText("Lyra")).toBeTruthy();
@@ -591,11 +593,12 @@ describe("Biblioteca: NPCs e fichas (Rise of Tiamat / busca Dar)", () => {
 						x: 75,
 						y: 75,
 						sizeCells: 1,
-					} as VTTToken,
+						controlledBy: ["outra-pessoa"],
+					} as unknown as VTTToken,
 				],
 			}),
 		);
-		fireEvent.click(screen.getByRole("button", { name: "Fichas" }));
+		// A peça de um colega entra e a lista de fichas continua aberta.
 		fireEvent.click(screen.getByRole("button", { name: "Colocar" }));
 		await waitFor(() =>
 			expect(spawn).toHaveBeenCalledExactlyOnceWith(
@@ -750,7 +753,10 @@ describe("Biblioteca: remover token da mesa", () => {
 	}
 
 	it("jogador não vê Remover; o mestre confirma e tira o token da cena", async () => {
-		renderDrawer([{ ...lyra, characterId: "char-1" }], false);
+		renderDrawer(
+			[{ ...lyra, characterId: "char-1", controlledBy: ["gm-1"] }],
+			false,
+		);
 		expect(
 			screen.queryByRole("button", { name: "Remover Lyra da mesa" }),
 		).toBeNull();

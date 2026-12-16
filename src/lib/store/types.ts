@@ -389,6 +389,8 @@ export interface InventoryWeaponStats {
 	extraDamage?: InventoryWeaponExtraDamage[];
 	/** Dado com as duas mãos (arma versátil). Só usado no texto do detalhe. */
 	versatileDice?: string;
+	/** Texto livre, como no Item: "1,5 m", "24/96 m". */
+	range?: string;
 }
 
 export interface TrainingActivity {
