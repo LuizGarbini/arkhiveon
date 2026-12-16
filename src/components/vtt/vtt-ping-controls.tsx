@@ -59,7 +59,7 @@ export function VTTPingControls({ in3D = false }: { in3D?: boolean }) {
 		>
 			<VTTSegmented
 				legend="Tipo do ping"
-				className="max-sm:w-full max-sm:flex-wrap"
+				className="max-sm:min-w-0 max-sm:flex-1"
 			>
 				{kinds.map((info) => {
 					const Icon = PING_KIND_ICON[info.id];

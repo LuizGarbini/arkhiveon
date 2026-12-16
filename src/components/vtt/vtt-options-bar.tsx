@@ -39,7 +39,7 @@ export function VTTOptionsBar({
 		>
 			<div
 				className={cn(
-					"pointer-events-auto flex min-w-0 items-center gap-1 overflow-x-auto overscroll-x-contain rounded-2xl border border-border/70 bg-card/95 p-1 shadow-xl backdrop-blur-md [scrollbar-width:none] [&::-webkit-scrollbar]:hidden animate-in fade-in slide-in-from-top-1 duration-150",
+					"pointer-events-auto flex min-w-0 max-w-full items-center gap-1 overflow-x-auto overscroll-x-contain rounded-2xl border border-border/70 bg-card/95 p-1 shadow-xl backdrop-blur-md [scrollbar-width:none] [&::-webkit-scrollbar]:hidden animate-in fade-in slide-in-from-top-1 duration-150",
 					wrapOnPhone && "max-sm:flex-wrap max-sm:overflow-visible",
 					pinClose && "sm:max-w-full sm:overflow-visible",
 				)}
@@ -67,7 +67,8 @@ export function VTTOptionsBar({
 					onClick={onClose}
 					aria-label={closeLabel}
 					className={cn(
-						"flex size-[44px] shrink-0 items-center justify-center rounded-xl text-muted-foreground transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98] sm:ml-auto [@media(hover:hover)]:hover:bg-accent [@media(hover:hover)]:hover:text-foreground",
+						// Preso à direita: a faixa rola, o X continua à vista.
+						"sticky right-0 flex size-[44px] shrink-0 items-center justify-center rounded-xl bg-card text-muted-foreground transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98] sm:ml-auto [@media(hover:hover)]:hover:bg-accent [@media(hover:hover)]:hover:text-foreground",
 						pinClose && "sm:self-start",
 					)}
 				>
