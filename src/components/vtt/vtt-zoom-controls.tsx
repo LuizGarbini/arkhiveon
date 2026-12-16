@@ -48,7 +48,7 @@ export function VTTZoomControls({
 	useLayoutEffect(() => {
 		const element = controlsRef.current;
 		const surface = element?.closest<HTMLElement>(".vtt-surface");
-		if (!hasScene || !orbit || !element || !surface) return;
+		if (!hasScene || !element || !surface) return;
 		const update = () => {
 			const top = Math.min(
 				element.getBoundingClientRect().top,
@@ -66,7 +66,7 @@ export function VTTZoomControls({
 			observer.disconnect();
 			surface.style.removeProperty("--vtt-zoom-clearance");
 		};
-	}, [hasScene, orbit, zoomPosition, hasAttackView]);
+	}, [hasScene, zoomPosition, hasAttackView]);
 
 	const zoom = (factor: number) => {
 		if (orbit) {

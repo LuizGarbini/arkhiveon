@@ -600,7 +600,7 @@ it("projeta a pista do jogador na planta e esconde o marcador que sai da tela", 
 		const button = await screen.findByRole("button", {
 			name: "Inspecionar Baú",
 		});
-		expect(button.style.top).toBe("280px");
+		expect(button.style.top).toBe("262.5px");
 		expect(
 			screen.getByRole("button", { name: "Pedir passagem · Descer" }),
 		).toBeTruthy();

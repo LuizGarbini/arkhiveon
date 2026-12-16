@@ -1,0 +1,201 @@
+/**
+ * O palco da mesa: quem aparece sobre o mapa, onde e em que ordem.
+ *
+ * Duas pilhas, e cada peça começa onde a anterior termina. Em cima, abaixo do
+ * cabeçalho, a vez vem primeiro. Embaixo, acima do zoom, o que fica (faixa do
+ * personagem, botões) vem antes do que passa (dados, avisos). Nada se sobrepõe,
+ * e o que chega nunca empurra o que a pessoa está usando.
+ *
+ * Uma peça nova entra com `{...stage("nome")}` e uma palavra na lista certa. As
+ * margens e os painéis laterais são descontados em `vtt.css`.
+ */
+const TOP = ["turn", "connection", "tool", "recap", "moment"] as const;
+const BOTTOM = [
+	"saves",
+	"bar",
+	"corner",
+	"tools",
+	"passages",
+	"alert",
+	"ready",
+	"ruler",
+	"follow",
+	"dice",
+	"notice",
+	"arrival",
+] as const;
+
+export type StagePiece =
+	| (typeof TOP)[number]
+	| (typeof BOTTOM)[number]
+	// Ocupam um lado inteiro, e as duas pilhas se centralizam no que sobra.
+	| "panel"
+	| "sheet";
+
+/** Quem só informa espera quando a tela não tem altura para todos. */
+const PATIENT = new Set<string>(["notice", "arrival"]);
+
+const GAP = 8;
+/** Abaixo disto o painel cobre quase tudo: não há lado para onde desviar. */
+const SIDE_BY_SIDE = 768;
+/** As salvaguardas saem do canto e entram na pilha (o mesmo corte do CSS). */
+const SAVES_STACK = 832;
+/** Abaixo disto a fila de turnos desce para uma segunda linha. */
+const WIDE_TURN = 640;
+/** Largura mínima para a faixa do personagem caber em duas linhas. */
+const MIN_STAGE = 340;
+
+type Box = Pick<DOMRect, "left" | "right" | "top" | "bottom">;
+
+/** Margens que os painéis abertos tomam de uma faixa horizontal da tela. */
+export function stageSides(
+	boxes: readonly Box[],
+	width: number,
+	band: { top: number; bottom: number },
+) {
+	let left = 0;
+	let right = 0;
+	if (width < SIDE_BY_SIDE) return { left, right };
+	for (const box of boxes) {
+		if (box.right <= box.left) continue;
+		if (box.bottom <= band.top || box.top >= band.bottom) continue;
+		if ((box.left + box.right) / 2 < width / 2)
+			left = Math.max(left, box.right + GAP);
+		else right = Math.max(right, width - box.left + GAP);
+	}
+	// A ficha é arrastável e cede primeiro; o painel da direita é fixo.
+	if (width - left - right < MIN_STAGE) left = 0;
+	if (width - right < MIN_STAGE) right = 0;
+	return { left, right };
+}
+
+/** Onde cada peça começa, dada a altura das que vêm antes dela. */
+export function stackOffsets(
+	order: readonly string[],
+	heights: ReadonlyMap<string, number>,
+) {
+	const offsets = new Map<string, number>();
+	let at = 0;
+	for (const name of order) {
+		offsets.set(name, at);
+		const height = heights.get(name) ?? 0;
+		if (height > 0) at += height + GAP;
+	}
+	return offsets;
+}
+
+const pieces = new Set<HTMLElement>();
+
+function arrange() {
+	const root = document.documentElement;
+	const height = window.innerHeight;
+	const width = window.innerWidth;
+	const heights = new Map<string, number>();
+	const side: Box[] = [];
+	const low: Box[] = [];
+	for (const piece of pieces) {
+		const name = piece.dataset.vttStage ?? "";
+		if (name === "panel" || name === "sheet")
+			side.push(piece.getBoundingClientRect());
+		else if (name === "saves" && width > SAVES_STACK)
+			low.push(piece.getBoundingClientRect());
+		else
+			heights.set(name, Math.max(heights.get(name) ?? 0, piece.offsetHeight));
+	}
+	const put = (name: string, value: number) =>
+		root.style.setProperty(`--vtt-stage-${name}`, `${Math.round(value)}px`);
+	const top = stageSides(side, width, { top: 0, bottom: height * 0.3 });
+	const bottom = stageSides([...side, ...low], width, {
+		top: height * 0.72,
+		bottom: height,
+	});
+	put("panel", stageSides(side, width, { top: 0, bottom: height }).right);
+	put("top-left", top.left);
+	put("top-right", top.right);
+	put("low-left", bottom.left);
+	put("low-right", bottom.right);
+	const turn = heights.get("turn") ?? 0;
+	put("turn", turn > 0 ? turn + GAP : 0);
+
+	const offsets = new Map([
+		...stackOffsets(TOP, heights),
+		...stackOffsets(BOTTOM, heights),
+	]);
+	for (const piece of pieces) {
+		const at = offsets.get(piece.dataset.vttStage ?? "");
+		if (at !== undefined) piece.style.setProperty("--at", `${at}px`);
+		if (piece.dataset.vttStage === "turn")
+			piece.toggleAttribute(
+				"data-vtt-narrow",
+				width - top.left - top.right < WIDE_TURN,
+			);
+	}
+
+	// Empurrada para cima por outra peça, a faixa larga do celular desvia da
+	// barra de ferramentas.
+	const tools = document
+		.querySelector('.vtt-surface [data-slot="vtt-toolbar"]')
+		?.getBoundingClientRect();
+	for (const piece of pieces)
+		if (piece.dataset.vttBarWide !== undefined)
+			piece.toggleAttribute(
+				"data-vtt-beside",
+				width < 1024 && piece.offsetTop < (tools?.bottom ?? 0),
+			);
+
+	// Primeiro o resumo cede ao que está embaixo; depois os avisos cedem ao que
+	// ficou em cima.
+	const visible = [...pieces].filter(({ offsetHeight }) => offsetHeight > 0);
+	const firm = visible.filter(
+		({ dataset }) =>
+			(BOTTOM as readonly string[]).includes(dataset.vttStage ?? "") &&
+			!PATIENT.has(dataset.vttStage ?? ""),
+	);
+	const floor = Math.min(height, ...firm.map(({ offsetTop }) => offsetTop));
+	let ceiling = 0;
+	for (const piece of visible) {
+		const name = piece.dataset.vttStage ?? "";
+		if (!(TOP as readonly string[]).includes(name)) continue;
+		const end = piece.offsetTop + piece.offsetHeight;
+		const waits = name === "recap" && end > floor;
+		piece.toggleAttribute("data-vtt-waiting", waits);
+		if (!waits) ceiling = Math.max(ceiling, end);
+	}
+	for (const piece of visible)
+		if (PATIENT.has(piece.dataset.vttStage ?? ""))
+			piece.toggleAttribute("data-vtt-waiting", piece.offsetTop < ceiling);
+}
+
+/** Margem direita ocupada por um painel, para quem é desenhado fora da mesa. */
+export function stageRight() {
+	const value = document.documentElement.style.getPropertyValue(
+		"--vtt-stage-top-right",
+	);
+	return Number.parseFloat(value) || 0;
+}
+
+function enter(piece: HTMLElement | null) {
+	// No menu "Cena" do celular, os mesmos botões viram uma lista comum.
+	const surface = piece?.closest(".vtt-surface");
+	if (!piece || !surface || typeof ResizeObserver === "undefined") return;
+	pieces.add(piece);
+	arrange();
+	const resized = new ResizeObserver(arrange);
+	resized.observe(piece);
+	resized.observe(surface);
+	// A ficha é arrastada mudando só a posição, sem mudar de tamanho.
+	const moved =
+		piece.dataset.vttStage === "sheet" ? new MutationObserver(arrange) : null;
+	moved?.observe(piece, { attributeFilter: ["style"] });
+	return () => {
+		resized.disconnect();
+		moved?.disconnect();
+		pieces.delete(piece);
+		arrange();
+	};
+}
+
+/** Põe o elemento no palco: `<div {...stage("dice")}>`. */
+export function stage(piece: StagePiece) {
+	return { "data-vtt-stage": piece, ref: enter } as const;
+}

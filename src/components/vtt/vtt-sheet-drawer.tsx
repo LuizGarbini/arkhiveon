@@ -76,6 +76,7 @@ import {
 import { tokenHpDelta } from "@/lib/vtt/hp-change";
 import { useRollStore } from "@/lib/vtt/roll-store";
 import { hasOpenVttDialog } from "@/lib/vtt/shortcut-guard";
+import { stage } from "@/lib/vtt/stage";
 import { saveTokenSheet } from "@/lib/vtt/token-sheet";
 import type { VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
@@ -401,6 +402,14 @@ function FloatingSheet({
 		? clampMiniPos(mini, window.innerWidth, window.innerHeight)
 		: null;
 	const panelRef = useRef<HTMLElement>(null);
+	const place = stage("sheet");
+	const enterStage = useCallback(
+		(panel: HTMLElement | null) => {
+			panelRef.current = panel;
+			return place.ref(panel);
+		},
+		[place.ref],
+	);
 	// Arraste/redimensionamento mexem só no estilo do painel; o estado React
 	// (e o localStorage) só muda ao soltar. O canvas não re-renderiza.
 	const gesture = useRef<{
@@ -497,7 +506,8 @@ function FloatingSheet({
 
 	return (
 		<section
-			ref={panelRef}
+			{...place}
+			ref={enterStage}
 			aria-label={`Ficha de ${name}`}
 			data-vtt-focus-scope="sheet"
 			data-testid="vtt-floating-sheet"

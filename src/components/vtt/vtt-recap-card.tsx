@@ -5,6 +5,7 @@ import { useAuth } from "@/lib/auth";
 import { latestSession } from "@/lib/sessions";
 import { useRPGStore } from "@/lib/store";
 import { useCloseSession } from "@/lib/vtt/close-session-store";
+import { stage } from "@/lib/vtt/stage";
 
 /** Na mesma noite ninguém precisa do resumo do que acabou de jogar. */
 const NEXT_VISIT_MS = 3 * 60 * 60 * 1000;
@@ -72,8 +73,9 @@ export function VTTRecapCard({
 	return (
 		<section
 			aria-label="Onde paramos"
-			// O nome do lugar aparece primeiro, no mesmo espaço; este cartão espera.
-			className="[body:has([data-vtt-scene-arrival])_&]:invisible absolute top-32 right-3 left-[4.75rem] z-30 sm:top-36 sm:right-auto sm:left-1/2 sm:w-[min(30rem,calc(100%-11rem))] sm:-translate-x-1/2 rounded-2xl border border-border/70 bg-card/95 p-4 shadow-xl backdrop-blur-md animate-in fade-in slide-in-from-top-2 motion-reduce:animate-none sm:p-5"
+			{...stage("recap")}
+			// O nome do lugar aparece primeiro, embaixo; um cartão grande de cada vez.
+			className="[body:has([data-vtt-scene-arrival])_&]:invisible absolute z-30 max-w-[30rem] rounded-2xl border border-border/70 bg-card/95 p-4 shadow-xl backdrop-blur-md animate-in fade-in slide-in-from-top-2 motion-reduce:animate-none sm:p-5"
 		>
 			<div className="flex items-start justify-between gap-3">
 				<div className="min-w-0">

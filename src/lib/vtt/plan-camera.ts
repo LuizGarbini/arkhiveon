@@ -55,7 +55,9 @@ export function planInsets(board: HTMLElement): ScreenInsets {
 		[...surface.querySelectorAll(selector)]
 			.map((element) => element.getBoundingClientRect())
 			.filter(({ width, height }) => width > 0 && height > 0);
-	for (const box of boxes('[data-slot="vtt-scene-header"]'))
+	for (const box of boxes(
+		'[data-slot="vtt-scene-header"], [data-vtt-stage="turn"]',
+	))
 		insets.top = Math.max(insets.top, box.bottom - rect.top);
 	for (const box of boxes('[data-slot="vtt-toolbar"]'))
 		insets.left = Math.max(insets.left, box.right - rect.left);

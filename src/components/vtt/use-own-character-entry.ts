@@ -39,14 +39,11 @@ function remember(storage: "sessionStorage" | "localStorage", key: string) {
 	}
 }
 
-/** Primeira vez que a pessoa entra com uma peça: o nome da cena e uma dica só. */
-export function greetArrival(scene: Pick<VTTScene, "name">) {
+/** Primeira vez que a pessoa entra com uma peça: uma dica só. */
+export function greetArrival() {
 	if (remembered("localStorage", HINT_KEY)) return;
 	remember("localStorage", HINT_KEY);
-	showToast("info", {
-		title: scene.name,
-		description: "Arraste sua peça para andar.",
-	});
+	showToast("info", { title: "Arraste sua peça para andar" });
 }
 
 /**
@@ -138,7 +135,7 @@ export function useOwnCharacterEntry(scene: VTTScene, onSpawn?: SpawnToken) {
 				},
 				landing,
 			);
-			greetArrival(scene);
+			greetArrival();
 		});
 
 	const browse = () => useVTTStore.getState().setShowRosterDrawer(true);

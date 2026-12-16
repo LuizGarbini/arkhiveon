@@ -11,6 +11,7 @@ import { measureAttackDistance } from "@/lib/vtt/attack-range";
 import { cameraCenteredOn } from "@/lib/vtt/camera-pull";
 import { wallBlocksRay } from "@/lib/vtt/line-of-sight";
 import type { VTTCharacterOwner } from "@/lib/vtt/permissions";
+import { stage } from "@/lib/vtt/stage";
 import type { VTTScene, VTTToken } from "@/lib/vtt/types";
 import { clampPlanZoom } from "@/lib/vtt/viewport";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
@@ -181,8 +182,10 @@ export function VTTPlanAttacks({
 			)}
 			<div
 				data-vtt-action-bar=""
+				data-vtt-bar-wide=""
+				{...stage("bar")}
 				className={cn(
-					"absolute inset-x-3 bottom-[4.75rem] z-20 mx-auto flex w-fit max-w-full flex-wrap items-center justify-center gap-2",
+					"absolute z-20 flex w-fit max-w-full flex-wrap items-center justify-center gap-2",
 					(phase !== "closed" || lead) &&
 						"rounded-xl border border-border/70 bg-card/95 p-1.5 shadow-md backdrop-blur-md",
 				)}

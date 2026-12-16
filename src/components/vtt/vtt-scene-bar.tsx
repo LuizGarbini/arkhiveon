@@ -447,7 +447,9 @@ export function VTTSceneBar({
 											: loadingScenes
 												? "Conectando à cena…"
 												: liveScene
-													? `Jogadores veem: ${liveScene.name}`
+													? isGM
+														? `Jogadores veem: ${liveScene.name}`
+														: `Em jogo: ${liveScene.name}`
 													: "Nenhuma cena em jogo"}
 								</span>
 							</output>

@@ -1,6 +1,7 @@
 import { X } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { stage } from "@/lib/vtt/stage";
 
 /**
  * Faixa de opções da ferramenta ativa (régua, moldes), no topo do mapa e
@@ -33,10 +34,8 @@ export function VTTOptionsBar({
 	return (
 		<section
 			aria-label={label}
-			className={cn(
-				"pointer-events-none absolute top-32 right-3 left-[4.75rem] z-40 flex flex-col items-stretch gap-1.5 select-none sm:right-auto sm:left-1/2 sm:max-w-[calc(100%-10rem)] sm:-translate-x-1/2 sm:items-center",
-				pinClose && "sm:w-max",
-			)}
+			{...stage("tool")}
+			className="pointer-events-none absolute z-40 flex flex-col items-stretch gap-1.5 select-none sm:w-fit sm:max-w-[calc(100%-10rem)] sm:items-center"
 		>
 			<div
 				className={cn(

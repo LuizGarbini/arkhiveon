@@ -387,9 +387,8 @@ it("localiza e seleciona a própria miniatura ao entrar na cena", async () => {
 		token.id,
 	);
 	expect(useVTTStore.getState().selectedTokenIds).toEqual([token.id]);
-	expect(
-		screen.queryByRole("button", { name: "Localizar Batedora" }),
-	).toBeNull();
+	// Com a peça selecionada, "Localizar" continua ao alcance.
+	screen.getByRole("button", { name: "Localizar Batedora" });
 
 	act(() => useVTTStore.getState().removeToken(token.id));
 	fireEvent.click(screen.getByRole("button", { name: "Abrir biblioteca" }));

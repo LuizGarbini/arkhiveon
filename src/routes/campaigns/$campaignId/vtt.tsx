@@ -1,6 +1,7 @@
 import { type AreaEffect, readAreaFootprint } from "@/lib/vtt/area-impact";
 import { useCampaignTokenSizes } from "@/lib/vtt/campaign-token-sizes";
 import { passagesLinked } from "@/lib/vtt/passage-links";
+import { stage } from "@/lib/vtt/stage";
 import type { WallPoint } from "@/lib/vtt/walls";
 import "@/components/vtt/vtt.css";
 import { createFileRoute, useParams } from "@tanstack/react-router";
@@ -71,7 +72,6 @@ import {
 	VTTTokenPasteDialog,
 } from "@/components/vtt/vtt-token-action-dialogs";
 import { VTTTokenMenu } from "@/components/vtt/vtt-token-menu";
-import { VTTTokenStatusTooltip } from "@/components/vtt/vtt-token-status-tooltip";
 import { VTTToolbar } from "@/components/vtt/vtt-toolbar";
 import { VTTWallControls } from "@/components/vtt/vtt-wall-controls";
 import { VTTZoomControls } from "@/components/vtt/vtt-zoom-controls";
@@ -3373,7 +3373,8 @@ function VTTSession({
 			{tableAlertBody && !mobileSheetOpen && (
 				<div
 					role="alert"
-					className="absolute bottom-20 left-1/2 z-[60] flex flex-wrap w-[min(32rem,calc(100%-2rem))] -translate-x-1/2 items-center gap-3 rounded-xl border border-destructive/50 bg-card p-3 shadow-lg"
+					{...stage("alert")}
+					className="absolute z-[60] flex max-w-[32rem] flex-wrap items-center gap-3 rounded-xl border border-destructive/50 bg-card p-3 shadow-lg"
 				>
 					{tableAlertBody}
 				</div>
@@ -3390,7 +3391,7 @@ function VTTSession({
 					)}
 					<VTTCombatSync />
 					<VTTFeedPanel previewPlayer={previewPlayer} />
-					{!previewPlayer && <VTTFeedNotice in3D={Boolean(show3D)} />}
+					{!previewPlayer && <VTTFeedNotice />}
 					<VTTLiveDice
 						in3D={Boolean(show3D)}
 						key={`${campaignId}:${currentActiveScene.id}:${isGM && !previewPlayer}`}
@@ -3583,8 +3584,6 @@ function VTTSession({
 						onUpdateToken={handleUpdateToken}
 						tableAlert={mobileSheetOpen ? tableAlertBody : null}
 					/>
-
-					<VTTTokenStatusTooltip />
 
 					{/* Token Contextual / Health & Status Edit Popover */}
 					<VTTTokenMenu

@@ -18,6 +18,7 @@ import {
 } from "@/lib/vtt/combat";
 import { useCombatStore } from "@/lib/vtt/combat-store";
 import { defeatedCombatant } from "@/lib/vtt/fallen";
+import { stage } from "@/lib/vtt/stage";
 import { VTTFollowTurnsButton } from "./vtt-follow-turns-button";
 import { FigurePreview } from "./vtt-token-figure-select";
 
@@ -181,6 +182,7 @@ function TurnQueue({
 	return (
 		<div
 			ref={box}
+			data-vtt-turn-queue=""
 			className={cn(
 				"order-last grid min-w-0 max-w-full items-center justify-items-center max-lg:w-full lg:order-none",
 				edges.overflow && "grid-cols-[44px_minmax(0,1fr)_44px]",
@@ -369,8 +371,9 @@ export function VTTInitiativeStrip({
 	return (
 		<section
 			data-slot="vtt-initiative"
+			{...stage("turn")}
 			aria-label="Iniciativa no tabuleiro"
-			className="absolute top-32 right-3 left-[4.75rem] z-20 mx-auto flex min-w-0 max-w-[min(66rem,calc(100%-5.5rem))] flex-wrap items-center gap-x-1 gap-y-0.5 rounded-2xl border border-border/70 bg-card/95 p-1.5 shadow-lg backdrop-blur-md md:left-3 md:max-w-[min(44rem,calc(100%-11rem))] lg:w-fit lg:max-w-[min(66rem,calc(100%-12rem))] lg:flex-nowrap lg:gap-x-2"
+			className="absolute z-20 flex min-w-0 max-w-[66rem] flex-wrap items-center gap-x-1 gap-y-0.5 rounded-2xl border border-border/70 bg-card/95 p-1.5 shadow-lg backdrop-blur-md md:max-w-[44rem] lg:w-fit lg:max-w-[min(66rem,calc(100%-12rem))] lg:flex-nowrap lg:gap-x-2"
 		>
 			<div
 				aria-live="polite"

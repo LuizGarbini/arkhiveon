@@ -449,50 +449,6 @@ it("aceita o total físico zero e exibe a origem confirmada na disputa entre doi
 	});
 });
 
-it("reserva apenas a altura atual das salvaguardas e libera o espaço ao sair", () => {
-	let measure = () => {};
-	const stop = vi.fn();
-	vi.stubGlobal(
-		"ResizeObserver",
-		class {
-			constructor(callback: () => void) {
-				measure = callback;
-			}
-			observe() {}
-			disconnect = stop;
-		},
-	);
-	try {
-		const view = render(
-			<div className="vtt-surface">
-				<VTTSaveRequests
-					requests={[request]}
-					canCancel={false}
-					onRefresh={vi.fn()}
-				/>
-			</div>,
-		);
-		const panel = view.container.querySelector("details");
-		const surface = view.container.querySelector<HTMLElement>(".vtt-surface");
-		const height = () =>
-			surface?.style.getPropertyValue("--vtt-saves-panel-height");
-		Object.defineProperty(panel, "offsetHeight", {
-			value: 243,
-			configurable: true,
-		});
-		measure();
-		expect(height()).toBe("243px");
-		Object.defineProperty(panel, "offsetHeight", { value: 46 });
-		measure();
-		expect(height()).toBe("46px");
-		view.unmount();
-		expect(height()).toBe("");
-		expect(stop).toHaveBeenCalled();
-	} finally {
-		vi.unstubAllGlobals();
-	}
-});
-
 it("o pedido resolvido sai da tela do mestre e Concluir guarda a escolha", () => {
 	localStorage.clear();
 	const onRefresh = vi.fn();

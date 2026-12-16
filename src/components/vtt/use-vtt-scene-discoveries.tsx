@@ -10,7 +10,6 @@ import {
 import { ASSETS } from "@/components/vtt-v2/studio-assets";
 import type { StudioDiscoveryMarker } from "@/components/vtt-v2/studio-discovery";
 import { studioPaintedFogCoverage } from "@/components/vtt-v2/studio-fog-mask";
-import { cn } from "@/lib/utils";
 import { DISCOVERY_KIND_LABELS, discoveryKind } from "@/lib/vtt/discovery-kind";
 import {
 	activityOutcome,
@@ -31,10 +30,10 @@ import {
 	type SceneDiscoveryRow,
 	subscribeSceneDiscoveries,
 } from "@/lib/vtt/discovery-sync";
+import { stage } from "@/lib/vtt/stage";
 import type { VTTFogPath, VTTScene, VTTToken } from "@/lib/vtt/types";
 import { isSeenByAny, type VisionSource, visionKey } from "@/lib/vtt/vision";
 import { blockingWalls, type VTTWall, type WallPoint } from "@/lib/vtt/walls";
-import { useSceneControlsPlace } from "./use-scene-controls-place";
 import { DiscoveryEditor, type EditorState } from "./vtt-discovery-editor";
 import { DiscoveryInspection } from "./vtt-discovery-inspection";
 
@@ -79,7 +78,6 @@ export function useVTTSceneDiscoveries({
 	selectTool: boolean;
 	onRequestPassage?: (point: WallPoint, passageId: string) => void;
 }) {
-	const controlsPlace = useSceneControlsPlace();
 	const [version, setVersion] = useState(0);
 	const [chestVersion, setChestVersion] = useState(0);
 	const [chests, setChests] = useState<{
@@ -333,6 +331,7 @@ export function useVTTSceneDiscoveries({
 				: entry.noTest
 					? entry.label
 					: `Inspecionar ${entry.label}`,
+			read: Boolean(entry.card),
 			onInspect: () => inspect(entry),
 		}),
 	);
@@ -347,6 +346,7 @@ export function useVTTSceneDiscoveries({
 							id: `player-passage-${id}`,
 							point,
 							label: `Pedir passagem · ${label}`,
+							short: label,
 							onInspect: () => onRequestPassage(point, id),
 						},
 					];
@@ -420,10 +420,8 @@ export function useVTTSceneDiscoveries({
 		selectTool &&
 		!isPlacing && (
 			<div
-				className={cn(
-					"absolute bottom-[9.75rem] z-30 flex flex-wrap justify-end gap-2",
-					controlsPlace,
-				)}
+				{...stage("tools")}
+				className="absolute z-30 flex flex-wrap justify-end gap-2"
 			>
 				{staff && showStaffMarkers && (
 					<Button
@@ -461,7 +459,10 @@ export function useVTTSceneDiscoveries({
 		enabled && data?.status !== "missing" ? (
 			<>
 				{isPlacing && (
-					<div className="absolute right-3 bottom-[9.75rem] z-30 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card p-2">
+					<div
+						{...stage("tools")}
+						className="absolute z-30 flex flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card p-2"
+					>
 						<output className="px-2 text-sm">
 							{placing !== "new" && placing
 								? `Marque a nova posição de ${placing.label}.`

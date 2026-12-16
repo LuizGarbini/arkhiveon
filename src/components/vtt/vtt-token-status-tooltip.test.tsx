@@ -37,12 +37,12 @@ afterEach(cleanup);
 
 describe("Tooltip de status sobre o token", () => {
 	it("sem hover não mostra nada", () => {
-		render(<VTTTokenStatusTooltip />);
+		render(<VTTTokenStatusTooltip visibleIds={new Set(["tok-1"])} />);
 		expect(screen.queryByTestId("token-status-anchor")).toBeNull();
 	});
 
 	it("hover mostra todos os status (inclusive os do +N), no topo do token", async () => {
-		render(<VTTTokenStatusTooltip />);
+		render(<VTTTokenStatusTooltip visibleIds={new Set(["tok-1"])} />);
 		act(() => useVTTStore.getState().setHoveredStatusTokenId("tok-1"));
 		await screen.findByText("Em Chamas");
 		const labels = [...document.querySelectorAll("[data-status-label]")].map(
@@ -63,7 +63,7 @@ describe("Tooltip de status sobre o token", () => {
 	});
 
 	it("arrastando o token, o tooltip some", () => {
-		render(<VTTTokenStatusTooltip />);
+		render(<VTTTokenStatusTooltip visibleIds={new Set(["tok-1"])} />);
 		act(() =>
 			useVTTStore.setState({
 				hoveredStatusTokenId: "tok-1",
@@ -73,10 +73,14 @@ describe("Tooltip de status sobre o token", () => {
 		expect(screen.queryByTestId("token-status-anchor")).toBeNull();
 	});
 
-	it("token sem status não abre tooltip", () => {
+	it("sem status mostra só o nome, e some com a peça fora da visão", async () => {
 		useVTTStore.setState({ tokens: [{ ...token, conditions: [] }] });
-		render(<VTTTokenStatusTooltip />);
+		const { rerender } = render(
+			<VTTTokenStatusTooltip visibleIds={new Set(["tok-1"])} />,
+		);
 		act(() => useVTTStore.getState().setHoveredStatusTokenId("tok-1"));
+		await screen.findByText("Goblin");
+		rerender(<VTTTokenStatusTooltip visibleIds={new Set()} />);
 		expect(screen.queryByTestId("token-status-anchor")).toBeNull();
 	});
 });

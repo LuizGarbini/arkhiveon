@@ -16,6 +16,7 @@ import {
 	useSpellFollow,
 } from "@/lib/vtt/spell-follow";
 import { planHasNext } from "@/lib/vtt/spell-plan";
+import { stage } from "@/lib/vtt/stage";
 import { listedSpellTemplates } from "@/lib/vtt/template-math";
 import type { VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
@@ -204,7 +205,8 @@ function FollowCard({
 		<section
 			aria-label={`Continuar ${plan.name}`}
 			data-vtt-spell-follow=""
-			className="pointer-events-auto absolute inset-x-3 bottom-[max(9.25rem,var(--vtt-saves-clearance,0px))] z-[25] mx-auto flex w-fit max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-primary/40 bg-card/95 py-2 pr-2 pl-3.5 shadow-2xl backdrop-blur-md sm:max-w-2xl motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-200"
+			{...stage("follow")}
+			className="pointer-events-auto absolute z-[25] flex w-fit flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-primary/40 bg-card/95 py-2 pr-2 pl-3.5 shadow-2xl backdrop-blur-md sm:max-w-2xl motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-200"
 		>
 			<Sparkles aria-hidden="true" className="size-5 shrink-0 text-primary" />
 			<div className="min-w-0 flex-1 basis-44">

@@ -22,6 +22,7 @@
 .vtt-surface[data-vtt-immersive] {
 	--vtt-play-inset: max(0.75rem, env(safe-area-inset-bottom));
 	--vtt-zoom-clearance: var(--vtt-play-inset);
+	--vtt-stage-head: max(0.75rem, env(safe-area-inset-top));
 }
 .vtt-surface[data-vtt-immersive]
 	> [data-slot="vtt-scene-header"]:not(
@@ -29,21 +30,14 @@
 	) {
 	display: none;
 }
-.vtt-surface[data-vtt-immersive]
-	:is([data-slot="vtt-immersive-tools"], [data-slot="vtt-initiative"]) {
-	top: max(0.75rem, env(safe-area-inset-top));
-}
 .vtt-surface[data-vtt-immersive]:has(
 		[data-slot="vtt-connection-warning"],
 		[data-slot="vtt-scene-header"] [role="alert"]
-	)
-	:is([data-slot="vtt-immersive-tools"], [data-slot="vtt-initiative"]) {
-	top: 10rem;
+	) {
+	--vtt-stage-head: 10rem;
 }
-.vtt-surface[data-vtt-immersive]
-	:is([data-vtt-player-entry], [data-vtt-action-bar]) {
-	left: 0.75rem;
-	max-width: calc(100% - 1.5rem);
+.vtt-surface[data-vtt-immersive] [data-slot="vtt-immersive-tools"] {
+	top: var(--vtt-stage-head);
 }
 .vtt-surface[data-vtt-immersive]:has([data-vtt-attack-dock])
 	[data-slot="vtt-immersive-tools"] {
@@ -75,8 +69,8 @@
 /* A câmera do ataque usa a largura inteira. O resumo ocupa a mesma
    faixa dos dados assim que a bandeja libera o espaço. */
 .vtt-surface [data-vtt-action-bar]:has([data-vtt-attack-dock]) {
-	left: 0.75rem;
-	right: 0.75rem;
+	left: max(0.75rem, var(--vtt-stage-low-left, 0px));
+	right: max(0.75rem, var(--vtt-stage-low-right, 0px));
 	width: auto;
 	max-width: 28rem;
 }
@@ -97,6 +91,12 @@
 		display: none;
 	}
 }
+/* O zoom fica no centro da tela, onde ele age, até encostar num painel. */
+@media (min-width: 768px) {
+	.vtt-surface > [data-slot="vtt-zoom-controls"] {
+		translate: min(-50%, calc(50vw - 100% - var(--vtt-stage-low-right, 0px))) 0;
+	}
+}
 /* O zoom conserva suas medidas para a câmera e volta ao fim dos dados. */
 .vtt-surface:has([data-vtt-attack-dock]):has([data-vtt-roll-controls])
 [data-slot="vtt-zoom-controls"] {
@@ -106,56 +106,19 @@
 	bottom: max(0.75rem, env(safe-area-inset-bottom));
 }
 
-/* A faixa de retratos da vista 3D é mais alta que a da planta. */
-.vtt-surface:has([data-slot="vtt-initiative"]) [data-vtt-battle-moment] {
-	top: 13.25rem;
+/* Salvaguardas: no canto em tela larga; em tela estreita entram na pilha de
+   baixo, antes da faixa do personagem, e a pilha inteira sobe. */
+.vtt-surface > [data-vtt-saves] {
+	bottom: 6rem;
+	right: max(0.75rem, var(--vtt-stage-panel, 0px));
 }
-@media (max-width: 1023px) {
-	.vtt-surface:has([data-slot="vtt-initiative"]) [data-vtt-battle-moment] {
-		top: 16.5rem;
-	}
-}
-
-/* Enquanto os dados rolam, o próximo passo da luta sobe e não os cobre. */
-.vtt-surface:has([data-vtt-roll-controls])
-:is([data-vtt-death-save], [data-vtt-spell-follow]) {
-	bottom: max(11.5rem, calc(var(--vtt-saves-clearance, 0px) + 6rem));
-}
-
-/* As ações dos dados ficam ao lado das salvaguardas ou acima delas.
-   Os dados em si continuam livres para rolar na tela inteira. */
-.vtt-surface:has(> [data-vtt-saves]) [data-vtt-roll-controls] {
-	right: 25rem;
-}
-
-@media (max-width: 52rem) {
+@media (max-width: 832px) {
 	.vtt-surface {
 		--vtt-saves-height: min(38dvh, max(7rem, 100dvh - 18rem));
 	}
-	.vtt-surface:has(> [data-vtt-saves]) {
-		--vtt-saves-bottom: max(6rem, var(--vtt-zoom-clearance, 0px));
-		--vtt-saves-clearance: calc(
-			var(--vtt-saves-bottom) +
-			8px +
-			var(--vtt-saves-panel-height, 48px)
-		);
-	}
 	.vtt-surface > [data-vtt-saves] {
-		bottom: var(--vtt-saves-bottom);
-	}
-	.vtt-surface:has(> [data-vtt-saves]) [data-vtt-roll-controls] {
 		right: 0.75rem;
-		bottom: var(--vtt-saves-clearance);
-	}
-	/* A rolagem ocupa a mesma faixa por alguns segundos. */
-	.vtt-surface:has(> [data-vtt-saves]):has([data-vtt-roll-controls])
-	:is([data-vtt-player-entry], [data-vtt-action-bar]) {
-		visibility: hidden;
-	}
-	/* A barra de PV e as ações da miniatura também ocupam o rodapé no celular. */
-	.vtt-surface:has(> [data-vtt-saves])
-	:is([data-vtt-player-entry], [data-vtt-action-bar]) {
-		bottom: var(--vtt-saves-clearance);
+		bottom: calc(var(--vtt-stage-floor) + var(--at, 0px));
 	}
 }
 
@@ -203,18 +166,109 @@
 	}
 }
 
-/* O aviso de conexão desce para não cobrir de quem é a vez (planta e 3D). */
-.vtt-surface:has(section[aria-label$="na planta"])
-[data-slot="vtt-connection-notice"] {
-	top: calc(11.75rem + env(safe-area-inset-top));
+/* O palco: uma regra de lugar para tudo o que aparece sobre o mapa. A ordem das
+   pilhas e as medidas vêm de src/lib/vtt/stage.ts; `--at` é a soma do que está
+   antes de cada peça. Aqui ficam só as margens. */
+.vtt-surface {
+	--vtt-stage-head: 8rem;
+	--vtt-stage-floor: var(--vtt-zoom-clearance, 4.75rem);
+	/* No celular, a barra de ferramentas ocupa a margem esquerda. */
+	--vtt-stage-edge: 4.75rem;
 }
-.vtt-surface:has([data-slot="vtt-initiative"])
-	[data-slot="vtt-connection-notice"] {
-	top: calc(13.25rem + env(safe-area-inset-top));
+@media (min-width: 1024px) {
+	.vtt-surface {
+		--vtt-stage-edge: 0.75rem;
+	}
+}
+.vtt-surface
+	[data-vtt-stage]:where(
+		:not([data-vtt-stage="panel"], [data-vtt-stage="sheet"], [data-vtt-saves])
+	) {
+	right: max(0.75rem, var(--vtt-stage-low-right, 0px));
+	bottom: calc(var(--vtt-stage-floor) + var(--at, 0px));
+	left: max(var(--vtt-stage-edge), var(--vtt-stage-low-left, 0px));
+	margin-inline: auto;
+}
+.vtt-surface
+	:is(
+		[data-vtt-stage="turn"],
+		[data-vtt-stage="connection"],
+		[data-vtt-stage="tool"],
+		[data-vtt-stage="recap"],
+		[data-vtt-stage="moment"]
+	) {
+	top: calc(var(--vtt-stage-head) + var(--at, 0px));
+	right: max(0.75rem, var(--vtt-stage-top-right, 0px));
+	bottom: auto;
+	left: max(var(--vtt-stage-edge), var(--vtt-stage-top-left, 0px));
+}
+/* Os botões da cena ficam no canto, ao alcance do polegar. */
+.vtt-surface
+:is(
+	[data-vtt-stage="corner"],
+	[data-vtt-stage="tools"],
+	[data-vtt-stage="passages"]
+) {
+	left: auto;
+	margin-inline: 0;
+	max-width: calc(
+		100% -
+		var(--vtt-stage-edge) -
+		max(0.75rem, var(--vtt-stage-low-right, 0px))
+	);
+}
+/* As vistas do mestre ficam no outro canto, junto das ferramentas dele. */
+.vtt-surface [data-vtt-stage="corner"][data-vtt-left] {
+	right: auto;
+	left: max(4.75rem, var(--vtt-stage-low-left, 0px));
 }
 @media (max-width: 1023px) {
-	.vtt-surface:has([data-slot="vtt-initiative"])
-		[data-slot="vtt-connection-notice"] {
-		top: calc(16.5rem + env(safe-area-inset-top));
+	.vtt-surface [data-vtt-stage="bar"] {
+		max-width: calc(100% - var(--vtt-stage-edge) - 0.75rem);
 	}
+}
+/* A barra de ferramentas do jogador é curta: a faixa usa a largura toda. */
+.vtt-surface [data-vtt-stage]:where([data-vtt-bar-wide]) {
+	left: max(0.75rem, var(--vtt-stage-low-left, 0px));
+	max-width: calc(100% - 1.5rem);
+}
+.vtt-surface [data-vtt-stage]:where([data-vtt-bar-wide])[data-vtt-beside] {
+	left: var(--vtt-stage-edge);
+	max-width: calc(100% - var(--vtt-stage-edge) - 0.75rem);
+}
+.vtt-surface[data-vtt-immersive] [data-vtt-stage="bar"] {
+	left: max(0.75rem, var(--vtt-stage-low-left, 0px));
+	max-width: calc(100% - 1.5rem);
+}
+/* Entre a ficha e um painel, a fila de turnos desce para a segunda linha. */
+.vtt-surface [data-vtt-stage="turn"][data-vtt-narrow] {
+	flex-wrap: wrap;
+	justify-content: center;
+}
+.vtt-surface [data-vtt-narrow] > :first-child {
+	flex: 1 1 8rem;
+	width: auto;
+}
+.vtt-surface [data-vtt-narrow] > [data-vtt-turn-queue] {
+	order: 1;
+	width: 100%;
+}
+/* No combate, o resumo da sessão passada espera a luta acabar. */
+.vtt-surface:has([data-vtt-stage="turn"]) [data-vtt-stage="recap"] {
+	display: none;
+}
+/* Sem altura para todos, o aviso espera; ele continua contado na conversa. */
+.vtt-surface [data-vtt-stage][data-vtt-waiting] {
+	visibility: hidden;
+}
+/* O painel aberto no celular começa abaixo de "Sua vez". */
+@media (max-width: 767px) {
+	.vtt-surface [data-vtt-stage="panel"] {
+		top: calc(var(--vtt-stage-head) + var(--vtt-stage-turn, 0px));
+	}
+}
+/* Os avisos gerais do app também respeitam a vez, sem tapar as ferramentas. */
+body:has(.vtt-surface) [data-slot="toaster"] {
+	top: calc(8rem + var(--vtt-stage-turn, 0px));
+	max-width: calc(100vw - 5.5rem);
 }

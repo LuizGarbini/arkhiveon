@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
+import { useCombatStore } from "@/lib/vtt/combat-store";
+import { stage } from "@/lib/vtt/stage";
 import type { VTTScene } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 
@@ -9,10 +11,27 @@ function readingTime(text: string) {
 	return 4500 + text.length * 60;
 }
 
+const seenKey = (campaignId: string) => `arkhiveon:chegada:${campaignId}`;
+
+function readSeen(campaignId: string) {
+	try {
+		return sessionStorage.getItem(seenKey(campaignId)) ?? undefined;
+	} catch {
+		return undefined;
+	}
+}
+function keepSeen(campaignId: string, sceneId: string) {
+	try {
+		sessionStorage.setItem(seenKey(campaignId), sceneId);
+	} catch {
+		// Sem armazenamento, a frase volta ao recarregar.
+	}
+}
+
 /**
  * Nome do lugar e uma frase curta quando a mesa chega a uma cena. O jogador vê
- * ao entrar e a cada troca; o mestre, só quando troca a cena da mesa. Não
- * bloqueia toques e some sozinho.
+ * ao entrar e a cada troca, e não de novo ao recarregar a página; o mestre, só
+ * quando troca a cena da mesa. Não bloqueia toques e some sozinho.
  */
 export function VTTSceneArrival({
 	scene,
@@ -24,7 +43,13 @@ export function VTTSceneArrival({
 	const liveId = useVTTStore(
 		(state) => state.scenes.find(({ isActive }) => isActive)?.id,
 	);
-	const [seen, setSeen] = useState(isGM ? liveId : undefined);
+	// A luta já diz onde a mesa está, e "Sua vez" é o que importa ali.
+	const fighting = useCombatStore(
+		(state) => state.sceneId === scene.id && state.round !== null,
+	);
+	const [seen, setSeen] = useState(() =>
+		isGM ? liveId : readSeen(scene.campaignId),
+	);
 	const [card, setCard] = useState<{
 		id: string;
 		name: string;
@@ -32,9 +57,11 @@ export function VTTSceneArrival({
 	} | null>(null);
 	if (liveId && liveId === scene.id && liveId !== seen) {
 		setSeen(liveId);
+		keepSeen(scene.campaignId, liveId);
 		setCard({ id: scene.id, name: scene.name, text: scene.arrivalText ?? "" });
 	}
-	if (!card || card.id !== scene.id) return null;
+	if (card && fighting) setCard(null);
+	if (!card || card.id !== scene.id || fighting) return null;
 	return <ArrivalCard key={card.id} {...card} onDone={setCard} />;
 }
 
@@ -60,13 +87,16 @@ function ArrivalCard({
 	}, [text, onDone]);
 
 	return (
-		<div className="pointer-events-none absolute inset-x-0 top-32 z-30 flex justify-center pr-3 pl-[4.75rem] sm:top-36 sm:px-24">
+		<div
+			{...stage("arrival")}
+			className="pointer-events-none absolute z-30 w-fit max-w-xl"
+		>
 			<output
 				data-testid="scene-arrival"
 				data-vtt-scene-arrival=""
 				className={cn(
-					"block max-w-xl rounded-2xl border border-border/70 bg-background/90 px-6 py-4 text-center shadow-xl backdrop-blur-md sm:px-8 sm:py-5",
-					"motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-2 motion-safe:duration-700",
+					"block rounded-2xl border border-border/70 bg-background/90 px-6 py-4 text-center shadow-xl backdrop-blur-md sm:px-8 sm:py-5",
+					"motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 motion-safe:duration-700",
 					"motion-safe:transition-opacity motion-safe:duration-500",
 					leaving && "opacity-0",
 				)}

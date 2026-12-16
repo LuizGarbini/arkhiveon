@@ -25,6 +25,7 @@ import {
 import { useMoveStore } from "@/lib/vtt/move-store";
 import { clearMoves, loadMoves, recordMove } from "@/lib/vtt/move-sync";
 import { formatDistance } from "@/lib/vtt/ruler-path";
+import { stage } from "@/lib/vtt/stage";
 import type { VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 
@@ -471,6 +472,7 @@ export function VTTMoveHistoryPanel({ onUpdateToken, in3D }: PanelProps) {
 		<aside
 			aria-label="Movimentos"
 			data-testid="move-history-panel"
+			{...stage("panel")}
 			className="pointer-events-auto absolute top-32 right-3 bottom-20 z-30 flex w-80 min-h-0 flex-col gap-3 overflow-hidden rounded-2xl border border-border/70 bg-card/95 p-3 shadow-2xl backdrop-blur-md select-none animate-in fade-in slide-in-from-right-2 duration-200"
 		>
 			<div className="flex shrink-0 items-center gap-2 border-b border-border/60 pb-2">

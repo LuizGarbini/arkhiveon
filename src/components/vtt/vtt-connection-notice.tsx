@@ -2,6 +2,7 @@ import { Crown, Wifi, WifiOff, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { stage } from "@/lib/vtt/stage";
 import { useTableConnection } from "@/lib/vtt/table-connection";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 
@@ -119,8 +120,9 @@ function Notice({
 		<div
 			role={tone === "warning" ? "alert" : "status"}
 			data-slot="vtt-connection-notice"
+			{...stage("connection")}
 			className={cn(
-				"pointer-events-auto absolute top-[calc(7.5rem+env(safe-area-inset-top))] left-1/2 z-[60] flex min-h-11 w-max max-w-[calc(100%-1.5rem)] -translate-x-1/2 max-sm:right-3 max-sm:left-[4.5rem] max-sm:w-auto max-sm:translate-x-0 items-center gap-2.5 rounded-xl border bg-card-elevated/95 py-1 pl-3.5 text-sm text-muted-foreground shadow-lg backdrop-blur-md motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-2",
+				"pointer-events-auto absolute z-[60] flex min-h-11 w-fit items-center max-sm:w-auto gap-2.5 rounded-xl border bg-card-elevated/95 py-1 pl-3.5 text-sm text-muted-foreground shadow-lg backdrop-blur-md motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-2",
 				tone === "warning" ? "border-destructive/50" : "border-border/70",
 				onClose ? "pr-1" : "pr-3.5",
 			)}

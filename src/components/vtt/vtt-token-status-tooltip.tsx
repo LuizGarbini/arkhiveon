@@ -3,15 +3,22 @@ import {
 	TooltipContent,
 	TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 import { canSeeTokenStatus, conditionDef } from "@/lib/vtt/conditions";
 import { StatusIcon } from "@/lib/vtt/status-icons";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 
 /**
- * Tooltip do DS com os status do token sob o ponteiro (desktop). O canvas só
+ * Tooltip do DS com o nome e os status do token sob o ponteiro (no toque, do
+ * token tocado). O canvas só
  * marca `hoveredStatusTokenId`; a âncora é um ponto fixo no topo do token.
  */
-export function VTTTokenStatusTooltip() {
+export function VTTTokenStatusTooltip({
+	visibleIds,
+}: {
+	/** Quem esta pessoa vê agora: o nome não acompanha ninguém até o escuro. */
+	visibleIds: ReadonlySet<string>;
+}) {
 	const token = useVTTStore((s) =>
 		s.hoveredStatusTokenId
 			? (s.tokens.find((t) => t.id === s.hoveredStatusTokenId) ?? null)
@@ -26,12 +33,17 @@ export function VTTTokenStatusTooltip() {
 	const dragging = useVTTStore((s) => s.draggedTokenId !== null);
 	const isGM = useVTTStore((s) => s.isGM);
 
-	if (!token || dragging || !canSeeTokenStatus(token, isGM)) return null;
+	if (
+		!token ||
+		dragging ||
+		!visibleIds.has(token.id) ||
+		!canSeeTokenStatus(token, isGM)
+	)
+		return null;
 	// No tooltip vão todos os status (inclusive os que viraram "+N").
 	const defs = [...new Set(token.conditions ?? [])]
 		.filter((id) => id.trim())
 		.map(conditionDef);
-	if (defs.length === 0) return null;
 
 	const radius = ((token.sizeCells * gridSize) / 2) * scale;
 	const left = token.x * scale + vx;
@@ -50,7 +62,9 @@ export function VTTTokenStatusTooltip() {
 				}
 			/>
 			<TooltipContent side="top" sideOffset={8}>
-				<span className="sr-only">{token.name}: </span>
+				<span className={cn("text-xs", defs.length > 0 && "mr-1.5")}>
+					{token.name}
+				</span>
 				<span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
 					{defs.map((d, i) => (
 						<span

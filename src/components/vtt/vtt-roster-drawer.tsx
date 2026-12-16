@@ -21,8 +21,8 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { useIsMobile } from "@/components/character-sheet/view/number-detail";
 import { CharacterPlayerSelect } from "@/components/character-player-select";
+import { useIsMobile } from "@/components/character-sheet/view/number-detail";
 import { ImageViewer } from "@/components/images/image-viewer";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -73,6 +73,7 @@ import {
 	NO_LANDING_SPACE,
 	staffLanding,
 } from "@/lib/vtt/player-landing";
+import { stage } from "@/lib/vtt/stage";
 import {
 	DEFAULT_TOKEN_SIZES,
 	formatTokenSize,
@@ -318,7 +319,7 @@ export function VTTRosterDrawer({
 			if (!isGM) {
 				// A chegada é o momento da pessoa: no celular a lista sai da frente.
 				if (mobile) close(false);
-				if (document.querySelector("[data-vtt-canvas]")) greetArrival(scene);
+				if (document.querySelector("[data-vtt-canvas]")) greetArrival();
 				// A primeira peça já puxa a câmera pela abertura da cena.
 				if (ownInScene) onFocusPoint(position.x, position.y);
 			}
@@ -423,6 +424,7 @@ export function VTTRosterDrawer({
 		<aside
 			aria-label="Biblioteca da mesa"
 			data-vtt-overlay="open"
+			{...stage("panel")}
 			onDragEnter={(event) => {
 				// A file dragged over the library opens the map tab, unless the GM is
 				// already on the custom token tab where the token dropzone receives it.

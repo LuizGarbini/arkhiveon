@@ -16,6 +16,7 @@ import {
 	mobileAttackViewport,
 } from "@/components/vtt/vtt-attack-viewport";
 import { VTTGraphicsMenu } from "@/components/vtt/vtt-graphics-menu";
+import { markerEdge, VTTMapMarker } from "@/components/vtt/vtt-map-marker";
 import { cn } from "@/lib/utils";
 import { type AreaImpact, areaWave } from "@/lib/vtt/area-impact";
 import { playCombatAudio } from "@/lib/vtt/combat-audio";
@@ -24,6 +25,7 @@ import { playOpeningAudio } from "@/lib/vtt/opening-audio";
 import type { ActivePing } from "@/lib/vtt/ping-queue";
 import { seedOf } from "@/lib/vtt/spell-fx/math";
 import type { FxPoint } from "@/lib/vtt/spell-fx/types";
+import { stage } from "@/lib/vtt/stage";
 import {
 	createStudioAdaptiveResolution,
 	type StudioGraphicsMode,
@@ -116,6 +118,7 @@ import {
 import { mountTavernEnvironment } from "./studio-tavern-environment";
 import { mountStudioTokenAura } from "./studio-token-aura";
 import { tokenClearance } from "./studio-token-clearance";
+import { mountStudioFallenMarks } from "./studio-token-fallen";
 import { mountStudioTokenHit, STUDIO_TOKEN_HIT_MS } from "./studio-token-hit";
 import { studioMarqueeHits } from "./studio-token-marquee";
 import { mountStudioTokenMiniatures } from "./studio-token-miniature";
@@ -143,6 +146,8 @@ import { mountStudioWindowLight } from "./studio-window-light";
 export type StudioCameraControls = {
 	zoomBy: (factor: number) => void;
 	reframe: () => void;
+	/** Traz o ponto para a área livre se ele estiver perto da borda. */
+	keepInView?: (point: WallPoint) => void;
 	center: (point: WallPoint) => void;
 	focus: (
 		point: WallPoint,
@@ -403,6 +408,7 @@ function mountBoard(
 		project,
 		table.cell * scale,
 	);
+	const fallenMarks = mountStudioFallenMarks(host);
 	const vitals = mountStudioTokenVitals(host, () => renderLoop.invalidate());
 	const areaImpacts = mountStudioTokenAura();
 	const areaBurst = mountStudioAreaImpact(
@@ -783,8 +789,9 @@ function mountBoard(
 			const left = `${(point.x + 1) * 50}%`;
 			const top = `${(1 - point.y) * 50}%`;
 			const halfWidth = marker.offsetWidth / 2 + 8;
+			const fromLeft = marker.offsetWidth / 2 + markerEdge();
 			const halfHeight = marker.offsetHeight / 2 + 8;
-			marker.style.left = `clamp(${halfWidth}px, ${left}, calc(100% - ${halfWidth}px))`;
+			marker.style.left = `clamp(${fromLeft}px, ${left}, calc(100% - ${halfWidth}px))`;
 			marker.style.top = `clamp(${halfHeight}px, ${top}, calc(100% - ${halfHeight}px))`;
 		}
 	}
@@ -877,7 +884,8 @@ function mountBoard(
 		if (!miniature || !current) return;
 		const token = current.scene.tokens.find(({ id }) => id === targetId);
 		if (token) updateTokenVitals(token, miniature.group, false);
-		if (!current.defeated?.includes(targetId)) return;
+		if (!token?.fallen && !current.defeated?.includes(targetId)) return;
+		fallenMarks.set(targetId, miniature.group, token?.fallen);
 		miniatures.setProne(
 			miniature,
 			true,
@@ -1971,6 +1979,7 @@ function mountBoard(
 				group.removeFromParent();
 				removePortrait(id);
 				vitals.remove(id);
+				fallenMarks.remove(id);
 				areaImpacts.stop(id);
 				attackImpacts.stop(id);
 				statuses.remove(id);
@@ -2050,6 +2059,7 @@ function mountBoard(
 					}
 				}
 				const defeated = state.defeated?.includes(token.id) ?? false;
+				const fallen = defeated || Boolean(token.fallen);
 				const size =
 					(token.sizeCells === undefined
 						? environment
@@ -2070,7 +2080,7 @@ function mountBoard(
 					shadowChanged =
 						miniatures.setProne(
 							miniature,
-							(defeated && pendingDamage?.targetId !== token.id) ||
+							(fallen && pendingDamage?.targetId !== token.id) ||
 								token.conditions?.includes("caido") === true,
 							portraits.get(token.id)?.sprite,
 							animationTime,
@@ -2113,8 +2123,10 @@ function mountBoard(
 				}
 				statuses.updateConditions(token.id, group, token.conditions);
 				if (destination.y > 0) statuses.ensureElevationGuide(token.id, group);
-				if (pendingDamage?.targetId !== token.id)
+				if (pendingDamage?.targetId !== token.id) {
 					updateTokenVitals(token, group);
+					fallenMarks.set(token.id, group, token.fallen);
+				}
 			}
 		}
 		if (tokensChanged || tokenAppearanceChanged) {
@@ -3028,6 +3040,12 @@ function mountBoard(
 			return insideCamera(project(point).project(camera));
 		},
 		focus: focusPoint,
+		keepInView(point) {
+			camera.updateMatrixWorld();
+			const { x, y } = project(point).project(camera);
+			// O cabeçalho e a faixa tomam mais altura do que as laterais.
+			if (Math.abs(x) > 0.6 || Math.abs(y) > 0.4) focusPoint(point);
+		},
 		focusRegion(from, to) {
 			const start = project(from);
 			const end = project(to);
@@ -3147,6 +3165,7 @@ function mountBoard(
 			bells?.dispose();
 			fire.dispose();
 			vitals.dispose();
+			fallenMarks.dispose();
 			areaImpacts.dispose();
 			areaBurst.dispose();
 			spellFx.dispose();
@@ -3354,6 +3373,7 @@ export default function StudioTable3D(state: BoardState) {
 						size="touch"
 						variant={showRoofs ? "secondary" : "outline"}
 						aria-pressed={showRoofs}
+						{...(!state.showCameraControls && stage("corner"))}
 						className={cn(
 							"absolute right-2 z-20 bg-background/90 backdrop-blur-md",
 							state.showCameraControls ? "top-2" : "bottom-3",
@@ -3435,17 +3455,9 @@ export default function StudioTable3D(state: BoardState) {
 						if (element) discoveryButtons.current.set(discovery.id, element);
 						else discoveryButtons.current.delete(discovery.id);
 					}}
-					className="invisible absolute z-20 -translate-x-1/2 -translate-y-full"
+					className="invisible absolute z-10 -translate-x-1/2 -translate-y-full"
 				>
-					<Button
-						type="button"
-						size="touch"
-						variant="secondary"
-						className="border-primary/50 bg-card/95 shadow-lg"
-						onClick={discovery.onInspect}
-					>
-						{discovery.label}
-					</Button>
+					<VTTMapMarker marker={discovery} />
 				</div>
 			))}
 		</div>

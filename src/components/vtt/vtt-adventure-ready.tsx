@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 import { joinNames } from "@/lib/vtt/feed-line";
 import { refreshFeedMembers } from "@/lib/vtt/feed-sync";
 import { useRollStore } from "@/lib/vtt/roll-store";
+import { stage } from "@/lib/vtt/stage";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 
 export type VTTImportedAdventure = {
@@ -229,7 +230,10 @@ export function VTTAdventureReady({
 
 	if (minimized)
 		return (
-			<div className="pointer-events-none absolute inset-x-0 top-32 z-[29] flex justify-center pr-3 pl-[4.75rem]">
+			<div
+				{...stage("ready")}
+				className="pointer-events-none absolute z-[29] flex w-fit"
+			>
 				<Button
 					type="button"
 					size="touch"
