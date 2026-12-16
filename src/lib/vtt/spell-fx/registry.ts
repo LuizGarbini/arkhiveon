@@ -23,7 +23,7 @@ export type ResolvedSpellFx = {
 	tone: SpellTone;
 };
 
-type Catalog = {
+export type Catalog = {
 	rows: ReadonlyMap<string, CatalogRow>;
 	keys: ReadonlyMap<string, string>;
 };

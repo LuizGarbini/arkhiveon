@@ -1,6 +1,7 @@
 import { useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useRPGStore } from "@/lib/store";
 import { getSupabase } from "@/lib/supabase";
 import {
 	AREA_EFFECTS,
@@ -10,6 +11,14 @@ import {
 	readAreaFootprint,
 	suggestAreaEffect,
 } from "@/lib/vtt/area-impact";
+import { rollOnTable } from "@/lib/vtt/feed-sync";
+import { useRollStore } from "@/lib/vtt/roll-store";
+import {
+	selectFollowByName,
+	selectSpellRoll,
+	spellRollLabel,
+	useSpellFollow,
+} from "@/lib/vtt/spell-follow";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { AreaEffectPicker } from "./area-effect-picker";
 import type { VTTSaveRequest } from "./use-vtt-save-requests";
@@ -28,8 +37,19 @@ export function VTTAreaDamageReview({
 	onRefresh: () => Promise<void>;
 	onImpact?: ImpactHandler;
 }) {
-	const [draft, setDraft] = useState("");
-	const [onSuccess, setOnSuccess] = useState<"half" | "none">("half");
+	const follow = useSpellFollow(
+		selectFollowByName(batch[0].scene_id, batch[0].label),
+	);
+	const planned = follow?.plan.damage;
+	const rollLabel = spellRollLabel(batch[0].label, "Dano");
+	const rolled = useRollStore(selectSpellRoll(rollLabel, follow?.castAt));
+	const campaignId = useRPGStore((state) => state.activeCampaignId);
+	const [rolling, setRolling] = useState(false);
+	const [typed, setDraft] = useState<string | null>(null);
+	// A rolagem do dano já na mesa preenche o total; digitar por cima vale mais.
+	const draft = typed ?? (rolled === undefined ? "" : String(rolled));
+	const [picked, setOnSuccess] = useState<"half" | "none" | null>(null);
+	const onSuccess = picked ?? planned?.onSuccess ?? "half";
 	const [review, setReview] = useState(false);
 	const [saving, setSaving] = useState(false);
 	const [applied, setApplied] = useState(false);
@@ -103,6 +123,23 @@ export function VTTAreaDamageReview({
 		}
 	}
 
+	async function rollDamage() {
+		if (!planned || !campaignId || rolling) return;
+		setRolling(true);
+		setError("");
+		const result = await rollOnTable({
+			campaignId,
+			sceneId: first.scene_id,
+			formula: planned.formula,
+			secret: false,
+			characterId: null,
+			label: rollLabel,
+		}).catch(() => ({ ok: false as const, message: "" }));
+		setRolling(false);
+		if (result.ok) setDraft(String(result.total));
+		else setError(result.message || "Não foi possível rolar o dano.");
+	}
+
 	async function confirm() {
 		const client = getSupabase();
 		if (
@@ -150,7 +187,8 @@ export function VTTAreaDamageReview({
 
 	return (
 		<details
-			className="mt-1 border-t border-border/70 px-1"
+			className="px-1 pb-1"
+			open={Boolean(planned)}
 			onToggle={(event) => {
 				if (!event.currentTarget.open) return;
 				// Libera a vista ao trocar da mira para a resolução. Os moldes colocados permanecem.
@@ -213,12 +251,7 @@ export function VTTAreaDamageReview({
 							</p>
 						)}
 						<div className="flex flex-wrap gap-1">
-							<Button
-								type="submit"
-								variant="secondary"
-								size="touch"
-								disabled={saving}
-							>
+							<Button type="submit" size="touch" disabled={saving}>
 								{saving ? "Aplicando…" : "Confirmar dano"}
 							</Button>
 							<Button
@@ -253,6 +286,20 @@ export function VTTAreaDamageReview({
 								}
 							/>
 						</label>
+						{planned && (
+							<Button
+								type="button"
+								size="touch"
+								variant={draft ? "ghost" : "secondary"}
+								className="tabular-nums"
+								disabled={rolling}
+								onClick={() => void rollDamage()}
+							>
+								{rolling
+									? "Rolando…"
+									: `${draft ? "Rolar de novo" : "Rolar"} ${planned.formula}`}
+							</Button>
+						)}
 						<fieldset className="flex flex-wrap gap-1">
 							<legend className="text-xs font-medium">Dano ao passar</legend>
 							{successOptions.map(({ value, label }) => (
@@ -287,7 +334,7 @@ export function VTTAreaDamageReview({
 							<Button
 								type="submit"
 								size="touch"
-								variant="outline"
+								variant={planned ? "default" : "outline"}
 								disabled={!valid}
 							>
 								Revisar dano

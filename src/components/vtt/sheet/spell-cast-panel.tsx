@@ -232,7 +232,7 @@ export function SpellCastPanel({
 			{targets.length > 0 ? (
 				<fieldset className="m-0 min-w-0 border-0 p-0" disabled={locked}>
 					<legend className="mb-1.5 text-[11px] font-medium text-muted-foreground">
-						Alvos na mesa (opcional, só para o efeito visual)
+						Alvos na mesa (opcional)
 					</legend>
 					<div className="flex max-h-40 flex-wrap gap-1.5 overflow-y-auto p-0.5">
 						{targets.map((token) => {
