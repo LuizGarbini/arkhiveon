@@ -34,6 +34,8 @@ só foi simulado está dito.
 | Mestre e dois jogadores reais | Ensaio com três sessões e contas fictícias no Supabase local: a aventura entra, os dois colocam a própria peça e os segredos não aparecem no tráfego deles | Média | Claude e Luiz | Nenhuma | Falta uma sessão com pessoas e telefone físico |
 | Excluir campanha com ficha na mesa | A guarda de `0081`, que também está na `main`, recusa a limpeza da ficha e trava a exclusão. Corrigida em `20261216040000`, com 6 testes | Alta | Luiz | Migração | Autorizar a migração |
 | Trocar jogador, encerrar a sessão e barrar quem saiu | `20261218030000` a `030200`: troca atômica, XP uma vez só e ficha fechada para quem deixou a campanha. 39 testes SQL e duas conexões simultâneas | Alta | Luiz | Autorização de migração | Sem elas, a tela usa o caminho antigo, em etapas |
+| Mesa em telefone físico | Toda a mesa no celular foi conferida só em emulação (Chromium com toque). Faltam teclado, recorte da tela, gesto de voltar e fluidez reais, e o Safari | Alta | Luiz | Aparelho | Seguir "Conferir no telefone" |
+| Recorte da tela (notch) | As margens usam `env(safe-area-inset-*)`, que só vale com `viewport-fit=cover` no `index.html`. Muda o site inteiro | Média | Luiz decide | Nenhuma | Aprovar a mudança ou manter |
 | Estado da luta em outro aparelho | História da luta, magia em andamento e pedidos concluídos ficam guardados na aba | Baixa | Claude | Nenhuma | Avaliar gravar no banco |
 
 ## Conteúdo e licenças
@@ -87,12 +89,19 @@ Tocaram sem login, sem som, em velocidade reduzida. Nada foi baixado.
   em área, salvaguardas, queda, teste contra a morte, vista 3D, XP e retorno.
   Nenhum erro de página ou de rede na última rodada. Posições, iniciativa e a
   queda de uma personagem foram preparadas pelo banco, não pela tela.
+- A mesma sessão com as duas jogadoras no celular (390x844 em pé e 844x390
+  deitado), sem falha nem erro de página ou de rede. O botão Voltar fechou o que
+  estava aberto nos 17 casos tentados e, sem nada aberto, saiu da mesa.
+- Mesa no celular, antes e depois, em emulação: o jogador abre o mapa a 64% em
+  vez de 15% (390x844); mapa livre explorando de 68% para 84% em pé e de 57%
+  para 84% deitado; atacar e rolar o dano em 3 toques, antes 7; Bola de Fogo em
+  5, antes 8. Com a CPU seis vezes mais lenta, 95% dos quadros do zoom saem em
+  até 10 ms, antes 17 a 25 ms.
 - Duas rodadas de avaliação da sessão. Na segunda, 56 achados confirmados e
   corrigidos, com revisão independente; as notas ficaram entre 7,2 e 8.
 - 165 migrações aplicadas do zero, e as de 17 e 18/12 também reaplicadas.
-- Branch integrada, com campanha portátil: 4.701 testes do front e tipos. Biome
-  limpo em todos os arquivos alterados. Cinco testes só rodam com um banco
-  descartável e ficam de fora da suíte comum.
+- Suíte completa com a mesa no celular: 5.116 testes passaram, nenhum falhou.
+  Cinco só rodam com um banco descartável e ficam de fora. Tipos e build limpos.
 - Banco local com 150 migrações aplicadas do zero, mais as da campanha portátil
   e da exclusão: 39 e 6 testes SQL passam.
 - Mestre e dois jogadores em sessões separadas, com Postgres e Realtime locais.
@@ -121,5 +130,19 @@ Tocaram sem login, sem som, em velocidade reduzida. Nada foi baixado.
 1. Decisões do Luiz: migrações da PR #267, ficha criada por jogador, licenças
    das magias e envio da branch local.
 2. Uma sessão com pessoas de verdade, uma delas em telefone físico.
-3. Mesa no celular: enquadramento inicial, zoom com dois dedos e tela deitada.
-4. Juntar a `main` na pilha #267, #269 e #270, que ainda não têm a #272 e a #273.
+3. Juntar a `main` na pilha #267, #269 e #270, que ainda não têm a #272 e a #273.
+
+## Conferir no telefone
+
+Dez minutos, com uma campanha de teste. Anotar o aparelho e o navegador.
+
+1. Abrir a mesa: a própria peça aparece grande, sem mexer no zoom.
+2. Pinçar no mapa: aproxima sem travar e sem ampliar a página.
+3. Arrastar a peça: a lupa mostra a casa e o dedo não a esconde.
+4. Na sua vez, atacar pela faixa de baixo: o alvo sugerido é o certo.
+5. Abrir a conversa e escrever: o teclado não cobre o campo.
+6. Com a conversa aberta, usar Voltar: fecha a conversa e continua na mesa.
+7. Sem nada aberto, usar Voltar: sai da mesa.
+8. Deitar o telefone: nada fica sob o recorte da tela nem sob a barra de gestos.
+9. Ir para o 3D, girar com um dedo e pinçar.
+10. Alcançar "Encerrar turno" com a mão que segura o aparelho.
