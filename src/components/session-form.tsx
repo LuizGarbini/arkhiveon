@@ -2,6 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { Pencil, Plus } from "lucide-react";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
+import { nextSessionNumber } from "@/lib/sessions";
 import type { Session } from "@/lib/store";
 import { sessionDefaults, useRPGStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -138,7 +139,12 @@ function SessionFormDialog({
 
 	useEffect(() => {
 		if (!open) return;
-		reset({ ...sessionDefaults, ...(session ?? {}) });
+		reset({
+			...sessionDefaults,
+			...(session ?? {
+				number: nextSessionNumber(useRPGStore.getState().sessions),
+			}),
+		});
 		setPrevIndex(-1);
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- session fields intentionally omitted
 	}, [open, session?.id, reset]);
@@ -222,7 +228,7 @@ function SessionFormDialog({
 												{...register("date")}
 											/>
 										</Field>
-										<Field label="Data in-game">
+										<Field label="Data no jogo">
 											<Input
 												placeholder="Ex: 15 de Mirtul"
 												{...register("inGameDate")}
@@ -232,7 +238,7 @@ function SessionFormDialog({
 											<Input placeholder="Ex: 4h" {...register("duration")} />
 										</Field>
 										<Field
-											label="Local de partida (in-game)"
+											label="Local de partida (no jogo)"
 											className="sm:col-span-2"
 										>
 											<Input
@@ -299,7 +305,7 @@ function SessionFormDialog({
 											{...register("combatLog")}
 										/>
 									</Field>
-									<Field label="Cliffhanger / Como terminou">
+									<Field label="Gancho final">
 										<Textarea
 											rows={2}
 											placeholder="A sessão terminou com..."
@@ -311,7 +317,7 @@ function SessionFormDialog({
 
 							{tab === "rewards" && (
 								<FormSection title="Recompensas">
-									<Field label="Loot / Itens conquistados">
+									<Field label="Tesouro conquistado">
 										<Textarea
 											rows={4}
 											placeholder="Espada +1, 200 PO..."

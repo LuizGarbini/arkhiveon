@@ -6,7 +6,7 @@ import { tryParseDiceFormula } from "./dice";
 import {
 	type FeedSessionRow,
 	SESSION_FAILED_TEXT,
-	sessionToastText,
+	SESSION_TOAST_TEXT,
 	trackSessionOrdinal,
 	WHISPER_UNAVAILABLE_TEXT,
 } from "./feed-line";
@@ -215,7 +215,7 @@ function notifySession(number: number | null) {
 	if (typeof window === "undefined" || typeof window.matchMedia !== "function")
 		return;
 	if (!window.matchMedia("(max-width: 639px)").matches) return;
-	showToast("info", { title: sessionToastText(number) });
+	showToast("info", { title: SESSION_TOAST_TEXT });
 }
 
 export async function loadFeed(

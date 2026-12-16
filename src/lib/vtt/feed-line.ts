@@ -7,10 +7,14 @@ import type {
 
 export const SECRET_ROLL_TEXT = "Mestre rolou em segredo";
 export const FEED_EMPTY_TEXT = "Nenhuma rolagem ou mensagem nesta cena ainda.";
+// O chat não mostra número: quem numera a sessão é a crônica.
+export const SESSION_DIALOG_TITLE = "Limpar o chat da mesa?";
 export const SESSION_DIALOG_BODY =
-	"O feed de rolagens e mensagens vai ficar em branco para todos na mesa. Essa ação não pode ser desfeita.";
+	"As rolagens e mensagens somem da mesa para todos. Essa ação não pode ser desfeita.";
 export const SESSION_FAILED_TEXT =
-	"Não foi possível iniciar a sessão. O feed não foi alterado.";
+	"Não foi possível limpar o chat. Nada foi alterado.";
+export const SESSION_STARTED_TEXT = "Chat novo: começa em branco";
+export const SESSION_TOAST_TEXT = "O chat da mesa começou em branco";
 export const FEED_UNAVAILABLE_TEXT =
 	"O feed chega quando a atualização do banco for aplicada";
 export const WHISPER_UNAVAILABLE_TEXT =
@@ -20,22 +24,6 @@ export const WHISPER_PRIVACY_TEXT =
 export const CHAT_MESSAGE_MAX = 2000;
 
 export const QUICK_DICE_FACES = [4, 6, 8, 10, 12, 20, 100] as const;
-
-export function sessionStartedText(sessionNumber: number): string {
-	return `Sessão ${sessionNumber} iniciada — o feed começa em branco`;
-}
-
-export function sessionToastText(sessionNumber: number): string {
-	return `O mestre iniciou a sessão ${sessionNumber}`;
-}
-
-export function sessionDialogTitle(sessionNumber: number): string {
-	return `Iniciar a sessão ${sessionNumber}?`;
-}
-
-export function sessionConfirmLabel(sessionNumber: number): string {
-	return `Iniciar sessão ${sessionNumber}`;
-}
 
 /** HH:mm, relógio de 24 horas. */
 export function formatFeedTime(iso: string): string {

@@ -19,8 +19,9 @@ import {
 } from "@/components/entity-detail";
 import { EntityLinkChips } from "@/components/entity-links";
 import { SessionEditButton } from "@/components/session-form";
+import { SessionTableChat } from "@/components/session-table-chat";
 import { Button } from "@/components/ui/button";
-import { useRPGStore } from "@/lib/store";
+import { useActiveCampaignRole, useRPGStore } from "@/lib/store";
 
 export const Route = createFileRoute("/sessions/$sessionId")({
 	validateSearch: (search: Record<string, unknown>) => ({
@@ -33,6 +34,8 @@ function SessionDetailPage() {
 	const { sessionId } = Route.useParams();
 	const { edit } = Route.useSearch();
 	const navigate = useNavigate();
+	const role = useActiveCampaignRole();
+	const isStaff = role === "owner" || role === "editor";
 	const session = useRPGStore((state) =>
 		state.sessions.find((item) => item.id === sessionId),
 	);
@@ -49,16 +52,16 @@ function SessionDetailPage() {
 				<ScrollText className="h-16 w-16 text-muted-foreground/30" />
 				<div>
 					<h2 className="font-display text-lg font-bold text-foreground">
-						Sessao nao encontrada
+						Sessão não encontrada
 					</h2>
 					<p className="mt-1 text-[13px] text-muted-foreground">
-						Esse registro pode ter sido removido ou ainda nao sincronizou.
+						Esse registro pode ter sido removido ou ainda não sincronizou.
 					</p>
 				</div>
 				<Link to="/sessions">
 					<Button variant="outline" size="sm">
 						<ArrowLeft className="h-3.5 w-3.5" />
-						Voltar para sessoes
+						Voltar para sessões
 					</Button>
 				</Link>
 			</div>
@@ -67,7 +70,7 @@ function SessionDetailPage() {
 
 	const currentSession = session;
 	const title =
-		currentSession.title || `Sessao #${currentSession.number || "?"}`;
+		currentSession.title || `Sessão #${currentSession.number || "?"}`;
 	const subtitle = [
 		currentSession.date,
 		currentSession.inGameDate,
@@ -96,15 +99,15 @@ function SessionDetailPage() {
 					<div className="min-w-0">
 						<Link
 							to="/sessions"
-							className="inline-flex items-center gap-1.5 text-[12px] font-bold text-muted-foreground transition-colors hover:text-primary"
+							className="inline-flex min-h-11 items-center gap-1.5 text-[12px] font-bold text-muted-foreground transition-colors hover:text-primary"
 						>
 							<ArrowLeft className="h-3.5 w-3.5" />
-							Voltar para sessoes
+							Voltar para sessões
 						</Link>
 						<div className="mt-4 flex items-start gap-4">
 							<div className="flex h-16 w-16 shrink-0 flex-col items-center justify-center rounded-2xl bg-amber-500/10 text-amber-300 ring-1 ring-amber-500/20">
 								<span className="text-[9px] font-bold uppercase tracking-wider opacity-70">
-									Sessao
+									Sessão
 								</span>
 								<span className="font-mono text-[18px] font-bold leading-none">
 									#{currentSession.number || "?"}
@@ -113,7 +116,7 @@ function SessionDetailPage() {
 							<div className="min-w-0">
 								<div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.22em] text-primary">
 									<ScrollText className="h-3.5 w-3.5" />
-									Cronica
+									Crônica
 								</div>
 								<h1 className="font-display mt-3 truncate text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
 									{title}
@@ -138,7 +141,7 @@ function SessionDetailPage() {
 				<div className="relative mt-6 grid grid-cols-2 gap-2 sm:grid-cols-4">
 					<DetailQuickStat
 						Icon={FileText}
-						label="Sessao"
+						label="Sessão"
 						value={`#${currentSession.number || "?"}`}
 						color="text-amber-300"
 					/>
@@ -150,13 +153,13 @@ function SessionDetailPage() {
 					/>
 					<DetailQuickStat
 						Icon={Sparkles}
-						label="Data in-game"
+						label="Data no jogo"
 						value={currentSession.inGameDate || "-"}
 						color="text-violet-300"
 					/>
 					<DetailQuickStat
 						Icon={Clock}
-						label="Duracao"
+						label="Duração"
 						value={currentSession.duration || "-"}
 						color="text-emerald-300"
 					/>
@@ -167,7 +170,7 @@ function SessionDetailPage() {
 				<main className="grid content-start gap-5">
 					<DetailSection
 						eyebrow="Resumo"
-						title="Visao geral"
+						title="Visão geral"
 						onEdit={
 							isEditing
 								? () => {
@@ -232,12 +235,12 @@ function SessionDetailPage() {
 					>
 						<div className="grid gap-3">
 							<DetailText
-								title="Eventos chave"
+								title="Eventos-chave"
 								value={currentSession.keyEvents}
 							/>
 							<DetailText title="Combates" value={currentSession.combatLog} />
 							<DetailText
-								title="Cliffhanger"
+								title="Gancho final"
 								value={currentSession.cliffhanger}
 							/>
 						</div>
@@ -245,7 +248,7 @@ function SessionDetailPage() {
 
 					<DetailSection
 						eyebrow="Recompensas"
-						title="Loot & XP"
+						title="Tesouro e XP"
 						onEdit={
 							isEditing
 								? () => {
@@ -256,7 +259,7 @@ function SessionDetailPage() {
 						}
 					>
 						<div className="grid gap-3">
-							<DetailText title="Loot" value={currentSession.loot} />
+							<DetailText title="Tesouro" value={currentSession.loot} />
 							<DetailInfo
 								label="XP concedido"
 								value={currentSession.xpAwarded}
@@ -266,10 +269,16 @@ function SessionDetailPage() {
 				</main>
 
 				<aside className="grid content-start gap-5">
-					<DetailSection eyebrow="Conexoes" title="Vinculos">
+					{isStaff && currentSession.feedSessionId && (
+						<SessionTableChat
+							key={currentSession.feedSessionId}
+							feedSessionId={currentSession.feedSessionId}
+						/>
+					)}
+					<DetailSection eyebrow="Conexões" title="Vínculos">
 						<EntityLinkChips
 							links={currentSession.entityLinks}
-							emptyText="Nenhuma conexao registrada."
+							emptyText="Nenhuma conexão registrada."
 						/>
 					</DetailSection>
 					<DetailSection

@@ -48,7 +48,9 @@ import {
 } from "@/components/vtt/vtt-map-dropzone";
 import { VTTPresenceBar } from "@/components/vtt/vtt-presence-bar";
 import { VTTSceneEditDialog } from "@/components/vtt/vtt-scene-edit-dialog";
+import { useActiveCampaignRole } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { useCloseSession } from "@/lib/vtt/close-session-store";
 import { nearestScrollLeft } from "@/lib/vtt/scene-bar-scroll";
 import { newSceneId } from "@/lib/vtt/scene-create";
 import { checkSceneDelete } from "@/lib/vtt/scene-delete";
@@ -129,6 +131,8 @@ export function VTTSceneBar({
 	const activeSceneId = useVTTStore((s) => s.activeSceneId);
 	const setActiveSceneId = useVTTStore((s) => s.setActiveSceneId);
 	const isGM = useVTTStore((s) => s.isGM);
+	const role = useActiveCampaignRole();
+	const canCloseSession = isGM && (role === "owner" || role === "editor");
 	const showRosterDrawer = useVTTStore((s) => s.showRosterDrawer);
 	const setShowRosterDrawer = useVTTStore((s) => s.setShowRosterDrawer);
 
@@ -493,6 +497,16 @@ export function VTTSceneBar({
 													? "Segundo mestre"
 													: "Co-mestre"}
 										</span>
+									</DropdownMenuItem>
+								)}
+								{canCloseSession && (
+									<DropdownMenuItem
+										className="min-h-[44px]"
+										onClick={() =>
+											void useCloseSession.getState().open(campaignId)
+										}
+									>
+										Encerrar a sessão
 									</DropdownMenuItem>
 								)}
 								{isGM && onImmerse && (
