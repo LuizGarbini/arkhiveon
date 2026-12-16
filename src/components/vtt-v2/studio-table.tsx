@@ -81,6 +81,11 @@ import {
 	StudioEncounterPanel,
 	type StudioTarget,
 } from "./studio-encounter-panel";
+import {
+	StudioLessonCard,
+	type StudioLessonStep,
+	useStudioLesson,
+} from "./studio-lesson";
 import { StudioRollPanel } from "./studio-roll-panel";
 import { StudioTableBoard } from "./studio-table-board";
 import {
@@ -164,6 +169,7 @@ export type StudioTableSnapshot = {
 	view: "plan" | "three";
 	groupView: boolean;
 	heroHp: number;
+	lessonDone?: ReadonlySet<string>;
 };
 
 const NO_FOG_PATHS: readonly never[] = [];
@@ -190,7 +196,9 @@ export default function StudioTable({
 	loadPassage,
 	showSamples = true,
 	onSendScene,
+	lesson: lessonPlan,
 }: {
+	lesson?: { id: string; steps: readonly StudioLessonStep[] };
 	resume?: StudioTableSnapshot | null;
 	ref?: Ref<{ snapshot: () => StudioTableSnapshot }>;
 	onSendScene?: (scene: StudioTableScene) => Promise<void>;
@@ -203,6 +211,14 @@ export default function StudioTable({
 }) {
 	const [scene, setScene] = useState(
 		() => resume?.scene ?? initialScene ?? createCryptTable(),
+	);
+	const lesson = useStudioLesson(lessonPlan, resume?.lessonDone);
+	// O guia abre perto de quem joga, e não sobre o mapa inteiro.
+	const [guideFocus, setGuideFocus] = useState<WallPoint>();
+	const [lessonStart] = useState(() =>
+		lesson.open && !resume
+			? scene.tokens.find(({ id }) => id === "scout")?.point
+			: undefined,
 	);
 	const [studioLocation, setStudioLocation] = useState(
 		resume?.location ?? initialScene,
@@ -364,6 +380,7 @@ export default function StudioTable({
 			view,
 			groupView,
 			heroHp,
+			lessonDone: lesson.done,
 		}),
 	}));
 	const range = useMemo(
@@ -808,7 +825,11 @@ export default function StudioTable({
 			chooseToken(id);
 			return;
 		}
-		if (animation) return;
+		approachDiscovery(talk);
+	}
+
+	function approachDiscovery(talk: (typeof discoveries)[number]) {
+		if (animation || !eyePoint) return;
 		setSelected("scout");
 		setNotice("");
 		if (discoveryResults.has(talk.id)) {
@@ -871,6 +892,7 @@ export default function StudioTable({
 		point: WallPoint,
 		travelPath?: WallPoint[],
 	) {
+		if (id === "scout") lesson.complete("walk");
 		setScene((current) => ({
 			...current,
 			tokens: current.tokens.map((entry) =>
@@ -1049,8 +1071,10 @@ export default function StudioTable({
 			setSampleCardOpen(false);
 			chooseAction(null);
 			setArrival(point);
+			setGuideFocus(undefined);
 			setScene(arrived);
 			setStudioLocation(arrived);
+			lesson.complete(`passage:${passage.id}`);
 			setNotice(`${token.name} chegou a ${arrived.title}.`);
 		} catch {
 			setNotice(
@@ -1223,6 +1247,7 @@ export default function StudioTable({
 	function revealDiscovery(id: string, next: StudioDiscoveryResult) {
 		const entry = discoveries.find((candidate) => candidate.id === id);
 		setDiscoveryResults((current) => new Map(current).set(id, next));
+		if (entry) lesson.complete(`discovery:${entry.label}`);
 		const trap = next.outcome === "missed" && entry?.trapConsequence;
 		setActiveDiscoveryId(id);
 		setNotice("");
@@ -1496,7 +1521,7 @@ export default function StudioTable({
 				)
 			: openings;
 	const passages = mode === "play" && loadPassage && scene.passages;
-	const markers = [
+	const markers: StudioDiscoveryMarker[] = [
 		...nearbyDiscoveries.map(
 			({ entry, point }): StudioDiscoveryMarker => ({
 				id: entry.id,
@@ -1525,6 +1550,49 @@ export default function StudioTable({
 					}))
 			: []),
 	];
+	// O guia aponta o próprio lugar no mapa, e tocar nele já faz o passo.
+	const goal =
+		mode === "play" && lesson.open && !fighting && !activeDiscoveryId
+			? lesson.step?.goal
+			: undefined;
+	const goalLabel =
+		goal?.kind === "discovery"
+			? goal.label
+			: scene.passages?.find(
+					({ id }) => goal?.kind === "passage" && id === goal.id,
+				)?.label;
+	if (goal?.kind === "walk") {
+		const point = discoveryPoint({ at: goal.at }, scene.cell);
+		markers.push({
+			id: "guia",
+			point,
+			label: "Ande até aqui",
+			onInspect: () => mapPoint(point),
+		});
+	} else if (goal?.kind === "discovery") {
+		const entry = discoveries.find(({ label }) => label === goal.label);
+		if (entry && !markers.some(({ id }) => id === entry.id))
+			markers.push({
+				id: "guia",
+				point: spotOf(entry),
+				label: entry.label,
+				onInspect: () => approachDiscovery(entry),
+			});
+	} else if (goal?.kind === "passage") {
+		const passage = scene.passages?.find(({ id }) => id === goal.id);
+		if (passage && !markers.some(({ id }) => id === passage.id))
+			markers.push({
+				id: "guia",
+				point: passage.point,
+				label: passage.label,
+				onInspect: () => void crossPassage(passage),
+			});
+	}
+
+	const guideTarget = goal
+		? markers.find(({ id, label }) => id === "guia" || label === goalLabel)
+				?.point
+		: undefined;
 
 	const focusArrivalHeading = useCallback(
 		(heading: HTMLHeadingElement | null) => {
@@ -1736,6 +1804,24 @@ export default function StudioTable({
 						/>
 					</div>
 
+					{mode === "play" && (
+						<StudioLessonCard
+							lesson={lesson}
+							onShow={
+								view === "three" && guideTarget
+									? () =>
+											// Um desvio mínimo faz a câmera voltar mesmo ao repetir o toque.
+											setGuideFocus((current) => ({
+												x:
+													guideTarget.x +
+													(current?.x === guideTarget.x ? 0.01 : 0),
+												y: guideTarget.y,
+											}))
+									: undefined
+							}
+						/>
+					)}
+
 					<header className="studio-table-heading flex flex-wrap items-end justify-between gap-2 px-0.5">
 						<div className="min-w-0">
 							<h3
@@ -1881,7 +1967,7 @@ export default function StudioTable({
 								<StudioTable3D
 									className="max-h-[var(--studio-combat-height,40rem)] lg:h-[clamp(15rem,62dvh,40rem)]"
 									key={scene.studioMapId}
-									initialFocus={arrival}
+									initialFocus={guideFocus ?? arrival ?? lessonStart}
 									onReturnToPlan={() => setView("plan")}
 									showCameraControls
 									scene={sceneWithVitals}

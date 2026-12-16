@@ -674,4 +674,30 @@ export const FAROL_ADVENTURE: StudioAdventurePack = {
 		},
 	],
 	maps: () => [cais(), estalagem(), galerias(), torre()],
+	lesson: [
+		{
+			id: "andar",
+			title: "Suba o píer",
+			text: "Toque no chão para andar. A Batedora desvia sozinha do que estiver no caminho.",
+			goal: { kind: "walk", at: [12.5, 16.5] },
+		},
+		{
+			id: "conversar",
+			title: "Fale com Tessa",
+			text: "Ela acena no cais. Toque nela, e a Batedora vai até lá ouvir o recado.",
+			goal: { kind: "discovery", label: "Falar com Tessa" },
+		},
+		{
+			id: "investigar",
+			title: "Investigue a vela dobrada",
+			text: "Role o dado na tela ou digite o total do seu dado de verdade. Falhar não encerra a busca.",
+			goal: { kind: "discovery", label: "Vela dobrada" },
+		},
+		{
+			id: "atravessar",
+			title: "Entre na estalagem",
+			text: "Toque na passagem para ir até ela e toque de novo para atravessar.",
+			goal: { kind: "passage", id: "cais-estalagem" },
+		},
+	],
 };

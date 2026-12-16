@@ -232,6 +232,9 @@ function sameFocus(a?: WallPoint, b?: WallPoint) {
 	return a?.x === b?.x && a?.y === b?.y;
 }
 
+const PHONE_WIDTH = 480;
+const ARRIVAL_CELLS = 16;
+
 const failureMessage = {
 	graphics: "A vista 3D perdeu a conexão com o navegador.",
 	map: "A imagem do mapa não carregou.",
@@ -2630,15 +2633,27 @@ function mountBoard(
 		const offset = tactical
 			? studioTacticalOffset(orbitOffset.length())
 			: orbitOffset;
-		const { target, halfHeight } = studioOverviewPose(
+		const insets = campaignOverviewInsets(host);
+		const overviewPose = studioOverviewPose(
 			bounds,
 			offset,
 			arrival,
 			{ width: host.clientWidth, height: host.clientHeight },
-			campaignOverviewInsets(host),
+			insets,
 			overviewOutline,
 			overviewControls(host),
 		);
+		// No celular, o mapa inteiro deixaria quem chega do tamanho de um ponto.
+		const near =
+			(ARRIVAL_CELLS * table.cell * scale * host.clientHeight) /
+			(2 * host.clientWidth);
+		const { target, halfHeight } =
+			arrival &&
+			!insets &&
+			host.clientWidth < PHONE_WIDTH &&
+			near < overviewPose.halfHeight
+				? { target: arrival, halfHeight: near }
+				: overviewPose;
 		controls.target.copy(target);
 		camera.position.copy(controls.target).add(offset);
 		camera.zoom = frustumHeight / halfHeight;

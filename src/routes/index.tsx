@@ -22,7 +22,7 @@ import {
 	pillars,
 	proPlanFeatures,
 } from "@/components/landing/landing-shared";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { useDocumentMetadata } from "@/hooks/use-document-metadata";
 import { useAuth } from "@/lib/auth";
 
@@ -199,10 +199,21 @@ function LandingPage() {
 										</Button>
 									</Link>
 								)}
+								<a
+									href="/vtt-v2.html?demonstracao"
+									className={buttonVariants({
+										variant: "outline",
+										size: "lg",
+										className:
+											"h-11 rounded-xl border-border/80 bg-card/60 px-5 font-semibold text-foreground hover:bg-card active:scale-[0.98]",
+									})}
+								>
+									Jogar uma demonstração
+								</a>
 								<Button
-									variant="outline"
+									variant="ghost"
 									size="lg"
-									className="h-11 rounded-xl border-border/80 bg-card/60 px-5 font-semibold text-foreground hover:bg-card active:scale-[0.98]"
+									className="h-11 rounded-xl px-5 font-semibold text-foreground hover:bg-card active:scale-[0.98]"
 									onClick={() =>
 										document
 											.getElementById(featuresId)

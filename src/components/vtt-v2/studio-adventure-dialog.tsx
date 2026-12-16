@@ -27,6 +27,7 @@ import {
 	type StudioAdventurePack,
 } from "./studio-adventure-pack";
 import { sendStudioAdventure, sendStudioMap } from "./studio-campaign-export";
+import type { StudioLessonStep } from "./studio-lesson";
 import type { StudioMap } from "./studio-model";
 import { resolveStudioPassage } from "./studio-passage-destination";
 import type { StudioTableSnapshot } from "./studio-table";
@@ -177,7 +178,10 @@ export default function StudioAdventureDialog({
 	maps,
 	onOpenMaps,
 	paused,
+	playNow,
 }: {
+	/** Abre direto na partida, sem passar pela lista. */
+	playNow?: string;
 	campaign?: string;
 	current: StudioMap;
 	maps: readonly StudioMap[];
@@ -190,8 +194,8 @@ export default function StudioAdventureDialog({
 		packEntry(FORJA_ADVENTURE),
 		bellEntry(),
 	]);
-	const [openId, setOpenId] = useState<string | null>(null);
-	const [testing, setTesting] = useState(false);
+	const [openId, setOpenId] = useState<string | null>(playNow ?? null);
+	const [testing, setTesting] = useState(Boolean(playNow));
 	const [sending, setSending] = useState(false);
 	const [issues, setIssues] = useState<string[]>([]);
 	const sendingRef = useRef(false);
@@ -378,6 +382,7 @@ export default function StudioAdventureDialog({
 					key={entry.id}
 					id={entry.id}
 					maps={scenes}
+					lesson={entry.lesson}
 					paused={paused}
 				/>
 			) : (
@@ -514,8 +519,10 @@ function AdventureTable({
 	id,
 	maps,
 	paused,
+	lesson,
 }: {
 	id: string;
+	lesson?: readonly StudioLessonStep[];
 	maps?: StudioMap[];
 	paused: Map<string, PausedAdventure>;
 }) {
@@ -537,7 +544,12 @@ function AdventureTable({
 			}
 		>
 			{session ? (
-				<PackTable session={session} resume={resume} ref={keep} />
+				<PackTable
+					session={session}
+					resume={resume}
+					ref={keep}
+					lesson={lesson && { id, steps: lesson }}
+				/>
 			) : (
 				<BellTable resume={resume} ref={keep} />
 			)}
@@ -554,13 +566,18 @@ function PackTable({
 	session,
 	resume,
 	ref,
-}: TableProgress & { session: StudioTableSession }) {
+	lesson,
+}: TableProgress & {
+	session: StudioTableSession;
+	lesson?: { id: string; steps: readonly StudioLessonStep[] };
+}) {
 	const scene = use(session.initial);
 	return scene ? (
 		<StudioTable
 			ref={ref}
 			resume={resume}
 			initialScene={scene}
+			lesson={lesson}
 			showSamples={false}
 			loadPassage={(from, id) => crossTablePassage(session, from, id)}
 		/>

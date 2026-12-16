@@ -7,6 +7,7 @@ import { EFFECTS } from "./scene-preview";
 import { ASSETS } from "./studio-assets";
 import { FINISH_STYLES } from "./studio-finish";
 import { floorMotifs } from "./studio-floor-inlays";
+import type { StudioLessonStep } from "./studio-lesson";
 import { MAX_STUDIO_GRID_SIZE, type StudioMap, TERRAIN } from "./studio-model";
 import { CLASSIC_FURNISHINGS } from "./studio-room-furnishing";
 import { THEMED_FURNISHINGS } from "./studio-themed-furnishing";
@@ -34,6 +35,8 @@ type AdventureDetails = {
 /** Uma aventura pronta. Os mapas só são desenhados quando alguém os abre. */
 export type StudioAdventurePack = AdventureDetails & {
 	maps: () => StudioMap[];
+	/** Guia da primeira partida. Não vai para o arquivo. */
+	lesson?: readonly StudioLessonStep[];
 };
 
 type AdventureFile = AdventureDetails & { maps: StudioMap[] };
@@ -354,7 +357,8 @@ export function readAdventureFile(source: string): AdventureReading {
 }
 
 export function adventureFileOf(pack: StudioAdventurePack) {
-	return JSON.stringify({ ...pack, maps: pack.maps() });
+	const { lesson: _, ...file } = pack;
+	return JSON.stringify({ ...file, maps: pack.maps() });
 }
 
 /** Uma cópia com ids novos. Abrir o mesmo pacote duas vezes cria duas cópias

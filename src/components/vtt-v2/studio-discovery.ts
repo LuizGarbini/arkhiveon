@@ -61,7 +61,7 @@ export type StudioDiscoveryMarker = {
 };
 
 export function discoveryPoint(
-	discovery: StudioDiscovery,
+	discovery: Pick<StudioDiscovery, "at">,
 	cell: number,
 ): WallPoint {
 	return { x: discovery.at[0] * cell, y: discovery.at[1] * cell };

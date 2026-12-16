@@ -389,7 +389,11 @@ export function MapStudio() {
 	const [cursor, setCursor] = useState<Point | null>(null);
 	const assetPreview = useRef<HTMLImageElement>(null);
 	const [showNew, setShowNew] = useState(false);
-	const [showAdventures, setShowAdventures] = useState(false);
+	const [demo] = useState(() =>
+		new URLSearchParams(window.location.search).has("demonstracao"),
+	);
+	const [showAdventures, setShowAdventures] = useState(demo);
+	const [adventureVisits, setAdventureVisits] = useState(0);
 	const [pausedAdventures] = useState(() => new Map<string, PausedAdventure>());
 	const table = useRef<{ snapshot: () => StudioTableSnapshot }>(null);
 	const [pausedTable, setPausedTable] = useState<{
@@ -1441,7 +1445,13 @@ export function MapStudio() {
 						</DialogContent>
 					</Dialog>
 					{!player && !guide && (
-						<Dialog open={showAdventures} onOpenChange={setShowAdventures}>
+						<Dialog
+							open={showAdventures}
+							onOpenChange={(open) => {
+								setShowAdventures(open);
+								if (!open) setAdventureVisits((visits) => visits + 1);
+							}}
+						>
 							<DialogTrigger
 								render={<Button type="button" variant="outline" size="touch" />}
 							>
@@ -1460,6 +1470,11 @@ export function MapStudio() {
 										maps={activeMaps}
 										onOpenMaps={openAdventure}
 										paused={pausedAdventures}
+										playNow={
+											demo && !adventureVisits
+												? "farol-da-mare-morta"
+												: undefined
+										}
 									/>
 								</Suspense>
 							</DialogContent>
