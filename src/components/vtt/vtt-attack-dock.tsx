@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { BottomSheet } from "@/components/bottom-sheet";
 import { Button } from "@/components/ui/button";
 import { useRollStore } from "@/lib/vtt/roll-store";
+import { stage } from "@/lib/vtt/stage";
 
 export type BattleView = "attacks" | "map" | "details";
 
@@ -87,6 +88,7 @@ export function VTTAttackDock({
 			</Button>
 			{inline && details && review && (
 				<section
+					{...stage("over")}
 					aria-label={canPrepare ? "Preparar dano" : "Resultado da jogada"}
 					className="absolute inset-x-0 bottom-full mb-2 max-h-[45dvh] overflow-y-auto overscroll-contain rounded-xl border border-border/70 bg-card/95 p-3 shadow-xl backdrop-blur-md motion-safe:animate-in motion-safe:fade-in motion-safe:duration-150"
 				>

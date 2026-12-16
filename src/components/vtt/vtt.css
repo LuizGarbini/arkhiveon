@@ -182,7 +182,12 @@
 }
 .vtt-surface
 	[data-vtt-stage]:where(
-		:not([data-vtt-stage="panel"], [data-vtt-stage="sheet"], [data-vtt-saves])
+		:not(
+				[data-vtt-stage="panel"],
+				[data-vtt-stage="sheet"],
+				[data-vtt-stage="over"],
+				[data-vtt-saves]
+			)
 	) {
 	right: max(0.75rem, var(--vtt-stage-low-right, 0px));
 	bottom: calc(var(--vtt-stage-floor) + var(--at, 0px));

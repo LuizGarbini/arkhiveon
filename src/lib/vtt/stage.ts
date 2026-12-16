@@ -30,7 +30,9 @@ export type StagePiece =
 	| (typeof BOTTOM)[number]
 	// Ocupam um lado inteiro, e as duas pilhas se centralizam no que sobra.
 	| "panel"
-	| "sheet";
+	| "sheet"
+	// Abre acima da faixa, preso a ela: o que vem depois começa mais alto.
+	| "over";
 
 /** Quem só informa espera quando a tela não tem altura para todos. */
 const PATIENT = new Set<string>(["notice", "arrival"]);
@@ -130,10 +132,12 @@ function arrange() {
 	const heights = new Map<string, number>();
 	const side: Box[] = [];
 	const low: Box[] = [];
+	let over = 0;
 	for (const piece of pieces) {
 		const name = piece.dataset.vttStage ?? "";
 		if (name === "panel") side.push(settledBox(piece));
 		else if (name === "sheet") side.push(piece.getBoundingClientRect());
+		else if (name === "over") over = Math.max(over, piece.offsetHeight);
 		else if (name === "saves" && width > SAVES_STACK)
 			low.push(settledBox(piece));
 		else if (
@@ -143,6 +147,7 @@ function arrange() {
 		)
 			heights.set(name, Math.max(heights.get(name) ?? 0, piece.offsetHeight));
 	}
+	if (over > 0) heights.set("bar", (heights.get("bar") ?? 0) + GAP + over);
 	const put = (name: string, value: number) =>
 		root.style.setProperty(`--vtt-stage-${name}`, `${Math.round(value)}px`);
 	const top = stageSides(side, width, { top: 0, bottom: height * 0.3 });

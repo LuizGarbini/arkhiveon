@@ -1,5 +1,13 @@
-import { describe, expect, it } from "vitest";
-import { bottomOrder, boxesCross, stackOffsets, stageSides } from "./stage";
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+	bottomOrder,
+	boxesCross,
+	type StagePiece,
+	stackOffsets,
+	stage,
+	stageSides,
+} from "./stage";
 
 const box = (left: number, right: number, top = 116, bottom = 800) => ({
 	left,
@@ -9,7 +17,39 @@ const box = (left: number, right: number, top = 116, bottom = 800) => ({
 });
 const high = { top: 0, bottom: 240 };
 
+afterEach(() => vi.unstubAllGlobals());
+
 describe("palco da mesa", () => {
+	it("o quadro aberto acima da faixa também ocupa lugar na pilha", () => {
+		vi.stubGlobal(
+			"ResizeObserver",
+			class {
+				observe() {}
+				disconnect() {}
+			},
+		);
+		const surface = document.createElement("div");
+		surface.className = "vtt-surface";
+		const put = (name: StagePiece, height: number) => {
+			const piece = document.createElement("div");
+			piece.dataset.vttStage = name;
+			Object.defineProperty(piece, "offsetHeight", { value: height });
+			surface.append(piece);
+			const leave = stage(name).ref(piece);
+			return { piece, leave: () => leave?.() };
+		};
+		const bar = put("bar", 56);
+		const fallen = put("follow", 80);
+		const at = () => fallen.piece.style.getPropertyValue("--at");
+		expect(at()).toBe("64px");
+		const result = put("over", 140);
+		expect(at()).toBe("212px");
+		result.leave();
+		expect(at()).toBe("64px");
+		fallen.leave();
+		bar.leave();
+	});
+
 	it("cada peça começa onde a anterior termina, e quem falta não ocupa lugar", () => {
 		const heights = new Map([
 			["bar", 100],
