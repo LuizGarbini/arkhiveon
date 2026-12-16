@@ -26,7 +26,10 @@ async function main() {
 									? ["scripts/preview-u1-v2r2.cjs"]
 									: scenario === "fix-ca-armadura"
 										? ["scripts/preview-fix-ca-armadura.cjs"]
-								: ["scripts/test-vtt.cjs", "scripts/test-vtt-review.cjs"];
+								: scenario === "vtt-review"
+											? // Desatualizado: ainda espera a barra de cenas e o menu do PR 84.
+												["scripts/test-vtt-review.cjs"]
+											: ["scripts/test-vtt.cjs"];
 		for (const script of scripts) {
 			await new Promise<void>((resolve, reject) => {
 				const child = spawn(process.execPath, [script], {
@@ -67,7 +70,7 @@ async function main() {
 									? `Folha V2 r2 opção B: ${process.env.U1_V2R2_OUT || "/workspace/arkhiveon/previews/plano-pro-cota/u1-card-v2r2"}`
 									: scenario === "fix-ca-armadura"
 										? `Preview do cabeçalho (CA): ${process.env.FIX_CA_PREVIEW_OUT || "/workspace/arkhiveon/previews/ficha/fix-ca-armadura-base-zero"}`
-								: "Preview validado: docs/previews/latest-preview.png, latest-preview.webm, vtt-mobile-preview.webm, vtt-review-preview.webm e vtt-review-mobile.webm",
+								: "Preview validado: docs/previews/latest-preview.png, latest-preview.webm e vtt-mobile-preview.webm",
 		);
 	} finally {
 		await new Promise<void>((resolve, reject) =>

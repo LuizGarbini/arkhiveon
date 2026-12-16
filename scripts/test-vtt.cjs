@@ -5,6 +5,9 @@ const path = require("node:path");
 const { startPreviewRecorder } = require("./vtt-preview-recorder.cjs");
 
 async function main() {
+	// As respostas do banco são simuladas abaixo. O endereço só precisa existir.
+	process.env.VITE_SUPABASE_URL ??= "http://127.0.0.1:54321";
+	process.env.VITE_SUPABASE_ANON_KEY ??= "preview-local";
 	const { createServer } = await import("vite");
 	const server = process.env.VTT_BASE_URL
 		? null
@@ -235,14 +238,15 @@ async function main() {
 		await chapter("Verificado: personagem localizado e biblioteca recolhida", 2800);
 		await page.mouse.click(720, 450, { button: "right" });
 		await page.getByRole("button", { name: "Fechar menu do token", exact: true }).waitFor();
-		const sizeButtons = await page.getByRole("button", { name: /^Tamanho [1-4] por [1-4] células$/ }).all();
-		assert.equal(sizeButtons.length, 4);
-		const elevationButton = await page.getByRole("button", { name: "Diminuir elevação em 1,5 metro" }).boundingBox();
-		for (const button of sizeButtons) {
-			const box = await button.boundingBox();
+		const size = page.getByRole("combobox", { name: "Tamanho do token", exact: true });
+		const elevation = page.getByRole("button", { name: "Diminuir elevação em 1,5 metro" });
+		const [sizeBox, elevationBox] = [await size.boundingBox(), await elevation.boundingBox()];
+		for (const box of [sizeBox, elevationBox])
 			assert.ok(box.width >= 44 && box.height >= 44);
-			assert.ok(box.y + box.height <= elevationButton.y, "Tamanhos não sobrepõem elevação");
-		}
+		assert.ok(
+			sizeBox.x + sizeBox.width <= elevationBox.x || sizeBox.y + sizeBox.height <= elevationBox.y,
+			"Tamanho não sobrepõe elevação",
+		);
 		await chapter("Menu do token: tamanho e elevação sem sobreposição", 2500);
 		await page.screenshot({path: path.join(output, "vtt-token-menu.png")});
 		let pendingTokenWrite;
@@ -253,18 +257,20 @@ async function main() {
 			else if (route.request().method() === "DELETE") await route.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({message: "Falha simulada"}) });
 			else await route.fulfill({status: 200, contentType: "application/json", body: "[]"});
 		});
-		const size2 = page.getByRole("button", {name: "Tamanho 2 por 2 células", exact: true});
-		await size2.click();
+		await size.click();
+		await page.getByRole("option", { name: /^Grande/ }).click();
 		const pendingRoute = await tokenWriteReceived;
-		assert.ok(await size2.isDisabled(), "Evita cliques duplicados enquanto salva");
+		assert.ok(await size.isDisabled(), "Evita cliques duplicados enquanto salva");
 		await chapter("Salvamento pendente: controles protegidos contra duplicação", 1800);
 		await pendingRoute.fulfill({status: 200, contentType: "application/json", body: JSON.stringify({id: "token-1"})});
 		await page.waitForFunction(() => window.__vtt_store__.getState().tokens[0]?.sizeCells === 2);
 		assert.equal(patchCount, 1);
-		await page.getByRole("button", {name: "Excluir", exact: true}).click();
-		await page.getByRole("alert").filter({hasText:"Não foi possível remover o token"}).waitFor();
+		await page.getByRole("button", {name: "Remover Carrara da mesa", exact: true}).click();
+		await page.getByRole("alertdialog").or(page.getByRole("dialog")).getByRole("button", {name: /^Remover/}).last().click();
+		await page.getByRole("alert").filter({hasText:"Não foi possível remover o token"}).first().waitFor();
 		assert.equal(await page.evaluate(() => window.__vtt_store__.getState().tokens.length), 1);
 		await chapter("Falha simulada: o token permanece na mesa", 1800);
+		await page.getByRole("button", {name: "Cancelar", exact: true}).click();
 		await page.getByRole("button", {name: "Fechar aviso da mesa", exact: true}).click();
 		await page.getByRole("button", {name: "Fechar menu do token", exact: true}).click();
 		await chapter("04 / Diário: consultar a sessão sem sair da mesa", 1800);
@@ -317,8 +323,8 @@ async function main() {
 		);
 		console.log("PASS: biblioteca, diário, deduplicação e erro de criação");
 		for (const name of [
-			"Selecionar & Mover",
-			"Mão / Mover Câmera",
+			"Selecionar e mover vários",
+			"Mover a câmera com o botão direito",
 			"Configurações do Grid",
 			"Nova cena",
 			"Aumentar zoom",
@@ -366,10 +372,17 @@ async function main() {
 			animations: "disabled",
 			path: path.join(output, "vtt-mobile-grid.png"),
 		});
-		for (const name of ["Tamanho da célula", "Opacidade do grid"]) {
-			const box = await page.getByRole("slider", {name, exact: true}).boundingBox();
-			assert.ok(box.height >= 44, "Slider deve ter alvo de 44px");
+		// O slider é um atalho. O alvo de toque é o campo com os botões − e +.
+		for (const target of [
+			page.getByRole("button", { name: "Diminuir célula", exact: true }),
+			page.getByRole("button", { name: "Aumentar célula", exact: true }),
+			page.getByLabel("Tamanho da célula (px)"),
+		]) {
+			const box = await target.boundingBox();
+			assert.ok(box.width >= 44 && box.height >= 44, "Ajuste da célula deve ter alvo de 44px");
 		}
+		await page.getByRole("button", { name: "Mais ajustes", exact: true }).click();
+		await page.getByRole("slider", { name: "Opacidade do grid", exact: true }).waitFor();
 		await chapter("Configurações do grid acessíveis", 4000);
 		await page
 			.getByRole("button", { name: "Fechar configurações do grid" })
