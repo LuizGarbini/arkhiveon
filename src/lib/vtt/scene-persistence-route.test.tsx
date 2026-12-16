@@ -193,6 +193,7 @@ vi.mock("@/components/vtt/vtt-board-attacks", () => ({
 vi.mock("@/components/vtt/vtt-ai-chat", () => ({ VTTAiChat: () => null }));
 vi.mock("@/components/vtt/vtt-combat-panel", () => ({
 	VTTCombatPanel: () => null,
+	VTTCombatSync: () => null,
 }));
 vi.mock("@/components/vtt/vtt-feed-panel", () => ({
 	VTTFeedPanel: () => null,
