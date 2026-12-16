@@ -539,6 +539,8 @@ const omitted = z.object({
 	what: text(300, 1),
 	reason: text(600, 1),
 	count: int.min(1).optional(),
+	/** Era para ir e não foi: o arquivo não serve como única cópia. */
+	lost: z.boolean().optional(),
 });
 export type Omitted = z.infer<typeof omitted>;
 

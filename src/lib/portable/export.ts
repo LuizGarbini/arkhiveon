@@ -50,6 +50,7 @@ export type CampaignExport = {
 };
 
 const PAGE = 1000;
+const FOLDERS = "vtt_scene_folders";
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
 const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
 const ADDRESS = /https?:\/\/[^\s"'<>)\]}]+/gi;
@@ -226,9 +227,9 @@ async function collectImages(
 				const bytes = await blobBytes(blob);
 				const type = sniffImageType(bytes);
 				if (!type)
-					throw new Error("O arquivo guardado não é uma imagem aceita.");
+					throw new PackError("O arquivo guardado não é uma imagem aceita.");
 				if (bytes.length > MAX_IMAGE_BYTES)
-					throw new Error("A imagem passa de 5 MB.");
+					throw new PackError("A imagem passa de 5 MB.");
 				const sha256 = await sha256Hex(bytes);
 				marks.set(url, `{{asset:${sha256}}}`);
 				assets.set(sha256, {
@@ -243,7 +244,7 @@ async function collectImages(
 				failed.push({
 					url,
 					reason:
-						error instanceof Error && /imagem/i.test(error.message)
+						error instanceof PackError
 							? error.message
 							: "Não foi possível baixar o arquivo agora.",
 				});
@@ -389,6 +390,9 @@ export async function exportCampaign({
 	// Marcas: id do banco → marca local estável, sem caminho de volta.
 	const everything = JSON.stringify([[...raw.values()], questRows, lootRows]);
 	const marks = new Map<string, string>();
+	// A pasta de uma aventura nasce com o id da primeira cena: no mesmo id, a
+	// coluna diz de qual dos dois registros se trata.
+	const folderMarks = new Map<string, string>();
 	const accounts = new Set<string>([auth.user.id, campaign.owner_id]);
 	const emails = new Set<string>();
 	if (auth.user.email) emails.add(auth.user.email.toLowerCase());
@@ -417,10 +421,14 @@ export async function exportCampaign({
 	])
 		for (const { id } of rows)
 			if (typeof id === "string") kinds.set(id.toLowerCase(), kind);
+	const folderIds = new Set(
+		(raw.get(FOLDERS) ?? []).map(({ id }) => String(id).toLowerCase()),
+	);
 	await Promise.all(
 		[...kinds].map(async ([id, kind]) => {
 			const hash = (await sha256Hex(`${campaignId}:${id}`)).slice(0, 16);
 			marks.set(id, `{{${kind}:${hash}}}`);
+			if (folderIds.has(id)) folderMarks.set(id, `{{${FOLDERS}:${hash}}}`);
 		}),
 	);
 	marks.set(campaignId.toLowerCase(), CAMPAIGN);
@@ -452,6 +460,7 @@ export async function exportCampaign({
 	for (const reason of new Set(images.failed.map((item) => item.reason))) {
 		omitted.push({
 			what: "Imagens que não entraram",
+			lost: true,
 			count: images.failed.filter((item) => item.reason === reason).length,
 			reason,
 		});
@@ -517,6 +526,10 @@ export async function exportCampaign({
 				if (typeof value === "string" && !isPackImage(value))
 					row[column] = column === "image_url" ? "" : null;
 			}
+			const folder = folderMarks.get(
+				String(name === FOLDERS ? source.id : source.folder_id).toLowerCase(),
+			);
+			if (folder) row[name === FOLDERS ? "id" : "folder_id"] = folder;
 			const parsed = rowSchema(name).safeParse(row);
 			const required = columns
 				.filter((column) =>
@@ -547,6 +560,7 @@ export async function exportCampaign({
 		if (refused)
 			omitted.push({
 				what: label[1],
+				lost: true,
 				count: refused,
 				reason:
 					"Têm dados incompletos ou dependem de um registro que ficou de fora.",

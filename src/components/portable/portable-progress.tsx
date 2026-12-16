@@ -1,3 +1,5 @@
+import { cn } from "@/lib/utils";
+
 export function PortableProgress({
 	label,
 	done,
@@ -36,27 +38,58 @@ export function PortableProgress({
 }
 
 /** O que ficou fora do arquivo, com o motivo. */
-export function OmittedList({
+type OmittedEntry = {
+	what: string;
+	reason: string;
+	count?: number;
+	lost?: boolean;
+};
+
+export function OmittedList({ items }: { items: readonly OmittedEntry[] }) {
+	const lost = items.filter((item) => item.lost);
+	const usual = items.filter((item) => !item.lost);
+	return (
+		<>
+			{lost.length ? (
+				<div
+					role="alert"
+					className="rounded-xl border border-destructive/50 bg-destructive/10 p-3 text-[13px] leading-relaxed text-foreground"
+				>
+					<p className="font-semibold">Este arquivo está incompleto.</p>
+					<p className="text-muted-foreground">
+						Não o use como única cópia da campanha. Ficaram de fora:
+					</p>
+					<OmittedItems items={lost} className="mt-2" />
+				</div>
+			) : null}
+			<details className="group rounded-xl border border-border/70 bg-background/45">
+				<summary className="flex min-h-[44px] cursor-pointer items-center px-3 text-[13px] font-semibold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary/50">
+					O que ficou fora do arquivo ({usual.length})
+				</summary>
+				<OmittedItems items={usual} className="px-3 pb-3" />
+			</details>
+		</>
+	);
+}
+
+function OmittedItems({
 	items,
+	className,
 }: {
-	items: readonly { what: string; reason: string; count?: number }[];
+	items: OmittedEntry[];
+	className: string;
 }) {
 	return (
-		<details className="group rounded-xl border border-border/70 bg-background/45">
-			<summary className="flex min-h-[44px] cursor-pointer items-center px-3 text-[13px] font-semibold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-primary/50">
-				O que ficou fora do arquivo ({items.length})
-			</summary>
-			<ul className="space-y-2.5 px-3 pb-3 text-[13px] leading-relaxed">
-				{items.map(({ what, reason, count }) => (
-					<li key={`${what}:${reason}`}>
-						<span className="font-medium text-foreground">
-							{what}
-							{count ? ` (${count})` : ""}
-						</span>
-						<span className="block text-muted-foreground">{reason}</span>
-					</li>
-				))}
-			</ul>
-		</details>
+		<ul className={cn("space-y-2.5 text-[13px] leading-relaxed", className)}>
+			{items.map(({ what, reason, count }) => (
+				<li key={`${what}:${reason}`}>
+					<span className="font-medium text-foreground">
+						{what}
+						{count ? ` (${count})` : ""}
+					</span>
+					<span className="block text-muted-foreground">{reason}</span>
+				</li>
+			))}
+		</ul>
 	);
 }

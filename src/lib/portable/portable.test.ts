@@ -156,6 +156,7 @@ describe("exportação", () => {
 			what: "Imagens que não entraram",
 			count: 1,
 			reason: "Não foi possível baixar o arquivo agora.",
+			lost: true,
 		});
 		expect(await issuesOf(file)).toEqual([]);
 	});

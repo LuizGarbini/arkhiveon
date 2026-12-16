@@ -296,7 +296,8 @@ export function seedRows(): Rows {
 		],
 		vtt_scene_folders: [
 			{
-				id: uid(120),
+				// O VTT cria a pasta de uma aventura com o id da primeira cena.
+				id: uid(130),
 				campaign_id: CAMPAIGN_ID,
 				name: "Ato 1",
 				order_index: 0,
@@ -307,7 +308,7 @@ export function seedRows(): Rows {
 			{
 				...scene,
 				id: uid(130),
-				folder_id: uid(120),
+				folder_id: uid(130),
 				name: "Praia",
 				order_index: 0,
 				map_image_url: imageUrl(3),
