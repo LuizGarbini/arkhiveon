@@ -160,7 +160,12 @@ export function attachLightSources(
 
 	app.ticker.add(tick);
 	return {
-		update(zones: readonly VTTLightZone[], blockers: readonly VisionSegment[]) {
+		update(
+			zones: readonly VTTLightZone[],
+			blockers: readonly VisionSegment[],
+			map?: { width: number; height: number },
+		) {
+			layer.mask = null;
 			for (const child of layer.removeChildren())
 				child.destroy({ children: true });
 			animated.length = 0;
@@ -242,9 +247,18 @@ export function attachLightSources(
 
 				layer.addChild(root);
 			}
+			// A luz ilumina o mapa, não o vazio em volta dele.
+			if (map && layer.children.length) {
+				const edge = new Graphics()
+					.rect(0, 0, map.width, map.height)
+					.fill(0xffffff);
+				layer.addChild(edge);
+				layer.mask = edge;
+			}
 		},
 		destroy() {
 			app.ticker.remove(tick);
+			layer.mask = null;
 			for (const child of layer.removeChildren())
 				child.destroy({ children: true });
 			flameAtlas?.destroy();

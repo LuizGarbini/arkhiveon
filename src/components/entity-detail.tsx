@@ -163,7 +163,7 @@ export function DetailSkeleton() {
 function formatDetailValue(
 	value: string | number | boolean | null | undefined,
 ) {
-	if (typeof value === "boolean") return value ? "Sim" : "Nao";
+	if (typeof value === "boolean") return value ? "Sim" : "Não";
 	if (value === 0) return "0";
-	return value || "Nao informado";
+	return value || "Não informado";
 }

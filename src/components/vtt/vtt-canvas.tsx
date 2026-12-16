@@ -2860,8 +2860,24 @@ function PlanCanvas({
 	const lightSelectedId = useVTTStore((s) => s.selectedLightZoneId);
 	useEffect(() => {
 		if (!rendererReady) return;
-		lightSourcesRef.current?.update(lightZones, blockers);
-	}, [rendererReady, lightZones, blockers]);
+		lightSourcesRef.current?.update(
+			lightZones,
+			blockers,
+			sceneWidth && sceneHeight
+				? {
+						width: sceneWidth * sceneMapScale,
+						height: sceneHeight * sceneMapScale,
+					}
+				: undefined,
+		);
+	}, [
+		rendererReady,
+		lightZones,
+		blockers,
+		sceneWidth,
+		sceneHeight,
+		sceneMapScale,
+	]);
 	const lightDraftPoints = useVTTStore((s) => s.lightDraft);
 	const lightDrawLevel = useVTTStore((s) => s.lightDrawLevel);
 	const showLightZones =

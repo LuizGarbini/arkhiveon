@@ -293,12 +293,12 @@ function CombatPanelContent({
 				<p className="text-sm text-muted-foreground">Vez do mestre</p>
 			)}
 			{isGM && (
-				<div className="flex flex-wrap gap-2">
+				<div className="grid gap-2">
 					<Button
 						type="button"
 						size="touch"
 						variant="outline"
-						className="flex-1"
+						className="w-full"
 						disabled={!canAdd || busy}
 						onClick={() => void useCombatStore.getState().addSelected()}
 					>
@@ -310,7 +310,7 @@ function CombatPanelContent({
 								<Button
 									type="button"
 									size="touch"
-									className="flex-1"
+									className="w-full"
 									disabled={!canAdd || busy}
 									onClick={() =>
 										void useCombatStore.getState().addSelected("roll")

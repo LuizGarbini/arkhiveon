@@ -468,7 +468,7 @@ function moduleFields(
 			return [
 				field("Nome", character.characterName),
 				field("Jogador", character.playerName),
-				field("Raca", character.race),
+				field("Raça", character.race),
 				field("Classe", character.class),
 				field("Subclasse", character.subclass),
 				field("Antecedente", character.background),
@@ -550,7 +550,7 @@ function moduleFields(
 			return [
 				field("Tracos", character.personalityTraits, { full: true }),
 				field("Ideais", character.ideals, { full: true }),
-				field("Vinculos", character.bonds, { full: true }),
+				field("Vínculos", character.bonds, { full: true }),
 				field("Defeitos", character.flaws, { full: true }),
 			];
 		case "notes":
