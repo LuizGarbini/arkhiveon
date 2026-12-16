@@ -28,6 +28,8 @@ import type { StudioDiscoveryMarker } from "@/components/vtt-v2/studio-discovery
 import type { Database } from "@/lib/database.types";
 import { getSupabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
+import { usePassageLinks } from "@/lib/vtt/passage-links";
+import { passageParty } from "@/lib/vtt/passage-party";
 import {
 	dismissPassageRequest,
 	type PassageRequest,
@@ -57,7 +59,12 @@ type Panel =
 	| { kind: "list" }
 	| { kind: "create"; point: WallPoint }
 	| { kind: "edit"; passage: Passage }
-	| { kind: "visit"; passage: Passage; requestedBy?: string }
+	| {
+			kind: "visit";
+			passage: Passage;
+			requestedBy?: string;
+			requesterId?: string;
+	  }
 	| { kind: "remove"; passage: Passage };
 
 export function useVTTScenePassages(
@@ -114,6 +121,7 @@ export function useVTTScenePassages(
 		searchKey(label).includes(query),
 	);
 	const [version, reload] = useState(0);
+	const linkVersion = usePassageLinks((state) => state.version);
 	const [loadError, setLoadError] = useState(false);
 	const [error, setError] = useState("");
 	const [busy, setBusy] = useState(false);
@@ -157,7 +165,7 @@ export function useVTTScenePassages(
 		return () => {
 			current = false;
 		};
-	}, [enabled, scene.id, version]);
+	}, [enabled, scene.id, version, linkVersion]);
 
 	function open(next: Panel) {
 		if (request.current) return;
@@ -302,6 +310,7 @@ export function useVTTScenePassages(
 		passageId: string,
 		requestedBy: string,
 		dismiss: () => boolean | Promise<boolean>,
+		requesterId?: string,
 	) {
 		open({ kind: "list" });
 		void run(async () => {
@@ -331,7 +340,7 @@ export function useVTTScenePassages(
 					x: passage.x_ratio * width,
 					y: passage.y_ratio * height,
 				});
-				setPanel({ kind: "visit", passage, requestedBy });
+				setPanel({ kind: "visit", passage, requestedBy, requesterId });
 			} finally {
 				unsubscribe();
 			}
@@ -363,6 +372,7 @@ export function useVTTScenePassages(
 					);
 					return true;
 				},
+				storedRequest.requester_id,
 			);
 			return;
 		}
@@ -403,6 +413,12 @@ export function useVTTScenePassages(
 			setError("Não foi possível identificar a passagem neste ponto.");
 		}
 	}
+
+	const requesterId = panel?.kind === "visit" ? panel.requesterId : undefined;
+	const party = useMemo(
+		() => passageParty(tokens, scene.id, requesterId),
+		[tokens, scene.id, requesterId],
+	);
 
 	const choice =
 		panel?.kind === "visit" || panel?.kind === "remove"
@@ -492,7 +508,7 @@ export function useVTTScenePassages(
 										? "O marcador será removido deste mapa."
 										: panel.kind === "visit"
 											? target
-												? `A mesa inteira passará para ${target.name}.`
+												? `Todos na mesa passam a ver ${target.name}.`
 												: "A cena de destino está indisponível."
 											: "Marque portas, escadas ou outras entradas que levam a uma cena."}
 						</DialogDescription>
@@ -750,6 +766,8 @@ export function useVTTScenePassages(
 							scene={target}
 							busy={busy}
 							selectedTokenIds={selected}
+							groupTokenIds={party.ids}
+							lockedNames={party.locked}
 							availableTokens={tokens.filter(
 								({ sceneId, layer, isHidden, isLocked }) =>
 									sceneId === scene.id &&
