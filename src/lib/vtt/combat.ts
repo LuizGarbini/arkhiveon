@@ -152,17 +152,68 @@ export function sortCombatants(combatants: readonly Combatant[]): Combatant[] {
 		);
 }
 
-/** "Iniciar combate": rodada 1, primeira linha da ordem ativa. */
-export function startCombat(ordered: readonly Combatant[]): CombatTurn {
+/** Quem a ordem pula (ex.: inimigo já derrotado). Sem ela, ninguém é pulado. */
+export type TurnSkip = (combatant: Combatant) => boolean;
+
+/** "Iniciar combate": rodada 1, primeira linha da ordem que pode agir. */
+export function startCombat(
+	ordered: readonly Combatant[],
+	skip?: TurnSkip,
+): CombatTurn {
 	if (ordered.length === 0) return NO_COMBAT;
-	return { round: 1, turnId: ordered[0].id };
+	const first = (skip && ordered.find((c) => !skip(c))) ?? ordered[0];
+	return { round: 1, turnId: first.id };
 }
 
 /**
  * Próximo turno. Depois da última linha volta à primeira e a rodada sobe.
  * Se a linha ativa sumiu da ordem, recomeça na primeira da mesma rodada.
+ * Com todos de fora, a ordem segue sem pular: o combate nunca trava.
  */
 export function nextTurn(
+	turn: CombatTurn,
+	ordered: readonly Combatant[],
+	skip?: TurnSkip,
+): CombatTurn {
+	return (
+		advance(turn, ordered, stepForward, skip) ?? stepForward(turn, ordered)
+	);
+}
+
+/**
+ * Turno anterior. Antes da primeira linha volta à última e a rodada desce;
+ * na primeira linha da rodada 1 não há para onde voltar (sem mudança).
+ */
+export function previousTurn(
+	turn: CombatTurn,
+	ordered: readonly Combatant[],
+	skip?: TurnSkip,
+): CombatTurn {
+	if (skip && ordered.every(skip)) return stepBack(turn, ordered);
+	return advance(turn, ordered, stepBack, skip) ?? turn;
+}
+
+type TurnStep = (turn: CombatTurn, ordered: readonly Combatant[]) => CombatTurn;
+
+/** Anda até alguém que pode agir. Nulo: deu a volta ou bateu no começo. */
+function advance(
+	turn: CombatTurn,
+	ordered: readonly Combatant[],
+	step: TurnStep,
+	skip?: TurnSkip,
+): CombatTurn | null {
+	let at = turn;
+	for (let i = 0; i < Math.max(1, ordered.length); i++) {
+		const next = step(at, ordered);
+		const row = ordered.find((c) => c.id === next.turnId);
+		if (!skip || !row || !skip(row)) return next;
+		if (next.round === at.round && next.turnId === at.turnId) return null;
+		at = next;
+	}
+	return null;
+}
+
+function stepForward(
 	turn: CombatTurn,
 	ordered: readonly Combatant[],
 ): CombatTurn {
@@ -174,14 +225,7 @@ export function nextTurn(
 	return { round: turn.round, turnId: ordered[i + 1].id };
 }
 
-/**
- * Turno anterior. Antes da primeira linha volta à última e a rodada desce;
- * na primeira linha da rodada 1 não há para onde voltar (sem mudança).
- */
-export function previousTurn(
-	turn: CombatTurn,
-	ordered: readonly Combatant[],
-): CombatTurn {
+function stepBack(turn: CombatTurn, ordered: readonly Combatant[]): CombatTurn {
 	if (turn.round === null || ordered.length === 0) return turn;
 	const i = ordered.findIndex((c) => c.id === turn.turnId);
 	if (i < 0) return { round: turn.round, turnId: ordered[0].id };

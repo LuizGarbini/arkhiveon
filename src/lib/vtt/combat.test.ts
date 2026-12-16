@@ -185,6 +185,41 @@ describe("turnos e rodadas", () => {
 	});
 });
 
+describe("pular derrotados", () => {
+	const order = [c("a", 20), c("b", 15), c("x", 10)];
+	const skip =
+		(...ids: string[]) =>
+		({ id }: Combatant) =>
+			ids.includes(id);
+	it("avança, volta e começa em quem pode agir", () => {
+		expect(nextTurn({ round: 1, turnId: "a" }, order, skip("b"))).toEqual({
+			round: 1,
+			turnId: "x",
+		});
+		expect(nextTurn({ round: 1, turnId: "b" }, order, skip("x"))).toEqual({
+			round: 2,
+			turnId: "a",
+		});
+		expect(previousTurn({ round: 2, turnId: "a" }, order, skip("x"))).toEqual({
+			round: 1,
+			turnId: "b",
+		});
+		expect(startCombat(order, skip("a"))).toEqual({ round: 1, turnId: "b" });
+	});
+	it("não volta para um derrotado no começo da luta", () => {
+		const turn = { round: 1, turnId: "b" };
+		expect(previousTurn(turn, order, skip("a"))).toEqual(turn);
+	});
+	it("com todos fora, a ordem segue sem travar", () => {
+		const all = skip("a", "b", "x");
+		expect(nextTurn({ round: 1, turnId: "a" }, order, all)).toEqual({
+			round: 1,
+			turnId: "b",
+		});
+		expect(startCombat(order, all)).toEqual({ round: 1, turnId: "a" });
+	});
+});
+
 describe("visão do jogador", () => {
 	// "o" é oculto / camada do mestre: não está entre os tokens do jogador.
 	const order = [c("a", 20), c("o", 15), c("b", 10)];

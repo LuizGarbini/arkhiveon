@@ -17,10 +17,12 @@ import {
 	sharesInitiativeRank,
 	sortCombatants,
 	startCombat,
+	type TurnSkip,
 	turnRingTokenId,
 	setInitiative as withInitiative,
 } from "./combat";
-import { tokenSheetCharacter } from "./token-sheet";
+import { defeatedCombatant } from "./fallen";
+import { tokenCharacter } from "./token-character";
 import type { VTTToken } from "./types";
 import { useVTTStore } from "./vtt-store";
 
@@ -63,6 +65,9 @@ export interface CombatState {
 	panelOpen: boolean;
 	followTurns: boolean;
 	toggleFollowTurns: () => void;
+	/** Inimigo com 0 PV não recebe a vez. Preferência do mestre neste aparelho. */
+	skipDefeated: boolean;
+	toggleSkipDefeated: () => void;
 	busy: boolean;
 	togglePanel: () => void;
 	setPanelOpen: (open: boolean) => void;
@@ -104,6 +109,8 @@ export interface CombatState {
 	previous: () => Promise<boolean>;
 	end: () => Promise<boolean>;
 }
+
+const SKIP_KEY = "arkhiveon-vtt-skip-defeated";
 
 let orderedCache: {
 	source: readonly Combatant[];
@@ -221,15 +228,7 @@ function toInsert(sceneId: string, combatant: Combatant): CombatantInsert {
 }
 
 function sheetFor(tokenId: string): InitiativeSheet | null {
-	const board = useVTTStore.getState();
-	const token = board.tokens.find((item) => item.id === tokenId);
-	if (!token) return null;
-	const clone = token.hasIndependentSheet
-		? board.tokenSheets?.[tokenId]
-		: undefined;
-	const character = token.hasIndependentSheet
-		? clone && tokenSheetCharacter(clone)
-		: useRPGStore.getState().characters.find((c) => c.id === token.characterId);
+	const character = tokenCharacter(tokenId);
 	if (!character) return null;
 	// Com os itens equipados (anel de iniciativa, luvas de Destreza…). Fora do
 	// D&D 5e não há vínculo de itens e o resultado é o valor salvo.
@@ -404,12 +403,35 @@ const initial = {
 	status: "idle" as CombatStatus,
 	panelOpen: false,
 	followTurns: false,
+	skipDefeated: readSkipDefeated(),
 	busy: false,
 };
+
+function readSkipDefeated(): boolean {
+	try {
+		return localStorage.getItem(SKIP_KEY) !== "0";
+	} catch {
+		return true;
+	}
+}
+
+/** Quem a vez pula agora, ou nada quando o mestre preferiu não pular. */
+export function currentTurnSkip(): TurnSkip | undefined {
+	return useCombatStore.getState().skipDefeated ? defeatedCombatant : undefined;
+}
 
 export const useCombatStore = create<CombatState>((set, get) => ({
 	...initial,
 	toggleFollowTurns: () => set({ followTurns: !get().followTurns }),
+	toggleSkipDefeated: () => {
+		const skipDefeated = !get().skipDefeated;
+		set({ skipDefeated });
+		try {
+			localStorage.setItem(SKIP_KEY, skipDefeated ? "1" : "0");
+		} catch {
+			// Sem armazenamento, a escolha vale até recarregar.
+		}
+	},
 	togglePanel: () => set({ panelOpen: !get().panelOpen }),
 	setPanelOpen: (open) => set({ panelOpen: open }),
 	prepareScene: (sceneId) => {
@@ -568,7 +590,7 @@ export const useCombatStore = create<CombatState>((set, get) => ({
 			combatants.length === 0
 				? NO_COMBAT
 				: state.turnId === id
-					? nextTurn(current, selectOrderedCombatants(state))
+					? nextTurn(current, selectOrderedCombatants(state), currentTurnSkip())
 					: current;
 
 		return commit(
@@ -650,7 +672,9 @@ export const useCombatStore = create<CombatState>((set, get) => ({
 	start: async () => {
 		const state = get();
 		if (state.round !== null) return false;
-		return writeTurn(startCombat(sortCombatants(state.combatants)));
+		return writeTurn(
+			startCombat(sortCombatants(state.combatants), currentTurnSkip()),
+		);
 	},
 	next: async () => {
 		const state = get();
@@ -659,6 +683,7 @@ export const useCombatStore = create<CombatState>((set, get) => ({
 			nextTurn(
 				{ round: state.round, turnId: state.turnId },
 				sortCombatants(state.combatants),
+				currentTurnSkip(),
 			),
 		);
 	},
@@ -669,6 +694,7 @@ export const useCombatStore = create<CombatState>((set, get) => ({
 			previousTurn(
 				{ round: state.round, turnId: state.turnId },
 				sortCombatants(state.combatants),
+				currentTurnSkip(),
 			),
 		);
 	},
