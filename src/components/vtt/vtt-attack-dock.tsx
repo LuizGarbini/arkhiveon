@@ -18,6 +18,8 @@ type Props = {
 	canPrepare: boolean;
 	damageRollId?: string;
 	details: boolean;
+	/** No computador o detalhe abre logo acima da barra, sem folha. */
+	inline?: boolean;
 	onView: (view: BattleView) => void;
 	onClose: () => void;
 	children: ReactNode;
@@ -32,6 +34,7 @@ export function VTTAttackDock({
 	canPrepare,
 	damageRollId,
 	details,
+	inline = false,
 	onView,
 	onClose,
 	children,
@@ -67,9 +70,11 @@ export function VTTAttackDock({
 				variant={canPrepare ? "default" : "secondary"}
 				className="px-2.5 text-xs focus-visible:ring-2 active:scale-[0.98]"
 				disabled={busy}
-				onClick={() => onView(review ? "details" : "attacks")}
+				onClick={() =>
+					onView(inline && details ? "map" : review ? "details" : "attacks")
+				}
 			>
-				{action}
+				{inline && details ? "Recolher" : action}
 			</Button>
 			<Button
 				type="button"
@@ -80,9 +85,26 @@ export function VTTAttackDock({
 			>
 				<X aria-hidden="true" />
 			</Button>
+			{inline && details && review && (
+				<section
+					aria-label={canPrepare ? "Preparar dano" : "Resultado da jogada"}
+					className="absolute inset-x-0 bottom-full mb-2 max-h-[45dvh] overflow-y-auto overscroll-contain rounded-xl border border-border/70 bg-card/95 p-3 shadow-xl backdrop-blur-md motion-safe:animate-in motion-safe:fade-in motion-safe:duration-150"
+				>
+					{children}
+					<Button
+						size="touch"
+						type="button"
+						variant="ghost"
+						className="mt-2"
+						onClick={() => onView("attacks")}
+					>
+						Ataques
+					</Button>
+				</section>
+			)}
 			<BottomSheet
 				{...attackSheet}
-				open={details && review}
+				open={!inline && details && review}
 				data-vtt-focus-scope="board-attacks"
 				onOpenChange={(open) => onView(open ? "details" : "map")}
 				title={canPrepare ? "Preparar dano" : "Resultado da jogada"}

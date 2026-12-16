@@ -369,10 +369,12 @@ function BoardAttackPanel({
 
 		setError(null);
 		const version = dismissal.current;
-		const watch = mobile && targeting?.open && liveTarget && target;
+		const watch = targeting?.open && liveTarget && target;
 		if (watch) {
-			setView("map");
-			if (!damage) targeting.onFrameTarget?.(watch.id);
+			// No computador só o resultado fica, numa faixa baixa no rodapé.
+			setView(mobile ? "map" : "details");
+			// No celular a folha cobria a luta; no computador a cena já está à vista.
+			if (mobile && !damage) targeting.onFrameTarget?.(watch.id);
 		}
 		function failed(message: string) {
 			if (version !== dismissal.current) return;
@@ -695,7 +697,7 @@ function BoardAttackPanel({
 			)}
 		</div>
 	);
-	if (mobile && targeting?.open && view !== "attacks") {
+	if (targeting?.open && view !== "attacks") {
 		const outcome = result?.reportedOutcome
 			? reportedOutcomes[result.reportedOutcome]
 			: result?.natural === 20
@@ -718,6 +720,7 @@ function BoardAttackPanel({
 				damageRollId={result?.rollId}
 				canPrepare={Boolean(followUp || source?.kind === "spell")}
 				details={view === "details"}
+				inline={!mobile}
 				onView={setView}
 				onClose={() => changeOpen(false)}
 			>
@@ -728,6 +731,7 @@ function BoardAttackPanel({
 	return (
 		<NumberDetail
 			mobileSheetProps={attackSheet}
+			besideMap
 			triggerText="Ataques"
 			triggerLabel={`Ataques de ${token.name}`}
 			triggerClassName={buttonVariants({
