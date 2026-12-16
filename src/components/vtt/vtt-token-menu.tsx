@@ -348,7 +348,7 @@ export function VTTTokenMenu({
 	// Clamp to keep inside screen boundaries. The bottom reserve keeps the
 	// zoom dock (bottom-3, 44px buttons) visible below the panel.
 	const BOTTOM_RESERVE = 76;
-	// Room for the whole panel (header, HP, conditions, size, elevation and the
+	// Room for the panel (header, HP, conditions, size, elevation and the
 	// pinned action row) so nothing sits behind the sticky footer on common
 	// phone and desktop heights; shorter screens scroll the body instead.
 	const PANEL_HEIGHT_BUDGET = 700;
@@ -533,30 +533,6 @@ export function VTTTokenMenu({
 				aria-busy={saving}
 				className="min-w-0 space-y-2.5 disabled:opacity-60"
 			>
-				{canChooseFigure && (
-					<div className="space-y-1.5">
-						<VTTTokenFigureSelect
-							figure={token.figure ?? null}
-							disabled={saving}
-							onChange={(figure) => {
-								void runMutation(async () => {
-									setFigureErrorFor(null);
-									try {
-										if ((await saveToken(token.id, { figure })) === false)
-											setFigureErrorFor(token.id);
-									} catch {
-										setFigureErrorFor(token.id);
-									}
-								});
-							}}
-						/>
-						{figureErrorFor === token.id && (
-							<p role="alert" className="text-xs text-destructive">
-								Não foi possível salvar a miniatura. Tente novamente.
-							</p>
-						)}
-					</div>
-				)}
 				<div className="space-y-2.5">
 					{canManage && (
 						<p className="text-xs font-medium text-muted-foreground">
@@ -788,10 +764,53 @@ export function VTTTokenMenu({
 					</div>
 				</div>
 
+				{canChooseFigure && (
+					<div className="space-y-1.5 border-t border-white/[0.06] pt-2">
+						<VTTTokenFigureSelect
+							figure={token.figure ?? null}
+							disabled={saving}
+							onChange={(figure) => {
+								void runMutation(async () => {
+									setFigureErrorFor(null);
+									try {
+										if ((await saveToken(token.id, { figure })) === false)
+											setFigureErrorFor(token.id);
+									} catch {
+										setFigureErrorFor(token.id);
+									}
+								});
+							}}
+						/>
+						{figureErrorFor === token.id && (
+							<p role="alert" className="text-xs text-destructive">
+								Não foi possível salvar a miniatura. Tente novamente.
+							</p>
+						)}
+					</div>
+				)}
+				<Button
+					type="button"
+					variant="outline"
+					onClick={() => {
+						setRemoveError(null);
+						const target = tokenRemovalTarget(token);
+						setRemoval({
+							name: target.name,
+							kind: target.kind,
+							targets: [target],
+						});
+					}}
+					aria-label={`Remover ${token.name} da mesa`}
+					className="h-9 [@media(pointer:coarse)]:h-11 w-full gap-1.5 rounded-lg border-white/[0.07] bg-black/20 text-xs font-medium text-muted-foreground hover:border-destructive/35 hover:bg-destructive/12 hover:text-destructive"
+				>
+					<Trash2 className="size-3.5" />
+					Remover da mesa
+				</Button>
+
 				{/* Quick Actions (Rotate, Hide, Lock) — sticky footer so they stay reachable */}
 				<div className="sticky -bottom-3.5 z-10 -mx-3.5 -mb-3.5 flex flex-col gap-2 border-t border-white/[0.07] bg-card/98 backdrop-blur-xl px-3.5 pt-2.5 pb-3">
 					{!boardMenuId && (
-						<p className="text-center text-[11px] font-medium leading-4 text-muted-foreground select-none">
+						<p className="hidden text-center [@media(hover:hover)]:block text-[11px] font-medium leading-4 text-muted-foreground select-none">
 							Arraste a alça no token para girar. No teclado, Q e E.
 						</p>
 					)}
@@ -939,25 +958,6 @@ export function VTTTokenMenu({
 							</TooltipContent>
 						</Tooltip>
 					</div>
-
-					<Button
-						type="button"
-						variant="outline"
-						onClick={() => {
-							setRemoveError(null);
-							const target = tokenRemovalTarget(token);
-							setRemoval({
-								name: target.name,
-								kind: target.kind,
-								targets: [target],
-							});
-						}}
-						aria-label={`Remover ${token.name} da mesa`}
-						className="h-9 [@media(pointer:coarse)]:h-11 w-full gap-1.5 rounded-lg border-white/[0.07] bg-black/20 text-xs font-medium text-muted-foreground hover:border-destructive/35 hover:bg-destructive/12 hover:text-destructive"
-					>
-						<Trash2 className="size-3.5" />
-						Remover da mesa
-					</Button>
 				</div>
 			</fieldset>
 			<VTTRemoveTokenDialog

@@ -11,7 +11,10 @@ export function VTTPlayerCard({
 	onLocate,
 	onSheet,
 }: {
-	token: StudioToken;
+	token: Pick<
+		StudioToken,
+		"name" | "figure" | "portrait" | "identityPortrait" | "vitals"
+	>;
 	onLocate: () => void;
 	onSheet: () => void;
 }) {
