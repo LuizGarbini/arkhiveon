@@ -170,6 +170,9 @@
    pilhas e as medidas vêm de src/lib/vtt/stage.ts; `--at` é a soma do que está
    antes de cada peça. Aqui ficam só as margens. */
 .vtt-surface {
+	/* Um dedo numa barra e outro no mapa ampliava a página inteira. Na mesa, a
+	   pinça é do mapa; as listas continuam rolando. */
+	touch-action: pan-x pan-y;
 	--vtt-stage-head: 8rem;
 	--vtt-stage-floor: var(--vtt-zoom-clearance, 4.75rem);
 	/* No celular, a barra de ferramentas ocupa a margem esquerda. */

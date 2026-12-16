@@ -1,6 +1,7 @@
 import { TriangleAlert } from "lucide-react";
 import type { ReactNode, RefObject } from "react";
 import { Button } from "@/components/ui/button";
+import { loupePlace } from "@/components/vtt/drag-loupe";
 import { cn } from "@/lib/utils";
 import { getTokenVitals } from "@/lib/vtt/character-hp";
 import { snapToGrid } from "@/lib/vtt/grid-math";
@@ -45,6 +46,7 @@ export function VTTPlanPlay({
 	characterOwners,
 	canManage,
 	dragFrom,
+	loupeTop,
 	linkedSheetHp,
 	tokenAvatars,
 	onLocate,
@@ -62,6 +64,8 @@ export function VTTPlanPlay({
 	canManage: boolean;
 	/** Onde estava a peça que está sendo arrastada agora. */
 	dragFrom?: { id: string; x: number; y: number };
+	/** Arrasto com o dedo: onde começa a área livre, para desviar da lupa. */
+	loupeTop?: number;
 	linkedSheetHp: string;
 	tokenAvatars: ReadonlyMap<string, string | null>;
 	onLocate: (token: VTTToken) => void;
@@ -113,6 +117,7 @@ export function VTTPlanPlay({
 					scene={scene}
 					token={dragged}
 					from={dragFrom}
+					loupeTop={loupeTop}
 					movement={movement}
 					offTurn={offTurn && !canManage}
 				/>
@@ -269,12 +274,14 @@ function DragDistance({
 	scene,
 	token,
 	from,
+	loupeTop,
 	movement,
 	offTurn,
 }: {
 	scene: VTTScene;
 	token: VTTToken;
 	from: { x: number; y: number };
+	loupeTop?: number;
 	movement: TurnMovement | null;
 	offTurn: boolean;
 }) {
@@ -300,6 +307,10 @@ function DragDistance({
 	const start = screen(from);
 	const end = screen(to);
 	const label = screen(token);
+	const loupe =
+		loupeTop === undefined
+			? null
+			: loupePlace(label, window.innerWidth, loupeTop);
 	const radius = (token.sizeCells * scene.gridSize * viewport.scale) / 2;
 	const note = beyond
 		? "Acima do deslocamento"
@@ -333,8 +344,10 @@ function DragDistance({
 					beyond ? "border-destructive/60" : "border-border/70",
 				)}
 				style={{
-					left: `clamp(5.5rem, ${label.x}px, calc(100% - 5.5rem))`,
-					top: `max(14rem, ${label.y - radius - 14}px)`,
+					left: `clamp(5.5rem, ${loupe?.x ?? label.x}px, calc(100% - 5.5rem))`,
+					top: loupe
+						? `${loupe.labelBottom}px`
+						: `max(14rem, ${label.y - radius - 14}px)`,
 				}}
 			>
 				<span className="text-sm font-semibold tabular-nums whitespace-nowrap">

@@ -10,7 +10,33 @@ export function createStudioOrbit(
 	const orbit = new OrbitControls(camera, canvas);
 	orbit.zoomToCursor = true;
 	orbit.maxPolarAngle = Math.PI / 2.55;
+	stillAfterPinch(orbit, canvas);
 	return orbit;
+}
+
+// Como na planta: depois da pinça, o dedo que sobra não gira nem arrasta. O
+// OrbitControls recomeçaria ali um gesto de um dedo, e a câmera dava um tranco.
+function stillAfterPinch(orbit: OrbitControls, canvas: HTMLElement) {
+	const fingers = new Set<number>();
+	const lift = (event: PointerEvent) => {
+		if (!fingers.delete(event.pointerId) || fingers.size !== 1) return;
+		const one = orbit.touches.ONE;
+		orbit.touches.ONE = null;
+		setTimeout(() => {
+			orbit.touches.ONE ??= one;
+		});
+	};
+	canvas.addEventListener(
+		"pointerdown",
+		(event) => {
+			if (event.pointerType !== "touch") return;
+			if (event.isPrimary) fingers.clear();
+			fingers.add(event.pointerId);
+		},
+		true,
+	);
+	canvas.addEventListener("pointerup", lift, true);
+	canvas.addEventListener("pointercancel", lift, true);
 }
 
 // O OrbitControls usa o eixo Y para orientar a câmera. Manter um deslocamento

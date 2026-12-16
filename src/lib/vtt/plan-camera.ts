@@ -1,13 +1,7 @@
 import { type CameraViewport, cameraAt, type ScreenSize } from "./camera-pull";
 import { prefersReducedMotion } from "./step-tween";
+import type { ScreenInsets } from "./viewport";
 import { useVTTStore } from "./vtt-store";
-
-export type ScreenInsets = {
-	top: number;
-	right: number;
-	bottom: number;
-	left: number;
-};
 
 /** Quantas casas de respiro a peça mantém até a borda útil do mapa. */
 export const FOLLOW_CELLS = 2;
@@ -70,6 +64,32 @@ export function planInsets(board: HTMLElement): ScreenInsets {
 		if (box.left > rect.left + rect.width / 2)
 			insets.right = Math.max(insets.right, rect.right - box.left);
 	return insets;
+}
+
+/** As mesmas margens para quem só conhece a página: `null` sem mesa montada. */
+export function readPlanInsets(): ScreenInsets | null {
+	const board = document.querySelector<HTMLElement>("[data-vtt-canvas]");
+	return board && planInsets(board);
+}
+
+type ChosenView = {
+	view: CameraViewport;
+	screen: ScreenSize;
+	insets: ScreenInsets | null;
+	arrival: string | null;
+};
+/** A vista que a pessoa escolheu em cada cena, para achá-la igual ao voltar. */
+const chosenViews = new Map<string, ChosenView>();
+
+export function keepPlanView(sceneId: string, chosen: ChosenView | null) {
+	if (chosen) chosenViews.set(sceneId, chosen);
+	else chosenViews.delete(sceneId);
+}
+
+/** Uma chegada nova (passagem, publicação) vale mais que a vista guardada. */
+export function keptPlanView(sceneId: string, arrival: string | null) {
+	const kept = chosenViews.get(sceneId);
+	return kept?.arrival === arrival ? kept : undefined;
 }
 
 let glide = 0;
