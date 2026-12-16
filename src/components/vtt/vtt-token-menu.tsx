@@ -396,6 +396,7 @@ export function VTTTokenMenu({
 	return (
 		<section
 			id={boardMenuId}
+			data-vtt-token-menu=""
 			tabIndex={boardMenuId ? -1 : undefined}
 			aria-label={`Ações de ${token.name}`}
 			style={
@@ -505,6 +506,7 @@ export function VTTTokenMenu({
 					<button
 						type="button"
 						aria-label="Fechar menu do token"
+						data-vtt-back=""
 						onClick={closeMenu}
 						className="size-9 [@media(pointer:coarse)]:size-11 flex items-center justify-center rounded-lg text-muted-foreground hover:bg-white/[0.06] hover:text-foreground transition-colors cursor-pointer"
 					>

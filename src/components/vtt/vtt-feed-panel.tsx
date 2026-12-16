@@ -8,7 +8,10 @@ import {
 } from "lucide-react";
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import { BottomSheet } from "@/components/bottom-sheet";
-import { useIsMobile } from "@/components/character-sheet/view/number-detail";
+import {
+	useIsMobile,
+	useIsPhone,
+} from "@/components/character-sheet/view/number-detail";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -118,7 +121,7 @@ function FeedComposer({
 }) {
 	const support = useRollStore((state) => state.whispers);
 	const [recipients, setRecipients] = useState<string[]>([]);
-	const compact = useIsMobile();
+	const compact = useIsPhone();
 	const [diceOpen, setDiceOpen] = useState(false);
 	const diceId = useId();
 	const formulaId = useId();
@@ -165,7 +168,10 @@ function FeedComposer({
 		send({ kind: "roll", formula: raw, secret });
 
 	return (
-		<div className="-mx-1 flex min-h-0 max-h-[70%] flex-col gap-2 overflow-y-auto overscroll-contain border-t border-border/60 px-1 pt-2 pb-1">
+		<div
+			data-vtt-composer=""
+			className="-mx-1 flex min-h-0 max-h-[70%] flex-col gap-2 overflow-y-auto overscroll-contain border-t border-border/60 px-1 pt-2 pb-1"
+		>
 			<form
 				id={diceId}
 				className={cn(
@@ -1121,6 +1127,7 @@ function FeedBody({ isGM, userId }: { isGM: boolean; userId: string | null }) {
 					size="touch"
 					variant="outline"
 					aria-pressed={pendingOnly}
+					data-vtt-cede=""
 					className="w-full shrink-0 justify-between gap-2 px-3 text-xs font-medium tabular-nums"
 					onClick={() => setFilter(pendingOnly ? null : { sceneId, sessionId })}
 				>
@@ -1328,7 +1335,10 @@ export function VTTFeedPanel({
 	if (!panelOpen || !sceneId || previewPlayer) return null;
 
 	const header = (
-		<div className="flex shrink-0 items-center gap-2 border-b border-border/60 pb-2">
+		<div
+			data-vtt-cede=""
+			className="flex shrink-0 items-center gap-2 border-b border-border/60 pb-2"
+		>
 			<h2 className="flex min-w-0 flex-1 items-center gap-2 pl-1 font-display text-base font-semibold text-foreground">
 				<Dices className="size-4 text-primary" aria-hidden="true" />
 				Rolagens e chat
@@ -1339,6 +1349,7 @@ export function VTTFeedPanel({
 			<button
 				type="button"
 				aria-label="Fechar rolagens e chat"
+				data-vtt-back=""
 				onClick={() => useRollStore.getState().setPanelOpen(false)}
 				className="flex size-11 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98] [@media(hover:hover)]:hover:bg-accent [@media(hover:hover)]:hover:text-foreground"
 			>
@@ -1359,14 +1370,14 @@ export function VTTFeedPanel({
 				}}
 				title="Rolagens e chat"
 				aria-label="Rolagens e chat"
-				className="vtt-dialog h-[min(85dvh,44rem)] grid-cols-[minmax(0,1fr)] grid-rows-[auto_auto_minmax(0,1fr)] overflow-hidden"
+				className="vtt-dialog h-[min(85dvh,44rem)] grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] overflow-hidden"
 				titleClassName="flex h-[44px] items-center pr-32 font-semibold text-foreground"
 			>
 				<div
 					data-testid="feed-panel"
 					className="flex min-h-0 min-w-0 flex-1 flex-col gap-3"
 				>
-					<div className="absolute top-11 right-4 flex items-center gap-1">
+					<div className="absolute top-7 right-4 flex items-center gap-1">
 						{isGM && status === "ready" && campaignId && (
 							<SessionControl campaignId={campaignId} compact />
 						)}

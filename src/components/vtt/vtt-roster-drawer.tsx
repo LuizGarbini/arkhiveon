@@ -459,6 +459,7 @@ export function VTTRosterDrawer({
 				<Button
 					variant="ghost"
 					aria-label="Fechar biblioteca"
+					data-vtt-back=""
 					className="size-11 shrink-0 px-0"
 					onClick={() => {
 						tokenImageUpload.cancel();
