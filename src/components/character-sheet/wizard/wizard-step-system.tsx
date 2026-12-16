@@ -42,32 +42,26 @@ export function WizardStepSystem({
 				)}
 			</div>
 
-			<SystemPicker
-				value={system}
-				layoutTemplateId={selectedLayoutTemplateId}
-				onSelect={onSelectSystem}
-			/>
-
 			{system === "dnd5e" && (
 				<section
 					aria-labelledby={readyTitle}
-					className="space-y-3 border-t border-border/40 pt-5"
+					className="space-y-3 border-b border-border/40 pb-6"
 				>
 					<div>
 						<h3
 							id={readyTitle}
 							className="text-base font-semibold text-foreground"
 						>
-							Ou comece com um personagem pronto
+							Jogue com um personagem pronto
 						</h3>
 						<p className="text-sm text-muted-foreground">
-							Nível 1, com a ficha completa. Você confere e muda o que quiser
-							antes de criar.
+							D&D 5e, nível 1, com a ficha completa. Você confere e muda o que
+							quiser antes de criar.
 							{replacesSheet &&
 								" Escolher um deles troca o que você já preencheu."}
 						</p>
 					</div>
-					<ul className="grid gap-3 sm:grid-cols-2">
+					<ul className="grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
 						{READY_CHARACTERS.map((ready) => (
 							<li key={ready.id}>
 								<button
@@ -90,6 +84,12 @@ export function WizardStepSystem({
 					</ul>
 				</section>
 			)}
+
+			<SystemPicker
+				value={system}
+				layoutTemplateId={selectedLayoutTemplateId}
+				onSelect={onSelectSystem}
+			/>
 		</div>
 	);
 }

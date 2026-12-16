@@ -1,5 +1,6 @@
 import type { InventoryItem, InventoryWeaponStats } from "@/lib/store";
 import type { CharacterFormValues } from "../types";
+import { readySpells } from "./ready-spells";
 
 /**
  * Personagens originais de nível 1 para jogar já. Só usam regras, raças e
@@ -189,7 +190,18 @@ export const READY_CHARACTERS: ReadyCharacter[] = [
 			spellAttackBonus: 5,
 			spellSlots: "Nv1: 2",
 			spells:
-				"Truques: Chama Sagrada, Luz, Orientação.\nDo domínio: Bênção, Curar Ferimentos.\nPreparadas: Palavra Curativa, Escudo da Fé, Raio Guiador, Santuário.",
+				"Bênção e Curar Ferimentos vêm do domínio e estão sempre preparadas.",
+			spellsList: readySpells(
+				"Chama Sagrada",
+				"Luz",
+				"Orientação",
+				"Bênção",
+				"Curar Ferimentos",
+				"Palavra Curativa",
+				"Escudo da Fé",
+				"Raio Guia",
+				"Santuário",
+			),
 			equipment:
 				"Cota de malha (CA 16), escudo com símbolo sagrado (+2), martelo de guerra, pacote de sacerdote.",
 			inventoryList: [
@@ -249,7 +261,19 @@ export const READY_CHARACTERS: ReadyCharacter[] = [
 			spellAttackBonus: 5,
 			spellSlots: "Nv1: 2",
 			spells:
-				"Truques: Raio de Fogo, Mãos Mágicas, Luz, Prestidigitação.\nPreparadas: Mísseis Mágicos, Escudo Arcano, Sono, Armadura Arcana.\nNo grimório: Detectar Magia, Compreender Idiomas.",
+				"Preparadas: Mísseis Mágicos, Égide, Sono e Armadura Arcana. Detectar Magia e Compreender Idiomas ficam no grimório, para rituais.",
+			spellsList: readySpells(
+				"Raio de Fogo",
+				"Mãos Mágicas",
+				"Luz",
+				"Prestidigitação Arcana",
+				"Mísseis Mágicos",
+				"Égide",
+				"Sono",
+				"Armadura Arcana",
+				"Detectar Magia",
+				"Compreender Idiomas",
+			),
 			equipment: "Adaga, grimório, bolsa de componentes, pacote de estudioso.",
 			inventoryList: [
 				weapon("Adaga", 1, {

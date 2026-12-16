@@ -10,7 +10,7 @@ só foi simulado está dito.
 | `main` | Em produção, com deploy automático | `82865402` |
 | `garbini/map-studio-cais-3d` (PR #267) | Rascunho, sem merge | `b867f42c` |
 | `garbini/vtt-fantasia-3d` (PR #269) | Enviada, sem merge | `dae8126e` |
-| `garbini/aventuras-vtt` | **Só local.** Base `dae8126e`. Reúne aventuras, guia, mensagens e criação de ficha | `98f628e7` |
+| `garbini/aventuras-vtt` | **Só local.** Base `dae8126e`. Reúne aventuras, guia, mensagens, criação de ficha e magias | ver `git log` |
 
 ## Classificação
 
@@ -29,7 +29,8 @@ só foi simulado está dito.
 | Jogador convidado cria a própria ficha | `0003_collaborative_campaigns.sql:310-315`: só `owner` e `editor` inserem personagens | Alta | Luiz decide, Claude implementa | Política ou RPC nova | Escolher: jogador cria a sua, ou mestre cria e transfere |
 | Aplicar as três migrações do feed juntas | `20261216010000`, `010500` e `011000`. Só com a primeira, a ficha ligada à rolagem secreta ainda vaza | Alta | Luiz | Autorização de migração | Aplicar no mesmo lote |
 | Importar campanha | Não existia importação; `campaign-backup.ts` só exportava parte em JSON | Alta | Claude | Migração nova | Em andamento em `garbini/campanha-portatil` |
-| Gasto de espaços de magia | `set_character_resources` grava estado absoluto: perde gasto simultâneo e desfaz descanso | Alta | Claude | Migração nova | Em andamento em `garbini/vtt-magias` |
+| Gasto de espaços de magia | Corrigido em `20261216020000`: trava, saldo conferido e id que vale uma vez. Provado com duas conexões no banco local; aviso entre aparelhos só com rede simulada | Alta | Luiz | Autorização de migração | Aplicar o lote `2026121602*` e testar em dois aparelhos |
+| Magias com efeito próprio | [SPELL-COVERAGE.md](SPELL-COVERAGE.md): 24 com direção própria, 155 por família, 1.073 genéricas | Média | Claude | Nenhuma | Próximas famílias: muralhas, invocações, controle |
 | Mestre e dois jogadores reais | Aventuras e guia só rodaram na mesa de teste, sem conta | Alta | Claude e Luiz | Banco local | Roteiro com três sessões distintas |
 | Mensagem pendente após recarregar | Uma mensagem ainda não enviada se perde | Média | Claude | Nenhuma | Fila local |
 | `/join` sem login | O convite se perde ao entrar | Média | Claude | Nenhuma | Guardar o destino antes do login |
@@ -81,7 +82,10 @@ Tocaram sem login, sem som, em velocidade reduzida. Nada foi baixado.
 
 ## O que foi verificado
 
-- Branch integrada em `98f628e7`: 4.284 testes do front, tipos e Biome.
+- Branch integrada, com magias: 4.647 testes do front e tipos. Biome limpo nos
+  arquivos alterados; arquivos antigos ainda têm avisos.
+- Quatro personagens prontos: números conferidos por teste contra as regras e
+  ficha criada no navegador com rede simulada, em 1440 e 390 px.
 - Farol e Forja jogados do início ao combate no navegador, sem erro de página.
 - Guia completo em 1440 e 390 px.
 - Partida retomada depois de recarregar a página, na cena em que parou. Vale

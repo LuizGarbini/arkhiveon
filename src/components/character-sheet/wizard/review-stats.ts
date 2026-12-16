@@ -24,7 +24,7 @@ export type StatSource = "calculated" | "informed" | "default" | "missing";
 
 export const STAT_SOURCE_LABELS: Record<StatSource, string> = {
 	calculated: "Calculado",
-	informed: "Informado por você",
+	informed: "Informado",
 	default: "Valor padrão",
 	missing: "Não informado",
 };

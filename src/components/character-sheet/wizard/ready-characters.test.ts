@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { calculateAbilityModifier, computeEffectiveStats } from "@/core/rules";
 import { spellSlotsOf } from "@/core/rules/spell-slots";
+import { loadSpellCatalog } from "@/lib/vtt/spell-fx/registry";
 import { buildCharacterFormDefaults } from "../helpers";
 import { buildNewCharacter } from "./new-character";
 import { READY_CHARACTERS, readyCharacterValues } from "./ready-characters";
@@ -21,7 +22,7 @@ const ARMOR: Record<string, [number, boolean]> = {
 
 it.each(READY_CHARACTERS)(
 	"$id tem números que fecham com as regras",
-	(ready) => {
+	async (ready) => {
 		const values = {
 			...buildCharacterFormDefaults({ system: "dnd5e" }, { forCreation: true }),
 			...readyCharacterValues(ready),
@@ -43,6 +44,13 @@ it.each(READY_CHARACTERS)(
 		expect(stats.ac.total).toBe(armor + (agile ? mod(saved.dexterity) : 0));
 		expect(stats.initiative.total).toBe(mod(saved.dexterity));
 		if (saved.spellcastingClass) {
+			// Sem o nome do catálogo, a magia perderia o efeito próprio na mesa.
+			const { keys } = await loadSpellCatalog();
+			for (const { level, name } of saved.spellsList ?? [])
+				expect(keys.has(`dnd5e|${level}|${name.toLowerCase()}`), name).toBe(
+					true,
+				);
+			expect(saved.spellsList?.length).toBeGreaterThan(8);
 			const casting =
 				saved.class === "Mago" ? saved.intelligence : saved.wisdom;
 			expect(saved.spellSaveDc).toBe(8 + 2 + mod(casting));
