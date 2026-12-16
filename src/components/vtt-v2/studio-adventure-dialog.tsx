@@ -31,6 +31,7 @@ import {
 	createAdventureSaver,
 	loadAdventureProgress,
 } from "./studio-adventure-progress";
+import { type AdventureStory, concealDoors } from "./studio-adventure-story";
 import { sendStudioAdventure, sendStudioMap } from "./studio-campaign-export";
 import type { StudioLessonStep } from "./studio-lesson";
 import type { StudioMap } from "./studio-model";
@@ -143,7 +144,9 @@ function AdventureFacts({ entry }: { entry: Entry }) {
 			</li>
 			<li className="flex items-center gap-1.5">
 				<Users className="size-4" aria-hidden="true" />
-				{entry.players} jogadores, nível {entry.levels}
+				{entry.players === "livre"
+					? "Qualquer grupo"
+					: `${entry.players} jogadores, nível ${entry.levels}`}
 			</li>
 			<li className="flex items-center gap-1.5">
 				<Clock3 className="size-4" aria-hidden="true" />
@@ -178,6 +181,21 @@ function linkedMaps(root: StudioMap, maps: readonly StudioMap[]) {
 	return [...found.values()];
 }
 
+/** O arquivo leva a imagem de fundo dentro dele, e nunca um endereço. */
+async function embedBackground(map: StudioMap): Promise<StudioMap> {
+	if (!map.background || map.background.startsWith("data:")) return map;
+	const response = await fetch(map.background);
+	if (!response.ok) throw new Error("Imagem de fundo indisponível.");
+	const blob = await response.blob();
+	const background = await new Promise<string>((resolve, reject) => {
+		const reader = new FileReader();
+		reader.onload = () => resolve(String(reader.result));
+		reader.onerror = () => reject(reader.error);
+		reader.readAsDataURL(blob);
+	});
+	return { ...map, background };
+}
+
 const saver = createAdventureSaver();
 const restoring = new WeakMap<Map<string, PausedAdventure>, Promise<void>>();
 
@@ -206,7 +224,10 @@ export default function StudioAdventureDialog({
 	onOpenMaps,
 	paused,
 	playNow,
+	onPlayingChange,
 }: {
+	/** Durante a partida, um toque fora não pode fechar a janela. */
+	onPlayingChange?: (playing: boolean) => void;
 	/** Abre direto na partida, sem passar pela lista. */
 	playNow?: string;
 	campaign?: string;
@@ -223,7 +244,11 @@ export default function StudioAdventureDialog({
 		bellEntry(),
 	]);
 	const [openId, setOpenId] = useState<string | null>(playNow ?? null);
-	const [testing, setTesting] = useState(Boolean(playNow));
+	const [testing, setPlaying] = useState(Boolean(playNow));
+	function setTesting(playing: boolean) {
+		setPlaying(playing);
+		onPlayingChange?.(playing);
+	}
 	const [sending, setSending] = useState(false);
 	const [issues, setIssues] = useState<string[]>([]);
 	const sendingRef = useRef(false);
@@ -273,8 +298,17 @@ export default function StudioAdventureDialog({
 		open(id);
 	}
 
-	function shareCurrent() {
-		const scenes = linkedMaps(current, maps);
+	async function shareCurrent() {
+		setIssues([]);
+		const scenes = await Promise.all(
+			linkedMaps(current, maps).map(embedBackground),
+		).catch(() => null);
+		if (!scenes) {
+			setIssues([
+				"Não foi possível juntar a imagem de fundo ao arquivo. Tente de novo.",
+			]);
+			return;
+		}
 		const contents = adventureFileOf({
 			format: ADVENTURE_FORMAT,
 			version: 1,
@@ -337,8 +371,9 @@ export default function StudioAdventureDialog({
 									</span>
 									<span className="mt-auto text-xs text-muted-foreground">
 										{count(item.contents.scenes, "cena", "cenas")} ·{" "}
-										{item.minutes[0]} a {item.minutes[1]} min · nível{" "}
-										{item.levels}
+										{item.minutes[0]} a {item.minutes[1]} min
+										{item.levels !== "livre" && ` · nível ${item.levels}`}
+										{item.imported && " · do seu arquivo"}
 									</span>
 								</span>
 							</button>
@@ -360,7 +395,7 @@ export default function StudioAdventureDialog({
 						type="button"
 						size="touch"
 						variant="ghost"
-						onClick={shareCurrent}
+						onClick={() => void shareCurrent()}
 					>
 						<Download className="size-4" aria-hidden="true" />
 						Baixar o mapa aberto como aventura
@@ -411,6 +446,8 @@ export default function StudioAdventureDialog({
 					id={entry.id}
 					maps={scenes}
 					lesson={entry.lesson}
+					story={entry.story}
+					onLeave={() => setTesting(false)}
 					paused={paused}
 				/>
 			) : (
@@ -549,8 +586,12 @@ function AdventureTable({
 	maps,
 	paused,
 	lesson,
+	story,
+	onLeave,
 }: {
 	id: string;
+	story?: AdventureStory;
+	onLeave: () => void;
 	lesson?: readonly StudioLessonStep[];
 	maps?: StudioMap[];
 	paused: Map<string, PausedAdventure>;
@@ -582,6 +623,8 @@ function AdventureTable({
 					resume={resume}
 					ref={keep}
 					lesson={lesson && { id, steps: lesson }}
+					story={story}
+					onLeave={onLeave}
 				/>
 			) : (
 				<BellTable resume={resume} ref={keep} />
@@ -600,8 +643,12 @@ function PackTable({
 	resume,
 	ref,
 	lesson,
+	story,
+	onLeave,
 }: TableProgress & {
 	session: StudioTableSession;
+	story?: AdventureStory;
+	onLeave: () => void;
 	lesson?: { id: string; steps: readonly StudioLessonStep[] };
 }) {
 	const scene = use(session.initial);
@@ -609,10 +656,15 @@ function PackTable({
 		<StudioTable
 			ref={ref}
 			resume={resume}
-			initialScene={scene}
+			initialScene={concealDoors(scene, story)}
 			lesson={lesson}
+			story={story}
+			onLeave={onLeave}
 			showSamples={false}
-			loadPassage={(from, id) => crossTablePassage(session, from, id)}
+			loadPassage={async (from, id) => {
+				const next = await crossTablePassage(session, from, id);
+				return next && { ...next, scene: concealDoors(next.scene, story) };
+			}}
 		/>
 	) : (
 		<p role="alert">Não foi possível preparar a primeira cena.</p>

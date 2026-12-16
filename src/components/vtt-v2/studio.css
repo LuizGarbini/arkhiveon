@@ -1399,3 +1399,19 @@
 		opacity: 0;
 	}
 }
+
+/* Só a opacidade muda: vale também para quem pede menos movimento. */
+.studio-table-notice {
+	/* biome-ignore lint/complexity/noImportantStyles: a regra global de menos movimento apagaria o aviso em 1 ms. */
+	animation: studio-table-notice 8s linear both !important;
+}
+@keyframes studio-table-notice {
+	0%,
+	100% {
+		opacity: 0;
+	}
+	3%,
+	94% {
+		opacity: 1;
+	}
+}

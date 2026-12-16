@@ -257,5 +257,28 @@ export const FORJA_ADVENTURE: StudioAdventurePack = {
 			text: "Com a nota devolvida, o draco aceita uma lanterna como casa e pode virar aliado. Se for vencido, o som volta aos poucos e Ilka lamenta a perda. A vila paga 30 PO ou forja uma arma simples para cada um.",
 		},
 	],
+	story: {
+		setbacks: [
+			{
+				label: "Bigorna da primeira nota",
+				text: "As batidas saem depressa demais. O draco abre as asas e o fogo sobe atrás dele. Ele não vai ouvir de novo enquanto houver medo na sala.",
+			},
+		],
+		truces: ["Bigorna da primeira nota"],
+		endings: [
+			{
+				id: "primeira-nota",
+				title: "A vila volta a soar",
+				text: "Na subida, vocês ouvem antes de ver: um martelo, depois outro, depois todos. Alguém bate numa panela só para ter certeza.\n\nO draco viaja dentro de uma lanterna, com os olhos semicerrados, e escuta cada passo. Ilka ri alto pela primeira vez em dois dias e pendura a lanterna acima da bigorna. “Aprendiz nova”, ela diz a Dorna. “Essa presta atenção.”",
+				when: { found: ["Bigorna da primeira nota"] },
+			},
+			{
+				id: "brasas-frias",
+				title: "O som volta aos poucos",
+				text: "O fogo baixa com o draco. No caminho de volta, o primeiro som é o dos próprios passos. Os martelos só voltam ao amanhecer, um de cada vez.\n\nIlka guarda uma escama morna no avental. “Ele só queria ouvir”, ela diz. A vila paga o combinado e agradece. Ela demora um pouco mais para falar com vocês.",
+				when: { defeated: ["Draco de brasas"] },
+			},
+		],
+	},
 	maps: () => [mina(), fornalha()],
 };

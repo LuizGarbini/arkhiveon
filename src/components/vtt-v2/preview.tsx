@@ -50,6 +50,7 @@ import {
 	DialogDescription,
 	DialogTitle,
 	DialogTrigger,
+	isDialogDismissSaveReason,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { DiscoveryEditor } from "@/components/vtt/vtt-discovery-editor";
@@ -394,6 +395,7 @@ export function MapStudio() {
 	);
 	const [showAdventures, setShowAdventures] = useState(demo);
 	const [adventureVisits, setAdventureVisits] = useState(0);
+	const playingAdventure = useRef(Boolean(demo));
 	const [pausedAdventures] = useState(() => new Map<string, PausedAdventure>());
 	const table = useRef<{ snapshot: () => StudioTableSnapshot }>(null);
 	const [pausedTable, setPausedTable] = useState<{
@@ -1447,9 +1449,18 @@ export function MapStudio() {
 					{!player && !guide && (
 						<Dialog
 							open={showAdventures}
-							onOpenChange={(open) => {
+							onOpenChange={(open, { reason }) => {
+								// No meio da partida, só o X fecha a janela.
+								if (
+									!open &&
+									playingAdventure.current &&
+									isDialogDismissSaveReason(reason)
+								)
+									return;
 								setShowAdventures(open);
-								if (!open) setAdventureVisits((visits) => visits + 1);
+								if (open) return;
+								playingAdventure.current = false;
+								setAdventureVisits((visits) => visits + 1);
 							}}
 						>
 							<DialogTrigger
@@ -1470,6 +1481,9 @@ export function MapStudio() {
 										maps={activeMaps}
 										onOpenMaps={openAdventure}
 										paused={pausedAdventures}
+										onPlayingChange={(playing) => {
+											playingAdventure.current = playing;
+										}}
 										playNow={
 											demo && !adventureVisits
 												? "farol-da-mare-morta"

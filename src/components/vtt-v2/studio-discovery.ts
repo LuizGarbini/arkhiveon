@@ -89,7 +89,7 @@ export function opensFreely(
 }
 
 export function readDiscoveryTotal(value: string): number | null {
-	if (!/^-?\d{1,3}$/.test(value.trim())) return null;
+	if (!/^-?\d{1,2}$/.test(value.trim())) return null;
 	return Number(value);
 }
 

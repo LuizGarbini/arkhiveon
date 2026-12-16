@@ -47,7 +47,7 @@ export function useStudioLesson(
 		() => saved ?? new Set(),
 	);
 	const [open, setOpen] = useState(() =>
-		Boolean(lesson && (saved?.size || !readLessonSeen(lesson.id))),
+		Boolean(lesson && !readLessonSeen(lesson.id)),
 	);
 	const [reviewing, setReviewing] = useState<number | null>(null);
 	const steps = lesson?.steps ?? [];

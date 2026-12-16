@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { type ComponentProps, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -24,6 +24,8 @@ export function StudioDiscoveryDialog({
 	onRoll,
 	onSubmitTotal,
 	onSearchSlowly,
+	setback,
+	finalFocus,
 }: {
 	discovery: StudioDiscovery;
 	result: StudioDiscoveryResult | null;
@@ -32,6 +34,9 @@ export function StudioDiscoveryDialog({
 	onRoll: () => void;
 	onSubmitTotal: (total: number) => void;
 	onSearchSlowly: () => void;
+	/** O que a falha muda na história, quando não há como tentar de novo. */
+	setback?: string;
+	finalFocus?: ComponentProps<typeof DialogContent>["finalFocus"];
 }) {
 	const found = result?.outcome === "found";
 	const consequence = result?.outcome === "missed" && discovery.trapConsequence;
@@ -40,6 +45,7 @@ export function StudioDiscoveryDialog({
 			{open && (
 				<DialogContent
 					closeButtonSize="icon-touch"
+					finalFocus={finalFocus}
 					className="grid-cols-[minmax(0,1fr)] [overflow-wrap:anywhere] max-h-[calc(100dvh-1.5rem)] max-w-[min(28rem,calc(100vw-1.5rem))] overflow-y-auto overscroll-contain"
 				>
 					<DialogHeader className="pr-8">
@@ -78,6 +84,10 @@ export function StudioDiscoveryDialog({
 									{discovery.reward.quantity}
 								</p>
 							)}
+						</article>
+					) : result && setback ? (
+						<article className="rounded-xl border border-border/70 bg-card-elevated px-5 py-4 text-sm leading-relaxed">
+							{setback}
 						</article>
 					) : result ? (
 						<div className="space-y-4 text-sm leading-relaxed">

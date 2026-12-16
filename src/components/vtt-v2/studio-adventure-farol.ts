@@ -145,7 +145,7 @@ function cais(): StudioMap {
 					difficulty: 1,
 					radius_cells: 2.2,
 					title: "O recado de Tessa",
-					body: "“Abel Moura apagou o farol há três noites e não abre a porta para ninguém. A Boa Hora chega hoje com quarenta pessoas. E tem outra luz lá embaixo, perto da água. Não é nossa.” Ela olha para a vela dobrada junto ao cais. “Alguém escondeu um papel ali quando me viu chegar.”",
+					body: "“Abel Moura apagou o farol há três noites e não abre a porta para ninguém. A Boa Hora chega hoje com quarenta pessoas. E tem outra luz acesa nas galerias, perto da água. Não é nossa.” Ela olha para a vela dobrada junto ao cais. “Alguém escondeu um papel ali quando me viu chegar.”",
 				},
 			},
 			{
@@ -163,7 +163,7 @@ function cais(): StudioMap {
 					difficulty: 1,
 					radius_cells: 2,
 					title: "O que Bento viu",
-					body: "“Uma mulher de capa clara desce pela grade do píer leste toda noite, com uma lanterna coberta. O capitão Brandt paga a bebida dela na estalagem. Eu não disse nada.”",
+					body: "“Uma mulher de capa clara desce pela grade do píer leste toda noite, com uma lanterna coberta. O capitão Brandt paga a bebida dela na estalagem. O livro de cargas dele fica no armazém, aberto na mesa. Eu não disse nada.”",
 				},
 			},
 		],
@@ -289,7 +289,7 @@ function estalagem(): StudioMap {
 					difficulty: 13,
 					radius_cells: 2.2,
 					title: "A confissão pela metade",
-					body: "“Eu só precisava que o barco atrasasse. Foi Irene quem falou em pedras. Ela está lá embaixo com a lanterna, e o faroleiro sabe.” Brandt oferece 50 PO para o grupo esperar até o amanhecer.",
+					body: "“Eu só precisava que o barco atrasasse. Foi Irene quem falou em pedras. Ela deixa a lanterna acesa nas galerias e sobe até a torre para vigiar o faroleiro.” Brandt oferece 50 PO para o grupo esperar até o amanhecer.",
 				},
 			},
 		],
@@ -354,6 +354,11 @@ function galerias(): StudioMap {
 	map.place("rocks", [31, 6.8], { size: 1.5 });
 	map.place("mooring-rope", [30.4, 24], { size: 1.2 });
 	map.place("campfire", [34, 22], { size: 1.5, name: "Fogareiro de Irene" });
+	map.effect("lantern", [[34, 22]], {
+		name: "Sinal falso",
+		intensity: 88,
+		playerToggle: true,
+	});
 	map.place("barrels", [35.2, 19.4], { size: 1.4 });
 	for (const spot of [
 		[4, 11.6],
@@ -589,7 +594,7 @@ function torre(): StudioMap {
 					difficulty: 1,
 					radius_cells: 2.2,
 					title: "A escolha de Abel",
-					body: "“Se eu acender a luz agora, a Boa Hora se salva, mas Irene foge e tenta de novo. Se vocês ficarem com o sinal dela, podemos trazer o barco e mostrar a todos quem pagou. Decidam. Ela está lá em cima, com a lente na mão.”",
+					body: "“O sinal dela ainda brilha nas galerias? Então apaguem antes. Com duas luzes iguais, o piloto vai ter de adivinhar. Irene subiu faz uma hora, com um marujo, e tirou a lente da lâmpada. Se ela quebrar a lente, usem a sobressalente do meu baú. Depois a luz é de vocês.”",
 				},
 			},
 			{
@@ -662,17 +667,63 @@ export const FAROL_ADVENTURE: StudioAdventurePack = {
 		},
 		{
 			title: "Galerias inundadas",
-			text: "Ao norte, uma passarela estreita sobre a água. Ao sul, um caminho largo com uma armadilha (Percepção CD 12, 4 de dano). As duas rotas chegam ao fogareiro, guardado pelo vigia e pela aranha. Pedras fora do lugar escondem o depósito dos contrabandistas. Quem passar em silêncio pela passarela encontra o vigia de costas.",
+			text: "Ao norte, uma passarela estreita sobre a água. Ao sul, um caminho largo com uma armadilha (Percepção CD 12, 4 de dano). As duas rotas chegam ao fogareiro, guardado pelo vigia e pela aranha. É ali que o “Sinal falso” brilha, e o grupo pode apagá-lo. Pedras fora do lugar escondem o depósito dos contrabandistas. Quem passar em silêncio pela passarela encontra o vigia de costas.",
 		},
 		{
 			title: "Farol da Maré Morta",
-			text: "Abel espera na casa. Na torre, Irene e um marujo seguram a lente. Os pilares dão cobertura. Persuasão CD 14 encerra o confronto sem luta, e a conversa fica mais fácil se o grupo mostrar o bilhete ou o recibo de Brandt (CD 10). Revele os dois tokens se houver combate. A “Luz do farol” começa apagada. Acenda quando o grupo decidir.",
+			text: "Abel espera na casa. Na torre, Irene e um marujo seguram a lente. Os pilares dão cobertura. Persuasão CD 14 encerra o confronto sem luta, e a conversa fica mais fácil se o grupo mostrar o bilhete ou o recibo de Brandt (CD 10). Se a conversa falhar, ela chama o marujo. Se a lente quebrar na briga, a sobressalente do baú serve. Revele os dois tokens se houver combate. A “Luz do farol” começa apagada. Acenda quando o grupo decidir.",
 		},
 		{
 			title: "Desfechos",
-			text: "Farol aceso primeiro: o navio se salva, e Irene ou Brandt podem fugir e voltar noutra aventura. Sinal falso apagado primeiro: a Boa Hora espera ao largo e entra em segurança quando a luz voltar, com os culpados diante do porto inteiro. Se a meia-noite chegar sem decisão, Abel acende o farol sozinho. Quitéria paga 60 PO ao grupo.",
+			text: "Farol aceso com o sinal falso ainda vivo: o piloto adivinha, o navio raspa nas pedras, todos sobrevivem e a carga se perde. Sinal falso apagado primeiro: a Boa Hora entra em segurança. Se Irene foi convencida ou vencida, os culpados respondem diante do porto inteiro. Senão, ela foge e pode voltar noutra aventura. Se a meia-noite chegar sem decisão, Abel acende o farol sozinho. Quitéria paga 60 PO ao grupo.",
 		},
 	],
+	story: {
+		secretDoors: [
+			{ mapId: GALERIAS, cell: [10, 24], foundBy: "Pedras fora do lugar" },
+		],
+		setbacks: [
+			{
+				label: "Lâmpada do farol",
+				text: "Irene recua com a lente contra o peito e assobia para o marujo. “Vocês também vieram me comprar.” A conversa acabou. Vença os dois ou acenda a luz e deixe que ela fuja.",
+			},
+		],
+		truces: ["Lâmpada do farol"],
+		endings: [
+			{
+				id: "porto-inteiro",
+				title: "O porto inteiro viu",
+				text: "Com o sinal falso apagado, só uma luz chama a Boa Hora. Ela entra devagar, de casco inteiro, e quarenta pessoas descem no píer na chuva.\n\nIrene desce a trilha com vocês e lê em voz alta a lista de pagamentos. O nome de Brandt aparece três vezes. Quando ele procura a porta da estalagem, Quitéria já passou a tranca.\n\nAbel volta a dormir. A conta do jantar, naquela noite, ninguém deixa vocês pagarem.",
+				when: {
+					lit: ["Luz do farol"],
+					unlit: ["Sinal falso"],
+					found: ["Lâmpada do farol"],
+				},
+			},
+			{
+				id: "luz-tomada",
+				title: "A luz tomada de volta",
+				text: "A luz gira sobre o mar e nenhuma outra responde. A Boa Hora encontra o canal e encosta em segurança.\n\nIrene é levada ao cais de mãos atadas. Não diz quem pagou, mas traz no bolso a lista de pagamentos, e o porto sabe ler. Brandt é encontrado no armazém, raspando a mesma linha do livro.\n\nAbel põe a lente no lugar e pergunta, baixinho, se precisava ser assim.",
+				when: {
+					lit: ["Luz do farol"],
+					unlit: ["Sinal falso"],
+					defeated: ["Irene, a sinaleira"],
+				},
+			},
+			{
+				id: "barco-seguro",
+				title: "Um barco a salvo, um bote a menos",
+				text: "A Boa Hora vê uma única luz e entra em segurança. Quitéria abraça o filho antes que ele largue o leme.\n\nNo meio da festa, alguém nota que falta um bote no píer leste. Irene se foi no escuro, e Brandt jura que nunca ouviu esse nome. Vocês salvaram quarenta pessoas. A história dos dois ainda não terminou.",
+				when: { lit: ["Luz do farol"], unlit: ["Sinal falso"] },
+			},
+			{
+				id: "duas-luzes",
+				title: "Duas luzes iguais",
+				text: "O farol acende, mas nas galerias a outra luz continua a piscar no mesmo ritmo. O piloto tem de adivinhar, e quase acerta.\n\nA Boa Hora raspa nas pedras. O porto inteiro entra na água até a cintura, e todos chegam à praia, tremendo e vivos. Os remédios e o sal ficam com o mar, e o seguro de Brandt será pago.\n\nAbel conta as pessoas duas vezes. “Da próxima”, ele diz, “apaguem a outra primeiro.”",
+				when: { lit: ["Luz do farol"] },
+			},
+		],
+	},
 	maps: () => [cais(), estalagem(), galerias(), torre()],
 	lesson: [
 		{

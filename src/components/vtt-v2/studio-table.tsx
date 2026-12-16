@@ -41,6 +41,13 @@ import {
 	isOpenable,
 	type WallPoint,
 } from "@/lib/vtt/walls";
+import {
+	type AdventureStory,
+	adventureFacts,
+	fallenEnemies,
+	reachedEnding,
+	revealDoors,
+} from "./studio-adventure-story";
 import type {
 	StudioAttackAim,
 	StudioAttackFeedback,
@@ -81,6 +88,7 @@ import {
 	StudioEncounterPanel,
 	type StudioTarget,
 } from "./studio-encounter-panel";
+import { StudioEndingDialog } from "./studio-ending-dialog";
 import {
 	StudioLessonCard,
 	type StudioLessonStep,
@@ -170,6 +178,9 @@ export type StudioTableSnapshot = {
 	groupView: boolean;
 	heroHp: number;
 	lessonDone?: ReadonlySet<string>;
+	/** Inimigos vencidos em combates já encerrados. */
+	fallen?: ReadonlySet<string>;
+	endingId?: string;
 };
 
 const NO_FOG_PATHS: readonly never[] = [];
@@ -197,7 +208,12 @@ export default function StudioTable({
 	showSamples = true,
 	onSendScene,
 	lesson: lessonPlan,
+	story,
+	onLeave,
 }: {
+	/** Finais e segredos da aventura em jogo. */
+	story?: AdventureStory;
+	onLeave?: () => void;
 	lesson?: { id: string; steps: readonly StudioLessonStep[] };
 	resume?: StudioTableSnapshot | null;
 	ref?: Ref<{ snapshot: () => StudioTableSnapshot }>;
@@ -261,6 +277,12 @@ export default function StudioTable({
 		ReadonlyMap<string, StudioDiscoveryResult>
 	>(() => resume?.progress.discoveryResults ?? new Map());
 	const recordedDiscoveryRoll = useRef(0);
+	const table = useRef<HTMLDivElement>(null);
+	const [fallen, setFallen] = useState<ReadonlySet<string>>(
+		() => resume?.fallen ?? new Set(),
+	);
+	const [endingId, setEndingId] = useState(resume?.endingId);
+	const [endingOpen, setEndingOpen] = useState(false);
 	const imported = scene.planImage !== undefined;
 	const [sendingScene, setSendingScene] = useState(false);
 	const [encounter, setEncounter] = useState<StudioEncounter | null>(
@@ -381,6 +403,8 @@ export default function StudioTable({
 			groupView,
 			heroHp,
 			lessonDone: lesson.done,
+			fallen,
+			endingId,
 		}),
 	}));
 	const range = useMemo(
@@ -535,6 +559,35 @@ export default function StudioTable({
 			};
 	}
 	const boardFocus = cameraFocus();
+	const ending = story?.endings?.find(({ id }) => id === endingId);
+	if (
+		story?.endings &&
+		!endingId &&
+		!animation &&
+		!activeDiscoveryId &&
+		encounter?.outcome !== "active"
+	) {
+		const here = visitKey(scene);
+		const reached = reachedEnding(
+			story,
+			adventureFacts(
+				[
+					...[...visitedScenes.current]
+						.filter(([key]) => key !== here)
+						.map(([key, visited]) => ({
+							scene: visited,
+							...visitedProgress.current.get(key),
+						})),
+					{ scene, encounter, discoveryResults },
+				],
+				fallen,
+			),
+		);
+		if (reached) {
+			setEndingId(reached.id);
+			setEndingOpen(true);
+		}
+	}
 	const defeated = visibleEncounter
 		? visibleEncounter.actors.filter(({ hp }) => hp === 0).map(({ id }) => id)
 		: heroHp === 0
@@ -564,7 +617,15 @@ export default function StudioTable({
 	const spotOf = (entry: (typeof discoveries)[number]) =>
 		(entry.spoken && scene.tokens.find(({ id }) => id === entry.id)?.point) ||
 		discoveryPoint(entry, scene.cell);
+	const atPeace = discoveries.some(
+		({ id, label }) =>
+			story?.truces?.includes(label) &&
+			discoveryResults.get(id)?.outcome === "found",
+	);
+	const setbackOf = (label: string) =>
+		story?.setbacks?.find((entry) => entry.label === label)?.text;
 	const discovery = discoveries.find(({ id }) => id === activeDiscoveryId);
+	const setback = discovery && setbackOf(discovery.label);
 	const discoveryResult = discovery
 		? (discoveryResults.get(discovery.id) ?? null)
 		: null;
@@ -578,7 +639,10 @@ export default function StudioTable({
 		? discoveries.flatMap((entry) => {
 				const result = discoveryResults.get(entry.id);
 				// Quem não achou ainda pode voltar e procurar com calma.
-				if (result?.outcome === "found" || (result && entry.trapConsequence))
+				if (
+					result?.outcome === "found" ||
+					(result && (entry.trapConsequence || setbackOf(entry.label)))
+				)
 					return [];
 				const point = spotOf(entry);
 				return canInspectDiscovery(
@@ -778,6 +842,8 @@ export default function StudioTable({
 			...current,
 			tokens: current.tokens.filter(({ id }) => !gone.has(id)),
 		}));
+		const beaten = fallenEnemies(scene, encounter);
+		if (beaten.length) setFallen((current) => new Set([...current, ...beaten]));
 		const hero = encounter?.actors.find(({ id }) => id === "scout");
 		if (hero) setHeroHp(Math.max(1, hero.hp));
 		setEncounter(null);
@@ -1248,6 +1314,8 @@ export default function StudioTable({
 		const entry = discoveries.find((candidate) => candidate.id === id);
 		setDiscoveryResults((current) => new Map(current).set(id, next));
 		if (entry) lesson.complete(`discovery:${entry.label}`);
+		if (entry && next.outcome === "found")
+			setScene((current) => revealDoors(current, story, entry.label));
 		const trap = next.outcome === "missed" && entry?.trapConsequence;
 		setActiveDiscoveryId(id);
 		setNotice("");
@@ -1271,7 +1339,7 @@ export default function StudioTable({
 	}
 
 	function searchSlowly() {
-		if (discovery && discoveryResult?.outcome === "missed")
+		if (discovery && discoveryResult?.outcome === "missed" && !setback)
 			revealDiscovery(discovery.id, {
 				...discoveryResult,
 				outcome: "found",
@@ -1521,6 +1589,28 @@ export default function StudioTable({
 				)
 			: openings;
 	const passages = mode === "play" && loadPassage && scene.passages;
+	// Uma luz que o grupo alcança aparece no mapa, se nada mais pede atenção ali.
+	const nearbySwitches = canInspect
+		? (scene.lightSwitches ?? []).flatMap(({ id, label }) => {
+				const light = scene.lights?.find((entry) => entry.id === id);
+				const within = (point: WallPoint, cells: number) =>
+					light &&
+					Math.hypot(point.x - light.x, point.y - light.y) <=
+						scene.cell * cells;
+				return light &&
+					within(token.point, LIGHT_REACH) &&
+					!nearbyDiscoveries.some(({ point }) => within(point, 1))
+					? [
+							{
+								id,
+								point: { x: light.x, y: light.y },
+								label: `${light.level === "dark" ? "Acender" : "Apagar"} ${label}`,
+								onInspect: () => flipLight(id),
+							},
+						]
+					: [];
+			})
+		: [];
 	const markers: StudioDiscoveryMarker[] = [
 		...nearbyDiscoveries.map(
 			({ entry, point }): StudioDiscoveryMarker => ({
@@ -1549,6 +1639,7 @@ export default function StudioTable({
 						onInspect: () => void crossPassage(passage),
 					}))
 			: []),
+		...nearbySwitches,
 	];
 	// O guia aponta o próprio lugar no mapa, e tocar nele já faz o passo.
 	const goal =
@@ -1608,8 +1699,17 @@ export default function StudioTable({
 					Abrindo o destino…
 				</output>
 			)}
+			{/* biome-ignore lint/a11y/noStaticElementInteractions: Só ouve o Esc dos controles de dentro. */}
 			<div
 				inert={crossing}
+				ref={table}
+				tabIndex={-1}
+				// Esc larga a mira sem fechar a partida.
+				onKeyDown={(event) => {
+					if (event.key !== "Escape" || !action) return;
+					event.stopPropagation();
+					chooseAction(null);
+				}}
 				data-encounter={Boolean(visibleEncounter && mode === "play")}
 				data-fighting={fighting || undefined}
 				className="studio-table-session relative grid min-h-0 items-start gap-4 overflow-y-auto overscroll-contain px-0.5 pb-0.5 lg:grid-cols-[minmax(0,1fr)_17.5rem]"
@@ -1942,6 +2042,17 @@ export default function StudioTable({
 								Rodada {visibleEncounter.round}
 							</p>
 						)}
+						{notice && (
+							// Fica sobre o mapa: abaixo dele, o aviso passa da dobra. Nas telas
+							// empilhadas, quem toca na lista não vê o mapa: fica preso à janela.
+							<output
+								key={notice}
+								onAnimationEnd={() => setNotice("")}
+								className="studio-table-notice pointer-events-none absolute max-lg:fixed max-lg:top-auto max-lg:bottom-6 inset-x-3 top-3 z-20 mx-auto w-fit max-w-md rounded-xl border border-border/70 bg-card-elevated/95 px-4 py-2 text-center text-sm shadow-lg backdrop-blur-md"
+							>
+								{notice}
+							</output>
+						)}
 						{view === "plan" ? (
 							<StudioTableBoard
 								scene={seenScene}
@@ -2026,9 +2137,7 @@ export default function StudioTable({
 					</div>
 
 					<div className="min-h-6 px-0.5 text-sm text-muted-foreground">
-						{notice ? (
-							<output>{notice}</output>
-						) : range ? (
+						{range ? (
 							<p>Toque dentro do contorno para mover a miniatura.</p>
 						) : view === "three" ? (
 							<p>
@@ -2101,7 +2210,7 @@ export default function StudioTable({
 								}
 								doorCost={(id) => doorAccess(id)?.cost}
 							/>
-						) : (
+						) : atPeace ? null : (
 							<Button
 								type="button"
 								size="touch"
@@ -2133,6 +2242,18 @@ export default function StudioTable({
 								Descansar
 							</Button>
 						</section>
+					)}
+					{ending && mode === "play" && (
+						<Button
+							type="button"
+							size="touch"
+							variant="secondary"
+							className="h-auto min-h-[44px] w-full justify-start py-1 text-left whitespace-normal"
+							onClick={() => setEndingOpen(true)}
+						>
+							<ScrollText aria-hidden="true" />
+							Desfecho: {ending.title}
+						</Button>
 					)}
 					{passages && passages.length > 0 && (
 						<section aria-label="Passagens" className="space-y-2">
@@ -2320,8 +2441,9 @@ export default function StudioTable({
 									</p>
 								)}
 							{discoveries.some(
-								({ id, trapConsequence }) =>
+								({ id, label, trapConsequence }) =>
 									!trapConsequence &&
+									!setbackOf(label) &&
 									discoveryResults.get(id)?.outcome === "missed",
 							) && (
 								<p className="text-sm text-muted-foreground">
@@ -2397,6 +2519,17 @@ export default function StudioTable({
 					onRoll={rollDiscovery}
 					onSubmitTotal={submitDiscovery}
 					onSearchSlowly={searchSlowly}
+					setback={setback}
+					finalFocus={table}
+				/>
+			)}
+			{ending && (
+				<StudioEndingDialog
+					ending={ending}
+					open={endingOpen}
+					onClose={() => setEndingOpen(false)}
+					onLeave={onLeave}
+					finalFocus={table}
 				/>
 			)}
 			{animation && (

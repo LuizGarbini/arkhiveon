@@ -4,6 +4,7 @@ import { TOKEN_FIGURES } from "@/lib/vtt/token-figure";
 import { LIGHT_LEVELS } from "@/lib/vtt/vision";
 import { MAP_CATALOG } from "./map-catalog";
 import { EFFECTS } from "./scene-preview";
+import { type AdventureStory, adventureStory } from "./studio-adventure-story";
 import { ASSETS } from "./studio-assets";
 import { FINISH_STYLES } from "./studio-finish";
 import { floorMotifs } from "./studio-floor-inlays";
@@ -30,6 +31,7 @@ type AdventureDetails = {
 	authors: readonly string[];
 	license: string;
 	guide: readonly { title: string; text: string }[];
+	story?: AdventureStory;
 };
 
 /** Uma aventura pronta. Os mapas só são desenhados quando alguém os abre. */
@@ -302,6 +304,7 @@ const adventureFile = z
 		authors: z.array(text(120)).min(1).max(20),
 		license: text(300),
 		guide: z.array(z.object({ title: text(120), text: text(5000) })).max(60),
+		story: adventureStory.optional(),
 		maps: z
 			.array(map)
 			.min(1, "A aventura não tem nenhuma cena.")

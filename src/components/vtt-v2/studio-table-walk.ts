@@ -1,21 +1,20 @@
 import { findSquareWalk } from "@/lib/vtt/square-walk";
-import { studioFurnitureObstacles } from "@/lib/vtt/studio-furniture-obstacles";
+import {
+	studioFurnitureBlocksStep,
+	studioFurnitureObstacles,
+} from "@/lib/vtt/studio-furniture-obstacles";
 import { movementBlockingWalls, type WallPoint } from "@/lib/vtt/walls";
 import { type StudioTableScene, tableMoveIssue } from "./studio-table-model";
 
 // Um mapa inteiro de aventura cabe nesta busca.
 const MAX_VISITED = 1600;
-const MAX_ATTEMPTS = 6;
-
-type WalkScene = Pick<
-	StudioTableScene,
-	"cell" | "top" | "bottom" | "width" | "walls" | "furniture"
->;
+const MAX_ATTEMPTS = 24;
 
 const distance = (a: WallPoint, b: WallPoint) =>
 	Math.hypot(a.x - b.x, a.y - b.y);
 
-function finder({ cell, top, bottom, width, walls, furniture }: WalkScene) {
+function finder(scene: StudioTableScene) {
+	const { cell, top, bottom, width, walls, furniture } = scene;
 	const local = ({ x, y }: WallPoint) => ({ x, y: y - top });
 	const board = {
 		cell,
@@ -33,10 +32,41 @@ function finder({ cell, top, bottom, width, walls, furniture }: WalkScene) {
 		canSee: () => true,
 		maxVisited: MAX_VISITED,
 	};
-	return (from: WallPoint, to: WallPoint) =>
+	const find = (from: WallPoint, to: WallPoint) =>
 		findSquareWalk({ ...board, from: local(from), to: local(to) })?.map(
 			({ x, y }) => ({ x, y: y + top }),
 		);
+	const radius = cell * 0.36;
+	return {
+		/** Nenhum móvel ocupa a linha reta entre os dois pontos. */
+		clear: (from: WallPoint, to: WallPoint) =>
+			!studioFurnitureBlocksStep(
+				board.obstacles,
+				local(from),
+				local(to),
+				radius,
+			),
+		path(from: WallPoint, to: WallPoint) {
+			const direct = find(from, to);
+			if (direct) return direct;
+			// Quem parou encostado num móvel sai primeiro para uma casa livre.
+			const col = Math.floor(from.x / cell);
+			const row = Math.floor((from.y - top) / cell);
+			const exits = [-1, 0, 1]
+				.flatMap((dx) =>
+					[-1, 0, 1].map((dy) => ({
+						x: (col + dx + 0.5) * cell,
+						y: top + (row + dy + 0.5) * cell,
+					})),
+				)
+				.filter((exit) => !tableMoveIssue(scene, from, exit))
+				.sort((a, b) => distance(from, a) - distance(from, b));
+			for (const exit of exits) {
+				const path = find(exit, to);
+				if (path) return [from, ...path];
+			}
+		},
+	};
 }
 
 /** Caminho fora de combate até uma casa, dando a volta no que estiver no meio. */
@@ -45,13 +75,15 @@ export function walkToPoint(
 	from: WallPoint,
 	to: WallPoint,
 ) {
-	if (!tableMoveIssue(scene, from, to)) return [from, to];
+	const walk = finder(scene);
+	if (!tableMoveIssue(scene, from, to) && walk.clear(from, to))
+		return [from, to];
 	const { cell, top } = scene;
 	const center = {
 		x: (Math.floor(to.x / cell) + 0.5) * cell,
 		y: top + (Math.floor((to.y - top) / cell) + 0.5) * cell,
 	};
-	return finder(scene)(from, center) ?? null;
+	return walk.path(from, center) ?? null;
 }
 
 /** Caminho até a casa livre mais próxima de onde `arrives` já vale. */
@@ -81,9 +113,9 @@ export function walkNear(
 				spots.push(spot);
 		}
 	spots.sort((a, b) => distance(from, a) - distance(from, b));
-	const find = finder(scene);
+	const walk = finder(scene);
 	for (const spot of spots.slice(0, MAX_ATTEMPTS)) {
-		const path = find(from, spot);
+		const path = walk.path(from, spot);
 		if (path) return path;
 	}
 	return null;
