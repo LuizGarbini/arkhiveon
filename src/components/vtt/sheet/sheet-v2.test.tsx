@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import {
+	act,
 	cleanup,
 	fireEvent,
 	render,
 	screen,
+	waitFor,
 	within,
 } from "@testing-library/react";
 import { useState } from "react";
@@ -68,6 +70,9 @@ import { computeEffectiveStats } from "@/core/rules";
 import { useRPGStore } from "@/lib/store";
 import type { Character, Item, Spell } from "@/lib/store/types";
 import { SYSTEM_CONFIG } from "@/lib/systems";
+import { useSpellFxStore } from "@/lib/vtt/spell-fx/store";
+import type { VTTToken } from "@/lib/vtt/types";
+import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { AttacksTab } from "./sheet-attacks";
 import { SheetCompactBar, SheetHero } from "./sheet-hero";
 import { DeathSaves, SheetResources } from "./sheet-resources";
@@ -122,6 +127,8 @@ const api = (over: Partial<SheetResourceApi> = {}) => ({
 	canEdit: true,
 	isStaff: false,
 	save: vi.fn(),
+	changeSlots: vi.fn(async () => true),
+	cast: vi.fn(async () => ({ ok: true as const, replayed: false })),
 	saveVision: vi.fn(),
 	...over,
 });
@@ -157,11 +164,8 @@ describe("SheetResources · espaços de magia", () => {
 			name: "Espaço de magia nível 1",
 		});
 		fireEvent.click(within(group).getAllByRole("button")[0] as HTMLElement);
-		expect(r.save).toHaveBeenCalledWith({
-			spellSlotsState: {
-				slots: { "1": { total: 4, used: 2 }, "2": { total: 2, used: 2 } },
-			},
-		});
+		expect(r.changeSlots).toHaveBeenCalledWith({ action: "spend", slot: "1" });
+		expect(r.save).not.toHaveBeenCalled();
 	});
 
 	it("tocar numa bolinha vazia devolve um espaço", () => {
@@ -176,11 +180,11 @@ describe("SheetResources · espaços de magia", () => {
 			name: "Espaço de magia nível 2",
 		});
 		fireEvent.click(within(group).getAllByRole("button")[0] as HTMLElement);
-		expect(r.save).toHaveBeenCalledWith({
-			spellSlotsState: {
-				slots: { "1": { total: 4, used: 1 }, "2": { total: 2, used: 1 } },
-			},
+		expect(r.changeSlots).toHaveBeenCalledWith({
+			action: "restore",
+			slot: "2",
 		});
+		expect(r.save).not.toHaveBeenCalled();
 	});
 
 	it("lê o texto antigo quando não há contador (Nv1: 4 / Nv2: 3)", () => {
@@ -209,9 +213,11 @@ describe("SheetResources · espaços de magia", () => {
 			name: "Espaço de Pacto nível 5",
 		});
 		fireEvent.click(within(group).getAllByRole("button")[0] as HTMLElement);
-		expect(r.save).toHaveBeenCalledWith({
-			spellSlotsState: { slots: {}, pact: { level: 5, total: 2, used: 1 } },
+		expect(r.changeSlots).toHaveBeenCalledWith({
+			action: "spend",
+			slot: "pact",
 		});
+		expect(r.save).not.toHaveBeenCalled();
 	});
 
 	it("sem permissão: as bolinhas não respondem e não há descanso", () => {
@@ -272,26 +278,19 @@ describe("SheetResources · descansos e dados de vida", () => {
 		const r = api();
 		render(<SheetResources character={gasto} resources={r} />);
 		fireEvent.click(screen.getByRole("button", { name: "Descanso curto" }));
-		expect(r.save).toHaveBeenCalledWith({
-			spellSlotsState: {
-				slots: { "1": { total: 4, used: 3 } },
-				pact: { level: 5, total: 2, used: 0 },
-			},
-		});
+		expect(r.changeSlots).toHaveBeenCalledWith({ action: "short_rest" });
+		expect(r.save).not.toHaveBeenCalled();
 	});
 
 	it("descanso longo devolve tudo, metade dos dados de vida e zera as salvaguardas", () => {
 		const r = api();
 		render(<SheetResources character={gasto} resources={r} />);
 		fireEvent.click(screen.getByRole("button", { name: "Descanso longo" }));
-		expect(r.save).toHaveBeenCalledWith({
-			spellSlotsState: {
-				slots: { "1": { total: 4, used: 0 } },
-				pact: { level: 5, total: 2, used: 0 },
-			},
-			hitDiceUsed: 1, // 6 gastos − 5 (metade de 10)
-			deathSaves: { successes: 0, failures: 0 },
+		expect(r.changeSlots).toHaveBeenCalledWith({
+			action: "long_rest",
+			hitDiceRecovered: 5,
 		});
+		expect(r.save).not.toHaveBeenCalled();
 	});
 
 	it("mostra quantos dados de vida restam e gasta/recupera um", () => {
@@ -763,54 +762,166 @@ describe("AttacksTab · magias", () => {
 		expect(screen.getByText("Ação · 36 m · evocação")).toBeTruthy();
 	});
 
-	it("Lançar gasta o espaço do nível da magia", () => {
-		const { r } = render1(caster());
-		fireEvent.click(
-			screen.getByRole("button", {
-				name: "Lançar Mísseis Mágicos (gasta um espaço)",
-			}),
-		);
-		expect(r.save).toHaveBeenCalledWith({
-			spellSlotsState: {
-				slots: { "1": { total: 4, used: 2 }, "2": { total: 2, used: 2 } },
-			},
-		});
-	});
+	const openCast = (name: string) =>
+		fireEvent.click(screen.getByRole("button", { name: `Lançar ${name}` }));
+	const panel = (name: string) =>
+		within(screen.getByRole("region", { name: `Lançar ${name}` }));
+	const send = (name: string) =>
+		fireEvent.click(panel(name).getByRole("button", { name: "Lançar agora" }));
 
-	it("sem espaço do nível mas com um maior, Lançar sobe para ele", () => {
-		const c = caster({
-			spellSlotsState: {
-				slots: { "1": { total: 1, used: 1 }, "2": { total: 2, used: 0 } },
-			},
-		});
-		const { r } = render1(c);
-		fireEvent.click(
-			screen.getByRole("button", {
-				name: "Lançar Mísseis Mágicos (gasta um espaço)",
-			}),
-		);
-		expect(r.save).toHaveBeenCalledWith({
-			spellSlotsState: {
-				slots: { "1": { total: 1, used: 1 }, "2": { total: 2, used: 1 } },
-			},
-		});
-	});
-
-	it("sem nenhum espaço que sirva, Lançar fica desabilitado", () => {
+	it("abrir e cancelar não gasta nada", () => {
 		const { r } = render1(caster());
-		const btn = screen.getByRole("button", {
-			name: "Lançar Bola de Fogo (gasta um espaço)",
-		}) as HTMLButtonElement;
-		expect(btn.disabled).toBe(true);
-		fireEvent.click(btn);
+		openCast("Mísseis Mágicos");
+		expect(
+			panel("Mísseis Mágicos").getByText(
+				"Gasta 1 espaço (nível 1). Depois sobram 2 de 4.",
+			),
+		).toBeTruthy();
+		fireEvent.click(
+			panel("Mísseis Mágicos").getByRole("button", { name: "Cancelar" }),
+		);
+		expect(screen.queryByRole("region", { name: /Lançar/ })).toBeNull();
+		expect(r.cast).not.toHaveBeenCalled();
+		expect(r.changeSlots).not.toHaveBeenCalled();
 		expect(r.save).not.toHaveBeenCalled();
 	});
 
-	it("truque não tem botão de lançar (não gasta espaço)", () => {
-		render1(caster());
+	it("deixa escolher um círculo maior e confirma uma vez só", async () => {
+		const { r } = render1(
+			caster({
+				spellSlotsState: {
+					slots: { "1": { total: 4, used: 1 }, "2": { total: 2, used: 0 } },
+					pact: { level: 3, total: 2, used: 2 },
+				},
+			}),
+		);
+		openCast("Mísseis Mágicos");
+		// O Pacto está gasto: não aparece como opção.
+		expect(panel("Mísseis Mágicos").queryByText(/Pacto/)).toBeNull();
+		fireEvent.click(
+			panel("Mísseis Mágicos").getByRole("button", { name: /Nível 2/ }),
+		);
+		const confirm = panel("Mísseis Mágicos").getByRole("button", {
+			name: "Lançar agora",
+		});
+		fireEvent.click(confirm);
+		fireEvent.click(confirm);
+		await waitFor(() =>
+			expect(screen.queryByRole("region", { name: /Lançar/ })).toBeNull(),
+		);
+		expect(r.cast).toHaveBeenCalledTimes(1);
+		expect(r.cast).toHaveBeenCalledWith(
+			expect.objectContaining({ name: "Mísseis Mágicos" }),
+			expect.objectContaining({ slot: "2", slotLevel: 2 }),
+		);
+	});
+
+	it("resposta perdida: repete com o mesmo id, mesmo depois de fechar", async () => {
+		const cast = vi
+			.fn()
+			.mockResolvedValueOnce({ ok: false, message: "Caiu.", uncertain: true })
+			.mockResolvedValueOnce({ ok: true, replayed: true });
+		render1(caster(), api({ cast }));
+		openCast("Mísseis Mágicos");
+		send("Mísseis Mágicos");
+		expect((await screen.findByRole("alert")).textContent).toBe("Caiu.");
 		expect(
-			screen.queryByRole("button", { name: /Lançar Rajada Mística/ }),
+			(
+				panel("Mísseis Mágicos")
+					.getByRole("button", { name: /Nível 1/ })
+					.closest("fieldset") as HTMLFieldSetElement
+			).disabled,
+		).toBe(true);
+		fireEvent.click(
+			panel("Mísseis Mágicos").getByRole("button", { name: "Fechar" }),
+		);
+		openCast("Mísseis Mágicos");
+		fireEvent.click(
+			panel("Mísseis Mágicos").getByRole("button", { name: "Tentar de novo" }),
+		);
+		await waitFor(() => expect(cast).toHaveBeenCalledTimes(2));
+		expect(cast.mock.calls[1]?.[1]).toEqual(cast.mock.calls[0]?.[1]);
+		await waitFor(() =>
+			expect(screen.queryByRole("region", { name: /Lançar/ })).toBeNull(),
+		);
+	});
+
+	it("recusa do servidor: mostra o motivo e a nova tentativa é outro pedido", async () => {
+		const cast = vi.fn().mockResolvedValue({
+			ok: false,
+			message: "Esse espaço de magia já foi gasto.",
+			uncertain: false,
+		});
+		render1(caster(), api({ cast }));
+		openCast("Mísseis Mágicos");
+		send("Mísseis Mágicos");
+		expect((await screen.findByRole("alert")).textContent).toBe(
+			"Esse espaço de magia já foi gasto.",
+		);
+		fireEvent.click(
+			panel("Mísseis Mágicos").getByRole("button", { name: "Tentar de novo" }),
+		);
+		await waitFor(() => expect(cast).toHaveBeenCalledTimes(2));
+		expect(cast.mock.calls[1]?.[1].eventId).not.toBe(
+			cast.mock.calls[0]?.[1].eventId,
+		);
+	});
+
+	it("sem espaço que sirva, lançar de graça precisa ser escolhido", async () => {
+		const { r } = render1(caster());
+		openCast("Bola de Fogo");
+		const confirm = panel("Bola de Fogo").getByRole("button", {
+			name: "Lançar agora",
+		}) as HTMLButtonElement;
+		expect(confirm.disabled).toBe(true);
+		fireEvent.click(
+			panel("Bola de Fogo").getByRole("button", { name: /Sem gastar espaço/ }),
+		);
+		fireEvent.click(confirm);
+		await waitFor(() =>
+			expect(r.cast).toHaveBeenCalledWith(
+				expect.anything(),
+				expect.objectContaining({ slot: null }),
+			),
+		);
+	});
+
+	it("truque não oferece espaço nem cobra", async () => {
+		const { r } = render1(caster());
+		openCast("Rajada Mística");
+		expect(
+			panel("Rajada Mística").getByText("Truque: não gasta espaço."),
+		).toBeTruthy();
+		expect(
+			panel("Rajada Mística").queryByRole("group", { name: "Espaço de magia" }),
 		).toBeNull();
+		send("Rajada Mística");
+		await waitFor(() =>
+			expect(r.cast).toHaveBeenCalledWith(
+				expect.anything(),
+				expect.objectContaining({ slot: null }),
+			),
+		);
+	});
+
+	it("o jogador só pode apontar quem está à vista", () => {
+		const token = (id: string, name: string) =>
+			({ id, name, sceneId: "cena", layer: "token" }) as VTTToken;
+		useVTTStore.setState({
+			activeSceneId: "cena",
+			tokens: [token("eu", "Maga"), token("a", "Ogro"), token("b", "Espião")],
+		});
+		const view = render1(
+			caster(),
+			api({ isStaff: false, casterTokenId: "eu" }),
+		);
+		openCast("Mísseis Mágicos");
+		expect(screen.queryByRole("button", { name: "Ogro" })).toBeNull();
+		act(() => useSpellFxStore.setState({ sight: "eu,a" }));
+		expect(screen.getByRole("button", { name: "Ogro" })).toBeTruthy();
+		expect(screen.queryByText("Espião")).toBeNull();
+		expect(view.r.cast).not.toHaveBeenCalled();
+		useVTTStore.setState({ activeSceneId: null, tokens: [] });
 	});
 
 	it("quem não pode editar vê as magias mas não lança", () => {

@@ -1106,6 +1106,10 @@
     transform: none !important;
     filter: none !important;
   }
+  /* Sem a animação, a opacidade inicial deixaria a linha invisível. */
+  .t-stagger-item {
+    opacity: 1;
+  }
 }
 
 /*

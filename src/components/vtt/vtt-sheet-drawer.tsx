@@ -818,6 +818,7 @@ function SheetContent({
 		character,
 		token?.hasIndependentSheet ? token.id : undefined,
 		saveIndependent,
+		token?.id,
 	);
 	const effective = useMemo(
 		() => (character ? computeEffectiveStats(character, campaignItems) : null),

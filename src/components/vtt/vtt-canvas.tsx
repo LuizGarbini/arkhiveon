@@ -133,6 +133,7 @@ import {
 	isEditableElement,
 	isVttShortcutBlocked,
 } from "@/lib/vtt/shortcut-guard";
+import { useSpellFxStore } from "@/lib/vtt/spell-fx/store";
 import { spellTerrain } from "@/lib/vtt/spell-terrain";
 import {
 	clearStatusIconTextures,
@@ -284,7 +285,9 @@ import {
 	type WallPoint,
 } from "@/lib/vtt/walls";
 import { mountPlanVitalFeedback } from "./plan-vital-feedback";
+import { usePlanSpellFx } from "./use-plan-spell-fx";
 import { ownsPlayableToken } from "./use-player-turn";
+import { useFrozenCast, useSpellSight } from "./use-spell-sight";
 import {
 	type PasteTokens,
 	useVTTTokenClipboard,
@@ -631,6 +634,7 @@ function PlanCanvas({
 	const templatesLayerRef = useRef<Graphics | null>(null);
 	const areaTargetsLayerRef = useRef<Graphics | null>(null);
 	const areaImpactLayerRef = useRef<Graphics | null>(null);
+	const spellLayerRef = useRef<Container | null>(null);
 	const attackLabelRef = useRef<HTMLDivElement>(null);
 	const vitalLayerRef = useRef<HTMLDivElement>(null);
 	const vitality = useRef<ReturnType<typeof mountPlanVitalFeedback> | null>(
@@ -1025,6 +1029,12 @@ function PlanCanvas({
 			areaImpact.eventMode = "none";
 			areaImpactLayerRef.current = areaImpact;
 			world.addChild(areaImpact);
+
+			// Magias: acima dos tokens e abaixo da névoa, que esconde o resto.
+			const spellLayer = new Container();
+			spellLayer.eventMode = "none";
+			spellLayerRef.current = spellLayer;
+			world.addChild(spellLayer);
 
 			const gmTokensLayer = new Container();
 			gmTokensLayerRef.current = gmTokensLayer;
@@ -2541,10 +2551,16 @@ function PlanCanvas({
 	);
 	const rosterOpen = useVTTStore((s) => s.showRosterDrawer);
 	const combatPanelOpen = useCombatStore((state) => state.panelOpen);
+	const pickingSpellTargets = useSpellFxStore((state) => state.picking);
+	const cast = useSpellFxStore((state) =>
+		state.cast?.sceneId === sceneId ? state.cast : null,
+	);
 	const combatFogPaths =
 		!isGM &&
 		sceneFogEnabled &&
 		(combatPanelOpen ||
+			pickingSpellTargets ||
+			cast ||
 			rosterOpen ||
 			attackFeedback ||
 			followTokenId ||
@@ -4798,6 +4814,18 @@ function PlanCanvas({
 			((!sceneFogEnabled ||
 				(combatFogReady && (!scene.fogExploration || visionReady))) &&
 				canSeeAttackToken(token)));
+	useSpellSight(tokens, canSeeOnBoard);
+	usePlanSpellFx({
+		ready: rendererReady,
+		appRef,
+		layerRef: spellLayerRef,
+		tokensRef: tokenDisplayObjectsRef,
+		cell: sceneGridSize,
+		cast: useFrozenCast(cast, (id) => {
+			const token = tokens.find((item) => item.id === id);
+			return Boolean(token && canSeeOnBoard(token));
+		}),
+	});
 	return (
 		<div className="absolute inset-0 h-full w-full">
 			<div

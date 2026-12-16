@@ -101,6 +101,8 @@ const resourcesApi = () => ({
 	canEdit: true,
 	isStaff: false,
 	save: vi.fn(),
+	changeSlots: vi.fn(async () => true),
+	cast: vi.fn(async () => ({ ok: true as const, replayed: false })),
 	saveVision: vi.fn(),
 });
 

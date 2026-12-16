@@ -3,14 +3,10 @@ import {
 	hasSpellSlots,
 	hitDiceTotal,
 	longRestHitDiceUsed,
-	longRestSlots,
-	restoreSlot,
-	shortRestSlots,
 	slotsRemaining,
 	spellSlotsOf,
-	spendSlot,
 } from "@/core/rules";
-import type { Character, SpellSlotsState } from "@/lib/store/types";
+import type { Character } from "@/lib/store/types";
 import {
 	bonusDiceDetail,
 	bonusDiceTotal,
@@ -174,16 +170,11 @@ export function SheetResources({
 	const diceCount = bonusDiceTotal(table);
 	const diceHint = bonusDiceDetail(table);
 
-	const saveSlots = (next: SpellSlotsState | null) => {
-		if (next) resources.save({ spellSlotsState: next });
-	};
-	const shortRest = () =>
-		resources.save({ spellSlotsState: shortRestSlots(slots) });
+	const shortRest = () => resources.changeSlots({ action: "short_rest" });
 	const longRest = () =>
-		resources.save({
-			spellSlotsState: longRestSlots(slots),
-			hitDiceUsed: longRestHitDiceUsed(diceUsed, diceTotal),
-			deathSaves: { successes: 0, failures: 0 },
+		resources.changeSlots({
+			action: "long_rest",
+			hitDiceRecovered: diceUsed - longRestHitDiceUsed(diceUsed, diceTotal),
 		});
 	const levels = Object.keys(slots.slots).sort((a, b) => Number(a) - Number(b));
 
@@ -214,8 +205,12 @@ export function SheetResources({
 									used={slots.pact.used}
 									label={`Espaço de Pacto nível ${slots.pact.level}`}
 									canEdit={resources.canEdit}
-									onSpend={() => saveSlots(spendSlot(slots, "pact"))}
-									onRestore={() => saveSlots(restoreSlot(slots, "pact"))}
+									onSpend={() =>
+										resources.changeSlots({ action: "spend", slot: "pact" })
+									}
+									onRestore={() =>
+										resources.changeSlots({ action: "restore", slot: "pact" })
+									}
 								/>
 							</div>
 						) : null}
@@ -235,9 +230,11 @@ export function SheetResources({
 										used={entry.used}
 										label={`Espaço de magia nível ${level}`}
 										canEdit={resources.canEdit}
-										onSpend={() => saveSlots(spendSlot(slots, Number(level)))}
+										onSpend={() =>
+											resources.changeSlots({ action: "spend", slot: level })
+										}
 										onRestore={() =>
-											saveSlots(restoreSlot(slots, Number(level)))
+											resources.changeSlots({ action: "restore", slot: level })
 										}
 									/>
 								</div>
