@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { FX_LIMITS, MAX_CASTS } from "@/lib/vtt/spell-fx/budget";
 import { drawSpellFx, fxDuration } from "@/lib/vtt/spell-fx/registry";
 import type { ActiveSpell } from "@/lib/vtt/spell-fx/store";
 import type {
@@ -27,15 +28,19 @@ export type StudioSpellFx = {
 	startedAt: number;
 };
 
-const MAX_BLOBS = 900;
-const MAX_GROUND = 160;
-const MAX_STROKE_POINTS = 6000;
-const MAX_FACE_VERTICES = 6000;
+const MAX_BLOBS = FX_LIMITS.blobs;
+const MAX_GROUND = FX_LIMITS.grounds;
+const MAX_STROKE_POINTS = FX_LIMITS.strokeVertices;
+const MAX_FACE_VERTICES = FX_LIMITS.faceVertices;
+/** Altura, em casas, até onde um traço conta como risco no chão. */
+const UNDER = 0.1;
 const LOOKS: Record<FxBlobLook, number> = {
 	soft: 0,
 	spark: 1,
 	fire: 2,
 	mist: 3,
+	void: 4,
+	flame: 5,
 };
 
 const noiseChunk = `
@@ -79,7 +84,7 @@ function instanced(size: number, count: number) {
 }
 
 /**
- * Pena 3D: quatro malhas fixas recebem tudo o que os efeitos desenham. Nenhuma
+ * Pena 3D: cinco malhas fixas recebem tudo o que os efeitos desenham. Nenhuma
  * geometria nasce por magia, e `dispose` devolve a memória de todas.
  */
 export function mountStudioSpellFx(
@@ -173,6 +178,27 @@ export function mountStudioSpellFx(
 					color = mix(color, vec3(1.0, 0.9, 0.6), smoothstep(0.38, 0.95, heat));
 					a = flame * ink.a;
 					cover = 0.82;
+				} else if (kind.x > 4.5) {
+					// Língua: base redonda, ponta que chicoteia e buracos que sobem.
+					float y = local.y * 0.5 + 0.5;
+					float x = local.x + (grain(vec2(kind.z * 43.0, y * 2.6 - age * 3.2)) - 0.5) * 1.1 * y;
+					float wide = 0.6 * pow(max(0.0, 1.0 - y), 0.7) * sqrt(smoothstep(0.0, 0.3, y)) + 0.001;
+					float body = 1.0 - abs(x) / wide + (billow(vec2(x * 2.4 + kind.z * 29.0, y * 2.6 - age * 3.6)) - 0.5) * 1.3;
+					float flame = smoothstep(0.02, 0.3, body);
+					float heat = clamp(body * (1.15 - y * 0.95), 0.0, 1.0);
+					color = mix(color * vec3(0.62, 0.3, 0.2), color, smoothstep(0.05, 0.4, heat));
+					color = mix(color, vec3(1.0, 0.92, 0.62), smoothstep(0.42, 0.85, heat));
+					a = flame * ink.a;
+					cover = 0.8;
+				} else if (kind.x > 3.5) {
+					// Bola de breu: borda roída que se mexe e um fio de luz em volta.
+					float turn = atan(local.y, local.x);
+					float rag = grain(vec2(turn * 2.2 + kind.z * 17.0, age * 5.0)) * 0.16;
+					float body = 1.0 - smoothstep(0.74 - rag, 0.9 - rag, r);
+					float rim = smoothstep(0.5 - rag, 0.8 - rag, r) * (1.0 - smoothstep(0.8 - rag, 1.0 - rag * 0.5, r));
+					color = mix(vec3(0.012, 0.01, 0.022), color, rim * 0.75);
+					a = max(body, rim * 0.6) * ink.a;
+					cover = 1.0;
 				} else {
 					vec2 p = local * 1.5 + kind.z * 37.0 + vec2(age * 0.6, -age * 0.4);
 					a = smoothstep(0.1, 0.85, billow(p) + 0.62 * (1.0 - r) - 0.15) * pow(1.0 - r, 0.85) * ink.a;
@@ -260,7 +286,7 @@ export function mountStudioSpellFx(
 	const strokes = new THREE.BufferGeometry();
 	const strokePosition = dynamic(3, MAX_STROKE_POINTS);
 	const strokeTangent = dynamic(3, MAX_STROKE_POINTS);
-	const strokeSide = dynamic(2, MAX_STROKE_POINTS);
+	const strokeSide = dynamic(3, MAX_STROKE_POINTS);
 	const strokeColor = dynamic(4, MAX_STROKE_POINTS);
 	const strokeIndex = new THREE.BufferAttribute(
 		new Uint16Array(MAX_STROKE_POINTS * 3),
@@ -271,17 +297,29 @@ export function mountStudioSpellFx(
 	strokes.setAttribute("side", strokeSide);
 	strokes.setAttribute("tint", strokeColor);
 	strokes.setIndex(strokeIndex);
+	// Mesmos vértices, outra lista de triângulos: o traço rente ao chão desenha
+	// antes do fogo e da fumaça, como na planta, e não por cima deles.
+	const underIndex = new THREE.BufferAttribute(
+		new Uint16Array(MAX_STROKE_POINTS * 3),
+		1,
+	).setUsage(THREE.DynamicDrawUsage);
+	const unders = new THREE.BufferGeometry();
+	for (const name of ["position", "tangentDir", "side", "tint"])
+		unders.setAttribute(name, strokes.getAttribute(name));
+	unders.setIndex(underIndex);
 	const strokeMaterial = new THREE.ShaderMaterial({
 		...shared,
 		vertexShader: `
 			${worldVertex}
 			attribute vec3 tangentDir;
-			attribute vec2 side;
+			attribute vec3 side;
 			attribute vec4 tint;
 			varying float across;
+			varying float solid;
 			varying vec4 ink;
 			void main() {
 				across = side.x;
+				solid = side.z;
 				ink = tint;
 				vec3 eye = eyeAxis();
 				vec3 normal = cross(eye, tangentDir);
@@ -295,10 +333,18 @@ export function mountStudioSpellFx(
 			${fogClip}
 			${inkChunk}
 			varying float across;
+			varying float solid;
 			varying vec4 ink;
 			void main() {
 				clipSpell();
 				float d = abs(across);
+				if (solid > 0.5) {
+					float body = (1.0 - smoothstep(0.7, 1.0, d)) * ink.a;
+					gl_FragColor = vec4(linearInk(ink.rgb * (1.0 - 0.45 * d * d)), 1.0);
+					#include <colorspace_fragment>
+					gl_FragColor = vec4(gl_FragColor.rgb * body, body);
+					return;
+				}
 				float core = 1.0 - smoothstep(0.0, 0.55, d);
 				float a = (1.0 - smoothstep(0.35, 1.0, d)) * ink.a;
 				vec3 color = mix(ink.rgb, vec3(1.0), core * 0.34);
@@ -349,6 +395,7 @@ export function mountStudioSpellFx(
 
 	const meshes = [
 		new THREE.Mesh(grounds, groundMaterial),
+		new THREE.Mesh(unders, strokeMaterial),
 		new THREE.Mesh(faces, faceMaterial),
 		new THREE.Mesh(blobs, blobMaterial),
 		new THREE.Mesh(strokes, strokeMaterial),
@@ -368,6 +415,7 @@ export function mountStudioSpellFx(
 	let groundCount = 0;
 	let strokePoints = 0;
 	let strokeTriangles = 0;
+	let underTriangles = 0;
 	let faceVertices = 0;
 
 	const pen: FxPen = {
@@ -402,7 +450,7 @@ export function mountStudioSpellFx(
 			);
 			groundCount++;
 		},
-		stroke(points, from, to, color, alpha) {
+		stroke(points, from, to, color, alpha, matte) {
 			const total = points.length;
 			if (
 				alpha <= 0.004 ||
@@ -411,6 +459,7 @@ export function mountStudioSpellFx(
 			)
 				return;
 			const first = strokePoints;
+			const under = points.every((point) => point[1] <= UNDER);
 			for (let i = 0; i < total; i++) {
 				const point = points[i];
 				const a = points[Math.max(0, i - 1)];
@@ -424,7 +473,7 @@ export function mountStudioSpellFx(
 						b[1] - a[1],
 						b[2] - a[2],
 					);
-					strokeSide.setXY(strokePoints, side, width);
+					strokeSide.setXYZ(strokePoints, side, width, matte ? 1 : 0);
 					strokeColor.setXYZW(
 						strokePoints,
 						color[0],
@@ -437,7 +486,8 @@ export function mountStudioSpellFx(
 				if (i === 0) continue;
 				const v = first + i * 2;
 				for (const index of [v - 2, v - 1, v, v, v - 1, v + 1])
-					strokeIndex.setX(strokeTriangles++, index);
+					if (under) underIndex.setX(underTriangles++, index);
+					else strokeIndex.setX(strokeTriangles++, index);
 			}
 		},
 		face(points, color, alpha, edge = 0) {
@@ -476,7 +526,8 @@ export function mountStudioSpellFx(
 
 	let playing: StudioSpellFx[] = [];
 	function paint(now: number, reduced: boolean) {
-		blobCount = groundCount = strokePoints = strokeTriangles = faceVertices = 0;
+		blobCount = groundCount = strokePoints = faceVertices = 0;
+		strokeTriangles = underTriangles = 0;
 		for (const { fx, scene: place, startedAt } of playing)
 			drawSpellFx(pen, fx, place, now - startedAt, reduced);
 		for (const attribute of [blobPlace, blobColor, blobLook])
@@ -491,13 +542,21 @@ export function mountStudioSpellFx(
 		])
 			upload(attribute, strokePoints);
 		upload(strokeIndex, strokeTriangles);
+		upload(underIndex, underTriangles);
 		for (const attribute of [facePosition, faceColor, faceRim])
 			upload(attribute, faceVertices);
 		blobs.instanceCount = blobCount;
 		grounds.instanceCount = groundCount;
 		strokes.setDrawRange(0, strokeTriangles);
+		unders.setDrawRange(0, underTriangles);
 		faces.setDrawRange(0, faceVertices);
-		const counts = [groundCount, faceVertices, blobCount, strokeTriangles];
+		const counts = [
+			groundCount,
+			underTriangles,
+			faceVertices,
+			blobCount,
+			strokeTriangles,
+		];
 		for (const [i, mesh] of meshes.entries()) mesh.visible = counts[i] > 0;
 		group.visible = counts.some(Boolean);
 	}
@@ -509,7 +568,9 @@ export function mountStudioSpellFx(
 		},
 		play(cast: StudioSpellFx) {
 			// Uma chuva de conjurações não acumula: ficam as quatro mais novas.
-			playing = [...playing.filter(({ id }) => id !== cast.id), cast].slice(-4);
+			playing = [...playing.filter(({ id }) => id !== cast.id), cast].slice(
+				-MAX_CASTS,
+			);
 		},
 		stop() {
 			playing = [];

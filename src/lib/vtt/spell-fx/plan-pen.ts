@@ -2,12 +2,129 @@
  * Pena da planta 2D. A altura vira um deslocamento para cima na folha, como
  * numa vista levemente inclinada: arcos e cristais continuam legíveis.
  */
-import { clamp01, TAU } from "./math";
+import { clamp01, mix, TAU } from "./math";
 import type { FxColor, FxPen, FxPoint } from "./types";
 
 const LIFT = 0.55;
 const css = ([r, g, b]: FxColor, alpha: number) =>
 	`rgba(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)},${clamp01(alpha).toFixed(3)})`;
+
+/**
+ * Fogo e névoa usam manchas com o mesmo ruído da mesa 3D, calculadas uma vez e
+ * reaproveitadas. O teto mantém a memória em 64 × 64 × 4 bytes × 160 = 2,6 MB.
+ */
+const PUFF = 64;
+export const MAX_PUFFS = 160;
+const AGES = 9;
+const SEEDS = 4;
+const puffs = new Map<string, HTMLCanvasElement | null>();
+const hash = (x: number, y: number) => {
+	const value = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+	return value - Math.floor(value);
+};
+function grain(x: number, y: number) {
+	const i = Math.floor(x);
+	const j = Math.floor(y);
+	const u = (x - i) ** 2 * (3 - 2 * (x - i));
+	const v = (y - j) ** 2 * (3 - 2 * (y - j));
+	return mix(
+		mix(hash(i, j), hash(i + 1, j), u),
+		mix(hash(i, j + 1), hash(i + 1, j + 1), u),
+		v,
+	);
+}
+const billow = (x: number, y: number) =>
+	grain(x, y) * 0.55 +
+	grain(x * 2.1 + 7, y * 2.1 + 7) * 0.3 +
+	grain(x * 4.3 + 3, y * 4.3 + 3) * 0.15;
+const step = (from: number, to: number, value: number) => {
+	const t = clamp01((value - from) / (to - from));
+	return t * t * (3 - 2 * t);
+};
+
+function puff(
+	look: "fire" | "mist" | "flame",
+	color: FxColor,
+	age: number,
+	seed: number,
+) {
+	const old = Math.min(AGES - 1, Math.floor(clamp01(age) * AGES));
+	const kind = Math.floor(seed * SEEDS) % SEEDS;
+	const id = `${look}${old}${kind}${css(color, 1)}`;
+	const known = puffs.get(id);
+	if (known !== undefined) return known;
+	const canvas = document.createElement("canvas");
+	canvas.width = canvas.height = PUFF;
+	const context = canvas.getContext("2d");
+	if (puffs.size >= MAX_PUFFS) {
+		const [oldest] = puffs.keys();
+		puffs.delete(oldest);
+	}
+	puffs.set(id, context && canvas);
+	if (!context) return null;
+	const image = context.createImageData(PUFF, PUFF);
+	const worn = old / (AGES - 1);
+	for (let i = 0; i < PUFF * PUFF; i++) {
+		const x = ((i % PUFF) + 0.5) / (PUFF / 2) - 1;
+		const y = (Math.floor(i / PUFF) + 0.5) / (PUFF / 2) - 1;
+		const r = Math.hypot(x, y);
+		if (r >= 1) continue;
+		let ink: FxColor = color;
+		let alpha: number;
+		if (look === "flame") {
+			const up = (1 - y) / 2;
+			const sway = (grain(kind * 10.75, up * 2.6 - worn * 3.2) - 0.5) * 1.1;
+			const across = x + sway * up;
+			const wide =
+				0.6 * Math.max(0, 1 - up) ** 0.7 * Math.sqrt(step(0, 0.3, up)) + 0.001;
+			const body =
+				1 -
+				Math.abs(across) / wide +
+				(billow(across * 2.4 + kind * 7.25, up * 2.6 - worn * 3.6) - 0.5) * 1.3;
+			alpha = step(0.02, 0.3, body);
+			const heat = clamp01(body * (1.15 - up * 0.95));
+			const warm = step(0.05, 0.4, heat);
+			const white = step(0.42, 0.85, heat);
+			ink = [
+				mix(mix(color[0] * 0.62, color[0], warm), 1, white),
+				mix(mix(color[1] * 0.3, color[1], warm), 0.92, white),
+				mix(mix(color[2] * 0.2, color[2], warm), 0.62, white),
+			];
+		} else if (look === "fire") {
+			const body =
+				billow(x * 1.9 + kind * 10.3, y * 1.9 + kind * 10.3 + worn * 1.3) +
+				(1 - r) * 0.85 -
+				0.42;
+			const edge = mix(0.02, 0.62, worn);
+			alpha = step(edge, edge + 0.26, body) * (1 - step(0.75, 1, r));
+			const heat = clamp01(body * 1.15 - worn * 1.1);
+			const warm = step(0, 0.32, heat);
+			const white = step(0.38, 0.95, heat);
+			ink = [
+				mix(mix(color[0] * 0.5, color[0], warm), 1, white),
+				mix(mix(color[1] * 0.22, color[1], warm), 0.9, white),
+				mix(mix(color[2] * 0.16, color[2], warm), 0.6, white),
+			];
+		} else
+			alpha =
+				step(
+					0.1,
+					0.85,
+					billow(
+						x * 1.5 + kind * 9.25 + worn * 0.6,
+						y * 1.5 + kind * 9.25 - worn * 0.4,
+					) +
+						0.62 * (1 - r) -
+						0.15,
+				) *
+				(1 - r) ** 0.85;
+		for (let channel = 0; channel < 3; channel++)
+			image.data[i * 4 + channel] = ink[channel] * 255;
+		image.data[i * 4 + 3] = alpha * 255;
+	}
+	context.putImageData(image, 0, 0);
+	return canvas;
+}
 
 export function createPlanPen(
 	context: CanvasRenderingContext2D,
@@ -54,41 +171,24 @@ export function createPlanPen(
 			const x = px(at);
 			const y = py(at);
 			const size = radius * cell;
-			if (look === "mist") {
+			if (look === "mist" || look === "fire" || look === "flame") {
+				const image = puff(look, color, age, seed);
+				if (!image) return;
 				context.globalCompositeOperation = "source-over";
-				for (let i = 0; i < 3; i++) {
-					const a = (seed + i / 3) * TAU + age;
-					disc(
-						x + Math.cos(a) * size * 0.34,
-						y + Math.sin(a) * size * 0.28,
-						size * 0.74,
-						[
-							[0, color, alpha * 0.62],
-							[0.55, color, alpha * 0.34],
-							[1, color, 0],
-						],
-					);
-				}
+				context.globalAlpha = clamp01(alpha);
+				context.drawImage(image, x - size, y - size, size * 2, size * 2);
+				context.globalAlpha = 1;
 				return;
 			}
-			if (look === "fire") {
-				// Línguas desiguais: miolo claro que esfria e se abre com a idade.
+			if (look === "void") {
 				context.globalCompositeOperation = "source-over";
-				const hot: FxColor = [1, 0.9 - age * 0.5, 0.55 - age * 0.45];
-				for (let i = 0; i < 4; i++) {
-					const a = (seed + i / 4) * TAU + age * 1.7;
-					const far = size * (0.16 + age * 0.34);
-					disc(
-						x + Math.cos(a) * far,
-						y + Math.sin(a) * far,
-						size * (0.72 - age * 0.22),
-						[
-							[0, age < 0.5 ? hot : color, alpha * (1 - age) * 0.72],
-							[0.45, color, alpha * (1 - age) * 0.55],
-							[1, [color[0] * 0.55, color[1] * 0.3, color[2] * 0.3], 0],
-						],
-					);
-				}
+				const dark: FxColor = [0.012, 0.01, 0.022];
+				disc(x, y, size, [
+					[0, dark, alpha],
+					[0.62, dark, alpha],
+					[0.8, [color[0] * 0.6, color[1] * 0.6, color[2] * 0.6], alpha * 0.7],
+					[1, color, 0],
+				]);
 				return;
 			}
 			context.globalCompositeOperation = "lighter";
@@ -109,11 +209,14 @@ export function createPlanPen(
 						],
 			);
 		},
-		stroke(points, from, to, color, alpha) {
+		stroke(points, from, to, color, alpha, matte) {
 			if (alpha <= 0.004 || points.length < 2) return;
 			// Linha larga é halo: três passadas mais finas tiram a borda dura.
-			const passes = Math.max(from, to) > 0.2 ? [1, 0.68, 0.38] : [1];
-			context.fillStyle = css(color, (alpha * 0.85) / passes.length);
+			const passes = !matte && Math.max(from, to) > 0.2 ? [1, 0.68, 0.38] : [1];
+			context.fillStyle = css(
+				color,
+				(alpha * (matte ? 1 : 0.85)) / passes.length,
+			);
 			for (const pass of passes) {
 				const right: [number, number][] = [];
 				context.beginPath();
@@ -134,7 +237,10 @@ export function createPlanPen(
 					right.push([x + nx, y - ny]);
 				}
 				for (const [x, y] of right.reverse()) context.lineTo(x, y);
-				glow(() => context.fill());
+				if (matte) {
+					context.globalCompositeOperation = "source-over";
+					context.fill();
+				} else glow(() => context.fill());
 			}
 		},
 		ground(at, inner, outer, color, alpha, options) {

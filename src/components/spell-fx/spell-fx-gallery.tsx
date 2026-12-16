@@ -4,38 +4,11 @@ import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { cn } from "@/lib/utils";
-import {
-	SPELL_DIRECTION_IDS,
-	type SpellDirectionId,
-} from "@/lib/vtt/spell-fx/directions";
-import { FAMILY_FX, GENERIC_FX } from "@/lib/vtt/spell-fx/families";
-import { OWN_FX } from "@/lib/vtt/spell-fx/own";
 import { fxDuration } from "@/lib/vtt/spell-fx/registry";
-import {
-	type FxPoint,
-	type FxScene,
-	SPELL_FAMILIES,
-	SPELL_TONES,
-	type SpellFamily,
-	type SpellFx,
-	type SpellTone,
-} from "@/lib/vtt/spell-fx/types";
+import { SPELL_TONES, type SpellTone } from "@/lib/vtt/spell-fx/types";
+import { GALLERY_ENTRIES, type GalleryEntry, sceneFor } from "./gallery-scenes";
 import { type GalleryShot, mountGalleryStage } from "./gallery-stage";
 
-type Entry = { id: string; fx: SpellFx; own: boolean };
-const ENTRIES: Entry[] = [
-	...SPELL_DIRECTION_IDS.map((id: SpellDirectionId) => ({
-		id: id as string,
-		fx: OWN_FX[id],
-		own: true,
-	})),
-	...SPELL_FAMILIES.map((id: SpellFamily) => ({
-		id: `familia-${id}`,
-		fx: FAMILY_FX[id],
-		own: false,
-	})),
-	{ id: "generica", fx: GENERIC_FX, own: false },
-];
 const TONE_LABELS: Record<SpellTone, string> = {
 	arcane: "Arcano",
 	fire: "Fogo",
@@ -47,36 +20,6 @@ const TONE_LABELS: Record<SpellTone, string> = {
 	necrotic: "Necrótico",
 	nature: "Natureza",
 };
-const GROUP: FxPoint[] = [
-	[2.5, 0.6, -0.3],
-	[3.2, 0.6, 1.5],
-	[2, 0.6, -2],
-	[0.8, 0.6, 1.6],
-];
-
-/** Monta a cena de exemplo: quem recebe e onde fica cada um depende da magia. */
-function sceneFor(
-	id: string,
-	count: number,
-	darts: number,
-	tone: SpellTone,
-): FxScene {
-	const healing = /cure|heal/.test(id);
-	const self = /shield|misty|teleport|ward/.test(id);
-	return {
-		origin: self ? [-1.2, 0.8, 0.2] : [-3, 0.8, 0.2],
-		targets: /misty|teleport|ward/.test(id)
-			? []
-			: healing && id === "cure-wounds"
-				? GROUP.slice(0, 1)
-				: GROUP.slice(0, count),
-		seed: 4127,
-		projectiles: darts,
-		destination: /misty|teleport/.test(id) ? [2.4, 0.8, -0.6] : undefined,
-		tone,
-	};
-}
-
 const choice = (active: boolean) =>
 	cn(
 		"min-h-11 cursor-pointer select-none rounded-xl border px-3 text-sm transition-[background-color,border-color,transform] duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
@@ -93,7 +36,9 @@ export function SpellFxGallery({
 	initialTime?: number | null;
 }) {
 	const [id, setId] = useState(
-		ENTRIES.some((entry) => entry.id === initial) ? initial : "fireball",
+		GALLERY_ENTRIES.some((entry) => entry.id === initial)
+			? initial
+			: "fireball",
 	);
 	const [targets, setTargets] = useState(3);
 	const [darts, setDarts] = useState(3);
@@ -101,7 +46,8 @@ export function SpellFxGallery({
 	const [reduced, setReduced] = useState(false);
 	const [light, setLight] = useState(false);
 	const [at, setAt] = useState<number | null>(initialTime);
-	const entry = ENTRIES.find((item) => item.id === id) ?? ENTRIES[0];
+	const entry =
+		GALLERY_ENTRIES.find((item) => item.id === id) ?? GALLERY_ENTRIES[0];
 	const scene = useMemo(
 		() => sceneFor(id, targets, darts, tone),
 		[id, targets, darts, tone],
@@ -132,7 +78,7 @@ export function SpellFxGallery({
 		};
 	}, []);
 
-	const list = (title: string, entries: Entry[]) => (
+	const list = (title: string, entries: GalleryEntry[]) => (
 		<fieldset className="space-y-2">
 			<legend className="text-xs font-medium text-muted-foreground">
 				{title}
@@ -221,11 +167,11 @@ export function SpellFxGallery({
 			<div className="grid gap-5 lg:grid-cols-2">
 				{list(
 					"Direção própria",
-					ENTRIES.filter((item) => item.own),
+					GALLERY_ENTRIES.filter((item) => item.own),
 				)}
 				{list(
 					"Famílias e pendência",
-					ENTRIES.filter((item) => !item.own),
+					GALLERY_ENTRIES.filter((item) => !item.own),
 				)}
 				<fieldset className="space-y-2">
 					<legend className="text-xs font-medium text-muted-foreground">

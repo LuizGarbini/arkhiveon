@@ -53,6 +53,25 @@ describe("magias na mesa 3D", () => {
 		effects.dispose();
 	});
 
+	it("risco no chão e traço no ar saem em malhas separadas, sem perder nenhum", () => {
+		const scene = new THREE.Scene();
+		const effects = mountStudioSpellFx(scene, 1);
+		const fx = OWN_FX["burning-hands"];
+		effects.play({ ...cast("a"), fx });
+		effects.tick(1000 + fx.still(place));
+		const meshes = scene.children[0]?.children as THREE.Mesh[];
+		const strokes = meshes.filter(({ geometry }) =>
+			geometry.hasAttribute("tangentDir"),
+		);
+		expect(strokes).toHaveLength(2);
+		for (const { geometry } of strokes)
+			expect(geometry.drawRange.count).toBeGreaterThan(0);
+		expect(strokes[0]?.geometry.getAttribute("position")).toBe(
+			strokes[1]?.geometry.getAttribute("position"),
+		);
+		effects.dispose();
+	});
+
 	it("a magia respeita a névoa e nunca recebe o toque da miniatura", () => {
 		const scene = new THREE.Scene();
 		const effects = mountStudioSpellFx(scene, 1, { width: 10, depth: 10 });

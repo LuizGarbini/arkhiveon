@@ -17,6 +17,18 @@ import {
 	span,
 	TAU,
 } from "./math";
+import { AID_FX } from "./own-aid";
+import { ATTACK_FX } from "./own-attack";
+import { FIELD_FX } from "./own-field";
+import {
+	aimOf,
+	coneReach,
+	DART_GAP,
+	dartsOf,
+	floor,
+	polar,
+	taper,
+} from "./scene";
 import type { FxColor, FxPen, FxPoint, FxScene, SpellFx } from "./types";
 
 const WHITE: FxColor = [1, 0.98, 0.94];
@@ -34,12 +46,6 @@ const GOLD: FxColor = [1, 0.86, 0.45];
 const SILVER: FxColor = [0.8, 0.86, 0.95];
 const SILVER_DIM: FxColor = [0.5, 0.57, 0.7];
 const AEGIS: FxColor = [0.36, 0.74, 1];
-
-/** Sem alvo escolhido, a magia sai para a frente e não aponta ninguém. */
-export function aimOf(scene: FxScene): FxPoint {
-	return scene.targets[0] ?? offset(scene.origin, 3.5, -0.3, 0);
-}
-const floor = (at: FxPoint): FxPoint => [at[0], 0, at[2]];
 
 /** Faísca balística: sai, sobe e cai. */
 function ember(
@@ -134,12 +140,14 @@ function fireball(pen: FxPen, scene: FxScene, time: number) {
 			(1 - smooth(span(since, 1700, 2500))),
 		{ shade: true },
 	);
+	// Sopro de ar quente: um fio que corre na frente e some antes da cúpula.
+	const gust = easeOut(span(since, 0, 300));
 	pen.ground(
 		floor(target),
-		reach * 1.12 * open * 0.82,
-		reach * 1.12 * open,
+		reach * 1.35 * gust * 0.955,
+		reach * 1.35 * gust,
 		FLAME,
-		0.6 * (1 - span(since, 60, 620)),
+		0.5 * (1 - smooth(span(since, 40, 330))),
 	);
 	pen.blob(
 		heart,
@@ -196,6 +204,27 @@ function fireball(pen: FxPen, scene: FxScene, time: number) {
 		if (t > 0 && t < 1)
 			ember(pen, heart, seed, i, t, reach * 1.35, i % 3 ? EMBER : FLAME);
 	}
+	// Focos que ainda lambem o chão depois que a cúpula vira fumaça.
+	for (let i = 0; i < 9; i++) {
+		const age = span(since, 420 + i * 45, 1500 + noise(seed, i, 30) * 800);
+		if (age <= 0 || age >= 1) continue;
+		const angle = i * 2.39996 + noise(seed, i, 31);
+		const size = mix(0.34, 0.62, noise(seed, i, 32)) * mix(1, 0.55, age);
+		const spot = polar(
+			floor(target),
+			angle,
+			reach * 0.8 * Math.sqrt((i + 0.5) / 9),
+		);
+		pen.blob(
+			[spot[0], 0.04 + size * 0.9, spot[2]],
+			size,
+			i % 2 ? FLAME : EMBER,
+			0.95 * envelope(age, 0.12, 0.45),
+			"flame",
+			age * 1.4,
+			noise(seed, i, 33),
+		);
+	}
 	// Brasas breves no chão.
 	for (let i = 0; i < 16; i++) {
 		const angle = noise(seed, i, 20) * TAU;
@@ -217,20 +246,6 @@ function fireball(pen: FxPen, scene: FxScene, time: number) {
 
 // Mísseis mágicos ------------------------------------------------------------
 const DART_FLIGHT = 620;
-const DART_GAP = 95;
-export function dartsOf(scene: FxScene) {
-	const targets = scene.targets.length ? scene.targets : [aimOf(scene)];
-	const count = Math.min(
-		20,
-		Math.max(targets.length, scene.projectiles ?? targets.length),
-	);
-	return Array.from({ length: count }, (_, i) => ({
-		target: targets[i % targets.length],
-		start: 140 + i * DART_GAP,
-		lane: i - (count - 1) / 2,
-	}));
-}
-
 function magicMissile(pen: FxPen, scene: FxScene, time: number) {
 	const { origin, seed } = scene;
 	const darts = dartsOf(scene);
@@ -488,42 +503,47 @@ function lightning(pen: FxPen, scene: FxScene, time: number) {
 
 // Cone de frio ---------------------------------------------------------------
 const CONE_HALF = 0.46;
-export function coneReach(scene: FxScene) {
-	const origin = scene.origin;
-	const far = Math.max(
-		0,
-		...scene.targets.map((at) => groundDistance(origin, at)),
-	);
-	return Math.min(9, Math.max(3.6, far + 0.9));
-}
-
+/** Prisma de gelo em pé, com um lado claro e outro na sombra. */
 function crystal(
 	pen: FxPen,
 	base: FxPoint,
 	lean: number,
+	tilt: number,
 	height: number,
 	width: number,
 	alpha: number,
 	turn: number,
 ) {
-	const tip = offset(
-		base,
-		Math.cos(lean) * height * 0.42,
-		height,
-		Math.sin(lean) * height * 0.42,
-	);
 	const sides = 4;
-	const foot = Array.from({ length: sides }, (_, i): FxPoint => {
-		const a = turn + (i / sides) * TAU;
-		return offset(base, Math.cos(a) * width, 0, Math.sin(a) * width);
-	});
-	for (let i = 0; i < sides; i++)
+	const belt = (high: number, wide: number) =>
+		Array.from({ length: sides }, (_, i): FxPoint => {
+			const a = turn + (i / sides) * TAU;
+			return offset(
+				base,
+				Math.cos(lean) * height * tilt * high + Math.cos(a) * width * wide,
+				height * high,
+				Math.sin(lean) * height * tilt * high + Math.sin(a) * width * wide,
+			);
+		});
+	const foot = belt(0, 0.8);
+	const waist = belt(0.62, 1);
+	const tip = polar(base, lean, height * tilt, height);
+	for (let i = 0; i < sides; i++) {
+		const next = (i + 1) % sides;
+		const lit = 0.5 + 0.5 * Math.cos(turn + ((i + 0.5) / sides) * TAU - 2.2);
+		const tint: FxColor = [
+			mix(0.2, 0.86, lit),
+			mix(0.46, 0.96, lit),
+			mix(0.74, 1, lit),
+		];
 		pen.face(
-			[foot[i], foot[(i + 1) % sides], tip],
-			i % 2 ? ICE : FROST,
-			alpha * (i % 2 ? 0.88 : 0.66),
-			0.9,
+			[foot[i], foot[next], waist[next], waist[i]],
+			tint,
+			alpha * 0.8,
+			0.35,
 		);
+		pen.face([waist[i], waist[next], tip], tint, alpha * 0.92, 0.9);
+	}
 }
 
 function coneOfCold(pen: FxPen, scene: FxScene, time: number) {
@@ -531,39 +551,61 @@ function coneOfCold(pen: FxPen, scene: FxScene, time: number) {
 	const angle = heading(origin, aimOf(scene));
 	const reach = coneReach(scene);
 	const ground = floor(origin);
-	const front = easeOut(span(time, 120, 900));
-	const leave = 1 - smooth(span(time, 1900, 2600));
+	const leave = 1 - smooth(span(time, 2050, 2750));
+	// O fôlego é puxado para as mãos antes de sair.
+	for (let i = 0; i < 12; i++) {
+		const t = span(time, i * 8, 190 + i * 8);
+		if (t <= 0 || t >= 1) continue;
+		const a = angle + Math.PI + signed(seed, i, 40) * 1.7;
+		const r = mix(0.95, 0.1, smooth(t));
+		pen.stroke(
+			[polar(origin, a, r + 0.22), polar(origin, a, r)],
+			0.008,
+			0.05,
+			ICE,
+			0.85 * envelope(t, 0.3, 0.2),
+		);
+	}
 	pen.blob(
 		origin,
-		0.4,
+		0.45,
 		FROST,
-		0.6 * envelope(span(time, 0, 900), 0.2, 0.5),
+		0.7 * envelope(span(time, 0, 900), 0.2, 0.5),
 		"soft",
 	);
-	pen.ground(ground, 0.3, Math.max(0.31, reach * front), FROST, 0.34 * leave, {
-		angle,
-		spread: CONE_HALF,
-	});
+	// Placas de geada no chão, soltas: nada de um setor de borda dura.
+	for (let i = 0; i < 18; i++) {
+		const depth = Math.sqrt((i + 2.6) / 20);
+		const lane = signed(seed, i, 50) * CONE_HALF * 0.82;
+		const grown = easeOut(span(time, 160 + depth * 640, 560 + depth * 760));
+		pen.ground(
+			polar(ground, angle + lane, reach * depth * 0.95),
+			0,
+			mix(0.4, 1.05, depth) * grown,
+			FROST,
+			0.3 * leave,
+		);
+	}
 	// Frente da rajada: névoa rasteira empurrada em leque.
-	for (let i = 0; i < 34; i++) {
+	for (let i = 0; i < 46; i++) {
 		const lane = signed(seed, i) * CONE_HALF;
 		const t = span(
 			time,
-			120 + noise(seed, i, 1) * 420,
-			1000 + noise(seed, i, 1) * 650,
+			170 + noise(seed, i, 1) * 380,
+			1000 + noise(seed, i, 1) * 700,
 		);
 		if (t <= 0 || t >= 1) continue;
-		const far = reach * easeOut(t) * mix(0.72, 1, noise(seed, i, 2));
+		const far = reach * easeOut(t) * mix(0.7, 1.05, noise(seed, i, 2));
 		pen.blob(
-			offset(
+			polar(
 				ground,
-				Math.cos(angle + lane) * far,
-				mix(0.75, 0.22, t) + noise(seed, i, 3) * 0.25,
-				Math.sin(angle + lane) * far,
+				angle + lane,
+				far,
+				mix(0.75, 0.22, t) + noise(seed, i, 3) * 0.3,
 			),
-			mix(0.16, 0.62, t),
+			mix(0.2, 0.85, t),
 			i % 3 ? ICE : FROST,
-			0.34 * envelope(t, 0.12, 0.55),
+			0.5 * envelope(t, 0.1, 0.55),
 			"mist",
 			t,
 			noise(seed, i, 4),
@@ -572,52 +614,55 @@ function coneOfCold(pen: FxPen, scene: FxScene, time: number) {
 	// Agulhas de gelo riscam o ar na direção da rajada.
 	for (let i = 0; i < 26; i++) {
 		const lane = signed(seed, i, 10) * CONE_HALF * 0.95;
-		const t = span(time, 100 + i * 22, 560 + i * 24);
+		const t = span(time, 150 + i * 20, 560 + i * 23);
 		if (t <= 0 || t >= 1) continue;
-		const at = (k: number): FxPoint =>
-			offset(
-				ground,
-				Math.cos(angle + lane) * reach * k,
-				mix(origin[1], 0.35, k),
-				Math.sin(angle + lane) * reach * k,
-			);
+		const needle = (k: number): FxPoint =>
+			polar(ground, angle + lane, reach * k, mix(origin[1], 0.35, k));
 		pen.stroke(
-			[at(Math.max(0, t - 0.09)), at(t)],
+			[needle(Math.max(0, t - 0.12)), needle(t)],
 			0.008,
-			0.035,
+			0.05,
 			ICE,
-			0.9 * envelope(t, 0.1, 0.25),
+			0.95 * envelope(t, 0.1, 0.25),
 		);
 	}
-	// Cristais brotam quando a frente passa e crescem para longe de quem lança.
-	const rows = Math.max(5, Math.round(reach * 1.7));
+	// Cristais em touceiras: poucos e baixos perto da mão, uma onda alta no fim.
+	const rows = 5;
 	for (let row = 0; row < rows; row++) {
-		const depth = (row + 1) / rows;
-		const across = 2 + Math.round(depth * 5);
-		for (let i = 0; i < across; i++) {
-			const id = row * 12 + i;
+		const depth = (row + 1.25) / (rows + 0.25);
+		const clumps = 1 + row;
+		for (let c = 0; c < clumps; c++) {
+			const id = row * 8 + c;
 			const lane =
-				((i + 0.5) / across - 0.5) * 2 * CONE_HALF * 0.93 +
-				signed(seed, id, 20) * 0.05;
-			const far = reach * (depth - noise(seed, id, 21) * 0.09);
-			const grown = easeOut(span(time, 140 + depth * 620, 400 + depth * 700));
-			if (grown <= 0) continue;
-			const tall =
-				mix(0.26, 0.86, depth) * mix(0.6, 1.25, noise(seed, id, 22)) * grown;
-			crystal(
-				pen,
-				offset(
-					ground,
-					Math.cos(angle + lane) * far,
-					0.02,
-					Math.sin(angle + lane) * far,
-				),
+				((c + 0.5) / clumps - 0.5) * 2 * CONE_HALF * 0.92 +
+				signed(seed, id, 20) * 0.06;
+			const middle = polar(
+				ground,
 				angle + lane,
-				tall * mix(0.6, 1, leave),
-				mix(0.07, 0.15, depth) * grown,
-				leave,
-				noise(seed, id, 23) * TAU,
+				reach * (depth - noise(seed, id, 21) * 0.1),
 			);
+			const shards = row < 2 ? 2 : 3;
+			for (let i = 0; i < shards; i++) {
+				const wait = 160 + depth * 620 + i * 45;
+				const grown = easeOut(span(time, wait, wait + 260));
+				if (grown <= 0) continue;
+				const around = (i / shards) * TAU + noise(seed, id, 22) * TAU;
+				// Um cristal central mais alto, os outros caídos em volta dele.
+				const tall =
+					mix(0.34, 1.15, depth ** 1.5) *
+					(i ? mix(0.4, 0.68, noise(seed, id * 4 + i, 23)) : 1) *
+					grown;
+				crystal(
+					pen,
+					i ? polar(middle, around, 0.17 + depth * 0.1, 0.01) : middle,
+					i ? around : angle + lane,
+					i ? 0.55 : 0.22,
+					tall * mix(0.35, 1, leave),
+					mix(0.08, 0.17, depth) * (i ? 0.75 : 1) * grown,
+					leave,
+					noise(seed, id * 4 + i, 24) * TAU,
+				);
+			}
 		}
 	}
 }
@@ -742,20 +787,28 @@ function massCure(pen: FxPen, scene: FxScene, time: number) {
 			0.75 * envelope(span(time, 0, 1500), 0.2, 0.5),
 		);
 	}
-	pen.ground(
-		middle,
-		Math.max(0, reach * wave - 0.34),
-		reach * wave,
-		VITAL,
-		0.6 * fade,
-	);
-	pen.ground(
-		middle,
-		Math.max(0, reach * wave - 0.08),
-		reach * wave,
-		GOLD,
-		0.85 * fade,
-	);
+	// A onda é uma roda de folhas deitadas que se afasta, não um limite no chão.
+	const leaves = 18;
+	for (let i = 0; i < leaves; i++) {
+		const a = (i / leaves) * TAU + wave * 0.9;
+		const r = reach * wave * (i % 2 ? 0.86 : 1.02);
+		if (r < 0.3) continue;
+		const at = polar(middle, a, r, 0.12 + 0.22 * Math.sin(wave * Math.PI));
+		const size = 0.16 + wave * 0.16;
+		taper(
+			pen,
+			[-1, -0.6, -0.2, 0.2, 0.6, 1].map((k) =>
+				polar(
+					polar(at, a + 0.9, k * size),
+					a + 0.9 + Math.PI / 2,
+					k * k * 0.07,
+				),
+			),
+			0.14,
+			i % 2 ? GOLD : VITAL,
+			0.95 * fade,
+		);
+	}
 	for (const [i, at] of blessed.entries()) {
 		const ground = floor(at);
 		const distance = groundDistance(middle, ground);
@@ -979,12 +1032,12 @@ export const OWN_FX: Record<SpellDirectionId, SpellFx> = {
 	"cone-of-cold": {
 		label: "Cone de frio",
 		family: "cone",
-		form: "leque de cristais de gelo",
+		form: "touceiras de cristais que crescem com a distância",
 		trajectory: "frente que avança a partir das mãos",
 		impact: "cristais brotam conforme a frente passa",
 		persistence: "gelo de pé até se recolher",
-		duration: () => 2600,
-		still: () => 1150,
+		duration: () => 2750,
+		still: () => 1250,
 		draw: coneOfCold,
 	},
 	"cure-wounds": {
@@ -1031,4 +1084,7 @@ export const OWN_FX: Record<SpellDirectionId, SpellFx> = {
 		still: () => 900,
 		draw: shield,
 	},
+	...ATTACK_FX,
+	...FIELD_FX,
+	...AID_FX,
 };

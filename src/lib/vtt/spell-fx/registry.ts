@@ -124,8 +124,8 @@ function fadedPen(pen: FxPen, fade: number): FxPen {
 	return {
 		blob: (at, radius, color, alpha, look, age, seed) =>
 			pen.blob(at, radius, color, alpha * fade, look, age, seed),
-		stroke: (points, from, to, color, alpha) =>
-			pen.stroke(points, from, to, color, alpha * fade),
+		stroke: (points, from, to, color, alpha, matte) =>
+			pen.stroke(points, from, to, color, alpha * fade, matte),
 		ground: (at, inner, outer, color, alpha, options) =>
 			pen.ground(at, inner, outer, color, alpha * fade, options),
 		face: (points, color, alpha, edge) =>

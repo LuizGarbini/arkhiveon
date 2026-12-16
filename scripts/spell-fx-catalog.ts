@@ -8,9 +8,18 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
+	budgetScene,
+	FX_LIMITS,
+	type FxCost,
+	fxPeak,
+	MAX_CASTS,
+} from "../src/lib/vtt/spell-fx/budget";
+import {
 	SPELL_DIRECTION_IDS,
 	SPELL_DIRECTIONS,
 } from "../src/lib/vtt/spell-fx/directions";
+import { FAMILY_FX } from "../src/lib/vtt/spell-fx/families";
+import { OWN_FX } from "../src/lib/vtt/spell-fx/own";
 import {
 	SPELL_FAMILIES,
 	type SpellFamily,
@@ -155,7 +164,97 @@ const RULES: readonly [SpellFamily, (spell: SeedSpell) => boolean][] = [
 	],
 ];
 
-/** Lidas uma a uma: a regra acerta a palavra e erra a magia. */
+/** Só o efeito em si: sem o acionamento e sem os graus de sucesso. */
+const effect = (spell: SeedSpell) =>
+	spell.description
+		.replace(/^Acionamento.*?---/s, "")
+		.split("---")[0]
+		.trim()
+		.slice(0, 300);
+const first = (spell: SeedSpell) => effect(spell).split(/(?<=[^\d]\.)\s/)[0];
+const hurts = (spell: SeedSpell) =>
+	/dano|ataque (mágico|de magia)/i.test(spell.description);
+
+/**
+ * Segunda leva, testada só quando a primeira não serviu. Descrição de utilidade
+ * (consertar, iluminar, falar, criar água) não casa com nada e segue genérica.
+ */
+const LATER_RULES: readonly [SpellFamily, (spell: SeedSpell) => boolean][] = [
+	[
+		"wall",
+		(s) =>
+			/muralha|^parede de/i.test(s.name) &&
+			!/prismátic/i.test(s.name) &&
+			/(muralha|parede|barreira|cortina)/i.test(effect(s)),
+	],
+	[
+		"summon",
+		(s) =>
+			!/ilus|alma d[aeo]/i.test(first(s)) &&
+			(/^(invocar|convocar|conjurar) (?!(arma|flecha|rajada|saraivada|objeto|volley|barrage))/i.test(
+				s.name,
+			) ||
+				/\b(invoca|conjura|convoca)\b[^.]{0,45}\b(criaturas?|anima(l|is)|feras?|elementa(l|is)|mortos?-vivos?|constructo|montaria|familiar|monstro|servo|dragão|feérico|celestial|aberração|lacaios?|parceiro|demônios?|diabos?|enxame)\b/i.test(
+					effect(s),
+				)),
+	],
+	[
+		"bolt",
+		(s) =>
+			hurts(s) &&
+			!/\blinha\b|corpo a corpo|\bcone\b/i.test(effect(s)) &&
+			(/\b(dispara|lança|arremessa|atira|projeta)\b[^.]{0,45}\b(raio|projétil|dardo|seta|flecha|rajada|jato|virote|estilhaço|globo|orbe|bola|pedra|objeto)\b/i.test(
+				effect(s),
+			) ||
+				/ataque (mágico|de magia) à distância/i.test(effect(s)) ||
+				(/\b(raio|dardo|projétil|rajada)\b/i.test(first(s)) &&
+					/ataque de magia/i.test(effect(s)))),
+	],
+	[
+		"shift",
+		(s) =>
+			!/ilus|aparent|disfarc/i.test(effect(s)) &&
+			/\b(assume|assumem|toma|adquire)\b[^.]{0,25}\bforma\b|\btransforma\b[^.]{0,50}\b(em|n[oa]|num|numa)\b|\bse (transforma|transformam)\b|\btransforma(r)?-se\b/i.test(
+				effect(s),
+			),
+	],
+	[
+		"sense",
+		(s) =>
+			!/ilus|impede|impedi|contra |dano|engana/i.test(first(s)) &&
+			(/^(detectar|localizar|discernir|encontrar|adivinhação|clarividência|identifica)/i.test(
+				s.name,
+			) ||
+				/(você|o alvo|a criatura|seus (olhos|sentidos))(?!\p{L})[^.]{0,40}(?<!\p{L})(descobre|detecta|sente|percebe|localiza|enxerga|aprende|obtém (impressões|conhecimento))(?!\p{L})|(?<!\p{L})(pode (ver|enxergar)|revela|visão (no escuro|na penumbra|verdadeira|da verdade)|adivinhação|presságio|vidência|clarividência)(?!\p{L})/iu.test(
+					first(s),
+				)),
+	],
+	[
+		"hex",
+		(s) =>
+			!/(remove|encerra|anula|suprime|imune|resistir|contra)\b/i.test(
+				first(s),
+			) &&
+			/amaldiço|enfeiti[çc]|amedront|assustad|apavor|\bmedo\b|paralis|atordo|\bceg[oa]s?\b|cegueira|pesadelo|sono mágico|adormec|confus[oa]s?\b|\b(domina|dominar|cativar|controla)\b|mente do alvo|emoções|\b(enjoad|frac|lent|enfraquecid|frustrad|pasm|estupefat)[oa]s?\b|penalidade|desvantagem/i.test(
+				effect(s),
+			) &&
+			/alvo|criatura|humanoide|inimig|adversári|vítima/i.test(effect(s)) &&
+			/salva|resistência|hostil|inimig|adversári|vítima/i.test(s.description),
+	],
+	[
+		"boon",
+		(s) =>
+			!/salvamento|salvaguarda|penalidade|ilus|inimig/i.test(first(s)) &&
+			/\b(recebe|recebem|ganha|ganham|adquire|concede|aumenta|fortalece|imbui)\b[^.]{0,70}(bônus|\+ ?\d|vantagem|temporários|deslocamento|velocidade|dados? de dano|força|agilidade|coragem)/i.test(
+				effect(s),
+			),
+	],
+];
+
+/**
+ * Lidas uma a uma: a regra acerta a palavra e erra a magia. Nulo tira a magia
+ * da primeira leva; a segunda ainda é tentada, e foi conferida à parte.
+ */
 const REVIEWED: Record<string, SpellFamily | null> = {
 	"dnd5e.0013-013": null,
 	"dnd5e.0013-037": null,
@@ -172,7 +271,6 @@ const REVIEWED: Record<string, SpellFamily | null> = {
 	"dnd5e.0013-212": null,
 	"dnd5e.0013-232": null,
 	"dnd5e.0013-266": null,
-	"dnd5e.0013-270": null,
 	"dnd5e.0013-314": null,
 	"dnd5e.0013-315": null,
 	"dnd5e.0033-022": null,
@@ -182,13 +280,10 @@ const REVIEWED: Record<string, SpellFamily | null> = {
 	"dnd5e.0033-064": null,
 	"tormenta20.0014-004": null,
 	"tormenta20.0014-014": null,
-	"tormenta20.0014-048": null,
 	"tormenta20.0014-049": null,
 	"tormenta20.0014-051": null,
 	"tormenta20.0014-053": null,
 	"tormenta20.0014-069": null,
-	"tormenta20.0014-093": null,
-	"tormenta20.0014-094": null,
 	"tormenta20.0014-095": null,
 	"tormenta20.0014-096": null,
 	"tormenta20.0014-106": null,
@@ -216,7 +311,6 @@ const REVIEWED: Record<string, SpellFamily | null> = {
 	"pathfinder.0015-286": null,
 	"pathfinder.0015-316": null,
 	"pathfinder.0015-334": null,
-	"pathfinder.0015-355": null,
 	"pathfinder.0015-420": null,
 	"pathfinder.0015-447": null,
 	"pathfinder.0015-468": null,
@@ -224,8 +318,6 @@ const REVIEWED: Record<string, SpellFamily | null> = {
 	"pathfinder.0015-490": null,
 	"pathfinder.0015-499": null,
 	"pathfinder.0015-509": null,
-	"pathfinder.0015-518": null,
-	"pathfinder.0015-533": null,
 	"pathfinder.0015-553": null,
 	"pathfinder.0015-564": null,
 	"pathfinder.0015-573": null,
@@ -237,8 +329,183 @@ const REVIEWED: Record<string, SpellFamily | null> = {
 	"dnd5e.0013-244": "ward",
 	"tormenta20.0014-091": "ward",
 	"pathfinder.0015-608": "ward",
+	"dnd5e.0013-129": "boon",
+	"dnd5e.0013-162": "ward",
+	"dnd5e.0013-285": "burst",
+	"dnd5e.0033-053": "boon",
+	"dnd5e.0033-058": "summon",
+	"pathfinder.0015-042": "hex",
+	"pathfinder.0015-087": "hex",
+	"pathfinder.0015-114": "shift",
+	"pathfinder.0015-122": "hex",
+	"pathfinder.0015-158": "ward",
+	"pathfinder.0015-204": "hex",
+	"pathfinder.0015-218": "field",
+	"pathfinder.0015-404": "sense",
+	"pathfinder.0015-481": "ward",
+	"pathfinder.0015-487": "hex",
+	"pathfinder.0015-493": "boon",
+	"pathfinder.0015-552": "ward",
+	"pathfinder.0015-584": "ward",
+	"pathfinder.0015-613": "field",
+	"tormenta20.0014-057": "bolt",
+	"tormenta20.0014-083": "burst",
+	"tormenta20.0014-093": "boon",
+	"tormenta20.0014-094": "hex",
+	"tormenta20.0014-119": "shift",
+	"tormenta20.0014-141": "ward",
+	"tormenta20.0014-163": "summon",
 	"tormenta20.0014-061": "burst",
 };
+
+/**
+ * Lidas uma a uma, nome e abertura: o efeito é claro, mas nenhuma frase fixa o
+ * pega sem levar junto magias que não têm nada a ver.
+ */
+const BY_HAND: Partial<Record<SpellFamily, Record<string, string>>> = {
+	bolt: {
+		"dnd5e.0013": "002 222",
+		"dnd5e.0033": "017",
+		"pathfinder.0015": "041 055 065 108 308",
+		"tormenta20.0014": "147",
+	},
+	boon: {
+		"dnd5e.0013": "003 025 088 097 102 130 146 157 175 185 263",
+		"dnd5e.0033": "024",
+		"pathfinder.0015":
+			"010 032 039 068 116 120 201 205 230 283 284 289 300 332 " +
+			"394 395 427 441 467 571 581 600",
+		"tormenta20.0014": "016 038 129 189",
+	},
+	burst: {
+		"dnd5e.0013": "041 076",
+		"tormenta20.0014": "063",
+	},
+	cone: {
+		"pathfinder.0015": "244 563",
+	},
+	field: {
+		"dnd5e.0013": "095 276",
+		"dnd5e.0033": "060",
+		"pathfinder.0015": "132 355 398 482 583",
+		"tormenta20.0014": "026 043 048 139 179 181",
+	},
+	heal: {
+		"dnd35.0022": "026",
+		"dnd5e.0013": "143 178 238 243 246 248 271 299",
+		"dnd5e.0033": "030",
+		"pathfinder.0015": "022 317 353 371 409 456 532",
+		"tormenta20.0014": "060 143",
+	},
+	hex: {
+		"dnd35.0022": "007 021 024",
+		"dnd5e.0013":
+			"022 030 046 060 103 110 115 123 134 151 159 163 224 268 " +
+			"270 304",
+		"dnd5e.0033": "003 026 028 037",
+		"pathfinder.0015":
+			"050 097 098 223 233 236 239 253 260 281 291 322 350 379 " +
+			"384 388 416 430 431 451 458 463 469 473 491 510 518 524 " +
+			"528 530 555 562 575 588 595 605 606 607",
+		"tormenta20.0014": "003 019 034 111 115 116 132 170 174 184",
+	},
+	sense: {
+		"dnd5e.0013": "014 073 087 166 177 255 300",
+		"pathfinder.0015":
+			"013 018 051 085 167 170 276 312 321 378 383 414 454 492 " +
+			"497 535 541",
+		"tormenta20.0014": "020 109 136 194",
+	},
+	shift: {
+		"dnd5e.0013": "098 132 298",
+		"pathfinder.0015": "053 191 309 327 361 426 434 485 556",
+		"tormenta20.0014": "008",
+	},
+	summon: {
+		"dnd5e.0013": "009 010 067 106 144 217 218 302",
+		"dnd5e.0033": "038",
+		"pathfinder.0015": "502",
+		"tormenta20.0014": "005 011 162 164",
+	},
+	teleport: {
+		"dnd5e.0013": "133 220 290 296 297",
+		"pathfinder.0015": "515 540 557 619",
+		"tormenta20.0014": "191 192",
+	},
+	volley: {
+		"dnd5e.0013": "203",
+		"tormenta20.0014": "032",
+	},
+	wall: {
+		"dnd5e.0013": "028 229",
+		"pathfinder.0015": "519 589",
+	},
+	ward: {
+		"dnd35.0022": "023",
+		"dnd5e.0013": "011 024 075 117 138 186 234 235 236 245 251 281",
+		"dnd5e.0033": "015",
+		"pathfinder.0015": "008 180 285 328 349 359 436 448 455 457 461 533 568 576",
+		"tormenta20.0014": "029 062 131 142 152 158",
+	},
+};
+const HAND = new Map<string, SpellFamily>(
+	Object.entries(BY_HAND).flatMap(([family, seeds]) =>
+		Object.entries(seeds).flatMap(([seed, positions]) =>
+			positions
+				.split(" ")
+				.map((at) => [`${seed}-${at}`, family as SpellFamily] as const),
+		),
+	),
+);
+
+/** Conferidas na amostra da segunda leva: nenhuma família serve. */
+const GENERIC = new Set<string>([
+	"dnd5e.0013-213",
+	"pathfinder.0015-088",
+	"dnd5e.0013-017",
+	"dnd5e.0013-037",
+	"dnd5e.0013-040",
+	"dnd5e.0013-104",
+	"dnd5e.0013-219",
+	"dnd5e.0013-230",
+	"pathfinder.0015-026",
+	"pathfinder.0015-047",
+	"pathfinder.0015-049",
+	"pathfinder.0015-078",
+	"pathfinder.0015-099",
+	"pathfinder.0015-139",
+	"pathfinder.0015-157",
+	"pathfinder.0015-179",
+	"pathfinder.0015-186",
+	"pathfinder.0015-195",
+	"pathfinder.0015-203",
+	"pathfinder.0015-277",
+	"pathfinder.0015-304",
+	"pathfinder.0015-305",
+	"pathfinder.0015-323",
+	"pathfinder.0015-326",
+	"pathfinder.0015-343",
+	"pathfinder.0015-372",
+	"pathfinder.0015-408",
+	"pathfinder.0015-419",
+	"pathfinder.0015-440",
+	"pathfinder.0015-475",
+	"pathfinder.0015-476",
+	"pathfinder.0015-486",
+	"pathfinder.0015-542",
+	"pathfinder.0015-574",
+	"tormenta20.0014-002",
+	"tormenta20.0014-006",
+	"tormenta20.0014-012",
+	"tormenta20.0014-022",
+	"tormenta20.0014-056",
+	"tormenta20.0014-071",
+	"tormenta20.0014-072",
+	"tormenta20.0014-120",
+	"tormenta20.0014-146",
+	"tormenta20.0014-150",
+	"tormenta20.0014-182",
+]);
 
 const TONES: readonly [SpellTone, RegExp][] = [
 	["fire", /\bfogo\b|\bchamas?\b|flamej|ígneo/i],
@@ -253,10 +520,14 @@ const TONES: readonly [SpellTone, RegExp][] = [
 
 export function classify(spell: SeedSpell) {
 	const reviewed = REVIEWED[spell.key];
-	const family =
-		reviewed !== undefined
-			? reviewed
-			: (RULES.find(([, matches]) => matches(spell))?.[0] ?? null);
+	const find = (rules: typeof RULES) =>
+		rules.find(([, matches]) => matches(spell))?.[0] ?? null;
+	const family = GENERIC.has(spell.key)
+		? null
+		: (HAND.get(spell.key) ??
+			reviewed ??
+			(reviewed === null ? null : find(RULES)) ??
+			find(LATER_RULES));
 	const tone = TONES.find(([, words]) => words.test(opening(spell)))?.[0];
 	return { family, tone: tone ?? ("arcane" as const) };
 }
@@ -333,6 +604,13 @@ const FAMILY_LABELS: Record<SpellFamily, string> = {
 	teleport: "Teleporte",
 	ward: "Proteção",
 	field: "Área persistente",
+	bolt: "Golpe à distância",
+	wall: "Muralha",
+	summon: "Invocação",
+	boon: "Fortalecimento",
+	hex: "Aflição",
+	sense: "Percepção",
+	shift: "Transformação",
 };
 
 function table(head: string[], rows: (string | number)[][]) {
@@ -341,6 +619,41 @@ function table(head: string[], rows: (string | number)[][]) {
 	return [head, head.map((_, i) => (numeric(i) ? "---:" : "---")), ...rows]
 		.map((row) => `| ${row.join(" | ")} |`)
 		.join("\n");
+}
+
+function budget() {
+	const parts: [keyof FxCost, string][] = [
+		["blobs", "Manchas"],
+		["grounds", "Chão"],
+		["strokeVertices", "Vértices de traço"],
+		["faceVertices", "Vértices de face"],
+	];
+	const rows = [
+		...SPELL_DIRECTION_IDS.map((id) => [id, OWN_FX[id]] as const),
+		...SPELL_FAMILIES.map((id) => [`família ${id}`, FAMILY_FX[id]] as const),
+	].map(([id, fx]) => {
+		const few = fxPeak(fx, budgetScene(3));
+		const many = fxPeak(fx, budgetScene(12));
+		return [
+			`\`${id}\``,
+			...parts.map(([part]) => `${few[part]} / ${many[part]}`),
+		];
+	});
+	return `A mesa 3D usa cinco malhas fixas, criadas uma vez: cinco chamadas de desenho, com
+uma magia ou com ${MAX_CASTS}, que é o máximo ao mesmo tempo. Os buffers ocupam cerca de
+1,1 MB e não crescem; o que passa do limite deixa de ser desenhado. Na planta, fogo
+e névoa vêm de até 160 carimbos de 64 px, cerca de 2,6 MB, trocados do mais antigo
+para o mais novo. O limite é por quadro, somando as magias na mesa.
+
+Pico de cada efeito com 3 e com 12 alvos (3 / 12):
+
+${table(
+	["Efeito", ...parts.map(([, label]) => label)],
+	[
+		["**Limite**", ...parts.map(([part]) => `**${FX_LIMITS[part]}**`)],
+		...rows,
+	],
+)}`;
 }
 
 function report(spells: Classified[]) {
@@ -387,7 +700,10 @@ ficha e com o mestre, e o tamanho do desenho não marca a área da magia.
 
 As magias com direção própria não entram nesta conta. A família sai da abertura
 da descrição, por regra de texto escrita no script. É uma leitura automática e
-pode errar em casos isolados.
+pode errar em casos isolados. ${HAND.size} foram atribuídas à mão, lendo nome e
+abertura. As famílias da segunda metade (golpe, muralha, invocação, aflição,
+percepção, fortalecimento, transformação) foram conferidas magia a magia. Ilusão,
+utilidade e o que não tem forma clara segue genérico de propósito.
 
 ${table(head, SPELL_FAMILIES.map((id) => [
 	FAMILY_LABELS[id],
@@ -409,7 +725,13 @@ ${table(
 )}
 
 Cone de frio não existe nos seeds de Tormenta20 e D&D 3.5. Passo nebuloso e
-cura coletiva só existem no de D&D 5e.
+cura coletiva só existem no de D&D 5e. O Raio de Fogo usa o desenho do raio
+ardente, com um jato por alvo, e o Raio Polar usa o do raio de gelo: mesma forma,
+mesma trajetória.
+
+## Orçamento de desenho
+
+${budget()}
 
 ## Chave estável
 
