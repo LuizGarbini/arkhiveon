@@ -1,3 +1,4 @@
+import { Hourglass } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import {
 	useCombatStats,
@@ -40,6 +41,7 @@ import { formatDistance } from "@/lib/vtt/ruler-path";
 import type { VTTScene, VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { useSheetWeaponAttacks } from "./sheet/use-sheet-weapon-attacks";
+import { useOffTurn } from "./use-off-turn";
 import { useVTTSheetTarget } from "./use-vtt-sheet-target";
 import { attackSheet, type BattleView, VTTAttackDock } from "./vtt-attack-dock";
 import { VTTSpellDamage } from "./vtt-spell-damage";
@@ -233,6 +235,7 @@ function BoardAttackPanel({
 		targetId: string;
 		bonus: number;
 	} | null>(null);
+	const offTurn = useOffTurn(scene.id, token.id);
 	const privateToken = token.layer === "gm" || token.isHidden;
 	const targetControlId = useId();
 	const manualModifierId = useId();
@@ -749,6 +752,22 @@ function BoardAttackPanel({
 				data-vtt-focus-scope="board-attacks"
 				aria-busy={busy}
 			>
+				{offTurn && (
+					<output className="flex items-center gap-2 rounded-lg border border-border/70 bg-background/55 px-2.5 py-2 text-xs text-foreground">
+						<Hourglass
+							aria-hidden="true"
+							className="size-4 shrink-0 text-primary"
+						/>
+						<span>
+							<strong className="font-semibold">
+								{staff
+									? `Não é a vez de ${token.name}.`
+									: "Ainda não é a sua vez."}
+							</strong>{" "}
+							Siga se for uma reação.
+						</span>
+					</output>
+				)}
 				{targeting && (
 					<div className="space-y-2 rounded-lg bg-background/55 p-2">
 						<label
@@ -950,7 +969,7 @@ function BoardAttackPanel({
 				)}
 
 				<ul className="max-h-[min(285px,45dvh)] divide-y divide-border overflow-y-auto overscroll-contain">
-					{attacks.map(({ attack, ranged, range }) => {
+					{attacks.map(({ attack, ranged, range, reach }) => {
 						const rangeStatus =
 							range && target && targeting?.targetDistance && usesD20Crits
 								? weaponRangeStatus(range, targeting.targetDistance)
@@ -975,6 +994,16 @@ function BoardAttackPanel({
 										...(range ? [`Alcance ${range}`] : []),
 									].join(" · ")}
 								</p>
+								{reach &&
+									usesD20Crits &&
+									target &&
+									targeting?.targetDistance &&
+									weaponRangeStatus(reach, targeting.targetDistance) ===
+										"outside" && (
+										<p className="mt-1 text-xs font-medium text-destructive">
+											Alvo fora do corpo a corpo ({reach})
+										</p>
+									)}
 								{rangeStatus === "outside" && (
 									<p className="mt-1 text-xs font-medium text-destructive">
 										Alvo fora do alcance cadastrado

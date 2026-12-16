@@ -75,6 +75,7 @@ export const READY_CHARACTERS: ReadyCharacter[] = [
 				weapon("Espada longa", 3, {
 					damageDice: "1d8",
 					damageType: "slashing",
+					range: "1,5 m",
 					ability: "strength",
 					versatileDice: "1d10",
 					extraDamage: [
@@ -138,11 +139,13 @@ export const READY_CHARACTERS: ReadyCharacter[] = [
 				weapon("Rapieira", 2, {
 					damageDice: "1d8",
 					damageType: "piercing",
+					range: "1,5 m",
 					ability: "dexterity",
 				}),
 				weapon("Arco curto", 2, {
 					damageDice: "1d6",
 					damageType: "piercing",
+					range: "24/96 m",
 					ability: "dexterity",
 				}),
 			],
@@ -208,6 +211,7 @@ export const READY_CHARACTERS: ReadyCharacter[] = [
 				weapon("Martelo de guerra", 2, {
 					damageDice: "1d8",
 					damageType: "bludgeoning",
+					range: "1,5 m",
 					ability: "strength",
 					versatileDice: "1d10",
 				}),
@@ -279,6 +283,7 @@ export const READY_CHARACTERS: ReadyCharacter[] = [
 				weapon("Adaga", 1, {
 					damageDice: "1d4",
 					damageType: "piercing",
+					range: "6/18 m",
 					ability: "dexterity",
 				}),
 			],
