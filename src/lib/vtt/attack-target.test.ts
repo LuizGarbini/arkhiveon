@@ -36,6 +36,12 @@ describe("alvo sugerido", () => {
 		expect(suggestAttackTarget(hero, [near, far], "far")).toBe("far");
 		expect(suggestAttackTarget(hero, [near], "far")).toBe("near");
 	});
+	it("não revela peça escondida, salvo a que o mestre já escolheu", () => {
+		const secret = token("secret", 10, { isHidden: true });
+		const layer = token("layer", 20, { layer: "gm" });
+		expect(suggestAttackTarget(hero, [secret, layer, far])).toBe("far");
+		expect(suggestAttackTarget(hero, [secret, far], "secret")).toBe("secret");
+	});
 	it("no combate, só quem está na luta", () => {
 		useCombatStore.setState({
 			combatId: "c",

@@ -27,13 +27,18 @@ export function suggestAttackTarget(
 			!tokenFallenNow(token),
 	);
 	if (lastId && standing.some(({ id }) => id === lastId)) return lastId;
+	// O nome do alvo vai para a conversa: peça que o mestre esconde dos jogadores
+	// só entra se ele a escolher.
+	const hidden = ({ isHidden, layer }: VTTToken) => isHidden || layer === "gm";
 	const distance = ({ x, y }: VTTToken) =>
 		Math.hypot(x - attacker.x, y - attacker.y);
 	return (
 		standing
 			.filter(
 				(token) =>
-					isHeroToken(token) !== hero && (!fighting || fighting.has(token.id)),
+					!hidden(token) &&
+					isHeroToken(token) !== hero &&
+					(!fighting || fighting.has(token.id)),
 			)
 			.sort((a, b) => distance(a) - distance(b))[0]?.id ?? null
 	);
