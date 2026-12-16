@@ -647,6 +647,7 @@ function RegisterForm({
 				</div>
 				<Button
 					type="button"
+					size="touch"
 					className="w-full"
 					onClick={
 						onLogin ?? (() => window.location.assign("/auth?mode=login"))
