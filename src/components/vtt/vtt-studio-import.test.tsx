@@ -519,7 +519,11 @@ it.each([true, false])(
 			fireEvent.click(
 				screen.getByRole("button", { name: "Publicar para jogadores" }),
 			);
-			await waitFor(() => expect(close).toHaveBeenCalledOnce());
+			// Ainda há passos abertos: a lista recolhe em vez de sumir.
+			expect(
+				await screen.findByRole("button", { name: /Pronto para jogar/ }),
+			).toBeTruthy();
+			expect(close).not.toHaveBeenCalled();
 			expect(publish.mock.calls).toEqual([[root.id], [root.id]]);
 			expect(create).toHaveBeenCalledTimes(2);
 			expect(link).toHaveBeenCalledOnce();
