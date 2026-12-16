@@ -25,6 +25,7 @@ import { VTTAiChat } from "@/components/vtt/vtt-ai-chat";
 import { VTTArrivalNotice } from "@/components/vtt/vtt-arrival-notice";
 import { VTTCanvas } from "@/components/vtt/vtt-canvas";
 import { VTTCombatSync } from "@/components/vtt/vtt-combat-panel";
+import { VTTConnectionNotice } from "@/components/vtt/vtt-connection-notice";
 import { VTTFeedPanel } from "@/components/vtt/vtt-feed-panel";
 import { VTTFogControls } from "@/components/vtt/vtt-fog-controls";
 import { VTTGMTableBar } from "@/components/vtt/vtt-gm-table-bar";
@@ -72,6 +73,7 @@ import { canUseMesaAssistant } from "@/lib/ai-mesa/gate";
 import { useAuth } from "@/lib/auth";
 import type { Database, Json } from "@/lib/database.types";
 import { useRPGStore } from "@/lib/store";
+import { isNetworkError } from "@/lib/store/helpers";
 import { getSupabase } from "@/lib/supabase";
 import { playPingAudio } from "@/lib/vtt/audio";
 import {
@@ -170,6 +172,7 @@ import {
 } from "@/lib/vtt/studio-draft";
 import { studioEnemySheet } from "@/lib/vtt/studio-enemy-sheet";
 import { studioEntrance } from "@/lib/vtt/studio-environment";
+import { useTableConnection } from "@/lib/vtt/table-connection";
 import type { VTTSpellTemplate } from "@/lib/vtt/template-math";
 import {
 	prepareTokenPaste,
@@ -2688,7 +2691,7 @@ function VTTSession({
 				}
 			}
 			return true;
-		} catch {
+		} catch (error) {
 			if (
 				sessionGenerationRef.current !== sessionGeneration ||
 				tokenMutationRef.current.get(tokenId) !== mutationId ||
@@ -2701,7 +2704,9 @@ function VTTSession({
 			const onlyConditions = Object.keys(pendingUpdates).every(
 				(k) => k === "conditions",
 			);
-			if (!onlyConditions && !quiet)
+			if (isMoveOnlyUpdate(pendingUpdates) && isNetworkError(error))
+				useTableConnection.getState().markMoveUndone();
+			else if (!onlyConditions && !quiet)
 				setMutationError(
 					"Não foi possível salvar o token. Restaurando os dados do servidor.",
 				);
@@ -2864,11 +2869,14 @@ function VTTSession({
 	// Aviso da mesa (gravação, cenas, permissões). No celular a ficha é um sheet
 	// modal: o aviso vai para dentro dela (alcançável e fechável) em vez de
 	// ficar por baixo/por cima do sheet. Derivado no render, sem efeito.
+	// Sem rede, a faixa do topo já explica: a leitura que falhou volta sozinha.
+	const connectionLost = useTableConnection((s) => s.lost);
+	const shownSceneError = connectionLost ? null : sceneDataError;
 	const tableAlertBody =
-		mutationError || sceneDataError || ownershipError ? (
+		mutationError || shownSceneError || ownershipError ? (
 			<>
 				<p className="min-w-40 flex-1 text-sm">
-					{mutationError || sceneDataError || ownershipError}
+					{mutationError || shownSceneError || ownershipError}
 				</p>
 				{ownershipError && (
 					<Button
@@ -2879,7 +2887,7 @@ function VTTSession({
 						Recarregar permissões
 					</Button>
 				)}
-				{sceneDataError && (
+				{shownSceneError && (
 					<Button
 						size="touch"
 						onClick={() => activeSceneId && void fetchTokens(activeSceneId)}
@@ -2887,7 +2895,7 @@ function VTTSession({
 						Tentar novamente
 					</Button>
 				)}
-				{(mutationError || sceneDataError) && (
+				{(mutationError || shownSceneError) && (
 					<Button
 						aria-label="Fechar aviso da mesa"
 						variant="ghost"
@@ -3184,6 +3192,11 @@ function VTTSession({
 				onOpenChange={setIsJournalOpen}
 			/>
 
+			<VTTConnectionNotice
+				reconnecting={reconnectingCampaign === campaignId}
+				selfId={user?.id}
+				isGM={role.isGM}
+			/>
 			{tableAlertBody && !mobileSheetOpen && (
 				<div
 					role="alert"
