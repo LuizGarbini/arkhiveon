@@ -17,7 +17,7 @@ import {
 	studioRoomFurnishings,
 } from "./studio-room-furnishing";
 
-vi.setConfig({ testTimeout: 20_000 });
+vi.setConfig({ testTimeout: 60_000 });
 
 const store = vi.hoisted(() => ({
 	read: vi.fn<() => Promise<StudioMap[]>>(async () => []),

@@ -1,16 +1,16 @@
 # Arkhiveon: prontidão para lançamento
 
-Atualizado em 15/12/2026. Documento vivo: cada linha aponta a evidência. O que
+Atualizado em 16/12/2026. Documento vivo: cada linha aponta a evidência. O que
 só foi simulado está dito.
 
 ## Onde está o trabalho
 
 | Branch | Estado | Último commit confiável |
 | --- | --- | --- |
-| `main` | Em produção, com deploy automático | `82865402` |
+| `main` | Em produção, com deploy automático. Inclui a #272 (notas do mestre) e a #273 (dados da equipe), com as três migrações aplicadas em 16/12 | `48be21ec` |
 | `garbini/map-studio-cais-3d` (PR #267) | Rascunho, sem merge | `b867f42c` |
 | `garbini/vtt-fantasia-3d` (PR #269) | Enviada, sem merge | `77b0333b` |
-| `garbini/aventuras-vtt` | **Só local.** Base `dae8126e`. Reúne aventuras, guia, mensagens, criação de ficha, magias e campanha portátil | ver `git log` |
+| `garbini/aventuras-vtt` (PR #270) | Rascunho, sobre a #269. Reúne aventuras, guia, mensagens, ficha, magias, campanha portátil e a sessão inteira | ver `git log` |
 
 ## Classificação
 
@@ -24,17 +24,17 @@ só foi simulado está dito.
 
 | Requisito | Evidência | Gravidade | Responsável | Dependência | Próxima ação |
 | --- | --- | --- | --- | --- | --- |
-| Publicar a PR #267 | `main` publica sozinha na Vercel; 50 migrações fora de produção; `private.notify_invite_recipient()` ausente no remoto; falta teste em telefone físico | Bloqueio | Luiz | Backup e autorização das migrações | Seguir `HANDOFF.md`, na ordem, antes do merge |
+| Publicar a PR #267 | `main` publica sozinha na Vercel; esta branch tem 71 migrações que não estão na base da `main` de 15/12, três delas já em produção; `private.notify_invite_recipient()` continua ausente no remoto; falta teste em telefone físico | Bloqueio | Luiz | Backup e autorização das migrações | Seguir `HANDOFF.md`, na ordem, antes do merge |
 | Direito de distribuir as magias | Migrações `0011` a `0015` e `0022`: 1.252 textos de quatro sistemas. Busca em `src` não achou atribuição visível nem registro de origem e licença | Bloqueio para vender | Luiz | Conferência jurídica | Ver "Conteúdo e licenças" |
 | Jogador convidado cria a própria ficha | `0003_collaborative_campaigns.sql:310-315`: só `owner` e `editor` inserem personagens | Alta | Luiz decide, Claude implementa | Política ou RPC nova | Escolher: jogador cria a sua, ou mestre cria e transfere |
 | Aplicar as três migrações do feed juntas | `20261216010000`, `010500` e `011000`. Só com a primeira, a ficha ligada à rolagem secreta ainda vaza | Alta | Luiz | Autorização de migração | Aplicar no mesmo lote |
 | Importar e exportar campanha | Ida e volta no banco local com a aventura inteira: 4 cenas, 206 paredes, 35 luzes, 11 tokens, 12 pistas, 2 fichas e 4 imagens iguais nos dois lados | Média | Luiz | Migração `20261216030000` | Autorizar a migração. Faltam PDFs, conversa e notas de outras pessoas, e o arquivo diz isso |
 | Gasto de espaços de magia | Corrigido em `20261216020000`: trava, saldo conferido e id que vale uma vez. Provado com duas conexões no banco local; aviso entre aparelhos só com rede simulada | Alta | Luiz | Autorização de migração | Aplicar o lote `2026121602*` e testar em dois aparelhos |
-| Magias com efeito próprio | [SPELL-COVERAGE.md](SPELL-COVERAGE.md): 24 com direção própria, 155 por família, 1.073 genéricas | Média | Claude | Nenhuma | Próximas famílias: muralhas, invocações, controle |
+| Magias com efeito próprio | [SPELL-COVERAGE.md](SPELL-COVERAGE.md): 72 com direção própria, 660 por família, 520 genéricas | Média | Claude | Nenhuma | Próximas famílias: muralhas, invocações, controle |
 | Mestre e dois jogadores reais | Ensaio com três sessões e contas fictícias no Supabase local: a aventura entra, os dois colocam a própria peça e os segredos não aparecem no tráfego deles | Média | Claude e Luiz | Nenhuma | Falta uma sessão com pessoas e telefone físico |
 | Excluir campanha com ficha na mesa | A guarda de `0081`, que também está na `main`, recusa a limpeza da ficha e trava a exclusão. Corrigida em `20261216040000`, com 6 testes | Alta | Luiz | Migração | Autorizar a migração |
-| Mensagem pendente após recarregar | Uma mensagem ainda não enviada se perde | Média | Claude | Nenhuma | Fila local |
-| CA vazia na ficha | É gravada como 0; a revisão avisa | Média | Claude | Nenhuma | Calcular a CA sem armadura |
+| Trocar jogador, encerrar a sessão e barrar quem saiu | `20261218030000` a `030200`: troca atômica, XP uma vez só e ficha fechada para quem deixou a campanha. 39 testes SQL e duas conexões simultâneas | Alta | Luiz | Autorização de migração | Sem elas, a tela usa o caminho antigo, em etapas |
+| Estado da luta em outro aparelho | História da luta, magia em andamento e pedidos concluídos ficam guardados na aba | Baixa | Claude | Nenhuma | Avaliar gravar no banco |
 
 ## Conteúdo e licenças
 
@@ -82,6 +82,14 @@ Tocaram sem login, sem som, em velocidade reduzida. Nada foi baixado.
 
 ## O que foi verificado
 
+- Sessão inteira, da publicação da aventura ao encerramento, com mestre e dois
+  jogadores (1440, 1280 e 390 px) no banco local: chegada, ataque, dano, magia
+  em área, salvaguardas, queda, teste contra a morte, vista 3D, XP e retorno.
+  Nenhum erro de página ou de rede na última rodada. Posições, iniciativa e a
+  queda de uma personagem foram preparadas pelo banco, não pela tela.
+- Duas rodadas de avaliação da sessão. Na segunda, 56 achados confirmados e
+  corrigidos, com revisão independente; as notas ficaram entre 7,2 e 8.
+- 165 migrações aplicadas do zero, e as de 17 e 18/12 também reaplicadas.
 - Branch integrada, com campanha portátil: 4.701 testes do front e tipos. Biome
   limpo em todos os arquivos alterados. Cinco testes só rodam com um banco
   descartável e ficam de fora da suíte comum.
@@ -113,5 +121,5 @@ Tocaram sem login, sem som, em velocidade reduzida. Nada foi baixado.
 1. Decisões do Luiz: migrações da PR #267, ficha criada por jogador, licenças
    das magias e envio da branch local.
 2. Uma sessão com pessoas de verdade, uma delas em telefone físico.
-3. Peça escondida atrás de móvel na vista 3D, apontada pela avaliação do Farol.
-4. Mensagem pendente após recarregar e CA vazia gravada como 0.
+3. Mesa no celular: enquadramento inicial, zoom com dois dedos e tela deitada.
+4. Juntar a `main` na pilha #267, #269 e #270, que ainda não têm a #272 e a #273.
