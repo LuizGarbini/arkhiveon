@@ -17,6 +17,7 @@ import { revealAppliedDamage } from "./reveal-outcomes";
 import {
 	type FeedMember,
 	type FeedSnapshot,
+	isFeedMember,
 	type OutboxItem,
 	type TableFeedEntry,
 	type TableRollDetails,
@@ -471,6 +472,24 @@ export function refreshFeedMembers(campaignId: string) {
 		campaignId,
 		() => useRPGStore.getState().activeCampaignId === campaignId,
 	);
+}
+
+const MEMBER_RECHECK_MS = 10_000;
+let memberRecheckAt = 0;
+
+/**
+ * Esta pessoa ainda é da campanha? Um nome fora da lista também pode ser de quem
+ * acabou de entrar e o aviso se perdeu: a equipe é relida, sem repetir a cada
+ * mensagem, e a próxima já passa.
+ */
+export function hearsMember(campaignId: string, userId: string): boolean {
+	if (isFeedMember(userId)) return true;
+	const now = Date.now();
+	if (now - memberRecheckAt >= MEMBER_RECHECK_MS) {
+		memberRecheckAt = now;
+		void refreshFeedMembers(campaignId);
+	}
+	return false;
 }
 
 async function refreshIfSessionMoved(

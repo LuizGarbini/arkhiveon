@@ -108,6 +108,7 @@ import { controllableMoves, type DragMove } from "@/lib/vtt/drag-broadcast";
 import { senderMayDrag } from "@/lib/vtt/drag-permission";
 import { useExploredStore } from "@/lib/vtt/explored-store";
 import { exploredSync } from "@/lib/vtt/explored-sync";
+import { hearsMember } from "@/lib/vtt/feed-sync";
 import {
 	loadLightZones,
 	subscribeLightZoneChanges,
@@ -146,7 +147,7 @@ import { planOpeningFocus } from "@/lib/vtt/plan-opening";
 import { postgresCatchup } from "@/lib/vtt/postgres-catchup";
 import { createRemoteWalks } from "@/lib/vtt/remote-walks";
 import { openRightPanel } from "@/lib/vtt/right-panel";
-import { isFeedMember, useRollStore } from "@/lib/vtt/roll-store";
+import { useRollStore } from "@/lib/vtt/roll-store";
 import {
 	openPrivateRoom,
 	type RoomTransport,
@@ -1395,7 +1396,7 @@ function VTTSession({
 						memberships: templateRoleRef.current.memberships,
 					},
 				}),
-			isMember: isFeedMember,
+			isMember: (sender: string) => hearsMember(campaignId, sender),
 			observeWalks: (moves: readonly DragMove[], author: string) =>
 				remoteWalksRef.current?.observe(moves, author),
 			pointOnScreen: (point: { x: number; y: number }) =>
