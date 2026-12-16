@@ -324,6 +324,8 @@ export function createStudioGroundField(
 		grid,
 		unit,
 		origin,
+		texture,
+		rect,
 		/** Retângulo do mundo que contém todas as salas fechadas. */
 		enclosure: new THREE.Box3(world(left, near), world(right, far)),
 		/** Pontos de piso e de topo de parede que cercam as salas. */

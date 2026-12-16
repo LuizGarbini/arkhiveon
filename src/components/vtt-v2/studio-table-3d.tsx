@@ -96,6 +96,10 @@ import {
 	type StudioCadence,
 } from "./studio-render-loop";
 import { mountStudioRoofs } from "./studio-roofs";
+import {
+	mountStudioRoomAtmosphere,
+	studioMood,
+} from "./studio-room-atmosphere";
 import { mountStudioRulers, type StudioRuler } from "./studio-rulers";
 import { mountStudioSceneLights } from "./studio-scene-lights";
 import { mountStudioSurfaceEffects } from "./studio-surface-effects";
@@ -117,7 +121,10 @@ import {
 import { studioTokenTravel, travelFacing } from "./studio-token-travel";
 import { mountStudioTokenVitals } from "./studio-token-vitals";
 import { mountStudioTorchFire } from "./studio-torch-fire";
-import { mountStudioTurnLabel } from "./studio-turn-label";
+import {
+	mountStudioTurnLabel,
+	STUDIO_OVER_FOG_LAYER,
+} from "./studio-turn-label";
 import {
 	createStudioWallCutaway,
 	studioActorTargets,
@@ -229,6 +236,45 @@ const failureMessage = {
 	map: "A imagem do mapa não carregou.",
 	setup: "A vista 3D não pôde iniciar.",
 } as const;
+
+// Ruas e pátios a céu aberto leem a luz da cena como horário: dia claro,
+// entardecer e luar. Salas fechadas seguem com a própria penumbra.
+const skies = {
+	bright: {
+		above: "hsl(208, 62%, 90%)",
+		below: "hsl(34, 24%, 42%)",
+		fill: 0.95,
+		sun: "hsl(40, 88%, 86%)",
+		strength: 1.02,
+		from: [-7, 14, 7],
+	},
+	dim: {
+		above: "hsl(252, 40%, 76%)",
+		below: "hsl(20, 34%, 30%)",
+		fill: 0.46,
+		sun: "hsl(30, 76%, 71%)",
+		strength: 0.82,
+		from: [-13, 8, 5],
+	},
+	dark: {
+		above: "hsl(222, 58%, 72%)",
+		below: "hsl(228, 30%, 22%)",
+		fill: 0.24,
+		sun: "hsl(214, 70%, 78%)",
+		strength: 0.3,
+		from: [8, 14, -5],
+	},
+} satisfies Record<
+	LightLevel,
+	{
+		above: string;
+		below: string;
+		fill: number;
+		sun: string;
+		strength: number;
+		from: [number, number, number];
+	}
+>;
 type BoardFailure = keyof typeof failureMessage;
 
 function mountBoard(
@@ -285,6 +331,7 @@ function mountBoard(
 		0.1,
 		100,
 	);
+	camera.layers.enable(STUDIO_OVER_FOG_LAYER);
 	const controls = createStudioOrbit(camera, renderer.domElement);
 	const defaultOffset = new THREE.Vector3(3.5, table.theme ? 15 : 24, 17);
 	const savedPose =
@@ -445,6 +492,9 @@ function mountBoard(
 	key.shadow.normalBias = 0.02;
 	renderer.shadowMap.needsUpdate = true;
 	scene.add(key);
+	const openSky = Boolean(
+		table.furniture?.some(({ kind }) => kind === "slate-roof"),
+	);
 	const baseFill = hemisphere.intensity;
 	const baseKey = key.intensity;
 	const fire = mountStudioTorchFire();
@@ -530,7 +580,7 @@ function mountBoard(
 			? mountStudioPool(scene, table, project)
 			: mountStudioWater(scene, table, project);
 	const boats = mountStudioBoats(scene, table, project, scale);
-	const lavaGlow = mountStudioLavaGlow(scene, table, project);
+	const lavaGlow = mountStudioLavaGlow(scene, table, project, lightMap);
 	const surfaceEffects = mountStudioSurfaceEffects(
 		scene,
 		table,
@@ -553,6 +603,7 @@ function mountBoard(
 	let overviewOutline: THREE.Vector3[] | undefined;
 	let bedrock: ReturnType<typeof mountStudioBedrock>;
 	let landmarks: ReturnType<typeof mountStudioLandmarks> | undefined;
+	let roomAir: ReturnType<typeof mountStudioRoomAtmosphere> | undefined;
 	// O recinto sai das paredes, então vale para a demonstração e para qualquer
 	// planta gerada. `paved` lista as casas com piso, corredores incluídos.
 	function encloseRooms(paved?: readonly { col: number; row: number }[]) {
@@ -601,6 +652,13 @@ function mountBoard(
 			groundField,
 			project,
 			carvedMasonry,
+		);
+		roomAir = mountStudioRoomAtmosphere(
+			scene,
+			table,
+			groundField,
+			project,
+			studioMood(table, carvedMasonry),
 		);
 	}
 	// Nas demais plantas o piso só é conhecido quando a imagem chega.
@@ -678,6 +736,9 @@ function mountBoard(
 		position.y += group.scale.y * 0.9;
 		return position;
 	});
+	function syncRoomAir(flat = tactical) {
+		roomAir?.setVisible(!reducedMotion && !flat);
+	}
 	function paintDiscoveryMarkers() {
 		for (const discovery of current?.discoveries ?? []) {
 			const marker = discoveryButtons.get(discovery.id);
@@ -1398,6 +1459,7 @@ function mountBoard(
 			boats?.tick(time / 1000);
 			surfaceEffects?.tick(time / 1000);
 			lavaGlow?.tick(time / 1000);
+			roomAir?.tick(time / 1000, renderer.getPixelRatio());
 			studioAreas.tick(time);
 			sceneLights.tick(time / 1000);
 			hearths?.tick(time / 1000);
@@ -1453,6 +1515,7 @@ function mountBoard(
 			boats?.animating ||
 			surfaceEffects?.animating ||
 			lavaGlow?.animating ||
+			roomAir?.animating ||
 			hearths?.animating ||
 			bells?.animating ||
 			studioAreas.animating ||
@@ -1510,6 +1573,7 @@ function mountBoard(
 	function syncMotionPreference(event: MediaQueryListEvent) {
 		reducedMotion = event.matches;
 		atmosphere?.setReducedMotion(reducedMotion);
+		syncRoomAir();
 		hearths?.setReducedMotion(reducedMotion);
 		if (reducedMotion) {
 			cameraPan.cancel();
@@ -1572,6 +1636,7 @@ function mountBoard(
 							: undefined;
 					if (paved) {
 						encloseRooms(paved);
+						syncRoomAir();
 						landmarks?.updateWalls(current?.scene.walls ?? table.walls);
 						renderer.shadowMap.needsUpdate = true;
 					}
@@ -1699,7 +1764,10 @@ function mountBoard(
 		}
 		const nextTactical = state.cameraMode === "tactical";
 		const tacticalChanged = nextTactical !== tactical;
-		if (tacticalChanged) atmosphere?.setTactical(nextTactical);
+		if (tacticalChanged) {
+			atmosphere?.setTactical(nextTactical);
+			syncRoomAir(nextTactical);
+		}
 		if (
 			!previous ||
 			tacticalChanged ||
@@ -1776,6 +1844,16 @@ function mountBoard(
 			if (night && carvedMasonry) hemisphere.color.set("hsl(222, 22%, 82%)");
 			hemisphere.intensity = baseFill * glow * (night ? 0.78 : 1) * gloom;
 			key.intensity = baseKey * glow * (night ? 0.82 : 1) * gloom;
+			if (openSky) {
+				const sky = skies[state.ambientLight ?? "bright"];
+				hemisphere.color.set(sky.above);
+				hemisphere.groundColor.set(sky.below);
+				hemisphere.intensity = baseFill * sky.fill;
+				key.color.set(sky.sun);
+				key.intensity = baseKey * sky.strength;
+				key.position.set(...sky.from);
+				shadowChanged = true;
+			}
 		}
 		if (state.moveRange !== current?.moveRange)
 			moveRange.update(state.moveRange ?? null);
@@ -2910,6 +2988,7 @@ function mountBoard(
 			surfaceEffects?.dispose();
 			lavaGlow?.dispose();
 			atmosphere?.dispose();
+			roomAir?.dispose();
 			tacticalGrid.dispose();
 			studioAreas.dispose();
 			pings.dispose();

@@ -40,7 +40,8 @@ it("triangula um contorno côncavo e só anima os polígonos visíveis com veloc
 		throw new Error("Efeitos ausentes");
 	expect(scene.children).toHaveLength(2);
 	expect(lava.geometry.index.count).toBe(9);
-	expect(lava.material.uniforms.mistEdge).toBeUndefined();
+	// A margem da lava usa a mesma máscara para esfriar em crosta.
+	expect(lava.material.uniforms.mistEdge).toBeDefined();
 	expect(mist.geometry.getAttribute("uv").count).toBe(points.length);
 	const mask: THREE.DataTexture = mist.material.uniforms.mistEdge.value;
 	const disposed = vi.fn();

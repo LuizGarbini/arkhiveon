@@ -7,6 +7,7 @@ import {
 	type StudioFog,
 	studioFogTextureSize,
 } from "./studio-fog-mask";
+import { STUDIO_OVER_FOG_LAYER } from "./studio-turn-label";
 
 export function mountStudioFog(
 	renderer: THREE.WebGLRenderer,
@@ -137,9 +138,21 @@ export function mountStudioFog(
 		},
 		render(scene: THREE.Scene) {
 			renderer.setRenderTarget(target);
+			camera.layers.disable(STUDIO_OVER_FOG_LAYER);
 			renderer.render(scene, camera);
+			camera.layers.enable(STUDIO_OVER_FOG_LAYER);
 			renderer.setRenderTarget(null);
 			renderer.render(output, outputCamera);
+			const { background } = scene;
+			const layers = camera.layers.mask;
+			const { autoClear } = renderer;
+			scene.background = null;
+			renderer.autoClear = false;
+			camera.layers.set(STUDIO_OVER_FOG_LAYER);
+			renderer.render(scene, camera);
+			camera.layers.mask = layers;
+			renderer.autoClear = autoClear;
+			scene.background = background;
 		},
 		pointCovered(point: WallPoint, purpose: "map" | "combat" = "map") {
 			if (

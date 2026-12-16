@@ -117,6 +117,36 @@ export function mountStudioPool(
 			uniform float strength;
 			varying vec2 vPool;
 			varying vec2 vCell;
+			float hash(vec2 p) {
+				vec3 v = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973));
+				v += dot(v, v.yzx + 33.33);
+				return fract((v.x + v.y) * v.z);
+			}
+			float valueNoise(vec2 p) {
+				vec2 i = floor(p);
+				vec2 f = fract(p);
+				f = f * f * (3.0 - 2.0 * f);
+				return mix(
+					mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+					mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0)), f.x), f.y
+				);
+			}
+			float web(vec2 p, float t) {
+				vec2 i = floor(p);
+				vec2 f = fract(p);
+				float first = 8.0;
+				float second = 8.0;
+				for (int y = -1; y <= 1; y++)
+					for (int x = -1; x <= 1; x++) {
+						vec2 cell = vec2(float(x), float(y));
+						float seed = hash(i + cell);
+						vec2 point = cell + 0.5 + 0.38 * sin(t + 6.2831 * vec2(seed, fract(seed * 7.31)));
+						float gap = length(point - f);
+						if (gap < first) { second = first; first = gap; }
+						else second = min(second, gap);
+					}
+				return 1.0 - smoothstep(0.0, 0.34, second - first);
+			}
 			void main() {
 				vec2 p = vCell;
 				float shore = sin(p.x * 3.1 + sin(p.y * 2.3) * 1.4) * sin(p.y * 2.7 - p.x * 1.1);
@@ -124,15 +154,25 @@ export function mountStudioPool(
 				float cover = smoothstep(0.13, 0.2, depth);
 				if (cover <= 0.0) discard;
 				float t = elapsed;
-				// Duas ondas cruzadas formam a malha de luz que dança no fundo.
-				vec2 q = p * 2.4 + vec2(sin(p.y * 1.7 + t * 0.5), sin(p.x * 1.9 - t * 0.42)) * 0.7;
-				float web = abs(sin(q.x + t * 0.36) + sin(q.y - t * 0.31) + sin((q.x + q.y) * 0.7 + t * 0.22));
-				float caustic = pow(1.0 - min(1.0, web), 5.0);
-				float deep = smoothstep(0.22, 0.95, depth);
-				vec3 color = mix(vec3(0.026, 0.072, 0.066), vec3(0.004, 0.019, 0.028), deep);
-				color += caustic * mix(vec3(0.04, 0.1, 0.085), vec3(0.012, 0.05, 0.052), deep);
-				float rim = smoothstep(0.13, 0.2, depth) * (1.0 - smoothstep(0.2, 0.3, depth));
-				color += rim * vec3(0.026, 0.05, 0.044) * (0.75 + 0.25 * sin(t * 1.1 + p.x * 4.0));
+				// A distância à borda de células móveis desenha a malha de luz no fundo.
+				vec2 drift = vec2(valueNoise(p * 0.9 + t * 0.07), valueNoise(p * 0.9 + 7.3 - t * 0.06)) - 0.5;
+				float caustic = web(p * 1.5 + drift * 1.1, t * 0.42) * web(p * 2.3 - drift + 4.1, t * 0.31);
+				float deep = smoothstep(0.2, 0.9, depth);
+				float bed = valueNoise(p * 2.1) * 0.6 + valueNoise(p * 6.3) * 0.4;
+				vec3 shallow = vec3(0.05, 0.105, 0.088) * (0.55 + bed * 0.8);
+				vec3 color = mix(shallow, vec3(0.003, 0.022, 0.032), deep);
+				color += caustic * mix(vec3(0.1, 0.2, 0.16), vec3(0.01, 0.052, 0.056), deep);
+				// Reflexo rasteiro: faixas largas que deslizam com a ondulação.
+				vec2 slope = vec2(
+					valueNoise(p * 1.7 + vec2(t * 0.16, 0.0) + 0.12) - valueNoise(p * 1.7 + vec2(t * 0.16, 0.0)),
+					valueNoise(p * 1.7 + vec2(0.0, t * 0.13) + 0.12) - valueNoise(p * 1.7 + vec2(0.0, t * 0.13))
+				);
+				float glint = smoothstep(0.07, 0.17, slope.x - slope.y * 0.6);
+				color += glint * vec3(0.05, 0.08, 0.09);
+				// A beira molhada clareia numa linha fina que vai e vem.
+				float lap = 0.2 + 0.018 * sin(t * 0.9 + p.x * 2.3 + p.y * 1.7);
+				float rim = smoothstep(0.13, lap, depth) * (1.0 - smoothstep(lap, lap + 0.035, depth));
+				color += rim * vec3(0.03, 0.045, 0.04) * bed;
 				gl_FragColor = vec4(color * strength, cover * mix(0.86, 0.97, deep));
 				#include <tonemapping_fragment>
 				#include <colorspace_fragment>
