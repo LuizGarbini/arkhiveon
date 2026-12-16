@@ -7,6 +7,7 @@ const remote = vi.hoisted(() => ({
 	updateRemoteEntity: vi.fn(),
 	deleteRemoteEntity: vi.fn(),
 	createRemoteActivity: vi.fn(),
+	readGroupRecord: vi.fn(),
 }));
 vi.mock("../remote-store", () => ({
 	...remote,
@@ -101,4 +102,36 @@ it("sem a tabela, guarda no aparelho e sobe quando ela chega", async () => {
 	remote.createRemoteEntity.mockRejectedValueOnce(new Error("caiu"));
 	await uploadLocalGroupRecords(get, set, "mesa");
 	expect(readLocalGroupRecords("mesa").quests).toHaveLength(1);
+});
+
+it("a edição feita antes da migração vence a cópia que veio da importação", async () => {
+	const edited = { ...quest("a", "Concluída aqui"), updatedAt: 20 } as Quest;
+	const same = { ...quest("b"), updatedAt: 10 } as Quest;
+	localStorage.setItem(
+		"arkhiveon:grupo:mesa",
+		JSON.stringify({ quests: [edited, same], partyLoot: [] }),
+	);
+	state.quests = [quest("a", "Original"), quest("b", "Mudou no servidor")];
+	remote.createRemoteEntity.mockRejectedValue({ code: "23505" });
+	remote.readGroupRecord.mockResolvedValue({ updatedAt: 10 });
+	await uploadLocalGroupRecords(get, set, "mesa");
+	expect(remote.updateRemoteEntity).toHaveBeenCalledExactlyOnceWith(
+		"quest",
+		edited,
+		"mesa",
+	);
+	expect(state.quests.map(({ title }) => title)).toEqual([
+		"Concluída aqui",
+		"Mudou no servidor",
+	]);
+	expect(readLocalGroupRecords("mesa").quests).toEqual([]);
+});
+
+it("o nome de uma missão secreta não vai para o histórico, que todos leem", async () => {
+	const secret = { ...quest("a"), visibility: "master_secret" } as Quest;
+	saveGroupRecord(get, set, "quest", secret, { ...secret, title: "x" });
+	saveGroupRecord(get, set, "quest", secret, null);
+	await settle();
+	expect(remote.updateRemoteEntity).toHaveBeenCalledOnce();
+	expect(remote.createRemoteActivity).not.toHaveBeenCalled();
 });

@@ -270,6 +270,20 @@ async function selectGroupRecords(
 	}
 }
 
+/** O registro como foi gravado, com o `updatedAt` de quem o escreveu. */
+export async function readGroupRecord(
+	kind: "quest" | "partyLoot",
+	id: string,
+): Promise<Record<string, unknown> | null> {
+	const { data, error } = await requireSupabase()
+		.from(groupTableFor(kind))
+		.select("data")
+		.eq("id", id)
+		.maybeSingle();
+	if (error) throw error;
+	return isRecord(data?.data) ? data.data : null;
+}
+
 /** O que muda quando um tesouro é entregue ou a sessão é encerrada. */
 export async function loadDeliveredRecords(campaignId: string) {
 	const [characters, sessions, partyLoot] = await Promise.all([

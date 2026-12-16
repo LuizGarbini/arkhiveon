@@ -3,6 +3,7 @@ import {
 	createRemoteEntity,
 	deleteRemoteEntity,
 	isMissingGroupTable,
+	readGroupRecord,
 	updateRemoteEntity,
 } from "../remote-store";
 import { entityNameOf, pushLog, remoteErrorMessage } from "./helpers";
@@ -92,6 +93,11 @@ export function saveGroupRecord<K extends Kind>(
 		: next
 			? "update"
 			: "delete";
+	// O histórico é lido por todos: o nome de uma missão secreta não vai para lá.
+	const isSecret = [previous, next].some(
+		(item) =>
+			item && "visibility" in item && item.visibility === "master_secret",
+	);
 	const log = {
 		action,
 		entityKind: kind,
@@ -119,7 +125,10 @@ export function saveGroupRecord<K extends Kind>(
 				: deleteRemoteEntity(kind, record.id);
 	void trackPendingSave(Promise.resolve(sending)).then(
 		// O histórico é secundário: a falha dele não desfaz o registro.
-		() => createRemoteActivity(log, campaignId).catch(() => {}),
+		() =>
+			isSecret
+				? undefined
+				: createRemoteActivity(log, campaignId).catch(() => {}),
 		(error: unknown) => {
 			if (get().activeCampaignId !== campaignId) return;
 			if (isMissingGroupTable(error)) {
@@ -162,6 +171,29 @@ export function mergeGroupRecords(
 	};
 }
 
+/**
+ * O servidor já tem este registro: uma tentativa anterior subiu, ou a migração
+ * o trouxe da importação. No segundo caso, o que mudou aqui ainda vale.
+ */
+async function keepNewerLocal<K extends Kind>(
+	get: Get,
+	set: Set,
+	kind: K,
+	record: GroupRecord[K],
+	campaignId: string,
+) {
+	const saved = await readGroupRecord(kind, record.id);
+	if (!saved) return;
+	const newer =
+		"updatedAt" in record && record.updatedAt
+			? record.updatedAt > (Number(saved.updatedAt) || 0)
+			: "isClaimed" in record && record.isClaimed === true && !saved.isClaimed;
+	if (!newer) return;
+	await updateRemoteEntity(kind, record, campaignId);
+	if (get().activeCampaignId === campaignId)
+		set((state) => withRecord(state, kind, record.id, record));
+}
+
 /** Sobe o que foi criado antes de o servidor ter as tabelas. */
 export async function uploadLocalGroupRecords(
 	get: Get,
@@ -185,8 +217,19 @@ export async function uploadLocalGroupRecords(
 						: withRecord(state, kind, record.id, record),
 				);
 		} catch (error) {
-			// 23505: uma tentativa anterior já tinha subido este registro.
-			if ((error as { code?: string } | null)?.code === "23505") continue;
+			if ((error as { code?: string } | null)?.code === "23505") {
+				const kept = await keepNewerLocal(
+					get,
+					set,
+					kind,
+					record,
+					campaignId,
+				).then(
+					() => true,
+					() => false,
+				);
+				if (kept) continue;
+			}
 			(left[STORE_KEY[kind]] as { id: string }[]).push(record);
 		}
 	}
