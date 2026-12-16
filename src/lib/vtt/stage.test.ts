@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	bottomOrder,
 	boxesCross,
+	crowdedOut,
 	type StagePiece,
 	stackOffsets,
 	stage,
@@ -85,6 +86,21 @@ describe("palco da mesa", () => {
 		expect(place(390, "follow")).toBeLessThan(place(390, "tools"));
 		expect(place(844, "follow")).toBeGreaterThan(place(844, "tools"));
 		expect(new Set(bottomOrder(390))).toEqual(new Set(bottomOrder(844)));
+	});
+
+	it("sem altura, os botões esperam antes da faixa, e os testes nunca", () => {
+		const heights = new Map([
+			["saves", 206],
+			["bar", 56],
+			["corner", 44],
+			["follow", 112],
+		]);
+		expect(crowdedOut(heights, 500)).toEqual([]);
+		expect(crowdedOut(heights, 400)).not.toContain("bar");
+		expect(crowdedOut(heights, 400)).toContain("corner");
+		expect(crowdedOut(heights, 340)).toContain("bar");
+		expect(crowdedOut(heights, 100)).not.toContain("follow");
+		expect(crowdedOut(new Map([["bar", 56]]), 10)).toEqual([]);
 	});
 
 	it("só há cruzamento quando as caixas dividem área, não ao encostar", () => {
