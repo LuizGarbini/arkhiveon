@@ -762,6 +762,72 @@ export async function createRemoteEntity<T extends { id: string }>(
 	return entity;
 }
 
+/** Como terminou a criação confirmada de uma ficha. */
+export type CharacterCreateOutcome =
+	/** Este envio criou a linha. */
+	| "created"
+	/** Um envio anterior já tinha criado; a linha recebeu o preenchimento atual. */
+	| "recovered"
+	/** Já existia e alguém editou depois: vale o que está no banco. */
+	| "kept";
+
+/**
+ * Cria a ficha com o id escolhido pelo cliente. Se a resposta de um envio
+ * anterior se perdeu, o insert repetido bate na chave primária e a linha que
+ * já existe é aproveitada, em vez de nascer uma segunda ficha.
+ */
+export async function createRemoteCharacterOnce<T extends { id: string }>(
+	entity: T,
+	campaignId: string,
+): Promise<{ entity: T; outcome: CharacterCreateOutcome }> {
+	const row = rowFor(
+		"character",
+		entity as Record<string, unknown>,
+		campaignId,
+	) as TablesInsert<"characters">;
+	try {
+		await insertEntityRow("character", row);
+		return { entity, outcome: "created" };
+	} catch (error) {
+		if (!isRecord(error) || error.code !== "23505") throw error;
+		const supabase = requireSupabase();
+		const { data: existing, error: readError } = await supabase
+			.from(SUPABASE_TABLES.characters)
+			.select("id,data,campaign_id,created_by,created_at,updated_at")
+			.eq("id", entity.id)
+			.maybeSingle();
+		if (readError) throw readError;
+		if (!existing || existing.campaign_id !== campaignId) throw error;
+
+		// Ninguém mexeu desde a criação: o preenchimento atual vale. O filtro por
+		// `updated_at` evita passar por cima de uma edição que chegue agora.
+		if (existing.updated_at === existing.created_at) {
+			const { data: updated, error: updateError } = await supabase
+				.from(SUPABASE_TABLES.characters)
+				.update({ data: row.data, name: row.name, system: row.system })
+				.eq("id", entity.id)
+				.eq("updated_at", existing.updated_at)
+				.select("id");
+			if (updateError) throw updateError;
+			if (updated?.length) {
+				return {
+					entity: { ...entity, createdBy: existing.created_by },
+					outcome: "recovered",
+				};
+			}
+		}
+		return {
+			entity: {
+				...entity,
+				...(isRecord(existing.data) ? existing.data : {}),
+				id: entity.id,
+				createdBy: existing.created_by,
+			},
+			outcome: "kept",
+		};
+	}
+}
+
 /**
  * O banco aceitou o UPDATE mas não alterou nenhuma linha: a policy de RLS
  * escondeu a ficha de quem salvou (ou ela foi apagada). Sem este erro o

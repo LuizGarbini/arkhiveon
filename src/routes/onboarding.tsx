@@ -3,6 +3,7 @@ import { ArrowRight, LogOut } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { DashboardHeroBackground } from "@/components/dashboard-hero-background";
 import { NotificationsPopover } from "@/components/notifications-popover";
+import { OnboardingInvite } from "@/components/onboarding-invite";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -330,6 +331,8 @@ function OnboardingPage() {
 						)}
 					</div>
 				</div>
+
+				<OnboardingInvite disabled={busy || isSigningOut} />
 
 				<div className="flex flex-col items-center gap-2 text-center">
 					{user?.email ? (

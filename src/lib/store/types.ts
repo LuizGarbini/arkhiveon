@@ -1084,6 +1084,10 @@ export interface RPGState {
 	addCharacter: (
 		character: Partial<Omit<Character, "id" | "createdAt">>,
 	) => Character;
+	createCharacter: (
+		id: string,
+		character: Partial<Omit<Character, "id" | "createdAt">>,
+	) => Promise<import("./character-slice").CreateCharacterResult>;
 	updateCharacter: (
 		id: string,
 		character: Partial<Character>,

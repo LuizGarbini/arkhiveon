@@ -53,7 +53,7 @@ export function WizardProgressHeader({
 							type="button"
 							onClick={() => onSelectStep(step.id)}
 							className={cn(
-								"flex min-w-[120px] flex-1 items-center gap-2.5 rounded-xl border p-2.5 text-left transition-all select-none cursor-pointer",
+								"flex min-h-[44px] min-w-[120px] flex-1 items-center gap-2.5 rounded-xl border p-2.5 text-left transition-all select-none cursor-pointer",
 								isCurrent
 									? "border-primary/60 bg-primary/10 ring-1 ring-primary/20"
 									: isPast
