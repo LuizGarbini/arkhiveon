@@ -390,7 +390,7 @@ export function MapStudio() {
 	const [cursor, setCursor] = useState<Point | null>(null);
 	const assetPreview = useRef<HTMLImageElement>(null);
 	const [showNew, setShowNew] = useState(false);
-	const [demo] = useState(() =>
+	const [demo, setDemo] = useState(() =>
 		new URLSearchParams(window.location.search).has("demonstracao"),
 	);
 	const [showAdventures, setShowAdventures] = useState(demo);
@@ -1551,6 +1551,13 @@ export function MapStudio() {
 				saveState === "idle" && (
 					<GuideInvitation
 						ready={ready}
+						table={{ href: backHref, fromCampaign: Boolean(campaign) }}
+						onPlay={() => {
+							setDemo(true);
+							setAdventureVisits(0);
+							playingAdventure.current = true;
+							setShowAdventures(true);
+						}}
 						onStart={beginGuide}
 						onDismiss={dismissGuide}
 					/>

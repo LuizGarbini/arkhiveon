@@ -334,6 +334,19 @@ function OnboardingPage() {
 
 				<OnboardingInvite disabled={busy || isSigningOut} />
 
+				<p className="text-center text-sm text-white/65">
+					Quer ver como é antes?{" "}
+					<a
+						href="/vtt-v2.html?demonstracao"
+						target="_blank"
+						rel="noopener noreferrer"
+						className="inline-flex min-h-[44px] items-center rounded-md font-semibold text-white underline decoration-white/40 underline-offset-4 hover:decoration-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+					>
+						Jogar uma demonstração
+						<span className="sr-only"> (abre em nova aba)</span>
+					</a>
+				</p>
+
 				<div className="flex flex-col items-center gap-2 text-center">
 					{user?.email ? (
 						<p className="max-w-sm truncate text-[12px] text-white/45">
