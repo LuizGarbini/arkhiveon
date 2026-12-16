@@ -1,5 +1,6 @@
 import type { StateCreator } from "zustand";
 import { showToast } from "@/components/ui/toast";
+import { withLevelReview } from "@/core/rules/level-up";
 import { isDeepEqual } from "@/lib/deep-equal";
 import {
 	type CharacterCreateOutcome,
@@ -413,11 +414,14 @@ export const createCharacterSlice: StateCreator<
 		// Rede de segurança: só vai pro banco o que difere da cópia local.
 		// Uma tela que mande a ficha inteira não regrava campos intocados.
 		const current = existing as unknown as Record<string, unknown>;
-		const changes = Object.fromEntries(
-			Object.entries(character).filter(
-				([key, value]) => !isDeepEqual(value, current[key]),
-			),
-		) as Partial<Character>;
+		const changes = withLevelReview(
+			existing,
+			Object.fromEntries(
+				Object.entries(character).filter(
+					([key, value]) => !isDeepEqual(value, current[key]),
+				),
+			) as Partial<Character>,
+		);
 		if (Object.keys(changes).length === 0) return Promise.resolve();
 		const updated = {
 			...existing,

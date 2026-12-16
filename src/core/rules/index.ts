@@ -4,6 +4,7 @@ export * from "./combat-stats";
 export * from "./conditions";
 export * from "./equipment";
 export * from "./item-links";
+export * from "./level-up";
 export * from "./modifier-engine";
 export * from "./skills-engine";
 export * from "./spell-slots";
