@@ -48,7 +48,7 @@ export interface OutboxItem {
 export interface FeedMember {
 	userId: string;
 	role: string;
-	/** Parte do e-mail antes da arroba, para quem está fora da mesa agora. */
+	/** Nome do cadastro, para quem está fora da mesa agora. */
 	handle: string | null;
 }
 

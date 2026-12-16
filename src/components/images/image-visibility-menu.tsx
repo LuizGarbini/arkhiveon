@@ -3,6 +3,7 @@ import {
 	DropdownMenuGroup,
 	DropdownMenuLabel,
 } from "@/components/ui/dropdown-menu";
+import { memberLabel } from "@/lib/account/person-name";
 import { membershipRoleLabel, type SharePerson } from "@/lib/content-audience";
 import type { ImageAudience } from "@/lib/image-visibility";
 
@@ -79,8 +80,7 @@ export function ImageVisibilityMenuItems({
 								togglePerson(person.userId, checked)
 							}
 						>
-							{person.email || "Participante"} ·{" "}
-							{membershipRoleLabel(person.role)}
+							{memberLabel(person)} · {membershipRoleLabel(person.role)}
 						</DropdownMenuCheckboxItem>
 					))}
 				</>

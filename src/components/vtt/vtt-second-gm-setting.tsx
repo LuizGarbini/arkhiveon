@@ -17,14 +17,18 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast";
-import type { Campaign, MembershipRole } from "@/lib/store/types";
+import { memberLabel } from "@/lib/account/person-name";
+import type { Campaign, CampaignMember } from "@/lib/store/types";
 import { setSecondGM, useSecondGM } from "@/lib/vtt/second-gm";
 
 const ONLY_OWNER = "only-owner";
 
 interface SecondGMSettingProps {
 	campaign: Pick<Campaign, "id" | "name" | "ownerId">;
-	members: readonly { userId: string; email: string; role: MembershipRole }[];
+	members: readonly Pick<
+		CampaignMember,
+		"userId" | "name" | "email" | "role"
+	>[];
 }
 
 export function VTTSecondGMSetting({
@@ -131,13 +135,15 @@ function SecondGMSelect({
 				disabled={saving}
 			>
 				<SelectTrigger ref={trigger} id={field} aria-describedby={help}>
-					<SelectValue>{() => current?.email ?? "Somente eu"}</SelectValue>
+					<SelectValue>
+						{() => (current ? memberLabel(current) : "Somente eu")}
+					</SelectValue>
 				</SelectTrigger>
 				<SelectContent>
 					<SelectItem value={ONLY_OWNER}>Somente eu</SelectItem>
 					{members.map((member) => (
 						<SelectItem key={member.userId} value={member.userId}>
-							{member.email}
+							{memberLabel(member)}
 						</SelectItem>
 					))}
 				</SelectContent>
@@ -161,14 +167,18 @@ function SecondGMSelect({
 						<AlertDialogDescription className="leading-relaxed">
 							{next && (
 								<>
-									<strong className="text-foreground">{next.email}</strong>{" "}
+									<strong className="text-foreground">
+										{memberLabel(next)}
+									</strong>{" "}
 									poderá conduzir as cenas, controlar a névoa e ver a camada
 									secreta de <strong>{campaign.name}</strong>.{" "}
 								</>
 							)}
 							{current && (
 								<>
-									<strong className="text-foreground">{current.email}</strong>{" "}
+									<strong className="text-foreground">
+										{memberLabel(current)}
+									</strong>{" "}
 									volta a ter apenas o acesso de co-mestre
 									{revoke && (
 										<>

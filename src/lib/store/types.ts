@@ -150,7 +150,6 @@ export interface ActivityEntry {
 	entityId: string;
 	entityName: string;
 	actorName?: string;
-	actorEmail?: string;
 }
 
 export interface AppNotification {
@@ -837,6 +836,16 @@ export interface Membership {
 
 export type InviteStatus = "pending" | "accepted" | "declined" | "expired";
 
+export interface CampaignMember {
+	id: string;
+	userId: string;
+	/** Nome do cadastro. Nulo se a pessoa não informou. */
+	name?: string | null;
+	/** O servidor só devolve ao titular da campanha e à própria pessoa. */
+	email: string | null;
+	role: MembershipRole;
+}
+
 export interface Invite {
 	id: string;
 	campaignId: string;
@@ -873,12 +882,7 @@ export type TransferCampaignOwnershipStatus =
 export interface TransferCampaignOwnershipResult {
 	status: TransferCampaignOwnershipStatus;
 	message: string;
-	members?: Array<{
-		id: string;
-		userId: string;
-		email: string;
-		role: MembershipRole;
-	}>;
+	members?: CampaignMember[];
 	invites?: Invite[];
 }
 
@@ -1059,12 +1063,7 @@ export interface RPGState {
 		newOwnerId: string,
 	) => Promise<TransferCampaignOwnershipResult>;
 	loadCampaignMembersAndInvites: (campaignId: string) => Promise<{
-		members: Array<{
-			id: string;
-			userId: string;
-			email: string;
-			role: MembershipRole;
-		}>;
+		members: CampaignMember[];
 		invites: Invite[];
 	}>;
 	resetCampaigns: () => void;

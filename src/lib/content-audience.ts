@@ -2,7 +2,8 @@ import type { ContentShare, MembershipRole } from "./store/types";
 
 export interface SharePerson {
 	userId: string;
-	email: string;
+	name?: string | null;
+	email: string | null;
 	role: MembershipRole;
 }
 

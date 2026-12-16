@@ -7,7 +7,9 @@
  * errado), encaminha a saída (`fog_update`/`explored_reset` no `gm`, arrasto
  * oculto no `gmonly`) e faz o `track` da presença no canal próprio.
  */
+
 import type { RealtimeChannel } from "@supabase/supabase-js";
+import { personName } from "@/lib/account/person-name";
 import { type AreaImpact, readAreaImpact } from "./area-impact";
 import type { DragMove } from "./drag-broadcast";
 import { readDragBatch } from "./drag-broadcast";
@@ -86,14 +88,12 @@ export interface RoomMessage {
 export interface RoomUser {
 	id: string;
 	email?: string | null;
-	user_metadata?: { full_name?: string } | null;
+	user_metadata?: unknown;
 }
 
-/** Nome na mesa: nome completo, começo do e-mail ou "Aventureiro". */
+/** Nome na mesa, ou "Aventureiro". O e-mail nunca aparece para os outros. */
 export function roomDisplayName(user: RoomUser): string {
-	return (
-		user.user_metadata?.full_name || user.email?.split("@")[0] || "Aventureiro"
-	);
+	return personName(user) ?? "Aventureiro";
 }
 
 export interface RoomPresenceInput {

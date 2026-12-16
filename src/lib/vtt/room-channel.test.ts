@@ -108,11 +108,20 @@ describe("tópico, config e mensagens", () => {
 		});
 	});
 
-	it("nome na mesa: nome completo, e-mail, Aventureiro", () => {
+	it("nome na mesa: o do cadastro ou Aventureiro, nunca o e-mail", () => {
 		expect(
 			roomDisplayName({ id: "a", user_metadata: { full_name: "Ana" } }),
 		).toBe("Ana");
-		expect(roomDisplayName({ id: "a", email: "bia@x.com" })).toBe("bia");
+		expect(
+			roomDisplayName({
+				id: "a",
+				email: "bia@x.com",
+				user_metadata: { name: "Bia Reis" },
+			}),
+		).toBe("Bia Reis");
+		expect(roomDisplayName({ id: "a", email: "bia@x.com" })).toBe(
+			"Aventureiro",
+		);
 		expect(roomDisplayName({ id: "a" })).toBe("Aventureiro");
 	});
 

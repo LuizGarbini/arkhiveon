@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/button";
 import { showToast } from "@/components/ui/toast";
 import { objectArt } from "@/components/vtt-v2/studio-assets";
 import { studioPaintedFogCoverage } from "@/components/vtt-v2/studio-fog-mask";
+import { personName } from "@/lib/account/person-name";
 import { useAuth } from "@/lib/auth";
 import { useRPGStore } from "@/lib/store";
 import { areaWave } from "@/lib/vtt/area-impact";
@@ -302,21 +303,6 @@ import {
 	VTTPlanDiscoveries,
 } from "./vtt-plan-discoveries";
 import { VTTPlanTurn } from "./vtt-plan-turn";
-
-function readFullName(metadata: unknown): string {
-	if (!metadata || typeof metadata !== "object") return "";
-	const name = (metadata as { full_name?: unknown }).full_name;
-	return typeof name === "string" ? name.trim() : "";
-}
-
-function tableUserName(
-	user: { email?: string | null; user_metadata?: unknown } | null,
-): string {
-	const named = readFullName(user?.user_metadata);
-	if (named) return named;
-	const local = user?.email?.split("@")[0]?.trim();
-	return local || "Você";
-}
 
 function paintPings(
 	layer: Graphics,
@@ -837,12 +823,11 @@ function PlanCanvas({
 	const userIdRef = useRef(user?.id);
 	userIdRef.current = user?.id;
 	const userNameRef = useRef("Você");
-	userNameRef.current = tableUserName(user);
+	userNameRef.current = personName(user) ?? "Você";
 	const onRemoveTemplatesRef = useRef(onRemoveTemplates);
 	onRemoveTemplatesRef.current = onRemoveTemplates;
 	const authorNameRef = useRef<string | null>(null);
-	authorNameRef.current =
-		user?.user_metadata?.full_name || user?.email?.split("@")[0] || null;
+	authorNameRef.current = personName(user);
 	const lastBroadcastTimeRef = useRef(0);
 	const lastCursorBroadcastRef = useRef(0);
 

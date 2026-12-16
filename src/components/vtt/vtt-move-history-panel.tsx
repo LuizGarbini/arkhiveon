@@ -11,6 +11,7 @@ import {
 	TooltipContent,
 	TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { personName } from "@/lib/account/person-name";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import {
@@ -228,8 +229,7 @@ function MovePanelContent({ onUpdateToken, in3D }: PanelProps) {
 				from: current,
 				to: move.from,
 				authorId: user.id,
-				authorName:
-					user.user_metadata?.full_name || user.email?.split("@")[0] || null,
+				authorName: personName(user),
 				kind: "undo",
 			},
 			Promise.resolve(saved),

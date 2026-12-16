@@ -17,6 +17,7 @@ import { GlobalSearch } from "@/components/global-search";
 import { JamPresenceSync } from "@/components/jam-presence-sync";
 import { KeyboardShortcutsDialog } from "@/components/keyboard-shortcuts-dialog";
 import { NotificationsPopover } from "@/components/notifications-popover";
+import { personName } from "@/lib/account/person-name";
 
 const SpotifyJamCard = lazy(() =>
 	import("@/components/spotify-jam-card").then((m) => ({
@@ -113,11 +114,7 @@ export function AppHeader({ isSidebarOpen, onToggleSidebar }: AppHeaderProps) {
 		}
 	}, [notifications, toast]);
 
-	const metadataName = user?.user_metadata?.name;
-	const userName =
-		typeof metadataName === "string" && metadataName.trim()
-			? metadataName
-			: "Aventureiro";
+	const userName = personName(user) ?? "Aventureiro";
 	const userEmail = user?.email || "contato@arkhiveon.com";
 	const userImage = spotifyUser?.image || "";
 	const initials = userName
