@@ -1,3 +1,4 @@
+import { create } from "zustand";
 import { cameraCenteredOn } from "./camera-pull";
 import { clampPlanZoom } from "./viewport";
 import { useVTTStore } from "./vtt-store";
@@ -7,14 +8,19 @@ import { useVTTStore } from "./vtt-store";
  * magias e devolver o mapa já enquadrado para marcar a área.
  */
 const FRESH_MS = 1000;
-let askedAt = Number.NEGATIVE_INFINITY;
+/** Um pedido novo a cada toque: no computador a ficha pode já estar aberta. */
+export const useSpellsRequest = create<{ tokenId: string; at: number }>(() => ({
+	tokenId: "",
+	at: Number.NEGATIVE_INFINITY,
+}));
 
 /** A ficha abre na aba de ataques e magias, com o cabeçalho recolhido. */
 export function openSheetAtSpells(tokenId: string) {
-	askedAt = performance.now();
+	useSpellsRequest.setState({ tokenId, at: performance.now() });
 	useVTTStore.getState().setShowCharacterSheetId(tokenId);
 }
-export const spellsAsked = () => performance.now() - askedAt < FRESH_MS;
+export const spellsAsked = (at: number | null) =>
+	at !== null && performance.now() - at < FRESH_MS;
 
 /** Casas que cabem no lado menor da tela ao mirar, com folga para a área inteira. */
 const AIM_CELLS = 14;

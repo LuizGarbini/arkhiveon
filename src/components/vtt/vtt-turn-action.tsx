@@ -5,12 +5,9 @@ import { openSheetAtSpells } from "@/lib/vtt/phone-sheet";
 import { useSheetWeaponAttacks } from "./sheet/use-sheet-weapon-attacks";
 import { useVTTSheetTarget } from "./use-vtt-sheet-target";
 
+/** Só a ficha de D&D 5e tem na mesa a aba que lista as magias. */
 const castsSpells = (character: Character | null): character is Character =>
-	Boolean(
-		character &&
-			["dnd5e", "dnd2024"].includes(character.system) &&
-			character.spellsList?.length,
-	);
+	character?.system === "dnd5e" && Boolean(character.spellsList?.length);
 
 /** As magias da ficha num toque, ao lado dos ataques. */
 export function VTTSpellsButton({

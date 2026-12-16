@@ -742,7 +742,7 @@ function MobileSheet({
 			title={<span className="sr-only">Ficha de {name}</span>}
 			aria-label={`Ficha de ${name}`}
 			data-vtt-focus-scope="sheet"
-			className="vtt-sheet-full flex gap-1 h-[min(88dvh,46rem)] flex-col overscroll-contain bg-card-elevated backdrop-blur-none [&>:last-child]:min-h-0 [&>:last-child]:flex-1"
+			className="vtt-sheet-full flex gap-1 h-[min(88dvh,46rem)] flex-col overscroll-contain bg-card-elevated backdrop-blur-none [&>:first-child]:-mb-4 [&>:last-child]:min-h-0 [&>:last-child]:flex-1"
 			overlayClassName="bg-black/60 backdrop-blur-none"
 		>
 			{tableAlert ? (

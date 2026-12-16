@@ -15,7 +15,7 @@ import type { SystemConfig } from "@/lib/systems";
 import { normalizeTableResources } from "@/lib/table-resources";
 import { cn } from "@/lib/utils";
 import { visibleHpLabel } from "@/lib/vtt/character-hp";
-import { spellsAsked } from "@/lib/vtt/phone-sheet";
+import { spellsAsked, useSpellsRequest } from "@/lib/vtt/phone-sheet";
 import { nextHeroCollapsed } from "./hero-collapse";
 import { AttacksTab } from "./sheet-attacks";
 import { EquipmentTab } from "./sheet-equipment";
@@ -118,13 +118,24 @@ export function SheetBody({
 	notice?: ReactNode;
 }) {
 	const idPrefix = useId();
+	const spellsAt = useSpellsRequest((state) =>
+		state.tokenId === resources.casterTokenId ? state.at : null,
+	);
+	const [seenSpells, setSeenSpells] = useState(spellsAt);
 	const [tab, setTab] = useState<TabId>(() =>
-		spellsAsked() ? "ataques" : "resumo",
+		spellsAsked(spellsAt) ? "ataques" : "resumo",
 	);
 	const [slideDir, setSlideDir] = useState<"left" | "right" | null>(null);
 	const [equipmentOpen, setEquipmentOpen] = useState(false);
 	// Pelo atalho Magias, a lista já começa no alto.
-	const [collapsed, setCollapsed] = useState(spellsAsked);
+	const [collapsed, setCollapsed] = useState(() => spellsAsked(spellsAt));
+	if (spellsAt !== seenSpells) {
+		setSeenSpells(spellsAt);
+		if (spellsAsked(spellsAt)) {
+			setTab("ataques");
+			setCollapsed(true);
+		}
+	}
 	const lastToggle = useRef(0);
 	// Ataques, perícias e equipamento vêm dos itens vinculados: só o D&D 5e.
 	const tabbed = character?.system === "dnd5e" && stats !== null;
