@@ -31,7 +31,6 @@ só foi simulado está dito.
 | Importar campanha | Não existia importação; `campaign-backup.ts` só exportava parte em JSON | Alta | Claude | Migração nova | Em andamento em `garbini/campanha-portatil` |
 | Gasto de espaços de magia | `set_character_resources` grava estado absoluto: perde gasto simultâneo e desfaz descanso | Alta | Claude | Migração nova | Em andamento em `garbini/vtt-magias` |
 | Mestre e dois jogadores reais | Aventuras e guia só rodaram na mesa de teste, sem conta | Alta | Claude e Luiz | Banco local | Roteiro com três sessões distintas |
-| Partida após recarregar | O progresso da aventura vive na memória da página | Média | Claude | Nenhuma | Gravar a sessão no aparelho |
 | Mensagem pendente após recarregar | Uma mensagem ainda não enviada se perde | Média | Claude | Nenhuma | Fila local |
 | `/join` sem login | O convite se perde ao entrar | Média | Claude | Nenhuma | Guardar o destino antes do login |
 | CA vazia na ficha | É gravada como 0; a revisão avisa | Média | Claude | Nenhuma | Calcular a CA sem armadura |
@@ -85,6 +84,8 @@ Tocaram sem login, sem som, em velocidade reduzida. Nada foi baixado.
 - Branch integrada em `98f628e7`: 4.284 testes do front, tipos e Biome.
 - Farol e Forja jogados do início ao combate no navegador, sem erro de página.
 - Guia completo em 1440 e 390 px.
+- Partida retomada depois de recarregar a página, na cena em que parou. Vale
+  para este aparelho; um arquivo de aventura aberto à mão não é guardado.
 - Mensagens: testes SQL locais e Realtime com quatro contas fictícias.
 - Criação de ficha: rede simulada. **Não** testada com Postgres real.
 - A página inicial não foi vista: o botão "Jogar uma demonstração" em `/` segue

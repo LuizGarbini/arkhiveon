@@ -26,6 +26,11 @@ import {
 	readAdventureFile,
 	type StudioAdventurePack,
 } from "./studio-adventure-pack";
+import {
+	adventureEdition,
+	createAdventureSaver,
+	loadAdventureProgress,
+} from "./studio-adventure-progress";
 import { sendStudioAdventure, sendStudioMap } from "./studio-campaign-export";
 import type { StudioLessonStep } from "./studio-lesson";
 import type { StudioMap } from "./studio-model";
@@ -38,6 +43,7 @@ import {
 	type StudioTableSession,
 } from "./studio-table-session";
 
+const FILE_ID = "arquivo-";
 const StudioTable = lazy(() => import("./studio-table"));
 
 /** Uma partida que continua de onde parou ao reabrir a janela. */
@@ -172,6 +178,27 @@ function linkedMaps(root: StudioMap, maps: readonly StudioMap[]) {
 	return [...found.values()];
 }
 
+const saver = createAdventureSaver();
+const restoring = new WeakMap<Map<string, PausedAdventure>, Promise<void>>();
+
+/** Devolve as partidas deste aparelho, uma vez por abertura da página. */
+function restore(paused: Map<string, PausedAdventure>) {
+	const known = restoring.get(paused);
+	if (known) return known;
+	const loading = loadAdventureProgress().then((saved) => {
+		const editions = new Map([
+			[FAROL_ADVENTURE.id, adventureEdition(FAROL_ADVENTURE.maps())],
+			[FORJA_ADVENTURE.id, adventureEdition(FORJA_ADVENTURE.maps())],
+			[bellEntry().id, adventureEdition(undefined)],
+		]);
+		for (const { id, edition, snapshot } of saved)
+			if (!paused.has(id) && editions.get(id) === edition)
+				paused.set(id, { snapshot: () => snapshot });
+	});
+	restoring.set(paused, loading);
+	return loading;
+}
+
 export default function StudioAdventureDialog({
 	campaign,
 	current,
@@ -189,6 +216,7 @@ export default function StudioAdventureDialog({
 	/** Partidas em andamento, guardadas por quem abre esta janela. */
 	paused: Map<string, PausedAdventure>;
 }) {
+	if (typeof indexedDB !== "undefined") use(restore(paused));
 	const [entries, setEntries] = useState<Entry[]>(() => [
 		packEntry(FAROL_ADVENTURE),
 		packEntry(FORJA_ADVENTURE),
@@ -237,7 +265,7 @@ export default function StudioAdventureDialog({
 			return;
 		}
 		const { maps, ...details } = reading.adventure;
-		const id = `arquivo-${crypto.randomUUID()}`;
+		const id = `${FILE_ID}${crypto.randomUUID()}`;
 		setEntries((current) => [
 			packEntry({ ...details, id, maps: () => maps }, true),
 			...current,
@@ -453,6 +481,7 @@ export default function StudioAdventureDialog({
 							disabled={sending}
 							onClick={() => {
 								paused.delete(entry.id);
+								void saver.forget(entry.id);
 								setTesting(true);
 								setIssues([]);
 							}}
@@ -531,8 +560,12 @@ function AdventureTable({
 		() =>
 			paused.get(id)?.session ?? (maps && prepareTableSession(maps[0], maps)),
 	);
+	const [edition] = useState(() => adventureEdition(maps));
 	const keep = (table: Pick<PausedAdventure, "snapshot"> | null) => {
-		if (table) paused.set(id, { session, snapshot: table.snapshot });
+		if (!table) return;
+		paused.set(id, { session, snapshot: table.snapshot });
+		// Um arquivo aberto ganha outra identidade a cada vez: não há para onde voltar.
+		if (!id.startsWith(FILE_ID)) saver.save(id, edition, table.snapshot);
 	};
 	// O limite fica aqui dentro: acima dele, a espera descartaria a partida.
 	return (
