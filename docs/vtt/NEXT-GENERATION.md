@@ -85,6 +85,16 @@ salvo dos mapas não mudaram.
 - `pnpm preview:record` sem cenário voltou a passar.
 - Toda cripta com ossuário traz a pista da descida. Antes, 42 de 1.200 saíam sem.
 
+**Ciclo 10: peças escondidas**
+
+- Peça atrás de móvel, parede, escada ou telhado mostra a silhueta só no trecho
+  ocultado, na mesa de teste e na campanha. A cor diz se está escolhida, se é a
+  vez dela ou se é inimiga. Quem usa retrato aparece pelo próprio retrato.
+- Um toque até 22 px do centro de uma peça escondida vale como toque nela.
+- Peça sob névoa, só na memória ou fora de visão nunca ganha silhueta, mesmo com
+  o móvel da frente à vista.
+- Custa até 3 chamadas por peça que pode estar escondida e nenhuma pelas demais.
+
 ## Objetivos pendentes
 
 - Teste em celular físico. Só houve emulação em 390 px.
@@ -106,6 +116,11 @@ salvo dos mapas não mudaram.
 
 ## Decisões arquiteturais
 
+- **A silhueta é decidida por pixel** (`studio-token-silhouette.ts`), com teste de
+  profundidade invertido e estêncil. Esvaecer o móvel foi descartado: a silhueta
+  já resolve a leitura, sem transição que pisque ao girar. As peças são
+  desenhadas depois do cenário opaco (`TOKEN_RENDER_ORDER`). Cenário opaco
+  montado depois das miniaturas precisa passar por `occluders.scan`.
 - **Informação de cena é derivada na hora de desenhar.** Recinto, rocha e luz
   saem das paredes e da transparência do piso. Nada novo é salvo.
 - **Gerado ou manual** se distingue pelos ids `furnished-…`, pela marca
