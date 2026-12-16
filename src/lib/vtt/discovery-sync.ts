@@ -188,7 +188,7 @@ export async function loadDiscoveryActivity(
 	const { data, error } = await connected()
 		.from("vtt_discovery_attempts")
 		.select(
-			"discovery_id,user_id,actor_name,attempted_at,found,triggered_body,trap_damage,trap_damage_applied,reward_claimed,total",
+			"discovery_id,user_id,actor_name,attempted_at,found,triggered_body,trap_damage,trap_damage_applied,reward_claimed,total,die",
 		)
 		.eq("scene_id", sceneId)
 		.not("attempted_at", "is", null)
@@ -309,6 +309,23 @@ export async function attemptSceneDiscovery(
 		die: typeof item.die === "number" ? item.die : null,
 		card: readCard(item),
 	};
+}
+
+/** Devolve a pista a quem não achou nada. Só a equipe da mesa pode. */
+export async function allowDiscoveryRetry(
+	sceneId: string,
+	discoveryId: string,
+	userId: string,
+) {
+	const { data, error } = await connected().rpc("vtt_allow_discovery_retry", {
+		p_scene_id: sceneId,
+		p_discovery_id: discoveryId,
+		p_user_id: userId,
+	});
+	if (isMissingDiscoveries(error))
+		throw new Error("Esta mesa ainda não permite outra tentativa.");
+	if (error || data !== true)
+		throw new Error("Não foi possível liberar a tentativa. Tente de novo.");
 }
 
 export async function shareDiscoveryLetter(

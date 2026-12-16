@@ -7,6 +7,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
+import { showToast } from "@/components/ui/toast";
 import { ASSETS } from "@/components/vtt-v2/studio-assets";
 import type { StudioDiscoveryMarker } from "@/components/vtt-v2/studio-discovery";
 import { studioPaintedFogCoverage } from "@/components/vtt-v2/studio-fog-mask";
@@ -15,10 +16,13 @@ import { DISCOVERY_KIND_LABELS, discoveryKind } from "@/lib/vtt/discovery-kind";
 import {
 	activityOutcome,
 	activityRoll,
+	attemptKey,
+	canRetry,
 	createDiscoveryNotices,
 	isFreeTalk,
 } from "@/lib/vtt/discovery-notice";
 import {
+	allowDiscoveryRetry,
 	type DiscoveryActivity,
 	isMissingDiscoveries,
 	loadDiscoveryActivity,
@@ -50,6 +54,8 @@ type ReadState = {
 	status: "ready" | "missing" | "error";
 	version: number;
 };
+
+const NONE: ReadonlySet<string> = new Set();
 
 const activityClock = new Intl.DateTimeFormat("pt-BR", {
 	hour: "2-digit",
@@ -98,6 +104,10 @@ export function useVTTSceneDiscoveries({
 		version: number;
 		error?: true;
 	}>();
+	const [rollingKeys, setRollingKeys] = useState<ReadonlySet<string>>(NONE);
+	const [retrying, setRetrying] = useState<string | null>(null);
+	/** Pistas que esta pessoa não achou: avisa quando puder tentar de novo. */
+	const missed = useRef(new Set<string>());
 	const refreshActivity = useCallback(
 		() => setActivityVersion((count) => count + 1),
 		[],
@@ -166,8 +176,15 @@ export function useVTTSceneDiscoveries({
 		void loadDiscoveryActivity(sceneId, signal)
 			.then((rows) => {
 				if (signal.aborted) return;
+				notices.attempts(sceneId, rows, clues.current, (key, rolling) =>
+					setRollingKeys((current) => {
+						const next = new Set(current);
+						if (rolling) next.add(key);
+						else next.delete(key);
+						return next;
+					}),
+				);
 				setActivity({ sceneId, rows, version: activityVersion });
-				notices.attempts(sceneId, rows, clues.current);
 			})
 			.catch(() => {
 				if (!signal.aborted)
@@ -193,6 +210,28 @@ export function useVTTSceneDiscoveries({
 		return () => controller.abort();
 	}, [enabled, showChests, sceneId, chestVersion]);
 
+	async function allowRetry(attempt: DiscoveryActivity[number]) {
+		if (retrying) return;
+		setRetrying(attemptKey(attempt));
+		try {
+			await allowDiscoveryRetry(sceneId, attempt.discovery_id, attempt.user_id);
+			showToast("success", {
+				title: "Nova tentativa liberada",
+				description: `${attempt.actor_name || "A pessoa"} pode examinar de novo.`,
+			});
+			refreshActivity();
+		} catch (cause) {
+			showToast("error", {
+				title:
+					cause instanceof Error
+						? cause.message
+						: "Não foi possível liberar a tentativa.",
+			});
+		} finally {
+			setRetrying(null);
+		}
+	}
+
 	function inspect(entry: PlayerDiscovery) {
 		setHeldChestPoints(chests?.points);
 		openClue.current = entry.id;
@@ -215,6 +254,13 @@ export function useVTTSceneDiscoveries({
 					]);
 					if (signal.aborted) return;
 					clues.current = staffRows;
+					for (const entry of playerRows)
+						if (!entry.card && missed.current.delete(entry.id))
+							showToast("info", {
+								title: "Você pode tentar de novo",
+								description: entry.label,
+								durationMs: 7000,
+							});
 					if (staff) notices.staffShares(sceneId, staffRows);
 					else
 						notices.playerShares(
@@ -586,6 +632,7 @@ export function useVTTSceneDiscoveries({
 												const clue = data?.staff.find(
 													({ id }) => id === attempt.discovery_id,
 												);
+												const rolling = rollingKeys.has(attemptKey(attempt));
 												const time = attempt.attempted_at
 													? new Date(attempt.attempted_at)
 													: null;
@@ -609,13 +656,32 @@ export function useVTTSceneDiscoveries({
 														</div>
 														<p className="break-words text-muted-foreground">
 															{clue?.label ?? "Descoberta"} ·{" "}
-															{activityOutcome(attempt, clue)}
+															{rolling
+																? "Examinando…"
+																: activityOutcome(attempt, clue)}
 														</p>
 														<p className="text-xs text-muted-foreground tabular-nums">
-															{activityRoll(attempt, clue)}
-															{attempt.trap_damage != null &&
+															{rolling
+																? "O dado está rolando"
+																: activityRoll(attempt, clue)}
+															{!rolling &&
+																attempt.trap_damage != null &&
 																` · ${attempt.trap_damage} de dano ${attempt.trap_damage_applied ? "aplicado" : "pendente"}`}
 														</p>
+														{!rolling && canRetry(attempt) && (
+															<Button
+																type="button"
+																size="touch"
+																variant="outline"
+																className="mt-1"
+																disabled={retrying !== null}
+																onClick={() => void allowRetry(attempt)}
+															>
+																{retrying === attemptKey(attempt)
+																	? "Liberando…"
+																	: "Permitir nova tentativa"}
+															</Button>
+														)}
 													</li>
 												);
 											})}
@@ -759,7 +825,8 @@ export function useVTTSceneDiscoveries({
 							openClue.current = null;
 							setInspection(null);
 						}}
-						onResolved={() => {
+						onResolved={(nothingFound) => {
+							if (nothingFound) missed.current.add(inspection.id);
 							refresh();
 							if (showChests) refreshChests();
 						}}

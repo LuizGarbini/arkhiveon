@@ -203,11 +203,17 @@ it("mostra ao mestre o resultado da armadilha quando uma atividade chega à cena
 			trap_damage_applied: true,
 			reward_claimed: false,
 			total: 8,
+			die: 5,
 		},
 	]);
 	act(() => api.onActivity?.());
 	expect(await screen.findByText("Batedora")).toBeTruthy();
-	expect(screen.getByText(/Armadilha acionada/)).toBeTruthy();
+	// Nada do resultado aparece enquanto o dado gira na tela de quem examina.
+	expect(screen.getByText(/Examinando…/)).toBeTruthy();
+	expect(screen.queryByText(/Armadilha acionada|Total 8/)).toBeNull();
+	expect(
+		await screen.findByText(/Armadilha acionada/, undefined, { timeout: 6000 }),
+	).toBeTruthy();
 	expect(screen.getByText("Total 8 · 7 de dano aplicado")).toBeTruthy();
 	expect(api.activity).toHaveBeenLastCalledWith(
 		scene.id,
@@ -511,7 +517,9 @@ it("uma falha com dado físico é mostrada e remove a pista ao atualizar a mesa"
 		target: { value: "6" },
 	});
 	fireEvent.click(within(dialog).getByRole("button", { name: "Confirmar" }));
-	expect(await screen.findByText("A busca não revelou nada.")).toBeTruthy();
+	expect(
+		await screen.findByText("Você não achou nada desta vez."),
+	).toBeTruthy();
 	expect(api.attempt).toHaveBeenCalledWith(scene.id, entry.id, token.id, {
 		total: 6,
 	});

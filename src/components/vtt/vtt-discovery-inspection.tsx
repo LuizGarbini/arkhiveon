@@ -72,7 +72,8 @@ export function DiscoveryInspection({
 	sharedCard?: PlayerDiscovery["card"];
 	hiddenByFog?: boolean;
 	onClose: () => void;
-	onResolved: () => void;
+	/** `missed`: o teste terminou sem revelar nada. */
+	onResolved: (missed?: boolean) => void;
 }) {
 	const [result, setResult] = useState<DiscoveryAttempt | null>(null);
 	const [rolling, setRolling] = useState<{
@@ -128,7 +129,7 @@ export function DiscoveryInspection({
 		if (!rolling) return;
 		setResult(rolling.result);
 		setRolling(null);
-		onResolved();
+		onResolved(!rolling.result.card);
 	}, [rolling, onResolved]);
 
 	const isTalk = normalizeForSearch(entry.skill) === "conversa";
@@ -162,7 +163,7 @@ export function DiscoveryInspection({
 				});
 			} else {
 				setResult(next);
-				onResolved();
+				onResolved(!next.card);
 			}
 		} catch {
 			setError(
@@ -259,7 +260,7 @@ export function DiscoveryInspection({
 			open
 			onOpenChange={(open) => {
 				if (!open && !pending.current) {
-					if (rolling) onResolved();
+					if (rolling) onResolved(!rolling.result.card);
 					onClose();
 				}
 			}}
@@ -362,7 +363,15 @@ export function DiscoveryInspection({
 						)}
 					</div>
 				) : result ? (
-					<output>A busca não revelou nada.</output>
+					<output className="block space-y-1 text-sm">
+						<span className="block font-medium text-foreground">
+							Você não achou nada desta vez.
+						</span>
+						<span className="block text-muted-foreground">
+							Conte ao mestre se quiser tentar de outro jeito. Ele pode permitir
+							uma nova tentativa.
+						</span>
+					</output>
 				) : rolling ? (
 					<>
 						<output>Resolvendo o teste de {entry.skill}…</output>
