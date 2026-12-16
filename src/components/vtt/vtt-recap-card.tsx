@@ -5,6 +5,7 @@ import { useAuth } from "@/lib/auth";
 import { latestSession } from "@/lib/sessions";
 import { useRPGStore } from "@/lib/store";
 import { useCloseSession } from "@/lib/vtt/close-session-store";
+import { useCombatStore } from "@/lib/vtt/combat-store";
 import { stage } from "@/lib/vtt/stage";
 
 /** Na mesma noite ninguém precisa do resumo do que acabou de jogar. */
@@ -37,6 +38,8 @@ export function VTTRecapCard({
 		(s) => s.activeCampaignId === campaignId && !s.isLoadingRemote,
 	);
 	const closing = useCloseSession((s) => s.campaignId !== null);
+	// Na volta ao meio de uma luta, o resumo espera ela acabar.
+	const fighting = useCombatStore((s) => s.round !== null);
 	const { user } = useAuth();
 	const userId = user?.id;
 	const latest = useMemo(() => latestSession(sessions), [sessions]);
@@ -54,6 +57,7 @@ export function VTTRecapCard({
 	if (
 		!ready ||
 		closing ||
+		fighting ||
 		!latest ||
 		!story ||
 		latest.id === seen ||
