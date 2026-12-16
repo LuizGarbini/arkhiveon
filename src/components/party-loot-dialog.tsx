@@ -268,6 +268,7 @@ export function PartyLootDialog({ trigger }: PartyLootDialogProps = {}) {
 			/>
 
 			<DialogContent
+				data-party-loot=""
 				closeButtonSize="icon-touch"
 				className="flex max-h-[85dvh] flex-col overflow-hidden sm:max-w-2xl"
 			>
