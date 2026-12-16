@@ -534,7 +534,7 @@ export function VTTSceneBar({
 							<Button
 								variant={showRosterDrawer ? "default" : "outline"}
 								onClick={() => setShowRosterDrawer(!showRosterDrawer)}
-								aria-label="Personagens e NPCs"
+								aria-label="Biblioteca de personagens e NPCs"
 								aria-expanded={showRosterDrawer}
 								className="size-11 rounded-xl px-0 sm:w-auto sm:px-3"
 							>

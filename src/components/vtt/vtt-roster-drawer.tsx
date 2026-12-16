@@ -130,9 +130,11 @@ export function VTTRosterDrawer({
 	const campaignId = useRPGStore((s) => s.activeCampaignId);
 	const campaign = campaigns.find((c) => c.id === scene?.campaignId);
 	const imageAssetLookup = useImageAssetLookup();
-	const [tab, setTab] = useState<
-		"scene" | "characters" | "npcs" | "custom" | "map"
-	>("scene");
+	const [chosenTab, setTab] = useState<
+		"scene" | "characters" | "npcs" | "custom" | "map" | null
+	>(null);
+	// Sem peça à vista, o jogador veio colocar o personagem.
+	const tab = chosenTab ?? (isGM || tokens.length ? "scene" : "characters");
 	const [query, setQuery] = useState("");
 	const [spellCompendiumOpen, setSpellCompendiumOpen] = useState(false);
 	const searchInputRef = useRef<HTMLInputElement>(null);
@@ -168,13 +170,20 @@ export function VTTRosterDrawer({
 	const visibleCharacters = useMemo(
 		() =>
 			campaignId === scene?.campaignId
-				? characters.filter(
-						(c) =>
-							canViewCharacter(c, {
-								userId: session?.user.id,
-								role: campaign?.myRole,
-							}) && c.characterName.toLocaleLowerCase().includes(search),
-					)
+				? characters
+						.filter(
+							(c) =>
+								canViewCharacter(c, {
+									userId: session?.user.id,
+									role: campaign?.myRole,
+								}) && c.characterName.toLocaleLowerCase().includes(search),
+						)
+						// A ficha de quem está olhando vem primeiro.
+						.sort(
+							(a, b) =>
+								Number(b.createdBy === session?.user.id) -
+								Number(a.createdBy === session?.user.id),
+						)
 				: [],
 		[
 			characters,

@@ -156,6 +156,8 @@ export type StudioCameraControls = {
 type BoardState = {
 	cameraScope?: string;
 	initialFocus?: WallPoint;
+	/** Quem chega vê só o próprio entorno: o resto do mapa está no escuro. */
+	arriveClose?: boolean;
 	immersive?: boolean;
 	scene: StudioTableScene;
 	selected: string | readonly string[];
@@ -239,6 +241,8 @@ function sameFocus(a?: WallPoint, b?: WallPoint) {
 
 const PHONE_WIDTH = 480;
 const ARRIVAL_CELLS = 16;
+const CLOSE_ARRIVAL_CELLS = 10;
+const WIDE_ARRIVAL_CELLS = 18;
 
 const failureMessage = {
 	graphics: "A vista 3D perdeu a conexão com o navegador.",
@@ -298,6 +302,7 @@ function mountBoard(
 	onAttackViewAvailable: (available: boolean) => void,
 	initialFocus?: WallPoint,
 	cameraScope = table.image,
+	arriveClose = false,
 ) {
 	const renderer = new THREE.WebGLRenderer({
 		antialias: true,
@@ -2693,13 +2698,20 @@ function mountBoard(
 			overviewControls(host),
 		);
 		// No celular, o mapa inteiro deixaria quem chega do tamanho de um ponto.
+		const phone = host.clientWidth < PHONE_WIDTH;
 		const near =
-			(ARRIVAL_CELLS * table.cell * scale * host.clientHeight) /
+			((arriveClose
+				? phone
+					? CLOSE_ARRIVAL_CELLS
+					: WIDE_ARRIVAL_CELLS
+				: ARRIVAL_CELLS) *
+				table.cell *
+				scale *
+				host.clientHeight) /
 			(2 * host.clientWidth);
 		const { target, halfHeight } =
 			arrival &&
-			!insets &&
-			host.clientWidth < PHONE_WIDTH &&
+			(arriveClose || (phone && !insets)) &&
 			near < overviewPose.halfHeight
 				? { target: arrival, halfHeight: near }
 				: overviewPose;
@@ -3207,6 +3219,7 @@ export default function StudioTable3D(state: BoardState) {
 				},
 				latestState.current.initialFocus,
 				cameraScope,
+				latestState.current.arriveClose,
 			);
 		} catch {
 			reportFailure("setup");

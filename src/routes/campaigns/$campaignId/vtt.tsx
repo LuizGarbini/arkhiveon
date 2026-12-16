@@ -22,6 +22,7 @@ import {
 	type VTTImportedAdventure,
 } from "@/components/vtt/vtt-adventure-ready";
 import { VTTAiChat } from "@/components/vtt/vtt-ai-chat";
+import { VTTArrivalNotice } from "@/components/vtt/vtt-arrival-notice";
 import { VTTCanvas } from "@/components/vtt/vtt-canvas";
 import { VTTCombatSync } from "@/components/vtt/vtt-combat-panel";
 import { VTTFeedPanel } from "@/components/vtt/vtt-feed-panel";
@@ -3382,6 +3383,10 @@ function VTTSession({
 				<div className="absolute inset-0 flex items-center justify-center text-muted-foreground">
 					<output className="text-sm">Carregando a mesa…</output>
 				</div>
+			)}
+
+			{currentActiveScene && !loadError && !previewPlayer && (
+				<VTTArrivalNotice scene={currentActiveScene} />
 			)}
 
 			{!previewPlayer && (

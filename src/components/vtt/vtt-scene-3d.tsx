@@ -2345,6 +2345,7 @@ export function VTTScene3D({
 			>
 				<Board
 					initialFocus={arrivalFocus}
+					arriveClose={!viewerIsGM && scene.fogEnabled && scene.fogExploration}
 					immersive={immersive}
 					onReturnToPlan={onReturnToPlan}
 					cameraRef={cameraRef}
