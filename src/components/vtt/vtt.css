@@ -217,6 +217,12 @@
 		max(0.75rem, var(--vtt-stage-low-right, 0px))
 	);
 }
+/* Um painel de opções alto fica ao lado das ferramentas, abaixo da vez. */
+.vtt-surface [data-vtt-stage="tool"][data-vtt-left] {
+	right: auto;
+	left: max(4.75rem, var(--vtt-stage-top-left, 0px));
+	max-height: calc(100dvh - 13rem - var(--vtt-stage-turn, 0px));
+}
 /* As vistas do mestre ficam no outro canto, junto das ferramentas dele. */
 .vtt-surface [data-vtt-stage="corner"][data-vtt-left] {
 	right: auto;
@@ -253,9 +259,15 @@
 	order: 1;
 	width: 100%;
 }
-/* No combate, o resumo da sessão passada espera a luta acabar. */
-.vtt-surface:has([data-vtt-stage="turn"]) [data-vtt-stage="recap"] {
-	display: none;
+/* No celular deitado só cabe uma linha: a ordem completa fica em Combate. */
+@media (max-width: 1023px) and (max-height: 500px) {
+	.vtt-surface [data-vtt-stage="turn"] > [data-vtt-turn-queue] {
+		display: none;
+	}
+}
+/* Se ainda faltar altura, nada passa por cima da vez. */
+.vtt-surface [data-vtt-stage="turn"] {
+	z-index: 31;
 }
 /* Sem altura para todos, o aviso espera; ele continua contado na conversa. */
 .vtt-surface [data-vtt-stage][data-vtt-waiting] {

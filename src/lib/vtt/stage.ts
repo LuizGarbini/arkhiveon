@@ -34,14 +34,20 @@ export type StagePiece =
 
 /** Quem só informa espera quando a tela não tem altura para todos. */
 const PATIENT = new Set<string>(["notice", "arrival"]);
+/** Com o celular deitado, os botões da cena cedem à vez e à ferramenta aberta. */
+const SCENE_BUTTONS = new Set<string>(["corner", "tools", "passages"]);
 
 const GAP = 8;
+/** Celular deitado: só cabem três linhas entre o cabeçalho e o zoom. */
+const SHORT = 500;
 /** Abaixo disto o painel cobre quase tudo: não há lado para onde desviar. */
 const SIDE_BY_SIDE = 768;
 /** As salvaguardas saem do canto e entram na pilha (o mesmo corte do CSS). */
 const SAVES_STACK = 832;
 /** Abaixo disto a fila de turnos desce para uma segunda linha. */
 const WIDE_TURN = 640;
+/** Daqui para cima, as opções à esquerda não disputam o centro da pilha. */
+const LEFT_TOOL = 1024;
 /** Largura mínima para a faixa do personagem caber em duas linhas. */
 const MIN_STAGE = 340;
 
@@ -69,6 +75,17 @@ export function stageSides(
 	return { left, right };
 }
 
+/**
+ * A pilha de baixo. No celular deitado, o próximo passo da luta ("Rolar contra
+ * a morte") passa à frente dos botões da cena, que esperam se faltar altura.
+ */
+export function bottomOrder(height: number): readonly string[] {
+	if (height > SHORT) return BOTTOM;
+	const rest: string[] = BOTTOM.filter((name) => name !== "follow");
+	rest.splice(rest.indexOf("bar") + 1, 0, "follow");
+	return rest;
+}
+
 /** Onde cada peça começa, dada a altura das que vêm antes dela. */
 export function stackOffsets(
 	order: readonly string[],
@@ -84,6 +101,26 @@ export function stackOffsets(
 	return offsets;
 }
 
+export function boxesCross(a: Box, b: Box) {
+	return (
+		Math.min(a.right, b.right) > Math.max(a.left, b.left) &&
+		Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top)
+	);
+}
+
+/** A caixa já parada: medir durante a animação de entrada erraria a margem. */
+function settledBox(piece: HTMLElement): Box {
+	const base = piece.offsetParent?.getBoundingClientRect();
+	const left = (base?.left ?? 0) + piece.offsetLeft;
+	const top = (base?.top ?? 0) + piece.offsetTop;
+	return {
+		left,
+		top,
+		right: left + piece.offsetWidth,
+		bottom: top + piece.offsetHeight,
+	};
+}
+
 const pieces = new Set<HTMLElement>();
 
 function arrange() {
@@ -95,11 +132,15 @@ function arrange() {
 	const low: Box[] = [];
 	for (const piece of pieces) {
 		const name = piece.dataset.vttStage ?? "";
-		if (name === "panel" || name === "sheet")
-			side.push(piece.getBoundingClientRect());
+		if (name === "panel") side.push(settledBox(piece));
+		else if (name === "sheet") side.push(piece.getBoundingClientRect());
 		else if (name === "saves" && width > SAVES_STACK)
-			low.push(piece.getBoundingClientRect());
-		else
+			low.push(settledBox(piece));
+		else if (
+			name !== "tool" ||
+			piece.dataset.vttLeft === undefined ||
+			width < LEFT_TOOL
+		)
 			heights.set(name, Math.max(heights.get(name) ?? 0, piece.offsetHeight));
 	}
 	const put = (name: string, value: number) =>
@@ -119,7 +160,7 @@ function arrange() {
 
 	const offsets = new Map([
 		...stackOffsets(TOP, heights),
-		...stackOffsets(BOTTOM, heights),
+		...stackOffsets(bottomOrder(height), heights),
 	]);
 	for (const piece of pieces) {
 		const at = offsets.get(piece.dataset.vttStage ?? "");
@@ -146,10 +187,33 @@ function arrange() {
 	// Primeiro o resumo cede ao que está embaixo; depois os avisos cedem ao que
 	// ficou em cima.
 	const visible = [...pieces].filter(({ offsetHeight }) => offsetHeight > 0);
+	const boxOf = (name: string) => {
+		const piece = visible.find(({ dataset }) => dataset.vttStage === name);
+		return piece && settledBox(piece);
+	};
+	const tool = boxOf("tool");
+	const myTurn = boxOf("turn");
+	for (const piece of visible) {
+		const name = piece.dataset.vttStage ?? "";
+		const buttons = SCENE_BUTTONS.has(name);
+		// A faixa do personagem nunca some na vez: é com ela que se ataca.
+		if (!buttons && name !== "bar") continue;
+		const box = settledBox(piece);
+		piece.toggleAttribute(
+			"data-vtt-waiting",
+			Boolean(
+				(tool && boxesCross(tool, box)) ||
+					(buttons &&
+						myTurn &&
+						(box.top < myTurn.top || boxesCross(myTurn, box))),
+			),
+		);
+	}
 	const firm = visible.filter(
 		({ dataset }) =>
 			(BOTTOM as readonly string[]).includes(dataset.vttStage ?? "") &&
-			!PATIENT.has(dataset.vttStage ?? ""),
+			!PATIENT.has(dataset.vttStage ?? "") &&
+			dataset.vttWaiting === undefined,
 	);
 	const floor = Math.min(height, ...firm.map(({ offsetTop }) => offsetTop));
 	let ceiling = 0;

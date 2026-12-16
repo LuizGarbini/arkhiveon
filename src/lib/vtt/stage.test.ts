@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { stackOffsets, stageSides } from "./stage";
+import { bottomOrder, boxesCross, stackOffsets, stageSides } from "./stage";
 
 const box = (left: number, right: number, top = 116, bottom = 800) => ({
 	left,
@@ -36,6 +36,22 @@ describe("palco da mesa", () => {
 			left: 0,
 			right: 392,
 		});
+	});
+
+	it("no celular deitado, o teste de morte vem antes dos botões da cena", () => {
+		const place = (height: number, name: string) =>
+			bottomOrder(height).indexOf(name);
+		expect(place(390, "follow")).toBe(place(390, "bar") + 1);
+		expect(place(390, "follow")).toBeLessThan(place(390, "tools"));
+		expect(place(844, "follow")).toBeGreaterThan(place(844, "tools"));
+		expect(new Set(bottomOrder(390))).toEqual(new Set(bottomOrder(844)));
+	});
+
+	it("só há cruzamento quando as caixas dividem área, não ao encostar", () => {
+		const tool = box(183, 719, 177, 355);
+		expect(boxesCross(tool, box(280, 622, 261, 318))).toBe(true);
+		expect(boxesCross(tool, box(280, 622, 355, 400))).toBe(false);
+		expect(boxesCross(tool, box(754, 833, 209, 253))).toBe(false);
 	});
 
 	it("ignora o que está fora da faixa e, no celular, o painel cobre tudo", () => {

@@ -15,6 +15,7 @@ import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { exploredSync } from "@/lib/vtt/explored-sync";
 import type { SceneSession } from "@/lib/vtt/scene-session";
+import { stage } from "@/lib/vtt/stage";
 import type { VTTScene } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { SceneSaveStatus, useSceneSaveState } from "./scene-save-status";
@@ -140,7 +141,11 @@ export function VTTFogControls({
 	};
 
 	return (
-		<div className="absolute left-3 sm:left-20 top-32 z-40 max-h-[calc(100dvh-13rem)] overflow-y-auto w-[min(20rem,calc(100%-1.5rem))] flex flex-col gap-2.5 p-3 rounded-2xl border border-border/70 bg-card/95 backdrop-blur-md shadow-2xl pointer-events-auto select-none min-w-[260px] animate-in fade-in slide-in-from-left-4 duration-200">
+		<div
+			{...stage("tool")}
+			data-vtt-left=""
+			className="absolute z-40 overflow-y-auto w-[min(20rem,calc(100%-5.5rem))] flex flex-col gap-2.5 p-3 rounded-2xl border border-border/70 bg-card/95 backdrop-blur-md shadow-2xl pointer-events-auto select-none animate-in fade-in slide-in-from-left-4 duration-200"
+		>
 			{/* Header */}
 			<div className="flex items-center justify-between pb-1 border-b border-border/70">
 				<div className="flex items-center gap-2 text-xs font-bold text-foreground">
