@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Database } from "@/lib/database.types";
 import { getSupabase } from "@/lib/supabase";
+import { revealSaveRow } from "@/lib/vtt/reveal-outcomes";
 
 type SaveRow = Database["public"]["Tables"]["vtt_save_requests"]["Row"];
 // Compatibilidade com a mesa durante a transição da migração.
@@ -65,7 +66,13 @@ export function useVTTSaveRequests(sceneId: string | null) {
 					table: "vtt_save_requests",
 					filter: `scene_id=eq.${sceneId}`,
 				},
-				pull,
+				(payload) => {
+					// Só o evento ao vivo vira aviso sobre a peça. A releitura de
+					// histórico, reconexão ou intervalo apenas atualiza o painel.
+					if (alive && payload.eventType === "UPDATE")
+						revealSaveRow(payload.new);
+					pull();
+				},
 			)
 			.subscribe(pull);
 		pull();

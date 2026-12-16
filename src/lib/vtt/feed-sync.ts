@@ -11,6 +11,7 @@ import {
 	WHISPER_UNAVAILABLE_TEXT,
 } from "./feed-line";
 import { postgresCatchup } from "./postgres-catchup";
+import { revealAppliedDamage } from "./reveal-outcomes";
 import {
 	type FeedMember,
 	type FeedSnapshot,
@@ -477,6 +478,7 @@ async function refreshIfSessionMoved(
 async function attachResult(
 	rollId: string,
 	isSecret: boolean,
+	sceneId: string | null,
 	isCurrent?: () => boolean,
 ) {
 	if (!viewerMaySeeResult(isSecret)) return;
@@ -490,7 +492,11 @@ async function attachResult(
 	if (error || !data || (isCurrent && !isCurrent())) return;
 	const mapped = mapRollResult(data);
 	if (!mapped || !viewerMaySeeResult(isSecret)) return;
-	useRollStore.getState().setResult(mapped);
+	const store = useRollStore.getState();
+	const before = store.results[rollId];
+	store.setResult(mapped);
+	// A releitura do histórico passa por applyFeed e não chega aqui.
+	revealAppliedDamage(before, mapped, sceneId);
 }
 
 function acceptEntry(entry: TableFeedEntry, isCurrent?: () => boolean) {
@@ -500,7 +506,7 @@ function acceptEntry(entry: TableFeedEntry, isCurrent?: () => boolean) {
 	if (entry.kind === "roll") {
 		if (primed && !knownRolls.has(entry.id)) playDiceAudio();
 		knownRolls.add(entry.id);
-		void attachResult(entry.id, entry.isSecret, isCurrent);
+		void attachResult(entry.id, entry.isSecret, entry.sceneId, isCurrent);
 	}
 }
 
@@ -731,7 +737,7 @@ export async function rollOnTable(input: {
 	const entry = rowError ? null : mapFeedEntry(row);
 	if (entry) acceptEntry(entry);
 	if (viewerMaySeeResult(rolled.isSecret))
-		await attachResult(rolled.id, rolled.isSecret);
+		await attachResult(rolled.id, rolled.isSecret, input.sceneId);
 	if (!useRollStore.getState().sessionId) {
 		await loadFeed(input.campaignId, { quiet: true });
 	}
@@ -756,11 +762,17 @@ export async function applyTargetedDamage(rollId: string) {
 		throw new Error("A mesa não confirmou o dano.");
 	const store = useRollStore.getState();
 	const result = store.results[rollId];
-	if (result?.attackDamage)
-		store.setResult({
-			...result,
-			attackDamage: { ...result.attackDamage, applied: true },
-		});
+	if (!result?.attackDamage) return;
+	const applied = {
+		...result,
+		attackDamage: { ...result.attackDamage, applied: true },
+	};
+	store.setResult(applied);
+	revealAppliedDamage(
+		result,
+		applied,
+		store.entries.find(({ id }) => id === rollId)?.sceneId ?? null,
+	);
 }
 
 type SendResult = { ok: true } | { ok: false; message: string };

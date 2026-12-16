@@ -35,6 +35,7 @@ import { VTTLiveDice } from "@/components/vtt/vtt-live-dice";
 import type { VTTMapImage } from "@/components/vtt/vtt-map-dropzone";
 import { VTTMoveHistoryPanel } from "@/components/vtt/vtt-move-history-panel";
 import { VTTNotesPanel } from "@/components/vtt/vtt-notes-panel";
+import { VTTOutcomeLive } from "@/components/vtt/vtt-outcome-live";
 import { VTTPingControls } from "@/components/vtt/vtt-ping-controls";
 import { VTTPingPicker } from "@/components/vtt/vtt-ping-picker";
 import { VTTPingWheel } from "@/components/vtt/vtt-ping-wheel";
@@ -3199,6 +3200,7 @@ function VTTSession({
 						isGM={isGM && !previewPlayer}
 						viewerId={user?.id}
 					/>
+					<VTTOutcomeLive />
 					<VTTMoveHistoryPanel
 						onUpdateToken={handleUpdateToken}
 						in3D={Boolean(show3D)}
@@ -3432,7 +3434,9 @@ function VTTSession({
 				!mobileSheetOpen &&
 				saveRequests.requests.length > 0 && (
 					<VTTSaveRequests
-						key={activeSceneId}
+						// A vista 3D, irmã deste painel, já usa o id da cena como chave.
+						// Com chaves iguais, ela remontava a cada mudança da mesa.
+						key={`saves:${activeSceneId}`}
 						requests={saveRequests.requests}
 						onRefresh={saveRequests.refresh}
 						onImpact={(sceneId, batchId, effect) => {

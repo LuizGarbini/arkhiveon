@@ -31,6 +31,7 @@ import {
 	studioGraphicsProfile,
 	useStudioGraphics,
 } from "@/lib/vtt/studio-graphics";
+import type { ActiveTokenOutcome } from "@/lib/vtt/token-outcomes";
 import type { LightLevel } from "@/lib/vtt/vision";
 import { doorIconCenter, isOpenable, type WallPoint } from "@/lib/vtt/walls";
 import { createStudioActionCamera } from "./studio-action-camera";
@@ -188,6 +189,8 @@ type BoardState = {
 	attackAim?: StudioAttackAim;
 	attackFeedback?: StudioAttackFeedback | null;
 	showAttackResult?: boolean;
+	/** Salvaguardas e danos resolvidos, já filtrados por quem pode vê-los. */
+	outcomes?: readonly ActiveTokenOutcome[];
 	areaTargetIds?: ReadonlySet<string>;
 	areaImpact?: (AreaImpact & { startedAt: number }) | null;
 	/** Já filtrada por quem está à vista: não traz ids ocultos. */
@@ -2312,6 +2315,15 @@ function mountBoard(
 				insideCamera(attackLabelPoint.copy(target.position).project(camera))
 			)
 				playCombatAudio(feedback.outcome);
+		}
+
+		if (previous && visible && state.outcomes !== previous.outcomes) {
+			for (const outcome of state.outcomes ?? []) {
+				const group = tokens.get(outcome.tokenId);
+				if (group && !previous.outcomes?.includes(outcome))
+					vitals.showOutcome(outcome.tokenId, group, outcome);
+			}
+			renderLoop.invalidate();
 		}
 
 		const cue = state.cue;

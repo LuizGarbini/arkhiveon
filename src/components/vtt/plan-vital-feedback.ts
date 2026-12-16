@@ -1,15 +1,20 @@
 import { studioPaintedFogCoverage } from "@/components/vtt-v2/studio-fog-mask";
+import { announceOutcome } from "@/lib/vtt/outcome-announcer";
+import type { ActiveTokenOutcome } from "@/lib/vtt/token-outcomes";
 import type { VTTFogPath, VTTScene, VTTToken } from "@/lib/vtt/types";
 import {
-	feedbackDurationMs,
+	fitVitalLabels,
 	layoutVitalLabels,
 	sameVitalsSource,
-	signedVitalAmount,
 	type TokenVitals,
-	type VitalChange,
 	vitalChanges,
 } from "@/lib/vtt/vital-feedback";
+import { useVTTStore } from "@/lib/vtt/vtt-store";
 import type { WallPoint } from "@/lib/vtt/walls";
+import {
+	createTokenResultLabel,
+	type TokenResultLabel,
+} from "./token-result-label";
 
 type PlanFrame = {
 	scene: Pick<
@@ -31,57 +36,56 @@ type PlanFrame = {
 	screen: { width: number; height: number };
 };
 
-function createLabel(changes: VitalChange[]) {
-	const label = document.createElement("div");
-	label.className =
-		"absolute left-0 top-0 flex w-max select-none gap-1 tabular-nums";
-	for (const change of changes) {
-		const value = document.createElement("span");
-		const tone = change.temporary
-			? "text-cyan-300"
-			: change.kind === "damage"
-				? "text-destructive"
-				: "text-emerald-400";
-		value.className =
-			"flex flex-col items-center rounded-md border border-border/70 bg-background/95 px-2 py-1 text-base font-bold leading-5 shadow-lg motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-1 motion-safe:duration-150 " +
-			tone;
-		value.textContent = signedVitalAmount(change.amount);
-		if (change.temporary) {
-			const caption = document.createElement("span");
-			caption.className = "text-xs font-medium text-foreground";
-			caption.textContent = "PV temp.";
-			value.append(caption);
-		}
-		label.append(value);
-	}
-	return label;
-}
-
 // O ticker de movimento já acompanha a posição interpolada. Só consultamos
 // a névoa e o DOM enquanto houver um número para desenhar.
 export function mountPlanVitalFeedback(
 	host: HTMLElement,
 	readFrame: () => PlanFrame,
+	readOutcomes: () => readonly ActiveTokenOutcome[] = () =>
+		useVTTStore.getState().tokenOutcomes,
 ) {
+	let outcomes = readOutcomes();
 	let previous = new Map<string, TokenVitals>();
 	let sceneId: string | undefined;
 	let gm = false;
 	let paths: readonly VTTFogPath[] | undefined;
 	let covered: ReturnType<typeof studioPaintedFogCoverage> | undefined;
-	const active = new Map<
-		string,
-		{ element: HTMLDivElement; expires: number; width: number; height: number }
-	>();
+	const active = new Map<string, TokenResultLabel>();
 
 	function drop(id: string) {
 		active.get(id)?.element.remove();
 		active.delete(id);
+	}
+	function show(
+		id: string,
+		news: Parameters<typeof createTokenResultLabel>[1],
+		now: number,
+	) {
+		const label = createTokenResultLabel(
+			active.get(id),
+			news,
+			previous.has(id),
+			now,
+		);
+		if (label.empty) active.delete(id);
+		else active.set(id, label);
+	}
+	function receiveOutcomes(now: number) {
+		const latest = readOutcomes();
+		if (latest === outcomes) return;
+		const known = new Set(outcomes);
+		outcomes = latest;
+		if (document.hidden) return;
+		for (const outcome of latest)
+			if (!known.has(outcome)) show(outcome.tokenId, { outcome }, now);
 	}
 	function clear() {
 		for (const id of active.keys()) drop(id);
 	}
 
 	function paint() {
+		const now = performance.now();
+		receiveOutcomes(now);
 		if (!active.size) return;
 		const { scene, state, sees, visionReady, sprites, screen } = readFrame();
 		if (
@@ -101,7 +105,6 @@ export function mountPlanVitalFeedback(
 		}
 		const canSee = (p: WallPoint) =>
 			!fog || (scene.fogExploration ? sees(p) : !covered?.(p));
-		const now = performance.now();
 		const { x, y, scale } = state.viewport;
 		const labels = [];
 		for (const [id, entry] of active) {
@@ -110,10 +113,12 @@ export function mountPlanVitalFeedback(
 			if (
 				!token ||
 				token.sceneId !== scene.id ||
-				token.layer !== "token" ||
+				// O mestre também resolve salvaguardas de peças na camada dele.
+				(token.layer !== "token" &&
+					!(gm && token.layer === "gm" && entry.result.outcome)) ||
 				(!gm && token.isHidden) ||
 				!sprite?.visible ||
-				entry.expires <= now ||
+				entry.result.expires <= now ||
 				!canSee(token) ||
 				!canSee(sprite) ||
 				((token.targetX !== undefined || token.targetY !== undefined) &&
@@ -122,35 +127,36 @@ export function mountPlanVitalFeedback(
 				drop(id);
 				continue;
 			}
+			const { element } = entry;
+			announceOutcome(token, entry.takeWords());
 			const cx = x + sprite.x * scale;
 			const cy = y + sprite.y * scale;
 			if (cx < 0 || cy < 0 || cx > screen.width || cy > screen.height) {
-				entry.element.hidden = true;
+				element.hidden = true;
 				continue;
 			}
-			entry.element.hidden = false;
-			if (!entry.element.parentNode) {
-				host.append(entry.element);
-				entry.width = entry.element.offsetWidth;
-				entry.height = entry.element.offsetHeight;
-			}
+			element.hidden = false;
 			const radius = (token.sizeCells * (scene.gridSize || 70) * scale) / 2;
 			const offset = state.attackFeedback?.targetId === id ? 46 : 14;
 			labels.push({
-				element: entry.element,
+				label: entry,
 				x: cx,
 				bottom: cy - radius - offset,
-				width: entry.width,
-				height: entry.height,
+				...entry.measure(host),
 			});
 		}
 		for (const { label, left, top } of layoutVitalLabels(
-			labels,
+			fitVitalLabels(labels),
 			screen.width,
 			screen.height,
-		)) {
-			label.element.style.transform = `translate(${Math.round(left)}px,${Math.round(top)}px)`;
-		}
+		))
+			label.label.place(
+				left,
+				top,
+				label.short,
+				label.x,
+				label.bottom - top - label.height,
+			);
 	}
 
 	document.addEventListener("visibilitychange", clear);
@@ -162,10 +168,12 @@ export function mountPlanVitalFeedback(
 				previous = new Map();
 				sceneId = id;
 				gm = isGM;
+				outcomes = readOutcomes();
 				paths = undefined;
 				covered = undefined;
 			}
-			for (const key of active.keys()) if (!next.has(key)) drop(key);
+			for (const [key, { result }] of active)
+				if (!next.has(key) && !result.outcome) drop(key);
 			for (const [key, vitals] of next) {
 				const before = previous.get(key);
 				if (!before || !sameVitalsSource(before, vitals)) {
@@ -174,13 +182,7 @@ export function mountPlanVitalFeedback(
 				}
 				const changes = vitalChanges(before, vitals);
 				if (!changes.length || document.hidden) continue;
-				drop(key);
-				active.set(key, {
-					element: createLabel(changes),
-					expires: performance.now() + feedbackDurationMs,
-					width: 0,
-					height: 0,
-				});
+				show(key, { changes }, performance.now());
 			}
 			previous = next;
 			paint();
