@@ -175,6 +175,8 @@ export function planDeliveries(
 	return loot.flatMap((item) => {
 		const choice = choices[item.id];
 		if (!choice) return [];
+		// Quem foi desmarcado depois da escolha não recebe: a revisão não o mostra.
+		if (choice !== SPLIT && !present.includes(choice)) return [];
 		if (choice !== SPLIT)
 			return [
 				{ lootId: item.id, characterId: choice, quantity: item.quantity },

@@ -262,7 +262,9 @@ function RewardsStep({
 				{loot.map((item) => {
 					const { each, left } = splitEvenly(item.quantity, present.length);
 					const label = lootLabel(item, item.quantity);
-					const choice = form.loot[item.id] ?? "";
+					const saved = form.loot[item.id] ?? "";
+					const choice =
+						saved === SPLIT || form.attendees.includes(saved) ? saved : "";
 					return (
 						<div
 							key={item.id}
@@ -360,6 +362,9 @@ function ReviewStep({
 				<ReviewRow label="Onde paramos">
 					{form.cliffhanger.trim() || "Em branco"}
 				</ReviewRow>
+				{form.events.trim() && (
+					<ReviewRow label="Acontecimentos">{form.events.trim()}</ReviewRow>
+				)}
 			</dl>
 			{canReward && present.length > 0 && (
 				<section className="space-y-2">

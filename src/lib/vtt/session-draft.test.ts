@@ -126,6 +126,8 @@ it("divide o saque entre os presentes e descreve a entrega", () => {
 		{ lootId: "po", characterId: "bento", quantity: 20 },
 		{ lootId: "manopla", characterId: "lia", quantity: 1 },
 	]);
+	// Lia foi desmarcada depois de receber a manopla: a revisão não a mostra.
+	expect(planDeliveries(loot, { manopla: "lia" }, ["bento"])).toEqual([]);
 	const nameOf = (id: string) => (id === "lia" ? "Lia" : "Bento");
 	const same = describeRewards(
 		[

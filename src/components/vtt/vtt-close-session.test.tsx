@@ -92,6 +92,11 @@ it("leva crônica, XP e tesouro para uma revisão e grava uma vez só", async ()
 		}),
 	);
 	await reachReview();
+	// O grupo lê os acontecimentos: eles passam pela revisão como o resto.
+	act(() =>
+		useCloseSession.getState().patch({ events: "• Lia achou a carta" }),
+	);
+	expect(screen.getByText("• Lia achou a carta")).toBeTruthy();
 	expect(screen.getByText("+100 XP · 20 PO")).toBeTruthy();
 	fireEvent.click(button("Encerrar e gravar"));
 	fireEvent.click(button("Gravando…"));
