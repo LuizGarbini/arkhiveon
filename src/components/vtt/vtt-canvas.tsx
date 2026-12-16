@@ -26,7 +26,7 @@ import { useAuth } from "@/lib/auth";
 import { useRPGStore } from "@/lib/store";
 import { areaWave } from "@/lib/vtt/area-impact";
 import { playPingAudio } from "@/lib/vtt/audio";
-import { cameraAt, cameraCenteredOn } from "@/lib/vtt/camera-pull";
+import { cameraCenteredOn } from "@/lib/vtt/camera-pull";
 import {
 	getTokenVitals,
 	selectLinkedSheetHpStamp,
@@ -115,6 +115,12 @@ import {
 	revealWheelDom,
 	showPingWheelFrame,
 } from "@/lib/vtt/ping-wheel-dom";
+import {
+	FOLLOW_CELLS,
+	glidePlanCamera,
+	planInsets,
+	viewportKeeping,
+} from "@/lib/vtt/plan-camera";
 import { startPlanRenderer } from "@/lib/vtt/plan-renderer";
 import { attachRemoteCursors } from "@/lib/vtt/remote-cursor-layer";
 import { subscribeRulerBroadcast } from "@/lib/vtt/ruler-broadcast";
@@ -285,7 +291,9 @@ import {
 	type VTTWall,
 	type WallPoint,
 } from "@/lib/vtt/walls";
+import { dashedRing, hiddenBadge, stackPlanTokens } from "./plan-token-layers";
 import { mountPlanVitalFeedback } from "./plan-vital-feedback";
+import type { SpawnToken } from "./use-own-character-entry";
 import { usePlanSpellFx } from "./use-plan-spell-fx";
 import { ownsPlayableToken } from "./use-player-turn";
 import { useFrozenCast, useSpellSight } from "./use-spell-sight";
@@ -296,11 +304,11 @@ import {
 import { VTTAttackResult } from "./vtt-attack-result";
 import { VTTCombatPanel } from "./vtt-combat-panel";
 import type { PassageActivate } from "./vtt-passage-arrival";
-import { VTTPlanAttacks } from "./vtt-plan-attacks";
 import {
 	type VTTPlanCommands,
 	VTTPlanDiscoveries,
 } from "./vtt-plan-discoveries";
+import { VTTPlanPlay } from "./vtt-plan-play";
 import { VTTPlanTurn } from "./vtt-plan-turn";
 
 function readFullName(metadata: unknown): string {
@@ -400,6 +408,7 @@ function auraPoseSignature(
 
 interface VTTCanvasProps {
 	planCommands?: VTTPlanCommands;
+	onSpawnToken?: SpawnToken;
 	scene: VTTScene | null;
 	characterOwners?: readonly VTTCharacterOwner[];
 	/** Foto atual da ficha, por token. Sem a entrada, vale o avatar gravado. */
@@ -574,6 +583,7 @@ function PlanCanvas({
 	onRemoveTemplates,
 	onPersistFog,
 	onActivateScene,
+	onSpawnToken,
 }: VTTCanvasProps & { onFailure: (failed: true) => void }) {
 	const { user } = useAuth();
 	const containerRef = useRef<HTMLDivElement | null>(null);
@@ -1062,8 +1072,7 @@ function PlanCanvas({
 			world.addChild(doorIconsTop);
 
 			// Só o mestre: realce do que os jogadores já exploraram e da visão atual.
-			// Fica ACIMA do véu do mestre (senão o véu apaga o realce); a opacidade é
-			// baixa para os tokens continuarem legíveis por baixo.
+			// Fica acima do véu do mestre e abaixo das peças dele (stackPlanTokens).
 			const gmExploredLayer = new Graphics();
 			gmExploredLayer.eventMode = "none";
 			gmExploredLayerRef.current = gmExploredLayer;
@@ -1353,6 +1362,27 @@ function PlanCanvas({
 			stopRenderer();
 		};
 	}, [onFailure]);
+
+	// A ordem das camadas é estado do Pixi: muda quando a pessoa vira mestre ou
+	// perde o acesso, antes de o próximo quadro ser pintado.
+	useLayoutEffect(() => {
+		const world = worldContainerRef.current;
+		if (!rendererReady || !world) return;
+		stackPlanTokens(
+			world,
+			[
+				tokensLayerRef.current,
+				areaImpactLayerRef.current,
+				spellLayerRef.current,
+				gmTokensLayerRef.current,
+			],
+			{
+				fog: fogExplorationLayerRef.current,
+				staffTop: gmExploredLayerRef.current,
+			},
+			isGM,
+		);
+	}, [rendererReady, isGM]);
 
 	// 2. Sync Viewport transformations to PixiJS world container.
 	// A alça é desenhada uma vez em px de tela. O zoom do mundo mudaria o
@@ -1731,7 +1761,10 @@ function PlanCanvas({
 			);
 			tokenContainer.cursor =
 				token.isLocked || !canControl ? "default" : "grab";
-			tokenContainer.alpha = isGMLayer ? 0.55 : token.isHidden ? 0.5 : 1;
+			// Só quem conduz recebe a peça oculta. Ela fica legível e leva o contorno
+			// tracejado, em vez de sumir no mapa.
+			const concealed = isGMLayer || token.isHidden;
+			tokenContainer.alpha = concealed ? 0.88 : 1;
 
 			// Register in display objects map for zero-thrash GPU interpolation
 			tokenDisplayObjectsRef.current.set(token.id, tokenContainer);
@@ -1794,14 +1827,24 @@ function PlanCanvas({
 
 			// Border Ring
 			// Seleção > status (2px na cor do 1º status) > anel padrão.
-			const ring = new Graphics();
 			const ringStyle = tokenRingStyle(token.conditions, isSelected, isGMLayer);
-			ring.circle(0, 0, tokenRadius);
-			ring.stroke({
-				width: ringStyle.width * tokenScale,
-				color: ringStyle.color,
-			});
-			tokenContainer.addChild(ring);
+			if (concealed) {
+				tokenContainer.addChild(
+					dashedRing(
+						tokenRadius,
+						Math.max(2, ringStyle.width) * tokenScale,
+						ringStyle.color,
+					),
+				);
+			} else {
+				const ring = new Graphics();
+				ring.circle(0, 0, tokenRadius);
+				ring.stroke({
+					width: ringStyle.width * tokenScale,
+					color: ringStyle.color,
+				});
+				tokenContainer.addChild(ring);
+			}
 
 			// Seta de direção: para onde o personagem olha (o cone de visão aponta
 			// para lá). Só aparece com a névoa de exploração ligada.
@@ -1844,6 +1887,11 @@ function PlanCanvas({
 				});
 				tokenContainer.addChild(outerGlow);
 			}
+
+			if (token.isHidden && !isGMLayer)
+				tokenContainer.addChild(
+					hiddenBadge(tokenRadius, tokenScale, { background, foreground }),
+				);
 
 			// GM Shield Badge
 			if (isGMLayer) {
@@ -2350,15 +2398,18 @@ function PlanCanvas({
 			layer.mask = null;
 			fogLayer.mask = null;
 			// O mestre não tem névoa de jogador, mas vê o que o grupo já liberou: o
-			// explorado em realce e, em contorno, para onde cada um olha agora.
+			// explorado sem véu e, em contorno, para onde cada um olha agora.
 			if (overlay && showPlayerExploration) {
 				const tint = cssVarColor("--primary", 0x6d28d9);
 				const memory = useExploredStore.getState();
 				if (memory.sceneId === sceneId && memory.grid) {
 					for (const run of exploredRuns(memory.grid)) {
 						overlay.rect(run.x, run.y, run.w, run.h);
+						mask.rect(run.x, run.y, run.w, run.h);
 					}
-					overlay.fill({ color: tint, alpha: 0.15 });
+					overlay.fill({ color: tint, alpha: 0.05 });
+					mask.fill(0xffffff);
+					fogLayer.setMask({ mask, inverse: true });
 				}
 				for (const polygon of polygons) {
 					// Cone só do token selecionado (ou de todos, se o mestre pedir):
@@ -2860,8 +2911,11 @@ function PlanCanvas({
 	const lightSelectedId = useVTTStore((s) => s.selectedLightZoneId);
 	useEffect(() => {
 		if (!rendererReady) return;
-		lightSourcesRef.current?.update(lightZones, blockers);
-	}, [rendererReady, lightZones, blockers]);
+		lightSourcesRef.current?.update(lightZones, blockers, {
+			width: fogWidth,
+			height: fogHeight,
+		});
+	}, [rendererReady, lightZones, blockers, fogWidth, fogHeight]);
 	const lightDraftPoints = useVTTStore((s) => s.lightDraft);
 	const lightDrawLevel = useVTTStore((s) => s.lightDrawLevel);
 	const showLightZones =
@@ -3042,7 +3096,11 @@ function PlanCanvas({
 	// Manda um ping do tipo pedido. "Todos aqui" é do mestre (jogador manda ping
 	// comum); "Destacar" precisa de um personagem que você vê, apontado ou
 	// selecionado. O som e o desenho variam com o tipo.
-	const sendPing = (requested: PingKind, world: { x: number; y: number }) => {
+	const sendPing = (
+		requested: PingKind,
+		world: { x: number; y: number },
+		passageId?: string,
+	) => {
 		const live = useVTTStore.getState();
 		const canManage = live.isGM || live.isCoGM;
 		const kind = allowedPingKind(requested, canManage);
@@ -3082,10 +3140,12 @@ function PlanCanvas({
 			timestamp: Date.now(),
 			kind,
 			...(tokenId ? { tokenId } : {}),
+			...(passageId ? { passageId } : {}),
 		});
 		if (!accepted) return;
 		playPingAudio(Date.now(), kind);
 		onBroadcastPingRef.current?.(accepted);
+		if (passageId) showToast("info", { title: "Pedido de passagem enviado" });
 	};
 	const sendPingRef = useRef(sendPing);
 	sendPingRef.current = sendPing;
@@ -3267,6 +3327,7 @@ function PlanCanvas({
 						{ commitUnchanged: false, animate: true },
 					);
 					paintAurasRef.current();
+					followTokenRef.current(movers[0].id);
 					return;
 				}
 			}
@@ -4412,7 +4473,10 @@ function PlanCanvas({
 				tokenPressEndAction(press, e.clientX, e.clientY) === "open-panel"
 			) {
 				swallowTapClickRef.current = press.pointerType === "touch";
-				setActiveTokenIdForMenu(press.tokenId);
+				// Para o jogador, o toque mostra a faixa de jogo e o mapa continua à
+				// vista. O painel completo abre em "Mais" ou no segundo toque.
+				const { isGM, isCoGM } = useVTTStore.getState();
+				if (isGM || isCoGM) setActiveTokenIdForMenu(press.tokenId);
 			}
 			if (
 				press &&
@@ -4745,10 +4809,18 @@ function PlanCanvas({
 			(isGM || !sceneFogEnabled || (combatFogReady && visionReady)) &&
 			canSeeAttackToken(turnToken),
 	);
+	// Sem "Seguir turnos", a câmera ainda busca a peça da pessoa na própria vez,
+	// e só se ela estiver fora da área livre do mapa.
+	const ownTurn = Boolean(
+		!canManageTokens &&
+			turnToken &&
+			sceneId &&
+			ownsPlayableToken(turnToken, sceneId, user?.id, characterOwners),
+	);
 	const focusedTurn = useRef<{ key: string; centered: boolean } | null>(null);
 	useEffect(() => {
 		const app = appRef.current;
-		if (!followTurns || !turnFocusKey || !followTokenId) {
+		if ((!followTurns && !ownTurn) || !turnFocusKey || !followTokenId) {
 			focusedTurn.current = null;
 			return;
 		}
@@ -4765,37 +4837,63 @@ function PlanCanvas({
 		focusedTurn.current.centered = true;
 		if (isDraggingViewportRef.current || draggingTokenIdRef.current) return;
 
-		const destination = cameraCenteredOn(token, viewport.scale, app.screen);
-		if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-			setViewport(destination);
-			return;
-		}
-		const startedAt = performance.now();
-		let lastViewport = viewport;
-		let frame: number;
-		const animate = (now: number) => {
-			if (
-				isDraggingViewportRef.current ||
-				draggingTokenIdRef.current ||
-				useVTTStore.getState().viewport !== lastViewport
+		if (
+			!followTurns &&
+			containerRef.current &&
+			!viewportKeeping(
+				token,
+				viewport,
+				app.screen,
+				planInsets(containerRef.current),
+				0,
 			)
-				return;
-			const progress = (now - startedAt) / 180;
-			setViewport(cameraAt(viewport, destination, progress));
-			lastViewport = useVTTStore.getState().viewport;
-			if (progress < 1) frame = requestAnimationFrame(animate);
-		};
-		frame = requestAnimationFrame(animate);
-		return () => cancelAnimationFrame(frame);
+		)
+			return;
+		return glidePlanCamera(
+			cameraCenteredOn(token, viewport.scale, app.screen),
+			() =>
+				isDraggingViewportRef.current || draggingTokenIdRef.current !== null,
+		);
 	}, [
 		canFocusTurn,
 		followTokenId,
 		followTurns,
+		ownTurn,
 		rendererReady,
 		sceneId,
-		setViewport,
 		turnFocusKey,
 	]);
+
+	// Andar pelo teclado não tem ponteiro para segurar a peça na tela: quando ela
+	// chega perto da borda livre, a câmera vai junto.
+	const followTokenRef = useRef<(tokenId: string) => void>(() => {});
+	followTokenRef.current = (tokenId) => {
+		const app = appRef.current;
+		const board = containerRef.current;
+		const { tokens, viewport } = useVTTStore.getState();
+		const token = tokens.find(({ id }) => id === tokenId);
+		if (!app || !board || !token || isDraggingViewportRef.current) return;
+		const next = viewportKeeping(
+			token,
+			viewport,
+			app.screen,
+			planInsets(board),
+			FOLLOW_CELLS * (sceneGridSize || 70) * viewport.scale,
+		);
+		if (next) glidePlanCamera(next, () => isDraggingViewportRef.current);
+	};
+	const locateToken = (token: VTTToken) => {
+		const app = appRef.current;
+		if (!app?.screen.width || !app.screen.height) return;
+		glidePlanCamera(
+			cameraCenteredOn(
+				token,
+				useVTTStore.getState().viewport.scale,
+				app.screen,
+			),
+			() => isDraggingViewportRef.current,
+		);
+	};
 
 	const canAttack =
 		scene &&
@@ -4809,6 +4907,17 @@ function PlanCanvas({
 			canManageTokens,
 			characterOwners,
 		);
+
+	// Com uma peça só, o jogador examina e pede passagem sem precisar escolhê-la.
+	const playableTokens =
+		canManageTokens || !scene || selectedTokenIds.length > 0
+			? []
+			: tokens.filter((token) =>
+					ownsPlayableToken(token, scene.id, user?.id, characterOwners),
+				);
+	const discoveryToken =
+		tokens.find(({ id }) => id === selectedTokenIds[0]) ??
+		(playableTokens.length === 1 ? playableTokens[0] : undefined);
 
 	const canSeeOnBoard = (token: VTTToken) =>
 		!!scene &&
@@ -4863,24 +4972,13 @@ function PlanCanvas({
 						round={followRound}
 						userId={user?.id}
 						characterOwners={characterOwners}
-						onLocate={() => {
-							const app = appRef.current;
-							if (!app || !app.screen.width || !app.screen.height) return;
-							setViewport(
-								cameraCenteredOn(
-									turnToken,
-									useVTTStore.getState().viewport.scale,
-									app.screen,
-								),
-							);
-						}}
+						onLocate={() => locateToken(turnToken)}
 					/>
 				)}
-			{rendererReady && canAttack && scene && selectedAttacker && user?.id && (
-				<VTTPlanAttacks
-					key={`${scene.id}:${selectedAttacker.id}`}
+			{rendererReady && scene && user?.id && (
+				<VTTPlanPlay
 					scene={scene}
-					attacker={selectedAttacker}
+					attacker={canAttack ? selectedAttacker : undefined}
 					tokens={tokens}
 					canSee={canSeeAttackToken}
 					walls={blockers}
@@ -4888,6 +4986,19 @@ function PlanCanvas({
 					pickingTargetRef={pickingAttackTargetRef}
 					userId={user.id}
 					characterOwners={characterOwners}
+					canManage={canManageTokens}
+					selecting={activeTool === "select" && selectedTokenIds.length < 2}
+					dragFrom={
+						draggedForVision.length > 0
+							? dragGroupRef.current?.members.find(
+									({ id }) => id === draggingTokenIdRef.current,
+								)
+							: undefined
+					}
+					linkedSheetHp={linkedSheetHp}
+					tokenAvatars={tokenAvatars}
+					onLocate={locateToken}
+					onSpawnToken={onSpawnToken}
 				/>
 			)}
 
@@ -4911,7 +5022,11 @@ function PlanCanvas({
 					scene={scene}
 					placeRef={placeMapMarkerRef}
 					onActivateScene={onActivateScene}
-					visionSource={visionList.find(({ id }) => id === selectedTokenIds[0])}
+					token={discoveryToken}
+					visionSource={visionList.find(({ id }) => id === discoveryToken?.id)}
+					onPassagePing={(point, passageId) =>
+						sendPing("passage", point, passageId)
+					}
 				/>
 			)}
 			<div

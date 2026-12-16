@@ -84,6 +84,15 @@ function drawSconceHandle(angle: number): Container {
 	return handle;
 }
 
+function mapEdges(width: number, height: number): VisionSegment[] {
+	return [
+		{ x1: 0, y1: 0, x2: width, y2: 0 },
+		{ x1: width, y1: 0, x2: width, y2: height },
+		{ x1: width, y1: height, x2: 0, y2: height },
+		{ x1: 0, y1: height, x2: 0, y2: 0 },
+	];
+}
+
 export function attachLightSources(
 	app: Application,
 	layer: Container,
@@ -160,13 +169,30 @@ export function attachLightSources(
 
 	app.ticker.add(tick);
 	return {
-		update(zones: readonly VTTLightZone[], blockers: readonly VisionSegment[]) {
+		/**
+		 * `bounds` é o tamanho do mapa. A névoa cobre só o mapa, então um brilho que
+		 * passasse da borda denunciaria luzes que o grupo ainda não encontrou.
+		 */
+		update(
+			zones: readonly VTTLightZone[],
+			walls: readonly VisionSegment[],
+			bounds: { width: number; height: number },
+		) {
+			const { width, height } = bounds;
+			const blockers = [...walls, ...mapEdges(width, height)];
 			for (const child of layer.removeChildren())
 				child.destroy({ children: true });
 			animated.length = 0;
 			wasReduced = false;
 			for (const source of zones) {
 				if (!isLightSource(source) || source.level === "dark") continue;
+				if (
+					source.x < 0 ||
+					source.y < 0 ||
+					source.x > width ||
+					source.y > height
+				)
+					continue;
 				texture ??= glowTexture();
 				if (!texture) return;
 				const root = new Container();
@@ -181,19 +207,12 @@ export function attachLightSources(
 				glow.alpha = 0.57;
 				glow.blendMode = "add";
 				light.addChild(glow);
-				if (blockers.length > 0) {
-					const polygon = visibilityPolygon(
-						source,
-						source.radius,
-						blockers,
-						64,
-					);
-					const mask = new Graphics()
-						.poly(flattenPolygon(polygon))
-						.fill(0xffffff);
-					root.addChild(mask);
-					light.mask = mask;
-				}
+				const polygon = visibilityPolygon(source, source.radius, blockers, 64);
+				const mask = new Graphics()
+					.poly(flattenPolygon(polygon))
+					.fill(0xffffff);
+				root.addChild(mask);
+				light.mask = mask;
 				if (flickers) {
 					const wallAngle =
 						source.source === "sconce" ? (source.mountAngle ?? 0) : null;

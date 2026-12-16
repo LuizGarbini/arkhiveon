@@ -65,6 +65,7 @@ import { VTTToolbar } from "@/components/vtt/vtt-toolbar";
 import { VTTWallControls } from "@/components/vtt/vtt-wall-controls";
 import { VTTZoomControls } from "@/components/vtt/vtt-zoom-controls";
 import type { StudioCameraMode } from "@/components/vtt-v2/studio-camera-angle";
+import { studioPaintedFogCoverage } from "@/components/vtt-v2/studio-fog-mask";
 import type { StudioCameraControls } from "@/components/vtt-v2/studio-table-3d";
 import { resolveTablePhoto } from "@/lib/account/table-photo";
 import { fetchMesaPilotEnabled } from "@/lib/ai-mesa/client";
@@ -124,6 +125,8 @@ import {
 	publishScene,
 } from "@/lib/vtt/persist-publication";
 import { prefersReducedMotion } from "@/lib/vtt/ping-motion";
+import { glidePlanCamera } from "@/lib/vtt/plan-camera";
+import { planOpeningFocus } from "@/lib/vtt/plan-opening";
 import { postgresCatchup } from "@/lib/vtt/postgres-catchup";
 import { createRemoteWalks } from "@/lib/vtt/remote-walks";
 import { useRollStore } from "@/lib/vtt/roll-store";
@@ -744,6 +747,8 @@ function VTTSession({
 		};
 	}, [fetchScenes, setScenes, setActiveSceneId]);
 
+	// A câmera só escolhe a peça inicial depois de as peças da cena chegarem.
+	const [tokensLoadedFor, setTokensLoadedFor] = useState<string | null>(null);
 	// 3. Fetch tokens whenever activeSceneId changes
 	const fetchTokens = useCallback(
 		async (sceneId: string, reconnect = false, rejectedMoveId?: string) => {
@@ -771,6 +776,7 @@ function VTTSession({
 				)
 					return;
 				const mappedTokens = (data || []).map(mapTokenRow);
+				setTokensLoadedFor(sceneId);
 				if (!reconnect) {
 					setTokens(mappedTokens);
 					return;
@@ -857,9 +863,12 @@ function VTTSession({
 		};
 	}, [activeSceneId, sceneSession]);
 
-	// O 3D também usa os passos do token controlado para mostrar o saldo.
-	// O banco limita o histórico que o jogador recebe.
-	const canTrackMovement = isGM || isCoGM || Boolean(view3D);
+	// Com combate, o jogador usa os passos da própria peça para ver o saldo do
+	// turno, na planta e no 3D. O banco limita o histórico que ele recebe.
+	const inCombat = useCombatStore(
+		(s) => s.sceneId === activeSceneId && Boolean(s.combatId),
+	);
+	const canTrackMovement = isGM || isCoGM || Boolean(view3D) || inCombat;
 	useEffect(() => {
 		if (!activeSceneId || !canTrackMovement) return;
 		const stop = subscribeMoves(
@@ -2933,9 +2942,65 @@ function VTTSession({
 	const frameScale = currentActiveScene?.mapScale;
 	const hasMapImage = Boolean(currentActiveScene?.mapImageUrl);
 	const arrivalKey = arrival ? `${arrival.x},${arrival.y}` : null;
+	// Névoa pintada, sem exploração: uma peça do grupo debaixo dela não pode
+	// puxar a câmera do jogador. Enquanto a névoa carrega, tudo conta como coberto.
+	const openingFogPaths = useVTTStore((s) =>
+		!isGM &&
+		currentActiveScene?.fogEnabled &&
+		!currentActiveScene.fogExploration
+			? s.fogPaths
+			: null,
+	);
+	const openingCovered = useMemo(
+		() =>
+			openingFogPaths ? studioPaintedFogCoverage(openingFogPaths) : undefined,
+		[openingFogPaths],
+	);
+	const opening =
+		currentActiveScene &&
+		tokensLoadedFor === currentActiveScene.id &&
+		!(isGM && passageArrival)
+			? planOpeningFocus({
+					tokens,
+					sceneId: currentActiveScene.id,
+					userId: user?.id,
+					characterOwners,
+					canManage: canManageTokens,
+					covered: waitingForFog ? () => true : openingCovered,
+				})
+			: null;
+	const openingRef = useRef(opening);
+	openingRef.current = opening;
+	const openingRank = opening?.rank ?? 0;
+	// A vista 3D recebe um ponto só e fica nele: seguir a peça a cada passo
+	// reenquadraria a câmera. Muda com a cena, a chegada ou uma peça mais próxima.
+	const boardFocus = useRef<{
+		key: string;
+		rank: number;
+		point: WallPoint | undefined;
+	} | null>(null);
+	const boardKey = `${frameId}|${arrivalKey}`;
+	const heldFocus = boardFocus.current;
+	if (
+		!show3D ||
+		heldFocus?.key !== boardKey ||
+		(openingRank > heldFocus.rank && (!canManageTokens || heldFocus.rank < 0))
+	)
+		boardFocus.current = {
+			key: boardKey,
+			// -1: as peças ainda não chegaram, então a primeira leitura pode corrigir.
+			rank: tokensLoadedFor === frameId ? openingRank : -1,
+			point:
+				opening?.point ??
+				(arrivalX !== undefined && arrivalY !== undefined
+					? { x: arrivalX, y: arrivalY }
+					: undefined),
+		};
+	const tokensReady = tokensLoadedFor === frameId;
 	const planFrame = useRef<{
 		id: string;
 		arrival: string | null;
+		rank: number;
 		screen: ReturnType<typeof readPullScreen>;
 	} | null>(null);
 	useLayoutEffect(() => {
@@ -2954,12 +3019,34 @@ function VTTSession({
 			const screen = readPullScreen();
 			if (!(screen.width > 0 && screen.height > 0)) return;
 			const previous = planFrame.current;
-			planFrame.current = { id: frameId, arrival: arrivalKey, screen };
-			const state = useVTTStore.getState();
-			if (
+			const focus = openingRef.current;
+			const sameArrival =
 				previous?.id === frameId &&
-				(!arrivalKey || previous.arrival === arrivalKey)
-			) {
+				(!arrivalKey || previous.arrival === arrivalKey);
+			// O jogador ainda é levado à própria peça quando ela entra depois. Quem
+			// conduz só é levado na abertura, para não perder o que está olhando.
+			const nearer =
+				sameArrival &&
+				focus !== null &&
+				openingRank > previous.rank &&
+				(!canManageTokens || previous.rank < 0);
+			planFrame.current = {
+				id: frameId,
+				arrival: arrivalKey,
+				screen,
+				rank: Math.max(
+					sameArrival ? previous.rank : -1,
+					tokensReady ? openingRank : -1,
+				),
+			};
+			const state = useVTTStore.getState();
+			if (nearer && previous.rank >= 0) {
+				glidePlanCamera(
+					cameraCenteredOn(focus.point, state.viewport.scale, screen),
+				);
+				return;
+			}
+			if (sameArrival && !nearer) {
 				const resized = resizePlanViewport(
 					state.viewport,
 					previous.screen,
@@ -2973,7 +3060,14 @@ function VTTSession({
 				cancelAnimationFrame(cameraAnimationRef.current);
 				cameraAnimationRef.current = null;
 			}
-			if (arrivalX !== undefined && arrivalY !== undefined) {
+			// Uma chegada nova na mesma cena é uma passagem: as peças ainda estão
+			// a caminho, e vale o ponto para onde o grupo vai.
+			const opens = nearer || previous?.id !== frameId ? focus : null;
+			if (opens) {
+				state.setViewport(
+					cameraCenteredOn(opens.point, state.viewport.scale, screen),
+				);
+			} else if (arrivalX !== undefined && arrivalY !== undefined) {
 				state.setViewport(
 					cameraCenteredOn(
 						{ x: arrivalX, y: arrivalY },
@@ -3002,6 +3096,9 @@ function VTTSession({
 		arrivalX,
 		arrivalY,
 		show3D,
+		openingRank,
+		tokensReady,
+		canManageTokens,
 	]);
 
 	const previewPlayer = Boolean(
@@ -3324,11 +3421,7 @@ function VTTSession({
 					previewPlayer={previewPlayer}
 					onActivateScene={handleFollowPassage}
 					onReturnToPlan={returnToPlan}
-					arrivalFocus={
-						arrivalX !== undefined && arrivalY !== undefined
-							? { x: arrivalX, y: arrivalY }
-							: undefined
-					}
+					arrivalFocus={boardFocus.current?.point}
 					cameraMode={view3D?.mode}
 					lowWalls={view3D?.lowWalls}
 					discoveriesEnabled
@@ -3353,6 +3446,7 @@ function VTTSession({
 					onRemoveTemplates={broadcastTemplateRemoval}
 					onPersistFog={handlePersistFog}
 					onActivateScene={handleFollowPassage}
+					onSpawnToken={handleSpawnToken}
 				/>
 			) : !isLoading ? (
 				<div className="absolute inset-0 flex flex-col items-center justify-center text-center p-6 text-muted-foreground">
@@ -3388,7 +3482,10 @@ function VTTSession({
 			)}
 
 			{currentActiveScene && !loadError && !previewPlayer && (
-				<VTTArrivalNotice scene={currentActiveScene} />
+				<VTTArrivalNotice
+					scene={currentActiveScene}
+					onSpawnToken={handleSpawnToken}
+				/>
 			)}
 
 			{!previewPlayer && (

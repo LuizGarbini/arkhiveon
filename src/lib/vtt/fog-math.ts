@@ -6,10 +6,11 @@ export { brushOutline, type Point2D } from "./fog-brush";
 
 /**
  * Névoa da mesa: véu escuro e pincel com ponta redonda.
- * O véu do mestre é quase preto, para o mapa continuar legível por baixo.
+ * O véu do mestre só indica o que os jogadores não veem: quem conduz precisa ler
+ * o mapa inteiro, e as peças dele ficam acima do véu (plan-token-layers.ts).
  */
 export const GM_FOG_COLOR = 0x10131c;
-export const GM_FOG_ALPHA = 0.72;
+export const GM_FOG_ALPHA = 0.42;
 export const PLAYER_FOG_COLOR = 0x090a0f;
 
 /**
