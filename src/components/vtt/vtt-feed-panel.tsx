@@ -1309,10 +1309,9 @@ export function VTTFeedPanel({
 
 	const sawRole = useRef(false);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: outra conta no mesmo navegador recarrega o feed e não herda os sussurros da anterior
 	useEffect(() => {
 		if (!campaignId) return;
-		return subscribeFeed(campaignId);
+		return subscribeFeed(campaignId, userId);
 	}, [campaignId, userId]);
 
 	// A primeira leitura pode acontecer antes da mesa saber quem é o mestre.

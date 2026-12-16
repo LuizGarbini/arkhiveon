@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { readFeedSeen, writeFeedSeen } from "./feed-seen";
 import { readSavedOutbox, syncSavedOutbox } from "./outbox-storage";
 
 /**
@@ -139,6 +140,8 @@ interface RollState {
 	 * não se sabe quais já existiam ao entrar na mesa.
 	 */
 	seenWhisperAt: string | null;
+	/** Onde a leitura desta conta fica guardada. Nulo: só na memória. */
+	seenKey: string | null;
 	sessionId: string | null;
 	sessionStartedAt: string | null;
 	sessionNumber: number | null;
@@ -150,7 +153,7 @@ interface RollState {
 	setMembers: (members: FeedMember[]) => void;
 	setWhispers: (whispers: WhisperSupport) => void;
 	/** Esquece o que é da conta anterior. Envios não confirmados ficam. */
-	openFeed: () => void;
+	openFeed: (seenKey?: string | null) => void;
 	setStatus: (status: FeedStatus) => void;
 	setPanelOpen: (open: boolean) => void;
 	togglePanel: () => void;
@@ -195,6 +198,7 @@ export const useRollStore = create<RollState>((set) => ({
 	panelOpen: false,
 	seenAt: null,
 	seenWhisperAt: null,
+	seenKey: null,
 	sessionId: null,
 	sessionStartedAt: null,
 	sessionNumber: null,
@@ -235,15 +239,19 @@ export const useRollStore = create<RollState>((set) => ({
 					}),
 				}),
 		})),
-	openFeed: () =>
-		set((state) => ({
-			status: "loading",
-			members: [],
-			whispers: "unknown",
-			seenAt: null,
-			seenWhisperAt: null,
-			entries: state.entries.filter((entry) => entry.kind !== "whisper"),
-		})),
+	openFeed: (seenKey = null) =>
+		set((state) => {
+			const seen = readFeedSeen(seenKey);
+			return {
+				status: "loading",
+				members: [],
+				whispers: "unknown",
+				seenKey,
+				seenAt: seen.at,
+				seenWhisperAt: seen.whisperAt,
+				entries: state.entries.filter((entry) => entry.kind !== "whisper"),
+			};
+		}),
 	setResult: (result) =>
 		set((state) => ({
 			results: {
@@ -297,6 +305,7 @@ export const useRollStore = create<RollState>((set) => ({
 			panelOpen: false,
 			seenAt: null,
 			seenWhisperAt: null,
+			seenKey: null,
 			sessionId: null,
 			sessionStartedAt: null,
 			sessionNumber: null,
@@ -306,6 +315,22 @@ export const useRollStore = create<RollState>((set) => ({
 useRollStore.subscribe((state, previous) =>
 	syncSavedOutbox(state.outbox, previous.outbox),
 );
+
+useRollStore.subscribe((state, previous) => {
+	if (!state.seenKey || state.seenAt === null) return;
+	// Com a conversa aberta, o que chega já foi lido.
+	const reading = state.panelOpen && state.entries !== previous.entries;
+	if (
+		!reading &&
+		state.seenAt === previous.seenAt &&
+		state.seenWhisperAt === previous.seenWhisperAt
+	)
+		return;
+	writeFeedSeen(state.seenKey, {
+		at: reading ? lastSeen(state) : state.seenAt,
+		whisperAt: state.seenWhisperAt,
+	});
+});
 
 export const selectRollEntries = (state: RollState) => state.entries;
 
