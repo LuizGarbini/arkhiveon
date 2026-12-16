@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { build, OUTPUTS } from "../../../../scripts/spell-fx-catalog";
+import { budgetScene, FX_LIMITS, fxCost, fxPeak, MAX_CASTS } from "./budget";
 import { SPELL_DIRECTION_IDS, SPELL_DIRECTIONS } from "./directions";
 import { FAMILY_FX, GENERIC_FX } from "./families";
 import { OWN_FX } from "./own";
@@ -128,6 +129,37 @@ describe("catálogo de efeitos", () => {
 		expect(projectilesFor("dnd5e.0013-190", 1)).toBe(3);
 		expect(projectilesFor("dnd5e.0013-190", 4)).toBe(6);
 		expect(projectilesFor("pathfinder.0015-251", 4)).toBeUndefined();
+		// Raio Ardente: três no 2º círculo, mais um por círculo acima.
+		expect(projectilesFor("dnd5e.0013-252", 2)).toBe(3);
+		expect(projectilesFor("dnd5e.0013-252", 5)).toBe(6);
+	});
+
+	it.each([
+		["dnd5e.0013-308", "wall"],
+		["dnd5e.0013-053", "summon"],
+		["dnd5e.0013-147", "bolt"],
+		["dnd5e.0013-079", "sense"],
+		["dnd5e.0013-022", "hex"],
+		["tormenta20.0014-189", "boon"],
+		["pathfinder.0015-434", "shift"],
+		["dnd5e.0013-246", "heal"],
+		["tormenta20.0014-181", "field"],
+	])("põe %s na família %s", async (key, family) => {
+		const found = resolveSpellFx(await loadSpellCatalog(), key);
+		expect(found.coverage).toBe("family");
+		expect(found.fx.family).toBe(family);
+	});
+
+	it.each([
+		"dnd5e.0013-205",
+		"dnd5e.0013-202",
+		"dnd5e.0013-068",
+		"pathfinder.0015-271",
+		"tormenta20.0014-056",
+	])("%s é ilusão ou utilidade e continua pendente", async (key) => {
+		expect(resolveSpellFx(await loadSpellCatalog(), key).coverage).toBe(
+			"generic",
+		);
 	});
 });
 
@@ -176,6 +208,81 @@ describe("efeitos", () => {
 			).not.toThrow();
 		},
 	);
+
+	it.each(all.map((fx) => [fx.label, fx] as const))(
+		"%s cabe no orçamento com a mesa cheia",
+		(_, fx) => {
+			const few = fxPeak(fx, budgetScene(3));
+			const many = fxPeak(fx, budgetScene(40));
+			for (const id of Object.keys(FX_LIMITS) as (keyof typeof FX_LIMITS)[]) {
+				expect(many[id], id).toBeLessThanOrEqual(FX_LIMITS[id]);
+				expect(few[id], id).toBeLessThanOrEqual(FX_LIMITS[id] / 2);
+			}
+		},
+	);
+
+	it("quatro magias diferentes ao mesmo tempo cabem no orçamento", () => {
+		const peaks = Object.values(OWN_FX).map((fx) => fxPeak(fx, budgetScene(3)));
+		for (const id of Object.keys(FX_LIMITS) as (keyof typeof FX_LIMITS)[]) {
+			const worst = peaks
+				.map((peak) => peak[id])
+				.sort((a, b) => b - a)
+				.slice(0, MAX_CASTS)
+				.reduce((sum, value) => sum + value, 0);
+			expect(worst, id).toBeLessThanOrEqual(FX_LIMITS[id]);
+		}
+	});
+
+	it("nenhum efeito em grupo desenha longe de quem foi informado", () => {
+		// Quem chama já tirou os alvos ocultos: o desenho não pode inventar outro.
+		for (const id of [
+			"hold",
+			"invisibility",
+			"healing-word",
+			"bless",
+		] as const) {
+			const fx = OWN_FX[id];
+			for (let time = 0; time < fx.duration(scene); time += 120)
+				for (const { kind, args } of record(fx, time)) {
+					const points = (
+						kind === "stroke" || kind === "face" ? args[0] : [args[0]]
+					) as number[][];
+					for (const [x, , z] of points) {
+						expect(x, id).toBeGreaterThan(-2);
+						expect(x, id).toBeLessThan(8);
+						expect(Math.abs(z), id).toBeLessThan(4);
+					}
+				}
+		}
+	});
+
+	it("conta o custo na medida dos buffers", () => {
+		expect(
+			fxCost((pen) => {
+				pen.blob([0, 0, 0], 1, [1, 1, 1], 1);
+				pen.stroke(
+					[
+						[0, 0, 0],
+						[1, 0, 0],
+						[2, 0, 0],
+					],
+					1,
+					1,
+					[1, 1, 1],
+					1,
+				);
+				pen.face(
+					[
+						[0, 0, 0],
+						[1, 0, 0],
+						[1, 1, 0],
+					],
+					[1, 1, 1],
+					1,
+				);
+			}),
+		).toEqual({ blobs: 1, grounds: 0, strokeVertices: 6, faceVertices: 9 });
+	});
 
 	it("o passo nebuloso não desenha um destino desconhecido", () => {
 		const place = { ...scene, destination: undefined };

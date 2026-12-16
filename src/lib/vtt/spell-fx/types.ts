@@ -9,7 +9,11 @@ export type FxPoint = readonly [x: number, y: number, z: number];
 /** Vermelho, verde e azul de 0 a 1, em sRGB. */
 export type FxColor = readonly [r: number, g: number, b: number];
 
-export type FxBlobLook = "soft" | "spark" | "fire" | "mist";
+/**
+ * `fire` é bola de chama; `flame`, língua em pé que lambe para cima. `void`
+ * cobre de escuro o que está atrás e só acende a borda.
+ */
+export type FxBlobLook = "soft" | "spark" | "fire" | "mist" | "void" | "flame";
 
 export interface FxPen {
 	/** Mancha voltada para a câmera. `age` (0 a 1) desfaz fogo e névoa. */
@@ -22,13 +26,17 @@ export interface FxPen {
 		age?: number,
 		seed?: number,
 	): void;
-	/** Linha luminosa. A largura vai de `from` no primeiro ponto a `to` no último. */
+	/**
+	 * Linha luminosa. A largura vai de `from` no primeiro ponto a `to` no último.
+	 * `matte` troca a luz por matéria: fio, corrente e sombra cobrem o piso.
+	 */
 	stroke(
 		points: readonly FxPoint[],
 		from: number,
 		to: number,
 		color: FxColor,
 		alpha: number,
+		matte?: boolean,
 	): void;
 	/** Anel ou setor rente ao chão. `inner` e `outer` são raios; ângulos em radianos. */
 	ground(
@@ -70,6 +78,13 @@ export const SPELL_FAMILIES = [
 	"teleport",
 	"ward",
 	"field",
+	"bolt",
+	"wall",
+	"summon",
+	"boon",
+	"hex",
+	"sense",
+	"shift",
 ] as const;
 export type SpellFamily = (typeof SPELL_FAMILIES)[number];
 
