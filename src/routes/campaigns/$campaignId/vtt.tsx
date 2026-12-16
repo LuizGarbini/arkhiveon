@@ -36,6 +36,7 @@ import { VTTFeedPanel } from "@/components/vtt/vtt-feed-panel";
 import { VTTFogControls } from "@/components/vtt/vtt-fog-controls";
 import { VTTGMTableBar } from "@/components/vtt/vtt-gm-table-bar";
 import { VTTGridSettings } from "@/components/vtt/vtt-grid-settings";
+import { VTTInviteDialog } from "@/components/vtt/vtt-invite-dialog";
 import { VTTJournal } from "@/components/vtt/vtt-journal";
 import { VTTLightControls } from "@/components/vtt/vtt-light-controls";
 import { VTTLiveDice } from "@/components/vtt/vtt-live-dice";
@@ -87,6 +88,7 @@ import { useRPGStore } from "@/lib/store";
 import { isNetworkError } from "@/lib/store/helpers";
 import { getSupabase } from "@/lib/supabase";
 import { useTeamRevision } from "@/lib/team-revision";
+import { arrivingSheet, takeArrivingSheet } from "@/lib/vtt/arriving-sheet";
 import { playPingAudio } from "@/lib/vtt/audio";
 import {
 	CAMERA_PULL_MS,
@@ -144,7 +146,7 @@ import { planOpeningFocus } from "@/lib/vtt/plan-opening";
 import { postgresCatchup } from "@/lib/vtt/postgres-catchup";
 import { createRemoteWalks } from "@/lib/vtt/remote-walks";
 import { openRightPanel } from "@/lib/vtt/right-panel";
-import { useRollStore } from "@/lib/vtt/roll-store";
+import { isFeedMember, useRollStore } from "@/lib/vtt/roll-store";
 import {
 	openPrivateRoom,
 	type RoomTransport,
@@ -345,8 +347,12 @@ function VTTSession({
 		setImportedAdventure(adventure);
 		saveImportedAdventure(campaignId, adventure);
 	}
+	const [inviting, setInviting] = useState(false);
+	const [invited, setInvited] = useState(0);
 	// `visit` remonta a Biblioteca: pedir a mesma aba de novo volta a ela.
+	const [firstCharacterId] = useState(arrivingSheet);
 	const [roster, setRoster] = useState<{ tab?: RosterTab; visit: number }>({
+		tab: firstCharacterId ? "characters" : undefined,
 		visit: 0,
 	});
 	function openRosterAt(tab: RosterTab) {
@@ -778,6 +784,7 @@ function VTTSession({
 			setActiveSceneId(
 				active?.id ?? (role.isGM ? mapped[0]?.id : null) ?? null,
 			);
+			if (takeArrivingSheet()) useVTTStore.getState().setShowRosterDrawer(true);
 		} catch (err) {
 			if (requestId !== sceneRequestRef.current) return;
 			console.error("Erro ao carregar cenas do VTT:", err);
@@ -1388,6 +1395,7 @@ function VTTSession({
 						memberships: templateRoleRef.current.memberships,
 					},
 				}),
+			isMember: isFeedMember,
 			observeWalks: (moves: readonly DragMove[], author: string) =>
 				remoteWalksRef.current?.observe(moves, author),
 			pointOnScreen: (point: { x: number; y: number }) =>
@@ -3247,6 +3255,7 @@ function VTTSession({
 			onUpdateToken={isGM ? handleUpdateToken : undefined}
 			key={roster.visit}
 			initialTab={roster.tab}
+			firstCharacterId={firstCharacterId}
 		/>
 	);
 	const playerRoster = isGM || previewPlayer ? undefined : renderRoster;
@@ -3277,14 +3286,26 @@ function VTTSession({
 					onClose={closeStudioImport}
 				/>
 			)}
+			{inviting && activeCampaign && (
+				<VTTInviteDialog
+					campaign={activeCampaign}
+					onClose={() => {
+						setInviting(false);
+						setInvited((visits) => visits + 1);
+					}}
+				/>
+			)}
 			{isGM && !previewPlayer && importedAdventure && (
 				<VTTAdventureReady
 					adventure={importedAdventure}
-					key={importedAdventure.sceneId}
-					startMinimized={importedAdventure.sceneId === restoredAdventureId}
+					// Depois do convite a lista volta aberta, no próximo passo.
+					key={`${importedAdventure.sceneId}:${invited}`}
+					startMinimized={
+						!invited && importedAdventure.sceneId === restoredAdventureId
+					}
 					onChange={keepImportedAdventure}
 					onOpenGuide={openAdventureGuide}
-					onInvite={() => window.open("/dashboard", "_blank", "noopener")}
+					onInvite={() => setInviting(true)}
 					onOpenCharacters={() => openRosterAt("characters")}
 					onOpenCast={() => openRosterAt("scene")}
 					onPublish={async (sceneId) => {

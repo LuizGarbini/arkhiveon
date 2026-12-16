@@ -35,13 +35,13 @@ export type VTTImportedAdventure = {
 
 const storageKey = (campaignId: string) => `arkhiveon:pronto:${campaignId}`;
 
-/** A lista continua no mesmo ponto se a página for recarregada. */
+/** Quem prepara num dia e joga no outro encontra a lista no mesmo ponto. */
 export function readImportedAdventure(
 	campaignId: string,
 ): VTTImportedAdventure | null {
 	try {
 		const value: unknown = JSON.parse(
-			sessionStorage.getItem(storageKey(campaignId)) ?? "null",
+			localStorage.getItem(storageKey(campaignId)) ?? "null",
 		);
 		if (!value || typeof value !== "object") return null;
 		const saved = value as Partial<VTTImportedAdventure>;
@@ -69,8 +69,8 @@ export function saveImportedAdventure(
 ) {
 	try {
 		if (adventure)
-			sessionStorage.setItem(storageKey(campaignId), JSON.stringify(adventure));
-		else sessionStorage.removeItem(storageKey(campaignId));
+			localStorage.setItem(storageKey(campaignId), JSON.stringify(adventure));
+		else localStorage.removeItem(storageKey(campaignId));
 	} catch {
 		// Sem armazenamento, a lista vale só até recarregar.
 	}
@@ -118,6 +118,18 @@ export function VTTAdventureReady({
 		(state) => state.activeSceneId === adventure.sceneId,
 	);
 
+	const live = useVTTStore((state) =>
+		state.scenes.some(
+			({ id, isActive }) => id === adventure.sceneId && isActive,
+		),
+	);
+
+	const removed = useVTTStore(
+		(state) =>
+			state.scenes.length > 0 &&
+			!state.scenes.some(({ id }) => id === adventure.sceneId),
+	);
+
 	const steps = useMemo<Step[]>(() => {
 		const players = new Set(
 			members
@@ -140,6 +152,15 @@ export function VTTAdventureReady({
 			({ isHidden, layer }) => isHidden || layer === "gm",
 		).length;
 		const others = board.length - heroes.length - hidden;
+		// Quem tem jogador e ainda não tem peça na primeira cena.
+		const missing = onScene
+			? played.filter(
+					({ id }) => !heroes.some(({ characterId }) => characterId === id),
+				)
+			: [];
+		const handle =
+			missing.length === 1 &&
+			members.find(({ userId }) => userId === missing[0].createdBy)?.handle;
 		return [
 			...(adventure.guideSaved
 				? [
@@ -182,16 +203,22 @@ export function VTTAdventureReady({
 				detail: !onScene
 					? "Toque para abrir a cena e ver quem está nela."
 					: [
+							missing.length > 0 &&
+								`${missing.length === 1 ? "Falta" : "Faltam"} ${joinNames(missing.map(({ characterName }) => characterName))}${handle ? `, de ${handle}` : ""}`,
 							heroes.length
 								? `${joinNames(heroes.map(({ name }) => name))} em cena`
-								: "O grupo ainda não está na cena",
+								: !missing.length && "O grupo ainda não está na cena",
 							others > 0 && `${others} à vista`,
 							hidden > 0 && `${hidden} ${hidden === 1 ? "oculto" : "ocultos"}`,
 						]
 							.filter(Boolean)
 							.join(" · "),
-				done: heroes.length > 0 && adventure.castChecked === true,
-				onOpen: onOpenCast,
+				done:
+					heroes.length > 0 &&
+					!missing.length &&
+					adventure.castChecked === true,
+				// Em Fichas cada personagem tem o seu "Colocar".
+				onOpen: missing.length ? onOpenCharacters : onOpenCast,
 			},
 		];
 	}, [
@@ -214,7 +241,8 @@ export function VTTAdventureReady({
 		setError(null);
 		try {
 			await onPublish(adventure.sceneId);
-			onClose();
+			if (done === steps.length) onClose();
+			else setMinimized(true);
 		} catch (cause) {
 			setError(
 				cause instanceof Error
@@ -226,6 +254,9 @@ export function VTTAdventureReady({
 			setBusy(false);
 		}
 	}
+
+	// A cena foi excluída: não há mais o que preparar.
+	if (removed) return null;
 
 	if (minimized)
 		return (
@@ -338,9 +369,19 @@ export function VTTAdventureReady({
 						type="button"
 						size="touch"
 						disabled={busy}
-						onClick={() => void publish()}
+						onClick={() => {
+							if (!live) void publish();
+							else if (done === steps.length) onClose();
+							else setMinimized(true);
+						}}
 					>
-						{busy ? "Publicando…" : "Publicar para jogadores"}
+						{busy
+							? "Publicando…"
+							: !live
+								? "Publicar para jogadores"
+								: done === steps.length
+									? "Concluir"
+									: "Voltar à mesa"}
 					</Button>
 				</div>
 			</DialogContent>

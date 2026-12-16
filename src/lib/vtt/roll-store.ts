@@ -313,6 +313,15 @@ export const selectOutbox = (state: RollState) => state.outbox;
 
 export const selectFeedMembers = (state: RollState) => state.members;
 
+/** Sem a lista carregada ninguém é barrado: ela pode não ter chegado ainda. */
+export function isFeedMember(userId: string): boolean {
+	const { members } = useRollStore.getState();
+	return (
+		!members.length ||
+		members.some((member) => member.userId.toLowerCase() === userId)
+	);
+}
+
 export const selectRollResults = (state: RollState) => state.results;
 
 export const selectRollResult = (rollId: string) => (state: RollState) =>

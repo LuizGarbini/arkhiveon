@@ -21,8 +21,8 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { useIsMobile } from "@/components/character-sheet/view/number-detail";
 import { CharacterPlayerSelect } from "@/components/character-player-select";
+import { useIsMobile } from "@/components/character-sheet/view/number-detail";
 import { ImageViewer } from "@/components/images/image-viewer";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -89,6 +89,7 @@ import { useVTTStore } from "@/lib/vtt/vtt-store";
 import type { WallPoint } from "@/lib/vtt/walls";
 import { canViewScopedContent } from "@/lib/worldbuilding/visibility";
 
+const NewCharacter = lazy(() => import("./vtt-new-character"));
 const SpellSearchDialog = lazy(() =>
 	import("@/components/spell-search-dialog").then((module) => ({
 		default: module.SpellSearchDialog,
@@ -113,6 +114,8 @@ interface Props {
 		updates: Partial<VTTToken>,
 	) => Promise<unknown>;
 	initialTab?: RosterTab;
+	/** Ficha que a pessoa acabou de trazer: vem primeiro na lista. */
+	firstCharacterId?: string | null;
 }
 
 export type RosterTab = "scene" | "characters" | "npcs" | "custom" | "map";
@@ -129,6 +132,7 @@ export function VTTRosterDrawer({
 	onRemoveToken,
 	onUpdateToken,
 	initialTab,
+	firstCharacterId,
 }: Props) {
 	const open = useVTTStore((s) => s.showRosterDrawer);
 	const mobile = useIsMobile();
@@ -224,8 +228,10 @@ export function VTTRosterDrawer({
 						// A ficha de quem está olhando vem primeiro.
 						.sort(
 							(a, b) =>
+								Number(b.id === firstCharacterId) -
+									Number(a.id === firstCharacterId) ||
 								Number(b.createdBy === session?.user.id) -
-								Number(a.createdBy === session?.user.id),
+									Number(a.createdBy === session?.user.id),
 						)
 				: [],
 		[
@@ -235,6 +241,7 @@ export function VTTRosterDrawer({
 			search,
 			session?.user.id,
 			campaign?.myRole,
+			firstCharacterId,
 		],
 	);
 	const visibleNpcs = useMemo(
@@ -318,7 +325,7 @@ export function VTTRosterDrawer({
 			if (!isGM) {
 				// A chegada é o momento da pessoa: no celular a lista sai da frente.
 				if (mobile) close(false);
-				if (document.querySelector("[data-vtt-canvas]")) greetArrival(scene);
+				if (document.querySelector("[data-vtt-canvas]")) greetArrival();
 				// A primeira peça já puxa a câmera pela abertura da cena.
 				if (ownInScene) onFocusPoint(position.x, position.y);
 			}
@@ -826,12 +833,19 @@ export function VTTRosterDrawer({
 							);
 						})}
 						{visibleCharacters.length === 0 && term ? searchEmpty : null}
-						{visibleCharacters.length === 0 && !term && (
+						{visibleCharacters.length === 0 && !term && !isGM && (
 							<p className="py-8 text-center text-sm text-muted-foreground">
-								{isGM
-									? "Nenhuma ficha disponível nesta campanha."
-									: "Você ainda não tem personagem nesta campanha. Quem cria a ficha é o mestre: peça a ele e ela aparece aqui."}
+								Você ainda não tem personagem nesta campanha. Quem cria a ficha
+								é o mestre: peça a ele e ela aparece aqui.
 							</p>
+						)}
+						{isGM && !term && campaignId === scene.campaignId && (
+							<Suspense fallback={null}>
+								<NewCharacter
+									campaignId={scene.campaignId}
+									empty={visibleCharacters.length === 0}
+								/>
+							</Suspense>
 						)}
 					</>
 				)}
