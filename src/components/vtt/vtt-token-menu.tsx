@@ -11,7 +11,8 @@ import {
 	Unlock,
 	X,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { CharacterPlayerSelect } from "@/components/character-player-select";
 import { useIsMobile } from "@/components/character-sheet/view/number-detail";
 import { AddBonusDieForm } from "@/components/character-sheet/view/table-resources-strip";
 import { ImageViewer } from "@/components/images/image-viewer";
@@ -37,10 +38,14 @@ import {
 	ExpandFrameGlyph,
 } from "@/components/vtt/sheet/sheet-icons";
 import { VttHpAdjust } from "@/components/vtt/vtt-hp-adjust";
+import { VTTQuickSaves } from "@/components/vtt/vtt-quick-saves";
 import {
-	tokenRemovalKind,
+	matchesRemovalTarget,
+	type TokenRemovalRequest,
+	tokenRemovalTarget,
 	VTTRemoveTokenDialog,
 } from "@/components/vtt/vtt-remove-token-dialog";
+import { VTTTokenFigureSelect } from "@/components/vtt/vtt-token-figure-select";
 import { VTTTokenSizeSettings } from "@/components/vtt/vtt-token-size-settings";
 import { useAuth } from "@/lib/auth";
 import { useRPGStore } from "@/lib/store";
@@ -66,7 +71,12 @@ import {
 	toggleCondition,
 	VTT_CONDITIONS,
 } from "@/lib/vtt/conditions";
-import { tokenImageForViewer } from "@/lib/vtt/permissions";
+import { tokenHpDelta } from "@/lib/vtt/hp-change";
+import {
+	canControlVTTToken,
+	tokenImageForViewer,
+	type VTTCharacterOwner,
+} from "@/lib/vtt/permissions";
 import { StatusIcon } from "@/lib/vtt/status-icons";
 import {
 	DEFAULT_TOKEN_SIZES,
@@ -83,7 +93,10 @@ import { useVTTStore } from "@/lib/vtt/vtt-store";
 
 interface VTTTokenMenuProps {
 	token: VTTToken | null;
+	campaignId?: string;
+	characterOwners?: readonly VTTCharacterOwner[];
 	sizeSettings?: CampaignTokenSizes;
+	boardMenuId?: string;
 	/** Resolve `false` quando o servidor recusou a gravação. */
 	onUpdateToken: (
 		tokenId: string,
@@ -95,9 +108,12 @@ interface VTTTokenMenuProps {
 
 export function VTTTokenMenu({
 	token,
+	campaignId,
+	characterOwners,
 	onUpdateToken: saveToken,
 	onDeleteToken: deleteToken,
 	sizeSettings,
+	boardMenuId,
 }: VTTTokenMenuProps) {
 	const activeTokenIdForMenu = useVTTStore((s) => s.activeTokenIdForMenu);
 	const setActiveTokenIdForMenu = useVTTStore((s) => s.setActiveTokenIdForMenu);
@@ -108,7 +124,9 @@ export function VTTTokenMenu({
 
 	const isMobile = useIsMobile();
 	const sheetOpen = useVTTStore((s) => s.showCharacterSheetId);
-	const characterId = token?.characterId ?? null;
+	const characterId = token?.hasIndependentSheet
+		? null
+		: (token?.characterId ?? null);
 	const { user } = useAuth();
 	const character = useRPGStore((s) =>
 		characterId
@@ -123,11 +141,14 @@ export function VTTTokenMenu({
 	const [customSize, setCustomSize] = useState<string | null>(null);
 	const [chosenSizeKey, setChosenSizeKey] = useState<string | null>(null);
 	const [viewerOpen, setViewerOpen] = useState(false);
-	const [removeOpen, setRemoveOpen] = useState(false);
+	const [removal, setRemoval] = useState<TokenRemovalRequest | null>(null);
+	const staleRemoval =
+		!!removal && !matchesRemovalTarget(removal.targets[0], token ?? undefined);
 	const [removeError, setRemoveError] = useState<string | null>(null);
 	// Quem abriu o visualizador (retrato ou item do menu) recebe o foco de volta.
 	const viewerOpenerRef = useRef<HTMLElement | null>(null);
 	const [saving, setSaving] = useState(false);
+	const [figureErrorFor, setFigureErrorFor] = useState<string | null>(null);
 	const pendingRef = useRef(false);
 	const runMutation = async (operation: () => Promise<void>) => {
 		if (pendingRef.current) return;
@@ -145,7 +166,7 @@ export function VTTTokenMenu({
 			await saveToken(id, updates);
 		});
 	const confirmRemove = () => {
-		if (!token) return;
+		if (!token || !removal || staleRemoval) return;
 		setRemoveError(null);
 		void runMutation(async () => {
 			const failed =
@@ -156,12 +177,23 @@ export function VTTTokenMenu({
 					setRemoveError(failed);
 					return;
 				}
-				setRemoveOpen(false);
+				setRemoval(null);
 			} catch (cause) {
 				setRemoveError(cause instanceof Error ? cause.message : failed);
 			}
 		});
 	};
+
+	const openBoardMenu = Boolean(
+		boardMenuId &&
+			token &&
+			activeTokenIdForMenu === token.id &&
+			!(isMobile && sheetOpen),
+	);
+	useEffect(() => {
+		if (openBoardMenu && boardMenuId)
+			document.getElementById(boardMenuId)?.focus();
+	}, [openBoardMenu, boardMenuId]);
 
 	if (!token || activeTokenIdForMenu !== token.id) return null;
 	if (isMobile && sheetOpen) return null;
@@ -171,6 +203,11 @@ export function VTTTokenMenu({
 	const openViewer = (opener: HTMLElement) => {
 		viewerOpenerRef.current = opener;
 		setViewerOpen(true);
+	};
+
+	const closeMenu = () => {
+		setActiveTokenIdForMenu(null);
+		if (boardMenuId) document.getElementById(`${boardMenuId}-trigger`)?.focus();
 	};
 
 	const hp = resolveTokenHp({
@@ -190,9 +227,12 @@ export function VTTTokenMenu({
 		? canManage || isCharacterCreator || isTokenController
 		: canManage;
 	const showMax = canEdit;
-
+	const canChooseFigure =
+		token.layer !== "map" &&
+		(isGM || (!token.isHidden && token.layer !== "gm")) &&
+		canControlVTTToken(token, user?.id, canManage, characterOwners ?? []);
 	const tokenTempHp =
-		character?.tempHealth !== undefined
+		hp.fromSheet && character?.tempHealth !== undefined
 			? character.tempHealth
 			: (token.tempHp ?? 0);
 
@@ -200,8 +240,38 @@ export function VTTTokenMenu({
 		void onUpdateToken(token.id, { hpCurrent: next });
 	};
 
+	// Só para o banco que ainda não faz a conta por diferença.
+	const writeHp = async (patch: { current?: number; temp?: number }) => {
+		if (patch.temp !== undefined) await handleUpdateTempHp(patch.temp);
+		if (patch.current === undefined) return true;
+		return onUpdateToken(token.id, { hpCurrent: patch.current });
+	};
+	const handleHpDelta = async (
+		delta: number,
+		eventId = crypto.randomUUID(),
+	) => {
+		try {
+			return await tokenHpDelta(token, canManage).apply(
+				delta,
+				eventId,
+				writeHp,
+			);
+		} catch (error) {
+			if ((error as { code?: string }).code !== "42501")
+				showToast("error", {
+					title: "Não foi possível salvar os PV",
+					action: {
+						label: "Tentar de novo",
+						onClick: () =>
+							void handleHpDelta(delta, eventId).catch(() => undefined),
+					},
+				});
+			throw error;
+		}
+	};
+
 	const handleUpdateMax = async (nextMax: number) => {
-		if (character) {
+		if (character && hp.fromSheet) {
 			await useRPGStore.getState().updateCharacter(character.id, {
 				healthMax: nextMax,
 			});
@@ -218,7 +288,7 @@ export function VTTTokenMenu({
 		current?: number;
 		max?: number;
 	}) => {
-		if (character) {
+		if (character && hp.fromSheet) {
 			const charPatch: Partial<Character> = {};
 			if (current !== undefined) charPatch.health = current;
 			if (max !== undefined) charPatch.healthMax = max;
@@ -236,7 +306,7 @@ export function VTTTokenMenu({
 
 	const handleUpdateTempHp = async (nextTemp: number) => {
 		const sanitized = Math.max(0, nextTemp);
-		if (character) {
+		if (character && hp.fromSheet) {
 			await useRPGStore.getState().updateCharacter(character.id, {
 				tempHealth: sanitized,
 			});
@@ -310,7 +380,7 @@ export function VTTTokenMenu({
 	// Clamp to keep inside screen boundaries. The bottom reserve keeps the
 	// zoom dock (bottom-3, 44px buttons) visible below the panel.
 	const BOTTOM_RESERVE = 76;
-	// Room for the whole panel (header, HP, conditions, size, elevation and the
+	// Room for the panel (header, HP, conditions, size, elevation and the
 	// pinned action row) so nothing sits behind the sticky footer on common
 	// phone and desktop heights; shorter screens scroll the body instead.
 	const PANEL_HEIGHT_BUDGET = 700;
@@ -324,13 +394,37 @@ export function VTTTokenMenu({
 	);
 
 	return (
-		<div
-			style={{
-				left: `${leftPos}px`,
-				top: `${topPos}px`,
-				maxHeight: Math.max(240, window.innerHeight - topPos - BOTTOM_RESERVE),
-			}}
-			className="fixed z-50 w-[min(20rem,calc(100vw-1.5rem))] space-y-2.5 overflow-y-auto overscroll-contain scroll-pb-24 p-3.5 rounded-2xl border border-white/[0.09] bg-card/96 bg-[radial-gradient(ellipse_90%_32%_at_50%_0%,var(--primary-muted),transparent_70%)] backdrop-blur-xl shadow-[0_24px_60px_-12px_oklch(0_0_0/0.8),inset_0_1px_0_oklch(1_0_0/0.07)] select-none pointer-events-auto animate-in fade-in zoom-in-95 duration-150"
+		<section
+			id={boardMenuId}
+			data-vtt-token-menu=""
+			tabIndex={boardMenuId ? -1 : undefined}
+			aria-label={`Ações de ${token.name}`}
+			style={
+				!boardMenuId
+					? {
+							left: `${leftPos}px`,
+							top: `${topPos}px`,
+							maxHeight: Math.max(
+								240,
+								window.innerHeight - topPos - BOTTOM_RESERVE,
+							),
+						}
+					: undefined
+			}
+			onKeyDown={
+				boardMenuId
+					? (event) => {
+							if (event.key !== "Escape" || event.defaultPrevented) return;
+							event.stopPropagation();
+							closeMenu();
+						}
+					: undefined
+			}
+			className={cn(
+				"fixed z-50 w-[min(20rem,calc(100vw-1.5rem))] space-y-2.5 overflow-y-auto overscroll-contain scroll-pb-24 p-3.5 rounded-2xl border border-white/[0.09] bg-card/96 bg-[radial-gradient(ellipse_90%_32%_at_50%_0%,var(--primary-muted),transparent_70%)] backdrop-blur-xl shadow-[0_24px_60px_-12px_oklch(0_0_0/0.8),inset_0_1px_0_oklch(1_0_0/0.07)] select-none pointer-events-auto animate-in fade-in zoom-in-95 duration-150",
+				boardMenuId &&
+					"right-3 bottom-[8rem] max-h-[calc(100dvh-9rem)] sm:bottom-20 sm:max-h-[calc(100dvh-11rem)]",
+			)}
 		>
 			{/* Token Header */}
 			<div className="flex items-center justify-between gap-2 pb-2.5 border-b border-white/[0.07]">
@@ -377,7 +471,12 @@ export function VTTTokenMenu({
 						</div>
 					)}
 					<div className="min-w-0">
-						<h4 className="font-display font-semibold text-[13px] tracking-tight text-foreground truncate">
+						<h4
+							className={cn(
+								"font-display font-semibold text-[13px] tracking-tight text-foreground",
+								boardMenuId ? "line-clamp-2" : "truncate",
+							)}
+						>
 							{token.name}
 						</h4>
 						<p className="text-[11px] text-muted-foreground">{sizeLabel}</p>
@@ -407,7 +506,8 @@ export function VTTTokenMenu({
 					<button
 						type="button"
 						aria-label="Fechar menu do token"
-						onClick={() => setActiveTokenIdForMenu(null)}
+						data-vtt-back=""
+						onClick={closeMenu}
 						className="size-9 [@media(pointer:coarse)]:size-11 flex items-center justify-center rounded-lg text-muted-foreground hover:bg-white/[0.06] hover:text-foreground transition-colors cursor-pointer"
 					>
 						<X className="h-3.5 w-3.5" />
@@ -468,16 +568,42 @@ export function VTTTokenMenu({
 				className="min-w-0 space-y-2.5 disabled:opacity-60"
 			>
 				<div className="space-y-2.5">
+					{isGM && campaignId && character && (
+						<CharacterPlayerSelect
+							characterId={character.id}
+							campaignId={campaignId}
+						/>
+					)}
+					{canManage && (
+						<p className="text-xs font-medium text-muted-foreground">
+							{token.hasIndependentSheet
+								? "PV da cópia independente"
+								: hp.fromSheet
+									? "PV da ficha oficial"
+									: "PV deste token"}
+						</p>
+					)}
 					<VttHpAdjust
+						key={token.id}
 						hpCurrent={hp.current}
 						hpMax={hp.max}
 						showMax={showMax}
 						tempHp={tokenTempHp}
+						onDelta={(delta) => handleHpDelta(delta)}
 						onChange={character || canEdit ? handleUpdateHp : undefined}
 						onChangeMax={canEdit ? handleUpdateMax : undefined}
 						onChangeHp={canEdit ? handleUpdateHpValues : undefined}
 						onChangeTempHp={canManage ? handleUpdateTempHp : undefined}
 					/>
+
+					{campaignId && characterOwners && (
+						<VTTQuickSaves
+							campaignId={campaignId}
+							tokenId={token.id}
+							userId={user?.id}
+							characterOwners={characterOwners}
+						/>
+					)}
 
 					{character && (
 						<TokenCharacterResources character={character} canEdit={canEdit} />
@@ -654,7 +780,6 @@ export function VTTTokenMenu({
 							)}
 						</div>
 
-						{/* Elevation / Flight */}
 						<div className="space-y-1.5">
 							<span className="text-[11px] font-medium text-muted-foreground tabular-nums">
 								Elevação · {token.elevation || 0}m
@@ -681,43 +806,94 @@ export function VTTTokenMenu({
 					</div>
 				</div>
 
+				{canChooseFigure && (
+					<div className="space-y-1.5 border-t border-white/[0.06] pt-2">
+						<VTTTokenFigureSelect
+							figure={token.figure ?? null}
+							disabled={saving}
+							onChange={(figure) => {
+								void runMutation(async () => {
+									setFigureErrorFor(null);
+									try {
+										if ((await saveToken(token.id, { figure })) === false)
+											setFigureErrorFor(token.id);
+									} catch {
+										setFigureErrorFor(token.id);
+									}
+								});
+							}}
+						/>
+						{figureErrorFor === token.id && (
+							<p role="alert" className="text-xs text-destructive">
+								Não foi possível salvar a miniatura. Tente novamente.
+							</p>
+						)}
+					</div>
+				)}
+				<Button
+					type="button"
+					variant="outline"
+					onClick={() => {
+						setRemoveError(null);
+						const target = tokenRemovalTarget(token);
+						setRemoval({
+							name: target.name,
+							kind: target.kind,
+							targets: [target],
+						});
+					}}
+					aria-label={`Remover ${token.name} da mesa`}
+					className="h-9 [@media(pointer:coarse)]:h-11 w-full gap-1.5 rounded-lg border-white/[0.07] bg-black/20 text-xs font-medium text-muted-foreground hover:border-destructive/35 hover:bg-destructive/12 hover:text-destructive"
+				>
+					<Trash2 className="size-3.5" />
+					Remover da mesa
+				</Button>
+
 				{/* Quick Actions (Rotate, Hide, Lock) — sticky footer so they stay reachable */}
 				<div className="sticky -bottom-3.5 z-10 -mx-3.5 -mb-3.5 flex flex-col gap-2 border-t border-white/[0.07] bg-card/98 backdrop-blur-xl px-3.5 pt-2.5 pb-3">
-					<p className="text-center text-[11px] font-medium leading-4 text-muted-foreground select-none">
-						Arraste a alça no token para girar. No teclado, Q e E.
-					</p>
+					{!boardMenuId && (
+						<p className="hidden text-center [@media(hover:hover)]:block text-[11px] font-medium leading-4 text-muted-foreground select-none">
+							Arraste a alça no token para girar. No teclado, Q e E.
+						</p>
+					)}
 					<div className="flex divide-x divide-white/[0.07] overflow-hidden rounded-lg border border-white/[0.08] bg-black/30 shadow-[inset_0_1px_0_oklch(1_0_0/0.04)]">
-						<Tooltip>
-							<TooltipTrigger
-								render={
-									<button
-										type="button"
-										onClick={() => handleRotate(-45)}
-										className="group flex-1 h-9 [@media(pointer:coarse)]:h-11 flex items-center justify-center bg-linear-to-b from-white/[0.03] to-transparent text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground cursor-pointer focus-visible:z-10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary"
-										aria-label="Girar Token para a esquerda (45º)"
-									/>
-								}
-							>
-								<RotateCcw className="t-icon-spring h-3.5 w-3.5" />
-							</TooltipTrigger>
-							<TooltipContent>Girar para a esquerda (45º) · Q</TooltipContent>
-						</Tooltip>
+						{!boardMenuId && (
+							<>
+								<Tooltip>
+									<TooltipTrigger
+										render={
+											<button
+												type="button"
+												onClick={() => handleRotate(-45)}
+												className="group flex-1 h-9 [@media(pointer:coarse)]:h-11 flex items-center justify-center bg-linear-to-b from-white/[0.03] to-transparent text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground cursor-pointer focus-visible:z-10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary"
+												aria-label="Girar Token para a esquerda (45º)"
+											/>
+										}
+									>
+										<RotateCcw className="t-icon-spring h-3.5 w-3.5" />
+									</TooltipTrigger>
+									<TooltipContent>
+										Girar para a esquerda (45º) · Q
+									</TooltipContent>
+								</Tooltip>
 
-						<Tooltip>
-							<TooltipTrigger
-								render={
-									<button
-										type="button"
-										onClick={() => handleRotate(45)}
-										className="group flex-1 h-9 [@media(pointer:coarse)]:h-11 flex items-center justify-center bg-linear-to-b from-white/[0.03] to-transparent text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground cursor-pointer focus-visible:z-10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary"
-										aria-label="Girar Token (45º)"
-									/>
-								}
-							>
-								<RotateCw className="t-icon-spring h-3.5 w-3.5" />
-							</TooltipTrigger>
-							<TooltipContent>Girar Token (45º) · E</TooltipContent>
-						</Tooltip>
+								<Tooltip>
+									<TooltipTrigger
+										render={
+											<button
+												type="button"
+												onClick={() => handleRotate(45)}
+												className="group flex-1 h-9 [@media(pointer:coarse)]:h-11 flex items-center justify-center bg-linear-to-b from-white/[0.03] to-transparent text-muted-foreground transition-colors hover:bg-white/[0.06] hover:text-foreground cursor-pointer focus-visible:z-10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary"
+												aria-label="Girar Token (45º)"
+											/>
+										}
+									>
+										<RotateCw className="t-icon-spring h-3.5 w-3.5" />
+									</TooltipTrigger>
+									<TooltipContent>Girar Token (45º) · E</TooltipContent>
+								</Tooltip>
+							</>
+						)}
 
 						{isGM && (
 							<>
@@ -824,40 +1000,19 @@ export function VTTTokenMenu({
 							</TooltipContent>
 						</Tooltip>
 					</div>
-
-					<Button
-						type="button"
-						variant="outline"
-						onClick={() => {
-							setRemoveError(null);
-							setRemoveOpen(true);
-						}}
-						aria-label={`Remover ${token.name} da mesa`}
-						className="h-9 [@media(pointer:coarse)]:h-11 w-full gap-1.5 rounded-lg border-white/[0.07] bg-black/20 text-xs font-medium text-muted-foreground hover:border-destructive/35 hover:bg-destructive/12 hover:text-destructive"
-					>
-						<Trash2 className="size-3.5" />
-						Remover da mesa
-					</Button>
 				</div>
 			</fieldset>
 			<VTTRemoveTokenDialog
-				request={
-					removeOpen
-						? {
-								name: token.name,
-								tokenIds: [token.id],
-								kind: tokenRemovalKind(token),
-							}
-						: null
-				}
+				request={removal}
+				stale={staleRemoval}
 				pending={saving}
 				error={removeError}
 				onOpenChange={(open) => {
-					if (!open) setRemoveOpen(false);
+					if (!open) setRemoval(null);
 				}}
 				onConfirm={confirmRemove}
 			/>
-		</div>
+		</section>
 	);
 }
 

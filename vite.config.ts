@@ -41,6 +41,11 @@ export default defineConfig(({ command, mode }) => {
 
   return {
     plugins,
+    // O worker importa Rapier só na primeira rolagem. Descobri-lo nesse
+    // momento faz o Vite recarregar a página e perder o encontro em curso.
+    optimizeDeps: {
+      include: ['@dimforge/rapier3d-compat'],
+    },
     define: {
       'import.meta.env.VITE_APP_BUILD_ID': JSON.stringify(buildId),
     },
@@ -66,10 +71,11 @@ export default defineConfig(({ command, mode }) => {
           mapStudio: fileURLToPath(new URL('./vtt-v2.html', import.meta.url)),
         },
         output: {
+          // Keep shared dependencies out of optional feature chunks such as PDF export.
+          onlyExplicitManualChunks: true,
           manualChunks(id) {
             if (!id.includes('node_modules')) return;
 
-            if (id.includes('@react-pdf')) return 'react-pdf';
             if (id.includes('@xyflow')) return 'xyflow';
             if (id.includes('react-easy-crop')) return 'react-easy-crop';
             if (id.includes('@paper-design/shaders')) return 'paper-shaders';

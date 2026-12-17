@@ -1,3 +1,4 @@
+import type { LightLevel } from "@/lib/vtt/vision";
 import { paintLava, paintParticles } from "./animated-effects";
 
 export type Point = { x: number; y: number };
@@ -5,11 +6,15 @@ export type EffectKind = keyof typeof EFFECTS;
 export type Layer = "ground" | "objects" | "overhead";
 export type SceneEffect = {
 	id: string;
+	preserveFurnishing?: true;
 	kind: EffectKind;
 	name: string;
 	layer: Layer;
 	points: Point[];
 	intensity: number;
+	lightLevel?: LightLevel;
+	lightRadiusCells?: number;
+	playerToggle?: boolean;
 	speed: number;
 	visible: boolean;
 	audience: "everyone" | "gm";
@@ -114,12 +119,40 @@ function polygon(
 	ctx.closePath();
 }
 
-function paintEffect(
+export const STUDIO_LANTERN_MAX_CELLS = 20;
+
+export function studioLanternRadiusInCells(
+	effect: Pick<SceneEffect, "intensity" | "lightRadiusCells">,
+) {
+	const { lightRadiusCells, intensity } = effect;
+	if (typeof lightRadiusCells === "number" && Number.isFinite(lightRadiusCells))
+		return Math.min(STUDIO_LANTERN_MAX_CELLS, Math.max(1, lightRadiusCells));
+	return 2 + 4 * Math.min(1, Math.max(0, intensity / 100));
+}
+
+export function studioLanternLevel(
+	effect: Pick<SceneEffect, "lightLevel">,
+): LightLevel {
+	return effect.lightLevel === "dark" || effect.lightLevel === "dim"
+		? effect.lightLevel
+		: "bright";
+}
+
+export function paintEffect(
 	ctx: CanvasRenderingContext2D,
-	effect: SceneEffect,
+	effect: Pick<
+		SceneEffect,
+		| "kind"
+		| "points"
+		| "intensity"
+		| "speed"
+		| "lightLevel"
+		| "lightRadiusCells"
+	>,
 	w: number,
 	h: number,
 	time: number,
+	lanternCell?: number,
 ) {
 	const strength = effect.intensity / 100;
 	const t = (time * effect.speed) / 100;
@@ -131,24 +164,33 @@ function paintEffect(
 			ctx.restore();
 			return;
 		}
+		const level = studioLanternLevel(effect);
+		if (level === "dark") {
+			ctx.restore();
+			return;
+		}
 		const x = origin.x * w;
 		const y = origin.y * h;
 		const energy = 0.91 + Math.sin(t * 7) * 0.08 + Math.sin(t * 17) * 0.045;
-		const halo = ctx.createRadialGradient(x, y, 0, x, y, h * 0.14 * energy);
+		const radius =
+			(lanternCell === undefined
+				? h * 0.14
+				: lanternCell * studioLanternRadiusInCells(effect)) * energy;
+		const halo = ctx.createRadialGradient(x, y, 0, x, y, radius);
 		halo.addColorStop(0, "rgba(255, 211, 133, .94)");
 		halo.addColorStop(0.25, "rgba(255, 154, 65, .65)");
 		halo.addColorStop(1, "rgba(248, 114, 28, 0)");
 		ctx.globalCompositeOperation = "screen";
-		ctx.globalAlpha = strength;
+		ctx.globalAlpha = strength * (level === "dim" ? 0.4 : 1);
 		ctx.fillStyle = halo;
-		ctx.fillRect(x - h * 0.16, y - h * 0.16, h * 0.32, h * 0.32);
+		ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
 		ctx.fillStyle = "rgb(255, 224, 169)";
 		ctx.beginPath();
 		ctx.ellipse(
 			x,
 			y,
-			h * 0.0035,
-			h * 0.008 * energy,
+			lanternCell === undefined ? h * 0.0035 : lanternCell * 0.08,
+			(lanternCell === undefined ? h * 0.008 : lanternCell * 0.18) * energy,
 			-0.12 + Math.sin(t * 11) * 0.14,
 			0,
 			Math.PI * 2,
@@ -221,7 +263,14 @@ export type OverlayFrame = {
 	draft: Point[];
 	props?: (layer: Layer) => void;
 	paintGround?: () => void;
+	lanternMask?: { path: Path2D; cols: number; rows: number };
+	mapGrid?: { width: number; height: number };
+	/** O que o personagem enxerga, de 0 a 1 no mapa. Sem ele, não há paredes. */
+	sight?: readonly Point[];
 };
+
+/** Alcance da visão de jogador, em fração da altura do mapa. */
+export const PLAYER_SIGHT = 0.42;
 
 export function paintOverlay(
 	ctx: CanvasRenderingContext2D,
@@ -241,7 +290,25 @@ export function paintOverlay(
 	);
 	const drawLayer = (layer: Layer) => {
 		for (const effect of effects) {
-			if (effect.layer === layer) paintEffect(ctx, effect, w, h, time);
+			if (effect.layer !== layer) continue;
+			const mask = effect.kind === "lantern" ? frame.lanternMask : undefined;
+			if (!mask) {
+				const grid = frame.mapGrid;
+				const cell =
+					grid && effect.lightRadiusCells !== undefined
+						? Math.min(w / grid.width, h / grid.height)
+						: undefined;
+				paintEffect(ctx, effect, w, h, time, cell);
+				continue;
+			}
+			const sx = w / mask.cols;
+			const sy = h / mask.rows;
+			ctx.save();
+			ctx.scale(sx, sy);
+			ctx.clip(mask.path);
+			ctx.scale(1 / sx, 1 / sy);
+			paintEffect(ctx, effect, w, h, time, Math.min(sx, sy));
+			ctx.restore();
 		}
 	};
 
@@ -272,10 +339,21 @@ export function paintOverlay(
 	if (player && token) {
 		const tx = token.x * w;
 		const ty = token.y * h;
-		const radius = h * 0.33;
+		const radius = h * PLAYER_SIGHT;
+		if (frame.sight?.length) {
+			ctx.beginPath();
+			ctx.rect(0, 0, w, h);
+			for (const [index, point] of frame.sight.entries()) {
+				if (index) ctx.lineTo(point.x * w, point.y * h);
+				else ctx.moveTo(point.x * w, point.y * h);
+			}
+			ctx.closePath();
+			ctx.fillStyle = "rgb(8, 5, 17)";
+			ctx.fill("evenodd");
+		}
 		const fog = ctx.createRadialGradient(tx, ty, radius * 0.71, tx, ty, radius);
 		fog.addColorStop(0, "rgba(8, 5, 17, 0)");
-		fog.addColorStop(1, "rgba(8, 5, 17, .96)");
+		fog.addColorStop(1, "rgb(8, 5, 17)");
 		ctx.fillStyle = fog;
 		ctx.fillRect(0, 0, w, h);
 		return;

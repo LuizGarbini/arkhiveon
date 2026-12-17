@@ -4,8 +4,9 @@ import {
 	pointInPolygon,
 	toLightLevel,
 	type VisionSegment,
+	visibilityPolygon,
 } from "./vision";
-import { isOpenable, pointOnWall, type VTTWall } from "./walls";
+import { blockingWalls, isOpenable, pointOnWall, type VTTWall } from "./walls";
 
 /**
  * Áreas de luz da cena (pura, sem React nem banco). O mestre marca áreas com
@@ -34,6 +35,8 @@ type CircleLightZone = {
 	radius: number;
 	source?: LightSourceKind;
 	mountAngle?: number;
+	playerToggle?: true;
+	interactiveLitLevel?: "bright" | "dim";
 };
 export type VTTLightSource = VTTLightZone &
 	CircleLightZone & { source: LightSourceKind };
@@ -58,6 +61,13 @@ export const LIGHT_LEVEL_LABEL: Record<LightLevel, string> = {
 	dark: "Escuridão",
 };
 
+/** Escurecimento do cenário 2D antes dos brilhos, fichas e controles. */
+export const LIGHT_LEVEL_SHADE: Record<LightLevel, number> = {
+	bright: 0,
+	dim: 0.28,
+	dark: 0.62,
+};
+
 /** O que a ferramenta Luz faz ao clicar: escolher uma área ou desenhar uma forma. */
 export type LightToolMode = "select" | LightZoneShape | LightSourceKind;
 
@@ -78,11 +88,20 @@ const SCONCE_SNAP_SCREEN_PX = 28;
 export type SconceMount = LightPoint & { angle: number };
 
 export function findSconceMount(
-	walls: readonly VTTWall[],
+	walls: readonly Pick<VTTWall, "x1" | "y1" | "x2" | "y2" | "kind">[],
 	point: LightPoint,
-	scale: number,
+	scaleOrPlacement: number | { maxDistance: number; offset: number },
 ): SconceMount | null {
-	let nearest = SCONCE_SNAP_SCREEN_PX / scale;
+	const placement =
+		typeof scaleOrPlacement === "number"
+			? {
+					maxDistance: SCONCE_SNAP_SCREEN_PX / scaleOrPlacement,
+					offset: SCONCE_WALL_OFFSET,
+				}
+			: scaleOrPlacement;
+	let nearest = placement.maxDistance;
+	const tolerance = placement.maxDistance * 1e-6;
+	let alignment = -1;
 	let mount: SconceMount | null = null;
 	for (const wall of walls) {
 		if (isOpenable(wall)) continue;
@@ -92,16 +111,26 @@ export function findSconceMount(
 		if (length === 0) continue;
 		const anchor = pointOnWall(point, wall);
 		const distance = Math.hypot(point.x - anchor.x, point.y - anchor.y);
-		if (distance > nearest || (mount && distance === nearest)) continue;
+		if (distance > placement.maxDistance || distance > nearest + tolerance)
+			continue;
 
 		// Orient the bracket toward the clicked side of the wall.
 		const nx = -dy / length;
 		const ny = dx / length;
-		const side =
-			(point.x - anchor.x) * nx + (point.y - anchor.y) * ny < 0 ? -1 : 1;
+		const projection = (point.x - anchor.x) * nx + (point.y - anchor.y) * ny;
+		// Num canto, prefira a face voltada para o toque à ponta da parede vizinha.
+		const nextAlignment = distance > 0 ? Math.abs(projection) / distance : 1;
+		if (
+			mount &&
+			Math.abs(nearest - distance) <= tolerance &&
+			nextAlignment <= alignment
+		)
+			continue;
+		alignment = nextAlignment;
+		const side = projection < 0 ? -1 : 1;
 		mount = {
-			x: anchor.x + nx * side * SCONCE_WALL_OFFSET,
-			y: anchor.y + ny * side * SCONCE_WALL_OFFSET,
+			x: anchor.x + nx * side * placement.offset,
+			y: anchor.y + ny * side * placement.offset,
 			angle: Math.atan2(ny * side, nx * side),
 		};
 		nearest = distance;
@@ -126,6 +155,26 @@ export function sourceFromDrag(
 		source,
 		...(mount && { mountAngle: mount.angle }),
 	};
+}
+
+export function lightFootprint(
+	source: Pick<VTTLightSource, "x" | "y" | "radius">,
+	walls: readonly VTTWall[],
+	bounds: { width: number; top: number; bottom: number },
+) {
+	const { width, top, bottom } = bounds;
+	return visibilityPolygon(
+		source,
+		source.radius,
+		[
+			...blockingWalls(walls),
+			{ x1: 0, y1: top, x2: width, y2: top },
+			{ x1: 0, y1: bottom, x2: width, y2: bottom },
+			{ x1: 0, y1: top, x2: 0, y2: bottom },
+			{ x1: width, y1: top, x2: width, y2: bottom },
+		],
+		48,
+	);
 }
 
 export const MAX_ZONES_PER_SCENE = 200;
@@ -219,6 +268,14 @@ export function readGeometry(
 			y: g.y,
 			radius: g.radius,
 			...(isLightSourceMode(g.source) ? { source: g.source } : {}),
+			...((g.source === "sconce" || g.source === "torch") &&
+				g.playerToggle === true && {
+					playerToggle: true as const,
+					...(g.interactiveLitLevel === "dim" ||
+					g.interactiveLitLevel === "bright"
+						? { interactiveLitLevel: g.interactiveLitLevel }
+						: {}),
+				}),
 			...(g.source === "sconce" && finite(g.mountAngle)
 				? { mountAngle: g.mountAngle }
 				: {}),
@@ -289,6 +346,13 @@ export function geometryToJson(
 			y: zone.y,
 			radius: zone.radius,
 			...(zone.source ? { source: zone.source } : {}),
+			...(zone.playerToggle &&
+				(zone.source === "sconce" || zone.source === "torch") && {
+					playerToggle: true,
+					...(zone.interactiveLitLevel && {
+						interactiveLitLevel: zone.interactiveLitLevel,
+					}),
+				}),
 			...(zone.source === "sconce" && zone.mountAngle !== undefined
 				? { mountAngle: zone.mountAngle }
 				: {}),

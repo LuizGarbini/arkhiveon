@@ -1,6 +1,6 @@
 /**
  * Parser de fórmula XdY+Z e somas 1d8+1d6+3. Espelha `public.parse_dice_formula`
- * (0064): só valida e mostra. Quem rola é o servidor; aqui não há random().
+ * (0064), com seleção de d20 tratada por roll_dice. O parser não sorteia.
  *
  * Limites iguais aos do banco: 1..100 dados no total, 2..1000 faces, modificador
  * entre -1000000 e 1000000. `d20` vale `1d20`. Espaço e maiúscula entram.
@@ -15,6 +15,7 @@ export const DICE_FACES_MAX = 1000;
 export const DICE_MODIFIER_MIN = -1_000_000;
 export const DICE_MODIFIER_MAX = 1_000_000;
 
+const D20_KEEP_FORMULA = /^2d20(kh1|kl1)([+-]\d{1,7})?$/;
 const DICE_TERM = /^(\d{0,3})d(\d{1,4})$/;
 const DICE_FORMULA = /^((?:\d{0,3}d\d{1,4}\+)*\d{0,3}d\d{1,4})([+-]\d{1,7})?$/;
 
@@ -28,6 +29,16 @@ export interface DicePool {
 	faces: number;
 }
 
+export type D20Keep = "kh1" | "kl1";
+
+export const D20_ROLL_MODES = [
+	{ value: "normal", label: "Normal" },
+	{ value: "kh1", label: "Vantagem" },
+	{ value: "kl1", label: "Desvantagem" },
+] as const;
+
+export type D20RollMode = (typeof D20_ROLL_MODES)[number]["value"];
+
 export interface ParsedDiceFormula {
 	count: number;
 	faces: number;
@@ -35,6 +46,7 @@ export interface ParsedDiceFormula {
 	/** Forma canônica, a mesma que o servidor grava no feed público. */
 	formula: string;
 	pools: DicePool[];
+	keep?: D20Keep;
 }
 
 export function canonicalDiceFormula(
@@ -46,6 +58,11 @@ export function canonicalDiceFormula(
 	if (modifier > 0) return `${base}+${modifier}`;
 	if (modifier < 0) return `${base}${modifier}`;
 	return base;
+}
+
+export function d20CheckFormula(modifier: number, mode: D20RollMode): string {
+	const normal = canonicalDiceFormula(1, 20, modifier);
+	return mode === "normal" ? normal : `2d20${mode}${normal.slice(4)}`;
 }
 
 function canonicalPoolsFormula(pools: DicePool[], modifier: number): string {
@@ -61,7 +78,8 @@ export function parseDiceFormula(input: string): ParsedDiceFormula {
 	}
 
 	const text = input.toLowerCase().replace(/\s+/g, "");
-	const match = DICE_FORMULA.exec(text);
+	const kept = D20_KEEP_FORMULA.exec(text);
+	const match = kept ?? DICE_FORMULA.exec(text);
 	if (!match) throw new Error(INVALID_FORMULA);
 
 	const modifier = match[2] === undefined ? 0 : Number(match[2]);
@@ -71,6 +89,19 @@ export function parseDiceFormula(input: string): ParsedDiceFormula {
 		modifier > DICE_MODIFIER_MAX
 	) {
 		throw new Error(INVALID_MODIFIER);
+	}
+
+	if (kept) {
+		const keep = kept[1] === "kh1" ? "kh1" : "kl1";
+		const pools = [{ count: 2, faces: 20 }];
+		return {
+			count: 2,
+			faces: 20,
+			modifier,
+			pools,
+			keep,
+			formula: `2d20${keep}${canonicalDiceFormula(2, 20, modifier).slice(4)}`,
+		};
 	}
 
 	const pools: DicePool[] = [];
@@ -119,6 +150,27 @@ export function tryParseDiceFormula(input: string): ParsedDiceFormula | null {
 	}
 }
 
+export function keptDieIndex(keep: D20Keep, rolls: readonly number[]) {
+	if (rolls.length !== 2) return undefined;
+	return keep === "kh1"
+		? rolls[0] >= rolls[1]
+			? 0
+			: 1
+		: rolls[0] <= rolls[1]
+			? 0
+			: 1;
+}
+
+export function diceTotal(parsed: ParsedDiceFormula, rolls: readonly number[]) {
+	const kept = parsed.keep && keptDieIndex(parsed.keep, rolls);
+	return (
+		parsed.modifier +
+		(typeof kept === "number"
+			? rolls[kept]
+			: rolls.reduce((sum, die) => sum + die, 0))
+	);
+}
+
 export interface LocalRoll {
 	total: number;
 	/** Cada dado, na ordem da fórmula. */
@@ -145,8 +197,36 @@ export function rollDiceLocally(
 		}
 	}
 	return {
-		total: rolls.reduce((sum, n) => sum + n, 0) + parsed.modifier,
+		total: diceTotal(parsed, rolls),
 		rolls,
 		formula: parsed.formula,
 	};
+}
+
+export function changeDiceCount(
+	formula: string,
+	sides: number,
+	change: 1 | -1,
+) {
+	const draft = tryParseDiceFormula(formula);
+	if (
+		(!draft && formula.trim()) ||
+		(change === 1 && (draft?.count ?? 0) >= DICE_COUNT_MAX)
+	)
+		return formula;
+	const counts = new Map<number, number>();
+	for (const { faces, count } of draft?.pools ?? []) {
+		counts.set(faces, (counts.get(faces) ?? 0) + count);
+	}
+	const count = (counts.get(sides) ?? 0) + change;
+	if (count > 0) counts.set(sides, count);
+	else counts.delete(sides);
+	if (counts.size === 0) return "";
+	const terms = [...counts]
+		.map(([faces, quantity]) => `${quantity}d${faces}`)
+		.join("+");
+	const modifier = draft?.modifier ?? 0;
+	return modifier === 0
+		? terms
+		: `${terms}${modifier > 0 ? "+" : ""}${modifier}`;
 }

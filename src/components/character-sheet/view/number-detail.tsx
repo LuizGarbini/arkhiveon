@@ -1,5 +1,6 @@
 import { Info } from "lucide-react";
 import {
+	type ComponentProps,
 	Fragment,
 	type ReactNode,
 	useState,
@@ -12,30 +13,61 @@ import {
 	PopoverTrigger,
 } from "@/components/ui/popover";
 import type { Explanation } from "@/core/rules";
+import { besideMapEnd } from "@/lib/vtt/stage";
 
 export const numberTrigger =
 	"rounded-lg px-1 -mx-1 text-left font-display text-xl font-bold tabular-nums text-foreground underline decoration-dotted decoration-muted-foreground/60 underline-offset-4 transition-colors select-none active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring min-h-11 sm:min-h-0 hover:text-primary";
 
 const MOBILE_QUERY = "(max-width: 639px)";
+/** Deitado, o celular é largo mas não tem altura para janelas flutuantes. */
+const PHONE_QUERY = `${MOBILE_QUERY}, (pointer: coarse) and (max-height: 499px)`;
 
 // Sem matchMedia (ex.: jsdom): trata como desktop.
 const hasMatchMedia = () =>
 	typeof window !== "undefined" && typeof window.matchMedia === "function";
 
-function subscribeMobile(onChange: () => void) {
+const subscribeTo = (query: string) => (onChange: () => void) => {
 	if (!hasMatchMedia()) return () => {};
-	const mql = window.matchMedia(MOBILE_QUERY);
+	const mql = window.matchMedia(query);
 	mql.addEventListener("change", onChange);
 	return () => mql.removeEventListener("change", onChange);
+};
+const matches = (query: string) => () =>
+	hasMatchMedia() && window.matchMedia(query).matches;
+const never = () => false;
+
+const subscribeMobile = subscribeTo(MOBILE_QUERY);
+const readMobile = matches(MOBILE_QUERY);
+/** Tela estreita. */
+export function useIsMobile() {
+	return useSyncExternalStore(subscribeMobile, readMobile, never);
 }
 
-export function useIsMobile() {
-	return useSyncExternalStore(
-		subscribeMobile,
-		() => hasMatchMedia() && window.matchMedia(MOBILE_QUERY).matches,
-		() => false,
-	);
+const subscribePhone = subscribeTo(PHONE_QUERY);
+const readPhone = matches(PHONE_QUERY);
+/** Celular em pé ou deitado: detalhes abrem em folha. */
+export function useIsPhone() {
+	return useSyncExternalStore(subscribePhone, readPhone, never);
 }
+
+/** Largura do painel (`w-80`). */
+const PANEL_REM = 20;
+
+/** Canto livre do mapa: ao lado do painel aberto, sem cobrir a vez. */
+const mapEdge = {
+	getBoundingClientRect: () =>
+		new DOMRect(
+			besideMapEnd(
+				PANEL_REM *
+					(Number.parseFloat(
+						getComputedStyle(document.documentElement).fontSize,
+					) || 16),
+			),
+			window.innerHeight - 12,
+			0,
+			0,
+		),
+};
 
 /**
  * Detalhe do número: Popover do DS no desktop; no mobile, Dialog do DS ancorado
@@ -49,9 +81,11 @@ export function NumberDetail({
 	subtitle,
 	trigger,
 	triggerClassName,
+	mobileSheetProps,
 	children,
 	open: openProp,
 	onOpenChange,
+	besideMap = false,
 }: {
 	triggerText: string;
 	triggerLabel: string;
@@ -59,12 +93,18 @@ export function NumberDetail({
 	subtitle: string;
 	trigger?: ReactNode;
 	triggerClassName?: string;
+	mobileSheetProps?: Pick<
+		ComponentProps<typeof BottomSheet>,
+		"className" | "overlayClassName"
+	>;
 	children: ReactNode;
 	/** Opcional: controla abrir/fechar por fora (ex.: fechar ao enviar um formulário). */
 	open?: boolean;
 	onOpenChange?: (open: boolean) => void;
+	/** No computador encosta na lateral direita, para a cena continuar à vista. */
+	besideMap?: boolean;
 }) {
-	const isMobile = useIsMobile();
+	const isMobile = useIsPhone();
 	const [innerOpen, setInnerOpen] = useState(false);
 	const open = openProp ?? innerOpen;
 	const setOpen = (next: boolean) => {
@@ -80,7 +120,12 @@ export function NumberDetail({
 				<PopoverTrigger className={triggerClass} aria-label={triggerLabel}>
 					{triggerBody}
 				</PopoverTrigger>
-				<PopoverContent align="start" className="w-80 gap-3">
+				<PopoverContent
+					{...(besideMap
+						? { align: "end", side: "top", anchor: mapEdge }
+						: { align: "start" })}
+					className="w-80 gap-3"
+				>
 					<div>
 						<p className="font-semibold text-foreground">{title}</p>
 						<p className="text-xs text-muted-foreground">{subtitle}</p>
@@ -102,6 +147,7 @@ export function NumberDetail({
 				{triggerBody}
 			</button>
 			<BottomSheet
+				{...mobileSheetProps}
 				open={open}
 				onOpenChange={setOpen}
 				title={title}

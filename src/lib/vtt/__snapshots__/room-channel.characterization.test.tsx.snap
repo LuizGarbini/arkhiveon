@@ -1771,6 +1771,10 @@ exports[`canal da sala: tópico, config, handlers, presença e o que é enviado 
       "type": "presence",
     },
     {
+      "event": "join",
+      "type": "presence",
+    },
+    {
       "event": "leave",
       "type": "presence",
     },
@@ -1812,6 +1816,18 @@ exports[`canal da sala: tópico, config, handlers, presença e o que é enviado 
     },
     {
       "event": "template_move",
+      "type": "broadcast",
+    },
+    {
+      "event": "template_sync",
+      "type": "broadcast",
+    },
+    {
+      "event": "area_impact",
+      "type": "broadcast",
+    },
+    {
+      "event": "token_visibility_changed",
       "type": "broadcast",
     },
   ],

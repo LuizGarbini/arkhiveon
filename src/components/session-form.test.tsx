@@ -22,7 +22,7 @@ const base = {
 	title: "Cais",
 	dmNotes: "",
 } as Session;
-const updateSession = vi.fn((_id: string, _data: Partial<Session>) => {});
+const updateSession = vi.fn(async (_id: string, _data: Partial<Session>) => {});
 
 function open(session: Session) {
 	return (

@@ -122,27 +122,17 @@ function RouteComponent() {
 		<div className="w-full">
 			<PageHeader
 				title="Personagens"
-				description="Crie, edite e consulte as fichas de todos os personagens da campanha"
+				description={
+					isViewer
+						? "Consulte as fichas que a mesa compartilha com você"
+						: "Crie, edite e consulte as fichas de todos os personagens da campanha"
+				}
 				Icon={User}
 				iconColor="text-violet-300"
 				eyebrow="Personagens da campanha"
 				count={visibleCharacters.length}
 				action={
-					isViewer ? (
-						<div className="group/tooltip relative inline-block">
-							<div className="pointer-events-none absolute -top-8 left-1/2 z-30 -translate-x-1/2 scale-75 rounded-lg border border-border bg-card-elevated px-2 py-1 text-[10px] font-bold text-foreground opacity-0 shadow-md backdrop-blur-md transition-all duration-150 group-hover/tooltip:-top-10 group-hover/tooltip:scale-100 group-hover/tooltip:opacity-100 whitespace-nowrap">
-								Apenas mestre ou co-mestre podem criar personagens
-							</div>
-							<Button
-								size="sm"
-								disabled
-								className="gap-2 cursor-not-allowed opacity-50"
-							>
-								<Plus className="h-3.5 w-3.5" />
-								Novo Personagem
-							</Button>
-						</div>
-					) : (
+					isViewer ? undefined : (
 						<Link
 							to="/sheets/new"
 							aria-keyshortcuts="Alt+N"
@@ -159,6 +149,12 @@ function RouteComponent() {
 
 			<div className="px-6 pb-10 sm:px-8">
 				<div className="mx-auto flex w-full max-w-7xl flex-col gap-5">
+					{isViewer && (
+						<p className="rounded-xl border border-border/70 bg-card/55 px-4 py-3 text-sm leading-relaxed text-muted-foreground">
+							Você joga nesta campanha. Só o mestre e o co-mestre criam fichas
+							aqui. Peça a sua a eles e ela aparece nesta lista.
+						</p>
+					)}
 					<ListLayout
 						onSearch={setSearchQuery}
 						searchPlaceholder="Buscar personagem por nome, classe, raça, título..."
@@ -192,7 +188,11 @@ function RouteComponent() {
 							<EmptyState
 								Icon={User}
 								title="Nenhum personagem encontrado"
-								description="Crie seu primeiro personagem para começar a organizar os dados de jogo."
+								description={
+									isViewer
+										? "Quando o mestre criar sua ficha e compartilhar com você, ela aparece aqui."
+										: "Crie seu primeiro personagem para começar a organizar os dados de jogo."
+								}
 							/>
 						)}
 					</div>

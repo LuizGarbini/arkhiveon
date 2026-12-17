@@ -2,7 +2,7 @@
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Character } from "@/lib/store/types";
+import { characterDefaults } from "@/lib/store/character-slice";
 import { SkillsFieldsReadOnly, SkillsFieldsView } from "./skills-fields";
 
 const diceOverlaySpy = vi.fn();
@@ -51,11 +51,13 @@ const baseProps = {
 	},
 };
 
+const character = { ...characterDefaults, id: "rogue", createdAt: 0 };
+
 describe("SkillsFieldsView", () => {
 	it("abre a ficha em leitura com bônus de itens sem depender de ações do editor", () => {
 		render(
 			<SkillsFieldsReadOnly
-				character={{ strength: 16 } as Character}
+				character={{ ...character, strength: 16 }}
 				savesBonus={1}
 			/>,
 		);
@@ -138,8 +140,11 @@ describe("SkillsFieldsView", () => {
 		const onCycleSkillProficiency = vi.fn();
 
 		render(
-			<SkillsFieldsView
-				{...baseProps}
+			<SkillsFieldsReadOnly
+				character={{
+					...character,
+					skillProficiencies: { stealth: "expertise" },
+				}}
 				onToggleSavingThrow={onToggleSavingThrow}
 				onCycleSkillProficiency={onCycleSkillProficiency}
 			/>,

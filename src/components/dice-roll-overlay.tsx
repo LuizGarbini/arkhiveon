@@ -1,14 +1,15 @@
 import { Dices } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
+import { createD10Geometry, getD10FaceData } from "./dice-geometry";
+
+export type AnimatedDie = "d4" | "d6" | "d8" | "d10" | "d12" | "d20" | "d100";
 
 interface DiceRollOverlayProps {
 	open: boolean;
 	attributeLabel: string;
-	diceType: "d20" | "d100" | "d10" | "d6";
+	diceType: AnimatedDie;
 	modifier?: number;
-	/** Face já sorteada (ex.: pelo servidor da mesa); sem ela, sorteia aqui. */
-	result?: number;
 	onComplete: (value: number) => void;
 	onClose: () => void;
 }
@@ -84,9 +85,9 @@ function disposeHierarchy(node: THREE.Object3D) {
 // Helpers de geração de listas de números
 // ============================================================
 
-/** Retorna [1..20] com targetVal trocado para índice 0 */
-function getD20NumbersList(targetVal: number) {
-	const list = Array.from({ length: 20 }, (_, i) => i + 1);
+/** Mantém a face sorteada no primeiro índice. */
+function getFaceNumbers(faceCount: number, targetVal: number) {
+	const list = Array.from({ length: faceCount }, (_, i) => i + 1);
 	const idx = list.indexOf(targetVal);
 	if (idx > 0) [list[0], list[idx]] = [list[idx], list[0]];
 	return list;
@@ -134,146 +135,35 @@ function computeFaceGeometry(
 	return { center, normal };
 }
 
-/** Retorna os dados geométricos base de um D10 perfeito (Trapezoedro Pentagonal) */
-function createD10GeometryData() {
-	const R = 1.35; // Raio
-	const H = 1.15; // Altura
-	const cos36 = Math.cos(Math.PI / 5);
-	const h = (H * (1 - cos36)) / (1 + cos36); // Altura exata para as faces (kites) serem perfeitamente planas
-
-	const equator: THREE.Vector3[] = [];
-	for (let i = 0; i < 10; i++) {
-		const angle = (i * Math.PI) / 5;
-		const y = i % 2 === 0 ? -h : h;
-		equator.push(
-			new THREE.Vector3(R * Math.cos(angle), y, R * Math.sin(angle)),
-		);
-	}
-	const top = new THREE.Vector3(0, H, 0);
-	const bot = new THREE.Vector3(0, -H, 0);
-
-	return { R, H, h, equator, top, bot };
-}
-
-/** Gera a geometria real de um D10 (Trapezoedro Pentagonal) como uma única malha sólida */
-function createD10Geometry() {
-	const { equator, top, bot } = createD10GeometryData();
-	const vertices = [];
-	const indices = [];
-
-	for (let i = 0; i < 10; i++) {
-		vertices.push(equator[i].x, equator[i].y, equator[i].z);
-	}
-	vertices.push(top.x, top.y, top.z); // idx 10
-	vertices.push(bot.x, bot.y, bot.z); // idx 11
-
-	const topIdx = 10;
-	const botIdx = 11;
-
-	// Faces Superiores (5 kites, 10 triângulos)
-	for (let i = 0; i < 5; i++) {
-		const eMid = i * 2;
-		const eLeft = (i * 2 + 9) % 10;
-		const eRight = (i * 2 + 1) % 10;
-		indices.push(topIdx, eMid, eLeft);
-		indices.push(topIdx, eRight, eMid);
-	}
-
-	// Faces Inferiores (5 kites, 10 triângulos)
-	for (let i = 0; i < 5; i++) {
-		const eMid = (i * 2 + 1) % 10;
-		const eLeft = (i * 2) % 10;
-		const eRight = (i * 2 + 2) % 10;
-		indices.push(botIdx, eLeft, eMid);
-		indices.push(botIdx, eMid, eRight);
-	}
-
-	const geom = new THREE.BufferGeometry();
-	geom.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
-	geom.setIndex(indices);
-	geom.computeVertexNormals();
-	return geom;
-}
-
-/** Calcula o centro e a normal corretos para as texturas na face (kite) correspondente do D10 */
-function getD10FaceData(f: number, isTop: boolean) {
-	const { equator, top, bot } = createD10GeometryData();
-	let eLeft: THREE.Vector3;
-	let eMid: THREE.Vector3;
-	let eRight: THREE.Vector3;
-	let tip: THREE.Vector3;
-
-	if (isTop) {
-		eMid = equator[f * 2];
-		eLeft = equator[(f * 2 + 9) % 10];
-		eRight = equator[(f * 2 + 1) % 10];
-		tip = top;
-	} else {
-		eMid = equator[(f * 2 + 1) % 10];
-		eLeft = equator[(f * 2) % 10];
-		eRight = equator[(f * 2 + 2) % 10];
-		tip = bot;
-	}
-
-	// Centro da face kite (média exata dos 4 vértices coplanares)
-	const center = new THREE.Vector3()
-		.add(tip)
-		.add(eLeft)
-		.add(eMid)
-		.add(eRight)
-		.multiplyScalar(0.25);
-
-	// Normal (produto vetorial das diagonais do kite aponta sempre para fora, com ajuste de sinal)
-	const diag1 = new THREE.Vector3().subVectors(eRight, eLeft);
-	const diag2 = new THREE.Vector3().subVectors(eMid, tip);
-	const normal = new THREE.Vector3().crossVectors(diag1, diag2).normalize();
-
-	if (isTop && normal.y < 0) normal.negate();
-	if (!isTop && normal.y > 0) normal.negate();
-
-	return { center, normal, tip };
-}
-
 // ============================================================
 // Componente Principal
 // ============================================================
-export function DiceRollOverlay({
-	open,
+export function DiceRollOverlay({ open, ...roll }: DiceRollOverlayProps) {
+	// Cada rolagem monta de novo: o número da anterior nunca pisca na nova.
+	return open ? <RollingDie {...roll} /> : null;
+}
+
+function RollingDie({
 	attributeLabel,
 	diceType,
 	modifier = 0,
-	result,
 	onComplete,
 	onClose,
-}: DiceRollOverlayProps) {
+}: Omit<DiceRollOverlayProps, "open">) {
 	const [displayVal, setDisplayVal] = useState(0);
 	const [phase, setPhase] = useState<"rolling" | "result">("rolling");
 	const [opacity, setOpacity] = useState(0);
 	const canvasRef = useRef<HTMLCanvasElement>(null);
+	/** Um toque adianta o dado; com o resultado à vista, fecha. */
+	const advance = useRef<(() => void) | null>(null);
 
 	useEffect(() => {
-		if (!open) {
-			setOpacity(0);
-			return;
-		}
-
-		// Reset
 		setOpacity(1);
-		setPhase("rolling");
-		setDisplayVal(0);
 
 		if (!canvasRef.current) return;
 
-		const finalVal =
-			result !== undefined
-				? result
-				: diceType === "d20"
-					? Math.floor(Math.random() * 20) + 1
-					: diceType === "d10"
-						? Math.floor(Math.random() * 10) + 1
-						: diceType === "d6"
-							? Math.floor(Math.random() * 6) + 1
-							: Math.floor(Math.random() * 100) + 1;
+		const faces = Number(diceType.slice(1));
+		const finalVal = Math.floor(Math.random() * faces) + 1;
 
 		// ========================================================
 		// THREE.JS — Cena, Câmera, Renderer
@@ -284,12 +174,19 @@ export function DiceRollOverlay({
 		const camera = new THREE.PerspectiveCamera(45, W / H, 0.1, 100);
 		camera.position.z = 5.5;
 
-		const renderer = new THREE.WebGLRenderer({
-			canvas: canvasRef.current,
-			antialias: true,
-			alpha: true,
-		});
-		renderer.setSize(W, H);
+		let renderer: THREE.WebGLRenderer;
+		try {
+			renderer = new THREE.WebGLRenderer({
+				canvas: canvasRef.current,
+				antialias: true,
+				alpha: true,
+			});
+		} catch {
+			onComplete(finalVal);
+			onClose();
+			return;
+		}
+		renderer.setSize(W, H, false);
 		renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 		renderer.toneMapping = THREE.ACESFilmicToneMapping;
 		renderer.toneMappingExposure = 1.2;
@@ -344,41 +241,67 @@ export function DiceRollOverlay({
 		const diceMeshes: THREE.Object3D[] = [];
 		const targetQuats: THREE.Quaternion[] = [];
 
-		if (diceType === "d20") {
-			const geo = new THREE.IcosahedronGeometry(1.5, 0);
+		if (
+			diceType === "d20" ||
+			diceType === "d12" ||
+			diceType === "d8" ||
+			diceType === "d4"
+		) {
+			const geo =
+				diceType === "d12"
+					? new THREE.DodecahedronGeometry(1.5, 0)
+					: diceType === "d8"
+						? new THREE.OctahedronGeometry(1.5, 0)
+						: diceType === "d4"
+							? new THREE.TetrahedronGeometry(1.55, 0)
+							: new THREE.IcosahedronGeometry(1.5, 0);
 			const mesh = new THREE.Mesh(geo, faceMat);
 			mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo), edgeMat));
-
 			const pos = geo.attributes.position;
-			const faceCount = pos.count / 3;
-			const numbers = getD20NumbersList(finalVal); // [finalVal, ...outros]
-
-			let face0Normal: THREE.Vector3 = new THREE.Vector3(0, 0, 1);
-
-			for (let f = 0; f < faceCount; f++) {
+			const faces: {
+				center: THREE.Vector3;
+				normal: THREE.Vector3;
+				count: number;
+			}[] = [];
+			for (let f = 0; f < pos.count / 3; f++) {
 				const { center, normal } = computeFaceGeometry(pos, f);
-				if (f === 0) face0Normal = normal.clone();
+				const coplanar = faces.find(
+					(face) => face.normal.dot(normal) > 0.99999,
+				);
+				if (coplanar) {
+					coplanar.center.add(center);
+					coplanar.count++;
+				} else {
+					faces.push({ center, normal, count: 1 });
+				}
+			}
 
-				const planeGeo = new THREE.PlaneGeometry(0.72, 0.72);
-				const mat = new THREE.MeshBasicMaterial({
-					map: createStaticTexture(String(numbers[f])),
-					transparent: true,
-					depthWrite: false,
-					side: THREE.DoubleSide,
-				});
-
-				const plane = new THREE.Mesh(planeGeo, mat);
-				plane.position.copy(center.clone().multiplyScalar(1.015));
+			const numbers = getFaceNumbers(faces.length, finalVal);
+			faces.forEach(({ center, normal, count }, index) => {
+				const plane = new THREE.Mesh(
+					new THREE.PlaneGeometry(0.72, 0.72),
+					new THREE.MeshBasicMaterial({
+						map: createStaticTexture(String(numbers[index])),
+						transparent: true,
+						depthWrite: false,
+						side: THREE.DoubleSide,
+					}),
+				);
+				plane.position
+					.copy(center.multiplyScalar(1 / count))
+					.addScaledVector(normal, 0.01);
 				plane.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
 				mesh.add(plane);
-			}
+			});
 
 			diceGroup.add(mesh);
 			diceMeshes.push(mesh);
-
-			const tq = new THREE.Quaternion();
-			tq.setFromUnitVectors(face0Normal, new THREE.Vector3(0, 0, 1));
-			targetQuats.push(tq);
+			targetQuats.push(
+				new THREE.Quaternion().setFromUnitVectors(
+					faces[0].normal,
+					new THREE.Vector3(0, 0, 1),
+				),
+			);
 		} else if (diceType === "d100" || diceType === "d10") {
 			// D100 (dois D10s) ou D10 Simples
 			const isD100 = diceType === "d100";
@@ -588,9 +511,26 @@ export function DiceRollOverlay({
 		// ========================================================
 		let animId: number;
 		let lastTime = performance.now();
-		const animStartTime = lastTime;
+		let animStartTime = lastTime;
 		let resultShown = false;
 		let closeTimeout: ReturnType<typeof setTimeout>;
+		let finishTimeout: ReturnType<typeof setTimeout> | undefined;
+		let particleFrame = 0;
+
+		const finish = () => {
+			clearTimeout(closeTimeout);
+			if (finishTimeout) return;
+			setOpacity(0);
+			finishTimeout = setTimeout(() => {
+				onComplete(finalVal);
+				onClose();
+			}, 200);
+		};
+		const settle = () => {
+			animStartTime = performance.now() - ROLL_DURATION;
+		};
+		advance.current = () => (resultShown ? finish() : settle());
+		if (matchMedia("(prefers-reduced-motion: reduce)").matches) settle();
 
 		const tick = () => {
 			const now = performance.now();
@@ -598,8 +538,8 @@ export function DiceRollOverlay({
 			const dt = Math.min((now - lastTime) / 1000, 0.05); // cap a 20 FPS para estabilidade
 			lastTime = now;
 
-			if (elapsed < ROLL_DURATION) {
-				const progress = elapsed / ROLL_DURATION;
+			if (elapsed < ROLL_DURATION || !resultShown) {
+				const progress = Math.min(elapsed / ROLL_DURATION, 1);
 
 				// 1. Simulação física livre com fricção
 				for (let i = 0; i < diceMeshes.length; i++) {
@@ -638,8 +578,8 @@ export function DiceRollOverlay({
 
 				diceGroup.position.set(0, 0, 0);
 
-				// Mostra resultado quando a rolagem atinge 88% (pousando e quase parado)
-				if (!resultShown && progress >= 0.88) {
+				// O número só aparece com o dado parado.
+				if (!resultShown && progress === 1) {
 					resultShown = true;
 					setPhase("result");
 					setDisplayVal(finalVal);
@@ -712,19 +652,13 @@ export function DiceRollOverlay({
 						particleGeo.attributes.position.needsUpdate = true;
 						particleMat.opacity = Math.max(0, 1 - pElapsed / 1.5);
 
-						requestAnimationFrame(animateParticles);
+						particleFrame = requestAnimationFrame(animateParticles);
 					};
-					requestAnimationFrame(animateParticles);
+					particleFrame = requestAnimationFrame(animateParticles);
 
 					const holdTime = isCrit20 || isCrit1 ? RESULT_HOLD_CRIT : RESULT_HOLD;
 
-					closeTimeout = setTimeout(() => {
-						setOpacity(0);
-						setTimeout(() => {
-							onComplete(finalVal);
-							onClose();
-						}, 200);
-					}, holdTime);
+					closeTimeout = setTimeout(finish, holdTime);
 				}
 			} else {
 				// ——— Parado na posição final alinhada ———
@@ -744,24 +678,31 @@ export function DiceRollOverlay({
 		// Cleanup
 		// ========================================================
 		return () => {
+			advance.current = null;
 			clearTimeout(closeTimeout);
+			clearTimeout(finishTimeout);
+			cancelAnimationFrame(particleFrame);
 			cancelAnimationFrame(animId);
 			renderer.dispose();
 			disposeHierarchy(scene);
 		};
-	}, [open, diceType, result, onComplete, onClose]);
-
-	if (!open) return null;
+	}, [diceType, onComplete, onClose]);
 
 	return (
 		<div
 			style={{ opacity, transition: "opacity 200ms ease-out" }}
 			className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-black/92 backdrop-blur-md"
 		>
+			<button
+				type="button"
+				className="absolute inset-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+				aria-label={phase === "result" ? "Fechar rolagem" : "Ver resultado"}
+				onClick={() => advance.current?.()}
+			/>
 			{/* Header */}
-			<div className="text-center mb-6 animate-fade-in space-y-2">
+			<div className="pointer-events-none relative text-center mb-6 animate-fade-in space-y-2">
 				<span className="text-[10px] font-bold uppercase tracking-[0.25em] text-primary/80">
-					Rolando Atributo
+					Rolando atributo
 				</span>
 				<h2 className="font-display text-2xl font-black uppercase text-foreground tracking-wider">
 					{attributeLabel}
@@ -769,7 +710,7 @@ export function DiceRollOverlay({
 			</div>
 
 			{/* Canvas 3D */}
-			<div className="relative flex items-center justify-center h-80 w-80">
+			<div className="pointer-events-none relative flex items-center justify-center h-80 w-80">
 				<canvas
 					ref={canvasRef}
 					className="absolute inset-0 h-full w-full pointer-events-none"
@@ -777,11 +718,11 @@ export function DiceRollOverlay({
 			</div>
 
 			{/* Status / Resultado */}
-			<div className="mt-6 text-center h-16 flex flex-col items-center justify-center gap-1">
+			<div className="pointer-events-none relative mt-6 text-center h-16 flex flex-col items-center justify-center gap-1">
 				{phase !== "result" ? (
 					<div className="flex items-center gap-2 text-muted-foreground text-sm tracking-wide">
 						<Dices className="h-4 w-4 animate-spin text-primary" />
-						Aguardando destino...
+						Rolando…
 					</div>
 				) : (
 					<DiceResultBanner
@@ -791,6 +732,11 @@ export function DiceRollOverlay({
 					/>
 				)}
 			</div>
+			<p className="pointer-events-none relative mt-4 text-xs text-muted-foreground">
+				{phase === "result"
+					? "Toque para fechar"
+					: "Toque para ver o resultado"}
+			</p>
 		</div>
 	);
 }
@@ -806,7 +752,7 @@ function DiceResultBanner({
 	natural,
 	modifier,
 }: {
-	diceType: "d20" | "d100" | "d10" | "d6";
+	diceType: AnimatedDie;
 	natural: number;
 	modifier: number;
 }) {

@@ -5,6 +5,7 @@ import {
 	cellOf,
 	didMove,
 	distanceByToken,
+	distanceThisTurn,
 	groupByRound,
 	mapMoveRow,
 	moveDistance,
@@ -185,6 +186,23 @@ describe("lista do histórico", () => {
 			[2, 1],
 			[null, 1],
 		]);
+	});
+
+	it("isola o combate e a rodada e desconta o caminho real ao desfazer", () => {
+		const turn = { combatId: "combate-atual", round: 1 };
+		const path = move({ ...turn, distance: 7.5 });
+		const undo = move({ ...turn, from: path.to, to: path.from, kind: "undo" });
+		const remaining = move({ ...turn, unit: "sq", distance: 2 });
+		const log = [
+			move({ ...turn, combatId: "combate-anterior" }),
+			move({ ...turn, round: 2 }),
+			move({ ...turn, tokenId: "outro" }),
+			path,
+			undo,
+			remaining,
+		];
+		expect(distanceThisTurn(log, turn.combatId, 1, "t1", "m")).toBe(3);
+		expect(distanceThisTurn(log, turn.combatId, 2, "t1", "ft")).toBe(15);
 	});
 
 	it("soma o que cada token andou, sem contar as devoluções", () => {

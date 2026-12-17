@@ -1,5 +1,5 @@
-import { Gift, Package, Plus, Sparkles, Trash2, UserCheck } from "lucide-react";
-import { useState } from "react";
+import { Gift, Package, Plus, Trash2, UserCheck } from "lucide-react";
+import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -9,53 +9,247 @@ import {
 	DialogTitle,
 	DialogTrigger,
 } from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
-import { useRPGStore } from "@/lib/store";
+import { useAuth } from "@/lib/auth";
+import { lootLabel } from "@/lib/party-loot";
+import { useActiveCampaignRole, useRPGStore } from "@/lib/store";
+import type { Character, PartyLootItem } from "@/lib/store/types";
+import { ConfirmDeleteDialog } from "./entity-actions";
+import { GroupRecordsNotice } from "./group-records-notice";
+import { PartyLootForm } from "./party-loot-form";
 
 interface PartyLootDialogProps {
 	trigger?: React.ReactElement;
 }
 
-export function PartyLootDialog({ trigger }: PartyLootDialogProps = {}) {
-	const [isOpen, setIsOpen] = useState(false);
-	const [isAdding, setIsAdding] = useState(false);
+function LootRow({
+	item,
+	characters,
+	isStaff,
+	onError,
+}: {
+	item: PartyLootItem;
+	/** Fichas que esta conta pode receber: todas para o mestre. */
+	characters: readonly Character[];
+	isStaff: boolean;
+	/** Quem perde a disputa vê a linha sair da lista: o motivo fica acima dela. */
+	onError: (message: string | null) => void;
+}) {
+	const deliver = useRPGStore((state) => state.deliverPartyLoot);
+	const remove = useRPGStore((state) => state.removePartyLootItem);
+	const [picked, setPicked] = useState("");
+	const [busy, setBusy] = useState(false);
+	const [confirming, setConfirming] = useState(false);
+	const characterId =
+		picked || (characters.length === 1 ? characters[0].id : "");
+	const label = lootLabel(item, item.quantity);
 
-	const partyLoot = useRPGStore((state) => state.partyLoot || []);
-	const characters = useRPGStore((state) => state.characters || []);
-	const addPartyLootItem = useRPGStore((state) => state.addPartyLootItem);
-	const removePartyLootItem = useRPGStore((state) => state.removePartyLootItem);
-	const claimPartyLootItem = useRPGStore((state) => state.claimPartyLootItem);
-
-	const [newItemName, setNewItemName] = useState("");
-	const [newItemQuantity, setNewItemQuantity] = useState(1);
-	const [newItemProps, setNewItemProps] = useState("");
-	const [newItemDesc, setNewItemDesc] = useState("");
-	const [selectedCharId, setSelectedCharId] = useState<string>("");
-
-	const handleAddItem = (e: React.FormEvent) => {
-		e.preventDefault();
-		if (!newItemName.trim()) return;
-
-		addPartyLootItem({
-			name: newItemName.trim(),
-			quantity: newItemQuantity,
-			category: "Equipamento",
-			properties: newItemProps.trim(),
-			description: newItemDesc.trim(),
-		});
-
-		setNewItemName("");
-		setNewItemQuantity(1);
-		setNewItemProps("");
-		setNewItemDesc("");
-		setIsAdding(false);
+	const send = async () => {
+		setBusy(true);
+		onError(null);
+		try {
+			await deliver([
+				{ lootId: item.id, characterId, quantity: item.quantity },
+			]);
+		} catch (reason) {
+			onError(
+				reason instanceof Error ? reason.message : "Não foi possível entregar.",
+			);
+		} finally {
+			setBusy(false);
+		}
 	};
 
-	const unclaimedLoot = partyLoot.filter((item) => !item.isClaimed);
-	const claimedLoot = partyLoot.filter((item) => item.isClaimed);
+	return (
+		<li className="space-y-3 rounded-xl border border-border/70 bg-card/60 p-3.5">
+			<div className="flex items-start justify-between gap-3">
+				<div className="min-w-0 space-y-1">
+					<p className="text-sm font-semibold text-foreground [overflow-wrap:anywhere]">
+						{label}
+					</p>
+					{item.properties && (
+						<p className="text-xs font-medium text-primary [overflow-wrap:anywhere]">
+							{item.properties}
+						</p>
+					)}
+					{item.description && (
+						<p className="text-xs leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
+							{item.description}
+						</p>
+					)}
+				</div>
+				{isStaff && (
+					<Button
+						type="button"
+						variant="ghost"
+						size="icon-touch"
+						className="-mt-2 -mr-2 shrink-0 text-muted-foreground hover:text-destructive"
+						aria-label={`Excluir ${label} da mochila`}
+						onClick={() => setConfirming(true)}
+					>
+						<Trash2 className="size-4" />
+					</Button>
+				)}
+			</div>
+			{characters.length > 0 && (
+				<div className="flex gap-2">
+					{(isStaff || characters.length > 1) && (
+						<Select
+							aria-label={`Quem recebe ${label}`}
+							value={characterId}
+							onChange={(event) => setPicked(event.target.value)}
+							className="min-w-0 flex-1 sm:max-w-64"
+						>
+							<option value="">Entregar a…</option>
+							{characters.map((character) => (
+								<option key={character.id} value={character.id}>
+									{character.characterName}
+								</option>
+							))}
+						</Select>
+					)}
+					<Button
+						type="button"
+						size="touch"
+						variant="outline"
+						disabled={!characterId || busy}
+						onClick={() => void send()}
+					>
+						<Gift className="size-4" />
+						{busy
+							? "Entregando…"
+							: isStaff
+								? "Entregar"
+								: characters.length === 1
+									? `Pegar para ${characters[0].characterName}`
+									: "Pegar"}
+					</Button>
+				</div>
+			)}
+			<ConfirmDeleteDialog
+				open={confirming}
+				onOpenChange={setConfirming}
+				title="Excluir da mochila?"
+				description={`${label} sai da mochila para todos. Esta ação não pode ser desfeita.`}
+				onConfirm={() => {
+					remove(item.id);
+					setConfirming(false);
+				}}
+			/>
+		</li>
+	);
+}
+
+function PartyLoot() {
+	const [isAdding, setIsAdding] = useState(false);
+	const [error, setError] = useState<string | null>(null);
+	const partyLoot = useRPGStore((state) => state.partyLoot);
+	const allCharacters = useRPGStore((state) => state.characters);
+	const role = useActiveCampaignRole();
+	const isStaff = role === "owner" || role === "editor";
+	const { user } = useAuth();
+	const userId = user?.id;
+	const characters = useMemo(
+		() =>
+			isStaff
+				? allCharacters
+				: allCharacters.filter(
+						(character) => userId && character.createdBy === userId,
+					),
+		[allCharacters, isStaff, userId],
+	);
+	const pending = partyLoot.filter((item) => !item.isClaimed);
+	const delivered = partyLoot.filter((item) => item.isClaimed);
+
+	return (
+		<div className="-mr-1 min-h-0 flex-1 space-y-5 overflow-y-auto pr-1">
+			<GroupRecordsNotice />
+			<section className="space-y-3">
+				<div className="flex min-h-11 items-center justify-between gap-3">
+					<h3 className="text-sm font-semibold text-foreground">
+						Esperando dono{" "}
+						<span className="ml-1 text-muted-foreground tabular-nums">
+							{pending.length}
+						</span>
+					</h3>
+					{isStaff && (
+						<Button
+							type="button"
+							size="touch"
+							variant={isAdding ? "ghost" : "outline"}
+							aria-expanded={isAdding}
+							onClick={() => setIsAdding(!isAdding)}
+						>
+							{!isAdding && <Plus className="size-4" />}
+							{isAdding ? "Fechar" : "Adicionar tesouro"}
+						</Button>
+					)}
+				</div>
+				{isStaff && isAdding && <PartyLootForm />}
+				{error && (
+					<p
+						role="alert"
+						className="rounded-xl border border-destructive/40 bg-destructive/10 px-3.5 py-3 text-sm text-foreground [overflow-wrap:anywhere]"
+					>
+						{error}
+					</p>
+				)}
+				{pending.length === 0 ? (
+					<p className="rounded-xl border border-dashed border-border/70 p-5 text-center text-sm text-muted-foreground">
+						{isStaff
+							? "Nada esperando dono. O que o grupo achar entra aqui e todos veem na hora."
+							: "Nada esperando dono. O que o mestre guardar aparece aqui na hora."}
+					</p>
+				) : (
+					<ul className="space-y-2.5">
+						{pending.map((item) => (
+							<LootRow
+								key={item.id}
+								item={item}
+								characters={characters}
+								isStaff={isStaff}
+								onError={setError}
+							/>
+						))}
+					</ul>
+				)}
+			</section>
+
+			{delivered.length > 0 && (
+				<section className="space-y-2 border-t border-border/50 pt-4">
+					<h3 className="text-sm font-semibold text-foreground">
+						Já entregues{" "}
+						<span className="ml-1 text-muted-foreground tabular-nums">
+							{delivered.length}
+						</span>
+					</h3>
+					<ul className="space-y-1.5">
+						{delivered.map((item) => (
+							<li
+								key={item.id}
+								className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-lg border border-border/40 bg-background/30 p-2.5 text-xs text-muted-foreground"
+							>
+								<span className="[overflow-wrap:anywhere]">
+									{lootLabel(item, item.quantity)}
+								</span>
+								<span className="inline-flex items-center gap-1.5 font-medium text-primary">
+									<UserCheck className="size-3.5 shrink-0" aria-hidden />
+									{item.claimedByCharacterName || "Personagem"}
+								</span>
+							</li>
+						))}
+					</ul>
+				</section>
+			)}
+		</div>
+	);
+}
+
+export function PartyLootDialog({ trigger }: PartyLootDialogProps = {}) {
+	const [isOpen, setIsOpen] = useState(false);
+	const pendingCount = useRPGStore(
+		(state) => state.partyLoot.filter((item) => !item.isClaimed).length,
+	);
 
 	return (
 		<Dialog open={isOpen} onOpenChange={setIsOpen}>
@@ -70,9 +264,9 @@ export function PartyLootDialog({ trigger }: PartyLootDialogProps = {}) {
 						>
 							<Package className="h-3.5 w-3.5" />
 							Mochila do Grupo
-							{unclaimedLoot.length > 0 && (
+							{pendingCount > 0 && (
 								<span className="rounded-full bg-primary/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-primary tabular-nums">
-									{unclaimedLoot.length}
+									{pendingCount}
 								</span>
 							)}
 						</Button>
@@ -80,210 +274,22 @@ export function PartyLootDialog({ trigger }: PartyLootDialogProps = {}) {
 				}
 			/>
 
-			<DialogContent className="max-w-3xl! max-h-[85vh] flex flex-col overflow-hidden">
-				<DialogHeader className="shrink-0">
-					<DialogTitle className="font-display flex items-center gap-2 text-xl">
-						<Package className="h-5 w-5 text-amber-400" />
-						Mochila Coletiva do Grupo & Drops de Batalha
+			<DialogContent
+				data-party-loot=""
+				closeButtonSize="icon-touch"
+				className="flex max-h-[85dvh] flex-col overflow-hidden sm:max-w-2xl"
+			>
+				<DialogHeader className="shrink-0 pr-10">
+					<DialogTitle className="flex items-center gap-2 font-display text-xl">
+						<Package className="size-5 text-primary" aria-hidden />
+						Mochila do Grupo
 					</DialogTitle>
 					<DialogDescription>
-						Gerencie saques de combate, tesouros não atribuídos e distribua
-						itens aos personagens.
+						O tesouro que ainda não tem dono. Ao entregar, vai direto para a
+						ficha.
 					</DialogDescription>
 				</DialogHeader>
-
-				<div className="flex-1 overflow-y-auto space-y-5 pr-1 my-2">
-					<div className="flex items-center justify-between">
-						<div className="flex items-center gap-2">
-							<span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-								Itens Pendentes no Saque ({unclaimedLoot.length})
-							</span>
-						</div>
-						<Button
-							type="button"
-							size="sm"
-							variant={isAdding ? "ghost" : "default"}
-							onClick={() => setIsAdding(!isAdding)}
-							className="gap-1.5 text-xs h-8"
-						>
-							<Plus className="h-3.5 w-3.5" />
-							{isAdding ? "Cancelar" : "Adicionar Saque / Drop"}
-						</Button>
-					</div>
-
-					{isAdding && (
-						<form
-							onSubmit={handleAddItem}
-							className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 space-y-3 animate-in fade-in duration-150"
-						>
-							<h4 className="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
-								<Sparkles className="h-3.5 w-3.5" /> Registrar Novo Item
-								Encontrado
-							</h4>
-
-							<div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-								<div className="sm:col-span-2">
-									<Field>
-										<FieldLabel>Nome do Item</FieldLabel>
-										<Input
-											placeholder="Ex: Manoplas de Shar, 4 Objetos de Arte..."
-											value={newItemName}
-											onChange={(e) => setNewItemName(e.target.value)}
-											required
-										/>
-									</Field>
-								</div>
-								<div>
-									<Field>
-										<FieldLabel>Quantidade</FieldLabel>
-										<Input
-											type="number"
-											min={1}
-											value={newItemQuantity}
-											onChange={(e) =>
-												setNewItemQuantity(Number(e.target.value))
-											}
-										/>
-									</Field>
-								</div>
-							</div>
-
-							<Field>
-								<FieldLabel>Propriedades Especiais / Efeitos</FieldLabel>
-								<Input
-									placeholder="Ex: +16 CA, 1d10 dano de gelo, congela se falhar no teste de CON"
-									value={newItemProps}
-									onChange={(e) => setNewItemProps(e.target.value)}
-								/>
-							</Field>
-
-							<Field>
-								<FieldLabel>Descrição / Notas</FieldLabel>
-								<Textarea
-									rows={2}
-									placeholder="Detalhes adicionais ou local onde foi encontrado..."
-									value={newItemDesc}
-									onChange={(e) => setNewItemDesc(e.target.value)}
-								/>
-							</Field>
-
-							<div className="flex justify-end gap-2 pt-1">
-								<Button type="submit" size="sm">
-									Salvar no Saque do Grupo
-								</Button>
-							</div>
-						</form>
-					)}
-
-					{/* Lista de saques pendentes */}
-					<div className="space-y-2.5">
-						{unclaimedLoot.length === 0 ? (
-							<div className="rounded-xl border border-dashed border-border/60 p-6 text-center text-xs text-muted-foreground">
-								Nenhum item pendente no saque coletivo do grupo.
-							</div>
-						) : (
-							unclaimedLoot.map((item) => (
-								<div
-									key={item.id}
-									className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-border/70 bg-card/60 p-3.5 transition-all hover:border-primary/30"
-								>
-									<div className="space-y-1">
-										<div className="flex items-center gap-2">
-											<span className="font-bold text-sm text-foreground">
-												{item.quantity > 1 ? `${item.quantity}x ` : ""}
-												{item.name}
-											</span>
-										</div>
-										{item.properties && (
-											<p className="text-xs font-semibold text-amber-400/90 flex items-center gap-1">
-												<Sparkles className="h-3 w-3 shrink-0 text-amber-400" />
-												{item.properties}
-											</p>
-										)}
-										{item.description && (
-											<p className="text-xs text-muted-foreground leading-relaxed">
-												{item.description}
-											</p>
-										)}
-									</div>
-
-									<div className="flex items-center gap-2 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-border/40">
-										<Select
-											aria-label="Atribuir item a um personagem"
-											value={selectedCharId}
-											onChange={(e) => setSelectedCharId(e.target.value)}
-											className="h-[44px] min-h-[44px] max-w-[180px] md:text-xs"
-										>
-											<option value="">Atribuir a...</option>
-											{characters.map((c) => (
-												<option key={c.id} value={c.id}>
-													{c.characterName}
-												</option>
-											))}
-										</Select>
-										<Button
-											type="button"
-											size="sm"
-											disabled={!selectedCharId}
-											onClick={() => {
-												const char = characters.find(
-													(c) => c.id === selectedCharId,
-												);
-												if (char) {
-													claimPartyLootItem(
-														item.id,
-														char.id,
-														char.characterName,
-													);
-													setSelectedCharId("");
-												}
-											}}
-											className="gap-1 text-xs"
-										>
-											<Gift className="h-3.5 w-3.5" />
-											Entregar
-										</Button>
-										<Button
-											type="button"
-											variant="ghost"
-											size="icon-sm"
-											onClick={() => removePartyLootItem(item.id)}
-											className="text-rose-400 hover:text-rose-300 hover:bg-rose-500/10"
-											title="Excluir item do saque"
-										>
-											<Trash2 className="h-4 w-4" />
-										</Button>
-									</div>
-								</div>
-							))
-						)}
-					</div>
-
-					{/* Histórico de Itens já Atribuídos */}
-					{claimedLoot.length > 0 && (
-						<div className="space-y-2 pt-3 border-t border-border/50">
-							<span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-								Itens Distribuídos Recentemente ({claimedLoot.length})
-							</span>
-							<div className="space-y-1.5">
-								{claimedLoot.map((item) => (
-									<div
-										key={item.id}
-										className="flex items-center justify-between p-2.5 rounded-lg border border-border/40 bg-background/30 text-xs text-muted-foreground"
-									>
-										<span>
-											{item.quantity}x {item.name}
-										</span>
-										<span className="inline-flex items-center gap-1 font-semibold text-primary">
-											<UserCheck className="h-3 w-3" /> Entregue a:{" "}
-											{item.claimedByCharacterName || "Personagem"}
-										</span>
-									</div>
-								))}
-							</div>
-						</div>
-					)}
-				</div>
+				{isOpen && <PartyLoot />}
 			</DialogContent>
 		</Dialog>
 	);

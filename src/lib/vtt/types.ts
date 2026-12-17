@@ -1,4 +1,11 @@
+import type { StudioCryptFloor } from "@/components/vtt-v2/studio-crypt-floor-layout";
+import type { VTTAmbience } from "./ambience-audio";
 import type { PingKind } from "./ping-kinds";
+import type { StudioEnvironment } from "./studio-environment";
+import type { StudioFurniture } from "./studio-furniture";
+import type { StudioSurfaceEffect } from "./studio-surface-effects";
+import type { StudioWaterBand } from "./studio-water";
+import type { TokenFigure } from "./token-figure";
 export type VTTGridType = "square" | "hex_pointy" | "hex_flat" | "none";
 export type VTTGridScaleUnit = "m" | "ft" | "sq";
 export type VTTLayer = "map" | "token" | "gm";
@@ -9,7 +16,19 @@ export interface VTTScene {
 	id: string;
 	campaignId: string;
 	name: string;
+	/** Frase curta que todos leem ao chegar à cena. */
+	arrivalText?: string | null;
 	mapImageUrl?: string | null;
+	ambiencePreset?: VTTAmbience | null;
+	combatAmbiencePreset?: VTTAmbience | null;
+	combatActive?: boolean;
+	publicationArrival?: { x: number; y: number };
+	studioEntryPoint?: { x: number; y: number };
+	studioEnvironment?: StudioEnvironment | null;
+	studioCryptFloor?: StudioCryptFloor;
+	studioFurniture?: StudioFurniture[];
+	studioWater?: StudioWaterBand[];
+	studioSurfaceEffects?: StudioSurfaceEffect[];
 	gridType: VTTGridType;
 	gridSize: number;
 	gridColor: string;
@@ -79,11 +98,14 @@ export interface VTTToken {
 	npcId?: string | null;
 	name: string;
 	avatarUrl?: string | null;
+	figure?: TokenFigure | null;
 	layer: VTTLayer;
 	x: number;
 	y: number;
 	targetX?: number;
 	targetY?: number;
+	/** Pontos da animação da última rota. Não são persistidos na ficha. */
+	travelPath?: readonly { x: number; y: number }[];
 	sizeCells: number;
 	rotation: number;
 	hpCurrent?: number | null;
@@ -139,6 +161,8 @@ export interface VTTPingEvent {
 	kind?: PingKind;
 	/** Destaque de personagem: o token que ganha as setas em volta. */
 	tokenId?: string;
+	/** Entrada escolhida ao pedir passagem pelo marcador do mapa. */
+	passageId?: string;
 }
 
 export interface VTTRulerMeasurement {

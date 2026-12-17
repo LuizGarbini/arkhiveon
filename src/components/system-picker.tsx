@@ -78,7 +78,6 @@ export function SystemPicker({
 					value={search}
 					onChange={(event) => setSearch(event.target.value)}
 					className="h-10 rounded-2xl pl-9 text-[13px]"
-					autoFocus
 				/>
 			</div>
 

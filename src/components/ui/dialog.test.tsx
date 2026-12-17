@@ -138,7 +138,7 @@ describe("Dialog onDismissSave", () => {
 		render(
 			<OpenDialog onDismissSave={onDismissSave} onOpenChange={onOpenChange} />,
 		);
-		fireEvent.click(screen.getByRole("button", { name: "Close" }));
+		fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
 		expect(onDismissSave).not.toHaveBeenCalled();
 		expect(onOpenChange).toHaveBeenCalledWith(
 			false,

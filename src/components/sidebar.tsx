@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import {
 	BookOpen,
+	Compass,
 	GitFork,
 	Globe2,
 	House,
@@ -14,6 +15,7 @@ import {
 	ScrollText,
 	User,
 	Users,
+	WandSparkles,
 } from "lucide-react";
 import { isDesignSystemEnabled } from "@/lib/feature-flags";
 import { useLibraryPilot } from "@/lib/library/use-library-pilot";
@@ -34,7 +36,14 @@ const mesaItems = [
 ];
 
 const systemItems = isDesignSystemEnabled()
-	? [{ to: "/design-system", label: "Design System", Icon: Palette }]
+	? [
+			{ to: "/design-system", label: "Design System", Icon: Palette },
+			{
+				to: "/efeitos-de-magia",
+				label: "Efeitos de magia",
+				Icon: WandSparkles,
+			},
+		]
 	: [];
 
 interface SidebarProps {
@@ -111,7 +120,10 @@ export function Sidebar({ isOpen, onItemClick }: SidebarProps) {
 						)}
 					</Link>
 
-					<CampaignSwitcher isCollapsed={isCollapsed} />
+					<CampaignSwitcher
+						isCollapsed={isCollapsed}
+						onOpenForm={onItemClick}
+					/>
 				</div>
 
 				{/* Nav Sections */}
@@ -119,7 +131,19 @@ export function Sidebar({ isOpen, onItemClick }: SidebarProps) {
 					<SidebarNav
 						title="Mesa"
 						isCollapsed={isCollapsed}
-						items={mesaItems}
+						items={
+							activeCampaignId
+								? [
+										mesaItems[0],
+										{
+											to: `/campaigns/${activeCampaignId}/vtt`,
+											label: "Mesa de jogo",
+											Icon: Compass,
+										},
+										...mesaItems.slice(1),
+									]
+								: mesaItems
+						}
 						onItemClick={onItemClick}
 					/>
 					<SidebarNav

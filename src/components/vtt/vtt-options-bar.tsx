@@ -1,6 +1,7 @@
 import { X } from "lucide-react";
 import type { ComponentType, ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { stage } from "@/lib/vtt/stage";
 
 /**
  * Faixa de opções da ferramenta ativa (régua, moldes), no topo do mapa e
@@ -33,14 +34,12 @@ export function VTTOptionsBar({
 	return (
 		<section
 			aria-label={label}
-			className={cn(
-				"pointer-events-none absolute top-32 right-3 left-[4.75rem] z-40 flex flex-col items-stretch gap-1.5 select-none sm:right-auto sm:left-1/2 sm:max-w-[calc(100%-10rem)] sm:-translate-x-1/2 sm:items-center",
-				pinClose && "sm:w-max",
-			)}
+			{...stage("tool")}
+			className="pointer-events-none absolute z-40 flex flex-col items-stretch gap-1.5 select-none sm:w-fit sm:max-w-[calc(100%-10rem)] sm:items-center"
 		>
 			<div
 				className={cn(
-					"pointer-events-auto flex min-w-0 items-center gap-1 overflow-x-auto overscroll-x-contain rounded-2xl border border-border/70 bg-card/95 p-1 shadow-xl backdrop-blur-md [scrollbar-width:none] [&::-webkit-scrollbar]:hidden animate-in fade-in slide-in-from-top-1 duration-150",
+					"pointer-events-auto flex min-w-0 max-w-full items-center gap-1 overflow-x-auto overscroll-x-contain rounded-2xl border border-border/70 bg-card/95 p-1 shadow-xl backdrop-blur-md [scrollbar-width:none] [&::-webkit-scrollbar]:hidden animate-in fade-in slide-in-from-top-1 duration-150",
 					wrapOnPhone && "max-sm:flex-wrap max-sm:overflow-visible",
 					pinClose && "sm:max-w-full sm:overflow-visible",
 				)}
@@ -68,7 +67,9 @@ export function VTTOptionsBar({
 					onClick={onClose}
 					aria-label={closeLabel}
 					className={cn(
-						"flex size-11 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98] sm:ml-auto [@media(hover:hover)]:hover:bg-accent [@media(hover:hover)]:hover:text-foreground",
+						// Preso à direita: a faixa rola, o X continua à vista. A sombra tapa a
+						// folga da borda, onde os botões rolados apareceriam.
+						"sticky right-0 shadow-[0.25rem_0_0_var(--card)] flex size-[44px] shrink-0 items-center justify-center rounded-xl bg-card text-muted-foreground transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98] ml-auto [@media(hover:hover)]:hover:bg-accent [@media(hover:hover)]:hover:text-foreground",
 						pinClose && "sm:self-start",
 					)}
 				>
@@ -113,7 +114,7 @@ export function VTTSegmented({
 
 export function segmentClass(active: boolean) {
 	return cn(
-		"inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-[0.65rem] px-3 text-xs font-medium whitespace-nowrap transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98] touch-manipulation",
+		"inline-flex h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-[0.65rem] px-3 text-xs font-medium whitespace-nowrap transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98] touch-manipulation",
 		active
 			? "bg-primary/15 text-foreground ring-1 ring-inset ring-primary/40"
 			: "text-muted-foreground [@media(hover:hover)]:hover:bg-accent [@media(hover:hover)]:hover:text-foreground",

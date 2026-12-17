@@ -1,8 +1,11 @@
 import type { StateCreator } from "zustand";
 import { showToast } from "@/components/ui/toast";
+import { withLevelReview } from "@/core/rules/level-up";
 import { isDeepEqual } from "@/lib/deep-equal";
 import {
+	type CharacterCreateOutcome,
 	createRemoteActivity,
+	createRemoteCharacterOnce,
 	createRemoteEntity,
 	deleteRemoteEntity,
 	updateRemoteCharacterPatch,
@@ -26,6 +29,45 @@ import type { Character, CharacterUpdateOptions, RPGState } from "./types";
 
 const OFFLINE_SAVE_MESSAGE =
 	"A ficha não foi salva. Verifique a conexão e tente de novo.";
+
+/** Sem resposta neste prazo, a tela libera o reenvio (o id é o mesmo). */
+export const CREATE_CHARACTER_TIMEOUT_MS = 20_000;
+
+export interface CreateCharacterResult {
+	character: Character;
+	outcome: CharacterCreateOutcome;
+}
+
+/** Criações em voo por id: dois toques esperam o mesmo envio. */
+const creationsInFlight = new Map<string, Promise<CreateCharacterResult>>();
+
+/** Motivo da falha em linguagem de mesa; a tela mantém o formulário. */
+function createFailureMessage(error: unknown): string {
+	if (isNetworkError(error)) {
+		return "Sem conexão com o servidor. A ficha ainda não foi confirmada.";
+	}
+	const message = remoteErrorMessage(error);
+	if (/row-level security/i.test(message)) {
+		return "Sua conta não tem permissão para criar fichas nesta campanha. Peça ao mestre para criar ou para conferir seu papel.";
+	}
+	return message;
+}
+
+function withCreateTimeout<T>(pending: Promise<T>): Promise<T> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const timeout = new Promise<never>((_, reject) => {
+		timer = setTimeout(
+			() =>
+				reject(
+					new Error(
+						"O servidor demorou a responder e a ficha ainda não foi confirmada.",
+					),
+				),
+			CREATE_CHARACTER_TIMEOUT_MS,
+		);
+	});
+	return Promise.race([pending, timeout]).finally(() => clearTimeout(timer));
+}
 
 /** A promise rejeita para quem espera, e não vira rejeição solta para quem ignora. */
 function settleSave(pending: Promise<void>): Promise<void> {
@@ -109,6 +151,15 @@ export interface CharacterSlice {
 	addCharacter: (
 		character: Partial<Omit<Character, "id" | "createdAt">>,
 	) => Character;
+	/**
+	 * Cria a ficha e só resolve depois da confirmação do servidor. `id` é do
+	 * rascunho: repetir com o mesmo id nunca cria uma segunda ficha. Rejeita com
+	 * mensagem pronta para a tela.
+	 */
+	createCharacter: (
+		id: string,
+		character: Partial<Omit<Character, "id" | "createdAt">>,
+	) => Promise<CreateCharacterResult>;
 	updateCharacter: (
 		id: string,
 		character: Partial<Character>,
@@ -281,6 +332,75 @@ export const createCharacterSlice: StateCreator<
 		});
 		return created;
 	},
+	createCharacter: (id, character) => {
+		const running = creationsInFlight.get(id);
+		if (running) return running;
+
+		const campaignId = get().activeCampaignId;
+		if (!campaignId) {
+			return Promise.reject(
+				new Error("Escolha uma campanha antes de criar a ficha."),
+			);
+		}
+		const alreadyHere = get().characters.some((c) => c.id === id);
+		if (!alreadyHere && isCreationLimitReached(get())) {
+			const message = `Limite de registros atingido (${FREE_CREATION_LIMIT}). Faça upgrade para o plano Pro.`;
+			set({ syncError: message });
+			return Promise.reject(new Error(message));
+		}
+
+		const draft: Character = {
+			...generateEntry(characterDefaults, {
+				...character,
+				sheetLayout:
+					character.sheetLayout ??
+					createDefaultSheetLayout(
+						character.system ?? characterDefaults.system,
+					),
+			}),
+			id,
+		};
+
+		const creation = trackPendingSave(
+			withCreateTimeout(createRemoteCharacterOnce(draft, campaignId)),
+		)
+			.then(({ entity, outcome }) => {
+				// Trocou de campanha ou de conta no meio: a ficha está salva, mas não
+				// pertence à lista que está na tela.
+				if (get().activeCampaignId === campaignId) {
+					const log = {
+						action: "create" as const,
+						entityKind: "character" as const,
+						entityId: id,
+						entityName: entityNameOf(entity),
+					};
+					set((state) => {
+						const known = state.characters.some((c) => c.id === id);
+						return {
+							characters: known
+								? state.characters.map((c) => (c.id === id ? entity : c))
+								: [...state.characters, entity],
+							globalRecordsCount: state.globalRecordsCount + (known ? 0 : 1),
+							activityLog: pushLog(state.activityLog, log),
+						};
+					});
+					// O histórico é secundário: a falha dele não desfaz a ficha.
+					void createRemoteActivity(log, campaignId).catch((error: unknown) => {
+						console.warn(
+							"Não foi possível registrar a criação da ficha.",
+							error instanceof Error ? error.name : "Error",
+						);
+					});
+				}
+				return { character: entity, outcome };
+			})
+			.catch((error: unknown) => {
+				throw new Error(createFailureMessage(error));
+			})
+			.finally(() => creationsInFlight.delete(id));
+		creationsInFlight.set(id, creation);
+		return creation;
+	},
 	updateCharacter: (id, character, options) => {
 		const campaignId = get().activeCampaignId;
 		if (!campaignId) {
@@ -294,11 +414,14 @@ export const createCharacterSlice: StateCreator<
 		// Rede de segurança: só vai pro banco o que difere da cópia local.
 		// Uma tela que mande a ficha inteira não regrava campos intocados.
 		const current = existing as unknown as Record<string, unknown>;
-		const changes = Object.fromEntries(
-			Object.entries(character).filter(
-				([key, value]) => !isDeepEqual(value, current[key]),
-			),
-		) as Partial<Character>;
+		const changes = withLevelReview(
+			existing,
+			Object.fromEntries(
+				Object.entries(character).filter(
+					([key, value]) => !isDeepEqual(value, current[key]),
+				),
+			) as Partial<Character>,
+		);
 		if (Object.keys(changes).length === 0) return Promise.resolve();
 		const updated = {
 			...existing,

@@ -291,6 +291,22 @@ function drawHelp(
 	strokePath(layer, [x, y - arm, x, y + arm], color, alpha, 3.5);
 }
 
+function drawPassage(
+	layer: PingLayer,
+	x: number,
+	y: number,
+	color: number,
+	alpha: number,
+	zoom: number,
+) {
+	const size = worldRadius(8, zoom);
+	layer.roundRect(x - size, y - size, size * 2, size * 2, size * 0.18);
+	layer.fill({ color: PING_SHADOW, alpha: alpha * 0.86 });
+	layer.roundRect(x - size, y - size, size * 2, size * 2, size * 0.18);
+	layer.stroke({ color, alpha, width: worldRadius(2, zoom) });
+	dot(layer, x + size * 0.42, y, worldRadius(1.7, zoom), color, alpha);
+}
+
 function drawFocusMark(
 	layer: PingLayer,
 	x: number,
@@ -375,7 +391,13 @@ function placeLabel(
 	y: number,
 	life: PingLife,
 ): PingLabelSpec | null {
-	const text = pingLabelText(ping.userName);
+	const author = pingLabelText(ping.userName);
+	const text =
+		ping.kind === "passage"
+			? author
+				? `${author} pede passagem`
+				: "Pedido de passagem"
+			: author;
 	if (!text) return null;
 	const anchor = labelAnchor(x, y, life);
 	namePill(layer, anchor.x, anchor.y, text, life.alpha);
@@ -463,6 +485,8 @@ export function drawPing(
 		drawChevrons(layer, x, y, elapsed, palette.icon, life.alpha, reduced, zoom);
 	} else if (kind === "help") {
 		drawHelp(layer, x, y, palette.icon, life.alpha);
+	} else if (kind === "passage") {
+		drawPassage(layer, x, y, palette.icon, life.alpha, zoom);
 	} else if (kind === "focus") {
 		drawFocusMark(layer, x, y, palette.icon, life.alpha);
 	}

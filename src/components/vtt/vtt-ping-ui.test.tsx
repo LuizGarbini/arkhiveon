@@ -39,13 +39,14 @@ describe("painel da ferramenta Ping", () => {
 		expect(render(<VTTPingControls />).container.textContent).toBe("");
 	});
 
-	it("o jogador escolhe entre 5 tipos (sem 'Todos aqui')", () => {
+	it("o jogador escolhe entre 6 tipos (sem 'Todos aqui')", () => {
 		render(<VTTPingControls />);
 		expect(names()).toEqual([
 			"Atenção",
 			"Perigo",
 			"A caminho",
 			"Ajuda",
+			"Pedir passagem",
 			"Destacar",
 		]);
 	});
@@ -105,7 +106,7 @@ describe("painel da ferramenta Ping", () => {
 			screen.getByRole("group", { name: "Tipo do ping" }),
 		).getAllByRole("button")) {
 			expect(b.className).toContain("min-w-11");
-			expect(b.className).toContain("h-11");
+			expect(b.className).toMatch(/(^|\s)h-(11|\[44px\])(\s|$)/);
 		}
 	});
 });

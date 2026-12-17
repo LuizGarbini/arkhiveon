@@ -1,4 +1,4 @@
-import { tryParseDiceFormula } from "./dice";
+import { keptDieIndex, tryParseDiceFormula } from "./dice";
 import type {
 	TableFeedEntry,
 	TableRollDetails,
@@ -7,31 +7,23 @@ import type {
 
 export const SECRET_ROLL_TEXT = "Mestre rolou em segredo";
 export const FEED_EMPTY_TEXT = "Nenhuma rolagem ou mensagem nesta cena ainda.";
+// O chat não mostra número: quem numera a sessão é a crônica.
+export const SESSION_DIALOG_TITLE = "Limpar o chat da mesa?";
 export const SESSION_DIALOG_BODY =
-	"O feed de rolagens e mensagens vai ficar em branco para todos na mesa. Essa ação não pode ser desfeita.";
+	"As rolagens e mensagens somem da mesa para todos. Essa ação não pode ser desfeita.";
 export const SESSION_FAILED_TEXT =
-	"Não foi possível iniciar a sessão. O feed não foi alterado.";
+	"Não foi possível limpar o chat. Nada foi alterado.";
+export const SESSION_STARTED_TEXT = "Chat novo: começa em branco";
+export const SESSION_TOAST_TEXT = "O chat da mesa começou em branco";
 export const FEED_UNAVAILABLE_TEXT =
 	"O feed chega quando a atualização do banco for aplicada";
+export const WHISPER_UNAVAILABLE_TEXT =
+	"O sussurro chega quando a atualização do banco for aplicada. Nada foi enviado.";
+export const WHISPER_PRIVACY_TEXT =
+	"Só quem envia e quem recebe lê o sussurro. O mestre não tem acesso quando fica de fora.";
 export const CHAT_MESSAGE_MAX = 2000;
 
 export const QUICK_DICE_FACES = [4, 6, 8, 10, 12, 20, 100] as const;
-
-export function sessionStartedText(sessionNumber: number): string {
-	return `Sessão ${sessionNumber} iniciada — o feed começa em branco`;
-}
-
-export function sessionToastText(sessionNumber: number): string {
-	return `O mestre iniciou a sessão ${sessionNumber}`;
-}
-
-export function sessionDialogTitle(sessionNumber: number): string {
-	return `Iniciar a sessão ${sessionNumber}?`;
-}
-
-export function sessionConfirmLabel(sessionNumber: number): string {
-	return `Iniciar sessão ${sessionNumber}`;
-}
 
 /** HH:mm, relógio de 24 horas. */
 export function formatFeedTime(iso: string): string {
@@ -80,6 +72,7 @@ export function trackSessionOrdinal(
 export type FeedLineView =
 	| { kind: "secret"; text: typeof SECRET_ROLL_TEXT }
 	| { kind: "chat"; message: string }
+	| { kind: "whisper"; message: string }
 	| {
 			kind: "roll";
 			secret: boolean;
@@ -98,8 +91,8 @@ export function feedLineView(
 	result: TableRollResult | undefined,
 	isGM: boolean,
 ): FeedLineView {
-	if (entry.kind === "chat") {
-		return { kind: "chat", message: entry.message ?? "" };
+	if (entry.kind !== "roll") {
+		return { kind: entry.kind, message: entry.message ?? "" };
 	}
 	if (entry.isSecret && !isGM) {
 		return { kind: "secret", text: SECRET_ROLL_TEXT };
@@ -124,14 +117,16 @@ export interface RolledDie {
 	faces: number;
 	/** `max`: a face mais alta do dado; `min`: tirou 1. */
 	tone: "max" | "min" | "plain";
+	discarded?: boolean;
 }
 
 /** Cada dado com as faces dele (1d12+2d6 → d12, d6, d6), na ordem rolada. */
 export function rolledDice(
 	details: Pick<TableRollDetails, "formula" | "faces" | "rolls">,
 ): RolledDie[] {
-	const pools = tryParseDiceFormula(details.formula)?.pools ?? [];
-	const faces = pools.flatMap((pool) =>
+	const parsed = tryParseDiceFormula(details.formula);
+	const kept = parsed?.keep && keptDieIndex(parsed.keep, details.rolls);
+	const faces = (parsed?.pools ?? []).flatMap((pool) =>
 		Array.from({ length: pool.count }, () => pool.faces),
 	);
 	return details.rolls.map((value, index) => {
@@ -142,34 +137,87 @@ export function rolledDice(
 				: value === 1
 					? "min"
 					: "plain";
-		return { value, faces: dieFaces, tone };
+		return {
+			value,
+			faces: dieFaces,
+			tone,
+			...(typeof kept === "number" && index !== kept && { discarded: true }),
+		};
 	});
 }
 
-/** Crítico ou falha crítica: só numa rolagem de um único d20. */
+/**
+ * Só ataque tem crítico. Iniciativa, teste e d20 solto com 20 são apenas um
+ * número alto.
+ */
+export function isAttackRoll(
+	label: string | null | undefined,
+	result: Pick<TableRollResult, "attackCheck"> | undefined,
+): boolean {
+	return Boolean(
+		result?.attackCheck ||
+			(label && /(^| · )ataque/i.test(label) && !/ · dano$/i.test(label)),
+	);
+}
+
+/** Crítico ou falha crítica quando o resultado vem de um único d20. */
 export function rollHighlight(
 	details: Pick<TableRollDetails, "formula" | "faces" | "rolls">,
 ): "critical" | "fumble" | null {
 	const parsed = tryParseDiceFormula(details.formula);
-	if (!parsed || parsed.count !== 1 || parsed.pools[0]?.faces !== 20)
-		return null;
-	if (details.rolls[0] === 20) return "critical";
-	if (details.rolls[0] === 1) return "fumble";
+	if (!parsed || parsed.faces !== 20) return null;
+	const index = parsed.keep
+		? keptDieIndex(parsed.keep, details.rolls)
+		: parsed.count === 1
+			? 0
+			: undefined;
+	if (index === undefined) return null;
+	if (details.rolls[index] === 20) return "critical";
+	if (details.rolls[index] === 1) return "fumble";
 	return null;
 }
 
 /** Mensagens do mesmo autor em até 5 min viram um bloco só (sem repetir nome). */
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
 
+type GroupedLine = Pick<
+	TableFeedEntry,
+	"kind" | "authorId" | "createdAt" | "recipientIds"
+> & { characterId?: string | null };
+
 export function continuesPrevious(
-	previous: Pick<TableFeedEntry, "kind" | "authorId" | "createdAt"> | undefined,
-	entry: Pick<TableFeedEntry, "kind" | "authorId" | "createdAt">,
+	previous: GroupedLine | undefined,
+	entry: GroupedLine,
 ): boolean {
-	if (!previous || previous.kind !== "chat" || entry.kind !== "chat")
+	if (!previous || entry.kind === "roll" || previous.kind !== entry.kind)
 		return false;
 	if (previous.authorId !== entry.authorId) return false;
+	if ((previous.characterId ?? null) !== (entry.characterId ?? null))
+		return false;
+	// Outro grupo de destinatários precisa aparecer escrito de novo.
+	if (previous.recipientIds?.join() !== entry.recipientIds?.join())
+		return false;
 	const gap = Date.parse(entry.createdAt) - Date.parse(previous.createdAt);
 	return Number.isFinite(gap) && gap >= 0 && gap <= GROUP_WINDOW_MS;
+}
+
+/** O mestre falando sem personagem narra. Dado físico é registro, não narração. */
+export function isNarration(
+	entry: Pick<TableFeedEntry, "kind" | "characterId" | "message">,
+	authorIsGM: boolean,
+): boolean {
+	return (
+		authorIsGM &&
+		entry.kind === "chat" &&
+		!entry.characterId &&
+		!entry.message?.startsWith("Dado físico · ")
+	);
+}
+
+/** "Lia", "Lia e Rui", "Lia, Rui e Bia". */
+export function joinNames(names: readonly string[]): string {
+	if (names.length < 2) return names[0] ?? "";
+	return `${names.slice(0, -1).join(", ")} e ${names.at(-1)}`;
 }
 
 export type ChatCommand =

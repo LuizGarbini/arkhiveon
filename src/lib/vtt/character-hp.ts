@@ -1,6 +1,8 @@
 import { showToast } from "@/components/ui/toast";
 import { useRPGStore } from "@/lib/store";
 import { getSupabase } from "@/lib/supabase";
+import type { VTTToken } from "./types";
+import type { TokenVitals } from "./vital-feedback";
 
 /** Postgres `insufficient_privilege` — a RPC usa este código só para permissão. */
 const HP_PERMISSION_CODE = "42501";
@@ -43,6 +45,7 @@ export interface SheetHpCharacter {
 	system?: string;
 	health?: number;
 	healthMax?: number;
+	tempHealth?: number;
 }
 
 export interface SheetHpState {
@@ -100,17 +103,21 @@ export function selectSheetHealthMax(
 export function readLinkedSheetHp(
 	stamp: string,
 	characterId: string | null | undefined,
-): { health: number; healthMax: number } | undefined {
+): { health: number; healthMax: number; tempHealth?: number } | undefined {
 	if (!characterId || !stamp) return undefined;
 	for (const part of stamp.split(";")) {
-		const [id, health, max] = part.split(":");
+		const [id, health, max, temporary] = part.split(":");
 		if (id !== characterId) continue;
 		const current = Number(health);
 		if (!Number.isFinite(current)) return undefined;
 		const healthMax = max === "" ? current : Number(max);
+		const tempHealth = temporary ? Number(temporary) : undefined;
 		return {
 			health: current,
 			healthMax: Number.isFinite(healthMax) ? healthMax : current,
+			...(tempHealth !== undefined && Number.isFinite(tempHealth)
+				? { tempHealth }
+				: {}),
 		};
 	}
 	return undefined;
@@ -127,9 +134,44 @@ export function selectLinkedSheetHpStamp(
 	for (const id of characterIds.split("|")) {
 		const health = selectSheetHealth(state, id);
 		if (health === undefined) continue;
-		stamp += `${id}:${health}:${selectSheetHealthMax(state, id) ?? ""};`;
+		const temp = linkedSheetCharacter(state, id)?.tempHealth;
+		stamp += `${id}:${health}:${selectSheetHealthMax(state, id) ?? ""}:${temp ?? ""};`;
 	}
 	return stamp;
+}
+
+/** A mesma fonte de PV alimenta as barras e os eventos visuais nas duas vistas. */
+export function getTokenVitals(
+	token: Pick<
+		VTTToken,
+		| "layer"
+		| "hasIndependentSheet"
+		| "characterId"
+		| "hpCurrent"
+		| "hpMax"
+		| "tempHp"
+	>,
+	stamp: string,
+): TokenVitals | undefined {
+	if (token.layer === "gm") return;
+	const linked = token.hasIndependentSheet
+		? undefined
+		: readLinkedSheetHp(stamp, token.characterId);
+	const hp = resolveTokenHp({
+		tokenHpCurrent: token.hpCurrent,
+		tokenHpMax: token.hpMax,
+		sheetHealth: linked?.health,
+		sheetHealthMax: linked?.healthMax,
+	});
+	if (!(hp.max > 0)) return;
+	return {
+		current: Math.max(0, hp.current),
+		max: hp.max,
+		temporary: Math.max(0, linked?.tempHealth ?? token.tempHp ?? 0),
+		...(hp.fromSheet
+			? { fromSheet: true as const, sheetId: token.characterId ?? undefined }
+			: {}),
+	};
 }
 
 export function resolveTokenHp(input: {
@@ -284,6 +326,10 @@ export async function saveLinkedCharacterHp(input: {
 								...character,
 								health: next.health,
 								healthMax: next.healthMax,
+								// O banco zera as salvaguardas junto com a recuperação.
+								...(character.health <= 0 && next.health > 0
+									? { deathSaves: { successes: 0, failures: 0 } }
+									: {}),
 							}
 						: character,
 				),

@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useRPGStore } from "@/lib/store";
 import type { Character } from "@/lib/store/types";
 import { sheetStorageKey } from "@/lib/vtt/floating-sheet";
+import { openSheetAtSpells, useSpellsRequest } from "@/lib/vtt/phone-sheet";
 import type { VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 
@@ -130,6 +131,7 @@ const panels = () => screen.queryAllByTestId("vtt-floating-sheet");
 beforeEach(() => {
 	mobile(false);
 	localStorage.clear();
+	useSpellsRequest.setState({ at: Number.NEGATIVE_INFINITY });
 	Object.assign(window, { innerWidth: 1440, innerHeight: 900 });
 	HTMLElement.prototype.setPointerCapture = () => {};
 	(document.activeElement as HTMLElement | null)?.blur();
@@ -137,6 +139,14 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("Ficha flutuante: atalhos (painel tipo Figma)", () => {
+	it("Magias leva à lista mesmo com a ficha já aberta", () => {
+		mesa({});
+		const attacks = () => screen.getByRole("tab", { name: /Ataques/ });
+		expect(attacks().getAttribute("aria-selected")).toBe("false");
+		act(() => openSheetAtSpells("1"));
+		expect(attacks().getAttribute("aria-selected")).toBe("true");
+	});
+
 	it("ficha aberta + foco na mesa: R liga a Régua, V volta", () => {
 		mesa({});
 		expect(panels()).toHaveLength(1);
@@ -390,7 +400,7 @@ describe("Ficha no celular (390): Sheet de baixo", () => {
 		const dialog = await screen.findByRole("dialog", { name: "Ficha de Lyra" });
 		expect(panels()).toHaveLength(0);
 		expect(screen.queryByRole("button", { name: "Fechar ficha" })).toBeNull();
-		expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+		expect(screen.queryByRole("button", { name: "Fechar" })).toBeNull();
 		expect(dialog.className).not.toContain("left-[4.75rem]");
 		expect(dialog.className).toContain("left-0");
 		expect(dialog.className).toContain("w-full");
@@ -403,7 +413,7 @@ describe("Ficha no celular (390): Sheet de baixo", () => {
 		const handle = screen.getByTestId("bottom-sheet-handle");
 		fireEvent.pointerDown(handle, { clientY: 100, pointerId: 1 });
 		fireEvent.pointerMove(handle, { clientY: 260, pointerId: 1 });
-		fireEvent.pointerUp(handle, { pointerId: 1 });
+		fireEvent.pointerUp(handle, { clientY: 260, pointerId: 1 });
 		await waitFor(() =>
 			expect(useVTTStore.getState().showCharacterSheetId).toBeNull(),
 		);

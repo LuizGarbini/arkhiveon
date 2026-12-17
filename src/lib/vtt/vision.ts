@@ -212,7 +212,9 @@ export function isSeenByAny(
 		const dist = Math.hypot(source.x - target.x, source.y - target.y);
 		if (dist > source.range) return false;
 		const cone = source.cone ?? 360;
-		if (cone < 360 && dist > (source.near ?? 0)) {
+		// A casa vizinha vale nas quatro direções: a posição lida do banco passa
+		// dela por milésimos.
+		if (cone < 360 && dist > (source.near ?? 0) * 1.01) {
 			const bearing =
 				(Math.atan2(target.x - source.x, -(target.y - source.y)) * 180) /
 				Math.PI;
@@ -261,7 +263,7 @@ const CIRCLE_RAYS = 96;
 const CORNER_EPS = 1e-4;
 
 /** Onde o raio (origem + t·dir) cruza o segmento? `null` se não cruza. */
-function rayHit(
+export function visionRayHit(
 	ox: number,
 	oy: number,
 	dx: number,
@@ -358,7 +360,7 @@ export function visibilityPolygon(
 		const dy = Math.sin(a);
 		let dist = radius;
 		for (const w of near) {
-			const t = rayHit(ox, oy, dx, dy, w);
+			const t = visionRayHit(ox, oy, dx, dy, w);
 			if (t !== null && t < dist) dist = t;
 		}
 		points.push({ x: ox + dx * dist, y: oy + dy * dist });

@@ -22,9 +22,10 @@ import {
 	pillars,
 	proPlanFeatures,
 } from "@/components/landing/landing-shared";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { useDocumentMetadata } from "@/hooks/use-document-metadata";
 import { useAuth } from "@/lib/auth";
+import { useRPGStore } from "@/lib/store";
 
 const D20Canvas = lazy(() =>
 	import("@/components/d20-canvas").then((m) => ({ default: m.D20Canvas })),
@@ -37,6 +38,10 @@ export const Route = createFileRoute("/")({
 function LandingPage() {
 	const { loading, session } = useAuth();
 	const isAuthenticated = !!session;
+	// Guardada neste aparelho: a página inicial não espera a campanha carregar.
+	const table = useRPGStore((state) =>
+		state.campaigns.find(({ id }) => id === state.activeCampaignId),
+	);
 	const featuresId = useId();
 	const pricingId = useId();
 
@@ -178,6 +183,22 @@ function LandingPage() {
 									<Button disabled size="lg" className="h-11 px-6 font-bold">
 										Carregando...
 									</Button>
+								) : isAuthenticated && table ? (
+									<Link
+										to="/campaigns/$campaignId/vtt"
+										params={{ campaignId: table.id }}
+										className="max-w-full"
+									>
+										<Button
+											size="lg"
+											className="h-[44px] max-w-full gap-2 rounded-xl px-6 font-bold shadow-lg shadow-primary/20 active:scale-[0.98]"
+										>
+											<span className="truncate">
+												Voltar à mesa: {table.name}
+											</span>
+											<ArrowUpRight className="h-4 w-4" />
+										</Button>
+									</Link>
 								) : isAuthenticated ? (
 									<Link to="/dashboard">
 										<Button
@@ -199,10 +220,21 @@ function LandingPage() {
 										</Button>
 									</Link>
 								)}
+								<a
+									href="/vtt-v2.html?demonstracao"
+									className={buttonVariants({
+										variant: "outline",
+										size: "lg",
+										className:
+											"h-11 rounded-xl border-border/80 bg-card/60 px-5 font-semibold text-foreground hover:bg-card active:scale-[0.98]",
+									})}
+								>
+									Jogar uma demonstração
+								</a>
 								<Button
-									variant="outline"
+									variant="ghost"
 									size="lg"
-									className="h-11 rounded-xl border-border/80 bg-card/60 px-5 font-semibold text-foreground hover:bg-card active:scale-[0.98]"
+									className="h-11 rounded-xl px-5 font-semibold text-foreground hover:bg-card active:scale-[0.98]"
 									onClick={() =>
 										document
 											.getElementById(featuresId)

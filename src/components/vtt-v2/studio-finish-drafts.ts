@@ -1,9 +1,13 @@
 import { makeEffect } from "./scene-preview";
 import { ASSETS, type AssetId } from "./studio-assets";
+import { createDungeonDraft } from "./studio-dungeon";
 import type { FinishStyle } from "./studio-finish";
 import { makeMap, makeProp, paintTiles } from "./studio-model";
 
 export function createFinishDraft(style: FinishStyle) {
+	if (style === "crypt")
+		return { ...createDungeonDraft("crypt", 4, 159), id: crypto.randomUUID() };
+
 	const harbor = style === "harbor";
 	const map = makeMap(
 		harbor ? "Porto da Lua Baixa" : "Gruta do Espelho",

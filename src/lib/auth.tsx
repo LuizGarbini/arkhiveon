@@ -9,6 +9,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { clearSavedOutbox } from "@/lib/vtt/outbox-storage";
 import {
 	isNativePlatform,
 	listenNativeOAuth,
@@ -37,11 +38,12 @@ interface AuthContextValue {
 	/** Refaz a leitura de user_plans. Chamado no clique, sem useEffect. */
 	reloadPlan: () => void;
 	signIn: (email: string, password: string) => Promise<string | null>;
+	/** `signedIn` é falso quando ainda falta confirmar o e-mail. */
 	signUp: (
 		name: string,
 		email: string,
 		password: string,
-	) => Promise<string | null>;
+	) => Promise<{ error: string | null; signedIn: boolean }>;
 	signOut: () => Promise<string | null>;
 	resetPassword: (email: string) => Promise<string | null>;
 	updatePassword: (password: string) => Promise<string | null>;
@@ -72,7 +74,10 @@ const FALLBACK_AUTH_VALUE: AuthContextValue = {
 	planStatus: "ready",
 	reloadPlan: () => {},
 	signIn: async () => "Supabase não está configurado.",
-	signUp: async () => "Supabase não está configurado.",
+	signUp: async () => ({
+		error: "Supabase não está configurado.",
+		signedIn: false,
+	}),
 	signOut: async () => null,
 	resetPassword: async () => null,
 	updatePassword: async () => null,
@@ -335,21 +340,26 @@ function AuthContextProvider({ children }: { children: ReactNode }) {
 				return error?.message ?? null;
 			},
 			signUp: async (name, email, password) => {
-				if (!supabase) return "Supabase não está configurado.";
+				if (!supabase)
+					return { error: "Supabase não está configurado.", signedIn: false };
 				suppressAutoSignInRef.current = false;
-				const { error } = await supabase.auth.signUp({
+				const { data, error } = await supabase.auth.signUp({
 					email,
 					password,
 					options: {
-						data: { name },
+						data: { name, full_name: name },
 					},
 				});
-				return error?.message ?? null;
+				return {
+					error: error?.message ?? null,
+					signedIn: Boolean(data.session),
+				};
 			},
 			signOut: async () => {
 				if (!supabase) return "Supabase não está configurado.";
 				suppressAutoSignInRef.current = true;
 				const { error } = await supabase.auth.signOut();
+				if (!error) clearSavedOutbox();
 				return error?.message ?? null;
 			},
 			resetPassword: async (email) => {

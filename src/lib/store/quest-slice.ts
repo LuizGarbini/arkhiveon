@@ -1,9 +1,6 @@
 import type { StateCreator } from "zustand";
-import {
-	entityNameOf,
-	generateEntry,
-	pushLog,
-} from "./helpers";
+import { saveGroupRecord } from "./group-records";
+import { generateEntry } from "./helpers";
 import { FREE_CREATION_LIMIT, isCreationLimitReached } from "./sync-slice";
 import type { Quest, RPGState } from "./types";
 import { worldEntityDefaultsForCampaign } from "./worldbuilding-slice";
@@ -30,12 +27,10 @@ export interface QuestSlice {
 	removeQuest: (id: string) => void;
 }
 
-export const createQuestSlice: StateCreator<
-	RPGState,
-	[],
-	[],
-	QuestSlice
-> = (set, get) => ({
+export const createQuestSlice: StateCreator<RPGState, [], [], QuestSlice> = (
+	set,
+	get,
+) => ({
 	quests: [],
 	addQuest: (quest) => {
 		const campaignId = get().activeCampaignId;
@@ -59,56 +54,22 @@ export const createQuestSlice: StateCreator<
 		};
 
 		const created = generateEntry(defaults, quest) as Quest;
-		const log = {
-			action: "create" as const,
-			entityKind: "quest" as const,
-			entityId: created.id,
-			entityName: entityNameOf(created),
-		};
-
-		set((state) => ({
-			quests: [created, ...state.quests],
-			activityLog: pushLog(state.activityLog, log),
-			globalRecordsCount: state.globalRecordsCount + 1,
-			syncError: null,
-		}));
-
+		saveGroupRecord(get, set, "quest", null, created);
 		return created;
 	},
 
 	updateQuest: (id, patch) => {
 		const existing = get().quests.find((q) => q.id === id);
 		if (!existing) return;
-
-		const updated = { ...existing, ...patch, updatedAt: Date.now() };
-		const log = {
-			action: "update" as const,
-			entityKind: "quest" as const,
-			entityId: id,
-			entityName: entityNameOf(updated),
-		};
-
-		set((state) => ({
-			quests: state.quests.map((q) => (q.id === id ? updated : q)),
-			activityLog: pushLog(state.activityLog, log),
-		}));
+		saveGroupRecord(get, set, "quest", existing, {
+			...existing,
+			...patch,
+			updatedAt: Date.now(),
+		});
 	},
 
 	removeQuest: (id) => {
 		const existing = get().quests.find((q) => q.id === id);
-		if (!existing) return;
-
-		const log = {
-			action: "delete" as const,
-			entityKind: "quest" as const,
-			entityId: id,
-			entityName: entityNameOf(existing),
-		};
-
-		set((state) => ({
-			quests: state.quests.filter((q) => q.id !== id),
-			activityLog: pushLog(state.activityLog, log),
-			globalRecordsCount: Math.max(0, state.globalRecordsCount - 1),
-		}));
+		if (existing) saveGroupRecord(get, set, "quest", existing, null);
 	},
 });

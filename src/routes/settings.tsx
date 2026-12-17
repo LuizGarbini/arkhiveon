@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import {
 	Bell,
-	Download,
 	Eye,
+	FileUp,
 	Gauge,
 	Moon,
 	Settings,
@@ -11,13 +11,14 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { PageHeader } from "@/components/page-header";
+import { CampaignExportCard } from "@/components/portable/campaign-export-card";
 import { Button } from "@/components/ui/button";
-import { downloadCampaignBackup } from "@/lib/campaign-backup";
 import {
 	getPerformanceModePreference,
 	type PerformanceModePreference,
 	setPerformanceModePreference,
 } from "@/lib/performance-mode";
+import { useImportSession } from "@/lib/portable/import-session";
 import { useRPGStore } from "@/lib/store";
 
 export const Route = createFileRoute("/settings")({
@@ -80,30 +81,18 @@ function SettingsPage() {
 	const [performanceMode, setPerformanceMode] = useState(
 		getPerformanceModePreference,
 	);
-	const characters = useRPGStore((state) => state.characters);
-	const npcs = useRPGStore((state) => state.npcs);
-	const sessions = useRPGStore((state) => state.sessions);
-	const items = useRPGStore((state) => state.items);
-	const locations = useRPGStore((state) => state.locations);
-	const lores = useRPGStore((state) => state.lores);
-	const activityLog = useRPGStore((state) => state.activityLog);
-
-	const backupState = {
-		characters,
-		npcs,
-		sessions,
-		items,
-		locations,
-		lores,
-		activityLog,
-	};
-	const backupTotal =
-		backupState.characters.length +
-		backupState.npcs.length +
-		backupState.sessions.length +
-		backupState.items.length +
-		backupState.locations.length +
-		backupState.lores.length;
+	const ownedCampaignId = useRPGStore((state) =>
+		state.campaigns.some(
+			({ id, myRole }) => id === state.activeCampaignId && myRole === "owner",
+		)
+			? state.activeCampaignId
+			: null,
+	);
+	const campaignName = useRPGStore(
+		(state) =>
+			state.campaigns.find(({ id }) => id === state.activeCampaignId)?.name,
+	);
+	const showImport = useImportSession((state) => state.show);
 
 	function togglePreference(title: string) {
 		setChecked((current) => {
@@ -261,34 +250,42 @@ function SettingsPage() {
 						</section>
 					</div>
 
-					<section className="rounded-2xl border border-border/70 bg-card/80 p-5 shadow-sm shadow-black/5">
-						<div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+					<section className="space-y-5 rounded-2xl border border-border/70 bg-card/80 p-5 shadow-sm shadow-black/5">
+						<h2 className="font-display text-xl font-bold text-foreground">
+							Levar e trazer campanhas
+						</h2>
+						{ownedCampaignId ? (
+							<CampaignExportCard
+								key={ownedCampaignId}
+								campaignId={ownedCampaignId}
+								title={`Exportar “${campaignName}”`}
+							/>
+						) : (
+							<p className="max-w-2xl text-[13px] leading-relaxed text-muted-foreground">
+								Só o mestre exporta a campanha. Abra uma mesa sua para baixar o
+								arquivo dela.
+							</p>
+						)}
+						<div className="flex flex-col gap-3 border-t border-border/40 pt-5 sm:flex-row sm:items-center sm:justify-between">
 							<div>
-								<p className="text-[10px] font-bold uppercase tracking-[0.22em] text-primary">
-									Backup
-								</p>
-								<h2 className="font-display mt-1 text-xl font-bold text-foreground">
-									Exportar dados da campanha
-								</h2>
-								<p className="mt-2 max-w-2xl text-[13px] leading-relaxed text-muted-foreground">
-									Baixe um JSON versionado com personagens, NPCs, sessões,
-									itens, locais, lore, conexões e histórico de atividade. Tokens
-									de serviços externos não entram no arquivo.
+								<h3 className="text-[14px] font-bold text-foreground">
+									Importar uma campanha
+								</h3>
+								<p className="mt-1 max-w-2xl text-[13px] leading-relaxed text-muted-foreground">
+									Ela entra como uma campanha nova, só sua. As importações
+									interrompidas também ficam aqui.
 								</p>
 							</div>
-							<div className="flex flex-col gap-2 sm:items-end">
-								<span className="text-[11px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
-									{backupTotal} registros
-								</span>
-								<Button
-									type="button"
-									className="gap-2"
-									onClick={() => downloadCampaignBackup(backupState)}
-								>
-									<Download className="h-4 w-4" />
-									Baixar backup JSON
-								</Button>
-							</div>
+							<Button
+								type="button"
+								variant="outline"
+								size="touch"
+								className="shrink-0"
+								onClick={showImport}
+							>
+								<FileUp aria-hidden />
+								Importar campanha
+							</Button>
 						</div>
 					</section>
 				</div>

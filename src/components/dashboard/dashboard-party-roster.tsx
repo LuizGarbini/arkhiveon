@@ -17,10 +17,13 @@ import {
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { speedUnitOf } from "@/core/rules";
+import { isOpenSeat } from "@/lib/hero-seats";
+import { useActiveCampaignRole, useRPGStore } from "@/lib/store";
 import { formatModifier } from "@/lib/store/helpers";
 import type { Character } from "@/lib/store/types";
 import { SYSTEM_CONFIG } from "@/lib/systems";
 import { cn } from "@/lib/utils";
+import { useCampaignMasterId } from "./dashboard-hero-seats";
 import { DashboardSectionUnavailable } from "./dashboard-load-error";
 import {
 	DashboardSectionHeaderSkeleton,
@@ -37,12 +40,34 @@ interface DashboardPartyRosterProps {
 	isUnavailable?: boolean;
 }
 
+/** O mestre deixa a ficha dele à espera de um jogador, ou fecha a vaga. */
+function SeatToggle({ character }: { character: Character }) {
+	const open = character.seat === "open";
+	return (
+		<button
+			type="button"
+			aria-pressed={open}
+			onClick={() =>
+				void useRPGStore
+					.getState()
+					.updateCharacter(character.id, { seat: open ? undefined : "open" })
+			}
+			className="relative z-10 inline-flex min-h-[44px] shrink-0 items-center rounded-md px-1.5 text-xs font-semibold text-muted-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+		>
+			{open ? "Fechar vaga" : "Abrir vaga"}
+		</button>
+	);
+}
+
 export function DashboardPartyRoster({
 	characters,
 	isViewer,
 	isLoading,
 	isUnavailable,
 }: DashboardPartyRosterProps) {
+	const masterId = useCampaignMasterId();
+	// Só o mestre abre e fecha vagas.
+	const canManageSeats = useActiveCampaignRole() === "owner";
 	// CA, iniciativa e deslocamento com os itens equipados, igual à ficha.
 	const combat = useCombatSummaries(characters);
 	if (isUnavailable) {
@@ -175,6 +200,11 @@ export function DashboardPartyRoster({
 												<p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
 													{char.class || "Aventureiro"} • {char.race || "Comum"}
 												</p>
+												{isOpenSeat(char, masterId) && (
+													<span className="mt-1 inline-flex rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-primary">
+														Vaga aberta
+													</span>
+												)}
 												{char.playerName && (
 													<p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
 														Jogador: {char.playerName}
@@ -250,6 +280,9 @@ export function DashboardPartyRoster({
 											)}
 										</div>
 
+										{canManageSeats && char.createdBy === masterId && (
+											<SeatToggle character={char} />
+										)}
 										<Link
 											to="/sheets/$characterId"
 											params={{ characterId: char.id }}
@@ -288,8 +321,9 @@ export function DashboardPartyRoster({
 						Nenhum personagem cadastrado
 					</p>
 					<p className="mt-1 max-w-xs text-xs text-muted-foreground">
-						Crie as fichas dos jogadores da mesa para monitorar pontos de vida,
-						estatísticas e recursos.
+						{isViewer
+							? "Só o mestre e o co-mestre criam fichas nesta campanha. Peça a sua a eles e ela aparece aqui."
+							: "Crie as fichas dos jogadores da mesa para monitorar pontos de vida, estatísticas e recursos."}
 					</p>
 					{!isViewer && (
 						<Link to="/sheets/new" className="mt-3">

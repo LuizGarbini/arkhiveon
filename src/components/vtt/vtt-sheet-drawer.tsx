@@ -18,7 +18,7 @@ import {
 } from "react";
 import { BottomSheet } from "@/components/bottom-sheet";
 import { useCampaignItems } from "@/components/character-sheet/use-linked-items";
-import { useIsMobile } from "@/components/character-sheet/view/number-detail";
+import { useIsPhone } from "@/components/character-sheet/view/number-detail";
 import { DiceRollOverlay } from "@/components/dice-roll-overlay";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -54,6 +54,7 @@ import {
 	selectSheetHealthMax,
 } from "@/lib/vtt/character-hp";
 import { canonicalDiceFormula, rollDiceLocally } from "@/lib/vtt/dice";
+import { marksDeathFailures } from "@/lib/vtt/fallen";
 import { rollOnTable } from "@/lib/vtt/feed-sync";
 import {
 	clampMiniPos,
@@ -73,11 +74,16 @@ import {
 	saveSheetRect,
 	sheetStorageKey,
 } from "@/lib/vtt/floating-sheet";
+import { tokenHpDelta } from "@/lib/vtt/hp-change";
+import { rollStopped } from "@/lib/vtt/roll-reveal";
 import { useRollStore } from "@/lib/vtt/roll-store";
 import { hasOpenVttDialog } from "@/lib/vtt/shortcut-guard";
-import { saveTokenSheet, tokenSheetCharacter } from "@/lib/vtt/token-sheet";
+import { stage } from "@/lib/vtt/stage";
+import { saveTokenSheet } from "@/lib/vtt/token-sheet";
 import type { VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
+import { saveVTTTokenTempHp } from "./save-vtt-token-temp-hp";
+import { useVTTSheetTarget } from "./use-vtt-sheet-target";
 
 type DiceType = "d20" | "d100" | "d10" | "d6";
 
@@ -124,6 +130,12 @@ type StartFormulaRoll = (
 	table?: RollForTable,
 ) => void;
 
+function checkText(label: string, natural: number, modifier: number) {
+	const signed =
+		modifier === 0 ? "" : ` ${modifier > 0 ? "+" : "−"} ${Math.abs(modifier)}`;
+	return `${label}: ${natural}${signed} = ${natural + modifier}`;
+}
+
 interface LastRoll {
 	text: string;
 	/** Foi rolada pelo servidor e está no chat da mesa. */
@@ -139,7 +151,7 @@ export function VTTSheetDrawer({
 	onUpdateToken,
 	tableAlert,
 }: VTTSheetDrawerProps) {
-	const isMobile = useIsMobile();
+	const isMobile = useIsPhone();
 	const openSheetIds = useVTTStore((s) => s.openSheetIds);
 	const topId = useVTTStore((s) => s.showCharacterSheetId);
 	const ids = openSheetIds.length > 0 ? openSheetIds : topId ? [topId] : [];
@@ -153,34 +165,26 @@ export function VTTSheetDrawer({
 		label: string;
 		modifier: number;
 		diceType: DiceType;
-		result?: number;
-		shared: boolean;
 	}>({
 		open: false,
 		tokenId: "",
 		label: "",
 		modifier: 0,
 		diceType: "d20",
-		shared: false,
 	});
 	const [lastRolls, setLastRolls] = useState<Record<string, LastRoll>>({});
 	// Rolagem esperando o servidor: os botões de rolar ficam desabilitados.
 	const [pendingRoll, setPendingRoll] = useState(false);
 
-	// Com o feed da mesa no ar, o servidor rola e o cartão vai para o chat com
-	// o rótulo; o dado 3D mostra a mesma face. Sem feed, rola só nesta tela.
+	const writeRoll = (tokenId: string, text: string, shared: boolean) =>
+		setLastRolls((prev) => ({ ...prev, [tokenId]: { text, shared } }));
+
+	// Com o feed da mesa no ar, quem rola é o servidor e o dado é um só: o da
+	// bandeja, que a mesa inteira vê. Sem feed, rola só nesta tela.
 	const startRoll: StartRoll = (tokenId, label, modifier, diceType, table) => {
 		if (pendingRoll) return;
-		const open = (result?: number, shared = false) =>
-			setRollState({
-				open: true,
-				tokenId,
-				label,
-				modifier,
-				diceType,
-				result,
-				shared,
-			});
+		const open = () =>
+			setRollState({ open: true, tokenId, label, modifier, diceType });
 		if (feedStatus !== "ready" || !campaignId || !sceneId) {
 			open();
 			return;
@@ -193,13 +197,19 @@ export function VTTSheetDrawer({
 			secret: false,
 			characterId: table?.characterId ?? null,
 			label: table?.label ?? label,
-		}).then((rolled) => {
+		}).then(async (rolled) => {
+			if (rolled.ok) await rollStopped(rolled.rollId);
 			setPendingRoll(false);
-			if (rolled.ok) open(rolled.total - modifier, true);
+			if (rolled.ok)
+				writeRoll(
+					tokenId,
+					checkText(label, rolled.total - modifier, modifier),
+					true,
+				);
 			else open();
 		});
 	};
-	// Dano e outras fórmulas: sem dado 3D, o resultado vai para o chat da mesa.
+	// Dano e outras fórmulas: o resultado também vai para o chat da mesa.
 	// Sem o feed no ar, rola aqui mesmo e só mostra na ficha.
 	const startFormulaRoll: StartFormulaRoll = (
 		tokenId,
@@ -209,10 +219,7 @@ export function VTTSheetDrawer({
 	) => {
 		if (pendingRoll) return;
 		const show = (total: number, shared: boolean) =>
-			setLastRolls((prev) => ({
-				...prev,
-				[tokenId]: { text: `${label}: ${total} (${formula})`, shared },
-			}));
+			writeRoll(tokenId, `${label}: ${total} (${formula})`, shared);
 		const local = () => {
 			const rolled = rollDiceLocally(formula);
 			if (rolled) show(rolled.total, false);
@@ -229,7 +236,8 @@ export function VTTSheetDrawer({
 			secret: false,
 			characterId: table?.characterId ?? null,
 			label: table?.label ?? label,
-		}).then((rolled) => {
+		}).then(async (rolled) => {
+			if (rolled.ok) await rollStopped(rolled.rollId);
 			setPendingRoll(false);
 			if (rolled.ok) show(rolled.total, true);
 			else local();
@@ -239,23 +247,17 @@ export function VTTSheetDrawer({
 		tokenId: rollTokenId,
 		label: rollLabel,
 		modifier: rollModifier,
-		shared: rollShared,
 	} = rollState;
 	const handleRollComplete = useCallback(
-		(natural: number) => {
-			const signed =
-				rollModifier === 0
-					? ""
-					: ` ${rollModifier > 0 ? "+" : "−"} ${Math.abs(rollModifier)}`;
+		(natural: number) =>
 			setLastRolls((prev) => ({
 				...prev,
 				[rollTokenId]: {
-					text: `${rollLabel}: ${natural}${signed} = ${natural + rollModifier}`,
-					shared: rollShared,
+					text: checkText(rollLabel, natural, rollModifier),
+					shared: false,
 				},
-			}));
-		},
-		[rollTokenId, rollLabel, rollModifier, rollShared],
+			})),
+		[rollTokenId, rollLabel, rollModifier],
 	);
 	const handleRollClose = useCallback(
 		() =>
@@ -265,7 +267,6 @@ export function VTTSheetDrawer({
 				label: "",
 				modifier: 0,
 				diceType: "d20",
-				shared: false,
 			}),
 		[],
 	);
@@ -302,43 +303,11 @@ export function VTTSheetDrawer({
 				attributeLabel={rollState.label}
 				diceType={rollState.diceType}
 				modifier={rollState.modifier}
-				result={rollState.result}
 				onComplete={handleRollComplete}
 				onClose={handleRollClose}
 			/>
 		</>
 	);
-}
-
-/** Token e ficha do painel (a ficha pode ter sido aberta pelo id dela). */
-function useSheetTarget(id: string | null) {
-	const token = useVTTStore((s) =>
-		id ? (s.tokens.find((t) => t.id === id) ?? null) : null,
-	);
-	const characterId = token?.characterId ?? null;
-	const clone = useVTTStore((s) =>
-		id && (s.isGM || s.isCoGM) ? s.tokenSheets?.[id] : undefined,
-	);
-	const independent = Boolean(token?.hasIndependentSheet);
-	const official = useRPGStore((s) =>
-		id
-			? (s.characters.find((c) => c.id === id || c.id === characterId) ?? null)
-			: null,
-	);
-	const hp = token?.hpCurrent;
-	const max = token?.hpMax;
-	const temp = token?.tempHp;
-	const character = useMemo(() => {
-		if (!clone) return independent ? null : official;
-		const sheet = tokenSheetCharacter(clone);
-		return {
-			...sheet,
-			health: hp ?? sheet.health,
-			healthMax: max ?? sheet.healthMax,
-			tempHealth: temp ?? sheet.tempHealth,
-		};
-	}, [clone, independent, official, hp, max, temp]);
-	return { token, character };
 }
 
 interface SheetPanelProps {
@@ -408,7 +377,7 @@ function FloatingSheet({
 	rolling,
 	lastRoll,
 }: SheetPanelProps & { index: number; isTop: boolean }) {
-	const { token, character } = useSheetTarget(id);
+	const { token, character } = useVTTSheetTarget(id);
 	const campaignId = useActiveCampaignId() ?? "sem-campanha";
 	const closeSheet = useVTTStore((s) => s.closeCharacterSheet);
 	const focusSheet = useVTTStore((s) => s.setShowCharacterSheetId);
@@ -429,6 +398,14 @@ function FloatingSheet({
 		? clampMiniPos(mini, window.innerWidth, window.innerHeight)
 		: null;
 	const panelRef = useRef<HTMLElement>(null);
+	const place = stage("sheet");
+	const enterStage = useCallback(
+		(panel: HTMLElement | null) => {
+			panelRef.current = panel;
+			return place.ref(panel);
+		},
+		[place.ref],
+	);
 	// Arraste/redimensionamento mexem só no estilo do painel; o estado React
 	// (e o localStorage) só muda ao soltar. O canvas não re-renderiza.
 	const gesture = useRef<{
@@ -525,7 +502,8 @@ function FloatingSheet({
 
 	return (
 		<section
-			ref={panelRef}
+			{...place}
+			ref={enterStage}
 			aria-label={`Ficha de ${name}`}
 			data-vtt-focus-scope="sheet"
 			data-testid="vtt-floating-sheet"
@@ -753,7 +731,7 @@ function MobileSheet({
 	id: string | null;
 	tableAlert?: ReactNode;
 }) {
-	const { token, character } = useSheetTarget(id);
+	const { token, character } = useVTTSheetTarget(id);
 	const setShow = useVTTStore((s) => s.setShowCharacterSheetId);
 	const name = character?.characterName || token?.name || "Ficha";
 	return (
@@ -765,7 +743,7 @@ function MobileSheet({
 			title={<span className="sr-only">Ficha de {name}</span>}
 			aria-label={`Ficha de ${name}`}
 			data-vtt-focus-scope="sheet"
-			className="max-h-[78dvh] bg-card-elevated backdrop-blur-none"
+			className="vtt-sheet-full flex gap-1 h-[min(88dvh,46rem)] flex-col overscroll-contain bg-card-elevated backdrop-blur-none [&>:first-child]:-mb-4 [&>:last-child]:min-h-0 [&>:last-child]:flex-1"
 			overlayClassName="bg-black/60 backdrop-blur-none"
 		>
 			{tableAlert ? (
@@ -847,6 +825,7 @@ function SheetContent({
 		character,
 		token?.hasIndependentSheet ? token.id : undefined,
 		saveIndependent,
+		token?.id,
 	);
 	const effective = useMemo(
 		() => (character ? computeEffectiveStats(character, campaignItems) : null),
@@ -915,31 +894,21 @@ function SheetContent({
 				showMax,
 				temp: original?.tempHealth ?? token.tempHp ?? 0,
 				name: character?.characterName || token.name,
+				dying: marksDeathFailures(token, character),
+				delta: tokenHpDelta(token, canManage),
 				onChange: (next, options) =>
 					onUpdateToken(token.id, { hpCurrent: next }, options),
 				// Vida temporária só para mestre/co-mestre: o jogador não grava
 				// `characters` (RLS 0003), então o dano dele vai direto no PV.
 				onChangeTempHp: canManage
-					? async (nextTemp, options) => {
-							const sanitized = Math.max(0, nextTemp);
-							if (original) {
-								// Espera a ficha gravar antes do PV: a gravação da ficha mescla
-								// o `data` lido do banco e, em paralelo com a RPC do PV, podia
-								// regravar o PV antigo. Falha aqui vira erro do painel.
-								try {
-									await useRPGStore
-										.getState()
-										.updateCharacter(
-											original.id,
-											{ tempHealth: sanitized },
-											{ quiet: options?.quiet },
-										);
-								} catch {
-									return false;
-								}
-							}
-							return onUpdateToken(token.id, { tempHp: sanitized }, options);
-						}
+					? (next, options) =>
+							saveVTTTokenTempHp(
+								token.id,
+								original?.id,
+								next,
+								onUpdateToken,
+								options,
+							)
 					: undefined,
 				onChangeMax:
 					canManage || (character && !hp.fromSheet)
@@ -1090,6 +1059,7 @@ function CloseSheetButton({
 							className,
 						)}
 						aria-label="Fechar ficha"
+						data-vtt-back=""
 					/>
 				}
 			>

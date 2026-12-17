@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useRPGStore } from "@/lib/store";
+import type { Character } from "@/lib/store/types";
 import { FEED_EMPTY_TEXT, SECRET_ROLL_TEXT } from "@/lib/vtt/feed-line";
 import { useRollStore } from "@/lib/vtt/roll-store";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
@@ -21,6 +22,8 @@ const db = vi.hoisted(() => ({
 	gate: null as Promise<void> | null,
 	rollError: null as { message: string; code: string } | null,
 	rollsCalls: 0,
+	damageCalls: [] as string[],
+	lastFormula: null as string | null,
 	chatCalls: 0,
 	sessionCalls: 0,
 	onRoll: null as
@@ -36,6 +39,7 @@ vi.mock("@/lib/auth", () => ({
 vi.mock("@/lib/supabase", () => ({
 	getSupabase: () => ({
 		from: (table: string) => {
+			let rollId: string | undefined;
 			const payload = async () => {
 				if (db.gate) await db.gate;
 				if (table === "campaigns") {
@@ -54,17 +58,35 @@ vi.mock("@/lib/supabase", () => ({
 			};
 			const builder = {
 				select: () => builder,
-				eq: () => builder,
+				eq: (column: string, value: string) => {
+					if (column === "roll_id") rollId = value;
+					return builder;
+				},
 				in: () => payload(),
-				order: () => payload(),
-				maybeSingle: () => payload(),
+				order: () => (table === "vtt_rolls" ? builder : payload()),
+				range: () => payload(),
+				maybeSingle: async () => {
+					const response = await payload();
+					if (table === "vtt_roll_results" && Array.isArray(response.data)) {
+						return {
+							...response,
+							data: db.results.find((row) => row.roll_id === rollId) ?? null,
+						};
+					}
+					return response;
+				},
 			};
 			return builder;
 		},
-		rpc: async (name: string) => {
+		rpc: async (
+			name: string,
+			args?: { p_formula?: string; p_roll_id?: string },
+		) => {
 			if (db.gate) await db.gate;
-			if (name === "roll_dice") {
+			if (name === "get_campaign_members") return { data: [], error: null };
+			if (name === "roll_dice_once" || name === "roll_dice") {
 				db.rollsCalls += 1;
+				db.lastFormula = args?.p_formula ?? null;
 				if (db.rollError) return { data: null, error: db.rollError };
 				return {
 					data: {
@@ -76,7 +98,11 @@ vi.mock("@/lib/supabase", () => ({
 					error: null,
 				};
 			}
-			if (name === "post_table_message") {
+			if (name === "apply_vtt_targeted_damage") {
+				db.damageCalls.push(args?.p_roll_id ?? "");
+				return { data: { applied: true }, error: null };
+			}
+			if (name === "post_table_message_once") {
 				db.chatCalls += 1;
 				return { data: "chat-1", error: null };
 			}
@@ -114,6 +140,7 @@ vi.mock("@/lib/supabase", () => ({
 }));
 
 import { VTTFeedPanel } from "./vtt-feed-panel";
+import { VTTLiveDice } from "./vtt-live-dice";
 
 const publicRoll = {
 	id: "roll-lia",
@@ -153,6 +180,8 @@ beforeEach(() => {
 	db.gate = null;
 	db.rollError = null;
 	db.rollsCalls = 0;
+	db.damageCalls = [];
+	db.lastFormula = null;
 	db.chatCalls = 0;
 	db.sessionCalls = 0;
 	db.onRoll = null;
@@ -162,6 +191,7 @@ beforeEach(() => {
 	useRollStore.setState({ panelOpen: true });
 	useVTTStore.setState({
 		isGM: true,
+		isCoGM: false,
 		activeSceneId: "scene-1",
 		tokens: [],
 		selectedTokenIds: [],
@@ -184,6 +214,198 @@ afterEach(() => {
 });
 
 describe("feed da mesa", () => {
+	it("envia a seleção de dados mistos como uma única jogada e mantém a fórmula", async () => {
+		render(<VTTFeedPanel />);
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Combinar dados" }),
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Adicionar d6" }));
+		fireEvent.click(screen.getByRole("button", { name: "Adicionar d6" }));
+		fireEvent.click(screen.getByRole("button", { name: "Adicionar d20" }));
+		fireEvent.click(screen.getByRole("button", { name: "Remover um d6" }));
+		expect(db.rollsCalls).toBe(0);
+		fireEvent.click(screen.getByRole("button", { name: "Rolar 2 dados" }));
+		await waitFor(() => expect(db.lastFormula).toBe("1d6+1d20"));
+		expect(db.rollsCalls).toBe(1);
+		const field = screen.getByRole<HTMLInputElement>("textbox", {
+			name: "Fórmula",
+		});
+		expect(field.value).toBe("1d6+1d20");
+	});
+
+	it.each([
+		{ face: 20, outcome: "critical", projectile: false, author: false },
+		{ face: 12, outcome: "targeted", projectile: false, author: false },
+		{ face: 12, outcome: "targeted", projectile: true, author: false },
+		{ face: 12, outcome: "miss", projectile: true, author: true },
+	])(
+		"mostra o resultado conhecido quando o dado assenta ($outcome, projétil $projectile)",
+		async ({ face, outcome, projectile, author }) => {
+			const visible = vi
+				.spyOn(document, "hidden", "get")
+				.mockReturnValue(false);
+			const originalMatchMedia = window.matchMedia;
+			window.matchMedia = (query) => ({
+				...originalMatchMedia(query),
+				matches: query === "(prefers-reduced-motion: reduce)",
+			});
+			try {
+				db.sessionId = "s1";
+				useVTTStore.setState({
+					isGM: false,
+					activeSceneId: "scene-1",
+					attackFeedback: null,
+				});
+				render(
+					<>
+						<VTTFeedPanel />
+						<VTTLiveDice
+							campaignId="camp-1"
+							sceneId="scene-1"
+							isGM={author}
+							viewerId={author ? publicRoll.author_id : "spectator"}
+						/>
+					</>,
+				);
+				await screen.findByRole("button", { name: /^Rolar$/ });
+				if (author)
+					useRollStore.getState().setResult({
+						rollId: publicRoll.id,
+						total: face + 2,
+						details: {
+							formula: "1d20+2",
+							count: 1,
+							faces: 20,
+							modifier: 2,
+							rolls: [],
+						},
+						localAttackOutcome: "miss",
+					});
+				expect(useVTTStore.getState().attackFeedback).toBeNull();
+				db.results = [
+					{
+						roll_id: publicRoll.id,
+						total: face + 2,
+						details: {
+							formula: "1d20+2",
+							count: 1,
+							faces: 20,
+							modifier: 2,
+							rolls: [face],
+							attack_check: {
+								attacker_id: "scout",
+								target_id: "guardian",
+								...(projectile && { projectile }),
+							},
+						},
+					},
+				];
+				await act(async () => {
+					db.onRoll?.({
+						eventType: "INSERT",
+						new: { ...publicRoll, created_at: new Date().toISOString() },
+					});
+				});
+				expect(await screen.findByText(`Resultado: ${face + 2}`)).toBeTruthy();
+				expect(useVTTStore.getState().attackFeedback).toMatchObject({
+					attackerId: "scout",
+					targetId: "guardian",
+					outcome,
+					...(projectile && { projectile }),
+				});
+				fireEvent.click(screen.getByRole("button", { name: "Fechar rolagem" }));
+				expect(screen.queryByText(`Resultado: ${face + 2}`)).toBeNull();
+				expect(screen.getByText(String(face + 2))).toBeTruthy();
+			} finally {
+				visible.mockRestore();
+				window.matchMedia = originalMatchMedia;
+			}
+		},
+	);
+
+	it("mantém a ordem e mostra resultados pendentes ao voltar sem disparar os golpes", async () => {
+		const visibility = vi
+			.spyOn(document, "hidden", "get")
+			.mockReturnValue(false);
+		try {
+			useRollStore.getState().setStatus("ready");
+			useVTTStore.setState({ activeSceneId: "scene-1", attackFeedback: null });
+			render(
+				<VTTLiveDice
+					campaignId="camp-1"
+					sceneId="scene-1"
+					isGM={false}
+					viewerId="spectator"
+				/>,
+			);
+			const record = (id: string, value: number, attack = false) => {
+				const formula = attack ? "1d20" : "1d6";
+				const store = useRollStore.getState();
+				store.upsertEntry({
+					id,
+					campaignId: "camp-1",
+					sceneId: "scene-1",
+					sessionId: "s1",
+					authorId: "scout",
+					kind: "roll",
+					formula,
+					characterId: null,
+					message: null,
+					label: null,
+					isSecret: false,
+					createdAt: new Date().toISOString(),
+				});
+				store.setResult({
+					rollId: id,
+					total: value,
+					details: {
+						formula,
+						count: 1,
+						faces: attack ? 20 : 6,
+						modifier: 0,
+						rolls: [value],
+					},
+					...(attack && {
+						attackCheck: {
+							attackerId: "scout",
+							targetId: "guardian",
+							projectile: "spell" as const,
+						},
+					}),
+				});
+			};
+			act(() => {
+				record("first", 4);
+				record("second", 6);
+			});
+			expect(await screen.findByText("Resultado: 4")).toBeTruthy();
+			expect(screen.getByText("1 rolagem na fila")).toBeTruthy();
+			fireEvent.click(screen.getByRole("button", { name: "Próxima rolagem" }));
+			expect(await screen.findByText("Resultado: 6")).toBeTruthy();
+			visibility.mockReturnValue(true);
+			fireEvent(document, new Event("visibilitychange"));
+			act(() => record("background", 3, true));
+			expect(screen.queryByText("Resultado: 3")).toBeNull();
+			visibility.mockReturnValue(false);
+			fireEvent(document, new Event("visibilitychange"));
+			expect(await screen.findByText("Resultado: 6")).toBeTruthy();
+			fireEvent.click(screen.getByRole("button", { name: "Próxima rolagem" }));
+			expect(await screen.findByText("Resultado: 3")).toBeTruthy();
+			expect(useVTTStore.getState().attackFeedback).toBeNull();
+			fireEvent.click(screen.getByRole("button", { name: "Fechar rolagem" }));
+			expect(screen.queryByText("Resultado: 3")).toBeNull();
+			expect(useRollStore.getState().entries.map(({ id }) => id)).toEqual([
+				"first",
+				"second",
+				"background",
+			]);
+			act(() => record("live-again", 2));
+			expect(await screen.findByText("Resultado: 2")).toBeTruthy();
+		} finally {
+			visibility.mockRestore();
+		}
+	});
+
 	it("o chat rola o histórico e o botão Rolar continua visível", async () => {
 		render(<VTTFeedPanel />);
 		const roll = await screen.findByRole("button", {
@@ -211,7 +433,7 @@ describe("feed da mesa", () => {
 		expect(screen.queryByText(FEED_EMPTY_TEXT)).toBeNull();
 		expect(screen.queryByRole("button", { name: "Rolar" })).toBeNull();
 		expect(
-			screen.queryByRole("button", { name: "Iniciar nova sessão" }),
+			screen.queryByRole("button", { name: "Limpar o chat da mesa" }),
 		).toBeNull();
 		await act(async () => {
 			release?.();
@@ -256,7 +478,7 @@ describe("feed da mesa", () => {
 		expect(screen.queryByText("1d20+3")).toBeNull();
 		expect(screen.queryByText("Secreta")).toBeNull();
 		expect(
-			screen.queryByRole("button", { name: "Iniciar nova sessão" }),
+			screen.queryByRole("button", { name: "Limpar o chat da mesa" }),
 		).toBeNull();
 		expect(document.querySelector("select")).toBeNull();
 	});
@@ -315,34 +537,32 @@ describe("feed da mesa", () => {
 				.disabled,
 		).toBe(true);
 		fireEvent.click(
-			screen.getByRole("button", { name: "Iniciar nova sessão" }),
+			screen.getByRole("button", { name: "Limpar o chat da mesa" }),
 		);
 		expect(
-			await screen.findByRole("heading", { name: "Iniciar a sessão 2?" }),
+			await screen.findByRole("heading", { name: "Limpar o chat da mesa?" }),
 		).toBeTruthy();
 		expect(
 			screen.getByText(
-				"O feed de rolagens e mensagens vai ficar em branco para todos na mesa. Essa ação não pode ser desfeita.",
+				"As rolagens e mensagens somem da mesa para todos. Essa ação não pode ser desfeita.",
 			),
 		).toBeTruthy();
 		fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
 		await waitFor(() =>
 			expect(
-				screen.queryByRole("heading", { name: "Iniciar a sessão 2?" }),
+				screen.queryByRole("heading", { name: "Limpar o chat da mesa?" }),
 			).toBeNull(),
 		);
 		expect(db.sessionCalls).toBe(0);
 		expect(screen.getByText("1d20+2")).toBeTruthy();
 		fireEvent.click(
-			screen.getByRole("button", { name: "Iniciar nova sessão" }),
+			screen.getByRole("button", { name: "Limpar o chat da mesa" }),
 		);
 		fireEvent.click(
-			await screen.findByRole("button", { name: "Iniciar sessão 2" }),
+			await screen.findByRole("button", { name: "Limpar o chat" }),
 		);
 		await waitFor(() => expect(db.sessionCalls).toBe(1));
-		expect(
-			await screen.findByText("Sessão 2 iniciada — o feed começa em branco"),
-		).toBeTruthy();
+		expect(await screen.findByText("Chat novo: começa em branco")).toBeTruthy();
 		expect(screen.queryByText("1d20+2")).toBeNull();
 	});
 
@@ -368,12 +588,34 @@ describe("feed da mesa", () => {
 			await screen.findByRole("dialog", { name: "Rolagens e chat" }),
 		).toBeTruthy();
 		expect(document.querySelector("[data-slot='dialog-overlay']")).toBeNull();
+		const toggle = await screen.findByRole("button", { name: "Dados" });
+		expect(toggle.getAttribute("aria-expanded")).toBe("false");
+		const input = screen.getByLabelText("Mensagem");
+		fireEvent.change(input, { target: { value: "Minha ação" } });
+		fireEvent.click(toggle);
+		expect(toggle.getAttribute("aria-expanded")).toBe("true");
+		fireEvent.click(screen.getByRole("button", { name: "Combinar dados" }));
+		fireEvent.click(screen.getByRole("button", { name: "Adicionar d8" }));
+		fireEvent.click(toggle);
+		expect((input as HTMLInputElement).value).toBe("Minha ação");
+		fireEvent.click(toggle);
+		expect((screen.getByLabelText("Fórmula") as HTMLInputElement).value).toBe(
+			"1d8",
+		);
+		expect(db.rollsCalls).toBe(0);
 		const map = screen.getByRole("application", { name: "mapa" });
 		fireEvent.pointerDown(map);
 		expect(onMap).toHaveBeenCalled();
 		expect(
 			screen.getByRole("dialog", { name: "Rolagens e chat" }),
 		).toBeTruthy();
+		fireEvent.click(
+			screen.getByRole("button", { name: "Fechar rolagens e chat" }),
+		);
+		expect(
+			screen.queryByRole("dialog", { name: "Rolagens e chat" }),
+		).toBeNull();
+		expect(db.rollsCalls).toBe(0);
 	});
 
 	it("a linha secreta chega 5 vezes e continua sem valor depois de reconectar", async () => {
@@ -381,7 +623,7 @@ describe("feed da mesa", () => {
 		db.sessions = [{ id: "s1", started_at: "2026-10-29T18:00:00.000Z" }];
 		useVTTStore.setState({ isGM: false });
 		render(<VTTFeedPanel />);
-		expect(await screen.findByText(/Sessão 1 iniciada/)).toBeTruthy();
+		expect(await screen.findByText(/Chat novo/)).toBeTruthy();
 		for (let index = 0; index < 5; index++) {
 			const row = {
 				id: `secret-${index}`,
@@ -477,5 +719,339 @@ describe("chat refinado", () => {
 		expect(screen.getByText("Crítico")).toBeTruthy();
 		const dice = screen.getByRole("list", { name: "Dados" });
 		expect(dice.textContent).toBe("20+5");
+	});
+});
+
+describe("Dano com alvo no histórico", () => {
+	function showTargetedDamage(
+		target: { characterId?: string; hasIndependentSheet?: boolean } = {},
+	) {
+		db.sessionId = "s1";
+		db.rolls = [
+			{ ...publicRoll, label: "Espada → Guardião · Dano", formula: "1d6+2" },
+		];
+		db.results = [
+			{
+				roll_id: publicRoll.id,
+				total: 7,
+				details: {
+					formula: "1d6+2",
+					count: 1,
+					faces: 6,
+					modifier: 2,
+					rolls: [5],
+					attack_damage: { target_id: "guard" },
+				},
+			},
+		];
+		useVTTStore.setState({
+			tokens: [
+				{
+					id: "guard",
+					name: "Guardião",
+					sceneId: "scene-1",
+					layer: "token",
+					isHidden: false,
+					hpCurrent: 5,
+					hpMax: 10,
+					tempHp: 3,
+					...target,
+				},
+			] as never,
+		});
+		render(<VTTFeedPanel />);
+	}
+
+	it("permite ao co-mestre confirmar o dano rolado por um jogador", async () => {
+		useVTTStore.setState({ isGM: false, isCoGM: true });
+		showTargetedDamage();
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Revisar dano" }),
+		);
+		expect(screen.getByText("Aplicar", { exact: false }).textContent).toContain(
+			"7 de dano a Guardião",
+		);
+		expect(screen.getByText("5 → 1")).toBeTruthy();
+		expect(screen.getByText("3 → 0")).toBeTruthy();
+		expect(db.damageCalls).toEqual([]);
+		fireEvent.click(screen.getByRole("button", { name: "Confirmar dano" }));
+		expect(await screen.findByText("Dano aplicado")).toBeTruthy();
+		expect(db.damageCalls).toEqual([publicRoll.id]);
+		expect(screen.queryByRole("button", { name: "Confirmar dano" })).toBeNull();
+	});
+
+	it.each([
+		{ independent: false, current: "18 → 15", temporary: "4 → 0" },
+		{ independent: true, current: "5 → 1", temporary: "3 → 0" },
+	])(
+		"usa a fonte de PV que receberá o dano (cópia independente: $independent)",
+		async ({ independent, current, temporary }) => {
+			const characters = useRPGStore.getState().characters;
+			useRPGStore.setState({
+				characters: [
+					{
+						id: "official",
+						system: "dnd2024",
+						health: 18,
+						healthMax: 20,
+						tempHealth: 4,
+					} as Character,
+				],
+			});
+			try {
+				showTargetedDamage({
+					characterId: "official",
+					hasIndependentSheet: independent,
+				});
+				fireEvent.click(
+					await screen.findByRole("button", { name: "Revisar dano" }),
+				);
+				expect(screen.getByText(current)).toBeTruthy();
+				expect(screen.getByText(temporary)).toBeTruthy();
+				expect(db.damageCalls).toEqual([]);
+
+				if (independent) {
+					act(() => useVTTStore.getState().updateToken("guard", { tempHp: 8 }));
+					expect(screen.getByText("5 → 5")).toBeTruthy();
+					expect(screen.getByText("8 → 1")).toBeTruthy();
+				}
+			} finally {
+				cleanup();
+				useRPGStore.setState({ characters });
+			}
+		},
+	);
+
+	it("não oferece a confirmação ao jogador", async () => {
+		useVTTStore.setState({ isGM: false, isCoGM: false });
+		showTargetedDamage();
+		expect(await screen.findByText("Espada → Guardião · Dano")).toBeTruthy();
+		expect(screen.queryByRole("button", { name: "Revisar dano" })).toBeNull();
+		expect(db.damageCalls).toEqual([]);
+	});
+});
+
+describe("Revisão de dano durante a partida", () => {
+	function start(isGM = true, isCoGM = false) {
+		vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+		useRollStore.setState({
+			panelOpen: false,
+			sessionId: "s1",
+			status: "ready",
+		});
+		useVTTStore.setState({
+			isGM,
+			isCoGM,
+			tokens: [
+				{
+					id: "guard",
+					name: "Guardião",
+					sceneId: "scene-1",
+					layer: "token",
+					isHidden: false,
+					hpCurrent: 20,
+					hpMax: 20,
+				},
+				{
+					id: "hidden",
+					name: "Segredo da cripta",
+					sceneId: "scene-1",
+					layer: "gm",
+					isHidden: true,
+					hpCurrent: 30,
+					hpMax: 30,
+				},
+			] as never,
+		});
+		render(
+			<VTTLiveDice
+				campaignId="camp-1"
+				sceneId="scene-1"
+				isGM={isGM}
+				viewerId="user-m"
+			/>,
+		);
+	}
+
+	function damage(id: string, amount: number, secret = false) {
+		const store = useRollStore.getState();
+		store.upsertEntry({
+			id,
+			campaignId: "camp-1",
+			sceneId: "scene-1",
+			sessionId: "s1",
+			authorId: "user-j",
+			kind: "roll",
+			formula: secret ? null : "1d8",
+			characterId: null,
+			message: null,
+			label: secret ? null : "Magia → Guardião · Dano",
+			isSecret: secret,
+			createdAt: new Date().toISOString(),
+		});
+		store.setResult({
+			rollId: id,
+			total: amount,
+			details: {
+				formula: "1d8",
+				count: 1,
+				faces: 8,
+				modifier: 0,
+				rolls: [amount],
+			},
+			attackDamage: { targetId: secret ? "hidden" : "guard", applied: false },
+		});
+	}
+
+	afterEach(() => vi.restoreAllMocks());
+
+	it("mantém a prévia da jogada escolhida quando outros danos chegam e confirma só a primeira", async () => {
+		start();
+		act(() => damage("primeira", 5));
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Revisar dano da rolagem" }),
+		);
+		expect(await screen.findByText("20 → 15")).toBeTruthy();
+		act(() => {
+			damage("segunda", 7);
+			damage("secreta", 4, true);
+		});
+		expect(screen.getByText("20 → 15")).toBeTruthy();
+		expect(screen.queryByText(/Segredo da cripta/)).toBeNull();
+		expect(db.damageCalls).toEqual([]);
+		fireEvent.click(screen.getByRole("button", { name: "Confirmar dano" }));
+		// Aplicado, a revisão se fecha sozinha e a próxima rolagem aparece.
+		await waitFor(() => expect(db.damageCalls).toEqual(["primeira"]));
+		expect(await screen.findByText("Resultado: 7")).toBeTruthy();
+	});
+
+	it("mostra o contexto público ao jogador sem revisão, dados secretos ou PV", async () => {
+		start(false);
+		act(() => {
+			damage("secreta", 4, true);
+			damage("aberta", 3);
+		});
+		expect(await screen.findByText("Resultado: 3")).toBeTruthy();
+		expect(screen.getByText(/Magia → Guardião/)).toBeTruthy();
+		expect(
+			screen.queryByRole("button", { name: "Revisar dano da rolagem" }),
+		).toBeNull();
+		expect(screen.queryByLabelText("Prévia de PV")).toBeNull();
+		expect(screen.queryByText(/Segredo da cripta/)).toBeNull();
+	});
+
+	it("tira a confirmação do co-mestre se o alvo sair de sua visão", async () => {
+		start(false, true);
+		act(() => damage("pública", 5));
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Revisar dano da rolagem" }),
+		);
+		expect(await screen.findByText("20 → 15")).toBeTruthy();
+		act(() =>
+			useVTTStore.setState(({ tokens }) => ({
+				tokens: tokens.map((t) => ({ ...t, isHidden: true })),
+			})),
+		);
+		expect(screen.queryByRole("button", { name: "Confirmar dano" })).toBeNull();
+		expect(screen.queryByText("20 → 15")).toBeNull();
+		expect(db.damageCalls).toEqual([]);
+	});
+
+	it("retira a prévia quando muda o papel e não envia um segundo pedido depois de outra confirmação", async () => {
+		start(false, true);
+		act(() => damage("pública", 5));
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Revisar dano da rolagem" }),
+		);
+		expect(await screen.findByText("20 → 15")).toBeTruthy();
+		act(() => useVTTStore.setState({ isCoGM: false }));
+		expect(screen.queryByText("20 → 15")).toBeNull();
+		expect(screen.queryByRole("button", { name: "Confirmar dano" })).toBeNull();
+		act(() => {
+			const store = useRollStore.getState();
+			store.setResult({
+				...store.results.pública,
+				attackDamage: { targetId: "guard", applied: true },
+			});
+		});
+		expect(screen.getByText("Dano aplicado")).toBeTruthy();
+		expect(db.damageCalls).toEqual([]);
+	});
+
+	it("omite ações do mestre e totais secretos na visão de jogador", async () => {
+		start(false);
+		act(() => useVTTStore.setState({ isGM: true }));
+		act(() => {
+			damage("privada", 8, true);
+			damage("pública", 2);
+		});
+		expect(await screen.findByText("Resultado: 2")).toBeTruthy();
+		expect(screen.queryByText(/Resultado secreto/)).toBeNull();
+		expect(
+			screen.queryByRole("button", { name: "Revisar dano da rolagem" }),
+		).toBeNull();
+	});
+
+	it("recupera só os danos pendentes da cena sem perder a mensagem em edição", async () => {
+		db.sessionId = "s1";
+		useVTTStore.setState({
+			isGM: false,
+			isCoGM: true,
+			tokens: [
+				{
+					id: "guard",
+					name: "Guardião",
+					sceneId: "scene-1",
+					layer: "token",
+					isHidden: false,
+					hpCurrent: 20,
+					hpMax: 20,
+				},
+			] as never,
+		});
+		render(<VTTFeedPanel />);
+		const input = await screen.findByLabelText("Mensagem");
+		fireEvent.change(input, { target: { value: "Temos companhia" } });
+		act(() => {
+			damage("aplicada", 1);
+			damage("pendente", 7);
+			damage("secreta", 4, true);
+			damage("outra-cena", 5);
+			damage("outra-sessao", 6);
+			const state = useRollStore.getState();
+			state.setResult({
+				...state.results.aplicada,
+				attackDamage: { targetId: "guard", applied: true },
+			});
+			state.setEntries(
+				state.entries.map((entry) =>
+					entry.id === "outra-cena"
+						? { ...entry, sceneId: "scene-2" }
+						: entry.id === "outra-sessao"
+							? { ...entry, sessionId: "s2" }
+							: entry,
+				),
+			);
+		});
+		fireEvent.click(
+			await screen.findByRole("button", { name: "1 dano pendente" }),
+		);
+		expect(screen.queryByText("Dano aplicado")).toBeNull();
+		expect(screen.queryByText(SECRET_ROLL_TEXT)).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "Revisar dano" }));
+		expect(screen.getByText("20 → 13")).toBeTruthy();
+		fireEvent.click(screen.getByRole("button", { name: "Confirmar dano" }));
+		await waitFor(() =>
+			expect(
+				screen.queryByRole("button", { name: "1 dano pendente" }),
+			).toBeNull(),
+		);
+		expect(db.damageCalls).toEqual(["pendente"]);
+		fireEvent.click(
+			screen.getByRole("button", { name: "Voltar ao histórico" }),
+		);
+		expect((screen.getByLabelText("Mensagem") as HTMLInputElement).value).toBe(
+			"Temos companhia",
+		);
 	});
 });

@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { BookOpen, Mail, ShieldCheck, User, WandSparkles } from "lucide-react";
 import { TablePhotoCard } from "@/components/account/table-photo-card";
 import { PageHeader } from "@/components/page-header";
+import { personName } from "@/lib/account/person-name";
 import {
 	persistTablePhoto,
 	tablePresenceName,
@@ -24,11 +25,7 @@ export function AccountPage() {
 	const npcs = useRPGStore((state) => state.npcs.length);
 	const sessions = useRPGStore((state) => state.sessions.length);
 	const lores = useRPGStore((state) => state.lores.length);
-	const metadataName = user?.user_metadata?.name;
-	const userName =
-		typeof metadataName === "string" && metadataName.trim()
-			? metadataName
-			: "Aventureiro";
+	const userName = personName(user) ?? "Aventureiro";
 	const userEmail = user?.email || "Sem e-mail cadastrado";
 	const presenceName = tablePresenceName(user);
 	const cursorColor = user?.id

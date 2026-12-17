@@ -2,6 +2,7 @@ import {
 	calculateAbilityModifier,
 	formatModifier as coreFormatModifier,
 } from "@/core/rules";
+import { personName } from "@/lib/account/person-name";
 import { getSupabase } from "../supabase";
 import type { ActivityEntry } from "./types";
 import { RPG_SYSTEMS } from "./types";
@@ -25,19 +26,14 @@ export function pushLog(
 		timestamp?: number;
 	},
 ): ActivityEntry[] {
-	const actorEmail = entry.actorEmail;
 	const actorName = entry.actorName;
 
-	if (!actorEmail && !actorName) {
+	if (!actorName) {
 		const supabase = getSupabase();
 		if (supabase) {
 			void supabase.auth.getSession().then(({ data }) => {
 				const u = data.session?.user;
-				if (u) {
-					entry.actorEmail = u.email || undefined;
-					entry.actorName =
-						u.user_metadata?.full_name || u.user_metadata?.name || undefined;
-				}
+				if (u) entry.actorName = personName(u) ?? undefined;
 			});
 		}
 	}
@@ -46,7 +42,6 @@ export function pushLog(
 		...entry,
 		id: entry.id || crypto.randomUUID(),
 		timestamp: entry.timestamp || Date.now(),
-		actorEmail: actorEmail || entry.actorEmail,
 		actorName: actorName || entry.actorName,
 	} as ActivityEntry;
 	return [next, ...log].slice(0, MAX_ACTIVITY);

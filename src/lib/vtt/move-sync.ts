@@ -4,7 +4,7 @@ import type { Point } from "./grid-math";
 import {
 	didMove,
 	mapMoveRow,
-	moveDistance,
+	measureTokenMove,
 	type TokenMove,
 } from "./move-history";
 import { useMoveStore } from "./move-store";
@@ -54,10 +54,15 @@ function viewerIsStaff(): boolean {
 	return isGM || isCoGM;
 }
 
-export async function loadMoves(sceneId: string): Promise<void> {
+type MoveReadScope = "staff" | "combat";
+
+export async function loadMoves(
+	sceneId: string,
+	scope: MoveReadScope = "staff",
+): Promise<void> {
 	const requestId = ++loadRequest;
 	const store = useMoveStore.getState();
-	if (!viewerIsStaff()) {
+	if (scope === "staff" && !viewerIsStaff()) {
 		store.setMoves([]);
 		store.setStatus("idle");
 		return;
@@ -123,31 +128,32 @@ export async function loadMoves(sceneId: string): Promise<void> {
 }
 
 /** Carrega o histórico da cena e acompanha os novos movimentos em tempo real. */
-export function subscribeMoves(sceneId: string): () => void {
-	void loadMoves(sceneId);
+export function subscribeMoves(
+	sceneId: string,
+	scope: MoveReadScope = "staff",
+): () => void {
+	void loadMoves(sceneId, scope);
 	const client = getSupabase();
-	if (!client || !viewerIsStaff()) return () => {};
+	if (!client || (scope === "staff" && !viewerIsStaff())) return () => {};
 	let stopped = false;
-	let sawDrop = false;
-	const channel = client
-		.channel(`vtt-token-moves:${sceneId}`)
-		.on(
-			"postgres_changes",
-			{
-				event: "INSERT",
-				schema: "public",
-				table: "vtt_token_moves",
-				filter: `scene_id=eq.${sceneId}`,
-			},
-			(payload) => {
-				if (stopped) return;
-				const move = mapMoveRow(payload.new);
-				if (move) useMoveStore.getState().pushMove(move);
-			},
-		)
+	const channel = client.channel(`vtt-token-moves:${sceneId}`).on(
+		"postgres_changes",
+		{
+			event: "INSERT",
+			schema: "public",
+			table: "vtt_token_moves",
+			filter: `scene_id=eq.${sceneId}`,
+		},
+		(payload) => {
+			if (stopped) return;
+			const move = mapMoveRow(payload.new);
+			if (move) useMoveStore.getState().pushMove(move);
+		},
+	);
+	if (scope === "staff") {
 		// O Realtime não entrega DELETE com filtro por coluna (a linha apagada só
 		// traz o id): sem filtro, e só mexe no que já está na tela.
-		.on(
+		channel.on(
 			"postgres_changes",
 			{ event: "DELETE", schema: "public", table: "vtt_token_moves" },
 			(payload) => {
@@ -158,21 +164,19 @@ export function subscribeMoves(sceneId: string): () => void {
 				if (store.moves.some((move) => move.id === id))
 					store.setMoves(store.moves.filter((move) => move.id !== id));
 			},
-		)
-		.subscribe((status) => {
-			if (stopped) return;
-			if (status === "SUBSCRIBED") {
-				if (!sawDrop) return;
-				sawDrop = false;
-				void loadMoves(sceneId);
-				return;
-			}
+		);
+	}
+	channel
+		.on("system", {}, (message: { extension?: string; status?: string }) => {
 			if (
-				status === "CHANNEL_ERROR" ||
-				status === "TIMED_OUT" ||
-				status === "CLOSED"
+				!stopped &&
+				message.extension === "postgres_changes" &&
+				message.status === "ok"
 			)
-				sawDrop = true;
+				void loadMoves(sceneId, scope);
+		})
+		.subscribe((status) => {
+			if (!stopped && status === "SUBSCRIBED") void loadMoves(sceneId, scope);
 		});
 	return () => {
 		stopped = true;
@@ -186,6 +190,7 @@ export interface RecordMoveInput {
 	tokenName: string;
 	from: Point;
 	to: Point;
+	path?: readonly Point[];
 	authorId: string;
 	authorName: string | null;
 	kind?: "move" | "undo";
@@ -206,10 +211,23 @@ export function recordMove(
 	const vtt = useVTTStore.getState();
 	const scene = vtt.scenes.find((item) => item.id === input.sceneId);
 	if (!scene) return null;
-	const distance = moveDistance(input.from, input.to, scene, vtt.diagonalRule);
+	const distance = measureTokenMove(
+		input.from,
+		input.to,
+		scene,
+		vtt.diagonalRule,
+		input.path,
+	);
 	// Encaixar o token no centro da mesma casa não é andar: sem linha de 0 m.
 	if (!(distance > 0)) return null;
 	const combat = useCombatStore.getState();
+	const inCombat =
+		combat.sceneId === input.sceneId && combat.status === "ready";
+	const takingTurn =
+		inCombat &&
+		combat.combatants.some(
+			(entry) => entry.id === combat.turnId && entry.tokenId === input.tokenId,
+		);
 	const move: TokenMove = {
 		id: crypto.randomUUID(),
 		sceneId: input.sceneId,
@@ -219,15 +237,15 @@ export function recordMove(
 		to: input.to,
 		distance,
 		unit: scene.gridScaleUnit,
-		round:
-			combat.status === "ready" && combat.round !== null ? combat.round : null,
+		round: inCombat ? combat.round : null,
+		...(takingTurn && combat.combatId ? { combatId: combat.combatId } : {}),
 		kind: input.kind ?? "move",
 		authorId: input.authorId,
 		authorName: input.authorName,
 		createdAt: new Date().toISOString(),
 	};
 	const store = useMoveStore.getState();
-	if (viewerIsStaff()) store.pushMove(move);
+	if (viewerIsStaff() || move.combatId) store.pushMove(move);
 	store.markUnsaved(move.id);
 	void (async () => {
 		// Gravação do token recusada: o token voltou, então não houve movimento.
@@ -277,6 +295,7 @@ function historyRow(move: TokenMove) {
 		distance: move.distance,
 		unit: move.unit,
 		round: move.round,
+		...(move.combatId ? { combat_id: move.combatId } : {}),
 		kind: move.kind,
 		author_id: move.authorId,
 		author_name: move.authorName?.slice(0, 120) ?? null,

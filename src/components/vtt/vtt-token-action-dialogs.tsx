@@ -8,6 +8,7 @@ import {
 	DialogTitle,
 } from "@/components/ui/dialog";
 import type { TokenPasteMode } from "@/lib/vtt/token-actions";
+import type { TokenRemovalKind } from "./vtt-remove-token-dialog";
 
 export function VTTTokenPasteDialog({
 	count,
@@ -76,12 +77,18 @@ export function VTTTokenDeleteDialog({
 	onClose,
 	onConfirm,
 }: {
-	tokens: readonly { id: string; name: string }[];
+	tokens: readonly { id: string; name: string; kind: TokenRemovalKind }[];
 	busy: boolean;
 	onClose: () => void;
 	onConfirm: () => void;
 }) {
 	const single = tokens.length === 1;
+	const details: Record<TokenRemovalKind, string> = {
+		character: "Ficha oficial preservada",
+		npc: "NPC preservado",
+		independent: "Ficha independente será apagada",
+		token: "Somente o token",
+	};
 	const cancelRef = useRef<HTMLButtonElement>(null);
 	return (
 		<Dialog
@@ -96,16 +103,31 @@ export function VTTTokenDeleteDialog({
 						{single ? "Excluir token?" : `Excluir ${tokens.length} tokens?`}
 					</DialogTitle>
 					<DialogDescription>
-						Os tokens selecionados e suas fichas independentes serão removidos
-						desta cena.
+						{single
+							? "O token será removido desta cena."
+							: "Os tokens serão removidos desta cena."}{" "}
+						Não dá para desfazer.
 					</DialogDescription>
 				</DialogHeader>
 				<ul
 					aria-label="Tokens selecionados"
-					className="max-h-44 list-disc space-y-1 overflow-y-auto pl-5 text-sm text-foreground"
+					className="max-h-[min(40dvh,18rem)] divide-y divide-border/70 overflow-y-auto text-sm text-foreground"
 				>
 					{tokens.map((token) => (
-						<li key={token.id}>{token.name}</li>
+						<li key={token.id} className="py-2">
+							<span className="block font-medium [overflow-wrap:anywhere]">
+								{token.name}
+							</span>
+							<span
+								className={
+									token.kind === "independent"
+										? "text-xs font-semibold text-foreground"
+										: "text-xs text-muted-foreground"
+								}
+							>
+								{details[token.kind]}
+							</span>
+						</li>
 					))}
 				</ul>
 				<div className="flex justify-end gap-2">

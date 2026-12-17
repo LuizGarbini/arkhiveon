@@ -19,6 +19,7 @@ export interface PingInput {
 	timestamp: number;
 	kind?: PingKind;
 	tokenId?: string;
+	passageId?: string;
 }
 
 export interface PingAdmission {
@@ -82,6 +83,7 @@ export function incomingPing(
 				timestamp?: unknown;
 				kind?: unknown;
 				tokenId?: unknown;
+				passageId?: unknown;
 		  }
 		| null
 		| undefined,
@@ -118,6 +120,13 @@ export function incomingPing(
 		payload.tokenId.length <= 80
 	)
 		ping.tokenId = payload.tokenId;
+	if (
+		ping.kind === "passage" &&
+		typeof payload.passageId === "string" &&
+		payload.passageId.length > 0 &&
+		payload.passageId.length <= 80
+	)
+		ping.passageId = payload.passageId;
 	return ping;
 }
 
@@ -230,6 +239,8 @@ export function admitPing(
 	};
 	if (input.kind !== undefined) ping.kind = input.kind;
 	if (input.tokenId !== undefined) ping.tokenId = input.tokenId;
+	if (input.kind === "passage" && input.passageId)
+		ping.passageId = input.passageId;
 	const kept =
 		base.pings.length >= PING_MAX_ACTIVE
 			? base.pings.slice(base.pings.length - (PING_MAX_ACTIVE - 1))

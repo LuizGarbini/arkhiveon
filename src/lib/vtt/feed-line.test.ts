@@ -248,3 +248,17 @@ describe("/r na caixa de mensagem", () => {
 		});
 	});
 });
+
+it("distingue o d20 descartado e destaca crítico ou falha apenas pelo d20 mantido", () => {
+	const result = { formula: "2d20kh1+6", faces: 20, rolls: [1, 20] };
+	expect(rolledDice(result)).toEqual([
+		{ value: 1, faces: 20, tone: "min", discarded: true },
+		{ value: 20, faces: 20, tone: "max" },
+	]);
+	expect(rollHighlight(result)).toBe("critical");
+	expect(rollHighlight({ ...result, formula: "2d20kl1+6" })).toBe("fumble");
+	expect(rollHighlight({ ...result, rolls: [1, 14] })).toBeNull();
+	expect(
+		rollHighlight({ ...result, formula: "2d20kl1+6", rolls: [12, 20] }),
+	).toBeNull();
+});

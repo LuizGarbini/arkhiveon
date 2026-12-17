@@ -102,7 +102,7 @@ function SheetMoreMenu({
 				)}
 				<DropdownMenuItem onClick={onOpenTransferDialog}>
 					<ArrowRightLeft />
-					Transferir
+					Copiar para outra campanha
 				</DropdownMenuItem>
 				<DropdownMenuItem onClick={onOpenExportDialog}>
 					<Download />

@@ -115,6 +115,7 @@ export function ModuleEditorDialog({
 	layout,
 	open,
 	onOpenChange,
+	focusField,
 	onSave,
 }: {
 	character: Character;
@@ -122,6 +123,8 @@ export function ModuleEditorDialog({
 	layout: SheetLayoutConfig;
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
+	/** Campo que recebe o foco ao abrir; sem ele, o primeiro da janela. */
+	focusField?: keyof CharacterFormValues;
 	onSave: (
 		patch: Partial<SheetModuleConfig>,
 		changes: Partial<CharacterFormValues>,
@@ -153,6 +156,7 @@ export function ModuleEditorDialog({
 					initialModule={module}
 					layout={layout}
 					dismissRef={dismissRef}
+					focusField={focusField}
 					onCancel={() => {
 						dismissRef.current.discard();
 						onOpenChange(false);
@@ -170,6 +174,7 @@ function ModuleEditorDialogForm({
 	initialModule,
 	layout,
 	dismissRef,
+	focusField,
 	onCancel,
 	onClose,
 	onSave,
@@ -178,6 +183,7 @@ function ModuleEditorDialogForm({
 	initialModule: SheetModuleConfig;
 	layout: SheetLayoutConfig;
 	dismissRef: RefObject<ModuleDismiss>;
+	focusField?: keyof CharacterFormValues;
 	onCancel: () => void;
 	onClose: () => void;
 	onSave: (
@@ -185,6 +191,7 @@ function ModuleEditorDialogForm({
 		changes: Partial<CharacterFormValues>,
 	) => void | Promise<void>;
 }) {
+	const formRef = useRef<HTMLFormElement>(null);
 	const [openedCharacter] = useState(character);
 	const [openedLayout] = useState(layout);
 	const savedForm = sanitizeCharacterFormValues(
@@ -483,8 +490,19 @@ function ModuleEditorDialogForm({
 	const isCustom = isCustomSheetModule(activeModule);
 
 	return (
-		<DialogContent className="max-w-3xl! h-[680px] max-h-[90vh] flex flex-col p-0 overflow-hidden">
+		<DialogContent
+			className="max-w-3xl! h-[680px] max-h-[90vh] flex flex-col p-0 overflow-hidden"
+			initialFocus={
+				focusField
+					? () =>
+							formRef.current?.querySelector<HTMLElement>(
+								`[name="${focusField}"]`,
+							)
+					: undefined
+			}
+		>
 			<form
+				ref={formRef}
 				onSubmit={handleSubmit(submit)}
 				className="flex h-full min-h-0 flex-col"
 				aria-describedby={saveError ? saveErrorId : undefined}

@@ -16,6 +16,8 @@ import type { VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { VTTTokenMenu } from "./vtt-token-menu";
 
+vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: { id: "viewer" } }) }));
+
 const AVATAR = "https://cdn.test/elbereth.png";
 
 const baseToken: VTTToken = {
@@ -121,6 +123,60 @@ it("grava novos padrões da mesa sem redimensionar o token aberto", async () => 
 	expect(onUpdateToken).not.toHaveBeenCalled();
 });
 
+it("grava a miniatura para o controlador e permite voltar ao retrato no mesmo menu", async () => {
+	const { onUpdateToken } = setup(
+		{ figure: "guard", controlledBy: ["viewer"] },
+		false,
+	);
+	const trigger = screen.getByRole("combobox", {
+		name: "Aparência na vista 3D",
+	});
+	expect(trigger.textContent).toContain("Guardião");
+	fireEvent.click(trigger);
+	const portrait = await screen.findByRole("option", {
+		name: "Retrato automático",
+	});
+	await act(async () => fireEvent.mouseMove(portrait));
+	await act(async () => fireEvent.click(portrait));
+	expect(onUpdateToken).toHaveBeenCalledExactlyOnceWith("tok-1", {
+		figure: null,
+	});
+	expect(screen.getByRole("button", { name: portraitName })).toBeTruthy();
+});
+
+it("mostra os sete modelos por grupo e salva só a aparência da criatura escolhida", async () => {
+	const { onUpdateToken } = setup({ figure: "scout" });
+	fireEvent.click(
+		screen.getByRole("combobox", { name: "Aparência na vista 3D" }),
+	);
+	const drake = await screen.findByRole("option", { name: "Draco de brasas" });
+	expect(
+		screen
+			.getByRole("group", { name: "Aventureiros" })
+			.querySelectorAll('[role="option"]'),
+	).toHaveLength(4);
+	expect(
+		screen
+			.getByRole("group", { name: "Criaturas" })
+			.querySelectorAll('[role="option"]'),
+	).toHaveLength(3);
+	expect(screen.getAllByRole("option")).toHaveLength(8);
+	expect(
+		drake.querySelector("[aria-hidden=true]")?.getAttribute("style"),
+	).toContain("background-image");
+	await act(async () => fireEvent.mouseMove(drake));
+	await act(async () => fireEvent.click(drake));
+	expect(onUpdateToken).toHaveBeenCalledExactlyOnceWith("tok-1", {
+		figure: "drake",
+	});
+});
+
+it("não oferece a seleção da miniatura a quem não controla o token", () => {
+	setup({}, false);
+	expect(
+		screen.queryByRole("combobox", { name: "Aparência na vista 3D" }),
+	).toBeNull();
+});
 describe("VTTTokenMenu — imagem em tela cheia", () => {
 	it("o retrato abre o visualizador sem fechar o menu nem salvar o token", async () => {
 		const { onUpdateToken } = setup();
@@ -253,6 +309,7 @@ describe("VTTTokenMenu — PV da ficha", () => {
 			hpMax: 2,
 		});
 		expect(screen.getByText("33 / 38")).toBeTruthy();
+		expect(screen.getByText("PV da ficha oficial")).toBeTruthy();
 		expect(screen.queryByText("1 / 2")).toBeNull();
 		const damage = screen.getByRole("button", { name: "-5" });
 		expect(damage.getAttribute("data-slot")).toBe("button");
@@ -262,6 +319,33 @@ describe("VTTTokenMenu — PV da ficha", () => {
 		expect(onUpdateToken).toHaveBeenCalledWith("tok-1", { hpCurrent: 28 });
 	});
 
+	it("usa somente os PV do clone e avisa antes de apagar a ficha independente", async () => {
+		sheet("dnd5e");
+		const { onUpdateToken, onDeleteToken } = setup({
+			characterId: "char-1",
+			hasIndependentSheet: true,
+			hpCurrent: 8,
+			hpMax: 12,
+		});
+		expect(screen.getByText("8 / 12")).toBeTruthy();
+		expect(screen.getByText("PV da cópia independente")).toBeTruthy();
+		expect(screen.queryByTestId("token-character-resources")).toBeNull();
+		fireEvent.click(screen.getByRole("button", { name: "-5" }));
+		expect(onUpdateToken).toHaveBeenCalledWith("tok-1", { hpCurrent: 3 });
+		await waitFor(() =>
+			expect(
+				screen
+					.getByRole("button", { name: "Remover Elbereth da mesa" })
+					.hasAttribute("disabled"),
+			).toBe(false),
+		);
+		fireEvent.click(
+			screen.getByRole("button", { name: "Remover Elbereth da mesa" }),
+		);
+		const dialog = await screen.findByRole("dialog");
+		expect(dialog.textContent).toContain("A ficha independente será apagada");
+		expect(onDeleteToken).not.toHaveBeenCalled();
+	});
 	it("hides the maximum from a player and still changes the current HP", () => {
 		sheet("dnd5e");
 		const { onUpdateToken } = setup(
@@ -351,6 +435,37 @@ describe("VTTTokenMenu — Tooltip do DS no lugar de title nativo", () => {
 		expect(Object.keys(patch ?? {})).toEqual(["rotation"]);
 	});
 
+	it("pede nova confirmação se a ficha passar a ser independente", async () => {
+		useVTTStore.setState({ isGM: true, activeTokenIdForMenu: baseToken.id });
+		const onDeleteToken = vi.fn(async () => true);
+		const props = { onDeleteToken, onUpdateToken: vi.fn(async () => {}) };
+		const { rerender } = render(
+			<VTTTokenMenu
+				{...props}
+				token={{ ...baseToken, characterId: "char-1" }}
+			/>,
+		);
+		fireEvent.click(
+			screen.getByRole("button", { name: "Remover Elbereth da mesa" }),
+		);
+		rerender(
+			<VTTTokenMenu
+				{...props}
+				token={{ ...baseToken, hasIndependentSheet: true }}
+			/>,
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Remover da mesa" }));
+		expect(onDeleteToken).not.toHaveBeenCalled();
+		expect(screen.getByRole("alert").textContent).toContain("Revise");
+		fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		fireEvent.click(
+			screen.getByRole("button", { name: "Remover Elbereth da mesa" }),
+		);
+		expect(screen.getByRole("dialog").textContent).toContain(
+			"A ficha independente será apagada",
+		);
+	});
 	it("Remover da mesa pede confirmação e só então apaga o token", async () => {
 		const { onDeleteToken } = setup({ characterId: "char-1" });
 		fireEvent.click(
@@ -479,6 +594,27 @@ describe("VTTTokenMenu — Sincronização da Ficha, Vida Temporária e Recursos
 		});
 	});
 
+	it("mantém o PV máximo e o temporário de Ordem no token", async () => {
+		setupCharacter({ system: "ordem" });
+		const { onUpdateToken } = setup({
+			characterId: "char-sync-1",
+			hpCurrent: 8,
+			hpMax: 12,
+			tempHp: 2,
+		});
+		expect(screen.getByText("+2 temp")).toBeTruthy();
+		fireEvent.change(screen.getByRole("spinbutton", { name: "PV máximo" }), {
+			target: { value: "17" },
+		});
+		fireEvent.click(screen.getByRole("button", { name: "Aplicar" }));
+		await waitFor(() =>
+			expect(onUpdateToken).toHaveBeenCalledWith(
+				"tok-1",
+				expect.objectContaining({ hpMax: 17 }),
+			),
+		);
+		expect(useRPGStore.getState().characters[0].healthMax).toBe(25);
+	});
 	it("sincroniza a alteração de vida máxima na ficha do personagem", async () => {
 		setupCharacter({ health: 20, healthMax: 25 });
 		setup({ characterId: "char-sync-1" });
@@ -613,4 +749,42 @@ describe("VTTTokenMenu — Sincronização da Ficha, Vida Temporária e Recursos
 			useVTTStore.setState({ isCoGM: false });
 		}
 	});
+});
+
+it("no tabuleiro 3D, ajusta os PV pelo menu e devolve o foco ao botão Ações", async () => {
+	useVTTStore.setState({ isGM: true, activeTokenIdForMenu: "tok-1" });
+	const onUpdateToken = vi.fn(async () => true);
+	const menuId = "board-menu";
+	render(
+		<>
+			<button type="button" id={`${menuId}-trigger`}>
+				Ações
+			</button>
+			<VTTTokenMenu
+				token={{ ...baseToken, hpCurrent: 12, hpMax: 15 }}
+				boardMenuId={menuId}
+				onUpdateToken={onUpdateToken}
+				onDeleteToken={vi.fn(async () => true)}
+			/>
+		</>,
+	);
+	const panel = screen.getByRole("region", { name: "Ações de Elbereth" });
+	expect(document.activeElement).toBe(panel);
+	fireEvent.click(screen.getByRole("button", { name: "-5" }));
+	await waitFor(() =>
+		expect(onUpdateToken).toHaveBeenCalledWith("tok-1", { hpCurrent: 7 }),
+	);
+	fireEvent.click(
+		screen.getByRole("button", { name: "Aumentar elevação em 1,5 metro" }),
+	);
+	await waitFor(() =>
+		expect(onUpdateToken).toHaveBeenCalledWith("tok-1", { elevation: 1.5 }),
+	);
+	fireEvent.keyDown(panel, { key: "Escape" });
+	expect(
+		screen.queryByRole("region", { name: "Ações de Elbereth" }),
+	).toBeNull();
+	expect(document.activeElement).toBe(
+		screen.getByRole("button", { name: "Ações" }),
+	);
 });

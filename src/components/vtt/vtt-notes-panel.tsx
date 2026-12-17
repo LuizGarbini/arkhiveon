@@ -35,6 +35,7 @@ import {
 	loadNotes,
 	removeNoteById,
 } from "@/lib/vtt/notes-sync";
+import { stage } from "@/lib/vtt/stage";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 
 /** Fecha a aba ou o navegador vai para o fundo: grava o que estiver pendente. */
@@ -402,6 +403,7 @@ export function VTTNotesPanel() {
 		<aside
 			aria-label={title}
 			data-testid="notes-panel"
+			{...stage("panel")}
 			className="pointer-events-auto absolute top-32 right-3 bottom-20 z-30 flex min-h-0 w-80 flex-col gap-3 overflow-hidden rounded-2xl border border-border/70 bg-card/95 p-3 shadow-2xl backdrop-blur-md animate-in fade-in slide-in-from-right-2 duration-200"
 		>
 			<div className="flex shrink-0 items-center gap-2 border-b border-border/60 pb-2">
@@ -412,6 +414,7 @@ export function VTTNotesPanel() {
 				<button
 					type="button"
 					aria-label="Fechar notas"
+					data-vtt-back=""
 					onClick={close}
 					className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-xl text-muted-foreground transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98] [@media(hover:hover)]:hover:bg-accent [@media(hover:hover)]:hover:text-foreground"
 				>

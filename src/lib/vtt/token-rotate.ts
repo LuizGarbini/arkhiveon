@@ -261,7 +261,9 @@ export function pointerHitsRotateHandleScreen(
 	const hit = rotateHandleHitWorld(scale, pointerType);
 	const hx = Math.sin(rad) * dist;
 	const hy = -Math.cos(rad) * dist;
-	return Math.hypot(localX - hx, localY - hy) <= hit;
+	const away = Math.hypot(localX - hx, localY - hy);
+	// Numa peça pequena o alvo da alça chega ao centro dela: ali, pegar é mover.
+	return away <= hit && away <= Math.hypot(localX, localY);
 }
 
 /** A única alça fica no primeiro token que o teclado já giraria. */

@@ -52,6 +52,22 @@ export const ENTITY_KIND_LABELS: Record<EntityKind, string> = {
 	faction: "Patrono / Facção",
 };
 
+export function readEntityLinks(data: unknown): EntityLink[] {
+	if (!Array.isArray(data)) return [];
+	return data.filter((link): link is EntityLink => {
+		return (
+			link !== null &&
+			typeof link === "object" &&
+			typeof link.id === "string" &&
+			typeof link.entityKind === "string" &&
+			Object.hasOwn(ENTITY_KIND_LABELS, link.entityKind) &&
+			typeof link.entityId === "string" &&
+			(link.label === undefined || typeof link.label === "string") &&
+			(link.note === undefined || typeof link.note === "string")
+		);
+	});
+}
+
 function fallbackPathFor(kind: EntityKind) {
 	const paths: Record<EntityKind, string> = {
 		character: "/sheets",

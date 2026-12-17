@@ -8,16 +8,21 @@ import {
 	type Combatant,
 	type CombatTurn,
 	type InitiativeSheet,
+	initiativeSource,
 	isValidInitiative,
 	NO_COMBAT,
 	nextTurn,
 	previousTurn,
 	rollAllInitiative,
+	sharesInitiativeRank,
 	sortCombatants,
 	startCombat,
+	type TurnSkip,
 	turnRingTokenId,
 	setInitiative as withInitiative,
 } from "./combat";
+import { defeatedCombatant } from "./fallen";
+import { tokenCharacter } from "./token-character";
 import type { VTTToken } from "./types";
 import { useVTTStore } from "./vtt-store";
 
@@ -47,6 +52,7 @@ interface Snapshot {
 	combatants: Combatant[];
 	round: number | null;
 	turnId: string | null;
+	combatId: string | null;
 }
 
 export interface CombatState {
@@ -54,8 +60,14 @@ export interface CombatState {
 	combatants: Combatant[];
 	round: number | null;
 	turnId: string | null;
+	combatId: string | null;
 	status: CombatStatus;
 	panelOpen: boolean;
+	followTurns: boolean;
+	toggleFollowTurns: () => void;
+	/** Inimigo com 0 PV não recebe a vez. Preferência do mestre neste aparelho. */
+	skipDefeated: boolean;
+	toggleSkipDefeated: () => void;
 	busy: boolean;
 	togglePanel: () => void;
 	setPanelOpen: (open: boolean) => void;
@@ -67,6 +79,7 @@ export interface CombatState {
 		combatants: Combatant[],
 		round: number | null,
 		turnId: string | null,
+		combatId?: string | null,
 	) => void;
 	applyRemoteCombatant: (
 		kind: "INSERT" | "UPDATE" | "DELETE",
@@ -77,8 +90,17 @@ export interface CombatState {
 		sceneId: string,
 		round: number | null,
 		turnId: string | null,
+		combatId?: string | null,
 	) => void;
-	addSelected: (rng?: () => number) => Promise<boolean>;
+	addSelected: (
+		mode?: "sheet" | "roll",
+		rng?: () => number,
+	) => Promise<boolean>;
+	addTokens: (
+		tokenIds: readonly string[],
+		mode?: "sheet" | "roll",
+		rng?: () => number,
+	) => Promise<boolean>;
 	removeCombatant: (id: string) => Promise<boolean>;
 	setInitiative: (id: string, value: number | null) => Promise<boolean>;
 	reorder: (fromId: string, toId: string) => Promise<boolean>;
@@ -87,6 +109,8 @@ export interface CombatState {
 	previous: () => Promise<boolean>;
 	end: () => Promise<boolean>;
 }
+
+const SKIP_KEY = "arkhiveon-vtt-skip-defeated";
 
 let orderedCache: {
 	source: readonly Combatant[];
@@ -122,10 +146,7 @@ export function currentTurnRingTokenId(): string | null {
 	);
 }
 
-/**
- * Arraste: troca o `sort_key` e só vale se a ordem canônica (iniciativa, DES,
- * depois a chave) acompanhar. Entre iniciativas diferentes o arraste não gruda.
- */
+/** A ordem manual só desempata combatentes com a mesma iniciativa e Destreza. */
 export function moveSortKey(
 	combatants: readonly Combatant[],
 	fromId: string,
@@ -133,28 +154,27 @@ export function moveSortKey(
 ): Combatant[] | null {
 	if (fromId === toId) return null;
 	const ordered = sortCombatants(combatants);
-	const from = ordered.findIndex((c) => c.id === fromId);
-	const to = ordered.findIndex((c) => c.id === toId);
-	if (from < 0 || to < 0) return null;
-	const moved = ordered.slice();
-	const [item] = moved.splice(from, 1);
-	if (!item) return null;
-	moved.splice(to, 0, item);
-	const keyed = moved.map((c, index) =>
-		c.sortKey === index ? c : { ...c, sortKey: index },
+	const source = ordered.find(({ id }) => id === fromId);
+	const destination = ordered.find(({ id }) => id === toId);
+	if (!source || !sharesInitiativeRank(source, destination)) return null;
+
+	const tied = ordered.filter((row) => sharesInitiativeRank(source, row));
+	const start = ordered.indexOf(tied[0]);
+	const keys = tied.map(({ sortKey }) => sortKey);
+	const hasUniqueKeys = new Set(keys).size === keys.length;
+	const from = tied.indexOf(source);
+	const to = tied.findIndex(({ id }) => id === toId);
+	tied.splice(from, 1);
+	tied.splice(to, 0, source);
+	ordered.splice(
+		start,
+		tied.length,
+		...tied.map((row, index) => {
+			const sortKey = hasUniqueKeys ? keys[index] : index;
+			return row.sortKey === sortKey ? row : { ...row, sortKey };
+		}),
 	);
-	const resorted = sortCombatants(keyed);
-	for (let i = 0; i < resorted.length; i++) {
-		if (resorted[i]?.id !== keyed[i]?.id) return null;
-	}
-	if (
-		keyed.every(
-			(c, i) => c.sortKey === ordered[i]?.sortKey && c.id === ordered[i]?.id,
-		)
-	) {
-		return null;
-	}
-	return keyed;
+	return ordered;
 }
 
 function snapshot(state: CombatState): Snapshot {
@@ -163,16 +183,28 @@ function snapshot(state: CombatState): Snapshot {
 		combatants: state.combatants,
 		round: state.round,
 		turnId: state.turnId,
+		combatId: state.combatId,
 	};
 }
 
 function canWrite(): boolean {
 	const state = useCombatStore.getState();
+	const board = useVTTStore.getState();
 	return (
 		state.status === "ready" &&
 		!state.busy &&
-		Boolean(state.sceneId) &&
-		useVTTStore.getState().isGM
+		state.sceneId !== null &&
+		state.sceneId === board.activeSceneId &&
+		board.isGM
+	);
+}
+
+export function isMissingCombatId(
+	error: { code?: string; message?: string } | null,
+) {
+	return (
+		(error?.code === "42703" || error?.code === "PGRST204") &&
+		/\bcombat_id\b/.test(error.message ?? "")
 	);
 }
 
@@ -196,11 +228,7 @@ function toInsert(sceneId: string, combatant: Combatant): CombatantInsert {
 }
 
 function sheetFor(tokenId: string): InitiativeSheet | null {
-	const token = useVTTStore.getState().tokens.find((t) => t.id === tokenId);
-	if (!token?.characterId) return null;
-	const character = useRPGStore
-		.getState()
-		.characters.find((c) => c.id === token.characterId);
+	const character = tokenCharacter(tokenId);
 	if (!character) return null;
 	// Com os itens equipados (anel de iniciativa, luvas de Destreza…). Fora do
 	// D&D 5e não há vínculo de itens e o resultado é o valor salvo.
@@ -228,12 +256,12 @@ function sheetFor(tokenId: string): InitiativeSheet | null {
 
 async function commit(
 	prev: Snapshot,
-	apply: () => void,
+	apply: (() => void) | null,
 	persist: () => Promise<boolean>,
 ): Promise<boolean> {
 	if (!canWrite()) return false;
 	useCombatStore.setState({ busy: true });
-	apply();
+	apply?.();
 	let ok = false;
 	try {
 		ok = await persist();
@@ -250,6 +278,7 @@ async function commit(
 			combatants: prev.combatants,
 			round: prev.round,
 			turnId: prev.turnId,
+			combatId: prev.combatId,
 			busy: false,
 		});
 		showToast("error", SAVE_TOAST);
@@ -269,34 +298,98 @@ async function writeTurn(turn: CombatTurn): Promise<boolean> {
 		combat_round: turn.round,
 		combat_turn_id: turn.turnId,
 	};
-	return commit(
+	let changedRemotely = false;
+	const saved = await commit(
 		prev,
 		() => {
-			useCombatStore.setState({ round: turn.round, turnId: turn.turnId });
+			useCombatStore.setState({
+				round: turn.round,
+				turnId: turn.turnId,
+				combatId: turn.round === null ? null : state.combatId,
+			});
 		},
 		async () => {
 			const client = getSupabase();
 			if (!client) return false;
-			const { data, error } = await client
-				.from("vtt_scenes")
-				.update(patch)
-				.eq("id", sceneId)
-				.select("id");
-			return savedCount(error, data, 1);
+			const expectedTurn = () => {
+				let query = client.from("vtt_scenes").update(patch).eq("id", sceneId);
+				query =
+					prev.round === null
+						? query.is("combat_round", null)
+						: query.eq("combat_round", prev.round);
+				query =
+					prev.turnId === null
+						? query.is("combat_turn_id", null)
+						: query.eq("combat_turn_id", prev.turnId);
+				return query;
+			};
+			let query = expectedTurn();
+			if (prev.combatId) query = query.eq("combat_id", prev.combatId);
+			const { data, error } = await query.select("id, combat_id");
+			if (savedCount(error, data, 1)) {
+				if (useCombatStore.getState().sceneId === sceneId)
+					useCombatStore.setState({ combatId: data?.[0]?.combat_id ?? null });
+				return true;
+			}
+
+			const legacy = isMissingCombatId(error);
+			if (legacy) {
+				const response = await expectedTurn().select("id");
+				if (savedCount(response.error, response.data, 1)) return true;
+				if (response.error) return false;
+			} else if (error) {
+				return false;
+			}
+			// Memorize a vez gravada quando outro participante agiu primeiro.
+			const scenes = client.from("vtt_scenes");
+			const current = legacy
+				? await scenes
+						.select("combat_round, combat_turn_id")
+						.eq("id", sceneId)
+						.maybeSingle()
+				: await scenes
+						.select("combat_round, combat_turn_id, combat_id")
+						.eq("id", sceneId)
+						.maybeSingle();
+			if (current.error || !current.data) return false;
+			if (useCombatStore.getState().sceneId === sceneId) {
+				useCombatStore.setState({
+					round: current.data.combat_round,
+					turnId: current.data.combat_turn_id,
+					combatId:
+						"combat_id" in current.data &&
+						typeof current.data.combat_id === "string"
+							? current.data.combat_id
+							: null,
+				});
+			}
+			changedRemotely = true;
+			return true;
 		},
 	);
+	return saved && !changedRemotely;
 }
 
-function tokensToAdd(state: CombatState): VTTToken[] {
+function tokensToAdd(
+	state: CombatState,
+	tokenIds: readonly string[],
+): VTTToken[] {
 	const sceneId = state.sceneId;
 	if (!sceneId) return [];
 	const vtt = useVTTStore.getState();
 	const have = new Set(state.combatants.map((c) => c.tokenId));
 	const picked: VTTToken[] = [];
-	for (const id of vtt.selectedTokenIds) {
+	for (const id of tokenIds) {
 		const token = vtt.tokens.find((t) => t.id === id);
-		if (!token || token.sceneId !== sceneId || have.has(id)) continue;
+		if (
+			!token ||
+			token.sceneId !== sceneId ||
+			token.layer === "map" ||
+			have.has(id)
+		)
+			continue;
 		picked.push(token);
+		have.add(id);
 	}
 	return picked;
 }
@@ -306,13 +399,39 @@ const initial = {
 	combatants: [] as Combatant[],
 	round: null,
 	turnId: null,
+	combatId: null,
 	status: "idle" as CombatStatus,
 	panelOpen: false,
+	followTurns: false,
+	skipDefeated: readSkipDefeated(),
 	busy: false,
 };
 
+function readSkipDefeated(): boolean {
+	try {
+		return localStorage.getItem(SKIP_KEY) !== "0";
+	} catch {
+		return true;
+	}
+}
+
+/** Quem a vez pula agora, ou nada quando o mestre preferiu não pular. */
+export function currentTurnSkip(): TurnSkip | undefined {
+	return useCombatStore.getState().skipDefeated ? defeatedCombatant : undefined;
+}
+
 export const useCombatStore = create<CombatState>((set, get) => ({
 	...initial,
+	toggleFollowTurns: () => set({ followTurns: !get().followTurns }),
+	toggleSkipDefeated: () => {
+		const skipDefeated = !get().skipDefeated;
+		set({ skipDefeated });
+		try {
+			localStorage.setItem(SKIP_KEY, skipDefeated ? "1" : "0");
+		} catch {
+			// Sem armazenamento, a escolha vale até recarregar.
+		}
+	},
 	togglePanel: () => set({ panelOpen: !get().panelOpen }),
 	setPanelOpen: (open) => set({ panelOpen: open }),
 	prepareScene: (sceneId) => {
@@ -322,6 +441,7 @@ export const useCombatStore = create<CombatState>((set, get) => ({
 			combatants: [],
 			round: null,
 			turnId: null,
+			combatId: null,
 			status: "loading",
 			busy: false,
 		});
@@ -333,12 +453,13 @@ export const useCombatStore = create<CombatState>((set, get) => ({
 			combatants: [],
 			round: null,
 			turnId: null,
+			combatId: null,
 			busy: false,
 		}),
-	applyLoaded: (sceneId, combatants, round, turnId) => {
+	applyLoaded: (sceneId, combatants, round, turnId, combatId = null) => {
 		const state = get();
 		if (state.sceneId !== sceneId || state.busy) return;
-		set({ combatants, round, turnId, status: "ready" });
+		set({ combatants, round, turnId, combatId, status: "ready" });
 	},
 	applyRemoteCombatant: (kind, combatant, id) => {
 		const state = get();
@@ -358,20 +479,72 @@ export const useCombatStore = create<CombatState>((set, get) => ({
 		next[index] = combatant;
 		set({ combatants: next });
 	},
-	applyRemoteTurn: (sceneId, round, turnId) => {
+	applyRemoteTurn: (sceneId, round, turnId, combatId = null) => {
 		const state = get();
 		if (state.sceneId !== sceneId || state.busy || state.status !== "ready")
 			return;
-		if (state.round === round && state.turnId === turnId) return;
-		set({ round, turnId });
+		if (
+			state.round === round &&
+			state.turnId === turnId &&
+			state.combatId === combatId
+		)
+			return;
+		set({ round, turnId, combatId });
 	},
-	addSelected: async (rng = Math.random) => {
+	addSelected: (mode, rng) =>
+		get().addTokens(useVTTStore.getState().selectedTokenIds, mode, rng),
+	addTokens: async (tokenIds, mode = "sheet", rng = Math.random) => {
 		if (!canWrite()) return false;
 		const state = get();
 		const sceneId = state.sceneId;
 		if (!sceneId) return false;
-		const picked = tokensToAdd(state);
+		const picked = tokensToAdd(state, tokenIds);
 		if (picked.length === 0) return false;
+		const prev = snapshot(state);
+		if (mode === "roll") {
+			const tokens = picked.map(({ id }) => {
+				const sheet = sheetFor(id);
+				const source = initiativeSource(sheet);
+				return {
+					token_id: id,
+					modifier:
+						source.kind === "sheet"
+							? source.value
+							: source.kind === "roll"
+								? source.mod
+								: 0,
+					dex: sheet?.dexterity ?? null,
+				};
+			});
+			return commit(prev, null, async () => {
+				const client = getSupabase();
+				if (!client) return false;
+				const { data, error } = await client.rpc("vtt_roll_initiative", {
+					p_scene_id: sceneId,
+					p_tokens: tokens,
+				});
+				if (error || !data || data.length !== tokens.length) return false;
+				const current = get();
+				if (current.sceneId === sceneId) {
+					const savedTokens = new Set(data.map((row) => row.token_id));
+					set({
+						combatants: [
+							...current.combatants.filter(
+								(row) => !savedTokens.has(row.tokenId),
+							),
+							...data.map((row) => ({
+								id: row.id,
+								tokenId: row.token_id,
+								initiative: row.initiative,
+								dex: row.dex,
+								sortKey: row.sort_key,
+							})),
+						],
+					});
+				}
+				return true;
+			});
+		}
 		let sort = state.combatants.reduce(
 			(max, c) => Math.max(max, c.sortKey),
 			-1,
@@ -384,7 +557,6 @@ export const useCombatStore = create<CombatState>((set, get) => ({
 			sortKey: ++sort,
 		}));
 		const rolled = rollAllInitiative(drafted, sheetFor, rng);
-		const prev = snapshot(state);
 		return commit(
 			prev,
 			() => {
@@ -418,7 +590,7 @@ export const useCombatStore = create<CombatState>((set, get) => ({
 			combatants.length === 0
 				? NO_COMBAT
 				: state.turnId === id
-					? nextTurn(current, selectOrderedCombatants(state))
+					? nextTurn(current, selectOrderedCombatants(state), currentTurnSkip())
 					: current;
 
 		return commit(
@@ -434,7 +606,11 @@ export const useCombatStore = create<CombatState>((set, get) => ({
 				const saved = data?.[0];
 				if (error || !saved) return false;
 				if (get().sceneId === sceneId)
-					set({ round: saved.round, turnId: saved.turn_id });
+					set({
+						round: saved.round,
+						turnId: saved.turn_id,
+						combatId: saved.round === null ? null : get().combatId,
+					});
 				return true;
 			},
 		);
@@ -496,7 +672,9 @@ export const useCombatStore = create<CombatState>((set, get) => ({
 	start: async () => {
 		const state = get();
 		if (state.round !== null) return false;
-		return writeTurn(startCombat(sortCombatants(state.combatants)));
+		return writeTurn(
+			startCombat(sortCombatants(state.combatants), currentTurnSkip()),
+		);
 	},
 	next: async () => {
 		const state = get();
@@ -505,6 +683,7 @@ export const useCombatStore = create<CombatState>((set, get) => ({
 			nextTurn(
 				{ round: state.round, turnId: state.turnId },
 				sortCombatants(state.combatants),
+				currentTurnSkip(),
 			),
 		);
 	},
@@ -515,6 +694,7 @@ export const useCombatStore = create<CombatState>((set, get) => ({
 			previousTurn(
 				{ round: state.round, turnId: state.turnId },
 				sortCombatants(state.combatants),
+				currentTurnSkip(),
 			),
 		);
 	},

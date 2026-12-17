@@ -29,10 +29,10 @@
 }
 
 .studio-header {
-	display: flex;
+	display: grid;
+	grid-template-columns: max-content minmax(0, 1fr) max-content;
 	align-items: center;
-	justify-content: space-between;
-	gap: 16px;
+	gap: 12px 18px;
 	min-height: 74px;
 	padding: 12px clamp(14px, 3vw, 48px);
 	border-bottom: 1px solid color-mix(in oklab, var(--border) 80%, transparent);
@@ -59,47 +59,34 @@
 .studio-brand {
 	gap: 11px;
 }
-.studio-brand-mark {
-	display: grid;
-	place-items: center;
-	width: 43px;
-	height: 43px;
-	border-radius: 13px;
-	border: 1px solid color-mix(in oklab, var(--primary) 39%, var(--border));
-	background: linear-gradient(
-		155deg,
-		color-mix(in oklab, var(--primary) 27%, var(--card)),
-		var(--card)
-	);
-	color: var(--primary);
-	box-shadow: inset 0 1px 0
-		color-mix(in oklab, var(--foreground) 12%, transparent);
-}
-
 .studio-product {
 	color: var(--muted-foreground);
 	font-size: 11px;
 	letter-spacing: 0.02em;
-}
-.studio-product span {
-	opacity: 0.55;
-	margin-inline: 3px;
 }
 .studio-brand h1 {
 	font-size: 20px;
 	font-weight: 650;
 	line-height: 1.2;
 	letter-spacing: -0.035em;
+	white-space: nowrap;
 }
 .studio-header-actions {
 	flex-wrap: wrap;
+	justify-content: end;
+	gap: 6px;
 }
 .studio-header .studio-back {
+	min-width: 44px;
+	min-height: 44px;
+	flex-shrink: 0;
 	color: var(--muted-foreground);
 	text-decoration: none;
 }
 .studio-perspective {
 	display: flex;
+	justify-self: start;
+	min-width: 0;
 	gap: 3px;
 	border: 1px solid var(--border);
 	background: color-mix(in oklab, var(--background) 75%, var(--card));
@@ -316,10 +303,14 @@
 }
 .studio-board[data-tool="paint"],
 .studio-board[data-tool="finish-area"],
+.studio-board[data-tool="furnish"],
 .studio-board[data-tool="effect"],
 .studio-board[data-tool="asset"] {
 	cursor: crosshair;
 	touch-action: none;
+}
+.studio-board[data-tool="encounter"] {
+	cursor: crosshair;
 }
 .studio-board[data-tool="player"] {
 	cursor: cell;
@@ -698,9 +689,15 @@
 	.studio-tools {
 		grid-column: 1 / -1;
 		display: flex;
-		flex-wrap: wrap;
 		gap: 4px;
 		align-items: center;
+		overflow-x: auto;
+		overscroll-behavior-x: contain;
+		scrollbar-width: none;
+	}
+	.studio-tools > * {
+		flex-shrink: 0;
+		white-space: nowrap;
 	}
 	.studio-tool,
 	.studio-add-effect {
@@ -718,41 +715,112 @@
 		margin-top: 0;
 	}
 }
-@media (max-width: 650px) {
+@media (max-width: 840px) {
 	.studio-header {
-		flex-wrap: wrap;
-		gap: 7px;
+		grid-template-columns: max-content minmax(0, 1fr);
 	}
+
 	.studio-perspective {
-		order: 3;
-		width: 100%;
+		justify-self: end;
 	}
+
+	.studio-header-actions {
+		grid-column: 1 / -1;
+		justify-content: start;
+		flex-wrap: nowrap;
+		overflow-x: auto;
+		scrollbar-width: none;
+		/* O contorno de foco não pode ser cortado pela rolagem. */
+		margin: -3px;
+		padding: 3px;
+	}
+	.studio-header-actions > * {
+		flex-shrink: 0;
+	}
+	.studio-header-actions > :last-child {
+		order: -1;
+	}
+}
+
+@media (max-width: 520px) {
+	.studio-header {
+		gap: 8px 6px;
+		padding: 8px 12px;
+	}
+	.studio-brand {
+		gap: 4px;
+	}
+	.studio-brand h1 {
+		font-size: 18px;
+	}
+}
+
+@media (max-width: 379px) {
+	.studio-header {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.studio-perspective {
+		width: 100%;
+		justify-self: stretch;
+	}
+
 	.studio-perspective button {
 		flex: 1;
 	}
-	.studio-header .studio-back,
-	.studio-brand-mark {
-		display: none;
-	}
-	.studio-header-actions {
-		gap: 4px;
-	}
-	.studio-header-actions button {
-		padding-inline: 7px;
-		font-size: 11px;
-	}
+}
+
+@media (max-width: 650px) {
 	.studio-project {
-		padding-top: 12px;
+		flex-wrap: nowrap;
+		align-items: center;
+		padding-block: 8px 10px;
+	}
+	.studio-project > div:first-child {
+		flex: 1;
+		min-width: 0;
+	}
+	.studio-project input[name="mapName"] {
+		min-width: 0;
+	}
+	.studio-project > button {
+		flex-shrink: 0;
 	}
 	.studio-workspace {
 		grid-template-columns: minmax(0, 1fr);
 	}
+	/* O mapa vem primeiro. As ferramentas ficam ao alcance do polegar, presas
+	   à borda de baixo enquanto o mapa está na tela. */
+	.studio-stage {
+		order: -1;
+	}
 	.studio-tools {
+		position: sticky;
+		z-index: 20;
+		bottom: max(8px, env(safe-area-inset-bottom));
 		border-radius: 12px;
 		padding: 6px;
+		background: color-mix(in oklab, var(--card) 88%, transparent);
+		backdrop-filter: blur(14px);
 	}
 	.studio-tools .studio-tool {
 		padding-inline: 5px;
+	}
+	.studio-stage-top {
+		padding-block: 4px;
+	}
+	.studio-stage-context {
+		min-width: 0;
+		line-height: 1.2;
+	}
+	.studio-stage-context svg,
+	.studio-stage-context[data-idle="true"] {
+		display: none;
+	}
+	.studio-stage-actions {
+		flex-wrap: wrap;
+		justify-content: flex-end;
+		margin-inline-start: auto;
 	}
 	.studio-viewport {
 		--studio-viewport-height: 54dvh;
@@ -913,7 +981,6 @@
 	margin-top: 3px;
 }
 .studio-door-dialog form,
-.studio-door-dialog label,
 .studio-door-field {
 	display: grid;
 	gap: 10px;
@@ -984,7 +1051,6 @@
 	);
 	overflow: hidden;
 }
-.studio-guide-invitation,
 .studio-guide-content,
 .studio-guide-actions,
 .studio-guide-actions > div {
@@ -992,8 +1058,81 @@
 	align-items: center;
 	gap: 10px;
 }
+.studio-guide-invitation {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 10px;
+}
 .studio-guide-invitation > :not(.studio-guide-art) {
 	position: relative;
+}
+.studio-guide-invitation h2 {
+	font-size: clamp(17px, 2vw, 21px);
+	font-weight: 650;
+	line-height: 1.25;
+	letter-spacing: -0.025em;
+}
+.studio-guide-invitation > ul {
+	grid-area: 2 / 1 / auto / -1;
+}
+.studio-guide-paths {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 10px;
+}
+.studio-guide-paths :is(a, button) {
+	display: flex;
+	width: 100%;
+	height: 100%;
+	min-height: 64px;
+	align-items: center;
+	gap: 12px;
+	padding: 12px 14px;
+	border: 1px solid var(--border);
+	border-radius: 12px;
+	background: color-mix(in oklab, var(--card) 88%, transparent);
+	text-align: start;
+	cursor: pointer;
+	transition:
+		border-color 150ms,
+		background-color 150ms;
+}
+.studio-guide-paths :is(a, button):hover {
+	border-color: color-mix(in oklab, var(--primary) 55%, var(--border));
+	background: color-mix(in oklab, var(--primary) 10%, var(--card));
+}
+.studio-guide-paths :is(a, button):focus-visible {
+	outline: 2px solid var(--primary);
+	outline-offset: 2px;
+}
+.studio-guide-paths button:disabled {
+	cursor: progress;
+	opacity: 0.6;
+}
+.studio-guide-paths [data-primary] {
+	border-color: color-mix(in oklab, var(--primary) 60%, var(--border));
+	background: color-mix(in oklab, var(--primary) 18%, var(--card));
+}
+.studio-guide-paths svg {
+	flex: 0 0 20px;
+	width: 20px;
+	height: 20px;
+	color: var(--primary);
+}
+.studio-guide-paths :is(strong, small) {
+	display: block;
+}
+.studio-guide-paths strong {
+	font-size: 14px;
+	font-weight: 650;
+	line-height: 1.3;
+}
+.studio-guide-paths small {
+	margin-top: 2px;
+	color: var(--muted-foreground);
+	font-size: 12px;
+	line-height: 1.4;
 }
 .studio-guide-art {
 	position: absolute;
@@ -1124,22 +1263,24 @@
 	}
 }
 @media (max-width: 650px) {
-	.studio-header .studio-back[data-campaign="true"] {
-		display: flex;
-	}
-	.studio-header .studio-back[data-campaign="true"] + .studio-brand-mark {
-		display: none;
-	}
+	/* No celular os caminhos viram linhas curtas, para o mapa caber na tela. */
 	.studio-guide-invitation {
-		display: grid;
-		grid-template-columns: auto minmax(0, 1fr) auto;
+		padding: 6px 12px 12px;
+		gap: 4px;
 	}
-	.studio-guide-invitation > button:first-of-type {
-		grid-area: 2 / 2;
-		justify-self: start;
+	.studio-guide-invitation h2 {
+		font-size: 15px;
 	}
-	.studio-guide-invitation > button:last-of-type {
-		grid-area: 1 / 3;
+	.studio-guide-paths {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 6px;
+	}
+	.studio-guide-paths :is(a, button) {
+		min-height: 48px;
+		padding-block: 8px;
+	}
+	.studio-guide-paths small {
+		display: none;
 	}
 	.studio-guide-panel {
 		padding: 12px;
@@ -1163,15 +1304,6 @@
 	}
 	.studio-guide-actions {
 		gap: 4px;
-	}
-}
-
-@media (max-width: 650px) {
-	.studio-header-actions .studio-guide-trigger {
-		width: 44px;
-	}
-	.studio-guide-trigger span {
-		display: none;
 	}
 }
 
@@ -1241,5 +1373,121 @@
 @media (max-width: 650px) {
 	.studio[data-guide-active] {
 		padding-bottom: 220px;
+	}
+}
+
+/* Ao rolar até a confirmação, o mapa continua no enquadramento. */
+.studio-table-session[data-encounter="true"] .studio-table-stage {
+	position: sticky;
+	top: 0;
+	z-index: 30;
+	background: var(--background);
+}
+
+.studio-table-session[data-encounter="true"] > section {
+	align-self: stretch;
+}
+
+@media (width < 40rem), (width < 64rem) and (height >= 32rem) {
+	.studio-table-session[data-encounter="true"] {
+		--studio-combat-height: min(39dvh, 24rem);
+		display: block;
+		scroll-padding-top: calc(var(--studio-combat-height) + 0.75rem);
+	}
+	/* No celular, a luta fica com a altura da tela. As cenas e o título voltam
+	   quando o combate termina. */
+	.studio-table-session[data-fighting]
+	:is(.studio-table-samples, .studio-table-heading) {
+		display: none;
+	}
+	.studio-table-session[data-encounter="true"] > section {
+		display: contents;
+	}
+	.studio-table-session[data-encounter="true"] > aside {
+		margin-top: 1rem;
+	}
+}
+
+/* No celular horizontal, as ações cabem ao lado do tabuleiro. */
+@media (40rem <= width < 64rem) and (height < 32rem) {
+	.studio-table-session[data-encounter="true"] {
+		grid-template-columns: minmax(0, 1fr) 17rem;
+		--studio-combat-height: min(54dvh, 100dvh - 10rem);
+	}
+}
+
+@keyframes studio-combat-impact {
+	from {
+		opacity: 1;
+	}
+	to {
+		opacity: 0;
+	}
+}
+
+.studio-combat-impact {
+	animation: studio-combat-impact 650ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.studio-combat-impact {
+		animation-duration: 1ms;
+	}
+}
+
+/* Anúncio de rodada sobre o mapa: aparece, é lido e sai sem tampar a jogada. */
+@keyframes studio-round-call {
+	0% {
+		opacity: 0;
+		transform: scale(1.12);
+	}
+	18%,
+	62% {
+		opacity: 1;
+		transform: scale(1);
+	}
+	100% {
+		opacity: 0;
+		transform: translateY(-10px);
+	}
+}
+
+.studio-round-call {
+	opacity: 0;
+	text-shadow:
+		0 2px 18px var(--background),
+		0 0 4px var(--background);
+	animation: studio-round-call 1500ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.studio-round-call {
+		animation-name: studio-round-call-still;
+	}
+}
+
+@keyframes studio-round-call-still {
+	0%,
+	75% {
+		opacity: 1;
+	}
+	100% {
+		opacity: 0;
+	}
+}
+
+/* Só a opacidade muda: vale também para quem pede menos movimento. */
+.studio-table-notice {
+	/* biome-ignore lint/complexity/noImportantStyles: a regra global de menos movimento apagaria o aviso em 1 ms. */
+	animation: studio-table-notice 8s linear both !important;
+}
+@keyframes studio-table-notice {
+	0%,
+	100% {
+		opacity: 0;
+	}
+	3%,
+	94% {
+		opacity: 1;
 	}
 }

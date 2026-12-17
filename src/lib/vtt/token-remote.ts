@@ -16,7 +16,8 @@ type TokenRow = Database["public"]["Tables"]["vtt_tokens"]["Row"];
  * até ela e fica.
  *
  * Com o token sob o ponteiro local, posição e alvo não mudam: o ponteiro manda.
- * Identidade (nome, avatar, vínculo, quem controla) não é trocada por aqui.
+ * Identidade (nome, avatar, vínculo) não é trocada por aqui. Quem controla é:
+ * o mestre passa o personagem a outra pessoa com os dois olhando a mesa.
  *
  * `ownEcho`: o Realtime também devolve para QUEM GRAVOU o eco da própria gravação
  * (com atraso). Num passo rápido o eco de um passo antigo chegava depois de o token
@@ -32,6 +33,7 @@ export function remoteTokenPatch(
 	const t = mapTokenRow(row);
 	const patch: Partial<VTTToken> = {
 		sizeCells: t.sizeCells,
+		figure: t.figure,
 		rotation: t.rotation,
 		hpCurrent: t.hpCurrent,
 		hpMax: t.hpMax,
@@ -43,6 +45,7 @@ export function remoteTokenPatch(
 		isLocked: t.isLocked,
 		isHidden: t.isHidden,
 		layer: t.layer,
+		controlledBy: t.controlledBy,
 	};
 	if (ownEcho) delete patch.rotation;
 	if (!locallyDragged && !ownEcho) {
@@ -65,7 +68,11 @@ export function tokenPatchIsNoop(
 ): boolean {
 	for (const [key, value] of Object.entries(patch)) {
 		const current = token[key as keyof VTTToken];
-		if (current === value) continue;
+		if (
+			current === value ||
+			(key === "figure" && (current ?? null) === (value ?? null))
+		)
+			continue;
 		if (
 			typeof value === "object" &&
 			value !== null &&

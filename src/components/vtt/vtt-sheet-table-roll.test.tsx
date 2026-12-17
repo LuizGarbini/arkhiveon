@@ -15,19 +15,13 @@ vi.mock("@/lib/vtt/feed-sync", () => ({ rollOnTable: feed.rollOnTable }));
 vi.mock("@/components/dice-roll-overlay", () => ({
 	DiceRollOverlay: ({
 		open,
-		result,
 		onComplete,
 	}: {
 		open: boolean;
-		result?: number;
 		onComplete: (n: number) => void;
 	}) =>
 		open ? (
-			<button
-				type="button"
-				data-result={result ?? "local"}
-				onClick={() => onComplete(result ?? 12)}
-			>
+			<button type="button" onClick={() => onComplete(12)}>
 				terminar rolagem
 			</button>
 		) : null,
@@ -105,7 +99,7 @@ afterEach(() => {
 });
 
 describe("rolagem da ficha no chat da mesa", () => {
-	it("com o feed no ar, o servidor rola com rótulo e o dado mostra a mesma face", async () => {
+	it("com o feed no ar, o servidor rola com rótulo e só a bandeja da mesa mostra o dado", async () => {
 		useRollStore.setState({ status: "ready" });
 		feed.rollOnTable.mockResolvedValue({ ok: true, total: 17 });
 		render(<VTTSheetDrawer onUpdateToken={async () => {}} />);
@@ -119,10 +113,8 @@ describe("rolagem da ficha no chat da mesa", () => {
 			characterId: "c-thorin",
 			label: "Força",
 		});
-		const done = await screen.findByText("terminar rolagem");
-		expect(done.getAttribute("data-result")).toBe("14");
-		fireEvent.click(done);
-		expect(screen.getByText("FOR: 14 + 3 = 17")).toBeTruthy();
+		expect(await screen.findByText("FOR: 14 + 3 = 17")).toBeTruthy();
+		expect(screen.queryByText("terminar rolagem")).toBeNull();
 		expect(screen.getByText("no chat da mesa")).toBeTruthy();
 	});
 
@@ -141,7 +133,8 @@ describe("rolagem da ficha no chat da mesa", () => {
 		expect(feed.rollOnTable).toHaveBeenCalledTimes(1);
 		expect((forca as HTMLButtonElement).disabled).toBe(true);
 		finish({ ok: true, total: 9 });
-		expect(await screen.findByText("terminar rolagem")).toBeTruthy();
+		expect(await screen.findByText("FOR: 6 + 3 = 9")).toBeTruthy();
+		expect((forca as HTMLButtonElement).disabled).toBe(false);
 	});
 
 	it("sem feed (ou se o servidor falhar), rola só nesta tela como antes", async () => {
@@ -157,7 +150,6 @@ describe("rolagem da ficha no chat da mesa", () => {
 		feed.rollOnTable.mockResolvedValue({ ok: false, message: "falhou" });
 		render(<VTTSheetDrawer onUpdateToken={async () => {}} />);
 		fireEvent.click(screen.getByRole("button", { name: "Rolar Força (+3)" }));
-		const done = await screen.findByText("terminar rolagem");
-		expect(done.getAttribute("data-result")).toBe("local");
+		expect(await screen.findByText("terminar rolagem")).toBeTruthy();
 	});
 });
