@@ -17,7 +17,13 @@ import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import * as Updates from "expo-updates";
 import type { ReactNode } from "react";
-import { AppState, StyleSheet, Text, View } from "react-native";
+import {
+	AppState,
+	StyleSheet,
+	Text,
+	useWindowDimensions,
+	View,
+} from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import {
 	SafeAreaProvider,
@@ -159,7 +165,8 @@ const sheet = {
 } as const;
 
 function Navigator() {
-	const { status, error, reload } = useCampaign();
+	const { campaigns, status, error, reload } = useCampaign();
+	const { height } = useWindowDimensions();
 	if (status === "loading") return <Loading label="Abrindo suas campanhas" />;
 	if (status === "error")
 		return <Failure error={error} onRetry={() => void reload()} />;
@@ -225,7 +232,14 @@ function Navigator() {
 				<Stack.Screen
 					component={CampaignsScreen}
 					name="Campaigns"
-					options={{ ...sheet, sheetAllowedDetents: [0.38, 0.92] }}
+					options={{
+						...sheet,
+						// Abre na altura da lista: 60 por campanha, mais título e botões.
+						sheetAllowedDetents: [
+							Math.min(0.9, (156 + campaigns.length * 60) / height),
+							0.92,
+						],
+					}}
 				/>
 			</Stack.Navigator>
 		</NavigationContainer>
