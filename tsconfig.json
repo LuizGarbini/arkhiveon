@@ -1,6 +1,6 @@
 {
   "include": ["**/*.ts", "**/*.tsx"],
-	"exclude": ["apps", "supabase", "node_modules", "dist", "docs/drizzle-reference"],
+	"exclude": ["apps", "mobile", "supabase", "node_modules", "dist", "docs/drizzle-reference"],
   "compilerOptions": {
     "target": "ES2022",
     "jsx": "react-jsx",
