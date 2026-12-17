@@ -144,6 +144,13 @@ Dano em quem já está com 0 PV agora soma a falha contra a morte, em
 desfazer devolve as marcas. 27 testes SQL e ensaio local com mestra e jogador.
 Sem a migração, o mestre continua marcando à mão.
 
+## Primeira vez no Safari (16/12/2026)
+
+Simulador do iPhone 18 Pro, Safari do iOS 27: a mesa abre, a pinça amplia só o
+mapa, a mensagem é enviada e a vista 3D carrega. Corrigido: com o teclado aberto,
+a conversa não subia e o cabeçalho ficava sob o relógio depois de fechar. O
+Chrome em emulação não mostrava o defeito. Falta o aparelho físico.
+
 ## Conferir no telefone
 
 Dez minutos, com uma campanha de teste. Anotar o aparelho e o navegador.

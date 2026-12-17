@@ -541,6 +541,10 @@ body:has(.vtt-surface) [data-slot="toaster"] {
 /* A mesa no telefone. `data-vtt-table` e `data-vtt-keyboard` vêm de
    src/lib/vtt/phone-table.ts, porque as folhas são desenhadas fora da mesa. */
 @media (pointer: coarse) {
+	/* A mesa já tem a altura da tela: sobra aqui vira página que desliza. */
+	html[data-vtt-table] body {
+		min-height: 0;
+	}
 	/* Abaixo de 16 px o iPhone aproxima a página ao tocar no campo. */
 	html[data-vtt-table]
 	:is(input:not([type="range"]), select, textarea, [contenteditable="true"]) {

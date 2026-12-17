@@ -23,6 +23,40 @@ describe("altura do teclado", () => {
 	});
 });
 
+it("no iPhone, desfaz o empurrão e mede pela mesa, não pela janela encolhida", () => {
+	const viewport = Object.assign(new EventTarget(), {
+		height: 714,
+		offsetTop: 0,
+		scale: 1,
+	});
+	vi.stubGlobal("visualViewport", viewport);
+	vi.stubGlobal("innerHeight", 384);
+	const back = vi.fn(() => {
+		viewport.offsetTop = 0;
+	});
+	vi.stubGlobal("scrollTo", back);
+	const table = document.createElement("div");
+	Object.defineProperty(table, "offsetHeight", { value: 714 });
+	const field = document.createElement("input");
+	field.scrollIntoView = vi.fn();
+	document.body.append(table, field);
+	const leave = phoneTable(table);
+	const root = document.documentElement;
+	field.focus();
+	Object.assign(viewport, { height: 384, offsetTop: 330 });
+	viewport.dispatchEvent(new Event("resize"));
+	expect(back).toHaveBeenCalledWith(0, 0);
+	expect(root.style.getPropertyValue("--vtt-keyboard")).toBe("330px");
+	field.blur();
+	Object.assign(viewport, { height: 714, offsetTop: 40 });
+	viewport.dispatchEvent(new Event("resize"));
+	expect(back).toHaveBeenCalledTimes(2);
+	expect(root.hasAttribute("data-vtt-keyboard")).toBe(false);
+	leave?.();
+	document.body.replaceChildren();
+	vi.unstubAllGlobals();
+});
+
 describe("botão Voltar", () => {
 	// O jsdom não mede nada: tudo o que está na página conta como à vista.
 	beforeEach(() => {

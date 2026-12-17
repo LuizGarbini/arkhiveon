@@ -11,13 +11,13 @@ type Viewport = Pick<VisualViewport, "height" | "offsetTop" | "scale">;
 /** Altura que o teclado cobre no fim da tela. Com a lupa do aparelho, nenhuma. */
 export function keyboardHeight(
 	viewport: Viewport | null | undefined,
-	windowHeight: number,
+	tableHeight: number,
 	typing: boolean,
 ) {
 	if (!viewport || !typing || viewport.scale > 1.01) return 0;
-	const covered = windowHeight - viewport.height - viewport.offsetTop;
+	const covered = tableHeight - viewport.height - viewport.offsetTop;
 	// No iPhone a página desliza junto: o teclado é a altura que sumiu.
-	return windowHeight - viewport.height > KEYBOARD_MIN
+	return tableHeight - viewport.height > KEYBOARD_MIN
 		? Math.max(0, Math.round(covered))
 		: 0;
 }
@@ -34,22 +34,32 @@ function typingField() {
 }
 
 /** Quanto o teclado cobre, em `--vtt-keyboard`. O lugar de cada um é do CSS. */
-function watchKeyboard() {
+function watchKeyboard(table: HTMLElement) {
 	const root = document.documentElement;
 	const viewport = window.visualViewport;
 	if (!viewport) return () => {};
 	let shown = 0;
 	const update = () => {
 		const field = typingField();
-		const height = keyboardHeight(viewport, window.innerHeight, Boolean(field));
+		// O iPhone desliza a tela antes de avisar do teclado e não a devolve depois.
+		// Sem isto, a conta dá zero, a folha não sobe e o cabeçalho some.
+		if (
+			viewport.scale <= 1.01 &&
+			(window.scrollY > 0 || viewport.offsetTop > 0)
+		)
+			window.scrollTo(0, 0);
+		const height = keyboardHeight(
+			viewport,
+			// `innerHeight` encolhe no iPhone bem na hora do aviso; a mesa, não.
+			table.offsetHeight,
+			Boolean(field),
+		);
 		if (height === shown) return;
 		const opened = shown === 0;
 		shown = height;
 		root.toggleAttribute("data-vtt-keyboard", height > 0);
 		root.style.setProperty("--vtt-keyboard", `${height}px`);
 		if (!height) return;
-		// A folha já subiu: desfaz o empurrão que o iPhone deu na página.
-		if (window.scrollY > 0) window.scrollTo(0, 0);
 		if (opened)
 			requestAnimationFrame(() => field?.scrollIntoView({ block: "nearest" }));
 	};
@@ -157,7 +167,7 @@ function watchBack() {
 export function phoneTable(root: HTMLElement | null) {
 	if (!root) return;
 	document.documentElement.setAttribute("data-vtt-table", "");
-	const stop = [watchKeyboard(), watchBack()];
+	const stop = [watchKeyboard(root), watchBack()];
 	return () => {
 		document.documentElement.removeAttribute("data-vtt-table");
 		for (const end of stop) end();
