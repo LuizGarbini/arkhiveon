@@ -47,6 +47,8 @@ import { bump, hpTint, tap } from "./ui";
 
 /** Maior lado, em pixels do aparelho, de cada camada desenhada (memória). */
 const layerPixels = 2048;
+/** A névoa tem borda macia: metade da resolução custa um quarto ao redesenhar. */
+const fogPixels = 1024;
 const imagePixels = 4096;
 /** Tamanho na tela de uma casa ao abrir e no zoom máximo. */
 const openCell = 58;
@@ -653,7 +655,7 @@ const Fog = memo(function Fog({
 	return (
 		<View pointerEvents="none" style={styles.layer}>
 			<Svg
-				style={layer(width, height, layerPixels)}
+				style={layer(width, height, fogPixels)}
 				viewBox={`0 0 ${width} ${height}`}
 			>
 				<Mask
