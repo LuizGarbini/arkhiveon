@@ -313,6 +313,7 @@ import { fallenMark } from "./fallen-mark";
 import { dashedRing, hiddenBadge, stackPlanTokens } from "./plan-token-layers";
 import { mountPlanVitalFeedback } from "./plan-vital-feedback";
 import type { SpawnToken } from "./use-own-character-entry";
+import { usePlanAreaFx } from "./use-plan-area-fx";
 import { usePlanSpellFx } from "./use-plan-spell-fx";
 import { ownsPlayableToken } from "./use-player-turn";
 import { useFrozenCast, useSpellSight } from "./use-spell-sight";
@@ -5402,6 +5403,14 @@ function PlanCanvas({
 		tokensRef: tokenDisplayObjectsRef,
 		cell: sceneGridSize,
 		cast: seenCast,
+	});
+	usePlanAreaFx({
+		ready: rendererReady,
+		appRef,
+		layerRef: spellLayerRef,
+		cell: sceneGridSize,
+		sceneId,
+		impact: areaImpact,
 	});
 	return (
 		<div className="absolute inset-0 h-full w-full">
