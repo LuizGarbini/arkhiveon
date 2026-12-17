@@ -17,7 +17,12 @@ export type TabParams = {
 export type StackParams = {
 	Tabs: NavigatorScreenParams<TabParams> | undefined;
 	Sheet: { id: string };
-	Hp: { id: string };
+	Hp: { id: string } | { tokenId: string; sceneId: string };
+	/** Mesa: `sceneId` só para o mestre espiar uma cena que não está em jogo. */
+	Table: { sceneId?: string } | undefined;
+	TableDice: { sceneId: string; characterId?: string };
+	TableMenu: { sceneId: string };
+	TableAdd: { sceneId: string; x: number; y: number };
 	NewCharacter: undefined;
 	EditCharacter: { id: string };
 	InventoryItem: { characterId: string; entryId?: string };

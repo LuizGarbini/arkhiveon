@@ -73,6 +73,12 @@ import { LootScreen, QuestFormScreen, QuestsScreen } from "./screens/quests";
 import { QuickEditScreen, RelationScreen } from "./screens/quick";
 import { ScheduleScreen, SetupScreen } from "./screens/setup";
 import { SheetScreen } from "./screens/sheet";
+import { TableScreen } from "./screens/table";
+import {
+	TableAddScreen,
+	TableDiceScreen,
+	TableMenuScreen,
+} from "./screens/table-sheets";
 import { WebScreen } from "./screens/web";
 import { SessionProvider, useSession } from "./session";
 import { color, font, gutter, radius, text } from "./theme";
@@ -195,6 +201,11 @@ function Navigator() {
 					}}
 				/>
 				<Stack.Screen
+					component={TableScreen}
+					name="Table"
+					options={{ animation: "fade_from_bottom", gestureEnabled: false }}
+				/>
+				<Stack.Screen
 					component={WebScreen}
 					name="Web"
 					// Na mesa, arrastar da borda move o mapa e não pode fechar a tela.
@@ -221,6 +232,7 @@ function Navigator() {
 					screenOptions={{ ...sheet, sheetAllowedDetents: "fitToContents" }}
 				>
 					<Stack.Screen component={HpScreen} name="Hp" />
+					<Stack.Screen component={TableMenuScreen} name="TableMenu" />
 					<Stack.Screen component={ScheduleScreen} name="Schedule" />
 					<Stack.Screen component={InventoryItemScreen} name="InventoryItem" />
 					<Stack.Screen component={QuickEditScreen} name="QuickEdit" />
@@ -231,6 +243,12 @@ function Navigator() {
 					<Stack.Screen component={InvitePersonScreen} name="InvitePerson" />
 					<Stack.Screen component={JoinCampaignScreen} name="JoinCampaign" />
 					<Stack.Screen component={ProfileScreen} name="Profile" />
+				</Stack.Group>
+				<Stack.Group
+					screenOptions={{ ...sheet, sheetAllowedDetents: [0.62, 0.94] }}
+				>
+					<Stack.Screen component={TableDiceScreen} name="TableDice" />
+					<Stack.Screen component={TableAddScreen} name="TableAdd" />
 				</Stack.Group>
 				<Stack.Screen
 					component={CampaignsScreen}
@@ -301,12 +319,7 @@ function Tabs() {
 					// A mesa abre em tela cheia, por cima das abas.
 					tabPress: (event) => {
 						event.preventDefault();
-						if (active)
-							navigation.getParent()?.navigate("Web", {
-								path: `/campaigns/${active.id}/vtt`,
-								title: "Mesa",
-								fullScreen: true,
-							});
+						if (active) navigation.getParent()?.navigate("Table");
 					},
 				})}
 				name="Mesa"

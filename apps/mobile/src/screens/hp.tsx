@@ -5,6 +5,7 @@ import { planHpAction } from "@/lib/vtt/hp-quick";
 import { healthMax } from "../character";
 import { useEntity, useSaveHp } from "../data";
 import { type StackParams, useNav } from "../navigation";
+import { useScenes, useTokenActions, useTokens } from "../table";
 import { color, font, gutter, radius, text } from "../theme";
 import { Button, HpBar, Touchable, tap, useToast } from "../ui";
 
@@ -15,38 +16,96 @@ const digits = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "C", "0", "⌫"];
  * nada sobe nem cobre os botões.
  */
 export function HpScreen({ route }: { route: RouteProp<StackParams, "Hp"> }) {
+	const { params } = route;
+	return "tokenId" in params ? (
+		<TokenHp sceneId={params.sceneId} tokenId={params.tokenId} />
+	) : (
+		<CharacterHp id={params.id} />
+	);
+}
+
+function CharacterHp({ id }: { id: string }) {
+	const saveHp = useSaveHp();
+	const { entity: character } = useEntity("character", id);
+	if (!character) return null;
+	const before = {
+		current: character.health || 0,
+		temp: character.tempHealth || 0,
+	};
+	return (
+		<HpPad
+			before={before}
+			max={healthMax(character)}
+			name={character.characterName}
+			save={(next, undo) =>
+				saveHp(
+					undo
+						? { ...character, health: undo.current, tempHealth: undo.temp }
+						: character,
+					next,
+				)
+			}
+		/>
+	);
+}
+
+/** Peça sem ficha (monstro, NPC): a vida fica na própria peça. */
+function TokenHp({ sceneId, tokenId }: { sceneId: string; tokenId: string }) {
+	const scene = useScenes().data?.find((item) => item.id === sceneId);
+	const token = useTokens(sceneId).data?.find((item) => item.id === tokenId);
+	const { update } = useTokenActions(scene);
+	if (!token) return null;
+	const current = token.hpCurrent ?? 0;
+	return (
+		<HpPad
+			before={{ current, temp: token.tempHp ?? 0 }}
+			max={token.hpMax ?? current}
+			name={token.name}
+			save={(next) =>
+				update(token, { hpCurrent: next.current, tempHp: next.temp })
+			}
+		/>
+	);
+}
+
+interface Hp {
+	current: number;
+	temp: number;
+}
+
+function HpPad({
+	name,
+	before,
+	max,
+	save,
+}: {
+	name: string;
+	before: Hp;
+	max: number;
+	/** `undo` é o valor que está valendo quando o desfazer é tocado. */
+	save: (next: Hp, undo?: Hp) => Promise<void>;
+}) {
 	const nav = useNav();
 	const toast = useToast();
-	const saveHp = useSaveHp();
-	const { entity: character } = useEntity("character", route.params.id);
 	const [typed, setTyped] = useState("");
-	if (!character) return null;
-
-	const max = healthMax(character);
-	const temp = character.tempHealth || 0;
-	const before = { current: character.health || 0, temp };
+	const { temp } = before;
 	const amount = Number(typed) || 0;
 	const state = { ...before, max, canTemp: true };
 
-	function apply(next: { current: number; temp: number }, message: string) {
-		if (!character) return;
+	function apply(next: Hp, message: string) {
 		nav.goBack();
 		if (next.current === before.current && next.temp === before.temp) {
 			toast.show("Nada mudou.");
 			return;
 		}
-		void saveHp(character, next).then(
+		void save(next).then(
 			() =>
 				toast.show({
 					message,
 					tone: "info",
 					action: {
 						label: "Desfazer",
-						onPress: () =>
-							void saveHp(
-								{ ...character, health: next.current, tempHealth: next.temp },
-								before,
-							).catch(toast.fail),
+						onPress: () => void save(before, next).catch(toast.fail),
 					},
 				}),
 			toast.fail,
@@ -61,7 +120,7 @@ export function HpScreen({ route }: { route: RouteProp<StackParams, "Hp"> }) {
 			<View style={styles.top}>
 				<View style={styles.flex}>
 					<Text numberOfLines={1} style={text.label}>
-						{character.characterName}
+						{name}
 					</Text>
 					<Text maxFontSizeMultiplier={1.2} style={styles.now}>
 						{before.current}
@@ -110,9 +169,7 @@ export function HpScreen({ route }: { route: RouteProp<StackParams, "Hp"> }) {
 					disabled={amount === 0}
 					icon="remove"
 					label={amount ? `Dano → ${damage.current}` : "Dano"}
-					onPress={() =>
-						apply(damage, `${amount} de dano em ${character.characterName}.`)
-					}
+					onPress={() => apply(damage, `${amount} de dano em ${name}.`)}
 					style={styles.flex}
 					variant="danger"
 				/>
@@ -120,9 +177,7 @@ export function HpScreen({ route }: { route: RouteProp<StackParams, "Hp"> }) {
 					disabled={amount === 0}
 					icon="add"
 					label={amount ? `Cura → ${heal.current}` : "Cura"}
-					onPress={() =>
-						apply(heal, `${amount} de cura em ${character.characterName}.`)
-					}
+					onPress={() => apply(heal, `${amount} de cura em ${name}.`)}
 					style={[styles.flex, styles.heal]}
 				/>
 			</View>

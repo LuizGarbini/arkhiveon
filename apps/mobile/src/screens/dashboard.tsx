@@ -323,13 +323,7 @@ function Hero({ campaign }: { campaign: Campaign }) {
 			<Touchable
 				accessibilityLabel="Entrar na mesa"
 				haptic
-				onPress={() =>
-					nav.navigate("Web", {
-						path: `/campaigns/${campaign.id}/vtt`,
-						title: "Mesa",
-						fullScreen: true,
-					})
-				}
+				onPress={() => nav.navigate("Table")}
 				style={styles.heroButton}
 			>
 				<Ionicons name="play" size={17} color={color.heroTo} />

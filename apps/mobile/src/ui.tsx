@@ -601,7 +601,7 @@ export function SheetFrame({
 	children: ReactNode;
 }) {
 	return (
-		<View style={styles.sheet}>
+		<View collapsable={false} style={styles.sheet}>
 			<View style={styles.sheetTop}>
 				<Text
 					accessibilityRole="header"

@@ -249,7 +249,7 @@ function ResultCard({
 }
 
 /** O d20 gira, assenta e só então mostra o total. */
-function Die({ value, tint }: { value: number; tint: string }) {
+export function Die({ value, tint }: { value: number; tint: string }) {
 	const still = useReducedMotion();
 	const spin = useSharedValue(still ? 1 : 0);
 	const scale = useSharedValue(1);
