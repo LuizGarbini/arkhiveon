@@ -275,6 +275,7 @@ function Room({ scene }: { scene: TableScene }) {
 				scene={scene}
 				selectedId={selected?.id ?? null}
 				sights={sights}
+				frame={visible}
 				start={hero ?? null}
 				tokens={visible}
 				turnId={turnToken}

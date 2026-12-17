@@ -100,6 +100,7 @@ export function TableMap({
 	selectedId,
 	turnId,
 	start,
+	frame,
 	insets,
 	blocked,
 	onSelect,
@@ -121,6 +122,8 @@ export function TableMap({
 	turnId: string | null;
 	/** Onde a câmera abre; sem isso, o mapa inteiro. */
 	start: Point | null;
+	/** Sem `start`, a câmera abre enquadrando estes pontos (as peças à vista). */
+	frame: readonly Point[];
 	insets: { top: number; bottom: number };
 	blocked: (from: Point, to: Point) => boolean;
 	onSelect: (id: string | null) => void;
@@ -168,6 +171,25 @@ export function TableMap({
 		y: middle().y - point.y * zoom,
 	});
 	const whole = () => around({ x: width / 2, y: height / 2 }, minScale(size));
+	// As peças com três casas de folga em volta, sem passar do zoom de abrir nem
+	// ficar menor que o mapa inteiro.
+	const framed = () => {
+		const xs = frame.map((point) => point.x);
+		const ys = frame.map((point) => point.y);
+		const pad = cell * 3;
+		const left = Math.max(0, Math.min(...xs) - pad);
+		const top = Math.max(0, Math.min(...ys) - pad);
+		const boxW = Math.min(width, Math.max(...xs) + pad) - left;
+		const boxH = Math.min(height, Math.max(...ys) + pad) - top;
+		const zoom = Math.min(
+			size.width / boxW,
+			(size.height - insets.top - insets.bottom) / boxH,
+		);
+		return around(
+			{ x: left + boxW / 2, y: top + boxH / 2 },
+			Math.min(openCell / cell, Math.max(minScale(size), zoom * 0.94)),
+		);
+	};
 
 	useImperativeHandle(ref, () => ({
 		focus: (point) =>
@@ -439,7 +461,9 @@ export function TableMap({
 					if (placed) return;
 					const first = start
 						? around(start, Math.max(openCell / cell, minScale(size)))
-						: whole();
+						: frame.length > 0
+							? framed()
+							: whole();
 					scale.value = first.scale;
 					x.value = first.x;
 					y.value = first.y;
