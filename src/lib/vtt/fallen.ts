@@ -1,4 +1,5 @@
 import { useRPGStore } from "@/lib/store";
+import type { Character } from "@/lib/store/types";
 import { getTokenVitals, selectLinkedSheetHpStamp } from "./character-hp";
 import type { Combatant } from "./combat";
 import { type DeathSaves, deathState, usesDeathSaves } from "./death-save";
@@ -39,8 +40,21 @@ export function isHeroToken(
 	token: Pick<VTTToken, "characterId" | "hasIndependentSheet" | "controlledBy">,
 ): boolean {
 	return (
-		token.controlledBy.length > 0 ||
-		Boolean(token.characterId && !token.hasIndependentSheet)
+		Boolean(token.characterId && !token.hasIndependentSheet) ||
+		token.controlledBy.length > 0
+	);
+}
+
+/** Dano nesta peça, com 0 PV, soma falha contra a morte (regra no banco). */
+export function marksDeathFailures(
+	token: Parameters<typeof isHeroToken>[0],
+	character: Pick<Character, "system" | "deathSaves"> | null | undefined,
+): boolean {
+	return Boolean(
+		character &&
+			isHeroToken(token) &&
+			usesDeathSaves(character.system) &&
+			deathState(character.deathSaves) !== "dead",
 	);
 }
 

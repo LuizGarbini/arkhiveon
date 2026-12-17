@@ -183,7 +183,12 @@ function HpPreview({
 			{plan.after.current === 0 && plan.before.current > 0 ? (
 				<span className="font-medium text-destructive">· cai a 0 PV</span>
 			) : null}
-			{plan.overflow > 0 ? (
+			{plan.fails ? (
+				<span className="font-medium text-destructive">
+					{plan.after.temp !== plan.before.temp ? "· " : ""}Soma falha contra a
+					morte
+				</span>
+			) : plan.overflow > 0 ? (
 				<span className="text-muted-foreground">
 					· sobram {plan.overflow} de dano
 				</span>
@@ -270,6 +275,7 @@ export function SheetHp({
 	max,
 	showMax,
 	temp = 0,
+	dying = false,
 	name,
 	compact = false,
 	historyDamage,
@@ -286,6 +292,8 @@ export function SheetHp({
 	max: number;
 	showMax: boolean;
 	temp?: number;
+	/** Com 0 PV, dano ainda soma falha contra a morte. */
+	dying?: boolean;
 	/** Nome no título do painel (“Pontos de vida · Elara”). */
 	name?: string;
 	compact?: boolean;
@@ -337,7 +345,13 @@ export function SheetHp({
 	const busy = saving !== null;
 	// Por diferença, a vida temporária entra na conta de qualquer pessoa.
 	const damageUsesTemp = canTemp || Boolean(delta);
-	const state = { current, max, temp, canTemp: damageUsesTemp };
+	const state = {
+		current,
+		max,
+		temp,
+		canTemp: damageUsesTemp,
+		dying: dying && Boolean(delta),
+	};
 
 	const parsed = parseHpInput(raw);
 	const invalid = parsed.kind === "invalid";

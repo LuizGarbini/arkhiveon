@@ -12,6 +12,7 @@ import {
 	resolveTokenHp,
 	toCharacterHpSaveError,
 } from "./character-hp";
+import type { DeathSaves } from "./death-save";
 import { planHpDelta } from "./hp-delta";
 import type { HpValues } from "./hp-quick";
 import type { VTTToken } from "./types";
@@ -46,7 +47,7 @@ const isMissing = (error: { code?: string }) =>
 	error.code === "PGRST202" || error.code === "42883";
 
 /** O valor que o banco devolveu vale na hora; o tempo real confirma depois. */
-function accept(token: Target, values: HpValues) {
+function accept(token: Target, values: HpValues, saves?: DeathSaves) {
 	const sheet = sheetOf(token);
 	if (!sheet) {
 		useVTTStore.getState().updateToken(token.id, {
@@ -68,6 +69,7 @@ function accept(token: Target, values: HpValues) {
 						...(item.health <= 0 && values.current > 0
 							? { deathSaves: { successes: 0, failures: 0 } }
 							: {}),
+						...(saves && { deathSaves: saves }),
 					}
 				: item,
 		),
@@ -79,6 +81,16 @@ function readValues(data: unknown): HpValues {
 	if (typeof current !== "number" || typeof temp !== "number")
 		throw new Error("Não foi possível ler os PV salvos.");
 	return { current, temp };
+}
+
+/** Dano em 0 PV soma falha no banco, que devolve as marcas como ficaram. */
+function readSaves(data: unknown): DeathSaves | undefined {
+	const saves = (data as { deathSaves?: Partial<DeathSaves> } | null)
+		?.deathSaves;
+	return typeof saves?.successes === "number" &&
+		typeof saves.failures === "number"
+		? { successes: saves.successes, failures: saves.failures }
+		: undefined;
 }
 
 /** Chama duas vezes só quando a rede falhou: o id garante um ajuste só. */
@@ -118,7 +130,7 @@ export async function changeTokenHp({
 		if (!error) {
 			const after = readValues(data);
 			const before = readValues((data as { before?: unknown }).before);
-			accept(token, after);
+			accept(token, after, readSaves(data));
 			return { before, after };
 		}
 		if (!isMissing(error)) throw toCharacterHpSaveError(error);
@@ -157,7 +169,7 @@ export async function undoTokenHp(
 	);
 	if (error?.code === "23514") return false;
 	if (error) throw toCharacterHpSaveError(error);
-	accept(token, readValues(data));
+	accept(token, readValues(data), readSaves(data));
 	return true;
 }
 

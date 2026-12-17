@@ -114,3 +114,24 @@ it("desfazer recusado porque alguém mexeu depois devolve falso", async () => {
 	expect(await undoTokenHp(token, "pedido")).toBe(false);
 	expect(odila().health).toBe(24);
 });
+
+it("dano em 0 PV e o desfazer trazem do banco as marcas contra a morte", async () => {
+	useRPGStore.setState({ characters: [{ ...odila(), health: 0 }] });
+	server.rpc.mockResolvedValueOnce({
+		data: {
+			current: 0,
+			temp: 0,
+			before: { current: 0, temp: 0 },
+			deathSaves: { successes: 0, failures: 3 },
+		},
+		error: null,
+	});
+	await ask();
+	expect(odila().deathSaves).toEqual({ successes: 0, failures: 3 });
+	server.rpc.mockResolvedValueOnce({
+		data: { current: 0, temp: 0, deathSaves: { successes: 0, failures: 2 } },
+		error: null,
+	});
+	expect(await undoTokenHp(token, "pedido")).toBe(true);
+	expect(odila().deathSaves).toEqual({ successes: 0, failures: 2 });
+});

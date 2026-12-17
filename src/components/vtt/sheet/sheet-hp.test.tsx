@@ -698,3 +698,34 @@ describe("SheetHp · por diferença", () => {
 		);
 	});
 });
+
+describe("SheetHp · caído", () => {
+	const values = { current: 0, temp: 0 };
+	const delta = () => ({
+		apply: vi.fn().mockResolvedValue({ before: values, after: values }),
+		undo: vi.fn().mockResolvedValue(true),
+	});
+
+	it("aplica dano em 0 PV e avisa que soma falha", async () => {
+		const hp = delta();
+		setup({ current: 0, dying: true, delta: hp });
+		openPanel();
+		fireEvent.change(screen.getByRole("textbox"), { target: { value: "-7" } });
+		expect(screen.getByText(/Soma falha contra a\s+morte/)).toBeTruthy();
+		await act(async () => press("Aplicar 7 de dano"));
+		expect(hp.apply).toHaveBeenCalledWith(
+			-7,
+			expect.any(String),
+			expect.any(Function),
+		);
+	});
+
+	it("criatura em 0 PV segue sem dano a aplicar", () => {
+		setup({ current: 0, delta: delta() });
+		openPanel();
+		expect(screen.getByRole("button", { name: "Tirar 5 PV" })).toHaveProperty(
+			"disabled",
+			true,
+		);
+	});
+});

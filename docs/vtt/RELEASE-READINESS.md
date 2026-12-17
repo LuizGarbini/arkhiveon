@@ -138,7 +138,11 @@ Tocaram sem login, sem som, em velocidade reduzida. Nada foi baixado.
 A sessão inteira foi filmada com uma mestra e dois jogadores em celular
 simulado. Corrigido: a magia em área não aparecia na planta 2D, o aviso do
 convite cobria a Biblioteca e as iniciais repetidas confundiam as peças.
-Em aberto: dano em quem já está com 0 PV não soma falha contra a morte.
+
+Dano em quem já está com 0 PV agora soma a falha contra a morte, em
+`20261218040000`: uma por dano, duas no crítico, três se alcança o PV máximo. O
+desfazer devolve as marcas. 27 testes SQL e ensaio local com mestra e jogador.
+Sem a migração, o mestre continua marcando à mão.
 
 ## Conferir no telefone
 

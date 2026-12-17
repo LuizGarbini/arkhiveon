@@ -5,6 +5,7 @@ import {
 	selectSheetHealth,
 	selectSheetHealthMax,
 } from "@/lib/vtt/character-hp";
+import { marksDeathFailures } from "@/lib/vtt/fallen";
 import {
 	historyDamageIsCurrent,
 	recentHistoryDamage,
@@ -15,6 +16,7 @@ import {
 	type VTTCharacterOwner,
 } from "@/lib/vtt/permissions";
 import { useRollStore } from "@/lib/vtt/roll-store";
+import { tokenSheetCharacter } from "@/lib/vtt/token-sheet";
 import type { VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { saveVTTTokenTempHp } from "./save-vtt-token-temp-hp";
@@ -73,6 +75,9 @@ export function VTTBoardHp({
 		{ characters: character ? [character] : [] },
 		token,
 	);
+	const clone = useVTTStore((state) =>
+		token.hasIndependentSheet ? state.tokenSheets?.[token.id] : undefined,
+	);
 	const entries = useRollStore((state) => state.entries);
 	const results = useRollStore((state) => state.results);
 	const sessionId = useRollStore((state) => state.sessionId);
@@ -119,6 +124,10 @@ export function VTTBoardHp({
 			current={health.current}
 			max={health.max}
 			temp={health.temp}
+			dying={marksDeathFailures(
+				token,
+				character ?? (clone && tokenSheetCharacter(clone)),
+			)}
 			showMax={canManage || !health.fromSheet}
 			historyDamage={damage}
 			validateHistoryDamage={(draft) =>

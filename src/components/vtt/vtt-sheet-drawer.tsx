@@ -54,6 +54,7 @@ import {
 	selectSheetHealthMax,
 } from "@/lib/vtt/character-hp";
 import { canonicalDiceFormula, rollDiceLocally } from "@/lib/vtt/dice";
+import { marksDeathFailures } from "@/lib/vtt/fallen";
 import { rollOnTable } from "@/lib/vtt/feed-sync";
 import {
 	clampMiniPos,
@@ -893,6 +894,7 @@ function SheetContent({
 				showMax,
 				temp: original?.tempHealth ?? token.tempHp ?? 0,
 				name: character?.characterName || token.name,
+				dying: marksDeathFailures(token, character),
 				delta: tokenHpDelta(token, canManage),
 				onChange: (next, options) =>
 					onUpdateToken(token.id, { hpCurrent: next }, options),
