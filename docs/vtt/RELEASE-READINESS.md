@@ -55,13 +55,14 @@ podem entrar como referência bibliográfica sem autorização.
 
 ## Comparação com outros produtos
 
-Consulta em 15/12/2026, por páginas públicas. Nenhum produto foi instalado.
+Consulta em 15/12/2026, por páginas públicas; Foundry e VVD revistos em
+16/12/2026. Nenhum produto foi instalado.
 
 | Produto | O que a fonte mostra | Arkhiveon hoje |
 | --- | --- | --- |
-| [Foundry](https://foundryvtt.com/releases/14.359) | Cenas com vários andares, janelas destacáveis e efeitos com duração. [Compra única de US$ 50](https://foundryvtt.com/purchase/) | Passagens ligam cenas; sem andares empilhados. Não exige instalação |
+| [Foundry](https://foundryvtt.com/releases/14.371) | Cenas com vários andares, regiões que disparam ações, aventuras oficiais e muitos módulos. 3D e magias animadas só por módulo. Celular sem suporte, [mínimo de 1366 × 768](https://foundryvtt.com/article/requirements/). [Compra única de US$ 50](https://foundryvtt.com/purchase/), só quem hospeda paga | Mais fraco em profundidade e conteúdo. 3D, magias e celular já incluídos; passagens ligam cenas, sem andares empilhados. Não exige instalação |
 | [Roll20](https://help.roll20.net/hc/en-us/articles/28498571071255-Roll20-Subscriptions) | A busca aponta iluminação dinâmica só em plano pago. A página oficial recusou a leitura: **não verificado** | Luz e névoa já incluídas; limites de plano em aberto |
-| [VVD](https://www.instagram.com/reel/DggCulTuIv0/) | Planejador do mestre, diário coletivo, site da campanha e convite interativo | Mais forte no mapa; mais fraco na apresentação da campanha e no convite |
+| [VVD](https://vvd.world/?for=campaigns) | Planejador, diário em livro, site da campanha, convite em carta e mundo em mapas 2D e 3D (beta). Declara encontros, iniciativa e PV. Interface em português. [Grátis com uma campanha; pago de US$ 6,99 a 35 por mês](https://vvd.world/pricing.md). Mapa tático com paredes e névoa: **não encontrado**, o que não prova que falte | Mais forte no mapa de combate; mais fraco na apresentação da campanha, no convite e na exportação do mundo |
 | [Alchemy](https://alchemyrpg.com/dungeonsanddragons) | Cenas com arte, som e movimento; mapa tático não é o foco (só resultados de busca) | Mapa 2D e 3D do mesmo lugar; cenas narrativas mais simples |
 | [Dungeon Alchemist](https://steamcommunity.com/app/1588530/discussions/0/4631482382562711649) | Gera mapas e exporta imagem, vídeo e paredes; sem exportação 3D completa (só resultados de busca) | Joga no mesmo mapa 3D que gerou; biblioteca de objetos menor |
 | [LegendKeeper](https://www.legendkeeper.com/pricing) | Wiki, mapas e quadros; US$ 9 por mês; leitura e exportação grátis | Exportação completa ainda em construção |
@@ -131,6 +132,13 @@ Tocaram sem login, sem som, em velocidade reduzida. Nada foi baixado.
    das magias e envio da branch local.
 2. Uma sessão com pessoas de verdade, uma delas em telefone físico.
 3. Juntar a `main` na pilha #267, #269 e #270, que ainda não têm a #272 e a #273.
+
+## Achado ao filmar a sessão (16/12/2026)
+
+A sessão inteira foi filmada com uma mestra e dois jogadores em celular
+simulado. Corrigido: a magia em área não aparecia na planta 2D, o aviso do
+convite cobria a Biblioteca e as iniciais repetidas confundiam as peças.
+Em aberto: dano em quem já está com 0 PV não soma falha contra a morte.
 
 ## Conferir no telefone
 
