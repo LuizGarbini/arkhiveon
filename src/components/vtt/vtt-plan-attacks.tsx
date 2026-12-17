@@ -1,10 +1,18 @@
-import { type RefObject, useLayoutEffect, useRef, useState } from "react";
+import {
+	type ReactNode,
+	type RefObject,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { measureAttackDistance } from "@/lib/vtt/attack-range";
+import { attackAsked, suggestAttackTarget } from "@/lib/vtt/attack-target";
 import { cameraCenteredOn } from "@/lib/vtt/camera-pull";
 import { wallBlocksRay } from "@/lib/vtt/line-of-sight";
 import type { VTTCharacterOwner } from "@/lib/vtt/permissions";
+import { stage } from "@/lib/vtt/stage";
 import type { VTTScene, VTTToken } from "@/lib/vtt/types";
 import { clampPlanZoom } from "@/lib/vtt/viewport";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
@@ -22,6 +30,8 @@ export function VTTPlanAttacks({
 	pickingTargetRef,
 	userId,
 	characterOwners,
+	lead,
+	tail,
 }: {
 	scene: VTTScene;
 	attacker: VTTToken;
@@ -32,9 +42,18 @@ export function VTTPlanAttacks({
 	pickingTargetRef: RefObject<boolean>;
 	userId: string;
 	characterOwners: readonly VTTCharacterOwner[];
+	/** Antes e depois de Ataques, enquanto ninguém está mirando. */
+	lead?: ReactNode;
+	tail?: ReactNode;
 }) {
-	const [phase, setPhase] = useState<"closed" | "panel" | "map">("closed");
-	const [targetId, setTargetId] = useState<string | null>(null);
+	const suggest = (lastId?: string | null) =>
+		suggestAttackTarget(attacker, tokens.filter(canSee), lastId);
+	const [phase, setPhase] = useState<"closed" | "panel" | "map">(() =>
+		attackAsked(attacker.id) ? "panel" : "closed",
+	);
+	const [targetId, setTargetId] = useState<string | null>(() =>
+		attackAsked(attacker.id) ? suggest() : null,
+	);
 	const backButton = useRef<HTMLButtonElement>(null);
 	const viewport = useVTTStore((state) => state.viewport);
 	const diagonalRule = useVTTStore((state) => state.diagonalRule);
@@ -170,12 +189,15 @@ export function VTTPlanAttacks({
 			)}
 			<div
 				data-vtt-action-bar=""
+				data-vtt-bar-wide=""
+				{...stage("bar")}
 				className={cn(
-					"absolute inset-x-3 bottom-[4.25rem] z-20 mx-auto flex w-fit max-w-full flex-wrap items-center justify-center gap-2",
-					phase !== "closed" &&
+					"absolute z-20 flex w-fit max-w-full flex-wrap items-center justify-center gap-2",
+					(phase !== "closed" || lead) &&
 						"rounded-xl border border-border/70 bg-card/95 p-1.5 shadow-md backdrop-blur-md",
 				)}
 			>
+				{phase !== "map" && lead}
 				{phase === "map" && (
 					<>
 						<output className="px-2 text-center text-xs text-muted-foreground">
@@ -184,6 +206,7 @@ export function VTTPlanAttacks({
 						<button
 							ref={backButton}
 							type="button"
+							data-vtt-back=""
 							className={buttonVariants({ variant: "outline", size: "touch" })}
 							onClick={() => setPhase("panel")}
 						>
@@ -214,7 +237,7 @@ export function VTTPlanAttacks({
 							targetDistance: distance,
 							obstructed,
 							onOpenChange: (open) => {
-								if (open && phase === "closed") setTargetId(null);
+								if (open && phase === "closed") setTargetId(suggest(targetId));
 								setPhase((current) =>
 									open ? "panel" : current === "map" ? current : "closed",
 								);
@@ -232,6 +255,7 @@ export function VTTPlanAttacks({
 						}}
 					/>
 				</div>
+				{phase !== "map" && tail}
 			</div>
 		</>
 	);

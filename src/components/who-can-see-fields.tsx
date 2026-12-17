@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
+import { memberLabel } from "@/lib/account/person-name";
 import {
 	membershipRoleLabel,
 	SHARE_OPTIONS,
@@ -40,6 +41,7 @@ export function useCampaignPeople(enabled: boolean): {
 						.filter((member) => member.role !== "owner")
 						.map((member) => ({
 							userId: member.userId,
+							name: member.name,
 							email: member.email,
 							role: member.role,
 						})),
@@ -141,7 +143,7 @@ export function WhoCanSeeFields({
 												onChange={() => togglePerson(person.userId)}
 											/>
 											<span className="min-w-0 flex-1 truncate text-sm text-foreground">
-												{person.email || "Participante"}
+												{memberLabel(person)}
 											</span>
 											<span className="shrink-0 text-xs text-muted-foreground">
 												{membershipRoleLabel(person.role)}

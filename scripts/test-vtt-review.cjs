@@ -697,7 +697,7 @@ async function checkSheetMaxHp(browser, viewport, extra, errors) {
 		await go("/campaigns/demo-tabletop/vtt");
 		await page.locator('nav[aria-label="Cenas da mesa"] button').first().waitFor();
 		await page.waitForTimeout(500);
-		const roster = page.getByRole("button", { name: "Personagens e NPCs" });
+		const roster = page.getByRole("button", { name: "Biblioteca de personagens e NPCs" });
 		if ((await roster.getAttribute("aria-expanded")) !== "true") await press(roster);
 		await press(
 			page

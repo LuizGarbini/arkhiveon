@@ -108,11 +108,20 @@ describe("tópico, config e mensagens", () => {
 		});
 	});
 
-	it("nome na mesa: nome completo, e-mail, Aventureiro", () => {
+	it("nome na mesa: o do cadastro ou Aventureiro, nunca o e-mail", () => {
 		expect(
 			roomDisplayName({ id: "a", user_metadata: { full_name: "Ana" } }),
 		).toBe("Ana");
-		expect(roomDisplayName({ id: "a", email: "bia@x.com" })).toBe("bia");
+		expect(
+			roomDisplayName({
+				id: "a",
+				email: "bia@x.com",
+				user_metadata: { name: "Bia Reis" },
+			}),
+		).toBe("Bia Reis");
+		expect(roomDisplayName({ id: "a", email: "bia@x.com" })).toBe(
+			"Aventureiro",
+		);
 		expect(roomDisplayName({ id: "a" })).toBe("Aventureiro");
 	});
 
@@ -175,6 +184,7 @@ describe("roteamento de eventos", () => {
 		attachRoomHandlers(channel as unknown as RealtimeChannel, ctx);
 		expect(calls).toEqual([
 			"presence:sync",
+			"presence:join",
 			"presence:leave",
 			...ROOM_BROADCAST_EVENTS.map((event) => `broadcast:${event}`),
 		]);
@@ -366,4 +376,28 @@ it("informa o autor e a rota validada depois que a posição foi entregue à mes
 	cancel();
 	roomBroadcastHandlers.token_drag_batch(ctx, event);
 	expect(observe).toHaveBeenCalledTimes(1);
+});
+
+it("ignora arrasto de peça que o remetente não conduz", () => {
+	const { ctx, state, actions } = makeCtx();
+	ctx.mayDrag = (sender, tokenId) => sender === "odila" && tokenId === "odila";
+	const forged = [
+		{ tokenId: "traidor", x: 500, y: 1100 },
+		{ tokenId: "odila", x: 10, y: 20 },
+	];
+	roomBroadcastHandlers.token_drag_batch(
+		ctx,
+		roomMessages.tokenDragBatch(forged, "odila"),
+	);
+	expect(state.setTokenTargetPositions).toHaveBeenCalledExactlyOnceWith([
+		forged[1],
+	]);
+	roomBroadcastHandlers.token_drag(
+		ctx,
+		roomMessages.tokenDrag("traidor", 500, 1100, "odila"),
+	);
+	roomBroadcastHandlers.token_drag(ctx, {
+		payload: { tokenId: "odila", x: 1, y: 1 },
+	});
+	expect(actions.setTokenTargetPosition).not.toHaveBeenCalled();
 });

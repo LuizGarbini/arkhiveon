@@ -1,4 +1,5 @@
-import { type CSSProperties, useMemo } from "react";
+import { type CSSProperties, useMemo, useRef, useState } from "react";
+import { useIsPhone } from "@/components/character-sheet/view/number-detail";
 import { OriginChipItem } from "@/components/character-sheet/view/ui-primitives";
 import { Button } from "@/components/ui/button";
 import {
@@ -10,7 +11,6 @@ import {
 	pickSlotFor,
 	slotsRemaining,
 	spellSlotsOf,
-	spendSlot,
 } from "@/core/rules";
 import type {
 	Character,
@@ -19,6 +19,8 @@ import type {
 	SpellSlotsState,
 } from "@/lib/store/types";
 import { cn } from "@/lib/utils";
+import { setSpellNext, useSpellNext } from "@/lib/vtt/spell-next";
+import { planHasNext, spellPlan } from "@/lib/vtt/spell-plan";
 import {
 	ArcaneShieldGlyph,
 	BowTargetGlyph,
@@ -26,6 +28,13 @@ import {
 	SpellRuneGlyph,
 } from "./sheet-icons";
 import type { SheetRolls } from "./sheet-types";
+import {
+	type CastDraft,
+	type CastRequest,
+	newCastDraft,
+	SpellCastPanel,
+} from "./spell-cast-panel";
+import { markSpellArea, SpellNextPanel } from "./spell-next-panel";
 import type { SheetResourceApi } from "./use-sheet-resources";
 import { useSheetWeaponAttacks } from "./use-sheet-weapon-attacks";
 
@@ -60,7 +69,31 @@ function levelHint(level: number, slots: SpellSlotsState): string {
 	return hasSpellSlots(slots) ? "sem espaços" : "";
 }
 
-function EmptyWeapons({ onOpenEquipment }: { onOpenEquipment?: () => void }) {
+function EmptyWeapons({
+	compact,
+	onOpenEquipment,
+}: {
+	/** Quem vive de magia não pode rolar a tela por causa de um aviso. */
+	compact: boolean;
+	onOpenEquipment?: () => void;
+}) {
+	if (compact)
+		return (
+			<div className="flex items-center justify-between gap-2 pl-1 text-xs text-muted-foreground">
+				Nenhuma arma equipada
+				{onOpenEquipment && (
+					<Button
+						type="button"
+						size="touch"
+						variant="ghost"
+						className="px-2.5 text-xs"
+						onClick={onOpenEquipment}
+					>
+						Abrir equipamento
+					</Button>
+				)}
+			</div>
+		);
 	return (
 		<div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-white/[0.1] bg-black/25 px-5 py-7 text-center shadow-[inset_0_1px_0_oklch(1_0_0/0.03)]">
 			<span className="flex size-10 items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.03] text-primary/85 shadow-[inset_0_1px_0_oklch(1_0_0/0.06)]">
@@ -87,10 +120,14 @@ function EmptyWeapons({ onOpenEquipment }: { onOpenEquipment?: () => void }) {
 	);
 }
 
+// Pedidos cuja resposta se perdeu. Ficam fora do componente: trocar de aba ou
+// fechar a ficha não pode transformar a repetição num segundo gasto.
+const unanswered = new Map<string, CastDraft>();
+
 /**
  * Ataques das armas equipadas (acerto e dano vão para o chat da mesa), o ataque
- * e a CD de magia, e as magias da ficha por nível. Lançar uma magia gasta o
- * espaço certo (o do nível; sem ele, o de Pacto ou o mais próximo acima).
+ * e a CD de magia, e as magias da ficha por nível. Lançar abre a confirmação, já
+ * com o espaço do nível marcado (sem ele, o de Pacto ou o mais próximo acima).
  */
 export function AttacksTab({
 	character,
@@ -140,18 +177,79 @@ export function AttacksTab({
 		};
 	});
 
-	const cast = (spell: Spell) => {
-		const target = pickSlotFor(slots, spell.level);
-		if (target === null) return;
-		const next = spendSlot(slots, target);
-		if (next) resources.save({ spellSlotsState: next });
+	const [casting, setCasting] = useState<{
+		spellId: string;
+		draft: CastDraft;
+	} | null>(null);
+	const sheetKey =
+		(resources.independent && resources.casterTokenId) || character.id;
+	const next = useSpellNext((state) => state.byOwner[sheetKey]);
+	const [announcement, setAnnouncement] = useState("");
+	const isPhone = useIsPhone();
+	/** Ficha da campanha assina as rolagens; a cópia de ficha não. */
+	const signs = resources.independent ? null : character.id;
+	const planOf = (spell: Spell, slotLevel: number | null) =>
+		spellPlan({
+			spell,
+			slotLevel,
+			character,
+			dc: spellDc,
+			attack: spellAttack,
+		});
+	const castButtons = useRef(new Map<string, HTMLButtonElement>());
+	const draftKey = (spell: Spell) => `${sheetKey}:${spell.id}`;
+	const openCast = (spell: Spell) => {
+		setAnnouncement("");
+		setSpellNext(sheetKey, null);
+		setCasting({
+			spellId: spell.id,
+			draft:
+				unanswered.get(draftKey(spell)) ?? newCastDraft(slots, spell.level),
+		});
+	};
+	// A repetição fica guardada antes do envio: se a ficha fechar no meio, o
+	// próximo toque em Lançar retoma o mesmo id.
+	const sendCast = async (
+		spell: Spell,
+		draft: CastDraft,
+		request: CastRequest,
+	) => {
+		const key = draftKey(spell);
+		unanswered.set(key, {
+			...draft,
+			targetIds: request.targetIds,
+			error: {
+				message: "O último pedido desta magia ficou sem resposta.",
+				uncertain: true,
+			},
+		});
+		const result = await resources.cast(spell, request);
+		if (result.ok || !result.uncertain) unanswered.delete(key);
+		if (result.ok) {
+			const plan = planOf(spell, request.slotLevel);
+			if (planHasNext(plan))
+				setSpellNext(sheetKey, { spellId: spell.id, plan });
+			if (isPhone && plan.area)
+				markSpellArea(plan, signs, resources.casterTokenId, true);
+		}
+		return result;
+	};
+	const closeCast = (spell: Spell) => {
+		setCasting(null);
+		castButtons.current.get(spell.id)?.focus();
 	};
 
 	return (
-		<div className="space-y-5">
-			<section aria-label="Armas">
+		<div className="flex flex-col gap-5">
+			<section
+				aria-label="Armas"
+				className={cn(!attacks.length && spells.length > 0 && "order-last")}
+			>
 				{attacks.length === 0 ? (
-					<EmptyWeapons onOpenEquipment={onOpenEquipment} />
+					<EmptyWeapons
+						compact={spells.length > 0}
+						onOpenEquipment={onOpenEquipment}
+					/>
 				) : (
 					<div>
 						<ul className="divide-y divide-white/[0.06] overflow-hidden rounded-xl border border-white/[0.07] bg-linear-to-b from-white/[0.025] to-black/25 px-3 shadow-[inset_0_1px_0_oklch(1_0_0/0.04)]">
@@ -221,6 +319,7 @@ export function AttacksTab({
 
 			{hasCasting ? (
 				<section aria-label="Magias" className="space-y-3.5">
+					<output className="sr-only">{announcement}</output>
 					{hasSpellAttack || hasSpellDc ? (
 						<div className="space-y-1.5">
 							<dl className="flex items-stretch gap-3 rounded-xl border border-white/[0.07] bg-linear-to-b from-white/[0.025] to-black/25 p-2.5 shadow-[inset_0_1px_0_oklch(1_0_0/0.04)]">
@@ -289,8 +388,7 @@ export function AttacksTab({
 									</div>
 									<ul className="divide-y divide-white/[0.06] overflow-hidden rounded-xl border border-white/[0.07] bg-linear-to-b from-white/[0.025] to-black/25 px-3 shadow-[inset_0_1px_0_oklch(1_0_0/0.04)]">
 										{list.map((spell, index) => {
-											const target =
-												level > 0 ? pickSlotFor(slots, level) : null;
+											const open = casting?.spellId === spell.id;
 											return (
 												<li
 													key={spell.id}
@@ -299,32 +397,73 @@ export function AttacksTab({
 															"--stagger-index": Math.min(index, 7),
 														} as CSSProperties
 													}
-													className="group t-stagger-item flex items-center gap-3 py-2.5"
+													className="group t-stagger-item"
 												>
-													<span className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-black/35 text-primary/85 shadow-[inset_0_1px_0_oklch(1_0_0/0.06)] transition-colors duration-150 group-hover:border-primary/25">
-														<SpellRuneGlyph className="t-icon-spring size-3.5" />
-													</span>
-													<div className="min-w-0 flex-1">
-														<p className="truncate text-[13px] font-semibold">
-															{spell.name}
-														</p>
-														<p className="truncate text-xs text-muted-foreground">
-															{spellSubtitle(spell)}
-														</p>
+													<div className="flex items-center gap-3 py-2.5">
+														<span className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-white/[0.08] bg-black/35 text-primary/85 shadow-[inset_0_1px_0_oklch(1_0_0/0.06)] transition-colors duration-150 group-hover:border-primary/25">
+															<SpellRuneGlyph className="t-icon-spring size-3.5" />
+														</span>
+														<div className="min-w-0 flex-1">
+															<p className="truncate text-[13px] font-semibold">
+																{spell.name}
+															</p>
+															<p className="truncate text-xs text-muted-foreground">
+																{spellSubtitle(spell)}
+															</p>
+														</div>
+														{resources.canEdit ? (
+															<button
+																type="button"
+																ref={(node) => {
+																	if (node)
+																		castButtons.current.set(spell.id, node);
+																	else castButtons.current.delete(spell.id);
+																}}
+																aria-label={`Lançar ${spell.name}`}
+																aria-expanded={open}
+																onClick={() =>
+																	open ? closeCast(spell) : openCast(spell)
+																}
+																className={cn(
+																	pill,
+																	"border-white/[0.08] bg-linear-to-b from-white/[0.04] to-black/30 px-3 font-sans text-xs font-medium text-foreground [@media(hover:hover)]:hover:border-primary/40 [@media(hover:hover)]:hover:bg-primary/10 [@media(hover:hover)]:hover:text-primary",
+																)}
+															>
+																Lançar
+															</button>
+														) : null}
 													</div>
-													{level > 0 && resources.canEdit ? (
-														<button
-															type="button"
-															disabled={target === null}
-															aria-label={`Lançar ${spell.name} (gasta um espaço)`}
-															onClick={() => cast(spell)}
-															className={cn(
-																pill,
-																"border-white/[0.08] bg-linear-to-b from-white/[0.04] to-black/30 px-3 font-sans text-xs font-medium text-foreground [@media(hover:hover)]:hover:border-primary/40 [@media(hover:hover)]:hover:bg-primary/10 [@media(hover:hover)]:hover:text-primary",
-															)}
-														>
-															Lançar
-														</button>
+													{open && casting ? (
+														<SpellCastPanel
+															spell={spell}
+															level={level}
+															slots={slots}
+															draft={casting.draft}
+															casterTokenId={resources.casterTokenId}
+															isStaff={resources.isStaff}
+															marksArea={
+																isPhone && Boolean(planOf(spell, null).area)
+															}
+															onChange={(draft) =>
+																setCasting({ spellId: spell.id, draft })
+															}
+															onCast={(request) =>
+																sendCast(spell, casting.draft, request)
+															}
+															onDone={(message) => {
+																setAnnouncement(message);
+																closeCast(spell);
+															}}
+															onClose={() => closeCast(spell)}
+														/>
+													) : next?.spellId === spell.id ? (
+														<SpellNextPanel
+															plan={next.plan}
+															rolls={rolls}
+															characterId={signs}
+															casterTokenId={resources.casterTokenId}
+															onClose={() => setSpellNext(sheetKey, null)}
+														/>
 													) : null}
 												</li>
 											);

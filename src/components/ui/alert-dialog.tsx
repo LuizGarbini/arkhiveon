@@ -15,6 +15,8 @@ function AlertDialogContent({
 	return (
 		<AlertDialogPrimitive.Portal>
 			<AlertDialogPrimitive.Backdrop
+				// Dentro de outra janela, o Base UI omite o fundo e as duas se confundem.
+				forceRender
 				data-slot="alert-dialog-overlay"
 				className="fixed inset-0 isolate z-50 bg-black/60 backdrop-blur-md duration-150 data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0"
 			/>

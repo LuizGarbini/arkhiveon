@@ -181,6 +181,7 @@ describe("dados de vida", () => {
 		expect(longRestHitDiceUsed(1, 1)).toBe(0);
 		expect(longRestHitDiceUsed(0, 14)).toBe(0);
 		expect(longRestHitDiceUsed(5, 0)).toBe(0);
+		expect(longRestHitDiceUsed(14, 14, "dnd2024")).toBe(0);
 	});
 });
 

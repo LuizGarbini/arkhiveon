@@ -17,7 +17,7 @@ const steps = [
 	[-1, 1],
 	[1, 1],
 ] as const;
-const maxVisited = 384;
+const defaultMaxVisited = 384;
 // Evite travar o mapa em deslocamentos ou escalas excepcionais. Ao
 // atingir o teto, mantém a prévia individual sem exibir uma borda falsa.
 const maxRangeVisited = 1200;
@@ -45,6 +45,8 @@ type WalkBoard = {
 	walls: readonly VTTWall[];
 	obstacles?: readonly StudioFurnitureObstacle[];
 	canSee: (point: WallPoint) => boolean;
+	/** Teto da busca até um destino. O padrão cobre um turno comum. */
+	maxVisited?: number;
 };
 
 function walkRules({
@@ -125,7 +127,7 @@ function pathTo(node: Cell) {
 // só ao consultar o saldo preserva a meia casa mesmo ao dobrar uma esquina.
 function search(board: WalkBoard, anchor: WallPoint, range?: RangeBudget) {
 	const rule = range?.rule ?? "euclidean";
-	const { from, cell } = board;
+	const { from, cell, maxVisited = defaultMaxVisited } = board;
 	const { canStep, canStop } = walkRules(board);
 	if (!range && !canStop(anchor)) return null;
 	const pointAt = (col: number, row: number) => ({

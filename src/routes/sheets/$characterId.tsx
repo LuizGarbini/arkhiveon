@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft, User } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
+import { CharacterPlayerSelect } from "@/components/character-player-select";
 import { buildModuleSaveUpdate } from "@/components/character-sheet/fields";
 import { useCanEditSheet } from "@/components/character-sheet/use-can-edit-sheet";
 import {
@@ -12,6 +13,7 @@ import {
 } from "@/components/character-sheet/view";
 import { CharacterTransferDialog } from "@/components/character-transfer-dialog";
 import { EntityImageDialog } from "@/components/entity-image-dialog";
+import { LevelReviewNotice } from "@/components/level-review-notice";
 import { SaveSheetLayoutPanel } from "@/components/save-sheet-layout-panel";
 import { SheetModuleEditor } from "@/components/sheet-module-editor";
 import { Button } from "@/components/ui/button";
@@ -239,6 +241,15 @@ function CharacterSheetPage() {
 					updateCharacter(currentCharacter.id, { tableResources })
 				}
 			/>
+
+			<LevelReviewNotice character={currentCharacter} />
+			{activeCampaignId && (
+				<CharacterPlayerSelect
+					characterId={currentCharacter.id}
+					campaignId={activeCampaignId}
+					className="max-w-md"
+				/>
+			)}
 
 			{isEditingLayout ? (
 				<section className="space-y-6 rounded-2xl border border-primary/20 bg-card p-6 shadow-sm">

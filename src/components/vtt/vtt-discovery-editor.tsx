@@ -331,6 +331,11 @@ export function DiscoveryEditor({
 								required
 								defaultValue={row?.difficulty || 12}
 							/>
+							{kind === "letter" && (
+								<span className="block text-xs font-normal text-muted-foreground">
+									Com CD 1, abre sem rolar dado.
+								</span>
+							)}
 						</label>
 						<label
 							className="block space-y-1 text-sm font-medium"

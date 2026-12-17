@@ -77,7 +77,7 @@ describe("toque longo", () => {
 describe("enquadramento do mapa", () => {
 	it("encaixa as dimensões com escala entre as ferramentas no celular", () => {
 		const map = { width: 4000, height: 3000, mapScale: 2 };
-		const frame = sceneOverviewViewport(map, { width: 390, height: 844 }, true);
+		const frame = sceneOverviewViewport(map, { width: 390, height: 844 }, null);
 		expect(frame?.x).toBeCloseTo(VTT_TOOLBAR_INSET_PX);
 		expect(frame?.scale).toBeLessThan(0.1);
 		expect((frame?.x ?? 0) + 8000 * (frame?.scale ?? 0)).toBeCloseTo(374);
@@ -85,14 +85,15 @@ describe("enquadramento do mapa", () => {
 
 	it("centraliza a vista do jogador e aguarda uma área de desenho válida", () => {
 		const map = { width: 1200, height: 800, mapScale: 1 };
+		const none = { top: 0, right: 0, bottom: 0, left: 0 };
 		const frame = sceneOverviewViewport(
 			map,
 			{ width: 1440, height: 900 },
-			false,
+			none,
 		);
 		expect((frame?.x ?? 0) + 600 * (frame?.scale ?? 0)).toBeCloseTo(720);
 		expect(
-			sceneOverviewViewport(map, { width: 0, height: 0 }, false),
+			sceneOverviewViewport(map, { width: 0, height: 0 }, none),
 		).toBeNull();
 	});
 });

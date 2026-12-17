@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Database } from "@/lib/database.types";
 import { getSupabase } from "@/lib/supabase";
+import { revealSaveRow } from "@/lib/vtt/reveal-outcomes";
+import { holdRoll } from "@/lib/vtt/roll-reveal";
 
 type SaveRow = Database["public"]["Tables"]["vtt_save_requests"]["Row"];
 // Compatibilidade com a mesa durante a transição da migração.
@@ -17,6 +19,8 @@ export function useVTTSaveRequests(sceneId: string | null) {
 		requests: VTTSaveRequest[];
 	}>();
 	const version = useRef(0);
+	/** Respostas da última leitura. Nulo: o que vier primeiro é história. */
+	const answered = useRef<{ sceneId: string; ids: Set<string> } | null>(null);
 	const activeScene = useRef(sceneId);
 	activeScene.current = sceneId;
 	const refresh = useCallback(async () => {
@@ -44,6 +48,14 @@ export function useVTTSaveRequests(sceneId: string | null) {
 			const recent = new Set(data.map(({ id }) => id));
 			data.push(...older.data.filter(({ id }) => !recent.has(id)));
 		}
+		// A releitura pode chegar antes do aviso ao vivo e do próprio dado.
+		const before =
+			answered.current?.sceneId === sceneId ? answered.current.ids : null;
+		const done = data.filter(({ total }) => total !== null);
+		if (before)
+			for (const { id, roll_id } of done)
+				if (roll_id && !before.has(id)) holdRoll(roll_id);
+		answered.current = { sceneId, ids: new Set(done.map(({ id }) => id)) };
 		setSnapshot({ sceneId, requests: data });
 	}, [sceneId]);
 
@@ -65,7 +77,13 @@ export function useVTTSaveRequests(sceneId: string | null) {
 					table: "vtt_save_requests",
 					filter: `scene_id=eq.${sceneId}`,
 				},
-				pull,
+				(payload) => {
+					// Só o evento ao vivo vira aviso sobre a peça. A releitura de
+					// histórico, reconexão ou intervalo apenas atualiza o painel.
+					if (alive && payload.eventType === "UPDATE")
+						revealSaveRow(payload.new);
+					pull();
+				},
 			)
 			.subscribe(pull);
 		pull();

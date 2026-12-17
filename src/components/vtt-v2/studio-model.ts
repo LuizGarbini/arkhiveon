@@ -1,5 +1,6 @@
 import type { VTTAmbience } from "@/lib/vtt/ambience-audio";
 import type { SceneDiscoveryContent } from "@/lib/vtt/discovery-sync";
+import type { StudioDraftEnemy } from "@/lib/vtt/studio-draft";
 import type { CreatureFigure } from "@/lib/vtt/token-figure";
 import type { LightLevel } from "@/lib/vtt/vision";
 import type { Layer, Point, SceneEffect } from "./scene-preview";
@@ -92,6 +93,13 @@ export type StudioGeneratedEncounter = {
 	creatures?: Partial<Record<number, CreatureFigure>>;
 };
 
+/** Quem vive no mapa de uma aventura. Um personagem pode ter uma conversa, que
+ * funciona como uma descoberta no lugar onde ele está. */
+export type StudioCastMember = StudioDraftEnemy & {
+	side: "enemy" | "npc";
+	talk?: SceneDiscoveryContent;
+};
+
 export type StudioMap = {
 	id: string;
 	name: string;
@@ -99,9 +107,12 @@ export type StudioMap = {
 	height: number;
 	aspectRatio?: number;
 	ambiencePreset?: VTTAmbience;
+	/** Frase que a mesa lê ao chegar. Não pode entregar segredos. */
+	arrivalText?: string;
 	ambientLight?: LightLevel;
 	catalogId?: string;
 	generatedEncounter?: StudioGeneratedEncounter;
+	cast?: StudioCastMember[];
 	generatedClue?: { kind: "crypt-descent"; propId: string };
 	generatedClueOverride?: { propId: string; content: SceneDiscoveryContent };
 	objectDiscoveries?: Readonly<Record<string, SceneDiscoveryContent>>;
@@ -259,6 +270,12 @@ export function resizeStudioMap(
 			},
 		}),
 		token: project(map.token),
+		...(map.cast && {
+			cast: map.cast.map((member) => ({
+				...member,
+				point: project(member.point),
+			})),
+		}),
 		...(map.roomLabels && {
 			roomLabels: map.roomLabels.map((room) => ({
 				...room,

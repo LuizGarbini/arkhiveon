@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -7,11 +7,21 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
+import { showToast } from "@/components/ui/toast";
 import { ASSETS } from "@/components/vtt-v2/studio-assets";
 import type { StudioDiscoveryMarker } from "@/components/vtt-v2/studio-discovery";
 import { studioPaintedFogCoverage } from "@/components/vtt-v2/studio-fog-mask";
 import { DISCOVERY_KIND_LABELS, discoveryKind } from "@/lib/vtt/discovery-kind";
 import {
+	activityOutcome,
+	activityRoll,
+	attemptKey,
+	canRetry,
+	createDiscoveryNotices,
+	isFreeTalk,
+} from "@/lib/vtt/discovery-notice";
+import {
+	allowDiscoveryRetry,
 	type DiscoveryActivity,
 	isMissingDiscoveries,
 	loadDiscoveryActivity,
@@ -24,6 +34,7 @@ import {
 	type SceneDiscoveryRow,
 	subscribeSceneDiscoveries,
 } from "@/lib/vtt/discovery-sync";
+import { stage } from "@/lib/vtt/stage";
 import type { VTTFogPath, VTTScene, VTTToken } from "@/lib/vtt/types";
 import { isSeenByAny, type VisionSource, visionKey } from "@/lib/vtt/vision";
 import { blockingWalls, type VTTWall, type WallPoint } from "@/lib/vtt/walls";
@@ -43,27 +54,12 @@ type ReadState = {
 	version: number;
 };
 
+const NONE: ReadonlySet<string> = new Set();
+
 const activityClock = new Intl.DateTimeFormat("pt-BR", {
 	hour: "2-digit",
 	minute: "2-digit",
 });
-
-function activityOutcome(
-	attempt: DiscoveryActivity[number],
-	clue: SceneDiscoveryRow | undefined,
-) {
-	if (attempt.triggered_body) return "Armadilha acionada";
-	if (!attempt.found) return "Busca sem resultado";
-	if (attempt.reward_claimed) return "Tesouro recolhido";
-	switch (discoveryKind(clue?.kind)) {
-		case "treasure":
-			return "Tesouro encontrado";
-		case "trap":
-			return "Armadilha identificada";
-		default:
-			return "Carta encontrada";
-	}
-}
 
 export function useVTTSceneDiscoveries({
 	enabled,
@@ -106,6 +102,10 @@ export function useVTTSceneDiscoveries({
 		version: number;
 		error?: true;
 	}>();
+	const [rollingKeys, setRollingKeys] = useState<ReadonlySet<string>>(NONE);
+	const [retrying, setRetrying] = useState<string | null>(null);
+	/** Pistas que esta pessoa não achou: avisa quando puder tentar de novo. */
+	const missed = useRef(new Set<string>());
 	const refreshActivity = useCallback(
 		() => setActivityVersion((count) => count + 1),
 		[],
@@ -117,6 +117,9 @@ export function useVTTSceneDiscoveries({
 	);
 	const [editor, setEditor] = useState<EditorState | null>(null);
 	const [inspection, setInspection] = useState<PlayerDiscovery | null>(null);
+	const [notices] = useState(createDiscoveryNotices);
+	const openClue = useRef<string | null>(null);
+	const clues = useRef<readonly SceneDiscoveryRow[]>([]);
 	const tokenId = staff ? undefined : token?.id;
 	const showPlayerPassages = Boolean(onRequestPassage);
 	const tokenKey = tokenId
@@ -162,14 +165,24 @@ export function useVTTSceneDiscoveries({
 		refreshActivity,
 	]);
 
+	const activityShown = libraryOpen && libraryTab === "activity";
+	// Cada mudança é lida mesmo com a lista fechada: o mestre recebe o aviso.
 	useEffect(() => {
-		if (!enabled || !staff || !libraryOpen || libraryTab !== "activity") return;
+		if (!enabled || !staff || !(activityShown || activityVersion)) return;
 		const controller = new AbortController();
 		const { signal } = controller;
 		void loadDiscoveryActivity(sceneId, signal)
 			.then((rows) => {
-				if (!signal.aborted)
-					setActivity({ sceneId, rows, version: activityVersion });
+				if (signal.aborted) return;
+				notices.attempts(sceneId, rows, clues.current, (key, rolling) =>
+					setRollingKeys((current) => {
+						const next = new Set(current);
+						if (rolling) next.add(key);
+						else next.delete(key);
+						return next;
+					}),
+				);
+				setActivity({ sceneId, rows, version: activityVersion });
 			})
 			.catch(() => {
 				if (!signal.aborted)
@@ -181,7 +194,7 @@ export function useVTTSceneDiscoveries({
 					});
 			});
 		return () => controller.abort();
-	}, [enabled, staff, libraryOpen, libraryTab, sceneId, activityVersion]);
+	}, [enabled, staff, activityShown, sceneId, activityVersion, notices]);
 
 	useEffect(() => {
 		if (!enabled || !showChests) return;
@@ -195,8 +208,31 @@ export function useVTTSceneDiscoveries({
 		return () => controller.abort();
 	}, [enabled, showChests, sceneId, chestVersion]);
 
+	async function allowRetry(attempt: DiscoveryActivity[number]) {
+		if (retrying) return;
+		setRetrying(attemptKey(attempt));
+		try {
+			await allowDiscoveryRetry(sceneId, attempt.discovery_id, attempt.user_id);
+			showToast("success", {
+				title: "Nova tentativa liberada",
+				description: `${attempt.actor_name || "A pessoa"} pode examinar de novo.`,
+			});
+			refreshActivity();
+		} catch (cause) {
+			showToast("error", {
+				title:
+					cause instanceof Error
+						? cause.message
+						: "Não foi possível liberar a tentativa.",
+			});
+		} finally {
+			setRetrying(null);
+		}
+	}
+
 	function inspect(entry: PlayerDiscovery) {
 		setHeldChestPoints(chests?.points);
+		openClue.current = entry.id;
 		setInspection(entry);
 	}
 
@@ -214,19 +250,38 @@ export function useVTTSceneDiscoveries({
 							? loadPlayerPassages(sceneId, tokenId, signal).catch(() => [])
 							: [],
 					]);
-					if (!signal.aborted)
-						setData({
-							staff: staffRows,
-							player: playerRows,
-							passages,
-							status: "ready",
-							version,
-							tokenKey,
-							walls: relevantWalls,
-							fogPaths: relevantFog,
-							fogEnabled,
-							visionSignature,
-						});
+					if (signal.aborted) return;
+					clues.current = staffRows;
+					for (const entry of playerRows)
+						if (!entry.card && missed.current.delete(entry.id))
+							showToast("info", {
+								title: "Você pode tentar de novo",
+								description: entry.label,
+								durationMs: 7000,
+							});
+					if (staff) notices.staffShares(sceneId, staffRows);
+					else
+						notices.playerShares(
+							sceneId,
+							playerRows,
+							openClue.current,
+							(entry) => {
+								openClue.current = entry.id;
+								setInspection(entry);
+							},
+						);
+					setData({
+						staff: staffRows,
+						player: playerRows,
+						passages,
+						status: "ready",
+						version,
+						tokenKey,
+						walls: relevantWalls,
+						fogPaths: relevantFog,
+						fogEnabled,
+						visionSignature,
+					});
 				}
 				void load().catch((error) => {
 					if (!signal.aborted)
@@ -262,6 +317,7 @@ export function useVTTSceneDiscoveries({
 		visionSignature,
 		version,
 		showPlayerPassages,
+		notices,
 	]);
 
 	useEffect(() => {
@@ -318,7 +374,10 @@ export function useVTTSceneDiscoveries({
 			point,
 			label: entry.card
 				? `Reabrir ${entry.card.title}`
-				: `Inspecionar ${entry.label}`,
+				: entry.noTest
+					? entry.label
+					: `Inspecionar ${entry.label}`,
+			read: Boolean(entry.card),
 			onInspect: () => inspect(entry),
 		}),
 	);
@@ -333,6 +392,7 @@ export function useVTTSceneDiscoveries({
 							id: `player-passage-${id}`,
 							point,
 							label: `Pedir passagem · ${label}`,
+							short: label,
 							onInspect: () => onRequestPassage(point, id),
 						},
 					];
@@ -405,7 +465,10 @@ export function useVTTSceneDiscoveries({
 		(staff || found.length > 0 || nearby.length > 0) &&
 		selectTool &&
 		!isPlacing && (
-			<div className="absolute right-3 bottom-[9.75rem] z-30 flex max-w-[calc(100%-1.5rem)] flex-wrap justify-end gap-2">
+			<div
+				{...stage("tools")}
+				className="absolute z-30 flex flex-wrap justify-end gap-2"
+			>
 				{staff && showStaffMarkers && (
 					<Button
 						type="button"
@@ -442,7 +505,10 @@ export function useVTTSceneDiscoveries({
 		enabled && data?.status !== "missing" ? (
 			<>
 				{isPlacing && (
-					<div className="absolute right-3 bottom-[9.75rem] z-30 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card p-2">
+					<div
+						{...stage("tools")}
+						className="absolute z-30 flex flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card p-2"
+					>
 						<output className="px-2 text-sm">
 							{placing !== "new" && placing
 								? `Marque a nova posição de ${placing.label}.`
@@ -567,6 +633,7 @@ export function useVTTSceneDiscoveries({
 												const clue = data?.staff.find(
 													({ id }) => id === attempt.discovery_id,
 												);
+												const rolling = rollingKeys.has(attemptKey(attempt));
 												const time = attempt.attempted_at
 													? new Date(attempt.attempted_at)
 													: null;
@@ -590,15 +657,32 @@ export function useVTTSceneDiscoveries({
 														</div>
 														<p className="break-words text-muted-foreground">
 															{clue?.label ?? "Descoberta"} ·{" "}
-															{activityOutcome(attempt, clue)}
+															{rolling
+																? "Examinando…"
+																: activityOutcome(attempt, clue)}
 														</p>
 														<p className="text-xs text-muted-foreground tabular-nums">
-															{clue?.difficulty === 0
-																? "Sem teste"
-																: `Total ${attempt.total}`}
-															{attempt.trap_damage != null &&
+															{rolling
+																? "O dado está rolando"
+																: activityRoll(attempt, clue)}
+															{!rolling &&
+																attempt.trap_damage != null &&
 																` · ${attempt.trap_damage} de dano ${attempt.trap_damage_applied ? "aplicado" : "pendente"}`}
 														</p>
+														{!rolling && canRetry(attempt) && (
+															<Button
+																type="button"
+																size="touch"
+																variant="outline"
+																className="mt-1"
+																disabled={retrying !== null}
+																onClick={() => void allowRetry(attempt)}
+															>
+																{retrying === attemptKey(attempt)
+																	? "Liberando…"
+																	: "Permitir nova tentativa"}
+															</Button>
+														)}
 													</li>
 												);
 											})}
@@ -633,8 +717,13 @@ export function useVTTSceneDiscoveries({
 													>
 														<span className="truncate">{row.label}</span>
 														<span className="shrink-0 text-xs text-muted-foreground">
-															{DISCOVERY_KIND_LABELS[discoveryKind(row.kind)]} ·
-															{row.difficulty === 0
+															{isFreeTalk(row)
+																? "Conversa"
+																: DISCOVERY_KIND_LABELS[
+																		discoveryKind(row.kind)
+																	]}{" "}
+															·{" "}
+															{row.difficulty === 0 || isFreeTalk(row)
 																? "Sem teste"
 																: `CD ${row.difficulty}`}
 															{row.shared_letter && " · Compartilhada"}
@@ -733,8 +822,12 @@ export function useVTTSceneDiscoveries({
 						}
 						hiddenByFog={inspectionHidden}
 						entry={inspection}
-						onClose={() => setInspection(null)}
-						onResolved={() => {
+						onClose={() => {
+							openClue.current = null;
+							setInspection(null);
+						}}
+						onResolved={(nothingFound) => {
+							if (nothingFound) missed.current.add(inspection.id);
 							refresh();
 							if (showChests) refreshChests();
 						}}

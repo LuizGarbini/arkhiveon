@@ -11,6 +11,7 @@ import {
 	TooltipContent,
 	TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { personName } from "@/lib/account/person-name";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import {
@@ -24,6 +25,8 @@ import {
 import { useMoveStore } from "@/lib/vtt/move-store";
 import { clearMoves, loadMoves, recordMove } from "@/lib/vtt/move-sync";
 import { formatDistance } from "@/lib/vtt/ruler-path";
+import { stage } from "@/lib/vtt/stage";
+import { tokenInitials } from "@/lib/vtt/token-initials";
 import type { VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 
@@ -33,13 +36,6 @@ const UNSAVED_TEXT =
 	"Alguns movimentos não foram salvos no servidor e valem só nesta tela. Recarregar a página pode fazê-los sumir.";
 const SESSION_ONLY_TEXT =
 	"O histórico está valendo só nesta sessão do navegador. Ele passa a ficar salvo quando o banco receber a atualização.";
-
-function initials(name: string): string {
-	const words = name.trim().split(/\s+/).filter(Boolean);
-	const letters =
-		words.length > 1 ? `${words[0][0]}${words[1][0]}` : name.slice(0, 2);
-	return letters.toUpperCase();
-}
 
 interface PanelProps {
 	in3D?: boolean;
@@ -87,7 +83,7 @@ function MoveRow({
 				<Avatar className="size-8">
 					{avatar ? <AvatarImage src={avatar} alt="" /> : null}
 					<AvatarFallback className="text-[11px] font-semibold text-foreground">
-						{initials(move.tokenName)}
+						{tokenInitials(move.tokenName)}
 					</AvatarFallback>
 				</Avatar>
 				<span className="min-w-0 flex-1">
@@ -228,8 +224,7 @@ function MovePanelContent({ onUpdateToken, in3D }: PanelProps) {
 				from: current,
 				to: move.from,
 				authorId: user.id,
-				authorName:
-					user.user_metadata?.full_name || user.email?.split("@")[0] || null,
+				authorName: personName(user),
 				kind: "undo",
 			},
 			Promise.resolve(saved),
@@ -471,6 +466,7 @@ export function VTTMoveHistoryPanel({ onUpdateToken, in3D }: PanelProps) {
 		<aside
 			aria-label="Movimentos"
 			data-testid="move-history-panel"
+			{...stage("panel")}
 			className="pointer-events-auto absolute top-32 right-3 bottom-20 z-30 flex w-80 min-h-0 flex-col gap-3 overflow-hidden rounded-2xl border border-border/70 bg-card/95 p-3 shadow-2xl backdrop-blur-md select-none animate-in fade-in slide-in-from-right-2 duration-200"
 		>
 			<div className="flex shrink-0 items-center gap-2 border-b border-border/60 pb-2">
@@ -481,6 +477,7 @@ export function VTTMoveHistoryPanel({ onUpdateToken, in3D }: PanelProps) {
 				<button
 					type="button"
 					aria-label="Fechar movimentos"
+					data-vtt-back=""
 					onClick={close}
 					className="flex size-11 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98] [@media(hover:hover)]:hover:bg-accent [@media(hover:hover)]:hover:text-foreground"
 				>

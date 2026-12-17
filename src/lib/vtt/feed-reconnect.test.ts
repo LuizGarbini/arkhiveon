@@ -26,10 +26,17 @@ const roll = (id: string, secret = false) => ({
 	created_at: new Date().toISOString(),
 	is_secret: secret,
 });
+const applied = new Set<string>();
 const faces = (id: string) => ({
 	roll_id: id,
 	total: 13,
-	details: { formula: "1d20", rolls: [13] },
+	details: {
+		formula: "1d20",
+		rolls: [13],
+		...(id.startsWith("golpe") && {
+			attack_damage: { target_id: "orc", applied: applied.has(id) },
+		}),
+	},
 });
 
 function setup() {
@@ -154,4 +161,42 @@ it("uma consulta da sessão anterior não reabre o histórico após sair da mesa
 	finish({ data: { current_feed_session_id: "another" } });
 	await vi.advanceTimersByTimeAsync(0);
 	expect(db.from).toHaveBeenCalledTimes(reads);
+});
+
+it("dano aplicado aparece sobre a peça ao vivo, mas não ao ser recuperado", async () => {
+	useVTTStore.setState({
+		activeSceneId: "scene",
+		tokenOutcomes: [],
+		seenTokenOutcomes: [],
+	});
+	applied.clear();
+	const { stop, rows, join, receive } = setup();
+	const damage = (id: string) =>
+		useRollStore.getState().results[id]?.attackDamage?.applied;
+	try {
+		await vi.waitFor(() =>
+			expect(useRollStore.getState().status).toBe("ready"),
+		);
+		rows.push(roll("golpe-perdido"), roll("golpe-ao-vivo"));
+		join();
+		await vi.waitFor(() => expect(damage("golpe-ao-vivo")).toBe(false));
+
+		receive.get("status")?.("CHANNEL_ERROR");
+		applied.add("golpe-perdido");
+		join();
+		await vi.waitFor(() => expect(damage("golpe-perdido")).toBe(true));
+		expect(useVTTStore.getState().tokenOutcomes).toEqual([]);
+
+		applied.add("golpe-ao-vivo");
+		const event = { eventType: "UPDATE", new: roll("golpe-ao-vivo") };
+		receive.get("postgres_changes")?.(event);
+		receive.get("postgres_changes")?.(event);
+		await vi.waitFor(() =>
+			expect(useVTTStore.getState().tokenOutcomes).toMatchObject([
+				{ tokenId: "orc", damage: 13 },
+			]),
+		);
+	} finally {
+		stop();
+	}
 });

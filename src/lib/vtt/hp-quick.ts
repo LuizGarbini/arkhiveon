@@ -114,6 +114,8 @@ export interface HpActionPlan {
 	after: HpValues;
 	/** Dano que sobrou depois de zerar temp e PV. */
 	overflow: number;
+	/** O golpe soma falha contra a morte; quantas, o banco decide. */
+	fails: boolean;
 	/** Por que não muda nada: já no máximo, já em 0 ou valor igual. */
 	noop: null | "max" | "zero" | "same";
 }
@@ -136,15 +138,21 @@ export function planHpAction(
 	};
 	const overflow =
 		action === "damage" ? Math.max(0, amount - usableTemp - state.current) : 0;
-	const noop =
-		action === "heal" && state.max > 0 && state.current >= state.max
+	const fails =
+		action === "damage" &&
+		Boolean(state.dying) &&
+		state.current === 0 &&
+		overflow > 0;
+	const noop = fails
+		? null
+		: action === "heal" && state.max > 0 && state.current >= state.max
 			? "max"
 			: action === "damage" && state.current === 0 && usableTemp === 0
 				? "zero"
 				: after.current === before.current && after.temp === before.temp
 					? "same"
 					: null;
-	return { action, amount, before, after, overflow, noop };
+	return { action, amount, before, after, overflow, fails, noop };
 }
 
 /** Janela do desfazer. */

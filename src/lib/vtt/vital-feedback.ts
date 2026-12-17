@@ -104,3 +104,40 @@ export function layoutVitalLabels<T extends VitalLabel>(
 			return { label, left, top };
 		});
 }
+
+export type FlexibleLabel = {
+	x: number;
+	bottom: number;
+	full: { width: number; height: number };
+	compact: { width: number; height: number };
+};
+
+/**
+ * Com o zoom distante, os alvos de uma área ficam mais perto uns dos outros que
+ * a largura da palavra. Quem se sobrepõe, ou taparia a peça da fileira vizinha,
+ * passa à forma curta. Os demais não mudam.
+ */
+export function fitVitalLabels<T extends FlexibleLabel>(labels: readonly T[]) {
+	const crowded = new Set<T>();
+	for (const [index, a] of labels.entries()) {
+		for (const b of labels.slice(index + 1)) {
+			if (
+				Math.abs(a.x - b.x) < (a.full.width + b.full.width) / 2 + gap &&
+				Math.abs(a.bottom - b.bottom) <
+					Math.max(a.full.height, b.full.height) * 2.6
+			) {
+				crowded.add(a);
+				crowded.add(b);
+			}
+		}
+	}
+	return labels.map((label) => {
+		const compact =
+			crowded.has(label) && label.compact.width < label.full.width;
+		return {
+			...label,
+			...(compact ? label.compact : label.full),
+			short: compact,
+		};
+	});
+}

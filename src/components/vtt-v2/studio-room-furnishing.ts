@@ -41,7 +41,7 @@ import {
 
 export { findStudioRoom, findStudioSpace } from "./studio-room-space";
 
-const CLASSIC_FURNISHINGS = {
+export const CLASSIC_FURNISHINGS = {
 	crypt: {
 		label: "Cripta",
 		assets: ["sarcophagus", "altar", "pillar", "rocks"],

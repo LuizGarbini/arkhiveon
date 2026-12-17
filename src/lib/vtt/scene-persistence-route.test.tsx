@@ -82,6 +82,7 @@ vi.mock("@/lib/store", async (importOriginal) => ({
 	useRPGStore: (selector: (s: unknown) => unknown) =>
 		selector({
 			campaigns: mock.viewer ? viewerCampaigns : mock.campaigns,
+			characters: [],
 		}),
 }));
 const viewerCampaigns = [

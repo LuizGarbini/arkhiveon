@@ -72,7 +72,8 @@ export function DiscoveryInspection({
 	sharedCard?: PlayerDiscovery["card"];
 	hiddenByFog?: boolean;
 	onClose: () => void;
-	onResolved: () => void;
+	/** `missed`: o teste terminou sem revelar nada. */
+	onResolved: (missed?: boolean) => void;
 }) {
 	const [result, setResult] = useState<DiscoveryAttempt | null>(null);
 	const [rolling, setRolling] = useState<{
@@ -128,10 +129,13 @@ export function DiscoveryInspection({
 		if (!rolling) return;
 		setResult(rolling.result);
 		setRolling(null);
-		onResolved();
+		onResolved(!rolling.result.card);
 	}, [rolling, onResolved]);
 
-	async function attempt(roll?: { total: number } | { modifier: number }) {
+	const isTalk = normalizeForSearch(entry.skill) === "conversa";
+	async function attempt(
+		roll?: { total: number } | { modifier: number } | { talk: true },
+	) {
 		if (
 			!tokenId ||
 			!canInspect ||
@@ -159,7 +163,7 @@ export function DiscoveryInspection({
 				});
 			} else {
 				setResult(next);
-				onResolved();
+				onResolved(!next.card);
 			}
 		} catch {
 			setError(
@@ -256,7 +260,7 @@ export function DiscoveryInspection({
 			open
 			onOpenChange={(open) => {
 				if (!open && !pending.current) {
-					if (rolling) onResolved();
+					if (rolling) onResolved(!rolling.result.card);
 					onClose();
 				}
 			}}
@@ -271,12 +275,15 @@ export function DiscoveryInspection({
 					</DialogTitle>
 					<DialogDescription>
 						{letterShared
-							? "Carta compartilhada com a mesa."
+							? entry.sharedBy
+								? `${entry.sharedBy} mostrou à mesa.`
+								: "Carta compartilhada com a mesa."
 							: entry.directOpen
 								? entry.hint ||
 									(card ? "Baú aberto." : "Abra o baú para ver o conteúdo.")
-								: total === null
-									? entry.hint || `Teste de ${entry.skill}`
+								: total === null || entry.noTest
+									? entry.hint ||
+										(entry.noTest ? "" : `Teste de ${entry.skill}`)
 									: `${entry.skill} · Total ${total}${result?.die ? ` (d20: ${result.die})` : ""}`}
 					</DialogDescription>
 				</DialogHeader>
@@ -356,27 +363,33 @@ export function DiscoveryInspection({
 						)}
 					</div>
 				) : result ? (
-					<output>A busca não revelou nada.</output>
+					<output className="block space-y-1 text-sm">
+						<span className="block font-medium text-foreground">
+							Você não achou nada desta vez.
+						</span>
+						<span className="block text-muted-foreground">
+							Conte ao mestre se quiser tentar de outro jeito. Ele pode permitir
+							uma nova tentativa.
+						</span>
+					</output>
 				) : rolling ? (
-					<>
-						<output>Resolvendo o teste de {entry.skill}…</output>
-						<Suspense
-							fallback={
-								<Button type="button" variant="secondary" onClick={finishRoll}>
-									Mostrar resultado
-								</Button>
-							}
-						>
-							<DiceTray
-								dice={rolling.dice}
-								seed={rolling.seed}
-								total={rolling.result.total}
-								onSettle={finishRoll}
-								onClose={finishRoll}
-								viewportControls
-							/>
-						</Suspense>
-					</>
+					<Suspense
+						fallback={
+							<Button type="button" variant="secondary" onClick={finishRoll}>
+								Mostrar resultado
+							</Button>
+						}
+					>
+						<DiceTray
+							dice={rolling.dice}
+							seed={rolling.seed}
+							total={rolling.result.total}
+							onSettle={finishRoll}
+							onClose={finishRoll}
+							headline={`Teste de ${entry.skill}`}
+							controls="inline"
+						/>
+					</Suspense>
 				) : entry.directOpen ? (
 					<div className="space-y-2">
 						<Button
@@ -394,6 +407,32 @@ export function DiscoveryInspection({
 									: checkingReach
 										? "Conferindo a posição do token…"
 										: "Aproxime seu token do baú."}
+							</output>
+						)}
+					</div>
+				) : entry.noTest ? (
+					<div className="space-y-2">
+						<Button
+							type="button"
+							size="touch"
+							disabled={!canInspect || busy}
+							onClick={() => void attempt({ talk: true })}
+						>
+							{isTalk
+								? busy
+									? "Conversando…"
+									: "Conversar"
+								: busy
+									? "Examinando…"
+									: "Examinar"}
+						</Button>
+						{!canInspect && (
+							<output className="block text-sm text-muted-foreground">
+								{hiddenByFog
+									? "Volte a enxergar este ponto para continuar."
+									: checkingReach
+										? "Conferindo a posição do token…"
+										: "Aproxime seu token para continuar."}
 							</output>
 						)}
 					</div>

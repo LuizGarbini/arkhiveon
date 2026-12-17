@@ -75,6 +75,8 @@ export const SUPABASE_TABLES = {
 	items: "items",
 	locations: "locations",
 	lores: "lores",
+	quests: "campaign_quests",
+	partyLoot: "campaign_loot",
 	activity: "activity_log",
 	customTemplates: "custom_templates",
 	imageAssets: "image_assets",

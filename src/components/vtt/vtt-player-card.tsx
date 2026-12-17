@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import type { StudioToken } from "@/components/vtt-v2/studio-table-model";
 import { cn } from "@/lib/utils";
 import { visibleHpLabel } from "@/lib/vtt/character-hp";
+import { tokenInitials } from "@/lib/vtt/token-initials";
 import { FigurePreview } from "./vtt-token-figure-select";
 
 export function VTTPlayerCard({
@@ -11,7 +12,10 @@ export function VTTPlayerCard({
 	onLocate,
 	onSheet,
 }: {
-	token: StudioToken;
+	token: Pick<
+		StudioToken,
+		"name" | "figure" | "portrait" | "identityPortrait" | "vitals"
+	>;
 	onLocate: () => void;
 	onSheet: () => void;
 }) {
@@ -23,7 +27,10 @@ export function VTTPlayerCard({
 	const locate = `Localizar ${token.name}`;
 
 	return (
-		<div className="@container flex w-[330px] min-w-0 max-w-full items-center gap-1.5">
+		<div
+			data-vtt-player-card=""
+			className="@container flex w-[330px] min-w-0 max-w-full items-center gap-1.5"
+		>
 			<Button
 				type="button"
 				size="touch"
@@ -50,7 +57,7 @@ export function VTTPlayerCard({
 						{token.figure ? (
 							<FigurePreview compact figure={token.figure} />
 						) : (
-							token.name.slice(0, 2).toLocaleUpperCase("pt-BR")
+							tokenInitials(token.name)
 						)}
 					</AvatarFallback>
 				</Avatar>
@@ -95,6 +102,7 @@ export function VTTPlayerCard({
 				</span>
 				<span
 					aria-hidden="true"
+					data-vtt-locate=""
 					className="flex shrink-0 items-center gap-1.5 text-xs text-primary"
 				>
 					<Locate className="size-4" />

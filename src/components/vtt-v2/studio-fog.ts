@@ -35,11 +35,15 @@ export function mountStudioFog(
 	texture.minFilter = THREE.NearestFilter;
 	texture.magFilter = THREE.NearestFilter;
 
+	const depth = new THREE.DepthTexture(1, 1, THREE.UnsignedInt248Type);
+	depth.format = THREE.DepthStencilFormat;
 	const target = new THREE.WebGLRenderTarget(1, 1, {
 		type: renderer.extensions.has("EXT_color_buffer_float")
 			? THREE.HalfFloatType
 			: THREE.UnsignedByteType,
-		depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType),
+		// O estêncil separa a parte à vista das peças da silhueta atrás de móveis.
+		stencilBuffer: true,
+		depthTexture: depth,
 		minFilter: THREE.NearestFilter,
 		magFilter: THREE.NearestFilter,
 		// O quadro passa por esta textura, sem o antialiasing da tela.

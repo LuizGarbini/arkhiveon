@@ -18,6 +18,10 @@ import {
 	STUDIO_FIGURE_JOINTS,
 } from "./studio-figure-rig";
 import { applyFigureRim, type StudioLightMap } from "./studio-light-map";
+import {
+	markTokenInSight,
+	TOKEN_RENDER_ORDER,
+} from "./studio-token-silhouette";
 import { studioTurnGlow } from "./studio-turn-label";
 
 const proneDuration = 180;
@@ -163,6 +167,8 @@ export function mountStudioTokenMiniatures(
 		roughness: 0.72,
 		metalness: 0.06,
 	});
+	markTokenInSight(baseMaterial);
+	markTokenInSight(figureMaterial);
 	const enemyBaseMaterial = baseMaterial.clone();
 	enemyBaseMaterial.color.set("hsl(4, 88%, 64%)");
 	enemyBaseMaterial.emissive.set("hsl(356, 82%, 30%)");
@@ -306,6 +312,8 @@ export function mountStudioTokenMiniatures(
 		const target = ring(targetGeometry, targetMaterial);
 		const area = ring(areaGeometry, areaMaterial);
 		group.add(base, body, selected, turn, target, area);
+		// O cenário opaco vem antes, para a silhueta saber o que ficou à vista.
+		for (const part of group.children) part.renderOrder = TOKEN_RENDER_ORDER;
 		return {
 			group,
 			base,
@@ -360,6 +368,7 @@ export function mountStudioTokenMiniatures(
 	}
 
 	return {
+		accent: selectionMaterial.color,
 		create,
 		setProne(
 			token: Miniature,

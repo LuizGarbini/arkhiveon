@@ -148,6 +148,37 @@ function ctx(over: Partial<RoomInboundContext> = {}): {
 	return { ctx: context, discards, fog, pings };
 }
 
+it("descarta mensagem de quem já saiu da campanha", () => {
+	const channel = new FakeChannel("own", {}, () => 1);
+	const seen = ctx({ isMember: (id) => id === B });
+	attachRoomHandlers(channel as never, seen.ctx, vttUserTopic(C, S, B));
+	const gone = new FakeChannel("own", {}, () => 1);
+	attachRoomHandlers(
+		gone as never,
+		seen.ctx,
+		vttUserTopic(C, S, "cccccccc-cccc-4ccc-8ccc-cccccccccccc"),
+	);
+	const ping = (userId: string) => ({
+		payload: {
+			id: userId,
+			userId,
+			userName: "Alguém",
+			color: "#fff",
+			timestamp: 1,
+			x: 10,
+			y: 10,
+		},
+	});
+	gone.handlers.get("broadcast:ping")?.(
+		ping("cccccccc-cccc-4ccc-8ccc-cccccccccccc"),
+	);
+	expect(seen.pings).toEqual([]);
+	expect(seen.discards).toEqual(["not_a_member"]);
+	channel.handlers.get("broadcast:ping")?.(ping(B));
+	expect(seen.discards).toEqual(["not_a_member"]);
+	expect(seen.pings).toHaveLength(1);
+});
+
 describe("routeOutbound", () => {
 	it("névoa e reset de exploração no gm", () => {
 		expect(routeOutbound("fog_update")).toBe("gm");

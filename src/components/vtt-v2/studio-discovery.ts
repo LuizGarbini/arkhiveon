@@ -44,20 +44,28 @@ export type StudioDiscovery = {
 	modifier: number;
 	title: string;
 	body: string;
+	/** Uma conversa já diz o que fazer no próprio nome. */
+	spoken?: boolean;
 };
 export type StudioDiscoveryResult = {
 	outcome: "found" | "missed";
 	total: number;
+	/** O teste falhou, mas o grupo gastou tempo e achou mesmo assim. */
+	slow?: boolean;
 };
 export type StudioDiscoveryMarker = {
 	id: string;
 	point: WallPoint;
 	label: string;
+	/** Texto curto no mapa, quando o rótulo completo fica só para leitor de tela. */
+	short?: string;
+	/** Pista já lida: só o ícone, para a peça ao lado continuar à vista. */
+	read?: boolean;
 	onInspect: () => void;
 };
 
 export function discoveryPoint(
-	discovery: StudioDiscovery,
+	discovery: Pick<StudioDiscovery, "at">,
 	cell: number,
 ): WallPoint {
 	return { x: discovery.at[0] * cell, y: discovery.at[1] * cell };
@@ -77,8 +85,15 @@ export function canInspectDiscovery(
 	);
 }
 
+/** Conversas e baús abertos não pedem dado: o teste não teria como falhar. */
+export function opensFreely(
+	discovery: Pick<StudioDiscovery, "difficulty" | "trapConsequence">,
+) {
+	return discovery.difficulty <= 1 && !discovery.trapConsequence;
+}
+
 export function readDiscoveryTotal(value: string): number | null {
-	if (!/^-?\d{1,3}$/.test(value.trim())) return null;
+	if (!/^-?\d{1,2}$/.test(value.trim())) return null;
 	return Number(value);
 }
 

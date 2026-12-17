@@ -2,6 +2,7 @@ import { Ruler, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { formatDistance } from "@/lib/vtt/ruler-path";
+import { stage } from "@/lib/vtt/stage";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 
 /**
@@ -11,10 +12,8 @@ import { useVTTStore } from "@/lib/vtt/vtt-store";
  * com a régua também a substitui.
  */
 export function VTTPinnedRuler({
-	in3D = false,
 	follow,
 }: {
-	in3D?: boolean;
 	follow?: {
 		distance?: string;
 		issue?: string;
@@ -30,10 +29,8 @@ export function VTTPinnedRuler({
 
 	return (
 		<div
-			className={cn(
-				"pointer-events-none absolute left-1/2 z-40 w-max max-w-[calc(100%-1rem)] -translate-x-1/2 select-none",
-				in3D ? "bottom-[10rem]" : "bottom-[4.75rem]",
-			)}
+			{...stage("ruler")}
+			className="pointer-events-none absolute z-40 w-fit select-none"
 		>
 			<div className="pointer-events-auto flex items-center gap-1 rounded-2xl border border-border/70 bg-card/95 py-1 pr-1 pl-3 shadow-xl backdrop-blur-md animate-in fade-in slide-in-from-bottom-1 duration-150">
 				<Ruler aria-hidden className="size-4 shrink-0 text-primary" />

@@ -40,7 +40,8 @@ vi.mock("@/lib/auth", () => ({
 }));
 vi.mock("@/lib/store", async (importOriginal) => ({
 	...(await importOriginal<typeof import("@/lib/store")>()),
-	useRPGStore: (selector: (s: unknown) => unknown) => selector({ campaigns }),
+	useRPGStore: (selector: (s: unknown) => unknown) =>
+		selector({ campaigns, characters: [] }),
 }));
 vi.mock("@/components/vtt/vtt-canvas", () => ({
 	VTTCanvas: (props: Record<string, unknown>) => {
@@ -131,7 +132,7 @@ const token: VTTToken = {
 	visionRange: 6,
 	isLocked: false,
 	isHidden: false,
-	controlledBy: [],
+	controlledBy: ["lia"],
 	hpCurrent: 12,
 };
 

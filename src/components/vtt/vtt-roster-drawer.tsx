@@ -1,6 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import {
 	Crosshair,
+	Eye,
+	EyeOff,
 	FileText,
 	Maximize2,
 	Plus,
@@ -19,6 +21,8 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { CharacterPlayerSelect } from "@/components/character-player-select";
+import { useIsMobile } from "@/components/character-sheet/view/number-detail";
 import { ImageViewer } from "@/components/images/image-viewer";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,6 +33,7 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
+import { greetArrival } from "@/components/vtt/use-own-character-entry";
 import {
 	useMapUpload,
 	VTTMapDropzone,
@@ -47,6 +52,7 @@ import { resolveCharacterImageUrl } from "@/lib/character-images";
 import { canViewCharacter } from "@/lib/content-audience";
 import { resolveEntityImageUrl } from "@/lib/entity-images";
 import { useImageAssetLookup, useRPGStore } from "@/lib/store";
+import type { Character } from "@/lib/store/types";
 import { cn } from "@/lib/utils";
 import type { CampaignTokenSizes } from "@/lib/vtt/campaign-token-sizes";
 import {
@@ -58,9 +64,17 @@ import {
 } from "@/lib/vtt/character-hp";
 import { findFreeCell } from "@/lib/vtt/grid-math";
 import { dragHasFiles } from "@/lib/vtt/map-upload";
-import { playerLandingOptions } from "@/lib/vtt/passage-formation";
-import { canPlaceTokenAsPlayer } from "@/lib/vtt/permissions";
-import { studioEntrance } from "@/lib/vtt/studio-environment";
+import {
+	canControlVTTToken,
+	canPlaceTokenAsPlayer,
+} from "@/lib/vtt/permissions";
+import {
+	arrivalLanding,
+	NO_LANDING_SPACE,
+	staffLanding,
+} from "@/lib/vtt/player-landing";
+import { stage } from "@/lib/vtt/stage";
+import { tokenInitials } from "@/lib/vtt/token-initials";
 import {
 	DEFAULT_TOKEN_SIZES,
 	formatTokenSize,
@@ -77,6 +91,7 @@ import { useVTTStore } from "@/lib/vtt/vtt-store";
 import type { WallPoint } from "@/lib/vtt/walls";
 import { canViewScopedContent } from "@/lib/worldbuilding/visibility";
 
+const NewCharacter = lazy(() => import("./vtt-new-character"));
 const SpellSearchDialog = lazy(() =>
 	import("@/components/spell-search-dialog").then((module) => ({
 		default: module.SpellSearchDialog,
@@ -95,7 +110,20 @@ interface Props {
 	onSetSceneMap: (sceneId: string, map: VTTMapImage) => Promise<void>;
 	/** `false` quando o servidor recusou a remoção. */
 	onRemoveToken: (tokenId: string) => Promise<boolean | undefined>;
+	/** Só o mestre: mostrar ou ocultar uma peça direto da lista. */
+	onUpdateToken?: (
+		tokenId: string,
+		updates: Partial<VTTToken>,
+	) => Promise<unknown>;
+	initialTab?: RosterTab;
+	/** Ficha que a pessoa acabou de trazer: vem primeiro na lista. */
+	firstCharacterId?: string | null;
 }
+
+export type RosterTab = "scene" | "characters" | "npcs" | "custom" | "map";
+
+const isConcealed = (token: VTTToken) => token.isHidden || token.layer === "gm";
+
 export function VTTRosterDrawer({
 	canSeeToken,
 	sizeSettings,
@@ -104,8 +132,12 @@ export function VTTRosterDrawer({
 	onFocusPoint,
 	onSetSceneMap,
 	onRemoveToken,
+	onUpdateToken,
+	initialTab,
+	firstCharacterId,
 }: Props) {
 	const open = useVTTStore((s) => s.showRosterDrawer);
+	const mobile = useIsMobile();
 	const close = useVTTStore((s) => s.setShowRosterDrawer);
 	const isGM = useVTTStore((s) => s.isGM);
 	const allTokens = useVTTStore((s) => s.tokens);
@@ -130,9 +162,28 @@ export function VTTRosterDrawer({
 	const campaignId = useRPGStore((s) => s.activeCampaignId);
 	const campaign = campaigns.find((c) => c.id === scene?.campaignId);
 	const imageAssetLookup = useImageAssetLookup();
-	const [tab, setTab] = useState<
-		"scene" | "characters" | "npcs" | "custom" | "map"
-	>("scene");
+	const [chosenTab, setTab] = useState<RosterTab | null>(initialTab ?? null);
+	// Enquanto o personagem da pessoa não está na cena, ela veio colocá-lo. Só
+	// conta a peça dela: a de um colega não troca a lista que ela está lendo.
+	const userId = session?.user.id;
+	const ownInScene = useMemo(
+		() =>
+			allTokens.some(
+				(token) =>
+					token.sceneId === scene?.id &&
+					token.layer === "token" &&
+					canControlVTTToken(
+						{ ...token, isLocked: false },
+						userId,
+						false,
+						characters,
+					),
+			),
+		[allTokens, characters, scene?.id, userId],
+	);
+	const tab = chosenTab ?? (isGM || ownInScene ? "scene" : "characters");
+	const concealed = tokens.filter(isConcealed).length;
+	const [revealing, setRevealing] = useState<string | null>(null);
 	const [query, setQuery] = useState("");
 	const [spellCompendiumOpen, setSpellCompendiumOpen] = useState(false);
 	const searchInputRef = useRef<HTMLInputElement>(null);
@@ -168,13 +219,22 @@ export function VTTRosterDrawer({
 	const visibleCharacters = useMemo(
 		() =>
 			campaignId === scene?.campaignId
-				? characters.filter(
-						(c) =>
-							canViewCharacter(c, {
-								userId: session?.user.id,
-								role: campaign?.myRole,
-							}) && c.characterName.toLocaleLowerCase().includes(search),
-					)
+				? characters
+						.filter(
+							(c) =>
+								canViewCharacter(c, {
+									userId: session?.user.id,
+									role: campaign?.myRole,
+								}) && c.characterName.toLocaleLowerCase().includes(search),
+						)
+						// A ficha de quem está olhando vem primeiro.
+						.sort(
+							(a, b) =>
+								Number(b.id === firstCharacterId) -
+									Number(a.id === firstCharacterId) ||
+								Number(b.createdBy === session?.user.id) -
+									Number(a.createdBy === session?.user.id),
+						)
 				: [],
 		[
 			characters,
@@ -183,6 +243,7 @@ export function VTTRosterDrawer({
 			search,
 			session?.user.id,
 			campaign?.myRole,
+			firstCharacterId,
 		],
 	);
 	const visibleNpcs = useMemo(
@@ -212,32 +273,17 @@ export function VTTRosterDrawer({
 		setPending(id);
 		setError(null);
 		const state = useVTTStore.getState();
-		const { viewport, walls, wallsStatus } = state;
+		const { viewport } = state;
 		const sceneTokens = state.tokens.filter(
 			({ sceneId }) => sceneId === scene.id,
 		);
 		const sizeCells = data.sizeCells ?? 1;
-		const arrival = isGM
-			? undefined
-			: (scene.publicationArrival ??
-				scene.studioEntryPoint ??
-				studioEntrance(scene));
 		try {
-			if (arrival && wallsStatus !== "ready")
-				throw new Error(
-					"Aguardando as paredes da cena. Tente colocar a miniatura novamente.",
-				);
-			const landing = arrival
-				? playerLandingOptions(
-						scene,
-						arrival,
-						sceneTokens.filter(({ layer }) => layer === "token"),
-						walls.filter(({ sceneId }) => sceneId === scene.id),
-					)
-				: undefined;
+			const landing = isGM ? undefined : arrivalLanding(scene);
 			const position = landing
 				? landing[0]
-				: findFreeCell(
+				: (isGM && staffLanding(scene, data.characterId, userId)) ||
+					findFreeCell(
 						{
 							x: Math.max(
 								scene.gridSize,
@@ -263,10 +309,7 @@ export function VTTRosterDrawer({
 							origin: { x: scene.gridOffsetX ?? 0, y: scene.gridOffsetY ?? 0 },
 						},
 					);
-			if (!position)
-				throw new Error(
-					"Não há espaço perto da chegada. Peça ao mestre para liberar uma casa.",
-				);
+			if (!position) throw new Error(NO_LANDING_SPACE);
 			const payload = {
 				...data,
 				x: position.x,
@@ -281,6 +324,13 @@ export function VTTRosterDrawer({
 				setCustomImage(null);
 			}
 			setTab("scene");
+			if (!isGM) {
+				// A chegada é o momento da pessoa: no celular a lista sai da frente.
+				if (mobile) close(false);
+				if (document.querySelector("[data-vtt-canvas]")) greetArrival();
+				// A primeira peça já puxa a câmera pela abertura da cena.
+				if (ownInScene) onFocusPoint(position.x, position.y);
+			}
 		} catch (error) {
 			setError(
 				error instanceof Error
@@ -289,6 +339,30 @@ export function VTTRosterDrawer({
 			);
 		} finally {
 			setPending(null);
+		}
+	}
+
+	function openSheet(id: string) {
+		useVTTStore.getState().setShowCharacterSheetId(id);
+		if (mobile) close(false);
+	}
+
+	async function toggleConcealed(token: VTTToken) {
+		if (!onUpdateToken || revealing) return;
+		setRevealing(token.id);
+		try {
+			await onUpdateToken(
+				token.id,
+				isConcealed(token)
+					? // Na camada do mestre, só revelar não bastaria.
+						{
+							isHidden: false,
+							...(token.layer === "gm" && { layer: "token" }),
+						}
+					: { isHidden: true },
+			);
+		} finally {
+			setRevealing(null);
 		}
 	}
 
@@ -358,6 +432,7 @@ export function VTTRosterDrawer({
 		<aside
 			aria-label="Biblioteca da mesa"
 			data-vtt-overlay="open"
+			{...stage("panel")}
 			onDragEnter={(event) => {
 				// A file dragged over the library opens the map tab, unless the GM is
 				// already on the custom token tab where the token dropzone receives it.
@@ -385,6 +460,7 @@ export function VTTRosterDrawer({
 				<Button
 					variant="ghost"
 					aria-label="Fechar biblioteca"
+					data-vtt-back=""
 					className="size-11 shrink-0 px-0"
 					onClick={() => {
 						tokenImageUpload.cancel();
@@ -467,15 +543,27 @@ export function VTTRosterDrawer({
 					<>
 						<p className="mb-3 text-xs leading-relaxed text-muted-foreground">
 							{isGM
-								? "Encontre um token no mapa, abra a ficha ou remova da mesa. "
+								? "Toque no nome para achar a peça no mapa. "
 								: "Encontre um token no mapa ou abra sua ficha. "}
-							<span className="sm:hidden">
-								Toque no token para selecionar e editar.
-							</span>
-							<span className="hidden sm:inline">
-								Clique duas vezes ou use o botão direito no token para editar.
-							</span>
+							{isGM && (
+								<>
+									<span className="sm:hidden">
+										Para editar, toque duas vezes na peça.
+									</span>
+									<span className="hidden sm:inline">
+										No mapa, dois cliques abrem a ficha e o botão direito abre o
+										menu da peça.
+									</span>
+								</>
+							)}
 						</p>
+						{isGM && concealed > 0 && (
+							<p className="mb-3 text-sm">
+								{concealed === 1
+									? "1 peça oculta: só você vê."
+									: `${concealed} peças ocultas: só você vê.`}
+							</p>
+						)}
 						{visibleTokens.map((token) => {
 							const tokenAvatarUrl =
 								token.avatarUrl ||
@@ -513,7 +601,11 @@ export function VTTRosterDrawer({
 							return (
 								<div
 									key={token.id}
-									className="flex items-center gap-2 rounded-xl border border-border/70 bg-card-elevated p-2"
+									className={cn(
+										"flex items-center gap-2 rounded-xl border border-border/70 bg-card-elevated p-2",
+										// Com as ações do mestre, o nome fica com a linha toda.
+										isGM && "flex-wrap gap-x-1 gap-y-0",
+									)}
 								>
 									<button
 										type="button"
@@ -522,7 +614,10 @@ export function VTTRosterDrawer({
 											close(false);
 										}}
 										aria-label={`Localizar ${token.name}`}
-										className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-lg text-left focus-visible:ring-2 focus-visible:ring-primary"
+										className={cn(
+											"flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-lg text-left focus-visible:ring-2 focus-visible:ring-primary",
+											isGM && "basis-full",
+										)}
 									>
 										<span className="flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-border/70 bg-primary/10 font-display text-xs font-bold text-primary select-none">
 											{tokenAvatarUrl ? (
@@ -533,7 +628,7 @@ export function VTTRosterDrawer({
 													className="size-full object-cover"
 												/>
 											) : (
-												token.name.slice(0, 2).toUpperCase()
+												tokenInitials(token.name)
 											)}
 										</span>
 										<span className="min-w-0">
@@ -541,28 +636,50 @@ export function VTTRosterDrawer({
 												{token.name}
 											</span>
 											<span className="text-xs tabular-nums text-muted-foreground">
-												{rosterHpText(token, characters, isGM)}
-												{token.layer === "gm" || token.isHidden
-													? " · Oculto"
-													: ""}
+												{[
+													rosterHpText(token, characters, {
+														userId: session?.user.id,
+														canManage: isGM || campaign?.myRole === "editor",
+														ownerId: campaign?.ownerId,
+													}),
+													(token.layer === "gm" || token.isHidden) && "Oculto",
+												]
+													.filter(Boolean)
+													.join(" · ")}
 											</span>
 										</span>
 										<Crosshair className="ml-auto size-4 shrink-0 text-muted-foreground" />
 									</button>
+									{isGM && onUpdateToken && token.layer !== "map" && (
+										<Button
+											type="button"
+											variant={isConcealed(token) ? "secondary" : "ghost"}
+											className="mr-auto ml-[2.625rem] h-11 shrink-0 gap-2 px-2.5 text-xs"
+											aria-label={`${isConcealed(token) ? "Mostrar" : "Ocultar"} ${token.name} ${isConcealed(token) ? "aos" : "dos"} jogadores`}
+											disabled={busy || revealing === token.id}
+											onClick={() => void toggleConcealed(token)}
+										>
+											{isConcealed(token) ? (
+												<EyeOff className="size-4" aria-hidden />
+											) : (
+												<Eye className="size-4" aria-hidden />
+											)}
+											{isConcealed(token) ? "Mostrar" : "Ocultar"}
+										</Button>
+									)}
 									{!token.hasIndependentSheet && token.characterId && (
-										<Link
-											to="/sheets/$characterId"
-											params={{ characterId: token.characterId }}
-											target="_blank"
-											rel="noopener noreferrer"
-											aria-label={`Abrir ficha de ${token.name} em outra aba`}
-											className="flex size-11 shrink-0 items-center justify-center rounded-lg text-primary hover:bg-accent focus-visible:ring-2"
+										<button
+											type="button"
+											aria-label={`Abrir ficha de ${token.name}`}
+											className="flex size-11 shrink-0 items-center justify-center rounded-lg text-primary focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98] [@media(hover:hover)]:hover:bg-accent"
+											onClick={() => openSheet(token.id)}
 										>
 											<FileText className="size-4" />
-										</Link>
+										</button>
 									)}
 									{isGM && (
 										<RemoveFromTableButton
+											subtle
 											label={removeLabel(token.name, 1)}
 											disabled={busy}
 											onClick={() =>
@@ -631,7 +748,7 @@ export function VTTRosterDrawer({
 													className="size-full object-cover"
 												/>
 											) : char.characterName ? (
-												char.characterName.slice(0, 2).toUpperCase()
+												tokenInitials(char.characterName)
 											) : (
 												<Users className="size-5 text-primary" />
 											)}
@@ -653,17 +770,35 @@ export function VTTRosterDrawer({
 											)}
 										</div>
 									</div>
+									{isGM && (
+										<CharacterPlayerSelect
+											characterId={char.id}
+											campaignId={scene.campaignId}
+											className="mt-3"
+										/>
+									)}
 									<div className="mt-3 flex flex-wrap gap-2">
-										<Link
-											to="/sheets/$characterId"
-											params={{ characterId: char.id }}
-											target="_blank"
-											rel="noopener noreferrer"
-											className="inline-flex min-h-11 min-w-32 flex-1 items-center justify-center gap-2 rounded-lg border border-border/70 text-xs font-medium focus-visible:ring-2"
-										>
-											<FileText className="size-4" />
-											Abrir ficha ↗
-										</Link>
+										{mobile ? (
+											<button
+												type="button"
+												className="inline-flex min-h-11 min-w-32 flex-1 items-center justify-center gap-2 rounded-lg border border-border/70 text-xs font-medium focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98]"
+												onClick={() => openSheet(char.id)}
+											>
+												<FileText className="size-4" />
+												Abrir ficha
+											</button>
+										) : (
+											<Link
+												to="/sheets/$characterId"
+												params={{ characterId: char.id }}
+												target="_blank"
+												rel="noopener noreferrer"
+												className="inline-flex min-h-11 min-w-32 flex-1 items-center justify-center gap-2 rounded-lg border border-border/70 text-xs font-medium focus-visible:ring-2"
+											>
+												<FileText className="size-4" />
+												Abrir ficha ↗
+											</Link>
+										)}
 										{isGM && placed.length > 0 && (
 											<RemoveFromTableButton
 												label={removeLabel(char.characterName, placed.length)}
@@ -702,10 +837,19 @@ export function VTTRosterDrawer({
 							);
 						})}
 						{visibleCharacters.length === 0 && term ? searchEmpty : null}
-						{visibleCharacters.length === 0 && !term && (
+						{visibleCharacters.length === 0 && !term && !isGM && (
 							<p className="py-8 text-center text-sm text-muted-foreground">
-								Nenhuma ficha disponível nesta campanha.
+								Você ainda não tem personagem nesta campanha. Quem cria a ficha
+								é o mestre: peça a ele e ela aparece aqui.
 							</p>
+						)}
+						{isGM && !term && campaignId === scene.campaignId && (
+							<Suspense fallback={null}>
+								<NewCharacter
+									campaignId={scene.campaignId}
+									empty={visibleCharacters.length === 0}
+								/>
+							</Suspense>
 						)}
 					</>
 				)}
@@ -738,7 +882,7 @@ export function VTTRosterDrawer({
 												className="size-full object-cover"
 											/>
 										) : npc.name ? (
-											npc.name.slice(0, 2).toUpperCase()
+											tokenInitials(npc.name)
 										) : (
 											<FallbackIcon className="size-5 text-primary" />
 										)}
@@ -1037,19 +1181,24 @@ function removeLabel(name: string, count: number): string {
 function RemoveFromTableButton({
 	label,
 	disabled,
+	subtle = false,
 	onClick,
 }: {
 	label: string;
 	disabled: boolean;
+	subtle?: boolean;
 	onClick: () => void;
 }) {
 	return (
 		<Button
 			type="button"
-			variant="destructive"
+			variant={subtle ? "ghost" : "destructive"}
 			aria-label={label}
 			disabled={disabled}
-			className="h-11 shrink-0 px-3"
+			className={cn(
+				"h-11 shrink-0 px-3",
+				subtle && "gap-2 px-2.5 text-xs text-muted-foreground",
+			)}
 			onClick={onClick}
 		>
 			<Trash2 className="size-4" />
@@ -1058,10 +1207,21 @@ function RemoveFromTableButton({
 	);
 }
 
+function hpState(current: number, max: number): string {
+	if (!(max > 0)) return "";
+	if (current <= 0) return "Caído";
+	if (current >= max) return "Ileso";
+	return current <= max / 4 ? "Por um fio" : "Ferido";
+}
+
 function rosterHpText(
 	token: VTTToken,
-	characters: Parameters<typeof selectSheetHealth>[0]["characters"],
-	isGM: boolean,
+	characters: readonly Character[],
+	viewer: {
+		userId: string | undefined;
+		canManage: boolean;
+		ownerId: string | undefined;
+	},
 ): string {
 	const id = token.hasIndependentSheet ? undefined : token.characterId;
 	const hp = resolveTokenHp({
@@ -1070,10 +1230,18 @@ function rosterHpText(
 		sheetHealth: selectSheetHealth({ characters }, id),
 		sheetHealthMax: selectSheetHealthMax({ characters }, id),
 	});
-	if (!hp.fromSheet && token.hpCurrent == null && token.hpMax == null) {
-		return "— / — PV";
-	}
-	return `${visibleHpLabel(hp.current, hp.max, isGM || !hp.fromSheet)} PV`;
+	const empty = !hp.fromSheet && token.hpCurrent == null && token.hpMax == null;
+	const sheetAuthor = characters.find((item) => item.id === id)?.createdBy;
+	const ally =
+		hp.fromSheet && Boolean(sheetAuthor) && sheetAuthor !== viewer.ownerId;
+	// Dos inimigos o jogador sabe o estado, nunca a conta que o mestre guarda.
+	if (
+		!ally &&
+		!canControlVTTToken(token, viewer.userId, viewer.canManage, characters)
+	)
+		return empty ? "" : hpState(hp.current, hp.max);
+	if (empty) return "— / — PV";
+	return `${visibleHpLabel(hp.current, hp.max, viewer.canManage || !hp.fromSheet)} PV`;
 }
 
 /**

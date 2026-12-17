@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { personName } from "@/lib/account/person-name";
 import { useAuth } from "@/lib/auth";
 import { useRPGStore } from "@/lib/store";
 import { getSupabase } from "@/lib/supabase";
@@ -17,11 +18,7 @@ export function JamPresenceSync() {
 		}
 
 		const participantName =
-			spotifyUser?.name ||
-			(typeof user.user_metadata?.name === "string" &&
-			user.user_metadata.name.trim()
-				? user.user_metadata.name
-				: user.email?.split("@")[0] || "Aventureiro");
+			spotifyUser?.name || personName(user) || "Aventureiro";
 
 		const participantImage =
 			spotifyUser?.image ||

@@ -545,9 +545,7 @@ describe("Convite usa o Select do design system", () => {
 		const copyBtn = screen.getByRole("button", { name: "Copiar link" });
 		expect(copyBtn).toBeTruthy();
 		expect(copyBtn.className).not.toMatch(/sky-500\/40|sky-200|text-\[11px\]/);
-		expect(
-			screen.getByRole("textbox", { name: "Link de convite direto" }),
-		).toBeTruthy();
+		expect(screen.getByRole("textbox", { name: "Link da mesa" })).toBeTruthy();
 		expect(trigger.className).not.toMatch(/text-\[11px\]/);
 		expect(input.className).not.toMatch(/text-\[11px\]/);
 	});
@@ -574,9 +572,7 @@ describe("Convite usa o Select do design system", () => {
 		const copyBtn = screen.getByRole("button", { name: "Copiar link" });
 		expect((copyBtn as HTMLButtonElement).disabled).toBe(true);
 		expect(screen.queryByLabelText("Carregando link de convite")).toBeNull();
-		expect(
-			screen.queryByRole("textbox", { name: "Link de convite direto" }),
-		).toBeNull();
+		expect(screen.queryByRole("textbox", { name: "Link da mesa" })).toBeNull();
 	});
 
 	it("os controles do convite têm a mesma altura de 44 px", async () => {
@@ -599,5 +595,50 @@ describe("Convite usa o Select do design system", () => {
 		expect(height(trigger)).toEqual(["h-[44px]"]);
 		expect(height(button)).toEqual(["h-[44px]"]);
 		expect(button.parentElement?.className).toContain("items-center");
+	});
+});
+
+describe("equipe da campanha", () => {
+	it("mostra o nome, avisa a regra do link e só remove depois de confirmar", async () => {
+		const removeMember = vi.fn(async () => undefined);
+		useRPGStore.setState({
+			removeMember,
+			loadCampaignMembersAndInvites: vi.fn(async () => ({
+				members: [
+					{ id: "m1", userId: ME, name: "Ana", email: "a@x.t", role: "owner" },
+					{
+						id: "m2",
+						userId: "lia",
+						name: "Lia Prado",
+						email: "lia@x.t",
+						role: "viewer",
+					},
+				],
+				invites: [],
+			})),
+		} as never);
+		renderWithToast(
+			<CampaignForm
+				open
+				onOpenChange={() => {}}
+				campaign={ownCampaign}
+				defaultTab="members"
+			/>,
+		);
+		expect(await screen.findByText("Lia Prado")).toBeTruthy();
+		expect(screen.getByText(/Ele só abre para os e-mails/)).toBeTruthy();
+		expect(screen.queryByText(/instantaneamente/)).toBeNull();
+		expect(screen.getByText(/Jogadores Convocados \(1\/6\)/)).toBeTruthy();
+
+		await act(async () => {
+			fireEvent.click(
+				screen.getByRole("button", { name: "Remover Lia Prado" }),
+			);
+		});
+		expect(removeMember).not.toHaveBeenCalled();
+		await act(async () => {
+			fireEvent.click(screen.getByRole("button", { name: "Remover da mesa" }));
+		});
+		expect(removeMember).toHaveBeenCalledWith("c-own", "lia");
 	});
 });

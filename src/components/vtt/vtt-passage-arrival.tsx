@@ -9,6 +9,7 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { getSupabase } from "@/lib/supabase";
+import { joinNames } from "@/lib/vtt/feed-line";
 import {
 	MAX_PASSAGE_PARTY,
 	planPassageFormation,
@@ -128,14 +129,20 @@ export type PassageActivate = (
 	tokenIds?: readonly string[],
 ) => Promise<void>;
 
+const NO_TOKENS: readonly string[] = [];
+const MAP_CENTER: WallPoint = { x: 0.5, y: 0.5 };
+
 export function VTTPassageArrival({
 	sourceId,
 	scene,
 	busy,
 	availableTokens,
 	selectedTokenIds,
+	groupTokenIds = NO_TOKENS,
+	lockedNames = NO_TOKENS,
 	onEdit,
 	onRemove,
+	onDecline,
 	onConfirm,
 }: {
 	sourceId: string;
@@ -143,8 +150,14 @@ export function VTTPassageArrival({
 	busy: boolean;
 	availableTokens: readonly Pick<VTTToken, "id" | "name" | "sizeCells">[];
 	selectedTokenIds: readonly string[];
+	/** Personagens do grupo: vão junto por padrão. */
+	groupTokenIds?: readonly string[];
+	/** Personagens do grupo que estão travados e ficam onde estão. */
+	lockedNames?: readonly string[];
 	onEdit: () => void;
 	onRemove: () => void;
+	/** Aberto por um pedido: responder vale mais que editar o mapa. */
+	onDecline?: () => void;
 	onConfirm: (point?: WallPoint, tokenIds?: readonly string[]) => void;
 }) {
 	const [lookup, setLookup] = useState<{
@@ -153,10 +166,13 @@ export function VTTPassageArrival({
 		entries: Entry[] | null;
 	}>();
 	const [arrival, setArrival] = useState<Arrival>("auto");
-	const [carryParty, setCarryParty] = useState(false);
+	const hasGroup = groupTokenIds.length > 0;
+	const [carryChoice, setCarryParty] = useState<boolean>();
+	const carryParty = carryChoice ?? hasGroup;
 	const [showPartyPicker, setShowPartyPicker] = useState(false);
 	const [pickedTokens, setPickedTokens] = useState<readonly string[]>();
-	const selection = pickedTokens ?? selectedTokenIds;
+	const selection =
+		pickedTokens ?? (hasGroup ? groupTokenIds : selectedTokenIds);
 	const party = useMemo(
 		() => availableTokens.filter(({ id }) => selection.includes(id)),
 		[availableTokens, selection],
@@ -202,7 +218,7 @@ export function VTTPassageArrival({
 	}, [sceneId, sourceId]);
 
 	const previewSceneId =
-		carrying && !groupTooLarge && !groupChanged ? sceneId : undefined;
+		carrying && !groupTooLarge && !groupChanged ? scene?.id : undefined;
 	useEffect(() => {
 		if (!previewSceneId) return;
 		const controller = new AbortController();
@@ -226,7 +242,6 @@ export function VTTPassageArrival({
 	const loading = Boolean(sceneId && entries === undefined);
 	const ambiguous = (entries?.length ?? 0) > 1;
 	const needsChoice = Boolean(sceneId && (ambiguous || entries === null));
-	const awaitingArrival = arrival === "auto" && (loading || needsChoice);
 	const authored = scene?.studioEntryPoint && {
 		id: "studio-entry",
 		label: "Chegada do mapa",
@@ -240,12 +255,18 @@ export function VTTPassageArrival({
 			: entries?.length === 0
 				? authored
 				: undefined;
-	const point =
+	const chosenPoint =
 		typeof arrival === "object"
 			? arrival.point
 			: arrival === "auto" && automatic
 				? { x: automatic.x_ratio, y: automatic.y_ratio }
 				: undefined;
+	// Ninguém fica para trás por falta de uma entrada marcada no destino.
+	const centered =
+		carrying && !chosenPoint && !loading && !(arrival === "auto" && ambiguous);
+	const point = centered ? MAP_CENTER : chosenPoint;
+	const awaitingArrival =
+		arrival === "auto" && (loading || (needsChoice && !centered));
 	const layout =
 		destinationLayout?.sceneId === previewSceneId
 			? destinationLayout?.data
@@ -366,7 +387,7 @@ export function VTTPassageArrival({
 						</div>
 					)}
 					{scene.mapImageUrl &&
-						(point || entries === null) &&
+						(chosenPoint || entries === null) &&
 						choices.length === 0 && (
 							<Button
 								size="touch"
@@ -379,10 +400,18 @@ export function VTTPassageArrival({
 						)}
 				</div>
 			)}
-			{sceneId && (availableTokens.length > 0 || carrying) && (
+			{scene && (availableTokens.length > 0 || carrying) && (
 				<div className="space-y-1">
 					<div className="flex flex-wrap items-center justify-between gap-x-2">
-						{(party.length > 0 || carrying) && (
+						{hasGroup && (
+							<p className="min-w-0 flex-1 text-sm [overflow-wrap:anywhere]">
+								<span className="font-medium">Quem vai junto: </span>
+								{carrying && party.length
+									? joinNames(party.map(({ name }) => name))
+									: "ninguém"}
+							</p>
+						)}
+						{!hasGroup && (party.length > 0 || carrying) && (
 							<label
 								id={`${partyId}-label`}
 								htmlFor={partyId}
@@ -412,7 +441,11 @@ export function VTTPassageArrival({
 							aria-controls={`${partyId}-picker`}
 							onClick={() => setShowPartyPicker((open) => !open)}
 						>
-							{showPartyPicker ? "Fechar seleção" : "Escolher tokens"}
+							{showPartyPicker
+								? "Fechar seleção"
+								: hasGroup
+									? "Mudar quem vai"
+									: "Escolher tokens"}
 						</Button>
 					</div>
 					{showPartyPicker && (
@@ -465,6 +498,14 @@ export function VTTPassageArrival({
 							</p>
 						</fieldset>
 					)}
+					{lockedNames.length > 0 && (
+						<p className="text-xs text-muted-foreground">
+							{joinNames(lockedNames)}{" "}
+							{lockedNames.length === 1
+								? "está com o token travado e fica nesta cena."
+								: "estão com o token travado e ficam nesta cena."}
+						</p>
+					)}
 					{carrying && (
 						<div className="space-y-1 text-xs">
 							{point &&
@@ -495,9 +536,15 @@ export function VTTPassageArrival({
 								</p>
 							) : (
 								<p className="break-words text-muted-foreground">
-									{point
-										? party.map(({ name }) => name).join(", ")
-										: "Marque a chegada no mapa para posicionar os tokens."}
+									{centered
+										? "Sem entrada escolhida, o grupo chega ao centro do mapa. Toque no mapa acima para mudar."
+										: !point
+											? loading
+												? null
+												: "Escolha por qual entrada o grupo chega."
+											: hasGroup
+												? null
+												: party.map(({ name }) => name).join(", ")}
 								</p>
 							)}
 						</div>
@@ -505,17 +552,47 @@ export function VTTPassageArrival({
 				</div>
 			)}
 			<div className="flex flex-wrap justify-end gap-2">
-				<Button size="touch" variant="ghost" disabled={busy} onClick={onRemove}>
-					Remover
-				</Button>
-				<Button
-					size="touch"
-					variant="secondary"
-					disabled={busy}
-					onClick={onEdit}
-				>
-					Editar passagem
-				</Button>
+				{onDecline ? (
+					<Button
+						size="touch"
+						variant="secondary"
+						disabled={busy}
+						onClick={onDecline}
+					>
+						Agora não
+					</Button>
+				) : (
+					<>
+						<Button
+							size="touch"
+							variant="ghost"
+							disabled={busy}
+							onClick={onRemove}
+						>
+							Remover
+						</Button>
+						<Button
+							size="touch"
+							variant="secondary"
+							disabled={busy}
+							onClick={onEdit}
+						>
+							Editar passagem
+						</Button>
+					</>
+				)}
+				{hasGroup && carrying && (
+					<Button
+						size="touch"
+						variant="outline"
+						disabled={busy || !scene || (arrival === "auto" && loading)}
+						onClick={() =>
+							onConfirm(scene?.mapImageUrl ? chosenPoint : undefined)
+						}
+					>
+						Só mudar a cena
+					</Button>
+				)}
 				<Button
 					size="touch"
 					disabled={
@@ -527,16 +604,20 @@ export function VTTPassageArrival({
 					}
 					onClick={() =>
 						onConfirm(
-							scene?.mapImageUrl ? point : undefined,
+							scene?.mapImageUrl || carrying ? point : undefined,
 							carrying && point ? party.map(({ id }) => id) : undefined,
 						)
 					}
 				>
 					{busy
 						? "Abrindo…"
-						: carrying
-							? `Levar a mesa e ${selection.length} ${selection.length === 1 ? "token" : "tokens"}`
-							: "Levar a mesa"}
+						: !carrying
+							? hasGroup
+								? "Só mudar a cena"
+								: "Levar a mesa"
+							: hasGroup
+								? `Levar o grupo (${selection.length})`
+								: `Levar a mesa e ${selection.length} ${selection.length === 1 ? "token" : "tokens"}`}
 				</Button>
 			</div>
 		</div>

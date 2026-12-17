@@ -106,6 +106,60 @@ export type Database = {
 					},
 				];
 			};
+			campaign_imports: {
+				Row: {
+					assets: Json;
+					campaign_id: string;
+					created_at: string;
+					expected: Json;
+					extras: Json;
+					finished_at: string | null;
+					id: string;
+					owner_id: string;
+					pack_sha256: string;
+					status: string;
+					title: string;
+					updated_at: string;
+					world_created: boolean;
+					world_id: string;
+					world_rows: string[];
+				};
+				Insert: {
+					assets?: Json;
+					campaign_id: string;
+					created_at?: string;
+					expected?: Json;
+					extras?: Json;
+					finished_at?: string | null;
+					id: string;
+					owner_id?: string;
+					pack_sha256: string;
+					status?: string;
+					title: string;
+					updated_at?: string;
+					world_created: boolean;
+					world_id: string;
+					world_rows?: string[];
+				};
+				Update: {
+					assets?: Json;
+					campaign_id?: string;
+					created_at?: string;
+					expected?: Json;
+					extras?: Json;
+					finished_at?: string | null;
+					id?: string;
+					owner_id?: string;
+					pack_sha256?: string;
+					status?: string;
+					title?: string;
+					updated_at?: string;
+					world_created?: boolean;
+					world_id?: string;
+					world_rows?: string[];
+				};
+				Relationships: [];
+			};
 			campaign_library_files: {
 				Row: {
 					campaign_id: string;
@@ -969,6 +1023,102 @@ export type Database = {
 					},
 				];
 			};
+			campaign_loot: {
+				Row: {
+					campaign_id: string;
+					created_at: string;
+					created_by: string | null;
+					data: Json;
+					id: string;
+					updated_at: string;
+				};
+				Insert: {
+					campaign_id: string;
+					created_at?: string;
+					created_by?: string | null;
+					data?: Json;
+					id?: string;
+					updated_at?: string;
+				};
+				Update: {
+					campaign_id?: string;
+					created_at?: string;
+					created_by?: string | null;
+					data?: Json;
+					id?: string;
+					updated_at?: string;
+				};
+				Relationships: [
+					{
+						foreignKeyName: "campaign_loot_campaign_id_fkey";
+						columns: ["campaign_id"];
+						isOneToOne: false;
+						referencedRelation: "campaigns";
+						referencedColumns: ["id"];
+					},
+				];
+			};
+			campaign_quests: {
+				Row: {
+					campaign_id: string;
+					created_at: string;
+					created_by: string | null;
+					data: Json;
+					id: string;
+					updated_at: string;
+				};
+				Insert: {
+					campaign_id: string;
+					created_at?: string;
+					created_by?: string | null;
+					data?: Json;
+					id?: string;
+					updated_at?: string;
+				};
+				Update: {
+					campaign_id?: string;
+					created_at?: string;
+					created_by?: string | null;
+					data?: Json;
+					id?: string;
+					updated_at?: string;
+				};
+				Relationships: [
+					{
+						foreignKeyName: "campaign_quests_campaign_id_fkey";
+						columns: ["campaign_id"];
+						isOneToOne: false;
+						referencedRelation: "campaigns";
+						referencedColumns: ["id"];
+					},
+				];
+			};
+			session_dm_notes: {
+				Row: {
+					notes: string;
+					session_id: string;
+					updated_at: string;
+				};
+				Insert: {
+					notes: string;
+					session_id: string;
+					updated_at?: string;
+				};
+				Update: {
+					notes?: string;
+					session_id?: string;
+					updated_at?: string;
+				};
+				Relationships: [
+					{
+						foreignKeyName: "session_dm_notes_session_id_fkey";
+						columns: ["session_id"];
+						isOneToOne: true;
+						referencedRelation: "sessions";
+						referencedColumns: ["id"];
+					},
+				];
+			};
 			sessions: {
 				Row: {
 					campaign_id: string;
@@ -1019,6 +1169,7 @@ export type Database = {
 			spells: {
 				Row: {
 					casting_time: string;
+					catalog_key: string | null;
 					components: string;
 					created_at: string;
 					description: string;
@@ -1035,6 +1186,7 @@ export type Database = {
 				};
 				Insert: {
 					casting_time?: string;
+					catalog_key?: string | null;
 					components?: string;
 					created_at?: string;
 					description?: string;
@@ -1051,6 +1203,7 @@ export type Database = {
 				};
 				Update: {
 					casting_time?: string;
+					catalog_key?: string | null;
 					components?: string;
 					created_at?: string;
 					description?: string;
@@ -1323,6 +1476,7 @@ export type Database = {
 				Row: {
 					ambience_preset: string | null;
 					combat_ambience_preset: string | null;
+					arrival_text: string | null;
 					arrival_x_ratio: number | null;
 					arrival_y_ratio: number | null;
 					studio_entry_x_ratio: number | null;
@@ -1362,6 +1516,7 @@ export type Database = {
 				Insert: {
 					ambience_preset?: string | null;
 					combat_ambience_preset?: string | null;
+					arrival_text?: string | null;
 					arrival_x_ratio?: number | null;
 					arrival_y_ratio?: number | null;
 					studio_entry_x_ratio?: number | null;
@@ -1401,6 +1556,7 @@ export type Database = {
 				Update: {
 					ambience_preset?: string | null;
 					combat_ambience_preset?: string | null;
+					arrival_text?: string | null;
 					arrival_x_ratio?: number | null;
 					arrival_y_ratio?: number | null;
 					studio_entry_x_ratio?: number | null;
@@ -1494,6 +1650,20 @@ export type Database = {
 						referencedColumns: ["id"];
 					},
 				];
+			};
+			vtt_spell_events: {
+				Row: {
+					id: string;
+					scene_id: string;
+					caster_token_id: string;
+					target_token_ids: string[];
+					spell_key: string | null;
+					slot_level: number | null;
+					created_at: string;
+				};
+				Insert: never;
+				Update: never;
+				Relationships: [];
 			};
 			vtt_token_sheets: {
 				Row: {
@@ -2217,6 +2387,7 @@ export type Database = {
 					author_id: string;
 					campaign_id: string;
 					character_id: string | null;
+					client_key: string | null;
 					created_at: string;
 					formula: string | null;
 					id: string;
@@ -2231,6 +2402,7 @@ export type Database = {
 					author_id: string;
 					campaign_id: string;
 					character_id?: string | null;
+					client_key?: string | null;
 					created_at?: string;
 					formula?: string | null;
 					id?: string;
@@ -2245,6 +2417,7 @@ export type Database = {
 					author_id?: string;
 					campaign_id?: string;
 					character_id?: string | null;
+					client_key?: string | null;
 					created_at?: string;
 					formula?: string | null;
 					id?: string;
@@ -2255,6 +2428,23 @@ export type Database = {
 					scene_id?: string | null;
 					session_id?: string;
 				};
+				Relationships: [];
+			};
+			vtt_whispers: {
+				Row: {
+					author_id: string;
+					campaign_id: string;
+					character_id: string | null;
+					client_key: string;
+					created_at: string;
+					id: string;
+					message: string;
+					recipient_ids: string[];
+					scene_id: string | null;
+					session_id: string;
+				};
+				Insert: never;
+				Update: never;
 				Relationships: [];
 			};
 		};
@@ -2331,6 +2521,28 @@ export type Database = {
 				Args: { p_scene_id: string; p_token_id?: string };
 				Returns: Json;
 			};
+			assign_character_player: {
+				Args: { p_character_id: string; p_player_id?: string };
+				Returns: string;
+			};
+			claim_open_seat: {
+				Args: { p_character_id: string };
+				Returns: string;
+			};
+			close_campaign_session: {
+				Args: {
+					p_session_id: string;
+					p_campaign_id: string;
+					p_session: Json;
+					p_xp: Json;
+					p_deliveries: Json;
+				};
+				Returns: Json;
+			};
+			deliver_campaign_loot: {
+				Args: { p_campaign_id: string; p_deliveries: Json };
+				Returns: number;
+			};
 			vtt_campaign_letters: {
 				Args: { p_campaign_id: string };
 				Returns: {
@@ -2351,6 +2563,22 @@ export type Database = {
 				Returns: boolean;
 			};
 			vtt_claim_discovery_reward: {
+				Args: {
+					p_scene_id: string;
+					p_discovery_id: string;
+					p_token_id: string;
+				};
+				Returns: Json;
+			};
+			vtt_allow_discovery_retry: {
+				Args: {
+					p_scene_id: string;
+					p_discovery_id: string;
+					p_user_id: string;
+				};
+				Returns: boolean;
+			};
+			vtt_talk_discovery: {
 				Args: {
 					p_scene_id: string;
 					p_discovery_id: string;
@@ -2434,7 +2662,8 @@ export type Database = {
 				Args: { p_campaign_id: string };
 				Returns: {
 					created_at: string;
-					email: string;
+					display_name: string | null;
+					email: string | null;
 					membership_id: string;
 					role: string;
 					user_id: string;
@@ -2476,6 +2705,27 @@ export type Database = {
 			promote_orphan_restricted_scopes: {
 				Args: { p_campaign_id: string; p_world_id: string };
 				Returns: undefined;
+			};
+			post_table_message_once: {
+				Args: {
+					p_client_key: string;
+					p_campaign_id: string;
+					p_character_id?: string | null;
+					p_message: string;
+					p_scene_id: string | null;
+				};
+				Returns: string;
+			};
+			send_table_whisper: {
+				Args: {
+					p_client_key: string;
+					p_campaign_id: string;
+					p_character_id?: string | null;
+					p_message: string;
+					p_recipient_ids: string[];
+					p_scene_id: string | null;
+				};
+				Returns: string;
 			};
 			post_table_message: {
 				Args: {
@@ -2532,6 +2782,18 @@ export type Database = {
 			scale_scene_geometry: {
 				Args: { p_factor: number; p_scene_id: string };
 				Returns: undefined;
+			};
+			roll_dice_once: {
+				Args: {
+					p_client_key: string;
+					p_campaign_id: string;
+					p_character_id?: string | null;
+					p_formula: string;
+					p_label: string | null;
+					p_scene_id: string | null;
+					p_secret: boolean;
+				};
+				Returns: Json;
 			};
 			roll_dice: {
 				Args: {
@@ -2594,6 +2856,57 @@ export type Database = {
 					p_campaign_id: string;
 					p_changes: Json;
 					p_removed_keys: string[];
+				};
+				Returns: Json;
+			};
+			can_read_vtt_scene: { Args: { p_scene_id: string }; Returns: boolean };
+			change_hp: {
+				Args: {
+					p_event_id: string;
+					p_delta: number;
+					p_character_id?: string;
+					p_token_id?: string;
+				};
+				Returns: Json;
+			};
+			undo_hp_change: { Args: { p_event_id: string }; Returns: Json };
+			take_long_rest: {
+				Args: {
+					p_event_id: string;
+					p_character_id?: string;
+					p_token_id?: string;
+					p_initial_slots?: Json;
+					p_hit_dice_recovered?: number;
+				};
+				Returns: Json;
+			};
+			undo_long_rest: { Args: { p_event_id: string }; Returns: Json };
+			change_spell_slots: {
+				Args: {
+					p_event_id: string;
+					p_action: string;
+					p_character_id?: string;
+					p_token_id?: string;
+					p_slot?: string;
+					p_spell_level?: number;
+					p_initial_slots?: Json;
+					p_hit_dice_recovered?: number;
+				};
+				Returns: Json;
+			};
+			cast_vtt_spell: {
+				Args: {
+					p_event_id: string;
+					p_spell_level: number;
+					p_slot?: string;
+					p_character_id?: string;
+					p_token_id?: string;
+					p_initial_slots?: Json;
+					p_scene_id?: string;
+					p_caster_token_id?: string;
+					p_target_token_ids?: string[];
+					p_spell_key?: string;
+					p_share?: boolean;
 				};
 				Returns: Json;
 			};
@@ -2666,6 +2979,38 @@ export type Database = {
 					new_owner_id: string;
 					previous_owner_id: string;
 				}[];
+			};
+			campaign_import_asset: {
+				Args: { p_id: string; p_sha256: string; p_url: string };
+				Returns: string;
+			};
+			campaign_import_finish: {
+				Args: { p_id: string };
+				Returns: Database["public"]["Tables"]["campaign_imports"]["Row"];
+			};
+			campaign_import_start: {
+				Args: {
+					p_campaign_id: string;
+					p_description: string;
+					p_expected: Json;
+					p_extras: Json;
+					p_id: string;
+					p_new_world_name: string | null;
+					p_pack_sha256: string;
+					p_system: string;
+					p_title: string;
+					p_world_id: string;
+					p_world_rows: string[];
+				};
+				Returns: Database["public"]["Tables"]["campaign_imports"]["Row"];
+			};
+			campaign_import_undo: {
+				Args: { p_id: string };
+				Returns: Database["public"]["Tables"]["campaign_imports"]["Row"];
+			};
+			campaign_import_write: {
+				Args: { p_id: string; p_rows: Json; p_table: string };
+				Returns: number;
 			};
 			campaign_storage_summary: {
 				Args: { p_campaign_id: string };

@@ -1,9 +1,16 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { loadFeed, mapFeedEntry, mapRollResult } from "./feed-sync";
+import { useRPGStore } from "@/lib/store";
+import {
+	hearsMember,
+	loadFeed,
+	mapFeedEntry,
+	mapRollResult,
+} from "./feed-sync";
 import { useRollStore } from "./roll-store";
 
 const from = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/supabase", () => ({ getSupabase: () => ({ from }) }));
+const rpc = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/supabase", () => ({ getSupabase: () => ({ from, rpc }) }));
 vi.mock("@/components/ui/toast", () => ({ showToast: vi.fn() }));
 
 const older = {
@@ -130,4 +137,25 @@ it("consulta a sessão atual em páginas estáveis e busca as faces em lotes cur
 	await loadFeed("campaign", { recovering: true });
 	expect(batches.slice(first)).toEqual([1]);
 	expect(useRollStore.getState().results["new-roll"].total).toBe(17);
+});
+
+it("relê a equipe uma vez quando fala alguém que a lista ainda não tem", async () => {
+	useRPGStore.setState({ activeCampaignId: "mesa" });
+	useRollStore
+		.getState()
+		.setMembers([{ userId: "mestra", role: "owner", handle: null }]);
+	rpc.mockResolvedValue({
+		data: [
+			{ user_id: "mestra", role: "owner" },
+			{ user_id: "lia", role: "viewer" },
+		],
+	});
+	expect(hearsMember("mesa", "mestra")).toBe(true);
+	expect(rpc).not.toHaveBeenCalled();
+	expect(hearsMember("mesa", "lia")).toBe(false);
+	expect(hearsMember("mesa", "lia")).toBe(false);
+	expect(rpc).toHaveBeenCalledTimes(1);
+	await vi.waitFor(() => expect(hearsMember("mesa", "lia")).toBe(true));
+	expect(hearsMember("mesa", "quem-saiu")).toBe(false);
+	expect(rpc).toHaveBeenCalledTimes(1);
 });

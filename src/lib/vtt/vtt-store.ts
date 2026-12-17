@@ -29,6 +29,11 @@ import { createFolder, deleteFolder } from "./scene-folders";
 import { withSceneGridDefaults } from "./scene-settings";
 import type { VTTSpellTemplate, VTTTemplateKind } from "./template-math";
 import type { CopiedToken } from "./token-clipboard";
+import {
+	type ActiveTokenOutcome,
+	admitTokenOutcomes,
+	type TokenOutcome,
+} from "./token-outcomes";
 import type { TokenSheetRow } from "./token-sheet";
 import type {
 	VTTDiagonalRule,
@@ -207,6 +212,13 @@ interface VTTState {
 		feedback: Omit<StudioAttackFeedback, "started">,
 	) => void;
 	clearAttackFeedback: (current: StudioAttackFeedback) => void;
+	/** Resultados de salvaguarda e dano em exibição sobre as peças. */
+	tokenOutcomes: readonly ActiveTokenOutcome[];
+	seenTokenOutcomes: readonly string[];
+	showTokenOutcomes: (
+		sceneId: string,
+		outcomes: readonly TokenOutcome[],
+	) => void;
 	seenAreaImpacts: string[];
 	showAreaImpact: (impact: AreaImpact) => void;
 
@@ -471,6 +483,8 @@ const emptySceneContents = () => ({
 	areaImpact: null,
 	attackFeedback: null,
 	seenAreaImpacts: [] as string[],
+	tokenOutcomes: [] as readonly ActiveTokenOutcome[],
+	seenTokenOutcomes: [] as readonly string[],
 	placedTemplates: [],
 	previewTemplate: null,
 	remoteTemplates: {},
@@ -551,6 +565,8 @@ export const useVTTStore = create<VTTState>((set, get) => ({
 	areaImpact: null,
 	attackFeedback: null,
 	seenAreaImpacts: [] as string[],
+	tokenOutcomes: [] as readonly ActiveTokenOutcome[],
+	seenTokenOutcomes: [] as readonly string[],
 
 	showGridSettings: false,
 	gridMoreOpen: false,
@@ -1148,6 +1164,17 @@ export const useVTTStore = create<VTTState>((set, get) => ({
 	clearAttackFeedback: (current) =>
 		set((state) =>
 			state.attackFeedback === current ? { attackFeedback: null } : state,
+		),
+
+	showTokenOutcomes: (sceneId, outcomes) =>
+		set((state) =>
+			admitTokenOutcomes(
+				state,
+				sceneId,
+				outcomes,
+				performance.now(),
+				globalThis.document?.hidden === true,
+			),
 		),
 
 	addPing: (ping, now = Date.now()) => {

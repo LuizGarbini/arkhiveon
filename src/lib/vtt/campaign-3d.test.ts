@@ -77,6 +77,19 @@ const input = {
 };
 
 describe("vista 3D da campanha", () => {
+	it("leva à miniatura a queda que a planta mostra", () => {
+		const fallen = (entry: Partial<VTTToken>) =>
+			campaign3DTokens(
+				scene,
+				[{ ...token, hpMax: 10, hpCurrent: 0, ...entry }],
+				true,
+				new Map(),
+			)[0].fallen;
+		expect(fallen({})).toBe("down");
+		expect(fallen({ controlledBy: [] })).toBe("defeated");
+		expect(fallen({ hpCurrent: 3 })).toBeUndefined();
+	});
+
 	it("gira para o destino anunciado sem antecipar a visão nem sobrescrever a direção confirmada", () => {
 		const from = { x: 40, y: 40 },
 			turn = { x: 120, y: 120 },

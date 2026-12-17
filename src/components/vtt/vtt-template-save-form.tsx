@@ -9,9 +9,15 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "@/components/ui/select";
-import { getSupabase } from "@/lib/supabase";
 import type { AreaFootprint } from "@/lib/vtt/area-impact";
+import { requestVttSaves } from "@/lib/vtt/request-saves";
+import {
+	finishFollow,
+	selectFollowByName,
+	useSpellFollow,
+} from "@/lib/vtt/spell-follow";
 import type { VTTToken } from "@/lib/vtt/types";
+import { useVTTStore } from "@/lib/vtt/vtt-store";
 
 export function VTTTemplateSaveForm({
 	sceneId,
@@ -26,9 +32,15 @@ export function VTTTemplateSaveForm({
 	footprint?: AreaFootprint;
 	onRefresh: () => Promise<void>;
 }) {
-	const [ability, setAbility] =
-		useState<(typeof SAVING_THROWS_LIST)[number]["key"]>("dexterity");
-	const [dcDraft, setDcDraft] = useState("");
+	// A magia lançada com este nome já diz o atributo e a CD. Mudar vale mais.
+	const follow = useSpellFollow(selectFollowByName(sceneId, title));
+	const planned = follow?.plan.save;
+	const [pickedAbility, setAbility] = useState<
+		(typeof SAVING_THROWS_LIST)[number]["key"] | null
+	>(null);
+	const ability = pickedAbility ?? planned?.ability ?? "dexterity";
+	const [typedDc, setDcDraft] = useState<string | null>(null);
+	const dcDraft = typedDc ?? (planned ? String(planned.dc) : "");
 	const [reviewedTargets, setReviewedTargets] = useState<string | null>(null);
 	const [submitting, setSubmitting] = useState(false);
 	const [message, setMessage] = useState<{ ok: boolean; text: string }>();
@@ -52,8 +64,6 @@ export function VTTTemplateSaveForm({
 
 	async function send() {
 		if (pending.current || targetsChanged || !validTokens || !validDc) return;
-		const client = getSupabase();
-		if (!client) return;
 		const key = JSON.stringify([sceneId, ability, dc, title, ids, footprint]);
 		const id =
 			flight.current?.key === key ? flight.current.id : crypto.randomUUID();
@@ -61,52 +71,42 @@ export function VTTTemplateSaveForm({
 		pending.current = true;
 		setSubmitting(true);
 		setMessage(undefined);
-		try {
-			const args = {
-				p_scene_id: sceneId,
-				p_batch_id: id,
-				p_ids: ids,
-				p_ability: ability,
-				p_dc: dc,
-				p_label: title.slice(0, 80),
-			};
-			let { error } = await client.rpc("request_vtt_saves", {
-				...args,
-				...(footprint && { p_footprint: footprint }),
-			});
-			if (footprint && error?.code === "PGRST202")
-				({ error } = await client.rpc("request_vtt_saves", args));
-			if (error) {
-				setMessage({
-					ok: false,
-					text:
-						error.code === "42501"
-							? "Publique a cena para pedir salvaguardas."
-							: "Não foi possível confirmar o pedido. Tente novamente.",
-				});
-				return;
-			}
-			flight.current = null;
-			setMessage({
-				ok: true,
-				text: "Pedido enviado. Acompanhe o resultado em Salvaguardas da cena.",
-			});
-			void onRefresh().catch(() => {});
-		} catch {
-			setMessage({
-				ok: false,
-				text: "Não foi possível confirmar o pedido. Tente novamente.",
-			});
-		} finally {
-			pending.current = false;
-			setSubmitting(false);
+		const sent = await requestVttSaves({
+			sceneId,
+			batchId: id,
+			tokenIds: ids,
+			ability,
+			dc,
+			label: title,
+			footprint,
+		});
+		pending.current = false;
+		setSubmitting(false);
+		if (!sent.ok) {
+			setMessage({ ok: false, text: sent.message });
+			return;
 		}
+		flight.current = null;
+		if (follow) {
+			finishFollow(follow.id, id);
+			// Daqui em diante a resposta aparece nas salvaguardas e sobre as peças.
+			useVTTStore.getState().setShowTemplateControls(false);
+		}
+		setMessage({
+			ok: true,
+			text: "Pedido enviado. Acompanhe o resultado em Salvaguardas da cena.",
+		});
+		void onRefresh().catch(() => {});
 	}
 
 	if (!tokens.length) return null;
 
 	return (
-		<details className="mt-1 border-t border-border/70 px-1">
+		<details
+			key={follow?.id}
+			open={Boolean(planned)}
+			className="mt-1 border-t border-border/70 px-1"
+		>
 			<summary className="flex min-h-[44px] cursor-pointer select-none items-center text-xs font-medium focus-visible:ring-2 focus-visible:ring-primary">
 				Pedir salvaguardas
 			</summary>

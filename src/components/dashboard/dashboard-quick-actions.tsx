@@ -196,21 +196,31 @@ export function DashboardQuickActions({
 						</span>
 					</Link>
 				) : (
-					<div className="quick-row flex items-center justify-between rounded-xl border border-border/40 bg-background/20 p-2.5 sm:p-3 opacity-50 cursor-not-allowed select-none">
+					<Link
+						to="/characters"
+						className={cn(
+							"group flex items-center justify-between rounded-xl border border-border/60 bg-background/40 p-2.5 sm:p-3 hover:border-violet-500/40 hover:bg-background/80 select-none",
+							ACTION_INTERACTION_CLASS,
+						)}
+					>
 						<div className="flex items-center gap-3 min-w-0">
-							<div className="quick-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border/40 bg-muted/20 text-muted-foreground">
+							<div className="quick-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-violet-500/20 bg-violet-500/10 text-violet-400 group-hover:border-violet-500/40 group-hover:bg-violet-500/20 group-hover:text-violet-300">
 								<UserPlus className="h-4 w-4" />
 							</div>
 							<div className="min-w-0">
-								<span className="text-xs font-semibold text-muted-foreground [overflow-wrap:anywhere] block">
-									Nova Ficha
+								<span className="text-sm font-semibold text-foreground group-hover:text-violet-300 transition-colors block [overflow-wrap:anywhere]">
+									Fichas da campanha
 								</span>
-								<span className="text-[11px] text-muted-foreground [overflow-wrap:anywhere] block">
-									Permissão apenas para leitura
+								<span className="text-xs leading-snug text-muted-foreground block [overflow-wrap:anywhere]">
+									Para ter a sua, peça ao mestre
 								</span>
 							</div>
 						</div>
-					</div>
+						<span data-slot="open-pill" className={OPEN_PILL_CLASS}>
+							<span>Abrir</span>
+							<ArrowUpRight className="h-3 w-3" />
+						</span>
+					</Link>
 				)}
 
 				{/* 4. Convidar Jogadores */}

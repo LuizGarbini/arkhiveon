@@ -326,6 +326,10 @@ export async function saveLinkedCharacterHp(input: {
 								...character,
 								health: next.health,
 								healthMax: next.healthMax,
+								// O banco zera as salvaguardas junto com a recuperação.
+								...(character.health <= 0 && next.health > 0
+									? { deathSaves: { successes: 0, failures: 0 } }
+									: {}),
 							}
 						: character,
 				),

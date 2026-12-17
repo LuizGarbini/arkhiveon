@@ -16,12 +16,16 @@ import {
 	mobileAttackViewport,
 } from "@/components/vtt/vtt-attack-viewport";
 import { VTTGraphicsMenu } from "@/components/vtt/vtt-graphics-menu";
+import { markerEdge, VTTMapMarker } from "@/components/vtt/vtt-map-marker";
 import { cn } from "@/lib/utils";
 import { type AreaImpact, areaWave } from "@/lib/vtt/area-impact";
 import { playCombatAudio } from "@/lib/vtt/combat-audio";
 import type { VTTLightSource } from "@/lib/vtt/light-zones";
 import { playOpeningAudio } from "@/lib/vtt/opening-audio";
 import type { ActivePing } from "@/lib/vtt/ping-queue";
+import { seedOf } from "@/lib/vtt/spell-fx/math";
+import type { FxPoint } from "@/lib/vtt/spell-fx/types";
+import { stage } from "@/lib/vtt/stage";
 import {
 	createStudioAdaptiveResolution,
 	type StudioGraphicsMode,
@@ -29,6 +33,7 @@ import {
 	studioGraphicsProfile,
 	useStudioGraphics,
 } from "@/lib/vtt/studio-graphics";
+import type { ActiveTokenOutcome } from "@/lib/vtt/token-outcomes";
 import type { LightLevel } from "@/lib/vtt/vision";
 import { doorIconCenter, isOpenable, type WallPoint } from "@/lib/vtt/walls";
 import { createStudioActionCamera } from "./studio-action-camera";
@@ -103,6 +108,7 @@ import {
 } from "./studio-room-atmosphere";
 import { mountStudioRulers, type StudioRuler } from "./studio-rulers";
 import { mountStudioSceneLights } from "./studio-scene-lights";
+import { mountStudioSpellFx, type StudioSpellCast } from "./studio-spell-fx";
 import { mountStudioSurfaceEffects } from "./studio-surface-effects";
 import type { StudioTableScene } from "./studio-table-model";
 import {
@@ -112,9 +118,11 @@ import {
 import { mountTavernEnvironment } from "./studio-tavern-environment";
 import { mountStudioTokenAura } from "./studio-token-aura";
 import { tokenClearance } from "./studio-token-clearance";
+import { mountStudioFallenMarks } from "./studio-token-fallen";
 import { mountStudioTokenHit, STUDIO_TOKEN_HIT_MS } from "./studio-token-hit";
 import { studioMarqueeHits } from "./studio-token-marquee";
 import { mountStudioTokenMiniatures } from "./studio-token-miniature";
+import { mountStudioTokenSilhouettes } from "./studio-token-silhouette";
 import {
 	mountStudioTokenStatus,
 	studioElevationInWorld,
@@ -138,6 +146,8 @@ import { mountStudioWindowLight } from "./studio-window-light";
 export type StudioCameraControls = {
 	zoomBy: (factor: number) => void;
 	reframe: () => void;
+	/** Traz o ponto para a área livre se ele estiver perto da borda. */
+	keepInView?: (point: WallPoint) => void;
 	center: (point: WallPoint) => void;
 	focus: (
 		point: WallPoint,
@@ -153,6 +163,8 @@ export type StudioCameraControls = {
 type BoardState = {
 	cameraScope?: string;
 	initialFocus?: WallPoint;
+	/** Quem chega vê só o próprio entorno: o resto do mapa está no escuro. */
+	arriveClose?: boolean;
 	immersive?: boolean;
 	scene: StudioTableScene;
 	selected: string | readonly string[];
@@ -183,8 +195,12 @@ type BoardState = {
 	attackAim?: StudioAttackAim;
 	attackFeedback?: StudioAttackFeedback | null;
 	showAttackResult?: boolean;
+	/** Salvaguardas e danos resolvidos, já filtrados por quem pode vê-los. */
+	outcomes?: readonly ActiveTokenOutcome[];
 	areaTargetIds?: ReadonlySet<string>;
 	areaImpact?: (AreaImpact & { startedAt: number }) | null;
+	/** Já filtrada por quem está à vista: não traz ids ocultos. */
+	spellCast?: StudioSpellCast | null;
 	/**
 	 * `frameIds` abre o encontro com todos os combatentes à vista. Nos turnos
 	 * seguintes, a câmera só anda se quem age estiver fora do quadro.
@@ -231,6 +247,11 @@ type CameraPose = {
 function sameFocus(a?: WallPoint, b?: WallPoint) {
 	return a?.x === b?.x && a?.y === b?.y;
 }
+
+const PHONE_WIDTH = 480;
+const ARRIVAL_CELLS = 16;
+const CLOSE_ARRIVAL_CELLS = 10;
+const WIDE_ARRIVAL_CELLS = 18;
 
 const failureMessage = {
 	graphics: "A vista 3D perdeu a conexão com o navegador.",
@@ -290,9 +311,11 @@ function mountBoard(
 	onAttackViewAvailable: (available: boolean) => void,
 	initialFocus?: WallPoint,
 	cameraScope = table.image,
+	arriveClose = false,
 ) {
 	const renderer = new THREE.WebGLRenderer({
 		antialias: true,
+		stencil: true,
 		powerPreference: "low-power",
 	});
 	const touch = matchMedia("(pointer: coarse)").matches;
@@ -385,6 +408,7 @@ function mountBoard(
 		project,
 		table.cell * scale,
 	);
+	const fallenMarks = mountStudioFallenMarks(host);
 	const vitals = mountStudioTokenVitals(host, () => renderLoop.invalidate());
 	const areaImpacts = mountStudioTokenAura();
 	const areaBurst = mountStudioAreaImpact(
@@ -393,6 +417,10 @@ function mountBoard(
 		table,
 		table.cell * scale,
 	);
+	const spellFx = mountStudioSpellFx(scene, table.cell * scale, {
+		width,
+		depth,
+	});
 	const attackImpacts = mountStudioTokenHit();
 	const statuses = mountStudioTokenStatus();
 	const aimMarkers = mountStudioAimMarkers(scene, table.cell * scale);
@@ -668,6 +696,12 @@ function mountBoard(
 		encloseRooms(carvedMasonry ? table.cryptFloor?.cells : undefined);
 	lightMap?.bindScene(scene);
 	const miniatures = mountStudioTokenMiniatures(host, lightMap);
+	const silhouettes = mountStudioTokenSilhouettes(miniatures.accent, camera);
+	const hinged = new Set<THREE.Object3D>([
+		...boardWalls.doors.values(),
+		...[...genericWalls.windows.values()].flat(),
+	]);
+	silhouettes.occluders.scan(scene, hinged);
 	const appearance = new Map<string, ReturnType<typeof miniatures.create>>();
 	const tokens = new Map<string, THREE.Group>();
 	const portraits = new Map<string, { url: string; sprite: THREE.Sprite }>();
@@ -755,8 +789,9 @@ function mountBoard(
 			const left = `${(point.x + 1) * 50}%`;
 			const top = `${(1 - point.y) * 50}%`;
 			const halfWidth = marker.offsetWidth / 2 + 8;
+			const fromLeft = marker.offsetWidth / 2 + markerEdge();
 			const halfHeight = marker.offsetHeight / 2 + 8;
-			marker.style.left = `clamp(${halfWidth}px, ${left}, calc(100% - ${halfWidth}px))`;
+			marker.style.left = `clamp(${fromLeft}px, ${left}, calc(100% - ${halfWidth}px))`;
 			marker.style.top = `clamp(${halfHeight}px, ${top}, calc(100% - ${halfHeight}px))`;
 		}
 	}
@@ -849,7 +884,8 @@ function mountBoard(
 		if (!miniature || !current) return;
 		const token = current.scene.tokens.find(({ id }) => id === targetId);
 		if (token) updateTokenVitals(token, miniature.group, false);
-		if (!current.defeated?.includes(targetId)) return;
+		if (!token?.fallen && !current.defeated?.includes(targetId)) return;
+		fallenMarks.set(targetId, miniature.group, token?.fallen);
 		miniatures.setProne(
 			miniature,
 			true,
@@ -1210,6 +1246,7 @@ function mountBoard(
 			targets,
 			towardCamera,
 		);
+		silhouettes.aim(towardCamera, turnPointCovered);
 	}
 	function invalidateCutaway() {
 		cutawayNeedsAim = true;
@@ -1249,6 +1286,7 @@ function mountBoard(
 		const portrait = portraits.get(id);
 		if (!portrait) return;
 		const { sprite } = portrait;
+		silhouettes.setPortrait(id);
 		sprite.removeFromParent();
 		sprite.material.map?.dispose();
 		sprite.material.dispose();
@@ -1325,6 +1363,7 @@ function mountBoard(
 					miniature.body.visible = false;
 					renderer.shadowMap.needsUpdate = true;
 				}
+				silhouettes.setPortrait(id, sprite);
 				renderLoop.invalidate();
 			}
 			source.dispose();
@@ -1451,6 +1490,8 @@ function mountBoard(
 			renderer.shadowMap.needsUpdate = true;
 			if (progress === 1) discoveryMotion = null;
 		}
+		// Com movimento reduzido o efeito aparece parado, por isso roda nos dois casos.
+		spellFx.tick(time, reducedMotion);
 		if (!reducedMotion) {
 			const wallTime = Date.now() / 1000;
 			environment?.update(time / 1000, wallTime);
@@ -1493,6 +1534,7 @@ function mountBoard(
 	}
 
 	function cadence(): StudioCadence {
+		if (spellFx.animating) return "interactive";
 		if (reducedMotion) return "idle";
 		if (
 			actionCamera.moving ||
@@ -1570,6 +1612,7 @@ function mountBoard(
 		if (!visible) {
 			adaptiveResolution.pause();
 			finishAttack();
+			spellFx.stop();
 		}
 		renderLoop.setVisible(visible);
 	}
@@ -1647,6 +1690,7 @@ function mountBoard(
 						);
 					if (paved) {
 						encloseRooms(paved);
+						silhouettes.occluders.scan(scene, hinged);
 						syncRoomAir();
 						landmarks?.updateWalls(current?.scene.walls ?? table.walls);
 						renderer.shadowMap.needsUpdate = true;
@@ -1744,6 +1788,7 @@ function mountBoard(
 		}
 		if (fogChanged) {
 			turnFogSample.x = Number.NaN;
+			silhouettes.forgetFog();
 			if (state.fog) {
 				fog ??= mountStudioFog(
 					renderer,
@@ -1771,6 +1816,7 @@ function mountBoard(
 			}
 			windowLight?.setFogMask(fog?.maskTexture ?? null);
 			areaBurst.setFogMask(fog?.maskTexture ?? null);
+			spellFx.setFogMask(fog?.maskTexture ?? null);
 			projectile.setFogMask(fog?.maskTexture ?? null);
 		}
 		const nextTactical = state.cameraMode === "tactical";
@@ -1933,11 +1979,13 @@ function mountBoard(
 				group.removeFromParent();
 				removePortrait(id);
 				vitals.remove(id);
+				fallenMarks.remove(id);
 				areaImpacts.stop(id);
 				attackImpacts.stop(id);
 				statuses.remove(id);
 				tokens.delete(id);
 				const miniature = appearance.get(id);
+				silhouettes.remove(id);
 				if (miniature) miniatures.remove(miniature);
 				appearance.delete(id);
 				motion.delete(id);
@@ -1955,6 +2003,7 @@ function mountBoard(
 					shadowChanged = true;
 					const miniature = miniatures.create(token.id, token.figure);
 					appearance.set(token.id, miniature);
+					silhouettes.add(token.id, miniature);
 					group = miniature.group;
 					tokens.set(token.id, group);
 					group.position.copy(destination);
@@ -2010,6 +2059,7 @@ function mountBoard(
 					}
 				}
 				const defeated = state.defeated?.includes(token.id) ?? false;
+				const fallen = defeated || Boolean(token.fallen);
 				const size =
 					(token.sizeCells === undefined
 						? environment
@@ -2030,7 +2080,7 @@ function mountBoard(
 					shadowChanged =
 						miniatures.setProne(
 							miniature,
-							(defeated && pendingDamage?.targetId !== token.id) ||
+							(fallen && pendingDamage?.targetId !== token.id) ||
 								token.conditions?.includes("caido") === true,
 							portraits.get(token.id)?.sprite,
 							animationTime,
@@ -2060,11 +2110,23 @@ function mountBoard(
 						!defeated && token.id === state.attackAim?.targetId;
 					miniature.area.visible =
 						!defeated && (state.areaTargetIds?.has(token.id) ?? false);
+					silhouettes.update(
+						token.id,
+						miniature.selected.visible
+							? "selected"
+							: miniature.turn.visible
+								? "turn"
+								: enemy || miniature.target.visible
+									? "enemy"
+									: "neutral",
+					);
 				}
 				statuses.updateConditions(token.id, group, token.conditions);
 				if (destination.y > 0) statuses.ensureElevationGuide(token.id, group);
-				if (pendingDamage?.targetId !== token.id)
+				if (pendingDamage?.targetId !== token.id) {
 					updateTokenVitals(token, group);
+					fallenMarks.set(token.id, group, token.fallen);
+				}
 			}
 		}
 		if (tokensChanged || tokenAppearanceChanged) {
@@ -2078,6 +2140,40 @@ function mountBoard(
 			(state.aimMarkers && (tokensChanged || tokenAppearanceChanged))
 		)
 			aimMarkers.update(state.aimMarkers, tokens, state.attackAim?.targetId);
+		const cast = state.spellCast;
+		if (cast?.id !== previous?.spellCast?.id) {
+			if (!cast) spellFx.stop();
+			else if (visible) {
+				// Os alvos já vêm filtrados. Peça fora da cena montada também não entra.
+				const spot = (id: string): FxPoint | null => {
+					const group = tokens.get(id);
+					if (!group?.visible) return null;
+					const cell = table.cell * scale;
+					return [
+						group.position.x / cell,
+						group.position.y / cell + 0.75,
+						group.position.z / cell,
+					];
+				};
+				const origin = spot(cast.casterTokenId);
+				const targets = cast.targetTokenIds
+					.map(spot)
+					.filter((point) => point !== null);
+				if (origin && (targets.length || !cast.targetTokenIds.length))
+					spellFx.play({
+						id: cast.id,
+						fx: cast.fx,
+						startedAt: cast.startedAt,
+						scene: {
+							origin,
+							targets,
+							seed: seedOf(cast.id),
+							projectiles: cast.projectiles,
+							tone: cast.tone,
+						},
+					});
+			}
+		}
 		const impact = state.areaImpact;
 		if (
 			!reducedMotion &&
@@ -2258,6 +2354,15 @@ function mountBoard(
 				playCombatAudio(feedback.outcome);
 		}
 
+		if (previous && visible && state.outcomes !== previous.outcomes) {
+			for (const outcome of state.outcomes ?? []) {
+				const group = tokens.get(outcome.tokenId);
+				if (group && !previous.outcomes?.includes(outcome))
+					vitals.showOutcome(outcome.tokenId, group, outcome);
+			}
+			renderLoop.invalidate();
+		}
+
 		const cue = state.cue;
 		effects.visible = Boolean(cue);
 		if (cue) {
@@ -2331,6 +2436,7 @@ function mountBoard(
 			chestStateChanged ||
 			state.cue !== oldCue ||
 			state.areaImpact !== previous?.areaImpact ||
+			state.spellCast !== previous?.spellCast ||
 			state.ambientLight !== previous?.ambientLight ||
 			state.rulers !== previous?.rulers ||
 			state.pings !== previous?.pings ||
@@ -2605,6 +2711,24 @@ function mountBoard(
 			);
 			return;
 		}
+		if (!hit && current.onToken) {
+			const rect = renderer.domElement.getBoundingClientRect();
+			const concealed = silhouettes.pick(
+				{ x: event.clientX - rect.left, y: event.clientY - rect.top },
+				event.pointerType === "touch",
+				// Quem já está escolhido não rouba o toque que o move para o lado.
+				(id) =>
+					!current?.defeated?.includes(id) &&
+					!appearance.get(id)?.selected.visible,
+			);
+			if (concealed) {
+				current.onToken(
+					concealed,
+					event.shiftKey || event.ctrlKey || event.metaKey,
+				);
+				return;
+			}
+		}
 		if (marqueeTap) return;
 		const point = visibleWindow()?.point ?? projectedPoint();
 		if (point)
@@ -2630,15 +2754,34 @@ function mountBoard(
 		const offset = tactical
 			? studioTacticalOffset(orbitOffset.length())
 			: orbitOffset;
-		const { target, halfHeight } = studioOverviewPose(
+		const insets = campaignOverviewInsets(host);
+		const overviewPose = studioOverviewPose(
 			bounds,
 			offset,
 			arrival,
 			{ width: host.clientWidth, height: host.clientHeight },
-			campaignOverviewInsets(host),
+			insets,
 			overviewOutline,
 			overviewControls(host),
 		);
+		// No celular, o mapa inteiro deixaria quem chega do tamanho de um ponto.
+		const phone = host.clientWidth < PHONE_WIDTH;
+		const near =
+			((arriveClose
+				? phone
+					? CLOSE_ARRIVAL_CELLS
+					: WIDE_ARRIVAL_CELLS
+				: ARRIVAL_CELLS) *
+				table.cell *
+				scale *
+				host.clientHeight) /
+			(2 * host.clientWidth);
+		const { target, halfHeight } =
+			arrival &&
+			(arriveClose || (phone && !insets)) &&
+			near < overviewPose.halfHeight
+				? { target: arrival, halfHeight: near }
+				: overviewPose;
 		controls.target.copy(target);
 		camera.position.copy(controls.target).add(offset);
 		camera.zoom = frustumHeight / halfHeight;
@@ -2681,6 +2824,7 @@ function mountBoard(
 			) * adaptiveResolution.scale;
 		renderer.setDrawingBufferSize(clientWidth, clientHeight, ratio);
 		surfaceEffects?.setPixelRatio(ratio);
+		silhouettes.resize(clientWidth, clientHeight);
 		fog?.resize();
 	}
 
@@ -2896,6 +3040,12 @@ function mountBoard(
 			return insideCamera(project(point).project(camera));
 		},
 		focus: focusPoint,
+		keepInView(point) {
+			camera.updateMatrixWorld();
+			const { x, y } = project(point).project(camera);
+			// O cabeçalho e a faixa tomam mais altura do que as laterais.
+			if (Math.abs(x) > 0.6 || Math.abs(y) > 0.4) focusPoint(point);
+		},
 		focusRegion(from, to) {
 			const start = project(from);
 			const end = project(to);
@@ -3015,8 +3165,10 @@ function mountBoard(
 			bells?.dispose();
 			fire.dispose();
 			vitals.dispose();
+			fallenMarks.dispose();
 			areaImpacts.dispose();
 			areaBurst.dispose();
+			spellFx.dispose();
 			attackImpacts.dispose();
 			projectile.dispose();
 			statuses.dispose();
@@ -3027,6 +3179,7 @@ function mountBoard(
 			attackAim.dispose();
 			fog?.dispose();
 			for (const id of portraits.keys()) removePortrait(id);
+			silhouettes.dispose();
 			miniatures.dispose();
 			[
 				mapGeometry,
@@ -3142,6 +3295,7 @@ export default function StudioTable3D(state: BoardState) {
 				},
 				latestState.current.initialFocus,
 				cameraScope,
+				latestState.current.arriveClose,
 			);
 		} catch {
 			reportFailure("setup");
@@ -3219,6 +3373,7 @@ export default function StudioTable3D(state: BoardState) {
 						size="touch"
 						variant={showRoofs ? "secondary" : "outline"}
 						aria-pressed={showRoofs}
+						{...(!state.showCameraControls && stage("corner"))}
 						className={cn(
 							"absolute right-2 z-20 bg-background/90 backdrop-blur-md",
 							state.showCameraControls ? "top-2" : "bottom-3",
@@ -3300,17 +3455,9 @@ export default function StudioTable3D(state: BoardState) {
 						if (element) discoveryButtons.current.set(discovery.id, element);
 						else discoveryButtons.current.delete(discovery.id);
 					}}
-					className="invisible absolute z-20 -translate-x-1/2 -translate-y-full"
+					className="invisible absolute z-10 -translate-x-1/2 -translate-y-full"
 				>
-					<Button
-						type="button"
-						size="touch"
-						variant="secondary"
-						className="border-primary/50 bg-card/95 shadow-lg"
-						onClick={discovery.onInspect}
-					>
-						{discovery.label}
-					</Button>
+					<VTTMapMarker marker={discovery} />
 				</div>
 			))}
 		</div>

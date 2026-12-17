@@ -13,7 +13,10 @@ import { createRef } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { AREA_EFFECTS } from "@/lib/vtt/area-impact";
-import StudioAdventureDialog from "./studio-adventure-dialog";
+import StudioAdventureDialog, {
+	type PausedAdventure,
+} from "./studio-adventure-dialog";
+import { FORJA_ADVENTURE } from "./studio-adventure-forja";
 import type {
 	StudioAttackAim,
 	StudioAttackFeedback,
@@ -193,7 +196,7 @@ async function reachTomb() {
 	expect(screen.queryByRole("button", { name: "Inspecionar" })).toBeNull();
 	fireEvent.click(corridor);
 	fireEvent.click(screen.getByRole("button", { name: "Entrar no salão" }));
-	expect(screen.getByText("Parede ou porta fechada.")).toBeTruthy();
+	expect(screen.getByText(/Não há caminho livre até lá/)).toBeTruthy();
 	expect(screen.queryByRole("button", { name: "Inspecionar" })).toBeNull();
 	fireEvent.click(screen.getByRole("button", { name: "Abrir entrada 2" }));
 	fireEvent.click(screen.getByRole("button", { name: "Entrar no salão" }));
@@ -391,21 +394,26 @@ it("encontra a carta ao chegar ao objeto e confirmar o dado físico", async () =
 	expect(screen.getByLabelText("Tampa do cenário").textContent).toBe("Aberta");
 });
 
-it("retira a interação depois de uma falha e reinicia ao abrir uma nova cena", async () => {
+it("depois de uma falha, deixa achar a pista gastando tempo", async () => {
 	const dialog = await reachTomb();
 	fireEvent.change(within(dialog).getByLabelText("Total com dado físico"), {
 		target: { value: "7" },
 	});
 	fireEvent.click(within(dialog).getByRole("button", { name: "Confirmar" }));
-	expect(screen.getByText("A busca não revelou a pista.")).toBeTruthy();
-	expect(screen.queryByRole("button", { name: "Inspecionar" })).toBeNull();
-	expect(screen.getByLabelText("Tampa do cenário").textContent).toBe("Fechada");
-	fireEvent.click(
-		screen.getByRole("button", { name: "Estalagem da Lanterna Baixa" }),
+	const failed = within(
+		await screen.findByRole("dialog", { name: STUDIO_DISCOVERIES.crypt.label }),
 	);
-	expect(
-		screen.queryByText("Busca concluída sem encontrar a pista."),
-	).toBeNull();
+	expect(failed.getByText("Teste falhou · Investigação 7")).toBeTruthy();
+	expect(failed.queryByRole("button", { name: /Rolar/ })).toBeNull();
+	expect(screen.getByLabelText("Tampa do cenário").textContent).toBe("Fechada");
+	// Dá para deixar para depois e voltar ao mesmo lugar.
+	fireEvent.click(failed.getByRole("button", { name: "Fechar" }));
+	fireEvent.click(await screen.findByRole("button", { name: "Inspecionar" }));
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Procurar por dez minutos" }),
+	);
+	expect(await screen.findByText(STUDIO_DISCOVERIES.crypt.body)).toBeTruthy();
+	expect(screen.getByLabelText("Tampa do cenário").textContent).toBe("Aberta");
 });
 
 it("registra a rolagem e só abre a carta quando o dado assenta", async () => {
@@ -587,16 +595,24 @@ it("mira pelo painel e deixa explícito quando a explosão atinge a própria Bat
 });
 
 it("joga a aventura, leva a Batedora pelo alçapão e volta à carta encontrada", async () => {
-	render(
+	const paused = new Map<string, PausedAdventure>();
+	const dialog = (
 		<Dialog open>
 			<DialogContent>
-				<StudioAdventureDialog />
+				<StudioAdventureDialog
+					current={FORJA_ADVENTURE.maps()[0]}
+					maps={[]}
+					onOpenMaps={vi.fn()}
+					paused={paused}
+				/>
 			</DialogContent>
-		</Dialog>,
+		</Dialog>
 	);
+	const { unmount } = render(dialog);
 	fireEvent.click(
-		screen.getByRole("button", { name: "Experimentar aventura" }),
+		await screen.findByRole("button", { name: /O Sino sob a Água/ }),
 	);
+	fireEvent.click(await screen.findByRole("button", { name: "Jogar agora" }));
 	fireEvent.click(
 		await screen.findByRole("button", { name: "Chegar à porta da despensa" }),
 	);
@@ -636,6 +652,19 @@ it("joga a aventura, leva a Batedora pelo alçapão e volta à carta encontrada"
 	await screen.findByRole("heading", { name: "Estalagem da Lanterna Baixa" });
 	expect(screen.getByRole("button", { name: "A última entrega" })).toBeTruthy();
 	expect(screen.getByRole("button", { name: "Capanga do Cais" })).toBeTruthy();
+
+	// Fechar a janela não perde a partida.
+	unmount();
+	render(dialog);
+	fireEvent.click(
+		await screen.findByRole("button", { name: /O Sino sob a Água/ }),
+	);
+	fireEvent.click(
+		await screen.findByRole("button", { name: "Continuar partida" }),
+	);
+	expect(
+		await screen.findByRole("button", { name: "A última entrega" }),
+	).toBeTruthy();
 });
 
 it("mostra a consequência de uma armadilha no ensaio sem oferecer outra tentativa", () => {
@@ -650,6 +679,7 @@ it("mostra a consequência de uma armadilha no ensaio sem oferecer outra tentati
 			onOpenChange={vi.fn()}
 			onRoll={vi.fn()}
 			onSubmitTotal={vi.fn()}
+			onSearchSlowly={vi.fn()}
 		/>,
 	);
 	expect(

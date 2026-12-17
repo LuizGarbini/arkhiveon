@@ -98,6 +98,21 @@ describe("planHpAction", () => {
 		).toBe("zero");
 		expect(planHpAction("set", 27, elara).noop).toBe("same");
 	});
+
+	it("quem testa contra a morte ainda sofre dano em 0 PV", () => {
+		const down = { ...elara, current: 0, temp: 0, dying: true };
+		expect(planHpAction("damage", 5, down)).toMatchObject({
+			noop: null,
+			fails: true,
+			after: { current: 0, temp: 0 },
+		});
+		// A temporária absorveu tudo: o golpe não chega.
+		expect(planHpAction("damage", 5, { ...down, temp: 5 }).fails).toBe(false);
+		expect(planHpAction("damage", 5, { ...down, current: 3 }).fails).toBe(
+			false,
+		);
+		expect(planHpAction("set", 0, down).noop).toBe("same");
+	});
 });
 
 describe("canUndoHp", () => {

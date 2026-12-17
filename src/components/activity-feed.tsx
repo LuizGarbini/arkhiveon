@@ -197,11 +197,11 @@ export function ActivityFeed({
 													className={`h-2.5 w-2.5 ${ENTITY_COLORS[entry.entityKind]}`}
 												/>
 											</span>
-											{(entry.actorName || entry.actorEmail) && (
+											{entry.actorName && (
 												<span className="text-[11px] text-muted-foreground font-normal border-l border-border/40 pl-1.5">
 													por{" "}
 													<strong className="text-foreground/80 font-medium">
-														{entry.actorName || entry.actorEmail}
+														{entry.actorName}
 													</strong>
 												</span>
 											)}

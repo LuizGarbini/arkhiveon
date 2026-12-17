@@ -50,6 +50,7 @@ import {
 	DialogDescription,
 	DialogTitle,
 	DialogTrigger,
+	isDialogDismissSaveReason,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { DiscoveryEditor } from "@/components/vtt/vtt-discovery-editor";
@@ -66,6 +67,11 @@ import {
 	type Point,
 	studioLanternRadiusInCells,
 } from "./scene-preview";
+import type { PausedAdventure } from "./studio-adventure-dialog";
+import {
+	AdventureLoading,
+	AdventureTableLoading,
+} from "./studio-adventure-loading";
 import { StudioAmbienceSelect } from "./studio-ambience-select";
 import { StudioAmbientLightSelect } from "./studio-ambient-light-select";
 import { ASSETS, type AssetId, objectArt } from "./studio-assets";
@@ -98,7 +104,6 @@ import {
 	type GuideStep,
 	hasPracticed,
 } from "./studio-guide";
-import { prepareStudioMapTable } from "./studio-map-table";
 import {
 	type Brush,
 	type Cell,
@@ -132,6 +137,11 @@ import {
 	keepStudioFurnishing,
 } from "./studio-room-furnishing";
 import { StudioRoomFurnishingDialog } from "./studio-room-furnishing-dialog";
+import {
+	crossTablePassage,
+	prepareTableSession,
+	type StudioTableSession,
+} from "./studio-table-session";
 import "./studio.css";
 
 type Tool =
@@ -185,7 +195,8 @@ type GuideSession = {
 	restore: () => void;
 };
 
-const StudioAdventureDialog = lazy(() => import("./studio-adventure-dialog"));
+const loadAdventures = () => import("./studio-adventure-dialog");
+const StudioAdventureDialog = lazy(loadAdventures);
 const HarborPreview = lazy(() => import("./harbor-preview"));
 const StudioTable = lazy(() => import("./studio-table"));
 const StudioGeneratedMapPreview = lazy(
@@ -240,13 +251,6 @@ function EditorMapPreview({
 	);
 }
 
-function prepareTableSession(map: StudioMap, activeMaps: readonly StudioMap[]) {
-	const maps = new Map(activeMaps.map((map) => [map.id, map]));
-	maps.set(map.id, map);
-	const initial = prepareStudioMapTable(map).catch(() => null);
-	return { maps, initial, prepared: new Map([[map.id, initial]]) };
-}
-
 function StudioTablePreview({
 	session,
 	retry,
@@ -256,7 +260,7 @@ function StudioTablePreview({
 }: {
 	resume: StudioTableSnapshot | null;
 	table: Ref<{ snapshot: () => StudioTableSnapshot }>;
-	session: ReturnType<typeof prepareTableSession>;
+	session: StudioTableSession;
 	retry: () => void;
 	campaign?: string;
 }) {
@@ -267,26 +271,7 @@ function StudioTablePreview({
 				ref={table}
 				resume={resume}
 				initialScene={scene}
-				loadPassage={async (from, id) => {
-					const origin = session.maps.get(from);
-					const door = origin?.doors?.find((door) => door.id === id);
-					const connection =
-						origin && door
-							? resolveStudioPassage(origin, door, [...session.maps.values()])
-							: null;
-					if (!connection) return null;
-					const { destination, entrance } = connection;
-					const cached = connection.changed
-						? null
-						: await session.prepared.get(destination.id);
-					const next = cached ?? (await prepareStudioMapTable(destination));
-					session.prepared.set(destination.id, Promise.resolve(next));
-					session.maps.set(destination.id, destination);
-					return {
-						scene: next,
-						point: { x: entrance.x * next.width, y: entrance.y * next.height },
-					};
-				}}
+				loadPassage={(from, id) => crossTablePassage(session, from, id)}
 				onSendScene={
 					campaign
 						? (scene) =>
@@ -410,15 +395,26 @@ export function MapStudio() {
 	const [cursor, setCursor] = useState<Point | null>(null);
 	const assetPreview = useRef<HTMLImageElement>(null);
 	const [showNew, setShowNew] = useState(false);
+	const [demo, setDemo] = useState(() =>
+		new URLSearchParams(window.location.search).has("demonstracao"),
+	);
+	// A mesa vazia manda o mestre direto para a lista de aventuras.
+	const [showAdventures, setShowAdventures] = useState(
+		() =>
+			demo ||
+			new URLSearchParams(window.location.search).get("abrir") === "aventuras",
+	);
+	const [adventureVisits, setAdventureVisits] = useState(0);
+	const playingAdventure = useRef(Boolean(demo));
+	const [pausedAdventures] = useState(() => new Map<string, PausedAdventure>());
 	const table = useRef<{ snapshot: () => StudioTableSnapshot }>(null);
 	const [pausedTable, setPausedTable] = useState<{
 		map: StudioMap;
-		session: ReturnType<typeof prepareTableSession>;
+		session: StudioTableSession;
 		snapshot: StudioTableSnapshot;
 	} | null>(null);
-	const [tablePreparation, setTablePreparation] = useState<ReturnType<
-		typeof prepareTableSession
-	> | null>(null);
+	const [tablePreparation, setTablePreparation] =
+		useState<StudioTableSession | null>(null);
 	const [showEffects, setShowEffects] = useState(false);
 	const [doorPoint, setDoorPoint] = useState<Point | null>(null);
 	const [editDoorId, setEditDoorId] = useState<string | null>(null);
@@ -737,6 +733,18 @@ export function MapStudio() {
 			localStorage.setItem("arkhiveon-map-studio-active", next.id);
 			setSaveState("saved");
 		}
+	}
+
+	/** As cenas chegam com ids novos, então nenhum mapa salvo é substituído. */
+	function openAdventure(scenes: StudioMap[]) {
+		const [first, ...linked] = scenes;
+		if (!first) return;
+		openMap(first, false, false, true);
+		persistToBrowser(first, linked);
+		setShowAdventures(false);
+		setNotice(
+			`${scenes.length} cenas copiadas para Meus mapas. As alterações ficam só na sua cópia.`,
+		);
 	}
 
 	function dismissGuide() {
@@ -1449,9 +1457,26 @@ export function MapStudio() {
 						</DialogContent>
 					</Dialog>
 					{!player && !guide && (
-						<Dialog>
+						<Dialog
+							open={showAdventures}
+							onOpenChange={(open, { reason }) => {
+								// No meio da partida, só o X fecha a janela.
+								if (
+									!open &&
+									playingAdventure.current &&
+									isDialogDismissSaveReason(reason)
+								)
+									return;
+								setShowAdventures(open);
+								if (open) return;
+								playingAdventure.current = false;
+								setAdventureVisits((visits) => visits + 1);
+							}}
+						>
 							<DialogTrigger
 								render={<Button type="button" variant="outline" size="touch" />}
+								// Adianta a janela; se falhar, quem abre tenta de novo.
+								onPointerEnter={() => void loadAdventures().catch(() => {})}
 							>
 								Aventuras
 							</DialogTrigger>
@@ -1460,9 +1485,31 @@ export function MapStudio() {
 								className="flex max-h-[calc(100dvh-1.5rem)] w-[min(78rem,calc(100%-1.5rem))] max-w-none flex-col gap-4 overflow-y-auto p-4 sm:max-w-none sm:p-6"
 							>
 								<Suspense
-									fallback={<DialogTitle>Carregando aventura…</DialogTitle>}
+									fallback={
+										<AdventureLoading
+											playing={
+												demo && !adventureVisits
+													? "O Farol da Maré Morta"
+													: undefined
+											}
+										/>
+									}
 								>
-									<StudioAdventureDialog campaign={campaign ?? undefined} />
+									<StudioAdventureDialog
+										campaign={campaign ?? undefined}
+										current={map}
+										maps={activeMaps}
+										onOpenMaps={openAdventure}
+										paused={pausedAdventures}
+										onPlayingChange={(playing) => {
+											playingAdventure.current = playing;
+										}}
+										playNow={
+											demo && !adventureVisits
+												? "farol-da-mare-morta"
+												: undefined
+										}
+									/>
 								</Suspense>
 							</DialogContent>
 						</Dialog>
@@ -1524,6 +1571,13 @@ export function MapStudio() {
 				saveState === "idle" && (
 					<GuideInvitation
 						ready={ready}
+						table={{ href: backHref, fromCampaign: Boolean(campaign) }}
+						onPlay={() => {
+							setDemo(true);
+							setAdventureVisits(0);
+							playingAdventure.current = true;
+							setShowAdventures(true);
+						}}
 						onStart={beginGuide}
 						onDismiss={dismissGuide}
 					/>
@@ -1611,13 +1665,7 @@ export function MapStudio() {
 									Prepare a cena e jogue neste navegador.
 								</DialogDescription>
 							</div>
-							<Suspense
-								fallback={
-									<output className="grid min-h-48 place-items-center text-muted-foreground">
-										Preparando a mesa…
-									</output>
-								}
-							>
+							<Suspense fallback={<AdventureTableLoading />}>
 								{tablePreparation && (
 									<StudioTablePreview
 										table={table}

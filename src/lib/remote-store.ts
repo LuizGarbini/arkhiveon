@@ -13,6 +13,7 @@ import {
 	fetchCampaignWorldId,
 	loadWorldbuildingState,
 } from "./remote-worldbuilding";
+import { attachSessionDmNotes } from "./session-dm-notes";
 import { getSupabase, SUPABASE_TABLES } from "./supabase";
 
 export type RemoteEntityKind =
@@ -22,7 +23,9 @@ export type RemoteEntityKind =
 	| "item"
 	| "location"
 	| "lore"
-	| "customTemplate";
+	| "customTemplate"
+	| "quest"
+	| "partyLoot";
 
 export type RemoteActivityAction = "create" | "update" | "delete";
 
@@ -62,6 +65,9 @@ export interface RemoteStateSnapshot {
 	locations: unknown[];
 	lores: unknown[];
 	customTemplates: unknown[];
+	/** `null`: o servidor ainda não guarda missões nem saques. */
+	quests: unknown[] | null;
+	partyLoot: unknown[] | null;
 	imageAssets: RemoteImageAsset[];
 	activityLog: RemoteActivityEntry[];
 	/** Falha só da timeline; o resto do snapshot é válido. */
@@ -78,7 +84,9 @@ type EntityTable =
 	| "items"
 	| "locations"
 	| "lores"
-	| "custom_templates";
+	| "custom_templates"
+	| "campaign_quests"
+	| "campaign_loot";
 
 type EntityRow = Tables<EntityTable>;
 type EntityInsert = TablesInsert<EntityTable>;
@@ -233,8 +241,58 @@ function tableFor(kind: RemoteEntityKind): EntityTable {
 		location: SUPABASE_TABLES.locations,
 		lore: SUPABASE_TABLES.lores,
 		customTemplate: SUPABASE_TABLES.customTemplates,
+		quest: SUPABASE_TABLES.quests,
+		partyLoot: SUPABASE_TABLES.partyLoot,
 	};
 	return tables[kind];
+}
+
+function groupTableFor(
+	kind: "quest" | "partyLoot",
+): "campaign_quests" | "campaign_loot" {
+	return kind === "quest" ? SUPABASE_TABLES.quests : SUPABASE_TABLES.partyLoot;
+}
+
+/** Missões e saques ganharam tabela depois: o servidor pode ainda não tê-las. */
+export function isMissingGroupTable(error: unknown): boolean {
+	const code = isRecord(error) ? error.code : undefined;
+	return code === "PGRST205" || code === "PGRST202" || code === "42P01";
+}
+
+async function selectGroupRecords(
+	table: "campaign_quests" | "campaign_loot",
+	campaignId: string,
+): Promise<unknown[] | null> {
+	try {
+		return await selectEntities(table, campaignId);
+	} catch (error) {
+		if (isMissingGroupTable(error)) return null;
+		throw error;
+	}
+}
+
+/** O registro como foi gravado, com o `updatedAt` de quem o escreveu. */
+export async function readGroupRecord(
+	kind: "quest" | "partyLoot",
+	id: string,
+): Promise<Record<string, unknown> | null> {
+	const { data, error } = await requireSupabase()
+		.from(groupTableFor(kind))
+		.select("data")
+		.eq("id", id)
+		.maybeSingle();
+	if (error) throw error;
+	return isRecord(data?.data) ? data.data : null;
+}
+
+/** O que muda quando um tesouro é entregue ou a sessão é encerrada. */
+export async function loadDeliveredRecords(campaignId: string) {
+	const [characters, sessions, partyLoot] = await Promise.all([
+		selectEntities(SUPABASE_TABLES.characters, campaignId),
+		selectEntities(SUPABASE_TABLES.sessions, campaignId),
+		selectGroupRecords(SUPABASE_TABLES.partyLoot, campaignId),
+	]);
+	return { characters, sessions, partyLoot };
 }
 
 function entityName(
@@ -326,6 +384,9 @@ function rowFor(
 				name: entityName(kind, entity),
 				description: stringValue(entity.description, ""),
 			};
+		case "quest":
+		case "partyLoot":
+			return base;
 	}
 }
 
@@ -385,6 +446,14 @@ async function insertEntityRow(
 			if (error) throw error;
 			return;
 		}
+		case "quest":
+		case "partyLoot": {
+			const { error } = await supabase
+				.from(groupTableFor(kind))
+				.insert(row as TablesInsert<"campaign_quests">);
+			if (error) throw error;
+			return;
+		}
 	}
 }
 
@@ -415,11 +484,15 @@ async function updateEntityRow(
 			return;
 		}
 		case "session": {
-			const { error } = await supabase
+			const { data, error } = await supabase
 				.from(SUPABASE_TABLES.sessions)
 				.update(row as TablesUpdate<"sessions">)
-				.eq("id", id);
+				.eq("id", id)
+				.select("id");
 			if (error) throw error;
+			// Sem permissão, o banco não acusa erro: só não muda nenhuma linha.
+			if (!data || data.length === 0)
+				throw { code: "42501", message: "Sessão não atualizada." };
 			return;
 		}
 		case "item": {
@@ -452,6 +525,20 @@ async function updateEntityRow(
 				.update(row as TablesUpdate<"custom_templates">)
 				.eq("id", id);
 			if (error) throw error;
+			return;
+		}
+		case "quest":
+		case "partyLoot": {
+			const { data, error } = await supabase
+				.from(groupTableFor(kind))
+				.update(row as TablesUpdate<"campaign_quests">)
+				.eq("id", id)
+				.select("id");
+			if (error) throw error;
+			if (!data?.length)
+				throw new Error(
+					"Este registro foi removido ou sua conta não pode mudá-lo.",
+				);
 			return;
 		}
 	}
@@ -614,6 +701,10 @@ export async function loadRemoteActivity(
 	return ((data ?? []) as ActivityRow[]).map(fromActivityRow);
 }
 
+export function loadRemoteCharacters(campaignId: string) {
+	return selectEntities(SUPABASE_TABLES.characters, campaignId);
+}
+
 export async function loadRemoteState(
 	campaignId: string,
 ): Promise<RemoteStateSnapshot> {
@@ -625,6 +716,8 @@ export async function loadRemoteState(
 		characters,
 		sessions,
 		customTemplates,
+		quests,
+		partyLoot,
 		imageAssets,
 		activityRows,
 		npcs,
@@ -634,8 +727,12 @@ export async function loadRemoteState(
 		worldbuilding,
 	] = await Promise.all([
 		selectEntities(SUPABASE_TABLES.characters, campaignId),
-		selectEntities(SUPABASE_TABLES.sessions, campaignId),
+		selectEntities(SUPABASE_TABLES.sessions, campaignId).then(
+			attachSessionDmNotes,
+		),
 		selectEntities(SUPABASE_TABLES.customTemplates, campaignId),
+		selectGroupRecords(SUPABASE_TABLES.quests, campaignId),
+		selectGroupRecords(SUPABASE_TABLES.partyLoot, campaignId),
 		loadRemoteImageAssets(campaignId, worldId),
 		activityQuery,
 		worldId
@@ -667,6 +764,8 @@ export async function loadRemoteState(
 		locations,
 		lores,
 		customTemplates,
+		quests,
+		partyLoot,
 		imageAssets,
 		activityLog: ((activityRows.data ?? []) as ActivityRow[]).map(
 			fromActivityRow,
@@ -760,6 +859,72 @@ export async function createRemoteEntity<T extends { id: string }>(
 	const row = rowFor(kind, entity as Record<string, unknown>, campaignId);
 	await insertEntityRow(kind, row);
 	return entity;
+}
+
+/** Como terminou a criação confirmada de uma ficha. */
+export type CharacterCreateOutcome =
+	/** Este envio criou a linha. */
+	| "created"
+	/** Um envio anterior já tinha criado; a linha recebeu o preenchimento atual. */
+	| "recovered"
+	/** Já existia e alguém editou depois: vale o que está no banco. */
+	| "kept";
+
+/**
+ * Cria a ficha com o id escolhido pelo cliente. Se a resposta de um envio
+ * anterior se perdeu, o insert repetido bate na chave primária e a linha que
+ * já existe é aproveitada, em vez de nascer uma segunda ficha.
+ */
+export async function createRemoteCharacterOnce<T extends { id: string }>(
+	entity: T,
+	campaignId: string,
+): Promise<{ entity: T; outcome: CharacterCreateOutcome }> {
+	const row = rowFor(
+		"character",
+		entity as Record<string, unknown>,
+		campaignId,
+	) as TablesInsert<"characters">;
+	try {
+		await insertEntityRow("character", row);
+		return { entity, outcome: "created" };
+	} catch (error) {
+		if (!isRecord(error) || error.code !== "23505") throw error;
+		const supabase = requireSupabase();
+		const { data: existing, error: readError } = await supabase
+			.from(SUPABASE_TABLES.characters)
+			.select("id,data,campaign_id,created_by,created_at,updated_at")
+			.eq("id", entity.id)
+			.maybeSingle();
+		if (readError) throw readError;
+		if (!existing || existing.campaign_id !== campaignId) throw error;
+
+		// Ninguém mexeu desde a criação: o preenchimento atual vale. O filtro por
+		// `updated_at` evita passar por cima de uma edição que chegue agora.
+		if (existing.updated_at === existing.created_at) {
+			const { data: updated, error: updateError } = await supabase
+				.from(SUPABASE_TABLES.characters)
+				.update({ data: row.data, name: row.name, system: row.system })
+				.eq("id", entity.id)
+				.eq("updated_at", existing.updated_at)
+				.select("id");
+			if (updateError) throw updateError;
+			if (updated?.length) {
+				return {
+					entity: { ...entity, createdBy: existing.created_by },
+					outcome: "recovered",
+				};
+			}
+		}
+		return {
+			entity: {
+				...entity,
+				...(isRecord(existing.data) ? existing.data : {}),
+				id: entity.id,
+				createdBy: existing.created_by,
+			},
+			outcome: "kept",
+		};
+	}
 }
 
 /**

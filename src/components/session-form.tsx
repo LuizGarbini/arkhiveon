@@ -2,8 +2,13 @@ import { useNavigate } from "@tanstack/react-router";
 import { Pencil, Plus } from "lucide-react";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
+import { nextSessionNumber } from "@/lib/sessions";
 import type { Session } from "@/lib/store";
-import { sessionDefaults, useRPGStore } from "@/lib/store";
+import {
+	sessionDefaults,
+	useActiveCampaignRole,
+	useRPGStore,
+} from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { EntityLinkManager } from "./entity-links";
 import { Button } from "./ui/button";
@@ -29,7 +34,14 @@ const TABS = [
 
 type SessionFormValues = Omit<Session, "id" | "createdAt" | "updatedAt">;
 
+/** Mestre e co-mestres escrevem a crônica; os jogadores leem. */
+export function useCanEditSessions(): boolean {
+	const role = useActiveCampaignRole();
+	return role === "owner" || role === "editor";
+}
+
 export function SessionForm() {
+	if (!useCanEditSessions()) return null;
 	return (
 		<SessionFormDialog
 			trigger={
@@ -98,10 +110,14 @@ function SessionFormDialog({
 	defaultTab,
 }: SessionFormDialogProps) {
 	const isEdit = !!session;
+	const [saveError, setSaveError] = useState<string | null>(null);
 	const [internalOpen, setInternalOpen] = useState(false);
 	const titleId = useId();
 	const open = openProp ?? internalOpen;
-	const setOpen = onOpenChange ?? setInternalOpen;
+	const setOpen = (next: boolean) => {
+		setSaveError(null);
+		(onOpenChange ?? setInternalOpen)(next);
+	};
 
 	const [tab, setTab] = useState(defaultTab || TABS[0].id);
 	const [prevIndex, setPrevIndex] = useState(-1);
@@ -118,7 +134,7 @@ function SessionFormDialog({
 		reset,
 		control,
 		setValue,
-		formState: { isSubmitting },
+		formState: { isSubmitting, dirtyFields },
 	} = useForm<SessionFormValues>({
 		defaultValues: { ...sessionDefaults, ...(session ?? {}) },
 	});
@@ -138,7 +154,12 @@ function SessionFormDialog({
 
 	useEffect(() => {
 		if (!open) return;
-		reset({ ...sessionDefaults, ...(session ?? {}) });
+		reset({
+			...sessionDefaults,
+			...(session ?? {
+				number: nextSessionNumber(useRPGStore.getState().sessions),
+			}),
+		});
 		setPrevIndex(-1);
 		// eslint-disable-next-line react-hooks/exhaustive-deps -- session fields intentionally omitted
 	}, [open, session?.id, reset]);
@@ -148,12 +169,20 @@ function SessionFormDialog({
 		setTab(defaultTab || TABS[0].id);
 	}, [open, defaultTab]);
 
-	function onSubmit(data: SessionFormValues) {
+	async function onSubmit(data: SessionFormValues) {
+		setSaveError(null);
 		let createdId: string | null = null;
-		if (isEdit && session) updateSession(session.id, data);
-		else {
-			const created = addSession(data);
-			if (created.id) createdId = created.id;
+		try {
+			if (session) {
+				// Só vai a nota que foi editada aqui: a janela pode ter aberto antes de
+				// ela chegar, ou outro mestre pode tê-la mudado enquanto isso.
+				const { dmNotes, ...rest } = data;
+				await updateSession(session.id, dirtyFields.dmNotes ? data : rest);
+			} else createdId = (await addSession(data)).id;
+		} catch (error) {
+			// A janela fica aberta: o texto só sai da tela depois de salvo.
+			setSaveError((error as Error).message);
+			return;
 		}
 		setOpen(false);
 		if (createdId) {
@@ -166,7 +195,12 @@ function SessionFormDialog({
 	}
 
 	return (
-		<Dialog open={open} onOpenChange={setOpen}>
+		<Dialog
+			open={open}
+			onOpenChange={(next) => {
+				if (!isSubmitting) setOpen(next);
+			}}
+		>
 			{trigger && <DialogTrigger render={trigger as React.ReactElement} />}
 			<DialogContent className="max-w-2xl! h-[680px] max-h-[90vh] flex flex-col p-0 overflow-hidden">
 				<form
@@ -222,7 +256,7 @@ function SessionFormDialog({
 												{...register("date")}
 											/>
 										</Field>
-										<Field label="Data in-game">
+										<Field label="Data no jogo">
 											<Input
 												placeholder="Ex: 15 de Mirtul"
 												{...register("inGameDate")}
@@ -232,7 +266,7 @@ function SessionFormDialog({
 											<Input placeholder="Ex: 4h" {...register("duration")} />
 										</Field>
 										<Field
-											label="Local de partida (in-game)"
+											label="Local de partida (no jogo)"
 											className="sm:col-span-2"
 										>
 											<Input
@@ -299,7 +333,7 @@ function SessionFormDialog({
 											{...register("combatLog")}
 										/>
 									</Field>
-									<Field label="Cliffhanger / Como terminou">
+									<Field label="Gancho final">
 										<Textarea
 											rows={2}
 											placeholder="A sessão terminou com..."
@@ -310,8 +344,11 @@ function SessionFormDialog({
 							)}
 
 							{tab === "rewards" && (
-								<FormSection title="Recompensas">
-									<Field label="Loot / Itens conquistados">
+								<FormSection
+									title="Recompensas"
+									description="Só registra o texto. Para pôr XP e tesouro nas fichas, use Encerrar a sessão em Mais opções, na mesa."
+								>
+									<Field label="Tesouro conquistado">
 										<Textarea
 											rows={4}
 											placeholder="Espada +1, 200 PO..."
@@ -330,7 +367,7 @@ function SessionFormDialog({
 							{tab === "dm" && (
 								<FormSection
 									title="Notas Privadas do Mestre"
-									description="Visíveis apenas para você — planos futuros, segredos."
+									description="Só mestre e co-mestres leem. Os jogadores não recebem este texto."
 								>
 									<Field label="Notas do Mestre">
 										<Textarea
@@ -357,18 +394,27 @@ function SessionFormDialog({
 						</div>
 					</div>
 
-					<div className="flex items-center justify-end gap-2 border-t border-border bg-card-elevated/40 px-6 py-3">
+					<div className="flex flex-wrap items-center justify-end gap-2 border-t border-border bg-card-elevated/40 px-6 py-3">
+						{saveError ? (
+							<p
+								role="alert"
+								className="basis-full text-sm text-destructive sm:flex-1 sm:basis-0"
+							>
+								{saveError}
+							</p>
+						) : null}
 						<Button
 							type="button"
 							variant="ghost"
-							size="sm"
+							size="touch"
+							disabled={isSubmitting}
 							onClick={() => setOpen(false)}
 						>
 							Cancelar
 						</Button>
 						<Button
 							type="submit"
-							size="sm"
+							size="touch"
 							loading={isSubmitting}
 							loadingText="Salvando..."
 						>

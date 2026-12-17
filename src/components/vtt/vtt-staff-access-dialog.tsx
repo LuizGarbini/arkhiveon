@@ -7,6 +7,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
+import type { CampaignMember } from "@/lib/store/types";
 import { getSupabase } from "@/lib/supabase";
 import { SecondGMControl } from "./vtt-second-gm-setting";
 
@@ -18,7 +19,9 @@ type OwnerAccess = {
 };
 export type VTTStaffAccess = OwnerAccess | { role: "editor" | "delegate" };
 
-type Editor = { userId: string; email: string; role: "editor" };
+type Editor = Pick<CampaignMember, "userId" | "name" | "email"> & {
+	role: "editor";
+};
 
 function OwnerControl({
 	campaignId,
@@ -58,8 +61,9 @@ function OwnerControl({
 						({ role, user_id }) =>
 							role === "editor" && user_id !== access.ownerId,
 					)
-					.map(({ user_id, email }) => ({
+					.map(({ user_id, display_name, email }) => ({
 						userId: user_id,
+						name: display_name,
 						email,
 						role: "editor",
 					})),

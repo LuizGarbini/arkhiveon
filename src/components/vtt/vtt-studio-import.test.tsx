@@ -452,6 +452,11 @@ it.each([true, false])(
 				ready && (
 					<VTTAdventureReady
 						adventure={ready}
+						onChange={setReady}
+						onOpenGuide={() => {}}
+						onInvite={() => {}}
+						onOpenCharacters={() => {}}
+						onOpenCast={() => {}}
 						onPublish={publish}
 						onClose={() => {
 							close();
@@ -473,9 +478,11 @@ it.each([true, false])(
 		if (!includeGuide) fireEvent.click(checkbox);
 		fireEvent.click(screen.getByRole("button", { name: "Criar cenas" }));
 		expect(
-			await screen.findByRole("heading", { name: "Aventura importada" }),
+			await screen.findByRole("heading", { name: "Pronto para jogar" }),
 		).toBeTruthy();
-		expect(screen.getByText(root.name)).toBeTruthy();
+		expect(
+			screen.getByText(`Conferir quem aparece em ${root.name}`),
+		).toBeTruthy();
 		expect(publish).not.toHaveBeenCalled();
 		expect(link).toHaveBeenCalledWith(root.id, passages);
 		expect(createFolder).toHaveBeenCalledExactlyOnceWith({
@@ -500,7 +507,7 @@ it.each([true, false])(
 				saveGuide.mock.invocationCallOrder[0],
 			);
 			expect(
-				screen.getByText("O roteiro está nas suas Notas do mestre."),
+				screen.getByText("Está nas suas Notas do mestre. Só você lê."),
 			).toBeTruthy();
 			fireEvent.click(
 				screen.getByRole("button", { name: "Publicar para jogadores" }),
@@ -512,17 +519,21 @@ it.each([true, false])(
 			fireEvent.click(
 				screen.getByRole("button", { name: "Publicar para jogadores" }),
 			);
-			await waitFor(() => expect(close).toHaveBeenCalledOnce());
+			// Ainda há passos abertos: a lista recolhe em vez de sumir.
+			expect(
+				await screen.findByRole("button", { name: /Pronto para jogar/ }),
+			).toBeTruthy();
+			expect(close).not.toHaveBeenCalled();
 			expect(publish.mock.calls).toEqual([[root.id], [root.id]]);
 			expect(create).toHaveBeenCalledTimes(2);
 			expect(link).toHaveBeenCalledOnce();
 		} else {
 			expect(saveGuide).not.toHaveBeenCalled();
 			expect(
-				screen.queryByText("O roteiro está nas suas Notas do mestre."),
+				screen.queryByText("Está nas suas Notas do mestre. Só você lê."),
 			).toBeNull();
 			fireEvent.click(
-				screen.getByRole("button", { name: "Continuar preparando" }),
+				screen.getByRole("button", { name: "Dispensar a lista" }),
 			);
 			expect(close).toHaveBeenCalledOnce();
 			expect(publish).not.toHaveBeenCalled();
@@ -566,3 +577,44 @@ it("pode publicar sem névoa uma cena que o gerador sugeriu cobrir", async () =>
 		),
 	);
 });
+
+it.each([true, false])(
+	"cria os heróis prontos depois das cenas, se o mestre quiser (%s)",
+	async (includeHeroes) => {
+		const heroes = [
+			{ id: "h1", sheet: { characterName: "Marta Cordame" } },
+			{ id: "h2", sheet: { characterName: "Téo Candeia" } },
+		];
+		fixture.read.mockResolvedValue({
+			...draft(),
+			uploaded: { url: "/farol.webp", width: 960, height: 640 },
+			adventure: "O Farol",
+			heroes,
+		});
+		const create = vi.fn().mockResolvedValue(undefined);
+		const createHeroes = vi.fn().mockResolvedValue(undefined);
+		render(
+			<VTTStudioImport
+				draftId="draft"
+				campaignId="campaign"
+				onCreate={create}
+				onCreateFolder={vi.fn().mockResolvedValue(undefined)}
+				onCreateHeroes={createHeroes}
+				onClose={vi.fn()}
+			/>,
+		);
+		const checkbox = await screen.findByRole("checkbox", {
+			name: "Criar 2 heróis prontos",
+		});
+		expect(screen.getByText(/Marta Cordame, Téo Candeia/)).toBeTruthy();
+		if (!includeHeroes) fireEvent.click(checkbox);
+		fireEvent.click(screen.getByRole("button", { name: /Criar cena/ }));
+		await waitFor(() => expect(fixture.remove).toHaveBeenCalled());
+		if (includeHeroes) {
+			expect(createHeroes).toHaveBeenCalledExactlyOnceWith(heroes);
+			expect(create.mock.invocationCallOrder[0]).toBeLessThan(
+				createHeroes.mock.invocationCallOrder[0],
+			);
+		} else expect(createHeroes).not.toHaveBeenCalled();
+	},
+);

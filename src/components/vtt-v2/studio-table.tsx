@@ -5,6 +5,7 @@ import {
 	Eraser,
 	Eye,
 	FileUp,
+	Flame,
 	Grid2X2,
 	Layers3,
 	Minus,
@@ -40,6 +41,13 @@ import {
 	isOpenable,
 	type WallPoint,
 } from "@/lib/vtt/walls";
+import {
+	type AdventureStory,
+	adventureFacts,
+	fallenEnemies,
+	reachedEnding,
+	revealDoors,
+} from "./studio-adventure-story";
 import type {
 	StudioAttackAim,
 	StudioAttackFeedback,
@@ -47,6 +55,7 @@ import type {
 import {
 	canInspectDiscovery,
 	discoveryPoint,
+	opensFreely,
 	resolveDiscovery,
 	STUDIO_DISCOVERIES,
 	type StudioDiscoveryMarker,
@@ -79,6 +88,12 @@ import {
 	StudioEncounterPanel,
 	type StudioTarget,
 } from "./studio-encounter-panel";
+import { StudioEndingDialog } from "./studio-ending-dialog";
+import {
+	StudioLessonCard,
+	type StudioLessonStep,
+	useStudioLesson,
+} from "./studio-lesson";
 import { StudioRollPanel } from "./studio-roll-panel";
 import { StudioTableBoard } from "./studio-table-board";
 import {
@@ -100,11 +115,15 @@ import {
 	type TableMemory,
 	tableSight,
 } from "./studio-table-sight";
+import { walkNear, walkToPoint } from "./studio-table-walk";
 
 const StudioTable3D = lazy(() => import("./studio-table-3d"));
 const StudioDiceTray = lazy(() => import("./studio-dice-tray"));
 
 const PASSAGE_REACH = 1.65;
+const LIGHT_REACH = 2.5;
+const CLOSED_WAY =
+	"Não há caminho livre até lá. Abra uma porta ou dê a volta por outra passagem.";
 
 const tools = [
 	{ id: "wall", Icon: BrickWall, label: "Parede" },
@@ -158,6 +177,10 @@ export type StudioTableSnapshot = {
 	view: "plan" | "three";
 	groupView: boolean;
 	heroHp: number;
+	lessonDone?: ReadonlySet<string>;
+	/** Inimigos vencidos em combates já encerrados. */
+	fallen?: ReadonlySet<string>;
+	endingId?: string;
 };
 
 const NO_FOG_PATHS: readonly never[] = [];
@@ -184,7 +207,14 @@ export default function StudioTable({
 	loadPassage,
 	showSamples = true,
 	onSendScene,
+	lesson: lessonPlan,
+	story,
+	onLeave,
 }: {
+	/** Finais e segredos da aventura em jogo. */
+	story?: AdventureStory;
+	onLeave?: () => void;
+	lesson?: { id: string; steps: readonly StudioLessonStep[] };
 	resume?: StudioTableSnapshot | null;
 	ref?: Ref<{ snapshot: () => StudioTableSnapshot }>;
 	onSendScene?: (scene: StudioTableScene) => Promise<void>;
@@ -197,6 +227,14 @@ export default function StudioTable({
 }) {
 	const [scene, setScene] = useState(
 		() => resume?.scene ?? initialScene ?? createCryptTable(),
+	);
+	const lesson = useStudioLesson(lessonPlan, resume?.lessonDone);
+	// O guia abre perto de quem joga, e não sobre o mapa inteiro.
+	const [guideFocus, setGuideFocus] = useState<WallPoint>();
+	const [lessonStart] = useState(() =>
+		lesson.open && !resume
+			? scene.tokens.find(({ id }) => id === "scout")?.point
+			: undefined,
 	);
 	const [studioLocation, setStudioLocation] = useState(
 		resume?.location ?? initialScene,
@@ -239,6 +277,12 @@ export default function StudioTable({
 		ReadonlyMap<string, StudioDiscoveryResult>
 	>(() => resume?.progress.discoveryResults ?? new Map());
 	const recordedDiscoveryRoll = useRef(0);
+	const table = useRef<HTMLDivElement>(null);
+	const [fallen, setFallen] = useState<ReadonlySet<string>>(
+		() => resume?.fallen ?? new Set(),
+	);
+	const [endingId, setEndingId] = useState(resume?.endingId);
+	const [endingOpen, setEndingOpen] = useState(false);
 	const imported = scene.planImage !== undefined;
 	const [sendingScene, setSendingScene] = useState(false);
 	const [encounter, setEncounter] = useState<StudioEncounter | null>(
@@ -358,6 +402,9 @@ export default function StudioTable({
 			view,
 			groupView,
 			heroHp,
+			lessonDone: lesson.done,
+			fallen,
+			endingId,
 		}),
 	}));
 	const range = useMemo(
@@ -512,6 +559,35 @@ export default function StudioTable({
 			};
 	}
 	const boardFocus = cameraFocus();
+	const ending = story?.endings?.find(({ id }) => id === endingId);
+	if (
+		story?.endings &&
+		!endingId &&
+		!animation &&
+		!activeDiscoveryId &&
+		encounter?.outcome !== "active"
+	) {
+		const here = visitKey(scene);
+		const reached = reachedEnding(
+			story,
+			adventureFacts(
+				[
+					...[...visitedScenes.current]
+						.filter(([key]) => key !== here)
+						.map(([key, visited]) => ({
+							scene: visited,
+							...visitedProgress.current.get(key),
+						})),
+					{ scene, encounter, discoveryResults },
+				],
+				fallen,
+			),
+		);
+		if (reached) {
+			setEndingId(reached.id);
+			setEndingOpen(true);
+		}
+	}
 	const defeated = visibleEncounter
 		? visibleEncounter.actors.filter(({ hp }) => hp === 0).map(({ id }) => id)
 		: heroHp === 0
@@ -537,7 +613,19 @@ export default function StudioTable({
 				: []),
 		[scene.discoveries, scene.theme],
 	);
+	// Quem conversa pode ter mudado de lugar. A conversa vai junto.
+	const spotOf = (entry: (typeof discoveries)[number]) =>
+		(entry.spoken && scene.tokens.find(({ id }) => id === entry.id)?.point) ||
+		discoveryPoint(entry, scene.cell);
+	const atPeace = discoveries.some(
+		({ id, label }) =>
+			story?.truces?.includes(label) &&
+			discoveryResults.get(id)?.outcome === "found",
+	);
+	const setbackOf = (label: string) =>
+		story?.setbacks?.find((entry) => entry.label === label)?.text;
 	const discovery = discoveries.find(({ id }) => id === activeDiscoveryId);
+	const setback = discovery && setbackOf(discovery.label);
 	const discoveryResult = discovery
 		? (discoveryResults.get(discovery.id) ?? null)
 		: null;
@@ -549,8 +637,14 @@ export default function StudioTable({
 		!defeated?.includes("scout");
 	const nearbyDiscoveries = canInspect
 		? discoveries.flatMap((entry) => {
-				if (discoveryResults.has(entry.id)) return [];
-				const point = discoveryPoint(entry, scene.cell);
+				const result = discoveryResults.get(entry.id);
+				// Quem não achou ainda pode voltar e procurar com calma.
+				if (
+					result?.outcome === "found" ||
+					(result && (entry.trapConsequence || setbackOf(entry.label)))
+				)
+					return [];
+				const point = spotOf(entry);
 				return canInspectDiscovery(
 					token.point,
 					point,
@@ -748,6 +842,8 @@ export default function StudioTable({
 			...current,
 			tokens: current.tokens.filter(({ id }) => !gone.has(id)),
 		}));
+		const beaten = fallenEnemies(scene, encounter);
+		if (beaten.length) setFallen((current) => new Set([...current, ...beaten]));
 		const hero = encounter?.actors.find(({ id }) => id === "scout");
 		if (hero) setHeroHp(Math.max(1, hero.hp));
 		setEncounter(null);
@@ -781,6 +877,47 @@ export default function StudioTable({
 		}
 		setSelected(id);
 		setNotice("");
+	}
+
+	/** Leva a Batedora até onde dá para conversar e já começa a conversa. */
+	function touchToken(id: string) {
+		const talk =
+			mode === "play" &&
+			!action &&
+			!fighting &&
+			!defeated?.includes("scout") &&
+			discoveries.find((entry) => entry.spoken && entry.id === id);
+		if (!talk || !eyePoint) {
+			chooseToken(id);
+			return;
+		}
+		approachDiscovery(talk);
+	}
+
+	function approachDiscovery(talk: (typeof discoveries)[number]) {
+		if (animation || !eyePoint) return;
+		setSelected("scout");
+		setNotice("");
+		if (discoveryResults.has(talk.id)) {
+			setActiveDiscoveryId(talk.id);
+			return;
+		}
+		const spot = spotOf(talk);
+		const path = walkNear(scene, eyePoint, spot, talk.reach ?? 1, (point) =>
+			canInspectDiscovery(point, spot, scene.cell, scene.walls, talk.reach),
+		);
+		if (!path) {
+			setNotice(CLOSED_WAY);
+			return;
+		}
+		walkAlong("scout", path);
+		inspectDiscovery(talk);
+	}
+
+	function walkAlong(id: string, path: WallPoint[]) {
+		const destination = path.at(-1);
+		if (destination && path.length > 1)
+			applyMovement(id, destination, path.length > 2 ? path : undefined);
 	}
 
 	function moveToken(
@@ -821,6 +958,7 @@ export default function StudioTable({
 		point: WallPoint,
 		travelPath?: WallPoint[],
 	) {
+		if (id === "scout") lesson.complete("walk");
 		setScene((current) => ({
 			...current,
 			tokens: current.tokens.map((entry) =>
@@ -886,6 +1024,34 @@ export default function StudioTable({
 			: "Ao alcance";
 	}
 
+	function flipLight(id: string) {
+		const light = scene.lights?.find((entry) => entry.id === id);
+		if (!light || !eyePoint || animation) return;
+		const reach = (point: WallPoint) =>
+			Math.hypot(point.x - light.x, point.y - light.y) <=
+			scene.cell * LIGHT_REACH;
+		if (!reach(eyePoint)) {
+			const path =
+				!fighting && walkNear(scene, eyePoint, light, LIGHT_REACH, reach);
+			if (!path) {
+				setNotice(
+					fighting ? "Aproxime a Batedora da luz para mexer nela." : CLOSED_WAY,
+				);
+				return;
+			}
+			walkAlong("scout", path);
+		}
+		setNotice("");
+		setScene((current) => ({
+			...current,
+			lights: current.lights?.map((entry) =>
+				entry.id === id
+					? { ...entry, level: entry.level === "dark" ? "bright" : "dark" }
+					: entry,
+			),
+		}));
+	}
+
 	async function crossPassage(passage: StudioTablePassage) {
 		if (!loadPassage || !scene.studioMapId || crossingRef.current || animation)
 			return;
@@ -905,7 +1071,27 @@ export default function StudioTable({
 			) >
 			scene.cell * PASSAGE_REACH
 		) {
-			setNotice("Aproxime o token da passagem para atravessar.");
+			const path =
+				!fighting &&
+				walkNear(
+					scene,
+					token.point,
+					passage.point,
+					PASSAGE_REACH,
+					(point) =>
+						Math.hypot(point.x - passage.point.x, point.y - passage.point.y) <=
+							scene.cell * PASSAGE_REACH &&
+						!tableMoveIssue(scene, point, passage.point),
+				);
+			if (path) {
+				walkAlong(token.id, path);
+				setNotice(`${token.name} chegou. Toque de novo para atravessar.`);
+			} else
+				setNotice(
+					fighting
+						? "Aproxime o token da passagem para atravessar."
+						: CLOSED_WAY,
+				);
 			return;
 		}
 		if (tableMoveIssue(scene, token.point, passage.point)) {
@@ -951,9 +1137,11 @@ export default function StudioTable({
 			setSampleCardOpen(false);
 			chooseAction(null);
 			setArrival(point);
+			setGuideFocus(undefined);
 			setScene(arrived);
 			setStudioLocation(arrived);
-			setNotice(`${token.name} chegou a ${arrived.title}.`);
+			lesson.complete(`passage:${passage.id}`);
+			setNotice(`${token.name} chegou: ${arrived.title}.`);
 		} catch {
 			setNotice(
 				"Não foi possível abrir o destino. Tente atravessar novamente.",
@@ -983,7 +1171,11 @@ export default function StudioTable({
 				doorIconRadius(scene.cell),
 			);
 			if (opening) flipDoor(opening.id);
-			else moveToken(selected, point);
+			else if (token && !fighting && !animation) {
+				const path = walkToPoint(scene, token.point, point);
+				setNotice(path ? "" : CLOSED_WAY);
+				if (path) walkAlong(token.id, path);
+			} else moveToken(selected, point);
 			return;
 		}
 		if (tool === "erase") {
@@ -1121,11 +1313,12 @@ export default function StudioTable({
 	function revealDiscovery(id: string, next: StudioDiscoveryResult) {
 		const entry = discoveries.find((candidate) => candidate.id === id);
 		setDiscoveryResults((current) => new Map(current).set(id, next));
+		if (entry) lesson.complete(`discovery:${entry.label}`);
+		if (entry && next.outcome === "found")
+			setScene((current) => revealDoors(current, story, entry.label));
 		const trap = next.outcome === "missed" && entry?.trapConsequence;
-		setActiveDiscoveryId(next.outcome === "found" || trap ? id : null);
-		setNotice(
-			next.outcome === "missed" && !trap ? "A busca não revelou a pista." : "",
-		);
+		setActiveDiscoveryId(id);
+		setNotice("");
 		if (!trap || !entry?.trapDamage) return;
 		const { trapDamage } = entry;
 		if (encounter)
@@ -1138,11 +1331,20 @@ export default function StudioTable({
 
 	function inspectDiscovery(entry: (typeof discoveries)[number]) {
 		setSampleCardOpen(false);
-		if (entry.reward && entry.difficulty === 0) {
+		if (opensFreely(entry)) {
 			revealDiscovery(entry.id, { outcome: "found", total: 0 });
 			return;
 		}
 		setActiveDiscoveryId(entry.id);
+	}
+
+	function searchSlowly() {
+		if (discovery && discoveryResult?.outcome === "missed" && !setback)
+			revealDiscovery(discovery.id, {
+				...discoveryResult,
+				outcome: "found",
+				slow: true,
+			});
 	}
 
 	function submitDiscovery(total: number) {
@@ -1387,13 +1589,36 @@ export default function StudioTable({
 				)
 			: openings;
 	const passages = mode === "play" && loadPassage && scene.passages;
-	const markers = [
+	// Uma luz que o grupo alcança aparece no mapa, se nada mais pede atenção ali.
+	const nearbySwitches = canInspect
+		? (scene.lightSwitches ?? []).flatMap(({ id, label }) => {
+				const light = scene.lights?.find((entry) => entry.id === id);
+				const within = (point: WallPoint, cells: number) =>
+					light &&
+					Math.hypot(point.x - light.x, point.y - light.y) <=
+						scene.cell * cells;
+				return light &&
+					within(token.point, LIGHT_REACH) &&
+					!nearbyDiscoveries.some(({ point }) => within(point, 1))
+					? [
+							{
+								id,
+								point: { x: light.x, y: light.y },
+								label: `${light.level === "dark" ? "Acender" : "Apagar"} ${label}`,
+								onInspect: () => flipLight(id),
+							},
+						]
+					: [];
+			})
+		: [];
+	const markers: StudioDiscoveryMarker[] = [
 		...nearbyDiscoveries.map(
 			({ entry, point }): StudioDiscoveryMarker => ({
 				id: entry.id,
 				point,
-				label:
-					entry.reward && entry.difficulty === 0
+				label: entry.spoken
+					? entry.label
+					: opensFreely(entry)
 						? `Abrir ${entry.label}`
 						: scene.theme && !scene.discoveries
 							? "Inspecionar"
@@ -1414,7 +1639,51 @@ export default function StudioTable({
 						onInspect: () => void crossPassage(passage),
 					}))
 			: []),
+		...nearbySwitches,
 	];
+	// O guia aponta o próprio lugar no mapa, e tocar nele já faz o passo.
+	const goal =
+		mode === "play" && lesson.open && !fighting && !activeDiscoveryId
+			? lesson.step?.goal
+			: undefined;
+	const goalLabel =
+		goal?.kind === "discovery"
+			? goal.label
+			: scene.passages?.find(
+					({ id }) => goal?.kind === "passage" && id === goal.id,
+				)?.label;
+	if (goal?.kind === "walk") {
+		const point = discoveryPoint({ at: goal.at }, scene.cell);
+		markers.push({
+			id: "guia",
+			point,
+			label: "Ande até aqui",
+			onInspect: () => mapPoint(point),
+		});
+	} else if (goal?.kind === "discovery") {
+		const entry = discoveries.find(({ label }) => label === goal.label);
+		if (entry && !markers.some(({ id }) => id === entry.id))
+			markers.push({
+				id: "guia",
+				point: spotOf(entry),
+				label: entry.label,
+				onInspect: () => approachDiscovery(entry),
+			});
+	} else if (goal?.kind === "passage") {
+		const passage = scene.passages?.find(({ id }) => id === goal.id);
+		if (passage && !markers.some(({ id }) => id === passage.id))
+			markers.push({
+				id: "guia",
+				point: passage.point,
+				label: passage.label,
+				onInspect: () => void crossPassage(passage),
+			});
+	}
+
+	const guideTarget = goal
+		? markers.find(({ id, label }) => id === "guia" || label === goalLabel)
+				?.point
+		: undefined;
 
 	const focusArrivalHeading = useCallback(
 		(heading: HTMLHeadingElement | null) => {
@@ -1430,8 +1699,17 @@ export default function StudioTable({
 					Abrindo o destino…
 				</output>
 			)}
+			{/* biome-ignore lint/a11y/noStaticElementInteractions: Só ouve o Esc dos controles de dentro. */}
 			<div
 				inert={crossing}
+				ref={table}
+				tabIndex={-1}
+				// Esc larga a mira sem fechar a partida.
+				onKeyDown={(event) => {
+					if (event.key !== "Escape" || !action) return;
+					event.stopPropagation();
+					chooseAction(null);
+				}}
 				data-encounter={Boolean(visibleEncounter && mode === "play")}
 				data-fighting={fighting || undefined}
 				className="studio-table-session relative grid min-h-0 items-start gap-4 overflow-y-auto overscroll-contain px-0.5 pb-0.5 lg:grid-cols-[minmax(0,1fr)_17.5rem]"
@@ -1626,6 +1904,24 @@ export default function StudioTable({
 						/>
 					</div>
 
+					{mode === "play" && (
+						<StudioLessonCard
+							lesson={lesson}
+							onShow={
+								view === "three" && guideTarget
+									? () =>
+											// Um desvio mínimo faz a câmera voltar mesmo ao repetir o toque.
+											setGuideFocus((current) => ({
+												x:
+													guideTarget.x +
+													(current?.x === guideTarget.x ? 0.01 : 0),
+												y: guideTarget.y,
+											}))
+									: undefined
+							}
+						/>
+					)}
+
 					<header className="studio-table-heading flex flex-wrap items-end justify-between gap-2 px-0.5">
 						<div className="min-w-0">
 							<h3
@@ -1735,7 +2031,28 @@ export default function StudioTable({
 						</div>
 					)}
 
-					<div className="studio-table-stage">
+					<div className="studio-table-stage relative">
+						{visibleEncounter?.outcome === "active" && (
+							// O painel já anuncia a rodada a leitores de tela.
+							<p
+								key={visibleEncounter.round}
+								aria-hidden="true"
+								className="studio-round-call pointer-events-none absolute inset-x-0 top-[18%] z-20 text-center text-3xl font-semibold tracking-tight text-foreground sm:text-5xl"
+							>
+								Rodada {visibleEncounter.round}
+							</p>
+						)}
+						{notice && (
+							// Fica sobre o mapa: abaixo dele, o aviso passa da dobra. Nas telas
+							// empilhadas, quem toca na lista não vê o mapa: fica preso à janela.
+							<output
+								key={notice}
+								onAnimationEnd={() => setNotice("")}
+								className="studio-table-notice pointer-events-none absolute max-lg:fixed max-lg:top-auto max-lg:bottom-6 inset-x-3 top-3 z-20 mx-auto w-fit max-w-md rounded-xl border border-border/70 bg-card-elevated/95 px-4 py-2 text-center text-sm shadow-lg backdrop-blur-md"
+							>
+								{notice}
+							</output>
+						)}
 						{view === "plan" ? (
 							<StudioTableBoard
 								scene={seenScene}
@@ -1757,7 +2074,7 @@ export default function StudioTable({
 								zoom={zoom}
 								onMapPoint={mapPoint}
 								onDoor={flipDoor}
-								onToken={chooseToken}
+								onToken={touchToken}
 								onMove={moveToken}
 							/>
 						) : (
@@ -1771,7 +2088,7 @@ export default function StudioTable({
 								<StudioTable3D
 									className="max-h-[var(--studio-combat-height,40rem)] lg:h-[clamp(15rem,62dvh,40rem)]"
 									key={scene.studioMapId}
-									initialFocus={arrival}
+									initialFocus={guideFocus ?? arrival ?? lessonStart}
 									onReturnToPlan={() => setView("plan")}
 									showCameraControls
 									scene={sceneWithVitals}
@@ -1813,20 +2130,18 @@ export default function StudioTable({
 									onHover={range ? previewMove : undefined}
 									onPoint={mapPoint}
 									pickOpenings={mode === "play" && !action}
-									onToken={chooseToken}
+									onToken={touchToken}
 								/>
 							</Suspense>
 						)}
 					</div>
 
 					<div className="min-h-6 px-0.5 text-sm text-muted-foreground">
-						{notice ? (
-							<output>{notice}</output>
-						) : range ? (
+						{range ? (
 							<p>Toque dentro do contorno para mover a miniatura.</p>
 						) : view === "three" ? (
 							<p>
-								Arraste para girar.{" "}
+								Toque no chão para andar. Arraste para girar.{" "}
 								{/* Em tela de toque não há roda do mouse para citar. */}
 								<span className="[@media(pointer:coarse)]:hidden">
 									Aproxime com a roda do mouse ou a pinça.
@@ -1895,7 +2210,7 @@ export default function StudioTable({
 								}
 								doorCost={(id) => doorAccess(id)?.cost}
 							/>
-						) : (
+						) : atPeace ? null : (
 							<Button
 								type="button"
 								size="touch"
@@ -1903,7 +2218,7 @@ export default function StudioTable({
 								disabled={heroHp === 0}
 								onClick={startEncounter}
 							>
-								{scene.preparedEnemies?.length
+								{showSamples && scene.preparedEnemies?.length
 									? "Testar encontro gerado"
 									: "Iniciar encontro"}
 							</Button>
@@ -1928,6 +2243,18 @@ export default function StudioTable({
 							</Button>
 						</section>
 					)}
+					{ending && mode === "play" && (
+						<Button
+							type="button"
+							size="touch"
+							variant="secondary"
+							className="h-auto min-h-[44px] w-full justify-start py-1 text-left whitespace-normal"
+							onClick={() => setEndingOpen(true)}
+						>
+							<ScrollText aria-hidden="true" />
+							Desfecho: {ending.title}
+						</Button>
+					)}
 					{passages && passages.length > 0 && (
 						<section aria-label="Passagens" className="space-y-2">
 							<h3 className="text-sm font-semibold text-foreground">
@@ -1941,12 +2268,14 @@ export default function StudioTable({
 										type="button"
 										size="touch"
 										variant="outline"
-										className="w-full justify-start"
+										className="h-auto min-h-[44px] w-full justify-start"
 										aria-description={reach}
 										onClick={() => void crossPassage(passage)}
 									>
 										<DoorOpen aria-hidden="true" />
-										<span className="truncate">{passage.label}</span>
+										<span className="py-1 text-left whitespace-normal">
+											{passage.label}
+										</span>
 										{reach && (
 											<span
 												aria-hidden="true"
@@ -2038,6 +2367,32 @@ export default function StudioTable({
 						)}
 					</section>
 
+					{mode === "play" && Boolean(scene.lightSwitches?.length) && (
+						<section
+							aria-label="Luzes da cena"
+							className="space-y-2 border-t border-border/70 pt-4"
+						>
+							{scene.lightSwitches?.map(({ id, label }) => {
+								const lit =
+									scene.lights?.find((light) => light.id === id)?.level !==
+									"dark";
+								return (
+									<Button
+										key={id}
+										type="button"
+										size="touch"
+										variant="outline"
+										className="h-auto min-h-[44px] w-full justify-start py-1 text-left whitespace-normal"
+										onClick={() => flipLight(id)}
+									>
+										<Flame aria-hidden="true" />
+										{lit ? "Apagar" : "Acender"}: {label}
+									</Button>
+								);
+							})}
+						</section>
+					)}
+
 					{discoveries.length > 0 && mode === "play" && (
 						<section
 							className="space-y-2 border-t border-border/70 pt-4"
@@ -2086,12 +2441,14 @@ export default function StudioTable({
 									</p>
 								)}
 							{discoveries.some(
-								({ id, trapConsequence }) =>
+								({ id, label, trapConsequence }) =>
 									!trapConsequence &&
+									!setbackOf(label) &&
 									discoveryResults.get(id)?.outcome === "missed",
 							) && (
 								<p className="text-sm text-muted-foreground">
-									Busca concluída sem encontrar a pista.
+									Ainda há algo por achar. Volte ao lugar para procurar com
+									calma.
 								</p>
 							)}
 						</section>
@@ -2161,6 +2518,18 @@ export default function StudioTable({
 					}}
 					onRoll={rollDiscovery}
 					onSubmitTotal={submitDiscovery}
+					onSearchSlowly={searchSlowly}
+					setback={setback}
+					finalFocus={table}
+				/>
+			)}
+			{ending && (
+				<StudioEndingDialog
+					ending={ending}
+					open={endingOpen}
+					onClose={() => setEndingOpen(false)}
+					onLeave={onLeave}
+					finalFocus={table}
 				/>
 			)}
 			{animation && (

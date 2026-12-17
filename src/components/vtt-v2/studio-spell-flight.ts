@@ -20,7 +20,8 @@ function ribbonGeometry() {
 		.setIndex(indices);
 }
 
-const fogClip = `
+/** Recorta pela borda do mapa e pela névoa. Use `boardPoint` em coordenadas do mundo. */
+export const fogClip = `
 	uniform vec2 boardSize;
 	uniform bool clipFog;
 	uniform sampler2D fogMask;

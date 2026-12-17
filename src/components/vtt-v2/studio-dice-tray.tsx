@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import * as THREE from "three";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { stage } from "@/lib/vtt/stage";
 import { dicePlaybackMs, type TrayDie } from "./studio-dice-model";
 import type { TrayTrajectory } from "./studio-dice-physics";
 import {
@@ -348,11 +350,11 @@ export default function StudioDiceTray({
 	total,
 	context,
 	headline,
-	onReviewDamage,
+	action,
 	seed,
 	onClose,
 	onSettle,
-	viewportControls = false,
+	controls = "board",
 	waiting = 0,
 	secret = false,
 	resultOnly = false,
@@ -363,11 +365,16 @@ export default function StudioDiceTray({
 	total: number;
 	context?: { formula: string; shownCount: number; rolledCount: number };
 	headline?: string;
-	onReviewDamage?: () => void;
+	/** Próximo passo desta rolagem, oferecido quando os dados param. */
+	action?: { label: string; name?: string; run: () => void };
 	seed: number;
 	onClose: () => void;
 	onSettle?: () => void;
-	viewportControls?: boolean;
+	/**
+	 * Onde ficam o resultado e os botões: no pé do tabuleiro, no palco da mesa
+	 * ou dentro do conteúdo, como na janela de um teste.
+	 */
+	controls?: "board" | "stage" | "inline";
 	waiting?: number;
 	secret?: boolean;
 	resultOnly?: boolean;
@@ -440,9 +447,9 @@ export default function StudioDiceTray({
 							bounds,
 							finish,
 							rolledAt,
-							viewportControls
-								? undefined
-								: () => result.current?.getBoundingClientRect(),
+							controls === "board"
+								? () => result.current?.getBoundingClientRect()
+								: undefined,
 						);
 						setAnimated(true);
 						setPhase("rolling");
@@ -464,24 +471,16 @@ export default function StudioDiceTray({
 			motion?.removeEventListener?.("change", reduceMotion);
 			tray?.dispose();
 		};
-	}, [
-		dice,
-		seed,
-		onSettle,
-		resultOnly,
-		rolledAt,
-		viewportControls,
-		workerCache,
-	]);
+	}, [dice, seed, onSettle, resultOnly, rolledAt, controls, workerCache]);
 
 	const hasWaiting = waiting > 0;
-	const canReview = Boolean(onReviewDamage);
+	const hasAction = Boolean(action);
 	const [interacting, setInteracting] = useState(false);
 	useEffect(() => {
 		if (phase === "result") {
-			if (canReview && interacting) return;
+			if (hasAction && interacting) return;
 			const soloHold =
-				resultOnly || canReview ? RETURN_RESULT_HOLD_MS : RESULT_HOLD_MS;
+				resultOnly || hasAction ? RETURN_RESULT_HOLD_MS : RESULT_HOLD_MS;
 			const hold = hasWaiting ? QUEUED_RESULT_HOLD_MS : soloHold;
 			const timer = window.setTimeout(
 				onClose,
@@ -496,7 +495,7 @@ export default function StudioDiceTray({
 			);
 			return () => window.clearTimeout(timer);
 		}
-	}, [hasWaiting, onClose, phase, resultOnly, canReview, interacting]);
+	}, [hasWaiting, onClose, phase, resultOnly, hasAction, interacting]);
 
 	const kept =
 		phase === "result" ? dice.find(({ keep }) => keep === "kept") : undefined;
@@ -512,8 +511,15 @@ export default function StudioDiceTray({
 				document.body,
 			)}
 			<div
-				data-vtt-roll-controls={viewportControls || undefined}
-				className={`pointer-events-none inset-x-3 flex flex-wrap items-center justify-center gap-1.5 ${viewportControls ? "fixed bottom-20 z-[61]" : "absolute bottom-3 z-40"}`}
+				{...(controls === "stage" && {
+					...stage("dice"),
+					"data-vtt-roll-controls": true,
+				})}
+				className={cn(
+					"pointer-events-none flex flex-wrap items-center justify-center gap-1.5",
+					controls === "stage" && "fixed z-[61]",
+					controls === "board" && "absolute inset-x-3 bottom-3 z-40",
+				)}
 			>
 				{hasWaiting && (
 					<span className="basis-full text-center">
@@ -559,20 +565,20 @@ export default function StudioDiceTray({
 					)}
 				</output>
 				<div className="flex flex-wrap justify-center gap-2">
-					{phase === "result" && onReviewDamage && (
+					{phase === "result" && action && (
 						<Button
 							type="button"
 							size="touch"
 							className="pointer-events-auto"
-							aria-label="Revisar dano da rolagem"
+							aria-label={action.name}
 							onFocus={() => setInteracting(true)}
 							onBlur={() => setInteracting(false)}
 							onPointerEnter={() => setInteracting(true)}
 							onPointerLeave={() => setInteracting(false)}
 							onPointerCancel={() => setInteracting(false)}
-							onClick={onReviewDamage}
+							onClick={action.run}
 						>
-							Revisar dano
+							{action.label}
 						</Button>
 					)}
 					<Button
