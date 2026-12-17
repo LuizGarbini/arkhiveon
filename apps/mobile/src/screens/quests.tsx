@@ -2,7 +2,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import type { RouteProp } from "@react-navigation/native";
 import { useState } from "react";
 import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
-import Animated, { FadeIn, LinearTransition } from "react-native-reanimated";
+import Animated, { LinearTransition } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { PartyLootItem } from "@/lib/store/types";
 import { useCanEdit, useEntities, useSaveEntity } from "../data";
@@ -54,7 +54,6 @@ export function QuestsScreen() {
 		return (
 			<Animated.View
 				key={quest.id}
-				entering={FadeIn}
 				layout={LinearTransition.springify().damping(24)}
 				style={styles.row}
 			>
@@ -105,7 +104,6 @@ export function QuestsScreen() {
 	const spoil = (item: PartyLootItem) => (
 		<Animated.View
 			key={item.id}
-			entering={FadeIn}
 			layout={LinearTransition.springify().damping(24)}
 		>
 			<Touchable

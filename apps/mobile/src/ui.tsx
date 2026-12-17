@@ -30,7 +30,6 @@ import Animated, {
 	FadeOutDown,
 	FadeOutUp,
 	interpolateColor,
-	LinearTransition,
 	useAnimatedStyle,
 	useDerivedValue,
 	useReducedMotion,
@@ -645,7 +644,15 @@ export function MenuRow({
 	);
 }
 
-/** Entrada suave e em sequência dos blocos de uma tela. */
+const rise = {
+	from: { opacity: 0, transform: [{ translateY: 14 }] },
+	to: { opacity: 1, transform: [{ translateY: 0 }] },
+};
+
+/**
+ * Entrada suave e em sequência dos blocos de uma tela. Não usa `entering`: se o
+ * bloco muda de altura no meio da entrada, ela pode parar e deixá-lo invisível.
+ */
 export function Appear({
 	children,
 	order = 0,
@@ -655,14 +662,19 @@ export function Appear({
 	order?: number;
 	style?: StyleProp<ViewStyle>;
 }) {
+	const still = useReducedMotion();
 	return (
 		<Animated.View
-			entering={FadeInDown.delay(Math.min(order, 8) * 45)
-				.duration(320)
-				.withInitialValues({ transform: [{ translateY: 14 }], opacity: 0 })}
-			// Quando um bloco some, os outros deslizam para o lugar.
-			layout={LinearTransition.duration(260)}
-			style={style}
+			style={[
+				style,
+				!still && {
+					animationName: rise,
+					animationDuration: 320,
+					animationDelay: Math.min(order, 8) * 45,
+					animationFillMode: "backwards",
+					animationTimingFunction: "ease-out",
+				},
+			]}
 		>
 			{children}
 		</Animated.View>
