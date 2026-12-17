@@ -14,6 +14,7 @@ import {
 } from "react";
 import {
 	ActivityIndicator,
+	Platform,
 	Pressable,
 	type StyleProp,
 	StyleSheet,
@@ -25,7 +26,9 @@ import {
 import Animated, {
 	cancelAnimation,
 	FadeInDown,
+	FadeInUp,
 	FadeOutDown,
+	FadeOutUp,
 	interpolateColor,
 	LinearTransition,
 	useAnimatedStyle,
@@ -37,6 +40,7 @@ import Animated, {
 	withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { FullWindowOverlay } from "react-native-screens";
 import { errorMessage } from "./backend";
 import type { IconName } from "./entities";
 import { color, font, gutter, radius, text, touch } from "./theme";
@@ -692,6 +696,17 @@ interface Toast {
 }
 const ToastContext = createContext<(toast: Toast | string) => void>(() => {});
 
+/** No iPhone os painéis ficam acima do app: sem isto, cobririam o aviso. */
+function AboveSheets({ children }: { children: ReactNode }) {
+	return Platform.OS === "ios" ? (
+		<FullWindowOverlay unstable_accessibilityContainerViewIsModal={false}>
+			{children}
+		</FullWindowOverlay>
+	) : (
+		children
+	);
+}
+
 export function ToastProvider({ children }: { children: ReactNode }) {
 	const [toast, setToast] = useState<Toast | null>(null);
 	const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -706,36 +721,50 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 			value.action || value.tone === "error" ? 6000 : 3500,
 		);
 	}, []);
+	const failed = toast?.tone === "error";
 	return (
 		<ToastContext.Provider value={show}>
 			{children}
-			{toast ? (
-				<Animated.View
-					entering={FadeInDown.springify().damping(20).stiffness(240)}
-					exiting={FadeOutDown.duration(160)}
-					pointerEvents="box-none"
-					style={[styles.toastArea, { bottom: insets.bottom + 64 }]}
-				>
-					<View
-						accessibilityLiveRegion="polite"
-						accessibilityRole="alert"
-						style={[styles.toast, toast.tone === "error" && styles.toastError]}
+			<AboveSheets>
+				{toast ? (
+					<Animated.View
+						// Erro vem do alto: embaixo ficaria atrás do teclado ou sobre o botão.
+						entering={(failed ? FadeInUp : FadeInDown)
+							.springify()
+							.damping(20)
+							.stiffness(240)}
+						exiting={(failed ? FadeOutUp : FadeOutDown).duration(160)}
+						key={toast.message}
+						pointerEvents="box-none"
+						style={[
+							styles.toastArea,
+							failed ? { top: insets.top + 8 } : { bottom: insets.bottom + 64 },
+						]}
 					>
-						<Text style={[text.body, styles.flex]}>{toast.message}</Text>
-						{toast.action ? (
-							<Touchable
-								hitSlop={12}
-								onPress={() => {
-									toast.action?.onPress();
-									setToast(null);
-								}}
-							>
-								<Text style={styles.link}>{toast.action.label}</Text>
-							</Touchable>
-						) : null}
-					</View>
-				</Animated.View>
-			) : null}
+						<View
+							accessibilityLiveRegion="polite"
+							accessibilityRole="alert"
+							style={[
+								styles.toast,
+								toast.tone === "error" && styles.toastError,
+							]}
+						>
+							<Text style={[text.body, styles.flex]}>{toast.message}</Text>
+							{toast.action ? (
+								<Touchable
+									hitSlop={12}
+									onPress={() => {
+										toast.action?.onPress();
+										setToast(null);
+									}}
+								>
+									<Text style={styles.link}>{toast.action.label}</Text>
+								</Touchable>
+							) : null}
+						</View>
+					</Animated.View>
+				) : null}
+			</AboveSheets>
 		</ToastContext.Provider>
 	);
 }

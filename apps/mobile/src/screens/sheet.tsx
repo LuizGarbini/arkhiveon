@@ -1092,6 +1092,9 @@ function Bag({ character, items, canEdit, save }: PageProps) {
 			? items.get(entry.campaignItemId)
 			: undefined;
 		const on = entry.location === "equipped";
+		// Corda e poção não se vestem; quem quiser ainda equipa abrindo o item.
+		const wearable =
+			item || entry.category === "weapon" || entry.category === "armor";
 		const detail = [
 			...new Set([
 				on && entry.slot ? EQUIP_SLOT_LABELS[entry.slot] : null,
@@ -1127,7 +1130,7 @@ function Bag({ character, items, canEdit, save }: PageProps) {
 						</Text>
 					) : null}
 				</Touchable>
-				{canEdit ? (
+				{canEdit && (on || wearable) ? (
 					<Touchable
 						accessibilityLabel={
 							on ? `Tirar ${entry.name}` : `Equipar ${entry.name}`

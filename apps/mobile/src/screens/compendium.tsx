@@ -52,7 +52,12 @@ export const spellLine = (spell: Spell) =>
 		.filter(Boolean)
 		.join(" · ");
 export const featLine = (feat: Feat) =>
-	[feat.category, feat.prerequisites, feat.ability_increase]
+	[
+		// Parte do livro veio do banco com a categoria em inglês.
+		feat.category === "general" ? "Geral" : feat.category,
+		feat.prerequisites,
+		feat.ability_increase,
+	]
 		.filter(Boolean)
 		.join(" · ");
 

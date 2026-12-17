@@ -126,7 +126,7 @@ export function JoinCampaignScreen() {
 		setBusy(true);
 		try {
 			const name = await join(link);
-			nav.navigate("Tabs", { screen: "Painel" });
+			nav.popTo("Tabs", { screen: "Painel" });
 			toast.show(`Você entrou em ${name}.`);
 		} catch (error) {
 			toast.fail(error);
@@ -150,6 +150,9 @@ export function JoinCampaignScreen() {
 				returnKeyType="go"
 				value={link}
 			/>
+			<Text style={text.small}>
+				O mestre precisa ter convidado o e-mail desta conta.
+			</Text>
 			<Button
 				busy={busy}
 				disabled={!campaignIdFrom(link)}
@@ -400,25 +403,31 @@ export function CampaignScreen() {
 				) : null}
 
 				{isStaff ? (
-					<View style={styles.pair}>
-						<Button
-							icon="person-add-outline"
-							label="Convidar"
-							onPress={() => nav.navigate("InvitePerson")}
-							style={styles.flex}
-						/>
-						<Button
-							icon="share-outline"
-							label="Enviar link"
-							onPress={() =>
-								void Share.share({
-									message: `Entre na minha mesa "${name}" no Arkhiveon: ${webOrigin}/join/${id}`,
-								})
-							}
-							style={styles.flex}
-							variant="soft"
-						/>
-					</View>
+					<>
+						<View style={styles.pair}>
+							<Button
+								icon="person-add-outline"
+								label="Convidar"
+								onPress={() => nav.navigate("InvitePerson")}
+								style={styles.flex}
+							/>
+							<Button
+								icon="share-outline"
+								label="Enviar link"
+								onPress={() =>
+									void Share.share({
+										message: `Entre na minha mesa "${name}" no Arkhiveon: ${webOrigin}/join/${id}`,
+									})
+								}
+								style={styles.flex}
+								variant="soft"
+							/>
+						</View>
+						<Text style={text.small}>
+							Convide pelo e-mail primeiro: o link só abre para quem já foi
+							convidado.
+						</Text>
+					</>
 				) : null}
 
 				<Section title="Na mesa">

@@ -227,16 +227,13 @@ export function useCampaignActions() {
 	};
 }
 
-/** Aceita o link inteiro (`…/join/{id}`) ou só o código. */
+const campaignId = "([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})";
+/** Aceita o código, o link (`…/join/{id}`) ou a mensagem inteira com o link dentro. */
 export function campaignIdFrom(text: string): string | null {
-	return (
-		text
-			.trim()
-			.match(
-				/^(?:https?:\/\/\S+\/join\/)?([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\/?$/i,
-			)?.[1]
-			?.toLowerCase() ?? null
-	);
+	const match =
+		text.match(new RegExp(`/join/${campaignId}(?![0-9a-f-])`, "i")) ??
+		text.trim().match(new RegExp(`^${campaignId}$`, "i"));
+	return match?.[1]?.toLowerCase() ?? null;
 }
 
 export function usePendingInvites(campaignId: string | undefined, on: boolean) {

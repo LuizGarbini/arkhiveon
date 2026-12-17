@@ -53,6 +53,11 @@ export function LibraryScreen() {
 	const files = query.data ?? [];
 	const columns = Math.max(2, Math.floor((width - gutter) / 150));
 
+	function manage({ id, title }: { id: string; title: string }) {
+		tap();
+		nav.navigate("LibraryFile", { id, title });
+	}
+
 	async function upload() {
 		try {
 			const picked = await getDocumentAsync({
@@ -128,47 +133,47 @@ export function LibraryScreen() {
 					onRefresh={() => void query.refetch()}
 					refreshing={query.isRefetching}
 					renderItem={({ item }) => (
-						<Touchable
-							accessibilityHint={
-								isStaff ? "Segure para renomear ou excluir" : undefined
-							}
-							accessibilityLabel={`Ler ${item.title}`}
-							onLongPress={
-								isStaff
-									? () => {
-											tap();
-											nav.navigate("LibraryFile", {
-												id: item.id,
-												title: item.title,
-											});
-										}
-									: undefined
-							}
-							onPress={() =>
-								nav.navigate("Reader", { fileId: item.id, title: item.title })
-							}
-							style={[
-								styles.book,
-								{ width: (width - gutter * 2 - 12 * (columns - 1)) / columns },
-							]}
+						<View
+							style={{
+								width: (width - gutter * 2 - 12 * (columns - 1)) / columns,
+							}}
 						>
-							{item.cover ? (
-								<Image
-									contentFit="cover"
-									contentPosition="top"
-									source={{ uri: item.cover }}
-									style={styles.cover}
-									transition={150}
-								/>
-							) : (
-								<View style={[styles.cover, styles.noCover]}>
-									<Ionicons name="book" size={34} color={color.primary} />
+							<Touchable
+								accessibilityLabel={`Ler ${item.title}`}
+								onLongPress={isStaff ? () => manage(item) : undefined}
+								onPress={() =>
+									nav.navigate("Reader", { fileId: item.id, title: item.title })
+								}
+								style={styles.book}
+							>
+								{item.cover ? (
+									<Image
+										contentFit="cover"
+										contentPosition="top"
+										source={{ uri: item.cover }}
+										style={styles.cover}
+										transition={150}
+									/>
+								) : (
+									<View style={[styles.cover, styles.noCover]}>
+										<Ionicons name="book" size={34} color={color.primary} />
+									</View>
+								)}
+								<Text numberOfLines={2} style={styles.bookTitle}>
+									{item.title}
+								</Text>
+							</Touchable>
+							{isStaff ? (
+								<View style={styles.manage}>
+									<IconButton
+										filled
+										icon="ellipsis-horizontal"
+										label={`Renomear ou excluir ${item.title}`}
+										onPress={() => manage(item)}
+									/>
 								</View>
-							)}
-							<Text numberOfLines={2} style={styles.bookTitle}>
-								{item.title}
-							</Text>
-						</Touchable>
+							) : null}
+						</View>
 					)}
 				/>
 			)}
@@ -358,6 +363,7 @@ const styles = StyleSheet.create({
 	actions: { flexDirection: "row", gap: 10 },
 	columns: { gap: 12 },
 	book: { gap: 8 },
+	manage: { position: "absolute", top: 6, right: 6 },
 	cover: {
 		width: "100%",
 		aspectRatio: 0.72,
