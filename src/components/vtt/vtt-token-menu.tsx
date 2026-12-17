@@ -12,6 +12,7 @@ import {
 	X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { CharacterPlayerSelect } from "@/components/character-player-select";
 import { useIsMobile } from "@/components/character-sheet/view/number-detail";
 import { AddBonusDieForm } from "@/components/character-sheet/view/table-resources-strip";
 import { ImageViewer } from "@/components/images/image-viewer";
@@ -70,6 +71,7 @@ import {
 	toggleCondition,
 	VTT_CONDITIONS,
 } from "@/lib/vtt/conditions";
+import { tokenHpDelta } from "@/lib/vtt/hp-change";
 import {
 	canControlVTTToken,
 	tokenImageForViewer,
@@ -238,6 +240,36 @@ export function VTTTokenMenu({
 		void onUpdateToken(token.id, { hpCurrent: next });
 	};
 
+	// Só para o banco que ainda não faz a conta por diferença.
+	const writeHp = async (patch: { current?: number; temp?: number }) => {
+		if (patch.temp !== undefined) await handleUpdateTempHp(patch.temp);
+		if (patch.current === undefined) return true;
+		return onUpdateToken(token.id, { hpCurrent: patch.current });
+	};
+	const handleHpDelta = async (
+		delta: number,
+		eventId = crypto.randomUUID(),
+	) => {
+		try {
+			return await tokenHpDelta(token, canManage).apply(
+				delta,
+				eventId,
+				writeHp,
+			);
+		} catch (error) {
+			if ((error as { code?: string }).code !== "42501")
+				showToast("error", {
+					title: "Não foi possível salvar os PV",
+					action: {
+						label: "Tentar de novo",
+						onClick: () =>
+							void handleHpDelta(delta, eventId).catch(() => undefined),
+					},
+				});
+			throw error;
+		}
+	};
+
 	const handleUpdateMax = async (nextMax: number) => {
 		if (character && hp.fromSheet) {
 			await useRPGStore.getState().updateCharacter(character.id, {
@@ -348,7 +380,7 @@ export function VTTTokenMenu({
 	// Clamp to keep inside screen boundaries. The bottom reserve keeps the
 	// zoom dock (bottom-3, 44px buttons) visible below the panel.
 	const BOTTOM_RESERVE = 76;
-	// Room for the whole panel (header, HP, conditions, size, elevation and the
+	// Room for the panel (header, HP, conditions, size, elevation and the
 	// pinned action row) so nothing sits behind the sticky footer on common
 	// phone and desktop heights; shorter screens scroll the body instead.
 	const PANEL_HEIGHT_BUDGET = 700;
@@ -364,6 +396,7 @@ export function VTTTokenMenu({
 	return (
 		<section
 			id={boardMenuId}
+			data-vtt-token-menu=""
 			tabIndex={boardMenuId ? -1 : undefined}
 			aria-label={`Ações de ${token.name}`}
 			style={
@@ -473,6 +506,7 @@ export function VTTTokenMenu({
 					<button
 						type="button"
 						aria-label="Fechar menu do token"
+						data-vtt-back=""
 						onClick={closeMenu}
 						className="size-9 [@media(pointer:coarse)]:size-11 flex items-center justify-center rounded-lg text-muted-foreground hover:bg-white/[0.06] hover:text-foreground transition-colors cursor-pointer"
 					>
@@ -533,31 +567,13 @@ export function VTTTokenMenu({
 				aria-busy={saving}
 				className="min-w-0 space-y-2.5 disabled:opacity-60"
 			>
-				{canChooseFigure && (
-					<div className="space-y-1.5">
-						<VTTTokenFigureSelect
-							figure={token.figure ?? null}
-							disabled={saving}
-							onChange={(figure) => {
-								void runMutation(async () => {
-									setFigureErrorFor(null);
-									try {
-										if ((await saveToken(token.id, { figure })) === false)
-											setFigureErrorFor(token.id);
-									} catch {
-										setFigureErrorFor(token.id);
-									}
-								});
-							}}
-						/>
-						{figureErrorFor === token.id && (
-							<p role="alert" className="text-xs text-destructive">
-								Não foi possível salvar a miniatura. Tente novamente.
-							</p>
-						)}
-					</div>
-				)}
 				<div className="space-y-2.5">
+					{isGM && campaignId && character && (
+						<CharacterPlayerSelect
+							characterId={character.id}
+							campaignId={campaignId}
+						/>
+					)}
 					{canManage && (
 						<p className="text-xs font-medium text-muted-foreground">
 							{token.hasIndependentSheet
@@ -568,10 +584,12 @@ export function VTTTokenMenu({
 						</p>
 					)}
 					<VttHpAdjust
+						key={token.id}
 						hpCurrent={hp.current}
 						hpMax={hp.max}
 						showMax={showMax}
 						tempHp={tokenTempHp}
+						onDelta={(delta) => handleHpDelta(delta)}
 						onChange={character || canEdit ? handleUpdateHp : undefined}
 						onChangeMax={canEdit ? handleUpdateMax : undefined}
 						onChangeHp={canEdit ? handleUpdateHpValues : undefined}
@@ -788,10 +806,53 @@ export function VTTTokenMenu({
 					</div>
 				</div>
 
+				{canChooseFigure && (
+					<div className="space-y-1.5 border-t border-white/[0.06] pt-2">
+						<VTTTokenFigureSelect
+							figure={token.figure ?? null}
+							disabled={saving}
+							onChange={(figure) => {
+								void runMutation(async () => {
+									setFigureErrorFor(null);
+									try {
+										if ((await saveToken(token.id, { figure })) === false)
+											setFigureErrorFor(token.id);
+									} catch {
+										setFigureErrorFor(token.id);
+									}
+								});
+							}}
+						/>
+						{figureErrorFor === token.id && (
+							<p role="alert" className="text-xs text-destructive">
+								Não foi possível salvar a miniatura. Tente novamente.
+							</p>
+						)}
+					</div>
+				)}
+				<Button
+					type="button"
+					variant="outline"
+					onClick={() => {
+						setRemoveError(null);
+						const target = tokenRemovalTarget(token);
+						setRemoval({
+							name: target.name,
+							kind: target.kind,
+							targets: [target],
+						});
+					}}
+					aria-label={`Remover ${token.name} da mesa`}
+					className="h-9 [@media(pointer:coarse)]:h-11 w-full gap-1.5 rounded-lg border-white/[0.07] bg-black/20 text-xs font-medium text-muted-foreground hover:border-destructive/35 hover:bg-destructive/12 hover:text-destructive"
+				>
+					<Trash2 className="size-3.5" />
+					Remover da mesa
+				</Button>
+
 				{/* Quick Actions (Rotate, Hide, Lock) — sticky footer so they stay reachable */}
 				<div className="sticky -bottom-3.5 z-10 -mx-3.5 -mb-3.5 flex flex-col gap-2 border-t border-white/[0.07] bg-card/98 backdrop-blur-xl px-3.5 pt-2.5 pb-3">
 					{!boardMenuId && (
-						<p className="text-center text-[11px] font-medium leading-4 text-muted-foreground select-none">
+						<p className="hidden text-center [@media(hover:hover)]:block text-[11px] font-medium leading-4 text-muted-foreground select-none">
 							Arraste a alça no token para girar. No teclado, Q e E.
 						</p>
 					)}
@@ -939,25 +1000,6 @@ export function VTTTokenMenu({
 							</TooltipContent>
 						</Tooltip>
 					</div>
-
-					<Button
-						type="button"
-						variant="outline"
-						onClick={() => {
-							setRemoveError(null);
-							const target = tokenRemovalTarget(token);
-							setRemoval({
-								name: target.name,
-								kind: target.kind,
-								targets: [target],
-							});
-						}}
-						aria-label={`Remover ${token.name} da mesa`}
-						className="h-9 [@media(pointer:coarse)]:h-11 w-full gap-1.5 rounded-lg border-white/[0.07] bg-black/20 text-xs font-medium text-muted-foreground hover:border-destructive/35 hover:bg-destructive/12 hover:text-destructive"
-					>
-						<Trash2 className="size-3.5" />
-						Remover da mesa
-					</Button>
 				</div>
 			</fieldset>
 			<VTTRemoveTokenDialog

@@ -56,6 +56,10 @@ describe("geometria da ficha flutuante", () => {
 		expect(b.x).toBeGreaterThan(a.x);
 		expect(b.y).toBeGreaterThan(a.y);
 	});
+	it("celular deitado: usa a altura toda e deixa o lado da vez livre", () => {
+		const r = defaultSheetRect(0, 667, 375);
+		expect(r).toEqual({ x: 8, y: 8, w: SHEET_MIN_W, h: 359 });
+	});
 	it("janela pequena: cabe dentro, respeitando o mínimo", () => {
 		const r = clampSheetRect({ x: 900, y: 900, w: 100, h: 5000 }, 800, 600);
 		expect(r.w).toBe(SHEET_MIN_W);

@@ -147,6 +147,7 @@ export function VTTAimPicker({
 					type="button"
 					variant="ghost"
 					aria-label="Voltar aos ataques"
+					data-vtt-back=""
 					onClick={onBack}
 				>
 					Voltar

@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/form-tabs";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import {
 	useMapUpload,
 	VTTMapDropzone,
@@ -18,7 +19,7 @@ import {
 import type { VTTScene } from "@/lib/vtt/types";
 
 type SceneEdit = Partial<
-	Pick<VTTScene, "name" | "mapImageUrl" | "width" | "height">
+	Pick<VTTScene, "name" | "arrivalText" | "mapImageUrl" | "width" | "height">
 >;
 
 interface VTTSceneEditDialogProps {
@@ -33,7 +34,9 @@ export function VTTSceneEditDialog({
 	onClose,
 }: VTTSceneEditDialogProps) {
 	const nameId = useId();
+	const phraseId = useId();
 	const [name, setName] = useState(scene.name);
+	const [phrase, setPhrase] = useState(scene.arrivalText ?? "");
 	const [replacement, setReplacement] = useState<VTTMapImage | null>(null);
 	const [saving, setSaving] = useState(false);
 	const [error, setError] = useState<string | null>(null);
@@ -47,7 +50,10 @@ export function VTTSceneEditDialog({
 			}
 		: null;
 	const trimmedName = name.trim();
-	const changed = trimmedName !== scene.name || replacement !== null;
+	const trimmedPhrase = phrase.trim();
+	const phraseChanged = trimmedPhrase !== (scene.arrivalText ?? "");
+	const changed =
+		trimmedName !== scene.name || phraseChanged || replacement !== null;
 
 	function close() {
 		if (saving) return;
@@ -60,6 +66,7 @@ export function VTTSceneEditDialog({
 		if (!trimmedName || !changed || saving || upload.isUploading) return;
 		const updates: SceneEdit = {};
 		if (trimmedName !== scene.name) updates.name = trimmedName;
+		if (phraseChanged) updates.arrivalText = trimmedPhrase || null;
 		if (replacement) {
 			updates.mapImageUrl = replacement.url;
 			updates.width = replacement.width;
@@ -96,8 +103,8 @@ export function VTTSceneEditDialog({
 						Editar cena
 					</DialogTitle>
 					<DialogDescription>
-						Altere o nome ou troque a imagem. Os tokens ficam nas mesmas
-						posições.
+						Altere o nome, a frase de chegada ou a imagem. Os tokens ficam nas
+						mesmas posições.
 					</DialogDescription>
 				</DialogHeader>
 				<form onSubmit={save} className="space-y-4">
@@ -110,6 +117,25 @@ export function VTTSceneEditDialog({
 								required
 								className="h-11 text-base"
 							/>
+						</Field>
+						<Field label="Frase de chegada (opcional)" htmlFor={phraseId}>
+							<Textarea
+								id={phraseId}
+								value={phrase}
+								onChange={(event) => setPhrase(event.target.value)}
+								maxLength={240}
+								rows={2}
+								placeholder="Ex.: Chove de lado. O farol está apagado."
+								aria-describedby={`${phraseId}-hint`}
+								className="text-base"
+							/>
+							<p
+								id={`${phraseId}-hint`}
+								className="mt-1 text-xs text-muted-foreground"
+							>
+								Todos leem junto com o nome quando a cena abre. Não escreva
+								segredos aqui.
+							</p>
 						</Field>
 						<Field label="Imagem do mapa">
 							<VTTMapDropzone

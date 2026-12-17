@@ -27,7 +27,7 @@ const mockUpload = vi.fn(
 const mockReadDimensions = vi.fn(async () => ({ width: 512, height: 512 }));
 
 vi.mock("@/lib/auth", () => ({
-	useAuth: () => ({ session: { user: { id: "gm-1" } } }),
+	useAuth: () => ({ session: { user: { id: "gm-1" } }, user: { id: "gm-1" } }),
 }));
 vi.mock("@/lib/image-storage", () => ({
 	imageStorage: {
@@ -41,6 +41,7 @@ vi.mock("@/lib/image-metadata", () => ({
 }));
 vi.mock("@/components/ui/toast", () => ({
 	useToast: () => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }),
+	showToast: vi.fn(),
 }));
 vi.mock("@tanstack/react-router", () => ({
 	Link: ({ children }: { children: ReactNode }) => <a href="/">{children}</a>,
@@ -219,6 +220,7 @@ describe("Biblioteca: busca sem resultado", () => {
 			onRemoveToken: vi.fn(async () => true),
 		};
 		const { rerender } = render(<VTTRosterDrawer {...props} />);
+		fireEvent.click(screen.getByRole("button", { name: "Na cena" }));
 		expect(screen.queryByText("Lyra")).toBeNull();
 		rerender(<VTTRosterDrawer {...props} canSeeToken={() => true} />);
 		expect(screen.getByText("Lyra")).toBeTruthy();
@@ -313,6 +315,7 @@ describe("Biblioteca: criar token com imagem (R2 + Biblioteca de imagens)", () =
 				url: "https://cdn.test/vtt-tokens/guardiao.webp",
 				width: 512,
 				height: 512,
+				isPrivate: true,
 			}),
 			expect.any(Object),
 		);
@@ -590,11 +593,12 @@ describe("Biblioteca: NPCs e fichas (Rise of Tiamat / busca Dar)", () => {
 						x: 75,
 						y: 75,
 						sizeCells: 1,
-					} as VTTToken,
+						controlledBy: ["outra-pessoa"],
+					} as unknown as VTTToken,
 				],
 			}),
 		);
-		fireEvent.click(screen.getByRole("button", { name: "Fichas" }));
+		// A peça de um colega entra e a lista de fichas continua aberta.
 		fireEvent.click(screen.getByRole("button", { name: "Colocar" }));
 		await waitFor(() =>
 			expect(spawn).toHaveBeenCalledExactlyOnceWith(
@@ -749,7 +753,10 @@ describe("Biblioteca: remover token da mesa", () => {
 	}
 
 	it("jogador não vê Remover; o mestre confirma e tira o token da cena", async () => {
-		renderDrawer([{ ...lyra, characterId: "char-1" }], false);
+		renderDrawer(
+			[{ ...lyra, characterId: "char-1", controlledBy: ["gm-1"] }],
+			false,
+		);
 		expect(
 			screen.queryByRole("button", { name: "Remover Lyra da mesa" }),
 		).toBeNull();
@@ -760,7 +767,7 @@ describe("Biblioteca: remover token da mesa", () => {
 		const { onRemoveToken } = renderDrawer([
 			{ ...lyra, characterId: "char-1" },
 		]);
-		expect(screen.getByText(/remova da mesa/)).toBeTruthy();
+		expect(screen.getByText(/Toque no nome para achar a peça/)).toBeTruthy();
 		fireEvent.click(
 			screen.getByRole("button", { name: "Remover Lyra da mesa" }),
 		);
@@ -855,5 +862,83 @@ describe("Biblioteca: remover token da mesa", () => {
 		await waitFor(() => expect(onRemoveToken).toHaveBeenCalledTimes(2));
 		expect(onRemoveToken).toHaveBeenNthCalledWith(1, "t1");
 		expect(onRemoveToken).toHaveBeenNthCalledWith(2, "t2");
+	});
+});
+
+describe("PV na lista da cena", () => {
+	const piece = (over: Partial<VTTToken>) =>
+		({
+			id: over.name,
+			sceneId: "scene-1",
+			layer: "token",
+			x: 0,
+			y: 0,
+			sizeCells: 1,
+			controlledBy: [],
+			conditions: [],
+			auras: [],
+			...over,
+		}) as VTTToken;
+	const sheet = (id: string, createdBy: string) => ({
+		...characterDefaults,
+		id,
+		createdAt: 0,
+		createdBy,
+		system: "dnd5e" as const,
+		characterName: id,
+		health: 15,
+		healthMax: 21,
+	});
+	const show = (myRole: "owner" | "viewer") => {
+		useRPGStore.setState({
+			activeCampaignId: "camp-1",
+			campaigns: [
+				{ id: "camp-1", name: "Mesa", ownerId: "mestra", myRole } as Campaign,
+			],
+			characters: [sheet("bento", "outro"), sheet("chefe", "mestra")],
+		});
+		useVTTStore.setState({
+			isGM: myRole === "owner",
+			showRosterDrawer: true,
+			tokens: [
+				piece({ name: "Traidor", hpCurrent: 5, hpMax: 20 }),
+				piece({
+					name: "Lobo",
+					hpCurrent: 9,
+					hpMax: 11,
+					controlledBy: ["gm-1"],
+				}),
+				piece({ name: "Baú" }),
+				piece({ name: "Bento", characterId: "bento" }),
+				piece({ name: "Chefe", characterId: "chefe" }),
+			],
+		});
+		render(
+			<VTTRosterDrawer
+				canSeeToken={() => true}
+				scene={scene}
+				onSpawnToken={vi.fn()}
+				onFocusPoint={vi.fn()}
+				onSetSceneMap={onSetSceneMap}
+				onRemoveToken={vi.fn()}
+			/>,
+		);
+		return (name: string) =>
+			screen.getByRole("button", { name: `Localizar ${name}` }).textContent;
+	};
+
+	it("jogador vê o estado do inimigo, e números só do que é do grupo", () => {
+		const line = show("viewer");
+		expect(line("Traidor")).toMatch(/Por um fio$/);
+		expect(line("Chefe")).toMatch(/Ferido$/);
+		expect(line("Baú")).not.toMatch(/PV|Ileso/);
+		expect(line("Lobo")).toMatch(/9 \/ 11 PV$/);
+		expect(line("Bento")).toMatch(/15 PV$/);
+	});
+
+	it("mestre continua vendo tudo", () => {
+		const line = show("owner");
+		expect(line("Traidor")).toMatch(/5 \/ 20 PV$/);
+		expect(line("Chefe")).toMatch(/15 \/ 21 PV$/);
 	});
 });

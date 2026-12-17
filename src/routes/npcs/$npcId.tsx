@@ -119,10 +119,10 @@ function NpcDetailPage() {
 				<Users className="h-16 w-16 text-muted-foreground/30" />
 				<div>
 					<h2 className="font-display text-lg font-bold text-foreground">
-						NPC ou monstro nao encontrado
+						NPC ou monstro não encontrado
 					</h2>
 					<p className="mt-1 text-[13px] text-muted-foreground">
-						Esse registro pode ter sido removido ou ainda nao sincronizou.
+						Esse registro pode ter sido removido ou ainda não sincronizou.
 					</p>
 				</div>
 				<Link to="/npcs">
@@ -306,16 +306,16 @@ function NpcDetailPage() {
 					>
 						<div className="grid gap-3 sm:grid-cols-2">
 							<InfoRow label="Tipo" value={kindLabel} />
-							<InfoRow label="Raca" value={npc.race || "Nao informada"} />
-							<InfoRow label="Papel" value={npc.role || "Nao informado"} />
+							<InfoRow label="Raça" value={npc.race || "Não informada"} />
+							<InfoRow label="Papel" value={npc.role || "Não informado"} />
 							<InfoRow
 								label="Tendencia"
-								value={npc.alignment || "Nao informada"}
+								value={npc.alignment || "Não informada"}
 							/>
 							<InfoRow label="Faccao" value={npc.faction || "Nenhuma"} />
 							<InfoRow
-								label="Localizacao"
-								value={npc.location || "Nao informada"}
+								label="Localização"
+								value={npc.location || "Não informada"}
 								Icon={MapPin}
 							/>
 						</div>
@@ -323,7 +323,7 @@ function NpcDetailPage() {
 
 					<SectionCard
 						eyebrow="Narrativa"
-						title="Descricao"
+						title="Descrição"
 						onEdit={
 							isEditing
 								? () => {
@@ -338,7 +338,7 @@ function NpcDetailPage() {
 
 					<SectionCard
 						eyebrow="Mesa"
-						title="Personalidade & Aparencia"
+						title="Personalidade & Aparência"
 						onEdit={
 							isEditing
 								? () => {
@@ -349,7 +349,7 @@ function NpcDetailPage() {
 						}
 					>
 						<div className="grid gap-3">
-							<TextBlock title="Aparencia" value={npc.appearance} />
+							<TextBlock title="Aparência" value={npc.appearance} />
 							<TextBlock title="Tiques / Maneirismos" value={npc.mannerisms} />
 							<TextBlock title="Motivacoes" value={npc.motivations} />
 							<TextBlock title="Relacionamentos" value={npc.relationships} />
@@ -406,10 +406,10 @@ function NpcDetailPage() {
 						</div>
 					</SectionCard>
 
-					<SectionCard eyebrow="Conexoes" title="Vinculos">
+					<SectionCard eyebrow="Conexões" title="Vínculos">
 						<EntityLinkChips
 							links={npc.entityLinks}
-							emptyText="Nenhuma conexao registrada."
+							emptyText="Nenhuma conexão registrada."
 						/>
 						{linkedCharacter && (
 							<Link

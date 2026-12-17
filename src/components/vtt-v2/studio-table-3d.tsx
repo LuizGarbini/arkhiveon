@@ -16,12 +16,16 @@ import {
 	mobileAttackViewport,
 } from "@/components/vtt/vtt-attack-viewport";
 import { VTTGraphicsMenu } from "@/components/vtt/vtt-graphics-menu";
+import { markerEdge, VTTMapMarker } from "@/components/vtt/vtt-map-marker";
 import { cn } from "@/lib/utils";
 import { type AreaImpact, areaWave } from "@/lib/vtt/area-impact";
 import { playCombatAudio } from "@/lib/vtt/combat-audio";
 import type { VTTLightSource } from "@/lib/vtt/light-zones";
 import { playOpeningAudio } from "@/lib/vtt/opening-audio";
 import type { ActivePing } from "@/lib/vtt/ping-queue";
+import { seedOf } from "@/lib/vtt/spell-fx/math";
+import type { FxPoint } from "@/lib/vtt/spell-fx/types";
+import { stage } from "@/lib/vtt/stage";
 import {
 	createStudioAdaptiveResolution,
 	type StudioGraphicsMode,
@@ -29,6 +33,7 @@ import {
 	studioGraphicsProfile,
 	useStudioGraphics,
 } from "@/lib/vtt/studio-graphics";
+import type { ActiveTokenOutcome } from "@/lib/vtt/token-outcomes";
 import type { LightLevel } from "@/lib/vtt/vision";
 import { doorIconCenter, isOpenable, type WallPoint } from "@/lib/vtt/walls";
 import { createStudioActionCamera } from "./studio-action-camera";
@@ -44,6 +49,7 @@ import {
 	type StudioAttackFeedback,
 } from "./studio-attack-aim";
 import { mountStudioAttackProjectile } from "./studio-attack-projectile";
+import { mountStudioBedrock } from "./studio-bedrock";
 import { mountStudioBoardWalls } from "./studio-board-walls";
 import { mountStudioBoats } from "./studio-boats";
 import { mountStudioBridges } from "./studio-bridges";
@@ -55,9 +61,11 @@ import {
 	studioTacticalOffset,
 } from "./studio-camera-angle";
 import {
+	overviewControls,
 	studioFloorBounds,
 	studioOverviewHeight,
 	studioOverviewPose,
+	studioPavedCells,
 } from "./studio-camera-overview";
 import { mountStudioMapBells } from "./studio-crypt-bell";
 import { mountCryptEnvironment } from "./studio-crypt-environment";
@@ -69,7 +77,13 @@ import type { StudioBoardCue } from "./studio-encounter-panel";
 import { mountStudioFog } from "./studio-fog";
 import type { StudioFog } from "./studio-fog-mask";
 import { mountStudioFurniture } from "./studio-furniture";
+import {
+	createStudioGroundField,
+	type StudioGroundField,
+	studioScenery,
+} from "./studio-ground-field";
 import { mountStudioHearths } from "./studio-hearths";
+import { mountStudioLandmarks } from "./studio-landmark-lights";
 import { mountStudioLavaGlow } from "./studio-lava-glow";
 import { createStudioLightMap } from "./studio-light-map";
 import {
@@ -80,14 +94,21 @@ import {
 	mountStudioMoveRange,
 	type StudioMoveRange,
 } from "./studio-move-range";
+import { mountStudioOpenEdge } from "./studio-open-edge";
 import { insideCamera, mountStudioPings } from "./studio-pings";
+import { mountStudioPool } from "./studio-pool";
 import {
 	createStudioRenderLoop,
 	type StudioCadence,
 } from "./studio-render-loop";
 import { mountStudioRoofs } from "./studio-roofs";
+import {
+	mountStudioRoomAtmosphere,
+	studioMood,
+} from "./studio-room-atmosphere";
 import { mountStudioRulers, type StudioRuler } from "./studio-rulers";
 import { mountStudioSceneLights } from "./studio-scene-lights";
+import { mountStudioSpellFx, type StudioSpellCast } from "./studio-spell-fx";
 import { mountStudioSurfaceEffects } from "./studio-surface-effects";
 import type { StudioTableScene } from "./studio-table-model";
 import {
@@ -97,9 +118,11 @@ import {
 import { mountTavernEnvironment } from "./studio-tavern-environment";
 import { mountStudioTokenAura } from "./studio-token-aura";
 import { tokenClearance } from "./studio-token-clearance";
+import { mountStudioFallenMarks } from "./studio-token-fallen";
 import { mountStudioTokenHit, STUDIO_TOKEN_HIT_MS } from "./studio-token-hit";
 import { studioMarqueeHits } from "./studio-token-marquee";
 import { mountStudioTokenMiniatures } from "./studio-token-miniature";
+import { mountStudioTokenSilhouettes } from "./studio-token-silhouette";
 import {
 	mountStudioTokenStatus,
 	studioElevationInWorld,
@@ -107,9 +130,13 @@ import {
 import { studioTokenTravel, travelFacing } from "./studio-token-travel";
 import { mountStudioTokenVitals } from "./studio-token-vitals";
 import { mountStudioTorchFire } from "./studio-torch-fire";
-import { mountStudioTurnLabel } from "./studio-turn-label";
+import {
+	mountStudioTurnLabel,
+	STUDIO_OVER_FOG_LAYER,
+} from "./studio-turn-label";
 import {
 	createStudioWallCutaway,
+	studioActorTargets,
 	studioCutawayTargets,
 	studioDuelTargets,
 } from "./studio-wall-cutaway";
@@ -119,6 +146,8 @@ import { mountStudioWindowLight } from "./studio-window-light";
 export type StudioCameraControls = {
 	zoomBy: (factor: number) => void;
 	reframe: () => void;
+	/** Traz o ponto para a área livre se ele estiver perto da borda. */
+	keepInView?: (point: WallPoint) => void;
 	center: (point: WallPoint) => void;
 	focus: (
 		point: WallPoint,
@@ -134,11 +163,15 @@ export type StudioCameraControls = {
 type BoardState = {
 	cameraScope?: string;
 	initialFocus?: WallPoint;
+	/** Quem chega vê só o próprio entorno: o resto do mapa está no escuro. */
+	arriveClose?: boolean;
 	immersive?: boolean;
 	scene: StudioTableScene;
 	selected: string | readonly string[];
 	cue: StudioBoardCue | null;
 	defeated?: readonly string[];
+	/** Quem já está declarado como inimigo no encontro visível desta pessoa. */
+	enemyIds?: ReadonlySet<string>;
 	onPoint?: (
 		point: WallPoint,
 		pointerType?: string,
@@ -162,9 +195,24 @@ type BoardState = {
 	attackAim?: StudioAttackAim;
 	attackFeedback?: StudioAttackFeedback | null;
 	showAttackResult?: boolean;
+	/** Salvaguardas e danos resolvidos, já filtrados por quem pode vê-los. */
+	outcomes?: readonly ActiveTokenOutcome[];
 	areaTargetIds?: ReadonlySet<string>;
 	areaImpact?: (AreaImpact & { startedAt: number }) | null;
-	focusTurn?: { key: string; tokenId: string };
+	/** Já filtrada por quem está à vista: não traz ids ocultos. */
+	spellCast?: StudioSpellCast | null;
+	/**
+	 * `frameIds` abre o encontro com todos os combatentes à vista. Nos turnos
+	 * seguintes, a câmera só anda se quem age estiver fora do quadro.
+	 */
+	focusTurn?: {
+		key: string;
+		tokenId: string;
+		frameIds?: readonly string[];
+		/** Muda quando o encontro começa ou alguém entra em vista, para enquadrar
+		 * o grupo outra vez. */
+		encounter?: string;
+	};
 	focusHistory?: { id: string; from: WallPoint; to: WallPoint };
 	className?: string;
 	cameraRef?: RefObject<StudioCameraControls | null>;
@@ -200,11 +248,55 @@ function sameFocus(a?: WallPoint, b?: WallPoint) {
 	return a?.x === b?.x && a?.y === b?.y;
 }
 
+const PHONE_WIDTH = 480;
+const ARRIVAL_CELLS = 16;
+const CLOSE_ARRIVAL_CELLS = 10;
+const WIDE_ARRIVAL_CELLS = 18;
+
 const failureMessage = {
 	graphics: "A vista 3D perdeu a conexão com o navegador.",
 	map: "A imagem do mapa não carregou.",
 	setup: "A vista 3D não pôde iniciar.",
 } as const;
+
+// Ruas e pátios a céu aberto leem a luz da cena como horário: dia claro,
+// entardecer e luar. Salas fechadas seguem com a própria penumbra.
+const skies = {
+	bright: {
+		above: "hsl(208, 62%, 90%)",
+		below: "hsl(34, 24%, 42%)",
+		fill: 0.95,
+		sun: "hsl(40, 88%, 86%)",
+		strength: 1.02,
+		from: [-7, 14, 7],
+	},
+	dim: {
+		above: "hsl(252, 40%, 76%)",
+		below: "hsl(20, 34%, 30%)",
+		fill: 0.46,
+		sun: "hsl(30, 76%, 71%)",
+		strength: 0.82,
+		from: [-13, 8, 5],
+	},
+	dark: {
+		above: "hsl(222, 58%, 72%)",
+		below: "hsl(228, 30%, 22%)",
+		fill: 0.24,
+		sun: "hsl(214, 70%, 78%)",
+		strength: 0.3,
+		from: [8, 14, -5],
+	},
+} satisfies Record<
+	LightLevel,
+	{
+		above: string;
+		below: string;
+		fill: number;
+		sun: string;
+		strength: number;
+		from: [number, number, number];
+	}
+>;
 type BoardFailure = keyof typeof failureMessage;
 
 function mountBoard(
@@ -219,9 +311,11 @@ function mountBoard(
 	onAttackViewAvailable: (available: boolean) => void,
 	initialFocus?: WallPoint,
 	cameraScope = table.image,
+	arriveClose = false,
 ) {
 	const renderer = new THREE.WebGLRenderer({
 		antialias: true,
+		stencil: true,
 		powerPreference: "low-power",
 	});
 	const touch = matchMedia("(pointer: coarse)").matches;
@@ -261,6 +355,7 @@ function mountBoard(
 		0.1,
 		100,
 	);
+	camera.layers.enable(STUDIO_OVER_FOG_LAYER);
 	const controls = createStudioOrbit(camera, renderer.domElement);
 	const defaultOffset = new THREE.Vector3(3.5, table.theme ? 15 : 24, 17);
 	const savedPose =
@@ -313,6 +408,7 @@ function mountBoard(
 		project,
 		table.cell * scale,
 	);
+	const fallenMarks = mountStudioFallenMarks(host);
 	const vitals = mountStudioTokenVitals(host, () => renderLoop.invalidate());
 	const areaImpacts = mountStudioTokenAura();
 	const areaBurst = mountStudioAreaImpact(
@@ -321,6 +417,10 @@ function mountBoard(
 		table,
 		table.cell * scale,
 	);
+	const spellFx = mountStudioSpellFx(scene, table.cell * scale, {
+		width,
+		depth,
+	});
 	const attackImpacts = mountStudioTokenHit();
 	const statuses = mountStudioTokenStatus();
 	const aimMarkers = mountStudioAimMarkers(scene, table.cell * scale);
@@ -371,8 +471,15 @@ function mountBoard(
 	}
 	const carvedMasonry = table.cryptFloor?.cells.some(({ wood }) => !wood);
 	const lightMap =
-		!table.theme && table.cryptFloor?.cells.length
-			? createStudioLightMap(table, project, table.cell)
+		!table.theme &&
+		(table.cryptFloor?.cells.length ||
+			(supportsFloorRelief && table.walls.length))
+			? createStudioLightMap(
+					table,
+					project,
+					table.cell,
+					table.cryptFloor && !carvedMasonry ? 1 : 1.75,
+				)
 			: undefined;
 	const wallStyle = carvedMasonry
 		? "crypt"
@@ -414,6 +521,9 @@ function mountBoard(
 	key.shadow.normalBias = 0.02;
 	renderer.shadowMap.needsUpdate = true;
 	scene.add(key);
+	const openSky = Boolean(
+		table.furniture?.some(({ kind }) => kind === "slate-roof"),
+	);
 	const baseFill = hemisphere.intensity;
 	const baseKey = key.intensity;
 	const fire = mountStudioTorchFire();
@@ -494,9 +604,12 @@ function mountBoard(
 		scale,
 		table.cell * scale,
 	);
-	const water = mountStudioWater(scene, table, project);
+	const water =
+		table.rockWalls && table.water?.length
+			? mountStudioPool(scene, table, project)
+			: mountStudioWater(scene, table, project);
 	const boats = mountStudioBoats(scene, table, project, scale);
-	const lavaGlow = mountStudioLavaGlow(scene, table, project);
+	const lavaGlow = mountStudioLavaGlow(scene, table, project, lightMap);
 	const surfaceEffects = mountStudioSurfaceEffects(
 		scene,
 		table,
@@ -514,8 +627,81 @@ function mountBoard(
 				lightMap,
 			)
 		: null;
+	const scenery = studioScenery(scene);
+	let groundField: StudioGroundField | undefined;
+	let overviewOutline: THREE.Vector3[] | undefined;
+	let bedrock: ReturnType<typeof mountStudioBedrock>;
+	let landmarks: ReturnType<typeof mountStudioLandmarks> | undefined;
+	let roomAir: ReturnType<typeof mountStudioRoomAtmosphere> | undefined;
+	let openEdge: ReturnType<typeof mountStudioOpenEdge> | undefined;
+	// O recinto sai das paredes, então vale para a demonstração e para qualquer
+	// planta gerada. `paved` lista as casas com piso, corredores incluídos.
+	function encloseRooms(paved?: readonly { col: number; row: number }[]) {
+		groundField = createStudioGroundField(
+			table.walls,
+			table,
+			project,
+			table.cell,
+			paved,
+			table.rockWalls,
+		);
+		if (!groundField) return;
+		groundField.bindScenery(scenery);
+		// Enquadre as salas, não a margem vazia do mapa.
+		const { min, max } = groundField.enclosure;
+		bounds.min.set(min.x - 0.3, 0, min.z - 0.3);
+		bounds.max.set(max.x + 0.3, bounds.max.y, max.z + 0.3);
+		// Quintal, poço e carroça de uma planta editada também entram no quadro.
+		const objects = (table.furniture ?? []).map(({ point }) => project(point));
+		for (const { x, z } of objects) {
+			bounds.min.set(Math.min(bounds.min.x, x), 0, Math.min(bounds.min.z, z));
+			bounds.max.set(
+				Math.max(bounds.max.x, x),
+				bounds.max.y,
+				Math.max(bounds.max.z, z),
+			);
+		}
+		bedrock = mountStudioBedrock(
+			scene,
+			groundField,
+			table.rockWalls
+				? "cavern"
+				: table.theme === "tavern" || wallStyle === "timber"
+					? "earth"
+					: "rock",
+			// As plantas geradas usam a penumbra da cena, mais escura que a da demonstração.
+			table.theme ? 1 : 2.4,
+			table.rockWalls ? 1.12 : 0,
+		);
+		if (!environment) bedrock?.follow(genericWalls.cutawayWalls);
+		if (table.theme) return;
+		overviewOutline = [...groundField.outline(1.9), ...objects];
+		landmarks = mountStudioLandmarks(
+			scene,
+			table,
+			groundField,
+			project,
+			carvedMasonry,
+		);
+		roomAir = mountStudioRoomAtmosphere(
+			scene,
+			table,
+			groundField,
+			project,
+			studioMood(table, carvedMasonry),
+		);
+	}
+	// Nas demais plantas o piso só é conhecido quando a imagem chega.
+	if (table.theme || table.cryptFloor?.cells.length)
+		encloseRooms(carvedMasonry ? table.cryptFloor?.cells : undefined);
 	lightMap?.bindScene(scene);
 	const miniatures = mountStudioTokenMiniatures(host, lightMap);
+	const silhouettes = mountStudioTokenSilhouettes(miniatures.accent, camera);
+	const hinged = new Set<THREE.Object3D>([
+		...boardWalls.doors.values(),
+		...[...genericWalls.windows.values()].flat(),
+	]);
+	silhouettes.occluders.scan(scene, hinged);
 	const appearance = new Map<string, ReturnType<typeof miniatures.create>>();
 	const tokens = new Map<string, THREE.Group>();
 	const portraits = new Map<string, { url: string; sprite: THREE.Sprite }>();
@@ -586,6 +772,9 @@ function mountBoard(
 		position.y += group.scale.y * 0.9;
 		return position;
 	});
+	function syncRoomAir(flat = tactical) {
+		roomAir?.setVisible(!reducedMotion && !flat);
+	}
 	function paintDiscoveryMarkers() {
 		for (const discovery of current?.discoveries ?? []) {
 			const marker = discoveryButtons.get(discovery.id);
@@ -596,8 +785,14 @@ function mountBoard(
 			const visible = insideCamera(point);
 			marker.style.visibility = visible ? "visible" : "hidden";
 			if (!visible) continue;
-			marker.style.left = `${(point.x + 1) * 50}%`;
-			marker.style.top = `${(1 - point.y) * 50}%`;
+			// O rótulo inteiro fica dentro do mapa, mesmo com o objeto na borda.
+			const left = `${(point.x + 1) * 50}%`;
+			const top = `${(1 - point.y) * 50}%`;
+			const halfWidth = marker.offsetWidth / 2 + 8;
+			const fromLeft = marker.offsetWidth / 2 + markerEdge();
+			const halfHeight = marker.offsetHeight / 2 + 8;
+			marker.style.left = `clamp(${fromLeft}px, ${left}, calc(100% - ${halfWidth}px))`;
+			marker.style.top = `clamp(${halfHeight}px, ${top}, calc(100% - ${halfHeight}px))`;
 		}
 	}
 	const turnFogSample = new THREE.Vector3(Number.NaN, 0, Number.NaN);
@@ -689,7 +884,8 @@ function mountBoard(
 		if (!miniature || !current) return;
 		const token = current.scene.tokens.find(({ id }) => id === targetId);
 		if (token) updateTokenVitals(token, miniature.group, false);
-		if (!current.defeated?.includes(targetId)) return;
+		if (!token?.fallen && !current.defeated?.includes(targetId)) return;
+		fallenMarks.set(targetId, miniature.group, token?.fallen);
 		miniatures.setProne(
 			miniature,
 			true,
@@ -994,6 +1190,7 @@ function mountBoard(
 				current.attackFeedback?.targetId,
 				actorId ? tokens.get(actorId) : undefined,
 				duel ? tokens.get(duel.targetId) : undefined,
+				current.turnTokenId,
 			);
 			turnLabel?.paint(
 				(camera.top - camera.bottom) /
@@ -1025,19 +1222,31 @@ function mountBoard(
 					),
 				);
 		if (inspectedRegion && !lowWalls) targets.push(inspectedRegion);
-		const shot = actionCamera.feedback;
-		const source = shot && tokens.get(shot.attackerId);
-		const destination = shot && tokens.get(shot.targetId);
+		// Quem age, quem será atingido e o trajeto entre os dois ficam à vista
+		// da mira até o fim do impacto, mesmo sem a câmera de ação.
+		const inView = (id?: string | null) => {
+			const actor = id ? tokens.get(id) : undefined;
+			return actor?.visible && !turnPointCovered(actor.position)
+				? actor
+				: undefined;
+		};
+		const shot = current?.attackFeedback ?? current?.attackAim;
+		const source = inView(shot?.attackerId);
+		const destination = inView(shot?.targetId);
 		const duel =
-			shot && source && destination && canShowAttack(shot, source, destination)
+			source && destination
 				? studioDuelTargets(source, destination, towardCamera)
 				: undefined;
+		const acting = inView(current?.turnTokenId);
+		if (acting && !lowWalls)
+			targets.push(...studioActorTargets(acting, towardCamera));
 		cutaway.aim(towardCamera, targets, lowWalls, duel);
 		roofs?.aim(
 			current?.showRoofs !== false && !lowWalls,
 			targets,
 			towardCamera,
 		);
+		silhouettes.aim(towardCamera, turnPointCovered);
 	}
 	function invalidateCutaway() {
 		cutawayNeedsAim = true;
@@ -1077,6 +1286,7 @@ function mountBoard(
 		const portrait = portraits.get(id);
 		if (!portrait) return;
 		const { sprite } = portrait;
+		silhouettes.setPortrait(id);
 		sprite.removeFromParent();
 		sprite.material.map?.dispose();
 		sprite.material.dispose();
@@ -1153,6 +1363,7 @@ function mountBoard(
 					miniature.body.visible = false;
 					renderer.shadowMap.needsUpdate = true;
 				}
+				silhouettes.setPortrait(id, sprite);
 				renderLoop.invalidate();
 			}
 			source.dispose();
@@ -1279,6 +1490,8 @@ function mountBoard(
 			renderer.shadowMap.needsUpdate = true;
 			if (progress === 1) discoveryMotion = null;
 		}
+		// Com movimento reduzido o efeito aparece parado, por isso roda nos dois casos.
+		spellFx.tick(time, reducedMotion);
 		if (!reducedMotion) {
 			const wallTime = Date.now() / 1000;
 			environment?.update(time / 1000, wallTime);
@@ -1289,6 +1502,8 @@ function mountBoard(
 			boats?.tick(time / 1000);
 			surfaceEffects?.tick(time / 1000);
 			lavaGlow?.tick(time / 1000);
+			roomAir?.tick(time / 1000, renderer.getPixelRatio());
+			openEdge?.tick(time / 1000);
 			studioAreas.tick(time);
 			sceneLights.tick(time / 1000);
 			hearths?.tick(time / 1000);
@@ -1319,6 +1534,7 @@ function mountBoard(
 	}
 
 	function cadence(): StudioCadence {
+		if (spellFx.animating) return "interactive";
 		if (reducedMotion) return "idle";
 		if (
 			actionCamera.moving ||
@@ -1344,6 +1560,7 @@ function mountBoard(
 			boats?.animating ||
 			surfaceEffects?.animating ||
 			lavaGlow?.animating ||
+			roomAir?.animating ||
 			hearths?.animating ||
 			bells?.animating ||
 			studioAreas.animating ||
@@ -1395,12 +1612,14 @@ function mountBoard(
 		if (!visible) {
 			adaptiveResolution.pause();
 			finishAttack();
+			spellFx.stop();
 		}
 		renderLoop.setVisible(visible);
 	}
 	function syncMotionPreference(event: MediaQueryListEvent) {
 		reducedMotion = event.matches;
 		atmosphere?.setReducedMotion(reducedMotion);
+		syncRoomAir();
 		hearths?.setReducedMotion(reducedMotion);
 		if (reducedMotion) {
 			cameraPan.cancel();
@@ -1456,8 +1675,27 @@ function mountBoard(
 						bounds.max.z = z(
 							table.top + footprint.bottom * (table.bottom - table.top),
 						);
-						if (overview || arrival) fitScene();
 					}
+					const paved =
+						!groundField && table.walls.length
+							? studioPavedCells(texture.image, table)
+							: undefined;
+					if (paved && openSky)
+						openEdge = mountStudioOpenEdge(
+							scene,
+							table,
+							paved,
+							{ width, depth },
+							background,
+						);
+					if (paved) {
+						encloseRooms(paved);
+						silhouettes.occluders.scan(scene, hinged);
+						syncRoomAir();
+						landmarks?.updateWalls(current?.scene.walls ?? table.walls);
+						renderer.shadowMap.needsUpdate = true;
+					}
+					if ((footprint || paved) && (overview || arrival)) fitScene();
 					renderLoop.invalidate();
 				},
 				undefined,
@@ -1490,6 +1728,7 @@ function mountBoard(
 		const tokensChanged = state.scene.tokens !== previous?.scene.tokens;
 		const tokenAppearanceChanged =
 			state.immersive !== previous?.immersive ||
+			state.enemyIds !== previous?.enemyIds ||
 			state.defeated !== previous?.defeated ||
 			state.selected !== previous?.selected ||
 			state.turnTokenId !== previous?.turnTokenId ||
@@ -1549,6 +1788,7 @@ function mountBoard(
 		}
 		if (fogChanged) {
 			turnFogSample.x = Number.NaN;
+			silhouettes.forgetFog();
 			if (state.fog) {
 				fog ??= mountStudioFog(
 					renderer,
@@ -1558,6 +1798,7 @@ function mountBoard(
 					width,
 					depth,
 					background,
+					table.cell,
 				);
 				if (!fog) {
 					stopBoard("setup");
@@ -1575,11 +1816,15 @@ function mountBoard(
 			}
 			windowLight?.setFogMask(fog?.maskTexture ?? null);
 			areaBurst.setFogMask(fog?.maskTexture ?? null);
+			spellFx.setFogMask(fog?.maskTexture ?? null);
 			projectile.setFogMask(fog?.maskTexture ?? null);
 		}
 		const nextTactical = state.cameraMode === "tactical";
 		const tacticalChanged = nextTactical !== tactical;
-		if (tacticalChanged) atmosphere?.setTactical(nextTactical);
+		if (tacticalChanged) {
+			atmosphere?.setTactical(nextTactical);
+			syncRoomAir(nextTactical);
+		}
 		if (
 			!previous ||
 			tacticalChanged ||
@@ -1632,6 +1877,7 @@ function mountBoard(
 			if (environment && "updateWalls" in environment)
 				environment.updateWalls(state.scene.walls);
 			hearths?.updateWalls(state.scene.walls);
+			landmarks?.updateWalls(state.scene.walls);
 			windowLight?.updateWalls(state.scene.walls);
 		}
 		if (state.ambientLight !== current?.ambientLight) {
@@ -1650,8 +1896,21 @@ function mountBoard(
 				);
 				key.color.set(night ? "hsl(221, 55%, 82%)" : "hsl(34, 78%, 83%)");
 			}
-			hemisphere.intensity = baseFill * glow * (night ? 0.78 : 1);
-			key.intensity = baseKey * glow * (night ? 0.82 : 1);
+			// Na cripta o preenchimento é baixo e neutro: a tocha desenha a sala.
+			const gloom = night && carvedMasonry ? 0.66 : 1;
+			if (night && carvedMasonry) hemisphere.color.set("hsl(222, 22%, 82%)");
+			hemisphere.intensity = baseFill * glow * (night ? 0.78 : 1) * gloom;
+			key.intensity = baseKey * glow * (night ? 0.82 : 1) * gloom;
+			if (openSky) {
+				const sky = skies[state.ambientLight ?? "bright"];
+				hemisphere.color.set(sky.above);
+				hemisphere.groundColor.set(sky.below);
+				hemisphere.intensity = baseFill * sky.fill;
+				key.color.set(sky.sun);
+				key.intensity = baseKey * sky.strength;
+				key.position.set(...sky.from);
+				shadowChanged = true;
+			}
 		}
 		if (state.moveRange !== current?.moveRange)
 			moveRange.update(state.moveRange ?? null);
@@ -1720,11 +1979,13 @@ function mountBoard(
 				group.removeFromParent();
 				removePortrait(id);
 				vitals.remove(id);
+				fallenMarks.remove(id);
 				areaImpacts.stop(id);
 				attackImpacts.stop(id);
 				statuses.remove(id);
 				tokens.delete(id);
 				const miniature = appearance.get(id);
+				silhouettes.remove(id);
 				if (miniature) miniatures.remove(miniature);
 				appearance.delete(id);
 				motion.delete(id);
@@ -1742,6 +2003,7 @@ function mountBoard(
 					shadowChanged = true;
 					const miniature = miniatures.create(token.id, token.figure);
 					appearance.set(token.id, miniature);
+					silhouettes.add(token.id, miniature);
 					group = miniature.group;
 					tokens.set(token.id, group);
 					group.position.copy(destination);
@@ -1797,6 +2059,7 @@ function mountBoard(
 					}
 				}
 				const defeated = state.defeated?.includes(token.id) ?? false;
+				const fallen = defeated || Boolean(token.fallen);
 				const size =
 					(token.sizeCells === undefined
 						? environment
@@ -1817,7 +2080,7 @@ function mountBoard(
 					shadowChanged =
 						miniatures.setProne(
 							miniature,
-							(defeated && pendingDamage?.targetId !== token.id) ||
+							(fallen && pendingDamage?.targetId !== token.id) ||
 								token.conditions?.includes("caido") === true,
 							portraits.get(token.id)?.sprite,
 							animationTime,
@@ -1839,16 +2102,31 @@ function mountBoard(
 						(typeof state.selected === "string"
 							? token.id === state.selected
 							: state.selected.includes(token.id));
+					const enemy = state.enemyIds?.has(token.id) ?? false;
+					miniatures.setEnemy(miniature, enemy);
+					vitals.setEnemy(token.id, enemy);
 					miniature.turn.visible = !defeated && token.id === state.turnTokenId;
 					miniature.target.visible =
 						!defeated && token.id === state.attackAim?.targetId;
 					miniature.area.visible =
 						!defeated && (state.areaTargetIds?.has(token.id) ?? false);
+					silhouettes.update(
+						token.id,
+						miniature.selected.visible
+							? "selected"
+							: miniature.turn.visible
+								? "turn"
+								: enemy || miniature.target.visible
+									? "enemy"
+									: "neutral",
+					);
 				}
 				statuses.updateConditions(token.id, group, token.conditions);
 				if (destination.y > 0) statuses.ensureElevationGuide(token.id, group);
-				if (pendingDamage?.targetId !== token.id)
+				if (pendingDamage?.targetId !== token.id) {
 					updateTokenVitals(token, group);
+					fallenMarks.set(token.id, group, token.fallen);
+				}
 			}
 		}
 		if (tokensChanged || tokenAppearanceChanged) {
@@ -1862,6 +2140,40 @@ function mountBoard(
 			(state.aimMarkers && (tokensChanged || tokenAppearanceChanged))
 		)
 			aimMarkers.update(state.aimMarkers, tokens, state.attackAim?.targetId);
+		const cast = state.spellCast;
+		if (cast?.id !== previous?.spellCast?.id) {
+			if (!cast) spellFx.stop();
+			else if (visible) {
+				// Os alvos já vêm filtrados. Peça fora da cena montada também não entra.
+				const spot = (id: string): FxPoint | null => {
+					const group = tokens.get(id);
+					if (!group?.visible) return null;
+					const cell = table.cell * scale;
+					return [
+						group.position.x / cell,
+						group.position.y / cell + 0.75,
+						group.position.z / cell,
+					];
+				};
+				const origin = spot(cast.casterTokenId);
+				const targets = cast.targetTokenIds
+					.map(spot)
+					.filter((point) => point !== null);
+				if (origin && (targets.length || !cast.targetTokenIds.length))
+					spellFx.play({
+						id: cast.id,
+						fx: cast.fx,
+						startedAt: cast.startedAt,
+						scene: {
+							origin,
+							targets,
+							seed: seedOf(cast.id),
+							projectiles: cast.projectiles,
+							tone: cast.tone,
+						},
+					});
+			}
+		}
 		const impact = state.areaImpact;
 		if (
 			!reducedMotion &&
@@ -1989,7 +2301,16 @@ function mountBoard(
 			);
 			if (nextToken && !openingCovered(nextToken.point)) {
 				pendingTurnFocus = false;
-				if (cameraAvailable && !actionFramed) focusPoint(nextToken.point);
+				if (cameraAvailable && !actionFramed) {
+					const { frameIds, tokenId } = nextFocus;
+					if (
+						frameIds &&
+						(!previousFocus || previousFocus.encounter !== nextFocus.encounter)
+					)
+						frameCombatants(frameIds, state.scene.tokens);
+					else if (!frameIds || !comfortablyInView(tokenId))
+						focusPoint(nextToken.point);
+				}
 			}
 		}
 
@@ -2031,6 +2352,15 @@ function mountBoard(
 				insideCamera(attackLabelPoint.copy(target.position).project(camera))
 			)
 				playCombatAudio(feedback.outcome);
+		}
+
+		if (previous && visible && state.outcomes !== previous.outcomes) {
+			for (const outcome of state.outcomes ?? []) {
+				const group = tokens.get(outcome.tokenId);
+				if (group && !previous.outcomes?.includes(outcome))
+					vitals.showOutcome(outcome.tokenId, group, outcome);
+			}
+			renderLoop.invalidate();
 		}
 
 		const cue = state.cue;
@@ -2088,6 +2418,9 @@ function mountBoard(
 			aimChanged ||
 			fogChanged ||
 			tacticalChanged ||
+			state.turnTokenId !== previous?.turnTokenId ||
+			state.attackAim?.attackerId !== previous?.attackAim?.attackerId ||
+			state.attackFeedback !== previous?.attackFeedback ||
 			state.lowWalls !== previous?.lowWalls ||
 			state.showRoofs !== previous?.showRoofs
 		)
@@ -2097,14 +2430,13 @@ function mountBoard(
 			shadowChanged ||
 			tokenAppearanceChanged ||
 			state.aimMarkers !== previous?.aimMarkers ||
-			state.attackAim?.attackerId !== previous?.attackAim?.attackerId ||
 			state.attackAim?.obstructed !== previous?.attackAim?.obstructed ||
 			state.attackAim?.previewFrom !== previous?.attackAim?.previewFrom ||
-			state.attackFeedback !== previous?.attackFeedback ||
 			discoveryPoseChanged ||
 			chestStateChanged ||
 			state.cue !== oldCue ||
 			state.areaImpact !== previous?.areaImpact ||
+			state.spellCast !== previous?.spellCast ||
 			state.ambientLight !== previous?.ambientLight ||
 			state.rulers !== previous?.rulers ||
 			state.pings !== previous?.pings ||
@@ -2379,6 +2711,24 @@ function mountBoard(
 			);
 			return;
 		}
+		if (!hit && current.onToken) {
+			const rect = renderer.domElement.getBoundingClientRect();
+			const concealed = silhouettes.pick(
+				{ x: event.clientX - rect.left, y: event.clientY - rect.top },
+				event.pointerType === "touch",
+				// Quem já está escolhido não rouba o toque que o move para o lado.
+				(id) =>
+					!current?.defeated?.includes(id) &&
+					!appearance.get(id)?.selected.visible,
+			);
+			if (concealed) {
+				current.onToken(
+					concealed,
+					event.shiftKey || event.ctrlKey || event.metaKey,
+				);
+				return;
+			}
+		}
 		if (marqueeTap) return;
 		const point = visibleWindow()?.point ?? projectedPoint();
 		if (point)
@@ -2404,13 +2754,34 @@ function mountBoard(
 		const offset = tactical
 			? studioTacticalOffset(orbitOffset.length())
 			: orbitOffset;
-		const { target, halfHeight } = studioOverviewPose(
+		const insets = campaignOverviewInsets(host);
+		const overviewPose = studioOverviewPose(
 			bounds,
 			offset,
 			arrival,
 			{ width: host.clientWidth, height: host.clientHeight },
-			campaignOverviewInsets(host),
+			insets,
+			overviewOutline,
+			overviewControls(host),
 		);
+		// No celular, o mapa inteiro deixaria quem chega do tamanho de um ponto.
+		const phone = host.clientWidth < PHONE_WIDTH;
+		const near =
+			((arriveClose
+				? phone
+					? CLOSE_ARRIVAL_CELLS
+					: WIDE_ARRIVAL_CELLS
+				: ARRIVAL_CELLS) *
+				table.cell *
+				scale *
+				host.clientHeight) /
+			(2 * host.clientWidth);
+		const { target, halfHeight } =
+			arrival &&
+			(arriveClose || (phone && !insets)) &&
+			near < overviewPose.halfHeight
+				? { target: arrival, halfHeight: near }
+				: overviewPose;
 		controls.target.copy(target);
 		camera.position.copy(controls.target).add(offset);
 		camera.zoom = frustumHeight / halfHeight;
@@ -2453,6 +2824,7 @@ function mountBoard(
 			) * adaptiveResolution.scale;
 		renderer.setDrawingBufferSize(clientWidth, clientHeight, ratio);
 		surfaceEffects?.setPixelRatio(ratio);
+		silhouettes.resize(clientWidth, clientHeight);
 		fog?.resize();
 	}
 
@@ -2604,6 +2976,46 @@ function mountBoard(
 		return focusFrame(frame, maxZoom, minimumZoom, auto ?? "manual");
 	}
 
+	function comfortablyInView(id: string) {
+		// Em plena viagem, o quadro de agora não diz onde a câmera vai parar.
+		if (cameraPan.active) return false;
+		const actor = tokens.get(id);
+		if (!actor?.visible) return false;
+		camera.updateMatrixWorld();
+		attackLabelPoint.copy(actor.position).project(camera);
+		return (
+			Math.abs(attackLabelPoint.x) < 0.8 &&
+			attackLabelPoint.y > -0.72 &&
+			attackLabelPoint.y < 0.6
+		);
+	}
+
+	function frameCombatants(
+		ids: readonly string[],
+		placed: readonly { id: string; point: WallPoint }[],
+	) {
+		const frame = new THREE.Box3();
+		for (const { id, point } of placed) {
+			if (!ids.includes(id)) continue;
+			const actor = tokens.get(id);
+			// A miniatura pode ainda estar a caminho: vale a casa de destino.
+			const place = project(point);
+			// Uma peça sob a névoa não entra no quadro, para não se denunciar.
+			if (!actor?.visible || turnPointCovered(place)) continue;
+			frame.expandByPoint(place);
+			frame.expandByPoint(
+				attackLabelPoint.copy(place).setY(place.y + actor.scale.y * 1.6),
+			);
+		}
+		if (frame.isEmpty()) return;
+		const margin = table.cell * scale;
+		frame.min.x -= margin;
+		frame.min.z -= margin;
+		frame.max.x += margin;
+		frame.max.z += margin;
+		focusFrame(frame, 3.1);
+	}
+
 	const cameraControls: StudioCameraControls = {
 		zoomBy(factor) {
 			takeCamera();
@@ -2628,6 +3040,12 @@ function mountBoard(
 			return insideCamera(project(point).project(camera));
 		},
 		focus: focusPoint,
+		keepInView(point) {
+			camera.updateMatrixWorld();
+			const { x, y } = project(point).project(camera);
+			// O cabeçalho e a faixa tomam mais altura do que as laterais.
+			if (Math.abs(x) > 0.6 || Math.abs(y) > 0.4) focusPoint(point);
+		},
 		focusRegion(from, to) {
 			const start = project(from);
 			const end = project(to);
@@ -2720,6 +3138,7 @@ function mountBoard(
 			);
 			stopMarquee();
 			environment?.dispose();
+			landmarks?.dispose();
 			cryptFloor?.dispose();
 			genericWalls.dispose();
 			furniture?.dispose();
@@ -2730,6 +3149,8 @@ function mountBoard(
 			surfaceEffects?.dispose();
 			lavaGlow?.dispose();
 			atmosphere?.dispose();
+			roomAir?.dispose();
+			openEdge?.dispose();
 			tacticalGrid.dispose();
 			studioAreas.dispose();
 			pings.dispose();
@@ -2739,11 +3160,15 @@ function mountBoard(
 			water?.dispose();
 			hearths?.dispose();
 			lightMap?.dispose();
+			groundField?.dispose();
+			bedrock?.dispose();
 			bells?.dispose();
 			fire.dispose();
 			vitals.dispose();
+			fallenMarks.dispose();
 			areaImpacts.dispose();
 			areaBurst.dispose();
+			spellFx.dispose();
 			attackImpacts.dispose();
 			projectile.dispose();
 			statuses.dispose();
@@ -2754,6 +3179,7 @@ function mountBoard(
 			attackAim.dispose();
 			fog?.dispose();
 			for (const id of portraits.keys()) removePortrait(id);
+			silhouettes.dispose();
 			miniatures.dispose();
 			[
 				mapGeometry,
@@ -2869,6 +3295,7 @@ export default function StudioTable3D(state: BoardState) {
 				},
 				latestState.current.initialFocus,
 				cameraScope,
+				latestState.current.arriveClose,
 			);
 		} catch {
 			reportFailure("setup");
@@ -2946,6 +3373,7 @@ export default function StudioTable3D(state: BoardState) {
 						size="touch"
 						variant={showRoofs ? "secondary" : "outline"}
 						aria-pressed={showRoofs}
+						{...(!state.showCameraControls && stage("corner"))}
 						className={cn(
 							"absolute right-2 z-20 bg-background/90 backdrop-blur-md",
 							state.showCameraControls ? "top-2" : "bottom-3",
@@ -2958,6 +3386,7 @@ export default function StudioTable3D(state: BoardState) {
 			{state.showCameraControls && (
 				<fieldset
 					aria-label="Enquadramento do mapa 3D"
+					data-slot="studio-camera-controls"
 					className="absolute right-2 bottom-2 z-20 flex select-none rounded-xl border border-border/70 bg-background/90 p-0.5 shadow-md backdrop-blur-md"
 				>
 					<Button
@@ -3026,17 +3455,9 @@ export default function StudioTable3D(state: BoardState) {
 						if (element) discoveryButtons.current.set(discovery.id, element);
 						else discoveryButtons.current.delete(discovery.id);
 					}}
-					className="invisible absolute z-20 -translate-x-1/2 -translate-y-full"
+					className="invisible absolute z-10 -translate-x-1/2 -translate-y-full"
 				>
-					<Button
-						type="button"
-						size="touch"
-						variant="secondary"
-						className="border-primary/50 bg-card/95 shadow-lg"
-						onClick={discovery.onInspect}
-					>
-						{discovery.label}
-					</Button>
+					<VTTMapMarker marker={discovery} />
 				</div>
 			))}
 		</div>

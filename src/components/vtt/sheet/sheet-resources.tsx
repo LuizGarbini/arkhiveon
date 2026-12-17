@@ -1,16 +1,13 @@
 import { Skull } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import {
 	hasSpellSlots,
 	hitDiceTotal,
-	longRestHitDiceUsed,
-	longRestSlots,
-	restoreSlot,
-	shortRestSlots,
 	slotsRemaining,
 	spellSlotsOf,
-	spendSlot,
 } from "@/core/rules";
-import type { Character, SpellSlotsState } from "@/lib/store/types";
+import { useRPGStore } from "@/lib/store";
+import type { Character } from "@/lib/store/types";
 import {
 	bonusDiceDetail,
 	bonusDiceTotal,
@@ -23,7 +20,12 @@ import {
 	TABLE_INSPIRATION_MAX,
 } from "@/lib/table-resources";
 import { cn } from "@/lib/utils";
-import { CrescentMoonGlyph, SunburstGlyph } from "./sheet-icons";
+import { saveLinkedCharacterHp } from "@/lib/vtt/character-hp";
+import { deathState, usesDeathSaves } from "@/lib/vtt/death-save";
+import { useVTTStore } from "@/lib/vtt/vtt-store";
+import { useDeathRoll } from "../use-death-roll";
+import { LongRestButton } from "./long-rest-button";
+import { SunburstGlyph } from "./sheet-icons";
 import type { SheetResourceApi } from "./use-sheet-resources";
 
 const stepper =
@@ -174,21 +176,11 @@ export function SheetResources({
 	const diceCount = bonusDiceTotal(table);
 	const diceHint = bonusDiceDetail(table);
 
-	const saveSlots = (next: SpellSlotsState | null) => {
-		if (next) resources.save({ spellSlotsState: next });
-	};
-	const shortRest = () =>
-		resources.save({ spellSlotsState: shortRestSlots(slots) });
-	const longRest = () =>
-		resources.save({
-			spellSlotsState: longRestSlots(slots),
-			hitDiceUsed: longRestHitDiceUsed(diceUsed, diceTotal),
-			deathSaves: { successes: 0, failures: 0 },
-		});
+	const shortRest = () => resources.changeSlots({ action: "short_rest" });
 	const levels = Object.keys(slots.slots).sort((a, b) => Number(a) - Number(b));
 
 	const rest =
-		"group flex min-h-9 cursor-pointer select-none items-center justify-center gap-1.5 bg-linear-to-b from-white/[0.025] to-transparent text-xs font-medium text-muted-foreground transition-[background-color,color,transform] duration-150 active:scale-[0.98] focus-visible:z-10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary [@media(hover:hover)]:hover:bg-white/[0.05] [@media(hover:hover)]:hover:text-foreground [@media(pointer:coarse)]:min-h-11";
+		"group flex min-h-11 cursor-pointer select-none items-center justify-center gap-1.5 rounded-lg border border-border/70 bg-linear-to-b from-white/[0.025] to-transparent text-xs font-medium text-muted-foreground transition-[background-color,color,transform] duration-150 active:scale-[0.98] focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary [@media(hover:hover)]:hover:bg-white/[0.05] [@media(hover:hover)]:hover:text-foreground";
 
 	return (
 		<section aria-label="Recursos" className="space-y-2">
@@ -214,8 +206,12 @@ export function SheetResources({
 									used={slots.pact.used}
 									label={`Espaço de Pacto nível ${slots.pact.level}`}
 									canEdit={resources.canEdit}
-									onSpend={() => saveSlots(spendSlot(slots, "pact"))}
-									onRestore={() => saveSlots(restoreSlot(slots, "pact"))}
+									onSpend={() =>
+										resources.changeSlots({ action: "spend", slot: "pact" })
+									}
+									onRestore={() =>
+										resources.changeSlots({ action: "restore", slot: "pact" })
+									}
 								/>
 							</div>
 						) : null}
@@ -235,9 +231,11 @@ export function SheetResources({
 										used={entry.used}
 										label={`Espaço de magia nível ${level}`}
 										canEdit={resources.canEdit}
-										onSpend={() => saveSlots(spendSlot(slots, Number(level)))}
+										onSpend={() =>
+											resources.changeSlots({ action: "spend", slot: level })
+										}
 										onRestore={() =>
-											saveSlots(restoreSlot(slots, Number(level)))
+											resources.changeSlots({ action: "restore", slot: level })
 										}
 									/>
 								</div>
@@ -329,15 +327,16 @@ export function SheetResources({
 				/>
 
 				{resources.canEdit && (showSlots || diceTotal > 0) ? (
-					<div className="grid grid-cols-2 divide-x divide-white/[0.06]">
+					<div className="grid grid-cols-2 gap-2 p-2">
 						<button type="button" onClick={shortRest} className={rest}>
 							<SunburstGlyph className="t-icon-spring size-3.5 text-amber-300/80" />
 							Descanso curto
 						</button>
-						<button type="button" onClick={longRest} className={rest}>
-							<CrescentMoonGlyph className="t-icon-spring size-3.5 text-primary/85" />
-							Descanso longo
-						</button>
+						<LongRestButton
+							character={character}
+							resources={resources}
+							className={rest}
+						/>
 					</div>
 				) : null}
 			</div>
@@ -353,7 +352,36 @@ export function DeathSaves({
 	character: Character;
 	resources: SheetResourceApi;
 }) {
-	const saves = character.deathSaves ?? { successes: 0, failures: 0 };
+	const recorded = character.deathSaves ?? { successes: 0, failures: 0 };
+	const campaignId = useRPGStore((state) => state.activeCampaignId);
+	const sceneId = useVTTStore((state) => state.activeSceneId);
+	const death = useDeathRoll({
+		campaignId,
+		sceneId,
+		characterId: resources.independent ? null : character.id,
+		saves: recorded,
+		mark: (deathSaves) => resources.save({ deathSaves }),
+		revive: async () => {
+			if (!resources.independent)
+				return saveLinkedCharacterHp({
+					characterId: character.id,
+					current: 1,
+					canEditMax: false,
+				});
+			try {
+				await resources.saveIndependent?.({ health: 1 });
+				return Boolean(resources.saveIndependent);
+			} catch {
+				return false;
+			}
+		},
+	});
+	const saves = death.shown;
+	const canRoll =
+		resources.canEdit &&
+		Boolean(campaignId && sceneId) &&
+		usesDeathSaves(character.system) &&
+		deathState(saves) === "dying";
 	const set = (kind: "successes" | "failures", index: number) => {
 		const current = saves[kind];
 		// Tocar na bolinha N marca até N; tocar na última marcada desmarca uma.
@@ -363,13 +391,13 @@ export function DeathSaves({
 	return (
 		<section
 			aria-label="Salvaguardas contra a morte"
-			className="flex items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/8 px-3 py-2.5"
+			className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border border-destructive/30 bg-destructive/8 px-3 py-2.5"
 		>
 			<span className="flex items-center gap-2 whitespace-nowrap text-xs font-medium text-destructive">
 				<Skull className="size-3.5" aria-hidden />
 				Morte
 			</span>
-			<div className="flex gap-4">
+			<div className="flex flex-wrap gap-x-4">
 				{(["successes", "failures"] as const).map((kind) => (
 					<div key={kind} className="flex items-center gap-1.5">
 						<span className="text-[11px] text-muted-foreground">
@@ -409,6 +437,25 @@ export function DeathSaves({
 					</div>
 				))}
 			</div>
+			{canRoll && (
+				<Button
+					type="button"
+					size="touch"
+					className="w-full"
+					disabled={death.rolling}
+					onClick={() => death.roll("ficha")}
+				>
+					{death.rolling ? "Rolando…" : "Rolar contra a morte"}
+				</Button>
+			)}
+			{(death.last || death.error) && (
+				<p
+					role={death.error ? "alert" : "status"}
+					className="w-full text-xs text-muted-foreground"
+				>
+					{death.error ?? `${death.last?.text} (${death.last?.natural}).`}
+				</p>
+			)}
 		</section>
 	);
 }

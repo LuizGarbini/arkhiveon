@@ -5,6 +5,7 @@ import {
 	fireEvent,
 	render,
 	screen,
+	waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -15,23 +16,29 @@ vi.mock("@/lib/vtt/feed-sync", async (importOriginal) => ({
 	rollOnTable: h.rollOnTable,
 	postChat: h.postChat,
 }));
+// A espera do dado é conferida em roll-reveal.test.tsx; aqui ele já parou.
+vi.mock("@/lib/vtt/roll-reveal", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/lib/vtt/roll-reveal")>()),
+	rollStopped: () => Promise.resolve(),
+	useRollInAir: () => false,
+	useAnyRollInAir: () => false,
+}));
+
 vi.mock("@/components/dice-roll-overlay", () => ({
 	DiceRollOverlay: ({
 		open,
 		modifier,
-		result,
 		onComplete,
 	}: {
 		open: boolean;
 		modifier: number;
-		result?: number;
 		onComplete: (n: number) => void;
 	}) =>
 		open ? (
 			<button
 				type="button"
 				data-modifier={modifier}
-				onClick={() => onComplete(result ?? 12)}
+				onClick={() => onComplete(12)}
 			>
 				terminar rolagem
 			</button>
@@ -40,6 +47,7 @@ vi.mock("@/components/dice-roll-overlay", () => ({
 
 import { useRPGStore } from "@/lib/store";
 import type { Character, InventoryItem, Item } from "@/lib/store/types";
+import { useRollNextStep } from "@/lib/vtt/roll-next-step";
 import { useRollStore } from "@/lib/vtt/roll-store";
 import type { VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
@@ -220,12 +228,16 @@ describe("Ficha da mesa · dano da arma", () => {
 				characterId: "dante",
 			}),
 		);
-		fireEvent.click(screen.getByText("terminar rolagem"));
+		expect(screen.queryByText("terminar rolagem")).toBeNull();
 		expect(
 			screen.getByText("Cajado do Pacto +1 · Ataque: 12 + 11 = 23"),
 		).toBeTruthy();
 	});
 });
+
+/** Depois da jogada só o resultado fica na tela; a lista volta por um toque. */
+const backToAttacks = () =>
+	fireEvent.click(screen.getByRole("button", { name: "Ataques" }));
 
 describe("Ataques no tabuleiro", () => {
 	function openBoardAttacks(
@@ -333,7 +345,7 @@ describe("Ataques no tabuleiro", () => {
 		beforeEach(() => {
 			vi.stubGlobal("matchMedia", (media: string) => ({
 				media,
-				matches: media === "(max-width: 639px)",
+				matches: media.includes("(max-width: 639px)"),
 				addEventListener: () => {},
 				removeEventListener: () => {},
 			}));
@@ -432,7 +444,9 @@ describe("Ataques no tabuleiro", () => {
 			});
 			click("Rolar acerto de Cajado do Pacto +1");
 			await screen.findByText("Acerto 24");
-			click("Preparar dano");
+			// Arma já sabe o dano: rola dali mesmo, e a folha fica para os detalhes.
+			expect(screen.getByRole("button", { name: "Rolar dano" })).toBeTruthy();
+			click("Detalhes");
 			expect(screen.getByText(/Alvo: Guardião/)).toBeTruthy();
 			hideTarget();
 			expect(screen.getByText("Troque de alvo")).toBeTruthy();
@@ -523,13 +537,13 @@ describe("Ataques no tabuleiro", () => {
 		fireEvent.click(
 			screen.getByRole("button", { name: "Ataque de magia à distância +5" }),
 		);
-		const input = await screen.findByRole("textbox", {
-			name: "Fórmula de dano",
-		});
+		await screen.findByRole("textbox", { name: "Fórmula de dano" });
+		backToAttacks();
 		expect(
 			screen.getByRole("button", { name: "Rolar dano de Cajado do Pacto +1" })
 				.textContent,
 		).toContain("1d6");
+		const input = screen.getByRole("textbox", { name: "Fórmula de dano" });
 		const submit = screen.getByRole("button", {
 			name: "Rolar dano crítico da magia",
 		});
@@ -547,6 +561,7 @@ describe("Ataques no tabuleiro", () => {
 				label: "Magia → Guardião (crítico) · Dano",
 			}),
 		);
+		backToAttacks();
 		expect(
 			screen
 				.getByRole("button", { name: "Próximo dano crítico" })
@@ -578,6 +593,7 @@ describe("Ataques no tabuleiro", () => {
 		);
 		expect(screen.queryByText(/CA 18/)).toBeNull();
 		fireEvent.click(screen.getByRole("button", { name: "Adicionar d10" }));
+		backToAttacks();
 		fireEvent.click(
 			screen.getByRole("button", { name: "Ataque de magia à distância +5" }),
 		);
@@ -621,7 +637,7 @@ describe("Ataques no tabuleiro", () => {
 		expect(screen.queryByRole("button", { name: "Revisar dano" })).toBeNull();
 		expect(screen.queryByLabelText("Prévia de PV")).toBeNull();
 		update(true);
-		expect(screen.getByText("Dano aplicado")).toBeTruthy();
+		expect(screen.getAllByText("Dano aplicado")[0]).toBeTruthy();
 		expect(screen.queryByText(/O mestre pode revisar o dano/)).toBeNull();
 	});
 
@@ -818,6 +834,7 @@ describe("Ataques no tabuleiro", () => {
 			1,
 			expect.objectContaining({ formula: "2d20kh1+11" }),
 		);
+		backToAttacks();
 		expect(
 			screen
 				.getByRole("button", { name: "Normal" })
@@ -913,17 +930,19 @@ describe("Ataques no tabuleiro", () => {
 			visibleOnBoard: true,
 			characterId: "guard-sheet",
 		});
-		const attack = screen.getByRole("button", {
-			name: "Rolar acerto de Cajado do Pacto +1",
-		});
-		fireEvent.click(attack);
+		const attack = () =>
+			screen.getByRole("button", {
+				name: "Rolar acerto de Cajado do Pacto +1",
+			});
+		fireEvent.click(attack());
 		expect(await screen.findByText("Acertou pela CA · CA 18")).toBeTruthy();
 		expect(
 			screen.getByRole("button", { name: "Rolar dano do ataque" }),
 		).toBeTruthy();
 
+		backToAttacks();
 		fireEvent.click(screen.getByRole("button", { name: "Meia (+2)" }));
-		fireEvent.click(attack);
+		fireEvent.click(attack());
 		expect(await screen.findByText("Errou pela CA · CA 20")).toBeTruthy();
 		expect(
 			screen.queryByRole("button", { name: "Rolar dano do ataque" }),
@@ -937,7 +956,8 @@ describe("Ataques no tabuleiro", () => {
 			screen.queryByRole("group", { name: "Cobertura do alvo" }),
 		).toBeNull();
 		expect(screen.queryByText("Errou pela CA · CA 20")).toBeNull();
-		fireEvent.click(attack);
+		backToAttacks();
+		fireEvent.click(attack());
 		expect(
 			await screen.findByText("Cajado do Pacto +1 · Ataque: 19"),
 		).toBeTruthy();
@@ -961,6 +981,7 @@ describe("Ataques no tabuleiro", () => {
 			}),
 		);
 		expect(await screen.findByText("20 natural")).toBeTruthy();
+		backToAttacks();
 		expect(
 			screen.getByText("Uma barreira fechada cruza a mira no plano."),
 		).toBeTruthy();
@@ -972,10 +993,9 @@ describe("Ataques no tabuleiro", () => {
 		h.rollOnTable.mockResolvedValue({ ok: true, total: 14 });
 		openBoardAttacks(false, { hidden: false, visibleOnBoard: true });
 		expect(screen.getByText("4,5 m no plano")).toBeTruthy();
-		const critical = screen.getByRole("button", {
-			name: "Próximo dano crítico",
-		});
-		fireEvent.click(critical);
+		const critical = () =>
+			screen.getByRole("button", { name: "Próximo dano crítico" });
+		fireEvent.click(critical());
 		expect(screen.getByText("Dano 2d6+6")).toBeTruthy();
 		await act(async () => fireEvent.click(damage()));
 		expect(h.rollOnTable).toHaveBeenNthCalledWith(
@@ -990,12 +1010,39 @@ describe("Ataques no tabuleiro", () => {
 				},
 			}),
 		);
-		expect(critical.getAttribute("aria-pressed")).toBe("false");
+		backToAttacks();
+		expect(critical().getAttribute("aria-pressed")).toBe("false");
 		await act(async () => fireEvent.click(damage()));
 		expect(h.rollOnTable).toHaveBeenNthCalledWith(
 			2,
 			expect.objectContaining({ formula: "1d6+6" }),
 		);
+	});
+
+	it("oferece o dano na bandeja e o retira quando o painel fecha", async () => {
+		useRollStore.setState({ status: "ready" });
+		h.rollOnTable
+			.mockResolvedValueOnce({ ok: true, total: 25, rollId: "golpe" })
+			.mockResolvedValueOnce({ ok: true, total: 9, rollId: "dano" })
+			.mockResolvedValueOnce({ ok: true, total: 25, rollId: "golpe-2" });
+		openBoardAttacks(false, { hidden: false, visibleOnBoard: true });
+		const step = () => useRollNextStep.getState().step;
+		const hit = { name: "Rolar acerto de Cajado do Pacto +1" };
+		fireEvent.click(screen.getByRole("button", hit));
+		expect(
+			await screen.findByText("Cajado do Pacto +1 · Ataque: 25"),
+		).toBeTruthy();
+		expect(step()?.rollId).toBe("golpe");
+		await act(async () => step()?.run());
+		expect(h.rollOnTable).toHaveBeenNthCalledWith(
+			2,
+			expect.objectContaining({ formula: "1d6+6" }),
+		);
+		backToAttacks();
+		fireEvent.click(screen.getByRole("button", hit));
+		await waitFor(() => expect(step()?.rollId).toBe("golpe-2"));
+		fireEvent.click(screen.getByRole("button", { name: "Fechar ataques" }));
+		expect(step()).toBeNull();
 	});
 
 	it("prepara o crítico natural só para a arma que rolou e o consome no dano", async () => {
@@ -1029,11 +1076,13 @@ describe("Ataques no tabuleiro", () => {
 			.mockResolvedValueOnce({ ok: true, total: 16 })
 			.mockResolvedValueOnce({ ok: true, total: 12 });
 		openBoardAttacks(false, { hidden: false, visibleOnBoard: true });
-		const hit = screen.getByRole("button", {
-			name: "Rolar acerto de Cajado do Pacto +1",
-		});
-		fireEvent.click(hit);
+		const hit = () =>
+			screen.getByRole("button", {
+				name: "Rolar acerto de Cajado do Pacto +1",
+			});
+		fireEvent.click(hit());
 		expect(await screen.findByText("20 natural")).toBeTruthy();
+		backToAttacks();
 		expect(screen.getByText("Dano 2d6+6")).toBeTruthy();
 		expect(
 			screen.getByRole("button", { name: "Rolar dano de Adaga" }).textContent,
@@ -1046,9 +1095,11 @@ describe("Ataques no tabuleiro", () => {
 				targetedDamage: expect.objectContaining({ targetId: "guard" }),
 			}),
 		);
+		backToAttacks();
 		expect(screen.getByText("Dano 1d6+6")).toBeTruthy();
-		fireEvent.click(hit);
+		fireEvent.click(hit());
 		expect(await screen.findByText("1 natural")).toBeTruthy();
+		backToAttacks();
 		expect(screen.queryByText("Dano 2d6+6")).toBeNull();
 	});
 

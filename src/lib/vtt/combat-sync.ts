@@ -1,6 +1,12 @@
 import { getSupabase } from "@/lib/supabase";
-import type { Combatant } from "./combat";
-import { isMissingCombatId, useCombatStore } from "./combat-store";
+import { type Combatant, nextTurn } from "./combat";
+import {
+	currentTurnSkip,
+	isMissingCombatId,
+	selectOrderedCombatants,
+	useCombatStore,
+} from "./combat-store";
+import { isHeroToken } from "./fallen";
 import type { VTTToken } from "./types";
 import { useVTTStore } from "./vtt-store";
 
@@ -162,6 +168,32 @@ export async function finishPlayerTurn(
 	return data === true;
 }
 
+/**
+ * O jogador encerra a vez pelo banco, que segue a ordem sem olhar os PV. Se ela
+ * caiu num inimigo derrotado, a mesa do mestre passa adiante. A gravação confere
+ * a vez esperada, então duas telas de mestre não pulam duas vezes.
+ */
+function passDefeated(before: ReturnType<typeof useCombatStore.getState>) {
+	const now = useCombatStore.getState();
+	const skip = currentTurnSkip();
+	if (!skip || before.round === null || now.turnId === before.turnId) return;
+	const board = useVTTStore.getState();
+	const rows = selectOrderedCombatants(now);
+	const from = rows.find(({ id }) => id === before.turnId);
+	const to = rows.find(({ id }) => id === now.turnId);
+	const player = board.tokens.find(({ id }) => id === from?.tokenId);
+	if (
+		!board.isGM ||
+		!to ||
+		!player ||
+		!isHeroToken(player) ||
+		!skip(to) ||
+		nextTurn(before, rows).turnId !== to.id
+	)
+		return;
+	void now.next();
+}
+
 function visibleInScene(token: VTTToken, sceneId: string): boolean {
 	return (
 		token.sceneId === sceneId && token.layer === "token" && !token.isHidden
@@ -268,9 +300,9 @@ export function subscribeCombat(sceneId: string): () => void {
 				if (stopped) return;
 				const turn = turnFrom(payload.new);
 				if (!turn) return;
-				useCombatStore
-					.getState()
-					.applyRemoteTurn(sceneId, turn.round, turn.turnId, turn.combatId);
+				const before = useCombatStore.getState();
+				before.applyRemoteTurn(sceneId, turn.round, turn.turnId, turn.combatId);
+				passDefeated(before);
 				reconcileAfterEvent();
 			},
 		)

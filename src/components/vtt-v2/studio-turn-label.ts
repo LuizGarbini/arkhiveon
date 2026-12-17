@@ -4,6 +4,9 @@ import { tokenClearance } from "./studio-token-clearance";
 
 export const studioTurnGlow = "hsl(43, 96%, 73%)";
 
+/** Camada desenhada por cima da névoa, sem passar pela máscara. */
+export const STUDIO_OVER_FOG_LAYER = 2;
+
 const labelHeight = 25;
 const maxWidth = 184;
 const pixelRatio = 2;
@@ -24,6 +27,8 @@ export function mountStudioTurnLabel(host: HTMLElement, scene: THREE.Scene) {
 	const label = new THREE.Sprite(material);
 	label.name = "studio-active-turn-label";
 	label.renderOrder = 4;
+	// Só aparece com a peça à vista. Não pode ser cortada pela névoa atrás dela.
+	label.layers.set(STUDIO_OVER_FOG_LAYER);
 	label.center.set(0.5, 0);
 	label.visible = false;
 	label.raycast = () => undefined;

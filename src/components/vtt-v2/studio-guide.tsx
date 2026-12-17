@@ -11,6 +11,7 @@ import {
 	Map as MapIcon,
 	Sparkles,
 	Sprout,
+	Swords,
 	X,
 } from "lucide-react";
 import { useId } from "react";
@@ -133,14 +134,20 @@ export function hasPracticed(
 	}
 }
 
+/** Três entradas para quem chega sem mapa próprio: jogar, montar ou voltar. */
 export function GuideInvitation({
+	onPlay,
 	onStart,
 	onDismiss,
 	ready,
+	table,
 }: {
+	onPlay: () => void;
 	onStart: () => void;
 	onDismiss: () => void;
 	ready: boolean;
+	/** Mesa de onde a pessoa veio. Sem ela, o destino é o painel. */
+	table: { href: string; fromCampaign: boolean };
 }) {
 	const titleId = useId();
 	return (
@@ -149,24 +156,53 @@ export function GuideInvitation({
 			aria-labelledby={titleId}
 		>
 			<img className="studio-guide-art" src={exampleArt} alt="" />
-			<div className="studio-guide-icon">
-				<BookOpen size={21} />
-			</div>
-			<div className="studio-guide-copy">
-				<h2 id={titleId}>Crie seu primeiro mapa</h2>
-				<p>
-					Construa uma sala, decore, adicione efeitos e explore a cena em um
-					mapa de treino.
-				</p>
-			</div>
-			<Button type="button" size="touch" disabled={!ready} onClick={onStart}>
-				Começar tutorial <ArrowRight />
-			</Button>
+			<h2 id={titleId}>Por onde você quer começar?</h2>
+			<ul className="studio-guide-paths">
+				<li>
+					<button type="button" data-primary onClick={onPlay}>
+						<Swords aria-hidden />
+						<span>
+							<strong>Jogar uma demonstração</strong>
+							<small>
+								Um farol, uma pista e um combate. Não precisa de conta.
+							</small>
+						</span>
+					</button>
+				</li>
+				<li>
+					<button type="button" disabled={!ready} onClick={onStart}>
+						<BookOpen aria-hidden />
+						<span>
+							<strong>Montar minha mesa</strong>
+							<small>
+								Crie a primeira sala com um guia, em um mapa de treino.
+							</small>
+						</span>
+					</button>
+				</li>
+				<li>
+					<a href={table.href}>
+						<DoorOpen aria-hidden />
+						<span>
+							<strong>
+								{table.fromCampaign
+									? "Voltar à mesa atual"
+									: "Ir às minhas mesas"}
+							</strong>
+							<small>
+								{table.fromCampaign
+									? "A campanha continua como você deixou."
+									: "Retome uma campanha que já existe."}
+							</small>
+						</span>
+					</a>
+				</li>
+			</ul>
 			<Button
 				type="button"
 				size="icon-touch"
 				variant="ghost"
-				aria-label="Dispensar convite do tutorial"
+				aria-label="Fechar e ir direto ao editor"
 				onClick={onDismiss}
 			>
 				<X />

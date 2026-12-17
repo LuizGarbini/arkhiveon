@@ -1,9 +1,4 @@
-import {
-	type ReactNode,
-	type Ref,
-	useState,
-	useSyncExternalStore,
-} from "react";
+import { type ReactNode, type Ref, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
 	Popover,
@@ -11,33 +6,14 @@ import {
 	PopoverTitle,
 	PopoverTrigger,
 } from "@/components/ui/popover";
-
-function compactPlanQuery() {
-	return window.matchMedia?.(
-		"(max-width: 639px), (pointer: coarse) and (max-height: 500px)",
-	);
-}
-
-function watchPlanSize(notify: () => void) {
-	const query = compactPlanQuery();
-	query?.addEventListener?.("change", notify);
-	return () => query?.removeEventListener?.("change", notify);
-}
-
-export function useCompactSceneCommands() {
-	return useSyncExternalStore(
-		watchPlanSize,
-		() => compactPlanQuery()?.matches ?? false,
-		() => false,
-	);
-}
+import { useCompactTable } from "./use-compact-table";
 
 export function VTTPlanCommandSlot({
 	targetRef,
 }: {
 	targetRef: Ref<HTMLDivElement>;
 }) {
-	const compact = useCompactSceneCommands();
+	const compact = useCompactTable();
 	return compact ? <div ref={targetRef} className="contents" /> : null;
 }
 
@@ -49,8 +25,10 @@ export function VTTSceneCommands({
 	requests: number;
 }) {
 	const [open, setOpen] = useState(false);
+	const compact = useCompactTable();
 	return (
-		<Popover open={open} onOpenChange={setOpen}>
+		// Modal: o toque que fecha a lista não chega ao mapa.
+		<Popover modal open={open} onOpenChange={setOpen}>
 			<PopoverTrigger
 				render={
 					<Button
@@ -71,7 +49,7 @@ export function VTTSceneCommands({
 				)}
 			</PopoverTrigger>
 			<PopoverContent
-				side="right"
+				side={compact ? "top" : "right"}
 				align="start"
 				className="vtt-dialog w-56 max-w-[calc(100vw-6rem)] max-h-[min(70dvh,var(--available-height))] overflow-y-auto overscroll-contain p-2 gap-1"
 				onClick={(event) => {

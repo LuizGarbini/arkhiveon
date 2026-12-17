@@ -44,6 +44,10 @@ export type PlayerDiscovery = {
 	total: number | null;
 	shareStatus?: DiscoveryShareStatus;
 	directOpen?: boolean;
+	/** Conversa trivial: abre sem dado. */
+	noTest?: boolean;
+	/** Personagem que mostrou a carta à mesa. */
+	sharedBy?: string;
 };
 
 export type DiscoveryAttempt = {
@@ -134,6 +138,9 @@ export function readPlayerDiscoveries(data: Json | null): PlayerDiscovery[] {
 				card,
 				total: typeof item.total === "number" ? item.total : null,
 				...(item.direct_open === true && { directOpen: true }),
+				...(item.no_test === true && { noTest: true }),
+				...(typeof item.shared_by === "string" &&
+					item.shared_by && { sharedBy: item.shared_by }),
 				...((item.share_status === "available" ||
 					item.share_status === "shared") && {
 					shareStatus: item.share_status,
@@ -181,7 +188,7 @@ export async function loadDiscoveryActivity(
 	const { data, error } = await connected()
 		.from("vtt_discovery_attempts")
 		.select(
-			"discovery_id,user_id,actor_name,attempted_at,found,triggered_body,trap_damage,trap_damage_applied,reward_claimed,total",
+			"discovery_id,user_id,actor_name,attempted_at,found,triggered_body,trap_damage,trap_damage_applied,reward_claimed,total,die",
 		)
 		.eq("scene_id", sceneId)
 		.not("attempted_at", "is", null)
@@ -274,7 +281,7 @@ export async function attemptSceneDiscovery(
 	sceneId: string,
 	discoveryId: string,
 	tokenId: string,
-	roll?: { total: number } | { modifier: number },
+	roll?: { total: number } | { modifier: number } | { talk: true },
 ): Promise<DiscoveryAttempt> {
 	const client = connected();
 	const args = {
@@ -282,14 +289,17 @@ export async function attemptSceneDiscovery(
 		p_discovery_id: discoveryId,
 		p_token_id: tokenId,
 	};
-	const { data, error } = roll
-		? await client.rpc("vtt_attempt_discovery", {
-				...args,
-				...("total" in roll
-					? { p_total: roll.total }
-					: { p_modifier: roll.modifier }),
-			})
-		: await client.rpc("vtt_open_discovery_chest", args);
+	const { data, error } =
+		roll && "talk" in roll
+			? await client.rpc("vtt_talk_discovery", args)
+			: roll
+				? await client.rpc("vtt_attempt_discovery", {
+						...args,
+						...("total" in roll
+							? { p_total: roll.total }
+							: { p_modifier: roll.modifier }),
+					})
+				: await client.rpc("vtt_open_discovery_chest", args);
 	if (error) throw error;
 	const item = jsonObject(data);
 	if (!item || typeof item.total !== "number")
@@ -299,6 +309,23 @@ export async function attemptSceneDiscovery(
 		die: typeof item.die === "number" ? item.die : null,
 		card: readCard(item),
 	};
+}
+
+/** Devolve a pista a quem não achou nada. Só a equipe da mesa pode. */
+export async function allowDiscoveryRetry(
+	sceneId: string,
+	discoveryId: string,
+	userId: string,
+) {
+	const { data, error } = await connected().rpc("vtt_allow_discovery_retry", {
+		p_scene_id: sceneId,
+		p_discovery_id: discoveryId,
+		p_user_id: userId,
+	});
+	if (isMissingDiscoveries(error))
+		throw new Error("Esta mesa ainda não permite outra tentativa.");
+	if (error || data !== true)
+		throw new Error("Não foi possível liberar a tentativa. Tente de novo.");
 }
 
 export async function shareDiscoveryLetter(

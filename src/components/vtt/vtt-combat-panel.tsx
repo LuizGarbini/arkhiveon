@@ -1,5 +1,5 @@
 import { AlertDialog } from "@base-ui/react/alert-dialog";
-import { GripVertical, UserMinus } from "lucide-react";
+import { GripVertical, UserMinus, X } from "lucide-react";
 import {
 	type ReactNode,
 	useEffect,
@@ -11,6 +11,7 @@ import {
 import { BottomSheet } from "@/components/bottom-sheet";
 import { useIsMobile } from "@/components/character-sheet/view/number-detail";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -24,7 +25,9 @@ import {
 	TooltipContent,
 	TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { useRPGStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { selectLinkedSheetHpStamp } from "@/lib/vtt/character-hp";
 import {
 	isValidInitiative,
 	nextTurn,
@@ -39,21 +42,27 @@ import {
 	useCombatStore,
 } from "@/lib/vtt/combat-store";
 import { loadCombat, subscribeCombat } from "@/lib/vtt/combat-sync";
+import { defeatedCombatant, fallenKind } from "@/lib/vtt/fallen";
 import type { VTTCharacterOwner } from "@/lib/vtt/permissions";
+import { stage } from "@/lib/vtt/stage";
 import type { VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
+import { FallenNote } from "./fallen-note";
 import { InitiativePortrait } from "./initiative-portrait";
 import { usePlayerTurn } from "./use-player-turn";
 import { VTTFollowTurnsButton } from "./vtt-follow-turns-button";
 
 function InitiativeField({
 	name,
+	note,
 	portrait,
 	value,
 	disabled,
 	onCommit,
 }: {
 	name: string;
+	/** Situação da peça, abaixo do nome. */
+	note?: ReactNode;
 	portrait: ReactNode;
 	value: number | null;
 	disabled: boolean;
@@ -87,8 +96,11 @@ function InitiativeField({
 				className="flex min-h-11 min-w-0 flex-1 items-center gap-2"
 			>
 				{portrait}
-				<span className="min-w-0 flex-1 truncate font-semibold text-foreground">
-					{name}
+				<span className="min-w-0 flex-1 leading-4">
+					<span className="block truncate font-semibold text-foreground">
+						{name}
+					</span>
+					{note}
 				</span>
 				<Input
 					id={fieldId}
@@ -134,6 +146,18 @@ function CombatPanelContent({
 	const turnId = useCombatStore((s) => s.turnId);
 	const ordered = useCombatStore(selectOrderedCombatants);
 	const tokens = useVTTStore((s) => s.tokens);
+	const skipDefeated = useCombatStore((s) => s.skipDefeated);
+	const skip = skipDefeated ? defeatedCombatant : undefined;
+	const linkedIds = useMemo(
+		() =>
+			[...new Set(tokens.flatMap(({ characterId }) => characterId ?? []))].join(
+				"|",
+			),
+		[tokens],
+	);
+	const linkedHp = useRPGStore((s) =>
+		selectLinkedSheetHpStamp(s.characters ?? [], linkedIds),
+	);
 	const isGM = useVTTStore((s) => s.isGM);
 	const selectedTokenIds = useVTTStore((s) => s.selectedTokenIds);
 	const dragRef = useRef<string | null>(null);
@@ -159,15 +183,19 @@ function CombatPanelContent({
 		() => playerTurnView({ round, turnId }, ordered, visibleIds),
 		[round, turnId, ordered, visibleIds],
 	);
+	const inCombat = useMemo(
+		() => new Set(ordered.map((c) => c.tokenId)),
+		[ordered],
+	);
+	const hasDefeated = tokens.some(
+		(token) =>
+			inCombat.has(token.id) && fallenKind(token, linkedHp) === "defeated",
+	);
 	const tokenById = useMemo(() => {
 		const map = new Map<string, VTTToken>();
 		for (const token of tokens) map.set(token.id, token);
 		return map;
 	}, [tokens]);
-	const inCombat = useMemo(
-		() => new Set(ordered.map((c) => c.tokenId)),
-		[ordered],
-	);
 	const canAdd = selectedTokenIds.some((id) => {
 		if (inCombat.has(id)) return false;
 		const token = tokenById.get(id);
@@ -196,14 +224,14 @@ function CombatPanelContent({
 	const previousSame =
 		round === null ||
 		(() => {
-			const prev = previousTurn({ round, turnId }, ordered);
+			const prev = previousTurn({ round, turnId }, ordered, skip);
 			return prev.round === round && prev.turnId === turnId;
 		})();
 	const nextSame =
 		round === null ||
 		ordered.length === 0 ||
 		(() => {
-			const next = nextTurn({ round, turnId }, ordered);
+			const next = nextTurn({ round, turnId }, ordered, skip);
 			return next.round === round && next.turnId === turnId;
 		})();
 
@@ -292,13 +320,13 @@ function CombatPanelContent({
 			{!isGM && turnView.kind === "gm-turn" && (
 				<p className="text-sm text-muted-foreground">Vez do mestre</p>
 			)}
-			{isGM && (
+			{isGM && (round === null || canAdd) && (
 				<div className="flex flex-wrap gap-2">
 					<Button
 						type="button"
 						size="touch"
 						variant="outline"
-						className="flex-1"
+						className="grow px-2"
 						disabled={!canAdd || busy}
 						onClick={() => void useCombatStore.getState().addSelected()}
 					>
@@ -310,7 +338,7 @@ function CombatPanelContent({
 								<Button
 									type="button"
 									size="touch"
-									className="flex-1"
+									className="grow px-2"
 									disabled={!canAdd || busy}
 									onClick={() =>
 										void useCombatStore.getState().addSelected("roll")
@@ -351,6 +379,15 @@ function CombatPanelContent({
 							<InitiativePortrait name={name} token={token} isGM={isGM} />
 						);
 						const active = combatant.id === activeId;
+						const fallen = token && fallenKind(token, linkedHp);
+						const note = token && fallen && (
+							<FallenNote
+								token={token}
+								kind={fallen}
+								marks={isGM}
+								className="block shrink-0"
+							/>
+						);
 						const before = isGM ? rows[index - 1] : undefined;
 						const after = isGM ? rows[index + 1] : undefined;
 						const up = sharesInitiativeRank(combatant, before)
@@ -372,6 +409,7 @@ function CombatPanelContent({
 									active
 										? "bg-primary/10"
 										: "[@media(hover:hover)]:hover:bg-muted/60",
+									fallen === "defeated" && "[&_[data-slot=avatar]]:opacity-45",
 								)}
 								onDragOver={(event) => {
 									if (!isGM || busy || !dragRef.current) return;
@@ -440,6 +478,7 @@ function CombatPanelContent({
 								{isGM ? (
 									<InitiativeField
 										name={name}
+										note={note}
 										portrait={portrait}
 										value={combatant.initiative}
 										disabled={busy}
@@ -455,6 +494,7 @@ function CombatPanelContent({
 										<span className="min-w-0 flex-1 truncate font-semibold text-foreground">
 											{name}
 										</span>
+										{note}
 										<span className="tabular-nums text-foreground">
 											{combatant.initiative === null
 												? "—"
@@ -490,6 +530,18 @@ function CombatPanelContent({
 						);
 					})}
 				</ul>
+			)}
+			{isGM && (hasDefeated || !skipDefeated) && (
+				// biome-ignore lint/a11y/noLabelWithoutControl: o Checkbox é o controle
+				<label className="flex min-h-11 shrink-0 cursor-pointer select-none items-center gap-2.5 px-1 text-sm text-muted-foreground">
+					<Checkbox
+						checked={skipDefeated}
+						onCheckedChange={() =>
+							useCombatStore.getState().toggleSkipDefeated()
+						}
+					/>
+					Pular derrotados na ordem
+				</label>
 			)}
 			{isGM && round === null && rows.length > 0 && (
 				<Button
@@ -629,11 +681,26 @@ export function VTTCombatPanel(props: CombatPanelProps) {
 	return (
 		<aside
 			aria-label="Combate"
+			{...stage("panel")}
 			className="pointer-events-auto absolute top-32 right-3 z-30 flex max-h-[min(32rem,calc(100dvh-14rem))] w-80 flex-col gap-3 overflow-hidden rounded-2xl border border-border/70 bg-card/95 p-3 shadow-2xl backdrop-blur-md select-none"
 		>
-			<h2 className="font-display text-base font-semibold text-foreground">
-				Combate
-			</h2>
+			<div className="flex shrink-0 items-center justify-between gap-2">
+				<h2 className="font-display text-base font-semibold text-foreground">
+					Combate
+				</h2>
+				{/* Sem isto, o Voltar do telefone deitado sairia da mesa. */}
+				<Button
+					type="button"
+					variant="ghost"
+					size="icon-touch"
+					className="-my-1.5 -mr-1.5"
+					aria-label="Fechar combate"
+					data-vtt-back=""
+					onClick={() => useCombatStore.getState().setPanelOpen(false)}
+				>
+					<X aria-hidden="true" />
+				</Button>
+			</div>
 			<CombatPanelContent {...props} />
 		</aside>
 	);

@@ -83,7 +83,8 @@ vi.mock("@/lib/supabase", () => ({
 			args?: { p_formula?: string; p_roll_id?: string },
 		) => {
 			if (db.gate) await db.gate;
-			if (name === "roll_dice") {
+			if (name === "get_campaign_members") return { data: [], error: null };
+			if (name === "roll_dice_once" || name === "roll_dice") {
 				db.rollsCalls += 1;
 				db.lastFormula = args?.p_formula ?? null;
 				if (db.rollError) return { data: null, error: db.rollError };
@@ -101,7 +102,7 @@ vi.mock("@/lib/supabase", () => ({
 				db.damageCalls.push(args?.p_roll_id ?? "");
 				return { data: { applied: true }, error: null };
 			}
-			if (name === "post_table_message") {
+			if (name === "post_table_message_once") {
 				db.chatCalls += 1;
 				return { data: "chat-1", error: null };
 			}
@@ -432,7 +433,7 @@ describe("feed da mesa", () => {
 		expect(screen.queryByText(FEED_EMPTY_TEXT)).toBeNull();
 		expect(screen.queryByRole("button", { name: "Rolar" })).toBeNull();
 		expect(
-			screen.queryByRole("button", { name: "Iniciar nova sessão" }),
+			screen.queryByRole("button", { name: "Limpar o chat da mesa" }),
 		).toBeNull();
 		await act(async () => {
 			release?.();
@@ -477,7 +478,7 @@ describe("feed da mesa", () => {
 		expect(screen.queryByText("1d20+3")).toBeNull();
 		expect(screen.queryByText("Secreta")).toBeNull();
 		expect(
-			screen.queryByRole("button", { name: "Iniciar nova sessão" }),
+			screen.queryByRole("button", { name: "Limpar o chat da mesa" }),
 		).toBeNull();
 		expect(document.querySelector("select")).toBeNull();
 	});
@@ -536,34 +537,32 @@ describe("feed da mesa", () => {
 				.disabled,
 		).toBe(true);
 		fireEvent.click(
-			screen.getByRole("button", { name: "Iniciar nova sessão" }),
+			screen.getByRole("button", { name: "Limpar o chat da mesa" }),
 		);
 		expect(
-			await screen.findByRole("heading", { name: "Iniciar a sessão 2?" }),
+			await screen.findByRole("heading", { name: "Limpar o chat da mesa?" }),
 		).toBeTruthy();
 		expect(
 			screen.getByText(
-				"O feed de rolagens e mensagens vai ficar em branco para todos na mesa. Essa ação não pode ser desfeita.",
+				"As rolagens e mensagens somem da mesa para todos. Essa ação não pode ser desfeita.",
 			),
 		).toBeTruthy();
 		fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
 		await waitFor(() =>
 			expect(
-				screen.queryByRole("heading", { name: "Iniciar a sessão 2?" }),
+				screen.queryByRole("heading", { name: "Limpar o chat da mesa?" }),
 			).toBeNull(),
 		);
 		expect(db.sessionCalls).toBe(0);
 		expect(screen.getByText("1d20+2")).toBeTruthy();
 		fireEvent.click(
-			screen.getByRole("button", { name: "Iniciar nova sessão" }),
+			screen.getByRole("button", { name: "Limpar o chat da mesa" }),
 		);
 		fireEvent.click(
-			await screen.findByRole("button", { name: "Iniciar sessão 2" }),
+			await screen.findByRole("button", { name: "Limpar o chat" }),
 		);
 		await waitFor(() => expect(db.sessionCalls).toBe(1));
-		expect(
-			await screen.findByText("Sessão 2 iniciada — o feed começa em branco"),
-		).toBeTruthy();
+		expect(await screen.findByText("Chat novo: começa em branco")).toBeTruthy();
 		expect(screen.queryByText("1d20+2")).toBeNull();
 	});
 
@@ -624,7 +623,7 @@ describe("feed da mesa", () => {
 		db.sessions = [{ id: "s1", started_at: "2026-10-29T18:00:00.000Z" }];
 		useVTTStore.setState({ isGM: false });
 		render(<VTTFeedPanel />);
-		expect(await screen.findByText(/Sessão 1 iniciada/)).toBeTruthy();
+		expect(await screen.findByText(/Chat novo/)).toBeTruthy();
 		for (let index = 0; index < 5; index++) {
 			const row = {
 				id: `secret-${index}`,
@@ -921,9 +920,8 @@ describe("Revisão de dano durante a partida", () => {
 		expect(screen.queryByText(/Segredo da cripta/)).toBeNull();
 		expect(db.damageCalls).toEqual([]);
 		fireEvent.click(screen.getByRole("button", { name: "Confirmar dano" }));
-		expect(await screen.findByText("Dano aplicado")).toBeTruthy();
-		expect(db.damageCalls).toEqual(["primeira"]);
-		fireEvent.click(screen.getByRole("button", { name: "Fechar revisão" }));
+		// Aplicado, a revisão se fecha sozinha e a próxima rolagem aparece.
+		await waitFor(() => expect(db.damageCalls).toEqual(["primeira"]));
 		expect(await screen.findByText("Resultado: 7")).toBeTruthy();
 	});
 

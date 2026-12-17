@@ -2,18 +2,26 @@ import type { StateCreator } from "zustand";
 import { normalizeItemWeapon } from "@/core/rules/item-mechanics";
 import { audienceFromRow } from "../image-visibility";
 import {
+	loadImportedExtras,
+	mergeImportedExtras,
+} from "../portable/imported-extras";
+import {
 	fetchGlobalTotalCount,
 	loadRemoteActivity,
 	loadRemoteState,
 } from "../remote-store";
+import { sameJson } from "../same-json";
+import { loadSessionDmNotes } from "../session-dm-notes";
 import { getSupabase } from "../supabase";
 import type { UserPlan } from "../user-plan";
+import { characterCatchup } from "./character-catchup";
 import { characterDefaults } from "./character-slice";
 import {
 	itemDefaults,
 	locationDefaults,
 	loreDefaults,
 } from "./collection-slice";
+import { mergeGroupRecords, uploadLocalGroupRecords } from "./group-records";
 import { BASE_LOAD_ERROR_MESSAGE, remoteErrorMessage } from "./helpers";
 import { npcDefaults } from "./npc-slice";
 import { sessionDefaults } from "./session-slice";
@@ -158,7 +166,10 @@ const ENTITY_KIND_LABELS: Record<string, string> = {
 	locations: "Local",
 	lores: "Lore",
 	image_assets: "Imagem",
+	campaign_quests: "Missão",
+	campaign_loot: "Tesouro",
 };
+const FEMININE_LABELS = new Set(["Sessão", "Imagem", "Missão"]);
 
 function extractEntityName(row: SupabasePayloadRow | null): string {
 	if (!row) return "Registro";
@@ -189,24 +200,25 @@ function buildEntityNotification(
 	label: string,
 	entityName: string,
 ): Omit<AppNotification, "id" | "createdAt" | "read"> | null {
+	const o = FEMININE_LABELS.has(label) ? "a" : "o";
 	if (eventType === "INSERT") {
 		return {
 			variant: "info",
-			title: `Novo ${label}`,
-			description: `"${entityName}" foi criado na campanha compartilhada.`,
+			title: `${o === "a" ? "Nova" : "Novo"} ${label}`,
+			description: `"${entityName}" foi criad${o} na campanha compartilhada.`,
 		};
 	}
 	if (eventType === "UPDATE") {
 		return {
 			variant: "info",
-			title: `${label} Atualizado`,
+			title: `${label} Atualizad${o}`,
 			description: `"${entityName}" teve alterações salvas.`,
 		};
 	}
 	if (eventType === "DELETE") {
 		return {
 			variant: "error",
-			title: `${label} Removido`,
+			title: `${label} Removid${o}`,
 			description: `Um registro de ${label.toLowerCase()} foi deletado.`,
 		};
 	}
@@ -233,8 +245,8 @@ function isRealtimeEchoOfLocalMutation(
 		const localItem = currentArray.find((item) => item.id === newRow.id);
 		if (!localItem) return false;
 		const incoming = newRow.data as Record<string, unknown>;
-		return Object.keys(incoming).every(
-			(key) => localItem[key] === incoming[key],
+		return Object.keys(incoming).every((key) =>
+			sameJson(localItem[key], incoming[key]),
 		);
 	}
 	if (eventType === "DELETE" && oldRow?.id) {
@@ -567,6 +579,7 @@ export const createSyncSlice: StateCreator<RPGState, [], [], SyncSlice> = (
 				customTemplates: ensureArray(
 					remote.customTemplates,
 				) as CustomTemplate[],
+				...mergeGroupRecords(startCampaignId, remote),
 				imageAssets: ensureArray(remote.imageAssets) as ImageAsset[],
 				activityLog: ensureArray(remote.activityLog) as ActivityEntry[],
 				activityLoadError: remote.activityLoadError ?? null,
@@ -591,6 +604,20 @@ export const createSyncSlice: StateCreator<RPGState, [], [], SyncSlice> = (
 				remoteLoadError: null,
 				syncError: null,
 			});
+			const role = get().campaigns.find(
+				({ id }) => id === startCampaignId,
+			)?.myRole;
+			if (get().groupRecordsStatus === "ready") {
+				if (role !== "viewer")
+					void uploadLocalGroupRecords(get, set, startCampaignId);
+			} else if (role === "owner")
+				void loadImportedExtras(startCampaignId).then(
+					(extras) => {
+						if (get().activeCampaignId === startCampaignId)
+							set((s) => mergeImportedExtras(s, startCampaignId, extras));
+					},
+					() => {},
+				);
 		} catch {
 			if (
 				loadToken !== remoteLoadToken ||
@@ -630,6 +657,7 @@ export const createSyncSlice: StateCreator<RPGState, [], [], SyncSlice> = (
 		const channelName = `db-changes-${campaignId || "global"}-${uniqueSuffix}`;
 
 		let isCleanedUp = false;
+		const catchup = characterCatchup(get, set);
 		let channel: ReturnType<typeof supabase.channel> | null = null;
 
 		void supabase.auth.getUser().then(({ data }) => {
@@ -638,6 +666,7 @@ export const createSyncSlice: StateCreator<RPGState, [], [], SyncSlice> = (
 
 			channel = supabase
 				.channel(channelName)
+				.on("system", {}, catchup.system)
 				.on("postgres_changes", { event: "*", schema: "public" }, (payload) => {
 					const { eventType, table, new: newRow, old: oldRow } = payload;
 
@@ -649,6 +678,8 @@ export const createSyncSlice: StateCreator<RPGState, [], [], SyncSlice> = (
 						locations: "locations",
 						lores: "lores",
 						custom_templates: "customTemplates",
+						campaign_quests: "quests",
+						campaign_loot: "partyLoot",
 						image_assets: "imageAssets",
 						activity_log: "activityLog",
 						factions: "factions",
@@ -754,7 +785,17 @@ export const createSyncSlice: StateCreator<RPGState, [], [], SyncSlice> = (
 					const belongsToOwnerCampaigns =
 						rowCampaignId && ownerCampaignIds.includes(rowCampaignId);
 
+					// Com RLS, a remoção chega só com o id: vale se o registro está aqui.
+					const removedFromHere =
+						eventType === "DELETE" &&
+						rowCampaignId === null &&
+						rowWorldId === null &&
+						(get()[storeKey] as Array<{ id: string }>).some(
+							(item) => item.id === oldRow.id,
+						);
+
 					const isRelevant =
+						removedFromHere ||
 						belongsToActiveCampaign ||
 						belongsToActiveWorld ||
 						belongsToActiveWorldNews ||
@@ -776,7 +817,12 @@ export const createSyncSlice: StateCreator<RPGState, [], [], SyncSlice> = (
 						isRelevant &&
 						!isOwnAction &&
 						currentUserId != null &&
-						table in ENTITY_KIND_LABELS
+						table in ENTITY_KIND_LABELS &&
+						// Com a Mochila aberta, a própria lista já mostra a mudança.
+						!(
+							table === "campaign_loot" &&
+							document.querySelector("[data-party-loot]")
+						)
 					) {
 						const entityName = extractEntityName(newRowCasted ?? oldRowCasted);
 						const label = ENTITY_KIND_LABELS[table] || "Registro";
@@ -799,6 +845,29 @@ export const createSyncSlice: StateCreator<RPGState, [], [], SyncSlice> = (
 
 					if (isCountTable && belongsToOwnerCampaigns) {
 						applyGlobalRecordsCountChange(set, eventType);
+					}
+
+					if (
+						table === "sessions" &&
+						eventType !== "DELETE" &&
+						(activeCamp?.myRole === "owner" || activeCamp?.myRole === "editor")
+					) {
+						// A linha ao vivo vem sem a nota do mestre, que não é transmitida.
+						const id = newRow.id as string;
+						void loadSessionDmNotes([id]).then(
+							(notes) => {
+								if (!notes) return;
+								set((state) => ({
+									sessions: state.sessions.map((session) =>
+										session.id === id
+											? { ...session, dmNotes: notes.get(id) ?? "" }
+											: session,
+									),
+								}));
+							},
+							// Sem resposta, a tela mantém a nota que já tinha.
+							() => {},
+						);
 					}
 
 					set((state) => {
@@ -970,6 +1039,7 @@ export const createSyncSlice: StateCreator<RPGState, [], [], SyncSlice> = (
 
 			channel.subscribe((status, err) => {
 				console.log("[Realtime subscription status]", status, err);
+				catchup.status(status);
 				if (status === "CHANNEL_ERROR") {
 					console.error("Realtime channel error:", err);
 				}
@@ -978,6 +1048,7 @@ export const createSyncSlice: StateCreator<RPGState, [], [], SyncSlice> = (
 
 		return () => {
 			isCleanedUp = true;
+			catchup.stop();
 			if (channel) {
 				void supabase.removeChannel(channel);
 			}
@@ -992,6 +1063,9 @@ export const createSyncSlice: StateCreator<RPGState, [], [], SyncSlice> = (
 			locations: [],
 			lores: [],
 			customTemplates: [],
+			quests: [],
+			partyLoot: [],
+			groupRecordsStatus: "loading",
 			imageAssets: [],
 			activityLog: [],
 			factions: [],
@@ -1020,6 +1094,9 @@ export const createSyncSlice: StateCreator<RPGState, [], [], SyncSlice> = (
 			locations: [],
 			lores: [],
 			customTemplates: [],
+			quests: [],
+			partyLoot: [],
+			groupRecordsStatus: "loading",
 			imageAssets: [],
 			activityLog: [],
 			factions: [],

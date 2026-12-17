@@ -1,3 +1,4 @@
+import { type AdventureHero, heroSheet } from "@/lib/adventures/heroes";
 import type { VTTLightSource } from "@/lib/vtt/light-zones";
 import {
 	rememberStudioDraft,
@@ -56,6 +57,7 @@ type DraftContent = Pick<
 	| "surfaceEffects"
 	| "ambientLight"
 	| "ambiencePreset"
+	| "arrivalText"
 > & {
 	canvas: HTMLCanvasElement;
 	walls: Omit<StudioDraft["walls"][number], "id" | "sceneId">[];
@@ -72,6 +74,7 @@ async function prepareDraft(
 		lights,
 		ambientLight,
 		ambiencePreset,
+		arrivalText,
 		environment,
 		cryptFloor,
 		furniture,
@@ -97,6 +100,7 @@ async function prepareDraft(
 		grid,
 		ambientLight,
 		ambiencePreset,
+		...(arrivalText && { arrivalText }),
 		environment,
 		cryptFloor,
 		furniture,
@@ -130,10 +134,36 @@ export async function sendStudioMap(
 	campaignId: string,
 	root: StudioMap,
 	maps: readonly StudioMap[] = [],
+	adventure?: {
+		title: string;
+		guide: readonly { title: string; text: string }[];
+		heroes?: readonly AdventureHero[];
+	},
 ) {
-	await publishLinkedDraft(campaignId, root, maps, (id) =>
-		prepareMapDraft(campaignId, root, id),
-	);
+	await publishLinkedDraft(campaignId, root, maps, async (id) => ({
+		...(await prepareMapDraft(campaignId, root, id)),
+		...(adventure && {
+			adventure: adventure.title,
+			guide: adventureNote(adventure.title, adventure.guide),
+			...(adventure.heroes?.length && {
+				heroes: adventure.heroes.map((hero) => ({
+					id: crypto.randomUUID(),
+					sheet: heroSheet(hero),
+				})),
+			}),
+		}),
+	}));
+}
+
+function adventureNote(
+	title: string,
+	guide: readonly { title: string; text: string }[],
+) {
+	return {
+		id: crypto.randomUUID(),
+		title,
+		body: guide.map(({ title, text }) => `${title}\n${text}`).join("\n\n"),
+	};
 }
 
 async function publishLinkedDraft(
@@ -226,13 +256,7 @@ export async function sendStudioAdventure(campaignId: string) {
 	await publishDraft({
 		...root,
 		adventure: STUDIO_ADVENTURE_NAME,
-		guide: {
-			id: crypto.randomUUID(),
-			title: STUDIO_ADVENTURE_NAME,
-			body: STUDIO_ADVENTURE_GUIDE.map(
-				({ title, text }) => `${title}\n${text}`,
-			).join("\n\n"),
-		},
+		guide: adventureNote(STUDIO_ADVENTURE_NAME, STUDIO_ADVENTURE_GUIDE),
 		linked: [{ ...lower, initialVisibility: "exploration" }],
 		passages: [
 			passage(tavern, root.id, lower.id),
@@ -284,6 +308,7 @@ async function prepareMapDraft(
 				lanterns.filter(({ lightLevel }) => lightLevel !== "dark").length,
 			),
 			ambiencePreset: map.ambiencePreset,
+			arrivalText: map.arrivalText,
 			canvas,
 			grid,
 			walls,

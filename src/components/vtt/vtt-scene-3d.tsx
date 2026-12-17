@@ -1,3 +1,4 @@
+import { Locate } from "lucide-react";
 import {
 	lazy,
 	type ReactNode,
@@ -28,15 +29,10 @@ import type { StudioMovePreview } from "@/components/vtt-v2/studio-move-preview"
 import type { StudioRuler } from "@/components/vtt-v2/studio-rulers";
 import type { StudioCameraControls } from "@/components/vtt-v2/studio-table-3d";
 import type { StudioTacticalGrid } from "@/components/vtt-v2/studio-tactical-grid";
-import {
-	computeEffectiveStats,
-	convertDistance,
-	speedUnitOf,
-} from "@/core/rules";
 import { useRPGStore } from "@/lib/store";
-import { SYSTEM_CONFIG } from "@/lib/systems";
 import { cn } from "@/lib/utils";
 import { measureAttackDistance } from "@/lib/vtt/attack-range";
+import { suggestAttackTarget } from "@/lib/vtt/attack-target";
 import { playPingAudio } from "@/lib/vtt/audio";
 import {
 	type Campaign3DMovePlan,
@@ -64,18 +60,21 @@ import { snapToGrid } from "@/lib/vtt/grid-math";
 import { setPlayerSceneLight } from "@/lib/vtt/light-zone-sync";
 import type { VTTLightSource } from "@/lib/vtt/light-zones";
 import { wallBlocksRay } from "@/lib/vtt/line-of-sight";
-import { distanceThisTurn, measureTokenMove } from "@/lib/vtt/move-history";
+import { measureTokenMove } from "@/lib/vtt/move-history";
 import { useMoveStore } from "@/lib/vtt/move-store";
 import { recordMove } from "@/lib/vtt/move-sync";
-import { requestPassage } from "@/lib/vtt/passage-requests";
 import {
 	canControlVTTToken,
 	type VTTCharacterOwner,
 } from "@/lib/vtt/permissions";
 import { allowedPingKind } from "@/lib/vtt/ping-kinds";
 import { highlightTarget } from "@/lib/vtt/ping-target";
+import { explainRefusedToken } from "@/lib/vtt/refused-token";
 import { formatDistance, measureRulerPath } from "@/lib/vtt/ruler-path";
+import { sendPassageRequest } from "@/lib/vtt/send-passage-request";
+import { useSpellFxStore } from "@/lib/vtt/spell-fx/store";
 import { type SpellTerrain, spellTerrain } from "@/lib/vtt/spell-terrain";
+import { stage } from "@/lib/vtt/stage";
 import { StatusIcon } from "@/lib/vtt/status-icons";
 import { isStudioEncounterEnemy } from "@/lib/vtt/studio-enemy-sheet";
 import { hasStudioFurnitureObstacles } from "@/lib/vtt/studio-furniture-obstacles";
@@ -86,7 +85,6 @@ import {
 	type VTTSpellTemplate,
 } from "@/lib/vtt/template-math";
 import { selectionFromMarquee } from "@/lib/vtt/token-selection";
-import { tokenSheetCharacter } from "@/lib/vtt/token-sheet";
 import type {
 	VTTDiagonalRule,
 	VTTPingEvent,
@@ -106,7 +104,10 @@ import {
 	isOpenable,
 	type WallPoint,
 } from "@/lib/vtt/walls";
+import { useCompactTable } from "./use-compact-table";
 import { ownsPlayableToken, usePlayerTurn } from "./use-player-turn";
+import { useFrozenCast, useSpellSight } from "./use-spell-sight";
+import { useTurnMovement } from "./use-turn-movement";
 import { useVTTScene3DFog } from "./use-vtt-scene-3d-fog";
 import { useVTTScene3DRuler } from "./use-vtt-scene-3d-ruler";
 import { useVTTSceneDiscoveries } from "./use-vtt-scene-discoveries";
@@ -117,19 +118,19 @@ import {
 } from "./use-vtt-token-clipboard";
 import { useBoardAim, VTTAimPicker } from "./vtt-aim-picker";
 import { type ApproachDraft, sameApproach, VTTApproach } from "./vtt-approach";
+import { VTTBattleWatch } from "./vtt-battle-watch";
 import { VTTBoardAttacks } from "./vtt-board-attacks";
 import { VTTBoardHp, type WriteBoardToken } from "./vtt-board-hp";
 import { VTTCombatPanel } from "./vtt-combat-panel";
 import { VTTInitiativeStrip } from "./vtt-initiative-strip";
+import { useLastOwnToken, VTTSwitchToken } from "./vtt-own-tokens";
 import type { PassageActivate } from "./vtt-passage-arrival";
 import { VTTPinnedRuler } from "./vtt-pinned-ruler";
 import { VTTPlayerCard } from "./vtt-player-card";
 import { VTTPreparedEncounterDialog } from "./vtt-prepared-encounter-dialog";
 import { useVTTScene3DLightTool } from "./vtt-scene-3d-light-tool";
-import {
-	useCompactSceneCommands,
-	VTTSceneCommands,
-} from "./vtt-scene-commands";
+import { VTTSceneCommands } from "./vtt-scene-commands";
+import { VTTTurnAction } from "./vtt-turn-action";
 
 const Board = lazy(() => import("@/components/vtt-v2/studio-table-3d"));
 
@@ -247,7 +248,7 @@ export function VTTScene3D({
 	onReturnToPlan?: () => void;
 	arrivalFocus?: WallPoint;
 }) {
-	const mobile = useCompactSceneCommands();
+	const mobile = useCompactTable();
 	const measurePointer = useVTTScene3DRuler(scene, onBroadcastRuler);
 	const localRuler = useVTTStore((state) => state.activeMeasurement);
 	const remoteRulers = useVTTStore((state) => state.remoteMeasurements);
@@ -365,6 +366,7 @@ export function VTTScene3D({
 		id: string;
 	} | null>(null);
 	const attackFeedback = useVTTStore((state) => state.attackFeedback);
+	const tokenOutcomes = useVTTStore((state) => state.tokenOutcomes);
 	const respectWallsId = useId();
 	const [respectWalls, setRespectWalls] = useState(true);
 	const [origin, setOrigin] = useState<WallPoint | null>(null);
@@ -478,15 +480,13 @@ export function VTTScene3D({
 	const active = previewing
 		? undefined
 		: displayTokens.find((token) => token.id === selected);
+	const ownsHere = Boolean(userId) && scene.isActive && !isGM && !isCoGM;
 	const showPlayerEntry =
-		Boolean(userId) &&
-		scene.isActive &&
-		!isGM &&
-		!isCoGM &&
-		tool === "select" &&
-		!active &&
-		!group;
-	const selectableIds = showPlayerEntry
+		ownsHere &&
+		// Com a Mão ou a Régua, a faixa curta continua: é quando mais se usa
+		// "Localizar".
+		(tool !== "select" || (!active && !group));
+	const selectableIds = ownsHere
 		? new Set(
 				displayTokens
 					.filter(({ viewerHidden }) => !viewerHidden)
@@ -502,10 +502,8 @@ export function VTTScene3D({
 					ownsPlayableToken(token, scene.id, userId, characterOwners),
 			)
 		: [];
-	const playerActor =
-		playerActors.length === 1
-			? displayTokens.find(({ id }) => id === playerActors[0].id)
-			: undefined;
+	const lastOwn = useLastOwnToken(playerActors, selected);
+	const playerActor = displayTokens.find(({ id }) => id === lastOwn?.id);
 	const conditions = summarizeConditions(active?.conditions, 2);
 	const activeToken = active && tokens.find((token) => token.id === active.id);
 	const discoveryToken =
@@ -531,7 +529,14 @@ export function VTTScene3D({
 		onRequestPassage:
 			!isGM && !isCoGM && discoveryToken
 				? (point, passageId) => {
-						void sendPassageRequest(point, discoveryToken.id, passageId);
+						void sendPassageRequest({
+							sceneId: scene.id,
+							tokenId: discoveryToken.id,
+							passageId,
+							onUnavailable: onBroadcastPing
+								? () => pingPoint(point, undefined, passageId)
+								: undefined,
+						});
 					}
 				: undefined,
 	});
@@ -557,78 +562,10 @@ export function VTTScene3D({
 	const canAct =
 		activeToken &&
 		canControlVTTToken(activeToken, userId, isGM || isCoGM, characterOwners);
-	const takesTurn = Boolean(
-		canAct &&
-			!group &&
-			activeToken &&
-			combatId &&
-			round !== null &&
-			combatants.some(
-				({ id, tokenId }) => id === turnId && tokenId === activeToken.id,
-			),
+	const { movement, moveLog, independentSheet } = useTurnMovement(
+		scene,
+		canAct && !group ? activeToken : undefined,
 	);
-	const linkedCharacter = useRPGStore((state) =>
-		takesTurn && !activeToken?.hasIndependentSheet
-			? state.characters.find(({ id }) => id === activeToken?.characterId)
-			: undefined,
-	);
-	const independentSheet = useVTTStore((state) =>
-		takesTurn && activeToken?.hasIndependentSheet
-			? state.tokenSheets?.[activeToken.id]
-			: undefined,
-	);
-	const items = useRPGStore((state) => (takesTurn ? state.items : undefined));
-	const totalMovement = useMemo(() => {
-		const sheet = independentSheet
-			? tokenSheetCharacter(independentSheet)
-			: linkedCharacter;
-		if (
-			!sheet ||
-			typeof sheet.speed !== "number" ||
-			!Number.isFinite(sheet.speed)
-		)
-			return null;
-		const unit = speedUnitOf(
-			sheet,
-			SYSTEM_CONFIG[sheet.system]?.speedUnit ?? "",
-		);
-		const effective = computeEffectiveStats(
-			sheet,
-			new Map(items?.map((item) => [item.id, item])),
-		);
-		return convertDistance(effective.speed.total, unit, scene.gridScaleUnit);
-	}, [independentSheet, items, linkedCharacter, scene.gridScaleUnit]);
-	const moveLog = useMoveStore((state) =>
-		takesTurn ? state.moves : undefined,
-	);
-	const moveLogReady = useMoveStore((state) => state.status === "ready");
-	const movement = useMemo(() => {
-		if (
-			!combatId ||
-			round === null ||
-			!activeToken ||
-			!moveLog ||
-			totalMovement === null ||
-			!moveLogReady
-		)
-			return null;
-		const spent = distanceThisTurn(
-			moveLog,
-			combatId,
-			round,
-			activeToken.id,
-			scene.gridScaleUnit,
-		);
-		return { spent, remaining: Math.max(0, totalMovement - spent) };
-	}, [
-		activeToken,
-		combatId,
-		moveLog,
-		moveLogReady,
-		round,
-		scene.gridScaleUnit,
-		totalMovement,
-	]);
 	const activeAttack =
 		!previewing &&
 		tool === "select" &&
@@ -733,6 +670,21 @@ export function VTTScene3D({
 				(viewerIsGM || canHighlight(point)),
 		);
 	}, [attackingId, displayTokens, tokens, viewerIsGM, canHighlight]);
+	/** O alvo já vem marcado, só entre as peças que esta tela mostra. */
+	function suggestTarget(attackerId: string, lastId?: string | null) {
+		const attacker = tokens.find(({ id }) => id === attackerId);
+		if (!attacker) return null;
+		const seen = new Set(
+			displayTokens
+				.filter(({ point }) => viewerIsGM || canHighlight(point))
+				.map(({ id }) => id),
+		);
+		return suggestAttackTarget(
+			attacker,
+			tokens.filter(({ id }) => seen.has(id)),
+			lastId,
+		);
+	}
 	const aimPicker = useBoardAim({
 		attacker: pickingTarget || activeAttack?.targetId ? active : undefined,
 		candidates: pickingTarget ? attackTargets : NO_AIM_CANDIDATES,
@@ -1121,6 +1073,13 @@ export function VTTScene3D({
 		() => new Set(turnTokens.map(({ id }) => id)),
 		[turnTokens],
 	);
+	useSpellSight(tokens, (token) => turnTokenIds.has(token.id));
+	const cast = useSpellFxStore((state) => state.cast);
+	// Decidido quando a magia sai. Quem entrar na vista depois não herda a trilha.
+	const spellCast = useFrozenCast(
+		previewing || cast?.sceneId !== scene.id ? null : cast,
+		(id) => turnTokenIds.has(id),
+	);
 	const turnTokenId = turnRingTokenId(
 		{ round, turnId },
 		combatants,
@@ -1392,6 +1351,18 @@ export function VTTScene3D({
 		} else {
 			setAddingToGroup(false);
 		}
+		const picked = state.tokens.find((entry) => entry.id === id);
+		if (
+			picked &&
+			userId &&
+			!canControlVTTToken(
+				picked,
+				userId,
+				state.isGM || state.isCoGM,
+				characterOwners,
+			)
+		)
+			explainRefusedToken(picked, userId);
 		state.toggleSelectTokenId(id, additive);
 		setAttack(null);
 		setMoveDraft(null);
@@ -1589,28 +1560,6 @@ export function VTTScene3D({
 		if (reviewing) return;
 		if (pickingTarget) pickAttackTarget(id);
 		else selectToken(id);
-	}
-
-	async function sendPassageRequest(
-		point: WallPoint,
-		tokenId: string,
-		passageId: string,
-	) {
-		const outcome = await requestPassage(scene.id, tokenId, passageId).catch(
-			() => "rejected" as const,
-		);
-		if (useVTTStore.getState().activeSceneId !== scene.id) return;
-		if (outcome === "unavailable" && onBroadcastPing) {
-			pingPoint(point, undefined, passageId);
-		} else if (outcome === "sent") {
-			showToast("info", { title: "Pedido de passagem enviado" });
-		} else {
-			showToast("error", {
-				title: "Não foi possível pedir a passagem",
-				description:
-					"Confira a conexão e se a miniatura ainda está perto da entrada.",
-			});
-		}
 	}
 
 	function pingPoint(
@@ -1875,6 +1824,11 @@ export function VTTScene3D({
 		});
 
 		setMessage("");
+		// Quem anda continua à vista, com espaço para o próximo passo.
+		const mine = writeAttempts.find(({ token }) =>
+			playerActors.some(({ id }) => id === token.id),
+		);
+		if (mine) cameraRef?.current?.keepInView?.(mine.position);
 		useVTTStore.getState().updateTokens(
 			writeAttempts.map(({ token, position, rotation, travelPath }) => ({
 				tokenId: token.id,
@@ -2224,7 +2178,11 @@ export function VTTScene3D({
 		!addingToGroup &&
 		!discoveries.isPlacing &&
 		!passages.isPlacing && (
-			<div className="absolute bottom-[var(--vtt-zoom-clearance,4.25rem)] left-[4.75rem] z-20 flex max-w-[calc(100%-5.5rem)] flex-wrap gap-2">
+			<div
+				{...stage("corner")}
+				data-vtt-left=""
+				className="absolute z-20 flex w-fit flex-wrap gap-2"
+			>
 				{preparedEnemies.length > 0 && (
 					<Button
 						size="touch"
@@ -2260,6 +2218,15 @@ export function VTTScene3D({
 	) : null;
 	return (
 		<>
+			{!previewing && (
+				<VTTBattleWatch
+					sceneId={scene.id}
+					tokens={tokens}
+					visibleIds={turnTokenIds}
+					stamp={linkedSheetHp}
+					cast={spellCast}
+				/>
+			)}
 			{!previewing && (
 				<VTTCombatPanel
 					in3D
@@ -2300,7 +2267,6 @@ export function VTTScene3D({
 			{passages.dialog}
 			{!previewing && (
 				<VTTPinnedRuler
-					in3D
 					follow={
 						routePlan
 							? {
@@ -2336,6 +2302,7 @@ export function VTTScene3D({
 			>
 				<Board
 					initialFocus={arrivalFocus}
+					arriveClose={!viewerIsGM && scene.fogEnabled && scene.fogExploration}
 					immersive={immersive}
 					onReturnToPlan={onReturnToPlan}
 					cameraRef={cameraRef}
@@ -2369,7 +2336,9 @@ export function VTTScene3D({
 							: attackAim
 					}
 					attackFeedback={visibleAttackFeedback}
+					outcomes={previewing ? undefined : tokenOutcomes}
 					areaTargetIds={areaReview?.ids}
+					spellCast={spellCast}
 					areaImpact={areaImpact?.sceneId === scene.id ? areaImpact : null}
 					focusTurn={
 						followTurns && !previewing && turnTokenId
@@ -2454,7 +2423,10 @@ export function VTTScene3D({
 				/>
 			</Suspense>
 			{previewing ? (
-				<output className="hidden sm:block pointer-events-none absolute inset-x-12 bottom-[var(--vtt-zoom-clearance,4.25rem)] z-10 mx-auto w-fit max-w-[calc(100%-6rem)] rounded-lg bg-background/90 px-3 py-2 text-center text-xs text-muted-foreground">
+				<output
+					{...stage("bar")}
+					className="hidden sm:block pointer-events-none absolute z-10 w-fit rounded-lg bg-background/90 px-3 py-2 text-center text-xs text-muted-foreground"
+				>
 					{cameraMode === "tactical"
 						? "Prévia local do mapa. Arraste para deslocar a câmera."
 						: "Prévia local do mapa. Arraste para girar a câmera."}
@@ -2462,7 +2434,11 @@ export function VTTScene3D({
 			) : tool === "light" ? (
 				lightTool.panel
 			) : tool === "template" ? (
-				<div className="absolute inset-x-12 bottom-[var(--vtt-zoom-clearance,4.25rem)] z-20 mx-auto flex w-fit max-w-[calc(100%-6rem)] flex-wrap items-center justify-center gap-2 rounded-xl border border-border/70 bg-card/95 p-2">
+				<div
+					{...stage("bar")}
+					data-vtt-area-bar=""
+					className="absolute z-20 flex w-fit flex-wrap items-center justify-center gap-2 rounded-xl border border-border/70 bg-card/95 p-2"
+				>
 					<output className="px-1 text-center text-xs text-muted-foreground">
 						{areaWarning ??
 							(!origin
@@ -2532,7 +2508,10 @@ export function VTTScene3D({
 					)}
 				</div>
 			) : tool === "select" && (addingToGroup || group) ? (
-				<div className="absolute right-3 left-[4.75rem] bottom-[var(--vtt-zoom-clearance,4.25rem)] z-20 mx-auto flex w-fit max-w-[calc(100%-5.5rem)] lg:left-3 lg:max-w-[calc(100%-9.5rem)] flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card/95 p-2 shadow-md backdrop-blur-md">
+				<div
+					{...stage("bar")}
+					className="absolute z-20 flex w-fit lg:max-w-[calc(100%-9.5rem)] flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card/95 p-2 shadow-md backdrop-blur-md"
+				>
 					<div className="min-w-0 flex-1 px-1">
 						<p className="text-sm font-semibold tabular-nums">
 							{selection.length}{" "}
@@ -2609,19 +2588,23 @@ export function VTTScene3D({
 						undefined
 					}
 					data-vtt-cancel-first={onAttackMap || !!touchMove || undefined}
-					className="absolute right-3 left-[4.75rem] bottom-[var(--vtt-zoom-clearance,4.25rem)] z-20 mx-auto flex w-fit max-w-[calc(100%-5.5rem)] lg:left-3 lg:max-w-[calc(100%-9.5rem)] min-w-0 flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card/95 p-1.5 shadow-md backdrop-blur-md sm:gap-3"
+					data-vtt-bar-wide={ownsHere || undefined}
+					{...stage("bar")}
+					className="absolute z-20 flex w-fit lg:max-w-[calc(100%-9.5rem)] min-w-0 flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-card/95 p-1.5 shadow-md backdrop-blur-md sm:gap-3"
 				>
 					<div
 						className={cn(
-							"min-w-0 flex-1 basis-24 px-1.5",
+							"min-w-24 flex-1 basis-24 px-1.5",
 							onAttackMap && "hidden",
 						)}
 					>
 						<p className="truncate text-sm font-semibold">{active.name}</p>
 						{movement && !onAttackMap && (
 							<p className="text-xs tabular-nums text-muted-foreground">
-								{immersive ? (
-									<span className="max-sm:sr-only">{walkedLabel}</span>
+								{immersive || mobile ? (
+									<span className={mobile ? "sr-only" : "max-sm:sr-only"}>
+										{walkedLabel}
+									</span>
 								) : (
 									walkedLabel
 								)}
@@ -2697,7 +2680,13 @@ export function VTTScene3D({
 									</span>
 								</>
 							) : (
-								message || (movableToken ? "Toque no destino para mover" : "")
+								message ||
+								(movableToken && (
+									// Na luta, o alcance aceso no chão já diz onde tocar.
+									<span className={mobile && moveRange ? "sr-only" : undefined}>
+										Toque no destino para mover
+									</span>
+								))
 							)}
 						</output>
 					</div>
@@ -2766,6 +2755,7 @@ export function VTTScene3D({
 									size="touch"
 									variant={planRoute ? "secondary" : "ghost"}
 									data-vtt-route=""
+									aria-label="Contornar obstáculos"
 									aria-pressed={planRoute}
 									onClick={() => {
 										setWalkingRouteChoice(!walkingRoute);
@@ -2773,7 +2763,7 @@ export function VTTScene3D({
 										setMessage("");
 									}}
 								>
-									Contornar obstáculos
+									{mobile ? "Contornar" : "Contornar obstáculos"}
 								</Button>
 							)}
 							{(isGM || isCoGM) &&
@@ -2801,6 +2791,27 @@ export function VTTScene3D({
 								characterOwners={characterOwners}
 								onUpdateToken={onUpdateToken}
 							/>
+							{playerActors.some(({ id }) => id === active.id) && (
+								<>
+									<Button
+										type="button"
+										size="icon-touch"
+										variant="ghost"
+										className="shrink-0"
+										aria-label={`Localizar ${active.name}`}
+										title={`Localizar ${active.name}`}
+										onClick={() => locateBoardToken(active.id)}
+									>
+										<Locate aria-hidden="true" className="size-4" />
+									</Button>
+									<VTTSwitchToken
+										compact
+										tokens={playerActors}
+										currentId={active.id}
+										onChoose={focusBoardToken}
+									/>
+								</>
+							)}
 							<Button
 								type="button"
 								size="touch"
@@ -2875,9 +2886,9 @@ export function VTTScene3D({
 																? current.weaponId
 																: undefined,
 														targetId:
-															current?.attackerId === activeToken.id
-																? current.targetId
-																: null,
+															(current?.attackerId === activeToken.id &&
+																current.targetId) ||
+															suggestTarget(activeToken.id),
 														phase: "panel",
 													}
 												: current?.phase === "map" ||
@@ -2902,7 +2913,9 @@ export function VTTScene3D({
 			) : showPlayerEntry ? (
 				<div
 					data-vtt-player-entry=""
-					className="absolute right-3 left-[4.75rem] bottom-[var(--vtt-zoom-clearance,4.25rem)] z-20 mx-auto flex w-fit max-w-[calc(100%-5.5rem)] lg:left-3 lg:max-w-[calc(100%-9.5rem)] flex-wrap items-center justify-center gap-2 rounded-xl border border-border/70 bg-card/95 p-1.5 shadow-md backdrop-blur-md"
+					data-vtt-bar-wide=""
+					{...stage("bar")}
+					className="absolute z-20 flex w-fit lg:max-w-[calc(100%-9.5rem)] flex-wrap items-center justify-center gap-2 rounded-xl border border-border/70 bg-card/95 p-1.5 shadow-md backdrop-blur-md"
 				>
 					{nearbyOpeningAction}
 					{nearbyLightAction}
@@ -2927,36 +2940,40 @@ export function VTTScene3D({
 								Abrir biblioteca
 							</Button>
 						</>
-					) : playerActor ? (
-						<VTTPlayerCard
-							token={playerActor}
-							onLocate={() => focusBoardToken(playerActor.id)}
-							onSheet={() =>
-								useVTTStore.getState().setShowCharacterSheetId(playerActor.id)
-							}
-						/>
 					) : (
-						<DropdownMenu>
-							<DropdownMenuTrigger
-								render={<Button variant="secondary" size="touch" />}
-							>
-								Escolher miniatura
-							</DropdownMenuTrigger>
-							<DropdownMenuContent
-								side="top"
-								className="min-w-44 max-w-[calc(100vw-1.5rem)]"
-							>
-								{playerActors.map(({ id, name }) => (
-									<DropdownMenuItem
-										key={id}
-										className="min-h-11"
-										onClick={() => focusBoardToken(id)}
-									>
-										{name}
-									</DropdownMenuItem>
-								))}
-							</DropdownMenuContent>
-						</DropdownMenu>
+						playerActor && (
+							<>
+								<div className="flex min-w-0 grow basis-0 max-sm:min-w-[16.25rem] [&>*]:max-sm:w-full">
+									<VTTPlayerCard
+										token={playerActor}
+										onLocate={() => focusBoardToken(playerActor.id)}
+										onSheet={() =>
+											useVTTStore
+												.getState()
+												.setShowCharacterSheetId(playerActor.id)
+										}
+									/>
+								</div>
+								<VTTSwitchToken
+									tokens={playerActors}
+									currentId={playerActor.id}
+									onChoose={focusBoardToken}
+								/>
+								{turnTokenId === playerActor.id && (
+									<VTTTurnAction
+										token={playerActor}
+										onAttack={() => {
+											focusBoardToken(playerActor.id);
+											setAttack({
+												attackerId: playerActor.id,
+												targetId: suggestTarget(playerActor.id),
+												phase: "panel",
+											});
+										}}
+									/>
+								)}
+							</>
+						)
 					)}
 				</div>
 			) : (
@@ -2964,9 +2981,10 @@ export function VTTScene3D({
 				tool !== "ping" &&
 				tool !== "ruler" && (
 					<output
+						{...stage("bar")}
 						className={cn(
-							"pointer-events-none absolute inset-x-12 bottom-[var(--vtt-zoom-clearance,4.25rem)] z-10 mx-auto w-fit max-w-[calc(100%-6rem)] rounded-lg bg-background/90 px-3 py-2 text-center text-xs text-muted-foreground max-sm:right-3 max-sm:left-20",
-							!message && "[@media(max-height:500px)]:hidden",
+							"pointer-events-none absolute z-10 w-fit rounded-lg bg-background/90 px-3 py-2 text-center text-xs text-muted-foreground",
+							!message && "max-sm:hidden [@media(max-height:500px)]:hidden",
 						)}
 					>
 						{message ||

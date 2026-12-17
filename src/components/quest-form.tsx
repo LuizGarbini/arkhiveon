@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
@@ -152,6 +152,10 @@ export function QuestForm({ initialQuest, onClose }: QuestFormProps) {
 					value={notes}
 					onChange={(e) => setNotes(e.target.value)}
 				/>
+				<FieldDescription>
+					O grupo todo lê a missão inteira assim que você salvar. Segredos ficam
+					melhor nas Notas do mestre.
+				</FieldDescription>
 			</Field>
 
 			<div className="flex justify-end gap-2 pt-2">

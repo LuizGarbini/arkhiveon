@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
 	dragGhostShowsInitials,
+	tokenInitials,
 	tokenInitialsFontSize,
 } from "./token-initials";
 
@@ -20,5 +21,20 @@ describe("iniciais do token", () => {
 		expect(dragGhostShowsInitials(undefined)).toBe(true);
 		expect(dragGhostShowsInitials("  ")).toBe(true);
 		expect(dragGhostShowsInitials("/elara-portrait.png")).toBe(false);
+	});
+});
+
+describe("tokenInitials", () => {
+	it.each([
+		["Marta Cordame", "MC"],
+		["Marujo do Anzol", "MA"],
+		["Irene, a sinaleira", "IS"],
+		["Goblin 1", "G1"],
+		["Goblin 2", "G2"],
+		["Élia", "ÉL"],
+		["X", "X"],
+		["", ""],
+	])("%s vira %s", (name, initials) => {
+		expect(tokenInitials(name)).toBe(initials);
 	});
 });

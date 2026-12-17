@@ -10,8 +10,6 @@ interface DiceRollOverlayProps {
 	attributeLabel: string;
 	diceType: AnimatedDie;
 	modifier?: number;
-	/** Face já sorteada (ex.: pelo servidor da mesa); sem ela, sorteia aqui. */
-	result?: number;
 	onComplete: (value: number) => void;
 	onClose: () => void;
 }
@@ -140,35 +138,32 @@ function computeFaceGeometry(
 // ============================================================
 // Componente Principal
 // ============================================================
-export function DiceRollOverlay({
-	open,
+export function DiceRollOverlay({ open, ...roll }: DiceRollOverlayProps) {
+	// Cada rolagem monta de novo: o número da anterior nunca pisca na nova.
+	return open ? <RollingDie {...roll} /> : null;
+}
+
+function RollingDie({
 	attributeLabel,
 	diceType,
 	modifier = 0,
-	result,
 	onComplete,
 	onClose,
-}: DiceRollOverlayProps) {
+}: Omit<DiceRollOverlayProps, "open">) {
 	const [displayVal, setDisplayVal] = useState(0);
 	const [phase, setPhase] = useState<"rolling" | "result">("rolling");
 	const [opacity, setOpacity] = useState(0);
 	const canvasRef = useRef<HTMLCanvasElement>(null);
+	/** Um toque adianta o dado; com o resultado à vista, fecha. */
+	const advance = useRef<(() => void) | null>(null);
 
 	useEffect(() => {
-		if (!open) {
-			setOpacity(0);
-			return;
-		}
-
-		// Reset
 		setOpacity(1);
-		setPhase("rolling");
-		setDisplayVal(0);
 
 		if (!canvasRef.current) return;
 
 		const faces = Number(diceType.slice(1));
-		const finalVal = result ?? Math.floor(Math.random() * faces) + 1;
+		const finalVal = Math.floor(Math.random() * faces) + 1;
 
 		// ========================================================
 		// THREE.JS — Cena, Câmera, Renderer
@@ -516,11 +511,26 @@ export function DiceRollOverlay({
 		// ========================================================
 		let animId: number;
 		let lastTime = performance.now();
-		const animStartTime = lastTime;
+		let animStartTime = lastTime;
 		let resultShown = false;
 		let closeTimeout: ReturnType<typeof setTimeout>;
-		let finishTimeout: ReturnType<typeof setTimeout>;
+		let finishTimeout: ReturnType<typeof setTimeout> | undefined;
 		let particleFrame = 0;
+
+		const finish = () => {
+			clearTimeout(closeTimeout);
+			if (finishTimeout) return;
+			setOpacity(0);
+			finishTimeout = setTimeout(() => {
+				onComplete(finalVal);
+				onClose();
+			}, 200);
+		};
+		const settle = () => {
+			animStartTime = performance.now() - ROLL_DURATION;
+		};
+		advance.current = () => (resultShown ? finish() : settle());
+		if (matchMedia("(prefers-reduced-motion: reduce)").matches) settle();
 
 		const tick = () => {
 			const now = performance.now();
@@ -568,8 +578,8 @@ export function DiceRollOverlay({
 
 				diceGroup.position.set(0, 0, 0);
 
-				// Mostra resultado quando a rolagem atinge 88% (pousando e quase parado)
-				if (!resultShown && progress >= 0.88) {
+				// O número só aparece com o dado parado.
+				if (!resultShown && progress === 1) {
 					resultShown = true;
 					setPhase("result");
 					setDisplayVal(finalVal);
@@ -648,13 +658,7 @@ export function DiceRollOverlay({
 
 					const holdTime = isCrit20 || isCrit1 ? RESULT_HOLD_CRIT : RESULT_HOLD;
 
-					closeTimeout = setTimeout(() => {
-						setOpacity(0);
-						finishTimeout = setTimeout(() => {
-							onComplete(finalVal);
-							onClose();
-						}, 200);
-					}, holdTime);
+					closeTimeout = setTimeout(finish, holdTime);
 				}
 			} else {
 				// ——— Parado na posição final alinhada ———
@@ -674,6 +678,7 @@ export function DiceRollOverlay({
 		// Cleanup
 		// ========================================================
 		return () => {
+			advance.current = null;
 			clearTimeout(closeTimeout);
 			clearTimeout(finishTimeout);
 			cancelAnimationFrame(particleFrame);
@@ -681,17 +686,21 @@ export function DiceRollOverlay({
 			renderer.dispose();
 			disposeHierarchy(scene);
 		};
-	}, [open, diceType, result, onComplete, onClose]);
-
-	if (!open) return null;
+	}, [diceType, onComplete, onClose]);
 
 	return (
 		<div
 			style={{ opacity, transition: "opacity 200ms ease-out" }}
 			className="fixed inset-0 z-[100] flex flex-col items-center justify-center bg-black/92 backdrop-blur-md"
 		>
+			<button
+				type="button"
+				className="absolute inset-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+				aria-label={phase === "result" ? "Fechar rolagem" : "Ver resultado"}
+				onClick={() => advance.current?.()}
+			/>
 			{/* Header */}
-			<div className="text-center mb-6 animate-fade-in space-y-2">
+			<div className="pointer-events-none relative text-center mb-6 animate-fade-in space-y-2">
 				<span className="text-[10px] font-bold uppercase tracking-[0.25em] text-primary/80">
 					Rolando atributo
 				</span>
@@ -701,7 +710,7 @@ export function DiceRollOverlay({
 			</div>
 
 			{/* Canvas 3D */}
-			<div className="relative flex items-center justify-center h-80 w-80">
+			<div className="pointer-events-none relative flex items-center justify-center h-80 w-80">
 				<canvas
 					ref={canvasRef}
 					className="absolute inset-0 h-full w-full pointer-events-none"
@@ -709,7 +718,7 @@ export function DiceRollOverlay({
 			</div>
 
 			{/* Status / Resultado */}
-			<div className="mt-6 text-center h-16 flex flex-col items-center justify-center gap-1">
+			<div className="pointer-events-none relative mt-6 text-center h-16 flex flex-col items-center justify-center gap-1">
 				{phase !== "result" ? (
 					<div className="flex items-center gap-2 text-muted-foreground text-sm tracking-wide">
 						<Dices className="h-4 w-4 animate-spin text-primary" />
@@ -723,6 +732,11 @@ export function DiceRollOverlay({
 					/>
 				)}
 			</div>
+			<p className="pointer-events-none relative mt-4 text-xs text-muted-foreground">
+				{phase === "result"
+					? "Toque para fechar"
+					: "Toque para ver o resultado"}
+			</p>
 		</div>
 	);
 }

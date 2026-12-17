@@ -18,3 +18,34 @@ export function dragGhostShowsInitials(
 ): boolean {
 	return !avatarUrl?.trim();
 }
+
+const CONNECTORS = new Set([
+	"a",
+	"as",
+	"o",
+	"os",
+	"e",
+	"d",
+	"de",
+	"da",
+	"das",
+	"do",
+	"dos",
+	"the",
+	"of",
+]);
+
+/**
+ * Duas letras que separam uma peça da outra: "Marta Cordame" é MC, "Marujo do
+ * Anzol" é MA, "Goblin 2" é G2. Com um nome só, as duas primeiras letras.
+ */
+export function tokenInitials(name: string): string {
+	const words = name
+		.split(/[^\p{L}\p{N}]+/u)
+		.filter((word) => word && !CONNECTORS.has(word.toLocaleLowerCase("pt-BR")));
+	const [first, second] = words;
+	const text = second
+		? `${[...first][0]}${[...second][0]}`
+		: [...(first ?? name.trim())].slice(0, 2).join("");
+	return text.toLocaleUpperCase("pt-BR");
+}

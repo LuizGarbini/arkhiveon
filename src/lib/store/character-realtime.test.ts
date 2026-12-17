@@ -12,11 +12,11 @@ vi.mock("@/lib/supabase", () => ({
 		channel: () => {
 			const channel = {
 				on: (
-					_event: string,
+					event: string,
 					_filter: unknown,
 					handler: (payload: unknown) => void,
 				) => {
-					realtime.onChange = handler;
+					if (event === "postgres_changes") realtime.onChange = handler;
 					return channel;
 				},
 				subscribe: () => channel,

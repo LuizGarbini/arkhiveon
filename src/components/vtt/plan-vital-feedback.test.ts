@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useOutcomeAnnouncer } from "@/lib/vtt/outcome-announcer";
+import type { ActiveTokenOutcome } from "@/lib/vtt/token-outcomes";
 import type { VTTFogPath, VTTToken } from "@/lib/vtt/types";
 import { mountPlanVitalFeedback } from "./plan-vital-feedback";
 
@@ -162,6 +164,124 @@ describe("mudanças de PV na planta", () => {
 		expect(host.textContent).toBe("−1");
 		scene.id = frame.state.activeSceneId = token.sceneId = "other";
 		sync(12);
+		expect(host.textContent).toBe("");
+		layer.dispose();
+	});
+});
+
+describe("resultados na planta", () => {
+	beforeEach(() => void vi.useFakeTimers());
+	// A fala agrupada é uma só para a mesa: esvazie-a entre os testes.
+	afterEach(() => void vi.advanceTimersByTime(500));
+	const outcome = (
+		next: Partial<ActiveTokenOutcome> = {},
+	): ActiveTokenOutcome => ({
+		id: crypto.randomUUID(),
+		tokenId: "target",
+		verdict: "failed",
+		started: performance.now(),
+		...next,
+	});
+	function withOutcomes() {
+		const table = setup();
+		let list: readonly ActiveTokenOutcome[] = [];
+		table.layer.dispose();
+		const layer = mountPlanVitalFeedback(
+			table.host,
+			() => table.frame,
+			() => list,
+		);
+		const sync = (current: number) =>
+			layer.sync(
+				table.scene.id,
+				table.frame.state.isGM,
+				new Map([["target", { current, temporary: 0, max: 24 }]]),
+			);
+		const blind = () =>
+			layer.sync(table.scene.id, table.frame.state.isGM, new Map());
+		return {
+			...table,
+			layer,
+			sync,
+			blind,
+			show(...items: ActiveTokenOutcome[]) {
+				list = [...list, ...items];
+				layer.paint();
+			},
+		};
+	}
+
+	it("junta o resultado e a mudança real de PV no mesmo rótulo", () => {
+		const { host, layer, sync, show } = withOutcomes();
+		sync(20);
+		show(outcome({ damage: 28 }));
+		// Com a barra à vista, vale o que ela perdeu, não o dano declarado.
+		expect(host.textContent).toBe("Falhou");
+		sync(0);
+		expect(host.textContent).toBe("Falhou−20");
+		expect(host.childElementCount).toBe(1);
+		expect(host.querySelector("svg path")).not.toBeNull();
+		vi.advanceTimersByTime(2400);
+		layer.paint();
+		expect(host.childElementCount).toBe(0);
+		layer.dispose();
+	});
+
+	it("sem PV à vista usa o dano do histórico e diz quando não houve dano", () => {
+		const { host, layer, blind, show } = withOutcomes();
+		blind();
+		show(outcome({ verdict: undefined, damage: 8 }));
+		expect(host.textContent).toBe("−8");
+		show(outcome({ verdict: "passed", damage: 0 }));
+		expect(host.textContent).toBe("PassouSem dano");
+		layer.dispose();
+	});
+
+	it.each([
+		["peça oculta", { isHidden: true }],
+		["camada do mestre", { layer: "gm" as const }],
+	])("%s: o mestre vê, o jogador não", (_, hidden) => {
+		for (const isGM of [false, true]) {
+			const { host, layer, blind, show, frame, token } = withOutcomes();
+			Object.assign(token, hidden);
+			frame.state.isGM = isGM;
+			blind();
+			show(outcome());
+			expect(host.textContent).toBe(isGM ? "Falhou" : "");
+			layer.dispose();
+		}
+	});
+
+	it("sob a névoa o jogador não vê nem ouve, e o aviso não volta ao revelar", () => {
+		const { host, layer, blind, show, scene, frame, token } = withOutcomes();
+		useOutcomeAnnouncer.setState({ text: "" });
+		scene.fogEnabled = scene.fogExploration = true;
+		frame.sees.mockReturnValue(false);
+		blind();
+		show(outcome());
+		frame.sees.mockReturnValue(true);
+		layer.paint();
+		vi.advanceTimersByTime(500);
+		expect(host.textContent).toBe("");
+		expect(useOutcomeAnnouncer.getState().text).toBe("");
+
+		show(outcome({ verdict: "passed" }));
+		vi.advanceTimersByTime(500);
+		expect(host.textContent).toBe("Passou");
+		expect(useOutcomeAnnouncer.getState().text).toBe(`Passou: ${token.name}.`);
+		layer.paint();
+		layer.dispose();
+	});
+
+	it("não reapresenta o que já estava na mesa ao abrir a planta", () => {
+		const { host, frame, scene } = setup();
+		const standing = [outcome()];
+		const layer = mountPlanVitalFeedback(
+			host,
+			() => frame,
+			() => standing,
+		);
+		layer.sync(scene.id, false, new Map());
 		expect(host.textContent).toBe("");
 		layer.dispose();
 	});

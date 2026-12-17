@@ -11,6 +11,7 @@ import { studioFloorInlays } from "./studio-floor-inlays";
 import { studioFurnitureItems } from "./studio-furniture-layout";
 import {
 	studioGeneratedEnemies,
+	studioMapCast,
 	studioMapDiscoveries,
 } from "./studio-generated-play";
 import { studioMapWater } from "./studio-map-water";
@@ -89,6 +90,9 @@ export async function prepareStudioMapTable(
 			sceneId: map.id,
 		}),
 	);
+	const lightSwitches = lanterns.flatMap(({ name, playerToggle }, index) =>
+		playerToggle ? [{ id: lights[index].id, label: name }] : [],
+	);
 	const image = floorCanvas.toDataURL("image/webp", 0.93);
 	const planImage =
 		planCanvas === floorCanvas
@@ -109,7 +113,7 @@ export async function prepareStudioMapTable(
 		studioMapId: map.id,
 		preparedEnemies,
 		discoveries: studioMapDiscoveries(map).map(
-			({ id, fields: clue, point }) => ({
+			({ id, fields: clue, point, spoken }) => ({
 				id,
 				at: [point.x * map.width, (point.y * height) / cell],
 				label: clue.label,
@@ -125,6 +129,7 @@ export async function prepareStudioMapTable(
 					clue.kind === "trap"
 						? (clue.trap_consequence ?? undefined)
 						: undefined,
+				spoken,
 				title: clue.title,
 				body: clue.body,
 				modifier: 3,
@@ -148,6 +153,7 @@ export async function prepareStudioMapTable(
 		cell,
 		walls,
 		lights,
+		lightSwitches,
 		ambientLight: studioMapAmbientLight(
 			map,
 			lanterns.filter(({ lightLevel }) => lightLevel !== "dark").length,
@@ -163,6 +169,12 @@ export async function prepareStudioMapTable(
 				figure: "scout",
 				point: { x: map.token.x * width, y: map.token.y * height },
 			},
+			...studioMapCast(map, "npc").map(({ id, name, figure, point }) => ({
+				id,
+				name,
+				figure,
+				point: { x: point.x * width, y: point.y * height },
+			})),
 		],
 	};
 }

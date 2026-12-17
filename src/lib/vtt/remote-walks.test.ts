@@ -183,3 +183,16 @@ it("não puxa de volta uma peça sob o ponteiro local", () => {
 	vi.runAllTimers();
 	expect(piece().targetX).toBe(c.x);
 });
+
+it("arrasto sem gravação volta à posição salva", () => {
+	const drag = [{ tokenId: base.id, ...c }];
+	board().setTokenTargetPositions(drag);
+	moves.observe(drag, "jogador");
+	vi.advanceTimersByTime(4000);
+	// Ainda arrastando: o prazo recomeça a cada mensagem.
+	moves.observe(drag, "jogador");
+	vi.advanceTimersByTime(4000);
+	expect(piece()).toMatchObject({ targetX: c.x, targetY: c.y });
+	vi.advanceTimersByTime(2000);
+	expect(piece()).toMatchObject({ ...a, targetX: a.x, targetY: a.y });
+});

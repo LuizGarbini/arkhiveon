@@ -2,11 +2,14 @@ import { useEffect } from "react";
 import { useToast } from "@/components/ui/toast";
 import { useRPGStore } from "@/lib/store";
 import { getSupabase } from "@/lib/supabase";
+import { useTeamRevision } from "@/lib/team-revision";
 
 export function subscribeToInviteChanges(
 	client: NonNullable<ReturnType<typeof getSupabase>>,
 	userId: string,
 	refresh: (announceNew: boolean) => void,
+	onLeft?: () => void,
+	onTeamChange?: (campaignId: string) => void,
 ) {
 	let disposed = false;
 	let fallbackTimer: number | undefined;
@@ -24,6 +27,14 @@ export function subscribeToInviteChanges(
 				.channel(`invites:user:${userId}`, { config: { private: true } })
 				.on("broadcast", { event: "changed" }, () => {
 					if (!disposed && channel === current) refresh(true);
+				})
+				.on("broadcast", { event: "left" }, () => {
+					if (!disposed && channel === current) onLeft?.();
+				})
+				.on("broadcast", { event: "team" }, ({ payload }) => {
+					const id: unknown = payload?.campaign_id;
+					if (!disposed && channel === current && typeof id === "string")
+						onTeamChange?.(id);
 				});
 			channel = current;
 			current.subscribe((status, error) => {
@@ -69,6 +80,17 @@ export function subscribeToInviteChanges(
 	};
 }
 
+/** Saiu ou foi removido de uma campanha: o que era dela deixa a tela. */
+async function reloadAfterLeaving() {
+	const before = useRPGStore.getState().activeCampaignId;
+	await useRPGStore.getState().loadCampaigns();
+	const store = useRPGStore.getState();
+	if (store.activeCampaignId === before) return;
+	store.clearActiveCampaignEntities();
+	if (store.activeCampaignId)
+		await store.switchCampaign(store.activeCampaignId);
+}
+
 export function useInviteRealtime(userId: string | undefined) {
 	const { info } = useToast();
 
@@ -103,6 +125,8 @@ export function useInviteRealtime(userId: string | undefined) {
 						}
 					});
 			},
+			() => void reloadAfterLeaving(),
+			useTeamRevision.getState().bump,
 		);
 
 		return () => {

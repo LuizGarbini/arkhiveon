@@ -4,15 +4,29 @@ import { ASSETS, type AssetId } from "./studio-assets";
 import type { DungeonRoomCount } from "./studio-dungeon";
 import { encloseDungeon } from "./studio-dungeon-layout";
 import {
+	furnishPlannedRooms,
+	type PlannedRoom,
+	type StudioGeneratorOptions,
+} from "./studio-generator-options";
+import {
 	defaultLayers,
 	isStudioRoomFloor,
 	type StudioMap,
 	type Tiles,
 } from "./studio-model";
 
+type Site = {
+	dx: number;
+	side: 1 | -1;
+	asset: AssetId;
+	extra: AssetId;
+	theme: PlannedRoom["theme"];
+};
+
 export function createVolcanoDraft(
 	count: DungeonRoomCount,
 	seed: number,
+	{ density }: StudioGeneratorOptions = {},
 ): StudioMap {
 	const random = harborRandom(seed);
 	const width = 43 + 2 * Math.floor(random() * 4);
@@ -57,7 +71,7 @@ export function createVolcanoDraft(
 		angle = 0,
 	) {
 		const asset = ASSETS.find(({ id }) => id === assetId);
-		if (!asset || !isStudioRoomFloor(tiles[`${x},${y}`])) return;
+		if (density || !asset || !isStudioRoomFloor(tiles[`${x},${y}`])) return;
 		props.push({
 			id: `volcano-prop-${props.length}`,
 			asset: assetId,
@@ -76,6 +90,8 @@ export function createVolcanoDraft(
 		intensity: number,
 		speed: number,
 	) {
+		// A mobília nova traz as próprias arandelas, presas na rocha.
+		if (density && kind === "lantern") return;
 		effects.push({
 			id: `volcano-effect-${effects.length}`,
 			kind,
@@ -109,16 +125,49 @@ export function createVolcanoDraft(
 		for (let row = middle - 1; row <= middle + 1; row++)
 			tiles[`${col},${row}`] ??= "floor";
 
-	const sites = [
-		{ dx: -9, side: -1, asset: "blacksmith-forge", extra: "anvil" },
-		{ dx: 8, side: 1, asset: "sarcophagus", extra: "cold-embers" },
-		{ dx: 9, side: -1, asset: "weapon-rack", extra: "workbench" },
-		{ dx: -9, side: 1, asset: "barrels", extra: "rocks" },
-		{ dx: 0, side: -1, asset: "marble-shrine", extra: "hot-basalt" },
-		{ dx: 0, side: 1, asset: "chest", extra: "pillar" },
-	] as const;
+	const sites: readonly Site[] = [
+		{
+			dx: -9,
+			side: -1,
+			asset: "blacksmith-forge",
+			extra: "anvil",
+			theme: "forgeWorks",
+		},
+		{
+			dx: 8,
+			side: 1,
+			asset: "sarcophagus",
+			extra: "cold-embers",
+			theme: "forgeTomb",
+		},
+		{
+			dx: 9,
+			side: -1,
+			asset: "weapon-rack",
+			extra: "workbench",
+			theme: "forgeArmory",
+		},
+		{ dx: -9, side: 1, asset: "barrels", extra: "rocks", theme: "forgeStore" },
+		{
+			dx: 0,
+			side: -1,
+			asset: "marble-shrine",
+			extra: "hot-basalt",
+			theme: "forgeQuarters",
+		},
+		{ dx: 0, side: 1, asset: "chest", extra: "pillar", theme: "vault" },
+	];
+	const planned: PlannedRoom[] = [
+		{ center: { col: 6, row: middle }, theme: "forgeGate" },
+		{ center: { col: axis, row: middle }, theme: "forgeHall" },
+		{
+			center: { col: width - 7, row: middle },
+			theme: "forgeShrine",
+			intensity: 67,
+		},
+	];
 	const reflected = random() < 0.5 ? 1 : -1;
-	for (const { dx, side, asset, extra } of sites.slice(0, count - 3)) {
+	for (const { dx, side, asset, extra, theme } of sites.slice(0, count - 3)) {
 		const x = axis + dx * reflected;
 		const y = middle + side * (13 + Math.floor(random() * 2));
 		chamber(x, y, 3.0 + random() * 0.65, 3.1 + random() * 0.55);
@@ -131,6 +180,7 @@ export function createVolcanoDraft(
 				if (Math.abs(row - middle) > 5) tiles[`${col},${row}`] ??= "floor";
 			}
 		}
+		planned.push({ center: { col: x, row: y }, theme });
 		prop(asset, x - 1, y + side, 1.95, side === 1 ? 180 : 0);
 		prop(extra, x + 1, y - side, 1.35);
 		effect("lantern", [point(x + 2, y)], 54, 42);
@@ -157,7 +207,7 @@ export function createVolcanoDraft(
 	effect("lantern", [point(width - 8, middle - 3)], 67, 39);
 	effect("lantern", [point(6, middle + 2)], 53, 41);
 
-	return {
+	const map: StudioMap = {
 		id: "volcano-preview",
 		name: "Forja do Coração Rubro",
 		width,
@@ -171,4 +221,6 @@ export function createVolcanoDraft(
 		grid: true,
 		token: point(6, middle),
 	};
+	if (density) furnishPlannedRooms(map, planned, seed, density);
+	return map;
 }

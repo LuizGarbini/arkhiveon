@@ -2,6 +2,7 @@ import type { Layer } from "./scene-preview";
 import type { TerrainFinish } from "./studio-finish";
 import { paintFloorInlays } from "./studio-floor-art";
 import type { FloorInlay } from "./studio-floor-inlays";
+import { laidStonePattern, paintRaggedPaving } from "./studio-laid-stone";
 import {
 	type StudioMap,
 	type Surface,
@@ -9,6 +10,7 @@ import {
 	studioWallNeighbors,
 	type Tiles,
 } from "./studio-model";
+import { paintRockGround } from "./studio-rock-ground";
 import { paintTerrainFinish } from "./terrain-finish-painter";
 
 const tileColors: Record<Surface, [number, number, number]> = {
@@ -120,7 +122,22 @@ export function drawGround(
 	}
 	const w = width / map.width;
 	const h = height / map.height;
+	const naturalRock =
+		finish?.style === "cavern" && paintRockGround(ctx, finish, w, h);
+	const slabs =
+		finish?.style === "stonework" || finish?.style === "harbor"
+			? laidStonePattern(ctx, "slabs", w, h)
+			: null;
+	const setts = finish ? laidStonePattern(ctx, "setts", w, h) : null;
 	for (const [key, tile] of Object.entries(tiles)) {
+		if (naturalRock && tile === "floor") continue;
+		const laid = tile === "floor" ? slabs : tile === "pavers" ? setts : null;
+		if (laid) {
+			const [col, row] = key.split(",").map(Number);
+			ctx.fillStyle = laid;
+			ctx.fillRect(col * w, row * h, w + 0.4, h + 0.4);
+			continue;
+		}
 		const [col, row] = key.split(",").map(Number);
 		const x = col * w;
 		const y = row * h;
@@ -209,6 +226,7 @@ export function drawGround(
 			ctx.stroke();
 		}
 	}
+	if (finish && setts) paintRaggedPaving(ctx, finish, setts, w, h);
 	if (finish) paintTerrainFinish(ctx, finish, w, h);
 	if (inlays) paintFloorInlays(ctx, inlays, w, h);
 	if (!grid) return;

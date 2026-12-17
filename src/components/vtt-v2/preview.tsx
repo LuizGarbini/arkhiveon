@@ -33,6 +33,7 @@ import {
 	type KeyboardEvent,
 	lazy,
 	type PointerEvent,
+	type Ref,
 	Suspense,
 	use,
 	useEffect,
@@ -49,9 +50,11 @@ import {
 	DialogDescription,
 	DialogTitle,
 	DialogTrigger,
+	isDialogDismissSaveReason,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { DiscoveryEditor } from "@/components/vtt/vtt-discovery-editor";
+import type { StudioTableSnapshot } from "./studio-table";
 import "@/styles.css";
 import { GuideSpotlight } from "./guide-spotlight";
 import { exportStaticMap, MapCanvas } from "./map-canvas";
@@ -64,6 +67,11 @@ import {
 	type Point,
 	studioLanternRadiusInCells,
 } from "./scene-preview";
+import type { PausedAdventure } from "./studio-adventure-dialog";
+import {
+	AdventureLoading,
+	AdventureTableLoading,
+} from "./studio-adventure-loading";
 import { StudioAmbienceSelect } from "./studio-ambience-select";
 import { StudioAmbientLightSelect } from "./studio-ambient-light-select";
 import { ASSETS, type AssetId, objectArt } from "./studio-assets";
@@ -80,6 +88,7 @@ import {
 import { StudioEncounterPositions } from "./studio-encounter-positions";
 import { varyTerrainArea } from "./studio-finish";
 import { createFinishDraft } from "./studio-finish-drafts";
+import { removeStudioItem } from "./studio-furnishing-slots";
 import {
 	canPublishStudioDiscovery,
 	changeStudioOpponent,
@@ -95,10 +104,10 @@ import {
 	type GuideStep,
 	hasPracticed,
 } from "./studio-guide";
-import { prepareStudioMapTable } from "./studio-map-table";
 import {
 	type Brush,
 	type Cell,
+	hasStudioRockWalls,
 	isStudioRoomFloor,
 	type MapDoor,
 	makeMap,
@@ -123,8 +132,16 @@ import {
 	positionStudioPassage,
 	studioPassagesWithProp,
 } from "./studio-passages";
-import { findStudioRoom, keepStudioFurnishing } from "./studio-room-furnishing";
+import {
+	findStudioSpace,
+	keepStudioFurnishing,
+} from "./studio-room-furnishing";
 import { StudioRoomFurnishingDialog } from "./studio-room-furnishing-dialog";
+import {
+	crossTablePassage,
+	prepareTableSession,
+	type StudioTableSession,
+} from "./studio-table-session";
 import "./studio.css";
 
 type Tool =
@@ -178,7 +195,8 @@ type GuideSession = {
 	restore: () => void;
 };
 
-const StudioAdventureDialog = lazy(() => import("./studio-adventure-dialog"));
+const loadAdventures = () => import("./studio-adventure-dialog");
+const StudioAdventureDialog = lazy(loadAdventures);
 const HarborPreview = lazy(() => import("./harbor-preview"));
 const StudioTable = lazy(() => import("./studio-table"));
 const StudioGeneratedMapPreview = lazy(
@@ -233,19 +251,16 @@ function EditorMapPreview({
 	);
 }
 
-function prepareTableSession(map: StudioMap, activeMaps: readonly StudioMap[]) {
-	const maps = new Map(activeMaps.map((map) => [map.id, map]));
-	maps.set(map.id, map);
-	const initial = prepareStudioMapTable(map).catch(() => null);
-	return { maps, initial, prepared: new Map([[map.id, initial]]) };
-}
-
 function StudioTablePreview({
 	session,
 	retry,
 	campaign,
+	resume,
+	table,
 }: {
-	session: ReturnType<typeof prepareTableSession>;
+	resume: StudioTableSnapshot | null;
+	table: Ref<{ snapshot: () => StudioTableSnapshot }>;
+	session: StudioTableSession;
 	retry: () => void;
 	campaign?: string;
 }) {
@@ -253,27 +268,10 @@ function StudioTablePreview({
 	if (scene) {
 		return (
 			<StudioTable
+				ref={table}
+				resume={resume}
 				initialScene={scene}
-				loadPassage={async (from, id) => {
-					const origin = session.maps.get(from);
-					const door = origin?.doors?.find((door) => door.id === id);
-					const connection =
-						origin && door
-							? resolveStudioPassage(origin, door, [...session.maps.values()])
-							: null;
-					if (!connection) return null;
-					const { destination, entrance } = connection;
-					const cached = connection.changed
-						? null
-						: await session.prepared.get(destination.id);
-					const next = cached ?? (await prepareStudioMapTable(destination));
-					session.prepared.set(destination.id, Promise.resolve(next));
-					session.maps.set(destination.id, destination);
-					return {
-						scene: next,
-						point: { x: entrance.x * next.width, y: entrance.y * next.height },
-					};
-				}}
+				loadPassage={(from, id) => crossTablePassage(session, from, id)}
 				onSendScene={
 					campaign
 						? (scene) =>
@@ -367,7 +365,7 @@ export function MapStudio() {
 	const [panel, setPanel] = useState<"layers" | "assets">("layers");
 	const [showFinish, setShowFinish] = useState(false);
 	const [roomToFurnish, setRoomToFurnish] =
-		useState<ReturnType<typeof findStudioRoom>>(null);
+		useState<ReturnType<typeof findStudioSpace>>(null);
 	const [editingClueId, setEditingClueId] = useState<string | null>(null);
 	const generatedClue = useMemo(() => studioGeneratedClueObject(map), [map]);
 	const [showSize, setShowSize] = useState(false);
@@ -397,9 +395,26 @@ export function MapStudio() {
 	const [cursor, setCursor] = useState<Point | null>(null);
 	const assetPreview = useRef<HTMLImageElement>(null);
 	const [showNew, setShowNew] = useState(false);
-	const [tablePreparation, setTablePreparation] = useState<ReturnType<
-		typeof prepareTableSession
-	> | null>(null);
+	const [demo, setDemo] = useState(() =>
+		new URLSearchParams(window.location.search).has("demonstracao"),
+	);
+	// A mesa vazia manda o mestre direto para a lista de aventuras.
+	const [showAdventures, setShowAdventures] = useState(
+		() =>
+			demo ||
+			new URLSearchParams(window.location.search).get("abrir") === "aventuras",
+	);
+	const [adventureVisits, setAdventureVisits] = useState(0);
+	const playingAdventure = useRef(Boolean(demo));
+	const [pausedAdventures] = useState(() => new Map<string, PausedAdventure>());
+	const table = useRef<{ snapshot: () => StudioTableSnapshot }>(null);
+	const [pausedTable, setPausedTable] = useState<{
+		map: StudioMap;
+		session: StudioTableSession;
+		snapshot: StudioTableSnapshot;
+	} | null>(null);
+	const [tablePreparation, setTablePreparation] =
+		useState<StudioTableSession | null>(null);
 	const [showEffects, setShowEffects] = useState(false);
 	const [doorPoint, setDoorPoint] = useState<Point | null>(null);
 	const [editDoorId, setEditDoorId] = useState<string | null>(null);
@@ -557,7 +572,9 @@ export function MapStudio() {
 		: tool.type === "entry"
 			? "Marque um piso livre onde o grupo deve começar."
 			: tool.type === "furnish"
-				? "Escolha o piso de uma sala delimitada por paredes e portas."
+				? hasStudioRockWalls(map)
+					? "Toque no piso de uma câmara para mobiliar ou rearrumar só ela."
+					: "Toque no piso de uma sala fechada para mobiliar ou rearrumar só ela."
 				: tool.type === "finish-area"
 					? draft.length === 0
 						? "Marque o primeiro canto da área."
@@ -716,6 +733,18 @@ export function MapStudio() {
 			localStorage.setItem("arkhiveon-map-studio-active", next.id);
 			setSaveState("saved");
 		}
+	}
+
+	/** As cenas chegam com ids novos, então nenhum mapa salvo é substituído. */
+	function openAdventure(scenes: StudioMap[]) {
+		const [first, ...linked] = scenes;
+		if (!first) return;
+		openMap(first, false, false, true);
+		persistToBrowser(first, linked);
+		setShowAdventures(false);
+		setNotice(
+			`${scenes.length} cenas copiadas para Meus mapas. As alterações ficam só na sua cópia.`,
+		);
 	}
 
 	function dismissGuide() {
@@ -985,10 +1014,12 @@ export function MapStudio() {
 			return;
 		}
 		if (tool.type === "furnish") {
-			const room = findStudioRoom(map, tileAt(point, map));
+			const room = findStudioSpace(map, tileAt(point, map));
 			if (!room) {
 				setNotice(
-					"Escolha uma sala com piso de pedra ou madeira, pelo menos 3 × 3 casas e contorno de paredes ou portas.",
+					hasStudioRockWalls(map)
+						? "Toque no piso de uma câmara da gruta. Túneis e água não recebem mobília."
+						: "Escolha uma sala com piso de pedra ou madeira, pelo menos 3 × 3 casas e contorno de paredes ou portas.",
 				);
 				return;
 			}
@@ -1162,7 +1193,13 @@ export function MapStudio() {
 			change(withStudioTiles(map, drag.tiles));
 			setDraftTiles(null);
 		} else {
-			if (drag.point.x !== drag.origin.x || drag.point.y !== drag.origin.y) {
+			// O toque que só seleciona refaz a conta da posição e muda o último
+			// decimal. Isso não é mover.
+			const shifted = Math.hypot(
+				(drag.point.x - drag.origin.x) * map.width,
+				(drag.point.y - drag.origin.y) * map.height,
+			);
+			if (shifted > 0.001) {
 				const prop = map.props.find(({ id }) => id === drag.id);
 				if (prop) {
 					const moved = keepStudioFurnishing({ ...prop, point: drag.point });
@@ -1420,9 +1457,26 @@ export function MapStudio() {
 						</DialogContent>
 					</Dialog>
 					{!player && !guide && (
-						<Dialog>
+						<Dialog
+							open={showAdventures}
+							onOpenChange={(open, { reason }) => {
+								// No meio da partida, só o X fecha a janela.
+								if (
+									!open &&
+									playingAdventure.current &&
+									isDialogDismissSaveReason(reason)
+								)
+									return;
+								setShowAdventures(open);
+								if (open) return;
+								playingAdventure.current = false;
+								setAdventureVisits((visits) => visits + 1);
+							}}
+						>
 							<DialogTrigger
 								render={<Button type="button" variant="outline" size="touch" />}
+								// Adianta a janela; se falhar, quem abre tenta de novo.
+								onPointerEnter={() => void loadAdventures().catch(() => {})}
 							>
 								Aventuras
 							</DialogTrigger>
@@ -1431,9 +1485,31 @@ export function MapStudio() {
 								className="flex max-h-[calc(100dvh-1.5rem)] w-[min(78rem,calc(100%-1.5rem))] max-w-none flex-col gap-4 overflow-y-auto p-4 sm:max-w-none sm:p-6"
 							>
 								<Suspense
-									fallback={<DialogTitle>Carregando aventura…</DialogTitle>}
+									fallback={
+										<AdventureLoading
+											playing={
+												demo && !adventureVisits
+													? "O Farol da Maré Morta"
+													: undefined
+											}
+										/>
+									}
 								>
-									<StudioAdventureDialog campaign={campaign ?? undefined} />
+									<StudioAdventureDialog
+										campaign={campaign ?? undefined}
+										current={map}
+										maps={activeMaps}
+										onOpenMaps={openAdventure}
+										paused={pausedAdventures}
+										onPlayingChange={(playing) => {
+											playingAdventure.current = playing;
+										}}
+										playNow={
+											demo && !adventureVisits
+												? "farol-da-mare-morta"
+												: undefined
+										}
+									/>
 								</Suspense>
 							</DialogContent>
 						</Dialog>
@@ -1490,9 +1566,18 @@ export function MapStudio() {
 					)}
 				</GuideSpotlight>
 			) : (
-				!guideSeen && (
+				// Quem já tem um mapa próprio não precisa mais do convite.
+				!guideSeen &&
+				saveState === "idle" && (
 					<GuideInvitation
 						ready={ready}
+						table={{ href: backHref, fromCampaign: Boolean(campaign) }}
+						onPlay={() => {
+							setDemo(true);
+							setAdventureVisits(0);
+							playingAdventure.current = true;
+							setShowAdventures(true);
+						}}
 						onStart={beginGuide}
 						onDismiss={dismissGuide}
 					/>
@@ -1544,8 +1629,22 @@ export function MapStudio() {
 				{!player && !guide && (
 					<Dialog
 						onOpenChange={(open) => {
-							if (open)
+							if (!open) {
+								const snapshot = table.current?.snapshot();
+								setPausedTable(
+									snapshot && tablePreparation
+										? { map, session: tablePreparation, snapshot }
+										: null,
+								);
+								return;
+							}
+							// Uma edição no mapa pede uma mesa nova. Sem ela, a partida segue.
+							if (pausedTable?.map === map)
+								setTablePreparation(pausedTable.session);
+							else {
+								setPausedTable(null);
 								setTablePreparation(prepareTableSession(map, activeMaps));
+							}
 						}}
 						onOpenChangeComplete={(open) => {
 							if (!open) setTablePreparation(null);
@@ -1566,15 +1665,11 @@ export function MapStudio() {
 									Prepare a cena e jogue neste navegador.
 								</DialogDescription>
 							</div>
-							<Suspense
-								fallback={
-									<output className="grid min-h-48 place-items-center text-muted-foreground">
-										Preparando a mesa…
-									</output>
-								}
-							>
+							<Suspense fallback={<AdventureTableLoading />}>
 								{tablePreparation && (
 									<StudioTablePreview
+										table={table}
+										resume={pausedTable?.snapshot ?? null}
 										session={tablePreparation}
 										retry={() =>
 											setTablePreparation(prepareTableSession(map, activeMaps))
@@ -1709,6 +1804,7 @@ export function MapStudio() {
 						</Button>
 						{!guide && (
 							<StudioAmbientLightSelect
+								outdoors={Boolean(map.roofs?.length)}
 								value={map.ambientLight}
 								onChange={(ambientLight) => {
 									if (ambientLight !== map.ambientLight)
@@ -1760,7 +1856,7 @@ export function MapStudio() {
 
 				<section className="studio-stage" aria-label="Área de edição">
 					<div className="studio-stage-top">
-						<div className="studio-stage-context">
+						<div className="studio-stage-context" data-idle={!currentTitle}>
 							{player ? <Eye size={16} /> : <Layers3 size={16} />}
 							<span>{currentTitle || "Mesa de desenho"}</span>
 						</div>
@@ -2214,9 +2310,7 @@ export function MapStudio() {
 							const objectDiscoveries = { ...map.objectDiscoveries };
 							delete objectDiscoveries[id];
 							change({
-								...map,
-								effects: map.effects.filter((item) => item.id !== id),
-								props: map.props.filter((item) => item.id !== id),
+								...removeStudioItem(map, id),
 								objectDiscoveries: Object.keys(objectDiscoveries).length
 									? objectDiscoveries
 									: undefined,

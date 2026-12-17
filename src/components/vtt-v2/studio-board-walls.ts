@@ -459,7 +459,7 @@ export function mountStudioBoardWalls(
 				i,
 				scratch.setHSL(
 					dampBase ? 0.19 : cool ? 0.59 : 0.095,
-					dampBase ? 0.16 : 0.085,
+					dampBase ? 0.16 : cool ? 0.03 : 0.085,
 					lightness,
 					THREE.SRGBColorSpace,
 				),

@@ -12,12 +12,14 @@ import { DashboardPartyRoster } from "@/components/dashboard/dashboard-party-ros
 import { DashboardQuickActions } from "@/components/dashboard/dashboard-quick-actions";
 import { DashboardQuickNav } from "@/components/dashboard/dashboard-quick-nav";
 import { DashboardQuickVault } from "@/components/dashboard/dashboard-quick-vault";
+import { DashboardTableEntry } from "@/components/dashboard/dashboard-table-entry";
 import { DiscordDitherBanner } from "@/components/discord-dither-banner";
 import { Button } from "@/components/ui/button";
 import {
 	isCampaignLoadPending,
 	needsAppOnboarding,
 } from "@/lib/campaign-bootstrap";
+import { latestSession } from "@/lib/sessions";
 import { useActiveCampaignRole, useRPGStore } from "@/lib/store";
 import { useVisibleWorldEntities } from "@/lib/worldbuilding/hooks";
 
@@ -87,15 +89,7 @@ function Dashboard() {
 	const isLoadingActivity = useRPGStore((s) => s.isLoadingActivity);
 	const retryActivity = useRPGStore((s) => s.retryActivity);
 
-	const lastSession = useMemo(
-		() =>
-			sessions.reduce<(typeof sessions)[number] | undefined>(
-				(latest, session) =>
-					!latest || session.createdAt > latest.createdAt ? session : latest,
-				undefined,
-			),
-		[sessions],
-	);
+	const lastSession = useMemo(() => latestSession(sessions), [sessions]);
 
 	// Campanhas ainda chegando: o próprio painel em skeleton (sem tela de
 	// texto "Carregando grimório..."); só decide onboarding com dado real.
@@ -116,8 +110,7 @@ function Dashboard() {
 
 	return (
 		<div className="relative mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-			{/* Discord Community Dithering Banner */}
-			<DiscordDitherBanner />
+			<DashboardTableEntry campaignId={activeCampaignId} isViewer={isViewer} />
 
 			{/* Operational Header */}
 			<DashboardHeader
@@ -130,6 +123,9 @@ function Dashboard() {
 				isBaseLoadSlow={isBaseLoadSlow}
 				onRetryBaseLoad={() => void retryBaseLoad()}
 			/>
+
+			{/* Discord Community Dithering Banner */}
+			<DiscordDitherBanner />
 
 			{/* Special Ordem Paranormal Banner if applicable */}
 			{activeCampaign?.system === "ordem" && (

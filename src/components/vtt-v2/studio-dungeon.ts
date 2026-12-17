@@ -15,6 +15,10 @@ import {
 	initialStudioEncounterPoints,
 	studioEncounterClueAsset,
 } from "./studio-generated-play";
+import {
+	furnishingDensity,
+	type StudioGeneratorOptions,
+} from "./studio-generator-options";
 import { createHouseDraft } from "./studio-house";
 import { createInnDraft } from "./studio-inn";
 import {
@@ -134,14 +138,18 @@ export function createDungeonDraft(
 	closedPassages?: readonly number[],
 	destinationCell?: number,
 	roomDecorations?: DungeonRoomDecorations,
+	options: StudioGeneratorOptions = {},
 ): StudioMap {
-	if (theme === "canal") return createCanalDraft(count, seed);
-	if (theme === "fort") return createFortDraft(count, seed);
-	if (theme === "inn") return createInnDraft(count, seed);
-	if (theme === "house") return createHouseDraft(count, seed);
-	if (theme === "temple") return createTempleDraft(count, seed);
-	if (theme === "cavern") return createCavernDraft(count, seed);
-	if (theme === "volcano") return createVolcanoDraft(count, seed);
+	const { density } = options;
+	if (theme === "canal")
+		return createCanalDraft(count, seed, undefined, undefined, density);
+	if (theme === "fort") return createFortDraft(count, seed, options);
+	if (theme === "inn") return createInnDraft(count, seed, density);
+	if (theme === "house")
+		return createHouseDraft(count, seed, undefined, density);
+	if (theme === "temple") return createTempleDraft(count, seed, options);
+	if (theme === "cavern") return createCavernDraft(count, seed, options);
+	if (theme === "volcano") return createVolcanoDraft(count, seed, options);
 	const { map, rooms, goal } = createStoneDungeon(
 		theme,
 		count,
@@ -151,10 +159,12 @@ export function createDungeonDraft(
 		closedPassages,
 		destinationCell,
 	);
+	if (theme === "crypt") map.props.push(surfaceStair(map, rooms[0]));
 	return furnishDungeon(map, rooms, goal, seed, theme, {
 		withEncounter,
 		decorVariation,
 		roomDecorations,
+		density,
 	});
 }
 
@@ -170,6 +180,49 @@ function cryptStair(
 		point: { x: landing.x, y: landing.y - 1.55 / map.height },
 		size: 2.05,
 		angle,
+		layer: "objects",
+		audience: "everyone",
+		visible: true,
+	};
+}
+
+/**
+ * A escada da superfície encosta numa parede sem porta da sala de entrada. Se os
+ * quatro lados tiverem porta, ela ocupa um canto fora do eixo das passagens.
+ */
+function surfaceStair(
+	map: StudioMap,
+	{ center, left, right, top, bottom }: Room,
+): MapProp {
+	const size = 1.9;
+	const inset = size / 2;
+	const x = center.col + 0.5;
+	const y = center.row + 0.5;
+	const sides = [
+		{ door: [center.col, top - 1], point: [x, top + inset], angle: 0 },
+		{ door: [left - 1, center.row], point: [left + inset, y], angle: 270 },
+		{
+			door: [right + 1, center.row],
+			point: [right + 1 - inset, y],
+			angle: 90,
+		},
+		{
+			door: [center.col, bottom + 1],
+			point: [x, bottom + 1 - inset],
+			angle: 180,
+		},
+	];
+	const free = sides.find(
+		({ door: [col, row] }) => map.tiles[`${col},${row}`] !== "door",
+	);
+	const [stairX, stairY] = free?.point ?? [left + inset, top + inset];
+	return {
+		id: "crypt-surface-stair",
+		name: "Escada para a superfície",
+		asset: "stone-stair",
+		point: { x: stairX / map.width, y: stairY / map.height },
+		size,
+		angle: free?.angle ?? 0,
 		layer: "objects",
 		audience: "everyone",
 		visible: true,
@@ -200,6 +253,7 @@ export function createCryptLevels(
 		upper?: DungeonRoomDecorations,
 		lower?: DungeonRoomDecorations,
 	] = [],
+	{ density }: StudioGeneratorOptions = {},
 ): [StudioMap, StudioMap] {
 	const lowerSeed = (seed + 0x9e3779b9) >>> 0;
 	const upper = createStoneDungeon(
@@ -226,7 +280,7 @@ export function createCryptLevels(
 		...upper.map,
 		id: upperId,
 		locationGroup: upperId,
-		props: [upperStair],
+		props: [upperStair, surfaceStair(upper.map, upper.rooms[0])],
 		doors: [
 			attachStudioPassage(
 				upper.map,
@@ -264,12 +318,14 @@ export function createCryptLevels(
 			withDescentClue: withEncounter,
 			decorVariation: upperDecor,
 			roomDecorations: upperRooms,
+			density,
 		}),
 		furnishDungeon(lowerMap, lower.rooms, lower.goal, lowerSeed, "crypt", {
 			ossuary: true,
 			withEncounter,
 			decorVariation: lowerDecor,
 			roomDecorations: lowerRooms,
+			density,
 		}),
 	];
 }
@@ -299,7 +355,9 @@ function furnishDungeon(
 		withDescentClue = false,
 		decorVariation = 0,
 		roomDecorations,
+		density,
 	}: {
+		density?: StudioGeneratorOptions["density"];
 		ossuary?: boolean;
 		withEncounter?: boolean;
 		withDescentClue?: boolean;
@@ -354,6 +412,13 @@ function furnishDungeon(
 			room,
 			purpose,
 			decorSeed >>> 0,
+			furnishingDensity(density),
+			undefined,
+			withDescentClue && index === 0
+				? cryptDescentClue.asset
+				: withEncounter && index === goal
+					? studioEncounterClueAsset(theme)
+					: undefined,
 		);
 		const intensity = keep
 			? purpose === "vault" || purpose === "command"
@@ -422,7 +487,54 @@ function furnishDungeon(
 			};
 		}
 	}
+	map.effects.push(...passageLights(map, rooms));
 	return map;
+}
+
+/** Uma arandela no meio de cada corredor conduz o olhar de uma sala à outra. */
+function passageLights(map: StudioMap, rooms: readonly Room[]) {
+	const passage = (col: number, row: number) =>
+		map.tiles[`${col},${row}`] === "floor" &&
+		!rooms.some(
+			({ left, right, top, bottom }) =>
+				col >= left && col <= right && row >= top && row <= bottom,
+		);
+	const lights: StudioMap["effects"] = [];
+	for (let row = 0; row < map.height; row++)
+		for (let col = 0; col < map.width; col++) {
+			if (!passage(col, row)) continue;
+			for (const [dx, dy] of [
+				[1, 0],
+				[0, 1],
+			]) {
+				// Comece na ponta do corredor, logo depois da porta.
+				if (map.tiles[`${col - dx},${row - dy}`] !== "door") continue;
+				let length = 1;
+				while (passage(col + dx * length, row + dy * length)) length++;
+				const middle = Math.floor(length / 2);
+				const cell = { col: col + dx * middle, row: row + dy * middle };
+				const wall = { col: cell.col - dy, row: cell.row - dx };
+				if (length < 3 || map.tiles[`${wall.col},${wall.row}`] !== "wall")
+					continue;
+				lights.push({
+					id: `passage-light-${lights.length}`,
+					kind: "lantern",
+					name: EFFECTS.lantern.label,
+					points: [
+						{
+							x: ((cell.col + wall.col) / 2 + 0.5) / map.width,
+							y: ((cell.row + wall.row) / 2 + 0.5) / map.height,
+						},
+					],
+					layer: EFFECTS.lantern.layer,
+					visible: true,
+					audience: "everyone",
+					intensity: 38,
+					speed: 42,
+				});
+			}
+		}
+	return lights;
 }
 
 function createStoneDungeon(

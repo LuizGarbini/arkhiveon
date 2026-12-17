@@ -15,11 +15,13 @@ export function VTTTargetedDamage({
 	onReviewTarget,
 	showReviewHint = false,
 	onCancelReview,
+	onApplied,
 }: {
 	rollId: string;
 	sceneId: string | null;
 	showReviewHint?: boolean;
 	onCancelReview?: () => void;
+	onApplied?: () => void;
 	onReviewTarget?: (tokenId: string) => void;
 }) {
 	const result = useRollStore((state) => state.results[rollId]);
@@ -121,6 +123,7 @@ export function VTTTargetedDamage({
 		setError(null);
 		try {
 			await applyTargetedDamage(rollId);
+			onApplied?.();
 		} catch (cause) {
 			setError(
 				cause instanceof Error

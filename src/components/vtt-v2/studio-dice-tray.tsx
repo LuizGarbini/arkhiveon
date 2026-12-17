@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import * as THREE from "three";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { stage } from "@/lib/vtt/stage";
 import { dicePlaybackMs, type TrayDie } from "./studio-dice-model";
 import type { TrayTrajectory } from "./studio-dice-physics";
 import {
@@ -16,6 +18,8 @@ import {
 	simulateDiceInWorker,
 } from "./studio-dice-worker-client";
 
+const PARKED_DICE_PX = 56;
+const PARK_MS = 200;
 const RESULT_HOLD_MS = 2200;
 const RETURN_RESULT_HOLD_MS = 4000;
 const QUEUED_RESULT_HOLD_MS = 900;
@@ -56,6 +60,7 @@ function mountTray(
 	{ halfLength, halfWidth, portrait }: ReturnType<typeof diceViewportBounds>,
 	onSettle: () => void,
 	rolledAt?: number,
+	dock?: () => DOMRect | undefined,
 ) {
 	const renderer = new THREE.WebGLRenderer({
 		alpha: true,
@@ -254,8 +259,48 @@ function mountTray(
 			}
 		}
 		renderer.render(scene, camera);
-		if (justSettled) onSettle();
+		if (justSettled) {
+			onSettle();
+			parkBesideResult();
+		}
 		if (!settled) frame = requestAnimationFrame(render);
+	}
+	// Depois de parar, os dados saem de cima das peças e formam uma fila junto
+	// do total.
+	function parkBesideResult() {
+		const chip = dock?.();
+		if (!chip?.width || !host.clientHeight) return;
+		const pixelsPerUnit = host.clientHeight / (camera.top - camera.bottom);
+		const slot = Math.min(PARKED_DICE_PX, (chip.left - 16) / meshes.length);
+		if (slot < 12) return;
+		const size = (slot * 0.9) / (radius * 2 * pixelsPerUnit);
+		const point = new THREE.Vector3();
+		const moves = meshes.map(({ mesh }, index) => {
+			const from = mesh.position.clone();
+			point.set(
+				((chip.left - 8 - slot * (index + 0.5)) / host.clientWidth) * 2 - 1,
+				1 - ((chip.top + chip.height / 2) / host.clientHeight) * 2,
+				from.clone().project(camera).z,
+			);
+			return { mesh, from, to: point.unproject(camera).clone() };
+		});
+		const parked = performance.now();
+		function step(time: number) {
+			const progress = THREE.MathUtils.smoothstep(
+				(time - parked) / PARK_MS,
+				0,
+				1,
+			);
+			for (const { mesh, from, to } of moves) {
+				mesh.position.lerpVectors(from, to, progress);
+				mesh.scale.setScalar(
+					THREE.MathUtils.lerp(1, Math.min(1, size), progress),
+				);
+			}
+			renderer.render(scene, camera);
+			if (progress < 1) frame = requestAnimationFrame(step);
+		}
+		frame = requestAnimationFrame(step);
 	}
 	function resize() {
 		if (!host.clientWidth || !host.clientHeight) return;
@@ -305,11 +350,11 @@ export default function StudioDiceTray({
 	total,
 	context,
 	headline,
-	onReviewDamage,
+	action,
 	seed,
 	onClose,
 	onSettle,
-	viewportControls = false,
+	controls = "board",
 	waiting = 0,
 	secret = false,
 	resultOnly = false,
@@ -320,11 +365,16 @@ export default function StudioDiceTray({
 	total: number;
 	context?: { formula: string; shownCount: number; rolledCount: number };
 	headline?: string;
-	onReviewDamage?: () => void;
+	/** Próximo passo desta rolagem, oferecido quando os dados param. */
+	action?: { label: string; name?: string; run: () => void };
 	seed: number;
 	onClose: () => void;
 	onSettle?: () => void;
-	viewportControls?: boolean;
+	/**
+	 * Onde ficam o resultado e os botões: no pé do tabuleiro, no palco da mesa
+	 * ou dentro do conteúdo, como na janela de um teste.
+	 */
+	controls?: "board" | "stage" | "inline";
 	waiting?: number;
 	secret?: boolean;
 	resultOnly?: boolean;
@@ -332,6 +382,7 @@ export default function StudioDiceTray({
 	rolledAt?: number;
 }) {
 	const host = useRef<HTMLDivElement>(null);
+	const result = useRef<HTMLOutputElement>(null);
 	const showResult = useRef<(() => void) | null>(null);
 	const resultAt = useRef(0);
 	const [animated, setAnimated] = useState(false);
@@ -396,6 +447,9 @@ export default function StudioDiceTray({
 							bounds,
 							finish,
 							rolledAt,
+							controls === "board"
+								? () => result.current?.getBoundingClientRect()
+								: undefined,
 						);
 						setAnimated(true);
 						setPhase("rolling");
@@ -417,16 +471,16 @@ export default function StudioDiceTray({
 			motion?.removeEventListener?.("change", reduceMotion);
 			tray?.dispose();
 		};
-	}, [dice, seed, onSettle, resultOnly, rolledAt, workerCache]);
+	}, [dice, seed, onSettle, resultOnly, rolledAt, controls, workerCache]);
 
 	const hasWaiting = waiting > 0;
-	const canReview = Boolean(onReviewDamage);
+	const hasAction = Boolean(action);
 	const [interacting, setInteracting] = useState(false);
 	useEffect(() => {
 		if (phase === "result") {
-			if (canReview && interacting) return;
+			if (hasAction && interacting) return;
 			const soloHold =
-				resultOnly || canReview ? RETURN_RESULT_HOLD_MS : RESULT_HOLD_MS;
+				resultOnly || hasAction ? RETURN_RESULT_HOLD_MS : RESULT_HOLD_MS;
 			const hold = hasWaiting ? QUEUED_RESULT_HOLD_MS : soloHold;
 			const timer = window.setTimeout(
 				onClose,
@@ -441,7 +495,7 @@ export default function StudioDiceTray({
 			);
 			return () => window.clearTimeout(timer);
 		}
-	}, [hasWaiting, onClose, phase, resultOnly, canReview, interacting]);
+	}, [hasWaiting, onClose, phase, resultOnly, hasAction, interacting]);
 
 	const kept =
 		phase === "result" ? dice.find(({ keep }) => keep === "kept") : undefined;
@@ -457,8 +511,15 @@ export default function StudioDiceTray({
 				document.body,
 			)}
 			<div
-				data-vtt-roll-controls={viewportControls || undefined}
-				className={`pointer-events-none inset-x-3 flex flex-wrap items-center justify-center gap-1.5 ${viewportControls ? "fixed bottom-20 z-[61]" : "absolute bottom-3 z-10"}`}
+				{...(controls === "stage" && {
+					...stage("dice"),
+					"data-vtt-roll-controls": true,
+				})}
+				className={cn(
+					"pointer-events-none flex flex-wrap items-center justify-center gap-1.5",
+					controls === "stage" && "fixed z-[61]",
+					controls === "board" && "absolute inset-x-3 bottom-3 z-40",
+				)}
 			>
 				{hasWaiting && (
 					<span className="basis-full text-center">
@@ -468,6 +529,7 @@ export default function StudioDiceTray({
 					</span>
 				)}
 				<output
+					ref={result}
 					aria-live="polite"
 					className="min-w-0 max-w-full rounded-xl border border-border/70 bg-card/95 px-3 py-2 text-center text-sm font-semibold tabular-nums text-foreground shadow-lg backdrop-blur-md"
 				>
@@ -503,20 +565,20 @@ export default function StudioDiceTray({
 					)}
 				</output>
 				<div className="flex flex-wrap justify-center gap-2">
-					{phase === "result" && onReviewDamage && (
+					{phase === "result" && action && (
 						<Button
 							type="button"
 							size="touch"
 							className="pointer-events-auto"
-							aria-label="Revisar dano da rolagem"
+							aria-label={action.name}
 							onFocus={() => setInteracting(true)}
 							onBlur={() => setInteracting(false)}
 							onPointerEnter={() => setInteracting(true)}
 							onPointerLeave={() => setInteracting(false)}
 							onPointerCancel={() => setInteracting(false)}
-							onClick={onReviewDamage}
+							onClick={action.run}
 						>
-							Revisar dano
+							{action.label}
 						</Button>
 					)}
 					<Button

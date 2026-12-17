@@ -1,5 +1,9 @@
 import { harborRandom } from "./harbor-layout";
 import type { DungeonRoomCount } from "./studio-dungeon";
+import {
+	furnishingDensity,
+	type StudioDensity,
+} from "./studio-generator-options";
 import { defaultLayers, type StudioMap, type Tiles } from "./studio-model";
 import {
 	findStudioRoom,
@@ -11,6 +15,7 @@ import {
 export function createInnDraft(
 	count: DungeonRoomCount,
 	seed: number,
+	density?: StudioDensity,
 ): StudioMap {
 	const random = harborRandom(seed);
 	const range = (length: number) => Math.floor(random() * length);
@@ -99,6 +104,7 @@ export function createInnDraft(
 			enclosed,
 			preset,
 			seed + index * 977,
+			furnishingDensity(density),
 		);
 		map.props.push(...furnishing.props);
 		map.effects.push(...furnishing.effects);

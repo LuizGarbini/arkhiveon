@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { WallPoint } from "@/lib/vtt/walls";
+import { harborRandom } from "./harbor-layout";
 import type { StudioCryptFloor } from "./studio-crypt-floor-layout";
 import { cutSlate, setSlateInlays } from "./studio-floor-material";
 import { applyOakGrain, createOakMaps } from "./studio-oak-material";
@@ -48,9 +49,17 @@ function mountStoneSlabs(
 	const transform = new THREE.Object3D();
 	const tint = new THREE.Color();
 	const gap = 0.013;
+	// Uma laje gasta afunda e inclina. As do mosaico ficam niveladas.
+	const carved = (col: number, row: number) =>
+		(inlays ?? []).some(
+			(inlay) =>
+				Math.hypot(inlay.col - col, inlay.row - row) < inlay.radius + 0.75,
+		);
+	const wear = harborRandom(cells.length * 977 + 41);
 	let index = 0;
 	for (const { col, row, variant, shaded } of cells) {
 		const split = 0.31 + variant * 0.38;
+		const level = carved(col, row);
 		for (const [x, z, length] of [
 			[0.5, row % 2 ? 0.25 : 0.75, 1],
 			[split / 2, row % 2 ? 0.75 : 0.25, split],
@@ -63,7 +72,15 @@ function mountStoneSlabs(
 			transform.position.copy(
 				project({ x: (col + x) * cellWidth, y: (row + z) * cellDepth }),
 			);
-			transform.position.y = slabHeight * 0.52;
+			const age = wear();
+			const sunk = !level && age > 0.8;
+			const rust = wear();
+			transform.position.y = slabHeight * (sunk ? 0.22 : 0.52);
+			transform.rotation.set(
+				sunk ? (rust - 0.5) * 0.05 : 0,
+				0,
+				sunk ? (age - 0.9) * 0.28 : 0,
+			);
 			transform.scale.set(
 				(length - gap) * worldWidth,
 				slabHeight,
@@ -72,9 +89,12 @@ function mountStoneSlabs(
 			transform.updateMatrix();
 			batch.setMatrixAt(index, transform.matrix);
 			tint.setHSL(
-				0.575 + variant * 0.055,
-				0.13,
-				(shaded ? 0.28 : 0.414) + variant * 0.19,
+				rust > 0.66 ? 0.085 + variant * 0.03 : 0.585 + variant * 0.04,
+				rust > 0.66 ? 0.13 : 0.075,
+				(shaded ? 0.24 : 0.335) +
+					variant * 0.13 +
+					(age - 0.5) * 0.07 -
+					(sunk ? 0.07 : 0),
 			);
 			batch.setColorAt(index++, tint);
 		}

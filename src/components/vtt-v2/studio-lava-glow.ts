@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { VTTWall, WallPoint } from "@/lib/vtt/walls";
+import type { StudioLightMap } from "./studio-light-map";
 import {
 	clipStudioLightPool,
 	createStudioLightPool,
@@ -15,6 +16,8 @@ export function mountStudioLavaGlow(
 	scene: THREE.Scene,
 	table: LavaTable,
 	project: (point: WallPoint) => THREE.Vector3,
+	/** Com ele, a lava ilumina também paredes, móveis e miniaturas. */
+	lightMap?: StudioLightMap,
 ) {
 	const lakes = (table.surfaceEffects ?? [])
 		.flatMap((effect) => {
@@ -48,11 +51,8 @@ export function mountStudioLavaGlow(
 	const emitters = lakes.flatMap(
 		({ effect, points, triangles, bounds, size }) => {
 			const longest = Math.max(size.x, size.y);
-			const radius = Math.min(
-				table.cell * 6.5,
-				longest * 0.42 + table.cell * 1.6,
-			);
-			const brightness = (effect.intensity / 100) * 0.79;
+			const radius = Math.min(table.cell * 8, longest * 0.5 + table.cell * 2.4);
+			const brightness = (effect.intensity / 100) * 1.25;
 			const center = bounds.getCenter(new THREE.Vector2());
 			const direction =
 				size.x >= size.y ? new THREE.Vector2(1, 0) : new THREE.Vector2(0, 1);
@@ -95,15 +95,18 @@ export function mountStudioLavaGlow(
 	function syncView() {
 		active = [];
 		for (const emitter of emitters) {
-			emitter.mesh.visible = !view || view.intersectsObject(emitter.mesh);
-			if (emitter.mesh.visible && emitter.speed > 0) active.push(emitter);
+			const seen = !view || view.intersectsObject(emitter.mesh);
+			emitter.mesh.visible = seen && !lightMap;
+			if (seen && emitter.speed > 0) active.push(emitter);
 		}
 	}
 
 	return {
 		updateWalls(walls: readonly VTTWall[]) {
-			for (const { mesh, source } of emitters)
-				clipStudioLightPool(mesh, source, walls, table, project, 0.027);
+			for (const { mesh, source, brightness } of emitters)
+				if (lightMap)
+					lightMap.set(mesh, source, walls, "hearth", brightness * 0.72);
+				else clipStudioLightPool(mesh, source, walls, table, project, 0.027);
 			syncView();
 		},
 		setView(frustum: THREE.Frustum) {

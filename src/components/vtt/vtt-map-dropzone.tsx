@@ -151,6 +151,9 @@ export function useMapUpload(
 					sizeBytes: file.size,
 					width: size.width,
 					height: size.height,
+					// O nome e a imagem de uma cena fechada entregariam a história. Quem
+					// joga recebe o mapa e o retrato pela própria cena, quando ela abre.
+					isPrivate: true,
 				},
 				{ onSyncError: toast.error },
 			);

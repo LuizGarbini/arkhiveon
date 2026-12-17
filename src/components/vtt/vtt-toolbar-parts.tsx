@@ -129,3 +129,53 @@ export function ToolbarGroup({
 export function ToolbarDivider() {
 	return <span aria-hidden className="my-0.5 h-px w-7 shrink-0 bg-border" />;
 }
+
+/** Item do painel de ferramentas do celular: ícone com o nome embaixo. */
+export function ToolTile({
+	name,
+	label,
+	icon: Icon,
+	active,
+	expanded,
+	disabled = false,
+	onClick,
+	onPointerDown,
+	className,
+}: {
+	/** Palavra curta que aparece; `label` é o nome completo. */
+	name: string;
+	label: string;
+	icon: ComponentType<{ className?: string }>;
+	active: boolean;
+	expanded?: boolean;
+	disabled?: boolean;
+	onClick: () => void;
+	onPointerDown?: (event: PointerEvent<HTMLButtonElement>) => void;
+	className?: string;
+}) {
+	return (
+		<button
+			type="button"
+			aria-label={label}
+			aria-pressed={expanded === undefined ? active : undefined}
+			aria-expanded={expanded}
+			aria-disabled={disabled || undefined}
+			onClick={() => {
+				if (!disabled) onClick();
+			}}
+			onPointerDown={onPointerDown}
+			onContextMenu={onPointerDown ? (e) => e.preventDefault() : undefined}
+			className={cn(
+				"flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-0.5 text-[11px] leading-4 font-medium transition-colors duration-150 select-none focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98]",
+				active
+					? "bg-primary text-primary-foreground"
+					: "text-foreground [@media(hover:hover)]:hover:bg-accent",
+				disabled && "opacity-45",
+				className,
+			)}
+		>
+			<Icon className="size-5" />
+			<span className="max-w-full truncate">{name}</span>
+		</button>
+	);
+}

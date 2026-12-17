@@ -25,8 +25,17 @@ import {
 	type LiveTableDice,
 	watchLiveTableDice,
 } from "@/lib/vtt/live-table-dice";
+import { announceOutcome } from "@/lib/vtt/outcome-announcer";
+import { clearNextStep, useRollNextStep } from "@/lib/vtt/roll-next-step";
+import {
+	expectRoll,
+	openDiceTray,
+	settleAllRolls,
+	settleRoll,
+} from "@/lib/vtt/roll-reveal";
 import { useRollStore } from "@/lib/vtt/roll-store";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
+import { outcomeMarks } from "./outcome-marks";
 import { usePendingDamage } from "./use-pending-damage";
 import { VTT_ATTACK_RESULT_MS } from "./vtt-attack-result";
 import { VTTTargetedDamage } from "./vtt-targeted-damage";
@@ -73,6 +82,7 @@ export function VTTLiveDice({
 	const settled = useRef<string | null>(null);
 	const roll = queue[0];
 	const settle = useCallback(() => {
+		if (roll) settleRoll(roll.id);
 		if (
 			!roll?.attackFeedback ||
 			roll.resultOnly ||
@@ -82,17 +92,25 @@ export function VTTLiveDice({
 			return;
 		settled.current = roll.id;
 		const { sceneId, ...feedback } = roll.attackFeedback;
-		const localOutcome =
-			useRollStore.getState().results[roll.id]?.localAttackOutcome;
-		useVTTStore
-			.getState()
-			.showAttackFeedback(
-				sceneId,
-				feedback.outcome === "targeted" && localOutcome
-					? { ...feedback, outcome: localOutcome }
-					: feedback,
-			);
-	}, [roll]);
+		const feed = useRollStore.getState();
+		const localOutcome = feed.results[roll.id]?.localAttackOutcome;
+		const board = useVTTStore.getState();
+		const outcome =
+			feedback.outcome === "targeted" && localOutcome
+				? localOutcome
+				: feedback.outcome;
+		board.showAttackFeedback(sceneId, { ...feedback, outcome });
+		// Quem rolou já ouve o resultado no painel de ataque.
+		const author = feed.entries.find(({ id }) => id === roll.id)?.authorId;
+		const target = board.tokens.find(({ id }) => id === feedback.targetId);
+		if (
+			target &&
+			outcome !== "targeted" &&
+			author !== viewerId &&
+			(isGM || (!target.isHidden && target.layer !== "gm"))
+		)
+			announceOutcome(target, [outcomeMarks[outcome].label]);
+	}, [roll, viewerId, isGM]);
 	const close = useCallback(() => {
 		if (document.hidden) return;
 		settle();
@@ -117,6 +135,7 @@ export function VTTLiveDice({
 	useEffect(() => {
 		const observe = watchLiveTableDice({ campaignId, sceneId, isGM, viewerId });
 		observe(useRollStore.getState(), Date.now());
+		const closeTray = openDiceTray();
 		const updateVisibility = () => {
 			const hidden = document.hidden;
 			const now = Date.now();
@@ -146,18 +165,27 @@ export function VTTLiveDice({
 			const sessionChanged =
 				previous.sessionId !== null && state.sessionId !== previous.sessionId;
 			if (!sessionChanged && !rolls.length) return;
+			for (const { id } of rolls) expectRoll(id);
 			setQueue((current) => {
 				const pending = sessionChanged ? [] : current;
-				return resultOnly
+				const next = resultOnly
 					? [
 							...pending.filter((roll) => roll.displayUntil > now),
 							...rolls,
 						].slice(-MAX_QUEUED_ROLLS)
 					: [...pending, ...rolls].slice(0, MAX_QUEUED_ROLLS);
+				// Sem lugar na bandeja, o resultado sobre a peça não espera por ela.
+				queueMicrotask(() => {
+					for (const roll of [...current, ...rolls])
+						if (!next.includes(roll)) settleRoll(roll.id);
+				});
+				return next;
 			});
 		});
 		return () => {
 			unsubscribe();
+			closeTray();
+			settleAllRolls();
 			document.removeEventListener("visibilitychange", updateVisibility);
 		};
 	}, [campaignId, sceneId, isGM, viewerId]);
@@ -231,6 +259,9 @@ function LiveRoll({
 				? "Mestre"
 				: player?.userName);
 	const pending = usePendingDamage();
+	const next = useRollNextStep((s) =>
+		s.step?.rollId === roll.id ? s.step : null,
+	);
 	const canReview =
 		allowReview && pending.has(roll.id) && result?.total === roll.total;
 	const headline = roll.secret
@@ -273,6 +304,7 @@ function LiveRoll({
 							rollId={roll.id}
 							sceneId={entry?.sceneId ?? null}
 							onCancelReview={close}
+							onApplied={close}
 						/>
 					) : (
 						<output className="mt-2 text-sm">
@@ -297,11 +329,28 @@ function LiveRoll({
 				workerCache={workerCache}
 				onClose={close}
 				onSettle={settle}
-				viewportControls
+				controls="stage"
 				waiting={waiting}
 				secret={roll.secret}
 				resultOnly={roll.resultOnly}
-				onReviewDamage={canReview ? () => setReviewing(true) : undefined}
+				action={
+					canReview
+						? {
+								label: "Revisar dano",
+								name: "Revisar dano da rolagem",
+								run: () => setReviewing(true),
+							}
+						: next
+							? {
+									label: next.label,
+									run: () => {
+										clearNextStep(roll.id);
+										next.run();
+										close();
+									},
+								}
+							: undefined
+				}
 			/>
 		</Suspense>
 	);

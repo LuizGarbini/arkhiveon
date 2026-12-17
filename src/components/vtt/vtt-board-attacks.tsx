@@ -1,3 +1,4 @@
+import { Hourglass } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import {
 	useCombatStats,
@@ -5,7 +6,7 @@ import {
 } from "@/components/character-sheet/use-linked-items";
 import {
 	NumberDetail,
-	useIsMobile,
+	useIsPhone,
 } from "@/components/character-sheet/view/number-detail";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -35,11 +36,14 @@ import {
 	canControlVTTToken,
 	type VTTCharacterOwner,
 } from "@/lib/vtt/permissions";
+import { offerNextStep, useRollNextStep } from "@/lib/vtt/roll-next-step";
+import { rollStopped } from "@/lib/vtt/roll-reveal";
 import { useRollStore } from "@/lib/vtt/roll-store";
 import { formatDistance } from "@/lib/vtt/ruler-path";
 import type { VTTScene, VTTToken } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { useSheetWeaponAttacks } from "./sheet/use-sheet-weapon-attacks";
+import { useOffTurn } from "./use-off-turn";
 import { useVTTSheetTarget } from "./use-vtt-sheet-target";
 import { attackSheet, type BattleView, VTTAttackDock } from "./vtt-attack-dock";
 import { VTTSpellDamage } from "./vtt-spell-damage";
@@ -203,7 +207,8 @@ function BoardAttackPanel({
 	const [rolling, setRolling] = useState(false);
 	const [attackMode, setAttackMode] = useState<D20RollMode>("normal");
 	const pending = useRef(false);
-	const mobile = useIsMobile();
+	const nextDamage = useRef<(() => void) | null>(null);
+	const mobile = useIsPhone();
 	const [view, setView] = useState<BattleView>("attacks");
 	const dismissal = useRef(0);
 
@@ -233,6 +238,7 @@ function BoardAttackPanel({
 		targetId: string;
 		bonus: number;
 	} | null>(null);
+	const offTurn = useOffTurn(scene.id, token.id);
 	const privateToken = token.layer === "gm" || token.isHidden;
 	const targetControlId = useId();
 	const manualModifierId = useId();
@@ -369,10 +375,12 @@ function BoardAttackPanel({
 
 		setError(null);
 		const version = dismissal.current;
-		const watch = mobile && targeting?.open && liveTarget && target;
+		const watch = targeting?.open && liveTarget && target;
 		if (watch) {
-			setView("map");
-			if (!damage) targeting.onFrameTarget?.(watch.id);
+			// No computador só o resultado fica, numa faixa baixa no rodapé.
+			setView(mobile ? "map" : "details");
+			// No celular a folha cobria a luta; no computador a cena já está à vista.
+			if (mobile && !damage) targeting.onFrameTarget?.(watch.id);
 		}
 		function failed(message: string) {
 			if (version !== dismissal.current) return;
@@ -572,7 +580,9 @@ function BoardAttackPanel({
 							liveTarget?.name,
 						),
 			});
-			if (rolled.ok)
+			if (rolled.ok) {
+				// O dado decide na mesa: nada aparece aqui antes de ele parar.
+				await rollStopped(rolled.rollId);
 				show(
 					rolled.total,
 					rolled.secret ? "Segredo do mestre" : "No histórico da mesa",
@@ -580,7 +590,29 @@ function BoardAttackPanel({
 					rolled.sharedAttack,
 					rolled.sharedProjectile,
 				);
-			else failed(unconfirmedRoll);
+				const missed =
+					staff && baseArmorClass > 0
+						? rolled.total < baseArmorClass + coverBonus
+						: false;
+				const natural = usesD20Crits ? rolled.total - parsed.modifier : 0;
+				if (
+					!damage &&
+					weaponId &&
+					liveTarget &&
+					clearSight &&
+					version === dismissal.current &&
+					natural !== 1 &&
+					(natural === 20 || !missed)
+				)
+					offerNextStep({
+						rollId: rolled.rollId,
+						label:
+							natural === 20 || critical?.kind === "manual"
+								? "Rolar dano crítico"
+								: "Rolar dano",
+						run: () => nextDamage.current?.(),
+					});
+			} else failed(unconfirmedRoll);
 		} catch {
 			failed(unconfirmedRoll);
 		} finally {
@@ -610,9 +642,15 @@ function BoardAttackPanel({
 		const { label, formula, kind } = weaponDamage(attack, isCritical);
 		void roll(label, formula, kind);
 	}
+	nextDamage.current =
+		followUp && !busy && !targetUnavailable
+			? () => rollDamage(followUp, followUpCritical)
+			: null;
 	function changeOpen(open: boolean) {
 		if (!open) {
 			dismissal.current++;
+			// Sem o painel, a bandeja não tem mais dano para rolar.
+			useRollNextStep.setState({ step: null });
 			setNextCritical(null);
 			setCover(null);
 			setResult(null);
@@ -695,7 +733,7 @@ function BoardAttackPanel({
 			)}
 		</div>
 	);
-	if (mobile && targeting?.open && view !== "attacks") {
+	if (targeting?.open && view !== "attacks") {
 		const outcome = result?.reportedOutcome
 			? reportedOutcomes[result.reportedOutcome]
 			: result?.natural === 20
@@ -715,9 +753,16 @@ function BoardAttackPanel({
 				name={target?.name}
 				busy={busy}
 				status={status}
+				rollDamage={
+					followUp && {
+						label: followUpCritical ? "Dano crítico" : "Rolar dano",
+						run: () => rollDamage(followUp, followUpCritical),
+					}
+				}
 				damageRollId={result?.rollId}
 				canPrepare={Boolean(followUp || source?.kind === "spell")}
 				details={view === "details"}
+				inline={!mobile}
 				onView={setView}
 				onClose={() => changeOpen(false)}
 			>
@@ -728,6 +773,7 @@ function BoardAttackPanel({
 	return (
 		<NumberDetail
 			mobileSheetProps={attackSheet}
+			besideMap
 			triggerText="Ataques"
 			triggerLabel={`Ataques de ${token.name}`}
 			triggerClassName={buttonVariants({
@@ -747,8 +793,25 @@ function BoardAttackPanel({
 			<div
 				className="min-w-0 space-y-2 sm:max-h-[min(72dvh,calc(100dvh-8rem))] sm:overflow-y-auto sm:overscroll-contain sm:px-0.5"
 				data-vtt-focus-scope="board-attacks"
+				data-vtt-attack-body=""
 				aria-busy={busy}
 			>
+				{offTurn && (
+					<output className="flex items-center gap-2 rounded-lg border border-border/70 bg-background/55 px-2.5 py-2 text-xs text-foreground">
+						<Hourglass
+							aria-hidden="true"
+							className="size-4 shrink-0 text-primary"
+						/>
+						<span>
+							<strong className="font-semibold">
+								{staff
+									? `Não é a vez de ${token.name}.`
+									: "Ainda não é a sua vez."}
+							</strong>{" "}
+							Siga se for uma reação.
+						</span>
+					</output>
+				)}
 				{targeting && (
 					<div className="space-y-2 rounded-lg bg-background/55 p-2">
 						<label
@@ -822,98 +885,102 @@ function BoardAttackPanel({
 								Uma barreira fechada cruza a mira no plano.
 							</output>
 						)}
-						{target && targeting.onFrameTarget && (
-							<Button
-								type="button"
-								variant="ghost"
-								size="touch"
-								className="w-full"
-								onClick={() => {
-									targeting.onFrameTarget?.(target.id);
-									if (mobile) setView("map");
-								}}
-							>
-								Enquadrar combate
-							</Button>
-						)}
-						{targetUnavailable && (
-							<Button
-								type="button"
-								variant="outline"
-								size="touch"
-								onClick={() => {
-									setNextCritical(null);
-									setResult(null);
-									targeting.onTargetChange(null);
-								}}
-							>
-								Limpar alvo
-							</Button>
-						)}
-						{targeting.candidates.length > 0 && (
-							<Button
-								type="button"
-								variant="ghost"
-								size="touch"
-								disabled={busy}
-								className="w-full"
-								onClick={() => {
-									setError(null);
-									setResult(null);
-									setNextCritical(null);
-									setCover(null);
-									targeting.onPickOnBoard();
-								}}
-							>
-								Escolher no mapa
-							</Button>
-						)}
-					</div>
-				)}
-				{usesD20Crits && (
-					<fieldset className="min-w-0 space-y-1">
-						<legend className="text-xs font-medium">Próximo ataque</legend>
-						<div className="flex flex-wrap gap-1">
-							{D20_ROLL_MODES.map(({ value, label }) => (
+						<div className="flex flex-wrap gap-1 empty:hidden">
+							{target && targeting.onFrameTarget && (
 								<Button
-									key={value}
 									type="button"
+									variant="ghost"
 									size="touch"
-									variant={attackMode === value ? "secondary" : "ghost"}
-									aria-pressed={attackMode === value}
-									disabled={busy}
-									className="px-2 text-xs"
-									onClick={() => setAttackMode(value)}
+									className="grow px-2 text-xs"
+									onClick={() => {
+										targeting.onFrameTarget?.(target.id);
+										if (mobile) setView("map");
+									}}
 								>
-									{label}
+									Enquadrar combate
 								</Button>
-							))}
+							)}
+							{targetUnavailable && (
+								<Button
+									type="button"
+									variant="outline"
+									size="touch"
+									onClick={() => {
+										setNextCritical(null);
+										setResult(null);
+										targeting.onTargetChange(null);
+									}}
+								>
+									Limpar alvo
+								</Button>
+							)}
+							{targeting.candidates.length > 0 && (
+								<Button
+									type="button"
+									variant="ghost"
+									size="touch"
+									disabled={busy}
+									className="grow px-2 text-xs"
+									onClick={() => {
+										setError(null);
+										setResult(null);
+										setNextCritical(null);
+										setCover(null);
+										targeting.onPickOnBoard();
+									}}
+								>
+									Escolher no mapa
+								</Button>
+							)}
 						</div>
-					</fieldset>
-				)}
-
-				{canRollCritical && (
-					<div className="flex flex-wrap items-center gap-x-2">
-						<Button
-							type="button"
-							size="touch"
-							variant={critical ? "secondary" : "outline"}
-							aria-pressed={Boolean(critical)}
-							disabled={busy || targetUnavailable}
-							className="px-2.5 text-xs"
-							onClick={() =>
-								setNextCritical(
-									critical ? null : { target: criticalScope, kind: "manual" },
-								)
-							}
-						>
-							Próximo dano crítico
-						</Button>
-						{critical && (
-							<span className="text-xs text-muted-foreground">Dados ×2</span>
-						)}
 					</div>
 				)}
+				<div className="flex flex-wrap items-end gap-2 empty:hidden">
+					{usesD20Crits && (
+						<fieldset className="min-w-0 space-y-1">
+							<legend className="text-xs font-medium">Próximo ataque</legend>
+							<div className="flex flex-wrap gap-1">
+								{D20_ROLL_MODES.map(({ value, label }) => (
+									<Button
+										key={value}
+										type="button"
+										size="touch"
+										variant={attackMode === value ? "secondary" : "ghost"}
+										aria-pressed={attackMode === value}
+										disabled={busy}
+										className="px-2 text-xs"
+										onClick={() => setAttackMode(value)}
+									>
+										{label}
+									</Button>
+								))}
+							</div>
+						</fieldset>
+					)}
+
+					{canRollCritical && (
+						<div className="flex flex-wrap items-center gap-x-2">
+							<Button
+								type="button"
+								size="touch"
+								variant={critical ? "secondary" : "outline"}
+								aria-pressed={Boolean(critical)}
+								disabled={busy || targetUnavailable}
+								className="px-2.5 text-xs"
+								onClick={() =>
+									setNextCritical(
+										critical ? null : { target: criticalScope, kind: "manual" },
+									)
+								}
+							>
+								Próximo dano crítico
+							</Button>
+							{critical && (
+								<span className="text-xs text-muted-foreground">Dados ×2</span>
+							)}
+						</div>
+					)}
+				</div>
 				{needsManualAttack && (
 					<form
 						className="flex flex-wrap items-end gap-2"
@@ -950,7 +1017,7 @@ function BoardAttackPanel({
 				)}
 
 				<ul className="max-h-[min(285px,45dvh)] divide-y divide-border overflow-y-auto overscroll-contain">
-					{attacks.map(({ attack, ranged, range }) => {
+					{attacks.map(({ attack, ranged, range, reach }) => {
 						const rangeStatus =
 							range && target && targeting?.targetDistance && usesD20Crits
 								? weaponRangeStatus(range, targeting.targetDistance)
@@ -975,6 +1042,16 @@ function BoardAttackPanel({
 										...(range ? [`Alcance ${range}`] : []),
 									].join(" · ")}
 								</p>
+								{reach &&
+									usesD20Crits &&
+									target &&
+									targeting?.targetDistance &&
+									weaponRangeStatus(reach, targeting.targetDistance) ===
+										"outside" && (
+										<p className="mt-1 text-xs font-medium text-destructive">
+											Alvo fora do corpo a corpo ({reach})
+										</p>
+									)}
 								{rangeStatus === "outside" && (
 									<p className="mt-1 text-xs font-medium text-destructive">
 										Alvo fora do alcance cadastrado
@@ -1140,6 +1217,8 @@ function BoardAttackPanel({
 									<Input
 										id={physicalTotalId}
 										value={physicalTotal}
+										inputMode="numeric"
+										enterKeyHint="done"
 										maxLength={5}
 										className="min-h-11 tabular-nums"
 										disabled={busy}

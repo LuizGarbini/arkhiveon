@@ -48,6 +48,18 @@ export function studioCutawayTargets(
 	return targets;
 }
 
+/** Ombros de uma peça: o raio no centro não percebe a quina que a corta ao meio. */
+export function studioActorTargets(actor: Object3D, towardCamera: Vector3) {
+	const edge = new Vector3(towardCamera.z, 0, -towardCamera.x).normalize();
+	return [-1, 1].map((side) => {
+		const point = actor.position
+			.clone()
+			.addScaledVector(edge, side * actor.scale.x * 0.48);
+		point.y += 0.12 * actor.scale.y;
+		return point;
+	});
+}
+
 // O raio no centro da base não detecta o batente sobre o ombro, nem
 // a parede entre os dois combatentes por onde passa o projétil.
 export function studioDuelTargets(
@@ -55,17 +67,9 @@ export function studioDuelTargets(
 	destination: Object3D,
 	towardCamera: Vector3,
 ) {
-	const edge = new Vector3(towardCamera.z, 0, -towardCamera.x).normalize();
-	const points: Vector3[] = [];
-	for (const actor of [source, destination]) {
-		for (const side of [-1, 1]) {
-			const point = actor.position
-				.clone()
-				.addScaledVector(edge, side * actor.scale.x * 0.48);
-			point.y += 0.12 * actor.scale.y;
-			points.push(point);
-		}
-	}
+	const points = [source, destination].flatMap((actor) =>
+		studioActorTargets(actor, towardCamera),
+	);
 	const steps = MathUtils.clamp(
 		Math.ceil(source.position.distanceTo(destination.position) / 0.32),
 		2,

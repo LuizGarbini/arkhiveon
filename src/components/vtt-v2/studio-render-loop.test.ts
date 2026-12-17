@@ -111,7 +111,7 @@ it("limita a resolução e as sombras de acordo com a tela e o perfil", () => {
 	const desktop = studioGraphicsProfile("auto", false);
 	const low = studioGraphicsProfile("light", false);
 	const high = studioGraphicsProfile("high", false);
-	expect(studioDrawingRatio(phone, 390, 844, 3)).toBe(1.25);
+	expect(studioDrawingRatio(phone, 390, 844, 3)).toBe(1.5);
 	expect(studioDrawingRatio(desktop, 800, 600, 3)).toBe(1.5);
 	expect(studioDrawingRatio(high, 800, 600, 3)).toBe(2);
 	expect(studioDrawingRatio(low, 800, 600, 3)).toBe(1);

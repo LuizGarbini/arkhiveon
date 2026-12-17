@@ -9,14 +9,16 @@ import {
 	farthestRoom,
 } from "./studio-dungeon-layout";
 import {
+	furnishPlannedRooms,
+	type PlannedRoom,
+	type StudioGeneratorOptions,
+} from "./studio-generator-options";
+import {
 	type Cell,
 	defaultLayers,
 	type StudioMap,
 	type Tiles,
 } from "./studio-model";
-
-const pitch = 18;
-const middle = 8;
 
 function reachableFloor(tiles: Tiles, entry: Cell, expectedSize: number) {
 	const queue = [entry];
@@ -35,10 +37,27 @@ function reachableFloor(tiles: Tiles, entry: Cell, expectedSize: number) {
 	return seen.size === expectedSize;
 }
 
+const gorgeBrush = [
+	[0, 0],
+	[1, 0],
+	[0, 1],
+] as const;
+const chamberThemes = [
+	"caveCamp",
+	"caveCrystal",
+	"caveShrine",
+	"caveGrotto",
+] as const;
+
 export function createCavernDraft(
 	count: DungeonRoomCount,
 	seed: number,
+	{ architecture, ...options }: StudioGeneratorOptions = {},
 ): StudioMap {
+	const density = options.density ?? (architecture && "normal");
+	// Uma câmara grande precisa de mais rocha em volta.
+	const pitch = architecture ? 21 : 18;
+	const middle = architecture ? 10 : 8;
 	const random = harborRandom(seed);
 	const range = (limit: number) => Math.floor(random() * limit);
 	const { slots, connections } = dungeonLayout(count, range);
@@ -53,11 +72,23 @@ export function createCavernDraft(
 		radiusY: 4.4 + random() * 1.55,
 		phase: random() * Math.PI * 2,
 	}));
+	if (architecture) {
+		// Um salão, algumas câmaras médias e grutas apertadas.
+		const great = 1 + range(rooms.length - 1);
+		for (const [index, room] of rooms.entries()) {
+			const small = index !== great && random() < 0.45;
+			const base = index === great ? 6.6 : small ? 3.3 : 4.5;
+			const spread = index === great ? 1.1 : small ? 0.7 : 1.3;
+			room.radiusX = base + random() * spread;
+			room.radiusY = base - 0.2 + random() * spread;
+		}
+	}
 
 	const tiles: Tiles = {};
 	for (const { col, row, radiusX, radiusY, phase } of rooms) {
-		for (let y = -7; y <= 7; y++)
-			for (let x = -7; x <= 7; x++) {
+		const reach = architecture ? 9 : 7;
+		for (let y = -reach; y <= reach; y++)
+			for (let x = -reach; x <= reach; x++) {
 				const angle = Math.atan2(y, x);
 				const edge =
 					1 +
@@ -74,6 +105,7 @@ export function createCavernDraft(
 		const to = rooms[b];
 		const bend = 2.4 + random() * 1.8;
 		const turn = random() < 0.5 ? -1 : 1;
+		const gorge = architecture !== undefined && random() < 0.4;
 		for (let step = 0; step <= 48; step++) {
 			const t = step / 48;
 			const curve = 4 * t * (1 - t) * bend * turn;
@@ -83,7 +115,10 @@ export function createCavernDraft(
 			const row = Math.round(
 				from.row + (to.row - from.row) * t + (from.row === to.row ? curve : 0),
 			);
-			for (const [dx, dy] of [[0, 0], ...dungeonDirections]) {
+			// Na garganta passa uma pessoa por vez.
+			for (const [dx, dy] of gorge
+				? gorgeBrush
+				: [[0, 0], ...dungeonDirections]) {
 				const key = `${col + dx},${row + dy}`;
 				tiles[key] = "floor";
 				trails.add(key);
@@ -93,6 +128,36 @@ export function createCavernDraft(
 
 	const entry = rooms[0];
 	const destination = farthestRoom(rooms.length, connections);
+	if (architecture)
+		for (const room of rooms) {
+			const columns = Math.floor(Math.min(room.radiusX, room.radiusY) - 3.6);
+			for (let index = 0; index < columns; index++) {
+				const angle = room.phase + index * 2.4 + random();
+				const distance = 2.6 + random() * 1.2;
+				const col = Math.round(room.col + Math.cos(angle) * distance);
+				const row = Math.round(room.row + Math.sin(angle) * distance);
+				const column = (
+					range(2)
+						? [[0, 0]]
+						: [
+								[0, 0],
+								[1, 0],
+								[0, 1],
+							]
+				).map(([dx, dy]) => `${col + dx},${row + dy}`);
+				// Em volta da coluna sobra piso, ou ela se funde com a parede.
+				const loose = column.every((key) => {
+					const [x, y] = key.split(",").map(Number);
+					return (
+						!trails.has(key) &&
+						[-1, 0, 1].every((dy) =>
+							[-1, 0, 1].every((dx) => tiles[`${x + dx},${y + dy}`]),
+						)
+					);
+				});
+				if (loose) for (const key of column) delete tiles[key];
+			}
+		}
 	let floorCount = Object.keys(tiles).length;
 	for (const [index, room] of rooms.entries()) {
 		if (index === 0 || (index !== destination && index % 2 === 0)) continue;
@@ -103,14 +168,14 @@ export function createCavernDraft(
 			const cx = room.col + dx * 3;
 			const cy = room.row + dy * 3;
 			const pool = [];
-			for (let row = cy - 2; row <= cy + 2; row++)
-				for (let col = cx - 2; col <= cx + 2; col++) {
+			for (let row = cy - 3; row <= cy + 3; row++)
+				for (let col = cx - 3; col <= cx + 3; col++) {
 					const key = `${col},${row}`;
 					if (
 						tiles[key] === "floor" &&
 						!trails.has(key) &&
 						Math.hypot(col - room.col, row - room.row) > 2 &&
-						Math.hypot((col - cx) / 2.2, (row - cy) / 1.9) <= 1
+						Math.hypot((col - cx) / 3.2, (row - cy) / 2.7) <= 1
 					)
 						pool.push(key);
 				}
@@ -143,6 +208,33 @@ export function createCavernDraft(
 		grid: true,
 		token: point(entry.col, entry.row),
 	};
+
+	if (density) {
+		const wet = (room: Cell) => {
+			for (let dy = -6; dy <= 6; dy++)
+				for (let dx = -6; dx <= 6; dx++)
+					if (tiles[`${room.col + dx},${room.row + dy}`] === "water")
+						return true;
+			return false;
+		};
+		const turn = range(chamberThemes.length);
+		let shores = 0;
+		let others = 0;
+		const planned = rooms.map(({ col, row }, index): PlannedRoom => {
+			const center = { col, row };
+			if (index === 0) return { center, theme: "caveMouth" };
+			if (index === destination)
+				return { center, theme: "caveHoard", intensity: 67 };
+			if (wet(center) && shores++ % 2 === 0)
+				return { center, theme: "caveShore" };
+			return {
+				center,
+				theme: chamberThemes[(turn + others++) % chamberThemes.length],
+			};
+		});
+		furnishPlannedRooms(map, planned, seed, density);
+		return map;
+	}
 
 	function place(id: AssetId, cell: Cell, size: number) {
 		const asset = ASSETS.find((candidate) => candidate.id === id);

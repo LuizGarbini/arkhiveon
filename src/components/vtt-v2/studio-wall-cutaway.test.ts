@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
 	createStudioWallCutaway,
 	type StudioCutawayWall,
+	studioActorTargets,
 	studioCutawayTargets,
 	studioDuelTargets,
 } from "./studio-wall-cutaway";
@@ -22,6 +23,19 @@ function wall(z: number, height = 2, x = 0) {
 
 const camera = new Vector3(0, 1, 2).normalize();
 const pawn = new Vector3(0, 0.2, 0);
+
+it("recorta a quina que cobre só o ombro de quem age", () => {
+	const actor = new Object3D();
+	const corner = wall(1, 2, 2.3);
+	const cutaway = createStudioWallCutaway([corner.panel]);
+	const toCamera = new Vector3(0, 0, 1);
+	cutaway.aim(toCamera, [new Vector3(0, 0.15, 0)]);
+	cutaway.tick(100, true);
+	expect(corner.applyHeight).not.toHaveBeenCalled();
+	cutaway.aim(toCamera, studioActorTargets(actor, toCamera));
+	cutaway.tick(200, true);
+	expect(corner.applyHeight).toHaveBeenLastCalledWith(0.22);
+});
 
 it("só recorta para miniaturas visíveis no enquadramento e fora da névoa", () => {
 	const view = new OrthographicCamera(-2, 2, 2, -2, 0.1, 10);

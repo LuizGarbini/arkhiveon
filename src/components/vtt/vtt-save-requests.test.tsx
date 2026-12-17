@@ -24,6 +24,7 @@ const token = {
 	name: "Batedora",
 	sceneId: "scene",
 	layer: "token",
+	controlledBy: [] as string[],
 } as VTTToken;
 const request: VTTSaveRequest = {
 	id: "request",
@@ -107,7 +108,11 @@ it("resolve a solicitação com desvantagem e mostra o resultado do banco", asyn
 	});
 	fireEvent.click(screen.getByRole("button", { name: "Desvantagem" }));
 	fireEvent.click(screen.getByRole("button", { name: "Rolar +3" }));
-	expect(await screen.findByText("Falhou · 14")).toBeTruthy();
+	expect(await screen.findByText("Rolando…")).toBeTruthy();
+	// O resultado espera o dado parar.
+	expect(
+		await screen.findByText("Falhou · 14", undefined, { timeout: 3000 }),
+	).toBeTruthy();
 	expect(api.rpc).toHaveBeenCalledExactlyOnceWith("answer_vtt_save", {
 		p_request_id: "request",
 		p_modifier: 3,
@@ -416,9 +421,8 @@ it("prioriza pendências e não oferece aplicar dano novamente ao resolver conce
 	);
 	const { container, rerender } = render(panel([answered, request]));
 	expect(container.querySelector("h3")?.textContent).toBe("Bola de fogo");
-	expect(screen.getByRole("status").textContent).toContain(
-		"Concentração perdida · 12 · Dado físico",
-	);
+	// O teste de concentração já respondido sai da frente do mestre.
+	expect(container.textContent).not.toContain("Concentração perdida");
 	expect(screen.queryByText("Resolver dano de área")).toBeNull();
 	rerender(panel([answered, { ...request, total: 17, physical: true }]));
 	expect(screen.getAllByText("Resolver dano de área")).toHaveLength(1);
@@ -449,46 +453,32 @@ it("aceita o total físico zero e exibe a origem confirmada na disputa entre doi
 	});
 });
 
-it("reserva apenas a altura atual das salvaguardas e libera o espaço ao sair", () => {
-	let measure = () => {};
-	const stop = vi.fn();
-	vi.stubGlobal(
-		"ResizeObserver",
-		class {
-			constructor(callback: () => void) {
-				measure = callback;
-			}
-			observe() {}
-			disconnect = stop;
-		},
+it("o pedido resolvido sai da tela do mestre e Concluir guarda a escolha", () => {
+	localStorage.clear();
+	const onRefresh = vi.fn();
+	const fresh = {
+		...request,
+		total: 17,
+		created_at: new Date().toISOString(),
+	};
+	const { container } = render(
+		<VTTSaveRequests requests={[fresh]} onRefresh={onRefresh} canCancel />,
 	);
-	try {
-		const view = render(
-			<div className="vtt-surface">
-				<VTTSaveRequests
-					requests={[request]}
-					canCancel={false}
-					onRefresh={vi.fn()}
-				/>
-			</div>,
+	fireEvent.click(screen.getByRole("button", { name: "Concluir" }));
+	expect(container.innerHTML).toBe("");
+	cleanup();
+	const { rerender } = render(
+		<VTTSaveRequests requests={[fresh]} onRefresh={onRefresh} canCancel />,
+	);
+	expect(screen.queryByText("Bola de fogo")).toBeNull();
+	for (const done of [
+		{ ...fresh, batch_id: "aplicado", damage_applied: 8 },
+		{ ...fresh, batch_id: "antigo", created_at: "2026-01-01T00:00:00Z" },
+	]) {
+		rerender(
+			<VTTSaveRequests requests={[done]} onRefresh={onRefresh} canCancel />,
 		);
-		const panel = view.container.querySelector("details");
-		const surface = view.container.querySelector<HTMLElement>(".vtt-surface");
-		const height = () =>
-			surface?.style.getPropertyValue("--vtt-saves-panel-height");
-		Object.defineProperty(panel, "offsetHeight", {
-			value: 243,
-			configurable: true,
-		});
-		measure();
-		expect(height()).toBe("243px");
-		Object.defineProperty(panel, "offsetHeight", { value: 46 });
-		measure();
-		expect(height()).toBe("46px");
-		view.unmount();
-		expect(height()).toBe("");
-		expect(stop).toHaveBeenCalled();
-	} finally {
-		vi.unstubAllGlobals();
+		expect(screen.queryByText("Bola de fogo")).toBeNull();
 	}
+	localStorage.clear();
 });

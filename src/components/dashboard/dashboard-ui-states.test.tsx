@@ -927,7 +927,7 @@ describe("Painel: falha das consultas base (campanhas, vínculos, plano, convite
 			campaigns: [{ ...campaign, myRole: "viewer" }],
 		});
 		render(<Dashboard />);
-		expect(screen.getByText("Jogador (Visualizador)")).toBeTruthy();
+		expect(screen.getByText("Jogador")).toBeTruthy();
 		expect(
 			screen.queryByRole("button", { name: "Registrar Sessão" }),
 		).toBeNull();
@@ -1181,7 +1181,7 @@ describe("Skeleton do painel com a forma real", () => {
 		).toBe("Mestre da Mesa");
 		expect(screen.queryByText("D&D 5ª Edição (2014)")).toBeNull();
 		expect(screen.queryByText("Mestre da Mesa")).toBeNull();
-		expect(screen.queryByText("Jogador (Visualizador)")).toBeNull();
+		expect(screen.queryByText("Jogador")).toBeNull();
 		expect(screen.queryByText("Nenhuma sessão registrada")).toBeNull();
 		expect(screen.queryByText("Registrar 1ª Sessão")).toBeNull();
 	});

@@ -1,5 +1,6 @@
 import type { VTTAmbience } from "@/lib/vtt/ambience-audio";
 import { diceTotal, parseDiceFormula } from "@/lib/vtt/dice";
+import type { FallenKind } from "@/lib/vtt/fallen";
 import type { VTTLightSource } from "@/lib/vtt/light-zones";
 import { wallBlocksRay } from "@/lib/vtt/line-of-sight";
 import {
@@ -33,6 +34,8 @@ export type StudioToken = {
 	portrait?: string;
 	/** Retrato da interface quando a miniatura 3D ocupa o tabuleiro. */
 	identityPortrait?: string;
+	/** Com 0 PV: a miniatura cai e leva o mesmo símbolo da planta. */
+	fallen?: FallenKind;
 	sizeCells?: number;
 	viewerHidden?: boolean;
 	vitals?: StudioTokenVitals;
@@ -61,6 +64,8 @@ export type StudioTableScene = {
 	image: string;
 	planImage?: string;
 	lights?: VTTLightSource[];
+	/** Luzes que a mesa acende e apaga durante a partida. */
+	lightSwitches?: { id: string; label: string }[];
 	ambientLight?: LightLevel;
 	ambiencePreset?: VTTAmbience;
 	furniture?: StudioFurniture[];

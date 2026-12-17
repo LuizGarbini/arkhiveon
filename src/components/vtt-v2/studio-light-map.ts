@@ -29,10 +29,26 @@ const bounceLight = /* glsl */ `
 	reflectedLight.indirectDiffuse += diffuseColor.rgb * bounce * (1.15 + 0.65 * smoothstep(0.0, 0.95, vStudioLight.z));
 `;
 
-const figureRim = /* glsl */ `
-	float rim = pow(1.0 - clamp(dot(normal, geometryViewDir), 0.0, 1.0), 2.8);
-	reflectedLight.indirectSpecular += (vec3(0.021, 0.035, 0.061) + bounce * 0.32) * rim;
+// Contorno frio que separa a miniatura do piso escuro em qualquer ângulo.
+const rimLight = /* glsl */ `
+	float rim = pow(1.0 - clamp(dot(normal, geometryViewDir), 0.0, 1.0), 2.4);
+	reflectedLight.indirectSpecular += vec3(0.08, 0.11, 0.155) * rim;
 `;
+const figureRim = /* glsl */ `
+	${rimLight}
+	reflectedLight.indirectSpecular += bounce * 0.32 * rim;
+`;
+
+/** Cenas sem mapa de luz recebem só o contorno. */
+export function applyFigureRim(material: THREE.MeshStandardMaterial) {
+	material.customProgramCacheKey = () => "studio-figure-rim";
+	material.onBeforeCompile = (shader) => {
+		shader.fragmentShader = shader.fragmentShader.replace(
+			"#include <lights_fragment_end>",
+			`#include <lights_fragment_end>\n${rimLight}`,
+		);
+	};
+}
 
 // Um mapa de irradiância para todos os materiais da sala. Os três canais
 // separam o calor das tochas, das lareiras/velas e a luz contínua.
@@ -41,6 +57,7 @@ export function createStudioLightMap(
 	bounds: StudioLightBounds,
 	project: (p: WallPoint) => THREE.Vector3,
 	cell: number,
+	warmthGain = 1,
 ) {
 	const { width, top, bottom } = bounds;
 	const depth = bottom - top;
@@ -67,7 +84,7 @@ export function createStudioLightMap(
 		1 / extent.x,
 		1 / extent.z,
 	);
-	const pulse = new THREE.Vector2(1, 1);
+	const pulse = new THREE.Vector2(warmthGain, warmthGain);
 	const patches = new Map<
 		object,
 		{ edge: WallPoint[]; source: Source; channel: Channel; intensity: number }
@@ -139,8 +156,8 @@ export function createStudioLightMap(
 			if (patches.delete(key)) dirty = true;
 		},
 		setHeat(channel: "fire" | "hearth", heat: number) {
-			if (channel === "fire") pulse.x = 1 + heat * 0.14;
-			else pulse.y = 1 + heat * 0.21;
+			if (channel === "fire") pulse.x = warmthGain * (1 + heat * 0.14);
+			else pulse.y = warmthGain * (1 + heat * 0.21);
 		},
 		paint() {
 			if (!dirty) return;

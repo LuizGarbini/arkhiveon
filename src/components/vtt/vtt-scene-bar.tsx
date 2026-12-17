@@ -3,6 +3,7 @@ import {
 	ArrowLeft,
 	ArrowUpRight,
 	BookOpen,
+	ChevronDown,
 	Compass,
 	Ellipsis,
 	Expand,
@@ -48,11 +49,15 @@ import {
 } from "@/components/vtt/vtt-map-dropzone";
 import { VTTPresenceBar } from "@/components/vtt/vtt-presence-bar";
 import { VTTSceneEditDialog } from "@/components/vtt/vtt-scene-edit-dialog";
+import { useActiveCampaignRole } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { useCloseSession } from "@/lib/vtt/close-session-store";
+import { clearRightPanelForLibrary } from "@/lib/vtt/right-panel";
 import { nearestScrollLeft } from "@/lib/vtt/scene-bar-scroll";
 import { newSceneId } from "@/lib/vtt/scene-create";
 import { checkSceneDelete } from "@/lib/vtt/scene-delete";
 import { groupSceneBar, normalizeFolderName } from "@/lib/vtt/scene-folders";
+import { stage } from "@/lib/vtt/stage";
 import type {
 	VTTGridScaleUnit,
 	VTTGridType,
@@ -60,6 +65,7 @@ import type {
 	VTTSceneFolder,
 } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
+import { useCompactTable } from "./use-compact-table";
 import {
 	type VTTStaffAccess,
 	VTTStaffAccessDialog,
@@ -119,6 +125,9 @@ export function VTTSceneBar({
 	onImmerse,
 }: VTTSceneBarProps) {
 	const [accessOpen, setAccessOpen] = useState(false);
+	// No celular o nome da cena abre as cenas; a faixa não mora sobre o mapa.
+	const compact = useCompactTable();
+	const [scenesOpen, setScenesOpen] = useState(false);
 	const online = useSyncExternalStore(
 		subscribeConnection,
 		() => navigator.onLine,
@@ -129,6 +138,8 @@ export function VTTSceneBar({
 	const activeSceneId = useVTTStore((s) => s.activeSceneId);
 	const setActiveSceneId = useVTTStore((s) => s.setActiveSceneId);
 	const isGM = useVTTStore((s) => s.isGM);
+	const role = useActiveCampaignRole();
+	const canCloseSession = isGM && (role === "owner" || role === "editor");
 	const showRosterDrawer = useVTTStore((s) => s.showRosterDrawer);
 	const setShowRosterDrawer = useVTTStore((s) => s.setShowRosterDrawer);
 
@@ -163,6 +174,7 @@ export function VTTSceneBar({
 	const [movingSceneId, setMovingSceneId] = useState<string | null>(null);
 	const draftFolderIdRef = useRef<string | null>(null);
 	const folderNameId = useId();
+	const sceneRowId = useId();
 	const renameFolderId = useId();
 	// Id of the scene being drafted in the dialog, kept across retries so a
 	// create that already landed is not inserted twice.
@@ -380,14 +392,82 @@ export function VTTSceneBar({
 		}
 	};
 
+	// Na cena em jogo o nome já está logo acima: basta dizer que ela está no ar.
+	const liveLabel =
+		compact && liveScene && liveScene.id === activeSceneId
+			? "Em jogo"
+			: liveScene &&
+				`${isGM ? "Jogadores veem" : "Em jogo"}: ${liveScene.name}`;
+	const status = (
+		<output
+			data-slot={!online || reconnecting ? "vtt-connection-warning" : undefined}
+			className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"
+		>
+			<span
+				aria-hidden
+				className={cn(
+					"size-1.5 shrink-0 rounded-full",
+					online && !reconnecting && liveScene
+						? "bg-primary"
+						: "bg-muted-foreground/60",
+				)}
+			/>
+			{staffAccess?.role === "delegate" && online && !reconnecting && (
+				<span className="min-w-0 truncate font-medium text-primary sm:shrink-0">
+					<span className="max-sm:sr-only">Segundo mestre</span>
+					<span aria-hidden className="sm:hidden">
+						2º mestre
+					</span>
+					<span aria-hidden className="ml-1.5 max-sm:hidden">
+						·
+					</span>
+				</span>
+			)}
+			<span
+				className={cn(
+					"truncate",
+					staffAccess?.role === "delegate" &&
+						online &&
+						!reconnecting &&
+						"max-sm:sr-only",
+				)}
+			>
+				{!online
+					? "Sem conexão"
+					: reconnecting
+						? "Reconectando…"
+						: loadingScenes
+							? "Conectando à cena…"
+							: liveScene
+								? liveLabel
+								: "Nenhuma cena em jogo"}
+			</span>
+		</output>
+	);
+
 	return (
 		<>
 			<header
+				{...stage("head")}
+				data-vtt-compact={compact || undefined}
 				data-slot="vtt-scene-header"
 				className="absolute inset-x-0 top-0 z-30 border-b border-border/70 bg-card/95 backdrop-blur-md select-none"
 			>
-				<div className="flex h-16 items-center justify-between gap-2 px-3 max-[360px]:gap-1 max-[360px]:px-1.5 sm:px-5">
-					<div className="flex min-w-0 items-center gap-3 max-[360px]:gap-1">
+				<div
+					data-vtt-head-row=""
+					className={cn(
+						"flex items-center justify-between",
+						compact
+							? "gap-0.5 px-1"
+							: "h-16 gap-2 px-3 max-[360px]:gap-1 max-[360px]:px-1.5 sm:px-5",
+					)}
+				>
+					<div
+						className={cn(
+							"flex min-w-0 items-center",
+							compact ? "flex-1" : "gap-3 max-[360px]:gap-1",
+						)}
+					>
 						<Link
 							to="/dashboard"
 							aria-label="Voltar à campanha"
@@ -395,61 +475,45 @@ export function VTTSceneBar({
 						>
 							<ArrowLeft className="size-4" />
 						</Link>
-						<div className="min-w-0 leading-tight">
-							<h1 className="truncate font-display text-base font-semibold sm:text-lg">
-								{campaignName}
-							</h1>
-							<output
-								data-slot={
-									!online || reconnecting ? "vtt-connection-warning" : undefined
-								}
-								className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"
+						{compact && <h1 className="sr-only">{campaignName}</h1>}
+						{compact ? (
+							<button
+								type="button"
+								aria-expanded={scenesOpen}
+								aria-controls={sceneRowId}
+								onClick={() => setScenesOpen(!scenesOpen)}
+								className="flex min-h-[44px] min-w-0 flex-1 items-center gap-1 rounded-xl px-1.5 text-left leading-tight active:scale-[0.98]"
 							>
-								<span
+								<span className="min-w-0">
+									<span className="sr-only">Cenas da mesa: </span>
+									<span className="block truncate font-display text-[15px] leading-5 font-semibold text-foreground">
+										{activeScene?.name ?? campaignName}
+									</span>
+									{status}
+								</span>
+								<ChevronDown
 									aria-hidden
 									className={cn(
-										"size-1.5 shrink-0 rounded-full",
-										online && !reconnecting && liveScene
-											? "bg-primary"
-											: "bg-muted-foreground/60",
+										"size-4 shrink-0 text-muted-foreground transition-transform duration-150",
+										scenesOpen && "rotate-180",
 									)}
 								/>
-								{staffAccess?.role === "delegate" &&
-									online &&
-									!reconnecting && (
-										<span className="min-w-0 truncate font-medium text-primary sm:shrink-0">
-											<span className="max-sm:sr-only">Segundo mestre</span>
-											<span aria-hidden className="sm:hidden">
-												2º mestre
-											</span>
-											<span aria-hidden className="ml-1.5 max-sm:hidden">
-												·
-											</span>
-										</span>
-									)}
-								<span
-									className={cn(
-										"truncate",
-										staffAccess?.role === "delegate" &&
-											online &&
-											!reconnecting &&
-											"max-sm:sr-only",
-									)}
-								>
-									{!online
-										? "Sem conexão"
-										: reconnecting
-											? "Reconectando…"
-											: loadingScenes
-												? "Conectando à cena…"
-												: liveScene
-													? `Jogadores veem: ${liveScene.name}`
-													: "Nenhuma cena em jogo"}
-								</span>
-							</output>
-						</div>
+							</button>
+						) : (
+							<div className="min-w-0 leading-tight">
+								<h1 className="truncate font-display text-base font-semibold sm:text-lg">
+									{campaignName}
+								</h1>
+								{status}
+							</div>
+						)}
 					</div>
-					<div className="flex shrink-0 items-center gap-2 max-[360px]:gap-1">
+					<div
+						className={cn(
+							"flex shrink-0 items-center",
+							compact ? "gap-0.5" : "gap-2 max-[360px]:gap-1",
+						)}
+					>
 						<div className="hidden lg:block">
 							<VTTPresenceBar onFocusPoint={onFocusPoint} />
 						</div>
@@ -476,6 +540,14 @@ export function VTTSceneBar({
 								<Ellipsis />
 							</DropdownMenuTrigger>
 							<DropdownMenuContent align="end" className="w-56">
+								{compact && (
+									<DropdownMenuItem
+										className="min-h-[44px]"
+										onClick={onOpenJournal}
+									>
+										Diário da campanha
+									</DropdownMenuItem>
+								)}
 								{staffAccess && (
 									<DropdownMenuItem
 										className="min-h-[44px] flex-col items-start gap-0.5"
@@ -495,7 +567,17 @@ export function VTTSceneBar({
 										</span>
 									</DropdownMenuItem>
 								)}
-								{isGM && onImmerse && (
+								{canCloseSession && (
+									<DropdownMenuItem
+										className="min-h-[44px]"
+										onClick={() =>
+											void useCloseSession.getState().open(campaignId)
+										}
+									>
+										Encerrar a sessão
+									</DropdownMenuItem>
+								)}
+								{(isGM || compact) && onImmerse && (
 									<DropdownMenuItem
 										className="min-h-[44px] lg:hidden"
 										onClick={onImmerse}
@@ -503,15 +585,32 @@ export function VTTSceneBar({
 										Modo imersivo
 									</DropdownMenuItem>
 								)}
+								{isGM && (
+									<DropdownMenuItem
+										className="min-h-[44px]"
+										render={
+											<a
+												href={`/vtt-v2.html?campanha=${encodeURIComponent(campaignId)}&abrir=aventuras`}
+												aria-label="Aventuras prontas, em nova aba"
+												target="_blank"
+												rel="noopener noreferrer"
+											>
+												<span>Aventuras prontas</span>
+												<ArrowUpRight className="ml-auto" aria-hidden />
+											</a>
+										}
+									/>
+								)}
 								<DropdownMenuItem
+									className="min-h-[44px]"
 									render={
 										<a
 											href={`/vtt-v2.html?campanha=${encodeURIComponent(campaignId)}`}
-											aria-label="Testar VTT v2 Beta em nova aba"
+											aria-label="Editor de mapas, Beta, em nova aba"
 											target="_blank"
 											rel="noopener noreferrer"
 										>
-											<span>Testar VTT v2</span>
+											<span>Editor de mapas</span>
 											<span className="rounded bg-primary/10 px-1 py-0.5 text-xs text-primary">
 												Beta
 											</span>
@@ -521,30 +620,45 @@ export function VTTSceneBar({
 								/>
 							</DropdownMenuContent>
 						</DropdownMenu>
-						<Button
-							variant="outline"
-							onClick={onOpenJournal}
-							aria-label="Diário da campanha"
-							className="size-11 rounded-xl px-0 sm:w-auto sm:px-3"
-						>
-							<BookOpen className="size-4" />
-							<span className="hidden sm:inline">Diário</span>
-						</Button>
+						{!compact && (
+							<Button
+								variant="outline"
+								onClick={onOpenJournal}
+								aria-label="Diário da campanha"
+								className="size-11 rounded-xl px-0 sm:w-auto sm:px-3"
+							>
+								<BookOpen className="size-4" />
+								<span className="hidden sm:inline">Diário</span>
+							</Button>
+						)}
 						{activeScene && (
 							<Button
 								variant={showRosterDrawer ? "default" : "outline"}
-								onClick={() => setShowRosterDrawer(!showRosterDrawer)}
-								aria-label="Personagens e NPCs"
+								onClick={() => {
+									if (!showRosterDrawer) clearRightPanelForLibrary();
+									setShowRosterDrawer(!showRosterDrawer);
+								}}
+								aria-label="Biblioteca de personagens e NPCs"
 								aria-expanded={showRosterDrawer}
-								className="size-11 rounded-xl px-0 sm:w-auto sm:px-3"
+								className={cn(
+									"size-11 rounded-xl px-0",
+									!compact && "sm:w-auto sm:px-3",
+								)}
 							>
 								<Users className="size-4" />
-								<span className="hidden sm:inline">Biblioteca</span>
+								{!compact && (
+									<span className="hidden sm:inline">Biblioteca</span>
+								)}
 							</Button>
 						)}
 					</div>
 				</div>
-				<div className="grid h-14 min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-t border-border/50 px-3 sm:px-5">
+				<div
+					id={sceneRowId}
+					data-vtt-scene-row=""
+					hidden={compact && !scenesOpen}
+					className="grid h-14 min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-t border-border/50 px-3 [&[hidden]]:hidden sm:px-5"
+				>
 					<div className="flex min-w-0 items-center gap-2">
 						<span className="hidden shrink-0 pr-1 text-xs font-medium text-muted-foreground sm:block">
 							Cenas
@@ -560,7 +674,10 @@ export function VTTSceneBar({
 								canManage={canManageScenes}
 								folders={sceneFolders}
 								movingSceneId={movingSceneId}
-								onSelectScene={setActiveSceneId}
+								onSelectScene={(sceneId) => {
+									setActiveSceneId(sceneId);
+									setScenesOpen(false);
+								}}
 								onMoveScene={(sceneId, folderId) => {
 									void handleMoveScene(sceneId, folderId);
 								}}
@@ -582,7 +699,7 @@ export function VTTSceneBar({
 								</span>
 							)}
 						</nav>
-						{onImmerse && (
+						{onImmerse && !compact && (
 							<Button
 								type="button"
 								variant="outline"

@@ -1,5 +1,7 @@
 import { type AreaEffect, readAreaFootprint } from "@/lib/vtt/area-impact";
 import { useCampaignTokenSizes } from "@/lib/vtt/campaign-token-sizes";
+import { passagesLinked } from "@/lib/vtt/passage-links";
+import { stage } from "@/lib/vtt/stage";
 import type { WallPoint } from "@/lib/vtt/walls";
 import "@/components/vtt/vtt.css";
 import { createFileRoute, useParams } from "@tanstack/react-router";
@@ -13,27 +15,36 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { useIsMobile } from "@/components/character-sheet/view/number-detail";
+import { useIsPhone } from "@/components/character-sheet/view/number-detail";
 import { Button } from "@/components/ui/button";
 import { showToast } from "@/components/ui/toast";
 import { useVTTSaveRequests } from "@/components/vtt/use-vtt-save-requests";
 import {
+	readImportedAdventure,
+	saveImportedAdventure,
 	VTTAdventureReady,
 	type VTTImportedAdventure,
 } from "@/components/vtt/vtt-adventure-ready";
 import { VTTAiChat } from "@/components/vtt/vtt-ai-chat";
+import { VTTArrivalNotice } from "@/components/vtt/vtt-arrival-notice";
+import { VTTBattleOverlay } from "@/components/vtt/vtt-battle-overlay";
 import { VTTCanvas } from "@/components/vtt/vtt-canvas";
 import { VTTCombatSync } from "@/components/vtt/vtt-combat-panel";
+import { VTTConnectionNotice } from "@/components/vtt/vtt-connection-notice";
+import { VTTEmptyTable, VTTNotMember } from "@/components/vtt/vtt-empty-table";
+import { VTTFeedNotice } from "@/components/vtt/vtt-feed-notice";
 import { VTTFeedPanel } from "@/components/vtt/vtt-feed-panel";
 import { VTTFogControls } from "@/components/vtt/vtt-fog-controls";
 import { VTTGMTableBar } from "@/components/vtt/vtt-gm-table-bar";
 import { VTTGridSettings } from "@/components/vtt/vtt-grid-settings";
+import { VTTInviteDialog } from "@/components/vtt/vtt-invite-dialog";
 import { VTTJournal } from "@/components/vtt/vtt-journal";
 import { VTTLightControls } from "@/components/vtt/vtt-light-controls";
 import { VTTLiveDice } from "@/components/vtt/vtt-live-dice";
 import type { VTTMapImage } from "@/components/vtt/vtt-map-dropzone";
 import { VTTMoveHistoryPanel } from "@/components/vtt/vtt-move-history-panel";
 import { VTTNotesPanel } from "@/components/vtt/vtt-notes-panel";
+import { VTTOutcomeLive } from "@/components/vtt/vtt-outcome-live";
 import { VTTPingControls } from "@/components/vtt/vtt-ping-controls";
 import { VTTPingPicker } from "@/components/vtt/vtt-ping-picker";
 import { VTTPingWheel } from "@/components/vtt/vtt-ping-wheel";
@@ -43,10 +54,14 @@ import {
 	type TokenRemovalTarget,
 	tokenRemovalTarget,
 } from "@/components/vtt/vtt-remove-token-dialog";
-import { VTTRosterDrawer } from "@/components/vtt/vtt-roster-drawer";
+import {
+	type RosterTab,
+	VTTRosterDrawer,
+} from "@/components/vtt/vtt-roster-drawer";
 import { VTTRulerControls } from "@/components/vtt/vtt-ruler-controls";
 import { VTTSaveRequests } from "@/components/vtt/vtt-save-requests";
 import { VTTScene3D } from "@/components/vtt/vtt-scene-3d";
+import { VTTSceneArrival } from "@/components/vtt/vtt-scene-arrival";
 import { VTTSceneBar } from "@/components/vtt/vtt-scene-bar";
 import { VTTPlanCommandSlot } from "@/components/vtt/vtt-scene-commands";
 import { VTTSheetDrawer } from "@/components/vtt/vtt-sheet-drawer";
@@ -58,11 +73,11 @@ import {
 	VTTTokenPasteDialog,
 } from "@/components/vtt/vtt-token-action-dialogs";
 import { VTTTokenMenu } from "@/components/vtt/vtt-token-menu";
-import { VTTTokenStatusTooltip } from "@/components/vtt/vtt-token-status-tooltip";
 import { VTTToolbar } from "@/components/vtt/vtt-toolbar";
 import { VTTWallControls } from "@/components/vtt/vtt-wall-controls";
 import { VTTZoomControls } from "@/components/vtt/vtt-zoom-controls";
 import type { StudioCameraMode } from "@/components/vtt-v2/studio-camera-angle";
+import { studioPaintedFogCoverage } from "@/components/vtt-v2/studio-fog-mask";
 import type { StudioCameraControls } from "@/components/vtt-v2/studio-table-3d";
 import { resolveTablePhoto } from "@/lib/account/table-photo";
 import { fetchMesaPilotEnabled } from "@/lib/ai-mesa/client";
@@ -70,13 +85,12 @@ import { canUseMesaAssistant } from "@/lib/ai-mesa/gate";
 import { useAuth } from "@/lib/auth";
 import type { Database, Json } from "@/lib/database.types";
 import { useRPGStore } from "@/lib/store";
+import { isNetworkError } from "@/lib/store/helpers";
 import { getSupabase } from "@/lib/supabase";
+import { useTeamRevision } from "@/lib/team-revision";
+import { arrivingSheet, takeArrivingSheet } from "@/lib/vtt/arriving-sheet";
 import { playPingAudio } from "@/lib/vtt/audio";
-import {
-	CAMERA_PULL_MS,
-	cameraCenteredOn,
-	resolveCameraPull,
-} from "@/lib/vtt/camera-pull";
+import { CAMERA_PULL_MS, resolveCameraPull } from "@/lib/vtt/camera-pull";
 import { canViewCampaign3D } from "@/lib/vtt/campaign-3d";
 import {
 	characterSheetOwnsHp,
@@ -87,8 +101,10 @@ import {
 import { useCombatStore } from "@/lib/vtt/combat-store";
 import { devExposeWritesBusy } from "@/lib/vtt/dev-probe";
 import { controllableMoves, type DragMove } from "@/lib/vtt/drag-broadcast";
+import { senderMayDrag } from "@/lib/vtt/drag-permission";
 import { useExploredStore } from "@/lib/vtt/explored-store";
 import { exploredSync } from "@/lib/vtt/explored-sync";
+import { hearsMember } from "@/lib/vtt/feed-sync";
 import {
 	loadLightZones,
 	subscribeLightZoneChanges,
@@ -121,9 +137,19 @@ import {
 	type PublishSceneRpc,
 	publishScene,
 } from "@/lib/vtt/persist-publication";
+import { phoneTable } from "@/lib/vtt/phone-table";
 import { prefersReducedMotion } from "@/lib/vtt/ping-motion";
+import {
+	glidePlanCamera,
+	keepPlanView,
+	keptPlanView,
+	readPlanInsets,
+	viewportKeeping,
+} from "@/lib/vtt/plan-camera";
+import { planOpeningFocus } from "@/lib/vtt/plan-opening";
 import { postgresCatchup } from "@/lib/vtt/postgres-catchup";
 import { createRemoteWalks } from "@/lib/vtt/remote-walks";
+import { openRightPanel } from "@/lib/vtt/right-panel";
 import { useRollStore } from "@/lib/vtt/roll-store";
 import {
 	openPrivateRoom,
@@ -158,6 +184,7 @@ import {
 } from "@/lib/vtt/scene-row";
 import { createSceneSession } from "@/lib/vtt/scene-session";
 import { useSecondGM } from "@/lib/vtt/second-gm";
+import { subscribeSpells } from "@/lib/vtt/spell-fx/store";
 import {
 	forgetStudioDraft,
 	pendingStudioDraft,
@@ -166,6 +193,7 @@ import {
 } from "@/lib/vtt/studio-draft";
 import { studioEnemySheet } from "@/lib/vtt/studio-enemy-sheet";
 import { studioEntrance } from "@/lib/vtt/studio-environment";
+import { useTableConnection } from "@/lib/vtt/table-connection";
 import type { VTTSpellTemplate } from "@/lib/vtt/template-math";
 import {
 	prepareTokenPaste,
@@ -202,10 +230,14 @@ import type {
 	VTTSceneSettingsPatch,
 	VTTToken,
 } from "@/lib/vtt/types";
+import { useLiveCharacterOwners } from "@/lib/vtt/use-live-character-owners";
 import {
+	planOpeningViewport,
 	resizePlanViewport,
-	sceneOverviewViewport,
+	sameInsets,
+	sameViewport,
 	VTT_TOOLBAR_INSET_PX,
+	viewportCenteredOn,
 } from "@/lib/vtt/viewport";
 import { isTokenDragged, useVTTStore } from "@/lib/vtt/vtt-store";
 import { loadWalls, subscribeWallChanges } from "@/lib/vtt/wall-sync";
@@ -246,6 +278,12 @@ function VTTPage() {
 	const campaign = useRPGStore((s) =>
 		s.campaigns.find((c) => c.id === campaignId),
 	);
+	const leftCampaign = useRPGStore(
+		(s) =>
+			s.hasLoadedCampaigns === true &&
+			s.campaignLoadStatus === "ready" &&
+			!s.campaigns.some((c) => c.id === campaignId),
+	);
 	const owner = !!user?.id && campaign?.ownerId === user.id;
 	const editor = !!user?.id && !owner && campaign?.myRole === "editor";
 	const assignment = useSecondGM(owner || editor ? campaignId : null);
@@ -265,6 +303,7 @@ function VTTPage() {
 		}
 	}
 	const delegated = staffAccess?.role === "delegate";
+	if (user && leftCampaign) return <VTTNotMember />;
 	// Desmontar também fecha painéis e cancela leituras da sessão privilegiada.
 	return (
 		<VTTSession
@@ -307,7 +346,37 @@ function VTTSession({
 				pendingStudioDraft(campaignId)),
 	);
 	const [importedAdventure, setImportedAdventure] =
-		useState<VTTImportedAdventure | null>(null);
+		useState<VTTImportedAdventure | null>(() =>
+			readImportedAdventure(campaignId),
+		);
+	const [restoredAdventureId] = useState(importedAdventure?.sceneId);
+	function keepImportedAdventure(adventure: VTTImportedAdventure | null) {
+		setImportedAdventure(adventure);
+		saveImportedAdventure(campaignId, adventure);
+	}
+	const [inviting, setInviting] = useState(false);
+	const [invited, setInvited] = useState(0);
+	// `visit` remonta a Biblioteca: pedir a mesma aba de novo volta a ela.
+	const [firstCharacterId] = useState(arrivingSheet);
+	const [roster, setRoster] = useState<{ tab?: RosterTab; visit: number }>({
+		tab: firstCharacterId ? "characters" : undefined,
+		visit: 0,
+	});
+	function openRosterAt(tab: RosterTab) {
+		const table = useVTTStore.getState();
+		if (
+			importedAdventure &&
+			table.scenes.some(({ id }) => id === importedAdventure.sceneId)
+		)
+			table.setActiveSceneId(importedAdventure.sceneId);
+		setRoster(({ visit }) => ({ tab, visit: visit + 1 }));
+		table.setShowRosterDrawer(true);
+	}
+	function openAdventureGuide() {
+		if (!useNotesStore.getState().panelOpen) openRightPanel("notes");
+		if (importedAdventure?.guideId)
+			useNotesStore.getState().openNote(importedAdventure.guideId);
+	}
 	const viewKey = `arkhiveon:vtt:view3d:${user?.id ?? "signed-out"}:${campaignId}`;
 	const [view3D, setView3D] = useState<VTTView3D | null>(() =>
 		user ? readVTTView3D(viewKey) : null,
@@ -394,7 +463,7 @@ function VTTSession({
 	const saveRequests = useVTTSaveRequests(activeSceneId);
 	const passageArrival = useVTTStore((s) => s.passageArrival);
 	const sheetOpenId = useVTTStore((s) => s.showCharacterSheetId);
-	const isMobile = useIsMobile();
+	const isMobile = useIsPhone();
 	const [planCommandTarget, setPlanCommandTarget] =
 		useState<HTMLDivElement | null>(null);
 	const setActiveSceneId = useVTTStore((s) => s.setActiveSceneId);
@@ -440,7 +509,6 @@ function VTTSession({
 	const addFogPath = useVTTStore((s) => s.addFogPath);
 	const fogLoadStatus = useVTTStore((s) => s.fogLoadStatus);
 	const clearFog = useVTTStore((s) => s.clearFog);
-	const viewport = useVTTStore((s) => s.viewport);
 	const setViewport = useVTTStore((s) => s.setViewport);
 	const setIsGM = useVTTStore((s) => s.setIsGM);
 	const setIsCoGM = useVTTStore((s) => s.setIsCoGM);
@@ -513,9 +581,8 @@ function VTTSession({
 	);
 	const [mutationError, setMutationError] = useState<string | null>(null);
 	const [sceneDataError, setSceneDataError] = useState<string | null>(null);
-	const [characterOwners, setCharacterOwners] = useState<VTTCharacterOwner[]>(
-		[],
-	);
+	const [fetchedOwners, setCharacterOwners] = useState<VTTCharacterOwner[]>([]);
+	const characterOwners = useLiveCharacterOwners(fetchedOwners);
 	const [ownershipError, setOwnershipError] = useState<string | null>(null);
 	const [ownershipLoading, setOwnershipLoading] = useState(false);
 	const ownershipRequestRef = useRef(0);
@@ -540,6 +607,8 @@ function VTTSession({
 	// Posição/direção dos tokens grava por esta fila (uma gravação em voo por token,
 	// passos rápidos fundidos, a última sempre enviada): veja token-write-queue.ts.
 	const tokenMoveQueueRef = useRef<TokenWriteQueue | null>(null);
+	const characterOwnersRef = useRef(characterOwners);
+	characterOwnersRef.current = characterOwners;
 	const remoteWalksRef = useRef<ReturnType<typeof createRemoteWalks> | null>(
 		null,
 	);
@@ -721,6 +790,7 @@ function VTTSession({
 			setActiveSceneId(
 				active?.id ?? (role.isGM ? mapped[0]?.id : null) ?? null,
 			);
+			if (takeArrivingSheet()) useVTTStore.getState().setShowRosterDrawer(true);
 		} catch (err) {
 			if (requestId !== sceneRequestRef.current) return;
 			console.error("Erro ao carregar cenas do VTT:", err);
@@ -741,6 +811,8 @@ function VTTSession({
 		};
 	}, [fetchScenes, setScenes, setActiveSceneId]);
 
+	// A câmera só escolhe a peça inicial depois de as peças da cena chegarem.
+	const [tokensLoadedFor, setTokensLoadedFor] = useState<string | null>(null);
 	// 3. Fetch tokens whenever activeSceneId changes
 	const fetchTokens = useCallback(
 		async (sceneId: string, reconnect = false, rejectedMoveId?: string) => {
@@ -768,6 +840,7 @@ function VTTSession({
 				)
 					return;
 				const mappedTokens = (data || []).map(mapTokenRow);
+				setTokensLoadedFor(sceneId);
 				if (!reconnect) {
 					setTokens(mappedTokens);
 					return;
@@ -854,9 +927,12 @@ function VTTSession({
 		};
 	}, [activeSceneId, sceneSession]);
 
-	// O 3D também usa os passos do token controlado para mostrar o saldo.
-	// O banco limita o histórico que o jogador recebe.
-	const canTrackMovement = isGM || isCoGM || Boolean(view3D);
+	// Com combate, o jogador usa os passos da própria peça para ver o saldo do
+	// turno, na planta e no 3D. O banco limita o histórico que ele recebe.
+	const inCombat = useCombatStore(
+		(s) => s.sceneId === activeSceneId && Boolean(s.combatId),
+	);
+	const canTrackMovement = isGM || isCoGM || Boolean(view3D) || inCombat;
 	useEffect(() => {
 		if (!activeSceneId || !canTrackMovement) return;
 		const stop = subscribeMoves(
@@ -1292,9 +1368,12 @@ function VTTSession({
 		);
 	};
 
+	// Quem entra depois precisa de um canal novo: a sala reabre com a equipe atual.
+	const teamRevision = useTeamRevision((s) => s.revisions[campaignId] ?? 0);
 	// 6. Canais privados da sala (0066): setAuth, u:<id>, gm, gmonly.
 	// Efeito externo real: assina o Realtime e carrega os memberships da campanha
 	// (lista de tópicos e papel do remetente). Não é estado derivado.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: teamRevision reabre a sala
 	useEffect(() => {
 		const client = getSupabase();
 		if (!client || !campaignId || !user || !activeSceneId) return;
@@ -1313,6 +1392,16 @@ function VTTSession({
 			roleSource: () => templateRoleRef.current,
 			readScreen: readVttCanvasScreen,
 			refreshTokens: () => void fetchTokens(activeSceneId, true),
+			mayDrag: (sender: string, tokenId: string) =>
+				senderMayDrag(sender, tokenId, {
+					tokens: useVTTStore.getState().tokens,
+					owners: characterOwnersRef.current,
+					roles: {
+						campaignOwnerId: templateRoleRef.current.ownerId,
+						memberships: templateRoleRef.current.memberships,
+					},
+				}),
+			isMember: (sender: string) => hearsMember(campaignId, sender),
 			observeWalks: (moves: readonly DragMove[], author: string) =>
 				remoteWalksRef.current?.observe(moves, author),
 			pointOnScreen: (point: { x: number; y: number }) =>
@@ -1426,6 +1515,7 @@ function VTTSession({
 		setFogPaths,
 		setRemoteTemplate,
 		fetchTokens,
+		teamRevision,
 	]);
 
 	// Update user presence when color changes without tearing down the room channel
@@ -1622,12 +1712,13 @@ function VTTSession({
 			}
 			const screenCenterX = window.innerWidth / 2;
 			const screenCenterY = window.innerHeight / 2;
+			const { scale } = useVTTStore.getState().viewport;
 			setViewport({
-				x: screenCenterX - worldX * viewport.scale,
-				y: screenCenterY - worldY * viewport.scale,
+				x: screenCenterX - worldX * scale,
+				y: screenCenterY - worldY * scale,
 			});
 		},
-		[viewport.scale, setViewport],
+		[setViewport],
 	);
 
 	// Scene Management Handlers
@@ -1693,6 +1784,7 @@ function VTTSession({
 			...(sceneData.ambiencePreset && {
 				ambience_preset: sceneData.ambiencePreset,
 			}),
+			...(sceneData.arrivalText && { arrival_text: sceneData.arrivalText }),
 			grid_type: sceneData.gridType || "square",
 			grid_size: sceneData.gridSize || 70,
 			grid_scale_distance: sceneData.gridScaleDistance || 1.5,
@@ -1708,6 +1800,15 @@ function VTTSession({
 			.insert(insertData)
 			.select()
 			.single();
+		// Banco ainda sem a frase de chegada: a cena nasce igual, só sem ela.
+		if (error?.code === "PGRST204" && insertData.arrival_text) {
+			const { arrival_text: _later, ...withoutPhrase } = insertData;
+			({ data, error } = await client
+				.from("vtt_scenes")
+				.insert(withoutPhrase)
+				.select()
+				.single());
+		}
 		if (isRepeatedCreate(error)) {
 			({ data, error } = await client
 				.from("vtt_scenes")
@@ -1804,7 +1905,7 @@ function VTTSession({
 							{
 								name,
 								figure,
-								isHidden: true,
+								isHidden: !enemy.visible,
 								x: point.x * data.width * data.map_scale,
 								y: point.y * data.height * data.map_scale,
 							},
@@ -1869,6 +1970,7 @@ function VTTSession({
 			throw new Error(
 				"As cenas foram criadas. Tente novamente para gravar as passagens.",
 			);
+		passagesLinked();
 		setActiveSceneId(rootId);
 	}
 
@@ -2252,6 +2354,8 @@ function VTTSession({
 			metadata.ambience_preset = updates.ambiencePreset;
 		if (updates.combatAmbiencePreset !== undefined)
 			metadata.combat_ambience_preset = updates.combatAmbiencePreset;
+		if (updates.arrivalText !== undefined)
+			metadata.arrival_text = updates.arrivalText;
 		if (updates.mapImageUrl !== undefined)
 			metadata.map_image_url = updates.mapImageUrl;
 		if (updates.width !== undefined) metadata.width = updates.width;
@@ -2270,6 +2374,10 @@ function VTTSession({
 			.eq("id", sceneId)
 			.eq("campaign_id", campaignId)
 			.select("id");
+		if (error?.code === "PGRST204")
+			throw new Error(
+				"A frase de chegada depende de uma atualização do banco que ainda não foi feita. Apague a frase para salvar o resto.",
+			);
 		if (error || !data?.length)
 			throw new Error("Não foi possível salvar a cena.");
 		if (!sceneSession.isLive()) return false;
@@ -2420,6 +2528,11 @@ function VTTSession({
 		setPasteChoice(null);
 		resolve?.(mode);
 	};
+
+	useEffect(
+		() => (activeSceneId ? subscribeSpells(activeSceneId) : undefined),
+		[activeSceneId],
+	);
 
 	useEffect(() => {
 		if (!activeSceneId || !canManageTokens) return;
@@ -2668,7 +2781,7 @@ function VTTSession({
 				}
 			}
 			return true;
-		} catch {
+		} catch (error) {
 			if (
 				sessionGenerationRef.current !== sessionGeneration ||
 				tokenMutationRef.current.get(tokenId) !== mutationId ||
@@ -2681,7 +2794,9 @@ function VTTSession({
 			const onlyConditions = Object.keys(pendingUpdates).every(
 				(k) => k === "conditions",
 			);
-			if (!onlyConditions && !quiet)
+			if (isMoveOnlyUpdate(pendingUpdates) && isNetworkError(error))
+				useTableConnection.getState().markMoveUndone();
+			else if (!onlyConditions && !quiet)
 				setMutationError(
 					"Não foi possível salvar o token. Restaurando os dados do servidor.",
 				);
@@ -2844,11 +2959,14 @@ function VTTSession({
 	// Aviso da mesa (gravação, cenas, permissões). No celular a ficha é um sheet
 	// modal: o aviso vai para dentro dela (alcançável e fechável) em vez de
 	// ficar por baixo/por cima do sheet. Derivado no render, sem efeito.
+	// Sem rede, a faixa do topo já explica: a leitura que falhou volta sozinha.
+	const connectionLost = useTableConnection((s) => s.lost);
+	const shownSceneError = connectionLost ? null : sceneDataError;
 	const tableAlertBody =
-		mutationError || sceneDataError || ownershipError ? (
+		mutationError || shownSceneError || ownershipError ? (
 			<>
 				<p className="min-w-40 flex-1 text-sm">
-					{mutationError || sceneDataError || ownershipError}
+					{mutationError || shownSceneError || ownershipError}
 				</p>
 				{ownershipError && (
 					<Button
@@ -2859,7 +2977,7 @@ function VTTSession({
 						Recarregar permissões
 					</Button>
 				)}
-				{sceneDataError && (
+				{shownSceneError && (
 					<Button
 						size="touch"
 						onClick={() => activeSceneId && void fetchTokens(activeSceneId)}
@@ -2867,7 +2985,7 @@ function VTTSession({
 						Tentar novamente
 					</Button>
 				)}
-				{(mutationError || sceneDataError) && (
+				{(mutationError || shownSceneError) && (
 					<Button
 						aria-label="Fechar aviso da mesa"
 						variant="ghost"
@@ -2925,10 +3043,70 @@ function VTTSession({
 	const frameScale = currentActiveScene?.mapScale;
 	const hasMapImage = Boolean(currentActiveScene?.mapImageUrl);
 	const arrivalKey = arrival ? `${arrival.x},${arrival.y}` : null;
+	// Névoa pintada, sem exploração: uma peça do grupo debaixo dela não pode
+	// puxar a câmera do jogador. Enquanto a névoa carrega, tudo conta como coberto.
+	const openingFogPaths = useVTTStore((s) =>
+		!isGM &&
+		currentActiveScene?.fogEnabled &&
+		!currentActiveScene.fogExploration
+			? s.fogPaths
+			: null,
+	);
+	const openingCovered = useMemo(
+		() =>
+			openingFogPaths ? studioPaintedFogCoverage(openingFogPaths) : undefined,
+		[openingFogPaths],
+	);
+	const opening =
+		currentActiveScene &&
+		tokensLoadedFor === currentActiveScene.id &&
+		!(isGM && passageArrival)
+			? planOpeningFocus({
+					tokens,
+					sceneId: currentActiveScene.id,
+					userId: user?.id,
+					characterOwners,
+					canManage: canManageTokens,
+					covered: waitingForFog ? () => true : openingCovered,
+				})
+			: null;
+	const openingRef = useRef(opening);
+	openingRef.current = opening;
+	const openingRank = opening?.rank ?? 0;
+	// A vista 3D recebe um ponto só e fica nele: seguir a peça a cada passo
+	// reenquadraria a câmera. Muda com a cena, a chegada ou uma peça mais próxima.
+	const boardFocus = useRef<{
+		key: string;
+		rank: number;
+		point: WallPoint | undefined;
+	} | null>(null);
+	const boardKey = `${frameId}|${arrivalKey}`;
+	const heldFocus = boardFocus.current;
+	if (
+		!show3D ||
+		heldFocus?.key !== boardKey ||
+		(openingRank > heldFocus.rank && (!canManageTokens || heldFocus.rank < 0))
+	)
+		boardFocus.current = {
+			key: boardKey,
+			// -1: as peças ainda não chegaram, então a primeira leitura pode corrigir.
+			rank: tokensLoadedFor === frameId ? openingRank : -1,
+			point:
+				opening?.point ??
+				(arrivalX !== undefined && arrivalY !== undefined
+					? { x: arrivalX, y: arrivalY }
+					: undefined),
+		};
+	const tokensReady = tokensLoadedFor === frameId;
+	const frameCell = currentActiveScene?.gridSize;
 	const planFrame = useRef<{
 		id: string;
 		arrival: string | null;
+		rank: number;
 		screen: ReturnType<typeof readPullScreen>;
+		insets: ReturnType<typeof readPlanInsets>;
+		/** O último enquadramento automático: enquanto vale, ninguém mexeu. */
+		view: { x: number; y: number; scale: number };
 	} | null>(null);
 	useLayoutEffect(() => {
 		if (!frameId) {
@@ -2945,19 +3123,104 @@ function VTTSession({
 			if (!frameId) return;
 			const screen = readPullScreen();
 			if (!(screen.width > 0 && screen.height > 0)) return;
+			const insets = readPlanInsets();
 			const previous = planFrame.current;
-			planFrame.current = { id: frameId, arrival: arrivalKey, screen };
+			const focus = openingRef.current;
 			const state = useVTTStore.getState();
-			if (
+			const sameArrival =
 				previous?.id === frameId &&
-				(!arrivalKey || previous.arrival === arrivalKey)
-			) {
-				const resized = resizePlanViewport(
-					state.viewport,
-					previous.screen,
+				(!arrivalKey || previous.arrival === arrivalKey);
+			// O jogador ainda é levado à própria peça quando ela entra depois. Quem
+			// conduz só é levado na abertura, para não perder o que está olhando.
+			const nearer =
+				sameArrival &&
+				focus !== null &&
+				openingRank > previous.rank &&
+				(!canManageTokens || previous.rank < 0);
+			const opens = nearer || previous?.id !== frameId ? focus : null;
+			const arrivalPoint =
+				arrivalX !== undefined && arrivalY !== undefined
+					? { x: arrivalX, y: arrivalY }
+					: null;
+			const frame = (view: { x: number; y: number; scale: number }) => {
+				planFrame.current = {
+					id: frameId,
+					arrival: arrivalKey,
 					screen,
+					insets,
+					view,
+					rank: Math.max(
+						sameArrival ? previous.rank : -1,
+						tokensReady ? openingRank : -1,
+					),
+				};
+			};
+			const automatic = () =>
+				// Uma chegada nova na mesma cena é uma passagem: as peças ainda estão
+				// a caminho, e vale o ponto para onde o grupo vai.
+				planOpeningViewport({
 					map,
-				);
+					cell: frameCell ?? 70,
+					screen,
+					insets,
+					focus: (sameArrival ? focus : opens)?.point ?? arrivalPoint,
+					pieces:
+						canManageTokens && (sameArrival ? focus : opens)
+							? state.tokens.filter(
+									(token) => token.sceneId === frameId && token.layer !== "map",
+								)
+							: [],
+				}) ?? { x: VTT_TOOLBAR_INSET_PX, y: 132, scale: 1 };
+
+			if (sameArrival) {
+				const untouched = sameViewport(state.viewport, previous.view);
+				if (untouched) {
+					// Ninguém mexeu: a abertura se refaz com a tela, as barras e as
+					// peças de agora. Sem nada disso novo, o resultado é o mesmo.
+					const next = automatic();
+					const moved =
+						nearer ||
+						previous.screen.width !== screen.width ||
+						previous.screen.height !== screen.height ||
+						!sameInsets(previous.insets, insets);
+					frame(moved ? next : previous.view);
+					if (moved && !sameViewport(next, state.viewport)) {
+						const sameScreen =
+							previous.screen.width === screen.width &&
+							previous.screen.height === screen.height;
+						if (sameScreen && (!nearer || previous.rank >= 0))
+							glidePlanCamera(next);
+						else state.setViewport(next);
+					}
+					return;
+				}
+				frame(previous.view);
+				// O zoom que a pessoa escolheu fica; a câmera só vai até a peça dela.
+				if (nearer) {
+					if (
+						!canManageTokens &&
+						viewportKeeping(
+							focus.point,
+							state.viewport,
+							screen,
+							insets ?? { top: 0, right: 0, bottom: 0, left: 0 },
+							0,
+						)
+					)
+						glidePlanCamera(
+							viewportCenteredOn(
+								focus.point,
+								state.viewport.scale,
+								screen,
+								insets,
+							),
+						);
+					return;
+				}
+				const resized = resizePlanViewport(state.viewport, previous, {
+					screen,
+					insets,
+				});
 				if (resized) state.setViewport(resized);
 				return;
 			}
@@ -2965,27 +3228,40 @@ function VTTSession({
 				cancelAnimationFrame(cameraAnimationRef.current);
 				cameraAnimationRef.current = null;
 			}
-			if (arrivalX !== undefined && arrivalY !== undefined) {
-				state.setViewport(
-					cameraCenteredOn(
-						{ x: arrivalX, y: arrivalY },
-						state.viewport.scale,
-						screen,
-					),
-				);
-			} else if (map) {
-				const framed = sceneOverviewViewport(map, screen, true);
-				if (framed) state.setViewport(framed);
-			} else {
-				state.setViewport({ x: VTT_TOOLBAR_INSET_PX, y: 132, scale: 1 });
-			}
+			const next = automatic();
+			frame(next);
+			const kept =
+				previous?.id === frameId
+					? undefined
+					: keptPlanView(frameId, arrivalKey);
+			state.setViewport(
+				kept
+					? (resizePlanViewport(kept.view, kept, { screen, insets }) ??
+							kept.view)
+					: next,
+			);
 		}
 
 		reframe();
+		// A faixa do personagem e os botões entram depois do mapa.
+		const settled = window.setTimeout(reframe, 600);
 		window.addEventListener("resize", reframe);
-		return () => window.removeEventListener("resize", reframe);
+		return () => {
+			window.clearTimeout(settled);
+			window.removeEventListener("resize", reframe);
+			const framed = planFrame.current;
+			const { viewport } = useVTTStore.getState();
+			if (framed)
+				keepPlanView(
+					framed.id,
+					sameViewport(viewport, framed.view)
+						? null
+						: { ...framed, view: viewport },
+				);
+		};
 	}, [
 		frameId,
+		frameCell,
 		frameWidth,
 		frameHeight,
 		frameScale,
@@ -2994,6 +3270,9 @@ function VTTSession({
 		arrivalX,
 		arrivalY,
 		show3D,
+		openingRank,
+		tokensReady,
+		canManageTokens,
 	]);
 
 	const previewPlayer = Boolean(
@@ -3053,6 +3332,10 @@ function VTTSession({
 			onFocusPoint={handleFocusPoint}
 			onSetSceneMap={handleSetSceneMap}
 			onRemoveToken={handleDeleteToken}
+			onUpdateToken={isGM ? handleUpdateToken : undefined}
+			key={roster.visit}
+			initialTab={roster.tab}
+			firstCharacterId={firstCharacterId}
 		/>
 	);
 	const playerRoster = isGM || previewPlayer ? undefined : renderRoster;
@@ -3062,6 +3345,7 @@ function VTTSession({
 			: undefined;
 	return (
 		<div
+			ref={phoneTable}
 			data-vtt-immersive={immersive || undefined}
 			className="vtt-surface relative h-dvh w-full overflow-clip bg-background text-foreground select-none"
 		>
@@ -3079,13 +3363,37 @@ function VTTSession({
 					onCreateFolder={handleCreateFolder}
 					onLinkScenes={linkStudioScenes}
 					onSaveGuide={(guide) => saveImportedNote(campaignId, guide)}
-					onAdventureReady={setImportedAdventure}
+					onCreateHeroes={async (heroes) => {
+						const { createCharacter } = useRPGStore.getState();
+						for (const { id, sheet } of heroes)
+							await createCharacter(id, sheet);
+					}}
+					onAdventureReady={keepImportedAdventure}
 					onClose={closeStudioImport}
 				/>
 			)}
-			{isGM && importedAdventure && (
+			{inviting && activeCampaign && (
+				<VTTInviteDialog
+					campaign={activeCampaign}
+					onClose={() => {
+						setInviting(false);
+						setInvited((visits) => visits + 1);
+					}}
+				/>
+			)}
+			{isGM && !previewPlayer && importedAdventure && (
 				<VTTAdventureReady
 					adventure={importedAdventure}
+					// Depois do convite a lista volta aberta, no próximo passo.
+					key={`${importedAdventure.sceneId}:${invited}`}
+					startMinimized={
+						!invited && importedAdventure.sceneId === restoredAdventureId
+					}
+					onChange={keepImportedAdventure}
+					onOpenGuide={openAdventureGuide}
+					onInvite={() => setInviting(true)}
+					onOpenCharacters={() => openRosterAt("characters")}
+					onOpenCast={() => openRosterAt("scene")}
 					onPublish={async (sceneId) => {
 						await handleActivateScene(sceneId);
 						const table = useVTTStore.getState();
@@ -3099,7 +3407,7 @@ function VTTSession({
 							);
 						table.setActiveSceneId(sceneId);
 					}}
-					onClose={() => setImportedAdventure(null)}
+					onClose={() => keepImportedAdventure(null)}
 				/>
 			)}
 			{/* Top Header / Scene Tabs & Presence */}
@@ -3164,10 +3472,16 @@ function VTTSession({
 				onOpenChange={setIsJournalOpen}
 			/>
 
+			<VTTConnectionNotice
+				reconnecting={reconnectingCampaign === campaignId}
+				selfId={user?.id}
+				isGM={role.isGM}
+			/>
 			{tableAlertBody && !mobileSheetOpen && (
 				<div
 					role="alert"
-					className="absolute bottom-20 left-1/2 z-[60] flex flex-wrap w-[min(32rem,calc(100%-2rem))] -translate-x-1/2 items-center gap-3 rounded-xl border border-destructive/50 bg-card p-3 shadow-lg"
+					{...stage("alert")}
+					className="absolute z-[60] flex max-w-[32rem] flex-wrap items-center gap-3 rounded-xl border border-destructive/50 bg-card p-3 shadow-lg"
 				>
 					{tableAlertBody}
 				</div>
@@ -3184,6 +3498,7 @@ function VTTSession({
 					)}
 					<VTTCombatSync />
 					<VTTFeedPanel previewPlayer={previewPlayer} />
+					{!previewPlayer && <VTTFeedNotice />}
 					<VTTLiveDice
 						in3D={Boolean(show3D)}
 						key={`${campaignId}:${currentActiveScene.id}:${isGM && !previewPlayer}`}
@@ -3192,6 +3507,7 @@ function VTTSession({
 						isGM={isGM && !previewPlayer}
 						viewerId={user?.id}
 					/>
+					<VTTOutcomeLive />
 					<VTTMoveHistoryPanel
 						onUpdateToken={handleUpdateToken}
 						in3D={Boolean(show3D)}
@@ -3315,11 +3631,7 @@ function VTTSession({
 					previewPlayer={previewPlayer}
 					onActivateScene={handleFollowPassage}
 					onReturnToPlan={returnToPlan}
-					arrivalFocus={
-						arrivalX !== undefined && arrivalY !== undefined
-							? { x: arrivalX, y: arrivalY }
-							: undefined
-					}
+					arrivalFocus={boardFocus.current?.point}
 					cameraMode={view3D?.mode}
 					lowWalls={view3D?.lowWalls}
 					discoveriesEnabled
@@ -3344,38 +3656,32 @@ function VTTSession({
 					onRemoveTemplates={broadcastTemplateRemoval}
 					onPersistFog={handlePersistFog}
 					onActivateScene={handleFollowPassage}
+					onSpawnToken={handleSpawnToken}
 				/>
 			) : !isLoading ? (
-				<div className="absolute inset-0 flex flex-col items-center justify-center text-center p-6 text-muted-foreground">
-					<div className="mb-4 rounded-2xl border border-border/70 bg-card-elevated p-4">
-						<Compass className="h-8 w-8 text-primary" />
-					</div>
-					<h3 className="font-display text-xl font-bold text-foreground">
-						{isGM ? "Nenhuma cena criada ainda" : "Aguardando a cena do mestre"}
-					</h3>
-					<p className="text-xs text-muted-foreground max-w-sm mt-1 mb-5">
-						{isGM
-							? "Crie a primeira cena de combate ou exploração da mesa para carregar o mapa e posicionar os tokens."
-							: "Aguardando o Mestre ativar uma cena para a sessão de hoje..."}
-					</p>
-					{isGM && (
-						<Button
-							type="button"
-							onClick={() => {
-								void handleCreateScene({ name: "Cena Inicial 1" }).catch(
-									(error) => setLoadError(error.message),
-								);
-							}}
-							className="h-11 gap-2 rounded-xl px-5 text-sm font-semibold"
-						>
-							Criar primeira cena
-						</Button>
-					)}
-				</div>
+				<VTTEmptyTable
+					campaignId={campaignId}
+					isGM={isGM}
+					onCreateScene={() => {
+						void handleCreateScene({ name: "Cena Inicial 1" }).catch((error) =>
+							setLoadError(error.message),
+						);
+					}}
+				/>
 			) : (
 				<div className="absolute inset-0 flex items-center justify-center text-muted-foreground">
 					<output className="text-sm">Carregando a mesa…</output>
 				</div>
+			)}
+
+			{currentActiveScene && !loadError && !previewPlayer && (
+				<VTTArrivalNotice
+					scene={currentActiveScene}
+					onSpawnToken={handleSpawnToken}
+				/>
+			)}
+			{currentActiveScene && !loadError && !waitingForFog && !previewPlayer && (
+				<VTTSceneArrival scene={currentActiveScene} isGM={isGM} />
 			)}
 
 			{!previewPlayer && (
@@ -3385,8 +3691,6 @@ function VTTSession({
 						onUpdateToken={handleUpdateToken}
 						tableAlert={mobileSheetOpen ? tableAlertBody : null}
 					/>
-
-					<VTTTokenStatusTooltip />
 
 					{/* Token Contextual / Health & Status Edit Popover */}
 					<VTTTokenMenu
@@ -3421,7 +3725,9 @@ function VTTSession({
 				!mobileSheetOpen &&
 				saveRequests.requests.length > 0 && (
 					<VTTSaveRequests
-						key={activeSceneId}
+						// A vista 3D, irmã deste painel, já usa o id da cena como chave.
+						// Com chaves iguais, ela remontava a cada mudança da mesa.
+						key={`saves:${activeSceneId}`}
 						requests={saveRequests.requests}
 						onRefresh={saveRequests.refresh}
 						onImpact={(sceneId, batchId, effect) => {
@@ -3432,6 +3738,13 @@ function VTTSession({
 						canCancel={isGM}
 					/>
 				)}
+
+			<VTTBattleOverlay
+				quiet={previewPlayer || mobileSheetOpen}
+				characterOwners={characterOwners}
+				onUpdateToken={handleUpdateToken}
+				onRefreshSaves={saveRequests.refresh}
+			/>
 
 			{/* Bottom-Center Zoom & Distance HUD */}
 			{(!show3D || !mobileSheetOpen) && (!immersive || attackViewAvailable) && (

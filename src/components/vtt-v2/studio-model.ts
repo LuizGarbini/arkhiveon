@@ -1,12 +1,14 @@
 import type { VTTAmbience } from "@/lib/vtt/ambience-audio";
 import type { SceneDiscoveryContent } from "@/lib/vtt/discovery-sync";
+import type { StudioDraftEnemy } from "@/lib/vtt/studio-draft";
 import type { CreatureFigure } from "@/lib/vtt/token-figure";
 import type { LightLevel } from "@/lib/vtt/vision";
 import type { Layer, Point, SceneEffect } from "./scene-preview";
 import { ASSETS, type AssetId } from "./studio-assets";
 import type { MapFinish } from "./studio-finish";
 import type { FloorMotif } from "./studio-floor-inlays";
-import type { RoomFurnishing } from "./studio-room-furnishing";
+import type { ClassicFurnishing } from "./studio-room-furnishing";
+import type { ThemedFurnishing } from "./studio-themed-furnishing";
 
 export const COLS = 30;
 export const TERRAIN = {
@@ -91,6 +93,13 @@ export type StudioGeneratedEncounter = {
 	creatures?: Partial<Record<number, CreatureFigure>>;
 };
 
+/** Quem vive no mapa de uma aventura. Um personagem pode ter uma conversa, que
+ * funciona como uma descoberta no lugar onde ele está. */
+export type StudioCastMember = StudioDraftEnemy & {
+	side: "enemy" | "npc";
+	talk?: SceneDiscoveryContent;
+};
+
 export type StudioMap = {
 	id: string;
 	name: string;
@@ -98,16 +107,22 @@ export type StudioMap = {
 	height: number;
 	aspectRatio?: number;
 	ambiencePreset?: VTTAmbience;
+	/** Frase que a mesa lê ao chegar. Não pode entregar segredos. */
+	arrivalText?: string;
 	ambientLight?: LightLevel;
 	catalogId?: string;
 	generatedEncounter?: StudioGeneratedEncounter;
+	cast?: StudioCastMember[];
 	generatedClue?: { kind: "crypt-descent"; propId: string };
 	generatedClueOverride?: { propId: string; content: SceneDiscoveryContent };
 	objectDiscoveries?: Readonly<Record<string, SceneDiscoveryContent>>;
 	roomLabels?: {
 		name: string;
 		point: Point;
-		purpose?: RoomFurnishing;
+		purpose?: ClassicFurnishing;
+		/** A função das salas de templo, gruta e forja. Fica fora de `purpose`
+		 * porque versões antigas do editor só conhecem as funções de lá. */
+		chamber?: ThemedFurnishing;
 		motif?: FloorMotif | "none";
 	}[];
 	locationGroup?: string;
@@ -121,6 +136,13 @@ export type StudioMap = {
 	tiles: Tiles;
 	effects: SceneEffect[];
 	props: MapProp[];
+	/** Peças geradas que a pessoa apagou. Versões antigas do editor ignoram e
+	 * conservam o campo. */
+	removedFurnishings?: {
+		id: string;
+		asset: AssetId | "lantern";
+		point: Point;
+	}[];
 	layers: Record<Layer, boolean>;
 	grid: boolean;
 	token: Point;
@@ -248,6 +270,12 @@ export function resizeStudioMap(
 			},
 		}),
 		token: project(map.token),
+		...(map.cast && {
+			cast: map.cast.map((member) => ({
+				...member,
+				point: project(member.point),
+			})),
+		}),
 		...(map.roomLabels && {
 			roomLabels: map.roomLabels.map((room) => ({
 				...room,
@@ -256,6 +284,12 @@ export function resizeStudioMap(
 		}),
 		...(map.entryPoint && { entryPoint: project(map.entryPoint) }),
 		props: map.props.map((prop) => ({ ...prop, point: project(prop.point) })),
+		...(map.removedFurnishings && {
+			removedFurnishings: map.removedFurnishings.map((item) => ({
+				...item,
+				point: project(item.point),
+			})),
+		}),
 		roofs: map.roofs?.map((roof) => ({ ...roof, point: project(roof.point) })),
 		bridges: map.bridges?.map((bridge) => ({
 			...bridge,

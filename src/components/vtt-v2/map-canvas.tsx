@@ -1,7 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { visibilityPolygon } from "@/lib/vtt/vision";
+import { blocksSight } from "@/lib/vtt/walls";
 import { drawGround, drawProps } from "./map-painter";
-import { type Layer, type Point, paintOverlay } from "./scene-preview";
+import {
+	type Layer,
+	PLAYER_SIGHT,
+	type Point,
+	paintOverlay,
+} from "./scene-preview";
 import { objectArt } from "./studio-assets";
+import { studioMapWalls } from "./studio-campaign-geometry";
 import { buildTerrainFinish } from "./studio-finish";
 import { type FloorInlay, studioFloorInlays } from "./studio-floor-inlays";
 import {
@@ -116,6 +124,22 @@ function interiorLanternMask(map: StudioMap) {
 	return { path, cols: map.width, rows: map.height };
 }
 
+/** Casas quadradas, com a mesma altura do mapa, mantêm o círculo redondo. */
+export function playerSight(map: StudioMap): Point[] {
+	const ratio = map.aspectRatio ?? map.width / map.height;
+	const height = 1000;
+	const width = height * ratio;
+	const walls = studioMapWalls(map, width, height).filter((wall) =>
+		blocksSight({ kind: wall.kind, isOpen: Boolean(wall.isOpen) }),
+	);
+	if (!walls.length) return [];
+	return visibilityPolygon(
+		{ x: map.token.x * width, y: map.token.y * height },
+		height * PLAYER_SIGHT,
+		walls,
+	).map(({ x, y }) => ({ x: x / width, y: y / height }));
+}
+
 export function MapCanvas({
 	map,
 	animate,
@@ -161,6 +185,10 @@ export function MapCanvas({
 	);
 
 	const lanternMask = useMemo(() => interiorLanternMask(map), [map]);
+	const sight = useMemo(
+		() => (player ? playerSight(map) : undefined),
+		[map, player],
+	);
 
 	useEffect(() => {
 		const canvas = ground.current;
@@ -224,6 +252,7 @@ export function MapCanvas({
 				{
 					effects: map.effects,
 					mapGrid: map,
+					sight,
 					lanternMask,
 					layers: map.layers,
 					player,
@@ -312,6 +341,7 @@ export function MapCanvas({
 		showToken,
 		terrain,
 		lanternMask,
+		sight,
 		cols,
 		rows,
 	]);

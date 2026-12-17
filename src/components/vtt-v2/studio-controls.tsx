@@ -16,6 +16,7 @@ import {
 	Snowflake,
 	Sparkles,
 	Trash2,
+	Wand2,
 	Waves,
 	Wind,
 } from "lucide-react";
@@ -350,10 +351,20 @@ export function NewMapDialog({
 				<DialogHeader>
 					<DialogTitle>Novo mapa</DialogTitle>
 					<DialogDescription>
-						Abra um local pronto, importe uma imagem ou comece do zero.
+						Gere uma planta completa em segundos, abra um local pronto ou comece
+						do zero.
 					</DialogDescription>
 				</DialogHeader>
 				<div className="studio-catalog-actions">
+					<Button
+						type="button"
+						variant={tab === "saved" ? "outline" : "default"}
+						size="touch"
+						aria-pressed={tab === "dungeon"}
+						onClick={() => setTab(tab === "dungeon" ? "catalog" : "dungeon")}
+					>
+						<Wand2 /> Gerar planta
+					</Button>
 					<Button
 						type="button"
 						variant="outline"
@@ -372,15 +383,6 @@ export function NewMapDialog({
 					</Button>
 					<Button
 						type="button"
-						variant={tab === "dungeon" ? "default" : "outline"}
-						size="touch"
-						aria-pressed={tab === "dungeon"}
-						onClick={() => setTab(tab === "dungeon" ? "catalog" : "dungeon")}
-					>
-						Gerar planta
-					</Button>
-					<Button
-						type="button"
 						variant={tab === "saved" ? "default" : "outline"}
 						size="touch"
 						aria-pressed={tab === "saved"}
@@ -394,7 +396,7 @@ export function NewMapDialog({
 					<DungeonCreator onOpen={onGenerate} />
 				) : tab === "catalog" ? (
 					<>
-						<fieldset className="grid gap-2 rounded-xl border border-border/70 p-3 sm:grid-cols-2">
+						<fieldset className="grid grid-cols-2 gap-2 rounded-xl border border-border/70 p-3">
 							<legend className="px-1 text-sm font-medium text-foreground">
 								Rascunhos para experimentar
 							</legend>
@@ -404,6 +406,7 @@ export function NewMapDialog({
 									type="button"
 									variant="outline"
 									size="touch"
+									className="h-auto min-h-[44px] min-w-0 whitespace-normal leading-tight"
 									onClick={() => onTemplate(style)}
 								>
 									{style === "harbor" ? <Waves /> : <MapIcon />}{" "}

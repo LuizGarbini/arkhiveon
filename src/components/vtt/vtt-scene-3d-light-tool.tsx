@@ -13,6 +13,7 @@ import {
 	type VTTLightSource,
 	zoneAt,
 } from "@/lib/vtt/light-zones";
+import { stage } from "@/lib/vtt/stage";
 import type { VTTScene } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import type { VTTWall, WallPoint } from "@/lib/vtt/walls";
@@ -253,7 +254,10 @@ export function useVTTScene3DLightTool(
 
 	const panel =
 		mode === null ? null : (
-			<div className="absolute inset-x-3 bottom-[4.25rem] z-20 mx-auto flex w-fit max-w-full min-w-0 flex-wrap items-center justify-center gap-1.5 rounded-xl border border-border/70 bg-card/95 p-1.5 shadow-md backdrop-blur-md">
+			<div
+				{...stage("bar")}
+				className="absolute z-20 flex w-fit min-w-0 flex-wrap items-center justify-center gap-1.5 rounded-xl border border-border/70 bg-card/95 p-1.5 shadow-md backdrop-blur-md"
+			>
 				<output className="max-w-56 px-2 text-xs text-muted-foreground">
 					{notice ||
 						(!ready

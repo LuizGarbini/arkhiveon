@@ -17,7 +17,11 @@ import {
 	STUDIO_FIGURE_HAND,
 	STUDIO_FIGURE_JOINTS,
 } from "./studio-figure-rig";
-import type { StudioLightMap } from "./studio-light-map";
+import { applyFigureRim, type StudioLightMap } from "./studio-light-map";
+import {
+	markTokenInSight,
+	TOKEN_RENDER_ORDER,
+} from "./studio-token-silhouette";
 import { studioTurnGlow } from "./studio-turn-label";
 
 const proneDuration = 180;
@@ -163,8 +167,16 @@ export function mountStudioTokenMiniatures(
 		roughness: 0.72,
 		metalness: 0.06,
 	});
+	markTokenInSight(baseMaterial);
+	markTokenInSight(figureMaterial);
+	const enemyBaseMaterial = baseMaterial.clone();
+	enemyBaseMaterial.color.set("hsl(4, 88%, 64%)");
+	enemyBaseMaterial.emissive.set("hsl(356, 82%, 30%)");
+	enemyBaseMaterial.emissiveIntensity = 0.5;
 	lightMap?.bind(baseMaterial);
-	lightMap?.bind(figureMaterial, true);
+	lightMap?.bind(enemyBaseMaterial);
+	if (lightMap) lightMap.bind(figureMaterial, true);
+	else applyFigureRim(figureMaterial);
 	const selectionGeometry = lightBand(0.388, 0.427);
 	const turnGeometry = lightBand(0.444, 0.481);
 	const targetGeometry = lightBand(0.502, 0.55, 4, 0.59);
@@ -300,8 +312,11 @@ export function mountStudioTokenMiniatures(
 		const target = ring(targetGeometry, targetMaterial);
 		const area = ring(areaGeometry, areaMaterial);
 		group.add(base, body, selected, turn, target, area);
+		// O cenário opaco vem antes, para a silhueta saber o que ficou à vista.
+		for (const part of group.children) part.renderOrder = TOKEN_RENDER_ORDER;
 		return {
 			group,
+			base,
 			body,
 			bones,
 			reaction,
@@ -353,6 +368,7 @@ export function mountStudioTokenMiniatures(
 	}
 
 	return {
+		accent: selectionMaterial.color,
 		create,
 		setProne(
 			token: Miniature,
@@ -587,6 +603,9 @@ export function mountStudioTokenMiniatures(
 			applyPose(token);
 			return true;
 		},
+		setEnemy(token: Miniature, enemy: boolean) {
+			token.base.material = enemy ? enemyBaseMaterial : baseMaterial;
+		},
 		setFacing(token: Miniature, degrees: number | undefined) {
 			if (degrees === undefined || !Number.isFinite(degrees)) return false;
 			const angle = THREE.MathUtils.degToRad(180 - degrees);
@@ -603,6 +622,7 @@ export function mountStudioTokenMiniatures(
 			for (const asset of [
 				baseGeometry,
 				baseMaterial,
+				enemyBaseMaterial,
 				figureMaterial,
 				selectionGeometry,
 				selectionMaterial,

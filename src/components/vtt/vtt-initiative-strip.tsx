@@ -17,6 +17,10 @@ import {
 	visibleCombatants,
 } from "@/lib/vtt/combat";
 import { useCombatStore } from "@/lib/vtt/combat-store";
+import { defeatedCombatant } from "@/lib/vtt/fallen";
+import { stage } from "@/lib/vtt/stage";
+import { tokenInitials } from "@/lib/vtt/token-initials";
+import { useCompactTable } from "./use-compact-table";
 import { VTTFollowTurnsButton } from "./vtt-follow-turns-button";
 import { FigurePreview } from "./vtt-token-figure-select";
 
@@ -36,7 +40,8 @@ function TurnPortrait({
 	onSelect: (id: string) => void;
 }) {
 	const photo = token.identityPortrait ?? token.portrait;
-	const label = `${token.name}${initiative !== null ? `, iniciativa ${initiative}` : ""}${token.viewerHidden ? ", oculto para jogadores" : ""}`;
+	const fallen = token.vitals?.current === 0;
+	const label = `${token.name}${initiative !== null ? `, iniciativa ${initiative}` : ""}${fallen ? ", com 0 PV" : ""}${token.viewerHidden ? ", oculto para jogadores" : ""}`;
 	return (
 		<li
 			className="flex w-[52px] shrink-0 snap-start justify-center"
@@ -70,6 +75,7 @@ function TurnPortrait({
 					className={cn(
 						"size-[40px] bg-card-elevated ring-1 ring-border transition-shadow duration-150 group-hover/button:ring-primary",
 						current && "ring-2 ring-amber-300",
+						fallen && "opacity-40 grayscale",
 						selected && "outline-2 outline-offset-3 outline-primary",
 					)}
 				>
@@ -78,7 +84,7 @@ function TurnPortrait({
 						{token.figure ? (
 							<FigurePreview compact figure={token.figure} />
 						) : (
-							token.name.slice(0, 2).toLocaleUpperCase("pt-BR")
+							tokenInitials(token.name)
 						)}
 					</AvatarFallback>
 				</Avatar>
@@ -178,6 +184,7 @@ function TurnQueue({
 	return (
 		<div
 			ref={box}
+			data-vtt-turn-queue=""
 			className={cn(
 				"order-last grid min-w-0 max-w-full items-center justify-items-center max-lg:w-full lg:order-none",
 				edges.overflow && "grid-cols-[44px_minmax(0,1fr)_44px]",
@@ -222,7 +229,7 @@ function TurnQueue({
 	);
 }
 
-function MasterTurnControls({
+export function MasterTurnControls({
 	round,
 	tokenId,
 	combatants,
@@ -231,15 +238,19 @@ function MasterTurnControls({
 	round: number;
 	tokenId: string | null;
 	combatants: readonly Combatant[];
-	byId: ReadonlyMap<string, StudioToken>;
+	byId: ReadonlyMap<string, { name: string }>;
 }) {
+	const phone = useCompactTable();
 	const busy = useCombatStore((state) => state.busy);
+	const skip = useCombatStore((state) => state.skipDefeated)
+		? defeatedCombatant
+		: undefined;
 	const current = {
 		round,
 		turnId: combatants.find((row) => row.tokenId === tokenId)?.id ?? null,
 	};
-	const back = previousTurn(current, combatants);
-	const forward = nextTurn(current, combatants);
+	const back = previousTurn(current, combatants, skip);
+	const forward = nextTurn(current, combatants, skip);
 	function nameOf(id: string | null) {
 		const row = combatants.find((entry) => entry.id === id);
 		return row && byId.get(row.tokenId)?.name;
@@ -274,14 +285,22 @@ function MasterTurnControls({
 				type="button"
 				variant="secondary"
 				size="touch"
-				className="w-[44px] px-0 sm:w-52 sm:justify-between sm:px-3"
+				className={cn(
+					"w-[44px] px-0",
+					!phone && "sm:w-52 sm:justify-between sm:px-3",
+				)}
 				disabled={busy || !combatants.length}
 				aria-label="Próximo turno"
 				aria-description={nextDescription}
 				title={nextDescription}
 				onClick={() => void useCombatStore.getState().next()}
 			>
-				<span className="hidden min-w-0 flex-1 text-left sm:block">
+				<span
+					className={cn(
+						"hidden min-w-0 flex-1 text-left",
+						!phone && "sm:block",
+					)}
+				>
 					<span className="block text-xs font-medium text-muted-foreground tabular-nums">
 						{nextLabel}
 					</span>
@@ -363,8 +382,9 @@ export function VTTInitiativeStrip({
 	return (
 		<section
 			data-slot="vtt-initiative"
+			{...stage("turn")}
 			aria-label="Iniciativa no tabuleiro"
-			className="absolute top-32 right-3 left-[4.75rem] z-20 mx-auto flex min-w-0 max-w-[min(66rem,calc(100%-5.5rem))] flex-wrap items-center gap-x-1 gap-y-0.5 rounded-2xl border border-border/70 bg-card/95 p-1.5 shadow-lg backdrop-blur-md md:left-3 md:max-w-[min(44rem,calc(100%-11rem))] lg:w-fit lg:max-w-[min(66rem,calc(100%-12rem))] lg:flex-nowrap lg:gap-x-2"
+			className="absolute z-20 flex min-w-0 max-w-[66rem] flex-wrap items-center gap-x-1 gap-y-0.5 rounded-2xl border border-border/70 bg-card/95 p-1.5 shadow-lg backdrop-blur-md md:max-w-[44rem] lg:w-fit lg:max-w-[min(66rem,calc(100%-12rem))] lg:flex-nowrap lg:gap-x-2"
 		>
 			<div
 				aria-live="polite"
