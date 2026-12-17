@@ -66,17 +66,21 @@ function watchKeyboard(changed: () => void) {
 export function AuthScreen() {
 	const typing = useSyncExternalStore(watchKeyboard, () => keyboardOpen);
 	const [mode, setMode] = useState<Mode>("login");
-	const [name, setName] = useState("");
-	const [email, setEmail] = useState("");
-	const [password, setPassword] = useState("");
+	// Os campos guardam o próprio texto: sem `value`, redesenhar a tela num
+	// aparelho lento não tem como reescrever o que a pessoa digitou.
+	const typed = useRef({ name: "", email: "", password: "" });
 	const [visible, setVisible] = useState(false);
 	const [busy, setBusy] = useState<"form" | "google" | null>(null);
 	const [notice, setNotice] = useState<{ text: string; ok: boolean } | null>(
 		null,
 	);
+	const emailInput = useRef<TextInput>(null);
 	const passwordInput = useRef<TextInput>(null);
 
 	function go(next: Mode) {
+		// Estes campos saem da tela e voltam vazios.
+		if (next !== "register") typed.current.name = "";
+		if (next === "forgot") typed.current.password = "";
 		setMode(next);
 		setNotice(null);
 	}
@@ -95,10 +99,12 @@ export function AuthScreen() {
 	}
 
 	function submit() {
-		const address = email.trim();
+		const name = typed.current.name.trim();
+		const address = typed.current.email.trim();
+		const { password } = typed.current;
 		const problem = !/^\S+@\S+\.\S+$/.test(address)
 			? "Confira o e-mail."
-			: mode === "register" && name.trim().length < 2
+			: mode === "register" && name.length < 2
 				? "Diga como a mesa deve chamar você."
 				: mode === "register" && password.length < 8
 					? "A senha precisa de pelo menos 8 caracteres."
@@ -114,7 +120,7 @@ export function AuthScreen() {
 				const error = await signIn(address, password);
 				if (error) setNotice({ text: error, ok: false });
 			} else if (mode === "register") {
-				const { error, confirm } = await signUp(name.trim(), address, password);
+				const { error, confirm } = await signUp(name, address, password);
 				if (error) setNotice({ text: error, ok: false });
 				else if (confirm)
 					setNotice({
@@ -166,21 +172,28 @@ export function AuthScreen() {
 								<TextInput
 									accessibilityLabel="Nome"
 									autoComplete="name"
-									onChangeText={setName}
+									onSubmitEditing={() => emailInput.current?.focus()}
+									returnKeyType="next"
+									submitBehavior="submit"
+									onChangeText={(value) => {
+										typed.current.name = value;
+									}}
 									placeholder="Seu nome"
 									placeholderTextColor={color.mutedForeground}
 									style={styles.input}
 									textContentType="name"
-									value={name}
 								/>
 							) : null}
 							<TextInput
 								accessibilityLabel="E-mail"
+								ref={emailInput}
 								autoCapitalize="none"
 								autoComplete="email"
 								autoCorrect={false}
 								keyboardType="email-address"
-								onChangeText={setEmail}
+								onChangeText={(value) => {
+									typed.current.email = value;
+								}}
 								onSubmitEditing={() =>
 									mode === "forgot" ? submit() : passwordInput.current?.focus()
 								}
@@ -189,7 +202,6 @@ export function AuthScreen() {
 								returnKeyType={mode === "forgot" ? "send" : "next"}
 								style={styles.input}
 								textContentType="username"
-								value={email}
 							/>
 							{mode === "forgot" ? null : (
 								<View>
@@ -200,17 +212,17 @@ export function AuthScreen() {
 										autoComplete={
 											mode === "login" ? "current-password" : "new-password"
 										}
-										onChangeText={setPassword}
+										onChangeText={(value) => {
+											typed.current.password = value;
+										}}
 										onSubmitEditing={submit}
 										placeholder="Senha"
 										placeholderTextColor={color.mutedForeground}
 										returnKeyType="go"
 										secureTextEntry={!visible}
 										style={[styles.input, styles.passwordInput]}
-										textContentType={
-											mode === "login" ? "password" : "newPassword"
-										}
-										value={password}
+										// "newPassword" faz o iPhone engolir letras e mostrar a senha.
+										textContentType="password"
 									/>
 									<Touchable
 										accessibilityLabel={

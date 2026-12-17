@@ -866,6 +866,7 @@ const styles = StyleSheet.create({
 		position: "absolute",
 		left: -5,
 		top: "50%",
+		marginTop: -7,
 		width: 14,
 		height: 14,
 		backgroundColor: color.elevated,
