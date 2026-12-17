@@ -1,3 +1,4 @@
+import type { ImageSource } from "expo-image";
 import { type ReactNode, useState } from "react";
 import {
 	Alert,
@@ -12,9 +13,20 @@ import {
 	View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import type { FieldSpec } from "./entities";
+import { useCampaign } from "./campaign";
+import type { FieldSpec, IconName } from "./entities";
+import { addToGallery, pickImage } from "./images";
+import { useUserId } from "./session";
 import { color, font, gutter, radius, text, touch } from "./theme";
-import { Button, IconButton, Segments, Touchable, tap } from "./ui";
+import {
+	Avatar,
+	Button,
+	IconButton,
+	Segments,
+	Touchable,
+	tap,
+	useToast,
+} from "./ui";
 
 export type Values = Record<string, unknown>;
 
@@ -40,6 +52,8 @@ export function TextField({
 			</Text>
 			<TextInput
 				accessibilityLabel={label}
+				// Nome de fantasia não está no dicionário: o corretor só atrapalha.
+				autoCorrect={long}
 				multiline={long}
 				onChangeText={onChange}
 				placeholderTextColor={color.mutedForeground}
@@ -58,23 +72,32 @@ export function Choices({
 	value,
 	options,
 	onChange,
+	first,
 }: {
 	label: string;
 	value: string;
 	options: readonly { value: string; label: string }[];
 	onChange: (value: string) => void;
+	/** Em lista longa, quantas aparecem antes de "Ver todas". */
+	first?: number;
 }) {
+	const [all, setAll] = useState(first === undefined);
+	// Valor escrito no site, fora da lista: continua visível.
+	const known =
+		value === "" || options.some((option) => option.value === value)
+			? options
+			: [{ value, label: value }, ...options];
+	const shown = all
+		? known
+		: known.filter((option, index) =>
+				value ? option.value === value : index < (first ?? 0),
+			);
 	return (
 		<View style={styles.field}>
 			<Text style={text.label}>{label}</Text>
-			<ScrollView
-				contentContainerStyle={styles.chips}
-				horizontal
-				keyboardShouldPersistTaps="handled"
-				showsHorizontalScrollIndicator={false}
-				style={styles.bleed}
-			>
-				{options.map((option) => {
+			{/* Quebra linha em vez de rolar: no painel nativo do iOS, a lista rolável sai do lugar. */}
+			<View style={styles.chips}>
+				{shown.map((option) => {
 					const selected = option.value === value;
 					return (
 						<Touchable
@@ -82,7 +105,10 @@ export function Choices({
 							accessibilityRole="radio"
 							accessibilityState={{ selected }}
 							haptic
-							onPress={() => onChange(option.value)}
+							onPress={() => {
+								onChange(option.value);
+								if (first !== undefined) setAll(false);
+							}}
 							style={[styles.chip, selected && styles.chipOn]}
 						>
 							<Text style={[styles.chipLabel, selected && styles.chipLabelOn]}>
@@ -91,7 +117,14 @@ export function Choices({
 						</Touchable>
 					);
 				})}
-			</ScrollView>
+				{all ? null : (
+					<Touchable onPress={() => setAll(true)} style={styles.chip}>
+						<Text style={[styles.chipLabel, styles.chipMore]}>
+							{value ? "Trocar" : "Ver todas"}
+						</Text>
+					</Touchable>
+				)}
+			</View>
 		</View>
 	);
 }
@@ -119,10 +152,75 @@ export function SwitchField({
 					tap();
 					onChange(next);
 				}}
+				// O Switch do iOS vem preso ao topo da linha.
+				style={styles.switch}
 				thumbColor={color.onPrimary}
 				trackColor={{ false: color.muted, true: color.primaryStrong }}
 				value={value}
 			/>
+		</View>
+	);
+}
+
+/** Retrato: tocar escolhe uma foto do aparelho e já envia. */
+export function ImageField({
+	uri,
+	name,
+	fallback,
+	icon,
+	onChange,
+}: {
+	uri: string;
+	name: string;
+	fallback?: ImageSource;
+	icon?: IconName;
+	onChange: (image: { imageUrl: string; imageAssetId?: string }) => void;
+}) {
+	const { active } = useCampaign();
+	const userId = useUserId();
+	const toast = useToast();
+	const [busy, setBusy] = useState(false);
+
+	async function choose() {
+		if (!active) return;
+		try {
+			const image = await pickImage({ max: 1200 });
+			if (!image) return;
+			setBusy(true);
+			const saved = await addToGallery(
+				{ ...image, name: name.trim() || image.name },
+				active,
+				userId,
+			);
+			onChange({ imageUrl: saved.url, imageAssetId: saved.id });
+		} catch (error) {
+			toast.fail(error);
+		} finally {
+			setBusy(false);
+		}
+	}
+
+	return (
+		<View style={styles.photo}>
+			<Avatar fallback={fallback} icon={icon} name={name} size={72} uri={uri} />
+			<View style={styles.photoActions}>
+				<Button
+					busy={busy}
+					icon="image-outline"
+					label={uri ? "Trocar imagem" : "Escolher imagem"}
+					onPress={() => void choose()}
+					style={styles.flex}
+					variant="soft"
+				/>
+				{uri ? (
+					<IconButton
+						icon="trash-outline"
+						label="Tirar imagem"
+						onPress={() => onChange({ imageUrl: "", imageAssetId: "" })}
+						tint={color.mutedForeground}
+					/>
+				) : null}
+			</View>
 		</View>
 	);
 }
@@ -308,6 +406,13 @@ const styles = StyleSheet.create({
 		paddingRight: gutter,
 		paddingBottom: 10,
 	},
+	photo: { flexDirection: "row", alignItems: "center", gap: 14 },
+	photoActions: {
+		flex: 1,
+		flexDirection: "row",
+		alignItems: "center",
+		gap: 4,
+	},
 	save: { minHeight: touch, paddingHorizontal: 16 },
 	steps: { paddingHorizontal: gutter, paddingBottom: 8 },
 	body: { gap: 14, paddingHorizontal: gutter, paddingTop: 8 },
@@ -326,7 +431,7 @@ const styles = StyleSheet.create({
 	},
 	inputLong: { minHeight: 108, maxHeight: 260, lineHeight: 22, paddingTop: 12 },
 	bleed: { marginHorizontal: -gutter },
-	chips: { gap: 8, paddingHorizontal: gutter },
+	chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
 	chip: {
 		minHeight: touch,
 		justifyContent: "center",
@@ -334,6 +439,7 @@ const styles = StyleSheet.create({
 		borderRadius: radius.pill,
 		backgroundColor: color.elevated,
 	},
+	chipMore: { color: color.primary },
 	chipOn: { backgroundColor: color.primaryStrong },
 	chipLabel: {
 		color: color.mutedForeground,
@@ -341,6 +447,7 @@ const styles = StyleSheet.create({
 		fontSize: 14,
 	},
 	chipLabelOn: { color: color.onPrimary },
+	switch: { alignSelf: "center" },
 	switchRow: {
 		width: "100%",
 		minHeight: 48,

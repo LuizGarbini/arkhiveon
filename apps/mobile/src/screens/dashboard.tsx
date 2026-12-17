@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { LinearGradient } from "expo-linear-gradient";
 import { useState } from "react";
 import {
+	Alert,
 	RefreshControl,
 	ScrollView,
 	StyleSheet,
@@ -10,6 +11,7 @@ import {
 	View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Svg, { Path } from "react-native-svg";
 import type { Campaign, Character } from "@/lib/store/types";
 import { useCampaign } from "../campaign";
 import { classLine, healthMax, systemName } from "../character";
@@ -22,16 +24,19 @@ import {
 } from "../data";
 import { entitySubtitle, type IconName } from "../entities";
 import { useNav } from "../navigation";
-import { useSession, useUserId } from "../session";
+import { CharacterAvatar } from "../portraits";
+import { useProfile, useUserId } from "../session";
 import { color, font, gutter, radius, text } from "../theme";
 import {
+	Appear,
 	Avatar,
 	Button,
 	Card,
 	Failure,
 	HpBar,
-	Loading,
+	IconButton,
 	Section,
+	Skeleton,
 	Touchable,
 	useToast,
 } from "../ui";
@@ -43,7 +48,7 @@ export function DashboardScreen() {
 	const nav = useNav();
 	const client = useQueryClient();
 	const userId = useUserId();
-	const { session } = useSession();
+	const profile = useProfile();
 	const { active, isStaff } = useCampaign();
 	const characters = useEntities("character");
 	const sessions = useEntities("session");
@@ -57,11 +62,6 @@ export function DashboardScreen() {
 	const featured = isStaff ? undefined : mine[0];
 	const party = characters.items.filter((c) => c.id !== featured?.id);
 	const last = sessions.items[0];
-	const meta = session?.user.user_metadata as
-		| { name?: string; full_name?: string; avatar_url?: string }
-		| undefined;
-	const userName = meta?.name ?? meta?.full_name ?? session?.user.email ?? "";
-
 	return (
 		<ScrollView
 			contentContainerStyle={[styles.content, { paddingTop: insets.top + 6 }]}
@@ -78,11 +78,13 @@ export function DashboardScreen() {
 			style={styles.screen}
 		>
 			<Invites />
-			<Hero
-				avatarUrl={meta?.avatar_url}
-				campaign={active}
-				userName={userName}
-			/>
+			<Appear>
+				<Hero
+					avatarUrl={profile.photo}
+					campaign={active}
+					userName={profile.name}
+				/>
+			</Appear>
 
 			{characters.isError ? (
 				<Card>
@@ -92,9 +94,12 @@ export function DashboardScreen() {
 					/>
 				</Card>
 			) : characters.isPending ? (
-				<Loading />
+				<View style={styles.waiting}>
+					<Skeleton style={styles.waitingCard} />
+					<Skeleton style={styles.waitingCard} />
+				</View>
 			) : (
-				<>
+				<Appear key={active.id} order={1} style={styles.group}>
 					{featured ? <MyCharacter character={featured} /> : null}
 					{party.length > 0 ? (
 						<Section
@@ -114,59 +119,81 @@ export function DashboardScreen() {
 							</ScrollView>
 						</Section>
 					) : featured ? null : isStaff ? (
-						<Button
-							icon="person-add-outline"
-							label="Criar a primeira ficha"
-							onPress={() => nav.navigate("NewCharacter")}
-							variant="soft"
-						/>
+						<View style={styles.start}>
+							<Button
+								icon="add"
+								label="Criar ficha"
+								onPress={() => nav.navigate("NewCharacter")}
+								style={styles.startButton}
+								variant="soft"
+							/>
+							<Button
+								icon="person-add-outline"
+								label="Chamar gente"
+								onPress={() => nav.navigate("Campaign")}
+								style={styles.startButton}
+								variant="soft"
+							/>
+						</View>
 					) : (
 						<Text style={text.small}>
 							As fichas do grupo aparecem aqui assim que o mestre as criar.
 						</Text>
 					)}
-				</>
+				</Appear>
 			)}
 
 			{last ? (
-				<Touchable
-					accessibilityLabel={`Última sessão: ${last.title}`}
-					onPress={() =>
-						nav.navigate("Detail", { kind: "session", id: last.id })
-					}
-				>
-					<Card style={styles.last}>
-						<Text style={text.label}>
-							{["Onde paramos", entitySubtitle("session", last)]
-								.filter(Boolean)
-								.join(" · ")}
-						</Text>
-						<Text numberOfLines={1} style={text.heading}>
-							{last.title || `Sessão ${last.number}`}
-						</Text>
-						{last.cliffhanger || last.summary ? (
-							<Text numberOfLines={2} style={text.small}>
-								{last.cliffhanger || last.summary}
+				<Appear order={2}>
+					<Touchable
+						accessibilityLabel={`Última sessão: ${last.title}`}
+						onPress={() =>
+							nav.navigate("Detail", { kind: "session", id: last.id })
+						}
+					>
+						<Card style={styles.last}>
+							<Text style={text.label}>
+								{["Onde paramos", entitySubtitle("session", last)]
+									.filter(Boolean)
+									.join(" · ")}
 							</Text>
-						) : null}
-					</Card>
-				</Touchable>
+							<Text numberOfLines={1} style={text.heading}>
+								{last.title || `Sessão ${last.number}`}
+							</Text>
+							{last.cliffhanger || last.summary ? (
+								<Text numberOfLines={2} style={text.small}>
+									{last.cliffhanger || last.summary}
+								</Text>
+							) : null}
+						</Card>
+					</Touchable>
+				</Appear>
 			) : null}
 
-			<View style={styles.shortcuts}>
+			<Appear order={3} style={styles.shortcuts}>
 				{canLog ? (
 					<Shortcut
 						icon="create-outline"
-						label="Registrar sessão"
+						label="Registrar"
 						onPress={() => nav.navigate("Form", { kind: "session" })}
 					/>
 				) : (
 					<Shortcut
-						icon="book-outline"
-						label="Crônicas"
-						onPress={() => nav.navigate("Tabs", { screen: "Sessoes" })}
+						icon="people-outline"
+						label="NPCs"
+						onPress={() => nav.navigate("World", { kind: "npc" })}
 					/>
 				)}
+				<Shortcut
+					icon="compass-outline"
+					label="Missões"
+					onPress={() => nav.navigate("Quests")}
+				/>
+				<Shortcut
+					icon="images-outline"
+					label="Imagens"
+					onPress={() => nav.navigate("Images")}
+				/>
 				{library ? (
 					<Shortcut
 						icon="library-outline"
@@ -180,15 +207,25 @@ export function DashboardScreen() {
 						onPress={() => nav.navigate("World", { kind: "item" })}
 					/>
 				)}
-				<Shortcut
-					icon="people-outline"
-					label="NPCs"
-					onPress={() => nav.navigate("World", { kind: "npc" })}
-				/>
-			</View>
+			</Appear>
 		</ScrollView>
 	);
 }
+
+/** A marca do app, gravada ao fundo do cartaz da campanha. */
+const D20 = () => (
+	<View pointerEvents="none" style={styles.heroDie}>
+		<Svg height="100%" viewBox="0 0 100 100" width="100%">
+			<Path
+				d="M50 4 90 27v46L50 96 10 73V27ZM50 4 28 37h44ZM28 37 50 76l22-39M10 27l18 10L10 73l40 3 40-3-18-36 18-10M50 76v20"
+				fill="none"
+				stroke={color.onPrimary}
+				strokeLinejoin="round"
+				strokeWidth={1.1}
+			/>
+		</Svg>
+	</View>
+);
 
 function Hero({
 	campaign,
@@ -207,7 +244,7 @@ function Hero({
 			start={{ x: 0, y: 0 }}
 			style={styles.hero}
 		>
-			<View style={styles.heroGlow} />
+			<D20 />
 			<View style={styles.heroTop}>
 				<Touchable
 					accessibilityLabel={`Campanha ${campaign.name}. Trocar campanha`}
@@ -271,11 +308,7 @@ function MyCharacter({ character }: { character: Character }) {
 				onPress={() => nav.navigate("Sheet", { id: character.id })}
 				style={styles.mineMain}
 			>
-				<Avatar
-					name={character.characterName}
-					size={56}
-					uri={character.imageUrl}
-				/>
+				<CharacterAvatar character={character} size={60} />
 				<View style={[styles.flex, styles.tight]}>
 					<Text numberOfLines={1} style={text.heading}>
 						{character.characterName || "Sem nome"}
@@ -312,7 +345,7 @@ function PartyMember({ character }: { character: Character }) {
 			onPress={() => nav.navigate("Sheet", { id: character.id })}
 			style={styles.member}
 		>
-			<Avatar name={name} size={56} uri={character.imageUrl} />
+			<CharacterAvatar character={character} size={60} />
 			<HpBar current={character.health} height={4} max={healthMax(character)} />
 			<Text
 				maxFontSizeMultiplier={1.2}
@@ -375,24 +408,34 @@ function Invites() {
 
 	return (
 		<Card style={styles.invite}>
-			<Text style={text.body}>
-				Você foi chamado para <Text style={text.strong}>{invite.name}</Text>.
-			</Text>
-			<View style={styles.inviteActions}>
-				<Button
-					busy={busy}
-					label="Entrar"
-					onPress={() => void answer(true)}
-					style={styles.flex}
-				/>
-				<Button
-					disabled={busy}
-					label="Recusar"
-					onPress={() => void answer(false)}
-					style={styles.flex}
-					variant="ghost"
-				/>
+			<View style={styles.flex}>
+				<Text style={text.label}>Convite para a mesa</Text>
+				<Text numberOfLines={1} style={text.strong}>
+					{invite.name}
+				</Text>
 			</View>
+			<IconButton
+				disabled={busy}
+				icon="close"
+				label={`Recusar convite de ${invite.name}`}
+				onPress={() =>
+					Alert.alert(`Recusar ${invite.name}?`, undefined, [
+						{ text: "Voltar", style: "cancel" },
+						{
+							text: "Recusar",
+							style: "destructive",
+							onPress: () => void answer(false),
+						},
+					])
+				}
+				tint={color.mutedForeground}
+			/>
+			<Button
+				busy={busy}
+				label="Entrar"
+				onPress={() => void answer(true)}
+				style={styles.inviteButton}
+			/>
 		</Card>
 	);
 }
@@ -423,9 +466,13 @@ function NoCampaign() {
 			<Button
 				icon="add"
 				label="Criar campanha"
-				onPress={() =>
-					nav.navigate("Web", { path: "/onboarding", title: "Nova campanha" })
-				}
+				onPress={() => nav.navigate("CampaignForm")}
+			/>
+			<Button
+				icon="link-outline"
+				label="Tenho um link de convite"
+				onPress={() => nav.navigate("JoinCampaign")}
+				variant="soft"
 			/>
 			<Button
 				label="Conta"
@@ -437,10 +484,13 @@ function NoCampaign() {
 }
 
 const styles = StyleSheet.create({
+	start: { flexDirection: "row", gap: 10 },
+	startButton: { flex: 1 },
 	flex: { flex: 1, minWidth: 0 },
 	tight: { gap: 4 },
 	screen: { flex: 1, backgroundColor: color.background },
 	content: { gap: 16, paddingHorizontal: gutter, paddingBottom: 20 },
+	group: { gap: 16 },
 	heroTop: { flex: 1, flexDirection: "row", alignItems: "flex-start", gap: 12 },
 	heroSwitch: { flexDirection: "row", alignItems: "center", gap: 4 },
 	hero: {
@@ -450,14 +500,14 @@ const styles = StyleSheet.create({
 		borderRadius: 24,
 		overflow: "hidden",
 	},
-	heroGlow: {
+	heroDie: {
 		position: "absolute",
-		right: -70,
-		top: -90,
-		width: 240,
-		height: 240,
-		borderRadius: 120,
-		backgroundColor: "hsla(268, 95%, 75%, 0.16)",
+		right: -46,
+		bottom: -58,
+		width: 220,
+		height: 220,
+		opacity: 0.16,
+		transform: [{ rotate: "-12deg" }],
 	},
 	heroMeta: {
 		flexShrink: 1,
@@ -467,10 +517,9 @@ const styles = StyleSheet.create({
 	},
 	heroTitle: {
 		color: color.onPrimary,
-		fontFamily: font.bold,
-		fontSize: 25,
-		lineHeight: 30,
-		letterSpacing: -0.5,
+		fontFamily: font.display,
+		fontSize: 22,
+		lineHeight: 29,
 		marginTop: 4,
 	},
 	heroButton: {
@@ -501,14 +550,14 @@ const styles = StyleSheet.create({
 	},
 	bleed: { marginHorizontal: -gutter },
 	party: { gap: 14, paddingHorizontal: gutter },
-	member: { width: 56, gap: 6, alignItems: "center" },
+	member: { width: 60, gap: 6, alignItems: "center" },
 	memberName: {
 		color: color.foreground,
 		fontFamily: font.medium,
 		fontSize: 12,
 	},
 	last: { gap: 4 },
-	shortcuts: { flexDirection: "row", gap: 10 },
+	shortcuts: { flexDirection: "row", gap: 8 },
 	shortcut: {
 		flex: 1,
 		minHeight: 72,
@@ -526,8 +575,17 @@ const styles = StyleSheet.create({
 		fontFamily: font.medium,
 		fontSize: 12,
 	},
-	invite: { gap: 12, borderColor: color.primary },
-	inviteActions: { flexDirection: "row", gap: 10 },
+	invite: {
+		flexDirection: "row",
+		alignItems: "center",
+		gap: 6,
+		padding: 10,
+		paddingLeft: 14,
+		borderColor: color.primary,
+	},
+	inviteButton: { minHeight: 44 },
+	waiting: { gap: 12 },
+	waitingCard: { height: 84, borderRadius: radius.lg },
 	welcome: { flexGrow: 1, justifyContent: "center" },
 	welcomeHero: { justifyContent: "flex-end", minHeight: 240 },
 	welcomeText: { ...text.body, color: "hsla(255, 80%, 94%, 0.85)" },

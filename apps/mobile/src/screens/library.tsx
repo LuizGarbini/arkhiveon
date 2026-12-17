@@ -1,9 +1,11 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import type { RouteProp } from "@react-navigation/native";
+import { getDocumentAsync } from "expo-document-picker";
 import { Directory, File, Paths } from "expo-file-system";
 import { Image } from "expo-image";
 import { useDeferredValue, useEffect, useState } from "react";
 import {
+	Alert,
 	FlatList,
 	Linking,
 	StyleSheet,
@@ -13,17 +15,24 @@ import {
 	View,
 } from "react-native";
 import type { PdfView as NativePdfView } from "react-native-better-pdf";
-import { libraryFileUrl, useLibrary } from "../data";
+import { useCampaign } from "../campaign";
+import { libraryFileUrl, useEditLibrary, useLibrary } from "../data";
 import { fold } from "../entities";
+import { TextField } from "../fields";
 import { type StackParams, useNav } from "../navigation";
 import { color, font, gutter, radius, text } from "../theme";
 import {
+	Button,
 	Empty,
 	Failure,
+	IconButton,
 	Loading,
 	ScreenHeader,
 	SearchField,
+	SheetFrame,
 	Touchable,
+	tap,
+	useToast,
 } from "../ui";
 
 // O leitor depende de código nativo que não existe no Expo Go.
@@ -35,13 +44,50 @@ export function LibraryScreen() {
 	const nav = useNav();
 	const { width } = useWindowDimensions();
 	const query = useLibrary();
+	const toast = useToast();
+	const { isStaff } = useCampaign();
+	const { add } = useEditLibrary();
+	const [sent, setSent] = useState<number | null>(null);
 	const [search, setSearch] = useState("");
 	const term = useDeferredValue(fold(search.trim()));
 	const files = query.data ?? [];
 	const columns = Math.max(2, Math.floor((width - gutter) / 150));
+
+	async function upload() {
+		try {
+			const picked = await getDocumentAsync({
+				type: "application/pdf",
+				copyToCacheDirectory: true,
+			});
+			const file = picked.assets?.[0];
+			if (picked.canceled || !file) return;
+			setSent(0);
+			await add(file.uri, file.name, setSent);
+			toast.show("PDF na Biblioteca.");
+		} catch (error) {
+			toast.fail(error);
+		} finally {
+			setSent(null);
+		}
+	}
+
 	return (
 		<View style={styles.screen}>
-			<ScreenHeader onBack={() => nav.goBack()} title="Biblioteca" />
+			<ScreenHeader
+				onBack={() => nav.goBack()}
+				subtitle={sent === null ? undefined : `Enviando PDF · ${sent}%`}
+				title="Biblioteca"
+			>
+				{isStaff ? (
+					<IconButton
+						disabled={sent !== null}
+						icon={sent === null ? "add" : "cloud-upload-outline"}
+						label="Enviar PDF"
+						onPress={() => void upload()}
+						tint={color.primary}
+					/>
+				) : null}
+			</ScreenHeader>
 			{files.length >= 8 ? (
 				<View style={styles.search}>
 					<SearchField
@@ -70,8 +116,12 @@ export function LibraryScreen() {
 							message={
 								term
 									? "Tente outra palavra do título."
-									: "Os livros enviados pelo mestre no site aparecem aqui."
+									: isStaff
+										? "Envie os livros da campanha e a mesa toda lê daqui."
+										: "Os livros que o mestre enviar aparecem aqui."
 							}
+							action={term || !isStaff ? undefined : "Enviar PDF"}
+							onAction={() => void upload()}
 						/>
 					}
 					numColumns={columns}
@@ -79,7 +129,21 @@ export function LibraryScreen() {
 					refreshing={query.isRefetching}
 					renderItem={({ item }) => (
 						<Touchable
+							accessibilityHint={
+								isStaff ? "Segure para renomear ou excluir" : undefined
+							}
 							accessibilityLabel={`Ler ${item.title}`}
+							onLongPress={
+								isStaff
+									? () => {
+											tap();
+											nav.navigate("LibraryFile", {
+												id: item.id,
+												title: item.title,
+											});
+										}
+									: undefined
+							}
 							onPress={() =>
 								nav.navigate("Reader", { fileId: item.id, title: item.title })
 							}
@@ -109,6 +173,63 @@ export function LibraryScreen() {
 				/>
 			)}
 		</View>
+	);
+}
+
+export function LibraryFileScreen({
+	route,
+}: {
+	route: RouteProp<StackParams, "LibraryFile">;
+}) {
+	const { id } = route.params;
+	const nav = useNav();
+	const toast = useToast();
+	const { rename, remove } = useEditLibrary();
+	const [title, setTitle] = useState(route.params.title);
+	const [busy, setBusy] = useState(false);
+	const run = (work: Promise<void>) => {
+		setBusy(true);
+		void work.then(
+			() => nav.goBack(),
+			(error) => {
+				toast.fail(error);
+				setBusy(false);
+			},
+		);
+	};
+	return (
+		<SheetFrame title="PDF da Biblioteca">
+			<TextField label="Nome" onChange={setTitle} value={title} />
+			<View style={styles.actions}>
+				<Button
+					disabled={busy}
+					label="Excluir"
+					onPress={() =>
+						Alert.alert(
+							`Excluir ${route.params.title}?`,
+							"O PDF some para toda a mesa e não pode ser recuperado.",
+							[
+								{ text: "Cancelar", style: "cancel" },
+								{
+									text: "Excluir",
+									style: "destructive",
+									onPress: () => run(remove(id)),
+								},
+							],
+						)
+					}
+					style={styles.flex}
+					variant="danger"
+				/>
+				<Button
+					busy={busy}
+					disabled={title.trim() === "" || title === route.params.title}
+					label="Salvar"
+					onPress={() => run(rename(id, title))}
+					style={styles.flex}
+				/>
+			</View>
+		</SheetFrame>
 	);
 }
 
@@ -234,6 +355,7 @@ const styles = StyleSheet.create({
 	screen: { flex: 1, backgroundColor: color.background },
 	search: { paddingHorizontal: gutter, paddingBottom: 12 },
 	list: { flexGrow: 1, gap: 18, paddingHorizontal: gutter, paddingBottom: 32 },
+	actions: { flexDirection: "row", gap: 10 },
 	columns: { gap: 12 },
 	book: { gap: 8 },
 	cover: {

@@ -1,11 +1,12 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import type { RouteProp } from "@react-navigation/native";
+import { LinearGradient } from "expo-linear-gradient";
 import { useDeferredValue, useMemo, useState } from "react";
 import { FlatList, StyleSheet, Text, View } from "react-native";
 import type { Character, Session } from "@/lib/store/types";
 import { useCampaign } from "../campaign";
 import { classLine, healthMax, systemName } from "../character";
-import { useCanCreate, useEntities, useWorldCounts } from "../data";
+import { useCanCreate, useEntities, useWorldOverview } from "../data";
 import {
 	type Entity,
 	entitySubtitle,
@@ -18,18 +19,20 @@ import {
 	worldKinds,
 } from "../entities";
 import { type StackParams, useNav } from "../navigation";
+import { CharacterAvatar } from "../portraits";
 import { useUserId } from "../session";
 import { color, font, gutter, radius, text } from "../theme";
 import {
+	Appear,
 	Avatar,
 	Empty,
 	Failure,
 	HpBar,
 	IconButton,
-	Loading,
 	ScreenHeader,
 	SearchField,
 	Segments,
+	SkeletonRows,
 	Touchable,
 } from "../ui";
 
@@ -75,7 +78,7 @@ function ListBody<T extends Entity>({
 	searching: boolean;
 	emptyAction?: { label: string; onPress: () => void };
 }) {
-	if (query.isPending) return <Loading />;
+	if (query.isPending) return <SkeletonRows />;
 	if (query.isError && found.length === 0)
 		return <Failure error={query.error} onRetry={() => void query.refetch()} />;
 	const spec =
@@ -134,7 +137,7 @@ export function CharactersScreen() {
 	const create = () => nav.navigate("NewCharacter");
 	return (
 		<View style={styles.screen}>
-			<ScreenHeader subtitle={active?.name} title="Personagens">
+			<ScreenHeader subtitle={active?.name} title="Fichas">
 				{canCreate ? (
 					<IconButton
 						filled
@@ -188,7 +191,7 @@ function CharacterRow({ character }: { character: Character }) {
 			onPress={() => nav.navigate("Sheet", { id: character.id })}
 			style={styles.row}
 		>
-			<Avatar name={name} uri={character.imageUrl} />
+			<CharacterAvatar character={character} />
 			<View style={styles.rowText}>
 				<Text numberOfLines={1} style={text.strong}>
 					{name}
@@ -281,38 +284,66 @@ function SessionRow({ session }: { session: Session }) {
 }
 
 /** As seis coleções do mundo cabem numa tela, sem rolagem. */
+/** O tom do bloco, bem fraco, para o fundo. */
+const faded = (tint: string) =>
+	tint.replace(/^hsla?\(([^)]*)\)$/, (_, parts: string) => {
+		const [h, s, l] = parts.split(",");
+		return `hsla(${h},${s},${l}, 0.16)`;
+	});
+
 export function WorldScreen() {
 	const nav = useNav();
 	const { active } = useCampaign();
-	const counts = useWorldCounts();
+	const overview = useWorldOverview();
 	return (
 		<View style={styles.screen}>
 			<ScreenHeader subtitle={active?.name} title="Mundo" />
 			<View style={styles.grid}>
-				{worldKinds.map((kind) => {
+				{worldKinds.map((kind, index) => {
 					const spec = kinds[kind];
-					const count = counts[kind];
+					const { count, latest } = overview[kind];
 					return (
-						<Touchable
-							key={kind}
-							accessibilityLabel={`${spec.plural}${count === null ? "" : `, ${count}`}`}
-							onPress={() => nav.navigate("World", { kind })}
-							style={styles.tile}
-						>
-							<Ionicons name={spec.icon} size={26} color={spec.tint} />
-							<View style={styles.tileText}>
-								<Text
-									maxFontSizeMultiplier={1.2}
-									numberOfLines={1}
-									style={[text.heading, styles.flex]}
-								>
-									{spec.plural}
-								</Text>
-								<Text maxFontSizeMultiplier={1.2} style={styles.tileCount}>
-									{count ?? "–"}
-								</Text>
-							</View>
-						</Touchable>
+						<Appear key={kind} order={index} style={styles.tileSlot}>
+							<Touchable
+								accessibilityLabel={`${spec.plural}${count === null ? "" : `, ${count}`}`}
+								onPress={() => nav.navigate("World", { kind })}
+								style={styles.tile}
+							>
+								<LinearGradient
+									colors={[faded(spec.tint), "transparent"]}
+									end={{ x: 0.7, y: 1 }}
+									start={{ x: 0, y: 0 }}
+									style={StyleSheet.absoluteFill}
+								/>
+								<View style={styles.tileTop}>
+									<Ionicons name={spec.icon} size={26} color={spec.tint} />
+									<Text maxFontSizeMultiplier={1.2} style={styles.tileCount}>
+										{count ?? "–"}
+									</Text>
+								</View>
+								<View>
+									<Text
+										maxFontSizeMultiplier={1.2}
+										numberOfLines={1}
+										style={text.heading}
+									>
+										{spec.plural}
+									</Text>
+									<View style={styles.tileLatest}>
+										{(count === 0 ? ["Nada ainda"] : latest).map((name) => (
+											<Text
+												key={name}
+												maxFontSizeMultiplier={1.2}
+												numberOfLines={1}
+												style={text.small}
+											>
+												{name}
+											</Text>
+										))}
+									</View>
+								</View>
+							</Touchable>
+						</Appear>
 					);
 				})}
 			</View>
@@ -365,7 +396,8 @@ export function WorldListScreen({
 						style={styles.row}
 					>
 						<Avatar
-							icon={spec.icon}
+							// Pessoa se reconhece pelas iniciais; o resto, pelo ícone.
+							icon={kind === "npc" ? undefined : spec.icon}
 							name={entityTitle(kind, item)}
 							tint={spec.tint}
 							uri={read(item, "imageUrl")}
@@ -446,18 +478,24 @@ const styles = StyleSheet.create({
 		padding: gutter,
 		paddingTop: 4,
 	},
+	tileSlot: { flexBasis: "45%", flexGrow: 1 },
 	tile: {
-		flexBasis: "45%",
-		flexGrow: 1,
-		minHeight: 122,
-		padding: 16,
+		minHeight: 146,
+		gap: 14,
+		overflow: "hidden",
+		padding: 14,
 		justifyContent: "space-between",
 		borderRadius: radius.lg,
 		borderWidth: StyleSheet.hairlineWidth,
 		borderColor: color.border,
 		backgroundColor: color.card,
 	},
-	tileText: { flexDirection: "row", alignItems: "baseline", gap: 8 },
+	tileTop: {
+		flexDirection: "row",
+		alignItems: "center",
+		justifyContent: "space-between",
+	},
+	tileLatest: { minHeight: 36, marginTop: 2 },
 	tileCount: {
 		color: color.mutedForeground,
 		fontFamily: font.medium,

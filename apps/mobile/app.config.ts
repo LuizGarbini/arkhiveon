@@ -27,12 +27,22 @@ const config: ExpoConfig = {
 	plugins: [
 		["expo-build-properties", { ios: { enableSceneSupport: true } }],
 		"expo-font",
+		"expo-document-picker",
+		[
+			"expo-image-picker",
+			{
+				photosPermission:
+					"O Arkhiveon usa a foto que você escolher no retrato do personagem e nas imagens da campanha.",
+				cameraPermission: false,
+				microphonePermission: false,
+			},
+		],
 		"expo-image",
 		[
 			"expo-splash-screen",
 			{
-				image: "./assets/app-icon.png",
-				imageWidth: 120,
+				image: "./assets/splash-icon.png",
+				imageWidth: 180,
 				backgroundColor: "#0b0a0f",
 			},
 		],

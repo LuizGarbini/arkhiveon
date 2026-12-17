@@ -15,6 +15,7 @@ import {
 import { DND5E_SKILLS } from "@/core/rules/dnd5e-skills";
 import { type Character, type Item, RPG_SYSTEMS } from "@/lib/store/types";
 import { systemAttributes } from "@/lib/system-attributes";
+import { nexOf, ordemClasses } from "./ordem";
 
 export const isDnd5 = (system: string) =>
 	system === "dnd5e" || system === "dnd2024";
@@ -27,9 +28,18 @@ export const systemName = (system: string | undefined) =>
 
 /** O nível vem antes: é o que não pode sumir quando a linha é cortada. */
 export function classLine(character: Character): string {
-	const job = [character.class, character.subclass].filter(Boolean).join(" · ");
+	const ordem = character.system === "ordem";
+	const className = ordem
+		? (ordemClasses.find((option) => option.value === character.class)?.label ??
+			character.class)
+		: character.class;
+	const job = [className, character.subclass].filter(Boolean).join(" · ");
 	return [
-		character.level ? `Nível ${character.level}` : "",
+		ordem
+			? `NEX ${nexOf(character)}%`
+			: character.level
+				? `Nível ${character.level}`
+				: "",
 		job || character.race,
 	]
 		.filter(Boolean)
@@ -116,10 +126,3 @@ export type SheetNumbers = ReturnType<typeof sheetNumbers>;
 
 export const signed = (value: number) =>
 	value < 0 ? `−${Math.abs(value)}` : `+${value}`;
-
-/** Rolagem no próprio aparelho: não vai para a mesa. */
-export function rollD20(label: string, modifier: number): string {
-	const die = 1 + Math.floor(Math.random() * 20);
-	const flair = die === 20 ? " · 20 natural!" : die === 1 ? " · 1 natural" : "";
-	return `${label}: ${die + modifier}  (d20 ${die} ${signed(modifier)})${flair}`;
-}

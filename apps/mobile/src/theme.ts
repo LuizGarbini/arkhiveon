@@ -36,14 +36,16 @@ export const font = {
 	medium: "Inter_500Medium",
 	semibold: "Inter_600SemiBold",
 	bold: "Inter_700Bold",
+	/** Títulos: a mesma letra de capa do site. */
+	display: "Cinzel_700Bold",
 };
 
 export const text = StyleSheet.create({
 	title: {
 		color: color.foreground,
-		fontFamily: font.bold,
-		fontSize: 26,
-		letterSpacing: -0.5,
+		fontFamily: font.display,
+		fontSize: 24,
+		lineHeight: 32,
 	},
 	heading: {
 		color: color.foreground,

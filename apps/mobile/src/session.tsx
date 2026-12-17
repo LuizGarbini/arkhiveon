@@ -136,6 +136,28 @@ export async function signIn(email: string, password: string) {
 	return error ? authMessage(error.message) : null;
 }
 
+/** Nome e foto da conta, com a mesma regra do site para a foto da mesa. */
+export function useProfile() {
+	const user = useSession().session?.user;
+	const meta = (user?.user_metadata ?? {}) as Record<string, unknown>;
+	const string = (key: string) =>
+		typeof meta[key] === "string" ? (meta[key] as string).trim() : "";
+	const email = user?.email ?? "";
+	const googlePhoto = string("avatar_url") || string("picture");
+	const choice = string("table_photo");
+	return {
+		email,
+		name: string("full_name") || string("name") || email.split("@")[0] || "",
+		googlePhoto,
+		photo:
+			choice === "initials"
+				? ""
+				: choice === "custom"
+					? string("table_photo_url")
+					: googlePhoto,
+	};
+}
+
 /** `confirm`: a conta foi criada e falta abrir o link do e-mail. */
 export async function signUp(name: string, email: string, password: string) {
 	const { data, error } = await emailLinkClient().auth.signUp({

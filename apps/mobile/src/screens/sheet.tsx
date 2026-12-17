@@ -3,6 +3,11 @@ import type { RouteProp } from "@react-navigation/native";
 import { type ReactNode, useMemo, useRef, useState } from "react";
 import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
 import PagerView from "react-native-pager-view";
+import Animated, {
+	interpolate,
+	useAnimatedStyle,
+	useSharedValue,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
 	defaultSlotFor,
@@ -13,6 +18,7 @@ import {
 	hitDiceTotal,
 	longRestHitDiceUsed,
 	longRestSlots,
+	pickSlotFor,
 	restoreSlot,
 	shortRestSlots,
 	speedUnitOf,
@@ -20,8 +26,10 @@ import {
 	spendSlot,
 	unequipEntry,
 } from "@/core/rules";
+import { createDefaultSheetLayout } from "@/lib/sheet-modules";
 import type { Character, InventoryItem, Item } from "@/lib/store/types";
 import { systemSpeedUnit } from "@/lib/system-attributes";
+import { systemFields } from "@/lib/system-fields";
 import {
 	mergeTableResources,
 	normalizeTableResources,
@@ -30,17 +38,24 @@ import {
 import {
 	classLine,
 	healthMax,
-	rollD20,
 	type SheetNumbers,
 	sheetNumbers,
 	signed,
 } from "../character";
-import { useCanEdit, useEntity, useItemsById, useSaveEntity } from "../data";
+import {
+	useCanEdit,
+	useEntities,
+	useEntity,
+	useItemsById,
+	useSaveEntity,
+} from "../data";
+import { useDice } from "../dice";
 import { read } from "../entities";
 import { type StackParams, useNav } from "../navigation";
+import { ordemRanks } from "../ordem";
+import { CharacterAvatar } from "../portraits";
 import { color, font, gutter, radius, text } from "../theme";
 import {
-	Avatar,
 	Button,
 	Card,
 	Empty,
@@ -55,6 +70,8 @@ import {
 	tap,
 	useToast,
 } from "../ui";
+import { spellLine } from "./compendium";
+import { relationNames } from "./quick";
 
 interface PageProps {
 	character: Character;
@@ -62,7 +79,9 @@ interface PageProps {
 	items: ReadonlyMap<string, Item>;
 	canEdit: boolean;
 	save: (patch: Partial<Character>) => void;
-	roll: (label: string, modifier: number) => void;
+	roll: (label: string, modifier: number, damage?: string) => void;
+	/** Teste de Ordem Paranormal: o atributo é a quantidade de dados. */
+	rollPool: (label: string, pool: number) => void;
 }
 
 export function SheetScreen({
@@ -72,6 +91,7 @@ export function SheetScreen({
 }) {
 	const nav = useNav();
 	const toast = useToast();
+	const dice = useDice();
 	const { update } = useSaveEntity();
 	const query = useEntity("character", route.params.id);
 	const items = useItemsById();
@@ -112,10 +132,8 @@ export function SheetScreen({
 				patch as Record<string, unknown>,
 				true,
 			).catch(toast.fail),
-		roll: (label, modifier) => {
-			tap();
-			toast.show(rollD20(label, modifier));
-		},
+		roll: (label, modifier, damage) => dice({ label, modifier, damage }),
+		rollPool: (label, pool) => dice({ label, modifier: 0, pool }),
 	};
 
 	const pages: { key: string; label: string; body: ReactNode }[] = [
@@ -124,7 +142,9 @@ export function SheetScreen({
 		...(numbers.skills.length > 0
 			? [{ key: "skills", label: "Perícias", body: <Skills {...props} /> }]
 			: []),
-		{ key: "magic", label: "Magias", body: <Magic {...props} /> },
+		...(usesMagic(character)
+			? [{ key: "magic", label: "Magias", body: <Magic {...props} /> }]
+			: []),
 		{ key: "bag", label: "Mochila", body: <Bag {...props} /> },
 		{ key: "story", label: "História", body: <Story {...props} /> },
 	];
@@ -136,6 +156,13 @@ export function SheetScreen({
 		</View>
 	);
 }
+
+/** Sistemas sem magia só ganham a aba se a ficha já tiver alguma. */
+const usesMagic = (character: Character) =>
+	Boolean(character.spellsList?.length || character.spells?.trim()) ||
+	createDefaultSheetLayout(character.system).modules.some(
+		(module) => module.kind === "magic" && module.enabled,
+	);
 
 function HeaderBar({
 	onBack,
@@ -172,7 +199,16 @@ function Header({
 	return (
 		<View style={styles.header}>
 			<HeaderBar onBack={() => nav.goBack()}>
-				<Avatar name={name} size={44} uri={character.imageUrl} />
+				<Touchable
+					accessibilityLabel={`Ver o retrato de ${name}`}
+					disabled={!/^https?:/.test(character.imageUrl ?? "")}
+					onPress={() =>
+						nav.navigate("Photo", { url: character.imageUrl, title: name })
+					}
+					style={styles.opaque}
+				>
+					<CharacterAvatar character={character} size={46} />
+				</Touchable>
 				<View style={styles.headerName}>
 					<Text
 						accessibilityRole="header"
@@ -221,10 +257,15 @@ function Header({
 					</View>
 					<HpBar current={character.health} max={max} />
 				</Touchable>
-				<Vital label="CA" value={String(stats.ac.total)} />
+				<Vital
+					label={character.system === "ordem" ? "Defesa" : "CA"}
+					value={String(stats.ac.total)}
+				/>
 				<Vital label="Inic." value={signed(stats.initiative.total)} />
 				<Vital label="Desl." value={formatSpeed(stats.speed.total, unit)} />
-				<Vital label="Prof." value={signed(proficiency)} />
+				{character.system === "ordem" ? null : (
+					<Vital label="Prof." value={signed(proficiency)} />
+				)}
 			</View>
 		</View>
 	);
@@ -263,13 +304,25 @@ function Pages({
 }) {
 	const pager = useRef<PagerView>(null);
 	const strip = useRef<ScrollView>(null);
-	const offsets = useRef<number[]>([]);
+	const [frames, setFrames] = useState<
+		Record<number, { x: number; w: number }>
+	>({});
 	const [index, setIndex] = useState(0);
+	const progress = useSharedValue(0);
+	const spots = pages.map((_, i) => frames[i] ?? { x: 0, w: 0 });
+	const stops = pages.map((_, i) => i);
+	const starts = spots.map((spot) => spot.x + 12);
+	const widths = spots.map((spot) => Math.max(0, spot.w - 24));
+	// A linha acompanha o dedo durante o arrasto, não só no fim.
+	const line = useAnimatedStyle(() => ({
+		width: interpolate(progress.value, stops, widths),
+		transform: [{ translateX: interpolate(progress.value, stops, starts) }],
+	}));
 
 	function settle(next: number) {
 		setIndex(next);
 		strip.current?.scrollTo({
-			x: Math.max(0, (offsets.current[next] ?? 0) - 90),
+			x: Math.max(0, (frames[next]?.x ?? 0) - 90),
 		});
 	}
 
@@ -287,7 +340,8 @@ function Pages({
 					<View
 						key={page.key}
 						onLayout={({ nativeEvent }) => {
-							offsets.current[i] = nativeEvent.layout.x;
+							const { x, width: w } = nativeEvent.layout;
+							setFrames((current) => ({ ...current, [i]: { x, w } }));
 						}}
 					>
 						<Touchable
@@ -306,13 +360,16 @@ function Pages({
 							>
 								{page.label}
 							</Text>
-							<View style={[styles.tabLine, i === index && styles.tabLineOn]} />
 						</Touchable>
 					</View>
 				))}
+				<Animated.View pointerEvents="none" style={[styles.tabLine, line]} />
 			</ScrollView>
 			<PagerView
 				ref={pager}
+				onPageScroll={({ nativeEvent }) => {
+					progress.value = nativeEvent.position + nativeEvent.offset;
+				}}
 				onPageSelected={({ nativeEvent }) => settle(nativeEvent.position)}
 				style={styles.flex}
 			>
@@ -342,7 +399,18 @@ function Page({ children }: { children: ReactNode }) {
 
 // ── Resumo ───────────────────────────────────────────────────────────
 
-function Summary({ character, numbers, canEdit, save, roll }: PageProps) {
+function Summary({
+	character,
+	numbers,
+	canEdit,
+	save,
+	roll,
+	rollPool,
+}: PageProps) {
+	const ordem = character.system === "ordem";
+	/** Sistema sem teste de d20 para o atributo: só mostra o valor. */
+	const fixed = (ability: { modifier: number | null }) =>
+		ability.modifier === null && !ordem;
 	const resources = normalizeTableResources(character.tableResources);
 	const hitDice = hitDiceTotal(character.hitDice);
 	const hitDiceUsed = Math.min(character.hitDiceUsed ?? 0, hitDice);
@@ -395,13 +463,14 @@ function Summary({ character, numbers, canEdit, save, roll }: PageProps) {
 				{numbers.abilities.map((ability) => (
 					<View key={ability.key} style={styles.ability}>
 						<Touchable
-							accessibilityLabel={`${ability.label} ${ability.score}${ability.modifier === null ? "" : `, modificador ${signed(ability.modifier)}. Rolar teste`}`}
-							disabled={ability.modifier === null}
-							onPress={() => roll(ability.label, ability.modifier ?? 0)}
-							style={[
-								styles.abilityMain,
-								ability.modifier === null && styles.opaque,
-							]}
+							accessibilityLabel={`${ability.label} ${ability.score}${ability.modifier === null ? "" : `, modificador ${signed(ability.modifier)}`}${fixed(ability) ? "" : ". Rolar teste"}`}
+							disabled={fixed(ability)}
+							onPress={() =>
+								ordem
+									? rollPool(ability.label, Number(ability.score) || 0)
+									: roll(ability.label, ability.modifier ?? 0)
+							}
+							style={[styles.abilityMain, fixed(ability) && styles.opaque]}
 						>
 							<Text maxFontSizeMultiplier={1.15} style={text.label}>
 								{ability.label}
@@ -468,17 +537,19 @@ function Summary({ character, numbers, canEdit, save, roll }: PageProps) {
 			) : null}
 
 			<Card style={styles.resources}>
-				<Stepper
-					disabled={!canEdit}
-					label="Inspiração"
-					onMinus={
-						resources.inspiration > 0
-							? () => setInsp(resources.inspiration - 1)
-							: undefined
-					}
-					onPlus={() => setInsp(resources.inspiration + 1)}
-					value={String(resources.inspiration)}
-				/>
+				{character.system !== "ordem" ? (
+					<Stepper
+						disabled={!canEdit}
+						label="Inspiração"
+						onMinus={
+							resources.inspiration > 0
+								? () => setInsp(resources.inspiration - 1)
+								: undefined
+						}
+						onPlus={() => setInsp(resources.inspiration + 1)}
+						value={String(resources.inspiration)}
+					/>
+				) : null}
 				{hitDice > 0 ? (
 					<Stepper
 						disabled={!canEdit}
@@ -496,6 +567,7 @@ function Summary({ character, numbers, canEdit, save, roll }: PageProps) {
 						value={String(hitDice - hitDiceUsed)}
 					/>
 				) : null}
+				<SystemResources canEdit={canEdit} character={character} save={save} />
 			</Card>
 
 			{canEdit && numbers.skills.length > 0 ? (
@@ -517,6 +589,68 @@ function Summary({ character, numbers, canEdit, save, roll }: PageProps) {
 				</View>
 			) : null}
 		</Page>
+	);
+}
+
+/** Os contadores próprios do sistema: sanidade, PE, sorte, fome… */
+function SystemResources({
+	character,
+	canEdit,
+	save,
+}: Pick<PageProps, "character" | "canEdit" | "save">) {
+	const own = character.systemFields ?? {};
+	const numbers = systemFields(character.system).filter(
+		// O NEX já está no topo da ficha, no lugar do nível.
+		(field) =>
+			field.type === "number" &&
+			!field.key.endsWith("Max") &&
+			field.key !== "nex",
+	);
+	const sanity =
+		(character.sanityMax ?? 0) > 0 ||
+		createDefaultSheetLayout(character.system).modules.some(
+			(module) => module.kind === "sanity",
+		);
+	const bounds = (value: number, max: number) => ({
+		canLess: value > 0,
+		canMore: max <= 0 || value < max,
+	});
+	const mind = character.sanity || 0;
+	const mindMax = character.sanityMax || 0;
+	const mindBounds = bounds(mind, mindMax);
+	return (
+		<>
+			{sanity ? (
+				<Stepper
+					disabled={!canEdit}
+					label="Sanidade"
+					onMinus={
+						mindBounds.canLess ? () => save({ sanity: mind - 1 }) : undefined
+					}
+					onPlus={
+						mindBounds.canMore ? () => save({ sanity: mind + 1 }) : undefined
+					}
+					value={mindMax > 0 ? `${mind}/${mindMax}` : String(mind)}
+				/>
+			) : null}
+			{numbers.map((field) => {
+				const value = Number(own[field.key]) || 0;
+				const max = Number(own[`${field.key}Max`]) || 0;
+				const { canLess, canMore } = bounds(value, max);
+				const set = (next: number) =>
+					save({ systemFields: { ...own, [field.key]: String(next) } });
+				return (
+					<Stepper
+						key={field.key}
+						disabled={!canEdit}
+						label={field.label.replace(/ Atual$/, "")}
+						onMinus={canLess ? () => set(value - 1) : undefined}
+						onPlus={canMore ? () => set(value + 1) : undefined}
+						value={max > 0 ? `${value}/${max}` : String(value)}
+					/>
+				);
+			})}
+		</>
 	);
 }
 
@@ -585,7 +719,9 @@ function Combat({ character, numbers, roll }: PageProps) {
 						<Touchable
 							key={attack.itemId}
 							accessibilityLabel={`${attack.name}, ${signed(attack.attackBonus)} para acertar, dano ${attack.formula}. Rolar ataque`}
-							onPress={() => roll(attack.name, attack.attackBonus)}
+							onPress={() =>
+								roll(attack.name, attack.attackBonus, attack.formula)
+							}
 							style={styles.row}
 						>
 							<View style={styles.flex}>
@@ -690,13 +826,20 @@ function Skills({ numbers, roll }: PageProps) {
 // ── Magias ───────────────────────────────────────────────────────────
 
 function Magic({ character, canEdit, save }: PageProps) {
+	const nav = useNav();
+	const toast = useToast();
 	const [open, setOpen] = useState<string | null>(null);
 	const slots = spellSlotsOf(character);
-	const levels = Object.entries(slots.slots);
 	const spells = [...(character.spellsList ?? [])].sort(
 		(a, b) => a.level - b.level || a.name.localeCompare(b.name, "pt-BR"),
 	);
-	const groups = [...new Set(spells.map((spell) => spell.level))];
+	// Nível com espaço, mas sem magia escolhida, também aparece.
+	const groups = [
+		...new Set([
+			...spells.map((spell) => spell.level),
+			...Object.keys(slots.slots).map(Number),
+		]),
+	].sort((a, b) => a - b);
 
 	function change(target: number | "pact", spend: boolean) {
 		const next = spend ? spendSlot(slots, target) : restoreSlot(slots, target);
@@ -709,39 +852,83 @@ function Magic({ character, canEdit, save }: PageProps) {
 				icon="sparkles-outline"
 				title="Sem magias"
 				message="As magias e os espaços desta ficha aparecem aqui."
+				action={canEdit ? "Escolher magias" : undefined}
+				onAction={() =>
+					nav.navigate("Compendium", {
+						characterId: character.id,
+						kind: "spell",
+					})
+				}
 			/>
 		);
 
+	function cast(name: string, level: number) {
+		const target = pickSlotFor(slots, level);
+		if (target === null) {
+			toast.show("Sem espaço de magia para isso. Descanse ou recupere um.");
+			return;
+		}
+		change(target, true);
+		toast.show(
+			`${name}: gastou um espaço ${target === "pact" ? "de Pacto" : `de ${target}º nível`}.`,
+		);
+	}
+
 	return (
 		<Page>
-			{hasSpellSlots(slots) ? (
-				<Card style={styles.slots}>
-					{levels.map(([level, slot]) => (
-						<SlotRow
-							key={level}
+			{canEdit ? (
+				<View style={styles.pair}>
+					<Button
+						icon="book-outline"
+						label="Livro de magias"
+						onPress={() =>
+							nav.navigate("Compendium", {
+								characterId: character.id,
+								kind: "spell",
+							})
+						}
+						style={styles.rest}
+						variant="soft"
+					/>
+					<Button
+						icon="options-outline"
+						label="Espaços e CD"
+						onPress={() => nav.navigate("Slots", { characterId: character.id })}
+						style={styles.rest}
+						variant="ghost"
+					/>
+				</View>
+			) : null}
+			{slots.pact ? (
+				<Section
+					aside={
+						<Slots
 							disabled={!canEdit}
-							label={`${level}º nível`}
-							left={slot.total - slot.used}
-							onRestore={() => change(Number(level), false)}
-							onSpend={() => change(Number(level), true)}
-							total={slot.total}
-						/>
-					))}
-					{slots.pact ? (
-						<SlotRow
-							disabled={!canEdit}
-							label={`Pacto (${slots.pact.level}º)`}
+							label="Pacto"
 							left={slots.pact.total - slots.pact.used}
 							onRestore={() => change("pact", false)}
 							onSpend={() => change("pact", true)}
 							total={slots.pact.total}
 						/>
-					) : null}
-				</Card>
+					}
+					title={`Pacto · ${slots.pact.level}º nível`}
+				/>
 			) : null}
 			{groups.map((level) => (
 				<Section
 					key={level}
+					aside={
+						slots.slots[level] ? (
+							<Slots
+								disabled={!canEdit}
+								label={`${level}º nível`}
+								left={slots.slots[level].total - slots.slots[level].used}
+								onRestore={() => change(level, false)}
+								onSpend={() => change(level, true)}
+								total={slots.slots[level].total}
+							/>
+						) : null
+					}
 					title={level === 0 ? "Truques" : `${level}º nível`}
 				>
 					<View>
@@ -769,17 +956,17 @@ function Magic({ character, canEdit, save }: PageProps) {
 										</View>
 										{expanded ? (
 											<>
-												<Text style={text.small}>
-													{[
-														spell.school,
-														spell.range,
-														spell.duration,
-														spell.components,
-													]
-														.filter(Boolean)
-														.join(" · ")}
-												</Text>
+												<Text style={text.small}>{spellLine(spell)}</Text>
 												<Text style={text.body}>{spell.description}</Text>
+												{canEdit && spell.level > 0 && hasSpellSlots(slots) ? (
+													<Button
+														icon="sparkles"
+														label="Conjurar"
+														onPress={() => cast(spell.name, spell.level)}
+														style={styles.cast}
+														variant="soft"
+													/>
+												) : null}
 											</>
 										) : null}
 									</Touchable>
@@ -793,7 +980,8 @@ function Magic({ character, canEdit, save }: PageProps) {
 	);
 }
 
-function SlotRow({
+/** Espaços como marcas: tocar numa cheia gasta, numa vazia recupera. */
+function Slots({
 	label,
 	left,
 	total,
@@ -808,14 +996,51 @@ function SlotRow({
 	onSpend: () => void;
 	onRestore: () => void;
 }) {
+	if (total > 5)
+		return (
+			<View style={styles.slots}>
+				<IconButton
+					disabled={disabled || left === 0}
+					icon="remove"
+					label={`Gastar espaço: ${label}`}
+					onPress={onSpend}
+				/>
+				<Text style={text.number}>
+					{left}/{total}
+				</Text>
+				<IconButton
+					disabled={disabled || left === total}
+					icon="add"
+					label={`Recuperar espaço: ${label}`}
+					onPress={onRestore}
+				/>
+			</View>
+		);
 	return (
-		<Stepper
-			disabled={disabled}
-			label={label}
-			onMinus={left > 0 ? onSpend : undefined}
-			onPlus={left < total ? onRestore : undefined}
-			value={`${left}/${total}`}
-		/>
+		<View
+			accessibilityLabel={`${label}: ${left} de ${total} espaços`}
+			style={styles.slots}
+		>
+			{Array.from({ length: total }, (_, i) => i).map((i) => {
+				const full = i < left;
+				return (
+					<Touchable
+						key={i}
+						accessibilityLabel={`${full ? "Gastar" : "Recuperar"} espaço: ${label}`}
+						disabled={disabled}
+						haptic
+						onPress={full ? onSpend : onRestore}
+						style={styles.slot}
+					>
+						<Ionicons
+							name={full ? "flame" : "flame-outline"}
+							size={21}
+							color={full ? color.primary : color.mutedForeground}
+						/>
+					</Touchable>
+				);
+			})}
+		</View>
 	);
 }
 
@@ -903,15 +1128,20 @@ function Bag({ character, items, canEdit, save }: PageProps) {
 					) : null}
 				</Touchable>
 				{canEdit ? (
-					<IconButton
-						icon={on ? "shield-checkmark" : "shield-outline"}
-						label={on ? `Guardar ${entry.name}` : `Equipar ${entry.name}`}
+					<Touchable
+						accessibilityLabel={
+							on ? `Tirar ${entry.name}` : `Equipar ${entry.name}`
+						}
 						onPress={() => {
 							tap();
 							toggle(entry);
 						}}
-						tint={on ? color.primary : color.mutedForeground}
-					/>
+						style={styles.equip}
+					>
+						<Text maxFontSizeMultiplier={1.15} style={styles.equipText}>
+							{on ? "Tirar" : "Equipar"}
+						</Text>
+					</Touchable>
 				) : null}
 			</View>
 		);
@@ -921,16 +1151,28 @@ function Bag({ character, items, canEdit, save }: PageProps) {
 		<Page>
 			{canEdit || character.currency?.trim() ? (
 				<View style={styles.bagTop}>
-					<View style={styles.flex}>
-						{character.currency?.trim() ? (
-							<>
-								<Text style={text.label}>Dinheiro</Text>
-								<Text numberOfLines={2} style={styles.money}>
-									{character.currency.trim()}
-								</Text>
-							</>
-						) : null}
-					</View>
+					<Touchable
+						accessibilityHint={canEdit ? "Altera o dinheiro" : undefined}
+						disabled={!canEdit}
+						onPress={() =>
+							nav.navigate("QuickEdit", {
+								characterId: character.id,
+								field: "currency",
+							})
+						}
+						style={[styles.flex, styles.opaque, styles.moneyArea]}
+					>
+						<Text style={text.label}>Dinheiro</Text>
+						<Text
+							numberOfLines={2}
+							style={[
+								styles.money,
+								character.currency?.trim() ? null : styles.moneyNone,
+							]}
+						>
+							{character.currency?.trim() || "Anotar"}
+						</Text>
+					</Touchable>
 					{canEdit ? (
 						<Button
 							icon="add"
@@ -982,20 +1224,47 @@ const storyFields: [keyof Character & string, string][] = [
 	["languages", "Idiomas"],
 ];
 
-function Story({ character }: PageProps) {
+function Story({ character, canEdit, save }: PageProps) {
 	const nav = useNav();
+	const everyone = useEntities("character").items;
+	const family = (character.familyRelations ?? []).flatMap((relation) => {
+		const person = everyone.find((c) => c.id === relation.relatedCharacterId);
+		// Parente de ficha que esta pessoa não vê, ou laço secreto: não aparece.
+		return person && (canEdit || !relation.isSecret)
+			? [{ relation, person }]
+			: [];
+	});
+	const ordem = character.system === "ordem";
 	const facts = [
-		["Raça", character.race],
+		[ordem ? "Origem" : "Raça", character.race],
 		["Antecedente", character.background],
-		["Tendência", character.alignment],
+		[ordem ? "Prestígio" : "Tendência", character.alignment],
+		[
+			"Patente",
+			ordem
+				? (ordemRanks.find(
+						({ value }) => value === character.systemFields?.patente,
+					)?.label ?? "")
+				: "",
+		],
 		["Jogador", character.playerName],
+		["XP", character.xp ? String(character.xp) : ""],
+		["Idade", character.age],
+		["Altura", character.height],
+		["Peso", character.weight],
+		["Olhos", character.eyes],
+		["Cabelo", character.hair],
+		["Pele", character.skin],
+		...systemFields(character.system)
+			.filter((field) => field.type === "text")
+			.map((field) => [field.label, character.systemFields?.[field.key] ?? ""]),
 	].filter(([, value]) => value?.trim());
 	const filled = storyFields.filter(([key]) => read(character, key));
 	const feats = character.featsList ?? [];
 	return (
 		<Page>
 			{facts.length > 0 ? (
-				<View style={styles.facts}>
+				<Card style={styles.facts}>
 					{facts.map(([label, value]) => (
 						<View key={label} style={styles.fact}>
 							<Text style={text.label}>{label}</Text>
@@ -1004,28 +1273,131 @@ function Story({ character }: PageProps) {
 							</Text>
 						</View>
 					))}
+				</Card>
+			) : null}
+			{canEdit ? (
+				<View style={styles.pair}>
+					<Button
+						icon="pencil-outline"
+						label="Anotar"
+						onPress={() =>
+							nav.navigate("QuickEdit", {
+								characterId: character.id,
+								field: "notes",
+							})
+						}
+						style={styles.rest}
+						variant="soft"
+					/>
+					<Button
+						icon="ribbon-outline"
+						label="Talentos"
+						onPress={() =>
+							nav.navigate("Compendium", {
+								characterId: character.id,
+								kind: "feat",
+							})
+						}
+						style={styles.rest}
+						variant="ghost"
+					/>
+					<Button
+						icon="people-outline"
+						label="Família"
+						onPress={() =>
+							nav.navigate("Relation", { characterId: character.id })
+						}
+						style={styles.rest}
+						variant="ghost"
+					/>
 				</View>
 			) : null}
 			{feats.length > 0 ? (
-				<LongText
-					title="Talentos"
-					value={feats.map((feat) => `• ${feat.name}`).join("\n")}
-				/>
+				<Section title="Talentos">
+					<View style={styles.stack}>
+						{feats.map((feat) => (
+							<LongText
+								key={feat.id}
+								title={feat.name}
+								value={feat.description || feat.category || "Sem descrição."}
+							/>
+						))}
+					</View>
+				</Section>
+			) : null}
+			{family.length > 0 ? (
+				<Section title="Família">
+					<View>
+						{family.map(({ relation, person }) => (
+							<View key={relation.id} style={styles.row}>
+								<Touchable
+									onPress={() => nav.push("Sheet", { id: person.id })}
+									style={styles.relative}
+								>
+									<CharacterAvatar character={person} size={42} />
+									<View style={styles.flex}>
+										<Text numberOfLines={1} style={text.strong}>
+											{person.characterName}
+										</Text>
+										<Text style={text.small}>
+											{relationNames[relation.kind]}
+										</Text>
+									</View>
+								</Touchable>
+								{canEdit ? (
+									<IconButton
+										icon="close"
+										label={`Desfazer laço com ${person.characterName}`}
+										onPress={() =>
+											save({
+												familyRelations: character.familyRelations.filter(
+													(r) => r.id !== relation.id,
+												),
+											})
+										}
+										tint={color.mutedForeground}
+									/>
+								) : null}
+							</View>
+						))}
+					</View>
+				</Section>
 			) : null}
 			{filled.map(([key, label]) => (
 				<LongText key={key} title={label} value={read(character, key)} />
 			))}
-			<Button
-				icon="open-outline"
-				label="Ficha completa"
-				onPress={() =>
-					nav.navigate("Web", {
-						path: `/sheets/${character.id}`,
-						title: character.characterName || "Ficha",
-					})
-				}
-				variant="ghost"
-			/>
+			{systemFields(character.system)
+				.filter((field) => field.type === "textarea")
+				.map((field) => (
+					<LongText
+						key={field.key}
+						title={field.label}
+						value={character.systemFields?.[field.key]}
+					/>
+				))}
+			{(character.sheetLayout?.modules ?? [])
+				.filter((module) => module.kind === "customText" && module.enabled)
+				.map((module) => (
+					<LongText
+						key={module.id}
+						title={module.title}
+						value={module.content}
+					/>
+				))}
+			{/* Modelos de ficha montados no site só existem lá. */}
+			{character.customTemplateId ? (
+				<Button
+					icon="open-outline"
+					label="Abrir a ficha personalizada"
+					onPress={() =>
+						nav.navigate("Web", {
+							path: `/sheets/${character.id}`,
+							title: character.characterName || "Ficha",
+						})
+					}
+					variant="ghost"
+				/>
+			) : null}
 		</Page>
 	);
 }
@@ -1035,7 +1407,7 @@ export function LongText({ title, value }: { title: string; value?: string }) {
 	const [open, setOpen] = useState(false);
 	const body = value?.trim();
 	if (!body) return null;
-	const long = body.length > 160 || body.split("\n").length > 3;
+	const long = body.length > 175 || body.split("\n").length > 3;
 	const content = (
 		<>
 			<View style={styles.spellHead}>
@@ -1067,6 +1439,18 @@ export function LongText({ title, value }: { title: string; value?: string }) {
 }
 
 const styles = StyleSheet.create({
+	equip: {
+		minHeight: 44,
+		justifyContent: "center",
+		paddingHorizontal: 14,
+		borderRadius: radius.md,
+		backgroundColor: color.elevated,
+	},
+	equipText: {
+		color: color.mutedForeground,
+		fontFamily: font.semibold,
+		fontSize: 13,
+	},
 	flex: { flex: 1, minWidth: 0 },
 	screen: { flex: 1, backgroundColor: color.background },
 	opaque: { opacity: 1 },
@@ -1124,13 +1508,12 @@ const styles = StyleSheet.create({
 	tabLine: {
 		position: "absolute",
 		bottom: 0,
-		left: 12,
-		right: 12,
-		height: 2,
-		borderRadius: 1,
+		left: 0,
+		height: 3,
+		borderRadius: 2,
+		backgroundColor: color.primary,
 	},
-	tabLineOn: { backgroundColor: color.primary },
-	page: { flexGrow: 1, gap: 16, padding: gutter },
+	page: { flexGrow: 1, gap: 14, padding: gutter },
 	rest: { flex: 1, paddingHorizontal: 8 },
 	pair: { flexDirection: "row", gap: 10 },
 	abilities: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
@@ -1174,7 +1557,14 @@ const styles = StyleSheet.create({
 	},
 	dot: { width: 20, height: 20, borderRadius: 10, borderWidth: 2 },
 	resources: { paddingVertical: 4, paddingRight: 4 },
-	slots: { paddingVertical: 4, paddingRight: 4 },
+	slots: { flexDirection: "row", alignItems: "center", marginRight: -8 },
+	slot: {
+		width: 36,
+		height: 44,
+		alignItems: "center",
+		justifyContent: "center",
+		opacity: 1,
+	},
 	row: {
 		minHeight: 60,
 		flexDirection: "row",
@@ -1242,9 +1632,27 @@ const styles = StyleSheet.create({
 	},
 	spellHead: { flexDirection: "row", alignItems: "center", gap: 10 },
 	bagTop: { flexDirection: "row", alignItems: "center", gap: 12 },
+	moneyArea: { minHeight: 48, justifyContent: "center" },
+	moneyNone: { color: color.mutedForeground },
+	relative: {
+		flex: 1,
+		minHeight: 60,
+		flexDirection: "row",
+		alignItems: "center",
+		gap: 12,
+	},
+	cast: { marginTop: 4 },
 	money: { ...text.strong, color: color.warning },
 	bagMain: { flex: 1, minWidth: 0, minHeight: 60, justifyContent: "center" },
 	facts: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
 	fact: { flexBasis: "45%", flexGrow: 1, gap: 2 },
-	longText: { gap: 4, minHeight: 44 },
+	longText: {
+		gap: 6,
+		padding: 14,
+		borderRadius: radius.lg,
+		borderWidth: StyleSheet.hairlineWidth,
+		borderColor: color.border,
+		backgroundColor: color.card,
+	},
+	stack: { gap: 10 },
 });

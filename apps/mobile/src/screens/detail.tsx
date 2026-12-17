@@ -14,6 +14,7 @@ import {
 	Loading,
 	Pill,
 	ScreenHeader,
+	Touchable,
 	useToast,
 } from "../ui";
 import { LongText } from "./sheet";
@@ -120,14 +121,23 @@ export function DetailScreen({
 				]}
 			>
 				{/^https?:\/\//.test(image) ? (
-					<Image
-						accessibilityLabel={`Imagem de ${entityTitle(kind, entity)}`}
-						contentFit="cover"
-						contentPosition="top"
-						source={{ uri: image }}
-						style={styles.image}
-						transition={150}
-					/>
+					<Touchable
+						accessibilityLabel={`Ampliar a imagem de ${entityTitle(kind, entity)}`}
+						onPress={() =>
+							nav.navigate("Photo", {
+								url: image,
+								title: entityTitle(kind, entity),
+							})
+						}
+					>
+						<Image
+							contentFit="cover"
+							contentPosition="top"
+							source={{ uri: image }}
+							style={styles.image}
+							transition={150}
+						/>
+					</Touchable>
 				) : null}
 				<Text accessibilityRole="header" style={text.title}>
 					{entityTitle(kind, entity)}
@@ -180,7 +190,7 @@ export function DetailScreen({
 
 const styles = StyleSheet.create({
 	screen: { flex: 1, backgroundColor: color.background },
-	content: { gap: 16, paddingHorizontal: gutter },
+	content: { gap: 14, paddingHorizontal: gutter },
 	image: {
 		width: "100%",
 		height: 210,
@@ -188,7 +198,16 @@ const styles = StyleSheet.create({
 		backgroundColor: color.elevated,
 	},
 	pills: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-	facts: { flexDirection: "row", flexWrap: "wrap", gap: 14 },
+	facts: {
+		flexDirection: "row",
+		flexWrap: "wrap",
+		gap: 14,
+		padding: 14,
+		borderRadius: radius.lg,
+		borderWidth: StyleSheet.hairlineWidth,
+		borderColor: color.border,
+		backgroundColor: color.card,
+	},
 	fact: { flexBasis: "45%", flexGrow: 1, gap: 2 },
 	factWide: { flexBasis: "100%" },
 });

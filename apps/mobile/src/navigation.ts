@@ -28,8 +28,28 @@ export type StackParams = {
 	Reader: { fileId: string; title: string };
 	Campaigns: undefined;
 	Account: undefined;
+	Profile: undefined;
+	Campaign: undefined;
+	CampaignForm: { edit?: boolean } | undefined;
+	InvitePerson: undefined;
+	JoinCampaign: undefined;
+	Images: undefined;
+	ImageEdit: { id: string };
+	Photo: { url: string; title: string; imageId?: string };
+	Quests: undefined;
+	QuestForm: { id?: string };
+	Loot: { id?: string };
+	Compendium: { characterId: string; kind: "spell" | "feat" };
+	Homebrew: { characterId: string; kind: "spell" | "feat" };
+	Slots: { characterId: string };
+	QuickEdit: { characterId: string; field: QuickField };
+	Relation: { characterId: string };
+	LibraryFile: { id: string; title: string };
 	Web: { path: string; title: string; fullScreen?: boolean };
 };
+
+/** Textos da ficha que se editam direto de onde aparecem. */
+export type QuickField = "currency" | "notes" | "equipment";
 
 declare global {
 	namespace ReactNavigation {

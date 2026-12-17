@@ -1,4 +1,5 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
+import { Cinzel_700Bold } from "@expo-google-fonts/cinzel/700Bold";
 import { Inter_400Regular } from "@expo-google-fonts/inter/400Regular";
 import { Inter_500Medium } from "@expo-google-fonts/inter/500Medium";
 import { Inter_600SemiBold } from "@expo-google-fonts/inter/600SemiBold";
@@ -17,16 +18,30 @@ import { StatusBar } from "expo-status-bar";
 import * as Updates from "expo-updates";
 import type { ReactNode } from "react";
 import { AppState, StyleSheet, Text, View } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import {
 	SafeAreaProvider,
 	useSafeAreaInsets,
 } from "react-native-safe-area-context";
 import { backendReady } from "./backend";
 import { CampaignProvider, useCampaign } from "./campaign";
+import { DiceProvider } from "./dice";
 import type { IconName } from "./entities";
 import { navigationRef, type StackParams, type TabParams } from "./navigation";
-import { AccountScreen, CampaignsScreen } from "./screens/account";
+import { AccountScreen, ProfileScreen } from "./screens/account";
 import { AuthScreen } from "./screens/auth";
+import {
+	CampaignFormScreen,
+	CampaignScreen,
+	CampaignsScreen,
+	InvitePersonScreen,
+	JoinCampaignScreen,
+} from "./screens/campaign";
+import {
+	CompendiumScreen,
+	HomebrewScreen,
+	SlotsScreen,
+} from "./screens/compendium";
 import { DashboardScreen } from "./screens/dashboard";
 import { DetailScreen } from "./screens/detail";
 import {
@@ -36,13 +51,20 @@ import {
 	NewCharacterScreen,
 } from "./screens/forms";
 import { HpScreen } from "./screens/hp";
-import { LibraryScreen, ReaderScreen } from "./screens/library";
+import { ImageEditScreen, ImagesScreen, PhotoScreen } from "./screens/images";
+import {
+	LibraryFileScreen,
+	LibraryScreen,
+	ReaderScreen,
+} from "./screens/library";
 import {
 	CharactersScreen,
 	SessionsScreen,
 	WorldListScreen,
 	WorldScreen,
 } from "./screens/lists";
+import { LootScreen, QuestFormScreen, QuestsScreen } from "./screens/quests";
+import { QuickEditScreen, RelationScreen } from "./screens/quick";
 import { SheetScreen } from "./screens/sheet";
 import { WebScreen } from "./screens/web";
 import { SessionProvider, useSession } from "./session";
@@ -79,6 +101,7 @@ const Tab = createBottomTabNavigator<TabParams>();
 
 export default function App() {
 	const [loaded, failed] = useFonts({
+		Cinzel_700Bold,
 		Inter_400Regular,
 		Inter_500Medium,
 		Inter_600SemiBold,
@@ -86,30 +109,34 @@ export default function App() {
 	});
 	if (!loaded && !failed) return null;
 	return (
-		<SafeAreaProvider>
-			<StatusBar style="light" />
-			<QueryClientProvider client={queryClient}>
-				<SessionProvider>
-					<ToastProvider>
-						<View
-							onLayout={() => void SplashScreen.hideAsync()}
-							style={styles.screen}
-						>
-							{backendReady ? (
-								<Gate />
-							) : (
-								<Empty
-									icon="construct-outline"
-									title="App sem servidor"
-									message="Esta versão foi gerada sem a configuração do Arkhiveon."
-								/>
-							)}
-							<UpdateNotice />
-						</View>
-					</ToastProvider>
-				</SessionProvider>
-			</QueryClientProvider>
-		</SafeAreaProvider>
+		<GestureHandlerRootView style={styles.flex}>
+			<SafeAreaProvider>
+				<StatusBar style="light" />
+				<QueryClientProvider client={queryClient}>
+					<SessionProvider>
+						<ToastProvider>
+							<View
+								onLayout={() => void SplashScreen.hideAsync()}
+								style={styles.screen}
+							>
+								{backendReady ? (
+									<DiceProvider>
+										<Gate />
+									</DiceProvider>
+								) : (
+									<Empty
+										icon="construct-outline"
+										title="App sem servidor"
+										message="Esta versão foi gerada sem a configuração do Arkhiveon."
+									/>
+								)}
+								<UpdateNotice />
+							</View>
+						</ToastProvider>
+					</SessionProvider>
+				</QueryClientProvider>
+			</SafeAreaProvider>
+		</GestureHandlerRootView>
 	);
 }
 
@@ -146,6 +173,19 @@ function Navigator() {
 				<Stack.Screen component={LibraryScreen} name="Library" />
 				<Stack.Screen component={ReaderScreen} name="Reader" />
 				<Stack.Screen component={AccountScreen} name="Account" />
+				<Stack.Screen component={CampaignScreen} name="Campaign" />
+				<Stack.Screen component={ImagesScreen} name="Images" />
+				<Stack.Screen component={QuestsScreen} name="Quests" />
+				<Stack.Screen component={CompendiumScreen} name="Compendium" />
+				<Stack.Screen
+					component={PhotoScreen}
+					name="Photo"
+					options={{
+						animation: "fade",
+						contentStyle: styles.clear,
+						presentation: "transparentModal",
+					}}
+				/>
 				<Stack.Screen
 					component={WebScreen}
 					name="Web"
@@ -163,17 +203,29 @@ function Navigator() {
 					<Stack.Screen component={FormScreen} name="Form" />
 					<Stack.Screen component={NewCharacterScreen} name="NewCharacter" />
 					<Stack.Screen component={EditCharacterScreen} name="EditCharacter" />
+					<Stack.Screen component={CampaignFormScreen} name="CampaignForm" />
+					<Stack.Screen component={QuestFormScreen} name="QuestForm" />
+					<Stack.Screen component={HomebrewScreen} name="Homebrew" />
+					<Stack.Screen component={SlotsScreen} name="Slots" />
 				</Stack.Group>
 				<Stack.Group
 					screenOptions={{ ...sheet, sheetAllowedDetents: "fitToContents" }}
 				>
 					<Stack.Screen component={HpScreen} name="Hp" />
 					<Stack.Screen component={InventoryItemScreen} name="InventoryItem" />
+					<Stack.Screen component={QuickEditScreen} name="QuickEdit" />
+					<Stack.Screen component={RelationScreen} name="Relation" />
+					<Stack.Screen component={LootScreen} name="Loot" />
+					<Stack.Screen component={ImageEditScreen} name="ImageEdit" />
+					<Stack.Screen component={LibraryFileScreen} name="LibraryFile" />
+					<Stack.Screen component={InvitePersonScreen} name="InvitePerson" />
+					<Stack.Screen component={JoinCampaignScreen} name="JoinCampaign" />
+					<Stack.Screen component={ProfileScreen} name="Profile" />
 				</Stack.Group>
 				<Stack.Screen
 					component={CampaignsScreen}
 					name="Campaigns"
-					options={{ ...sheet, sheetAllowedDetents: [0.5, 0.92] }}
+					options={{ ...sheet, sheetAllowedDetents: [0.38, 0.92] }}
 				/>
 			</Stack.Navigator>
 		</NavigationContainer>
@@ -201,6 +253,7 @@ function Tabs() {
 			screenOptions={({ route }) => ({
 				headerShown: false,
 				sceneStyle: { backgroundColor: color.background },
+				animation: "shift",
 				tabBarActiveTintColor: color.primary,
 				tabBarInactiveTintColor: color.mutedForeground,
 				tabBarAllowFontScaling: false,
@@ -297,6 +350,7 @@ function Notice({
 const styles = StyleSheet.create({
 	flex: { flex: 1 },
 	screen: { flex: 1, backgroundColor: color.background },
+	clear: { backgroundColor: "transparent" },
 	hidden: { display: "none" },
 	tabBar: { backgroundColor: color.card, borderTopColor: color.border },
 	tabLabel: { fontFamily: font.medium, fontSize: 11 },

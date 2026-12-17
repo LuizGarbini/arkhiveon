@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { File } from "expo-file-system";
 import { useMemo } from "react";
 import { characterDefaults } from "@/lib/character-defaults";
 import { canViewCharacter } from "@/lib/content-audience";
@@ -17,9 +18,16 @@ import {
 	defaultWorldEntityFields,
 	filterVisibleContent,
 } from "@/lib/worldbuilding/visibility";
-import { db } from "./backend";
+import {
+	LIBRARY_MAX_BYTES,
+	LIBRARY_PDF_MIME,
+	LIBRARY_TITLE_MAX,
+	validateLibraryTitle,
+} from "../../../supabase/functions/_shared/library-guard";
+import { db, safeUrl } from "./backend";
 import { useCampaign } from "./campaign";
 import {
+	type Entity,
 	type EntityTypes,
 	entityTitle,
 	type Kind,
@@ -121,7 +129,8 @@ async function load(
 		const { data, error } = await table(kind)
 			.select("id,data,created_at,updated_at,created_by")
 			.eq("campaign_id", campaign.id)
-			.order("updated_at", { ascending: false });
+			// Ordem fixa: se fosse pela última mudança, cada dano trocaria todos de lugar.
+			.order("name");
 		if (error) throw error;
 		return (data as unknown as Row[]).map((row) => fromRow(kind, row));
 	}
@@ -398,7 +407,9 @@ async function patchEntity(
 			p_character_id: String(current.id),
 			p_campaign_id: campaign.id,
 			p_changes: patch as Json,
-			p_removed_keys: [],
+			p_removed_keys: Object.keys(patch).filter(
+				(key) => patch[key] === undefined,
+			),
 		});
 		if (error) throw error;
 		return { ...current, ...record(data) };
@@ -536,22 +547,34 @@ export function useCanDelete(kind: Kind, entity?: object): boolean {
 		: canEdit;
 }
 
-export function useWorldCounts(): Record<WorldKind, number | null> {
+/** Quantos registros há em cada tipo e os nomes dos mais novos. */
+export function useWorldOverview(): Record<
+	WorldKind,
+	{ count: number | null; latest: string[] }
+> {
 	const npc = useEntities("npc");
 	const item = useEntities("item");
 	const location = useEntities("location");
 	const lore = useEntities("lore");
 	const faction = useEntities("faction");
 	const news = useEntities("news");
-	const count = (q: { data: unknown; items: unknown[] }) =>
-		q.data ? q.items.length : null;
+	const overview = (
+		kind: WorldKind,
+		query: { data: unknown; items: Entity[] },
+	) => ({
+		count: query.data ? query.items.length : null,
+		latest: [...query.items]
+			.sort((a, b) => b.createdAt - a.createdAt)
+			.slice(0, 2)
+			.map((entity) => entityTitle(kind, entity)),
+	});
 	return {
-		npc: count(npc),
-		item: count(item),
-		location: count(location),
-		lore: count(lore),
-		faction: count(faction),
-		news: count(news),
+		npc: overview("npc", npc),
+		item: overview("item", item),
+		location: overview("location", location),
+		lore: overview("lore", lore),
+		faction: overview("faction", faction),
+		news: overview("news", news),
 	};
 }
 
@@ -682,12 +705,75 @@ export function useLibrary() {
 	});
 }
 
+export function useEditLibrary() {
+	const client = useQueryClient();
+	const { active } = useCampaign();
+	const refresh = () => client.invalidateQueries({ queryKey: ["library"] });
+	return {
+		/** Pede um endereço, manda o PDF direto para ele e confirma. */
+		async add(
+			uri: string,
+			fileName: string,
+			onProgress: (percent: number) => void,
+		) {
+			const file = new File(uri);
+			const size = file.size ?? 0;
+			if (size <= 0) throw new Error("O arquivo está vazio.");
+			if (size > LIBRARY_MAX_BYTES) throw new Error("O PDF passa de 200 MB.");
+			const ticket = await callLibrary<{
+				fileId: string;
+				uploadUrl: string;
+				headers?: Record<string, string>;
+			}>({
+				action: "request-upload",
+				campaignId: active?.id ?? "",
+				title: titleFromFile(fileName),
+				size,
+				contentType: LIBRARY_PDF_MIME,
+			});
+			const sent = await file.upload(ticket.uploadUrl, {
+				httpMethod: "PUT",
+				headers: ticket.headers,
+				onProgress: ({ bytesSent }) =>
+					onProgress(Math.min(100, Math.floor((bytesSent / size) * 100))),
+			});
+			if (sent.status < 200 || sent.status > 299)
+				throw new Error("O envio não terminou. Tente de novo.");
+			await callLibrary({ action: "confirm-upload", fileId: ticket.fileId });
+			await refresh();
+		},
+		async rename(fileId: string, title: string) {
+			const checked = validateLibraryTitle(title);
+			if (!checked.ok)
+				throw new Error(
+					`O nome precisa ter entre 1 e ${LIBRARY_TITLE_MAX} caracteres.`,
+				);
+			await callLibrary({ action: "rename", fileId, title: checked.title });
+			await refresh();
+		},
+		async remove(fileId: string) {
+			await callLibrary({ action: "delete", fileId });
+			await refresh();
+		},
+	};
+}
+
+const titleFromFile = (name: string) =>
+	Array.from(
+		name
+			.replace(/\.pdf$/i, "")
+			.normalize("NFC")
+			.trim(),
+	)
+		.slice(0, LIBRARY_TITLE_MAX)
+		.join("") || "PDF sem nome";
+
 export async function libraryFileUrl(fileId: string): Promise<string> {
 	const { url } = await callLibrary<{ url: string }>({
 		action: "request-read",
 		fileId,
 	});
-	if (!/^https:\/\//.test(url)) throw new Error("Link do PDF inválido.");
+	if (!safeUrl(url)) throw new Error("Link do PDF inválido.");
 	return url;
 }
 

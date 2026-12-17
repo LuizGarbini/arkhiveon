@@ -5,7 +5,7 @@ import type { Database } from "@/lib/database.types";
 const loopback = new Set(["localhost", "127.0.0.1", "10.0.2.2"]);
 
 /** Só https; http apenas para o servidor local durante o desenvolvimento. */
-function safeUrl(raw: string | undefined): URL | null {
+export function safeUrl(raw: string | undefined): URL | null {
 	try {
 		const url = new URL((raw ?? "").trim());
 		if (url.username || url.password) return null;
@@ -24,6 +24,15 @@ const key = process.env.EXPO_PUBLIC_ARKHIVEON_SUPABASE_KEY?.trim();
 export const webOrigin =
 	safeUrl(process.env.EXPO_PUBLIC_ARKHIVEON_WEB_URL)?.origin ??
 	"https://www.arkhiveon.com.br";
+
+const filesOrigin =
+	safeUrl(process.env.EXPO_PUBLIC_ARKHIVEON_FILES_URL)?.href.replace(
+		/\/$/,
+		"",
+	) ?? "https://pub-7550a50cda5849b48c17ab5f0ad3118e.r2.dev";
+
+/** Endereço público de uma imagem enviada (o mesmo que o site usa). */
+export const publicFileUrl = (key: string) => `${filesOrigin}/${key}`;
 
 /** Chave em que o site guarda a mesma sessão (padrão do supabase-js). */
 export const webSessionKey = url

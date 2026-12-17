@@ -1,6 +1,8 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
 import { useQueryClient } from "@tanstack/react-query";
 import Constants from "expo-constants";
+import { File, Paths } from "expo-file-system";
+import * as Sharing from "expo-sharing";
+import { useState } from "react";
 import {
 	Alert,
 	Linking,
@@ -10,103 +12,36 @@ import {
 	View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { db } from "../backend";
 import { useCampaign } from "../campaign";
-import { systemName } from "../character";
-import { useMembers } from "../data";
-import type { IconName } from "../entities";
+import { roleNames } from "../campaign-data";
+import { useEntities, useLibraryEnabled } from "../data";
+import { TextField } from "../fields";
+import { pickImage, sendImage } from "../images";
 import { useNav } from "../navigation";
-import { signOut, useSession, useUserId } from "../session";
+import { signOut, useProfile } from "../session";
 import { color, gutter, text } from "../theme";
 import {
 	Avatar,
 	Button,
 	Card,
-	IconButton,
+	MenuRow,
 	ScreenHeader,
 	Section,
+	SheetFrame,
 	Touchable,
-	tap,
 	useToast,
 } from "../ui";
-
-const roleNames: Record<string, string> = {
-	owner: "Mestre",
-	editor: "Co-mestre",
-	viewer: "Jogador",
-};
-
-export function CampaignsScreen() {
-	const nav = useNav();
-	const { campaigns, active, select } = useCampaign();
-	return (
-		<ScrollView contentContainerStyle={styles.sheet} style={styles.sheetScreen}>
-			<Text
-				accessibilityRole="header"
-				style={[text.heading, styles.sheetTitle]}
-			>
-				Suas campanhas
-			</Text>
-			{campaigns.map((campaign) => {
-				const selected = campaign.id === active?.id;
-				return (
-					<Touchable
-						key={campaign.id}
-						accessibilityState={{ selected }}
-						onPress={() => {
-							tap();
-							select(campaign.id);
-							nav.goBack();
-						}}
-						style={styles.row}
-					>
-						<Avatar name={campaign.name} size={44} />
-						<View style={styles.flex}>
-							<Text numberOfLines={1} style={text.strong}>
-								{campaign.name}
-							</Text>
-							<Text numberOfLines={1} style={text.small}>
-								{roleNames[campaign.myRole ?? "viewer"]} ·{" "}
-								{systemName(campaign.system)}
-							</Text>
-						</View>
-						{selected ? (
-							<Ionicons
-								name="checkmark-circle"
-								size={22}
-								color={color.primary}
-							/>
-						) : null}
-					</Touchable>
-				);
-			})}
-			<Button
-				icon="add"
-				label="Nova campanha"
-				onPress={() => {
-					nav.goBack();
-					nav.navigate("Web", { path: "/onboarding", title: "Nova campanha" });
-				}}
-				style={styles.sheetAction}
-				variant="soft"
-			/>
-		</ScrollView>
-	);
-}
 
 export function AccountScreen() {
 	const nav = useNav();
 	const toast = useToast();
 	const client = useQueryClient();
 	const insets = useSafeAreaInsets();
-	const userId = useUserId();
-	const { session } = useSession();
+	const { name, email, photo } = useProfile();
 	const { active } = useCampaign();
-	const members = useMembers();
-	const meta = session?.user.user_metadata as
-		| { name?: string; full_name?: string; avatar_url?: string }
-		| undefined;
-	const name = meta?.name ?? meta?.full_name ?? "";
-	const email = session?.user.email ?? "";
+	const library = useLibraryEnabled();
+	const backup = useBackup();
 
 	const leave = () =>
 		Alert.alert("Sair da conta?", "Você vai precisar entrar de novo.", [
@@ -127,89 +62,69 @@ export function AccountScreen() {
 					{ paddingBottom: insets.bottom + 24 },
 				]}
 			>
-				<Card style={styles.me}>
-					<Avatar name={name || email} size={52} uri={meta?.avatar_url} />
-					<View style={styles.flex}>
-						<Text numberOfLines={1} style={text.heading}>
-							{name || email}
-						</Text>
-						{name ? (
+				<Touchable
+					accessibilityLabel="Editar perfil"
+					onPress={() => nav.navigate("Profile")}
+				>
+					<Card style={styles.me}>
+						<Avatar name={name} size={56} uri={photo} />
+						<View style={styles.flex}>
+							<Text numberOfLines={1} style={text.heading}>
+								{name}
+							</Text>
 							<Text numberOfLines={1} style={text.small}>
 								{email}
 							</Text>
-						) : null}
-					</View>
-					<IconButton
-						icon="log-out-outline"
-						label="Sair da conta"
-						onPress={leave}
-						tint={color.destructive}
-					/>
-				</Card>
+						</View>
+						<Text style={styles.edit}>Editar</Text>
+					</Card>
+				</Touchable>
 
-				{active && members.data?.length ? (
-					<Section title={`Mesa de ${active.name}`}>
+				{active ? (
+					<Section title={active.name}>
 						<View>
-							{members.data.map((member) => {
-								const label =
-									member.display_name || member.email || "Participante";
-								return (
-									<View key={member.membership_id} style={styles.row}>
-										<Avatar name={label} size={40} />
-										<Text numberOfLines={1} style={[text.strong, styles.flex]}>
-											{label}
-											{member.user_id === userId ? " (você)" : ""}
-										</Text>
-										<Text style={text.small}>
-											{roleNames[member.role] ?? member.role}
-										</Text>
-									</View>
-								);
-							})}
+							<MenuRow
+								detail={roleNames[active.myRole ?? "viewer"]}
+								icon="people"
+								label="Mesa e convites"
+								onPress={() => nav.navigate("Campaign")}
+							/>
+							<MenuRow
+								icon="compass"
+								label="Missões e espólio"
+								onPress={() => nav.navigate("Quests")}
+							/>
+							<MenuRow
+								icon="images"
+								label="Imagens"
+								onPress={() => nav.navigate("Images")}
+							/>
+							{library ? (
+								<MenuRow
+									icon="library"
+									label="Biblioteca"
+									onPress={() => nav.navigate("Library")}
+								/>
+							) : null}
+							<MenuRow
+								detail="Fichas, sessões e mundo num arquivo"
+								icon="download"
+								label="Guardar uma cópia"
+								onPress={() => void backup().catch(toast.fail)}
+							/>
 						</View>
 					</Section>
 				) : null}
 
-				<Section title="Mais ferramentas">
-					<View>
-						{active ? (
-							<>
-								<Row
-									icon="compass-outline"
-									label="Missões"
-									onPress={() =>
-										nav.navigate("Web", { path: "/quests", title: "Missões" })
-									}
-								/>
-								<Row
-									icon="image-outline"
-									label="Imagens"
-									onPress={() =>
-										nav.navigate("Web", { path: "/images", title: "Imagens" })
-									}
-								/>
-							</>
-						) : null}
-						<Row
-							icon="settings-outline"
-							label="Configurações"
-							onPress={() =>
-								nav.navigate("Web", {
-									path: "/settings",
-									title: "Configurações",
-								})
-							}
-						/>
-						<Row
-							external
-							icon="logo-discord"
-							label="Comunidade no Discord"
-							onPress={() =>
-								void Linking.openURL("https://discord.gg/Fd4XEDYBP")
-							}
-						/>
-					</View>
-				</Section>
+				<View>
+					<MenuRow
+						external
+						icon="logo-discord"
+						label="Comunidade no Discord"
+						onPress={() => void Linking.openURL("https://discord.gg/Fd4XEDYBP")}
+					/>
+					<MenuRow icon="log-out" label="Sair da conta" onPress={leave} />
+				</View>
 				<Text style={[text.label, styles.version]}>
 					Arkhiveon {Constants.expoConfig?.version}
 				</Text>
@@ -218,46 +133,151 @@ export function AccountScreen() {
 	);
 }
 
-function Row({
-	icon,
-	label,
-	onPress,
-	external = false,
-}: {
-	icon: IconName;
-	label: string;
-	onPress: () => void;
-	external?: boolean;
-}) {
+/** O mesmo arquivo de cópia que o site exporta. */
+function useBackup() {
+	const { active } = useCampaign();
+	const characters = useEntities("character");
+	const sessions = useEntities("session");
+	const npcs = useEntities("npc");
+	const items = useEntities("item");
+	const locations = useEntities("location");
+	const lores = useEntities("lore");
+	return async () => {
+		const all = [characters, sessions, npcs, items, locations, lores];
+		if (all.some((query) => query.data === undefined))
+			throw new Error("A campanha ainda está carregando. Tente de novo.");
+		const { data: activityLog } = await db()
+			.from("activity_log")
+			.select("*")
+			.eq("campaign_id", active?.id ?? "")
+			.order("created_at", { ascending: false })
+			.limit(100);
+		// Dia local: perto da meia-noite, o UTC já virou.
+		const now = new Date();
+		const day = [now.getFullYear(), now.getMonth() + 1, now.getDate()]
+			.map((part) => String(part).padStart(2, "0"))
+			.join("-");
+		const file = new File(Paths.cache, `arkhiveon-backup-${day}.json`);
+		if (file.exists) file.delete();
+		file.create();
+		file.write(
+			JSON.stringify(
+				{
+					version: 1,
+					app: "arkhiveon",
+					exportedAt: new Date().toISOString(),
+					characters: characters.items,
+					npcs: npcs.items,
+					sessions: sessions.items,
+					items: items.items,
+					locations: locations.items,
+					lores: lores.items,
+					activityLog: activityLog ?? [],
+				},
+				null,
+				2,
+			),
+		);
+		await Sharing.shareAsync(file.uri, {
+			mimeType: "application/json",
+			UTI: "public.json",
+		});
+	};
+}
+
+/** Nome e foto que a mesa vê. */
+export function ProfileScreen() {
+	const nav = useNav();
+	const toast = useToast();
+	const profile = useProfile();
+	const [name, setName] = useState(profile.name);
+	const [busy, setBusy] = useState(false);
+
+	async function save(data: Record<string, string>) {
+		setBusy(true);
+		try {
+			const { error } = await db().auth.updateUser({ data });
+			if (error) throw error;
+			return true;
+		} catch (error) {
+			toast.fail(error);
+			return false;
+		} finally {
+			setBusy(false);
+		}
+	}
+
+	async function choosePhoto() {
+		try {
+			const image = await pickImage({ max: 256, square: true });
+			if (!image) return;
+			setBusy(true);
+			const { url } = await sendImage(image, "table-photo");
+			await save({ table_photo: "custom", table_photo_url: url });
+		} catch (error) {
+			toast.fail(error);
+			setBusy(false);
+		}
+	}
+
 	return (
-		<Touchable onPress={onPress} style={styles.row}>
-			<Ionicons name={icon} size={21} color={color.primary} />
-			<Text style={[text.body, styles.flex]}>{label}</Text>
-			<Ionicons
-				name={external ? "open-outline" : "chevron-forward"}
-				size={17}
-				color={color.mutedForeground}
+		<SheetFrame title="Como a mesa vê você">
+			<View style={styles.photo}>
+				<Avatar name={name} size={72} uri={profile.photo} />
+				<View style={styles.photoActions}>
+					<Button
+						busy={busy}
+						icon="image-outline"
+						label={profile.photo ? "Trocar foto" : "Escolher foto"}
+						onPress={() => void choosePhoto()}
+						variant="soft"
+					/>
+					{profile.photo ? (
+						<Button
+							disabled={busy}
+							label="Usar as iniciais"
+							onPress={() => void save({ table_photo: "initials" })}
+							variant="ghost"
+						/>
+					) : profile.googlePhoto ? (
+						<Button
+							disabled={busy}
+							label="Usar a do Google"
+							onPress={() => void save({ table_photo: "google" })}
+							variant="ghost"
+						/>
+					) : null}
+				</View>
+			</View>
+			<TextField
+				autoComplete="name"
+				label="Nome"
+				maxLength={80}
+				onChange={setName}
+				value={name}
 			/>
-		</Touchable>
+			<Button
+				disabled={busy || name.trim() === "" || name === profile.name}
+				label="Salvar nome"
+				onPress={() =>
+					void save({ name: name.trim(), full_name: name.trim() }).then(
+						(saved) => {
+							if (saved) nav.goBack();
+						},
+					)
+				}
+			/>
+		</SheetFrame>
 	);
 }
 
 const styles = StyleSheet.create({
 	flex: { flex: 1, minWidth: 0 },
 	screen: { flex: 1, backgroundColor: color.background },
-	content: { gap: 20, paddingHorizontal: gutter },
-	me: { flexDirection: "row", alignItems: "center", gap: 12, padding: 12 },
-	row: {
-		minHeight: 58,
-		flexDirection: "row",
-		alignItems: "center",
-		gap: 12,
-		borderBottomWidth: StyleSheet.hairlineWidth,
-		borderBottomColor: color.border,
-	},
+	content: { gap: 22, paddingHorizontal: gutter },
+	me: { flexDirection: "row", alignItems: "center", gap: 14, padding: 14 },
+	edit: { ...text.strong, color: color.primary },
+	photo: { flexDirection: "row", alignItems: "center", gap: 14 },
+	photoActions: { flex: 1, gap: 8 },
 	version: { textAlign: "center" },
-	sheetScreen: { flex: 1, backgroundColor: color.card },
-	sheet: { padding: gutter, paddingTop: 24, paddingBottom: 32 },
-	sheetTitle: { paddingBottom: 6 },
-	sheetAction: { marginTop: 16 },
 });

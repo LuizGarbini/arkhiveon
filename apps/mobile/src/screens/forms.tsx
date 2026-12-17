@@ -8,8 +8,11 @@ import {
 } from "@/core/rules";
 import { DND5E_SKILLS } from "@/core/rules/dnd5e-skills";
 import { characterDefaults } from "@/lib/character-defaults";
+import { SHARE_OPTIONS } from "@/lib/content-audience";
+import { createDefaultSheetLayout } from "@/lib/sheet-modules";
 import type { Character, InventoryItem, RpgSystem } from "@/lib/store/types";
 import { systemAttributes, systemSpeedUnit } from "@/lib/system-attributes";
+import { systemFields } from "@/lib/system-fields";
 import { useCampaign } from "../campaign";
 import { isDnd5, signed } from "../character";
 import {
@@ -17,6 +20,7 @@ import {
 	useEntities,
 	useEntity,
 	useItemsById,
+	useMembers,
 	useSaveEntity,
 } from "../data";
 import { type FieldSpec, kinds, read } from "../entities";
@@ -24,12 +28,23 @@ import {
 	Choices,
 	Fields,
 	FormFrame,
+	ImageField,
 	NumberField,
 	SwitchField,
 	TextField,
 	type Values,
 } from "../fields";
 import { type StackParams, useNav } from "../navigation";
+import {
+	nexOf,
+	ordemClasses,
+	ordemFollow,
+	ordemOrigins,
+	ordemPaths,
+	ordemRanks,
+	ordemStart,
+} from "../ordem";
+import { classArt } from "../portraits";
 import { color, font, gutter, radius, text } from "../theme";
 import {
 	Button,
@@ -42,14 +57,24 @@ import {
 } from "../ui";
 
 /** Guarda só o que a pessoa mudou, para não sobrescrever o resto da mesa. */
-function useDraft(base: object) {
+function useDraft(
+	base: object,
+	/** Campos que acompanham a mudança de outro. */
+	follow?: (before: Values, after: Values) => object,
+) {
 	const [patch, setPatch] = useState<Values>({});
 	return {
 		values: { ...base, ...patch } as Values,
 		patch,
 		dirty: Object.keys(patch).length > 0,
 		set: (key: string, value: unknown) =>
-			setPatch((current) => ({ ...current, [key]: value })),
+			setPatch((current) => {
+				const next = { ...current, [key]: value };
+				return {
+					...next,
+					...follow?.({ ...base, ...current }, { ...base, ...next }),
+				};
+			}),
 	};
 }
 
@@ -132,6 +157,14 @@ export function FormScreen({
 					: spec.create
 			}
 		>
+			{shown === steps[0] && "imageUrl" in spec.defaults ? (
+				<ImageField
+					icon={spec.icon}
+					name={title}
+					onChange={({ imageUrl }) => set("imageUrl", imageUrl)}
+					uri={read(values, "imageUrl")}
+				/>
+			) : null}
 			<Fields fields={shown?.fields ?? []} onChange={set} values={values} />
 			{staff && kind !== "session" && shown === steps[0] ? (
 				<SwitchField
@@ -160,6 +193,7 @@ const whoFields: FieldSpec[] = [
 	{ key: "background", label: "Antecedente", type: "short" },
 	{ key: "alignment", label: "Tendência", type: "short" },
 	{ key: "playerName", label: "Jogador", type: "short" },
+	{ key: "xp", label: "XP", type: "number" },
 ];
 const storyFields: FieldSpec[] = [
 	{ key: "notes", label: "Anotações", type: "long" },
@@ -169,6 +203,13 @@ const storyFields: FieldSpec[] = [
 	{ key: "flaws", label: "Defeitos", type: "long" },
 	{ key: "languages", label: "Idiomas" },
 	{ key: "proficiencies", label: "Proficiências", type: "long" },
+	{ key: "appearance", label: "Aparência", type: "long" },
+	{ key: "age", label: "Idade", type: "short" },
+	{ key: "height", label: "Altura", type: "short" },
+	{ key: "weight", label: "Peso", type: "short" },
+	{ key: "eyes", label: "Olhos", type: "short" },
+	{ key: "hair", label: "Cabelo", type: "short" },
+	{ key: "skin", label: "Pele", type: "short" },
 ];
 
 export function NewCharacterScreen() {
@@ -180,6 +221,7 @@ export function NewCharacterScreen() {
 				...characterDefaults,
 				system,
 				speed: systemSpeedUnit(system) === "ft" ? 30 : 9,
+				...(system === "ordem" ? ordemStart : {}),
 			}}
 		/>
 	);
@@ -194,6 +236,81 @@ export function EditCharacterScreen({
 	return entity ? <CharacterForm base={entity} current={entity} /> : null;
 }
 
+/** Quem é o agente, com os nomes de Ordem Paranormal. */
+function AgentFields({
+	draft,
+	onChange,
+	onOwn,
+}: {
+	draft: Character;
+	onChange: (key: string, value: unknown) => void;
+	onOwn: (key: string, value: string) => void;
+}) {
+	const nex = nexOf(draft);
+	const setNex = (next: number) => {
+		onOwn("nex", String(next));
+		onChange("level", Math.max(1, Math.floor(next / 5)));
+	};
+	const paths = ordemPaths[draft.class];
+	return (
+		<>
+			<TextField
+				label="Nome do agente"
+				onChange={(value) => onChange("characterName", value)}
+				value={draft.characterName}
+			/>
+			<Stepper
+				label="NEX"
+				onMinus={nex > 5 ? () => setNex(nex - 5) : undefined}
+				onPlus={nex < 100 ? () => setNex(nex + 5) : undefined}
+				value={`${nex}%`}
+			/>
+			<Choices
+				label="Classe"
+				onChange={(value) => {
+					onChange("class", value);
+					// A trilha pertence à classe.
+					if (value !== draft.class) onChange("subclass", "");
+				}}
+				options={ordemClasses}
+				value={draft.class}
+			/>
+			{paths ? (
+				<Choices
+					key={draft.class}
+					label="Trilha"
+					onChange={(value) => onChange("subclass", value)}
+					options={paths}
+					value={draft.subclass}
+				/>
+			) : null}
+			<Choices
+				first={5}
+				label="Origem"
+				onChange={(value) => onChange("race", value)}
+				options={ordemOrigins}
+				value={draft.race}
+			/>
+			<Choices
+				label="Patente"
+				onChange={(value) => onOwn("patente", value)}
+				options={ordemRanks}
+				value={String(draft.systemFields?.patente ?? "recruta")}
+			/>
+			<Fields
+				fields={agentFields}
+				onChange={onChange}
+				values={draft as unknown as Values}
+			/>
+		</>
+	);
+}
+
+const agentFields: FieldSpec[] = [
+	{ key: "alignment", label: "Prestígio", type: "short" },
+	{ key: "playerName", label: "Jogador", type: "short" },
+];
+
 function CharacterForm({
 	base,
 	current,
@@ -205,11 +322,38 @@ function CharacterForm({
 	const toast = useToast();
 	const { create, update, remove } = useSaveEntity();
 	const canDelete = useCanDelete("character", current);
-	const { values, patch, dirty, set } = useDraft(base);
+	const { values, patch, dirty, set } = useDraft(base, (before, after) =>
+		base.system === "ordem"
+			? ordemFollow(
+					before as unknown as Character,
+					after as unknown as Character,
+				)
+			: {},
+	);
 	const [step, setStep] = useState<CharacterStep>("who");
 	const [busy, setBusy] = useState(false);
 	const draft = values as unknown as Character;
 	const dnd = isDnd5(draft.system);
+	const ordem = draft.system === "ordem";
+	const members = useMembers();
+	const own = draft.systemFields ?? {};
+	/** Campos do sistema: os de identidade na primeira etapa, o resto no combate. */
+	const ownSpecs = (identity: boolean): FieldSpec[] =>
+		systemFields(draft.system)
+			.filter((field) => (field.section === "identity") === identity)
+			.map(({ key, label, type }) => ({
+				key,
+				label,
+				type: type === "textarea" ? "long" : type === "number" ? type : "line",
+			}));
+	const hasSanity =
+		draft.sanityMax > 0 ||
+		createDefaultSheetLayout(draft.system).modules.some(
+			(module) => module.kind === "sanity",
+		);
+	const setOwn = (key: string, value: string) =>
+		set("systemFields", { ...own, [key]: value });
+	const unit = draft.speedUnit ?? systemSpeedUnit(draft.system);
 	const steps: { value: CharacterStep; label: string }[] = [
 		{ value: "who", label: "Quem é" },
 		{ value: "stats", label: "Atributos" },
@@ -251,7 +395,12 @@ function CharacterForm({
 				const id = await create("character", {
 					...base,
 					...patch,
+					// Começa com tudo cheio.
 					health: draft.healthMax,
+					sanity: draft.sanityMax,
+					...(own.peMax && !Number(own.pe)
+						? { systemFields: { ...own, pe: own.peMax } }
+						: {}),
 				});
 				nav.replace("Sheet", { id });
 			}
@@ -295,21 +444,76 @@ function CharacterForm({
 		>
 			{step === "who" ? (
 				<>
-					<Fields fields={whoFields} onChange={set} values={values} />
-					<Stepper
-						label="Nível"
-						onMinus={
-							draft.level > 1 ? () => setLevel(draft.level - 1) : undefined
-						}
-						onPlus={() => setLevel(draft.level + 1)}
-						value={String(draft.level)}
+					<ImageField
+						fallback={classArt(draft.class, draft.imageUrl)}
+						name={draft.characterName}
+						onChange={({ imageUrl, imageAssetId }) => {
+							set("imageUrl", imageUrl);
+							set("imageAssetId", imageAssetId);
+						}}
+						uri={draft.imageUrl}
 					/>
+					{draft.system === "ordem" ? (
+						<AgentFields draft={draft} onChange={set} onOwn={setOwn} />
+					) : (
+						<>
+							<Fields fields={whoFields} onChange={set} values={values} />
+							<Fields
+								fields={ownSpecs(true)}
+								onChange={(key, value) => setOwn(key, String(value))}
+								values={own}
+							/>
+						</>
+					)}
+					<Choices
+						label="Quem vê esta ficha"
+						onChange={(share) => set("share", share)}
+						options={SHARE_OPTIONS}
+						value={draft.share ?? "table"}
+					/>
+					{draft.share === "chosen" ? (
+						<View>
+							{members.data
+								?.filter((member) => member.role !== "owner")
+								.map((member) => {
+									const shared = draft.sharedWith ?? [];
+									const on = shared.includes(member.user_id);
+									return (
+										<SwitchField
+											key={member.user_id}
+											label={
+												member.display_name || member.email || "Participante"
+											}
+											onChange={(next) =>
+												set(
+													"sharedWith",
+													next
+														? [...shared, member.user_id]
+														: shared.filter((id) => id !== member.user_id),
+												)
+											}
+											value={on}
+										/>
+									);
+								})}
+						</View>
+					) : null}
+					{draft.system === "ordem" ? null : (
+						<Stepper
+							label="Nível"
+							onMinus={
+								draft.level > 1 ? () => setLevel(draft.level - 1) : undefined
+							}
+							onPlus={() => setLevel(draft.level + 1)}
+							value={String(draft.level)}
+						/>
+					)}
 					{current && canDelete ? (
 						<Button
 							icon="trash-outline"
 							label="Excluir ficha"
 							onPress={confirmRemove}
-							variant="danger"
+							variant="quietDanger"
 						/>
 					) : null}
 				</>
@@ -353,25 +557,42 @@ function CharacterForm({
 					{(
 						[
 							["healthMax", "Vida máxima"],
-							["armorClass", "Classe de armadura"],
+							["armorClass", ordem ? "Defesa" : "Classe de armadura"],
 							["speed", "Deslocamento"],
 							["initiative", "Iniciativa"],
-							["proficiencyBonus", "Proficiência"],
+							...(ordem
+								? []
+								: ([["proficiencyBonus", "Proficiência"]] as const)),
+							["visionDistance", `Visão (${unit})`],
+							["darkvisionDistance", `Visão no escuro (${unit})`],
+							...(hasSanity
+								? ([["sanityMax", "Sanidade máxima"]] as const)
+								: []),
 						] as const
 					).map(([key, label]) => (
 						<NumberField
 							key={key}
 							label={label}
-							onChange={(next) => set(key, next)}
+							// Sem visão anotada, a mesa usa o alcance do token.
+							onChange={(next) =>
+								set(key, next || !/vision/i.test(key) ? next : undefined)
+							}
 							value={Number(draft[key]) || 0}
 						/>
 					))}
-					<TextField
-						label="Dados de vida"
-						onChange={(next) => set("hitDice", next)}
-						placeholder="5d8"
-						half
-						value={draft.hitDice ?? ""}
+					{ordem ? null : (
+						<TextField
+							label="Dados de vida"
+							onChange={(next) => set("hitDice", next)}
+							placeholder="5d8"
+							half
+							value={draft.hitDice ?? ""}
+						/>
+					)}
+					<Fields
+						fields={ownSpecs(false)}
+						onChange={(key, value) => setOwn(key, String(value))}
+						values={own}
 					/>
 					{dnd ? (
 						<View style={styles.saves}>
@@ -616,7 +837,7 @@ export function InventoryItemScreen({
 						label="Remover"
 						onPress={() => write(list.filter((e) => e.id !== entry.id))}
 						style={styles.flex}
-						variant="danger"
+						variant="quietDanger"
 					/>
 				) : null}
 				<Button

@@ -1,12 +1,13 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import * as Haptics from "expo-haptics";
-import { Image } from "expo-image";
+import { Image, type ImageSource } from "expo-image";
 import {
 	type ComponentProps,
 	createContext,
 	type ReactNode,
 	useCallback,
 	useContext,
+	useEffect,
 	useMemo,
 	useRef,
 	useState,
@@ -21,12 +22,33 @@ import {
 	View,
 	type ViewStyle,
 } from "react-native";
+import Animated, {
+	cancelAnimation,
+	FadeInDown,
+	FadeOutDown,
+	interpolateColor,
+	LinearTransition,
+	useAnimatedStyle,
+	useDerivedValue,
+	useReducedMotion,
+	useSharedValue,
+	withRepeat,
+	withSpring,
+	withTiming,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { errorMessage } from "./backend";
 import type { IconName } from "./entities";
 import { color, font, gutter, radius, text, touch } from "./theme";
 
 export const tap = () => void Haptics.selectionAsync().catch(() => {});
+/** Toque mais firme, para o que muda o rumo da mesa: crítico, queda, cura. */
+export const bump = () =>
+	void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
+
+/** Mola curta e sem balanço: a mesma em todo o app. */
+export const spring = { damping: 22, stiffness: 260, mass: 0.8 };
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 /** Ampliação de texto do sistema sem estourar linhas de altura contada. */
 const compactScale = 1.25;
@@ -43,22 +65,29 @@ export function Touchable({
 	children: ReactNode;
 	haptic?: boolean;
 }) {
+	const press = useSharedValue(0);
+	const pressing = useAnimatedStyle(() => ({
+		opacity: 1 - press.value * 0.22,
+		transform: [{ scale: 1 - press.value * 0.03 }],
+	}));
 	return (
-		<Pressable
+		<AnimatedPressable
 			accessibilityRole="button"
 			{...props}
 			onPress={() => {
 				if (haptic) tap();
 				onPress?.();
 			}}
-			style={({ pressed }) => [
-				style,
-				pressed && styles.pressed,
-				props.disabled && styles.disabled,
-			]}
+			onPressIn={() => {
+				press.value = withTiming(1, { duration: 80 });
+			}}
+			onPressOut={() => {
+				press.value = withSpring(0, spring);
+			}}
+			style={props.disabled ? [styles.disabled, style] : [style, pressing]}
 		>
 			{children}
-		</Pressable>
+		</AnimatedPressable>
 	);
 }
 
@@ -74,7 +103,7 @@ export function Button({
 	label: string;
 	onPress: () => void;
 	icon?: IconName;
-	variant?: "primary" | "soft" | "ghost" | "danger";
+	variant?: "primary" | "soft" | "ghost" | "danger" | "quietDanger";
 	busy?: boolean;
 	disabled?: boolean;
 	style?: StyleProp<ViewStyle>;
@@ -84,12 +113,14 @@ export function Button({
 		soft: color.primary,
 		ghost: color.foreground,
 		danger: color.destructive,
+		quietDanger: color.destructive,
 	}[variant];
 	const background = {
 		primary: color.primaryStrong,
 		soft: color.primaryMuted,
 		ghost: color.elevated,
 		danger: color.destructiveMuted,
+		quietDanger: "transparent",
 	}[variant];
 	return (
 		<Touchable
@@ -223,8 +254,25 @@ export function Segments<T extends string>({
 	options: readonly { value: T; label: string }[];
 	onChange: (value: T) => void;
 }) {
+	const [width, setWidth] = useState(0);
+	const step = options.length > 0 ? (width - 6) / options.length : 0;
+	const index = Math.max(
+		0,
+		options.findIndex((option) => option.value === value),
+	);
+	const x = useDerivedValue(() => withSpring(index * step, spring));
+	const thumb = useAnimatedStyle(() => ({
+		transform: [{ translateX: x.value }],
+	}));
 	return (
-		<View accessibilityRole="tablist" style={styles.segments}>
+		<View
+			accessibilityRole="tablist"
+			onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)}
+			style={styles.segments}
+		>
+			{width > 0 ? (
+				<Animated.View style={[styles.segmentThumb, { width: step }, thumb]} />
+			) : null}
 			{options.map((option) => {
 				const selected = option.value === value;
 				return (
@@ -236,7 +284,7 @@ export function Segments<T extends string>({
 							tap();
 							onChange(option.value);
 						}}
-						style={[styles.segment, selected && styles.segmentOn]}
+						style={styles.segment}
 					>
 						<Text
 							maxFontSizeMultiplier={1.15}
@@ -266,12 +314,15 @@ export function Section({
 	title,
 	action,
 	onAction,
+	aside,
 	children,
 }: {
 	title: string;
 	action?: string;
 	onAction?: () => void;
-	children: ReactNode;
+	/** Controle no canto do título. */
+	aside?: ReactNode;
+	children?: ReactNode;
 }) {
 	return (
 		<View style={styles.section}>
@@ -287,6 +338,7 @@ export function Section({
 						<Text style={styles.link}>{action}</Text>
 					</Touchable>
 				) : null}
+				{aside}
 			</View>
 			{children}
 		</View>
@@ -322,21 +374,25 @@ export function Avatar({
 	size = 48,
 	icon,
 	tint = color.primary,
+	fallback,
 }: {
 	uri?: string;
 	name: string;
+	/** Arte usada enquanto não há imagem própria. */
+	fallback?: ImageSource;
 	size?: number;
 	icon?: IconName;
 	tint?: string;
 }) {
 	const frame = { width: size, height: size, borderRadius: size * 0.28 };
-	if (uri && /^https?:\/\//.test(uri))
+	const source = uri && /^https?:\/\//.test(uri) ? { uri } : fallback;
+	if (source)
 		return (
 			<Image
 				accessible={false}
 				contentFit="cover"
-				contentPosition="top"
-				source={{ uri }}
+				contentPosition={source === fallback ? "center" : "top"}
+				source={source}
 				style={[frame, styles.avatar]}
 				transition={150}
 			/>
@@ -382,16 +438,19 @@ export function HpBar({
 	height?: number;
 }) {
 	const ratio = max > 0 ? Math.min(1, Math.max(0, current / max)) : 0;
+	// A barra corre até o valor novo e muda de cor no caminho.
+	const filled = useDerivedValue(() => withTiming(ratio, { duration: 420 }));
+	const fill = useAnimatedStyle(() => ({
+		width: `${filled.value * 100}%`,
+		backgroundColor: interpolateColor(
+			filled.value,
+			[0.15, 0.3, 0.45, 0.6],
+			[color.destructive, color.warning, color.warning, color.success],
+		),
+	}));
 	return (
 		<View style={[styles.track, { height, borderRadius: height / 2 }]}>
-			<View
-				style={{
-					width: `${ratio * 100}%`,
-					height,
-					borderRadius: height / 2,
-					backgroundColor: hpTint(current, max),
-				}}
-			/>
+			<Animated.View style={[{ height, borderRadius: height / 2 }, fill]} />
 		</View>
 	);
 }
@@ -483,6 +542,129 @@ export function Loading({ label = "Carregando" }: { label?: string }) {
 	);
 }
 
+/** Contorno do conteúdo enquanto ele chega: a tela não pula quando aparece. */
+export function Skeleton({ style }: { style?: StyleProp<ViewStyle> }) {
+	const still = useReducedMotion();
+	const glow = useSharedValue(0.45);
+	useEffect(() => {
+		if (!still)
+			glow.value = withRepeat(withTiming(1, { duration: 750 }), -1, true);
+		return () => cancelAnimation(glow);
+	}, [glow, still]);
+	const pulse = useAnimatedStyle(() => ({ opacity: glow.value }));
+	return <Animated.View style={[styles.skeleton, style, pulse]} />;
+}
+
+export function SkeletonRows({ count = 7 }: { count?: number }) {
+	return (
+		<View
+			accessible
+			accessibilityLabel="Carregando"
+			accessibilityState={{ busy: true }}
+			style={styles.skeletonRows}
+		>
+			{Array.from({ length: count }, (_, row) => `linha-${row}`).map((row) => (
+				<View key={row} style={styles.skeletonRow}>
+					<Skeleton style={styles.skeletonAvatar} />
+					<View style={styles.skeletonText}>
+						<Skeleton style={styles.skeletonTitle} />
+						<Skeleton style={styles.skeletonLine} />
+					</View>
+				</View>
+			))}
+		</View>
+	);
+}
+
+/** Painel que sobe por cima da tela: título e conteúdo curto. */
+export function SheetFrame({
+	title,
+	action,
+	children,
+}: {
+	title: string;
+	action?: ReactNode;
+	children: ReactNode;
+}) {
+	return (
+		<View style={styles.sheet}>
+			<View style={styles.sheetTop}>
+				<Text
+					accessibilityRole="header"
+					numberOfLines={2}
+					style={[text.heading, styles.flex]}
+				>
+					{title}
+				</Text>
+				{action}
+			</View>
+			{children}
+		</View>
+	);
+}
+
+/** Linha de menu com ícone. */
+export function MenuRow({
+	icon,
+	label,
+	detail,
+	onPress,
+	external = false,
+}: {
+	icon: IconName;
+	label: string;
+	detail?: string;
+	onPress: () => void;
+	external?: boolean;
+}) {
+	return (
+		<Touchable onPress={onPress} style={styles.menuRow}>
+			<View style={styles.menuIcon}>
+				<Ionicons name={icon} size={19} color={color.primary} />
+			</View>
+			<View style={styles.flex}>
+				<Text numberOfLines={1} style={text.body}>
+					{label}
+				</Text>
+				{detail ? (
+					<Text numberOfLines={1} style={text.small}>
+						{detail}
+					</Text>
+				) : null}
+			</View>
+			<Ionicons
+				name={external ? "open-outline" : "chevron-forward"}
+				size={17}
+				color={color.mutedForeground}
+			/>
+		</Touchable>
+	);
+}
+
+/** Entrada suave e em sequência dos blocos de uma tela. */
+export function Appear({
+	children,
+	order = 0,
+	style,
+}: {
+	children: ReactNode;
+	order?: number;
+	style?: StyleProp<ViewStyle>;
+}) {
+	return (
+		<Animated.View
+			entering={FadeInDown.delay(Math.min(order, 8) * 45)
+				.duration(320)
+				.withInitialValues({ transform: [{ translateY: 14 }], opacity: 0 })}
+			// Quando um bloco some, os outros deslizam para o lugar.
+			layout={LinearTransition.duration(260)}
+			style={style}
+		>
+			{children}
+		</Animated.View>
+	);
+}
+
 export function Failure({
 	error,
 	onRetry,
@@ -521,14 +703,16 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 		setToast(value);
 		timer.current = setTimeout(
 			() => setToast(null),
-			value.action || value.tone === "error" ? 6000 : 2800,
+			value.action || value.tone === "error" ? 6000 : 3500,
 		);
 	}, []);
 	return (
 		<ToastContext.Provider value={show}>
 			{children}
 			{toast ? (
-				<View
+				<Animated.View
+					entering={FadeInDown.springify().damping(20).stiffness(240)}
+					exiting={FadeOutDown.duration(160)}
 					pointerEvents="box-none"
 					style={[styles.toastArea, { bottom: insets.bottom + 64 }]}
 				>
@@ -550,7 +734,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 							</Touchable>
 						) : null}
 					</View>
-				</View>
+				</Animated.View>
 			) : null}
 		</ToastContext.Provider>
 	);
@@ -571,7 +755,6 @@ export function useToast() {
 const styles = StyleSheet.create({
 	flex: { flex: 1, minWidth: 0 },
 	center: { textAlign: "center" },
-	pressed: { opacity: 0.72, transform: [{ scale: 0.985 }] },
 	disabled: { opacity: 0.4 },
 	link: { color: color.primary, fontFamily: font.semibold, fontSize: 14 },
 	button: {
@@ -632,7 +815,14 @@ const styles = StyleSheet.create({
 		justifyContent: "center",
 		borderRadius: radius.sm + 1,
 	},
-	segmentOn: { backgroundColor: color.primaryMuted },
+	segmentThumb: {
+		position: "absolute",
+		top: 3,
+		bottom: 3,
+		left: 3,
+		borderRadius: radius.sm + 1,
+		backgroundColor: color.primaryMuted,
+	},
 	segmentLabel: {
 		color: color.mutedForeground,
 		fontFamily: font.medium,
@@ -690,6 +880,36 @@ const styles = StyleSheet.create({
 		backgroundColor: color.primaryMuted,
 	},
 	emptyAction: { marginTop: 10 },
+	sheet: { gap: 14, padding: gutter, paddingTop: 22, paddingBottom: 28 },
+	sheetTop: {
+		minHeight: 28,
+		flexDirection: "row",
+		alignItems: "center",
+		gap: 10,
+	},
+	menuRow: {
+		minHeight: 56,
+		flexDirection: "row",
+		alignItems: "center",
+		gap: 12,
+		borderBottomWidth: StyleSheet.hairlineWidth,
+		borderBottomColor: color.border,
+	},
+	menuIcon: {
+		width: 36,
+		height: 36,
+		borderRadius: radius.sm,
+		alignItems: "center",
+		justifyContent: "center",
+		backgroundColor: color.primaryMuted,
+	},
+	skeleton: { borderRadius: radius.sm, backgroundColor: color.elevated },
+	skeletonRows: { paddingHorizontal: gutter, gap: 20, paddingTop: 10 },
+	skeletonRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+	skeletonAvatar: { width: 48, height: 48, borderRadius: radius.md },
+	skeletonText: { flex: 1, gap: 8 },
+	skeletonTitle: { width: "62%", height: 14 },
+	skeletonLine: { width: "40%", height: 11 },
 	toastArea: { position: "absolute", left: gutter, right: gutter },
 	toast: {
 		flexDirection: "row",
