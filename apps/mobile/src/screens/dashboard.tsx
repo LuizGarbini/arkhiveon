@@ -1,7 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useQueryClient } from "@tanstack/react-query";
 import { LinearGradient } from "expo-linear-gradient";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import {
 	Alert,
 	RefreshControl,
@@ -145,6 +145,12 @@ export function DashboardScreen() {
 				</Appear>
 			) : null}
 
+			{sessions.data && sessions.items.length === 0 ? (
+				<Appear key={`dicas-${active.id}`} order={2}>
+					<Tips canLog={canLog} />
+				</Appear>
+			) : null}
+
 			{last ? (
 				<Appear order={2}>
 					<Touchable
@@ -211,6 +217,68 @@ export function DashboardScreen() {
 				)}
 			</Appear>
 		</ScrollView>
+	);
+}
+
+/**
+ * Dicas do Mestre Vinte, ideia do app do Gabriel (PR #274). Só aparecem
+ * enquanto a campanha não tem sessão registrada, para não pesar depois.
+ */
+function Tips({ canLog }: { canLog: boolean }) {
+	const nav = useNav();
+	const roll = useDice();
+	const tips: { title: string; art: ReactNode; go: () => void }[] = [
+		{
+			title: "Role um d20 a qualquer hora",
+			art: <Die size={64} value={20} />,
+			go: () => roll({ label: "d20", modifier: 0 }),
+		},
+		{
+			title: "Jogue no mapa com o grupo",
+			art: <Ionicons name="map-outline" size={52} color={color.primary} />,
+			go: () => nav.navigate("Table"),
+		},
+		canLog
+			? {
+					title: "Anote a sessão enquanto ela acontece",
+					art: (
+						<Ionicons name="create-outline" size={52} color={color.primary} />
+					),
+					go: () => nav.navigate("Form", { kind: "session" }),
+				}
+			: {
+					title: "Abra as fichas do grupo",
+					art: (
+						<Ionicons name="people-outline" size={52} color={color.primary} />
+					),
+					go: () => nav.navigate("Tabs", { screen: "Personagens" }),
+				},
+	];
+	return (
+		<Section title="Dicas do Mestre Vinte">
+			<ScrollView
+				contentContainerStyle={styles.party}
+				horizontal
+				showsHorizontalScrollIndicator={false}
+				style={styles.bleed}
+			>
+				{tips.map((tip) => (
+					<Touchable key={tip.title} onPress={tip.go}>
+						<LinearGradient
+							colors={[color.heroFrom, color.heroTo]}
+							end={{ x: 1, y: 1 }}
+							start={{ x: 0, y: 0 }}
+							style={styles.tip}
+						>
+							<View style={styles.tipArt}>{tip.art}</View>
+							<Text numberOfLines={3} style={[text.strong, styles.tipText]}>
+								{tip.title}
+							</Text>
+						</LinearGradient>
+					</Touchable>
+				))}
+			</ScrollView>
+		</Section>
 	);
 }
 
@@ -784,6 +852,17 @@ const styles = StyleSheet.create({
 		backgroundColor: color.elevated,
 	},
 	bleed: { marginHorizontal: -gutter },
+	// 152 de largura: em telas de 360 a 430 o terceiro cartão aparece cortado, convidando a deslizar.
+	tip: {
+		width: 152,
+		minHeight: 168,
+		padding: 14,
+		gap: 10,
+		borderRadius: radius.lg,
+		justifyContent: "space-between",
+	},
+	tipArt: { flex: 1, alignItems: "center", justifyContent: "center" },
+	tipText: { color: color.onPrimary, textAlign: "center" },
 	party: { gap: 14, paddingHorizontal: gutter },
 	member: { width: 60, gap: 6, alignItems: "center" },
 	memberName: {
