@@ -404,9 +404,10 @@ export function Avatar({
 				transition={150}
 			/>
 		);
-	const initials = name
+	// "Aldric, o ferreiro cego" vira "A"; "Irmã Veyra" vira "IV".
+	const initials = (name.split(",")[0] ?? "")
 		.split(/\s+/)
-		.filter(Boolean)
+		.filter((word) => word.length > 2)
 		.slice(0, 2)
 		.map((word) => word[0]?.toUpperCase())
 		.join("");
@@ -419,7 +420,7 @@ export function Avatar({
 					allowFontScaling={false}
 					style={{ color: tint, fontFamily: font.bold, fontSize: size * 0.34 }}
 				>
-					{initials || "?"}
+					{initials || name.trim()[0]?.toUpperCase() || "?"}
 				</Text>
 			)}
 		</View>
