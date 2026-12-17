@@ -69,15 +69,18 @@ export function Touchable({
 	haptic?: boolean;
 }) {
 	const press = useSharedValue(0);
+	const off = Boolean(props.disabled);
+	// Desativar no meio do toque não pode deixar o botão encolhido.
 	const pressing = useAnimatedStyle(() => ({
-		opacity: 1 - press.value * 0.22,
-		transform: [{ scale: 1 - press.value * 0.03 }],
+		opacity: off ? 0.45 : 1 - press.value * 0.22,
+		transform: [{ scale: off ? 1 : 1 - press.value * 0.03 }],
 	}));
 	return (
 		<AnimatedPressable
 			accessibilityRole="button"
 			{...props}
 			onPress={() => {
+				press.value = withSpring(0, spring);
 				if (haptic) tap();
 				onPress?.();
 			}}
@@ -87,7 +90,7 @@ export function Touchable({
 			onPressOut={() => {
 				press.value = withSpring(0, spring);
 			}}
-			style={props.disabled ? [styles.disabled, style] : [style, pressing]}
+			style={[style, pressing]}
 		>
 			{children}
 		</AnimatedPressable>
@@ -796,7 +799,6 @@ export function useToast() {
 const styles = StyleSheet.create({
 	flex: { flex: 1, minWidth: 0 },
 	center: { textAlign: "center" },
-	disabled: { opacity: 0.4 },
 	link: { color: color.primary, fontFamily: font.semibold, fontSize: 14 },
 	button: {
 		minHeight: 48,

@@ -32,6 +32,8 @@ export type StackParams = {
 	Campaign: undefined;
 	CampaignForm: { edit?: boolean } | undefined;
 	InvitePerson: undefined;
+	Setup: undefined;
+	Schedule: undefined;
 	JoinCampaign: undefined;
 	Images: undefined;
 	ImageEdit: { id: string };

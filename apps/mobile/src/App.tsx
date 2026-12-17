@@ -71,6 +71,7 @@ import {
 } from "./screens/lists";
 import { LootScreen, QuestFormScreen, QuestsScreen } from "./screens/quests";
 import { QuickEditScreen, RelationScreen } from "./screens/quick";
+import { ScheduleScreen, SetupScreen } from "./screens/setup";
 import { SheetScreen } from "./screens/sheet";
 import { WebScreen } from "./screens/web";
 import { SessionProvider, useSession } from "./session";
@@ -208,6 +209,7 @@ function Navigator() {
 					}}
 				>
 					<Stack.Screen component={FormScreen} name="Form" />
+					<Stack.Screen component={SetupScreen} name="Setup" />
 					<Stack.Screen component={NewCharacterScreen} name="NewCharacter" />
 					<Stack.Screen component={EditCharacterScreen} name="EditCharacter" />
 					<Stack.Screen component={CampaignFormScreen} name="CampaignForm" />
@@ -219,6 +221,7 @@ function Navigator() {
 					screenOptions={{ ...sheet, sheetAllowedDetents: "fitToContents" }}
 				>
 					<Stack.Screen component={HpScreen} name="Hp" />
+					<Stack.Screen component={ScheduleScreen} name="Schedule" />
 					<Stack.Screen component={InventoryItemScreen} name="InventoryItem" />
 					<Stack.Screen component={QuickEditScreen} name="QuickEdit" />
 					<Stack.Screen component={RelationScreen} name="Relation" />

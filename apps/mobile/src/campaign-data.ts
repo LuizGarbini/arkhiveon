@@ -7,6 +7,7 @@ import {
 	maxOwnedWorlds,
 	worldLimitError,
 } from "@/lib/worldbuilding/plan-limits";
+import type { CampaignData } from "./agenda";
 import { db } from "./backend";
 import { useCampaign } from "./campaign";
 import { useUserId } from "./session";
@@ -23,6 +24,7 @@ export interface CampaignDraft {
 	system: RpgSystem;
 	/** Mundo existente, ou o nome de um novo. */
 	world: { id: string } | { name: string };
+	data?: CampaignData;
 }
 
 export function useOwnedWorlds() {
@@ -101,14 +103,17 @@ export function useCampaignActions() {
 			const undoWorld = async () => {
 				if (newWorld) await db().from("worlds").delete().eq("id", worldId);
 			};
-			const campaign = await db().from("campaigns").insert({
-				id,
-				name: draft.name.trim(),
-				description: draft.description.trim(),
-				owner_id: userId,
-				world_id: worldId,
-				system: draft.system,
-			});
+			const campaign = await db()
+				.from("campaigns")
+				.insert({
+					id,
+					name: draft.name.trim(),
+					description: draft.description.trim(),
+					owner_id: userId,
+					world_id: worldId,
+					system: draft.system,
+					data: draft.data ?? {},
+				});
 			if (campaign.error) {
 				await undoWorld();
 				throw campaign.error;

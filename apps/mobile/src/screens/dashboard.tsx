@@ -13,14 +13,18 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import type { Campaign, Character } from "@/lib/store/types";
+import { countdown, dayLabel, nextSession, useCampaignData } from "../agenda";
 import { useCampaign } from "../campaign";
+import { usePendingInvites } from "../campaign-data";
 import { classLine, healthMax, systemName } from "../character";
+import { D20 as Die } from "../d20";
 import {
 	answerInvite,
 	useCanCreate,
 	useEntities,
 	useInvites,
 	useLibraryEnabled,
+	useMembers,
 } from "../data";
 import { entitySubtitle, type IconName } from "../entities";
 import { useNav } from "../navigation";
@@ -98,7 +102,7 @@ export function DashboardScreen() {
 					<Skeleton style={styles.waitingCard} />
 					<Skeleton style={styles.waitingCard} />
 				</View>
-			) : (
+			) : isStaff && characters.items.length === 0 ? null : (
 				<Appear key={active.id} order={1} style={styles.group}>
 					{featured ? <MyCharacter character={featured} /> : null}
 					{party.length > 0 ? (
@@ -118,30 +122,26 @@ export function DashboardScreen() {
 								))}
 							</ScrollView>
 						</Section>
-					) : featured ? null : isStaff ? (
-						<View style={styles.start}>
-							<Button
-								icon="add"
-								label="Criar ficha"
-								onPress={() => nav.navigate("NewCharacter")}
-								style={styles.startButton}
-								variant="soft"
-							/>
-							<Button
-								icon="person-add-outline"
-								label="Chamar gente"
-								onPress={() => nav.navigate("Campaign")}
-								style={styles.startButton}
-								variant="soft"
-							/>
-						</View>
-					) : (
+					) : featured || isStaff ? null : (
 						<Text style={text.small}>
 							As fichas do grupo aparecem aqui assim que o mestre as criar.
 						</Text>
 					)}
 				</Appear>
 			)}
+
+			{active.myRole === "owner" &&
+			characters.data &&
+			sessions.data &&
+			(characters.items.length === 0 || sessions.items.length === 0) ? (
+				<Appear key={`passos-${active.id}`} order={2}>
+					<FirstSteps
+						campaignId={active.id}
+						hasCharacter={characters.items.length > 0}
+						hasSession={sessions.items.length > 0}
+					/>
+				</Appear>
+			) : null}
 
 			{last ? (
 				<Appear order={2}>
@@ -277,24 +277,181 @@ function Hero({
 					<Avatar name={userName} size={44} uri={avatarUrl} />
 				</Touchable>
 			</View>
-			<Touchable
-				accessibilityLabel="Entrar na mesa"
-				haptic
-				onPress={() =>
-					nav.navigate("Web", {
-						path: `/campaigns/${campaign.id}/vtt`,
-						title: "Mesa",
-						fullScreen: true,
-					})
-				}
-				style={styles.heroButton}
-			>
-				<Ionicons name="play" size={17} color={color.heroTo} />
-				<Text maxFontSizeMultiplier={1.2} style={styles.heroButtonLabel}>
-					Entrar na mesa
-				</Text>
-			</Touchable>
+			<View style={styles.heroActions}>
+				<Touchable
+					accessibilityLabel="Entrar na mesa"
+					haptic
+					onPress={() =>
+						nav.navigate("Web", {
+							path: `/campaigns/${campaign.id}/vtt`,
+							title: "Mesa",
+							fullScreen: true,
+						})
+					}
+					style={styles.heroButton}
+				>
+					<Ionicons name="play" size={17} color={color.heroTo} />
+					<Text maxFontSizeMultiplier={1.2} style={styles.heroButtonLabel}>
+						Entrar na mesa
+					</Text>
+				</Touchable>
+				<NextSession owner={campaign.myRole === "owner"} />
+			</View>
 		</LinearGradient>
+	);
+}
+
+/** Quanto falta para jogar. Só o mestre marca; o resto da mesa acompanha. */
+function NextSession({ owner }: { owner: boolean }) {
+	const nav = useNav();
+	const { data } = useCampaignData();
+	if (!data) return null;
+	const now = new Date();
+	const day = nextSession(data.agenda, now);
+	if (!day && !owner) return null;
+	const title = day ? countdown(day, now) : "Marcar sessão";
+	const label = day
+		? `Próxima sessão: ${dayLabel(day)}. ${title}`
+		: "Marcar a próxima sessão";
+	const content = (
+		<>
+			<Ionicons name="calendar-outline" size={18} color={color.onPrimary} />
+			<View style={styles.shrink}>
+				<Text
+					maxFontSizeMultiplier={1.1}
+					numberOfLines={1}
+					style={styles.nextTitle}
+				>
+					{title}
+				</Text>
+				{day ? (
+					<Text
+						adjustsFontSizeToFit
+						maxFontSizeMultiplier={1.1}
+						minimumFontScale={0.85}
+						numberOfLines={1}
+						style={styles.nextDay}
+					>
+						{dayLabel(day)}
+					</Text>
+				) : null}
+			</View>
+		</>
+	);
+	return owner ? (
+		<Touchable
+			accessibilityLabel={label}
+			onPress={() => nav.navigate("Schedule")}
+			style={styles.next}
+		>
+			{content}
+		</Touchable>
+	) : (
+		<View accessibilityLabel={label} accessible style={styles.next}>
+			{content}
+		</View>
+	);
+}
+
+/** Campanha nova: o que falta para a mesa ganhar vida. Some com ficha e sessão. */
+function FirstSteps({
+	campaignId,
+	hasCharacter,
+	hasSession,
+}: {
+	campaignId: string;
+	hasCharacter: boolean;
+	hasSession: boolean;
+}) {
+	const nav = useNav();
+	const { data } = useCampaignData();
+	const npcs = useEntities("npc");
+	const members = useMembers();
+	const invites = usePendingInvites(campaignId, true);
+	const steps: {
+		label: string;
+		icon: IconName;
+		done: boolean;
+		go: () => void;
+	}[] = [
+		{
+			label: "Chame os jogadores",
+			icon: "person-add-outline",
+			done: (members.data?.length ?? 0) > 1 || Boolean(invites.data?.length),
+			go: () => nav.navigate("InvitePerson"),
+		},
+		{
+			label: "Crie a primeira ficha",
+			icon: "people-outline",
+			done: hasCharacter,
+			go: () => nav.navigate("NewCharacter"),
+		},
+		{
+			label: "Anote um NPC",
+			icon: "chatbubble-ellipses-outline",
+			done: npcs.items.length > 0,
+			go: () => nav.navigate("Form", { kind: "npc" }),
+		},
+		{
+			label: "Registre a primeira sessão",
+			icon: "book-outline",
+			done: hasSession,
+			go: () => nav.navigate("Form", { kind: "session" }),
+		},
+	];
+	const roll = data?.firstRoll;
+	const done = steps.filter((step) => step.done).length + (roll ? 1 : 0);
+	return (
+		<Section
+			aside={
+				<Text style={text.small}>
+					{done} de {steps.length + (roll ? 1 : 0)}
+				</Text>
+			}
+			title="Primeiros passos"
+		>
+			<Card style={styles.steps}>
+				{roll ? (
+					<View style={styles.step}>
+						<View style={styles.stepIcon}>
+							<Die size={32} />
+						</View>
+						<Text style={[text.body, styles.stepDone]}>
+							Primeiro d20: deu {roll}
+						</Text>
+					</View>
+				) : null}
+				{steps.map((step) =>
+					step.done ? (
+						<View
+							key={step.label}
+							accessibilityLabel={`${step.label}: feito`}
+							accessible
+							style={styles.step}
+						>
+							<View style={[styles.stepIcon, styles.stepBox]}>
+								<Ionicons name="checkmark" size={18} color={color.success} />
+							</View>
+							<Text style={[text.body, styles.stepDone]}>{step.label}</Text>
+						</View>
+					) : (
+						<Touchable key={step.label} onPress={step.go} style={styles.step}>
+							<View style={[styles.stepIcon, styles.stepBox]}>
+								<Ionicons name={step.icon} size={18} color={color.primary} />
+							</View>
+							<Text numberOfLines={1} style={[text.strong, styles.flex]}>
+								{step.label}
+							</Text>
+							<Ionicons
+								name="chevron-forward"
+								size={17}
+								color={color.mutedForeground}
+							/>
+						</Touchable>
+					),
+				)}
+			</Card>
+		</Section>
 	);
 }
 
@@ -454,19 +611,26 @@ function NoCampaign() {
 			style={styles.screen}
 		>
 			<Invites />
-			<LinearGradient
-				colors={[color.heroFrom, color.heroTo]}
-				style={[styles.hero, styles.welcomeHero]}
-			>
-				<Text style={styles.heroTitle}>Toda crônica começa por uma mesa</Text>
-				<Text style={styles.welcomeText}>
-					Crie sua campanha ou peça ao mestre um convite para o seu e-mail.
-				</Text>
-			</LinearGradient>
+			<View style={styles.welcomeArt}>
+				<Appear>
+					<Die size={168} value={20} />
+				</Appear>
+				<Appear order={2}>
+					<Text
+						accessibilityRole="header"
+						style={[text.title, styles.welcomeText]}
+					>
+						Toda crônica começa por uma mesa
+					</Text>
+					<Text style={[text.body, styles.welcomeText, styles.welcomeNote]}>
+						Responda algumas perguntas e ela sai montada.
+					</Text>
+				</Appear>
+			</View>
 			<Button
-				icon="add"
-				label="Criar campanha"
-				onPress={() => nav.navigate("CampaignForm")}
+				label="Montar minha mesa"
+				onPress={() => nav.navigate("Setup")}
+				style={styles.welcomeMain}
 			/>
 			<Button
 				icon="link-outline"
@@ -484,8 +648,44 @@ function NoCampaign() {
 }
 
 const styles = StyleSheet.create({
-	start: { flexDirection: "row", gap: 10 },
-	startButton: { flex: 1 },
+	shrink: { flexShrink: 1, minWidth: 0 },
+	heroActions: { flexDirection: "row", alignItems: "center", gap: 10 },
+	next: {
+		flex: 1,
+		minWidth: 0,
+		minHeight: 46,
+		flexDirection: "row",
+		alignItems: "center",
+		gap: 9,
+		paddingHorizontal: 11,
+		borderRadius: radius.md,
+		backgroundColor: "hsla(255, 80%, 92%, 0.13)",
+	},
+	nextTitle: {
+		color: color.onPrimary,
+		fontFamily: font.semibold,
+		fontSize: 13,
+	},
+	nextDay: {
+		color: "hsla(255, 80%, 94%, 0.8)",
+		fontFamily: font.regular,
+		fontSize: 11,
+	},
+	steps: { gap: 0, paddingVertical: 4 },
+	step: {
+		minHeight: 48,
+		flexDirection: "row",
+		alignItems: "center",
+		gap: 12,
+	},
+	stepIcon: {
+		width: 34,
+		height: 34,
+		alignItems: "center",
+		justifyContent: "center",
+	},
+	stepBox: { borderRadius: radius.sm, backgroundColor: color.primaryMuted },
+	stepDone: { color: color.mutedForeground },
 	flex: { flex: 1, minWidth: 0 },
 	tight: { gap: 4 },
 	screen: { flex: 1, backgroundColor: color.background },
@@ -587,6 +787,14 @@ const styles = StyleSheet.create({
 	waiting: { gap: 12 },
 	waitingCard: { height: 84, borderRadius: radius.lg },
 	welcome: { flexGrow: 1, justifyContent: "center" },
-	welcomeHero: { justifyContent: "flex-end", minHeight: 240 },
-	welcomeText: { ...text.body, color: "hsla(255, 80%, 94%, 0.85)" },
+	welcomeArt: {
+		flex: 1,
+		minHeight: 320,
+		alignItems: "center",
+		justifyContent: "center",
+		gap: 28,
+	},
+	welcomeText: { textAlign: "center" },
+	welcomeNote: { marginTop: 8, color: color.mutedForeground },
+	welcomeMain: { minHeight: 52 },
 });
