@@ -165,6 +165,7 @@ export function QuestsScreen() {
 			) : empty ? (
 				<Empty
 					icon={tab === "quests" ? "compass-outline" : "gift-outline"}
+					mascot
 					title={tab === "quests" ? "Nenhuma missão" : "Nada para dividir"}
 					message={`${
 						tab === "quests"

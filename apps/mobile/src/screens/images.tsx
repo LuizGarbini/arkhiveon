@@ -142,6 +142,7 @@ export function ImagesScreen() {
 					ListEmptyComponent={
 						<Empty
 							icon="images-outline"
+							mascot={!term}
 							title={term ? "Nada encontrado" : "Nenhuma imagem ainda"}
 							message={
 								term

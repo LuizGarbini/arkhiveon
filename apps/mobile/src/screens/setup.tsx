@@ -29,11 +29,13 @@ import {
 	weekdays,
 } from "../agenda";
 import { useCampaignActions, useOwnedWorlds } from "../campaign-data";
-import { D20, RollableD20 } from "../d20";
+import { RollableD20 } from "../d20";
 import { fold, type IconName } from "../entities";
 import { SwitchField, TextField } from "../fields";
+import { MestreVinte } from "../mestre";
 import { useNav } from "../navigation";
 import { useProfile } from "../session";
+import { taglines } from "../taglines";
 import { color, font, gutter, radius, text, touch } from "../theme";
 import {
 	Appear,
@@ -55,7 +57,7 @@ const popular = [
 	"ordem",
 	"coc",
 	"vampire",
-	"pathfinder",
+	"generic",
 ];
 const modern = [
 	"ordem",
@@ -78,6 +80,8 @@ const names = {
 			"Mar das Cinzas",
 			"Ermos de Tharn",
 			"Alta Meridiana",
+			"Nhandara",
+			"Sertão de Ferro",
 		],
 		modern: [
 			"Porto Sombrio",
@@ -97,6 +101,9 @@ const names = {
 			"O Pacto de Ferro",
 			"A Coroa Afundada",
 			"Onde Dormem os Dragões",
+			"Dívida com o Dragão",
+			"Sete Chaves de Sal",
+			"A Última Caravana",
 		],
 		modern: [
 			"O Andar que Não Existe",
@@ -179,13 +186,18 @@ export function SetupScreen() {
 		if (!system) return;
 		setBusy(true);
 		try {
-			await create({
+			const creation = create({
 				name: campaign,
 				description: "",
 				system,
 				world: existing ? { id: existing.id } : { name: world },
 				data: agenda ? { agenda } : {},
 			});
+			// Numa rede rápida a tela de montagem só piscaria.
+			await Promise.all([
+				creation,
+				new Promise((done) => setTimeout(done, 1100)),
+			]);
 			setPhase("built");
 		} catch (error) {
 			toast.fail(error);
@@ -195,6 +207,16 @@ export function SetupScreen() {
 	}
 
 	const enter = () => nav.popTo("Tabs", { screen: "Painel" });
+
+	if (busy)
+		return (
+			<View style={[styles.screen, styles.stage]}>
+				<MestreVinte pose="preparar" size={280} />
+				<Text accessibilityLiveRegion="polite" style={text.title}>
+					Montando sua mesa…
+				</Text>
+			</View>
+		);
 
 	if (phase !== "questions") {
 		const day = nextSession(agenda, new Date());
@@ -209,7 +231,7 @@ export function SetupScreen() {
 				{phase === "built" ? (
 					<View key="built" style={styles.stage}>
 						<Appear>
-							<D20 size={150} />
+							<MestreVinte pose="celebrar" size={280} />
 						</Appear>
 						<Appear order={2}>
 							<Text
@@ -345,7 +367,10 @@ export function SetupScreen() {
 			),
 		},
 		system: {
-			ask: "Qual sistema vocês jogam?",
+			ask:
+				role === "master"
+					? "Colega de profissão! Qual sistema você mestra?"
+					: "Qual sistema vocês jogam?",
 			ready: system !== null,
 			body: <SystemList onChange={setSystem} value={system} />,
 		},
@@ -412,7 +437,6 @@ export function SetupScreen() {
 		>
 			<View style={[styles.top, { paddingTop: insets.top + 6 }]}>
 				<IconButton
-					disabled={busy}
 					icon={index === 0 ? "close" : "chevron-back"}
 					label={index === 0 ? "Fechar" : "Pergunta anterior"}
 					onPress={back}
@@ -431,7 +455,6 @@ export function SetupScreen() {
 			</ScrollView>
 			<View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>
 				<Button
-					busy={busy}
 					disabled={!page.ready || worlds.isPending}
 					label={page.label ?? "Continuar"}
 					onPress={step === "when" ? () => void build() : next}
@@ -460,11 +483,11 @@ function Progress({ step, of }: { step: number; of: number }) {
 	);
 }
 
-/** Quem faz as perguntas. O d20 guarda o lugar do mascote. */
+/** O Mestre Vinte faz as perguntas. */
 function Guide({ says }: { says: string }) {
 	return (
 		<View style={styles.guide}>
-			<D20 size={64} />
+			<MestreVinte pose="perguntar" size={96} />
 			<View style={styles.bubble}>
 				<View style={styles.bubbleTip} />
 				<Appear key={says}>
@@ -483,7 +506,7 @@ function Guide({ says }: { says: string }) {
 }
 
 const slide = {
-	from: { opacity: 0, transform: [{ translateX: 36 }] },
+	from: { opacity: 0.35, transform: [{ translateX: 36 }] },
 	to: { opacity: 1, transform: [{ translateX: 0 }] },
 };
 
@@ -560,7 +583,11 @@ function SystemList({
 	const [search, setSearch] = useState("");
 	const wanted = fold(search.trim());
 	const shown = wanted
-		? RPG_SYSTEMS.filter((system) => fold(system.label).includes(wanted))
+		? RPG_SYSTEMS.filter((system) =>
+				fold(`${system.label} ${taglines[system.value] ?? ""}`).includes(
+					wanted,
+				),
+			)
 		: popular.flatMap(
 				(id) => RPG_SYSTEMS.find((system) => system.value === id) ?? [],
 			);
@@ -578,6 +605,7 @@ function SystemList({
 			{list.map((system) => (
 				<Option
 					key={system.value}
+					detail={taglines[system.value]}
 					label={system.label}
 					onPress={() => onChange(system.value)}
 					selected={system.value === value}
@@ -822,9 +850,10 @@ const styles = StyleSheet.create({
 		minHeight: 88,
 		flexDirection: "row",
 		alignItems: "center",
-		gap: 16,
-		paddingHorizontal: gutter,
-		paddingVertical: 10,
+		gap: 8,
+		paddingLeft: 6,
+		paddingRight: gutter,
+		paddingVertical: 8,
 	},
 	bubble: {
 		flex: 1,

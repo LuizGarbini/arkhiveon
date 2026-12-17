@@ -42,6 +42,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { FullWindowOverlay } from "react-native-screens";
 import { errorMessage } from "./backend";
 import type { IconName } from "./entities";
+import { MestreVinte } from "./mestre";
 import { color, font, gutter, radius, text, touch } from "./theme";
 
 export const tap = () => void Haptics.selectionAsync().catch(() => {});
@@ -514,18 +515,25 @@ export function Empty({
 	message,
 	action,
 	onAction,
+	mascot = false,
 }: {
 	icon: IconName;
 	title: string;
 	message: string;
 	action?: string;
 	onAction?: () => void;
+	/** Tela inteira vazia: o Mestre Vinte cochila no lugar do ícone. */
+	mascot?: boolean;
 }) {
 	return (
 		<View style={styles.empty}>
-			<View style={styles.emptyIcon}>
-				<Ionicons name={icon} size={26} color={color.primary} />
-			</View>
+			{mascot ? (
+				<MestreVinte pose="dormir" size={190} />
+			) : (
+				<View style={styles.emptyIcon}>
+					<Ionicons name={icon} size={26} color={color.primary} />
+				</View>
+			)}
 			<Text style={[text.heading, styles.center]}>{title}</Text>
 			<Text style={[text.small, styles.center]}>{message}</Text>
 			{action && onAction ? (
@@ -647,8 +655,10 @@ export function MenuRow({
 	);
 }
 
+// Nunca parte do zero: num aparelho engasgado a entrada pode parar no meio,
+// e o conteúdo tem de continuar legível.
 const rise = {
-	from: { opacity: 0, transform: [{ translateY: 14 }] },
+	from: { opacity: 0.35, transform: [{ translateY: 14 }] },
 	to: { opacity: 1, transform: [{ translateY: 0 }] },
 };
 

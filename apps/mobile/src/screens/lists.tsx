@@ -107,6 +107,7 @@ function ListBody<T extends Entity>({
 				) : (
 					<Empty
 						icon={spec.icon}
+						mascot
 						title="Ainda está vazio"
 						message={spec.empty}
 						action={emptyAction?.label}

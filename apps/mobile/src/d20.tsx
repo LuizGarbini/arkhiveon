@@ -80,8 +80,13 @@ export function RollableD20({
 	const done = useRef(false);
 	const turn = useSharedValue(0);
 	const scale = useSharedValue(1);
+	const height = useSharedValue(0);
 	const moving = useAnimatedStyle(() => ({
-		transform: [{ rotate: `${turn.value}deg` }, { scale: scale.value }],
+		transform: [
+			{ translateY: height.value },
+			{ rotate: `${turn.value}deg` },
+			{ scale: scale.value },
+		],
 	}));
 
 	function roll() {
@@ -100,10 +105,16 @@ export function RollableD20({
 			duration: 1150,
 			easing: Easing.out(Easing.cubic),
 		});
+		height.value = withSequence(
+			withTiming(-size * 0.35, {
+				duration: 440,
+				easing: Easing.out(Easing.quad),
+			}),
+			withTiming(0, { duration: 660, easing: Easing.bounce }),
+		);
 		scale.value = withSequence(
-			withTiming(0.72, { duration: 260 }),
-			withTiming(1.08, { duration: 720 }),
-			withSpring(1, { damping: 9, stiffness: 190 }),
+			withTiming(0.82, { duration: 550 }),
+			withSpring(1, { damping: 9, stiffness: 160 }),
 		);
 		setTimeout(finish, 1100);
 	}

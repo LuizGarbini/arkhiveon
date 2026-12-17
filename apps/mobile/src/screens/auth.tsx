@@ -1,8 +1,8 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import { useRef, useState } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import {
+	Keyboard,
 	KeyboardAvoidingView,
 	Platform,
 	ScrollView,
@@ -12,6 +12,7 @@ import {
 	View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { MestreVinte } from "../mestre";
 import {
 	sendPasswordReset,
 	signIn,
@@ -42,7 +43,28 @@ const copy: Record<Mode, { title: string; subtitle: string; submit: string }> =
 		},
 	};
 
+let keyboardOpen = false;
+
+/** Avisa quando o teclado sobe ou desce; no iPhone, já no começo do movimento. */
+function watchKeyboard(changed: () => void) {
+	const when = Platform.OS === "ios" ? "keyboardWill" : "keyboardDid";
+	const subscriptions = [
+		Keyboard.addListener(`${when}Show`, () => {
+			keyboardOpen = true;
+			changed();
+		}),
+		Keyboard.addListener(`${when}Hide`, () => {
+			keyboardOpen = false;
+			changed();
+		}),
+	];
+	return () => {
+		for (const subscription of subscriptions) subscription.remove();
+	};
+}
+
 export function AuthScreen() {
+	const typing = useSyncExternalStore(watchKeyboard, () => keyboardOpen);
 	const [mode, setMode] = useState<Mode>("login");
 	const [name, setName] = useState("");
 	const [email, setEmail] = useState("");
@@ -130,10 +152,9 @@ export function AuthScreen() {
 						keyboardShouldPersistTaps="handled"
 					>
 						<View style={styles.brand}>
-							<Image
-								accessible={false}
-								source={require("../../assets/app-icon.png")}
-								style={styles.logo}
+							<MestreVinte
+								pose="acenar"
+								size={typing ? 110 : mode === "register" ? 190 : 230}
 							/>
 							<Text accessibilityRole="header" style={styles.title}>
 								{copy[mode].title}
@@ -277,7 +298,6 @@ const styles = StyleSheet.create({
 		padding: gutter + 8,
 	},
 	brand: { alignItems: "center", gap: 6 },
-	logo: { width: 76, height: 76, borderRadius: 20, marginBottom: 10 },
 	title: { ...text.title, textAlign: "center" },
 	subtitle: {
 		...text.body,

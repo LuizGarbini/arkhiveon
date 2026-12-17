@@ -117,6 +117,7 @@ export function LibraryScreen() {
 					ListEmptyComponent={
 						<Empty
 							icon="library-outline"
+							mascot={!term}
 							title={term ? "Nada encontrado" : "Nenhum PDF ainda"}
 							message={
 								term

@@ -11,7 +11,6 @@ import {
 	View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Path } from "react-native-svg";
 import type { Campaign, Character } from "@/lib/store/types";
 import { countdown, dayLabel, nextSession, useCampaignData } from "../agenda";
 import { useCampaign } from "../campaign";
@@ -26,7 +25,9 @@ import {
 	useLibraryEnabled,
 	useMembers,
 } from "../data";
+import { useDice } from "../dice";
 import { entitySubtitle, type IconName } from "../entities";
+import { MestreVinte } from "../mestre";
 import { useNav } from "../navigation";
 import { CharacterAvatar } from "../portraits";
 import { useProfile, useUserId } from "../session";
@@ -82,12 +83,13 @@ export function DashboardScreen() {
 			style={styles.screen}
 		>
 			<Invites />
-			<Appear>
-				<Hero
+			<Appear style={styles.lead}>
+				<Greeting
 					avatarUrl={profile.photo}
 					campaign={active}
 					userName={profile.name}
 				/>
+				<Hero campaign={active} />
 			</Appear>
 
 			{characters.isError ? (
@@ -212,22 +214,8 @@ export function DashboardScreen() {
 	);
 }
 
-/** A marca do app, gravada ao fundo do cartaz da campanha. */
-const D20 = () => (
-	<View pointerEvents="none" style={styles.heroDie}>
-		<Svg height="100%" viewBox="0 0 100 100" width="100%">
-			<Path
-				d="M50 4 90 27v46L50 96 10 73V27ZM50 4 28 37h44ZM28 37 50 76l22-39M10 27l18 10L10 73l40 3 40-3-18-36 18-10M50 76v20"
-				fill="none"
-				stroke={color.onPrimary}
-				strokeLinejoin="round"
-				strokeWidth={1.1}
-			/>
-		</Svg>
-	</View>
-);
-
-function Hero({
+/** Quem está jogando: conta à esquerda, um d20 sempre à mão à direita. */
+function Greeting({
 	campaign,
 	userName,
 	avatarUrl,
@@ -237,6 +225,50 @@ function Hero({
 	avatarUrl?: string;
 }) {
 	const nav = useNav();
+	const roll = useDice();
+	return (
+		<View style={styles.greeting}>
+			<Touchable
+				accessibilityLabel={`Conta de ${userName}`}
+				onPress={() => nav.navigate("Account")}
+				style={styles.account}
+			>
+				<Avatar name={userName} size={44} uri={avatarUrl} />
+				<View style={styles.flex}>
+					<Text
+						maxFontSizeMultiplier={1.2}
+						numberOfLines={1}
+						style={text.heading}
+					>
+						{userName}
+					</Text>
+					<Text
+						maxFontSizeMultiplier={1.2}
+						numberOfLines={1}
+						style={text.small}
+					>
+						{`${roles[campaign.myRole ?? "viewer"]} · ${systemName(campaign.system)}`}
+					</Text>
+				</View>
+			</Touchable>
+			<Touchable
+				accessibilityLabel="Rolar um d20"
+				onPress={() => roll({ label: "d20", modifier: 0 })}
+				style={styles.quickDie}
+			>
+				<Die size={34} />
+			</Touchable>
+		</View>
+	);
+}
+
+/** O motivo de abrir o app: qual é a mesa, quando é e como entrar nela. */
+function Hero({ campaign }: { campaign: Campaign }) {
+	const nav = useNav();
+	const { data } = useCampaignData();
+	const now = new Date();
+	const day = nextSession(data?.agenda, now);
+	const owner = campaign.myRole === "owner";
 	return (
 		<LinearGradient
 			colors={[color.heroFrom, color.heroTo]}
@@ -244,110 +276,112 @@ function Hero({
 			start={{ x: 0, y: 0 }}
 			style={styles.hero}
 		>
-			<D20 />
-			<View style={styles.heroTop}>
+			<View style={styles.heroMestre}>
+				<MestreVinte pose="perguntar" size={158} />
+			</View>
+			<View style={styles.heroText}>
 				<Touchable
 					accessibilityLabel={`Campanha ${campaign.name}. Trocar campanha`}
+					hitSlop={{ top: 14, bottom: 4 }}
 					onPress={() => nav.navigate("Campaigns")}
-					style={styles.flex}
+					style={styles.heroSwitch}
 				>
-					<View style={styles.heroSwitch}>
-						<Text numberOfLines={1} style={styles.heroMeta}>
-							{`${roles[campaign.myRole ?? "viewer"]} · ${systemName(campaign.system)}`}
-						</Text>
-						<Ionicons
-							name="chevron-expand"
-							size={15}
-							color={styles.heroMeta.color}
-						/>
-					</View>
 					<Text
-						accessibilityRole="header"
 						maxFontSizeMultiplier={1.2}
 						numberOfLines={2}
-						style={styles.heroTitle}
+						style={
+							day ? styles.heroName : [styles.heroTitle, styles.heroTitleAlone]
+						}
 					>
 						{campaign.name}
 					</Text>
+					<Ionicons
+						name="chevron-expand"
+						size={16}
+						color={styles.heroName.color}
+					/>
 				</Touchable>
-				<Touchable
-					accessibilityLabel="Conta"
-					onPress={() => nav.navigate("Account")}
-				>
-					<Avatar name={userName} size={44} uri={avatarUrl} />
-				</Touchable>
+				{day ? (
+					<SessionDay day={day} now={now} owner={owner} />
+				) : data && owner ? (
+					<Touchable
+						hitSlop={{ top: 4, bottom: 4 }}
+						onPress={() => nav.navigate("Schedule")}
+						style={styles.schedule}
+					>
+						<Ionicons
+							name="calendar-outline"
+							size={16}
+							color={color.onPrimary}
+						/>
+						<Text maxFontSizeMultiplier={1.2} style={styles.scheduleLabel}>
+							Marcar sessão
+						</Text>
+					</Touchable>
+				) : null}
 			</View>
-			<View style={styles.heroActions}>
-				<Touchable
-					accessibilityLabel="Entrar na mesa"
-					haptic
-					onPress={() =>
-						nav.navigate("Web", {
-							path: `/campaigns/${campaign.id}/vtt`,
-							title: "Mesa",
-							fullScreen: true,
-						})
-					}
-					style={styles.heroButton}
-				>
-					<Ionicons name="play" size={17} color={color.heroTo} />
-					<Text maxFontSizeMultiplier={1.2} style={styles.heroButtonLabel}>
-						Entrar na mesa
-					</Text>
-				</Touchable>
-				<NextSession owner={campaign.myRole === "owner"} />
-			</View>
+			<Touchable
+				accessibilityLabel="Entrar na mesa"
+				haptic
+				onPress={() =>
+					nav.navigate("Web", {
+						path: `/campaigns/${campaign.id}/vtt`,
+						title: "Mesa",
+						fullScreen: true,
+					})
+				}
+				style={styles.heroButton}
+			>
+				<Ionicons name="play" size={17} color={color.heroTo} />
+				<Text maxFontSizeMultiplier={1.2} style={styles.heroButtonLabel}>
+					Entrar na mesa
+				</Text>
+			</Touchable>
 		</LinearGradient>
 	);
 }
 
 /** Quanto falta para jogar. Só o mestre marca; o resto da mesa acompanha. */
-function NextSession({ owner }: { owner: boolean }) {
+function SessionDay({
+	day,
+	now,
+	owner,
+}: {
+	day: Date;
+	now: Date;
+	owner: boolean;
+}) {
 	const nav = useNav();
-	const { data } = useCampaignData();
-	if (!data) return null;
-	const now = new Date();
-	const day = nextSession(data.agenda, now);
-	if (!day && !owner) return null;
-	const title = day ? countdown(day, now) : "Marcar sessão";
-	const label = day
-		? `Próxima sessão: ${dayLabel(day)}. ${title}`
-		: "Marcar a próxima sessão";
+	const label = `Próxima sessão: ${dayLabel(day)}. ${countdown(day, now)}`;
 	const content = (
 		<>
-			<Ionicons name="calendar-outline" size={18} color={color.onPrimary} />
-			<View style={styles.shrink}>
-				<Text
-					maxFontSizeMultiplier={1.1}
-					numberOfLines={1}
-					style={styles.nextTitle}
-				>
-					{title}
+			<Text
+				adjustsFontSizeToFit
+				maxFontSizeMultiplier={1.2}
+				numberOfLines={1}
+				style={styles.heroTitle}
+			>
+				{countdown(day, now)}
+			</Text>
+			<View style={styles.heroDay}>
+				<Text maxFontSizeMultiplier={1.2} style={styles.heroMeta}>
+					{dayLabel(day)}
 				</Text>
-				{day ? (
-					<Text
-						adjustsFontSizeToFit
-						maxFontSizeMultiplier={1.1}
-						minimumFontScale={0.85}
-						numberOfLines={1}
-						style={styles.nextDay}
-					>
-						{dayLabel(day)}
-					</Text>
+				{owner ? (
+					<Ionicons name="pencil" size={13} color={styles.heroMeta.color} />
 				) : null}
 			</View>
 		</>
 	);
 	return owner ? (
 		<Touchable
-			accessibilityLabel={label}
+			accessibilityLabel={`${label}. Mudar`}
 			onPress={() => nav.navigate("Schedule")}
-			style={styles.next}
 		>
 			{content}
 		</Touchable>
 	) : (
-		<View accessibilityLabel={label} accessible style={styles.next}>
+		<View accessibilityLabel={label} accessible>
 			{content}
 		</View>
 	);
@@ -600,6 +634,7 @@ function Invites() {
 /** Conta nova: aceitar um convite ou criar a primeira campanha. */
 function NoCampaign() {
 	const nav = useNav();
+	const firstName = useProfile().name.split(" ")[0];
 	const insets = useSafeAreaInsets();
 	return (
 		<ScrollView
@@ -613,17 +648,18 @@ function NoCampaign() {
 			<Invites />
 			<View style={styles.welcomeArt}>
 				<Appear>
-					<Die size={168} value={20} />
+					<MestreVinte pose="acenar" size={300} />
 				</Appear>
 				<Appear order={2}>
 					<Text
 						accessibilityRole="header"
 						style={[text.title, styles.welcomeText]}
 					>
-						Toda crônica começa por uma mesa
+						{firstName ? `Oi, ${firstName}!` : "Oi!"}
 					</Text>
 					<Text style={[text.body, styles.welcomeText, styles.welcomeNote]}>
-						Responda algumas perguntas e ela sai montada.
+						Eu sou o Mestre Vinte. Guardo nomes, missões e segredos da mesa. Me
+						responda algumas perguntas e a sua já sai montada.
 					</Text>
 				</Appear>
 			</View>
@@ -649,27 +685,63 @@ function NoCampaign() {
 
 const styles = StyleSheet.create({
 	shrink: { flexShrink: 1, minWidth: 0 },
-	heroActions: { flexDirection: "row", alignItems: "center", gap: 10 },
-	next: {
+	lead: { gap: 12 },
+	greeting: { flexDirection: "row", alignItems: "center", gap: 10 },
+	account: {
 		flex: 1,
 		minWidth: 0,
-		minHeight: 46,
 		flexDirection: "row",
 		alignItems: "center",
-		gap: 9,
-		paddingHorizontal: 11,
-		borderRadius: radius.md,
-		backgroundColor: "hsla(255, 80%, 92%, 0.13)",
+		gap: 12,
 	},
-	nextTitle: {
-		color: color.onPrimary,
+	quickDie: {
+		width: 46,
+		height: 46,
+		alignItems: "center",
+		justifyContent: "center",
+	},
+	hero: {
+		minHeight: 164,
+		justifyContent: "space-between",
+		padding: 18,
+		gap: 14,
+		borderRadius: 24,
+		overflow: "hidden",
+	},
+	heroMestre: { position: "absolute", right: -12, bottom: -4 },
+	heroText: { gap: 4, marginRight: 116 },
+	heroSwitch: { flexDirection: "row", alignItems: "center", gap: 4 },
+	heroName: {
+		flexShrink: 1,
+		color: "hsla(255, 80%, 94%, 0.9)",
 		fontFamily: font.semibold,
+		fontSize: 14,
+		lineHeight: 19,
+	},
+	heroTitle: {
+		color: color.onPrimary,
+		fontFamily: font.display,
+		fontSize: 22,
+		lineHeight: 29,
+	},
+	heroTitleAlone: { flexShrink: 1, fontSize: 18, lineHeight: 25 },
+	heroDay: { flexDirection: "row", alignItems: "center", gap: 6 },
+	heroMeta: {
+		color: "hsla(255, 80%, 92%, 0.8)",
+		fontFamily: font.medium,
 		fontSize: 13,
 	},
-	nextDay: {
-		color: "hsla(255, 80%, 94%, 0.8)",
-		fontFamily: font.regular,
-		fontSize: 11,
+	schedule: {
+		minHeight: 30,
+		flexDirection: "row",
+		alignItems: "center",
+		gap: 7,
+	},
+	scheduleLabel: {
+		color: color.onPrimary,
+		fontFamily: font.semibold,
+		fontSize: 14,
+		textDecorationLine: "underline",
 	},
 	steps: { gap: 0, paddingVertical: 4 },
 	step: {
@@ -691,37 +763,6 @@ const styles = StyleSheet.create({
 	screen: { flex: 1, backgroundColor: color.background },
 	content: { gap: 16, paddingHorizontal: gutter, paddingBottom: 20 },
 	group: { gap: 16 },
-	heroTop: { flex: 1, flexDirection: "row", alignItems: "flex-start", gap: 12 },
-	heroSwitch: { flexDirection: "row", alignItems: "center", gap: 4 },
-	hero: {
-		minHeight: 168,
-		padding: 18,
-		gap: 16,
-		borderRadius: 24,
-		overflow: "hidden",
-	},
-	heroDie: {
-		position: "absolute",
-		right: -46,
-		bottom: -58,
-		width: 220,
-		height: 220,
-		opacity: 0.16,
-		transform: [{ rotate: "-12deg" }],
-	},
-	heroMeta: {
-		flexShrink: 1,
-		color: "hsla(255, 80%, 92%, 0.8)",
-		fontFamily: font.medium,
-		fontSize: 13,
-	},
-	heroTitle: {
-		color: color.onPrimary,
-		fontFamily: font.display,
-		fontSize: 22,
-		lineHeight: 29,
-		marginTop: 4,
-	},
 	heroButton: {
 		alignSelf: "flex-start",
 		minHeight: 46,
