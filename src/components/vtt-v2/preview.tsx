@@ -68,6 +68,10 @@ import {
 	studioLanternRadiusInCells,
 } from "./scene-preview";
 import type { PausedAdventure } from "./studio-adventure-dialog";
+import {
+	AdventureLoading,
+	AdventureTableLoading,
+} from "./studio-adventure-loading";
 import { StudioAmbienceSelect } from "./studio-ambience-select";
 import { StudioAmbientLightSelect } from "./studio-ambient-light-select";
 import { ASSETS, type AssetId, objectArt } from "./studio-assets";
@@ -191,7 +195,8 @@ type GuideSession = {
 	restore: () => void;
 };
 
-const StudioAdventureDialog = lazy(() => import("./studio-adventure-dialog"));
+const loadAdventures = () => import("./studio-adventure-dialog");
+const StudioAdventureDialog = lazy(loadAdventures);
 const HarborPreview = lazy(() => import("./harbor-preview"));
 const StudioTable = lazy(() => import("./studio-table"));
 const StudioGeneratedMapPreview = lazy(
@@ -1470,6 +1475,8 @@ export function MapStudio() {
 						>
 							<DialogTrigger
 								render={<Button type="button" variant="outline" size="touch" />}
+								// Adianta a janela; se falhar, quem abre tenta de novo.
+								onPointerEnter={() => void loadAdventures().catch(() => {})}
 							>
 								Aventuras
 							</DialogTrigger>
@@ -1478,7 +1485,15 @@ export function MapStudio() {
 								className="flex max-h-[calc(100dvh-1.5rem)] w-[min(78rem,calc(100%-1.5rem))] max-w-none flex-col gap-4 overflow-y-auto p-4 sm:max-w-none sm:p-6"
 							>
 								<Suspense
-									fallback={<DialogTitle>Carregando aventura…</DialogTitle>}
+									fallback={
+										<AdventureLoading
+											playing={
+												demo && !adventureVisits
+													? "O Farol da Maré Morta"
+													: undefined
+											}
+										/>
+									}
 								>
 									<StudioAdventureDialog
 										campaign={campaign ?? undefined}
@@ -1650,13 +1665,7 @@ export function MapStudio() {
 									Prepare a cena e jogue neste navegador.
 								</DialogDescription>
 							</div>
-							<Suspense
-								fallback={
-									<output className="grid min-h-48 place-items-center text-muted-foreground">
-										Preparando a mesa…
-									</output>
-								}
-							>
+							<Suspense fallback={<AdventureTableLoading />}>
 								{tablePreparation && (
 									<StudioTablePreview
 										table={table}

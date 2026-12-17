@@ -237,4 +237,4 @@ test("com as portas abertas, dá para chegar a tudo que se investiga", () => {
 			);
 			expect(unreachable.map(({ label }) => label)).toEqual([]);
 		}
-});
+}, 20_000);

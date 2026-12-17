@@ -19,6 +19,10 @@ import {
 import { FAROL_ADVENTURE } from "./studio-adventure-farol";
 import { FORJA_ADVENTURE } from "./studio-adventure-forja";
 import {
+	AdventureListHeader,
+	AdventureTableLoading,
+} from "./studio-adventure-loading";
+import {
 	ADVENTURE_FORMAT,
 	adventureContents,
 	adventureFileOf,
@@ -346,13 +350,7 @@ export default function StudioAdventureDialog({
 	if (!entry)
 		return (
 			<>
-				<header className="space-y-1 pr-12">
-					<DialogTitle className="font-display text-2xl">Aventuras</DialogTitle>
-					<DialogDescription>
-						Escolha uma história pronta. Você pode jogar aqui antes de levar
-						para a mesa.
-					</DialogDescription>
-				</header>
+				<AdventureListHeader />
 				<ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
 					{entries.map((item) => (
 						<li key={item.id}>
@@ -611,13 +609,7 @@ function AdventureTable({
 	};
 	// O limite fica aqui dentro: acima dele, a espera descartaria a partida.
 	return (
-		<Suspense
-			fallback={
-				<output className="p-4 text-muted-foreground">
-					Preparando a mesa…
-				</output>
-			}
-		>
+		<Suspense fallback={<AdventureTableLoading />}>
 			{session ? (
 				<PackTable
 					session={session}
