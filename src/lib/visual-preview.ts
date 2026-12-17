@@ -1,16 +1,21 @@
 const key = "arkhiveon:visual-preview";
 
-/** Experimento por aba. O parâmetro "atual" restaura o tema da plataforma. */
-export function applyVisualPreview() {
-	const requested = new URLSearchParams(window.location.search).get("visual");
-	let enabled = requested === "suave";
+/** O painel usa o visual suave por padrão. A escolha explícita vale para a aba. */
+export function applyVisualPreview(
+	pathname = window.location.pathname,
+	search = window.location.search,
+) {
+	const requested = new URLSearchParams(search).get("visual");
+	const dashboard = pathname === "/dashboard" || pathname === "/dashboard/";
+	let choice =
+		requested === "atual" || requested === "suave" ? requested : null;
 	try {
-		if (requested === "atual") window.sessionStorage.removeItem(key);
-		else if (enabled) window.sessionStorage.setItem(key, "suave");
-		else enabled = window.sessionStorage.getItem(key) === "suave";
+		if (choice) window.sessionStorage.setItem(key, choice);
+		else choice = window.sessionStorage.getItem(key);
 	} catch {
-		// Em navegação restrita o parâmetro ainda vale para a página atual.
+		// O parâmetro e o padrão da rota também funcionam sem armazenamento.
 	}
+	const enabled = choice === "suave" || (dashboard && choice !== "atual");
 	if (enabled) document.documentElement.dataset.visual = "suave";
 	else delete document.documentElement.dataset.visual;
 }
