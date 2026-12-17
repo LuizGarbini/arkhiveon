@@ -457,6 +457,10 @@ export function useExplored(
 	const cell = cellOf(scene);
 	const [version, refresh] = useReducer((n: number) => n + 1, 0);
 	const pending = useRef(new Set<number>());
+	const last = useRef<{ key: string; runs: ExploredRect[] }>({
+		key: "",
+		runs: [],
+	});
 	// biome-ignore lint/correctness/useExhaustiveDependencies: outra cena, outra memória.
 	const grid = useMemo(
 		() => createExploredGrid(exploredMeta(width, height, cell)),
@@ -490,7 +494,12 @@ export function useExplored(
 			for (const polygon of sight.polygons)
 				for (const index of markPolygon(grid, polygon))
 					if (mine(sight.id)) pending.current.add(index);
-		return exploredRuns(grid);
+		const next = exploredRuns(grid);
+		// Mesmo conteúdo, mesma lista: a névoa só redesenha quando algo mudou.
+		const key = next.map((r) => `${r.x},${r.y},${r.w},${r.h}`).join(";");
+		if (key === last.current.key) return last.current.runs;
+		last.current = { key, runs: next };
+		return next;
 	}, [grid, mine, on, saved.data, sights, version]);
 
 	const flush = useEffectEvent(async () => {
