@@ -312,6 +312,15 @@ export interface Character {
 	/** Usuários marcados quando `share` é `chosen`. */
 	sharedWith?: string[];
 	/**
+	 * Herói pronto à espera de um jogador. Só vale enquanto a ficha é do mestre;
+	 * quem a pega pela `claim_open_seat` apaga a marca. Vive em `data`.
+	 */
+	seat?: "open";
+	/** Uma frase sobre o herói, para o cartão de quem escolhe. Vive em `data`. */
+	pitch?: string;
+	/** Miniatura 3D da peça quando o próprio jogador a põe na mesa. Vive em `data`. */
+	figure?: import("@/lib/vtt/token-figure").TokenFigure;
+	/**
 	 * Quem criou a ficha (`characters.created_by`). Só leitura: vem da coluna,
 	 * nunca é gravado em `data`. Define quem pode vincular itens da campanha.
 	 */

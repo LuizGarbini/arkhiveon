@@ -13,7 +13,11 @@ import type { Character, Item, Npc } from "@/lib/store/types";
 const linkClick = vi.fn();
 const parentClick = vi.fn();
 const resolveItem = vi.fn<(item: Item) => string>();
-const storeState: { characters: Character[] } = { characters: [] };
+const storeState: {
+	characters: Character[];
+	campaigns: { id: string; ownerId: string }[];
+	activeCampaignId: string | null;
+} = { characters: [], campaigns: [], activeCampaignId: null };
 
 vi.mock("@tanstack/react-router", () => ({
 	Link: ({

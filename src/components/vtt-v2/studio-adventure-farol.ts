@@ -1,3 +1,4 @@
+import { FAROL_HEROES } from "@/lib/adventures/heroes";
 import { drawAdventureMap } from "./studio-adventure-map";
 import type { StudioAdventurePack } from "./studio-adventure-pack";
 import type { StudioMap } from "./studio-model";
@@ -654,6 +655,7 @@ function torre(): StudioMap {
 }
 
 export const FAROL_ADVENTURE: StudioAdventurePack = {
+	heroes: FAROL_HEROES,
 	format: "arkhiveon-aventura",
 	version: 1,
 	id: "farol-da-mare-morta",

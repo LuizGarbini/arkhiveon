@@ -1,6 +1,6 @@
 import type { StudioCryptFloor } from "@/components/vtt-v2/studio-crypt-floor-layout";
 import type { Database } from "@/lib/database.types";
-import type { DamageType } from "@/lib/store/types";
+import type { Character, DamageType } from "@/lib/store/types";
 import type { VTTAmbience } from "./ambience-audio";
 import type { SceneDiscoveryDraft } from "./discovery-sync";
 import type { VTTLightSource } from "./light-zones";
@@ -59,9 +59,16 @@ export type StudioDraft = {
 	surfaceEffects?: StudioSurfaceEffect[];
 	adventure?: string;
 	guide?: Pick<VttNote, "id" | "title" | "body">;
+	/** Heróis prontos da aventura. O id é fixo para a nova tentativa não duplicar. */
+	heroes?: StudioDraftHero[];
 	linked?: StudioDraft[];
 	passages?: StudioDraftPassage[];
 	uploaded?: { url: string; width: number; height: number };
+};
+
+export type StudioDraftHero = {
+	id: string;
+	sheet: Partial<Omit<Character, "id" | "createdAt">>;
 };
 
 const pendingKey = (campaignId: string) =>

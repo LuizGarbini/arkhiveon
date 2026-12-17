@@ -2525,6 +2525,10 @@ export type Database = {
 				Args: { p_character_id: string; p_player_id?: string };
 				Returns: string;
 			};
+			claim_open_seat: {
+				Args: { p_character_id: string };
+				Returns: string;
+			};
 			close_campaign_session: {
 				Args: {
 					p_session_id: string;

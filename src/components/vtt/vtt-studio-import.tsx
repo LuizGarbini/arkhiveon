@@ -29,6 +29,7 @@ import {
 	readStudioDraft,
 	removeStudioDraft,
 	type StudioDraft,
+	type StudioDraftHero,
 	type StudioDraftPassage,
 	type StudioDraftPlay,
 	type StudioSceneVisibility,
@@ -95,6 +96,7 @@ export function VTTStudioImport({
 	onCreateFolder,
 	onLinkScenes,
 	onSaveGuide,
+	onCreateHeroes,
 	onAdventureReady,
 	onClose,
 }: {
@@ -108,12 +110,16 @@ export function VTTStudioImport({
 		passages: StudioDraftPassage[],
 	) => Promise<void>;
 	onSaveGuide?: (guide: NonNullable<StudioDraft["guide"]>) => Promise<void>;
+	/** Cria as fichas prontas. Repetir com os mesmos ids não duplica. */
+	onCreateHeroes?: (heroes: StudioDraftHero[]) => Promise<void>;
 	onAdventureReady?: (adventure: VTTImportedAdventure) => void;
 	onClose: () => void;
 }) {
 	const fieldId = useId();
 	const guideId = useId();
 	const [includeGuide, setIncludeGuide] = useState(true);
+	const heroesId = useId();
+	const [includeHeroes, setIncludeHeroes] = useState(true);
 	const toast = useToast();
 	const [state, setState] = useState<LoadState>({ status: "loading" });
 	const [name, setName] = useState("");
@@ -331,6 +337,23 @@ export function VTTStudioImport({
 						message +
 							(message.endsWith(".") ? "" : ".") +
 							" Tente de novo ou desmarque o roteiro para concluir.",
+					);
+				}
+			}
+			const heroes = onCreateHeroes && includeHeroes ? root.heroes : undefined;
+			if (onCreateHeroes && heroes?.length) {
+				setProgress("Criando os heróis prontos…");
+				try {
+					await onCreateHeroes(heroes);
+				} catch (failure) {
+					const message =
+						failure instanceof Error
+							? failure.message
+							: "Não foi possível criar os heróis prontos.";
+					throw new Error(
+						message +
+							(message.endsWith(".") ? "" : ".") +
+							" Tente de novo ou desmarque os heróis para concluir.",
 					);
 				}
 			}
@@ -662,6 +685,31 @@ export function VTTStudioImport({
 								</span>
 							</label>
 						)}
+						{onCreateHeroes && state.draft.heroes?.length ? (
+							<label
+								htmlFor={heroesId}
+								className="flex min-h-11 cursor-pointer select-none items-center gap-3 rounded-lg border border-border/70 bg-card px-3 py-2 text-sm"
+							>
+								<Checkbox
+									id={heroesId}
+									aria-labelledby={`${heroesId}-label`}
+									disabled={busy}
+									checked={includeHeroes}
+									onCheckedChange={(value) => setIncludeHeroes(value === true)}
+								/>
+								<span>
+									<span id={`${heroesId}-label`} className="block font-medium">
+										Criar {state.draft.heroes.length} heróis prontos
+									</span>
+									<span className="text-muted-foreground">
+										{state.draft.heroes
+											.map(({ sheet }) => sheet.characterName)
+											.join(", ")}
+										. Cada jogador escolhe um no painel da campanha.
+									</span>
+								</span>
+							</label>
+						) : null}
 						{progress && (
 							<output className="block text-sm text-muted-foreground tabular-nums">
 								{progress}

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { AdventureHero } from "@/lib/adventures/heroes";
 import { VTT_AMBIENCES } from "@/lib/vtt/ambience-audio";
 import { TOKEN_FIGURES } from "@/lib/vtt/token-figure";
 import { LIGHT_LEVELS } from "@/lib/vtt/vision";
@@ -39,6 +40,8 @@ export type StudioAdventurePack = AdventureDetails & {
 	maps: () => StudioMap[];
 	/** Guia da primeira partida. Não vai para o arquivo. */
 	lesson?: readonly StudioLessonStep[];
+	/** Heróis prontos, criados com as cenas. Não vão para o arquivo. */
+	heroes?: readonly AdventureHero[];
 };
 
 type AdventureFile = AdventureDetails & { maps: StudioMap[] };
@@ -362,7 +365,7 @@ export function readAdventureFile(source: string): AdventureReading {
 }
 
 export function adventureFileOf(pack: StudioAdventurePack) {
-	const { lesson: _, ...file } = pack;
+	const { lesson: _, heroes: _heroes, ...file } = pack;
 	return JSON.stringify({ ...file, maps: pack.maps() });
 }
 

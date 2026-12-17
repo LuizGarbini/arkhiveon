@@ -577,3 +577,44 @@ it("pode publicar sem névoa uma cena que o gerador sugeriu cobrir", async () =>
 		),
 	);
 });
+
+it.each([true, false])(
+	"cria os heróis prontos depois das cenas, se o mestre quiser (%s)",
+	async (includeHeroes) => {
+		const heroes = [
+			{ id: "h1", sheet: { characterName: "Marta Cordame" } },
+			{ id: "h2", sheet: { characterName: "Téo Candeia" } },
+		];
+		fixture.read.mockResolvedValue({
+			...draft(),
+			uploaded: { url: "/farol.webp", width: 960, height: 640 },
+			adventure: "O Farol",
+			heroes,
+		});
+		const create = vi.fn().mockResolvedValue(undefined);
+		const createHeroes = vi.fn().mockResolvedValue(undefined);
+		render(
+			<VTTStudioImport
+				draftId="draft"
+				campaignId="campaign"
+				onCreate={create}
+				onCreateFolder={vi.fn().mockResolvedValue(undefined)}
+				onCreateHeroes={createHeroes}
+				onClose={vi.fn()}
+			/>,
+		);
+		const checkbox = await screen.findByRole("checkbox", {
+			name: "Criar 2 heróis prontos",
+		});
+		expect(screen.getByText(/Marta Cordame, Téo Candeia/)).toBeTruthy();
+		if (!includeHeroes) fireEvent.click(checkbox);
+		fireEvent.click(screen.getByRole("button", { name: /Criar cena/ }));
+		await waitFor(() => expect(fixture.remove).toHaveBeenCalled());
+		if (includeHeroes) {
+			expect(createHeroes).toHaveBeenCalledExactlyOnceWith(heroes);
+			expect(create.mock.invocationCallOrder[0]).toBeLessThan(
+				createHeroes.mock.invocationCallOrder[0],
+			);
+		} else expect(createHeroes).not.toHaveBeenCalled();
+	},
+);

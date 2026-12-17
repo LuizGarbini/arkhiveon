@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import { useDocumentMetadata } from "@/hooks/use-document-metadata";
 import { useAuth } from "@/lib/auth";
+import { heroOf, openSeats } from "@/lib/hero-seats";
 import { keepPendingInvite, takePendingInvite } from "@/lib/invite-link";
 import {
 	type JoinOutcome,
@@ -47,8 +48,15 @@ function JoinCampaignPage() {
 					.then(() => useRPGStore.getState().switchCampaign(campaignId)),
 			]);
 			if (left) return;
+			// Herói pronto à espera e nenhum seu: a escolha vem antes da mesa.
+			const { characters, campaigns } = useRPGStore.getState();
+			const masterId = campaigns.find(({ id }) => id === campaignId)?.ownerId;
+			const choosing =
+				result.role !== "owner" &&
+				!heroOf(characters, userId) &&
+				openSeats(characters, masterId).length > 0;
 			// A carta já disse "Você está na mesa": nada cobre a chegada.
-			if (scene)
+			if (scene && !choosing)
 				void navigate({
 					to: "/campaigns/$campaignId/vtt",
 					params: { campaignId },
