@@ -3363,6 +3363,11 @@ function VTTSession({
 					onCreateFolder={handleCreateFolder}
 					onLinkScenes={linkStudioScenes}
 					onSaveGuide={(guide) => saveImportedNote(campaignId, guide)}
+					onCreateHeroes={async (heroes) => {
+						const { createCharacter } = useRPGStore.getState();
+						for (const { id, sheet } of heroes)
+							await createCharacter(id, sheet);
+					}}
 					onAdventureReady={keepImportedAdventure}
 					onClose={closeStudioImport}
 				/>

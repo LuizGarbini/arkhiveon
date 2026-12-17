@@ -14,7 +14,7 @@ export interface ReadyCharacter {
 	values: Partial<CharacterFormValues>;
 }
 
-function weapon(
+export function readyWeapon(
 	name: string,
 	weightLbs: number,
 	stats: InventoryWeaponStats,
@@ -30,9 +30,9 @@ function weapon(
 	};
 }
 
-const trained = (...skills: string[]) =>
+export const trained = (...skills: string[]) =>
 	Object.fromEntries(skills.map((skill) => [skill, "proficient" as const]));
-const saves = (...abilities: string[]) =>
+export const saves = (...abilities: string[]) =>
 	Object.fromEntries(abilities.map((ability) => [ability, true]));
 
 export const READY_CHARACTERS: ReadyCharacter[] = [
@@ -72,7 +72,7 @@ export const READY_CHARACTERS: ReadyCharacter[] = [
 			equipment:
 				"Cota de malha (CA 16), escudo (+2), espada longa, duas machadinhas, pacote de explorador.",
 			inventoryList: [
-				weapon("Espada longa", 3, {
+				readyWeapon("Espada longa", 3, {
 					damageDice: "1d8",
 					damageType: "slashing",
 					range: "1,5 m",
@@ -136,13 +136,13 @@ export const READY_CHARACTERS: ReadyCharacter[] = [
 			equipment:
 				"Armadura de couro (CA 11 + Destreza), rapieira, arco curto com 20 flechas, ferramentas de ladrão, pacote de assaltante.",
 			inventoryList: [
-				weapon("Rapieira", 2, {
+				readyWeapon("Rapieira", 2, {
 					damageDice: "1d8",
 					damageType: "piercing",
 					range: "1,5 m",
 					ability: "dexterity",
 				}),
-				weapon("Arco curto", 2, {
+				readyWeapon("Arco curto", 2, {
 					damageDice: "1d6",
 					damageType: "piercing",
 					range: "24/96 m",
@@ -208,7 +208,7 @@ export const READY_CHARACTERS: ReadyCharacter[] = [
 			equipment:
 				"Cota de malha (CA 16), escudo com símbolo sagrado (+2), martelo de guerra, pacote de sacerdote.",
 			inventoryList: [
-				weapon("Martelo de guerra", 2, {
+				readyWeapon("Martelo de guerra", 2, {
 					damageDice: "1d8",
 					damageType: "bludgeoning",
 					range: "1,5 m",
@@ -280,7 +280,7 @@ export const READY_CHARACTERS: ReadyCharacter[] = [
 			),
 			equipment: "Adaga, grimório, bolsa de componentes, pacote de estudioso.",
 			inventoryList: [
-				weapon("Adaga", 1, {
+				readyWeapon("Adaga", 1, {
 					damageDice: "1d4",
 					damageType: "piercing",
 					range: "6/18 m",

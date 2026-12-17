@@ -131,6 +131,7 @@ export function useOwnCharacterEntry(scene: VTTScene, onSpawn?: SpawnToken) {
 					hpMax: ownsSheet ? null : character.healthMax,
 					sceneId: scene.id,
 					layer: "token",
+					...(character.figure && { figure: character.figure }),
 					...landing?.[0],
 				},
 				landing,

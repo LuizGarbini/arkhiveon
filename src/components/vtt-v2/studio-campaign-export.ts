@@ -1,3 +1,4 @@
+import { type AdventureHero, heroSheet } from "@/lib/adventures/heroes";
 import type { VTTLightSource } from "@/lib/vtt/light-zones";
 import {
 	rememberStudioDraft,
@@ -136,6 +137,7 @@ export async function sendStudioMap(
 	adventure?: {
 		title: string;
 		guide: readonly { title: string; text: string }[];
+		heroes?: readonly AdventureHero[];
 	},
 ) {
 	await publishLinkedDraft(campaignId, root, maps, async (id) => ({
@@ -143,6 +145,12 @@ export async function sendStudioMap(
 		...(adventure && {
 			adventure: adventure.title,
 			guide: adventureNote(adventure.title, adventure.guide),
+			...(adventure.heroes?.length && {
+				heroes: adventure.heroes.map((hero) => ({
+					id: crypto.randomUUID(),
+					sheet: heroSheet(hero),
+				})),
+			}),
 		}),
 	}));
 }

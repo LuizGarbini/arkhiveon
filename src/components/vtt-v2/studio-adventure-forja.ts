@@ -1,3 +1,4 @@
+import { FORJA_HEROES } from "@/lib/adventures/heroes";
 import { drawAdventureMap } from "./studio-adventure-map";
 import type { StudioAdventurePack } from "./studio-adventure-pack";
 import type { StudioMap } from "./studio-model";
@@ -232,6 +233,7 @@ function fornalha(): StudioMap {
 }
 
 export const FORJA_ADVENTURE: StudioAdventurePack = {
+	heroes: FORJA_HEROES,
 	format: "arkhiveon-aventura",
 	version: 1,
 	id: "forja-que-escuta",
