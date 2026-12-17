@@ -24,7 +24,7 @@ só foi simulado está dito.
 
 | Requisito | Evidência | Gravidade | Responsável | Dependência | Próxima ação |
 | --- | --- | --- | --- | --- | --- |
-| Publicar a PR #267 | `main` publica sozinha na Vercel; esta branch tem 71 migrações que não estão na base da `main` de 15/12, três delas já em produção; `private.notify_invite_recipient()` continua ausente no remoto; falta teste em telefone físico | Bloqueio | Luiz | Backup e autorização das migrações | Seguir `HANDOFF.md`, na ordem, antes do merge |
+| Publicar a PR #267 | Roteiro e ensaio em [APLICAR-MIGRACOES.md](APLICAR-MIGRACOES.md) (17/12): as 71 entram sem erro e os dados ficam iguais. `main` publica sozinha na Vercel; esta branch tem 71 migrações que não estão na base da `main` de 15/12, três delas já em produção; `private.notify_invite_recipient()` continua ausente no remoto; falta teste em telefone físico | Bloqueio | Luiz | Backup e autorização das migrações | Seguir `HANDOFF.md`, na ordem, antes do merge |
 | Direito de distribuir as magias | Migrações `0011` a `0015` e `0022`: 1.252 textos de quatro sistemas. Busca em `src` não achou atribuição visível nem registro de origem e licença | Bloqueio para vender | Luiz | Conferência jurídica | Ver "Conteúdo e licenças" |
 | Jogador convidado cria a própria ficha | `0003_collaborative_campaigns.sql:310-315`: só `owner` e `editor` inserem personagens | Alta | Luiz decide, Claude implementa | Política ou RPC nova | Escolher: jogador cria a sua, ou mestre cria e transfere |
 | Aplicar as três migrações do feed juntas | `20261216010000`, `010500` e `011000`. Só com a primeira, a ficha ligada à rolagem secreta ainda vaza | Alta | Luiz | Autorização de migração | Aplicar no mesmo lote |
