@@ -75,6 +75,7 @@ import {
 	sheetStorageKey,
 } from "@/lib/vtt/floating-sheet";
 import { tokenHpDelta } from "@/lib/vtt/hp-change";
+import { type KeepPool, keepLabel, keptIndex } from "@/lib/vtt/keep-roll";
 import { rollStopped } from "@/lib/vtt/roll-reveal";
 import { useRollStore } from "@/lib/vtt/roll-store";
 import { hasOpenVttDialog } from "@/lib/vtt/shortcut-guard";
@@ -120,6 +121,8 @@ type StartRoll = (
 	modifier: number,
 	diceType: DiceType,
 	table?: RollForTable,
+	/** Vários d20 e vale um só (Ordem Paranormal). */
+	pool?: KeepPool,
 ) => void;
 
 /** Rolagem de fórmula ("1d6+6"): o dano de uma arma, por exemplo. */
@@ -180,11 +183,36 @@ export function VTTSheetDrawer({
 		setLastRolls((prev) => ({ ...prev, [tokenId]: { text, shared } }));
 
 	// Com o feed da mesa no ar, quem rola é o servidor e o dado é um só: o da
-	// bandeja, que a mesa inteira vê. Sem feed, rola só nesta tela.
-	const startRoll: StartRoll = (tokenId, label, modifier, diceType, table) => {
+	// bandeja, que a mesa inteira vê. Sem feed, rola só nesta tela. Ordem rola
+	// vários d20 e vale um: a regra vai no rótulo e o dado que vale sai dos dados.
+	const startRoll: StartRoll = (
+		tokenId,
+		label,
+		modifier,
+		diceType,
+		table,
+		pool,
+	) => {
 		if (pendingRoll) return;
-		const open = () =>
-			setRollState({ open: true, tokenId, label, modifier, diceType });
+		const many = pool && pool.count > 1 ? pool : undefined;
+		const formula = canonicalDiceFormula(
+			many?.count ?? 1,
+			DICE_FACES[diceType],
+			modifier,
+		);
+		const keptFace = (rolls: readonly number[] | undefined) => {
+			const index = many ? keptIndex(rolls, many) : null;
+			return index === null ? undefined : rolls?.[index];
+		};
+		const open = () => {
+			if (!many) {
+				setRollState({ open: true, tokenId, label, modifier, diceType });
+				return;
+			}
+			const face = keptFace(rollDiceLocally(formula)?.rolls);
+			if (face !== undefined)
+				writeRoll(tokenId, checkText(label, face, modifier), false);
+		};
 		if (feedStatus !== "ready" || !campaignId || !sceneId) {
 			open();
 			return;
@@ -193,20 +221,27 @@ export function VTTSheetDrawer({
 		void rollOnTable({
 			campaignId,
 			sceneId,
-			formula: canonicalDiceFormula(1, DICE_FACES[diceType], modifier),
+			formula,
 			secret: false,
 			characterId: table?.characterId ?? null,
-			label: table?.label ?? label,
+			label: many
+				? keepLabel(table?.label ?? label, many)
+				: (table?.label ?? label),
 		}).then(async (rolled) => {
 			if (rolled.ok) await rollStopped(rolled.rollId);
 			setPendingRoll(false);
-			if (rolled.ok)
-				writeRoll(
-					tokenId,
-					checkText(label, rolled.total - modifier, modifier),
-					true,
-				);
-			else open();
+			if (!rolled.ok) {
+				open();
+				return;
+			}
+			const natural = many ? keptFace(rolled.rolls) : rolled.total - modifier;
+			writeRoll(
+				tokenId,
+				natural === undefined
+					? `${label}: veja o resultado no chat`
+					: checkText(label, natural, modifier),
+				true,
+			);
 		});
 	};
 	// Dano e outras fórmulas: o resultado também vai para o chat da mesa.
@@ -881,8 +916,15 @@ function SheetContent({
 	});
 	const rolls: SheetRolls = {
 		rolling,
-		check: (label, modifier, chatLabel) =>
-			onStartRoll(tokenId, label, modifier, dice, table(chatLabel ?? label)),
+		check: (label, modifier, chatLabel, pool) =>
+			onStartRoll(
+				tokenId,
+				label,
+				modifier,
+				dice,
+				table(chatLabel ?? label),
+				pool,
+			),
 		formula: (label, formula) =>
 			onRollFormula(tokenId, label, formula, table(label)),
 	};

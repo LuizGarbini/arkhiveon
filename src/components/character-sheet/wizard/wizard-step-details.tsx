@@ -88,8 +88,12 @@ export function WizardStepDetails({
 							setValue={setValue}
 							config={config}
 						/>
-						{config.value.startsWith("dnd") && (
-							<SkillsFields control={control} setValue={setValue} />
+						{(config.value.startsWith("dnd") || config.value === "ordem") && (
+							<SkillsFields
+								control={control}
+								setValue={setValue}
+								config={config}
+							/>
 						)}
 					</>
 				)}

@@ -1,11 +1,15 @@
-import type { Character } from "../store/types";
+import type { Character, InventoryItem, Spell } from "../store/types";
 import {
 	calculateDefesa,
 	calculatePE,
 	calculatePV,
 	calculateSAN,
+	nexToLevel,
 	type OrdemClasse,
 } from "./calculations";
+import { ordemItemSpaces } from "./carry";
+import { ordemPatenteInfo, parseOrdemCategory } from "./patente";
+import { ordemAttributesToSheet, ordemSystemFields } from "./sheet-data";
 
 export interface CrisExportJson {
 	nome?: string;
@@ -58,6 +62,49 @@ export interface CrisExportJson {
 	imageUrl?: string;
 }
 
+function ritualsToSpells(rituais: CrisExportJson["rituais"]): Spell[] {
+	if (!Array.isArray(rituais)) return [];
+	return rituais.map((ritual) => ({
+		id: crypto.randomUUID(),
+		system: "ordem",
+		name: ritual.nome || ritual.name || "Ritual",
+		level: Math.max(1, Math.min(4, Math.trunc(Number(ritual.circulo)) || 1)),
+		school: ritual.elemento || "",
+		casting_time: ritual.execucao || "",
+		range: ritual.alcance || "",
+		components: "",
+		duration: ritual.duracao || "",
+		description: [
+			ritual.alvo && `Alvo: ${ritual.alvo}`,
+			ritual.resistencia && `Resistência: ${ritual.resistencia}`,
+			ritual.efeito,
+		]
+			.filter(Boolean)
+			.join("\n"),
+	}));
+}
+
+/** Categoria e espaços contam no limite da patente e na carga. */
+function inventoryToSheet(
+	inventario: CrisExportJson["inventario"],
+): InventoryItem[] {
+	if (!Array.isArray(inventario)) return [];
+	return inventario.map((item) => {
+		const spaces = item.espacos ?? item.espaco;
+		return {
+			id: crypto.randomUUID(),
+			name: item.nome || item.name || "Item",
+			quantity: 1,
+			weightLbs: 0,
+			spaces: ordemItemSpaces({ spaces }),
+			ordemCategory: parseOrdemCategory(item.categoria),
+			location: "backpack",
+			category: "gear",
+			description: item.descricao ?? "",
+		};
+	});
+}
+
 /**
  * Converte um arquivo JSON do C.R.I.S. para a estrutura de Character do RPG Notes
  */
@@ -92,11 +139,19 @@ export function parseCrisCharacterJson(jsonInput: unknown): Partial<Character> {
 
 	const defesa = calculateDefesa(agi);
 
+	const atributos = { agi, for: forca, int, pre, vig };
+	const patente = ordemPatenteInfo(raw.patente).value;
+	// As perícias de Ordem ainda não têm bloco próprio: ficam no campo de texto
+	// e nas notas, para não se perderem.
+	const skills = Object.entries(raw.pericias ?? {})
+		.map(([name, value]) => `${name}: ${value}`)
+		.join(", ");
+
 	const customFields: Record<string, unknown> = {
 		nex,
 		origem: raw.origem || "",
-		patente: raw.patente || "recruta",
-		atributos: { agi, for: forca, int, pre, vig },
+		patente,
+		atributos,
 		defesa,
 		pericias: raw.pericias || {},
 		rituais: raw.rituais || [],
@@ -110,15 +165,29 @@ export function parseCrisCharacterJson(jsonInput: unknown): Partial<Character> {
 		race: raw.origem || "Agente da Ordem",
 		class: classe,
 		subclass: raw.trilha || "",
-		level: Math.max(1, Math.floor(nex / 5)),
+		level: nexToLevel(nex),
 		health: pvAtual,
 		healthMax: pvMax,
 		sanity: sanAtual,
 		sanityMax: sanMax,
 		effort: peAtual,
 		effortMax: peMax,
+		armorClass: defesa,
+		...ordemAttributesToSheet(atributos),
+		systemFields: ordemSystemFields({
+			nex,
+			origem: raw.origem,
+			trilha: raw.trilha,
+			patente,
+			pe: peAtual,
+			peMax,
+			defesa,
+		}),
+		spellsList: ritualsToSpells(raw.rituais),
+		inventoryList: inventoryToSheet(raw.inventario),
+		skills,
 		imageUrl: raw.fotoUrl || raw.imageUrl || "",
-		notes: `Ficha importada do C.R.I.S.\nPatente: ${raw.patente || "Recruta"}\nNEX: ${nex}%`,
+		notes: `Ficha importada do C.R.I.S.\nPatente: ${raw.patente || "Recruta"}\nNEX: ${nex}%${skills ? `\nPerícias: ${skills}` : ""}`,
 		customFields,
 	};
 }

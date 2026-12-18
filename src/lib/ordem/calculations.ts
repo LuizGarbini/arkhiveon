@@ -42,12 +42,17 @@ export interface OrdemRecursos {
 	peAtual: number;
 }
 
+/** Nível equivalente ao NEX: um a cada 5%, e NEX 99% é o 20º. */
+export function nexToLevel(nex: number): number {
+	if (nex >= 99) return 20;
+	return Math.max(1, Math.floor(nex / 5));
+}
+
 /**
  * Retorna os incrementos de nível por 5% de NEX
  */
 function getLevelSteps(nex: number): number {
-	const clampedNex = Math.max(5, Math.min(99, nex));
-	return Math.floor(clampedNex / 5);
+	return nexToLevel(nex);
 }
 
 /**
@@ -152,24 +157,24 @@ export function calculateBloqueio(bonusFortitude = 0): number {
 }
 
 /**
- * Limite de Espaço/Carga = 5 + Força (Mínimo 5)
+ * Limite de carga = 5 espaços por ponto de Força (2 espaços com Força 0)
  */
 export function calculateLimiteCarga(forca: number): number {
-	return 5 + Math.max(0, forca);
+	return forca > 0 ? forca * 5 : 2;
 }
 
 /**
- * Calcula a DT (Dificuldade de Teste) de Rituais = 10 + PE Gastos + Intelecto
+ * DT dos rituais = 10 + limite de PE por turno + Presença
  */
-export function calculateDTRitual(peGastos: number, int: number): number {
-	return 10 + Math.max(1, peGastos) + Math.max(0, int);
+export function calculateDTRitual(nex: number, presenca: number): number {
+	return 10 + calculatePETurno(nex) + Math.max(0, presenca);
 }
 
 /**
  * Retorna o limite de PE por turno = NEX / 5% (Mínimo 1)
  */
 export function calculatePETurno(nex: number): number {
-	return Math.max(1, Math.floor(Math.max(5, nex) / 5));
+	return nexToLevel(nex);
 }
 
 /**

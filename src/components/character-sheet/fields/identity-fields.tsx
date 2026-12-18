@@ -13,6 +13,7 @@ import {
 	WhoCanSeeFields,
 } from "@/components/who-can-see-fields";
 import { generateThematicName } from "@/lib/name-generator";
+import { patenteForPrestige } from "@/lib/ordem/patente";
 import { useActiveCampaignRole } from "@/lib/store";
 import { SYSTEM_CONFIG } from "@/lib/systems";
 import { cn } from "@/lib/utils";
@@ -74,6 +75,12 @@ export function IdentityFields({
 	const system = useWatch({ control, name: "system" }) || "dnd5e";
 	const race = useWatch({ control, name: "race" });
 	const className = useWatch({ control, name: "class" });
+	const prestige = Number(
+		useWatch({
+			control,
+			name: "systemFields.prestigio" as Path<CharacterFormValues>,
+		}) || 0,
+	);
 
 	const strength = useWatch({ control, name: "strength" }) || 10;
 	const dexterity = useWatch({ control, name: "dexterity" }) || 10;
@@ -263,6 +270,19 @@ export function IdentityFields({
 									</option>
 									<option value="agente_elite">Agente de Elite</option>
 								</Select>
+							</Field>
+							<Field label="Pontos de Prestígio (PP)">
+								<Input
+									type="number"
+									inputMode="numeric"
+									min={0}
+									{...register(
+										"systemFields.prestigio" as Path<CharacterFormValues>,
+									)}
+								/>
+								<p className="mt-1 text-xs text-muted-foreground">
+									Com {prestige} PP: {patenteForPrestige(prestige).label}
+								</p>
 							</Field>
 							<Field label="NEX% (Exposição Paranormal)">
 								<Select

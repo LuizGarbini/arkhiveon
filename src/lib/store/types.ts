@@ -332,12 +332,18 @@ export interface InventoryItem {
 	name: string;
 	quantity: number;
 	weightLbs: number;
+	/** Ordem Paranormal: espaços que uma unidade ocupa. Padrão: 1. */
+	spaces?: number;
+	/** Ordem Paranormal: categoria do item, de 0 a 4 (IV). */
+	ordemCategory?: number;
 	location: "equipped" | "backpack" | "mount_stash";
 	category?: "weapon" | "armor" | "potion" | "gear" | "treasure" | "custom";
 	description?: string;
 	isAttuned?: boolean;
 	/** D&D 5e: dados de arma. Só lido quando category === "weapon" e o item está equipado. */
 	weapon?: InventoryWeaponStats;
+	/** Ordem Paranormal: dados de ataque da arma. */
+	ordemWeapon?: OrdemWeaponStats;
 	/**
 	 * Vínculo vivo com um Item da aba Itens. Quando presente, os números
 	 * (arma, armadura, bônus) vêm sempre do Item; `name`/`category` são só
@@ -386,6 +392,20 @@ export type WeaponAbility =
 	| "intelligence"
 	| "wisdom"
 	| "charisma";
+
+/** Define a perícia, o atributo do teste e o que soma no dano. */
+export type OrdemWeaponMode = "melee" | "agile" | "thrown" | "ranged";
+
+export interface OrdemWeaponStats {
+	/** Só o dano da arma, ex.: "1d8". O atributo é somado na hora. */
+	damage: string;
+	mode: OrdemWeaponMode;
+	attackBonus?: number;
+	/** Menor valor no d20 que é crítico. Padrão: 20. */
+	critRange?: number;
+	/** Por quanto os dados multiplicam no crítico. Padrão: 2. */
+	critMultiplier?: number;
+}
 
 export interface InventoryWeaponStats {
 	/** Dado base da arma, ex.: "1d8" ou "2d6". */

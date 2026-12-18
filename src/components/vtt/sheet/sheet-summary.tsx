@@ -15,12 +15,19 @@ import {
 	isWeaponAbilityKey,
 	speedUnitOf,
 } from "@/core/rules";
-import { type Character, getAttributeFullName } from "@/lib/store";
+import { ordemInitiativeText } from "@/lib/ordem/skills";
+import {
+	type Character,
+	getAttributeExtraInfo,
+	getAttributeFullName,
+} from "@/lib/store";
 import type { SystemConfig } from "@/lib/systems";
 import { cn } from "@/lib/utils";
 import { abilityModifier } from "@/lib/vtt/combat";
+import { ordemCheckPool } from "@/lib/vtt/keep-roll";
 import { sheetSavingThrow } from "@/lib/vtt/sheet-saving-throws";
 import { ArcaneShieldGlyph } from "./sheet-icons";
+import { OrdemResourcesSection } from "./sheet-ordem";
 import { SheetResources } from "./sheet-resources";
 import type { SheetRolls } from "./sheet-types";
 import { VisionSection } from "./sheet-vision";
@@ -28,7 +35,7 @@ import type { SheetResourceApi } from "./use-sheet-resources";
 
 /** "12m" → número e unidade pequena ao lado ("12ft", "6sq"). */
 function splitUnit(value: string): [string, string] {
-	const [, number, unit] = /^([+-−]?[\d.]+)(\D.*)?$/.exec(value) ?? [
+	const [, number, unit] = /^([+-−]?[\d.]+)([^\dd].*)?$/.exec(value) ?? [
 		"",
 		value,
 		"",
@@ -64,7 +71,7 @@ function Vital({ value, label }: { value: string; label: string }) {
 					</span>
 				) : null}
 			</dd>
-			<dt className="mt-0.5 truncate text-[11px] leading-snug whitespace-nowrap text-muted-foreground">
+			<dt className="mt-0.5 wrap-anywhere text-[11px] leading-snug text-muted-foreground">
 				{label}
 			</dt>
 		</div>
@@ -99,6 +106,7 @@ export function SummaryTab({
 		character.proficiencyBonus ||
 		calculateProficiencyBonus(character.level || 1);
 	const isDnd = character.system.startsWith("dnd");
+	const isOrdem = character.system === "ordem";
 	const showSpellDc = stats.spellDc.total > 0 || stats.spellDc.parts.length > 0;
 	const attributes = config.attributes;
 	const distanceUnit = speedUnitOf(character, config.speedUnit);
@@ -163,9 +171,12 @@ export function SummaryTab({
 		<div className="space-y-4">
 			<dl className="flex items-stretch gap-3 rounded-xl border border-white/[0.07] bg-linear-to-b from-white/[0.025] to-black/25 p-2.5 shadow-[inset_0_1px_0_oklch(1_0_0/0.05)]">
 				<ArmorClass value={stats.ac.total} />
-				<div className="grid min-w-0 flex-1 grid-cols-3 content-center gap-2">
+				<div className="grid min-w-0 flex-1 grid-cols-2 content-center gap-2 @[23rem]:grid-cols-3">
 					<Vital
-						value={formatModifier(stats.initiative.total)}
+						value={
+							ordemInitiativeText(character) ??
+							formatModifier(stats.initiative.total)
+						}
 						label="Iniciativa"
 					/>
 					<Vital
@@ -195,6 +206,7 @@ export function SummaryTab({
 					) : null}
 				</div>
 			</dl>
+			{isOrdem ? <OrdemResourcesSection character={character} /> : null}
 			{origins.length > 0 ? (
 				<ul
 					aria-label="Origem dos números"
@@ -247,12 +259,19 @@ export function SummaryTab({
 				>
 					{attributes.map((attr) => {
 						const baseScore = characterAttributeScore(character, attr.key);
-						const withItems = isWeaponAbilityKey(attr.key)
-							? stats.abilities[attr.key]
-							: undefined;
+						const withItems =
+							!isOrdem && isWeaponAbilityKey(attr.key)
+								? stats.abilities[attr.key]
+								: undefined;
 						const score = withItems?.total ?? baseScore;
-						const mod = abilityModifier(score);
-						const fullName = getAttributeFullName(attr.label);
+						// Em Ordem o atributo é o número de d20, sem modificador.
+						const mod = isOrdem ? 0 : abilityModifier(score);
+						const dicePool = isOrdem
+							? getAttributeExtraInfo(score, character.system)
+							: null;
+						const fullName = getAttributeFullName(
+							isOrdem ? attr.key : attr.label,
+						);
 						const saveAbility =
 							isDnd && isWeaponAbilityKey(attr.key) ? attr.key : undefined;
 						const hasSave = saveAbility !== undefined;
@@ -267,8 +286,17 @@ export function SummaryTab({
 								<button
 									type="button"
 									disabled={rolls.rolling}
-									aria-label={`Rolar ${fullName} (${formatModifier(mod)})`}
-									onClick={() => rolls.check(attr.label, mod, fullName)}
+									aria-label={`Rolar ${fullName} (${dicePool ?? formatModifier(mod)})`}
+									onClick={() =>
+										isOrdem
+											? rolls.check(
+													attr.label,
+													0,
+													fullName,
+													ordemCheckPool(score),
+												)
+											: rolls.check(attr.label, mod, fullName)
+									}
 									className={cn(
 										"group flex min-h-[4.75rem] cursor-pointer select-none flex-col items-center justify-center gap-1 bg-linear-to-b from-white/[0.035] to-transparent px-1 pt-2.5 pb-2 text-center transition-[background-color,transform] duration-150 active:scale-[0.97] focus-visible:z-10 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50 [@media(hover:hover)]:hover:from-primary/[0.14] [@media(hover:hover)]:hover:to-transparent",
 										touch,
@@ -278,7 +306,7 @@ export function SummaryTab({
 										{attr.label}
 									</span>
 									<span className="font-mono text-[1.25rem] leading-none font-semibold text-foreground tabular-nums">
-										{formatModifier(mod)}
+										{isOrdem ? score : formatModifier(mod)}
 									</span>
 									<span
 										title={
@@ -293,7 +321,7 @@ export function SummaryTab({
 												: "bg-white/[0.05] text-muted-foreground",
 										)}
 									>
-										{score}
+										{dicePool ?? score}
 									</span>
 								</button>
 								{hasSave ? (
