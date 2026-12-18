@@ -1,8 +1,11 @@
 import {
 	ArrowDown,
 	Dices,
+	Feather,
 	Lock,
+	Minus,
 	MoreHorizontal,
+	Plus,
 	SendHorizontal,
 	X,
 } from "lucide-react";
@@ -85,6 +88,7 @@ import { useVTTStore } from "@/lib/vtt/vtt-store";
 import { BattleLines } from "./battle-lines";
 import { useFeedScroll } from "./use-feed-scroll";
 import { damageCountLabel, usePendingDamage } from "./use-pending-damage";
+import { VTTDieIcon } from "./vtt-die-icon";
 import { type FeedPerson, FeedRecipients } from "./vtt-feed-recipients";
 import { VTTTargetedDamage } from "./vtt-targeted-damage";
 
@@ -100,8 +104,11 @@ function characterIdForRoll(): string | null {
 	return token?.characterId ?? null;
 }
 
-const quickDieClass =
-	"h-11 min-h-11 rounded-xl bg-background/60 px-0 text-xs font-semibold tabular-nums text-muted-foreground ring-1 ring-inset ring-border/70 transition-colors duration-150 select-none active:scale-[0.98] disabled:opacity-50 [@media(hover:hover)]:hover:bg-accent [@media(hover:hover)]:hover:text-foreground";
+const dieButtonClass =
+	"group relative flex min-h-[60px] max-sm:min-h-[52px] flex-col items-center justify-center gap-1 rounded-xl bg-background/50 px-0 text-[11px] font-semibold tabular-nums text-muted-foreground ring-1 ring-inset ring-border transition-[background-color,color,transform,box-shadow] duration-150 select-none active:scale-[0.96] disabled:opacity-50 [@media(hover:hover)]:hover:bg-primary/10 [@media(hover:hover)]:hover:text-primary [@media(hover:hover)]:hover:ring-primary/40";
+
+const chipClass =
+	"inline-flex min-h-11 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold ring-1 ring-inset transition-colors duration-150 active:scale-[0.98] disabled:opacity-50";
 
 function FeedComposer({
 	isGM,
@@ -165,18 +172,22 @@ function FeedComposer({
 			status: "error",
 		});
 	};
-	const sendRoll = (raw: string) =>
+	const sendRoll = (raw: string) => {
 		send({ kind: "roll", formula: raw, secret });
+		// No celular a bandeja fecha para o resultado aparecer no histórico.
+		if (compact && !combine) setDiceOpen(false);
+	};
 
 	return (
 		<div
 			data-vtt-composer=""
-			className="-mx-1 flex min-h-0 max-h-[70%] flex-col gap-2 overflow-y-auto overscroll-contain border-t border-border/60 px-1 pt-2 pb-1"
+			className="-mx-1 flex min-h-0 max-h-[72%] flex-col gap-2.5 overflow-y-auto overscroll-contain border-t border-border px-1 pt-3 pb-1"
 		>
 			<form
 				id={diceId}
+				aria-label="Bandeja de dados"
 				className={cn(
-					"flex min-h-0 flex-col gap-2 overflow-y-auto overscroll-contain",
+					"flex min-h-0 shrink-0 flex-col gap-2.5 rounded-2xl bg-background/40 p-2.5 ring-1 ring-inset ring-border",
 					compact && !diceOpen && "hidden",
 				)}
 				onSubmit={(event) => {
@@ -185,74 +196,134 @@ function FeedComposer({
 					sendRoll(parsed.formula);
 				}}
 			>
-				<div className="flex flex-wrap items-center justify-between gap-1">
-					<Button
-						type="button"
-						variant="ghost"
-						size="touch"
-						aria-pressed={combine}
-						onClick={() => setCombine((current) => !current)}
-					>
-						Combinar dados
-					</Button>
-					{combine && formula && (
-						<Button
-							type="button"
-							variant="ghost"
-							size="touch"
-							onClick={() => setFormula("")}
-						>
-							Limpar seleção
-						</Button>
-					)}
-				</div>
-				<div
-					className={
-						compact ? "grid grid-cols-4 gap-1" : "flex flex-wrap gap-1"
-					}
-				>
-					{QUICK_DICE_FACES.map((faces) => (
+				<div className="flex items-center justify-between gap-2">
+					<p className="flex items-center gap-2 pl-1 text-sm font-semibold text-foreground">
+						{secret && <Lock aria-hidden className="size-3.5 text-primary" />}
+						{combine ? "Monte a rolagem" : "Toque para rolar"}
+					</p>
+					<div className="flex items-center gap-1">
+						{combine && formula && (
+							<button
+								type="button"
+								className={cn(
+									chipClass,
+									"text-muted-foreground ring-transparent [@media(hover:hover)]:hover:text-foreground",
+								)}
+								onClick={() => setFormula("")}
+							>
+								Limpar seleção
+							</button>
+						)}
 						<button
-							key={faces}
 							type="button"
+							aria-pressed={combine}
+							onClick={() => setCombine((current) => !current)}
 							className={cn(
-								quickDieClass,
-								"min-w-11 flex-1",
-								combine &&
-									selection.has(faces) &&
-									"bg-primary/15 text-primary ring-primary/30",
+								chipClass,
+								combine
+									? "bg-primary/15 text-primary ring-primary/40"
+									: "text-muted-foreground ring-border [@media(hover:hover)]:hover:text-foreground",
 							)}
-							disabled={
-								rolling ||
-								(combine &&
-									(formulaInvalid || (parsed?.count ?? 0) >= DICE_COUNT_MAX))
-							}
-							aria-label={combine ? `Adicionar d${faces}` : `Rolar 1d${faces}`}
-							onClick={() => {
-								if (combine)
-									setFormula((current) => changeDiceCount(current, faces, 1));
-								else sendRoll(`1d${faces}`);
-							}}
 						>
-							d{faces}
+							<Plus aria-hidden className="size-3.5" />
+							Combinar dados
 						</button>
-					))}
+					</div>
 				</div>
-				{combine && selection.size > 0 && (
-					<div className="flex flex-wrap gap-1">
-						{Array.from(selection, ([faces, count]) => (
-							<Button
+				{whispering && (
+					<p className="flex items-center gap-1.5 rounded-xl bg-primary/10 px-3 py-2 text-xs text-foreground">
+						<Lock aria-hidden className="size-3.5 shrink-0 text-primary" />
+						Os dados rolam para toda a mesa, não só para quem recebe o sussurro.
+					</p>
+				)}
+				<div className="grid grid-cols-7 gap-1.5 max-[360px]:grid-cols-4">
+					{QUICK_DICE_FACES.map((faces) => {
+						const count = selection.get(faces) ?? 0;
+						return (
+							<button
 								key={faces}
 								type="button"
-								variant="outline"
-								size="touch"
+								className={cn(
+									dieButtonClass,
+									combine &&
+										count > 0 &&
+										"bg-primary/15 text-primary ring-primary/50",
+								)}
+								disabled={
+									rolling ||
+									(combine &&
+										(formulaInvalid || (parsed?.count ?? 0) >= DICE_COUNT_MAX))
+								}
+								aria-label={
+									combine ? `Adicionar d${faces}` : `Rolar 1d${faces}`
+								}
+								onClick={() => {
+									if (combine)
+										setFormula((current) => changeDiceCount(current, faces, 1));
+									else sendRoll(`1d${faces}`);
+								}}
+							>
+								<VTTDieIcon
+									faces={faces}
+									className="size-7 transition-transform duration-200 [@media(hover:hover)]:group-hover:-rotate-12"
+								/>
+								<span aria-hidden>d{faces}</span>
+								{combine && count > 0 && (
+									<span
+										aria-hidden
+										className="absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground shadow"
+									>
+										{count}
+									</span>
+								)}
+							</button>
+						);
+					})}
+				</div>
+				{!combine && (
+					<div className="grid grid-cols-2 gap-1.5">
+						{(
+							[
+								["kh1", "Vantagem", "Rola 2d20 e fica com o maior"],
+								["kl1", "Desvantagem", "Rola 2d20 e fica com o menor"],
+							] as const
+						).map(([keep, label, hint]) => (
+							<button
+								key={keep}
+								type="button"
+								title={hint}
+								aria-label={`${label}: ${hint}`}
+								disabled={rolling}
+								onClick={() => sendRoll(`2d20${keep}`)}
+								className={cn(
+									chipClass,
+									"justify-center rounded-xl text-muted-foreground ring-border [@media(hover:hover)]:hover:bg-accent [@media(hover:hover)]:hover:text-foreground",
+								)}
+							>
+								<VTTDieIcon faces={20} className="size-4" />
+								{label}
+							</button>
+						))}
+					</div>
+				)}
+				{combine && selection.size > 0 && (
+					<div className="flex flex-wrap gap-1.5">
+						{Array.from(selection, ([faces, count]) => (
+							<button
+								key={faces}
+								type="button"
 								aria-label={`Remover um d${faces}`}
+								className={cn(
+									chipClass,
+									"bg-primary/10 text-primary ring-primary/30 tabular-nums",
+								)}
 								onClick={() =>
 									setFormula((current) => changeDiceCount(current, faces, -1))
 								}
 							>
-								{count}d{faces} −
-							</Button>
+								{count}d{faces}
+								<Minus aria-hidden className="size-3.5" />
+							</button>
 						))}
 					</div>
 				)}
@@ -273,7 +344,7 @@ function FeedComposer({
 							spellCheck={false}
 							autoComplete="off"
 							aria-invalid={formulaInvalid || undefined}
-							className="h-11 min-h-[44px] pl-9 font-mono"
+							className="h-11 min-h-[44px] rounded-xl bg-background/60 pl-9 font-mono"
 						/>
 					</div>
 					{isGM && (
@@ -281,7 +352,7 @@ function FeedComposer({
 							aria-label="Modo da rolagem"
 							value={mode}
 							disabled={rolling}
-							className="h-[44px] min-h-[44px] w-[8.5rem] shrink-0"
+							className="h-[44px] min-h-[44px] w-[8.5rem] shrink-0 rounded-xl"
 							onChange={(event) => setMode(event.target.value)}
 						>
 							<option value="public">Pública</option>
@@ -290,7 +361,7 @@ function FeedComposer({
 					)}
 					<Button
 						type="submit"
-						className="h-11 min-h-[44px] shrink-0 px-4"
+						className="h-11 min-h-[44px] shrink-0 gap-1.5 rounded-xl px-5 font-semibold"
 						disabled={!parsed || rolling}
 					>
 						{rolling
@@ -329,51 +400,61 @@ function FeedComposer({
 				<label htmlFor={messageId} className="sr-only">
 					Mensagem
 				</label>
-				<div className="flex items-center gap-2">
+				<div
+					className={cn(
+						"flex items-center gap-1 rounded-2xl bg-background/60 p-1 ring-1 ring-inset transition-shadow duration-150 focus-within:ring-2 focus-within:ring-primary/70",
+						whispering ? "ring-primary/40" : "ring-border",
+					)}
+				>
 					{compact && (
-						<Button
+						<button
 							type="button"
-							size="touch"
-							variant={diceOpen ? "secondary" : "outline"}
 							aria-controls={diceId}
 							aria-expanded={diceOpen}
 							aria-label={secret ? "Dados secretos" : "Dados"}
 							onClick={() => setDiceOpen((open) => !open)}
-						>
-							{secret && <Lock aria-hidden className="size-3.5" />}
-							Dados
-						</Button>
-					)}
-					<div className="relative min-w-0 flex-1">
-						<Input
-							id={messageId}
-							value={message}
-							onChange={(event) => setMessage(event.target.value)}
-							placeholder={
-								whispering
-									? "Escreva o sussurro"
-									: compact
-										? "Mensagem ou /r"
-										: "Fale com a mesa · /r 1d20+5 rola"
-							}
-							spellCheck={false}
-							autoComplete="off"
-							aria-invalid={chatTooLong || commandInvalid || undefined}
-							className="h-11 min-h-[44px] pr-12"
-						/>
-						<button
-							type="submit"
-							aria-label="Enviar"
-							disabled={!canSubmitMessage}
-							className="absolute top-0 right-0 flex size-[44px] items-center justify-center rounded-xl text-primary transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98] disabled:text-muted-foreground disabled:opacity-50 [@media(hover:hover)]:hover:bg-accent"
-						>
-							{command.kind === "roll" ? (
-								<Dices className="size-4" aria-hidden="true" />
-							) : (
-								<SendHorizontal className="size-4" aria-hidden="true" />
+							className={cn(
+								"flex size-11 shrink-0 items-center justify-center rounded-xl transition-colors duration-150 active:scale-[0.96]",
+								diceOpen
+									? "bg-primary text-primary-foreground"
+									: "text-primary [@media(hover:hover)]:hover:bg-accent",
 							)}
+						>
+							<VTTDieIcon faces={20} className="size-6" />
 						</button>
-					</div>
+					)}
+					{whispering && (
+						<Lock aria-hidden className="ml-2 size-4 shrink-0 text-primary" />
+					)}
+					<input
+						id={messageId}
+						data-chat-message=""
+						value={message}
+						onChange={(event) => setMessage(event.target.value)}
+						placeholder={
+							whispering
+								? "Escreva o sussurro"
+								: compact
+									? "Fale com a mesa ou /r 1d20"
+									: "Fale com a mesa · /r 1d20+5 rola"
+						}
+						spellCheck={false}
+						autoComplete="off"
+						aria-invalid={chatTooLong || commandInvalid || undefined}
+						className="h-11 min-h-[44px] min-w-0 flex-1 bg-transparent px-2.5 text-base text-foreground outline-none placeholder:text-muted-foreground/80 sm:text-[15px]"
+					/>
+					<button
+						type="submit"
+						aria-label="Enviar"
+						disabled={!canSubmitMessage}
+						className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm transition-[background-color,opacity,transform] duration-150 focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.96] disabled:bg-transparent disabled:text-muted-foreground disabled:opacity-60 disabled:shadow-none"
+					>
+						{command.kind === "roll" ? (
+							<Dices className="size-[18px]" aria-hidden="true" />
+						) : (
+							<SendHorizontal className="size-[18px]" aria-hidden="true" />
+						)}
+					</button>
 				</div>
 				{whisperRoll && (
 					<p role="alert" className="text-sm text-destructive">
@@ -545,11 +626,16 @@ function FeedAvatar({
 	color?: string;
 }) {
 	return (
-		<Avatar className="mt-0.5 size-8">
+		<Avatar
+			className="mt-0.5 size-9 ring-2 ring-offset-2 ring-offset-card"
+			style={{
+				["--tw-ring-color" as string]: color ? `${color}aa` : "var(--border)",
+			}}
+		>
 			{src ? <AvatarImage src={src} alt="" /> : null}
 			<AvatarFallback
-				className="text-[11px] font-semibold text-foreground"
-				style={color ? { backgroundColor: `${color}33`, color } : undefined}
+				className="text-[12px] font-semibold text-foreground"
+				style={color ? { backgroundColor: `${color}2e`, color } : undefined}
 			>
 				{tokenInitials(name)}
 			</AvatarFallback>
@@ -566,11 +652,26 @@ interface FeedAuthor {
 	isGM: boolean;
 	/** Quem joga, quando a fala sai pelo personagem. */
 	player: string | null;
+	/** A fala é de quem está lendo. */
+	mine: boolean;
 }
 
-function AuthorLine({ author, time }: { author: FeedAuthor; time: string }) {
+function AuthorLine({
+	author,
+	time,
+	align = "start",
+}: {
+	author: FeedAuthor;
+	time: string;
+	align?: "start" | "end";
+}) {
 	return (
-		<div className="flex min-w-0 items-baseline gap-1.5">
+		<div
+			className={cn(
+				"flex min-w-0 items-baseline gap-1.5",
+				align === "end" && "flex-row-reverse",
+			)}
+		>
 			<span className="truncate text-sm font-semibold text-foreground">
 				{author.name}
 			</span>
@@ -580,11 +681,16 @@ function AuthorLine({ author, time }: { author: FeedAuthor; time: string }) {
 				</span>
 			)}
 			{author.isGM && (
-				<span className="shrink-0 rounded-md bg-primary/15 px-1.5 py-px text-[10px] font-semibold text-primary">
+				<span className="shrink-0 rounded-full bg-primary/15 px-2 py-px text-[10px] font-bold text-primary">
 					Mestre
 				</span>
 			)}
-			<span className="ml-auto shrink-0 text-[11px] text-muted-foreground tabular-nums">
+			<span
+				className={cn(
+					"shrink-0 text-[11px] text-muted-foreground tabular-nums",
+					align === "end" ? "mr-auto" : "ml-auto",
+				)}
+			>
 				{time}
 			</span>
 		</div>
@@ -592,9 +698,9 @@ function AuthorLine({ author, time }: { author: FeedAuthor; time: string }) {
 }
 
 const dieToneClass: Record<RolledDie["tone"], string> = {
-	max: "bg-primary/15 text-primary ring-primary/50",
-	min: "bg-destructive/10 text-destructive ring-destructive/40",
-	plain: "bg-background/70 text-foreground ring-border",
+	max: "text-primary",
+	min: "text-destructive",
+	plain: "text-foreground/80",
 };
 
 function RollCard({
@@ -633,101 +739,132 @@ function RollCard({
 			/>
 			<div className="min-w-0 flex-1">
 				<AuthorLine author={author} time={time} />
-				<div className="mt-0.5 flex items-end gap-3">
-					<div className="min-w-0 flex-1">
-						<p className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
-							{view.secret && (
-								<span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-muted px-1.5 py-px text-[10px] font-semibold text-foreground">
-									<Lock className="size-3" aria-hidden="true" />
-									<span>Secreta</span>
-								</span>
-							)}
-							{label && (
-								<span
-									className={cn(
-										"min-w-0 text-sm font-medium text-foreground",
-										result?.attackDamage
-											? "[overflow-wrap:anywhere]"
-											: "truncate",
-									)}
-								>
-									{label}
-								</span>
-							)}
-							{view.formula && (
-								<span className="min-w-0 font-mono [overflow-wrap:anywhere]">
-									{view.formula}
-								</span>
-							)}
-						</p>
-						{dice.length > 0 && (
-							<ul
-								aria-label="Dados"
-								className="mt-2 flex flex-wrap items-center gap-1"
-							>
-								{dice.map((die, index) => (
-									<li
-										// biome-ignore lint/suspicious/noArrayIndexKey: dados são posicionais
-										key={index}
-										title={`d${die.faces}${die.discarded ? " descartado" : ""}`}
+				<div
+					className={cn(
+						"mt-1.5 rounded-2xl bg-background/55 p-3 ring-1 ring-inset transition-shadow duration-300",
+						highlight === "critical"
+							? "ring-primary/60 shadow-[0_0_24px_-6px_var(--primary-glow)]"
+							: highlight === "fumble"
+								? "ring-destructive/50"
+								: "ring-border",
+					)}
+				>
+					<div className="flex items-center gap-3">
+						<div className="min-w-0 flex-1">
+							<p className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
+								{view.secret && (
+									<span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted px-2 py-px text-[10px] font-semibold text-foreground">
+										<Lock className="size-3" aria-hidden="true" />
+										<span>Secreta</span>
+									</span>
+								)}
+								{label && (
+									<span
 										className={cn(
-											"flex h-7 min-w-7 items-center justify-center rounded-lg px-1.5 text-xs font-semibold tabular-nums ring-1 ring-inset",
-											die.discarded
-												? "text-muted-foreground line-through ring-border"
-												: dieToneClass[die.tone],
+											"min-w-0 text-sm font-semibold text-foreground",
+											result?.attackDamage
+												? "[overflow-wrap:anywhere]"
+												: "truncate",
 										)}
 									>
-										{die.value}
-									</li>
-								))}
-								{view.modifier ? (
-									<li className="px-1 text-xs text-muted-foreground tabular-nums">
-										{view.modifier > 0 ? `+${view.modifier}` : view.modifier}
-									</li>
-								) : null}
-							</ul>
-						)}
-					</div>
-					{inAir && (
-						<output className="shrink-0 text-xs text-muted-foreground motion-safe:animate-pulse">
-							Rolando…
-						</output>
-					)}
-					{total !== null && (
-						<div className="flex shrink-0 flex-col items-end">
-							<p
-								className={cn(
-									"font-display text-3xl leading-none font-semibold tabular-nums",
-									highlight === "critical"
-										? "text-primary"
-										: highlight === "fumble"
-											? "text-destructive"
-											: "text-foreground",
+										{label}
+									</span>
 								)}
-							>
-								{total}
+								{view.formula && (
+									<span className="min-w-0 font-mono [overflow-wrap:anywhere]">
+										{view.formula}
+									</span>
+								)}
 							</p>
-							{highlight && (
-								<span
-									className={cn(
-										"mt-1 text-[11px] font-semibold",
-										highlight === "critical"
-											? "text-primary"
-											: "text-destructive",
-									)}
+							{dice.length > 0 && (
+								<ul
+									aria-label="Dados"
+									className="mt-2 flex flex-wrap items-center gap-1"
 								>
-									{highlight === "critical" ? "Crítico" : "Falha crítica"}
-								</span>
+									{dice.map((die, index) => (
+										<li
+											// biome-ignore lint/suspicious/noArrayIndexKey: dados são posicionais
+											key={index}
+											data-die-settle=""
+											style={{ animationDelay: `${index * 60}ms` }}
+											title={`d${die.faces}${die.discarded ? " descartado" : ""}`}
+											className={cn(
+												"relative flex size-9 items-center justify-center text-xs font-bold tabular-nums",
+												die.discarded
+													? "text-muted-foreground line-through opacity-60"
+													: dieToneClass[die.tone],
+											)}
+										>
+											<VTTDieIcon
+												faces={die.faces}
+												className="absolute inset-0 size-9"
+											/>
+											<span className="relative">{die.value}</span>
+										</li>
+									))}
+									{view.modifier ? (
+										<li className="px-1 text-sm font-semibold text-muted-foreground tabular-nums">
+											{view.modifier > 0 ? `+${view.modifier}` : view.modifier}
+										</li>
+									) : null}
+								</ul>
 							)}
 						</div>
+						{inAir && (
+							<output className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+								<VTTDieIcon
+									faces={20}
+									className="size-6 text-primary motion-safe:animate-spin [animation-duration:1.2s]"
+								/>
+								Rolando…
+							</output>
+						)}
+						{total !== null && (
+							<div
+								className={cn(
+									"flex min-w-16 shrink-0 flex-col items-center justify-center rounded-xl px-2 py-1.5",
+									highlight === "critical"
+										? "bg-primary/15"
+										: highlight === "fumble"
+											? "bg-destructive/10"
+											: "bg-muted/60",
+								)}
+							>
+								<p
+									data-die-settle=""
+									className={cn(
+										"font-display text-[32px] leading-none font-semibold tabular-nums",
+										highlight === "critical"
+											? "text-primary"
+											: highlight === "fumble"
+												? "text-destructive"
+												: "text-foreground",
+									)}
+								>
+									{total}
+								</p>
+								{highlight && (
+									<span
+										className={cn(
+											"mt-1 text-[11px] font-bold",
+											highlight === "critical"
+												? "text-primary"
+												: "text-destructive",
+										)}
+									>
+										{highlight === "critical" ? "Crítico" : "Falha crítica"}
+									</span>
+								)}
+							</div>
+						)}
+					</div>
+					{note && (
+						<p className="mt-2 text-sm font-medium text-foreground">{note}</p>
+					)}
+					{total !== null && result?.attackDamage && (
+						<VTTTargetedDamage rollId={result.rollId} sceneId={sceneId} />
 					)}
 				</div>
-				{note && (
-					<p className="mt-1 text-sm font-medium text-foreground">{note}</p>
-				)}
-				{total !== null && result?.attackDamage && (
-					<VTTTargetedDamage rollId={result.rollId} sceneId={sceneId} />
-				)}
 			</div>
 		</li>
 	);
@@ -744,10 +881,31 @@ function ChatLine({
 	message: string;
 	continued: boolean;
 }) {
+	if (author.mine)
+		return (
+			<li
+				className={cn("flex flex-col items-end pl-10", continued && "-mt-2.5")}
+			>
+				{!continued && (
+					<div className="mb-1 w-full">
+						<AuthorLine author={author} time={time} align="end" />
+					</div>
+				)}
+				<p
+					className={cn(
+						messageClass,
+						"max-w-full rounded-2xl bg-primary/15 px-3.5 py-2 ring-1 ring-inset ring-primary/25",
+						!continued && "rounded-tr-md",
+					)}
+				>
+					{message}
+				</p>
+			</li>
+		);
 	return (
-		<li className={cn("flex gap-2.5", continued && "-mt-2")}>
+		<li className={cn("flex gap-2.5 pr-6", continued && "-mt-2.5")}>
 			{continued ? (
-				<span aria-hidden className="w-8 shrink-0" />
+				<span aria-hidden className="w-9 shrink-0" />
 			) : (
 				<FeedAvatar
 					name={author.initialsOf}
@@ -755,16 +913,28 @@ function ChatLine({
 					color={author.color}
 				/>
 			)}
-			<div className="min-w-0 flex-1">
-				{!continued && <AuthorLine author={author} time={time} />}
-				<p className={messageClass}>{message}</p>
+			<div className="flex min-w-0 flex-1 flex-col items-start">
+				{!continued && (
+					<div className="mb-1 w-full">
+						<AuthorLine author={author} time={time} />
+					</div>
+				)}
+				<p
+					className={cn(
+						messageClass,
+						"max-w-full rounded-2xl bg-muted/70 px-3.5 py-2",
+						!continued && "rounded-tl-md",
+					)}
+				>
+					{message}
+				</p>
 			</div>
 		</li>
 	);
 }
 
 const messageClass =
-	"text-sm leading-relaxed whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]";
+	"text-[15px] leading-relaxed whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]";
 
 function NarrationLine({
 	time,
@@ -776,11 +946,21 @@ function NarrationLine({
 	continued: boolean;
 }) {
 	return (
-		<li className={cn(continued && "-mt-2")}>
+		<li
+			className={cn(
+				"relative rounded-2xl bg-primary/[0.07] px-4 py-3 ring-1 ring-inset ring-primary/20",
+				continued && "-mt-2",
+			)}
+		>
 			{!continued && (
-				<p className="flex items-baseline justify-between gap-2 text-[11px] text-muted-foreground">
-					<span>Narração do mestre</span>
-					<span className="tabular-nums">{time}</span>
+				<p className="mb-1 flex items-center justify-between gap-2 text-[11px] font-semibold text-primary">
+					<span className="flex items-center gap-1.5">
+						<Feather aria-hidden className="size-3.5" />
+						Narração do mestre
+					</span>
+					<span className="font-normal text-muted-foreground tabular-nums">
+						{time}
+					</span>
 				</p>
 			)}
 			<p className="text-[15px] leading-relaxed whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]">
@@ -790,7 +970,7 @@ function NarrationLine({
 	);
 }
 
-/** O traço à esquerda e a linha "Sussurro" separam o que nem todos leem. */
+/** O contorno tracejado e a linha "Sussurro" separam o que nem todos leem. */
 function WhisperLine({
 	route,
 	time,
@@ -805,17 +985,17 @@ function WhisperLine({
 	return (
 		<li
 			className={cn(
-				"ml-4 border-l border-dashed border-primary/60 pl-5",
-				continued && "-mt-2.5 pt-1",
+				"rounded-2xl border border-dashed border-primary/45 bg-primary/[0.05] px-3.5 py-2.5",
+				continued && "-mt-2",
 			)}
 		>
 			{!continued && (
-				<p className="flex items-baseline gap-1.5 text-xs text-muted-foreground">
+				<p className="mb-0.5 flex items-baseline gap-1.5 text-xs font-medium text-primary">
 					<Lock className="size-3 shrink-0 self-center" aria-hidden />
 					<span className="min-w-0 [overflow-wrap:anywhere]">
 						Sussurro · {route}
 					</span>
-					<span className="ml-auto shrink-0 text-[11px] tabular-nums">
+					<span className="ml-auto shrink-0 text-[11px] font-normal text-muted-foreground tabular-nums">
 						{time}
 					</span>
 				</p>
@@ -836,7 +1016,7 @@ function OutboxLine({
 	const { content } = item;
 	const failed = item.status === "error";
 	return (
-		<li className="pl-[2.625rem]">
+		<li className="flex flex-col items-end pl-10 text-right">
 			{content.kind === "whisper" && (
 				<p className="text-xs text-muted-foreground">
 					Sussurro para {recipients}
@@ -1088,6 +1268,7 @@ function FeedBody({ isGM, userId }: { isGM: boolean; userId: string | null }) {
 		const known = people.table.find((p) => p.userId === entry.authorId);
 		const name = characterName ?? (mine ? "Você" : (known?.name ?? "Jogador"));
 		return {
+			mine,
 			name,
 			initialsOf: characterName ?? player?.userName ?? name,
 			avatar:
@@ -1142,17 +1323,25 @@ function FeedBody({ isGM, userId }: { isGM: boolean; userId: string | null }) {
 				>
 					<div className="flex shrink-0 grow flex-col">
 						{!pendingOnly && sessionId && sessionNumber !== null && (
-							<div className="mb-3 flex items-center gap-3 text-muted-foreground">
-								<span aria-hidden className="h-px flex-1 bg-border" />
+							<div className="mb-4 flex items-center gap-3 text-muted-foreground">
+								<span
+									aria-hidden
+									className="h-px flex-1 bg-gradient-to-r from-transparent to-primary/40"
+								/>
 								<div className="text-center leading-tight">
-									<p className="text-[11px]">{SESSION_STARTED_TEXT}</p>
+									<p className="text-[11px] font-medium text-foreground/90">
+										{SESSION_STARTED_TEXT}
+									</p>
 									{sessionStartedAt && (
 										<p className="text-[11px] tabular-nums">
 											{formatFeedTime(sessionStartedAt)}
 										</p>
 									)}
 								</div>
-								<span aria-hidden className="h-px flex-1 bg-border" />
+								<span
+									aria-hidden
+									className="h-px flex-1 bg-gradient-to-l from-transparent to-primary/40"
+								/>
 							</div>
 						)}
 						{pendingOnly && rows.length === 0 && (
@@ -1164,10 +1353,13 @@ function FeedBody({ isGM, userId }: { isGM: boolean; userId: string | null }) {
 							rows.length === 0 &&
 							!outbox.length &&
 							!battle.length && (
-								<div className="m-auto flex flex-col items-center gap-2 py-8 text-center">
-									<span className="flex size-11 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
-										<Dices className="size-5" aria-hidden="true" />
+								<div className="m-auto flex flex-col items-center gap-2.5 py-8 text-center">
+									<span className="flex size-16 items-center justify-center rounded-full bg-primary/10 text-primary ring-1 ring-primary/25">
+										<VTTDieIcon faces={20} className="size-9" />
 									</span>
+									<p className="font-display text-base font-semibold text-foreground">
+										A mesa está em silêncio
+									</p>
 									{!sessionId && (
 										<p className="text-sm text-muted-foreground">
 											{FEED_EMPTY_TEXT}
@@ -1180,7 +1372,7 @@ function FeedBody({ isGM, userId }: { isGM: boolean; userId: string | null }) {
 								</div>
 							)}
 						{(rows.length > 0 || outbox.length > 0 || battle.length > 0) && (
-							<ul className="flex flex-col gap-3.5">
+							<ul className="flex flex-col gap-4">
 								{rows.map((entry, index) => (
 									<Fragment key={entry.id}>
 										{battleBetween(index)}
@@ -1189,7 +1381,7 @@ function FeedBody({ isGM, userId }: { isGM: boolean; userId: string | null }) {
 											const time = formatFeedTime(entry.createdAt);
 											if (view.kind === "secret") {
 												return (
-													<li className="flex items-center gap-2">
+													<li className="flex items-center gap-2 rounded-2xl bg-muted/50 px-3.5 py-2.5">
 														<Lock
 															className="size-4 shrink-0 text-muted-foreground"
 															aria-hidden="true"
@@ -1333,8 +1525,10 @@ export function VTTFeedPanel({
 			data-vtt-cede=""
 			className="flex shrink-0 items-center gap-2 border-b border-border/60 pb-2"
 		>
-			<h2 className="flex min-w-0 flex-1 items-center gap-2 pl-1 font-display text-base font-semibold text-foreground">
-				<Dices className="size-4 text-primary" aria-hidden="true" />
+			<h2 className="flex min-w-0 flex-1 items-center gap-2.5 pl-1 font-display text-base font-semibold text-foreground">
+				<span className="flex size-8 items-center justify-center rounded-full bg-primary/15 text-primary">
+					<VTTDieIcon faces={20} className="size-5" />
+				</span>
 				Rolagens e chat
 			</h2>
 			{isGM && status === "ready" && campaignId && (
@@ -1365,7 +1559,7 @@ export function VTTFeedPanel({
 				title="Rolagens e chat"
 				aria-label="Rolagens e chat"
 				className="vtt-dialog h-[min(85dvh,44rem,max(30rem,64dvh))] grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] overflow-hidden"
-				titleClassName="flex h-[44px] items-center pr-32 font-semibold text-foreground"
+				titleClassName="flex h-[44px] items-center pr-32 font-display text-base font-semibold text-foreground"
 			>
 				<div
 					data-testid="feed-panel"
@@ -1396,7 +1590,7 @@ export function VTTFeedPanel({
 			aria-label="Rolagens e chat"
 			data-testid="feed-panel"
 			{...stage("panel")}
-			className="pointer-events-auto absolute top-32 right-3 bottom-4 z-[31] flex w-[min(28rem,calc(100vw-6.5rem))] min-h-0 flex-col gap-3 overflow-hidden rounded-2xl border border-border/70 bg-card/95 p-3 shadow-2xl backdrop-blur-md animate-in fade-in slide-in-from-right-2 duration-200"
+			className="pointer-events-auto absolute top-32 right-3 bottom-4 z-[31] flex w-[min(28rem,calc(100vw-6.5rem))] min-h-0 flex-col gap-3 overflow-hidden rounded-2xl border border-border/70 bg-card/95 p-3.5 shadow-2xl backdrop-blur-md animate-in fade-in slide-in-from-right-2 duration-200"
 		>
 			{header}
 			{body}

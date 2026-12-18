@@ -1725,8 +1725,10 @@ function VTTSession({
 	// One create at a time, and each create carries its own id so a repeat of
 	// the same create (network retry, retry after an error, double press) reads
 	// the scene back instead of inserting a copy. See lib/vtt/scene-create.ts.
-	const handleCreateScene = (sceneData: Partial<VTTScene>) =>
-		sceneCreateFlightRef.current(() => createScene(sceneData));
+	const handleCreateScene = (
+		sceneData: Partial<VTTScene>,
+		walls: VTTWall[] = [],
+	) => sceneCreateFlightRef.current(() => createScene(sceneData, walls));
 
 	const createScene = async (
 		sceneData: Partial<VTTScene>,

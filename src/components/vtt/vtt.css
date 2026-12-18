@@ -641,3 +641,34 @@ html[data-vtt-keyboard]
 		}
 	}
 }
+
+/* O dado que acabou de ser lançado assenta com um giro curto. */
+@keyframes vtt-die-settle {
+	0% {
+		transform: rotate(-24deg) scale(0.82);
+		opacity: 0.4;
+	}
+	70% {
+		transform: rotate(6deg) scale(1.04);
+		opacity: 1;
+	}
+	100% {
+		transform: rotate(0) scale(1);
+	}
+}
+
+[data-die-settle] {
+	animation: vtt-die-settle 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	[data-die-settle] {
+		animation: none;
+	}
+}
+
+/* O campo de mensagem vive dentro de uma moldura que já mostra o foco. */
+.vtt-surface [data-chat-message]:focus-visible,
+.vtt-dialog [data-chat-message]:focus-visible {
+	outline: none;
+}
