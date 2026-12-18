@@ -1,0 +1,914 @@
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { useQueryClient } from "@tanstack/react-query";
+import { LinearGradient } from "expo-linear-gradient";
+import { type ReactNode, useState } from "react";
+import {
+	Alert,
+	RefreshControl,
+	ScrollView,
+	StyleSheet,
+	Text,
+	View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import type { Campaign, Character } from "@/lib/store/types";
+import { countdown, dayLabel, nextSession, useCampaignData } from "../agenda";
+import { useCampaign } from "../campaign";
+import { usePendingInvites } from "../campaign-data";
+import { classLine, healthMax, systemName } from "../character";
+import { D20 as Die } from "../d20";
+import {
+	answerInvite,
+	useCanCreate,
+	useEntities,
+	useInvites,
+	useLibraryEnabled,
+	useMembers,
+} from "../data";
+import { useDice } from "../dice";
+import { entitySubtitle, type IconName } from "../entities";
+import { MestreVinte } from "../mestre";
+import { useNav } from "../navigation";
+import { CharacterAvatar } from "../portraits";
+import { useProfile, useUserId } from "../session";
+import { color, font, gutter, radius, text } from "../theme";
+import {
+	Appear,
+	Avatar,
+	Button,
+	Card,
+	Failure,
+	HpBar,
+	IconButton,
+	Section,
+	Skeleton,
+	Touchable,
+	useToast,
+} from "../ui";
+
+const roles = { owner: "Mestre", editor: "Co-mestre", viewer: "Jogador" };
+
+export function DashboardScreen() {
+	const insets = useSafeAreaInsets();
+	const nav = useNav();
+	const client = useQueryClient();
+	const userId = useUserId();
+	const profile = useProfile();
+	const { active, isStaff } = useCampaign();
+	const characters = useEntities("character");
+	const sessions = useEntities("session");
+	const library = useLibraryEnabled();
+	const canLog = useCanCreate("session");
+	const [refreshing, setRefreshing] = useState(false);
+
+	if (!active) return <NoCampaign />;
+
+	const mine = characters.items.filter((c) => c.createdBy === userId);
+	const featured = isStaff ? undefined : mine[0];
+	const party = characters.items.filter((c) => c.id !== featured?.id);
+	const last = sessions.items[0];
+	return (
+		<ScrollView
+			contentContainerStyle={[styles.content, { paddingTop: insets.top + 6 }]}
+			refreshControl={
+				<RefreshControl
+					onRefresh={() => {
+						setRefreshing(true);
+						void client.invalidateQueries().finally(() => setRefreshing(false));
+					}}
+					refreshing={refreshing}
+					tintColor={color.primary}
+				/>
+			}
+			style={styles.screen}
+		>
+			<Invites />
+			<Appear style={styles.lead}>
+				<Greeting
+					avatarUrl={profile.photo}
+					campaign={active}
+					userName={profile.name}
+				/>
+				<Hero campaign={active} />
+			</Appear>
+
+			{characters.isError ? (
+				<Card>
+					<Failure
+						error={characters.error}
+						onRetry={() => void characters.refetch()}
+					/>
+				</Card>
+			) : characters.isPending ? (
+				<View style={styles.waiting}>
+					<Skeleton style={styles.waitingCard} />
+					<Skeleton style={styles.waitingCard} />
+				</View>
+			) : isStaff && characters.items.length === 0 ? null : (
+				<Appear key={active.id} order={1} style={styles.group}>
+					{featured ? <MyCharacter character={featured} /> : null}
+					{party.length > 0 ? (
+						<Section
+							action="Ver todos"
+							onAction={() => nav.navigate("Tabs", { screen: "Personagens" })}
+							title="Grupo"
+						>
+							<ScrollView
+								contentContainerStyle={styles.party}
+								horizontal
+								showsHorizontalScrollIndicator={false}
+								style={styles.bleed}
+							>
+								{party.slice(0, 12).map((character) => (
+									<PartyMember key={character.id} character={character} />
+								))}
+							</ScrollView>
+						</Section>
+					) : featured || isStaff ? null : (
+						<Text style={text.small}>
+							As fichas do grupo aparecem aqui assim que o mestre as criar.
+						</Text>
+					)}
+				</Appear>
+			)}
+
+			{active.myRole === "owner" &&
+			characters.data &&
+			sessions.data &&
+			(characters.items.length === 0 || sessions.items.length === 0) ? (
+				<Appear key={`passos-${active.id}`} order={2}>
+					<FirstSteps
+						campaignId={active.id}
+						hasCharacter={characters.items.length > 0}
+						hasSession={sessions.items.length > 0}
+					/>
+				</Appear>
+			) : null}
+
+			{sessions.data && sessions.items.length === 0 ? (
+				<Appear key={`dicas-${active.id}`} order={2}>
+					<Tips canLog={canLog} />
+				</Appear>
+			) : null}
+
+			{last ? (
+				<Appear order={2}>
+					<Touchable
+						accessibilityLabel={`Última sessão: ${last.title}`}
+						onPress={() =>
+							nav.navigate("Detail", { kind: "session", id: last.id })
+						}
+					>
+						<Card style={styles.last}>
+							<Text style={text.label}>
+								{["Onde paramos", entitySubtitle("session", last)]
+									.filter(Boolean)
+									.join(" · ")}
+							</Text>
+							<Text numberOfLines={1} style={text.heading}>
+								{last.title || `Sessão ${last.number}`}
+							</Text>
+							{last.cliffhanger || last.summary ? (
+								<Text numberOfLines={2} style={text.small}>
+									{last.cliffhanger || last.summary}
+								</Text>
+							) : null}
+						</Card>
+					</Touchable>
+				</Appear>
+			) : null}
+
+			<Appear order={3} style={styles.shortcuts}>
+				{canLog ? (
+					<Shortcut
+						icon="create-outline"
+						label="Registrar"
+						onPress={() => nav.navigate("Form", { kind: "session" })}
+					/>
+				) : (
+					<Shortcut
+						icon="people-outline"
+						label="NPCs"
+						onPress={() => nav.navigate("World", { kind: "npc" })}
+					/>
+				)}
+				<Shortcut
+					icon="compass-outline"
+					label="Missões"
+					onPress={() => nav.navigate("Quests")}
+				/>
+				<Shortcut
+					icon="images-outline"
+					label="Imagens"
+					onPress={() => nav.navigate("Images")}
+				/>
+				{library ? (
+					<Shortcut
+						icon="library-outline"
+						label="Biblioteca"
+						onPress={() => nav.navigate("Library")}
+					/>
+				) : (
+					<Shortcut
+						icon="diamond-outline"
+						label="Itens"
+						onPress={() => nav.navigate("World", { kind: "item" })}
+					/>
+				)}
+			</Appear>
+		</ScrollView>
+	);
+}
+
+/**
+ * Dicas do Mestre Vinte, ideia do app do Gabriel (PR #274). Só aparecem
+ * enquanto a campanha não tem sessão registrada, para não pesar depois.
+ */
+function Tips({ canLog }: { canLog: boolean }) {
+	const nav = useNav();
+	const roll = useDice();
+	const tips: { title: string; art: ReactNode; go: () => void }[] = [
+		{
+			title: "Role um d20 a qualquer hora",
+			art: <Die size={64} value={20} />,
+			go: () => roll({ label: "d20", modifier: 0 }),
+		},
+		{
+			title: "Jogue no mapa com o grupo",
+			art: <Ionicons name="map-outline" size={52} color={color.primary} />,
+			go: () => nav.navigate("Table"),
+		},
+		canLog
+			? {
+					title: "Anote a sessão enquanto ela acontece",
+					art: (
+						<Ionicons name="create-outline" size={52} color={color.primary} />
+					),
+					go: () => nav.navigate("Form", { kind: "session" }),
+				}
+			: {
+					title: "Abra as fichas do grupo",
+					art: (
+						<Ionicons name="people-outline" size={52} color={color.primary} />
+					),
+					go: () => nav.navigate("Tabs", { screen: "Personagens" }),
+				},
+	];
+	return (
+		<Section title="Dicas do Mestre Vinte">
+			<ScrollView
+				contentContainerStyle={styles.party}
+				horizontal
+				showsHorizontalScrollIndicator={false}
+				style={styles.bleed}
+			>
+				{tips.map((tip) => (
+					<Touchable key={tip.title} onPress={tip.go}>
+						<LinearGradient
+							colors={[color.heroFrom, color.heroTo]}
+							end={{ x: 1, y: 1 }}
+							start={{ x: 0, y: 0 }}
+							style={styles.tip}
+						>
+							<View style={styles.tipArt}>{tip.art}</View>
+							<Text numberOfLines={3} style={[text.strong, styles.tipText]}>
+								{tip.title}
+							</Text>
+						</LinearGradient>
+					</Touchable>
+				))}
+			</ScrollView>
+		</Section>
+	);
+}
+
+/** Quem está jogando: conta à esquerda, um d20 sempre à mão à direita. */
+function Greeting({
+	campaign,
+	userName,
+	avatarUrl,
+}: {
+	campaign: Campaign;
+	userName: string;
+	avatarUrl?: string;
+}) {
+	const nav = useNav();
+	const roll = useDice();
+	return (
+		<View style={styles.greeting}>
+			<Touchable
+				accessibilityLabel={`Conta de ${userName}`}
+				onPress={() => nav.navigate("Account")}
+				style={styles.account}
+			>
+				<Avatar name={userName} size={44} uri={avatarUrl} />
+				<View style={styles.flex}>
+					<Text
+						maxFontSizeMultiplier={1.2}
+						numberOfLines={1}
+						style={text.heading}
+					>
+						{userName}
+					</Text>
+					<Text
+						maxFontSizeMultiplier={1.2}
+						numberOfLines={1}
+						style={text.small}
+					>
+						{`${roles[campaign.myRole ?? "viewer"]} · ${systemName(campaign.system)}`}
+					</Text>
+				</View>
+			</Touchable>
+			<Touchable
+				accessibilityLabel="Rolar um d20"
+				onPress={() => roll({ label: "d20", modifier: 0 })}
+				style={styles.quickDie}
+			>
+				<Die size={34} />
+			</Touchable>
+		</View>
+	);
+}
+
+/** O motivo de abrir o app: qual é a mesa, quando é e como entrar nela. */
+function Hero({ campaign }: { campaign: Campaign }) {
+	const nav = useNav();
+	const { data } = useCampaignData();
+	const now = new Date();
+	const day = nextSession(data?.agenda, now);
+	const owner = campaign.myRole === "owner";
+	return (
+		<LinearGradient
+			colors={[color.heroFrom, color.heroTo]}
+			end={{ x: 1, y: 1 }}
+			start={{ x: 0, y: 0 }}
+			style={styles.hero}
+		>
+			<View style={styles.heroMestre}>
+				<MestreVinte pose="perguntar" size={158} />
+			</View>
+			<View style={styles.heroText}>
+				<Touchable
+					accessibilityLabel={`Campanha ${campaign.name}. Trocar campanha`}
+					hitSlop={{ top: 14, bottom: 4 }}
+					onPress={() => nav.navigate("Campaigns")}
+					style={styles.heroSwitch}
+				>
+					<Text
+						maxFontSizeMultiplier={1.2}
+						numberOfLines={2}
+						style={
+							day ? styles.heroName : [styles.heroTitle, styles.heroTitleAlone]
+						}
+					>
+						{campaign.name}
+					</Text>
+					<Ionicons
+						name="chevron-expand"
+						size={16}
+						color={styles.heroName.color}
+					/>
+				</Touchable>
+				{day ? (
+					<SessionDay day={day} now={now} owner={owner} />
+				) : data && owner ? (
+					<Touchable
+						hitSlop={{ top: 4, bottom: 4 }}
+						onPress={() => nav.navigate("Schedule")}
+						style={styles.schedule}
+					>
+						<Ionicons
+							name="calendar-outline"
+							size={16}
+							color={color.onPrimary}
+						/>
+						<Text maxFontSizeMultiplier={1.2} style={styles.scheduleLabel}>
+							Marcar sessão
+						</Text>
+					</Touchable>
+				) : null}
+			</View>
+			<Touchable
+				accessibilityLabel="Entrar na mesa"
+				haptic
+				onPress={() => nav.navigate("Table")}
+				style={styles.heroButton}
+			>
+				<Ionicons name="play" size={17} color={color.heroTo} />
+				<Text maxFontSizeMultiplier={1.2} style={styles.heroButtonLabel}>
+					Entrar na mesa
+				</Text>
+			</Touchable>
+		</LinearGradient>
+	);
+}
+
+/** Quanto falta para jogar. Só o mestre marca; o resto da mesa acompanha. */
+function SessionDay({
+	day,
+	now,
+	owner,
+}: {
+	day: Date;
+	now: Date;
+	owner: boolean;
+}) {
+	const nav = useNav();
+	const label = `Próxima sessão: ${dayLabel(day)}. ${countdown(day, now)}`;
+	const content = (
+		<>
+			<Text
+				adjustsFontSizeToFit
+				maxFontSizeMultiplier={1.2}
+				numberOfLines={1}
+				style={styles.heroTitle}
+			>
+				{countdown(day, now)}
+			</Text>
+			<View style={styles.heroDay}>
+				<Text maxFontSizeMultiplier={1.2} style={styles.heroMeta}>
+					{dayLabel(day)}
+				</Text>
+				{owner ? (
+					<Ionicons name="pencil" size={13} color={styles.heroMeta.color} />
+				) : null}
+			</View>
+		</>
+	);
+	return owner ? (
+		<Touchable
+			accessibilityLabel={`${label}. Mudar`}
+			onPress={() => nav.navigate("Schedule")}
+		>
+			{content}
+		</Touchable>
+	) : (
+		<View accessibilityLabel={label} accessible>
+			{content}
+		</View>
+	);
+}
+
+/** Campanha nova: o que falta para a mesa ganhar vida. Some com ficha e sessão. */
+function FirstSteps({
+	campaignId,
+	hasCharacter,
+	hasSession,
+}: {
+	campaignId: string;
+	hasCharacter: boolean;
+	hasSession: boolean;
+}) {
+	const nav = useNav();
+	const { data } = useCampaignData();
+	const npcs = useEntities("npc");
+	const members = useMembers();
+	const invites = usePendingInvites(campaignId, true);
+	const steps: {
+		label: string;
+		icon: IconName;
+		done: boolean;
+		go: () => void;
+	}[] = [
+		{
+			label: "Chame os jogadores",
+			icon: "person-add-outline",
+			done: (members.data?.length ?? 0) > 1 || Boolean(invites.data?.length),
+			go: () => nav.navigate("InvitePerson"),
+		},
+		{
+			label: "Crie a primeira ficha",
+			icon: "people-outline",
+			done: hasCharacter,
+			go: () => nav.navigate("NewCharacter"),
+		},
+		{
+			label: "Anote um NPC",
+			icon: "chatbubble-ellipses-outline",
+			done: npcs.items.length > 0,
+			go: () => nav.navigate("Form", { kind: "npc" }),
+		},
+		{
+			label: "Registre a primeira sessão",
+			icon: "book-outline",
+			done: hasSession,
+			go: () => nav.navigate("Form", { kind: "session" }),
+		},
+	];
+	const roll = data?.firstRoll;
+	const done = steps.filter((step) => step.done).length + (roll ? 1 : 0);
+	return (
+		<Section
+			aside={
+				<Text style={text.small}>
+					{done} de {steps.length + (roll ? 1 : 0)}
+				</Text>
+			}
+			title="Primeiros passos"
+		>
+			<Card style={styles.steps}>
+				{roll ? (
+					<View style={styles.step}>
+						<View style={styles.stepIcon}>
+							<Die size={32} />
+						</View>
+						<Text style={[text.body, styles.stepDone]}>
+							Primeiro d20: deu {roll}
+						</Text>
+					</View>
+				) : null}
+				{steps.map((step) =>
+					step.done ? (
+						<View
+							key={step.label}
+							accessibilityLabel={`${step.label}: feito`}
+							accessible
+							style={styles.step}
+						>
+							<View style={[styles.stepIcon, styles.stepBox]}>
+								<Ionicons name="checkmark" size={18} color={color.success} />
+							</View>
+							<Text style={[text.body, styles.stepDone]}>{step.label}</Text>
+						</View>
+					) : (
+						<Touchable key={step.label} onPress={step.go} style={styles.step}>
+							<View style={[styles.stepIcon, styles.stepBox]}>
+								<Ionicons name={step.icon} size={18} color={color.primary} />
+							</View>
+							<Text numberOfLines={1} style={[text.strong, styles.flex]}>
+								{step.label}
+							</Text>
+							<Ionicons
+								name="chevron-forward"
+								size={17}
+								color={color.mutedForeground}
+							/>
+						</Touchable>
+					),
+				)}
+			</Card>
+		</Section>
+	);
+}
+
+function MyCharacter({ character }: { character: Character }) {
+	const nav = useNav();
+	const max = healthMax(character);
+	return (
+		<Card style={styles.mine}>
+			<Touchable
+				accessibilityLabel={`Abrir a ficha de ${character.characterName}`}
+				onPress={() => nav.navigate("Sheet", { id: character.id })}
+				style={styles.mineMain}
+			>
+				<CharacterAvatar character={character} size={60} />
+				<View style={[styles.flex, styles.tight]}>
+					<Text numberOfLines={1} style={text.heading}>
+						{character.characterName || "Sem nome"}
+					</Text>
+					<Text numberOfLines={1} style={text.small}>
+						{classLine(character)}
+					</Text>
+					<HpBar current={character.health} max={max} />
+				</View>
+			</Touchable>
+			<Touchable
+				accessibilityLabel={`Pontos de vida: ${character.health} de ${max}. Ajustar`}
+				haptic
+				onPress={() => nav.navigate("Hp", { id: character.id })}
+				style={styles.mineHp}
+			>
+				<Text maxFontSizeMultiplier={1.2} style={text.number}>
+					{character.health}
+				</Text>
+				<Text maxFontSizeMultiplier={1.2} style={text.label}>
+					de {max} PV
+				</Text>
+			</Touchable>
+		</Card>
+	);
+}
+
+function PartyMember({ character }: { character: Character }) {
+	const nav = useNav();
+	const name = character.characterName || "Sem nome";
+	return (
+		<Touchable
+			accessibilityLabel={`${name}, ${character.health} pontos de vida`}
+			onPress={() => nav.navigate("Sheet", { id: character.id })}
+			style={styles.member}
+		>
+			<CharacterAvatar character={character} size={60} />
+			<HpBar current={character.health} height={4} max={healthMax(character)} />
+			<Text
+				maxFontSizeMultiplier={1.2}
+				numberOfLines={1}
+				style={styles.memberName}
+			>
+				{name.split(" ")[0]}
+			</Text>
+		</Touchable>
+	);
+}
+
+function Shortcut({
+	icon,
+	label,
+	onPress,
+}: {
+	icon: IconName;
+	label: string;
+	onPress: () => void;
+}) {
+	return (
+		<Touchable onPress={onPress} style={styles.shortcut}>
+			<Ionicons name={icon} size={22} color={color.primary} />
+			<Text
+				maxFontSizeMultiplier={1.15}
+				numberOfLines={1}
+				style={styles.shortcutLabel}
+			>
+				{label}
+			</Text>
+		</Touchable>
+	);
+}
+
+function Invites() {
+	const invites = useInvites();
+	const { reload, select } = useCampaign();
+	const toast = useToast();
+	const [busy, setBusy] = useState(false);
+	const invite = invites.data?.[0];
+	if (!invite) return null;
+
+	async function answer(accept: boolean) {
+		if (!invite) return;
+		setBusy(true);
+		try {
+			await answerInvite(invite.id, accept);
+			await invites.refetch();
+			if (accept) {
+				await reload();
+				select(invite.campaignId);
+			}
+		} catch (error) {
+			toast.fail(error);
+		} finally {
+			setBusy(false);
+		}
+	}
+
+	return (
+		<Card style={styles.invite}>
+			<View style={styles.flex}>
+				<Text style={text.label}>Convite para a mesa</Text>
+				<Text numberOfLines={1} style={text.strong}>
+					{invite.name}
+				</Text>
+			</View>
+			<IconButton
+				disabled={busy}
+				icon="close"
+				label={`Recusar convite de ${invite.name}`}
+				onPress={() =>
+					Alert.alert(`Recusar ${invite.name}?`, undefined, [
+						{ text: "Voltar", style: "cancel" },
+						{
+							text: "Recusar",
+							style: "destructive",
+							onPress: () => void answer(false),
+						},
+					])
+				}
+				tint={color.mutedForeground}
+			/>
+			<Button
+				busy={busy}
+				label="Entrar"
+				onPress={() => void answer(true)}
+				style={styles.inviteButton}
+			/>
+		</Card>
+	);
+}
+
+/** Conta nova: aceitar um convite ou criar a primeira campanha. */
+function NoCampaign() {
+	const nav = useNav();
+	const firstName = useProfile().name.split(" ")[0];
+	const insets = useSafeAreaInsets();
+	return (
+		<ScrollView
+			contentContainerStyle={[
+				styles.content,
+				styles.welcome,
+				{ paddingTop: insets.top + 16 },
+			]}
+			style={styles.screen}
+		>
+			<Invites />
+			<View style={styles.welcomeArt}>
+				<Appear>
+					<MestreVinte pose="acenar" size={300} />
+				</Appear>
+				<Appear order={2}>
+					<Text
+						accessibilityRole="header"
+						style={[text.title, styles.welcomeText]}
+					>
+						{firstName ? `Oi, ${firstName}!` : "Oi!"}
+					</Text>
+					<Text style={[text.body, styles.welcomeText, styles.welcomeNote]}>
+						Eu sou o Mestre Vinte. Guardo nomes, missões e segredos da mesa. Me
+						responda algumas perguntas e a sua já sai montada.
+					</Text>
+				</Appear>
+			</View>
+			<Button
+				label="Montar minha mesa"
+				onPress={() => nav.navigate("Setup")}
+				style={styles.welcomeMain}
+			/>
+			<Button
+				icon="link-outline"
+				label="Tenho um link de convite"
+				onPress={() => nav.navigate("JoinCampaign")}
+				variant="soft"
+			/>
+			<Button
+				label="Conta"
+				onPress={() => nav.navigate("Account")}
+				variant="ghost"
+			/>
+		</ScrollView>
+	);
+}
+
+const styles = StyleSheet.create({
+	shrink: { flexShrink: 1, minWidth: 0 },
+	lead: { gap: 12 },
+	greeting: { flexDirection: "row", alignItems: "center", gap: 10 },
+	account: {
+		flex: 1,
+		minWidth: 0,
+		flexDirection: "row",
+		alignItems: "center",
+		gap: 12,
+	},
+	quickDie: {
+		width: 46,
+		height: 46,
+		alignItems: "center",
+		justifyContent: "center",
+	},
+	hero: {
+		minHeight: 164,
+		justifyContent: "space-between",
+		padding: 18,
+		gap: 14,
+		borderRadius: 24,
+		overflow: "hidden",
+	},
+	heroMestre: { position: "absolute", right: -12, bottom: -4 },
+	heroText: { gap: 4, marginRight: 116 },
+	heroSwitch: { flexDirection: "row", alignItems: "center", gap: 4 },
+	heroName: {
+		flexShrink: 1,
+		color: "hsla(255, 80%, 94%, 0.9)",
+		fontFamily: font.semibold,
+		fontSize: 14,
+		lineHeight: 19,
+	},
+	heroTitle: {
+		color: color.onPrimary,
+		fontFamily: font.display,
+		fontSize: 22,
+		lineHeight: 29,
+	},
+	heroTitleAlone: { flexShrink: 1, fontSize: 18, lineHeight: 25 },
+	heroDay: { flexDirection: "row", alignItems: "center", gap: 6 },
+	heroMeta: {
+		color: "hsla(255, 80%, 92%, 0.8)",
+		fontFamily: font.medium,
+		fontSize: 13,
+	},
+	schedule: {
+		minHeight: 30,
+		flexDirection: "row",
+		alignItems: "center",
+		gap: 7,
+	},
+	scheduleLabel: {
+		color: color.onPrimary,
+		fontFamily: font.semibold,
+		fontSize: 14,
+		textDecorationLine: "underline",
+	},
+	steps: { gap: 0, paddingVertical: 4 },
+	step: {
+		minHeight: 48,
+		flexDirection: "row",
+		alignItems: "center",
+		gap: 12,
+	},
+	stepIcon: {
+		width: 34,
+		height: 34,
+		alignItems: "center",
+		justifyContent: "center",
+	},
+	stepBox: { borderRadius: radius.sm, backgroundColor: color.primaryMuted },
+	stepDone: { color: color.mutedForeground },
+	flex: { flex: 1, minWidth: 0 },
+	tight: { gap: 4 },
+	screen: { flex: 1, backgroundColor: color.background },
+	content: { gap: 16, paddingHorizontal: gutter, paddingBottom: 20 },
+	group: { gap: 16 },
+	heroButton: {
+		alignSelf: "flex-start",
+		minHeight: 46,
+		flexDirection: "row",
+		alignItems: "center",
+		gap: 8,
+		paddingHorizontal: 18,
+		borderRadius: radius.md,
+		backgroundColor: color.onPrimary,
+	},
+	heroButtonLabel: {
+		color: color.heroTo,
+		fontFamily: font.bold,
+		fontSize: 15,
+	},
+	mine: { flexDirection: "row", alignItems: "center", gap: 12, padding: 12 },
+	mineMain: { flex: 1, flexDirection: "row", alignItems: "center", gap: 12 },
+	mineHp: {
+		minWidth: 72,
+		minHeight: 56,
+		paddingHorizontal: 8,
+		alignItems: "center",
+		justifyContent: "center",
+		borderRadius: radius.md,
+		backgroundColor: color.elevated,
+	},
+	bleed: { marginHorizontal: -gutter },
+	// 152 de largura: em telas de 360 a 430 o terceiro cartão aparece cortado, convidando a deslizar.
+	tip: {
+		width: 152,
+		minHeight: 168,
+		padding: 14,
+		gap: 10,
+		borderRadius: radius.lg,
+		justifyContent: "space-between",
+	},
+	tipArt: { flex: 1, alignItems: "center", justifyContent: "center" },
+	tipText: { color: color.onPrimary, textAlign: "center" },
+	party: { gap: 14, paddingHorizontal: gutter },
+	member: { width: 60, gap: 6, alignItems: "center" },
+	memberName: {
+		color: color.foreground,
+		fontFamily: font.medium,
+		fontSize: 12,
+	},
+	last: { gap: 4 },
+	shortcuts: { flexDirection: "row", gap: 8 },
+	shortcut: {
+		flex: 1,
+		minHeight: 72,
+		gap: 6,
+		paddingHorizontal: 4,
+		alignItems: "center",
+		justifyContent: "center",
+		borderRadius: radius.lg,
+		backgroundColor: color.card,
+		borderWidth: StyleSheet.hairlineWidth,
+		borderColor: color.border,
+	},
+	shortcutLabel: {
+		color: color.foreground,
+		fontFamily: font.medium,
+		fontSize: 12,
+	},
+	invite: {
+		flexDirection: "row",
+		alignItems: "center",
+		gap: 6,
+		padding: 10,
+		paddingLeft: 14,
+		borderColor: color.primary,
+	},
+	inviteButton: { minHeight: 44 },
+	waiting: { gap: 12 },
+	waitingCard: { height: 84, borderRadius: radius.lg },
+	welcome: { flexGrow: 1, justifyContent: "center" },
+	welcomeArt: {
+		flex: 1,
+		minHeight: 320,
+		alignItems: "center",
+		justifyContent: "center",
+		gap: 28,
+	},
+	welcomeText: { textAlign: "center" },
+	welcomeNote: { marginTop: 8, color: color.mutedForeground },
+	welcomeMain: { minHeight: 52 },
+});

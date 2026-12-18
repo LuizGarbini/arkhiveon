@@ -1,0 +1,28 @@
+{
+	"extends": "expo/tsconfig.base",
+	"compilerOptions": {
+		"strict": true,
+		"noUnusedLocals": true,
+		"allowImportingTsExtensions": true,
+		"paths": {
+			"@/*": [
+				"../../src/*"
+			],
+			"@supabase/supabase-js": [
+				"./node_modules/@supabase/supabase-js"
+			],
+			"zustand": [
+				"./node_modules/zustand"
+			],
+			"zustand/*": [
+				"./node_modules/zustand/*"
+			]
+		}
+	},
+	"include": [
+		"env.d.ts",
+		"*.ts",
+		"src/**/*.ts",
+		"src/**/*.tsx"
+	]
+}

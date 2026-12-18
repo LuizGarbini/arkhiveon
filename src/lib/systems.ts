@@ -45,29 +45,21 @@ import {
 } from "lucide-react";
 import type { RpgSystem } from "./store";
 import { RPG_SYSTEMS } from "./store";
+import {
+	SYSTEM_ATTRIBUTES,
+	type SystemAttribute,
+	systemSpeedUnit,
+} from "./system-attributes";
 
-export type CharacterSection =
-	| "identity"
-	| "abilities"
-	| "combat"
-	| "personality"
-	| "magic"
-	| "notes"
-	| "sanity"
-	| "inventory";
+import {
+	type CharacterSection,
+	type CustomField,
+	SYSTEM_FIELDS,
+} from "./system-fields";
 
-export interface SystemAttribute {
-	key: string;
-	label: string;
-}
+export type { SystemAttribute };
 
-export interface CustomField {
-	key: string;
-	label: string;
-	type: "text" | "textarea" | "number";
-	section: CharacterSection;
-	hint?: string;
-}
+export type { CharacterSection, CustomField };
 
 export interface SystemConfig {
 	value: RpgSystem;
@@ -111,16 +103,9 @@ function sys(
 			"magic",
 			"notes",
 		],
-		attributes: [
-			{ key: "strength", label: "FOR" },
-			{ key: "dexterity", label: "DES" },
-			{ key: "constitution", label: "CON" },
-			{ key: "intelligence", label: "INT" },
-			{ key: "wisdom", label: "SAB" },
-			{ key: "charisma", label: "CAR" },
-		],
+		attributes: SYSTEM_ATTRIBUTES.default,
 		defaultLevel: 1,
-		speedUnit: "m",
+		speedUnit: systemSpeedUnit(partial.value),
 		showSpells: true,
 		showSanity: false,
 		showFeats: true,
@@ -139,7 +124,6 @@ export const SYSTEM_CONFIG: Record<RpgSystem, SystemConfig> = {
 		Icon: Swords,
 		accent: "text-amber-300",
 		bgAccent: "from-amber-500/15 to-rose-500/5",
-		speedUnit: "ft",
 	}),
 	dnd2024: sys({
 		value: "dnd2024",
@@ -150,7 +134,6 @@ export const SYSTEM_CONFIG: Record<RpgSystem, SystemConfig> = {
 		Icon: Sparkles,
 		accent: "text-yellow-300",
 		bgAccent: "from-yellow-500/15 to-amber-500/5",
-		speedUnit: "ft",
 	}),
 	dnd35: sys({
 		value: "dnd35",
@@ -161,7 +144,6 @@ export const SYSTEM_CONFIG: Record<RpgSystem, SystemConfig> = {
 		Icon: Swords,
 		accent: "text-orange-300",
 		bgAccent: "from-orange-500/15 to-amber-500/5",
-		speedUnit: "m",
 	}),
 	vampire: sys({
 		value: "vampire",
@@ -173,43 +155,8 @@ export const SYSTEM_CONFIG: Record<RpgSystem, SystemConfig> = {
 		accent: "text-violet-300",
 		bgAccent: "from-violet-500/15 to-rose-500/5",
 		defaultDice: "d10",
-		attributes: [
-			{ key: "strength", label: "FOR" },
-			{ key: "dexterity", label: "DES" },
-			{ key: "stamina", label: "VIG" },
-			{ key: "charisma", label: "CAR" },
-			{ key: "manipulation", label: "MAN" },
-			{ key: "composure", label: "AUT" },
-			{ key: "intelligence", label: "INT" },
-			{ key: "wits", label: "RAC" },
-			{ key: "resolve", label: "PER" },
-		],
-		customFields: [
-			{
-				key: "disciplines",
-				label: "Disciplinas",
-				type: "textarea",
-				section: "magic",
-			},
-			{
-				key: "bloodPotency",
-				label: "Potência de Sangue (ou Geração)",
-				type: "text",
-				section: "combat",
-			},
-			{
-				key: "hunger",
-				label: "Fome (ou Pontos de Sangue)",
-				type: "text",
-				section: "combat",
-			},
-			{
-				key: "humanity",
-				label: "Humanidade",
-				type: "number",
-				section: "personality",
-			},
-		],
+		attributes: SYSTEM_ATTRIBUTES.vampire,
+		customFields: SYSTEM_FIELDS.vampire,
 		showSpells: false,
 	}),
 	coc: sys({
@@ -230,31 +177,8 @@ export const SYSTEM_CONFIG: Record<RpgSystem, SystemConfig> = {
 			"personality",
 			"notes",
 		],
-		attributes: [
-			{ key: "strength", label: "FOR" },
-			{ key: "constitution", label: "CON" },
-			{ key: "size", label: "TAM" },
-			{ key: "dexterity", label: "DES" },
-			{ key: "appearance", label: "APA" },
-			{ key: "intelligence", label: "INT" },
-			{ key: "power", label: "POD" },
-			{ key: "education", label: "EDU" },
-		],
-		customFields: [
-			{ key: "luck", label: "Sorte Atual", type: "number", section: "sanity" },
-			{
-				key: "magicPoints",
-				label: "Pontos de Magia",
-				type: "number",
-				section: "sanity",
-			},
-			{
-				key: "moveRate",
-				label: "Taxa de Movimento",
-				type: "number",
-				section: "combat",
-			},
-		],
+		attributes: SYSTEM_ATTRIBUTES.coc,
+		customFields: SYSTEM_FIELDS.coc,
 		showSpells: false,
 		showSanity: true,
 	}),
@@ -287,43 +211,8 @@ export const SYSTEM_CONFIG: Record<RpgSystem, SystemConfig> = {
 			"magic",
 			"notes",
 		],
-		attributes: [
-			{ key: "agility", label: "AGI" },
-			{ key: "strength", label: "FOR" },
-			{ key: "intellect", label: "INT" },
-			{ key: "presence", label: "PRE" },
-			{ key: "vigor", label: "VIG" },
-		],
-		customFields: [
-			{
-				key: "nex",
-				label: "Nível de Exposição Paranormal (NEX %)",
-				type: "number",
-				section: "identity",
-			},
-			{ key: "trilha", label: "Trilha", type: "text", section: "identity" },
-			{ key: "origem", label: "Origem", type: "text", section: "identity" },
-			{
-				key: "pe",
-				label: "Pontos de Esforço Atual",
-				type: "number",
-				section: "sanity",
-			},
-			{ key: "peMax", label: "PE Máximo", type: "number", section: "sanity" },
-			{
-				key: "defesa",
-				label: "Defesas (Passiva, Esquiva, Bloqueio)",
-				type: "text",
-				section: "combat",
-			},
-			{
-				key: "poderes",
-				label: "Poderes Paranormais",
-				type: "textarea",
-				section: "magic",
-			},
-			{ key: "rituais", label: "Rituais", type: "textarea", section: "magic" },
-		],
+		attributes: SYSTEM_ATTRIBUTES.ordem,
+		customFields: SYSTEM_FIELDS.ordem,
 		showSpells: false,
 		showSanity: true,
 	}),
@@ -381,15 +270,7 @@ export const SYSTEM_CONFIG: Record<RpgSystem, SystemConfig> = {
 		Icon: Radiation,
 		accent: "text-lime-300",
 		bgAccent: "from-lime-500/15 to-green-500/5",
-		attributes: [
-			{ key: "strength", label: "STR" },
-			{ key: "perception", label: "PER" },
-			{ key: "endurance", label: "END" },
-			{ key: "charisma", label: "CHA" },
-			{ key: "intelligence", label: "INT" },
-			{ key: "agility", label: "AGI" },
-			{ key: "luck", label: "LCK" },
-		],
+		attributes: SYSTEM_ATTRIBUTES.fallout2d20,
 		showSpells: false,
 	}),
 	wilderfeast: sys({
@@ -457,11 +338,7 @@ export const SYSTEM_CONFIG: Record<RpgSystem, SystemConfig> = {
 		accent: "text-blue-300",
 		bgAccent: "from-blue-500/15 to-indigo-500/5",
 		defaultDice: "d6",
-		attributes: [
-			{ key: "power", label: "POD" },
-			{ key: "skill", label: "HAB" },
-			{ key: "resistance", label: "RES" },
-		],
+		attributes: SYSTEM_ATTRIBUTES["3det"],
 	}),
 	assassinscreed: sys({
 		value: "assassinscreed",
@@ -622,11 +499,7 @@ export const SYSTEM_CONFIG: Record<RpgSystem, SystemConfig> = {
 		Icon: CircleDot,
 		accent: "text-yellow-300",
 		bgAccent: "from-yellow-600/15 to-amber-500/5",
-		attributes: [
-			{ key: "gunslinger", label: "PIS" },
-			{ key: "brute", label: "BRO" },
-			{ key: "cold", label: "FRI" },
-		],
+		attributes: SYSTEM_ATTRIBUTES.sacramento,
 		showSpells: false,
 	}),
 	somdasseis: sys({
@@ -720,7 +593,6 @@ export const SYSTEM_CONFIG: Record<RpgSystem, SystemConfig> = {
 		Icon: BookHeart,
 		accent: "text-emerald-300",
 		bgAccent: "from-emerald-500/15 to-cyan-500/5",
-		speedUnit: "ft",
 	}),
 	generic: sys({
 		value: "generic",
@@ -731,14 +603,7 @@ export const SYSTEM_CONFIG: Record<RpgSystem, SystemConfig> = {
 		Icon: Cog,
 		accent: "text-slate-300",
 		bgAccent: "from-slate-500/15 to-zinc-500/5",
-		attributes: [
-			{ key: "a1", label: "A1" },
-			{ key: "a2", label: "A2" },
-			{ key: "a3", label: "A3" },
-			{ key: "a4", label: "A4" },
-			{ key: "a5", label: "A5" },
-			{ key: "a6", label: "A6" },
-		],
+		attributes: SYSTEM_ATTRIBUTES.generic,
 	}),
 };
 
@@ -776,7 +641,8 @@ export function getFactionsTabConfig(system?: string): FactionsTabConfig {
 			return {
 				label: "Patronos & Organizações",
 				eyebrow: "Mesa D&D",
-				description: "Patronos de Grupo, Famílias Nobres, Ordens e Cultos da Campanha",
+				description:
+					"Patronos de Grupo, Famílias Nobres, Ordens e Cultos da Campanha",
 				Icon: Crown,
 				accentColor: "text-amber-400",
 			};
@@ -784,7 +650,8 @@ export function getFactionsTabConfig(system?: string): FactionsTabConfig {
 			return {
 				label: "Organizações & Cultos",
 				eyebrow: "Ordem Paranormal",
-				description: "Grupos de Investigação, Empresas de Fachada e Cultos Elementais",
+				description:
+					"Grupos de Investigação, Empresas de Fachada e Cultos Elementais",
 				Icon: Eye,
 				accentColor: "text-purple-400",
 			};
@@ -800,7 +667,8 @@ export function getFactionsTabConfig(system?: string): FactionsTabConfig {
 			return {
 				label: "Clãs & Seitas",
 				eyebrow: "Vampire: The Masquerade",
-				description: "Seitas da Camarilla, Anarchs, Sabbat e Coteries da Cidade",
+				description:
+					"Seitas da Camarilla, Anarchs, Sabbat e Coteries da Cidade",
 				Icon: Moon,
 				accentColor: "text-rose-400",
 			};
