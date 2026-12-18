@@ -19,12 +19,15 @@ const rolls = vi.hoisted(() => ({ starts: 0, stops: 0 }));
 vi.mock("@/lib/store", () => ({
 	RPG_SYSTEMS: [],
 	getAttributeFullName: (label: string) => label,
-	useRPGStore: (
-		selector: (s: {
-			characters: never[];
-			campaignLoadStatus: string;
-		}) => unknown,
-	) => selector({ characters: [], campaignLoadStatus: "ready" }),
+	useRPGStore: Object.assign(
+		(
+			selector: (s: {
+				characters: never[];
+				campaignLoadStatus: string;
+			}) => unknown,
+		) => selector({ characters: [], campaignLoadStatus: "ready" }),
+		{ getState: () => ({ characters: [] }) },
+	),
 	useActiveCampaign: () => null,
 	useActiveCampaignId: () => "campaign",
 	useActiveCampaignRole: () => "owner",

@@ -11,6 +11,7 @@ import {
 	PopoverContent,
 	PopoverTrigger,
 } from "@/components/ui/popover";
+import { personName } from "@/lib/account/person-name";
 import { readRemoteAvatarUrl } from "@/lib/account/table-photo";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
@@ -46,8 +47,7 @@ export function VTTPresenceBar({ onFocusPoint }: VTTPresenceBarProps) {
 	const freeColorId = useId();
 	const commitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-	const myName =
-		user?.user_metadata?.full_name || user?.email?.split("@")[0] || "Você";
+	const myName = personName(user) ?? "Você";
 	const shownColor = draftColor ?? userColor;
 	const isPaletteColor = VTT_PLAYER_COLORS.some((c) => c === userColor);
 

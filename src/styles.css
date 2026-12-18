@@ -1,6 +1,6 @@
 @import "tailwindcss";
 @import "tw-animate-css";
-@import "shadcn/tailwind.css";
+@import "./shadcn.css";
 @import "@fontsource-variable/inter";
 @import "./visual-preview.css";
 
@@ -212,6 +212,16 @@
     --radius-2xl: calc(var(--radius) + 8px);
 
     --animate-glow-pulse: glow-pulse 4s ease-in-out infinite;
+}
+
+/* O rem daqui vale 14,5px: o passo 11 mediria 40px. No toque ele volta a 44px. */
+@theme {
+  --spacing-11: 2.75rem;
+}
+@media (pointer: coarse) {
+  :root {
+    --spacing-11: 44px;
+  }
 }
 
 @layer base {
@@ -1105,6 +1115,10 @@
     transition: none !important;
     transform: none !important;
     filter: none !important;
+  }
+  /* Sem a animação, a opacidade inicial deixaria a linha invisível. */
+  .t-stagger-item {
+    opacity: 1;
   }
 }
 

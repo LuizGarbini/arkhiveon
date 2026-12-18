@@ -10,6 +10,7 @@ import {
 	templateReachCells,
 	templateReachPoint,
 	templateToolPress,
+	tokensInSpellTemplate,
 	type VTTSpellTemplate,
 } from "./template-math";
 
@@ -198,4 +199,27 @@ describe("templateToolPress", () => {
 	it("creates on Shift+click over empty ground", () => {
 		expect(templateToolPress(null, true)).toEqual({ kind: "create" });
 	});
+});
+
+it("detecta a pegada do token no molde, incluindo criaturas grandes na borda", () => {
+	const template = {
+		id: "area",
+		kind: "cube" as const,
+		originX: 0,
+		originY: 0,
+		targetX: 100,
+		targetY: 100,
+		color: "purple",
+		sizeCells: 1,
+	};
+	const candidates = [
+		{ id: "center", x: 50, y: 50, sizeCells: 1, layer: "token" },
+		{ id: "large", x: 175, y: 50, sizeCells: 2, layer: "token" },
+		{ id: "tangent", x: 150, y: 50, sizeCells: 1, layer: "token" },
+		{ id: "corner", x: 141, y: 141, sizeCells: 1, layer: "token" },
+		{ id: "decor", x: 50, y: 50, sizeCells: 1, layer: "map" },
+	];
+	expect(
+		tokensInSpellTemplate(template, 100, candidates).map(({ id }) => id),
+	).toEqual(["center", "large"]);
 });

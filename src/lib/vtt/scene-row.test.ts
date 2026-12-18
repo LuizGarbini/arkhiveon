@@ -65,3 +65,56 @@ describe("luz da cena na leitura do banco", () => {
 		expect(toLightLevel("dim")).toBe("dim");
 	});
 });
+
+it("reconstrói os interiores publicados e descarta valores desconhecidos", () => {
+	expect(
+		mapSceneRow({ ...base, studio_environment: "tavern" }).studioEnvironment,
+	).toBe("tavern");
+	expect(
+		mapSceneRow({ ...base, studio_environment: "crypt" }).studioEnvironment,
+	).toBe("crypt");
+	expect(
+		mapSceneRow({ ...base, studio_environment: "unknown" }).studioEnvironment,
+	).toBeNull();
+	expect(mapSceneRow(base).studioEnvironment).toBeNull();
+});
+
+it("hydrates independently sized floor relief and rejects invalid placements", () => {
+	const cell = { col: 7, row: 10, variant: 0.36, shaded: false };
+	const studio_crypt_floor = { columns: 20, rows: 12, cells: [cell] };
+	expect(mapSceneRow({ ...base, studio_crypt_floor }).studioCryptFloor).toEqual(
+		studio_crypt_floor,
+	);
+	expect(mapSceneRow(base).studioCryptFloor).toBeUndefined();
+	expect(
+		mapSceneRow({
+			...base,
+			studio_crypt_floor: { ...studio_crypt_floor, cells: [cell, cell] },
+		}).studioCryptFloor,
+	).toBeUndefined();
+	expect(
+		mapSceneRow({
+			...base,
+			studio_crypt_floor: {
+				...studio_crypt_floor,
+				cells: [{ ...cell, row: studio_crypt_floor.rows }],
+			},
+		}).studioCryptFloor,
+	).toBeUndefined();
+});
+
+it("lê os sons da cena e do combate, inclusive quando a mesa encerra o encontro", () => {
+	const scene = {
+		...base,
+		ambience_preset: "cave",
+		combat_ambience_preset: "tension",
+	};
+	expect(mapSceneRow({ ...scene, combat_round: 1 })).toMatchObject({
+		ambiencePreset: "cave",
+		combatAmbiencePreset: "tension",
+		combatActive: true,
+	});
+	expect(mapSceneRow({ ...scene, combat_round: null }).combatActive).toBe(
+		false,
+	);
+});

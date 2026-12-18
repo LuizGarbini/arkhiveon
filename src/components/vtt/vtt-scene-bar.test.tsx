@@ -11,6 +11,7 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { VTTScene, VTTSceneFolder } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
+import { COMPACT_TABLE } from "./use-compact-table";
 import { VTTSceneBar } from "./vtt-scene-bar";
 
 vi.mock("@tanstack/react-router", () => ({
@@ -62,7 +63,13 @@ const masmorra: VTTSceneFolder = {
 	orderIndex: 0,
 };
 
-function renderBar() {
+function renderBar(
+	reconnecting = false,
+	access?: Parameters<typeof VTTSceneBar>[0]["staffAccess"],
+	onMasterLayer?: () => void,
+	loadingScenes = false,
+) {
+	const onOpenJournal = vi.fn();
 	const onMoveScene = vi.fn().mockResolvedValue(undefined);
 	const onEditScene = vi.fn().mockResolvedValue(true);
 	const onCreateFolder = vi.fn().mockResolvedValue(undefined);
@@ -70,6 +77,10 @@ function renderBar() {
 	const onDeleteFolder = vi.fn().mockResolvedValue(undefined);
 	render(
 		<VTTSceneBar
+			reconnecting={reconnecting}
+			staffAccess={access}
+			loadingScenes={loadingScenes}
+			onMasterLayer={onMasterLayer}
 			campaignId="camp"
 			campaignName="Campanha"
 			onCreateScene={vi.fn().mockResolvedValue(undefined)}
@@ -80,10 +91,11 @@ function renderBar() {
 			onRenameFolder={onRenameFolder}
 			onDeleteFolder={onDeleteFolder}
 			onMoveScene={onMoveScene}
-			onOpenJournal={vi.fn()}
+			onOpenJournal={onOpenJournal}
 		/>,
 	);
 	return {
+		onOpenJournal,
 		onMoveScene,
 		onCreateFolder,
 		onRenameFolder,
@@ -102,21 +114,133 @@ beforeEach(() => {
 	});
 });
 
+it("aguarda o canal da mesa mesmo quando o navegador já recuperou a rede", () => {
+	useVTTStore.setState({
+		scenes: [scene({ id: "cripta", name: "Cripta", isActive: true })],
+		activeSceneId: "cripta",
+	});
+	renderBar(true);
+	expect(screen.getByText("Reconectando…")).toBeTruthy();
+	expect(screen.queryByText("Jogadores veem: Cripta")).toBeNull();
+});
+
+it("mostra quando o navegador perde a conexão e volta ao estado da mesa ao reconectar", () => {
+	const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+	try {
+		useVTTStore.setState({
+			scenes: [scene({ id: "cripta", name: "Cripta", isActive: true })],
+			activeSceneId: "cripta",
+		});
+		renderBar();
+		expect(screen.getByText("Jogadores veem: Cripta")).toBeTruthy();
+
+		online.mockReturnValue(false);
+		fireEvent(window, new Event("offline"));
+		expect(screen.getByText("Sem conexão")).toBeTruthy();
+		expect(screen.queryByText("Jogadores veem: Cripta")).toBeNull();
+
+		online.mockReturnValue(true);
+		fireEvent(window, new Event("online"));
+		expect(screen.getByText("Jogadores veem: Cripta")).toBeTruthy();
+	} finally {
+		online.mockRestore();
+	}
+});
+
+it("abre o Diário pelo cabeçalho mesmo sem uma cena publicada para o jogador", () => {
+	useVTTStore.setState({ isGM: false });
+	const { onOpenJournal } = renderBar();
+	fireEvent.click(screen.getByRole("button", { name: "Diário da campanha" }));
+	expect(onOpenJournal).toHaveBeenCalledTimes(1);
+});
+
 describe("acesso ao VTT v2", () => {
+	it("aguarda a cena ao trocar de função antes de sugerir a criação de uma nova", () => {
+		renderBar(false, undefined, undefined, true);
+		expect(screen.getByText("Conectando à cena…")).toBeTruthy();
+		expect(screen.queryByText("Nenhuma cena em jogo")).toBeNull();
+		expect(screen.queryByText(/Sua história começa com uma cena/)).toBeNull();
+		expect(screen.queryByRole("button", { name: "Nova cena" })).toBeNull();
+	});
+	it("explica ao co-mestre como pedir acesso sem oferecer controles do titular", async () => {
+		useVTTStore.setState({ isGM: false, isCoGM: true });
+		renderBar(false, { role: "editor" }, vi.fn());
+		fireEvent.click(
+			screen.getByRole("button", { name: "Mais opções da mesa" }),
+		);
+		fireEvent.click(
+			await screen.findByRole("menuitem", { name: /Meu acesso ao VTT/ }),
+		);
+		const modal = within(
+			await screen.findByRole("dialog", { name: "Você é co-mestre" }),
+		);
+		expect(modal.getByText(/Peça ao titular/)).toBeTruthy();
+		expect(modal.queryByRole("combobox")).toBeNull();
+		expect(modal.queryByRole("button", { name: /Abrir camada/ })).toBeNull();
+	});
+	it("identifica a delegação e abre a camada sem permitir outra delegação", async () => {
+		const onLayer = vi.fn();
+		renderBar(false, { role: "delegate" }, onLayer);
+		expect(screen.getByText("Segundo mestre")).toBeTruthy();
+		fireEvent.click(
+			screen.getByRole("button", { name: "Mais opções da mesa" }),
+		);
+		fireEvent.click(
+			await screen.findByRole("menuitem", { name: /Meu acesso ao VTT/ }),
+		);
+		const modal = within(
+			await screen.findByRole("dialog", { name: "Você é o segundo mestre" }),
+		);
+		expect(modal.queryByRole("combobox")).toBeNull();
+		fireEvent.click(
+			modal.getByRole("button", { name: "Abrir camada do mestre em 2D" }),
+		);
+		expect(onLayer).toHaveBeenCalledOnce();
+		expect(screen.queryByRole("dialog")).toBeNull();
+	});
+
 	it("oferece a Beta da mesma campanha no menu para jogadores", async () => {
 		useVTTStore.setState({ isGM: false });
 		renderBar();
-		expect(screen.queryByText("Testar VTT v2")).toBeNull();
+		expect(screen.queryByText("Editor de mapas")).toBeNull();
 		fireEvent.click(
 			screen.getByRole("button", { name: "Mais opções da mesa" }),
 		);
 		const link = await screen.findByRole("menuitem", {
-			name: "Testar VTT v2 Beta em nova aba",
+			name: "Editor de mapas, Beta, em nova aba",
 		});
 		expect(link.getAttribute("href")).toBe("/vtt-v2.html?campanha=camp");
 		expect(link.getAttribute("target")).toBe("_blank");
+		expect(
+			screen.queryByRole("menuitem", {
+				name: /Meu acesso|Segundo mestre|Aventuras prontas/,
+			}),
+		).toBeNull();
 		expect(screen.getByRole("heading", { name: "Campanha" })).toBeDefined();
 	});
+});
+
+it("leva o mestre direto às aventuras prontas", async () => {
+	useVTTStore.setState({ isGM: true });
+	renderBar();
+	fireEvent.click(screen.getByRole("button", { name: "Mais opções da mesa" }));
+	const link = await screen.findByRole("menuitem", {
+		name: /Aventuras prontas/,
+	});
+	expect(link.getAttribute("href")).toBe(
+		"/vtt-v2.html?campanha=camp&abrir=aventuras",
+	);
+});
+
+it("para o jogador, a barra diz a cena em jogo, não o que ele mesmo vê", () => {
+	useVTTStore.setState({
+		isGM: false,
+		scenes: [scene({ id: "cripta", name: "Cripta", isActive: true })],
+		activeSceneId: "cripta",
+	});
+	renderBar();
+	expect(screen.getByText("Em jogo: Cripta")).toBeTruthy();
+	expect(screen.queryByText(/Jogadores veem/)).toBeNull();
 });
 
 describe("barra de cenas em pastas", () => {
@@ -335,4 +459,42 @@ describe("barra de cenas em pastas", () => {
 		expect(screen.queryByRole("button", { name: /Mover / })).toBeNull();
 		expect(screen.getByRole("button", { name: /Sala/ })).toBeTruthy();
 	});
+});
+
+it("no celular, o nome da cena abre as cenas e o Diário vai para o menu", async () => {
+	vi.stubGlobal("matchMedia", (query: string) => ({
+		matches: query === COMPACT_TABLE,
+		addEventListener: vi.fn(),
+		removeEventListener: vi.fn(),
+	}));
+	try {
+		useVTTStore.setState({
+			scenes: [
+				scene({ id: "cripta", name: "Cripta", isActive: true }),
+				scene({ id: "cais", name: "Cais" }),
+			],
+			activeSceneId: "cais",
+		});
+		const { onOpenJournal } = renderBar();
+		// Preparando outra cena, o mestre ainda lê o que a mesa está vendo.
+		expect(screen.getByText("Jogadores veem: Cripta")).toBeTruthy();
+		expect(screen.queryByRole("button", { name: "Nova cena" })).toBeNull();
+		const title = screen.getByRole("button", {
+			name: /^Cenas da mesa:\s*Cais/,
+		});
+		fireEvent.click(title);
+		expect(screen.getByRole("button", { name: "Nova cena" })).toBeTruthy();
+		fireEvent.click(screen.getByRole("button", { name: /^Cripta/ }));
+		expect(useVTTStore.getState().activeSceneId).toBe("cripta");
+		expect(title.getAttribute("aria-expanded")).toBe("false");
+		fireEvent.click(
+			screen.getByRole("button", { name: "Mais opções da mesa" }),
+		);
+		fireEvent.click(
+			await screen.findByRole("menuitem", { name: "Diário da campanha" }),
+		);
+		expect(onOpenJournal).toHaveBeenCalledOnce();
+	} finally {
+		vi.unstubAllGlobals();
+	}
 });

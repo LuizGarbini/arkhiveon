@@ -1,5 +1,8 @@
 import { Ruler, X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { formatDistance } from "@/lib/vtt/ruler-path";
+import { stage } from "@/lib/vtt/stage";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 
 /**
@@ -8,7 +11,16 @@ import { useVTTStore } from "@/lib/vtt/vtt-store";
  * a régua, este selo mostra a distância e deixa limpar com um toque. Medir de novo
  * com a régua também a substitui.
  */
-export function VTTPinnedRuler() {
+export function VTTPinnedRuler({
+	follow,
+}: {
+	follow?: {
+		distance?: string;
+		issue?: string;
+		warning?: string;
+		onClick: () => void;
+	};
+}) {
 	const measurement = useVTTStore((s) => s.activeMeasurement);
 	const activeTool = useVTTStore((s) => s.activeTool);
 	const setActiveMeasurement = useVTTStore((s) => s.setActiveMeasurement);
@@ -16,7 +28,10 @@ export function VTTPinnedRuler() {
 	if (!measurement?.pinned || activeTool === "ruler") return null;
 
 	return (
-		<div className="pointer-events-none absolute bottom-[4.75rem] left-1/2 z-40 -translate-x-1/2 select-none">
+		<div
+			{...stage("ruler")}
+			className="pointer-events-none absolute z-40 w-fit select-none"
+		>
 			<div className="pointer-events-auto flex items-center gap-1 rounded-2xl border border-border/70 bg-card/95 py-1 pr-1 pl-3 shadow-xl backdrop-blur-md animate-in fade-in slide-in-from-bottom-1 duration-150">
 				<Ruler aria-hidden className="size-4 shrink-0 text-primary" />
 				<output
@@ -27,9 +42,21 @@ export function VTTPinnedRuler() {
 						Régua fixada
 					</span>
 					<span className="text-sm font-semibold tabular-nums text-foreground">
-						{formatDistance(measurement.distance, measurement.unit)}
+						{follow?.distance ??
+							formatDistance(measurement.distance, measurement.unit)}
 					</span>
 				</output>
+				{follow && (
+					<Button
+						type="button"
+						size="touch"
+						className="shrink-0"
+						disabled={Boolean(follow.issue)}
+						onClick={follow.onClick}
+					>
+						Seguir régua
+					</Button>
+				)}
 				<button
 					type="button"
 					aria-label="Limpar régua fixada"
@@ -40,6 +67,16 @@ export function VTTPinnedRuler() {
 					<X aria-hidden className="size-4" />
 				</button>
 			</div>
+			{(follow?.issue || follow?.warning) && (
+				<output
+					className={cn(
+						"mt-1 block rounded-lg border border-border/70 bg-card/95 px-2 py-1.5 text-center text-xs",
+						follow.issue ? "text-destructive" : "text-foreground",
+					)}
+				>
+					{follow.issue ?? follow.warning}
+				</output>
+			)}
 		</div>
 	);
 }

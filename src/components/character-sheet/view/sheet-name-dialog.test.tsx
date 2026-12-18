@@ -127,7 +127,7 @@ describe("CharacterNameDialog salva ao fechar", () => {
 		seedDraft("Rascunho");
 		const onSave = vi.fn();
 		render(<Harness onSave={onSave} />);
-		fireEvent.click(screen.getByRole("button", { name: "Close" }));
+		fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
 		expect(onSave).not.toHaveBeenCalled();
 		expect(sessionStorage.getItem(draftKey)).toBeNull();
 	});

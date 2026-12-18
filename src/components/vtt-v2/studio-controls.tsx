@@ -16,10 +16,18 @@ import {
 	Snowflake,
 	Sparkles,
 	Trash2,
+	Wand2,
 	Waves,
 	Wind,
 } from "lucide-react";
-import { useDeferredValue, useId, useMemo, useRef, useState } from "react";
+import {
+	useDeferredValue,
+	useId,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -48,6 +56,9 @@ import {
 	LAYERS,
 	type Layer,
 	type SceneEffect,
+	STUDIO_LANTERN_MAX_CELLS,
+	studioLanternLevel,
+	studioLanternRadiusInCells,
 } from "./scene-preview";
 import {
 	ASSET_COLLECTIONS,
@@ -55,17 +66,23 @@ import {
 	type AssetCollection,
 	objectArt,
 } from "./studio-assets";
+import { DungeonCreator } from "./studio-dungeon-creator";
 import {
 	FINISH_STYLES,
 	type FinishStyle,
 	type MapFinish,
 } from "./studio-finish";
 import {
+	type Cell,
 	MAX_STUDIO_GRID_SIZE,
 	type MapDoor,
 	type MapProp,
 	type StudioMap,
 } from "./studio-model";
+import {
+	STUDIO_INTERIORS,
+	type StudioInteriorKind,
+} from "./studio-passage-destination";
 
 export function FinishDialog({
 	open,
@@ -82,7 +99,7 @@ export function FinishDialog({
 }) {
 	return (
 		<Dialog open={open} onOpenChange={setOpen}>
-			<DialogContent className="sm:max-w-md">
+			<DialogContent className="sm:max-w-md" closeButtonSize="icon-touch">
 				<DialogHeader>
 					<DialogTitle>Acabamento do terreno</DialogTitle>
 					<DialogDescription>
@@ -96,7 +113,7 @@ export function FinishDialog({
 							key={style}
 							type="button"
 							variant={style === finish?.style ? "secondary" : "outline"}
-							className="h-auto min-h-11 justify-start gap-3 px-3 py-2.5 text-left"
+							className="h-auto min-h-[44px] justify-start gap-3 px-3 py-2.5 text-left"
 							onClick={() =>
 								onApply({ style, seed: ((finish?.seed ?? 0) + 1) >>> 0 })
 							}
@@ -138,6 +155,14 @@ export function FinishDialog({
 	);
 }
 
+const expansionSides = [
+	["left", "À esquerda"],
+	["right", "À direita"],
+	["top", "Acima"],
+	["bottom", "Abaixo"],
+] as const;
+const emptyExpansion = { left: "", right: "", top: "", bottom: "" };
+
 export function MapSizeDialog({
 	open,
 	setOpen,
@@ -147,71 +172,108 @@ export function MapSizeDialog({
 	open: boolean;
 	setOpen: (open: boolean) => void;
 	map: StudioMap;
-	onResize: (width: number, height: number) => void;
+	onResize: (width: number, height: number, offset: Cell) => void;
 }) {
-	const widthId = useId();
-	const heightId = useId();
 	return (
 		<Dialog open={open} onOpenChange={setOpen}>
-			<DialogContent className="sm:max-w-md">
+			<DialogContent className="sm:max-w-md" closeButtonSize="icon-touch">
 				<DialogHeader>
 					<DialogTitle>Ampliar mapa</DialogTitle>
 					<DialogDescription>
-						Acrescente quadrados à direita e abaixo. O que já está no mapa
-						mantém seu lugar na grade.
+						Escolha quantas casas acrescentar em cada lado.
 					</DialogDescription>
 				</DialogHeader>
-				{open && (
-					<form
-						className="grid grid-cols-2 gap-3"
-						onSubmit={(event) => {
-							event.preventDefault();
-							const values = new FormData(event.currentTarget);
-							onResize(
-								Number(values.get("width")),
-								Number(values.get("height")),
-							);
-						}}
-					>
-						<label htmlFor={widthId} className="grid gap-1.5 text-sm">
-							Largura
-							<Input
-								id={widthId}
-								name="width"
-								type="number"
-								inputMode="numeric"
-								min={map.width}
-								max={MAX_STUDIO_GRID_SIZE}
-								defaultValue={map.width}
-								required
-								className="min-h-11 tabular-nums"
-							/>
-						</label>
-						<label htmlFor={heightId} className="grid gap-1.5 text-sm">
-							Altura
-							<Input
-								id={heightId}
-								name="height"
-								type="number"
-								inputMode="numeric"
-								min={map.height}
-								max={MAX_STUDIO_GRID_SIZE}
-								defaultValue={map.height}
-								required
-								className="min-h-11 tabular-nums"
-							/>
-						</label>
-						<Button
-							type="submit"
-							size="touch"
-							className="col-span-2 justify-self-end"
-						>
-							Ampliar
-						</Button>
-					</form>
-				)}
+				{open && <MapExpansionForm map={map} onResize={onResize} />}
 			</DialogContent>
 		</Dialog>
+	);
+}
+
+function MapExpansionForm({
+	map,
+	onResize,
+}: {
+	map: StudioMap;
+	onResize: (width: number, height: number, offset: Cell) => void;
+}) {
+	const [expansion, setExpansion] = useState(emptyExpansion);
+	const id = useId();
+	const { left, right, top, bottom } = expansion;
+	const width = map.width + Number(left) + Number(right);
+	const height = map.height + Number(top) + Number(bottom);
+	const invalid = Object.values(expansion).some(
+		(value) => !/^\d*$/.test(value),
+	);
+	const exceedsLimit =
+		width > MAX_STUDIO_GRID_SIZE || height > MAX_STUDIO_GRID_SIZE;
+	const grows = width > map.width || height > map.height;
+	const canApply = !invalid && !exceedsLimit && grows;
+	return (
+		<form
+			className="space-y-4"
+			onSubmit={(event) => {
+				event.preventDefault();
+				if (canApply)
+					onResize(width, height, { col: Number(left), row: Number(top) });
+			}}
+		>
+			<div className="grid grid-cols-2 gap-3">
+				{expansionSides.map(([side, label]) => (
+					<label
+						key={side}
+						htmlFor={`${id}-${side}`}
+						className="grid gap-1.5 text-sm"
+					>
+						{label}
+						<Input
+							id={`${id}-${side}`}
+							type="text"
+							inputMode="numeric"
+							maxLength={3}
+							placeholder="0"
+							value={expansion[side]}
+							onChange={(event) => {
+								const value = event.currentTarget.value;
+								setExpansion((current) => ({ ...current, [side]: value }));
+							}}
+							className="min-h-[44px] text-base tabular-nums"
+						/>
+					</label>
+				))}
+			</div>
+			<div className="space-y-2">
+				{!invalid && !exceedsLimit && (
+					<div
+						aria-hidden="true"
+						className="relative h-24 overflow-hidden rounded-lg border border-primary/40 bg-primary/15"
+					>
+						<div
+							className="absolute grid place-items-center overflow-hidden border border-border/70 bg-card-elevated px-1 text-center text-xs font-medium text-foreground"
+							style={{
+								left: `${(Number(left) / width) * 100}%`,
+								top: `${(Number(top) / height) * 100}%`,
+								width: `${(map.width / width) * 100}%`,
+								height: `${(map.height / height) * 100}%`,
+							}}
+						>
+							Mapa atual
+						</div>
+					</div>
+				)}
+				<output className="block text-sm tabular-nums text-muted-foreground">
+					{invalid
+						? "Informe um número inteiro a partir de zero."
+						: exceedsLimit
+							? `O mapa pode ter até ${MAX_STUDIO_GRID_SIZE} casas de cada lado.`
+							: `${width} × ${height} casas`}
+				</output>
+			</div>
+			<div className="flex justify-end">
+				<Button type="submit" size="touch" disabled={!canApply}>
+					Ampliar
+				</Button>
+			</div>
+		</form>
 	);
 }
 
@@ -252,6 +314,7 @@ export function NewMapDialog({
 	maps,
 	current,
 	onTemplate,
+	onGenerate,
 	onOpen,
 	onImport,
 }: {
@@ -260,12 +323,13 @@ export function NewMapDialog({
 	maps: StudioMap[];
 	current: string;
 	onTemplate: (template: string) => void;
+	onGenerate: (map: StudioMap, related?: StudioMap[]) => void;
 	onOpen: (map: StudioMap) => void;
 	onImport: () => void;
 }) {
 	const [query, setQuery] = useState("");
 	const [category, setCategory] = useState("Todos");
-	const [tab, setTab] = useState<"catalog" | "saved">("catalog");
+	const [tab, setTab] = useState<"catalog" | "saved" | "dungeon">("catalog");
 	const [page, setPage] = useState(0);
 	const deferred = useDeferredValue(query);
 	const filters = ["Todos", ...MAP_CATEGORIES];
@@ -280,14 +344,27 @@ export function NewMapDialog({
 	const currentPage = Math.min(page, lastPage);
 	return (
 		<Dialog open={open} onOpenChange={setOpen}>
-			<DialogContent className="studio-new-dialog sm:max-w-4xl">
+			<DialogContent
+				className="studio-new-dialog sm:max-w-4xl"
+				closeButtonSize="icon-touch"
+			>
 				<DialogHeader>
 					<DialogTitle>Novo mapa</DialogTitle>
 					<DialogDescription>
-						Abra um local pronto, importe uma imagem ou comece do zero.
+						Gere uma planta completa em segundos, abra um local pronto ou comece
+						do zero.
 					</DialogDescription>
 				</DialogHeader>
 				<div className="studio-catalog-actions">
+					<Button
+						type="button"
+						variant={tab === "saved" ? "outline" : "default"}
+						size="touch"
+						aria-pressed={tab === "dungeon"}
+						onClick={() => setTab(tab === "dungeon" ? "catalog" : "dungeon")}
+					>
+						<Wand2 /> Gerar planta
+					</Button>
 					<Button
 						type="button"
 						variant="outline"
@@ -315,9 +392,11 @@ export function NewMapDialog({
 						{tab === "saved" ? "Voltar ao catálogo" : "Meus mapas"}
 					</Button>
 				</div>
-				{tab === "catalog" ? (
+				{tab === "dungeon" ? (
+					<DungeonCreator onOpen={onGenerate} />
+				) : tab === "catalog" ? (
 					<>
-						<fieldset className="grid gap-2 rounded-xl border border-border/70 p-3 sm:grid-cols-2">
+						<fieldset className="grid grid-cols-2 gap-2 rounded-xl border border-border/70 p-3">
 							<legend className="px-1 text-sm font-medium text-foreground">
 								Rascunhos para experimentar
 							</legend>
@@ -327,6 +406,7 @@ export function NewMapDialog({
 									type="button"
 									variant="outline"
 									size="touch"
+									className="h-auto min-h-[44px] min-w-0 whitespace-normal leading-tight"
 									onClick={() => onTemplate(style)}
 								>
 									{style === "harbor" ? <Waves /> : <MapIcon />}{" "}
@@ -337,7 +417,7 @@ export function NewMapDialog({
 						<div className="studio-catalog-search">
 							<Search size={17} aria-hidden="true" />
 							<Input
-								className="min-h-11 ps-10"
+								className="min-h-[44px] ps-10"
 								type="search"
 								aria-label="Buscar mapas"
 								placeholder="Busque por casa, porto, floresta…"
@@ -470,17 +550,10 @@ function CatalogCover({ entry }: { entry: (typeof MAP_CATALOG)[number] }) {
 	);
 }
 
-const ALL_COLLECTIONS = "all";
-const collections: {
-	value: AssetCollection | typeof ALL_COLLECTIONS;
-	label: string;
-}[] = [
-	{ value: ALL_COLLECTIONS, label: "Todas as coleções" },
-	...ASSET_COLLECTIONS.map((collection) => ({
-		value: collection,
-		label: collection,
-	})),
-];
+const assetGroups = ASSET_COLLECTIONS.map((name) => ({
+	name,
+	assets: ASSETS.filter((asset) => asset.collection === name),
+}));
 const ASSET_PAGE_SIZE = 24;
 
 export function AssetLibrary({
@@ -492,34 +565,81 @@ export function AssetLibrary({
 	picked: string | null;
 	guided?: boolean;
 }) {
-	const [filter, setFilter] = useState<
-		AssetCollection | typeof ALL_COLLECTIONS
-	>(ALL_COLLECTIONS);
+	const titleId = useId();
+	const titleRef = useRef<HTMLHeadingElement>(null);
+	const focusTitle = useRef(false);
+	const [collection, setCollection] = useState<AssetCollection>();
 	const [query, setQuery] = useState("");
 	const [limit, setLimit] = useState(ASSET_PAGE_SIZE);
 	const search = searchText(useDeferredValue(query).trim());
-	const results = ASSETS.filter(
-		(asset) =>
-			(filter === ALL_COLLECTIONS || asset.collection === filter) &&
-			searchText(`${asset.name} ${asset.collection}`).includes(search),
+	const groups = useMemo(
+		() =>
+			assetGroups
+				.filter(({ name }) => !collection || collection === name)
+				.map(({ name, assets }) => ({
+					name,
+					assets: assets.filter((asset) =>
+						searchText(`${asset.name} ${name}`).includes(search),
+					),
+				}))
+				.filter(({ assets }) => assets.length > 0),
+		[collection, search],
+	);
+	const resultCount = groups.reduce(
+		(count, { assets }) => count + assets.length,
+		0,
+	);
+	const showCollections = !collection && !search && !guided;
+	const visibleAssets = new Set(
+		groups
+			.flatMap(({ assets }) => assets)
+			.slice(0, limit)
+			.map(({ id }) => id),
 	);
 
+	useLayoutEffect(() => {
+		if (!focusTitle.current) return;
+		focusTitle.current = false;
+		titleRef.current?.focus();
+	});
+
+	function openCollection(next?: AssetCollection) {
+		focusTitle.current = true;
+		setCollection(next);
+		setLimit(ASSET_PAGE_SIZE);
+	}
+
 	return (
-		<section className="studio-shelf" aria-label="Biblioteca de objetos">
+		<section className="studio-shelf" aria-labelledby={titleId}>
+			{collection && (
+				<Button
+					type="button"
+					size="touch"
+					variant="ghost"
+					className="-ml-2 px-2"
+					onClick={() => openCollection()}
+				>
+					Voltar às coleções
+				</Button>
+			)}
 			<div className="studio-inspector-title">
-				<Box size={18} /> <h3>Objetos prontos</h3>
+				<h3 id={titleId} ref={titleRef} tabIndex={-1}>
+					{collection ?? "Coleções de objetos"}
+				</h3>
 			</div>
 			<div className="studio-asset-filters">
 				<div className="studio-catalog-search">
 					<Search size={17} aria-hidden="true" />
 					<Input
-						className="min-h-11 ps-10"
+						className="min-h-[44px] ps-10"
 						type="search"
 						aria-label="Buscar objetos"
 						data-guide-highlight={
-							guided && !results.length ? "control" : undefined
+							guided && !resultCount ? "control" : undefined
 						}
-						placeholder="Busque um objeto…"
+						placeholder={
+							collection ? `Buscar em ${collection}` : "Busque um objeto…"
+						}
 						value={query}
 						onChange={(event) => {
 							setQuery(event.target.value);
@@ -527,67 +647,112 @@ export function AssetLibrary({
 						}}
 					/>
 				</div>
-				<SelectRoot<AssetCollection | typeof ALL_COLLECTIONS>
-					items={collections}
-					value={filter}
-					onValueChange={(next) => {
-						if (next) setFilter(next);
-						setLimit(ASSET_PAGE_SIZE);
-					}}
-				>
-					<SelectTrigger aria-label="Coleção de objetos" className="min-h-11">
-						<SelectValue />
-					</SelectTrigger>
-					<SelectContent>
-						{collections.map(({ value, label }) => (
-							<SelectItem key={value} value={value}>
-								{label}
-							</SelectItem>
-						))}
-					</SelectContent>
-				</SelectRoot>
 			</div>
-			<output className="studio-asset-result">
-				{results.length} {results.length === 1 ? "objeto" : "objetos"}
-			</output>
-			{results.length > 0 ? (
-				<div className="studio-asset-grid">
-					{results.slice(0, limit).map((asset, index) => (
-						<button
-							type="button"
-							key={asset.id}
-							aria-pressed={picked === asset.id}
-							data-guide-highlight={
-								guided && index === 0 ? "control" : undefined
-							}
-							data-guide-cue="Escolha uma peça da biblioteca. Você também pode buscar ou trocar de coleção."
-							onClick={() => onPick(asset)}
-							className="studio-asset"
-						>
-							<img
-								className="studio-asset-image"
-								src={objectArt(asset.id)}
-								alt=""
-								loading="lazy"
-								decoding="async"
-							/>
-							<span>{asset.name}</span>
-						</button>
+			{showCollections ? (
+				<ul className="grid min-w-0 gap-2">
+					{assetGroups.map(({ name, assets }) => (
+						<li key={name}>
+							<button
+								type="button"
+								aria-label={`Abrir coleção ${name}, ${assets.length} objetos`}
+								className="flex min-h-14 w-full min-w-0 items-center justify-between gap-2 rounded-lg border border-border/70 bg-card px-3 py-2 text-left text-foreground transition-colors duration-150 select-none focus-visible:ring-2 focus-visible:ring-primary [@media(hover:hover)]:hover:border-primary/60 active:scale-[0.98]"
+								onClick={() => openCollection(name)}
+							>
+								<span className="grid min-w-0 gap-0.5">
+									<span className="break-words text-sm font-medium">
+										{name}
+									</span>
+									<span className="text-xs text-muted-foreground tabular-nums">
+										{assets.length} objetos
+									</span>
+								</span>
+								<span aria-hidden className="flex shrink-0 items-center gap-1">
+									{assets.slice(0, 2).map(({ id }) => (
+										<img
+											key={id}
+											src={objectArt(id)}
+											alt=""
+											loading="lazy"
+											decoding="async"
+											className="pointer-events-none h-10 w-9 object-contain"
+										/>
+									))}
+								</span>
+							</button>
+						</li>
 					))}
-				</div>
+				</ul>
 			) : (
-				<p className="studio-catalog-empty">Nenhum objeto encontrado.</p>
-			)}
-			{results.length > limit && (
-				<Button
-					type="button"
-					size="touch"
-					variant="outline"
-					className="w-full"
-					onClick={() => setLimit(limit + ASSET_PAGE_SIZE)}
-				>
-					Mostrar mais objetos
-				</Button>
+				<>
+					<output className="studio-asset-result">
+						{resultCount} {resultCount === 1 ? "objeto" : "objetos"}
+					</output>
+					{groups.map(({ name, assets }) => {
+						const visible = assets.filter(({ id }) => visibleAssets.has(id));
+						if (!visible.length) return null;
+						const groupTitle = `${titleId}-${assetGroups.findIndex((group) => group.name === name)}`;
+						return (
+							<section
+								key={name}
+								aria-labelledby={collection ? titleId : groupTitle}
+								className="mb-3"
+							>
+								{!collection && (
+									<h4
+										id={groupTitle}
+										className="mb-1.5 text-xs font-medium text-muted-foreground"
+									>
+										{name}
+									</h4>
+								)}
+								<div className="studio-asset-grid">
+									{visible.map((asset) => (
+										<button
+											type="button"
+											key={asset.id}
+											aria-pressed={picked === asset.id}
+											data-guide-highlight={
+												guided && asset.id === groups[0]?.assets[0]?.id
+													? "control"
+													: undefined
+											}
+											data-guide-cue="Escolha uma peça da biblioteca. Você também pode buscar por nome ou coleção."
+											onClick={() => onPick(asset)}
+											className="studio-asset focus-visible:ring-2 focus-visible:ring-primary"
+										>
+											<img
+												className="studio-asset-image"
+												src={objectArt(asset.id)}
+												alt=""
+												loading="lazy"
+												decoding="async"
+											/>
+											<span>{asset.name}</span>
+										</button>
+									))}
+								</div>
+							</section>
+						);
+					})}
+					{!resultCount && (
+						<p className="studio-catalog-empty">
+							{collection
+								? "Nenhum objeto encontrado nesta coleção."
+								: "Nenhum objeto encontrado."}
+						</p>
+					)}
+					{resultCount > limit && (
+						<Button
+							type="button"
+							size="touch"
+							variant="outline"
+							className="w-full"
+							onClick={() => setLimit((current) => current + ASSET_PAGE_SIZE)}
+						>
+							Mostrar mais objetos
+						</Button>
+					)}
+				</>
 			)}
 		</section>
 	);
@@ -597,11 +762,19 @@ export type ItemUpdate = {
 	size?: number;
 	angle?: number;
 	intensity?: number;
+	lightLevel?: SceneEffect["lightLevel"];
+	lightRadiusCells?: number;
+	playerToggle?: boolean;
 	speed?: number;
 	layer?: Layer;
 	audience?: "everyone" | "gm";
 	name?: string;
 };
+const lanternLevels = [
+	{ value: "bright", label: "Luz plena" },
+	{ value: "dim", label: "Penumbra" },
+	{ value: "dark", label: "Apagada" },
+] as const;
 const ordering: Layer[] = ["overhead", "objects", "ground"];
 
 export function StudioInspector({
@@ -613,6 +786,7 @@ export function StudioInspector({
 	setSelected,
 	setLayer,
 	openEffects,
+	clueAction,
 	update,
 	onRemove,
 	onAsset,
@@ -626,6 +800,7 @@ export function StudioInspector({
 	setSelected: (id: string) => void;
 	setLayer: (layer: Layer) => void;
 	openEffects: () => void;
+	clueAction?: { label: string; onClick: () => void };
 	update: (id: string, patch: ItemUpdate) => void;
 	onRemove: (id: string) => void;
 	onAsset: (asset: (typeof ASSETS)[number]) => void;
@@ -704,6 +879,9 @@ export function StudioInspector({
 												<Icon size={16} />
 												<span>{item.name}</span>
 												{item.audience === "gm" && <small>Mestre</small>}
+												{"kind" in item &&
+													item.kind === "lantern" &&
+													item.lightLevel === "dark" && <small>Apagada</small>}
 											</button>
 										);
 									})}
@@ -722,6 +900,7 @@ export function StudioInspector({
 							key={element.id}
 							element={element}
 							guided={guide === "layers"}
+							clueAction={clueAction}
 							update={update}
 							onRemove={onRemove}
 						/>
@@ -749,16 +928,20 @@ export function StudioInspector({
 function ElementControls({
 	element,
 	guided,
+	clueAction,
 	update,
 	onRemove,
 }: {
 	element: SceneEffect | MapProp;
 	guided?: boolean;
+	clueAction?: { label: string; onClick: () => void };
 	update: (id: string, patch: ItemUpdate) => void;
 	onRemove: (id: string) => void;
 }) {
 	const isEffect = "kind" in element;
 	const layerLabelId = useId();
+	const lightLevelLabelId = useId();
+	const playerToggleLabelId = useId();
 	const secretLabelId = useId();
 	const layers = ordering.filter((layer) => isEffect || layer !== "ground");
 	return (
@@ -767,10 +950,79 @@ function ElementControls({
 				<h3>{element.name}</h3>
 			</div>
 			<p>{isEffect ? EFFECTS[element.kind].label : "Objeto do mapa"}</p>
+			{clueAction && (
+				<Button
+					type="button"
+					size="touch"
+					variant="outline"
+					onClick={clueAction.onClick}
+				>
+					{clueAction.label}
+				</Button>
+			)}
 			{isEffect ? (
 				<>
+					{element.kind === "lantern" && (
+						<>
+							<div className="grid gap-1">
+								<span id={lightLevelLabelId} className="text-sm font-medium">
+									Estado da luz
+								</span>
+								<SelectRoot<NonNullable<SceneEffect["lightLevel"]>>
+									items={lanternLevels}
+									value={studioLanternLevel(element)}
+									onValueChange={(lightLevel) => {
+										if (lightLevel) update(element.id, { lightLevel });
+									}}
+								>
+									<SelectTrigger
+										aria-labelledby={lightLevelLabelId}
+										className="min-h-[44px] w-full"
+									>
+										<SelectValue />
+									</SelectTrigger>
+									<SelectContent>
+										<SelectItem value="bright">Luz plena</SelectItem>
+										<SelectItem value="dim">Penumbra</SelectItem>
+										<SelectItem value="dark">Apagada</SelectItem>
+									</SelectContent>
+								</SelectRoot>
+							</div>
+							<Range
+								label="Alcance"
+								value={studioLanternRadiusInCells(element)}
+								min={1}
+								max={STUDIO_LANTERN_MAX_CELLS}
+								step={0.25}
+								suffix=" casas"
+								onChange={(lightRadiusCells) =>
+									update(element.id, { lightRadiusCells })
+								}
+							/>
+							<label
+								htmlFor={`${playerToggleLabelId}-control`}
+								className="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm"
+							>
+								<Checkbox
+									id={`${playerToggleLabelId}-control`}
+									aria-labelledby={playerToggleLabelId}
+									checked={element.playerToggle === true}
+									onCheckedChange={(playerToggle) =>
+										update(element.id, { playerToggle })
+									}
+								/>
+								<span id={playerToggleLabelId}>
+									Jogadores podem acender e apagar
+								</span>
+							</label>
+						</>
+					)}
 					<Range
-						label="Intensidade"
+						label={
+							element.kind === "lantern"
+								? "Intensidade na planta"
+								: "Intensidade"
+						}
 						value={element.intensity}
 						max={100}
 						step={5}
@@ -778,7 +1030,9 @@ function ElementControls({
 						onChange={(intensity) => update(element.id, { intensity })}
 					/>
 					<Range
-						label="Velocidade"
+						label={
+							element.kind === "lantern" ? "Oscilação na planta" : "Velocidade"
+						}
 						value={element.speed}
 						max={100}
 						step={5}
@@ -826,7 +1080,10 @@ function ElementControls({
 							if (layer) update(element.id, { layer });
 						}}
 					>
-						<SelectTrigger aria-labelledby={layerLabelId} className="min-h-11">
+						<SelectTrigger
+							aria-labelledby={layerLabelId}
+							className="min-h-[44px]"
+						>
 							<SelectValue />
 						</SelectTrigger>
 						<SelectContent>
@@ -916,6 +1173,7 @@ export function EffectsDialog({
 		<Dialog open={open} onOpenChange={setOpen}>
 			<DialogContent
 				className="studio-effect-dialog sm:max-w-xl"
+				closeButtonSize="icon-touch"
 				initialFocus={guided ? suggestedEffect : undefined}
 			>
 				<DialogHeader>
@@ -952,25 +1210,54 @@ export function EffectsDialog({
 	);
 }
 
+const interiorOptions = (
+	Object.keys(STUDIO_INTERIORS) as StudioInteriorKind[]
+).map((kind) => ({
+	kind,
+	value: `interior:${kind}`,
+	label: STUDIO_INTERIORS[kind].label,
+}));
+
 export function DoorDialog({
 	open,
 	guided,
+	door,
 	setOpen,
 	maps,
 	catalogId,
+	onReposition,
+	onGenerate,
 	onSubmit,
 }: {
 	open: boolean;
 	guided?: boolean;
+	door?: MapDoor;
 	setOpen: (open: boolean) => void;
 	maps: StudioMap[];
 	catalogId?: string;
-	onSubmit: (label: string, target: MapDoor["target"]) => void;
+	onReposition?: () => void;
+	onGenerate?: (
+		kind: StudioInteriorKind,
+		name: string,
+		playerVisible: boolean,
+	) => void;
+	onSubmit: (
+		label: string,
+		target: MapDoor["target"],
+		playerVisible: boolean,
+	) => void;
 }) {
 	const destinationLabelId = useId();
 	const destinationTrigger = useRef<HTMLButtonElement>(null);
 	const doorNameId = useId();
+	const visibilityId = useId();
+	const [choice, setChoice] = useState<string>();
+	const [playerVisibility, setPlayerVisibility] = useState<boolean>();
+	const playerVisible = playerVisibility ?? door?.playerVisible === true;
+	const generative = !guided && !door && onGenerate ? interiorOptions : [];
+	const generating = generative.some(({ value }) => value === choice);
 	const groups = [
+		{ label: "Gerar interior", items: generative },
 		{
 			label: "Meus mapas",
 			items: maps.map(({ id, name }) => ({ value: `map:${id}`, label: name })),
@@ -983,58 +1270,96 @@ export function DoorDialog({
 		},
 	];
 	const destinations = groups.flatMap(({ items }) => items);
+	const target = door?.target;
+	const initialDestination = target
+		? "mapId" in target
+			? `map:${target.mapId}`
+			: `catalog:${target.template}`
+		: undefined;
+	const selectedDestination = choice ?? initialDestination ?? null;
 	return (
-		<Dialog open={open} onOpenChange={setOpen}>
+		<Dialog
+			open={open}
+			onOpenChange={(next) => {
+				if (!next) {
+					setChoice(undefined);
+					setPlayerVisibility(undefined);
+				}
+				setOpen(next);
+			}}
+		>
 			<DialogContent
 				className="studio-door-dialog"
+				closeButtonSize="icon-touch"
 				data-guide-door={guided || undefined}
 				initialFocus={guided ? destinationTrigger : undefined}
 			>
 				<DialogHeader>
-					<DialogTitle>Vincular local</DialogTitle>
+					<DialogTitle>{door ? "Editar acesso" : "Vincular local"}</DialogTitle>
 					<DialogDescription>
 						{guided
 							? "Tutorial · Escolha o mapa que a porta vai abrir e confirme em Criar entrada."
-							: "A entrada marcada abrirá outro mapa, como o interior de uma casa."}
+							: door
+								? "Edite o nome, o destino ou a posição do acesso."
+								: "A entrada marcada abrirá outro mapa, como o interior de uma casa."}
 					</DialogDescription>
 				</DialogHeader>
 				<form
 					onSubmit={(event) => {
 						event.preventDefault();
 						const data = new FormData(event.currentTarget);
-						const value = String(data.get("destino"));
+						const value = selectedDestination;
 						const destination = maps.find(({ id }) => value === `map:${id}`);
 						const template = MAP_CATALOG.find(
 							({ id }) => value === `catalog:${id}`,
 						);
-						const label =
-							String(data.get("entrada") ?? "").trim() ||
-							destination?.name ||
-							template?.name;
+						const name = String(data.get("entrada") ?? "").trim();
+						const label = name || destination?.name || template?.name;
+						setPlayerVisibility(undefined);
+						const interior = generative.find((item) => item.value === value);
+						if (interior && onGenerate) {
+							onGenerate(interior.kind, name, playerVisible);
+							setChoice(undefined);
+							return;
+						}
+						setChoice(undefined);
 						if (label && destination)
-							onSubmit(label, { mapId: destination.id });
+							onSubmit(label, { mapId: destination.id }, playerVisible);
 						else if (label && template)
-							onSubmit(label, { template: template.id });
+							onSubmit(label, { template: template.id }, playerVisible);
 					}}
 				>
-					<label htmlFor={doorNameId}>
-						Nome da entrada (opcional)
+					<label htmlFor={doorNameId} className="studio-door-field">
+						{generating
+							? "Nome do interior (opcional)"
+							: "Nome da entrada (opcional)"}
 						<Input
-							className="min-h-11"
+							className="min-h-[44px]"
 							name="entrada"
 							id={doorNameId}
 							maxLength={80}
-							placeholder="Ex.: Porta da frente"
+							defaultValue={door?.label}
+							placeholder={
+								generating ? "Ex.: Casa da boticária" : "Ex.: Porta da frente"
+							}
 						/>
 					</label>
 					<div className="studio-door-field">
 						<span id={destinationLabelId}>Mapa de destino</span>
-						<SelectRoot name="destino" required items={destinations}>
+						<SelectRoot
+							name="destino"
+							value={selectedDestination}
+							onValueChange={(value: string | null) =>
+								setChoice(value ?? undefined)
+							}
+							required
+							items={destinations}
+						>
 							<SelectTrigger
 								aria-labelledby={destinationLabelId}
 								data-guide-destination
 								ref={destinationTrigger}
-								className="min-h-11"
+								className="min-h-[44px]"
 							>
 								<SelectValue>
 									{(value: string | null) =>
@@ -1063,9 +1388,47 @@ export function DoorDialog({
 							</SelectContent>
 						</SelectRoot>
 					</div>
-					<Button type="submit" size="touch" data-guide-confirm>
-						Criar entrada
-					</Button>
+					{generating && (
+						<p className="text-sm text-muted-foreground">
+							O interior vem mobiliado e com uma passagem de volta para este
+							mapa.
+						</p>
+					)}
+					{!guided && (
+						<label
+							id={`${visibilityId}-label`}
+							htmlFor={visibilityId}
+							className="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm"
+						>
+							<Checkbox
+								id={visibilityId}
+								aria-labelledby={`${visibilityId}-label`}
+								checked={playerVisible}
+								onCheckedChange={setPlayerVisibility}
+							/>
+							Mostrar a passagem aos jogadores próximos
+						</label>
+					)}
+
+					<div className="flex flex-wrap justify-end gap-2">
+						{onReposition && (
+							<Button
+								type="button"
+								variant="outline"
+								size="touch"
+								onClick={onReposition}
+							>
+								Reposicionar no mapa
+							</Button>
+						)}
+						<Button type="submit" size="touch" data-guide-confirm>
+							{door
+								? "Salvar acesso"
+								: generating
+									? "Criar interior e entrada"
+									: "Criar entrada"}
+						</Button>
+					</div>
 				</form>
 			</DialogContent>
 		</Dialog>

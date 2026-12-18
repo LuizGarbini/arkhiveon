@@ -20,6 +20,7 @@ import { selectDashboardDataStatus } from "@/components/dashboard/dashboard-coun
 import { GlobalError } from "@/components/global-error";
 import { LegacyWorldNamingGate } from "@/components/legacy-world-naming-gate";
 import { NotFound } from "@/components/not-found";
+import { CampaignImportDialog } from "@/components/portable/campaign-import-dialog";
 import { Sidebar } from "@/components/sidebar";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ToastProvider } from "@/components/ui/toast";
@@ -30,6 +31,7 @@ import {
 	isCampaignLoadPending,
 	needsAppOnboarding,
 } from "@/lib/campaign-bootstrap";
+import { keepPendingInvite, takePendingInvite } from "@/lib/invite-link";
 import { useInviteRealtime } from "@/lib/invite-realtime";
 import {
 	isFullscreenTabletopPath,
@@ -86,8 +88,17 @@ function RootContent() {
 	const isErrorPreview = pathname === "/error-preview";
 	const isPrivacy = pathname === "/privacy";
 	const isTerms = pathname === "/terms";
+	// A carta do convite também abre para quem ainda não tem conta.
+	const isInvite = pathname.startsWith("/join/");
 
-	if (isLanding || isAuth || isErrorPreview || isPrivacy || isTerms) {
+	if (
+		isLanding ||
+		isAuth ||
+		isErrorPreview ||
+		isPrivacy ||
+		isTerms ||
+		isInvite
+	) {
 		return <Outlet />;
 	}
 
@@ -170,8 +181,19 @@ function ProtectedLayout() {
 		if (!authenticatedUserId) {
 			bootstrappedUserIdRef.current = null;
 			clearLocalData();
+			// Esta guarda pode agir antes de a página do convite abrir.
+			keepPendingInvite(window.location.pathname);
 			void navigate({ to: "/auth", search: { mode: "login" }, replace: true });
 			return;
+		}
+		// Quem abriu um convite antes de entrar volta para ele agora.
+		const invitedTo = takePendingInvite();
+		if (invitedTo) {
+			void navigate({
+				to: "/join/$campaignId",
+				params: { campaignId: invitedTo },
+				replace: true,
+			});
 		}
 		if (
 			typeof window !== "undefined" &&
@@ -358,6 +380,7 @@ function ProtectedLayout() {
 			<LegacyWorldNamingGate />
 			{/* Assistente da mesa (piloto): mesma UX do VTT, só campanha ativa na allowlist + mestre/editor */}
 			<ShellAiChat />
+			<CampaignImportDialog />
 			{showLimitDialog && (
 				<UpgradeLimitDialog
 					onDismiss={() => {

@@ -7,6 +7,7 @@ type Answer = {
 
 const mock = vi.hoisted(() => ({
 	table: "" as string,
+	rpc: vi.fn<(name: string, args: unknown) => Promise<Answer>>(),
 	selectAnswer: (): Promise<Answer> =>
 		Promise.resolve({ data: [], error: null }),
 	insert: vi.fn(
@@ -25,10 +26,13 @@ const mock = vi.hoisted(() => ({
 
 vi.mock("@/lib/supabase", () => ({
 	getSupabase: () => ({
+		rpc: mock.rpc,
 		from: (table: string) => {
 			mock.table = table;
 			return {
-				select: () => ({ eq: () => ({ order: () => mock.selectAnswer() }) }),
+				select: () => ({
+					eq: () => ({ order: () => ({ order: () => mock.selectAnswer() }) }),
+				}),
 				insert: (row: unknown) => mock.insert(row),
 				delete: () => ({ eq: (c: string, v: string) => mock.del(c, v) }),
 				update: (patch: unknown) => ({
@@ -48,6 +52,7 @@ import {
 	isMissingLightZonesTable,
 	loadLightZones,
 	setLightZoneLevel,
+	setPlayerSceneLight,
 } from "./light-zone-sync";
 import type { VTTLightZone } from "./light-zones";
 import { useVTTStore } from "./vtt-store";
@@ -500,4 +505,21 @@ describe("handleLightKey · teclado da ferramenta Luz", () => {
 		expect(handleLightKey(key("a"))).toBe(false);
 		expect(handleLightKey(key("ArrowLeft"))).toBe(false);
 	});
+});
+
+it("altera a luz pelo personagem autorizado e só confirma com resposta do servidor", async () => {
+	mock.rpc.mockResolvedValueOnce({ data: true, error: null });
+	await expect(setPlayerSceneLight("s1", "light", "actor", true)).resolves.toBe(
+		true,
+	);
+	expect(mock.rpc).toHaveBeenCalledExactlyOnceWith("vtt_set_player_light", {
+		p_scene_id: "s1",
+		p_light_id: "light",
+		p_token_id: "actor",
+		p_lit: true,
+	});
+	mock.rpc.mockResolvedValueOnce({ error: { code: "42501" } });
+	await expect(
+		setPlayerSceneLight("s1", "light", "actor", false),
+	).resolves.toBe(false);
 });

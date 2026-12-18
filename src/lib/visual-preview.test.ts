@@ -15,9 +15,18 @@ afterEach(() => {
 });
 
 describe("Prévia visual da interface", () => {
-	it("usa o visual padrão até a adesão e permite desfazer na mesma aba", () => {
+	it("ativa o visual suave apenas no painel durante a navegação", () => {
+		expect(loadPage()).toBe("suave");
+		expect(loadPage("?visual=invalido")).toBe("suave");
+		applyVisualPreview("/characters", "");
+		expect(document.documentElement.dataset.visual).toBeUndefined();
+		applyVisualPreview("/dashboard/", "");
+		expect(document.documentElement.dataset.visual).toBe("suave");
+		expect(window.sessionStorage.length).toBe(0);
+	});
+	it("mantém a escolha explícita na mesma aba", () => {
+		expect(loadPage("?visual=atual")).toBeUndefined();
 		expect(loadPage()).toBeUndefined();
-		expect(loadPage("?visual=invalido")).toBeUndefined();
 		expect(loadPage("?visual=suave")).toBe("suave");
 		expect(loadPage()).toBe("suave");
 		expect(loadPage("?visual=atual")).toBeUndefined();
@@ -27,6 +36,7 @@ describe("Prévia visual da interface", () => {
 		vi.spyOn(window, "sessionStorage", "get").mockImplementation(() => {
 			throw new Error("bloqueado");
 		});
+		expect(loadPage()).toBe("suave");
 		expect(loadPage("?visual=suave")).toBe("suave");
 		expect(loadPage("?visual=atual")).toBeUndefined();
 	});

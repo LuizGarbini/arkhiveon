@@ -451,3 +451,27 @@ describe("rótulos", () => {
 		});
 	});
 });
+
+it("no encontro de paredes prefere a face voltada para a sala, independente da ordem", () => {
+	const side = { x1: 75, y1: 95, x2: 75, y2: 155 };
+	const south = { x1: 75, y1: 95, x2: 105, y2: 95 };
+	for (const walls of [
+		[side, south],
+		[south, side],
+	]) {
+		const mount = findSconceMount(
+			walls,
+			{ x: 75, y: 90 },
+			{ maxDistance: 6.5, offset: 2.5 },
+		);
+		expect(mount).toMatchObject({ x: 75, y: 92.5 });
+		expect(mount?.angle).toBeCloseTo(-Math.PI / 2);
+	}
+	expect(
+		findSconceMount(
+			[side, south],
+			{ x: 75, y: 88 },
+			{ maxDistance: 6.5, offset: 2.5 },
+		),
+	).toBeNull();
+});

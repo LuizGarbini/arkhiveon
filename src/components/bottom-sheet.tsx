@@ -10,11 +10,14 @@ import { cn } from "@/lib/utils";
 
 /** Arrastar para baixo além disso fecha o sheet. */
 export const BOTTOM_SHEET_DRAG_CLOSE_PX = 80;
+/** Um puxão rápido fecha antes disso (px por ms). */
+const FLICK_SPEED = 0.45;
+const FLICK_MIN_PX = 24;
 
 /**
  * Sheet de baixo do DS (padrão aprovado no detalhe de números da ficha):
  * Dialog do DS ancorado embaixo, sem X. No padrão modal, fecha tocando fora
- * (overlay), arrastando a alça para baixo ou com Esc. Com `modal={false}`,
+ * (overlay), arrastando a alça ou o título para baixo, ou com Esc. Com `modal={false}`,
  * não há overlay e o toque fora não fecha.
  */
 export function BottomSheet({
@@ -52,20 +55,29 @@ export function BottomSheet({
 	"data-vtt-focus-scope"?: string;
 }) {
 	const [dragY, setDragY] = useState(0);
-	const dragStart = useRef<number | null>(null);
+	const dragStart = useRef<{ y: number; at: number } | null>(null);
+	const popup = useRef<HTMLDivElement>(null);
 
 	const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
-		dragStart.current = e.clientY;
+		dragStart.current = { y: e.clientY, at: e.timeStamp };
 		e.currentTarget.setPointerCapture(e.pointerId);
 	};
 	const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
 		if (dragStart.current === null) return;
-		setDragY(Math.max(0, e.clientY - dragStart.current));
+		setDragY(Math.max(0, e.clientY - dragStart.current.y));
 	};
-	const onPointerEnd = () => {
+	const onPointerEnd = (e: PointerEvent<HTMLDivElement>) => {
 		if (dragStart.current === null) return;
+		// Num puxão rápido o último movimento pode nem ter sido desenhado.
+		const moved = e.clientY - dragStart.current.y;
+		const elapsed = e.timeStamp - dragStart.current.at;
 		dragStart.current = null;
-		if (dragY > BOTTOM_SHEET_DRAG_CLOSE_PX) {
+		const flicked =
+			moved > FLICK_MIN_PX && elapsed > 0 && moved / elapsed > FLICK_SPEED;
+		if (
+			e.type === "pointerup" &&
+			(flicked || moved > BOTTOM_SHEET_DRAG_CLOSE_PX)
+		) {
 			runDismissSaveThen(onDismissSave, () => onOpenChange(false));
 		}
 		setDragY(0);
@@ -84,6 +96,10 @@ export function BottomSheet({
 		>
 			<DialogContent
 				{...rest}
+				ref={popup}
+				// Foco no primeiro campo levantaria o teclado do telefone sem pedir.
+				initialFocus={popup}
+				data-sheet="bottom"
 				showCloseButton={false}
 				showOverlay={modal}
 				overlayClassName={overlayClassName}
@@ -95,17 +111,19 @@ export function BottomSheet({
 				)}
 			>
 				<div
-					data-testid="bottom-sheet-handle"
-					className="-mx-4 -mt-2 flex h-8 cursor-grab touch-none items-center justify-center select-none"
+					className="-mx-4 -mt-2 min-h-[44px] cursor-grab touch-none px-4 select-none"
 					onPointerDown={onPointerDown}
 					onPointerMove={onPointerMove}
 					onPointerUp={onPointerEnd}
 					onPointerCancel={onPointerEnd}
-					aria-hidden="true"
 				>
-					<span className="h-1 w-10 rounded-full bg-muted-foreground/40" />
-				</div>
-				<div>
+					<div
+						data-testid="bottom-sheet-handle"
+						className="flex h-7 items-center justify-center"
+						aria-hidden="true"
+					>
+						<span className="h-1 w-10 rounded-full bg-muted-foreground/40" />
+					</div>
 					<DialogTitle className={titleClassName}>{title}</DialogTitle>
 					{subtitle ? (
 						<DialogDescription className="text-xs">

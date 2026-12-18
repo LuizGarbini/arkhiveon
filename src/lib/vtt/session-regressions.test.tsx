@@ -51,8 +51,10 @@ vi.mock("@tanstack/react-router", () => ({
 	useParams: () => ({ campaignId: "campaign" }),
 }));
 vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user }) }));
-vi.mock("@/lib/store", () => ({
-	useRPGStore: (selector: (s: unknown) => unknown) => selector({ campaigns }),
+vi.mock("@/lib/store", async (importOriginal) => ({
+	...(await importOriginal<typeof import("@/lib/store")>()),
+	useRPGStore: (selector: (s: unknown) => unknown) =>
+		selector({ campaigns, characters: [] }),
 }));
 vi.mock("@/components/vtt/vtt-canvas", () => ({
 	VTTCanvas: (props: typeof mock.canvas) => {
@@ -327,6 +329,30 @@ it("does not rewind the token while another drag is active", async () => {
 		await pending;
 	});
 	expect(useVTTStore.getState().tokens[0].x).toBe(200);
+});
+
+it("descarta um passo enfileirado se a sessão foi encerrada antes do envio", async () => {
+	const old = await open();
+	const moves: Promise<void>[] = [];
+	act(() => {
+		moves.push(canvas().onUpdateToken("token", { x: 70 }));
+		moves.push(canvas().onUpdateToken("token", { x: 140 }));
+	});
+	expect(mock.writes).toHaveLength(1);
+	old.unmount();
+	mock.canvas = null;
+	await open();
+	await act(async () => {
+		mock.writes[0]({ data: { id: "token" }, error: null });
+		await moves[0];
+	});
+	const settled = vi.fn();
+	void moves[1].then(settled);
+	await waitFor(() => {
+		expect(mock.writes).toHaveLength(1);
+		expect(settled).toHaveBeenCalledWith(false);
+	});
+	expect(useVTTStore.getState().tokens[0].x).toBe(0);
 });
 
 it("a resposta de um passo não volta o token quando há um passo mais novo esperando na fila", async () => {
@@ -686,7 +712,13 @@ it("pede confirmação dos tokens selecionados e cancela sem gravar", async () =
 	act(() => {
 		state.setTokens([
 			token,
-			{ ...token, id: "clone", name: "Eco" },
+			{
+				...token,
+				id: "clone",
+				name: "Eco",
+				characterId: null,
+				hasIndependentSheet: true,
+			},
 			{ ...token, id: "other", name: "Guarda" },
 		]);
 		state.setSelectedTokenIds([token.id, "clone"]);
@@ -696,6 +728,8 @@ it("pede confirmação dos tokens selecionados e cancela sem gravar", async () =
 		screen.getByRole("dialog", { name: "Excluir 2 tokens?" }),
 	).toBeTruthy();
 	expect(screen.getByText("Eco")).toBeTruthy();
+	expect(screen.getByText("Ficha independente será apagada")).toBeTruthy();
+	expect(screen.getByText("Ficha oficial preservada")).toBeTruthy();
 	expect(screen.queryByText("Guarda")).toBeNull();
 	fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
 	expect(mock.deleted).toEqual([]);
@@ -709,6 +743,51 @@ it("pede confirmação dos tokens selecionados e cancela sem gravar", async () =
 	);
 	expect(mock.deleted).toEqual([[token.id, "clone"]]);
 });
+
+it.each([
+	"renomeado",
+	"removido",
+	"desvinculado",
+	"outra ficha",
+	"seleção alterada",
+])(
+	"interrompe a exclusão em grupo após atualização da mesa (%s)",
+	async (change) => {
+		mock.role = "owner";
+		mock.deleted = [];
+		await open();
+		const state = useVTTStore.getState();
+		const second = { ...token, id: "second", name: "Guarda" };
+		act(() => {
+			state.setTokens([token, second]);
+			state.setSelectedTokenIds([token.id, second.id]);
+			canvas().onRequestDeleteTokens();
+		});
+		act(() => {
+			if (change === "outra ficha")
+				state.addToken({ ...second, characterId: "outra" });
+			if (change === "removido") state.removeToken(second.id);
+			if (change === "renomeado")
+				state.addToken({ ...second, name: "Outra criatura" });
+			if (change === "desvinculado")
+				state.addToken({
+					...second,
+					characterId: null,
+					hasIndependentSheet: true,
+				});
+			if (change === "seleção alterada") state.setSelectedTokenIds([token.id]);
+		});
+		fireEvent.click(screen.getByRole("button", { name: "Excluir tokens" }));
+		expect(mock.deleted).toEqual([]);
+		expect(
+			screen.queryByRole("dialog", { name: "Excluir 2 tokens?" }),
+		).toBeNull();
+		expect(screen.getByText(/A seleção mudou/)).toBeTruthy();
+		expect(useVTTStore.getState().tokens.some((t) => t.id === token.id)).toBe(
+			true,
+		);
+	},
+);
 
 it("só cria o clone depois da escolha e o dano é gravado no token", async () => {
 	mock.role = "owner";

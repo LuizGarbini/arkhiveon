@@ -1,4 +1,5 @@
 import {
+	FileUp,
 	Link as LinkIcon,
 	Loader2,
 	Shield,
@@ -14,6 +15,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { CampaignExportCard } from "@/components/portable/campaign-export-card";
 import {
 	AlertDialog,
 	AlertDialogCancel,
@@ -24,13 +26,16 @@ import {
 	AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useToast } from "@/components/ui/toast";
+import { VTTSecondGMSetting } from "@/components/vtt/vtt-second-gm-setting";
+import { memberLabel } from "@/lib/account/person-name";
 import { useAuth } from "@/lib/auth";
 import { isTransferCampaignOwnershipEnabled } from "@/lib/feature-flags";
+import { useImportSession } from "@/lib/portable/import-session";
 import { useRPGStore } from "@/lib/store";
 import type {
 	Campaign,
+	CampaignMember,
 	Invite,
-	MembershipRole,
 	RpgSystem,
 	World,
 } from "@/lib/store/types";
@@ -219,9 +224,7 @@ export function CampaignForm({
 			: undefined;
 
 	// Membros e Convites
-	const [members, setMembers] = useState<
-		Array<{ id: string; userId: string; email: string; role: MembershipRole }>
-	>([]);
+	const [members, setMembers] = useState<CampaignMember[]>([]);
 	const [invites, setInvites] = useState<Invite[]>([]);
 	const [inviteEmail, setInviteEmail] = useState("");
 	const [inviteRole, setInviteRole] = useState<"editor" | "viewer">("viewer");
@@ -230,10 +233,12 @@ export function CampaignForm({
 	const [isSendingInvite, setIsSendingInvite] = useState(false);
 	const [memberLimit, setMemberLimit] = useState(6);
 	const [isSavingMemberLimit, setIsSavingMemberLimit] = useState(false);
-	const [transferTarget, setTransferTarget] = useState<{
-		userId: string;
-		email: string;
-	} | null>(null);
+	const [kickTarget, setKickTarget] = useState<CampaignMember | null>(null);
+	const [kickError, setKickError] = useState<string | null>(null);
+	const [isKicking, setIsKicking] = useState(false);
+	const [transferTarget, setTransferTarget] = useState<CampaignMember | null>(
+		null,
+	);
 	const [transferError, setTransferError] = useState<string | null>(null);
 	const [isTransferring, setIsTransferring] = useState(false);
 	const transferLock = useRef(false);
@@ -369,8 +374,16 @@ export function CampaignForm({
 		setInviteError(null);
 		setIsSendingInvite(true);
 		try {
-			await createInvite(campaign.id, inviteEmail.trim(), inviteRole);
+			const email = inviteEmail.trim();
+			await createInvite(campaign.id, email, inviteRole);
 			setInviteEmail("");
+			toast.success({
+				title: "Convite pronto",
+				description: `Agora envie o link da mesa para ${email}.`,
+				action: { label: "Copiar link", onClick: () => void copyInviteLink() },
+				// O link continua nesta janela: o aviso não pode cobrir a mesa para sempre.
+				durationMs: 12_000,
+			});
 			await fetchMembersAndInvites();
 		} catch (error: unknown) {
 			setInviteError(
@@ -381,22 +394,53 @@ export function CampaignForm({
 		}
 	}
 
+	async function copyInviteLink() {
+		if (!inviteLink) return;
+		try {
+			await navigator.clipboard.writeText(inviteLink);
+			toast.success({
+				title: "Link copiado",
+				description: "Ele abre a mesa só para os e-mails que você convidou.",
+			});
+		} catch {
+			toast.error({
+				title: "Não foi possível copiar",
+				description: "Selecione o link no campo e copie manualmente.",
+			});
+		}
+	}
+
 	async function handleRevokeInvite(id: string) {
 		try {
 			await revokeInvite(id);
 			await fetchMembersAndInvites();
 		} catch (err) {
 			console.error("Erro ao revogar convite:", err);
+			toast.error({
+				title: "Não foi possível cancelar o convite",
+				description: "Confira a conexão e tente de novo.",
+			});
 		}
 	}
 
-	async function handleKickMember(userId: string) {
-		if (!campaign) return;
+	async function confirmKick() {
+		if (!campaign || !kickTarget || isKicking) return;
+		setKickError(null);
+		setIsKicking(true);
 		try {
-			await removeMember(campaign.id, userId);
+			await removeMember(campaign.id, kickTarget.userId);
+			toast.success({
+				title: `${memberLabel(kickTarget)} saiu da mesa`,
+				description: "Para voltar, a pessoa precisa de um convite novo.",
+			});
+			setKickTarget(null);
 			await fetchMembersAndInvites();
-		} catch (err) {
-			console.error("Erro ao expulsar membro:", err);
+		} catch {
+			setKickError(
+				"Não foi possível remover. Confira a conexão e tente de novo.",
+			);
+		} finally {
+			setIsKicking(false);
 		}
 	}
 
@@ -416,6 +460,10 @@ export function CampaignForm({
 		});
 		setIsSavingMemberLimit(false);
 	}
+	const inviteLink =
+		campaign?.id && typeof window !== "undefined"
+			? `${window.location.origin}/join/${campaign.id}`
+			: null;
 	const invitedCount =
 		members.filter((m) => m.role !== "owner").length + invites.length;
 	const effectiveMemberLimit = campaign?.memberLimit ?? 6;
@@ -442,6 +490,7 @@ export function CampaignForm({
 	const ownerIdNow = liveOwnerId ?? campaign?.ownerId ?? null;
 	const isCampaignOwner = selfRole === "owner" && ownerIdNow === user?.id;
 	const transferEnabled = isTransferCampaignOwnershipEnabled();
+	const showImport = useImportSession((state) => state.show);
 
 	function closeTransferDialog() {
 		if (transferLock.current) return;
@@ -471,7 +520,7 @@ export function CampaignForm({
 				setTransferError(null);
 				toast.success({
 					title: "Mestre transferido",
-					description: `${target.email} agora é o mestre. Você ficou como co-mestre.`,
+					description: `${memberLabel(target)} agora é o mestre. Você ficou como co-mestre.`,
 				});
 				return;
 			}
@@ -732,6 +781,12 @@ export function CampaignForm({
 											{campaign ? "Salvar Alterações" : "Criar Campanha"}
 										</Button>
 									</DialogFooter>
+									{isCampaignOwner ? (
+										<CampaignExportCard
+											campaignId={campaign.id}
+											className="border-t border-border/40 pt-4"
+										/>
+									) : null}
 								</form>
 							) : (
 								<div className="space-y-4">
@@ -744,7 +799,7 @@ export function CampaignForm({
 												>
 													Limite de jogadores
 												</label>
-												<p className="text-[10px] text-muted-foreground">
+												<p className="text-xs text-muted-foreground">
 													Inclui membros e convites pendentes; o mestre não
 													ocupa vaga.
 												</p>
@@ -761,7 +816,7 @@ export function CampaignForm({
 											</div>
 											<Button
 												type="button"
-												size="sm"
+												size="touch"
 												onClick={handleSaveMemberLimit}
 												loading={isSavingMemberLimit}
 												disabled={memberLimit === effectiveMemberLimit}
@@ -770,83 +825,46 @@ export function CampaignForm({
 											</Button>
 										</div>
 									)}
-									{/* Link de Convite Direto */}
-									{campaign ? (
-										<div className="p-3.5 rounded-xl border border-sky-500/30 bg-sky-500/5 space-y-2">
-											<div className="flex items-center justify-between">
-												<h4 className="text-[12px] font-bold text-sky-300 flex items-center gap-1.5">
-													<LinkIcon className="h-3.5 w-3.5 text-sky-400" /> Link
-													de Convite Direto
-												</h4>
-												<span className="text-[9px] font-bold text-sky-400/90 uppercase tracking-wider bg-sky-500/10 px-2 py-0.5 rounded-full border border-sky-500/20">
-													Entrada Rápida
-												</span>
-											</div>
-											<p className="text-[11px] text-muted-foreground leading-normal">
-												Envie este link para seus amigos pelo WhatsApp ou
-												Discord. Ao clicar, eles entram instantaneamente na
-												mesa!
-											</p>
-											{campaign.id ? (
-												<div className="flex items-center gap-2">
-													<Input
-														readOnly
-														value={`${typeof window !== "undefined" ? window.location.origin : ""}/join/${campaign.id}`}
-														aria-label="Link de convite direto"
-														className="min-w-0 flex-1 font-mono"
-													/>
-													<Button
-														type="button"
-														size="sm"
-														variant="outline"
-														onClick={() => {
-															const link = `${window.location.origin}/join/${campaign.id}`;
-															void navigator.clipboard.writeText(link);
-															toast.success({
-																title: "Link Copiado! 🔗",
-																description:
-																	"Envie o link para seus amigos entrarem instantaneamente na mesa.",
-															});
-														}}
-														className="shrink-0 gap-2"
-													>
-														Copiar link
-													</Button>
-												</div>
-											) : (
-												<div className="flex items-center gap-2">
-													<output className="min-w-0 flex-1 text-sm text-muted-foreground">
-														Salve a campanha para gerar o link
-													</output>
-													<Button
-														type="button"
-														size="sm"
-														variant="outline"
-														disabled
-														className="shrink-0 gap-2"
-													>
-														Copiar link
-													</Button>
-												</div>
-											)}
-										</div>
-									) : null}
+									{open &&
+										isCampaignOwner &&
+										!isLoadingMembers &&
+										(!liveRole || liveRole === "owner") &&
+										members.some(
+											(member) =>
+												member.userId === userId && member.role === "owner",
+										) && (
+											<VTTSecondGMSetting
+												key={campaign.id}
+												campaign={campaign}
+												members={members}
+											/>
+										)}
 									{/* Enviar Convite por E-mail */}
 									{invitedCount < effectiveMemberLimit ? (
 										<form
 											onSubmit={handleSendInvite}
 											className="space-y-3 p-3.5 rounded-xl border border-border/40 bg-muted/20"
 										>
-											<h3 className="text-[12px] font-bold flex items-center gap-1.5 text-foreground">
-												<UserPlus className="h-3.5 w-3.5 text-primary" />{" "}
-												Convidar Jogador
-											</h3>
+											<div className="space-y-1">
+												<h3 className="flex items-center gap-1.5 text-[13px] font-bold text-foreground">
+													<UserPlus
+														aria-hidden
+														className="size-4 text-primary"
+													/>
+													Convide pelo e-mail
+												</h3>
+												<p className="text-xs leading-relaxed text-muted-foreground">
+													Use o e-mail da conta da pessoa no Arkhiveon, ou o que
+													ela vai usar para criar a conta.
+												</p>
+											</div>
 											<div className="space-y-2">
 												<Input
 													type="email"
 													value={inviteEmail}
 													onChange={(e) => setInviteEmail(e.target.value)}
 													placeholder="e-mail-do-jogador@gmail.com"
+													aria-label="E-mail do convidado"
 													className="h-[44px]"
 													required
 												/>
@@ -894,7 +912,10 @@ export function CampaignForm({
 												</div>
 											</div>
 											{inviteError && (
-												<p className="text-[10px] text-destructive font-medium">
+												<p
+													role="alert"
+													className="text-xs font-medium text-destructive"
+												>
 													{inviteError}
 												</p>
 											)}
@@ -907,6 +928,46 @@ export function CampaignForm({
 										</p>
 									)}
 
+									{/* Link da mesa */}
+									{campaign ? (
+										<section className="space-y-2 rounded-xl border border-border/70 bg-card/70 p-3.5">
+											<h3 className="flex items-center gap-1.5 text-[13px] font-bold text-foreground">
+												<LinkIcon aria-hidden className="size-4 text-primary" />
+												Envie o link da mesa
+											</h3>
+											<p className="text-xs leading-relaxed text-muted-foreground">
+												O Arkhiveon não envia e-mail. Mande este link pelo
+												WhatsApp ou Discord. Ele só abre para os e-mails
+												convidados. Quem entrar com outro verá como pedir a
+												liberação.
+											</p>
+											<div className="flex items-center gap-2">
+												{inviteLink ? (
+													<Input
+														readOnly
+														value={inviteLink}
+														aria-label="Link da mesa"
+														className="min-w-0 flex-1 font-mono"
+														onFocus={(event) => event.currentTarget.select()}
+													/>
+												) : (
+													<output className="min-w-0 flex-1 text-sm text-muted-foreground">
+														Salve a campanha para gerar o link
+													</output>
+												)}
+												<Button
+													type="button"
+													size="touch"
+													variant="outline"
+													disabled={!inviteLink}
+													onClick={() => void copyInviteLink()}
+													className="shrink-0"
+												>
+													Copiar link
+												</Button>
+											</div>
+										</section>
+									) : null}
 									{/* Listagem de Participantes */}
 									<div className="space-y-3">
 										<h3 className="text-[12px] font-bold text-foreground">
@@ -932,11 +993,16 @@ export function CampaignForm({
 																	<User className="h-3.5 w-3.5" />
 																)}
 															</div>
-															<div className="flex flex-col min-w-0 leading-tight">
-																<span className="text-[11px] font-semibold truncate text-foreground">
-																	{member.email}
+															<div className="flex min-w-0 flex-col gap-0.5 leading-tight">
+																<span className="truncate text-[13px] font-semibold text-foreground">
+																	{memberLabel(member)}
 																</span>
-																<span className="text-[9px] text-muted-foreground uppercase font-bold tracking-wider">
+																{member.name && member.email && (
+																	<span className="truncate text-xs text-muted-foreground">
+																		{member.email}
+																	</span>
+																)}
+																<span className="text-[11px] font-medium text-muted-foreground">
 																	{member.role === "owner"
 																		? "Mestre"
 																		: member.role === "editor"
@@ -954,7 +1020,7 @@ export function CampaignForm({
 																	type="button"
 																	variant="outline"
 																	className="h-[44px] min-h-[44px] shrink-0 px-3"
-																	aria-label={`Transferir mestre para ${member.email}`}
+																	aria-label={`Transferir mestre para ${memberLabel(member)}`}
 																	onClick={() => {
 																		if (
 																			!isTransferCampaignOwnershipEnabled() ||
@@ -963,26 +1029,24 @@ export function CampaignForm({
 																			return;
 																		}
 																		setTransferError(null);
-																		setTransferTarget({
-																			userId: member.userId,
-																			email: member.email,
-																		});
+																		setTransferTarget(member);
 																	}}
 																>
 																	Transferir mestre
 																</Button>
 															) : null}
-															{member.role !== "owner" && (
+															{isCampaignOwner && member.role !== "owner" && (
 																<Button
 																	type="button"
 																	variant="ghost"
 																	size="icon"
-																	onClick={() =>
-																		handleKickMember(member.userId)
-																	}
+																	onClick={() => {
+																		setKickError(null);
+																		setKickTarget(member);
+																	}}
 																	className="h-[44px] min-h-[44px] w-[44px] min-w-[44px] text-muted-foreground hover:text-destructive hover:bg-destructive/10"
 																	title="Remover participante"
-																	aria-label={`Remover ${member.email}`}
+																	aria-label={`Remover ${memberLabel(member)}`}
 																>
 																	<Trash2 className="h-3.5 w-3.5" />
 																</Button>
@@ -1002,11 +1066,11 @@ export function CampaignForm({
 																<Loader2 className="h-3.5 w-3.5 animate-pulse" />
 															</div>
 															<div className="flex flex-col min-w-0 leading-tight">
-																<span className="text-[11px] font-semibold truncate text-muted-foreground">
+																<span className="truncate text-[13px] font-semibold text-muted-foreground">
 																	{invite.email}
 																</span>
-																<span className="text-[9px] text-amber-500 font-bold uppercase tracking-wider flex items-center gap-1">
-																	Pendente •{" "}
+																<span className="text-[11px] font-medium text-amber-500">
+																	Ainda não entrou ·{" "}
 																	{invite.role === "editor"
 																		? "Co-Mestre"
 																		: "Jogador"}
@@ -1016,9 +1080,10 @@ export function CampaignForm({
 														<Button
 															type="button"
 															variant="ghost"
-															size="icon"
+															size="icon-touch"
+															aria-label={`Cancelar convite de ${invite.email}`}
 															onClick={() => handleRevokeInvite(invite.id)}
-															className="h-7 w-7 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+															className="text-muted-foreground hover:text-destructive hover:bg-destructive/10"
 															title="Cancelar convite"
 														>
 															<Trash2 className="h-3.5 w-3.5" />
@@ -1039,6 +1104,24 @@ export function CampaignForm({
 						</div>
 					) : (
 						<div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+							<button
+								type="button"
+								onClick={() => {
+									onOpenChange(false);
+									showImport();
+								}}
+								className="mb-4 flex min-h-[44px] w-full items-center gap-3 rounded-xl border border-border/70 bg-card/55 px-3 py-2.5 text-left outline-none transition-colors hover:border-primary/35 hover:bg-primary/8 focus-visible:ring-2 focus-visible:ring-primary/50"
+							>
+								<FileUp aria-hidden className="size-4 shrink-0 text-primary" />
+								<span className="min-w-0">
+									<span className="block text-[13px] font-semibold text-foreground">
+										Importar de um arquivo
+									</span>
+									<span className="block text-[12px] text-muted-foreground">
+										Traga uma campanha exportada do Arkhiveon.
+									</span>
+								</span>
+							</button>
 							<form onSubmit={handleSubmit} className="space-y-4">
 								<div className="space-y-2">
 									<label
@@ -1224,6 +1307,43 @@ export function CampaignForm({
 				</DialogContent>
 			</Dialog>
 			<AlertDialog
+				open={kickTarget !== null}
+				onOpenChange={(nextOpen) => {
+					if (!nextOpen && !isKicking) setKickTarget(null);
+				}}
+			>
+				<AlertDialogContent className="[overflow-wrap:anywhere]">
+					<AlertDialogHeader>
+						<AlertDialogTitle>
+							Remover {kickTarget && memberLabel(kickTarget)} da mesa?
+						</AlertDialogTitle>
+						<AlertDialogDescription className="leading-relaxed">
+							A pessoa perde o acesso agora e o link antigo deixa de abrir para
+							ela. As fichas continuam na campanha. Para voltar, ela precisa de
+							um convite novo.
+						</AlertDialogDescription>
+					</AlertDialogHeader>
+					{kickError ? (
+						<p role="alert" className="text-sm font-medium text-destructive">
+							{kickError}
+						</p>
+					) : null}
+					<AlertDialogFooter>
+						<AlertDialogCancel disabled={isKicking}>Cancelar</AlertDialogCancel>
+						<Button
+							type="button"
+							size="touch"
+							variant="destructive"
+							loading={isKicking}
+							loadingText="Removendo..."
+							onClick={() => void confirmKick()}
+						>
+							Remover da mesa
+						</Button>
+					</AlertDialogFooter>
+				</AlertDialogContent>
+			</AlertDialog>
+			<AlertDialog
 				open={transferTarget !== null}
 				onOpenChange={(nextOpen) => {
 					if (nextOpen) return;
@@ -1234,9 +1354,10 @@ export function CampaignForm({
 					<AlertDialogHeader>
 						<AlertDialogTitle>Transferir mestre?</AlertDialogTitle>
 						<AlertDialogDescription>
-							{transferTarget?.email} passa a ser o mestre desta campanha e você
-							vira co-mestre e não pode desfazer sozinho. As imagens privadas e
-							os segredos de mestre desta mesa passam para essa pessoa.
+							{transferTarget && memberLabel(transferTarget)} passa a ser o
+							mestre desta campanha e você vira co-mestre e não pode desfazer
+							sozinho. As imagens privadas e os segredos de mestre desta mesa
+							passam para essa pessoa.
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					{transferError ? (

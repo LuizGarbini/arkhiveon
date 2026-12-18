@@ -7,9 +7,12 @@
  * errado), encaminha a saída (`fog_update`/`explored_reset` no `gm`, arrasto
  * oculto no `gmonly`) e faz o `track` da presença no canal próprio.
  */
+
 import type { RealtimeChannel } from "@supabase/supabase-js";
+import { personName } from "@/lib/account/person-name";
+import { type AreaImpact, readAreaImpact } from "./area-impact";
 import type { DragMove } from "./drag-broadcast";
-import { readDragBatch } from "./drag-broadcast";
+import { controllableMoves, readDragBatch } from "./drag-broadcast";
 import type { useExploredStore } from "./explored-store";
 import { readExploredCells, readExploredReset } from "./explored-sync";
 import type { PingKind } from "./ping-kinds";
@@ -21,6 +24,7 @@ import {
 	privateChannelOptions,
 	roomTopicsFor,
 } from "./private-topics";
+import { createPresenceRoster } from "./room-presence";
 import { applyRemoteRuler } from "./ruler-gesture";
 import type { VTTSpellTemplate } from "./template-math";
 import {
@@ -67,6 +71,9 @@ export const ROOM_BROADCAST_EVENTS = [
 	"ping",
 	"fog_update",
 	"template_move",
+	"template_sync",
+	"area_impact",
+	"token_visibility_changed",
 ] as const;
 
 export type RoomBroadcastEvent = (typeof ROOM_BROADCAST_EVENTS)[number];
@@ -82,14 +89,12 @@ export interface RoomMessage {
 export interface RoomUser {
 	id: string;
 	email?: string | null;
-	user_metadata?: { full_name?: string } | null;
+	user_metadata?: unknown;
 }
 
-/** Nome na mesa: nome completo, começo do e-mail ou "Aventureiro". */
+/** Nome na mesa, ou "Aventureiro". O e-mail nunca aparece para os outros. */
 export function roomDisplayName(user: RoomUser): string {
-	return (
-		user.user_metadata?.full_name || user.email?.split("@")[0] || "Aventureiro"
-	);
+	return personName(user) ?? "Aventureiro";
 }
 
 export interface RoomPresenceInput {
@@ -163,6 +168,12 @@ export const roomMessages = {
 	fogPaths(paths: VTTFogPath[]) {
 		return message("fog_update", { paths });
 	},
+	tokenVisibilityChanged() {
+		return message("token_visibility_changed", {});
+	},
+	areaImpact(impact: AreaImpact) {
+		return message("area_impact", impact);
+	},
 	templateRemoval(userId: string, sceneId: string | null, ids: string[]) {
 		return message("template_move", { userId, sceneId, removedIds: ids });
 	},
@@ -201,6 +212,14 @@ export interface RoomInboundContext {
 		memberships: readonly TemplateMembership[];
 	};
 	readScreen: () => { width: number; height: number };
+	refreshTokens?: () => void;
+	/** O remetente conduz esta peça? Sem a regra, o arrasto é aceito. */
+	mayDrag?: (senderUserId: string, tokenId: string) => boolean;
+	/** Falso para quem saiu da campanha e segue com a conexão aberta. */
+	isMember?: (senderUserId: string) => boolean;
+	observeWalks?: (moves: readonly DragMove[], author: string) => void;
+	replayTemplates?: () => void;
+	pointOnScreen?: (point: { x: number; y: number }) => boolean | undefined;
 	playPing: (now: number, kind: PingKind | undefined) => void;
 	pullCamera: (
 		world: { x: number; y: number },
@@ -281,6 +300,23 @@ export function handlePresenceLeave(
 
 type Envelope<T = unknown> = { payload: T };
 
+/** Só os movimentos de peças que o remetente do canal conduz. */
+function allowedMoves(
+	ctx: RoomInboundContext,
+	envelope: Envelope,
+	moves: DragMove[],
+): DragMove[] {
+	const { mayDrag } = ctx;
+	if (!mayDrag) return moves;
+	const sender = payloadUserId(envelope.payload);
+	const allowed = controllableMoves(
+		moves,
+		(tokenId) => typeof sender === "string" && mayDrag(sender, tokenId),
+	);
+	if (allowed.length < moves.length) ctx.recordDiscard?.("drag-not-allowed");
+	return allowed;
+}
+
 export const roomBroadcastHandlers: {
 	[E in RoomBroadcastEvent]: (
 		ctx: RoomInboundContext,
@@ -293,14 +329,23 @@ export const roomBroadcastHandlers: {
 			envelope as Envelope<{ tokenId?: string; x?: number; y?: number }>
 		).payload;
 		if (data?.tokenId && data.x !== undefined && data.y !== undefined) {
-			ctx.actions.setTokenTargetPosition(data.tokenId, data.x, data.y);
+			const move = { tokenId: data.tokenId, x: data.x, y: data.y };
+			if (allowedMoves(ctx, envelope, [move]).length === 0) return;
+			ctx.actions.setTokenTargetPosition(move.tokenId, move.x, move.y);
+			ctx.observeWalks?.([move], "");
 		}
 	},
 	token_drag_batch(ctx, envelope) {
 		if (stale(ctx)) return;
-		const moves = readDragBatch((envelope as Envelope).payload);
+		const moves = allowedMoves(
+			ctx,
+			envelope,
+			readDragBatch((envelope as Envelope).payload),
+		);
 		if (moves.length > 0) {
 			ctx.vtt().setTokenTargetPositions(moves);
+			const author = (envelope.payload as { userId?: unknown }).userId;
+			ctx.observeWalks?.(moves, typeof author === "string" ? author : "");
 		}
 	},
 	explored_cells(ctx, envelope) {
@@ -387,6 +432,7 @@ export const roomBroadcastHandlers: {
 				viewport: state.viewport,
 				screen: ctx.readScreen(),
 				selfUserId: ctx.selfUserId,
+				pointOnScreen: ctx.pointOnScreen,
 			},
 		);
 		if (!received) return;
@@ -411,13 +457,34 @@ export const roomBroadcastHandlers: {
 			ctx.actions.addFogPath(data.path);
 		}
 	},
+	token_visibility_changed(ctx) {
+		if (!stale(ctx)) ctx.refreshTokens?.();
+	},
+	area_impact(ctx, envelope) {
+		if (stale(ctx)) return;
+		const impact = readAreaImpact(envelope.payload);
+		if (impact?.sceneId === ctx.sceneId) ctx.vtt().showAreaImpact(impact);
+	},
+	template_sync(ctx, envelope) {
+		if (stale(ctx)) return;
+		const data = (envelope as Envelope<{ userId?: string; sceneId?: string }>)
+			.payload;
+		if (
+			data?.sceneId === ctx.sceneId &&
+			data.userId &&
+			data.userId !== ctx.selfUserId
+		)
+			ctx.replayTemplates?.();
+	},
 	template_move(ctx, envelope) {
+		if (stale(ctx)) return;
 		const data = (
 			envelope as Envelope<{
 				userId?: string;
 				template?: VTTSpellTemplate | null;
 				sceneId?: string;
 				placed?: boolean;
+				replay?: boolean;
 				removedIds?: string[];
 			}>
 		).payload;
@@ -444,8 +511,14 @@ export const roomBroadcastHandlers: {
 				if (removed.length > 0) store.removeTemplatesByIds(removed);
 				store.setRemoteTemplatePreview(data.userId, null);
 			} else if (data.placed && data.template) {
+				if (
+					data.replay &&
+					(store.remoteTemplates[data.template.id] ||
+						store.placedTemplates.some((t) => t.id === data.template?.id))
+				)
+					return;
 				ctx.actions.setRemoteTemplate(data.userId, data.template);
-				store.setRemoteTemplatePreview(data.userId, null);
+				if (!data.replay) store.setRemoteTemplatePreview(data.userId, null);
 			} else store.setRemoteTemplatePreview(data.userId, data.template || null);
 		}
 	},
@@ -481,16 +554,21 @@ export function attachRoomHandlers(
 	ctx: RoomInboundContext,
 	topic: string = (channel as unknown as { topic?: string }).topic ?? "",
 ): RealtimeChannel {
+	const roster = createPresenceRoster();
 	channel
 		.on("presence", { event: "sync" }, () =>
-			handlePresenceSync(ctx, channel.presenceState(), topic),
+			handlePresenceSync(ctx, roster.sync(channel.presenceState()), topic),
 		)
-		.on("presence", { event: "leave" }, (payload) =>
+		.on("presence", { event: "join" }, (payload) =>
+			roster.join(payload.newPresences),
+		)
+		.on("presence", { event: "leave" }, (payload) => {
+			roster.leave(payload.leftPresences);
 			handlePresenceLeave(
 				ctx,
 				payload as unknown as { leftPresences: Array<{ userId?: string }> },
-			),
-		);
+			);
+		});
 	for (const event of ROOM_BROADCAST_EVENTS) {
 		channel.on("broadcast", { event }, (envelope) => {
 			const body = envelope as unknown as Envelope;
@@ -505,6 +583,14 @@ export function attachRoomHandlers(
 				ctx.recordDiscard?.(decision.reason);
 				return;
 			}
+			if (
+				decision.senderUserId &&
+				ctx.isMember?.(decision.senderUserId) === false
+			) {
+				ctx.recordDiscard?.("not_a_member");
+				return;
+			}
+			if (event === "template_sync" && !decision.senderUserId) return;
 			roomBroadcastHandlers[event](
 				ctx,
 				withTopicSender(body, decision.senderUserId),
@@ -526,7 +612,13 @@ export function routeOutbound(
 	event: RoomBroadcastEvent,
 	hint: RoomSendHint = {},
 ): "own" | "gm" | "gmonly" {
-	if (event === "fog_update" || event === "explored_reset") return "gm";
+	if (
+		event === "fog_update" ||
+		event === "explored_reset" ||
+		event === "area_impact" ||
+		event === "token_visibility_changed"
+	)
+		return "gm";
 	if (event === "ping") {
 		const kind = hint.pingKind;
 		if (
@@ -583,12 +675,47 @@ export async function openPrivateRoom(input: {
 		isGmOrCoGm: input.isGmOrCoGm,
 	});
 	const channels: RealtimeChannel[] = [];
+	// O mapa pode aceitar a primeira magia antes de os canais privados entrarem.
+	// Agrupa a abertura dos canais dos colegas e recupera só os moldes confirmados
+	// de cada autor. Uma resposta não dispara outro pedido.
+	let closed = false;
+	let ownReady = false;
+	let requestPending = false;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const peers = new Set<RealtimeChannel>();
+	const scheduleSync = (request: boolean) => {
+		if (closed || !ownReady || !peers.size || stale(input.ctx)) return;
+		requestPending ||= request;
+		if (timer !== undefined) return;
+		timer = setTimeout(() => {
+			timer = undefined;
+			if (closed || !ownReady || !peers.size || stale(input.ctx)) return;
+			const { sceneId, selfUserId: userId } = input;
+			if (requestPending) {
+				requestPending = false;
+				void own.send(message("template_sync", { sceneId, userId }));
+			}
+			for (const template of input.ctx.vtt().placedTemplates) {
+				if (template.userId && template.userId !== userId) continue;
+				void own.send(
+					message("template_move", {
+						sceneId,
+						userId,
+						template,
+						placed: true,
+						replay: true,
+					}),
+				);
+			}
+		}, 120);
+	};
+	const ctx = { ...input.ctx, replayTemplates: () => scheduleSync(false) };
 	const open = (name: string, withPresence: boolean) => {
 		const channel = input.client.channel(
 			name,
 			privateChannelOptions(withPresence ? input.selfUserId : undefined),
 		);
-		attachRoomHandlers(channel, input.ctx, name);
+		attachRoomHandlers(channel, ctx, name);
 		channels.push(channel);
 		return channel;
 	};
@@ -612,15 +739,31 @@ export async function openPrivateRoom(input: {
 
 	// Subscribe só depois do setAuth. A presença é ligada no próprio.
 	own.subscribe(async (status: string) => {
-		if (status === "SUBSCRIBED") await input.onOwnSubscribed?.(transport);
+		ownReady = status === "SUBSCRIBED";
+		if (ownReady && !closed) {
+			scheduleSync(true);
+			await input.onOwnSubscribed?.(transport);
+		}
 	});
 	for (const channel of channels) {
-		if (channel !== own) channel.subscribe();
+		if (channel === own) continue;
+		if (channel === gm || channel === gmonly) {
+			channel.subscribe();
+			continue;
+		}
+		channel.subscribe((status) => {
+			if (status === "SUBSCRIBED") {
+				peers.add(channel);
+				scheduleSync(true);
+			} else peers.delete(channel);
+		});
 	}
 
 	return {
 		transport,
 		close: () => {
+			closed = true;
+			if (timer !== undefined) clearTimeout(timer);
 			for (const channel of channels) {
 				input.client.removeChannel(channel);
 			}

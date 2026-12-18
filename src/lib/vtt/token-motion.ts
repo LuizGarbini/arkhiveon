@@ -25,6 +25,8 @@ export function tokenAppearanceKey(token: VTTToken): string {
 		token.elevation,
 		token.hpCurrent ?? "",
 		token.hpMax ?? "",
+		token.tempHp ?? "",
+		token.hasIndependentSheet ? 1 : 0,
 		token.visionRange,
 		token.isLocked ? 1 : 0,
 		token.isHidden ? 1 : 0,

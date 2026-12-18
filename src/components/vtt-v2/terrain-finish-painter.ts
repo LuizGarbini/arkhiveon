@@ -4,6 +4,7 @@ const material = {
 	harbor: {
 		water: "rgb(23, 88, 101)",
 		floor: "rgb(108, 108, 94)",
+		pavers: "rgb(160, 143, 120)",
 		wood: "rgb(113, 72, 42)",
 		dirt: "rgb(123, 95, 67)",
 		grass: "rgb(58, 77, 47)",
@@ -12,9 +13,34 @@ const material = {
 		shore: "rgba(97, 155, 153, .23)",
 		light: "rgba(139, 203, 196, .36)",
 	},
+	stonework: {
+		water: "rgb(36, 88, 96)",
+		floor: "rgb(104, 90, 82)",
+		pavers: "rgb(151, 132, 106)",
+		wood: "rgb(122, 84, 54)",
+		dirt: "rgb(108, 81, 57)",
+		grass: "rgb(71, 80, 49)",
+		wall: "rgb(72, 64, 62)",
+		door: "rgb(105, 66, 41)",
+		shore: "rgba(111, 146, 142, .24)",
+		light: "rgba(157, 193, 185, .29)",
+	},
+	crypt: {
+		water: "rgb(38, 79, 87)",
+		floor: "rgb(81, 89, 103)",
+		pavers: "rgb(132, 125, 112)",
+		wood: "rgb(104, 76, 55)",
+		dirt: "rgb(91, 76, 68)",
+		grass: "rgb(57, 72, 55)",
+		wall: "rgb(45, 48, 59)",
+		door: "rgb(94, 65, 46)",
+		shore: "rgba(98, 136, 151, .25)",
+		light: "rgba(152, 176, 191, .25)",
+	},
 	cavern: {
 		water: "rgb(33, 101, 80)",
 		floor: "rgb(58, 67, 64)",
+		pavers: "rgb(115, 112, 94)",
 		wood: "rgb(88, 77, 52)",
 		dirt: "rgb(79, 65, 47)",
 		grass: "rgb(56, 83, 47)",
@@ -34,11 +60,20 @@ export function paintTerrainFinish(
 	const palette = material[finish.style];
 	ctx.save();
 	ctx.globalCompositeOperation = "multiply";
-	for (const { surface, col, row, variant } of finish.cells) {
+	for (const { surface, col, row, variant, wetness } of finish.cells) {
+		// A rocha natural já traz as próprias variações. Um tom por casa a quadricula.
+		if (surface === "pavers" && !wetness) continue;
+		if (finish.style !== "crypt" && surface === "floor" && !wetness) continue;
 		ctx.globalAlpha =
 			(finish.style === "cavern" ? 0.33 : 0.18) + variant * 0.12;
-		ctx.fillStyle = palette[surface];
+		ctx.fillStyle = palette[surface === "window" ? "wall" : surface];
 		ctx.fillRect(col * w, row * h, w, h);
+		if (wetness) {
+			ctx.globalAlpha = wetness * 0.72;
+			ctx.fillStyle =
+				surface === "wood" ? "rgb(100, 120, 146)" : "rgb(83, 117, 148)";
+			ctx.fillRect(col * w, row * h, w, h);
+		}
 	}
 	ctx.globalCompositeOperation = "source-over";
 	ctx.globalAlpha = 1;
@@ -134,14 +169,59 @@ export function paintTerrainFinish(
 		ctx.restore();
 	}
 
+	// The sheen is baked with the ground texture, outside the animation loop.
+	for (const { surface, col, row, variant, wetness } of finish.cells) {
+		if (!wetness || wetness < 0.55 || variant < 0.63) continue;
+		const x = col * w;
+		const y = row * h;
+		const centerX = x + w * (0.4 + (variant - 0.63) * 0.5);
+		const centerY = y + h * (0.32 + (wetness - 0.55) * 0.69);
+		const radius = Math.min(w, h) * (0.29 + variant * 0.11);
+		const sheen = ctx.createRadialGradient(
+			centerX - radius * 0.17,
+			centerY - radius * 0.12,
+			0,
+			centerX,
+			centerY,
+			radius,
+		);
+		sheen.addColorStop(0, "rgba(163, 202, 233, .55)");
+		sheen.addColorStop(0.4, "rgba(110, 163, 208, .28)");
+		sheen.addColorStop(1, "rgba(110, 163, 208, 0)");
+		ctx.globalAlpha = wetness * (surface === "wood" ? 0.62 : 0.94);
+		ctx.fillStyle = sheen;
+		ctx.beginPath();
+		ctx.moveTo(centerX - radius, centerY + radius * 0.14);
+		ctx.quadraticCurveTo(
+			centerX - radius * 0.63,
+			centerY - radius * 0.76,
+			centerX + radius * 0.05,
+			centerY - radius * 0.4,
+		);
+		ctx.bezierCurveTo(
+			centerX + radius * 0.48,
+			centerY - radius * 0.51,
+			centerX + radius * 0.76,
+			centerY - radius * 0.09,
+			centerX + radius,
+			centerY + radius * 0.19,
+		);
+		ctx.quadraticCurveTo(
+			centerX + radius * 0.19,
+			centerY + radius * 0.74,
+			centerX - radius,
+			centerY + radius * 0.14,
+		);
+		ctx.fill();
+	}
+	ctx.globalAlpha = 1;
+
 	// Irregular low-contrast detail gives large uninterrupted surfaces local variation.
 	for (const { surface, col, row, variant } of finish.cells) {
-		if ((surface !== "floor" && surface !== "grass") || variant < 0.61)
-			continue;
+		if (surface !== "grass" || variant < 0.61) continue;
 		const x = (col + 0.27 + variant * 0.4) * w;
 		const y = (row + 0.18 + (1 - variant) * 0.6) * h;
-		ctx.fillStyle =
-			surface === "floor" ? palette.light : "rgba(122, 148, 67, .23)";
+		ctx.fillStyle = "rgba(122, 148, 67, .23)";
 		ctx.beginPath();
 		ctx.ellipse(
 			x,

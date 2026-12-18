@@ -12,9 +12,10 @@ import {
 	rulerPathPoints,
 	rulerWaypoints,
 } from "./ruler-path";
+import type { SpellTerrain } from "./spell-terrain";
 import {
+	spellAreaPolygon,
 	templateMeasureText,
-	templatePolygon,
 	templateReach,
 	templateReachPoint,
 	type VTTSpellTemplate,
@@ -250,6 +251,7 @@ function fillPolygon(
 }
 
 export interface TemplateDrawOptions {
+	terrain?: SpellTerrain;
 	viewScale: number;
 	scaleDistance: number;
 	unit: string;
@@ -273,13 +275,8 @@ export function drawSpellTemplate(
 	const target = { x: template.targetX, y: template.targetY };
 	const reach = templateReach(template, gridSize);
 	const k = 1 / (opts?.viewScale || 1);
-	const polygon = templatePolygon(
-		template.kind,
-		origin,
-		target,
-		gridSize,
-		reach,
-	);
+	const polygon = spellAreaPolygon(template, gridSize, opts?.terrain);
+	if (polygon.length < 3) return;
 	fillPolygon(layer, polygon, color, 0.2, 2 * k);
 	if (opts?.selected) {
 		tracePolygon(layer, polygon);
@@ -289,14 +286,12 @@ export function drawSpellTemplate(
 			alpha: 1,
 		});
 	}
-	const { point, dir } = templateReachPoint(
-		template.kind,
-		origin,
-		target,
-		gridSize,
-		reach,
-	);
-	if (template.kind !== "cube") {
+	// Para a área recortada, a medida nominal fica na origem. O eixo do
+	// alcance completo poderia atravessar uma porta fechada.
+	const { point, dir } = template.respectWalls
+		? { point: origin, dir: { x: 0, y: -1 } }
+		: templateReachPoint(template.kind, origin, target, gridSize, reach);
+	if (!template.respectWalls && template.kind !== "cube") {
 		layer.moveTo(origin.x, origin.y);
 		layer.lineTo(point.x, point.y);
 		layer.stroke({ width: 1.5 * k, color, alpha: 0.75 });

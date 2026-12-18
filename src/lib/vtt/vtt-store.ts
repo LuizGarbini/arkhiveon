@@ -1,4 +1,6 @@
 import { create } from "zustand";
+import type { StudioAttackFeedback } from "@/components/vtt-v2/studio-attack-aim";
+import type { AreaImpact } from "./area-impact";
 import {
 	CURSOR_PALETTE,
 	DEFAULT_CURSOR_COLOR,
@@ -12,6 +14,7 @@ import {
 	writeChosenCursorColor,
 	writeShowRemoteCursors,
 } from "./cursor-prefs";
+import type { DragMove } from "./drag-broadcast";
 import type { LightPoint, LightToolMode, VTTLightZone } from "./light-zones";
 import { DEFAULT_PING_KIND, type PingKind } from "./ping-kinds";
 import {
@@ -20,11 +23,17 @@ import {
 	initialPingAdmission,
 	type PingAdmission,
 } from "./ping-queue";
+
 import { rulerMeasurementForTool } from "./ruler-gesture";
 import { createFolder, deleteFolder } from "./scene-folders";
 import { withSceneGridDefaults } from "./scene-settings";
 import type { VTTSpellTemplate, VTTTemplateKind } from "./template-math";
 import type { CopiedToken } from "./token-clipboard";
+import {
+	type ActiveTokenOutcome,
+	admitTokenOutcomes,
+	type TokenOutcome,
+} from "./token-outcomes";
 import type { TokenSheetRow } from "./token-sheet";
 import type {
 	VTTDiagonalRule,
@@ -88,6 +97,8 @@ export interface PingPickerState {
 	hover: PingKind | null;
 }
 
+type VTTFogLoadStatus = "idle" | "loading" | "ready" | "error";
+
 export type VTTWallsStatus = "idle" | "loading" | "ready" | "missing" | "error";
 
 /** Áreas de luz da cena: `missing` = tabela ainda não existe (migração não aplicada). */
@@ -117,6 +128,7 @@ interface VTTState {
 	scenes: VTTScene[];
 	sceneFolders: VTTSceneFolder[];
 	activeSceneId: string | null;
+	passageArrival: { x: number; y: number } | null;
 	isLoadingScenes: boolean;
 
 	// Viewport state
@@ -155,7 +167,11 @@ interface VTTState {
 	tokens: VTTToken[];
 	selectedTokenIds: string[];
 	/** Cópia interna do Ctrl/Cmd+C. Não é a área de transferência do sistema. */
-	tokenClipboard: CopiedToken[] | null;
+	tokenClipboard: {
+		tokens: CopiedToken[];
+		campaignId: string;
+		userId: string;
+	} | null;
 	tokenSheets: Record<string, TokenSheetRow>;
 	activeTokenIdForMenu: string | null;
 	/** Token com status sob o ponteiro (Tooltip do DS sobre o canvas). */
@@ -164,6 +180,7 @@ interface VTTState {
 	/** Every token currently following the pointer, including the grabbed one. */
 	draggedTokenIds: string[];
 	fogState: VTTFogState | null;
+	fogLoadStatus: VTTFogLoadStatus;
 	fogPaths: VTTFogPath[];
 	activeFogTool: VTTFogShapeType;
 	activeFogMode: VTTFogMode;
@@ -187,6 +204,24 @@ interface VTTState {
 	// Overlays & Ephemeral Events
 	activeMeasurement: VTTRulerMeasurement | null;
 	activePings: ActivePing[];
+	passageRequests: ActivePing[];
+	areaImpact: (AreaImpact & { startedAt: number }) | null;
+	attackFeedback: StudioAttackFeedback | null;
+	showAttackFeedback: (
+		sceneId: string,
+		feedback: Omit<StudioAttackFeedback, "started">,
+	) => void;
+	clearAttackFeedback: (current: StudioAttackFeedback) => void;
+	/** Resultados de salvaguarda e dano em exibição sobre as peças. */
+	tokenOutcomes: readonly ActiveTokenOutcome[];
+	seenTokenOutcomes: readonly string[];
+	showTokenOutcomes: (
+		sceneId: string,
+		outcomes: readonly TokenOutcome[],
+	) => void;
+	seenAreaImpacts: string[];
+	showAreaImpact: (impact: AreaImpact) => void;
+
 	pingAdmission: PingAdmission;
 
 	// UI Panels
@@ -209,6 +244,12 @@ interface VTTState {
 	upsertSceneFolder: (folder: VTTSceneFolder) => void;
 	removeSceneFolder: (folderId: string) => void;
 	setActiveSceneId: (sceneId: string | null) => void;
+	followPublishedPassage: (
+		campaignId: string,
+		sourceId: string,
+		destinationId: string,
+		arrival?: { x: number; y: number },
+	) => void;
 	addScene: (scene: VTTScene) => void;
 	updateScene: (sceneId: string, updates: Partial<VTTScene>) => void;
 	removeScene: (sceneId: string) => void;
@@ -245,12 +286,10 @@ interface VTTState {
 		targetY: number,
 	) => void;
 	/** Vários alvos de uma vez (arrasto em grupo): uma única mudança na store. */
-	setTokenTargetPositions: (
-		moves: readonly { tokenId: string; x: number; y: number }[],
-	) => void;
+	setTokenTargetPositions: (moves: readonly DragMove[]) => void;
 	removeToken: (tokenId: string) => void;
 	setSelectedTokenIds: (ids: string[]) => void;
-	setTokenClipboard: (clipboard: CopiedToken[] | null) => void;
+	setTokenClipboard: (clipboard: VTTState["tokenClipboard"]) => void;
 	toggleSelectTokenId: (id: string, multiSelect?: boolean) => void;
 	setActiveTokenIdForMenu: (id: string | null) => void;
 	setHoveredStatusTokenId: (id: string | null) => void;
@@ -259,6 +298,7 @@ interface VTTState {
 
 	// Fog Actions
 	setFogState: (fogState: VTTFogState | null) => void;
+	setFogLoadStatus: (sceneId: string, status: VTTFogLoadStatus) => void;
 	setFogPaths: (paths: VTTFogPath[]) => void;
 	addFogPath: (path: VTTFogPath) => void;
 	clearFog: (mode: "all_hidden" | "all_revealed") => void;
@@ -320,6 +360,7 @@ interface VTTState {
 	setPingPickerHover: (hover: PingKind | null) => void;
 	closePingPicker: () => void;
 	removePing: (id: string) => void;
+	acknowledgePassageRequest: (request: ActivePing) => void;
 
 	setShowGridSettings: (show: boolean) => void;
 	setGridMoreOpen: (open: boolean) => void;
@@ -373,6 +414,15 @@ interface VTTState {
 	setLightDrawShape: (shape: LightToolMode) => void;
 }
 
+export function sceneVisionReady(
+	state: Pick<VTTState, "wallsStatus" | "lightZonesStatus">,
+): boolean {
+	return (
+		state.wallsStatus === "ready" &&
+		(state.lightZonesStatus === "ready" || state.lightZonesStatus === "missing")
+	);
+}
+
 /** O ponteiro local está arrastando este token (sozinho ou num grupo)? */
 export function isTokenDragged(
 	state: { draggedTokenId: string | null; draggedTokenIds: readonly string[] },
@@ -400,10 +450,20 @@ function applyTokenUpdate(
 		delete next.targetX;
 		delete next.targetY;
 	}
+	const end = next.travelPath?.at(-1);
+	if (
+		end &&
+		(end.x !== (next.targetX ?? next.x) || end.y !== (next.targetY ?? next.y))
+	) {
+		delete next.travelPath;
+	}
 	return next;
 }
 
+const MAX_PASSAGE_REQUESTS = 12;
+
 const emptySceneContents = () => ({
+	passageArrival: null,
 	selectedTokenIds: [],
 	activeTokenIdForMenu: null,
 	hoveredStatusTokenId: null,
@@ -411,13 +471,20 @@ const emptySceneContents = () => ({
 	tokenSheets: {},
 	fogPaths: [],
 	fogState: null,
+	fogLoadStatus: "idle" as VTTFogLoadStatus,
 	remoteCursors: {},
 	remoteMeasurements: {},
 	draggedTokenId: null,
 	draggedTokenIds: [] as string[],
 	activeMeasurement: null,
 	activePings: [],
+	passageRequests: [],
 	pingAdmission: initialPingAdmission(),
+	areaImpact: null,
+	attackFeedback: null,
+	seenAreaImpacts: [] as string[],
+	tokenOutcomes: [] as readonly ActiveTokenOutcome[],
+	seenTokenOutcomes: [] as readonly string[],
 	placedTemplates: [],
 	previewTemplate: null,
 	remoteTemplates: {},
@@ -436,10 +503,11 @@ const emptySceneContents = () => ({
 	lightDraft: [] as LightPoint[],
 });
 
-export const useVTTStore = create<VTTState>((set) => ({
+export const useVTTStore = create<VTTState>((set, get) => ({
 	scenes: [],
 	sceneFolders: [],
 	activeSceneId: null,
+	passageArrival: null,
 	isLoadingScenes: false,
 
 	viewport: {
@@ -470,6 +538,7 @@ export const useVTTStore = create<VTTState>((set) => ({
 	draggedTokenId: null,
 	draggedTokenIds: [],
 	fogState: null,
+	fogLoadStatus: "idle",
 	fogPaths: [],
 	activeFogTool: "brush",
 	activeFogMode: "reveal",
@@ -488,10 +557,16 @@ export const useVTTStore = create<VTTState>((set) => ({
 
 	activeMeasurement: null,
 	activePings: [],
+	passageRequests: [],
 	pingKind: DEFAULT_PING_KIND,
 	pingWheel: null,
 	pingPicker: null,
 	pingAdmission: initialPingAdmission(),
+	areaImpact: null,
+	attackFeedback: null,
+	seenAreaImpacts: [] as string[],
+	tokenOutcomes: [] as readonly ActiveTokenOutcome[],
+	seenTokenOutcomes: [] as readonly string[],
 
 	showGridSettings: false,
 	gridMoreOpen: false,
@@ -542,6 +617,22 @@ export const useVTTStore = create<VTTState>((set) => ({
 						...emptySceneContents(),
 					},
 		),
+	followPublishedPassage: (campaignId, sourceId, destinationId, arrival) => {
+		const state = get();
+		if (state.activeSceneId !== sourceId || !state.isGM) return;
+		const published = state.scenes.some(
+			(scene) =>
+				scene.id === destinationId &&
+				scene.campaignId === campaignId &&
+				scene.isActive,
+		);
+		if (!published) throw new Error("A mesa abriu outra cena.");
+		set({
+			...emptySceneContents(),
+			activeSceneId: destinationId,
+			passageArrival: arrival ?? null,
+		});
+	},
 	addScene: (incoming) =>
 		set((state) => {
 			const scene = withSceneGridDefaults(incoming);
@@ -634,6 +725,7 @@ export const useVTTStore = create<VTTState>((set) => ({
 				template,
 			],
 			previewTemplate: null,
+			...(state.isGM && { selectedTemplateId: template.id }),
 		})),
 	clearPlacedTemplates: () =>
 		set((state) => ({
@@ -764,26 +856,35 @@ export const useVTTStore = create<VTTState>((set) => ({
 				return state;
 			return {
 				tokens: state.tokens.map((t) =>
-					t.id === tokenId ? { ...t, targetX, targetY } : t,
+					t.id === tokenId
+						? { ...t, targetX, targetY, travelPath: undefined }
+						: t,
 				),
 			};
 		}),
 	setTokenTargetPositions: (moves) =>
 		set((state) => {
-			const byId = new Map<string, { x: number; y: number }>();
+			const byId = new Map<string, DragMove>();
 			for (const move of moves) {
 				// O ponteiro manda nos tokens que ele está arrastando.
 				if (isTokenDragged(state, move.tokenId)) continue;
-				byId.set(move.tokenId, { x: move.x, y: move.y });
+				byId.set(move.tokenId, move);
 			}
 			let changed = false;
 			const tokens = state.tokens.map((t) => {
 				const target = byId.get(t.id);
-				if (!target || (t.targetX === target.x && t.targetY === target.y)) {
+				if (
+					!target ||
+					(t.targetX === target.x && t.targetY === target.y && !target.path)
+				)
 					return t;
-				}
 				changed = true;
-				return { ...t, targetX: target.x, targetY: target.y };
+				return {
+					...t,
+					targetX: target.x,
+					targetY: target.y,
+					travelPath: target.path,
+				};
 			});
 			return changed ? { tokens } : state;
 		}),
@@ -945,6 +1046,12 @@ export const useVTTStore = create<VTTState>((set) => ({
 						fogPaths: fogState?.revealedPaths || [],
 					},
 		),
+	setFogLoadStatus: (sceneId, status) =>
+		set((state) =>
+			state.activeSceneId === sceneId && state.fogLoadStatus !== status
+				? { fogLoadStatus: status }
+				: state,
+		),
 	setFogPaths: (paths) =>
 		set((state) => ({
 			fogPaths: paths,
@@ -1037,6 +1144,39 @@ export const useVTTStore = create<VTTState>((set) => ({
 		),
 	closePingWheel: () =>
 		set((state) => (state.pingWheel ? { pingWheel: null } : state)),
+	showAreaImpact: (impact) =>
+		set((state) =>
+			impact.sceneId !== state.activeSceneId ||
+			state.seenAreaImpacts.includes(impact.id)
+				? state
+				: {
+						areaImpact: { ...impact, startedAt: performance.now() },
+						seenAreaImpacts: [...state.seenAreaImpacts.slice(-31), impact.id],
+					},
+		),
+
+	showAttackFeedback: (sceneId, feedback) =>
+		set((state) =>
+			state.activeSceneId === sceneId
+				? { attackFeedback: { ...feedback, started: performance.now() } }
+				: state,
+		),
+	clearAttackFeedback: (current) =>
+		set((state) =>
+			state.attackFeedback === current ? { attackFeedback: null } : state,
+		),
+
+	showTokenOutcomes: (sceneId, outcomes) =>
+		set((state) =>
+			admitTokenOutcomes(
+				state,
+				sceneId,
+				outcomes,
+				performance.now(),
+				globalThis.document?.hidden === true,
+			),
+		),
+
 	addPing: (ping, now = Date.now()) => {
 		let accepted: ActivePing | null = null;
 		set((state) => {
@@ -1057,8 +1197,19 @@ export const useVTTStore = create<VTTState>((set) => ({
 			) {
 				return state;
 			}
+			const request = result.ping;
 			return {
 				activePings: result.state.pings,
+				...(request?.kind === "passage" && state.isGM && state.activeSceneId
+					? {
+							passageRequests: [
+								...state.passageRequests.filter(
+									({ userId }) => userId !== request.userId,
+								),
+								request,
+							].slice(-MAX_PASSAGE_REQUESTS),
+						}
+					: {}),
 				pingAdmission: {
 					lastAcceptedAt: result.state.lastAcceptedAt,
 					seq: result.state.seq,
@@ -1074,6 +1225,17 @@ export const useVTTStore = create<VTTState>((set) => ({
 				activePings: state.activePings.filter((ping) => ping.id !== id),
 			};
 		}),
+
+	acknowledgePassageRequest: (request) =>
+		set((state) =>
+			state.passageRequests.includes(request)
+				? {
+						passageRequests: state.passageRequests.filter(
+							(entry) => entry !== request,
+						),
+					}
+				: state,
+		),
 
 	setGridMoreOpen: (open) => set({ gridMoreOpen: open }),
 	setShowGridSettings: (show) =>
@@ -1130,6 +1292,23 @@ export const useVTTStore = create<VTTState>((set) => ({
 	setIsGM: (isGM) =>
 		set((state) => ({
 			isGM,
+			...(!isGM && state.isGM
+				? {
+						...emptySceneContents(),
+						scenes: [],
+						sceneFolders: [],
+						activeSceneId: null,
+						activeTool: "select" as const,
+						showSceneManager: false,
+						showFogControls: false,
+						showPlayerExploration: false,
+						showAllVisionCones: false,
+						showGridSettings: false,
+						showRosterDrawer: false,
+						openSheetIds: [],
+						showCharacterSheetId: null,
+					}
+				: {}),
 			activeLayer:
 				!isGM && state.activeLayer === "gm" ? "token" : state.activeLayer,
 		})),

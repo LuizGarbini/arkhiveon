@@ -1,5 +1,5 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { vttGmOnlyTopic, vttGmTopic, vttUserTopic } from "./private-topics";
 import {
 	attachRoomHandlers,
@@ -147,6 +147,37 @@ function ctx(over: Partial<RoomInboundContext> = {}): {
 	} as RoomInboundContext;
 	return { ctx: context, discards, fog, pings };
 }
+
+it("descarta mensagem de quem já saiu da campanha", () => {
+	const channel = new FakeChannel("own", {}, () => 1);
+	const seen = ctx({ isMember: (id) => id === B });
+	attachRoomHandlers(channel as never, seen.ctx, vttUserTopic(C, S, B));
+	const gone = new FakeChannel("own", {}, () => 1);
+	attachRoomHandlers(
+		gone as never,
+		seen.ctx,
+		vttUserTopic(C, S, "cccccccc-cccc-4ccc-8ccc-cccccccccccc"),
+	);
+	const ping = (userId: string) => ({
+		payload: {
+			id: userId,
+			userId,
+			userName: "Alguém",
+			color: "#fff",
+			timestamp: 1,
+			x: 10,
+			y: 10,
+		},
+	});
+	gone.handlers.get("broadcast:ping")?.(
+		ping("cccccccc-cccc-4ccc-8ccc-cccccccccccc"),
+	);
+	expect(seen.pings).toEqual([]);
+	expect(seen.discards).toEqual(["not_a_member"]);
+	channel.handlers.get("broadcast:ping")?.(ping(B));
+	expect(seen.discards).toEqual(["not_a_member"]);
+	expect(seen.pings).toHaveLength(1);
+});
 
 describe("routeOutbound", () => {
 	it("névoa e reset de exploração no gm", () => {
@@ -371,4 +402,163 @@ describe("presença entre canais", () => {
 		const last = online.at(-1) as Array<{ userId: string }>;
 		expect(last.map((u) => u.userId).sort()).toEqual([A, B].sort());
 	});
+});
+
+it("recebe o impacto no canal do mestre e rejeita eventos de jogador ou de outra cena", () => {
+	const showAreaImpact = vi.fn();
+	const { ctx: context, discards } = ctx();
+	const getVtt = context.vtt;
+	context.vtt = () => ({ ...getVtt(), showAreaImpact });
+	const owner = new FakeChannel(vttGmTopic(C, S), null, () => 0);
+	const player = new FakeChannel(vttUserTopic(C, S, B), null, () => 0);
+	attachRoomHandlers(owner as unknown as RealtimeChannel, context, owner.topic);
+	attachRoomHandlers(
+		player as unknown as RealtimeChannel,
+		context,
+		player.topic,
+	);
+	const event = {
+		id: "batch",
+		sceneId: S,
+		tokenIds: ["target", "target"],
+		effect: "frost",
+		footprint: {
+			origin: { x: 10, y: 10 },
+			points: [
+				{ x: 10, y: 10 },
+				{ x: 70, y: 30 },
+				{ x: 30, y: 70 },
+			],
+		},
+	};
+
+	expect(routeOutbound("area_impact")).toBe("gm");
+	player.handlers.get("broadcast:area_impact")?.({ payload: event });
+	owner.handlers.get("broadcast:area_impact")?.({
+		payload: { ...event, tokenIds: [3] },
+	});
+	owner.handlers.get("broadcast:area_impact")?.({
+		payload: { ...event, sceneId: "other" },
+	});
+	expect(showAreaImpact).not.toHaveBeenCalled();
+	expect(discards).toEqual(["gm_topic_only"]);
+
+	owner.handlers.get("broadcast:area_impact")?.({ payload: event });
+	expect(showAreaImpact).toHaveBeenCalledExactlyOnceWith({
+		...event,
+		tokenIds: ["target"],
+	});
+});
+
+describe("recuperação de moldes ao entrar na sala", () => {
+	const template = {
+		id: "area",
+		kind: "line" as const,
+		color: "white",
+		userId: A,
+		originX: 80,
+		originY: 50,
+		targetX: 230,
+		targetY: 50,
+		respectWalls: true,
+	};
+	async function connect() {
+		const client = fakeClient();
+		const { ctx: context } = ctx();
+		const store = {
+			...context.vtt(),
+			placedTemplates: [template],
+			previewTemplate: { ...template, id: "rascunho" },
+			remoteTemplates: { remoto: { ...template, id: "remoto", userId: B } },
+			setRemoteTemplatePreview: vi.fn(),
+		};
+		context.vtt = () => store;
+		context.actions.setRemoteTemplate = vi.fn();
+		const opened = await openPrivateRoom({
+			client,
+			campaignId: C,
+			sceneId: S,
+			selfUserId: A,
+			memberUserIds: [A, B],
+			isGmOrCoGm: true,
+			ctx: context,
+		});
+		const own = client.channels.find((c) => c.topic === vttUserTopic(C, S, A));
+		const peer = client.channels.find((c) => c.topic === vttUserTopic(C, S, B));
+		if (!own || !peer) throw new Error("Canais não encontrados");
+		return { own, peer, opened, context, store };
+	}
+
+	it.each([true, false])(
+		"recupera a magia de quem chegou antes dos canais, próprio primeiro = %s",
+		async (ownFirst) => {
+			vi.useFakeTimers();
+			try {
+				const { own, peer, opened, store, context } = await connect();
+				const [first, second] = ownFirst ? [own, peer] : [peer, own];
+				first.statusCb?.("SUBSCRIBED");
+				vi.advanceTimersByTime(200);
+				expect(own.sent).toEqual([]);
+				second.statusCb?.("SUBSCRIBED");
+				vi.advanceTimersByTime(200);
+				expect(own.sent).toEqual([
+					{
+						type: "broadcast",
+						event: "template_sync",
+						payload: { userId: A, sceneId: S },
+					},
+					{
+						type: "broadcast",
+						event: "template_move",
+						payload: {
+							userId: A,
+							sceneId: S,
+							placed: true,
+							replay: true,
+							template,
+						},
+					},
+				]);
+				expect(peer.sent).toEqual([]);
+				const ask = peer.handlers.get("broadcast:template_sync");
+				ask?.({ payload: { userId: A, sceneId: S } });
+				ask?.({ payload: { userId: B, sceneId: "outra" } });
+				vi.advanceTimersByTime(200);
+				expect(own.sent).toHaveLength(2);
+				ask?.({ payload: { userId: B, sceneId: S } });
+				ask?.({ payload: { userId: B, sceneId: S } });
+				vi.advanceTimersByTime(200);
+				expect(own.sent.slice(2)).toEqual([own.sent[1]]);
+				const restored = { ...template, id: "novo", userId: B };
+				const receive = peer.handlers.get("broadcast:template_move");
+				for (const item of [store.remoteTemplates.remoto, template, restored]) {
+					receive?.({
+						payload: {
+							userId: B,
+							sceneId: S,
+							template: item,
+							placed: true,
+							replay: true,
+						},
+					});
+				}
+				expect(context.actions.setRemoteTemplate).toHaveBeenCalledTimes(1);
+				expect(context.actions.setRemoteTemplate).toHaveBeenCalledWith(
+					B,
+					restored,
+				);
+				expect(store.setRemoteTemplatePreview).not.toHaveBeenCalled();
+				ask?.({ payload: { userId: B, sceneId: S } });
+				store.placedTemplates = [];
+				vi.advanceTimersByTime(200);
+				expect(own.sent).toHaveLength(3);
+				peer.statusCb?.("SUBSCRIBED");
+				opened.close();
+				vi.advanceTimersByTime(200);
+				expect(own.sent).toHaveLength(3);
+			} finally {
+				vi.useRealTimers();
+			}
+		},
+	);
 });

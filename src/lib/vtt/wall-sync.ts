@@ -1,5 +1,7 @@
 import { showToast } from "@/components/ui/toast";
 import { getSupabase } from "@/lib/supabase";
+import { postgresCatchup } from "./postgres-catchup";
+import { sceneLayerRead } from "./scene-layer-read";
 import { useVTTStore } from "./vtt-store";
 import {
 	isWallDragging,
@@ -32,7 +34,7 @@ import {
  * e dos atalhos.
  */
 
-let loadRequest = 0;
+const reads = sceneLayerRead();
 
 // Paredes movidas cuja gravação ainda não terminou (ou terminou há pouco): uma
 // recarga do Realtime que chegar no meio não pode devolver a parede ao lugar
@@ -59,36 +61,35 @@ export async function loadWalls(
 	sceneId: string,
 	isCurrent: () => boolean = () => true,
 ): Promise<void> {
-	const requestId = ++loadRequest;
+	const read = reads.begin();
 	const store = useVTTStore.getState();
 	const client = getSupabase();
 	if (!client) {
+		read.finish();
 		store.setWallsStatus("error");
 		return;
 	}
-	store.setWallsStatus("loading");
+	if (store.wallsStatus !== "ready") store.setWallsStatus("loading");
 	const { data, error } = await client
 		.from("vtt_walls")
 		.select("id, scene_id, x1, y1, x2, y2, kind, is_open")
 		.eq("scene_id", sceneId)
 		.order("created_at", { ascending: true });
 	const now = useVTTStore.getState();
-	if (
-		requestId !== loadRequest ||
-		now.activeSceneId !== sceneId ||
-		!isCurrent()
-	)
-		return;
+	if (!read.finish() || now.activeSceneId !== sceneId || !isCurrent()) return;
 	if (error) {
 		now.setWalls([]);
 		now.setWallsStatus(isMissingWallsTable(error) ? "missing" : "error");
 		return;
 	}
 	now.setWalls(
-		(data ?? []).map(mapWallRow).map((wall) => {
-			const held = pendingMoves.get(wall.id);
-			return held ? { ...wall, ...held } : wall;
-		}),
+		(data ?? [])
+			.filter((row) => !read.removed.has(row.id))
+			.map(mapWallRow)
+			.map((wall) => {
+				const held = pendingMoves.get(wall.id);
+				return held ? { ...wall, ...held } : wall;
+			}),
 	);
 	now.setWallsStatus("ready");
 }
@@ -122,6 +123,7 @@ export function wallsAfterRemoteDelete(
  * e não mexe na store se esse id não é uma parede da cena atual.
  */
 export function applyRemoteWallDelete(id: string | null): boolean {
+	reads.remove(id);
 	const state = useVTTStore.getState();
 	const next = wallsAfterRemoteDelete(state.walls, state.activeSceneId, id);
 	if (next === state.walls || !id) return false;
@@ -142,15 +144,24 @@ export function applyRemoteWallDelete(id: string | null): boolean {
  * id, o filtro não casa e o evento é descartado. Sem filtro, e só removemos
  * um id que já está na cena aberta.
  */
-export function subscribeWallChanges(sceneId: string): () => void {
+export function subscribeWallChanges(
+	sceneId: string,
+	captureRevision?: () => () => boolean,
+): () => void {
 	const client = getSupabase();
 	if (!client) return () => {};
 	let stopped = false;
-	let sawDrop = false;
 	const isCurrent = () =>
 		!stopped && useVTTStore.getState().activeSceneId === sceneId;
+	function refresh() {
+		if (!isCurrent()) return;
+		const currentRevision = captureRevision?.();
+		void loadWalls(sceneId, () => isCurrent() && (currentRevision?.() ?? true));
+	}
+	const catchup = postgresCatchup(refresh);
 	const channel = client
 		.channel(`vtt-walls-live:${sceneId}`)
+		.on("system", {}, catchup.system)
 		.on(
 			"postgres_changes",
 			{
@@ -161,7 +172,7 @@ export function subscribeWallChanges(sceneId: string): () => void {
 			},
 			(payload) => {
 				if (!isCurrent() || payload.eventType === "DELETE") return;
-				void loadWalls(sceneId);
+				refresh();
 			},
 		)
 		.on(
@@ -172,24 +183,10 @@ export function subscribeWallChanges(sceneId: string): () => void {
 				applyRemoteWallDelete(realtimeDeleteId(payload.old));
 			},
 		)
-		.subscribe((status) => {
-			if (stopped) return;
-			if (status === "SUBSCRIBED") {
-				if (!sawDrop) return;
-				sawDrop = false;
-				if (useVTTStore.getState().activeSceneId !== sceneId) return;
-				void loadWalls(sceneId);
-				return;
-			}
-			if (
-				status === "CHANNEL_ERROR" ||
-				status === "TIMED_OUT" ||
-				status === "CLOSED"
-			)
-				sawDrop = true;
-		});
+		.subscribe(catchup.status);
 	return () => {
 		stopped = true;
+		catchup.stop();
 		void client.removeChannel(channel);
 	};
 }

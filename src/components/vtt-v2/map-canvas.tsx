@@ -1,9 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { visibilityPolygon } from "@/lib/vtt/vision";
+import { blocksSight } from "@/lib/vtt/walls";
 import { drawGround, drawProps } from "./map-painter";
-import { type Layer, type Point, paintOverlay } from "./scene-preview";
+import {
+	type Layer,
+	PLAYER_SIGHT,
+	type Point,
+	paintOverlay,
+} from "./scene-preview";
 import { objectArt } from "./studio-assets";
+import { studioMapWalls } from "./studio-campaign-geometry";
 import { buildTerrainFinish } from "./studio-finish";
-import type { MapProp, StudioMap } from "./studio-model";
+import { type FloorInlay, studioFloorInlays } from "./studio-floor-inlays";
+import {
+	hasStudioInteriorFootprint,
+	type MapProp,
+	type StudioMap,
+} from "./studio-model";
 import { paintTerrainWater } from "./terrain-finish-painter";
 import textureUrl from "./terrenos.jpg";
 
@@ -100,6 +113,33 @@ function sizeCanvas(canvas: HTMLCanvasElement, detail = false) {
 	return { width, height, scale };
 }
 
+function interiorLanternMask(map: StudioMap) {
+	if (typeof Path2D === "undefined" || !hasStudioInteriorFootprint(map))
+		return undefined;
+	const path = new Path2D();
+	for (const key of Object.keys(map.tiles)) {
+		const [col, row] = key.split(",").map(Number);
+		path.rect(col, row, 1, 1);
+	}
+	return { path, cols: map.width, rows: map.height };
+}
+
+/** Casas quadradas, com a mesma altura do mapa, mantêm o círculo redondo. */
+export function playerSight(map: StudioMap): Point[] {
+	const ratio = map.aspectRatio ?? map.width / map.height;
+	const height = 1000;
+	const width = height * ratio;
+	const walls = studioMapWalls(map, width, height).filter((wall) =>
+		blocksSight({ kind: wall.kind, isOpen: Boolean(wall.isOpen) }),
+	);
+	if (!walls.length) return [];
+	return visibilityPolygon(
+		{ x: map.token.x * width, y: map.token.y * height },
+		height * PLAYER_SIGHT,
+		walls,
+	).map(({ x, y }) => ({ x: x / width, y: y / height }));
+}
+
 export function MapCanvas({
 	map,
 	animate,
@@ -122,13 +162,32 @@ export function MapCanvas({
 	const images = useObjectImages(map.props);
 	const textures = useImage(textureUrl);
 	const showGround = map.layers.ground;
-	const { width: cols, height: rows, tiles, grid, finish } = map;
+	const { width: cols, height: rows, tiles, grid, finish, roomLabels } = map;
+	const inlays = useMemo(
+		() =>
+			studioFloorInlays({
+				width: cols,
+				height: rows,
+				tiles,
+				roomLabels,
+				finish,
+				background,
+				layers: { ground: showGround },
+			}),
+		[cols, rows, tiles, roomLabels, finish, background, showGround],
+	);
 	const terrain = useMemo(
 		() =>
 			finish && showGround
 				? buildTerrainFinish({ width: cols, height: rows, tiles }, finish)
 				: undefined,
 		[cols, rows, tiles, finish, showGround],
+	);
+
+	const lanternMask = useMemo(() => interiorLanternMask(map), [map]);
+	const sight = useMemo(
+		() => (player ? playerSight(map) : undefined),
+		[map, player],
 	);
 
 	useEffect(() => {
@@ -153,13 +212,24 @@ export function MapCanvas({
 				textures,
 				Boolean(background),
 				terrain,
+				inlays,
 			);
 		}
 		const observer = new ResizeObserver(draw);
 		observer.observe(canvas);
 		draw();
 		return () => observer.disconnect();
-	}, [cols, rows, tiles, grid, background, textures, showGround, terrain]);
+	}, [
+		cols,
+		rows,
+		tiles,
+		grid,
+		background,
+		textures,
+		showGround,
+		terrain,
+		inlays,
+	]);
 
 	useEffect(() => {
 		const canvas = overlay.current;
@@ -181,6 +251,9 @@ export function MapCanvas({
 				ctx,
 				{
 					effects: map.effects,
+					mapGrid: map,
+					sight,
+					lanternMask,
 					layers: map.layers,
 					player,
 					token: player || showToken ? map.token : null,
@@ -267,6 +340,8 @@ export function MapCanvas({
 		draft,
 		showToken,
 		terrain,
+		lanternMask,
+		sight,
 		cols,
 		rows,
 	]);
@@ -288,7 +363,14 @@ export function MapCanvas({
 	);
 }
 
-export function MapThumbnail({ map }: { map: StudioMap }) {
+export function MapThumbnail({
+	map,
+	detailed = false,
+}: {
+	map: StudioMap;
+	detailed?: boolean;
+}) {
+	const scale = detailed ? Math.min(560 / map.width, 360 / map.height) : 1;
 	const canvas = useRef<HTMLCanvasElement>(null);
 	const textures = useImage(textureUrl);
 	const images = useObjectImages(map.props);
@@ -313,20 +395,71 @@ export function MapThumbnail({ map }: { map: StudioMap }) {
 			textures,
 			false,
 			terrain,
+			studioFloorInlays(map),
 		);
-		drawProps(ctx, map, images, "objects", width, height, false, null);
-		drawProps(ctx, map, images, "overhead", width, height, false, null);
-	}, [map, textures, images]);
+		if (detailed) {
+			paintOverlay(
+				ctx,
+				{
+					effects: map.effects,
+					mapGrid: map,
+					lanternMask: interiorLanternMask(map),
+					layers: map.layers,
+					player: false,
+					token: null,
+					draft: [],
+					selected: null,
+					props: (layer) =>
+						drawProps(ctx, map, images, layer, width, height, false, null),
+				},
+				width,
+				height,
+				0,
+				false,
+			);
+		} else {
+			drawProps(ctx, map, images, "objects", width, height, false, null);
+			drawProps(ctx, map, images, "overhead", width, height, false, null);
+		}
+	}, [map, textures, images, detailed]);
 
-	return <canvas ref={canvas} width={420} height={280} />;
+	return (
+		<canvas
+			ref={canvas}
+			width={detailed ? Math.round(map.width * scale) : 420}
+			height={detailed ? Math.round(map.height * scale) : 280}
+			className={
+				detailed
+					? "block max-h-[min(43dvh,22rem)] max-w-full object-contain"
+					: undefined
+			}
+		/>
+	);
 }
 
-export async function exportStaticMap(map: StudioMap) {
+export async function renderStaticMap(
+	map: StudioMap,
+	{
+		transparentBackground = false,
+		inlays = studioFloorInlays(map),
+		signal,
+	}: {
+		transparentBackground?: boolean;
+		signal?: AbortSignal;
+		inlays?: readonly FloorInlay[];
+	} = {},
+) {
+	signal?.throwIfAborted();
+	const publicProps = map.props.filter(
+		(prop) =>
+			prop.audience === "everyone" && prop.visible && map.layers[prop.layer],
+	);
 	const [background, images, textures] = await Promise.all([
 		map.background ? loadImage(map.background) : null,
-		loadObjectImages(objectIds(map.props)),
+		loadObjectImages(objectIds(publicProps)),
 		loadImage(textureUrl),
 	]);
+	signal?.throwIfAborted();
 	const canvas = document.createElement("canvas");
 	const ratio = map.aspectRatio ?? map.width / map.height;
 	const sourceWidth =
@@ -352,15 +485,16 @@ export async function exportStaticMap(map: StudioMap) {
 		map.grid,
 		map.layers.ground ? background : null,
 		textures,
-		false,
+		transparentBackground,
 		terrain,
+		inlays,
 	);
 	const effects = map.effects.filter(
 		(effect) => effect.audience === "everyone",
 	);
 	const publicMap = {
 		...map,
-		props: map.props.filter((prop) => prop.audience === "everyone"),
+		props: publicProps,
 	};
 	const props = (layer: Layer) =>
 		drawProps(ctx, publicMap, images, layer, width, height, false, null);
@@ -368,6 +502,8 @@ export async function exportStaticMap(map: StudioMap) {
 		ctx,
 		{
 			effects,
+			mapGrid: map,
+			lanternMask: interiorLanternMask(map),
 			paintGround:
 				terrain &&
 				!effects.some((effect) => effect.kind === "water" && effect.visible)
@@ -394,6 +530,11 @@ export async function exportStaticMap(map: StudioMap) {
 		0,
 		false,
 	);
+	return canvas;
+}
+
+export async function exportStaticMap(map: StudioMap) {
+	const canvas = await renderStaticMap(map);
 	const blob = await new Promise<Blob>((resolve, reject) =>
 		canvas.toBlob(
 			(value) =>

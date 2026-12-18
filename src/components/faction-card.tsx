@@ -131,7 +131,7 @@ export function FactionCard({ faction, isLoading }: FactionCardProps) {
 					/>
 				</div>
 				<div className="p-4.5 pt-5">
-					<h3 className="pr-28 font-display truncate text-xl font-bold text-white">
+					<h3 className="font-display line-clamp-2 text-xl leading-tight [overflow-wrap:anywhere] font-bold text-white">
 						{faction.name || "Facção sem nome"}
 					</h3>
 					<div className="mt-2 flex flex-wrap items-center gap-1.5">

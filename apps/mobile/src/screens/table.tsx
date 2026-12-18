@@ -712,7 +712,11 @@ function LastRoll({ onPress }: { onPress: () => void }) {
 			<Touchable onPress={onPress} style={styles.last}>
 				<Ionicons
 					color={color.primary}
-					name={view.kind === "chat" ? "chatbubble" : "dice"}
+					name={
+						view.kind === "chat" || view.kind === "whisper"
+							? "chatbubble"
+							: "dice"
+					}
 					size={15}
 				/>
 				<Text
@@ -724,7 +728,9 @@ function LastRoll({ onPress }: { onPress: () => void }) {
 						? view.text
 						: view.kind === "chat"
 							? `${who}: ${view.message}`
-							: `${who} · ${entry.label || view.formula || "Rolagem"}`}
+							: view.kind === "whisper"
+								? `${who} sussurrou: ${view.message}`
+								: `${who} · ${entry.label || view.formula || "Rolagem"}`}
 				</Text>
 				{view.kind === "roll" && view.total !== null ? (
 					<Text maxFontSizeMultiplier={1.2} style={styles.lastTotal}>

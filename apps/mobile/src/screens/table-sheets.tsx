@@ -363,6 +363,10 @@ function FeedRow({ item: { entry, result } }: { item: FeedItem }) {
 				</Text>
 				{view.kind === "chat" ? (
 					<Text style={text.body}>{view.message}</Text>
+				) : view.kind === "whisper" ? (
+					<Text style={[text.body, styles.hush]}>
+						{`Sussurro: ${view.message}`}
+					</Text>
 				) : view.kind === "secret" ? (
 					<Text style={[text.body, styles.hush]}>{view.text}</Text>
 				) : (

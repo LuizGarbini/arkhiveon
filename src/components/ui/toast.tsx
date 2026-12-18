@@ -168,6 +168,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 			    por cima da ficha no celular. */}
 			<div
 				aria-live="polite"
+				data-slot="toaster"
 				className={cn(
 					"fixed right-4 top-32 flex w-[min(360px,calc(100vw-2rem))] flex-col gap-2",
 					toasts.some((item) => item.aboveOverlay) ? "z-[220]" : "z-200",

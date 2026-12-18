@@ -9,6 +9,8 @@ import {
 	mapLightZoneRow,
 	type VTTLightZone,
 } from "./light-zones";
+import { postgresCatchup } from "./postgres-catchup";
+import { sceneLayerRead } from "./scene-layer-read";
 import type { LightLevel } from "./vision";
 import { useVTTStore } from "./vtt-store";
 
@@ -18,7 +20,7 @@ import { useVTTStore } from "./vtt-store";
  * pelo canvas e pelo painel.
  */
 
-let loadRequest = 0;
+const reads = sceneLayerRead();
 // O que está sendo gravado agora: uma recarga que chegar no meio não pode apagar
 // uma área recém-criada (ainda não está no banco) nem trazer de volta uma que o
 // mestre acabou de apagar.
@@ -41,26 +43,23 @@ export async function loadLightZones(
 	sceneId: string,
 	isCurrent: () => boolean = () => true,
 ): Promise<void> {
-	const requestId = ++loadRequest;
+	const read = reads.begin();
 	const store = useVTTStore.getState();
 	const client = getSupabase();
 	if (!client) {
+		read.finish();
 		store.setLightZonesStatus("error");
 		return;
 	}
-	store.setLightZonesStatus("loading");
+	if (store.lightZonesStatus !== "ready") store.setLightZonesStatus("loading");
 	const { data, error } = await client
 		.from("vtt_light_zones")
 		.select("id, scene_id, shape, level, geometry")
 		.eq("scene_id", sceneId)
-		.order("created_at", { ascending: true });
+		.order("created_at", { ascending: true })
+		.order("id", { ascending: true });
 	const now = useVTTStore.getState();
-	if (
-		requestId !== loadRequest ||
-		now.activeSceneId !== sceneId ||
-		!isCurrent()
-	)
-		return;
+	if (!read.finish() || now.activeSceneId !== sceneId || !isCurrent()) return;
 	if (error) {
 		now.setLightZones([]);
 		now.setLightZonesStatus(
@@ -69,6 +68,7 @@ export async function loadLightZones(
 		return;
 	}
 	const fromDb = (data ?? [])
+		.filter((row) => !read.removed.has(row.id))
 		.map(mapLightZoneRow)
 		.filter(
 			(zone): zone is VTTLightZone =>
@@ -111,6 +111,7 @@ export function lightZonesAfterRemoteDelete(
  * e não mexe na store se esse id não é uma área da cena atual.
  */
 export function applyRemoteLightZoneDelete(id: string | null): boolean {
+	reads.remove(id);
 	const state = useVTTStore.getState();
 	const next = lightZonesAfterRemoteDelete(
 		state.lightZones,
@@ -131,15 +132,27 @@ export function applyRemoteLightZoneDelete(id: string | null): boolean {
  * DELETE do Realtime não passa num filtro de coluna, então ele entra sem
  * filtro e só remove um id que já está na cena aberta.
  */
-export function subscribeLightZoneChanges(sceneId: string): () => void {
+export function subscribeLightZoneChanges(
+	sceneId: string,
+	captureRevision?: () => () => boolean,
+): () => void {
 	const client = getSupabase();
 	if (!client) return () => {};
 	let stopped = false;
-	let sawDrop = false;
 	const isCurrent = () =>
 		!stopped && useVTTStore.getState().activeSceneId === sceneId;
+	function refresh() {
+		if (!isCurrent()) return;
+		const currentRevision = captureRevision?.();
+		void loadLightZones(
+			sceneId,
+			() => isCurrent() && (currentRevision?.() ?? true),
+		);
+	}
+	const catchup = postgresCatchup(refresh);
 	const channel = client
 		.channel(`vtt-light-zones-live:${sceneId}`)
+		.on("system", {}, catchup.system)
 		.on(
 			"postgres_changes",
 			{
@@ -150,7 +163,7 @@ export function subscribeLightZoneChanges(sceneId: string): () => void {
 			},
 			(payload) => {
 				if (!isCurrent() || payload.eventType === "DELETE") return;
-				void loadLightZones(sceneId);
+				refresh();
 			},
 		)
 		.on(
@@ -161,24 +174,10 @@ export function subscribeLightZoneChanges(sceneId: string): () => void {
 				applyRemoteLightZoneDelete(realtimeDeleteId(payload.old));
 			},
 		)
-		.subscribe((status) => {
-			if (stopped) return;
-			if (status === "SUBSCRIBED") {
-				if (!sawDrop) return;
-				sawDrop = false;
-				if (useVTTStore.getState().activeSceneId !== sceneId) return;
-				void loadLightZones(sceneId);
-				return;
-			}
-			if (
-				status === "CHANNEL_ERROR" ||
-				status === "TIMED_OUT" ||
-				status === "CLOSED"
-			)
-				sawDrop = true;
-		});
+		.subscribe(catchup.status);
 	return () => {
 		stopped = true;
+		catchup.stop();
 		void client.removeChannel(channel);
 	};
 }
@@ -265,6 +264,23 @@ export async function deleteLightZone(id: string): Promise<boolean> {
 	}
 	fail("Não foi possível apagar a área de luz");
 	return false;
+}
+
+export async function setPlayerSceneLight(
+	sceneId: string,
+	lightId: string,
+	tokenId: string,
+	lit: boolean,
+): Promise<boolean> {
+	const client = getSupabase();
+	if (!client) return false;
+	const { data, error } = await client.rpc("vtt_set_player_light", {
+		p_scene_id: sceneId,
+		p_light_id: lightId,
+		p_token_id: tokenId,
+		p_lit: lit,
+	});
+	return !error && data === true;
 }
 
 /** Troca a luz de uma área já criada. Se não gravar, volta à luz anterior. */

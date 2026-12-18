@@ -6,6 +6,8 @@
  * confiável: só https do storage deste projeto ou dos domínios de foto do Google.
  */
 
+import { personName } from "@/lib/account/person-name";
+
 export const TABLE_PHOTO_MAX_DIMENSION = 256;
 export const TABLE_PHOTO_FOLDER = "table-photo";
 
@@ -192,13 +194,9 @@ export function resolveTablePhoto(
 
 /** Nome anunciado na presença: o mesmo que a barra usa nas iniciais. */
 export function tablePresenceName(
-	user: { email?: string | null; user_metadata?: unknown } | null,
+	user: { user_metadata?: unknown } | null,
 ): string {
-	const record = asRecord(user?.user_metadata);
-	const full = record?.full_name;
-	if (typeof full === "string" && full.trim()) return full.trim();
-	const local = user?.email?.split("@")[0]?.trim();
-	return local || "Aventureiro";
+	return personName(user) ?? "Aventureiro";
 }
 
 /** Duas primeiras letras, como o círculo da barra quando não há foto. */

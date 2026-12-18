@@ -3,6 +3,8 @@ import type { VTTToken } from "./types";
 import type { VTTWall } from "./walls";
 
 type Handler = (payload: {
+	extension?: string;
+	status?: string;
 	eventType?: string;
 	old?: unknown;
 	new?: unknown;
@@ -39,7 +41,7 @@ vi.mock("@/lib/supabase", () => ({
 					handler: Handler,
 				) => {
 					db.handlers.push({
-						event: opts.event,
+						event: _type === "system" ? "system" : opts.event,
 						table: opts.table,
 						filter: opts.filter,
 						handler,
@@ -290,6 +292,39 @@ describe("DELETE de parede sem filtro", () => {
 		changes.handler({ eventType: "UPDATE", new: { id: "do-payload", x1: 1 } });
 		await vi.waitFor(() => expect(useVTTStore.getState().walls[0]?.x1).toBe(9));
 		expect(db.selects).toBe(2);
+	});
+
+	it("a leitura de entrada respeita a exclusão ocorrida durante a consulta", async () => {
+		useVTTStore.setState({ walls: [wall("aqui", "s1")] });
+		db.rows = [row("aqui"), row("nova")];
+		const { deletes } = listen();
+		db.onStatus?.("SUBSCRIBED");
+		const signal = db.handlers.find((item) => item.event === "system");
+		if (!signal) throw Error("Faltou acompanhar a confirmação do Postgres");
+		const ready = { extension: "postgres_changes", status: "ok" };
+		signal.handler(ready);
+		signal.handler(ready);
+		expect(db.selects).toBe(1);
+		expect(useVTTStore.getState().wallsStatus).toBe("ready");
+		deletes.handler({ eventType: "DELETE", old: { id: "aqui" } });
+		await vi.waitFor(() =>
+			expect(useVTTStore.getState().walls.map((item) => item.id)).toEqual([
+				"nova",
+			]),
+		);
+		expect(db.selects).toBe(1);
+	});
+
+	it("ignora uma resposta pendente depois de sair do canal", async () => {
+		const original = [wall("aqui", "s1")];
+		useVTTStore.setState({ walls: original });
+		db.rows = [row("nova")];
+		const { changes } = listen();
+		changes.handler({ eventType: "UPDATE" });
+		stop?.();
+		stop = null;
+		await Promise.resolve();
+		expect(useVTTStore.getState().walls).toBe(original);
 	});
 
 	it("ao voltar de uma queda, recarrega as paredes da cena", async () => {

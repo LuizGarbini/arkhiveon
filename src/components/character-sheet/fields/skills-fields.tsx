@@ -688,6 +688,8 @@ export function SkillsFieldsReadOnly({
 	scores,
 	savesBonus = 0,
 	savingThrowActions,
+	onToggleSavingThrow,
+	onCycleSkillProficiency,
 }: {
 	character: Character;
 	proficiencyBonus?: number;
@@ -695,6 +697,8 @@ export function SkillsFieldsReadOnly({
 	scores?: Record<WeaponAbility, number>;
 	savesBonus?: number | SavesBonusDetail;
 	savingThrowActions?: React.ReactNode;
+	onToggleSavingThrow?: SkillsFieldsViewProps["onToggleSavingThrow"];
+	onCycleSkillProficiency?: SkillsFieldsViewProps["onCycleSkillProficiency"];
 }) {
 	const skillProficiencies = character.skillProficiencies || {};
 	const savingThrowProficiencies = character.savingThrowProficiencies || {};
@@ -713,6 +717,8 @@ export function SkillsFieldsReadOnly({
 			savingThrowBonuses={character.savingThrowBonuses}
 			savingThrowActions={savingThrowActions}
 			savesBonus={savesBonus}
+			onToggleSavingThrow={onToggleSavingThrow}
+			onCycleSkillProficiency={onCycleSkillProficiency}
 		/>
 	);
 }

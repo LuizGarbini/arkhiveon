@@ -11,6 +11,8 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
+import { ConfirmDeleteDialog } from "@/components/entity-actions";
+import { GroupRecordsNotice } from "@/components/group-records-notice";
 import { ListLayout } from "@/components/list-layout";
 import { PageHeader } from "@/components/page-header";
 import { QuestForm } from "@/components/quest-form";
@@ -22,7 +24,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 } from "@/components/ui/dialog";
-import { useRPGStore } from "@/lib/store";
+import { useActiveCampaignRole, useRPGStore } from "@/lib/store";
 import type { Quest } from "@/lib/store/types";
 import { cn } from "@/lib/utils";
 
@@ -31,9 +33,12 @@ export const Route = createFileRoute("/quests/")({
 });
 
 function QuestsPage() {
-	const quests = useRPGStore((state) => state.quests || []);
+	const quests = useRPGStore((state) => state.quests);
 	const updateQuest = useRPGStore((state) => state.updateQuest);
 	const removeQuest = useRPGStore((state) => state.removeQuest);
+
+	const role = useActiveCampaignRole();
+	const canManage = role === "owner" || role === "editor";
 
 	const [searchQuery, setSearchQuery] = useState("");
 	const [activeFilters, setActiveFilters] = useState<Record<string, string>>(
@@ -41,6 +46,7 @@ function QuestsPage() {
 	);
 	const [isCreateOpen, setIsCreateOpen] = useState(false);
 	const [editingQuest, setEditingQuest] = useState<Quest | null>(null);
+	const [deletingQuest, setDeletingQuest] = useState<Quest | null>(null);
 
 	const filterGroups = [
 		{
@@ -54,7 +60,7 @@ function QuestsPage() {
 		},
 		{
 			id: "category",
-			label: "Tipo de Quest",
+			label: "Tipo de Missão",
 			options: [
 				{ label: "Principais", value: "main" },
 				{ label: "Secundárias", value: "side" },
@@ -99,9 +105,11 @@ function QuestsPage() {
 				eyebrow="Missões da campanha"
 				count={quests.length}
 				action={
-					<Button onClick={() => setIsCreateOpen(true)} className="gap-2">
-						<Plus className="h-4 w-4" /> Nova Missão
-					</Button>
+					canManage && (
+						<Button onClick={() => setIsCreateOpen(true)} className="gap-2">
+							<Plus className="h-4 w-4" /> Nova Missão
+						</Button>
+					)
 				}
 			/>
 
@@ -121,6 +129,8 @@ function QuestsPage() {
 						onClearFilters={() => setActiveFilters({})}
 					/>
 
+					<GroupRecordsNotice />
+
 					{/* Resumo de Progresso */}
 					<div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
 						<div className="rounded-xl border border-border/70 bg-card/60 p-3 flex items-center gap-3">
@@ -132,7 +142,7 @@ function QuestsPage() {
 									Em Andamento
 								</span>
 								<span className="text-lg font-bold font-display text-foreground block truncate">
-									{activeCount} Missões
+									{activeCount} {activeCount === 1 ? "Missão" : "Missões"}
 								</span>
 							</div>
 						</div>
@@ -146,7 +156,8 @@ function QuestsPage() {
 									Concluídas
 								</span>
 								<span className="text-lg font-bold font-display text-foreground block truncate">
-									{completedCount} Cumpridas
+									{completedCount}{" "}
+									{completedCount === 1 ? "Cumprida" : "Cumpridas"}
 								</span>
 							</div>
 						</div>
@@ -157,10 +168,11 @@ function QuestsPage() {
 							</div>
 							<div className="min-w-0">
 								<span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block truncate">
-									Total de Quests
+									Total de Missões
 								</span>
 								<span className="text-lg font-bold font-display text-foreground block truncate">
-									{quests.length} Registradas
+									{quests.length}{" "}
+									{quests.length === 1 ? "Registrada" : "Registradas"}
 								</span>
 							</div>
 						</div>
@@ -170,7 +182,11 @@ function QuestsPage() {
 						<EmptyState
 							Icon={Scroll}
 							title="Nenhuma missão encontrada"
-							description="Crie ou registre missões para acompanhar os objetivos do grupo."
+							description={
+								canManage
+									? "Crie ou registre missões para acompanhar os objetivos do grupo."
+									: "As missões que o mestre registrar aparecem aqui."
+							}
 						/>
 					) : (
 						<div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -203,7 +219,7 @@ function QuestsPage() {
 															)}
 														>
 															{quest.category === "main"
-																? "Quest Principal"
+																? "Principal"
 																: "Secundária"}
 														</span>
 
@@ -291,53 +307,68 @@ function QuestsPage() {
 										</div>
 
 										{/* Ações e Alternador de Status */}
-										<div className="flex items-center justify-between pt-3 border-t border-border/50">
-											<div className="flex items-center gap-1">
-												<button
-													type="button"
-													onClick={() =>
-														updateQuest(quest.id, {
-															status: isCompleted ? "active" : "completed",
-														})
-													}
-													className={cn(
-														"px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1 border cursor-pointer",
-														isCompleted
-															? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/30"
-															: "bg-muted/60 text-muted-foreground border-border hover:bg-emerald-500/20 hover:text-emerald-300",
-													)}
-												>
-													<CheckCircle2 className="h-3.5 w-3.5" />
-													{isCompleted ? "Concluída" : "Marcar Concluída"}
-												</button>
-											</div>
+										{canManage && (
+											<div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-border/50">
+												<div className="flex items-center gap-1">
+													<button
+														type="button"
+														onClick={() =>
+															updateQuest(quest.id, {
+																status: isCompleted ? "active" : "completed",
+															})
+														}
+														className={cn(
+															"min-h-11 px-3 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1 border cursor-pointer",
+															isCompleted
+																? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/30"
+																: "bg-muted/60 text-muted-foreground border-border hover:bg-emerald-500/20 hover:text-emerald-300",
+														)}
+													>
+														<CheckCircle2 className="h-3.5 w-3.5" />
+														{isCompleted ? "Concluída" : "Marcar Concluída"}
+													</button>
+												</div>
 
-											<div className="flex items-center gap-2">
-												<Button
-													type="button"
-													variant="ghost"
-													size="sm"
-													onClick={() => setEditingQuest(quest)}
-													className="h-8 text-xs"
-												>
-													Editar
-												</Button>
-												<Button
-													type="button"
-													variant="ghost"
-													size="sm"
-													onClick={() => removeQuest(quest.id)}
-													className="h-8 text-xs text-rose-400 hover:text-rose-300 hover:bg-rose-500/10"
-												>
-													Excluir
-												</Button>
+												<div className="flex items-center gap-2">
+													<Button
+														type="button"
+														variant="ghost"
+														size="sm"
+														onClick={() => setEditingQuest(quest)}
+														className="h-11 text-xs"
+													>
+														Editar
+													</Button>
+													<Button
+														type="button"
+														variant="ghost"
+														size="sm"
+														onClick={() => setDeletingQuest(quest)}
+														className="h-11 text-xs text-rose-400 hover:text-rose-300 hover:bg-rose-500/10"
+													>
+														Excluir
+													</Button>
+												</div>
 											</div>
-										</div>
+										)}
 									</div>
 								);
 							})}
 						</div>
 					)}
+
+					<ConfirmDeleteDialog
+						open={!!deletingQuest}
+						onOpenChange={(open) => {
+							if (!open) setDeletingQuest(null);
+						}}
+						title="Excluir missão?"
+						description={`“${deletingQuest?.title ?? ""}” sai do diário de todos. Esta ação não pode ser desfeita.`}
+						onConfirm={() => {
+							if (deletingQuest) removeQuest(deletingQuest.id);
+							setDeletingQuest(null);
+						}}
+					/>
 
 					{/* Modal de Criação */}
 					<Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
@@ -368,7 +399,7 @@ function QuestsPage() {
 									Editar Missão
 								</DialogTitle>
 								<DialogDescription>
-									Atualize os detalhes, localização ou status desta quest.
+									Atualize os detalhes, localização ou status desta missão.
 								</DialogDescription>
 							</DialogHeader>
 							{editingQuest && (

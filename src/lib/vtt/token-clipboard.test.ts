@@ -206,6 +206,17 @@ describe("planTokenPaste", () => {
 		expect(plan.spawns[0].conditions).toEqual(["caído"]);
 	});
 
+	it("leva a figura escolhida para o token copiado e para o insert", () => {
+		const source = { ...loose, figure: "mystic" as const };
+		const clipboard = buildTokenClipboard([source.id], [source], () => false);
+		const [copy] = planTokenPaste(clipboard, [source], grid).spawns;
+		expect(copy.figure).toBe("mystic");
+		expect(
+			buildTokenInsertPayload("cena", copy, { hp_current: 7, hp_max: 11 }),
+		).toMatchObject({
+			miniature_style: "mystic",
+		});
+	});
 	it("se o original já é Goblin 2, a cópia vira Goblin 3", () => {
 		const source = token({ id: "g2", name: "Goblin 2", x: 105, y: 105 });
 		const clipboard = buildTokenClipboard([source.id], [source], () => false);

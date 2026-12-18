@@ -24,6 +24,7 @@ import { armCampaignDataDeadline } from "./sync-slice";
 import type {
 	Campaign,
 	CampaignLoadStatus,
+	CampaignMember,
 	Invite,
 	InviteStatus,
 	MembershipRole,
@@ -334,12 +335,7 @@ export interface CampaignSlice {
 		newOwnerId: string,
 	) => Promise<TransferCampaignOwnershipResult>;
 	loadCampaignMembersAndInvites: (campaignId: string) => Promise<{
-		members: Array<{
-			id: string;
-			userId: string;
-			email: string;
-			role: MembershipRole;
-		}>;
+		members: CampaignMember[];
 		invites: Invite[];
 	}>;
 	resetCampaigns: () => void;
@@ -1131,36 +1127,15 @@ export const createCampaignSlice: StateCreator<
 
 		const targetEmail = email.trim().toLowerCase();
 
-		// 1. Contar membros (excluindo owner)
-		const { data: memberCountData, error: memberError } = await supabase
-			.from(SUPABASE_TABLES.memberships)
-			.select("user_id")
-			.eq("campaign_id", campaignId)
-			.neq("role", "owner");
-
-		if (memberError) {
-			set({
-				syncError: `Erro ao validar limite de membros: ${memberError.message}`,
-			});
-			return;
-		}
-
-		// 2. Contar convites pendentes
-		const { data: inviteCountData, error: inviteError } = await supabase
-			.from(SUPABASE_TABLES.invites)
-			.select("id")
-			.eq("campaign_id", campaignId)
-			.eq("status", "pending");
-
-		if (inviteError) {
-			set({
-				syncError: `Erro ao validar limite de convites: ${inviteError.message}`,
-			});
-			return;
+		const { members, invites } =
+			await get().loadCampaignMembersAndInvites(campaignId);
+		if (members.some((member) => member.email?.toLowerCase() === targetEmail)) {
+			throw new Error("Essa pessoa já está na mesa.");
 		}
 
 		const totalParticipants =
-			(memberCountData?.length || 0) + (inviteCountData?.length || 0);
+			members.filter((member) => member.role !== "owner").length +
+			invites.length;
 		const memberLimit =
 			get().campaigns.find((campaign) => campaign.id === campaignId)
 				?.memberLimit ?? 6;
@@ -1183,6 +1158,9 @@ export const createCampaignSlice: StateCreator<
 		});
 
 		if (error) {
+			// O índice do banco aceita um convite pendente por e-mail.
+			if (error.code === "23505")
+				throw new Error("Este e-mail já tem um convite pendente.");
 			set({ syncError: `Erro ao enviar convite: ${error.message}` });
 			throw error;
 		}
@@ -1348,23 +1326,29 @@ export const createCampaignSlice: StateCreator<
 			throw invitesError;
 		}
 
+		const members = (membersData ?? []).map((m) => ({
+			id: m.membership_id,
+			userId: m.user_id,
+			name: m.display_name ?? null,
+			email: m.email,
+			role: m.role as MembershipRole,
+		}));
+		const memberEmails = new Set(members.map((m) => m.email?.toLowerCase()));
+
 		return {
-			members: (membersData ?? []).map((m) => ({
-				id: m.membership_id,
-				userId: m.user_id,
-				// O e-mail só vem para o mestre e para a própria pessoa.
-				email: m.email ?? m.display_name ?? "Participante",
-				role: m.role as MembershipRole,
-			})),
-			invites: (invitesData ?? []).map((i) => ({
-				id: i.id,
-				campaignId: i.campaign_id,
-				email: i.email,
-				role: i.role as "editor" | "viewer",
-				status: i.status as InviteStatus,
-				invitedBy: i.invited_by,
-				createdAt: new Date(i.created_at).getTime(),
-			})),
+			members,
+			// Quem já entrou não é convidado: cada pessoa aparece e conta uma vez.
+			invites: (invitesData ?? [])
+				.filter((i) => !memberEmails.has(i.email.trim().toLowerCase()))
+				.map((i) => ({
+					id: i.id,
+					campaignId: i.campaign_id,
+					email: i.email,
+					role: i.role as "editor" | "viewer",
+					status: i.status as InviteStatus,
+					invitedBy: i.invited_by,
+					createdAt: new Date(i.created_at).getTime(),
+				})),
 		};
 	},
 });

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, type Mock, vi } from "vitest";
 import { cleanClientContext } from "../../../supabase/functions/_shared/ia-mesa-guard";
 import {
 	buildClaudeRequest,
@@ -13,6 +13,8 @@ import {
 	nextSaoPauloMidnightIso,
 	selectIaMesaModel,
 } from "../../../supabase/functions/ia-mesa-chat/logic";
+
+type CallModel = Parameters<typeof handleIaMesaTurn>[1]["callModel"];
 
 function firstRequest(callModel: {
 	mock: { calls: readonly (readonly unknown[])[] };
@@ -48,9 +50,9 @@ function deps(overrides: {
 	apiKey?: string | null;
 	consume?: "allowed" | "limited" | "error";
 	now?: Date;
-	callModel?: ReturnType<typeof vi.fn>;
+	callModel?: Mock<CallModel>;
 }) {
-	const callModel = overrides.callModel ?? vi.fn();
+	const callModel = overrides.callModel ?? vi.fn<CallModel>();
 	const isAllowed = vi.fn(async () => overrides.allowed ?? true);
 	const isStaff = vi.fn(async () => overrides.staff ?? true);
 	const consume = vi.fn(async () => overrides.consume ?? "allowed");

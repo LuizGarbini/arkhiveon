@@ -15,6 +15,7 @@ export interface CopiedToken {
 	/** Nome sem o sufixo " 2", " 3"… A colagem é que escolhe o próximo número. */
 	nameBase: string;
 	avatarUrl: string | null;
+	figure?: VTTToken["figure"];
 	sizeCells: number;
 	rotation: number;
 	layer: VTTLayer;
@@ -39,6 +40,7 @@ export interface PastedToken {
 	requiresSheet?: boolean;
 	name: string;
 	avatarUrl: string | null;
+	figure?: VTTToken["figure"];
 	sizeCells: number;
 	rotation: number;
 	layer: VTTLayer;
@@ -144,6 +146,7 @@ export function buildTokenClipboard(
 			sheet: sheet && structuredClone(sheet),
 			requiresSheet: token.hasIndependentSheet,
 			avatarUrl: token.avatarUrl ?? null,
+			...(token.figure ? { figure: token.figure } : {}),
 			sizeCells: token.sizeCells,
 			rotation: token.rotation,
 			layer: token.layer,
@@ -234,6 +237,7 @@ export function planTokenPaste(
 			sheet: token.sheet,
 			requiresSheet: token.requiresSheet,
 			avatarUrl: token.avatarUrl,
+			...(token.figure ? { figure: token.figure } : {}),
 			sizeCells: token.sizeCells,
 			rotation: token.rotation,
 			layer: token.layer,

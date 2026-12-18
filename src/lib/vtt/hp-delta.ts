@@ -8,6 +8,8 @@ export interface HpDeltaState {
 	temp: number;
 	/** Há como gravar a vida temporária (senão o dano vai direto no PV). */
 	canTemp: boolean;
+	/** Caído e ainda testando contra a morte: dano em 0 PV soma falha. */
+	dying?: boolean;
 }
 
 export interface HpDeltaPlan {

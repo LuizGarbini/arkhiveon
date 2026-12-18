@@ -152,7 +152,7 @@ describe("Status S2 — quem vê o quê", () => {
 			isGM: false,
 			tokens: [{ ...base, isHidden: true }],
 		});
-		render(<VTTTokenStatusTooltip />);
+		render(<VTTTokenStatusTooltip visibleIds={new Set(["tok-1"])} />);
 		act(() => useVTTStore.getState().setHoveredStatusTokenId("tok-1"));
 		expect(screen.queryByTestId("token-status-anchor")).toBeNull();
 		act(() => useVTTStore.setState({ tokens: [{ ...base, layer: "gm" }] }));

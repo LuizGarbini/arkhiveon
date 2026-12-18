@@ -210,9 +210,34 @@ describe("anotar movimento", () => {
 
 	it("guarda a rodada do combate quando há combate em andamento", async () => {
 		const { useCombatStore } = await import("./combat-store");
-		useCombatStore.setState({ status: "ready", round: 3 });
-		expect(recordMove(input)?.round).toBe(3);
-		useCombatStore.setState({ status: "idle", round: null });
+		useCombatStore.setState({
+			sceneId: "s1",
+			status: "ready",
+			round: 3,
+			turnId: "vez",
+			combatId: "encontro",
+			combatants: [
+				{
+					id: "vez",
+					tokenId: input.tokenId,
+					initiative: 12,
+					dex: 10,
+					sortKey: 0,
+				},
+			],
+		});
+		expect(recordMove(input)).toMatchObject({ round: 3, combatId: "encontro" });
+		expect(
+			recordMove({ ...input, tokenId: "outro" })?.combatId,
+		).toBeUndefined();
+		useCombatStore.setState({
+			sceneId: null,
+			status: "idle",
+			round: null,
+			turnId: null,
+			combatId: null,
+			combatants: [],
+		});
 		expect(recordMove(input)?.round).toBeNull();
 	});
 
@@ -541,4 +566,16 @@ describe("recarregar não mistura linhas velhas", () => {
 		expect(useMoveStore.getState().moves.map((m) => m.id)).toContain(move?.id);
 		expect(useMoveStore.getState().failedIds).toEqual([move?.id]);
 	});
+});
+
+it("registra a distância dos trechos com a regra 5-10-5 contínua", async () => {
+	useVTTStore.setState({ diagonalRule: "5105" });
+	const path = [at(1, 1), at(2, 2), at(3, 1)];
+	const move = recordMove(
+		{ ...input, from: path[0], to: path[2], path },
+		Promise.resolve(true),
+	);
+	expect(move?.distance).toBe(4.5);
+	await flush();
+	expect(db.inserts[0]).toMatchObject({ distance: 4.5 });
 });

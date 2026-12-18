@@ -1,4 +1,11 @@
 import type { Database } from "@/lib/database.types";
+import { readAmbiencePreset } from "./ambience-audio";
+import { readStudioCryptFloor } from "./studio-crypt-floor";
+import { isStudioEnvironment } from "./studio-environment";
+import { readStudioFurniture } from "./studio-furniture";
+import { readStudioSurfaceEffects } from "./studio-surface-effects";
+import { readStudioWater } from "./studio-water";
+import { readTokenFigure } from "./token-figure";
 import type {
 	VTTAura,
 	VTTFogPath,
@@ -11,14 +18,43 @@ import type {
 	VTTToken,
 } from "./types";
 import { toLightLevel } from "./vision";
+
+function isSceneRatio(value: unknown): value is number {
+	return typeof value === "number" && value >= 0 && value <= 1;
+}
+
 export function mapSceneRow(
 	row: Database["public"]["Tables"]["vtt_scenes"]["Row"],
 ): VTTScene {
+	const {
+		arrival_x_ratio: x,
+		arrival_y_ratio: y,
+		studio_entry_x_ratio: entryX,
+		studio_entry_y_ratio: entryY,
+	} = row;
+	const publicationArrival =
+		isSceneRatio(x) && isSceneRatio(y) ? { x, y } : undefined;
 	return {
 		id: row.id,
 		campaignId: row.campaign_id,
 		name: row.name,
+		...(row.arrival_text && { arrivalText: row.arrival_text }),
 		mapImageUrl: row.map_image_url,
+		ambiencePreset: readAmbiencePreset(row.ambience_preset),
+		combatAmbiencePreset: readAmbiencePreset(row.combat_ambience_preset),
+		combatActive: typeof row.combat_round === "number" && row.combat_round > 0,
+		publicationArrival,
+		studioEntryPoint:
+			isSceneRatio(entryX) && isSceneRatio(entryY)
+				? { x: entryX, y: entryY }
+				: undefined,
+		studioEnvironment: isStudioEnvironment(row.studio_environment)
+			? row.studio_environment
+			: null,
+		studioCryptFloor: readStudioCryptFloor(row.studio_crypt_floor),
+		studioFurniture: readStudioFurniture(row.studio_furniture),
+		studioWater: readStudioWater(row.studio_water),
+		studioSurfaceEffects: readStudioSurfaceEffects(row.studio_surface_effects),
 		gridType: row.grid_type as VTTGridType,
 		gridSize: row.grid_size,
 		gridColor: row.grid_color,
@@ -76,6 +112,7 @@ export function mapTokenRow(
 		npcId: row.npc_id,
 		name: row.name,
 		avatarUrl: row.avatar_url,
+		figure: readTokenFigure(row.miniature_style),
 		layer: row.layer as VTTLayer,
 		x: Number(row.x),
 		y: Number(row.y),

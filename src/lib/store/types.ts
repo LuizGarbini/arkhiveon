@@ -150,7 +150,6 @@ export interface ActivityEntry {
 	entityId: string;
 	entityName: string;
 	actorName?: string;
-	actorEmail?: string;
 }
 
 export interface AppNotification {
@@ -206,6 +205,8 @@ export interface Character {
 	alignment: string;
 	level: number;
 	xp: number;
+	/** O nível mudou e alguém ainda precisa conferir o resto da ficha. */
+	levelReview?: { from: number; to: number } | null;
 	age: string;
 	height: string;
 	weight: string;
@@ -311,6 +312,15 @@ export interface Character {
 	/** Usuários marcados quando `share` é `chosen`. */
 	sharedWith?: string[];
 	/**
+	 * Herói pronto à espera de um jogador. Só vale enquanto a ficha é do mestre;
+	 * quem a pega pela `claim_open_seat` apaga a marca. Vive em `data`.
+	 */
+	seat?: "open";
+	/** Uma frase sobre o herói, para o cartão de quem escolhe. Vive em `data`. */
+	pitch?: string;
+	/** Miniatura 3D da peça quando o próprio jogador a põe na mesa. Vive em `data`. */
+	figure?: import("@/lib/vtt/token-figure").TokenFigure;
+	/**
 	 * Quem criou a ficha (`characters.created_by`). Só leitura: vem da coluna,
 	 * nunca é gravado em `data`. Define quem pode vincular itens da campanha.
 	 */
@@ -390,6 +400,8 @@ export interface InventoryWeaponStats {
 	extraDamage?: InventoryWeaponExtraDamage[];
 	/** Dado com as duas mãos (arma versátil). Só usado no texto do detalhe. */
 	versatileDice?: string;
+	/** Texto livre, como no Item: "1,5 m", "24/96 m". */
+	range?: string;
 }
 
 export interface TrainingActivity {
@@ -423,6 +435,8 @@ export interface Spell {
 	duration: string;
 	description: string;
 	is_homebrew?: boolean;
+	/** Chave estável do catálogo. Falta em fichas antigas e em magias próprias. */
+	catalog_key?: string | null;
 }
 
 export interface Feat {
@@ -560,6 +574,8 @@ export interface Session {
 	dmNotes: string;
 	mood: string;
 	entityLinks: EntityLink[];
+	/** Conversa da mesa encerrada junto com esta crônica. */
+	feedSessionId?: string | null;
 }
 
 export interface Item extends WorldEntityFields {
@@ -799,6 +815,18 @@ export interface Quest extends WorldEntityFields {
 	notes?: string;
 }
 
+export type CoinKind = "PC" | "PP" | "PE" | "PO" | "PL";
+
+/** Parte de um saque que vai para uma ficha. */
+export interface LootDelivery {
+	lootId: string;
+	characterId: string;
+	quantity: number;
+}
+
+/** Onde ficam missões e saques: no servidor ou só neste aparelho. */
+export type GroupRecordsStatus = "loading" | "ready" | "local";
+
 export interface PartyLootItem {
 	id: string;
 	createdAt: number;
@@ -810,6 +838,8 @@ export interface PartyLootItem {
 	isClaimed?: boolean;
 	claimedByCharacterId?: string;
 	claimedByCharacterName?: string;
+	/** Moeda do tesouro. Entregue, soma no campo de moedas da ficha. */
+	coin?: CoinKind;
 }
 export type MembershipRole = "owner" | "editor" | "viewer";
 
@@ -834,6 +864,16 @@ export interface Membership {
 }
 
 export type InviteStatus = "pending" | "accepted" | "declined" | "expired";
+
+export interface CampaignMember {
+	id: string;
+	userId: string;
+	/** Nome do cadastro. Nulo se a pessoa não informou. */
+	name?: string | null;
+	/** O servidor só devolve ao titular da campanha e à própria pessoa. */
+	email: string | null;
+	role: MembershipRole;
+}
 
 export interface Invite {
 	id: string;
@@ -871,12 +911,7 @@ export type TransferCampaignOwnershipStatus =
 export interface TransferCampaignOwnershipResult {
 	status: TransferCampaignOwnershipStatus;
 	message: string;
-	members?: Array<{
-		id: string;
-		userId: string;
-		email: string;
-		role: MembershipRole;
-	}>;
+	members?: CampaignMember[];
 	invites?: Invite[];
 }
 
@@ -1057,12 +1092,7 @@ export interface RPGState {
 		newOwnerId: string,
 	) => Promise<TransferCampaignOwnershipResult>;
 	loadCampaignMembersAndInvites: (campaignId: string) => Promise<{
-		members: Array<{
-			id: string;
-			userId: string;
-			email: string;
-			role: MembershipRole;
-		}>;
+		members: CampaignMember[];
 		invites: Invite[];
 	}>;
 	resetCampaigns: () => void;
@@ -1084,6 +1114,10 @@ export interface RPGState {
 	addCharacter: (
 		character: Partial<Omit<Character, "id" | "createdAt">>,
 	) => Character;
+	createCharacter: (
+		id: string,
+		character: Partial<Omit<Character, "id" | "createdAt">>,
+	) => Promise<import("./character-slice").CreateCharacterResult>;
 	updateCharacter: (
 		id: string,
 		character: Partial<Character>,
@@ -1106,8 +1140,11 @@ export interface RPGState {
 	removeNpc: (id: string) => void;
 
 	sessions: Session[];
-	addSession: (session: Partial<Omit<Session, "id" | "createdAt">>) => Session;
-	updateSession: (id: string, session: Partial<Session>) => void;
+	/** Resolvem só depois do banco. Rejeitam com o motivo, já em português. */
+	addSession: (
+		session: Partial<Omit<Session, "id" | "createdAt">>,
+	) => Promise<Session>;
+	updateSession: (id: string, session: Partial<Session>) => Promise<void>;
 	removeSession: (id: string) => void;
 
 	items: Item[];
@@ -1154,11 +1191,10 @@ export interface RPGState {
 	) => PartyLootItem;
 	updatePartyLootItem: (id: string, item: Partial<PartyLootItem>) => void;
 	removePartyLootItem: (id: string) => void;
-	claimPartyLootItem: (
-		id: string,
-		characterId: string,
-		characterName: string,
-	) => void;
+	/** Passa saques para as fichas. Rejeita com mensagem pronta para a tela. */
+	deliverPartyLoot: (deliveries: readonly LootDelivery[]) => Promise<void>;
+	refreshDelivered: () => Promise<void>;
+	groupRecordsStatus: GroupRecordsStatus;
 
 	worldNews: WorldNews[];
 	newsComments: NewsComment[];

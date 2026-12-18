@@ -7,7 +7,7 @@ import {
 	within,
 } from "@testing-library/react";
 import { useState } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, type Mock, vi } from "vitest";
 import { computeEffectiveStats } from "@/core/rules";
 import type { Character, InventoryItem, Item } from "@/lib/store/types";
 import { SYSTEM_CONFIG } from "@/lib/systems";
@@ -91,8 +91,8 @@ function character(extra: Partial<Character> = {}): Character {
 }
 
 function rolls(): SheetRolls & {
-	check: ReturnType<typeof vi.fn>;
-	formula: ReturnType<typeof vi.fn>;
+	check: Mock<SheetRolls["check"]>;
+	formula: Mock<SheetRolls["formula"]>;
 } {
 	return { rolling: false, check: vi.fn(), formula: vi.fn() };
 }
@@ -101,6 +101,9 @@ const resourcesApi = () => ({
 	canEdit: true,
 	isStaff: false,
 	save: vi.fn(),
+	changeSlots: vi.fn(async () => true),
+	longRest: vi.fn(async () => true),
+	cast: vi.fn(async () => ({ ok: true as const, replayed: false })),
 	saveVision: vi.fn(),
 });
 

@@ -23,15 +23,22 @@ vi.mock("../supabase", async (original) => ({
 	}),
 }));
 
+import { memberLabel } from "../account/person-name";
 import { useRPGStore } from "../store";
 
 it("mostra o nome quando o servidor não entrega o e-mail", async () => {
 	const { members } = await useRPGStore
 		.getState()
 		.loadCampaignMembersAndInvites("c1");
-	expect(members.map(({ email }) => email)).toEqual([
+	expect(members.map(memberLabel)).toEqual([
 		"eu@exemplo.test",
 		"Odila",
 		"Participante",
+	]);
+	// O e-mail escondido não vira texto inventado.
+	expect(members.map(({ email }) => email)).toEqual([
+		"eu@exemplo.test",
+		null,
+		null,
 	]);
 });

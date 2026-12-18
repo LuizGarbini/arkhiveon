@@ -111,6 +111,21 @@ describe("quem mandou vem do tópico (3.2)", () => {
 		).toEqual({ accept: false, reason: "gm_topic_only" });
 	});
 
+	it("aceita avisos de visibilidade apenas do canal do mestre", () => {
+		const event = "token_visibility_changed";
+		expect(
+			admitInbound({ ...base, topic: vttUserTopic(C, S, B), event }),
+		).toEqual({
+			accept: false,
+			reason: "gm_topic_only",
+		});
+		expect(
+			admitInbound({ ...base, topic: vttGmTopic(C, S), event }),
+		).toMatchObject({
+			accept: true,
+		});
+	});
+
 	it("X2: mensagem de outra campanha ou cena é descartada", () => {
 		expect(
 			admitInbound({

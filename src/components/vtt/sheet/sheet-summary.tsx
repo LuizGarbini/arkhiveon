@@ -4,7 +4,6 @@ import { SavingThrowBonusEditor } from "@/components/character-sheet/view/saving
 import { OriginChipItem } from "@/components/character-sheet/view/ui-primitives";
 import {
 	calculateProficiencyBonus,
-	calculateSavingThrowModifier,
 	characterAttributeScore,
 	computePassivePerception,
 	describeItemEffects,
@@ -20,6 +19,7 @@ import { type Character, getAttributeFullName } from "@/lib/store";
 import type { SystemConfig } from "@/lib/systems";
 import { cn } from "@/lib/utils";
 import { abilityModifier } from "@/lib/vtt/combat";
+import { sheetSavingThrow } from "@/lib/vtt/sheet-saving-throws";
 import { ArcaneShieldGlyph } from "./sheet-icons";
 import { SheetResources } from "./sheet-resources";
 import type { SheetRolls } from "./sheet-types";
@@ -260,13 +260,7 @@ export function SummaryTab({
 							hasSave && character.savingThrowProficiencies?.[attr.key],
 						);
 						const saveMod = hasSave
-							? calculateSavingThrowModifier({
-									abilityScore: score,
-									proficiencyBonus: proficiency,
-									isProficient: proficient,
-									miscBonus: stats.saves.total,
-									customBonus: character.savingThrowBonuses?.[saveAbility],
-								})
+							? sheetSavingThrow(character, stats, saveAbility)
 							: 0;
 						return (
 							<div key={attr.key} className="flex min-w-0 flex-col">

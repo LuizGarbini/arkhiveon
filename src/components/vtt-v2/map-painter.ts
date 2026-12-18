@@ -1,27 +1,96 @@
 import type { Layer } from "./scene-preview";
 import type { TerrainFinish } from "./studio-finish";
-import type { StudioMap, Surface, Tiles } from "./studio-model";
+import { paintFloorInlays } from "./studio-floor-art";
+import type { FloorInlay } from "./studio-floor-inlays";
+import { laidStonePattern, paintRaggedPaving } from "./studio-laid-stone";
+import {
+	type StudioMap,
+	type Surface,
+	studioOpeningIsHorizontal,
+	studioWallNeighbors,
+	type Tiles,
+} from "./studio-model";
+import { paintRockGround } from "./studio-rock-ground";
 import { paintTerrainFinish } from "./terrain-finish-painter";
 
 const tileColors: Record<Surface, [number, number, number]> = {
 	floor: [89, 81, 83],
+	pavers: [92, 83, 72],
 	wood: [98, 62, 38],
 	dirt: [96, 72, 45],
 	grass: [49, 80, 63],
 	water: [26, 76, 90],
 	wall: [64, 69, 84],
 	door: [114, 72, 47],
+	window: [64, 69, 84],
 };
 
 const textureCell: Record<Surface, number> = {
 	floor: 0,
+	pavers: 0,
 	grass: 1,
 	water: 2,
 	wall: 3,
 	door: 4,
+	window: 3,
 	wood: 4,
 	dirt: 5,
 };
+
+function paintStoneCourses(
+	ctx: CanvasRenderingContext2D,
+	col: number,
+	row: number,
+	width: number,
+	height: number,
+	slate: boolean,
+) {
+	const courses = slate ? 2 : 3;
+	const courseHeight = height / courses;
+	const stonesPerCell = slate ? 1 : 2;
+	const stoneWidth = width / stonesPerCell;
+	const gap = Math.min(width, height) * 0.035;
+	ctx.save();
+	ctx.translate(col * width, row * height);
+	ctx.beginPath();
+	ctx.rect(0, 0, width + 0.4, height + 0.4);
+	ctx.clip();
+	for (let course = 0; course < courses; course++) {
+		const courseId = row * courses + course;
+		const stagger = courseId % 2 === 0 ? 0 : 0.5;
+		for (
+			let index = Math.floor(-stagger);
+			index + stagger < stonesPerCell;
+			index++
+		) {
+			const stoneId = col * stonesPerCell + index;
+			const hash =
+				(Math.imul(stoneId + 13, 374761393) ^
+					Math.imul(courseId + 7, 668265263)) >>>
+				0;
+			const x = (index + stagger) * stoneWidth + gap / 2;
+			const y = course * courseHeight + gap / 2;
+			const w = stoneWidth - gap;
+			const h = courseHeight - gap;
+			const hue = slate ? 202 + (hash % 28) : 32 + (hash % 15);
+			const light = (slate ? 37 : 42) + ((hash >>> 12) % 18);
+			ctx.beginPath();
+			ctx.roundRect(x, y, w, h, gap * (0.65 + (hash % 5) / 12));
+			ctx.fillStyle = `hsla(${hue}, 15%, ${light}%, ${slate ? 0.67 : 0.8})`;
+			ctx.fill();
+			ctx.strokeStyle = slate
+				? "rgba(16, 21, 32, .79)"
+				: "rgba(32, 26, 21, .55)";
+			ctx.lineWidth = gap * 0.52;
+			ctx.stroke();
+			ctx.fillStyle = slate
+				? "rgba(188, 209, 232, .26)"
+				: "rgba(243, 225, 195, .19)";
+			ctx.fillRect(x + gap, y + gap * 0.65, w - gap * 2, gap * 0.48);
+		}
+	}
+	ctx.restore();
+}
 
 export function drawGround(
 	ctx: CanvasRenderingContext2D,
@@ -34,6 +103,7 @@ export function drawGround(
 	textures?: HTMLImageElement | null,
 	transparent = false,
 	finish?: TerrainFinish,
+	inlays?: readonly FloorInlay[],
 ) {
 	if (background) ctx.drawImage(background, 0, 0, width, height);
 	else if (!transparent) {
@@ -52,7 +122,22 @@ export function drawGround(
 	}
 	const w = width / map.width;
 	const h = height / map.height;
+	const naturalRock =
+		finish?.style === "cavern" && paintRockGround(ctx, finish, w, h);
+	const slabs =
+		finish?.style === "stonework" || finish?.style === "harbor"
+			? laidStonePattern(ctx, "slabs", w, h)
+			: null;
+	const setts = finish ? laidStonePattern(ctx, "setts", w, h) : null;
 	for (const [key, tile] of Object.entries(tiles)) {
+		if (naturalRock && tile === "floor") continue;
+		const laid = tile === "floor" ? slabs : tile === "pavers" ? setts : null;
+		if (laid) {
+			const [col, row] = key.split(",").map(Number);
+			ctx.fillStyle = laid;
+			ctx.fillRect(col * w, row * h, w + 0.4, h + 0.4);
+			continue;
+		}
 		const [col, row] = key.split(",").map(Number);
 		const x = col * w;
 		const y = row * h;
@@ -78,8 +163,13 @@ export function drawGround(
 			ctx.fillStyle = `rgb(${tileColors[tile].map((v) => v + shade).join(",")})`;
 			ctx.fillRect(x, y, w + 0.4, h + 0.4);
 		}
+		const slate = tile === "floor" && finish?.style === "crypt";
+		if (tile === "pavers" || slate) {
+			paintStoneCourses(ctx, col, row, w, h, slate);
+			continue;
+		}
 		ctx.lineWidth = Math.max(1, w * 0.045);
-		if (tile === "wall" || tile === "door") {
+		if (tile === "wall" || tile === "door" || tile === "window") {
 			ctx.fillStyle = "rgba(0, 0, 0, .36)";
 			ctx.fillRect(x, y + h * 0.7, w, h * 0.3);
 			ctx.fillStyle = "rgba(238, 227, 252, .17)";
@@ -91,6 +181,31 @@ export function drawGround(
 				ctx.beginPath();
 				ctx.arc(x + w * 0.71, y + h * 0.49, w * 0.055, 0, Math.PI * 2);
 				ctx.fill();
+			} else if (tile === "window") {
+				const horizontal = studioOpeningIsHorizontal(
+					studioWallNeighbors(tiles, col, row),
+				);
+				ctx.save();
+				ctx.translate(x + w / 2, y + h / 2);
+				if (!horizontal) ctx.rotate(Math.PI / 2);
+				const along = horizontal ? w : h;
+				const across = horizontal ? h : w;
+				ctx.fillStyle = "rgb(173, 155, 123)";
+				ctx.fillRect(
+					-along * 0.41,
+					-across * 0.17,
+					along * 0.82,
+					across * 0.34,
+				);
+				ctx.fillStyle = "rgb(41, 81, 97)";
+				for (const side of [-1, 1])
+					ctx.fillRect(
+						side * along * 0.205 - along * 0.17,
+						-across * 0.12,
+						along * 0.34,
+						across * 0.24,
+					);
+				ctx.restore();
 			}
 		} else if (!finish && (tile === "floor" || tile === "wood")) {
 			ctx.strokeStyle = "rgba(20, 16, 22, .28)";
@@ -111,7 +226,9 @@ export function drawGround(
 			ctx.stroke();
 		}
 	}
+	if (finish && setts) paintRaggedPaving(ctx, finish, setts, w, h);
 	if (finish) paintTerrainFinish(ctx, finish, w, h);
+	if (inlays) paintFloorInlays(ctx, inlays, w, h);
 	if (!grid) return;
 	ctx.strokeStyle = "rgba(222, 206, 245, .16)";
 	ctx.lineWidth = 1;
