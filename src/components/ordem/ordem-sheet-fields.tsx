@@ -99,7 +99,7 @@ export function OrdemSheetFields({
 	}
 
 	const limiteCarga = calculateLimiteCarga(atributos.for);
-	const dtRitual = calculateDTRitual(1, atributos.int);
+	const dtRitual = calculateDTRitual(nex, atributos.pre);
 	const pePorTurno = calculatePETurno(nex);
 	const bonusAttributePoints = getBonusAttributePointsFromNex(nex);
 	const maxCircle = getMaxRitualCircle(nex);

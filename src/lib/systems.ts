@@ -277,7 +277,7 @@ export const SYSTEM_CONFIG: Record<RpgSystem, SystemConfig> = {
 		Icon: Skull,
 		accent: "text-rose-300",
 		bgAccent: "from-rose-500/15 to-zinc-500/5",
-		defaultDice: "d100",
+		defaultDice: "d20",
 		sections: [
 			"identity",
 			"abilities",
@@ -298,6 +298,12 @@ export const SYSTEM_CONFIG: Record<RpgSystem, SystemConfig> = {
 			{
 				key: "nex",
 				label: "Nível de Exposição Paranormal (NEX %)",
+				type: "number",
+				section: "identity",
+			},
+			{
+				key: "prestigio",
+				label: "Pontos de Prestígio (PP)",
 				type: "number",
 				section: "identity",
 			},
@@ -776,7 +782,8 @@ export function getFactionsTabConfig(system?: string): FactionsTabConfig {
 			return {
 				label: "Patronos & Organizações",
 				eyebrow: "Mesa D&D",
-				description: "Patronos de Grupo, Famílias Nobres, Ordens e Cultos da Campanha",
+				description:
+					"Patronos de Grupo, Famílias Nobres, Ordens e Cultos da Campanha",
 				Icon: Crown,
 				accentColor: "text-amber-400",
 			};
@@ -784,7 +791,8 @@ export function getFactionsTabConfig(system?: string): FactionsTabConfig {
 			return {
 				label: "Organizações & Cultos",
 				eyebrow: "Ordem Paranormal",
-				description: "Grupos de Investigação, Empresas de Fachada e Cultos Elementais",
+				description:
+					"Grupos de Investigação, Empresas de Fachada e Cultos Elementais",
 				Icon: Eye,
 				accentColor: "text-purple-400",
 			};
@@ -800,7 +808,8 @@ export function getFactionsTabConfig(system?: string): FactionsTabConfig {
 			return {
 				label: "Clãs & Seitas",
 				eyebrow: "Vampire: The Masquerade",
-				description: "Seitas da Camarilla, Anarchs, Sabbat e Coteries da Cidade",
+				description:
+					"Seitas da Camarilla, Anarchs, Sabbat e Coteries da Cidade",
 				Icon: Moon,
 				accentColor: "text-rose-400",
 			};

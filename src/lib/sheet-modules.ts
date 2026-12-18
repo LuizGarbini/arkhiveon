@@ -51,7 +51,6 @@ const SYSTEMS_WITHOUT_FEATS = new Set<RpgSystem>([
 const SYSTEMS_WITHOUT_MAGIC = new Set<RpgSystem>([
 	"vampire",
 	"coc",
-	"ordem",
 	"contosloop",
 	"mausritter",
 	"cyberpunkred",

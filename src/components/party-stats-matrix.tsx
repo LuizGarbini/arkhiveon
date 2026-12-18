@@ -4,6 +4,7 @@ import { useCombatSummaries } from "@/components/character-sheet/use-linked-item
 import { EntityImageViewer } from "@/components/images/entity-image-viewer";
 import { useAuth } from "@/lib/auth";
 import { canViewCharacter } from "@/lib/content-audience";
+import { ordemInitiativeText } from "@/lib/ordem/skills";
 import { useActiveCampaignRole, useRPGStore } from "@/lib/store";
 import { formatModifier } from "@/lib/store/helpers";
 import { cn } from "@/lib/utils";
@@ -152,12 +153,13 @@ export function PartyStatsMatrix() {
 									<td className="py-3 px-3 text-center">
 										<span className="inline-flex items-center gap-1 rounded-lg border border-amber-500/20 bg-amber-500/10 px-2 py-0.5 font-display text-xs font-bold text-amber-400 tabular-nums font-mono">
 											<Zap className="h-3 w-3" />
-											{formatModifier(
-												combat.get(char.id)?.initiative ??
-													(typeof char.initiative === "number"
-														? char.initiative
-														: 0),
-											)}
+											{ordemInitiativeText(char) ??
+												formatModifier(
+													combat.get(char.id)?.initiative ??
+														(typeof char.initiative === "number"
+															? char.initiative
+															: 0),
+												)}
 										</span>
 									</td>
 									<td className="py-3 px-3 text-center font-mono text-xs text-muted-foreground tabular-nums">

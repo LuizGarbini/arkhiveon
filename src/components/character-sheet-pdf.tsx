@@ -9,10 +9,12 @@ import {
 } from "@react-pdf/renderer";
 import {
 	buildEquipmentReport,
+	characterAttributeScore,
 	type EquipmentReport,
 	isWeaponAbilityKey,
 	speedUnitOf,
 } from "@/core/rules";
+import { ordemInitiativeText } from "@/lib/ordem/skills";
 import { normalizeSheetLayout, SHEET_MODULE_LABELS } from "@/lib/sheet-modules";
 import type {
 	Character,
@@ -20,7 +22,7 @@ import type {
 	SheetModuleConfig,
 	SheetModuleKind,
 } from "@/lib/store";
-import { systemLabel } from "@/lib/store";
+import { getAttributeExtraInfo, systemLabel } from "@/lib/store";
 import { SYSTEM_CONFIG } from "@/lib/systems";
 
 export type CharacterSheetPdfVariant = "color" | "blackAndWhite";
@@ -339,9 +341,10 @@ export function CharacterSheetPdfDocument({
 								/>
 								<QuickPdfStat
 									label="Iniciativa"
-									value={formatSigned(
-										report?.initiative ?? character.initiative,
-									)}
+									value={
+										ordemInitiativeText(character) ??
+										formatSigned(report?.initiative ?? character.initiative)
+									}
 									theme={theme}
 								/>
 								<QuickPdfStat
@@ -477,6 +480,14 @@ function moduleFields(
 			];
 		case "abilities":
 			return (config.attributes || []).map((attr) => {
+				if (character.system === "ordem") {
+					const score = characterAttributeScore(character, attr.key);
+					return field(
+						attr.label,
+						`${score} (${getAttributeExtraInfo(score, "ordem")})`,
+						{ emphasis: true },
+					);
+				}
 				const val = isStandardKey(attr.key)
 					? Number(character[attr.key]) || 0
 					: Number(character.systemAttributes?.[attr.key]) || 0;
@@ -503,7 +514,8 @@ function moduleFields(
 				field("Classe de Armadura", String(report?.ac ?? character.armorClass)),
 				field(
 					"Iniciativa",
-					formatSigned(report?.initiative ?? character.initiative),
+					ordemInitiativeText(character) ??
+						formatSigned(report?.initiative ?? character.initiative),
 				),
 				field("Movimento", String(report?.speed ?? character.speed)),
 				field("Dados de Vida", character.hitDice),

@@ -153,3 +153,202 @@ describe("rolagem da ficha no chat da mesa", () => {
 		expect(await screen.findByText("terminar rolagem")).toBeTruthy();
 	});
 });
+
+describe("Ordem Paranormal na mesa", () => {
+	function openAgent(agility: number) {
+		useRPGStore.setState({
+			characters: [
+				{
+					...thorin,
+					system: "ordem",
+					strength: 2,
+					systemAttributes: { agility, intellect: 1, presence: 1, vigor: 1 },
+				} as unknown as Character,
+			],
+		});
+		render(<VTTSheetDrawer onUpdateToken={async () => {}} />);
+	}
+
+	it("rola tantos d20 quanto o atributo e vale o maior", async () => {
+		useRollStore.setState({ status: "ready" });
+		feed.rollOnTable.mockResolvedValue({
+			ok: true,
+			total: 30,
+			rolls: [4, 17, 9],
+		});
+		openAgent(3);
+		fireEvent.click(
+			screen.getByRole("button", { name: "Rolar Agilidade (3d20)" }),
+		);
+		expect(feed.rollOnTable).toHaveBeenCalledWith(
+			expect.objectContaining({
+				formula: "3d20",
+				label: "Agilidade · maior de 3d20",
+			}),
+		);
+		// O dado da bandeja é um só; o que vale entre os três é o 17.
+		expect(await screen.findByText("AGI: 17 = 17")).toBeTruthy();
+	});
+
+	it("atributo 0 rola 2d20 e vale o menor", async () => {
+		useRollStore.setState({ status: "ready" });
+		feed.rollOnTable.mockResolvedValue({ ok: true, total: 21, rolls: [17, 4] });
+		openAgent(0);
+		fireEvent.click(
+			screen.getByRole("button", { name: "Rolar Agilidade (2d20 (menor))" }),
+		);
+		expect(await screen.findByText("AGI: 4 = 4")).toBeTruthy();
+	});
+
+	it("sem os dados do servidor, não inventa resultado", async () => {
+		useRollStore.setState({ status: "ready" });
+		feed.rollOnTable.mockResolvedValue({ ok: true, total: 30 });
+		openAgent(3);
+		fireEvent.click(
+			screen.getByRole("button", { name: "Rolar Agilidade (3d20)" }),
+		);
+		expect(await screen.findByText(/veja o resultado/)).toBeTruthy();
+		expect(screen.queryByText("terminar rolagem")).toBeNull();
+	});
+
+	function openFull(extra: Partial<Character> = {}) {
+		const updateCharacter = vi.fn().mockResolvedValue(undefined);
+		useRPGStore.setState({
+			activeCampaignId: "camp-1",
+			campaigns: [{ id: "camp-1", myRole: "owner" }] as never,
+			updateCharacter,
+			characters: [
+				{
+					...thorin,
+					system: "ordem",
+					strength: 2,
+					systemAttributes: { agility: 3, intellect: 0 },
+					customFields: { pericias: { Luta: 10, Iniciativa: 5 } },
+					sanity: 20,
+					sanityMax: 45,
+					systemFields: { pe: "8", peMax: "8", nex: "40" },
+					spellsList: [
+						{ id: "r1", name: "Cicatrização", level: 1, school: "Sangue" },
+					],
+					...extra,
+				} as unknown as Character,
+			],
+		});
+		render(<VTTSheetDrawer onUpdateToken={async () => {}} />);
+		return updateCharacter;
+	}
+
+	it("perícia rola os d20 do atributo mais o bônus", async () => {
+		useRollStore.setState({ status: "ready" });
+		feed.rollOnTable.mockResolvedValue({ ok: true, total: 35, rolls: [8, 17] });
+		openFull();
+		fireEvent.click(screen.getByRole("tab", { name: "Perícias" }));
+		fireEvent.click(screen.getByRole("button", { name: "Rolar Luta (+10)" }));
+		expect(feed.rollOnTable).toHaveBeenCalledWith(
+			expect.objectContaining({
+				formula: "2d20+10",
+				label: "Luta · maior de 2d20",
+			}),
+		);
+		expect(await screen.findByText("Luta: 17 + 10 = 27")).toBeTruthy();
+	});
+
+	it("mostra a iniciativa, os rituais e só as abas de Ordem", () => {
+		openFull();
+		expect(screen.getByText("3d20+5")).toBeTruthy();
+		expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual([
+			"Resumo",
+			"Ataques",
+			"Perícias",
+			"Rituais",
+		]);
+		fireEvent.click(screen.getByRole("tab", { name: "Rituais" }));
+		expect(screen.getByText("1º círculo")).toBeTruthy();
+		expect(screen.getByText("Cicatrização")).toBeTruthy();
+	});
+
+	it("gasta Sanidade e PE, sem passar do máximo", () => {
+		const updateCharacter = openFull();
+		fireEvent.click(
+			screen.getByRole("button", { name: "Gastar 1 ponto de Sanidade" }),
+		);
+		expect(updateCharacter).toHaveBeenLastCalledWith(
+			"c-thorin",
+			{ sanity: 19 },
+			{ quiet: true },
+		);
+		fireEvent.click(screen.getByRole("button", { name: "Gastar 1 PE" }));
+		expect(updateCharacter).toHaveBeenLastCalledWith(
+			"c-thorin",
+			{ effort: 7, systemFields: { pe: "7", peMax: "8", nex: "40" } },
+			{ quiet: true },
+		);
+		expect(
+			screen
+				.getByRole("button", { name: "Recuperar 1 PE" })
+				.hasAttribute("disabled"),
+		).toBe(true);
+	});
+
+	it("quem não edita a ficha vê os números sem os botões", () => {
+		useRPGStore.setState({ campaigns: [] });
+		openFull();
+		cleanup();
+		useRPGStore.setState({
+			campaigns: [{ id: "camp-1", myRole: "viewer" }] as never,
+		});
+		render(<VTTSheetDrawer onUpdateToken={async () => {}} />);
+		expect(screen.getByText("Sanidade")).toBeTruthy();
+		expect(screen.queryByRole("button", { name: "Gastar 1 PE" })).toBeNull();
+	});
+
+	it("ataque rola o teste; dano e crítico rolam a fórmula", async () => {
+		useRollStore.setState({ status: "ready" });
+		feed.rollOnTable.mockResolvedValue({ ok: true, total: 9 });
+		openFull({
+			inventoryList: [
+				{
+					id: "w",
+					name: "Katana",
+					category: "weapon",
+					location: "equipped",
+					ordemWeapon: { damage: "1d10", mode: "melee", critRange: 19 },
+				},
+			],
+		} as unknown as Partial<Character>);
+		fireEvent.click(screen.getByRole("tab", { name: "Ataques" }));
+		fireEvent.click(
+			screen.getByRole("button", { name: "Rolar dano crítico de Katana" }),
+		);
+		expect(feed.rollOnTable).toHaveBeenLastCalledWith(
+			expect.objectContaining({ formula: "2d10+2", label: "Katana · Crítico" }),
+		);
+		expect(
+			await screen.findByText("Katana · Crítico: 9 (2d10+2)"),
+		).toBeTruthy();
+		fireEvent.click(
+			screen.getByRole("button", { name: "Rolar ataque com Katana" }),
+		);
+		expect(feed.rollOnTable).toHaveBeenLastCalledWith(
+			expect.objectContaining({
+				formula: "2d20+10",
+				label: "Katana · Ataque · maior de 2d20",
+			}),
+		);
+	});
+
+	it("com 0 PV conta os turnos morrendo, sem as salvaguardas de D&D", () => {
+		useVTTStore.setState({ tokens: [{ ...token, hpCurrent: 0 }] });
+		const updateCharacter = openFull({ health: 0, sanity: 0 });
+		expect(screen.queryByLabelText("Salvaguardas contra a morte")).toBeNull();
+		expect(screen.getByRole("region", { name: "Enlouquecendo" })).toBeTruthy();
+		fireEvent.click(screen.getByRole("button", { name: "Morrendo: turno 1" }));
+		expect(updateCharacter).toHaveBeenLastCalledWith(
+			"c-thorin",
+			{
+				systemFields: { pe: "8", peMax: "8", nex: "40", turnosMorrendo: "1" },
+			},
+			{ quiet: true },
+		);
+	});
+});

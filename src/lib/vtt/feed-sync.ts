@@ -662,6 +662,8 @@ export async function rollOnTable(input: {
 			secret: boolean;
 			sharedAttack?: true;
 			sharedProjectile?: true;
+			/** Cada dado; ausente se o detalhe não pôde ser lido. */
+			rolls?: number[];
 	  }
 	| { ok: false; message: string }
 > {
@@ -787,9 +789,11 @@ export async function rollOnTable(input: {
 	if (!useRollStore.getState().sessionId) {
 		await loadFeed(input.campaignId, { quiet: true });
 	}
+	const rolls = useRollStore.getState().results[rolled.id]?.details.rolls;
 	return {
 		ok: true,
 		total: rolled.total,
+		...(rolls && rolls.length > 0 ? { rolls } : {}),
 		rollId: rolled.id,
 		secret: rolled.isSecret,
 		...(sharedAttack && !rolled.isSecret && { sharedAttack: true as const }),
