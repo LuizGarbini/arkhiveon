@@ -40,9 +40,11 @@ import { Input } from "@/components/ui/input";
 import { SceneFolderStrip } from "@/components/vtt/scene-folder-strip";
 import { VTTAmbienceControl } from "@/components/vtt/vtt-ambience";
 import { VTTNewSceneDialog } from "@/components/vtt/vtt-new-scene-dialog";
+import { type PrepCounts, VTTPrepBoard } from "@/components/vtt/vtt-prep-board";
 import { VTTPresenceBar } from "@/components/vtt/vtt-presence-bar";
 import { VTTSceneEditDialog } from "@/components/vtt/vtt-scene-edit-dialog";
 import { useActiveCampaignRole } from "@/lib/store";
+import { getSupabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 import { useCloseSession } from "@/lib/vtt/close-session-store";
 import { clearRightPanelForLibrary } from "@/lib/vtt/right-panel";
@@ -50,6 +52,7 @@ import { nearestScrollLeft } from "@/lib/vtt/scene-bar-scroll";
 import { newSceneId } from "@/lib/vtt/scene-create";
 import { checkSceneDelete } from "@/lib/vtt/scene-delete";
 import { groupSceneBar, normalizeFolderName } from "@/lib/vtt/scene-folders";
+import { countByScene } from "@/lib/vtt/scene-readiness";
 import { stage } from "@/lib/vtt/stage";
 import type { VTTScene, VTTSceneFolder } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
@@ -136,6 +139,10 @@ export function VTTSceneBar({
 	const setShowRosterDrawer = useVTTStore((s) => s.setShowRosterDrawer);
 
 	const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+	const [prepOpen, setPrepOpen] = useState(false);
+	const [prepCounts, setPrepCounts] = useState<PrepCounts>({
+		status: "loading",
+	});
 	const [error, setError] = useState<string | null>(null);
 	const [isActivating, setIsActivating] = useState(false);
 	// Scene waiting for the GM to confirm its deletion.
@@ -161,6 +168,33 @@ export function VTTSceneBar({
 	const folderNameId = useId();
 	const sceneRowId = useId();
 	const renameFolderId = useId();
+	// As contagens são lidas quando o mestre abre o quadro, não a cada render.
+	const openPrep = () => {
+		setPrepOpen(true);
+		setPrepCounts({ status: "loading" });
+		const ids = scenes.map((scene) => scene.id);
+		const client = getSupabase();
+		if (!client) {
+			setPrepCounts({ status: "error" });
+			return;
+		}
+		void Promise.all([
+			client.from("vtt_walls").select("scene_id").in("scene_id", ids),
+			client.from("vtt_tokens").select("scene_id").in("scene_id", ids),
+		]).then(
+			([walls, tokens]) => {
+				if (walls.error || tokens.error) setPrepCounts({ status: "error" });
+				else
+					setPrepCounts({
+						status: "ready",
+						walls: countByScene(walls.data ?? []),
+						tokens: countByScene(tokens.data ?? []),
+					});
+			},
+			() => setPrepCounts({ status: "error" }),
+		);
+	};
+
 	const activeScene = scenes.find((s) => s.id === activeSceneId);
 	const liveScene = scenes.find((s) => s.isActive);
 	// O co-mestre vê a mesa como jogador: não cria nem organiza cenas.
@@ -708,6 +742,14 @@ export function VTTSceneBar({
 							<Button
 								type="button"
 								variant="outline"
+								onClick={openPrep}
+								className="h-11 shrink-0 rounded-xl px-3"
+							>
+								Preparar
+							</Button>
+							<Button
+								type="button"
+								variant="outline"
 								aria-label="Nova pasta"
 								onClick={() => {
 									setFolderError(null);
@@ -983,6 +1025,29 @@ export function VTTSceneBar({
 				</DialogContent>
 			</Dialog>
 
+			{isGM && (
+				<VTTPrepBoard
+					open={prepOpen}
+					scenes={scenes}
+					folders={sceneFolders}
+					counts={prepCounts}
+					onClose={() => setPrepOpen(false)}
+					onOpenScene={(sceneId) => {
+						setActiveSceneId(sceneId);
+						setPrepOpen(false);
+					}}
+					onPlayScene={async (sceneId) => {
+						setActiveSceneId(sceneId);
+						await onActivateScene(sceneId);
+						setPrepOpen(false);
+					}}
+					onNewScene={() => {
+						setPrepOpen(false);
+						setError(null);
+						setIsCreateModalOpen(true);
+					}}
+				/>
+			)}
 			{isGM && (
 				<VTTNewSceneDialog
 					open={isCreateModalOpen}

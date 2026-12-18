@@ -1,14 +1,4 @@
-import {
-	ArrowDown,
-	Dices,
-	Feather,
-	Lock,
-	Minus,
-	MoreHorizontal,
-	Plus,
-	SendHorizontal,
-	X,
-} from "lucide-react";
+import { ArrowDown, Lock, Minus, MoreHorizontal, X } from "lucide-react";
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import { BottomSheet } from "@/components/bottom-sheet";
 import {
@@ -105,8 +95,31 @@ function characterIdForRoll(): string | null {
 	return token?.characterId ?? null;
 }
 
+const COMPOSER_TAB_KEY = "arkhiveon:vtt-chat-tab";
+
+/** Quem rola muito deixa a aba de rolagem aberta, e ela volta aberta. */
+function readComposerTab(): boolean {
+	try {
+		return localStorage.getItem(COMPOSER_TAB_KEY) === "roll";
+	} catch {
+		return false;
+	}
+}
+
+function saveComposerTab(roll: boolean) {
+	try {
+		localStorage.setItem(COMPOSER_TAB_KEY, roll ? "roll" : "message");
+	} catch {
+		// Sem armazenamento a aba só não é lembrada.
+	}
+}
+
+const composerTabClass =
+	"-mb-px flex min-h-11 items-end border-b-2 border-transparent pb-2 text-sm font-medium text-muted-foreground transition-colors duration-150 [@media(hover:hover)]:hover:text-foreground";
+const composerTabOnClass = "border-primary font-semibold text-foreground";
+
 const dieButtonClass =
-	"group relative flex min-h-[60px] max-sm:min-h-[52px] flex-col items-center justify-center gap-1 rounded-xl bg-background/50 px-0 text-[11px] font-semibold tabular-nums text-muted-foreground ring-1 ring-inset ring-border transition-[background-color,color,transform,box-shadow] duration-150 select-none active:scale-[0.96] disabled:opacity-50 [@media(hover:hover)]:hover:bg-primary/10 [@media(hover:hover)]:hover:text-primary [@media(hover:hover)]:hover:ring-primary/40";
+	"relative flex min-h-11 items-center justify-center rounded-lg px-0 text-sm font-semibold tabular-nums text-foreground ring-1 ring-inset ring-border transition-[background-color,color,transform,box-shadow] duration-150 select-none active:scale-[0.96] disabled:opacity-50 [@media(hover:hover)]:hover:bg-primary/10 [@media(hover:hover)]:hover:text-primary [@media(hover:hover)]:hover:ring-primary/40";
 
 const chipClass =
 	"inline-flex min-h-11 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold ring-1 ring-inset transition-colors duration-150 active:scale-[0.98] disabled:opacity-50";
@@ -131,7 +144,11 @@ function FeedComposer({
 	const support = useRollStore((state) => state.whispers);
 	const [recipients, setRecipients] = useState<string[]>([]);
 	const compact = useIsPhone();
-	const [diceOpen, setDiceOpen] = useState(false);
+	const [diceOpen, setDiceOpen] = useState(readComposerTab);
+	const openDice = (open: boolean) => {
+		setDiceOpen(open);
+		saveComposerTab(open);
+	};
 	const diceId = useId();
 	const formulaId = useId();
 	const messageId = useId();
@@ -184,12 +201,31 @@ function FeedComposer({
 			data-vtt-composer=""
 			className="-mx-1 flex min-h-0 max-h-[72%] flex-col gap-2.5 overflow-y-auto overscroll-contain border-t border-border px-1 pt-3 pb-1"
 		>
+			<div className="flex shrink-0 items-end gap-5 border-b border-border">
+				<button
+					type="button"
+					aria-pressed={!diceOpen}
+					onClick={() => openDice(false)}
+					className={cn(composerTabClass, !diceOpen && composerTabOnClass)}
+				>
+					Mensagem
+				</button>
+				<button
+					type="button"
+					aria-controls={diceId}
+					aria-expanded={diceOpen}
+					onClick={() => openDice(!diceOpen)}
+					className={cn(composerTabClass, diceOpen && composerTabOnClass)}
+				>
+					{secret ? "Rolagem secreta" : "Rolagem"}
+				</button>
+			</div>
 			<form
 				id={diceId}
 				aria-label="Bandeja de dados"
 				className={cn(
-					"flex min-h-0 shrink-0 flex-col gap-2.5 rounded-2xl bg-background/40 p-2.5 ring-1 ring-inset ring-border",
-					compact && !diceOpen && "hidden",
+					"flex min-h-0 shrink-0 flex-col gap-2.5",
+					!diceOpen && "hidden",
 				)}
 				onSubmit={(event) => {
 					event.preventDefault();
@@ -226,7 +262,6 @@ function FeedComposer({
 									: "text-muted-foreground ring-border [@media(hover:hover)]:hover:text-foreground",
 							)}
 						>
-							<Plus aria-hidden className="size-3.5" />
 							Combinar dados
 						</button>
 					</div>
@@ -264,10 +299,6 @@ function FeedComposer({
 									else sendRoll(`1d${faces}`);
 								}}
 							>
-								<VTTDieIcon
-									faces={faces}
-									className="size-7 transition-transform duration-200 [@media(hover:hover)]:group-hover:-rotate-12"
-								/>
 								<span aria-hidden>d{faces}</span>
 								{combine && count > 0 && (
 									<span
@@ -301,7 +332,6 @@ function FeedComposer({
 									"justify-center rounded-xl text-muted-foreground ring-border [@media(hover:hover)]:hover:bg-accent [@media(hover:hover)]:hover:text-foreground",
 								)}
 							>
-								<VTTDieIcon faces={20} className="size-4" />
 								{label}
 							</button>
 						))}
@@ -333,10 +363,6 @@ function FeedComposer({
 						Fórmula
 					</label>
 					<div className="relative min-w-28 flex-1">
-						<Dices
-							aria-hidden="true"
-							className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-						/>
 						<Input
 							id={formulaId}
 							value={formula}
@@ -345,7 +371,7 @@ function FeedComposer({
 							spellCheck={false}
 							autoComplete="off"
 							aria-invalid={formulaInvalid || undefined}
-							className="h-11 min-h-[44px] rounded-xl bg-background/60 pl-9 font-mono"
+							className="h-11 min-h-[44px] rounded-xl bg-background/60 font-mono"
 						/>
 					</div>
 					{isGM && (
@@ -379,7 +405,7 @@ function FeedComposer({
 				)}
 			</form>
 			<form
-				className="flex shrink-0 flex-col gap-1.5"
+				className={cn("flex shrink-0 flex-col gap-1.5", diceOpen && "hidden")}
 				onSubmit={(event) => {
 					event.preventDefault();
 					if (!canSubmitMessage) return;
@@ -407,23 +433,6 @@ function FeedComposer({
 						whispering ? "ring-primary/40" : "ring-border",
 					)}
 				>
-					{compact && (
-						<button
-							type="button"
-							aria-controls={diceId}
-							aria-expanded={diceOpen}
-							aria-label={secret ? "Dados secretos" : "Dados"}
-							onClick={() => setDiceOpen((open) => !open)}
-							className={cn(
-								"flex size-11 shrink-0 items-center justify-center rounded-xl transition-colors duration-150 active:scale-[0.96]",
-								diceOpen
-									? "bg-primary text-primary-foreground"
-									: "text-primary [@media(hover:hover)]:hover:bg-accent",
-							)}
-						>
-							<VTTDieIcon faces={20} className="size-6" />
-						</button>
-					)}
 					{whispering && (
 						<Lock aria-hidden className="ml-2 size-4 shrink-0 text-primary" />
 					)}
@@ -448,13 +457,11 @@ function FeedComposer({
 						type="submit"
 						aria-label="Enviar"
 						disabled={!canSubmitMessage}
-						className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm transition-[background-color,opacity,transform] duration-150 focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.96] disabled:bg-transparent disabled:text-muted-foreground disabled:opacity-60 disabled:shadow-none"
+						className="flex h-11 shrink-0 items-center justify-center rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground transition-[background-color,opacity,transform] duration-150 focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.96] disabled:bg-transparent disabled:text-muted-foreground disabled:opacity-60"
 					>
-						{command.kind === "roll" ? (
-							<Dices className="size-[18px]" aria-hidden="true" />
-						) : (
-							<SendHorizontal className="size-[18px]" aria-hidden="true" />
-						)}
+						<span aria-hidden>
+							{command.kind === "roll" ? "Rolar" : "Enviar"}
+						</span>
 					</button>
 				</div>
 				{whisperRoll && (
@@ -743,11 +750,11 @@ function RollCard({
 				<AuthorLine author={author} time={time} />
 				<div
 					className={cn(
-						"mt-1.5 rounded-2xl bg-background/55 p-3 ring-1 ring-inset transition-shadow duration-300",
+						"mt-1.5 rounded-xl px-3 py-2.5 ring-1 ring-inset",
 						highlight === "critical"
-							? "ring-primary/60 shadow-[0_0_24px_-6px_var(--primary-glow)]"
+							? "ring-primary/50"
 							: highlight === "fumble"
-								? "ring-destructive/50"
+								? "ring-destructive/45"
 								: "ring-border",
 					)}
 				>
@@ -781,7 +788,7 @@ function RollCard({
 							{dice.length > 0 && (
 								<ul
 									aria-label="Dados"
-									className="mt-2 flex flex-wrap items-center gap-1"
+									className="mt-1 flex flex-wrap items-center gap-1 text-xs text-muted-foreground"
 								>
 									{dice.map((die, index) => (
 										<li
@@ -791,21 +798,17 @@ function RollCard({
 											style={{ animationDelay: `${index * 60}ms` }}
 											title={`d${die.faces}${die.discarded || (kept !== null && kept !== index) ? " descartado" : ""}`}
 											className={cn(
-												"relative flex size-9 items-center justify-center text-xs font-bold tabular-nums",
+												"flex h-6 min-w-6 items-center justify-center rounded-md bg-muted px-1.5 text-xs font-semibold tabular-nums",
 												die.discarded || (kept !== null && kept !== index)
 													? "text-muted-foreground line-through opacity-60"
 													: dieToneClass[die.tone],
 											)}
 										>
-											<VTTDieIcon
-												faces={die.faces}
-												className="absolute inset-0 size-9"
-											/>
-											<span className="relative">{die.value}</span>
+											{die.value}
 										</li>
 									))}
 									{view.modifier ? (
-										<li className="px-1 text-sm font-semibold text-muted-foreground tabular-nums">
+										<li className="px-0.5 text-xs font-semibold text-muted-foreground tabular-nums">
 											{view.modifier > 0 ? `+${view.modifier}` : view.modifier}
 										</li>
 									) : null}
@@ -814,28 +817,19 @@ function RollCard({
 						</div>
 						{inAir && (
 							<output className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
-								<VTTDieIcon
-									faces={20}
-									className="size-6 text-primary motion-safe:animate-spin [animation-duration:1.2s]"
-								/>
 								Rolando…
 							</output>
 						)}
 						{total !== null && (
 							<div
 								className={cn(
-									"flex min-w-16 shrink-0 flex-col items-center justify-center rounded-xl px-2 py-1.5",
-									highlight === "critical"
-										? "bg-primary/15"
-										: highlight === "fumble"
-											? "bg-destructive/10"
-											: "bg-muted/60",
+									"flex min-w-10 shrink-0 flex-col items-end justify-center",
 								)}
 							>
 								<p
 									data-die-settle=""
 									className={cn(
-										"font-display text-[32px] leading-none font-semibold tabular-nums",
+										"text-2xl leading-none font-semibold tabular-nums",
 										highlight === "critical"
 											? "text-primary"
 											: highlight === "fumble"
@@ -848,7 +842,7 @@ function RollCard({
 								{highlight && (
 									<span
 										className={cn(
-											"mt-1 text-[11px] font-bold",
+											"mt-1 text-[11px] font-semibold",
 											highlight === "critical"
 												? "text-primary"
 												: "text-destructive",
@@ -896,8 +890,7 @@ function ChatLine({
 				<p
 					className={cn(
 						messageClass,
-						"max-w-full rounded-2xl bg-primary/15 px-3.5 py-2 ring-1 ring-inset ring-primary/25",
-						!continued && "rounded-tr-md",
+						"max-w-full rounded-xl bg-accent px-3 py-2",
 					)}
 				>
 					{message}
@@ -924,8 +917,7 @@ function ChatLine({
 				<p
 					className={cn(
 						messageClass,
-						"max-w-full rounded-2xl bg-muted/70 px-3.5 py-2",
-						!continued && "rounded-tl-md",
+						"max-w-full rounded-xl bg-muted px-3 py-2",
 					)}
 				>
 					{message}
@@ -950,17 +942,14 @@ function NarrationLine({
 	return (
 		<li
 			className={cn(
-				"relative rounded-2xl bg-primary/[0.07] px-4 py-3 ring-1 ring-inset ring-primary/20",
+				"border-l-2 border-primary/60 py-0.5 pl-3",
 				continued && "-mt-2",
 			)}
 		>
 			{!continued && (
-				<p className="mb-1 flex items-center justify-between gap-2 text-[11px] font-semibold text-primary">
-					<span className="flex items-center gap-1.5">
-						<Feather aria-hidden className="size-3.5" />
-						Narração do mestre
-					</span>
-					<span className="font-normal text-muted-foreground tabular-nums">
+				<p className="mb-0.5 flex items-baseline gap-2 text-sm font-semibold text-primary">
+					Narração do mestre
+					<span className="text-[11px] font-normal text-muted-foreground tabular-nums">
 						{time}
 					</span>
 				</p>
@@ -1527,10 +1516,7 @@ export function VTTFeedPanel({
 			data-vtt-cede=""
 			className="flex shrink-0 items-center gap-2 border-b border-border/60 pb-2"
 		>
-			<h2 className="flex min-w-0 flex-1 items-center gap-2.5 pl-1 font-display text-base font-semibold text-foreground">
-				<span className="flex size-8 items-center justify-center rounded-full bg-primary/15 text-primary">
-					<VTTDieIcon faces={20} className="size-5" />
-				</span>
+			<h2 className="min-w-0 flex-1 pl-1 text-base font-semibold text-foreground">
 				Rolagens e chat
 			</h2>
 			{isGM && status === "ready" && campaignId && (
@@ -1561,7 +1547,7 @@ export function VTTFeedPanel({
 				title="Rolagens e chat"
 				aria-label="Rolagens e chat"
 				className="vtt-dialog h-[min(85dvh,44rem,max(30rem,64dvh))] grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)] overflow-hidden"
-				titleClassName="flex h-[44px] items-center pr-32 font-display text-base font-semibold text-foreground"
+				titleClassName="flex h-[44px] items-center pr-32 text-base font-semibold text-foreground"
 			>
 				<div
 					data-testid="feed-panel"
