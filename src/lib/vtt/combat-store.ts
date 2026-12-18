@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { showToast } from "@/components/ui/toast";
 import { computeEffectiveStats } from "@/core/rules";
 import type { Database } from "@/lib/database.types";
+import { ordemInitiative } from "@/lib/ordem/skills";
 import { useRPGStore } from "@/lib/store";
 import { getSupabase } from "@/lib/supabase";
 import {
@@ -230,6 +231,11 @@ function toInsert(sceneId: string, combatant: Combatant): CombatantInsert {
 function sheetFor(tokenId: string): InitiativeSheet | null {
 	const character = tokenCharacter(tokenId);
 	if (!character) return null;
+	if (character.system === "ordem") {
+		// O desempate usa a Agilidade no lugar da Destreza.
+		const { pool, bonus, agility } = ordemInitiative(character);
+		return { pool, poolBonus: bonus, dexterity: agility };
+	}
 	// Com os itens equipados (anel de iniciativa, luvas de Destreza…). Fora do
 	// D&D 5e não há vínculo de itens e o resultado é o valor salvo.
 	const items = useRPGStore.getState().items ?? [];

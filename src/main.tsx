@@ -21,6 +21,10 @@ const router = createRouter({
 	defaultPreloadStaleTime: 0,
 });
 
+router.subscribe("onBeforeRouteMount", ({ toLocation }) => {
+	applyVisualPreview(toLocation.pathname, toLocation.searchStr);
+});
+
 // Register the router instance for type safety
 declare module "@tanstack/react-router" {
 	interface Register {

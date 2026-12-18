@@ -29,6 +29,7 @@ import {
 	formatSpeed,
 	speedUnitOf,
 } from "@/core/rules";
+import { ordemInitiativeText } from "@/lib/ordem/skills";
 import type { Character } from "@/lib/store";
 import { systemLabel } from "@/lib/store";
 import type { SystemConfig } from "@/lib/systems";
@@ -467,7 +468,10 @@ export function SheetQuickStats({
 			/>
 			<QuickStat
 				label="INIT"
-				value={formatModifier(combat.initiative.total)}
+				value={
+					ordemInitiativeText(character) ??
+					formatModifier(combat.initiative.total)
+				}
 				color="text-foreground"
 			/>
 			<QuickStat

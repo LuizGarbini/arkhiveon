@@ -5,12 +5,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
 	calculateSheetSkillModifier,
+	characterAttributeScore,
 	type EffectiveStats,
 	formatModifier,
 	type SkillProficiencyLevel,
 } from "@/core/rules";
-import type { Character } from "@/lib/store";
+import { ORDEM_SKILLS, ordemSkillBonuses } from "@/lib/ordem/skills";
+import { type Character, getAttributeFullName } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { type KeepPool, ordemCheckPool } from "@/lib/vtt/keep-roll";
 import type { SheetRolls } from "./sheet-types";
 
 function normalize(value: string): string {
@@ -20,8 +23,50 @@ function normalize(value: string): string {
 		.replace(/[\u0300-\u036f]/g, "");
 }
 
+interface SkillRow {
+	id: string;
+	name: string;
+	attributeName: string;
+	/** O que aparece ao lado do nome: "DES" ou, em Ordem, "AGI 3d20". */
+	attributeShort: string;
+	level: SkillProficiencyLevel;
+	/** Nome do grau para leitores de tela (em Ordem: Treinado, Veterano, Expert). */
+	levelLabel?: string;
+	modifier: number;
+	pool?: KeepPool;
+}
+
+/** Em Ordem, a perícia rola os d20 do atributo e soma o bônus. */
+function ordemRows(character: Character): SkillRow[] {
+	const bonuses = ordemSkillBonuses(character.customFields);
+	return ORDEM_SKILLS.map((skill) => {
+		const modifier = bonuses[skill.id];
+		const pool = ordemCheckPool(
+			characterAttributeScore(character, skill.attributeKey),
+		);
+		return {
+			id: skill.id,
+			name: skill.name,
+			attributeName: getAttributeFullName(skill.attributeKey),
+			attributeShort: `${skill.attributeShort} ${pool.count}d20${pool.keep === "lowest" ? " menor" : ""}`,
+			level:
+				modifier >= 10 ? "expertise" : modifier > 0 ? "proficient" : "none",
+			levelLabel:
+				modifier >= 15 ? "Expert" : modifier >= 10 ? "Veterano" : "Treinado",
+			modifier,
+			pool,
+		};
+	});
+}
+
 /** Marca de proficiência: anel vazio, meia, ponto cheio ou dois pontos (especialista). */
-function Pips({ level }: { level: SkillProficiencyLevel }) {
+function Pips({
+	level,
+	label,
+}: {
+	level: SkillProficiencyLevel;
+	label?: string;
+}) {
 	if (level === "none") {
 		return (
 			<span
@@ -44,7 +89,9 @@ function Pips({ level }: { level: SkillProficiencyLevel }) {
 	return (
 		<span
 			role="img"
-			aria-label={level === "expertise" ? "Especialista" : "Proficiente"}
+			aria-label={
+				label ?? (level === "expertise" ? "Especialista" : "Proficiente")
+			}
 			className="flex items-center gap-0.5"
 		>
 			<i className="size-2 rounded-full bg-primary shadow-[0_0_7px_var(--primary-glow)]" />
@@ -78,20 +125,28 @@ export function SkillsTab({
 		skillProficiencies,
 	} = character;
 
-	const rows = useMemo(() => {
+	const isOrdem = character.system === "ordem";
+	const ordem = useMemo(
+		() => (isOrdem ? ordemRows(character) : null),
+		[isOrdem, character],
+	);
+	const rows = useMemo((): SkillRow[] => {
 		const q = normalize(deferred.trim());
-		return DND5E_SKILLS.map((skill) => {
-			const level = skillProficiencies?.[skill.id] ?? "none";
-			return {
-				...skill,
-				level,
-				modifier: calculateSheetSkillModifier(
-					{ level: characterLevel, proficiencyBonus, skillProficiencies },
-					skill.id,
-					stats.scores[skill.attributeKey],
-				),
-			};
-		}).filter((row) => {
+		const all: SkillRow[] =
+			ordem ??
+			DND5E_SKILLS.map((skill) => {
+				const level = skillProficiencies?.[skill.id] ?? "none";
+				return {
+					...skill,
+					level,
+					modifier: calculateSheetSkillModifier(
+						{ level: characterLevel, proficiencyBonus, skillProficiencies },
+						skill.id,
+						stats.scores[skill.attributeKey],
+					),
+				};
+			});
+		return all.filter((row) => {
 			return (
 				!q ||
 				normalize(row.name).includes(q) ||
@@ -105,6 +160,7 @@ export function SkillsTab({
 		skillProficiencies,
 		stats.scores,
 		deferred,
+		ordem,
 	]);
 
 	return (
@@ -152,10 +208,14 @@ export function SkillsTab({
 								type="button"
 								disabled={rolls.rolling}
 								aria-label={`Rolar ${row.name} (${formatModifier(row.modifier)})`}
-								onClick={() => rolls.check(row.name, row.modifier)}
+								onClick={() =>
+									row.pool
+										? rolls.check(row.name, row.modifier, undefined, row.pool)
+										: rolls.check(row.name, row.modifier)
+								}
 								className="group grid min-h-9 w-full cursor-pointer select-none grid-cols-[1rem_minmax(0,1fr)_auto_2.75rem] items-center gap-2 rounded-lg px-2 text-left transition-[background-color,transform] duration-150 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50 [@media(hover:hover)]:hover:bg-white/[0.05] [@media(pointer:coarse)]:min-h-11"
 							>
-								<Pips level={row.level} />
+								<Pips level={row.level} label={row.levelLabel} />
 								<span
 									className={cn(
 										"truncate text-[13px]",

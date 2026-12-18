@@ -1,3 +1,4 @@
+import { Sparkles } from "lucide-react";
 import {
 	type ComponentProps,
 	type ReactNode,
@@ -28,6 +29,7 @@ import {
 	SkillsGlyph,
 	SummaryGlyph,
 } from "./sheet-icons";
+import { OrdemAttacksTab, OrdemCrisisSection, RitualsTab } from "./sheet-ordem";
 import { DeathSaves } from "./sheet-resources";
 import { SkillsTab } from "./sheet-skills";
 import { SummaryTab } from "./sheet-summary";
@@ -40,7 +42,7 @@ import {
 import type { SheetRolls } from "./sheet-types";
 import type { SheetResourceApi } from "./use-sheet-resources";
 
-type TabId = "resumo" | "ataques" | "pericias" | "equipamento";
+type TabId = "resumo" | "ataques" | "pericias" | "rituais" | "equipamento";
 
 const TABS: readonly (SheetTab & { id: TabId })[] = [
 	{
@@ -62,6 +64,15 @@ const TABS: readonly (SheetTab & { id: TabId })[] = [
 		id: "equipamento",
 		label: "Itens",
 		icon: <ArcaneShieldGlyph className="t-icon-spring size-3.5" />,
+	},
+];
+
+const ORDEM_TABS: typeof TABS = [
+	...TABS.filter((tab) => ["resumo", "ataques", "pericias"].includes(tab.id)),
+	{
+		id: "rituais",
+		label: "Rituais",
+		icon: <Sparkles aria-hidden="true" className="size-3.5" />,
 	},
 ];
 
@@ -137,8 +148,11 @@ export function SheetBody({
 		}
 	}
 	const lastToggle = useRef(0);
+	const isOrdem = character?.system === "ordem";
 	// Ataques, perícias e equipamento vêm dos itens vinculados: só o D&D 5e.
-	const tabbed = character?.system === "dnd5e" && stats !== null;
+	// Ordem tem as próprias abas: resumo, ataques, perícias e rituais.
+	const tabbed = (character?.system === "dnd5e" || isOrdem) && stats !== null;
+	const tabs = isOrdem ? ORDEM_TABS : TABS;
 	const active: TabId = tabbed ? tab : "resumo";
 	const openEquipment = resources.independent
 		? undefined
@@ -159,8 +173,8 @@ export function SheetBody({
 		if (next !== collapsed) setCollapsedNow(next);
 	};
 	const changeTab = (id: TabId) => {
-		const curIdx = TABS.findIndex((t) => t.id === tab);
-		const nextIdx = TABS.findIndex((t) => t.id === id);
+		const curIdx = tabs.findIndex((t) => t.id === tab);
+		const nextIdx = tabs.findIndex((t) => t.id === id);
 		if (nextIdx !== curIdx) {
 			setSlideDir(nextIdx > curIdx ? "left" : "right");
 		}
@@ -177,6 +191,8 @@ export function SheetBody({
 
 	const panel = (() => {
 		if (!character || !stats) return null;
+		if (active === "ataques" && isOrdem)
+			return <OrdemAttacksTab character={character} rolls={rolls} />;
 		if (active === "ataques")
 			return (
 				<AttacksTab
@@ -190,6 +206,7 @@ export function SheetBody({
 			);
 		if (active === "pericias")
 			return <SkillsTab character={character} stats={stats} rolls={rolls} />;
+		if (active === "rituais") return <RitualsTab character={character} />;
 		if (active === "equipamento")
 			return (
 				<EquipmentTab
@@ -261,7 +278,7 @@ export function SheetBody({
 							onInspirationChange={(next) =>
 								resources.save({ inspiration: next })
 							}
-							onOpenEquipment={tabbed ? openEquipment : undefined}
+							onOpenEquipment={tabbed && !isOrdem ? openEquipment : undefined}
 							onSaveIndependent={resources.saveIndependent}
 						/>
 					) : (
@@ -271,7 +288,12 @@ export function SheetBody({
 				</div>
 			</div>
 			{/* Caído: as salvaguardas contra a morte ficam sempre à vista. */}
-			{character && hp && hp.current === 0 ? (
+			{character && isOrdem ? (
+				<OrdemCrisisSection
+					character={character}
+					hpCurrent={hp?.current ?? null}
+				/>
+			) : character && hp && hp.current === 0 ? (
 				<DeathSaves character={character} resources={resources} />
 			) : null}
 		</>
@@ -287,7 +309,7 @@ export function SheetBody({
 				<div className="flex min-h-0 min-w-0 flex-col gap-3">
 					{tabbed ? (
 						<SheetTabs
-							tabs={TABS}
+							tabs={tabs}
 							value={active}
 							onChange={(id) => changeTab(id as TabId)}
 							idPrefix={idPrefix}
@@ -364,7 +386,7 @@ export function SheetBody({
 				</div>
 			</div>
 
-			{character && tabbed && !resources.independent ? (
+			{character && tabbed && !resources.independent && !isOrdem ? (
 				<EquipmentDialog
 					character={character}
 					open={equipmentOpen}

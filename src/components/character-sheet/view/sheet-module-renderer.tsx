@@ -2,6 +2,7 @@ import { Eye, Shield, Sparkles, Zap } from "lucide-react";
 import type { ComponentType } from "react";
 import { CharacterInventoryModule } from "@/components/character-inventory-module";
 import { SkillsFieldsReadOnly } from "@/components/character-sheet/fields";
+import { OrdemSkillsReadOnly } from "@/components/character-sheet/fields/ordem-skills-fields";
 import { CharacterTrainingFields } from "@/components/character-training-fields";
 import { CustomSheetRenderer } from "@/components/custom-sheet-renderer";
 import {
@@ -19,6 +20,9 @@ import {
 	nextSkillProficiencyLevel,
 	speedUnitOf,
 } from "@/core/rules";
+import { ordemRitualStats } from "@/lib/ordem/patente";
+import { ordemResources } from "@/lib/ordem/resources";
+import { ordemInitiativeText } from "@/lib/ordem/skills";
 import type { Character, SheetModuleConfig, Spell } from "@/lib/store";
 import {
 	getAttributeExtraInfo,
@@ -100,11 +104,15 @@ export function SheetModuleContent({
 		const abilities = (config.attributes || []).map((attr) => {
 			const base = characterAttributeScore(character, attr.key);
 			// Só os seis atributos clássicos recebem bônus de itens.
-			const withItems = isWeaponAbilityKey(attr.key)
-				? combat.abilities[attr.key]
-				: undefined;
+			const isOrdem = character.system === "ordem";
+			const withItems =
+				!isOrdem && isWeaponAbilityKey(attr.key)
+					? combat.abilities[attr.key]
+					: undefined;
 			return {
 				label: attr.label,
+				// Em Ordem, INT é Intelecto: o nome sai da chave, não da sigla.
+				fullName: getAttributeFullName(isOrdem ? attr.key : attr.label),
 				value: withItems?.total ?? base,
 				base,
 				fromItems: withItems?.delta ?? 0,
@@ -116,7 +124,6 @@ export function SheetModuleContent({
 				className={`grid gap-px overflow-hidden rounded-2xl border border-border/70 bg-border/60 ${abilities.length >= 8 ? "grid-cols-2 sm:grid-cols-3 md:grid-cols-4" : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-6"}`}
 			>
 				{abilities.map((ability) => {
-					const fullName = getAttributeFullName(ability.label);
 					const extra = getAttributeExtraInfo(ability.value, character.system);
 					return (
 						<div
@@ -155,7 +162,7 @@ export function SheetModuleContent({
 								</p>
 							)}
 							<p className="mt-0.5 text-[10px] text-muted-foreground truncate">
-								{fullName}
+								{ability.fullName}
 							</p>
 						</div>
 					);
@@ -165,6 +172,9 @@ export function SheetModuleContent({
 	}
 
 	if (module.kind === "skills") {
+		if (character.system === "ordem") {
+			return <OrdemSkillsReadOnly character={character} />;
+		}
 		const pb = calculateProficiencyBonus(character.level || 1);
 		const canEdit = canEditSheet && character.system.startsWith("dnd");
 		return (
@@ -207,6 +217,8 @@ export function SheetModuleContent({
 	}
 
 	if (module.kind === "combat") {
+		const initiative =
+			ordemInitiativeText(character) ?? formatModifier(combat.initiative.total);
 		const effectiveHealthMax = calculateEffectiveHealthMax({
 			baseHealthMax: character.healthMax || 0,
 			level: character.level,
@@ -267,11 +279,11 @@ export function SheetModuleContent({
 					<CombatMetricCard
 						Icon={Zap}
 						label="Iniciativa"
-						value={formatModifier(combat.initiative.total)}
+						value={initiative}
 						caption={initiativeCaption(combat.initiative)}
 						stat={combat.initiative}
 						explanation={explainInitiative(combat.initiative)}
-						detailTitle={`Iniciativa ${formatModifier(combat.initiative.total)}`}
+						detailTitle={`Iniciativa ${initiative}`}
 						detailSubtitle="Quem age primeiro no combate"
 					/>
 					<MetricCard
@@ -294,6 +306,24 @@ export function SheetModuleContent({
 						itemsById={combat.itemsById}
 					/>
 				)}
+			</div>
+		);
+	}
+
+	if (module.kind === "sanity" && character.system === "ordem") {
+		const { sanity, effort } = ordemResources(character);
+		return (
+			<div className="grid gap-3 sm:grid-cols-2">
+				<MetricCard
+					Icon={Eye}
+					label="Sanidade"
+					value={`${sanity.current}/${sanity.max}`}
+				/>
+				<MetricCard
+					Icon={Sparkles}
+					label="Pontos de Esforço"
+					value={`${effort.current}/${effort.max}`}
+				/>
 			</div>
 		);
 	}
@@ -338,36 +368,59 @@ export function SheetModuleContent({
 			.map(Number)
 			.sort((a, b) => a - b);
 
+		const ordemRituals =
+			character.system === "ordem" ? ordemRitualStats(character) : null;
 		return (
 			<div className="space-y-4">
+				{ordemRituals ? (
+					<div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-3">
+						<InfoRow
+							label="DT dos rituais"
+							value={String(ordemRituals.dt)}
+							notes={[ordemRituals.dtParts]}
+						/>
+						<InfoRow
+							label="Limite de PE por turno"
+							value={String(ordemRituals.peTurn)}
+						/>
+						<InfoRow
+							label="Círculo máximo"
+							value={`${ordemRituals.maxCircle}º`}
+						/>
+					</div>
+				) : null}
 				<div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
-					<InfoRow
-						label="Habilidade de Conjuração"
-						value={character.spellAbility || "Não informada"}
-					/>
-					<InfoRow
-						label="CD da Magia"
-						value={
-							combat.spellDc.total > 0 || combat.spellDc.parts.length > 0
-								? String(combat.spellDc.total)
-								: "-"
-						}
-						notes={combat.spellDc.parts.map((part) =>
-							describeSpellOrigin("dc", part),
-						)}
-					/>
-					<InfoRow
-						label="Bônus de Ataque Mágico"
-						value={
-							character.spellAttackBonus !== undefined &&
-							character.spellAttackBonus !== null
-								? formatModifier(combat.spellAttack.total)
-								: "-"
-						}
-						notes={combat.spellAttack.parts.map((part) =>
-							describeSpellOrigin("attack", part),
-						)}
-					/>
+					{ordemRituals ? null : (
+						<>
+							<InfoRow
+								label="Habilidade de Conjuração"
+								value={character.spellAbility || "Não informada"}
+							/>
+							<InfoRow
+								label="CD da Magia"
+								value={
+									combat.spellDc.total > 0 || combat.spellDc.parts.length > 0
+										? String(combat.spellDc.total)
+										: "-"
+								}
+								notes={combat.spellDc.parts.map((part) =>
+									describeSpellOrigin("dc", part),
+								)}
+							/>
+							<InfoRow
+								label="Bônus de Ataque Mágico"
+								value={
+									character.spellAttackBonus !== undefined &&
+									character.spellAttackBonus !== null
+										? formatModifier(combat.spellAttack.total)
+										: "-"
+								}
+								notes={combat.spellAttack.parts.map((part) =>
+									describeSpellOrigin("attack", part),
+								)}
+							/>
+						</>
+					)}
 					{customFields.map((field) => (
 						<InfoRow
 							key={field.key}
@@ -381,7 +434,7 @@ export function SheetModuleContent({
 					<div className="flex items-baseline gap-2">
 						<Sparkles className="h-3.5 w-3.5 text-muted-foreground self-center shrink-0" />
 						<h3 className="text-xs font-semibold text-foreground">
-							Grimório de Magias
+							{ordemRituals ? "Rituais" : "Grimório de Magias"}
 						</h3>
 						{spellsList.length > 0 ? (
 							<span className="font-mono text-xs text-muted-foreground tabular-nums">

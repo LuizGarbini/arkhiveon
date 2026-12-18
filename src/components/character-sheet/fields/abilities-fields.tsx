@@ -60,9 +60,12 @@ export function AbilitiesFields({
 		}
 	};
 
+	// Em Ordem os atributos são distribuídos em pontos, não rolados.
+	const isOrdem = config.value === "ordem";
+
 	const handleRollAll = () => {
 		const rollSingle = (system: string) => {
-			if (system === "coc" || system === "ordem") {
+			if (system === "coc") {
 				const r = () => Math.floor(Math.random() * 6) + 1;
 				return (r() + r() + r()) * 5;
 			}
@@ -94,31 +97,31 @@ export function AbilitiesFields({
 			<FormSection
 				title="Atributos Primários"
 				description={
-					config.value === "coc" || config.value === "ordem"
-						? "Cthulhu/Ordem: pontos podem ir até 99 (escala percentual)."
-						: "Pontuações de 1 a 30."
+					isOrdem
+						? "De 0 a 5. O valor é quantos d20 você rola, ficando com o maior."
+						: config.value === "coc"
+							? "Pontos podem ir até 99 (escala percentual)."
+							: "Pontuações de 1 a 30."
 				}
 			>
-				<div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-					<div className="text-xs text-muted-foreground">
-						Ajuste manualmente ou use os dados para rolar os atributos do seu
-						personagem.
+				{isOrdem ? null : (
+					<div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+						<div className="text-xs text-muted-foreground">
+							Ajuste manualmente ou use os dados para rolar os atributos do seu
+							personagem.
+						</div>
+						<Button
+							type="button"
+							variant="outline"
+							size="sm"
+							onClick={handleRollAll}
+							className="min-h-[44px] gap-2 border-primary/30 text-primary hover:bg-primary/10 cursor-pointer self-start sm:self-auto"
+						>
+							<Sparkles className="h-4 w-4" />
+							Rolar Todos ({config.value === "coc" ? "3d6*5" : "4d6 drop 1"})
+						</Button>
 					</div>
-					<Button
-						type="button"
-						variant="outline"
-						size="sm"
-						onClick={handleRollAll}
-						className="min-h-[44px] gap-2 border-primary/30 text-primary hover:bg-primary/10 cursor-pointer self-start sm:self-auto"
-					>
-						<Sparkles className="h-4 w-4" />
-						Rolar Todos (
-						{config.value === "coc" || config.value === "ordem"
-							? "3d6*5"
-							: "4d6 drop 1"}
-						)
-					</Button>
-				</div>
+				)}
 
 				<div
 					className={`grid gap-3 ${
@@ -136,7 +139,7 @@ export function AbilitiesFields({
 							control={control}
 							setValue={setValue}
 							config={config}
-							onRollTrigger={handleRollTrigger}
+							onRollTrigger={isOrdem ? undefined : handleRollTrigger}
 						/>
 					))}
 				</div>
@@ -205,7 +208,9 @@ function AbilityInputField({
 
 	const handleAdjustment = (delta: number) => {
 		const currentVal =
-			Number.isNaN(numeric) || numeric === 0 ? fallbackScore : numeric;
+			Number.isNaN(numeric) || (numeric === 0 && min > 0)
+				? fallbackScore
+				: numeric;
 		const newVal = Math.max(min, Math.min(max, currentVal + delta));
 		setValue(fieldName, newVal, { shouldValidate: true, shouldDirty: true });
 	};
@@ -227,17 +232,19 @@ function AbilityInputField({
 			</div>
 
 			{/* Individual Attribute Dice Roller */}
-			<Button
-				type="button"
-				variant="ghost"
-				size="icon-xs"
-				onClick={handleRollSingle}
-				className="absolute -top-1 -right-1 min-h-[44px] min-w-[44px] text-muted-foreground hover:text-primary hover:bg-primary/10 rounded-md shrink-0 md:opacity-40 group-hover/tooltip:opacity-100 hover:!opacity-100 transition-opacity cursor-pointer flex items-center justify-center"
-				title="Rolar este atributo"
-				aria-label={`Rolar dado para ${fullName}`}
-			>
-				<Dices className="h-4 w-4" />
-			</Button>
+			{onRollTrigger ? (
+				<Button
+					type="button"
+					variant="ghost"
+					size="icon-xs"
+					onClick={handleRollSingle}
+					className="absolute -top-1 -right-1 min-h-[44px] min-w-[44px] text-muted-foreground hover:text-primary hover:bg-primary/10 rounded-md shrink-0 md:opacity-40 group-hover/tooltip:opacity-100 hover:!opacity-100 transition-opacity cursor-pointer flex items-center justify-center"
+					title="Rolar este atributo"
+					aria-label={`Rolar dado para ${fullName}`}
+				>
+					<Dices className="h-4 w-4" />
+				</Button>
+			) : null}
 
 			<span className="text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground transition-colors group-hover/tooltip:text-primary">
 				{label}
@@ -262,7 +269,9 @@ function AbilityInputField({
 						className="t-digit-group is-animating text-[15px] font-extrabold text-foreground pointer-events-none select-none"
 					>
 						{String(
-							Number.isNaN(numeric) || numeric === 0 ? fallbackScore : numeric,
+							Number.isNaN(numeric) || (numeric === 0 && min > 0)
+								? fallbackScore
+								: numeric,
 						)
 							.split("")
 							.map((digit, i, arr) => {

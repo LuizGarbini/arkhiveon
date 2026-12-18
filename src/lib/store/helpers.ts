@@ -76,6 +76,7 @@ export function getAttributeExtraInfo(
 		const mod = calculateAbilityModifier(score);
 		return coreFormatModifier(mod);
 	}
+	if (system === "ordem") return score <= 0 ? "2d20 (menor)" : `${score}d20`;
 	if (system === "coc") {
 		const half = Math.floor(score / 2);
 		const fifth = Math.floor(score / 5);

@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { speedUnitOf } from "@/core/rules";
 import { isOpenSeat } from "@/lib/hero-seats";
+import { ordemInitiativeText } from "@/lib/ordem/skills";
 import { useActiveCampaignRole, useRPGStore } from "@/lib/store";
 import { formatModifier } from "@/lib/store/helpers";
 import type { Character } from "@/lib/store/types";
@@ -257,12 +258,13 @@ export function DashboardPartyRoster({
 												<Zap className="h-3 w-3 text-amber-400 suave:text-muted-foreground" />
 												Inic:{" "}
 												<strong className="text-foreground font-mono tabular-nums">
-													{formatModifier(
-														combat.get(char.id)?.initiative ??
-															(typeof char.initiative === "number"
-																? char.initiative
-																: 0),
-													)}
+													{ordemInitiativeText(char) ??
+														formatModifier(
+															combat.get(char.id)?.initiative ??
+																(typeof char.initiative === "number"
+																	? char.initiative
+																	: 0),
+														)}
 												</strong>
 											</span>
 											{typeof speed === "number" && Number.isFinite(speed) && (

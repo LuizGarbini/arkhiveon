@@ -32,7 +32,7 @@ const stepper =
 	"flex h-8 w-8 cursor-pointer select-none items-center justify-center bg-linear-to-b from-white/[0.03] to-transparent font-mono text-sm font-medium text-muted-foreground transition-colors active:scale-[0.98] focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-40 [@media(hover:hover)]:hover:bg-white/[0.06] [@media(hover:hover)]:hover:text-foreground [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11";
 
 /** Uma linha do bloco Recursos: número e − / +, no mesmo ritmo dos dados de vida. */
-function ResourceCount({
+export function ResourceCount({
 	label,
 	value,
 	detail,

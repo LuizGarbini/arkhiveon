@@ -1,5 +1,6 @@
 import { Sparkles, UserCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import type { OrdemAtributos } from "@/lib/ordem/calculations";
 import type { CharacterSetValue } from "../types";
 
 export interface AgentPresetDef {
@@ -184,7 +185,13 @@ export function OrdemAgentGallery({
 	setValue: CharacterSetValue;
 }) {
 	const handleSelectAgent = async (agent: AgentPresetDef) => {
-		const { ORDEM_PRESET_AGENTS } = await import("@/lib/ordem/presets");
+		const [
+			{ ORDEM_PRESET_AGENTS },
+			{ ordemAttributesToSheet, ordemSystemFields },
+		] = await Promise.all([
+			import("@/lib/ordem/presets"),
+			import("@/lib/ordem/sheet-data"),
+		]);
 		const preset = ORDEM_PRESET_AGENTS[agent.presetIdx];
 		if (!preset) return;
 
@@ -205,9 +212,32 @@ export function OrdemAgentGallery({
 		setValue("imageUrl", preset.imageUrl ?? "", { shouldDirty: true });
 		setValue("notes", preset.notes ?? "", { shouldDirty: true });
 		if (preset.customFields) {
-			setValue("systemFields", preset.customFields as Record<string, string>, {
+			const custom = preset.customFields as {
+				nex: number;
+				origem: string;
+				patente: string;
+				atributos: OrdemAtributos;
+				defesa: number;
+			};
+			const attributes = ordemAttributesToSheet(custom.atributos);
+			setValue("strength", attributes.strength, { shouldDirty: true });
+			setValue("systemAttributes", attributes.systemAttributes, {
 				shouldDirty: true,
 			});
+			setValue("armorClass", custom.defesa, { shouldDirty: true });
+			setValue(
+				"systemFields",
+				ordemSystemFields({
+					nex: custom.nex,
+					origem: custom.origem,
+					trilha: preset.subclass,
+					patente: custom.patente,
+					pe: preset.effort,
+					peMax: preset.effortMax,
+					defesa: custom.defesa,
+				}),
+				{ shouldDirty: true },
+			);
 		}
 		if (preset.spellsList) {
 			setValue("spellsList", preset.spellsList, { shouldDirty: true });
