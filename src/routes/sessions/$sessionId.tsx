@@ -4,9 +4,7 @@ import {
 	Calendar,
 	Clock,
 	FileText,
-	MapPin,
 	Pencil,
-	ScrollText,
 	Sparkles,
 } from "lucide-react";
 import { useState } from "react";
@@ -18,6 +16,7 @@ import {
 	DetailText,
 } from "@/components/entity-detail";
 import { EntityLinkChips } from "@/components/entity-links";
+import { RpgMap, RpgSession } from "@/components/icons/rpg-icons";
 import {
 	SessionEditButton,
 	useCanEditSessions,
@@ -52,7 +51,7 @@ function SessionDetailPage() {
 	if (!session) {
 		return (
 			<div className="flex min-h-[70vh] flex-col items-center justify-center gap-4 px-6 text-center">
-				<ScrollText className="h-16 w-16 text-muted-foreground/30" />
+				<RpgSession className="h-16 w-16 text-muted-foreground/30" />
 				<div>
 					<h2 className="font-display text-lg font-bold text-foreground">
 						Sessão não encontrada
@@ -108,7 +107,7 @@ function SessionDetailPage() {
 							Voltar para sessões
 						</Link>
 						<div className="mt-4 flex items-start gap-4">
-							<div className="flex h-16 w-16 shrink-0 flex-col items-center justify-center rounded-2xl bg-amber-500/10 text-amber-300 ring-1 ring-amber-500/20">
+							<div className="flex h-16 w-16 shrink-0 flex-col items-center justify-center rounded-2xl bg-foreground/5 text-muted-foreground ring-1 ring-border">
 								<span className="text-[9px] font-bold uppercase tracking-wider opacity-70">
 									Sessão
 								</span>
@@ -118,7 +117,7 @@ function SessionDetailPage() {
 							</div>
 							<div className="min-w-0">
 								<div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.22em] text-primary">
-									<ScrollText className="h-3.5 w-3.5" />
+									<RpgSession className="h-3.5 w-3.5" />
 									Crônica
 								</div>
 								<h1 className="font-display mt-3 truncate text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
@@ -149,7 +148,7 @@ function SessionDetailPage() {
 						Icon={FileText}
 						label="Sessão"
 						value={`#${currentSession.number || "?"}`}
-						color="text-amber-300"
+						color="text-muted-foreground"
 					/>
 					<DetailQuickStat
 						Icon={Calendar}
@@ -161,13 +160,13 @@ function SessionDetailPage() {
 						Icon={Sparkles}
 						label="Data no jogo"
 						value={currentSession.inGameDate || "-"}
-						color="text-violet-300"
+						color="text-muted-foreground"
 					/>
 					<DetailQuickStat
 						Icon={Clock}
 						label="Duração"
 						value={currentSession.duration || "-"}
-						color="text-emerald-300"
+						color="text-muted-foreground"
 					/>
 				</div>
 			</header>
@@ -190,7 +189,7 @@ function SessionDetailPage() {
 							<DetailText value={currentSession.summary} />
 							<div className="grid gap-3 sm:grid-cols-2">
 								<DetailInfo
-									Icon={MapPin}
+									Icon={RpgMap}
 									label="Local inicial"
 									value={currentSession.location}
 								/>

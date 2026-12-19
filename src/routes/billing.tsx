@@ -246,7 +246,7 @@ function BillingPage() {
 						: "Free: 1 Mundo e 1 campanha própria. Em mesa de um mestre Pro, você usa os limites dele."
 				}
 				Icon={CreditCard}
-				iconColor="text-primary"
+				iconColor="text-muted-foreground"
 				eyebrow="Plano & Assinatura"
 				action={
 					<Button

@@ -1,5 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Flag, MapPin, Sparkles, Users } from "lucide-react";
+import { Sparkles } from "lucide-react";
+import { RpgBanner, RpgMap, RpgParty } from "@/components/icons/rpg-icons";
 import { useRPGStore } from "@/lib/store";
 import type { Faction, FactionReputationStatus } from "@/lib/store/types";
 import { useFactionReputationForActiveCampaign } from "@/lib/worldbuilding/hooks";
@@ -15,10 +16,10 @@ const STATUS_LABELS: Record<FactionReputationStatus, string> = {
 };
 
 const STATUS_CLASSES: Record<FactionReputationStatus, string> = {
-	ally: "border-emerald-500/30 bg-emerald-500/20 text-emerald-300",
+	ally: "border-border bg-foreground/5 text-muted-foreground",
 	neutral: "border-white/10 bg-muted/40 text-white/60",
 	hostile: "border-rose-500/35 bg-rose-500/25 text-rose-300",
-	unfriendly: "border-amber-500/30 bg-amber-500/20 text-amber-300",
+	unfriendly: "border-border bg-foreground/5 text-muted-foreground",
 };
 
 const KIND_CONFIG: Record<
@@ -28,33 +29,33 @@ const KIND_CONFIG: Record<
 	patron: {
 		label: "Patrono de Grupo",
 		icon: "👑",
-		badge: "border-amber-500/40 bg-amber-500/15 text-amber-300",
+		badge: "border-border bg-foreground/5 text-muted-foreground",
 	},
 	legendary_family: {
 		label: "Família Lendária",
 		icon: "⚜️",
 		badge:
-			"border-yellow-400/40 bg-yellow-400/15 text-yellow-300 ring-1 ring-yellow-400/20",
+			"border-border bg-foreground/5 text-muted-foreground ring-1 ring-border",
 	},
 	noble_house: {
 		label: "Casa Nobre",
 		icon: "🏰",
-		badge: "border-sky-500/40 bg-sky-500/15 text-sky-300",
+		badge: "border-border bg-foreground/5 text-muted-foreground",
 	},
 	guild_order: {
 		label: "Ordem / Guilda",
 		icon: "⚔️",
-		badge: "border-indigo-500/40 bg-indigo-500/15 text-indigo-300",
+		badge: "border-border bg-foreground/5 text-muted-foreground",
 	},
 	cult_society: {
 		label: "Culto / Seita",
 		icon: "👁️",
-		badge: "border-purple-500/40 bg-purple-500/15 text-purple-300",
+		badge: "border-border bg-foreground/5 text-muted-foreground",
 	},
 	faction: {
 		label: "Facção",
 		icon: "🚩",
-		badge: "border-emerald-500/40 bg-emerald-500/15 text-emerald-300",
+		badge: "border-border bg-foreground/5 text-muted-foreground",
 	},
 };
 
@@ -97,7 +98,7 @@ export function FactionCard({ faction, isLoading }: FactionCardProps) {
 			<EntityCardMedia
 				src={faction.imageUrl}
 				alt={faction.name}
-				icon={Flag}
+				icon={RpgBanner}
 				accentClassName="from-primary/15 text-primary/35"
 				initials={cardInitials(faction.name || "F")}
 			/>
@@ -144,7 +145,7 @@ export function FactionCard({ faction, isLoading }: FactionCardProps) {
 							</span>
 						)}
 						{faction.patronType && (
-							<span className="rounded border border-amber-500/30 bg-amber-950/30 px-1.5 py-0.5 text-[9px] font-bold text-amber-200">
+							<span className="rounded border border-border bg-foreground/5 px-1.5 py-0.5 text-[9px] font-bold text-muted-foreground">
 								{faction.patronType}
 							</span>
 						)}
@@ -163,7 +164,7 @@ export function FactionCard({ faction, isLoading }: FactionCardProps) {
 				<div className="space-y-3.5 p-4.5 pb-5">
 					<div className="grid grid-cols-3 gap-1.5 text-xs">
 						<div className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-black/45 px-1.5 py-1">
-							<Users className="h-3.5 w-3.5 text-white/50" />
+							<RpgParty className="h-3.5 w-3.5 text-white/50" />
 							<div className="min-w-0">
 								<div className="text-[7px] font-bold uppercase tracking-wider text-white/50">
 									Líder
@@ -185,7 +186,7 @@ export function FactionCard({ faction, isLoading }: FactionCardProps) {
 							</div>
 						</div>
 						<div className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-black/45 px-1.5 py-1">
-							<MapPin className="h-3.5 w-3.5 text-white/50" />
+							<RpgMap className="h-3.5 w-3.5 text-white/50" />
 							<div className="min-w-0">
 								<div className="text-[7px] font-bold uppercase tracking-wider text-white/50">
 									Sede

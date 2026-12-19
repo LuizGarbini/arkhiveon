@@ -1,5 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Compass, Eye, Mountain, Users } from "lucide-react";
+import { Compass, Eye, Mountain } from "lucide-react";
+import { RpgParty } from "@/components/icons/rpg-icons";
 import type { GameLocation } from "@/lib/store";
 import { useRPGStore } from "@/lib/store";
 import { EntityActions } from "./entity-actions";
@@ -12,11 +13,11 @@ interface LocationCardProps {
 }
 
 const dangerStyles: Record<string, { tone: string; border: string }> = {
-	seguro: { tone: "text-emerald-300", border: "border-emerald-500/35" },
-	baixo: { tone: "text-emerald-300", border: "border-emerald-500/20" },
-	moderado: { tone: "text-amber-300", border: "border-amber-500/35" },
-	medio: { tone: "text-amber-300", border: "border-amber-500/35" },
-	alto: { tone: "text-orange-300", border: "border-orange-500/35" },
+	seguro: { tone: "text-muted-foreground", border: "border-border" },
+	baixo: { tone: "text-muted-foreground", border: "border-border" },
+	moderado: { tone: "text-muted-foreground", border: "border-border" },
+	medio: { tone: "text-muted-foreground", border: "border-border" },
+	alto: { tone: "text-muted-foreground", border: "border-border" },
 	mortal: { tone: "text-rose-300", border: "border-rose-500/40" },
 	extremo: { tone: "text-rose-300", border: "border-rose-500/40" },
 };
@@ -61,7 +62,7 @@ export function LocationCard({ location, isLoading }: LocationCardProps) {
 				src={location.imageUrl}
 				alt={location.name}
 				icon={Compass}
-				accentClassName="from-emerald-500/15 text-emerald-400/40"
+				accentClassName="from-foreground/5 text-muted-foreground"
 				initials={cardInitials(location.name || "L")}
 			/>
 
@@ -128,7 +129,7 @@ export function LocationCard({ location, isLoading }: LocationCardProps) {
 						)}
 						{location.population && (
 							<MiniInfo
-								Icon={Users}
+								Icon={RpgParty}
 								label="População"
 								value={location.population}
 							/>

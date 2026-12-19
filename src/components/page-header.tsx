@@ -16,39 +16,42 @@ export function PageHeader({
 	title,
 	description,
 	Icon,
-	iconColor = "text-primary",
+	iconColor = "text-muted-foreground",
 	action,
 	count,
 	eyebrow,
 }: PageHeaderProps) {
+	// Cabeçalho plano (mesma linguagem da dashboard): sem cartão em gradiente,
+	// sem brilhos. A cor fica para a ação principal.
 	return (
-		<header className="px-6 py-6 sm:px-8 sm:py-8">
-			<div className="collection-header relative mx-auto max-w-7xl overflow-hidden rounded-[1.75rem] border border-border/70 bg-linear-to-br from-card via-card/95 to-primary-muted/25 p-6 shadow-xl shadow-black/5 sm:p-8">
-				<div className="pointer-events-none absolute -right-24 -top-24 h-60 w-60 rounded-full bg-primary/10 blur-3xl" />
-				<div className="pointer-events-none absolute -bottom-24 left-1/3 h-52 w-52 rounded-full bg-fuchsia-500/5 blur-3xl" />
-				<div className="relative flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
-					<div className="min-w-0 max-w-3xl">
-						<div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.22em] text-primary">
-							<Icon className={`h-3.5 w-3.5 ${iconColor}`} strokeWidth={1.8} />
-							<span>{eyebrow ?? "Coleção"}</span>
-						</div>
-						<div className="mt-4 flex items-center gap-3">
-							<h1 className="font-display min-w-0 [overflow-wrap:anywhere] text-3xl font-bold tracking-tight sm:text-4xl">
-								<span className="text-gradient-primary">{title}</span>
-							</h1>
-							{(typeof count === "number" || typeof count === "string") && (
-								<span className="rounded-full border border-primary/20 bg-primary/10 px-2.5 py-1 text-[11px] font-bold tabular-nums text-primary">
-									{count}
-								</span>
-							)}
-						</div>
-						<p className="mt-1.5 max-w-2xl text-[14px] leading-6 text-muted-foreground">
-							{description}
-						</p>
+		<header className="px-6 pt-6 pb-2 sm:px-8 sm:pt-8">
+			<div className="collection-header mx-auto flex max-w-7xl flex-col gap-5 border-b border-border/70 pb-6 sm:flex-row sm:items-end sm:justify-between">
+				<div className="min-w-0 max-w-3xl">
+					<div className="inline-flex items-center gap-2 text-xs font-medium text-muted-foreground">
+						<Icon className={`h-4 w-4 ${iconColor}`} />
+						<span>{eyebrow ?? "Coleção"}</span>
 					</div>
-
-					{action && <div className="shrink-0">{action}</div>}
+					<div className="mt-3 flex items-center gap-3">
+						<h1 className="font-display min-w-0 [overflow-wrap:anywhere] text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
+							{title}
+						</h1>
+						{(typeof count === "number" || typeof count === "string") && (
+							<span className="rounded-md bg-foreground/5 px-2 py-1 font-mono text-[11px] font-semibold tabular-nums text-muted-foreground">
+								{count}
+							</span>
+						)}
+					</div>
+					<p className="mt-1.5 max-w-2xl text-[14px] leading-6 text-muted-foreground">
+						{description}
+					</p>
 				</div>
+
+				{/* Um padrão só para a ação da página: 40px, canto xl, respiro 16px. */}
+				{action && (
+					<div className="shrink-0 [&_button]:h-10 [&_button]:gap-2 [&_button]:rounded-xl [&_button]:px-4 [&_button]:text-[13px] [&_button]:font-semibold">
+						{action}
+					</div>
+				)}
 			</div>
 		</header>
 	);

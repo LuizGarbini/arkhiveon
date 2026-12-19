@@ -5,7 +5,6 @@ import {
 	Coins,
 	Gem,
 	Link2,
-	Package,
 	Pencil,
 	ShieldCheck,
 	Sparkles,
@@ -22,6 +21,7 @@ import {
 import { EntityImageDialog } from "@/components/entity-image-dialog";
 import { EntityLinkChips } from "@/components/entity-links";
 import { FramedImage } from "@/components/framed-image";
+import { RpgChest } from "@/components/icons/rpg-icons";
 import { EntityImageViewer } from "@/components/images/entity-image-viewer";
 import { ItemEditButton } from "@/components/item-form";
 import { Button } from "@/components/ui/button";
@@ -84,7 +84,7 @@ function ItemDetailPage() {
 	if (!item || !canView) {
 		return (
 			<div className="flex min-h-[70vh] flex-col items-center justify-center gap-4 px-6 text-center">
-				<Package className="h-16 w-16 text-muted-foreground/30" />
+				<RpgChest className="h-16 w-16 text-muted-foreground/30" />
 				<div>
 					<h2 className="font-display text-lg font-bold text-foreground">
 						Item não encontrado
@@ -146,7 +146,7 @@ function ItemDetailPage() {
 							Voltar para itens
 						</Link>
 						<div className="mt-4 flex items-start gap-4">
-							<div className="relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-emerald-500/10 text-emerald-300 ring-1 ring-emerald-500/20">
+							<div className="relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-foreground/5 text-muted-foreground ring-1 ring-border">
 								{itemImageUrl ? (
 									<FramedImage
 										src={itemImageUrl}
@@ -178,7 +178,7 @@ function ItemDetailPage() {
 							</div>
 							<div className="min-w-0">
 								<div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.22em] text-primary">
-									<Package className="h-3.5 w-3.5" />
+									<RpgChest className="h-3.5 w-3.5" />
 									Item
 								</div>
 								<h1 className="font-display mt-3 truncate text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
@@ -219,7 +219,7 @@ function ItemDetailPage() {
 						Icon={Sparkles}
 						label="Raridade"
 						value={currentItem.rarity || "comum"}
-						color="text-emerald-300"
+						color="text-muted-foreground"
 					/>
 					<DetailQuickStat
 						Icon={Weight}
@@ -231,13 +231,13 @@ function ItemDetailPage() {
 						Icon={Coins}
 						label="Valor"
 						value={currentItem.value || "-"}
-						color="text-amber-300"
+						color="text-muted-foreground"
 					/>
 					<DetailQuickStat
 						Icon={Gem}
 						label="Cargas"
 						value={currentItem.charges || "-"}
-						color="text-fuchsia-300"
+						color="text-muted-foreground"
 					/>
 				</div>
 			</header>

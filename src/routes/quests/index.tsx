@@ -1,18 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
-import {
-	CheckCircle2,
-	Compass,
-	MapPin,
-	Plus,
-	Scroll,
-	Sparkles,
-	User,
-	XCircle,
-} from "lucide-react";
+import { CheckCircle2, Compass, Plus, Sparkles, XCircle } from "lucide-react";
 import { useMemo, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { ConfirmDeleteDialog } from "@/components/entity-actions";
 import { GroupRecordsNotice } from "@/components/group-records-notice";
+import { RpgHero, RpgMap, RpgQuest } from "@/components/icons/rpg-icons";
 import { ListLayout } from "@/components/list-layout";
 import { PageHeader } from "@/components/page-header";
 import { QuestForm } from "@/components/quest-form";
@@ -100,8 +92,8 @@ function QuestsPage() {
 			<PageHeader
 				title="Missões"
 				description="Acompanhe missões principais, tarefas de facção, recompensas e pistas investigativas do grupo"
-				Icon={Scroll}
-				iconColor="text-amber-300"
+				Icon={RpgQuest}
+				iconColor="text-muted-foreground"
 				eyebrow="Missões da campanha"
 				count={quests.length}
 				action={
@@ -134,7 +126,7 @@ function QuestsPage() {
 					{/* Resumo de Progresso */}
 					<div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
 						<div className="rounded-xl border border-border/70 bg-card/60 p-3 flex items-center gap-3">
-							<div className="h-9 w-9 shrink-0 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/20 flex items-center justify-center">
+							<div className="h-9 w-9 shrink-0 rounded-lg bg-foreground/5 text-muted-foreground border border-border flex items-center justify-center">
 								<Compass className="h-5 w-5" />
 							</div>
 							<div className="min-w-0">
@@ -148,7 +140,7 @@ function QuestsPage() {
 						</div>
 
 						<div className="rounded-xl border border-border/70 bg-card/60 p-3 flex items-center gap-3">
-							<div className="h-9 w-9 shrink-0 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center justify-center">
+							<div className="h-9 w-9 shrink-0 rounded-lg bg-foreground/5 text-muted-foreground border border-border flex items-center justify-center">
 								<CheckCircle2 className="h-5 w-5" />
 							</div>
 							<div className="min-w-0">
@@ -164,7 +156,7 @@ function QuestsPage() {
 
 						<div className="col-span-2 sm:col-span-1 rounded-xl border border-border/70 bg-card/60 p-3 flex items-center gap-3">
 							<div className="h-9 w-9 shrink-0 rounded-lg bg-primary/10 text-primary border border-primary/20 flex items-center justify-center">
-								<Scroll className="h-5 w-5" />
+								<RpgQuest className="h-5 w-5" />
 							</div>
 							<div className="min-w-0">
 								<span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block truncate">
@@ -180,7 +172,7 @@ function QuestsPage() {
 
 					{filteredQuests.length === 0 ? (
 						<EmptyState
-							Icon={Scroll}
+							Icon={RpgQuest}
 							title="Nenhuma missão encontrada"
 							description={
 								canManage
@@ -200,7 +192,7 @@ function QuestsPage() {
 										className={cn(
 											"rounded-2xl border bg-card/70 p-5 shadow-sm space-y-3.5 transition-all flex flex-col justify-between min-w-0 overflow-hidden",
 											isCompleted
-												? "border-emerald-500/30 bg-emerald-950/10"
+												? "border-border bg-foreground/5"
 												: isFailed
 													? "border-rose-500/30 bg-rose-950/10"
 													: "border-border/70 hover:border-primary/40",
@@ -214,7 +206,7 @@ function QuestsPage() {
 															className={cn(
 																"px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border",
 																quest.category === "main"
-																	? "bg-amber-500/10 text-amber-300 border-amber-500/30"
+																	? "bg-foreground/5 text-muted-foreground border-border"
 																	: "bg-muted text-muted-foreground border-border/60",
 															)}
 														>
@@ -227,10 +219,10 @@ function QuestsPage() {
 															className={cn(
 																"px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border flex items-center gap-1",
 																isCompleted
-																	? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+																	? "bg-foreground/5 text-muted-foreground border-border"
 																	: isFailed
 																		? "bg-rose-500/15 text-rose-300 border-rose-500/30"
-																		: "bg-blue-500/15 text-blue-300 border-blue-500/30",
+																		: "bg-foreground/5 text-muted-foreground border-border",
 															)}
 														>
 															{isCompleted ? (
@@ -266,7 +258,7 @@ function QuestsPage() {
 											<div className="flex flex-wrap items-center gap-y-1.5 gap-x-4 text-xs text-muted-foreground pt-1 border-t border-border/40 min-w-0">
 												{quest.giverNpcName && (
 													<span className="flex items-center gap-1 min-w-0 truncate">
-														<User className="h-3.5 w-3.5 shrink-0 text-primary" />
+														<RpgHero className="h-3.5 w-3.5 shrink-0 text-primary" />
 														<strong className="text-foreground shrink-0">
 															Solicitante:
 														</strong>{" "}
@@ -278,7 +270,7 @@ function QuestsPage() {
 
 												{quest.locationName && (
 													<span className="flex items-center gap-1 min-w-0 truncate">
-														<MapPin className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+														<RpgMap className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
 														<strong className="text-foreground shrink-0">
 															Local:
 														</strong>{" "}
@@ -289,8 +281,8 @@ function QuestsPage() {
 												)}
 
 												{quest.reward && (
-													<span className="flex items-center gap-1 text-amber-300 min-w-0 truncate">
-														<Sparkles className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+													<span className="flex items-center gap-1 text-muted-foreground min-w-0 truncate">
+														<Sparkles className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
 														<strong className="text-foreground shrink-0">
 															Recompensa:
 														</strong>{" "}
@@ -320,8 +312,8 @@ function QuestsPage() {
 														className={cn(
 															"min-h-11 px-3 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1 border cursor-pointer",
 															isCompleted
-																? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/30"
-																: "bg-muted/60 text-muted-foreground border-border hover:bg-emerald-500/20 hover:text-emerald-300",
+																? "bg-foreground/5 text-muted-foreground border-border hover:bg-foreground/10"
+																: "bg-muted/60 text-muted-foreground border-border hover:bg-foreground/10 hover:text-foreground",
 														)}
 													>
 														<CheckCircle2 className="h-3.5 w-3.5" />
@@ -375,7 +367,7 @@ function QuestsPage() {
 						<DialogContent className="max-w-xl">
 							<DialogHeader>
 								<DialogTitle className="font-display flex items-center gap-2">
-									<Scroll className="h-5 w-5 text-primary" />
+									<RpgQuest className="h-5 w-5 text-primary" />
 									Registrar Nova Missão
 								</DialogTitle>
 								<DialogDescription>
@@ -395,7 +387,7 @@ function QuestsPage() {
 						<DialogContent className="max-w-xl">
 							<DialogHeader>
 								<DialogTitle className="font-display flex items-center gap-2">
-									<Scroll className="h-5 w-5 text-primary" />
+									<RpgQuest className="h-5 w-5 text-primary" />
 									Editar Missão
 								</DialogTitle>
 								<DialogDescription>
