@@ -212,12 +212,6 @@ async function main() {
 		await recording.chapter("Dashboard: listas em linhas, sem selos coloridos", 3000);
 		await page.mouse.wheel(0, -700);
 
-		// Sidebar recolhida pelo botão ao lado da marca.
-		await page.getByRole("button", { name: "Recolher menu lateral" }).click();
-		await page.waitForTimeout(500);
-		await page.screenshot({ path: path.join(OUTPUT, "sidebar-recolhida.png") });
-		await page.getByRole("button", { name: "Expandir menu lateral" }).click();
-		await page.waitForTimeout(500);
 
 
 		await open(page, "/quests");
@@ -245,6 +239,7 @@ async function main() {
 		await open(page, "/dashboard");
 		await page.setViewportSize({ width: 390, height: 844 });
 		await page.waitForTimeout(600);
+		assert.equal(await page.evaluate(() => window.innerWidth), 390, "a página está em 390 px");
 		await assertNoOverflow(page, "dashboard 390");
 		await page.screenshot({ path: path.join(OUTPUT, "dashboard-390.png") });
 		for (const [i, y] of [760, 1520, 2280, 3040, 3800].entries()) {
@@ -259,6 +254,16 @@ async function main() {
 		await assertNoOverflow(page, "missões 390");
 		await page.screenshot({ path: path.join(OUTPUT, "missoes-390.png") });
 		await page.setViewportSize({ width: 1440, height: 900 });
+		await page.waitForTimeout(400);
+
+		// Fica por último: recolher a barra antes das capturas em 390 px fazia a
+		// página continuar com 1440 px de largura e o print sair cortado.
+		await open(page, "/dashboard");
+		await page.getByRole("button", { name: "Recolher menu lateral" }).click();
+		await page.waitForTimeout(500);
+		await page.screenshot({ path: path.join(OUTPUT, "sidebar-recolhida.png") });
+		await page.getByRole("button", { name: "Expandir menu lateral" }).click();
+		await page.waitForTimeout(500);
 
 		await recording.stop();
 		recording = null;
