@@ -70,6 +70,14 @@ vi.mock("@/lib/admin/admin-api", async (importOriginal) => {
 			rpcCalls.push("admin_list_pilot_campaigns");
 			return [];
 		}),
+		adminListUsers: vi.fn(async () => {
+			rpcCalls.push("admin_list_users");
+			return [];
+		}),
+		adminListAuditLog: vi.fn(async () => {
+			rpcCalls.push("admin_list_audit_log");
+			return [];
+		}),
 	};
 });
 
@@ -126,7 +134,7 @@ describe("/admin gate (CA6)", () => {
 		expect(screen.getByRole("link", { name: /Voltar ao app/ })).toBeDefined();
 	});
 
-	it("admin delegado entra direto em Pilotos, sem Administradores e sem Planos", async () => {
+	it("admin delegado entra direto em Pilotos, sem Administradores, e vê Planos & Auditoria", async () => {
 		caps.isPlatformAdmin = true;
 		await renderAt("/admin");
 		await waitFor(() =>
@@ -140,7 +148,26 @@ describe("/admin gate (CA6)", () => {
 		expect(
 			document.querySelector('[data-admin-section="pilots"]'),
 		).not.toBeNull();
-		expect(screen.queryByText(/Planos de Usuários/)).toBeNull();
+		expect(document.querySelector('[data-admin-nav="plans"]')).not.toBeNull();
+		fireEvent.click(
+			document.querySelector('[data-admin-nav="plans"]') as HTMLElement,
+		);
+		await waitFor(() =>
+			expect(
+				document.querySelector("[data-plans-mode='delegated']"),
+			).not.toBeNull(),
+		);
+		expect(rpcCalls).not.toContain("admin_list_users");
+		await waitFor(() => expect(rpcCalls).toContain("admin_list_audit_log"));
+		expect(rpcCalls).not.toContain("admin_list_users");
+		fireEvent.click(
+			document.querySelector('[data-admin-nav="pilots"]') as HTMLElement,
+		);
+		await waitFor(() =>
+			expect(
+				document.querySelector('[data-admin-section="pilots"]'),
+			).not.toBeNull(),
+		);
 		expect(
 			screen.queryByText("Pilotos e Planos chegam nas próximas etapas"),
 		).toBeNull();
@@ -150,7 +177,7 @@ describe("/admin gate (CA6)", () => {
 		).toBeNull();
 	});
 
-	it("Super-Admin começa em Administradores, vê Pilotos na navegação e não vê Planos", async () => {
+	it("Super-Admin começa em Administradores, vê Pilotos e Planos na navegação", async () => {
 		caps.isSuperAdmin = true;
 		caps.isPlatformAdmin = true;
 		await renderAt("/admin");
@@ -170,7 +197,10 @@ describe("/admin gate (CA6)", () => {
 			'[data-admin-nav="pilots"]',
 		);
 		expect(pilotsNav).not.toBeNull();
-		expect(screen.queryByText(/Planos de Usuários/)).toBeNull();
+		const plansNav = document.querySelector<HTMLElement>(
+			'[data-admin-nav="plans"]',
+		);
+		expect(plansNav).not.toBeNull();
 
 		fireEvent.click(pilotsNav as HTMLElement);
 		await waitFor(() =>
@@ -182,6 +212,15 @@ describe("/admin gate (CA6)", () => {
 		expect(
 			screen.queryByRole("heading", { name: /Administradores da plataforma/i }),
 		).toBeNull();
+
+		fireEvent.click(plansNav as HTMLElement);
+		await waitFor(() =>
+			expect(document.querySelector("[data-users-empty]")).not.toBeNull(),
+		);
+		expect(rpcCalls).toContain("admin_list_users");
+		expect(
+			document.querySelector("[data-admin-section='audit']"),
+		).not.toBeNull();
 
 		fireEvent.click(
 			document.querySelector('[data-admin-nav="admins"]') as HTMLElement,

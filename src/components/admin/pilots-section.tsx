@@ -43,12 +43,15 @@ function PilotSwitch({
 	row,
 	pilot,
 	busy,
+	locked = false,
 	onToggle,
 	className,
 }: {
 	row: PilotCampaignRow;
 	pilot: PilotKind;
 	busy: boolean;
+	/** Outro toggle está salvando: desabilita visualmente este também. */
+	locked?: boolean;
 	onToggle: (row: PilotCampaignRow, pilot: PilotKind) => void;
 	className?: string;
 }) {
@@ -60,7 +63,7 @@ function PilotSwitch({
 			aria-checked={enabled}
 			aria-label={`${PILOT_LABEL[pilot]} de ${row.campaignName}`}
 			aria-busy={busy || undefined}
-			disabled={busy}
+			disabled={busy || locked}
 			data-pilot-switch={pilot}
 			onClick={() => onToggle(row, pilot)}
 			className={cn(
@@ -252,7 +255,7 @@ export function PilotsSection() {
 								id={searchId}
 								type="search"
 								autoComplete="off"
-								placeholder="ID, nome da campanha ou e-mail exato do dono"
+								placeholder="ID, nome ou e-mail do dono"
 								value={term}
 								onChange={(e) => setTerm(e.target.value)}
 								className={cn("pl-9", adminInputClass)}
@@ -432,6 +435,7 @@ export function PilotsSection() {
 												row={row}
 												pilot="ia_mesa"
 												busy={saving === `${row.campaignId}:ia_mesa`}
+												locked={saving !== null}
 												onToggle={toggle}
 											/>
 										</td>
@@ -440,6 +444,7 @@ export function PilotsSection() {
 												row={row}
 												pilot="library"
 												busy={saving === `${row.campaignId}:library`}
+												locked={saving !== null}
 												onToggle={toggle}
 											/>
 										</td>
@@ -475,6 +480,7 @@ export function PilotsSection() {
 											row={row}
 											pilot="ia_mesa"
 											busy={saving === `${row.campaignId}:ia_mesa`}
+											locked={saving !== null}
 											onToggle={toggle}
 											className="w-full"
 										/>
@@ -482,6 +488,7 @@ export function PilotsSection() {
 											row={row}
 											pilot="library"
 											busy={saving === `${row.campaignId}:library`}
+											locked={saving !== null}
 											onToggle={toggle}
 											className="w-full"
 										/>

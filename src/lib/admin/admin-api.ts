@@ -257,6 +257,51 @@ export async function adminSetCampaignPilot(
 	};
 }
 
+export interface AdminUserRow {
+	userId: string;
+	email: string;
+	createdAt: string;
+	emailConfirmedAt: string | null;
+	lastSignInAt: string | null;
+	plan: UserPlanName;
+	isPlatformAdmin: boolean;
+	isSuperAdmin: boolean;
+	totalCount: number;
+}
+
+export interface AdminListUsersParams {
+	search?: string | null;
+	limit?: number;
+	offset?: number;
+}
+
+/**
+ * Lista pesquisável e paginada de usuários (CA8). Exclusiva do Super-Admin:
+ * o banco devolve 42501 para anon, usuário comum e admin delegado.
+ */
+export async function adminListUsers(
+	params: AdminListUsersParams = {},
+): Promise<AdminUserRow[]> {
+	const search = params.search?.trim() ? params.search.trim() : null;
+	return asRows(
+		await callRpc("admin_list_users", {
+			p_search: search,
+			p_limit: params.limit ?? 20,
+			p_offset: params.offset ?? 0,
+		}),
+	).map((row) => ({
+		userId: str(row, "user_id"),
+		email: str(row, "email"),
+		createdAt: str(row, "created_at"),
+		emailConfirmedAt: strOrNull(row, "email_confirmed_at"),
+		lastSignInAt: strOrNull(row, "last_sign_in_at"),
+		plan: str(row, "plan") === "pro" ? "pro" : "free",
+		isPlatformAdmin: bool(row, "is_platform_admin"),
+		isSuperAdmin: bool(row, "is_super_admin"),
+		totalCount: num(row, "total_count"),
+	}));
+}
+
 function toUserPlanRow(row: Row): UserPlanRow {
 	return {
 		userId: str(row, "user_id"),

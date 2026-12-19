@@ -11,6 +11,15 @@ export interface UpdateEntry {
 
 export const CHANGELOG_DATA: UpdateEntry[] = [
 	{
+		id: "v1.6.200-console-admin-planos-auditoria",
+		version: "1.6.200",
+		date: "19/12/2026",
+		title: "Console Admin: planos de usuários e auditoria",
+		description:
+			"O Console Admin ganhou a seção Planos & Auditoria. O Super-Admin vê e pesquisa todos os usuários e concede ou remove o plano Pro direto na lista, com confirmação antes de voltar para Free. Administradores delegados consultam um usuário pelo e-mail exato. A auditoria mostra as ações recentes.",
+		bullets: [],
+	},
+	{
 		id: "v1.6.199-console-admin-lista-usuarios-base",
 		version: "1.6.199",
 		date: "19/12/2026",

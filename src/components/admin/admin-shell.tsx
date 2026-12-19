@@ -6,6 +6,7 @@ import {
 	Menu,
 	Sparkles,
 	Users,
+	Wallet,
 	X,
 } from "lucide-react";
 import {
@@ -19,7 +20,7 @@ import {
 } from "react";
 import { cn } from "@/lib/utils";
 
-export type AdminSection = "admins" | "pilots";
+export type AdminSection = "admins" | "pilots" | "plans";
 
 interface AdminShellProps {
 	isSuperAdmin: boolean;
@@ -127,6 +128,22 @@ function NavItems({
 				<span className="min-w-0 flex-1 truncate">
 					Pilotos IA &amp; Biblioteca
 				</span>
+			</button>
+			<button
+				type="button"
+				onClick={go("plans")}
+				aria-current={section === "plans" ? "page" : undefined}
+				data-admin-nav="plans"
+				className={item("plans")}
+			>
+				<Wallet
+					className={cn(
+						"size-4 shrink-0",
+						section === "plans" ? "text-primary" : "text-muted-foreground",
+					)}
+					strokeWidth={1.5}
+				/>
+				<span className="min-w-0 flex-1 truncate">Planos &amp; Auditoria</span>
 			</button>
 		</nav>
 	);
@@ -259,7 +276,11 @@ export function AdminShell({
 		}
 	};
 	const sectionLabel =
-		section === "admins" ? "Administradores" : "Pilotos IA & Biblioteca";
+		section === "admins"
+			? "Administradores"
+			: section === "plans"
+				? "Planos & Auditoria"
+				: "Pilotos IA & Biblioteca";
 
 	return (
 		<div
@@ -327,6 +348,11 @@ export function AdminShell({
 					>
 						{section === "admins" ? (
 							<Users
+								className="size-4 shrink-0 text-primary"
+								strokeWidth={1.5}
+							/>
+						) : section === "plans" ? (
+							<Wallet
 								className="size-4 shrink-0 text-primary"
 								strokeWidth={1.5}
 							/>
