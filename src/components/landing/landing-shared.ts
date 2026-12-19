@@ -1,4 +1,4 @@
-import { Globe2, ScrollText, Swords } from "lucide-react";
+import { RpgMap, RpgTome, RpgWorld } from "@/components/icons/rpg-icons";
 
 export const LANDING_VARIANTS = ["A", "B", "C"] as const;
 export type LandingVariant = (typeof LANDING_VARIANTS)[number];
@@ -26,28 +26,28 @@ export type LandingVariantProps = {
 
 export const pillars = [
 	{
-		Icon: Swords,
-		eyebrow: "01 · Mesa Virtual & VTT",
+		Icon: RpgMap,
+		eyebrow: "Mesa Virtual & VTT",
 		title: "Mapa tático, tokens e dados na mesma janela.",
 		description:
 			"Mova tokens a 60fps, meça alcances com a régua, dispare pings sonoros e projete áreas de magia sem abrir três abas diferentes.",
-		meta: "Sincronização em tempo real · Áudio & Spotify Jam",
+		meta: ["Tempo real", "Áudio & Spotify Jam"],
 	},
 	{
-		Icon: ScrollText,
-		eyebrow: "02 · Fichas & Sistemas",
+		Icon: RpgTome,
+		eyebrow: "Fichas & Sistemas",
 		title: "D&D 5e, Ordem Paranormal ou o seu próprio sistema.",
 		description:
 			"Fichas modulares com inventário, grimório de magias, perícias automáticas e exportação para PDF prontas para jogar.",
-		meta: "Modificador automático · Rolagem integrada",
+		meta: ["Modificador automático", "Rolagem integrada"],
 	},
 	{
-		Icon: Globe2,
-		eyebrow: "03 · Mundo & Crônica",
+		Icon: RpgWorld,
+		eyebrow: "Mundo & Crônica",
 		title: "Cada NPC, facção e sessão sabe onde pertence.",
 		description:
 			"Construa árvores genealógicas, relacione facções, controle o que é segredo do mestre e consulte a IA da Mesa com contexto real da campanha.",
-		meta: "Visibilidade Mestre/Jogador · IA contextual",
+		meta: ["Mestre × Jogador", "IA contextual"],
 	},
 ];
 
