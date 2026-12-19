@@ -11,6 +11,15 @@ export interface UpdateEntry {
 
 export const CHANGELOG_DATA: UpdateEntry[] = [
 	{
+		id: "v1.6.197-console-admin-administradores",
+		version: "1.6.197",
+		date: "19/12/2026",
+		title: "Console Admin: administradores da plataforma",
+		description:
+			"O Super-Admin agora concede e revoga o acesso de administradores pelo Console Admin. A lista mostra quem concedeu, a data no horário de Brasília e o que cada admin pode gerenciar. No celular, o menu do console fecha com a tecla Esc.",
+		bullets: [],
+	},
+	{
 		id: "v1.6.196-console-admin",
 		version: "1.6.196",
 		date: "19/12/2026",
