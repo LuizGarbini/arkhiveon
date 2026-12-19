@@ -61,6 +61,8 @@ const CAMPAIGN_DEPENDENT_PREFIXES = [
 	"/arquivos-secretos",
 ];
 
+const SIDEBAR_COLLAPSED_KEY = "arkhiveon_sidebar";
+
 export const Route = createRootRoute({
 	component: RootLayout,
 	errorComponent: GlobalError,
@@ -122,6 +124,20 @@ function ProtectedLayout() {
 	const bootstrapCampaignData = useRPGStore((s) => s.bootstrapCampaignData);
 	const setUserPlan = useRPGStore((s) => s.setUserPlan);
 	const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+	// Recolhida no desktop: escolha do usuário, lembrada no navegador. A
+	// chave de preview (só em localhost) continua valendo para as gravações.
+	const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => {
+		if (typeof window === "undefined") return false;
+		const isLocal =
+			window.location.hostname === "localhost" ||
+			window.location.hostname === "127.0.0.1";
+		return (
+			window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "collapsed" ||
+			(isLocal &&
+				window.localStorage.getItem("arkhiveon_preview_sidebar") ===
+					"collapsed")
+		);
+	});
 	const [dismissedLimitError, setDismissedLimitError] = useState<string | null>(
 		null,
 	);
@@ -258,7 +274,7 @@ function ProtectedLayout() {
 
 	if (loading) {
 		return (
-			<div className="flex min-h-screen items-center justify-center text-[13px] text-muted-foreground">
+			<div className="flex min-h-dvh items-center justify-center text-[13px] text-muted-foreground">
 				Autenticando...
 			</div>
 		);
@@ -277,7 +293,7 @@ function ProtectedLayout() {
 		!pathname.startsWith("/dashboard")
 	) {
 		return (
-			<div className="flex min-h-screen items-center justify-center text-[13px] text-muted-foreground">
+			<div className="flex min-h-dvh items-center justify-center text-[13px] text-muted-foreground">
 				Carregando campanhas...
 			</div>
 		);
@@ -313,7 +329,7 @@ function ProtectedLayout() {
 	}
 
 	return (
-		<div className="relative flex h-screen overflow-hidden bg-background sm:gap-3 sm:p-3">
+		<div className="relative flex h-dvh overflow-hidden bg-sidebar">
 			<a
 				href={`#${mainContentId}`}
 				className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[300] focus:rounded-lg focus:border focus:border-primary/30 focus:bg-card focus:px-3 focus:py-2 focus:text-sm focus:font-bold focus:text-primary focus:shadow-lg"
@@ -330,23 +346,17 @@ function ProtectedLayout() {
 				/>
 			)}
 
-			{/* Sidebar Island */}
+			{/* Lateral (ref. Efferd Dashboard 6, sidebar "inset"): sem fundo nem
+			    borda própria, no tom de fora; o conteúdo é que vira o painel. */}
 			<div
 				className={cn(
-					"fixed inset-y-0 left-0 z-100 flex flex-col overflow-hidden bg-background transition-transform duration-150 md:relative md:z-0 md:flex md:translate-x-0 md:rounded-xl md:border md:border-border/60 md:bg-card",
+					"fixed inset-y-0 left-0 z-100 flex flex-col overflow-hidden bg-sidebar transition-transform duration-150 md:relative md:z-0 md:flex md:translate-x-0",
 					isSidebarOpen ? "translate-x-0" : "-translate-x-full",
 				)}
 			>
 				<Sidebar
-					isOpen={
-						!(
-							typeof window !== "undefined" &&
-							(window.location.hostname === "localhost" ||
-								window.location.hostname === "127.0.0.1") &&
-							window.localStorage.getItem("arkhiveon_preview_sidebar") ===
-								"collapsed"
-						)
-					}
+					// Na gaveta do celular a barra abre sempre inteira.
+					isOpen={isSidebarOpen || !isSidebarCollapsed}
 					onItemClick={() => {
 						if (window.innerWidth < 768) {
 							setIsSidebarOpen(false);
@@ -355,11 +365,22 @@ function ProtectedLayout() {
 				/>
 			</div>
 
-			{/* Dashboard Island */}
-			<div className="flex flex-1 flex-col overflow-hidden bg-card sm:rounded-xl sm:border sm:border-border/60">
+			{/* Conteúdo (Efferd Dashboard 6): encosta no topo, na direita e embaixo;
+			    só o canto junto à sidebar arredonda (40px), com a borda feita por
+			    uma sombra suave de 1px. */}
+			<div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-background md:rounded-tl-[2.5rem] md:shadow-[0_0_2.5px_1px_var(--border)]">
 				<AppHeader
 					isSidebarOpen={isSidebarOpen}
 					onToggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)}
+					isSidebarCollapsed={isSidebarCollapsed}
+					onToggleCollapse={() => {
+						const next = !isSidebarCollapsed;
+						setIsSidebarCollapsed(next);
+						window.localStorage.setItem(
+							SIDEBAR_COLLAPSED_KEY,
+							next ? "collapsed" : "open",
+						);
+					}}
 				/>
 				<main
 					id={mainContentId}
@@ -485,12 +506,12 @@ function SyncErrorBanner({ error }: { error: string }) {
 	return (
 		<div
 			role="alert"
-			className="mx-4 mt-4 flex items-start gap-3 rounded-xl border border-destructive/20 bg-destructive/10 px-4 py-3 text-[12px] font-medium text-destructive sm:mx-6"
+			className="mx-4 mt-4 flex items-start gap-3 rounded-xl border border-border/70 bg-foreground/[0.03] px-4 py-3 text-[13px] sm:mx-6"
 		>
-			<AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+			<AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
 			<div>
-				<p className="font-bold">Falha ao sincronizar</p>
-				<p className="mt-0.5 leading-relaxed">{error}</p>
+				<p className="font-semibold text-foreground">Falha ao sincronizar</p>
+				<p className="mt-0.5 leading-normal text-muted-foreground">{error}</p>
 			</div>
 		</div>
 	);

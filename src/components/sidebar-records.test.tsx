@@ -9,6 +9,20 @@ import { useRPGStore } from "@/lib/store";
 import { getFactionsTabConfig } from "@/lib/systems";
 import { Sidebar } from "./sidebar";
 
+// O card do Discord consulta prefers-reduced-motion; o jsdom não tem matchMedia.
+window.matchMedia =
+	window.matchMedia ||
+	(() => ({
+		matches: false,
+		media: "",
+		onchange: null,
+		addListener: vi.fn(),
+		removeListener: vi.fn(),
+		addEventListener: vi.fn(),
+		removeEventListener: vi.fn(),
+		dispatchEvent: vi.fn(),
+	}));
+
 const storage = vi.hoisted(() => ({
 	context: {
 		status: "ready",
