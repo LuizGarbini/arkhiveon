@@ -4,6 +4,7 @@ import {
 	Keyboard,
 	LogOut,
 	Music,
+	PanelLeft,
 	PanelLeftClose,
 	PanelLeftOpen,
 	Search,
@@ -14,6 +15,22 @@ import {
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { ChangelogPanel } from "@/components/changelog-panel";
 import { GlobalSearch } from "@/components/global-search";
+import {
+	RpgBanner,
+	RpgChest,
+	RpgDashboard,
+	RpgGallery,
+	RpgHero,
+	RpgLibrary,
+	RpgLineage,
+	RpgMap,
+	RpgNoticeBoard,
+	RpgParty,
+	RpgQuest,
+	RpgSession,
+	RpgTome,
+	RpgWorld,
+} from "@/components/icons/rpg-icons";
 import { JamPresenceSync } from "@/components/jam-presence-sync";
 import { KeyboardShortcutsDialog } from "@/components/keyboard-shortcuts-dialog";
 import { NotificationsPopover } from "@/components/notifications-popover";
@@ -55,12 +72,41 @@ import {
 } from "./ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 
+const PAGE_ICONS: [string, typeof RpgDashboard][] = [
+	["/characters", RpgHero],
+	["/quests", RpgQuest],
+	["/family-tree", RpgLineage],
+	["/sessions", RpgSession],
+	["/world", RpgWorld],
+	["/npcs", RpgParty],
+	["/factions", RpgBanner],
+	["/news", RpgNoticeBoard],
+	["/items", RpgChest],
+	["/locations", RpgMap],
+	["/lore", RpgTome],
+	["/library", RpgLibrary],
+	["/images", RpgGallery],
+];
+
+/** Ícone da seção atual, o mesmo da barra lateral. */
+function getPageIcon(pathname: string) {
+	return PAGE_ICONS.find(([p]) => pathname.startsWith(p))?.[1] ?? RpgDashboard;
+}
+
 interface AppHeaderProps {
 	isSidebarOpen: boolean;
 	onToggleSidebar: () => void;
+	/** Desktop: recolhe/expande a barra lateral. */
+	isSidebarCollapsed?: boolean;
+	onToggleCollapse?: () => void;
 }
 
-export function AppHeader({ isSidebarOpen, onToggleSidebar }: AppHeaderProps) {
+export function AppHeader({
+	isSidebarOpen,
+	onToggleSidebar,
+	isSidebarCollapsed = false,
+	onToggleCollapse,
+}: AppHeaderProps) {
 	const { user, signOut } = useAuth();
 	const isMaster = useIsCampaignMaster();
 	const activeCampaignId = useRPGStore((state) => state.activeCampaignId);
@@ -124,6 +170,7 @@ export function AppHeader({ isSidebarOpen, onToggleSidebar }: AppHeaderProps) {
 		.toUpperCase()
 		.slice(0, 2);
 	const pageTitle = getPageTitle(location.pathname);
+	const PageIcon = getPageIcon(location.pathname);
 
 	async function handleSignOut() {
 		if (isSigningOut) return;
@@ -249,7 +296,7 @@ export function AppHeader({ isSidebarOpen, onToggleSidebar }: AppHeaderProps) {
 			<span className="sr-only" aria-live="polite">
 				{shortcutAnnouncement}
 			</span>
-			<header className="sticky top-0 z-50 flex min-h-16 w-full items-center justify-between border-b border-border/40 bg-card px-6">
+			<header className="sticky top-0 z-50 flex min-h-16 w-full md:min-h-[72px] md:px-8 items-center justify-between border-b border-border/40 bg-background/85 px-6 backdrop-blur-md">
 				<div className="flex flex-1 items-center gap-4">
 					<Button
 						variant="ghost"
@@ -267,17 +314,46 @@ export function AppHeader({ isSidebarOpen, onToggleSidebar }: AppHeaderProps) {
 						)}
 					</Button>
 
-					<div className="hidden h-4 w-px bg-border/40 sm:block md:hidden" />
+					{/* Desktop: recolhe a barra lateral; divisor; ícone + título da página */}
+					{onToggleCollapse ? (
+						<button
+							type="button"
+							onClick={onToggleCollapse}
+							aria-label={
+								isSidebarCollapsed
+									? "Expandir menu lateral"
+									: "Recolher menu lateral"
+							}
+							aria-expanded={!isSidebarCollapsed}
+							title={
+								isSidebarCollapsed
+									? "Expandir menu lateral"
+									: "Recolher menu lateral"
+							}
+							className="-ml-2 hidden size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:flex [@media(hover:hover)]:hover:bg-muted/60 [@media(hover:hover)]:hover:text-foreground"
+						>
+							<PanelLeft className="size-4" aria-hidden="true" />
+						</button>
+					) : null}
+
+					<div className="hidden h-4 w-px bg-border sm:block" />
 					<Link
 						to="/dashboard"
-						className="group hidden min-w-36 flex-col rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 sm:flex"
+						className="group hidden min-w-36 items-center gap-2 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 sm:flex"
 						aria-label="Ir para a visão inicial (Dashboard)"
 					>
-						<span className="text-[9px] font-semibold uppercase tracking-[0.24em] text-muted-foreground transition-colors group-hover:text-primary">
-							Arkhiveon
-						</span>
-						<span className="mt-0.5 text-[13px] font-bold text-foreground">
-							{pageTitle}
+						<PageIcon
+							className="hidden size-4 shrink-0 text-muted-foreground md:block"
+							aria-hidden="true"
+						/>
+						<span className="flex flex-col">
+							{/* Com a barra lateral à vista (md+), a marca já está nela. */}
+							<span className="text-[9px] font-semibold uppercase tracking-[0.24em] text-muted-foreground transition-colors group-hover:text-primary md:hidden">
+								Arkhiveon
+							</span>
+							<span className="mt-0.5 text-[13px] font-bold text-foreground md:mt-0 md:text-sm md:font-medium">
+								{pageTitle}
+							</span>
 						</span>
 					</Link>
 
@@ -289,10 +365,12 @@ export function AppHeader({ isSidebarOpen, onToggleSidebar }: AppHeaderProps) {
 							onClick={() => setIsSearchOpen(true)}
 							className="relative w-full max-w-md group"
 						>
-							<Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground group-hover:text-primary transition-colors" />
-							<div className="flex h-10 w-full items-center gap-2 rounded-2xl border border-border/70 bg-background/55 px-9 text-[13px] text-muted-foreground shadow-sm shadow-black/5 transition-[border-color,box-shadow,background-color] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:border-primary/45 group-hover:bg-background/75">
-								<span>Pesquisar no Arkhiveon...</span>
-								<kbd className="pointer-events-none ml-auto hidden h-5 select-none items-center gap-1 rounded border bg-muted px-1.5 font-mono text-[10px] font-medium opacity-100 sm:flex">
+							<Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-foreground/75 group-hover:text-primary transition-colors" />
+							<div className="flex h-10 w-full items-center gap-2 rounded-xl bg-muted/60 px-9 text-[13px] text-foreground/75 ring-1 ring-inset ring-foreground/10 transition-[box-shadow,background-color,color] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:bg-muted/80 group-hover:text-foreground group-hover:ring-primary/45">
+								<span className="min-w-0 truncate">
+									Pesquisar no Arkhiveon...
+								</span>
+								<kbd className="pointer-events-none ml-auto hidden h-5 shrink-0 select-none items-center gap-1 rounded bg-background px-1.5 font-mono text-[10px] font-medium text-muted-foreground ring-1 ring-inset ring-foreground/10 sm:flex">
 									<span>{primaryModifierLabel}</span>K
 								</kbd>
 							</div>
@@ -472,6 +550,14 @@ function getPageTitle(pathname: string) {
 	if (pathname.startsWith("/items")) return "Itens";
 	if (pathname.startsWith("/locations")) return "Locais";
 	if (pathname.startsWith("/lore")) return "Lore";
+	if (pathname.startsWith("/quests")) return "Missões";
+	if (pathname.startsWith("/factions")) return "Facções";
+	if (pathname.startsWith("/world")) return "Visão geral";
+	if (pathname.startsWith("/news")) return "Mural";
+	if (pathname.startsWith("/images")) return "Imagens";
+	if (pathname.startsWith("/library")) return "Biblioteca";
+	if (pathname.startsWith("/billing")) return "Planos";
+	if (pathname.startsWith("/consumo")) return "Consumo";
 	if (pathname.startsWith("/design-system")) return "Design System";
 	if (pathname.startsWith("/efeitos-de-magia")) return "Efeitos de magia";
 	return "Arkhiveon";
