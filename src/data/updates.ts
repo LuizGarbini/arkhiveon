@@ -11,6 +11,15 @@ export interface UpdateEntry {
 
 export const CHANGELOG_DATA: UpdateEntry[] = [
 	{
+		id: "v1.6.199-console-admin-lista-usuarios-base",
+		version: "1.6.199",
+		date: "19/12/2026",
+		title: "Base da lista de usuários do Console Admin",
+		description:
+			"Preparação no banco para o Super-Admin ver e pesquisar os usuários cadastrados na tela de Administradores. A lista em si chega em uma próxima atualização.",
+		bullets: [],
+	},
+	{
 		id: "v1.6.198-console-admin-pilotos",
 		version: "1.6.198",
 		date: "19/12/2026",
