@@ -309,6 +309,7 @@ function SuperAdminUsers({ onChanged }: { onChanged: () => void }) {
 			title: plan === "pro" ? "Plano Pro concedido" : "Plano voltou para Free",
 			description: email,
 			noBlur: true,
+			closeTouch: true,
 		});
 	};
 
@@ -321,6 +322,7 @@ function SuperAdminUsers({ onChanged }: { onChanged: () => void }) {
 				title: "Não foi possível alterar o plano",
 				description: adminErrorMessage(cause),
 				noBlur: true,
+				closeTouch: true,
 			});
 		} finally {
 			setBusyId(null);
@@ -341,6 +343,7 @@ function SuperAdminUsers({ onChanged }: { onChanged: () => void }) {
 				title: "Não foi possível verificar a assinatura",
 				description: adminErrorMessage(cause),
 				noBlur: true,
+				closeTouch: true,
 			});
 		} finally {
 			setBusyId(null);
@@ -358,6 +361,7 @@ function SuperAdminUsers({ onChanged }: { onChanged: () => void }) {
 				title: "Não foi possível alterar o plano",
 				description: adminErrorMessage(cause),
 				noBlur: true,
+				closeTouch: true,
 			});
 		} finally {
 			setConfirming(false);
@@ -793,6 +797,7 @@ function DelegatedPlanLookup({ onChanged }: { onChanged: () => void }) {
 			title: plan === "pro" ? "Plano Pro concedido" : "Plano voltou para Free",
 			description: target,
 			noBlur: true,
+			closeTouch: true,
 		});
 	};
 
@@ -814,6 +819,7 @@ function DelegatedPlanLookup({ onChanged }: { onChanged: () => void }) {
 				title: "Não foi possível alterar o plano",
 				description: adminErrorMessage(cause),
 				noBlur: true,
+				closeTouch: true,
 			});
 		} finally {
 			setSaving(false);
@@ -831,6 +837,7 @@ function DelegatedPlanLookup({ onChanged }: { onChanged: () => void }) {
 				title: "Não foi possível alterar o plano",
 				description: adminErrorMessage(cause),
 				noBlur: true,
+				closeTouch: true,
 			});
 		} finally {
 			setConfirming(false);

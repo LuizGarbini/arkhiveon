@@ -223,6 +223,13 @@ describe("PlansSection — Super-Admin", () => {
 		);
 		await waitFor(() => expect(api.audit).toHaveBeenCalledTimes(2));
 		const toast = await screen.findByText("Plano Pro concedido");
+		const closeToast = await screen.findByRole("button", {
+			name: "Fechar notificação",
+		});
+		expect(closeToast.className).toContain("size-[44px]");
+		const toastBox = closeToast.closest(".backdrop-blur-none");
+		expect(toastBox).not.toBeNull();
+		expect(toastBox?.className).not.toContain("backdrop-blur-md");
 		const toastRoot = toast.closest("[data-no-blur], [class]") as HTMLElement;
 		expect(toastRoot).not.toBeNull();
 	});
