@@ -8,7 +8,15 @@ import {
 	Users,
 	X,
 } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import {
+	type KeyboardEvent,
+	type MouseEvent,
+	type ReactNode,
+	useEffect,
+	useId,
+	useRef,
+	useState,
+} from "react";
 import { cn } from "@/lib/utils";
 
 export type AdminSection = "admins" | "overview";
@@ -154,7 +162,67 @@ function SessionFooter({
 export function AdminShell({ isSuperAdmin, email, children }: AdminShellProps) {
 	const [menuOpen, setMenuOpen] = useState(false);
 	const drawerId = useId();
+	const triggerRef = useRef<HTMLButtonElement | null>(null);
+	const drawerRef = useRef<HTMLDivElement | null>(null);
+
+	const openMenu = (event: MouseEvent<HTMLButtonElement>) => {
+		triggerRef.current = event.currentTarget;
+		setMenuOpen(true);
+	};
 	const closeMenu = () => setMenuOpen(false);
+
+	// useEffect justificado: ao abrir, a gaveta mobile é um overlay externo
+	// montado agora; o foco precisa ir para dentro dela depois do commit, e
+	// ao fechar precisa voltar ao botão que a abriu. Não há estado derivado.
+	useEffect(() => {
+		if (menuOpen) {
+			drawerRef.current
+				?.querySelector<HTMLElement>("[data-admin-drawer-close]")
+				?.focus();
+			return;
+		}
+		const trigger = triggerRef.current;
+		if (trigger) {
+			triggerRef.current = null;
+			trigger.focus();
+		}
+	}, [menuOpen]);
+
+	// useEffect justificado: listener global de teclado para Escape, que vale
+	// mesmo se o foco sair da gaveta. É assinatura de evento externo.
+	useEffect(() => {
+		if (!menuOpen) return;
+		const onKey = (event: globalThis.KeyboardEvent) => {
+			if (event.key === "Escape") {
+				event.preventDefault();
+				setMenuOpen(false);
+			}
+		};
+		document.addEventListener("keydown", onKey);
+		return () => document.removeEventListener("keydown", onKey);
+	}, [menuOpen]);
+
+	const trapFocus = (event: KeyboardEvent<HTMLDivElement>) => {
+		if (event.key !== "Tab") return;
+		const root = drawerRef.current;
+		if (!root) return;
+		const focusable = [
+			...root.querySelectorAll<HTMLElement>(
+				'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])',
+			),
+		];
+		if (focusable.length === 0) return;
+		const first = focusable[0];
+		const last = focusable[focusable.length - 1];
+		const active = document.activeElement;
+		if (event.shiftKey && (active === first || !root.contains(active))) {
+			event.preventDefault();
+			last.focus();
+		} else if (!event.shiftKey && (active === last || !root.contains(active))) {
+			event.preventDefault();
+			first.focus();
+		}
+	};
 	const sectionLabel = isSuperAdmin ? "Administradores" : "Visão geral";
 
 	return (
@@ -190,23 +258,17 @@ export function AdminShell({ isSuperAdmin, email, children }: AdminShellProps) {
 					<Brand compact />
 					<button
 						type="button"
-						aria-label={
-							menuOpen ? "Fechar menu do console" : "Abrir menu do console"
-						}
+						aria-label="Abrir menu do console"
 						aria-expanded={menuOpen}
 						aria-controls={drawerId}
 						data-admin-menu-button=""
-						onClick={() => setMenuOpen((open) => !open)}
+						onClick={openMenu}
 						className={cn(
 							"inline-flex size-[44px] shrink-0 items-center justify-center rounded-lg border border-border bg-card text-foreground",
 							focusRing,
 						)}
 					>
-						{menuOpen ? (
-							<X className="size-5" strokeWidth={1.5} />
-						) : (
-							<Menu className="size-5" strokeWidth={1.5} />
-						)}
+						<Menu className="size-5" strokeWidth={1.5} />
 					</button>
 				</header>
 
@@ -217,7 +279,7 @@ export function AdminShell({ isSuperAdmin, email, children }: AdminShellProps) {
 						aria-expanded={menuOpen}
 						aria-controls={drawerId}
 						data-admin-section-selector=""
-						onClick={() => setMenuOpen((open) => !open)}
+						onClick={openMenu}
 						className={cn(
 							"flex min-h-[44px] w-full items-center gap-2.5 rounded-lg border border-border bg-card px-3 text-left text-sm font-medium text-foreground",
 							focusRing,
@@ -297,6 +359,9 @@ export function AdminShell({ isSuperAdmin, email, children }: AdminShellProps) {
 						aria-modal="true"
 						aria-label="Menu do Console Admin"
 						data-admin-drawer=""
+						ref={drawerRef}
+						tabIndex={-1}
+						onKeyDown={trapFocus}
 						className="absolute inset-y-0 left-0 flex w-[300px] max-w-[85vw] flex-col border-r border-border bg-sidebar"
 					>
 						<div className="flex h-16 items-center justify-between gap-3 px-4">
@@ -304,6 +369,7 @@ export function AdminShell({ isSuperAdmin, email, children }: AdminShellProps) {
 							<button
 								type="button"
 								aria-label="Fechar menu do console"
+								data-admin-drawer-close=""
 								onClick={closeMenu}
 								className={cn(
 									"inline-flex size-[44px] items-center justify-center rounded-lg border border-border bg-card text-foreground",
