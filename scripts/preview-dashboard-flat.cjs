@@ -259,6 +259,8 @@ async function main() {
 		// Fica por último: recolher a barra antes das capturas em 390 px fazia a
 		// página continuar com 1440 px de largura e o print sair cortado.
 		await open(page, "/dashboard");
+		await scrollShell(0);
+		await page.waitForTimeout(300);
 		await page.getByRole("button", { name: "Recolher menu lateral" }).click();
 		await page.waitForTimeout(500);
 		await page.screenshot({ path: path.join(OUTPUT, "sidebar-recolhida.png") });
