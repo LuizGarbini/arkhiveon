@@ -24,6 +24,7 @@ import {
 	isAdminPermissionError,
 } from "@/lib/admin/admin-errors";
 import { cn } from "@/lib/utils";
+import { adminInputClass, adminPrimaryButtonClass } from "./pilots-section";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -328,7 +329,7 @@ export function AdminsSection() {
 									aria-invalid={formError ? true : undefined}
 									aria-describedby={formError ? formErrorId : undefined}
 									disabled={granting}
-									className="pl-9"
+									className={cn("pl-9", adminInputClass)}
 								/>
 							</div>
 						</div>
@@ -347,19 +348,23 @@ export function AdminsSection() {
 								value={note}
 								onChange={(e) => setNote(e.target.value)}
 								disabled={granting}
+								className={adminInputClass}
 							/>
 						</div>
-						<Button
+						<button
 							type="submit"
-							size="touch"
-							loading={granting}
-							loadingText="Concedendo..."
+							disabled={granting}
+							aria-busy={granting || undefined}
 							data-admin-grant-button=""
-							className="w-full md:w-auto"
+							className={cn(
+								adminPrimaryButtonClass,
+								focusRing,
+								"w-full md:w-auto",
+							)}
 						>
 							<UserPlus className="size-4" strokeWidth={1.5} />
-							Conceder admin
-						</Button>
+							{granting ? "Concedendo..." : "Conceder admin"}
+						</button>
 					</div>
 					{formError ? (
 						<p

@@ -1,8 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ShieldCheck } from "lucide-react";
+import { useState } from "react";
 import { AdminAccessDenied } from "@/components/admin/admin-access-denied";
-import { AdminShell } from "@/components/admin/admin-shell";
+import { type AdminSection, AdminShell } from "@/components/admin/admin-shell";
 import { AdminsSection } from "@/components/admin/admins-section";
+import { PilotsSection } from "@/components/admin/pilots-section";
 import { useAdminCapabilities } from "@/lib/admin/use-admin-capabilities";
 import { useAuth } from "@/lib/auth";
 
@@ -14,6 +15,8 @@ function AdminPage() {
 	const { session } = useAuth();
 	const { isSuperAdmin, isPlatformAdmin, isLoading, error, refresh } =
 		useAdminCapabilities();
+	// null = ainda não escolheu; a seção inicial depende do papel.
+	const [chosen, setChosen] = useState<AdminSection | null>(null);
 
 	if (isLoading) {
 		return (
@@ -41,42 +44,21 @@ function AdminPage() {
 		return <AdminAccessDenied />;
 	}
 
-	return (
-		<AdminShell isSuperAdmin={isSuperAdmin} email={session?.user.email ?? null}>
-			{isSuperAdmin ? <AdminsSection /> : <DelegatedAdminOverview />}
-		</AdminShell>
-	);
-}
+	// Super-Admin começa em Administradores; admin delegado começa em Pilotos.
+	const initial: AdminSection = isSuperAdmin ? "admins" : "pilots";
+	const requested = chosen ?? initial;
+	// Admin delegado nunca vê Administradores.
+	const section: AdminSection =
+		!isSuperAdmin && requested === "admins" ? "pilots" : requested;
 
-/** Admin delegado: Pilotos e Planos ficam ocultos até SA-5/SA-6. */
-function DelegatedAdminOverview() {
 	return (
-		<div className="mx-auto w-full max-w-[1120px] px-4 py-6 md:px-8 md:py-8">
-			<p className="text-[11px] font-semibold tracking-[0.14em] text-primary uppercase">
-				Admin da plataforma
-			</p>
-			<h1 className="font-display mt-2 text-2xl leading-tight font-bold tracking-[0.02em] text-foreground uppercase md:text-[28px]">
-				Console Admin
-			</h1>
-			<section
-				data-admin-section="overview"
-				className="mt-6 rounded-2xl border border-border bg-card p-5 md:p-6"
-			>
-				<div className="flex items-start gap-3">
-					<div className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-border bg-muted">
-						<ShieldCheck className="size-5 text-primary" strokeWidth={1.5} />
-					</div>
-					<div className="min-w-0">
-						<h2 className="text-base font-semibold text-foreground">
-							Pilotos e Planos chegam nas próximas etapas
-						</h2>
-						<p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-							Seu acesso de admin está ativo. Os módulos de Pilotos de IA e
-							Biblioteca e de Planos de usuários serão liberados aqui em breve.
-						</p>
-					</div>
-				</div>
-			</section>
-		</div>
+		<AdminShell
+			isSuperAdmin={isSuperAdmin}
+			email={session?.user.email ?? null}
+			section={section}
+			onSectionChange={setChosen}
+		>
+			{section === "admins" ? <AdminsSection /> : <PilotsSection />}
+		</AdminShell>
 	);
 }

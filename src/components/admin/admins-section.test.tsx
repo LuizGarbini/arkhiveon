@@ -301,6 +301,22 @@ describe("AdminsSection", () => {
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 		await waitFor(() => expect(api.list).toHaveBeenCalledTimes(2));
 	});
+
+	it("polimentos SA-4: placeholder legível, botão roxo chapado e erro sem borda destructive", async () => {
+		renderSection();
+		await ready();
+		for (const label of ["E-mail", "Nota opcional"]) {
+			const input = screen.getByLabelText(label);
+			expect(input.className).toContain("placeholder:text-muted-foreground!");
+			expect(input.className).toContain("aria-invalid:border-primary!");
+			// A classe base do Input continua no DOM; o "!" garante a borda primária (provado no measures.json).
+		}
+		const grant = document.querySelector("[data-admin-grant-button]");
+		expect(grant?.className).toContain("bg-primary");
+		expect(grant?.className).toContain("bg-none");
+		expect(grant?.className).toContain("text-primary-foreground");
+		expect(grant?.className).not.toContain("linear-gradient");
+	});
 });
 
 describe("AdminShell gaveta mobile (R1 e R2)", () => {
@@ -309,7 +325,12 @@ describe("AdminShell gaveta mobile (R1 e R2)", () => {
 
 	function renderShell() {
 		render(
-			<AdminShell isSuperAdmin email="super@exemplo.com">
+			<AdminShell
+				section="admins"
+				onSectionChange={() => {}}
+				isSuperAdmin
+				email="super@exemplo.com"
+			>
 				<p>conteúdo</p>
 			</AdminShell>,
 		);

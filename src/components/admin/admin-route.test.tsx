@@ -4,7 +4,13 @@ import {
 	createRouter,
 	RouterProvider,
 } from "@tanstack/react-router";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+	cleanup,
+	fireEvent,
+	render,
+	screen,
+	waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useRPGStore } from "@/lib/store";
 import { routeTree } from "@/routeTree.gen";
@@ -58,6 +64,10 @@ vi.mock("@/lib/admin/admin-api", async (importOriginal) => {
 		...original,
 		adminListPlatformAdmins: vi.fn(async () => {
 			rpcCalls.push("admin_list_platform_admins");
+			return [];
+		}),
+		adminListPilotCampaigns: vi.fn(async () => {
+			rpcCalls.push("admin_list_pilot_campaigns");
 			return [];
 		}),
 	};
@@ -116,7 +126,7 @@ describe("/admin gate (CA6)", () => {
 		expect(screen.getByRole("link", { name: /Voltar ao app/ })).toBeDefined();
 	});
 
-	it("admin delegado entra no console sem Administradores e sem Pilotos/Planos", async () => {
+	it("admin delegado entra direto em Pilotos, sem Administradores e sem Planos", async () => {
 		caps.isPlatformAdmin = true;
 		await renderAt("/admin");
 		await waitFor(() =>
@@ -124,18 +134,23 @@ describe("/admin gate (CA6)", () => {
 		);
 		expect(screen.queryByText("Administradores")).toBeNull();
 		expect(document.querySelector('[data-admin-nav="admins"]')).toBeNull();
-		expect(screen.queryByText(/Pilotos IA & Biblioteca/)).toBeNull();
+		const pilotsNav = document.querySelector('[data-admin-nav="pilots"]');
+		expect(pilotsNav).not.toBeNull();
+		expect(pilotsNav?.getAttribute("aria-current")).toBe("page");
+		expect(
+			document.querySelector('[data-admin-section="pilots"]'),
+		).not.toBeNull();
 		expect(screen.queryByText(/Planos de Usuários/)).toBeNull();
 		expect(
-			screen.getByText("Pilotos e Planos chegam nas próximas etapas"),
-		).toBeDefined();
+			screen.queryByText("Pilotos e Planos chegam nas próximas etapas"),
+		).toBeNull();
 		// Casca própria: sem a sidebar do app.
 		expect(
 			screen.queryByLabelText("Ir para a visão inicial (Dashboard)"),
 		).toBeNull();
 	});
 
-	it("Super-Admin entra no console e vê Administradores, sem Pilotos/Planos", async () => {
+	it("Super-Admin começa em Administradores, vê Pilotos na navegação e não vê Planos", async () => {
 		caps.isSuperAdmin = true;
 		caps.isPlatformAdmin = true;
 		await renderAt("/admin");
@@ -144,9 +159,38 @@ describe("/admin gate (CA6)", () => {
 		);
 		expect(document.querySelector('[data-admin-nav="admins"]')).not.toBeNull();
 		expect(
+			document
+				.querySelector('[data-admin-nav="admins"]')
+				?.getAttribute("aria-current"),
+		).toBe("page");
+		expect(
 			screen.getByRole("heading", { name: /Administradores da plataforma/i }),
 		).toBeDefined();
+		const pilotsNav = document.querySelector<HTMLElement>(
+			'[data-admin-nav="pilots"]',
+		);
+		expect(pilotsNav).not.toBeNull();
 		expect(screen.queryByText(/Planos de Usuários/)).toBeNull();
+
+		fireEvent.click(pilotsNav as HTMLElement);
+		await waitFor(() =>
+			expect(
+				document.querySelector('[data-admin-section="pilots"]'),
+			).not.toBeNull(),
+		);
+		expect(pilotsNav?.getAttribute("aria-current")).toBe("page");
+		expect(
+			screen.queryByRole("heading", { name: /Administradores da plataforma/i }),
+		).toBeNull();
+
+		fireEvent.click(
+			document.querySelector('[data-admin-nav="admins"]') as HTMLElement,
+		);
+		await waitFor(() =>
+			expect(
+				screen.getByRole("heading", { name: /Administradores da plataforma/i }),
+			).toBeDefined(),
+		);
 	});
 
 	it("erro de verificação mostra mensagem com Tentar de novo", async () => {
