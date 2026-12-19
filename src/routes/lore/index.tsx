@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { BookOpen } from "lucide-react";
 import { useDeferredValue, useMemo, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
+import { RpgTome } from "@/components/icons/rpg-icons";
 import { ListLayout } from "@/components/list-layout";
 import { LoreCard } from "@/components/lore-card";
 import { LoreForm } from "@/components/lore-form";
@@ -68,8 +68,8 @@ function RouteComponent() {
 			<PageHeader
 				title="Lore & Notas"
 				description="Arquivo de histórias, mitos e conhecimentos ocultos"
-				Icon={BookOpen}
-				iconColor="text-indigo-300"
+				Icon={RpgTome}
+				iconColor="text-muted-foreground"
 				eyebrow="Arkhiveon"
 				count={visibleLores.length}
 				action={<LoreForm />}
@@ -110,7 +110,7 @@ function RouteComponent() {
 								))}
 						{!isLoading && filteredLores.length === 0 && (
 							<EmptyState
-								Icon={BookOpen}
+								Icon={RpgTome}
 								title="Nenhum registro de lore"
 								description="Comece a escrever a história e a mitologia do seu mundo."
 							/>

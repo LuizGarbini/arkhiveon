@@ -12,7 +12,7 @@ function ArquivosSecretosPage() {
 		<div className="w-full">
 			<PageHeader
 				Icon={BookOpen}
-				iconColor="text-indigo-300"
+				iconColor="text-muted-foreground"
 				title="Arquivos Secretos (AS1 - AS7)"
 				description="Biblioteca de suplementos, HQs, mapas de batalha, trilhas sonoras e tokens de Ordem Paranormal RPG"
 				eyebrow="Ordem Paranormal"

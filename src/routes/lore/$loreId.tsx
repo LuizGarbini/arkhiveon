@@ -1,12 +1,10 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
 	ArrowLeft,
-	BookOpen,
 	Camera,
 	EyeOff,
 	Lock,
 	Pencil,
-	ScrollText,
 	Sparkles,
 	Tags,
 } from "lucide-react";
@@ -20,6 +18,7 @@ import {
 } from "@/components/entity-detail";
 import { EntityImageDialog } from "@/components/entity-image-dialog";
 import { EntityLinkChips } from "@/components/entity-links";
+import { RpgSession, RpgTome } from "@/components/icons/rpg-icons";
 import { EntityImageViewer } from "@/components/images/entity-image-viewer";
 import { LoreEditButton } from "@/components/lore-form";
 import { Button } from "@/components/ui/button";
@@ -81,7 +80,7 @@ function LoreDetailPage() {
 	if (!lore || !canView) {
 		return (
 			<div className="flex min-h-[70vh] flex-col items-center justify-center gap-4 px-6 text-center">
-				<BookOpen className="h-16 w-16 text-muted-foreground/30" />
+				<RpgTome className="h-16 w-16 text-muted-foreground/30" />
 				<div>
 					<h2 className="font-display text-lg font-bold text-foreground">
 						Lore não encontrado
@@ -133,7 +132,7 @@ function LoreDetailPage() {
 							Voltar para lore
 						</Link>
 						<div className="mt-4 flex items-start gap-4">
-							<div className="relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-indigo-500/10 text-indigo-300 ring-1 ring-indigo-500/20">
+							<div className="relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-foreground/5 text-muted-foreground ring-1 ring-border">
 								{currentLore.imageUrl ? (
 									<img
 										src={currentLore.imageUrl}
@@ -141,7 +140,7 @@ function LoreDetailPage() {
 										className="h-full w-full object-cover"
 									/>
 								) : (
-									<BookOpen className="h-7 w-7" strokeWidth={1.5} />
+									<RpgTome className="h-7 w-7" strokeWidth={1.5} />
 								)}
 								{currentLore.isSecret && (
 									<Lock className="absolute -bottom-1 -right-1 h-4 w-4 rounded-full bg-card p-0.5 text-rose-400 ring-1 ring-border" />
@@ -168,7 +167,7 @@ function LoreDetailPage() {
 							</div>
 							<div className="min-w-0">
 								<div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.22em] text-primary">
-									<BookOpen className="h-3.5 w-3.5" />
+									<RpgTome className="h-3.5 w-3.5" />
 									Lore
 								</div>
 								<h1 className="font-display mt-3 truncate text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
@@ -211,10 +210,10 @@ function LoreDetailPage() {
 						Icon={Sparkles}
 						label="Importancia"
 						value={importance}
-						color="text-amber-300"
+						color="text-muted-foreground"
 					/>
 					<DetailQuickStat
-						Icon={ScrollText}
+						Icon={RpgSession}
 						label="Categoria"
 						value={currentLore.category || "-"}
 						color="text-primary"
@@ -223,7 +222,7 @@ function LoreDetailPage() {
 						Icon={Tags}
 						label="Tags"
 						value={String(tags.length)}
-						color="text-indigo-300"
+						color="text-muted-foreground"
 					/>
 					<DetailQuickStat
 						Icon={currentLore.isSecret ? Lock : EyeOff}

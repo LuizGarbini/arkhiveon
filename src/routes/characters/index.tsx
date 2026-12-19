@@ -1,8 +1,9 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Plus, User } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useDeferredValue, useMemo, useState } from "react";
 import { CharacterCard } from "@/components/character-card";
 import { EmptyState } from "@/components/empty-state";
+import { RpgHero } from "@/components/icons/rpg-icons";
 import { ListLayout } from "@/components/list-layout";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
@@ -127,8 +128,8 @@ function RouteComponent() {
 						? "Consulte as fichas que a mesa compartilha com você"
 						: "Crie, edite e consulte as fichas de todos os personagens da campanha"
 				}
-				Icon={User}
-				iconColor="text-violet-300"
+				Icon={RpgHero}
+				iconColor="text-muted-foreground"
 				eyebrow="Personagens da campanha"
 				count={visibleCharacters.length}
 				action={
@@ -186,7 +187,7 @@ function RouteComponent() {
 								))}
 						{!isLoading && filteredCharacters.length === 0 && (
 							<EmptyState
-								Icon={User}
+								Icon={RpgHero}
 								title="Nenhum personagem encontrado"
 								description={
 									isViewer

@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Package } from "lucide-react";
 import { useDeferredValue, useMemo, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
+import { RpgChest } from "@/components/icons/rpg-icons";
 import { ItemCard } from "@/components/item-card";
 import { ItemForm } from "@/components/item-form";
 import { ListLayout } from "@/components/list-layout";
@@ -233,8 +233,8 @@ function RouteComponent() {
 			<PageHeader
 				title="Itens & Inventário"
 				description="Tesouros, armas, poções e relíquias da sua campanha"
-				Icon={Package}
-				iconColor="text-emerald-300"
+				Icon={RpgChest}
+				iconColor="text-muted-foreground"
 				eyebrow="Tesouro"
 				count={visibleItems.length}
 				action={<ItemForm />}
@@ -282,7 +282,7 @@ function RouteComponent() {
 						filteredItems.length === 0 &&
 						(hasActiveFilters ? (
 							<EmptyState
-								Icon={Package}
+								Icon={RpgChest}
 								title="Nenhum item corresponde aos filtros"
 								description="Tente ajustar os termos de busca ou remover os filtros aplicados."
 								actionLabel="Limpar filtros"
@@ -293,7 +293,7 @@ function RouteComponent() {
 							/>
 						) : (
 							<EmptyState
-								Icon={Package}
+								Icon={RpgChest}
 								title="Nenhum item cadastrado"
 								description="Adicione armas, armaduras, poções ou itens mágicos ao catálogo da campanha."
 							/>

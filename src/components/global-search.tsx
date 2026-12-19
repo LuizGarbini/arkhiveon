@@ -1,14 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import {
-	BookOpen,
-	Command,
-	MapIcon,
-	Package,
-	ScrollText,
-	Search,
-	User,
-	Users,
-} from "lucide-react";
+import { Command, Search } from "lucide-react";
 import {
 	useCallback,
 	useDeferredValue,
@@ -17,6 +8,14 @@ import {
 	useMemo,
 	useState,
 } from "react";
+import {
+	RpgChest,
+	RpgHero,
+	RpgMap,
+	RpgParty,
+	RpgSession,
+	RpgTome,
+} from "@/components/icons/rpg-icons";
 import { useAuth } from "@/lib/auth";
 import { canViewCharacter } from "@/lib/content-audience";
 import { useActiveCampaignRole, useRPGStore } from "@/lib/store";
@@ -228,12 +227,12 @@ export function GlobalSearch({ open, onOpenChange }: GlobalSearchProps) {
 	}, [handleSelect, open, results, selectedIndex]);
 
 	const icons = {
-		character: User,
-		npc: Users,
-		session: ScrollText,
-		item: Package,
-		location: MapIcon,
-		lore: BookOpen,
+		character: RpgHero,
+		npc: RpgParty,
+		session: RpgSession,
+		item: RpgChest,
+		location: RpgMap,
+		lore: RpgTome,
 	};
 
 	return (
