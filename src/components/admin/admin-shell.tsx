@@ -4,7 +4,7 @@ import {
 	ChevronDown,
 	Lock,
 	Menu,
-	ShieldCheck,
+	Sparkles,
 	Users,
 	X,
 } from "lucide-react";
@@ -19,11 +19,13 @@ import {
 } from "react";
 import { cn } from "@/lib/utils";
 
-export type AdminSection = "admins" | "overview";
+export type AdminSection = "admins" | "pilots";
 
 interface AdminShellProps {
 	isSuperAdmin: boolean;
 	email: string | null;
+	section: AdminSection;
+	onSectionChange: (section: AdminSection) => void;
 	children: ReactNode;
 }
 
@@ -57,48 +59,75 @@ function Brand({ compact = false }: { compact?: boolean }) {
 	);
 }
 
+const navActive = "border-primary/30 bg-primary-muted text-foreground";
+const navIdle =
+	"border-transparent text-muted-foreground hover:bg-muted hover:text-foreground";
+
 function NavItems({
 	isSuperAdmin,
+	section,
+	onSectionChange,
 	onNavigate,
 }: {
 	isSuperAdmin: boolean;
+	section: AdminSection;
+	onSectionChange: (section: AdminSection) => void;
 	onNavigate?: () => void;
 }) {
+	const item = (target: AdminSection) =>
+		cn(
+			"flex min-h-[44px] w-full items-center gap-2.5 rounded-lg border px-3 text-left text-sm font-medium transition-colors",
+			section === target ? navActive : navIdle,
+			focusRing,
+		);
+	const go = (target: AdminSection) => () => {
+		onSectionChange(target);
+		onNavigate?.();
+	};
 	return (
 		<nav aria-label="Seções do Console Admin" className="flex flex-col gap-1">
 			<p className="px-3 pt-1 pb-2 text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
 				Operação
 			</p>
 			{isSuperAdmin ? (
-				<Link
-					to="/admin"
-					onClick={onNavigate}
-					aria-current="page"
+				<button
+					type="button"
+					onClick={go("admins")}
+					aria-current={section === "admins" ? "page" : undefined}
 					data-admin-nav="admins"
-					className={cn(
-						"flex min-h-[44px] items-center gap-2.5 rounded-lg border border-primary/30 bg-primary-muted px-3 text-sm font-medium text-foreground",
-						focusRing,
-					)}
+					className={item("admins")}
 				>
-					<Users className="size-4 shrink-0 text-primary" strokeWidth={1.5} />
+					<Users
+						className={cn(
+							"size-4 shrink-0",
+							section === "admins" ? "text-primary" : "text-muted-foreground",
+						)}
+						strokeWidth={1.5}
+					/>
 					<span className="min-w-0 flex-1 truncate">Administradores</span>
 					<span className="rounded-md border border-primary/30 px-1.5 py-0.5 text-[10px] font-medium text-primary">
 						Só você
 					</span>
-				</Link>
-			) : (
-				<div
-					aria-current="page"
-					data-admin-nav="overview"
-					className="flex min-h-[44px] items-center gap-2.5 rounded-lg border border-primary/30 bg-primary-muted px-3 text-sm font-medium text-foreground"
-				>
-					<ShieldCheck
-						className="size-4 shrink-0 text-primary"
-						strokeWidth={1.5}
-					/>
-					<span className="min-w-0 flex-1 truncate">Visão geral</span>
-				</div>
-			)}
+				</button>
+			) : null}
+			<button
+				type="button"
+				onClick={go("pilots")}
+				aria-current={section === "pilots" ? "page" : undefined}
+				data-admin-nav="pilots"
+				className={item("pilots")}
+			>
+				<Sparkles
+					className={cn(
+						"size-4 shrink-0",
+						section === "pilots" ? "text-primary" : "text-muted-foreground",
+					)}
+					strokeWidth={1.5}
+				/>
+				<span className="min-w-0 flex-1 truncate">
+					Pilotos IA &amp; Biblioteca
+				</span>
+			</button>
 		</nav>
 	);
 }
@@ -159,7 +188,13 @@ function SessionFooter({
 }
 
 /** Casca "Opção A — Console Lateral" do Console Admin (1440 e 390). */
-export function AdminShell({ isSuperAdmin, email, children }: AdminShellProps) {
+export function AdminShell({
+	isSuperAdmin,
+	email,
+	section,
+	onSectionChange,
+	children,
+}: AdminShellProps) {
 	const [menuOpen, setMenuOpen] = useState(false);
 	const drawerId = useId();
 	const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -223,7 +258,8 @@ export function AdminShell({ isSuperAdmin, email, children }: AdminShellProps) {
 			first.focus();
 		}
 	};
-	const sectionLabel = isSuperAdmin ? "Administradores" : "Visão geral";
+	const sectionLabel =
+		section === "admins" ? "Administradores" : "Pilotos IA & Biblioteca";
 
 	return (
 		<div
@@ -239,7 +275,11 @@ export function AdminShell({ isSuperAdmin, email, children }: AdminShellProps) {
 					<Brand />
 				</div>
 				<div className="flex-1 overflow-y-auto px-3">
-					<NavItems isSuperAdmin={isSuperAdmin} />
+					<NavItems
+						isSuperAdmin={isSuperAdmin}
+						section={section}
+						onSectionChange={onSectionChange}
+					/>
 					<div className="mt-5 px-0">
 						<LockNote />
 					</div>
@@ -285,19 +325,19 @@ export function AdminShell({ isSuperAdmin, email, children }: AdminShellProps) {
 							focusRing,
 						)}
 					>
-						{isSuperAdmin ? (
+						{section === "admins" ? (
 							<Users
 								className="size-4 shrink-0 text-primary"
 								strokeWidth={1.5}
 							/>
 						) : (
-							<ShieldCheck
+							<Sparkles
 								className="size-4 shrink-0 text-primary"
 								strokeWidth={1.5}
 							/>
 						)}
 						<span className="min-w-0 flex-1 truncate">{sectionLabel}</span>
-						{isSuperAdmin ? (
+						{isSuperAdmin && section === "admins" ? (
 							<span className="rounded-md border border-primary/30 px-1.5 py-0.5 text-[10px] font-medium text-primary">
 								Só você
 							</span>
@@ -380,7 +420,12 @@ export function AdminShell({ isSuperAdmin, email, children }: AdminShellProps) {
 							</button>
 						</div>
 						<div className="flex-1 overflow-y-auto px-3">
-							<NavItems isSuperAdmin={isSuperAdmin} onNavigate={closeMenu} />
+							<NavItems
+								isSuperAdmin={isSuperAdmin}
+								section={section}
+								onSectionChange={onSectionChange}
+								onNavigate={closeMenu}
+							/>
 							<div className="mt-5">
 								<LockNote />
 							</div>

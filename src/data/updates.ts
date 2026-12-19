@@ -11,6 +11,15 @@ export interface UpdateEntry {
 
 export const CHANGELOG_DATA: UpdateEntry[] = [
 	{
+		id: "v1.6.198-console-admin-pilotos",
+		version: "1.6.198",
+		date: "19/12/2026",
+		title: "Console Admin: pilotos de IA da Mesa e Biblioteca",
+		description:
+			"Administradores da plataforma agora buscam campanhas no Console Admin e ligam ou desligam os pilotos de IA da Mesa e de Biblioteca PDF. O dono da campanha aparece sempre mascarado. A tela de Administradores ganhou campos e botão mais legíveis.",
+		bullets: [],
+	},
+	{
 		id: "v1.6.197-console-admin-administradores",
 		version: "1.6.197",
 		date: "19/12/2026",
