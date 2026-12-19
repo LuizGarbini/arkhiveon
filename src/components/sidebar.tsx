@@ -179,7 +179,13 @@ export function Sidebar({ isOpen, onItemClick }: SidebarProps) {
 				{/* Rodapé: cartão + links pequenos (ref. "What's new" / Help Center) */}
 				<div className="mt-auto flex flex-col gap-2 p-2">
 					{isCollapsed ? null : (
-						<div className="relative overflow-hidden rounded-[10px] border border-primary/30 bg-card">
+						<a
+							href="https://discord.gg/64jBCNfzvd"
+							target="_blank"
+							rel="noopener noreferrer"
+							aria-label="Entrar no Discord do Arkhiveon"
+							className="group relative block select-none overflow-hidden rounded-[10px] border border-primary/30 bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+						>
 							<DiscordDitherBackdrop />
 							<div className="relative z-[2] flex flex-col gap-1 p-3">
 								<span className="text-[10px] font-light uppercase text-white/70">
@@ -191,16 +197,11 @@ export function Sidebar({ isOpen, onItemClick }: SidebarProps) {
 								<span className="text-[10px] text-white/75">
 									Fichas, mapas e dúvidas de outras mesas.
 								</span>
-								<a
-									href="https://discord.gg/64jBCNfzvd"
-									target="_blank"
-									rel="noopener noreferrer"
-									className="mt-1 inline-flex h-7 w-fit items-center rounded-lg text-xs font-medium text-white underline-offset-4 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring [@media(hover:hover)]:hover:underline"
-								>
+								<span className="mt-1 inline-flex h-7 w-fit items-center text-xs font-medium text-white underline-offset-4 [@media(hover:hover)]:group-hover:underline">
 									Entrar
-								</a>
+								</span>
 							</div>
-						</div>
+						</a>
 					)}
 					<div className="flex flex-col">
 						<AdminNavLink isCollapsed={isCollapsed} onNavigate={onItemClick} />

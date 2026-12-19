@@ -1,19 +1,4 @@
-import type { LucideIcon } from "lucide-react";
-import {
-	BookOpen,
-	Flag,
-	History,
-	LayoutTemplate,
-	MapIcon,
-	Package,
-	Pencil,
-	Plus,
-	Scroll,
-	ScrollText,
-	Trash2,
-	User,
-	Users,
-} from "lucide-react";
+import { History } from "lucide-react";
 import { useMemo, useState } from "react";
 import {
 	DashboardSectionErrorLine,
@@ -21,49 +6,14 @@ import {
 } from "@/components/dashboard/dashboard-load-error";
 import { DashboardSkeletonGroup } from "@/components/dashboard/dashboard-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-	type ActivityAction,
-	ENTITY_LABELS,
-	type EntityKind,
-	useRPGStore,
-} from "@/lib/store";
+import { type ActivityAction, ENTITY_LABELS, useRPGStore } from "@/lib/store";
 import { formatRelativeTime } from "@/lib/utils";
 
-const ENTITY_ICONS: Record<EntityKind, LucideIcon> = {
-	character: User,
-	npc: Users,
-	session: ScrollText,
-	item: Package,
-	location: MapIcon,
-	lore: BookOpen,
-	quest: Scroll,
-	partyLoot: Package,
-	customTemplate: LayoutTemplate,
-	faction: Flag,
+const ACTION_LABELS: Record<ActivityAction, string> = {
+	create: "criou",
+	update: "editou",
+	delete: "removeu",
 };
-
-const ENTITY_COLORS: Record<EntityKind, string> = {
-	character: "text-violet-300",
-	npc: "text-fuchsia-300",
-	session: "text-amber-300",
-	item: "text-emerald-300",
-	location: "text-rose-300",
-	lore: "text-indigo-300",
-	quest: "text-amber-400",
-	partyLoot: "text-amber-300",
-	customTemplate: "text-violet-300",
-	faction: "text-amber-400",
-};
-
-const ACTION_META: Record<
-	ActivityAction,
-	{ label: string; Icon: LucideIcon; color: string }
-> = {
-	create: { label: "criou", Icon: Plus, color: "text-emerald-400" },
-	update: { label: "editou", Icon: Pencil, color: "text-amber-400" },
-	delete: { label: "removeu", Icon: Trash2, color: "text-rose-400" },
-};
-
 interface ActivityFeedProps {
 	limit?: number;
 	isLoading?: boolean;
@@ -109,28 +59,12 @@ export function ActivityFeed({
 	return (
 		<aside
 			data-dash-section="activity"
-			className="rounded-2xl border border-border/70 bg-card-elevated p-6 shadow-sm shadow-black/5 flex flex-col justify-between"
+			className="rounded-2xl border border-border/70 bg-card p-5"
 		>
 			<div>
-				<div className="mb-6 flex items-center justify-between gap-3">
-					<div>
-						<p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-muted-foreground">
-							Timeline
-						</p>
-						<h2 className="mt-1 text-lg font-bold tracking-tight text-foreground">
-							Atividade recente
-						</h2>
-					</div>
-					<div className="flex items-center gap-3">
-						{!isLoading && !loadError && activity.length > 0 && (
-							<span className="rounded-full bg-primary/10 border border-primary/20 px-2.5 py-0.5 text-[9px] font-bold tracking-wide text-primary">
-								{activity.length} eventos
-							</span>
-						)}
-						<History className="h-5 w-5 text-primary" strokeWidth={1.7} />
-					</div>
-				</div>
-
+				<h2 className="dashboard-heading mb-2 font-semibold">
+					Atividade recente
+				</h2>
 				{isLoading ? (
 					<DashboardSkeletonGroup className="relative border-l border-border/40 ml-3 space-y-6 py-1">
 						{skeletonKeys.map((key) => (
@@ -167,59 +101,33 @@ export function ActivityFeed({
 						</p>
 					</div>
 				) : (
-					<div className="relative border-l border-border/40 ml-3 space-y-6 py-1">
-						{items.map((entry) => {
-							const Icon = ENTITY_ICONS[entry.entityKind];
-							const action = ACTION_META[entry.action];
-							const ActionIcon = action.Icon;
-							const entityLabel = ENTITY_LABELS[entry.entityKind].singular;
-							return (
-								<div
-									key={entry.id}
-									className="group relative flex items-start justify-between gap-4 pl-6 transition-all"
+					<div className="divide-y divide-border">
+						{items.map((entry) => (
+							<div
+								key={entry.id}
+								className="flex items-center justify-between gap-3 py-3 text-sm text-muted-foreground"
+							>
+								<p className="min-w-0 [overflow-wrap:anywhere]">
+									{entry.actorName && (
+										<strong className="font-medium text-foreground">
+											{entry.actorName}{" "}
+										</strong>
+									)}
+									{ACTION_LABELS[entry.action]}{" "}
+									{ENTITY_LABELS[entry.entityKind].singular.toLowerCase()}
+									{" · "}
+									<span className="text-foreground">
+										{entry.entityName || "Sem nome"}
+									</span>
+								</p>
+								<time
+									dateTime={new Date(entry.timestamp).toISOString()}
+									className="shrink-0 text-xs tabular-nums"
 								>
-									{/* Timeline node - icon alone centered on the line */}
-									<div className="absolute left-0 top-1.5 -translate-x-1/2 flex items-center justify-center">
-										<ActionIcon
-											className={`h-3.5 w-3.5 ${action.color}`}
-											strokeWidth={2.5}
-										/>
-									</div>
-
-									<div className="min-w-0 flex-1">
-										<div className="flex flex-wrap items-center gap-1.5 text-[12px] text-muted-foreground/80">
-											<span className="font-semibold text-foreground/90 lowercase">
-												{action.label}
-											</span>
-											<span>{entityLabel.toLowerCase()}</span>
-											<span className="inline-flex h-3.5 w-3.5 items-center justify-center rounded bg-background/50 border border-border px-0.5">
-												<Icon
-													className={`h-2.5 w-2.5 ${ENTITY_COLORS[entry.entityKind]}`}
-												/>
-											</span>
-											{entry.actorName && (
-												<span className="text-[11px] text-muted-foreground font-normal border-l border-border/40 pl-1.5">
-													por{" "}
-													<strong className="text-foreground/80 font-medium">
-														{entry.actorName}
-													</strong>
-												</span>
-											)}
-										</div>
-										<h4 className="mt-1 text-[14px] font-bold text-foreground truncate group-hover:text-primary transition-colors">
-											{entry.entityName || "Sem nome"}
-										</h4>
-									</div>
-
-									<time
-										dateTime={new Date(entry.timestamp).toISOString()}
-										className="shrink-0 text-[11px] font-medium text-muted-foreground/60 mt-0.5"
-									>
-										{formatRelativeTime(entry.timestamp)}
-									</time>
-								</div>
-							);
-						})}
+									{formatRelativeTime(entry.timestamp)}
+								</time>
+							</div>
+						))}
 					</div>
 				)}
 			</div>

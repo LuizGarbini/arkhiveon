@@ -96,6 +96,17 @@ function baseStore() {
 
 describe("Marca da barra lateral", () => {
 	afterEach(cleanup);
+	it("exibe um único convite do Discord quando a barra está aberta", () => {
+		baseStore();
+		const view = render(<Sidebar isOpen />);
+		const name = "Entrar no Discord do Arkhiveon";
+		expect(screen.getByRole("link", { name }).getAttribute("href")).toBe(
+			"https://discord.gg/64jBCNfzvd",
+		);
+		view.rerender(<Sidebar isOpen={false} />);
+		expect(screen.queryByRole("link", { name })).toBeNull();
+	});
+
 	it("mostra o nome uma única vez e preserva a navegação pelo logotipo", () => {
 		baseStore();
 		const view = render(<Sidebar isOpen />);
