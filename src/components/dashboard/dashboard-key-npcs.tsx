@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRight, MapPin, Plus, Skull, Users } from "lucide-react";
+import { ArrowUpRight, Plus, Skull } from "lucide-react";
 import { useMemo } from "react";
+import { RpgMap, RpgParty } from "@/components/icons/rpg-icons";
 import {
 	CARD_IGNORES_AVATAR_HOVER,
 	EntityImageViewer,
@@ -33,11 +34,11 @@ const IMPORTANCE_LABELS: Record<string, { label: string; className: string }> =
 		},
 		major: {
 			label: "Principal",
-			className: "border-amber-500/40 bg-amber-500/15 text-amber-300",
+			className: "border-border bg-foreground/5 text-muted-foreground",
 		},
 		supporting: {
 			label: "Suporte",
-			className: "border-primary/40 bg-primary/15 text-primary",
+			className: "border-border bg-foreground/5 text-muted-foreground",
 		},
 		minor: {
 			label: "Secundário",
@@ -52,11 +53,11 @@ const IMPORTANCE_LABELS: Record<string, { label: string; className: string }> =
 const DISPOSITION_STYLES: Record<string, { label: string; color: string }> = {
 	friendly: {
 		label: "Aliado",
-		color: "text-emerald-400 border-emerald-500/30 bg-emerald-500/10",
+		color: "text-muted-foreground border-border bg-foreground/5",
 	},
 	ally: {
 		label: "Aliado",
-		color: "text-emerald-400 border-emerald-500/30 bg-emerald-500/10",
+		color: "text-muted-foreground border-border bg-foreground/5",
 	},
 	neutral: {
 		label: "Neutro",
@@ -93,7 +94,7 @@ export function DashboardKeyNpcs({
 		return (
 			<DashboardSectionUnavailable
 				title="NPCs Importantes & Ameaças"
-				icon={<Users className="h-4 w-4" />}
+				icon={<RpgParty className="h-4 w-4" />}
 			/>
 		);
 	}
@@ -105,8 +106,8 @@ export function DashboardKeyNpcs({
 				className="rounded-2xl border border-border/70 bg-card p-6 shadow-sm"
 			>
 				<DashboardSectionHeaderSkeleton
-					icon={<Users className="h-4 w-4" />}
-					iconClassName="border-fuchsia-500/20 bg-fuchsia-500/10 text-fuchsia-400"
+					icon={<RpgParty className="h-4 w-4" />}
+					iconClassName="border-border bg-foreground/5 text-muted-foreground"
 					actionClassName="w-[172px]"
 					title="NPCs Importantes & Ameaças"
 				/>
@@ -127,8 +128,8 @@ export function DashboardKeyNpcs({
 			{/* Section Header */}
 			<div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/50 pb-4">
 				<div className="flex items-center gap-2.5">
-					<div className="dashboard-heading-icon flex h-8 w-8 items-center justify-center rounded-lg border border-fuchsia-500/20 bg-fuchsia-500/10 text-fuchsia-400">
-						<Users className="h-4 w-4" />
+					<div className="dashboard-heading-icon flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-foreground/5 text-muted-foreground">
+						<RpgParty className="h-4 w-4" />
 					</div>
 					<div>
 						<h2 className="dashboard-heading text-sm font-bold uppercase tracking-wider text-foreground">
@@ -138,7 +139,7 @@ export function DashboardKeyNpcs({
 				</div>
 
 				<div className="flex items-center gap-2">
-					<span className="shrink-0 whitespace-nowrap rounded-full border border-fuchsia-500/30 bg-fuchsia-500/10 px-2.5 py-0.5 font-mono text-[10px] font-bold text-fuchsia-300">
+					<span className="shrink-0 whitespace-nowrap rounded-full border border-border bg-foreground/5 px-2.5 py-0.5 font-mono text-[10px] font-bold text-muted-foreground">
 						{npcs.length} Registrado{npcs.length === 1 ? "" : "s"}
 					</span>
 					<Link
@@ -167,7 +168,7 @@ export function DashboardKeyNpcs({
 							<div
 								key={npc.id}
 								className={cn(
-									"group t-hover-lift relative rounded-xl border border-border/60 bg-background/40 p-3.5 hover:border-fuchsia-500/30 hover:bg-background/60 flex flex-col justify-between",
+									"group t-hover-lift relative rounded-xl border border-border/60 bg-background/40 p-3.5 hover:border-foreground/30 hover:bg-background/60 flex flex-col justify-between",
 									CARD_IGNORES_AVATAR_HOVER,
 								)}
 							>
@@ -182,7 +183,7 @@ export function DashboardKeyNpcs({
 														className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-200"
 													/>
 												) : (
-													<div className="flex h-full w-full items-center justify-center font-bold text-fuchsia-400 text-xs select-none">
+													<div className="flex h-full w-full items-center justify-center font-bold text-muted-foreground text-xs select-none">
 														{npc.name?.charAt(0) || "?"}
 													</div>
 												)}
@@ -232,7 +233,7 @@ export function DashboardKeyNpcs({
 										</span>
 										{npc.location && (
 											<span className="rounded-md border border-border/60 bg-card px-2 py-0.5 text-muted-foreground inline-flex items-center gap-1">
-												<MapPin className="h-2.5 w-2.5 text-rose-400" />
+												<RpgMap className="h-2.5 w-2.5 text-muted-foreground" />
 												<span className="truncate max-w-[100px]">
 													{npc.location}
 												</span>
@@ -252,8 +253,8 @@ export function DashboardKeyNpcs({
 				</div>
 			) : (
 				<div className="mt-4 flex flex-col items-center justify-center rounded-xl border border-dashed border-border/70 p-6 text-center bg-background/30 suave:border-transparent suave:bg-transparent suave:py-4">
-					<div className="flex h-10 w-10 items-center justify-center rounded-full bg-fuchsia-500/10 text-fuchsia-400 mb-2 suave:hidden">
-						<Users className="h-5 w-5" />
+					<div className="flex h-10 w-10 items-center justify-center rounded-full bg-foreground/5 text-muted-foreground mb-2 suave:hidden">
+						<RpgParty className="h-5 w-5" />
 					</div>
 					<p className="text-sm font-bold text-foreground">
 						Nenhum NPC registrado

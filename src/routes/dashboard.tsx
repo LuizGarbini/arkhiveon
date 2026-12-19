@@ -1,19 +1,16 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { BookOpen } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { ActivityFeed } from "@/components/activity-feed";
-import { CampaignForm } from "@/components/campaign-form";
 import { DashboardActiveQuests } from "@/components/dashboard/dashboard-active-quests";
 import { selectDashboardDataStatus } from "@/components/dashboard/dashboard-count-status";
 import { DashboardHeader } from "@/components/dashboard/dashboard-header";
 import { DashboardKeyNpcs } from "@/components/dashboard/dashboard-key-npcs";
 import { DashboardLatestSession } from "@/components/dashboard/dashboard-latest-session";
 import { DashboardPartyRoster } from "@/components/dashboard/dashboard-party-roster";
-import { DashboardQuickActions } from "@/components/dashboard/dashboard-quick-actions";
 import { DashboardQuickNav } from "@/components/dashboard/dashboard-quick-nav";
 import { DashboardQuickVault } from "@/components/dashboard/dashboard-quick-vault";
 import { DashboardTableEntry } from "@/components/dashboard/dashboard-table-entry";
-import { DiscordDitherBanner } from "@/components/discord-dither-banner";
+import { RpgTome } from "@/components/icons/rpg-icons";
 import { Button } from "@/components/ui/button";
 import {
 	isCampaignLoadPending,
@@ -51,7 +48,6 @@ function Dashboard() {
 		() => campaigns.find((c) => c.id === activeCampaignId),
 		[campaigns, activeCampaignId],
 	);
-	const [showInviteDialog, setShowInviteDialog] = useState(false);
 	const activeCampaignRole = useActiveCampaignRole();
 	const isViewer = activeCampaignRole === "viewer";
 
@@ -124,41 +120,27 @@ function Dashboard() {
 				onRetryBaseLoad={() => void retryBaseLoad()}
 			/>
 
-			{/* Discord Community Dithering Banner */}
-			<DiscordDitherBanner />
-
-			{/* Special Ordem Paranormal Banner if applicable */}
+			{/* Ordem Paranormal: atalho em tom neutro, sem banner colorido */}
 			{activeCampaign?.system === "ordem" && (
-				<section className="relative overflow-hidden rounded-2xl border border-purple-500/40 bg-gradient-to-r from-purple-950/70 via-purple-900/40 to-black/90 p-5 shadow-lg shadow-purple-950/30 backdrop-blur-md">
-					<div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-						<div className="flex items-center gap-4">
-							<div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-purple-500/20 border border-purple-500/40 text-purple-300 text-2xl shadow-inner">
-								👁️
-							</div>
-							<div>
-								<div className="flex items-center gap-2">
-									<h3 className="font-display text-sm font-bold text-white">
-										Central de Investigação Paranormal
-									</h3>
-									<span className="rounded-full bg-purple-500/20 px-2 py-0.5 text-[9px] font-bold text-purple-300 border border-purple-500/30">
-										Ordem Paranormal
-									</span>
-								</div>
-								<p className="text-xs text-white/70 mt-0.5">
-									Acesse os suplementos oficiais, mapas de combate com grid,
-									bestiário de ameaças e trilhas sonoras.
-								</p>
-							</div>
-						</div>
-						<div className="flex items-center gap-2 w-full sm:w-auto">
-							<Link to="/arquivos-secretos" className="w-full sm:w-auto">
-								<Button className="w-full sm:w-auto h-9 bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs gap-2 shadow-md shadow-purple-950/50">
-									<BookOpen className="h-4 w-4" />
-									Abrir Arquivos Secretos
-								</Button>
-							</Link>
-						</div>
+				<section className="flex flex-col gap-3 rounded-2xl border border-border/70 bg-card p-5 sm:flex-row sm:items-center sm:justify-between">
+					<div className="min-w-0">
+						<h3 className="font-display text-sm font-bold text-foreground">
+							Central de Investigação Paranormal
+						</h3>
+						<p className="mt-0.5 text-xs text-muted-foreground">
+							Suplementos oficiais, mapas de combate com grid, bestiário de
+							ameaças e trilhas sonoras.
+						</p>
 					</div>
+					<Link to="/arquivos-secretos" className="w-full sm:w-auto">
+						<Button
+							variant="outline"
+							className="h-9 w-full gap-2 text-xs sm:w-auto"
+						>
+							<RpgTome className="h-4 w-4" />
+							Abrir Arquivos Secretos
+						</Button>
+					</Link>
 				</section>
 			)}
 
@@ -204,15 +186,6 @@ function Dashboard() {
 
 				{/* Secondary Column (Right / Sidebar) */}
 				<div className="flex min-w-0 flex-col gap-6 lg:col-span-4">
-					<DashboardQuickActions
-						activeCampaign={activeCampaign}
-						campaignRole={activeCampaignRole}
-						isViewer={isViewer}
-						onInviteClick={() => setShowInviteDialog(true)}
-						isLoading={isLoading}
-						isUnavailable={isUnavailable}
-					/>
-
 					<DashboardQuickNav counts={counts} countStatus={countStatus} />
 
 					<ActivityFeed
@@ -224,15 +197,6 @@ function Dashboard() {
 					/>
 				</div>
 			</div>
-
-			{showInviteDialog && activeCampaign && (
-				<CampaignForm
-					open={showInviteDialog}
-					onOpenChange={setShowInviteDialog}
-					campaign={activeCampaign}
-					defaultTab="members"
-				/>
-			)}
 		</div>
 	);
 }

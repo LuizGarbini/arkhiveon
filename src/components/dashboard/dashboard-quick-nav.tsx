@@ -1,15 +1,15 @@
 import { Link } from "@tanstack/react-router";
 import {
-	BookOpen,
-	Flag,
-	FolderTree,
-	MapIcon,
-	Package,
-	Scroll,
-	ScrollText,
-	User,
-	Users,
-} from "lucide-react";
+	RpgBanner,
+	RpgChest,
+	RpgHero,
+	RpgLineage,
+	RpgMap,
+	RpgParty,
+	RpgQuest,
+	RpgSession,
+	RpgTome,
+} from "@/components/icons/rpg-icons";
 import { DashboardCount, type DashboardCountStatus } from "./dashboard-count";
 
 interface DashboardQuickNavProps {
@@ -31,57 +31,57 @@ const navItems = [
 		to: "/characters",
 		title: "Personagens",
 		key: "characters" as const,
-		Icon: User,
-		color: "text-violet-400 bg-violet-500/10 border-violet-500/20",
+		Icon: RpgHero,
+		color: "text-muted-foreground bg-foreground/5 border-border",
 	},
 	{
 		to: "/npcs",
 		title: "NPCs & Criaturas",
 		key: "npcs" as const,
-		Icon: Users,
-		color: "text-fuchsia-400 bg-fuchsia-500/10 border-fuchsia-500/20",
+		Icon: RpgParty,
+		color: "text-muted-foreground bg-foreground/5 border-border",
 	},
 	{
 		to: "/sessions",
 		title: "Sessões & Diários",
 		key: "sessions" as const,
-		Icon: ScrollText,
-		color: "text-amber-400 bg-amber-500/10 border-amber-500/20",
+		Icon: RpgSession,
+		color: "text-muted-foreground bg-foreground/5 border-border",
 	},
 	{
 		to: "/quests",
 		title: "Missões & Objetivos",
 		key: "quests" as const,
-		Icon: Scroll,
-		color: "text-amber-300 bg-amber-500/10 border-amber-500/20",
+		Icon: RpgQuest,
+		color: "text-muted-foreground bg-foreground/5 border-border",
 	},
 	{
 		to: "/items",
 		title: "Itens",
 		key: "items" as const,
-		Icon: Package,
-		color: "text-emerald-400 bg-emerald-500/10 border-emerald-500/20",
+		Icon: RpgChest,
+		color: "text-muted-foreground bg-foreground/5 border-border",
 	},
 	{
 		to: "/locations",
 		title: "Locais & Mapas",
 		key: "locations" as const,
-		Icon: MapIcon,
-		color: "text-rose-400 bg-rose-500/10 border-rose-500/20",
+		Icon: RpgMap,
+		color: "text-muted-foreground bg-foreground/5 border-border",
 	},
 	{
 		to: "/lore",
 		title: "Lore & Conhecimento",
 		key: "lores" as const,
-		Icon: BookOpen,
-		color: "text-indigo-400 bg-indigo-500/10 border-indigo-500/20",
+		Icon: RpgTome,
+		color: "text-muted-foreground bg-foreground/5 border-border",
 	},
 	{
 		to: "/factions",
 		title: "Facções & Casas",
 		key: "factions" as const,
-		Icon: Flag,
-		color: "text-sky-400 bg-sky-500/10 border-sky-500/20",
+		Icon: RpgBanner,
+		color: "text-muted-foreground bg-foreground/5 border-border",
 	},
 ];
 
@@ -96,8 +96,8 @@ export function DashboardQuickNav({
 		>
 			<div className="flex items-center justify-between border-b border-border/50 pb-3 mb-4">
 				<div className="flex items-center gap-2">
-					<div className="dashboard-heading-icon flex h-7 w-7 items-center justify-center rounded-lg border border-primary/20 bg-primary/10 text-primary">
-						<FolderTree className="h-3.5 w-3.5" />
+					<div className="dashboard-heading-icon flex h-7 w-7 items-center justify-center rounded-lg border border-border bg-foreground/5 text-muted-foreground">
+						<RpgLineage className="h-3.5 w-3.5" />
 					</div>
 					<h3 className="dashboard-heading text-xs font-bold uppercase tracking-wider text-foreground">
 						Grimório da Mesa
