@@ -11,6 +11,15 @@ export interface UpdateEntry {
 
 export const CHANGELOG_DATA: UpdateEntry[] = [
 	{
+		id: "v1.6.195-base-painel-administracao",
+		version: "1.6.195",
+		date: "19/12/2026",
+		title: "Base de segurança para o painel de administração",
+		description:
+			"Prepara a base de dados do futuro painel de administração da plataforma, com controle restrito de administradores, liberação de pilotos por campanha, ajuste de planos e histórico de auditoria.",
+		bullets: [],
+	},
+	{
 		id: "v1.6.194-excluir-campanha-owner",
 		version: "1.6.194",
 		date: "24/11/2026",
