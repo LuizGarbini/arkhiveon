@@ -11,6 +11,15 @@ export interface UpdateEntry {
 
 export const CHANGELOG_DATA: UpdateEntry[] = [
 	{
+		id: "v1.6.196-console-admin",
+		version: "1.6.196",
+		date: "19/12/2026",
+		title: "Primeira versão do Console Admin",
+		description:
+			"Administradores da plataforma agora têm uma área própria, o Console Admin, com um atalho na barra lateral que só aparece para eles. Quem não é administrador vê um aviso de acesso restrito ao tentar abrir essa área.",
+		bullets: [],
+	},
+	{
 		id: "v1.6.195-base-painel-administracao",
 		version: "1.6.195",
 		date: "19/12/2026",

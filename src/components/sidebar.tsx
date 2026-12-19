@@ -23,6 +23,7 @@ import { useStorageContext } from "@/lib/storage/use-storage-context";
 import { useRPGStore } from "@/lib/store";
 import { getFactionsTabConfig } from "@/lib/systems";
 import { cn } from "@/lib/utils";
+import { AdminNavLink } from "./admin/admin-nav-link";
 import { CampaignSwitcher } from "./campaign-switcher";
 import { SidebarNav } from "./sidebar-nav";
 import { StorageCard } from "./storage/storage-card";
@@ -202,6 +203,7 @@ export function Sidebar({ isOpen, onItemClick }: SidebarProps) {
 						</div>
 					)}
 					<div className="flex flex-col">
+						<AdminNavLink isCollapsed={isCollapsed} onNavigate={onItemClick} />
 						{systemItems.map(({ to, label, Icon }) => (
 							<Link
 								key={to}

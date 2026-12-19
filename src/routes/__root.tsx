@@ -26,6 +26,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { ToastProvider } from "@/components/ui/toast";
 import { WebUpdateBanner } from "@/components/web-update-banner";
 import { useDocumentMetadata } from "@/hooks/use-document-metadata";
+import { isAdminConsolePath } from "@/lib/admin/admin-api";
 import { AuthProvider, useAuth } from "@/lib/auth";
 import {
 	isCampaignLoadPending,
@@ -282,6 +283,12 @@ function ProtectedLayout() {
 
 	if (!session) {
 		return null; // The useEffect handles the redirect without flickering the UI
+	}
+
+	// Console Admin: casca própria (Opção A), sem sidebar/cabeçalho do app.
+	// O gate de acesso fica na própria rota /admin.
+	if (isAdminConsolePath(pathname)) {
+		return <Outlet />;
 	}
 
 	if (
