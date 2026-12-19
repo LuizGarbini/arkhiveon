@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { FolderTree } from "lucide-react";
+import { RpgTome } from "@/components/icons/rpg-icons";
 import { DashboardCount, type DashboardCountStatus } from "./dashboard-count";
 
 interface DashboardQuickNavProps {
@@ -71,7 +71,7 @@ export function DashboardQuickNav({
 			<div className="flex items-center justify-between mb-2">
 				<div className="flex items-center gap-2">
 					<div className="dashboard-heading-icon flex h-7 w-7 items-center justify-center rounded-lg border border-primary/20 bg-primary/10 text-primary">
-						<FolderTree className="h-3.5 w-3.5" />
+						<RpgTome className="h-3.5 w-3.5" />
 					</div>
 					<h3 className="dashboard-heading text-xs font-bold uppercase tracking-wider text-foreground">
 						Grimório da Mesa

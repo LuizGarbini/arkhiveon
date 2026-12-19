@@ -69,9 +69,6 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("@/components/dashboard-hero-background", () => ({
 	DashboardHeroBackground: () => null,
 }));
-vi.mock("@/components/discord-dither-banner", () => ({
-	DiscordDitherBanner: () => null,
-}));
 vi.mock("@/components/activity-feed", () => ({
 	ActivityFeed: ({
 		isLoading,
@@ -184,6 +181,13 @@ describe("Painel: estados dos números", () => {
 			screen.getAllByRole("status", { name: "Carregando personagens" }).length,
 		).toBeGreaterThan(0);
 		expect(document.querySelector(".animate-spin")).toBeNull();
+	});
+
+	it("deixa o convite do Discord apenas na barra lateral", () => {
+		setDashboardState({});
+		render(<Dashboard />);
+		expect(document.querySelector('a[href*="discord.gg/"]')).toBeNull();
+		expect(screen.queryByLabelText("Comunidade Discord")).toBeNull();
 	});
 
 	it("vazio: mostra 0 real quando a carga terminou sem registros", () => {

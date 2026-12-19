@@ -1,12 +1,6 @@
 import { Link } from "@tanstack/react-router";
-import {
-	ArrowUpRight,
-	Compass,
-	Package,
-	Sparkles,
-	UserPlus,
-	Users,
-} from "lucide-react";
+import { ArrowUpRight, Compass, Sparkles, UserPlus } from "lucide-react";
+import { RpgChest, RpgParty, RpgSession } from "@/components/icons/rpg-icons";
 import { PartyLootDialog } from "@/components/party-loot-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Campaign, MembershipRole } from "@/lib/store/types";
@@ -150,7 +144,7 @@ export function DashboardQuickActions({
 						>
 							<div className="flex items-center gap-3 min-w-0">
 								<div className="quick-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-amber-500/20 bg-amber-500/10 text-amber-400 group-hover:border-amber-500/40 group-hover:bg-amber-500/20 group-hover:text-amber-300">
-									<Package className="h-4 w-4" />
+									<RpgChest className="h-4 w-4" />
 								</div>
 								<div className="min-w-0">
 									<span className="text-sm font-semibold text-foreground group-hover:text-amber-300 transition-colors block [overflow-wrap:anywhere]">
@@ -235,7 +229,7 @@ export function DashboardQuickActions({
 					>
 						<div className="flex items-center gap-3 min-w-0">
 							<div className="quick-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-emerald-500/20 bg-emerald-500/10 text-emerald-400 group-hover:border-emerald-500/40 group-hover:bg-emerald-500/20 group-hover:text-emerald-300">
-								<Users className="h-4 w-4" />
+								<RpgParty className="h-4 w-4" />
 							</div>
 							<div className="min-w-0">
 								<span className="text-sm font-semibold text-foreground group-hover:text-emerald-300 transition-colors block [overflow-wrap:anywhere]">
@@ -260,7 +254,7 @@ export function DashboardQuickActions({
 					>
 						<div className="flex items-center gap-3 min-w-0">
 							<div className="quick-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-primary/20 bg-primary/10 text-primary group-hover:border-primary/40 group-hover:bg-primary/20 transition-colors">
-								<Users className="h-4 w-4" />
+								<RpgSession className="h-4 w-4" />
 							</div>
 							<div className="min-w-0">
 								<span className="text-sm font-semibold text-foreground group-hover:text-primary transition-colors block [overflow-wrap:anywhere]">

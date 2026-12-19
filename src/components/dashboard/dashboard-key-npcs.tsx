@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRight, Plus, Users } from "lucide-react";
+import { ArrowUpRight, Plus } from "lucide-react";
 import { useMemo } from "react";
+import { RpgParty } from "@/components/icons/rpg-icons";
 import {
 	CARD_IGNORES_AVATAR_HOVER,
 	EntityImageViewer,
@@ -53,7 +54,7 @@ export function DashboardKeyNpcs({
 		return (
 			<DashboardSectionUnavailable
 				title="NPCs Importantes & Ameaças"
-				icon={<Users className="h-4 w-4" />}
+				icon={<RpgParty className="h-4 w-4" />}
 			/>
 		);
 	}
@@ -65,7 +66,7 @@ export function DashboardKeyNpcs({
 				className="rounded-2xl border border-border/70 bg-card p-6 shadow-sm"
 			>
 				<DashboardSectionHeaderSkeleton
-					icon={<Users className="h-4 w-4" />}
+					icon={<RpgParty className="h-4 w-4" />}
 					iconClassName="border-fuchsia-500/20 bg-fuchsia-500/10 text-fuchsia-400"
 					actionClassName="w-[172px]"
 					title="NPCs Importantes & Ameaças"
@@ -88,7 +89,7 @@ export function DashboardKeyNpcs({
 			<div className="flex flex-wrap items-center justify-between gap-3 mb-1">
 				<div className="flex items-center gap-2.5">
 					<div className="dashboard-heading-icon flex h-8 w-8 items-center justify-center rounded-lg border border-fuchsia-500/20 bg-fuchsia-500/10 text-fuchsia-400">
-						<Users className="h-4 w-4" />
+						<RpgParty className="h-4 w-4" />
 					</div>
 					<div>
 						<h2 className="dashboard-heading text-sm font-bold uppercase tracking-wider text-foreground">
@@ -190,7 +191,7 @@ export function DashboardKeyNpcs({
 			) : (
 				<div className="mt-4 flex flex-col items-center justify-center rounded-xl border border-dashed border-border/70 p-6 text-center bg-background/30 suave:border-transparent suave:bg-transparent suave:py-4">
 					<div className="flex h-10 w-10 items-center justify-center rounded-full bg-fuchsia-500/10 text-fuchsia-400 mb-2 suave:hidden">
-						<Users className="h-5 w-5" />
+						<RpgParty className="h-5 w-5" />
 					</div>
 					<p className="text-sm font-bold text-foreground">
 						Nenhum NPC registrado

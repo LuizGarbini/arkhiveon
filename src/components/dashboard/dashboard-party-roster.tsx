@@ -5,11 +5,10 @@ import {
 	Footprints,
 	Plus,
 	Shield,
-	User,
-	Users,
 	Zap,
 } from "lucide-react";
 import { useCombatSummaries } from "@/components/character-sheet/use-linked-items";
+import { RpgHero, RpgParty } from "@/components/icons/rpg-icons";
 import {
 	CARD_IGNORES_AVATAR_HOVER,
 	EntityImageViewer,
@@ -75,7 +74,7 @@ export function DashboardPartyRoster({
 		return (
 			<DashboardSectionUnavailable
 				title="Grupo de Aventureiros"
-				icon={<Users className="h-4 w-4" />}
+				icon={<RpgParty className="h-4 w-4" />}
 			/>
 		);
 	}
@@ -87,7 +86,7 @@ export function DashboardPartyRoster({
 				className="@container rounded-2xl border border-border/70 bg-card p-4 sm:p-6 shadow-sm"
 			>
 				<DashboardSectionHeaderSkeleton
-					icon={<Users className="h-4 w-4" />}
+					icon={<RpgParty className="h-4 w-4" />}
 					iconClassName="border-primary/20 bg-primary/10 text-primary"
 					title="Grupo de Aventureiros"
 				/>
@@ -111,7 +110,7 @@ export function DashboardPartyRoster({
 			<div className="flex flex-wrap items-center justify-between gap-3 mb-1">
 				<div className="flex items-center gap-2.5">
 					<div className="dashboard-heading-icon flex h-8 w-8 items-center justify-center rounded-lg border border-primary/20 bg-primary/10 text-primary">
-						<Users className="h-4 w-4" />
+						<RpgParty className="h-4 w-4" />
 					</div>
 					<div>
 						<h2 className="dashboard-heading text-sm font-bold uppercase tracking-wider text-foreground">
@@ -300,7 +299,7 @@ export function DashboardPartyRoster({
 			) : (
 				<div className="mt-4 flex flex-col items-center justify-center rounded-xl border border-dashed border-border/70 p-6 text-center bg-background/30 suave:border-transparent suave:bg-transparent suave:py-4">
 					<div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-primary mb-2 suave:hidden">
-						<User className="h-5 w-5" />
+						<RpgHero className="h-5 w-5" />
 					</div>
 					<p className="text-sm font-bold text-foreground">
 						Nenhum personagem cadastrado

@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRight, ChevronRight, MapPin, Plus, Scroll } from "lucide-react";
+import { ArrowUpRight, ChevronRight, Plus } from "lucide-react";
 import { useMemo } from "react";
+import { RpgMap, RpgQuest } from "@/components/icons/rpg-icons";
 import { Button } from "@/components/ui/button";
 import type { Quest } from "@/lib/store/types";
 import { DashboardSectionUnavailable } from "./dashboard-load-error";
@@ -9,7 +10,7 @@ function QuestsTitle() {
 	return (
 		<div className="flex items-center gap-2.5">
 			<div className="dashboard-heading-icon flex h-8 w-8 items-center justify-center rounded-lg border border-amber-500/20 bg-amber-500/10 text-amber-400">
-				<Scroll className="h-4 w-4" />
+				<RpgQuest className="h-4 w-4" />
 			</div>
 			<div>
 				<h2 className="dashboard-heading text-sm font-bold uppercase tracking-wider text-foreground">
@@ -46,7 +47,7 @@ export function DashboardActiveQuests({
 		return (
 			<DashboardSectionUnavailable
 				title="Missões em Andamento"
-				icon={<Scroll className="h-4 w-4" />}
+				icon={<RpgQuest className="h-4 w-4" />}
 			/>
 		);
 	}
@@ -127,7 +128,7 @@ export function DashboardActiveQuests({
 								</div>
 								{quest.locationName && (
 									<span className="inline-flex min-w-0 items-center gap-1 text-sm text-muted-foreground">
-										<MapPin className="size-4 shrink-0" />
+										<RpgMap className="size-4 shrink-0" />
 										{quest.locationName}
 									</span>
 								)}
@@ -152,7 +153,7 @@ export function DashboardActiveQuests({
 			) : (
 				<div className="mt-4 flex flex-col items-center justify-center rounded-xl border border-dashed border-border/70 p-6 text-center bg-background/30 suave:border-transparent suave:bg-transparent suave:py-4">
 					<div className="flex h-10 w-10 items-center justify-center rounded-full bg-amber-500/10 text-amber-400 mb-2 suave:hidden">
-						<Scroll className="h-5 w-5" />
+						<RpgQuest className="h-5 w-5" />
 					</div>
 					<p className="text-sm font-bold text-foreground">
 						Nenhuma missão ativa

@@ -1,14 +1,6 @@
 import { Link } from "@tanstack/react-router";
-import {
-	ArrowUpRight,
-	Calendar,
-	Flame,
-	MapPin,
-	Plus,
-	ScrollText,
-	Sparkles,
-	Users,
-} from "lucide-react";
+import { ArrowUpRight, Calendar, Flame, Plus, Sparkles } from "lucide-react";
+import { RpgMap, RpgParty, RpgSession } from "@/components/icons/rpg-icons";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import sessionArt from "@/components/vtt-v2/cidade-gotica.jpg";
@@ -40,7 +32,7 @@ export function DashboardLatestSession({
 		return (
 			<DashboardSectionUnavailable
 				title="Última Sessão & Crônica"
-				icon={<ScrollText className="h-4 w-4" />}
+				icon={<RpgSession className="h-4 w-4" />}
 			/>
 		);
 	}
@@ -52,7 +44,7 @@ export function DashboardLatestSession({
 				className="rounded-2xl border border-border/70 bg-card p-6 shadow-sm"
 			>
 				<DashboardSectionHeaderSkeleton
-					icon={<ScrollText className="h-4 w-4" />}
+					icon={<RpgSession className="h-4 w-4" />}
 					iconClassName="border-primary/20 bg-primary/10 text-primary"
 					title="Última Sessão & Crônica"
 				/>
@@ -164,7 +156,7 @@ export function DashboardLatestSession({
 						<div className="flex flex-wrap gap-2 text-[11px] pt-1">
 							{lastSession.locationsVisited && (
 								<span className="inline-flex items-center gap-1 rounded-md border border-border/60 bg-background/50 px-2 py-0.5 text-muted-foreground">
-									<MapPin className="h-3 w-3 text-muted-foreground" />
+									<RpgMap className="h-3 w-3 text-muted-foreground" />
 									<span className="truncate max-w-[200px]">
 										{lastSession.locationsVisited}
 									</span>
@@ -172,7 +164,7 @@ export function DashboardLatestSession({
 							)}
 							{lastSession.npcsPresent && (
 								<span className="inline-flex items-center gap-1 rounded-md border border-border/60 bg-background/50 px-2 py-0.5 text-muted-foreground">
-									<Users className="h-3 w-3 text-muted-foreground" />
+									<RpgParty className="h-3 w-3 text-muted-foreground" />
 									<span className="truncate max-w-[200px]">
 										{lastSession.npcsPresent}
 									</span>
@@ -207,7 +199,7 @@ export function DashboardLatestSession({
 			) : (
 				<div className="mt-4 flex flex-col items-center justify-center rounded-xl border border-dashed border-border/70 p-6 text-center bg-background/30 suave:border-transparent suave:bg-transparent suave:py-4">
 					<div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-primary mb-2 suave:hidden">
-						<ScrollText className="h-5 w-5" />
+						<RpgSession className="h-5 w-5" />
 					</div>
 					<p className="text-sm font-bold text-foreground">
 						Nenhuma sessão registrada
