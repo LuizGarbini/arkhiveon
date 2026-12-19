@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRight, Gift, MapPin, Plus, Scroll, User } from "lucide-react";
+import { ArrowUpRight, Gift, Plus } from "lucide-react";
 import { useMemo } from "react";
+import { RpgHero, RpgMap, RpgQuest } from "@/components/icons/rpg-icons";
 import { Button } from "@/components/ui/button";
 import type { Quest } from "@/lib/store/types";
 import { DashboardSectionUnavailable } from "./dashboard-load-error";
@@ -8,8 +9,8 @@ import { DashboardSectionUnavailable } from "./dashboard-load-error";
 function QuestsTitle() {
 	return (
 		<div className="flex items-center gap-2.5">
-			<div className="dashboard-heading-icon flex h-8 w-8 items-center justify-center rounded-lg border border-amber-500/20 bg-amber-500/10 text-amber-400">
-				<Scroll className="h-4 w-4" />
+			<div className="dashboard-heading-icon flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-foreground/5 text-muted-foreground">
+				<RpgQuest className="h-4 w-4" />
 			</div>
 			<div>
 				<h2 className="dashboard-heading text-sm font-bold uppercase tracking-wider text-foreground">
@@ -46,7 +47,7 @@ export function DashboardActiveQuests({
 		return (
 			<DashboardSectionUnavailable
 				title="Missões em Andamento"
-				icon={<Scroll className="h-4 w-4" />}
+				icon={<RpgQuest className="h-4 w-4" />}
 			/>
 		);
 	}
@@ -61,7 +62,7 @@ export function DashboardActiveQuests({
 				<QuestsTitle />
 
 				<div className="flex flex-wrap items-center gap-2">
-					<span className="dashboard-count-label shrink-0 whitespace-nowrap rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 font-mono text-[10px] font-bold tabular-nums text-amber-400">
+					<span className="dashboard-count-label shrink-0 whitespace-nowrap rounded-full border border-border bg-foreground/5 px-2.5 py-0.5 font-mono text-[10px] font-bold tabular-nums text-muted-foreground">
 						{activeQuests.length} Ativa{activeQuests.length === 1 ? "" : "s"}
 					</span>
 					<Link
@@ -101,7 +102,7 @@ export function DashboardActiveQuests({
 									<span
 										className={`rounded-md px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider select-none ${
 											quest.category === "main"
-												? "border border-amber-500/40 bg-amber-500/15 text-amber-300"
+												? "border border-border bg-foreground/5 text-muted-foreground"
 												: "border border-border/80 bg-muted/60 text-muted-foreground"
 										}`}
 									>
@@ -130,18 +131,18 @@ export function DashboardActiveQuests({
 							<div className="mt-3 flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground">
 								{quest.giverNpcName && (
 									<span className="inline-flex items-center gap-1">
-										<User className="h-3 w-3 text-primary" />
+										<RpgHero className="h-3 w-3 text-muted-foreground" />
 										<span>Contratante: {quest.giverNpcName}</span>
 									</span>
 								)}
 								{quest.locationName && (
 									<span className="inline-flex items-center gap-1">
-										<MapPin className="h-3 w-3 text-rose-400" />
+										<RpgMap className="h-3 w-3 text-muted-foreground" />
 										<span>{quest.locationName}</span>
 									</span>
 								)}
 								{quest.reward && (
-									<span className="inline-flex items-center gap-1 text-emerald-400 font-semibold">
+									<span className="inline-flex items-center gap-1 text-muted-foreground font-semibold">
 										<Gift className="h-3 w-3" />
 										<span>{quest.reward}</span>
 									</span>
@@ -154,7 +155,7 @@ export function DashboardActiveQuests({
 						<div className="pt-1 text-center">
 							<Link
 								to="/quests"
-								className="text-xs font-semibold text-primary hover:underline inline-flex items-center gap-1"
+								className="text-xs font-semibold text-foreground hover:underline inline-flex items-center gap-1"
 							>
 								+ {activeQuests.length - 3} outra
 								{activeQuests.length - 3 === 1 ? "" : "s"} missão
@@ -166,8 +167,8 @@ export function DashboardActiveQuests({
 				</div>
 			) : (
 				<div className="mt-4 flex flex-col items-center justify-center rounded-xl border border-dashed border-border/70 p-6 text-center bg-background/30 suave:border-transparent suave:bg-transparent suave:py-4">
-					<div className="flex h-10 w-10 items-center justify-center rounded-full bg-amber-500/10 text-amber-400 mb-2 suave:hidden">
-						<Scroll className="h-5 w-5" />
+					<div className="flex h-10 w-10 items-center justify-center rounded-full bg-foreground/5 text-muted-foreground mb-2 suave:hidden">
+						<RpgQuest className="h-5 w-5" />
 					</div>
 					<p className="text-sm font-bold text-foreground">
 						Nenhuma missão ativa

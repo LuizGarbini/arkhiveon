@@ -7,7 +7,6 @@ import { DashboardHeader } from "@/components/dashboard/dashboard-header";
 import { DashboardKeyNpcs } from "@/components/dashboard/dashboard-key-npcs";
 import { DashboardLatestSession } from "@/components/dashboard/dashboard-latest-session";
 import { DashboardPartyRoster } from "@/components/dashboard/dashboard-party-roster";
-import { DashboardQuickActions } from "@/components/dashboard/dashboard-quick-actions";
 import { DashboardQuickNav } from "@/components/dashboard/dashboard-quick-nav";
 import { DashboardQuickVault } from "@/components/dashboard/dashboard-quick-vault";
 import type {
@@ -89,8 +88,8 @@ describe("Dashboard Components", () => {
 			);
 
 			expect(screen.getByText("Crônicas de Eldoria")).toBeDefined();
-			expect(screen.getByText("Mestre da Mesa")).toBeDefined();
-			expect(screen.getByText("D&D 5ª Edição (2014)")).toBeDefined();
+			expect(screen.queryByText("Mestre da Mesa")).toBeNull();
+			expect(screen.queryByText("D&D 5ª Edição (2014)")).toBeNull();
 			expect(screen.getByText("Registrar Sessão")).toBeDefined();
 			expect(screen.getByText("Itens")).toBeDefined();
 			expect(screen.queryByText("Inventário")).toBeNull();
@@ -106,7 +105,7 @@ describe("Dashboard Components", () => {
 				/>,
 			);
 
-			expect(screen.getByText("Jogador")).toBeDefined();
+			expect(screen.queryByText("Jogador")).toBeNull();
 			expect(screen.queryByText("Registrar Sessão")).toBeNull();
 		});
 	});
@@ -407,40 +406,6 @@ describe("Dashboard Components", () => {
 			expect(screen.getByText("legendary")).toBeDefined();
 			expect(screen.getByText("Sintonizado: Valeros")).toBeDefined();
 			expect(screen.getByText("Equipado")).toBeDefined();
-		});
-	});
-
-	describe("DashboardQuickActions", () => {
-		const mockCampaign: Campaign = {
-			id: "camp-1",
-			name: "Crônicas de Eldoria",
-			description: "",
-			ownerId: "user-1",
-			worldId: "world-1",
-			myRole: "owner",
-			createdAt: Date.now(),
-		};
-
-		it("renders quick actions: VTT, Party Loot, New Sheet, and Invite", () => {
-			render(
-				<DashboardQuickActions
-					activeCampaign={mockCampaign}
-					campaignRole="owner"
-					isViewer={false}
-					onInviteClick={vi.fn()}
-				/>,
-			);
-
-			expect(screen.getByText("Ações da Mesa")).toBeDefined();
-			expect(screen.getByText("Mesa Virtual (VTT)")).toBeDefined();
-			expect(screen.getByText("Mochila do Grupo")).toBeDefined();
-			// Mochila ainda não é salva: sem contagem, só "Abrir"
-			expect(
-				screen.getByRole("button", { name: /Mochila do Grupo/ }).textContent,
-			).toContain("Abrir");
-			expect(screen.queryByText(/^\d+\s*itens?$/)).toBeNull();
-			expect(screen.getByText("Nova Ficha de Jogador")).toBeDefined();
-			expect(screen.getByText("Convidar Jogadores")).toBeDefined();
 		});
 	});
 
