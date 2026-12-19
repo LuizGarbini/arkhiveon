@@ -15,13 +15,13 @@ import { DashboardSectionUnavailable } from "./dashboard-load-error";
 import { DashboardSkeletonGroup, SkeletonLine } from "./dashboard-skeleton";
 
 const ACTION_INTERACTION_CLASS =
-	"quick-row min-h-[44px] transition-[background-color,border-color,box-shadow] duration-150 hover:ring-1 hover:ring-inset hover:ring-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
+	"quick-row action-row min-h-[44px] transition-[background-color,border-color,box-shadow] duration-150 hover:ring-1 hover:ring-inset hover:ring-primary/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40";
 
 const QUICK_ACTION_SKELETON_ROWS = ["vtt", "loot", "sheet", "invite"] as const;
 
 function QuickActionsHeader() {
 	return (
-		<div className="flex items-center justify-between border-b border-border/50 pb-3 mb-3">
+		<div className="flex items-center justify-between mb-2">
 			<div className="flex items-center gap-2 select-none">
 				<div className="dashboard-heading-icon flex h-7 w-7 items-center justify-center rounded-lg border border-primary/20 bg-primary/10 text-primary">
 					<Sparkles className="h-3.5 w-3.5" />
@@ -126,7 +126,7 @@ export function DashboardQuickActions({
 								<span className="text-sm font-semibold text-foreground group-hover:text-purple-300 transition-colors block [overflow-wrap:anywhere]">
 									Mesa Virtual (VTT)
 								</span>
-								<span className="text-xs leading-snug text-muted-foreground block [overflow-wrap:anywhere]">
+								<span className="quick-description text-xs leading-snug text-muted-foreground block [overflow-wrap:anywhere]">
 									Grid tático, mapas & combate
 								</span>
 							</div>
@@ -156,7 +156,7 @@ export function DashboardQuickActions({
 									<span className="text-sm font-semibold text-foreground group-hover:text-amber-300 transition-colors block [overflow-wrap:anywhere]">
 										Mochila do Grupo
 									</span>
-									<span className="text-xs leading-snug text-muted-foreground block [overflow-wrap:anywhere]">
+									<span className="quick-description text-xs leading-snug text-muted-foreground block [overflow-wrap:anywhere]">
 										Tesouros e saques compartilhados
 									</span>
 								</div>
@@ -186,7 +186,7 @@ export function DashboardQuickActions({
 								<span className="text-sm font-semibold text-foreground group-hover:text-violet-300 transition-colors block [overflow-wrap:anywhere]">
 									Nova Ficha de Jogador
 								</span>
-								<span className="text-xs leading-snug text-muted-foreground block [overflow-wrap:anywhere]">
+								<span className="quick-description text-xs leading-snug text-muted-foreground block [overflow-wrap:anywhere]">
 									Criar novo aventureiro na campanha
 								</span>
 							</div>
@@ -211,7 +211,7 @@ export function DashboardQuickActions({
 								<span className="text-sm font-semibold text-foreground group-hover:text-violet-300 transition-colors block [overflow-wrap:anywhere]">
 									Fichas da campanha
 								</span>
-								<span className="text-xs leading-snug text-muted-foreground block [overflow-wrap:anywhere]">
+								<span className="quick-description text-xs leading-snug text-muted-foreground block [overflow-wrap:anywhere]">
 									Para ter a sua, peça ao mestre
 								</span>
 							</div>
@@ -241,7 +241,7 @@ export function DashboardQuickActions({
 								<span className="text-sm font-semibold text-foreground group-hover:text-emerald-300 transition-colors block [overflow-wrap:anywhere]">
 									Convidar Jogadores
 								</span>
-								<span className="text-xs leading-snug text-muted-foreground block [overflow-wrap:anywhere]">
+								<span className="quick-description text-xs leading-snug text-muted-foreground block [overflow-wrap:anywhere]">
 									Gerenciar membros e permissões
 								</span>
 							</div>
@@ -266,7 +266,7 @@ export function DashboardQuickActions({
 								<span className="text-sm font-semibold text-foreground group-hover:text-primary transition-colors block [overflow-wrap:anywhere]">
 									Crônicas & Sessões
 								</span>
-								<span className="text-xs leading-snug text-muted-foreground block [overflow-wrap:anywhere]">
+								<span className="quick-description text-xs leading-snug text-muted-foreground block [overflow-wrap:anywhere]">
 									Acessar histórico de partidas
 								</span>
 							</div>

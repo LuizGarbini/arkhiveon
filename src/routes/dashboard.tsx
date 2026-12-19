@@ -163,9 +163,9 @@ function Dashboard() {
 			)}
 
 			{/* Bento Operational Workspace Layout */}
-			<div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+			<div className="dashboard-overview grid grid-cols-1 gap-5 lg:grid-cols-12">
 				{/* Primary Column (Left) */}
-				<div className="flex min-w-0 flex-col gap-6 lg:col-span-8">
+				<div className="flex min-w-0 flex-col gap-5 lg:col-span-8 @container">
 					<DashboardLatestSession
 						lastSession={lastSession}
 						sessionCount={sessions.length}
@@ -187,23 +187,25 @@ function Dashboard() {
 						isUnavailable={isUnavailable}
 					/>
 
-					<DashboardKeyNpcs
-						npcs={visibleNpcs}
-						isViewer={isViewer}
-						isLoading={isLoading}
-						isUnavailable={isUnavailable}
-					/>
+					<div className="grid min-w-0 gap-5 @min-[44rem]:grid-cols-2">
+						<DashboardKeyNpcs
+							npcs={visibleNpcs}
+							isViewer={isViewer}
+							isLoading={isLoading}
+							isUnavailable={isUnavailable}
+						/>
 
-					<DashboardQuickVault
-						items={visibleItems}
-						isViewer={isViewer}
-						isLoading={isLoading}
-						isUnavailable={isUnavailable}
-					/>
+						<DashboardQuickVault
+							items={visibleItems}
+							isViewer={isViewer}
+							isLoading={isLoading}
+							isUnavailable={isUnavailable}
+						/>
+					</div>
 				</div>
 
 				{/* Secondary Column (Right / Sidebar) */}
-				<div className="flex min-w-0 flex-col gap-6 lg:col-span-4">
+				<div className="flex min-w-0 flex-col gap-5 lg:col-span-4">
 					<DashboardQuickActions
 						activeCampaign={activeCampaign}
 						campaignRole={activeCampaignRole}
@@ -216,7 +218,7 @@ function Dashboard() {
 					<DashboardQuickNav counts={counts} countStatus={countStatus} />
 
 					<ActivityFeed
-						limit={6}
+						limit={4}
 						isLoading={isLoading || isLoadingActivity}
 						isUnavailable={isUnavailable}
 						loadError={activityLoadError}

@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import sessionArt from "@/components/vtt-v2/cidade-gotica.jpg";
 import type { Session } from "@/lib/store/types";
 import { DashboardSectionUnavailable } from "./dashboard-load-error";
 import {
@@ -59,7 +60,7 @@ export function DashboardLatestSession({
 					<div className="h-[66px] sm:h-[45px] space-y-2">
 						<SkeletonLine textClassName="text-[11px]" className="w-28" />
 						<SkeletonLine textClassName="text-lg" className="w-2/3" />
-						<SkeletonLine textClassName="text-[13px]" className="w-full" />
+						<SkeletonLine textClassName="text-sm" className="w-full" />
 					</div>
 					<Skeleton className="h-[17px] w-full" />
 					<Skeleton className="h-[41px] w-full rounded-xl" />
@@ -71,45 +72,43 @@ export function DashboardLatestSession({
 	return (
 		<div
 			data-dash-section="latest-session"
-			className="rounded-2xl border border-border/70 bg-card p-6 shadow-sm transition-all hover:border-border"
+			className="relative isolate overflow-hidden rounded-2xl border border-border/70 bg-card p-5 sm:p-6 [overflow-wrap:anywhere]"
 		>
-			{/* Section Header */}
-			<div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/50 pb-4">
-				<div className="flex items-center gap-2.5">
-					<div className="dashboard-heading-icon flex h-8 w-8 items-center justify-center rounded-lg border border-primary/20 bg-primary/10 text-primary">
-						<ScrollText className="h-4 w-4" />
-					</div>
-					<div>
-						<h2 className="dashboard-heading text-sm font-bold uppercase tracking-wider text-foreground">
-							Última Sessão & Crônica
-						</h2>
-					</div>
-				</div>
-
-				<div className="flex items-center gap-2">
-					{lastSession && (
-						<span className="dashboard-count-label rounded-full border border-primary/20 bg-primary/10 px-2.5 py-0.5 font-mono text-[10px] font-bold text-primary">
-							Sessão #{lastSession.number || 1}
-						</span>
-					)}
+			{lastSession && (
+				<img
+					alt=""
+					src={sessionArt}
+					className="pointer-events-none absolute inset-y-0 right-0 -z-10 h-full w-1/2 object-cover opacity-20 saturate-50 [mask-image:linear-gradient(to_right,transparent,black)] @min-[38rem]:opacity-80"
+				/>
+			)}
+			<div className="flex flex-wrap justify-between items-center">
+				<h2 className={lastSession ? "sr-only" : "dashboard-heading"}>
+					Última Sessão & Crônica
+				</h2>
+				{!lastSession && (
 					<Link
 						to="/sessions"
-						className="text-[11px] font-semibold text-muted-foreground hover:text-primary transition-colors inline-flex shrink-0 items-center gap-1 whitespace-nowrap"
+						className="inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap text-sm text-muted-foreground"
 					>
 						Ver todas ({sessionCount})
-						<ArrowUpRight className="h-3 w-3" />
 					</Link>
-				</div>
+				)}
 			</div>
-
-			{/* Main Content */}
 			{lastSession ? (
-				<div className="relative mt-4 flex flex-col gap-4">
+				<div className="relative flex flex-col gap-3 @min-[38rem]:w-2/3">
 					<div>
-						<div className="flex flex-wrap items-center gap-2 text-[11px] font-medium text-muted-foreground">
+						<div className="flex flex-wrap items-center gap-2 text-sm font-medium text-muted-foreground">
+							<Link
+								to="/sessions"
+								className="inline-flex min-h-[44px] items-center gap-1 hover:text-foreground"
+								aria-label={`Sessão #${lastSession.number || 1} · Ver todas as sessões (${sessionCount})`}
+							>
+								Sessão #{lastSession.number || 1}
+								<ArrowUpRight className="size-3.5" />
+							</Link>
 							{lastSession.date && (
 								<span className="inline-flex items-center gap-1">
-									<Calendar className="h-3 w-3 text-primary" />
+									<Calendar className="h-3 w-3 text-muted-foreground" />
 									{lastSession.date}
 								</span>
 							)}
@@ -130,7 +129,7 @@ export function DashboardLatestSession({
 							)}
 						</div>
 
-						<h3 className="font-display mt-2 text-lg font-bold text-foreground [overflow-wrap:anywhere] suave:font-sans">
+						<h3 className="font-serif text-3xl font-semibold leading-tight tracking-tight text-foreground">
 							<Link
 								to="/sessions/$sessionId"
 								params={{ sessionId: lastSession.id }}
@@ -141,7 +140,7 @@ export function DashboardLatestSession({
 							</Link>
 						</h3>
 
-						<p className="mt-2 text-[13px] leading-relaxed text-muted-foreground line-clamp-3">
+						<p className="mt-2 text-base leading-relaxed text-foreground/80 line-clamp-3">
 							{lastSession.summary ||
 								"Nenhum resumo detalhado foi preenchido para esta sessão."}
 						</p>
@@ -165,7 +164,7 @@ export function DashboardLatestSession({
 						<div className="flex flex-wrap gap-2 text-[11px] pt-1">
 							{lastSession.locationsVisited && (
 								<span className="inline-flex items-center gap-1 rounded-md border border-border/60 bg-background/50 px-2 py-0.5 text-muted-foreground">
-									<MapPin className="h-3 w-3 text-rose-400" />
+									<MapPin className="h-3 w-3 text-muted-foreground" />
 									<span className="truncate max-w-[200px]">
 										{lastSession.locationsVisited}
 									</span>
@@ -173,7 +172,7 @@ export function DashboardLatestSession({
 							)}
 							{lastSession.npcsPresent && (
 								<span className="inline-flex items-center gap-1 rounded-md border border-border/60 bg-background/50 px-2 py-0.5 text-muted-foreground">
-									<Users className="h-3 w-3 text-fuchsia-400" />
+									<Users className="h-3 w-3 text-muted-foreground" />
 									<span className="truncate max-w-[200px]">
 										{lastSession.npcsPresent}
 									</span>
@@ -183,27 +182,24 @@ export function DashboardLatestSession({
 					)}
 
 					{/* Footer Link & CTA */}
-					<div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/40 pt-3 text-xs">
+					<div className="flex flex-wrap items-center justify-between gap-2 text-sm">
 						<Link
 							to="/sessions/$sessionId"
 							params={{ sessionId: lastSession.id }}
 							search={{ edit: false }}
-							className="font-bold text-primary hover:underline inline-flex items-center gap-1"
+							className="min-h-[44px] font-medium text-primary hover:underline inline-flex items-center gap-1"
 						>
-							Ler diário completo da sessão
+							Ler crônica
 							<ArrowUpRight className="h-3.5 w-3.5" />
 						</Link>
 
 						{!isViewer && (
-							<Link to="/sessions">
-								<Button
-									size="sm"
-									variant="ghost"
-									className="h-8 gap-1.5 text-xs"
-								>
-									<Plus className="h-3 w-3" />
-									Nova Sessão
-								</Button>
+							<Link
+								to="/sessions"
+								className="inline-flex min-h-[44px] items-center gap-1 text-muted-foreground hover:text-foreground"
+							>
+								<Plus className="size-4" />
+								Nova Sessão
 							</Link>
 						)}
 					</div>

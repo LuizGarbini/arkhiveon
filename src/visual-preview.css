@@ -156,3 +156,60 @@
 		}
 	}
 }
+
+.dashboard-overview {
+	[data-dash-section] {
+		min-width: 0;
+		padding: clamp(1rem, 2vw, 1.5rem);
+	}
+	.panel-row {
+		min-height: 44px;
+		padding-block: 0.875rem;
+		transition: background-color 150ms ease-out;
+	}
+	.panel-details {
+		font-size: 0.875rem;
+		color: var(--muted-foreground);
+		overflow-wrap: anywhere;
+	}
+	.panel-details span + span::before {
+		content: " · ";
+	}
+	@media (hover: hover) {
+		.panel-row:hover:not(:has([data-avatar-viewer]:hover)) {
+			background: var(--muted);
+			outline: 1px solid var(--border-hover);
+			outline-offset: -1px;
+			transform: none;
+			translate: none;
+			box-shadow: none;
+		}
+	}
+}
+[data-visual="suave"] .dashboard-overview {
+	.dashboard-heading-icon {
+		display: none;
+	}
+	.dashboard-heading {
+		font-size: 1.125rem;
+		letter-spacing: -0.025em;
+	}
+	.quick-list {
+		margin-inline: -0.625rem;
+	}
+	.action-row {
+		padding-block: 0.75rem;
+	}
+	.action-row .quick-description {
+		display: none;
+	}
+	.action-row .quick-icon {
+		background: transparent;
+		color: var(--muted-foreground);
+	}
+	.action-row > span:last-child {
+		background: transparent;
+		color: var(--muted-foreground);
+		font-weight: 500;
+	}
+}
