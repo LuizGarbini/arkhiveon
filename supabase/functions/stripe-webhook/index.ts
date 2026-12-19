@@ -77,6 +77,8 @@ serve(async (req) => {
 				},
 				{ onConflict: "user_id" },
 			);
+			// Conta já excluída: não há plano para gravar, e reenviar não ajuda.
+			if (error?.code === "23503") return null;
 			return error ? { message: error.message } : null;
 		};
 

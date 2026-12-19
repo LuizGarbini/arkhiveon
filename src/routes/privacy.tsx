@@ -162,8 +162,8 @@ function PrivacyPolicyPage() {
 								fichas;
 							</li>
 							<li>
-								Solicitar a exclusão definitiva dos seus dados e encerramento da
-								sua conta diretamente no painel de configurações;
+								Excluir definitivamente a sua conta e os seus dados na página
+								Minha Conta;
 							</li>
 							<li>
 								Retirar o consentimento para recebimento de e-mails informativos

@@ -40,6 +40,11 @@ verify_jwt = true
 import_map = "./functions/image-r2/deno.json"
 entrypoint = "./functions/image-r2/index.ts"
 
+[functions.delete-account]
+enabled = true
+verify_jwt = true
+entrypoint = "./functions/delete-account/index.ts"
+
 [functions.stripe-checkout]
 enabled = true
 verify_jwt = true

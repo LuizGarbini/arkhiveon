@@ -1,3 +1,4 @@
+import { edgeFunctionErrorMessage } from "@/lib/edge-function-error";
 import { getSupabase } from "@/lib/supabase";
 
 type StripePage = "stripe-checkout" | "stripe-portal";
@@ -6,24 +7,6 @@ const FALLBACK: Record<StripePage, string> = {
 	"stripe-checkout": "Não foi possível iniciar o pagamento.",
 	"stripe-portal": "Não foi possível abrir a sua assinatura.",
 };
-
-/** A função responde com `{ error }` em português; o supabase-js só dá a mensagem genérica. */
-async function errorMessage(
-	error: { context?: unknown },
-	fallback: string,
-): Promise<string> {
-	if (!(error.context instanceof Response)) return fallback;
-	try {
-		const body: unknown = await error.context.clone().json();
-		const message =
-			body && typeof body === "object"
-				? (body as { error?: unknown }).error
-				: null;
-		return typeof message === "string" && message ? message : fallback;
-	} catch {
-		return fallback;
-	}
-}
 
 /** Endereço da página do Stripe (pagamento ou portal). Lança com texto pronto para a tela. */
 export async function getStripePageUrl(page: StripePage): Promise<string> {
@@ -39,7 +22,8 @@ export async function getStripePageUrl(page: StripePage): Promise<string> {
 		page,
 		{ body: { origin: window.location.origin } },
 	);
-	if (error) throw new Error(await errorMessage(error, FALLBACK[page]));
+	if (error)
+		throw new Error(await edgeFunctionErrorMessage(error, FALLBACK[page]));
 	if (!data?.url) throw new Error(FALLBACK[page]);
 	return data.url;
 }
