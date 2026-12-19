@@ -1,5 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { BookOpen, Lock } from "lucide-react";
+import { Lock } from "lucide-react";
+import { RpgTome } from "@/components/icons/rpg-icons";
 import type { Lore } from "@/lib/store";
 import { useRPGStore } from "@/lib/store";
 import { EntityActions } from "./entity-actions";
@@ -34,9 +35,9 @@ const importanceStyles: Record<
 		label: "Importante",
 	},
 	core: {
-		tone: "text-amber-300",
-		border: "border-amber-500/40",
-		accent: "via-amber-500/45",
+		tone: "text-muted-foreground",
+		border: "border-border",
+		accent: "via-transparent",
 		label: "Pilar",
 	},
 };
@@ -91,8 +92,8 @@ export function LoreCard({ lore, isLoading }: LoreCardProps) {
 			<EntityCardMedia
 				src={hasCustomImage ? lore.imageUrl : undefined}
 				alt={lore.title}
-				icon={BookOpen}
-				accentClassName="from-amber-500/15 text-amber-300/40"
+				icon={RpgTome}
+				accentClassName="from-foreground/5 text-muted-foreground"
 				initials={cardInitials(lore.title || "L")}
 			/>
 

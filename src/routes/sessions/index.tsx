@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ScrollText } from "lucide-react";
 import { useDeferredValue, useMemo, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
+import { RpgSession } from "@/components/icons/rpg-icons";
 import { ListLayout } from "@/components/list-layout";
 import { PageHeader } from "@/components/page-header";
 import { SessionCard } from "@/components/session-card";
@@ -36,8 +36,8 @@ function RouteComponent() {
 			<PageHeader
 				title="Sessões"
 				description="Crônicas das aventuras já vividas pelo grupo"
-				Icon={ScrollText}
-				iconColor="text-amber-300"
+				Icon={RpgSession}
+				iconColor="text-muted-foreground"
 				eyebrow="Crônicas"
 				count={sessions.length}
 				action={<SessionForm />}
@@ -74,7 +74,7 @@ function RouteComponent() {
 								))}
 						{!isLoading && filteredSessions.length === 0 && (
 							<EmptyState
-								Icon={ScrollText}
+								Icon={RpgSession}
 								title="Nenhuma sessão registrada"
 								description="Documente o que aconteceu na última partida."
 							/>

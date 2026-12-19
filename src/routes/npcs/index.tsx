@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Users } from "lucide-react";
 import { useDeferredValue, useMemo, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
+import { RpgParty } from "@/components/icons/rpg-icons";
 import { ListLayout } from "@/components/list-layout";
 import { NpcCard } from "@/components/npc-card";
 import { NpcForm } from "@/components/npc-form";
@@ -71,8 +71,8 @@ function RouteComponent() {
 			<PageHeader
 				title="NPCs & Monstros"
 				description="Aliados, mercadores, vilões, criaturas e ameaças do enredo"
-				Icon={Users}
-				iconColor="text-fuchsia-300"
+				Icon={RpgParty}
+				iconColor="text-muted-foreground"
 				eyebrow="Personagens do mestre"
 				count={visibleNpcs.length}
 				action={<NpcForm />}
@@ -114,7 +114,7 @@ function RouteComponent() {
 					</div>
 					{!isLoading && filteredNpcs.length === 0 && (
 						<EmptyState
-							Icon={Users}
+							Icon={RpgParty}
 							title="Nenhum NPC ou monstro encontrado"
 							description="Crie aliados, coadjuvantes ou criaturas para enriquecer o seu mundo."
 						/>

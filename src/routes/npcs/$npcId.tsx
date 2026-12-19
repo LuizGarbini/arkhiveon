@@ -5,17 +5,15 @@ import {
 	CheckCircle2,
 	FileText,
 	HeartPulse,
-	MapPin,
 	Pencil,
 	Shield,
 	Skull,
 	Sparkles,
-	User,
-	Users,
 } from "lucide-react";
 import { type ComponentType, type ReactNode, useState } from "react";
 import { EntityImageDialog } from "@/components/entity-image-dialog";
 import { EntityLinkChips } from "@/components/entity-links";
+import { RpgHero, RpgMap, RpgParty } from "@/components/icons/rpg-icons";
 import { EntityImageViewer } from "@/components/images/entity-image-viewer";
 import { NpcEditButton } from "@/components/npc-form";
 import { Button } from "@/components/ui/button";
@@ -48,7 +46,7 @@ const dispositionStyles: Record<string, { label: string; tone: string }> = {
 	},
 	unfriendly: {
 		label: "Antipatico",
-		tone: "border-orange-500/25 bg-orange-500/10 text-orange-200",
+		tone: "border-border bg-foreground/5 text-muted-foreground",
 	},
 	neutral: {
 		label: "Neutro",
@@ -56,11 +54,11 @@ const dispositionStyles: Record<string, { label: string; tone: string }> = {
 	},
 	friendly: {
 		label: "Amigavel",
-		tone: "border-emerald-500/25 bg-emerald-500/10 text-emerald-200",
+		tone: "border-border bg-foreground/5 text-muted-foreground",
 	},
 	ally: {
 		label: "Aliado",
-		tone: "border-sky-500/25 bg-sky-500/10 text-sky-200",
+		tone: "border-border bg-foreground/5 text-muted-foreground",
 	},
 };
 
@@ -116,7 +114,7 @@ function NpcDetailPage() {
 	if (!npc || !canView) {
 		return (
 			<div className="flex min-h-[70vh] flex-col items-center justify-center gap-4 px-6 text-center">
-				<Users className="h-16 w-16 text-muted-foreground/30" />
+				<RpgParty className="h-16 w-16 text-muted-foreground/30" />
 				<div>
 					<h2 className="font-display text-lg font-bold text-foreground">
 						NPC ou monstro não encontrado
@@ -138,7 +136,7 @@ function NpcDetailPage() {
 	const currentNpc = npc;
 	const isMonster = currentNpc.kind === "monster";
 	const kindLabel = isMonster ? "Monstro" : "NPC";
-	const HeroIcon = isMonster ? Skull : User;
+	const HeroIcon = isMonster ? Skull : RpgHero;
 	const disposition =
 		dispositionStyles[currentNpc.disposition] ?? dispositionStyles.neutral;
 	const subtitle = [
@@ -175,7 +173,7 @@ function NpcDetailPage() {
 							Voltar para NPCs & Monstros
 						</Link>
 						<div className="mt-4 flex items-start gap-4">
-							<div className="relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-fuchsia-500/10 ring-1 ring-fuchsia-500/20">
+							<div className="relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-foreground/5 ring-1 ring-border">
 								{npc.imageUrl ? (
 									<img
 										src={npc.imageUrl}
@@ -184,7 +182,7 @@ function NpcDetailPage() {
 									/>
 								) : (
 									<HeroIcon
-										className="h-7 w-7 text-fuchsia-300/60"
+										className="h-7 w-7 text-muted-foreground"
 										strokeWidth={1.4}
 									/>
 								)}
@@ -267,13 +265,13 @@ function NpcDetailPage() {
 						Icon={npc.isAlive ? CheckCircle2 : Skull}
 						label="Status"
 						value={npc.isAlive ? "Vivo" : "Morto"}
-						color={npc.isAlive ? "text-emerald-300" : "text-rose-300"}
+						color={npc.isAlive ? "text-muted-foreground" : "text-rose-300"}
 					/>
 					<QuickStat
 						Icon={HeartPulse}
 						label="Disposicao"
 						value={disposition.label}
-						color="text-fuchsia-300"
+						color="text-muted-foreground"
 					/>
 					<QuickStat
 						Icon={Sparkles}
@@ -285,7 +283,7 @@ function NpcDetailPage() {
 						Icon={Shield}
 						label="CR / Nivel"
 						value={npc.cr || "-"}
-						color="text-amber-300"
+						color="text-muted-foreground"
 					/>
 				</div>
 			</header>
@@ -316,7 +314,7 @@ function NpcDetailPage() {
 							<InfoRow
 								label="Localização"
 								value={npc.location || "Não informada"}
-								Icon={MapPin}
+								Icon={RpgMap}
 							/>
 						</div>
 					</SectionCard>

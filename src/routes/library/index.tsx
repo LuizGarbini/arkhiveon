@@ -418,7 +418,7 @@ function LibraryPage({ campaignId }: { campaignId: string }) {
 					title="Biblioteca"
 					description="PDFs da campanha: livros, mapas e fichas para toda a mesa."
 					Icon={LibraryBig}
-					iconColor="text-primary"
+					iconColor="text-muted-foreground"
 					count={count}
 					action={
 						canManage ? (

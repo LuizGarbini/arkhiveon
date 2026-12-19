@@ -88,7 +88,7 @@ function RouteComponent() {
 				title={tabConfig.label}
 				description={tabConfig.description}
 				Icon={tabConfig.Icon}
-				iconColor={tabConfig.accentColor}
+				iconColor="text-muted-foreground"
 				eyebrow={tabConfig.eyebrow}
 				count={factions.length}
 				action={<FactionForm />}
@@ -98,20 +98,20 @@ function RouteComponent() {
 				<div className="mx-auto flex w-full max-w-7xl flex-col gap-5">
 					{/* Hero Card para Patrono Ativo do Grupo (D&D 5e / 2024) */}
 					{activeGroupPatron && (
-						<div className="relative overflow-hidden rounded-2xl border border-amber-500/30 bg-linear-to-r from-amber-950/40 via-card/90 to-card p-6 shadow-xl shadow-amber-950/20 backdrop-blur-md">
-							<div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-amber-500/10 blur-3xl" />
+						<div className="relative overflow-hidden rounded-2xl border border-border bg-linear-to-r from-foreground/5 via-card/90 to-card p-6 shadow-xl shadow-black/20 backdrop-blur-md">
+							<div className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full bg-foreground/5 blur-3xl" />
 							<div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
 								<div className="flex items-start gap-4">
-									<div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-amber-500/40 bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/30">
+									<div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-border bg-foreground/5 text-muted-foreground ring-1 ring-border">
 										<Crown className="h-6 w-6" />
 									</div>
 									<div className="space-y-1">
 										<div className="flex items-center gap-2">
-											<span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-400 bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 rounded-full">
+											<span className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground bg-foreground/5 border border-border px-2 py-0.5 rounded-full">
 												👑 Patrono do Grupo
 											</span>
 											{activeGroupPatron.patronType && (
-												<span className="text-[10px] font-bold text-amber-200/80">
+												<span className="text-[10px] font-bold text-muted-foreground">
 													({activeGroupPatron.patronType})
 												</span>
 											)}
@@ -129,8 +129,8 @@ function RouteComponent() {
 								{(activeGroupPatron.perks || activeGroupPatron.duties) && (
 									<div className="grid grid-cols-1 sm:grid-cols-2 gap-3 md:w-1/2 pt-2 md:pt-0">
 										{activeGroupPatron.perks && (
-											<div className="p-3 rounded-xl border border-amber-500/20 bg-black/40 space-y-1">
-												<span className="text-[10px] font-bold uppercase tracking-wider text-amber-300 flex items-center gap-1">
+											<div className="p-3 rounded-xl border border-border bg-black/40 space-y-1">
+												<span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1">
 													<Sparkles className="h-3 w-3" /> Favores & Recursos
 												</span>
 												<p className="text-[11px] text-muted-foreground line-clamp-2 leading-tight">

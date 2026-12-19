@@ -142,7 +142,7 @@ export function CharacterCard({ character, isLoading }: CharacterCardProps) {
 								</span>
 								{isSystemMismatch && (
 									<span
-										className="rounded border border-amber-500/40 bg-amber-950/70 px-1.5 py-0.5 text-[9px] font-bold text-amber-300 flex items-center gap-1 shadow-xs"
+										className="rounded border border-border bg-foreground/5 px-1.5 py-0.5 text-[9px] font-bold text-muted-foreground flex items-center gap-1 shadow-xs"
 										title={`Mesa configurada para ${systemLabel(activeCampaign?.system ?? "dnd5e")}`}
 									>
 										⚠️ Sistema diferente
