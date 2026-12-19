@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRight, Package, Plus } from "lucide-react";
+import { ArrowUpRight, Plus } from "lucide-react";
 import { useMemo } from "react";
+import { RpgChest } from "@/components/icons/rpg-icons";
 import {
 	CARD_IGNORES_AVATAR_HOVER,
 	EntityImageViewer,
@@ -30,11 +31,11 @@ interface DashboardQuickVaultProps {
 
 const RARITY_STYLES: Record<string, string> = {
 	common: "border-border/60 bg-muted/40 text-muted-foreground",
-	uncommon: "border-emerald-500/30 bg-emerald-500/10 text-emerald-400",
-	rare: "border-sky-500/30 bg-sky-500/10 text-sky-400",
-	very_rare: "border-purple-500/30 bg-purple-500/10 text-purple-400",
-	legendary: "border-amber-500/40 bg-amber-500/15 text-amber-300",
-	artifact: "border-rose-500/40 bg-rose-500/15 text-rose-300",
+	uncommon: "border-border bg-foreground/5 text-muted-foreground",
+	rare: "border-border bg-foreground/5 text-muted-foreground",
+	very_rare: "border-border bg-foreground/5 text-muted-foreground",
+	legendary: "border-border bg-foreground/5 text-muted-foreground",
+	artifact: "border-border bg-foreground/5 text-muted-foreground",
 };
 
 export function DashboardQuickVault({
@@ -64,7 +65,7 @@ export function DashboardQuickVault({
 		return (
 			<DashboardSectionUnavailable
 				title="Itens & Tesouros Relevantes"
-				icon={<Package className="h-4 w-4" />}
+				icon={<RpgChest className="h-4 w-4" />}
 			/>
 		);
 	}
@@ -76,8 +77,8 @@ export function DashboardQuickVault({
 				className="rounded-2xl border border-border/70 bg-card p-6 shadow-sm"
 			>
 				<DashboardSectionHeaderSkeleton
-					icon={<Package className="h-4 w-4" />}
-					iconClassName="border-emerald-500/20 bg-emerald-500/10 text-emerald-400"
+					icon={<RpgChest className="h-4 w-4" />}
+					iconClassName="border-border bg-foreground/5 text-muted-foreground"
 					actionClassName="w-[167px]"
 					title="Itens & Tesouros Relevantes"
 				/>
@@ -98,8 +99,8 @@ export function DashboardQuickVault({
 			{/* Section Header */}
 			<div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/50 pb-4">
 				<div className="flex items-center gap-2.5">
-					<div className="dashboard-heading-icon flex h-8 w-8 items-center justify-center rounded-lg border border-emerald-500/20 bg-emerald-500/10 text-emerald-400">
-						<Package className="h-4 w-4" />
+					<div className="dashboard-heading-icon flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-foreground/5 text-muted-foreground">
+						<RpgChest className="h-4 w-4" />
 					</div>
 					<div>
 						<h2 className="dashboard-heading text-sm font-bold uppercase tracking-wider text-foreground">
@@ -114,9 +115,9 @@ export function DashboardQuickVault({
 							<Button
 								variant="outline"
 								size="xs"
-								className="h-7 gap-1.5 border-amber-500/30 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20 text-[11px] font-semibold"
+								className="h-7 gap-1.5 border-border bg-foreground/5 text-muted-foreground hover:bg-foreground/10 text-[11px] font-semibold"
 							>
-								<Package className="h-3 w-3" />
+								<RpgChest className="h-3 w-3" />
 								<span>Mochila</span>
 							</Button>
 						}
@@ -142,7 +143,7 @@ export function DashboardQuickVault({
 							<div
 								key={item.id}
 								className={cn(
-									"group t-hover-lift relative rounded-xl border border-border/60 bg-background/40 p-3.5 hover:border-emerald-500/30 hover:bg-background/60",
+									"group t-hover-lift relative rounded-xl border border-border/60 bg-background/40 p-3.5 hover:border-foreground/30 hover:bg-background/60",
 									CARD_IGNORES_AVATAR_HOVER,
 								)}
 							>
@@ -156,8 +157,8 @@ export function DashboardQuickVault({
 													className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-200"
 												/>
 											) : (
-												<div className="flex h-full w-full items-center justify-center font-bold text-emerald-400 text-xs group-hover:scale-110 transition-transform">
-													<Package className="h-4 w-4" />
+												<div className="flex h-full w-full items-center justify-center font-bold text-muted-foreground text-xs group-hover:scale-110 transition-transform">
+													<RpgChest className="h-4 w-4" />
 												</div>
 											)}
 										</div>
@@ -184,7 +185,7 @@ export function DashboardQuickVault({
 												{item.name}
 											</Link>
 											{item.equipped && (
-												<span className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.2 text-[9px] font-bold text-emerald-400">
+												<span className="rounded-md border border-border bg-foreground/5 px-1.5 py-0.2 text-[9px] font-bold text-muted-foreground">
 													Equipado
 												</span>
 											)}
@@ -204,7 +205,7 @@ export function DashboardQuickVault({
 												</span>
 											)}
 											{item.requiresAttunement && (
-												<span className="rounded-md border border-purple-500/30 bg-purple-500/10 px-1.5 py-0.5 text-purple-300 font-semibold">
+												<span className="rounded-md border border-border bg-foreground/5 px-1.5 py-0.5 text-muted-foreground font-semibold">
 													{item.attunedTo
 														? `Sintonizado: ${item.attunedTo}`
 														: "Requer Sincronização"}
@@ -219,8 +220,8 @@ export function DashboardQuickVault({
 				</div>
 			) : (
 				<div className="mt-4 flex flex-col items-center justify-center rounded-xl border border-dashed border-border/70 p-6 text-center bg-background/30 suave:border-transparent suave:bg-transparent suave:py-4">
-					<div className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-500/10 text-emerald-400 mb-2 suave:hidden">
-						<Package className="h-5 w-5" />
+					<div className="flex h-10 w-10 items-center justify-center rounded-full bg-foreground/5 text-muted-foreground mb-2 suave:hidden">
+						<RpgChest className="h-5 w-5" />
 					</div>
 					<p className="text-sm font-bold text-foreground">
 						Nenhum item cadastrado

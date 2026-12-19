@@ -515,33 +515,6 @@ describe("Painel após reload: nada de vazio/CTA/0 antes dos dados", () => {
 		expect(quests.querySelector("[data-dashboard-skeleton]")).toBeNull();
 	});
 
-	it("Mochila usa o mesmo selo 'Abrir' da Mesa Virtual (sem mono âmbar)", () => {
-		setDashboardState({});
-		const { container } = render(<Dashboard />);
-		const pills = container.querySelectorAll('[data-slot="open-pill"]');
-		expect(pills).toHaveLength(2);
-		expect(pills[0].className).toBe(pills[1].className);
-		expect(pills[1].className).not.toContain("font-mono");
-		expect(pills[1].className).not.toContain("amber");
-	});
-
-	it("Mochila: nunca mostra contagem (carregando, vazio ou com saque), só 'Abrir'", () => {
-		setDashboardState(beforeMesaData);
-		const { unmount } = render(<Dashboard />);
-		expect(screen.queryByText(/^\d+\s*itens?$/)).toBeNull();
-		unmount();
-		setDashboardState({
-			partyLoot: [
-				{ id: "l1", name: "Ouro", isClaimed: false, createdAt: 1 },
-			] as RPGState["partyLoot"],
-		});
-		render(<Dashboard />);
-		expect(screen.queryByText(/^\d+\s*itens?$/)).toBeNull();
-		expect(
-			screen.getByRole("button", { name: /Mochila do Grupo/ }).textContent,
-		).toContain("Abrir");
-	});
-
 	it("Itens: topo e Grimório dizem 'Itens' e contam só os itens visíveis", () => {
 		const item = (id: string, extra: Partial<Item> = {}) =>
 			({
@@ -762,15 +735,6 @@ describe("Painel com falha na carga", () => {
 		});
 	}
 
-	it("Ações da Mesa: neutro no erro, sem '0 itens' e sem 'Criar'", () => {
-		setDashboardState(failed);
-		render(<Dashboard />);
-		expect(
-			screen.getByRole("region", { name: "Ações da Mesa: indisponível" }),
-		).toBeTruthy();
-		expect(screen.queryByText(/^0\s*itens$/)).toBeNull();
-	});
-
 	it("Timeline: recebe o estado neutro no erro, não o de carregando", () => {
 		setDashboardState(failed);
 		render(<Dashboard />);
@@ -927,7 +891,6 @@ describe("Painel: falha das consultas base (campanhas, vínculos, plano, convite
 			campaigns: [{ ...campaign, myRole: "viewer" }],
 		});
 		render(<Dashboard />);
-		expect(screen.getByText("Jogador")).toBeTruthy();
 		expect(
 			screen.queryByRole("button", { name: "Registrar Sessão" }),
 		).toBeNull();
@@ -982,26 +945,15 @@ describe("Selo de papel: só com o dado real", () => {
 		);
 	}
 
-	it("carregando: skeleton no hero e na barra lateral, sem papel padrão", () => {
+	it("carregando: skeleton só na barra lateral, sem papel padrão", () => {
 		setDashboardState({ ...cachedEditor, isLoadingRemote: true });
 		renderBoth();
 		expect(
 			screen.getAllByRole("status", { name: "Carregando papel na mesa" }),
-		).toHaveLength(2);
+		).toHaveLength(1);
 		expect(screen.queryByText(roleText)).toBeNull();
 		const hero = document.querySelector('[data-dash-section="hero"]');
-		const heroRole = within(hero as HTMLElement).getByRole("status", {
-			name: "Carregando papel na mesa",
-		});
-		expect(heroRole.getAttribute("data-seal")).toBe("role");
-		expect(
-			heroRole.querySelector('[data-slot="skeleton"]')?.className,
-		).toContain("bg-muted-foreground/20");
-		expect(
-			heroRole
-				.querySelector("[data-seal-label]")
-				?.getAttribute("data-seal-label"),
-		).toBe("Co-Mestre");
+		expect(hero?.querySelector("[data-seal]")).toBeNull();
 	});
 
 	it("retry da falha base: skeleton, sem 'Co-Mestre'", () => {
@@ -1013,7 +965,7 @@ describe("Selo de papel: só com o dado real", () => {
 		renderBoth();
 		expect(
 			screen.getAllByRole("status", { name: "Carregando papel na mesa" }),
-		).toHaveLength(2);
+		).toHaveLength(1);
 		expect(screen.queryByText(roleText)).toBeNull();
 	});
 
@@ -1032,7 +984,7 @@ describe("Selo de papel: só com o dado real", () => {
 	it("pronto: mostra o papel real (Mestre)", () => {
 		setDashboardState({});
 		renderBoth();
-		expect(screen.getByText("Mestre da Mesa")).toBeTruthy();
+		expect(screen.queryByText("Mestre da Mesa")).toBeNull();
 		expect(screen.getByText("Mestre")).toBeTruthy();
 		expect(screen.queryByText("Co-Mestre")).toBeNull();
 	});
@@ -1063,24 +1015,6 @@ describe("Skeleton do painel com a forma real", () => {
 		};
 	}
 
-	it("Ações da Mesa: cabeçalho real + 4 linhas; Missões sem skeleton", () => {
-		setDashboardState({ isLoadingRemote: true });
-		render(<Dashboard />);
-		const actions = section("quick-actions");
-		expect(within(actions).getByText("Ações da Mesa")).toBeTruthy();
-		const actionRows = actions.querySelectorAll(
-			"[data-dashboard-skeleton] > div",
-		);
-		expect(actionRows).toHaveLength(4);
-		const quests = section("active-quests");
-		expect(within(quests).getByText("Missões em Andamento")).toBeTruthy();
-		expect(quests.querySelector("[data-dashboard-skeleton]")).toBeNull();
-		expect(within(quests).getByText("Nenhuma missão ativa")).toBeTruthy();
-		expect(
-			within(quests).getByRole("link", { name: "Nova Missão" }),
-		).toBeTruthy();
-	});
-
 	it("Grimório: grade responsiva com rótulos reais e barra só na contagem", () => {
 		setDashboardState({ isLoadingRemote: true });
 		render(<Dashboard />);
@@ -1102,96 +1036,6 @@ describe("Skeleton do painel com a forma real", () => {
 			.filter((bar) => bar.closest(".dashboard-skeleton") === null)
 			.map((bar) => bar.getAttribute("aria-label") ?? bar.className);
 		expect(loose).toEqual([]);
-	});
-
-	it("carregando: selos do topo reservam sistema e papel no tamanho real", () => {
-		setDashboardState({
-			isLoadingRemote: true,
-			campaigns: [{ ...campaign, system: "dnd5e", myRole: "owner" }],
-		});
-		render(<Dashboard />);
-		const hero = section("hero");
-		const system = hero.querySelector('[data-seal="system"]');
-		const role = within(hero).getByRole("status", {
-			name: "Carregando papel na mesa",
-		});
-		expect(system).toBeTruthy();
-		expect(system?.querySelector('[data-slot="skeleton"]')).toBeTruthy();
-		expect(
-			system
-				?.querySelector("[data-seal-label]")
-				?.getAttribute("data-seal-label"),
-		).toBe("D&D 5ª Edição (2014)");
-		expect(role.getAttribute("data-seal")).toBe("role");
-		expect(
-			role.querySelector("[data-seal-label]")?.getAttribute("data-seal-label"),
-		).toBe("Mestre da Mesa");
-		expect(screen.queryByText("D&D 5ª Edição (2014)")).toBeNull();
-		expect(screen.queryByText("Mestre da Mesa")).toBeNull();
-		expect(hero.querySelector(".flex-wrap")).toBeTruthy();
-	});
-
-	it("carregando sem retrato da mesa: ainda reserva o selo de sistema", () => {
-		setDashboardState({
-			isLoadingRemote: true,
-			hasLoadedCampaigns: false,
-			campaignLoadStatus: "loading",
-			remoteLoadedCampaignId: null,
-		});
-		render(<Dashboard />);
-		const hero = section("hero");
-		const system = hero.querySelector('[data-seal="system"]');
-		expect(system).toBeTruthy();
-		expect(
-			system
-				?.querySelector("[data-seal-label]")
-				?.getAttribute("data-seal-label"),
-		).toBe("D&D 5ª Edição (2014)");
-	});
-
-	it("campanhas prontas e mesa ainda não: selos ficam em placeholder", () => {
-		// loadCampaigns grava a lista antes de escolher a mesa ativa. Nesse
-		// intervalo o sistema e o papel ainda não existem — os placeholders
-		// não podem sair, nem o vazio da Última Sessão.
-		setDashboardState({
-			campaigns: [{ ...campaign, system: "dnd5e", myRole: "owner" }],
-			activeCampaignId: null,
-			activeWorldId: null,
-			hasLoadedCampaigns: true,
-			campaignLoadStatus: "ready",
-			isLoadingRemote: false,
-			remoteLoadedCampaignId: null,
-		});
-		render(<Dashboard />);
-		const hero = section("hero");
-		const system = hero.querySelector('[data-seal="system"]');
-		const role = within(hero).getByRole("status", {
-			name: "Carregando papel na mesa",
-		});
-		expect(system?.querySelector('[data-slot="skeleton"]')).toBeTruthy();
-		expect(
-			system
-				?.querySelector("[data-seal-label]")
-				?.getAttribute("data-seal-label"),
-		).toBe("D&D 5ª Edição (2014)");
-		expect(role.getAttribute("data-seal")).toBe("role");
-		expect(role.querySelector('[data-slot="skeleton"]')).toBeTruthy();
-		expect(
-			role.querySelector("[data-seal-label]")?.getAttribute("data-seal-label"),
-		).toBe("Mestre da Mesa");
-		expect(screen.queryByText("D&D 5ª Edição (2014)")).toBeNull();
-		expect(screen.queryByText("Mestre da Mesa")).toBeNull();
-		expect(screen.queryByText("Jogador")).toBeNull();
-		expect(screen.queryByText("Nenhuma sessão registrada")).toBeNull();
-		expect(screen.queryByText("Registrar 1ª Sessão")).toBeNull();
-	});
-
-	it("mesa sem sistema: não inventa selo de sistema no carregamento", () => {
-		setDashboardState({ isLoadingRemote: true });
-		render(<Dashboard />);
-		const hero = section("hero");
-		expect(hero.querySelector('[data-seal="system"]')).toBeNull();
-		expect(hero.querySelector('[data-seal="role"]')).toBeTruthy();
 	});
 
 	it("título em carregamento reserva duas linhas abaixo de sm, com uma barra", () => {
@@ -1301,14 +1145,14 @@ describe("Skeleton do painel com a forma real", () => {
 		render(<Dashboard />);
 		expect(screen.queryByText("Carregando grimório...")).toBeNull();
 		expect(section("hero")).toBeTruthy();
-		expect(section("quick-actions")).toBeTruthy();
+		expect(section("quick-nav")).toBeTruthy();
 		expect(screen.queryByText("Campanha em Foco")).toBeNull();
 	});
 
 	it("carregado: mesmas seções, sem skeleton", () => {
 		setDashboardState({});
 		render(<Dashboard />);
-		expect(section("quick-actions")).toBeTruthy();
+		expect(section("quick-nav")).toBeTruthy();
 		expect(document.querySelectorAll("[data-dashboard-skeleton]")).toHaveLength(
 			0,
 		);

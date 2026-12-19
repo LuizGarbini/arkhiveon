@@ -1,25 +1,21 @@
 import type { LucideIcon } from "lucide-react";
-import {
-	BookOpen,
-	Flag,
-	History,
-	LayoutTemplate,
-	MapIcon,
-	Package,
-	Pencil,
-	Plus,
-	Scroll,
-	ScrollText,
-	Trash2,
-	User,
-	Users,
-} from "lucide-react";
+import { History, LayoutTemplate, Pencil, Plus, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import {
 	DashboardSectionErrorLine,
 	DashboardSectionUnavailable,
 } from "@/components/dashboard/dashboard-load-error";
 import { DashboardSkeletonGroup } from "@/components/dashboard/dashboard-skeleton";
+import {
+	RpgBanner,
+	RpgChest,
+	RpgHero,
+	RpgMap,
+	RpgParty,
+	RpgQuest,
+	RpgSession,
+	RpgTome,
+} from "@/components/icons/rpg-icons";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
 	type ActivityAction,
@@ -30,37 +26,37 @@ import {
 import { formatRelativeTime } from "@/lib/utils";
 
 const ENTITY_ICONS: Record<EntityKind, LucideIcon> = {
-	character: User,
-	npc: Users,
-	session: ScrollText,
-	item: Package,
-	location: MapIcon,
-	lore: BookOpen,
-	quest: Scroll,
-	partyLoot: Package,
+	character: RpgHero,
+	npc: RpgParty,
+	session: RpgSession,
+	item: RpgChest,
+	location: RpgMap,
+	lore: RpgTome,
+	quest: RpgQuest,
+	partyLoot: RpgChest,
 	customTemplate: LayoutTemplate,
-	faction: Flag,
+	faction: RpgBanner,
 };
 
 const ENTITY_COLORS: Record<EntityKind, string> = {
-	character: "text-violet-300",
-	npc: "text-fuchsia-300",
-	session: "text-amber-300",
-	item: "text-emerald-300",
-	location: "text-rose-300",
-	lore: "text-indigo-300",
-	quest: "text-amber-400",
-	partyLoot: "text-amber-300",
-	customTemplate: "text-violet-300",
-	faction: "text-amber-400",
+	character: "text-muted-foreground",
+	npc: "text-muted-foreground",
+	session: "text-muted-foreground",
+	item: "text-muted-foreground",
+	location: "text-muted-foreground",
+	lore: "text-muted-foreground",
+	quest: "text-muted-foreground",
+	partyLoot: "text-muted-foreground",
+	customTemplate: "text-muted-foreground",
+	faction: "text-muted-foreground",
 };
 
 const ACTION_META: Record<
 	ActivityAction,
 	{ label: string; Icon: LucideIcon; color: string }
 > = {
-	create: { label: "criou", Icon: Plus, color: "text-emerald-400" },
-	update: { label: "editou", Icon: Pencil, color: "text-amber-400" },
+	create: { label: "criou", Icon: Plus, color: "text-muted-foreground" },
+	update: { label: "editou", Icon: Pencil, color: "text-muted-foreground" },
 	delete: { label: "removeu", Icon: Trash2, color: "text-rose-400" },
 };
 
@@ -123,11 +119,14 @@ export function ActivityFeed({
 					</div>
 					<div className="flex items-center gap-3">
 						{!isLoading && !loadError && activity.length > 0 && (
-							<span className="rounded-full bg-primary/10 border border-primary/20 px-2.5 py-0.5 text-[9px] font-bold tracking-wide text-primary">
+							<span className="rounded-full bg-foreground/5 border border-border px-2.5 py-0.5 text-[9px] font-bold tracking-wide text-muted-foreground">
 								{activity.length} eventos
 							</span>
 						)}
-						<History className="h-5 w-5 text-primary" strokeWidth={1.7} />
+						<History
+							className="h-5 w-5 text-muted-foreground"
+							strokeWidth={1.7}
+						/>
 					</div>
 				</div>
 
@@ -156,8 +155,8 @@ export function ActivityFeed({
 					/>
 				) : items.length === 0 ? (
 					<div className="rounded-xl border border-dashed border-border px-4 py-8 text-center bg-background/20">
-						<div className="h-10 w-10 bg-primary/5 rounded-full flex items-center justify-center mx-auto mb-3 text-muted-foreground/45">
-							<History className="h-5 w-5 text-primary/60" />
+						<div className="h-10 w-10 bg-foreground/5 rounded-full flex items-center justify-center mx-auto mb-3 text-muted-foreground/45">
+							<History className="h-5 w-5 text-muted-foreground" />
 						</div>
 						<p className="text-[13px] font-bold text-foreground">
 							Nenhum registro ainda

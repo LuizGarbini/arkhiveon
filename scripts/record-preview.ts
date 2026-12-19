@@ -10,7 +10,9 @@ async function main() {
 		const scenario = process.env.VTT_PREVIEW_SCENARIO;
 		const isP2b = ["p2b", "p2b-retry"].includes(scenario ?? "");
 		const scripts =
-			scenario === "studio-table"
+			scenario === "dashboard-flat"
+				? ["scripts/preview-dashboard-flat.cjs"]
+				: scenario === "studio-table"
 				? ["scripts/preview-studio-table.cjs"]
 				: scenario === "ficha-mobile"
 				? ["scripts/preview-ficha-mobile.cjs"]
