@@ -25,43 +25,59 @@ afterEach(() => {
 });
 
 describe("GlobalError", () => {
-	it("renders the global error screen with accessible recovery actions", () => {
+	it("mostra o texto do app, nunca a mensagem técnica do erro", () => {
 		const reset = vi.fn();
 
-		render(<GlobalError error={new Error("Falha de teste")} reset={reset} />);
+		render(
+			<GlobalError
+				error={
+					new TypeError("Cannot read properties of undefined (reading 'name')")
+				}
+				reset={reset}
+			/>,
+		);
 
 		const alert = screen.getByRole("alert");
-		const message = screen.getByText("Falha de teste");
+		const message = screen.getByText(
+			"Não conseguimos abrir esta parte do Arkhiveon. Tente de novo ou volte para o início.",
+		);
 
 		expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-			"Algo quebrou no Arkhiveon",
+			"Esta tela não abriu",
 		);
 		expect(alert.getAttribute("aria-describedby")).toBe(message.id);
+		expect(alert.textContent).not.toContain("Cannot read properties");
+		expect(screen.getByText("Código para o suporte: TypeError")).toBeTruthy();
 
-		fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
+		fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
 		expect(reset).toHaveBeenCalledOnce();
 
-		const homeLink = screen.getByRole("link", { name: "Início" });
+		const homeLink = screen.getByRole("link", { name: "Voltar ao início" });
 		expect(homeLink.getAttribute("href")).toBe("/");
 		expect(homeLink.querySelector("button")).toBeNull();
 	});
 
-	it("keeps very long error messages bounded", () => {
+	it("erro do Supabase: mostra só o código, não a mensagem do banco", () => {
 		render(
 			<GlobalError
-				error={
-					new Error(
-						`Falha extensa. ${"Detalhe repetido para validar truncamento. ".repeat(40)}`,
-					)
-				}
+				error={{
+					code: "PGRST301",
+					message: 'new row violates row-level security policy for table "x"',
+				}}
 			/>,
 		);
 
-		const message = screen.getByText((content, element) => {
-			return Boolean(element?.id && content.startsWith("Falha extensa."));
-		});
+		const alert = screen.getByRole("alert");
+		expect(alert.textContent).not.toContain("row-level security");
+		expect(screen.getByText("Código para o suporte: PGRST301")).toBeTruthy();
+	});
 
-		expect(message.textContent?.length).toBeLessThanOrEqual(903);
-		expect(message.textContent?.endsWith("...")).toBe(true);
+	it("Error genérico não mostra código", () => {
+		render(<GlobalError error={new Error("Falha de teste")} />);
+
+		expect(screen.getByRole("alert").textContent).not.toContain(
+			"Falha de teste",
+		);
+		expect(screen.queryByText(/Código para o suporte/)).toBeNull();
 	});
 });

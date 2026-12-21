@@ -28,6 +28,7 @@ import {
 import { canViewCharacter } from "@/lib/content-audience";
 import {
 	createCustomSheetModule,
+	customModuleTitleError,
 	normalizeModuleOrders,
 	normalizeSheetLayout,
 } from "@/lib/sheet-modules";
@@ -193,22 +194,16 @@ function CharacterSheetPage() {
 	function handleAddCustomModule(kind: "customText" | "customStats") {
 		const title = window.prompt(
 			kind === "customText"
-				? "Digite o título para o novo Bloco de Texto:"
-				: "Digite o título para o novo Bloco de Stats:",
+				? "Nome do novo bloco de texto:"
+				: "Nome do novo bloco de stats:",
 		);
 		if (title === null) return;
+		const titleError = customModuleTitleError(title);
+		if (titleError) {
+			alert(titleError);
+			return;
+		}
 		const trimmed = title.trim();
-		if (!trimmed) {
-			alert("O título não pode ser vazio.");
-			return;
-		}
-		if (
-			trimmed.toLowerCase() === "novo texto livre" ||
-			trimmed.toLowerCase() === "novo bloco de stats"
-		) {
-			alert("Por favor, digite um título personalizado e diferente do padrão.");
-			return;
-		}
 
 		const nextModule = {
 			...createCustomSheetModule(kind, layout.modules.length * 10 + 100),

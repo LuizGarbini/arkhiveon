@@ -15,6 +15,7 @@ import {
 	DialogTitle,
 } from "@/components/ui/dialog";
 import { Select } from "@/components/ui/select";
+import { errorMessageForPeople } from "@/lib/error-copy";
 import type { Character } from "@/lib/store";
 
 interface CharacterExportDialogProps {
@@ -54,9 +55,10 @@ export function CharacterExportDialog({
 			onOpenChange(false);
 		} catch (error) {
 			window.alert(
-				error instanceof Error
-					? error.message
-					: "Não foi possível exportar a ficha em PDF.",
+				errorMessageForPeople(
+					error,
+					"Não foi possível exportar a ficha em PDF. Tente de novo.",
+				),
 			);
 		} finally {
 			setIsExporting(false);

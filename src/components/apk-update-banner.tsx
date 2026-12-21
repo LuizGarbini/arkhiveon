@@ -12,6 +12,7 @@ import {
 	parseApkManifest,
 	shouldOfferUpdate,
 } from "@/lib/apk-update";
+import { errorMessageForPeople } from "@/lib/error-copy";
 
 type Phase =
 	| "idle"
@@ -85,7 +86,12 @@ export function ApkUpdateBanner() {
 			setPhase("installing");
 		} catch (e) {
 			setPhase("error");
-			setError(e instanceof Error ? e.message : "Falha no download.");
+			setError(
+				errorMessageForPeople(
+					e,
+					"A atualização não foi baixada. Confira a conexão e tente de novo.",
+				),
+			);
 		}
 	};
 
