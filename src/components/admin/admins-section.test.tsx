@@ -317,6 +317,40 @@ describe("AdminsSection", () => {
 		expect(grant?.className).toContain("text-primary-foreground");
 		expect(grant?.className).not.toContain("linear-gradient");
 	});
+
+	it("polimentos SA-5: Conceder admin usa Button do DS chapado com spinner ao salvar", async () => {
+		renderSection();
+		await ready();
+		const grant = document.querySelector(
+			"[data-admin-grant-button]",
+		) as HTMLButtonElement;
+		expect(grant.getAttribute("data-slot")).toBe("button");
+		expect(grant.style.backgroundImage).toBe("none");
+		let release: () => void = () => {};
+		api.grant.mockReturnValue(
+			new Promise<void>((resolve) => {
+				release = resolve;
+			}),
+		);
+		fireEvent.change(screen.getByLabelText("E-mail"), {
+			target: { value: "novo@exemplo.com" },
+		});
+		fireEvent.submit(grant.closest("form") as HTMLFormElement);
+		await waitFor(() =>
+			expect(
+				document.querySelector("[data-admin-grant-spinner]"),
+			).not.toBeNull(),
+		);
+		expect(
+			document
+				.querySelector("[data-admin-grant-spinner]")
+				?.getAttribute("class"),
+		).toContain("animate-spin");
+		release();
+		await waitFor(() =>
+			expect(document.querySelector("[data-admin-grant-spinner]")).toBeNull(),
+		);
+	});
 });
 
 describe("AdminShell gaveta mobile (R1 e R2)", () => {

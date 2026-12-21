@@ -240,3 +240,57 @@ describe("PilotsSection", () => {
 		expect(search.className).toContain("bg-none");
 	});
 });
+
+describe("Polimentos da SA-5", () => {
+	beforeEach(() => cleanup());
+	afterEach(() => cleanup());
+
+	it("placeholder curto da busca em Pilotos", async () => {
+		api.list.mockResolvedValue(rows);
+		renderSection();
+		await ready();
+		expect(searchInput().placeholder).toBe("ID, nome ou e-mail do dono");
+	});
+
+	it("Buscar de Pilotos é roxo chapado, igual ao Conceder admin", async () => {
+		api.list.mockResolvedValue(rows);
+		renderSection();
+		await ready();
+		const buscar = screen.getByRole("button", { name: /^Buscar$/ });
+		expect(buscar.className).toContain("bg-primary");
+		expect(buscar.className).toContain("bg-none");
+		expect(buscar.className).not.toContain("linear-gradient");
+	});
+
+	it("desabilita todos os toggles de Pilotos enquanto um salva", async () => {
+		api.list.mockResolvedValue(rows);
+		let release: () => void = () => {};
+		api.set.mockReturnValue(
+			new Promise<void>((resolve) => {
+				release = resolve;
+			}),
+		);
+		renderSection();
+		await ready();
+		const switches = Array.from(
+			document.querySelectorAll<HTMLButtonElement>("[data-pilot-switch]"),
+		);
+		expect(switches.length).toBeGreaterThan(2);
+		fireEvent.click(switches[0]);
+		await waitFor(() => {
+			for (const sw of document.querySelectorAll<HTMLButtonElement>(
+				"[data-pilot-switch]",
+			)) {
+				expect(sw.disabled).toBe(true);
+			}
+		});
+		release();
+		await waitFor(() => {
+			for (const sw of document.querySelectorAll<HTMLButtonElement>(
+				"[data-pilot-switch]",
+			)) {
+				expect(sw.disabled).toBe(false);
+			}
+		});
+	});
+});

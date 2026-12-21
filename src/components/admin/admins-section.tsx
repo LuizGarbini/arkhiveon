@@ -1,4 +1,4 @@
-import { Mail, UserPlus, Users } from "lucide-react";
+import { Loader2, Mail, UserPlus, Users } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
@@ -24,7 +24,7 @@ import {
 	isAdminPermissionError,
 } from "@/lib/admin/admin-errors";
 import { cn } from "@/lib/utils";
-import { adminInputClass, adminPrimaryButtonClass } from "./pilots-section";
+import { adminInputClass } from "./pilots-section";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -351,20 +351,29 @@ export function AdminsSection() {
 								className={adminInputClass}
 							/>
 						</div>
-						<button
+						<Button
 							type="submit"
 							disabled={granting}
 							aria-busy={granting || undefined}
 							data-admin-grant-button=""
+							style={{ backgroundImage: "none" }}
 							className={cn(
-								adminPrimaryButtonClass,
-								focusRing,
+								"min-h-[44px] gap-1.5 rounded-lg border-transparent bg-primary bg-none px-4 text-sm font-semibold text-primary-foreground shadow-none hover:bg-primary/90 hover:shadow-none disabled:opacity-60",
 								"w-full md:w-auto",
 							)}
 						>
-							<UserPlus className="size-4" strokeWidth={1.5} />
+							{granting ? (
+								<Loader2
+									className="size-4 animate-spin"
+									strokeWidth={1.5}
+									aria-hidden="true"
+									data-admin-grant-spinner=""
+								/>
+							) : (
+								<UserPlus className="size-4" strokeWidth={1.5} />
+							)}
 							{granting ? "Concedendo..." : "Conceder admin"}
-						</button>
+						</Button>
 					</div>
 					{formError ? (
 						<p

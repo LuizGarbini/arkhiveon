@@ -4,6 +4,7 @@ import { AdminAccessDenied } from "@/components/admin/admin-access-denied";
 import { type AdminSection, AdminShell } from "@/components/admin/admin-shell";
 import { AdminsSection } from "@/components/admin/admins-section";
 import { PilotsSection } from "@/components/admin/pilots-section";
+import { PlansSection } from "@/components/admin/plans-section";
 import { useAdminCapabilities } from "@/lib/admin/use-admin-capabilities";
 import { useAuth } from "@/lib/auth";
 
@@ -58,7 +59,13 @@ function AdminPage() {
 			section={section}
 			onSectionChange={setChosen}
 		>
-			{section === "admins" ? <AdminsSection /> : <PilotsSection />}
+			{section === "admins" ? (
+				<AdminsSection />
+			) : section === "plans" ? (
+				<PlansSection isSuperAdmin={isSuperAdmin} />
+			) : (
+				<PilotsSection />
+			)}
 		</AdminShell>
 	);
 }
