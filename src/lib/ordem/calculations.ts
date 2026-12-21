@@ -48,6 +48,12 @@ export function nexToLevel(nex: number): number {
 	return Math.max(1, Math.floor(nex / 5));
 }
 
+/** NEX de cada nível: 5% por nível, e o 20º é 99%. */
+export function levelToNex(level: number): number {
+	const safe = Number.isFinite(level) ? Math.trunc(level) : 1;
+	return safe >= 20 ? 99 : Math.max(1, safe) * 5;
+}
+
 /**
  * Retorna os incrementos de nível por 5% de NEX
  */
@@ -68,16 +74,16 @@ export function calculatePV(
 
 	switch (classe) {
 		case "combatente":
-			// NEX 5%: 20 + VIG | +5% NEX: +6 + VIG
-			return 20 + baseVig + (steps - 1) * (6 + baseVig);
+			// NEX 5%: 20 + VIG | +5% NEX: +4 + VIG
+			return 20 + baseVig + (steps - 1) * (4 + baseVig);
 		case "especialista":
-			// NEX 5%: 16 + VIG | +5% NEX: +4 + VIG
-			return 16 + baseVig + (steps - 1) * (4 + baseVig);
+			// NEX 5%: 16 + VIG | +5% NEX: +3 + VIG
+			return 16 + baseVig + (steps - 1) * (3 + baseVig);
 		case "ocultista":
-			// NEX 5%: 12 + VIG | +5% NEX: +3 + VIG
-			return 12 + baseVig + (steps - 1) * (3 + baseVig);
+			// NEX 5%: 12 + VIG | +5% NEX: +2 + VIG
+			return 12 + baseVig + (steps - 1) * (2 + baseVig);
 		default:
-			return 12 + baseVig + (steps - 1) * (3 + baseVig);
+			return 12 + baseVig + (steps - 1) * (2 + baseVig);
 	}
 }
 

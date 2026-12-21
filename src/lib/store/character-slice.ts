@@ -16,6 +16,7 @@ import {
 	lockSheetLayoutTitles,
 	normalizeSheetLayout,
 } from "../sheet-modules";
+import { stampCharacterSave } from "./character-echo";
 import {
 	entityNameOf,
 	generateEntry,
@@ -429,7 +430,7 @@ export const createCharacterSlice: StateCreator<
 			...(changes.sheetLayout
 				? { sheetLayout: lockSheetLayoutTitles(changes.sheetLayout) }
 				: {}),
-			updatedAt: Date.now(),
+			updatedAt: stampCharacterSave(id),
 		};
 		const log = {
 			action: "update" as const,
