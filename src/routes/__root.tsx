@@ -4,6 +4,7 @@ import {
 	Navigate,
 	Outlet,
 	useNavigate,
+	useRouterState,
 } from "@tanstack/react-router";
 import {
 	AlertTriangle,
@@ -21,6 +22,7 @@ import { GlobalError } from "@/components/global-error";
 import { LegacyWorldNamingGate } from "@/components/legacy-world-naming-gate";
 import { NotFound } from "@/components/not-found";
 import { CampaignImportDialog } from "@/components/portable/campaign-import-dialog";
+import { RouteErrorBoundary } from "@/components/route-error";
 import { Sidebar } from "@/components/sidebar";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ToastProvider } from "@/components/ui/toast";
@@ -89,7 +91,13 @@ function RootContent() {
 	const pathname = useLayoutPathname();
 	const isLanding = pathname === "/";
 	const isAuth = pathname === "/auth";
-	const isErrorPreview = pathname === "/error-preview";
+	// `?layout=app` abre o preview dentro do layout, para ver o erro de tela.
+	const isErrorPreviewInLayout = useRouterState({
+		select: (s) =>
+			new URLSearchParams(s.location.searchStr).get("layout") === "app",
+	});
+	const isErrorPreview =
+		pathname === "/error-preview" && !isErrorPreviewInLayout;
 	const isPrivacy = pathname === "/privacy";
 	const isTerms = pathname === "/terms";
 	// A carta do convite também abre para quem ainda não tem conta.
@@ -403,7 +411,11 @@ function ProtectedLayout() {
 						!(pathname.startsWith("/dashboard") && isDashboardLoadError) && (
 							<SyncErrorBanner error={syncError} />
 						)}
-					<Outlet />
+					{/* Uma tela que quebra mostra o erro só aqui: sidebar e cabeçalho
+					    ficam. Falha do próprio layout sobe para o GlobalError da raiz. */}
+					<RouteErrorBoundary>
+						<Outlet />
+					</RouteErrorBoundary>
 				</main>
 			</div>
 			<LegacyWorldNamingGate />
