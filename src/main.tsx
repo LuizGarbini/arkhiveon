@@ -6,6 +6,7 @@ import ReactDOM from "react-dom/client";
 import { routeTree } from "./routeTree.gen";
 
 import "./styles.css";
+import { reportError } from "./lib/error-reporting";
 import { applyVisualPreview } from "./lib/visual-preview";
 import reportWebVitals from "./reportWebVitals.ts";
 
@@ -19,6 +20,15 @@ const router = createRouter({
 	scrollRestoration: true,
 	defaultStructuralSharing: true,
 	defaultPreloadStaleTime: 0,
+	// Falhas que chegam ao GlobalError da raiz (o layout inteiro quebrou).
+	defaultOnCatch: (error, errorInfo) => {
+		reportError({
+			error,
+			source: "root",
+			pathname: window.location.pathname,
+			componentStack: errorInfo.componentStack,
+		});
+	},
 });
 
 router.subscribe("onBeforeRouteMount", ({ toLocation }) => {

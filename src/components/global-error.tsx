@@ -47,74 +47,101 @@ export interface ErrorDetails {
 }
 
 export function GlobalError({ error, reset }: GlobalErrorProps) {
+	return (
+		<div className="relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-12">
+			<div className="pointer-events-none fixed inset-0 -z-20 arcane-grid opacity-[0.05]" />
+			<div className="pointer-events-none fixed inset-0 -z-10 bg-[radial-gradient(ellipse_650px_420px_at_50%_20%,var(--primary-muted),transparent_70%)]" />
+			<ErrorPanel error={error} onRetry={reset} />
+		</div>
+	);
+}
+
+interface ErrorPanelProps {
+	error: unknown;
+	/** Refaz a tela. Sem ele (ou quando só recarregar resolve), recarrega a página. */
+	onRetry?: () => void;
+	/** Dentro do layout, "voltar" leva ao painel; na tela cheia, ao início. */
+	homeLink?: "start" | "dashboard";
+	className?: string;
+}
+
+/**
+ * Cartão com o texto do erro e as ações. A tela cheia (`GlobalError`) e o erro
+ * dentro do layout (`RouteError`) usam o mesmo cartão, só muda o que fica em
+ * volta.
+ */
+export function ErrorPanel({
+	error,
+	onRetry,
+	homeLink = "start",
+	className,
+}: ErrorPanelProps) {
 	const descriptionId = useId();
 	const isOffline =
 		typeof navigator !== "undefined" && navigator.onLine === false;
 	const errorDetails = getErrorDetails(error, { isOffline });
-	const canReset = Boolean(reset) && !errorDetails.needsReload;
+	const canRetry = Boolean(onRetry) && !errorDetails.needsReload;
 
 	return (
-		<div
-			className="relative flex min-h-screen items-center justify-center overflow-hidden px-4 py-12"
+		<section
 			role="alert"
 			aria-describedby={descriptionId}
+			className={cn(
+				"panel corner-mark w-full max-w-xl overflow-hidden p-6 text-center shadow-2xl shadow-black/10 sm:p-10",
+				className,
+			)}
 		>
-			<div className="pointer-events-none fixed inset-0 -z-20 arcane-grid opacity-[0.05]" />
-			<div className="pointer-events-none fixed inset-0 -z-10 bg-[radial-gradient(ellipse_650px_420px_at_50%_20%,var(--primary-muted),transparent_70%)]" />
+			<div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-destructive/25 bg-destructive/10 text-destructive shadow-lg shadow-destructive/5">
+				<AlertTriangle className="h-7 w-7" strokeWidth={1.7} />
+			</div>
 
-			<section className="panel corner-mark w-full max-w-xl overflow-hidden p-6 text-center shadow-2xl shadow-black/10 sm:p-10">
-				<div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-destructive/25 bg-destructive/10 text-destructive shadow-lg shadow-destructive/5">
-					<AlertTriangle className="h-7 w-7" strokeWidth={1.7} />
-				</div>
+			<p className="mt-6 text-[10px] font-semibold uppercase tracking-[0.28em] text-muted-foreground">
+				Encontro inesperado
+			</p>
+			<h1 className="font-display mt-2 text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
+				{errorDetails.title}
+			</h1>
+			<p
+				id={descriptionId}
+				className="mx-auto mt-3 max-w-lg text-[14px] leading-relaxed text-muted-foreground sm:text-[15px]"
+			>
+				{errorDetails.message}
+			</p>
 
-				<p className="mt-6 text-[10px] font-semibold uppercase tracking-[0.28em] text-muted-foreground">
-					Encontro inesperado
-				</p>
-				<h1 className="font-display mt-2 text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-					{errorDetails.title}
-				</h1>
-				<p
-					id={descriptionId}
-					className="mx-auto mt-3 max-w-lg text-[14px] leading-relaxed text-muted-foreground sm:text-[15px]"
+			<div className="mt-8 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
+				<Button
+					type="button"
+					className="min-h-[44px] w-full gap-2 px-5 font-bold sm:w-auto sm:min-w-44"
+					onClick={() => {
+						if (canRetry && onRetry) {
+							onRetry();
+							return;
+						}
+
+						window.location.reload();
+					}}
 				>
-					{errorDetails.message}
+					<RefreshCcw className="h-4 w-4" />
+					{errorDetails.needsReload ? "Recarregar página" : "Tentar de novo"}
+				</Button>
+				<Link
+					to={homeLink === "dashboard" ? "/dashboard" : "/"}
+					className={cn(
+						buttonVariants({ variant: "outline" }),
+						"min-h-[44px] w-full gap-2 px-5 font-bold sm:w-auto sm:min-w-32",
+					)}
+				>
+					<Home className="h-4 w-4" />
+					{homeLink === "dashboard" ? "Ir para o painel" : "Voltar ao início"}
+				</Link>
+			</div>
+
+			{errorDetails.code ? (
+				<p className="mt-6 font-mono text-[11px] text-muted-foreground/60">
+					Código para o suporte: {errorDetails.code}
 				</p>
-
-				<div className="mt-8 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
-					<Button
-						type="button"
-						className="min-h-[44px] w-full gap-2 px-5 font-bold sm:w-auto sm:min-w-44"
-						onClick={() => {
-							if (canReset && reset) {
-								reset();
-								return;
-							}
-
-							window.location.reload();
-						}}
-					>
-						<RefreshCcw className="h-4 w-4" />
-						{errorDetails.needsReload ? "Recarregar página" : "Tentar de novo"}
-					</Button>
-					<Link
-						to="/"
-						className={cn(
-							buttonVariants({ variant: "outline" }),
-							"min-h-[44px] w-full gap-2 px-5 font-bold sm:w-auto sm:min-w-32",
-						)}
-					>
-						<Home className="h-4 w-4" />
-						Voltar ao início
-					</Link>
-				</div>
-
-				{errorDetails.code ? (
-					<p className="mt-6 font-mono text-[11px] text-muted-foreground/60">
-						Código para o suporte: {errorDetails.code}
-					</p>
-				) : null}
-			</section>
-		</div>
+			) : null}
+		</section>
 	);
 }
 
