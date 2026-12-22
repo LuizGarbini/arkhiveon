@@ -18,6 +18,7 @@ import { ApkUpdateBanner } from "@/components/apk-update-banner";
 import { AppHeader } from "@/components/app-header";
 import { selectDashboardDataStatus } from "@/components/dashboard/dashboard-count-status";
 import { GlobalError } from "@/components/global-error";
+import { InstallAppNotice } from "@/components/install-app-notice";
 import { LegacyWorldNamingGate } from "@/components/legacy-world-naming-gate";
 import { NotFound } from "@/components/not-found";
 import { CampaignImportDialog } from "@/components/portable/campaign-import-dialog";
@@ -409,6 +410,8 @@ function ProtectedLayout() {
 			{/* Assistente da mesa (piloto): mesma UX do VTT, só campanha ativa na allowlist + mestre/editor */}
 			<ShellAiChat />
 			<CampaignImportDialog />
+			{/* Convite para fixar na tela inicial: só aqui, depois do login e do onboarding. */}
+			<InstallAppNotice />
 			{showLimitDialog && (
 				<UpgradeLimitDialog
 					onDismiss={() => {
