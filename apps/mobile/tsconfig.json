@@ -5,6 +5,9 @@
 		"noUnusedLocals": true,
 		"allowImportingTsExtensions": true,
 		"paths": {
+			"@/components/ui/toast": [
+				"./types/toast.d.ts"
+			],
 			"@/*": [
 				"../../src/*"
 			],
