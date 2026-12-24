@@ -9,6 +9,20 @@ import { useRPGStore } from "@/lib/store";
 import { getFactionsTabConfig } from "@/lib/systems";
 import { Sidebar } from "./sidebar";
 
+// O card do Discord consulta prefers-reduced-motion; o jsdom não tem matchMedia.
+window.matchMedia =
+	window.matchMedia ||
+	(() => ({
+		matches: false,
+		media: "",
+		onchange: null,
+		addListener: vi.fn(),
+		removeListener: vi.fn(),
+		addEventListener: vi.fn(),
+		removeEventListener: vi.fn(),
+		dispatchEvent: vi.fn(),
+	}));
+
 const storage = vi.hoisted(() => ({
 	context: {
 		status: "ready",
@@ -82,6 +96,17 @@ function baseStore() {
 
 describe("Marca da barra lateral", () => {
 	afterEach(cleanup);
+	it("exibe um único convite do Discord quando a barra está aberta", () => {
+		baseStore();
+		const view = render(<Sidebar isOpen />);
+		const name = "Entrar no Discord do Arkhiveon";
+		expect(screen.getByRole("link", { name }).getAttribute("href")).toBe(
+			"https://discord.gg/64jBCNfzvd",
+		);
+		view.rerender(<Sidebar isOpen={false} />);
+		expect(screen.queryByRole("link", { name })).toBeNull();
+	});
+
 	it("mostra o nome uma única vez e preserva a navegação pelo logotipo", () => {
 		baseStore();
 		const view = render(<Sidebar isOpen />);

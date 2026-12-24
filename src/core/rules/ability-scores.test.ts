@@ -53,3 +53,27 @@ describe("characterAttributeScore", () => {
 		expect(characterAttributeScore({}, "agility")).toBe(10);
 	});
 });
+
+describe("characterAttributeScore em Ordem Paranormal", () => {
+	const score = (fields: object, key = "agility") =>
+		characterAttributeScore({ system: "ordem", ...fields }, key);
+
+	it("0 é válido e o padrão é 1", () => {
+		expect(score({ systemAttributes: { agility: 0 } })).toBe(0);
+		expect(score({ strength: 0 }, "strength")).toBe(0);
+		expect(score({})).toBe(1);
+	});
+
+	it("valores da escala antiga não contam", () => {
+		expect(score({ strength: 10 }, "strength")).toBe(1);
+		expect(score({ systemAttributes: { agility: 55 } })).toBe(1);
+	});
+
+	it("recupera atributos de fichas importadas antes", () => {
+		const atributos = { agi: 3, for: 4 };
+		expect(score({ customFields: { atributos } })).toBe(3);
+		expect(
+			score({ strength: 10, systemFields: { atributos } }, "strength"),
+		).toBe(4);
+	});
+});

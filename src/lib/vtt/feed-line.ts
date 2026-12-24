@@ -1,4 +1,5 @@
 import { keptDieIndex, tryParseDiceFormula } from "./dice";
+import { keptIndex, parseKeepLabel } from "./keep-roll";
 import type {
 	TableFeedEntry,
 	TableRollDetails,
@@ -87,7 +88,8 @@ export type FeedLineView =
  * não leva fórmula, dados nem total, mesmo se o resultado estiver na memória.
  */
 export function feedLineView(
-	entry: Pick<TableFeedEntry, "kind" | "isSecret" | "formula" | "message">,
+	entry: Pick<TableFeedEntry, "kind" | "isSecret" | "formula" | "message"> &
+		Partial<Pick<TableFeedEntry, "label">>,
 	result: TableRollResult | undefined,
 	isGM: boolean,
 ): FeedLineView {
@@ -106,7 +108,7 @@ export function feedLineView(
 				? (result?.details.formula ?? null)
 				: null
 			: entry.formula,
-		total: visible ? (result?.total ?? null) : null,
+		total: visible && result ? rollTotal(result, entry.label) : null,
 		rolls: visible ? (result?.details.rolls ?? null) : null,
 		modifier: visible ? (result?.details.modifier ?? null) : null,
 	};
@@ -118,6 +120,29 @@ export interface RolledDie {
 	/** `max`: a face mais alta do dado; `min`: tirou 1. */
 	tone: "max" | "min" | "plain";
 	discarded?: boolean;
+}
+
+/**
+ * Total da rolagem. Quando vale um dado só ("maior de 3d20"), é esse dado mais o
+ * modificador, não a soma do servidor; `null` enquanto os dados não chegam.
+ */
+function rollTotal(
+	{ total, details }: TableRollResult,
+	label: string | null | undefined,
+): number | null {
+	const pool = parseKeepLabel(label);
+	if (!pool) return total;
+	const index = keptIndex(details.rolls, pool);
+	return index === null ? null : details.rolls[index] + details.modifier;
+}
+
+/** Posição do dado que vale na rolagem; `null` quando valem todos. */
+export function keptDie(
+	details: Pick<TableRollDetails, "rolls">,
+	label: string | null | undefined,
+): number | null {
+	const pool = parseKeepLabel(label);
+	return pool ? keptIndex(details.rolls, pool) : null;
 }
 
 /** Cada dado com as faces dele (1d12+2d6 → d12, d6, d6), na ordem rolada. */
@@ -163,14 +188,19 @@ export function isAttackRoll(
 /** Crítico ou falha crítica quando o resultado vem de um único d20. */
 export function rollHighlight(
 	details: Pick<TableRollDetails, "formula" | "faces" | "rolls">,
+	label?: string | null,
 ): "critical" | "fumble" | null {
 	const parsed = tryParseDiceFormula(details.formula);
 	if (!parsed || parsed.faces !== 20) return null;
+	// Ordem rola N d20 e vale um; a regra vem no rótulo.
+	const labelKept = keptDie(details, label);
 	const index = parsed.keep
 		? keptDieIndex(parsed.keep, details.rolls)
-		: parsed.count === 1
-			? 0
-			: undefined;
+		: labelKept !== null
+			? labelKept
+			: parsed.count === 1
+				? 0
+				: undefined;
 	if (index === undefined) return null;
 	if (details.rolls[index] === 20) return "critical";
 	if (details.rolls[index] === 1) return "fumble";

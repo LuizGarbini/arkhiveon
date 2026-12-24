@@ -18,6 +18,7 @@ import {
 	useCampaignItems,
 	useCanLinkOnSheet,
 } from "@/components/character-sheet/use-linked-items";
+import { OrdemWeaponFields } from "@/components/ordem/ordem-weapon-fields";
 import { PartyLootDialog } from "@/components/party-loot-dialog";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -27,6 +28,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/toast";
 import {
 	ABILITY_LABELS,
+	characterAttributeScore,
 	computeEffectiveStats,
 	DAMAGE_TYPE_LABELS,
 	DAMAGE_TYPES,
@@ -48,6 +50,19 @@ import {
 	isAmmoRpcReady,
 	setAmmoQuantity,
 } from "@/lib/ammo/consume-ammo";
+import { normalizeOrdemWeapon } from "@/lib/ordem/attacks";
+import {
+	formatSpaces,
+	ORDEM_SPACES_MAX,
+	ordemItemSpaces,
+	ordemLoad,
+} from "@/lib/ordem/carry";
+import {
+	ORDEM_CATEGORY_LABELS,
+	ordemCategoryUsage,
+	ordemItemCategory,
+	ordemPatenteInfo,
+} from "@/lib/ordem/patente";
 import { useActiveCampaignId, useActiveCampaignRole } from "@/lib/store";
 import type {
 	Character,
@@ -55,8 +70,12 @@ import type {
 	InventoryItem,
 	InventoryWeaponExtraDamage,
 	InventoryWeaponStats,
+	OrdemWeaponStats,
 } from "@/lib/store/types";
 import { cn } from "@/lib/utils";
+import { tryParseDiceFormula } from "@/lib/vtt/dice";
+
+const EMPTY_ORDEM_WEAPON: OrdemWeaponStats = { damage: "", mode: "melee" };
 
 interface CharacterInventoryModuleProps {
 	character: Character;
@@ -85,6 +104,8 @@ export function CharacterInventoryModule({
 	const [name, setName] = useState("");
 	const [quantity, setQuantity] = useState(1);
 	const [weightLbs, setWeightLbs] = useState(1);
+	const [spaces, setSpaces] = useState(1);
+	const [ordemCategory, setOrdemCategory] = useState(0);
 	const [location, setLocation] = useState<
 		"equipped" | "backpack" | "mount_stash"
 	>("backpack");
@@ -142,8 +163,27 @@ export function CharacterInventoryModule({
 	const damageDiceInvalid =
 		damageDiceTrimmed !== "" && (!parsedBase || parsedBase.dice.length === 0);
 
-	// Cálculo de Carga D&D 5e (baseado em FOR)
-	const strScore = character.strength || 10;
+	// Ordem Paranormal: dados da arma (só quando a categoria é Arma).
+	const isOrdem = character.system === "ordem";
+	const [ordemWeapon, setOrdemWeapon] = useState(EMPTY_ORDEM_WEAPON);
+	const showOrdemWeapon = isOrdem && category === "weapon";
+	const ordemDamageInvalid =
+		showOrdemWeapon &&
+		ordemWeapon.damage.trim() !== "" &&
+		!tryParseDiceFormula(ordemWeapon.damage);
+
+	// Cálculo de Carga D&D 5e (baseado em FOR). Ordem conta espaços.
+	const strScore = isOrdem
+		? characterAttributeScore(character, "strength")
+		: character.strength || 10;
+	const load = isOrdem ? ordemLoad(inventoryList, strScore) : null;
+	const patente = isOrdem
+		? ordemPatenteInfo(character.systemFields?.patente)
+		: null;
+	const categoryUsage = patente
+		? ordemCategoryUsage(inventoryList, patente)
+		: [];
+	const categoriesOver = categoryUsage.filter((c) => c.used > c.limit);
 	const maxCapacity = strScore * 15;
 	const encumberedThreshold = strScore * 5;
 	const heavilyEncumberedThreshold = strScore * 10;
@@ -163,6 +203,30 @@ export function CharacterInventoryModule({
 	);
 
 	const getCapacityStatus = () => {
+		if (load?.status === "exceeded") {
+			return {
+				label: "Acima do máximo",
+				tone: "border-rose-500/30 bg-rose-500/10 text-rose-300",
+				barTone: "bg-rose-500",
+				penalty: "Não dá para carregar mais que o dobro do limite",
+			};
+		}
+		if (load?.status === "overloaded") {
+			return {
+				label: "Sobrecarregado",
+				tone: "border-amber-500/30 bg-amber-500/10 text-amber-300",
+				barTone: "bg-amber-500",
+				penalty: "−5 na Defesa e em testes com penalidade de carga, −3 m",
+			};
+		}
+		if (load) {
+			return {
+				label: "Carga normal",
+				tone: "border-border/70 bg-muted/60 text-muted-foreground",
+				barTone: "bg-primary",
+				penalty: `Normal até ${formatSpaces(load.limit)}`,
+			};
+		}
 		if (totalCarriedWeight > maxCapacity) {
 			return {
 				label: "Acima do limite",
@@ -198,13 +262,19 @@ export function CharacterInventoryModule({
 	const capacityStatus = getCapacityStatus();
 	const capacityPercentage = Math.min(
 		100,
-		Math.round((totalCarriedWeight / (maxCapacity || 1)) * 100),
+		Math.round(
+			(load
+				? load.used / load.limit
+				: totalCarriedWeight / (maxCapacity || 1)) * 100,
+		),
 	);
 
 	const resetForm = () => {
 		setName("");
 		setQuantity(1);
 		setWeightLbs(1);
+		setSpaces(1);
+		setOrdemCategory(0);
 		setLocation("backpack");
 		setCategory("gear");
 		setDescription("");
@@ -214,6 +284,7 @@ export function CharacterInventoryModule({
 		setMagicBonus(0);
 		setProficient(true);
 		setExtraDamage([]);
+		setOrdemWeapon(EMPTY_ORDEM_WEAPON);
 		setEditingId(null);
 	};
 
@@ -236,7 +307,12 @@ export function CharacterInventoryModule({
 
 	const handleAddItem = (e: React.FormEvent) => {
 		e.preventDefault();
-		if (!name.trim() || (showWeaponFields && damageDiceInvalid)) return;
+		if (
+			!name.trim() ||
+			(showWeaponFields && damageDiceInvalid) ||
+			ordemDamageInvalid
+		)
+			return;
 
 		const existing = editingId
 			? inventoryList.find((i) => i.id === editingId)
@@ -254,6 +330,15 @@ export function CharacterInventoryModule({
 		};
 		if (weapon) item.weapon = weapon;
 		else delete item.weapon;
+		if (isOrdem) {
+			item.spaces = ordemItemSpaces({ spaces });
+			item.ordemCategory = ordemCategory;
+		}
+		if (showOrdemWeapon) {
+			if (ordemWeapon.damage.trim())
+				item.ordemWeapon = normalizeOrdemWeapon(ordemWeapon);
+			else delete item.ordemWeapon;
+		}
 
 		onUpdateCharacter({
 			inventoryList: existing
@@ -270,6 +355,8 @@ export function CharacterInventoryModule({
 		setName(item.name);
 		setQuantity(item.quantity || 1);
 		setWeightLbs(item.weightLbs || 0);
+		setSpaces(ordemItemSpaces(item));
+		setOrdemCategory(ordemItemCategory(item));
 		setLocation(item.location);
 		setCategory(item.category ?? "gear");
 		setDescription(item.description ?? "");
@@ -279,6 +366,7 @@ export function CharacterInventoryModule({
 		setMagicBonus(item.weapon?.magicBonus ?? 0);
 		setProficient(item.weapon?.proficient !== false);
 		setExtraDamage(item.weapon?.extraDamage ?? []);
+		setOrdemWeapon(item.ordemWeapon ?? EMPTY_ORDEM_WEAPON);
 		setIsAdding(true);
 	};
 
@@ -408,7 +496,9 @@ export function CharacterInventoryModule({
 		(i) => i.location === "mount_stash",
 	).length;
 
-	const isEncumbered = totalCarriedWeight > encumberedThreshold;
+	const isEncumbered = load
+		? load.status !== "normal"
+		: totalCarriedWeight > encumberedThreshold;
 
 	return (
 		<div className="space-y-4">
@@ -418,10 +508,14 @@ export function CharacterInventoryModule({
 					<div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
 						<div className="flex items-baseline gap-1.5 tabular-nums">
 							<span className="font-display text-lg font-bold text-foreground">
-								{totalCarriedWeight.toFixed(1)}
+								{load
+									? load.used.toLocaleString("pt-BR", {
+											maximumFractionDigits: 2,
+										})
+									: totalCarriedWeight.toFixed(1)}
 							</span>
 							<span className="text-xs text-muted-foreground">
-								/ {maxCapacity} lbs
+								/ {load ? `${load.limit} espaços` : `${maxCapacity} lbs`}
 							</span>
 						</div>
 
@@ -429,9 +523,12 @@ export function CharacterInventoryModule({
 							· FOR {strScore}
 						</span>
 
-						{totalStashWeight > 0 && (
+						{(load ? load.stash : totalStashWeight) > 0 && (
 							<span className="text-xs text-muted-foreground tabular-nums">
-								· Montaria {totalStashWeight.toFixed(1)} lbs
+								· Montaria{" "}
+								{load
+									? formatSpaces(load.stash)
+									: `${totalStashWeight.toFixed(1)} lbs`}
 							</span>
 						)}
 
@@ -487,6 +584,40 @@ export function CharacterInventoryModule({
 						style={{ width: `${capacityPercentage}%` }}
 					/>
 				</div>
+
+				{patente && (
+					<div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
+						<span className="text-muted-foreground">
+							{patente.label} · crédito {patente.credit}
+						</span>
+						<ul
+							aria-label="Itens por categoria"
+							className="flex flex-wrap gap-1.5 tabular-nums"
+						>
+							{categoryUsage.map((c) => (
+								<li
+									key={c.category}
+									className={cn(
+										"rounded-full border px-2 py-0.5",
+										c.used > c.limit
+											? "border-rose-500/40 bg-rose-500/10 text-rose-300"
+											: "border-border/60 text-muted-foreground",
+									)}
+								>
+									{c.label}{" "}
+									<span className="font-bold text-foreground">{c.used}</span>/
+									{c.limit}
+								</li>
+							))}
+						</ul>
+						{categoriesOver.length > 0 && (
+							<p className="basis-full text-rose-300">
+								Acima do limite da patente na categoria{" "}
+								{categoriesOver.map((c) => c.label).join(", ")}.
+							</p>
+						)}
+					</div>
+				)}
 			</div>
 
 			{/* ── Formulário para Adicionar / Editar Item ── */}
@@ -526,13 +657,19 @@ export function CharacterInventoryModule({
 
 						<div>
 							<Field>
-								<FieldLabel>Peso Unitário (lbs)</FieldLabel>
+								<FieldLabel>
+									{isOrdem ? "Espaços (cada)" : "Peso Unitário (lbs)"}
+								</FieldLabel>
 								<Input
 									type="number"
-									step="0.1"
+									aria-label={isOrdem ? "Espaços (cada)" : undefined}
+									step={isOrdem ? "0.5" : "0.1"}
 									min={0}
-									value={weightLbs}
-									onChange={(e) => setWeightLbs(Number(e.target.value))}
+									max={isOrdem ? ORDEM_SPACES_MAX : undefined}
+									value={isOrdem ? spaces : weightLbs}
+									onChange={(e) =>
+										(isOrdem ? setSpaces : setWeightLbs)(Number(e.target.value))
+									}
 								/>
 							</Field>
 						</div>
@@ -557,8 +694,24 @@ export function CharacterInventoryModule({
 							</Select>
 						</Field>
 
+						{isOrdem && (
+							<Field>
+								<FieldLabel>Categoria do item</FieldLabel>
+								<Select
+									aria-label="Categoria do item"
+									value={String(ordemCategory)}
+									onChange={(e) => setOrdemCategory(Number(e.target.value))}
+								>
+									{ORDEM_CATEGORY_LABELS.map((label, index) => (
+										<option key={label} value={index}>
+											Categoria {label}
+										</option>
+									))}
+								</Select>
+							</Field>
+						)}
 						<Field>
-							<FieldLabel>Categoria</FieldLabel>
+							<FieldLabel>{isOrdem ? "Tipo" : "Categoria"}</FieldLabel>
 							<Select
 								value={category}
 								onChange={(e) =>
@@ -584,6 +737,14 @@ export function CharacterInventoryModule({
 							onChange={(e) => setDescription(e.target.value)}
 						/>
 					</Field>
+
+					{showOrdemWeapon && (
+						<OrdemWeaponFields
+							value={ordemWeapon}
+							onChange={setOrdemWeapon}
+							damageInvalid={ordemDamageInvalid}
+						/>
+					)}
 
 					{showWeaponFields && (
 						<fieldset className="space-y-3 rounded-xl border border-border/60 bg-background/40 p-3">
@@ -771,7 +932,9 @@ export function CharacterInventoryModule({
 						<Button
 							type="submit"
 							size="sm"
-							disabled={showWeaponFields && damageDiceInvalid}
+							disabled={
+								(showWeaponFields && damageDiceInvalid) || ordemDamageInvalid
+							}
 						>
 							{editingId ? "Salvar alterações" : "Salvar no Inventário"}
 						</Button>
@@ -874,6 +1037,11 @@ export function CharacterInventoryModule({
 												{DAMAGE_TYPE_LABELS[item.weapon.damageType]}
 											</span>
 										)}
+										{isOrdem && ordemItemCategory(item) > 0 && (
+											<span className="text-[11px] text-muted-foreground">
+												Cat. {ORDEM_CATEGORY_LABELS[ordemItemCategory(item)]}
+											</span>
+										)}
 										{item.location === "mount_stash" && (
 											<span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
 												<Warehouse className="h-3 w-3" />
@@ -897,7 +1065,11 @@ export function CharacterInventoryModule({
 
 								<div className="flex flex-wrap items-center gap-2 shrink-0">
 									<span className="text-xs font-mono tabular-nums text-muted-foreground">
-										{itemTotalWeight.toFixed(1)} lbs
+										{isOrdem
+											? formatSpaces(
+													ordemItemSpaces(item) * (item.quantity || 1),
+												)
+											: `${itemTotalWeight.toFixed(1)} lbs`}
 									</span>
 
 									{/* Alterar Quantidade */}

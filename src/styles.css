@@ -59,6 +59,16 @@
     --sidebar-ring: oklch(0.50 0.22 285 / 50%);
 
     /* Hero / onboarding deep purple (matches DASHBOARD_MESH_COLORS[0]) */
+    /* Superfícies em camadas (referência: Blitz). Painel preenchido, sem
+       borda: o contorno é um inset de 1px quase invisível. surface-2 é o
+       controle dentro do painel (busca, botão secundário, chip neutro). */
+    --surface: oklch(1 0 0);
+    --surface-2: oklch(0.955 0.012 290);
+    --surface-line: oklch(0.18 0.02 285 / 7%);
+    /* Cor de impacto: gradiente saturado só na ação principal. */
+    --impact-from: oklch(0.58 0.23 302);
+    --impact-to: oklch(0.48 0.25 280);
+
     --dashboard-deep: #10081f;
 
     /* ─── transitions-dev tokens ─── */
@@ -158,6 +168,12 @@
     --sidebar-border: oklch(0.65 0.05 290 / 10%);
     --sidebar-ring: oklch(0.66 0.20 290 / 45%);
 
+    --surface: oklch(0.158 0.014 285);
+    --surface-2: oklch(0.21 0.018 285);
+    --surface-line: oklch(0.75 0.04 290 / 10%);
+    --impact-from: oklch(0.64 0.22 304);
+    --impact-to: oklch(0.52 0.25 282);
+
     --dashboard-deep: #10081f;
 }
 
@@ -175,6 +191,9 @@
     --color-sidebar-primary: var(--sidebar-primary);
     --color-sidebar-foreground: var(--sidebar-foreground);
     --color-sidebar: var(--sidebar);
+    --color-surface: var(--surface);
+    --color-surface-2: var(--surface-2);
+    --color-surface-line: var(--surface-line);
     --color-dashboard-deep: var(--dashboard-deep);
     --color-chart-5: var(--chart-5);
     --color-chart-4: var(--chart-4);
@@ -1205,4 +1224,71 @@
   0%   { filter: drop-shadow(0 0 0 transparent); }
   30%  { filter: drop-shadow(0 0 16px var(--destructive)); }
   100% { filter: drop-shadow(0 0 0 transparent); }
+}
+
+/* ─── Superfícies estilo Blitz ───
+   Um só nível de contêiner: painel preenchido + contorno interno de 1px.
+   Nunca painel dentro de painel; dentro dele, linhas com hover de fundo.
+   Como @utility, aceitam variantes (hover:, sm:) e perdem para elas. */
+@utility surface-panel {
+  background-color: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--surface-line);
+  border-radius: 1rem;
+}
+
+/* Painel em destaque: a cor da marca entra como tinta, não como borda ou
+   fundo sólido. No máximo um por tela (ou um por item em destaque). */
+@utility surface-panel-tint {
+  background-color: var(--surface);
+  background-image: linear-gradient(
+    160deg,
+    color-mix(in oklch, var(--primary) 14%, transparent) 0%,
+    color-mix(in oklch, var(--primary) 4%, transparent) 55%,
+    transparent 100%
+  );
+  box-shadow: inset 0 0 0 1px color-mix(in oklch, var(--primary) 22%, transparent);
+  border-radius: 1rem;
+}
+
+/* Chip com tinta de 15% e texto na cor (como o "Go Ad-Free" do Blitz). */
+@utility chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  height: 22px;
+  padding-inline: 0.5rem;
+  border-radius: 0.375rem;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+@utility chip-tint {
+  @apply chip;
+  background-color: color-mix(in oklch, var(--primary) 15%, transparent);
+  color: var(--primary);
+}
+@utility chip-neutral {
+  @apply chip;
+  background-color: var(--surface-2);
+  color: var(--muted-foreground);
+}
+/* Chips sobre imagem/retrato escuro dos cards (mesmo tom nos dois temas). */
+@utility chip-media {
+  @apply chip;
+  background-color: oklch(1 0 0 / 12%);
+  color: oklch(1 0 0 / 85%);
+  backdrop-filter: blur(8px);
+}
+@utility chip-media-tint {
+  @apply chip;
+  background-color: oklch(0.62 0.22 295 / 32%);
+  color: oklch(0.88 0.08 295);
+  backdrop-filter: blur(8px);
+}
+
+/* Cor de impacto: gradiente saturado, texto branco. Só na ação principal. */
+@utility impact-fill {
+  background-image: linear-gradient(155deg, var(--impact-from), var(--impact-to));
+  color: oklch(1 0 0);
 }

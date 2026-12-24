@@ -69,6 +69,12 @@ export const SYSTEM_FIELDS = {
 			type: "number",
 			section: "identity",
 		},
+		{
+			key: "prestigio",
+			label: "Pontos de Prestígio (PP)",
+			type: "number",
+			section: "identity",
+		},
 		{ key: "trilha", label: "Trilha", type: "text", section: "identity" },
 		{ key: "origem", label: "Origem", type: "text", section: "identity" },
 		{

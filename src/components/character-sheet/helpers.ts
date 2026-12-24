@@ -1,3 +1,7 @@
+import {
+	characterAttributeScore,
+	ORDEM_ATTRIBUTE_DEFAULT,
+} from "@/core/rules/ability-scores";
 import { isDeepEqual } from "@/lib/deep-equal";
 import { characterDefaults } from "@/lib/store";
 import {
@@ -15,7 +19,10 @@ import {
 } from "./types";
 
 export function getAttributeConstraints(config: SystemConfig) {
-	const isPercentile = config.value === "coc" || config.value === "ordem";
+	if (config.value === "ordem") {
+		return { min: 0, max: 5, placeholder: String(ORDEM_ATTRIBUTE_DEFAULT) };
+	}
+	const isPercentile = config.value === "coc";
 	return {
 		min: 1,
 		max: isPercentile ? 99 : 30,
@@ -38,6 +45,18 @@ export function ensureSystemAttributeDefaults(
 ): CharacterFormValues {
 	const config = SYSTEM_CONFIG[values.system] ?? SYSTEM_CONFIG.generic;
 	const systemAttributes = { ...(values.systemAttributes ?? {}) };
+
+	if (values.system === "ordem") {
+		for (const attr of config.attributes) {
+			if (attr.key === "strength") continue;
+			systemAttributes[attr.key] = characterAttributeScore(values, attr.key);
+		}
+		return {
+			...values,
+			strength: characterAttributeScore(values, "strength"),
+			systemAttributes,
+		};
+	}
 
 	for (const attr of config.attributes) {
 		if (
@@ -110,6 +129,10 @@ export function sanitizeCharacterFormValues(
 		"spellAttackBonus",
 	];
 	const sanitized = { ...values };
+	const isOrdem = values.system === "ordem";
+	if (isOrdem && Number.isNaN(sanitized.strength)) {
+		sanitized.strength = ORDEM_ATTRIBUTE_DEFAULT;
+	}
 	if (typeof sanitized.characterName === "string") {
 		sanitized.characterName = sanitized.characterName.trim();
 	}
@@ -153,7 +176,7 @@ export function sanitizeCharacterFormValues(
 		const nextAttributes = { ...sanitized.systemAttributes };
 		for (const [key, value] of Object.entries(nextAttributes)) {
 			if (typeof value === "number" && Number.isNaN(value)) {
-				nextAttributes[key] = 0;
+				nextAttributes[key] = isOrdem ? ORDEM_ATTRIBUTE_DEFAULT : 0;
 			}
 		}
 		sanitized.systemAttributes = nextAttributes;

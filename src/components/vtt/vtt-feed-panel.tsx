@@ -51,6 +51,7 @@ import {
 	isAttackRoll,
 	isNarration,
 	joinNames,
+	keptDie,
 	parseChatCommand,
 	QUICK_DICE_FACES,
 	type RolledDie,
@@ -618,8 +619,9 @@ function RollCard({
 	const dice = visible ? rolledDice(result.details) : [];
 	const highlight =
 		visible && isAttackRoll(label, result)
-			? rollHighlight(result.details)
+			? rollHighlight(result.details, label)
 			: null;
+	const kept = visible ? keptDie(result.details, label) : null;
 	const note =
 		visible && label === DEATH_SAVE_LABEL && result.details.rolls.length
 			? deathRollText(result.total)
@@ -672,7 +674,7 @@ function RollCard({
 										title={`d${die.faces}${die.discarded ? " descartado" : ""}`}
 										className={cn(
 											"flex h-7 min-w-7 items-center justify-center rounded-lg px-1.5 text-xs font-semibold tabular-nums ring-1 ring-inset",
-											die.discarded
+											die.discarded || (kept !== null && kept !== index)
 												? "text-muted-foreground line-through ring-border"
 												: dieToneClass[die.tone],
 										)}

@@ -9,6 +9,7 @@ import { useToast } from "@/components/ui/toast";
 import { useAuth } from "@/lib/auth";
 import { resolveCharacterImageUrl } from "@/lib/character-images";
 import { getCharacterPresetUrl } from "@/lib/character-presets";
+import { ordemInitiativeText } from "@/lib/ordem/skills";
 import {
 	type Character,
 	formatModifier,
@@ -218,9 +219,9 @@ export function CharacterCard({ character, isLoading }: CharacterCardProps) {
 									label: "Defesa (CA)",
 								},
 								{
-									value: formatModifier(
-										combat?.initiative ?? character.initiative,
-									),
+									value:
+										ordemInitiativeText(character) ??
+										formatModifier(combat?.initiative ?? character.initiative),
 									label: "Iniciativa",
 								},
 								{

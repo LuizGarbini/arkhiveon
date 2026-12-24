@@ -201,7 +201,7 @@ export const SYSTEM_CONFIG: Record<RpgSystem, SystemConfig> = {
 		Icon: Skull,
 		accent: "text-rose-300",
 		bgAccent: "from-rose-500/15 to-zinc-500/5",
-		defaultDice: "d100",
+		defaultDice: "d20",
 		sections: [
 			"identity",
 			"abilities",

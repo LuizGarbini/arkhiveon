@@ -2,6 +2,7 @@
  * Combate F1, fatia C1: lógica pura de iniciativa e turnos (sem store, sem
  * Supabase, sem UI). Plano: `out/specs/vtt-combate-f1-plano.md`.
  */
+import { type KeepPool, keptIndex } from "./keep-roll";
 
 /** Uma linha da ordem de iniciativa. */
 export interface Combatant {
@@ -33,11 +34,15 @@ export interface InitiativeSheet {
 	initiative?: number | null;
 	/** Valor de Destreza (ex.: 14). */
 	dexterity?: number | null;
+	/** Ordem Paranormal: rola vários d20, vale um, mais o bônus. */
+	pool?: KeepPool;
+	poolBonus?: number;
 }
 
 export type InitiativeSource =
 	| { kind: "sheet"; value: number }
 	| { kind: "roll"; mod: number }
+	| { kind: "pool"; pool: KeepPool; mod: number }
 	| { kind: "manual" };
 
 const isNum = (v: unknown): v is number =>
@@ -56,6 +61,8 @@ export function initiativeSource(
 	sheet: InitiativeSheet | null | undefined,
 ): InitiativeSource {
 	if (!sheet) return { kind: "manual" };
+	if (sheet.pool)
+		return { kind: "pool", pool: sheet.pool, mod: sheet.poolBonus ?? 0 };
 	if (isNum(sheet.initiative))
 		return { kind: "sheet", value: sheet.initiative };
 	if (isNum(sheet.dexterity))
@@ -77,6 +84,11 @@ export function resolveInitiative(
 ): number | null {
 	if (source.kind === "sheet") return source.value;
 	if (source.kind === "roll") return rollD20(rng) + source.mod;
+	if (source.kind === "pool") {
+		const rolls = Array.from({ length: source.pool.count }, () => rollD20(rng));
+		const index = keptIndex(rolls, source.pool);
+		return index === null ? null : rolls[index] + source.mod;
+	}
 	return null;
 }
 

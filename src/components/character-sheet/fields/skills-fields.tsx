@@ -22,6 +22,7 @@ import type {
 	CharacterRegister,
 	CharacterSetValue,
 } from "../types";
+import { OrdemSkillsFields } from "./ordem-skills-fields";
 
 export type AbilityKey =
 	| "strength"
@@ -88,7 +89,16 @@ export interface SkillsFieldsProps {
 	config?: SystemConfig;
 }
 
-export function SkillsFields({ control, setValue }: SkillsFieldsProps) {
+export function SkillsFields(props: SkillsFieldsProps) {
+	if (props.config?.value === "ordem") {
+		return (
+			<OrdemSkillsFields control={props.control} setValue={props.setValue} />
+		);
+	}
+	return <DndSkillsFields {...props} />;
+}
+
+function DndSkillsFields({ control, setValue }: SkillsFieldsProps) {
 	const level = useWatch({ control, name: "level" }) ?? 1;
 	const strength = useWatch({ control, name: "strength" }) ?? 10;
 	const dexterity = useWatch({ control, name: "dexterity" }) ?? 10;

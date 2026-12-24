@@ -1,5 +1,4 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { BookOpen } from "lucide-react";
 import { useMemo, useState } from "react";
 import { ActivityFeed } from "@/components/activity-feed";
 import { CampaignForm } from "@/components/campaign-form";
@@ -13,8 +12,8 @@ import { DashboardQuickActions } from "@/components/dashboard/dashboard-quick-ac
 import { DashboardQuickNav } from "@/components/dashboard/dashboard-quick-nav";
 import { DashboardQuickVault } from "@/components/dashboard/dashboard-quick-vault";
 import { DashboardTableEntry } from "@/components/dashboard/dashboard-table-entry";
-import { DiscordDitherBanner } from "@/components/discord-dither-banner";
-import { Button } from "@/components/ui/button";
+import { RpgTome } from "@/components/icons/rpg-icons";
+import { buttonVariants } from "@/components/ui/button";
 import {
 	isCampaignLoadPending,
 	needsAppOnboarding,
@@ -124,48 +123,35 @@ function Dashboard() {
 				onRetryBaseLoad={() => void retryBaseLoad()}
 			/>
 
-			{/* Discord Community Dithering Banner */}
-			<DiscordDitherBanner />
-
-			{/* Special Ordem Paranormal Banner if applicable */}
+			{/* Ordem Paranormal: atalho em tom neutro, sem banner colorido */}
 			{activeCampaign?.system === "ordem" && (
-				<section className="relative overflow-hidden rounded-2xl border border-purple-500/40 bg-gradient-to-r from-purple-950/70 via-purple-900/40 to-black/90 p-5 shadow-lg shadow-purple-950/30 backdrop-blur-md">
-					<div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-						<div className="flex items-center gap-4">
-							<div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-purple-500/20 border border-purple-500/40 text-purple-300 text-2xl shadow-inner">
-								👁️
-							</div>
-							<div>
-								<div className="flex items-center gap-2">
-									<h3 className="font-display text-sm font-bold text-white">
-										Central de Investigação Paranormal
-									</h3>
-									<span className="rounded-full bg-purple-500/20 px-2 py-0.5 text-[9px] font-bold text-purple-300 border border-purple-500/30">
-										Ordem Paranormal
-									</span>
-								</div>
-								<p className="text-xs text-white/70 mt-0.5">
-									Acesse os suplementos oficiais, mapas de combate com grid,
-									bestiário de ameaças e trilhas sonoras.
-								</p>
-							</div>
-						</div>
-						<div className="flex items-center gap-2 w-full sm:w-auto">
-							<Link to="/arquivos-secretos" className="w-full sm:w-auto">
-								<Button className="w-full sm:w-auto h-9 bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs gap-2 shadow-md shadow-purple-950/50">
-									<BookOpen className="h-4 w-4" />
-									Abrir Arquivos Secretos
-								</Button>
-							</Link>
-						</div>
+				<section className="flex flex-col gap-3 rounded-2xl border border-border/70 bg-card p-5 sm:flex-row sm:items-center sm:justify-between">
+					<div className="min-w-0">
+						<h3 className="font-display text-sm font-bold text-foreground">
+							Central de Investigação Paranormal
+						</h3>
+						<p className="mt-0.5 text-xs text-muted-foreground">
+							Suplementos oficiais, mapas de combate com grid, bestiário de
+							ameaças e trilhas sonoras.
+						</p>
 					</div>
+					<Link
+						to="/arquivos-secretos"
+						className={buttonVariants({
+							variant: "outline",
+							className: "min-h-11 w-full gap-2 text-xs sm:w-auto",
+						})}
+					>
+						<RpgTome className="h-4 w-4" />
+						Abrir Arquivos Secretos
+					</Link>
 				</section>
 			)}
 
 			{/* Bento Operational Workspace Layout */}
-			<div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+			<div className="dashboard-overview grid grid-cols-1 gap-5 lg:grid-cols-12">
 				{/* Primary Column (Left) */}
-				<div className="flex min-w-0 flex-col gap-6 lg:col-span-8">
+				<div className="flex min-w-0 flex-col gap-5 lg:col-span-8 @container">
 					<DashboardLatestSession
 						lastSession={lastSession}
 						sessionCount={sessions.length}
@@ -187,23 +173,25 @@ function Dashboard() {
 						isUnavailable={isUnavailable}
 					/>
 
-					<DashboardKeyNpcs
-						npcs={visibleNpcs}
-						isViewer={isViewer}
-						isLoading={isLoading}
-						isUnavailable={isUnavailable}
-					/>
+					<div className="grid min-w-0 gap-5 @min-[44rem]:grid-cols-2">
+						<DashboardKeyNpcs
+							npcs={visibleNpcs}
+							isViewer={isViewer}
+							isLoading={isLoading}
+							isUnavailable={isUnavailable}
+						/>
 
-					<DashboardQuickVault
-						items={visibleItems}
-						isViewer={isViewer}
-						isLoading={isLoading}
-						isUnavailable={isUnavailable}
-					/>
+						<DashboardQuickVault
+							items={visibleItems}
+							isViewer={isViewer}
+							isLoading={isLoading}
+							isUnavailable={isUnavailable}
+						/>
+					</div>
 				</div>
 
 				{/* Secondary Column (Right / Sidebar) */}
-				<div className="flex min-w-0 flex-col gap-6 lg:col-span-4">
+				<div className="flex min-w-0 flex-col gap-5 lg:col-span-4">
 					<DashboardQuickActions
 						activeCampaign={activeCampaign}
 						campaignRole={activeCampaignRole}
@@ -216,7 +204,7 @@ function Dashboard() {
 					<DashboardQuickNav counts={counts} countStatus={countStatus} />
 
 					<ActivityFeed
-						limit={6}
+						limit={4}
 						isLoading={isLoading || isLoadingActivity}
 						isUnavailable={isUnavailable}
 						loadError={activityLoadError}
