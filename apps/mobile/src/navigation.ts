@@ -51,6 +51,12 @@ export type StackParams = {
 	Slots: { characterId: string };
 	QuickEdit: { characterId: string; field: QuickField };
 	Relation: { characterId: string };
+	Search: undefined;
+	Family: { characterId?: string } | undefined;
+	Usage: undefined;
+	SecretFiles: undefined;
+	CopyCharacter: { id: string };
+	ImportCris: undefined;
 	LibraryFile: { id: string; title: string };
 	Web: { path: string; title: string; fullScreen?: boolean };
 };

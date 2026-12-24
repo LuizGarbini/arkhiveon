@@ -5,6 +5,7 @@ import {
 	calculateSAN,
 	type OrdemClasse,
 } from "@/lib/ordem/calculations";
+import { ORDEM_PATENTES } from "@/lib/ordem/patente";
 import type { Character } from "@/lib/store/types";
 
 /** Ordem Paranormal usa os campos da ficha com outros nomes, iguais aos do site. */
@@ -71,13 +72,10 @@ export const ordemOrigins = same([
 ]);
 
 /** Guardadas em `systemFields.patente`. */
-export const ordemRanks = [
-	{ value: "recruta", label: "Recruta" },
-	{ value: "operador", label: "Operador" },
-	{ value: "agente_especial", label: "Agente Especial" },
-	{ value: "oficial_operacoes", label: "Oficial de Operações" },
-	{ value: "agente_elite", label: "Agente de Elite" },
-];
+export const ordemRanks = ORDEM_PATENTES.map(({ value, label }) => ({
+	value,
+	label,
+}));
 
 /** O nível acompanha o NEX: cada 5% vale um. */
 export const nexOf = (

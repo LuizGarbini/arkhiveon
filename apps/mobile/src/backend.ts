@@ -25,6 +25,10 @@ export const webOrigin =
 	safeUrl(process.env.EXPO_PUBLIC_ARKHIVEON_WEB_URL)?.origin ??
 	"https://www.arkhiveon.com.br";
 
+/** Imagem que faz parte do próprio site, como os tokens de Ordem Paranormal. */
+export const publicSiteFile = (path: string) =>
+	`https://www.arkhiveon.com.br${encodeURI(path)}`;
+
 const filesOrigin =
 	safeUrl(process.env.EXPO_PUBLIC_ARKHIVEON_FILES_URL)?.href.replace(
 		/\/$/,

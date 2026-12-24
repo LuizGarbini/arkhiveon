@@ -1,8 +1,9 @@
 import type { RouteProp } from "@react-navigation/native";
 import { useState } from "react";
 import type { FamilyRelation, FamilyRelationKind } from "@/lib/store/types";
+import { useCampaign } from "../campaign";
 import { useEntities, useEntity, useSaveEntity } from "../data";
-import { Choices, TextField } from "../fields";
+import { Choices, SwitchField, TextField } from "../fields";
 import { type StackParams, useNav } from "../navigation";
 import { Button, Empty, SheetFrame, useToast } from "../ui";
 
@@ -82,6 +83,9 @@ export function RelationScreen({
 	);
 	const [who, setWho] = useState("");
 	const [kind, setKind] = useState<FamilyRelationKind>("sibling");
+	const [note, setNote] = useState("");
+	const [secret, setSecret] = useState(false);
+	const { isStaff } = useCampaign();
 	if (!character) return null;
 	if (others.length === 0)
 		return (
@@ -111,6 +115,20 @@ export function RelationScreen({
 				}))}
 				value={kind}
 			/>
+			<TextField
+				label="Nota (opcional)"
+				onChange={setNote}
+				placeholder="Separados na guerra"
+				value={note}
+			/>
+			{isStaff ? (
+				<SwitchField
+					hint="Os jogadores não veem este laço."
+					label="Segredo do mestre"
+					onChange={setSecret}
+					value={secret}
+				/>
+			) : null}
 			<Button
 				disabled={!who}
 				label="Adicionar"
@@ -119,6 +137,8 @@ export function RelationScreen({
 						id: crypto.randomUUID(),
 						relatedCharacterId: who,
 						kind,
+						...(note.trim() ? { note: note.trim() } : {}),
+						...(secret ? { isSecret: true } : {}),
 					};
 					nav.goBack();
 					void update(

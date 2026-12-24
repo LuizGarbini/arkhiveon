@@ -27,7 +27,7 @@ import {
 } from "../data";
 import { useDice } from "../dice";
 import { entitySubtitle, type IconName } from "../entities";
-import { MestreVinte } from "../mestre";
+import { Mascot } from "../mascot";
 import { useNav } from "../navigation";
 import { CharacterAvatar } from "../portraits";
 import { useProfile, useUserId } from "../session";
@@ -43,6 +43,7 @@ import {
 	Section,
 	Skeleton,
 	Touchable,
+	usePull,
 	useToast,
 } from "../ui";
 
@@ -59,7 +60,7 @@ export function DashboardScreen() {
 	const sessions = useEntities("session");
 	const library = useLibraryEnabled();
 	const canLog = useCanCreate("session");
-	const [refreshing, setRefreshing] = useState(false);
+	const pull = usePull(() => client.invalidateQueries());
 
 	if (!active) return <NoCampaign />;
 
@@ -70,16 +71,7 @@ export function DashboardScreen() {
 	return (
 		<ScrollView
 			contentContainerStyle={[styles.content, { paddingTop: insets.top + 6 }]}
-			refreshControl={
-				<RefreshControl
-					onRefresh={() => {
-						setRefreshing(true);
-						void client.invalidateQueries().finally(() => setRefreshing(false));
-					}}
-					refreshing={refreshing}
-					tintColor={color.primary}
-				/>
-			}
+			refreshControl={<RefreshControl {...pull} tintColor={color.primary} />}
 			style={styles.screen}
 		>
 			<Invites />
@@ -221,7 +213,7 @@ export function DashboardScreen() {
 }
 
 /**
- * Dicas do Mestre Vinte, ideia do app do Gabriel (PR #274). Só aparecem
+ * Dicas do Grimório, ideia do app do Gabriel (PR #274). Só aparecem
  * enquanto a campanha não tem sessão registrada, para não pesar depois.
  */
 function Tips({ canLog }: { canLog: boolean }) {
@@ -255,7 +247,7 @@ function Tips({ canLog }: { canLog: boolean }) {
 				},
 	];
 	return (
-		<Section title="Dicas do Mestre Vinte">
+		<Section title="Dicas do Grimório">
 			<ScrollView
 				contentContainerStyle={styles.party}
 				horizontal
@@ -319,6 +311,12 @@ function Greeting({
 					</Text>
 				</View>
 			</Touchable>
+			<IconButton
+				filled
+				icon="search"
+				label="Buscar na campanha"
+				onPress={() => nav.navigate("Search")}
+			/>
 			<Touchable
 				accessibilityLabel="Rolar um d20"
 				onPress={() => roll({ label: "d20", modifier: 0 })}
@@ -345,7 +343,7 @@ function Hero({ campaign }: { campaign: Campaign }) {
 			style={styles.hero}
 		>
 			<View style={styles.heroMestre}>
-				<MestreVinte pose="perguntar" size={158} />
+				<Mascot pose="perguntar" size={186} />
 			</View>
 			<View style={styles.heroText}>
 				<Touchable
@@ -578,7 +576,10 @@ function MyCharacter({ character }: { character: Character }) {
 				onPress={() => nav.navigate("Hp", { id: character.id })}
 				style={styles.mineHp}
 			>
-				<Text maxFontSizeMultiplier={1.2} style={text.number}>
+				<Text
+					maxFontSizeMultiplier={1.2}
+					style={[text.number, character.health <= 0 && styles.mineDown]}
+				>
 					{character.health}
 				</Text>
 				<Text maxFontSizeMultiplier={1.2} style={text.label}>
@@ -710,7 +711,7 @@ function NoCampaign() {
 			<Invites />
 			<View style={styles.welcomeArt}>
 				<Appear>
-					<MestreVinte pose="acenar" size={300} />
+					<Mascot pose="acenar" size={300} />
 				</Appear>
 				<Appear order={2}>
 					<Text
@@ -720,7 +721,7 @@ function NoCampaign() {
 						{firstName ? `Oi, ${firstName}!` : "Oi!"}
 					</Text>
 					<Text style={[text.body, styles.welcomeText, styles.welcomeNote]}>
-						Eu sou o Mestre Vinte. Guardo nomes, missões e segredos da mesa. Me
+						Eu sou o Grimório. Guardo nomes, missões e segredos da mesa. Me
 						responda algumas perguntas e a sua já sai montada.
 					</Text>
 				</Appear>
@@ -842,6 +843,7 @@ const styles = StyleSheet.create({
 	},
 	mine: { flexDirection: "row", alignItems: "center", gap: 12, padding: 12 },
 	mineMain: { flex: 1, flexDirection: "row", alignItems: "center", gap: 12 },
+	mineDown: { color: color.destructive },
 	mineHp: {
 		minWidth: 72,
 		minHeight: 56,

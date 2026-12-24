@@ -9,10 +9,24 @@ import {
 import { DND5E_SKILLS } from "@/core/rules/dnd5e-skills";
 import { characterDefaults } from "@/lib/character-defaults";
 import { SHARE_OPTIONS } from "@/lib/content-audience";
+import { normalizeOrdemWeapon, ORDEM_WEAPON_MODES } from "@/lib/ordem/attacks";
+import { ordemItemSpaces } from "@/lib/ordem/carry";
+import {
+	ORDEM_CATEGORY_LABELS,
+	ordemItemCategory,
+	patenteForPrestige,
+} from "@/lib/ordem/patente";
 import { createDefaultSheetLayout } from "@/lib/sheet-modules";
-import type { Character, InventoryItem, RpgSystem } from "@/lib/store/types";
+import type {
+	Character,
+	InventoryItem,
+	OrdemWeaponMode,
+	OrdemWeaponStats,
+	RpgSystem,
+} from "@/lib/store/types";
 import { systemAttributes, systemSpeedUnit } from "@/lib/system-attributes";
 import { systemFields } from "@/lib/system-fields";
+import { tryParseDiceFormula } from "@/lib/vtt/dice";
 import { useCampaign } from "../campaign";
 import { isDnd5, signed } from "../character";
 import {
@@ -50,6 +64,7 @@ import {
 	Button,
 	Empty,
 	IconButton,
+	Segments,
 	Stepper,
 	Touchable,
 	tap,
@@ -251,6 +266,20 @@ function AgentFields({
 		onOwn("nex", String(next));
 		onChange("level", Math.max(1, Math.floor(next / 5)));
 	};
+	const prestige = Number(draft.systemFields?.prestigio) || 0;
+	/** A patente acompanha os pontos, a não ser que alguém tenha escolhido outra. */
+	const setPrestige = (next: number) => {
+		const points = Math.max(0, Math.trunc(next));
+		const rank = draft.systemFields?.patente ?? "recruta";
+		onChange("systemFields", {
+			...draft.systemFields,
+			prestigio: String(points),
+			patente:
+				rank === patenteForPrestige(prestige).value
+					? patenteForPrestige(points).value
+					: rank,
+		});
+	};
 	const paths = ordemPaths[draft.class];
 	return (
 		<>
@@ -291,6 +320,11 @@ function AgentFields({
 				options={ordemOrigins}
 				value={draft.race}
 			/>
+			<NumberField
+				label="Pontos de Prestígio"
+				onChange={setPrestige}
+				value={prestige}
+			/>
 			<Choices
 				label="Patente"
 				onChange={(value) => onOwn("patente", value)}
@@ -306,10 +340,7 @@ function AgentFields({
 	);
 }
 
-const agentFields: FieldSpec[] = [
-	{ key: "alignment", label: "Prestígio", type: "short" },
-	{ key: "playerName", label: "Jogador", type: "short" },
-];
+const agentFields: FieldSpec[] = [{ key: "playerName", label: "Jogador" }];
 
 function CharacterForm({
 	base,
@@ -444,6 +475,14 @@ function CharacterForm({
 		>
 			{step === "who" ? (
 				<>
+					{ordem && !current ? (
+						<Button
+							icon="document-attach-outline"
+							label="Já tenho no C.R.I.S.: importar"
+							onPress={() => nav.navigate("ImportCris")}
+							variant="ghost"
+						/>
+					) : null}
 					<ImageField
 						fallback={classArt(draft.class, draft.imageUrl)}
 						name={draft.characterName}
@@ -508,6 +547,14 @@ function CharacterForm({
 							value={String(draft.level)}
 						/>
 					)}
+					{current ? (
+						<Button
+							icon="copy-outline"
+							label="Copiar para outra campanha"
+							onPress={() => nav.navigate("CopyCharacter", { id: current.id })}
+							variant="ghost"
+						/>
+					) : null}
 					{current && canDelete ? (
 						<Button
 							icon="trash-outline"
@@ -708,6 +755,58 @@ const places = [
 	{ value: "mount_stash", label: "Guardado" },
 ] as const;
 
+const kindsOfItem = [
+	{ value: "gear", label: "Equipamento" },
+	{ value: "weapon", label: "Arma" },
+	{ value: "armor", label: "Proteção" },
+];
+
+/** O que a arma precisa para virar ataque na ficha de Ordem Paranormal. */
+function WeaponFields({
+	weapon,
+	onChange,
+}: {
+	weapon: OrdemWeaponStats;
+	onChange: (next: Partial<OrdemWeaponStats>) => void;
+}) {
+	return (
+		<>
+			<View style={styles.wrap}>
+				<TextField
+					half
+					label="Dano, sem o atributo"
+					onChange={(damage) => onChange({ damage })}
+					placeholder="1d8"
+					value={weapon.damage}
+				/>
+				<NumberField
+					label="Bônus no ataque"
+					onChange={(attackBonus) => onChange({ attackBonus })}
+					value={weapon.attackBonus ?? 0}
+				/>
+				<NumberField
+					label="Crítico a partir de"
+					onChange={(critRange) => onChange({ critRange })}
+					value={weapon.critRange ?? 20}
+				/>
+				<NumberField
+					label="Crítico multiplica por"
+					onChange={(critMultiplier) => onChange({ critMultiplier })}
+					value={weapon.critMultiplier ?? 2}
+				/>
+			</View>
+			<Choices
+				label="Como ataca"
+				onChange={(mode) => onChange({ mode: mode as OrdemWeaponMode })}
+				options={Object.entries(ORDEM_WEAPON_MODES).map(
+					([value, { label }]) => ({ value, label }),
+				)}
+				value={weapon.mode}
+			/>
+		</>
+	);
+}
+
 export function InventoryItemScreen({
 	route,
 }: {
@@ -721,6 +820,7 @@ export function InventoryItemScreen({
 	const { update } = useSaveEntity();
 	const entry = character?.inventoryList?.find((e) => e.id === entryId);
 	const [patch, setPatch] = useState<Partial<InventoryItem>>({});
+	const [page, setPage] = useState<"item" | "attack">("item");
 	if (!character)
 		return (
 			<Empty
@@ -740,9 +840,22 @@ export function InventoryItemScreen({
 		...entry,
 		...patch,
 	};
+	const ordem = character.system === "ordem";
+	const armed = ordem && value.category === "weapon";
+	const weapon: OrdemWeaponStats = value.ordemWeapon ?? {
+		damage: "",
+		mode: "melee",
+	};
+	const setWeapon = (next: Partial<OrdemWeaponStats>) =>
+		setPatch({ ...patch, ordemWeapon: { ...weapon, ...next } });
+	const badDamage =
+		armed && weapon.damage.trim() !== "" && !tryParseDiceFormula(weapon.damage);
 	const linked = value.campaignItemId
 		? items.get(value.campaignItemId)
 		: undefined;
+	const spaces = ordemItemSpaces(value);
+	const setSpaces = (next: number) =>
+		setPatch({ ...patch, spaces: Math.max(0, next) });
 	const term = value.name.trim().toLowerCase();
 	const suggestions =
 		entry || linked || term.length < 2
@@ -763,6 +876,9 @@ export function InventoryItemScreen({
 		const next = { ...value, name: value.name.trim() };
 		// O encaixe antigo não vale mais se o item saiu do corpo.
 		if (next.location !== "equipped") delete next.slot;
+		if (armed && weapon.damage.trim())
+			next.ordemWeapon = normalizeOrdemWeapon(weapon);
+		else delete next.ordemWeapon;
 		write(
 			entry
 				? list.map((e) => (e.id === entry.id ? next : e))
@@ -787,50 +903,110 @@ export function InventoryItemScreen({
 					/>
 				) : null}
 			</View>
-			{entry && linked ? null : (
-				<TextField
-					autoFocus={!entry}
-					label="Nome"
-					onChange={(name) => setPatch({ ...patch, name })}
-					value={value.name}
-				/>
-			)}
-			{suggestions.length > 0 ? (
-				<Choices
-					label="Da campanha"
-					onChange={(id) => {
-						const item = items.get(id);
-						if (item)
-							setPatch({ ...patch, name: item.name, campaignItemId: item.id });
-					}}
-					options={suggestions.map((item) => ({
-						value: item.id,
-						label: item.name,
-					}))}
-					value=""
+			{armed ? (
+				<Segments
+					onChange={setPage}
+					options={[
+						{ value: "item", label: "Item" },
+						{ value: "attack", label: "Ataque" },
+					]}
+					value={page}
 				/>
 			) : null}
-			<Stepper
-				label="Quantidade"
-				onMinus={
-					value.quantity > 1
-						? () => setPatch({ ...patch, quantity: value.quantity - 1 })
-						: undefined
-				}
-				onPlus={() => setPatch({ ...patch, quantity: value.quantity + 1 })}
-				value={String(value.quantity)}
-			/>
-			<Choices
-				label="Onde está"
-				onChange={(location) =>
-					setPatch({
-						...patch,
-						location: location as InventoryItem["location"],
-					})
-				}
-				options={places}
-				value={value.location}
-			/>
+			{armed && page === "attack" ? (
+				<WeaponFields onChange={setWeapon} weapon={weapon} />
+			) : (
+				<>
+					{entry && linked ? null : (
+						<TextField
+							autoFocus={!entry}
+							label="Nome"
+							onChange={(name) => setPatch({ ...patch, name })}
+							value={value.name}
+						/>
+					)}
+					{suggestions.length > 0 ? (
+						<Choices
+							label="Da campanha"
+							onChange={(id) => {
+								const item = items.get(id);
+								if (item)
+									setPatch({
+										...patch,
+										name: item.name,
+										campaignItemId: item.id,
+									});
+							}}
+							options={suggestions.map((item) => ({
+								value: item.id,
+								label: item.name,
+							}))}
+							value=""
+						/>
+					) : null}
+					<Stepper
+						label="Quantidade"
+						onMinus={
+							value.quantity > 1
+								? () => setPatch({ ...patch, quantity: value.quantity - 1 })
+								: undefined
+						}
+						onPlus={() => setPatch({ ...patch, quantity: value.quantity + 1 })}
+						value={String(value.quantity)}
+					/>
+					<Choices
+						label="Onde está"
+						onChange={(location) =>
+							setPatch({
+								...patch,
+								location: location as InventoryItem["location"],
+							})
+						}
+						options={places}
+						value={value.location}
+					/>
+					{ordem ? (
+						<>
+							<Choices
+								label="Tipo"
+								onChange={(category) =>
+									setPatch({
+										...patch,
+										category: category as InventoryItem["category"],
+									})
+								}
+								options={kindsOfItem}
+								value={
+									kindsOfItem.find((kind) => kind.value === value.category)
+										?.value ?? "gear"
+								}
+							/>
+							<Choices
+								label="Categoria"
+								onChange={(next) =>
+									setPatch({ ...patch, ordemCategory: Number(next) })
+								}
+								options={ORDEM_CATEGORY_LABELS.map((label, index) => ({
+									value: String(index),
+									label,
+								}))}
+								value={String(ordemItemCategory(value))}
+							/>
+							<Stepper
+								label="Espaços"
+								onMinus={spaces > 0 ? () => setSpaces(spaces - 1) : undefined}
+								onPlus={() => setSpaces(spaces + 1)}
+								value={String(spaces)}
+							/>
+						</>
+					) : null}
+				</>
+			)}
+			{badDamage ? (
+				<Text style={[text.small, styles.wrong]}>
+					O dano precisa ser como 1d8 ou 2d6+2.
+				</Text>
+			) : null}
 			<View style={styles.sheetActions}>
 				{entry ? (
 					<Button
@@ -841,7 +1017,7 @@ export function InventoryItemScreen({
 					/>
 				) : null}
 				<Button
-					disabled={value.name.trim() === ""}
+					disabled={value.name.trim() === "" || badDamage}
 					label="Salvar"
 					onPress={save}
 					style={styles.flex}
@@ -917,4 +1093,5 @@ const styles = StyleSheet.create({
 	sheet: { gap: 14, padding: gutter, paddingTop: 22, paddingBottom: 28 },
 	sheetTop: { flexDirection: "row", alignItems: "center", gap: 10 },
 	sheetActions: { flexDirection: "row", gap: 10 },
+	wrong: { color: color.destructive },
 });

@@ -26,6 +26,14 @@ import {
 	spendSlot,
 	unequipEntry,
 } from "@/core/rules";
+import { formatSpaces, ordemItemSpaces } from "@/lib/ordem/carry";
+import {
+	ORDEM_CATEGORY_LABELS,
+	ordemItemCategory,
+	ordemPatenteInfo,
+} from "@/lib/ordem/patente";
+import { ordemResourcePatch, ordemResources } from "@/lib/ordem/resources";
+import { ordemInitiativeText } from "@/lib/ordem/skills";
 import { createDefaultSheetLayout } from "@/lib/sheet-modules";
 import type { Character, InventoryItem, Item } from "@/lib/store/types";
 import { systemSpeedUnit } from "@/lib/system-attributes";
@@ -52,7 +60,6 @@ import {
 import { useDice } from "../dice";
 import { read } from "../entities";
 import { type StackParams, useNav } from "../navigation";
-import { ordemRanks } from "../ordem";
 import { CharacterAvatar } from "../portraits";
 import { color, font, gutter, radius, text } from "../theme";
 import {
@@ -72,6 +79,15 @@ import {
 } from "../ui";
 import { spellLine } from "./compendium";
 import { relationNames } from "./quick";
+import {
+	OrdemAttacks,
+	OrdemCarry,
+	OrdemCrises,
+	OrdemPools,
+	OrdemRitualNumbers,
+	OrdemSkills,
+	ritualCost,
+} from "./sheet-ordem";
 
 interface PageProps {
 	character: Character;
@@ -139,11 +155,17 @@ export function SheetScreen({
 	const pages: { key: string; label: string; body: ReactNode }[] = [
 		{ key: "summary", label: "Resumo", body: <Summary {...props} /> },
 		{ key: "combat", label: "Combate", body: <Combat {...props} /> },
-		...(numbers.skills.length > 0
+		...(numbers.skills.length > 0 || character.system === "ordem"
 			? [{ key: "skills", label: "Perícias", body: <Skills {...props} /> }]
 			: []),
 		...(usesMagic(character)
-			? [{ key: "magic", label: "Magias", body: <Magic {...props} /> }]
+			? [
+					{
+						key: "magic",
+						label: character.system === "ordem" ? "Rituais" : "Magias",
+						body: <Magic {...props} />,
+					},
+				]
 			: []),
 		{ key: "bag", label: "Mochila", body: <Bag {...props} /> },
 		{ key: "story", label: "História", body: <Story {...props} /> },
@@ -205,7 +227,7 @@ function Header({
 					onPress={() =>
 						nav.navigate("Photo", { url: character.imageUrl, title: name })
 					}
-					style={styles.opaque}
+					solid
 				>
 					<CharacterAvatar character={character} size={46} />
 				</Touchable>
@@ -241,6 +263,7 @@ function Header({
 					disabled={!canEdit}
 					haptic
 					onPress={() => nav.navigate("Hp", { id: character.id })}
+					solid
 					style={styles.hp}
 				>
 					<View style={styles.hpLine}>
@@ -261,7 +284,13 @@ function Header({
 					label={character.system === "ordem" ? "Defesa" : "CA"}
 					value={String(stats.ac.total)}
 				/>
-				<Vital label="Inic." value={signed(stats.initiative.total)} />
+				<Vital
+					wide={character.system === "ordem"}
+					label="Inic."
+					value={
+						ordemInitiativeText(character) ?? signed(stats.initiative.total)
+					}
+				/>
 				<Vital label="Desl." value={formatSpeed(stats.speed.total, unit)} />
 				{character.system === "ordem" ? null : (
 					<Vital label="Prof." value={signed(proficiency)} />
@@ -271,12 +300,20 @@ function Header({
 	);
 }
 
-function Vital({ label, value }: { label: string; value: string }) {
+function Vital({
+	label,
+	value,
+	wide = false,
+}: {
+	label: string;
+	value: string;
+	wide?: boolean;
+}) {
 	return (
 		<View
 			accessible
 			accessibilityLabel={`${label} ${value}`}
-			style={styles.vital}
+			style={[styles.vital, wide && styles.vitalWide]}
 		>
 			<Text
 				adjustsFontSizeToFit
@@ -470,7 +507,8 @@ function Summary({
 									? rollPool(ability.label, Number(ability.score) || 0)
 									: roll(ability.label, ability.modifier ?? 0)
 							}
-							style={[styles.abilityMain, fixed(ability) && styles.opaque]}
+							solid
+							style={styles.abilityMain}
 						>
 							<Text maxFontSizeMultiplier={1.15} style={text.label}>
 								{ability.label}
@@ -536,6 +574,10 @@ function Summary({
 				</Card>
 			) : null}
 
+			{ordem ? (
+				<OrdemCrises canEdit={canEdit} character={character} save={save} />
+			) : null}
+
 			<Card style={styles.resources}>
 				{character.system !== "ordem" ? (
 					<Stepper
@@ -567,7 +609,15 @@ function Summary({
 						value={String(hitDice - hitDiceUsed)}
 					/>
 				) : null}
-				<SystemResources canEdit={canEdit} character={character} save={save} />
+				{ordem ? (
+					<OrdemPools canEdit={canEdit} character={character} save={save} />
+				) : (
+					<SystemResources
+						canEdit={canEdit}
+						character={character}
+						save={save}
+					/>
+				)}
 			</Card>
 
 			{canEdit && numbers.skills.length > 0 ? (
@@ -592,7 +642,7 @@ function Summary({
 	);
 }
 
-/** Os contadores próprios do sistema: sanidade, PE, sorte, fome… */
+/** Os contadores próprios do sistema: sanidade, sorte, fome… */
 function SystemResources({
 	character,
 	canEdit,
@@ -600,11 +650,7 @@ function SystemResources({
 }: Pick<PageProps, "character" | "canEdit" | "save">) {
 	const own = character.systemFields ?? {};
 	const numbers = systemFields(character.system).filter(
-		// O NEX já está no topo da ficha, no lugar do nível.
-		(field) =>
-			field.type === "number" &&
-			!field.key.endsWith("Max") &&
-			field.key !== "nex",
+		(field) => field.type === "number" && !field.key.endsWith("Max"),
 	);
 	const sanity =
 		(character.sanityMax ?? 0) > 0 ||
@@ -713,7 +759,9 @@ function Combat({ character, numbers, roll }: PageProps) {
 	].filter((x) => x !== null);
 	return (
 		<Page>
-			{attacks.length > 0 ? (
+			{character.system === "ordem" ? (
+				<OrdemAttacks character={character} />
+			) : attacks.length > 0 ? (
 				<View>
 					{attacks.map((attack) => (
 						<Touchable
@@ -775,7 +823,25 @@ const proficiencyName = {
 };
 
 /** Duas colunas: as 18 perícias cabem na tela de um celular comum. */
-function Skills({ numbers, roll }: PageProps) {
+function Skills({ character, numbers, canEdit, save, roll }: PageProps) {
+	if (character.system === "ordem")
+		return (
+			<Page>
+				<OrdemSkills
+					canEdit={canEdit}
+					character={character}
+					save={save}
+					scores={
+						new Map(
+							numbers.abilities.map(({ key, score }) => [
+								key,
+								Number(score) || 0,
+							]),
+						)
+					}
+				/>
+			</Page>
+		);
 	const half = Math.ceil(numbers.skills.length / 2);
 	return (
 		<Page>
@@ -830,6 +896,7 @@ function Magic({ character, canEdit, save }: PageProps) {
 	const toast = useToast();
 	const [open, setOpen] = useState<string | null>(null);
 	const slots = spellSlotsOf(character);
+	const ordem = character.system === "ordem";
 	const spells = [...(character.spellsList ?? [])].sort(
 		(a, b) => a.level - b.level || a.name.localeCompare(b.name, "pt-BR"),
 	);
@@ -850,9 +917,15 @@ function Magic({ character, canEdit, save }: PageProps) {
 		return (
 			<Empty
 				icon="sparkles-outline"
-				title="Sem magias"
-				message="As magias e os espaços desta ficha aparecem aqui."
-				action={canEdit ? "Escolher magias" : undefined}
+				title={ordem ? "Sem rituais" : "Sem magias"}
+				message={
+					ordem
+						? "Os rituais que o agente conhece aparecem aqui."
+						: "As magias e os espaços desta ficha aparecem aqui."
+				}
+				action={
+					canEdit ? (ordem ? "Escolher rituais" : "Escolher magias") : undefined
+				}
 				onAction={() =>
 					nav.navigate("Compendium", {
 						characterId: character.id,
@@ -863,6 +936,17 @@ function Magic({ character, canEdit, save }: PageProps) {
 		);
 
 	function cast(name: string, level: number) {
+		if (ordem) {
+			const { effort } = ordemResources(character);
+			const cost = ritualCost(level);
+			if (effort.current < cost) {
+				toast.show(`Faltam PE: ${name} custa ${cost}.`);
+				return;
+			}
+			save(ordemResourcePatch(character, "effort", effort.current - cost));
+			toast.show(`${name}: gastou ${cost} PE.`);
+			return;
+		}
 		const target = pickSlotFor(slots, level);
 		if (target === null) {
 			toast.show("Sem espaço de magia para isso. Descanse ou recupere um.");
@@ -880,7 +964,7 @@ function Magic({ character, canEdit, save }: PageProps) {
 				<View style={styles.pair}>
 					<Button
 						icon="book-outline"
-						label="Livro de magias"
+						label={ordem ? "Livro de rituais" : "Livro de magias"}
 						onPress={() =>
 							nav.navigate("Compendium", {
 								characterId: character.id,
@@ -890,15 +974,20 @@ function Magic({ character, canEdit, save }: PageProps) {
 						style={styles.rest}
 						variant="soft"
 					/>
-					<Button
-						icon="options-outline"
-						label="Espaços e CD"
-						onPress={() => nav.navigate("Slots", { characterId: character.id })}
-						style={styles.rest}
-						variant="ghost"
-					/>
+					{ordem ? null : (
+						<Button
+							icon="options-outline"
+							label="Espaços e CD"
+							onPress={() =>
+								nav.navigate("Slots", { characterId: character.id })
+							}
+							style={styles.rest}
+							variant="ghost"
+						/>
+					)}
 				</View>
 			) : null}
+			{ordem ? <OrdemRitualNumbers character={character} /> : null}
 			{slots.pact ? (
 				<Section
 					aside={
@@ -929,7 +1018,13 @@ function Magic({ character, canEdit, save }: PageProps) {
 							/>
 						) : null
 					}
-					title={level === 0 ? "Truques" : `${level}º nível`}
+					title={
+						ordem
+							? `${level || 1}º círculo · ${ritualCost(level || 1)} PE`
+							: level === 0
+								? "Truques"
+								: `${level}º nível`
+					}
 				>
 					<View>
 						{spells
@@ -937,13 +1032,15 @@ function Magic({ character, canEdit, save }: PageProps) {
 							.map((spell) => {
 								const expanded = open === spell.id;
 								return (
-									<Touchable
+									<View
 										key={spell.id}
-										accessibilityState={{ expanded }}
-										onPress={() => setOpen(expanded ? null : spell.id)}
-										style={styles.spell}
+										style={[styles.spell, expanded && styles.spellOpen]}
 									>
-										<View style={styles.spellHead}>
+										<Touchable
+											accessibilityState={{ expanded }}
+											onPress={() => setOpen(expanded ? null : spell.id)}
+											style={[styles.spellHead, styles.spellTap]}
+										>
 											<Text
 												numberOfLines={1}
 												style={[text.strong, styles.flex]}
@@ -953,23 +1050,24 @@ function Magic({ character, canEdit, save }: PageProps) {
 											<Text numberOfLines={1} style={text.label}>
 												{spell.casting_time}
 											</Text>
-										</View>
+										</Touchable>
 										{expanded ? (
 											<>
 												<Text style={text.small}>{spellLine(spell)}</Text>
 												<Text style={text.body}>{spell.description}</Text>
-												{canEdit && spell.level > 0 && hasSpellSlots(slots) ? (
+												{canEdit &&
+												(ordem || (spell.level > 0 && hasSpellSlots(slots))) ? (
 													<Button
 														icon="sparkles"
 														label="Conjurar"
-														onPress={() => cast(spell.name, spell.level)}
+														onPress={() => cast(spell.name, spell.level || 1)}
 														style={styles.cast}
 														variant="soft"
 													/>
 												) : null}
 											</>
 										) : null}
-									</Touchable>
+									</View>
 								);
 							})}
 					</View>
@@ -1100,6 +1198,12 @@ function Bag({ character, items, canEdit, save }: PageProps) {
 				on && entry.slot ? EQUIP_SLOT_LABELS[entry.slot] : null,
 				entry.isAttuned ? "Sintonizado" : null,
 				item?.type,
+				character.system === "ordem"
+					? `Categoria ${ORDEM_CATEGORY_LABELS[ordemItemCategory(entry)]}`
+					: null,
+				character.system === "ordem"
+					? formatSpaces(ordemItemSpaces(entry) * (entry.quantity || 1))
+					: null,
 			]),
 		].filter(Boolean);
 		return (
@@ -1163,7 +1267,8 @@ function Bag({ character, items, canEdit, save }: PageProps) {
 								field: "currency",
 							})
 						}
-						style={[styles.flex, styles.opaque, styles.moneyArea]}
+						solid
+						style={[styles.flex, styles.moneyArea]}
 					>
 						<Text style={text.label}>Dinheiro</Text>
 						<Text
@@ -1187,6 +1292,9 @@ function Bag({ character, items, canEdit, save }: PageProps) {
 						/>
 					) : null}
 				</View>
+			) : null}
+			{character.system === "ordem" && inventory.length > 0 ? (
+				<OrdemCarry character={character} />
 			) : null}
 			{inventory.length === 0 && !character.equipment?.trim() ? (
 				<Empty
@@ -1241,14 +1349,17 @@ function Story({ character, canEdit, save }: PageProps) {
 	const facts = [
 		[ordem ? "Origem" : "Raça", character.race],
 		["Antecedente", character.background],
-		[ordem ? "Prestígio" : "Tendência", character.alignment],
+		ordem
+			? [
+					"Prestígio",
+					String(
+						character.systemFields?.prestigio || character.alignment || "",
+					),
+				]
+			: ["Tendência", character.alignment],
 		[
 			"Patente",
-			ordem
-				? (ordemRanks.find(
-						({ value }) => value === character.systemFields?.patente,
-					)?.label ?? "")
-				: "",
+			ordem ? ordemPatenteInfo(character.systemFields?.patente).label : "",
 		],
 		["Jogador", character.playerName],
 		["XP", character.xp ? String(character.xp) : ""],
@@ -1259,9 +1370,15 @@ function Story({ character, canEdit, save }: PageProps) {
 		["Cabelo", character.hair],
 		["Pele", character.skin],
 		...systemFields(character.system)
-			.filter((field) => field.type === "text")
+			// A defesa já está no topo da ficha.
+			.filter((field) => field.type === "text" && field.key !== "defesa")
 			.map((field) => [field.label, character.systemFields?.[field.key] ?? ""]),
-	].filter(([, value]) => value?.trim());
+	].filter(
+		// A ficha importada repete a origem no campo do sistema.
+		([label, value], index, all) =>
+			value?.trim() &&
+			all.findIndex(([name, own]) => name === label && own?.trim()) === index,
+	);
 	const filled = storyFields.filter(([key]) => read(character, key));
 	const feats = character.featsList ?? [];
 	return (
@@ -1294,7 +1411,7 @@ function Story({ character, canEdit, save }: PageProps) {
 					/>
 					<Button
 						icon="ribbon-outline"
-						label="Talentos"
+						label={ordem ? "Poderes" : "Talentos"}
 						onPress={() =>
 							nav.navigate("Compendium", {
 								characterId: character.id,
@@ -1316,7 +1433,7 @@ function Story({ character, canEdit, save }: PageProps) {
 				</View>
 			) : null}
 			{feats.length > 0 ? (
-				<Section title="Talentos">
+				<Section title={ordem ? "Poderes" : "Talentos"}>
 					<View style={styles.stack}>
 						{feats.map((feat) => (
 							<LongText
@@ -1329,7 +1446,11 @@ function Story({ character, canEdit, save }: PageProps) {
 				</Section>
 			) : null}
 			{family.length > 0 ? (
-				<Section title="Família">
+				<Section
+					action="Ver árvore"
+					onAction={() => nav.navigate("Family", { characterId: character.id })}
+					title="Família"
+				>
 					<View>
 						{family.map(({ relation, person }) => (
 							<View key={relation.id} style={styles.row}>
@@ -1342,8 +1463,14 @@ function Story({ character, canEdit, save }: PageProps) {
 										<Text numberOfLines={1} style={text.strong}>
 											{person.characterName}
 										</Text>
-										<Text style={text.small}>
-											{relationNames[relation.kind]}
+										<Text numberOfLines={1} style={text.small}>
+											{[
+												relationNames[relation.kind],
+												relation.isSecret ? "secreto" : "",
+												relation.note,
+											]
+												.filter(Boolean)
+												.join(" · ")}
 										</Text>
 									</View>
 								</Touchable>
@@ -1456,7 +1583,6 @@ const styles = StyleSheet.create({
 	},
 	flex: { flex: 1, minWidth: 0 },
 	screen: { flex: 1, backgroundColor: color.background },
-	opaque: { opacity: 1 },
 	bar: { flexDirection: "row", alignItems: "center", paddingHorizontal: 4 },
 	header: { backgroundColor: color.card, gap: 10, paddingBottom: 10 },
 	headerName: { flex: 1, minWidth: 0, marginLeft: 10 },
@@ -1480,6 +1606,7 @@ const styles = StyleSheet.create({
 	hpLine: { flexDirection: "row", alignItems: "baseline", gap: 4 },
 	hpValue: { ...text.number, fontSize: 21 },
 	temp: { color: color.info, fontFamily: font.semibold, fontSize: 13 },
+	vitalWide: { flex: 1.5 },
 	vital: {
 		width: 52,
 		alignItems: "center",
@@ -1627,13 +1754,17 @@ const styles = StyleSheet.create({
 		fontVariant: ["tabular-nums"],
 	},
 	spell: {
-		minHeight: 48,
-		paddingVertical: 12,
 		gap: 6,
 		borderBottomWidth: StyleSheet.hairlineWidth,
 		borderBottomColor: color.border,
 	},
-	spellHead: { flexDirection: "row", alignItems: "center", gap: 10 },
+	spellOpen: { paddingBottom: 14 },
+	spellTap: { minHeight: 48 },
+	spellHead: {
+		flexDirection: "row",
+		alignItems: "center",
+		gap: 10,
+	},
 	bagTop: { flexDirection: "row", alignItems: "center", gap: 12 },
 	moneyArea: { minHeight: 48, justifyContent: "center" },
 	moneyNone: { color: color.mutedForeground },

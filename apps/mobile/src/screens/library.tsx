@@ -32,6 +32,7 @@ import {
 	SheetFrame,
 	Touchable,
 	tap,
+	usePull,
 	useToast,
 } from "../ui";
 
@@ -44,6 +45,7 @@ export function LibraryScreen() {
 	const nav = useNav();
 	const { width } = useWindowDimensions();
 	const query = useLibrary();
+	const pull = usePull(query.refetch);
 	const toast = useToast();
 	const { isStaff } = useCampaign();
 	const { add } = useEditLibrary();
@@ -131,8 +133,7 @@ export function LibraryScreen() {
 						/>
 					}
 					numColumns={columns}
-					onRefresh={() => void query.refetch()}
-					refreshing={query.isRefetching}
+					{...pull}
 					renderItem={({ item }) => (
 						<View
 							style={{

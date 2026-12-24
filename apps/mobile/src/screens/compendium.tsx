@@ -5,6 +5,7 @@ import { useDeferredValue, useMemo, useState } from "react";
 import { FlatList, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { normalizeSpellSlots, spellSlotsOf } from "@/core/rules";
+import { ORDEM_FEATS_SEED, ORDEM_SPELLS_SEED } from "@/lib/ordem/presets";
 import {
 	normalizeSpellSearch,
 	sameSpell,
@@ -81,10 +82,8 @@ async function loadAll(
 		rows.push(...(data as unknown as Entry[]));
 		if (data.length < 1000) break;
 	}
-	if (system === "ordem" && kind === "spell") {
-		const { ORDEM_SPELLS_SEED } = await import("@/lib/ordem/presets");
-		rows.unshift(...ORDEM_SPELLS_SEED);
-	}
+	if (system === "ordem")
+		rows.unshift(...(kind === "spell" ? ORDEM_SPELLS_SEED : ORDEM_FEATS_SEED));
 	return rows;
 }
 
@@ -140,6 +139,15 @@ export function CompendiumScreen({
 		[level, query.data, term],
 	);
 	if (!character) return null;
+	const ordem = system === "ordem";
+	const [one, many] =
+		kind === "spell"
+			? ordem
+				? ["ritual", "Rituais"]
+				: ["magia", "Magias"]
+			: ordem
+				? ["poder", "Poderes"]
+				: ["talento", "Talentos"];
 	const mine = listOf(character, kind);
 	const has = (entry: Entry) =>
 		mine.some((own) => sameSpell(own as Spell, entry as Spell));
@@ -164,11 +172,11 @@ export function CompendiumScreen({
 						? `${mine.length} na ficha de ${character.characterName}`
 						: character.characterName
 				}
-				title={kind === "spell" ? "Magias" : "Talentos"}
+				title={many}
 			>
 				<IconButton
 					icon="create-outline"
-					label={kind === "spell" ? "Criar magia" : "Criar talento"}
+					label={`Criar ${one}`}
 					onPress={() => nav.navigate("Homebrew", { characterId, kind })}
 					tint={color.primary}
 				/>
@@ -176,7 +184,7 @@ export function CompendiumScreen({
 			<View style={styles.search}>
 				<SearchField
 					onChange={setSearch}
-					placeholder={kind === "spell" ? "Buscar magia" : "Buscar talento"}
+					placeholder={`Buscar ${one}`}
 					value={search}
 				/>
 			</View>
@@ -248,7 +256,7 @@ export function CompendiumScreen({
 												? [
 														entry.level === 0
 															? "Truque"
-															: `${entry.level}º nível`,
+															: `${entry.level}º ${ordem ? "círculo" : "nível"}`,
 														entry.school,
 														entry.casting_time,
 													]

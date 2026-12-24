@@ -4,7 +4,10 @@ import { useMemo } from "react";
 import { characterDefaults } from "@/lib/character-defaults";
 import { canViewCharacter } from "@/lib/content-audience";
 import type { Json } from "@/lib/database.types";
-import { createDefaultSheetLayout } from "@/lib/sheet-modules";
+import {
+	createDefaultSheetLayout,
+	normalizeSheetLayout,
+} from "@/lib/sheet-modules";
 import type {
 	Campaign,
 	Character,
@@ -309,7 +312,26 @@ function toRow(kind: Kind, entity: Row, campaign: Campaign): Row {
 	};
 }
 
-const FREE_LIMIT = 20;
+export const FREE_LIMIT = 20;
+
+/** Registros de todas as campanhas de quem paga o plano. */
+export async function countRecords(ownerId: string): Promise<number> {
+	const owned = await db()
+		.from("campaigns")
+		.select("id")
+		.eq("owner_id", ownerId);
+	const ids = owned.data?.map((row) => row.id) ?? [];
+	if (ids.length === 0) return 0;
+	const counts = await Promise.all(
+		(["character", "npc", "session", "item", "location", "lore"] as const).map(
+			(kind) =>
+				table(kind)
+					.select("id", { count: "exact", head: true })
+					.in("campaign_id", ids),
+		),
+	);
+	return counts.reduce((sum, { count }) => sum + (count ?? 0), 0);
+}
 
 /** Mesma regra da web: no plano grátis, 20 registros somando as campanhas do mestre. */
 async function assertCanCreate(campaign: Campaign) {
@@ -319,21 +341,7 @@ async function assertCanCreate(campaign: Campaign) {
 		.eq("user_id", campaign.ownerId)
 		.maybeSingle();
 	if (plan.data?.plan === "pro") return;
-	const owned = await db()
-		.from("campaigns")
-		.select("id")
-		.eq("owner_id", campaign.ownerId);
-	const ids = owned.data?.map((row) => row.id) ?? [];
-	if (ids.length === 0) return;
-	const counts = await Promise.all(
-		(["character", "npc", "session", "item", "location", "lore"] as const).map(
-			(kind) =>
-				table(kind)
-					.select("id", { count: "exact", head: true })
-					.in("campaign_id", ids),
-		),
-	);
-	if (counts.reduce((sum, { count }) => sum + (count ?? 0), 0) >= FREE_LIMIT)
+	if ((await countRecords(campaign.ownerId)) >= FREE_LIMIT)
 		throw new Error(
 			`A campanha chegou ao limite de ${FREE_LIMIT} registros do plano grátis.`,
 		);
@@ -477,6 +485,27 @@ export function useSaveEntity() {
 			void logActivity("create", kind, entity, target);
 			void client.invalidateQueries({ queryKey: ["entities", kind] });
 			return String(entity.id);
+		},
+
+		/** Cópia completa em outra campanha, sem os laços que só existem nesta. */
+		async copyTo(character: Character, target: Campaign) {
+			await assertCanCreate(target);
+			const now = Date.now();
+			const copy: Row = {
+				...character,
+				id: crypto.randomUUID(),
+				createdAt: now,
+				updatedAt: now,
+				sheetLayout: normalizeSheetLayout(character),
+				familyRelations: [],
+				entityLinks: [],
+			};
+			const { error } = await table("character").insert(
+				toRow("character", copy, target) as never,
+			);
+			if (error) throw error;
+			void logActivity("create", "character", copy, target);
+			void client.invalidateQueries({ queryKey: ["entities", "character"] });
 		},
 
 		async update(kind: Kind, current: object, patch: Row, quiet = false) {

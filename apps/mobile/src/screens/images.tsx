@@ -43,6 +43,7 @@ import {
 	Skeleton,
 	spring,
 	Touchable,
+	usePull,
 	useToast,
 } from "../ui";
 
@@ -55,6 +56,7 @@ export function ImagesScreen() {
 	const { width } = useWindowDimensions();
 	const { active } = useCampaign();
 	const gallery = useGallery();
+	const pull = usePull(gallery.refetch);
 	const { refresh } = useEditImage();
 	const [filter, setFilter] = useState<GalleryFilter>("all");
 	const [search, setSearch] = useState("");
@@ -154,8 +156,7 @@ export function ImagesScreen() {
 						/>
 					}
 					numColumns={columns}
-					onRefresh={() => void gallery.refetch()}
-					refreshing={gallery.isRefetching}
+					{...pull}
 					renderItem={({ item: image }) =>
 						image ? (
 							<Touchable

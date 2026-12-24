@@ -42,7 +42,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { FullWindowOverlay } from "react-native-screens";
 import { errorMessage } from "./backend";
 import type { IconName } from "./entities";
-import { MestreVinte } from "./mestre";
+import { Mascot } from "./mascot";
 import { color, font, gutter, radius, text, touch } from "./theme";
 
 export const tap = () => void Haptics.selectionAsync().catch(() => {});
@@ -62,18 +62,21 @@ export function Touchable({
 	style,
 	children,
 	haptic = false,
+	solid = false,
 	...props
 }: Omit<ComponentProps<typeof Pressable>, "style" | "children" | "onPress"> & {
 	onPress?: () => void;
 	style?: StyleProp<ViewStyle>;
 	children: ReactNode;
 	haptic?: boolean;
+	/** Desativado aqui é só "sem ação": o conteúdo continua com a cor cheia. */
+	solid?: boolean;
 }) {
 	const press = useSharedValue(0);
 	const off = Boolean(props.disabled);
 	// Desativar no meio do toque não pode deixar o botão encolhido.
 	const pressing = useAnimatedStyle(() => ({
-		opacity: off ? 0.45 : 1 - press.value * 0.22,
+		opacity: off && !solid ? 0.45 : off ? 1 : 1 - press.value * 0.22,
 		transform: [{ scale: off ? 1 : 1 - press.value * 0.03 }],
 	}));
 	return (
@@ -228,7 +231,9 @@ export function SearchField({
 	value,
 	onChange,
 	placeholder,
+	autoFocus,
 }: {
+	autoFocus?: boolean;
 	value: string;
 	onChange: (value: string) => void;
 	placeholder: string;
@@ -239,6 +244,7 @@ export function SearchField({
 			<TextInput
 				accessibilityLabel={placeholder}
 				autoCorrect={false}
+				autoFocus={autoFocus}
 				clearButtonMode="while-editing"
 				onChangeText={onChange}
 				placeholder={placeholder}
@@ -523,13 +529,13 @@ export function Empty({
 	message: string;
 	action?: string;
 	onAction?: () => void;
-	/** Tela inteira vazia: o Mestre Vinte cochila no lugar do ícone. */
+	/** Tela inteira vazia: o Grimório cochila no lugar do ícone. */
 	mascot?: boolean;
 }) {
 	return (
 		<View style={styles.empty}>
 			{mascot ? (
-				<MestreVinte pose="dormir" size={190} />
+				<Mascot pose="dormir" size={190} />
 			) : (
 				<View style={styles.emptyIcon}>
 					<Ionicons name={icon} size={26} color={color.primary} />
@@ -978,3 +984,18 @@ const styles = StyleSheet.create({
 	},
 	toastError: { borderColor: color.destructive },
 });
+
+/**
+ * Puxar para atualizar. A roda só aparece quando a pessoa puxou: se seguisse
+ * toda atualização de fundo, a lista desceria sozinha e podia ficar presa.
+ */
+export function usePull(refetch: () => Promise<unknown>) {
+	const [refreshing, setRefreshing] = useState(false);
+	return {
+		refreshing,
+		onRefresh: () => {
+			setRefreshing(true);
+			void refetch().finally(() => setRefreshing(false));
+		},
+	};
+}

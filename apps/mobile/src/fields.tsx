@@ -36,6 +36,7 @@ export function TextField({
 	onChange,
 	long = false,
 	half = false,
+	maxHeight,
 	...props
 }: Omit<TextInputProps, "value" | "onChangeText" | "onChange" | "style"> & {
 	label: string;
@@ -44,6 +45,8 @@ export function TextField({
 	long?: boolean;
 	/** Divide a linha com outro campo curto. */
 	half?: boolean;
+	/** Texto longo colado rola dentro do campo em vez de empurrar o botão. */
+	maxHeight?: number;
 }) {
 	return (
 		<View style={[styles.field, half && styles.half]}>
@@ -60,7 +63,7 @@ export function TextField({
 				selectionColor={color.primary}
 				textAlignVertical={long ? "top" : "center"}
 				{...props}
-				style={[styles.input, long && styles.inputLong]}
+				style={[styles.input, long && styles.inputLong, { maxHeight }]}
 				value={value}
 			/>
 		</View>

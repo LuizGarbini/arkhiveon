@@ -6,15 +6,15 @@ import Svg, { Defs, Ellipse, RadialGradient, Stop } from "react-native-svg";
 import { color } from "./theme";
 
 const poses = {
-	acenar: require("../assets/mestre/acenar.webp"),
-	perguntar: require("../assets/mestre/perguntar.webp"),
-	preparar: require("../assets/mestre/preparar.webp"),
-	celebrar: require("../assets/mestre/celebrar.webp"),
-	dormir: require("../assets/mestre/dormir.webp"),
+	acenar: require("../assets/grimorio/acenar.webp"),
+	perguntar: require("../assets/grimorio/perguntar.webp"),
+	preparar: require("../assets/grimorio/preparar.webp"),
+	celebrar: require("../assets/grimorio/celebrar.webp"),
+	dormir: require("../assets/grimorio/dormir.webp"),
 };
 
-/** O Mestre Vinte, mascote do Arkhiveon. Arte de Gabriel Arroyo. */
-export function MestreVinte({
+/** O Grimório, mascote do Arkhiveon. */
+export function Mascot({
 	pose,
 	size,
 }: {

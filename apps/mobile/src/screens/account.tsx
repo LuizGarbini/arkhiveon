@@ -95,6 +95,11 @@ export function AccountScreen() {
 								onPress={() => nav.navigate("Quests")}
 							/>
 							<MenuRow
+								icon="git-network"
+								label="Árvore genealógica"
+								onPress={() => nav.navigate("Family")}
+							/>
+							<MenuRow
 								icon="images"
 								label="Imagens"
 								onPress={() => nav.navigate("Images")}
@@ -106,6 +111,20 @@ export function AccountScreen() {
 									onPress={() => nav.navigate("Library")}
 								/>
 							) : null}
+							{active.system === "ordem" ? (
+								<MenuRow
+									detail="Ameaças e tokens"
+									icon="skull"
+									label="Arquivos Secretos"
+									onPress={() => nav.navigate("SecretFiles")}
+								/>
+							) : null}
+							<MenuRow
+								detail="Espaço e registros do plano"
+								icon="pie-chart"
+								label="Consumo"
+								onPress={() => nav.navigate("Usage")}
+							/>
 							<MenuRow
 								detail="Fichas, sessões e mundo num arquivo"
 								icon="download"
@@ -117,6 +136,14 @@ export function AccountScreen() {
 				) : null}
 
 				<View>
+					<MenuRow
+						detail="Importar campanha e ajustes do site"
+						icon="settings"
+						label="Preferências"
+						onPress={() =>
+							nav.navigate("Web", { path: "/settings", title: "Preferências" })
+						}
+					/>
 					<MenuRow
 						external
 						icon="logo-discord"

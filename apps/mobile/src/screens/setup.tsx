@@ -32,7 +32,7 @@ import { useCampaignActions, useOwnedWorlds } from "../campaign-data";
 import { RollableD20 } from "../d20";
 import { fold, type IconName } from "../entities";
 import { SwitchField, TextField } from "../fields";
-import { MestreVinte } from "../mestre";
+import { Mascot } from "../mascot";
 import { useNav } from "../navigation";
 import { useProfile } from "../session";
 import { taglines } from "../taglines";
@@ -211,7 +211,7 @@ export function SetupScreen() {
 	if (busy)
 		return (
 			<View style={[styles.screen, styles.stage]}>
-				<MestreVinte pose="preparar" size={280} />
+				<Mascot pose="preparar" size={280} />
 				<Text accessibilityLiveRegion="polite" style={text.title}>
 					Montando sua mesa…
 				</Text>
@@ -231,7 +231,7 @@ export function SetupScreen() {
 				{phase === "built" ? (
 					<View key="built" style={styles.stage}>
 						<Appear>
-							<MestreVinte pose="celebrar" size={280} />
+							<Mascot pose="celebrar" size={280} />
 						</Appear>
 						<Appear order={2}>
 							<Text
@@ -483,11 +483,11 @@ function Progress({ step, of }: { step: number; of: number }) {
 	);
 }
 
-/** O Mestre Vinte faz as perguntas. */
+/** O Grimório faz as perguntas. */
 function Guide({ says }: { says: string }) {
 	return (
 		<View style={styles.guide}>
-			<MestreVinte pose="perguntar" size={96} />
+			<Mascot pose="perguntar" size={96} />
 			<View style={styles.bubble}>
 				<View style={styles.bubbleTip} />
 				<Appear key={says}>

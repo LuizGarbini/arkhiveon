@@ -19,6 +19,7 @@ import * as Updates from "expo-updates";
 import type { ReactNode } from "react";
 import {
 	AppState,
+	Platform,
 	StyleSheet,
 	Text,
 	useWindowDimensions,
@@ -50,6 +51,7 @@ import {
 } from "./screens/compendium";
 import { DashboardScreen } from "./screens/dashboard";
 import { DetailScreen } from "./screens/detail";
+import { FamilyScreen } from "./screens/family";
 import {
 	EditCharacterScreen,
 	FormScreen,
@@ -71,6 +73,8 @@ import {
 } from "./screens/lists";
 import { LootScreen, QuestFormScreen, QuestsScreen } from "./screens/quests";
 import { QuickEditScreen, RelationScreen } from "./screens/quick";
+import { SearchScreen } from "./screens/search";
+import { SecretFilesScreen } from "./screens/secret-files";
 import { ScheduleScreen, SetupScreen } from "./screens/setup";
 import { SheetScreen } from "./screens/sheet";
 import { TableScreen } from "./screens/table";
@@ -79,6 +83,8 @@ import {
 	TableDiceScreen,
 	TableMenuScreen,
 } from "./screens/table-sheets";
+import { CopyCharacterScreen, ImportCrisScreen } from "./screens/transfer";
+import { UsageScreen } from "./screens/usage";
 import { WebScreen } from "./screens/web";
 import { SessionProvider, useSession } from "./session";
 import { color, font, gutter, radius, text } from "./theme";
@@ -164,6 +170,15 @@ function Gate() {
 	);
 }
 
+// O iOS descarta toques enquanto a tela desliza. Com a troca curta, quem volta e
+// já toca numa aba não perde o toque.
+const push = {
+	headerShown: false,
+	...(Platform.OS === "ios"
+		? ({ animation: "simple_push", animationDuration: 230 } as const)
+		: {}),
+};
+
 const sheet = {
 	presentation: "formSheet",
 	sheetGrabberVisible: true,
@@ -179,7 +194,7 @@ function Navigator() {
 		return <Failure error={error} onRetry={() => void reload()} />;
 	return (
 		<NavigationContainer ref={navigationRef} theme={theme}>
-			<Stack.Navigator screenOptions={{ headerShown: false }}>
+			<Stack.Navigator screenOptions={push}>
 				<Stack.Screen component={Tabs} name="Tabs" />
 				<Stack.Screen component={SheetScreen} name="Sheet" />
 				<Stack.Screen component={WorldListScreen} name="World" />
@@ -191,6 +206,14 @@ function Navigator() {
 				<Stack.Screen component={ImagesScreen} name="Images" />
 				<Stack.Screen component={QuestsScreen} name="Quests" />
 				<Stack.Screen component={CompendiumScreen} name="Compendium" />
+				<Stack.Screen
+					component={SearchScreen}
+					name="Search"
+					options={{ animation: "fade_from_bottom" }}
+				/>
+				<Stack.Screen component={FamilyScreen} name="Family" />
+				<Stack.Screen component={UsageScreen} name="Usage" />
+				<Stack.Screen component={SecretFilesScreen} name="SecretFiles" />
 				<Stack.Screen
 					component={PhotoScreen}
 					name="Photo"
@@ -237,6 +260,8 @@ function Navigator() {
 					<Stack.Screen component={InventoryItemScreen} name="InventoryItem" />
 					<Stack.Screen component={QuickEditScreen} name="QuickEdit" />
 					<Stack.Screen component={RelationScreen} name="Relation" />
+					<Stack.Screen component={CopyCharacterScreen} name="CopyCharacter" />
+					<Stack.Screen component={ImportCrisScreen} name="ImportCris" />
 					<Stack.Screen component={LootScreen} name="Loot" />
 					<Stack.Screen component={ImageEditScreen} name="ImageEdit" />
 					<Stack.Screen component={LibraryFileScreen} name="LibraryFile" />

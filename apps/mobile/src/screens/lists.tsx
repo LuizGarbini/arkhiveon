@@ -2,7 +2,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import type { RouteProp } from "@react-navigation/native";
 import { LinearGradient } from "expo-linear-gradient";
 import { useDeferredValue, useMemo, useState } from "react";
-import { FlatList, StyleSheet, Text, View } from "react-native";
+import { FlatList, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { Character, Session } from "@/lib/store/types";
 import { useCampaign } from "../campaign";
 import { classLine, healthMax, systemName } from "../character";
@@ -29,11 +29,13 @@ import {
 	Failure,
 	HpBar,
 	IconButton,
+	MenuRow,
 	ScreenHeader,
 	SearchField,
 	Segments,
 	SkeletonRows,
 	Touchable,
+	usePull,
 } from "../ui";
 
 /** Busca pequena demais não merece um campo ocupando a tela. */
@@ -70,7 +72,6 @@ function ListBody<T extends Entity>({
 		isPending: boolean;
 		isError: boolean;
 		error: unknown;
-		isRefetching: boolean;
 		refetch: () => Promise<unknown>;
 	};
 	found: T[];
@@ -78,6 +79,7 @@ function ListBody<T extends Entity>({
 	searching: boolean;
 	emptyAction?: { label: string; onPress: () => void };
 }) {
+	const pull = usePull(query.refetch);
 	if (query.isPending) return <SkeletonRows />;
 	if (query.isError && found.length === 0)
 		return <Failure error={query.error} onRetry={() => void query.refetch()} />;
@@ -94,6 +96,7 @@ function ListBody<T extends Entity>({
 		<FlatList
 			contentContainerStyle={styles.list}
 			data={found}
+			automaticallyAdjustKeyboardInsets
 			keyboardDismissMode="on-drag"
 			keyboardShouldPersistTaps="handled"
 			keyExtractor={(item) => item.id}
@@ -115,8 +118,7 @@ function ListBody<T extends Entity>({
 					/>
 				)
 			}
-			onRefresh={() => void query.refetch()}
-			refreshing={query.isRefetching}
+			{...pull}
 			renderItem={({ item }) => renderItem(item)}
 		/>
 	);
@@ -203,7 +205,10 @@ function CharacterRow({ character }: { character: Character }) {
 			</View>
 			{max > 0 ? (
 				<View style={styles.hp}>
-					<Text maxFontSizeMultiplier={1.2} style={styles.hpText}>
+					<Text
+						maxFontSizeMultiplier={1.2}
+						style={[styles.hpText, character.health <= 0 && styles.hpDown]}
+					>
 						{character.health}
 						<Text style={styles.hpMax}>/{max}</Text>
 					</Text>
@@ -284,7 +289,6 @@ function SessionRow({ session }: { session: Session }) {
 	);
 }
 
-/** As seis coleções do mundo cabem numa tela, sem rolagem. */
 /** O tom do bloco, bem fraco, para o fundo. */
 const faded = (tint: string) =>
 	tint.replace(/^hsla?\(([^)]*)\)$/, (_, parts: string) => {
@@ -298,56 +302,85 @@ export function WorldScreen() {
 	const overview = useWorldOverview();
 	return (
 		<View style={styles.screen}>
-			<ScreenHeader subtitle={active?.name} title="Mundo" />
-			<View style={styles.grid}>
-				{worldKinds.map((kind, index) => {
-					const spec = kinds[kind];
-					const { count, latest } = overview[kind];
-					return (
-						<Appear key={kind} order={index} style={styles.tileSlot}>
-							<Touchable
-								accessibilityLabel={`${spec.plural}${count === null ? "" : `, ${count}`}`}
-								onPress={() => nav.navigate("World", { kind })}
-								style={styles.tile}
-							>
-								<LinearGradient
-									colors={[faded(spec.tint), "transparent"]}
-									end={{ x: 0.7, y: 1 }}
-									start={{ x: 0, y: 0 }}
-									style={StyleSheet.absoluteFill}
-								/>
-								<View style={styles.tileTop}>
-									<Ionicons name={spec.icon} size={26} color={spec.tint} />
-									<Text maxFontSizeMultiplier={1.2} style={styles.tileCount}>
-										{count ?? "–"}
-									</Text>
-								</View>
-								<View>
-									<Text
-										maxFontSizeMultiplier={1.2}
-										numberOfLines={1}
-										style={text.heading}
-									>
-										{spec.plural}
-									</Text>
-									<View style={styles.tileLatest}>
-										{(count === 0 ? ["Nada ainda"] : latest).map((name) => (
-											<Text
-												key={name}
-												maxFontSizeMultiplier={1.2}
-												numberOfLines={1}
-												style={text.small}
-											>
-												{name}
-											</Text>
-										))}
+			<ScreenHeader subtitle={active?.name} title="Mundo">
+				<IconButton
+					filled
+					icon="search"
+					label="Buscar na campanha"
+					onPress={() => nav.navigate("Search")}
+				/>
+			</ScreenHeader>
+			<ScrollView contentContainerStyle={styles.world}>
+				<View style={styles.grid}>
+					{worldKinds.map((kind, index) => {
+						const spec = kinds[kind];
+						const { count, latest } = overview[kind];
+						return (
+							<Appear key={kind} order={index} style={styles.tileSlot}>
+								<Touchable
+									accessibilityLabel={`${spec.plural}${count === null ? "" : `, ${count}`}`}
+									onPress={() => nav.navigate("World", { kind })}
+									style={styles.tile}
+								>
+									<LinearGradient
+										colors={[faded(spec.tint), "transparent"]}
+										end={{ x: 0.7, y: 1 }}
+										start={{ x: 0, y: 0 }}
+										style={StyleSheet.absoluteFill}
+									/>
+									<View style={styles.tileTop}>
+										<Ionicons name={spec.icon} size={26} color={spec.tint} />
+										<Text maxFontSizeMultiplier={1.2} style={styles.tileCount}>
+											{count ?? "–"}
+										</Text>
 									</View>
-								</View>
-							</Touchable>
-						</Appear>
-					);
-				})}
-			</View>
+									<View>
+										<Text
+											maxFontSizeMultiplier={1.2}
+											numberOfLines={1}
+											style={text.heading}
+										>
+											{spec.plural}
+										</Text>
+										<View style={styles.tileLatest}>
+											{(count === 0 ? ["Nada ainda"] : latest).map((name) => (
+												<Text
+													key={name}
+													maxFontSizeMultiplier={1.2}
+													numberOfLines={1}
+													style={text.small}
+												>
+													{name}
+												</Text>
+											))}
+										</View>
+									</View>
+								</Touchable>
+							</Appear>
+						);
+					})}
+				</View>
+				<MenuRow
+					detail="Quem é parente de quem"
+					icon="git-network"
+					label="Árvore genealógica"
+					onPress={() => nav.navigate("Family")}
+				/>
+				<MenuRow
+					detail="O que o grupo busca e o que já achou"
+					icon="compass"
+					label="Missões e espólio"
+					onPress={() => nav.navigate("Quests")}
+				/>
+				{active?.system === "ordem" ? (
+					<MenuRow
+						detail="Ameaças e tokens de Ordem Paranormal"
+						icon="skull"
+						label="Arquivos Secretos"
+						onPress={() => nav.navigate("SecretFiles")}
+					/>
+				) : null}
+			</ScrollView>
 		</View>
 	);
 }
@@ -454,6 +487,7 @@ const styles = StyleSheet.create({
 	},
 	rowText: { flex: 1, minWidth: 0, gap: 2 },
 	hp: { width: 64, gap: 5, alignItems: "flex-end" },
+	hpDown: { color: color.destructive },
 	hpText: {
 		color: color.foreground,
 		fontFamily: font.semibold,
@@ -470,19 +504,18 @@ const styles = StyleSheet.create({
 		backgroundColor: color.primaryMuted,
 	},
 	numberText: { color: color.primary, fontFamily: font.bold, fontSize: 18 },
+	world: { paddingHorizontal: gutter, paddingBottom: 24 },
 	grid: {
-		flex: 1,
 		flexDirection: "row",
 		flexWrap: "wrap",
-		alignContent: "flex-start",
 		gap: 12,
-		padding: gutter,
 		paddingTop: 4,
+		paddingBottom: 10,
 	},
 	tileSlot: { flexBasis: "45%", flexGrow: 1 },
 	tile: {
-		minHeight: 146,
-		gap: 14,
+		minHeight: 132,
+		gap: 10,
 		overflow: "hidden",
 		padding: 14,
 		justifyContent: "space-between",

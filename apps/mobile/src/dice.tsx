@@ -33,6 +33,10 @@ interface RollRequest {
 	damage?: string;
 	/** Ordem Paranormal: rola tantos d20 e fica com o maior; com zero, o menor de dois. */
 	pool?: number;
+	/** Dano do crítico já pronto; sem ele, os dados dobram. */
+	critDamage?: string;
+	/** Menor valor no d20 que é crítico. */
+	critFrom?: number;
 }
 interface Result extends RollRequest {
 	/** Muda a cada rolagem e reinicia a animação. */
@@ -70,7 +74,8 @@ function check(request: RollRequest, mode: Mode, id: number): Result {
 function damageRoll(request: RollRequest, critical: boolean, id: number) {
 	const dice: number[] = [];
 	let modifier = 0;
-	for (const [, sign, count, sides, flat] of (request.damage ?? "")
+	const ready = critical ? request.critDamage : undefined;
+	for (const [, sign, count, sides, flat] of (ready ?? request.damage ?? "")
 		.replace(/−/g, "-")
 		.matchAll(/([+-]?)\s*(?:(\d*)d(\d+)|(\d+))/gi)) {
 		const factor = sign === "-" ? -1 : 1;
@@ -78,7 +83,10 @@ function damageRoll(request: RollRequest, critical: boolean, id: number) {
 			modifier += factor * Number(flat);
 			continue;
 		}
-		const times = Math.min(60, Number(count || 1) * (critical ? 2 : 1));
+		const times = Math.min(
+			60,
+			Number(count || 1) * (critical && !ready ? 2 : 1),
+		);
 		for (let i = 0; i < times; i++) dice.push(factor * die(Number(sides)));
 	}
 	const sum = dice.reduce((total, value) => total + value, 0);
@@ -161,7 +169,7 @@ function ResultCard({
 }) {
 	const insets = useSafeAreaInsets();
 	const attack = result.kind === "check";
-	const critical = attack && result.kept === 20;
+	const critical = attack && result.kept >= (result.critFrom ?? 20);
 	const fumble = attack && result.kept === 1;
 	const tint = critical
 		? color.success
@@ -189,7 +197,7 @@ function ResultCard({
 					<Die key={result.id} tint={tint} value={result.total} />
 					<View
 						accessible
-						accessibilityLabel={`${result.label}: ${result.total}${critical ? ", 20 natural" : fumble ? ", 1 natural" : ""}`}
+						accessibilityLabel={`${result.label}: ${result.total}${critical ? ", crítico" : fumble ? ", 1 natural" : ""}`}
 						style={styles.text}
 					>
 						<Text numberOfLines={1} style={text.heading}>
@@ -197,7 +205,9 @@ function ResultCard({
 						</Text>
 						<Text numberOfLines={1} style={[text.small, { color: tint }]}>
 							{critical
-								? "20 natural!"
+								? result.kept === 20
+									? "20 natural!"
+									: `Crítico com ${result.kept}!`
 								: fumble
 									? "1 natural"
 									: `${dice}  ${result.modifier ? signed(result.modifier) : ""}`}
@@ -238,7 +248,7 @@ function ResultCard({
 					>
 						<Text style={styles.damageLabel}>
 							{attack
-								? `Rolar dano${critical ? " crítico" : ""} · ${result.damage}`
+								? `Rolar dano${critical ? " crítico" : ""} · ${(critical && result.critDamage) || result.damage}`
 								: "Rolar dano de novo"}
 						</Text>
 					</Touchable>

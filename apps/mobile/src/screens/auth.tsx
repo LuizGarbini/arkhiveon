@@ -12,7 +12,7 @@ import {
 	View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { MestreVinte } from "../mestre";
+import { Mascot } from "../mascot";
 import {
 	sendPasswordReset,
 	signIn,
@@ -158,7 +158,7 @@ export function AuthScreen() {
 						keyboardShouldPersistTaps="handled"
 					>
 						<View style={styles.brand}>
-							<MestreVinte
+							<Mascot
 								pose="acenar"
 								size={typing ? 110 : mode === "register" ? 190 : 230}
 							/>
