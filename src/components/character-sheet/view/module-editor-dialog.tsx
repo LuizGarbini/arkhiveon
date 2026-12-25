@@ -28,6 +28,7 @@ import {
 	readRestorableDraft,
 } from "@/lib/form-draft";
 import {
+	customModuleTitleError,
 	isCustomSheetModule,
 	lockSheetModuleTitle,
 	SHEET_MODULE_LABELS,
@@ -274,19 +275,7 @@ function ModuleEditorDialogForm({
 		}));
 	}, [layout.modules]);
 
-	const validateTitle = (val: string) => {
-		const trimmed = val.trim();
-		if (!trimmed) {
-			return "O título é obrigatório";
-		}
-		if (
-			trimmed.toLowerCase() === "novo texto livre" ||
-			trimmed.toLowerCase() === "novo bloco de stats"
-		) {
-			return "Por favor, digite um título personalizado e diferente do padrão";
-		}
-		return null;
-	};
+	const validateTitle = customModuleTitleError;
 
 	const handleTabChange = (nextId: string) => {
 		const nextIndex = tabs.findIndex((t) => t.id === nextId);

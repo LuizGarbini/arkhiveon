@@ -17,6 +17,14 @@ function ErrorPreview() {
 				message: "Falha simulada com objeto simples.",
 				source: "error-preview",
 			};
+		case "type":
+			throw new TypeError(
+				"Cannot read properties of undefined (reading 'name')",
+			);
+		case "chunk":
+			throw new TypeError(
+				"Failed to fetch dynamically imported module: /assets/sheet-Bx81.js",
+			);
 		case "empty":
 			throw new Error("");
 		case "aggregate":

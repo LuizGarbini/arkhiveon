@@ -438,11 +438,11 @@ function FactionDetailPage() {
 									Excluir facção?
 								</h3>
 								<p className="mt-2 text-sm text-muted-foreground">
-									Tem certeza que deseja excluir{" "}
+									Isso exclui{" "}
 									<span className="font-semibold text-foreground">
 										{faction.name || "Sem nome"}
-									</span>
-									? Esta ação não pode ser desfeita.
+									</span>{" "}
+									para todos que têm acesso. Não dá para desfazer.
 								</p>
 								<div className="mt-5 flex justify-end gap-2">
 									<Button
@@ -458,7 +458,7 @@ function FactionDetailPage() {
 										onClick={handleDelete}
 									>
 										<Trash2 className="h-3.5 w-3.5" />
-										Excluir
+										Excluir facção
 									</Button>
 								</div>
 							</div>

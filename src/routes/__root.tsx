@@ -33,6 +33,7 @@ import {
 	isCampaignLoadPending,
 	needsAppOnboarding,
 } from "@/lib/campaign-bootstrap";
+import { errorMessageForPeople } from "@/lib/error-copy";
 import { keepPendingInvite, takePendingInvite } from "@/lib/invite-link";
 import { useInviteRealtime } from "@/lib/invite-realtime";
 import {
@@ -512,6 +513,9 @@ function UpgradeLimitDialog({ onDismiss }: { onDismiss: () => void }) {
 	);
 }
 
+const SYNC_ERROR_FALLBACK =
+	"Suas últimas mudanças podem não ter sido salvas. Confira a conexão e recarregue a página.";
+
 function SyncErrorBanner({ error }: { error: string }) {
 	return (
 		<div
@@ -521,7 +525,9 @@ function SyncErrorBanner({ error }: { error: string }) {
 			<AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
 			<div>
 				<p className="font-semibold text-foreground">Falha ao sincronizar</p>
-				<p className="mt-0.5 leading-normal text-muted-foreground">{error}</p>
+				<p className="mt-0.5 leading-normal text-muted-foreground">
+					{errorMessageForPeople(error, SYNC_ERROR_FALLBACK)}
+				</p>
 			</div>
 		</div>
 	);
