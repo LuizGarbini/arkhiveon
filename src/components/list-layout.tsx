@@ -116,14 +116,14 @@ export function ListLayout({
 							className={cn(
 								"flex h-[44px] shrink-0 cursor-pointer select-none items-center gap-2 rounded-xl border px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
 								activeCount > 0
-									? "border-primary/40 bg-primary/10 text-primary"
+									? "border-foreground/25 bg-foreground/10 text-foreground"
 									: "border-border/70 bg-background/55 text-foreground hover:bg-muted/50 data-popup-open:bg-muted/50",
 							)}
 						>
 							<Filter aria-hidden className="size-4" />
 							Filtros
 							{activeCount > 0 && (
-								<span className="rounded-full bg-primary/15 px-1.5 font-semibold tabular-nums">
+								<span className="rounded-full bg-foreground/10 px-1.5 font-semibold tabular-nums">
 									{activeCount}
 								</span>
 							)}
@@ -188,7 +188,7 @@ function FilterGroupDropdown({
 				<span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
 					{group.label}
 					{isGroupActive && (
-						<span className="h-1.5 w-1.5 rounded-full bg-primary" />
+						<span className="h-1.5 w-1.5 rounded-full bg-foreground/60" />
 					)}
 				</span>
 				{isGroupActive && (
@@ -209,7 +209,7 @@ function FilterGroupDropdown({
 					className={cn(
 						"flex h-[44px] min-h-[44px] w-full items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-semibold transition-all cursor-pointer select-none text-left outline-none",
 						isGroupActive
-							? "border-primary/50 bg-primary/15 text-primary font-bold ring-1 ring-primary/25 shadow-xs"
+							? "border-foreground/25 bg-foreground/10 text-foreground font-semibold"
 							: "border-border/70 bg-background/80 text-foreground hover:border-border-hover/80 hover:bg-card-elevated/40 focus-visible:border-primary/50 focus-visible:ring-2 focus-visible:ring-primary/20",
 					)}
 					aria-label={`Filtrar por ${group.label}`}
@@ -225,7 +225,7 @@ function FilterGroupDropdown({
 					<ChevronDown
 						className={cn(
 							"h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform duration-200",
-							open && "rotate-180 text-primary",
+							open && "rotate-180 text-foreground",
 						)}
 					/>
 				</DropdownMenuTrigger>
@@ -244,13 +244,13 @@ function FilterGroupDropdown({
 							className={cn(
 								"flex items-center justify-between rounded-xl px-2.5 py-2 text-xs font-medium cursor-pointer transition-colors",
 								!isGroupActive
-									? "bg-primary/15 font-bold text-primary"
+									? "bg-foreground/10 font-semibold text-foreground"
 									: "text-muted-foreground hover:bg-muted/40 hover:text-foreground",
 							)}
 						>
 							<span className="truncate">Todos ({group.label})</span>
 							{!isGroupActive && (
-								<Check className="h-3.5 w-3.5 text-primary shrink-0" />
+								<Check className="h-3.5 w-3.5 text-foreground shrink-0" />
 							)}
 						</DropdownMenuItem>
 
@@ -266,7 +266,7 @@ function FilterGroupDropdown({
 									className={cn(
 										"flex items-center justify-between rounded-xl px-2.5 py-2 text-xs font-medium cursor-pointer transition-colors",
 										isSelected
-											? "bg-primary/15 font-bold text-primary"
+											? "bg-foreground/10 font-semibold text-foreground"
 											: "text-foreground hover:bg-muted/40",
 									)}
 								>
@@ -277,7 +277,7 @@ function FilterGroupDropdown({
 										<span className="truncate">{opt.label}</span>
 									</span>
 									{isSelected && (
-										<Check className="h-3.5 w-3.5 text-primary shrink-0" />
+										<Check className="h-3.5 w-3.5 text-foreground shrink-0" />
 									)}
 								</DropdownMenuItem>
 							);

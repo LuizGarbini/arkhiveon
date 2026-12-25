@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Map as MapIcon } from "lucide-react";
 import { useDeferredValue, useMemo, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
+import { RpgMap } from "@/components/icons/rpg-icons";
 import { ListLayout } from "@/components/list-layout";
 import { LocationCard } from "@/components/location-card";
 import { LocationForm } from "@/components/location-form";
@@ -73,8 +73,8 @@ function RouteComponent() {
 			<PageHeader
 				title="Locais e Mapas"
 				description="Cidades, dungeons e fronteiras já exploradas"
-				Icon={MapIcon}
-				iconColor="text-rose-300"
+				Icon={RpgMap}
+				iconColor="text-muted-foreground"
 				eyebrow="Cartografia"
 				count={visibleLocations.length}
 				action={<LocationForm />}
@@ -115,7 +115,7 @@ function RouteComponent() {
 								))}
 						{!isLoading && filteredLocations.length === 0 && (
 							<EmptyState
-								Icon={MapIcon}
+								Icon={RpgMap}
 								title="Nenhum local encontrado"
 								description="Registre os reinos e cenários que o grupo descobre."
 							/>

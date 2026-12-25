@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { BookOpen, Mail, ShieldCheck, User, WandSparkles } from "lucide-react";
+import { Mail, ShieldCheck, WandSparkles } from "lucide-react";
 import { TablePhotoCard } from "@/components/account/table-photo-card";
+import { RpgHero, RpgTome } from "@/components/icons/rpg-icons";
 import { PageHeader } from "@/components/page-header";
 import { personName } from "@/lib/account/person-name";
 import {
@@ -48,8 +49,8 @@ export function AccountPage() {
 			<PageHeader
 				title={userName}
 				description="Seu perfil de aventureiro, sessão atual e um resumo do arquivo conectado nesta campanha"
-				Icon={User}
-				iconColor="text-primary"
+				Icon={RpgHero}
+				iconColor="text-muted-foreground"
 				eyebrow="Minha Conta"
 			/>
 
@@ -66,7 +67,7 @@ export function AccountPage() {
 						<section className="rounded-2xl border border-border/70 bg-card/80 p-5 shadow-sm shadow-black/5">
 							<div className="flex items-center gap-4">
 								<div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-primary/20 bg-primary/10 text-primary">
-									<User className="h-7 w-7" />
+									<RpgHero className="h-7 w-7" />
 								</div>
 								<div className="min-w-0">
 									<p className="font-display truncate text-xl font-bold text-foreground">
@@ -125,7 +126,7 @@ export function AccountPage() {
 									sincronizadas automaticamente entre sessões.
 								</p>
 							</div>
-							<div className="flex items-center gap-2 rounded-2xl border border-emerald-500/20 bg-emerald-500/10 px-3 py-2 text-[12px] font-bold text-emerald-300">
+							<div className="flex items-center gap-2 rounded-2xl border border-border bg-foreground/5 px-3 py-2 text-[12px] font-bold text-muted-foreground">
 								<ShieldCheck className="h-4 w-4" />
 								Proteção ativa
 							</div>
@@ -151,7 +152,7 @@ function InfoRow({ label, value }: { label: string; value: string }) {
 function Metric({ label, value }: { label: string; value: number }) {
 	return (
 		<div className="rounded-2xl border border-border/70 bg-background/45 p-4">
-			<BookOpen className="h-4 w-4 text-primary" />
+			<RpgTome className="h-4 w-4 text-primary" />
 			<p className="font-display mt-3 text-2xl font-bold text-foreground">
 				{value}
 			</p>

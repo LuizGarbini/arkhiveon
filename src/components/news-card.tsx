@@ -168,7 +168,7 @@ export function NewsCard({ news }: NewsCardProps) {
 							{news.category || "Rumor"}
 						</span>
 						{news.visibility === "master_secret" && (
-							<span className="rounded bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-300">
+							<span className="rounded bg-foreground/5 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
 								Segredo
 							</span>
 						)}
