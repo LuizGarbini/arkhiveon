@@ -593,6 +593,51 @@ describe("painel de combate", () => {
 		]);
 	});
 
+	it("em Ordem rola os d20 da Agilidade e fica com o maior mais a perícia", async () => {
+		const agent = (id: string, agility: number) =>
+			({
+				...characterDefaults,
+				id,
+				createdAt: 1,
+				system: "ordem",
+				characterName: id,
+				systemAttributes: { agility },
+				customFields: { pericias: { iniciativa: 5 } },
+			}) as Character;
+		useRPGStore.setState({
+			activeCampaignId: "camp",
+			characters: [agent("dante", 3), agent("agatha", 0)],
+		});
+		useVTTStore.setState({
+			tokens: [
+				token({ id: "tok-dante", name: "Dante", characterId: "dante" }),
+				token({ id: "tok-agatha", name: "Agatha", characterId: "agatha" }),
+				token({ id: "tok-goblin", name: "Goblin" }),
+			],
+			selectedTokenIds: ["tok-dante", "tok-agatha", "tok-goblin"],
+		});
+		render(<VTTCombatPanel />);
+		await screen.findByRole("button", { name: "Rolar d20 e adicionar" });
+		const faces = [0.1, 0.8, 0.4, 0.9, 0.2];
+		await act(async () => {
+			await useCombatStore
+				.getState()
+				.addSelected("roll", () => faces.shift() ?? 0);
+		});
+		expect(db.initiativeRolls.map((roll) => roll.token_id)).toEqual([
+			"tok-goblin",
+		]);
+		expect(
+			selectOrderedCombatants(useCombatStore.getState()).map(
+				({ tokenId, initiative, dex }) => [tokenId, initiative, dex],
+			),
+		).toEqual([
+			["tok-dante", 22, 3],
+			["tok-goblin", 11, null],
+			["tok-agatha", 10, 0],
+		]);
+	});
+
 	it("retira o nome, a iniciativa e o retrato sob névoa e os restitui ao revelar", async () => {
 		db.round = 3;
 		db.turnId = "c-vigia";
