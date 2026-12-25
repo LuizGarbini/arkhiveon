@@ -1,9 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.8";
-import {
-	handleStripeEvent,
-	type PlanChange,
-} from "../_shared/stripe-plan.ts";
+import { listSubscriptions } from "../_shared/stripe-customer.ts";
+import { handleStripeEvent, type PlanChange } from "../_shared/stripe-plan.ts";
 
 // Esta função é chamada pelo Stripe, que não manda login do Supabase: no
 // config.toml ela fica com verify_jwt = false. Quem garante a origem é a
@@ -79,10 +77,15 @@ serve(async (req) => {
 				},
 				{ onConflict: "user_id" },
 			);
+			// Conta já excluída: não há plano para gravar, e reenviar não ajuda.
+			if (error?.code === "23503") return null;
 			return error ? { message: error.message } : null;
 		};
 
-		const result = await handleStripeEvent(event, upsertPlan);
+		const result = await handleStripeEvent(event, {
+			loadSubscriptions: (customerId) => listSubscriptions(stripe, customerId),
+			upsertPlan,
+		});
 		return jsonResponse(result.body, result.status);
 	} catch (err) {
 		// Erro inesperado: 500 para o Stripe tentar de novo mais tarde.
