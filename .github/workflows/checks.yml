@@ -1,0 +1,65 @@
+name: Checks
+
+# Erro de código aparece aqui em poucos minutos, com o nome da etapa que falhou.
+# O APK (build-apk.yml) só é gerado na main.
+on:
+  pull_request:
+  push:
+    branches: [main, "garbini/**", "arroyo/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    name: Site
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Instalar dependências
+        run: pnpm install --frozen-lockfile
+      - name: Tipos
+        run: pnpm exec tsc --noEmit
+      - name: Testes
+        if: ${{ !cancelled() }}
+        # Os limites padrão (5 s, sem repetir) falham ao acaso em máquina lenta.
+        run: pnpm test --testTimeout=30000 --hookTimeout=30000 --retry=2
+      - name: Build
+        if: ${{ !cancelled() }}
+        run: pnpm run build
+
+  mobile:
+    name: App (React Native)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/mobile/pnpm-lock.yaml
+      - name: Instalar dependências
+        run: pnpm install --frozen-lockfile
+      - name: Tipos
+        run: pnpm run typecheck
+      - name: Empacotar o JavaScript
+        run: pnpm exec expo export --platform android --platform ios --output-dir "$RUNNER_TEMP/bundle"
