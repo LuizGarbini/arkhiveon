@@ -4,14 +4,12 @@ import {
 	ArrowUpRight,
 	BookOpen,
 	ChevronDown,
-	Compass,
 	Ellipsis,
 	Expand,
 	Eye,
 	FolderPlus,
 	Pencil,
 	Plus,
-	Sparkles,
 	Trash2,
 	Users,
 } from "lucide-react";
@@ -39,17 +37,14 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Field } from "@/components/ui/form-tabs";
 import { Input } from "@/components/ui/input";
-import { Select } from "@/components/ui/select";
 import { SceneFolderStrip } from "@/components/vtt/scene-folder-strip";
 import { VTTAmbienceControl } from "@/components/vtt/vtt-ambience";
-import {
-	useMapUpload,
-	VTTMapDropzone,
-	type VTTMapImage,
-} from "@/components/vtt/vtt-map-dropzone";
+import { VTTNewSceneDialog } from "@/components/vtt/vtt-new-scene-dialog";
+import { type PrepCounts, VTTPrepBoard } from "@/components/vtt/vtt-prep-board";
 import { VTTPresenceBar } from "@/components/vtt/vtt-presence-bar";
 import { VTTSceneEditDialog } from "@/components/vtt/vtt-scene-edit-dialog";
 import { useActiveCampaignRole } from "@/lib/store";
+import { getSupabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 import { useCloseSession } from "@/lib/vtt/close-session-store";
 import { clearRightPanelForLibrary } from "@/lib/vtt/right-panel";
@@ -57,14 +52,11 @@ import { nearestScrollLeft } from "@/lib/vtt/scene-bar-scroll";
 import { newSceneId } from "@/lib/vtt/scene-create";
 import { checkSceneDelete } from "@/lib/vtt/scene-delete";
 import { groupSceneBar, normalizeFolderName } from "@/lib/vtt/scene-folders";
+import { countByScene } from "@/lib/vtt/scene-readiness";
 import { stage } from "@/lib/vtt/stage";
-import type {
-	VTTGridScaleUnit,
-	VTTGridType,
-	VTTScene,
-	VTTSceneFolder,
-} from "@/lib/vtt/types";
+import type { VTTScene, VTTSceneFolder } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
+import type { VTTWall } from "@/lib/vtt/walls";
 import { useCompactTable } from "./use-compact-table";
 import {
 	type VTTStaffAccess,
@@ -86,7 +78,10 @@ interface VTTSceneBarProps {
 	onMasterLayer?: () => void;
 	campaignId: string;
 	campaignName: string;
-	onCreateScene: (sceneData: Partial<VTTScene>) => Promise<void>;
+	onCreateScene: (
+		sceneData: Partial<VTTScene>,
+		walls?: VTTWall[],
+	) => Promise<void>;
 	onActivateScene: (sceneId: string) => Promise<void>;
 	onDeleteScene: (sceneId: string) => Promise<void>;
 	onEditScene: (
@@ -144,13 +139,10 @@ export function VTTSceneBar({
 	const setShowRosterDrawer = useVTTStore((s) => s.setShowRosterDrawer);
 
 	const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-	const [newSceneName, setNewSceneName] = useState("");
-	const [newMap, setNewMap] = useState<VTTMapImage | null>(null);
-	const [newGridType, setNewGridType] = useState<VTTGridType>("square");
-	const [newGridSize, setNewGridSize] = useState(70);
-	const [newScaleDistance, setNewScaleDistance] = useState(1.5);
-	const [newScaleUnit, setNewScaleUnit] = useState<VTTGridScaleUnit>("m");
-	const [isSubmitting, setIsSubmitting] = useState(false);
+	const [prepOpen, setPrepOpen] = useState(false);
+	const [prepCounts, setPrepCounts] = useState<PrepCounts>({
+		status: "loading",
+	});
 	const [error, setError] = useState<string | null>(null);
 	const [isActivating, setIsActivating] = useState(false);
 	// Scene waiting for the GM to confirm its deletion.
@@ -176,21 +168,31 @@ export function VTTSceneBar({
 	const folderNameId = useId();
 	const sceneRowId = useId();
 	const renameFolderId = useId();
-	// Id of the scene being drafted in the dialog, kept across retries so a
-	// create that already landed is not inserted twice.
-	const draftSceneIdRef = useRef<string | null>(null);
-	// Map file dropped or picked in the create dialog. The scene is only
-	// created on "Criar Cena"; cancelling mid-upload creates nothing.
-	const mapUpload = useMapUpload(campaignId, (map) => {
-		setNewMap(map);
-		setNewSceneName((name) => name || map.name);
-	});
-
-	const closeCreateModal = () => {
-		mapUpload.cancel();
-		setIsCreateModalOpen(false);
-		setError(null);
-		setNewMap(null);
+	// As contagens são lidas quando o mestre abre o quadro, não a cada render.
+	const openPrep = () => {
+		setPrepOpen(true);
+		setPrepCounts({ status: "loading" });
+		const ids = scenes.map((scene) => scene.id);
+		const client = getSupabase();
+		if (!client) {
+			setPrepCounts({ status: "error" });
+			return;
+		}
+		void Promise.all([
+			client.from("vtt_walls").select("scene_id").in("scene_id", ids),
+			client.from("vtt_tokens").select("scene_id").in("scene_id", ids),
+		]).then(
+			([walls, tokens]) => {
+				if (walls.error || tokens.error) setPrepCounts({ status: "error" });
+				else
+					setPrepCounts({
+						status: "ready",
+						walls: countByScene(walls.data ?? []),
+						tokens: countByScene(tokens.data ?? []),
+					});
+			},
+			() => setPrepCounts({ status: "error" }),
+		);
 	};
 
 	const activeScene = scenes.find((s) => s.id === activeSceneId);
@@ -352,43 +354,6 @@ export function VTTSceneBar({
 			);
 		} finally {
 			setFolderBusy(null);
-		}
-	};
-
-	const handleCreate = async (e: React.FormEvent) => {
-		e.preventDefault();
-		if (!newSceneName.trim() || isSubmitting || mapUpload.isUploading) return;
-
-		draftSceneIdRef.current ??= newSceneId();
-		setIsSubmitting(true);
-		setError(null);
-		try {
-			await onCreateScene({
-				id: draftSceneIdRef.current,
-				campaignId,
-				name: newSceneName.trim(),
-				mapImageUrl: newMap?.url ?? null,
-				gridType: newGridType,
-				gridSize: Number(newGridSize) || 70,
-				gridScaleDistance: Number(newScaleDistance) || 1.5,
-				gridScaleUnit: newScaleUnit,
-				width: newMap?.width ?? 4000,
-				height: newMap?.height ?? 4000,
-				isActive: scenes.length === 0,
-			});
-
-			draftSceneIdRef.current = null;
-			setIsCreateModalOpen(false);
-			setNewSceneName("");
-			setNewMap(null);
-		} catch (error) {
-			setError(
-				error instanceof Error
-					? error.message
-					: "Não foi possível criar a cena. Tente novamente.",
-			);
-		} finally {
-			setIsSubmitting(false);
 		}
 	};
 
@@ -777,6 +742,14 @@ export function VTTSceneBar({
 							<Button
 								type="button"
 								variant="outline"
+								onClick={openPrep}
+								className="h-11 shrink-0 rounded-xl px-3"
+							>
+								Preparar
+							</Button>
+							<Button
+								type="button"
+								variant="outline"
 								aria-label="Nova pasta"
 								onClick={() => {
 									setFolderError(null);
@@ -793,7 +766,6 @@ export function VTTSceneBar({
 								aria-label="Nova cena"
 								onClick={() => {
 									setError(null);
-									draftSceneIdRef.current = null;
 									setIsCreateModalOpen(true);
 								}}
 								className="h-11 shrink-0 rounded-xl px-3"
@@ -1053,128 +1025,38 @@ export function VTTSceneBar({
 				</DialogContent>
 			</Dialog>
 
-			{/* Create Scene Modal */}
-			<Dialog
-				open={isCreateModalOpen}
-				onOpenChange={(open) => {
-					if (open) setIsCreateModalOpen(true);
-					else if (!isSubmitting) closeCreateModal();
-				}}
-			>
-				<DialogContent className="vtt-dialog max-w-md">
-					<DialogHeader>
-						<DialogTitle className="font-display text-lg flex items-center gap-2">
-							<Compass className="h-5 w-5 text-primary" />
-							Preparar uma nova cena
-						</DialogTitle>
-						<DialogDescription className="text-xs text-muted-foreground">
-							Defina o nome, o mapa e as configurações de grid da nova cena.
-						</DialogDescription>
-					</DialogHeader>
-
-					<form onSubmit={handleCreate} className="space-y-4 pt-2">
-						<Field label="Nome da Cena">
-							<Input
-								placeholder="Ex: Taverna do Javali Bêbado"
-								value={newSceneName}
-								onChange={(e) => setNewSceneName(e.target.value)}
-								required
-								className="h-11 text-base"
-							/>
-						</Field>
-
-						<Field label="Mapa (opcional)">
-							<VTTMapDropzone
-								campaignId={campaignId}
-								upload={mapUpload}
-								value={newMap}
-								onRemove={() => setNewMap(null)}
-								label="Enviar mapa da nova cena"
-							/>
-						</Field>
-
-						<div className="grid grid-cols-2 gap-3">
-							<Field label="Tipo de Grid">
-								<Select
-									value={newGridType}
-									onChange={(e) =>
-										setNewGridType(e.target.value as VTTGridType)
-									}
-									className="h-[44px] min-h-[44px] text-base"
-								>
-									<option value="square">Quadrado (Padrão)</option>
-									<option value="hex_pointy">Hexagonal (Pontudo)</option>
-									<option value="hex_flat">Hexagonal (Plano)</option>
-									<option value="none">Sem Grid (Livre)</option>
-								</Select>
-							</Field>
-
-							<Field label="Tamanho da Célula (px)">
-								<Input
-									type="number"
-									min={30}
-									max={200}
-									value={newGridSize}
-									onChange={(e) => setNewGridSize(Number(e.target.value))}
-									className="h-11 text-base"
-								/>
-							</Field>
-						</div>
-
-						<div className="grid grid-cols-2 gap-3">
-							<Field label="Escala por Célula">
-								<Input
-									type="number"
-									step="0.5"
-									min="0.5"
-									value={newScaleDistance}
-									onChange={(e) => setNewScaleDistance(Number(e.target.value))}
-									className="h-11 text-base"
-								/>
-							</Field>
-
-							<Field label="Unidade de Medida">
-								<Select
-									value={newScaleUnit}
-									onChange={(e) =>
-										setNewScaleUnit(e.target.value as VTTGridScaleUnit)
-									}
-									className="h-[44px] min-h-[44px] text-base"
-								>
-									<option value="m">Metros (m)</option>
-									<option value="ft">Pés (ft)</option>
-									<option value="sq">Quadrados (sq)</option>
-								</Select>
-							</Field>
-						</div>
-
-						{error && (
-							<p role="alert" className="text-sm text-destructive">
-								{error}
-							</p>
-						)}
-						<div className="flex items-center justify-end gap-2 pt-3 border-t border-border/40">
-							<Button
-								type="button"
-								variant="ghost"
-								className="h-11 px-4"
-								onClick={closeCreateModal}
-								disabled={isSubmitting}
-							>
-								Cancelar
-							</Button>
-							<Button
-								type="submit"
-								disabled={isSubmitting || mapUpload.isUploading}
-								className="h-11 gap-1.5 px-4"
-							>
-								<Sparkles className="h-3.5 w-3.5" />
-								{isSubmitting ? "Criando..." : "Criar Cena"}
-							</Button>
-						</div>
-					</form>
-				</DialogContent>
-			</Dialog>
+			{isGM && (
+				<VTTPrepBoard
+					open={prepOpen}
+					scenes={scenes}
+					folders={sceneFolders}
+					counts={prepCounts}
+					onClose={() => setPrepOpen(false)}
+					onOpenScene={(sceneId) => {
+						setActiveSceneId(sceneId);
+						setPrepOpen(false);
+					}}
+					onPlayScene={async (sceneId) => {
+						setActiveSceneId(sceneId);
+						await onActivateScene(sceneId);
+						setPrepOpen(false);
+					}}
+					onNewScene={() => {
+						setPrepOpen(false);
+						setError(null);
+						setIsCreateModalOpen(true);
+					}}
+				/>
+			)}
+			{isGM && (
+				<VTTNewSceneDialog
+					open={isCreateModalOpen}
+					campaignId={campaignId}
+					isFirstScene={scenes.length === 0}
+					onClose={() => setIsCreateModalOpen(false)}
+					onCreate={onCreateScene}
+				/>
+			)}
 		</>
 	);
 }
