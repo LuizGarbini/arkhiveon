@@ -189,7 +189,6 @@ serve(async (req) => {
 			supabaseAdmin,
 			targetUserId,
 			userId: user.id,
-			plan,
 			storageUsed,
 			fileSize: payload.fileSize,
 		});
@@ -227,18 +226,18 @@ async function readUploadPayload(req: Request): Promise<UploadPayload> {
 	};
 }
 
+// Nunca grava `plan`: o valor lido no começo do upload pode já estar velho, e
+// regravá-lo devolveria o Pro a quem acabou de cancelar (ou o contrário).
 async function updateUsage({
 	supabaseAdmin,
 	targetUserId,
 	userId,
-	plan,
 	storageUsed,
 	fileSize,
 }: {
 	supabaseAdmin: ReturnType<typeof createClient>;
 	targetUserId: string;
 	userId: string;
-	plan: string;
 	storageUsed: number;
 	fileSize: number;
 }) {
@@ -246,7 +245,6 @@ async function updateUsage({
 		await supabaseAdmin.from("user_plans").upsert(
 			{
 				user_id: targetUserId,
-				plan,
 				storage_used_bytes: storageUsed + fileSize,
 			},
 			{ onConflict: "user_id" },
@@ -265,7 +263,6 @@ async function updateUsage({
 	await supabaseAdmin.from("user_plans").upsert(
 		{
 			user_id: userId,
-			plan,
 			storage_used_bytes: storageUsed + fileSize,
 			last_upload_time: new Date().toISOString(),
 		},

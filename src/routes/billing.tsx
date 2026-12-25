@@ -12,30 +12,9 @@ import { Button } from "@/components/ui/button";
 import { SparklesCanvas } from "@/components/ui/sparkles-canvas";
 import { useToast } from "@/components/ui/toast";
 import { useAuth } from "@/lib/auth";
+import { getStripePageUrl } from "@/lib/billing/stripe-redirect";
 import { useRPGStore } from "@/lib/store";
 import { FREE_CREATION_LIMIT } from "@/lib/store/sync-slice";
-import { getSupabase } from "@/lib/supabase";
-
-/** A função responde com `{ error }` em português; o supabase-js só dá a mensagem genérica. */
-async function checkoutErrorMessage(error: {
-	message?: string;
-	context?: unknown;
-}): Promise<string> {
-	const fallback = "Não foi possível iniciar o pagamento.";
-	if (error.context instanceof Response) {
-		try {
-			const body: unknown = await error.context.clone().json();
-			const message =
-				body && typeof body === "object"
-					? (body as { error?: unknown }).error
-					: null;
-			if (typeof message === "string" && message) return message;
-		} catch {
-			return fallback;
-		}
-	}
-	return fallback;
-}
 
 export const Route = createFileRoute("/billing")({
 	validateSearch: (
@@ -61,6 +40,7 @@ function BillingPage() {
 	const navigate = useNavigate();
 	const toast = useToast();
 	const [checkoutLoading, setCheckoutLoading] = useState(false);
+	const [portalLoading, setPortalLoading] = useState(false);
 	const [showSparkles, setShowSparkles] = useState(success);
 	const charactersCount = useRPGStore((state) => state.characters.length);
 	const npcsCount = useRPGStore((state) => state.npcs.length);
@@ -93,46 +73,9 @@ function BillingPage() {
 		: `${used} de ${FREE_CREATION_LIMIT} criações`;
 
 	async function handleUpgrade() {
-		const supabase = getSupabase();
-		if (!supabase) {
-			toast.error({
-				title: "Erro",
-				description: "Supabase não está configurado.",
-			});
-			return;
-		}
-
 		setCheckoutLoading(true);
 		try {
-			const {
-				data: { session },
-			} = await supabase.auth.getSession();
-
-			if (!session) {
-				toast.error({
-					title: "Sessão expirada",
-					description: "Faça login novamente para continuar.",
-				});
-				return;
-			}
-
-			const response = await supabase.functions.invoke("stripe-checkout", {
-				body: { origin: window.location.origin },
-			});
-
-			if (response.error) {
-				throw new Error(await checkoutErrorMessage(response.error));
-			}
-
-			const data = response.data as { url?: string; error?: string };
-
-			if (data.error) {
-				throw new Error(data.error);
-			}
-
-			if (data.url) {
-				window.location.href = data.url;
-			}
+			window.location.assign(await getStripePageUrl("stripe-checkout"));
 		} catch (err) {
 			toast.error({
 				title: "Erro no checkout",
@@ -141,6 +84,21 @@ function BillingPage() {
 			});
 		} finally {
 			setCheckoutLoading(false);
+		}
+	}
+
+	async function handleManage() {
+		setPortalLoading(true);
+		try {
+			window.location.assign(await getStripePageUrl("stripe-portal"));
+		} catch (err) {
+			toast.error({
+				title: "Assinatura indisponível",
+				description:
+					err instanceof Error ? err.message : "Tente novamente mais tarde.",
+			});
+		} finally {
+			setPortalLoading(false);
 		}
 	}
 
@@ -332,21 +290,17 @@ function BillingPage() {
 								</h2>
 								<p className="mt-1 text-[13px] leading-relaxed text-muted-foreground">
 									{isPro
-										? "Sua assinatura é gerenciada pelo Stripe. Use o portal para alterar forma de pagamento ou cancelar."
-										: "Faça upgrade para o plano Pro e desbloqueie todo o potencial do seu grimório."}
+										? "Troque a forma de pagamento, veja as faturas ou cancele no portal do Stripe. Ao cancelar, o Pro continua até o fim do período já pago."
+										: "Faça upgrade para o plano Pro. Se você já assinava e o pagamento falhou, o upgrade abre a fatura pendente em vez de cobrar de novo."}
 								</p>
 							</div>
 							<Button
 								variant="outline"
-								className="h-10 gap-2"
-								disabled={!isPro}
-								onClick={() => {
-									toast.info({
-										title: "Portal Stripe",
-										description:
-											"O portal de gerenciamento da assinatura será integrado em breve.",
-									});
-								}}
+								className="min-h-[44px] gap-2"
+								loading={portalLoading}
+								loadingText="Abrindo..."
+								disabled={!isPro || planLoading}
+								onClick={handleManage}
 							>
 								Gerenciar assinatura
 								<ArrowUpRight className="h-4 w-4" />

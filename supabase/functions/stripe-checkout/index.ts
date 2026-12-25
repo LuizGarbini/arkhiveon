@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.8";
-import { resolveReturnOrigin } from "../_shared/stripe-plan.ts";
+import { findBillingAccount } from "../_shared/stripe-customer.ts";
+import { returnOriginFromConfig } from "../_shared/stripe-plan.ts";
 
 const corsHeaders = {
 	"Access-Control-Allow-Origin": "*",
@@ -53,28 +54,13 @@ serve(async (req) => {
 			);
 		}
 
-		// O endereço de volta vem do cliente. Com APP_URL / APP_ALLOWED_ORIGINS
-		// configurados, só vale o que estiver na lista. Sem configuração, aceita
-		// a origem enviada (validada, sem caminho), como antes.
+		// O endereço de volta vem do cliente; a lista permitida decide se vale.
 		const body = await req.json().catch(() => ({}));
-		const appUrl = Deno.env.get("APP_URL") ?? "";
-		const allowedOrigins = (Deno.env.get("APP_ALLOWED_ORIGINS") ?? "")
-			.split(",")
-			.map((item) => item.trim())
-			.filter(Boolean);
-		const restricted = Boolean(appUrl) || allowedOrigins.length > 0;
-		if (!restricted)
-			console.warn(
-				"stripe-checkout: APP_URL não configurado; aceitando a origem enviada.",
-			);
-		const requested = typeof body?.origin === "string" ? body.origin : "";
-		const origin = restricted
-			? resolveReturnOrigin(
-					requested,
-					appUrl || allowedOrigins[0],
-					allowedOrigins,
-				)
-			: resolveReturnOrigin(requested, "http://localhost:3000", [requested]);
+		const origin = returnOriginFromConfig(
+			body?.origin,
+			Deno.env.get("APP_URL") ?? "",
+			Deno.env.get("APP_ALLOWED_ORIGINS") ?? "",
+		);
 
 		// ── Fluxo de produção do Stripe ──────────────────────────────────
 		const Stripe = (await import("https://esm.sh/stripe@14.14.0")).default;
@@ -83,22 +69,26 @@ serve(async (req) => {
 			httpClient: Stripe.createFetchHttpClient(),
 		});
 
-		// Check if user already has a Stripe customer
-		const existingCustomers = await stripe.customers.list({
-			email: user.email,
-			limit: 1,
-		});
+		const account = await findBillingAccount(stripe, user);
 
-		let customerId: string;
-		if (existingCustomers.data.length > 0) {
-			customerId = existingCustomers.data[0].id;
-		} else {
-			const customer = await stripe.customers.create({
-				email: user.email,
-				metadata: { supabase_user_id: user.id },
+		// Já assina (ou está com pagamento pendente): outro checkout cobraria duas
+		// vezes. O portal é onde se paga a fatura em aberto ou se cancela.
+		if (account?.hasOpenSubscription) {
+			const portal = await stripe.billingPortal.sessions.create({
+				customer: account.customerId,
+				return_url: `${origin}/billing`,
 			});
-			customerId = customer.id;
+			return jsonResponse({ url: portal.url });
 		}
+
+		const customerId =
+			account?.customerId ??
+			(
+				await stripe.customers.create({
+					email: user.email,
+					metadata: { supabase_user_id: user.id },
+				})
+			).id;
 
 		const session = await stripe.checkout.sessions.create({
 			customer: customerId,
