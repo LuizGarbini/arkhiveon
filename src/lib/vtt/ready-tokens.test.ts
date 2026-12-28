@@ -59,7 +59,8 @@ describe("catálogo de tokens prontos", () => {
 			(sum, name) => sum + statSync(join(ART, name)).size,
 			0,
 		);
-		expect(bytes).toBeLessThan(400 * 1024);
+		// As ilustrações pintadas pesam mais que os medalhões chapados.
+		expect(bytes).toBeLessThan(700 * 1024);
 	});
 
 	it("o caminho na raiz é arte embutida: o pacote portátil não descarta", () => {

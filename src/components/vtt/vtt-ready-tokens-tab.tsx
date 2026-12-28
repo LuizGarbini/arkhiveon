@@ -142,6 +142,9 @@ export function VTTReadyTokensTab({
 				</section>
 			))}
 			{groups.length === 0 && searchEmpty}
+			<p className="text-[11px] leading-snug text-muted-foreground">
+				Ilustrações de Justin Nichol, licença CC BY 4.0.
+			</p>
 		</div>
 	);
 }
