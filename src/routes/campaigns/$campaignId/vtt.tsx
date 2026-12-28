@@ -148,6 +148,7 @@ import {
 } from "@/lib/vtt/plan-camera";
 import { planOpeningFocus } from "@/lib/vtt/plan-opening";
 import { postgresCatchup } from "@/lib/vtt/postgres-catchup";
+import { readyTokenImage } from "@/lib/vtt/ready-tokens";
 import { createRemoteWalks } from "@/lib/vtt/remote-walks";
 import { openRightPanel } from "@/lib/vtt/right-panel";
 import { useRollStore } from "@/lib/vtt/roll-store";
@@ -1899,7 +1900,7 @@ function VTTSession({
 					"A cena foi criada, mas os inimigos ainda não foram gravados. Tente novamente.";
 				const quickTokens = [];
 				for (const enemy of studioPlay.enemies) {
-					const { id, name, point, figure, hp } = enemy;
+					const { id, name, point, figure, portrait, hp } = enemy;
 					const payload = {
 						id,
 						...buildTokenInsertPayload(
@@ -1907,6 +1908,7 @@ function VTTSession({
 							{
 								name,
 								figure,
+								avatarUrl: portrait ? readyTokenImage(portrait) : undefined,
 								isHidden: !enemy.visible,
 								x: point.x * data.width * data.map_scale,
 								y: point.y * data.height * data.map_scale,

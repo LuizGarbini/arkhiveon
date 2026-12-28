@@ -151,6 +151,10 @@ const map = z
 					side: z.enum(["enemy", "npc"]),
 					point,
 					figure: z.enum(idsOf(TOKEN_FIGURES)).optional(),
+					portrait: z
+						.string()
+						.regex(/^[a-z-]{1,40}$/)
+						.optional(),
 					hp: z.number().int().min(1).max(9999),
 					visible: z.literal(true).optional(),
 					combat: combat.optional(),

@@ -22,6 +22,8 @@ export type StudioDraftEnemy = {
 	name: string;
 	point: { x: number; y: number };
 	figure?: TokenFigure;
+	/** Ficha pronta (`public/vtt-tokens/<id>.webp`) usada como foto no mapa. */
+	portrait?: string;
 	hp: number;
 	/** Aliado que já começa à vista. Ausente: começa oculto. */
 	visible?: true;

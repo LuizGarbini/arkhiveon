@@ -385,8 +385,8 @@ export function studioGeneratedEnemies(map: StudioMap) {
 			point ? [{ id, point, name, figure, hp, combat }] : [],
 	);
 	const cast = studioMapCast(map, "enemy").flatMap(
-		({ id, point, name, figure, hp, combat }) =>
-			combat ? [{ id, point, name, figure, hp, combat }] : [],
+		({ id, point, name, figure, portrait, hp, combat }) =>
+			combat ? [{ id, point, name, figure, portrait, hp, combat }] : [],
 	);
 	return [...generated, ...cast];
 }
@@ -442,10 +442,11 @@ export function prepareStudioGeneratedPlay(
 		}),
 	);
 	const people = studioMapCast(map, "npc").map(
-		({ name, point, figure, hp, combat, visible }) => ({
+		({ name, point, figure, portrait, hp, combat, visible }) => ({
 			name,
 			point,
 			figure,
+			portrait,
 			hp,
 			combat,
 			...(visible && { visible }),

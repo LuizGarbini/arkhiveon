@@ -68,6 +68,7 @@ function mina(): StudioMap {
 				side: "npc",
 				visible: true,
 				figure: "traveler",
+				portrait: "erudita",
 				hp: 9,
 				point: map.at([8, 16]),
 				talk: {
@@ -190,6 +191,7 @@ function fornalha(): StudioMap {
 				side: "npc",
 				visible: true,
 				figure: "mystic",
+				portrait: "cleriga",
 				hp: 9,
 				point: map.at([23, 12]),
 				talk: {
@@ -208,6 +210,7 @@ function fornalha(): StudioMap {
 				name: "Draco de brasas",
 				side: "enemy",
 				figure: "drake",
+				portrait: "dragao",
 				hp: 22,
 				point: map.at([16, 7]),
 				combat: {

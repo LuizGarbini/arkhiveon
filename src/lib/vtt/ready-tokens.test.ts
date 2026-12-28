@@ -59,7 +59,8 @@ describe("catálogo de tokens prontos", () => {
 			(sum, name) => sum + statSync(join(ART, name)).size,
 			0,
 		);
-		expect(bytes).toBeLessThan(400 * 1024);
+		// Retratos pintados pesam mais que os medalhões chapados.
+		expect(bytes).toBeLessThan(600 * 1024);
 	});
 
 	it("o caminho na raiz é arte embutida: o pacote portátil não descarta", () => {
@@ -122,5 +123,27 @@ describe("nomes das cópias", () => {
 		expect(clampReadyCopies(99)).toBe(8);
 		expect(clampReadyCopies(Number.NaN)).toBe(1);
 		expect(readyTokenNames("Orc", 20, [])).toHaveLength(8);
+	});
+});
+
+describe("retratos do elenco das aventuras prontas", () => {
+	it("todo retrato citado existe entre as fichas prontas", async () => {
+		const { readyTokenImage } = await import("./ready-tokens");
+		const sources = ["farol", "forja"].map((name) =>
+			readFileSync(
+				join(
+					process.cwd(),
+					"src/components/vtt-v2",
+					`studio-adventure-${name}.ts`,
+				),
+				"utf8",
+			),
+		);
+		const portraits = sources.flatMap((source) =>
+			[...source.matchAll(/portrait: "([^"]+)"/g)].map(([, id]) => id),
+		);
+		expect(portraits.length).toBe(12);
+		for (const id of portraits) expect(readyTokenImage(id)).toBeTruthy();
+		expect(readyTokenImage("nao-existe")).toBeUndefined();
 	});
 });

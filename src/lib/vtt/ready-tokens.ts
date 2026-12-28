@@ -103,6 +103,11 @@ export const READY_TOKENS: readonly ReadyToken[] = READY_TOKEN_GROUPS.flatMap(
 		})),
 );
 
+/** Caminho da arte de uma ficha pronta; vazio quando o id não existe. */
+export function readyTokenImage(id: string): string | undefined {
+	return READY_TOKENS.find((token) => token.id === id)?.image;
+}
+
 export const MIN_READY_COPIES = 1;
 export const MAX_READY_COPIES = 8;
 

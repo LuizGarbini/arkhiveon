@@ -141,6 +141,7 @@ function cais(): StudioMap {
 				side: "npc",
 				visible: true,
 				figure: "traveler",
+				portrait: "arqueira",
 				hp: 9,
 				point: map.at([14, 14]),
 				talk: {
@@ -160,6 +161,7 @@ function cais(): StudioMap {
 				side: "npc",
 				visible: true,
 				figure: "traveler",
+				portrait: "campones",
 				hp: 9,
 				point: map.at([17, 6]),
 				talk: {
@@ -271,6 +273,7 @@ function estalagem(): StudioMap {
 				side: "npc",
 				visible: true,
 				figure: "mystic",
+				portrait: "mercadora",
 				hp: 9,
 				point: map.at([8, 5]),
 				talk: {
@@ -290,6 +293,7 @@ function estalagem(): StudioMap {
 				side: "npc",
 				visible: true,
 				figure: "guard",
+				portrait: "guerreiro",
 				hp: 18,
 				point: map.at([13, 9]),
 				talk: {
@@ -421,6 +425,7 @@ function galerias(): StudioMap {
 				name: "Vigia da galeria",
 				side: "enemy",
 				figure: "guard",
+				portrait: "guarda",
 				hp: 11,
 				point: map.at([30, 22]),
 				combat: {
@@ -434,6 +439,7 @@ function galerias(): StudioMap {
 				name: "Aranha das frestas",
 				side: "enemy",
 				figure: "spider",
+				portrait: "aranha-gigante",
 				hp: 9,
 				point: map.at([32, 19]),
 				combat: {
@@ -599,6 +605,7 @@ function torre(): StudioMap {
 				side: "npc",
 				visible: true,
 				figure: "traveler",
+				portrait: "taverneiro",
 				hp: 9,
 				point: map.at([12, 21]),
 				talk: {
@@ -617,6 +624,7 @@ function torre(): StudioMap {
 				name: "Irene, a sinaleira",
 				side: "enemy",
 				figure: "mystic",
+				portrait: "sacerdotisa",
 				hp: 18,
 				point: map.at([14, 6]),
 				combat: {
@@ -630,6 +638,7 @@ function torre(): StudioMap {
 				name: "Marujo do Anzol",
 				side: "enemy",
 				figure: "guard",
+				portrait: "bandido",
 				hp: 13,
 				point: map.at([18, 10]),
 				combat: {
