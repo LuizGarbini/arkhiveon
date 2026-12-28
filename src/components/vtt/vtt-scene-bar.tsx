@@ -39,6 +39,7 @@ import { Field } from "@/components/ui/form-tabs";
 import { Input } from "@/components/ui/input";
 import { SceneFolderStrip } from "@/components/vtt/scene-folder-strip";
 import { VTTAmbienceControl } from "@/components/vtt/vtt-ambience";
+import { VTTCampaignPackDialog } from "@/components/vtt/vtt-campaign-pack-dialog";
 import { VTTNewSceneDialog } from "@/components/vtt/vtt-new-scene-dialog";
 import { type PrepCounts, VTTPrepBoard } from "@/components/vtt/vtt-prep-board";
 import { VTTPresenceBar } from "@/components/vtt/vtt-presence-bar";
@@ -140,6 +141,7 @@ export function VTTSceneBar({
 
 	const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
 	const [prepOpen, setPrepOpen] = useState(false);
+	const [packOpen, setPackOpen] = useState(false);
 	const [prepCounts, setPrepCounts] = useState<PrepCounts>({
 		status: "loading",
 	});
@@ -742,6 +744,15 @@ export function VTTSceneBar({
 							<Button
 								type="button"
 								variant="outline"
+								onClick={() => setPackOpen(true)}
+								className="h-11 shrink-0 rounded-xl px-3"
+							>
+								<span className="hidden xl:inline">Campanha pronta</span>
+								<span className="xl:hidden">Campanha</span>
+							</Button>
+							<Button
+								type="button"
+								variant="outline"
 								onClick={openPrep}
 								className="h-11 shrink-0 rounded-xl px-3"
 							>
@@ -1025,6 +1036,17 @@ export function VTTSceneBar({
 				</DialogContent>
 			</Dialog>
 
+			{isGM && (
+				<VTTCampaignPackDialog
+					open={packOpen}
+					campaignId={campaignId}
+					isFirstScene={scenes.length === 0}
+					onClose={() => setPackOpen(false)}
+					onCreateFolder={onCreateFolder}
+					onCreateScene={onCreateScene}
+					onCreated={setActiveSceneId}
+				/>
+			)}
 			{isGM && (
 				<VTTPrepBoard
 					open={prepOpen}

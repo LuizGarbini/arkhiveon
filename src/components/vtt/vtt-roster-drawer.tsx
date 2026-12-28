@@ -538,7 +538,7 @@ export function VTTRosterDrawer({
 			</div>
 			<nav
 				aria-label="Conteúdo da biblioteca"
-				className="flex flex-wrap gap-1 border-b border-border/70 p-2"
+				className="grid grid-cols-[repeat(auto-fit,minmax(4.75rem,1fr))] gap-1 border-b border-border/70 p-2"
 			>
 				{tabs.map((item) => (
 					<button
@@ -550,7 +550,7 @@ export function VTTRosterDrawer({
 							setError(null);
 						}}
 						className={cn(
-							"min-h-11 flex-1 rounded-xl px-2 text-xs font-semibold focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98]",
+							"min-h-11 min-w-0 whitespace-nowrap rounded-xl px-2 text-[13px] font-medium focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98]",
 							tab === item.id
 								? "bg-primary/15 text-primary"
 								: "text-muted-foreground hover:bg-accent",
@@ -563,7 +563,7 @@ export function VTTRosterDrawer({
 					<button
 						type="button"
 						aria-haspopup="dialog"
-						className="min-h-11 flex-1 select-none rounded-xl px-2 text-xs font-semibold text-muted-foreground focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98] [@media(hover:hover)]:hover:bg-accent"
+						className="min-h-11 min-w-0 select-none whitespace-nowrap rounded-xl px-2 text-[13px] font-medium text-muted-foreground focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98] [@media(hover:hover)]:hover:bg-accent"
 						onClick={() => setSpellCompendiumOpen(true)}
 					>
 						Magias
