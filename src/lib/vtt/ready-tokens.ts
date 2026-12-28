@@ -108,6 +108,11 @@ export function readyTokenImage(id: string): string | undefined {
 	return READY_TOKENS.find((token) => token.id === id)?.image;
 }
 
+/** Nome de uma ficha pronta; o próprio id quando ela não existe. */
+export function readyTokenName(id: string): string {
+	return READY_TOKENS.find((token) => token.id === id)?.name ?? id;
+}
+
 export const MIN_READY_COPIES = 1;
 export const MAX_READY_COPIES = 8;
 

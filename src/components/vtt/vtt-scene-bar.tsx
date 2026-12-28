@@ -55,6 +55,7 @@ import { checkSceneDelete } from "@/lib/vtt/scene-delete";
 import { groupSceneBar, normalizeFolderName } from "@/lib/vtt/scene-folders";
 import { countByScene } from "@/lib/vtt/scene-readiness";
 import { stage } from "@/lib/vtt/stage";
+import type { StudioDraftPlay } from "@/lib/vtt/studio-draft";
 import type { VTTScene, VTTSceneFolder } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
 import type { VTTWall } from "@/lib/vtt/walls";
@@ -82,6 +83,7 @@ interface VTTSceneBarProps {
 	onCreateScene: (
 		sceneData: Partial<VTTScene>,
 		walls?: VTTWall[],
+		play?: StudioDraftPlay,
 	) => Promise<void>;
 	onActivateScene: (sceneId: string) => Promise<void>;
 	onDeleteScene: (sceneId: string) => Promise<void>;

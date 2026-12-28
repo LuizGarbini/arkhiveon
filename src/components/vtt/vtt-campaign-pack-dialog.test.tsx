@@ -8,7 +8,11 @@ import {
 	waitFor,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { CampaignPack } from "@/lib/vtt/campaign-pack-create";
+import {
+	type CampaignPack,
+	campaignPackCast,
+} from "@/lib/vtt/campaign-pack-create";
+import { readyTokenImage } from "@/lib/vtt/ready-tokens";
 import { VTTCampaignPackDialog } from "./vtt-campaign-pack-dialog";
 import { CAMPAIGN_PACKS } from "./vtt-campaign-packs";
 
@@ -97,6 +101,13 @@ describe("campanhas que vêm com a mesa", () => {
 				expect(scene.image).toBeTruthy();
 				expect(scene.columns).toBeGreaterThan(0);
 				expect(scene.width / scene.columns).toBeGreaterThan(10);
+				for (const member of campaignPackCast(item, scene)) {
+					expect(readyTokenImage(member.token), member.token).toBeTruthy();
+					expect(member.at[0]).toBeGreaterThanOrEqual(0);
+					expect(member.at[0]).toBeLessThan(scene.columns);
+					expect(member.at[1]).toBeGreaterThanOrEqual(0);
+					expect(member.at[1]).toBeLessThan(scene.rows);
+				}
 			}
 		}
 	});

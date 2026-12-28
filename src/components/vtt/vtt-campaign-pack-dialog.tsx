@@ -21,6 +21,8 @@ import {
 	MAP_QUALITY,
 	MAP_STORAGE_FOLDER,
 } from "@/lib/vtt/map-upload";
+import { readyTokenImage, readyTokenName } from "@/lib/vtt/ready-tokens";
+import type { StudioDraftPlay } from "@/lib/vtt/studio-draft";
 import type { VTTScene } from "@/lib/vtt/types";
 import type { VTTWall } from "@/lib/vtt/walls";
 
@@ -65,7 +67,11 @@ export function VTTCampaignPackDialog({
 	uploadMap?: (campaignId: string, scene: CampaignPackScene) => Promise<string>;
 	onClose: () => void;
 	onCreateFolder: (input: { id: string; name: string }) => Promise<void>;
-	onCreateScene: (scene: Partial<VTTScene>, walls: VTTWall[]) => Promise<void>;
+	onCreateScene: (
+		scene: Partial<VTTScene>,
+		walls: VTTWall[],
+		play?: StudioDraftPlay,
+	) => Promise<void>;
 	/** Recebe o id da primeira cena criada, para a mesa abrir nela. */
 	onCreated?: (firstSceneId: string) => void;
 }) {
@@ -182,6 +188,26 @@ export function VTTCampaignPackDialog({
 								{pack.credit}
 							</p>
 						)}
+						{pack.heroes && (
+							<div className="mt-4">
+								<h4 className="text-sm font-medium">Heróis prontos</h4>
+								<p className="text-xs text-muted-foreground">
+									Entram na primeira cena, um para cada jogador.
+								</p>
+								<ul className="mt-2 flex flex-wrap gap-3">
+									{pack.heroes.tokens.map((token) => (
+										<li key={token} className="flex items-center gap-2 text-sm">
+											<img
+												src={readyTokenImage(token)}
+												alt=""
+												className="size-9 rounded-full"
+											/>
+											{readyTokenName(token)}
+										</li>
+									))}
+								</ul>
+							</div>
+						)}
 						<ol className="mt-4 divide-y divide-border border-y border-border">
 							{pack.scenes.map((scene, index) => (
 								<li key={scene.id} className="flex items-center gap-3 py-2.5">
@@ -196,6 +222,29 @@ export function VTTCampaignPackDialog({
 										<p className="text-xs leading-snug text-muted-foreground">
 											{scene.beat}
 										</p>
+										{scene.cast && scene.cast.length > 0 && (
+											<ul
+												aria-label={`Quem está em ${scene.name}`}
+												className="mt-1.5 flex flex-wrap gap-1"
+											>
+												{scene.cast.map((member, at) => (
+													<li
+														// biome-ignore lint/suspicious/noArrayIndexKey: lista fixa da campanha
+														key={at}
+													>
+														<img
+															src={readyTokenImage(member.token)}
+															alt={member.name ?? readyTokenName(member.token)}
+															title={
+																member.name ?? readyTokenName(member.token)
+															}
+															loading="lazy"
+															className="size-7 rounded-full"
+														/>
+													</li>
+												))}
+											</ul>
+										)}
 									</div>
 									<span className="shrink-0 text-xs tabular-nums text-muted-foreground">
 										{progress && index < progress.done

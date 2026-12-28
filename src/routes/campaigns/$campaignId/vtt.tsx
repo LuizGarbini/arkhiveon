@@ -1729,7 +1729,11 @@ function VTTSession({
 	const handleCreateScene = (
 		sceneData: Partial<VTTScene>,
 		walls: VTTWall[] = [],
-	) => sceneCreateFlightRef.current(() => createScene(sceneData, walls));
+		play?: StudioDraftPlay,
+	) =>
+		sceneCreateFlightRef.current(() =>
+			createScene(sceneData, walls, [], true, play),
+		);
 
 	const createScene = async (
 		sceneData: Partial<VTTScene>,

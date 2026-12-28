@@ -4,6 +4,7 @@ import {
 	createCampaignPack,
 	newCampaignPackDraft,
 } from "./campaign-pack-create";
+import type { StudioDraftPlay } from "./studio-draft";
 
 const pack: CampaignPack = {
 	id: "teste",
@@ -35,7 +36,13 @@ function deps(failOn?: string) {
 			}
 			return `https://guardado/${id}.webp`;
 		}),
-		createScene: vi.fn(async (_scene: Record<string, unknown>) => {}),
+		createScene: vi.fn(
+			async (
+				_scene: Record<string, unknown>,
+				_walls: unknown[],
+				_play?: StudioDraftPlay,
+			) => {},
+		),
 		onProgress: vi.fn(),
 	};
 }
@@ -88,5 +95,40 @@ describe("campanha pronta", () => {
 		expect(d.createScene.mock.calls.some(([scene]) => scene.isActive)).toBe(
 			false,
 		);
+	});
+
+	it("leva o elenco e os heróis para a cena, com ids que não mudam ao repetir", async () => {
+		const withCast: CampaignPack = {
+			...pack,
+			heroes: { tokens: ["guerreiro", "mago"], at: [4, 5] },
+			scenes: pack.scenes.map((scene, index) => ({
+				...scene,
+				arrivalText: index === 0 ? "A estrada desce até a vila." : undefined,
+				cast:
+					index === 0
+						? [
+								{ token: "taverneiro", name: "Baltasar", at: [14, 9], hp: 10 },
+								{ token: "goblin", at: [0, 0], hp: 7, enemy: true },
+							]
+						: undefined,
+			})),
+		};
+		const d = deps();
+		const draft = newCampaignPackDraft(withCast);
+		await createCampaignPack(withCast, draft, d);
+		const [first, , play] = d.createScene.mock.calls[0];
+		expect(first.arrivalText).toBe("A estrada desce até a vila.");
+		expect(play?.enemies.map(({ name, visible }) => [name, visible])).toEqual([
+			["Baltasar", true],
+			["Goblin", undefined],
+			["Guerreiro", true],
+			["Mago", true],
+		]);
+		expect(play?.enemies[0].point).toEqual({ x: 14.5 / 30, y: 9.5 / 20 });
+		expect(play?.enemies[0].portrait).toBe("taverneiro");
+		expect(play?.enemies[2].point.x).toBeCloseTo(4.5 / 30);
+		expect(play?.enemies[3].point.x).toBeCloseTo(5.5 / 30);
+		expect(play?.enemies.map(({ id }) => id)).toEqual(draft.castIds.a);
+		expect(d.createScene.mock.calls[1][2]).toBeUndefined();
 	});
 });

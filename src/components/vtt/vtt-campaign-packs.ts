@@ -86,6 +86,7 @@ function dyson(
 	name: string,
 	beat: string,
 	[width, height, columns, rows]: [number, number, number, number],
+	play: Pick<CampaignPackScene, "arrivalText" | "cast"> = {},
 ): CampaignPackScene {
 	return {
 		id: `dyson-${id}`,
@@ -97,6 +98,7 @@ function dyson(
 		height,
 		columns,
 		rows,
+		...play,
 	};
 }
 
@@ -109,111 +111,653 @@ const DRAGAO: CampaignPack = {
 	id: "caminho-do-dragao",
 	name: "O Caminho do Dragão",
 	description:
-		"Dezessete mapas clássicos a nanquim, da vila até o covil do dragão: estalagem, cavernas, ruínas, túmulos, masmorras e templos.",
+		"Dezessete cenas, da vila até o covil do dragão, com NPCs e inimigos já no lugar, frase de chegada em cada uma e quatro heróis prontos para os jogadores.",
 	credit:
 		"Cartografia de Dyson Logos (dysonlogos.blog), usada sob a licença comercial gratuita do autor.",
+	heroes: {
+		tokens: ["guerreiro", "arqueira", "mago", "cleriga"],
+		at: [16, 12],
+	},
 	scenes: [
 		dyson(
 			"vila",
 			"1. A Vila de Salgueiral",
 			"Onde tudo começa: o moinho parou e alguém sumiu na estrada do rio.",
 			[2560, 1360, 64, 34],
+			{
+				arrivalText:
+					"A estrada desce até Salgueiral. O moinho está parado e há gente demais na praça para uma manhã de trabalho.",
+				cast: [
+					{ token: "campones", name: "Tobias, o moleiro", at: [30, 11], hp: 8 },
+					{ token: "mercadora", name: "Dona Elvira", at: [35, 16], hp: 8 },
+					{ token: "guarda", name: "Sargento Ramiro", at: [42, 13], hp: 16 },
+					{ token: "taverneiro", name: "Baltasar", at: [22, 22], hp: 10 },
+				],
+			},
 		),
 		dyson(
 			"estalagem",
 			"2. A Estalagem do Carneiro",
 			"Três andares; no porão há mais do que barris.",
 			[1593, 2655, 27, 45],
+			{
+				arrivalText:
+					"A Estalagem do Carneiro cheira a cerveja e lenha. As conversas baixam quando vocês entram.",
+				cast: [
+					{ token: "taverneiro", name: "Baltasar", at: [5, 22], hp: 10 },
+					{ token: "nobre", name: "Dom Aurélio", at: [2, 6], hp: 9 },
+					{
+						token: "bandido",
+						name: "Capanga",
+						at: [14, 26],
+						hp: 11,
+						enemy: true,
+					},
+					{
+						token: "bandido",
+						name: "Capanga",
+						at: [4, 38],
+						hp: 11,
+						enemy: true,
+					},
+					{
+						token: "cultista",
+						name: "O carcereiro",
+						at: [12, 37],
+						hp: 13,
+						enemy: true,
+					},
+				],
+			},
 		),
 		dyson(
 			"vau",
 			"3. O Vau das Irmãs",
 			"A travessia do rio, vigiada de uma torre em ruínas.",
 			[2584, 2204, 34, 29],
+			{
+				arrivalText:
+					"O rio corre raso entre as pedras. Do outro lado, uma torre sem telhado vigia a travessia.",
+				cast: [
+					{
+						token: "bandido",
+						name: "Salteador",
+						at: [27, 12],
+						hp: 11,
+						enemy: true,
+					},
+					{
+						token: "bandido",
+						name: "Salteador",
+						at: [28, 14],
+						hp: 11,
+						enemy: true,
+					},
+					{ token: "lobo", name: "Lobo", at: [8, 13], hp: 11, enemy: true },
+					{ token: "lobo", name: "Lobo", at: [10, 16], hp: 11, enemy: true },
+				],
+			},
 		),
 		dyson(
 			"caverna-cachoeira",
 			"4. A Caverna da Cachoeira",
 			"Atrás da queda d'água, o esconderijo dos salteadores.",
 			[2610, 1620, 29, 18],
+			{
+				arrivalText:
+					"O barulho da cachoeira cobre os passos. Atrás da água, há luz de tocha.",
+				cast: [
+					{
+						token: "bandido",
+						name: "Salteador",
+						at: [11, 7],
+						hp: 11,
+						enemy: true,
+					},
+					{
+						token: "bandido",
+						name: "Salteador",
+						at: [13, 8],
+						hp: 11,
+						enemy: true,
+					},
+					{ token: "bandido", name: "Vigia", at: [24, 6], hp: 11, enemy: true },
+					{
+						token: "ogro",
+						name: "Brutamontes",
+						at: [24, 13],
+						hp: 45,
+						enemy: true,
+					},
+				],
+			},
 		),
 		dyson(
 			"gruta",
 			"5. A Gruta do Dente",
 			"Um covil no morro, com o riacho cortando a entrada.",
 			[1672, 2584, 22, 34],
+			{
+				arrivalText:
+					"A boca da gruta tem marcas de garra na pedra e ossos roídos na entrada.",
+				cast: [
+					{ token: "goblin", name: "Goblin", at: [7, 16], hp: 7, enemy: true },
+					{ token: "goblin", name: "Goblin", at: [8, 17], hp: 7, enemy: true },
+					{ token: "orc", name: "Orc", at: [12, 12], hp: 15, enemy: true },
+					{
+						token: "aranha-gigante",
+						name: "Aranha da gruta",
+						at: [16, 25],
+						hp: 26,
+						enemy: true,
+					},
+				],
+			},
 		),
 		dyson(
 			"toca",
 			"6. A Toca dos Goblins",
 			"Cavernas ligadas por rampas; fácil de entrar, difícil de sair.",
 			[2600, 1820, 40, 28],
+			{
+				arrivalText:
+					"Túneis baixos, fumaça de fogueira e risadinhas que param de repente.",
+				cast: [
+					{ token: "goblin", name: "Goblin", at: [5, 4], hp: 7, enemy: true },
+					{ token: "goblin", name: "Goblin", at: [11, 7], hp: 7, enemy: true },
+					{ token: "goblin", name: "Goblin", at: [15, 11], hp: 7, enemy: true },
+					{ token: "goblin", name: "Goblin", at: [6, 19], hp: 7, enemy: true },
+					{
+						token: "orc",
+						name: "Capataz orc",
+						at: [31, 21],
+						hp: 15,
+						enemy: true,
+					},
+					{
+						token: "ogro",
+						name: "O chefe da toca",
+						at: [25, 6],
+						hp: 45,
+						enemy: true,
+					},
+				],
+			},
 		),
 		dyson(
 			"ruinas-colina",
 			"7. As Ruínas da Colina",
 			"O velho forte no alto. Alguém acendeu fogo lá ontem à noite.",
 			[2665, 1755, 41, 27],
+			{
+				arrivalText:
+					"Do forte só restam paredes pela metade. No pátio, cinzas ainda mornas.",
+				cast: [
+					{
+						token: "esqueleto",
+						name: "Esqueleto",
+						at: [24, 13],
+						hp: 13,
+						enemy: true,
+					},
+					{
+						token: "esqueleto",
+						name: "Esqueleto",
+						at: [27, 15],
+						hp: 13,
+						enemy: true,
+					},
+					{
+						token: "esqueleto",
+						name: "Esqueleto",
+						at: [30, 12],
+						hp: 13,
+						enemy: true,
+					},
+					{
+						token: "cultista",
+						name: "Cultista",
+						at: [7, 17],
+						hp: 9,
+						enemy: true,
+					},
+				],
+			},
 		),
 		dyson(
 			"tumulo",
 			"8. O Túmulo das Pedras",
 			"Um círculo de pedras e a porta de um túmulo aberto há pouco.",
 			[2100, 2000, 21, 20],
+			{
+				arrivalText:
+					"Cinco pedras de pé em volta de uma fogueira apagada. A porta do túmulo está entreaberta.",
+				cast: [
+					{
+						token: "cultista",
+						name: "Cultista",
+						at: [5, 15],
+						hp: 9,
+						enemy: true,
+					},
+					{
+						token: "esqueleto",
+						name: "Esqueleto",
+						at: [3, 7],
+						hp: 13,
+						enemy: true,
+					},
+					{
+						token: "esqueleto",
+						name: "Esqueleto",
+						at: [5, 8],
+						hp: 13,
+						enemy: true,
+					},
+					{ token: "zumbi", name: "Zumbi", at: [11, 5], hp: 22, enemy: true },
+					{
+						token: "carnical",
+						name: "Carniçal",
+						at: [15, 6],
+						hp: 22,
+						enemy: true,
+					},
+				],
+			},
 		),
 		dyson(
 			"moledro",
 			"9. O Moledro do Rei Antigo",
 			"Salões funerários, colunas e um poço que não deveria estar cheio.",
 			[2170, 2590, 31, 37],
+			{
+				arrivalText:
+					"O ar aqui dentro é frio e parado. Colunas somem no escuro, dos dois lados do salão.",
+				cast: [
+					{
+						token: "esqueleto",
+						name: "Esqueleto",
+						at: [12, 16],
+						hp: 13,
+						enemy: true,
+					},
+					{
+						token: "esqueleto",
+						name: "Esqueleto",
+						at: [14, 22],
+						hp: 13,
+						enemy: true,
+					},
+					{ token: "zumbi", name: "Zumbi", at: [19, 15], hp: 22, enemy: true },
+					{ token: "zumbi", name: "Zumbi", at: [19, 24], hp: 22, enemy: true },
+					{
+						token: "carnical",
+						name: "Carniçal",
+						at: [24, 23],
+						hp: 22,
+						enemy: true,
+					},
+					{
+						token: "mumia",
+						name: "O Rei Antigo",
+						at: [13, 29],
+						hp: 58,
+						enemy: true,
+					},
+				],
+			},
 		),
 		dyson(
 			"fortaleza-afundada",
 			"10. A Fortaleza Afundada",
 			"Metade castelo, metade caverna: o chão cedeu há muito tempo.",
 			[2550, 1600, 51, 32],
+			{
+				arrivalText:
+					"Metade da fortaleza afundou na rocha. Pela fenda no pátio sobe um vento úmido.",
+				cast: [
+					{ token: "orc", name: "Orc", at: [10, 10], hp: 15, enemy: true },
+					{ token: "orc", name: "Orc", at: [12, 13], hp: 15, enemy: true },
+					{ token: "ogro", name: "Ogro", at: [9, 16], hp: 59, enemy: true },
+					{
+						token: "aranha-gigante",
+						name: "Aranha",
+						at: [37, 24],
+						hp: 26,
+						enemy: true,
+					},
+					{
+						token: "aranha-gigante",
+						name: "Aranha",
+						at: [41, 23],
+						hp: 26,
+						enemy: true,
+					},
+				],
+			},
 		),
 		dyson(
 			"masmorras",
 			"11. As Masmorras sob a Torre",
 			"Celas, depósitos e a escada que desce ainda mais.",
 			[2592, 1656, 36, 23],
+			{
+				arrivalText:
+					"Degraus gastos descem para corredores estreitos. Em algum lugar, uma corrente arrasta no chão.",
+				cast: [
+					{
+						token: "cultista",
+						name: "Cultista",
+						at: [3, 12],
+						hp: 9,
+						enemy: true,
+					},
+					{
+						token: "cultista",
+						name: "Cultista",
+						at: [3, 16],
+						hp: 9,
+						enemy: true,
+					},
+					{
+						token: "esqueleto",
+						name: "Esqueleto",
+						at: [17, 3],
+						hp: 13,
+						enemy: true,
+					},
+					{
+						token: "esqueleto",
+						name: "Esqueleto",
+						at: [19, 6],
+						hp: 13,
+						enemy: true,
+					},
+					{ token: "zumbi", name: "Zumbi", at: [25, 16], hp: 22, enemy: true },
+					{
+						token: "necromante",
+						name: "O Evocador",
+						at: [28, 5],
+						hp: 40,
+						enemy: true,
+					},
+				],
+			},
 		),
 		dyson(
 			"esgotos",
 			"12. Os Esgotos da Rua Velha",
 			"Por baixo da cidade, um caminho até o templo.",
 			[2656, 2158, 32, 26],
+			{
+				arrivalText:
+					"A água escura corre devagar pelos canais. Os ratos não fogem da luz.",
+				cast: [
+					{
+						token: "rato-gigante",
+						name: "Rato gigante",
+						at: [6, 12],
+						hp: 7,
+						enemy: true,
+					},
+					{
+						token: "rato-gigante",
+						name: "Rato gigante",
+						at: [6, 18],
+						hp: 7,
+						enemy: true,
+					},
+					{
+						token: "rato-gigante",
+						name: "Rato gigante",
+						at: [12, 7],
+						hp: 7,
+						enemy: true,
+					},
+					{
+						token: "bandido",
+						name: "Contrabandista",
+						at: [14, 10],
+						hp: 11,
+						enemy: true,
+					},
+					{
+						token: "carnical",
+						name: "Carniçal",
+						at: [9, 19],
+						hp: 22,
+						enemy: true,
+					},
+				],
+			},
 		),
 		dyson(
 			"templo-caido",
 			"13. O Templo Caído",
 			"O teto desabou sobre a nave; as celas dos monges estão intactas.",
 			[2592, 2511, 32, 31],
+			{
+				arrivalText:
+					"O teto da nave desabou sobre os bancos. Alguém varreu o entulho do altar há pouco tempo.",
+				cast: [
+					{
+						token: "cultista",
+						name: "Cultista",
+						at: [7, 10],
+						hp: 9,
+						enemy: true,
+					},
+					{
+						token: "cultista",
+						name: "Cultista",
+						at: [9, 12],
+						hp: 9,
+						enemy: true,
+					},
+					{
+						token: "fantasma",
+						name: "Monge sem descanso",
+						at: [17, 16],
+						hp: 22,
+						enemy: true,
+					},
+					{
+						token: "espectro",
+						name: "Espectro",
+						at: [16, 9],
+						hp: 45,
+						enemy: true,
+					},
+					{
+						token: "sacerdotisa",
+						name: "A Guardiã do altar",
+						at: [8, 23],
+						hp: 27,
+						enemy: true,
+					},
+				],
+			},
 		),
 		dyson(
 			"templo-aguas",
 			"14. O Templo das Águas Cinzentas",
 			"Um lago subterrâneo e o altar na margem.",
 			[2200, 1800, 22, 18],
+			{
+				arrivalText:
+					"O túnel se abre num lago subterrâneo de água cinzenta. Na outra margem, degraus e portas de pedra.",
+				cast: [
+					{
+						token: "serpente",
+						name: "Serpente do lago",
+						at: [7, 7],
+						hp: 30,
+						enemy: true,
+					},
+					{
+						token: "cultista",
+						name: "Cultista",
+						at: [3, 14],
+						hp: 9,
+						enemy: true,
+					},
+					{
+						token: "cultista",
+						name: "Cultista",
+						at: [9, 14],
+						hp: 9,
+						enemy: true,
+					},
+					{
+						token: "sacerdotisa",
+						name: "Sacerdotisa das Águas",
+						at: [11, 15],
+						hp: 27,
+						enemy: true,
+					},
+				],
+			},
 		),
 		dyson(
 			"templo-colunas",
 			"15. O Templo das Colunas",
 			"O grande salão, e a serpente de pedra que guarda o tesouro.",
 			[2592, 1863, 32, 23],
+			{
+				arrivalText:
+					"Fileiras de colunas entalhadas com escamas. O eco devolve cada passo com atraso.",
+				cast: [
+					{
+						token: "cultista",
+						name: "Cultista",
+						at: [5, 17],
+						hp: 9,
+						enemy: true,
+					},
+					{
+						token: "cultista",
+						name: "Cultista",
+						at: [10, 14],
+						hp: 9,
+						enemy: true,
+					},
+					{
+						token: "cultista",
+						name: "Cultista",
+						at: [14, 14],
+						hp: 9,
+						enemy: true,
+					},
+					{
+						token: "necromante",
+						name: "O Sumo Sacerdote",
+						at: [22, 7],
+						hp: 40,
+						enemy: true,
+					},
+					{
+						token: "serpente",
+						name: "A Serpente de Pedra",
+						at: [5, 6],
+						hp: 60,
+						enemy: true,
+					},
+				],
+			},
 		),
 		dyson(
 			"santuario",
 			"16. O Santuário do Dragão",
 			"A longa galeria de estátuas que leva ao covil.",
 			[2592, 2511, 32, 31],
+			{
+				arrivalText:
+					"Uma galeria longa, ladeada de estátuas de dragão, sobe até uma porta escura na rocha.",
+				cast: [
+					{
+						token: "cultista",
+						name: "Cultista",
+						at: [9, 23],
+						hp: 9,
+						enemy: true,
+					},
+					{
+						token: "esqueleto-arqueiro",
+						name: "Sentinela",
+						at: [13, 19],
+						hp: 13,
+						enemy: true,
+					},
+					{
+						token: "esqueleto-arqueiro",
+						name: "Sentinela",
+						at: [17, 15],
+						hp: 13,
+						enemy: true,
+					},
+					{
+						token: "espectro",
+						name: "O Vigia da porta",
+						at: [26, 5],
+						hp: 45,
+						enemy: true,
+					},
+				],
+			},
 		),
 		dyson(
 			"templo-dragao",
 			"17. O Templo do Dragão",
 			"O confronto final, na caverna sob o templo.",
 			[2632, 1904, 47, 34],
+			{
+				arrivalText:
+					"O calor chega antes da luz. No fundo da caverna, algo enorme respira devagar.",
+				cast: [
+					{
+						token: "goblin",
+						name: "Servo do dragão",
+						at: [15, 22],
+						hp: 7,
+						enemy: true,
+					},
+					{
+						token: "goblin",
+						name: "Servo do dragão",
+						at: [27, 25],
+						hp: 7,
+						enemy: true,
+					},
+					{
+						token: "cultista",
+						name: "Cultista",
+						at: [32, 8],
+						hp: 9,
+						enemy: true,
+					},
+					{
+						token: "cultista",
+						name: "Cultista",
+						at: [34, 8],
+						hp: 9,
+						enemy: true,
+					},
+					{
+						token: "necromante",
+						name: "A Voz do Dragão",
+						at: [27, 23],
+						hp: 40,
+						enemy: true,
+					},
+					{
+						token: "dragao",
+						name: "O Dragão",
+						at: [11, 8],
+						hp: 120,
+						enemy: true,
+					},
+				],
+			},
 		),
 	],
 };
