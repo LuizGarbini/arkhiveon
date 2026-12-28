@@ -4,11 +4,15 @@ import type {
 	CampaignPackScene,
 } from "@/lib/vtt/campaign-pack-create";
 
+function houseCover(id: string): string {
+	return READY_MAPS.find((item) => item.id === id)?.cover ?? "";
+}
+
 function house(
 	id: string,
 	name: string,
 	beat: string,
-	play: Pick<CampaignPackScene, "arrivalText" | "cast"> = {},
+	play: Pick<CampaignPackScene, "arrivalText" | "hook" | "cast"> = {},
 ): CampaignPackScene {
 	const map = READY_MAPS.find((item) => item.id === id);
 	if (!map) throw new Error(`Mapa pronto desconhecido: ${id}`);
@@ -33,6 +37,14 @@ const VIGILIA: CampaignPack = {
 	name: "A Vigília Afogada",
 	description:
 		"Dez cenas em sequência, da estalagem na estrada até a ponte sobre a lava, com NPCs e inimigos já no lugar, frase de chegada em cada uma e quatro heróis prontos.",
+	levels: [1, 4],
+	tagline: "A fortaleza da costa parou de responder. A maré, não.",
+	cover: houseCover("fortaleza-vigilia"),
+	synopsis: [
+		"Há três noites a Fortaleza da Vigília não acende o farol. Uma mensageira encharcada chega à Estalagem do Anzol com uma carta do comandante e uma bolsa de moedas para quem for ver o que aconteceu.",
+		"A estrada passa por um bosque de salteadores e por uma torre de vigia tomada. Na fortaleza, os próprios vigias guardam o pátio, afogados e de pé. Para dar descanso a eles é preciso fechar as comportas do reservatório e enfrentar quem senta no trono.",
+		"A cripta e o observatório revelam de onde vem a maré que não recua: uma montanha de fogo além do deserto, onde o culto termina o seu ritual sobre uma ponte de pedra negra.",
+	],
 	heroes: { tokens: ["paladina", "ladino", "bardo", "barbaro"], at: [9, 5] },
 	scenes: [
 		house(
@@ -42,19 +54,45 @@ const VIGILIA: CampaignPack = {
 			{
 				arrivalText:
 					"A lanterna do Anzol balança na chuva. Lá dentro, uma mensageira de capa molhada espera por quem aceite o serviço.",
+				hook: "A mensageira paga 50 moedas adiantadas. O espião no quarto de hóspedes ouviu tudo e parte de madrugada para avisar os salteadores do bosque.",
 				cast: [
-					{ token: "taverneiro", name: "Mestre Anzol", at: [8, 2], hp: 9 },
+					{
+						token: "taverneiro",
+						name: "Mestre Anzol",
+						about:
+							"Dono da estalagem, ex-vigia. Sabe os atalhos da costa e desconfia do hóspede do quarto dos fundos.",
+						at: [8, 2],
+						hp: 9,
+					},
 					{
 						token: "guarda",
 						name: "Mensageira da Vigília",
+						about:
+							"Chegou a cavalo com uma carta do comandante: a fortaleza parou de responder há três noites. Procura quem vá ver o que houve.",
 						at: [5, 7],
 						hp: 11,
 					},
-					{ token: "campones", name: "Pescador", at: [5, 10], hp: 4 },
-					{ token: "erudita", name: "Irmã Coralina", at: [12, 7], hp: 6 },
+					{
+						token: "campones",
+						name: "Pescador",
+						about:
+							"Jura que a maré subiu duas vezes na mesma noite. Ninguém acredita nele.",
+						at: [5, 10],
+						hp: 4,
+					},
+					{
+						token: "erudita",
+						name: "Irmã Coralina",
+						about:
+							"Estudiosa das marés. Reconhece o símbolo dos Cultistas da Maré se alguém lhe mostrar um.",
+						at: [12, 7],
+						hp: 6,
+					},
 					{
 						token: "bandido",
 						name: "Espião",
+						about:
+							"Vendido aos salteadores. Foge pela janela se for descoberto.",
 						at: [18, 9],
 						hp: 11,
 						enemy: true,
@@ -69,8 +107,16 @@ const VIGILIA: CampaignPack = {
 			{
 				arrivalText:
 					"A trilha cruza o riacho por uma árvore caída. As folhas abafam os passos, os seus e os de mais alguém.",
+				hook: "O viajante ferido é isca: os salteadores atacam quando o grupo para para ajudar. O chefe carrega uma moeda com o símbolo da maré.",
 				cast: [
-					{ token: "campones", name: "Viajante ferido", at: [24, 13], hp: 4 },
+					{
+						token: "campones",
+						name: "Viajante ferido",
+						about:
+							"Mercador assaltado de verdade, mas deixado ali de propósito. Conta quantos são se for tratado.",
+						at: [24, 13],
+						hp: 4,
+					},
 					{
 						token: "bandido",
 						name: "Salteador",
@@ -88,6 +134,8 @@ const VIGILIA: CampaignPack = {
 					{
 						token: "bandido",
 						name: "Chefe dos salteadores",
+						about:
+							"Recebe ouro dos cultistas para fechar a estrada. Rende-se se perder metade do bando.",
 						at: [5, 4],
 						hp: 18,
 						enemy: true,
@@ -104,8 +152,16 @@ const VIGILIA: CampaignPack = {
 			{
 				arrivalText:
 					"A torre de vigia está sem luz. A porta bate com o vento e ninguém responde ao chamado.",
+				hook: "O mapa da fortaleza está no baú do quartel. O Arauto afoga os vigias na lagoa da caverna e eles voltam como servos.",
 				cast: [
-					{ token: "guarda", name: "Vigia sobrevivente", at: [5, 30], hp: 11 },
+					{
+						token: "guarda",
+						name: "Vigia sobrevivente",
+						about:
+							'Escondeu-se no depósito quando os cultistas chegaram. Sabe a senha do portão da fortaleza: "a maré vira".',
+						at: [5, 30],
+						hp: 11,
+					},
 					{
 						token: "cultista",
 						name: "Cultista da Maré",
@@ -144,6 +200,8 @@ const VIGILIA: CampaignPack = {
 					{
 						token: "cultista",
 						name: "Arauto da Maré",
+						about:
+							"Sacerdote do culto. Acredita que a costa deve ser devolvida ao mar.",
 						at: [39, 20],
 						hp: 18,
 						enemy: true,
@@ -158,8 +216,16 @@ const VIGILIA: CampaignPack = {
 			{
 				arrivalText:
 					"As tochas do pátio ainda ardem, mas os vultos nas muralhas andam devagar demais para serem sentinelas.",
+				hook: "A porta grande leva ao Salão do Trono; a escada da direita, ao Reservatório. Os afogados não saem do pátio.",
 				cast: [
-					{ token: "guarda", name: "Tenente Íris", at: [14, 16], hp: 16 },
+					{
+						token: "guarda",
+						name: "Tenente Íris",
+						about:
+							"Última oficial viva. Segura a ponte sozinha e pede que alguém feche as comportas antes da próxima maré.",
+						at: [14, 16],
+						hp: 16,
+					},
 					{
 						token: "zumbi",
 						name: "Vigia afogado",
@@ -205,11 +271,21 @@ const VIGILIA: CampaignPack = {
 			{
 				arrivalText:
 					"O tapete vermelho leva até o trono. Quem está sentado nele não se levanta para receber vocês.",
+				hook: "O comandante foi o primeiro a ser afogado. Só pode ser destruído de vez depois que as comportas forem fechadas no Reservatório.",
 				cast: [
-					{ token: "nobre", name: "Intendente Valério", at: [27, 12], hp: 9 },
+					{
+						token: "nobre",
+						name: "Intendente Valério",
+						about:
+							"Trancou-se no gabinete. Entregou a fortaleza por medo e tem as chaves do reservatório.",
+						at: [27, 12],
+						hp: 9,
+					},
 					{
 						token: "espectro",
 						name: "O Comandante Afogado",
+						about:
+							"Ainda dá ordens aos mortos. Reconhece o brasão da Vigília e hesita diante dele.",
 						at: [14, 3],
 						hp: 70,
 						enemy: true,
@@ -259,10 +335,13 @@ const VIGILIA: CampaignPack = {
 			{
 				arrivalText:
 					"A água da cisterna está escura e alta demais. As correntes das comportas rangem sozinhas.",
+				hook: "Fechar as duas comportas leva três rodadas em cada guincho. A criatura acorda no primeiro rangido.",
 				cast: [
 					{
 						token: "cultista",
 						name: "Mestre das comportas",
+						about:
+							"Cultista que mantém as comportas abertas. Carrega a manivela.",
 						at: [12, 3],
 						hp: 18,
 						enemy: true,
@@ -298,6 +377,7 @@ const VIGILIA: CampaignPack = {
 					{
 						token: "kraken",
 						name: "O que vive na cisterna",
+						about: "Veio com a maré. Ataca quem pisar nas passarelas baixas.",
 						at: [16, 7],
 						hp: 90,
 						enemy: true,
@@ -312,6 +392,7 @@ const VIGILIA: CampaignPack = {
 			{
 				arrivalText:
 					"O ar da cripta é seco, apesar de tudo lá em cima. Os nomes nas lápides são todos de vigias.",
+				hook: "A chave do observatório está no sarcófago do Primeiro Vigia. Ele a entrega a quem jurar manter a vigília.",
 				cast: [
 					{
 						token: "esqueleto",
@@ -351,6 +432,8 @@ const VIGILIA: CampaignPack = {
 					{
 						token: "mumia",
 						name: "O Primeiro Vigia",
+						about:
+							"Fundador da ordem. Não é inimigo de quem vem em nome da Vigília: testa a coragem do grupo antes de lutar.",
 						at: [19, 7],
 						hp: 58,
 						enemy: true,
@@ -365,8 +448,16 @@ const VIGILIA: CampaignPack = {
 			{
 				arrivalText:
 					"A esfera de bronze ainda gira no centro da sala. Alguém vem mantendo os instrumentos em ordem.",
+				hook: "Os instrumentos apontam para a montanha de fogo além do deserto: é de lá que o culto puxa a maré.",
 				cast: [
-					{ token: "erudita", name: "Astrônoma Selene", at: [11, 12], hp: 6 },
+					{
+						token: "erudita",
+						name: "Astrônoma Selene",
+						about:
+							"Manteve o observatório funcionando sozinha. Sabe ler as cartas de maré e indica o caminho do oásis.",
+						at: [11, 12],
+						hp: 6,
+					},
 					{
 						token: "cultista",
 						name: "Cultista da Maré",
@@ -391,6 +482,8 @@ const VIGILIA: CampaignPack = {
 					{
 						token: "espectro",
 						name: "A Sombra da Maré",
+						about:
+							"O que sobrou do último vigia do observatório. Guarda a esfera de bronze.",
 						at: [15, 12],
 						hp: 45,
 						enemy: true,
@@ -405,19 +498,30 @@ const VIGILIA: CampaignPack = {
 			{
 				arrivalText:
 					"Depois de dias de areia, água de verdade. A caravana já montou as tendas e observa os recém-chegados.",
+				hook: "A caravana leva o grupo até a montanha em troca de proteção. O ladrão de água trabalha para o culto e envenena o poço à noite.",
 				cast: [
 					{
 						token: "mercadora",
 						name: "Zahra, a caravaneira",
+						about:
+							"Conhece a única trilha até a montanha. Cobra caro, mas cumpre.",
 						at: [8, 8],
 						hp: 8,
 					},
 					{ token: "campones", name: "Cameleiro", at: [7, 12], hp: 4 },
 					{ token: "guarda", name: "Guarda da caravana", at: [13, 7], hp: 11 },
-					{ token: "nobre", name: "Xeque Idris", at: [9, 6], hp: 9 },
+					{
+						token: "nobre",
+						name: "Xeque Idris",
+						about:
+							"Senhor do oásis. Só autoriza a partida se o poço estiver seguro.",
+						at: [9, 6],
+						hp: 9,
+					},
 					{
 						token: "bandido",
 						name: "Ladrão de água",
+						about: "Agente do culto disfarçado de cameleiro.",
 						at: [24, 16],
 						hp: 11,
 						enemy: true,
@@ -439,6 +543,7 @@ const VIGILIA: CampaignPack = {
 			{
 				arrivalText:
 					"O calor distorce o ar. A ponte de pedra negra é o único caminho, e do outro lado alguém espera.",
+				hook: "O Arauto termina o ritual em cinco rodadas. Derrubar o Coração da Montanha na lava encerra a maré de vez.",
 				cast: [
 					{
 						token: "elemental-de-fogo",
@@ -471,6 +576,8 @@ const VIGILIA: CampaignPack = {
 					{
 						token: "necromante",
 						name: "O Arauto da Maré",
+						about:
+							"O líder do culto. Oferece poupar a costa se o grupo recuar; está mentindo.",
 						at: [24, 9],
 						hp: 40,
 						enemy: true,
@@ -478,6 +585,8 @@ const VIGILIA: CampaignPack = {
 					{
 						token: "elemental-de-fogo",
 						name: "O Coração da Montanha",
+						about:
+							"Espírito de fogo acorrentado pelo culto. Libertado em vez de destruído, vira-se contra o Arauto.",
 						at: [17, 9],
 						hp: 90,
 						enemy: true,
@@ -493,7 +602,7 @@ function dyson(
 	name: string,
 	beat: string,
 	[width, height, columns, rows]: [number, number, number, number],
-	play: Pick<CampaignPackScene, "arrivalText" | "cast"> = {},
+	play: Pick<CampaignPackScene, "arrivalText" | "hook" | "cast"> = {},
 ): CampaignPackScene {
 	return {
 		id: `dyson-${id}`,
@@ -521,6 +630,15 @@ const DRAGAO: CampaignPack = {
 		"Dezessete cenas, da vila até o covil do dragão, com NPCs e inimigos já no lugar, frase de chegada em cada uma e quatro heróis prontos para os jogadores.",
 	credit:
 		"Cartografia de Dyson Logos (dysonlogos.blog), usada sob a licença comercial gratuita do autor.",
+	levels: [1, 5],
+	tagline:
+		"Um menino some na estrada do rio. O rastro termina debaixo da montanha.",
+	cover: "/vtt-maps/dyson/templo-dragao-capa.webp",
+	synopsis: [
+		"O moinho de Salgueiral parou porque o filho do moleiro sumiu. Quem levou o menino bebe na estalagem da vila, cobra pedágio no vau e se esconde atrás de uma cachoeira.",
+		"As cartas dos salteadores apontam para mais longe: goblins expulsos da própria toca, ruínas na colina, um rei sepultado que jurou guardar um caminho. Cada lugar entrega a chave do seguinte.",
+		"Debaixo da fortaleza afundada, um culto mantém três templos e um dragão acorrentado. A última cena decide se ele morre, foge ou é solto.",
+	],
 	heroes: {
 		tokens: ["guerreiro", "arqueira", "mago", "cleriga"],
 		at: [16, 12],
@@ -534,11 +652,40 @@ const DRAGAO: CampaignPack = {
 			{
 				arrivalText:
 					"A estrada desce até Salgueiral. O moinho está parado e há gente demais na praça para uma manhã de trabalho.",
+				hook: "O moleiro Tobias viu homens levarem o filho pela estrada do rio. Baltasar sabe que eles bebem na estalagem dele.",
 				cast: [
-					{ token: "campones", name: "Tobias, o moleiro", at: [30, 11], hp: 8 },
-					{ token: "mercadora", name: "Dona Elvira", at: [35, 16], hp: 8 },
-					{ token: "guarda", name: "Sargento Ramiro", at: [42, 13], hp: 16 },
-					{ token: "taverneiro", name: "Baltasar", at: [20, 18], hp: 10 },
+					{
+						token: "campones",
+						name: "Tobias, o moleiro",
+						about:
+							"O filho sumiu há dois dias na estrada do rio. Oferece tudo o que tem.",
+						at: [30, 11],
+						hp: 8,
+					},
+					{
+						token: "mercadora",
+						name: "Dona Elvira",
+						about:
+							"Vende de tudo e ouve de tudo. Sabe que os salteadores pagam com moedas antigas.",
+						at: [35, 16],
+						hp: 8,
+					},
+					{
+						token: "guarda",
+						name: "Sargento Ramiro",
+						about:
+							"Tem três guardas e nenhuma vontade de sair da vila. Empresta cavalos.",
+						at: [42, 13],
+						hp: 16,
+					},
+					{
+						token: "taverneiro",
+						name: "Baltasar",
+						about:
+							"Dono da Estalagem do Carneiro. Tem medo dos capangas que ocupam o porão.",
+						at: [20, 18],
+						hp: 10,
+					},
 				],
 			},
 		),
@@ -550,9 +697,24 @@ const DRAGAO: CampaignPack = {
 			{
 				arrivalText:
 					"A Estalagem do Carneiro cheira a cerveja e lenha. As conversas baixam quando vocês entram.",
+				hook: "O filho do moleiro está preso no porão. Dom Aurélio paga os capangas.",
 				cast: [
-					{ token: "taverneiro", name: "Baltasar", at: [5, 22], hp: 10 },
-					{ token: "nobre", name: "Dom Aurélio", at: [2, 6], hp: 9 },
+					{
+						token: "taverneiro",
+						name: "Baltasar",
+						about:
+							"Dono da Estalagem do Carneiro. Tem medo dos capangas que ocupam o porão.",
+						at: [5, 22],
+						hp: 10,
+					},
+					{
+						token: "nobre",
+						name: "Dom Aurélio",
+						about:
+							"Nobre endividado. Vende gente da vila aos cultistas do dragão.",
+						at: [2, 6],
+						hp: 9,
+					},
 					{
 						token: "bandido",
 						name: "Capanga",
@@ -570,6 +732,7 @@ const DRAGAO: CampaignPack = {
 					{
 						token: "cultista",
 						name: "O carcereiro",
+						about: "Cultista. Tem a chave da cela e um mapa do vau.",
 						at: [11, 39],
 						hp: 13,
 						enemy: true,
@@ -585,6 +748,7 @@ const DRAGAO: CampaignPack = {
 			{
 				arrivalText:
 					"O rio corre raso entre as pedras. Do outro lado, uma torre sem telhado vigia a travessia.",
+				hook: "Os salteadores cobram pedágio. Rendidos, contam do esconderijo atrás da cachoeira.",
 				cast: [
 					{
 						token: "bandido",
@@ -613,6 +777,7 @@ const DRAGAO: CampaignPack = {
 			{
 				arrivalText:
 					"O barulho da cachoeira cobre os passos. Atrás da água, há luz de tocha.",
+				hook: "No quarto do fundo há cartas de Dom Aurélio e um medalhão com um dragão.",
 				cast: [
 					{
 						token: "bandido",
@@ -632,6 +797,7 @@ const DRAGAO: CampaignPack = {
 					{
 						token: "ogro",
 						name: "Brutamontes",
+						about: "Ogro contratado. Larga a luta por comida ou ouro.",
 						at: [24, 13],
 						hp: 45,
 						enemy: true,
@@ -647,6 +813,7 @@ const DRAGAO: CampaignPack = {
 			{
 				arrivalText:
 					"A boca da gruta tem marcas de garra na pedra e ossos roídos na entrada.",
+				hook: "Os goblins fugiram da toca por medo do chefe novo. Trocam o caminho seguro por paz.",
 				cast: [
 					{ token: "goblin", name: "Goblin", at: [7, 16], hp: 7, enemy: true },
 					{ token: "goblin", name: "Goblin", at: [8, 17], hp: 7, enemy: true },
@@ -669,6 +836,7 @@ const DRAGAO: CampaignPack = {
 			{
 				arrivalText:
 					"Túneis baixos, fumaça de fogueira e risadinhas que param de repente.",
+				hook: "O chefe guarda a pedra-chave das ruínas da colina.",
 				cast: [
 					{ token: "goblin", name: "Goblin", at: [4, 3], hp: 7, enemy: true },
 					{ token: "goblin", name: "Goblin", at: [11, 7], hp: 7, enemy: true },
@@ -684,6 +852,8 @@ const DRAGAO: CampaignPack = {
 					{
 						token: "ogro",
 						name: "O chefe da toca",
+						about:
+							"Ogro que tomou a tribo. Os goblins o traem se virem chance.",
 						at: [25, 6],
 						hp: 45,
 						enemy: true,
@@ -699,6 +869,7 @@ const DRAGAO: CampaignPack = {
 			{
 				arrivalText:
 					"Do forte só restam paredes pela metade. No pátio, cinzas ainda mornas.",
+				hook: "O cultista vigia a entrada do túmulo. A pedra-chave abre a laje do pátio.",
 				cast: [
 					{
 						token: "esqueleto",
@@ -739,6 +910,7 @@ const DRAGAO: CampaignPack = {
 			{
 				arrivalText:
 					"Cinco pedras de pé em volta de uma fogueira apagada. A porta do túmulo está entreaberta.",
+				hook: "As cinco pedras marcam a ordem dos selos do moledro.",
 				cast: [
 					{
 						token: "cultista",
@@ -780,6 +952,7 @@ const DRAGAO: CampaignPack = {
 			{
 				arrivalText:
 					"O ar aqui dentro é frio e parado. Colunas somem no escuro, dos dois lados do salão.",
+				hook: "O Rei Antigo jurou guardar o caminho do dragão. A coroa dele abre a fortaleza afundada.",
 				cast: [
 					{
 						token: "esqueleto",
@@ -807,6 +980,8 @@ const DRAGAO: CampaignPack = {
 					{
 						token: "mumia",
 						name: "O Rei Antigo",
+						about:
+							"Rei sepultado com seu juramento. Deixa passar quem provar que quer destruir o dragão, não servi-lo.",
 						at: [13, 29],
 						hp: 58,
 						enemy: true,
@@ -822,6 +997,7 @@ const DRAGAO: CampaignPack = {
 			{
 				arrivalText:
 					"Metade da fortaleza afundou na rocha. Pela fenda no pátio sobe um vento úmido.",
+				hook: "A fenda do pátio desce para as masmorras. Os orcs servem ao culto por medo.",
 				cast: [
 					{ token: "orc", name: "Orc", at: [10, 10], hp: 15, enemy: true },
 					{ token: "orc", name: "Orc", at: [12, 13], hp: 15, enemy: true },
@@ -851,6 +1027,7 @@ const DRAGAO: CampaignPack = {
 			{
 				arrivalText:
 					"Degraus gastos descem para corredores estreitos. Em algum lugar, uma corrente arrasta no chão.",
+				hook: "O Evocador mantém prisioneiros da vila para o sacrifício. O diário dele descreve os três templos.",
 				cast: [
 					{
 						token: "cultista",
@@ -884,6 +1061,7 @@ const DRAGAO: CampaignPack = {
 					{
 						token: "necromante",
 						name: "O Evocador",
+						about: "Mago do culto. Covarde: negocia a própria vida.",
 						at: [28, 5],
 						hp: 40,
 						enemy: true,
@@ -899,6 +1077,7 @@ const DRAGAO: CampaignPack = {
 			{
 				arrivalText:
 					"A água escura corre devagar pelos canais. Os ratos não fogem da luz.",
+				hook: "Os contrabandistas conhecem uma saída que evita o templo caído.",
 				cast: [
 					{
 						token: "rato-gigante",
@@ -946,6 +1125,7 @@ const DRAGAO: CampaignPack = {
 			{
 				arrivalText:
 					"O teto da nave desabou sobre os bancos. Alguém varreu o entulho do altar há pouco tempo.",
+				hook: "A Guardiã ainda serve ao deus antigo, não ao dragão. Pode virar aliada.",
 				cast: [
 					{
 						token: "cultista",
@@ -964,6 +1144,7 @@ const DRAGAO: CampaignPack = {
 					{
 						token: "fantasma",
 						name: "Monge sem descanso",
+						about: "Repete a última oração. Descansa se alguém a completar.",
 						at: [17, 16],
 						hp: 22,
 						enemy: true,
@@ -978,6 +1159,8 @@ const DRAGAO: CampaignPack = {
 					{
 						token: "sacerdotisa",
 						name: "A Guardiã do altar",
+						about:
+							"Última sacerdotisa do templo. Odeia o culto, mas não confia em estranhos.",
 						at: [8, 23],
 						hp: 27,
 						enemy: true,
@@ -993,6 +1176,7 @@ const DRAGAO: CampaignPack = {
 			{
 				arrivalText:
 					"O túnel se abre num lago subterrâneo de água cinzenta. Na outra margem, degraus e portas de pedra.",
+				hook: "A serpente obedece a quem usa o medalhão do dragão.",
 				cast: [
 					{
 						token: "serpente",
@@ -1018,6 +1202,8 @@ const DRAGAO: CampaignPack = {
 					{
 						token: "sacerdotisa",
 						name: "Sacerdotisa das Águas",
+						about:
+							"Prepara a água do ritual. Sem ela, o Sumo Sacerdote perde uma proteção.",
 						at: [11, 15],
 						hp: 27,
 						enemy: true,
@@ -1033,6 +1219,7 @@ const DRAGAO: CampaignPack = {
 			{
 				arrivalText:
 					"Fileiras de colunas entalhadas com escamas. O eco devolve cada passo com atraso.",
+				hook: "A Serpente de Pedra só desperta se alguém tocar o altar.",
 				cast: [
 					{
 						token: "cultista",
@@ -1058,6 +1245,8 @@ const DRAGAO: CampaignPack = {
 					{
 						token: "necromante",
 						name: "O Sumo Sacerdote",
+						about:
+							"Chefe do culto na superfície. Carrega a chave do santuário.",
 						at: [24, 6],
 						hp: 40,
 						enemy: true,
@@ -1080,6 +1269,7 @@ const DRAGAO: CampaignPack = {
 			{
 				arrivalText:
 					"Uma galeria longa, ladeada de estátuas de dragão, sobe até uma porta escura na rocha.",
+				hook: "A porta só abre para quem carrega a coroa do Rei Antigo ou a chave do Sumo Sacerdote.",
 				cast: [
 					{
 						token: "cultista",
@@ -1105,6 +1295,7 @@ const DRAGAO: CampaignPack = {
 					{
 						token: "espectro",
 						name: "O Vigia da porta",
+						about: "Espírito preso à porta. Pergunta o nome de quem entra.",
 						at: [26, 5],
 						hp: 45,
 						enemy: true,
@@ -1120,6 +1311,7 @@ const DRAGAO: CampaignPack = {
 			{
 				arrivalText:
 					"O calor chega antes da luz. No fundo da caverna, algo enorme respira devagar.",
+				hook: "O dragão está preso por três correntes e a Voz quer soltá-lo. Se o grupo as quebrar, ele foge em vez de lutar até a morte.",
 				cast: [
 					{
 						token: "goblin",
@@ -1152,6 +1344,7 @@ const DRAGAO: CampaignPack = {
 					{
 						token: "necromante",
 						name: "A Voz do Dragão",
+						about: "Fala pelo dragão e acredita ser a escolhida. Não se rende.",
 						at: [27, 23],
 						hp: 40,
 						enemy: true,
@@ -1159,6 +1352,8 @@ const DRAGAO: CampaignPack = {
 					{
 						token: "dragao",
 						name: "O Dragão",
+						about:
+							"Velho, preso e furioso. Negocia a liberdade se estiver perdendo.",
 						at: [11, 8],
 						hp: 120,
 						enemy: true,
@@ -1175,6 +1370,13 @@ const ATLAS: CampaignPack = {
 	description:
 		"Vinte e três lugares avulsos para encaixar em qualquer história: vilas, lojas, um solar, castelo, torres, criptas e cavernas. Várias folhas trazem todos os andares lado a lado. Cada lugar já vem com seus moradores ou seus monstros.",
 	credit: DRAGAO.credit,
+	tagline:
+		"Lugares prontos para qualquer história, cada um com seus moradores e um gancho.",
+	cover: "/vtt-maps/dyson/castelo-patio-capa.webp",
+	synopsis: [
+		"Vinte e três lugares sem ordem fixa: vilas, uma taverna, lojas, um solar e seus porões, um castelo inteiro, torres, criptas e cavernas. Use um por sessão ou encaixe na sua campanha.",
+		"Cada lugar chega com quem mora ou espreita ali e com um gancho para o mestre: um segredo, um pedido ou um problema pronto para virar aventura.",
+	],
 	scenes: [
 		dyson(
 			"vila-murada",
@@ -1184,6 +1386,7 @@ const ATLAS: CampaignPack = {
 			{
 				arrivalText:
 					"A paliçada é nova, a ponte é velha. Os guardas do portão querem saber o que traz vocês aqui.",
+				hook: "Alguém está cortando as cordas do sino de alarme à noite.",
 				cast: [
 					{ token: "guarda", name: "Guarda do portão", at: [5, 16], hp: 11 },
 					{ token: "taverneiro", name: "Taverneiro", at: [12, 18], hp: 9 },
@@ -1202,6 +1405,7 @@ const ATLAS: CampaignPack = {
 			{
 				arrivalText:
 					"A muralha fecha o desfiladeiro de lado a lado. Atrás dela, a fumaça de umas poucas chaminés.",
+				hook: "O castelão proibiu a passagem pelo desfiladeiro e não diz por quê.",
 				cast: [
 					{ token: "guarda", name: "Sentinela", at: [16, 11], hp: 11 },
 					{ token: "guarda", name: "Sentinela", at: [27, 11], hp: 11 },
@@ -1219,6 +1423,7 @@ const ATLAS: CampaignPack = {
 			{
 				arrivalText:
 					"Fumaça, música e cheiro de ensopado. Ninguém aqui parece ter pressa de ir embora.",
+				hook: "O contrabandista esconde na adega uma carga que não é dele.",
 				cast: [
 					{ token: "taverneiro", name: "O dono do Sapo", at: [11, 4], hp: 9 },
 					{ token: "bardo", name: "Menestrel", at: [13, 9], hp: 18 },
@@ -1257,6 +1462,7 @@ const ATLAS: CampaignPack = {
 			{
 				arrivalText:
 					"Prateleiras até o teto e um sino na porta. A dona levanta os olhos do livro de contas.",
+				hook: "A dona compra sem perguntar a origem. Paga bem por mapas.",
 				cast: [
 					{ token: "mercadora", name: "A dona do armazém", at: [12, 5], hp: 6 },
 					{ token: "campones", name: "Freguês", at: [12, 8], hp: 4 },
@@ -1278,12 +1484,15 @@ const ATLAS: CampaignPack = {
 			{
 				arrivalText:
 					"Ervas penduradas, frascos sem rótulo e um cheiro doce que não vem de nenhum deles.",
+				hook: "A boticária não sabe quem mora no porão. A velha fazia os remédios antes dela.",
 				cast: [
 					{ token: "erudita", name: "A boticária", at: [3, 10], hp: 6 },
 					{ token: "campones", name: "Doente", at: [5, 11], hp: 4 },
 					{
 						token: "bruxa-ancia",
 						name: "A velha do porão",
+						about:
+							"Fazia os remédios da vila antes da boticária. Troca favores por segredos.",
 						at: [13, 11],
 						hp: 50,
 						enemy: true,
@@ -1299,6 +1508,7 @@ const ATLAS: CampaignPack = {
 			{
 				arrivalText:
 					"O martelo para quando vocês entram. O ferreiro enxuga as mãos e espera o pedido.",
+				hook: "O ferreiro recebeu uma encomenda de cem pontas de flecha de prata.",
 				cast: [
 					{ token: "ferreiro", name: "O ferreiro", at: [20, 11], hp: 12 },
 					{ token: "campones", name: "Aprendiz", at: [16, 8], hp: 4 },
@@ -1320,6 +1530,7 @@ const ATLAS: CampaignPack = {
 			{
 				arrivalText:
 					"O mordomo abre a porta antes da batida. O senhor da casa recebe no salão.",
+				hook: "A dama da torre aparece para quem dorme na casa. Quer que achem o retrato dela.",
 				cast: [
 					{ token: "taverneiro", name: "O mordomo", at: [9, 20], hp: 9 },
 					{ token: "nobre", name: "O senhor do solar", at: [16, 20], hp: 9 },
@@ -1330,6 +1541,8 @@ const ATLAS: CampaignPack = {
 					{
 						token: "fantasma",
 						name: "A dama da torre",
+						about:
+							"Morreu esperando alguém. Só é hostil com quem mexe no quarto dela.",
 						at: [6, 38],
 						hp: 22,
 						enemy: true,
@@ -1345,6 +1558,7 @@ const ATLAS: CampaignPack = {
 			{
 				arrivalText:
 					"A escada da adega continua descendo depois dos barris. A família nunca fala desta parte da casa.",
+				hook: "O hóspede do porão é o fundador da família. Os criados o alimentam.",
 				cast: [
 					{
 						token: "rato-gigante",
@@ -1391,6 +1605,8 @@ const ATLAS: CampaignPack = {
 					{
 						token: "vampiro",
 						name: "O hóspede do porão",
+						about:
+							"O fundador da família, vivo há séculos. Educado até sentir fome.",
 						at: [21, 31],
 						hp: 60,
 						enemy: true,
@@ -1406,6 +1622,7 @@ const ATLAS: CampaignPack = {
 			{
 				arrivalText:
 					"Os menires são mais velhos que a estrada. Hoje há tochas acesas entre eles.",
+				hook: "O ritual termina à meia-noite. Derrubar uma tocha o interrompe por uma rodada.",
 				cast: [
 					{
 						token: "cultista",
@@ -1438,6 +1655,8 @@ const ATLAS: CampaignPack = {
 					{
 						token: "bruxa-ancia",
 						name: "A Anciã do Círculo",
+						about:
+							"Conduz o ritual das pedras. Acredita estar protegendo a região.",
 						at: [12, 11],
 						hp: 50,
 						enemy: true,
@@ -1455,6 +1674,7 @@ const ATLAS: CampaignPack = {
 			{
 				arrivalText:
 					"A água do lago é parada como vidro. Um degrau talhado some debaixo dela.",
+				hook: "O degrau submerso leva a um salão seco. A serpente o guarda.",
 				cast: [
 					{ token: "goblin", name: "Goblin", at: [3, 3], hp: 7, enemy: true },
 					{ token: "goblin", name: "Goblin", at: [12, 2], hp: 7, enemy: true },
@@ -1498,6 +1718,7 @@ const ATLAS: CampaignPack = {
 			{
 				arrivalText:
 					"Das torres sobraram as bases, e cada base tem um alçapão. Alguém acampou no pátio há pouco.",
+				hook: "Cada porão guarda um pedaço do selo do castelão.",
 				cast: [
 					{
 						token: "bandido",
@@ -1552,6 +1773,7 @@ const ATLAS: CampaignPack = {
 			{
 				arrivalText:
 					"O chão do campo cedeu e abriu um buraco redondo. Lá no fundo, lajes trabalhadas.",
+				hook: "O Sepultado quer apenas que fechem o buraco de novo.",
 				cast: [
 					{
 						token: "esqueleto",
@@ -1585,6 +1807,7 @@ const ATLAS: CampaignPack = {
 					{
 						token: "mumia",
 						name: "O Sepultado",
+						about: "Guardião da cripta. Quer silêncio, não vingança.",
 						at: [16, 36],
 						hp: 58,
 						enemy: true,
@@ -1600,6 +1823,7 @@ const ATLAS: CampaignPack = {
 			{
 				arrivalText:
 					"A rampa desce em espiral, sempre para a esquerda. As tochas das paredes nunca foram acesas.",
+				hook: "Quem desce pela direita em vez da esquerda evita os arqueiros.",
 				cast: [
 					{
 						token: "esqueleto",
@@ -1640,6 +1864,8 @@ const ATLAS: CampaignPack = {
 					{
 						token: "mumia",
 						name: "O Senhor da Tumba",
+						about:
+							"Enterrado no fim da descida. Acorda se o caixão for tocado.",
 						at: [24, 9],
 						hp: 58,
 						enemy: true,
@@ -1655,6 +1881,7 @@ const ATLAS: CampaignPack = {
 			{
 				arrivalText:
 					"Três lances de túnel, cada um mais frio que o anterior. O último termina numa porta de pedra.",
+				hook: "O Rei Sepultado oferece um desejo em troca de um corpo vivo.",
 				cast: [
 					{
 						token: "fantasma",
@@ -1694,6 +1921,8 @@ const ATLAS: CampaignPack = {
 					{
 						token: "lich",
 						name: "O Rei Sepultado",
+						about:
+							"Feiticeiro que não aceitou morrer. Negocia antes de atacar.",
 						at: [16, 29],
 						hp: 90,
 						enemy: true,
@@ -1709,13 +1938,20 @@ const ATLAS: CampaignPack = {
 			{
 				arrivalText:
 					"O portão se fecha atrás de vocês. No pátio, a rotina do castelo segue sob os olhos da guarda.",
+				hook: "A castelã precisa de gente de fora para um serviço que a guarda não pode saber.",
 				cast: [
 					{ token: "guarda", name: "Guarda", at: [12, 17], hp: 11 },
 					{ token: "guarda", name: "Guarda", at: [15, 13], hp: 11 },
 					{ token: "ferreiro", name: "Mestre de armas", at: [11, 15], hp: 12 },
 					{ token: "campones", name: "Cavalariço", at: [14, 18], hp: 4 },
 					{ token: "sacerdotisa", name: "Capelã", at: [17, 10], hp: 10 },
-					{ token: "nobre", name: "A castelã", at: [12, 21], hp: 9 },
+					{
+						token: "nobre",
+						name: "A castelã",
+						about: "Governa o castelo de fato. Desconfia do capitão da guarda.",
+						at: [12, 21],
+						hp: 9,
+					},
 				],
 			},
 		),
@@ -1727,6 +1963,7 @@ const ATLAS: CampaignPack = {
 			{
 				arrivalText:
 					"A escada em caracol sai nos aposentos. Daqui se vê o pátio inteiro, e quem entra nele.",
+				hook: "O senhor do castelo não sai dos aposentos há um mês.",
 				cast: [
 					{ token: "guarda", name: "Sentinela da torre", at: [9, 3], hp: 11 },
 					{
@@ -1735,7 +1972,13 @@ const ATLAS: CampaignPack = {
 						at: [18, 8],
 						hp: 11,
 					},
-					{ token: "nobre", name: "O senhor do castelo", at: [12, 13], hp: 9 },
+					{
+						token: "nobre",
+						name: "O senhor do castelo",
+						about: "Doente ou coisa pior. Recebe pouca gente e só à noite.",
+						at: [12, 13],
+						hp: 9,
+					},
 					{ token: "erudita", name: "Escriba", at: [9, 25], hp: 6 },
 					{ token: "taverneiro", name: "Camareiro", at: [15, 28], hp: 9 },
 				],
@@ -1749,11 +1992,21 @@ const ATLAS: CampaignPack = {
 			{
 				arrivalText:
 					"Debaixo do pátio, o barulho do castelo some. Só goteiras e uma chave girando longe.",
+				hook: "O prisioneiro diz ser o verdadeiro senhor do castelo.",
 				cast: [
-					{ token: "campones", name: "Prisioneiro", at: [11, 22], hp: 4 },
+					{
+						token: "campones",
+						name: "Prisioneiro",
+						about:
+							"Jura ser o verdadeiro senhor do castelo. Tem a mesma cicatriz do retrato no salão.",
+						at: [11, 22],
+						hp: 4,
+					},
 					{
 						token: "ogro",
 						name: "O carcereiro",
+						about:
+							"Ogro que guarda as celas. Obedece a quem tiver o anel do senhor do castelo.",
 						at: [6, 21],
 						hp: 45,
 						enemy: true,
@@ -1791,13 +2044,27 @@ const ATLAS: CampaignPack = {
 			{
 				arrivalText:
 					"A torre se ergue sozinha sobre o rochedo. Lá no alto, alguma coisa grande bate as asas.",
+				hook: "O mago paga por penas do grifo, que só o senhor da torre pode autorizar.",
 				cast: [
 					{ token: "guarda", name: "Guarda da torre", at: [15, 25], hp: 11 },
 					{ token: "guarda", name: "Guarda da torre", at: [15, 26], hp: 11 },
 					{ token: "erudita", name: "Bibliotecária", at: [3, 18], hp: 6 },
-					{ token: "nobre", name: "O senhor da torre", at: [15, 13], hp: 9 },
+					{
+						token: "nobre",
+						name: "O senhor da torre",
+						about: "Cria o grifo desde filhote. Não vende, não empresta.",
+						at: [15, 13],
+						hp: 9,
+					},
 					{ token: "taverneiro", name: "Cozinheiro", at: [3, 8], hp: 9 },
-					{ token: "mago", name: "O mago da torre", at: [11, 5], hp: 14 },
+					{
+						token: "mago",
+						name: "O mago da torre",
+						about:
+							"Hóspede da torre. Paga bem por penas, garras e ovos de grifo.",
+						at: [11, 5],
+						hp: 14,
+					},
 				],
 			},
 		),
@@ -1809,6 +2076,7 @@ const ATLAS: CampaignPack = {
 			{
 				arrivalText:
 					"A escada continua para baixo, bem além do que uma torre precisa. Seis patamares, ao que parece.",
+				hook: "A Rainha das Aranhas guarda o ovo roubado do grifo.",
 				cast: [
 					{
 						token: "rato-gigante",
@@ -1839,6 +2107,8 @@ const ATLAS: CampaignPack = {
 					{
 						token: "rainha-das-aranhas",
 						name: "A Rainha das Aranhas",
+						about:
+							"Fez ninho no último patamar. Inteligente: troca o ovo por uma saída.",
 						at: [21, 26],
 						hp: 80,
 						enemy: true,
@@ -1854,6 +2124,7 @@ const ATLAS: CampaignPack = {
 			{
 				arrivalText:
 					"Seis lados, nenhuma janela. A porta está aberta, como se a visita fosse esperada.",
+				hook: "O Arconte convida o grupo para jantar antes de qualquer luta.",
 				cast: [
 					{
 						token: "esqueleto",
@@ -1895,6 +2166,8 @@ const ATLAS: CampaignPack = {
 					{
 						token: "necromante",
 						name: "O Arconte",
+						about:
+							"Senhor da torre de seis lados. Hospitaleiro, curioso e sem nenhuma pressa.",
 						at: [30, 3],
 						hp: 40,
 						enemy: true,
@@ -1910,10 +2183,18 @@ const ATLAS: CampaignPack = {
 			{
 				arrivalText:
 					"As galerias de cima são silenciosas. O incenso sobe do grande salão lá embaixo.",
+				hook: "A Abadessa pede discrição: um relicário sumiu do salão.",
 				cast: [
 					{ token: "guarda", name: "Guardião do templo", at: [20, 8], hp: 11 },
 					{ token: "guarda", name: "Guardião do templo", at: [28, 8], hp: 11 },
-					{ token: "sacerdotisa", name: "A Abadessa", at: [24, 4], hp: 10 },
+					{
+						token: "sacerdotisa",
+						name: "A Abadessa",
+						about:
+							"Dirige o templo. Suspeita de alguém de dentro pelo sumiço do relicário.",
+						at: [24, 4],
+						hp: 10,
+					},
 					{ token: "erudita", name: "Monge copista", at: [22, 14], hp: 6 },
 					{ token: "campones", name: "Noviço", at: [13, 18], hp: 4 },
 					{ token: "nobre", name: "Peregrino", at: [20, 26], hp: 9 },
@@ -1928,6 +2209,7 @@ const ATLAS: CampaignPack = {
 			{
 				arrivalText:
 					"Bandeiras de trapo no alto da ruína e fumaça de fogueira. O forte tem dono novo.",
+				hook: "O chefe aceita tributo. Os goblins do subsolo querem outro chefe.",
 				cast: [
 					{ token: "goblin", name: "Goblin", at: [18, 34], hp: 7, enemy: true },
 					{ token: "goblin", name: "Goblin", at: [23, 41], hp: 7, enemy: true },
@@ -1951,6 +2233,7 @@ const ATLAS: CampaignPack = {
 					{
 						token: "ogro",
 						name: "O chefe do forte",
+						about: "Ogro que mantém os goblins na linha. Aceita tributo.",
 						at: [36, 34],
 						hp: 59,
 						enemy: true,
@@ -1966,6 +2249,7 @@ const ATLAS: CampaignPack = {
 			{
 				arrivalText:
 					"Corredores estreitos que dobram sem aviso. Marcas de três garras em cada porta.",
+				hook: "O Garra só se transforma se for ferido. Antes disso, parece um homem comum.",
 				cast: [
 					{ token: "goblin", name: "Capanga", at: [3, 7], hp: 7, enemy: true },
 					{ token: "goblin", name: "Capanga", at: [11, 3], hp: 7, enemy: true },
@@ -1984,6 +2268,7 @@ const ATLAS: CampaignPack = {
 					{
 						token: "lobisomem",
 						name: "O Garra",
+						about: "Chefe do bando. Parece um homem comum até ser ferido.",
 						at: [20, 10],
 						hp: 70,
 						enemy: true,

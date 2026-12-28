@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
 	type CampaignPack,
+	campaignPackNotes,
 	createCampaignPack,
 	newCampaignPackDraft,
 } from "./campaign-pack-create";
@@ -130,5 +131,63 @@ describe("campanha pronta", () => {
 		expect(play?.enemies[3].point.x).toBeCloseTo(5.5 / 30);
 		expect(play?.enemies.map(({ id }) => id)).toEqual(draft.castIds.a);
 		expect(d.createScene.mock.calls[1][2]).toBeUndefined();
+	});
+
+	it("guarda as fichas depois das cenas e não repete as que já foram", async () => {
+		const withPeople: CampaignPack = {
+			...pack,
+			levels: [1, 3],
+			scenes: pack.scenes.map((scene) => ({
+				...scene,
+				hook: "O sino toca sozinho.",
+				cast: [
+					{
+						token: "taverneiro",
+						name: "Baltasar",
+						at: [1, 1],
+						hp: 10,
+						about: "Dono da estalagem.",
+					},
+					{ token: "goblin", at: [2, 2], hp: 7, enemy: true },
+				],
+			})),
+		};
+		const notes = campaignPackNotes(withPeople);
+		expect(notes.map(({ title }) => title)).toEqual([
+			"Campanha de teste · guia do mestre",
+			"Lugar · Cena a",
+			"Lugar · Cena b",
+			"Lugar · Cena c",
+			"NPC · Baltasar",
+		]);
+		expect(notes[0].body).toContain("Níveis 1 a 3.");
+		expect(notes[1].body).toContain("Para o mestre: O sino toca sozinho.");
+		expect(notes[1].body).toContain("- Baltasar: Dono da estalagem.");
+		expect(notes[1].body).toContain(
+			"Escondidos até você revelar:\n- Goblin (7 PV)",
+		);
+		expect(notes[4].body).toContain("Aparece em: Cena a.");
+		expect(notes[4].body).toContain("Também em: Cena c.");
+
+		const saved: string[] = [];
+		let fail = true;
+		const d = {
+			...deps(),
+			saveNote: vi.fn(async (note: { id: string; title: string }) => {
+				if (note.title === "Lugar · Cena b" && fail) {
+					fail = false;
+					throw new Error("Limite de 200 notas por campanha.");
+				}
+				saved.push(note.id);
+			}),
+		};
+		const draft = newCampaignPackDraft(withPeople);
+		await expect(createCampaignPack(withPeople, draft, d)).rejects.toThrow(
+			"Limite de 200 notas",
+		);
+		expect(d.createScene).toHaveBeenCalledTimes(3);
+		await createCampaignPack(withPeople, draft, d);
+		expect(d.createScene).toHaveBeenCalledTimes(3);
+		expect(saved).toEqual(notes.map(({ key }) => draft.noteIds[key]).reverse());
 	});
 });
