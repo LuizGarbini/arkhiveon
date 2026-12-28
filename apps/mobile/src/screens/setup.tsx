@@ -1,5 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { usePreventRemove } from "@react-navigation/native";
+import { Image, type ImageSource } from "expo-image";
 import { type ReactNode, useState } from "react";
 import {
 	KeyboardAvoidingView,
@@ -32,6 +33,7 @@ import { useCampaignActions, useOwnedWorlds } from "../campaign-data";
 import { RollableD20 } from "../d20";
 import { fold, type IconName } from "../entities";
 import { SwitchField, TextField } from "../fields";
+import { Icon } from "../icon";
 import { Mascot } from "../mascot";
 import { useNav } from "../navigation";
 import { useProfile } from "../session";
@@ -46,6 +48,7 @@ import {
 	Touchable,
 	useToast,
 } from "../ui";
+import { systemArt } from "../world-art";
 
 type Step = "role" | "invite" | "system" | "world" | "campaign" | "when";
 
@@ -533,12 +536,14 @@ function Option({
 	label,
 	detail,
 	icon,
+	art,
 	selected,
 	onPress,
 }: {
 	label: string;
 	detail?: string;
 	icon?: IconName;
+	art?: ImageSource;
 	selected: boolean;
 	onPress: () => void;
 }) {
@@ -552,10 +557,18 @@ function Option({
 			style={[styles.option, selected && styles.optionOn]}
 		>
 			{icon ? (
-				<Ionicons
+				<Icon
 					name={icon}
 					size={21}
 					color={selected ? color.primary : color.mutedForeground}
+				/>
+			) : null}
+			{art ? (
+				<Image
+					accessible={false}
+					contentFit="cover"
+					source={art}
+					style={styles.optionArt}
 				/>
 			) : null}
 			<View style={styles.flex}>
@@ -605,6 +618,7 @@ function SystemList({
 			{list.map((system) => (
 				<Option
 					key={system.value}
+					art={systemArt(system.value)}
 					detail={taglines[system.value]}
 					label={system.label}
 					onPress={() => onChange(system.value)}
@@ -895,6 +909,7 @@ const styles = StyleSheet.create({
 		borderColor: color.border,
 		backgroundColor: color.card,
 	},
+	optionArt: { width: 56, height: 46, borderRadius: radius.sm },
 	optionOn: {
 		borderColor: color.primary,
 		backgroundColor: color.primaryMuted,

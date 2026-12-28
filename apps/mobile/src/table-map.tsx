@@ -90,6 +90,8 @@ export function TableMap({
 	ref,
 	scene,
 	mapUrl,
+	mapTry,
+	onMapFail,
 	tokens,
 	looks,
 	doors,
@@ -111,6 +113,9 @@ export function TableMap({
 	ref: Ref<MapControls>;
 	scene: VTTScene;
 	mapUrl: string | null;
+	/** Muda para buscar a imagem outra vez, sem mexer na câmera. */
+	mapTry: number;
+	onMapFail: () => void;
 	tokens: readonly VTTToken[];
 	looks: ReadonlyMap<string, TokenLook>;
 	doors: readonly VTTWall[];
@@ -478,7 +483,13 @@ export function TableMap({
 						world,
 					]}
 				>
-					<MapImage height={height} url={mapUrl} width={width} />
+					<MapImage
+						key={mapTry}
+						height={height}
+						onFail={onMapFail}
+						url={mapUrl}
+						width={width}
+					/>
 					<Grid scene={scene} />
 					{isGM ? veil : null}
 					<Animated.View
@@ -547,10 +558,12 @@ function layer(width: number, height: number, pixels: number) {
 
 const MapImage = memo(function MapImage({
 	url,
+	onFail,
 	width,
 	height,
 }: {
 	url: string | null;
+	onFail: () => void;
 	width: number;
 	height: number;
 }) {
@@ -560,6 +573,7 @@ const MapImage = memo(function MapImage({
 				<Image
 					accessible={false}
 					contentFit="fill"
+					onError={onFail}
 					source={{ uri: url }}
 					style={[styles.layer, layer(width, height, imagePixels)]}
 					transition={220}
@@ -960,7 +974,7 @@ const TokenView = memo(function TokenView({
 						},
 					]}
 				>
-					{selected ? token.name : shortName(token.name)}
+					{shortName(token.name)}
 				</Text>
 			</View>
 			{token.isHidden ? (

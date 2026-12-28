@@ -70,7 +70,7 @@ import {
 	mapWallRow,
 	type VTTWall,
 } from "@/lib/vtt/walls";
-import { db } from "./backend";
+import { db, webOrigin } from "./backend";
 import { useCampaign } from "./campaign";
 import { useMembers } from "./data";
 import { useProfile, useUserId } from "./session";
@@ -90,6 +90,10 @@ const tokensKey = (sceneId: string) => ["table", "tokens", sceneId];
 const spaceKey = (sceneId: string) => ["table", "space", sceneId];
 const fightersKey = (sceneId: string) => ["table", "fighters", sceneId];
 const feedKey = (campaignId: string) => ["table", "feed", campaignId];
+
+/** Endereço da imagem: completo, ou relativo ao site. */
+export const fileUrl = (url: string | null | undefined) =>
+	!url ? null : /^https?:\/\//.test(url) ? url : `${webOrigin}${url}`;
 
 /** Área do mapa em pixels da cena. */
 export const sceneSize = (scene: VTTScene) => ({

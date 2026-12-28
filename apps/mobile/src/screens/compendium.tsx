@@ -1,6 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import type { RouteProp } from "@react-navigation/native";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { LinearGradient } from "expo-linear-gradient";
 import { useDeferredValue, useMemo, useState } from "react";
 import { FlatList, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -27,6 +28,7 @@ import {
 	TextField,
 	type Values,
 } from "../fields";
+import { Icon } from "../icon";
 import { type StackParams, useNav } from "../navigation";
 import { useUserId } from "../session";
 import { color, font, gutter, radius, text } from "../theme";
@@ -43,6 +45,8 @@ import {
 	tap,
 	useToast,
 } from "../ui";
+
+import { fade, schoolLook, tomeArt } from "../world-art";
 
 type Entry = Spell | Feat;
 const isSpell = (entry: Entry): entry is Spell => "casting_time" in entry;
@@ -216,7 +220,7 @@ export function CompendiumScreen({
 			) : null}
 			{query.isPending ? (
 				<SkeletonRows />
-			) : query.isError ? (
+			) : query.isError && !query.data ? (
 				<Failure error={query.error} onRetry={() => void query.refetch()} />
 			) : (
 				<FlatList
@@ -240,30 +244,57 @@ export function CompendiumScreen({
 					renderItem={({ item: entry }) => {
 						const expanded = open === entry.id;
 						const on = has(entry);
+						const look = isSpell(entry)
+							? schoolLook(entry.school)
+							: { tint: color.warning, icon: "ribbon" as const };
 						return (
-							<View style={styles.entry}>
+							<View
+								style={[
+									styles.entry,
+									{ borderColor: fade(look.tint, on || expanded ? 0.5 : 0.18) },
+								]}
+							>
+								<LinearGradient
+									colors={[fade(look.tint, on ? 0.2 : 0.1), fade(look.tint, 0)]}
+									end={{ x: 0.7, y: 0 }}
+									start={{ x: 0, y: 0 }}
+									style={StyleSheet.absoluteFill}
+								/>
 								<View style={styles.entryTop}>
 									<Touchable
 										accessibilityState={{ expanded }}
 										onPress={() => setOpen(expanded ? null : entry.id)}
 										style={styles.entryMain}
 									>
-										<Text numberOfLines={1} style={text.strong}>
-											{entry.name}
-										</Text>
-										<Text numberOfLines={1} style={text.small}>
-											{isSpell(entry)
-												? [
-														entry.level === 0
-															? "Truque"
-															: `${entry.level}º ${ordem ? "círculo" : "nível"}`,
-														entry.school,
-														entry.casting_time,
-													]
-														.filter(Boolean)
-														.join(" · ")
-												: featLine(entry)}
-										</Text>
+										<View
+											style={[
+												styles.seal,
+												{ backgroundColor: fade(look.tint, 0.18) },
+											]}
+										>
+											<Icon name={look.icon} size={19} color={look.tint} />
+										</View>
+										<View style={styles.entryNames}>
+											<Text
+												numberOfLines={expanded ? 3 : 1}
+												style={text.strong}
+											>
+												{entry.name}
+											</Text>
+											<Text numberOfLines={1} style={text.small}>
+												{isSpell(entry)
+													? [
+															entry.level === 0
+																? "Truque"
+																: `${entry.level}º ${ordem ? "círculo" : "nível"}`,
+															entry.school,
+															entry.casting_time,
+														]
+															.filter(Boolean)
+															.join(" · ")
+													: featLine(entry)}
+											</Text>
+										</View>
 									</Touchable>
 									<Touchable
 										accessibilityLabel={
@@ -278,7 +309,7 @@ export function CompendiumScreen({
 										<Ionicons
 											name={on ? "checkmark-circle" : "add-circle-outline"}
 											size={26}
-											color={on ? color.primary : color.mutedForeground}
+											color={on ? look.tint : color.mutedForeground}
 										/>
 									</Touchable>
 								</View>
@@ -383,6 +414,8 @@ export function HomebrewScreen({
 
 	return (
 		<FormFrame
+			art={tomeArt}
+			tint={kind === "spell" ? schoolLook(read("school")).tint : color.warning}
 			busy={busy}
 			canSave={read("name") !== "" && read("description") !== ""}
 			dirty={Object.keys(values).length > 1}
@@ -464,6 +497,7 @@ export function SlotsScreen({
 	const pact = slots.pact;
 	return (
 		<FormFrame
+			art={tomeArt}
 			busy={false}
 			canSave={draft !== null || Object.keys(numbers).length > 0}
 			dirty={draft !== null || Object.keys(numbers).length > 0}
@@ -591,16 +625,35 @@ const styles = StyleSheet.create({
 	chipLabelOn: { color: color.onPrimary },
 	list: { flexGrow: 1, paddingHorizontal: gutter },
 	entry: {
-		borderBottomWidth: StyleSheet.hairlineWidth,
-		borderBottomColor: color.border,
+		overflow: "hidden",
+		marginBottom: 8,
+		borderRadius: radius.md,
+		borderWidth: StyleSheet.hairlineWidth,
+		backgroundColor: color.card,
 	},
+	seal: {
+		width: 40,
+		height: 40,
+		alignItems: "center",
+		justifyContent: "center",
+		borderRadius: radius.sm,
+	},
+	entryNames: { flex: 1, minWidth: 0 },
 	entryTop: { flexDirection: "row", alignItems: "center", gap: 8 },
-	entryMain: { flex: 1, minWidth: 0, minHeight: 62, justifyContent: "center" },
-	entryText: { gap: 8, paddingBottom: 14 },
+	entryMain: {
+		flex: 1,
+		minWidth: 0,
+		minHeight: 64,
+		flexDirection: "row",
+		alignItems: "center",
+		gap: 12,
+		paddingLeft: 12,
+		paddingVertical: 10,
+	},
+	entryText: { gap: 8, paddingHorizontal: 12, paddingBottom: 14 },
 	add: {
 		width: 48,
 		height: 48,
-		marginRight: -10,
 		alignItems: "center",
 		justifyContent: "center",
 	},

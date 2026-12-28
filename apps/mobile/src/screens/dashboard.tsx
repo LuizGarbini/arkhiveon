@@ -1,5 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useQueryClient } from "@tanstack/react-query";
+import { Image, type ImageSource } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { type ReactNode, useState } from "react";
 import {
@@ -27,11 +28,12 @@ import {
 } from "../data";
 import { useDice } from "../dice";
 import { entitySubtitle, type IconName } from "../entities";
+import { Icon } from "../icon";
 import { Mascot } from "../mascot";
 import { useNav } from "../navigation";
-import { CharacterAvatar } from "../portraits";
 import { useProfile, useUserId } from "../session";
 import { color, font, gutter, radius, text } from "../theme";
+import { ink, toneOf } from "../tones";
 import {
 	Appear,
 	Avatar,
@@ -46,6 +48,8 @@ import {
 	usePull,
 	useToast,
 } from "../ui";
+import { kindArt, shortcutArt } from "../world-art";
+import { CharacterBackdrop, CharacterPortrait } from "./character-art";
 
 const roles = { owner: "Mestre", editor: "Co-mestre", viewer: "Jogador" };
 
@@ -84,7 +88,7 @@ export function DashboardScreen() {
 				<Hero campaign={active} />
 			</Appear>
 
-			{characters.isError ? (
+			{characters.isError && characters.items.length === 0 ? (
 				<Card>
 					<Failure
 						error={characters.error}
@@ -152,12 +156,28 @@ export function DashboardScreen() {
 						}
 					>
 						<Card style={styles.last}>
+							<Image
+								accessible={false}
+								contentFit="cover"
+								source={kindArt.lore}
+								style={styles.lastArt}
+							/>
+							<LinearGradient
+								colors={[color.card, "hsla(252, 18%, 9%, 0.35)"]}
+								end={{ x: 1, y: 0 }}
+								start={{ x: 0.45, y: 0 }}
+								style={StyleSheet.absoluteFill}
+							/>
 							<Text style={text.label}>
 								{["Onde paramos", entitySubtitle("session", last)]
 									.filter(Boolean)
 									.join(" · ")}
 							</Text>
-							<Text numberOfLines={1} style={text.heading}>
+							<Text
+								maxFontSizeMultiplier={1.2}
+								numberOfLines={2}
+								style={styles.lastTitle}
+							>
 								{last.title || `Sessão ${last.number}`}
 							</Text>
 							{last.cliffhanger || last.summary ? (
@@ -173,36 +193,42 @@ export function DashboardScreen() {
 			<Appear order={3} style={styles.shortcuts}>
 				{canLog ? (
 					<Shortcut
+						art={shortcutArt.log}
 						icon="create-outline"
 						label="Registrar"
 						onPress={() => nav.navigate("Form", { kind: "session" })}
 					/>
 				) : (
 					<Shortcut
-						icon="people-outline"
+						art={kindArt.npc}
+						icon="RpgParty"
 						label="NPCs"
 						onPress={() => nav.navigate("World", { kind: "npc" })}
 					/>
 				)}
 				<Shortcut
-					icon="compass-outline"
+					art={shortcutArt.quests}
+					icon="RpgQuest"
 					label="Missões"
 					onPress={() => nav.navigate("Quests")}
 				/>
 				<Shortcut
-					icon="images-outline"
+					art={shortcutArt.images}
+					icon="RpgGallery"
 					label="Imagens"
 					onPress={() => nav.navigate("Images")}
 				/>
 				{library ? (
 					<Shortcut
-						icon="library-outline"
+						art={shortcutArt.library}
+						icon="RpgLibrary"
 						label="Biblioteca"
 						onPress={() => nav.navigate("Library")}
 					/>
 				) : (
 					<Shortcut
-						icon="diamond-outline"
+						art={kindArt.item}
+						icon="RpgChest"
 						label="Itens"
 						onPress={() => nav.navigate("World", { kind: "item" })}
 					/>
@@ -227,7 +253,7 @@ function Tips({ canLog }: { canLog: boolean }) {
 		},
 		{
 			title: "Jogue no mapa com o grupo",
-			art: <Ionicons name="map-outline" size={52} color={color.primary} />,
+			art: <Icon name="RpgMap" size={52} color={color.primary} />,
 			go: () => nav.navigate("Table"),
 		},
 		canLog
@@ -240,9 +266,7 @@ function Tips({ canLog }: { canLog: boolean }) {
 				}
 			: {
 					title: "Abra as fichas do grupo",
-					art: (
-						<Ionicons name="people-outline" size={52} color={color.primary} />
-					),
+					art: <Icon name="RpgHero" size={52} color={color.primary} />,
 					go: () => nav.navigate("Tabs", { screen: "Personagens" }),
 				},
 	];
@@ -476,19 +500,19 @@ function FirstSteps({
 		},
 		{
 			label: "Crie a primeira ficha",
-			icon: "people-outline",
+			icon: "RpgHero",
 			done: hasCharacter,
 			go: () => nav.navigate("NewCharacter"),
 		},
 		{
 			label: "Anote um NPC",
-			icon: "chatbubble-ellipses-outline",
+			icon: "RpgParty",
 			done: npcs.items.length > 0,
 			go: () => nav.navigate("Form", { kind: "npc" }),
 		},
 		{
 			label: "Registre a primeira sessão",
-			icon: "book-outline",
+			icon: "RpgSession",
 			done: hasSession,
 			go: () => nav.navigate("Form", { kind: "session" }),
 		},
@@ -531,7 +555,7 @@ function FirstSteps({
 					) : (
 						<Touchable key={step.label} onPress={step.go} style={styles.step}>
 							<View style={[styles.stepIcon, styles.stepBox]}>
-								<Ionicons name={step.icon} size={18} color={color.primary} />
+								<Icon name={step.icon} size={18} color={color.primary} />
 							</View>
 							<Text numberOfLines={1} style={[text.strong, styles.flex]}>
 								{step.label}
@@ -554,17 +578,21 @@ function MyCharacter({ character }: { character: Character }) {
 	const max = healthMax(character);
 	return (
 		<Card style={styles.mine}>
+			<CharacterBackdrop character={character} />
 			<Touchable
 				accessibilityLabel={`Abrir a ficha de ${character.characterName}`}
 				onPress={() => nav.navigate("Sheet", { id: character.id })}
 				style={styles.mineMain}
 			>
-				<CharacterAvatar character={character} size={60} />
+				<View style={styles.mineGap} />
 				<View style={[styles.flex, styles.tight]}>
 					<Text numberOfLines={1} style={text.heading}>
 						{character.characterName || "Sem nome"}
 					</Text>
-					<Text numberOfLines={1} style={text.small}>
+					<Text
+						numberOfLines={1}
+						style={[text.small, { color: ink(toneOf(character)) }]}
+					>
 						{classLine(character)}
 					</Text>
 					<HpBar current={character.health} max={max} />
@@ -597,33 +625,52 @@ function PartyMember({ character }: { character: Character }) {
 		<Touchable
 			accessibilityLabel={`${name}, ${character.health} pontos de vida`}
 			onPress={() => nav.navigate("Sheet", { id: character.id })}
-			style={styles.member}
+			style={[styles.member, character.health <= 0 && styles.memberDown]}
 		>
-			<CharacterAvatar character={character} size={60} />
-			<HpBar current={character.health} height={4} max={healthMax(character)} />
+			<CharacterPortrait character={character} />
 			<Text
+				adjustsFontSizeToFit
 				maxFontSizeMultiplier={1.2}
+				minimumFontScale={0.75}
 				numberOfLines={1}
 				style={styles.memberName}
 			>
 				{name.split(" ")[0]}
 			</Text>
+			<HpBar current={character.health} height={4} max={healthMax(character)} />
 		</Touchable>
 	);
 }
 
 function Shortcut({
+	art,
 	icon,
 	label,
 	onPress,
 }: {
+	art: ImageSource;
 	icon: IconName;
 	label: string;
 	onPress: () => void;
 }) {
 	return (
-		<Touchable onPress={onPress} style={styles.shortcut}>
-			<Ionicons name={icon} size={22} color={color.primary} />
+		<Touchable
+			accessibilityLabel={label}
+			onPress={onPress}
+			style={styles.shortcut}
+		>
+			<Image
+				accessible={false}
+				contentFit="cover"
+				source={art}
+				style={StyleSheet.absoluteFill}
+			/>
+			<LinearGradient
+				colors={["hsla(256, 60%, 20%, 0.5)", "hsla(253, 30%, 4%, 0.92)"]}
+				locations={[0, 0.85]}
+				style={StyleSheet.absoluteFill}
+			/>
+			<Icon name={icon} size={24} color={color.foreground} />
 			<Text
 				maxFontSizeMultiplier={1.15}
 				numberOfLines={1}
@@ -772,7 +819,7 @@ const styles = StyleSheet.create({
 		overflow: "hidden",
 	},
 	heroMestre: { position: "absolute", right: -12, bottom: -4 },
-	heroText: { gap: 4, marginRight: 116 },
+	heroText: { gap: 4, marginRight: 128 },
 	heroSwitch: { flexDirection: "row", alignItems: "center", gap: 4 },
 	heroName: {
 		flexShrink: 1,
@@ -841,7 +888,15 @@ const styles = StyleSheet.create({
 		fontFamily: font.bold,
 		fontSize: 15,
 	},
-	mine: { flexDirection: "row", alignItems: "center", gap: 12, padding: 12 },
+	mine: {
+		minHeight: 88,
+		flexDirection: "row",
+		alignItems: "center",
+		gap: 12,
+		padding: 12,
+		overflow: "hidden",
+	},
+	mineGap: { width: 82 },
 	mineMain: { flex: 1, flexDirection: "row", alignItems: "center", gap: 12 },
 	mineDown: { color: color.destructive },
 	mineHp: {
@@ -865,18 +920,38 @@ const styles = StyleSheet.create({
 	},
 	tipArt: { flex: 1, alignItems: "center", justifyContent: "center" },
 	tipText: { color: color.onPrimary, textAlign: "center" },
-	party: { gap: 14, paddingHorizontal: gutter },
-	member: { width: 60, gap: 6, alignItems: "center" },
+	party: { gap: 10, paddingHorizontal: gutter },
+	member: {
+		width: 92,
+		height: 108,
+		gap: 6,
+		padding: 10,
+		justifyContent: "flex-end",
+		overflow: "hidden",
+		borderRadius: radius.lg,
+		borderWidth: StyleSheet.hairlineWidth,
+		borderColor: color.border,
+		backgroundColor: color.card,
+	},
+	memberDown: { borderWidth: 1, borderColor: color.destructive },
 	memberName: {
 		color: color.foreground,
-		fontFamily: font.medium,
-		fontSize: 12,
+		fontFamily: font.semibold,
+		fontSize: 14,
 	},
-	last: { gap: 4 },
+	last: { gap: 4, overflow: "hidden" },
+	lastArt: { position: "absolute", right: 0, top: 0, bottom: 0, width: "55%" },
+	lastTitle: {
+		color: color.foreground,
+		fontFamily: font.display,
+		fontSize: 18,
+		lineHeight: 24,
+	},
 	shortcuts: { flexDirection: "row", gap: 8 },
 	shortcut: {
 		flex: 1,
-		minHeight: 72,
+		minHeight: 80,
+		overflow: "hidden",
 		gap: 6,
 		paddingHorizontal: 4,
 		alignItems: "center",

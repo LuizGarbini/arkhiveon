@@ -1,5 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import type { RouteProp } from "@react-navigation/native";
+import { LinearGradient } from "expo-linear-gradient";
 import { useMemo, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import Animated, {
@@ -15,7 +16,8 @@ import { useCanEdit, useEntities } from "../data";
 import { type Relative, relativesOf } from "../family";
 import { type StackParams, useNav } from "../navigation";
 import { CharacterAvatar } from "../portraits";
-import { color, gutter, radius, text } from "../theme";
+import { color, font, gutter, radius, text } from "../theme";
+import { ink, toneOf } from "../tones";
 import {
 	Button,
 	Empty,
@@ -130,7 +132,7 @@ export function FamilyScreen({
 				</ScrollView>
 			) : (
 				<Empty
-					icon="people-outline"
+					icon="RpgLineage"
 					mascot
 					title="Nenhuma família ainda"
 					message="Abra uma ficha, vá em História e toque em Família para ligar os parentes."
@@ -174,17 +176,24 @@ function Tree({
 				</>
 			) : null}
 			<View style={styles.center}>
-				<View style={styles.focusRing}>
+				<LinearGradient
+					colors={[ink(toneOf(focus), 0.28), ink(toneOf(focus), 0.02)]}
+					style={StyleSheet.absoluteFill}
+				/>
+				<View style={[styles.focusRing, { borderColor: ink(toneOf(focus)) }]}>
 					<CharacterAvatar character={focus} size={92} />
 				</View>
-				<Text numberOfLines={2} style={[text.heading, styles.centered]}>
+				<Text numberOfLines={2} style={styles.focusName}>
 					{focus.characterName || "Sem nome"}
 				</Text>
-				<Text numberOfLines={1} style={text.small}>
+				<Text
+					numberOfLines={1}
+					style={[text.small, { color: ink(toneOf(focus)) }]}
+				>
 					{classLine(focus)}
 				</Text>
 				<Button
-					icon="document-text-outline"
+					icon="RpgHero"
 					label="Abrir ficha"
 					onPress={() => nav.push("Sheet", { id: focus.id })}
 					style={styles.open}
@@ -340,6 +349,7 @@ const styles = StyleSheet.create({
 		alignItems: "center",
 		gap: 4,
 		padding: 16,
+		overflow: "hidden",
 		borderRadius: radius.lg,
 		borderWidth: 1,
 		borderColor: line,
@@ -350,7 +360,13 @@ const styles = StyleSheet.create({
 		marginBottom: 4,
 		borderRadius: 34,
 		borderWidth: 2,
-		borderColor: color.primary,
+	},
+	focusName: {
+		color: color.foreground,
+		fontFamily: font.display,
+		fontSize: 20,
+		lineHeight: 27,
+		textAlign: "center",
 	},
 	centered: { textAlign: "center" },
 	open: { marginTop: 8 },

@@ -16,7 +16,7 @@ import { useFonts } from "expo-font";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import * as Updates from "expo-updates";
-import type { ReactNode } from "react";
+import { type ReactNode, useSyncExternalStore } from "react";
 import {
 	AppState,
 	Platform,
@@ -27,14 +27,19 @@ import {
 } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import {
+	SafeAreaInsetsContext,
 	SafeAreaProvider,
 	useSafeAreaInsets,
 } from "react-native-safe-area-context";
-import { backendReady } from "./backend";
+import { backendReady, connection } from "./backend";
 import { CampaignProvider, useCampaign } from "./campaign";
+import { useWholeCampaign } from "./data";
 import { DiceProvider } from "./dice";
 import type { IconName } from "./entities";
+import { useGroupRecords } from "./group-records";
+import { Icon } from "./icon";
 import { navigationRef, type StackParams, type TabParams } from "./navigation";
+import { startOffline } from "./offline";
 import { AccountScreen, ProfileScreen } from "./screens/account";
 import { AuthScreen } from "./screens/auth";
 import {
@@ -49,6 +54,7 @@ import {
 	HomebrewScreen,
 	SlotsScreen,
 } from "./screens/compendium";
+import { ConditionsScreen } from "./screens/conditions";
 import { DashboardScreen } from "./screens/dashboard";
 import { DetailScreen } from "./screens/detail";
 import { FamilyScreen } from "./screens/family";
@@ -95,9 +101,10 @@ void SplashScreen.preventAutoHideAsync();
 
 const queryClient = new QueryClient({
 	defaultOptions: {
-		queries: { staleTime: 30_000, gcTime: 30 * 60_000, retry: 1 },
+		queries: { staleTime: 30_000, gcTime: 24 * 60 * 60_000, retry: 1 },
 	},
 });
+startOffline(queryClient);
 // Voltar para o app atualiza o que ficou velho enquanto ele estava fechado.
 AppState.addEventListener("change", (state) =>
 	focusManager.setFocused(state === "active"),
@@ -193,114 +200,160 @@ function Navigator() {
 	if (status === "error")
 		return <Failure error={error} onRetry={() => void reload()} />;
 	return (
-		<NavigationContainer ref={navigationRef} theme={theme}>
-			<Stack.Navigator screenOptions={push}>
-				<Stack.Screen component={Tabs} name="Tabs" />
-				<Stack.Screen component={SheetScreen} name="Sheet" />
-				<Stack.Screen component={WorldListScreen} name="World" />
-				<Stack.Screen component={DetailScreen} name="Detail" />
-				<Stack.Screen component={LibraryScreen} name="Library" />
-				<Stack.Screen component={ReaderScreen} name="Reader" />
-				<Stack.Screen component={AccountScreen} name="Account" />
-				<Stack.Screen component={CampaignScreen} name="Campaign" />
-				<Stack.Screen component={ImagesScreen} name="Images" />
-				<Stack.Screen component={QuestsScreen} name="Quests" />
-				<Stack.Screen component={CompendiumScreen} name="Compendium" />
-				<Stack.Screen
-					component={SearchScreen}
-					name="Search"
-					options={{ animation: "fade_from_bottom" }}
-				/>
-				<Stack.Screen component={FamilyScreen} name="Family" />
-				<Stack.Screen component={UsageScreen} name="Usage" />
-				<Stack.Screen component={SecretFilesScreen} name="SecretFiles" />
-				<Stack.Screen
-					component={PhotoScreen}
-					name="Photo"
-					options={{
-						animation: "fade",
-						contentStyle: styles.clear,
-						presentation: "transparentModal",
-					}}
-				/>
-				<Stack.Screen
-					component={TableScreen}
-					name="Table"
-					options={{ animation: "fade_from_bottom", gestureEnabled: false }}
-				/>
-				<Stack.Screen
-					component={WebScreen}
-					name="Web"
-					// Na mesa, arrastar da borda move o mapa e não pode fechar a tela.
-					options={({ route }) => ({
-						gestureEnabled: !route.params.fullScreen,
-					})}
-				/>
-				<Stack.Group
-					screenOptions={{
-						animation: "slide_from_bottom",
-						gestureEnabled: false,
-					}}
-				>
-					<Stack.Screen component={FormScreen} name="Form" />
-					<Stack.Screen component={SetupScreen} name="Setup" />
-					<Stack.Screen component={NewCharacterScreen} name="NewCharacter" />
-					<Stack.Screen component={EditCharacterScreen} name="EditCharacter" />
-					<Stack.Screen component={CampaignFormScreen} name="CampaignForm" />
-					<Stack.Screen component={QuestFormScreen} name="QuestForm" />
-					<Stack.Screen component={HomebrewScreen} name="Homebrew" />
-					<Stack.Screen component={SlotsScreen} name="Slots" />
-				</Stack.Group>
-				<Stack.Group
-					screenOptions={{ ...sheet, sheetAllowedDetents: "fitToContents" }}
-				>
-					<Stack.Screen component={HpScreen} name="Hp" />
-					<Stack.Screen component={TableMenuScreen} name="TableMenu" />
-					<Stack.Screen component={ScheduleScreen} name="Schedule" />
-					<Stack.Screen component={InventoryItemScreen} name="InventoryItem" />
-					<Stack.Screen component={QuickEditScreen} name="QuickEdit" />
-					<Stack.Screen component={RelationScreen} name="Relation" />
-					<Stack.Screen component={CopyCharacterScreen} name="CopyCharacter" />
-					<Stack.Screen component={ImportCrisScreen} name="ImportCris" />
-					<Stack.Screen component={LootScreen} name="Loot" />
-					<Stack.Screen component={ImageEditScreen} name="ImageEdit" />
-					<Stack.Screen component={LibraryFileScreen} name="LibraryFile" />
-					<Stack.Screen component={InvitePersonScreen} name="InvitePerson" />
-					<Stack.Screen component={JoinCampaignScreen} name="JoinCampaign" />
-					<Stack.Screen component={ProfileScreen} name="Profile" />
-				</Stack.Group>
-				<Stack.Group
-					screenOptions={{ ...sheet, sheetAllowedDetents: [0.62, 0.94] }}
-				>
-					<Stack.Screen component={TableDiceScreen} name="TableDice" />
-					<Stack.Screen component={TableAddScreen} name="TableAdd" />
-				</Stack.Group>
-				<Stack.Screen
-					component={CampaignsScreen}
-					name="Campaigns"
-					options={{
-						...sheet,
-						// Abre na altura da lista: 60 por campanha, mais título e botões.
-						sheetAllowedDetents: [
-							Math.min(0.9, (156 + campaigns.length * 60) / height),
-							0.92,
-						],
-					}}
-				/>
-			</Stack.Navigator>
-		</NavigationContainer>
+		<OfflineStrip>
+			<NavigationContainer ref={navigationRef} theme={theme}>
+				<Stack.Navigator screenOptions={push}>
+					<Stack.Screen component={Tabs} name="Tabs" />
+					<Stack.Screen component={SheetScreen} name="Sheet" />
+					<Stack.Screen component={WorldListScreen} name="World" />
+					<Stack.Screen component={DetailScreen} name="Detail" />
+					<Stack.Screen component={LibraryScreen} name="Library" />
+					<Stack.Screen component={ReaderScreen} name="Reader" />
+					<Stack.Screen component={AccountScreen} name="Account" />
+					<Stack.Screen component={CampaignScreen} name="Campaign" />
+					<Stack.Screen component={ImagesScreen} name="Images" />
+					<Stack.Screen component={QuestsScreen} name="Quests" />
+					<Stack.Screen component={CompendiumScreen} name="Compendium" />
+					<Stack.Screen
+						component={SearchScreen}
+						name="Search"
+						options={{ animation: "fade_from_bottom" }}
+					/>
+					<Stack.Screen component={FamilyScreen} name="Family" />
+					<Stack.Screen component={UsageScreen} name="Usage" />
+					<Stack.Screen component={SecretFilesScreen} name="SecretFiles" />
+					<Stack.Screen
+						component={PhotoScreen}
+						name="Photo"
+						options={{
+							animation: "fade",
+							contentStyle: styles.clear,
+							presentation: "transparentModal",
+						}}
+					/>
+					<Stack.Screen
+						component={TableScreen}
+						name="Table"
+						options={{ animation: "fade_from_bottom", gestureEnabled: false }}
+					/>
+					<Stack.Screen
+						component={WebScreen}
+						name="Web"
+						// Na mesa, arrastar da borda move o mapa e não pode fechar a tela.
+						options={({ route }) => ({
+							gestureEnabled: !route.params.fullScreen,
+						})}
+					/>
+					<Stack.Group
+						screenOptions={{
+							animation: "slide_from_bottom",
+							gestureEnabled: false,
+						}}
+					>
+						<Stack.Screen component={FormScreen} name="Form" />
+						<Stack.Screen component={SetupScreen} name="Setup" />
+						<Stack.Screen component={NewCharacterScreen} name="NewCharacter" />
+						<Stack.Screen
+							component={EditCharacterScreen}
+							name="EditCharacter"
+						/>
+						<Stack.Screen component={CampaignFormScreen} name="CampaignForm" />
+						<Stack.Screen component={QuestFormScreen} name="QuestForm" />
+						<Stack.Screen component={HomebrewScreen} name="Homebrew" />
+						<Stack.Screen component={SlotsScreen} name="Slots" />
+					</Stack.Group>
+					<Stack.Group
+						screenOptions={{ ...sheet, sheetAllowedDetents: "fitToContents" }}
+					>
+						<Stack.Screen component={HpScreen} name="Hp" />
+						<Stack.Screen component={ConditionsScreen} name="Conditions" />
+						<Stack.Screen component={TableMenuScreen} name="TableMenu" />
+						<Stack.Screen component={ScheduleScreen} name="Schedule" />
+						<Stack.Screen
+							component={InventoryItemScreen}
+							name="InventoryItem"
+						/>
+						<Stack.Screen component={QuickEditScreen} name="QuickEdit" />
+						<Stack.Screen component={RelationScreen} name="Relation" />
+						<Stack.Screen
+							component={CopyCharacterScreen}
+							name="CopyCharacter"
+						/>
+						<Stack.Screen component={ImportCrisScreen} name="ImportCris" />
+						<Stack.Screen component={LootScreen} name="Loot" />
+						<Stack.Screen component={ImageEditScreen} name="ImageEdit" />
+						<Stack.Screen component={LibraryFileScreen} name="LibraryFile" />
+						<Stack.Screen component={InvitePersonScreen} name="InvitePerson" />
+						<Stack.Screen component={JoinCampaignScreen} name="JoinCampaign" />
+						<Stack.Screen component={ProfileScreen} name="Profile" />
+					</Stack.Group>
+					<Stack.Group
+						screenOptions={{ ...sheet, sheetAllowedDetents: [0.62, 0.94] }}
+					>
+						<Stack.Screen component={TableDiceScreen} name="TableDice" />
+						<Stack.Screen component={TableAddScreen} name="TableAdd" />
+					</Stack.Group>
+					<Stack.Screen
+						component={CampaignsScreen}
+						name="Campaigns"
+						options={{
+							...sheet,
+							// Abre na altura da lista: 98 por campanha, mais título e botões.
+							sheetAllowedDetents: [
+								Math.min(0.9, (156 + campaigns.length * 98) / height),
+								0.92,
+							],
+						}}
+					/>
+				</Stack.Navigator>
+			</NavigationContainer>
+		</OfflineStrip>
 	);
 }
 
-const tabs: Record<
-	keyof TabParams,
-	{ label: string; on: IconName; off: IconName }
-> = {
-	Painel: { label: "Painel", on: "home", off: "home-outline" },
-	Personagens: { label: "Fichas", on: "people", off: "people-outline" },
-	Mesa: { label: "Mesa", on: "dice", off: "dice" },
-	Sessoes: { label: "Sessões", on: "book", off: "book-outline" },
-	Mundo: { label: "Mundo", on: "globe", off: "globe-outline" },
+/** Faixa no alto, que empurra a tela em vez de cobrir algum botão. */
+function OfflineStrip({ children }: { children: ReactNode }) {
+	const offline = useSyncExternalStore(
+		connection.subscribe,
+		connection.isOffline,
+	);
+	const insets = useSafeAreaInsets();
+	return (
+		<View style={styles.flex}>
+			{offline ? (
+				<View
+					accessibilityLiveRegion="polite"
+					style={[styles.strip, { paddingTop: insets.top + 4 }]}
+				>
+					<Ionicons
+						color={color.warning}
+						name="cloud-offline-outline"
+						size={16}
+					/>
+					<Text
+						maxFontSizeMultiplier={1.2}
+						numberOfLines={1}
+						style={styles.stripText}
+					>
+						Sem conexão. Mostrando o que ficou salvo.
+					</Text>
+				</View>
+			) : null}
+			<SafeAreaInsetsContext.Provider
+				value={offline ? { ...insets, top: 0 } : insets}
+			>
+				{children}
+			</SafeAreaInsetsContext.Provider>
+		</View>
+	);
+}
+
+const tabs: Record<keyof TabParams, { label: string; icon: IconName }> = {
+	Painel: { label: "Painel", icon: "RpgDashboard" },
+	Personagens: { label: "Fichas", icon: "RpgHero" },
+	Mesa: { label: "Mesa", icon: "dice" },
+	Sessoes: { label: "Sessões", icon: "RpgSession" },
+	Mundo: { label: "Mundo", icon: "RpgWorld" },
 };
 
 const Nothing = () => null;
@@ -308,6 +361,9 @@ const Nothing = () => null;
 function Tabs() {
 	const { active } = useCampaign();
 	const insets = useSafeAreaInsets();
+	useWholeCampaign();
+	useGroupRecords("quests");
+	useGroupRecords("loot");
 	return (
 		<Tab.Navigator
 			screenOptions={({ route }) => ({
@@ -322,17 +378,13 @@ function Tabs() {
 				tabBarStyle: active
 					? [styles.tabBar, { height: 56 + insets.bottom }]
 					: styles.hidden,
-				tabBarIcon: ({ focused, color: tint }) =>
+				tabBarIcon: ({ color: tint }) =>
 					route.name === "Mesa" ? (
 						<View style={styles.table}>
 							<Ionicons name="dice" size={22} color={color.onPrimary} />
 						</View>
 					) : (
-						<Ionicons
-							name={focused ? tabs[route.name].on : tabs[route.name].off}
-							size={23}
-							color={tint}
-						/>
+						<Icon name={tabs[route.name].icon} size={24} color={tint} />
 					),
 			})}
 		>
@@ -407,6 +459,21 @@ const styles = StyleSheet.create({
 	screen: { flex: 1, backgroundColor: color.background },
 	clear: { backgroundColor: "transparent" },
 	hidden: { display: "none" },
+	strip: {
+		flexDirection: "row",
+		alignItems: "center",
+		justifyContent: "center",
+		gap: 8,
+		paddingHorizontal: gutter,
+		paddingBottom: 8,
+		backgroundColor: color.warningMuted,
+	},
+	stripText: {
+		flexShrink: 1,
+		color: color.warning,
+		fontFamily: font.medium,
+		fontSize: 13,
+	},
 	tabBar: { backgroundColor: color.card, borderTopColor: color.border },
 	tabLabel: { fontFamily: font.medium, fontSize: 11 },
 	table: {

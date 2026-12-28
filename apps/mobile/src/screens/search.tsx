@@ -1,4 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
+import { Image, type ImageSource } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
 import { useDeferredValue, useMemo, useState } from "react";
 import { FlatList, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -12,21 +14,34 @@ import {
 	fold,
 	type Kind,
 	kinds,
-	read,
+	type WorldKind,
 } from "../entities";
+import { useGroupRecords } from "../group-records";
 import { Mascot } from "../mascot";
 import { useNav } from "../navigation";
-import { CharacterAvatar } from "../portraits";
-import { color, gutter, text } from "../theme";
-import { Avatar, Empty, IconButton, SearchField, Touchable } from "../ui";
+import { color, font, gutter, radius, text } from "../theme";
+import { Empty, IconButton, SearchField, Touchable } from "../ui";
+import {
+	bannerTint,
+	fade,
+	formArt,
+	itemArt,
+	kindArt,
+	locationArt,
+	rarityTint,
+} from "../world-art";
+import { CharacterBackdrop } from "./character-art";
+import { ownImage } from "./world-cards";
 
 interface Hit {
-	kind: Kind;
-	entity: Entity;
+	key: string;
 	title: string;
+	/** "Item", "Missão": o que é, na cor de cada tipo. */
+	label: string;
+	tint: string;
 	detail: string;
-	/** Começa pelo que foi digitado: vem antes. */
-	first: boolean;
+	look: { character: Character } | { art: ImageSource; object?: boolean };
+	open: (nav: ReturnType<typeof useNav>) => void;
 }
 
 const names: Record<Kind, string> = {
@@ -42,6 +57,41 @@ const names: Record<Kind, string> = {
 
 const limit = 40;
 
+function lookOf(kind: Kind, entity: Entity): Hit["look"] {
+	if (kind === "character") return { character: entity as Character };
+	const own = ownImage(entity);
+	if (own) return { art: own };
+	if (kind === "item") return { art: itemArt(entity), object: true };
+	if (kind === "location") return { art: locationArt(entity) };
+	if (kind === "session") return { art: formArt("session", entity) };
+	return { art: kindArt[kind as WorldKind] };
+}
+
+function tintOf(kind: Kind, entity: Entity, title: string) {
+	if (kind === "item") return rarityTint(entity);
+	if (kind === "faction") return bannerTint(title);
+	return kind === "character" ? color.primary : kinds[kind].tint;
+}
+
+function hitOf(kind: Kind, entity: Entity): Hit {
+	const title = entityTitle(kind, entity) || "Sem nome";
+	return {
+		key: `${kind}-${entity.id}`,
+		title,
+		label: names[kind],
+		tint: tintOf(kind, entity, title),
+		detail:
+			kind === "character"
+				? classLine(entity as Character)
+				: entitySubtitle(kind, entity),
+		look: lookOf(kind, entity),
+		open: (nav) =>
+			kind === "character"
+				? nav.navigate("Sheet", { id: entity.id })
+				: nav.navigate("Detail", { kind, id: entity.id }),
+	};
+}
+
 /** Uma busca só para tudo o que esta pessoa pode ver na campanha. */
 export function SearchScreen() {
 	const nav = useNav();
@@ -56,29 +106,82 @@ export function SearchScreen() {
 	const lore = useEntities("lore").items;
 	const faction = useEntities("faction").items;
 	const news = useEntities("news").items;
-	const all = useMemo<Record<Kind, Entity[]>>(
-		() => ({ character, session, npc, item, location, lore, faction, news }),
-		[character, session, npc, item, location, lore, faction, news],
+	const quests = useGroupRecords("quests").items;
+	const loot = useGroupRecords("loot").items;
+	const all = useMemo<Hit[]>(
+		() => [
+			...Object.entries({
+				character,
+				session,
+				npc,
+				item,
+				location,
+				lore,
+				faction,
+				news,
+			} satisfies Record<Kind, Entity[]>).flatMap(([kind, entities]) =>
+				entities.map((entity) => hitOf(kind as Kind, entity)),
+			),
+			...quests.map(
+				(quest): Hit => ({
+					key: `quest-${quest.id}`,
+					title: quest.title,
+					label: "Missão",
+					tint: quest.category === "main" ? color.warning : color.info,
+					detail: [
+						quest.status !== "active" && "Encerrada",
+						quest.locationName,
+						quest.giverNpcName,
+					]
+						.filter(Boolean)
+						.join(" · "),
+					look: {
+						art: locationArt({
+							name: quest.locationName || quest.title,
+							type: quest.locationName,
+						}),
+					},
+					open: (nav) => nav.navigate("QuestForm", { id: quest.id }),
+				}),
+			),
+			...loot.map(
+				(prize): Hit => ({
+					key: `loot-${prize.id}`,
+					title: prize.name,
+					label: "Espólio",
+					tint: color.warning,
+					detail: prize.isClaimed
+						? `Com ${prize.claimedByCharacterName}`
+						: (prize.description ?? ""),
+					look: { art: itemArt(prize), object: true },
+					open: (nav) => nav.navigate("Loot", { id: prize.id }),
+				}),
+			),
+		],
+		[
+			character,
+			session,
+			npc,
+			item,
+			location,
+			lore,
+			faction,
+			news,
+			quests,
+			loot,
+		],
 	);
 	const hits = useMemo(() => {
 		if (!term) return [];
-		const found = (Object.keys(all) as Kind[]).flatMap((kind) =>
-			all[kind].flatMap((entity): Hit[] => {
-				const title = entityTitle(kind, entity) || "Sem nome";
-				const detail =
-					kind === "character"
-						? classLine(entity as Character)
-						: entitySubtitle(kind, entity);
-				if (!fold(`${title} ${detail}`).includes(term)) return [];
-				const first = fold(title).startsWith(term);
-				return [{ kind, entity, title, detail, first }];
-			}),
-		);
-		return found
+		// O nome que começa pelo que foi digitado vem antes.
+		const first = (hit: Hit) => Number(fold(hit.title).startsWith(term));
+		return all
+			.filter((hit) =>
+				fold(`${hit.title} ${hit.label} ${hit.detail}`).includes(term),
+			)
 			.sort(
 				(a, b) =>
-					Number(b.first) - Number(a.first) ||
-					a.title.localeCompare(b.title, "pt-BR"),
+					first(b) - first(a) || a.title.localeCompare(b.title, "pt-BR"),
 			)
 			.slice(0, limit);
 	}, [all, term]);
@@ -109,7 +212,7 @@ export function SearchScreen() {
 				automaticallyAdjustKeyboardInsets
 				keyboardDismissMode="on-drag"
 				keyboardShouldPersistTaps="handled"
-				keyExtractor={({ kind, entity }) => `${kind}-${entity.id}`}
+				keyExtractor={(hit) => hit.key}
 				ListEmptyComponent={
 					term ? (
 						<Empty
@@ -122,50 +225,81 @@ export function SearchScreen() {
 							<Mascot pose="perguntar" size={170} />
 							<Text style={text.heading}>O que você procura?</Text>
 							<Text style={[text.small, styles.center]}>
-								Fichas, sessões, NPCs, itens, lugares, facções e histórias desta
-								campanha.
+								Fichas, sessões, missões, espólio, NPCs, itens, lugares e
+								histórias desta campanha.
 							</Text>
 						</View>
 					)
 				}
-				renderItem={({ item: { kind, entity, title, detail } }) => (
-					<Touchable
-						accessibilityLabel={`${title}, ${names[kind]}`}
-						onPress={() =>
-							kind === "character"
-								? nav.navigate("Sheet", { id: entity.id })
-								: nav.navigate("Detail", { kind, id: entity.id })
-						}
-						style={styles.row}
-					>
-						{kind === "character" ? (
-							<CharacterAvatar character={entity as Character} size={44} />
-						) : (
-							<Avatar
-								icon={kind === "npc" ? undefined : kinds[kind].icon}
-								name={title}
-								size={44}
-								tint={kinds[kind].tint}
-								uri={read(entity, "imageUrl")}
-							/>
-						)}
-						<View style={styles.rowText}>
-							<Text numberOfLines={1} style={text.strong}>
-								{title}
-							</Text>
-							<Text numberOfLines={1} style={text.small}>
-								{[names[kind], detail].filter(Boolean).join(" · ")}
-							</Text>
-						</View>
-						<Ionicons
-							color={color.mutedForeground}
-							name="chevron-forward"
-							size={17}
-						/>
-					</Touchable>
-				)}
+				renderItem={({ item: hit }) => <HitCard hit={hit} />}
 			/>
 		</View>
+	);
+}
+
+/** A arte se desfaz no cartão, como na ficha do Painel. */
+function HitCard({ hit }: { hit: Hit }) {
+	const nav = useNav();
+	const { look, tint } = hit;
+	return (
+		<Touchable
+			accessibilityLabel={`${hit.title}, ${hit.label}`}
+			onPress={() => hit.open(nav)}
+			style={styles.card}
+		>
+			{"character" in look ? (
+				<CharacterBackdrop character={look.character} />
+			) : (
+				<>
+					{look.object ? (
+						<LinearGradient
+							colors={[fade(tint, 0.34), fade(tint, 0)]}
+							end={{ x: 1, y: 0 }}
+							start={{ x: 0, y: 0 }}
+							style={styles.side}
+						/>
+					) : null}
+					<Image
+						accessible={false}
+						contentFit={look.object ? "contain" : "cover"}
+						source={look.art}
+						style={look.object ? styles.object : styles.side}
+						transition={150}
+					/>
+					<LinearGradient
+						colors={[
+							fade(tint, look.object ? 0 : 0.12),
+							look.object ? "hsla(252, 18%, 9%, 0)" : color.card,
+						]}
+						end={{ x: 0.35, y: 0 }}
+						start={{ x: 0, y: 0 }}
+						style={StyleSheet.absoluteFill}
+					/>
+				</>
+			)}
+			<View style={styles.cardText}>
+				<Text
+					maxFontSizeMultiplier={1.2}
+					numberOfLines={1}
+					style={[styles.label, { color: tint }]}
+				>
+					{hit.label}
+				</Text>
+				<Text numberOfLines={1} style={text.heading}>
+					{hit.title}
+				</Text>
+				{hit.detail ? (
+					<Text numberOfLines={1} style={text.small}>
+						{hit.detail}
+					</Text>
+				) : null}
+			</View>
+			<Ionicons
+				color={color.mutedForeground}
+				name="chevron-forward"
+				size={17}
+			/>
+		</Touchable>
 	);
 }
 
@@ -180,16 +314,25 @@ const styles = StyleSheet.create({
 		paddingRight: gutter,
 		paddingBottom: 8,
 	},
-	list: { flexGrow: 1, paddingHorizontal: gutter },
+	list: { flexGrow: 1, gap: 10, paddingTop: 4, paddingHorizontal: gutter },
 	start: { alignItems: "center", gap: 6, paddingTop: 20 },
 	center: { maxWidth: 280, textAlign: "center" },
-	row: {
-		minHeight: 64,
+	card: {
+		minHeight: 84,
 		flexDirection: "row",
 		alignItems: "center",
-		gap: 12,
-		borderBottomWidth: StyleSheet.hairlineWidth,
-		borderBottomColor: color.border,
+		gap: 8,
+		paddingLeft: 112,
+		paddingRight: 14,
+		paddingVertical: 10,
+		overflow: "hidden",
+		borderRadius: radius.lg,
+		borderWidth: StyleSheet.hairlineWidth,
+		borderColor: color.border,
+		backgroundColor: color.card,
 	},
-	rowText: { flex: 1, minWidth: 0, gap: 2 },
+	side: { position: "absolute", left: 0, top: 0, bottom: 0, width: 122 },
+	object: { position: "absolute", left: 16, top: 6, bottom: 6, width: 72 },
+	cardText: { flex: 1, minWidth: 0, gap: 1 },
+	label: { fontFamily: font.semibold, fontSize: 12, lineHeight: 17 },
 });

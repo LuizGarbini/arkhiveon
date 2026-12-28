@@ -20,6 +20,7 @@ export type StackParams = {
 	Hp: { id: string } | { tokenId: string; sceneId: string };
 	/** Mesa: `sceneId` só para o mestre espiar uma cena que não está em jogo. */
 	Table: { sceneId?: string } | undefined;
+	Conditions: { tokenId: string; sceneId: string };
 	TableDice: { sceneId: string; characterId?: string };
 	TableMenu: { sceneId: string };
 	TableAdd: { sceneId: string; x: number; y: number };

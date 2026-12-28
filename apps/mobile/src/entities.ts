@@ -1,5 +1,6 @@
 import type Ionicons from "@expo/vector-icons/Ionicons";
 import type { ComponentProps } from "react";
+import type { RpgIconName } from "@/components/icons/rpg-icon-data";
 import type {
 	Character,
 	Faction,
@@ -12,7 +13,7 @@ import type {
 } from "@/lib/store/types";
 import { color } from "./theme";
 
-export type IconName = ComponentProps<typeof Ionicons>["name"];
+export type IconName = ComponentProps<typeof Ionicons>["name"] | RpgIconName;
 
 export interface EntityTypes {
 	character: Character;
@@ -70,7 +71,7 @@ export const kinds: Record<Exclude<Kind, "character">, KindSpec> = {
 		plural: "Sessões",
 		create: "Nova sessão",
 		empty: "As crônicas da mesa aparecem aqui depois da primeira sessão.",
-		icon: "book-outline",
+		icon: "RpgSession",
 		tint: color.primary,
 		titleKey: "title",
 		steps: [
@@ -119,7 +120,7 @@ export const kinds: Record<Exclude<Kind, "character">, KindSpec> = {
 		plural: "NPCs",
 		create: "Novo NPC",
 		empty: "Aliados, rivais e figurantes que a mesa já conheceu ficam aqui.",
-		icon: "people-outline",
+		icon: "RpgParty",
 		tint: "hsl(292, 80%, 78%)",
 		titleKey: "name",
 		steps: [
@@ -210,7 +211,7 @@ export const kinds: Record<Exclude<Kind, "character">, KindSpec> = {
 		plural: "Locais",
 		create: "Novo local",
 		empty: "Reinos, cidades e masmorras do mundo ficam aqui.",
-		icon: "map-outline",
+		icon: "RpgMap",
 		tint: "hsl(350, 90%, 78%)",
 		titleKey: "name",
 		steps: [
@@ -275,7 +276,7 @@ export const kinds: Record<Exclude<Kind, "character">, KindSpec> = {
 		plural: "Itens",
 		create: "Novo item",
 		empty: "Armas, relíquias e tesouros da campanha ficam aqui.",
-		icon: "diamond-outline",
+		icon: "RpgChest",
 		tint: color.info,
 		titleKey: "name",
 		steps: [
@@ -324,7 +325,7 @@ export const kinds: Record<Exclude<Kind, "character">, KindSpec> = {
 		plural: "Lore",
 		create: "Nova lore",
 		empty: "Lendas, deuses e história do mundo ficam aqui.",
-		icon: "library-outline",
+		icon: "RpgTome",
 		tint: "hsl(235, 90%, 80%)",
 		titleKey: "title",
 		steps: [
@@ -375,7 +376,7 @@ export const kinds: Record<Exclude<Kind, "character">, KindSpec> = {
 		plural: "Facções",
 		create: "Nova facção",
 		empty: "Guildas, casas e cultos do mundo ficam aqui.",
-		icon: "flag-outline",
+		icon: "RpgBanner",
 		tint: color.success,
 		titleKey: "name",
 		steps: [
@@ -399,7 +400,7 @@ export const kinds: Record<Exclude<Kind, "character">, KindSpec> = {
 		plural: "Mural",
 		create: "Nova notícia",
 		empty: "Boatos e notícias que correm pelo mundo ficam aqui.",
-		icon: "newspaper-outline",
+		icon: "RpgNoticeBoard",
 		tint: color.warning,
 		titleKey: "title",
 		steps: [

@@ -40,6 +40,29 @@ export const font = {
 	display: "Cinzel_700Bold",
 };
 
+/**
+ * Tamanho de um título de capa para o nome caber inteiro. O ajuste automático
+ * do iPhone às vezes encolhe um texto de duas linhas até sumir.
+ */
+export function titleSize(
+	name: string,
+	size: number,
+	lines: number,
+	screenWidth: number,
+) {
+	const width = screenWidth - gutter * 2;
+	const letter = 0.74;
+	const longest = Math.max(...name.split(/\s+/).map((word) => word.length), 1);
+	const fit = Math.min(
+		size,
+		width / (longest * letter),
+		// Quebrar entre palavras desperdiça parte de cada linha.
+		(width * lines * 0.85) / (name.length * letter),
+	);
+	const fontSize = Math.round(Math.max(size * 0.6, fit));
+	return { fontSize, lineHeight: Math.round(fontSize * 1.25) };
+}
+
 export const text = StyleSheet.create({
 	title: {
 		color: color.foreground,

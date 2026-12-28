@@ -70,6 +70,24 @@ const sameOrigin = (url: string) => {
 
 /** Mesa virtual e ferramentas que seguem no site, já com a sessão do app. */
 export function WebScreen({ route }: { route: RouteProp<StackParams, "Web"> }) {
+	const [attempt, setAttempt] = useState(0);
+	// Tentar de novo monta a página do zero: a sessão é devolvida e emprestada outra vez.
+	return (
+		<WebPage
+			key={attempt}
+			onRetry={() => setAttempt((count) => count + 1)}
+			route={route}
+		/>
+	);
+}
+
+function WebPage({
+	route,
+	onRetry,
+}: {
+	route: RouteProp<StackParams, "Web">;
+	onRetry: () => void;
+}) {
 	const { path, title, fullScreen = false } = route.params;
 	const nav = useNav();
 	const client = useQueryClient();
@@ -130,8 +148,8 @@ export function WebScreen({ route }: { route: RouteProp<StackParams, "Web"> }) {
 			icon="cloud-offline-outline"
 			title="Não foi possível abrir"
 			message="Verifique a conexão e tente de novo."
-			action="Voltar"
-			onAction={close}
+			action="Tentar de novo"
+			onAction={onRetry}
 		/>
 	) : script ? (
 		<WebView
@@ -174,6 +192,9 @@ export function WebScreen({ route }: { route: RouteProp<StackParams, "Web"> }) {
 		);
 	return (
 		<SafeAreaView edges={["top", "bottom"]} style={styles.screen}>
+			{failed ? (
+				<IconButton icon="chevron-back" label="Voltar" onPress={close} />
+			) : null}
 			{body}
 			{!failed && !loaded ? <Cover onClose={close} /> : null}
 		</SafeAreaView>

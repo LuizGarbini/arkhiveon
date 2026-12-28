@@ -1,7 +1,9 @@
-import type { ImageSource } from "expo-image";
-import { type ReactNode, useState } from "react";
+import { Image, type ImageSource } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
+import { createContext, type ReactNode, use, useRef, useState } from "react";
 import {
 	Alert,
+	Keyboard,
 	KeyboardAvoidingView,
 	Platform,
 	ScrollView,
@@ -27,8 +29,21 @@ import {
 	tap,
 	useToast,
 } from "./ui";
+import { fade } from "./world-art";
 
 export type Values = Record<string, unknown>;
+
+/** Sobe o formulário até o campo inteiro caber acima do teclado. */
+const RevealField = createContext<((field: View | null) => void) | null>(null);
+
+/** Antes de o teclado terminar de subir não há o que medir. */
+function whenKeyboardIsUp(run: () => void) {
+	if (Keyboard.isVisible()) return void requestAnimationFrame(run);
+	const shown = Keyboard.addListener("keyboardDidShow", () => {
+		shown.remove();
+		run();
+	});
+}
 
 export function TextField({
 	label,
@@ -48,8 +63,15 @@ export function TextField({
 	/** Texto longo colado rola dentro do campo em vez de empurrar o botão. */
 	maxHeight?: number;
 }) {
+	const reveal = use(RevealField);
+	const field = useRef<View>(null);
+	const focused = useRef(false);
 	return (
-		<View style={[styles.field, half && styles.half]}>
+		<View
+			ref={field}
+			collapsable={false}
+			style={[styles.field, half && styles.half]}
+		>
 			<Text maxFontSizeMultiplier={1.25} numberOfLines={1} style={text.label}>
 				{label}
 			</Text>
@@ -63,6 +85,24 @@ export function TextField({
 				selectionColor={color.primary}
 				textAlignVertical={long ? "top" : "center"}
 				{...props}
+				onBlur={(event) => {
+					focused.current = false;
+					props.onBlur?.(event);
+				}}
+				onContentSizeChange={(event) => {
+					// O texto ganhou uma linha: o campo cresce para trás do teclado.
+					if (long && focused.current)
+						requestAnimationFrame(() => reveal?.(field.current));
+					props.onContentSizeChange?.(event);
+				}}
+				onFocus={(event) => {
+					focused.current = true;
+					if (long)
+						whenKeyboardIsUp(() => {
+							if (focused.current) reveal?.(field.current);
+						});
+					props.onFocus?.(event);
+				}}
 				style={[styles.input, long && styles.inputLong, { maxHeight }]}
 				value={value}
 			/>
@@ -205,7 +245,7 @@ export function ImageField({
 
 	return (
 		<View style={styles.photo}>
-			<Avatar fallback={fallback} icon={icon} name={name} size={72} uri={uri} />
+			<Avatar fallback={fallback} icon={icon} name={name} size={92} uri={uri} />
 			<View style={styles.photoActions}>
 				<Button
 					busy={busy}
@@ -265,6 +305,8 @@ export function Fields({
 	values: Values;
 	onChange: (key: string, value: unknown) => void;
 }) {
+	// Vazio, ainda ocuparia o espaço de um campo na linha.
+	if (!fields.length) return null;
 	return (
 		<View style={styles.fields}>
 			{fields.map((field) => {
@@ -329,6 +371,8 @@ export function FormFrame<T extends string>({
 	dirty,
 	onSave,
 	onClose,
+	art,
+	tint = color.primary,
 	children,
 }: {
 	title: string;
@@ -341,9 +385,23 @@ export function FormFrame<T extends string>({
 	dirty: boolean;
 	onSave: () => void;
 	onClose: () => void;
+	/** Cena atrás do título. Muda com o que está sendo escrito. */
+	art?: ImageSource;
+	tint?: string;
 	children: ReactNode;
 }) {
 	const insets = useSafeAreaInsets();
+	const list = useRef<ScrollView>(null);
+	const offset = useRef(0);
+	function reveal(field: View | null) {
+		const keyboard = Keyboard.metrics();
+		if (!keyboard) return;
+		field?.measureInWindow((_x, y, _width, height) => {
+			const hidden = y + height + 12 - keyboard.screenY;
+			if (hidden > 0)
+				list.current?.scrollTo({ y: offset.current + hidden, animated: true });
+		});
+	}
 	function close() {
 		if (!dirty) return onClose();
 		Alert.alert(
@@ -357,16 +415,45 @@ export function FormFrame<T extends string>({
 	}
 	return (
 		<KeyboardAvoidingView
-			behavior={Platform.OS === "ios" ? "padding" : "height"}
+			// No iOS quem abre espaço é a própria lista: só ela rola até o texto longo.
+			behavior="height"
+			enabled={Platform.OS !== "ios"}
 			style={styles.screen}
 		>
+			{art ? (
+				<View
+					pointerEvents="none"
+					style={[styles.scene, { height: insets.top + 190 }]}
+				>
+					<Image
+						accessible={false}
+						contentFit="cover"
+						source={art}
+						style={StyleSheet.absoluteFill}
+						transition={260}
+					/>
+					<LinearGradient
+						colors={[
+							"hsla(253, 17%, 5%, 0.5)",
+							"hsla(253, 17%, 5%, 0.66)",
+							color.background,
+						]}
+						locations={[0, 0.45, 1]}
+						style={StyleSheet.absoluteFill}
+					/>
+					<LinearGradient
+						colors={[fade(tint, 0.3), fade(tint, 0)]}
+						style={StyleSheet.absoluteFill}
+					/>
+				</View>
+			) : null}
 			<View style={[styles.top, { paddingTop: insets.top + 6 }]}>
 				<IconButton icon="close" label="Fechar" onPress={close} />
 				<Text
 					accessibilityRole="header"
 					maxFontSizeMultiplier={1.2}
 					numberOfLines={1}
-					style={[text.heading, styles.flex]}
+					style={[text.heading, styles.flex, art ? styles.sceneTitle : null]}
 				>
 					{title}
 				</Text>
@@ -380,11 +467,24 @@ export function FormFrame<T extends string>({
 			</View>
 			{steps.length > 1 ? (
 				<View style={styles.steps}>
-					<Segments onChange={onStep} options={steps} value={step} />
+					<Segments
+						onChange={(next) => {
+							offset.current = 0;
+							onStep(next);
+						}}
+						options={steps}
+						value={step}
+					/>
 				</View>
 			) : null}
 			<ScrollView
+				ref={list}
 				key={step}
+				automaticallyAdjustKeyboardInsets
+				onScroll={({ nativeEvent }) => {
+					offset.current = nativeEvent.contentOffset.y;
+				}}
+				scrollEventThrottle={16}
 				contentContainerStyle={[
 					styles.body,
 					{ paddingBottom: insets.bottom + 24 },
@@ -392,7 +492,7 @@ export function FormFrame<T extends string>({
 				keyboardDismissMode="interactive"
 				keyboardShouldPersistTaps="handled"
 			>
-				{children}
+				<RevealField value={reveal}>{children}</RevealField>
 			</ScrollView>
 		</KeyboardAvoidingView>
 	);
@@ -409,6 +509,8 @@ const styles = StyleSheet.create({
 		paddingRight: gutter,
 		paddingBottom: 10,
 	},
+	scene: { position: "absolute", top: 0, left: 0, right: 0 },
+	sceneTitle: { fontFamily: font.display, fontSize: 19 },
 	photo: { flexDirection: "row", alignItems: "center", gap: 14 },
 	photoActions: {
 		flex: 1,
@@ -427,6 +529,8 @@ const styles = StyleSheet.create({
 		paddingHorizontal: 13,
 		paddingVertical: 10,
 		borderRadius: radius.md,
+		borderWidth: StyleSheet.hairlineWidth,
+		borderColor: color.border,
 		backgroundColor: color.elevated,
 		color: color.foreground,
 		fontFamily: font.regular,

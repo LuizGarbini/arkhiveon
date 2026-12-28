@@ -1,6 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import type { RouteProp } from "@react-navigation/native";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
 import Animated, {
 	FadeIn,
@@ -8,11 +8,11 @@ import Animated, {
 	FadeOut,
 	FadeOutDown,
 	LinearTransition,
+	ZoomIn,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Character, Npc } from "@/lib/store/types";
 import { playerTurnView, turnRingTokenId } from "@/lib/vtt/combat";
-import { conditionDef } from "@/lib/vtt/conditions";
 import type { DragMove } from "@/lib/vtt/drag-broadcast";
 import { doorRevealed } from "@/lib/vtt/explored";
 import { feedLineView } from "@/lib/vtt/feed-line";
@@ -26,14 +26,16 @@ import {
 	isOpenable,
 	movementBlockingWalls,
 } from "@/lib/vtt/walls";
-import { webOrigin } from "../backend";
 import { useCampaign } from "../campaign";
 import { healthMax } from "../character";
+import { conditionLook } from "../conditions";
 import { useEntities, useMembers } from "../data";
+import { Icon } from "../icon";
 import { type StackParams, useNav } from "../navigation";
 import { classArt } from "../portraits";
 import {
 	cellOf,
+	fileUrl,
 	type TableScene,
 	underFog,
 	useCombatActions,
@@ -52,6 +54,7 @@ import { color, font, gutter, radius, text, touch } from "../theme";
 import {
 	Avatar,
 	Button,
+	callAttention,
 	Empty,
 	Failure,
 	HpBar,
@@ -109,10 +112,6 @@ export function TableScreen({
 	);
 }
 
-/** Endereço da imagem: completo, ou relativo ao site. */
-const fileUrl = (url: string | null | undefined) =>
-	!url ? null : /^https?:\/\//.test(url) ? url : `${webOrigin}${url}`;
-
 function Room({ scene }: { scene: TableScene }) {
 	const nav = useNav();
 	const toast = useToast();
@@ -126,6 +125,9 @@ function Room({ scene }: { scene: TableScene }) {
 	const actions = useTokenActions(scene);
 	const map = useRef<MapControls>(null);
 	const [selectedId, setSelectedId] = useState<string | null>(null);
+	const [mapFailed, setMapFailed] = useState(false);
+	const [mapTry, setMapTry] = useState(0);
+	const onMapFail = useCallback(() => setMapFailed(true), []);
 
 	const { on, walls, sources, sights } = useSight(
 		scene,
@@ -213,6 +215,7 @@ function Room({ scene }: { scene: TableScene }) {
 	const shownIds = new Set(visible.map((token) => token.id));
 	const turnToken = turnRingTokenId(scene.turn, table.fighters, shownIds, isGM);
 	const selected = visible.find((token) => token.id === selectedId);
+	const called = mine.find((token) => token.id === turnToken);
 
 	if (table.error && !table.ready)
 		return (
@@ -258,6 +261,12 @@ function Room({ scene }: { scene: TableScene }) {
 
 	return (
 		<View style={styles.screen}>
+			{called ? (
+				<YourTurn
+					key={`${scene.turn.round}-${scene.turn.turnId}`}
+					name={called.name}
+				/>
+			) : null}
 			<TableMap
 				ref={map}
 				blocked={(from, to) => moveBlocked(from, to, blockers, isGM)}
@@ -267,7 +276,9 @@ function Room({ scene }: { scene: TableScene }) {
 				insets={{ top: insets.top + 56, bottom: insets.bottom + 72 }}
 				isGM={isGM}
 				looks={looks}
+				mapTry={mapTry}
 				mapUrl={fileUrl(scene.mapImageUrl)}
+				onMapFail={onMapFail}
 				onDoor={onDoor}
 				onLive={onLive}
 				onMove={onMove}
@@ -322,6 +333,7 @@ function Room({ scene }: { scene: TableScene }) {
 				</View>
 				{scene.turn.round === null ? null : (
 					<Turns
+						called={called}
 						fighters={table.fighters}
 						looks={looks}
 						onPick={(token) => {
@@ -332,6 +344,23 @@ function Room({ scene }: { scene: TableScene }) {
 						tokens={visible}
 					/>
 				)}
+				{mapFailed ? (
+					<Touchable
+						onPress={() => {
+							setMapFailed(false);
+							setMapTry((count) => count + 1);
+						}}
+						style={styles.mapFail}
+					>
+						<Ionicons color={color.warning} name="map-outline" size={17} />
+						<Text maxFontSizeMultiplier={1.2} style={styles.lastText}>
+							O mapa não carregou
+						</Text>
+						<Text maxFontSizeMultiplier={1.2} style={styles.again}>
+							Tentar de novo
+						</Text>
+					</Touchable>
+				) : null}
 				<LastRoll
 					onPress={() =>
 						nav.navigate("TableDice", {
@@ -501,10 +530,51 @@ function TokenCard({
 				</View>
 				<IconButton icon="close" label="Fechar" onPress={onClose} />
 			</View>
-			{token.conditions.length > 0 ? (
-				<Text numberOfLines={2} style={text.small}>
-					{token.conditions.map((id) => conditionDef(id).label).join(" · ")}
-				</Text>
+			{token.conditions.length > 0 || canControl ? (
+				<Touchable
+					accessibilityLabel={`Condições: ${
+						token.conditions.map((id) => conditionLook(id).label).join(", ") ||
+						"nenhuma"
+					}`}
+					disabled={!canControl}
+					onPress={() =>
+						nav.navigate("Conditions", {
+							tokenId: token.id,
+							sceneId: scene.id,
+						})
+					}
+					style={styles.conditions}
+				>
+					{token.conditions.map((id) => {
+						const { label, icon, tint, soft } = conditionLook(id);
+						return (
+							<View
+								key={id}
+								style={[styles.condition, { backgroundColor: soft }]}
+							>
+								<Icon color={tint} name={icon} size={14} />
+								<Text
+									maxFontSizeMultiplier={1.2}
+									style={[styles.conditionText, { color: tint }]}
+								>
+									{label}
+								</Text>
+							</View>
+						);
+					})}
+					{canControl ? (
+						<View style={[styles.condition, styles.conditionAdd]}>
+							<Icon
+								color={color.mutedForeground}
+								name={token.conditions.length > 0 ? "create-outline" : "add"}
+								size={14}
+							/>
+							<Text maxFontSizeMultiplier={1.2} style={styles.conditionText}>
+								{token.conditions.length > 0 ? "Mudar" : "Condição"}
+							</Text>
+						</View>
+					) : null}
+				</Touchable>
 			) : null}
 			{canControl || character ? (
 				<View style={styles.actions}>
@@ -597,14 +667,32 @@ function TokenCard({
 
 // ── Iniciativa ───────────────────────────────────────────────────────
 
+/**
+ * Existe só enquanto é a vez da pessoa: ao aparecer, vibra. Se ela estiver na
+ * ficha ou nos dados, avisa por escrito também.
+ */
+function YourTurn({ name }: { name: string }) {
+	const nav = useNav();
+	const toast = useToast();
+	// biome-ignore lint/correctness/useExhaustiveDependencies: uma vez por turno.
+	useEffect(() => {
+		callAttention();
+		if (!nav.isFocused()) toast.show(`Sua vez! ${name} joga agora.`);
+	}, []);
+	return null;
+}
+
 function Turns({
 	scene,
+	called,
 	fighters,
 	tokens,
 	looks,
 	onPick,
 }: {
 	scene: TableScene;
+	/** A peça da própria pessoa, quando é a vez dela. */
+	called: VTTToken | undefined;
 	fighters: ReturnType<typeof useTable>["fighters"];
 	tokens: readonly VTTToken[];
 	looks: ReadonlyMap<string, TokenLook>;
@@ -622,22 +710,47 @@ function Turns({
 		return token ? [{ fighter, token }] : [];
 	});
 	return (
-		<Animated.View entering={FadeIn} exiting={FadeOut} style={styles.turns}>
+		<Animated.View
+			entering={FadeIn}
+			exiting={FadeOut}
+			layout={LinearTransition.duration(200)}
+			style={[styles.turns, called && styles.turnsOn]}
+		>
 			<View style={styles.turnsTop}>
-				<Text
-					maxFontSizeMultiplier={1.2}
-					numberOfLines={1}
-					style={[text.label, styles.flex]}
-				>
-					{`Rodada ${scene.turn.round} · `}
-					<Text style={styles.turnName}>
-						{turnToken
-							? `Vez de ${turnToken.name}`
-							: isGM
-								? "Escolha a vez"
-								: "Vez do mestre"}
+				{called ? (
+					<>
+						<Animated.View
+							entering={ZoomIn.springify().damping(14).stiffness(220)}
+							style={styles.flex}
+						>
+							<Text
+								accessibilityLiveRegion="assertive"
+								maxFontSizeMultiplier={1.2}
+								style={styles.calledText}
+							>
+								Sua vez!
+							</Text>
+						</Animated.View>
+						<Text maxFontSizeMultiplier={1.2} style={text.label}>
+							{`Rodada ${scene.turn.round}`}
+						</Text>
+					</>
+				) : (
+					<Text
+						maxFontSizeMultiplier={1.2}
+						numberOfLines={1}
+						style={[text.label, styles.flex]}
+					>
+						{`Rodada ${scene.turn.round} · `}
+						<Text style={styles.turnName}>
+							{turnToken
+								? `Vez de ${turnToken.name}`
+								: isGM
+									? "Escolha a vez"
+									: "Vez do mestre"}
+						</Text>
 					</Text>
-				</Text>
+				)}
 				{canManage ? (
 					<Touchable
 						haptic
@@ -804,6 +917,48 @@ const styles = StyleSheet.create({
 		paddingVertical: 8,
 		borderRadius: radius.md,
 	},
+	turnsOn: {
+		borderWidth: 1.5,
+		borderColor: color.warning,
+		backgroundColor: "hsl(40, 38%, 13%)",
+	},
+	calledText: {
+		color: color.warning,
+		fontFamily: font.display,
+		fontSize: 24,
+		lineHeight: 32,
+	},
+	conditions: {
+		minHeight: touch,
+		flexDirection: "row",
+		flexWrap: "wrap",
+		alignItems: "center",
+		gap: 6,
+	},
+	condition: {
+		minHeight: 32,
+		flexDirection: "row",
+		alignItems: "center",
+		gap: 6,
+		paddingHorizontal: 11,
+		borderRadius: radius.pill,
+	},
+	conditionAdd: { borderWidth: 1, borderColor: color.border },
+	conditionText: {
+		color: color.mutedForeground,
+		fontFamily: font.semibold,
+		fontSize: 13,
+	},
+	mapFail: {
+		...glass,
+		minHeight: touch,
+		flexDirection: "row",
+		alignItems: "center",
+		gap: 8,
+		paddingHorizontal: gutter - 2,
+		borderRadius: radius.pill,
+	},
+	again: { color: color.primary, fontFamily: font.semibold, fontSize: 13 },
 	turnsTop: {
 		flexDirection: "row",
 		alignItems: "center",

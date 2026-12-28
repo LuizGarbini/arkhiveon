@@ -1,5 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import type { RouteProp } from "@react-navigation/native";
+import { Image } from "expo-image";
 import { useState } from "react";
 import {
 	FlatList,
@@ -10,7 +11,7 @@ import {
 	TextInput,
 	View,
 } from "react-native";
-import Animated, { FadeIn } from "react-native-reanimated";
+import Animated, { FadeIn, ZoomIn } from "react-native-reanimated";
 import { tryParseDiceFormula } from "@/lib/vtt/dice";
 import {
 	CHAT_MESSAGE_MAX,
@@ -28,10 +29,12 @@ import { useCampaign } from "../campaign";
 import { classLine, healthMax } from "../character";
 import { useEntities, useMembers } from "../data";
 import { Die } from "../dice";
+import { DieShape } from "../die-shape";
 import { type StackParams, useNav } from "../navigation";
 import { CharacterAvatar } from "../portraits";
 import {
 	type FeedItem,
+	fileUrl,
 	sceneOrigin,
 	sceneSize,
 	useCombatActions,
@@ -60,6 +63,7 @@ import {
 	tap,
 	useToast,
 } from "../ui";
+import { locationArt } from "../world-art";
 
 // ── Dados e conversa ─────────────────────────────────────────────────
 
@@ -168,14 +172,38 @@ export function TableDiceScreen({
 											),
 										)
 									}
-									style={[styles.die, count > 0 && styles.dieOn]}
+									style={styles.die}
 								>
-									<Text
-										allowFontScaling={false}
-										style={[styles.dieLabel, count > 0 && styles.dieLabelOn]}
-									>
-										{count > 0 ? `${count}d${faces}` : `d${faces}`}
-									</Text>
+									<View style={styles.dieShape}>
+										<DieShape
+											faces={faces}
+											tint={count > 0 ? color.primary : color.mutedForeground}
+										/>
+										<Text
+											allowFontScaling={false}
+											style={[
+												styles.dieLabel,
+												faces === 4 && styles.dieLabelLow,
+												count > 0 && styles.dieLabelOn,
+											]}
+										>
+											{faces}
+										</Text>
+									</View>
+									{count > 0 ? (
+										<Animated.View
+											key={count}
+											entering={ZoomIn.springify().damping(14)}
+											style={styles.dieCount}
+										>
+											<Text
+												allowFontScaling={false}
+												style={styles.dieCountText}
+											>
+												{count}
+											</Text>
+										</Animated.View>
+									) : null}
 								</Touchable>
 							);
 						})}
@@ -350,6 +378,7 @@ function FeedRow({ item: { entry, result } }: { item: FeedItem }) {
 	const name =
 		character?.characterName || author?.display_name || "Alguém da mesa";
 	const view = feedLineView(entry, result, isGM);
+	const highlight = result ? rollHighlight(result.details) : null;
 	return (
 		<View style={styles.entry}>
 			{character ? (
@@ -380,7 +409,14 @@ function FeedRow({ item: { entry, result } }: { item: FeedItem }) {
 				)}
 			</View>
 			{view.kind === "roll" && view.total !== null ? (
-				<Text allowFontScaling={false} style={styles.total}>
+				<Text
+					allowFontScaling={false}
+					style={[
+						styles.total,
+						highlight === "critical" && styles.totalHigh,
+						highlight === "fumble" && styles.totalLow,
+					]}
+				>
 					{view.total}
 				</Text>
 			) : null}
@@ -429,16 +465,20 @@ export function TableMenuScreen({
 								onPress={() => open(item.id)}
 								style={styles.sceneName}
 							>
-								<Ionicons
-									color={
-										item.id === scene?.id
-											? color.primary
-											: color.mutedForeground
+								<Image
+									accessible={false}
+									contentFit="cover"
+									source={
+										item.mapImageUrl
+											? { uri: fileUrl(item.mapImageUrl) ?? undefined }
+											: locationArt(item)
 									}
-									name={item.id === scene?.id ? "map" : "map-outline"}
-									size={20}
+									style={[
+										styles.thumb,
+										item.id === scene?.id && styles.thumbOn,
+									]}
 								/>
-								<Text numberOfLines={1} style={[text.body, styles.flex]}>
+								<Text numberOfLines={1} style={[text.strong, styles.flex]}>
 									{item.name}
 								</Text>
 							</Touchable>
@@ -656,22 +696,40 @@ const styles = StyleSheet.create({
 	die: {
 		flexBasis: "22%",
 		flexGrow: 1,
-		height: 48,
+		height: 64,
 		alignItems: "center",
 		justifyContent: "center",
 		borderRadius: radius.md,
-		borderWidth: 1,
-		borderColor: "transparent",
-		backgroundColor: color.elevated,
 	},
-	dieOn: {
-		borderColor: color.primary,
-		backgroundColor: color.primaryMuted,
+	dieShape: {
+		width: 56,
+		height: 56,
+		alignItems: "center",
+		justifyContent: "center",
 	},
 	dieLabel: {
 		color: color.foreground,
-		fontFamily: font.semibold,
+		fontFamily: font.bold,
 		fontSize: 16,
+	},
+	// No triângulo, o centro do desenho fica mais embaixo.
+	dieLabelLow: { paddingTop: 12 },
+	dieCount: {
+		position: "absolute",
+		top: 0,
+		right: 6,
+		minWidth: 22,
+		height: 22,
+		alignItems: "center",
+		justifyContent: "center",
+		paddingHorizontal: 5,
+		borderRadius: radius.pill,
+		backgroundColor: color.primaryStrong,
+	},
+	dieCountText: {
+		color: color.onPrimary,
+		fontFamily: font.bold,
+		fontSize: 12,
 	},
 	dieLabelOn: { color: color.primary },
 	row: { flexDirection: "row", alignItems: "center", gap: 8 },
@@ -722,10 +780,25 @@ const styles = StyleSheet.create({
 	high: { color: color.success, fontFamily: font.bold },
 	low: { color: color.destructive, fontFamily: font.bold },
 	hush: { color: color.mutedForeground },
-	total: { ...text.number, fontSize: 24, color: color.primary },
+	total: {
+		...text.number,
+		minWidth: 46,
+		overflow: "hidden",
+		paddingVertical: 6,
+		paddingHorizontal: 8,
+		borderRadius: radius.sm,
+		backgroundColor: color.primaryMuted,
+		textAlign: "center",
+		color: color.primary,
+	},
+	totalHigh: { color: color.success, backgroundColor: color.successMuted },
+	totalLow: {
+		color: color.destructive,
+		backgroundColor: color.destructiveMuted,
+	},
 	scenes: { maxHeight: 300 },
 	scene: {
-		minHeight: 54,
+		minHeight: 64,
 		flexDirection: "row",
 		alignItems: "center",
 		gap: 10,
@@ -734,11 +807,20 @@ const styles = StyleSheet.create({
 	},
 	sceneName: {
 		flex: 1,
-		minHeight: 54,
+		minHeight: 64,
 		flexDirection: "row",
 		alignItems: "center",
 		gap: 12,
 	},
+	thumb: {
+		width: 76,
+		height: 48,
+		borderRadius: radius.sm,
+		borderWidth: 1,
+		borderColor: color.border,
+		backgroundColor: color.elevated,
+	},
+	thumbOn: { borderColor: color.primary },
 	live: { color: color.success, fontFamily: font.semibold, fontSize: 13 },
 	publish: {
 		minHeight: 36,

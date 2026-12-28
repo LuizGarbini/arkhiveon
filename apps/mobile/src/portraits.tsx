@@ -1,6 +1,8 @@
 import type { ImageSource } from "expo-image";
+import { StyleSheet, View } from "react-native";
 import { getCharacterPresetUrl } from "@/lib/character-presets";
 import type { Character } from "@/lib/store/types";
+import { ink, toneOf } from "./tones";
 import { Avatar } from "./ui";
 
 const art: Record<string, ImageSource> = {
@@ -15,7 +17,7 @@ const art: Record<string, ImageSource> = {
 /** Classes em português que a regra do site ainda não reconhece. */
 const inEnglish: [RegExp, string][] = [
 	[/bruxo|feiticeir|arcanista/i, "mage"],
-	[/bard|patrulheir|ca[çc]ador/i, "rogue"],
+	[/bard|patrulheir|ca[çc]ador|\bladin/i, "rogue"],
 	[/monge|sacerdot/i, "cleric"],
 	[/combatente/i, "rogue"],
 	[/ocultista|especialista/i, "detective"],
@@ -33,17 +35,36 @@ export function classArt(charClass: string, imageUrl = ""): ImageSource {
 
 export function CharacterAvatar({
 	character,
-	size,
+	size = 48,
 }: {
-	character: Pick<Character, "characterName" | "class" | "imageUrl">;
+	character: Pick<Character, "characterName" | "class" | "imageUrl"> &
+		Partial<Pick<Character, "system">>;
 	size?: number;
 }) {
+	const tone = toneOf(character);
 	return (
-		<Avatar
-			fallback={classArt(character.class ?? "", character.imageUrl)}
-			name={character.characterName || "?"}
-			size={size}
-			uri={character.imageUrl}
-		/>
+		<View>
+			<Avatar
+				fallback={classArt(character.class ?? "", character.imageUrl)}
+				name={character.characterName || "?"}
+				size={size}
+				uri={character.imageUrl}
+			/>
+			{/^https?:/.test(character.imageUrl ?? "") ? null : (
+				// Várias classes dividem a mesma arte: a cor diz quem é quem.
+				<View
+					pointerEvents="none"
+					style={[
+						StyleSheet.absoluteFill,
+						{
+							borderRadius: size * 0.28,
+							borderWidth: 1.5,
+							borderColor: ink(tone, 0.7),
+							backgroundColor: ink(tone, 0.2),
+						},
+					]}
+				/>
+			)}
+		</View>
 	);
 }

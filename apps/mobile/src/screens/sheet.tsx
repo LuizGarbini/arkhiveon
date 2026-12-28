@@ -1,5 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import type { RouteProp } from "@react-navigation/native";
+import { LinearGradient } from "expo-linear-gradient";
 import { type ReactNode, useMemo, useRef, useState } from "react";
 import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
 import PagerView from "react-native-pager-view";
@@ -44,7 +45,6 @@ import {
 	setInspiration,
 } from "@/lib/table-resources";
 import {
-	classLine,
 	healthMax,
 	type SheetNumbers,
 	sheetNumbers,
@@ -59,9 +59,11 @@ import {
 } from "../data";
 import { useDice } from "../dice";
 import { read } from "../entities";
+import { Icon } from "../icon";
 import { type StackParams, useNav } from "../navigation";
 import { CharacterAvatar } from "../portraits";
 import { color, font, gutter, radius, text } from "../theme";
+import { ink, toneOf } from "../tones";
 import {
 	Button,
 	Card,
@@ -77,8 +79,18 @@ import {
 	tap,
 	useToast,
 } from "../ui";
+import { fade, schoolLook } from "../world-art";
 import { spellLine } from "./compendium";
 import { relationNames } from "./quick";
+import {
+	AbilityShield,
+	AbilityWheel,
+	AttackCard,
+	fitsWheel,
+	PageFrame,
+	SheetHero,
+	SheetPage,
+} from "./sheet-hero";
 import {
 	OrdemAttacks,
 	OrdemCarry,
@@ -173,8 +185,9 @@ export function SheetScreen({
 
 	return (
 		<View style={styles.screen}>
-			<Header character={character} numbers={numbers} canEdit={canEdit} />
-			<Pages pages={pages} />
+			<Pages canEdit={canEdit} character={character} pages={pages}>
+				<Vitals canEdit={canEdit} character={character} numbers={numbers} />
+			</Pages>
 		</View>
 	);
 }
@@ -202,8 +215,12 @@ function HeaderBar({
 	);
 }
 
-/** Fica sempre à vista: quem é, quanto de vida tem e os números do combate. */
-function Header({
+/** D&D e parentes. Os outros não têm proficiência nem dados de vida. */
+const usesD20 = (numbers: SheetNumbers) =>
+	numbers.abilities.some((ability) => ability.modifier !== null);
+
+/** Fica sempre à vista: quanto de vida tem e os números do combate. */
+function Vitals({
 	character,
 	numbers,
 	canEdit,
@@ -217,85 +234,40 @@ function Header({
 	const max = healthMax(character);
 	const temp = character.tempHealth || 0;
 	const unit = speedUnitOf(character, systemSpeedUnit(character.system));
-	const name = character.characterName || "Sem nome";
+	const d20 = usesD20(numbers);
 	return (
-		<View style={styles.header}>
-			<HeaderBar onBack={() => nav.goBack()}>
-				<Touchable
-					accessibilityLabel={`Ver o retrato de ${name}`}
-					disabled={!/^https?:/.test(character.imageUrl ?? "")}
-					onPress={() =>
-						nav.navigate("Photo", { url: character.imageUrl, title: name })
-					}
-					solid
-				>
-					<CharacterAvatar character={character} size={46} />
-				</Touchable>
-				<View style={styles.headerName}>
+		<View style={styles.vitals}>
+			<Touchable
+				accessibilityLabel={`Pontos de vida: ${character.health} de ${max}${temp ? `, mais ${temp} temporários` : ""}`}
+				accessibilityHint={canEdit ? "Abre o ajuste de vida" : undefined}
+				disabled={!canEdit}
+				haptic
+				onPress={() => nav.navigate("Hp", { id: character.id })}
+				solid
+				style={styles.hp}
+			>
+				<View style={styles.hpLine}>
 					<Text
-						accessibilityRole="header"
-						maxFontSizeMultiplier={1.2}
-						numberOfLines={1}
-						style={text.heading}
+						maxFontSizeMultiplier={1.15}
+						style={[styles.hpValue, { color: hpTint(character.health, max) }]}
 					>
-						{name}
+						{character.health}
 					</Text>
-					<Text
-						maxFontSizeMultiplier={1.2}
-						numberOfLines={1}
-						style={text.small}
-					>
-						{classLine(character)}
+					<Text maxFontSizeMultiplier={1.15} style={text.label}>
+						/{max}
 					</Text>
+					{temp > 0 ? <Text style={styles.temp}>+{temp}</Text> : null}
 				</View>
-				{canEdit ? (
-					<IconButton
-						icon="create-outline"
-						label="Editar ficha"
-						onPress={() => nav.navigate("EditCharacter", { id: character.id })}
-					/>
-				) : null}
-			</HeaderBar>
-			<View style={styles.vitals}>
-				<Touchable
-					accessibilityLabel={`Pontos de vida: ${character.health} de ${max}${temp ? `, mais ${temp} temporários` : ""}`}
-					accessibilityHint={canEdit ? "Abre o ajuste de vida" : undefined}
-					disabled={!canEdit}
-					haptic
-					onPress={() => nav.navigate("Hp", { id: character.id })}
-					solid
-					style={styles.hp}
-				>
-					<View style={styles.hpLine}>
-						<Text
-							maxFontSizeMultiplier={1.15}
-							style={[styles.hpValue, { color: hpTint(character.health, max) }]}
-						>
-							{character.health}
-						</Text>
-						<Text maxFontSizeMultiplier={1.15} style={text.label}>
-							/{max}
-						</Text>
-						{temp > 0 ? <Text style={styles.temp}>+{temp}</Text> : null}
-					</View>
-					<HpBar current={character.health} max={max} />
-				</Touchable>
-				<Vital
-					label={character.system === "ordem" ? "Defesa" : "CA"}
-					value={String(stats.ac.total)}
-				/>
-				<Vital
-					wide={character.system === "ordem"}
-					label="Inic."
-					value={
-						ordemInitiativeText(character) ?? signed(stats.initiative.total)
-					}
-				/>
-				<Vital label="Desl." value={formatSpeed(stats.speed.total, unit)} />
-				{character.system === "ordem" ? null : (
-					<Vital label="Prof." value={signed(proficiency)} />
-				)}
-			</View>
+				<HpBar current={character.health} max={max} />
+			</Touchable>
+			<Vital label={d20 ? "CA" : "Defesa"} value={String(stats.ac.total)} />
+			<Vital
+				wide={character.system === "ordem"}
+				label="Inic."
+				value={ordemInitiativeText(character) ?? signed(stats.initiative.total)}
+			/>
+			<Vital label="Desl." value={formatSpeed(stats.speed.total, unit)} />
+			{d20 ? <Vital label="Prof." value={signed(proficiency)} /> : null}
 		</View>
 	);
 }
@@ -336,9 +308,19 @@ function Vital({
 
 function Pages({
 	pages,
+	character,
+	canEdit,
+	children,
 }: {
 	pages: { key: string; label: string; body: ReactNode }[];
+	character: Character;
+	canEdit: boolean;
+	/** Vida e números, acima das abas. */
+	children: ReactNode;
 }) {
+	const active = useSharedValue(0);
+	const y = useSharedValue(0);
+	const tint = ink(toneOf(character));
 	const pager = useRef<PagerView>(null);
 	const strip = useRef<ScrollView>(null);
 	const [frames, setFrames] = useState<
@@ -358,6 +340,7 @@ function Pages({
 
 	function settle(next: number) {
 		setIndex(next);
+		active.value = next;
 		strip.current?.scrollTo({
 			x: Math.max(0, (frames[next]?.x ?? 0) - 90),
 		});
@@ -365,43 +348,6 @@ function Pages({
 
 	return (
 		<>
-			<ScrollView
-				ref={strip}
-				accessibilityRole="tablist"
-				contentContainerStyle={styles.tabs}
-				horizontal
-				showsHorizontalScrollIndicator={false}
-				style={styles.tabStrip}
-			>
-				{pages.map((page, i) => (
-					<View
-						key={page.key}
-						onLayout={({ nativeEvent }) => {
-							const { x, width: w } = nativeEvent.layout;
-							setFrames((current) => ({ ...current, [i]: { x, w } }));
-						}}
-					>
-						<Touchable
-							accessibilityRole="tab"
-							accessibilityState={{ selected: i === index }}
-							haptic
-							onPress={() => {
-								pager.current?.setPage(i);
-								settle(i);
-							}}
-							style={styles.tab}
-						>
-							<Text
-								maxFontSizeMultiplier={1.2}
-								style={[styles.tabLabel, i === index && styles.tabLabelOn]}
-							>
-								{page.label}
-							</Text>
-						</Touchable>
-					</View>
-				))}
-				<Animated.View pointerEvents="none" style={[styles.tabLine, line]} />
-			</ScrollView>
 			<PagerView
 				ref={pager}
 				onPageScroll={({ nativeEvent }) => {
@@ -410,27 +356,63 @@ function Pages({
 				onPageSelected={({ nativeEvent }) => settle(nativeEvent.position)}
 				style={styles.flex}
 			>
-				{pages.map((page) => (
+				{pages.map((page, i) => (
 					<View key={page.key} collapsable={false} style={styles.flex}>
-						{page.body}
+						<PageFrame active={active} index={i} y={y}>
+							{page.body}
+						</PageFrame>
 					</View>
 				))}
 			</PagerView>
+			<SheetHero
+				canEdit={canEdit}
+				character={character}
+				maxHealth={healthMax(character)}
+				y={y}
+			>
+				{children}
+				<ScrollView
+					ref={strip}
+					accessibilityRole="tablist"
+					contentContainerStyle={styles.tabs}
+					horizontal
+					showsHorizontalScrollIndicator={false}
+					style={styles.tabStrip}
+				>
+					{pages.map((page, i) => (
+						<View
+							key={page.key}
+							onLayout={({ nativeEvent }) => {
+								const { x, width: w } = nativeEvent.layout;
+								setFrames((current) => ({ ...current, [i]: { x, w } }));
+							}}
+						>
+							<Touchable
+								accessibilityRole="tab"
+								accessibilityState={{ selected: i === index }}
+								haptic
+								onPress={() => {
+									pager.current?.setPage(i);
+									settle(i);
+								}}
+								style={styles.tab}
+							>
+								<Text
+									maxFontSizeMultiplier={1.2}
+									style={[styles.tabLabel, i === index && styles.tabLabelOn]}
+								>
+									{page.label}
+								</Text>
+							</Touchable>
+						</View>
+					))}
+					<Animated.View
+						pointerEvents="none"
+						style={[styles.tabLine, { backgroundColor: tint }, line]}
+					/>
+				</ScrollView>
+			</SheetHero>
 		</>
-	);
-}
-
-function Page({ children }: { children: ReactNode }) {
-	const insets = useSafeAreaInsets();
-	return (
-		<ScrollView
-			contentContainerStyle={[
-				styles.page,
-				{ paddingBottom: insets.bottom + 24 },
-			]}
-		>
-			{children}
-		</ScrollView>
 	);
 }
 
@@ -445,12 +427,20 @@ function Summary({
 	rollPool,
 }: PageProps) {
 	const ordem = character.system === "ordem";
+	const d20 = usesD20(numbers);
+	const counters = countersOf(character);
 	/** Sistema sem teste de d20 para o atributo: só mostra o valor. */
 	const fixed = (ability: { modifier: number | null }) =>
 		ability.modifier === null && !ordem;
 	const resources = normalizeTableResources(character.tableResources);
 	const hitDice = hitDiceTotal(character.hitDice);
 	const hitDiceUsed = Math.min(character.hitDiceUsed ?? 0, hitDice);
+	const hasResources =
+		d20 ||
+		ordem ||
+		resources.inspiration > 0 ||
+		counters.sanity ||
+		counters.numbers.length > 0;
 	const slots = spellSlotsOf(character);
 	const deaths = character.deathSaves ?? { successes: 0, failures: 0 };
 
@@ -495,58 +485,61 @@ function Summary({
 	}
 
 	return (
-		<Page>
-			<View style={styles.abilities}>
-				{numbers.abilities.map((ability) => (
-					<View key={ability.key} style={styles.ability}>
-						<Touchable
-							accessibilityLabel={`${ability.label} ${ability.score}${ability.modifier === null ? "" : `, modificador ${signed(ability.modifier)}`}${fixed(ability) ? "" : ". Rolar teste"}`}
-							disabled={fixed(ability)}
-							onPress={() =>
-								ordem
-									? rollPool(ability.label, Number(ability.score) || 0)
-									: roll(ability.label, ability.modifier ?? 0)
-							}
-							solid
-							style={styles.abilityMain}
-						>
-							<Text maxFontSizeMultiplier={1.15} style={text.label}>
-								{ability.label}
-							</Text>
-							<Text maxFontSizeMultiplier={1.15} style={styles.abilityValue}>
-								{ability.modifier === null
-									? ability.score
-									: signed(ability.modifier)}
-							</Text>
-							{ability.modifier === null ? null : (
-								<Text maxFontSizeMultiplier={1.15} style={text.label}>
-									{ability.score}
-								</Text>
-							)}
-						</Touchable>
-						{ability.save === null ? null : (
+		<SheetPage>
+			{ordem && fitsWheel(numbers.abilities) ? (
+				<AbilityWheel
+					abilities={numbers.abilities}
+					character={character}
+					onRoll={(ability) =>
+						rollPool(ability.label, Number(ability.score) || 0)
+					}
+				/>
+			) : (
+				<View style={styles.abilities}>
+					{numbers.abilities.map((ability) => (
+						<View key={ability.key} style={styles.ability}>
 							<Touchable
-								accessibilityLabel={`Salvaguarda de ${ability.label} ${signed(ability.save)}${ability.proficient ? ", proficiente" : ""}. Rolar`}
+								accessibilityLabel={`${ability.label} ${ability.score}${ability.modifier === null ? "" : `, modificador ${signed(ability.modifier)}`}${fixed(ability) ? "" : ". Rolar teste"}`}
+								disabled={fixed(ability)}
 								onPress={() =>
-									roll(`Salvaguarda ${ability.label}`, ability.save ?? 0)
+									ordem
+										? rollPool(ability.label, Number(ability.score) || 0)
+										: roll(ability.label, ability.modifier ?? 0)
 								}
-								style={styles.save}
+								solid
+								style={styles.abilityMain}
 							>
-								<Ionicons
-									name={ability.proficient ? "shield" : "shield-outline"}
-									size={13}
-									color={
-										ability.proficient ? color.primary : color.mutedForeground
-									}
-								/>
-								<Text maxFontSizeMultiplier={1.15} style={styles.saveText}>
-									{signed(ability.save)}
-								</Text>
+								<AbilityShield ability={ability} character={character} />
 							</Touchable>
-						)}
-					</View>
-				))}
-			</View>
+							{ability.save === null ? null : (
+								<Touchable
+									accessibilityLabel={`Salvaguarda de ${ability.label} ${signed(ability.save)}${ability.proficient ? ", proficiente" : ""}. Rolar`}
+									onPress={() =>
+										roll(`Salvaguarda ${ability.label}`, ability.save ?? 0)
+									}
+									style={styles.save}
+								>
+									<Ionicons
+										name={ability.proficient ? "shield" : "shield-outline"}
+										size={13}
+										color={
+											ability.proficient
+												? ink(toneOf(character))
+												: color.mutedForeground
+										}
+									/>
+									<Text maxFontSizeMultiplier={1.1} style={text.label}>
+										Salv.
+									</Text>
+									<Text maxFontSizeMultiplier={1.15} style={styles.saveText}>
+										{signed(ability.save)}
+									</Text>
+								</Touchable>
+							)}
+						</View>
+					))}
+				</View>
+			)}
 
 			{character.health <= 0 && numbers.skills.length > 0 ? (
 				<Card style={styles.deaths}>
@@ -578,47 +571,49 @@ function Summary({
 				<OrdemCrises canEdit={canEdit} character={character} save={save} />
 			) : null}
 
-			<Card style={styles.resources}>
-				{character.system !== "ordem" ? (
-					<Stepper
-						disabled={!canEdit}
-						label="Inspiração"
-						onMinus={
-							resources.inspiration > 0
-								? () => setInsp(resources.inspiration - 1)
-								: undefined
-						}
-						onPlus={() => setInsp(resources.inspiration + 1)}
-						value={String(resources.inspiration)}
-					/>
-				) : null}
-				{hitDice > 0 ? (
-					<Stepper
-						disabled={!canEdit}
-						label={`Dados de vida (${character.hitDice})`}
-						onMinus={
-							hitDiceUsed < hitDice
-								? () => save({ hitDiceUsed: hitDiceUsed + 1 })
-								: undefined
-						}
-						onPlus={
-							hitDiceUsed > 0
-								? () => save({ hitDiceUsed: hitDiceUsed - 1 })
-								: undefined
-						}
-						value={String(hitDice - hitDiceUsed)}
-					/>
-				) : null}
-				{ordem ? (
-					<OrdemPools canEdit={canEdit} character={character} save={save} />
-				) : (
-					<SystemResources
-						canEdit={canEdit}
-						character={character}
-						save={save}
-					/>
-				)}
-			</Card>
+			{hasResources ? (
+				<Card style={styles.resources}>
+					{d20 || (!ordem && resources.inspiration > 0) ? (
+						<Stepper
+							disabled={!canEdit}
+							label="Inspiração"
+							onMinus={
+								resources.inspiration > 0
+									? () => setInsp(resources.inspiration - 1)
+									: undefined
+							}
+							onPlus={() => setInsp(resources.inspiration + 1)}
+							value={String(resources.inspiration)}
+						/>
+					) : null}
+					{d20 && hitDice > 0 ? (
+						<Stepper
+							disabled={!canEdit}
+							label={`Dados de vida (${character.hitDice})`}
+							onMinus={
+								hitDiceUsed < hitDice
+									? () => save({ hitDiceUsed: hitDiceUsed + 1 })
+									: undefined
+							}
+							onPlus={
+								hitDiceUsed > 0
+									? () => save({ hitDiceUsed: hitDiceUsed - 1 })
+									: undefined
+							}
+							value={String(hitDice - hitDiceUsed)}
+						/>
+					) : null}
+					{ordem ? (
+						<OrdemPools canEdit={canEdit} character={character} save={save} />
+					) : (
+						<SystemResources
+							canEdit={canEdit}
+							character={character}
+							save={save}
+						/>
+					)}
+				</Card>
+			) : null}
 
 			{canEdit && numbers.skills.length > 0 ? (
 				<View style={styles.pair}>
@@ -638,9 +633,20 @@ function Summary({
 					/>
 				</View>
 			) : null}
-		</Page>
+		</SheetPage>
 	);
 }
+
+const countersOf = (character: Character) => ({
+	numbers: systemFields(character.system).filter(
+		(field) => field.type === "number" && !field.key.endsWith("Max"),
+	),
+	sanity:
+		(character.sanityMax ?? 0) > 0 ||
+		createDefaultSheetLayout(character.system).modules.some(
+			(module) => module.kind === "sanity",
+		),
+});
 
 /** Os contadores próprios do sistema: sanidade, sorte, fome… */
 function SystemResources({
@@ -649,14 +655,7 @@ function SystemResources({
 	save,
 }: Pick<PageProps, "character" | "canEdit" | "save">) {
 	const own = character.systemFields ?? {};
-	const numbers = systemFields(character.system).filter(
-		(field) => field.type === "number" && !field.key.endsWith("Max"),
-	);
-	const sanity =
-		(character.sanityMax ?? 0) > 0 ||
-		createDefaultSheetLayout(character.system).modules.some(
-			(module) => module.kind === "sanity",
-		);
+	const { numbers, sanity } = countersOf(character);
 	const bounds = (value: number, max: number) => ({
 		canLess: value > 0,
 		canMore: max <= 0 || value < max,
@@ -758,39 +757,28 @@ function Combat({ character, numbers, roll }: PageProps) {
 			: null,
 	].filter((x) => x !== null);
 	return (
-		<Page>
+		<SheetPage>
 			{character.system === "ordem" ? (
 				<OrdemAttacks character={character} />
 			) : attacks.length > 0 ? (
-				<View>
+				<View style={styles.stack}>
 					{attacks.map((attack) => (
-						<Touchable
+						<AttackCard
 							key={attack.itemId}
-							accessibilityLabel={`${attack.name}, ${signed(attack.attackBonus)} para acertar, dano ${attack.formula}. Rolar ataque`}
+							bonus={signed(attack.attackBonus)}
+							character={character}
+							detail={`Dano ${attack.formula}`}
+							label={`${attack.name}, ${signed(attack.attackBonus)} para acertar, dano ${attack.formula}. Rolar ataque`}
+							name={attack.name}
 							onPress={() =>
 								roll(attack.name, attack.attackBonus, attack.formula)
 							}
-							style={styles.row}
-						>
-							<View style={styles.flex}>
-								<Text numberOfLines={1} style={text.strong}>
-									{attack.name}
-								</Text>
-								<Text numberOfLines={1} style={text.small}>
-									Dano {attack.formula}
-								</Text>
-							</View>
-							<Text style={styles.bonus}>{signed(attack.attackBonus)}</Text>
-							<Ionicons
-								name="dice-outline"
-								size={20}
-								color={color.mutedForeground}
-							/>
-						</Touchable>
+						/>
 					))}
 				</View>
 			) : (
 				<Empty
+					inline
 					icon="flash-outline"
 					title="Nenhuma arma equipada"
 					message="Equipe uma arma na Mochila e o ataque aparece aqui, já calculado."
@@ -809,7 +797,7 @@ function Combat({ character, numbers, roll }: PageProps) {
 				</View>
 			) : null}
 			<LongText title="Proficiências" value={character.proficiencies} />
-		</Page>
+		</SheetPage>
 	);
 }
 
@@ -826,7 +814,7 @@ const proficiencyName = {
 function Skills({ character, numbers, canEdit, save, roll }: PageProps) {
 	if (character.system === "ordem")
 		return (
-			<Page>
+			<SheetPage>
 				<OrdemSkills
 					canEdit={canEdit}
 					character={character}
@@ -840,11 +828,11 @@ function Skills({ character, numbers, canEdit, save, roll }: PageProps) {
 						)
 					}
 				/>
-			</Page>
+			</SheetPage>
 		);
 	const half = Math.ceil(numbers.skills.length / 2);
 	return (
-		<Page>
+		<SheetPage>
 			<View style={styles.columns}>
 				{[numbers.skills.slice(0, half), numbers.skills.slice(half)].map(
 					(column) => (
@@ -885,7 +873,7 @@ function Skills({ character, numbers, canEdit, save, roll }: PageProps) {
 					),
 				)}
 			</View>
-		</Page>
+		</SheetPage>
 	);
 }
 
@@ -915,24 +903,31 @@ function Magic({ character, canEdit, save }: PageProps) {
 
 	if (spells.length === 0 && !hasSpellSlots(slots) && !character.spells?.trim())
 		return (
-			<Empty
-				icon="sparkles-outline"
-				title={ordem ? "Sem rituais" : "Sem magias"}
-				message={
-					ordem
-						? "Os rituais que o agente conhece aparecem aqui."
-						: "As magias e os espaços desta ficha aparecem aqui."
-				}
-				action={
-					canEdit ? (ordem ? "Escolher rituais" : "Escolher magias") : undefined
-				}
-				onAction={() =>
-					nav.navigate("Compendium", {
-						characterId: character.id,
-						kind: "spell",
-					})
-				}
-			/>
+			<SheetPage>
+				<Empty
+					inline
+					icon="sparkles-outline"
+					title={ordem ? "Sem rituais" : "Sem magias"}
+					message={
+						ordem
+							? "Os rituais que o agente conhece aparecem aqui."
+							: "As magias e os espaços desta ficha aparecem aqui."
+					}
+					action={
+						canEdit
+							? ordem
+								? "Escolher rituais"
+								: "Escolher magias"
+							: undefined
+					}
+					onAction={() =>
+						nav.navigate("Compendium", {
+							characterId: character.id,
+							kind: "spell",
+						})
+					}
+				/>
+			</SheetPage>
 		);
 
 	function cast(name: string, level: number) {
@@ -959,7 +954,7 @@ function Magic({ character, canEdit, save }: PageProps) {
 	}
 
 	return (
-		<Page>
+		<SheetPage>
 			{canEdit ? (
 				<View style={styles.pair}>
 					<Button
@@ -1026,27 +1021,52 @@ function Magic({ character, canEdit, save }: PageProps) {
 								: `${level}º nível`
 					}
 				>
-					<View>
+					<View style={styles.spells}>
 						{spells
 							.filter((spell) => spell.level === level)
 							.map((spell) => {
 								const expanded = open === spell.id;
+								const look = schoolLook(spell.school);
 								return (
 									<View
 										key={spell.id}
-										style={[styles.spell, expanded && styles.spellOpen]}
+										style={[
+											styles.spell,
+											{ borderColor: fade(look.tint, expanded ? 0.55 : 0.24) },
+										]}
 									>
+										<LinearGradient
+											colors={[fade(look.tint, 0.2), fade(look.tint, 0.02)]}
+											end={{ x: 0.8, y: 0 }}
+											start={{ x: 0, y: 0 }}
+											style={StyleSheet.absoluteFill}
+										/>
 										<Touchable
 											accessibilityState={{ expanded }}
 											onPress={() => setOpen(expanded ? null : spell.id)}
 											style={[styles.spellHead, styles.spellTap]}
 										>
-											<Text
-												numberOfLines={1}
-												style={[text.strong, styles.flex]}
+											<View
+												style={[
+													styles.sigil,
+													{ backgroundColor: fade(look.tint, 0.18) },
+												]}
 											>
-												{spell.name}
-											</Text>
+												<Icon color={look.tint} name={look.icon} size={19} />
+											</View>
+											<View style={styles.flex}>
+												<Text numberOfLines={1} style={text.strong}>
+													{spell.name}
+												</Text>
+												{spell.school ? (
+													<Text
+														numberOfLines={1}
+														style={[text.label, { color: look.tint }]}
+													>
+														{spell.school}
+													</Text>
+												) : null}
+											</View>
 											<Text numberOfLines={1} style={text.label}>
 												{spell.casting_time}
 											</Text>
@@ -1074,7 +1094,7 @@ function Magic({ character, canEdit, save }: PageProps) {
 				</Section>
 			))}
 			<LongText title="Anotações de magia" value={character.spells} />
-		</Page>
+		</SheetPage>
 	);
 }
 
@@ -1255,7 +1275,7 @@ function Bag({ character, items, canEdit, save }: PageProps) {
 	};
 
 	return (
-		<Page>
+		<SheetPage>
 			{canEdit || character.currency?.trim() ? (
 				<View style={styles.bagTop}>
 					<Touchable
@@ -1298,6 +1318,7 @@ function Bag({ character, items, canEdit, save }: PageProps) {
 			) : null}
 			{inventory.length === 0 && !character.equipment?.trim() ? (
 				<Empty
+					inline
 					icon="bag-outline"
 					title="Mochila vazia"
 					message="Itens, armas e tesouros deste personagem ficam aqui."
@@ -1319,7 +1340,7 @@ function Bag({ character, items, canEdit, save }: PageProps) {
 				</Section>
 			) : null}
 			<LongText title="Equipamento" value={character.equipment} />
-		</Page>
+		</SheetPage>
 	);
 }
 
@@ -1382,7 +1403,7 @@ function Story({ character, canEdit, save }: PageProps) {
 	const filled = storyFields.filter(([key]) => read(character, key));
 	const feats = character.featsList ?? [];
 	return (
-		<Page>
+		<SheetPage>
 			{facts.length > 0 ? (
 				<Card style={styles.facts}>
 					{facts.map(([label, value]) => (
@@ -1528,7 +1549,7 @@ function Story({ character, canEdit, save }: PageProps) {
 					variant="ghost"
 				/>
 			) : null}
-		</Page>
+		</SheetPage>
 	);
 }
 
@@ -1584,8 +1605,6 @@ const styles = StyleSheet.create({
 	flex: { flex: 1, minWidth: 0 },
 	screen: { flex: 1, backgroundColor: color.background },
 	bar: { flexDirection: "row", alignItems: "center", paddingHorizontal: 4 },
-	header: { backgroundColor: color.card, gap: 10, paddingBottom: 10 },
-	headerName: { flex: 1, minWidth: 0, marginLeft: 10 },
 	vitals: {
 		flexDirection: "row",
 		alignItems: "stretch",
@@ -1618,7 +1637,6 @@ const styles = StyleSheet.create({
 	vitalLabel: { ...text.label, fontSize: 11 },
 	tabStrip: {
 		flexGrow: 0,
-		backgroundColor: color.card,
 		borderBottomWidth: StyleSheet.hairlineWidth,
 		borderBottomColor: color.border,
 	},
@@ -1643,33 +1661,23 @@ const styles = StyleSheet.create({
 		borderRadius: 2,
 		backgroundColor: color.primary,
 	},
-	page: { flexGrow: 1, gap: 14, padding: gutter },
 	rest: { flex: 1, paddingHorizontal: 8 },
 	pair: { flexDirection: "row", gap: 10 },
 	abilities: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-	ability: {
-		flexBasis: "30%",
-		flexGrow: 1,
-		borderRadius: radius.lg,
-		borderWidth: StyleSheet.hairlineWidth,
-		borderColor: color.border,
-		backgroundColor: color.card,
-		overflow: "hidden",
-	},
-	abilityMain: { alignItems: "center", paddingTop: 9, paddingBottom: 6 },
-	abilityValue: {
-		...text.number,
-		fontSize: 25,
-		lineHeight: 31,
+	ability: { flexBasis: "30%", flexGrow: 1 },
+	abilityMain: {
+		height: 116,
+		alignItems: "center",
+		justifyContent: "center",
+		paddingBottom: 10,
 	},
 	save: {
 		minHeight: 44,
+		marginTop: -4,
 		flexDirection: "row",
 		alignItems: "center",
 		justifyContent: "center",
 		gap: 5,
-		borderTopWidth: StyleSheet.hairlineWidth,
-		borderTopColor: color.border,
 	},
 	saveText: {
 		color: color.foreground,
@@ -1703,7 +1711,6 @@ const styles = StyleSheet.create({
 		borderBottomWidth: StyleSheet.hairlineWidth,
 		borderBottomColor: color.border,
 	},
-	bonus: { ...text.number, color: color.primary },
 	extra: {
 		flex: 1,
 		gap: 2,
@@ -1754,12 +1761,22 @@ const styles = StyleSheet.create({
 		fontVariant: ["tabular-nums"],
 	},
 	spell: {
-		gap: 6,
-		borderBottomWidth: StyleSheet.hairlineWidth,
-		borderBottomColor: color.border,
+		gap: 8,
+		overflow: "hidden",
+		padding: 12,
+		borderRadius: radius.md,
+		borderWidth: 1,
+		backgroundColor: color.card,
 	},
-	spellOpen: { paddingBottom: 14 },
-	spellTap: { minHeight: 48 },
+	spells: { gap: 8 },
+	spellTap: { minHeight: 44 },
+	sigil: {
+		width: 38,
+		height: 38,
+		borderRadius: 19,
+		alignItems: "center",
+		justifyContent: "center",
+	},
 	spellHead: {
 		flexDirection: "row",
 		alignItems: "center",

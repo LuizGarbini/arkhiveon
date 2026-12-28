@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { File } from "expo-file-system";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import { characterDefaults } from "@/lib/character-defaults";
 import { canViewCharacter } from "@/lib/content-audience";
 import type { Json } from "@/lib/database.types";
@@ -233,6 +233,28 @@ export function useEntities<K extends Kind>(kind: K) {
 export function useEntity<K extends Kind>(kind: K, id: string) {
 	const query = useEntities(kind);
 	return { ...query, entity: query.items.find((item) => item.id === id) };
+}
+
+/**
+ * Baixa por trás o que ainda não foi aberto, para a campanha inteira estar no
+ * aparelho quando faltar internet.
+ */
+export function useWholeCampaign() {
+	const client = useQueryClient();
+	const { active, isStaff } = useCampaign();
+	useEffect(() => {
+		if (!active) return;
+		// Depois do Painel, para não disputar a conexão com ele.
+		const timer = setTimeout(() => {
+			for (const kind of ["character", ...Object.keys(kinds)] as Kind[])
+				void client.prefetchQuery({
+					queryKey: entitiesKey(kind, active),
+					queryFn: () => load(kind, active, isStaff),
+					staleTime: 10 * 60_000,
+				});
+		}, 2500);
+		return () => clearTimeout(timer);
+	}, [active, client, isStaff]);
 }
 
 export function useItemsById(): ReadonlyMap<string, Item> {

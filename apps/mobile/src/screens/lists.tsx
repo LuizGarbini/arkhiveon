@@ -1,6 +1,4 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
 import type { RouteProp } from "@react-navigation/native";
-import { LinearGradient } from "expo-linear-gradient";
 import { useDeferredValue, useMemo, useState } from "react";
 import { FlatList, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { Character, Session } from "@/lib/store/types";
@@ -14,17 +12,16 @@ import {
 	fold,
 	type Kind,
 	kinds,
-	read,
 	type WorldKind,
 	worldKinds,
 } from "../entities";
+import { Icon } from "../icon";
 import { type StackParams, useNav } from "../navigation";
-import { CharacterAvatar } from "../portraits";
 import { useUserId } from "../session";
 import { color, font, gutter, radius, text } from "../theme";
+import { ink, toneOf } from "../tones";
 import {
 	Appear,
-	Avatar,
 	Empty,
 	Failure,
 	HpBar,
@@ -37,6 +34,9 @@ import {
 	Touchable,
 	usePull,
 } from "../ui";
+import { kindArt } from "../world-art";
+import { CharacterBackdrop } from "./character-art";
+import { ArtTile, WorldCard } from "./world-cards";
 
 /** Busca pequena demais não merece um campo ocupando a tela. */
 const searchFrom = 8;
@@ -64,6 +64,7 @@ function ListBody<T extends Entity>({
 	query,
 	found,
 	renderItem,
+	columns = 1,
 	searching,
 	emptyAction,
 }: {
@@ -75,7 +76,9 @@ function ListBody<T extends Entity>({
 		refetch: () => Promise<unknown>;
 	};
 	found: T[];
-	renderItem: (item: T) => React.ReactElement;
+	renderItem: (item: T, index: number) => React.ReactElement;
+	/** Quantos cartões por linha. */
+	columns?: number;
 	searching: boolean;
 	emptyAction?: { label: string; onPress: () => void };
 }) {
@@ -86,7 +89,7 @@ function ListBody<T extends Entity>({
 	const spec =
 		kind === "character"
 			? {
-					icon: "people-outline" as const,
+					icon: "RpgHero" as const,
 					plural: "fichas",
 					empty:
 						"As fichas do grupo aparecem aqui assim que o mestre as criar.",
@@ -95,7 +98,9 @@ function ListBody<T extends Entity>({
 	return (
 		<FlatList
 			contentContainerStyle={styles.list}
+			columnWrapperStyle={columns > 1 ? styles.columns : undefined}
 			data={found}
+			numColumns={columns}
 			automaticallyAdjustKeyboardInsets
 			keyboardDismissMode="on-drag"
 			keyboardShouldPersistTaps="handled"
@@ -119,7 +124,20 @@ function ListBody<T extends Entity>({
 				)
 			}
 			{...pull}
-			renderItem={({ item }) => renderItem(item)}
+			renderItem={({ item, index }) => {
+				const slot =
+					columns > 1
+						? { width: `${100 / columns}%` as const, flexShrink: 1 }
+						: null;
+				// Só o que já nasce na tela entra em sequência; o resto rola direto.
+				return index < 8 ? (
+					<Appear order={index} style={slot}>
+						{renderItem(item, index)}
+					</Appear>
+				) : (
+					<View style={slot}>{renderItem(item, index)}</View>
+				);
+			}}
 		/>
 	);
 }
@@ -188,18 +206,20 @@ function CharacterRow({ character }: { character: Character }) {
 	const nav = useNav();
 	const max = healthMax(character);
 	const name = character.characterName || "Sem nome";
+	const tone = toneOf(character);
 	return (
 		<Touchable
 			accessibilityLabel={`${name}, ${classLine(character)}, ${character.health} de ${max} pontos de vida`}
 			onPress={() => nav.navigate("Sheet", { id: character.id })}
-			style={styles.row}
+			style={styles.hero}
 		>
-			<CharacterAvatar character={character} />
+			<CharacterBackdrop character={character} />
+			<View style={styles.heroGap} />
 			<View style={styles.rowText}>
 				<Text numberOfLines={1} style={text.strong}>
 					{name}
 				</Text>
-				<Text numberOfLines={1} style={text.small}>
+				<Text numberOfLines={1} style={[text.small, { color: ink(tone) }]}>
 					{classLine(character) || systemName(character.system)}
 				</Text>
 			</View>
@@ -254,47 +274,66 @@ export function SessionsScreen() {
 				found={found}
 				kind="session"
 				query={query}
-				renderItem={(item: Session) => <SessionRow session={item} />}
+				renderItem={(item: Session, index) => (
+					<SessionRow
+						first={index === 0}
+						last={index === found.length - 1}
+						session={item}
+					/>
+				)}
 				searching={search.trim() !== ""}
 			/>
 		</View>
 	);
 }
 
-function SessionRow({ session }: { session: Session }) {
+/** A campanha como linha do tempo: a mais recente vem acesa. */
+function SessionRow({
+	session,
+	first,
+	last,
+}: {
+	session: Session;
+	first: boolean;
+	last: boolean;
+}) {
 	const nav = useNav();
 	const excerpt = session.summary || session.cliffhanger;
 	return (
-		<Touchable
-			onPress={() =>
-				nav.navigate("Detail", { kind: "session", id: session.id })
-			}
-			style={styles.row}
-		>
-			<View style={styles.number}>
-				<Text allowFontScaling={false} style={styles.numberText}>
-					{session.number}
-				</Text>
+		<View style={styles.moment}>
+			<View style={styles.rail}>
+				<View style={[styles.line, first && styles.lineFirst]} />
+				<View style={[styles.number, first && styles.numberOn]}>
+					<Text
+						allowFontScaling={false}
+						style={[styles.numberText, first && styles.numberTextOn]}
+					>
+						{session.number}
+					</Text>
+				</View>
+				<View style={[styles.lineRest, last && styles.lineNone]} />
 			</View>
-			<View style={styles.rowText}>
-				<Text numberOfLines={1} style={text.strong}>
+			<Touchable
+				onPress={() =>
+					nav.navigate("Detail", { kind: "session", id: session.id })
+				}
+				style={[styles.chapter, first && styles.chapterOn]}
+			>
+				{session.date ? <Text style={text.label}>{session.date}</Text> : null}
+				<Text
+					maxFontSizeMultiplier={1.2}
+					numberOfLines={2}
+					style={styles.chapterTitle}
+				>
 					{session.title || `Sessão ${session.number}`}
 				</Text>
-				<Text numberOfLines={1} style={text.small}>
-					{[session.date, excerpt].filter(Boolean).join(" · ") || "Sem resumo"}
+				<Text numberOfLines={first ? 4 : 2} style={text.small}>
+					{excerpt || "Sem resumo"}
 				</Text>
-			</View>
-			<Chevron />
-		</Touchable>
+			</Touchable>
+		</View>
 	);
 }
-
-/** O tom do bloco, bem fraco, para o fundo. */
-const faded = (tint: string) =>
-	tint.replace(/^hsla?\(([^)]*)\)$/, (_, parts: string) => {
-		const [h, s, l] = parts.split(",");
-		return `hsla(${h},${s},${l}, 0.16)`;
-	});
 
 export function WorldScreen() {
 	const nav = useNav();
@@ -317,58 +356,55 @@ export function WorldScreen() {
 						const { count, latest } = overview[kind];
 						return (
 							<Appear key={kind} order={index} style={styles.tileSlot}>
-								<Touchable
-									accessibilityLabel={`${spec.plural}${count === null ? "" : `, ${count}`}`}
+								<ArtTile
+									art={kindArt[kind]}
+									label={`${spec.plural}${count === null ? "" : `, ${count}`}`}
 									onPress={() => nav.navigate("World", { kind })}
-									style={styles.tile}
+									tint={spec.tint}
 								>
-									<LinearGradient
-										colors={[faded(spec.tint), "transparent"]}
-										end={{ x: 0.7, y: 1 }}
-										start={{ x: 0, y: 0 }}
-										style={StyleSheet.absoluteFill}
-									/>
 									<View style={styles.tileTop}>
-										<Ionicons name={spec.icon} size={26} color={spec.tint} />
-										<Text maxFontSizeMultiplier={1.2} style={styles.tileCount}>
-											{count ?? "–"}
-										</Text>
+										<View style={styles.tileIcon}>
+											<Icon name={spec.icon} size={20} color={spec.tint} />
+										</View>
+										{count ? (
+											<Text
+												maxFontSizeMultiplier={1.2}
+												style={styles.tileCount}
+											>
+												{count}
+											</Text>
+										) : null}
 									</View>
 									<View>
 										<Text
 											maxFontSizeMultiplier={1.2}
 											numberOfLines={1}
-											style={text.heading}
+											style={styles.tileTitle}
 										>
 											{spec.plural}
 										</Text>
-										<View style={styles.tileLatest}>
-											{(count === 0 ? ["Nada ainda"] : latest).map((name) => (
-												<Text
-													key={name}
-													maxFontSizeMultiplier={1.2}
-													numberOfLines={1}
-													style={text.small}
-												>
-													{name}
-												</Text>
-											))}
-										</View>
+										<Text
+											maxFontSizeMultiplier={1.2}
+											numberOfLines={1}
+											style={styles.tileLatest}
+										>
+											{latest[0] ?? (count === 0 ? "Nada ainda" : " ")}
+										</Text>
 									</View>
-								</Touchable>
+								</ArtTile>
 							</Appear>
 						);
 					})}
 				</View>
 				<MenuRow
 					detail="Quem é parente de quem"
-					icon="git-network"
+					icon="RpgLineage"
 					label="Árvore genealógica"
 					onPress={() => nav.navigate("Family")}
 				/>
 				<MenuRow
 					detail="O que o grupo busca e o que já achou"
-					icon="compass"
+					icon="RpgQuest"
 					label="Missões e espólio"
 					onPress={() => nav.navigate("Quests")}
 				/>
@@ -424,38 +460,13 @@ export function WorldListScreen({
 				found={found}
 				kind={kind}
 				query={query}
+				columns={kind === "item" ? 2 : 1}
 				renderItem={(item) => (
-					<Touchable
+					<WorldCard
+						entity={item}
+						kind={kind}
 						onPress={() => nav.navigate("Detail", { kind, id: item.id })}
-						style={styles.row}
-					>
-						<Avatar
-							// Pessoa se reconhece pelas iniciais; o resto, pelo ícone.
-							icon={kind === "npc" ? undefined : spec.icon}
-							name={entityTitle(kind, item)}
-							tint={spec.tint}
-							uri={read(item, "imageUrl")}
-						/>
-						<View style={styles.rowText}>
-							<Text numberOfLines={1} style={text.strong}>
-								{entityTitle(kind, item)}
-							</Text>
-							{entitySubtitle(kind, item) ? (
-								<Text numberOfLines={1} style={text.small}>
-									{entitySubtitle(kind, item)}
-								</Text>
-							) : null}
-						</View>
-						{read(item, "visibility") === "master_secret" ? (
-							<Ionicons
-								accessibilityLabel="Só mestres veem"
-								name="eye-off-outline"
-								size={17}
-								color={color.warning}
-							/>
-						) : null}
-						<Chevron />
-					</Touchable>
+					/>
 				)}
 				searching={search.trim() !== ""}
 			/>
@@ -463,27 +474,61 @@ export function WorldListScreen({
 	);
 }
 
-const Chevron = () => (
-	<Ionicons
-		accessible={false}
-		name="chevron-forward"
-		size={17}
-		color={color.mutedForeground}
-	/>
-);
-
 const styles = StyleSheet.create({
 	flex: { flex: 1, minWidth: 0 },
 	screen: { flex: 1, backgroundColor: color.background },
 	tools: { gap: 8, paddingHorizontal: gutter, paddingBottom: 6 },
-	list: { flexGrow: 1, paddingHorizontal: gutter, paddingBottom: 24 },
-	row: {
-		minHeight: 68,
+	list: {
+		flexGrow: 1,
+		gap: 10,
+		paddingHorizontal: gutter,
+		paddingTop: 4,
+		paddingBottom: 24,
+	},
+	columns: { gap: 10 },
+	hero: {
+		minHeight: 92,
 		flexDirection: "row",
 		alignItems: "center",
 		gap: 12,
-		borderBottomWidth: StyleSheet.hairlineWidth,
-		borderBottomColor: color.border,
+		paddingRight: 14,
+		overflow: "hidden",
+		borderRadius: radius.lg,
+		borderWidth: StyleSheet.hairlineWidth,
+		borderColor: color.border,
+		backgroundColor: color.card,
+	},
+	heroGap: { width: 104 },
+	moment: { flexDirection: "row", gap: 12 },
+	rail: { width: 40, alignItems: "center" },
+	line: { width: 2, height: 14, backgroundColor: color.border },
+	lineFirst: { backgroundColor: "transparent" },
+	lineRest: {
+		flex: 1,
+		width: 2,
+		marginBottom: -10,
+		backgroundColor: color.border,
+	},
+	lineNone: { backgroundColor: "transparent" },
+	chapter: {
+		flex: 1,
+		minWidth: 0,
+		gap: 3,
+		padding: 14,
+		borderRadius: radius.lg,
+		borderWidth: StyleSheet.hairlineWidth,
+		borderColor: color.border,
+		backgroundColor: color.card,
+	},
+	chapterOn: {
+		borderColor: "hsla(256, 91%, 75%, 0.4)",
+		backgroundColor: color.elevated,
+	},
+	chapterTitle: {
+		color: color.foreground,
+		fontFamily: font.display,
+		fontSize: 17,
+		lineHeight: 23,
 	},
 	rowText: { flex: 1, minWidth: 0, gap: 2 },
 	hp: { width: 64, gap: 5, alignItems: "flex-end" },
@@ -496,14 +541,21 @@ const styles = StyleSheet.create({
 	},
 	hpMax: { color: color.mutedForeground, fontFamily: font.regular },
 	number: {
-		width: 48,
-		height: 48,
-		borderRadius: radius.md,
+		width: 40,
+		height: 40,
+		borderRadius: 20,
 		alignItems: "center",
 		justifyContent: "center",
-		backgroundColor: color.primaryMuted,
+		borderWidth: 1.5,
+		borderColor: color.border,
+		backgroundColor: color.card,
 	},
-	numberText: { color: color.primary, fontFamily: font.bold, fontSize: 18 },
+	numberOn: {
+		borderColor: color.primary,
+		backgroundColor: color.primaryStrong,
+	},
+	numberTextOn: { color: color.onPrimary },
+	numberText: { color: color.primary, fontFamily: font.bold, fontSize: 15 },
 	world: { paddingHorizontal: gutter, paddingBottom: 24 },
 	grid: {
 		flexDirection: "row",
@@ -513,27 +565,35 @@ const styles = StyleSheet.create({
 		paddingBottom: 10,
 	},
 	tileSlot: { flexBasis: "45%", flexGrow: 1 },
-	tile: {
-		minHeight: 132,
-		gap: 10,
-		overflow: "hidden",
-		padding: 14,
-		justifyContent: "space-between",
-		borderRadius: radius.lg,
-		borderWidth: StyleSheet.hairlineWidth,
-		borderColor: color.border,
-		backgroundColor: color.card,
-	},
 	tileTop: {
 		flexDirection: "row",
 		alignItems: "center",
 		justifyContent: "space-between",
 	},
-	tileLatest: { minHeight: 36, marginTop: 2 },
+	tileIcon: {
+		width: 36,
+		height: 36,
+		borderRadius: 18,
+		alignItems: "center",
+		justifyContent: "center",
+		backgroundColor: "hsla(253, 25%, 6%, 0.72)",
+	},
+	tileTitle: {
+		color: color.foreground,
+		fontFamily: font.display,
+		fontSize: 18,
+		lineHeight: 24,
+	},
+	tileLatest: {
+		color: "hsl(250, 25%, 84%)",
+		fontFamily: font.regular,
+		fontSize: 13,
+		lineHeight: 18,
+	},
 	tileCount: {
-		color: color.mutedForeground,
-		fontFamily: font.medium,
-		fontSize: 15,
+		color: color.foreground,
+		fontFamily: font.bold,
+		fontSize: 20,
 		fontVariant: ["tabular-nums"],
 	},
 });

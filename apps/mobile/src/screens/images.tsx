@@ -143,7 +143,7 @@ export function ImagesScreen() {
 					keyExtractor={(image) => image?.id ?? "enviando"}
 					ListEmptyComponent={
 						<Empty
-							icon="images-outline"
+							icon="RpgGallery"
 							mascot={!term}
 							title={term ? "Nada encontrado" : "Nenhuma imagem ainda"}
 							message={

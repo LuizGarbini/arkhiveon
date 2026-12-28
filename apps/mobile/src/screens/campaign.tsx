@@ -1,5 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import type { RouteProp } from "@react-navigation/native";
+import { Image, type ImageSource } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
 import { useState } from "react";
 import { Alert, ScrollView, Share, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -15,12 +17,14 @@ import {
 	usePendingInvites,
 } from "../campaign-data";
 import { systemName } from "../character";
-import { useMembers } from "../data";
+import { useEntities, useMembers } from "../data";
 import type { Kind } from "../entities";
 import { Choices, FormFrame, TextField } from "../fields";
 import { type StackParams, useNav } from "../navigation";
+import { CharacterAvatar } from "../portraits";
 import { useUserId } from "../session";
-import { color, gutter, radius, text } from "../theme";
+import { taglines } from "../taglines";
+import { color, font, gutter, radius, text } from "../theme";
 import {
 	Avatar,
 	Button,
@@ -33,6 +37,7 @@ import {
 	tap,
 	useToast,
 } from "../ui";
+import { bannerTint, systemArt } from "../world-art";
 
 // ── Trocar de campanha ───────────────────────────────────────────────
 
@@ -50,44 +55,44 @@ export function CampaignsScreen() {
 			{campaigns.map((campaign) => {
 				const selected = campaign.id === active?.id;
 				return (
-					<View key={campaign.id} style={styles.row}>
+					<View key={campaign.id}>
 						<Touchable
+							accessibilityLabel={campaign.name}
 							accessibilityState={{ selected }}
 							onPress={() => {
 								tap();
 								select(campaign.id);
 								nav.goBack();
 							}}
-							style={styles.rowMain}
+							style={[styles.campaign, selected && styles.campaignOn]}
 						>
-							<Avatar name={campaign.name} size={44} />
+							<Scene art={systemArt(campaign.system)} />
 							<View style={styles.flex}>
-								<Text numberOfLines={1} style={text.strong}>
+								<Text
+									maxFontSizeMultiplier={1.2}
+									numberOfLines={2}
+									style={styles.campaignName}
+								>
 									{campaign.name}
 								</Text>
-								<Text numberOfLines={1} style={text.small}>
+								<Text numberOfLines={1} style={styles.onArt}>
 									{roleNames[campaign.myRole ?? "viewer"]} ·{" "}
 									{systemName(campaign.system)}
 								</Text>
 							</View>
-							{selected ? (
-								<Ionicons
-									name="checkmark-circle"
-									size={22}
-									color={color.primary}
-								/>
-							) : null}
 						</Touchable>
 						{selected ? (
-							<IconButton
-								icon="settings-outline"
-								label={`Gerenciar ${campaign.name}`}
-								onPress={() => {
-									nav.goBack();
-									nav.navigate("Campaign");
-								}}
-								tint={color.mutedForeground}
-							/>
+							<View style={styles.gear}>
+								<IconButton
+									filled
+									icon="settings-outline"
+									label={`Gerenciar ${campaign.name}`}
+									onPress={() => {
+										nav.goBack();
+										nav.navigate("Campaign");
+									}}
+								/>
+							</View>
 						) : null}
 					</View>
 				);
@@ -112,6 +117,27 @@ export function CampaignsScreen() {
 				/>
 			</View>
 		</ScrollView>
+	);
+}
+
+/** Cena do sistema, escura do lado em que o texto fica. */
+function Scene({ art }: { art: ImageSource }) {
+	return (
+		<>
+			<Image
+				accessible={false}
+				contentFit="cover"
+				source={art}
+				style={StyleSheet.absoluteFill}
+				transition={150}
+			/>
+			<LinearGradient
+				colors={["hsla(253, 25%, 5%, 0.9)", "hsla(253, 25%, 5%, 0.3)"]}
+				end={{ x: 1, y: 0 }}
+				start={{ x: 0.25, y: 0 }}
+				style={StyleSheet.absoluteFill}
+			/>
+		</>
 	);
 }
 
@@ -220,6 +246,7 @@ export function CampaignFormScreen({
 
 	return (
 		<FormFrame
+			art={systemArt(system)}
 			busy={busy}
 			canSave={name.trim() !== "" && (current !== null || !worlds.isPending)}
 			dirty={
@@ -236,7 +263,6 @@ export function CampaignFormScreen({
 			title={current ? "Editar campanha" : "Nova campanha"}
 		>
 			<TextField
-				autoFocus={!current}
 				label="Nome da campanha"
 				maxLength={120}
 				onChange={setName}
@@ -314,19 +340,52 @@ function SystemPicker({
 							onPress={() => onChange(system.value)}
 							style={[styles.system, selected && styles.systemOn]}
 						>
+							<Image
+								accessible={false}
+								contentFit="cover"
+								source={systemArt(system.value)}
+								style={StyleSheet.absoluteFill}
+							/>
+							<LinearGradient
+								colors={[
+									"hsla(253, 25%, 5%, 0.15)",
+									"hsla(253, 25%, 5%, 0.92)",
+								]}
+								locations={[0, 0.72]}
+								style={StyleSheet.absoluteFill}
+							/>
+							{selected ? (
+								<Ionicons
+									color={color.primary}
+									name="checkmark-circle"
+									size={22}
+									style={styles.systemMark}
+								/>
+							) : null}
 							<Text
 								adjustsFontSizeToFit
+								maxFontSizeMultiplier={1.2}
 								minimumFontScale={0.8}
 								numberOfLines={1}
-								style={[text.strong, selected ? null : styles.systemOff]}
+								style={text.strong}
 							>
 								{system.label}
+							</Text>
+							<Text
+								maxFontSizeMultiplier={1.2}
+								numberOfLines={1}
+								style={styles.onArt}
+							>
+								{taglines[system.value]}
 							</Text>
 						</Touchable>
 					);
 				})}
 				{all ? null : (
-					<Touchable onPress={() => setAll(true)} style={styles.system}>
+					<Touchable
+						onPress={() => setAll(true)}
+						style={[styles.system, styles.systemAll]}
+					>
 						<Text style={[text.strong, styles.systemMore]}>Ver todos</Text>
 					</Touchable>
 				)}
@@ -350,6 +409,7 @@ export function CampaignScreen() {
 	const userId = useUserId();
 	const { active, campaigns, isStaff } = useCampaign();
 	const members = useMembers();
+	const characters = useEntities("character").items;
 	const invites = usePendingInvites(active?.id, isStaff);
 	const activity = useActivity(active?.id);
 	const { revoke, removeMember, remove } = useCampaignActions();
@@ -439,18 +499,40 @@ export function CampaignScreen() {
 								const label =
 									member.display_name || member.email || "Participante";
 								const me = member.user_id === userId;
+								const sheets = characters.filter(
+									(character) => character.createdBy === member.user_id,
+								);
 								return (
 									<View key={member.membership_id} style={styles.row}>
-										<Avatar name={label} size={42} />
+										<Avatar name={label} size={42} tint={bannerTint(label)} />
 										<View style={styles.flex}>
 											<Text numberOfLines={1} style={text.strong}>
 												{label}
 												{me ? " (você)" : ""}
 											</Text>
-											<Text style={text.small}>
-												{roleNames[member.role] ?? member.role}
+											<Text numberOfLines={1} style={text.small}>
+												{[
+													roleNames[member.role] ?? member.role,
+													member.role === "viewer" &&
+														sheets
+															.map((character) => character.characterName)
+															.join(", "),
+												]
+													.filter(Boolean)
+													.join(" · ")}
 											</Text>
 										</View>
+										{member.role === "viewer" && sheets[0] ? (
+											<Touchable
+												accessibilityLabel={`Abrir a ficha de ${sheets[0].characterName}`}
+												hitSlop={4}
+												onPress={() =>
+													nav.navigate("Sheet", { id: sheets[0]?.id ?? "" })
+												}
+											>
+												<CharacterAvatar character={sheets[0]} size={42} />
+											</Touchable>
+										) : null}
 										{owner && !me ? (
 											<IconButton
 												icon="person-remove-outline"
@@ -652,12 +734,39 @@ const styles = StyleSheet.create({
 		borderBottomWidth: StyleSheet.hairlineWidth,
 		borderBottomColor: color.border,
 	},
-	rowMain: {
-		flex: 1,
-		minHeight: 62,
+	campaign: {
+		minHeight: 88,
 		flexDirection: "row",
 		alignItems: "center",
 		gap: 12,
+		marginBottom: 10,
+		paddingHorizontal: 14,
+		paddingVertical: 12,
+		overflow: "hidden",
+		borderRadius: radius.lg,
+		borderWidth: 2,
+		borderColor: color.border,
+		backgroundColor: color.card,
+	},
+	campaignOn: { paddingRight: 72, borderColor: color.primary },
+	gear: {
+		position: "absolute",
+		right: 14,
+		top: 0,
+		bottom: 10,
+		justifyContent: "center",
+	},
+	campaignName: {
+		color: color.foreground,
+		fontFamily: font.display,
+		fontSize: 17,
+		lineHeight: 23,
+	},
+	onArt: {
+		color: "hsl(250, 25%, 84%)",
+		fontFamily: font.medium,
+		fontSize: 12.5,
+		lineHeight: 18,
 	},
 	waiting: {
 		width: 42,
@@ -682,18 +791,17 @@ const styles = StyleSheet.create({
 	system: {
 		flexBasis: "46%",
 		flexGrow: 1,
-		minHeight: 46,
-		justifyContent: "center",
-		paddingHorizontal: 13,
+		minHeight: 96,
+		justifyContent: "flex-end",
+		padding: 11,
+		overflow: "hidden",
 		borderRadius: radius.md,
-		borderWidth: 1,
-		borderColor: "transparent",
-		backgroundColor: color.elevated,
+		borderWidth: 2,
+		borderColor: color.border,
+		backgroundColor: color.card,
 	},
-	systemOn: {
-		borderColor: color.primary,
-		backgroundColor: color.primaryMuted,
-	},
-	systemOff: { color: color.mutedForeground },
+	systemOn: { borderColor: color.primary },
+	systemMark: { position: "absolute", right: 8, top: 8 },
+	systemAll: { alignItems: "center", justifyContent: "center" },
 	systemMore: { color: color.primary },
 });

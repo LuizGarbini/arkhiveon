@@ -20,6 +20,7 @@ import {
 	StyleSheet,
 	Text,
 	TextInput,
+	Vibration,
 	View,
 	type ViewStyle,
 } from "react-native";
@@ -42,6 +43,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { FullWindowOverlay } from "react-native-screens";
 import { errorMessage } from "./backend";
 import type { IconName } from "./entities";
+import { Icon } from "./icon";
 import { Mascot } from "./mascot";
 import { color, font, gutter, radius, text, touch } from "./theme";
 
@@ -49,6 +51,17 @@ export const tap = () => void Haptics.selectionAsync().catch(() => {});
 /** Toque mais firme, para o que muda o rumo da mesa: crítico, queda, cura. */
 export const bump = () =>
 	void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
+
+/** Chama quem está com o celular na mão, mas olhando para a mesa. */
+export function callAttention() {
+	if (Platform.OS === "android") return Vibration.vibrate([0, 180, 110, 260]);
+	const ring = () =>
+		void Haptics.notificationAsync(
+			Haptics.NotificationFeedbackType.Success,
+		).catch(() => {});
+	ring();
+	setTimeout(ring, 420);
+}
 
 /** Mola curta e sem balanço: a mesma em todo o app. */
 export const spring = { damping: 22, stiffness: 260, mass: 0.8 };
@@ -143,7 +156,7 @@ export function Button({
 			{busy ? (
 				<ActivityIndicator color={tint} />
 			) : icon ? (
-				<Ionicons name={icon} size={18} color={tint} />
+				<Icon name={icon} size={18} color={tint} />
 			) : null}
 			<Text
 				maxFontSizeMultiplier={compactScale}
@@ -178,7 +191,7 @@ export function IconButton({
 			onPress={onPress}
 			style={[styles.iconButton, filled && styles.iconButtonFilled]}
 		>
-			<Ionicons name={icon} size={22} color={tint} />
+			<Icon name={icon} size={22} color={tint} />
 		</Touchable>
 	);
 }
@@ -369,7 +382,7 @@ export function Pill({
 }) {
 	return (
 		<View style={styles.pill}>
-			{icon ? <Ionicons name={icon} size={12} color={tint} /> : null}
+			{icon ? <Icon name={icon} size={12} color={tint} /> : null}
 			<Text
 				maxFontSizeMultiplier={compactScale}
 				numberOfLines={1}
@@ -398,13 +411,17 @@ export function Avatar({
 	tint?: string;
 }) {
 	const frame = { width: size, height: size, borderRadius: size * 0.28 };
-	const source = uri && /^https?:\/\//.test(uri) ? { uri } : fallback;
+	// Foto apagada ou sem internet: volta para a arte ou para a inicial.
+	const [broken, setBroken] = useState<string | null>(null);
+	const source =
+		uri && uri !== broken && /^https?:\/\//.test(uri) ? { uri } : fallback;
 	if (source)
 		return (
 			<Image
 				accessible={false}
 				contentFit="cover"
 				contentPosition={source === fallback ? "center" : "top"}
+				onError={() => uri && source !== fallback && setBroken(uri)}
 				source={source}
 				style={[frame, styles.avatar]}
 				transition={150}
@@ -420,7 +437,7 @@ export function Avatar({
 	return (
 		<View accessible={false} style={[frame, styles.avatar]}>
 			{icon ? (
-				<Ionicons name={icon} size={size * 0.44} color={tint} />
+				<Icon name={icon} size={size * 0.44} color={tint} />
 			) : (
 				<Text
 					allowFontScaling={false}
@@ -523,6 +540,7 @@ export function Empty({
 	action,
 	onAction,
 	mascot = false,
+	inline = false,
 }: {
 	icon: IconName;
 	title: string;
@@ -531,14 +549,16 @@ export function Empty({
 	onAction?: () => void;
 	/** Tela inteira vazia: o Grimório cochila no lugar do ícone. */
 	mascot?: boolean;
+	/** Logo abaixo do que já está na tela, sem descer até o meio. */
+	inline?: boolean;
 }) {
 	return (
-		<View style={styles.empty}>
+		<View style={[styles.empty, inline && styles.emptyInline]}>
 			{mascot ? (
 				<Mascot pose="dormir" size={190} />
 			) : (
 				<View style={styles.emptyIcon}>
-					<Ionicons name={icon} size={26} color={color.primary} />
+					<Icon name={icon} size={26} color={color.primary} />
 				</View>
 			)}
 			<Text style={[text.heading, styles.center]}>{title}</Text>
@@ -641,7 +661,7 @@ export function MenuRow({
 	return (
 		<Touchable onPress={onPress} style={styles.menuRow}>
 			<View style={styles.menuIcon}>
-				<Ionicons name={icon} size={19} color={color.primary} />
+				<Icon name={icon} size={19} color={color.primary} />
 			</View>
 			<View style={styles.flex}>
 				<Text numberOfLines={1} style={text.body}>
@@ -930,6 +950,7 @@ const styles = StyleSheet.create({
 		gap: 8,
 		padding: 28,
 	},
+	emptyInline: { flexGrow: 0 },
 	emptyIcon: {
 		width: 56,
 		height: 56,

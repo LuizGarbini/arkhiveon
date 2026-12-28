@@ -1,4 +1,3 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import {
@@ -31,6 +30,7 @@ import { signed } from "../character";
 import { useDice } from "../dice";
 import { color, font, radius, text } from "../theme";
 import { Button, Card, Empty, Stepper, Touchable, tap } from "../ui";
+import { AttackCard } from "./sheet-hero";
 
 interface Props {
 	character: Character;
@@ -154,11 +154,15 @@ export function OrdemAttacks({ character }: { character: Character }) {
 	return (
 		<>
 			{attacks.length > 0 ? (
-				<View>
+				<View style={styles.attacks}>
 					{attacks.map((attack) => (
-						<Touchable
+						<AttackCard
 							key={attack.id}
-							accessibilityLabel={`${attack.name}, ${poolText(attack.pool, attack.bonus)}, dano ${attack.damage}. Rolar ataque`}
+							bonus={poolText(attack.pool, attack.bonus)}
+							character={character}
+							detail={`${ORDEM_WEAPON_MODES[attack.mode].label} · ${attack.damage} · crítico ${attack.critLabel}`}
+							label={`${attack.name}, ${poolText(attack.pool, attack.bonus)}, dano ${attack.damage}. Rolar ataque`}
+							name={attack.name}
 							onPress={() =>
 								dice({
 									label: attack.name,
@@ -169,30 +173,12 @@ export function OrdemAttacks({ character }: { character: Character }) {
 									critFrom: Number.parseInt(attack.critLabel, 10) || 20,
 								})
 							}
-							style={styles.row}
-						>
-							<View style={styles.flex}>
-								<Text numberOfLines={1} style={text.strong}>
-									{attack.name}
-								</Text>
-								<Text numberOfLines={1} style={text.small}>
-									{ORDEM_WEAPON_MODES[attack.mode].label} · {attack.damage} ·
-									crítico {attack.critLabel}
-								</Text>
-							</View>
-							<Text style={styles.pool}>
-								{poolText(attack.pool, attack.bonus)}
-							</Text>
-							<Ionicons
-								color={color.mutedForeground}
-								name="dice-outline"
-								size={20}
-							/>
-						</Touchable>
+						/>
 					))}
 				</View>
 			) : missing.length > 0 ? null : (
 				<Empty
+					inline
 					icon="flash-outline"
 					title="Nenhuma arma no corpo"
 					message="Na Mochila, equipe uma arma e anote o dano. O ataque aparece aqui, já calculado."
@@ -396,6 +382,7 @@ export function OrdemCarry({ character }: { character: Character }) {
 }
 
 const styles = StyleSheet.create({
+	attacks: { gap: 10 },
 	flex: { flex: 1, minWidth: 0 },
 	danger: { color: color.destructive },
 	points: { paddingBottom: 10 },
@@ -427,15 +414,6 @@ const styles = StyleSheet.create({
 	},
 	turnOn: { backgroundColor: color.destructive },
 	turnText: { color: color.foreground, fontFamily: font.bold, fontSize: 13 },
-	row: {
-		minHeight: 62,
-		flexDirection: "row",
-		alignItems: "center",
-		gap: 12,
-		borderBottomWidth: StyleSheet.hairlineWidth,
-		borderBottomColor: color.border,
-	},
-	pool: { ...text.strong, color: color.primary },
 	edit: { flexDirection: "row", alignItems: "center", gap: 12 },
 	columns: { flexDirection: "row", gap: 18 },
 	skill: {

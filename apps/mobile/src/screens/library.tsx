@@ -1,8 +1,8 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
 import type { RouteProp } from "@react-navigation/native";
 import { getDocumentAsync } from "expo-document-picker";
 import { Directory, File, Paths } from "expo-file-system";
 import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
 import { useDeferredValue, useEffect, useState } from "react";
 import {
 	Alert,
@@ -19,6 +19,7 @@ import { useCampaign } from "../campaign";
 import { libraryFileUrl, useEditLibrary, useLibrary } from "../data";
 import { fold } from "../entities";
 import { TextField } from "../fields";
+import { Icon } from "../icon";
 import { type StackParams, useNav } from "../navigation";
 import { color, font, gutter, radius, text } from "../theme";
 import {
@@ -35,6 +36,7 @@ import {
 	usePull,
 	useToast,
 } from "../ui";
+import { bannerTint, fade } from "../world-art";
 
 // O leitor depende de código nativo que não existe no Expo Go.
 const PdfView = TurboModuleRegistry.get("NitroModules")
@@ -118,7 +120,7 @@ export function LibraryScreen() {
 					keyExtractor={(file) => file.id}
 					ListEmptyComponent={
 						<Empty
-							icon="library-outline"
+							icon="RpgLibrary"
 							mascot={!term}
 							title={term ? "Nada encontrado" : "Nenhum PDF ainda"}
 							message={
@@ -157,13 +159,13 @@ export function LibraryScreen() {
 										transition={150}
 									/>
 								) : (
-									<View style={[styles.cover, styles.noCover]}>
-										<Ionicons name="book" size={34} color={color.primary} />
-									</View>
+									<Bound title={item.title} />
 								)}
-								<Text numberOfLines={2} style={styles.bookTitle}>
-									{item.title}
-								</Text>
+								{item.cover ? (
+									<Text numberOfLines={2} style={styles.bookTitle}>
+										{item.title}
+									</Text>
+								) : null}
 							</Touchable>
 							{isStaff ? (
 								<View style={styles.manage}>
@@ -179,6 +181,35 @@ export function LibraryScreen() {
 					)}
 				/>
 			)}
+		</View>
+	);
+}
+
+/** PDF sem capa: um livro encadernado, com o título gravado. */
+function Bound({ title }: { title: string }) {
+	const tint = bannerTint(title);
+	return (
+		<View
+			accessible={false}
+			style={[styles.cover, styles.bound, { borderColor: fade(tint, 0.6) }]}
+		>
+			<LinearGradient
+				colors={[fade(tint, 0.55), fade(tint, 0.16)]}
+				end={{ x: 1, y: 1 }}
+				start={{ x: 0, y: 0 }}
+				style={StyleSheet.absoluteFill}
+			/>
+			<View style={styles.boundSpine} />
+			<View style={[styles.boundFrame, { borderColor: fade(tint, 0.8) }]}>
+				<Icon name="RpgTome" size={26} color={tint} />
+				<Text
+					allowFontScaling={false}
+					numberOfLines={4}
+					style={styles.boundTitle}
+				>
+					{title}
+				</Text>
+			</View>
 		</View>
 	);
 }
@@ -372,7 +403,25 @@ const styles = StyleSheet.create({
 		borderRadius: radius.md,
 		backgroundColor: color.elevated,
 	},
-	noCover: { alignItems: "center", justifyContent: "center" },
+	bound: { overflow: "hidden", borderWidth: 1, flexDirection: "row" },
+	boundSpine: { width: 12, backgroundColor: "hsla(253, 30%, 3%, 0.45)" },
+	boundFrame: {
+		flex: 1,
+		margin: 10,
+		padding: 8,
+		gap: 10,
+		alignItems: "center",
+		justifyContent: "center",
+		borderWidth: 1,
+		borderRadius: radius.sm,
+	},
+	boundTitle: {
+		color: color.foreground,
+		fontFamily: font.display,
+		fontSize: 14,
+		lineHeight: 19,
+		textAlign: "center",
+	},
 	bookTitle: {
 		color: color.foreground,
 		fontFamily: font.medium,

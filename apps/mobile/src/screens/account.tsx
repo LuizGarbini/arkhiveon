@@ -85,28 +85,28 @@ export function AccountScreen() {
 						<View>
 							<MenuRow
 								detail={roleNames[active.myRole ?? "viewer"]}
-								icon="people"
+								icon="RpgParty"
 								label="Mesa e convites"
 								onPress={() => nav.navigate("Campaign")}
 							/>
 							<MenuRow
-								icon="compass"
+								icon="RpgQuest"
 								label="Missões e espólio"
 								onPress={() => nav.navigate("Quests")}
 							/>
 							<MenuRow
-								icon="git-network"
+								icon="RpgLineage"
 								label="Árvore genealógica"
 								onPress={() => nav.navigate("Family")}
 							/>
 							<MenuRow
-								icon="images"
+								icon="RpgGallery"
 								label="Imagens"
 								onPress={() => nav.navigate("Images")}
 							/>
 							{library ? (
 								<MenuRow
-									icon="library"
+									icon="RpgLibrary"
 									label="Biblioteca"
 									onPress={() => nav.navigate("Library")}
 								/>

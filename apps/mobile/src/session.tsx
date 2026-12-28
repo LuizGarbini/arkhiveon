@@ -1,4 +1,5 @@
 import type { Session } from "@supabase/supabase-js";
+import { useQueryClient } from "@tanstack/react-query";
 import Constants from "expo-constants";
 import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
@@ -10,7 +11,14 @@ import {
 	useState,
 } from "react";
 import { AppState, Platform } from "react-native";
-import { backendReady, db, emailLinkClient, webOrigin } from "./backend";
+import {
+	backendReady,
+	db,
+	emailLinkClient,
+	storedSession,
+	webOrigin,
+} from "./backend";
+import { forgetCampaign, keepFor, restoreCampaign } from "./offline";
 
 const scheme = Constants.expoConfig?.scheme;
 /**
@@ -53,12 +61,40 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 		loading: boolean;
 	}>({ session: null, loading: backendReady });
 
+	const queries = useQueryClient();
+
 	useEffect(() => {
 		if (!backendReady) return;
 		const { auth } = db();
-		const { data } = auth.onAuthStateChange((_event, session) =>
-			setState({ session, loading: false }),
-		);
+		// O login guardado abre o app na hora. A renovação corre por trás: sem
+		// internet ela insiste por meio minuto antes de desistir.
+		void storedSession().then((saved) => {
+			if (!saved) return;
+			restoreCampaign(queries, saved.user.id);
+			setState((now) =>
+				now.loading ? { session: saved, loading: false } : now,
+			);
+		});
+		const { data } = auth.onAuthStateChange((event, session) => {
+			if (event === "INITIAL_SESSION" && !session) {
+				// Abrir sem internet com o login vencido não é ter saído da conta.
+				void storedSession().then((saved) =>
+					setState((now) =>
+						saved && now.session ? now : { session: saved, loading: false },
+					),
+				);
+				return;
+			}
+			if (session) keepFor(session.user.id);
+			else if (event === "SIGNED_OUT") forgetCampaign(queries);
+			setState({ session, loading: false });
+			// O que falhou enquanto o login estava vencido é buscado de novo.
+			if (event === "TOKEN_REFRESHED")
+				void queries.refetchQueries({
+					type: "active",
+					predicate: (query) => query.state.status === "error",
+				});
+		});
 		// O Android pode encerrar o app enquanto o navegador está aberto.
 		if (Platform.OS === "android")
 			void Linking.getInitialURL().then((url) => {
@@ -72,7 +108,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 			data.subscription.unsubscribe();
 			app.remove();
 		};
-	}, []);
+	}, [queries]);
 
 	return (
 		<SessionContext.Provider value={state}>{children}</SessionContext.Provider>
@@ -192,5 +228,6 @@ export async function signInWithGoogle() {
 }
 
 export async function signOut() {
-	await db().auth.signOut({ scope: "local" });
+	const { error } = await db().auth.signOut({ scope: "local" });
+	if (error) throw error;
 }
