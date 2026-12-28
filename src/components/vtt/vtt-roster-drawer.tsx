@@ -40,6 +40,10 @@ import {
 	type VTTMapImage,
 } from "@/components/vtt/vtt-map-dropzone";
 import {
+	readyPendingId,
+	VTTReadyTokensTab,
+} from "@/components/vtt/vtt-ready-tokens-tab";
+import {
 	matchesRemovalTarget,
 	type TokenRemovalRequest,
 	tokenRemovalKind,
@@ -62,7 +66,7 @@ import {
 	selectSheetHealthMax,
 	visibleHpLabel,
 } from "@/lib/vtt/character-hp";
-import { findFreeCell } from "@/lib/vtt/grid-math";
+import { findFreeCell, type OccupiedFootprint } from "@/lib/vtt/grid-math";
 import { dragHasFiles } from "@/lib/vtt/map-upload";
 import {
 	canControlVTTToken,
@@ -73,6 +77,7 @@ import {
 	NO_LANDING_SPACE,
 	staffLanding,
 } from "@/lib/vtt/player-landing";
+import { type ReadyToken, readyTokenNames } from "@/lib/vtt/ready-tokens";
 import { stage } from "@/lib/vtt/stage";
 import { tokenInitials } from "@/lib/vtt/token-initials";
 import {
@@ -120,7 +125,50 @@ interface Props {
 	firstCharacterId?: string | null;
 }
 
-export type RosterTab = "scene" | "characters" | "npcs" | "custom" | "map";
+export type RosterTab =
+	| "scene"
+	| "characters"
+	| "npcs"
+	| "ready"
+	| "custom"
+	| "map";
+
+const PLACE_FAILED = "Não foi possível colocar o token. Tente novamente.";
+
+/** Casa livre mais perto do centro da tela, dentro do mapa. */
+function freeCellInView(
+	scene: VTTScene,
+	sizeCells: number,
+	occupied: readonly OccupiedFootprint[],
+) {
+	const { viewport } = useVTTStore.getState();
+	return findFreeCell(
+		{
+			x: Math.max(
+				scene.gridSize,
+				Math.min(
+					(window.innerWidth / 2 - viewport.x) / viewport.scale,
+					scene.width - scene.gridSize,
+				),
+			),
+			y: Math.max(
+				scene.gridSize,
+				Math.min(
+					(window.innerHeight / 2 - viewport.y) / viewport.scale,
+					scene.height - scene.gridSize,
+				),
+			),
+		},
+		occupied,
+		{
+			gridType: scene.gridType,
+			gridSize: scene.gridSize,
+			sizeCells,
+			bounds: { width: scene.width, height: scene.height },
+			origin: { x: scene.gridOffsetX ?? 0, y: scene.gridOffsetY ?? 0 },
+		},
+	);
+}
 
 const isConcealed = (token: VTTToken) => token.isHidden || token.layer === "gm";
 
@@ -272,43 +320,16 @@ export function VTTRosterDrawer({
 		if (!scene || !canPlace || pending) return;
 		setPending(id);
 		setError(null);
-		const state = useVTTStore.getState();
-		const { viewport } = state;
-		const sceneTokens = state.tokens.filter(
-			({ sceneId }) => sceneId === scene.id,
-		);
+		const sceneTokens = useVTTStore
+			.getState()
+			.tokens.filter(({ sceneId }) => sceneId === scene.id);
 		const sizeCells = data.sizeCells ?? 1;
 		try {
 			const landing = isGM ? undefined : arrivalLanding(scene);
 			const position = landing
 				? landing[0]
 				: (isGM && staffLanding(scene, data.characterId, userId)) ||
-					findFreeCell(
-						{
-							x: Math.max(
-								scene.gridSize,
-								Math.min(
-									(window.innerWidth / 2 - viewport.x) / viewport.scale,
-									scene.width - scene.gridSize,
-								),
-							),
-							y: Math.max(
-								scene.gridSize,
-								Math.min(
-									(window.innerHeight / 2 - viewport.y) / viewport.scale,
-									scene.height - scene.gridSize,
-								),
-							),
-						},
-						sceneTokens,
-						{
-							gridType: scene.gridType,
-							gridSize: scene.gridSize,
-							sizeCells,
-							bounds: { width: scene.width, height: scene.height },
-							origin: { x: scene.gridOffsetX ?? 0, y: scene.gridOffsetY ?? 0 },
-						},
-					);
+					freeCellInView(scene, sizeCells, sceneTokens);
 			if (!position) throw new Error(NO_LANDING_SPACE);
 			const payload = {
 				...data,
@@ -332,14 +353,58 @@ export function VTTRosterDrawer({
 				if (ownInScene) onFocusPoint(position.x, position.y);
 			}
 		} catch (error) {
+			setError(error instanceof Error ? error.message : PLACE_FAILED);
+		} finally {
+			setPending(null);
+		}
+	}
+
+	/**
+	 * Token pronto: mesmo caminho do "Criar", uma chamada por cópia. Cada cópia
+	 * conta como casa ocupada para a seguinte, então nenhuma cai em cima da
+	 * outra. A aba continua aberta para o mestre montar o encontro de uma vez.
+	 */
+	async function spawnReady(token: ReadyToken, copies: number) {
+		if (!scene || !isGM || pending) return 0;
+		setPending(readyPendingId(token.id));
+		setError(null);
+		const sceneTokens = useVTTStore
+			.getState()
+			.tokens.filter(({ sceneId }) => sceneId === scene.id);
+		const occupied: OccupiedFootprint[] = [...sceneTokens];
+		const names = readyTokenNames(
+			token.name,
+			copies,
+			sceneTokens.map(({ name }) => name),
+		);
+		const sizeCells = sizes[token.size];
+		let placed = 0;
+		try {
+			for (const name of names) {
+				const position = freeCellInView(scene, sizeCells, occupied);
+				await onSpawnToken({
+					name,
+					avatarUrl: token.image,
+					hpCurrent: token.hp,
+					hpMax: token.hp,
+					sizeCells,
+					x: position.x,
+					y: position.y,
+					sceneId: scene.id,
+					layer: "token",
+				});
+				occupied.push({ ...position, sizeCells });
+				placed += 1;
+			}
+		} catch (error) {
+			const reason = error instanceof Error ? error.message : PLACE_FAILED;
 			setError(
-				error instanceof Error
-					? error.message
-					: "Não foi possível colocar o token. Tente novamente.",
+				placed > 0 ? `${placed} de ${names.length} na cena. ${reason}` : reason,
 			);
 		} finally {
 			setPending(null);
 		}
+		return placed;
 	}
 
 	function openSheet(id: string) {
@@ -423,6 +488,7 @@ export function VTTRosterDrawer({
 		...(isGM || canPlace ? [{ id: "npcs" as const, label: "NPCs" }] : []),
 		...(isGM
 			? [
+					{ id: "ready" as const, label: "Prontos" },
 					{ id: "custom" as const, label: "Criar" },
 					{ id: "map" as const, label: "Mapa" },
 				]
@@ -942,6 +1008,15 @@ export function VTTRosterDrawer({
 				)}
 				{tab === "map" && isGM && (
 					<SceneMapTab scene={scene} onSetSceneMap={onSetSceneMap} />
+				)}
+				{tab === "ready" && isGM && (
+					<VTTReadyTokensTab
+						search={search}
+						searchEmpty={searchEmpty}
+						busy={busy}
+						pendingId={pending}
+						onPlace={spawnReady}
+					/>
 				)}
 				{tab === "custom" && isGM && (
 					<form

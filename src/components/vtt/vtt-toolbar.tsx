@@ -1,5 +1,7 @@
 import {
 	BrickWall,
+	ChevronsLeft,
+	ChevronsRight,
 	Dices,
 	Eye,
 	Footprints,
@@ -38,6 +40,7 @@ import {
 	ToolbarButton,
 	ToolbarDivider,
 	ToolbarGroup,
+	ToolbarHeading,
 	ToolTile,
 } from "@/components/vtt/vtt-toolbar-parts";
 import { cn } from "@/lib/utils";
@@ -68,6 +71,7 @@ import {
 	isVttShortcutBlocked,
 } from "@/lib/vtt/shortcut-guard";
 import { stage } from "@/lib/vtt/stage";
+import { setRailWide, useRailWide } from "@/lib/vtt/toolbar-rail";
 import type { VTTLayer } from "@/lib/vtt/types";
 import {
 	useVTTStore,
@@ -104,7 +108,7 @@ function openLightTool(in3D: boolean) {
 	state.setActiveTool("light");
 }
 
-function FeedButton() {
+function FeedButton({ name }: { name?: string }) {
 	const feedOpen = useRollStore((s) => s.panelOpen);
 	const damage = usePendingDamage().size;
 	const unseen = useUnseenMessages();
@@ -119,6 +123,7 @@ function FeedButton() {
 			]
 				.filter(Boolean)
 				.join(" · ")}
+			name={name}
 			icon={Dices}
 			kind="toggle"
 			badge={count}
@@ -155,6 +160,7 @@ export function VTTToolbar({
 	const notesOpen = useNotesStore((s) => s.panelOpen);
 	const isMobile = useIsMobile();
 	const compact = useCompactTable();
+	const wide = useRailWide();
 	const [toolsOpen, setToolsOpen] = useState(false);
 	const sheetOpen = useVTTStore((s) => s.showCharacterSheetId);
 	const wallDisabledReason = wallToolDisabledReason(wallsStatus, isMobile);
@@ -370,7 +376,7 @@ export function VTTToolbar({
 					? "Arraste para mover a câmera"
 					: "Mover a câmera com o botão direito",
 				name: "Câmera",
-				tooltip: "Mover a câmera",
+				tooltip: "Mover o mapa (arraste)",
 				icon: Hand,
 				shortcut: "H",
 			},
@@ -395,7 +401,7 @@ export function VTTToolbar({
 				id: "ping",
 				label: "Ponteiro Laser (Ping)",
 				name: "Ping",
-				tooltip: "Ping (segure para escolher o tipo)",
+				tooltip: "Sinalizar um ponto (segure para escolher o tipo)",
 				icon: Radio,
 				shortcut: "G",
 			},
@@ -406,11 +412,30 @@ export function VTTToolbar({
 		id: VTTLayer;
 		label: string;
 		name: string;
+		hint: string;
 		icon: ComponentType<{ className?: string }>;
 	}[] = [
-		{ id: "map", label: "Camada do Mapa", name: "Mapa", icon: MapIcon },
-		{ id: "token", label: "Camada de Tokens", name: "Tokens", icon: Users },
-		{ id: "gm", label: "Camada do Mestre", name: "Mestre", icon: ShieldAlert },
+		{
+			id: "map",
+			label: "Camada do Mapa",
+			name: "Mapa",
+			hint: "Camada do mapa: cenário e objetos fixos",
+			icon: MapIcon,
+		},
+		{
+			id: "token",
+			label: "Camada de Tokens",
+			name: "Peças",
+			hint: "Camada das peças: personagens e criaturas",
+			icon: Users,
+		},
+		{
+			id: "gm",
+			label: "Camada do Mestre",
+			name: "Mestre",
+			hint: "Camada do mestre: os jogadores não veem",
+			icon: ShieldAlert,
+		},
 	];
 
 	const pickTool = (id: VTTTool) => {
@@ -617,12 +642,24 @@ export function VTTToolbar({
 		);
 	}
 
+	const named = (name: string) => (wide ? name : undefined);
+	const groupNames = ["Ferramentas", null];
+	// Na barra larga cabe o nome inteiro; no celular fica a palavra curta.
+	const railNames: Partial<Record<VTTTool, string>> = {
+		pan: "Mover mapa",
+		template: "Áreas de magia",
+		ping: "Sinalizar",
+	};
 	return (
 		<nav
 			aria-label="Ferramentas da mesa"
 			data-slot="vtt-toolbar"
+			data-rail={wide ? "wide" : "narrow"}
 			className={cn(
-				"absolute left-3 top-32 z-30 flex max-h-[calc(100dvh-14rem)] w-14 flex-col items-center gap-1 overflow-y-auto rounded-2xl border border-border/70 bg-card/95 p-1.5 shadow-xl backdrop-blur-md pointer-events-auto select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden animate-in fade-in slide-in-from-left-2 duration-200",
+				"absolute left-3 top-32 z-30 flex flex-col items-center overflow-y-auto rounded-2xl border border-border/70 bg-card/95 p-1.5 shadow-xl backdrop-blur-md pointer-events-auto select-none animate-in fade-in slide-in-from-left-2 duration-200",
+				wide
+					? "max-h-[calc(100dvh-9rem)] w-48 gap-0 [scrollbar-width:thin]"
+					: "max-h-[calc(100dvh-14rem)] w-14 gap-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
 				// 390 px: com a barra do grid aberta, a toolbar termina acima dela
 				// e rola por dentro; com "Mais ajustes" aberto recolhe junto.
 				gridBarOpen &&
@@ -632,12 +669,29 @@ export function VTTToolbar({
 			{children}
 			{tools.map((group, index) => (
 				<Fragment key={group[0].id}>
-					{index > 0 && <ToolbarDivider />}
-					<ToolbarGroup>
+					{index > 0 && !wide && <ToolbarDivider />}
+					<ToolbarGroup tight={wide}>
+						{wide &&
+							(index === 0 ? (
+								<div className="flex w-full items-center justify-between">
+									<ToolbarHeading>{groupNames[index]}</ToolbarHeading>
+									<button
+										type="button"
+										aria-label="Recolher os controles"
+										aria-expanded
+										title="Recolher os controles"
+										onClick={() => setRailWide(false)}
+										className="flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary [@media(hover:hover)]:hover:bg-accent [@media(hover:hover)]:hover:text-foreground"
+									>
+										<ChevronsLeft className="size-4" />
+									</button>
+								</div>
+							) : null)}
 						{group.map((tool) => (
 							<ToolbarButton
 								key={tool.id}
 								label={tool.label}
+								name={named(railNames[tool.id] ?? tool.name)}
 								tooltip={tool.tooltip}
 								shortcut={tool.shortcut}
 								icon={tool.icon}
@@ -655,10 +709,13 @@ export function VTTToolbar({
 
 			{isGM && (
 				<>
-					<ToolbarDivider />
-					<ToolbarGroup>
+					{!wide && <ToolbarDivider />}
+					<ToolbarGroup tight={wide}>
+						{wide && <ToolbarHeading>Preparar o mapa</ToolbarHeading>}
 						<ToolbarButton
 							label="Névoa de Guerra"
+							name={named("Névoa")}
+							tooltip="Névoa: esconde ou revela partes do mapa"
 							shortcut="F"
 							icon={Eye}
 							active={activeTool === "fog"}
@@ -667,6 +724,8 @@ export function VTTToolbar({
 						{showLight && (
 							<ToolbarButton
 								label="Luz"
+								name={named("Luz")}
+								tooltip="Luz: tochas e áreas claras ou escuras"
 								shortcut="L"
 								icon={Sun}
 								active={activeTool === "light"}
@@ -678,7 +737,10 @@ export function VTTToolbar({
 						{!isMobile && (
 							<ToolbarButton
 								label="Parede"
-								tooltip={wallDisabledReason ?? "Parede"}
+								name={named("Paredes")}
+								tooltip={
+									wallDisabledReason ?? "Paredes e portas: bloqueiam a visão"
+								}
 								shortcut={wallDisabledReason ? undefined : "W"}
 								icon={BrickWall}
 								active={activeTool === "wall"}
@@ -686,14 +748,26 @@ export function VTTToolbar({
 								onClick={() => pickTool("wall")}
 							/>
 						)}
+						<ToolbarButton
+							label="Configurações do Grid"
+							name={named("Grade")}
+							tooltip="Ajuste da grade"
+							icon={Grid}
+							kind="toggle"
+							active={showGridSettings}
+							expanded={showGridSettings}
+							onClick={() => setShowGridSettings(!showGridSettings)}
+						/>
 					</ToolbarGroup>
 				</>
 			)}
 
-			<ToolbarDivider />
-			<ToolbarGroup>
+			{!wide && <ToolbarDivider />}
+			<ToolbarGroup tight={wide}>
+				{wide && <ToolbarHeading>Painéis</ToolbarHeading>}
 				<ToolbarButton
 					label="Combate"
+					name={named("Combate")}
 					tooltip={combatTooltip}
 					shortcut="C"
 					icon={Swords}
@@ -701,20 +775,10 @@ export function VTTToolbar({
 					active={combatOpen}
 					onClick={() => openRightPanel("combat")}
 				/>
-				{isStaff && (
-					<ToolbarButton
-						label="Movimentos dos tokens"
-						tooltip="Histórico de movimentos"
-						shortcut="M"
-						icon={Footprints}
-						kind="toggle"
-						active={movesOpen}
-						onClick={() => openRightPanel("moves")}
-					/>
-				)}
-				<FeedButton />
+				<FeedButton name={named("Rolagens e chat")} />
 				<ToolbarButton
 					label="Notas"
+					name={named("Notas")}
 					tooltip={
 						isGM ? "Notas do mestre (só você vê)" : "Minhas notas (só você vê)"
 					}
@@ -724,32 +788,76 @@ export function VTTToolbar({
 					active={notesOpen}
 					onClick={() => openRightPanel("notes")}
 				/>
+				{isStaff && (
+					<ToolbarButton
+						label="Movimentos dos tokens"
+						name={named("Passos")}
+						tooltip="Histórico de movimentos das peças"
+						shortcut="M"
+						icon={Footprints}
+						kind="toggle"
+						active={movesOpen}
+						onClick={() => openRightPanel("moves")}
+					/>
+				)}
 			</ToolbarGroup>
 
-			{isGM && (
+			{isGM &&
+				(wide ? (
+					<fieldset className="w-full">
+						<legend className="contents">
+							<ToolbarHeading>Camada em edição</ToolbarHeading>
+						</legend>
+						<div className="flex gap-0.5 rounded-xl bg-background/60 p-0.5 ring-1 ring-inset ring-border/70">
+							{layers.map((layer) => (
+								<button
+									key={layer.id}
+									type="button"
+									aria-label={layer.label}
+									aria-pressed={activeLayer === layer.id}
+									title={layer.hint}
+									onClick={() => setActiveLayer(layer.id)}
+									className={cn(
+										"h-9 min-w-0 flex-1 rounded-lg text-xs font-medium transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary active:scale-[0.98]",
+										activeLayer === layer.id
+											? "bg-primary/15 text-primary"
+											: "text-muted-foreground [@media(hover:hover)]:hover:text-foreground",
+									)}
+								>
+									{layer.name}
+								</button>
+							))}
+						</div>
+					</fieldset>
+				) : (
+					<>
+						<ToolbarDivider />
+						<ToolbarGroup inset>
+							{layers.map((layer) => (
+								<ToolbarButton
+									key={layer.id}
+									label={layer.label}
+									tooltip={layer.hint}
+									icon={layer.icon}
+									kind="layer"
+									active={activeLayer === layer.id}
+									onClick={() => setActiveLayer(layer.id)}
+								/>
+							))}
+						</ToolbarGroup>
+					</>
+				))}
+
+			{!wide && (
 				<>
 					<ToolbarDivider />
-					<ToolbarGroup inset>
-						{layers.map((layer) => (
-							<ToolbarButton
-								key={layer.id}
-								label={layer.label}
-								icon={layer.icon}
-								kind="layer"
-								active={activeLayer === layer.id}
-								onClick={() => setActiveLayer(layer.id)}
-							/>
-						))}
-					</ToolbarGroup>
-					<ToolbarDivider />
 					<ToolbarButton
-						label="Configurações do Grid"
-						tooltip="Ajuste do grid"
-						icon={Grid}
+						label="Mostrar o nome dos controles"
+						icon={ChevronsRight}
 						kind="toggle"
-						active={showGridSettings}
-						expanded={showGridSettings}
-						onClick={() => setShowGridSettings(!showGridSettings)}
+						active={false}
+						expanded={false}
+						onClick={() => setRailWide(true)}
 					/>
 				</>
 			)}

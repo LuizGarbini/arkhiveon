@@ -3,9 +3,10 @@ import { useMemo } from "react";
 import { cn } from "@/lib/utils";
 import { stage } from "@/lib/vtt/stage";
 import { templateIdsToClear } from "@/lib/vtt/template-permissions";
+import { useRailWide } from "@/lib/vtt/toolbar-rail";
 import type { VTTScene } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
-import { useNarrowTable } from "./use-compact-table";
+import { useCompactTable, useNarrowTable } from "./use-compact-table";
 
 const buttonClass =
 	"flex min-h-9 shrink-0 cursor-pointer select-none items-center gap-1.5 rounded-xl px-2.5 text-xs font-medium transition-[background-color,color,transform] duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary [@media(pointer:coarse)]:min-h-11";
@@ -49,6 +50,9 @@ export function VTTGMTableBar({
 	);
 
 	const narrow = useNarrowTable();
+	const wideRail = useRailWide();
+	const compactTable = useCompactTable();
+	const railWide = wideRail && !compactTable;
 	const staff = isGM || isCoGM;
 	const preview = isGM && scene ? view3D : undefined;
 	const canClear = staff && !preview?.previewing && clearIds.length > 0;
@@ -68,7 +72,10 @@ export function VTTGMTableBar({
 			aria-label="Ferramentas do mestre na mesa"
 			className={cn(
 				"absolute z-30 flex w-fit flex-wrap items-center gap-0.5 rounded-2xl border border-border/70 bg-card/90 p-1 shadow-lg backdrop-blur-md",
-				!narrow && "bottom-4 left-20 max-w-[calc(100%-1.5rem)]",
+				!narrow &&
+					(railWide
+						? "bottom-4 left-[13.5rem] max-w-[calc(100%-14.5rem)]"
+						: "bottom-4 left-20 max-w-[calc(100%-1.5rem)]"),
 			)}
 		>
 			{preview && (

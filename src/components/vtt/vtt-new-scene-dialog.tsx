@@ -8,8 +8,6 @@ import {
 	EyeOff,
 	Grid3x3,
 	Hexagon,
-	ImagePlus,
-	Images,
 	Minus,
 	Moon,
 	Plus,
@@ -18,7 +16,7 @@ import {
 	SunDim,
 	Wand2,
 } from "lucide-react";
-import { useId, useMemo, useRef, useState } from "react";
+import { type ClipboardEvent, useId, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
 	Dialog,
@@ -33,8 +31,25 @@ import {
 	VTTMapDropzone,
 	type VTTMapImage,
 } from "@/components/vtt/vtt-map-dropzone";
+import {
+	VTTMapMakerGround,
+	VTTMapMakerPanel,
+} from "@/components/vtt/vtt-map-maker-panel";
 import { imageStorage } from "@/lib/image-storage";
 import { cn } from "@/lib/utils";
+import {
+	generateMap,
+	groundGrid,
+	MAP_MAKER_KINDS,
+	MAP_MAKER_SIZES,
+	type MapGround,
+	type MapMakerKind,
+	type MapMakerSizeId,
+	randomMapSeed,
+} from "@/lib/vtt/map-maker-generate";
+import { MAP_MAKER_CELL } from "@/lib/vtt/map-maker-grid";
+import { mapBlob, mapPreviewUrl } from "@/lib/vtt/map-maker-paint";
+import { toSceneWalls } from "@/lib/vtt/map-maker-walls";
 import {
 	MAP_MAX_DIMENSION,
 	MAP_QUALITY,
@@ -54,12 +69,19 @@ import {
 type Source =
 	| { kind: "ready"; map: ReadyMap }
 	| { kind: "upload"; image: VTTMapImage }
+	| { kind: "generated" }
 	| { kind: "blank" };
-type Tab = "ready" | "upload" | "blank";
+type Tab = "ready" | "generate" | "upload" | "blank";
 type Light = NonNullable<VTTScene["lightLevel"]>;
 type Reveal = "open" | "manual" | "exploration";
 
 const BLANK_CELL = 70;
+const TABS: readonly (readonly [Tab, string, string])[] = [
+	["ready", "Prontos", "Prontos"],
+	["generate", "Gerar", "Gerar"],
+	["upload", "Enviar imagem", "Enviar"],
+	["blank", "Em branco", "Em branco"],
+];
 const MIN_COLUMNS = 4;
 const MAX_COLUMNS = 120;
 
@@ -372,6 +394,10 @@ export function VTTNewSceneDialog({
 	const [gridType, setGridType] = useState<VTTGridType>("square");
 	const [columns, setColumns] = useState(30);
 	const [blankRows, setBlankRows] = useState(20);
+	const [ground, setGround] = useState<MapGround | null>(null);
+	const [makerKind, setMakerKind] = useState<MapMakerKind>("dungeon");
+	const [makerSize, setMakerSize] = useState<MapMakerSizeId>("medium");
+	const [makerSeed, setMakerSeed] = useState(randomMapSeed);
 	const [scale, setScale] = useState(1.5);
 	const [unit, setUnit] = useState<VTTGridScaleUnit>("m");
 	const [light, setLight] = useState<Light>("bright");
@@ -396,33 +422,70 @@ export function VTTNewSceneDialog({
 	const playable = READY_MAPS.filter((map) => map.group === "playable");
 	const beta = READY_MAPS.filter((map) => map.group === "beta");
 
+	const isGenerated = source?.kind === "generated";
+	const generated = useMemo(() => {
+		if (!isGenerated) return null;
+		const preset =
+			MAP_MAKER_SIZES.find((option) => option.id === makerSize) ??
+			MAP_MAKER_SIZES[1];
+		return generateMap({
+			kind: makerKind,
+			columns: preset.columns,
+			rows: preset.rows,
+			seed: makerSeed,
+		});
+	}, [isGenerated, makerKind, makerSize, makerSeed]);
+	const generatedPreview = useMemo(
+		() => (generated ? mapPreviewUrl(generated) : null),
+		[generated],
+	);
+	// O piso pintado sai do tamanho da mesa, sem passar do limite do envio.
+	const blankCell = ground
+		? Math.min(
+				BLANK_CELL,
+				Math.floor(MAP_MAX_DIMENSION / Math.max(columns, blankRows)),
+			)
+		: BLANK_CELL;
+	const isBlank = source?.kind === "blank";
+	const groundPreview = useMemo(() => {
+		if (!isBlank || !ground || step !== "adjust") return null;
+		const side = Math.max(columns, blankRows);
+		return mapPreviewUrl(
+			groundGrid(ground, columns, blankRows),
+			Math.max(4, Math.min(20, Math.floor(960 / side))),
+		);
+	}, [isBlank, ground, step, columns, blankRows]);
+
 	const size = useMemo(() => {
 		if (!source) return { width: 0, height: 0 };
+		if (source.kind === "generated")
+			return {
+				width: (generated?.columns ?? 0) * MAP_MAKER_CELL,
+				height: (generated?.rows ?? 0) * MAP_MAKER_CELL,
+			};
 		if (source.kind === "ready")
 			return { width: source.map.width, height: source.map.height };
 		if (source.kind === "upload")
 			return { width: source.image.width, height: source.image.height };
 		return {
-			width: columns * BLANK_CELL,
-			height: blankRows * BLANK_CELL,
+			width: columns * blankCell,
+			height: blankRows * blankCell,
 		};
-	}, [source, columns, blankRows]);
-	const cell = source?.kind === "blank" ? BLANK_CELL : size.width / columns;
+	}, [source, generated, columns, blankRows, blankCell]);
+	const cell = source?.kind === "blank" ? blankCell : size.width / columns;
 	const rows = cell > 0 ? size.height / cell : 0;
 	const preview =
 		source?.kind === "ready"
 			? source.map.image
 			: source?.kind === "upload"
 				? source.image.url
-				: null;
-	const wallCount =
-		source?.kind === "ready"
-			? source.map.walls().filter((wall) => wall.kind !== "door").length
-			: 0;
-	const doorCount =
-		source?.kind === "ready"
-			? source.map.walls().filter((wall) => wall.kind === "door").length
-			: 0;
+				: source?.kind === "generated"
+					? generatedPreview
+					: groundPreview;
+	const comesWith: readonly { kind?: string }[] =
+		source?.kind === "ready" ? source.map.walls() : (generated?.segments ?? []);
+	const doorCount = comesWith.filter((wall) => wall.kind === "door").length;
+	const wallCount = comesWith.length - doorCount;
 
 	function reset() {
 		upload.cancel();
@@ -433,6 +496,7 @@ export function VTTNewSceneDialog({
 		setBusy(null);
 		setOffsetX(0);
 		setOffsetY(0);
+		setGround(null);
 		draftId.current = null;
 	}
 
@@ -454,10 +518,58 @@ export function VTTNewSceneDialog({
 		} else if (next.kind === "upload") {
 			setColumns(clampColumns(next.image.width / BLANK_CELL));
 			setName((current) => current || next.image.name);
-		} else {
+		} else if (next.kind === "blank") {
 			setColumns(24);
 			setBlankRows(16);
 		}
+	}
+
+	/** Escolhe (ou troca) o mapa gerado: a grade segue o tamanho pedido. */
+	function chooseGenerated(
+		kind: MapMakerKind = makerKind,
+		sizeId: MapMakerSizeId = makerSize,
+	) {
+		setMakerKind(kind);
+		setMakerSize(sizeId);
+		choose({ kind: "generated" });
+		setColumns(
+			MAP_MAKER_SIZES.find((option) => option.id === sizeId)?.columns ?? 30,
+		);
+		setName(
+			MAP_MAKER_KINDS.find((option) => option.id === kind)?.sceneName ?? "",
+		);
+		setGridType("square");
+	}
+
+	/** Ctrl/Cmd+V com uma imagem copiada: vai direto para o envio. */
+	function pasteImage(event: ClipboardEvent<HTMLElement>) {
+		if (step !== "choose" || upload.isUploading) return;
+		const file = Array.from(event.clipboardData.files).find((item) =>
+			item.type.startsWith("image/"),
+		);
+		if (!file) return;
+		event.preventDefault();
+		setTab("upload");
+		if (source && source.kind !== "upload") setSource(null);
+		const extension = file.type.split("/")[1]?.replace("jpeg", "jpg") || "png";
+		void upload.upload(
+			new File([file], `mapa-colado.${extension}`, { type: file.type }),
+		);
+	}
+
+	function uploadPainted(blob: Blob, fileName: string) {
+		const extension = blob.type === "image/webp" ? "webp" : "png";
+		return imageStorage.upload(
+			new File([blob], `${fileName}.${extension}`, {
+				type: blob.type || "image/png",
+			}),
+			{
+				folder: MAP_STORAGE_FOLDER,
+				campaignId,
+				maxDimension: MAP_MAX_DIMENSION,
+				quality: MAP_QUALITY,
+			},
+		);
 	}
 
 	function advance(next?: Source) {
@@ -468,7 +580,21 @@ export function VTTNewSceneDialog({
 	}
 
 	async function mapUrl(): Promise<string | null> {
-		if (!source || source.kind === "blank") return null;
+		if (!source) return null;
+		if (source.kind === "blank") {
+			if (!ground) return null;
+			return uploadPainted(
+				await mapBlob(groundGrid(ground, columns, blankRows), blankCell),
+				`piso-${ground}`,
+			);
+		}
+		if (source.kind === "generated") {
+			if (!generated) return null;
+			return uploadPainted(
+				await mapBlob(generated, MAP_MAKER_CELL),
+				`mapa-${generated.kind}-${generated.seed}`,
+			);
+		}
 		if (source.kind === "upload") return source.image.url;
 		const response = await fetch(source.map.image);
 		if (!response.ok) throw new Error("Não foi possível abrir o mapa pronto.");
@@ -514,7 +640,11 @@ export function VTTNewSceneDialog({
 						? { ambiencePreset: source.map.ambience }
 						: {}),
 				},
-				source.kind === "ready" ? freshWalls(source.map) : [],
+				source.kind === "ready"
+					? freshWalls(source.map)
+					: source.kind === "generated" && generated
+						? toSceneWalls(generated.segments, MAP_MAKER_CELL)
+						: [],
 			);
 			reset();
 			onClose();
@@ -544,6 +674,7 @@ export function VTTNewSceneDialog({
 		>
 			<DialogContent
 				closeButtonSize="icon-touch"
+				onPaste={pasteImage}
 				className="vtt-dialog flex h-[min(90dvh,48rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-5xl max-sm:h-[100dvh] max-sm:max-w-full max-sm:rounded-none"
 			>
 				<header className="flex shrink-0 flex-col gap-1 border-b border-border px-5 pt-5 pb-4 pr-16 sm:px-7">
@@ -581,7 +712,7 @@ export function VTTNewSceneDialog({
 					</DialogTitle>
 					<DialogDescription className="text-sm text-muted-foreground">
 						{step === "choose"
-							? "Comece com um mapa pronto, envie o seu ou abra uma cena em branco."
+							? "Comece com um mapa pronto, gere um na hora, envie o seu ou abra uma cena em branco."
 							: "O básico já vem certo. Os ajustes finos ficam logo abaixo, se quiser."}
 					</DialogDescription>
 				</header>
@@ -593,26 +724,18 @@ export function VTTNewSceneDialog({
 							aria-label="De onde vem o mapa"
 							className="flex shrink-0 gap-1.5 overflow-x-auto px-5 pt-4 sm:px-7"
 						>
-							{(
-								[
-									["ready", "Mapas prontos", "Prontos", Images],
-									["upload", "Enviar imagem", "Enviar", ImagePlus],
-									["blank", "Em branco", "Em branco", Square],
-								] as const
-							).map(([value, label, short, Icon]) => (
+							{TABS.map(([value, label, short]) => (
 								<button
 									key={value}
 									type="button"
 									role="tab"
+									aria-label={label}
 									aria-selected={tab === value}
 									onClick={() => {
 										setTab(value);
 										if (value === "blank") choose({ kind: "blank" });
-										else if (
-											source &&
-											source.kind !== (value === "ready" ? "ready" : "upload")
-										)
-											setSource(null);
+										else if (value === "generate") chooseGenerated();
+										else if (source && source.kind !== value) setSource(null);
 									}}
 									className={cn(
 										chip,
@@ -620,7 +743,6 @@ export function VTTNewSceneDialog({
 										tab === value ? chipOn : chipOff,
 									)}
 								>
-									<Icon aria-hidden className="size-4" />
 									<span className="max-sm:hidden">{label}</span>
 									<span className="sm:hidden">{short}</span>
 								</button>
@@ -761,21 +883,33 @@ export function VTTNewSceneDialog({
 										Qualquer imagem serve: Dungeondraft, Inkarnate ou um mapa
 										comprado. Você diz quantas casas ele tem no próximo passo.
 									</p>
+									<p className="text-center text-xs text-muted-foreground">
+										Copiou uma imagem? Cole aqui com Ctrl+V (⌘V no Mac).
+									</p>
 								</div>
 							)}
+							{tab === "generate" && generated && (
+								<VTTMapMakerPanel
+									kind={makerKind}
+									size={makerSize}
+									map={generated}
+									previewUrl={generatedPreview}
+									onKind={(kind) => chooseGenerated(kind, makerSize)}
+									onSize={(sizeId) => chooseGenerated(makerKind, sizeId)}
+									onAgain={() => setMakerSeed(randomMapSeed())}
+								/>
+							)}
 							{tab === "blank" && (
-								<div className="mx-auto flex max-w-md flex-col items-center gap-3 pt-6 text-center">
-									<span className="flex size-16 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
-										<Grid3x3 aria-hidden className="size-8" />
-									</span>
-									<p className="font-display text-base font-semibold text-foreground">
-										Uma mesa lisa, só com a grade
-									</p>
-									<p className="text-sm text-muted-foreground">
-										Bom para combate improvisado ou para desenhar paredes do
-										zero. O tamanho você escolhe no próximo passo.
-									</p>
-								</div>
+								<VTTMapMakerGround
+									ground={ground}
+									columns={columns}
+									rows={blankRows}
+									onGround={setGround}
+									onSize={(nextColumns, nextRows) => {
+										setColumns(nextColumns);
+										setBlankRows(nextRows);
+									}}
+								/>
 							)}
 						</div>
 					</div>
@@ -898,7 +1032,8 @@ export function VTTNewSceneDialog({
 								</div>
 							)}
 
-							{source?.kind === "ready" && source.map.group === "playable" && (
+							{((source?.kind === "ready" && source.map.group === "playable") ||
+								source?.kind === "generated") && (
 								<p className="flex items-center gap-2 rounded-xl bg-primary/10 px-3 py-2 text-sm text-foreground">
 									<DoorOpen aria-hidden className="size-4 text-primary" />
 									Vem com {wallCount} paredes e {doorCount}{" "}
