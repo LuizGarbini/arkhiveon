@@ -46,12 +46,12 @@ export function DashboardTableEntry({
 			<section
 				aria-label="Mesa de jogo"
 				data-dash-section="table-entry"
-				className="flex flex-col gap-3 rounded-2xl border border-primary/30 bg-card-elevated p-4 shadow-sm sm:flex-row sm:items-center sm:gap-4"
+				className="flex flex-col gap-3 rounded-2xl border border-border bg-card-elevated p-4 shadow-sm sm:flex-row sm:items-center sm:gap-4"
 			>
 				<div className="flex min-w-0 flex-1 items-center gap-3">
 					<span
 						aria-hidden="true"
-						className="grid size-11 shrink-0 place-items-center rounded-xl border border-primary/25 bg-primary/10 text-primary"
+						className="grid size-11 shrink-0 place-items-center rounded-xl border border-border bg-foreground/5 text-muted-foreground"
 					>
 						<Compass className="size-5" />
 					</span>

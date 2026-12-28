@@ -10,7 +10,7 @@ import type {
 	Npc,
 	RPGState,
 	Session,
-} from "./store";
+} from "./store/types";
 
 type EntityCollections = Pick<
 	RPGState,

@@ -48,9 +48,10 @@ function isWebGLSupported(): boolean {
 	}
 }
 
-export function DiscordDitherBanner() {
+/** Liga o shader só com WebGL, fora do modo leve e com o navegador ocioso. */
+function useDiscordShader<T extends HTMLElement>() {
 	const [enableShader, setEnableShader] = useState(false);
-	const asideRef = useRef<HTMLElement>(null);
+	const asideRef = useRef<T>(null);
 
 	useEffect(() => {
 		const aside = asideRef.current;
@@ -92,6 +93,36 @@ export function DiscordDitherBanner() {
 			}
 		};
 	}, []);
+
+	return { enableShader, ref: asideRef };
+}
+
+/**
+ * Só o fundo animado (dither do Discord + véu escuro), para preencher um
+ * contêiner `relative overflow-hidden`. O conteúdo vai por cima com z-[2].
+ */
+export function DiscordDitherBackdrop() {
+	const { enableShader, ref } = useDiscordShader<HTMLDivElement>();
+	return (
+		<div
+			ref={ref}
+			aria-hidden="true"
+			className="pointer-events-none absolute inset-0 z-0"
+		>
+			{enableShader ? (
+				<Suspense fallback={<DiscordFallbackGradient />}>
+					<LazyDiscordDitherShader />
+				</Suspense>
+			) : (
+				<DiscordFallbackGradient />
+			)}
+			<div className="absolute inset-0 z-[1] bg-linear-to-t from-black/75 via-black/45 to-black/25" />
+		</div>
+	);
+}
+
+export function DiscordDitherBanner() {
+	const { enableShader, ref: asideRef } = useDiscordShader<HTMLElement>();
 
 	return (
 		<aside

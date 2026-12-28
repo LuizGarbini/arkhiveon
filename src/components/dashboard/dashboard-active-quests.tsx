@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRight, Gift, MapPin, Plus, Scroll, User } from "lucide-react";
+import { ArrowUpRight, ChevronRight, Plus } from "lucide-react";
 import { useMemo } from "react";
+import { RpgMap, RpgQuest } from "@/components/icons/rpg-icons";
 import { Button } from "@/components/ui/button";
 import type { Quest } from "@/lib/store/types";
 import { DashboardSectionUnavailable } from "./dashboard-load-error";
@@ -9,7 +10,7 @@ function QuestsTitle() {
 	return (
 		<div className="flex items-center gap-2.5">
 			<div className="dashboard-heading-icon flex h-8 w-8 items-center justify-center rounded-lg border border-amber-500/20 bg-amber-500/10 text-amber-400">
-				<Scroll className="h-4 w-4" />
+				<RpgQuest className="h-4 w-4" />
 			</div>
 			<div>
 				<h2 className="dashboard-heading text-sm font-bold uppercase tracking-wider text-foreground">
@@ -46,7 +47,7 @@ export function DashboardActiveQuests({
 		return (
 			<DashboardSectionUnavailable
 				title="Missões em Andamento"
-				icon={<Scroll className="h-4 w-4" />}
+				icon={<RpgQuest className="h-4 w-4" />}
 			/>
 		);
 	}
@@ -57,7 +58,7 @@ export function DashboardActiveQuests({
 			className="rounded-2xl border border-border/70 bg-card p-6 shadow-sm transition-all hover:border-border"
 		>
 			{/* Section Header */}
-			<div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border/50 pb-4">
+			<div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 mb-1">
 				<QuestsTitle />
 
 				<div className="flex flex-wrap items-center gap-2">
@@ -90,66 +91,51 @@ export function DashboardActiveQuests({
 
 			{/* Quests List */}
 			{activeQuests.length > 0 ? (
-				<div className="mt-4 space-y-3">
-					{activeQuests.slice(0, 3).map((quest) => (
-						<div
+				<div className="divide-y divide-border">
+					{activeQuests.slice(0, 3).map((quest, index) => (
+						<Link
 							key={quest.id}
-							className="group t-hover-lift relative rounded-xl border border-border/60 bg-background/40 p-4 hover:border-primary/40 hover:bg-background/60"
+							to="/quests"
+							className="panel-row flex items-center gap-4"
 						>
-							<div className="flex items-start justify-between gap-2">
-								<div className="flex flex-wrap items-center gap-2">
-									<span
-										className={`rounded-md px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider select-none ${
-											quest.category === "main"
-												? "border border-amber-500/40 bg-amber-500/15 text-amber-300"
-												: "border border-border/80 bg-muted/60 text-muted-foreground"
-										}`}
-									>
+							<span
+								aria-hidden="true"
+								className="hidden text-xs tabular-nums text-muted-foreground @min-[32rem]:block"
+							>
+								0{index + 1}
+							</span>
+							<div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-1 [overflow-wrap:anywhere]">
+								<div className="min-w-0 flex-[1_1_16rem]">
+									<span className="sr-only">
 										{quest.category === "main" ? "Principal" : "Secundária"}
 									</span>
-									<Link
-										to="/quests"
-										className="font-bold text-sm text-foreground [overflow-wrap:anywhere] hover:text-primary transition-colors after:absolute after:inset-0 after:rounded-xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring"
-									>
+									<span className="font-semibold text-foreground">
 										{quest.title}
-									</Link>
+									</span>
+									{quest.description && (
+										<p className="mt-1 line-clamp-2 text-sm text-muted-foreground">
+											{quest.description}
+										</p>
+									)}
+									{(quest.giverNpcName || quest.reward) && (
+										<p className="panel-details mt-1">
+											{quest.giverNpcName && (
+												<span>Contratante: {quest.giverNpcName}</span>
+											)}
+											{quest.reward && <span>{quest.reward}</span>}
+										</p>
+									)}
 								</div>
-								<ArrowUpRight
-									aria-hidden="true"
-									className="t-arrow-reveal h-4 w-4 shrink-0 text-muted-foreground"
-								/>
-							</div>
-
-							{quest.description && (
-								<p className="mt-2 text-[12px] leading-relaxed text-muted-foreground line-clamp-2">
-									{quest.description}
-								</p>
-							)}
-
-							{/* Quest Meta Details */}
-							<div className="mt-3 flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground">
-								{quest.giverNpcName && (
-									<span className="inline-flex items-center gap-1">
-										<User className="h-3 w-3 text-primary" />
-										<span>Contratante: {quest.giverNpcName}</span>
-									</span>
-								)}
 								{quest.locationName && (
-									<span className="inline-flex items-center gap-1">
-										<MapPin className="h-3 w-3 text-rose-400" />
-										<span>{quest.locationName}</span>
-									</span>
-								)}
-								{quest.reward && (
-									<span className="inline-flex items-center gap-1 text-emerald-400 font-semibold">
-										<Gift className="h-3 w-3" />
-										<span>{quest.reward}</span>
+									<span className="inline-flex min-w-0 items-center gap-1 text-sm text-muted-foreground">
+										<RpgMap className="size-4 shrink-0" />
+										{quest.locationName}
 									</span>
 								)}
 							</div>
-						</div>
+							<ChevronRight className="size-4 shrink-0 text-muted-foreground" />
+						</Link>
 					))}
-
 					{activeQuests.length > 3 && (
 						<div className="pt-1 text-center">
 							<Link
@@ -157,8 +143,8 @@ export function DashboardActiveQuests({
 								className="text-xs font-semibold text-primary hover:underline inline-flex items-center gap-1"
 							>
 								+ {activeQuests.length - 3} outra
-								{activeQuests.length - 3 === 1 ? "" : "s"} missão
-								{activeQuests.length - 3 === 1 ? "" : "ões"} ativa
+								{activeQuests.length - 3 === 1 ? "" : "s"}{" "}
+								{activeQuests.length - 3 === 1 ? "missão" : "missões"} ativa
 								{activeQuests.length - 3 === 1 ? "" : "s"} no diário
 							</Link>
 						</div>
@@ -167,7 +153,7 @@ export function DashboardActiveQuests({
 			) : (
 				<div className="mt-4 flex flex-col items-center justify-center rounded-xl border border-dashed border-border/70 p-6 text-center bg-background/30 suave:border-transparent suave:bg-transparent suave:py-4">
 					<div className="flex h-10 w-10 items-center justify-center rounded-full bg-amber-500/10 text-amber-400 mb-2 suave:hidden">
-						<Scroll className="h-5 w-5" />
+						<RpgQuest className="h-5 w-5" />
 					</div>
 					<p className="text-sm font-bold text-foreground">
 						Nenhuma missão ativa

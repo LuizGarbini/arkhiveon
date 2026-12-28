@@ -2,17 +2,19 @@ import { Link } from "@tanstack/react-router";
 import {
 	ArrowUpRight,
 	Crown,
-	Package,
 	Plus,
-	Scroll,
-	ScrollText,
 	Shield,
 	Sparkles,
 	Swords,
-	User,
 } from "lucide-react";
 import type { CSSProperties } from "react";
 import { DashboardHeroBackground } from "@/components/dashboard-hero-background";
+import {
+	RpgChest,
+	RpgHero,
+	RpgQuest,
+	RpgSession,
+} from "@/components/icons/rpg-icons";
 import { Button } from "@/components/ui/button";
 import { systemLabel } from "@/lib/store/helpers";
 import type { Campaign, MembershipRole } from "@/lib/store/types";
@@ -326,7 +328,7 @@ export function DashboardHeader({
 									Personagens
 								</p>
 								<div className="t-icon-spring hidden sm:flex h-7.5 w-7.5 min-h-[30px] min-w-[30px] max-h-[30px] max-w-[30px] shrink-0 aspect-square items-center justify-center rounded-lg border border-white/10 bg-white/10 text-white/80 group-hover:border-purple-500/40 group-hover:bg-purple-500/20 group-hover:text-purple-300">
-									<User className="h-3.5 w-3.5 shrink-0" />
+									<RpgHero className="h-3.5 w-3.5 shrink-0" />
 								</div>
 							</div>
 							<div className="mt-3">
@@ -356,7 +358,7 @@ export function DashboardHeader({
 									Sessões
 								</p>
 								<div className="t-icon-spring hidden sm:flex h-7.5 w-7.5 min-h-[30px] min-w-[30px] max-h-[30px] max-w-[30px] shrink-0 aspect-square items-center justify-center rounded-lg border border-white/10 bg-white/10 text-white/80 group-hover:border-violet-500/40 group-hover:bg-violet-500/20 group-hover:text-violet-300">
-									<ScrollText className="h-3.5 w-3.5 shrink-0" />
+									<RpgSession className="h-3.5 w-3.5 shrink-0" />
 								</div>
 							</div>
 							<div className="mt-3">
@@ -386,7 +388,7 @@ export function DashboardHeader({
 									Missões
 								</p>
 								<div className="t-icon-spring hidden sm:flex h-7.5 w-7.5 min-h-[30px] min-w-[30px] max-h-[30px] max-w-[30px] shrink-0 aspect-square items-center justify-center rounded-lg border border-white/10 bg-white/10 text-white/80 group-hover:border-amber-500/40 group-hover:bg-amber-500/20 group-hover:text-amber-300">
-									<Scroll className="h-3.5 w-3.5 shrink-0" />
+									<RpgQuest className="h-3.5 w-3.5 shrink-0" />
 								</div>
 							</div>
 							<div className="mt-3">
@@ -416,7 +418,7 @@ export function DashboardHeader({
 									Itens
 								</p>
 								<div className="t-icon-spring hidden sm:flex h-7.5 w-7.5 min-h-[30px] min-w-[30px] max-h-[30px] max-w-[30px] shrink-0 aspect-square items-center justify-center rounded-lg border border-white/10 bg-white/10 text-white/80 group-hover:border-emerald-500/40 group-hover:bg-emerald-500/20 group-hover:text-emerald-300">
-									<Package className="h-3.5 w-3.5 shrink-0" />
+									<RpgChest className="h-3.5 w-3.5 shrink-0" />
 								</div>
 							</div>
 							<div className="mt-3">

@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRight, MapPin, Plus, Skull, Users } from "lucide-react";
+import { ArrowUpRight, Plus } from "lucide-react";
 import { useMemo } from "react";
+import { RpgParty } from "@/components/icons/rpg-icons";
 import {
 	CARD_IGNORES_AVATAR_HOVER,
 	EntityImageViewer,
@@ -15,7 +16,7 @@ import {
 	DashboardSkeletonGroup,
 } from "./dashboard-skeleton";
 
-const SKELETON_CARDS_3 = ["a", "b", "c"] as const;
+const SKELETON_CARDS_2 = ["a", "b"] as const;
 
 interface DashboardKeyNpcsProps {
 	npcs: Npc[];
@@ -25,53 +26,13 @@ interface DashboardKeyNpcsProps {
 	isUnavailable?: boolean;
 }
 
-const IMPORTANCE_LABELS: Record<string, { label: string; className: string }> =
-	{
-		boss: {
-			label: "Ameaça Maior / Boss",
-			className: "border-rose-500/40 bg-rose-500/15 text-rose-300",
-		},
-		major: {
-			label: "Principal",
-			className: "border-amber-500/40 bg-amber-500/15 text-amber-300",
-		},
-		supporting: {
-			label: "Suporte",
-			className: "border-primary/40 bg-primary/15 text-primary",
-		},
-		minor: {
-			label: "Secundário",
-			className: "border-border/80 bg-muted/60 text-muted-foreground",
-		},
-		unknown: {
-			label: "Figura Notável",
-			className: "border-border/80 bg-muted/60 text-muted-foreground",
-		},
-	};
-
-const DISPOSITION_STYLES: Record<string, { label: string; color: string }> = {
-	friendly: {
-		label: "Aliado",
-		color: "text-emerald-400 border-emerald-500/30 bg-emerald-500/10",
-	},
-	ally: {
-		label: "Aliado",
-		color: "text-emerald-400 border-emerald-500/30 bg-emerald-500/10",
-	},
-	neutral: {
-		label: "Neutro",
-		color: "text-slate-300 border-slate-500/30 bg-slate-500/10",
-	},
-	hostile: {
-		label: "Hostil",
-		color: "text-rose-400 border-rose-500/30 bg-rose-500/10",
-	},
-	enemy: {
-		label: "Inimigo",
-		color: "text-rose-400 border-rose-500/30 bg-rose-500/10",
-	},
+const DISPOSITION_LABELS: Record<string, string> = {
+	friendly: "Aliado",
+	ally: "Aliado",
+	neutral: "Neutro",
+	hostile: "Hostil",
+	enemy: "Inimigo",
 };
-
 export function DashboardKeyNpcs({
 	npcs,
 	isViewer,
@@ -86,14 +47,14 @@ export function DashboardKeyNpcs({
 				n.importance === "major" ||
 				n.importance === "supporting",
 		);
-		return (filtered.length > 0 ? filtered : npcs).slice(0, 4);
+		return (filtered.length > 0 ? filtered : npcs).slice(0, 2);
 	}, [npcs]);
 
 	if (isUnavailable) {
 		return (
 			<DashboardSectionUnavailable
 				title="NPCs Importantes & Ameaças"
-				icon={<Users className="h-4 w-4" />}
+				icon={<RpgParty className="h-4 w-4" />}
 			/>
 		);
 	}
@@ -105,14 +66,14 @@ export function DashboardKeyNpcs({
 				className="rounded-2xl border border-border/70 bg-card p-6 shadow-sm"
 			>
 				<DashboardSectionHeaderSkeleton
-					icon={<Users className="h-4 w-4" />}
+					icon={<RpgParty className="h-4 w-4" />}
 					iconClassName="border-fuchsia-500/20 bg-fuchsia-500/10 text-fuchsia-400"
 					actionClassName="w-[172px]"
 					title="NPCs Importantes & Ameaças"
 				/>
-				<DashboardSkeletonGroup className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-					{SKELETON_CARDS_3.map((key) => (
-						<Skeleton key={key} className="h-[95px] w-full rounded-xl" />
+				<DashboardSkeletonGroup className="mt-2 grid gap-3">
+					{SKELETON_CARDS_2.map((key) => (
+						<Skeleton key={key} className="h-16 w-full rounded-xl" />
 					))}
 				</DashboardSkeletonGroup>
 			</div>
@@ -125,25 +86,25 @@ export function DashboardKeyNpcs({
 			className="rounded-2xl border border-border/70 bg-card p-6 shadow-sm transition-all hover:border-border"
 		>
 			{/* Section Header */}
-			<div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/50 pb-4">
+			<div className="flex flex-wrap items-center justify-between gap-3 mb-1">
 				<div className="flex items-center gap-2.5">
 					<div className="dashboard-heading-icon flex h-8 w-8 items-center justify-center rounded-lg border border-fuchsia-500/20 bg-fuchsia-500/10 text-fuchsia-400">
-						<Users className="h-4 w-4" />
+						<RpgParty className="h-4 w-4" />
 					</div>
 					<div>
 						<h2 className="dashboard-heading text-sm font-bold uppercase tracking-wider text-foreground">
-							NPCs Importantes & Ameaças
+							NPCs em destaque
 						</h2>
 					</div>
 				</div>
 
 				<div className="flex items-center gap-2">
-					<span className="shrink-0 whitespace-nowrap rounded-full border border-fuchsia-500/30 bg-fuchsia-500/10 px-2.5 py-0.5 font-mono text-[10px] font-bold text-fuchsia-300">
+					<span className="sr-only shrink-0 whitespace-nowrap rounded-full border border-fuchsia-500/30 bg-fuchsia-500/10 px-2.5 py-0.5 font-mono text-[10px] font-bold text-fuchsia-300">
 						{npcs.length} Registrado{npcs.length === 1 ? "" : "s"}
 					</span>
 					<Link
 						to="/npcs"
-						className="text-[11px] font-semibold text-muted-foreground hover:text-primary transition-colors inline-flex shrink-0 items-center gap-1 whitespace-nowrap"
+						className="min-h-[44px] text-sm font-medium text-muted-foreground hover:text-primary transition-colors inline-flex shrink-0 items-center gap-1 whitespace-nowrap"
 					>
 						Ver todos
 						<ArrowUpRight className="h-3 w-3" />
@@ -153,36 +114,32 @@ export function DashboardKeyNpcs({
 
 			{/* NPCs Grid */}
 			{keyNpcs.length > 0 ? (
-				<div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+				<div className="mt-2 divide-y divide-border">
 					{keyNpcs.map((npc) => {
-						const importanceMeta =
-							IMPORTANCE_LABELS[npc.importance] || IMPORTANCE_LABELS.unknown;
-						const dispositionKey = npc.disposition?.toLowerCase() || "neutral";
-						const dispMeta = DISPOSITION_STYLES[dispositionKey] || {
-							label: npc.disposition || "Neutro",
-							color: "text-muted-foreground border-border/60 bg-muted/40",
-						};
-
+						const disposition =
+							npc.disposition &&
+							(DISPOSITION_LABELS[npc.disposition.toLowerCase()] ??
+								npc.disposition);
 						return (
 							<div
 								key={npc.id}
 								className={cn(
-									"group t-hover-lift relative rounded-xl border border-border/60 bg-background/40 p-3.5 hover:border-fuchsia-500/30 hover:bg-background/60 flex flex-col justify-between",
+									"group t-hover-lift panel-row relative [overflow-wrap:anywhere]",
 									CARD_IGNORES_AVATAR_HOVER,
 								)}
 							>
 								<div>
-									<div className="flex items-start gap-3">
+									<div className="flex items-center gap-3">
 										<div className="relative shrink-0 has-[[data-avatar-viewer]]:z-10">
-											<div className="h-10 w-10 overflow-hidden rounded-xl border border-border/70 bg-card">
+											<div className="size-[44px] overflow-hidden rounded-xl border border-border/70 bg-card">
 												{npc.imageUrl ? (
 													<img
 														src={npc.imageUrl}
 														alt={npc.name}
-														className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-200"
+														className="h-full w-full object-cover"
 													/>
 												) : (
-													<div className="flex h-full w-full items-center justify-center font-bold text-fuchsia-400 text-xs select-none">
+													<div className="flex h-full w-full items-center justify-center font-bold text-muted-foreground text-xs select-none">
 														{npc.name?.charAt(0) || "?"}
 													</div>
 												)}
@@ -206,46 +163,27 @@ export function DashboardKeyNpcs({
 													{npc.name}
 												</Link>
 												{npc.isAlive === false && (
-													<span className="rounded-md border border-rose-500/40 bg-rose-500/15 px-1.5 py-0.5 text-[9px] font-bold text-rose-400 inline-flex items-center gap-0.5">
-														<Skull className="h-2.5 w-2.5" />
+													<span className="text-xs font-medium text-muted-foreground">
 														Morto
 													</span>
 												)}
 											</div>
-											<p className="text-[11px] text-muted-foreground truncate">
-												{npc.role || "NPC"} {npc.race ? `• ${npc.race}` : ""}
+											<p className="panel-details">
+												<span>{npc.role || "NPC"}</span>
+												{npc.importance === "boss" && (
+													<span>Ameaça Maior / Boss</span>
+												)}
+												{disposition && <span>{disposition}</span>}
+												{npc.location && <span>{npc.location}</span>}
 											</p>
+											{npc.motivations && (
+												<p className="line-clamp-2 text-sm text-muted-foreground">
+													"{npc.motivations}"
+												</p>
+											)}
 										</div>
 									</div>
-
-									{/* Badges */}
-									<div className="mt-3 flex flex-wrap items-center gap-1.5 text-[10px]">
-										<span
-											className={`rounded-md border px-2 py-0.5 font-bold uppercase tracking-wider ${importanceMeta.className}`}
-										>
-											{importanceMeta.label}
-										</span>
-										<span
-											className={`rounded-md border px-2 py-0.5 font-semibold ${dispMeta.color}`}
-										>
-											{dispMeta.label}
-										</span>
-										{npc.location && (
-											<span className="rounded-md border border-border/60 bg-card px-2 py-0.5 text-muted-foreground inline-flex items-center gap-1">
-												<MapPin className="h-2.5 w-2.5 text-rose-400" />
-												<span className="truncate max-w-[100px]">
-													{npc.location}
-												</span>
-											</span>
-										)}
-									</div>
 								</div>
-
-								{npc.motivations && (
-									<p className="mt-2.5 text-[11px] leading-snug text-muted-foreground/90 line-clamp-2 italic border-t border-border/30 pt-2">
-										"{npc.motivations}"
-									</p>
-								)}
 							</div>
 						);
 					})}
@@ -253,7 +191,7 @@ export function DashboardKeyNpcs({
 			) : (
 				<div className="mt-4 flex flex-col items-center justify-center rounded-xl border border-dashed border-border/70 p-6 text-center bg-background/30 suave:border-transparent suave:bg-transparent suave:py-4">
 					<div className="flex h-10 w-10 items-center justify-center rounded-full bg-fuchsia-500/10 text-fuchsia-400 mb-2 suave:hidden">
-						<Users className="h-5 w-5" />
+						<RpgParty className="h-5 w-5" />
 					</div>
 					<p className="text-sm font-bold text-foreground">
 						Nenhum NPC registrado

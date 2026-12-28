@@ -11,7 +11,8 @@ const buttonVariants = cva(
 		variants: {
 			variant: {
 				default:
-					"relative isolate overflow-hidden border-primary/35 bg-[linear-gradient(180deg,oklch(0.30_0.07_290)_0%,oklch(0.22_0.055_290)_52%,oklch(0.17_0.04_290)_100%)] text-white shadow-[inset_0_1px_0_oklch(1_0_0/0.16),inset_0_-1px_0_oklch(0_0_0/0.22),0_14px_32px_-22px_var(--primary)] before:pointer-events-none before:absolute before:inset-x-0 before:top-0 before:h-px before:bg-linear-to-r before:from-transparent before:via-white/35 before:to-transparent after:pointer-events-none after:absolute after:inset-0 after:bg-[radial-gradient(ellipse_120%_80%_at_50%_0%,var(--primary-glow),transparent_55%)] after:opacity-45 hover:border-primary/55 hover:bg-[linear-gradient(180deg,oklch(0.34_0.08_290)_0%,oklch(0.25_0.065_290)_52%,oklch(0.19_0.045_290)_100%)] hover:shadow-[inset_0_1px_0_oklch(1_0_0/0.18),inset_0_-1px_0_oklch(0_0_0/0.18),0_18px_40px_-22px_var(--primary)]",
+					// Cor de impacto (ref. Blitz): gradiente saturado da marca, sem borda.
+					"relative isolate overflow-hidden border-transparent bg-[linear-gradient(155deg,var(--impact-from),var(--impact-to))] text-white shadow-[inset_0_1px_0_oklch(1_0_0/0.18)] after:pointer-events-none after:absolute after:inset-0 after:bg-white after:opacity-0 after:transition-opacity after:duration-150 hover:after:opacity-[0.08] aria-expanded:after:opacity-[0.08]",
 				outline:
 					"border-border/80 bg-background/65 text-foreground shadow-xs hover:border-primary/35 hover:bg-primary/10 hover:text-primary dark:bg-input/30 dark:border-input dark:hover:bg-primary/10 aria-expanded:border-primary/35 aria-expanded:bg-primary/10 aria-expanded:text-primary",
 				secondary:

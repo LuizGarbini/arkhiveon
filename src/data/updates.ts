@@ -11,6 +11,60 @@ export interface UpdateEntry {
 
 export const CHANGELOG_DATA: UpdateEntry[] = [
 	{
+		id: "v1.6.200-console-admin-planos-auditoria",
+		version: "1.6.200",
+		date: "19/12/2026",
+		title: "Console Admin: planos de usuários e auditoria",
+		description:
+			"O Console Admin ganhou a seção Planos & Auditoria. O Super-Admin vê e pesquisa todos os usuários e concede ou remove o plano Pro direto na lista, com confirmação antes de voltar para Free. Administradores delegados consultam um usuário pelo e-mail exato. A auditoria mostra as ações recentes.",
+		bullets: [],
+	},
+	{
+		id: "v1.6.199-console-admin-lista-usuarios-base",
+		version: "1.6.199",
+		date: "19/12/2026",
+		title: "Base da lista de usuários do Console Admin",
+		description:
+			"Preparação no banco para o Super-Admin ver e pesquisar os usuários cadastrados na tela de Administradores. A lista em si chega em uma próxima atualização.",
+		bullets: [],
+	},
+	{
+		id: "v1.6.198-console-admin-pilotos",
+		version: "1.6.198",
+		date: "19/12/2026",
+		title: "Console Admin: pilotos de IA da Mesa e Biblioteca",
+		description:
+			"Administradores da plataforma agora buscam campanhas no Console Admin e ligam ou desligam os pilotos de IA da Mesa e de Biblioteca PDF. O dono da campanha aparece sempre mascarado. A tela de Administradores ganhou campos e botão mais legíveis.",
+		bullets: [],
+	},
+	{
+		id: "v1.6.197-console-admin-administradores",
+		version: "1.6.197",
+		date: "19/12/2026",
+		title: "Console Admin: administradores da plataforma",
+		description:
+			"O Super-Admin agora concede e revoga o acesso de administradores pelo Console Admin. A lista mostra quem concedeu, a data no horário de Brasília e o que cada admin pode gerenciar. No celular, o menu do console fecha com a tecla Esc.",
+		bullets: [],
+	},
+	{
+		id: "v1.6.196-console-admin",
+		version: "1.6.196",
+		date: "19/12/2026",
+		title: "Primeira versão do Console Admin",
+		description:
+			"Administradores da plataforma agora têm uma área própria, o Console Admin, com um atalho na barra lateral que só aparece para eles. Quem não é administrador vê um aviso de acesso restrito ao tentar abrir essa área.",
+		bullets: [],
+	},
+	{
+		id: "v1.6.195-base-painel-administracao",
+		version: "1.6.195",
+		date: "19/12/2026",
+		title: "Base de segurança para o painel de administração",
+		description:
+			"Prepara a base de dados do futuro painel de administração da plataforma, com controle restrito de administradores, liberação de pilotos por campanha, ajuste de planos e histórico de auditoria.",
+		bullets: [],
+	},
+	{
 		id: "v1.6.194-excluir-campanha-owner",
 		version: "1.6.194",
 		date: "24/11/2026",

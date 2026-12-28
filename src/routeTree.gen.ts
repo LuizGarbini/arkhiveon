@@ -25,6 +25,7 @@ import { Route as ConsumoRouteImport } from './routes/consumo'
 import { Route as BillingRouteImport } from './routes/billing'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as ArquivosSecretosRouteImport } from './routes/arquivos-secretos'
+import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AccountRouteImport } from './routes/account'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as SheetsIndexRouteImport } from './routes/sheets/index'
@@ -128,6 +129,11 @@ const AuthRoute = AuthRouteImport.update({
 const ArquivosSecretosRoute = ArquivosSecretosRouteImport.update({
   id: '/arquivos-secretos',
   path: '/arquivos-secretos',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminRoute = AdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AccountRoute = AccountRouteImport.update({
@@ -254,6 +260,7 @@ const CampaignsCampaignIdVttRoute = CampaignsCampaignIdVttRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
+  '/admin': typeof AdminRoute
   '/arquivos-secretos': typeof ArquivosSecretosRoute
   '/auth': typeof AuthRoute
   '/billing': typeof BillingRoute
@@ -296,6 +303,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
+  '/admin': typeof AdminRoute
   '/arquivos-secretos': typeof ArquivosSecretosRoute
   '/auth': typeof AuthRoute
   '/billing': typeof BillingRoute
@@ -339,6 +347,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/account': typeof AccountRoute
+  '/admin': typeof AdminRoute
   '/arquivos-secretos': typeof ArquivosSecretosRoute
   '/auth': typeof AuthRoute
   '/billing': typeof BillingRoute
@@ -383,6 +392,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/account'
+    | '/admin'
     | '/arquivos-secretos'
     | '/auth'
     | '/billing'
@@ -425,6 +435,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/account'
+    | '/admin'
     | '/arquivos-secretos'
     | '/auth'
     | '/billing'
@@ -467,6 +478,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/account'
+    | '/admin'
     | '/arquivos-secretos'
     | '/auth'
     | '/billing'
@@ -510,6 +522,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AccountRoute: typeof AccountRoute
+  AdminRoute: typeof AdminRoute
   ArquivosSecretosRoute: typeof ArquivosSecretosRoute
   AuthRoute: typeof AuthRoute
   BillingRoute: typeof BillingRoute
@@ -662,6 +675,13 @@ declare module '@tanstack/react-router' {
       path: '/arquivos-secretos'
       fullPath: '/arquivos-secretos'
       preLoaderRoute: typeof ArquivosSecretosRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin': {
+      id: '/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/account': {
@@ -838,6 +858,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AccountRoute: AccountRoute,
+  AdminRoute: AdminRoute,
   ArquivosSecretosRoute: ArquivosSecretosRoute,
   AuthRoute: AuthRoute,
   BillingRoute: BillingRoute,

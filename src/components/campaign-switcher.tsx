@@ -1,6 +1,6 @@
 import {
 	Check,
-	ChevronDown,
+	ChevronsUpDown,
 	Globe2,
 	Pencil,
 	Plus,
@@ -41,22 +41,12 @@ import {
 import { Skeleton } from "./ui/skeleton";
 import { WorldForm } from "./world-form";
 
+/** Papel como texto discreto: sem cor por papel (nada de selo amarelo). */
 function RoleBadge({ role }: { role: MembershipRole | undefined }) {
-	const styles =
-		role === "owner"
-			? "border-amber-500/20 bg-amber-500/15 text-amber-500"
-			: role === "editor"
-				? "border-blue-500/20 bg-blue-500/15 text-blue-500"
-				: "border-indigo-500/20 bg-indigo-500/15 text-indigo-400";
 	const label =
 		role === "owner" ? "Mestre" : role === "editor" ? "Co-Mestre" : "Jogador";
 	return (
-		<span
-			className={cn(
-				"inline-flex shrink-0 items-center rounded-full border px-1.5 py-0.5 text-[8px] font-bold shadow-xs",
-				styles,
-			)}
-		>
+		<span className="inline-flex shrink-0 items-center whitespace-nowrap rounded-md bg-foreground/[0.06] px-1.5 py-px text-[11px] font-medium text-muted-foreground">
 			{label}
 		</span>
 	);
@@ -77,13 +67,17 @@ function campaignInitials(name: string): string {
 		.slice(0, 2);
 }
 
+/**
+ * Avatares das mesas: o matiz ainda distingue uma mesa da outra, mas com
+ * croma baixo, para a lateral não virar um arco-íris.
+ */
 const CAMPAIGN_COLORS = [
-	"from-primary to-fuchsia-600",
-	"from-emerald-500 to-teal-600",
-	"from-amber-500 to-orange-600",
-	"from-rose-500 to-pink-600",
-	"from-sky-500 to-blue-600",
-	"from-violet-500 to-purple-600",
+	"from-[oklch(0.46_0.07_290)] to-[oklch(0.36_0.06_290)]",
+	"from-[oklch(0.46_0.05_190)] to-[oklch(0.36_0.04_190)]",
+	"from-[oklch(0.46_0.05_250)] to-[oklch(0.36_0.04_250)]",
+	"from-[oklch(0.46_0.05_330)] to-[oklch(0.36_0.04_330)]",
+	"from-[oklch(0.46_0.04_150)] to-[oklch(0.36_0.03_150)]",
+	"from-[oklch(0.46_0.03_270)] to-[oklch(0.36_0.02_270)]",
 ];
 
 function colorForIndex(index: number): string {
@@ -228,14 +222,14 @@ export function CampaignSwitcher({
 			<DropdownMenu open={isOpen} onOpenChange={setIsOpen}>
 				<DropdownMenuTrigger
 					className={cn(
-						"flex w-full items-center overflow-hidden rounded-2xl border border-border/60 bg-background/45 transition-[background-color,border-color,box-shadow,transform,padding] duration-300 hover:border-primary/25 hover:bg-primary/8 active:scale-[0.98] focus:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/15",
-						isCollapsed ? "justify-center p-2" : "justify-start gap-3 p-3",
+						"flex min-h-[54px] w-full items-center overflow-hidden rounded-lg border border-sidebar-border bg-sidebar-accent/40 transition-[background-color,padding] duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring [@media(hover:hover)]:hover:bg-sidebar-accent",
+						isCollapsed ? "justify-center p-1.5" : "justify-start gap-3 p-2",
 					)}
 					aria-label="Trocar Mundo ou campanha"
 				>
 					<div
 						className={cn(
-							"flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-linear-to-br text-[10px] font-bold text-white shadow-sm",
+							"flex size-9 shrink-0 items-center justify-center rounded-xl bg-linear-to-br text-[10px] font-bold text-white",
 							colorForIndex(activeIndex >= 0 ? activeIndex : 0),
 						)}
 					>
@@ -254,7 +248,7 @@ export function CampaignSwitcher({
 						)}
 					>
 						<div className="flex min-w-0 items-center gap-1.5">
-							<span className="truncate text-[12px] font-bold">
+							<span className="truncate text-[13px] font-bold text-foreground">
 								{activeCampaign?.name ??
 									(campaignsPending ? (
 										<Skeleton
@@ -301,11 +295,10 @@ export function CampaignSwitcher({
 							</span>
 						)}
 					</div>
-					<ChevronDown
+					<ChevronsUpDown
 						className={cn(
-							"h-3.5 w-3.5 shrink-0 text-muted-foreground transition-[opacity,transform,width] duration-300",
+							"h-3.5 shrink-0 text-muted-foreground transition-[opacity,width] duration-300",
 							isCollapsed ? "w-0 opacity-0" : "w-3.5 opacity-100",
-							isOpen ? "rotate-0" : "-rotate-90",
 						)}
 					/>
 				</DropdownMenuTrigger>
@@ -346,7 +339,7 @@ export function CampaignSwitcher({
 											"group/item flex items-center justify-between rounded-xl px-2 py-1.5 transition-colors",
 											isSelected
 												? "bg-sky-500/15 border border-sky-500/30 text-sky-200"
-												: "hover:bg-muted/40 text-muted-foreground hover:text-foreground",
+												: "border border-transparent text-muted-foreground [@media(hover:hover)]:hover:border-border [@media(hover:hover)]:hover:bg-foreground/10 [@media(hover:hover)]:hover:text-foreground",
 										)}
 									>
 										<button
@@ -447,7 +440,7 @@ export function CampaignSwitcher({
 											"group/item flex items-center justify-between rounded-xl p-1.5 transition-colors",
 											isSelected
 												? "bg-primary/15 border border-primary/30"
-												: "hover:bg-muted/40",
+												: "border border-transparent [@media(hover:hover)]:hover:border-border [@media(hover:hover)]:hover:bg-foreground/10",
 										)}
 									>
 										<button

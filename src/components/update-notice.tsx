@@ -1,5 +1,5 @@
 import { useRouterState } from "@tanstack/react-router";
-import { Download } from "lucide-react";
+import { Download, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
@@ -9,14 +9,19 @@ import { cn } from "@/lib/utils";
  * para o canto (desktop) ou sobe acima das barras do rodapé (celular) para
  * não cobrir o zoom/tela cheia; no celular também começa depois da barra de
  * ferramentas lateral (left-20), para não cobrir "Configurações do Grid".
+ * O convite de instalação (PWA) reaproveita a mesma caixa com outro título.
  */
 export function UpdateNotice({
 	label,
+	title = "Nova versão disponível",
+	icon: Icon = Download,
 	description,
 	descriptionTone = "muted",
 	actions,
 }: {
 	label: string;
+	title?: string;
+	icon?: LucideIcon;
 	description: ReactNode;
 	descriptionTone?: "muted" | "error";
 	actions: ReactNode;
@@ -36,12 +41,12 @@ export function UpdateNotice({
 			)}
 			style={{ marginBottom: "env(safe-area-inset-bottom)" }}
 		>
-			<Download
+			<Icon
 				className="mt-0.5 size-4 shrink-0 text-muted-foreground"
 				aria-hidden
 			/>
 			<div className="min-w-0 flex-1">
-				<p className="text-sm font-medium">Nova versão disponível</p>
+				<p className="text-sm font-medium">{title}</p>
 				<p
 					className={
 						descriptionTone === "error"

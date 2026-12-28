@@ -142,6 +142,22 @@ async function openAndClose(label: string, title: string, src?: string) {
 }
 
 describe("tela cheia no painel da campanha (1c-2)", () => {
+	it.each([
+		[0, "Sem PV"],
+		[6, "PV baixos"],
+		[7, null],
+	] as const)("com %i de 20 PV, indica risco por texto", (health, aviso) => {
+		render(
+			<DashboardPartyRoster
+				characters={[character({ health })]}
+				isViewer={true}
+			/>,
+		);
+		expect(screen.getByText(`${health} / 20`)).toBeTruthy();
+		expect(
+			screen.queryByText(/^(Sem PV|PV baixos)$/)?.textContent ?? null,
+		).toBe(aviso);
+	});
 	it("mantém a unidade com deslocamento zero e abre a ficha específica", () => {
 		const { container } = render(
 			<DashboardPartyRoster
