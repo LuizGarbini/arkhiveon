@@ -218,4 +218,152 @@ const DRAGAO: CampaignPack = {
 	],
 };
 
-export const CAMPAIGN_PACKS: readonly CampaignPack[] = [VIGILIA, DRAGAO];
+const ATLAS: CampaignPack = {
+	id: "atlas-de-lugares",
+	name: "Atlas de Lugares",
+	description:
+		"Vinte e três lugares avulsos para encaixar em qualquer história: vilas, lojas, um solar, castelo, torres, criptas e cavernas. Várias folhas trazem todos os andares lado a lado.",
+	credit: DRAGAO.credit,
+	scenes: [
+		dyson(
+			"vila-murada",
+			"A Vila Murada",
+			"Paliçada, ponte e um moinho do outro lado do rio.",
+			[2596, 1888, 44, 32],
+		),
+		dyson(
+			"forte-montanha",
+			"O Forte da Montanha",
+			"Um povoado encaixado no desfiladeiro, atrás da muralha.",
+			[2665, 2080, 41, 32],
+		),
+		dyson(
+			"taverna-grande",
+			"A Taverna do Sapo",
+			"Salão, quartos no andar de cima e adega.",
+			[2592, 1680, 54, 35],
+		),
+		dyson(
+			"armazem",
+			"O Armazém",
+			"Loja de secos e molhados, com telhado, térreo e sobrado.",
+			[2668, 1380, 29, 15],
+		),
+		dyson(
+			"boticario",
+			"O Boticário",
+			"Balcão de ervas, quarto no alto e um porão escavado.",
+			[2100, 1600, 21, 16],
+		),
+		dyson(
+			"ferraria",
+			"A Ferraria",
+			"Forja no térreo, casa em cima e sótão.",
+			[2376, 2728, 27, 31],
+		),
+		dyson(
+			"solar",
+			"O Solar",
+			"A casa do nobre, com três andares e a torre.",
+			[1475, 2655, 25, 45],
+		),
+		dyson(
+			"poroes-solar",
+			"Os Porões do Solar",
+			"O que a família guarda debaixo da casa.",
+			[1898, 2628, 26, 36],
+		),
+		dyson(
+			"circulo-pedras",
+			"O Círculo de Pedras",
+			"Menires no alto de um rochedo cercado de água.",
+			[2576, 2208, 28, 24],
+		),
+		dyson(
+			"caverna-lago",
+			"A Caverna do Lago",
+			"Dois lagos subterrâneos e uma escada talhada na pedra.",
+			[2673, 2511, 33, 31],
+		),
+		dyson(
+			"ruinas-torres",
+			"As Ruínas das Torres",
+			"Torres caídas em volta de um pátio; cada uma tem seu porão.",
+			[1674, 2592, 31, 48],
+		),
+		dyson(
+			"cripta-sumidouro",
+			"A Cripta do Sumidouro",
+			"O chão cedeu e abriu caminho para a cripta.",
+			[1464, 2623, 24, 43],
+		),
+		dyson(
+			"tumba-descida",
+			"A Tumba da Descida",
+			"Uma rampa em espiral até os salões funerários.",
+			[2580, 1548, 30, 18],
+		),
+		dyson(
+			"sepulcro",
+			"O Sepulcro Profundo",
+			"Três níveis de túneis até a câmara do fundo.",
+			[1776, 2590, 24, 35],
+		),
+		dyson(
+			"castelo-patio",
+			"O Castelo: pátio",
+			"A fortaleza no alto do penhasco.",
+			[1672, 2584, 22, 34],
+		),
+		dyson(
+			"castelo-andares",
+			"O Castelo: andares de cima",
+			"Torres, aposentos e o caminho das muralhas.",
+			[1672, 2584, 22, 34],
+		),
+		dyson(
+			"castelo-masmorras",
+			"O Castelo: masmorras",
+			"Celas e passagens debaixo do pátio.",
+			[1672, 2584, 22, 34],
+		),
+		dyson(
+			"torre-grifo",
+			"A Torre do Grifo",
+			"Seis andares, do portão ao ninho no topo.",
+			[1968, 2624, 24, 32],
+		),
+		dyson(
+			"torre-grifo-masmorras",
+			"A Torre do Grifo: masmorras",
+			"Seis níveis descendo sob a torre.",
+			[1968, 2624, 24, 32],
+		),
+		dyson(
+			"torre-arconte",
+			"A Torre do Arconte",
+			"Uma torre de seis lados e as salas escavadas ao redor.",
+			[2590, 1776, 35, 24],
+		),
+		dyson(
+			"templo-andares",
+			"O Templo: andares de cima",
+			"Galerias, celas e o terraço sobre o grande salão.",
+			[2592, 2511, 32, 31],
+		),
+		dyson(
+			"forte-goblin",
+			"O Forte Tomado",
+			"Ruína na montanha, com subsolo, térreo e andar de cima.",
+			[2448, 2601, 48, 51],
+		),
+		dyson(
+			"covil-garra",
+			"O Covil da Garra",
+			"Um labirinto de salas para o confronto com o chefe.",
+			[2125, 2635, 25, 31],
+		),
+	],
+};
+
+export const CAMPAIGN_PACKS: readonly CampaignPack[] = [VIGILIA, DRAGAO, ATLAS];
