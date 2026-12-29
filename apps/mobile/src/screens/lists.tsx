@@ -3,7 +3,6 @@ import { useDeferredValue, useMemo, useState } from "react";
 import { FlatList, ScrollView, StyleSheet, Text, View } from "react-native";
 import type { Character, Session } from "@/lib/store/types";
 import { useCampaign } from "../campaign";
-import { classLine, healthMax, systemName } from "../character";
 import { useCanCreate, useEntities, useWorldOverview } from "../data";
 import {
 	type Entity,
@@ -15,16 +14,14 @@ import {
 	type WorldKind,
 	worldKinds,
 } from "../entities";
-import { Icon } from "../icon";
 import { type StackParams, useNav } from "../navigation";
+import { PersonRow } from "../person-row";
 import { useUserId } from "../session";
-import { color, font, gutter, radius, text } from "../theme";
-import { ink, toneOf } from "../tones";
+import { color, font, gutter, text } from "../theme";
 import {
 	Appear,
 	Empty,
 	Failure,
-	HpBar,
 	IconButton,
 	MenuRow,
 	ScreenHeader,
@@ -35,7 +32,6 @@ import {
 	usePull,
 } from "../ui";
 import { kindArt } from "../world-art";
-import { CharacterBackdrop } from "./character-art";
 import { ArtTile, WorldCard } from "./world-cards";
 
 /** Busca pequena demais não merece um campo ocupando a tela. */
@@ -65,6 +61,7 @@ function ListBody<T extends Entity>({
 	found,
 	renderItem,
 	columns = 1,
+	gap,
 	searching,
 	emptyAction,
 }: {
@@ -79,6 +76,8 @@ function ListBody<T extends Entity>({
 	renderItem: (item: T, index: number) => React.ReactElement;
 	/** Quantos cartões por linha. */
 	columns?: number;
+	/** Espaço entre as linhas; com divisória, nenhum. */
+	gap: number;
 	searching: boolean;
 	emptyAction?: { label: string; onPress: () => void };
 }) {
@@ -97,7 +96,7 @@ function ListBody<T extends Entity>({
 			: kinds[kind];
 	return (
 		<FlatList
-			contentContainerStyle={styles.list}
+			contentContainerStyle={[styles.list, { gap }]}
 			columnWrapperStyle={columns > 1 ? styles.columns : undefined}
 			data={found}
 			numColumns={columns}
@@ -160,13 +159,7 @@ export function CharactersScreen() {
 		<View style={styles.screen}>
 			<ScreenHeader subtitle={active?.name} title="Fichas">
 				{canCreate ? (
-					<IconButton
-						filled
-						icon="add"
-						label="Nova ficha"
-						onPress={create}
-						tint={color.primary}
-					/>
+					<IconButton filled icon="add" label="Nova ficha" onPress={create} />
 				) : null}
 			</ScreenHeader>
 			<View style={styles.tools}>
@@ -193,49 +186,13 @@ export function CharactersScreen() {
 					canCreate ? { label: "Criar ficha", onPress: create } : undefined
 				}
 				found={shown}
+				gap={0}
 				kind="character"
 				query={query}
-				renderItem={(item: Character) => <CharacterRow character={item} />}
+				renderItem={(item: Character) => <PersonRow character={item} />}
 				searching={search.trim() !== ""}
 			/>
 		</View>
-	);
-}
-
-function CharacterRow({ character }: { character: Character }) {
-	const nav = useNav();
-	const max = healthMax(character);
-	const name = character.characterName || "Sem nome";
-	const tone = toneOf(character);
-	return (
-		<Touchable
-			accessibilityLabel={`${name}, ${classLine(character)}, ${character.health} de ${max} pontos de vida`}
-			onPress={() => nav.navigate("Sheet", { id: character.id })}
-			style={styles.hero}
-		>
-			<CharacterBackdrop character={character} />
-			<View style={styles.heroGap} />
-			<View style={styles.rowText}>
-				<Text numberOfLines={1} style={text.strong}>
-					{name}
-				</Text>
-				<Text numberOfLines={1} style={[text.small, { color: ink(tone) }]}>
-					{classLine(character) || systemName(character.system)}
-				</Text>
-			</View>
-			{max > 0 ? (
-				<View style={styles.hp}>
-					<Text
-						maxFontSizeMultiplier={1.2}
-						style={[styles.hpText, character.health <= 0 && styles.hpDown]}
-					>
-						{character.health}
-						<Text style={styles.hpMax}>/{max}</Text>
-					</Text>
-					<HpBar current={character.health} height={4} max={max} />
-				</View>
-			) : null}
-		</Touchable>
 	);
 }
 
@@ -249,13 +206,7 @@ export function SessionsScreen() {
 		<View style={styles.screen}>
 			<ScreenHeader subtitle={active?.name} title="Sessões">
 				{canCreate ? (
-					<IconButton
-						filled
-						icon="add"
-						label="Nova sessão"
-						onPress={create}
-						tint={color.primary}
-					/>
+					<IconButton filled icon="add" label="Nova sessão" onPress={create} />
 				) : null}
 			</ScreenHeader>
 			{query.items.length >= searchFrom ? (
@@ -272,14 +223,11 @@ export function SessionsScreen() {
 					canCreate ? { label: "Registrar sessão", onPress: create } : undefined
 				}
 				found={found}
+				gap={0}
 				kind="session"
 				query={query}
 				renderItem={(item: Session, index) => (
-					<SessionRow
-						first={index === 0}
-						last={index === found.length - 1}
-						session={item}
-					/>
+					<SessionRow first={index === 0} session={item} />
 				)}
 				searching={search.trim() !== ""}
 			/>
@@ -287,39 +235,27 @@ export function SessionsScreen() {
 	);
 }
 
-/** A campanha como linha do tempo: a mais recente vem acesa. */
-function SessionRow({
-	session,
-	first,
-	last,
-}: {
-	session: Session;
-	first: boolean;
-	last: boolean;
-}) {
+/** A campanha capítulo a capítulo, do mais novo para o mais velho. */
+function SessionRow({ session, first }: { session: Session; first: boolean }) {
 	const nav = useNav();
 	const excerpt = session.summary || session.cliffhanger;
 	return (
-		<View style={styles.moment}>
-			<View style={styles.rail}>
-				<View style={[styles.line, first && styles.lineFirst]} />
-				<View style={[styles.number, first && styles.numberOn]}>
-					<Text
-						allowFontScaling={false}
-						style={[styles.numberText, first && styles.numberTextOn]}
-					>
-						{session.number}
-					</Text>
-				</View>
-				<View style={[styles.lineRest, last && styles.lineNone]} />
-			</View>
-			<Touchable
-				onPress={() =>
-					nav.navigate("Detail", { kind: "session", id: session.id })
-				}
-				style={[styles.chapter, first && styles.chapterOn]}
+		<Touchable
+			accessibilityLabel={`Sessão ${session.number}: ${session.title || "sem título"}`}
+			onPress={() =>
+				nav.navigate("Detail", { kind: "session", id: session.id })
+			}
+			style={styles.chapter}
+		>
+			<Text
+				adjustsFontSizeToFit
+				allowFontScaling={false}
+				numberOfLines={1}
+				style={[styles.number, first && styles.numberOn]}
 			>
-				{session.date ? <Text style={text.label}>{session.date}</Text> : null}
+				{session.number}
+			</Text>
+			<View style={styles.chapterText}>
 				<Text
 					maxFontSizeMultiplier={1.2}
 					numberOfLines={2}
@@ -327,11 +263,14 @@ function SessionRow({
 				>
 					{session.title || `Sessão ${session.number}`}
 				</Text>
-				<Text numberOfLines={first ? 4 : 2} style={text.small}>
-					{excerpt || "Sem resumo"}
-				</Text>
-			</Touchable>
-		</View>
+				{excerpt ? (
+					<Text numberOfLines={first ? 4 : 2} style={text.small}>
+						{excerpt}
+					</Text>
+				) : null}
+				{session.date ? <Text style={text.label}>{session.date}</Text> : null}
+			</View>
+		</Touchable>
 	);
 }
 
@@ -358,40 +297,11 @@ export function WorldScreen() {
 							<Appear key={kind} order={index} style={styles.tileSlot}>
 								<ArtTile
 									art={kindArt[kind]}
-									label={`${spec.plural}${count === null ? "" : `, ${count}`}`}
+									count={count}
+									detail={latest[0] ?? (count === 0 ? "Nada ainda" : " ")}
+									label={spec.plural}
 									onPress={() => nav.navigate("World", { kind })}
-									tint={spec.tint}
-								>
-									<View style={styles.tileTop}>
-										<View style={styles.tileIcon}>
-											<Icon name={spec.icon} size={20} color={spec.tint} />
-										</View>
-										{count ? (
-											<Text
-												maxFontSizeMultiplier={1.2}
-												style={styles.tileCount}
-											>
-												{count}
-											</Text>
-										) : null}
-									</View>
-									<View>
-										<Text
-											maxFontSizeMultiplier={1.2}
-											numberOfLines={1}
-											style={styles.tileTitle}
-										>
-											{spec.plural}
-										</Text>
-										<Text
-											maxFontSizeMultiplier={1.2}
-											numberOfLines={1}
-											style={styles.tileLatest}
-										>
-											{latest[0] ?? (count === 0 ? "Nada ainda" : " ")}
-										</Text>
-									</View>
-								</ArtTile>
+								/>
 							</Appear>
 						);
 					})}
@@ -436,12 +346,7 @@ export function WorldListScreen({
 		<View style={styles.screen}>
 			<ScreenHeader onBack={() => nav.goBack()} title={spec.plural}>
 				{canCreate ? (
-					<IconButton
-						icon="add"
-						label={spec.create}
-						onPress={create}
-						tint={color.primary}
-					/>
+					<IconButton icon="add" label={spec.create} onPress={create} />
 				) : null}
 			</ScreenHeader>
 			{query.items.length >= searchFrom ? (
@@ -458,6 +363,7 @@ export function WorldListScreen({
 					canCreate ? { label: spec.create, onPress: create } : undefined
 				}
 				found={found}
+				gap={kind === "location" || kind === "item" ? 14 : 0}
 				kind={kind}
 				query={query}
 				columns={kind === "item" ? 2 : 1}
@@ -480,82 +386,35 @@ const styles = StyleSheet.create({
 	tools: { gap: 8, paddingHorizontal: gutter, paddingBottom: 6 },
 	list: {
 		flexGrow: 1,
-		gap: 10,
 		paddingHorizontal: gutter,
 		paddingTop: 4,
 		paddingBottom: 24,
 	},
 	columns: { gap: 10 },
-	hero: {
-		minHeight: 92,
-		flexDirection: "row",
-		alignItems: "center",
-		gap: 12,
-		paddingRight: 14,
-		overflow: "hidden",
-		borderRadius: radius.lg,
-		borderWidth: StyleSheet.hairlineWidth,
-		borderColor: color.border,
-		backgroundColor: color.card,
-	},
-	heroGap: { width: 104 },
-	moment: { flexDirection: "row", gap: 12 },
-	rail: { width: 40, alignItems: "center" },
-	line: { width: 2, height: 14, backgroundColor: color.border },
-	lineFirst: { backgroundColor: "transparent" },
-	lineRest: {
-		flex: 1,
-		width: 2,
-		marginBottom: -10,
-		backgroundColor: color.border,
-	},
-	lineNone: { backgroundColor: "transparent" },
 	chapter: {
-		flex: 1,
-		minWidth: 0,
-		gap: 3,
-		padding: 14,
-		borderRadius: radius.lg,
-		borderWidth: StyleSheet.hairlineWidth,
-		borderColor: color.border,
-		backgroundColor: color.card,
+		flexDirection: "row",
+		gap: 14,
+		paddingVertical: 16,
+		borderBottomWidth: StyleSheet.hairlineWidth,
+		borderBottomColor: color.border,
 	},
-	chapterOn: {
-		borderColor: "hsla(256, 91%, 75%, 0.4)",
-		backgroundColor: color.elevated,
+	chapterText: { flex: 1, minWidth: 0, gap: 4 },
+	number: {
+		width: 46,
+		color: color.mutedForeground,
+		fontFamily: font.bold,
+		fontSize: 32,
+		lineHeight: 36,
+		letterSpacing: -1.4,
+		fontVariant: ["tabular-nums"],
 	},
+	numberOn: { color: color.foreground },
 	chapterTitle: {
 		color: color.foreground,
 		fontFamily: font.display,
 		fontSize: 17,
 		lineHeight: 23,
 	},
-	rowText: { flex: 1, minWidth: 0, gap: 2 },
-	hp: { width: 64, gap: 5, alignItems: "flex-end" },
-	hpDown: { color: color.destructive },
-	hpText: {
-		color: color.foreground,
-		fontFamily: font.semibold,
-		fontSize: 14,
-		fontVariant: ["tabular-nums"],
-	},
-	hpMax: { color: color.mutedForeground, fontFamily: font.regular },
-	number: {
-		width: 40,
-		height: 40,
-		borderRadius: 20,
-		alignItems: "center",
-		justifyContent: "center",
-		borderWidth: 1.5,
-		borderColor: color.border,
-		backgroundColor: color.card,
-	},
-	numberOn: {
-		borderColor: color.primary,
-		backgroundColor: color.primaryStrong,
-	},
-	numberTextOn: { color: color.onPrimary },
-	numberText: { color: color.primary, fontFamily: font.bold, fontSize: 15 },
 	world: { paddingHorizontal: gutter, paddingBottom: 24 },
 	grid: {
 		flexDirection: "row",
@@ -565,35 +424,4 @@ const styles = StyleSheet.create({
 		paddingBottom: 10,
 	},
 	tileSlot: { flexBasis: "45%", flexGrow: 1 },
-	tileTop: {
-		flexDirection: "row",
-		alignItems: "center",
-		justifyContent: "space-between",
-	},
-	tileIcon: {
-		width: 36,
-		height: 36,
-		borderRadius: 18,
-		alignItems: "center",
-		justifyContent: "center",
-		backgroundColor: "hsla(253, 25%, 6%, 0.72)",
-	},
-	tileTitle: {
-		color: color.foreground,
-		fontFamily: font.display,
-		fontSize: 18,
-		lineHeight: 24,
-	},
-	tileLatest: {
-		color: "hsl(250, 25%, 84%)",
-		fontFamily: font.regular,
-		fontSize: 13,
-		lineHeight: 18,
-	},
-	tileCount: {
-		color: color.foreground,
-		fontFamily: font.bold,
-		fontSize: 20,
-		fontVariant: ["tabular-nums"],
-	},
 });

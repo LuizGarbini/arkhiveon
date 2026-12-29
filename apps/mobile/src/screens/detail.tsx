@@ -20,7 +20,7 @@ import { useCampaign } from "../campaign";
 import { useCanDelete, useCanEdit, useEntity, useSaveEntity } from "../data";
 import { entityTitle, kinds, read } from "../entities";
 import { type StackParams, useNav } from "../navigation";
-import { color, font, gutter, radius, text, titleSize } from "../theme";
+import { color, font, gutter, text, titleSize } from "../theme";
 import {
 	Avatar,
 	Empty,
@@ -36,7 +36,6 @@ import {
 	attitudeTints,
 	bannerTint,
 	dangerTints,
-	fade,
 	itemArt,
 	kindArt,
 	locationArt,
@@ -128,7 +127,7 @@ export function DetailScreen({
 	const pills = fields.flatMap((field) => {
 		if (field.type === "switch")
 			return raw[field.key] === true
-				? [{ label: field.label, tint: spec.tint }]
+				? [{ label: field.label, tint: color.foreground }]
 				: [];
 		if (field.type !== "select") return [];
 		const option = field.options?.find((o) => o.value === raw[field.key]);
@@ -139,7 +138,7 @@ export function DetailScreen({
 							(field.key === "dangerLevel"
 								? dangerLabel(option.label)
 								: option.label) ?? option.label,
-						tint: meaning(field.key, entity, spec.tint),
+						tint: meaning(field.key, entity, color.foreground),
 					},
 				]
 			: [];
@@ -217,19 +216,14 @@ export function DetailScreen({
 							/>
 						) : null}
 						{object && !own ? (
-							<LinearGradient
-								colors={[fade(tint, 0.42), fade(tint, 0.06)]}
-								style={StyleSheet.absoluteFill}
-							/>
+							<View style={[StyleSheet.absoluteFill, styles.plain]} />
 						) : null}
 						{object && !own ? (
 							<View style={[styles.object, { paddingTop: insets.top }]}>
 								{kind === "faction" ? (
 									<Banner name={title} width={118} />
 								) : kind === "npc" ? (
-									<View style={[styles.ring, { borderColor: tint }]}>
-										<Avatar name={title} size={132} tint={tint} />
-									</View>
+									<Avatar name={title} round size={132} tint={tint} />
 								) : (
 									<Image
 										accessible={false}
@@ -262,7 +256,7 @@ export function DetailScreen({
 						</Touchable>
 					) : null}
 					<View pointerEvents="none" style={styles.heroText}>
-						<Text style={[styles.overline, { color: tint }]}>{overline}</Text>
+						<Text style={styles.overline}>{overline}</Text>
 						<Text
 							accessibilityRole="header"
 							maxFontSizeMultiplier={1.2}
@@ -377,13 +371,19 @@ const styles = StyleSheet.create({
 		justifyContent: "flex-end",
 	},
 	heroText: { gap: 2, paddingHorizontal: gutter, paddingBottom: 6 },
-	overline: { fontFamily: font.semibold, fontSize: 13, lineHeight: 18 },
+	overline: {
+		color: "hsl(250, 25%, 84%)",
+		fontFamily: font.medium,
+		fontSize: 13,
+		lineHeight: 18,
+	},
 	title: {
 		color: color.foreground,
 		fontFamily: font.display,
 		fontSize: 27,
 		lineHeight: 35,
 	},
+	plain: { backgroundColor: color.card },
 	object: {
 		flex: 1,
 		alignItems: "center",
@@ -391,7 +391,6 @@ const styles = StyleSheet.create({
 		paddingBottom: 56,
 	},
 	objectArt: { width: 176, height: 176 },
-	ring: { padding: 4, borderWidth: 2, borderRadius: 42 },
 	bar: {
 		position: "absolute",
 		top: 0,
@@ -411,11 +410,11 @@ const styles = StyleSheet.create({
 		flexDirection: "row",
 		flexWrap: "wrap",
 		gap: 14,
-		padding: 14,
-		borderRadius: radius.lg,
-		borderWidth: StyleSheet.hairlineWidth,
-		borderColor: color.border,
-		backgroundColor: color.card,
+		paddingVertical: 16,
+		borderTopWidth: StyleSheet.hairlineWidth,
+		borderTopColor: color.border,
+		borderBottomWidth: StyleSheet.hairlineWidth,
+		borderBottomColor: color.border,
 	},
 	fact: { flexBasis: "45%", flexGrow: 1, gap: 2 },
 	factWide: { flexBasis: "100%" },

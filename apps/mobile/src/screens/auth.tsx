@@ -1,5 +1,4 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { LinearGradient } from "expo-linear-gradient";
 import { useRef, useState, useSyncExternalStore } from "react";
 import {
 	Keyboard,
@@ -143,11 +142,6 @@ export function AuthScreen() {
 
 	return (
 		<View style={styles.screen}>
-			<LinearGradient
-				colors={[color.heroFrom, color.heroTo, color.background]}
-				locations={[0, 0.35, 0.62]}
-				style={StyleSheet.absoluteFill}
-			/>
 			<SafeAreaView style={styles.flex}>
 				<KeyboardAvoidingView
 					behavior={Platform.OS === "ios" ? "padding" : undefined}

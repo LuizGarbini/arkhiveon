@@ -1,26 +1,29 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import type { RouteProp } from "@react-navigation/native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, StyleSheet, Text, View } from "react-native";
 import Animated, {
-	FadeIn,
 	FadeInDown,
 	FadeOut,
 	FadeOutDown,
-	LinearTransition,
-	ZoomIn,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+	computeEffectiveStats,
+	convertDistance,
+	speedUnitOf,
+} from "@/core/rules";
 import type { Character, Npc } from "@/lib/store/types";
-import { playerTurnView, turnRingTokenId } from "@/lib/vtt/combat";
+import { systemSpeedUnit } from "@/lib/system-attributes";
+import { turnRingTokenId } from "@/lib/vtt/combat";
 import type { DragMove } from "@/lib/vtt/drag-broadcast";
-import { doorRevealed } from "@/lib/vtt/explored";
+import { doorRevealed, isExplored } from "@/lib/vtt/explored";
 import { feedLineView } from "@/lib/vtt/feed-line";
 import type { Point } from "@/lib/vtt/grid-math";
 import { visibleTokenIds } from "@/lib/vtt/token-motion";
 import { moveBlocked } from "@/lib/vtt/token-step";
 import type { VTTToken } from "@/lib/vtt/types";
-import { isVisionToken } from "@/lib/vtt/vision";
+import { isVisionToken, pointInPolygon } from "@/lib/vtt/vision";
 import {
 	doorWithinReach,
 	isOpenable,
@@ -29,7 +32,7 @@ import {
 import { useCampaign } from "../campaign";
 import { healthMax } from "../character";
 import { conditionLook } from "../conditions";
-import { useEntities, useMembers } from "../data";
+import { useEntities, useItemsById, useMembers } from "../data";
 import { Icon } from "../icon";
 import { type StackParams, useNav } from "../navigation";
 import { classArt } from "../portraits";
@@ -38,10 +41,10 @@ import {
 	fileUrl,
 	type TableScene,
 	underFog,
-	useCombatActions,
 	useExplored,
 	useFeed,
 	useIsMine,
+	useReach,
 	useRoom,
 	useScenes,
 	useSight,
@@ -64,6 +67,8 @@ import {
 	Touchable,
 	useToast,
 } from "../ui";
+import { usesMagic } from "./sheet";
+import { TableDock, TurnRail } from "./turn";
 
 /** A mesa: mapa, peças e dados, direto no app. */
 export function TableScreen({
@@ -120,6 +125,7 @@ function Room({ scene }: { scene: TableScene }) {
 	const { isGM, canManage } = useTableRole();
 	const { items: characters, isPending } = useEntities("character");
 	const { items: npcs } = useEntities("npc");
+	const items = useItemsById();
 	const table = useTable(scene);
 	const { tokens, space, canControl } = table;
 	const actions = useTokenActions(scene);
@@ -216,6 +222,38 @@ function Room({ scene }: { scene: TableScene }) {
 	const turnToken = turnRingTokenId(scene.turn, table.fighters, shownIds, isGM);
 	const selected = visible.find((token) => token.id === selectedId);
 	const called = mine.find((token) => token.id === turnToken);
+	const player = characters.find((item) => item.id === called?.characterId);
+	const speed = useMemo(() => {
+		// Ficha própria da peça não chega ao app: sem deslocamento, sem alcance.
+		if (!player || called?.hasIndependentSheet) return null;
+		const { total } = computeEffectiveStats(player, items).speed;
+		const inScene = convertDistance(
+			total,
+			speedUnitOf(player, systemSpeedUnit(player.system)),
+			scene.gridScaleUnit,
+		);
+		return inScene && inScene > 0 ? inScene : null;
+	}, [called?.hasIndependentSheet, items, player, scene.gridScaleUnit]);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: explored.runs muda junto com a memória.
+	const known = useCallback(
+		(point: Point) =>
+			on
+				? (explored.grid !== null &&
+						isExplored(
+							explored.grid,
+							Math.floor(point.y / explored.grid.cell) * explored.grid.cols +
+								Math.floor(point.x / explored.grid.cell),
+						)) ||
+					sights.some((sight) =>
+						sight.polygons.some((polygon) => pointInPolygon(point, polygon)),
+					)
+				: !underFog(point, scene, space.fog),
+		[explored.grid, explored.runs, on, scene, sights, space.fog],
+	);
+	const reach = useReach(scene, called, speed, blockers, known);
+	const reachCells = speed
+		? Math.min(9, Math.round(speed / (scene.gridScaleDistance || 1)))
+		: undefined;
 
 	if (table.error && !table.ready)
 		return (
@@ -233,12 +271,20 @@ function Room({ scene }: { scene: TableScene }) {
 			</View>
 		);
 
+	// Quem o jogador não vê não aparece na fila nem ganha nome na vez.
+	const inSight = new Map(visible.map((token) => [token.id, token]));
+	const line = table.fighters.flatMap((fighter) => {
+		const token = inSight.get(fighter.tokenId);
+		return token ? [{ fighter, token }] : [];
+	});
+
 	const onMove = (id: string, to: Point, rotation: number | null) => {
 		const token = tokens.find((item) => item.id === id);
 		if (!token || (token.x === to.x && token.y === to.y)) {
 			return;
 		}
-		void actions.move(token, to, rotation).catch(toast.fail);
+		const path = token.id === called?.id ? reach?.pathTo(to) : undefined;
+		void actions.move(token, to, rotation, path).catch(toast.fail);
 	};
 	const onLive = (move: DragMove) => {
 		const token = tokens.find((item) => item.id === move.tokenId);
@@ -265,17 +311,26 @@ function Room({ scene }: { scene: TableScene }) {
 				<YourTurn
 					key={`${scene.turn.round}-${scene.turn.turnId}`}
 					name={called.name}
+					onStart={() => map.current?.focus(called, reachCells)}
 				/>
 			) : null}
 			<TableMap
 				ref={map}
-				blocked={(from, to) => moveBlocked(from, to, blockers, isGM)}
+				blocked={(from, to) =>
+					moveBlocked(from, to, blockers, isGM) &&
+					// Na própria vez vale dar a volta na parede.
+					!(from === called && reach?.pathTo(to))
+				}
 				doors={doors}
 				explored={explored.runs}
 				fog={space.fog}
-				insets={{ top: insets.top + 56, bottom: insets.bottom + 72 }}
+				insets={{
+					top: insets.top + 56,
+					bottom: insets.bottom + (called ? 186 : 72),
+				}}
 				isGM={isGM}
 				looks={looks}
+				reach={reach?.rings ?? null}
 				mapTry={mapTry}
 				mapUrl={fileUrl(scene.mapImageUrl)}
 				onMapFail={onMapFail}
@@ -304,24 +359,29 @@ function Room({ scene }: { scene: TableScene }) {
 							onPress={() => nav.goBack()}
 						/>
 					</View>
-					<View style={styles.name}>
-						<Text
-							accessibilityRole="header"
-							maxFontSizeMultiplier={1.2}
-							numberOfLines={1}
-							style={text.strong}
-						>
-							{scene.name}
-						</Text>
-						{isGM && !scene.isActive ? (
-							<Text
-								maxFontSizeMultiplier={1.1}
-								numberOfLines={1}
-								style={styles.warn}
-							>
-								Só você vê esta cena
-							</Text>
-						) : null}
+					<View pointerEvents="box-none" style={styles.middle}>
+						{scene.turn.round === null || line.length === 0 ? (
+							<View style={styles.name}>
+								<Text
+									accessibilityRole="header"
+									maxFontSizeMultiplier={1.2}
+									numberOfLines={1}
+									style={text.strong}
+								>
+									{scene.name}
+								</Text>
+							</View>
+						) : (
+							<TurnRail
+								line={line}
+								looks={looks}
+								onPick={(token) => {
+									setSelectedId(token.id);
+									map.current?.focus(token);
+								}}
+								turnId={scene.turn.turnId}
+							/>
+						)}
 					</View>
 					<View style={styles.round}>
 						<IconButton
@@ -331,19 +391,13 @@ function Room({ scene }: { scene: TableScene }) {
 						/>
 					</View>
 				</View>
-				{scene.turn.round === null ? null : (
-					<Turns
-						called={called}
-						fighters={table.fighters}
-						looks={looks}
-						onPick={(token) => {
-							setSelectedId(token.id);
-							map.current?.focus(token);
-						}}
-						scene={scene}
-						tokens={visible}
-					/>
-				)}
+				{isGM && !scene.isActive ? (
+					<View style={styles.last}>
+						<Text maxFontSizeMultiplier={1.1} style={styles.warn}>
+							Só você vê esta cena
+						</Text>
+					</View>
+				) : null}
 				{mapFailed ? (
 					<Touchable
 						onPress={() => {
@@ -371,10 +425,7 @@ function Room({ scene }: { scene: TableScene }) {
 				/>
 			</View>
 
-			<View
-				pointerEvents="box-none"
-				style={[styles.bottom, { paddingBottom: insets.bottom + 8 }]}
-			>
+			<View pointerEvents="box-none" style={styles.bottom}>
 				{selected ? (
 					<TokenCard
 						key={selected.id}
@@ -389,48 +440,32 @@ function Room({ scene }: { scene: TableScene }) {
 						token={selected}
 					/>
 				) : null}
-				<View pointerEvents="box-none" style={styles.dock}>
-					<View style={styles.round}>
-						<IconButton
-							icon={hero ? "locate" : "scan-outline"}
-							label={hero ? "Ir até o meu personagem" : "Ver o mapa inteiro"}
-							onPress={() =>
-								hero ? map.current?.focus(hero) : map.current?.fit()
-							}
-						/>
-					</View>
-					<Button
-						icon="dice"
-						label="Rolar dados"
-						onPress={() =>
-							nav.navigate("TableDice", {
-								sceneId: scene.id,
-								characterId: hero?.characterId ?? undefined,
-							})
-						}
-						style={styles.roll}
-					/>
-					{canManage || mine.length === 0 ? (
-						<View style={styles.round}>
-							<IconButton
-								icon="person-add-outline"
-								label="Colocar uma peça no mapa"
-								onPress={() => {
+				<TableDock
+					called={called}
+					character={player}
+					fighters={table.fighters}
+					hasMagic={player ? usesMagic(player) : false}
+					hero={hero}
+					line={line}
+					onAdd={
+						canManage || mine.length === 0
+							? () => {
 									const at = map.current?.center() ?? { x: 0, y: 0 };
 									nav.navigate("TableAdd", { sceneId: scene.id, ...at });
-								}}
-							/>
-						</View>
-					) : (
-						<View style={styles.round}>
-							<IconButton
-								icon="scan-outline"
-								label="Ver o mapa inteiro"
-								onPress={() => map.current?.fit()}
-							/>
-						</View>
-					)}
-				</View>
+								}
+							: undefined
+					}
+					onLocate={() =>
+						hero &&
+						map.current?.focus(
+							hero,
+							hero.id === called?.id ? reachCells : undefined,
+						)
+					}
+					onWhole={() => map.current?.fit()}
+					reach={reach}
+					scene={scene}
+				/>
 			</View>
 		</View>
 	);
@@ -507,6 +542,7 @@ function TokenCard({
 				<Avatar
 					fallback={photo ?? undefined}
 					name={token.name}
+					round
 					size={46}
 					tint={look?.tint}
 				/>
@@ -669,133 +705,18 @@ function TokenCard({
 
 /**
  * Existe só enquanto é a vez da pessoa: ao aparecer, vibra. Se ela estiver na
- * ficha ou nos dados, avisa por escrito também.
+ * ficha ou nos dados, avisa por escrito também. O mapa mostra o resto.
  */
-function YourTurn({ name }: { name: string }) {
+function YourTurn({ name, onStart }: { name: string; onStart: () => void }) {
 	const nav = useNav();
 	const toast = useToast();
 	// biome-ignore lint/correctness/useExhaustiveDependencies: uma vez por turno.
 	useEffect(() => {
 		callAttention();
-		if (!nav.isFocused()) toast.show(`Sua vez! ${name} joga agora.`);
+		onStart();
+		if (!nav.isFocused()) toast.show(`${name}, é a sua vez.`);
 	}, []);
 	return null;
-}
-
-function Turns({
-	scene,
-	called,
-	fighters,
-	tokens,
-	looks,
-	onPick,
-}: {
-	scene: TableScene;
-	/** A peça da própria pessoa, quando é a vez dela. */
-	called: VTTToken | undefined;
-	fighters: ReturnType<typeof useTable>["fighters"];
-	tokens: readonly VTTToken[];
-	looks: ReadonlyMap<string, TokenLook>;
-	onPick: (token: VTTToken) => void;
-}) {
-	const toast = useToast();
-	const { isGM, canManage } = useTableRole();
-	const combat = useCombatActions(scene, fighters);
-	const byId = new Map(tokens.map((token) => [token.id, token]));
-	const view = playerTurnView(scene.turn, fighters, new Set(byId.keys()));
-	const turnToken = view.kind === "turn" ? byId.get(view.tokenId) : undefined;
-	// Quem o jogador não vê não aparece na fila nem ganha nome na vez.
-	const line = fighters.flatMap((fighter) => {
-		const token = byId.get(fighter.tokenId);
-		return token ? [{ fighter, token }] : [];
-	});
-	return (
-		<Animated.View
-			entering={FadeIn}
-			exiting={FadeOut}
-			layout={LinearTransition.duration(200)}
-			style={[styles.turns, called && styles.turnsOn]}
-		>
-			<View style={styles.turnsTop}>
-				{called ? (
-					<>
-						<Animated.View
-							entering={ZoomIn.springify().damping(14).stiffness(220)}
-							style={styles.flex}
-						>
-							<Text
-								accessibilityLiveRegion="assertive"
-								maxFontSizeMultiplier={1.2}
-								style={styles.calledText}
-							>
-								Sua vez!
-							</Text>
-						</Animated.View>
-						<Text maxFontSizeMultiplier={1.2} style={text.label}>
-							{`Rodada ${scene.turn.round}`}
-						</Text>
-					</>
-				) : (
-					<Text
-						maxFontSizeMultiplier={1.2}
-						numberOfLines={1}
-						style={[text.label, styles.flex]}
-					>
-						{`Rodada ${scene.turn.round} · `}
-						<Text style={styles.turnName}>
-							{turnToken
-								? `Vez de ${turnToken.name}`
-								: isGM
-									? "Escolha a vez"
-									: "Vez do mestre"}
-						</Text>
-					</Text>
-				)}
-				{canManage ? (
-					<Touchable
-						haptic
-						hitSlop={{ top: 8, bottom: 8 }}
-						onPress={() => void combat.next().catch(toast.fail)}
-						style={styles.next}
-					>
-						<Text maxFontSizeMultiplier={1.1} style={styles.nextLabel}>
-							Próximo
-						</Text>
-						<Ionicons
-							color={color.primary}
-							name="play-skip-forward"
-							size={14}
-						/>
-					</Touchable>
-				) : null}
-			</View>
-			<ScrollView
-				contentContainerStyle={styles.queue}
-				horizontal
-				showsHorizontalScrollIndicator={false}
-			>
-				{line.map(({ fighter, token }) => {
-					const on = fighter.id === scene.turn.turnId;
-					return (
-						<Animated.View key={fighter.id} layout={LinearTransition}>
-							<Touchable
-								accessibilityLabel={`${token.name}${on ? ", na vez" : ""}`}
-								onPress={() => onPick(token)}
-								style={[styles.fighter, on && styles.fighterOn]}
-							>
-								<Avatar
-									fallback={looks.get(token.id)?.photo ?? undefined}
-									name={token.name}
-									size={34}
-									tint={looks.get(token.id)?.tint}
-								/>
-							</Touchable>
-						</Animated.View>
-					);
-				})}
-			</ScrollView>
-		</Animated.View>
-	);
 }
 
 // ── Última rolagem ───────────────────────────────────────────────────
@@ -855,11 +776,8 @@ function LastRoll({ onPress }: { onPress: () => void }) {
 	);
 }
 
-const glass = {
-	backgroundColor: "hsla(252, 18%, 9%, 0.94)",
-	borderColor: color.border,
-	borderWidth: StyleSheet.hairlineWidth,
-} as const;
+/** Sobre o mapa, tudo é chapado: sem borda, vidro ou brilho. */
+const solid = { backgroundColor: color.background } as const;
 
 const styles = StyleSheet.create({
 	flex: { flex: 1, minWidth: 0 },
@@ -874,15 +792,15 @@ const styles = StyleSheet.create({
 		alignItems: "center",
 	},
 	bar: { alignSelf: "stretch", flexDirection: "row", gap: 8 },
-	round: { ...glass, borderRadius: radius.md },
+	middle: { flex: 1, minWidth: 0, alignItems: "center" },
+	round: { ...solid, borderRadius: radius.pill },
 	name: {
-		...glass,
-		flex: 1,
-		minWidth: 0,
+		...solid,
+		maxWidth: "100%",
 		minHeight: touch,
-		paddingHorizontal: 14,
+		paddingHorizontal: 18,
 		justifyContent: "center",
-		borderRadius: radius.md,
+		borderRadius: radius.pill,
 	},
 	warn: { ...text.label, color: color.warning },
 	bottom: {
@@ -890,12 +808,14 @@ const styles = StyleSheet.create({
 		left: 0,
 		right: 0,
 		bottom: 0,
-		gap: 8,
-		paddingHorizontal: 12,
 	},
-	dock: { flexDirection: "row", alignItems: "center", gap: 8 },
-	roll: { flex: 1 },
-	card: { ...glass, gap: 12, padding: 12, borderRadius: radius.lg },
+	card: {
+		...solid,
+		gap: 12,
+		margin: 12,
+		padding: 14,
+		borderRadius: radius.lg,
+	},
 	cardTop: { flexDirection: "row", alignItems: "center", gap: 12 },
 	hp: { flexDirection: "row", alignItems: "center", gap: 10 },
 	hpText: {
@@ -910,24 +830,6 @@ const styles = StyleSheet.create({
 		fontSize: 13,
 	},
 	actions: { flexDirection: "row", alignItems: "center", gap: 8 },
-	turns: {
-		...glass,
-		alignSelf: "stretch",
-		gap: 6,
-		paddingVertical: 8,
-		borderRadius: radius.md,
-	},
-	turnsOn: {
-		borderWidth: 1.5,
-		borderColor: color.warning,
-		backgroundColor: "hsl(40, 38%, 13%)",
-	},
-	calledText: {
-		color: color.warning,
-		fontFamily: font.display,
-		fontSize: 24,
-		lineHeight: 32,
-	},
 	conditions: {
 		minHeight: touch,
 		flexDirection: "row",
@@ -950,7 +852,7 @@ const styles = StyleSheet.create({
 		fontSize: 13,
 	},
 	mapFail: {
-		...glass,
+		...solid,
 		minHeight: touch,
 		flexDirection: "row",
 		alignItems: "center",
@@ -959,37 +861,8 @@ const styles = StyleSheet.create({
 		borderRadius: radius.pill,
 	},
 	again: { color: color.primary, fontFamily: font.semibold, fontSize: 13 },
-	turnsTop: {
-		flexDirection: "row",
-		alignItems: "center",
-		gap: 10,
-		paddingHorizontal: 12,
-	},
-	turnName: { color: color.warning, fontFamily: font.semibold },
-	next: {
-		minHeight: 30,
-		flexDirection: "row",
-		alignItems: "center",
-		gap: 6,
-		paddingHorizontal: 10,
-		borderRadius: radius.pill,
-		backgroundColor: color.primaryMuted,
-	},
-	nextLabel: {
-		color: color.primary,
-		fontFamily: font.semibold,
-		fontSize: 13,
-	},
-	queue: { gap: 4, paddingHorizontal: 8 },
-	fighter: {
-		padding: 4,
-		borderRadius: radius.md,
-		borderWidth: 2,
-		borderColor: "transparent",
-	},
-	fighterOn: { borderColor: color.warning },
 	last: {
-		...glass,
+		...solid,
 		maxWidth: 320,
 		minHeight: 34,
 		flexDirection: "row",

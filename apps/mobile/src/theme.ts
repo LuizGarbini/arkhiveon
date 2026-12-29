@@ -21,8 +21,6 @@ export const color = {
 	warningMuted: "hsla(42, 92%, 62%, 0.14)",
 	info: "hsl(204, 88%, 72%)",
 	scrim: "hsla(253, 30%, 3%, 0.35)",
-	heroFrom: "hsl(258, 62%, 38%)",
-	heroTo: "hsl(263, 55%, 14%)",
 };
 
 export const radius = { sm: 10, md: 14, lg: 20, pill: 999 };
@@ -36,8 +34,8 @@ export const font = {
 	medium: "Inter_500Medium",
 	semibold: "Inter_600SemiBold",
 	bold: "Inter_700Bold",
-	/** Títulos: a mesma letra de capa do site. */
-	display: "Cinzel_700Bold",
+	/** Títulos: a mesma letra do resto, maior e mais apertada. */
+	display: "Inter_700Bold",
 };
 
 /**
@@ -51,7 +49,7 @@ export function titleSize(
 	screenWidth: number,
 ) {
 	const width = screenWidth - gutter * 2;
-	const letter = 0.74;
+	const letter = 0.6;
 	const longest = Math.max(...name.split(/\s+/).map((word) => word.length), 1);
 	const fit = Math.min(
 		size,
@@ -67,8 +65,9 @@ export const text = StyleSheet.create({
 	title: {
 		color: color.foreground,
 		fontFamily: font.display,
-		fontSize: 24,
-		lineHeight: 32,
+		fontSize: 28,
+		lineHeight: 34,
+		letterSpacing: -0.8,
 	},
 	heading: {
 		color: color.foreground,

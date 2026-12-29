@@ -159,7 +159,6 @@ export function OrdemAttacks({ character }: { character: Character }) {
 						<AttackCard
 							key={attack.id}
 							bonus={poolText(attack.pool, attack.bonus)}
-							character={character}
 							detail={`${ORDEM_WEAPON_MODES[attack.mode].label} · ${attack.damage} · crítico ${attack.critLabel}`}
 							label={`${attack.name}, ${poolText(attack.pool, attack.bonus)}, dano ${attack.damage}. Rolar ataque`}
 							name={attack.name}

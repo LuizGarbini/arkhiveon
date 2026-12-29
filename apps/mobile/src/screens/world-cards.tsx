@@ -1,7 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { Image, type ImageSource } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
-import type { ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import {
@@ -139,14 +138,7 @@ function ItemCard({ kind, entity, onPress }: CardProps) {
 	const own = ownImage(entity);
 	const subtitle = entitySubtitle(kind, entity);
 	return (
-		<Touchable
-			onPress={onPress}
-			style={[styles.card, styles.item, { borderColor: fade(tint, 0.55) }]}
-		>
-			<LinearGradient
-				colors={[fade(tint, 0.34), fade(tint, 0.04)]}
-				style={StyleSheet.absoluteFill}
-			/>
+		<Touchable onPress={onPress} style={[styles.card, styles.item]}>
 			<View style={styles.itemArt}>
 				<Image
 					accessible={false}
@@ -190,16 +182,11 @@ function PersonCard({ kind, entity, onPress }: CardProps) {
 	const boss = read(entity, "importance") === "boss";
 	const subtitle = entitySubtitle(kind, entity);
 	return (
-		<Touchable onPress={onPress} style={[styles.card, styles.person]}>
-			<LinearGradient
-				colors={[fade(tint, 0.2), fade(tint, 0)]}
-				end={{ x: 0.75, y: 0 }}
-				start={{ x: 0, y: 0 }}
-				style={StyleSheet.absoluteFill}
-			/>
-			<View style={[styles.ring, { borderColor: tint }, dead && styles.dead]}>
+		<Touchable onPress={onPress} style={styles.person}>
+			<View style={dead && styles.dead}>
 				<Avatar
 					name={entityTitle(kind, entity)}
+					round
 					size={60}
 					tint={tint}
 					uri={read(entity, "imageUrl")}
@@ -285,13 +272,7 @@ function FactionCard({ kind, entity, onPress }: CardProps) {
 	const subtitle = entitySubtitle(kind, entity);
 	const goal = read(entity, "goals") || read(entity, "description");
 	return (
-		<Touchable onPress={onPress} style={[styles.card, styles.person]}>
-			<LinearGradient
-				colors={[fade(bannerTint(name), 0.2), fade(bannerTint(name), 0)]}
-				end={{ x: 0.75, y: 0 }}
-				start={{ x: 0, y: 0 }}
-				style={StyleSheet.absoluteFill}
-			/>
+		<Touchable onPress={onPress} style={styles.person}>
 			{own ? (
 				<Avatar name={name} size={64} uri={read(entity, "imageUrl")} />
 			) : (
@@ -323,7 +304,6 @@ export const categoryLabel = (value: string) => categories[value] ?? value;
 
 /** Lore e mural: o texto já começa no cartão. */
 function PageCard({ kind, entity, onPress }: CardProps) {
-	const { tint } = kinds[kind];
 	const excerpt = read(entity, kind === "news" ? "body" : "content");
 	const line = [read(entity, "category"), read(entity, "era")]
 		.filter(Boolean)
@@ -331,8 +311,7 @@ function PageCard({ kind, entity, onPress }: CardProps) {
 		.join(" · ");
 	const own = ownImage(entity);
 	return (
-		<Touchable onPress={onPress} style={[styles.card, styles.pageCard]}>
-			<View style={[styles.spine, { backgroundColor: tint }]} />
+		<Touchable onPress={onPress} style={styles.pageCard}>
 			{own ? (
 				<Image
 					accessible={false}
@@ -347,7 +326,7 @@ function PageCard({ kind, entity, onPress }: CardProps) {
 					<Text
 						maxFontSizeMultiplier={1.2}
 						numberOfLines={1}
-						style={[styles.overline, styles.grow, { color: tint }]}
+						style={[text.label, styles.grow]}
 					>
 						{line || kinds[kind].singular}
 					</Text>
@@ -370,37 +349,49 @@ function PageCard({ kind, entity, onPress }: CardProps) {
 	);
 }
 
+/** A arte inteira, sem véu; o texto fica embaixo. */
 export function ArtTile({
 	art,
-	tint,
-	children,
 	label,
+	detail,
+	count,
 	onPress,
 }: {
 	art: ImageSource;
-	tint: string;
-	children: ReactNode;
 	label: string;
+	detail: string;
+	count: number | null;
 	onPress: () => void;
 }) {
 	return (
 		<Touchable
-			accessibilityLabel={label}
+			accessibilityLabel={`${label}${count === null ? "" : `, ${count}`}`}
 			onPress={onPress}
-			style={[styles.card, styles.tile]}
 		>
 			<Image
 				accessible={false}
 				contentFit="cover"
+				contentPosition="top"
 				source={art}
-				style={StyleSheet.absoluteFill}
+				style={styles.tileArt}
 			/>
-			<LinearGradient
-				colors={[fade(tint, 0.18), "hsla(253, 30%, 4%, 0.94)"]}
-				locations={[0, 0.8]}
-				style={StyleSheet.absoluteFill}
-			/>
-			{children}
+			<View style={styles.tileTop}>
+				<Text
+					maxFontSizeMultiplier={1.2}
+					numberOfLines={1}
+					style={styles.tileTitle}
+				>
+					{label}
+				</Text>
+				{count ? (
+					<Text maxFontSizeMultiplier={1.2} style={styles.tileCount}>
+						{count}
+					</Text>
+				) : null}
+			</View>
+			<Text maxFontSizeMultiplier={1.2} numberOfLines={1} style={text.small}>
+				{detail}
+			</Text>
 		</Touchable>
 	);
 }
@@ -409,8 +400,6 @@ const styles = StyleSheet.create({
 	card: {
 		overflow: "hidden",
 		borderRadius: radius.lg,
-		borderWidth: StyleSheet.hairlineWidth,
-		borderColor: color.border,
 		backgroundColor: color.card,
 	},
 	grow: { flex: 1, minWidth: 0 },
@@ -443,7 +432,7 @@ const styles = StyleSheet.create({
 		fontSize: 13,
 		lineHeight: 18,
 	},
-	item: { flex: 1, borderWidth: 1 },
+	item: { flex: 1 },
 	itemArt: { height: 122, alignItems: "center", justifyContent: "center" },
 	itemObject: { width: 104, height: 104 },
 	corner: { position: "absolute", right: 10, top: 10 },
@@ -454,17 +443,23 @@ const styles = StyleSheet.create({
 		flexDirection: "row",
 		alignItems: "center",
 		gap: 14,
-		padding: 12,
+		paddingVertical: 12,
+		borderBottomWidth: StyleSheet.hairlineWidth,
+		borderBottomColor: color.border,
 	},
-	ring: { padding: 2, borderWidth: 2, borderRadius: 21 },
 	dead: { opacity: 0.45 },
 	tags: { flexDirection: "row", gap: 10, marginTop: 3 },
 	tag: { fontFamily: font.semibold, fontSize: 12, lineHeight: 17 },
 	crest: { color: color.foreground, fontFamily: font.display },
-	pageCard: { flexDirection: "row" },
-	spine: { width: 4 },
-	cover: { width: 92 },
-	page: { flex: 1, minWidth: 0, gap: 4, padding: 14 },
+	pageCard: {
+		flexDirection: "row",
+		gap: 14,
+		paddingVertical: 16,
+		borderBottomWidth: StyleSheet.hairlineWidth,
+		borderBottomColor: color.border,
+	},
+	cover: { width: 84, height: 84, borderRadius: radius.md },
+	page: { flex: 1, minWidth: 0, gap: 4 },
 	pageTop: { flexDirection: "row", alignItems: "center", gap: 8 },
 	pageTitle: {
 		color: color.foreground,
@@ -472,5 +467,8 @@ const styles = StyleSheet.create({
 		fontSize: 17,
 		lineHeight: 23,
 	},
-	tile: { minHeight: 142, justifyContent: "space-between", padding: 14 },
+	tileArt: { width: "100%", aspectRatio: 1.35, borderRadius: radius.md },
+	tileTop: { flexDirection: "row", gap: 8, marginTop: 10 },
+	tileTitle: { ...text.heading, flex: 1 },
+	tileCount: { ...text.heading, color: color.mutedForeground },
 });

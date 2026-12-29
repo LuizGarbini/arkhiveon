@@ -1,7 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import type { RouteProp } from "@react-navigation/native";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { LinearGradient } from "expo-linear-gradient";
 import { useDeferredValue, useMemo, useState } from "react";
 import { FlatList, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -182,7 +181,6 @@ export function CompendiumScreen({
 					icon="create-outline"
 					label={`Criar ${one}`}
 					onPress={() => nav.navigate("Homebrew", { characterId, kind })}
-					tint={color.primary}
 				/>
 			</ScreenHeader>
 			<View style={styles.search}>
@@ -248,18 +246,7 @@ export function CompendiumScreen({
 							? schoolLook(entry.school)
 							: { tint: color.warning, icon: "ribbon" as const };
 						return (
-							<View
-								style={[
-									styles.entry,
-									{ borderColor: fade(look.tint, on || expanded ? 0.5 : 0.18) },
-								]}
-							>
-								<LinearGradient
-									colors={[fade(look.tint, on ? 0.2 : 0.1), fade(look.tint, 0)]}
-									end={{ x: 0.7, y: 0 }}
-									start={{ x: 0, y: 0 }}
-									style={StyleSheet.absoluteFill}
-								/>
+							<View style={styles.entry}>
 								<View style={styles.entryTop}>
 									<Touchable
 										accessibilityState={{ expanded }}
@@ -309,7 +296,7 @@ export function CompendiumScreen({
 										<Ionicons
 											name={on ? "checkmark-circle" : "add-circle-outline"}
 											size={26}
-											color={on ? look.tint : color.mutedForeground}
+											color={on ? color.primary : color.mutedForeground}
 										/>
 									</Touchable>
 								</View>
@@ -625,18 +612,15 @@ const styles = StyleSheet.create({
 	chipLabelOn: { color: color.onPrimary },
 	list: { flexGrow: 1, paddingHorizontal: gutter },
 	entry: {
-		overflow: "hidden",
-		marginBottom: 8,
-		borderRadius: radius.md,
-		borderWidth: StyleSheet.hairlineWidth,
-		backgroundColor: color.card,
+		borderBottomWidth: StyleSheet.hairlineWidth,
+		borderBottomColor: color.border,
 	},
 	seal: {
 		width: 40,
 		height: 40,
 		alignItems: "center",
 		justifyContent: "center",
-		borderRadius: radius.sm,
+		borderRadius: 20,
 	},
 	entryNames: { flex: 1, minWidth: 0 },
 	entryTop: { flexDirection: "row", alignItems: "center", gap: 8 },
@@ -647,12 +631,12 @@ const styles = StyleSheet.create({
 		flexDirection: "row",
 		alignItems: "center",
 		gap: 12,
-		paddingLeft: 12,
 		paddingVertical: 10,
 	},
-	entryText: { gap: 8, paddingHorizontal: 12, paddingBottom: 14 },
+	entryText: { gap: 8, paddingBottom: 14 },
 	add: {
 		width: 48,
+		marginRight: -11,
 		height: 48,
 		alignItems: "center",
 		justifyContent: "center",

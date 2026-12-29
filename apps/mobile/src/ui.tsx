@@ -132,15 +132,15 @@ export function Button({
 	style?: StyleProp<ViewStyle>;
 }) {
 	const tint = {
-		primary: color.onPrimary,
-		soft: color.primary,
+		primary: color.background,
+		soft: color.foreground,
 		ghost: color.foreground,
 		danger: color.destructive,
 		quietDanger: color.destructive,
 	}[variant];
 	const background = {
-		primary: color.primaryStrong,
-		soft: color.primaryMuted,
+		primary: color.foreground,
+		soft: color.elevated,
 		ghost: color.elevated,
 		danger: color.destructiveMuted,
 		quietDanger: "transparent",
@@ -401,6 +401,7 @@ export function Avatar({
 	icon,
 	tint = color.primary,
 	fallback,
+	round = false,
 }: {
 	uri?: string;
 	name: string;
@@ -409,8 +410,14 @@ export function Avatar({
 	size?: number;
 	icon?: IconName;
 	tint?: string;
+	/** Gente é redonda, como a peça no mapa; coisa é quadrada. */
+	round?: boolean;
 }) {
-	const frame = { width: size, height: size, borderRadius: size * 0.28 };
+	const frame = {
+		width: size,
+		height: size,
+		borderRadius: size * (round ? 0.5 : 0.28),
+	};
 	// Foto apagada ou sem internet: volta para a arte ou para a inicial.
 	const [broken, setBroken] = useState<string | null>(null);
 	const source =
@@ -558,7 +565,7 @@ export function Empty({
 				<Mascot pose="dormir" size={190} />
 			) : (
 				<View style={styles.emptyIcon}>
-					<Icon name={icon} size={26} color={color.primary} />
+					<Icon name={icon} size={26} color={color.foreground} />
 				</View>
 			)}
 			<Text style={[text.heading, styles.center]}>{title}</Text>
@@ -661,7 +668,7 @@ export function MenuRow({
 	return (
 		<Touchable onPress={onPress} style={styles.menuRow}>
 			<View style={styles.menuIcon}>
-				<Icon name={icon} size={19} color={color.primary} />
+				<Icon name={icon} size={22} color={color.foreground} />
 			</View>
 			<View style={styles.flex}>
 				<Text numberOfLines={1} style={text.body}>
@@ -901,19 +908,17 @@ const styles = StyleSheet.create({
 		bottom: 3,
 		left: 3,
 		borderRadius: radius.sm + 1,
-		backgroundColor: color.primaryMuted,
+		backgroundColor: color.muted,
 	},
 	segmentLabel: {
 		color: color.mutedForeground,
 		fontFamily: font.medium,
 		fontSize: 13,
 	},
-	segmentLabelOn: { color: color.primary, fontFamily: font.semibold },
+	segmentLabelOn: { color: color.foreground, fontFamily: font.semibold },
 	card: {
 		backgroundColor: color.card,
-		borderColor: color.border,
 		borderRadius: radius.lg,
-		borderWidth: StyleSheet.hairlineWidth,
 		padding: 14,
 	},
 	section: { gap: 10 },
@@ -958,7 +963,7 @@ const styles = StyleSheet.create({
 		borderRadius: 18,
 		alignItems: "center",
 		justifyContent: "center",
-		backgroundColor: color.primaryMuted,
+		backgroundColor: color.elevated,
 	},
 	emptyAction: { marginTop: 10 },
 	sheet: { gap: 14, padding: gutter, paddingTop: 22, paddingBottom: 28 },
@@ -976,14 +981,7 @@ const styles = StyleSheet.create({
 		borderBottomWidth: StyleSheet.hairlineWidth,
 		borderBottomColor: color.border,
 	},
-	menuIcon: {
-		width: 36,
-		height: 36,
-		borderRadius: radius.sm,
-		alignItems: "center",
-		justifyContent: "center",
-		backgroundColor: color.primaryMuted,
-	},
+	menuIcon: { width: 28, alignItems: "center" },
 	skeleton: { borderRadius: radius.sm, backgroundColor: color.elevated },
 	skeletonRows: { paddingHorizontal: gutter, gap: 20, paddingTop: 10 },
 	skeletonRow: { flexDirection: "row", alignItems: "center", gap: 12 },

@@ -1,5 +1,4 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { Cinzel_700Bold } from "@expo-google-fonts/cinzel/700Bold";
 import { Inter_400Regular } from "@expo-google-fonts/inter/400Regular";
 import { Inter_500Medium } from "@expo-google-fonts/inter/500Medium";
 import { Inter_600SemiBold } from "@expo-google-fonts/inter/600SemiBold";
@@ -90,6 +89,7 @@ import {
 	TableMenuScreen,
 } from "./screens/table-sheets";
 import { CopyCharacterScreen, ImportCrisScreen } from "./screens/transfer";
+import { TableAttackScreen } from "./screens/turn";
 import { UsageScreen } from "./screens/usage";
 import { WebScreen } from "./screens/web";
 import { SessionProvider, useSession } from "./session";
@@ -127,7 +127,6 @@ const Tab = createBottomTabNavigator<TabParams>();
 
 export default function App() {
 	const [loaded, failed] = useFonts({
-		Cinzel_700Bold,
 		Inter_400Regular,
 		Inter_500Medium,
 		Inter_600SemiBold,
@@ -267,6 +266,7 @@ function Navigator() {
 					>
 						<Stack.Screen component={HpScreen} name="Hp" />
 						<Stack.Screen component={ConditionsScreen} name="Conditions" />
+						<Stack.Screen component={TableAttackScreen} name="TableAttack" />
 						<Stack.Screen component={TableMenuScreen} name="TableMenu" />
 						<Stack.Screen component={ScheduleScreen} name="Schedule" />
 						<Stack.Screen
@@ -370,7 +370,7 @@ function Tabs() {
 				headerShown: false,
 				sceneStyle: { backgroundColor: color.background },
 				animation: "shift",
-				tabBarActiveTintColor: color.primary,
+				tabBarActiveTintColor: color.foreground,
 				tabBarInactiveTintColor: color.mutedForeground,
 				tabBarAllowFontScaling: false,
 				tabBarLabel: tabs[route.name].label,
@@ -474,7 +474,7 @@ const styles = StyleSheet.create({
 		fontFamily: font.medium,
 		fontSize: 13,
 	},
-	tabBar: { backgroundColor: color.card, borderTopColor: color.border },
+	tabBar: { backgroundColor: color.background, borderTopColor: color.border },
 	tabLabel: { fontFamily: font.medium, fontSize: 11 },
 	table: {
 		width: 50,

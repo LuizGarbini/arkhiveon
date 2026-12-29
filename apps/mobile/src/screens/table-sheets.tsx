@@ -310,7 +310,7 @@ export function TableDiceScreen({
 }
 
 /** O dado gira e mostra o total que veio do servidor. */
-function Outcome({ result }: { result: TableRollResult }) {
+export function Outcome({ result }: { result: TableRollResult }) {
 	const highlight = rollHighlight(result.details);
 	const tint =
 		highlight === "critical"
@@ -384,7 +384,7 @@ function FeedRow({ item: { entry, result } }: { item: FeedItem }) {
 			{character ? (
 				<CharacterAvatar character={character} size={36} />
 			) : (
-				<Avatar name={name} size={36} />
+				<Avatar name={name} round size={36} />
 			)}
 			<View style={styles.flex}>
 				<Text numberOfLines={1} style={text.label}>
@@ -602,7 +602,13 @@ export function TableAddScreen({
 			name: item.name,
 			detail: [item.role, item.race].filter(Boolean).join(" · ") || "NPC",
 			picture: (
-				<Avatar icon="skull" name={item.name} size={44} uri={item.imageUrl} />
+				<Avatar
+					icon="skull"
+					name={item.name}
+					round
+					size={44}
+					uri={item.imageUrl}
+				/>
 			),
 			source: { npcId: item.id },
 			avatarUrl: item.imageUrl ?? "",

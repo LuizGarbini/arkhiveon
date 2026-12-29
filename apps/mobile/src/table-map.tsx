@@ -12,6 +12,7 @@ import { PixelRatio, StyleSheet, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
 	cancelAnimation,
+	Easing,
 	type SharedValue,
 	useAnimatedReaction,
 	useAnimatedStyle,
@@ -63,7 +64,8 @@ export interface TokenLook {
 }
 
 export interface MapControls {
-	focus: (point: Point) => void;
+	/** `cells`: quantas casas em volta do ponto precisam caber na tela. */
+	focus: (point: Point, cells?: number) => void;
 	fit: () => void;
 	center: () => Point;
 	live: (moves: readonly DragMove[]) => void;
@@ -101,6 +103,7 @@ export function TableMap({
 	isGM,
 	selectedId,
 	turnId,
+	reach,
 	start,
 	frame,
 	insets,
@@ -125,6 +128,8 @@ export function TableMap({
 	isGM: boolean;
 	selectedId: string | null;
 	turnId: string | null;
+	/** Casas aonde a peça da vez chega, da mais perto para a mais longe. */
+	reach: readonly (readonly Point[])[] | null;
 	/** Onde a câmera abre; sem isso, o mapa inteiro. */
 	start: Point | null;
 	/** Sem `start`, a câmera abre enquadrando estes pontos (as peças à vista). */
@@ -147,7 +152,12 @@ export function TableMap({
 	const y = useSharedValue(0);
 	const [placed, setPlaced] = useState(false);
 	// O valor compartilhado só muda no próximo quadro; a conta da câmera usa este.
-	const [size] = useState(() => ({ width: 0, height: 0 }));
+	const [size] = useState(() => ({
+		width: 0,
+		height: 0,
+		/** Foco pedido antes de o mapa ter tamanho. */
+		wish: null as { point: Point; cells?: number } | null,
+	}));
 
 	const minScale = (area: { width: number; height: number }) => {
 		"worklet";
@@ -161,7 +171,10 @@ export function TableMap({
 	const maxScale = maxCell / cell;
 
 	const glide = (to: { scale: number; x: number; y: number }) => {
-		const config = { duration: still ? 0 : 380 };
+		const config = {
+			duration: still ? 0 : 520,
+			easing: Easing.bezier(0.3, 0, 0.1, 1),
+		};
 		scale.value = withTiming(to.scale, config);
 		x.value = withTiming(to.x, config);
 		y.value = withTiming(to.y, config);
@@ -196,9 +209,22 @@ export function TableMap({
 		);
 	};
 
+	const aim = (point: Point, cells?: number) => {
+		if (!cells)
+			return around(point, Math.max(scale.value, (openCell / cell) * 0.8));
+		const across = (cells * 2 + 1.4) * cell;
+		const fit = Math.min(
+			size.width / across,
+			(size.height - insets.top - insets.bottom) / across,
+		);
+		return around(point, Math.min(openCell / cell, fit));
+	};
+
 	useImperativeHandle(ref, () => ({
-		focus: (point) =>
-			glide(around(point, Math.max(scale.value, (openCell / cell) * 0.8))),
+		focus: (point, cells) => {
+			if (size.width === 0) size.wish = { point, cells };
+			else glide(aim(point, cells));
+		},
 		fit: () => glide(whole()),
 		center: () => ({
 			x: Math.min(width, Math.max(0, (middle().x - x.value) / scale.value)),
@@ -316,7 +342,8 @@ export function TableMap({
 
 	const picked = (id: string) => {
 		tap();
-		onSelect(id);
+		// Na própria vez, arrastar é andar: a ficha da peça não cobre o mapa.
+		if (id !== turnId) onSelect(id);
 	};
 	const tapped = (hit: Hit | null) => {
 		if (hit) tap();
@@ -464,11 +491,13 @@ export function TableMap({
 					size.height = layout.height;
 					view.value = { width: layout.width, height: layout.height };
 					if (placed) return;
-					const first = start
-						? around(start, Math.max(openCell / cell, minScale(size)))
-						: frame.length > 0
-							? framed()
-							: whole();
+					const first = size.wish
+						? aim(size.wish.point, size.wish.cells)
+						: start
+							? around(start, Math.max(openCell / cell, minScale(size)))
+							: frame.length > 0
+								? framed()
+								: whole();
 					scale.value = first.scale;
 					x.value = first.x;
 					y.value = first.y;
@@ -490,6 +519,7 @@ export function TableMap({
 						url={mapUrl}
 						width={width}
 					/>
+					{reach ? <ReachArea cell={cell} rings={reach} /> : null}
 					<Grid scene={scene} />
 					{isGM ? veil : null}
 					<Animated.View
@@ -532,6 +562,64 @@ export function TableMap({
 }
 
 const noSights: Sight[] = [];
+
+/** A onda passa forte e assenta clara, para o mapa continuar legível. */
+const wave = {
+	from: { opacity: 0 },
+	"45%": { opacity: 0.62 },
+	to: { opacity: 0.36 },
+};
+
+/**
+ * Até onde a peça da vez anda. Acende em ondas a partir dela, então a própria
+ * animação mostra o alcance.
+ */
+const ReachArea = memo(function ReachArea({
+	rings,
+	cell,
+}: {
+	rings: readonly (readonly Point[])[];
+	cell: number;
+}) {
+	const still = useReducedMotion();
+	const gap = cell * 0.025;
+	return (
+		<View pointerEvents="none" style={styles.layer}>
+			{rings.map((ring, index) => (
+				<Animated.View
+					// biome-ignore lint/suspicious/noArrayIndexKey: a posição é a distância.
+					key={index}
+					style={[
+						styles.layer,
+						styles.ring,
+						!still && {
+							animationName: wave,
+							animationDuration: 420,
+							animationDelay: 380 + index * 55,
+							animationFillMode: "backwards",
+							animationTimingFunction: "ease-out",
+						},
+					]}
+				>
+					{ring.map((center) => (
+						<View
+							key={`${center.x},${center.y}`}
+							style={[
+								styles.step,
+								{
+									left: center.x - cell / 2 + gap,
+									top: center.y - cell / 2 + gap,
+									width: cell - gap * 2,
+									height: cell - gap * 2,
+								},
+							]}
+						/>
+					))}
+				</Animated.View>
+			))}
+		</View>
+	);
+});
 
 /**
  * Camada do tamanho da cena, desenhada menor e ampliada: um mapa de 4000 pontos
@@ -875,7 +963,7 @@ const TokenView = memo(function TokenView({
 							inset: -ring * 1.6,
 							borderWidth: ring,
 							borderRadius: size,
-							borderColor: turn ? color.warning : color.foreground,
+							borderColor: turn ? color.foreground : color.primary,
 						},
 					]}
 				/>
@@ -1071,6 +1159,8 @@ const styles = StyleSheet.create({
 	layer: { position: "absolute", left: 0, top: 0 },
 	ground: { position: "absolute", backgroundColor: color.card },
 	line: { position: "absolute" },
+	ring: { opacity: 0.36 },
+	step: { position: "absolute", backgroundColor: color.primary },
 	fill: { width: "100%", height: "100%" },
 	target: { position: "absolute" },
 	token: { position: "absolute", alignItems: "center" },

@@ -1,6 +1,5 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import type { RouteProp } from "@react-navigation/native";
-import { LinearGradient } from "expo-linear-gradient";
 import { useMemo, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import Animated, {
@@ -17,7 +16,6 @@ import { type Relative, relativesOf } from "../family";
 import { type StackParams, useNav } from "../navigation";
 import { CharacterAvatar } from "../portraits";
 import { color, font, gutter, radius, text } from "../theme";
-import { ink, toneOf } from "../tones";
 import {
 	Button,
 	Empty,
@@ -74,7 +72,6 @@ export function FamilyScreen({
 						icon="person-add-outline"
 						label={`Ligar um parente a ${focus.characterName}`}
 						onPress={() => nav.navigate("Relation", { characterId: focus.id })}
-						tint={color.primary}
 					/>
 				) : null}
 			</ScreenHeader>
@@ -176,20 +173,11 @@ function Tree({
 				</>
 			) : null}
 			<View style={styles.center}>
-				<LinearGradient
-					colors={[ink(toneOf(focus), 0.28), ink(toneOf(focus), 0.02)]}
-					style={StyleSheet.absoluteFill}
-				/>
-				<View style={[styles.focusRing, { borderColor: ink(toneOf(focus)) }]}>
-					<CharacterAvatar character={focus} size={92} />
-				</View>
+				<CharacterAvatar character={focus} size={96} />
 				<Text numberOfLines={2} style={styles.focusName}>
 					{focus.characterName || "Sem nome"}
 				</Text>
-				<Text
-					numberOfLines={1}
-					style={[text.small, { color: ink(toneOf(focus)) }]}
-				>
+				<Text numberOfLines={1} style={text.small}>
 					{classLine(focus)}
 				</Text>
 				<Button
@@ -322,11 +310,11 @@ const styles = StyleSheet.create({
 	stripPerson: { width: 74, alignItems: "center", gap: 5 },
 	ring: {
 		padding: 3,
-		borderRadius: 20,
+		borderRadius: radius.pill,
 		borderWidth: 2,
 		borderColor: "transparent",
 	},
-	ringOn: { borderColor: color.primary },
+	ringOn: { borderColor: color.foreground },
 	tree: { alignItems: "center" },
 	row: { flexDirection: "row", alignSelf: "stretch" },
 	cell: { flex: 1, minWidth: 0 },
@@ -351,15 +339,7 @@ const styles = StyleSheet.create({
 		padding: 16,
 		overflow: "hidden",
 		borderRadius: radius.lg,
-		borderWidth: 1,
-		borderColor: line,
 		backgroundColor: color.card,
-	},
-	focusRing: {
-		padding: 4,
-		marginBottom: 4,
-		borderRadius: 34,
-		borderWidth: 2,
 	},
 	focusName: {
 		color: color.foreground,

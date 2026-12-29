@@ -16,12 +16,14 @@ export type TabParams = {
 
 export type StackParams = {
 	Tabs: NavigatorScreenParams<TabParams> | undefined;
-	Sheet: { id: string };
+	/** `tab`: abre direto numa aba da ficha. */
+	Sheet: { id: string; tab?: "combat" | "magic" | "bag" };
 	Hp: { id: string } | { tokenId: string; sceneId: string };
 	/** Mesa: `sceneId` só para o mestre espiar uma cena que não está em jogo. */
 	Table: { sceneId?: string } | undefined;
 	Conditions: { tokenId: string; sceneId: string };
 	TableDice: { sceneId: string; characterId?: string };
+	TableAttack: { sceneId: string; characterId: string };
 	TableMenu: { sceneId: string };
 	TableAdd: { sceneId: string; x: number; y: number };
 	NewCharacter: undefined;

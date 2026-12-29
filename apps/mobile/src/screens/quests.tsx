@@ -1,7 +1,6 @@
 import type { RouteProp } from "@react-navigation/native";
 import { useQueryClient } from "@tanstack/react-query";
 import { Image } from "expo-image";
-import { LinearGradient } from "expo-linear-gradient";
 import { useState } from "react";
 import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
 import Animated, {
@@ -39,7 +38,7 @@ import {
 	tap,
 	useToast,
 } from "../ui";
-import { fade, itemArt, locationArt } from "../world-art";
+import { itemArt, locationArt } from "../world-art";
 
 const onlyHere = "Fica salvo só neste aparelho: a mesa não vê.";
 
@@ -118,7 +117,6 @@ export function QuestsScreen() {
 					icon="add"
 					label={tab === "quests" ? "Nova missão" : "Novo espólio"}
 					onPress={add}
-					tint={color.primary}
 				/>
 			</ScreenHeader>
 			<View style={styles.tools}>
@@ -212,30 +210,21 @@ function QuestCard({
 	const open = quest.status === "active";
 	const done = quest.status === "completed";
 	const main = quest.category === "main";
-	const tint = main ? color.warning : color.info;
 	const where = [quest.locationName, quest.giverNpcName]
 		.filter(Boolean)
 		.join(" · ");
 	return (
 		<View style={[styles.quest, !open && styles.questClosed]}>
 			{open ? (
-				<>
-					<Image
-						accessible={false}
-						contentFit="cover"
-						source={locationArt({
-							name: quest.locationName || quest.title,
-							type: quest.locationName,
-						})}
-						style={styles.questArt}
-					/>
-					<LinearGradient
-						colors={[color.card, "hsla(252, 18%, 9%, 0.4)"]}
-						end={{ x: 1, y: 0 }}
-						start={{ x: 0.4, y: 0 }}
-						style={StyleSheet.absoluteFill}
-					/>
-				</>
+				<Image
+					accessible={false}
+					contentFit="cover"
+					source={locationArt({
+						name: quest.locationName || quest.title,
+						type: quest.locationName,
+					})}
+					style={styles.questArt}
+				/>
 			) : null}
 			{onToggle ? (
 				<IconButton
@@ -250,15 +239,15 @@ function QuestCard({
 						open ? `Concluir ${quest.title}` : `Reabrir missão ${quest.title}`
 					}
 					onPress={onToggle}
-					tint={open ? tint : done ? color.success : color.destructive}
+					tint={
+						open ? color.foreground : done ? color.success : color.destructive
+					}
 				/>
-			) : (
+			) : open ? null : (
 				<View style={styles.mark}>
 					<Icon
-						color={open ? tint : done ? color.success : color.destructive}
-						name={
-							open ? "RpgQuest" : done ? "checkmark-circle" : "close-circle"
-						}
+						color={done ? color.success : color.destructive}
+						name={done ? "checkmark-circle" : "close-circle"}
 						size={22}
 					/>
 				</View>
@@ -269,10 +258,7 @@ function QuestCard({
 				style={[styles.questMain, !onOpen && styles.reading]}
 			>
 				{open ? (
-					<Text
-						maxFontSizeMultiplier={1.2}
-						style={[styles.overline, { color: tint }]}
-					>
+					<Text maxFontSizeMultiplier={1.2} style={styles.overline}>
 						{main ? "Principal" : "Secundária"}
 						{quest.visibility === "master_secret" ? " · Segredo" : ""}
 						{mine ? " · Só você vê" : ""}
@@ -292,7 +278,7 @@ function QuestCard({
 				) : null}
 				{open && quest.reward ? (
 					<View style={styles.reward}>
-						<Icon name="RpgChest" size={14} color={color.warning} />
+						<Icon name="RpgChest" size={14} color={color.mutedForeground} />
 						<Text
 							maxFontSizeMultiplier={1.2}
 							numberOfLines={1}
@@ -315,7 +301,6 @@ function LootCard({
 	onPress: () => void;
 }) {
 	const given = item.isClaimed;
-	const tint = given ? color.mutedForeground : color.warning;
 	const note = given ? `Com ${item.claimedByCharacterName}` : item.description;
 	return (
 		<Touchable
@@ -323,12 +308,8 @@ function LootCard({
 				.filter(Boolean)
 				.join(", ")}
 			onPress={onPress}
-			style={[styles.loot, { borderColor: fade(tint, 0.3) }]}
+			style={styles.loot}
 		>
-			<LinearGradient
-				colors={[fade(tint, 0.26), fade(tint, 0.02)]}
-				style={StyleSheet.absoluteFill}
-			/>
 			<Image
 				accessible={false}
 				contentFit="contain"
@@ -336,10 +317,7 @@ function LootCard({
 				style={[styles.lootArt, given && styles.lootGiven]}
 			/>
 			<View style={styles.amount}>
-				<Text
-					allowFontScaling={false}
-					style={[styles.amountText, { color: tint }]}
-				>
+				<Text allowFontScaling={false} style={styles.amountText}>
 					{item.quantity}×
 				</Text>
 			</View>
@@ -690,7 +668,7 @@ const styles = StyleSheet.create({
 	screen: { flex: 1, backgroundColor: color.background },
 	tools: { paddingHorizontal: gutter, paddingBottom: 8 },
 	content: { flexGrow: 1, gap: 20, paddingHorizontal: gutter },
-	stack: { gap: 10 },
+	stack: { gap: 0 },
 	fact: { gap: 4 },
 	mark: {
 		width: 44,
@@ -701,19 +679,15 @@ const styles = StyleSheet.create({
 	// Só leitura não é "desligado": o texto fica inteiro.
 	reading: { opacity: 1 },
 	quest: {
-		minHeight: 112,
+		minHeight: 104,
 		flexDirection: "row",
 		alignItems: "center",
-		gap: 6,
-		paddingLeft: 6,
-		overflow: "hidden",
-		borderRadius: radius.lg,
-		borderWidth: StyleSheet.hairlineWidth,
-		borderColor: color.border,
-		backgroundColor: color.card,
+		gap: 12,
+		borderBottomWidth: StyleSheet.hairlineWidth,
+		borderBottomColor: color.border,
 	},
 	questClosed: { minHeight: 56 },
-	questArt: { position: "absolute", right: 0, top: 0, bottom: 0, width: "60%" },
+	questArt: { width: 76, height: 76, borderRadius: radius.md },
 	questMain: {
 		flex: 1,
 		minWidth: 0,
@@ -721,9 +695,13 @@ const styles = StyleSheet.create({
 		justifyContent: "center",
 		gap: 3,
 		paddingVertical: 12,
-		paddingRight: 14,
 	},
-	overline: { fontFamily: font.semibold, fontSize: 12, lineHeight: 17 },
+	overline: {
+		color: color.mutedForeground,
+		fontFamily: font.medium,
+		fontSize: 12,
+		lineHeight: 17,
+	},
 	questTitle: {
 		color: color.foreground,
 		fontFamily: font.display,
@@ -742,11 +720,7 @@ const styles = StyleSheet.create({
 		flexDirection: "row",
 		alignItems: "center",
 		gap: 6,
-		marginTop: 4,
-		paddingHorizontal: 10,
-		paddingVertical: 5,
-		borderRadius: radius.pill,
-		backgroundColor: "hsla(253, 25%, 6%, 0.75)",
+		marginTop: 2,
 	},
 	rewardText: {
 		flexShrink: 1,
@@ -766,7 +740,6 @@ const styles = StyleSheet.create({
 		padding: 12,
 		overflow: "hidden",
 		borderRadius: radius.lg,
-		borderWidth: 1,
 		backgroundColor: color.card,
 	},
 	lootGiven: { opacity: 0.55 },
@@ -782,6 +755,6 @@ const styles = StyleSheet.create({
 		borderRadius: radius.pill,
 		backgroundColor: "hsla(253, 25%, 6%, 0.75)",
 	},
-	amountText: { fontFamily: font.bold, fontSize: 14 },
+	amountText: { color: color.foreground, fontFamily: font.bold, fontSize: 14 },
 	note: { textAlign: "center" },
 });

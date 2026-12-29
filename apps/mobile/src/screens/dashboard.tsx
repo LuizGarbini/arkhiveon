@@ -1,7 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useQueryClient } from "@tanstack/react-query";
 import { Image, type ImageSource } from "expo-image";
-import { LinearGradient } from "expo-linear-gradient";
 import { type ReactNode, useState } from "react";
 import {
 	Alert,
@@ -9,14 +8,14 @@ import {
 	ScrollView,
 	StyleSheet,
 	Text,
+	useWindowDimensions,
 	View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import type { Campaign, Character } from "@/lib/store/types";
+import type { Campaign } from "@/lib/store/types";
 import { countdown, dayLabel, nextSession, useCampaignData } from "../agenda";
 import { useCampaign } from "../campaign";
 import { usePendingInvites } from "../campaign-data";
-import { classLine, healthMax, systemName } from "../character";
 import { D20 as Die } from "../d20";
 import {
 	answerInvite,
@@ -31,16 +30,15 @@ import { entitySubtitle, type IconName } from "../entities";
 import { Icon } from "../icon";
 import { Mascot } from "../mascot";
 import { useNav } from "../navigation";
+import { PersonRow } from "../person-row";
 import { useProfile, useUserId } from "../session";
-import { color, font, gutter, radius, text } from "../theme";
-import { ink, toneOf } from "../tones";
+import { color, font, gutter, radius, text, touch } from "../theme";
 import {
 	Appear,
 	Avatar,
 	Button,
 	Card,
 	Failure,
-	HpBar,
 	IconButton,
 	Section,
 	Skeleton,
@@ -48,10 +46,7 @@ import {
 	usePull,
 	useToast,
 } from "../ui";
-import { kindArt, shortcutArt } from "../world-art";
-import { CharacterBackdrop, CharacterPortrait } from "./character-art";
-
-const roles = { owner: "Mestre", editor: "Co-mestre", viewer: "Jogador" };
+import { kindArt, shortcutArt, systemArt } from "../world-art";
 
 export function DashboardScreen() {
 	const insets = useSafeAreaInsets();
@@ -74,19 +69,21 @@ export function DashboardScreen() {
 	const last = sessions.items[0];
 	return (
 		<ScrollView
-			contentContainerStyle={[styles.content, { paddingTop: insets.top + 6 }]}
-			refreshControl={<RefreshControl {...pull} tintColor={color.primary} />}
+			contentContainerStyle={styles.content}
+			refreshControl={
+				<RefreshControl
+					{...pull}
+					progressViewOffset={insets.top}
+					tintColor={color.foreground}
+				/>
+			}
 			style={styles.screen}
 		>
+			<Cover campaign={active}>
+				<Greeting avatarUrl={profile.photo} userName={profile.name} />
+			</Cover>
 			<Invites />
-			<Appear style={styles.lead}>
-				<Greeting
-					avatarUrl={profile.photo}
-					campaign={active}
-					userName={profile.name}
-				/>
-				<Hero campaign={active} />
-			</Appear>
+			<NextGame campaign={active} />
 
 			{characters.isError && characters.items.length === 0 ? (
 				<Card>
@@ -102,25 +99,37 @@ export function DashboardScreen() {
 				</View>
 			) : isStaff && characters.items.length === 0 ? null : (
 				<Appear key={active.id} order={1} style={styles.group}>
-					{featured ? <MyCharacter character={featured} /> : null}
-					{party.length > 0 ? (
+					{featured ? (
+						<View>
+							<PersonRow character={featured} mine />
+							{party.slice(0, 4).map((character) => (
+								<PersonRow key={character.id} character={character} />
+							))}
+							{party.length > 4 ? (
+								<Button
+									label={`Ver as ${party.length + 1} fichas`}
+									onPress={() =>
+										nav.navigate("Tabs", { screen: "Personagens" })
+									}
+									style={styles.more}
+									variant="ghost"
+								/>
+							) : null}
+						</View>
+					) : null}
+					{featured ? null : party.length > 0 ? (
 						<Section
 							action="Ver todos"
 							onAction={() => nav.navigate("Tabs", { screen: "Personagens" })}
 							title="Grupo"
 						>
-							<ScrollView
-								contentContainerStyle={styles.party}
-								horizontal
-								showsHorizontalScrollIndicator={false}
-								style={styles.bleed}
-							>
-								{party.slice(0, 12).map((character) => (
-									<PartyMember key={character.id} character={character} />
+							<View>
+								{party.slice(0, 6).map((character) => (
+									<PersonRow key={character.id} character={character} />
 								))}
-							</ScrollView>
+							</View>
 						</Section>
-					) : featured || isStaff ? null : (
+					) : isStaff ? null : (
 						<Text style={text.small}>
 							As fichas do grupo aparecem aqui assim que o mestre as criar.
 						</Text>
@@ -155,37 +164,33 @@ export function DashboardScreen() {
 							nav.navigate("Detail", { kind: "session", id: last.id })
 						}
 					>
-						<Card style={styles.last}>
+						<View style={styles.last}>
 							<Image
 								accessible={false}
 								contentFit="cover"
 								source={kindArt.lore}
 								style={styles.lastArt}
 							/>
-							<LinearGradient
-								colors={[color.card, "hsla(252, 18%, 9%, 0.35)"]}
-								end={{ x: 1, y: 0 }}
-								start={{ x: 0.45, y: 0 }}
-								style={StyleSheet.absoluteFill}
-							/>
-							<Text style={text.label}>
-								{["Onde paramos", entitySubtitle("session", last)]
-									.filter(Boolean)
-									.join(" · ")}
-							</Text>
-							<Text
-								maxFontSizeMultiplier={1.2}
-								numberOfLines={2}
-								style={styles.lastTitle}
-							>
-								{last.title || `Sessão ${last.number}`}
-							</Text>
-							{last.cliffhanger || last.summary ? (
-								<Text numberOfLines={2} style={text.small}>
-									{last.cliffhanger || last.summary}
+							<View style={[styles.flex, styles.tight]}>
+								<Text style={text.small}>
+									{["Onde paramos", entitySubtitle("session", last)]
+										.filter(Boolean)
+										.join(", ")}
 								</Text>
-							) : null}
-						</Card>
+								<Text
+									maxFontSizeMultiplier={1.2}
+									numberOfLines={2}
+									style={styles.lastTitle}
+								>
+									{last.title || `Sessão ${last.number}`}
+								</Text>
+								{last.cliffhanger || last.summary ? (
+									<Text numberOfLines={2} style={text.small}>
+										{last.cliffhanger || last.summary}
+									</Text>
+								) : null}
+							</View>
+						</View>
 					</Touchable>
 				</Appear>
 			) : null}
@@ -194,41 +199,35 @@ export function DashboardScreen() {
 				{canLog ? (
 					<Shortcut
 						art={shortcutArt.log}
-						icon="create-outline"
 						label="Registrar"
 						onPress={() => nav.navigate("Form", { kind: "session" })}
 					/>
 				) : (
 					<Shortcut
 						art={kindArt.npc}
-						icon="RpgParty"
 						label="NPCs"
 						onPress={() => nav.navigate("World", { kind: "npc" })}
 					/>
 				)}
 				<Shortcut
 					art={shortcutArt.quests}
-					icon="RpgQuest"
 					label="Missões"
 					onPress={() => nav.navigate("Quests")}
 				/>
 				<Shortcut
 					art={shortcutArt.images}
-					icon="RpgGallery"
 					label="Imagens"
 					onPress={() => nav.navigate("Images")}
 				/>
 				{library ? (
 					<Shortcut
 						art={shortcutArt.library}
-						icon="RpgLibrary"
 						label="Biblioteca"
 						onPress={() => nav.navigate("Library")}
 					/>
 				) : (
 					<Shortcut
 						art={kindArt.item}
-						icon="RpgChest"
 						label="Itens"
 						onPress={() => nav.navigate("World", { kind: "item" })}
 					/>
@@ -280,17 +279,12 @@ function Tips({ canLog }: { canLog: boolean }) {
 			>
 				{tips.map((tip) => (
 					<Touchable key={tip.title} onPress={tip.go}>
-						<LinearGradient
-							colors={[color.heroFrom, color.heroTo]}
-							end={{ x: 1, y: 1 }}
-							start={{ x: 0, y: 0 }}
-							style={styles.tip}
-						>
+						<View style={styles.tip}>
 							<View style={styles.tipArt}>{tip.art}</View>
 							<Text numberOfLines={3} style={[text.strong, styles.tipText]}>
 								{tip.title}
 							</Text>
-						</LinearGradient>
+						</View>
 					</Touchable>
 				))}
 			</ScrollView>
@@ -298,13 +292,11 @@ function Tips({ canLog }: { canLog: boolean }) {
 	);
 }
 
-/** Quem está jogando: conta à esquerda, um d20 sempre à mão à direita. */
+/** Conta à esquerda; busca e um d20 sempre à mão à direita. */
 function Greeting({
-	campaign,
 	userName,
 	avatarUrl,
 }: {
-	campaign: Campaign;
 	userName: string;
 	avatarUrl?: string;
 }) {
@@ -315,113 +307,101 @@ function Greeting({
 			<Touchable
 				accessibilityLabel={`Conta de ${userName}`}
 				onPress={() => nav.navigate("Account")}
-				style={styles.account}
+				style={styles.onArt}
 			>
-				<Avatar name={userName} size={44} uri={avatarUrl} />
-				<View style={styles.flex}>
-					<Text
-						maxFontSizeMultiplier={1.2}
-						numberOfLines={1}
-						style={text.heading}
-					>
-						{userName}
-					</Text>
-					<Text
-						maxFontSizeMultiplier={1.2}
-						numberOfLines={1}
-						style={text.small}
-					>
-						{`${roles[campaign.myRole ?? "viewer"]} · ${systemName(campaign.system)}`}
-					</Text>
-				</View>
+				<Avatar name={userName} round size={44} uri={avatarUrl} />
 			</Touchable>
-			<IconButton
-				filled
-				icon="search"
-				label="Buscar na campanha"
-				onPress={() => nav.navigate("Search")}
-			/>
+			<View style={styles.flex} />
+			<View style={styles.onArt}>
+				<IconButton
+					icon="search"
+					label="Buscar na campanha"
+					onPress={() => nav.navigate("Search")}
+				/>
+			</View>
 			<Touchable
 				accessibilityLabel="Rolar um d20"
 				onPress={() => roll({ label: "d20", modifier: 0 })}
-				style={styles.quickDie}
+				style={[styles.onArt, styles.quickDie]}
 			>
-				<Die size={34} />
+				<Die size={28} />
 			</Touchable>
 		</View>
 	);
 }
 
+/** A cena da campanha, de borda a borda. Quem está jogando fica por cima. */
+function Cover({
+	campaign,
+	children,
+}: {
+	campaign: Campaign;
+	children: ReactNode;
+}) {
+	const insets = useSafeAreaInsets();
+	const { height } = useWindowDimensions();
+	return (
+		<View
+			style={[
+				styles.cover,
+				{ height: Math.min(300, height * 0.36), paddingTop: insets.top + 6 },
+			]}
+		>
+			<Image
+				accessible={false}
+				contentFit="cover"
+				source={systemArt(campaign.system)}
+				style={StyleSheet.absoluteFill}
+				transition={200}
+			/>
+			{children}
+		</View>
+	);
+}
+
 /** O motivo de abrir o app: qual é a mesa, quando é e como entrar nela. */
-function Hero({ campaign }: { campaign: Campaign }) {
+function NextGame({ campaign }: { campaign: Campaign }) {
 	const nav = useNav();
 	const { data } = useCampaignData();
 	const now = new Date();
 	const day = nextSession(data?.agenda, now);
 	const owner = campaign.myRole === "owner";
 	return (
-		<LinearGradient
-			colors={[color.heroFrom, color.heroTo]}
-			end={{ x: 1, y: 1 }}
-			start={{ x: 0, y: 0 }}
-			style={styles.hero}
-		>
-			<View style={styles.heroMestre}>
-				<Mascot pose="perguntar" size={186} />
-			</View>
-			<View style={styles.heroText}>
-				<Touchable
-					accessibilityLabel={`Campanha ${campaign.name}. Trocar campanha`}
-					hitSlop={{ top: 14, bottom: 4 }}
-					onPress={() => nav.navigate("Campaigns")}
-					style={styles.heroSwitch}
-				>
-					<Text
-						maxFontSizeMultiplier={1.2}
-						numberOfLines={2}
-						style={
-							day ? styles.heroName : [styles.heroTitle, styles.heroTitleAlone]
-						}
-					>
-						{campaign.name}
-					</Text>
-					<Ionicons
-						name="chevron-expand"
-						size={16}
-						color={styles.heroName.color}
-					/>
-				</Touchable>
-				{day ? (
-					<SessionDay day={day} now={now} owner={owner} />
-				) : data && owner ? (
-					<Touchable
-						hitSlop={{ top: 4, bottom: 4 }}
-						onPress={() => nav.navigate("Schedule")}
-						style={styles.schedule}
-					>
-						<Ionicons
-							name="calendar-outline"
-							size={16}
-							color={color.onPrimary}
-						/>
-						<Text maxFontSizeMultiplier={1.2} style={styles.scheduleLabel}>
-							Marcar sessão
-						</Text>
-					</Touchable>
-				) : null}
-			</View>
+		<View style={styles.next}>
 			<Touchable
-				accessibilityLabel="Entrar na mesa"
-				haptic
-				onPress={() => nav.navigate("Table")}
-				style={styles.heroButton}
+				accessibilityLabel={`Campanha ${campaign.name}. Trocar campanha`}
+				hitSlop={{ top: 12, bottom: 6 }}
+				onPress={() => nav.navigate("Campaigns")}
+				style={styles.switch}
 			>
-				<Ionicons name="play" size={17} color={color.heroTo} />
-				<Text maxFontSizeMultiplier={1.2} style={styles.heroButtonLabel}>
-					Entrar na mesa
+				<Text
+					maxFontSizeMultiplier={1.2}
+					numberOfLines={2}
+					style={day ? styles.campaign : [styles.big, styles.campaignBig]}
+				>
+					{campaign.name}
 				</Text>
+				<Ionicons
+					name="chevron-expand"
+					size={16}
+					color={color.mutedForeground}
+				/>
 			</Touchable>
-		</LinearGradient>
+			{day ? <SessionDay day={day} now={now} owner={owner} /> : null}
+			<Button
+				label="Abrir a mesa"
+				onPress={() => nav.navigate("Table")}
+				style={styles.open}
+			/>
+			{!day && data && owner ? (
+				<Button
+					icon="calendar-outline"
+					label="Marcar a próxima sessão"
+					onPress={() => nav.navigate("Schedule")}
+					variant="ghost"
+				/>
+			) : null}
+		</View>
 	);
 }
 
@@ -443,16 +423,16 @@ function SessionDay({
 				adjustsFontSizeToFit
 				maxFontSizeMultiplier={1.2}
 				numberOfLines={1}
-				style={styles.heroTitle}
+				style={styles.big}
 			>
 				{countdown(day, now)}
 			</Text>
-			<View style={styles.heroDay}>
-				<Text maxFontSizeMultiplier={1.2} style={styles.heroMeta}>
+			<View style={styles.day}>
+				<Text maxFontSizeMultiplier={1.2} style={styles.campaign}>
 					{dayLabel(day)}
 				</Text>
 				{owner ? (
-					<Ionicons name="pencil" size={13} color={styles.heroMeta.color} />
+					<Ionicons name="pencil" size={13} color={color.mutedForeground} />
 				) : null}
 			</View>
 		</>
@@ -573,83 +553,12 @@ function FirstSteps({
 	);
 }
 
-function MyCharacter({ character }: { character: Character }) {
-	const nav = useNav();
-	const max = healthMax(character);
-	return (
-		<Card style={styles.mine}>
-			<CharacterBackdrop character={character} />
-			<Touchable
-				accessibilityLabel={`Abrir a ficha de ${character.characterName}`}
-				onPress={() => nav.navigate("Sheet", { id: character.id })}
-				style={styles.mineMain}
-			>
-				<View style={styles.mineGap} />
-				<View style={[styles.flex, styles.tight]}>
-					<Text numberOfLines={1} style={text.heading}>
-						{character.characterName || "Sem nome"}
-					</Text>
-					<Text
-						numberOfLines={1}
-						style={[text.small, { color: ink(toneOf(character)) }]}
-					>
-						{classLine(character)}
-					</Text>
-					<HpBar current={character.health} max={max} />
-				</View>
-			</Touchable>
-			<Touchable
-				accessibilityLabel={`Pontos de vida: ${character.health} de ${max}. Ajustar`}
-				haptic
-				onPress={() => nav.navigate("Hp", { id: character.id })}
-				style={styles.mineHp}
-			>
-				<Text
-					maxFontSizeMultiplier={1.2}
-					style={[text.number, character.health <= 0 && styles.mineDown]}
-				>
-					{character.health}
-				</Text>
-				<Text maxFontSizeMultiplier={1.2} style={text.label}>
-					de {max} PV
-				</Text>
-			</Touchable>
-		</Card>
-	);
-}
-
-function PartyMember({ character }: { character: Character }) {
-	const nav = useNav();
-	const name = character.characterName || "Sem nome";
-	return (
-		<Touchable
-			accessibilityLabel={`${name}, ${character.health} pontos de vida`}
-			onPress={() => nav.navigate("Sheet", { id: character.id })}
-			style={[styles.member, character.health <= 0 && styles.memberDown]}
-		>
-			<CharacterPortrait character={character} />
-			<Text
-				adjustsFontSizeToFit
-				maxFontSizeMultiplier={1.2}
-				minimumFontScale={0.75}
-				numberOfLines={1}
-				style={styles.memberName}
-			>
-				{name.split(" ")[0]}
-			</Text>
-			<HpBar current={character.health} height={4} max={healthMax(character)} />
-		</Touchable>
-	);
-}
-
 function Shortcut({
 	art,
-	icon,
 	label,
 	onPress,
 }: {
 	art: ImageSource;
-	icon: IconName;
 	label: string;
 	onPress: () => void;
 }) {
@@ -663,14 +572,8 @@ function Shortcut({
 				accessible={false}
 				contentFit="cover"
 				source={art}
-				style={StyleSheet.absoluteFill}
+				style={styles.shortcutArt}
 			/>
-			<LinearGradient
-				colors={["hsla(256, 60%, 20%, 0.5)", "hsla(253, 30%, 4%, 0.92)"]}
-				locations={[0, 0.85]}
-				style={StyleSheet.absoluteFill}
-			/>
-			<Icon name={icon} size={24} color={color.foreground} />
 			<Text
 				maxFontSizeMultiplier={1.15}
 				numberOfLines={1}
@@ -794,65 +697,14 @@ function NoCampaign() {
 }
 
 const styles = StyleSheet.create({
-	shrink: { flexShrink: 1, minWidth: 0 },
-	lead: { gap: 12 },
 	greeting: { flexDirection: "row", alignItems: "center", gap: 10 },
-	account: {
-		flex: 1,
-		minWidth: 0,
-		flexDirection: "row",
-		alignItems: "center",
-		gap: 12,
-	},
 	quickDie: {
-		width: 46,
-		height: 46,
+		width: touch,
+		height: touch,
 		alignItems: "center",
 		justifyContent: "center",
 	},
-	hero: {
-		minHeight: 164,
-		justifyContent: "space-between",
-		padding: 18,
-		gap: 14,
-		borderRadius: 24,
-		overflow: "hidden",
-	},
-	heroMestre: { position: "absolute", right: -12, bottom: -4 },
-	heroText: { gap: 4, marginRight: 128 },
-	heroSwitch: { flexDirection: "row", alignItems: "center", gap: 4 },
-	heroName: {
-		flexShrink: 1,
-		color: "hsla(255, 80%, 94%, 0.9)",
-		fontFamily: font.semibold,
-		fontSize: 14,
-		lineHeight: 19,
-	},
-	heroTitle: {
-		color: color.onPrimary,
-		fontFamily: font.display,
-		fontSize: 22,
-		lineHeight: 29,
-	},
-	heroTitleAlone: { flexShrink: 1, fontSize: 18, lineHeight: 25 },
-	heroDay: { flexDirection: "row", alignItems: "center", gap: 6 },
-	heroMeta: {
-		color: "hsla(255, 80%, 92%, 0.8)",
-		fontFamily: font.medium,
-		fontSize: 13,
-	},
-	schedule: {
-		minHeight: 30,
-		flexDirection: "row",
-		alignItems: "center",
-		gap: 7,
-	},
-	scheduleLabel: {
-		color: color.onPrimary,
-		fontFamily: font.semibold,
-		fontSize: 14,
-		textDecorationLine: "underline",
-	},
+	onArt: { borderRadius: radius.pill, backgroundColor: color.background },
 	steps: { gap: 0, paddingVertical: 4 },
 	step: {
 		minHeight: 48,
@@ -871,46 +723,55 @@ const styles = StyleSheet.create({
 	flex: { flex: 1, minWidth: 0 },
 	tight: { gap: 4 },
 	screen: { flex: 1, backgroundColor: color.background },
-	content: { gap: 16, paddingHorizontal: gutter, paddingBottom: 20 },
-	group: { gap: 16 },
-	heroButton: {
-		alignSelf: "flex-start",
-		minHeight: 46,
-		flexDirection: "row",
-		alignItems: "center",
-		gap: 8,
-		paddingHorizontal: 18,
-		borderRadius: radius.md,
-		backgroundColor: color.onPrimary,
-	},
-	heroButtonLabel: {
-		color: color.heroTo,
-		fontFamily: font.bold,
+	content: { gap: 24, paddingHorizontal: gutter, paddingBottom: 28 },
+	cover: { marginHorizontal: -gutter, paddingHorizontal: gutter },
+	next: { gap: 6, marginTop: -4 },
+	switch: { flexDirection: "row", alignItems: "center", gap: 4 },
+	campaign: {
+		flexShrink: 1,
+		color: color.mutedForeground,
+		fontFamily: font.medium,
 		fontSize: 15,
+		lineHeight: 21,
 	},
-	mine: {
-		minHeight: 88,
-		flexDirection: "row",
-		alignItems: "center",
-		gap: 12,
-		padding: 12,
-		overflow: "hidden",
+	big: {
+		color: color.foreground,
+		fontFamily: font.bold,
+		fontSize: 40,
+		lineHeight: 46,
+		letterSpacing: -1.6,
 	},
-	mineGap: { width: 82 },
-	mineMain: { flex: 1, flexDirection: "row", alignItems: "center", gap: 12 },
-	mineDown: { color: color.destructive },
-	mineHp: {
-		minWidth: 72,
-		minHeight: 56,
-		paddingHorizontal: 8,
-		alignItems: "center",
-		justifyContent: "center",
-		borderRadius: radius.md,
-		backgroundColor: color.elevated,
+	campaignBig: {
+		flexShrink: 1,
+		fontSize: 30,
+		lineHeight: 36,
+		letterSpacing: -1,
 	},
+	day: { flexDirection: "row", alignItems: "center", gap: 6 },
+	open: { minHeight: 54, marginTop: 12 },
+	more: { marginTop: 12 },
+	last: { flexDirection: "row", alignItems: "center", gap: 14 },
+	lastArt: { width: 84, height: 84, borderRadius: radius.md },
+	lastTitle: {
+		color: color.foreground,
+		fontFamily: font.bold,
+		fontSize: 19,
+		lineHeight: 24,
+		letterSpacing: -0.4,
+	},
+	shortcuts: { flexDirection: "row", gap: 10 },
+	shortcut: { flex: 1, minWidth: 0, gap: 8 },
+	shortcutArt: { width: "100%", aspectRatio: 1, borderRadius: radius.md },
+	shortcutLabel: {
+		color: color.foreground,
+		fontFamily: font.medium,
+		fontSize: 13,
+	},
+	group: { gap: 16 },
 	bleed: { marginHorizontal: -gutter },
 	// 152 de largura: em telas de 360 a 430 o terceiro cartão aparece cortado, convidando a deslizar.
 	tip: {
+		backgroundColor: color.elevated,
 		width: 152,
 		minHeight: 168,
 		padding: 14,
@@ -921,51 +782,6 @@ const styles = StyleSheet.create({
 	tipArt: { flex: 1, alignItems: "center", justifyContent: "center" },
 	tipText: { color: color.onPrimary, textAlign: "center" },
 	party: { gap: 10, paddingHorizontal: gutter },
-	member: {
-		width: 92,
-		height: 108,
-		gap: 6,
-		padding: 10,
-		justifyContent: "flex-end",
-		overflow: "hidden",
-		borderRadius: radius.lg,
-		borderWidth: StyleSheet.hairlineWidth,
-		borderColor: color.border,
-		backgroundColor: color.card,
-	},
-	memberDown: { borderWidth: 1, borderColor: color.destructive },
-	memberName: {
-		color: color.foreground,
-		fontFamily: font.semibold,
-		fontSize: 14,
-	},
-	last: { gap: 4, overflow: "hidden" },
-	lastArt: { position: "absolute", right: 0, top: 0, bottom: 0, width: "55%" },
-	lastTitle: {
-		color: color.foreground,
-		fontFamily: font.display,
-		fontSize: 18,
-		lineHeight: 24,
-	},
-	shortcuts: { flexDirection: "row", gap: 8 },
-	shortcut: {
-		flex: 1,
-		minHeight: 80,
-		overflow: "hidden",
-		gap: 6,
-		paddingHorizontal: 4,
-		alignItems: "center",
-		justifyContent: "center",
-		borderRadius: radius.lg,
-		backgroundColor: color.card,
-		borderWidth: StyleSheet.hairlineWidth,
-		borderColor: color.border,
-	},
-	shortcutLabel: {
-		color: color.foreground,
-		fontFamily: font.medium,
-		fontSize: 12,
-	},
 	invite: {
 		flexDirection: "row",
 		alignItems: "center",

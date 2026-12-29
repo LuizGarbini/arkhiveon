@@ -18,14 +18,13 @@ import Animated, {
 	withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Path, Polygon } from "react-native-svg";
+import Svg, { Polygon } from "react-native-svg";
 import type { Character } from "@/lib/store/types";
 import { classLine, type SheetNumbers, signed } from "../character";
 import { useNav } from "../navigation";
 import { nexOf } from "../ordem";
 import { classArt } from "../portraits";
-import { color, font, gutter, radius, text, titleSize } from "../theme";
-import { ink, toneOf } from "../tones";
+import { color, font, gutter, text, titleSize } from "../theme";
 import { IconButton, Touchable } from "../ui";
 
 /** Altura da capa aberta e recolhida, sem a área do relógio. */
@@ -125,7 +124,6 @@ export function SheetHero({
 	const nav = useNav();
 	const insets = useSafeAreaInsets();
 	const { width } = useWindowDimensions();
-	const tone = toneOf(character);
 	const name = character.characterName || "Sem nome";
 	const url = character.imageUrl ?? "";
 	const own = /^https?:/.test(url);
@@ -248,11 +246,6 @@ export function SheetHero({
 						locations={[0, 0.26, 0.56, 0.74]}
 						style={StyleSheet.absoluteFill}
 					/>
-					<LinearGradient
-						colors={[ink(tone, 0), ink(tone, 0.24), ink(tone, 0)]}
-						locations={[0.3, 0.64, 0.86]}
-						style={StyleSheet.absoluteFill}
-					/>
 					{hurt ? (
 						<LinearGradient
 							colors={["hsla(357, 80%, 38%, 0.5)", "hsla(357, 80%, 38%, 0)"]}
@@ -280,7 +273,7 @@ export function SheetHero({
 						<Text
 							maxFontSizeMultiplier={1.15}
 							numberOfLines={1}
-							style={[styles.line, { color: ink(tone) }]}
+							style={styles.line}
 						>
 							{classLine(character)}
 						</Text>
@@ -375,7 +368,6 @@ export function AbilityWheel({
 	abilities: Ability[];
 	onRoll: (ability: Ability) => void;
 }) {
-	const tone = toneOf(character);
 	return (
 		<View style={styles.wheel}>
 			<Svg
@@ -385,15 +377,15 @@ export function AbilityWheel({
 				width={wheelWidth}
 			>
 				<Polygon
-					fill={ink(tone, 0.05)}
+					fill="none"
 					points={ring(wheel.radius)}
-					stroke={ink(tone, 0.5)}
+					stroke={color.muted}
 					strokeWidth={1.5}
 				/>
 				<Polygon
 					fill="none"
 					points={ring(wheel.radius, 2)}
-					stroke={ink(tone, 0.2)}
+					stroke={color.elevated}
 					strokeWidth={1}
 				/>
 			</Svg>
@@ -401,10 +393,7 @@ export function AbilityWheel({
 				<Text maxFontSizeMultiplier={1.1} style={text.label}>
 					NEX
 				</Text>
-				<Text
-					maxFontSizeMultiplier={1.1}
-					style={[styles.nexValue, { color: ink(tone) }]}
-				>
+				<Text maxFontSizeMultiplier={1.1} style={styles.nexValue}>
 					{nexOf(character)}%
 				</Text>
 			</View>
@@ -418,15 +407,12 @@ export function AbilityWheel({
 							accessibilityLabel={`${label} ${ability.score}. Rolar teste`}
 							haptic
 							onPress={() => onRoll(ability)}
-							style={[styles.nodeFace, { borderColor: ink(tone, 0.75) }]}
+							style={styles.nodeFace}
 						>
 							<Text maxFontSizeMultiplier={1.1} style={styles.nodeValue}>
 								{ability.score}
 							</Text>
-							<Text
-								maxFontSizeMultiplier={1.1}
-								style={[styles.nodeLabel, { color: ink(tone) }]}
-							>
+							<Text maxFontSizeMultiplier={1.1} style={styles.nodeLabel}>
 								{label}
 							</Text>
 						</Touchable>
@@ -437,44 +423,14 @@ export function AbilityWheel({
 	);
 }
 
-/** Sistemas de d20: cada atributo num escudo, com o valor na ponta. */
-export function AbilityShield({
-	ability,
-	character,
-}: {
-	ability: Ability;
-	character: Character;
-}) {
-	const tone = toneOf(character);
-	const strong = ability.proficient && ability.modifier !== null;
+/** Sistemas de d20: sigla, bônus grande e o valor por baixo. */
+export function AbilityFace({ ability }: { ability: Ability }) {
 	return (
 		<>
-			<Svg
-				accessible={false}
-				height="100%"
-				preserveAspectRatio="none"
-				style={StyleSheet.absoluteFill}
-				viewBox="0 0 100 110"
-				width="100%"
-			>
-				<Path
-					d="M50 2 C62 9 80 11 95 9 V58 C95 82 74 98 50 108 C26 98 5 82 5 58 V9 C20 11 38 9 50 2 Z"
-					fill={color.card}
-					stroke={ink(tone, strong ? 0.9 : 0.38)}
-					strokeWidth={strong ? 2 : 1.3}
-				/>
-				<Path
-					d="M50 9 C62 15 77 17 89 16 V57 C89 77 71 91 50 100 C29 91 11 77 11 57 V16 C23 17 38 15 50 9 Z"
-					fill={ink(tone, 0.07)}
-				/>
-			</Svg>
-			<Text
-				maxFontSizeMultiplier={1.1}
-				style={[styles.nodeLabel, { color: ink(tone) }]}
-			>
+			<Text maxFontSizeMultiplier={1.1} style={styles.faceLabel}>
 				{ability.label}
 			</Text>
-			<Text maxFontSizeMultiplier={1.1} style={styles.shieldValue}>
+			<Text maxFontSizeMultiplier={1.1} style={styles.faceValue}>
 				{ability.modifier === null ? ability.score : signed(ability.modifier)}
 			</Text>
 			{ability.modifier === null ? null : (
@@ -488,39 +444,30 @@ export function AbilityShield({
 
 /** Ataque pronto para rolar: o que se soma vem primeiro e bem grande. */
 export function AttackCard({
-	character,
 	name,
 	detail,
 	bonus,
 	label,
 	onPress,
 }: {
-	character: Character;
 	name: string;
 	detail: string;
 	bonus: string;
 	label: string;
 	onPress: () => void;
 }) {
-	const tone = toneOf(character);
 	return (
 		<Touchable
 			accessibilityLabel={label}
 			haptic
 			onPress={onPress}
-			style={[styles.attack, { borderColor: ink(tone, 0.32) }]}
+			style={styles.attack}
 		>
-			<LinearGradient
-				colors={[ink(tone, 0.26), ink(tone, 0.03)]}
-				end={{ x: 1, y: 0 }}
-				start={{ x: 0, y: 0 }}
-				style={StyleSheet.absoluteFill}
-			/>
 			<Text
 				adjustsFontSizeToFit
 				maxFontSizeMultiplier={1.1}
 				numberOfLines={1}
-				style={[styles.attackBonus, { color: ink(tone) }]}
+				style={styles.attackBonus}
 			>
 				{bonus}
 			</Text>
@@ -532,7 +479,7 @@ export function AttackCard({
 					{detail}
 				</Text>
 			</View>
-			<Ionicons color={ink(tone)} name="dice" size={24} />
+			<Ionicons color={color.mutedForeground} name="dice" size={22} />
 		</Touchable>
 	);
 }
@@ -543,19 +490,15 @@ const styles = StyleSheet.create({
 		flexDirection: "row",
 		alignItems: "center",
 		gap: 14,
-		paddingHorizontal: 16,
 		paddingVertical: 12,
-		borderRadius: radius.lg,
-		borderWidth: 1,
-		backgroundColor: color.card,
-		overflow: "hidden",
+		borderBottomWidth: StyleSheet.hairlineWidth,
+		borderBottomColor: color.border,
 	},
 	attackBonus: {
 		...text.number,
-		width: 76,
+		width: 72,
 		fontSize: 26,
 		lineHeight: 32,
-		textAlign: "center",
 	},
 	page: { gap: 16, paddingHorizontal: gutter },
 	hero: {
@@ -581,7 +524,12 @@ const styles = StyleSheet.create({
 		textShadowOffset: { width: 0, height: 1 },
 		textShadowRadius: 10,
 	},
-	line: { fontFamily: font.semibold, fontSize: 14, lineHeight: 20 },
+	line: {
+		color: "hsl(250, 25%, 84%)",
+		fontFamily: font.medium,
+		fontSize: 14,
+		lineHeight: 20,
+	},
 	dock: { height: dock, justifyContent: "space-between" },
 	bar: {
 		position: "absolute",
@@ -618,10 +566,19 @@ const styles = StyleSheet.create({
 		alignItems: "center",
 		justifyContent: "center",
 		borderRadius: wheel.node / 2,
-		borderWidth: 1.5,
 		backgroundColor: color.card,
 	},
 	nodeValue: { ...text.number, fontSize: 32, lineHeight: 36 },
-	nodeLabel: { fontFamily: font.bold, fontSize: 12, letterSpacing: 0.8 },
-	shieldValue: { ...text.number, fontSize: 29, lineHeight: 35 },
+	nodeLabel: {
+		color: color.mutedForeground,
+		fontFamily: font.semibold,
+		fontSize: 12,
+		letterSpacing: 0.8,
+	},
+	faceLabel: {
+		color: color.mutedForeground,
+		fontFamily: font.semibold,
+		fontSize: 12,
+	},
+	faceValue: { ...text.number, fontSize: 30, lineHeight: 36 },
 });

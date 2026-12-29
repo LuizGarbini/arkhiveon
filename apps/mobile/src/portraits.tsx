@@ -47,6 +47,7 @@ export function CharacterAvatar({
 			<Avatar
 				fallback={classArt(character.class ?? "", character.imageUrl)}
 				name={character.characterName || "?"}
+				round
 				size={size}
 				uri={character.imageUrl}
 			/>
@@ -57,9 +58,7 @@ export function CharacterAvatar({
 					style={[
 						StyleSheet.absoluteFill,
 						{
-							borderRadius: size * 0.28,
-							borderWidth: 1.5,
-							borderColor: ink(tone, 0.7),
+							borderRadius: size / 2,
 							backgroundColor: ink(tone, 0.2),
 						},
 					]}

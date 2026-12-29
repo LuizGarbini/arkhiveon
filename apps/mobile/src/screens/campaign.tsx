@@ -1,6 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import type { RouteProp } from "@react-navigation/native";
-import { Image, type ImageSource } from "expo-image";
+import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { useState } from "react";
 import { Alert, ScrollView, Share, StyleSheet, Text, View } from "react-native";
@@ -66,7 +66,13 @@ export function CampaignsScreen() {
 							}}
 							style={[styles.campaign, selected && styles.campaignOn]}
 						>
-							<Scene art={systemArt(campaign.system)} />
+							<Image
+								accessible={false}
+								contentFit="cover"
+								source={systemArt(campaign.system)}
+								style={styles.campaignArt}
+								transition={150}
+							/>
 							<View style={styles.flex}>
 								<Text
 									maxFontSizeMultiplier={1.2}
@@ -117,27 +123,6 @@ export function CampaignsScreen() {
 				/>
 			</View>
 		</ScrollView>
-	);
-}
-
-/** Cena do sistema, escura do lado em que o texto fica. */
-function Scene({ art }: { art: ImageSource }) {
-	return (
-		<>
-			<Image
-				accessible={false}
-				contentFit="cover"
-				source={art}
-				style={StyleSheet.absoluteFill}
-				transition={150}
-			/>
-			<LinearGradient
-				colors={["hsla(253, 25%, 5%, 0.9)", "hsla(253, 25%, 5%, 0.3)"]}
-				end={{ x: 1, y: 0 }}
-				start={{ x: 0.25, y: 0 }}
-				style={StyleSheet.absoluteFill}
-			/>
-		</>
 	);
 }
 
@@ -356,7 +341,7 @@ function SystemPicker({
 							/>
 							{selected ? (
 								<Ionicons
-									color={color.primary}
+									color={color.foreground}
 									name="checkmark-circle"
 									size={22}
 									style={styles.systemMark}
@@ -446,7 +431,6 @@ export function CampaignScreen() {
 						icon="create-outline"
 						label="Editar campanha"
 						onPress={() => nav.navigate("CampaignForm", { edit: true })}
-						tint={color.primary}
 					/>
 				) : null}
 			</ScreenHeader>
@@ -504,7 +488,12 @@ export function CampaignScreen() {
 								);
 								return (
 									<View key={member.membership_id} style={styles.row}>
-										<Avatar name={label} size={42} tint={bannerTint(label)} />
+										<Avatar
+											name={label}
+											round
+											size={42}
+											tint={bannerTint(label)}
+										/>
 										<View style={styles.flex}>
 											<Text numberOfLines={1} style={text.strong}>
 												{label}
@@ -738,22 +727,17 @@ const styles = StyleSheet.create({
 		minHeight: 88,
 		flexDirection: "row",
 		alignItems: "center",
-		gap: 12,
-		marginBottom: 10,
-		paddingHorizontal: 14,
-		paddingVertical: 12,
-		overflow: "hidden",
+		gap: 14,
+		padding: 10,
 		borderRadius: radius.lg,
-		borderWidth: 2,
-		borderColor: color.border,
-		backgroundColor: color.card,
 	},
-	campaignOn: { paddingRight: 72, borderColor: color.primary },
+	campaignOn: { paddingRight: 68, backgroundColor: color.elevated },
+	campaignArt: { width: 68, height: 68, borderRadius: radius.md },
 	gear: {
 		position: "absolute",
-		right: 14,
+		right: 10,
 		top: 0,
-		bottom: 10,
+		bottom: 0,
 		justifyContent: "center",
 	},
 	campaignName: {
@@ -797,11 +781,11 @@ const styles = StyleSheet.create({
 		overflow: "hidden",
 		borderRadius: radius.md,
 		borderWidth: 2,
-		borderColor: color.border,
+		borderColor: color.card,
 		backgroundColor: color.card,
 	},
-	systemOn: { borderColor: color.primary },
+	systemOn: { borderColor: color.foreground },
 	systemMark: { position: "absolute", right: 8, top: 8 },
 	systemAll: { alignItems: "center", justifyContent: "center" },
-	systemMore: { color: color.primary },
+	systemMore: { color: color.foreground },
 });

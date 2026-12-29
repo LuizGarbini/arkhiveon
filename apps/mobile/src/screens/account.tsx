@@ -67,7 +67,7 @@ export function AccountScreen() {
 					onPress={() => nav.navigate("Profile")}
 				>
 					<Card style={styles.me}>
-						<Avatar name={name} size={56} uri={photo} />
+						<Avatar name={name} round size={56} uri={photo} />
 						<View style={styles.flex}>
 							<Text numberOfLines={1} style={text.heading}>
 								{name}
@@ -250,7 +250,7 @@ export function ProfileScreen() {
 	return (
 		<SheetFrame title="Como a mesa vê você">
 			<View style={styles.photo}>
-				<Avatar name={name} size={72} uri={profile.photo} />
+				<Avatar name={name} round size={72} uri={profile.photo} />
 				<View style={styles.photoActions}>
 					<Button
 						busy={busy}

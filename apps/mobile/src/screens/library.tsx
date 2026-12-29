@@ -93,7 +93,6 @@ export function LibraryScreen() {
 						icon={sent === null ? "add" : "cloud-upload-outline"}
 						label="Enviar PDF"
 						onPress={() => void upload()}
-						tint={color.primary}
 					/>
 				) : null}
 			</ScreenHeader>

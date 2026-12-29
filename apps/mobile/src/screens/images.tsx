@@ -101,7 +101,6 @@ export function ImagesScreen() {
 					icon={sending ? "cloud-upload-outline" : "add"}
 					label="Enviar imagem"
 					onPress={() => void add()}
-					tint={color.primary}
 				/>
 			</ScreenHeader>
 			<View style={styles.tools}>

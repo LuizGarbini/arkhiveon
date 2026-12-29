@@ -1,6 +1,5 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import type { RouteProp } from "@react-navigation/native";
-import { LinearGradient } from "expo-linear-gradient";
 import { type ReactNode, useMemo, useRef, useState } from "react";
 import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
 import PagerView from "react-native-pager-view";
@@ -63,7 +62,6 @@ import { Icon } from "../icon";
 import { type StackParams, useNav } from "../navigation";
 import { CharacterAvatar } from "../portraits";
 import { color, font, gutter, radius, text } from "../theme";
-import { ink, toneOf } from "../tones";
 import {
 	Button,
 	Card,
@@ -83,7 +81,7 @@ import { fade, schoolLook } from "../world-art";
 import { spellLine } from "./compendium";
 import { relationNames } from "./quick";
 import {
-	AbilityShield,
+	AbilityFace,
 	AbilityWheel,
 	AttackCard,
 	fitsWheel,
@@ -185,7 +183,15 @@ export function SheetScreen({
 
 	return (
 		<View style={styles.screen}>
-			<Pages canEdit={canEdit} character={character} pages={pages}>
+			<Pages
+				canEdit={canEdit}
+				character={character}
+				first={Math.max(
+					0,
+					pages.findIndex((page) => page.key === route.params.tab),
+				)}
+				pages={pages}
+			>
 				<Vitals canEdit={canEdit} character={character} numbers={numbers} />
 			</Pages>
 		</View>
@@ -193,7 +199,7 @@ export function SheetScreen({
 }
 
 /** Sistemas sem magia só ganham a aba se a ficha já tiver alguma. */
-const usesMagic = (character: Character) =>
+export const usesMagic = (character: Character) =>
 	Boolean(character.spellsList?.length || character.spells?.trim()) ||
 	createDefaultSheetLayout(character.system).modules.some(
 		(module) => module.kind === "magic" && module.enabled,
@@ -308,26 +314,28 @@ function Vital({
 
 function Pages({
 	pages,
+	first,
 	character,
 	canEdit,
 	children,
 }: {
+	/** Aba em que a ficha abre. */
+	first: number;
 	pages: { key: string; label: string; body: ReactNode }[];
 	character: Character;
 	canEdit: boolean;
 	/** Vida e números, acima das abas. */
 	children: ReactNode;
 }) {
-	const active = useSharedValue(0);
+	const active = useSharedValue(first);
 	const y = useSharedValue(0);
-	const tint = ink(toneOf(character));
 	const pager = useRef<PagerView>(null);
 	const strip = useRef<ScrollView>(null);
 	const [frames, setFrames] = useState<
 		Record<number, { x: number; w: number }>
 	>({});
-	const [index, setIndex] = useState(0);
-	const progress = useSharedValue(0);
+	const [index, setIndex] = useState(first);
+	const progress = useSharedValue(first);
 	const spots = pages.map((_, i) => frames[i] ?? { x: 0, w: 0 });
 	const stops = pages.map((_, i) => i);
 	const starts = spots.map((spot) => spot.x + 12);
@@ -350,6 +358,7 @@ function Pages({
 		<>
 			<PagerView
 				ref={pager}
+				initialPage={first}
 				onPageScroll={({ nativeEvent }) => {
 					progress.value = nativeEvent.position + nativeEvent.offset;
 				}}
@@ -406,10 +415,7 @@ function Pages({
 							</Touchable>
 						</View>
 					))}
-					<Animated.View
-						pointerEvents="none"
-						style={[styles.tabLine, { backgroundColor: tint }, line]}
-					/>
+					<Animated.View pointerEvents="none" style={[styles.tabLine, line]} />
 				</ScrollView>
 			</SheetHero>
 		</>
@@ -509,7 +515,7 @@ function Summary({
 								solid
 								style={styles.abilityMain}
 							>
-								<AbilityShield ability={ability} character={character} />
+								<AbilityFace ability={ability} />
 							</Touchable>
 							{ability.save === null ? null : (
 								<Touchable
@@ -523,9 +529,7 @@ function Summary({
 										name={ability.proficient ? "shield" : "shield-outline"}
 										size={13}
 										color={
-											ability.proficient
-												? ink(toneOf(character))
-												: color.mutedForeground
+											ability.proficient ? color.primary : color.mutedForeground
 										}
 									/>
 									<Text maxFontSizeMultiplier={1.1} style={text.label}>
@@ -766,7 +770,6 @@ function Combat({ character, numbers, roll }: PageProps) {
 						<AttackCard
 							key={attack.itemId}
 							bonus={signed(attack.attackBonus)}
-							character={character}
 							detail={`Dano ${attack.formula}`}
 							label={`${attack.name}, ${signed(attack.attackBonus)} para acertar, dano ${attack.formula}. Rolar ataque`}
 							name={attack.name}
@@ -1021,26 +1024,14 @@ function Magic({ character, canEdit, save }: PageProps) {
 								: `${level}º nível`
 					}
 				>
-					<View style={styles.spells}>
+					<View>
 						{spells
 							.filter((spell) => spell.level === level)
 							.map((spell) => {
 								const expanded = open === spell.id;
 								const look = schoolLook(spell.school);
 								return (
-									<View
-										key={spell.id}
-										style={[
-											styles.spell,
-											{ borderColor: fade(look.tint, expanded ? 0.55 : 0.24) },
-										]}
-									>
-										<LinearGradient
-											colors={[fade(look.tint, 0.2), fade(look.tint, 0.02)]}
-											end={{ x: 0.8, y: 0 }}
-											start={{ x: 0, y: 0 }}
-											style={StyleSheet.absoluteFill}
-										/>
+									<View key={spell.id} style={styles.spell}>
 										<Touchable
 											accessibilityState={{ expanded }}
 											onPress={() => setOpen(expanded ? null : spell.id)}
@@ -1059,10 +1050,7 @@ function Magic({ character, canEdit, save }: PageProps) {
 													{spell.name}
 												</Text>
 												{spell.school ? (
-													<Text
-														numberOfLines={1}
-														style={[text.label, { color: look.tint }]}
-													>
+													<Text numberOfLines={1} style={text.label}>
 														{spell.school}
 													</Text>
 												) : null}
@@ -1659,21 +1647,21 @@ const styles = StyleSheet.create({
 		left: 0,
 		height: 3,
 		borderRadius: 2,
-		backgroundColor: color.primary,
+		backgroundColor: color.foreground,
 	},
 	rest: { flex: 1, paddingHorizontal: 8 },
 	pair: { flexDirection: "row", gap: 10 },
 	abilities: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
 	ability: { flexBasis: "30%", flexGrow: 1 },
 	abilityMain: {
-		height: 116,
+		height: 104,
 		alignItems: "center",
 		justifyContent: "center",
-		paddingBottom: 10,
+		borderRadius: radius.lg,
+		backgroundColor: color.card,
 	},
 	save: {
 		minHeight: 44,
-		marginTop: -4,
 		flexDirection: "row",
 		alignItems: "center",
 		justifyContent: "center",
@@ -1762,13 +1750,10 @@ const styles = StyleSheet.create({
 	},
 	spell: {
 		gap: 8,
-		overflow: "hidden",
-		padding: 12,
-		borderRadius: radius.md,
-		borderWidth: 1,
-		backgroundColor: color.card,
+		paddingVertical: 10,
+		borderBottomWidth: StyleSheet.hairlineWidth,
+		borderBottomColor: color.border,
 	},
-	spells: { gap: 8 },
 	spellTap: { minHeight: 44 },
 	sigil: {
 		width: 38,
@@ -1799,11 +1784,9 @@ const styles = StyleSheet.create({
 	fact: { flexBasis: "45%", flexGrow: 1, gap: 2 },
 	longText: {
 		gap: 6,
-		padding: 14,
-		borderRadius: radius.lg,
-		borderWidth: StyleSheet.hairlineWidth,
-		borderColor: color.border,
-		backgroundColor: color.card,
+		paddingBottom: 16,
+		borderBottomWidth: StyleSheet.hairlineWidth,
+		borderBottomColor: color.border,
 	},
 	stack: { gap: 10 },
 });

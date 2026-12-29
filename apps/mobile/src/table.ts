@@ -44,7 +44,13 @@ import {
 	mapLightZoneRow,
 	type VTTLightZone,
 } from "@/lib/vtt/light-zones";
-import { didMove, moveDistance } from "@/lib/vtt/move-history";
+import {
+	didMove,
+	distanceThisTurn,
+	mapMoveRow,
+	measureTokenMove,
+	type TokenMove,
+} from "@/lib/vtt/move-history";
 import { canControlVTTToken } from "@/lib/vtt/permissions";
 import {
 	admitInbound,
@@ -53,6 +59,7 @@ import {
 } from "@/lib/vtt/private-topics";
 import type { TableFeedEntry, TableRollResult } from "@/lib/vtt/roll-store";
 import { mapFogRow, mapSceneRow, mapTokenRow } from "@/lib/vtt/scene-row";
+import { findSquareWalkRange } from "@/lib/vtt/square-walk";
 import type { VTTFogPath, VTTScene, VTTToken } from "@/lib/vtt/types";
 import {
 	pointInPolygon,
@@ -79,6 +86,8 @@ import { useProfile, useUserId } from "./session";
 
 export interface TableScene extends VTTScene {
 	turn: CombatTurn;
+	/** Um combate novo zera o que cada peça já andou. */
+	combatId: string | null;
 }
 
 const scenesKey = (campaignId: string | undefined) => [
@@ -89,6 +98,13 @@ const scenesKey = (campaignId: string | undefined) => [
 const tokensKey = (sceneId: string) => ["table", "tokens", sceneId];
 const spaceKey = (sceneId: string) => ["table", "space", sceneId];
 const fightersKey = (sceneId: string) => ["table", "fighters", sceneId];
+const movesKey = (scene: TableScene | undefined, tokenId: string) => [
+	"table",
+	"moves",
+	scene?.combatId ?? "",
+	scene?.turn.round ?? 0,
+	tokenId,
+];
 const feedKey = (campaignId: string) => ["table", "feed", campaignId];
 
 /** Endereço da imagem: completo, ou relativo ao site. */
@@ -135,6 +151,7 @@ export function useScenes() {
 			return data.map((row) => ({
 				...mapSceneRow(row),
 				turn: { round: row.combat_round, turnId: row.combat_turn_id },
+				combatId: row.combat_id ?? null,
 			}));
 		},
 	});
@@ -742,32 +759,65 @@ export function useTokenActions(scene: TableScene | undefined) {
 	return {
 		update,
 		/** Move, vira para onde andou e deixa no histórico do mestre. */
-		async move(token: VTTToken, to: Point, rotation: number | null) {
+		async move(
+			token: VTTToken,
+			to: Point,
+			rotation: number | null,
+			/** Caminho que contorna paredes; sem ele, vale a linha reta. */
+			path?: readonly Point[],
+		) {
 			await update(token, {
 				x: to.x,
 				y: to.y,
 				...(rotation === null ? {} : { rotation }),
 			});
 			if (!scene || !didMove(token, to)) return;
-			const distance = moveDistance(token, to, scene, "chebyshev");
+			const distance = measureTokenMove(token, to, scene, diagonalRule, path);
 			if (!(distance > 0)) return;
+			const id = randomUUID();
+			client.setQueryData<TokenMove[]>(movesKey(scene, token.id), (moves) =>
+				moves && scene.combatId
+					? [
+							...moves,
+							{
+								id,
+								sceneId: scene.id,
+								tokenId: token.id,
+								tokenName: token.name,
+								from: { x: token.x, y: token.y },
+								to,
+								distance,
+								unit: scene.gridScaleUnit,
+								round: scene.turn.round,
+								combatId: scene.combatId,
+								kind: "move",
+								authorId: userId,
+								authorName: name,
+								createdAt: new Date().toISOString(),
+							},
+						]
+					: moves,
+			);
 			// O histórico é um extra: se falhar, a peça já está no lugar certo.
-			await db().from("vtt_token_moves").insert({
-				id: randomUUID(),
-				scene_id: scene.id,
-				token_id: token.id,
-				token_name: token.name,
-				from_x: token.x,
-				from_y: token.y,
-				to_x: to.x,
-				to_y: to.y,
-				distance,
-				unit: scene.gridScaleUnit,
-				round: scene.turn.round,
-				kind: "move",
-				author_id: userId,
-				author_name: name,
-			});
+			await db()
+				.from("vtt_token_moves")
+				.insert({
+					id,
+					...(scene.combatId ? { combat_id: scene.combatId } : {}),
+					scene_id: scene.id,
+					token_id: token.id,
+					token_name: token.name,
+					from_x: token.x,
+					from_y: token.y,
+					to_x: to.x,
+					to_y: to.y,
+					distance,
+					unit: scene.gridScaleUnit,
+					round: scene.turn.round,
+					kind: "move",
+					author_id: userId,
+					author_name: name,
+				});
 		},
 		async place(
 			source: { characterId: string } | { npcId: string },
@@ -867,6 +917,20 @@ export function useCombatActions(
 		await client.invalidateQueries({ queryKey: ["table", "scenes"] });
 	}
 	return {
+		/** O jogador só encerra a própria vez, e quem confere é o servidor. */
+		async pass() {
+			const { round, turnId } = scene?.turn ?? NO_COMBAT;
+			if (!scene?.combatId || round === null || !turnId) return;
+			const { data, error } = await db().rpc("vtt_player_end_turn", {
+				p_scene_id: sceneId,
+				p_combat_id: scene.combatId,
+				p_round: round,
+				p_turn_id: turnId,
+			});
+			if (error) throw error;
+			await client.invalidateQueries({ queryKey: ["table", "scenes"] });
+			if (!data) throw new Error("A vez já tinha passado.");
+		},
 		next: () => write(nextTurn(scene?.turn ?? NO_COMBAT, fighters)),
 		previous: () => write(previousTurn(scene?.turn ?? NO_COMBAT, fighters)),
 		end: () => write(NO_COMBAT),
@@ -915,6 +979,91 @@ export function useCombatActions(
 			await client.invalidateQueries({ queryKey: fightersKey(sceneId) });
 		},
 	};
+}
+
+/** Cada diagonal custa uma casa, como no D&D 5e. */
+const diagonalRule = "chebyshev";
+
+export interface Reach {
+	total: number;
+	left: number;
+	/** Casas ao alcance, agrupadas pela distância até a peça. */
+	rings: Point[][];
+	/** Caminho até a casa, contornando paredes; nada se ela está fora do alcance. */
+	pathTo: (point: Point) => Point[] | undefined;
+}
+
+/** Quanto a peça da vez ainda anda nesta rodada e até onde isso chega. */
+export function useReach(
+	scene: TableScene,
+	token: VTTToken | undefined,
+	/** Deslocamento da ficha, já na unidade da cena. */
+	total: number | null,
+	walls: readonly VTTWall[],
+	canSee: (point: Point) => boolean,
+): Reach | null {
+	const tokenId = token?.id ?? "";
+	const moves = useQuery({
+		queryKey: movesKey(scene, tokenId),
+		enabled: tokenId !== "" && scene.combatId !== null && total !== null,
+		refetchInterval: 15000,
+		queryFn: async (): Promise<TokenMove[]> => {
+			const { data, error } = await db()
+				.from("vtt_token_moves")
+				.select("*")
+				.eq("scene_id", scene.id)
+				.eq("token_id", tokenId)
+				.eq("combat_id", scene.combatId ?? "")
+				.eq("round", scene.turn.round ?? 0);
+			if (error) throw error;
+			return data
+				.map(mapMoveRow)
+				.filter((move): move is TokenMove => move !== null);
+		},
+	}).data;
+	const x = token?.x;
+	const y = token?.y;
+	const sizeCells = token?.sizeCells ?? 1;
+	return useMemo(() => {
+		if (!moves || total === null || x === undefined || y === undefined)
+			return null;
+		const { combatId, turn } = scene;
+		if (!combatId || turn.round === null) return null;
+		const unit = scene.gridScaleUnit;
+		const spent = distanceThisTurn(moves, combatId, turn.round, tokenId, unit);
+		const left = Math.max(0, Math.round((total - spent) * 10) / 10);
+		const here = { x, y };
+		const cell = cellOf(scene);
+		const range =
+			scene.gridType === "square"
+				? findSquareWalkRange({
+						...sceneSize(scene),
+						from: here,
+						origin: here,
+						cell,
+						sizeCells,
+						walls,
+						canSee,
+						rule: diagonalRule,
+						withinBudget: (cells) =>
+							cells * scene.gridScaleDistance <= left + 0.001,
+					})
+				: null;
+		const rings: Point[][] = [];
+		for (const center of range?.centers ?? []) {
+			const at = Math.round(
+				Math.max(Math.abs(center.x - x), Math.abs(center.y - y)) / cell,
+			);
+			if (at === 0) continue;
+			rings[at - 1] = [...(rings[at - 1] ?? []), center];
+		}
+		return {
+			total,
+			left,
+			rings: Array.from(rings, (ring) => ring ?? []),
+			pathTo: (point) => range?.pathTo(point),
+		};
+	}, [canSee, moves, scene, sizeCells, tokenId, total, walls, x, y]);
 }
 
 // ── Rolagens e mensagens ─────────────────────────────────────────────
