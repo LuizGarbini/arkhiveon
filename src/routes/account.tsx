@@ -1,7 +1,11 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { BookOpen, Mail, ShieldCheck, User, WandSparkles } from "lucide-react";
+import { useMemo } from "react";
+import { DeleteAccountCard } from "@/components/account/delete-account-card";
 import { TablePhotoCard } from "@/components/account/table-photo-card";
 import { PageHeader } from "@/components/page-header";
+import { useToast } from "@/components/ui/toast";
+import { requestAccountDeletion } from "@/lib/account/delete-account";
 import { personName } from "@/lib/account/person-name";
 import {
 	persistTablePhoto,
@@ -20,11 +24,23 @@ export const Route = createFileRoute("/account")({
 });
 
 export function AccountPage() {
-	const { user, session } = useAuth();
+	const { user, session, plan, signOut } = useAuth();
+	const navigate = useNavigate();
+	const toast = useToast();
 	const characters = useRPGStore((state) => state.characters.length);
 	const npcs = useRPGStore((state) => state.npcs.length);
 	const sessions = useRPGStore((state) => state.sessions.length);
 	const lores = useRPGStore((state) => state.lores.length);
+	const campaigns = useRPGStore((state) => state.campaigns);
+	const clearLocalData = useRPGStore((state) => state.clearLocalData);
+	const userId = user?.id;
+	const ownedCampaigns = useMemo(
+		() =>
+			campaigns
+				.filter((campaign) => campaign.ownerId === userId)
+				.map((campaign) => campaign.name),
+		[campaigns, userId],
+	);
 	const userName = personName(user) ?? "Aventureiro";
 	const userEmail = user?.email || "Sem e-mail cadastrado";
 	const presenceName = tablePresenceName(user);
@@ -42,6 +58,18 @@ export function AccountPage() {
 				timeStyle: "short",
 			}).format(new Date(user.last_sign_in_at))
 		: "Sem registro recente";
+
+	async function handleDeleteAccount() {
+		await requestAccountDeletion();
+		// A conta já não existe: um aviso de erro ao sair só confundiria.
+		await signOut().catch(() => null);
+		clearLocalData();
+		toast.success({
+			title: "Conta excluída",
+			description: "Seus dados foram apagados do Arkhiveon.",
+		});
+		await navigate({ to: "/auth", search: { mode: "login" }, replace: true });
+	}
 
 	return (
 		<div className="w-full">
@@ -131,6 +159,15 @@ export function AccountPage() {
 							</div>
 						</div>
 					</section>
+
+					{session ? (
+						<DeleteAccountCard
+							email={user?.email ?? null}
+							ownedCampaigns={ownedCampaigns}
+							isPro={plan === "pro"}
+							onDelete={handleDeleteAccount}
+						/>
+					) : null}
 				</div>
 			</div>
 		</div>
