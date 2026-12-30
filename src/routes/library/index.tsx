@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/components/ui/toast";
+import { errorMessageForPeople } from "@/lib/error-copy";
 import { filterByTitle, libraryCountLabel } from "@/lib/library/library-search";
 import {
 	canManageLibraryRole,
@@ -262,9 +263,7 @@ function LibraryPage({ campaignId }: { campaignId: string }) {
 				markError(
 					items,
 					id,
-					error instanceof Error && error.message
-						? error.message
-						: "Não deu pra enviar. Tente de novo.",
+					errorMessageForPeople(error, "Não deu pra enviar. Tente de novo."),
 				),
 			);
 		} finally {
@@ -327,7 +326,10 @@ function LibraryPage({ campaignId }: { campaignId: string }) {
 		} catch (error) {
 			toast.error({
 				title: "Não deu pra apagar",
-				description: error instanceof Error ? error.message : undefined,
+				description: errorMessageForPeople(
+					error,
+					"Confira a conexão e tente de novo.",
+				),
 			});
 		} finally {
 			setIsDeleting(false);

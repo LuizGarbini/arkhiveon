@@ -1,6 +1,7 @@
 import { ImagePlus, Loader2, X } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { useAuth } from "@/lib/auth";
+import { errorMessageForPeople } from "@/lib/error-copy";
 import { readableFileName, readImageDimensions } from "@/lib/image-metadata";
 import { imageStorage, isImageUrl } from "@/lib/image-storage";
 import { useRPGStore } from "@/lib/store";
@@ -82,7 +83,12 @@ export function ImageUploader({
 			);
 			onChange(url);
 		} catch (e) {
-			setError(e instanceof Error ? e.message : "Falha no upload.");
+			setError(
+				errorMessageForPeople(
+					e,
+					"A imagem não foi enviada. Confira a conexão e tente de novo.",
+				),
+			);
 		} finally {
 			setBusy(false);
 		}

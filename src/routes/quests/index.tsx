@@ -363,7 +363,8 @@ function QuestsPage() {
 							if (!open) setDeletingQuest(null);
 						}}
 						title="Excluir missão?"
-						description={`“${deletingQuest?.title ?? ""}” sai do diário de todos. Esta ação não pode ser desfeita.`}
+						description={`“${deletingQuest?.title ?? ""}” sai do diário de todos. Não dá para desfazer.`}
+						confirmLabel="Excluir missão"
 						onConfirm={() => {
 							if (deletingQuest) removeQuest(deletingQuest.id);
 							setDeletingQuest(null);

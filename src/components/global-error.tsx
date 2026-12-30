@@ -4,24 +4,54 @@ import { useId } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-const DEFAULT_TITLE = "Algo quebrou no Arkhiveon";
-const DEFAULT_MESSAGE =
-	"Não foi possível carregar esta parte da aventura. Tente novamente ou volte para uma área segura.";
-const MAX_ERROR_TEXT_LENGTH = 900;
+/**
+ * Textos da tela de erro global. A mensagem crua do erro (TypeError, texto do
+ * Supabase etc.) nunca vai para a tela: ela diz o que aconteceu e o que fazer.
+ * Só um código curto fica numa linha discreta, para o suporte.
+ */
+const SCREEN_FAILED = {
+	title: "Esta tela não abriu",
+	message:
+		"Não conseguimos abrir esta parte do Arkhiveon. Tente de novo ou volte para o início.",
+} as const;
+
+const NEW_VERSION = {
+	title: "Saiu uma versão nova",
+	message:
+		"O Arkhiveon foi atualizado enquanto você usava. Recarregue a página para continuar.",
+} as const;
+
+const OFFLINE = {
+	title: "Você está sem internet",
+	message: "Confira a conexão e tente de novo.",
+} as const;
+
+const MAX_CODE_LENGTH = 60;
+
+/** Falha ao baixar um pedaço do app (deploy novo com a aba antiga aberta). */
+const CHUNK_LOAD_PATTERN =
+	/dynamically imported module|importing a module script failed|chunkloaderror|loading chunk \S+ failed/i;
 
 interface GlobalErrorProps {
 	error: unknown;
 	reset?: () => void;
 }
 
-interface ErrorDetails {
+export interface ErrorDetails {
 	title: string;
 	message: string;
+	/** Código curto para o suporte (ex.: TypeError, PGRST301). */
+	code?: string;
+	/** Tentar de novo não resolve: só recarregar a página. */
+	needsReload: boolean;
 }
 
 export function GlobalError({ error, reset }: GlobalErrorProps) {
 	const descriptionId = useId();
-	const errorDetails = getErrorDetails(error);
+	const isOffline =
+		typeof navigator !== "undefined" && navigator.onLine === false;
+	const errorDetails = getErrorDetails(error, { isOffline });
+	const canReset = Boolean(reset) && !errorDetails.needsReload;
 
 	return (
 		<div
@@ -53,9 +83,9 @@ export function GlobalError({ error, reset }: GlobalErrorProps) {
 				<div className="mt-8 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
 					<Button
 						type="button"
-						className="w-full gap-2 px-5 font-bold sm:w-auto sm:min-w-44"
+						className="min-h-[44px] w-full gap-2 px-5 font-bold sm:w-auto sm:min-w-44"
 						onClick={() => {
-							if (reset) {
+							if (canReset && reset) {
 								reset();
 								return;
 							}
@@ -64,88 +94,75 @@ export function GlobalError({ error, reset }: GlobalErrorProps) {
 						}}
 					>
 						<RefreshCcw className="h-4 w-4" />
-						Tentar novamente
+						{errorDetails.needsReload ? "Recarregar página" : "Tentar de novo"}
 					</Button>
 					<Link
 						to="/"
 						className={cn(
 							buttonVariants({ variant: "outline" }),
-							"w-full gap-2 px-5 font-bold sm:w-auto sm:min-w-32",
+							"min-h-[44px] w-full gap-2 px-5 font-bold sm:w-auto sm:min-w-32",
 						)}
 					>
 						<Home className="h-4 w-4" />
-						Início
+						Voltar ao início
 					</Link>
 				</div>
+
+				{errorDetails.code ? (
+					<p className="mt-6 font-mono text-[11px] text-muted-foreground/60">
+						Código para o suporte: {errorDetails.code}
+					</p>
+				) : null}
 			</section>
 		</div>
 	);
 }
 
-export function getErrorDetails(error: unknown): ErrorDetails {
-	if (error instanceof AggregateError) {
-		const message = cleanErrorText(error.message);
-		const firstCause = error.errors.find((cause) => cause !== undefined);
-		const firstCauseDetails = firstCause
-			? getErrorDetails(firstCause)
-			: undefined;
+export function getErrorDetails(
+	error: unknown,
+	{ isOffline = false }: { isOffline?: boolean } = {},
+): ErrorDetails {
+	const code = errorCode(error);
 
-		return {
-			title: DEFAULT_TITLE,
-			message:
-				message ??
-				firstCauseDetails?.message ??
-				"Mais de uma falha aconteceu ao carregar esta tela.",
-		};
+	if (CHUNK_LOAD_PATTERN.test(rawErrorText(error))) {
+		return { ...NEW_VERSION, needsReload: true };
 	}
 
-	if (error instanceof Error) {
-		const title = cleanErrorText(error.name);
-		const message = cleanErrorText(error.message);
-
-		return {
-			title: title && title !== "Error" ? title : DEFAULT_TITLE,
-			message: message ?? DEFAULT_MESSAGE,
-		};
+	if (isOffline) {
+		return { ...OFFLINE, code, needsReload: false };
 	}
 
-	if (typeof error === "string") {
-		return {
-			title: DEFAULT_TITLE,
-			message: cleanErrorText(error) ?? DEFAULT_MESSAGE,
-		};
-	}
-
-	if (isRecord(error)) {
-		const message = cleanErrorText(error.message);
-		const code = cleanErrorText(error.code);
-		const name = cleanErrorText(error.name);
-
-		return {
-			title: name ?? DEFAULT_TITLE,
-			message:
-				message ??
-				(code ? `A falha retornou o código ${code}.` : DEFAULT_MESSAGE),
-		};
-	}
-
-	return {
-		title: DEFAULT_TITLE,
-		message: DEFAULT_MESSAGE,
-	};
+	return { ...SCREEN_FAILED, code, needsReload: false };
 }
 
-function cleanErrorText(value: unknown) {
+/** Texto técnico do erro: só para reconhecer casos, nunca para exibir. */
+function rawErrorText(error: unknown): string {
+	if (error instanceof AggregateError) {
+		return [error.message, ...error.errors.map(rawErrorText)].join(" ");
+	}
+	if (error instanceof Error) return `${error.name} ${error.message}`;
+	if (typeof error === "string") return error;
+	if (isRecord(error) && typeof error.message === "string") {
+		return error.message;
+	}
+	return "";
+}
+
+/** Nome ou código curto que ajuda o suporte; nunca a mensagem. */
+function errorCode(error: unknown): string | undefined {
+	let value: unknown;
+	if (error instanceof Error) {
+		value = error.name;
+	} else if (isRecord(error)) {
+		value = error.code ?? error.name;
+	}
 	if (typeof value !== "string") return undefined;
 
-	const normalized = value.trim().replace(/\s+/g, " ");
-	return normalized.length > 0 ? truncateErrorText(normalized) : undefined;
-}
-
-function truncateErrorText(value: string) {
-	return value.length > MAX_ERROR_TEXT_LENGTH
-		? `${value.slice(0, MAX_ERROR_TEXT_LENGTH)}...`
-		: value;
+	const code = value.trim();
+	if (!code || code === "Error") return undefined;
+	return code.length > MAX_CODE_LENGTH
+		? `${code.slice(0, MAX_CODE_LENGTH)}…`
+		: code;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
