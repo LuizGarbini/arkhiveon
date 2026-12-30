@@ -4,7 +4,6 @@ import {
 	ChevronDown,
 	Lock,
 	Menu,
-	Sparkles,
 	Users,
 	Wallet,
 	X,
@@ -18,6 +17,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { RpgBanner } from "@/components/icons/rpg-icons";
 import { cn } from "@/lib/utils";
 
 export type AdminSection = "admins" | "pilots" | "plans";
@@ -118,16 +118,14 @@ function NavItems({
 				data-admin-nav="pilots"
 				className={item("pilots")}
 			>
-				<Sparkles
+				<RpgBanner
 					className={cn(
 						"size-4 shrink-0",
 						section === "pilots" ? "text-primary" : "text-muted-foreground",
 					)}
 					strokeWidth={1.5}
 				/>
-				<span className="min-w-0 flex-1 truncate">
-					Pilotos IA &amp; Biblioteca
-				</span>
+				<span className="min-w-0 flex-1 truncate">Recursos</span>
 			</button>
 			<button
 				type="button"
@@ -157,8 +155,8 @@ function LockNote() {
 				Trava no banco (RLS)
 			</p>
 			<p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
-				Admins delegados acessam apenas Pilotos e Planos. Toda ação exige sessão
-				verificada no banco.
+				Admins delegados acessam apenas Recursos e Planos. Toda ação exige
+				sessão verificada no banco.
 			</p>
 		</div>
 	);
@@ -280,7 +278,7 @@ export function AdminShell({
 			? "Administradores"
 			: section === "plans"
 				? "Planos & Auditoria"
-				: "Pilotos IA & Biblioteca";
+				: "Recursos";
 
 	return (
 		<div
@@ -357,7 +355,7 @@ export function AdminShell({
 								strokeWidth={1.5}
 							/>
 						) : (
-							<Sparkles
+							<RpgBanner
 								className="size-4 shrink-0 text-primary"
 								strokeWidth={1.5}
 							/>
