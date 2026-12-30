@@ -30,6 +30,10 @@ const ACTION_LABEL: Record<string, string> = {
 	enable_library_pilot: "Ativou Biblioteca PDF",
 	disable_library_pilot: "Desativou Biblioteca PDF",
 	set_user_plan: "Alterou plano",
+	enable_vtt_v2_pilot: "Ativou Mesa V2 na mesa",
+	disable_vtt_v2_pilot: "Desativou Mesa V2 na mesa",
+	grant_user_feature: "Liberou Mesa V2 para a pessoa",
+	revoke_user_feature: "Tirou Mesa V2 da pessoa",
 };
 
 export function auditActionLabel(action: string): string {
