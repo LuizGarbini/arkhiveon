@@ -65,6 +65,7 @@ import type {
 	VTTSceneFolder,
 } from "@/lib/vtt/types";
 import { useVTTStore } from "@/lib/vtt/vtt-store";
+import { useVttV2Access } from "@/lib/vtt/vtt-v2-access";
 import { useCompactTable } from "./use-compact-table";
 import {
 	type VTTStaffAccess,
@@ -138,6 +139,8 @@ export function VTTSceneBar({
 	const activeSceneId = useVTTStore((s) => s.activeSceneId);
 	const setActiveSceneId = useVTTStore((s) => s.setActiveSceneId);
 	const isGM = useVTTStore((s) => s.isGM);
+	// Entradas da Mesa V2 só para quem o Console Admin liberou.
+	const v2Enabled = useVttV2Access(campaignId) === true;
 	const role = useActiveCampaignRole();
 	const canCloseSession = isGM && (role === "owner" || role === "editor");
 	const showRosterDrawer = useVTTStore((s) => s.showRosterDrawer);
@@ -585,7 +588,7 @@ export function VTTSceneBar({
 										Modo imersivo
 									</DropdownMenuItem>
 								)}
-								{isGM && (
+								{isGM && v2Enabled && (
 									<DropdownMenuItem
 										className="min-h-[44px]"
 										render={
@@ -601,23 +604,25 @@ export function VTTSceneBar({
 										}
 									/>
 								)}
-								<DropdownMenuItem
-									className="min-h-[44px]"
-									render={
-										<a
-											href={`/vtt-v2.html?campanha=${encodeURIComponent(campaignId)}`}
-											aria-label="Editor de mapas, Beta, em nova aba"
-											target="_blank"
-											rel="noopener noreferrer"
-										>
-											<span>Editor de mapas</span>
-											<span className="rounded bg-primary/10 px-1 py-0.5 text-xs text-primary">
-												Beta
-											</span>
-											<ArrowUpRight className="ml-auto" aria-hidden />
-										</a>
-									}
-								/>
+								{v2Enabled && (
+									<DropdownMenuItem
+										className="min-h-[44px]"
+										render={
+											<a
+												href={`/vtt-v2.html?campanha=${encodeURIComponent(campaignId)}`}
+												aria-label="Editor de mapas, Beta, em nova aba"
+												target="_blank"
+												rel="noopener noreferrer"
+											>
+												<span>Editor de mapas</span>
+												<span className="rounded bg-primary/10 px-1 py-0.5 text-xs text-primary">
+													Beta
+												</span>
+												<ArrowUpRight className="ml-auto" aria-hidden />
+											</a>
+										}
+									/>
+								)}
 							</DropdownMenuContent>
 						</DropdownMenu>
 						{!compact && (
