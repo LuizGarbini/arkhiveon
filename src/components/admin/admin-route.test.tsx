@@ -70,6 +70,10 @@ vi.mock("@/lib/admin/admin-api", async (importOriginal) => {
 			rpcCalls.push("admin_list_pilot_campaigns");
 			return [];
 		}),
+		adminListFeatureUsers: vi.fn(async () => {
+			rpcCalls.push("admin_list_feature_users");
+			return [];
+		}),
 		adminListUsers: vi.fn(async () => {
 			rpcCalls.push("admin_list_users");
 			return [];
@@ -134,7 +138,7 @@ describe("/admin gate (CA6)", () => {
 		expect(screen.getByRole("link", { name: /Voltar ao app/ })).toBeDefined();
 	});
 
-	it("admin delegado entra direto em Pilotos, sem Administradores, e vê Planos & Auditoria", async () => {
+	it("admin delegado entra direto em Recursos, sem Administradores, e vê Planos & Auditoria", async () => {
 		caps.isPlatformAdmin = true;
 		await renderAt("/admin");
 		await waitFor(() =>
@@ -177,7 +181,7 @@ describe("/admin gate (CA6)", () => {
 		).toBeNull();
 	});
 
-	it("Super-Admin começa em Administradores, vê Pilotos e Planos na navegação", async () => {
+	it("Super-Admin começa em Administradores, vê Recursos e Planos na navegação", async () => {
 		caps.isSuperAdmin = true;
 		caps.isPlatformAdmin = true;
 		await renderAt("/admin");
@@ -230,6 +234,65 @@ describe("/admin gate (CA6)", () => {
 				screen.getByRole("heading", { name: /Administradores da plataforma/i }),
 			).toBeDefined(),
 		);
+	});
+
+	it("a seção fica no endereço: abre direto, troca e volta com o histórico", async () => {
+		caps.isSuperAdmin = true;
+		caps.isPlatformAdmin = true;
+		const router = await renderAt("/admin?secao=recursos");
+		await waitFor(() =>
+			expect(screen.getByRole("heading", { name: "Recursos" })).toBeDefined(),
+		);
+		expect(
+			document
+				.querySelector('[data-admin-nav="pilots"]')
+				?.getAttribute("aria-current"),
+		).toBe("page");
+		expect(
+			document.querySelector('[data-admin-nav="pilots"]')?.textContent,
+		).toBe("Recursos");
+
+		fireEvent.click(
+			document.querySelector('[data-admin-nav="plans"]') as HTMLElement,
+		);
+		await waitFor(() =>
+			expect(router.state.location.search).toEqual({ secao: "planos" }),
+		);
+
+		router.history.back();
+		await waitFor(() =>
+			expect(router.state.location.search).toEqual({ secao: "recursos" }),
+		);
+		await waitFor(() =>
+			expect(screen.getByRole("heading", { name: "Recursos" })).toBeDefined(),
+		);
+	});
+
+	it("admin delegado que pede Administradores pelo endereço cai em Recursos", async () => {
+		caps.isPlatformAdmin = true;
+		await renderAt("/admin?secao=administradores");
+		await waitFor(() =>
+			expect(
+				document.querySelector('[data-admin-section="pilots"]'),
+			).not.toBeNull(),
+		);
+		expect(document.querySelector('[data-admin-nav="admins"]')).toBeNull();
+		expect(rpcCalls).not.toContain("admin_list_platform_admins");
+	});
+
+	it("seção desconhecida no endereço é ignorada", async () => {
+		caps.isPlatformAdmin = true;
+		await renderAt("/admin?secao=qualquer");
+		await waitFor(() =>
+			expect(
+				document.querySelector('[data-admin-section="pilots"]'),
+			).not.toBeNull(),
+		);
+		expect(
+			document
+				.querySelector('[data-admin-nav="pilots"]')
+				?.getAttribute("aria-current"),
+		).toBe("page");
 	});
 
 	it("erro de verificação mostra mensagem com Tentar de novo", async () => {

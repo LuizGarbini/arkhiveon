@@ -1,14 +1,31 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { AdminAccessDenied } from "@/components/admin/admin-access-denied";
 import { type AdminSection, AdminShell } from "@/components/admin/admin-shell";
 import { AdminsSection } from "@/components/admin/admins-section";
-import { PilotsSection } from "@/components/admin/pilots-section";
 import { PlansSection } from "@/components/admin/plans-section";
+import { ResourcesSection } from "@/components/admin/resources-section";
 import { useAdminCapabilities } from "@/lib/admin/use-admin-capabilities";
 import { useAuth } from "@/lib/auth";
 
+/** Nome de cada seção no endereço (`/admin?secao=recursos`). */
+const SECTION_BY_PARAM: Record<string, AdminSection> = {
+	administradores: "admins",
+	recursos: "pilots",
+	planos: "plans",
+};
+
+const PARAM_BY_SECTION: Record<AdminSection, string> = {
+	admins: "administradores",
+	pilots: "recursos",
+	plans: "planos",
+};
+
 export const Route = createFileRoute("/admin")({
+	// A seção fica no endereço: atualizar a página e o botão voltar funcionam.
+	validateSearch: (search: Record<string, unknown>): { secao?: string } =>
+		typeof search.secao === "string" && search.secao in SECTION_BY_PARAM
+			? { secao: search.secao }
+			: {},
 	component: AdminPage,
 });
 
@@ -16,8 +33,12 @@ function AdminPage() {
 	const { session } = useAuth();
 	const { isSuperAdmin, isPlatformAdmin, isLoading, error, refresh } =
 		useAdminCapabilities();
-	// null = ainda não escolheu; a seção inicial depende do papel.
-	const [chosen, setChosen] = useState<AdminSection | null>(null);
+	const { secao } = Route.useSearch();
+	const navigate = useNavigate({ from: Route.fullPath });
+	// Sem `secao` no endereço, a seção inicial depende do papel.
+	const chosen = secao ? SECTION_BY_PARAM[secao] : null;
+	const setChosen = (next: AdminSection) =>
+		void navigate({ search: { secao: PARAM_BY_SECTION[next] } });
 
 	if (isLoading) {
 		return (
@@ -45,7 +66,7 @@ function AdminPage() {
 		return <AdminAccessDenied />;
 	}
 
-	// Super-Admin começa em Administradores; admin delegado começa em Pilotos.
+	// Super-Admin começa em Administradores; admin delegado começa em Recursos.
 	const initial: AdminSection = isSuperAdmin ? "admins" : "pilots";
 	const requested = chosen ?? initial;
 	// Admin delegado nunca vê Administradores.
@@ -64,7 +85,7 @@ function AdminPage() {
 			) : section === "plans" ? (
 				<PlansSection isSuperAdmin={isSuperAdmin} />
 			) : (
-				<PilotsSection />
+				<ResourcesSection onOpenAudit={() => setChosen("plans")} />
 			)}
 		</AdminShell>
 	);
