@@ -14,6 +14,7 @@ import {
 	NO_COMBAT,
 	nextTurn,
 	previousTurn,
+	resolveInitiative,
 	rollAllInitiative,
 	sharesInitiativeRank,
 	sortCombatants,
@@ -23,6 +24,8 @@ import {
 	setInitiative as withInitiative,
 } from "./combat";
 import { defeatedCombatant } from "./fallen";
+import { rollOnTable } from "./feed-sync";
+import { type KeepPool, keepLabel, keptIndex } from "./keep-roll";
 import { tokenCharacter } from "./token-character";
 import type { VTTToken } from "./types";
 import { useVTTStore } from "./vtt-store";
@@ -376,6 +379,85 @@ async function writeTurn(turn: CombatTurn): Promise<boolean> {
 	return saved && !changedRemotely;
 }
 
+interface PoolToken {
+	token: VTTToken;
+	pool: KeepPool;
+	mod: number;
+	dex: number | null;
+}
+
+/** Rola na mesa quando os jogadores veem a peça; `null` = o mestre digita. */
+async function rollPoolInitiative(
+	sceneId: string,
+	{ token, pool, mod }: PoolToken,
+	rng: () => number,
+): Promise<{ ok: boolean; initiative: number | null }> {
+	const scene = useVTTStore.getState().scenes.find(({ id }) => id === sceneId);
+	const campaignId = useRPGStore.getState().activeCampaignId;
+	if (!campaignId || !scene?.isActive || token.isHidden || token.layer === "gm")
+		return {
+			ok: true,
+			initiative: resolveInitiative({ kind: "pool", pool, mod }, rng),
+		};
+	const signed = mod === 0 ? "" : mod > 0 ? `+${mod}` : String(mod);
+	const rolled = await rollOnTable({
+		campaignId,
+		sceneId,
+		formula: `${pool.count}d20${signed}`,
+		secret: false,
+		characterId: null,
+		label: keepLabel(`Iniciativa · ${token.name}`, pool),
+	});
+	if (!rolled.ok) return { ok: false, initiative: null };
+	if (pool.count === 1) return { ok: true, initiative: rolled.total };
+	const index = keptIndex(rolled.rolls, pool);
+	const face = index === null ? undefined : rolled.rolls?.[index];
+	return { ok: true, initiative: face === undefined ? null : face + mod };
+}
+
+function addPoolTokens(
+	sceneId: string,
+	entries: readonly PoolToken[],
+	rng: () => number,
+): Promise<boolean> {
+	const prev = snapshot(useCombatStore.getState());
+	return commit(prev, null, async () => {
+		const client = getSupabase();
+		if (!client) return false;
+		const results = await Promise.all(
+			entries.map((entry) => rollPoolInitiative(sceneId, entry, rng)),
+		);
+		if (results.some(({ ok }) => !ok)) return false;
+		const first =
+			prev.combatants.reduce((max, c) => Math.max(max, c.sortKey), -1) + 1;
+		const added = entries.map(
+			({ token, dex }, index): Combatant => ({
+				id: crypto.randomUUID(),
+				tokenId: token.id,
+				initiative: results[index].initiative,
+				dex,
+				sortKey: first + index,
+			}),
+		);
+		const { data, error } = await client
+			.from("vtt_combatants")
+			.insert(added.map((c) => toInsert(sceneId, c)))
+			.select("id");
+		if (!savedCount(error, data, added.length)) return false;
+		const current = useCombatStore.getState();
+		if (current.sceneId === sceneId) {
+			const saved = new Set(added.map(({ tokenId }) => tokenId));
+			useCombatStore.setState({
+				combatants: [
+					...current.combatants.filter((c) => !saved.has(c.tokenId)),
+					...added,
+				],
+			});
+		}
+		return true;
+	});
+}
+
 function tokensToAdd(
 	state: CombatState,
 	tokenIds: readonly string[],
@@ -508,6 +590,30 @@ export const useCombatStore = create<CombatState>((set, get) => ({
 		if (picked.length === 0) return false;
 		const prev = snapshot(state);
 		if (mode === "roll") {
+			// O banco só rola 1d20. Quem rola vários e fica com um vai à parte.
+			const pools: PoolToken[] = [];
+			const single: VTTToken[] = [];
+			for (const token of picked) {
+				const sheet = sheetFor(token.id);
+				const source = initiativeSource(sheet);
+				if (source.kind === "pool")
+					pools.push({
+						token,
+						pool: source.pool,
+						mod: source.mod,
+						dex: sheet?.dexterity ?? null,
+					});
+				else single.push(token);
+			}
+			if (pools.length > 0) {
+				const saved = await addPoolTokens(sceneId, pools, rng);
+				if (!saved || single.length === 0) return saved;
+				return get().addTokens(
+					single.map(({ id }) => id),
+					mode,
+					rng,
+				);
+			}
 			const tokens = picked.map(({ id }) => {
 				const sheet = sheetFor(id);
 				const source = initiativeSource(sheet);

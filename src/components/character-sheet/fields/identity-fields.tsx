@@ -13,6 +13,7 @@ import {
 	WhoCanSeeFields,
 } from "@/components/who-can-see-fields";
 import { generateThematicName } from "@/lib/name-generator";
+import { levelToNex, nexToLevel } from "@/lib/ordem/calculations";
 import { patenteForPrestige } from "@/lib/ordem/patente";
 import { useActiveCampaignRole } from "@/lib/store";
 import { SYSTEM_CONFIG } from "@/lib/systems";
@@ -75,6 +76,7 @@ export function IdentityFields({
 	const system = useWatch({ control, name: "system" }) || "dnd5e";
 	const race = useWatch({ control, name: "race" });
 	const className = useWatch({ control, name: "class" });
+	const level = useWatch({ control, name: "level" });
 	const prestige = Number(
 		useWatch({
 			control,
@@ -209,6 +211,7 @@ export function IdentityFields({
 							</Field>
 							<Field label="Classe da Ordem">
 								<Select {...register("class")}>
+									<option value="">Selecione a Classe...</option>
 									<option value="combatente">Combatente</option>
 									<option value="especialista">Especialista</option>
 									<option value="ocultista">Ocultista</option>
@@ -286,27 +289,21 @@ export function IdentityFields({
 							</Field>
 							<Field label="NEX% (Exposição Paranormal)">
 								<Select
-									{...register("level", {
-										valueAsNumber: true,
-										onChange: (e) => {
-											const nexVal = Number.parseInt(e.target.value, 10);
-											if (setValue) {
-												setValue("level", Math.max(1, Math.floor(nexVal / 5)), {
-													shouldDirty: true,
-												});
-												setValue(
-													"systemFields.nex" as Path<CharacterFormValues>,
-													String(nexVal),
-													{ shouldDirty: true },
-												);
-											}
-										},
-									})}
+									value={String(levelToNex(level))}
+									onChange={(e) => {
+										const nex = Number(e.target.value);
+										setValue("level", nexToLevel(nex), { shouldDirty: true });
+										setValue(
+											"systemFields.nex" as Path<CharacterFormValues>,
+											String(nex),
+											{ shouldDirty: true },
+										);
+									}}
 								>
-									{Array.from({ length: 20 }, (_, i) => (i + 1) * 5).map(
-										(val) => (
-											<option key={val} value={val}>
-												NEX {val}%
+									{Array.from({ length: 20 }, (_, i) => levelToNex(i + 1)).map(
+										(nex) => (
+											<option key={nex} value={nex}>
+												NEX {nex}%
 											</option>
 										),
 									)}

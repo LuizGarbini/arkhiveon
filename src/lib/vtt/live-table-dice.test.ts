@@ -51,6 +51,29 @@ function snapshot(
 }
 
 describe("animação dos dados no feed da campanha", () => {
+	it("em Ordem mostra o total do dado que vale, não a soma", () => {
+		const observe = watchLiveTableDice(scope);
+		observe(snapshot([]), now);
+		const roll = entry("ocultismo", {
+			formula: "4d20+10",
+			label: "Ocultismo · maior de 4d20",
+		});
+		const record: TableRollResult = {
+			rollId: "ocultismo",
+			total: 42,
+			details: {
+				formula: "4d20+10",
+				count: 4,
+				faces: 20,
+				modifier: 10,
+				rolls: [3, 5, 9, 15],
+			},
+		};
+		expect(observe(snapshot([roll], [record]), now)).toMatchObject([
+			{ id: "ocultismo", total: 25 },
+		]);
+	});
+
 	it("ignora o histórico e anima uma única vez quando chegam as faces autorizadas", () => {
 		const observe = watchLiveTableDice(scope);
 		const history = entry("history");

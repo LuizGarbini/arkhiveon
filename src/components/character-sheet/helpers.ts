@@ -40,6 +40,9 @@ export function getCustomFieldPlaceholder(field: CustomField) {
 	return `Ex: ${field.label}`;
 }
 
+/** Deslocamento padrão de um agente, em metros. */
+const ORDEM_SPEED = 9;
+
 export function ensureSystemAttributeDefaults(
 	values: CharacterFormValues,
 ): CharacterFormValues {
@@ -133,6 +136,10 @@ export function sanitizeCharacterFormValues(
 	if (isOrdem && Number.isNaN(sanitized.strength)) {
 		sanitized.strength = ORDEM_ATTRIBUTE_DEFAULT;
 	}
+	if (isOrdem && !Number.isFinite(sanitized.speed)) {
+		sanitized.speed = ORDEM_SPEED;
+	}
+	if (isOrdem && !(sanitized.level >= 1)) sanitized.level = 1;
 	if (typeof sanitized.characterName === "string") {
 		sanitized.characterName = sanitized.characterName.trim();
 	}

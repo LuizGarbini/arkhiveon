@@ -1,5 +1,6 @@
 import { studioDiceForTray } from "@/components/vtt-v2/studio-dice-model";
 import { diceTotal, tryParseDiceFormula } from "./dice";
+import { rollTotal } from "./feed-line";
 import type {
 	FeedSnapshot,
 	FeedStatus,
@@ -64,7 +65,8 @@ function prepareAnimation(
 		seed = Math.imul(seed ^ character.charCodeAt(0), 16777619);
 	return {
 		id: entry.id,
-		total: result.total,
+		// Em Ordem vale um dado só: a bandeja mostra o mesmo total do chat.
+		total: rollTotal(result, entry.label) ?? result.total,
 		...tray,
 		formula: parsed.formula,
 		seed: seed >>> 0,

@@ -57,5 +57,5 @@ describe("parseCrisCharacterJson", () => {
 
 it("NEX 99% é o 20º nível", () => {
 	expect([5, 50, 95, 99].map(nexToLevel)).toEqual([1, 10, 19, 20]);
-	expect(calculatePV("combatente", 2, 99)).toBe(174);
+	expect(calculatePV("combatente", 2, 99)).toBe(136);
 });

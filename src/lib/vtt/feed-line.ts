@@ -126,7 +126,7 @@ export interface RolledDie {
  * Total da rolagem. Quando vale um dado só ("maior de 3d20"), é esse dado mais o
  * modificador, não a soma do servidor; `null` enquanto os dados não chegam.
  */
-function rollTotal(
+export function rollTotal(
 	{ total, details }: TableRollResult,
 	label: string | null | undefined,
 ): number | null {

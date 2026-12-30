@@ -221,7 +221,9 @@ function AbilityInputField({
 		}
 	};
 
-	const fullName = getAttributeFullName(label || name);
+	const fullName = getAttributeFullName(
+		name === "intellect" ? name : label || name,
+	);
 	const extraInfo = getAttributeExtraInfo(numeric, config.value);
 
 	return (

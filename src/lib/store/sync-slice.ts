@@ -15,6 +15,7 @@ import { loadSessionDmNotes } from "../session-dm-notes";
 import { getSupabase } from "../supabase";
 import type { UserPlan } from "../user-plan";
 import { characterCatchup } from "./character-catchup";
+import { isStaleCharacterEcho } from "./character-echo";
 import { characterDefaults } from "./character-slice";
 import {
 	itemDefaults,
@@ -952,6 +953,8 @@ export const createSyncSlice: StateCreator<RPGState, [], [], SyncSlice> = (
 							if (table === "characters") {
 								const data = newRow.data;
 								if (!data || typeof data !== "object" || Array.isArray(data))
+									return state;
+								if (isStaleCharacterEcho(newRow.id, data.updatedAt))
 									return state;
 								return {
 									characters: state.characters.map((character) =>
