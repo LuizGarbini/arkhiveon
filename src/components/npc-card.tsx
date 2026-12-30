@@ -1,5 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { FileText, MapPin, Skull, User } from "lucide-react";
+import { FileText, Skull } from "lucide-react";
+import { RpgHero, RpgMap } from "@/components/icons/rpg-icons";
 import type { Npc } from "@/lib/store";
 import { useRPGStore } from "@/lib/store";
 import { EntityActions } from "./entity-actions";
@@ -18,7 +19,7 @@ const dispositionStyles: Record<string, { label: string; tone: string }> = {
 	},
 	unfriendly: {
 		label: "Antipático",
-		tone: "text-orange-300 bg-orange-500/20 border-orange-500/30",
+		tone: "text-muted-foreground bg-foreground/5 border-border",
 	},
 	neutral: {
 		label: "Neutro",
@@ -26,11 +27,11 @@ const dispositionStyles: Record<string, { label: string; tone: string }> = {
 	},
 	friendly: {
 		label: "Amigável",
-		tone: "text-emerald-300 bg-emerald-500/20 border-emerald-500/30",
+		tone: "text-muted-foreground bg-foreground/5 border-border",
 	},
 	ally: {
 		label: "Aliado",
-		tone: "text-sky-300 bg-sky-500/20 border-sky-500/30",
+		tone: "text-muted-foreground bg-foreground/5 border-border",
 	},
 };
 
@@ -71,7 +72,7 @@ export function NpcCard({ npc, isLoading }: NpcCardProps) {
 		dispositionStyles[npc.disposition] ?? dispositionStyles.neutral;
 	const isMonster = npc.kind === "monster";
 	const kindLabel = isMonster ? "Monstro" : "NPC";
-	const SubtitleIcon = isMonster ? Skull : User;
+	const SubtitleIcon = isMonster ? Skull : RpgHero;
 
 	return (
 		<div className="group relative flex min-h-[340px] flex-col justify-between overflow-hidden rounded-2xl border border-border/70 bg-black/40 shadow-sm shadow-black/5 transition-all duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] hover:ring-1 hover:ring-inset hover:ring-border-hover hover:border-primary/35 hover:shadow-lg hover:shadow-black/5 active:scale-[0.985] active:translate-y-0">
@@ -87,7 +88,7 @@ export function NpcCard({ npc, isLoading }: NpcCardProps) {
 				src={npc.imageUrl}
 				alt={npc.name}
 				icon={SubtitleIcon}
-				accentClassName="from-fuchsia-500/15 text-fuchsia-300/40"
+				accentClassName="from-foreground/5 text-muted-foreground"
 				initials={cardInitials(npc.name || kindLabel)}
 			/>
 
@@ -156,7 +157,7 @@ export function NpcCard({ npc, isLoading }: NpcCardProps) {
 				<div className="space-y-3.5 p-4.5 pb-5">
 					{npc.location && (
 						<div className="flex items-center gap-1.5 text-xs text-white/75">
-							<MapPin className="h-3.5 w-3.5 text-amber-300" />
+							<RpgMap className="h-3.5 w-3.5 text-muted-foreground" />
 							<span className="truncate">{npc.location}</span>
 						</div>
 					)}

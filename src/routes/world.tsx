@@ -1,16 +1,14 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import {
-	BookOpen,
-	Flag,
-	Globe2,
-	Map as MapIcon,
-	Newspaper,
-	Package,
-	Pencil,
-	Users,
-} from "lucide-react";
+import { Globe2, Newspaper, Pencil } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
+import {
+	RpgBanner,
+	RpgChest,
+	RpgMap,
+	RpgParty,
+	RpgTome,
+} from "@/components/icons/rpg-icons";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -30,43 +28,43 @@ const worldShortcuts = [
 		to: "/npcs",
 		label: "NPCs",
 		description: "Aliados, inimigos e mistérios",
-		Icon: Users,
-		accent: "text-fuchsia-300",
+		Icon: RpgParty,
+		accent: "text-muted-foreground",
 	},
 	{
 		to: "/factions",
 		label: "Facções",
 		description: "Organizações do Mundo",
-		Icon: Flag,
-		accent: "text-emerald-300",
+		Icon: RpgBanner,
+		accent: "text-muted-foreground",
 	},
 	{
 		to: "/news",
 		label: "Mural",
 		description: "Notícias e rumores",
 		Icon: Newspaper,
-		accent: "text-amber-300",
+		accent: "text-muted-foreground",
 	},
 	{
 		to: "/items",
 		label: "Itens",
 		description: "Tesouros e relíquias",
-		Icon: Package,
-		accent: "text-sky-300",
+		Icon: RpgChest,
+		accent: "text-muted-foreground",
 	},
 	{
 		to: "/locations",
 		label: "Locais",
 		description: "Reinos e fronteiras",
-		Icon: MapIcon,
+		Icon: RpgMap,
 		accent: "text-rose-300",
 	},
 	{
 		to: "/lore",
 		label: "Lore",
 		description: "História e conhecimento",
-		Icon: BookOpen,
-		accent: "text-indigo-300",
+		Icon: RpgTome,
+		accent: "text-muted-foreground",
 	},
 ] as const;
 
@@ -111,7 +109,7 @@ function WorldHubPage() {
 					title="Mundo"
 					description="Escolha um Mundo no seletor da sidebar para ver a visão geral."
 					Icon={Globe2}
-					iconColor="text-sky-300"
+					iconColor="text-muted-foreground"
 					eyebrow="Worldbuilding"
 				/>
 				<div className="px-6 pb-10 sm:px-8">
@@ -137,7 +135,7 @@ function WorldHubPage() {
 						: "Ambientação compartilhada entre as campanhas desta mesa."
 				}
 				Icon={Globe2}
-				iconColor="text-sky-300"
+				iconColor="text-muted-foreground"
 				eyebrow="Worldbuilding"
 				count={worldCampaigns.length}
 				action={

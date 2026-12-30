@@ -129,8 +129,9 @@ function LootRow({
 			<ConfirmDeleteDialog
 				open={confirming}
 				onOpenChange={setConfirming}
-				title="Excluir da mochila?"
-				description={`${label} sai da mochila para todos. Esta ação não pode ser desfeita.`}
+				title="Remover da mochila?"
+				description={`${label} sai da mochila para todos. Não dá para desfazer.`}
+				confirmLabel="Remover da mochila"
 				onConfirm={() => {
 					remove(item.id);
 					setConfirming(false);

@@ -280,6 +280,24 @@ export function createCustomSheetModule(
 	});
 }
 
+const DEFAULT_CUSTOM_TITLES = new Set([
+	"novo texto livre",
+	"novo bloco de stats",
+]);
+
+/**
+ * Erro do nome de um bloco personalizado, ou `null` se está ok. Diz o que
+ * falta, com exemplo: o nome padrão não serve porque some entre os outros.
+ */
+export function customModuleTitleError(title: string): string | null {
+	const trimmed = title.trim();
+	if (!trimmed) return "Dê um nome ao bloco, como “Rituais” ou “Contatos”.";
+	if (DEFAULT_CUSTOM_TITLES.has(trimmed.toLowerCase())) {
+		return "Troque o nome padrão por um seu, como “Rituais” ou “Contatos”.";
+	}
+	return null;
+}
+
 function columnOf(module: SheetModuleConfig): "main" | "side" {
 	return module.column === "side" ? "side" : "main";
 }

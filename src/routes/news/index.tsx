@@ -37,7 +37,7 @@ function RouteComponent() {
 				title="Mural de Notícias"
 				description="Rumores e eventos do Mundo, com audiência global ou restrita"
 				Icon={Newspaper}
-				iconColor="text-sky-300"
+				iconColor="text-muted-foreground"
 				eyebrow="Worldbuilding"
 				count={visibleNews.length}
 				action={<NewsForm />}

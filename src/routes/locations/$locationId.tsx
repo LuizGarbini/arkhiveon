@@ -5,12 +5,9 @@ import {
 	CloudSun,
 	Compass,
 	Eye,
-	Map as MapIcon,
-	MapPin,
 	Mountain,
 	Pencil,
 	ShieldAlert,
-	Users,
 } from "lucide-react";
 import { useState } from "react";
 import {
@@ -22,6 +19,7 @@ import {
 } from "@/components/entity-detail";
 import { EntityImageDialog } from "@/components/entity-image-dialog";
 import { EntityLinkChips } from "@/components/entity-links";
+import { RpgMap, RpgParty } from "@/components/icons/rpg-icons";
 import { EntityImageViewer } from "@/components/images/entity-image-viewer";
 import { LocationEditButton } from "@/components/location-form";
 import { Button } from "@/components/ui/button";
@@ -69,7 +67,7 @@ function LocationDetailPage() {
 	if (!location || !canView) {
 		return (
 			<div className="flex min-h-[70vh] flex-col items-center justify-center gap-4 px-6 text-center">
-				<MapIcon className="h-16 w-16 text-muted-foreground/30" />
+				<RpgMap className="h-16 w-16 text-muted-foreground/30" />
 				<div>
 					<h2 className="font-display text-lg font-bold text-foreground">
 						Local não encontrado
@@ -151,7 +149,7 @@ function LocationDetailPage() {
 							</div>
 							<div className="min-w-0">
 								<div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.22em] text-primary">
-									<MapIcon className="h-3.5 w-3.5" />
+									<RpgMap className="h-3.5 w-3.5" />
 									Local
 								</div>
 								<h1 className="font-display mt-3 truncate text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
@@ -168,7 +166,7 @@ function LocationDetailPage() {
 						{currentLocation.mapUrl && (
 							<a href={currentLocation.mapUrl} target="_blank" rel="noreferrer">
 								<Button type="button" variant="outline" className="gap-2">
-									<MapIcon className="h-4 w-4" />
+									<RpgMap className="h-4 w-4" />
 									Abrir mapa
 								</Button>
 							</a>
@@ -216,13 +214,13 @@ function LocationDetailPage() {
 						Icon={CloudSun}
 						label="Clima"
 						value={currentLocation.climate || "-"}
-						color="text-amber-300"
+						color="text-muted-foreground"
 					/>
 					<DetailQuickStat
-						Icon={Users}
+						Icon={RpgParty}
 						label="População"
 						value={currentLocation.population || "-"}
-						color="text-emerald-300"
+						color="text-muted-foreground"
 					/>
 				</div>
 			</header>
@@ -334,7 +332,7 @@ function LocationDetailPage() {
 					>
 						<div className="grid gap-3">
 							<DetailInfo
-								Icon={MapPin}
+								Icon={RpgMap}
 								label="URL do mapa"
 								value={currentLocation.mapUrl}
 							/>

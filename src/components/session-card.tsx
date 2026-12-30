@@ -1,5 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Calendar, Clock, ScrollText, Users } from "lucide-react";
+import { Calendar, Clock } from "lucide-react";
+import { RpgParty, RpgSession } from "@/components/icons/rpg-icons";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Session } from "@/lib/store";
 import { useRPGStore } from "@/lib/store";
@@ -53,7 +54,7 @@ export function SessionCard({ session, isLoading }: SessionCardProps) {
 				<span className="text-[7px] font-bold uppercase tracking-wider text-muted-foreground/60 leading-none">
 					Sessão
 				</span>
-				<span className="font-mono text-[12px] sm:text-[14px] font-bold text-amber-300 leading-none mt-0.5">
+				<span className="font-mono text-[12px] sm:text-[14px] font-bold text-muted-foreground leading-none mt-0.5">
 					#{session.number}
 				</span>
 			</div>
@@ -94,7 +95,7 @@ export function SessionCard({ session, isLoading }: SessionCardProps) {
 							</span>
 						)}
 						{session.inGameDate && (
-							<span className="flex items-center gap-1.5 rounded-lg bg-amber-500/5 px-2.5 py-0.5 border border-amber-500/20 text-amber-300">
+							<span className="flex items-center gap-1.5 rounded-lg bg-foreground/5 px-2.5 py-0.5 border border-border text-muted-foreground">
 								{session.inGameDate}
 							</span>
 						)}
@@ -108,7 +109,7 @@ export function SessionCard({ session, isLoading }: SessionCardProps) {
 
 				<div className="rounded-xl bg-black/25 p-4 border border-white/5">
 					<div className="mb-2 flex items-center gap-1.5 text-[9px] font-bold uppercase tracking-wider text-muted-foreground">
-						<ScrollText className="h-3.5 w-3.5 text-primary" />
+						<RpgSession className="h-3.5 w-3.5 text-primary" />
 						Resumo da Crônica
 					</div>
 					<p className="font-display text-xs leading-relaxed text-foreground/90 whitespace-pre-line">
@@ -118,7 +119,7 @@ export function SessionCard({ session, isLoading }: SessionCardProps) {
 
 				{session.attendees && (
 					<div className="flex items-center gap-2 text-xs text-muted-foreground/80 pl-0.5">
-						<Users className="h-3.5 w-3.5 text-primary" />
+						<RpgParty className="h-3.5 w-3.5 text-primary" />
 						<span>
 							Participantes:{" "}
 							<span className="text-foreground font-medium">
@@ -139,7 +140,7 @@ export function SessionCard({ session, isLoading }: SessionCardProps) {
 				)}
 
 				{session.cliffhanger && (
-					<p className="line-clamp-2 border-t border-border/60 pt-3 text-xs italic text-amber-300/80 leading-relaxed pl-0.5">
+					<p className="line-clamp-2 border-t border-border/60 pt-3 text-xs italic text-muted-foreground leading-relaxed pl-0.5">
 						"{session.cliffhanger}"
 					</p>
 				)}

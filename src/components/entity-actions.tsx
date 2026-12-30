@@ -38,6 +38,11 @@ export function EntityActions({
 	extraActions,
 }: EntityActionsProps) {
 	const [confirmOpen, setConfirmOpen] = useState(false);
+	// Sentence case: "Excluir monstro?", mas siglas ficam ("Excluir NPC?").
+	const kindLabel =
+		entityKindLabel === entityKindLabel.toUpperCase()
+			? entityKindLabel
+			: entityKindLabel.toLowerCase();
 	const role = useActiveCampaignRole();
 	const isWorldStaff = useIsWorldStaff();
 	const canManage =
@@ -117,14 +122,15 @@ export function EntityActions({
 			<ConfirmDeleteDialog
 				open={confirmOpen}
 				onOpenChange={setConfirmOpen}
-				title={`Excluir ${entityKindLabel}?`}
+				title={`Excluir ${kindLabel}?`}
 				description={
 					<>
-						Tem certeza que deseja excluir{" "}
-						<span className="font-semibold text-foreground">{entityName}</span>?
-						Esta ação não pode ser desfeita.
+						Isso exclui{" "}
+						<span className="font-semibold text-foreground">{entityName}</span>{" "}
+						para todos que têm acesso. Não dá para desfazer.
 					</>
 				}
+				confirmLabel={`Excluir ${kindLabel}`}
 				onConfirm={handleConfirmDelete}
 			/>
 		</>
@@ -136,6 +142,8 @@ interface ConfirmDeleteDialogProps {
 	onOpenChange: (open: boolean) => void;
 	title: string;
 	description: ReactNode;
+	/** O verbo e a coisa: "Excluir missão". */
+	confirmLabel?: string;
 	onConfirm: () => void;
 }
 
@@ -144,6 +152,7 @@ export function ConfirmDeleteDialog({
 	onOpenChange,
 	title,
 	description,
+	confirmLabel = "Excluir",
 	onConfirm,
 }: ConfirmDeleteDialogProps) {
 	return (
@@ -195,7 +204,7 @@ export function ConfirmDeleteDialog({
 						}}
 					>
 						<Trash2 className="h-3.5 w-3.5" />
-						Excluir
+						{confirmLabel}
 					</Button>
 				</div>
 			</DialogContent>

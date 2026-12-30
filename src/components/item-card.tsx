@@ -120,12 +120,14 @@ export function ItemCard({ item, isLoading }: ItemCardProps) {
 					{(item.requiresAttunement || item.equipped) && (
 						<div className="mt-2 flex items-center gap-2 text-[9px] font-bold uppercase tracking-wider">
 							{item.requiresAttunement && (
-								<span className="flex items-center gap-1 text-violet-300">
+								<span className="flex items-center gap-1 text-muted-foreground">
 									<Link2 className="h-3 w-3" /> requer sintonia
 								</span>
 							)}
 							{item.equipped && (
-								<span className="text-emerald-300 font-bold">equipado</span>
+								<span className="text-muted-foreground font-bold">
+									equipado
+								</span>
 							)}
 						</div>
 					)}

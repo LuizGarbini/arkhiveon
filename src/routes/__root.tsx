@@ -4,6 +4,7 @@ import {
 	Navigate,
 	Outlet,
 	useNavigate,
+	useRouterState,
 } from "@tanstack/react-router";
 import {
 	AlertTriangle,
@@ -22,6 +23,7 @@ import { InstallAppNotice } from "@/components/install-app-notice";
 import { LegacyWorldNamingGate } from "@/components/legacy-world-naming-gate";
 import { NotFound } from "@/components/not-found";
 import { CampaignImportDialog } from "@/components/portable/campaign-import-dialog";
+import { RouteErrorBoundary } from "@/components/route-error";
 import { Sidebar } from "@/components/sidebar";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ToastProvider } from "@/components/ui/toast";
@@ -33,6 +35,7 @@ import {
 	isCampaignLoadPending,
 	needsAppOnboarding,
 } from "@/lib/campaign-bootstrap";
+import { errorMessageForPeople } from "@/lib/error-copy";
 import { keepPendingInvite, takePendingInvite } from "@/lib/invite-link";
 import { useInviteRealtime } from "@/lib/invite-realtime";
 import {
@@ -89,7 +92,13 @@ function RootContent() {
 	const pathname = useLayoutPathname();
 	const isLanding = pathname === "/";
 	const isAuth = pathname === "/auth";
-	const isErrorPreview = pathname === "/error-preview";
+	// `?layout=app` abre o preview dentro do layout, para ver o erro de tela.
+	const isErrorPreviewInLayout = useRouterState({
+		select: (s) =>
+			new URLSearchParams(s.location.searchStr).get("layout") === "app",
+	});
+	const isErrorPreview =
+		pathname === "/error-preview" && !isErrorPreviewInLayout;
 	const isPrivacy = pathname === "/privacy";
 	const isTerms = pathname === "/terms";
 	// A carta do convite também abre para quem ainda não tem conta.
@@ -403,7 +412,11 @@ function ProtectedLayout() {
 						!(pathname.startsWith("/dashboard") && isDashboardLoadError) && (
 							<SyncErrorBanner error={syncError} />
 						)}
-					<Outlet />
+					{/* Uma tela que quebra mostra o erro só aqui: sidebar e cabeçalho
+					    ficam. Falha do próprio layout sobe para o GlobalError da raiz. */}
+					<RouteErrorBoundary>
+						<Outlet />
+					</RouteErrorBoundary>
 				</main>
 			</div>
 			<LegacyWorldNamingGate />
@@ -512,6 +525,9 @@ function UpgradeLimitDialog({ onDismiss }: { onDismiss: () => void }) {
 	);
 }
 
+const SYNC_ERROR_FALLBACK =
+	"Suas últimas mudanças podem não ter sido salvas. Confira a conexão e recarregue a página.";
+
 function SyncErrorBanner({ error }: { error: string }) {
 	return (
 		<div
@@ -521,7 +537,9 @@ function SyncErrorBanner({ error }: { error: string }) {
 			<AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
 			<div>
 				<p className="font-semibold text-foreground">Falha ao sincronizar</p>
-				<p className="mt-0.5 leading-normal text-muted-foreground">{error}</p>
+				<p className="mt-0.5 leading-normal text-muted-foreground">
+					{errorMessageForPeople(error, SYNC_ERROR_FALLBACK)}
+				</p>
 			</div>
 		</div>
 	);
