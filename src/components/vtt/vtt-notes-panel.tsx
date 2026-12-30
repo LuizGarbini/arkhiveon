@@ -354,7 +354,8 @@ function NotesList({ isGM }: { isGM: boolean }) {
 	);
 }
 
-function NotesContent({ isGM }: { isGM: boolean }) {
+/** Lista e editor das notas, sem a moldura: também vive na aba do feed. */
+export function VTTNotesContent({ isGM }: { isGM: boolean }) {
 	const active = useNotesStore((s) =>
 		s.activeId ? (s.notes.find((n) => n.id === s.activeId) ?? null) : null,
 	);
@@ -393,7 +394,7 @@ export function VTTNotesPanel() {
 					data-testid="notes-panel"
 					className="flex h-[60dvh] min-h-0 flex-col"
 				>
-					<NotesContent isGM={isGM} />
+					<VTTNotesContent isGM={isGM} />
 				</div>
 			</BottomSheet>
 		);
@@ -421,7 +422,7 @@ export function VTTNotesPanel() {
 					<X className="size-4" />
 				</button>
 			</div>
-			<NotesContent isGM={isGM} />
+			<VTTNotesContent isGM={isGM} />
 		</aside>
 	);
 }

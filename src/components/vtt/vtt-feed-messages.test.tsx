@@ -302,6 +302,18 @@ it("o sussurro mostra os destinatários antes do envio e só aparece para quem p
 	await openAs("rui");
 	expect(await screen.findByText("A chave está comigo")).toBeTruthy();
 	expect(screen.getByText(/Ana para você/)).toBeTruthy();
+	// Contorno tracejado e rótulo próprios, fora dos balões da conversa.
+	const whisper = screen
+		.getByText("A chave está comigo")
+		.closest("[data-feed-whisper]");
+	expect(whisper?.classList.contains("border-dashed")).toBe(true);
+	expect(whisper?.textContent).toContain("Sussurro ·");
+	expect(document.querySelector("[data-feed-chat]")).toBeNull();
+	// O sussurro é conversa: some em Rolagens e volta em Conversa.
+	fireEvent.click(screen.getByRole("button", { name: "Rolagens" }));
+	expect(screen.queryByText("A chave está comigo")).toBeNull();
+	fireEvent.click(screen.getByRole("button", { name: "Conversa" }));
+	expect(screen.getByText("A chave está comigo")).toBeTruthy();
 
 	for (const outsider of ["bia", "mestre"]) {
 		await openAs(outsider);
