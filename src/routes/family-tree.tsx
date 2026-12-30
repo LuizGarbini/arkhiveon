@@ -29,11 +29,11 @@ import {
 	PencilLine,
 	Search,
 	Trash2,
-	User,
 	X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
+import { RpgHero } from "@/components/icons/rpg-icons";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/form-tabs";
@@ -168,7 +168,7 @@ function FamilyTreePage() {
 				title="Árvore Genealógica"
 				description="Explore toda a linhagem da campanha em um canvas com zoom, arraste, diretório de integrantes e edição visual de vínculos."
 				Icon={GitFork}
-				iconColor="text-emerald-300"
+				iconColor="text-muted-foreground"
 				eyebrow="Linhagens"
 				count={relationCount}
 			/>
@@ -889,7 +889,7 @@ function GraphSidePanel({
 							{edgeTarget?.characterName || "personagem removido"}.
 						</p>
 						{edgeData.isSecret && (
-							<div className="mt-3 flex items-center gap-2 rounded-xl border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-[11px] font-medium text-amber-200">
+							<div className="mt-3 flex items-center gap-2 rounded-xl border border-border bg-foreground/5 px-3 py-2 text-[11px] font-medium text-muted-foreground">
 								<EyeOff className="h-3.5 w-3.5" />
 								Segredo do Mestre
 							</div>
@@ -1083,7 +1083,7 @@ function CharacterAvatar({
 					className="h-full w-full object-cover"
 				/>
 			) : (
-				<User className={fallbackIconClassName} />
+				<RpgHero className={fallbackIconClassName} />
 			)}
 		</div>
 	);

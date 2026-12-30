@@ -117,7 +117,7 @@ function SettingsPage() {
 				title="Preferências da plataforma"
 				description="Ajustes visuais e de experiência para manter a aplicação com o seu ritmo de jogo"
 				Icon={Settings}
-				iconColor="text-primary"
+				iconColor="text-muted-foreground"
 				eyebrow="Configurações"
 			/>
 
@@ -224,7 +224,7 @@ function SettingsPage() {
 						<section className="rounded-2xl border border-border/70 bg-card/80 p-5 shadow-sm shadow-black/5">
 							<div className="flex h-full flex-col justify-between gap-5">
 								<div>
-									<div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-emerald-500/20 bg-emerald-500/10 text-emerald-300">
+									<div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-border bg-foreground/5 text-muted-foreground">
 										<ShieldCheck className="h-5 w-5" />
 									</div>
 									<h2 className="font-display mt-4 text-xl font-bold text-foreground">

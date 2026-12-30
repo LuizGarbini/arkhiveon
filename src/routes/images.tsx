@@ -295,7 +295,7 @@ function ImagesRoute() {
 						: "Biblioteca visual da campanha para reutilizar retratos, mapas e referências nas fichas."
 				}
 				Icon={Images}
-				iconColor="text-sky-300"
+				iconColor="text-muted-foreground"
 				eyebrow="Arquivos"
 				count={totalInWorld}
 				action={

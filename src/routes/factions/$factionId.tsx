@@ -1,14 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import {
-	ArrowLeft,
-	Camera,
-	Flag,
-	MapPin,
-	Pencil,
-	Sparkles,
-	Trash2,
-	Users,
-} from "lucide-react";
+import { ArrowLeft, Camera, Pencil, Sparkles, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import {
 	DetailInfo,
@@ -18,6 +9,7 @@ import {
 } from "@/components/entity-detail";
 import { EntityImageDialog } from "@/components/entity-image-dialog";
 import { FactionEditButton } from "@/components/faction-form";
+import { RpgBanner, RpgMap, RpgParty } from "@/components/icons/rpg-icons";
 import { EntityImageViewer } from "@/components/images/entity-image-viewer";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
@@ -91,7 +83,7 @@ function FactionDetailPage() {
 	if (!faction) {
 		return (
 			<div className="flex min-h-[70vh] flex-col items-center justify-center gap-4 px-6 text-center">
-				<Flag className="h-16 w-16 text-muted-foreground/30" />
+				<RpgBanner className="h-16 w-16 text-muted-foreground/30" />
 				<div>
 					<h2 className="font-display text-lg font-bold text-foreground">
 						Facção não encontrada
@@ -154,7 +146,7 @@ function FactionDetailPage() {
 										className="h-full w-full object-cover"
 									/>
 								) : (
-									<Flag className="h-7 w-7" strokeWidth={1.5} />
+									<RpgBanner className="h-7 w-7" strokeWidth={1.5} />
 								)}
 								{faction.imageUrl ? (
 									<EntityImageViewer
@@ -178,7 +170,7 @@ function FactionDetailPage() {
 							</div>
 							<div className="min-w-0">
 								<div className="inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.22em] text-primary">
-									<Flag className="h-3.5 w-3.5" />
+									<RpgBanner className="h-3.5 w-3.5" />
 									Facção
 								</div>
 								<h1 className="font-display mt-3 truncate text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
@@ -227,25 +219,25 @@ function FactionDetailPage() {
 
 				<div className="relative mt-6 grid grid-cols-2 gap-2 sm:grid-cols-4">
 					<DetailQuickStat
-						Icon={Users}
+						Icon={RpgParty}
 						label="Líder"
 						value={faction.leader || "—"}
-						color="text-sky-300"
+						color="text-muted-foreground"
 					/>
 					<DetailQuickStat
-						Icon={MapPin}
+						Icon={RpgMap}
 						label="Sede"
 						value={faction.seat || "—"}
-						color="text-amber-300"
+						color="text-muted-foreground"
 					/>
 					<DetailQuickStat
 						Icon={Sparkles}
 						label="Influência"
 						value={faction.influence || "—"}
-						color="text-fuchsia-300"
+						color="text-muted-foreground"
 					/>
 					<DetailQuickStat
-						Icon={Flag}
+						Icon={RpgBanner}
 						label="Mesa ativa"
 						value={STATUS_LABELS[viewerStatus]}
 						color="text-primary"
