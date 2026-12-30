@@ -1,11 +1,10 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
-import { Image, type ImageSource } from "expo-image";
 import { useDeferredValue, useMemo, useState } from "react";
 import { FlatList, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { Character } from "@/lib/store/types";
 import { classLine } from "../character";
 import { useEntities } from "../data";
+import type { IconName } from "../entities";
 import {
 	type Entity,
 	entitySubtitle,
@@ -13,16 +12,16 @@ import {
 	fold,
 	type Kind,
 	kinds,
-	type WorldKind,
 } from "../entities";
 import { useGroupRecords } from "../group-records";
+import { Icon } from "../icon";
 import { Mascot } from "../mascot";
 import { useNav } from "../navigation";
 import { CharacterAvatar } from "../portraits";
-import { color, gutter, radius, text } from "../theme";
+import { color, gutter, text } from "../theme";
 import { Empty, IconButton, SearchField, Touchable } from "../ui";
-import { formArt, itemArt, kindArt, locationArt } from "../world-art";
-import { ownImage } from "./world-cards";
+import { itemIcon } from "../world-art";
+import { Thumb } from "./world-cards";
 
 interface Hit {
 	key: string;
@@ -30,7 +29,7 @@ interface Hit {
 	/** "Item", "Missão": o que é, na cor de cada tipo. */
 	label: string;
 	detail: string;
-	look: { character: Character } | { art: ImageSource; object?: boolean };
+	look: { character: Character } | { icon: IconName; entity: object };
 	open: (nav: ReturnType<typeof useNav>) => void;
 }
 
@@ -49,12 +48,8 @@ const limit = 40;
 
 function lookOf(kind: Kind, entity: Entity): Hit["look"] {
 	if (kind === "character") return { character: entity as Character };
-	const own = ownImage(entity);
-	if (own) return { art: own };
-	if (kind === "item") return { art: itemArt(entity), object: true };
-	if (kind === "location") return { art: locationArt(entity) };
-	if (kind === "session") return { art: formArt("session", entity) };
-	return { art: kindArt[kind as WorldKind] };
+	if (kind === "item") return { icon: itemIcon(entity), entity };
+	return { icon: kind === "session" ? "RpgSession" : kinds[kind].icon, entity };
 }
 
 function hitOf(kind: Kind, entity: Entity): Hit {
@@ -117,12 +112,7 @@ export function SearchScreen() {
 					]
 						.filter(Boolean)
 						.join(" · "),
-					look: {
-						art: locationArt({
-							name: quest.locationName || quest.title,
-							type: quest.locationName,
-						}),
-					},
+					look: { icon: "RpgQuest", entity: quest },
 					open: (nav) => nav.navigate("QuestForm", { id: quest.id }),
 				}),
 			),
@@ -134,7 +124,7 @@ export function SearchScreen() {
 					detail: prize.isClaimed
 						? `Com ${prize.claimedByCharacterName}`
 						: (prize.description ?? ""),
-					look: { art: itemArt(prize), object: true },
+					look: { icon: itemIcon(prize), entity: prize },
 					open: (nav) => nav.navigate("Loot", { id: prize.id }),
 				}),
 			),
@@ -231,13 +221,7 @@ function HitCard({ hit }: { hit: Hit }) {
 			{"character" in look ? (
 				<CharacterAvatar character={look.character} size={52} />
 			) : (
-				<Image
-					accessible={false}
-					contentFit={look.object ? "contain" : "cover"}
-					source={look.art}
-					style={styles.thumb}
-					transition={150}
-				/>
+				<Thumb entity={look.entity} icon={look.icon} />
 			)}
 			<View style={styles.cardText}>
 				<Text maxFontSizeMultiplier={1.2} numberOfLines={1} style={text.label}>
@@ -252,11 +236,7 @@ function HitCard({ hit }: { hit: Hit }) {
 					</Text>
 				) : null}
 			</View>
-			<Ionicons
-				color={color.mutedForeground}
-				name="chevron-forward"
-				size={17}
-			/>
+			<Icon color={color.mutedForeground} name="chevron-forward" size={17} />
 		</Touchable>
 	);
 }
@@ -284,6 +264,5 @@ const styles = StyleSheet.create({
 		borderBottomWidth: StyleSheet.hairlineWidth,
 		borderBottomColor: color.border,
 	},
-	thumb: { width: 52, height: 52, borderRadius: radius.md },
 	cardText: { flex: 1, minWidth: 0, gap: 1 },
 });

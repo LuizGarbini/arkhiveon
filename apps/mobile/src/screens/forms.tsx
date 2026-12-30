@@ -58,9 +58,8 @@ import {
 	ordemRanks,
 	ordemStart,
 } from "../ordem";
-import { classArt } from "../portraits";
+import { chosenArt } from "../portraits";
 import { color, font, gutter, radius, text } from "../theme";
-import { ink, toneOf } from "../tones";
 import {
 	Button,
 	Empty,
@@ -71,7 +70,6 @@ import {
 	tap,
 	useToast,
 } from "../ui";
-import { formArt } from "../world-art";
 
 /** Guarda só o que a pessoa mudou, para não sobrescrever o resto da mesa. */
 function useDraft(
@@ -160,7 +158,6 @@ export function FormScreen({
 
 	return (
 		<FormFrame
-			art={formArt(kind, values)}
 			busy={busy}
 			canSave={title !== "" && (dirty || !current)}
 			dirty={dirty}
@@ -466,8 +463,6 @@ function CharacterForm({
 
 	return (
 		<FormFrame
-			art={classArt(draft.class, draft.imageUrl)}
-			tint={ink(toneOf(draft))}
 			busy={busy}
 			canSave={draft.characterName.trim() !== "" && (dirty || !current)}
 			dirty={dirty}
@@ -489,7 +484,8 @@ function CharacterForm({
 						/>
 					) : null}
 					<ImageField
-						fallback={classArt(draft.class, draft.imageUrl)}
+						fallback={chosenArt(draft)}
+						icon={draft.characterName.trim() ? undefined : "person-outline"}
 						name={draft.characterName}
 						onChange={({ imageUrl, imageAssetId }) => {
 							set("imageUrl", imageUrl);

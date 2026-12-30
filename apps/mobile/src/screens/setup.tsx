@@ -1,6 +1,4 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
 import { usePreventRemove } from "@react-navigation/native";
-import { Image, type ImageSource } from "expo-image";
 import { type ReactNode, useState } from "react";
 import {
 	KeyboardAvoidingView,
@@ -48,7 +46,6 @@ import {
 	Touchable,
 	useToast,
 } from "../ui";
-import { systemArt } from "../world-art";
 
 type Step = "role" | "invite" | "system" | "world" | "campaign" | "when";
 
@@ -251,7 +248,7 @@ export function SetupScreen() {
 								day ? `Sessão marcada: ${dayLabel(day)}` : "Sem dia fixo",
 							].map((line, order) => (
 								<Appear key={line} order={4 + order * 2} style={styles.line}>
-									<Ionicons name="checkmark" size={20} color={color.primary} />
+									<Icon name="checkmark" size={20} color={color.primary} />
 									<Text numberOfLines={2} style={[text.body, styles.flex]}>
 										{line}
 									</Text>
@@ -536,14 +533,12 @@ function Option({
 	label,
 	detail,
 	icon,
-	art,
 	selected,
 	onPress,
 }: {
 	label: string;
 	detail?: string;
 	icon?: IconName;
-	art?: ImageSource;
 	selected: boolean;
 	onPress: () => void;
 }) {
@@ -563,21 +558,13 @@ function Option({
 					color={selected ? color.primary : color.mutedForeground}
 				/>
 			) : null}
-			{art ? (
-				<Image
-					accessible={false}
-					contentFit="cover"
-					source={art}
-					style={styles.optionArt}
-				/>
-			) : null}
 			<View style={styles.flex}>
 				<Text numberOfLines={1} style={text.strong}>
 					{label}
 				</Text>
 				{detail ? <Text style={text.small}>{detail}</Text> : null}
 			</View>
-			<Ionicons
+			<Icon
 				name={selected ? "checkmark-circle" : "ellipse-outline"}
 				size={23}
 				color={selected ? color.primary : color.mutedForeground}
@@ -618,7 +605,6 @@ function SystemList({
 			{list.map((system) => (
 				<Option
 					key={system.value}
-					art={systemArt(system.value)}
 					detail={taglines[system.value]}
 					label={system.label}
 					onPress={() => onChange(system.value)}
@@ -909,7 +895,6 @@ const styles = StyleSheet.create({
 		borderColor: color.border,
 		backgroundColor: color.card,
 	},
-	optionArt: { width: 56, height: 46, borderRadius: radius.sm },
 	optionOn: {
 		borderColor: color.primary,
 		backgroundColor: color.primaryMuted,

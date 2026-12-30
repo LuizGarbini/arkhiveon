@@ -3,17 +3,11 @@ import type { Character } from "@/lib/store/types";
 import { classLine, healthMax, systemName } from "./character";
 import { useNav } from "./navigation";
 import { CharacterAvatar } from "./portraits";
-import { color, font, radius, text, touch } from "./theme";
+import { color, font, text, touch } from "./theme";
 import { HpBar, Touchable } from "./ui";
 
-/** Uma pessoa do grupo. Na própria linha, a vida abre o ajuste. */
-export function PersonRow({
-	character,
-	mine = false,
-}: {
-	character: Character;
-	mine?: boolean;
-}) {
+/** Uma pessoa do grupo, com a vida à direita. */
+export function PersonRow({ character }: { character: Character }) {
 	const nav = useNav();
 	const max = healthMax(character);
 	const name = character.characterName || "Sem nome";
@@ -27,10 +21,10 @@ export function PersonRow({
 				]}
 			>
 				{character.health}
-				<Text style={styles.lifeMax}>{` de ${max}`}</Text>
+				<Text style={styles.lifeMax}>{` / ${max}`}</Text>
 			</Text>
 			<View style={styles.lifeBar}>
-				<HpBar current={character.health} height={4} max={max} />
+				<HpBar current={character.health} height={3} max={max} />
 			</View>
 		</>
 	);
@@ -42,10 +36,10 @@ export function PersonRow({
 				style={styles.personMain}
 			>
 				<View style={character.health <= 0 && styles.down}>
-					<CharacterAvatar character={character} size={mine ? 52 : 44} />
+					<CharacterAvatar character={character} size={42} />
 				</View>
 				<View style={styles.flex}>
-					<Text numberOfLines={1} style={mine ? text.heading : text.strong}>
+					<Text numberOfLines={1} style={text.strong}>
 						{name}
 					</Text>
 					<Text numberOfLines={1} style={text.small}>
@@ -53,24 +47,13 @@ export function PersonRow({
 					</Text>
 				</View>
 			</Touchable>
-			{mine ? (
-				<Touchable
-					accessibilityLabel={`Pontos de vida: ${character.health} de ${max}. Ajustar`}
-					haptic
-					onPress={() => nav.navigate("Hp", { id: character.id })}
-					style={[styles.lifeBox, styles.lifeTap]}
-				>
-					{life}
-				</Touchable>
-			) : (
-				<View
-					accessibilityLabel={`${character.health} de ${max} pontos de vida`}
-					accessible
-					style={styles.lifeBox}
-				>
-					{life}
-				</View>
-			)}
+			<View
+				accessibilityLabel={`${character.health} de ${max} pontos de vida`}
+				accessible
+				style={styles.lifeBox}
+			>
+				{life}
+			</View>
 		</View>
 	);
 }
@@ -94,12 +77,7 @@ const styles = StyleSheet.create({
 		gap: 12,
 	},
 	down: { opacity: 0.4 },
-	lifeBox: { width: 84, minHeight: touch, justifyContent: "center", gap: 6 },
-	lifeTap: {
-		paddingHorizontal: 10,
-		borderRadius: radius.sm,
-		backgroundColor: color.elevated,
-	},
+	lifeBox: { width: 76, minHeight: touch, justifyContent: "center", gap: 6 },
 	life: {
 		color: color.foreground,
 		fontFamily: font.bold,
@@ -111,5 +89,5 @@ const styles = StyleSheet.create({
 		fontFamily: font.regular,
 		fontSize: 13,
 	},
-	lifeBar: { height: 4 },
+	lifeBar: { height: 3 },
 });

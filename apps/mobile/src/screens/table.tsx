@@ -1,4 +1,3 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
 import type { RouteProp } from "@react-navigation/native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, StyleSheet, Text, View } from "react-native";
@@ -35,7 +34,7 @@ import { conditionLook } from "../conditions";
 import { useEntities, useItemsById, useMembers } from "../data";
 import { Icon } from "../icon";
 import { type StackParams, useNav } from "../navigation";
-import { classArt } from "../portraits";
+import { chosenArt } from "../portraits";
 import {
 	cellOf,
 	fileUrl,
@@ -95,21 +94,14 @@ export function TableScreen({
 				<Failure error={scenes.error} onRetry={() => void scenes.refetch()} />
 			) : (
 				<Empty
-					action={isGM ? "Criar no site" : undefined}
+					action={isGM ? "Como criar uma cena" : undefined}
 					icon="map-outline"
 					message={
 						isGM
-							? "A cena guarda o mapa e as peças. Crie a primeira no site e ela aparece aqui na hora."
+							? "A cena guarda o mapa e as peças. Crie a primeira no computador e ela aparece aqui na hora."
 							: "Quando o mestre puser uma cena em jogo, o mapa aparece aqui sozinho."
 					}
-					onAction={() =>
-						active &&
-						nav.navigate("Web", {
-							path: `/campaigns/${active.id}/vtt`,
-							title: "Mesa",
-							fullScreen: true,
-						})
-					}
+					onAction={() => nav.navigate("Desktop")}
 					title={isGM ? "Nenhuma cena ainda" : "O mapa ainda não foi aberto"}
 				/>
 			)}
@@ -406,7 +398,7 @@ function Room({ scene }: { scene: TableScene }) {
 						}}
 						style={styles.mapFail}
 					>
-						<Ionicons color={color.warning} name="map-outline" size={17} />
+						<Icon color={color.warning} name="map-outline" size={17} />
 						<Text maxFontSizeMultiplier={1.2} style={styles.lastText}>
 							O mapa não carregou
 						</Text>
@@ -495,7 +487,7 @@ function lookOf(
 		photo: url
 			? { uri: url }
 			: character
-				? classArt(character.class ?? "", character.imageUrl)
+				? (chosenArt(character) ?? null)
 				: null,
 		tint: person
 			? mine && !canManage
@@ -744,7 +736,7 @@ function LastRoll({ onPress }: { onPress: () => void }) {
 			exiting={FadeOut.duration(120)}
 		>
 			<Touchable onPress={onPress} style={styles.last}>
-				<Ionicons
+				<Icon
 					color={color.primary}
 					name={
 						view.kind === "chat" || view.kind === "whisper"

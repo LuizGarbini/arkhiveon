@@ -1,5 +1,4 @@
-import { Image, type ImageSource } from "expo-image";
-import { LinearGradient } from "expo-linear-gradient";
+import type { ImageSource } from "expo-image";
 import { createContext, type ReactNode, use, useRef, useState } from "react";
 import {
 	Alert,
@@ -29,7 +28,6 @@ import {
 	tap,
 	useToast,
 } from "./ui";
-import { fade } from "./world-art";
 
 export type Values = Record<string, unknown>;
 
@@ -371,8 +369,6 @@ export function FormFrame<T extends string>({
 	dirty,
 	onSave,
 	onClose,
-	art,
-	tint = color.primary,
 	children,
 }: {
 	title: string;
@@ -385,9 +381,6 @@ export function FormFrame<T extends string>({
 	dirty: boolean;
 	onSave: () => void;
 	onClose: () => void;
-	/** Cena atrás do título. Muda com o que está sendo escrito. */
-	art?: ImageSource;
-	tint?: string;
 	children: ReactNode;
 }) {
 	const insets = useSafeAreaInsets();
@@ -420,40 +413,13 @@ export function FormFrame<T extends string>({
 			enabled={Platform.OS !== "ios"}
 			style={styles.screen}
 		>
-			{art ? (
-				<View
-					pointerEvents="none"
-					style={[styles.scene, { height: insets.top + 190 }]}
-				>
-					<Image
-						accessible={false}
-						contentFit="cover"
-						source={art}
-						style={StyleSheet.absoluteFill}
-						transition={260}
-					/>
-					<LinearGradient
-						colors={[
-							"hsla(253, 17%, 5%, 0.5)",
-							"hsla(253, 17%, 5%, 0.66)",
-							color.background,
-						]}
-						locations={[0, 0.45, 1]}
-						style={StyleSheet.absoluteFill}
-					/>
-					<LinearGradient
-						colors={[fade(tint, 0.3), fade(tint, 0)]}
-						style={StyleSheet.absoluteFill}
-					/>
-				</View>
-			) : null}
 			<View style={[styles.top, { paddingTop: insets.top + 6 }]}>
 				<IconButton icon="close" label="Fechar" onPress={close} />
 				<Text
 					accessibilityRole="header"
 					maxFontSizeMultiplier={1.2}
 					numberOfLines={1}
-					style={[text.heading, styles.flex, art ? styles.sceneTitle : null]}
+					style={[text.heading, styles.flex]}
 				>
 					{title}
 				</Text>
@@ -509,8 +475,6 @@ const styles = StyleSheet.create({
 		paddingRight: gutter,
 		paddingBottom: 10,
 	},
-	scene: { position: "absolute", top: 0, left: 0, right: 0 },
-	sceneTitle: { fontFamily: font.display, fontSize: 19 },
 	photo: { flexDirection: "row", alignItems: "center", gap: 14 },
 	photoActions: {
 		flex: 1,

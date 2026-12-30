@@ -178,7 +178,8 @@ function HpPad({
 					icon="add"
 					label={amount ? `Cura → ${heal.current}` : "Cura"}
 					onPress={() => apply(heal, `${amount} de cura em ${name}.`)}
-					style={[styles.flex, styles.heal]}
+					style={styles.flex}
+					variant="success"
 				/>
 			</View>
 			<View style={styles.actions}>
@@ -208,7 +209,11 @@ const styles = StyleSheet.create({
 	top: { flexDirection: "row", alignItems: "flex-end", gap: 12 },
 	now: { ...text.number, fontSize: 26 },
 	max: { color: color.mutedForeground, fontFamily: font.medium, fontSize: 15 },
-	temp: { color: color.info, fontFamily: font.semibold, fontSize: 14 },
+	temp: {
+		color: color.mutedForeground,
+		fontFamily: font.semibold,
+		fontSize: 14,
+	},
 	typed: {
 		...text.number,
 		fontSize: 42,
@@ -233,5 +238,4 @@ const styles = StyleSheet.create({
 		fontSize: 21,
 	},
 	actions: { flexDirection: "row", gap: 8 },
-	heal: { backgroundColor: "hsl(158, 62%, 30%)" },
 });

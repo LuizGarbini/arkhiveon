@@ -137,6 +137,12 @@ export function AccountScreen() {
 
 				<View>
 					<MenuRow
+						detail="O que fica no site"
+						icon="desktop-outline"
+						label="Melhor no computador"
+						onPress={() => nav.navigate("Desktop")}
+					/>
+					<MenuRow
 						detail="Importar campanha e ajustes do site"
 						icon="settings"
 						label="Preferências"
@@ -303,7 +309,7 @@ const styles = StyleSheet.create({
 	screen: { flex: 1, backgroundColor: color.background },
 	content: { gap: 22, paddingHorizontal: gutter },
 	me: { flexDirection: "row", alignItems: "center", gap: 14, padding: 14 },
-	edit: { ...text.strong, color: color.primary },
+	edit: { ...text.strong, color: color.mutedForeground },
 	photo: { flexDirection: "row", alignItems: "center", gap: 14 },
 	photoActions: { flex: 1, gap: 8 },
 	version: { textAlign: "center" },

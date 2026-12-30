@@ -1,4 +1,3 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
 import type { RouteProp } from "@react-navigation/native";
 import { Image } from "expo-image";
 import { useState } from "react";
@@ -25,11 +24,11 @@ import {
 } from "@/lib/vtt/feed-line";
 import { findFreeCell } from "@/lib/vtt/grid-math";
 import type { TableRollResult } from "@/lib/vtt/roll-store";
-import { useCampaign } from "../campaign";
 import { classLine, healthMax } from "../character";
 import { useEntities, useMembers } from "../data";
 import { Die } from "../dice";
 import { DieShape } from "../die-shape";
+import { Icon } from "../icon";
 import { type StackParams, useNav } from "../navigation";
 import { CharacterAvatar } from "../portraits";
 import {
@@ -63,7 +62,6 @@ import {
 	tap,
 	useToast,
 } from "../ui";
-import { locationArt } from "../world-art";
 
 // ── Dados e conversa ─────────────────────────────────────────────────
 
@@ -216,11 +214,7 @@ export function TableDiceScreen({
 							}}
 							style={styles.die}
 						>
-							<Ionicons
-								color={color.mutedForeground}
-								name="refresh"
-								size={18}
-							/>
+							<Icon color={color.mutedForeground} name="refresh" size={18} />
 						</Touchable>
 					</View>
 					<View style={styles.row}>
@@ -260,7 +254,7 @@ export function TableDiceScreen({
 								}}
 								style={[styles.secret, secret && styles.secretOn]}
 							>
-								<Ionicons
+								<Icon
 									color={secret ? color.warning : color.mutedForeground}
 									name={secret ? "eye-off" : "eye-outline"}
 									size={20}
@@ -433,7 +427,6 @@ export function TableMenuScreen({
 }) {
 	const nav = useNav();
 	const toast = useToast();
-	const { active } = useCampaign();
 	const { isGM, canManage } = useTableRole();
 	const scenes = useScenes().data ?? [];
 	const scene = scenes.find((item) => item.id === route.params.sceneId);
@@ -465,19 +458,30 @@ export function TableMenuScreen({
 								onPress={() => open(item.id)}
 								style={styles.sceneName}
 							>
-								<Image
-									accessible={false}
-									contentFit="cover"
-									source={
-										item.mapImageUrl
-											? { uri: fileUrl(item.mapImageUrl) ?? undefined }
-											: locationArt(item)
-									}
-									style={[
-										styles.thumb,
-										item.id === scene?.id && styles.thumbOn,
-									]}
-								/>
+								{item.mapImageUrl ? (
+									<Image
+										accessible={false}
+										contentFit="cover"
+										source={{ uri: fileUrl(item.mapImageUrl) ?? undefined }}
+										style={[
+											styles.thumb,
+											item.id === scene?.id && styles.thumbOn,
+										]}
+									/>
+								) : (
+									<View
+										style={[
+											styles.thumb,
+											item.id === scene?.id && styles.thumbOn,
+										]}
+									>
+										<Icon
+											color={color.mutedForeground}
+											name="RpgMap"
+											size={22}
+										/>
+									</View>
+								)}
 								<Text numberOfLines={1} style={[text.strong, styles.flex]}>
 									{item.name}
 								</Text>
@@ -539,19 +543,13 @@ export function TableMenuScreen({
 					detail={
 						isGM
 							? "Criar cenas, paredes, névoa e luz"
-							: "Régua, desenhos e outras ferramentas"
+							: "Régua, desenhos e som da mesa"
 					}
-					external
 					icon="desktop-outline"
-					label="Abrir a mesa do site"
+					label="Melhor no computador"
 					onPress={() => {
 						nav.goBack();
-						if (active)
-							nav.navigate("Web", {
-								path: `/campaigns/${active.id}/vtt`,
-								title: "Mesa",
-								fullScreen: true,
-							});
+						nav.navigate("Desktop");
 					}}
 				/>
 			</View>
@@ -684,7 +682,7 @@ export function TableAddScreen({
 							{item.detail}
 						</Text>
 					</View>
-					<Ionicons color={color.primary} name="add-circle" size={24} />
+					<Icon color={color.primary} name="add-circle" size={24} />
 				</Touchable>
 			)}
 		/>
@@ -819,6 +817,8 @@ const styles = StyleSheet.create({
 		gap: 12,
 	},
 	thumb: {
+		alignItems: "center",
+		justifyContent: "center",
 		width: 76,
 		height: 48,
 		borderRadius: radius.sm,

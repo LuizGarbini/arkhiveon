@@ -1,4 +1,3 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
 import { Image, type ImageSource } from "expo-image";
 import {
 	memo,
@@ -42,6 +41,7 @@ import {
 import type { VTTFogPath, VTTScene, VTTToken } from "@/lib/vtt/types";
 import { facingFromMove, type VisionPoint } from "@/lib/vtt/vision";
 import { doorIconCenter, doorIconRadius, type VTTWall } from "@/lib/vtt/walls";
+import { Icon } from "./icon";
 import { cellOf, type Sight, sceneOrigin, sceneSize } from "./table";
 import { color, font, radius } from "./theme";
 import { bump, hpTint, tap } from "./ui";
@@ -1008,7 +1008,10 @@ const TokenView = memo(function TokenView({
 						allowFontScaling={false}
 						style={[styles.initial, { fontSize: size * 0.42 }]}
 					>
-						{token.name.trim()[0]?.toUpperCase() ?? "?"}
+						{token.name
+							.trim()
+							.replace(/^(o|a|os|as)\s+/i, "")[0]
+							?.toUpperCase() ?? "?"}
 					</Text>
 				)}
 			</View>
@@ -1067,11 +1070,7 @@ const TokenView = memo(function TokenView({
 			</View>
 			{token.isHidden ? (
 				<View style={[styles.hidden, { borderRadius: unit }]}>
-					<Ionicons
-						color={color.foreground}
-						name="eye-off"
-						size={unit * 0.24}
-					/>
+					<Icon color={color.foreground} name="eye-off" size={unit * 0.24} />
 				</View>
 			) : null}
 		</Animated.View>

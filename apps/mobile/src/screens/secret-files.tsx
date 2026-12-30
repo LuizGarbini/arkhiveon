@@ -15,19 +15,10 @@ import {
 } from "@/lib/ordem/presets";
 import { publicSiteFile } from "../backend";
 import { useNav } from "../navigation";
-import { color, font, gutter, radius, text } from "../theme";
+import { color, font, gutter, text } from "../theme";
 import { ScreenHeader, Segments, Touchable } from "../ui";
 
 /** Cor de cada elemento do Outro Lado. */
-const tints: Record<OrdemAmeaca["elemento"], string> = {
-	Sangue: "hsl(352, 80%, 66%)",
-	Morte: "hsl(240, 8%, 68%)",
-	Conhecimento: "hsl(44, 88%, 64%)",
-	Energia: "hsl(276, 86%, 74%)",
-	Medo: "hsl(210, 30%, 86%)",
-	Físico: "hsl(24, 44%, 66%)",
-};
-
 const columns = 3;
 const gap = 10;
 
@@ -127,7 +118,6 @@ function Threat({
 	expanded: boolean;
 	onPress: () => void;
 }) {
-	const tint = tints[threat.elemento];
 	return (
 		<Touchable
 			accessibilityState={{ expanded }}
@@ -146,7 +136,7 @@ function Threat({
 						{threat.name}
 					</Text>
 					<Text numberOfLines={1} style={text.small}>
-						<Text style={{ color: tint }}>{threat.elemento}</Text>
+						{threat.elemento}
 						{` · ${threat.tipo}`}
 					</Text>
 				</View>
@@ -194,9 +184,9 @@ const styles = StyleSheet.create({
 	tokenName: { textAlign: "center", marginTop: 4, marginBottom: 6 },
 	threat: {
 		gap: 12,
-		padding: 12,
-		borderRadius: radius.lg,
-		backgroundColor: color.card,
+		paddingVertical: 12,
+		borderBottomWidth: StyleSheet.hairlineWidth,
+		borderBottomColor: color.border,
 	},
 	top: { flexDirection: "row", alignItems: "center", gap: 12 },
 	portrait: { width: 60, height: 60 },
@@ -208,12 +198,6 @@ const styles = StyleSheet.create({
 		fontVariant: ["tabular-nums"],
 	},
 	more: { gap: 12 },
-	stats: { flexDirection: "row", gap: 8 },
-	stat: {
-		flex: 1,
-		alignItems: "center",
-		paddingVertical: 8,
-		borderRadius: radius.md,
-		backgroundColor: color.elevated,
-	},
+	stats: { flexDirection: "row", gap: 32 },
+	stat: { gap: 2 },
 });

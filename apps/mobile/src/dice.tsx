@@ -31,6 +31,8 @@ interface RollRequest {
 	modifier: number;
 	/** Fórmula de dano ("1d8+4"): abre o botão de dano depois do ataque. */
 	damage?: string;
+	/** Sistema sem ataque em d20: rola só o dano. */
+	damageOnly?: boolean;
 	/** Ordem Paranormal: rola tantos d20 e fica com o maior; com zero, o menor de dois. */
 	pool?: number;
 	/** Dano do crítico já pronto; sem ele, os dados dobram. */
@@ -106,6 +108,10 @@ const DiceContext = createContext<(request: RollRequest) => void>(() => {});
 /** Rolagem no próprio aparelho: não vai para a mesa. */
 export const useDice = () => useContext(DiceContext);
 
+const CloseDiceContext = createContext<() => void>(() => {});
+/** Fecha o resultado: ao trocar de tela ele cobriria a barra de abas. */
+export const useCloseDice = () => useContext(CloseDiceContext);
+
 export function DiceProvider({ children }: { children: ReactNode }) {
 	const [result, setResult] = useState<Result | null>(null);
 	const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -126,18 +132,24 @@ export function DiceProvider({ children }: { children: ReactNode }) {
 		(request: RollRequest) => {
 			tap();
 			count.current += 1;
-			show(check(request, "normal", count.current));
+			show(
+				request.damageOnly
+					? damageRoll(request, false, count.current)
+					: check(request, "normal", count.current),
+			);
 		},
 		[show],
 	);
-	const close = () => {
+	const close = useCallback(() => {
 		if (timer.current) clearTimeout(timer.current);
 		setResult(null);
-	};
+	}, []);
 
 	return (
 		<DiceContext.Provider value={roll}>
-			{children}
+			<CloseDiceContext.Provider value={close}>
+				{children}
+			</CloseDiceContext.Provider>
 			{result ? (
 				<ResultCard
 					onClose={close}
@@ -189,10 +201,7 @@ function ResultCard({
 			pointerEvents="box-none"
 			style={[styles.area, { bottom: insets.bottom + 12 }]}
 		>
-			<View
-				accessibilityLiveRegion="polite"
-				style={[styles.card, { borderColor: tint }]}
-			>
+			<View accessibilityLiveRegion="polite" style={styles.card}>
 				<View style={styles.main}>
 					<Die key={result.id} tint={tint} value={result.total} />
 					<View
@@ -320,6 +329,7 @@ const styles = StyleSheet.create({
 		padding: 12,
 		borderRadius: radius.lg + 4,
 		borderWidth: 1,
+		borderColor: color.border,
 		backgroundColor: color.elevated,
 		shadowColor: "#000",
 		shadowOpacity: 0.45,

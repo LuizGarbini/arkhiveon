@@ -22,7 +22,6 @@ import { entityTitle, kinds, read } from "../entities";
 import { type StackParams, useNav } from "../navigation";
 import { color, font, gutter, text, titleSize } from "../theme";
 import {
-	Avatar,
 	Empty,
 	Failure,
 	IconButton,
@@ -32,17 +31,9 @@ import {
 	Touchable,
 	useToast,
 } from "../ui";
-import {
-	attitudeTints,
-	bannerTint,
-	dangerTints,
-	itemArt,
-	kindArt,
-	locationArt,
-	rarityTint,
-} from "../world-art";
+import { attitudeTints, dangerTints, rarityTint } from "../world-art";
 import { LongText } from "./sheet";
-import { Banner, categoryLabel, dangerLabel, ownImage } from "./world-cards";
+import { categoryLabel, dangerLabel, ownImage } from "./world-cards";
 
 const heroHeight = 268;
 
@@ -67,7 +58,9 @@ export function DetailScreen({
 	const { isStaff, isWorldStaff } = useCampaign();
 	const query = useEntity(kind, id);
 	const { remove } = useSaveEntity();
-	const height = insets.top + heroHeight;
+	// Sem imagem de quem criou, a capa é só o título.
+	const pictured = Boolean(query.entity && ownImage(query.entity));
+	const height = insets.top + (pictured ? heroHeight : 124);
 	const y = useSharedValue(0);
 	const onScroll = useAnimatedScrollHandler((event) => {
 		y.value = event.contentOffset.y;
@@ -152,22 +145,6 @@ export function DetailScreen({
 	const image = read(entity, "imageUrl");
 	const own = ownImage(entity);
 	const title = entityTitle(kind, entity);
-	// Sem retrato próprio, a inicial: a arte de outra pessoa enganaria.
-	const object = kind === "item" || kind === "faction" || kind === "npc";
-	const tint =
-		kind === "item"
-			? rarityTint(entity)
-			: kind === "faction"
-				? bannerTint(title)
-				: kind === "npc"
-					? meaning("disposition", entity, spec.tint)
-					: spec.tint;
-	const art =
-		kind === "location"
-			? locationArt(entity)
-			: kind === "session"
-				? kindArt.lore
-				: kindArt[kind];
 	const overline =
 		kind === "session"
 			? [`Sessão ${read(entity, "number")}`, read(entity, "date")]
@@ -205,47 +182,30 @@ export function DetailScreen({
 			>
 				<View style={[styles.hero, { height }]}>
 					<Animated.View style={[StyleSheet.absoluteFill, parallax]}>
-						{own || !object ? (
+						{own ? (
 							<Image
 								accessible={false}
 								contentFit="cover"
-								contentPosition={own ? "top" : "center"}
-								source={own ?? art}
+								contentPosition="top"
+								source={own}
 								style={StyleSheet.absoluteFill}
 								transition={150}
 							/>
 						) : null}
-						{object && !own ? (
-							<View style={[StyleSheet.absoluteFill, styles.plain]} />
-						) : null}
-						{object && !own ? (
-							<View style={[styles.object, { paddingTop: insets.top }]}>
-								{kind === "faction" ? (
-									<Banner name={title} width={118} />
-								) : kind === "npc" ? (
-									<Avatar name={title} round size={132} tint={tint} />
-								) : (
-									<Image
-										accessible={false}
-										contentFit="contain"
-										source={itemArt(entity)}
-										style={styles.objectArt}
-									/>
-								)}
-							</View>
-						) : null}
 					</Animated.View>
-					<LinearGradient
-						colors={[
-							"hsla(253, 17%, 5%, 0.5)",
-							"hsla(253, 17%, 5%, 0)",
-							"hsla(253, 17%, 5%, 0.8)",
-							color.background,
-						]}
-						locations={[0, 0.3, 0.76, 1]}
-						pointerEvents="none"
-						style={StyleSheet.absoluteFill}
-					/>
+					{own ? (
+						<LinearGradient
+							colors={[
+								"hsla(253, 9%, 5%, 0.5)",
+								"hsla(253, 9%, 5%, 0)",
+								"hsla(253, 9%, 5%, 0.8)",
+								color.background,
+							]}
+							locations={[0, 0.3, 0.76, 1]}
+							pointerEvents="none"
+							style={StyleSheet.absoluteFill}
+						/>
+					) : null}
 					{own ? (
 						<Touchable
 							accessibilityLabel={`Ampliar a imagem de ${title}`}
@@ -273,7 +233,7 @@ export function DetailScreen({
 							<Pill
 								icon="eye-off-outline"
 								label="Só mestres"
-								tint={color.warning}
+								tint={color.mutedForeground}
 							/>
 						) : null}
 						{pills.map((pill) => (
@@ -383,14 +343,6 @@ const styles = StyleSheet.create({
 		fontSize: 27,
 		lineHeight: 35,
 	},
-	plain: { backgroundColor: color.card },
-	object: {
-		flex: 1,
-		alignItems: "center",
-		justifyContent: "center",
-		paddingBottom: 56,
-	},
-	objectArt: { width: 176, height: 176 },
 	bar: {
 		position: "absolute",
 		top: 0,

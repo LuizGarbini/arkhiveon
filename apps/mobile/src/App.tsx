@@ -1,4 +1,3 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
 import { Inter_400Regular } from "@expo-google-fonts/inter/400Regular";
 import { Inter_500Medium } from "@expo-google-fonts/inter/500Medium";
 import { Inter_600SemiBold } from "@expo-google-fonts/inter/600SemiBold";
@@ -33,7 +32,7 @@ import {
 import { backendReady, connection } from "./backend";
 import { CampaignProvider, useCampaign } from "./campaign";
 import { useWholeCampaign } from "./data";
-import { DiceProvider } from "./dice";
+import { DiceProvider, useCloseDice } from "./dice";
 import type { IconName } from "./entities";
 import { useGroupRecords } from "./group-records";
 import { Icon } from "./icon";
@@ -55,6 +54,7 @@ import {
 } from "./screens/compendium";
 import { ConditionsScreen } from "./screens/conditions";
 import { DashboardScreen } from "./screens/dashboard";
+import { DesktopScreen } from "./screens/desktop";
 import { DetailScreen } from "./screens/detail";
 import { FamilyScreen } from "./screens/family";
 import {
@@ -195,12 +195,17 @@ const sheet = {
 function Navigator() {
 	const { campaigns, status, error, reload } = useCampaign();
 	const { height } = useWindowDimensions();
+	const closeDice = useCloseDice();
 	if (status === "loading") return <Loading label="Abrindo suas campanhas" />;
 	if (status === "error")
 		return <Failure error={error} onRetry={() => void reload()} />;
 	return (
 		<OfflineStrip>
-			<NavigationContainer ref={navigationRef} theme={theme}>
+			<NavigationContainer
+				onStateChange={closeDice}
+				ref={navigationRef}
+				theme={theme}
+			>
 				<Stack.Navigator screenOptions={push}>
 					<Stack.Screen component={Tabs} name="Tabs" />
 					<Stack.Screen component={SheetScreen} name="Sheet" />
@@ -220,6 +225,7 @@ function Navigator() {
 					/>
 					<Stack.Screen component={FamilyScreen} name="Family" />
 					<Stack.Screen component={UsageScreen} name="Usage" />
+					<Stack.Screen component={DesktopScreen} name="Desktop" />
 					<Stack.Screen component={SecretFilesScreen} name="SecretFiles" />
 					<Stack.Screen
 						component={PhotoScreen}
@@ -325,11 +331,7 @@ function OfflineStrip({ children }: { children: ReactNode }) {
 					accessibilityLiveRegion="polite"
 					style={[styles.strip, { paddingTop: insets.top + 4 }]}
 				>
-					<Ionicons
-						color={color.warning}
-						name="cloud-offline-outline"
-						size={16}
-					/>
+					<Icon color={color.warning} name="cloud-offline-outline" size={16} />
 					<Text
 						maxFontSizeMultiplier={1.2}
 						numberOfLines={1}
@@ -351,7 +353,7 @@ function OfflineStrip({ children }: { children: ReactNode }) {
 const tabs: Record<keyof TabParams, { label: string; icon: IconName }> = {
 	Painel: { label: "Painel", icon: "RpgDashboard" },
 	Personagens: { label: "Fichas", icon: "RpgHero" },
-	Mesa: { label: "Mesa", icon: "dice" },
+	Mesa: { label: "Mesa", icon: "OwnTable" },
 	Sessoes: { label: "Sessões", icon: "RpgSession" },
 	Mundo: { label: "Mundo", icon: "RpgWorld" },
 };
@@ -378,14 +380,9 @@ function Tabs() {
 				tabBarStyle: active
 					? [styles.tabBar, { height: 56 + insets.bottom }]
 					: styles.hidden,
-				tabBarIcon: ({ color: tint }) =>
-					route.name === "Mesa" ? (
-						<View style={styles.table}>
-							<Ionicons name="dice" size={22} color={color.onPrimary} />
-						</View>
-					) : (
-						<Icon name={tabs[route.name].icon} size={24} color={tint} />
-					),
+				tabBarIcon: ({ color: tint }) => (
+					<Icon name={tabs[route.name].icon} size={24} color={tint} />
+				),
 			})}
 		>
 			<Tab.Screen component={DashboardScreen} name="Painel" />
@@ -476,14 +473,6 @@ const styles = StyleSheet.create({
 	},
 	tabBar: { backgroundColor: color.background, borderTopColor: color.border },
 	tabLabel: { fontFamily: font.medium, fontSize: 11 },
-	table: {
-		width: 50,
-		height: 30,
-		alignItems: "center",
-		justifyContent: "center",
-		borderRadius: radius.pill,
-		backgroundColor: color.primaryStrong,
-	},
 	noticeArea: {
 		position: "absolute",
 		left: 0,

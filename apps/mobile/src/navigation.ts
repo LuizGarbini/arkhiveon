@@ -57,6 +57,8 @@ export type StackParams = {
 	Search: undefined;
 	Family: { characterId?: string } | undefined;
 	Usage: undefined;
+	/** O que fica melhor no site. */
+	Desktop: undefined;
 	SecretFiles: undefined;
 	CopyCharacter: { id: string };
 	ImportCris: undefined;

@@ -1,4 +1,3 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
 import { Image } from "expo-image";
 import { LinearGradient } from "expo-linear-gradient";
 import { createContext, type ReactNode, useContext } from "react";
@@ -21,18 +20,27 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Polygon } from "react-native-svg";
 import type { Character } from "@/lib/store/types";
 import { classLine, type SheetNumbers, signed } from "../character";
+import { Icon } from "../icon";
 import { useNav } from "../navigation";
 import { nexOf } from "../ordem";
-import { classArt } from "../portraits";
+import { chosenArt } from "../portraits";
 import { color, font, gutter, text, titleSize } from "../theme";
 import { IconButton, Touchable } from "../ui";
 
-/** Altura da capa aberta e recolhida, sem a área do relógio. */
-const open = 236;
+/** Altura da capa aberta e recolhida, sem a área do relógio. Sem retrato, só o nome. */
+const tall = 236;
+const short = 132;
 const closed = 52;
 /** Vida, números e abas: ficam sempre à vista. */
 const dock = 106;
-const range = open - closed;
+
+/** O retrato de quem joga, ou a arte que a pessoa escolheu. Nunca uma arte de enfeite. */
+function heroArt(character: Character) {
+	const url = character.imageUrl ?? "";
+	return /^https?:/.test(url) ? { uri: url } : chosenArt(character);
+}
+export const heroOpen = (character: Character) =>
+	heroArt(character) ? tall : short;
 
 // ── Rolagem ligada à capa ────────────────────────────────────────────
 
@@ -41,6 +49,8 @@ interface Frame {
 	/** Página à vista: só ela move a capa. */
 	active: SharedValue<number>;
 	y: SharedValue<number>;
+	/** Altura da capa aberta. */
+	open: number;
 }
 const FrameContext = createContext<Frame | null>(null);
 
@@ -58,6 +68,8 @@ export function SheetPage({ children }: { children: ReactNode }) {
 	const insets = useSafeAreaInsets();
 	const { height } = useWindowDimensions();
 	const frame = useContext(FrameContext);
+	const open = frame?.open ?? tall;
+	const range = open - closed;
 	const own = useSharedValue(0);
 	const list = useAnimatedRef<Animated.ScrollView>();
 	const index = frame?.index ?? 0;
@@ -127,6 +139,9 @@ export function SheetHero({
 	const name = character.characterName || "Sem nome";
 	const url = character.imageUrl ?? "";
 	const own = /^https?:/.test(url);
+	const picture = heroArt(character);
+	const open = heroOpen(character);
+	const range = open - closed;
 	const height = insets.top + open + dock;
 	const health = character.health;
 	const hurt = maxHealth > 0 && health <= maxHealth * 0.25;
@@ -227,26 +242,30 @@ export function SheetHero({
 			>
 				<View pointerEvents="none" style={StyleSheet.absoluteFill}>
 					<Animated.View style={[styles.art, { height: height - 70 }, art]}>
-						<Image
-							accessible={false}
-							contentFit="cover"
-							contentPosition={own ? "top" : "center"}
-							source={own ? { uri: url } : classArt(character.class ?? "", url)}
-							style={StyleSheet.absoluteFill}
-							transition={200}
-						/>
+						{picture ? (
+							<Image
+								accessible={false}
+								contentFit="cover"
+								contentPosition={own ? "top" : "center"}
+								source={picture}
+								style={StyleSheet.absoluteFill}
+								transition={200}
+							/>
+						) : null}
 					</Animated.View>
-					<LinearGradient
-						colors={[
-							"hsla(253, 17%, 5%, 0.55)",
-							"hsla(253, 17%, 5%, 0)",
-							"hsla(253, 17%, 5%, 0.72)",
-							color.background,
-						]}
-						locations={[0, 0.26, 0.56, 0.74]}
-						style={StyleSheet.absoluteFill}
-					/>
-					{hurt ? (
+					{picture ? (
+						<LinearGradient
+							colors={[
+								"hsla(253, 9%, 5%, 0.55)",
+								"hsla(253, 9%, 5%, 0)",
+								"hsla(253, 9%, 5%, 0.72)",
+								color.background,
+							]}
+							locations={[0, 0.26, 0.56, 0.74]}
+							style={StyleSheet.absoluteFill}
+						/>
+					) : null}
+					{hurt && picture ? (
 						<LinearGradient
 							colors={["hsla(357, 80%, 38%, 0.5)", "hsla(357, 80%, 38%, 0)"]}
 							style={StyleSheet.absoluteFill}
@@ -479,7 +498,7 @@ export function AttackCard({
 					{detail}
 				</Text>
 			</View>
-			<Ionicons color={color.mutedForeground} name="dice" size={22} />
+			<Icon color={color.mutedForeground} name="dice" size={22} />
 		</Touchable>
 	);
 }
@@ -496,7 +515,8 @@ const styles = StyleSheet.create({
 	},
 	attackBonus: {
 		...text.number,
-		width: 72,
+		minWidth: 48,
+		maxWidth: 104,
 		fontSize: 26,
 		lineHeight: 32,
 	},

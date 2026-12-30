@@ -1,4 +1,3 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
 import type { RouteProp } from "@react-navigation/native";
 import { Image } from "expo-image";
 import { useDeferredValue, useState } from "react";
@@ -27,6 +26,7 @@ import { imageVisibilityLabel } from "@/lib/image-visibility";
 import { useCampaign } from "../campaign";
 import { fold } from "../entities";
 import { Choices, TextField } from "../fields";
+import { Icon } from "../icon";
 import { addToGallery, pickImage, useEditImage, useGallery } from "../images";
 import { type StackParams, useNav } from "../navigation";
 import { useUserId } from "../session";
@@ -177,11 +177,7 @@ export function ImagesScreen() {
 								/>
 								{image.isPrivate ? (
 									<View style={styles.lock}>
-										<Ionicons
-											name="eye-off"
-											size={13}
-											color={color.foreground}
-										/>
+										<Icon name="eye-off" size={13} color={color.foreground} />
 									</View>
 								) : null}
 							</Touchable>

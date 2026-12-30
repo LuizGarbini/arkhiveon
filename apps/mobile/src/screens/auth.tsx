@@ -1,4 +1,3 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRef, useState, useSyncExternalStore } from "react";
 import {
 	Keyboard,
@@ -11,6 +10,7 @@ import {
 	View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Icon } from "../icon";
 import { Mascot } from "../mascot";
 import {
 	sendPasswordReset,
@@ -194,6 +194,7 @@ export function AuthScreen() {
 								placeholder="E-mail"
 								placeholderTextColor={color.mutedForeground}
 								returnKeyType={mode === "forgot" ? "send" : "next"}
+								submitBehavior={mode === "forgot" ? "blurAndSubmit" : "submit"}
 								style={styles.input}
 								textContentType="username"
 							/>
@@ -225,7 +226,7 @@ export function AuthScreen() {
 										onPress={() => setVisible(!visible)}
 										style={styles.eye}
 									>
-										<Ionicons
+										<Icon
 											name={visible ? "eye-off-outline" : "eye-outline"}
 											size={20}
 											color={color.mutedForeground}

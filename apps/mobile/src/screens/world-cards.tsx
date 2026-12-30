@@ -1,8 +1,7 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
 import { Image, type ImageSource } from "expo-image";
-import { LinearGradient } from "expo-linear-gradient";
 import { StyleSheet, Text, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
+import type { IconName } from "../entities";
 import {
 	type Entity,
 	entitySubtitle,
@@ -11,15 +10,14 @@ import {
 	read,
 	type WorldKind,
 } from "../entities";
+import { Icon } from "../icon";
 import { color, font, radius, text } from "../theme";
 import { Avatar, Touchable } from "../ui";
 import {
 	attitudeTints,
-	bannerTint,
 	dangerTints,
 	fade,
-	itemArt,
-	locationArt,
+	itemIcon,
 	rarityTint,
 } from "../world-art";
 
@@ -46,9 +44,9 @@ const isSecret = (entity: object) =>
 	read(entity, "visibility") === "master_secret";
 
 const Secret = () => (
-	<Ionicons
+	<Icon
 		accessibilityLabel="Só mestres veem"
-		color={color.warning}
+		color={color.mutedForeground}
 		name="eye-off-outline"
 		size={17}
 	/>
@@ -75,92 +73,76 @@ export function WorldCard(props: CardProps) {
 	}
 }
 
-/** Local: a paisagem é o cartão. */
-function PlaceCard({ kind, entity, onPress }: CardProps) {
-	const danger = dangerLabel(optionLabel(kind, "dangerLevel", entity));
-	const subtitle = entitySubtitle(kind, entity);
-	return (
-		<Touchable onPress={onPress} style={[styles.card, styles.place]}>
-			<Image
-				accessible={false}
-				contentFit="cover"
-				source={ownImage(entity) ?? locationArt(entity)}
-				style={StyleSheet.absoluteFill}
-				transition={150}
+/** A imagem de quem criou ou, sem ela, o ícone do que é. */
+export function Thumb({
+	entity,
+	icon,
+	size = 52,
+}: {
+	entity: object;
+	icon: IconName;
+	size?: number;
+}) {
+	const own = ownImage(entity);
+	return own ? (
+		<Image
+			accessible={false}
+			contentFit="cover"
+			source={own}
+			style={[styles.thumb, { width: size, height: size }]}
+			transition={150}
+		/>
+	) : (
+		<View style={[styles.thumb, { width: size, height: size }]}>
+			<Icon
+				color={color.mutedForeground}
+				name={icon}
+				size={Math.round(size * 0.46)}
 			/>
-			<LinearGradient
-				colors={["hsla(253, 30%, 3%, 0.1)", "hsla(253, 30%, 3%, 0.88)"]}
-				locations={[0.15, 0.9]}
-				style={StyleSheet.absoluteFill}
-			/>
-			<View style={styles.placeTop}>
-				{danger ? (
-					<View style={styles.chip}>
-						<View
-							style={[
-								styles.dot,
-								{
-									backgroundColor:
-										dangerTints[read(entity, "dangerLevel")] ?? color.info,
-								},
-							]}
-						/>
-						<Text maxFontSizeMultiplier={1.2} style={styles.chipText}>
-							{danger}
-						</Text>
-					</View>
-				) : (
-					<View />
-				)}
-				{isSecret(entity) ? <Secret /> : null}
-			</View>
-			<View>
-				<Text
-					maxFontSizeMultiplier={1.2}
-					numberOfLines={2}
-					style={styles.display}
-				>
-					{entityTitle(kind, entity)}
-				</Text>
-				{subtitle ? (
-					<Text numberOfLines={1} style={styles.onArt}>
-						{subtitle}
-					</Text>
-				) : null}
-			</View>
-		</Touchable>
+		</View>
 	);
 }
 
-/** Item: o objeto iluminado pela cor da raridade. */
+/** O mesmo mapa em toda linha não diz nada: só a foto do lugar aparece. */
+function PlaceCard({ kind, entity, onPress }: CardProps) {
+	return (
+		<ThumbRow
+			entity={entity}
+			kind={kind}
+			onPress={onPress}
+			tag={dangerLabel(optionLabel(kind, "dangerLevel", entity))}
+			tint={dangerTints[read(entity, "dangerLevel")] ?? color.mutedForeground}
+		/>
+	);
+}
+
 function ItemCard({ kind, entity, onPress }: CardProps) {
-	const tint = rarityTint(entity);
-	const own = ownImage(entity);
+	return (
+		<ThumbRow
+			entity={entity}
+			icon={itemIcon(entity)}
+			kind={kind}
+			onPress={onPress}
+			tag={optionLabel(kind, "rarity", entity) ?? "Comum"}
+			tint={rarityTint(entity)}
+		/>
+	);
+}
+
+function ThumbRow({
+	kind,
+	entity,
+	onPress,
+	icon,
+	tag,
+	tint,
+}: CardProps & { icon?: IconName; tag?: string; tint: string }) {
 	const subtitle = entitySubtitle(kind, entity);
 	return (
-		<Touchable onPress={onPress} style={[styles.card, styles.item]}>
-			<View style={styles.itemArt}>
-				<Image
-					accessible={false}
-					contentFit={own ? "cover" : "contain"}
-					source={own ?? itemArt(entity)}
-					style={own ? StyleSheet.absoluteFill : styles.itemObject}
-					transition={150}
-				/>
-				{isSecret(entity) ? (
-					<View style={styles.corner}>
-						<Secret />
-					</View>
-				) : null}
-			</View>
-			<View style={styles.itemText}>
-				<Text
-					maxFontSizeMultiplier={1.2}
-					style={[styles.overline, { color: tint }]}
-				>
-					{optionLabel(kind, "rarity", entity) ?? "Comum"}
-				</Text>
-				<Text numberOfLines={2} style={text.strong}>
+		<Touchable onPress={onPress} style={styles.person}>
+			{icon ? <Thumb entity={entity} icon={icon} size={56} /> : null}
+			<View style={styles.grow}>
+				<Text numberOfLines={1} style={text.strong}>
 					{entityTitle(kind, entity)}
 				</Text>
 				{subtitle ? (
@@ -168,7 +150,19 @@ function ItemCard({ kind, entity, onPress }: CardProps) {
 						{subtitle}
 					</Text>
 				) : null}
+				{tag ? (
+					<Text
+						maxFontSizeMultiplier={1.2}
+						style={[styles.tag, styles.tagLine, { color: tint }]}
+					>
+						{tag}
+					</Text>
+				) : null}
 			</View>
+			{isSecret(entity) ? <Secret /> : null}
+			{!icon && ownImage(entity) ? (
+				<Thumb entity={entity} icon="RpgMap" size={56} />
+			) : null}
 		</Touchable>
 	);
 }
@@ -235,7 +229,7 @@ function PersonCard({ kind, entity, onPress }: CardProps) {
 
 /** Estandarte com a inicial. A cor sai do nome e não muda. */
 export function Banner({ name, width = 54 }: { name: string; width?: number }) {
-	const tint = bannerTint(name);
+	const tint = color.mutedForeground;
 	const height = width * 1.35;
 	return (
 		<View
@@ -254,7 +248,7 @@ export function Banner({ name, width = 54 }: { name: string; width?: number }) {
 					fill={tint}
 					fillRule="evenodd"
 				/>
-				<Path d="M0 2 H54 V7 H0 Z" fill="hsl(38, 45%, 58%)" />
+				<Path d="M0 2 H54 V7 H0 Z" fill={tint} />
 			</Svg>
 			<Text
 				allowFontScaling={false}
@@ -349,95 +343,14 @@ function PageCard({ kind, entity, onPress }: CardProps) {
 	);
 }
 
-/** A arte inteira, sem véu; o texto fica embaixo. */
-export function ArtTile({
-	art,
-	label,
-	detail,
-	count,
-	onPress,
-}: {
-	art: ImageSource;
-	label: string;
-	detail: string;
-	count: number | null;
-	onPress: () => void;
-}) {
-	return (
-		<Touchable
-			accessibilityLabel={`${label}${count === null ? "" : `, ${count}`}`}
-			onPress={onPress}
-		>
-			<Image
-				accessible={false}
-				contentFit="cover"
-				contentPosition="top"
-				source={art}
-				style={styles.tileArt}
-			/>
-			<View style={styles.tileTop}>
-				<Text
-					maxFontSizeMultiplier={1.2}
-					numberOfLines={1}
-					style={styles.tileTitle}
-				>
-					{label}
-				</Text>
-				{count ? (
-					<Text maxFontSizeMultiplier={1.2} style={styles.tileCount}>
-						{count}
-					</Text>
-				) : null}
-			</View>
-			<Text maxFontSizeMultiplier={1.2} numberOfLines={1} style={text.small}>
-				{detail}
-			</Text>
-		</Touchable>
-	);
-}
-
 const styles = StyleSheet.create({
-	card: {
-		overflow: "hidden",
-		borderRadius: radius.lg,
-		backgroundColor: color.card,
-	},
 	grow: { flex: 1, minWidth: 0 },
-	place: { minHeight: 158, justifyContent: "space-between", padding: 14 },
-	placeTop: { flexDirection: "row", justifyContent: "space-between" },
-	chip: {
-		flexDirection: "row",
+	thumb: {
 		alignItems: "center",
-		gap: 6,
-		paddingHorizontal: 10,
-		paddingVertical: 5,
-		borderRadius: radius.pill,
-		backgroundColor: "hsla(253, 25%, 6%, 0.72)",
+		justifyContent: "center",
+		borderRadius: radius.md,
+		backgroundColor: color.elevated,
 	},
-	chipText: {
-		color: color.foreground,
-		fontFamily: font.semibold,
-		fontSize: 12,
-	},
-	dot: { width: 8, height: 8, borderRadius: 4 },
-	display: {
-		color: color.foreground,
-		fontFamily: font.display,
-		fontSize: 20,
-		lineHeight: 26,
-	},
-	onArt: {
-		color: "hsl(250, 25%, 84%)",
-		fontFamily: font.medium,
-		fontSize: 13,
-		lineHeight: 18,
-	},
-	item: { flex: 1 },
-	itemArt: { height: 122, alignItems: "center", justifyContent: "center" },
-	itemObject: { width: 104, height: 104 },
-	corner: { position: "absolute", right: 10, top: 10 },
-	itemText: { flex: 1, gap: 2, padding: 12, paddingTop: 8 },
-	overline: { fontFamily: font.semibold, fontSize: 12, lineHeight: 17 },
 	person: {
 		minHeight: 88,
 		flexDirection: "row",
@@ -449,6 +362,7 @@ const styles = StyleSheet.create({
 	},
 	dead: { opacity: 0.45 },
 	tags: { flexDirection: "row", gap: 10, marginTop: 3 },
+	tagLine: { marginTop: 3 },
 	tag: { fontFamily: font.semibold, fontSize: 12, lineHeight: 17 },
 	crest: { color: color.foreground, fontFamily: font.display },
 	pageCard: {
@@ -467,8 +381,4 @@ const styles = StyleSheet.create({
 		fontSize: 17,
 		lineHeight: 23,
 	},
-	tileArt: { width: "100%", aspectRatio: 1.35, borderRadius: radius.md },
-	tileTop: { flexDirection: "row", gap: 8, marginTop: 10 },
-	tileTitle: { ...text.heading, flex: 1 },
-	tileCount: { ...text.heading, color: color.mutedForeground },
 });

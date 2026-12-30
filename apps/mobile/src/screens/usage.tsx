@@ -137,7 +137,7 @@ export function UsageScreen() {
 							/>
 							<Line
 								label="Imagens"
-								tint={color.info}
+								tint={color.foreground}
 								value={formatStorageBytes(usage.images)}
 							/>
 						</Card>

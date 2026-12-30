@@ -11,9 +11,13 @@ import type {
 	Session,
 	WorldNews,
 } from "@/lib/store/types";
+import type { OwnIconName } from "./own-icons";
 import { color } from "./theme";
 
-export type IconName = ComponentProps<typeof Ionicons>["name"] | RpgIconName;
+export type IconName =
+	| ComponentProps<typeof Ionicons>["name"]
+	| RpgIconName
+	| OwnIconName;
 
 export interface EntityTypes {
 	character: Character;

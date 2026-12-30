@@ -1,4 +1,3 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
 import type { RouteProp } from "@react-navigation/native";
 import { useMemo, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
@@ -13,6 +12,7 @@ import { useCampaign } from "../campaign";
 import { classLine } from "../character";
 import { useCanEdit, useEntities } from "../data";
 import { type Relative, relativesOf } from "../family";
+import { Icon } from "../icon";
 import { type StackParams, useNav } from "../navigation";
 import { CharacterAvatar } from "../portraits";
 import { color, font, gutter, radius, text } from "../theme";
@@ -268,8 +268,8 @@ function Row({
 					</Text>
 					<View style={styles.kind}>
 						{secret ? (
-							<Ionicons
-								color={color.warning}
+							<Icon
+								color={color.mutedForeground}
 								name="eye-off-outline"
 								size={12}
 							/>
@@ -322,7 +322,7 @@ const styles = StyleSheet.create({
 	person: { alignItems: "center", gap: 3, paddingVertical: 6 },
 	name: { maxWidth: "94%", fontSize: 14 },
 	kind: { flexDirection: "row", alignItems: "center", gap: 3 },
-	secret: { color: color.warning },
+	secret: { color: color.mutedForeground },
 	branch: { height: 16, alignItems: "center" },
 	twig: { width: 2, height: 16, backgroundColor: line },
 	bar: { position: "absolute", left: 0, right: 0, height: 2 },

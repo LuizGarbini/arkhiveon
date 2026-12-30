@@ -47,7 +47,7 @@ const poolText = (pool: KeepPool, bonus: number) =>
 // ── Resumo ───────────────────────────────────────────────────────────
 
 const pools = [
-	{ kind: "sanity", label: "Sanidade", tint: color.info },
+	{ kind: "sanity", label: "Sanidade", tint: color.mutedForeground },
 	{ kind: "effort", label: "Pontos de Esforço", tint: color.primary },
 ] as const;
 
@@ -159,7 +159,7 @@ export function OrdemAttacks({ character }: { character: Character }) {
 						<AttackCard
 							key={attack.id}
 							bonus={poolText(attack.pool, attack.bonus)}
-							detail={`${ORDEM_WEAPON_MODES[attack.mode].label} · ${attack.damage} · crítico ${attack.critLabel}`}
+							detail={`${ORDEM_WEAPON_MODES[attack.mode].label} · ${attack.damage} · crítico ${attack.critLabel.replace("/", "/\u2060")}`}
 							label={`${attack.name}, ${poolText(attack.pool, attack.bonus)}, dano ${attack.damage}. Rolar ataque`}
 							name={attack.name}
 							onPress={() =>

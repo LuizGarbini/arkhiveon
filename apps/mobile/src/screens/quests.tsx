@@ -1,6 +1,5 @@
 import type { RouteProp } from "@react-navigation/native";
 import { useQueryClient } from "@tanstack/react-query";
-import { Image } from "expo-image";
 import { useState } from "react";
 import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
 import Animated, {
@@ -22,7 +21,7 @@ import {
 import { Icon } from "../icon";
 import { type StackParams, useNav } from "../navigation";
 import { useUserId } from "../session";
-import { color, font, gutter, radius, text } from "../theme";
+import { color, font, gutter, text } from "../theme";
 import {
 	Button,
 	Empty,
@@ -38,7 +37,8 @@ import {
 	tap,
 	useToast,
 } from "../ui";
-import { itemArt, locationArt } from "../world-art";
+import { itemIcon } from "../world-art";
+import { Thumb } from "./world-cards";
 
 const onlyHere = "Fica salvo só neste aparelho: a mesa não vê.";
 
@@ -99,7 +99,6 @@ export function QuestsScreen() {
 			key={item.id}
 			entering={FadeInDown.duration(220)}
 			layout={LinearTransition.springify().damping(24)}
-			style={styles.slot}
 		>
 			<LootCard
 				item={item}
@@ -164,10 +163,10 @@ export function QuestsScreen() {
 						</>
 					) : (
 						<>
-							<View style={styles.grid}>{free.map(spoil)}</View>
+							<View>{free.map(spoil)}</View>
 							{given.length > 0 ? (
 								<Section title="Entregue">
-									<View style={styles.grid}>{given.map(spoil)}</View>
+									<View>{given.map(spoil)}</View>
 								</Section>
 							) : null}
 						</>
@@ -213,45 +212,29 @@ function QuestCard({
 	const where = [quest.locationName, quest.giverNpcName]
 		.filter(Boolean)
 		.join(" · ");
+	const mark = onToggle ? (
+		<IconButton
+			icon={
+				open ? "ellipse-outline" : done ? "checkmark-circle" : "close-circle"
+			}
+			label={open ? `Concluir ${quest.title}` : `Reabrir missão ${quest.title}`}
+			onPress={onToggle}
+			tint={
+				open ? color.foreground : done ? color.primary : color.mutedForeground
+			}
+		/>
+	) : open ? null : (
+		<View style={styles.mark}>
+			<Icon
+				color={done ? color.primary : color.mutedForeground}
+				name={done ? "checkmark-circle" : "close-circle"}
+				size={22}
+			/>
+		</View>
+	);
 	return (
 		<View style={[styles.quest, !open && styles.questClosed]}>
-			{open ? (
-				<Image
-					accessible={false}
-					contentFit="cover"
-					source={locationArt({
-						name: quest.locationName || quest.title,
-						type: quest.locationName,
-					})}
-					style={styles.questArt}
-				/>
-			) : null}
-			{onToggle ? (
-				<IconButton
-					icon={
-						open
-							? "ellipse-outline"
-							: done
-								? "checkmark-circle"
-								: "close-circle"
-					}
-					label={
-						open ? `Concluir ${quest.title}` : `Reabrir missão ${quest.title}`
-					}
-					onPress={onToggle}
-					tint={
-						open ? color.foreground : done ? color.success : color.destructive
-					}
-				/>
-			) : open ? null : (
-				<View style={styles.mark}>
-					<Icon
-						color={done ? color.success : color.destructive}
-						name={done ? "checkmark-circle" : "close-circle"}
-						size={22}
-					/>
-				</View>
-			)}
+			{open ? null : mark}
 			<Touchable
 				disabled={!onOpen}
 				onPress={() => onOpen?.()}
@@ -289,6 +272,7 @@ function QuestCard({
 					</View>
 				) : null}
 			</Touchable>
+			{open ? mark : null}
 		</View>
 	);
 }
@@ -310,25 +294,22 @@ function LootCard({
 			onPress={onPress}
 			style={styles.loot}
 		>
-			<Image
-				accessible={false}
-				contentFit="contain"
-				source={itemArt(item)}
-				style={[styles.lootArt, given && styles.lootGiven]}
-			/>
-			<View style={styles.amount}>
-				<Text allowFontScaling={false} style={styles.amountText}>
-					{item.quantity}×
-				</Text>
+			<View style={given && styles.lootGiven}>
+				<Thumb entity={item} icon={itemIcon(item)} />
 			</View>
-			<Text numberOfLines={2} style={text.strong}>
-				{item.name}
-			</Text>
-			{note ? (
-				<Text numberOfLines={1} style={text.small}>
-					{note}
+			<View style={styles.lootText}>
+				<Text numberOfLines={1} style={text.strong}>
+					{item.name}
 				</Text>
-			) : null}
+				{note ? (
+					<Text numberOfLines={1} style={text.small}>
+						{note}
+					</Text>
+				) : null}
+			</View>
+			<Text maxFontSizeMultiplier={1.2} style={styles.amountText}>
+				{item.quantity}×
+			</Text>
 		</Touchable>
 	);
 }
@@ -398,11 +379,6 @@ export function QuestFormScreen({
 		return <QuestReading onClose={() => nav.goBack()} quest={current} />;
 	return (
 		<FormFrame
-			art={locationArt({
-				name: values.locationName || values.title,
-				type: values.locationName,
-			})}
-			tint={values.category === "main" ? color.warning : color.info}
 			busy={busy}
 			canSave={values.title.trim() !== "" && dirty}
 			dirty={dirty}
@@ -679,7 +655,7 @@ const styles = StyleSheet.create({
 	// Só leitura não é "desligado": o texto fica inteiro.
 	reading: { opacity: 1 },
 	quest: {
-		minHeight: 104,
+		minHeight: 76,
 		flexDirection: "row",
 		alignItems: "center",
 		gap: 12,
@@ -687,7 +663,6 @@ const styles = StyleSheet.create({
 		borderBottomColor: color.border,
 	},
 	questClosed: { minHeight: 56 },
-	questArt: { width: 76, height: 76, borderRadius: radius.md },
 	questMain: {
 		flex: 1,
 		minWidth: 0,
@@ -732,29 +707,16 @@ const styles = StyleSheet.create({
 		color: color.mutedForeground,
 		textDecorationLine: "line-through",
 	},
-	grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-	slot: { width: "48.4%" },
 	loot: {
-		flex: 1,
-		gap: 2,
-		padding: 12,
-		overflow: "hidden",
-		borderRadius: radius.lg,
-		backgroundColor: color.card,
+		minHeight: 76,
+		flexDirection: "row",
+		alignItems: "center",
+		gap: 14,
+		borderBottomWidth: StyleSheet.hairlineWidth,
+		borderBottomColor: color.border,
 	},
 	lootGiven: { opacity: 0.55 },
-	lootArt: { width: 88, height: 88, alignSelf: "center", marginBottom: 6 },
-	amount: {
-		position: "absolute",
-		top: 10,
-		right: 10,
-		minWidth: 34,
-		paddingHorizontal: 8,
-		paddingVertical: 3,
-		alignItems: "center",
-		borderRadius: radius.pill,
-		backgroundColor: "hsla(253, 25%, 6%, 0.75)",
-	},
+	lootText: { flex: 1, minWidth: 0, gap: 2 },
 	amountText: { color: color.foreground, fontFamily: font.bold, fontSize: 14 },
 	note: { textAlign: "center" },
 });

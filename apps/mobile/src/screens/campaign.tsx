@@ -1,7 +1,4 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
 import type { RouteProp } from "@react-navigation/native";
-import { Image } from "expo-image";
-import { LinearGradient } from "expo-linear-gradient";
 import { useState } from "react";
 import { Alert, ScrollView, Share, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -20,6 +17,7 @@ import { systemName } from "../character";
 import { useEntities, useMembers } from "../data";
 import type { Kind } from "../entities";
 import { Choices, FormFrame, TextField } from "../fields";
+import { Icon } from "../icon";
 import { type StackParams, useNav } from "../navigation";
 import { CharacterAvatar } from "../portraits";
 import { useUserId } from "../session";
@@ -37,7 +35,6 @@ import {
 	tap,
 	useToast,
 } from "../ui";
-import { bannerTint, systemArt } from "../world-art";
 
 // ── Trocar de campanha ───────────────────────────────────────────────
 
@@ -66,13 +63,6 @@ export function CampaignsScreen() {
 							}}
 							style={[styles.campaign, selected && styles.campaignOn]}
 						>
-							<Image
-								accessible={false}
-								contentFit="cover"
-								source={systemArt(campaign.system)}
-								style={styles.campaignArt}
-								transition={150}
-							/>
 							<View style={styles.flex}>
 								<Text
 									maxFontSizeMultiplier={1.2}
@@ -231,7 +221,6 @@ export function CampaignFormScreen({
 
 	return (
 		<FormFrame
-			art={systemArt(system)}
 			busy={busy}
 			canSave={name.trim() !== "" && (current !== null || !worlds.isPending)}
 			dirty={
@@ -325,28 +314,6 @@ function SystemPicker({
 							onPress={() => onChange(system.value)}
 							style={[styles.system, selected && styles.systemOn]}
 						>
-							<Image
-								accessible={false}
-								contentFit="cover"
-								source={systemArt(system.value)}
-								style={StyleSheet.absoluteFill}
-							/>
-							<LinearGradient
-								colors={[
-									"hsla(253, 25%, 5%, 0.15)",
-									"hsla(253, 25%, 5%, 0.92)",
-								]}
-								locations={[0, 0.72]}
-								style={StyleSheet.absoluteFill}
-							/>
-							{selected ? (
-								<Ionicons
-									color={color.foreground}
-									name="checkmark-circle"
-									size={22}
-									style={styles.systemMark}
-								/>
-							) : null}
 							<Text
 								adjustsFontSizeToFit
 								maxFontSizeMultiplier={1.2}
@@ -488,12 +455,7 @@ export function CampaignScreen() {
 								);
 								return (
 									<View key={member.membership_id} style={styles.row}>
-										<Avatar
-											name={label}
-											round
-											size={42}
-											tint={bannerTint(label)}
-										/>
+										<Avatar name={label} round size={42} />
 										<View style={styles.flex}>
 											<Text numberOfLines={1} style={text.strong}>
 												{label}
@@ -543,10 +505,10 @@ export function CampaignScreen() {
 							{invites.data?.map((invite) => (
 								<View key={invite.id} style={styles.row}>
 									<View style={styles.waiting}>
-										<Ionicons
+										<Icon
 											name="mail-outline"
 											size={20}
-											color={color.warning}
+											color={color.mutedForeground}
 										/>
 									</View>
 									<View style={styles.flex}>
@@ -724,15 +686,14 @@ const styles = StyleSheet.create({
 		borderBottomColor: color.border,
 	},
 	campaign: {
-		minHeight: 88,
+		minHeight: 72,
 		flexDirection: "row",
 		alignItems: "center",
-		gap: 14,
-		padding: 10,
+		paddingHorizontal: 14,
+		paddingVertical: 12,
 		borderRadius: radius.lg,
 	},
 	campaignOn: { paddingRight: 68, backgroundColor: color.elevated },
-	campaignArt: { width: 68, height: 68, borderRadius: radius.md },
 	gear: {
 		position: "absolute",
 		right: 10,
@@ -747,7 +708,7 @@ const styles = StyleSheet.create({
 		lineHeight: 23,
 	},
 	onArt: {
-		color: "hsl(250, 25%, 84%)",
+		color: color.mutedForeground,
 		fontFamily: font.medium,
 		fontSize: 12.5,
 		lineHeight: 18,
@@ -775,17 +736,16 @@ const styles = StyleSheet.create({
 	system: {
 		flexBasis: "46%",
 		flexGrow: 1,
-		minHeight: 96,
-		justifyContent: "flex-end",
-		padding: 11,
-		overflow: "hidden",
+		minHeight: 64,
+		justifyContent: "center",
+		paddingHorizontal: 12,
+		paddingVertical: 9,
 		borderRadius: radius.md,
 		borderWidth: 2,
 		borderColor: color.card,
 		backgroundColor: color.card,
 	},
 	systemOn: { borderColor: color.foreground },
-	systemMark: { position: "absolute", right: 8, top: 8 },
 	systemAll: { alignItems: "center", justifyContent: "center" },
 	systemMore: { color: color.foreground },
 });

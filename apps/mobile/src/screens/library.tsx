@@ -2,7 +2,6 @@ import type { RouteProp } from "@react-navigation/native";
 import { getDocumentAsync } from "expo-document-picker";
 import { Directory, File, Paths } from "expo-file-system";
 import { Image } from "expo-image";
-import { LinearGradient } from "expo-linear-gradient";
 import { useDeferredValue, useEffect, useState } from "react";
 import {
 	Alert,
@@ -36,7 +35,6 @@ import {
 	usePull,
 	useToast,
 } from "../ui";
-import { bannerTint, fade } from "../world-art";
 
 // O leitor depende de código nativo que não existe no Expo Go.
 const PdfView = TurboModuleRegistry.get("NitroModules")
@@ -184,26 +182,16 @@ export function LibraryScreen() {
 	);
 }
 
-/** PDF sem capa: um livro encadernado, com o título gravado. */
+/** PDF sem capa: capa lisa, com a lombada e o título embaixo. */
 function Bound({ title }: { title: string }) {
-	const tint = bannerTint(title);
 	return (
-		<View
-			accessible={false}
-			style={[styles.cover, styles.bound, { borderColor: fade(tint, 0.6) }]}
-		>
-			<LinearGradient
-				colors={[fade(tint, 0.55), fade(tint, 0.16)]}
-				end={{ x: 1, y: 1 }}
-				start={{ x: 0, y: 0 }}
-				style={StyleSheet.absoluteFill}
-			/>
+		<View accessible={false} style={[styles.cover, styles.bound]}>
 			<View style={styles.boundSpine} />
-			<View style={[styles.boundFrame, { borderColor: fade(tint, 0.8) }]}>
-				<Icon name="RpgTome" size={26} color={tint} />
+			<View style={styles.boundFace}>
+				<Icon name="RpgTome" size={24} color={color.mutedForeground} />
 				<Text
 					allowFontScaling={false}
-					numberOfLines={4}
+					numberOfLines={5}
 					style={styles.boundTitle}
 				>
 					{title}
@@ -402,24 +390,14 @@ const styles = StyleSheet.create({
 		borderRadius: radius.md,
 		backgroundColor: color.elevated,
 	},
-	bound: { overflow: "hidden", borderWidth: 1, flexDirection: "row" },
-	boundSpine: { width: 12, backgroundColor: "hsla(253, 30%, 3%, 0.45)" },
-	boundFrame: {
-		flex: 1,
-		margin: 10,
-		padding: 8,
-		gap: 10,
-		alignItems: "center",
-		justifyContent: "center",
-		borderWidth: 1,
-		borderRadius: radius.sm,
-	},
+	bound: { overflow: "hidden", flexDirection: "row" },
+	boundSpine: { width: 8, backgroundColor: color.muted },
+	boundFace: { flex: 1, padding: 14, justifyContent: "space-between" },
 	boundTitle: {
 		color: color.foreground,
 		fontFamily: font.display,
-		fontSize: 14,
-		lineHeight: 19,
-		textAlign: "center",
+		fontSize: 16,
+		lineHeight: 21,
 	},
 	bookTitle: {
 		color: color.foreground,

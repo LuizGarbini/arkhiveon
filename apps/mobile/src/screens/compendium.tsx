@@ -1,4 +1,3 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
 import type { RouteProp } from "@react-navigation/native";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useDeferredValue, useMemo, useState } from "react";
@@ -45,7 +44,7 @@ import {
 	useToast,
 } from "../ui";
 
-import { fade, schoolLook, tomeArt } from "../world-art";
+import { fade, schoolLook } from "../world-art";
 
 type Entry = Spell | Feat;
 const isSpell = (entry: Entry): entry is Spell => "casting_time" in entry;
@@ -178,7 +177,7 @@ export function CompendiumScreen({
 				title={many}
 			>
 				<IconButton
-					icon="create-outline"
+					icon="add"
 					label={`Criar ${one}`}
 					onPress={() => nav.navigate("Homebrew", { characterId, kind })}
 				/>
@@ -244,7 +243,7 @@ export function CompendiumScreen({
 						const on = has(entry);
 						const look = isSpell(entry)
 							? schoolLook(entry.school)
-							: { tint: color.warning, icon: "ribbon" as const };
+							: { tint: color.mutedForeground, icon: "ribbon" as const };
 						return (
 							<View style={styles.entry}>
 								<View style={styles.entryTop}>
@@ -293,7 +292,7 @@ export function CompendiumScreen({
 										onPress={() => toggle(entry)}
 										style={styles.add}
 									>
-										<Ionicons
+										<Icon
 											name={on ? "checkmark-circle" : "add-circle-outline"}
 											size={26}
 											color={on ? color.primary : color.mutedForeground}
@@ -317,9 +316,11 @@ export function CompendiumScreen({
 	);
 }
 
+/** O que é obrigatório vem primeiro, para "Criar" acender sem rolar a tela. */
 const homebrew: Record<"spell" | "feat", FieldSpec[]> = {
 	spell: [
-		{ key: "name", label: "Nome" },
+		{ key: "name", label: "Nome (obrigatório)" },
+		{ key: "description", label: "O que faz (obrigatório)", type: "long" },
 		{
 			key: "level",
 			label: "Nível",
@@ -334,16 +335,40 @@ const homebrew: Record<"spell" | "feat", FieldSpec[]> = {
 		{ key: "range", label: "Alcance", type: "short" },
 		{ key: "duration", label: "Duração", type: "short" },
 		{ key: "components", label: "Componentes" },
-		{ key: "description", label: "O que faz", type: "long" },
 	],
 	feat: [
-		{ key: "name", label: "Nome" },
+		{ key: "name", label: "Nome (obrigatório)" },
+		{ key: "description", label: "O que faz (obrigatório)", type: "long" },
 		{ key: "category", label: "Categoria", type: "short" },
 		{ key: "prerequisites", label: "Pré-requisito", type: "short" },
 		{ key: "ability_increase", label: "Aumento de atributo" },
-		{ key: "description", label: "O que faz", type: "long" },
 	],
 };
+
+/** Em Ordem Paranormal a magia é ritual: tem círculo e elemento, sem truque nem escola. */
+const ritual: FieldSpec[] = [
+	...homebrew.spell.slice(0, 2),
+	{
+		key: "level",
+		label: "Círculo",
+		type: "select",
+		options: ["1", "2", "3", "4"].map((value) => ({
+			value,
+			label: `${value}º`,
+		})),
+	},
+	{
+		key: "school",
+		label: "Elemento",
+		type: "select",
+		options: ["Sangue", "Morte", "Conhecimento", "Energia", "Medo"].map(
+			(value) => ({ value, label: value }),
+		),
+	},
+	{ key: "casting_time", label: "Execução", type: "short" },
+	{ key: "range", label: "Alcance", type: "short" },
+	{ key: "duration", label: "Duração", type: "short" },
+];
 
 export function HomebrewScreen({
 	route,
@@ -357,7 +382,19 @@ export function HomebrewScreen({
 	const userId = useUserId();
 	const { entity: character } = useEntity("character", characterId);
 	const { update } = useSaveEntity();
-	const [values, setValues] = useState<Values>({ level: "0" });
+	const ordem = character?.system === "ordem";
+	const isRitual = kind === "spell" && ordem;
+	const fields = isRitual
+		? ritual
+		: ordem
+			? homebrew.feat.filter(({ key }) => key !== "ability_increase")
+			: homebrew[kind];
+	const [typed, setValues] = useState<Values>({});
+	const values: Values = {
+		level: isRitual ? "1" : "0",
+		...(isRitual ? { school: "Sangue" } : null),
+		...typed,
+	};
 	const [busy, setBusy] = useState(false);
 	if (!character) return null;
 	const read = (key: string) => String(values[key] ?? "").trim();
@@ -370,13 +407,13 @@ export function HomebrewScreen({
 			system: character.system,
 			is_homebrew: true,
 		};
-		const fields = Object.fromEntries(
-			homebrew[kind].map(({ key }) => [key, read(key)]),
+		const filled = Object.fromEntries(
+			fields.map(({ key }) => [key, read(key)]),
 		);
 		const row =
 			kind === "spell"
-				? { ...fields, ...own, level: Number(read("level")) }
-				: { ...fields, ...own, source: "Homebrew" };
+				? { ...filled, ...own, level: Number(read("level")) }
+				: { ...filled, ...own, source: "Homebrew" };
 		try {
 			const { data, error } = await db()
 				.from(tables[kind] as "spells")
@@ -401,21 +438,27 @@ export function HomebrewScreen({
 
 	return (
 		<FormFrame
-			art={tomeArt}
-			tint={kind === "spell" ? schoolLook(read("school")).tint : color.warning}
 			busy={busy}
 			canSave={read("name") !== "" && read("description") !== ""}
-			dirty={Object.keys(values).length > 1}
+			dirty={Object.keys(typed).length > 0}
 			onClose={() => nav.goBack()}
 			onSave={() => void save()}
 			onStep={() => {}}
 			saveLabel="Criar"
 			step="only"
 			steps={[]}
-			title={kind === "spell" ? "Magia própria" : "Talento próprio"}
+			title={
+				isRitual
+					? "Ritual próprio"
+					: kind === "spell"
+						? "Magia própria"
+						: ordem
+							? "Poder próprio"
+							: "Talento próprio"
+			}
 		>
 			<Fields
-				fields={homebrew[kind]}
+				fields={fields}
 				onChange={(key, value) =>
 					setValues((before) => ({ ...before, [key]: value }))
 				}
@@ -484,7 +527,6 @@ export function SlotsScreen({
 	const pact = slots.pact;
 	return (
 		<FormFrame
-			art={tomeArt}
 			busy={false}
 			canSave={draft !== null || Object.keys(numbers).length > 0}
 			dirty={draft !== null || Object.keys(numbers).length > 0}

@@ -14,6 +14,7 @@ import {
 	type WorldKind,
 	worldKinds,
 } from "../entities";
+import { Icon } from "../icon";
 import { type StackParams, useNav } from "../navigation";
 import { PersonRow } from "../person-row";
 import { useUserId } from "../session";
@@ -31,8 +32,7 @@ import {
 	Touchable,
 	usePull,
 } from "../ui";
-import { kindArt } from "../world-art";
-import { ArtTile, WorldCard } from "./world-cards";
+import { WorldCard } from "./world-cards";
 
 /** Busca pequena demais não merece um campo ocupando a tela. */
 const searchFrom = 8;
@@ -289,23 +289,19 @@ export function WorldScreen() {
 				/>
 			</ScreenHeader>
 			<ScrollView contentContainerStyle={styles.world}>
-				<View style={styles.grid}>
-					{worldKinds.map((kind, index) => {
-						const spec = kinds[kind];
-						const { count, latest } = overview[kind];
-						return (
-							<Appear key={kind} order={index} style={styles.tileSlot}>
-								<ArtTile
-									art={kindArt[kind]}
-									count={count}
-									detail={latest[0] ?? (count === 0 ? "Nada ainda" : " ")}
-									label={spec.plural}
-									onPress={() => nav.navigate("World", { kind })}
-								/>
-							</Appear>
-						);
-					})}
-				</View>
+				{worldKinds.map((kind) => {
+					const { count, latest } = overview[kind];
+					return (
+						<KindRow
+							count={count}
+							key={kind}
+							kind={kind}
+							latest={latest[0] ?? (count === 0 ? "Nada ainda" : undefined)}
+							onPress={() => nav.navigate("World", { kind })}
+						/>
+					);
+				})}
+				<View style={styles.apart} />
 				<MenuRow
 					detail="Quem é parente de quem"
 					icon="RpgLineage"
@@ -328,6 +324,46 @@ export function WorldScreen() {
 				) : null}
 			</ScrollView>
 		</View>
+	);
+}
+
+/** Como no site: o que é, o mais recente e quantos há. */
+function KindRow({
+	kind,
+	count,
+	latest,
+	onPress,
+}: {
+	kind: WorldKind;
+	count: number | null;
+	latest?: string;
+	onPress: () => void;
+}) {
+	const { icon, plural } = kinds[kind];
+	return (
+		<Touchable
+			accessibilityLabel={`${plural}${count === null ? "" : `, ${count}`}`}
+			onPress={onPress}
+			style={styles.kind}
+		>
+			<Icon color={color.foreground} name={icon} size={24} />
+			<View style={styles.flex}>
+				<Text numberOfLines={1} style={text.heading}>
+					{plural}
+				</Text>
+				{latest ? (
+					<Text numberOfLines={1} style={text.small}>
+						{latest}
+					</Text>
+				) : null}
+			</View>
+			{count ? (
+				<Text maxFontSizeMultiplier={1.2} style={styles.kindCount}>
+					{count}
+				</Text>
+			) : null}
+			<Icon color={color.mutedForeground} name="chevron-forward" size={16} />
+		</Touchable>
 	);
 }
 
@@ -363,10 +399,9 @@ export function WorldListScreen({
 					canCreate ? { label: spec.create, onPress: create } : undefined
 				}
 				found={found}
-				gap={kind === "location" || kind === "item" ? 14 : 0}
+				gap={0}
 				kind={kind}
 				query={query}
-				columns={kind === "item" ? 2 : 1}
 				renderItem={(item) => (
 					<WorldCard
 						entity={item}
@@ -416,12 +451,14 @@ const styles = StyleSheet.create({
 		lineHeight: 23,
 	},
 	world: { paddingHorizontal: gutter, paddingBottom: 24 },
-	grid: {
+	apart: { height: 18 },
+	kind: {
+		minHeight: 68,
 		flexDirection: "row",
-		flexWrap: "wrap",
-		gap: 12,
-		paddingTop: 4,
-		paddingBottom: 10,
+		alignItems: "center",
+		gap: 16,
+		borderBottomWidth: StyleSheet.hairlineWidth,
+		borderBottomColor: color.border,
 	},
-	tileSlot: { flexBasis: "45%", flexGrow: 1 },
+	kindCount: { ...text.number, fontSize: 18 },
 });

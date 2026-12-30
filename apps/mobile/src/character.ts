@@ -54,6 +54,16 @@ export const healthMax = (character: Character) =>
 		system: character.system,
 	});
 
+/** Fora do d20 o atributo não vira modificador: o dano é só o da arma. */
+const plainScores = {
+	strength: 10,
+	dexterity: 10,
+	constitution: 10,
+	intelligence: 10,
+	wisdom: 10,
+	charisma: 10,
+};
+
 export function sheetNumbers(
 	character: Character,
 	items: ReadonlyMap<string, Item>,
@@ -112,7 +122,7 @@ export function sheetNumbers(
 			resolveLinkedInventory(character.inventoryList, items).filter(
 				(entry) => !blocked.has(entry.id),
 			),
-			stats.scores,
+			modifiers ? stats.scores : plainScores,
 			proficiency,
 			stats.weaponBonuses,
 		),

@@ -1,4 +1,3 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
 import * as Haptics from "expo-haptics";
 import { Image, type ImageSource } from "expo-image";
 import {
@@ -126,23 +125,34 @@ export function Button({
 	label: string;
 	onPress: () => void;
 	icon?: IconName;
-	variant?: "primary" | "soft" | "ghost" | "danger" | "quietDanger";
+	variant?:
+		| "primary"
+		| "soft"
+		| "ghost"
+		| "quiet"
+		| "danger"
+		| "success"
+		| "quietDanger";
 	busy?: boolean;
 	disabled?: boolean;
 	style?: StyleProp<ViewStyle>;
 }) {
 	const tint = {
-		primary: color.background,
+		primary: color.onPrimary,
 		soft: color.foreground,
 		ghost: color.foreground,
+		quiet: color.mutedForeground,
 		danger: color.destructive,
+		success: color.success,
 		quietDanger: color.destructive,
 	}[variant];
 	const background = {
-		primary: color.foreground,
+		primary: color.primaryStrong,
 		soft: color.elevated,
 		ghost: color.elevated,
+		quiet: "transparent",
 		danger: color.destructiveMuted,
+		success: color.successMuted,
 		quietDanger: "transparent",
 	}[variant];
 	return (
@@ -253,7 +263,7 @@ export function SearchField({
 }) {
 	return (
 		<View style={styles.search}>
-			<Ionicons name="search" size={17} color={color.mutedForeground} />
+			<Icon name="search" size={17} color={color.mutedForeground} />
 			<TextInput
 				accessibilityLabel={placeholder}
 				autoCorrect={false}
@@ -361,7 +371,7 @@ export function Section({
 						hitSlop={{ top: 10, bottom: 10, left: 12, right: 8 }}
 						onPress={onAction}
 					>
-						<Text style={styles.link}>{action}</Text>
+						<Text style={styles.sectionAction}>{action}</Text>
 					</Touchable>
 				) : null}
 				{aside}
@@ -399,7 +409,7 @@ export function Avatar({
 	name,
 	size = 48,
 	icon,
-	tint = color.primary,
+	tint = color.mutedForeground,
 	fallback,
 	round = false,
 }: {
@@ -459,11 +469,7 @@ export function Avatar({
 
 export function hpTint(current: number, max: number): string {
 	const ratio = max > 0 ? current / max : 0;
-	return ratio > 0.5
-		? color.success
-		: ratio > 0.25
-			? color.warning
-			: color.destructive;
+	return ratio > 0.25 ? color.foreground : color.destructive;
 }
 
 export function HpBar({
@@ -476,14 +482,14 @@ export function HpBar({
 	height?: number;
 }) {
 	const ratio = max > 0 ? Math.min(1, Math.max(0, current / max)) : 0;
-	// A barra corre até o valor novo e muda de cor no caminho.
+	// A barra corre até o valor novo. Só a vida baixa tem cor.
 	const filled = useDerivedValue(() => withTiming(ratio, { duration: 420 }));
 	const fill = useAnimatedStyle(() => ({
 		width: `${filled.value * 100}%`,
 		backgroundColor: interpolateColor(
 			filled.value,
-			[0.15, 0.3, 0.45, 0.6],
-			[color.destructive, color.warning, color.warning, color.success],
+			[0.25, 0.26],
+			[color.destructive, color.foreground],
 		),
 	}));
 	return (
@@ -680,7 +686,7 @@ export function MenuRow({
 					</Text>
 				) : null}
 			</View>
-			<Ionicons
+			<Icon
 				name={external ? "open-outline" : "chevron-forward"}
 				size={17}
 				color={color.mutedForeground}
@@ -920,6 +926,11 @@ const styles = StyleSheet.create({
 		backgroundColor: color.card,
 		borderRadius: radius.lg,
 		padding: 14,
+	},
+	sectionAction: {
+		color: color.mutedForeground,
+		fontFamily: font.medium,
+		fontSize: 14,
 	},
 	section: { gap: 10 },
 	sectionHeader: { flexDirection: "row", alignItems: "center", gap: 8 },

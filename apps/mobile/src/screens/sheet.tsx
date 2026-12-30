@@ -1,4 +1,3 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
 import type { RouteProp } from "@react-navigation/native";
 import { type ReactNode, useMemo, useRef, useState } from "react";
 import { Alert, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -85,6 +84,7 @@ import {
 	AbilityWheel,
 	AttackCard,
 	fitsWheel,
+	heroOpen,
 	PageFrame,
 	SheetHero,
 	SheetPage,
@@ -106,6 +106,8 @@ interface PageProps {
 	canEdit: boolean;
 	save: (patch: Partial<Character>) => void;
 	roll: (label: string, modifier: number, damage?: string) => void;
+	/** Só o dano, em sistema cujo ataque não é um d20. */
+	rollDamage: (label: string, damage: string) => void;
 	/** Teste de Ordem Paranormal: o atributo é a quantidade de dados. */
 	rollPool: (label: string, pool: number) => void;
 }
@@ -159,6 +161,8 @@ export function SheetScreen({
 				true,
 			).catch(toast.fail),
 		roll: (label, modifier, damage) => dice({ label, modifier, damage }),
+		rollDamage: (label, damage) =>
+			dice({ label, modifier: 0, damage, damageOnly: true }),
 		rollPool: (label, pool) => dice({ label, modifier: 0, pool }),
 	};
 
@@ -367,7 +371,12 @@ function Pages({
 			>
 				{pages.map((page, i) => (
 					<View key={page.key} collapsable={false} style={styles.flex}>
-						<PageFrame active={active} index={i} y={y}>
+						<PageFrame
+							active={active}
+							index={i}
+							open={heroOpen(character)}
+							y={y}
+						>
 							{page.body}
 						</PageFrame>
 					</View>
@@ -525,7 +534,7 @@ function Summary({
 									}
 									style={styles.save}
 								>
-									<Ionicons
+									<Icon
 										name={ability.proficient ? "shield" : "shield-outline"}
 										size={13}
 										color={
@@ -555,7 +564,7 @@ function Summary({
 						onChange={(successes) =>
 							save({ deathSaves: { ...deaths, successes } })
 						}
-						tint={color.success}
+						tint={color.foreground}
 						total={3}
 					/>
 					<Marks
@@ -747,7 +756,8 @@ function Marks({
 
 // ── Combate ──────────────────────────────────────────────────────────
 
-function Combat({ character, numbers, roll }: PageProps) {
+function Combat({ character, numbers, roll, rollDamage }: PageProps) {
+	const d20 = usesD20(numbers);
 	const { stats, attacks, passivePerception } = numbers;
 	const extra = [
 		passivePerception === null
@@ -769,12 +779,18 @@ function Combat({ character, numbers, roll }: PageProps) {
 					{attacks.map((attack) => (
 						<AttackCard
 							key={attack.itemId}
-							bonus={signed(attack.attackBonus)}
-							detail={`Dano ${attack.formula}`}
-							label={`${attack.name}, ${signed(attack.attackBonus)} para acertar, dano ${attack.formula}. Rolar ataque`}
+							bonus={d20 ? signed(attack.attackBonus) : attack.formula}
+							detail={d20 ? `Dano ${attack.formula}` : "Dano"}
+							label={
+								d20
+									? `${attack.name}, ${signed(attack.attackBonus)} para acertar, dano ${attack.formula}. Rolar ataque`
+									: `${attack.name}, dano ${attack.formula}. Rolar dano`
+							}
 							name={attack.name}
 							onPress={() =>
-								roll(attack.name, attack.attackBonus, attack.formula)
+								d20
+									? roll(attack.name, attack.attackBonus, attack.formula)
+									: rollDamage(attack.name, attack.formula)
 							}
 						/>
 					))}
@@ -1138,7 +1154,7 @@ function Slots({
 						onPress={full ? onSpend : onRestore}
 						style={styles.slot}
 					>
-						<Ionicons
+						<Icon
 							name={full ? "flame" : "flame-outline"}
 							size={21}
 							color={full ? color.primary : color.mutedForeground}
@@ -1552,7 +1568,7 @@ export function LongText({ title, value }: { title: string; value?: string }) {
 			<View style={styles.spellHead}>
 				<Text style={[text.label, styles.flex]}>{title}</Text>
 				{long ? (
-					<Ionicons
+					<Icon
 						name={open ? "chevron-up" : "chevron-down"}
 						size={16}
 						color={color.mutedForeground}
@@ -1596,7 +1612,6 @@ const styles = StyleSheet.create({
 	vitals: {
 		flexDirection: "row",
 		alignItems: "stretch",
-		gap: 6,
 		paddingHorizontal: gutter,
 	},
 	hp: {
@@ -1604,22 +1619,24 @@ const styles = StyleSheet.create({
 		minWidth: 104,
 		minHeight: 52,
 		justifyContent: "center",
-		gap: 5,
-		paddingHorizontal: 10,
-		borderRadius: radius.md,
-		backgroundColor: color.elevated,
+		gap: 6,
+		paddingRight: 14,
 		opacity: 1,
 	},
 	hpLine: { flexDirection: "row", alignItems: "baseline", gap: 4 },
 	hpValue: { ...text.number, fontSize: 21 },
-	temp: { color: color.info, fontFamily: font.semibold, fontSize: 13 },
+	temp: {
+		color: color.mutedForeground,
+		fontFamily: font.semibold,
+		fontSize: 13,
+	},
 	vitalWide: { flex: 1.5 },
 	vital: {
-		width: 52,
+		width: 56,
 		alignItems: "center",
 		justifyContent: "center",
-		borderRadius: radius.md,
-		backgroundColor: color.elevated,
+		borderLeftWidth: StyleSheet.hairlineWidth,
+		borderLeftColor: color.border,
 	},
 	vitalValue: { ...text.number, fontSize: 17 },
 	vitalLabel: { ...text.label, fontSize: 11 },
@@ -1778,7 +1795,7 @@ const styles = StyleSheet.create({
 		gap: 12,
 	},
 	cast: { marginTop: 4 },
-	money: { ...text.strong, color: color.warning },
+	money: { ...text.strong },
 	bagMain: { flex: 1, minWidth: 0, minHeight: 60, justifyContent: "center" },
 	facts: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
 	fact: { flexBasis: "45%", flexGrow: 1, gap: 2 },
