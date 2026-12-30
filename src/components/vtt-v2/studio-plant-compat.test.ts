@@ -23,14 +23,26 @@ const digests: Record<DungeonTheme, string> = {
 	inn: "15379ddeba27f315",
 	keep: "33bcf7b82fc41cfd",
 	temple: "08ce1efea89a57c6",
-	volcano: "12233e77b600387a",
+	volcano: "ca779b1214b29b8e",
 };
 
 const seeds = Array.from({ length: 20 }, (_, index) =>
 	Math.imul(index + 1, 0x1f3d5b79),
 ).map((seed) => seed >>> 0);
-const digest = (value: unknown) =>
-	createHash("sha256").update(JSON.stringify(value)).digest("hex").slice(0, 16);
+const digest = (
+	value: unknown,
+	replacer?: (key: string, value: unknown) => unknown,
+) =>
+	createHash("sha256")
+		.update(JSON.stringify(value, replacer))
+		.digest("hex")
+		.slice(0, 16);
+// A forja vulcânica desenha o contorno com seno e cosseno, que podem diferir no
+// último dígito entre máquinas (Mac e Linux). O resumo dela arredonda os números
+// na sexta casa: segue pegando qualquer mudança no mapa e dá o mesmo valor em
+// toda máquina. Sem arredondar, no Mac, o resumo era 12233e77b600387a.
+const rounded = (_key: string, value: unknown) =>
+	typeof value === "number" ? Math.round(value * 1e6) / 1e6 : value;
 
 it.each(Object.keys(DUNGEON_THEMES) as DungeonTheme[])(
 	"códigos antigos recriam o mesmo mapa: %s",
@@ -40,6 +52,7 @@ it.each(Object.keys(DUNGEON_THEMES) as DungeonTheme[])(
 				DUNGEON_ROOM_COUNTS.map((count) =>
 					seeds.map((seed) => createDungeonDraft(theme, count, seed)),
 				),
+				theme === "volcano" ? rounded : undefined,
 			),
 		).toBe(digests[theme]);
 	},
