@@ -401,7 +401,7 @@ function FamilyFlowCanvas({
 							type="button"
 							onClick={() => setMobileTab("tree")}
 							className={cn(
-								"flex-1 sm:flex-none rounded-lg px-3 py-1.5 text-xs font-bold transition-all cursor-pointer select-none",
+								"flex-1 sm:flex-none rounded-lg px-3 py-1.5 max-sm:min-h-[44px] text-xs font-bold transition-all cursor-pointer select-none",
 								mobileTab === "tree"
 									? "bg-primary text-primary-foreground shadow-xs"
 									: "text-muted-foreground hover:text-foreground",
@@ -413,7 +413,7 @@ function FamilyFlowCanvas({
 							type="button"
 							onClick={() => setMobileTab("directory")}
 							className={cn(
-								"flex-1 sm:flex-none rounded-lg px-3 py-1.5 text-xs font-bold transition-all cursor-pointer select-none",
+								"flex-1 sm:flex-none rounded-lg px-3 py-1.5 max-sm:min-h-[44px] text-xs font-bold transition-all cursor-pointer select-none",
 								mobileTab === "directory"
 									? "bg-primary text-primary-foreground shadow-xs"
 									: "text-muted-foreground hover:text-foreground",

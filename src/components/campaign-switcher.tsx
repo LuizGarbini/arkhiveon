@@ -324,7 +324,7 @@ export function CampaignSwitcher({
 									event.preventDefault();
 									openWorldForm();
 								}}
-								className="flex items-center gap-1 text-[10px] font-bold text-sky-400 hover:underline"
+								className="flex items-center gap-1 text-[10px] font-bold text-sky-400 hover:underline max-md:min-h-[44px] max-md:px-2"
 							>
 								<Plus className="h-3 w-3" /> Novo
 							</button>
@@ -348,7 +348,7 @@ export function CampaignSwitcher({
 												void switchWorld(world.id);
 												setIsOpen(false);
 											}}
-											className="flex min-w-0 flex-1 items-center gap-2 text-left"
+											className="flex min-w-0 flex-1 items-center gap-2 text-left max-md:min-h-[44px]"
 										>
 											<Globe2
 												className={cn(
@@ -379,7 +379,7 @@ export function CampaignSwitcher({
 														setWorldToEdit(world);
 													}}
 													aria-label={`Editar nome do Mundo ${world.name}`}
-													className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-primary/10 hover:text-primary"
+													className="flex h-6 w-6 max-md:h-11 max-md:w-11 items-center justify-center rounded-md text-muted-foreground hover:bg-primary/10 hover:text-primary"
 												>
 													<Pencil className="h-3 w-3" />
 												</button>
@@ -392,7 +392,7 @@ export function CampaignSwitcher({
 															setWorldToDelete(world.id);
 														}}
 														aria-label={`Excluir Mundo ${world.name}`}
-														className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+														className="flex h-6 w-6 max-md:h-11 max-md:w-11 items-center justify-center rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
 													>
 														<Trash2 className="h-3 w-3" />
 													</button>
@@ -419,7 +419,7 @@ export function CampaignSwitcher({
 									event.preventDefault();
 									openCampaignForm();
 								}}
-								className="flex items-center gap-1 text-[10px] font-bold text-primary hover:underline"
+								className="flex items-center gap-1 text-[10px] font-bold text-primary hover:underline max-md:min-h-[44px] max-md:px-2"
 							>
 								<Plus className="h-3 w-3" /> Nova
 							</button>
@@ -449,7 +449,7 @@ export function CampaignSwitcher({
 												void switchCampaign(campaign.id);
 												setIsOpen(false);
 											}}
-											className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+											className="flex min-w-0 flex-1 items-center gap-2.5 text-left max-md:min-h-[44px]"
 										>
 											<div
 												className={cn(
@@ -490,7 +490,7 @@ export function CampaignSwitcher({
 														setCampaignEditTab("members");
 													}}
 													aria-label={`Gerenciar jogadores de ${campaign.name}`}
-													className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-primary/10 hover:text-primary"
+													className="flex h-7 w-7 max-md:h-11 max-md:w-11 items-center justify-center rounded-md text-muted-foreground hover:bg-primary/10 hover:text-primary"
 												>
 													<UserPlus className="h-3.5 w-3.5" />
 												</button>
@@ -505,7 +505,7 @@ export function CampaignSwitcher({
 														setCampaignEditTab("general");
 													}}
 													aria-label={`Editar campanha ${campaign.name}`}
-													className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-primary/10 hover:text-primary"
+													className="flex h-7 w-7 max-md:h-11 max-md:w-11 items-center justify-center rounded-md text-muted-foreground hover:bg-primary/10 hover:text-primary"
 												>
 													<Pencil className="h-3.5 w-3.5" />
 												</button>
@@ -519,7 +519,7 @@ export function CampaignSwitcher({
 															setCampaignToDelete(campaign.id);
 														}}
 														aria-label={`Excluir campanha ${campaign.name}`}
-														className="flex h-7 w-7 items-center justify-center rounded-md text-destructive/70 hover:bg-destructive/10 hover:text-destructive"
+														className="flex h-7 w-7 max-md:h-11 max-md:w-11 items-center justify-center rounded-md text-destructive/70 hover:bg-destructive/10 hover:text-destructive"
 													>
 														<Trash2 className="h-3.5 w-3.5" />
 													</button>

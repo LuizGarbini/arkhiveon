@@ -137,7 +137,7 @@ export function ActivityFeed({
 					<button
 						type="button"
 						onClick={() => setVisibleCount((prev) => prev + 6)}
-						className="inline-flex items-center gap-1.5 rounded-xl border border-border/70 bg-background/55 px-4 py-2 text-[12px] font-semibold text-muted-foreground transition-[border-color,background-color,color,transform] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-primary/35 hover:bg-primary/5 hover:text-foreground active:scale-[0.98] cursor-pointer"
+						className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-border/70 bg-background/55 px-4 py-2 text-[12px] font-semibold text-muted-foreground transition-[border-color,background-color,color,transform] duration-150 ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-primary/35 hover:bg-primary/5 hover:text-foreground active:scale-[0.98] cursor-pointer"
 					>
 						Carregar mais
 					</button>

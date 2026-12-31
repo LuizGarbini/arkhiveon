@@ -186,7 +186,7 @@ function RouteComponent() {
 									type="button"
 									onClick={() => setSelectedCategory(cat.id)}
 									className={cn(
-										"flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer border",
+										"flex items-center gap-1.5 px-3 py-1.5 max-sm:min-h-[44px] rounded-xl text-xs font-bold transition-all cursor-pointer border",
 										selectedCategory === cat.id
 											? "border-primary bg-primary/15 text-primary shadow-xs"
 											: "border-border/60 bg-card/40 text-muted-foreground hover:bg-card hover:text-foreground",
