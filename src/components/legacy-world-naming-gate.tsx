@@ -1,6 +1,5 @@
 import { Globe2 } from "lucide-react";
-import { useEffect, useId, useMemo, useState } from "react";
-import { DashboardHeroBackground } from "@/components/dashboard-hero-background";
+import { lazy, Suspense, useEffect, useId, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
@@ -15,6 +14,13 @@ import {
 	validateOnboardingName,
 } from "@/lib/onboarding-validation";
 import { useRPGStore } from "@/lib/store";
+
+// O fundo animado (shaders) só baixa para a conta antiga que cai neste portão.
+const DashboardHeroBackground = lazy(() =>
+	import("@/components/dashboard-hero-background").then((m) => ({
+		default: m.DashboardHeroBackground,
+	})),
+);
 
 /**
  * Contas antigas pulam o onboarding (já têm campanha), mas ainda podem
@@ -89,7 +95,9 @@ export function LegacyWorldNamingGate() {
 	return (
 		<div className="fixed inset-0 z-[220] flex items-center justify-center overflow-y-auto bg-dashboard-deep px-4 py-8 text-white">
 			<div className="absolute inset-0">
-				<DashboardHeroBackground />
+				<Suspense fallback={null}>
+					<DashboardHeroBackground />
+				</Suspense>
 			</div>
 			<div
 				aria-hidden

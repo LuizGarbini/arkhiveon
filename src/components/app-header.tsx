@@ -13,7 +13,6 @@ import {
 	User,
 } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { ChangelogPanel } from "@/components/changelog-panel";
 import { GlobalSearch } from "@/components/global-search";
 import {
 	RpgBanner,
@@ -36,6 +35,16 @@ import { KeyboardShortcutsDialog } from "@/components/keyboard-shortcuts-dialog"
 import { NotificationsPopover } from "@/components/notifications-popover";
 import { personName } from "@/lib/account/person-name";
 
+// O histórico de novidades é texto que cresce a cada versão: só baixa depois
+// que a tela já abriu (para o ponto de "não lido") ou quando o painel abre.
+const ChangelogPanel = lazy(() =>
+	import("@/components/changelog-panel").then((m) => ({
+		default: m.ChangelogPanel,
+	})),
+);
+const loadLatestUpdateId = () =>
+	import("@/data/updates").then((m) => m.CHANGELOG_DATA[0]?.id);
+
 const SpotifyJamCard = lazy(() =>
 	import("@/components/spotify-jam-card").then((m) => ({
 		default: m.SpotifyJamCard,
@@ -43,7 +52,6 @@ const SpotifyJamCard = lazy(() =>
 );
 
 import { useToast } from "@/components/ui/toast";
-import { CHANGELOG_DATA } from "@/data/updates";
 import { useAuth } from "@/lib/auth";
 import {
 	clickShortcutAction,
@@ -120,16 +128,21 @@ export function AppHeader({
 	const toast = useToast();
 	const [isSigningOut, setIsSigningOut] = useState(false);
 	const [isChangelogOpen, setIsChangelogOpen] = useState(false);
+	const [changelogRequested, setChangelogRequested] = useState(false);
 	const [hasUnreadUpdates, setHasUnreadUpdates] = useState(false);
 	const [isSpotifyOpen, setIsSpotifyOpen] = useState(false);
-	const latestUpdateId = CHANGELOG_DATA[0]?.id;
 
 	useEffect(() => {
-		const lastSeenId = localStorage.getItem("arkhiveon_last_seen_update");
-		if (latestUpdateId && lastSeenId !== latestUpdateId) {
-			setHasUnreadUpdates(true);
-		}
-	}, [latestUpdateId]);
+		let cancelled = false;
+		void loadLatestUpdateId().then((latestUpdateId) => {
+			if (cancelled || !latestUpdateId) return;
+			const lastSeenId = localStorage.getItem("arkhiveon_last_seen_update");
+			if (lastSeenId !== latestUpdateId) setHasUnreadUpdates(true);
+		});
+		return () => {
+			cancelled = true;
+		};
+	}, []);
 
 	const lastNotificationRef = useRef<string | null>(null);
 
@@ -400,14 +413,17 @@ export function AppHeader({
 						aria-label="Abrir novidades e changelog"
 						title="Novidades e Atualizações"
 						onClick={() => {
+							setChangelogRequested(true);
 							setIsChangelogOpen(true);
-							if (latestUpdateId) {
-								localStorage.setItem(
-									"arkhiveon_last_seen_update",
-									latestUpdateId,
-								);
-							}
 							setHasUnreadUpdates(false);
+							void loadLatestUpdateId().then((latestUpdateId) => {
+								if (latestUpdateId) {
+									localStorage.setItem(
+										"arkhiveon_last_seen_update",
+										latestUpdateId,
+									);
+								}
+							});
 						}}
 						className="relative size-9 pointer-coarse:size-[44px] rounded-xl text-muted-foreground hover:bg-muted/60 hover:text-foreground"
 					>
@@ -529,10 +545,14 @@ export function AppHeader({
 					</DropdownMenu>
 				</div>
 			</header>
-			<ChangelogPanel
-				open={isChangelogOpen}
-				onClose={() => setIsChangelogOpen(false)}
-			/>
+			{changelogRequested && (
+				<Suspense fallback={null}>
+					<ChangelogPanel
+						open={isChangelogOpen}
+						onClose={() => setIsChangelogOpen(false)}
+					/>
+				</Suspense>
+			)}
 		</>
 	);
 }

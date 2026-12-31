@@ -1,7 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { ActivityFeed } from "@/components/activity-feed";
-import { CampaignForm } from "@/components/campaign-form";
 import { DashboardActiveQuests } from "@/components/dashboard/dashboard-active-quests";
 import { selectDashboardDataStatus } from "@/components/dashboard/dashboard-count-status";
 import { DashboardHeader } from "@/components/dashboard/dashboard-header";
@@ -21,6 +20,13 @@ import {
 import { latestSession } from "@/lib/sessions";
 import { useActiveCampaignRole, useRPGStore } from "@/lib/store";
 import { useVisibleWorldEntities } from "@/lib/worldbuilding/hooks";
+
+// A janela de convite é o formulário inteiro da campanha: só baixa ao abrir.
+const CampaignForm = lazy(() =>
+	import("@/components/campaign-form").then((m) => ({
+		default: m.CampaignForm,
+	})),
+);
 
 export const Route = createFileRoute("/dashboard")({
 	component: Dashboard,
@@ -214,12 +220,14 @@ function Dashboard() {
 			</div>
 
 			{showInviteDialog && activeCampaign && (
-				<CampaignForm
-					open={showInviteDialog}
-					onOpenChange={setShowInviteDialog}
-					campaign={activeCampaign}
-					defaultTab="members"
-				/>
+				<Suspense fallback={null}>
+					<CampaignForm
+						open={showInviteDialog}
+						onOpenChange={setShowInviteDialog}
+						campaign={activeCampaign}
+						defaultTab="members"
+					/>
+				</Suspense>
 			)}
 		</div>
 	);
