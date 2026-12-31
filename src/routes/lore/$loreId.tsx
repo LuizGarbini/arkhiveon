@@ -271,7 +271,7 @@ function LoreDetailPage() {
 								{tags.map((tag) => (
 									<span
 										key={tag}
-										className="rounded-full border border-primary/20 bg-primary/10 px-3 py-1.5 text-[11px] font-bold text-primary"
+										className="max-w-full rounded-full border border-primary/20 bg-primary/10 px-3 py-1.5 text-[11px] font-bold text-primary [overflow-wrap:anywhere]"
 									>
 										#{tag}
 									</span>

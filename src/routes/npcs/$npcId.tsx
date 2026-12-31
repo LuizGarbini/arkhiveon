@@ -508,7 +508,7 @@ function SectionCard({
 	onEdit?: () => void;
 }) {
 	return (
-		<section className="relative rounded-2xl border border-border/70 bg-card/80 p-5 shadow-sm shadow-black/5">
+		<section className="relative min-w-0 rounded-2xl border border-border/70 bg-card/80 p-5 shadow-sm shadow-black/5">
 			<div className="flex items-start justify-between gap-3">
 				<div>
 					<p className="text-[9px] font-bold uppercase tracking-[0.22em] text-primary">
@@ -581,7 +581,9 @@ function InfoRow({
 					{label}
 				</p>
 			</div>
-			<p className="mt-1 text-[13px] font-semibold text-foreground">{value}</p>
+			<p className="mt-1 [overflow-wrap:anywhere] text-[13px] font-semibold text-foreground">
+				{value}
+			</p>
 		</div>
 	);
 }
@@ -596,7 +598,7 @@ function TextBlock({ title, value }: { title?: string; value?: string }) {
 			)}
 			<p
 				className={cn(
-					"whitespace-pre-wrap text-[13px] leading-relaxed text-foreground/90",
+					"whitespace-pre-wrap [overflow-wrap:anywhere] text-[13px] leading-relaxed text-foreground/90",
 					title && "mt-2",
 				)}
 			>
