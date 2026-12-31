@@ -25,6 +25,7 @@ import {
 	percentToMapScale,
 } from "@/lib/vtt/map-scale";
 import type { SceneSession } from "@/lib/vtt/scene-session";
+import { useRailWide } from "@/lib/vtt/toolbar-rail";
 import type {
 	VTTDiagonalRule,
 	VTTGridScaleUnit,
@@ -81,6 +82,7 @@ function GridEditor({
 	const setDiagonalRule = useVTTStore((s) => s.setDiagonalRule);
 	const updateSceneLocal = useVTTStore((s) => s.updateScene);
 	const gridMoreOpen = useVTTStore((s) => s.gridMoreOpen);
+	const railWide = useRailWide();
 	const setGridMoreOpen = useVTTStore((s) => s.setGridMoreOpen);
 	const moreId = useId();
 	const gridScaleId = useId();
@@ -247,7 +249,10 @@ function GridEditor({
 				"inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] p-2.5",
 				"max-sm:flex max-sm:flex-col max-sm:overflow-hidden",
 				GRID_BAR_MOBILE_CLASS[gridMoreOpen ? "open" : "closed"],
-				"sm:inset-x-auto sm:bottom-auto sm:left-20 sm:top-32 sm:w-80 sm:max-h-[calc(100dvh-13rem)] [@media(max-height:500px)]:sm:top-[4.75rem] [@media(max-height:500px)]:sm:left-2 [@media(max-height:500px)]:sm:max-h-[calc(100dvh-9.25rem)] sm:overflow-y-auto sm:p-4 sm:space-y-3.5 sm:zoom-in-95",
+				"sm:inset-x-auto sm:bottom-auto sm:top-32 sm:w-80 sm:max-h-[calc(100dvh-13rem)] [@media(max-height:500px)]:sm:top-[4.75rem] [@media(max-height:500px)]:sm:max-h-[calc(100dvh-9.25rem)] sm:overflow-y-auto sm:p-4 sm:space-y-3.5 sm:zoom-in-95",
+				// Depois de `sm:inset-x-auto`: o `cn` descarta um `left` que venha antes.
+				railWide ? "sm:left-[13.5rem]" : "sm:left-20",
+				"[@media(max-height:500px)]:sm:left-2",
 			)}
 		>
 			<div className="hidden items-center justify-between pb-2 border-b border-border/70 sm:flex">
