@@ -19,6 +19,7 @@ import {
 import type { Character } from "@/lib/store";
 import type { SystemConfig } from "@/lib/systems";
 import type { CharacterFormValues } from "../types";
+import { ordemClassOf } from "./new-character";
 
 export type StatSource = "calculated" | "informed" | "default" | "missing";
 
@@ -69,12 +70,20 @@ function healthStat(
 	const tough = max - character.healthMax;
 	const typedMax = filled(values.healthMax);
 	const typedCurrent = filled(values.health) && values.health > 0;
+	// Agente de Ordem com classe: o assistente calcula o PV (`ordemStartingStats`).
+	const byClass =
+		!typedMax &&
+		!filled(values.health) &&
+		character.system === "ordem" &&
+		Boolean(ordemClassOf(character.class));
 	const origins = [
 		typedMax
 			? "Máximo digitado em Combate."
 			: typedCurrent
 				? "O máximo repete o PV atual digitado em Combate."
-				: `Você não informou PV. A ficha começa com ${character.healthMax}, o padrão do Arkhiveon. Ajuste conforme a sua classe.`,
+				: byClass
+					? "Você não informou PV. O valor vem da classe, do Vigor e do NEX."
+					: `Você não informou PV. A ficha começa com ${character.healthMax}, o padrão do Arkhiveon. Ajuste conforme a sua classe.`,
 	];
 	if (tough > 0) {
 		origins.push(`O talento Robusto soma ${tough} ao máximo.`);
@@ -87,7 +96,7 @@ function healthStat(
 		label: "Pontos de vida",
 		value: `${character.health} / ${max}`,
 		source:
-			tough > 0
+			tough > 0 || byClass
 				? "calculated"
 				: typedMax || typedCurrent
 					? "informed"
@@ -129,6 +138,15 @@ function armorStat(
 			value: String(stats.ac.total),
 			source: "calculated",
 			origin: `Sem armadura: 10 mais a Destreza (${formatModifier(stats.ac.unarmored - 10)}). Se mudar a Destreza depois, ajuste em Combate.`,
+		};
+	}
+	if (config.value === "ordem") {
+		return {
+			...base,
+			value: String(stats.ac.total),
+			source: "calculated",
+			origin:
+				"Sem proteção: 10 mais a Agilidade. Se mudar a Agilidade depois, ajuste em Combate.",
 		};
 	}
 	return {
