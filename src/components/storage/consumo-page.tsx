@@ -1,4 +1,3 @@
-import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { selectDashboardDataStatus } from "@/components/dashboard/dashboard-count-status";
 import { Button } from "@/components/ui/button";
@@ -19,11 +18,7 @@ import { useRPGStore } from "@/lib/store";
 import { FREE_CREATION_LIMIT } from "@/lib/store/sync-slice";
 import { cn } from "@/lib/utils";
 
-export const Route = createFileRoute("/consumo")({
-	component: ConsumoRoute,
-});
-
-export function ConsumoRoute() {
+export function ConsumoPage() {
 	const [refresh, setRefresh] = useState(0);
 	const storage = useStorageContext(refresh);
 	const retryStorage = useRetryStorage();

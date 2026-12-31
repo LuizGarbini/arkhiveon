@@ -35,7 +35,7 @@ vi.mock("@tanstack/react-router", () => ({
 	),
 }));
 
-import { ConsumoRoute } from "@/routes/consumo";
+import { ConsumoPage } from "./consumo-page";
 
 describe("/consumo", () => {
 	afterEach(() => {
@@ -63,7 +63,7 @@ describe("/consumo", () => {
 			activeCampaignId: "camp-1",
 			remoteLoadedCampaignId: "camp-1",
 		});
-		render(<ConsumoRoute />);
+		render(<ConsumoPage />);
 		expect(screen.getByText("7 / 20")).toBeTruthy();
 		expect(screen.getByText("38,4 MB de 100 MB")).toBeTruthy();
 		expect(screen.queryByText(/sem limite/i)).toBeNull();
@@ -94,7 +94,7 @@ describe("/consumo", () => {
 				activeCampaignId: "camp-1",
 				remoteLoadedCampaignId: "camp-1",
 			});
-			render(<ConsumoRoute />);
+			render(<ConsumoPage />);
 			expect(screen.getByText("sem limite")).toBeTruthy();
 			expect(screen.getByText(expected)).toBeTruthy();
 			expect(
@@ -112,7 +112,7 @@ describe("/consumo", () => {
 			limitBytes: 10_000_000_000,
 			campaignUsage: { usedBytes: 7_300_000_000, isOwner: false },
 		};
-		render(<ConsumoRoute />);
+		render(<ConsumoPage />);
 		expect(
 			screen.getByRole("heading", { name: "Uso desta mesa" }),
 		).toBeTruthy();
@@ -130,7 +130,7 @@ describe("/consumo", () => {
 			hasLoadedCampaigns: false,
 			campaignLoadStatus: "loading",
 		});
-		render(<ConsumoRoute />);
+		render(<ConsumoPage />);
 		expect(
 			screen.getByRole("status", { name: "Carregando armazenamento" }),
 		).toBeTruthy();

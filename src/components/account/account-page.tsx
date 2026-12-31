@@ -1,4 +1,3 @@
-import { createFileRoute } from "@tanstack/react-router";
 import { Mail, ShieldCheck, WandSparkles } from "lucide-react";
 import { TablePhotoCard } from "@/components/account/table-photo-card";
 import { RpgHero, RpgTome } from "@/components/icons/rpg-icons";
@@ -15,10 +14,6 @@ import { useRPGStore } from "@/lib/store";
 import { getSupabase } from "@/lib/supabase";
 import { pickCursorColor } from "@/lib/vtt/cursor-color";
 import { readChosenCursorColor } from "@/lib/vtt/cursor-prefs";
-
-export const Route = createFileRoute("/account")({
-	component: AccountPage,
-});
 
 export function AccountPage() {
 	const { user, session } = useAuth();
