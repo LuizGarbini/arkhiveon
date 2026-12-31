@@ -518,6 +518,7 @@ export function SheetModuleContent({
 				<CharacterTrainingFields
 					character={character}
 					onUpdateCharacter={(patch) => updateCharacter(character.id, patch)}
+					canEdit={canEditSheet}
 				/>
 			</div>
 		);
