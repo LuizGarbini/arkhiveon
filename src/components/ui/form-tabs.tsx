@@ -103,7 +103,7 @@ export function FormTabs({ tabs, value, onChange }: FormTabsProps) {
 								onChange(t.id);
 							}}
 							className={cn(
-								"flex-1 shrink-0 rounded-lg px-3 py-1.5 text-[12.5px] font-medium transition-all cursor-pointer text-center whitespace-nowrap",
+								"flex-1 shrink-0 rounded-lg px-3 py-1.5 max-sm:min-h-[44px] text-[12.5px] font-medium transition-all cursor-pointer text-center whitespace-nowrap",
 								active
 									? "bg-card text-foreground border border-border/70 shadow-xs"
 									: "text-muted-foreground hover:bg-muted/40 hover:text-foreground border border-transparent",
@@ -121,7 +121,7 @@ export function FormTabs({ tabs, value, onChange }: FormTabsProps) {
 					<button
 						type="button"
 						onClick={scrollRight}
-						className="ml-1.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-card border border-border/70 text-muted-foreground hover:text-foreground hover:bg-muted/60 hover:border-border shadow-xs cursor-pointer active:scale-95 transition-all"
+						className="ml-1.5 flex h-8 w-8 max-sm:h-11 max-sm:w-11 shrink-0 items-center justify-center rounded-xl bg-card border border-border/70 text-muted-foreground hover:text-foreground hover:bg-muted/60 hover:border-border shadow-xs cursor-pointer active:scale-95 transition-all"
 						aria-label="Ver mais abas"
 					>
 						<ChevronRight className="h-4 w-4" />

@@ -133,7 +133,7 @@ function QuestsPage() {
 								<span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block truncate">
 									Em Andamento
 								</span>
-								<span className="text-lg font-bold font-display text-foreground block truncate">
+								<span className="block font-display text-base font-bold leading-tight text-foreground [overflow-wrap:anywhere] sm:truncate sm:text-lg">
 									{activeCount} {activeCount === 1 ? "Missão" : "Missões"}
 								</span>
 							</div>
@@ -147,7 +147,7 @@ function QuestsPage() {
 								<span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block truncate">
 									Concluídas
 								</span>
-								<span className="text-lg font-bold font-display text-foreground block truncate">
+								<span className="block font-display text-base font-bold leading-tight text-foreground [overflow-wrap:anywhere] sm:truncate sm:text-lg">
 									{completedCount}{" "}
 									{completedCount === 1 ? "Cumprida" : "Cumpridas"}
 								</span>
@@ -162,7 +162,7 @@ function QuestsPage() {
 								<span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block truncate">
 									Total de Missões
 								</span>
-								<span className="text-lg font-bold font-display text-foreground block truncate">
+								<span className="block font-display text-base font-bold leading-tight text-foreground [overflow-wrap:anywhere] sm:truncate sm:text-lg">
 									{quests.length}{" "}
 									{quests.length === 1 ? "Registrada" : "Registradas"}
 								</span>
@@ -364,7 +364,11 @@ function QuestsPage() {
 					/>
 
 					{/* Modal de Criação */}
-					<Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
+					<Dialog
+						open={isCreateOpen}
+						onOpenChange={setIsCreateOpen}
+						keepTypedOnOutsidePress
+					>
 						<DialogContent className="max-w-xl">
 							<DialogHeader>
 								<DialogTitle className="font-display flex items-center gap-2">
@@ -384,6 +388,7 @@ function QuestsPage() {
 					<Dialog
 						open={!!editingQuest}
 						onOpenChange={(open) => !open && setEditingQuest(null)}
+						keepTypedOnOutsidePress
 					>
 						<DialogContent className="max-w-xl">
 							<DialogHeader>

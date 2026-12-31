@@ -35,6 +35,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { ListLayout } from "@/components/list-layout";
+import { NotFound } from "@/components/not-found";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -43,11 +44,14 @@ import { Slider } from "@/components/ui/slider";
 import { isDesignSystemEnabled } from "@/lib/feature-flags";
 
 export const Route = createFileRoute("/design-system")({
-	beforeLoad: () => {
+	// No loader (e não em beforeLoad): assim o 404 aparece dentro do layout.
+	// Em beforeLoad a tela ficava toda em branco.
+	loader: () => {
 		if (!isDesignSystemEnabled()) {
 			throw notFound();
 		}
 	},
+	notFoundComponent: NotFound,
 	component: DesignSystem,
 });
 

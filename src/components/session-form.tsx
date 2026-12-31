@@ -200,6 +200,7 @@ function SessionFormDialog({
 			onOpenChange={(next) => {
 				if (!isSubmitting) setOpen(next);
 			}}
+			keepTypedOnOutsidePress
 		>
 			{trigger && <DialogTrigger render={trigger as React.ReactElement} />}
 			<DialogContent className="max-w-2xl! h-[680px] max-h-[90vh] flex flex-col p-0 overflow-hidden">

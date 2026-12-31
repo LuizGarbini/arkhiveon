@@ -78,29 +78,29 @@ export function SessionCard({ session, isLoading }: SessionCardProps) {
 			{/* Content Area */}
 			<div className="relative z-10 pointer-events-none flex flex-col gap-4 mt-2">
 				<div className="min-w-0 flex-1">
-					<h3 className="font-display text-xl font-bold text-foreground group-hover:text-primary transition-colors duration-200">
+					<h3 className="font-display pr-16 text-xl font-bold [overflow-wrap:anywhere] max-sm:pr-24 text-foreground group-hover:text-primary transition-colors duration-200">
 						{session.title || "Sem título"}
 					</h3>
 					<div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs text-muted-foreground font-medium">
 						{session.date && (
-							<span className="flex items-center gap-1.5 rounded-lg bg-black/35 px-2.5 py-0.5 border border-white/5 text-white/70">
+							<span className="flex max-w-full items-center gap-1.5 rounded-lg bg-black/35 px-2.5 py-0.5 border border-white/5 text-white/70 [overflow-wrap:anywhere]">
 								<Calendar className="h-3.5 w-3.5 text-primary" />
 								{session.date}
 							</span>
 						)}
 						{session.duration && (
-							<span className="flex items-center gap-1.5 rounded-lg bg-black/35 px-2.5 py-0.5 border border-white/5 text-white/70">
+							<span className="flex max-w-full items-center gap-1.5 rounded-lg bg-black/35 px-2.5 py-0.5 border border-white/5 text-white/70 [overflow-wrap:anywhere]">
 								<Clock className="h-3.5 w-3.5 text-primary" />
 								{session.duration}
 							</span>
 						)}
 						{session.inGameDate && (
-							<span className="flex items-center gap-1.5 rounded-lg bg-foreground/5 px-2.5 py-0.5 border border-border text-muted-foreground">
+							<span className="flex max-w-full items-center gap-1.5 rounded-lg bg-foreground/5 px-2.5 py-0.5 border border-border text-muted-foreground [overflow-wrap:anywhere]">
 								{session.inGameDate}
 							</span>
 						)}
 						{session.mood && (
-							<span className="rounded-lg bg-black/35 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white/60 border border-white/5">
+							<span className="max-w-full rounded-lg bg-black/35 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white/60 border border-white/5 [overflow-wrap:anywhere]">
 								{session.mood}
 							</span>
 						)}
@@ -112,13 +112,13 @@ export function SessionCard({ session, isLoading }: SessionCardProps) {
 						<RpgSession className="h-3.5 w-3.5 text-primary" />
 						Resumo da Crônica
 					</div>
-					<p className="font-display text-xs leading-relaxed text-foreground/90 whitespace-pre-line">
+					<p className="font-display text-xs leading-relaxed text-foreground/90 whitespace-pre-line [overflow-wrap:anywhere]">
 						{session.summary || "Nenhum resumo registrado."}
 					</p>
 				</div>
 
 				{session.attendees && (
-					<div className="flex items-center gap-2 text-xs text-muted-foreground/80 pl-0.5">
+					<div className="flex items-center gap-2 text-xs text-muted-foreground/80 pl-0.5 [overflow-wrap:anywhere]">
 						<RpgParty className="h-3.5 w-3.5 text-primary" />
 						<span>
 							Participantes:{" "}

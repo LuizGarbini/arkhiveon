@@ -48,7 +48,7 @@ function TermsOfServicePage() {
 			<main className="mx-auto max-w-3xl px-6 pt-20 sm:pt-28">
 				<Link
 					to="/"
-					className="inline-flex items-center gap-2 mb-8 text-[11px] font-bold uppercase tracking-[0.2em] text-white/40 hover:text-white transition-colors"
+					className="mb-5 inline-flex min-h-11 items-center gap-2 text-[11px] font-bold uppercase tracking-[0.2em] text-white/60 transition-colors hover:text-white"
 				>
 					<ArrowLeft className="h-4 w-4" />
 					Voltar para o início

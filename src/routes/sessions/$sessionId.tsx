@@ -120,10 +120,10 @@ function SessionDetailPage() {
 									<RpgSession className="h-3.5 w-3.5" />
 									Crônica
 								</div>
-								<h1 className="font-display mt-3 truncate text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
+								<h1 className="font-display mt-3 [overflow-wrap:anywhere] text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
 									{title}
 								</h1>
-								<p className="mt-2 text-[13px] text-muted-foreground">
+								<p className="mt-2 [overflow-wrap:anywhere] text-[13px] text-muted-foreground">
 									{subtitle || "Registro da aventura"}
 								</p>
 							</div>
@@ -172,7 +172,7 @@ function SessionDetailPage() {
 			</header>
 
 			<div className="grid gap-5 lg:grid-cols-[1fr_340px]">
-				<main className="grid content-start gap-5">
+				<main className="grid min-w-0 content-start gap-5">
 					<DetailSection
 						eyebrow="Resumo"
 						title="Visão geral"
@@ -273,7 +273,7 @@ function SessionDetailPage() {
 					</DetailSection>
 				</main>
 
-				<aside className="grid content-start gap-5">
+				<aside className="grid min-w-0 content-start gap-5">
 					{isStaff && currentSession.feedSessionId && (
 						<SessionTableChat
 							key={currentSession.feedSessionId}

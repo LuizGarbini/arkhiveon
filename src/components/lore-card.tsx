@@ -123,15 +123,15 @@ export function LoreCard({ lore, isLoading }: LoreCardProps) {
 				</div>
 
 				<div className="p-4.5 pt-5">
-					<div className="flex items-center gap-1.5 pr-28">
-						<h3 className="font-display truncate text-xl font-bold tracking-tight text-white drop-shadow-sm">
+					<div className="flex items-start gap-1.5 pr-28">
+						<h3 className="font-display line-clamp-2 min-w-0 text-xl leading-tight [overflow-wrap:anywhere] font-bold tracking-tight text-white drop-shadow-sm">
 							{lore.title || "Sem título"}
 						</h3>
 						{lore.isSecret && (
-							<Lock className="h-4.5 w-4.5 shrink-0 text-rose-400" />
+							<Lock className="mt-0.5 h-4.5 w-4.5 shrink-0 text-rose-400" />
 						)}
 					</div>
-					<div className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-white/70 font-medium">
+					<div className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-white/70 font-medium [overflow-wrap:anywhere]">
 						{lore.category && <span>{lore.category}</span>}
 						{lore.era && (
 							<>
@@ -161,7 +161,7 @@ export function LoreCard({ lore, isLoading }: LoreCardProps) {
 							{tags.slice(0, 4).map((tag) => (
 								<span
 									key={tag}
-									className="rounded bg-black/45 border border-white/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white/70"
+									className="max-w-full truncate rounded bg-black/45 border border-white/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white/70"
 								>
 									#{tag}
 								</span>

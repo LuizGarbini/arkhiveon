@@ -167,7 +167,7 @@ function NpcDetailPage() {
 					<div className="min-w-0">
 						<Link
 							to="/npcs"
-							className="inline-flex items-center gap-1.5 text-[12px] font-bold text-muted-foreground transition-colors hover:text-primary"
+							className="inline-flex min-h-11 items-center gap-1.5 text-[12px] font-bold text-muted-foreground transition-colors hover:text-primary"
 						>
 							<ArrowLeft className="h-3.5 w-3.5" />
 							Voltar para NPCs & Monstros
@@ -214,10 +214,10 @@ function NpcDetailPage() {
 									<HeroIcon className="h-3.5 w-3.5" />
 									{kindLabel}
 								</div>
-								<h1 className="font-display mt-3 truncate text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
+								<h1 className="font-display mt-3 [overflow-wrap:anywhere] text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
 									{npc.name || "Sem nome"}
 								</h1>
-								<p className="mt-2 text-[13px] text-muted-foreground">
+								<p className="mt-2 [overflow-wrap:anywhere] text-[13px] text-muted-foreground">
 									{subtitle || "Registro do mestre"}
 								</p>
 							</div>
@@ -289,7 +289,7 @@ function NpcDetailPage() {
 			</header>
 
 			<div className="grid gap-5 lg:grid-cols-[1fr_340px]">
-				<main className="grid content-start gap-5">
+				<main className="grid min-w-0 content-start gap-5">
 					<SectionCard
 						eyebrow="Resumo"
 						title="Identidade"
@@ -374,7 +374,7 @@ function NpcDetailPage() {
 					)}
 				</main>
 
-				<aside className="grid content-start gap-5">
+				<aside className="grid min-w-0 content-start gap-5">
 					<SectionCard
 						eyebrow="Estado"
 						title="Mesa"
@@ -508,7 +508,7 @@ function SectionCard({
 	onEdit?: () => void;
 }) {
 	return (
-		<section className="relative rounded-2xl border border-border/70 bg-card/80 p-5 shadow-sm shadow-black/5">
+		<section className="relative min-w-0 rounded-2xl border border-border/70 bg-card/80 p-5 shadow-sm shadow-black/5">
 			<div className="flex items-start justify-between gap-3">
 				<div>
 					<p className="text-[9px] font-bold uppercase tracking-[0.22em] text-primary">
@@ -581,7 +581,9 @@ function InfoRow({
 					{label}
 				</p>
 			</div>
-			<p className="mt-1 text-[13px] font-semibold text-foreground">{value}</p>
+			<p className="mt-1 [overflow-wrap:anywhere] text-[13px] font-semibold text-foreground">
+				{value}
+			</p>
 		</div>
 	);
 }
@@ -596,7 +598,7 @@ function TextBlock({ title, value }: { title?: string; value?: string }) {
 			)}
 			<p
 				className={cn(
-					"whitespace-pre-wrap text-[13px] leading-relaxed text-foreground/90",
+					"whitespace-pre-wrap [overflow-wrap:anywhere] text-[13px] leading-relaxed text-foreground/90",
 					title && "mt-2",
 				)}
 			>

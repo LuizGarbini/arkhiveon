@@ -145,7 +145,7 @@ export function Sidebar({ isOpen, onItemClick }: SidebarProps) {
 				</div>
 
 				{/* Grupos */}
-				<div className="flex flex-1 flex-col overflow-y-auto scrollbar-none">
+				<div className="sidebar-scroll-hint flex flex-1 flex-col overflow-y-auto scrollbar-none">
 					<div className="p-2">
 						<SidebarNav
 							title="Mesa"

@@ -109,7 +109,11 @@ export function NewsForm() {
 				<Plus className="h-3.5 w-3.5" />
 				Nova notícia
 			</Button>
-			<Dialog open={open} onOpenChange={handleOpenChange}>
+			<Dialog
+				open={open}
+				onOpenChange={handleOpenChange}
+				keepTypedOnOutsidePress
+			>
 				<DialogContent className="max-w-2xl! h-[680px] max-h-[90vh] flex flex-col p-0 overflow-hidden">
 					<form
 						onSubmit={(e) => void handleSubmit(e)}

@@ -141,7 +141,7 @@ function ItemFormDialog({
 	const setOpen = onOpenChange ?? setInternalOpen;
 
 	return (
-		<Dialog open={open} onOpenChange={setOpen}>
+		<Dialog open={open} onOpenChange={setOpen} keepTypedOnOutsidePress>
 			{trigger && <DialogTrigger render={trigger as React.ReactElement} />}
 			<DialogContent className={DIALOG_LAYOUT} showCloseButton={false}>
 				{open && (

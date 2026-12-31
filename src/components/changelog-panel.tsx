@@ -1,5 +1,5 @@
 import { Calendar, Sparkles, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { CHANGELOG_DATA } from "@/data/updates";
 import { cn } from "@/lib/utils";
 
@@ -11,6 +11,7 @@ interface ChangelogPanelProps {
 export function ChangelogPanel({ open, onClose }: ChangelogPanelProps) {
 	const [mounted, setMounted] = useState(false);
 	const [animate, setAnimate] = useState(false);
+	const titleId = useId();
 
 	useEffect(() => {
 		if (open) {
@@ -40,7 +41,19 @@ export function ChangelogPanel({ open, onClose }: ChangelogPanelProps) {
 	if (!mounted) return null;
 
 	return (
-		<div className="fixed inset-0 z-50 flex justify-end">
+		// Painel modal: Esc fecha de qualquer ponto dele, como nos outros diálogos.
+		<div
+			role="dialog"
+			aria-modal="true"
+			aria-labelledby={titleId}
+			className="fixed inset-0 z-50 flex justify-end"
+			onKeyDown={(event) => {
+				if (event.key === "Escape") {
+					event.stopPropagation();
+					onClose();
+				}
+			}}
+		>
 			{/* Backdrop */}
 			<div
 				className={cn(
@@ -53,8 +66,9 @@ export function ChangelogPanel({ open, onClose }: ChangelogPanelProps) {
 
 			{/* Panel */}
 			<div
+				tabIndex={-1}
 				className={cn(
-					"relative flex h-full w-full max-w-md flex-col bg-card border-l border-border/60 shadow-2xl transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] md:max-w-lg",
+					"relative flex h-full w-full max-w-md flex-col outline-none bg-card border-l border-border/60 shadow-2xl transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] md:max-w-lg",
 					animate ? "translate-x-0" : "translate-x-full",
 				)}
 			>
@@ -65,7 +79,10 @@ export function ChangelogPanel({ open, onClose }: ChangelogPanelProps) {
 							<Sparkles className="h-4.5 w-4.5" />
 						</div>
 						<div>
-							<h3 className="font-display text-[15px] font-bold leading-tight text-foreground">
+							<h3
+								id={titleId}
+								className="font-display text-[15px] font-bold leading-tight text-foreground"
+							>
 								Novidades e Changelog
 							</h3>
 							<p className="text-[10px] text-muted-foreground uppercase tracking-wider leading-none mt-0.5">
@@ -76,7 +93,10 @@ export function ChangelogPanel({ open, onClose }: ChangelogPanelProps) {
 					<button
 						type="button"
 						onClick={onClose}
-						className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted/60 hover:text-foreground transition-colors cursor-pointer"
+						// O foco entra no painel ao abrir: é dele que o Esc é ouvido.
+						// biome-ignore lint/a11y/noAutofocus: painel modal aberto pelo usuário
+						autoFocus
+						className="flex h-8 w-8 max-sm:h-11 max-sm:w-11 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted/60 hover:text-foreground transition-colors cursor-pointer"
 						aria-label="Fechar painel"
 					>
 						<X className="h-4.5 w-4.5" />

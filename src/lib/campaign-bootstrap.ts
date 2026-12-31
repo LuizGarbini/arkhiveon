@@ -47,3 +47,29 @@ export function appOnboardingStep({
 }): "world" | "campaign" {
 	return ownedWorldCount === 0 ? "world" : "campaign";
 }
+
+/**
+ * Fora do painel, quando a carga da mesa falha: o aviso com "Tentar de novo"
+ * entra no lugar do aviso genérico. Se os dados desta mesa nem chegaram, a tela
+ * que depende deles fica de fora: uma lista vazia ali diria "nada cadastrado"
+ * a quem só está sem conexão.
+ */
+export function tableLoadErrorView({
+	isLoadError,
+	isDashboard,
+	isCampaignDependentRoute,
+	hasActiveTableData,
+}: {
+	isLoadError: boolean;
+	isDashboard: boolean;
+	isCampaignDependentRoute: boolean;
+	hasActiveTableData: boolean;
+}): { showRetryNotice: boolean; hideContent: boolean } {
+	// O painel já tem o próprio aviso e os estados "indisponível" por seção.
+	const showRetryNotice = isLoadError && !isDashboard;
+	return {
+		showRetryNotice,
+		hideContent:
+			showRetryNotice && isCampaignDependentRoute && !hasActiveTableData,
+	};
+}

@@ -1,4 +1,5 @@
 import { createFileRoute, notFound } from "@tanstack/react-router";
+import { NotFound } from "@/components/not-found";
 import { SpellFxGallery } from "@/components/spell-fx/spell-fx-gallery";
 import { isDesignSystemEnabled } from "@/lib/feature-flags";
 
@@ -9,9 +10,12 @@ export const Route = createFileRoute("/efeitos-de-magia")({
 		// Milissegundos. Abre parado nesse instante, para comparar capturas.
 		instante: typeof search.instante === "number" ? search.instante : undefined,
 	}),
-	beforeLoad: () => {
+	// No loader (e não em beforeLoad): assim o 404 aparece dentro do layout.
+	// Em beforeLoad a tela ficava toda em branco.
+	loader: () => {
 		if (!isDesignSystemEnabled()) throw notFound();
 	},
+	notFoundComponent: NotFound,
 	component: SpellFxPage,
 });
 

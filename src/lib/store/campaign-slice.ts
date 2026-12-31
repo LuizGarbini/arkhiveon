@@ -285,6 +285,13 @@ function mapCampaignRecord(record: CampaignRecord, role: unknown): Campaign {
 	};
 }
 
+/**
+ * Cada loadCampaigns ganha um número. Uma chamada antiga que só falha depois
+ * (a conexão caiu e voltou, e a pessoa já tocou em "Tentar de novo") não pode
+ * gravar o erro por cima da carga mais nova que deu certo.
+ */
+let campaignLoadToken = 0;
+
 export interface CampaignSlice {
 	campaigns: Campaign[];
 	activeCampaignId: string | null;
@@ -490,6 +497,8 @@ export const createCampaignSlice: StateCreator<
 	},
 
 	loadCampaigns: async () => {
+		const loadToken = ++campaignLoadToken;
+		const isStale = () => loadToken !== campaignLoadToken;
 		set({ campaignLoadStatus: "loading" });
 		const supabase = getSupabase();
 		if (!supabase) {
@@ -506,6 +515,7 @@ export const createCampaignSlice: StateCreator<
 				user = userRes?.data?.user ?? undefined;
 			}
 			if (!user || !user.email) {
+				if (isStale()) return;
 				set({
 					campaignLoadStatus: "error",
 					syncError: BASE_LOAD_ERROR_MESSAGE,
@@ -607,6 +617,7 @@ export const createCampaignSlice: StateCreator<
 					extraCampaignError ??
 					ownedCampaignsError;
 				if (fallbackError) {
+					if (isStale()) return;
 					set({
 						campaignLoadStatus: "error",
 						syncError: BASE_LOAD_ERROR_MESSAGE,
@@ -644,6 +655,7 @@ export const createCampaignSlice: StateCreator<
 				campaignLoadStatus: "ready",
 			});
 		} catch {
+			if (isStale()) return;
 			set({
 				campaignLoadStatus: "error",
 				syncError: BASE_LOAD_ERROR_MESSAGE,
@@ -710,7 +722,7 @@ export const createCampaignSlice: StateCreator<
 					.maybeSingle();
 				if (ownerPlanError) {
 					// Plano do mestre desconhecido: não assume "free" em silêncio.
-					get().reportBaseLoadError();
+					if (!isStale()) get().reportBaseLoadError();
 				} else {
 					const ownerPlan =
 						(planData as { plan?: string } | null)?.plan || "free";

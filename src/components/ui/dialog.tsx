@@ -1,6 +1,7 @@
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { XIcon } from "lucide-react";
 import type * as React from "react";
+import { createContext, use, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -45,31 +46,58 @@ export function runDismissSaveThen(
 	done();
 }
 
+/**
+ * Janela que guarda o que foi digitado: o popup marca `data-typed` no primeiro
+ * `input`, e a raiz consulta a marca antes de fechar por clique fora. O popup
+ * é recriado a cada abertura, então a marca zera sozinha.
+ */
+const TYPED_ATTRIBUTE = "typed";
+const DialogPopupRefContext =
+	createContext<React.RefObject<HTMLDivElement | null> | null>(null);
+
 function Dialog({
 	onDismissSave,
 	onOpenChange,
+	keepTypedOnOutsidePress = false,
 	...props
 }: DialogPrimitive.Root.Props & {
 	onDismissSave?: () => void | Promise<void>;
+	/**
+	 * Formulário longo: um clique (ou toque) fora não fecha depois que a pessoa
+	 * digitou algo. X, Cancelar e Esc continuam fechando.
+	 */
+	keepTypedOnOutsidePress?: boolean;
 }) {
+	const popupRef = useRef<HTMLDivElement | null>(null);
 	return (
-		<DialogPrimitive.Root
-			data-slot="dialog"
-			{...props}
-			onOpenChange={(open, eventDetails) => {
-				if (
-					!open &&
-					onDismissSave &&
-					isDialogDismissSaveReason(eventDetails.reason)
-				) {
-					runDismissSaveThen(onDismissSave, () => {
-						onOpenChange?.(open, eventDetails);
-					});
-					return;
-				}
-				onOpenChange?.(open, eventDetails);
-			}}
-		/>
+		<DialogPopupRefContext value={keepTypedOnOutsidePress ? popupRef : null}>
+			<DialogPrimitive.Root
+				data-slot="dialog"
+				{...props}
+				onOpenChange={(open, eventDetails) => {
+					if (
+						!open &&
+						keepTypedOnOutsidePress &&
+						eventDetails.reason === "outside-press" &&
+						popupRef.current?.dataset[TYPED_ATTRIBUTE] === "true"
+					) {
+						eventDetails.cancel();
+						return;
+					}
+					if (
+						!open &&
+						onDismissSave &&
+						isDialogDismissSaveReason(eventDetails.reason)
+					) {
+						runDismissSaveThen(onDismissSave, () => {
+							onOpenChange?.(open, eventDetails);
+						});
+						return;
+					}
+					onOpenChange?.(open, eventDetails);
+				}}
+			/>
+		</DialogPopupRefContext>
 	);
 }
 
@@ -108,6 +136,8 @@ function DialogContent({
 	showOverlay = true,
 	overlayClassName,
 	closeButtonSize = "icon-sm",
+	ref,
+	onInputCapture,
 	...props
 }: DialogPrimitive.Popup.Props & {
 	ref?: React.Ref<HTMLDivElement>;
@@ -119,13 +149,25 @@ function DialogContent({
 	/** Tamanho do X. O padrão continua `icon-sm`; `icon-touch` é 44 px. */
 	closeButtonSize?: "icon-sm" | "icon-touch";
 }) {
+	const guardedPopupRef = use(DialogPopupRefContext);
 	return (
 		<DialogPortal>
 			{showOverlay ? <DialogOverlay className={overlayClassName} /> : null}
 			<DialogPrimitive.Popup
 				data-slot="dialog-content"
+				ref={(node) => {
+					if (guardedPopupRef) guardedPopupRef.current = node;
+					if (typeof ref === "function") ref(node);
+					else if (ref) ref.current = node;
+				}}
+				onInputCapture={(event) => {
+					if (guardedPopupRef) {
+						event.currentTarget.dataset[TYPED_ATTRIBUTE] = "true";
+					}
+					onInputCapture?.(event);
+				}}
 				className={cn(
-					"bg-card-elevated border border-border/70 backdrop-blur-xl shadow-2xl data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 grid max-w-[calc(100%-2rem)] gap-6 rounded-2xl p-6 text-sm duration-150 sm:max-w-md fixed top-1/2 left-1/2 z-50 w-full -translate-x-1/2 -translate-y-1/2 outline-none",
+					"bg-card-elevated border border-border/70 backdrop-blur-xl shadow-2xl data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-95 data-open:zoom-in-95 grid max-h-[calc(100dvh-2rem)] max-w-[calc(100%-2rem)] gap-6 overflow-y-auto overscroll-contain rounded-2xl p-6 text-sm duration-150 sm:max-w-md fixed top-1/2 left-1/2 z-50 w-full -translate-x-1/2 -translate-y-1/2 outline-none",
 					className,
 				)}
 				{...props}
@@ -137,7 +179,7 @@ function DialogContent({
 						render={
 							<Button
 								variant="ghost"
-								className="absolute top-4 right-4 text-muted-foreground/80 hover:text-foreground hover:bg-muted/50"
+								className="absolute top-4 right-4 text-muted-foreground/80 hover:text-foreground hover:bg-muted/50 after:absolute after:-inset-2 after:content-['']"
 								size={closeButtonSize}
 							/>
 						}

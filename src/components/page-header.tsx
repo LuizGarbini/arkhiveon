@@ -46,9 +46,9 @@ export function PageHeader({
 					</p>
 				</div>
 
-				{/* Um padrão só para a ação da página: 40px, canto xl, respiro 16px. */}
+				{/* Um padrão só para a ação da página: 40px (44px no toque), canto xl, respiro 16px. */}
 				{action && (
-					<div className="shrink-0 [&_button]:h-10 [&_button]:gap-2 [&_button]:rounded-xl [&_button]:px-4 [&_button]:text-[13px] [&_button]:font-semibold">
+					<div className="shrink-0 [&_button]:h-10 max-sm:[&_button]:h-[44px] [&_button]:gap-2 [&_button]:rounded-xl [&_button]:px-4 [&_button]:text-[13px] [&_button]:font-semibold">
 						{action}
 					</div>
 				)}
