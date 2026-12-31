@@ -1,4 +1,6 @@
-const WARRIOR_PRESET = "/presets/warrior.png";
+// As ilustrações em WebP pesam um quarto dos PNG de mesmo nome. Os PNG ficam
+// em public/presets porque fichas já salvas podem apontar para eles.
+const WARRIOR_PRESET = "/presets/warrior.webp";
 
 const CLASS_PRESET_RULES: Array<{ keywords: string[]; preset: string }> = [
 	{
@@ -7,23 +9,23 @@ const CLASS_PRESET_RULES: Array<{ keywords: string[]; preset: string }> = [
 	},
 	{
 		keywords: ["mage", "mago", "wizard", "sorcerer", "warlock"],
-		preset: "/presets/mage.png",
+		preset: "/presets/mage.webp",
 	},
 	{
 		keywords: ["rogue", "ladino", "ranger", "assassin"],
-		preset: "/presets/rogue.png",
+		preset: "/presets/rogue.webp",
 	},
 	{
 		keywords: ["cleric", "clérigo", "clerigo", "priest", "druid", "monk"],
-		preset: "/presets/cleric.png",
+		preset: "/presets/cleric.webp",
 	},
 	{
 		keywords: ["vampire", "vampiro", "necromancer"],
-		preset: "/presets/vampire.png",
+		preset: "/presets/vampire.webp",
 	},
 	{
 		keywords: ["detective", "detetive", "investigator"],
-		preset: "/presets/detective.png",
+		preset: "/presets/detective.webp",
 	},
 ];
 
