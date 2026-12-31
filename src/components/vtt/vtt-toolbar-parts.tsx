@@ -21,6 +21,7 @@ const stateClass: Record<ToolKind, string> = {
 
 export function ToolbarButton({
 	label,
+	name,
 	badge,
 	tooltip,
 	shortcut,
@@ -34,6 +35,8 @@ export function ToolbarButton({
 	className,
 }: {
 	label: string;
+	/** Nome curto ao lado do ícone, na barra larga do computador. */
+	name?: string;
 	badge?: number;
 	tooltip?: string;
 	shortcut?: string;
@@ -67,7 +70,10 @@ export function ToolbarButton({
 						aria-keyshortcuts={shortcut}
 						aria-disabled={disabled ? true : undefined}
 						className={cn(
-							"relative flex size-11 shrink-0 items-center justify-center rounded-xl transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary",
+							"relative flex shrink-0 items-center rounded-xl transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary",
+							name
+								? "h-9 w-full justify-start gap-2.5 px-2.5 text-left text-[13px] font-medium"
+								: "size-11 justify-center",
 							className,
 							disabled
 								? "cursor-not-allowed text-muted-foreground opacity-45"
@@ -78,7 +84,16 @@ export function ToolbarButton({
 					/>
 				}
 			>
-				<Icon className="size-[1.125rem]" />
+				<Icon className="size-[1.125rem] shrink-0" />
+				{name && <span className="min-w-0 flex-1 truncate">{name}</span>}
+				{name && shortcut && shortcut.length === 1 && !badge && (
+					<span
+						aria-hidden="true"
+						className="font-mono text-[10px] text-current opacity-55"
+					>
+						{shortcut}
+					</span>
+				)}
 				{badge !== undefined && badge > 0 && (
 					<span
 						aria-hidden="true"
@@ -108,21 +123,34 @@ export function ToolbarButton({
 export function ToolbarGroup({
 	children,
 	inset = false,
+	tight = false,
 }: {
 	children: ReactNode;
+	/** Barra larga: as linhas encostam, o título separa os grupos. */
+	tight?: boolean;
 	/** Camadas: um bloco rebaixado, para ler como uma escolha só. */
 	inset?: boolean;
 }) {
 	return (
 		<div
 			className={cn(
-				"flex w-full flex-col items-center gap-1",
+				"flex w-full flex-col items-center",
+				tight ? "gap-0" : "gap-1",
 				inset &&
 					"rounded-xl bg-background/60 py-0.5 ring-1 ring-inset ring-border/70",
 			)}
 		>
 			{children}
 		</div>
+	);
+}
+
+/** Título de um grupo, só na barra larga. */
+export function ToolbarHeading({ children }: { children: ReactNode }) {
+	return (
+		<p className="w-full px-2.5 pt-2 pb-1 text-[11px] leading-4 font-medium text-muted-foreground">
+			{children}
+		</p>
 	);
 }
 

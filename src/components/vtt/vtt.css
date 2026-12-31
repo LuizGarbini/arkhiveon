@@ -184,9 +184,18 @@
 	touch-action: pan-x pan-y;
 	--vtt-stage-head: 8rem;
 	--vtt-stage-floor: var(--vtt-zoom-clearance, 4.75rem);
+	/* Largura da barra de ferramentas mais a folga: quem abre ao lado dela
+	   (névoa, luz, paredes, vistas do mestre) começa depois deste ponto. */
+	--vtt-stage-rail: 4.75rem;
 	/* No tablet, a barra de ferramentas ocupa a margem esquerda. */
 	--vtt-stage-edge: 4.75rem;
 	--vtt-stage-wall: 0.75rem;
+}
+/* Barra larga, com o nome dos controles (só no computador). */
+.vtt-surface:has([data-slot="vtt-toolbar"][data-rail="wide"]) {
+	--vtt-stage-rail: 13.5rem;
+	/* Ela desce quase até o fim da tela: as pilhas do palco passam ao lado. */
+	--vtt-stage-edge: 13.5rem;
 }
 @media (min-width: 1024px) {
 	.vtt-surface {
@@ -241,14 +250,14 @@
 /* Um painel de opções alto fica ao lado das ferramentas, abaixo da vez. */
 .vtt-surface [data-vtt-stage="tool"][data-vtt-left] {
 	right: auto;
-	left: max(4.75rem, var(--vtt-stage-top-left, 0px));
+	left: max(var(--vtt-stage-rail), var(--vtt-stage-top-left, 0px));
 	max-height: calc(100dvh - 13rem - var(--vtt-stage-turn, 0px));
 }
 /* As vistas do mestre ficam no outro canto, junto das ferramentas dele. */
 .vtt-surface
 :is([data-vtt-stage="corner"][data-vtt-left], [data-vtt-stage="master"]) {
 	right: auto;
-	left: max(4.75rem, var(--vtt-stage-low-left, 0px));
+	left: max(var(--vtt-stage-rail), var(--vtt-stage-low-left, 0px));
 	margin-inline: 0;
 }
 /* No celular não há barra à esquerda: os botões encostam na borda. */
@@ -267,6 +276,11 @@
 .vtt-surface [data-vtt-stage]:where([data-vtt-bar-wide]) {
 	left: max(0.75rem, var(--vtt-stage-low-left, 0px));
 	max-width: calc(100% - 1.5rem);
+}
+.vtt-surface:has([data-slot="vtt-toolbar"][data-rail="wide"])
+	[data-vtt-stage]:where([data-vtt-bar-wide]) {
+	left: max(var(--vtt-stage-rail), var(--vtt-stage-low-left, 0px));
+	max-width: calc(100% - var(--vtt-stage-rail) - 0.75rem);
 }
 .vtt-surface [data-vtt-stage]:where([data-vtt-bar-wide])[data-vtt-beside] {
 	left: var(--vtt-stage-edge);
