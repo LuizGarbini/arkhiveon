@@ -12,27 +12,33 @@ export interface DiceRollOverlayProps {
 }
 
 // O dado 3D traz o three.js inteiro. Ele fica fora do caminho de abrir a
-// ficha e a mesa: baixa quando o navegador fica ocioso, ou na primeira
-// rolagem se ela vier antes.
+// ficha e a mesa: baixa alguns segundos depois, com o navegador ocioso, ou na
+// primeira rolagem se ela vier antes.
 const loadRollingDie = () => import("./dice-roll-overlay-3d");
 const RollingDie = lazy(() =>
 	loadRollingDie().then((m) => ({ default: m.RollingDie })),
 );
 
-/** Agenda o download para quando a tela já estiver em uso. */
-function preloadWhenIdle(): () => void {
-	if (typeof window.requestIdleCallback === "function") {
-		const id = window.requestIdleCallback(() => void loadRollingDie(), {
-			timeout: 4000,
-		});
-		return () => window.cancelIdleCallback(id);
-	}
-	const id = window.setTimeout(() => void loadRollingDie(), 2000);
-	return () => window.clearTimeout(id);
+/** Tempo para a tela carregar os próprios dados antes de disputar a rede. */
+const PRELOAD_DELAY_MS = 3000;
+
+function preloadLater(): () => void {
+	let idleId: number | undefined;
+	const timer = window.setTimeout(() => {
+		if (typeof window.requestIdleCallback === "function") {
+			idleId = window.requestIdleCallback(() => void loadRollingDie());
+		} else {
+			void loadRollingDie();
+		}
+	}, PRELOAD_DELAY_MS);
+	return () => {
+		window.clearTimeout(timer);
+		if (idleId !== undefined) window.cancelIdleCallback(idleId);
+	};
 }
 
 export function DiceRollOverlay({ open, ...roll }: DiceRollOverlayProps) {
-	useEffect(preloadWhenIdle, []);
+	useEffect(preloadLater, []);
 	// Cada rolagem monta de novo: o número da anterior nunca pisca na nova.
 	return open ? (
 		<Suspense fallback={null}>

@@ -44,7 +44,15 @@ describe("DiceRollOverlay", () => {
 		const before = h.loads;
 		const { container } = render(<DiceRollOverlay open={false} {...roll} />);
 		expect(container.innerHTML).toBe("");
+		vi.advanceTimersByTime(2900);
 		expect(h.loads).toBe(before);
+	});
+
+	it("fechado, busca o dado 3D sozinho depois de alguns segundos", async () => {
+		vi.useFakeTimers();
+		render(<DiceRollOverlay open={false} {...roll} />);
+		await vi.advanceTimersByTimeAsync(3100);
+		expect(h.loads).toBe(1);
 	});
 
 	it("aberto mostra o dado com os dados da rolagem", async () => {
