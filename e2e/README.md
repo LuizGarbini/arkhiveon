@@ -61,13 +61,19 @@ A suíte se recusa a rodar se `E2E_SUPABASE_URL` não for `127.0.0.1` ou
 | `sessao.e2e.ts` | Mestre registra uma sessão e ela fica na lista de crônicas |
 | `npc-missao.e2e.ts` | Mestre cria um NPC e uma missão |
 
-## Pendência conhecida
+## Pendências conhecidas
 
-`campanha.e2e.ts` pode aparecer como pendente (`-` no relatório, "skipped") em
-vez de passar. É um erro real e intermitente do banco, descrito no topo do
-arquivo: o vínculo do mestre é recusado com `invalid input syntax for type
-uuid: ""` e o app desfaz a campanha recém-criada. O teste detecta esse caso e se
-declara `fixme`; quando o banco for corrigido, a detecção pode sair.
+Dois erros reais do app aparecem aqui como pendentes (`-` no relatório,
+"skipped"), não como falha:
+
+- `campanha.e2e.ts` passa quase sempre, mas pode se declarar `fixme` no meio da
+  execução. É um erro intermitente do banco, descrito no topo do arquivo: o
+  vínculo do mestre é recusado com `invalid input syntax for type uuid: ""` e o
+  app desfaz a campanha recém-criada. Quando o banco for corrigido, a detecção
+  pode sair.
+- `ficha.e2e.ts` tem um teste `test.fixme`: com o campo "Nível" em branco, a
+  revisão do assistente mostra "nível 1", mas a ficha é gravada com nível 0.
+  Quando o app for corrigido, troque `test.fixme` por `test`.
 
 ## Como os testes são montados
 
