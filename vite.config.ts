@@ -1,6 +1,5 @@
 /// <reference types="vitest/config" />
 import { defineConfig, type Plugin } from 'vite'
-import { configDefaults } from 'vitest/config'
 import viteReact from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
@@ -51,8 +50,9 @@ export default defineConfig(({ command, mode }) => {
       'import.meta.env.VITE_APP_BUILD_ID': JSON.stringify(buildId),
     },
     test: {
-      // A suíte de ponta a ponta (e2e/) roda no Playwright: `pnpm test:e2e`.
-      exclude: [...configDefaults.exclude, 'e2e/**'],
+      // Os dois primeiros são o padrão do vitest. A suíte de ponta a ponta
+      // (e2e/) roda no Playwright: `pnpm test:e2e`.
+      exclude: ['**/node_modules/**', '**/.git/**', 'e2e/**'],
       // Os testes não herdam o .env de quem roda: sem isto o app acha que o
       // Supabase está configurado e segue o caminho de rede (como na CI, que
       // não tem .env, o caminho é o local).

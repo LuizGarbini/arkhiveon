@@ -33,6 +33,5 @@ export default defineConfig({
 		url: BASE_URL,
 		reuseExistingServer: true,
 		timeout: 600_000,
-		stdout: "pipe",
 	},
 });
