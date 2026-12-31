@@ -4,6 +4,7 @@ import {
 	isCampaignLoadPending,
 	needsAppOnboarding,
 	shouldShowEmptyCampaignOnboarding,
+	tableLoadErrorView,
 } from "./campaign-bootstrap";
 
 describe("isCampaignLoadPending", () => {
@@ -86,5 +87,48 @@ describe("appOnboardingStep", () => {
 
 	it("skips to campaign when a Mundo already exists", () => {
 		expect(appOnboardingStep({ ownedWorldCount: 1 })).toBe("campaign");
+	});
+});
+
+describe("tableLoadErrorView", () => {
+	const base = {
+		isLoadError: true,
+		isDashboard: false,
+		isCampaignDependentRoute: true,
+		hasActiveTableData: false,
+	};
+
+	it("sem falha, não mostra aviso nem esconde a tela", () => {
+		expect(tableLoadErrorView({ ...base, isLoadError: false })).toEqual({
+			showRetryNotice: false,
+			hideContent: false,
+		});
+	});
+
+	it("lista sem os dados da mesa: aviso com nova tentativa no lugar do vazio", () => {
+		expect(tableLoadErrorView(base)).toEqual({
+			showRetryNotice: true,
+			hideContent: true,
+		});
+	});
+
+	it("com os dados da mesa já na tela, o aviso aparece e a lista fica", () => {
+		expect(tableLoadErrorView({ ...base, hasActiveTableData: true })).toEqual({
+			showRetryNotice: true,
+			hideContent: false,
+		});
+	});
+
+	it("telas que não dependem da mesa (conta, configurações) continuam", () => {
+		expect(
+			tableLoadErrorView({ ...base, isCampaignDependentRoute: false }),
+		).toEqual({ showRetryNotice: true, hideContent: false });
+	});
+
+	it("o painel cuida do próprio aviso", () => {
+		expect(tableLoadErrorView({ ...base, isDashboard: true })).toEqual({
+			showRetryNotice: false,
+			hideContent: false,
+		});
 	});
 });

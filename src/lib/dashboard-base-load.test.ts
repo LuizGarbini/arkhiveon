@@ -176,6 +176,34 @@ function expectGlobalError() {
 	expect(s.baseLoadError).toBe(BASE_LOAD_ERROR_MESSAGE);
 }
 
+describe("loadCampaigns: uma chamada antiga não derruba a mais nova", () => {
+	it("falha atrasada da primeira carga não apaga o sucesso do Tentar de novo", async () => {
+		// Sem conexão: a primeira carga fica presa nas consultas.
+		net.hang = true;
+		const stale = useRPGStore.getState().loadCampaigns();
+		await vi.waitFor(() => expect(net.release.length).toBeGreaterThan(0));
+
+		// A conexão volta e a pessoa tenta de novo: esta carga dá certo.
+		net.hang = false;
+		await useRPGStore.getState().loadCampaigns();
+		expect(useRPGStore.getState().campaignLoadStatus).toBe("ready");
+
+		// Só agora a primeira desiste, com erro em tudo o que ainda consulta.
+		net.failing = new Set(["rpc", "memberships", "invites", "campaigns"]);
+		while (net.release.length > 0) {
+			for (const resume of net.release.splice(0)) resume();
+			await Promise.resolve();
+		}
+		await stale;
+
+		const s = useRPGStore.getState();
+		expect(s.campaignLoadStatus).toBe("ready");
+		expect(s.baseLoadError).toBeNull();
+		expect(s.syncError).toBeNull();
+		expect(s.campaigns.map((c) => c.id)).toEqual(["camp-qa"]);
+	});
+});
+
 describe("painel: falhas das consultas base levam ao erro global", () => {
 	it("tudo ok: termina pronto (controle)", async () => {
 		await useRPGStore.getState().bootstrapCampaignData();

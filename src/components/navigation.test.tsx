@@ -267,9 +267,13 @@ describe("Router navigation loop test", () => {
 			expect(screen.getAllByText("Aventureiro").length).toBeGreaterThan(0);
 		});
 		expect(screen.queryByText("Comece pelo seu Mundo")).toBeNull();
-		// Fora do painel a faixa existe, mas com a mensagem leiga (nunca a crua).
+		// Fora do painel a faixa existe, com a mensagem leiga (nunca a crua) e o
+		// botão de nova tentativa; a tela da conta continua atrás dela.
 		expect(
-			screen.getByText("Não foi possível carregar os dados da mesa."),
+			screen.getByRole("alert", { name: "Falha ao carregar a mesa" }),
+		).toBeDefined();
+		expect(
+			screen.getByRole("button", { name: "Tentar de novo" }),
 		).toBeDefined();
 		expect(screen.queryByText(campaignError)).toBeNull();
 		expect(useRPGStore.getState().baseLoadError).not.toBeNull();

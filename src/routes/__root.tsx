@@ -18,6 +18,7 @@ import { ShellAiChat } from "@/components/ai-mesa/shell-ai-chat";
 import { ApkUpdateBanner } from "@/components/apk-update-banner";
 import { AppHeader } from "@/components/app-header";
 import { selectDashboardDataStatus } from "@/components/dashboard/dashboard-count-status";
+import { DashboardLoadErrorNotice } from "@/components/dashboard/dashboard-load-error";
 import { GlobalError } from "@/components/global-error";
 import { InstallAppNotice } from "@/components/install-app-notice";
 import { LegacyWorldNamingGate } from "@/components/legacy-world-naming-gate";
@@ -34,6 +35,7 @@ import { AuthProvider, useAuth } from "@/lib/auth";
 import {
 	isCampaignLoadPending,
 	needsAppOnboarding,
+	tableLoadErrorView,
 } from "@/lib/campaign-bootstrap";
 import { errorMessageForPeople } from "@/lib/error-copy";
 import { keepPendingInvite, takePendingInvite } from "@/lib/invite-link";
@@ -132,6 +134,12 @@ function ProtectedLayout() {
 		(s) => selectDashboardDataStatus(s) === "error",
 	);
 	const isRetryingBase = useRPGStore((s) => s.isRetryingBase);
+	const retryBaseLoad = useRPGStore((s) => s.retryBaseLoad);
+	const hasActiveTableData = useRPGStore(
+		(s) =>
+			s.activeCampaignId !== null &&
+			s.remoteLoadedCampaignId === s.activeCampaignId,
+	);
 	const bootstrapCampaignData = useRPGStore((s) => s.bootstrapCampaignData);
 	const setUserPlan = useRPGStore((s) => s.setUserPlan);
 	const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -345,8 +353,22 @@ function ProtectedLayout() {
 		return <Outlet />;
 	}
 
+	const loadErrorView = tableLoadErrorView({
+		isLoadError: isDashboardLoadError,
+		isDashboard: pathname.startsWith("/dashboard"),
+		isCampaignDependentRoute,
+		hasActiveTableData,
+	});
+
 	return (
-		<div className="relative flex h-dvh overflow-hidden bg-sidebar">
+		// biome-ignore lint/a11y/noStaticElementInteractions: só escuta o Esc que sobe dos controles do layout
+		<div
+			className="relative flex h-dvh overflow-hidden bg-sidebar"
+			onKeyDown={(event) => {
+				// Gaveta do celular: Esc fecha, como o toque fora dela.
+				if (event.key === "Escape" && isSidebarOpen) setIsSidebarOpen(false);
+			}}
+		>
 			<a
 				href={`#${mainContentId}`}
 				className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[300] focus:rounded-lg focus:border focus:border-primary/30 focus:bg-card focus:px-3 focus:py-2 focus:text-sm focus:font-bold focus:text-primary focus:shadow-lg"
@@ -406,16 +428,23 @@ function ProtectedLayout() {
 					data-shortcut-target="main-content"
 					className="relative z-10 flex-1 overflow-y-auto overflow-x-hidden bg-background scrollbar-none focus:outline-none"
 				>
-					{syncError &&
+					{loadErrorView.showRetryNotice ? (
+						// Falha de carga fora do painel: o mesmo aviso, com nova tentativa.
+						<div className="mx-4 mt-4 sm:mx-6">
+							<DashboardLoadErrorNotice onRetry={() => void retryBaseLoad()} />
+						</div>
+					) : (
+						syncError &&
 						!isLimitError &&
 						// No painel, a falha de carga já tem o aviso único com "Tentar de novo".
 						!(pathname.startsWith("/dashboard") && isDashboardLoadError) && (
 							<SyncErrorBanner error={syncError} />
-						)}
+						)
+					)}
 					{/* Uma tela que quebra mostra o erro só aqui: sidebar e cabeçalho
 					    ficam. Falha do próprio layout sobe para o GlobalError da raiz. */}
 					<RouteErrorBoundary>
-						<Outlet />
+						{loadErrorView.hideContent ? null : <Outlet />}
 					</RouteErrorBoundary>
 				</main>
 			</div>
