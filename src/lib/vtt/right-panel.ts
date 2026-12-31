@@ -3,17 +3,33 @@ import { useMoveStore } from "./move-store";
 import { useNotesStore } from "./notes-store";
 import { flushAllNotes } from "./notes-sync";
 import { useRollStore } from "./roll-store";
+import { useVTTStore } from "./vtt-store";
 
-/** No celular os painéis são folhas na frente de tudo: a Biblioteca os fecha. */
+/**
+ * A Biblioteca abre no mesmo canto de combate, chat, movimentos e notas, e fica
+ * na frente deles: abri-la fecha o painel que estiver aberto.
+ */
 export function clearRightPanelForLibrary() {
-	if (!window.matchMedia?.("(max-width: 639px)").matches) return;
 	void flushAllNotes();
 	for (const store of [useCombatStore, useRollStore, useNotesStore])
-		store.getState().setPanelOpen(false);
+		if (store.getState().panelOpen) store.getState().setPanelOpen(false);
 	const moves = useMoveStore.getState();
-	moves.setPanelOpen(false);
+	if (moves.panelOpen) moves.setPanelOpen(false);
 	moves.focusMove(null);
 }
+
+// Vale para qualquer caminho que abra um dos dois lados (atalho, aviso, ficha
+// chegando pela URL), não só para os botões da barra.
+useVTTStore.subscribe((state, previous) => {
+	if (state.showRosterDrawer && !previous.showRosterDrawer)
+		clearRightPanelForLibrary();
+});
+for (const store of [useCombatStore, useRollStore, useMoveStore, useNotesStore])
+	store.subscribe((state, previous) => {
+		if (!state.panelOpen || previous.panelOpen) return;
+		const table = useVTTStore.getState();
+		if (table.showRosterDrawer) table.setShowRosterDrawer(false);
+	});
 
 /** Combate, chat, movimentos e notas ocupam o mesmo lado: abrir um fecha os outros. */
 export function openRightPanel(panel: "combat" | "feed" | "moves" | "notes") {
