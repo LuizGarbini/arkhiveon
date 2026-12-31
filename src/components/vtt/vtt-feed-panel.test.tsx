@@ -1055,3 +1055,166 @@ describe("Revisão de dano durante a partida", () => {
 		);
 	});
 });
+
+describe("painel em abas", () => {
+	const chatRow = (over: Record<string, unknown>) => ({
+		...publicRoll,
+		kind: "chat",
+		formula: null,
+		...over,
+	});
+	const openSession = () => {
+		db.sessionId = "s1";
+		db.sessions = [{ id: "s1", started_at: "2026-10-29T18:00:00.000Z" }];
+	};
+	const tab = (name: RegExp | string) => screen.getByRole("button", { name });
+
+	it("Rolagens e Conversa filtram o mesmo feed, e Tudo traz os dois de volta", async () => {
+		openSession();
+		useVTTStore.setState({ isGM: false });
+		db.rolls = [
+			{ ...publicRoll, label: "Ataque" },
+			chatRow({
+				id: "chat-lia",
+				message: "Cubro a escada",
+				created_at: "2026-10-29T18:06:00.000Z",
+			}),
+		];
+		render(<VTTFeedPanel />);
+		expect(await screen.findByText("Cubro a escada")).toBeTruthy();
+		expect(screen.getByText("Ataque")).toBeTruthy();
+		expect(tab("Tudo").getAttribute("aria-pressed")).toBe("true");
+
+		fireEvent.click(tab("Rolagens"));
+		expect(screen.queryByText("Cubro a escada")).toBeNull();
+		expect(screen.getByText("Ataque")).toBeTruthy();
+
+		fireEvent.click(tab("Conversa"));
+		expect(screen.getByText("Cubro a escada")).toBeTruthy();
+		expect(screen.queryByText("Ataque")).toBeNull();
+
+		fireEvent.click(tab("Tudo"));
+		expect(screen.getByText("Cubro a escada")).toBeTruthy();
+		expect(screen.getByText("Ataque")).toBeTruthy();
+	});
+
+	it("Conversa conta o que chegou com ela fora de vista e zera ao abrir", async () => {
+		openSession();
+		useVTTStore.setState({ isGM: false });
+		db.rolls = [{ ...publicRoll }];
+		render(<VTTFeedPanel />);
+		await screen.findByText("1d20+2");
+		fireEvent.click(tab("Rolagens"));
+		expect(document.querySelector("[data-feed-unread]")).toBeNull();
+
+		const incoming = (id: string, author: string) =>
+			chatRow({
+				id,
+				author_id: author,
+				message: `fala ${id}`,
+				created_at: "2999-01-01T00:00:00.000Z",
+			});
+		await act(async () => {
+			db.onRoll?.({ eventType: "INSERT", new: incoming("c1", "user-j") });
+			// A própria fala não conta como nova.
+			db.onRoll?.({ eventType: "INSERT", new: incoming("c2", "user-m") });
+		});
+		await waitFor(() =>
+			expect(document.querySelector("[data-feed-unread]")?.textContent).toBe(
+				"1",
+			),
+		);
+		expect(tab("Conversa, 1 nova")).toBeTruthy();
+
+		fireEvent.click(tab("Conversa, 1 nova"));
+		expect(document.querySelector("[data-feed-unread]")).toBeNull();
+		expect(screen.getByText("fala c1")).toBeTruthy();
+	});
+
+	it("a fala desta conta vai em balão à direita e a dos outros à esquerda", async () => {
+		openSession();
+		useVTTStore.setState({ isGM: false });
+		db.rolls = [
+			chatRow({ id: "c-outro", message: "Vou na frente" }),
+			chatRow({
+				id: "c-meu",
+				author_id: "user-m",
+				message: "Fico na porta",
+				created_at: "2026-10-29T18:06:00.000Z",
+			}),
+		];
+		render(<VTTFeedPanel />);
+		const other = (await screen.findByText("Vou na frente")).closest("li");
+		const mine = screen.getByText("Fico na porta").closest("li");
+		expect(other?.getAttribute("data-feed-chat")).toBe("other");
+		expect(mine?.getAttribute("data-feed-chat")).toBe("mine");
+		expect(mine?.classList.contains("flex-row-reverse")).toBe(true);
+		expect(other?.classList.contains("flex-row-reverse")).toBe(false);
+	});
+
+	it("a fala do mestre sem personagem vira narração, fora dos balões", async () => {
+		openSession();
+		db.rolls = [
+			chatRow({
+				id: "c-mestre",
+				author_id: "user-m",
+				message: "As lentes giram sozinhas.",
+			}),
+		];
+		render(<VTTFeedPanel />);
+		const line = (await screen.findByText("As lentes giram sozinhas.")).closest(
+			"li",
+		);
+		expect(line?.hasAttribute("data-feed-narration")).toBe(true);
+		expect(line?.textContent).toContain("Narração do mestre");
+		expect(document.querySelector("[data-feed-chat]")).toBeNull();
+	});
+
+	it("o cartão de rolagem traz dados, total e o selo de falha crítica", async () => {
+		openSession();
+		db.rolls = [{ ...publicRoll, formula: "1d20+5", label: "Ataque" }];
+		db.results = [
+			{
+				roll_id: "roll-lia",
+				total: 6,
+				details: {
+					formula: "1d20+5",
+					count: 1,
+					faces: 20,
+					modifier: 5,
+					rolls: [1],
+				},
+			},
+		];
+		render(<VTTFeedPanel />);
+		const card = (await screen.findByText("Ataque")).closest(
+			"[data-feed-roll]",
+		);
+		expect(card).toBeTruthy();
+		expect(card?.querySelector("[data-feed-total]")?.textContent).toBe("6");
+		expect(
+			card?.querySelector("[data-feed-highlight='fumble']")?.textContent,
+		).toBe("Falha crítica");
+		expect(screen.getByRole("list", { name: "Dados" }).textContent).toBe("1+5");
+	});
+
+	it("a aba Notas abre as notas sem perder a mensagem em edição", async () => {
+		openSession();
+		db.rolls = [{ ...publicRoll }];
+		render(<VTTFeedPanel />);
+		const input = (await screen.findByLabelText(
+			"Mensagem",
+		)) as HTMLInputElement;
+		fireEvent.change(input, { target: { value: "rascunho" } });
+
+		fireEvent.click(tab("Notas do mestre"));
+		expect(screen.getByTestId("feed-notes")).toBeTruthy();
+		expect(screen.queryByRole("log")).toBeNull();
+
+		fireEvent.click(tab("Tudo"));
+		expect(screen.queryByTestId("feed-notes")).toBeNull();
+		expect((screen.getByLabelText("Mensagem") as HTMLInputElement).value).toBe(
+			"rascunho",
+		);
+	});
+});

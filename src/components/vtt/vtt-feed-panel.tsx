@@ -69,6 +69,7 @@ import {
 	loadFeed,
 	subscribeFeed,
 } from "@/lib/vtt/feed-sync";
+import { flushAllNotes } from "@/lib/vtt/notes-sync";
 import { useRollInAir } from "@/lib/vtt/roll-reveal";
 import {
 	type OutboxItem,
@@ -87,6 +88,13 @@ import { BattleLines } from "./battle-lines";
 import { useFeedScroll } from "./use-feed-scroll";
 import { damageCountLabel, usePendingDamage } from "./use-pending-damage";
 import { type FeedPerson, FeedRecipients } from "./vtt-feed-recipients";
+import {
+	type FeedTab,
+	FeedTabs,
+	feedTabShows,
+	unreadChatCount,
+} from "./vtt-feed-tabs";
+import { VTTNotesContent } from "./vtt-notes-panel";
 import { VTTTargetedDamage } from "./vtt-targeted-damage";
 
 const FORMULA_HINT = "Fórmula inválida. Use XdY+Z, por exemplo 2d6+3.";
@@ -567,6 +575,8 @@ interface FeedAuthor {
 	isGM: boolean;
 	/** Quem joga, quando a fala sai pelo personagem. */
 	player: string | null;
+	/** Fala desta conta: o balão vai para a direita. */
+	mine: boolean;
 }
 
 function AuthorLine({ author, time }: { author: FeedAuthor; time: string }) {
@@ -627,110 +637,119 @@ function RollCard({
 			? deathRollText(result.total)
 			: null;
 	return (
-		<li className="flex gap-2.5">
-			<FeedAvatar
-				name={author.initialsOf}
-				src={author.avatar}
-				color={author.color}
-			/>
-			<div className="min-w-0 flex-1">
-				<AuthorLine author={author} time={time} />
-				<div className="mt-0.5 flex items-end gap-3">
-					<div className="min-w-0 flex-1">
-						<p className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
-							{view.secret && (
-								<span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-muted px-1.5 py-px text-[10px] font-semibold text-foreground">
-									<Lock className="size-3" aria-hidden="true" />
-									<span>Secreta</span>
-								</span>
-							)}
-							{label && (
-								<span
-									className={cn(
-										"min-w-0 text-sm font-medium text-foreground",
-										result?.attackDamage
-											? "[overflow-wrap:anywhere]"
-											: "truncate",
-									)}
-								>
-									{label}
-								</span>
-							)}
-							{view.formula && (
-								<span className="min-w-0 font-mono [overflow-wrap:anywhere]">
-									{view.formula}
-								</span>
-							)}
-						</p>
-						{dice.length > 0 && (
-							<ul
-								aria-label="Dados"
-								className="mt-2 flex flex-wrap items-center gap-1"
-							>
-								{dice.map((die, index) => (
-									<li
-										// biome-ignore lint/suspicious/noArrayIndexKey: dados são posicionais
-										key={index}
-										title={`d${die.faces}${die.discarded ? " descartado" : ""}`}
-										className={cn(
-											"flex h-7 min-w-7 items-center justify-center rounded-lg px-1.5 text-xs font-semibold tabular-nums ring-1 ring-inset",
-											die.discarded || (kept !== null && kept !== index)
-												? "text-muted-foreground line-through ring-border"
-												: dieToneClass[die.tone],
-										)}
-									>
-										{die.value}
-									</li>
-								))}
-								{view.modifier ? (
-									<li className="px-1 text-xs text-muted-foreground tabular-nums">
-										{view.modifier > 0 ? `+${view.modifier}` : view.modifier}
-									</li>
-								) : null}
-							</ul>
+		<li
+			data-feed-roll=""
+			className="rounded-2xl border border-border/70 bg-background/60 p-3"
+		>
+			<div className="flex items-center gap-2.5">
+				<FeedAvatar
+					name={author.initialsOf}
+					src={author.avatar}
+					color={author.color}
+				/>
+				<div className="min-w-0 flex-1">
+					<AuthorLine author={author} time={time} />
+					<p className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
+						{view.secret && (
+							<span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-muted px-1.5 py-px text-[10px] font-semibold text-foreground">
+								<Lock className="size-3" aria-hidden="true" />
+								<span>Secreta</span>
+							</span>
 						)}
-					</div>
-					{inAir && (
-						<output className="shrink-0 text-xs text-muted-foreground motion-safe:animate-pulse">
-							Rolando…
-						</output>
-					)}
-					{total !== null && (
-						<div className="flex shrink-0 flex-col items-end">
-							<p
+						{label && (
+							<span
 								className={cn(
-									"font-display text-3xl leading-none font-semibold tabular-nums",
-									highlight === "critical"
-										? "text-primary"
-										: highlight === "fumble"
-											? "text-destructive"
-											: "text-foreground",
+									"min-w-0 text-sm font-medium text-foreground",
+									result?.attackDamage
+										? "[overflow-wrap:anywhere]"
+										: "truncate",
 								)}
 							>
-								{total}
-							</p>
-							{highlight && (
-								<span
+								{label}
+							</span>
+						)}
+						{view.formula && (
+							<span className="min-w-0 font-mono [overflow-wrap:anywhere]">
+								{view.formula}
+							</span>
+						)}
+					</p>
+				</div>
+			</div>
+			<div className="mt-3 flex min-h-9 items-center gap-3">
+				<div className="min-w-0 flex-1">
+					{dice.length > 0 && (
+						<ul
+							aria-label="Dados"
+							className="flex flex-wrap items-center gap-1.5"
+						>
+							{dice.map((die, index) => (
+								<li
+									// biome-ignore lint/suspicious/noArrayIndexKey: dados são posicionais
+									key={index}
+									title={`d${die.faces}${die.discarded ? " descartado" : ""}`}
 									className={cn(
-										"mt-1 text-[11px] font-semibold",
-										highlight === "critical"
-											? "text-primary"
-											: "text-destructive",
+										"flex h-9 min-w-9 items-center justify-center rounded-xl px-2 text-sm font-semibold tabular-nums ring-1 ring-inset",
+										die.discarded || (kept !== null && kept !== index)
+											? "text-muted-foreground line-through ring-border"
+											: dieToneClass[die.tone],
 									)}
 								>
-									{highlight === "critical" ? "Crítico" : "Falha crítica"}
-								</span>
-							)}
-						</div>
+									{die.value}
+								</li>
+							))}
+							{view.modifier ? (
+								<li className="px-1 text-sm font-medium text-muted-foreground tabular-nums">
+									{view.modifier > 0 ? `+${view.modifier}` : view.modifier}
+								</li>
+							) : null}
+						</ul>
 					)}
 				</div>
-				{note && (
-					<p className="mt-1 text-sm font-medium text-foreground">{note}</p>
+				{inAir && (
+					<output className="shrink-0 text-xs text-muted-foreground motion-safe:animate-pulse">
+						Rolando…
+					</output>
 				)}
-				{total !== null && result?.attackDamage && (
-					<VTTTargetedDamage rollId={result.rollId} sceneId={sceneId} />
+				{total !== null && (
+					<div className="flex shrink-0 items-center gap-2">
+						{highlight && (
+							<span
+								data-feed-highlight={highlight}
+								className={cn(
+									"rounded-full px-2 py-0.5 text-[11px] font-semibold",
+									highlight === "critical"
+										? "bg-primary/15 text-primary"
+										: "bg-destructive/10 text-destructive",
+								)}
+							>
+								{highlight === "critical" ? "Crítico" : "Falha crítica"}
+							</span>
+						)}
+						<p
+							data-feed-total=""
+							className={cn(
+								"font-display text-3xl leading-none font-semibold tabular-nums",
+								highlight === "critical"
+									? "text-primary"
+									: highlight === "fumble"
+										? "text-destructive"
+										: "text-foreground",
+							)}
+						>
+							{total}
+						</p>
+					</div>
 				)}
 			</div>
+			{note && (
+				<p className="mt-2 text-sm font-medium text-foreground">{note}</p>
+			)}
+			{total !== null && result?.attackDamage && (
+				<div className="mt-3 border-t border-border/60 pt-2">
+					<VTTTargetedDamage rollId={result.rollId} sceneId={sceneId} />
+				</div>
+			)}
 		</li>
 	);
 }
@@ -746,9 +765,17 @@ function ChatLine({
 	message: string;
 	continued: boolean;
 }) {
+	const { mine } = author;
 	return (
-		<li className={cn("flex gap-2.5", continued && "-mt-2")}>
-			{continued ? (
+		<li
+			data-feed-chat={mine ? "mine" : "other"}
+			className={cn(
+				"flex gap-2.5",
+				mine && "flex-row-reverse",
+				continued && "-mt-2",
+			)}
+		>
+			{mine ? null : continued ? (
 				<span aria-hidden className="w-8 shrink-0" />
 			) : (
 				<FeedAvatar
@@ -757,9 +784,29 @@ function ChatLine({
 					color={author.color}
 				/>
 			)}
-			<div className="min-w-0 flex-1">
-				{!continued && <AuthorLine author={author} time={time} />}
-				<p className={messageClass}>{message}</p>
+			<div
+				className={cn(
+					"flex max-w-[85%] min-w-0 flex-col gap-1",
+					mine ? "items-end" : "items-start",
+				)}
+			>
+				{!continued && (
+					<div className="w-full min-w-0">
+						<AuthorLine author={author} time={time} />
+					</div>
+				)}
+				<p
+					className={cn(
+						messageClass,
+						"rounded-2xl px-3.5 py-2",
+						mine
+							? "bg-primary/15"
+							: "bg-muted ring-1 ring-inset ring-border/60",
+						!continued && (mine ? "rounded-tr-md" : "rounded-tl-md"),
+					)}
+				>
+					{message}
+				</p>
 			</div>
 		</li>
 	);
@@ -778,21 +825,26 @@ function NarrationLine({
 	continued: boolean;
 }) {
 	return (
-		<li className={cn(continued && "-mt-2")}>
+		<li
+			data-feed-narration=""
+			className={cn("px-3 text-center", continued ? "-mt-1.5" : "pt-1")}
+		>
 			{!continued && (
-				<p className="flex items-baseline justify-between gap-2 text-[11px] text-muted-foreground">
+				<p className="flex items-baseline justify-center gap-2 text-[11px] font-semibold tracking-[0.12em] text-primary uppercase">
 					<span>Narração do mestre</span>
-					<span className="tabular-nums">{time}</span>
+					<span className="font-normal tracking-normal text-muted-foreground tabular-nums normal-case">
+						{time}
+					</span>
 				</p>
 			)}
-			<p className="text-[15px] leading-relaxed whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]">
+			<p className="mt-1 font-display text-[15px] leading-relaxed font-semibold whitespace-pre-wrap text-foreground [overflow-wrap:anywhere]">
 				{message}
 			</p>
 		</li>
 	);
 }
 
-/** O traço à esquerda e a linha "Sussurro" separam o que nem todos leem. */
+/** O contorno tracejado e a linha "Sussurro" separam o que nem todos leem. */
 function WhisperLine({
 	route,
 	time,
@@ -806,18 +858,19 @@ function WhisperLine({
 }) {
 	return (
 		<li
+			data-feed-whisper=""
 			className={cn(
-				"ml-4 border-l border-dashed border-primary/60 pl-5",
-				continued && "-mt-2.5 pt-1",
+				"rounded-2xl border border-dashed border-primary/60 px-3.5 py-2",
+				continued && "-mt-2",
 			)}
 		>
 			{!continued && (
-				<p className="flex items-baseline gap-1.5 text-xs text-muted-foreground">
+				<p className="mb-1 flex items-baseline gap-1.5 text-xs text-primary">
 					<Lock className="size-3 shrink-0 self-center" aria-hidden />
-					<span className="min-w-0 [overflow-wrap:anywhere]">
+					<span className="min-w-0 font-semibold [overflow-wrap:anywhere]">
 						Sussurro · {route}
 					</span>
-					<span className="ml-auto shrink-0 text-[11px] tabular-nums">
+					<span className="ml-auto shrink-0 text-[11px] text-muted-foreground tabular-nums">
 						{time}
 					</span>
 				</p>
@@ -883,7 +936,15 @@ function OutboxLine({
 	);
 }
 
-function FeedBody({ isGM, userId }: { isGM: boolean; userId: string | null }) {
+function FeedLog({
+	isGM,
+	userId,
+	tab,
+}: {
+	isGM: boolean;
+	userId: string | null;
+	tab: FeedTab;
+}) {
 	const campaignId = useRPGStore((state) => state.activeCampaignId);
 	const sceneId = useVTTStore((state) => state.activeSceneId);
 	const tokens = useVTTStore((state) => state.tokens);
@@ -971,6 +1032,8 @@ function FeedBody({ isGM, userId }: { isGM: boolean; userId: string | null }) {
 	const rows = useMemo(
 		() =>
 			entries
+				// O filtro de dano pendente vale mais que a aba escolhida.
+				.filter((entry) => filteredIds || feedTabShows(tab, entry.kind))
 				.filter(
 					(entry) =>
 						!entry.recipientIds ||
@@ -987,21 +1050,33 @@ function FeedBody({ isGM, userId }: { isGM: boolean; userId: string | null }) {
 					(a, b) =>
 						a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
 				),
-		[entries, sceneId, filteredIds, userId],
+		[entries, sceneId, filteredIds, userId, tab],
 	);
 
 	const battleKey = useBattleLog((state) => state.key);
 	const battleAll = useBattleLog((state) => state.lines);
 	// Linhas da luta entram entre as rolagens, pela hora em que esta tela viu.
 	const battle = useMemo(() => {
-		if (pendingOnly || battleKey !== `${userId ?? "visita"}:${sceneId}`)
+		if (
+			pendingOnly ||
+			tab === "chat" ||
+			battleKey !== `${userId ?? "visita"}:${sceneId}`
+		)
 			return [];
 		return battleAll.filter(
 			(line) =>
 				!sessionStartedAt ||
 				Date.parse(line.at) >= Date.parse(sessionStartedAt),
 		);
-	}, [battleAll, battleKey, userId, sceneId, sessionStartedAt, pendingOnly]);
+	}, [
+		battleAll,
+		battleKey,
+		userId,
+		sceneId,
+		sessionStartedAt,
+		pendingOnly,
+		tab,
+	]);
 	const battleBetween = (index: number) => {
 		if (!battle.length) return null;
 		const from = index > 0 ? Date.parse(rows[index - 1].createdAt) : -Infinity;
@@ -1017,7 +1092,11 @@ function FeedBody({ isGM, userId }: { isGM: boolean; userId: string | null }) {
 		);
 	};
 
-	const scope = `${sceneId}:${sessionId}:${pendingOnly}`;
+	const shownOutbox = useMemo(
+		() => outbox.filter((item) => feedTabShows(tab, item.content.kind)),
+		[outbox, tab],
+	);
+	const scope = `${sceneId}:${sessionId}:${pendingOnly}:${tab}`;
 	const { attach, onScroll, toEnd, unseen } = useFeedScroll(
 		scope,
 		rows,
@@ -1098,6 +1177,7 @@ function FeedBody({ isGM, userId }: { isGM: boolean; userId: string | null }) {
 				null,
 			color: player?.color,
 			isGM: master && Boolean(characterName || mine),
+			mine,
 			player:
 				characterName && !master
 					? mine
@@ -1164,7 +1244,7 @@ function FeedBody({ isGM, userId }: { isGM: boolean; userId: string | null }) {
 						)}
 						{!pendingOnly &&
 							rows.length === 0 &&
-							!outbox.length &&
+							!shownOutbox.length &&
 							!battle.length && (
 								<div className="m-auto flex flex-col items-center gap-2 py-8 text-center">
 									<span className="flex size-11 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
@@ -1181,7 +1261,9 @@ function FeedBody({ isGM, userId }: { isGM: boolean; userId: string | null }) {
 									</p>
 								</div>
 							)}
-						{(rows.length > 0 || outbox.length > 0 || battle.length > 0) && (
+						{(rows.length > 0 ||
+							shownOutbox.length > 0 ||
+							battle.length > 0) && (
 							<ul className="flex flex-col gap-3.5">
 								{rows.map((entry, index) => (
 									<Fragment key={entry.id}>
@@ -1254,7 +1336,7 @@ function FeedBody({ isGM, userId }: { isGM: boolean; userId: string | null }) {
 								))}
 								{battleBetween(rows.length)}
 								{!pendingOnly &&
-									outbox.map((item) => (
+									shownOutbox.map((item) => (
 										<OutboxLine
 											key={item.clientKey}
 											item={item}
@@ -1292,6 +1374,47 @@ function FeedBody({ isGM, userId }: { isGM: boolean; userId: string | null }) {
 					onSend={toEnd}
 				/>
 			</div>
+		</div>
+	);
+}
+
+/** Abas do painel: o mesmo feed filtrado, e as notas de quem está na mesa. */
+function FeedBody({ isGM, userId }: { isGM: boolean; userId: string | null }) {
+	const [tab, setTab] = useState<FeedTab>("all");
+	// Hora em que a conversa saiu de vista: o que chegar depois conta como novo.
+	const [chatHiddenAt, setChatHiddenAt] = useState<string | null>(null);
+	const sceneId = useVTTStore((state) => state.activeSceneId);
+	const entries = useRollStore(selectRollEntries);
+	const unread = useMemo(
+		() => unreadChatCount(entries, chatHiddenAt, userId, sceneId),
+		[entries, chatHiddenAt, userId, sceneId],
+	);
+
+	const choose = (next: FeedTab) => {
+		if (next === tab) return;
+		if (tab === "notes") void flushAllNotes();
+		const showsChat = feedTabShows(next, "chat");
+		if (showsChat) setChatHiddenAt(null);
+		else if (feedTabShows(tab, "chat"))
+			setChatHiddenAt(new Date().toISOString());
+		setTab(next);
+	};
+
+	return (
+		<div className="flex min-h-0 flex-1 flex-col gap-3">
+			<FeedTabs value={tab} onChange={choose} unread={unread} isGM={isGM} />
+			{/* O feed fica montado sob as notas: a mensagem em edição não se perde. */}
+			<div
+				hidden={tab === "notes"}
+				className={tab === "notes" ? undefined : "contents"}
+			>
+				<FeedLog isGM={isGM} userId={userId} tab={tab} />
+			</div>
+			{tab === "notes" && (
+				<div data-testid="feed-notes" className="flex min-h-0 flex-1 flex-col">
+					<VTTNotesContent isGM={isGM} />
+				</div>
+			)}
 		</div>
 	);
 }
