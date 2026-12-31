@@ -167,7 +167,7 @@ function NpcDetailPage() {
 					<div className="min-w-0">
 						<Link
 							to="/npcs"
-							className="inline-flex items-center gap-1.5 text-[12px] font-bold text-muted-foreground transition-colors hover:text-primary"
+							className="inline-flex min-h-11 items-center gap-1.5 text-[12px] font-bold text-muted-foreground transition-colors hover:text-primary"
 						>
 							<ArrowLeft className="h-3.5 w-3.5" />
 							Voltar para NPCs & Monstros
@@ -214,10 +214,10 @@ function NpcDetailPage() {
 									<HeroIcon className="h-3.5 w-3.5" />
 									{kindLabel}
 								</div>
-								<h1 className="font-display mt-3 truncate text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
+								<h1 className="font-display mt-3 [overflow-wrap:anywhere] text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
 									{npc.name || "Sem nome"}
 								</h1>
-								<p className="mt-2 text-[13px] text-muted-foreground">
+								<p className="mt-2 [overflow-wrap:anywhere] text-[13px] text-muted-foreground">
 									{subtitle || "Registro do mestre"}
 								</p>
 							</div>
@@ -289,7 +289,7 @@ function NpcDetailPage() {
 			</header>
 
 			<div className="grid gap-5 lg:grid-cols-[1fr_340px]">
-				<main className="grid content-start gap-5">
+				<main className="grid min-w-0 content-start gap-5">
 					<SectionCard
 						eyebrow="Resumo"
 						title="Identidade"
@@ -374,7 +374,7 @@ function NpcDetailPage() {
 					)}
 				</main>
 
-				<aside className="grid content-start gap-5">
+				<aside className="grid min-w-0 content-start gap-5">
 					<SectionCard
 						eyebrow="Estado"
 						title="Mesa"

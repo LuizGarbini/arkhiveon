@@ -126,7 +126,7 @@ function LoreDetailPage() {
 					<div className="min-w-0">
 						<Link
 							to="/lore"
-							className="inline-flex items-center gap-1.5 text-[12px] font-bold text-muted-foreground transition-colors hover:text-primary"
+							className="inline-flex min-h-11 items-center gap-1.5 text-[12px] font-bold text-muted-foreground transition-colors hover:text-primary"
 						>
 							<ArrowLeft className="h-3.5 w-3.5" />
 							Voltar para lore
@@ -170,10 +170,10 @@ function LoreDetailPage() {
 									<RpgTome className="h-3.5 w-3.5" />
 									Lore
 								</div>
-								<h1 className="font-display mt-3 truncate text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
+								<h1 className="font-display mt-3 [overflow-wrap:anywhere] text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
 									{currentLore.title || "Lore sem titulo"}
 								</h1>
-								<p className="mt-2 text-[13px] text-muted-foreground">
+								<p className="mt-2 [overflow-wrap:anywhere] text-[13px] text-muted-foreground">
 									{subtitle || "Arquivo do mundo"}
 								</p>
 							</div>
@@ -236,7 +236,7 @@ function LoreDetailPage() {
 			</header>
 
 			<div className="grid gap-5 lg:grid-cols-[1fr_340px]">
-				<main className="grid content-start gap-5">
+				<main className="grid min-w-0 content-start gap-5">
 					<DetailSection
 						eyebrow="Conteudo"
 						title="Registro principal"
@@ -285,7 +285,7 @@ function LoreDetailPage() {
 					</DetailSection>
 				</main>
 
-				<aside className="grid content-start gap-5">
+				<aside className="grid min-w-0 content-start gap-5">
 					<DetailSection eyebrow="Conexões" title="Vínculos">
 						<EntityLinkChips
 							links={currentLore.entityLinks}

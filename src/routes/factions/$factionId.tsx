@@ -132,7 +132,7 @@ function FactionDetailPage() {
 					<div className="min-w-0">
 						<Link
 							to="/factions"
-							className="inline-flex items-center gap-1.5 text-[12px] font-bold text-muted-foreground transition-colors hover:text-primary"
+							className="inline-flex min-h-11 items-center gap-1.5 text-[12px] font-bold text-muted-foreground transition-colors hover:text-primary"
 						>
 							<ArrowLeft className="h-3.5 w-3.5" />
 							Voltar para facções
@@ -173,10 +173,10 @@ function FactionDetailPage() {
 									<RpgBanner className="h-3.5 w-3.5" />
 									Facção
 								</div>
-								<h1 className="font-display mt-3 truncate text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
+								<h1 className="font-display mt-3 [overflow-wrap:anywhere] text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
 									{faction.name || "Facção sem nome"}
 								</h1>
-								<p className="mt-2 text-[13px] text-muted-foreground">
+								<p className="mt-2 [overflow-wrap:anywhere] text-[13px] text-muted-foreground">
 									{subtitle || "Organização do Mundo"}
 								</p>
 							</div>
@@ -246,7 +246,7 @@ function FactionDetailPage() {
 			</header>
 
 			<div className="grid gap-5 lg:grid-cols-[1fr_340px]">
-				<main className="grid content-start gap-5">
+				<main className="grid min-w-0 content-start gap-5">
 					<DetailSection
 						eyebrow="Resumo"
 						title="Identidade"
@@ -327,7 +327,7 @@ function FactionDetailPage() {
 					</DetailSection>
 				</main>
 
-				<aside className="grid content-start gap-5">
+				<aside className="grid min-w-0 content-start gap-5">
 					<DetailSection
 						eyebrow="Relação"
 						title={

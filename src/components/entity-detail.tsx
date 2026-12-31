@@ -20,16 +20,16 @@ export function DetailSection({
 	return (
 		<section
 			className={cn(
-				"relative rounded-2xl border border-border/70 bg-card/80 p-5 shadow-sm shadow-black/5",
+				"relative min-w-0 rounded-2xl border border-border/70 bg-card/80 p-5 shadow-sm shadow-black/5",
 				className,
 			)}
 		>
 			<div className="flex items-start justify-between gap-3">
-				<div>
+				<div className="min-w-0">
 					<p className="text-[9px] font-bold uppercase tracking-[0.22em] text-primary">
 						{eyebrow}
 					</p>
-					<h2 className="font-display mt-1 text-xl font-bold text-foreground">
+					<h2 className="font-display mt-1 [overflow-wrap:anywhere] text-xl font-bold text-foreground">
 						{title}
 					</h2>
 				</div>
@@ -96,7 +96,7 @@ export function DetailInfo({
 					{label}
 				</p>
 			</div>
-			<p className="mt-1 text-[13px] font-semibold text-foreground">
+			<p className="mt-1 [overflow-wrap:anywhere] text-[13px] font-semibold text-foreground">
 				{formatDetailValue(value)}
 			</p>
 		</div>
@@ -121,7 +121,7 @@ export function DetailText({
 			)}
 			<p
 				className={cn(
-					"whitespace-pre-wrap text-[13px] leading-relaxed text-foreground/90",
+					"whitespace-pre-wrap [overflow-wrap:anywhere] text-[13px] leading-relaxed text-foreground/90",
 					title && "mt-2",
 					mono && "font-mono text-[12px]",
 				)}
