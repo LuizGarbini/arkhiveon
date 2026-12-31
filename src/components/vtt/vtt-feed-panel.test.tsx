@@ -588,7 +588,7 @@ describe("feed da mesa", () => {
 			await screen.findByRole("dialog", { name: "Rolagens e chat" }),
 		).toBeTruthy();
 		expect(document.querySelector("[data-slot='dialog-overlay']")).toBeNull();
-		const toggle = await screen.findByRole("button", { name: "Dados" });
+		const toggle = await screen.findByRole("button", { name: "Rolagem" });
 		expect(toggle.getAttribute("aria-expanded")).toBe("false");
 		const input = screen.getByLabelText("Mensagem");
 		fireEvent.change(input, { target: { value: "Minha ação" } });
