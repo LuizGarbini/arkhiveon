@@ -199,7 +199,8 @@ export function SheetHeader({
 				>
 					{character.system === "ordem" && (
 						<>
-							<CrisImportDialog />
+							{/* Importar cria uma ficha nova: só quem conduz a mesa pode. */}
+							{!isViewer && <CrisImportDialog />}
 							<Link
 								to="/arquivos-secretos"
 								className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-border/80 bg-background/65 px-3 py-1.5 text-xs font-semibold transition-colors hover:bg-primary/10 hover:text-primary"

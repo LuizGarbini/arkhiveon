@@ -10,6 +10,8 @@ import type { Character, TempBonus, TrainingActivity } from "@/lib/store/types";
 interface CharacterTrainingFieldsProps {
 	character: Character;
 	onUpdateCharacter: (patch: Partial<Character>) => void;
+	/** Falso para quem só lê a ficha: some o que adiciona, ajusta ou apaga. */
+	canEdit?: boolean;
 }
 
 const TRAINING_CATEGORY_LABELS: Record<
@@ -25,6 +27,7 @@ const TRAINING_CATEGORY_LABELS: Record<
 export function CharacterTrainingFields({
 	character,
 	onUpdateCharacter,
+	canEdit = true,
 }: CharacterTrainingFieldsProps) {
 	const trainingList = character.trainingList || [];
 	const tempBonusesList = character.tempBonusesList || [];
@@ -127,16 +130,18 @@ export function CharacterTrainingFields({
 							)
 						)}
 					</div>
-					<Button
-						type="button"
-						size="xs"
-						variant="ghost"
-						onClick={() => setIsAddingTraining(!isAddingTraining)}
-						className="gap-1 text-xs text-muted-foreground hover:text-foreground"
-					>
-						<Plus className="h-3.5 w-3.5" />
-						{isAddingTraining ? "Cancelar" : "Novo Treino"}
-					</Button>
+					{canEdit && (
+						<Button
+							type="button"
+							size="xs"
+							variant="ghost"
+							onClick={() => setIsAddingTraining(!isAddingTraining)}
+							className="gap-1 text-xs text-muted-foreground hover:text-foreground"
+						>
+							<Plus className="h-3.5 w-3.5" />
+							{isAddingTraining ? "Cancelar" : "Novo Treino"}
+						</Button>
+					)}
 				</div>
 
 				{isAddingTraining && (
@@ -247,44 +252,46 @@ export function CharacterTrainingFields({
 										</div>
 									</div>
 
-									<div className="flex items-center gap-2 sm:gap-1 shrink-0 self-end sm:self-center">
-										<Button
-											type="button"
-											variant="outline"
-											size="xs"
-											className="tabular-nums"
-											onClick={() => handleUpdateHours(item.id, -5)}
-										>
-											-5h
-										</Button>
-										<Button
-											type="button"
-											variant="outline"
-											size="xs"
-											className="tabular-nums"
-											onClick={() => handleUpdateHours(item.id, 5)}
-										>
-											+5h
-										</Button>
-										<Button
-											type="button"
-											variant="outline"
-											size="xs"
-											className="tabular-nums"
-											onClick={() => handleUpdateHours(item.id, 20)}
-										>
-											+20h
-										</Button>
-										<Button
-											type="button"
-											variant="ghost"
-											size="icon-xs"
-											onClick={() => handleRemoveTraining(item.id)}
-											className="text-muted-foreground hover:text-rose-400 hover:bg-rose-500/10"
-										>
-											<Trash2 className="h-3.5 w-3.5" />
-										</Button>
-									</div>
+									{canEdit && (
+										<div className="flex items-center gap-2 sm:gap-1 shrink-0 self-end sm:self-center">
+											<Button
+												type="button"
+												variant="outline"
+												size="xs"
+												className="tabular-nums"
+												onClick={() => handleUpdateHours(item.id, -5)}
+											>
+												-5h
+											</Button>
+											<Button
+												type="button"
+												variant="outline"
+												size="xs"
+												className="tabular-nums"
+												onClick={() => handleUpdateHours(item.id, 5)}
+											>
+												+5h
+											</Button>
+											<Button
+												type="button"
+												variant="outline"
+												size="xs"
+												className="tabular-nums"
+												onClick={() => handleUpdateHours(item.id, 20)}
+											>
+												+20h
+											</Button>
+											<Button
+												type="button"
+												variant="ghost"
+												size="icon-xs"
+												onClick={() => handleRemoveTraining(item.id)}
+												className="text-muted-foreground hover:text-rose-400 hover:bg-rose-500/10"
+											>
+												<Trash2 className="h-3.5 w-3.5" />
+											</Button>
+										</div>
+									)}
 								</li>
 							);
 						})}
@@ -312,16 +319,18 @@ export function CharacterTrainingFields({
 							)
 						)}
 					</div>
-					<Button
-						type="button"
-						size="xs"
-						variant="ghost"
-						onClick={() => setIsAddingBonus(!isAddingBonus)}
-						className="gap-1 text-xs text-muted-foreground hover:text-foreground"
-					>
-						<Plus className="h-3.5 w-3.5" />
-						{isAddingBonus ? "Cancelar" : "Novo Buff"}
-					</Button>
+					{canEdit && (
+						<Button
+							type="button"
+							size="xs"
+							variant="ghost"
+							onClick={() => setIsAddingBonus(!isAddingBonus)}
+							className="gap-1 text-xs text-muted-foreground hover:text-foreground"
+						>
+							<Plus className="h-3.5 w-3.5" />
+							{isAddingBonus ? "Cancelar" : "Novo Buff"}
+						</Button>
+					)}
 				</div>
 
 				{isAddingBonus && (
@@ -397,15 +406,17 @@ export function CharacterTrainingFields({
 									)}
 								</div>
 
-								<Button
-									type="button"
-									variant="ghost"
-									size="icon-xs"
-									onClick={() => handleRemoveBonus(bonus.id)}
-									className="text-muted-foreground hover:text-rose-400 hover:bg-rose-500/10 shrink-0"
-								>
-									<Trash2 className="h-3.5 w-3.5" />
-								</Button>
+								{canEdit && (
+									<Button
+										type="button"
+										variant="ghost"
+										size="icon-xs"
+										onClick={() => handleRemoveBonus(bonus.id)}
+										className="text-muted-foreground hover:text-rose-400 hover:bg-rose-500/10 shrink-0"
+									>
+										<Trash2 className="h-3.5 w-3.5" />
+									</Button>
+								)}
 							</li>
 						))}
 					</ul>
