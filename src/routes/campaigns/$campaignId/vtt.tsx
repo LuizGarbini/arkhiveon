@@ -193,6 +193,10 @@ import {
 } from "@/lib/vtt/studio-draft";
 import { studioEnemySheet } from "@/lib/vtt/studio-enemy-sheet";
 import { studioEntrance } from "@/lib/vtt/studio-environment";
+import {
+	enterTableCampaign,
+	leaveTableCampaign,
+} from "@/lib/vtt/table-campaign";
 import { useTableConnection } from "@/lib/vtt/table-connection";
 import type { VTTSpellTemplate } from "@/lib/vtt/template-math";
 import {
@@ -269,6 +273,10 @@ function readCampaignCharacters() {
 }
 
 export const Route = createFileRoute("/campaigns/$campaignId/vtt")({
+	// Na entrada, e não em beforeLoad: o pré-carregamento do link não troca nada.
+	onEnter: ({ params }) => enterTableCampaign(params.campaignId),
+	onStay: ({ params }) => enterTableCampaign(params.campaignId),
+	onLeave: leaveTableCampaign,
 	component: VTTPage,
 });
 
