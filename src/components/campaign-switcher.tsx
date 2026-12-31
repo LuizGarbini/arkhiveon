@@ -7,7 +7,7 @@ import {
 	Trash2,
 	UserPlus,
 } from "lucide-react";
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, useEffect, useMemo, useState } from "react";
 import { useToast } from "@/components/ui/toast";
 import { useAuth } from "@/lib/auth";
 import { useRPGStore } from "@/lib/store";
@@ -37,6 +37,7 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
+import { MountOnceOpen } from "./ui/mount-once-open";
 import { Skeleton } from "./ui/skeleton";
 import { WorldForm } from "./world-form";
 
@@ -146,8 +147,6 @@ export function CampaignSwitcher({
 	const [isDeletingCampaign, setIsDeletingCampaign] = useState(false);
 	const [campaignToDelete, setCampaignToDelete] = useState<string | null>(null);
 	const [campaignToEdit, setCampaignToEdit] = useState<Campaign | null>(null);
-	// Fica montado depois da primeira edição para a janela fechar animando.
-	const [editFormRequested, setEditFormRequested] = useState(false);
 	const [campaignEditTab, setCampaignEditTab] = useState<"general" | "members">(
 		"general",
 	);
@@ -499,7 +498,6 @@ export function CampaignSwitcher({
 														event.preventDefault();
 														event.stopPropagation();
 														setIsOpen(false);
-														setEditFormRequested(true);
 														setCampaignToEdit(campaign);
 														onOpenForm?.();
 														setCampaignEditTab("members");
@@ -515,7 +513,6 @@ export function CampaignSwitcher({
 														event.preventDefault();
 														event.stopPropagation();
 														setIsOpen(false);
-														setEditFormRequested(true);
 														setCampaignToEdit(campaign);
 														onOpenForm?.();
 														setCampaignEditTab("general");
@@ -556,16 +553,14 @@ export function CampaignSwitcher({
 				</DropdownMenuContent>
 			</DropdownMenu>
 
-			{campaignFormSession > 0 && (
-				<Suspense fallback={null}>
-					<CampaignForm
-						key={campaignFormSession}
-						open={showCampaignForm}
-						onOpenChange={setShowCampaignForm}
-						defaultWorldId={campaignWorldPreset}
-					/>
-				</Suspense>
-			)}
+			<MountOnceOpen open={showCampaignForm}>
+				<CampaignForm
+					key={campaignFormSession}
+					open={showCampaignForm}
+					onOpenChange={setShowCampaignForm}
+					defaultWorldId={campaignWorldPreset}
+				/>
+			</MountOnceOpen>
 			<WorldForm
 				open={showWorldForm}
 				onOpenChange={setShowWorldForm}
@@ -584,16 +579,14 @@ export function CampaignSwitcher({
 				onOpenChange={(open) => !open && setWorldToEdit(null)}
 				world={worldToEdit}
 			/>
-			{editFormRequested && (
-				<Suspense fallback={null}>
-					<CampaignForm
-						open={!!campaignToEdit}
-						onOpenChange={(open) => !open && setCampaignToEdit(null)}
-						campaign={campaignToEdit}
-						defaultTab={campaignEditTab}
-					/>
-				</Suspense>
-			)}
+			<MountOnceOpen open={!!campaignToEdit}>
+				<CampaignForm
+					open={!!campaignToEdit}
+					onOpenChange={(open) => !open && setCampaignToEdit(null)}
+					campaign={campaignToEdit}
+					defaultTab={campaignEditTab}
+				/>
+			</MountOnceOpen>
 
 			<Dialog
 				open={!!campaignToDelete}
