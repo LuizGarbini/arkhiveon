@@ -364,7 +364,11 @@ function QuestsPage() {
 					/>
 
 					{/* Modal de Criação */}
-					<Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
+					<Dialog
+						open={isCreateOpen}
+						onOpenChange={setIsCreateOpen}
+						keepTypedOnOutsidePress
+					>
 						<DialogContent className="max-w-xl">
 							<DialogHeader>
 								<DialogTitle className="font-display flex items-center gap-2">
@@ -384,6 +388,7 @@ function QuestsPage() {
 					<Dialog
 						open={!!editingQuest}
 						onOpenChange={(open) => !open && setEditingQuest(null)}
+						keepTypedOnOutsidePress
 					>
 						<DialogContent className="max-w-xl">
 							<DialogHeader>

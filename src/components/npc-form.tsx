@@ -108,7 +108,7 @@ function NpcFormDialog({
 	const setOpen = onOpenChange ?? setInternalOpen;
 
 	return (
-		<Dialog open={open} onOpenChange={setOpen}>
+		<Dialog open={open} onOpenChange={setOpen} keepTypedOnOutsidePress>
 			{trigger && <DialogTrigger render={trigger as React.ReactElement} />}
 			<DialogContent className="max-w-2xl! h-[680px] max-h-[90vh] flex flex-col p-0 overflow-hidden">
 				{open && (
