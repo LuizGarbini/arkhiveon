@@ -23,6 +23,7 @@ import {
 import { ordemRitualStats } from "@/lib/ordem/patente";
 import { ordemResources } from "@/lib/ordem/resources";
 import { ordemInitiativeText } from "@/lib/ordem/skills";
+import { armorLabel } from "@/lib/sheet-labels";
 import type { Character, SheetModuleConfig, Spell } from "@/lib/store";
 import {
 	getAttributeExtraInfo,
@@ -268,7 +269,7 @@ export function SheetModuleContent({
 				<div className="grid gap-3 sm:grid-cols-3">
 					<CombatMetricCard
 						Icon={Shield}
-						label="CA"
+						label={armorLabel(character.system)}
 						value={String(combat.ac.total)}
 						caption={armorClassCaption(combat.ac)}
 						stat={combat.ac}
