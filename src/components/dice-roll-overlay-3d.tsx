@@ -3,16 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { createD10Geometry, getD10FaceData } from "./dice-geometry";
 
-export type AnimatedDie = "d4" | "d6" | "d8" | "d10" | "d12" | "d20" | "d100";
-
-interface DiceRollOverlayProps {
-	open: boolean;
-	attributeLabel: string;
-	diceType: AnimatedDie;
-	modifier?: number;
-	onComplete: (value: number) => void;
-	onClose: () => void;
-}
+import type { AnimatedDie, DiceRollOverlayProps } from "./dice-roll-overlay";
 
 // ============================================================
 // Constantes de Timing (milissegundos)
@@ -136,14 +127,9 @@ function computeFaceGeometry(
 }
 
 // ============================================================
-// Componente Principal
+// Componente Principal (montado por `DiceRollOverlay`, sob demanda)
 // ============================================================
-export function DiceRollOverlay({ open, ...roll }: DiceRollOverlayProps) {
-	// Cada rolagem monta de novo: o número da anterior nunca pisca na nova.
-	return open ? <RollingDie {...roll} /> : null;
-}
-
-function RollingDie({
+export function RollingDie({
 	attributeLabel,
 	diceType,
 	modifier = 0,
