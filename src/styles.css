@@ -1226,6 +1226,20 @@
   100% { filter: drop-shadow(0 0 0 transparent); }
 }
 
+/* Lista rolável da lateral: sem barra de rolagem, uma sombra suave aparece só
+   na borda onde ainda há itens escondidos (as duas primeiras camadas rolam com
+   o conteúdo e cobrem a sombra quando a lista chega ao fim). */
+@utility sidebar-scroll-hint {
+  background:
+    linear-gradient(var(--sidebar) 40%, transparent) center top,
+    linear-gradient(transparent, var(--sidebar) 60%) center bottom,
+    linear-gradient(color-mix(in oklch, var(--foreground) 10%, transparent), transparent) center top,
+    linear-gradient(transparent, color-mix(in oklch, var(--foreground) 10%, transparent)) center bottom;
+  background-repeat: no-repeat;
+  background-size: 100% 32px, 100% 32px, 100% 10px, 100% 10px;
+  background-attachment: local, local, scroll, scroll;
+}
+
 /* ─── Superfícies estilo Blitz ───
    Um só nível de contêiner: painel preenchido + contorno interno de 1px.
    Nunca painel dentro de painel; dentro dele, linhas com hover de fundo.
