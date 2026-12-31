@@ -48,6 +48,10 @@ import {
 import type { CustomTemplate, RpgSystem, SheetModuleConfig } from "@/lib/store";
 import { useActiveCampaignRole, useRPGStore } from "@/lib/store";
 import type { CreateCharacterResult } from "@/lib/store/character-slice";
+import {
+	FREE_CREATION_LIMIT,
+	isCreationLimitReached,
+} from "@/lib/store/sync-slice";
 import { SYSTEM_CONFIG } from "@/lib/systems";
 
 export const Route = createFileRoute("/sheets/new")({
@@ -179,6 +183,7 @@ function SheetWizard({
 }) {
 	const navigate = useNavigate();
 	const createCharacter = useRPGStore((state) => state.createCharacter);
+	const limitReached = useRPGStore(isCreationLimitReached);
 	const customTemplates = useRPGStore(
 		(state) => state.customTemplates ?? EMPTY_TEMPLATES,
 	);
@@ -421,6 +426,25 @@ function SheetWizard({
 				onSelectStep={handleStepSelect}
 				stepError={stepError}
 			/>
+
+			{limitReached && !saveError && (
+				<output className="block rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm leading-relaxed text-foreground">
+					<p className="font-semibold">
+						O limite de {FREE_CREATION_LIMIT} registros do plano gratuito foi
+						atingido.
+					</p>
+					<p className="mt-1 text-muted-foreground">
+						Você pode montar a ficha, mas ela só será salva com o plano Pro ou
+						depois de liberar espaço.{" "}
+						<Link
+							to="/billing"
+							className="font-medium text-primary underline-offset-4 hover:underline"
+						>
+							Ver planos
+						</Link>
+					</p>
+				</output>
+			)}
 
 			{/* Step Body */}
 			<form onSubmit={handleSubmit(onSubmit)} className="space-y-8">

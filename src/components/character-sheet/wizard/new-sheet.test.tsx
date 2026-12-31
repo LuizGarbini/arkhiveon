@@ -184,6 +184,21 @@ describe("criar ficha", () => {
 		vi.restoreAllMocks();
 	});
 
+	it("no limite do plano gratuito, avisa já no primeiro passo", () => {
+		open();
+		expect(screen.queryByText(/limite de 20 registros/i)).toBeNull();
+		cleanup();
+		open();
+		act(() => useRPGStore.setState({ globalRecordsCount: 20 }));
+		expect(screen.getByRole("status").textContent).toMatch(
+			/limite de 20 registros do plano gratuito/i,
+		);
+		expect(screen.getByRole("link", { name: "Ver planos" })).toBeTruthy();
+		act(() => useRPGStore.setState({ userPlan: "pro" }));
+		expect(screen.queryByText(/limite de 20 registros/i)).toBeNull();
+		act(() => useRPGStore.setState({ userPlan: "free" }));
+	});
+
 	it("um personagem pronto vai direto à revisão e grava a ficha completa", async () => {
 		open();
 		const now = Date.now();
