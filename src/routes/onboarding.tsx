@@ -14,6 +14,8 @@ import {
 	normalizeOnboardingName,
 	ONBOARDING_MAX_DESC_LENGTH,
 	ONBOARDING_MAX_NAME_LENGTH,
+	ONBOARDING_SYSTEMS,
+	type OnboardingSystem,
 	validateOnboardingName,
 } from "@/lib/onboarding-validation";
 import { useRPGStore } from "@/lib/store";
@@ -49,6 +51,8 @@ function OnboardingPage() {
 	const [worldName, setWorldName] = useState("");
 	const [campaignName, setCampaignName] = useState("");
 	const [campaignDesc, setCampaignDesc] = useState("");
+	const [campaignSystem, setCampaignSystem] =
+		useState<OnboardingSystem>("dnd5e");
 	const [submissionError, setSubmissionError] = useState<{
 		message: string;
 		step: "world" | "campaign";
@@ -122,7 +126,7 @@ function OnboardingPage() {
 			const created = await createCampaign(
 				normalizeOnboardingName(campaignName),
 				description,
-				{ worldId },
+				{ worldId, system: campaignSystem },
 			);
 			await switchCampaign(created.id);
 			await loadRemoteData();
@@ -287,6 +291,48 @@ function OnboardingPage() {
 										className="h-11 border-white/15 bg-white/5 text-white placeholder:text-white/35"
 									/>
 								</div>
+								<fieldset className="flex min-w-0 flex-col gap-1.5">
+									<legend className="mb-1.5 text-[11px] font-bold uppercase tracking-[0.18em] text-white/55">
+										Sistema da mesa
+									</legend>
+									<div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+										{ONBOARDING_SYSTEMS.map((option) => {
+											const selected = campaignSystem === option.id;
+											return (
+												<label
+													key={option.id}
+													className={cn(
+														"flex min-h-[44px] cursor-pointer flex-col justify-center rounded-xl border px-3 py-2 text-left transition-colors duration-150 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary",
+														selected
+															? "border-primary bg-primary/15 text-white"
+															: "border-white/15 bg-white/5 text-white/75 hover:border-white/30",
+														busy && "cursor-not-allowed opacity-60",
+													)}
+												>
+													<input
+														type="radio"
+														name="onboarding-system"
+														value={option.id}
+														checked={selected}
+														disabled={busy}
+														onChange={() => setCampaignSystem(option.id)}
+														className="sr-only"
+													/>
+													<span className="text-[13px] font-semibold leading-tight">
+														{option.name}
+													</span>
+													<span className="text-[11px] text-white/50">
+														{option.tag}
+													</span>
+												</label>
+											);
+										})}
+									</div>
+									<p className="text-[12px] text-white/50">
+										Define as fichas e as rolagens da mesa. Dá para trocar
+										depois nas configurações da campanha.
+									</p>
+								</fieldset>
 								<div className="flex flex-col gap-1.5">
 									<label
 										htmlFor={campaignDescId}
