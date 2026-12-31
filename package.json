@@ -8,6 +8,7 @@
 		"build": "vite build --configLoader runner && tsc",
 		"serve": "vite preview",
 		"test": "vitest run --configLoader runner",
+		"test:e2e": "playwright test --config e2e/playwright.config.ts",
 		"format": "biome format",
 		"lint": "biome lint",
 		"check": "biome check",
@@ -87,6 +88,7 @@
 	"devDependencies": {
 		"@biomejs/biome": "2.2.4",
 		"@capacitor/cli": "~8.5.3",
+		"@playwright/test": "1.62.1",
 		"@tanstack/devtools-vite": "^0.8.7",
 		"@testing-library/dom": "^10.4.0",
 		"@testing-library/react": "^16.2.0",
