@@ -1,10 +1,9 @@
 /**
  * stripe-plan — o que cada evento do Stripe faz com o plano do usuário.
  *
- * Sem dependência de Deno: roda na Edge Function `stripe-webhook` e nos testes
- * do Vitest. A função grava o plano por `upsertPlan` (injetada) e responde ao
- * Stripe só com o resultado: falha de gravação vira 500, para o Stripe reenviar
- * o evento (200 faz o Stripe desistir de reenviar).
+ * Sem dependência de Deno: roda nas Edge Functions do Stripe e nos testes do
+ * Vitest. O acesso ao Stripe e ao banco é injetado. Falha de leitura ou de
+ * gravação vira 500, para o Stripe reenviar o evento (200 faz ele desistir).
  */
 
 export type Plan = "pro" | "free";
@@ -34,64 +33,120 @@ function nonEmptyString(value: unknown): string | null {
 	return typeof value === "string" && value.length > 0 ? value : null;
 }
 
-/** Assinou: o checkout leva o id do usuário em `client_reference_id`. */
-function fromCheckout(object: unknown): PlanChange | null {
-	const userId = nonEmptyString(field(object, "client_reference_id"));
-	return userId ? { userId, plan: "pro" } : null;
+/** Cliente do Stripe: vem como id ou como objeto expandido. */
+export function stripeId(value: unknown): string | null {
+	return nonEmptyString(value) ?? nonEmptyString(field(value, "id"));
 }
 
-/** Cancelou: o id do usuário vem da metadata gravada na assinatura. */
-function fromSubscriptionDeleted(object: unknown): PlanChange | null {
-	const userId = nonEmptyString(
-		field(field(object, "metadata"), "supabase_user_id"),
-	);
-	return userId ? { userId, plan: "free" } : null;
+export interface SubscriptionLike {
+	status: string;
+	metadata?: Record<string, string> | null;
 }
 
-/** Mudança de plano que o evento pede; `null` se o evento não mexe no plano. */
-export function planChangeFromEvent(event: StripeEventLike): PlanChange | null {
-	if (event.type === "checkout.session.completed")
-		return fromCheckout(event.data.object);
-	if (event.type === "customer.subscription.deleted")
-		return fromSubscriptionDeleted(event.data.object);
-	return null;
+/**
+ * Situações que mantêm o Pro. `past_due` entra porque é o prazo em que o Stripe
+ * ainda tenta cobrar de novo; quando desiste, a assinatura vira `canceled` ou
+ * `unpaid` e o plano volta ao grátis.
+ */
+const PRO_STATUSES = new Set(["active", "trialing", "past_due"]);
+
+/**
+ * Assinaturas que ainda existem para o Stripe. Com uma delas, abrir outro
+ * checkout cobraria o mestre duas vezes: ele vai para o portal.
+ */
+const OPEN_STATUSES = new Set([...PRO_STATUSES, "unpaid", "paused"]);
+
+export function planFromSubscriptions(
+	subscriptions: readonly SubscriptionLike[],
+): Plan {
+	return subscriptions.some((item) => PRO_STATUSES.has(item.status))
+		? "pro"
+		: "free";
 }
 
-/** Eventos que pedem mudança de plano (para separar "sem usuário" de "ignorado"). */
+export function hasOpenSubscription(
+	subscriptions: readonly SubscriptionLike[],
+): boolean {
+	return subscriptions.some((item) => OPEN_STATUSES.has(item.status));
+}
+
+/** Eventos que podem mudar o plano. O resto é respondido com 200 e ignorado. */
 const PLAN_EVENTS = new Set([
 	"checkout.session.completed",
+	"customer.subscription.created",
+	"customer.subscription.updated",
 	"customer.subscription.deleted",
+	"customer.subscription.paused",
+	"customer.subscription.resumed",
 ]);
 
+/** De quem é o evento: usuário do app e cliente do Stripe. */
+export function ownerFromEvent(
+	event: StripeEventLike,
+): { userId: string; customerId: string } | null {
+	if (!PLAN_EVENTS.has(event.type)) return null;
+	const object = event.data.object;
+	const userId = nonEmptyString(
+		event.type === "checkout.session.completed"
+			? field(object, "client_reference_id")
+			: field(field(object, "metadata"), "supabase_user_id"),
+	);
+	const customerId = stripeId(field(object, "customer"));
+	return userId && customerId ? { userId, customerId } : null;
+}
+
+export interface WebhookDeps {
+	/** Todas as assinaturas do cliente, como estão no Stripe agora. */
+	loadSubscriptions: (customerId: string) => Promise<SubscriptionLike[]>;
+	upsertPlan: (change: PlanChange) => Promise<{ message: string } | null>;
+}
+
+/**
+ * O evento só avisa que algo mudou. O plano sai do estado atual no Stripe, não
+ * do conteúdo do evento: assim um evento repetido, atrasado ou fora de ordem
+ * grava sempre o valor certo, e encerrar uma assinatura duplicada não rebaixa
+ * quem ainda tem outra ativa.
+ */
 export async function handleStripeEvent(
 	event: StripeEventLike,
-	upsertPlan: (change: PlanChange) => Promise<{ message: string } | null>,
+	{ loadSubscriptions, upsertPlan }: WebhookDeps,
 	log: Pick<Console, "error" | "log" | "warn"> = console,
 ): Promise<WebhookResult> {
 	if (!PLAN_EVENTS.has(event.type)) {
-		if (event.type === "invoice.payment_failed") {
-			log.warn(
-				`Payment failed for customer ${String(field(event.data.object, "customer"))}.`,
-			);
-		} else {
-			log.log(`Unhandled event type: ${event.type}`);
-		}
+		log.log(`Unhandled event type: ${event.type}`);
 		return { status: 200, body: { received: true } };
 	}
 
-	const change = planChangeFromEvent(event);
-	if (!change) {
+	const owner = ownerFromEvent(event);
+	if (!owner) {
 		// Reenviar não ajuda: o evento não diz de quem é. Fica no log.
-		log.error(`${event.type}: evento sem o id do usuário.`);
+		log.error(`${event.type}: evento sem o id do usuário ou do cliente.`);
 		return { status: 200, body: { received: true, skipped: "no_user" } };
 	}
 
-	const error = await upsertPlan(change);
+	let plan: Plan;
+	try {
+		const subscriptions = await loadSubscriptions(owner.customerId);
+		plan = planFromSubscriptions(
+			subscriptions.filter(
+				(item) => item.metadata?.supabase_user_id === owner.userId,
+			),
+		);
+	} catch (err) {
+		// Sem saber a situação, não muda o plano: 500 faz o Stripe reenviar.
+		log.error(
+			"Failed to read subscriptions:",
+			err instanceof Error ? err.message : "unknown",
+		);
+		return { status: 500, body: { error: "Subscription lookup failed." } };
+	}
+
+	const error = await upsertPlan({ userId: owner.userId, plan });
 	if (error) {
-		log.error(`Failed to set plan ${change.plan}:`, error.message);
+		log.error(`Failed to set plan ${plan}:`, error.message);
 		return { status: 500, body: { error: "Plan update failed." } };
 	}
-	log.log(`User ${change.userId} set to ${change.plan}.`);
+	log.log(`User ${owner.userId} set to ${plan}.`);
 	return { status: 200, body: { received: true } };
 }
 
@@ -123,4 +178,28 @@ export function resolveReturnOrigin(
 	} catch {
 		return fallback;
 	}
+}
+
+/**
+ * Endereço de volta a partir do pedido e da configuração. Com APP_URL ou
+ * APP_ALLOWED_ORIGINS, só vale o que estiver na lista; sem nenhum dos dois,
+ * aceita a origem enviada (validada, sem caminho).
+ */
+export function returnOriginFromConfig(
+	requested: unknown,
+	appUrl: string,
+	allowedList: string,
+): string {
+	const allowed = allowedList
+		.split(",")
+		.map((item) => item.trim())
+		.filter(Boolean);
+	if (appUrl || allowed.length > 0)
+		return resolveReturnOrigin(requested, appUrl || allowed[0], allowed);
+	console.warn("APP_URL não configurado; aceitando a origem enviada.");
+	return resolveReturnOrigin(
+		requested,
+		"http://localhost:3000",
+		typeof requested === "string" ? [requested] : [],
+	);
 }

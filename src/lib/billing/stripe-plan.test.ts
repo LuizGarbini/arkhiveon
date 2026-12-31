@@ -1,41 +1,91 @@
 import { describe, expect, it, vi } from "vitest";
 import {
 	handleStripeEvent,
+	hasOpenSubscription,
+	ownerFromEvent,
 	type PlanChange,
-	planChangeFromEvent,
+	planFromSubscriptions,
 	resolveReturnOrigin,
+	returnOriginFromConfig,
+	type SubscriptionLike,
 } from "../../../supabase/functions/_shared/stripe-plan";
 
 const quiet = { error: vi.fn(), log: vi.fn(), warn: vi.fn() };
 const checkout = (userId: string | null) => ({
 	type: "checkout.session.completed",
-	data: { object: { client_reference_id: userId } },
+	data: { object: { client_reference_id: userId, customer: "cus_1" } },
 });
-const canceled = (userId?: string) => ({
-	type: "customer.subscription.deleted",
-	data: { object: { metadata: userId ? { supabase_user_id: userId } : {} } },
+const subscription = (type: string, userId?: string) => ({
+	type: `customer.subscription.${type}`,
+	data: {
+		object: {
+			customer: "cus_1",
+			metadata: userId ? { supabase_user_id: userId } : {},
+		},
+	},
+});
+const sub = (status: string, userId = "u1"): SubscriptionLike => ({
+	status,
+	metadata: { supabase_user_id: userId },
 });
 
-describe("o que o evento pede", () => {
-	it("checkout concluído vira Pro e cancelamento vira grátis", () => {
-		expect(planChangeFromEvent(checkout("u1"))).toEqual({
-			userId: "u1",
-			plan: "pro",
-		});
-		expect(planChangeFromEvent(canceled("u2"))).toEqual({
-			userId: "u2",
-			plan: "free",
-		});
+/** Roda o evento com as assinaturas que o Stripe teria agora. */
+async function run(
+	event: Parameters<typeof handleStripeEvent>[0],
+	subscriptions: SubscriptionLike[],
+	upsertError: { message: string } | null = null,
+) {
+	const upsertPlan = vi.fn(async (_: PlanChange) => upsertError);
+	const loadSubscriptions = vi.fn(async (_: string) => subscriptions);
+	const result = await handleStripeEvent(
+		event,
+		{ loadSubscriptions, upsertPlan },
+		quiet,
+	);
+	return { result, upsertPlan, loadSubscriptions };
+}
+
+describe("situação da assinatura", () => {
+	it.each([
+		["active", "pro"],
+		["trialing", "pro"],
+		["past_due", "pro"],
+		["unpaid", "free"],
+		["canceled", "free"],
+		["paused", "free"],
+		["incomplete", "free"],
+		["incomplete_expired", "free"],
+	])("%s vale %s", (status, plan) => {
+		expect(planFromSubscriptions([sub(status)])).toBe(plan);
 	});
 
-	it("sem o id do usuário, ou em outro evento, não há mudança", () => {
-		expect(planChangeFromEvent(checkout(null))).toBeNull();
-		expect(planChangeFromEvent(canceled())).toBeNull();
+	it("sem assinatura é grátis", () => {
+		expect(planFromSubscriptions([])).toBe("free");
+	});
+
+	it("só assinatura que ainda existe impede outro checkout", () => {
+		for (const status of ["active", "past_due", "unpaid", "paused"])
+			expect(hasOpenSubscription([sub(status)])).toBe(true);
+		for (const status of ["canceled", "incomplete", "incomplete_expired"])
+			expect(hasOpenSubscription([sub(status)])).toBe(false);
+	});
+});
+
+describe("de quem é o evento", () => {
+	it("lê o usuário do checkout e da assinatura", () => {
+		const owner = { userId: "u1", customerId: "cus_1" };
+		expect(ownerFromEvent(checkout("u1"))).toEqual(owner);
+		expect(ownerFromEvent(subscription("updated", "u1"))).toEqual(owner);
+	});
+
+	it("sem usuário, sem cliente ou em outro evento, ninguém", () => {
+		expect(ownerFromEvent(checkout(null))).toBeNull();
+		expect(ownerFromEvent(subscription("deleted"))).toBeNull();
 		expect(
-			planChangeFromEvent({ type: "invoice.paid", data: { object: {} } }),
+			ownerFromEvent({ type: "invoice.paid", data: { object: {} } }),
 		).toBeNull();
 		expect(
-			planChangeFromEvent({
+			ownerFromEvent({
 				type: "checkout.session.completed",
 				data: { object: null },
 			}),
@@ -44,50 +94,91 @@ describe("o que o evento pede", () => {
 });
 
 describe("resposta ao Stripe", () => {
-	it("grava o plano e responde 200", async () => {
-		const upsert = vi.fn(async (_: PlanChange) => null);
-		const result = await handleStripeEvent(checkout("u1"), upsert, quiet);
+	it("assinou: grava Pro e responde 200", async () => {
+		const { result, upsertPlan, loadSubscriptions } = await run(
+			checkout("u1"),
+			[sub("active")],
+		);
 		expect(result.status).toBe(200);
-		expect(upsert).toHaveBeenCalledWith({ userId: "u1", plan: "pro" });
+		expect(loadSubscriptions).toHaveBeenCalledWith("cus_1");
+		expect(upsertPlan).toHaveBeenCalledWith({ userId: "u1", plan: "pro" });
+	});
+
+	it("parou de pagar: volta ao grátis quando o Stripe desiste de cobrar", async () => {
+		const retrying = await run(subscription("updated", "u1"), [
+			sub("past_due"),
+		]);
+		expect(retrying.upsertPlan).toHaveBeenCalledWith({
+			userId: "u1",
+			plan: "pro",
+		});
+		const gaveUp = await run(subscription("updated", "u1"), [sub("unpaid")]);
+		expect(gaveUp.upsertPlan).toHaveBeenCalledWith({
+			userId: "u1",
+			plan: "free",
+		});
+	});
+
+	it("evento atrasado não devolve o Pro a quem já cancelou", async () => {
+		const { upsertPlan } = await run(checkout("u1"), [sub("canceled")]);
+		expect(upsertPlan).toHaveBeenCalledWith({ userId: "u1", plan: "free" });
+	});
+
+	it("encerrar uma duplicata não rebaixa quem tem outra ativa", async () => {
+		const { upsertPlan } = await run(subscription("deleted", "u1"), [
+			sub("canceled"),
+			sub("active"),
+		]);
+		expect(upsertPlan).toHaveBeenCalledWith({ userId: "u1", plan: "pro" });
+	});
+
+	it("assinatura de outro usuário no mesmo cliente não conta", async () => {
+		const { upsertPlan } = await run(subscription("deleted", "u1"), [
+			sub("canceled"),
+			sub("active", "u2"),
+		]);
+		expect(upsertPlan).toHaveBeenCalledWith({ userId: "u1", plan: "free" });
 	});
 
 	it("falha ao gravar responde 500 para o Stripe reenviar", async () => {
-		const result = await handleStripeEvent(
-			checkout("u1"),
-			async () => ({ message: "db fora do ar" }),
-			quiet,
-		);
+		const { result } = await run(checkout("u1"), [sub("active")], {
+			message: "db fora do ar",
+		});
 		expect(result.status).toBe(500);
 		expect(JSON.stringify(result.body)).not.toContain("db fora do ar");
 	});
 
-	it("falha ao gravar o cancelamento também pede reenvio", async () => {
+	it("falha ao consultar o Stripe pede reenvio e não mexe no plano", async () => {
+		const upsertPlan = vi.fn(async () => null);
 		const result = await handleStripeEvent(
-			canceled("u2"),
-			async () => ({ message: "x" }),
+			subscription("updated", "u1"),
+			{
+				loadSubscriptions: async () => {
+					throw new Error("stripe fora do ar");
+				},
+				upsertPlan,
+			},
 			quiet,
 		);
 		expect(result.status).toBe(500);
+		expect(upsertPlan).not.toHaveBeenCalled();
 	});
 
 	it("evento sem usuário responde 200 sem gravar (reenviar não ajudaria)", async () => {
-		const upsert = vi.fn(async () => null);
-		const result = await handleStripeEvent(checkout(null), upsert, quiet);
+		const { result, upsertPlan } = await run(checkout(null), []);
 		expect(result.status).toBe(200);
-		expect(upsert).not.toHaveBeenCalled();
+		expect(upsertPlan).not.toHaveBeenCalled();
 	});
 
 	it("evento que não mexe no plano é ignorado com 200", async () => {
-		const upsert = vi.fn(async () => null);
 		for (const type of ["invoice.payment_failed", "customer.created"]) {
-			const result = await handleStripeEvent(
+			const { result, upsertPlan } = await run(
 				{ type, data: { object: { customer: "cus_1" } } },
-				upsert,
-				quiet,
+				[],
 			);
 			expect(result.status).toBe(200);
+			expect(upsertPlan).not.toHaveBeenCalled();
 		}
-		expect(upsert).not.toHaveBeenCalled();
 	});
 });
 
@@ -109,5 +200,16 @@ describe("para onde o checkout devolve o usuário", () => {
 			]),
 		).toBe("http://localhost:3000");
 		expect(resolveReturnOrigin("http://localhost:3000", app, [])).toBe(app);
+	});
+
+	it("com lista configurada recusa origem de fora; sem lista aceita a enviada", () => {
+		expect(returnOriginFromConfig("https://evil.example", app, "")).toBe(app);
+		expect(returnOriginFromConfig("https://evil.example", "", app)).toBe(app);
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		expect(returnOriginFromConfig(`${app}/billing`, "", "")).toBe(app);
+		expect(returnOriginFromConfig(undefined, "", "")).toBe(
+			"http://localhost:3000",
+		);
+		warn.mockRestore();
 	});
 });
