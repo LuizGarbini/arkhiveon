@@ -6,6 +6,7 @@ import tailwindcss from '@tailwindcss/vite'
 import { tanstackRouter } from '@tanstack/router-plugin/vite'
 import { devtools } from '@tanstack/devtools-vite'
 import { fileURLToPath, URL } from 'node:url'
+import { dropEmptyRouteImports } from './scripts/vite-drop-empty-route-imports'
 
 // Identificador do build: o aviso "Nova versão disponível" compara o valor
 // embutido no bundle com o /version.json publicado junto do deploy.
@@ -36,6 +37,7 @@ export default defineConfig(({ command, mode }) => {
       autoCodeSplitting: mode !== 'test',
     }),
     viteReact(),
+    dropEmptyRouteImports(),
     tailwindcss(),
   ]
 
