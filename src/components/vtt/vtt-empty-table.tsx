@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRight, Compass, DoorOpen, MapPlus } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import tavernMap from "@/components/vtt-v2/tavern-table-map.webp";
+import { useVttV2Access } from "@/lib/vtt/vtt-v2-access";
 
 const CHOICE =
 	"group flex min-h-[44px] w-full flex-col overflow-hidden rounded-2xl border text-left outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-primary motion-reduce:transition-none";
@@ -16,6 +17,8 @@ export function VTTEmptyTable({
 	isGM: boolean;
 	onCreateScene: () => void;
 }) {
+	// Aventuras prontas moram na Mesa V2: só aparecem para quem foi liberado.
+	const adventures = useVttV2Access(isGM ? campaignId : null) === true;
 	if (!isGM)
 		return (
 			<Notice
@@ -30,30 +33,38 @@ export function VTTEmptyTable({
 				<h2 className="font-display text-center text-2xl font-bold text-balance text-foreground">
 					Como a história começa?
 				</h2>
-				<div className="mt-6 grid gap-4 sm:grid-cols-[1.35fr_1fr]">
-					<a
-						href={`/vtt-v2.html?campanha=${encodeURIComponent(campaignId)}&abrir=aventuras`}
-						className={`${CHOICE} border-primary/40 bg-card-elevated hover:border-primary/70`}
-					>
-						<img
-							src={tavernMap}
-							alt=""
-							className="h-32 w-full object-cover sm:h-44"
-						/>
-						<span className="flex flex-1 flex-col gap-1.5 p-4">
-							<strong className="flex items-center gap-2 text-base font-bold text-foreground">
-								Começar com uma aventura pronta
-								<ArrowRight
-									aria-hidden="true"
-									className="size-4 shrink-0 text-primary"
-								/>
-							</strong>
-							<span className="text-sm leading-relaxed text-muted-foreground">
-								Três histórias curtas com mapas, inimigos e pistas já no lugar.
-								Escolha uma e leve para esta mesa.
+				<div
+					className={
+						adventures
+							? "mt-6 grid gap-4 sm:grid-cols-[1.35fr_1fr]"
+							: "mx-auto mt-6 grid w-full max-w-sm gap-4"
+					}
+				>
+					{adventures && (
+						<a
+							href={`/vtt-v2.html?campanha=${encodeURIComponent(campaignId)}&abrir=aventuras`}
+							className={`${CHOICE} border-primary/40 bg-card-elevated hover:border-primary/70`}
+						>
+							<img
+								src={tavernMap}
+								alt=""
+								className="h-32 w-full object-cover sm:h-44"
+							/>
+							<span className="flex flex-1 flex-col gap-1.5 p-4">
+								<strong className="flex items-center gap-2 text-base font-bold text-foreground">
+									Começar com uma aventura pronta
+									<ArrowRight
+										aria-hidden="true"
+										className="size-4 shrink-0 text-primary"
+									/>
+								</strong>
+								<span className="text-sm leading-relaxed text-muted-foreground">
+									Três histórias curtas com mapas, inimigos e pistas já no
+									lugar. Escolha uma e leve para esta mesa.
+								</span>
 							</span>
-						</span>
-					</a>
+						</a>
+					)}
 					<button
 						type="button"
 						onClick={onCreateScene}

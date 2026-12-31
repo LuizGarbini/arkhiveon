@@ -8,8 +8,12 @@ vi.mock("@/lib/supabase", () => ({
 
 import {
 	adminGrantPlatformAdmin,
+	adminGrantUserFeature,
+	adminListFeatureUsers,
 	adminListPilotCampaigns,
 	adminLookupUserPlan,
+	adminRevokeUserFeature,
+	adminSetCampaignPilot,
 	getMyAdminCapabilities,
 	isAdminConsolePath,
 	normalizeAdminEmail,
@@ -76,6 +80,7 @@ describe("admin-api", () => {
 					owner_masked: "j***@exemplo.test",
 					ia_mesa_enabled: true,
 					library_enabled: false,
+					vtt_v2_enabled: true,
 					updated_at: "2026-12-19T12:00:00Z",
 				},
 			],
@@ -87,6 +92,88 @@ describe("admin-api", () => {
 			p_limit: 50,
 		});
 		expect(rows[0]?.ownerMasked).toBe("j***@exemplo.test");
+		expect(rows[0]?.vttV2Enabled).toBe(true);
+		expect(rows[0]?.libraryEnabled).toBe(false);
+	});
+
+	it("liga o piloto vtt_v2 da campanha e lê o piloto devolvido", async () => {
+		rpc.mockResolvedValueOnce({
+			data: [
+				{ campaign_id: "c1", pilot: "vtt_v2", enabled: true, changed: true },
+			],
+			error: null,
+		});
+		const result = await adminSetCampaignPilot("c1", "vtt_v2", true);
+		expect(rpc).toHaveBeenCalledWith("admin_set_campaign_pilot", {
+			p_campaign_id: "c1",
+			p_pilot: "vtt_v2",
+			p_enabled: true,
+		});
+		expect(result).toEqual({
+			campaignId: "c1",
+			pilot: "vtt_v2",
+			enabled: true,
+			changed: true,
+		});
+	});
+
+	it("lista, libera e tira a Mesa V2 por pessoa", async () => {
+		rpc.mockResolvedValueOnce({
+			data: [
+				{
+					user_id: "u1",
+					email: "b***@exemplo.test",
+					feature: "vtt_v2",
+					granted_by_masked: "g***@exemplo.test",
+					granted_at: "2026-12-30T12:00:00Z",
+					note: null,
+				},
+			],
+			error: null,
+		});
+		const list = await adminListFeatureUsers();
+		expect(rpc).toHaveBeenLastCalledWith("admin_list_feature_users", {
+			p_feature: "vtt_v2",
+		});
+		expect(list[0]).toMatchObject({
+			userId: "u1",
+			email: "b***@exemplo.test",
+			grantedByMasked: "g***@exemplo.test",
+		});
+
+		rpc.mockResolvedValueOnce({
+			data: [
+				{
+					user_id: "u1",
+					email: "beta@exemplo.test",
+					feature: "vtt_v2",
+					already_granted: true,
+					granted_at: "2026-12-30T12:00:00Z",
+					note: null,
+				},
+			],
+			error: null,
+		});
+		const granted = await adminGrantUserFeature("  Beta@Exemplo.TEST ");
+		expect(rpc).toHaveBeenLastCalledWith("admin_grant_user_feature", {
+			p_email: "beta@exemplo.test",
+			p_feature: "vtt_v2",
+			p_note: null,
+		});
+		expect(granted?.alreadyGranted).toBe(true);
+
+		rpc.mockResolvedValueOnce({
+			data: [{ user_id: "u1", feature: "vtt_v2", revoked: true }],
+			error: null,
+		});
+		await expect(adminRevokeUserFeature("u1")).resolves.toEqual({
+			userId: "u1",
+			revoked: true,
+		});
+		expect(rpc).toHaveBeenLastCalledWith("admin_revoke_user_feature", {
+			p_user_id: "u1",
+			p_feature: "vtt_v2",
+		});
 	});
 
 	it("lookup de plano sem resultado devolve null", async () => {

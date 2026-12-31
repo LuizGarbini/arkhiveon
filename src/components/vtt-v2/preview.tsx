@@ -67,6 +67,7 @@ import {
 	type Point,
 	studioLanternRadiusInCells,
 } from "./scene-preview";
+import { StudioAccessGate } from "./studio-access-gate";
 import type { PausedAdventure } from "./studio-adventure-dialog";
 import {
 	AdventureLoading,
@@ -2579,4 +2580,9 @@ function IconAction({
 }
 
 const root = document.getElementById("app");
-if (root) createRoot(root).render(<MapStudio />);
+if (root)
+	createRoot(root).render(
+		<StudioAccessGate>
+			<MapStudio />
+		</StudioAccessGate>,
+	);

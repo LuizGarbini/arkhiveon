@@ -13,6 +13,7 @@ import {
 	isAdminPermissionError,
 } from "@/lib/admin/admin-errors";
 import { cn } from "@/lib/utils";
+import { FeatureUsersSection } from "./feature-users-section";
 
 const focusRing =
 	"focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 focus-visible:ring-offset-2 focus-visible:ring-offset-background";
@@ -28,7 +29,16 @@ export const adminPrimaryButtonClass =
 const PILOT_LABEL: Record<PilotKind, string> = {
 	ia_mesa: "IA da Mesa",
 	library: "Biblioteca PDF",
+	vtt_v2: "Mesa V2",
 };
+
+const PILOTS: PilotKind[] = ["ia_mesa", "library", "vtt_v2"];
+
+function pilotEnabled(row: PilotCampaignRow, pilot: PilotKind): boolean {
+	if (pilot === "ia_mesa") return row.iaMesaEnabled;
+	if (pilot === "library") return row.libraryEnabled;
+	return row.vttV2Enabled;
+}
 
 export function shortCampaignId(id: string): string {
 	return id.slice(0, 8);
@@ -55,7 +65,7 @@ function PilotSwitch({
 	onToggle: (row: PilotCampaignRow, pilot: PilotKind) => void;
 	className?: string;
 }) {
-	const enabled = pilot === "ia_mesa" ? row.iaMesaEnabled : row.libraryEnabled;
+	const enabled = pilotEnabled(row, pilot);
 	return (
 		<button
 			type="button"
@@ -117,7 +127,7 @@ function Counter({ label, value }: { label: string; value: number }) {
 	);
 }
 
-/** Seção Pilotos IA da Mesa & Biblioteca (Super-Admin e admin delegado). */
+/** Seção Pilotos: IA da Mesa, Biblioteca e Mesa V2 (Super-Admin e admin delegado). */
 export function PilotsSection() {
 	const toast = useToast();
 	const searchId = useId();
@@ -189,8 +199,7 @@ export function PilotsSection() {
 	const toggle = async (row: PilotCampaignRow, pilot: PilotKind) => {
 		const key = `${row.campaignId}:${pilot}`;
 		if (saving) return;
-		const enabled =
-			pilot === "ia_mesa" ? row.iaMesaEnabled : row.libraryEnabled;
+		const enabled = pilotEnabled(row, pilot);
 		setSaving(key);
 		setMutationError(null);
 		try {
@@ -219,6 +228,7 @@ export function PilotsSection() {
 	const rows = list.status === "ready" ? list.rows : [];
 	const iaCount = rows.filter((row) => row.iaMesaEnabled).length;
 	const libCount = rows.filter((row) => row.libraryEnabled).length;
+	const v2Count = rows.filter((row) => row.vttV2Enabled).length;
 	const showClear = term.trim() !== "" || appliedTerm !== "";
 
 	return (
@@ -231,7 +241,8 @@ export function PilotsSection() {
 			</h1>
 			<p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
 				Busque uma campanha por ID, nome ou e-mail exato do dono e ligue ou
-				desligue a IA da Mesa e a Biblioteca PDF. O dono aparece mascarado.
+				desligue a IA da Mesa, a Biblioteca PDF e a Mesa V2. O dono aparece
+				mascarado.
 			</p>
 
 			<section
@@ -295,12 +306,13 @@ export function PilotsSection() {
 
 			{list.status === "ready" ? (
 				<div
-					className="mt-4 grid grid-cols-3 gap-2 md:gap-3"
+					className="mt-4 grid grid-cols-2 gap-2 md:grid-cols-4 md:gap-3"
 					data-pilot-counters=""
 				>
 					<Counter label="Campanhas" value={rows.length} />
 					<Counter label="IA da Mesa ativa" value={iaCount} />
 					<Counter label="Biblioteca ativa" value={libCount} />
+					<Counter label="Mesa V2 ativa" value={v2Count} />
 				</div>
 			) : null}
 
@@ -401,8 +413,11 @@ export function PilotsSection() {
 									<th scope="col" className="px-4 py-2.5 font-semibold">
 										IA da Mesa
 									</th>
-									<th scope="col" className="px-6 py-2.5 font-semibold">
+									<th scope="col" className="px-4 py-2.5 font-semibold">
 										Biblioteca PDF
+									</th>
+									<th scope="col" className="px-6 py-2.5 font-semibold">
+										Mesa V2
 									</th>
 								</tr>
 							</thead>
@@ -430,24 +445,22 @@ export function PilotsSection() {
 										>
 											{row.ownerMasked || "—"}
 										</td>
-										<td className="px-4 py-3">
-											<PilotSwitch
-												row={row}
-												pilot="ia_mesa"
-												busy={saving === `${row.campaignId}:ia_mesa`}
-												locked={saving !== null}
-												onToggle={toggle}
-											/>
-										</td>
-										<td className="px-6 py-3">
-											<PilotSwitch
-												row={row}
-												pilot="library"
-												busy={saving === `${row.campaignId}:library`}
-												locked={saving !== null}
-												onToggle={toggle}
-											/>
-										</td>
+										{PILOTS.map((pilot) => (
+											<td
+												key={pilot}
+												className={
+													pilot === "vtt_v2" ? "px-6 py-3" : "px-4 py-3"
+												}
+											>
+												<PilotSwitch
+													row={row}
+													pilot={pilot}
+													busy={saving === `${row.campaignId}:${pilot}`}
+													locked={saving !== null}
+													onToggle={toggle}
+												/>
+											</td>
+										))}
 									</tr>
 								))}
 							</tbody>
@@ -476,22 +489,17 @@ export function PilotsSection() {
 										</span>
 									</p>
 									<div className="mt-3 flex flex-col gap-2">
-										<PilotSwitch
-											row={row}
-											pilot="ia_mesa"
-											busy={saving === `${row.campaignId}:ia_mesa`}
-											locked={saving !== null}
-											onToggle={toggle}
-											className="w-full"
-										/>
-										<PilotSwitch
-											row={row}
-											pilot="library"
-											busy={saving === `${row.campaignId}:library`}
-											locked={saving !== null}
-											onToggle={toggle}
-											className="w-full"
-										/>
+										{PILOTS.map((pilot) => (
+											<PilotSwitch
+												key={pilot}
+												row={row}
+												pilot={pilot}
+												busy={saving === `${row.campaignId}:${pilot}`}
+												locked={saving !== null}
+												onToggle={toggle}
+												className="w-full"
+											/>
+										))}
 									</div>
 								</li>
 							))}
@@ -499,6 +507,8 @@ export function PilotsSection() {
 					</>
 				) : null}
 			</section>
+
+			<FeatureUsersSection />
 		</div>
 	);
 }

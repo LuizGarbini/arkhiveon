@@ -40,10 +40,37 @@ export interface PilotCampaignRow {
 	ownerMasked: string;
 	iaMesaEnabled: boolean;
 	libraryEnabled: boolean;
+	vttV2Enabled: boolean;
 	updatedAt: string;
 }
 
-export type PilotKind = "ia_mesa" | "library";
+export type PilotKind = "ia_mesa" | "library" | "vtt_v2";
+
+/** Recursos liberáveis por pessoa. Hoje só a Mesa V2. */
+export type UserFeature = "vtt_v2";
+
+export interface FeatureUserRow {
+	userId: string;
+	/** Completo para o Super-Admin; mascarado para o admin delegado. */
+	email: string;
+	feature: UserFeature;
+	grantedByMasked: string | null;
+	grantedAt: string;
+	note: string | null;
+}
+
+export interface GrantUserFeatureResult {
+	userId: string;
+	email: string;
+	alreadyGranted: boolean;
+	grantedAt: string | null;
+	note: string | null;
+}
+
+export interface RevokeUserFeatureResult {
+	userId: string;
+	revoked: boolean;
+}
 
 export interface SetCampaignPilotResult {
 	campaignId: string;
@@ -232,6 +259,7 @@ export async function adminListPilotCampaigns(
 		ownerMasked: str(row, "owner_masked"),
 		iaMesaEnabled: bool(row, "ia_mesa_enabled"),
 		libraryEnabled: bool(row, "library_enabled"),
+		vttV2Enabled: bool(row, "vtt_v2_enabled"),
 		updatedAt: str(row, "updated_at"),
 	}));
 }
@@ -251,10 +279,67 @@ export async function adminSetCampaignPilot(
 	if (!row) return null;
 	return {
 		campaignId: str(row, "campaign_id"),
-		pilot: str(row, "pilot") === "library" ? "library" : "ia_mesa",
+		pilot: toPilotKind(str(row, "pilot")),
 		enabled: bool(row, "enabled"),
 		changed: bool(row, "changed"),
 	};
+}
+
+function toPilotKind(value: string): PilotKind {
+	return value === "library" || value === "vtt_v2" ? value : "ia_mesa";
+}
+
+/** Pessoas com um recurso liberado individualmente (hoje, a Mesa V2). */
+export async function adminListFeatureUsers(
+	feature: UserFeature = "vtt_v2",
+): Promise<FeatureUserRow[]> {
+	return asRows(
+		await callRpc("admin_list_feature_users", { p_feature: feature }),
+	).map((row) => ({
+		userId: str(row, "user_id"),
+		email: str(row, "email"),
+		feature,
+		grantedByMasked: strOrNull(row, "granted_by_masked"),
+		grantedAt: str(row, "granted_at"),
+		note: strOrNull(row, "note"),
+	}));
+}
+
+export async function adminGrantUserFeature(
+	email: string,
+	feature: UserFeature = "vtt_v2",
+	note?: string | null,
+): Promise<GrantUserFeatureResult | null> {
+	const trimmedNote = note?.trim() ? note.trim() : null;
+	const row = asRows(
+		await callRpc("admin_grant_user_feature", {
+			p_email: normalizeAdminEmail(email),
+			p_feature: feature,
+			p_note: trimmedNote,
+		}),
+	)[0];
+	if (!row) return null;
+	return {
+		userId: str(row, "user_id"),
+		email: str(row, "email"),
+		alreadyGranted: bool(row, "already_granted"),
+		grantedAt: strOrNull(row, "granted_at"),
+		note: strOrNull(row, "note"),
+	};
+}
+
+export async function adminRevokeUserFeature(
+	userId: string,
+	feature: UserFeature = "vtt_v2",
+): Promise<RevokeUserFeatureResult | null> {
+	const row = asRows(
+		await callRpc("admin_revoke_user_feature", {
+			p_user_id: userId,
+			p_feature: feature,
+		}),
+	)[0];
+	if (!row) return null;
+	return { userId: str(row, "user_id"), revoked: bool(row, "revoked") };
 }
 
 export interface AdminUserRow {

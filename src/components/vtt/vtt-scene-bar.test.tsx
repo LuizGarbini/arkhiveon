@@ -30,6 +30,12 @@ vi.mock("@tanstack/react-router", () => ({
 	),
 }));
 
+const v2 = vi.hoisted(() => ({ access: vi.fn<() => boolean | null>() }));
+vi.mock("@/lib/vtt/vtt-v2-access", () => ({
+	useVttV2Access: () => v2.access(),
+}));
+
+beforeEach(() => v2.access.mockReturnValue(true));
 afterEach(cleanup);
 
 function scene(
@@ -218,6 +224,23 @@ describe("acesso ao VTT v2", () => {
 		).toBeNull();
 		expect(screen.getByRole("heading", { name: "Campanha" })).toBeDefined();
 	});
+});
+
+it.each([
+	["sem a Mesa V2", false],
+	["enquanto a liberação é verificada", null],
+])("%s, o menu não mostra nenhuma entrada da V2", async (_caso, access) => {
+	v2.access.mockReturnValue(access);
+	useVTTStore.setState({ isGM: true });
+	renderBar();
+	fireEvent.click(screen.getByRole("button", { name: "Mais opções da mesa" }));
+	await screen.findByRole("menu");
+	expect(
+		screen.queryByRole("menuitem", {
+			name: /Aventuras prontas|Editor de mapas/,
+		}),
+	).toBeNull();
+	expect(document.querySelector('a[href*="vtt-v2.html"]')).toBeNull();
 });
 
 it("leva o mestre direto às aventuras prontas", async () => {

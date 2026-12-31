@@ -14,6 +14,7 @@ import { AdminApiError } from "@/lib/admin/admin-errors";
 const api = vi.hoisted(() => ({
 	list: vi.fn(),
 	set: vi.fn(),
+	featureUsers: vi.fn().mockResolvedValue([]),
 }));
 
 vi.mock("@/lib/admin/admin-api", async (importOriginal) => {
@@ -23,6 +24,7 @@ vi.mock("@/lib/admin/admin-api", async (importOriginal) => {
 		...original,
 		adminListPilotCampaigns: api.list,
 		adminSetCampaignPilot: api.set,
+		adminListFeatureUsers: api.featureUsers,
 	};
 });
 
@@ -36,6 +38,7 @@ const rows: PilotCampaignRow[] = [
 		ownerMasked: "m***@exemplo.com",
 		iaMesaEnabled: true,
 		libraryEnabled: false,
+		vttV2Enabled: false,
 		updatedAt: "2026-12-18T22:40:00Z",
 	},
 	{
@@ -45,6 +48,7 @@ const rows: PilotCampaignRow[] = [
 		ownerMasked: "c***@exemplo.com",
 		iaMesaEnabled: false,
 		libraryEnabled: true,
+		vttV2Enabled: true,
 		updatedAt: "2026-12-17T17:05:00Z",
 	},
 ];
@@ -104,7 +108,7 @@ describe("PilotsSection", () => {
 			expect(id.className).toContain("tabular-nums");
 		}
 		const counters = [...document.querySelectorAll("[data-pilot-counter]")];
-		expect(counters.map((el) => el.textContent)).toEqual(["2", "1", "1"]);
+		expect(counters.map((el) => el.textContent)).toEqual(["2", "1", "1", "1"]);
 		for (const counter of counters) {
 			expect(counter.className).toContain("tabular-nums");
 		}
@@ -187,6 +191,45 @@ describe("PilotsSection", () => {
 		expect(api.list).toHaveBeenLastCalledWith("");
 		expect(title.closest("[class*='backdrop-blur']")?.className).toContain(
 			"backdrop-blur-none",
+		);
+	});
+
+	it("liga a Mesa V2 de uma campanha pela mesma RPC de pilotos", async () => {
+		api.set.mockResolvedValue({
+			campaignId: rows[0].campaignId,
+			pilot: "vtt_v2",
+			enabled: true,
+			changed: true,
+		});
+		renderSection();
+		await ready();
+		const toggle = screen.getAllByRole("switch", {
+			name: "Mesa V2 de A Forja dos Deuses",
+		})[0];
+		expect(toggle.getAttribute("aria-checked")).toBe("false");
+		expect(toggle.className).toContain("min-h-[44px]");
+		fireEvent.click(toggle);
+		expect(await screen.findByText("Mesa V2 ativada")).toBeTruthy();
+		expect(api.set).toHaveBeenCalledWith(rows[0].campaignId, "vtt_v2", true);
+		await waitFor(() => expect(api.list).toHaveBeenCalledTimes(2));
+	});
+
+	it("desliga a Mesa V2 de uma campanha já liberada", async () => {
+		api.set.mockResolvedValue({
+			campaignId: rows[1].campaignId,
+			pilot: "vtt_v2",
+			enabled: false,
+			changed: true,
+		});
+		renderSection();
+		await ready();
+		const toggle = screen.getAllByRole("switch", {
+			name: "Mesa V2 de Sombras de Vael",
+		})[0];
+		expect(toggle.getAttribute("aria-checked")).toBe("true");
+		fireEvent.click(toggle);
+		await waitFor(() =>
+			expect(api.set).toHaveBeenCalledWith(rows[1].campaignId, "vtt_v2", false),
 		);
 	});
 
