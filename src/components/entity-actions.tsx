@@ -25,7 +25,7 @@ interface EntityActionsProps {
 
 /**
  * Botões flutuantes (canto top-right) para editar/excluir uma entidade.
- * No celular ficam com 36px e a área de toque (o `after`) chega a 44px,
+ * No celular ficam com 34px e a área de toque (o `after`) chega a 44px,
  * sem uma encostar na outra.
  */
 export function EntityActions({
@@ -56,7 +56,7 @@ export function EntityActions({
 
 	return (
 		<>
-			<div className="absolute right-2.5 top-2.5 z-20 flex items-center gap-1.5 max-sm:gap-2">
+			<div className="absolute right-2.5 top-2.5 z-20 flex items-center gap-1.5 max-sm:gap-[10px]">
 				{extraActions}
 				{!canManage ? (
 					<div className="group/tooltip relative">
@@ -66,7 +66,7 @@ export function EntityActions({
 						<button
 							type="button"
 							disabled
-							className="relative flex h-7 w-7 cursor-not-allowed items-center justify-center rounded-md border border-border bg-background/50 text-muted-foreground/30 backdrop-blur max-sm:h-9 max-sm:w-9 after:absolute after:-inset-1 after:content-['']"
+							className="relative flex h-7 w-7 cursor-not-allowed items-center justify-center rounded-md border border-border bg-background/50 text-muted-foreground/30 backdrop-blur max-sm:h-[34px] max-sm:w-[34px] max-sm:after:absolute max-sm:after:-inset-[6px] max-sm:after:content-['']"
 							aria-label={`Editar ${entityKindLabel}`}
 						>
 							<Pencil className="h-3.5 w-3.5" />
@@ -80,7 +80,7 @@ export function EntityActions({
 							e.stopPropagation();
 							onEdit();
 						}}
-						className="relative flex h-7 w-7 items-center justify-center rounded-md border border-border bg-background/80 text-muted-foreground backdrop-blur transition-colors hover:border-primary/40 hover:text-primary max-sm:h-9 max-sm:w-9 after:absolute after:-inset-1 after:content-['']"
+						className="relative flex h-7 w-7 items-center justify-center rounded-md border border-border bg-background/80 text-muted-foreground backdrop-blur transition-colors hover:border-primary/40 hover:text-primary max-sm:h-[34px] max-sm:w-[34px] max-sm:after:absolute max-sm:after:-inset-[6px] max-sm:after:content-['']"
 						aria-label={`Editar ${entityKindLabel}`}
 						title="Editar"
 					>
@@ -96,7 +96,7 @@ export function EntityActions({
 						<button
 							type="button"
 							disabled
-							className="relative flex h-7 w-7 cursor-not-allowed items-center justify-center rounded-md border border-border bg-background/50 text-muted-foreground/30 backdrop-blur max-sm:h-9 max-sm:w-9 after:absolute after:-inset-1 after:content-['']"
+							className="relative flex h-7 w-7 cursor-not-allowed items-center justify-center rounded-md border border-border bg-background/50 text-muted-foreground/30 backdrop-blur max-sm:h-[34px] max-sm:w-[34px] max-sm:after:absolute max-sm:after:-inset-[6px] max-sm:after:content-['']"
 							aria-label={`Excluir ${entityKindLabel}`}
 						>
 							<Trash2 className="h-3.5 w-3.5" />
@@ -110,7 +110,7 @@ export function EntityActions({
 							e.stopPropagation();
 							setConfirmOpen(true);
 						}}
-						className="relative flex h-7 w-7 items-center justify-center rounded-md border border-border bg-background/80 text-muted-foreground backdrop-blur transition-colors hover:border-rose-500/40 hover:text-rose-300 max-sm:h-9 max-sm:w-9 after:absolute after:-inset-1 after:content-['']"
+						className="relative flex h-7 w-7 items-center justify-center rounded-md border border-border bg-background/80 text-muted-foreground backdrop-blur transition-colors hover:border-rose-500/40 hover:text-rose-300 max-sm:h-[34px] max-sm:w-[34px] max-sm:after:absolute max-sm:after:-inset-[6px] max-sm:after:content-['']"
 						aria-label={`Excluir ${entityKindLabel}`}
 						title="Excluir"
 					>

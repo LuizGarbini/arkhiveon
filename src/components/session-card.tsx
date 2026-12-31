@@ -78,7 +78,7 @@ export function SessionCard({ session, isLoading }: SessionCardProps) {
 			{/* Content Area */}
 			<div className="relative z-10 pointer-events-none flex flex-col gap-4 mt-2">
 				<div className="min-w-0 flex-1">
-					<h3 className="font-display pr-16 text-xl font-bold [overflow-wrap:anywhere] text-foreground group-hover:text-primary transition-colors duration-200">
+					<h3 className="font-display pr-16 text-xl font-bold [overflow-wrap:anywhere] max-sm:pr-24 text-foreground group-hover:text-primary transition-colors duration-200">
 						{session.title || "Sem título"}
 					</h3>
 					<div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-xs text-muted-foreground font-medium">
