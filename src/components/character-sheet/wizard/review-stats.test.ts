@@ -103,7 +103,30 @@ describe("números da revisão", () => {
 		expect(row("armorClass")?.origin).toContain("10 mais a Destreza (+2)");
 		expect(review({}).row("armorClass")?.value).toBe("10");
 		expect(review({ armorClass: 0 }).row("armorClass")?.value).toBe("0");
-		expect(review({ system: "ordem" }).row("armorClass")?.value).toBe("—");
+		expect(review({ system: "coc" }).row("armorClass")?.value).toBe("—");
+	});
+
+	it("agente de Ordem: PV e Defesa vazios saem da classe e dos atributos", () => {
+		const { row } = review({
+			system: "ordem",
+			class: "combatente",
+			level: 1,
+			strength: 1,
+			systemAttributes: { agility: 2, intellect: 1, presence: 1, vigor: 3 },
+		});
+		expect(row("health")).toMatchObject({
+			value: "23 / 23",
+			source: "calculated",
+		});
+		expect(row("health")?.origin).toContain("classe, do Vigor e do NEX");
+		expect(row("armorClass")).toMatchObject({
+			value: "12",
+			source: "calculated",
+		});
+		// Sem classe escolhida o PV continua no padrão, e a Defesa já é calculada.
+		const blank = review({ system: "ordem" });
+		expect(blank.row("health")).toMatchObject({ source: "default" });
+		expect(blank.row("armorClass")?.value).toBe("11");
 	});
 
 	it("talento Robusto e armadura equipada entram pela conta da ficha", () => {
