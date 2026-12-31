@@ -2,11 +2,10 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft, User } from "lucide-react";
 import { lazy, Suspense, useState } from "react";
 import { CharacterPlayerSelect } from "@/components/character-player-select";
-import { buildModuleSaveUpdate } from "@/components/character-sheet/fields";
+import { buildModuleSaveUpdate } from "@/components/character-sheet/helpers";
 import { useCanEditSheet } from "@/components/character-sheet/use-can-edit-sheet";
 import {
 	CharacterNameDialog,
-	ModuleEditorDialog,
 	SheetHeader,
 	SheetModuleCard,
 	SheetModuleContent,
@@ -14,9 +13,8 @@ import {
 import { CharacterTransferDialog } from "@/components/character-transfer-dialog";
 import { EntityImageDialog } from "@/components/entity-image-dialog";
 import { LevelReviewNotice } from "@/components/level-review-notice";
-import { SaveSheetLayoutPanel } from "@/components/save-sheet-layout-panel";
-import { SheetModuleEditor } from "@/components/sheet-module-editor";
 import { Button } from "@/components/ui/button";
+import { MountOnceOpen } from "@/components/ui/mount-once-open";
 import { Skeleton } from "@/components/ui/skeleton";
 import { calculateEffectiveHealthMax } from "@/core/rules";
 import { useDocumentMetadata } from "@/hooks/use-document-metadata";
@@ -41,6 +39,25 @@ import {
 	useRPGStore,
 } from "@/lib/store";
 import { SYSTEM_CONFIG } from "@/lib/systems";
+
+// Ler a ficha não precisa dos formulários de edição (react-hook-form, busca de
+// magias e talentos) nem do editor de layout (arrastar e soltar): cada um
+// baixa quando a pessoa abre.
+const ModuleEditorDialog = lazy(() =>
+	import("@/components/character-sheet/view/module-editor-dialog").then(
+		(m) => ({ default: m.ModuleEditorDialog }),
+	),
+);
+const SheetModuleEditor = lazy(() =>
+	import("@/components/sheet-module-editor").then((m) => ({
+		default: m.SheetModuleEditor,
+	})),
+);
+const SaveSheetLayoutPanel = lazy(() =>
+	import("@/components/save-sheet-layout-panel").then((m) => ({
+		default: m.SaveSheetLayoutPanel,
+	})),
+);
 
 const CharacterExportDialog = lazy(() =>
 	import("@/components/character-export-dialog").then((m) => ({
@@ -268,18 +285,28 @@ function CharacterSheetPage() {
 						</Button>
 					</div>
 
-					<SheetModuleEditor
-						mode="layout"
-						modules={layout.modules}
-						onChange={(modules) => updateLayout({ ...layout, modules })}
-						onEditBlock={(module) => setEditingModule(module)}
-						onAddCustom={handleAddCustomModule}
-					/>
+					<Suspense
+						fallback={
+							<div className="space-y-3" aria-busy="true">
+								<Skeleton className="h-14 w-full rounded-lg" />
+								<Skeleton className="h-14 w-full rounded-lg" />
+								<Skeleton className="h-14 w-full rounded-lg" />
+							</div>
+						}
+					>
+						<SheetModuleEditor
+							mode="layout"
+							modules={layout.modules}
+							onChange={(modules) => updateLayout({ ...layout, modules })}
+							onEditBlock={(module) => setEditingModule(module)}
+							onAddCustom={handleAddCustomModule}
+						/>
 
-					<SaveSheetLayoutPanel
-						baseSystem={currentCharacter.system}
-						modules={layout.modules}
-					/>
+						<SaveSheetLayoutPanel
+							baseSystem={currentCharacter.system}
+							modules={layout.modules}
+						/>
+					</Suspense>
 				</section>
 			) : (
 				<div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -323,22 +350,24 @@ function CharacterSheetPage() {
 				</div>
 			)}
 
-			<ModuleEditorDialog
-				character={currentCharacter}
-				module={editingModule}
-				layout={layout}
-				open={Boolean(editingModule)}
-				onOpenChange={(open) => {
-					if (!open) setEditingModule(null);
-				}}
-				onSave={(_patch, changes) =>
-					updateCharacter(
-						currentCharacter.id,
-						buildModuleSaveUpdate(changes, currentCharacter),
-						{ quiet: true },
-					)
-				}
-			/>
+			<MountOnceOpen open={Boolean(editingModule)}>
+				<ModuleEditorDialog
+					character={currentCharacter}
+					module={editingModule}
+					layout={layout}
+					open={Boolean(editingModule)}
+					onOpenChange={(open) => {
+						if (!open) setEditingModule(null);
+					}}
+					onSave={(_patch, changes) =>
+						updateCharacter(
+							currentCharacter.id,
+							buildModuleSaveUpdate(changes, currentCharacter),
+							{ quiet: true },
+						)
+					}
+				/>
+			</MountOnceOpen>
 
 			<CharacterNameDialog
 				character={currentCharacter}
