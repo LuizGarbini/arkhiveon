@@ -301,11 +301,14 @@ async function main() {
 		);
 		await chapter("05 / Falha de rede simulada: preservar o texto digitado", 2500);
 		await page.getByRole("button", { name: "Nova cena", exact: true }).click();
+		// Nova cena em dois passos: escolhe "Em branco" e segue para os ajustes.
+		await page.getByRole("tab", { name: "Em branco" }).click();
+		await page.getByRole("button", { name: "Continuar" }).click();
 		await page
 			.getByPlaceholder("Ex: Taverna do Javali Bêbado")
 			.fill("Cena que deve ser preservada");
 		await chapter("Criar cena - formulário preenchido", 2500);
-		await page.getByRole("button", { name: "Criar Cena", exact: true }).click();
+		await page.getByRole("button", { name: "Criar cena", exact: true }).click();
 		await page
 			.getByRole("alert")
 			.filter({ hasText: "Não foi possível criar a cena" })

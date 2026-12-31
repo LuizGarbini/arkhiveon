@@ -463,7 +463,7 @@ async function fakeSceneTable(context, { deliverTwice = false, rows = [] } = {})
 
 // Bug 04: one press creates one scene, even when the create reaches the
 // server twice. First scene from the empty table (double press on desktop),
-// then "Nova cena" → "Criar Cena" with one real click/tap; a reload shows
+// then "Nova cena" → "Criar cena" with one real click/tap; a reload shows
 // what the database kept.
 async function checkCreateSceneOnce(browser, viewport, extra, errors) {
 	const context = await browser.newContext({ viewport, ...extra });
@@ -485,12 +485,15 @@ async function checkCreateSceneOnce(browser, viewport, extra, errors) {
 		assert.equal(table.rows.length, 1, `primeira cena criada ${table.rows.length} vezes (${where})`);
 
 		await press(page.getByRole("button", { name: "Nova cena" }));
+		// Nova cena em dois passos: escolhe "Em branco" e segue para os ajustes.
+		await press(page.getByRole("tab", { name: "Em branco" }));
+		await press(page.getByRole("button", { name: "Continuar" }));
 		await page.getByPlaceholder("Ex: Taverna do Javali Bêbado").fill("Smoke Audit 2026-10-08");
-		await press(page.getByRole("button", { name: "Criar Cena" }));
+		await press(page.getByRole("button", { name: "Criar cena", exact: true }));
 		await page.getByRole("dialog").waitFor({ state: "detached" });
 		await page.waitForTimeout(500);
 		const copies = table.rows.filter((row) => row.name === "Smoke Audit 2026-10-08");
-		assert.equal(copies.length, 1, `um clique em "Criar Cena" gravou ${copies.length} cenas (${where})`);
+		assert.equal(copies.length, 1, `um clique em "Criar cena" gravou ${copies.length} cenas (${where})`);
 		const inStore = await page.evaluate(
 			() =>
 				window.__vtt_store__
@@ -1353,7 +1356,7 @@ async function checkSheetMaxHp(browser, viewport, extra, errors) {
 			{ hasTouch: true, isMobile: true },
 			errors,
 		);
-		// 8. One press on "Criar Cena" creates one scene (bug 04).
+		// 8. One press on "Criar cena" creates one scene (bug 04).
 		await checkCreateSceneOnce(browser, { width: 1440, height: 900 }, {}, errors);
 		await checkCreateSceneOnce(
 			browser,
