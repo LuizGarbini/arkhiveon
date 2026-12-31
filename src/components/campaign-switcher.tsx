@@ -7,7 +7,7 @@ import {
 	Trash2,
 	UserPlus,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { lazy, useEffect, useMemo, useState } from "react";
 import { useToast } from "@/components/ui/toast";
 import { useAuth } from "@/lib/auth";
 import { useRPGStore } from "@/lib/store";
@@ -20,7 +20,6 @@ import {
 	worldLimitError,
 } from "@/lib/worldbuilding/plan-limits";
 import { isSharedWorld } from "@/lib/worldbuilding/shared-world";
-import { CampaignForm } from "./campaign-form";
 import { selectDashboardDataStatus } from "./dashboard/dashboard-count-status";
 import { Button } from "./ui/button";
 import {
@@ -38,8 +37,16 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
+import { MountOnceOpen } from "./ui/mount-once-open";
 import { Skeleton } from "./ui/skeleton";
 import { WorldForm } from "./world-form";
+
+// O formulário de campanha (abas, membros, exportação) só baixa quando o menu
+// abre: quem só navega não paga por ele na entrada do app.
+const loadCampaignForm = () => import("./campaign-form");
+const CampaignForm = lazy(() =>
+	loadCampaignForm().then((m) => ({ default: m.CampaignForm })),
+);
 
 /** Papel como texto discreto: sem cor por papel (nada de selo amarelo). */
 function RoleBadge({ role }: { role: MembershipRole | undefined }) {
@@ -219,7 +226,13 @@ export function CampaignSwitcher({
 
 	return (
 		<>
-			<DropdownMenu open={isOpen} onOpenChange={setIsOpen}>
+			<DropdownMenu
+				open={isOpen}
+				onOpenChange={(open) => {
+					if (open) void loadCampaignForm();
+					setIsOpen(open);
+				}}
+			>
 				<DropdownMenuTrigger
 					className={cn(
 						"flex min-h-[54px] w-full items-center overflow-hidden rounded-lg border border-sidebar-border bg-sidebar-accent/40 transition-[background-color,padding] duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring [@media(hover:hover)]:hover:bg-sidebar-accent",
@@ -540,12 +553,14 @@ export function CampaignSwitcher({
 				</DropdownMenuContent>
 			</DropdownMenu>
 
-			<CampaignForm
-				key={campaignFormSession}
-				open={showCampaignForm}
-				onOpenChange={setShowCampaignForm}
-				defaultWorldId={campaignWorldPreset}
-			/>
+			<MountOnceOpen open={showCampaignForm}>
+				<CampaignForm
+					key={campaignFormSession}
+					open={showCampaignForm}
+					onOpenChange={setShowCampaignForm}
+					defaultWorldId={campaignWorldPreset}
+				/>
+			</MountOnceOpen>
 			<WorldForm
 				open={showWorldForm}
 				onOpenChange={setShowWorldForm}
@@ -564,12 +579,14 @@ export function CampaignSwitcher({
 				onOpenChange={(open) => !open && setWorldToEdit(null)}
 				world={worldToEdit}
 			/>
-			<CampaignForm
-				open={!!campaignToEdit}
-				onOpenChange={(open) => !open && setCampaignToEdit(null)}
-				campaign={campaignToEdit}
-				defaultTab={campaignEditTab}
-			/>
+			<MountOnceOpen open={!!campaignToEdit}>
+				<CampaignForm
+					open={!!campaignToEdit}
+					onOpenChange={(open) => !open && setCampaignToEdit(null)}
+					campaign={campaignToEdit}
+					defaultTab={campaignEditTab}
+				/>
+			</MountOnceOpen>
 
 			<Dialog
 				open={!!campaignToDelete}

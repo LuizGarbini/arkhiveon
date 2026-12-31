@@ -1,5 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Calendar, Clock } from "lucide-react";
+import { memo } from "react";
 import { RpgParty, RpgSession } from "@/components/icons/rpg-icons";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Session } from "@/lib/store";
@@ -11,7 +12,12 @@ interface SessionCardProps {
 	isLoading?: boolean;
 }
 
-export function SessionCard({ session, isLoading }: SessionCardProps) {
+// A busca da lista redesenha a página a cada tecla; o cartão só se
+// redesenha quando o registro dele muda.
+export const SessionCard = memo(function SessionCard({
+	session,
+	isLoading,
+}: SessionCardProps) {
 	const removeSession = useRPGStore((s) => s.removeSession);
 	const navigate = useNavigate();
 
@@ -147,4 +153,4 @@ export function SessionCard({ session, isLoading }: SessionCardProps) {
 			</div>
 		</div>
 	);
-}
+});

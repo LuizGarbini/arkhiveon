@@ -11,11 +11,11 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/lib/auth";
+import { loginSchema } from "@/lib/auth-schemas";
 import { cn } from "@/lib/utils";
 import dieUrl from "@/logo.svg";
 
@@ -25,10 +25,7 @@ const CardArtwork = lazy(() =>
 	})),
 );
 
-export const loginSchema = z.object({
-	email: z.string().min(1, "Email é obrigatório").email("Email inválido"),
-	password: z.string().min(8, "Mínimo de 8 caracteres"),
-});
+export { loginSchema };
 
 const AUTH_PARTICLES = [
 	"left-[18%] top-[11%]",
@@ -100,7 +97,9 @@ export function AuthV2Layout({ children }: { children: ReactNode }) {
 						aria-hidden="true"
 						className="pointer-events-none absolute bottom-3 end-3 hidden size-5 lg:block border-b border-e border-foreground/55"
 					/>
-					<div className="mx-auto w-full max-w-[24rem] lg:max-w-[22rem]">{children}</div>
+					<div className="mx-auto w-full max-w-[24rem] lg:max-w-[22rem]">
+						{children}
+					</div>
 				</div>
 			</section>
 		</main>

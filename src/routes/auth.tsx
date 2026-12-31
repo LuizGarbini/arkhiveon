@@ -9,14 +9,12 @@ import {
 } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { type FieldErrors, useForm } from "react-hook-form";
-import { z } from "zod";
 import {
 	AUTH_DIE_IN_SWIRL,
 	AuthDie,
 	AuthMobileWordmark,
 	AuthV2Layout,
 	LoginV2,
-	loginSchema,
 } from "@/components/auth-login-v2";
 import { InviteReminder } from "@/components/invite-letter";
 import { Button } from "@/components/ui/button";
@@ -25,6 +23,16 @@ import { Label } from "@/components/ui/label";
 import { useToast } from "@/components/ui/toast";
 import { useDocumentMetadata } from "@/hooks/use-document-metadata";
 import { useAuth } from "@/lib/auth";
+import {
+	type ForgotPasswordValues,
+	forgotPasswordSchema,
+	type LoginValues,
+	loginSchema,
+	type RegisterValues,
+	type ResetPasswordValues,
+	registerSchema,
+	resetPasswordSchema,
+} from "@/lib/auth-schemas";
 import { hasPendingInvite } from "@/lib/invite-link";
 import { cn } from "@/lib/utils";
 
@@ -42,39 +50,6 @@ export const Route = createFileRoute("/auth")({
 	}),
 	component: AuthPage,
 });
-
-/* ─── Schemas ─── */
-
-const registerSchema = z
-	.object({
-		name: z.string().min(2, "Mínimo de 2 caracteres"),
-		email: z.string().min(1, "Email é obrigatório").email("Email inválido"),
-		password: z.string().min(8, "Mínimo de 8 caracteres"),
-		confirmPassword: z.string().min(1, "Confirme sua senha"),
-	})
-	.refine((data) => data.password === data.confirmPassword, {
-		message: "As senhas não coincidem",
-		path: ["confirmPassword"],
-	});
-
-const forgotPasswordSchema = z.object({
-	email: z.string().min(1, "Email é obrigatório").email("Email inválido"),
-});
-
-const resetPasswordSchema = z
-	.object({
-		password: z.string().min(8, "Mínimo de 8 caracteres"),
-		confirmPassword: z.string().min(1, "Confirme sua senha"),
-	})
-	.refine((data) => data.password === data.confirmPassword, {
-		message: "As senhas não coincidem",
-		path: ["confirmPassword"],
-	});
-
-type LoginValues = z.infer<typeof loginSchema>;
-type RegisterValues = z.infer<typeof registerSchema>;
-type ForgotPasswordValues = z.infer<typeof forgotPasswordSchema>;
-type ResetPasswordValues = z.infer<typeof resetPasswordSchema>;
 
 /** O olho fica onde estava; a área de toque ocupa a ponta do campo. */
 const REVEAL_BUTTON =

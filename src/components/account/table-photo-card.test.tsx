@@ -7,7 +7,7 @@ import {
 	screen,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AccountPage } from "@/routes/account";
+import { AccountPage } from "./account-page";
 import { TablePhotoCard } from "./table-photo-card";
 
 vi.mock("@/components/image-crop-dialog", () => ({

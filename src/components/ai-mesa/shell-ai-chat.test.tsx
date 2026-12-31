@@ -1,6 +1,14 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+	afterEach,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	vi,
+} from "vitest";
 
 const h = vi.hoisted(() => ({
 	pathname: "/sheets",
@@ -35,6 +43,12 @@ vi.mock("@/lib/ai-mesa/client", () => ({
 import { ShellAiChat } from "./shell-ai-chat";
 
 const FAB = "Abrir assistente da mesa";
+
+// O chat chega sob demanda; aqui ele já vem carregado para o teste não
+// depender do tempo de importar o módulo.
+beforeAll(async () => {
+	await import("@/components/vtt/vtt-ai-chat");
+});
 
 beforeEach(() => {
 	h.pathname = "/sheets";

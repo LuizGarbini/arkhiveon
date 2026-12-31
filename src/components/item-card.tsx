@@ -1,5 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Coins, Gem, Link2, Weight } from "lucide-react";
+import { memo } from "react";
 import { useAuth } from "@/lib/auth";
 import { resolveItemImageUrl } from "@/lib/character-images";
 import type { Item } from "@/lib/store";
@@ -20,7 +21,12 @@ interface ItemCardProps {
 	isLoading?: boolean;
 }
 
-export function ItemCard({ item, isLoading }: ItemCardProps) {
+// A busca da lista redesenha a página a cada tecla; o cartão só se
+// redesenha quando o registro dele muda.
+export const ItemCard = memo(function ItemCard({
+	item,
+	isLoading,
+}: ItemCardProps) {
 	const removeItem = useRPGStore((s) => s.removeItem);
 	const imageAssetLookup = useImageAssetLookup();
 	const activeCampaignRole = useActiveCampaignRole();
@@ -169,7 +175,7 @@ export function ItemCard({ item, isLoading }: ItemCardProps) {
 			</div>
 		</div>
 	);
-}
+});
 
 interface MiniInfoProps {
 	Icon: React.ComponentType<{ className?: string }>;
