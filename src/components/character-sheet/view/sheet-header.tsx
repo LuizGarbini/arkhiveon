@@ -30,6 +30,7 @@ import {
 	speedUnitOf,
 } from "@/core/rules";
 import { ordemInitiativeText } from "@/lib/ordem/skills";
+import { armorLabel, sheetSummaryLine } from "@/lib/sheet-labels";
 import type { Character } from "@/lib/store";
 import { systemLabel } from "@/lib/store";
 import type { SystemConfig } from "@/lib/systems";
@@ -308,14 +309,7 @@ export function SheetIdentity({
 	nameAction?: ReactNode;
 }) {
 	const Title = compact ? "h2" : "h1";
-	const summary =
-		[
-			character.race,
-			character.class,
-			character.level ? `Nível ${character.level}` : null,
-		]
-			.filter(Boolean)
-			.join(" · ") || config.tagline;
+	const summary = sheetSummaryLine(character) || config.tagline;
 	return (
 		<div
 			className={cn(
@@ -462,7 +456,7 @@ export function SheetQuickStats({
 				/>
 			) : null}
 			<QuickStat
-				label="CA"
+				label={armorLabel(character.system)}
 				value={String(combat.ac.total)}
 				color="text-foreground"
 			/>

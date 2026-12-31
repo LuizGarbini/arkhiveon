@@ -7,6 +7,7 @@ import {
 	PopoverTitle,
 	PopoverTrigger,
 } from "@/components/ui/popover";
+import { sheetSummaryLine } from "@/lib/sheet-labels";
 import type { Character } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { conditionDef } from "@/lib/vtt/conditions";
@@ -169,13 +170,7 @@ export function SheetHero({
 	onOpenEquipment?: () => void;
 	onSaveIndependent?: (patch: Partial<Character>) => Promise<void>;
 }) {
-	const summary = [
-		character.race,
-		character.class,
-		character.level ? `Nível ${character.level}` : null,
-	]
-		.filter(Boolean)
-		.join(" · ");
+	const summary = sheetSummaryLine(character);
 	return (
 		<header className="relative space-y-2.5">
 			<div className="flex items-center gap-3 @[44rem]:flex-col @[44rem]:items-stretch @[44rem]:gap-3">

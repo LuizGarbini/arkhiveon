@@ -16,6 +16,7 @@ import {
 	speedUnitOf,
 } from "@/core/rules";
 import { ordemInitiativeText } from "@/lib/ordem/skills";
+import { armorLabel } from "@/lib/sheet-labels";
 import {
 	type Character,
 	getAttributeExtraInfo,
@@ -44,7 +45,7 @@ function splitUnit(value: string): [string, string] {
 }
 
 /** A CA é o único número com moldura: é o que mais se consulta no combate. */
-function ArmorClass({ value }: { value: number }) {
+function ArmorClass({ value, label }: { value: number; label: string }) {
 	return (
 		<div className="relative flex w-[4.75rem] shrink-0 flex-col items-center justify-center overflow-hidden rounded-xl border border-primary/35 bg-linear-to-b from-primary/20 to-primary/5 py-2 shadow-[inset_0_1px_0_oklch(1_0_0/0.12),0_8px_20px_-8px_var(--primary-glow)]">
 			<ArcaneShieldGlyph className="pointer-events-none absolute -right-2 -bottom-2 size-11 text-primary/20" />
@@ -52,7 +53,7 @@ function ArmorClass({ value }: { value: number }) {
 				{value}
 			</dd>
 			<dt className="relative z-10 mt-1 text-[10.5px] font-medium text-primary/90">
-				CA
+				{label}
 			</dt>
 		</div>
 	);
@@ -170,7 +171,10 @@ export function SummaryTab({
 	return (
 		<div className="space-y-4">
 			<dl className="flex items-stretch gap-3 rounded-xl border border-white/[0.07] bg-linear-to-b from-white/[0.025] to-black/25 p-2.5 shadow-[inset_0_1px_0_oklch(1_0_0/0.05)]">
-				<ArmorClass value={stats.ac.total} />
+				<ArmorClass
+					value={stats.ac.total}
+					label={armorLabel(character.system)}
+				/>
 				<div className="grid min-w-0 flex-1 grid-cols-2 content-center gap-2 @[23rem]:grid-cols-3">
 					<Vital
 						value={
