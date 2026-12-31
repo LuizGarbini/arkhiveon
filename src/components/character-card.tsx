@@ -1,6 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Camera } from "lucide-react";
-import { type MouseEvent, useState } from "react";
+import { type MouseEvent, memo, useState } from "react";
 import { CharacterImageDialog } from "@/components/character-image-dialog";
 import { useCombatSummary } from "@/components/character-sheet/use-linked-items";
 import { FramedImage } from "@/components/framed-image";
@@ -25,7 +25,12 @@ interface CharacterCardProps {
 	isLoading?: boolean;
 }
 
-export function CharacterCard({ character, isLoading }: CharacterCardProps) {
+// Digitar na busca redesenha a página inteira; o cartão só se redesenha
+// quando a ficha dele muda.
+export const CharacterCard = memo(function CharacterCard({
+	character,
+	isLoading,
+}: CharacterCardProps) {
 	const removeCharacter = useRPGStore((s) => s.removeCharacter);
 	const updateCharacter = useRPGStore((s) => s.updateCharacter);
 	const campaigns = useRPGStore((s) => s.campaigns);
@@ -254,4 +259,4 @@ export function CharacterCard({ character, isLoading }: CharacterCardProps) {
 			/>
 		</>
 	);
-}
+});

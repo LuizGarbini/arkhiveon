@@ -1,5 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { FileText, Skull } from "lucide-react";
+import { memo } from "react";
 import { RpgHero, RpgMap } from "@/components/icons/rpg-icons";
 import type { Npc } from "@/lib/store";
 import { useRPGStore } from "@/lib/store";
@@ -43,7 +44,9 @@ const importanceStyles: Record<string, string> = {
 	unknown: "text-muted-foreground",
 };
 
-export function NpcCard({ npc, isLoading }: NpcCardProps) {
+// A busca da lista redesenha a página a cada tecla; o cartão só se
+// redesenha quando o registro dele muda.
+export const NpcCard = memo(function NpcCard({ npc, isLoading }: NpcCardProps) {
 	const removeNpc = useRPGStore((s) => s.removeNpc);
 	const navigate = useNavigate();
 	const linkedCharacterId = npc?.linkedCharacterId;
@@ -178,4 +181,4 @@ export function NpcCard({ npc, isLoading }: NpcCardProps) {
 			</div>
 		</div>
 	);
-}
+});

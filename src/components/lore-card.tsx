@@ -1,5 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Lock } from "lucide-react";
+import { memo } from "react";
 import { RpgTome } from "@/components/icons/rpg-icons";
 import type { Lore } from "@/lib/store";
 import { useRPGStore } from "@/lib/store";
@@ -42,7 +43,12 @@ const importanceStyles: Record<
 	},
 };
 
-export function LoreCard({ lore, isLoading }: LoreCardProps) {
+// A busca da lista redesenha a página a cada tecla; o cartão só se
+// redesenha quando o registro dele muda.
+export const LoreCard = memo(function LoreCard({
+	lore,
+	isLoading,
+}: LoreCardProps) {
 	const removeLore = useRPGStore((s) => s.removeLore);
 	const navigate = useNavigate();
 
@@ -172,4 +178,4 @@ export function LoreCard({ lore, isLoading }: LoreCardProps) {
 			</div>
 		</div>
 	);
-}
+});

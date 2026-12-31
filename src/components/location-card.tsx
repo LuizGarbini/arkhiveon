@@ -1,5 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Compass, Eye, Mountain } from "lucide-react";
+import { memo } from "react";
 import { RpgParty } from "@/components/icons/rpg-icons";
 import type { GameLocation } from "@/lib/store";
 import { useRPGStore } from "@/lib/store";
@@ -22,7 +23,12 @@ const dangerStyles: Record<string, { tone: string; border: string }> = {
 	extremo: { tone: "text-rose-300", border: "border-rose-500/40" },
 };
 
-export function LocationCard({ location, isLoading }: LocationCardProps) {
+// A busca da lista redesenha a página a cada tecla; o cartão só se
+// redesenha quando o registro dele muda.
+export const LocationCard = memo(function LocationCard({
+	location,
+	isLoading,
+}: LocationCardProps) {
 	const removeLocation = useRPGStore((s) => s.removeLocation);
 	const navigate = useNavigate();
 
@@ -145,7 +151,7 @@ export function LocationCard({ location, isLoading }: LocationCardProps) {
 			</div>
 		</div>
 	);
-}
+});
 
 interface MiniInfoProps {
 	Icon: React.ComponentType<{ className?: string }>;
