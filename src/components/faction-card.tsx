@@ -150,7 +150,7 @@ export function FactionCard({ faction, isLoading }: FactionCardProps) {
 							</span>
 						)}
 						{faction.alignment && (
-							<span className="rounded border border-primary/30 bg-background/50 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-primary">
+							<span className="max-w-full truncate rounded border border-primary/30 bg-background/50 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-primary">
 								{faction.alignment}
 							</span>
 						)}

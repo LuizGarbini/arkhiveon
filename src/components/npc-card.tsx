@@ -117,17 +117,17 @@ export function NpcCard({ npc, isLoading }: NpcCardProps) {
 				</div>
 
 				<div className="p-4.5 pt-5">
-					<div className="flex items-center gap-2 pr-28">
+					<div className="flex items-start gap-2 pr-28">
 						<h3
-							className={`font-display truncate text-xl font-bold tracking-tight drop-shadow-sm ${importanceStyles[npc.importance] || "text-white"}`}
+							className={`font-display line-clamp-2 min-w-0 text-xl leading-tight [overflow-wrap:anywhere] font-bold tracking-tight drop-shadow-sm ${importanceStyles[npc.importance] || "text-white"}`}
 						>
 							{npc.name || "Sem nome"}
 						</h3>
 						{!npc.isAlive && (
-							<Skull className="h-4 w-4 shrink-0 text-rose-400" />
+							<Skull className="mt-1 h-4 w-4 shrink-0 text-rose-400" />
 						)}
 					</div>
-					<p className="mt-1 flex items-center gap-1.5 text-xs text-white/70 font-medium">
+					<p className="mt-1 flex items-center gap-1.5 text-xs text-white/70 font-medium [overflow-wrap:anywhere]">
 						<SubtitleIcon className="h-3.5 w-3.5 opacity-80" />{" "}
 						{npc.race || kindLabel}
 						{npc.role && <> · {npc.role}</>}
@@ -142,7 +142,7 @@ export function NpcCard({ npc, isLoading }: NpcCardProps) {
 							{disposition.label}
 						</span>
 						{npc.faction && (
-							<span className="rounded bg-muted/40 border border-white/10 px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wider text-white/70">
+							<span className="max-w-full truncate rounded bg-muted/40 border border-white/10 px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wider text-white/70">
 								{npc.faction}
 							</span>
 						)}
