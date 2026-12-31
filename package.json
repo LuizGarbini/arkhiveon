@@ -44,6 +44,7 @@
 		"check:light-zones": "node scripts/check-light-zones.cjs",
 		"check:paredes-livres": "node scripts/check-paredes-livres.cjs",
 		"check:foto-conta": "node scripts/check-foto-conta.cjs",
+		"check:mesa-completa": "node scripts/check-mesa-completa.cjs",
 		"impeccable:detect": "impeccable detect src/components/vtt/vtt-ai-chat.tsx src/components/vtt/sheet-batch-review.tsx src/components/ai-mesa/shell-ai-chat.tsx src/lib/ai-mesa/sheet-batch.ts"
 	},
 	"dependencies": {
